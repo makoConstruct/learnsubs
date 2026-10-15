@@ -16,7 +16,8 @@
 	import type { VideoPlayerElement } from '@videojs/html/video';
 	import { DEFAULT_THEME, type Learnsub, type Theme } from './learnsub';
 	import { plan } from './plan';
-	import { currentCue, mediaRange, backwardTime, type CueRange } from './playback';
+	import { currentCue, mediaRange, backwardTime, forwardTime, type CueRange } from './playback';
+	import { fullscreenActivity } from './fullscreenActivity';
 	import { toAss } from './ass';
 	import { baseName, saveAs } from '../saveas';
 	import Subtitles from './Subtitles.svelte';
@@ -31,9 +32,12 @@
 	let player: VideoPlayerElement;
 	let video: HTMLVideoElement;
 	let box: HTMLElement;
+	let controls: HTMLElement;
 	let time = $state(0), duration = $state(0), offset = $state<number | undefined>(0);
 	let paused = $state(true), muted = $state(false), rate = $state(1);
 	let isFullscreen = $state(false), expanded = $state(false);
+	const fullscreenActive = $derived(isFullscreen || expanded);
+	let fullscreenUi = $state({ visible: false, cursorHidden: false });
 	let showSrc = $state(DEFAULT_THEME.show_src), ar = $state(16 / 9), error = $state('');
 	let loop = $state<CueRange | null>(null);
 	let loopSeeking = false;
@@ -70,6 +74,9 @@
 			for (const { element, inert } of background) element.inert = inert;
 			if (focused instanceof HTMLElement && focused.isConnected) focused.focus();
 		};
+	});
+	$effect(() => {
+		if (fullscreenActive) return fullscreenActivity(box, controls, (state) => fullscreenUi = state);
 	});
 
 	onMount(() => {
@@ -111,16 +118,24 @@
 	}
 	function onSeeking() {
 		// Seeking within a loop is useful; scrubbing outside it exits repeat mode.
-		if (!loopSeeking && loopRange && (video.currentTime < loopRange.start || video.currentTime >= loopRange.end)) loop = null;
+		if (loopRange && (video.currentTime < loopRange.start - 0.001 || video.currentTime >= loopRange.end)) loop = null;
 		updateTime();
 	}
 	function toggleLoop() {
 		if (loop) { loop = null; return; }
-		if (selected && repeatRange) { loop = selected; void restartLoop(); }
+		const frame = currentCue(frames, video.currentTime + safeOffset);
+		if (frame && mediaRange(frame, safeOffset, duration)) {
+			loop = frame;
+			void player.store.play().catch((e: unknown) => { error = `Couldn't play: ${(e as Error).message}`; });
+		}
 	}
 	function back() {
 		loop = null;
 		void seek(backwardTime(frames, video.currentTime, safeOffset, duration));
+	}
+	function next() {
+		loop = null;
+		void seek(forwardTime(frames, video.currentTime, safeOffset, duration));
 	}
 	function onLoaded() {
 		if (video.videoWidth) ar = video.videoWidth / video.videoHeight;
@@ -138,6 +153,7 @@
 		expanded = true;
 	}
 	function keydown(e: KeyboardEvent) {
+		if (e.defaultPrevented) return;
 		if (e.key === 'Escape' && expanded) { expanded = false; e.preventDefault(); return; }
 		if (e.key === 'Tab' && expanded) {
 			const controls = [...box.querySelectorAll<HTMLElement>('button,select,input,[tabindex]')]
@@ -153,6 +169,7 @@
 		if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
 		if (e.composedPath().some((el) => el instanceof HTMLElement && (el.matches('input,select,textarea,[role="slider"],[role="combobox"]') || el.isContentEditable))) return;
 		if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+		if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
 		if (e.key.toLowerCase() === 'r' && !e.repeat) { e.preventDefault(); toggleLoop(); }
 		if (e.key.toLowerCase() === 'f' && !e.repeat) { e.preventDefault(); void fullscreen(); }
 	}
@@ -167,7 +184,7 @@
 </script>
 
 <video-player bind:this={player}>
-	<media-container bind:this={box} class="learn-player" class:expanded role="group" aria-label="Video player" style="--ar:{ar}">
+	<media-container bind:this={box} class="learn-player" class:expanded class:controls-hidden={fullscreenActive && !fullscreenUi.visible} class:cursor-hidden={fullscreenActive && fullscreenUi.cursorHidden} role="group" aria-label="Video player" style="--ar:{ar}">
 		<div class="viewport">
 			<div class="picture">
 				<!-- svelte-ignore a11y_media_has_caption: the animated captions are the overlay -->
@@ -177,7 +194,7 @@
 				<Subtitles {blocks} {time} theme={th} />
 			</div>
 		</div>
-		<div class="controls">
+		<div class="controls" bind:this={controls}>
 			<media-time-slider aria-label="Seek" class="seek-slider">
 				<media-slider-track>
 					<media-slider-buffer></media-slider-buffer><media-slider-fill></media-slider-fill>
@@ -219,12 +236,11 @@
 					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
 				</button>
 			</div>
-			<span class="sr-only" role="status">{#if loopRange}Repeating {loopRange.start.toFixed(2)}–{loopRange.end.toFixed(2)} s{/if}</span>
 		</div>
+		<span class="sr-only" role="status">{#if loopRange}Repeating {loopRange.start.toFixed(2)}–{loopRange.end.toFixed(2)} s{/if}</span>
 		<media-hotkey keys="Space" action="togglePaused"></media-hotkey>
 		<media-hotkey keys="k" action="togglePaused"></media-hotkey>
 		<media-hotkey keys="m" action="toggleMuted"></media-hotkey>
-		<media-hotkey keys="ArrowRight" action="seekStep" value="4"></media-hotkey>
 	</media-container>
 </video-player>
 {#if error}<p class="error small" role="alert">{error}</p>{/if}
@@ -275,6 +291,9 @@
 	.learn-player:fullscreen, .learn-player.expanded { width: 100%; height: 100%; border-radius: 0; }
 	.learn-player.expanded { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 1000; }
 	.learn-player:fullscreen .viewport, .learn-player.expanded .viewport { flex: 1; aspect-ratio: auto; }
+	.learn-player:fullscreen .controls, .learn-player.expanded .controls { position: absolute; top: 0; left: 0; right: 0; z-index: 2; background: #14171bf2; }
+	.controls-hidden .controls { visibility: hidden; pointer-events: none; }
+	.cursor-hidden, .cursor-hidden :global(*) { cursor: none !important; }
 	@media (hover: hover) {
 		.icon-button:not(:disabled):hover, select:hover { background: #ffffff0e; color: #fff; }
 		.icon-button[aria-pressed="true"]:hover { color: #e5bd76; background: #e5bd7626; }

@@ -39,19 +39,22 @@ async function seek(page: Page, time: number) {
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.seeking)).toBe(false);
 }
 
-test('repeats the entire displayed frame, preserves pause and speed, and releases on a seek outside it', async ({ page }) => {
+test('enables repeat without seeking, starts playback, and repeats the entire displayed frame', async ({ page }) => {
 	await openPlayer(page);
-	await seek(page, 4.5); // speech ended at 3.5, but this frame remains visible until 5
+	await seek(page, 3.8); // speech ended at 3.5, but this frame remains visible until 5
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await page.locator('video').evaluate((v: HTMLVideoElement) => {
+		v.addEventListener('play', () => v.dataset.startedAt = String(v.currentTime), { once: true });
+		v.addEventListener('seeked', () => {
+			if (Math.abs(v.currentTime - 2) < 0.1) v.dataset.looped = 'true';
+		});
+	});
+	await page.getByLabel('Playback speed').selectOption('1.5');
 	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'true');
-	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);
-	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
-	await page.getByLabel('Playback speed').selectOption('1.5');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => Number(v.dataset.startedAt))).toBeCloseTo(3.8, 1);
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5);
-	await seek(page, 4.7);
-	await page.getByRole('button', { name: 'Play', exact: true }).click();
-	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(3);
+	await expect(page.locator('video')).toHaveAttribute('data-looped', 'true');
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
 	await seek(page, 8);
@@ -59,21 +62,55 @@ test('repeats the entire displayed frame, preserves pause and speed, and release
 	await expect(page.locator('.subs-layer')).toContainText('Thanks');
 });
 
-test('applies timing offsets to display-frame looping and subtitle backward navigation', async ({ page }) => {
+test('releases repeat when a manual seek interrupts a loop seek', async ({ page }) => {
+	await openPlayer(page);
+	await seek(page, 4.5);
+	await page.locator('video').evaluate((v: HTMLVideoElement) => {
+		v.addEventListener('seeking', () => {
+			if (v.currentTime < 3) { v.pause(); v.currentTime = 8; }
+		}, { once: true });
+	});
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(8, 1);
+});
+
+test('enables repeat in place during playback and applies the timing offset to its range', async ({ page }) => {
 	await openPlayer(page);
 	await page.getByLabel('Timing offset').fill('1');
-	await seek(page, 3.5);
+	await seek(page, 2);
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	const position = await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).evaluate((button: HTMLButtonElement) => {
+		const video = document.querySelector('video')!;
+		const before = video.currentTime;
+		button.click();
+		return { before, after: video.currentTime, paused: video.paused };
+	});
+	expect(position.after).toBeCloseTo(position.before, 3);
+	expect(position.paused).toBe(false);
+	await expect(page.getByRole('status')).toHaveText('Repeating 1.00–4.00 s');
 	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
-	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(1, 1);
-	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
-	await seek(page, 4.5); // frame ended 0.5 seconds ago
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+});
+
+test('navigates frame starts in both directions, with the two-second restart rule and timing offsets', async ({ page }) => {
+	await openPlayer(page);
+	await page.getByLabel('Timing offset').fill('1');
+	await seek(page, 7.5); // 1.5 seconds into the second display frame
 	await page.locator('media-container').focus();
 	await page.keyboard.press('ArrowLeft');
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(1, 1);
+	await page.keyboard.press('ArrowRight');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(6, 1);
+	await seek(page, 8.2); // more than two seconds into that frame: restart it
+	await page.keyboard.press('ArrowLeft');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(6, 1);
 	await page.getByLabel('Timing offset').fill('0');
-	await seek(page, 6.5); // over 1.1 seconds after the previous frame
+	await seek(page, 6.5); // between frames: navigate the surrounding starts
 	await page.getByRole('button', { name: 'Back to subtitle' }).click();
-	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2.5, 1);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);
+	await page.keyboard.press('ArrowRight');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(7, 1);
 });
 
 test('repeats a frame clipped by the end of the video and clears repeat when timing changes', async ({ page }) => {
@@ -83,7 +120,6 @@ test('repeats a frame clipped by the end of the video and clears repeat when tim
 	await seek(page, 11.8);
 	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
 	await expect(page.getByRole('status')).toHaveText('Repeating 7.00–12.00 s');
-	await page.getByRole('button', { name: 'Play', exact: true }).click();
 	for (let cycle = 0; cycle < 2; cycle++) {
 		await seek(page, 11.8);
 		await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(8);
@@ -94,17 +130,21 @@ test('repeats a frame clipped by the end of the video and clears repeat when tim
 	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('keeps subtitles and learning controls in fullscreen', async ({ page }, testInfo) => {
+test('overlays fullscreen controls at the top without resizing the video', async ({ page }, testInfo) => {
 	await openPlayer(page);
 	await seek(page, 3);
 	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Exit fullscreen', exact: true })).toBeVisible();
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
-	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toBeVisible();
 	await expect.poll(() => page.evaluate(() => {
 		const surface = document.fullscreenElement ?? document.querySelector('media-container.expanded');
 		return !!surface?.contains(document.querySelector('.subs-layer')) && !!surface?.contains(document.querySelector('video'));
 	})).toBe(true);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden');
+	const picture = await page.locator('.picture').boundingBox();
+	await page.mouse.move(200, 2);
+	await expect(page.getByRole('button', { name: 'Exit fullscreen', exact: true })).toBeVisible();
+	expect((await page.locator('.controls').boundingBox())!.y).toBe(0);
+	expect(await page.locator('.picture').boundingBox()).toEqual(picture);
 	await page.screenshot({ path: testInfo.outputPath('fullscreen.png') });
 	await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeVisible();
@@ -118,6 +158,7 @@ test('uses an in-page fullscreen fallback and leaves editing keys alone', async 
 	await page.getByRole('button', { name: 'Fullscreen', exact: true }).focus();
 	await page.keyboard.press('Enter');
 	await expect(page.locator('media-container')).toHaveClass(/expanded/);
+	await page.keyboard.press('Tab'); // reveal controls for keyboard navigation
 	await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).focus();
 	await page.keyboard.press('Tab');
 	await expect.poll(() => page.evaluate(() => !!document.querySelector('media-container')?.contains(document.activeElement))).toBe(true);
@@ -129,6 +170,60 @@ test('uses an in-page fullscreen fallback and leaves editing keys alone', async 
 	await page.getByLabel('Timing offset').focus();
 	await page.keyboard.press('ArrowLeft');
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
+});
+
+test('hides fullscreen controls and cursor after one second, while preserving keyboard and drag access', async ({ page }) => {
+	await openPlayer(page);
+	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden');
+	await page.mouse.move(200, 2);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await page.waitForTimeout(600);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 2000 });
+	await expect(page.locator('media-container')).toHaveCSS('cursor', 'none');
+	await page.mouse.move(200, 300);
+	await expect(page.locator('media-container')).not.toHaveCSS('cursor', 'none');
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden');
+	await page.keyboard.press('Tab');
+	await expect(page.locator('media-time-slider media-slider-thumb')).toBeFocused();
+	await page.waitForTimeout(1100);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await page.mouse.move(200, 12);
+	await page.mouse.down();
+	await page.waitForTimeout(1100);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await page.mouse.up();
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 2000 });
+	await page.keyboard.press('Escape');
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await expect(page.locator('media-container')).not.toHaveCSS('cursor', 'none');
+});
+
+test('reveals fullscreen controls with a touch when no mouse is available', async ({ browser }) => {
+	const context = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 844 } });
+	try {
+		const page = await context.newPage();
+		await openPlayer(page);
+		await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+		await page.getByRole('button', { name: 'Fullscreen', exact: true }).tap();
+		await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden');
+		await page.touchscreen.tap(200, 300);
+		await expect(page.getByRole('button', { name: 'Exit fullscreen', exact: true })).toBeVisible();
+		await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).tap();
+		await expect(page.locator('media-container')).not.toHaveClass(/expanded/);
+	} finally { await context.close(); }
+});
+
+test('does not keep fullscreen controls open for a closed speed dropdown', async ({ page }) => {
+	await openPlayer(page);
+	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+	await page.mouse.move(200, 2);
+	// Native pickers can dismiss without changing the value and leave the select focused.
+	await page.getByLabel('Playback speed').focus();
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 2000 });
 });
 
 test('shows keyboard focus on the timeline and keeps phone controls inside the player', async ({ page }) => {
