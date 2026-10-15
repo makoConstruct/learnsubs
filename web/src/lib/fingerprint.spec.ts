@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { openAsBlob } from 'node:fs';
+import { mkdtemp, open, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fingerprint } from './fingerprint';
 
 describe('fingerprint', () => {
@@ -14,11 +17,15 @@ describe('fingerprint', () => {
 	});
 
 	it('takes milliseconds on a multi-gigabyte file', async () => {
-		const f = await openAsBlob('../Menus-Plaisirs_Les_Troisgros (2023) - 1080p.mp4').catch(() => null);
-		if (!f) return expect(true).toBe(true);
-		const t = performance.now();
-		const fp = await fingerprint(f);
-		console.log(`${(f.size / 1e9).toFixed(1)} GB → ${fp} in ${(performance.now() - t).toFixed(0)} ms`);
-		expect(performance.now() - t).toBeLessThan(1000);
+		const dir = await mkdtemp(join(tmpdir(), 'learnsubs-fingerprint-'));
+		try {
+			const path = join(dir, 'large.mp4');
+			const handle = await open(path, 'w');
+			try { await handle.truncate(3_000_000_000); } finally { await handle.close(); }
+			const f = await openAsBlob(path);
+			const t = performance.now();
+			expect(await fingerprint(f)).toMatch(/^fp1-[0-9a-f]{32}$/);
+			expect(performance.now() - t).toBeLessThan(1000);
+		} finally { await rm(dir, { recursive: true, force: true }); }
 	});
 });

@@ -1,0 +1,132 @@
+import { test, expect, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// Run against a development or preview server with PLAYWRIGHT_TEST_BASE_URL set.
+// Generate media instead of depending on a developer's movie or a network fixture.
+let directory: string;
+let videoPath: string;
+const timings = {
+	format: 'learnsub-timings', version: 1, lang: 'fr',
+	tracks: { src: { cues: [[2000, 5000, 'unused'], [7000, 10000, 'unused']] }, en: { cues: [[2000, 5000, 'unused'], [7000, 10000, 'unused']] } },
+	texts: { src: ['Bonjour', 'Merci'], en: ['Hello', 'Thanks'] },
+	units: [
+		{ start: 2, end: 5, src: [[0, [0, 7], 3, 3.5]], en: [[0, [0, 5]]], influence: [[1]] },
+		{ start: 7, end: 10, src: [[1, [0, 5], 8, 8.5]], en: [[1, [0, 6]]], influence: [[1]] }
+	]
+};
+
+test.beforeAll(() => {
+	directory = mkdtempSync(join(tmpdir(), 'learnsubs-player-'));
+	videoPath = join(directory, 'test.mp4');
+	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x182330:s=640x360:r=30', '-t', '12', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', videoPath]);
+});
+test.afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+async function openPlayer(page: Page, subtitles = timings) {
+	const base = process.env.PLAYWRIGHT_TEST_BASE_URL;
+	if (!base) throw new Error('Set PLAYWRIGHT_TEST_BASE_URL to the server under test');
+	await page.goto(`${base}/watch`);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'test.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(subtitles)) });
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+}
+
+async function seek(page: Page, time: number) {
+	await page.locator('video').evaluate((v: HTMLVideoElement, t) => { v.currentTime = t; }, time);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.seeking)).toBe(false);
+}
+
+test('repeats the entire displayed frame, preserves pause and speed, and releases on a seek outside it', async ({ page }) => {
+	await openPlayer(page);
+	await seek(page, 4.5); // speech ended at 3.5, but this frame remains visible until 5
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+	await page.getByLabel('Playback speed').selectOption('1.5');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5);
+	await seek(page, 4.7);
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(3);
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await seek(page, 8);
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.locator('.subs-layer')).toContainText('Thanks');
+});
+
+test('applies timing offsets to display-frame looping and subtitle backward navigation', async ({ page }) => {
+	await openPlayer(page);
+	await page.getByLabel('Timing offset').fill('1');
+	await seek(page, 3.5);
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(1, 1);
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await seek(page, 4.5); // frame ended 0.5 seconds ago
+	await page.locator('media-container').focus();
+	await page.keyboard.press('ArrowLeft');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(1, 1);
+	await page.getByLabel('Timing offset').fill('0');
+	await seek(page, 6.5); // over 1.1 seconds after the previous frame
+	await page.getByRole('button', { name: 'Back to subtitle' }).click();
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2.5, 1);
+});
+
+test('repeats a frame clipped by the end of the video and clears repeat when timing changes', async ({ page }) => {
+	const subtitles = structuredClone(timings);
+	subtitles.units[1].end = 14;
+	await openPlayer(page, subtitles);
+	await seek(page, 11.8);
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await expect(page.getByRole('status')).toHaveText('Repeating 7.00–12.00 s');
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	for (let cycle = 0; cycle < 2; cycle++) {
+		await seek(page, 11.8);
+		await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(8);
+		await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+	}
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await page.getByLabel('Timing offset').fill('0.5');
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('keeps subtitles and learning controls in fullscreen', async ({ page }, testInfo) => {
+	await openPlayer(page);
+	await seek(page, 3);
+	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Exit fullscreen', exact: true })).toBeVisible();
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toBeVisible();
+	await expect.poll(() => page.evaluate(() => {
+		const surface = document.fullscreenElement ?? document.querySelector('media-container.expanded');
+		return !!surface?.contains(document.querySelector('.subs-layer')) && !!surface?.contains(document.querySelector('video'));
+	})).toBe(true);
+	await page.screenshot({ path: testInfo.outputPath('fullscreen.png') });
+	await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeVisible();
+});
+
+test('uses an in-page fullscreen fallback and leaves editing keys alone', async ({ page }) => {
+	await openPlayer(page);
+	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+	await seek(page, 3);
+	// Safari does not focus buttons on mouse click; test keyboard focus restoration explicitly.
+	await page.getByRole('button', { name: 'Fullscreen', exact: true }).focus();
+	await page.keyboard.press('Enter');
+	await expect(page.locator('media-container')).toHaveClass(/expanded/);
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).focus();
+	await page.keyboard.press('Tab');
+	await expect.poll(() => page.evaluate(() => !!document.querySelector('media-container')?.contains(document.activeElement))).toBe(true);
+	await page.keyboard.press('Shift+Tab');
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(page.locator('media-container')).not.toHaveClass(/expanded/);
+	await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeFocused();
+	await page.getByLabel('Timing offset').focus();
+	await page.keyboard.press('ArrowLeft');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
+});
