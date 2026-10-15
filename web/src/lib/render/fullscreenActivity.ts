@@ -1,4 +1,4 @@
-/** Fullscreen-only activity policy: reveal at the top edge, hide after one idle second.
+/** Fullscreen-only activity policy: reveal at the top edge, hide after half an idle second.
  * Keyboard focus, native select menus and pointer drags keep their controls available. */
 export function fullscreenActivity(
 	surface: HTMLElement,
@@ -26,7 +26,7 @@ export function fullscreenActivity(
 	}
 	function arm() {
 		clearTimeout(timer);
-		timer = setTimeout(idle, 1000);
+		timer = setTimeout(idle, 500);
 	}
 	function pointerMove(event: PointerEvent) {
 		if (event.pointerType === 'touch') return;

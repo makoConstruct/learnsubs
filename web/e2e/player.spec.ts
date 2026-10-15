@@ -172,16 +172,16 @@ test('uses an in-page fullscreen fallback and leaves editing keys alone', async 
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
 });
 
-test('hides fullscreen controls and cursor after one second, while preserving keyboard and drag access', async ({ page }) => {
+test('hides fullscreen controls and cursor after half a second, while preserving keyboard and drag access', async ({ page }) => {
 	await openPlayer(page);
 	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
 	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden');
 	await page.mouse.move(200, 2);
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
-	await page.waitForTimeout(600);
+	await page.waitForTimeout(200);
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
-	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 2000 });
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 600 });
 	await expect(page.locator('media-container')).toHaveCSS('cursor', 'none');
 	await page.mouse.move(200, 300);
 	await expect(page.locator('media-container')).not.toHaveCSS('cursor', 'none');
