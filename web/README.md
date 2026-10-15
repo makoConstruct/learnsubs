@@ -1,0 +1,27 @@
+# The learnsubs Archive (web)
+
+SvelteKit 3 single-page app (static files, `build/`) with Convex as the backend and Cloudflare R2 for files.
+
+```
+npm install
+npx convex dev        # keep running: pushes convex/ and writes PUBLIC_CONVEX_URL to .env.local
+npm run dev
+npm test              # the renderer port against render.py's output, and the fingerprint
+```
+
+- `src/lib/render/`: `plan.ts` is a port of `learnsubs/render.py`'s timing and layout. `Subtitles.svelte` draws it over
+  the video every frame, so theme changes apply instantly. The theme defaults are `../themes/default.json`.
+  After changing `render.py`, regenerate `fixtures/B_kaworu.ref.json` and run the tests.
+- `src/lib/render/timings.ts`: rebuilds a learnsub from the archive's timings file (`learnsubs/timings.py`) and the
+  viewer's subtitle files, finding each cue by crc32 of its text. `src/lib/subs/parse.ts` reads SRT, WebVTT and ASS
+  into the same canonical text as pysubs2.
+- `src/lib/fingerprint.ts`: identifies a video file from its size and 16 sampled 64 KB chunks (BLAKE3).
+- `convex/`: `entries` (the archive), `files` (fingerprint → entry), `jobs` + `jobLog` (making an entry).
+  The pipeline gets jobs at `PIPELINE_URL` and reports progress to `POST <CONVEX_SITE_URL>/pipeline`.
+
+To ship, run `../deploy` (see the root CLAUDE.md). It runs the tests, then `npm run deploy`, which pushes `convex/` to the
+production deployment, builds the site against it, and deploys the Worker (`wrangler.jsonc`) serving `build/` at
+learnsubs.dreamshrine.org. It also checks that the site serves the new build.
+
+Deployment env (`npx convex env set ...`): `R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_TOKEN`,
+`PIPELINE_URL PIPELINE_SECRET`.

@@ -1,0 +1,62 @@
+<script lang="ts">
+	import { useQuery } from 'convex-svelte';
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { api } from '../../../../convex/_generated/api';
+	import DropZone from '#lib/DropZone.svelte';
+	import { picked } from '#lib/picked.svelte.ts';
+	import { VIDEO_TYPES } from '#lib/saveas.ts';
+	import { fingerprint } from '#lib/fingerprint.ts';
+	import { entryNo, fmtN } from '#lib/format.ts';
+
+	let no = $derived(Number(page.params.no));
+	const entry = useQuery(api.entries.byNo, () => ({ no }));
+	let e = $derived(entry.data);
+
+	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
+		Object.assign(picked, { file: f, handle });
+		picked.fp = await fingerprint(f);
+		goto(`/watch?entry=${no}`);
+	}
+</script>
+
+<svelte:head><title>{e ? `${e.title} · The learnsubs Archive` : 'Entry · The learnsubs Archive'}</title></svelte:head>
+
+{#if entry.isLoading}
+	<div class="mast measure"><p class="dim">Loading…</p></div>
+{:else if !e}
+	<div class="mast measure">
+		<div class="kicker"><a href="/listings">Listings</a> / Entry</div>
+		<h1>Not found</h1>
+		<p class="intro">There is no entry with that number.</p>
+		<p><a href="/listings">Search the listings</a></p>
+	</div>
+{:else}
+	<div class="mast measure">
+		<div class="kicker"><a href="/listings">Listings</a> / Entry {entryNo(e.no)}</div>
+		<h1>{e.title}</h1>
+		{#if e.titleSrc || e.year}<p class="sub jp">{[e.titleSrc, e.year].filter(Boolean).join(' · ')}</p>{/if}
+	</div>
+
+	<dl class="facts">
+		<dt>Entry</dt><dd>{entryNo(e.no)}</dd>
+		<dt>Edition</dt><dd>{e.edition}</dd>
+		<dt>Running time</dt><dd>{e.minutes} min</dd>
+		<dt>Subtitle cues</dt><dd>{fmtN(e.srcCues)} {e.lang.toUpperCase()} · {fmtN(e.enCues)} EN</dd>
+		<dt>Words timed</dt><dd>{fmtN(e.words)}</dd>
+		{#if e.generated?.includes('src')}<dt>Transcript</dt><dd>Whisper (the film had no {e.lang.toUpperCase()} subtitles)</dd>{/if}
+		<dt>Added</dt><dd>{new Date(e._creationTime).toISOString().slice(0, 10)}</dd>
+	</dl>
+
+	<section class="section row">
+		<div>
+			<h2>Put your copy of this film here</h2>
+			<p>It must be this edition, <strong>{e.edition}</strong>, or another with the same timing.</p>
+			<p>The archive holds timing, not films. You need to have your own copy of the film to reconstruct the learnsub here.</p>
+			<DropZone accept="video/*,.mkv,.mp4" picker={VIDEO_TYPES} onfiles={(fs, h) => choose(fs[0], h)}>
+				<b>Choose your copy of the film</b>
+				<span>or drop it here · .mkv, .mp4</span>
+			</DropZone>
+		</div>
+	</section>
+{/if}

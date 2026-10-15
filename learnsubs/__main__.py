@@ -1,0 +1,32 @@
+"""Run the whole pipeline:  uv run python -m learnsubs [SECTION ...] [--from=STAGE] [--only=STAGE] [--separate] [--local]
+
+Stages: extract separate align transcribe pair influence render
+--local runs the MMS aligner on the CPU instead of a Modal GPU (~2x realtime vs seconds).
+separate only runs with --separate (alignment on the raw mix is as good on our test clips, and separation is slow).
+(llm_influence and evaluate are experiments, run them as modules.)
+"""
+import importlib
+import sys
+
+STAGES = ["extract", "separate", "align", "transcribe", "pair", "influence", "render"]
+
+
+def main():
+    args = sys.argv[1:]
+    opt = dict(a[2:].split("=", 1) for a in args if a.startswith("--") and "=" in a)
+    names = [a for a in args if not a.startswith("--")]
+    stages = STAGES[STAGES.index(opt["from"]):] if "from" in opt else STAGES
+    if "only" in opt:
+        stages = [opt["only"]]
+    elif "--separate" not in args:
+        stages = [s for s in stages if s != "separate"]
+    flags = [a for a in args if a in ("--separate", "--local")]
+    for stage in stages:
+        print(f"== {stage}", flush=True)
+        mod = importlib.import_module(f"learnsubs.{stage}")
+        sys.argv = [stage, *names, *flags]
+        mod.main()
+
+
+if __name__ == "__main__":
+    main()

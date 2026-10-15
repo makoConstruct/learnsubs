@@ -1,0 +1,37 @@
+[project]
+name = "learnsubs"
+version = "0.1.0"
+description = "Animated bilingual subtitles: spoken-word timing via forced alignment, word influence on the English via Jev"
+requires-python = "==3.12.*"
+dependencies = [
+    "torch>=2.4",
+    "torchaudio>=2.4",
+    "transformers>=4.44",
+    "fugashi[unidic-lite]>=1.3",
+    "pykakasi>=2.3",
+    "pysubs2>=1.7",
+    "numpy",
+    "soundfile",
+    "httpx",
+    "audio-separator[cpu]>=0.30",
+    "audioread>=3.1.0",
+    "torchvision",
+    "modal>=1.6.1",
+    "num2words>=0.5.14",
+    "silero-vad>=6.2.3",
+    "cryptography>=46",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchaudio = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

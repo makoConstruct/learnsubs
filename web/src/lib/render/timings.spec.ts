@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { parseLearnsub } from './learnsub';
+import { rebuild, type Timings } from './timings';
+import { parseSubtitles } from '../subs/parse';
+import full from './fixtures/B_kaworu.learnsub.json';
+import timings from './fixtures/B_kaworu.timings.json';
+
+const read = (f: string) => parseSubtitles(readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'), f);
+const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+describe('rebuilding a learnsub from timings and the viewer\'s subtitles', () => {
+	const old = parseLearnsub(full).units;
+
+	it('gives back the words, times and influences the pipeline had, whichever order the files come in', () => {
+		for (const files of [['B_kaworu.src.srt', 'B_kaworu.en.srt'], ['B_kaworu.en.srt', 'B_kaworu.src.srt']]) {
+			const { learnsub, match } = rebuild(timings as Timings, files.map(read));
+			expect(match.src.found).toBe(match.src.total);
+			expect(match.en.found).toBe(match.en.total);
+			expect(learnsub.units.length).toBe(old.length);
+			learnsub.units.forEach((u, k) => {
+				const o = old[k];
+				expect(u.src_words.map((w) => norm(w.surface))).toEqual(o.src_words.map((w) => norm(w.surface)));
+				expect(u.en_words.map((w) => norm(w.surface))).toEqual(o.en_words.map((w) => norm(w.surface)));
+				expect(u.src_words.map((w) => [w.start, w.end])).toEqual(o.src_words.map((w) => [w.start ?? null, w.end ?? null]));
+				expect(u.influence).toEqual(o.influence);
+			});
+		}
+	});
+
+	it('rebuilds the same from its own text, as the archive\'s sealed copy carries it', () => {
+		const fromSubs = rebuild(timings as Timings, [read('B_kaworu.src.srt'), read('B_kaworu.en.srt')]);
+		const own = rebuild({ ...(timings as Timings), texts: fromSubs.texts });
+		expect(own.match).toEqual(fromSubs.match);
+		expect(own.learnsub).toEqual(fromSubs.learnsub);
+	});
+
+	it('starts a line where each EN cue and each of its lines start', () => {
+		const { learnsub, texts } = rebuild(timings as Timings, [read('B_kaworu.src.srt'), read('B_kaworu.en.srt')]);
+		learnsub.units.forEach((u, k) => {
+			const cues = [...new Set((timings as Timings).units[k].en.map(([cue]) => cue))];
+			const lines = cues.flatMap((c) => texts.en[c]!.split('\n'));
+			const words = u.en_words.map((w) => (w.br ? '\n' : ' ') + w.surface).join('');
+			expect(words.split('\n').slice(1).map(norm)).toEqual(lines.map(norm));
+		});
+	});
+
+	it('leaves out the words of cues the viewer\'s subtitles don\'t have', () => {
+		const src = read('B_kaworu.src.srt');
+		src[3].text += '!';
+		const { learnsub, match } = rebuild(timings as Timings, [src, read('B_kaworu.en.srt')]);
+		expect(match.src.found).toBe(match.src.total - 1);
+		learnsub.units.forEach((u) => u.influence && expect(u.influence.length).toBe(u.en_words.length));
+	});
+});

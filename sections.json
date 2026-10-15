@@ -1,0 +1,77 @@
+{
+  "sources": {
+    "eva333": {
+      "movie": "[Anime Time] Evangelion 3.33 You Can (Not) Redo.mkv",
+      "lang": "ja",
+      "src_audio_stream": 2,
+      "en_audio_stream": 1,
+      "src_sub_stream": 46,
+      "en_sub_stream": 8
+    },
+    "nichijou06": {
+      "movie": "[DB]Nichijou_-_06_(Dual Audio_10bit_BD1080p_x265).mkv",
+      "lang": "ja",
+      "src_audio_stream": 2,
+      "en_audio_stream": 1,
+      "src_sub_stream": null,
+      "en_sub_stream": 6,
+      "en_styles": [
+        "Default"
+      ],
+      "whisper_prompt": "相生祐子、長野原みお、水上麻衣、東雲なの、はかせ、阪本さん、関口、校長、最上川、ゆっこ。"
+    },
+    "nichijou10": {
+      "movie": "[DB]Nichijou_-_10_(Dual Audio_10bit_BD1080p_x265).mkv",
+      "lang": "ja",
+      "src_audio_stream": 2,
+      "en_audio_stream": 1,
+      "src_sub_stream": null,
+      "en_sub_stream": 6,
+      "en_styles": [
+        "Default"
+      ],
+      "whisper_prompt": "相生祐子、長野原みお、水上麻衣、東雲なの、はかせ、阪本さん、関口、校長、最上川、ゆっこ。"
+    },
+    "menus": {
+      "movie": "Menus-Plaisirs_Les_Troisgros (2023) - 1080p.mp4",
+      "lang": "fr",
+      "src_audio_stream": 1,
+      "en_audio_stream": null,
+      "src_sub_stream": null,
+      "en_sub_stream": null,
+      "whisper_prompt": "Michel Troisgros, César Troisgros, Léo Troisgros, Marie-Pierre, Ouches, Roanne."
+    }
+  },
+  "sections": [
+    {
+      "name": "A_wunder",
+      "source": "eva333",
+      "start": 1490.0,
+      "end": 1830.0
+    },
+    {
+      "name": "B_kaworu",
+      "source": "eva333",
+      "start": 3640.0,
+      "end": 3840.0
+    },
+    {
+      "name": "nichijou06",
+      "source": "nichijou06",
+      "start": 0.0,
+      "end": 1508.02
+    },
+    {
+      "name": "nichijou10",
+      "source": "nichijou10",
+      "start": 0.0,
+      "end": 1422.046
+    },
+    {
+      "name": "menus_test",
+      "source": "menus",
+      "start": 3000.0,
+      "end": 3300.0
+    }
+  ]
+}

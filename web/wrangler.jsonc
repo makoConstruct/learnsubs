@@ -1,0 +1,7 @@
+// The site: static files only (the backend is Convex), served by an assets-only Worker.
+{
+	"name": "learnsubs",
+	"compatibility_date": "2026-10-01",
+	"assets": { "directory": "./build", "not_found_handling": "single-page-application" },
+	"routes": [{ "pattern": "learnsubs.dreamshrine.org", "custom_domain": true }]
+}

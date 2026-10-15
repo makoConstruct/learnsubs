@@ -1,0 +1,225 @@
+"""Japanese: cleaning, MeCab/UniDic tokenisation into learner-sized words, kana readings and romaji.
+
+Japanese SDH tracks carry speaker labels （青葉）, sound cues （衝撃音）, music marks ～♪,
+duplicated cues (one per screen position) and furigana flattened inline (鈴原すずはら).
+"""
+import re
+import unicodedata
+from dataclasses import dataclass
+
+import fugashi
+import pykakasi
+
+from ..text import Word
+from . import Lang
+
+_tagger = fugashi.Tagger()
+_kakasi = pykakasi.kakasi()
+
+KANJI = r"[㐀-鿿々〆ヶ]"
+HIRA = r"[ぁ-ゟ]"
+
+
+def kata2hira(s: str) -> str:
+    return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in s)
+
+
+def _unvoice(s: str) -> str:
+    # rendaku: 吹(ふき) is written ぶき in 伊吹
+    return unicodedata.normalize("NFC", "".join(
+        c for c in unicodedata.normalize("NFD", s) if c not in "゙゚"))
+
+
+def _readings(kanji: str) -> set[str]:
+    out = {kata2hira("".join(w.feature.kana or "" for w in _tagger(kanji)))}
+    out.add("".join(x["hira"] for x in _kakasi.convert(kanji)))
+    return {r for r in out if r}
+
+
+# Kanji routinely followed by their own reading as real text (何なんですか).
+NOT_RUBY = {"何"}
+
+
+def strip_ruby(text: str) -> str:
+    """Remove inline furigana: a kanji run immediately followed by its own reading in hiragana.
+
+    Only where MeCab ends a word right after the kanji, so okurigana/inflections (行こう) survive.
+    """
+    bounds, pos = set(), 0
+    for t in _tagger(text):
+        pos = text.find(t.surface, pos) + len(t.surface)
+        bounds.add(pos)
+
+    chain = set()  # positions right after a kanji whose ruby we stripped (頸けい部ぶ…)
+
+    def fix(m):
+        kanji, hira, after = m.group(1), m.group(2), m.group(3) or ""
+        if m.end(1) not in bounds or kanji in NOT_RUBY:
+            return m.group(0)
+        for r in _readings(kanji):
+            # Multi-mora readings are distinctive; single-mora ones only count when the
+            # hiragana is exactly the reading and is followed by more kanji (伊い吹ぶき),
+            # or continue a chain of ruby'd kanji (頸けい部ぶへ).
+            if len(r) >= 2 and _unvoice(hira).startswith(_unvoice(r)) or \
+                    len(r) == 1 and m.start() in chain and _unvoice(hira).startswith(_unvoice(r)):
+                chain.add(m.end())
+                return kanji + hira[len(r):]
+            if len(r) == 1 and hira == r and re.match(KANJI, after):
+                chain.add(m.end())
+                return kanji
+        return m.group(0)
+    return re.sub(f"({KANJI}+)({HIRA}+)(?=({KANJI})|)", fix, text)
+
+
+def clean(text: str) -> str:
+    text = re.sub(r"（[^）]*）", "", text)        # speaker labels / sound cues
+    text = re.sub(r"[～〜]?♪[～〜]?", "", text)
+    text = text.replace("―", "").replace("\\N", "\n")
+    text = strip_ruby(text)
+    lines = [l.strip(" 　") for l in text.split("\n")]
+    return "　".join(l for l in lines if l)
+
+
+# ---------- tokenisation ----------
+
+_DIG = "れい いち に さん よん ご ろく なな はち きゅう".split()
+
+
+def read_number(s: str) -> str:
+    """Rough kana reading for digit strings (unidic gives none)."""
+    s = unicodedata.normalize("NFKC", s)
+    if "." in s:
+        a, b = s.split(".", 1)
+        return read_number(a) + "てん" + "".join(_DIG[int(c)] for c in b if c.isdigit())
+    if not s.isdigit():
+        return ""
+    n = int(s)
+    if n == 0:
+        return "ぜろ"
+    if n >= 10 ** 16:  # serial numbers and the like: read digit by digit
+        return "".join(_DIG[int(c)] for c in s)
+    out = ""
+    for unit, name in ((10 ** 12, "ちょう"), (10 ** 8, "おく"), (10 ** 4, "まん")):
+        q, n = divmod(n, unit)
+        if q:
+            out += _below_10000(q) + name
+    return out + _below_10000(n)
+
+
+def _below_10000(n: int) -> str:
+    out = ""
+    for unit, name in ((1000, "せん"), (100, "ひゃく"), (10, "じゅう")):
+        q, n = divmod(n, unit)
+        if q:
+            out += ("" if q == 1 else _DIG[q]) + name
+    return out + (_DIG[n] if n else "")
+
+
+_LETTERS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (
+    "えー びー しー でぃー いー えふ じー えいち あい じぇー けー える えむ えぬ おー ぴー きゅー あーる えす "
+    "てぃー ゆー ぶい だぶりゅー えっくす わい ぜっと").split()))
+
+
+def read_letters(s: str) -> str:
+    """Japanese letter names for acronyms (ＤＳＳ -> でぃーえすえす); unidic gives no reading."""
+    s = unicodedata.normalize("NFKC", s).upper()
+    return "".join(_LETTERS[c] for c in s if c in _LETTERS) if s.isascii() and s.isalpha() else ""
+
+
+def _romaji(hira: str) -> str:
+    hira = re.sub("[っッ]+$", "", hira)  # trailing glottal stop is silent
+    r = "".join(x["hepburn"] for x in _kakasi.convert(hira)).lower()
+    return re.sub(r"[^a-z]", "", r)
+
+
+def _learner_romaji(kana: str) -> str:
+    """Hepburn for display, from the word's kana (particles already as said, see _Tok.say)."""
+    r = "".join(x["hepburn"] for x in _kakasi.convert(re.sub("っ+$", "", kana))).lower()
+    return re.sub(r"[^a-z'-]", "", r)
+
+
+def _attaches(tok, prev) -> bool:
+    """Glue inflections and auxiliaries onto the preceding word, so 'words' are learner-sized."""
+    f = tok
+    if prev is None:
+        return False
+    if f.pos1 in ("助動詞", "接尾辞"):
+        return True
+    if f.pos1 == "助詞" and f.pos2 == "接続助詞" and tok.surface in ("て", "で", "ば", "ちゃ", "じゃ"):
+        return True
+    if f.pos1 in ("動詞", "形容詞") and f.pos2 == "非自立可能" and prev.surface.endswith(("て", "で")):
+        return True
+    return False
+
+
+@dataclass
+class _Tok:
+    surface: str
+    white_space: str
+    pos1: str
+    pos2: str
+    reading: str        # pronunciation, for the aligner (かんせー)
+    kana: str = ""      # as written (かんせい)
+    say: str = ""       # kana for romaji: as written, except particles as said (は -> わ)
+
+
+def _morphs(text: str):
+    """fugashi morphemes, except digit runs (incl. decimals) become single number tokens."""
+    for chunk in re.split(r"([0-9０-９]+(?:[.．][0-9０-９]+)?)", text):
+        if not chunk:
+            continue
+        if re.fullmatch(r"[0-9０-９.．]+", chunk):
+            r = read_number(chunk)
+            yield _Tok(chunk, "", "名詞", "数詞", r, r, r)
+            continue
+        for t in _tagger(chunk):
+            f = t.feature
+            letters = read_letters(t.surface)
+            kana = kata2hira(f.kana or f.pron or "") or letters
+            yield _Tok(t.surface, t.white_space, f.pos1, f.pos2,
+                       kata2hira(f.pron or f.kana or "") or letters, kana,
+                       kata2hira(f.pron or "") if f.pos1 == "助詞" else kana)
+
+
+def tokenize(text: str) -> list[Word]:
+    words: list[Word] = []
+    prev = None
+    pending_lead = ""  # leading punctuation before the first word
+    for tok in _morphs(text):
+        punct = tok.pos1 in ("補助記号", "空白") or not (re.search(r"\w", tok.surface) or tok.reading)
+        if punct:
+            if words:
+                words[-1].surface += tok.white_space + tok.surface
+            else:
+                pending_lead += tok.surface
+            continue
+        if words and _attaches(tok, prev) and words[-1].surface == words[-1].core:
+            w = words[-1]
+            w.surface += tok.surface
+            w.core += tok.surface
+            w.reading += tok.reading
+            w.kana += tok.kana
+            w.romaji += tok.say
+        else:
+            if tok.white_space and words:
+                words[-1].surface += tok.white_space
+            words.append(Word(pending_lead + tok.surface, tok.surface, tok.reading, "", tok.pos1,
+                              kana=tok.kana, romaji=tok.say))
+            pending_lead = ""
+        prev = tok
+    for w in words:
+        w.roman = _romaji(w.reading) if w.reading else ""
+        w.romaji = _learner_romaji(w.romaji)  # held the kana to romanise until now
+    return words
+
+
+def compare_key(s: str) -> str:
+    """Hiragana reading with punctuation removed, so 碇シンジ and 怒り慎二 compare equal."""
+    return re.sub(r"[\W_ー]", "", "".join(x["hira"] for x in _kakasi.convert(s)))
+
+
+LANG = Lang(
+    code="ja", name="Japanese", iso3="jpn", quote=("「", "」"), joiner="", cue_sep="　", word_gap=" ",
+    cased=False, clean=clean, tokenize=tokenize, compare_key=compare_key,
+    hallucinations=re.compile(r"ご視聴ありがとうございました|チャンネル登録|お疲れ様でした。?$"),
+)

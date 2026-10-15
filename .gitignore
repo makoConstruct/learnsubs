@@ -1,0 +1,56 @@
+# secrets (credentials for ./deploy, OPENROUTER_API_KEY, ...)
+env
+.env
+.env.*
+!.env.example
+
+# pipeline working files and outputs
+work/
+out/
+eval/
+
+# source video and audio
+*.mkv
+*.mp4
+*.webm
+*.avi
+*.mov
+*.m2ts
+*.wav
+*.flac
+*.mp3
+*.ogg
+*.m4a
+*.opus
+
+# unrelated experiments
+sounds/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+
+# Node / web (complements web/.gitignore)
+node_modules/
+web/.convex/
+web/.svelte-kit/
+web/build/
+
+# deploy / tooling state
+.deploy-state/
+.wrangler/
+.claude/settings.local.json
+*.log
+
+# editors and OS
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db

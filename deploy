@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Push the working tree to production.
+#
+#   ./deploy            deploy every target whose sources changed since its last deploy
+#   ./deploy web        the site: Convex functions + the Worker at learnsubs.dreamshrine.org
+#   ./deploy pipeline   the Modal app learnsubs-pipeline (learnsubs/serve.py and the package it ships)
+#   ./deploy all        both, changed or not
+#   ./deploy --status   list stale targets and exit 1 if any (used by the Claude Stop hook)
+#
+# A target is stale when the hash of its source files differs from the hash recorded at its last
+# successful deploy (.deploy-state/<target>, not committed).
+set -euo pipefail
+cd "$(dirname "$0")"
+ROOT=$PWD
+STATE=$ROOT/.deploy-state
+SITE=https://learnsubs.dreamshrine.org
+
+sources() {
+	case $1 in
+	web) find web/src web/convex web/static themes/default.json \
+		web/package.json web/package-lock.json web/wrangler.jsonc web/vite.config.ts web/tsconfig.json \
+		-type f -not -path 'web/convex/_generated/*' ;;
+	pipeline) find learnsubs -type f -not -path '*/__pycache__/*' ;;
+	esac
+}
+hash() { sources "$1" | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum | cut -c1-16; }
+stale() { [[ "$(cat "$STATE/$1" 2>/dev/null)" != "$(hash "$1")" ]]; }
+TARGETS=(web pipeline)
+
+if [[ ${1:-} == --status ]]; then
+	out=()
+	for t in "${TARGETS[@]}"; do
+		if stale "$t"; then out+=("$t"); fi
+	done
+	if ((${#out[@]})); then echo "stale: ${out[*]}"; exit 1; fi
+	echo "prod is up to date"; exit 0
+fi
+
+set -a; source "$ROOT/env"; set +a
+
+deploy_web() {
+	(cd web && npm test)
+	(cd web && CLOUDFLARE_API_TOKEN=$CLOUDFLARE_ALL_SECRET_TOKEN npm run deploy)
+	# the Worker should now serve exactly the build we just made
+	if ! curl -fsS "$SITE/?deploycheck=$RANDOM" | cmp -s - web/build/index.html; then
+		echo "deploy: $SITE does not serve the new build/index.html yet" >&2; return 1
+	fi
+	echo "deploy: web live at $SITE"
+}
+deploy_pipeline() {
+	uv run modal deploy -m learnsubs.serve
+}
+
+case ${1:-changed} in
+changed) todo=(); for t in "${TARGETS[@]}"; do if stale "$t"; then todo+=("$t"); fi; done ;;
+all) todo=("${TARGETS[@]}") ;;
+web | pipeline) todo=("$1") ;;
+*) sed -n '2,10p' "$0"; exit 2 ;;
+esac
+
+if ((${#todo[@]} == 0)); then echo "deploy: nothing changed since the last deploy"; exit 0; fi
+mkdir -p "$STATE"
+for t in "${todo[@]}"; do
+	h=$(hash "$t")  # what's being deployed, even if files change while it runs
+	echo "== deploying $t ($h)"
+	"deploy_$t"
+	echo "$h" >"$STATE/$t"
+done
+echo "deploy: done (${todo[*]})"

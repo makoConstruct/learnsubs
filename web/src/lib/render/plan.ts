@@ -1,0 +1,210 @@
+/** Port of learnsubs/render.py's timing and layout: activations, influence sharpening, line breaks, stacking.
+ * Instead of writing ASS events, it produces blocks that the browser draws over the video every frame. */
+import type { Theme, Unit, Word } from './learnsub';
+
+export type Act = (t: number) => number;
+
+export interface Block {
+	unit: Unit;
+	/** sharpened influence, or null when the EN words are shown plainly */
+	sharp: number[][] | null;
+	srcAct: Act[];
+	enAct: Act[];
+	enLines: number[][];
+	srcLines: number[][];
+	/** readings over the src words' kanji (theme show_furigana, furigana.ts) */
+	furigana: boolean;
+	/** the src words again in romaji (theme show_romaji), under the src line */
+	romajiLines: number[][];
+	height: number;
+	core: [number, number];
+	t0: number;
+	t1: number;
+	slot: number;
+	margin: number;
+}
+
+// ---------- curves ----------
+
+export function activity(t: number, s: number | null | undefined, e: number | null | undefined, th: Theme) {
+	if (s == null || e == null) return 0;
+	const a = th.attack, r = th.release;
+	if (t <= s - a || t >= e + r) return 0;
+	if (t < s) return (t - (s - a)) / a;
+	if (t <= e) return 1;
+	return 1 - (t - e) / r;
+}
+
+export const ease = (x: number, th: Theme) => 1 - (1 - x) ** th.ease_power;
+
+const alike = (a: string, b: string) =>
+	a === b || (Math.min(a.length, b.length) >= 2 && (a.startsWith(b) || b.startsWith(a)));
+const argmax = (xs: number[]) => xs.reduce((best, x, i) => (x > xs[best] ? i : best), 0);
+
+/** When an EN word repeats and its best src sources look alike, pair the occurrences up in order and damp
+ * the other pairings (see render.py). */
+export function orderRepeats(infl: number[][], enCores: string[], srcCores: string[], th: Theme) {
+	const damp = th.repeat_damp, tau = 0.5;
+	const out = infl.map((r) => r.slice());
+	const groups = new Map<string, number[]>();
+	enCores.forEach((w, i) => {
+		const k = w.toLowerCase();
+		groups.set(k, [...(groups.get(k) ?? []), i]);
+	});
+	for (const rows of groups.values()) {
+		if (rows.length < 2) continue;
+		const best = new Set(rows.filter((i) => Math.max(...infl[i]) >= tau).map((i) => srcCores[argmax(infl[i])]));
+		const cols = srcCores.flatMap((w, j) => ([...best].some((b) => alike(w, b)) ? [j] : []));
+		if (cols.length < 2) continue;
+		const keep = new Set<string>();
+		rows.forEach((i, k) => keep.add(`${i},${cols[pyRound((k * (cols.length - 1)) / (rows.length - 1))]}`));
+		cols.forEach((j, k) => keep.add(`${rows[pyRound((k * (rows.length - 1)) / (cols.length - 1))]},${j}`));
+		for (const i of rows) for (const j of cols) if (!keep.has(`${i},${j}`)) out[i][j] *= damp;
+	}
+	return out;
+}
+
+/** Python's round(): halves go to the even neighbour. */
+export function pyRound(x: number) {
+	const f = Math.floor(x), d = x - f;
+	return d > 0.5 || (d === 0.5 && f % 2 === 1) ? f + 1 : f;
+}
+
+/** Row/column competition, then drop faint links (see render.py). */
+export function sharpen(infl: number[][], th: Theme) {
+	const g = th.competition;
+	const rmax = infl.map((r) => Math.max(...r) || 1);
+	const cmax = infl[0].map((_, j) => Math.max(...infl.map((r) => r[j])) || 1);
+	return infl.map((r, i) =>
+		r.map((x, j) => {
+			const y = g ? x * ((x / rmax[i]) * (x / cmax[j])) ** (g / 2) : x;
+			return y >= th.min_influence ? y : 0;
+		})
+	);
+}
+
+// ---------- line breaking ----------
+
+/** Split word indices into balanced lines of roughly equal length, each about <= maxChars. */
+export function breakLines(lengths: number[], maxChars: number) {
+	const total = lengths.reduce((a, b) => a + b, 0);
+	const n = Math.max(1, Math.ceil(total / maxChars));
+	const lines: number[][] = [];
+	let cur: number[] = [], acc = 0;
+	lengths.forEach((ln, k) => {
+		if (cur.length && lines.length < n - 1 && acc + ln / 2 > (total / n) * (lines.length + 1)) {
+			lines.push(cur);
+			cur = [];
+		}
+		cur.push(k);
+		acc += ln;
+	});
+	lines.push(cur);
+	return lines;
+}
+
+/** EN words as their cues' own lines (a word with `br` starts one, so each cue does too), each balanced into more
+ * if too long. */
+export function breakEn(en: Word[], maxChars: number) {
+	const lines: number[][] = [];
+	let start = 0;
+	for (let k = 1; k <= en.length; k++) {
+		if (k === en.length || en[k].br) {
+			const seg = en.slice(start, k).map((w) => len(w.surface) + 1);
+			for (const line of breakLines(seg, maxChars)) lines.push(line.map((i) => start + i));
+			start = k;
+		}
+	}
+	return lines;
+}
+
+// ---------- units -> blocks ----------
+
+const len = (s: string) => [...s].length; // code points, like Python's len
+
+const ROMAJI_PUNCT: Record<string, string> = { '。': '.', '、': ',', '・': ' ', '「': '"', '」': '"', '『': '"', '』': '"', '〜': '~', '～': '~' };
+/** A src word as displayed in romaji, with Japanese punctuation as Latin. */
+export const romajiText = (w: Word) =>
+	(w.romaji ? w.surface.replace(w.core, w.romaji) : w.surface)
+		.replace(/[。、・「」『』〜～]/g, (c) => ROMAJI_PUNCT[c])
+		.normalize('NFKC')
+		.trim();
+
+export function planUnit(u: Unit, th: Theme): Omit<Block, 'slot' | 'margin'> | null {
+	const src = u.src_words, en = u.en_words;
+	const showSrc = th.show_src && src.length > 0;
+	const furigana = showSrc && th.show_furigana && src.some((w) => w.kana), showRomaji = th.show_romaji && src.some((w) => w.romaji);
+	if (!en.length && !showSrc && !showRomaji) return null;
+	const spoken = src.filter((w) => w.start != null).map((w) => [w.start!, w.end!]);
+	const core0 = spoken.length ? Math.min(...spoken.map(([s]) => s - th.attack)) : u.start;
+	const core1 = spoken.length ? Math.max(...spoken.map(([, e]) => e + th.release)) : u.end;
+
+	let sharp: number[][] | null = null;
+	if (u.influence?.length) {
+		const ordered = orderRepeats(u.influence, en.map((w) => w.core || w.surface), src.map((w) => w.core), th);
+		sharp = sharpen(ordered, th);
+	}
+	const srcAct = src.map((w) => (t: number) => ease(activity(t, w.start, w.end, th), th));
+	const linked = u.influence != null && src.length > 0;
+	const enAct = en.map((_, i) =>
+		linked && sharp
+			? (t: number) => ease(Math.max(0, ...sharp![i].map((x, j) => x * activity(t, src[j].start, src[j].end, th))), th)
+			: () => (linked ? 0 : 1) // no src words to link to: shown plainly
+	);
+
+	const enLines = en.length ? breakEn(en, th.max_en_chars) : [];
+	const srcLines = showSrc ? breakLines(src.map((w) => len(w.surface)), th.max_src_chars) : [];
+	// romaji is half-width, so it breaks like EN
+	const romajiLines = showRomaji ? breakLines(src.map((w) => len(romajiText(w)) + 1), th.max_en_chars) : [];
+	let height = enLines.length * th.en_size * th.line_height;
+	if (srcLines.length + romajiLines.length) height += th.src_gap + (srcLines.length + romajiLines.length) * th.src_size * th.line_height;
+	if (furigana) height += srcLines.length * th.furigana_size * th.line_height;
+	return {
+		unit: u, sharp: linked ? sharp : null, srcAct, enAct, enLines, srcLines, furigana, romajiLines, height, core: [core0, core1],
+		t0: Math.min(u.start, core0 - th.lead_in),
+		t1: Math.max(u.end, core1 + th.lead_out)
+	};
+}
+
+/** Trim lead-in/out padding against neighbours, then stack blocks that still overlap in time. */
+export function layout(planned: Omit<Block, 'slot' | 'margin'>[], th: Theme): Block[] {
+	const blocks = planned.map((b) => ({ ...b, slot: 0, margin: 0 })).sort((a, b) => a.t0 - b.t0);
+	for (let k = 0; k + 1 < blocks.length; k++) {
+		const a = blocks[k], b = blocks[k + 1];
+		if (a.t1 > b.t0) {
+			const overlap = a.core[1] - b.core[0];
+			if (overlap < th.max_overlap_cut) {
+				const cut = overlap <= 0 ? Math.max(a.core[1], b.core[0] - th.lead_in) : (a.core[1] + b.core[0]) / 2;
+				a.t1 = b.t0 = Math.max(cut, a.t0 + 0.1);
+			}
+		}
+	}
+	const placed: Block[] = [];
+	for (const b of blocks) {
+		b.t0 = Math.max(b.t0, 0);
+		const live = placed.filter((p) => p.t1 > b.t0 + 0.01);
+		const taken = new Set(live.map((p) => p.slot));
+		b.slot = 0;
+		while (taken.has(b.slot)) b.slot++;
+		b.margin = Math.max(th.margin_bottom, ...live.filter((p) => p.slot < b.slot).map((p) => p.margin + p.height + th.stack_gap));
+		placed.push(b);
+	}
+	return blocks;
+}
+
+export function plan(units: Unit[], th: Theme): Block[] {
+	return layout(units.map((u) => planUnit(u, th)).filter((b) => b !== null), th);
+}
+
+/** Blocks on screen at time t, by start time. Blocks are sorted by t0 and are at most a few seconds long. */
+export function visible(blocks: Block[], t: number) {
+	let lo = 0, hi = blocks.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1;
+		if (blocks[mid].t0 <= t) lo = mid + 1;
+		else hi = mid;
+	}
+	const out: Block[] = [];
+	for (let k = lo - 1; k >= 0 && t - blocks[k].t0 < 120; k--) if (t < blocks[k].t1) out.push(blocks[k]);
+	return out.reverse();
+}

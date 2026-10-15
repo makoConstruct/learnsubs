@@ -1,0 +1,94 @@
+"""A gloss: en.srt written from src.srt as a very direct English translation of each cue, on the same timings.
+
+Used when the viewer has no English subtitles, or asks for a gloss in their place. Cues go to a chat LLM in
+batches, each with a few lines before it for context.
+"""
+import asyncio
+import hashlib
+import json
+import re
+from pathlib import Path
+
+import httpx
+import pysubs2
+
+from .text import load_cues
+from .transcribe import api_key
+
+URL = "https://openrouter.ai/api/v1/chat/completions"
+MODEL = "deepseek/deepseek-v4-flash"
+EXTRA = {"reasoning": {"enabled": False}}  # no thinking: keeps it cheap
+CACHE = Path("work/cache/gloss")
+BATCH = 30    # cues per request
+CONTEXT = 4   # cues before the batch, shown but not glossed
+
+PROMPT = """You write a gloss of {L} film subtitles for people learning {L}: a very direct English translation of each line.
+
+Translate as literally as readable English allows. Keep each {L} word's own meaning rather than an idiomatic
+equivalent, keep the order of ideas where English permits, and don't add, drop or smooth over anything that is
+said. Keep names as they are. Each line is translated on its own; the lines before it are only context.
+
+{context}Lines to translate (index: text):
+{lines}
+
+Reply with JSON only: {{"lines": [...{n} strings, one English line per index, in order...]}}"""
+
+
+async def gloss_batch(client, sem, lang, before, cues, tally):
+    oneline = lambda c: c.text.replace("\n", " ")
+    context = ("Context, the lines just before:\n" + "\n".join(oneline(c) for c in before) + "\n\n") if before else ""
+    body = {"model": MODEL, "messages": [{"role": "user", "content": PROMPT.format(
+                L=lang.name, context=context, n=len(cues),
+                lines="\n".join(f"{i}: {oneline(c)}" for i, c in enumerate(cues)))}],
+            "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA}
+    for attempt in range(4):
+        path = CACHE / f"{hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}.json"
+        if path.exists():
+            res = json.loads(path.read_text())
+        else:
+            async with sem:
+                r = await client.post(URL, json=body)
+            if r.status_code == 429 or r.status_code >= 500:
+                await asyncio.sleep(2 ** attempt)
+                continue
+            if r.status_code >= 400:
+                raise RuntimeError(f"gloss: {r.status_code} {r.text[:300]}")
+            res = r.json()
+            tally["cost"] += res.get("usage", {}).get("cost", 0) or 0
+        try:
+            lines = json.loads(re.search(r"\{.*\}", res["choices"][0]["message"]["content"], re.S).group(0))["lines"]
+            assert len(lines) == len(cues) and all(isinstance(s, str) for s in lines)
+            path.write_text(json.dumps(res))
+            return [s.strip() for s in lines]
+        except Exception:
+            body["seed"] = attempt + 1  # vary the request so the retry isn't identical
+    if len(cues) > 1:  # the model keeps miscounting: smaller batches
+        h = len(cues) // 2
+        return (await gloss_batch(client, sem, lang, before, cues[:h], tally)
+                + await gloss_batch(client, sem, lang, (before + cues[:h])[-CONTEXT:], cues[h:], tally))
+    raise RuntimeError(f"gloss: no usable answer for line {cues[0].text!r}")
+
+
+async def gloss_srt(d: Path, lang, progress=lambda done, total: None) -> float:
+    """en.srt from src.srt. Returns what it cost."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    cues = load_cues(d / "src.srt", lang.clean)
+    tally, done = {"cost": 0.0}, 0
+    sem = asyncio.Semaphore(8)
+
+    async def one(k):
+        nonlocal done
+        out = await gloss_batch(client, sem, lang, cues[max(0, k - CONTEXT):k], cues[k:k + BATCH], tally)
+        done += len(out)
+        progress(done, len(cues))
+        return out
+
+    async with httpx.AsyncClient(timeout=180, headers={"Authorization": f"Bearer {api_key()}"}) as client:
+        parts = await asyncio.gather(*(one(k) for k in range(0, len(cues), BATCH)))
+    subs = pysubs2.SSAFile()
+    for c, text in zip(cues, (s for p in parts for s in p)):
+        if text:
+            subs.append(pysubs2.SSAEvent(start=c.start, end=c.end, text=text.replace("\n", "\\N")))
+    subs.save(str(d / "en.srt"))
+    print(f"  en.srt glossed from {len(cues)} {lang.name} cues, ${tally['cost']:.5f}", flush=True)
+    return tally["cost"]
