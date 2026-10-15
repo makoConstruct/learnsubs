@@ -20,6 +20,7 @@
 	import { toAss } from './ass';
 	import { baseName, saveAs } from '../saveas';
 	import Subtitles from './Subtitles.svelte';
+	import PlayerIcon from './PlayerIcon.svelte';
 	import Readings from '../Readings.svelte';
 	import { readings } from '../picked.svelte.ts';
 
@@ -178,26 +179,47 @@
 		</div>
 		<div class="controls">
 			<media-time-slider aria-label="Seek" class="seek-slider">
-				<media-slider-track><media-slider-buffer></media-slider-buffer><media-slider-fill></media-slider-fill></media-slider-track>
+				<media-slider-track>
+					<media-slider-buffer></media-slider-buffer><media-slider-fill></media-slider-fill>
+					{#if loopRange && duration}
+						<span class="loop-range" aria-hidden="true" style:left="{loopRange.start / duration * 100}%" style:width="{(loopRange.end - loopRange.start) / duration * 100}%"></span>
+					{/if}
+				</media-slider-track>
 				<media-slider-thumb></media-slider-thumb>
 			</media-time-slider>
 			<div class="control-row">
-				<media-play-button>{paused ? 'Play' : 'Pause'}</media-play-button>
-				<media-mute-button>{muted ? 'Unmute' : 'Mute'}</media-mute-button>
-				<media-volume-slider aria-label="Volume">
-					<media-slider-track><media-slider-fill></media-slider-fill></media-slider-track><media-slider-thumb></media-slider-thumb>
-				</media-volume-slider>
-				<span class="clock"><media-time type="current"></media-time> / <media-time type="duration"></media-time></span>
-				<label>Speed <select aria-label="Playback speed" value={rate} onchange={(e) => player.store.setPlaybackRate(Number(e.currentTarget.value))}>
+				<media-play-button class="icon-button play" title={paused ? 'Play (Space)' : 'Pause (Space)'}>
+					<PlayerIcon name={paused ? 'play' : 'pause'} />
+				</media-play-button>
+				<button class="icon-button" type="button" onclick={back} disabled={!duration} aria-label="Back to subtitle" title="Back to subtitle (←)" aria-keyshortcuts="ArrowLeft">
+					<PlayerIcon name="back" />
+				</button>
+				<button class="icon-button repeat" type="button" onclick={toggleLoop} aria-label="Repeat subtitle" aria-pressed={!!loop} disabled={!loop && !repeatRange} aria-keyshortcuts="r" title={loopRange ? `Stop repeating ${loopRange.start.toFixed(2)}–${loopRange.end.toFixed(2)} s (R)` : 'Repeat subtitle (R)'}>
+					<PlayerIcon name="repeat" />
+					{#if loop}<span class="active-dot" aria-hidden="true"></span>{/if}
+				</button>
+				<span class="divider" aria-hidden="true"></span>
+				<div class="volume-controls">
+					<media-mute-button class="icon-button" title={muted ? 'Unmute (M)' : 'Mute (M)'}>
+						<PlayerIcon name={muted ? 'muted' : 'volume'} />
+					</media-mute-button>
+					<media-volume-slider aria-label="Volume">
+						<media-slider-track><media-slider-fill></media-slider-fill></media-slider-track><media-slider-thumb></media-slider-thumb>
+					</media-volume-slider>
+				</div>
+				<span class="clock"><media-time type="current"></media-time><span class="duration"> / <media-time type="duration"></media-time></span></span>
+				<span class="spacer"></span>
+				<div class="speed-control" title="Playback speed">
+					<select aria-label="Playback speed" value={rate} onchange={(e) => player.store.setPlaybackRate(Number(e.currentTarget.value))}>
 					{#each [0.5, 0.75, 1, 1.25, 1.5, 2] as speed}<option value={speed}>{speed}×</option>{/each}
-				</select></label>
-				<button type="button" onclick={fullscreen} aria-keyshortcuts="f">{expanded || isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}</button>
+					</select>
+					<PlayerIcon name="chevron" />
+				</div>
+				<button class="icon-button" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? 'Exit fullscreen' : 'Fullscreen'} title={expanded || isFullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)'} aria-keyshortcuts="f">
+					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
+				</button>
 			</div>
-			<div class="control-row learning-controls">
-				<button type="button" onclick={back} disabled={!duration} title="Restart the current or recently ended subtitle; otherwise go back 4 seconds" aria-keyshortcuts="ArrowLeft">Back to subtitle</button>
-				<button type="button" onclick={toggleLoop} aria-pressed={!!loop} disabled={!loop && !repeatRange} aria-keyshortcuts="r" title="Repeat the full time this subtitle frame is displayed">Repeat subtitle</button>
-				{#if loopRange}<span class="loop-status" role="status">Repeating {loopRange.start.toFixed(2)}–{loopRange.end.toFixed(2)} s</span>{/if}
-			</div>
+			<span class="sr-only" role="status">{#if loopRange}Repeating {loopRange.start.toFixed(2)}–{loopRange.end.toFixed(2)} s{/if}</span>
 		</div>
 		<media-hotkey keys="Space" action="togglePaused"></media-hotkey>
 		<media-hotkey keys="k" action="togglePaused"></media-hotkey>
@@ -207,10 +229,10 @@
 </video-player>
 {#if error}<p class="error small" role="alert">{error}</p>{/if}
 <div class="player-bar">
-	<label><input type="checkbox" bind:checked={showSrc} /> Show the spoken words</label>
+	<label><input type="checkbox" bind:checked={showSrc} /> Spoken words</label>
 	{#if lang === 'ja'}<Readings missing={!hasReadings} />{/if}
 	<label>Timing offset <input type="number" step="0.05" bind:value={offset} /> s</label>
-	<button class="linkbtn" onclick={saveSubs}>Save the subtitles (.ass)</button>
+	<button class="linkbtn" onclick={saveSubs} title="Save the subtitles as an ASS file">Export .ass</button>
 </div>
 {#if saveError}<p class="error small">{saveError}</p>{/if}
 
@@ -220,30 +242,61 @@
 	.viewport { position: relative; width: 100%; aspect-ratio: var(--ar); container-type: size; background: #000; min-height: 0; }
 	.picture { position: absolute; width: min(100cqw, calc(100cqh * var(--ar))); height: min(100cqh, calc(100cqw / var(--ar))); left: 50%; top: 50%; transform: translate(-50%, -50%); container-type: size; }
 	video { display: block; width: 100%; height: 100%; }
-	.controls { flex-shrink: 0; padding: 0 16px 12px; background: #171c22; }
-	.control-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
-	.learning-controls { margin-top: 10px; padding-top: 10px; border-top: 1px solid #343c47; }
-	button, media-play-button, media-mute-button, select { font: inherit; font-size: 14px; color: inherit; background: #252d37; border: 1px solid #465160; border-radius: 4px; padding: 7px 11px; cursor: pointer; }
-	button:disabled { opacity: 0.45; cursor: default; }
-	button[aria-pressed="true"] { background: #e5bd76; color: #171c22; border-color: #e5bd76; }
-	label, .clock, .loop-status { font-size: 13px; }
-	.clock { margin-right: auto; font-variant-numeric: tabular-nums; }
-	.loop-status { color: #e5bd76; }
-	media-time-slider, media-volume-slider { position: relative; display: flex; align-items: center; height: 32px; cursor: pointer; touch-action: none; }
-	media-volume-slider { width: 70px; }
-	media-slider-track { position: absolute; left: 0; right: 0; height: 4px; border-radius: 4px; background: #515b69; }
+	.controls { position: relative; flex-shrink: 0; padding: 0 14px 8px; background: #14171b; color-scheme: dark; }
+	.control-row { display: flex; align-items: center; gap: 4px; }
+	.icon-button, select { font: inherit; color: #c9ced5; background: transparent; border: 0; border-radius: 6px; cursor: pointer; transition: background 120ms, color 120ms; }
+	.icon-button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; flex-shrink: 0; }
+	.play { color: #fff; }
+	.icon-button:disabled { opacity: 0.3; cursor: default; }
+	.icon-button[aria-pressed="true"] { color: #e5bd76; background: #e5bd7617; }
+	.active-dot { position: absolute; bottom: 3px; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+	.divider { height: 16px; width: 1px; background: #ffffff18; margin: 0 6px; flex-shrink: 0; }
+	.volume-controls { display: flex; align-items: center; gap: 4px; }
+	.clock { margin-left: 12px; white-space: nowrap; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; color: #e3e6ea; }
+	.duration { color: #929ba6; }
+	.spacer { flex: 1; }
+	.speed-control { position: relative; display: flex; align-items: center; }
+	.speed-control :global(svg) { position: absolute; width: 12px; height: 12px; right: 5px; pointer-events: none; color: #929ba6; }
+	select { appearance: none; height: 40px; padding: 0 20px 0 8px; min-width: 65px; font-size: 12px; font-variant-numeric: tabular-nums; }
+	option { color: #f5f5f5; background: #20252b; }
+	media-time-slider, media-volume-slider { position: relative; display: flex; align-items: center; height: 24px; cursor: pointer; touch-action: none; }
+	media-volume-slider { width: 64px; height: 40px; }
+	media-slider-track { position: absolute; left: 0; right: 0; height: 3px; border-radius: 4px; background: #ffffff24; }
 	media-slider-buffer, media-slider-fill { position: absolute; left: 0; height: 100%; border-radius: inherit; }
-	media-slider-buffer { width: var(--media-slider-buffer); background: #8290a1; }
+	media-slider-buffer { width: var(--media-slider-buffer); background: #ffffff30; }
 	media-slider-fill { width: var(--media-slider-fill); background: #e5bd76; }
-	media-slider-thumb { position: absolute; left: var(--media-slider-fill); width: 12px; height: 12px; border-radius: 50%; background: #fff; transform: translateX(-50%); }
-	:global(.learn-player :focus-visible) { outline: 2px solid #e5bd76; outline-offset: 3px; }
+	media-volume-slider media-slider-fill { background: #aab2bc; }
+	media-slider-thumb { position: absolute; left: var(--media-slider-fill); width: 10px; height: 10px; border-radius: 50%; background: #fff; transform: translateX(-50%); opacity: 0; transition: opacity 120ms; }
+	media-time-slider:hover media-slider-thumb, media-time-slider:focus-within media-slider-thumb,
+	media-volume-slider:hover media-slider-thumb, media-volume-slider:focus-within media-slider-thumb { opacity: 1; }
+	.loop-range { position: absolute; top: -3px; height: 9px; background: #e5bd7640; border-inline: 2px solid #e5bd76; pointer-events: none; box-sizing: border-box; }
+	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+	:global(.learn-player :focus-visible) { outline: 2px solid #e5bd76; outline-offset: 1px; }
 	.learn-player:fullscreen, .learn-player.expanded { width: 100%; height: 100%; border-radius: 0; }
 	.learn-player.expanded { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 1000; }
 	.learn-player:fullscreen .viewport, .learn-player.expanded .viewport { flex: 1; aspect-ratio: auto; }
+	@media (hover: hover) {
+		.icon-button:not(:disabled):hover, select:hover { background: #ffffff0e; color: #fff; }
+		.icon-button[aria-pressed="true"]:hover { color: #e5bd76; background: #e5bd7626; }
+	}
 	@media (max-width: 600px) {
-		.controls { padding: 0 10px 10px; }
-		.control-row { gap: 8px; }
+		.controls { padding: 0 6px 6px; }
+		.control-row { gap: 0; }
+		.icon-button { width: 40px; height: 44px; }
+		.divider { display: none; }
 		media-volume-slider { display: none; }
-		button, media-play-button, media-mute-button { padding: 9px; }
+		.clock { margin-left: 4px; font-size: 11px; }
+		select { min-width: 58px; height: 44px; padding-left: 6px; }
+		.duration { display: none; }
+	}
+	@media (max-width: 380px) {
+		.seek-slider { margin-right: 72px; }
+		.clock { position: absolute; top: 0; right: 8px; height: 24px; display: flex; align-items: center; margin: 0; font-size: 10px; }
+	}
+	@media (hover: none) {
+		media-slider-thumb { opacity: 1; }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.icon-button, select, media-slider-thumb { transition: none; }
 	}
 </style>

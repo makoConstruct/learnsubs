@@ -118,15 +118,34 @@ test('uses an in-page fullscreen fallback and leaves editing keys alone', async 
 	await page.getByRole('button', { name: 'Fullscreen', exact: true }).focus();
 	await page.keyboard.press('Enter');
 	await expect(page.locator('media-container')).toHaveClass(/expanded/);
-	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).focus();
+	await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).focus();
 	await page.keyboard.press('Tab');
 	await expect.poll(() => page.evaluate(() => !!document.querySelector('media-container')?.contains(document.activeElement))).toBe(true);
 	await page.keyboard.press('Shift+Tab');
-	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toBeFocused();
+	await expect(page.getByRole('button', { name: 'Exit fullscreen', exact: true })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(page.locator('media-container')).not.toHaveClass(/expanded/);
 	await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeFocused();
 	await page.getByLabel('Timing offset').focus();
 	await page.keyboard.press('ArrowLeft');
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
+});
+
+test('shows keyboard focus on the timeline and keeps phone controls inside the player', async ({ page }) => {
+	await openPlayer(page);
+	await page.locator('media-container').focus();
+	await page.keyboard.press('Tab');
+	await expect(page.locator('media-time-slider media-slider-thumb')).toBeFocused();
+	await expect(page.locator('media-time-slider media-slider-thumb')).toHaveCSS('opacity', '1');
+	await page.setViewportSize({ width: 320, height: 720 });
+	const clipped = await page.locator('media-container').evaluate((player) => {
+		const bounds = player.getBoundingClientRect();
+		return [...player.querySelectorAll<HTMLElement>('button,select,[role="button"]')]
+			.filter((control) => control.getClientRects().length)
+			.filter((control) => {
+				const rect = control.getBoundingClientRect();
+				return rect.left < bounds.left || rect.right > bounds.right;
+			}).map((control) => control.getAttribute('aria-label'));
+	});
+	expect(clipped).toEqual([]);
 });
