@@ -185,7 +185,8 @@ test('hides fullscreen controls and cursor after half a second, while preserving
 	await expect(page.locator('media-container')).toHaveCSS('cursor', 'none');
 	await page.mouse.move(200, 300);
 	await expect(page.locator('media-container')).not.toHaveCSS('cursor', 'none');
-	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden');
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 800 });
 	await page.keyboard.press('Tab');
 	await expect(page.locator('media-time-slider media-slider-thumb')).toBeFocused();
 	await page.waitForTimeout(1100);
