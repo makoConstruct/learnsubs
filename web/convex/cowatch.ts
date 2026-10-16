@@ -1,0 +1,279 @@
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
+import { ConvexError, v } from 'convex/values';
+import type { Doc, Id } from './_generated/dataModel';
+import { FUTURE_MS, KEEP_MS, position, START_DELAY, STALE_MS } from './cowatchRules';
+
+// Cowatching: see src/lib/cowatch/. Each peer's secret is made in its browser and never leaves these functions;
+// the room's token, in its URL, is what lets someone join.
+
+const secret = v.string();
+const auth = { peer: v.id('cowatchPeers'), secret };
+
+function cleanName(name: string) {
+	return name.trim().replace(/\s+/g, ' ').slice(0, 40) || 'Someone';
+}
+const cleanHue = (hue: number) => (Number.isFinite(hue) ? ((Math.round(hue) % 360) + 360) % 360 : 220);
+const cleanAngle = (angle: number) => (Number.isInteger(angle / 45) ? ((angle % 360) + 360) % 360 : 0);
+const look = { name: v.string(), hue: v.number(), angle: v.number() };
+function checkSecret(s: string) {
+	if (!/^[A-Za-z0-9_-]{20,64}$/.test(s)) throw new ConvexError('bad secret');
+}
+
+async function me(ctx: QueryCtx, peer: Id<'cowatchPeers'>, s: string) {
+	const p = await ctx.db.get(peer);
+	if (!p || p.secret !== s) throw new ConvexError('You are no longer in this session.');
+	const room = (await ctx.db.get(p.room))!;
+	return { p, room };
+}
+async function controller(ctx: QueryCtx, peer: Id<'cowatchPeers'>, s: string) {
+	const r = await me(ctx, peer, s);
+	if (!r.p.control) throw new ConvexError('You haven’t been given control of the player.');
+	return r;
+}
+
+const peersOf = (ctx: QueryCtx, room: Id<'cowatchRooms'>) =>
+	ctx.db.query('cowatchPeers').withIndex('by_room', (q) => q.eq('room', room)).collect();
+const byToken = (ctx: QueryCtx, token: string) =>
+	ctx.db.query('cowatchRooms').withIndex('by_token', (q) => q.eq('token', token)).unique();
+
+/** A peer's tab closed or went quiet. Its row stays, so it keeps its name and control if it comes back. */
+async function offline(ctx: MutationCtx, p: Doc<'cowatchPeers'>) {
+	await ctx.db.patch(p._id, { online: false, parent: undefined, film: undefined });
+	for (const s of await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', p._id)).collect()) await ctx.db.delete(s._id);
+	for (const kid of (await peersOf(ctx, p.room)).filter((k) => k.parent === p._id)) await ctx.db.patch(kid._id, { parent: undefined });
+}
+
+function newPeer(room: Id<'cowatchRooms'>, a: { peerSecret: string; name: string; hue: number; angle: number }, control: boolean) {
+	return {
+		room, secret: a.peerSecret, name: cleanName(a.name), hue: cleanHue(a.hue), angle: cleanAngle(a.angle), control, online: true,
+		unreachable: false, joining: false, lag: 0, seen: Date.now()
+	};
+}
+
+/** Start a session; its starter is its first controller. */
+export const create = mutation({
+	args: { token: secret, peerSecret: secret, ...look },
+	handler: async (ctx, a) => {
+		checkSecret(a.token);
+		checkSecret(a.peerSecret);
+		const now = Date.now();
+		const room = await ctx.db.insert('cowatchRooms', { token: a.token, paused: true, pos: 0, at: now, rate: 1, epoch: 0, ctrlTs: now });
+		return ctx.db.insert('cowatchPeers', newPeer(room, a, true));
+	}
+});
+
+export const join = mutation({
+	args: { token: v.string(), peerSecret: secret, ...look },
+	handler: async (ctx, a) => {
+		checkSecret(a.peerSecret);
+		const room = await byToken(ctx, a.token);
+		if (!room) throw new ConvexError('There is no session at this address.');
+		return ctx.db.insert('cowatchPeers', newPeer(room._id, a, false));
+	}
+});
+
+/** Back after a reload, as the same person. False if this browser's row is gone, or (without `sameTab`) in use by
+ * another of its tabs. */
+export const rejoin = mutation({
+	args: { ...auth, token: v.string(), sameTab: v.boolean() },
+	handler: async (ctx, { peer, secret, token, sameTab }) => {
+		const p = await ctx.db.get(peer);
+		const room = await byToken(ctx, token);
+		if (!p || p.secret !== secret || p.room !== room?._id) return false;
+		if (!sameTab && p.online && p.seen > Date.now() - STALE_MS) return false;
+		await ctx.db.patch(peer, { online: true, seen: Date.now(), unreachable: false, joining: false, lag: 0 });
+		return true;
+	}
+});
+
+export const rename = mutation({
+	args: { ...auth, ...look },
+	handler: async (ctx, { peer, secret, name, hue, angle }) => {
+		await me(ctx, peer, secret);
+		await ctx.db.patch(peer, { name: cleanName(name), hue: cleanHue(hue), angle: cleanAngle(angle) });
+	}
+});
+
+/** The room as everyone sees it: the film, its playback, and who is here. */
+export const room = query({
+	args: { token: v.string() },
+	handler: async (ctx, { token }) => {
+		const room = await byToken(ctx, token);
+		if (!room) return null;
+		const peers = (await peersOf(ctx, room._id)).filter((p) => p.online).map(({ secret: _, ...p }) => p);
+		return { ...room, peers };
+	}
+});
+
+export const chat = query({
+	args: { token: v.string() },
+	handler: async (ctx, { token }) => {
+		const room = await byToken(ctx, token);
+		if (!room) return [];
+		const msgs = await ctx.db.query('cowatchChat').withIndex('by_room', (q) => q.eq('room', room._id)).order('desc').take(300);
+		return msgs.reverse().map((m) => ({ _id: m._id, at: m._creationTime, peer: m.peer, name: m.name, hue: m.hue, angle: m.angle, text: m.text, film: m.film, t: m.t }));
+	}
+});
+
+export const say = mutation({
+	args: { ...auth, text: v.string(), film: v.optional(v.string()), t: v.optional(v.number()) },
+	handler: async (ctx, { peer, secret, text, film, t }) => {
+		const { p } = await me(ctx, peer, secret);
+		const body = text.trim().slice(0, 500);
+		if (body) await ctx.db.insert('cowatchChat', { room: p.room, peer, name: p.name, hue: p.hue, angle: p.angle, text: body, film, t });
+	}
+});
+
+/** The server's clock, for the browser to estimate its offset from it. */
+export const clock = mutation({ args: {}, handler: () => Date.now() });
+
+/** Every 15 s from each peer. Also marks peers that stopped sending it as gone. */
+export const heartbeat = mutation({
+	args: auth,
+	handler: async (ctx, { peer, secret }) => {
+		const { p } = await me(ctx, peer, secret);
+		const now = Date.now();
+		await ctx.db.patch(peer, { seen: now, online: true });
+		for (const q of await peersOf(ctx, p.room)) if (q.online && q.seen < now - STALE_MS) await offline(ctx, q);
+	}
+});
+
+async function leave(ctx: MutationCtx, peer: Id<'cowatchPeers'>, secret: string) {
+	const p = await ctx.db.get(peer);
+	if (p && p.secret === secret) await offline(ctx, p);
+}
+export const leaveNow = mutation({ args: auth, handler: (ctx, { peer, secret }) => leave(ctx, peer, secret) });
+/** From navigator.sendBeacon as the page closes (http.ts). */
+export const leaveBeacon = internalMutation({ args: auth, handler: (ctx, { peer, secret }) => leave(ctx, peer, secret) });
+
+/** A controller puts a film on for everyone, from their own copy, at the moment their player is at. */
+export const putOn = mutation({
+	args: {
+		...auth,
+		film: v.object({ id: secret, title: v.string(), name: v.string(), size: v.number(), type: v.string(), fp: v.string(), duration: v.number() }),
+		paused: v.boolean(),
+		pos: v.number(),
+		rate: v.number()
+	},
+	handler: async (ctx, { peer, secret, film, paused, pos, rate }) => {
+		const { room } = await controller(ctx, peer, secret);
+		checkSecret(film.id);
+		const now = Date.now();
+		await ctx.db.patch(room._id, {
+			film: { ...film, title: film.title.slice(0, 200), name: film.name.slice(0, 300), source: peer },
+			paused, pos, rate, at: now, epoch: room.epoch + 1, ctrlTs: now
+		});
+		await ctx.db.patch(peer, { film: film.id, parent: undefined, unreachable: false });
+	}
+});
+
+/** The peer this one now gets film `film` from, or none while it looks for one. */
+export const setParent = mutation({
+	args: { ...auth, film: v.string(), parent: v.optional(v.id('cowatchPeers')) },
+	handler: async (ctx, { peer, secret, film, parent }) => {
+		const { p } = await me(ctx, peer, secret);
+		if (parent) {
+			// No loops: the new parent mustn't get the film through this peer.
+			for (let q = await ctx.db.get(parent), n = 0; q; q = q.parent ? await ctx.db.get(q.parent) : null, n++) {
+				if (q._id === peer || q.room !== p.room || n > 100) throw new ConvexError('That peer gets the film through you.');
+			}
+		}
+		await ctx.db.patch(peer, { film, parent, unreachable: false });
+	}
+});
+
+export const setUnreachable = mutation({
+	args: { ...auth, unreachable: v.boolean() },
+	handler: async (ctx, { peer, secret, unreachable }) => {
+		await me(ctx, peer, secret);
+		await ctx.db.patch(peer, { unreachable, parent: undefined });
+	}
+});
+
+/** How far behind the room this peer is, and whether it's still buffering to join. */
+export const status = mutation({
+	args: { ...auth, lag: v.number(), joining: v.boolean() },
+	handler: async (ctx, { peer, secret, lag, joining }) => {
+		await me(ctx, peer, secret);
+		await ctx.db.patch(peer, { lag: Math.max(0, lag), joining, seen: Date.now() });
+	}
+});
+
+/** Play, pause, seek or change speed for everyone. The latest input wins; inputs from the future are refused.
+ * A pause is at the pausing controller's own position, which may be behind the room: peers past it stop where they are. */
+export const control = mutation({
+	args: { ...auth, ts: v.number(), paused: v.boolean(), pos: v.number(), rate: v.number(), seek: v.boolean() },
+	handler: async (ctx, { peer, secret, ts, paused, pos, rate, seek }) => {
+		const { room } = await controller(ctx, peer, secret);
+		const now = Date.now();
+		if (ts > now + FUTURE_MS) throw new ConvexError('That input is timestamped in the future. Is your clock right?');
+		if (ts <= room.ctrlTs || ts < now - 10_000) return false; // a later input already won
+		if (!Number.isFinite(pos) || pos < 0 || !(rate >= 0.25 && rate <= 4)) throw new ConvexError('bad playback state');
+		// A play starts a moment from now, so everyone can start together. A speed change keeps the room's position.
+		const at = !paused && room.paused ? Math.max(ts, now) + START_DELAY : ts;
+		const keep = !seek && paused === room.paused && !paused;
+		await ctx.db.patch(room._id, { paused, pos: keep ? position(room, ts) : pos, rate, at, ctrlTs: ts, epoch: room.epoch + (seek ? 1 : 0) });
+		return true;
+	}
+});
+
+/** A controller gives someone control of the player, or takes it away. Someone here always keeps it. */
+export const grant = mutation({
+	args: { ...auth, target: v.id('cowatchPeers'), control: v.boolean() },
+	handler: async (ctx, { peer, secret, target, control }) => {
+		const { p } = await controller(ctx, peer, secret);
+		const t = await ctx.db.get(target);
+		if (!t || t.room !== p.room) throw new ConvexError('No such person in this session.');
+		if (!control && !(await peersOf(ctx, p.room)).some((q) => q.control && q.online && q._id !== target))
+			throw new ConvexError('Someone here has to keep control of the player.');
+		await ctx.db.patch(target, { control });
+	}
+});
+
+export const signal = mutation({
+	args: { ...auth, to: v.id('cowatchPeers'), data: v.string() },
+	handler: async (ctx, { peer, secret, to, data }) => {
+		const { p } = await me(ctx, peer, secret);
+		const t = await ctx.db.get(to);
+		if (!t || t.room !== p.room || !t.online) return;
+		if (data.length > 64_000) throw new ConvexError('signal too large');
+		await ctx.db.insert('cowatchSignals', { room: p.room, to, from: peer, data });
+	}
+});
+
+export const signals = query({
+	args: auth,
+	handler: async (ctx, { peer, secret }) => {
+		const p = await ctx.db.get(peer);
+		if (!p || p.secret !== secret) return [];
+		return (await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', peer)).collect())
+			.map((s) => ({ _id: s._id, from: s.from, data: s.data }));
+	}
+});
+
+export const ack = mutation({
+	args: { ...auth, ids: v.array(v.id('cowatchSignals')) },
+	handler: async (ctx, { peer, secret, ids }) => {
+		await me(ctx, peer, secret);
+		for (const id of ids) {
+			const s = await ctx.db.get(id);
+			if (s?.to === peer) await ctx.db.delete(id);
+		}
+	}
+});
+
+/** Hourly: mark peers whose tabs closed without saying so as gone, and delete sessions nobody has been in for a month. */
+export const sweep = internalMutation({
+	args: {},
+	handler: async (ctx) => {
+		const now = Date.now();
+		for (const room of await ctx.db.query('cowatchRooms').collect()) {
+			const peers = await peersOf(ctx, room._id);
+			for (const p of peers) if (p.online && p.seen < now - STALE_MS) await offline(ctx, p);
+			if (Math.max(room._creationTime, ...peers.map((p) => p.seen)) > now - KEEP_MS) continue;
+			for (const m of await ctx.db.query('cowatchChat').withIndex('by_room', (q) => q.eq('room', room._id)).collect()) await ctx.db.delete(m._id);
+			for (const p of peers) await ctx.db.delete(p._id);
+			await ctx.db.delete(room._id);
+		}
+	}
+});

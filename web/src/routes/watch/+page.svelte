@@ -13,12 +13,18 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { loadLearnsub } from '#lib/sealed.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
+	import { goto } from '$app/navigation';
+	import CowatchView from '#lib/cowatch/CowatchView.svelte';
+	import Identity from '#lib/cowatch/Identity.svelte';
+	import { cowatch, identity, Session } from '#lib/cowatch/session.svelte.ts';
 
 	// ?entry=N plays an archive entry, sealed with the key of the video it was made from: it opens with the viewer's
 	// copy and carries its own text. Without it, a timings file from disk (out/<name>.timings.json), whose text comes
 	// from the viewer's own subtitle files. ?job=ID plays an unsealed job from before sealing (see jobs.archive).
 	let no = $derived(page.url.searchParams.has('entry') ? Number(page.url.searchParams.get('entry')) : null);
 	let jobId = $derived(page.url.searchParams.get('job') as Id<'jobs'> | null);
+	// ?cowatch=TOKEN is a watching-together session's page (src/lib/cowatch/).
+	const guest = $derived(page.url.searchParams.get('cowatch'));
 	const entry = useQuery(api.entries.byNo, () => (no === null ? 'skip' : { no }));
 	const job = useQuery(api.jobs.get, () => (jobId ? { jobId } : 'skip'));
 	const client = useConvexClient();
@@ -32,7 +38,7 @@
 
 	$effect(() => {
 		const e = entry.data, f = picked.file;
-		if (!e) return;
+		if (!e || guest) return;
 		timings = null;
 		if (e.sealed && !f) return;
 		error = '';
@@ -74,7 +80,7 @@
 	// were kept in this browser. Reading the handle again may need one click to allow it.
 	let remembered: FileSystemFileHandle | null = $state(null);
 	$effect(() => {
-		if (picked.file || (jobId && !job.data)) return;
+		if (guest || picked.file || (jobId && !job.data)) return;
 		const name = job.data?.fileName;
 		recallVideo(name).then(async (h) => {
 			if (!h || picked.file) return;
@@ -97,7 +103,7 @@
 	let chosenSubs = false; // the viewer's own choice wins over kept subtitles
 	$effect(() => {
 		const fp = picked.fp ?? job.data?.fp;
-		if (!fp || chosenSubs) return;
+		if (guest || !fp || chosenSubs) return;
 		recallSubs(fp).then((kept) => {
 			if (!kept?.length || chosenSubs) return;
 			// Keep the job's transcript, which comes from the server, not from this browser.
@@ -150,7 +156,34 @@
 		if (picked.fp) rememberSubs(picked.fp, chosen);
 	}
 	const pct = (m: { found: number; total: number }) => `${fmtN(m.found)} of ${fmtN(m.total)}`;
+
+	// Watching together: start a session with this film on, or put it on in the session this tab is already in.
+	let player: Player | undefined = $state();
+	let sharing = $state(false), shareBusy = $state(false), shareError = $state('');
+	const title = $derived(entry.data?.title ?? picked.file?.name ?? 'A film');
+	async function putOn(s: Session) {
+		const f = picked.file!;
+		await s.putOn(f, picked.fp ?? (await fingerprint(f)), { learnsub: ready!.learnsub, lang: timings!.lang, title }, player!.playback());
+		goto(`/watch?cowatch=${s.token}`);
+	}
+	async function share(start: boolean) {
+		shareBusy = true;
+		shareError = '';
+		try {
+			const s = start ? (cowatch.session = await Session.start(client)) : cowatch.session!;
+			await putOn(s);
+			if (start) await navigator.clipboard.writeText(s.url).catch(() => {});
+		} catch (err) {
+			shareError = `Couldn't put the film on: ${(err as Error & { data?: string }).data ?? (err as Error).message}`;
+		} finally {
+			shareBusy = false;
+		}
+	}
 </script>
+
+{#if guest}
+	<CowatchView token={guest} />
+{:else}
 
 <div class="mast measure">
 	<div class="kicker">Player{#if entry.data} / <a href="/entry/{entry.data.no}">Entry {entryNo(entry.data.no)}</a>{/if}</div>
@@ -164,7 +197,26 @@
 	<p class="dim mono small">
 		{picked.file.name} · spoken cues {pct(ready.match.src)} · English cues {pct(ready.match.en)}
 	</p>
-	<Player file={picked.file} learnsub={ready.learnsub} lang={timings!.lang} handle={picked.handle} />
+	<Player bind:this={player} file={picked.file} learnsub={ready.learnsub} lang={timings!.lang} handle={picked.handle} />
+	{#if shareError}<p class="error">{shareError}</p>{/if}
+	{#if cowatch.session}
+		<section class="measure" style="margin-top:28px">
+			<h3>Watching together</h3>
+			<p class="small">You’re in a session{cowatch.session.film ? `, watching ${cowatch.session.film.title}` : ''}.</p>
+			<div class="actions">
+				{#if cowatch.session.canControl}<button class="btn small" disabled={shareBusy} onclick={() => share(false)}>Put this on for everyone <span class="arr">→</span></button>{/if}
+				<a href="/watch?cowatch={cowatch.session.token}">Back to the session</a>
+			</div>
+		</section>
+	{:else if sharing}
+		<section class="measure" style="margin-top:28px">
+			<h3>Watch together</h3>
+			<p class="small dim">Anyone with the session’s link can watch this with you, the film streaming from your browser to theirs. You decide who else can play, pause, seek and put films on.</p>
+			<Identity action="Start the session" busy={shareBusy} onsubmit={() => share(true)} />
+		</section>
+	{:else}
+		<p style="margin-top:20px"><button class="btn alt small" disabled={shareBusy} onclick={() => (identity.chosen ? share(true) : (sharing = true))}>Watch together</button></p>
+	{/if}
 {:else}
 	<section class="measure" style="display:grid;gap:20px">
 		{#if !picked.file && remembered}
@@ -202,4 +254,5 @@
 			{/if}
 		{/if}
 	</section>
+{/if}
 {/if}

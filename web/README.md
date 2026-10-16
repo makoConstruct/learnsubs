@@ -17,6 +17,13 @@ npm test              # the renderer port against render.py's output, and the fi
   viewer's subtitle files, finding each cue by crc32 of its text. `src/lib/subs/parse.ts` reads SRT, WebVTT and ASS
   into the same canonical text as pysubs2.
 - `src/lib/fingerprint.ts`: identifies a video file from its size and 16 sampled 64 KB chunks (BLAKE3).
+- `src/lib/cowatch/`: watching together (`../cowatch design.md`). Whoever puts a film on sends it and its learnsub
+  down a tree of WebRTC data channels (`swarm.ts`, `tree.ts`: at most four children per peer, STUN only, so peers that
+  would need a relay are left out); `src/service-worker.ts` turns the arriving bytes into a URL the `<video>` plays.
+  Convex (`convex/cowatch.ts`) carries signaling, presence, chat and the playback state. Nobody waits for anyone:
+  `convex/cowatchRules.ts` has how peers follow, fall behind, catch up at pauses and join ahead. The session lives on
+  while its tab browses the site, so a controller can find another film and put it on. `e2e/cowatch.spec.ts` covers it
+  with real browsers.
 - `convex/`: `entries` (the archive), `files` (fingerprint → entry), `jobs` + `jobLog` (making an entry).
   The pipeline gets jobs at `PIPELINE_URL` and reports progress to `POST <CONVEX_SITE_URL>/pipeline`.
 

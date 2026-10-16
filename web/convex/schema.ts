@@ -99,5 +99,63 @@ export default defineSchema({
 	// Browsers that get the console's push notifications (Web Push subscriptions).
 	pushSubs: defineTable({ endpoint: v.string(), p256dh: v.string(), auth: v.string() }).index('by_endpoint', ['endpoint']),
 
+	// Cowatching (src/lib/cowatch/): a session where people watch a film together. Whoever puts a film on sends it to
+	// the others over WebRTC, along with its learnsub; Convex carries only the signaling, presence, chat and the
+	// shared playback state. Every controller is equal: any can play, pause, seek, put a film on or give control.
+	cowatchRooms: defineTable({
+		token: v.string(), // the unguessable part of the session's URL
+		film: v.optional(
+			v.object({
+				id: v.string(), // new each time a film is put on
+				title: v.string(),
+				name: v.string(), // file name
+				size: v.number(),
+				type: v.string(),
+				fp: v.string(), // fingerprint.ts, so its source can open the same file again after a reload
+				duration: v.number(),
+				source: v.id('cowatchPeers') // who has the file
+			})
+		),
+		// Playback: at server time `at` the film was at `pos`, moving at `rate` unless paused.
+		paused: v.boolean(),
+		pos: v.number(),
+		at: v.number(),
+		rate: v.number(),
+		epoch: v.number(), // bumped by each seek: peers join afresh at the new position
+		ctrlTs: v.number() // timestamp of the control input in force; older ones lose
+	}).index('by_token', ['token']),
+
+	// A person in a session. Rows outlive their tab (`online` false), so someone who reloads keeps their name and control.
+	cowatchPeers: defineTable({
+		room: v.id('cowatchRooms'),
+		secret: v.string(),
+		name: v.string(),
+		hue: v.number(), // their colour, at fixed saturation and lightness
+		angle: v.number(), // degrees, a multiple of 45: where the coloured half of their disc points
+		control: v.boolean(), // may control the player, put films on, and give others control
+		online: v.boolean(),
+		film: v.optional(v.string()), // the film `parent` sends this peer
+		parent: v.optional(v.id('cowatchPeers')), // unset while (re)connecting
+		unreachable: v.boolean(), // no direct connection to anyone worked
+		joining: v.boolean(), // buffering to come in at the room's position
+		lag: v.number(), // seconds behind the room
+		seen: v.number()
+	}).index('by_room', ['room']),
+
+	// WebRTC offers and answers, deleted once read.
+	cowatchSignals: defineTable({ room: v.id('cowatchRooms'), to: v.id('cowatchPeers'), from: v.id('cowatchPeers'), data: v.string() }).index('by_to', ['to']),
+
+	// `t`: where in the film (`film`) the sender was, so replies read in context when peers aren't in step.
+	cowatchChat: defineTable({
+		room: v.id('cowatchRooms'),
+		peer: v.id('cowatchPeers'),
+		name: v.string(),
+		hue: v.number(),
+		angle: v.number(),
+		text: v.string(),
+		film: v.optional(v.string()),
+		t: v.optional(v.number())
+	}).index('by_room', ['room']),
+
 	counters: defineTable({ name: v.string(), value: v.number() }).index('by_name', ['name'])
 });

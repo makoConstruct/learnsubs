@@ -66,6 +66,11 @@ export const recallSubs = (fp: string) => idb<KeptSubs | undefined>('readonly', 
 export const rememberKey = (fp: string, key: string) => idb('readwrite', (s) => s.put(key, `key:${fp}`)).catch(() => {});
 export const recallKey = (fp: string) => idb<string | undefined>('readonly', (s) => s.get(`key:${fp}`)).then((k) => k ?? null, () => null);
 
+/** What a cowatching film was put on with (its learnsub, as JSON), by film id, so whoever put it on can carry on
+ * sending it after a reload. */
+export const rememberFilm = (id: string, meta: string) => idb('readwrite', (s) => s.put(meta, `film:${id}`)).catch(() => {});
+export const recallFilm = (id: string) => idb<string | undefined>('readonly', (s) => s.get(`film:${id}`)).then((m) => m ?? null, () => null);
+
 /** Save `url` as `name`, with the dialog opened in the video's folder when there's a handle for it.
  * Must be called from a click: the dialog needs the user's gesture, so it opens before the fetch. */
 export async function saveAs(url: string, name: string, video: FileSystemFileHandle | null) {

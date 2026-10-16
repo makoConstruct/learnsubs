@@ -1,0 +1,44 @@
+import type { Swarm } from './swarm';
+import { VIDEO } from './swarm';
+
+/** A URL the <video> can play while the film arrives from other peers: the service worker (src/service-worker.ts)
+ * answers its range requests with bytes this page reads from the swarm. */
+export async function streamUrl(swarm: Swarm): Promise<{ url: string; stop: () => void }> {
+	const sw = navigator.serviceWorker;
+	if (!sw) throw new Error('This browser has no service workers, which watching together needs.');
+	await sw.ready;
+	if (!sw.controller) {
+		// The first visit: the worker was just installed and claims this page in a moment.
+		await new Promise<void>((res, rej) => {
+			sw.addEventListener('controllerchange', () => res(), { once: true });
+			setTimeout(() => rej(new Error('The page’s service worker didn’t start. Reload the page.')), 8000);
+		});
+	}
+	const nonce = crypto.randomUUID();
+	const size = swarm.welcome!.sizes[VIDEO];
+	const onmessage = (e: MessageEvent) => {
+		if (e.data?.cowatch !== nonce) return;
+		const port = e.ports[0];
+		let pos: number = e.data.start;
+		const end: number = e.data.end;
+		port.onmessage = async ({ data }) => {
+			if (data === 'cancel') return port.close();
+			if (pos > end) return port.postMessage({ done: true });
+			try {
+				const bytes = await swarm.read(VIDEO, pos, end);
+				pos += bytes.length;
+				port.postMessage({ data: bytes.buffer }, [bytes.buffer]);
+			} catch (err) {
+				port.postMessage({ error: (err as Error).message });
+			}
+		};
+	};
+	sw.addEventListener('message', onmessage);
+	sw.startMessages();
+	const keepalive = setInterval(() => sw.controller?.postMessage('keepalive'), 10_000);
+	const { type, name } = swarm.welcome!.video;
+	return {
+		url: `/cowatch-stream/${nonce}/${encodeURIComponent(name)}?size=${size}&type=${encodeURIComponent(type)}`,
+		stop: () => { sw.removeEventListener('message', onmessage); clearInterval(keepalive); }
+	};
+}

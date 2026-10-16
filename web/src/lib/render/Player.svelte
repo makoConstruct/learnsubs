@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Video.js owns media controls; Learnsubs owns subtitle display and learning modes.
-	import { onMount } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import '@videojs/html/video/player';
 	import '@videojs/html/ui/container';
 	import '@videojs/html/ui/play-button';
@@ -25,9 +25,14 @@
 	import Readings from '../Readings.svelte';
 	import { readings } from '../picked.svelte.ts';
 
-	let { file, learnsub, lang, handle = null, theme = DEFAULT_THEME }: {
-		file: File; learnsub: Learnsub; lang: string; handle?: FileSystemFileHandle | null; theme?: Theme;
+	// `src` plays a URL instead of a local file (a cowatching guest's stream); `sync` makes the video follow a cowatching
+	// session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in fullscreen, over it.
+	let { file, src, learnsub, lang, handle = null, theme = DEFAULT_THEME, sync = null, side, overlay }: {
+		file: File | null; src?: string; learnsub: Learnsub; lang: string; handle?: FileSystemFileHandle | null; theme?: Theme;
+		sync?: { bind(video: HTMLVideoElement): () => void; canControl: boolean } | null;
+		side?: Snippet<[boolean]>; overlay?: Snippet;
 	} = $props();
+	const name = $derived(file?.name ?? src?.split('/').pop()?.split('?')[0] ?? 'video');
 
 	let player: VideoPlayerElement;
 	let video: HTMLVideoElement;
@@ -50,8 +55,31 @@
 	let selected = $derived(currentCue(frames, time));
 	let repeatRange = $derived(selected && mediaRange(selected, safeOffset, duration));
 	let loopRange = $derived(loop && mediaRange(loop, safeOffset, duration));
-	let url = $derived(URL.createObjectURL(file));
-	$effect(() => { const u = url; return () => URL.revokeObjectURL(u); });
+	let url = $derived(src ?? (file ? URL.createObjectURL(file) : ''));
+	$effect(() => { const u = url; if (!src) return () => URL.revokeObjectURL(u); });
+	$effect(() => { const s = sync; if (s) return untrack(() => s.bind(video)); });
+	const locked = $derived(!!sync && !sync.canControl);
+
+	// The chat panel: shown or not, and in fullscreen over the picture or beside it (narrowing it), at a width the
+	// viewer drags. Kept in this browser.
+	const chatPrefs = (() => { try { return JSON.parse(localStorage.getItem('cowatch-chat') ?? '{}'); } catch { return {}; } })();
+	let chatOn = $state(chatPrefs.on ?? true), chatBeside = $state(chatPrefs.beside ?? false), chatWidth = $state(chatPrefs.width ?? 320);
+	$effect(() => { try { localStorage.setItem('cowatch-chat', JSON.stringify({ on: chatOn, beside: chatBeside, width: chatWidth })); } catch { /* private window */ } });
+	const chatOverlay = $derived(fullscreenActive && !chatBeside);
+	function dragChat(e: PointerEvent) {
+		const handle = e.currentTarget as HTMLElement;
+		handle.setPointerCapture(e.pointerId);
+		const right = box.getBoundingClientRect().right;
+		const move = (m: PointerEvent) => { chatWidth = Math.round(Math.max(200, Math.min(box.clientWidth * 0.6, right - m.clientX))); };
+		handle.addEventListener('pointermove', move);
+		handle.addEventListener('pointerup', () => handle.removeEventListener('pointermove', move), { once: true });
+	}
+	function chatKey(e: KeyboardEvent) {
+		if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+			e.preventDefault(); e.stopPropagation();
+			chatWidth = Math.max(200, Math.min(box.clientWidth * 0.6, chatWidth + (e.key === 'ArrowLeft' ? 24 : -24)));
+		}
+	}
 	// A new source, layout or timing alignment invalidates the previously selected frame.
 	$effect(() => { void file; void frames; void safeOffset; loop = null; });
 	$effect(() => {
@@ -95,6 +123,11 @@
 		raf = requestAnimationFrame(tick);
 		return () => { unsubscribe(); cancelAnimationFrame(raf); box.removeEventListener('keydown', keydown); document.removeEventListener('keydown', pageKeydown); };
 	});
+
+	/** Where playback is, for starting a cowatching session from it. */
+	export function playback() {
+		return { duration: Number.isFinite(video.duration) ? video.duration : 0, paused: video.paused, pos: video.currentTime, rate: video.playbackRate };
+	}
 
 	function updateTime() {
 		if (!video) return;
@@ -167,7 +200,7 @@
 			}
 			return;
 		}
-		if (!plainKey(e)) return;
+		if (!plainKey(e) || locked) return;
 		if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
 		if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
 		if (e.key.toLowerCase() === 'r' && !e.repeat) { e.preventDefault(); toggleLoop(); }
@@ -185,7 +218,7 @@
 	let saveError = $state('');
 	function saveSubs() {
 		const u = URL.createObjectURL(new Blob([toAss(blocks, th, lang)], { type: 'text/x-ssa' }));
-		saveAs(u, `${baseName(file.name)}.ass`, handle)
+		saveAs(u, `${baseName(name)}.ass`, handle)
 			.then(() => (saveError = ''), (e) => (saveError = `Couldn't save the subtitles: ${(e as Error).message}`))
 			.finally(() => URL.revokeObjectURL(u));
 	}
@@ -193,17 +226,27 @@
 
 <video-player bind:this={player}>
 	<media-container bind:this={box} class="learn-player" class:expanded class:controls-hidden={fullscreenActive && !fullscreenUi.visible} class:cursor-hidden={fullscreenActive && fullscreenUi.cursorHidden} role="group" aria-label="Video player" style="--ar:{ar}">
+		<div class="stage" class:with-side={side && chatOn} class:side-over={chatOverlay}>
 		<div class="viewport">
 			<div class="picture">
 				<!-- svelte-ignore a11y_media_has_caption: the animated captions are the overlay -->
-				<video bind:this={video} src={url} playsinline onloadedmetadata={onLoaded} ondurationchange={onLoaded}
-					onerror={() => error = `This browser can't play ${file.name}. Try an MP4 with H.264 video and AAC audio.`}
+				<video bind:this={video} src={url} playsinline preload="auto" onloadedmetadata={onLoaded} ondurationchange={onLoaded}
+					onerror={() => error = `This browser can't play ${name}. Try an MP4 with H.264 video and AAC audio.`}
 					ontimeupdate={updateTime} onseeking={onSeeking} onended={() => loopRange && restartLoop()}></video>
 				<Subtitles {blocks} {time} theme={th} />
 			</div>
+			{@render overlay?.()}
+		</div>
+		{#if side && chatOn}
+			<div class="side" class:over={chatOverlay} style:--chat-w="{chatWidth}px">
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions: a splitter, moved with the arrow keys -->
+				<div class="grip" role="separator" aria-orientation="vertical" aria-label="Chat width" aria-valuenow={chatWidth} tabindex="0" onpointerdown={dragChat} onkeydown={chatKey}></div>
+				{@render side(chatOverlay)}
+			</div>
+		{/if}
 		</div>
 		<div class="controls" bind:this={controls}>
-			<media-time-slider aria-label="Seek" class="seek-slider">
+			<media-time-slider aria-label="Seek" class="seek-slider" inert={locked}>
 				<media-slider-track>
 					<media-slider-buffer></media-slider-buffer><media-slider-fill></media-slider-fill>
 					{#if loopRange && duration}
@@ -213,13 +256,13 @@
 				<media-slider-thumb></media-slider-thumb>
 			</media-time-slider>
 			<div class="control-row">
-				<media-play-button class="icon-button play" title={paused ? 'Play (Space)' : 'Pause (Space)'}>
+				<media-play-button class="icon-button play" inert={locked} title={paused ? 'Play (Space)' : 'Pause (Space)'}>
 					<PlayerIcon name={paused ? 'play' : 'pause'} />
 				</media-play-button>
-				<button class="icon-button" type="button" onclick={back} disabled={!duration} aria-label="Back to subtitle" title="Back to subtitle (←)" aria-keyshortcuts="ArrowLeft">
+				<button class="icon-button" type="button" inert={locked} onclick={back} disabled={!duration} aria-label="Back to subtitle" title="Back to subtitle (←)" aria-keyshortcuts="ArrowLeft">
 					<PlayerIcon name="back" />
 				</button>
-				<button class="icon-button repeat" type="button" onclick={toggleLoop} aria-label="Repeat subtitle" aria-pressed={!!loop} disabled={!loop && !repeatRange} aria-keyshortcuts="r" title={loopRange ? `Stop repeating ${loopRange.start.toFixed(2)}–${loopRange.end.toFixed(2)} s (R)` : 'Repeat subtitle (R)'}>
+				<button class="icon-button repeat" type="button" inert={locked} onclick={toggleLoop} aria-label="Repeat subtitle" aria-pressed={!!loop} disabled={!loop && !repeatRange} aria-keyshortcuts="r" title={loopRange ? `Stop repeating ${loopRange.start.toFixed(2)}–${loopRange.end.toFixed(2)} s (R)` : 'Repeat subtitle (R)'}>
 					<PlayerIcon name="repeat" />
 					{#if loop}<span class="active-dot" aria-hidden="true"></span>{/if}
 				</button>
@@ -234,20 +277,32 @@
 				</div>
 				<span class="clock"><media-time type="current"></media-time><span class="duration"> / <media-time type="duration"></media-time></span></span>
 				<span class="spacer"></span>
-				<div class="speed-control" title="Playback speed">
+				<div class="speed-control" title="Playback speed" inert={locked}>
 					<select aria-label="Playback speed" value={rate} onchange={(e) => player.store.setPlaybackRate(Number(e.currentTarget.value))}>
 					{#each [0.5, 0.75, 1, 1.25, 1.5, 2] as speed}<option value={speed}>{speed}×</option>{/each}
 					</select>
 					<PlayerIcon name="chevron" />
 				</div>
+				{#if side}
+					{#if chatOn && fullscreenActive}
+						<button class="icon-button" type="button" onclick={() => (chatBeside = !chatBeside)} aria-label="Chat beside the picture" aria-pressed={chatBeside} title={chatBeside ? 'Show the chat over the picture' : 'Show the chat beside the picture'}>
+							<PlayerIcon name="side" />
+						</button>
+					{/if}
+					<button class="icon-button" type="button" onclick={() => (chatOn = !chatOn)} aria-label="Chat" aria-pressed={chatOn} title={chatOn ? 'Hide the chat' : 'Show the chat'}>
+						<PlayerIcon name="chat" />
+					</button>
+				{/if}
 				<button class="icon-button" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? 'Exit fullscreen' : 'Fullscreen'} title={expanded || isFullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)'} aria-keyshortcuts="f">
 					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
 				</button>
 			</div>
 		</div>
 		<span class="sr-only" role="status">{#if loopRange}Repeating {loopRange.start.toFixed(2)}–{loopRange.end.toFixed(2)} s{/if}</span>
-		<media-hotkey keys="Space" action="togglePaused" target="document"></media-hotkey>
-		<media-hotkey keys="k" action="togglePaused" target="document"></media-hotkey>
+		{#if !locked}
+			<media-hotkey keys="Space" action="togglePaused" target="document"></media-hotkey>
+			<media-hotkey keys="k" action="togglePaused" target="document"></media-hotkey>
+		{/if}
 		<media-hotkey keys="m" action="toggleMuted"></media-hotkey>
 	</media-container>
 </video-player>
@@ -263,7 +318,21 @@
 <style>
 	video-player { display: block; margin-top: 32px; }
 	.learn-player { --hl: #ececea; display: flex; flex-direction: column; background: #101317; color: #f5f5f5; width: 100%; border-radius: 8px; overflow: hidden; }
-	.viewport { position: relative; width: 100%; aspect-ratio: var(--ar); container-type: size; background: #000; min-height: 0; }
+	.stage { display: flex; min-height: 0; }
+	.viewport { position: relative; flex: 1; min-width: 0; aspect-ratio: var(--ar); container-type: size; background: #000; min-height: 0; }
+	.side { position: relative; flex: 0 0 var(--chat-w); max-width: 60%; display: flex; min-height: 0; contain: size; background: #0b0d10; }
+	.side.over { position: absolute; right: 0; top: 0; bottom: 0; z-index: 1; max-width: 60%; width: var(--chat-w); background: transparent; pointer-events: none; }
+	.side.over > :global(*) { pointer-events: auto; }
+	.grip { flex: 0 0 6px; cursor: col-resize; background: #ffffff0c; touch-action: none; }
+	.grip:hover, .grip:focus-visible { background: #ffffff30; }
+	.side.over .grip { background: transparent; }
+	.side.over .grip:hover, .side.over .grip:focus-visible { background: #ffffff30; }
+	.controls [inert] { opacity: .45; }
+	@media (max-width: 700px) {
+		.stage.with-side:not(.side-over) { flex-direction: column; }
+		.stage.with-side:not(.side-over) .side { flex-basis: 260px; max-width: none; }
+		.stage.with-side:not(.side-over) .grip { display: none; }
+	}
 	.picture { position: absolute; width: min(100cqw, calc(100cqh * var(--ar))); height: min(100cqh, calc(100cqw / var(--ar))); left: 50%; top: 50%; transform: translate(-50%, -50%); container-type: size; }
 	video { display: block; width: 100%; height: 100%; }
 	.controls { position: relative; flex-shrink: 0; padding: 0 14px 8px; background: #14171b; color-scheme: dark; }
@@ -298,7 +367,9 @@
 	:global(.learn-player :focus-visible) { outline: 2px solid var(--hl); outline-offset: 1px; }
 	.learn-player:fullscreen, .learn-player.expanded { width: 100%; height: 100%; border-radius: 0; }
 	.learn-player.expanded { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 1000; }
+	.learn-player:fullscreen .stage, .learn-player.expanded .stage { flex: 1; position: relative; }
 	.learn-player:fullscreen .viewport, .learn-player.expanded .viewport { flex: 1; aspect-ratio: auto; }
+	.learn-player:fullscreen .side.over, .learn-player.expanded .side.over { top: 64px; }
 	.learn-player:fullscreen .controls, .learn-player.expanded .controls { position: absolute; top: 0; left: 0; right: 0; z-index: 2; background: #14171bf2; }
 	.controls-hidden .controls { visibility: hidden; pointer-events: none; }
 	.cursor-hidden, .cursor-hidden :global(*) { cursor: none !important; }

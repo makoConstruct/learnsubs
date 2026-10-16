@@ -1,0 +1,38 @@
+// Shared rules for cowatching, used by the server (cowatch.ts) and the browser (src/lib/cowatch/).
+//
+// Nobody waits for anyone. Each peer plays the film on its own, following the room's playback: a peer whose
+// buffer runs dry falls behind and plays on from where it got to. A pause stops everyone at the pausing
+// controller's position: peers behind it play on until they reach it, which is how controllers let laggers catch
+// up. A peer joining, or after a seek, aims a little ahead of the room, buffers there, and comes in on time.
+
+export const MAX_KIDS = 4; // no peer sends the film on to more than this many others
+export const FUTURE_MS = 1000; // control inputs stamped further ahead of the server's clock are refused
+export const STALE_MS = 40_000; // a peer not heard from for this long has left
+export const KEEP_MS = 30 * 86_400_000; // a session nobody has been in for this long is deleted
+export const JOIN_BUFFER = 2; // seconds a joining peer buffers before it comes in
+export const JOIN_LEAD = 2; // how far ahead of the room a joining peer first aims
+export const START_DELAY = 250; // ms: a play is scheduled this far ahead, so every peer starts together
+
+export type Playback = { paused: boolean; pos: number; at: number; rate: number };
+
+/** Where the room's film is at server time `now`. */
+export function position(s: Playback, now: number) {
+	return s.paused ? s.pos : s.pos + (Math.max(0, now - s.at) / 1000) * s.rate;
+}
+
+/** What a following peer's video should do, given where it is (`cur`) and where the room is. */
+export function follow(s: Playback, now: number, cur: number): { play: boolean; stopAt?: number } {
+	if (s.paused) {
+		// Behind the pause point: play on up to it. At or past it: stay where it is.
+		return cur < s.pos - 0.05 ? { play: true, stopAt: s.pos } : { play: false };
+	}
+	// Ahead of the room (it paused past where the others stopped, or a start is scheduled): wait for the room.
+	return { play: position(s, now) >= cur - 0.3 && now >= s.at - 20 };
+}
+
+/** Where a joining peer aims: `lead` seconds past the room, or the pause point when paused. */
+export const joinTarget = (s: Playback, now: number, lead: number, duration: number) =>
+	s.paused ? s.pos : Math.min(position(s, now) + lead, Math.max(0, duration - JOIN_BUFFER));
+
+/** Seconds a peer is behind the room (never negative). */
+export const lag = (s: Playback, now: number, cur: number) => Math.max(0, position(s, now) - cur);

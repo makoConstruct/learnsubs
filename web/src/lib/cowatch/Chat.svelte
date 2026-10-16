@@ -1,0 +1,223 @@
+<script lang="ts">
+	import { tick } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { fromTail, place, type Cycle } from './cycle';
+	import Disc from './Disc.svelte';
+	import type { PeerRow, Session } from './session.svelte';
+
+	// While scrolled to the bottom the log cycles (cycle.ts): new messages are written from the top down over the
+	// oldest, so nothing on screen moves. Scrolling up, when there's anything above to see, turns it into an ordinary
+	// log, newest at the bottom; scrolling back down to the bottom cycles again. The DOM stays in time order for screen
+	// readers either way. Above the log (and hidable), who's here, how far behind the room each is, and who may control
+	// playback. Each message is marked with where in the film its sender was.
+	let { session, overlay = false }: { session: Session; overlay?: boolean } = $props();
+
+	const kept = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+	const keep = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
+
+	let log: HTMLElement;
+	let height = $state(0);
+	let cycling = $state(true);
+	let cycle: Cycle = $state({ placed: [], cursor: 0 });
+	let last: string | undefined; // the newest message laid out in the cycle
+	let leftBottom = false;
+	let text = $state('');
+	let showPeople = $state(kept('cowatch-people') !== 'hidden');
+	$effect(() => keep('cowatch-people', showPeople ? 'shown' : 'hidden'));
+
+	const msgs = $derived(session.chat);
+	const pos = $derived(new Map(cycle.placed.map((p) => [p.id, p.y])));
+	const heights = () => msgs.map((m) => ({ id: m._id, h: (log.querySelector(`[data-id="${m._id}"]`) as HTMLElement | null)?.offsetHeight ?? 0 }));
+
+	/** Lay out what's on screen as the bottom of an ordinary log, cycling from the next message on. */
+	function restart() {
+		cycle = fromTail(heights(), log.clientHeight);
+		last = msgs.at(-1)?._id;
+	}
+	$effect(() => {
+		void msgs;
+		if (!log) return;
+		tick().then(() => {
+			if (!cycling) return fits() && resume();
+			const from = msgs.findIndex((m) => m._id === last) + 1;
+			if (!from && last) return restart();
+			const hs = heights();
+			let c = cycle;
+			for (let i = from; i < hs.length; i++) c = place(c, hs[i].id, hs[i].h, log.clientHeight);
+			cycle = c;
+			last = msgs.at(-1)?._id;
+		});
+	});
+	$effect(() => {
+		void height;
+		if (cycling && log) tick().then(restart);
+	});
+
+	/** Is any message out of sight (covered, or cut off at the top)? Only then is there anything to scroll up to. */
+	const hidden = () => cycle.placed.length < msgs.length || cycle.placed.some((p) => p.y < 0);
+	const fits = () => log.scrollHeight <= log.clientHeight + 2;
+	const atBottom = () => log.scrollTop + log.clientHeight >= log.scrollHeight - 2;
+	function resume() {
+		cycling = true;
+		tick().then(restart);
+	}
+	async function linear(dy: number) {
+		cycling = false;
+		leftBottom = false;
+		await tick();
+		log.scrollTop = log.scrollHeight - log.clientHeight + dy;
+		if (fits() || atBottom()) resume(); // nothing to scroll through after all
+	}
+	function onwheel(e: WheelEvent) {
+		if (cycling) {
+			// Otherwise the page scrolls as usual.
+			if (e.deltaY < 0 && hidden()) { e.preventDefault(); linear(e.deltaY); }
+		} else if (e.deltaY > 0 && atBottom()) resume();
+	}
+	let touchY = 0;
+	function ontouchmove(e: TouchEvent) {
+		const y = e.touches[0].clientY;
+		if (cycling && y > touchY + 8 && hidden()) linear(touchY - y);
+		touchY = y;
+	}
+	function onkeydown(e: KeyboardEvent) {
+		if (cycling && hidden() && ['ArrowUp', 'PageUp', 'Home'].includes(e.key)) { e.preventDefault(); linear(e.key === 'ArrowUp' ? -40 : -log.clientHeight); }
+	}
+	function onscroll() {
+		if (cycling) return;
+		if (!atBottom()) leftBottom = true;
+		else if (leftBottom) resume();
+	}
+
+	function send(e: SubmitEvent) {
+		e.preventDefault();
+		const t = text;
+		if (!t.trim()) return;
+		text = '';
+		session.say(t).catch((err) => { text ||= t; session.notice = (err as Error).message; });
+	}
+	const filmTime = (t: number) => {
+		const s = Math.floor(t), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+		return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
+	};
+
+	const peers = $derived(session.room?.peers ?? []);
+	// People show as their disc; a click on it shows their name too (wherever they appear here), and another hides it.
+	const named = new SvelteSet<string>();
+	function reveal(peer: string) {
+		if (!named.delete(peer)) named.add(peer);
+		if (cycling) tick().then(restart); // names change heights: lay out afresh
+	}
+	const nameOf = (id: string | undefined) => peers.find((p) => p._id === id)?.name;
+	function where(p: PeerRow) {
+		if (p._id === session.film?.source) return 'has the film';
+		if (!session.film) return '';
+		if (p.unreachable) return 'can’t connect directly';
+		if (p.joining) return 'joining…';
+		return p.lag >= 0.5 ? `${p.lag.toFixed(1)} s behind` : 'in step';
+	}
+	const via = (p: PeerRow) => (p.parent ? `gets the film from ${nameOf(p.parent)}` : undefined);
+
+	// Controllers are told once, by the first person here who can't control playback, what the icon does.
+	let hintDismissed = $state(kept('cowatch-control-hint') === 'dismissed');
+	const hintFor = $derived(session.canControl && !hintDismissed ? peers.find((p) => !p.control)?._id : undefined);
+	function dismissHint() {
+		hintDismissed = true;
+		keep('cowatch-control-hint', 'dismissed');
+	}
+	function toggleControl(p: PeerRow) {
+		dismissHint();
+		session.grant(p._id, !p.control);
+	}
+</script>
+
+{#snippet who(peer: string, name: string, hue: number, angle: number)}
+	<button class="who" type="button" aria-label={name} aria-pressed={named.has(peer)} onclick={() => reveal(peer)}><Disc {hue} {angle} /></button>{#if named.has(peer)}<b>{name}</b>{/if}
+{/snippet}
+
+<section class="chat" class:overlay aria-label="Chat">
+	<button class="people" type="button" aria-expanded={showPeople} onclick={() => (showPeople = !showPeople)}>
+		{peers.length} here <span aria-hidden="true">{showPeople ? '▴' : '▾'}</span>
+	</button>
+	{#if showPeople}
+		<ul class="roster" aria-label="Who’s here">
+			{#each peers as p (p._id)}
+				<li class:behind={p.lag >= 3 && !p.joining}>
+					{@render who(p._id, p.name, p.hue, p.angle)}{#if p._id === session.me}<span class="t">you</span>{/if}
+					<span class="where" title={via(p)}>{where(p)}</span>
+					<button class="ctl" type="button" aria-pressed={p.control} disabled={!session.canControl || p._id === session.me}
+						aria-label={p.control ? `${p.name} can control playback` : `${p.name} can’t control playback`}
+						title={session.canControl && p._id !== session.me ? (p.control ? 'Can control playback: click to take it away' : 'Can’t control playback: click to give permission') : p.control ? 'Can control playback' : 'Can’t control playback'}
+						onclick={() => toggleControl(p)}>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 18 12 8 18.5Z" /></svg>
+					</button>
+				</li>
+				{#if hintFor === p._id}
+					<li class="hint" role="note">
+						<span>This person can’t control playback. Click the <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 18 12 8 18.5Z" /></svg> next to them to give permission.</span>
+						<button type="button" aria-label="Dismiss" onclick={dismissHint}>×</button>
+					</li>
+				{/if}
+			{/each}
+		</ul>
+	{/if}
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions: scrollable with the keyboard -->
+	<div class="chatlog" class:cycling bind:this={log} bind:clientHeight={height} role="log" aria-label="Messages" tabindex="0"
+		{onwheel} {onscroll} {onkeydown} ontouchstart={(e) => (touchY = e.touches[0].clientY)} {ontouchmove}>
+		{#each msgs as m (m._id)}
+			<p class="msg" data-id={m._id} style:top={cycling ? `${pos.get(m._id) ?? 0}px` : undefined} class:off={cycling && !pos.has(m._id)}>
+				{#if m.t !== undefined}<span class="t" class:other={m.film !== session.film?.id} title={m.film !== session.film?.id ? 'during an earlier film' : 'where in the film they were'}>{filmTime(m.t)}</span>{/if}
+				{@render who(m.peer, m.name, m.hue, m.angle)} {m.text}
+			</p>
+		{/each}
+		{#if cycling && cycle.placed.length && cycle.cursor < height}
+			<i class="cursor" style:top="{cycle.cursor}px" aria-hidden="true"></i>
+		{/if}
+		{#if !msgs.length}<p class="empty">No messages yet.</p>{/if}
+	</div>
+	{#if session.notice}<p class="notice" role="status">{session.notice}</p>{/if}
+	<form onsubmit={send}>
+		<input bind:value={text} maxlength="500" placeholder="Say something" aria-label="Message" autocomplete="off"
+			onkeydown={(e) => e.key === 'Escape' && (e.currentTarget as HTMLElement).blur()} />
+	</form>
+</section>
+
+<style>
+	.chat { flex: 1; min-width: 0; display: flex; flex-direction: column; font: 13.5px/1.45 var(--sans); color: #e9ebee; }
+	.chatlog { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px; overscroll-behavior: contain; }
+	.chatlog.cycling { overflow: hidden; }
+	.msg { margin: 0; padding: 5px 0; overflow-wrap: anywhere; }
+	.cycling .msg { position: absolute; left: 12px; right: 12px; }
+	.msg.off { visibility: hidden; }
+	b { font-weight: 600; margin-right: 6px; }
+	.t { font: 11px var(--mono); color: #8c939c; margin-right: 6px; }
+	.t.other { opacity: .5; }
+	.who { display: inline-grid; place-items: center; padding: 2px; margin: -2px 4px -2px -2px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; vertical-align: -0.15em; }
+	.who:hover { background: #ffffff18; }
+	.cursor { position: absolute; left: 12px; right: 12px; height: 3px; background: #ffffff1f; }
+	.empty { color: #8c939c; margin: 12px 0; }
+	.people { align-self: flex-start; margin: 6px 8px 0; padding: 2px 6px; font: 11px var(--mono); color: #8c939c; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+	.people:hover { color: #e9ebee; background: #ffffff10; }
+	.roster { list-style: none; margin: 0; padding: 2px 12px 8px; max-height: 8em; overflow-y: auto; flex: 0 0 auto; font-size: 12.5px; border-bottom: 3px solid #ffffff10; }
+	.roster li { display: flex; align-items: center; min-height: 24px; }
+	.roster .where { margin-left: auto; color: #8c939c; white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.roster .behind .where { color: #f0b26a; }
+	.ctl { display: grid; place-items: center; width: 22px; height: 22px; margin-left: 8px; padding: 0; border: 0; border-radius: 4px; background: none; color: #e9ebee; cursor: pointer; }
+	.ctl svg, .hint svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
+	.ctl[aria-pressed=true] svg { fill: currentColor; }
+	.ctl:not(:disabled):hover { background: #ffffff18; }
+	.ctl:disabled { cursor: default; opacity: .7; }
+	.hint { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 4px; padding: 6px 8px; border-left: 3px solid #f0b26a; background: #ffffff0a; color: #e9ebee; }
+	.hint svg { vertical-align: -0.15em; }
+	.hint button { margin-left: auto; padding: 0 4px; border: 0; background: none; color: #8c939c; font-size: 15px; line-height: 1; cursor: pointer; }
+	.hint button:hover { color: #e9ebee; }
+	.notice { margin: 0; padding: 6px 12px; font-size: 12.5px; color: #f0b26a; }
+	form { padding: 8px 12px 10px; }
+	input { width: 100%; font: inherit; color: inherit; background: #ffffff0d; border: 0; border-radius: 6px; padding: 8px 10px; }
+	input:focus { outline: 2px solid #ffffff40; }
+	.overlay { text-shadow: 0 1px 2px #000, 0 0 6px #000; }
+	.overlay .roster { border-bottom: 0; }
+	.overlay .hint { background: #00000080; }
+	.overlay input { background: #00000059; }
+	.chatlog:focus-visible { outline: 2px solid #ffffff40; outline-offset: -2px; }
+</style>

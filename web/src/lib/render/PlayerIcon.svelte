@@ -1,5 +1,5 @@
 <script lang="ts">
-	let { name }: { name: 'play' | 'pause' | 'volume' | 'muted' | 'back' | 'repeat' | 'expand' | 'collapse' | 'chevron' } = $props();
+	let { name }: { name: 'play' | 'pause' | 'volume' | 'muted' | 'back' | 'repeat' | 'expand' | 'collapse' | 'chevron' | 'chat' | 'side' } = $props();
 	const paths = {
 		play: 'M8 5.5 18 12 8 18.5Z',
 		pause: 'M8 5v14M16 5v14',
@@ -9,7 +9,9 @@
 		repeat: 'm16 3 4 4-4 4M4 11V9a2 2 0 0 1 2-2h14M8 21l-4-4 4-4m12 0v2a2 2 0 0 1-2 2H4',
 		expand: 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',
 		collapse: 'M3 8h5V3m8 0v5h5M8 21v-5H3m13 5v-5h5',
-		chevron: 'm7 10 5 5 5-5'
+		chevron: 'm7 10 5 5 5-5',
+		chat: 'M4 5h16v11H10l-6 4Z',
+		side: 'M3 5h18v14H3ZM15 5v14'
 	};
 </script>
 

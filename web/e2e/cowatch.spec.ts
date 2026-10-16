@@ -1,0 +1,280 @@
+import { test, expect, type Browser, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// Run against a development or preview server with PLAYWRIGHT_TEST_BASE_URL set, and a Convex backend with the
+// cowatch functions. Each person is a browser context; WebRTC connects them over loopback.
+let directory: string;
+let films: [string, string];
+const timings = {
+	format: 'learnsub-timings', version: 1, lang: 'fr',
+	tracks: { src: { cues: [[2000, 5000, 'unused']] }, en: { cues: [[2000, 5000, 'unused']] } },
+	texts: { src: ['Bonjour'], en: ['Hello'] },
+	units: [{ start: 2, end: 5, src: [[0, [0, 7], 3, 3.5]], en: [[0, [0, 5]]], influence: [[1]] }]
+};
+
+test.beforeAll(() => {
+	directory = mkdtempSync(join(tmpdir(), 'learnsubs-cowatch-'));
+	// Busy enough to span several 1 MiB pieces.
+	films = [join(directory, 'first.mp4'), join(directory, 'second.mp4')];
+	for (const [i, path] of films.entries())
+		execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `testsrc2=s=640x360:r=30,hue=h=${i * 120}`, '-t', '40', '-c:v', 'libx264', '-b:v', '2M', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path]);
+});
+test.afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const base = () => {
+	const b = process.env.PLAYWRIGHT_TEST_BASE_URL;
+	if (!b) throw new Error('Set PLAYWRIGHT_TEST_BASE_URL to the server under test');
+	return b;
+};
+const video = (page: Page) => page.locator('video');
+const time = (page: Page) => video(page).evaluate((v: HTMLVideoElement) => v.currentTime);
+const paused = (page: Page) => video(page).evaluate((v: HTMLVideoElement) => v.paused);
+const apart = async (a: Page, b: Page) => Math.abs((await time(a)) - (await time(b)));
+
+async function openFilm(page: Page, film: string) {
+	await page.goto(`${base()}/watch`);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
+	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'film.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
+	await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+}
+/** A new person opens a film and starts a session with it on. Returns the session's link. */
+async function start(browser: Browser, name: string) {
+	const page = await (await browser.newContext()).newPage();
+	await openFilm(page, films[0]);
+	await page.getByRole('button', { name: 'Watch together' }).click();
+	await page.getByLabel('Your name').fill(name);
+	await page.getByRole('button', { name: 'Start the session' }).click();
+	await expect(page).toHaveURL(/cowatch=/);
+	await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+	const link = (await page.getByLabel('Session link').inputValue()).replace(/^https?:\/\/[^/]+/, base());
+	return { page, link };
+}
+async function joinAs(browser: Browser, link: string, name: string, init?: () => void) {
+	const context = await browser.newContext();
+	if (init) await context.addInitScript(init);
+	const page = await context.newPage();
+	await page.goto(link);
+	await page.getByLabel('Your name').fill(name);
+	await page.getByRole('button', { name: 'Join' }).click();
+	return page;
+}
+const rosterRow = (page: Page, name: string) => page.locator('.roster li', { has: page.getByRole('button', { name, exact: true }) });
+/** Where each person gets the film from, as the roster's tooltips say: [name, source name]. */
+const tree = (page: Page) => page.locator('.roster li .where[title]').evaluateAll((els) => els.map((e) => e.getAttribute('title')!.replace('gets the film from ', '')));
+const giveControl = (page: Page, name: string) => page.getByRole('button', { name: `${name} can’t control playback` }).click();
+const filmArrives = (page: Page) =>
+	expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 45_000 }).toBeGreaterThanOrEqual(1);
+
+test('a guest gets the film, follows playback, can be given control, and chats with film times', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await expect.poll(() => tree(ana)).toEqual(['Ana']);
+
+	await ana.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => paused(bo), { timeout: 30_000 }).toBe(false);
+	await expect.poll(() => apart(ana, bo), { timeout: 15_000 }).toBeLessThan(0.6);
+	await expect(bo.locator('.subs-layer')).toContainText('Hello', { timeout: 10_000 });
+	await expect(rosterRow(ana, 'Bo')).toContainText('in step');
+
+	// Without control the buttons are inert and Space does nothing; a pause made some other way doesn't take.
+	await expect(bo.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute('inert');
+	await bo.keyboard.press('Space');
+	await video(bo).evaluate((v: HTMLVideoElement) => v.pause());
+	await expect(bo.locator('.chat')).toContainText('given control');
+	await expect.poll(() => paused(bo)).toBe(false);
+
+	await bo.getByLabel('Message', { exact: true }).fill('salut');
+	await bo.getByLabel('Message', { exact: true }).press('Enter');
+	// Time, disc, text; the name only once the disc is clicked.
+	const msg = ana.locator('.chat .msg').last();
+	await expect(msg).toHaveText(/^\s*0:\d\d\s*salut\s*$/);
+	await msg.getByRole('button', { name: 'Bo' }).click();
+	await expect(msg).toHaveText(/^\s*0:\d\d\s*Bo\s*salut\s*$/);
+
+	// Given control, Bo seeks for everyone, and Ana's pause stops Bo at Ana's position.
+	// Ana is told once what the control icon does.
+	await expect(ana.getByRole('note')).toContainText('can’t control playback');
+	await giveControl(ana, 'Bo');
+	await expect(ana.getByRole('note')).toHaveCount(0);
+	await expect(ana.getByRole('button', { name: 'Bo can control playback' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(bo.getByRole('button', { name: 'Pause', exact: true })).not.toHaveAttribute('inert');
+	await video(bo).evaluate((v: HTMLVideoElement) => { v.currentTime = 25; });
+	await expect.poll(() => time(ana), { timeout: 20_000 }).toBeGreaterThan(25);
+	await expect.poll(() => apart(ana, bo), { timeout: 15_000 }).toBeLessThan(0.6);
+	await ana.getByRole('button', { name: 'Pause', exact: true }).click();
+	await expect.poll(() => paused(bo)).toBe(true);
+	await expect.poll(() => apart(ana, bo)).toBeLessThan(0.1);
+});
+
+test('someone joining while the film plays comes in without stopping anyone', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	await ana.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => paused(ana)).toBe(false);
+	await video(ana).evaluate((v: HTMLVideoElement) => v.addEventListener('pause', () => (v.dataset.paused = 'yes')));
+	const cy = await joinAs(browser, link, 'Cy');
+	await filmArrives(cy);
+	await expect.poll(() => paused(cy), { timeout: 30_000 }).toBe(false);
+	await expect.poll(() => apart(ana, cy), { timeout: 15_000 }).toBeLessThan(0.6);
+	await expect(video(ana)).not.toHaveAttribute('data-paused');
+});
+
+test('a peer behind the room plays on to a pause point and stops there', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await ana.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => apart(ana, bo), { timeout: 30_000 }).toBeLessThan(0.6);
+	// Bo's video stalls for 3 s, as if its buffer ran dry: it falls behind and stays behind.
+	await video(bo).evaluate((v: HTMLVideoElement) => {
+		v.addEventListener('pause', (e) => e.stopImmediatePropagation(), { capture: true, once: true });
+		const play = v.play;
+		v.play = () => Promise.resolve();
+		v.pause();
+		setTimeout(() => (v.play = play), 3000);
+	});
+	await expect.poll(async () => (await time(ana)) - (await time(bo)), { timeout: 10_000 }).toBeGreaterThan(2);
+	await expect(rosterRow(ana, 'Bo')).toContainText('s behind');
+	await bo.waitForTimeout(1500);
+	expect((await time(ana)) - (await time(bo))).toBeGreaterThan(2);
+	// Ana pauses: Bo plays on to Ana's position, then stops there.
+	await ana.getByRole('button', { name: 'Pause', exact: true }).click();
+	const stop = await time(ana);
+	await expect.poll(() => paused(bo), { timeout: 10_000 }).toBe(true);
+	expect(Math.abs((await time(bo)) - stop)).toBeLessThan(0.15);
+	await expect(rosterRow(ana, 'Bo')).toContainText('in step');
+});
+
+test('no peer passes a film to more than four others: some guests get it through guests', async ({ browser }) => {
+	test.setTimeout(180_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const guests: Page[] = [];
+	for (let i = 1; i <= 5; i++) {
+		const g = await joinAs(browser, link, `G${i}`);
+		await filmArrives(g);
+		guests.push(g);
+	}
+	await expect(ana.locator('.roster li')).toHaveCount(7); // and the hint
+	await expect.poll(async () => (await tree(ana)).length).toBe(5);
+	await expect.poll(async () => (await tree(ana)).filter((n) => /^G\d$/.test(n)).length).toBeGreaterThanOrEqual(1);
+	await expect.poll(async () => (await tree(ana)).filter((n) => n === 'Ana').length).toBeLessThanOrEqual(4);
+	await ana.getByRole('button', { name: 'Play', exact: true }).click();
+	for (const g of guests) await expect.poll(() => paused(g), { timeout: 30_000 }).toBe(false);
+	for (const g of guests) await expect.poll(() => apart(ana, g), { timeout: 15_000 }).toBeLessThan(0.8);
+});
+
+test('any controller can put a film on, and the session outlives whoever started it', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await giveControl(ana, 'Bo');
+	// Bo browses to the Player, opens another film, and puts it on: Ana now gets it from Bo.
+	await bo.getByRole('link', { name: 'Put another film on' }).click();
+	await bo.locator('input[type=file][accept^="video/"]').setInputFiles(films[1]);
+	await bo.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'second.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
+	await bo.getByRole('button', { name: 'Put this on for everyone' }).click();
+	await expect(bo).toHaveURL(/cowatch=/);
+	await expect(ana.locator('h1')).toHaveText('second.mp4');
+	await expect.poll(() => tree(ana)).toEqual(['Bo']);
+	await filmArrives(ana);
+	// Ana leaves; Bo carries on and can still let people in.
+	await ana.close();
+	const cy = await joinAs(browser, link, 'Cy');
+	await filmArrives(cy);
+	await bo.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => paused(cy), { timeout: 30_000 }).toBe(false);
+});
+
+test('after a reload, the film’s source comes back as itself and opens the file again', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await ana.reload();
+	await expect(ana.getByText('You put this film on.')).toBeVisible({ timeout: 15_000 });
+	await ana.locator('input[type=file][accept^="video/"]').setInputFiles(films[0]);
+	await expect.poll(() => video(ana).evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+	await expect(rosterRow(ana, 'Bo')).toHaveCount(1);
+	await ana.getByRole('button', { name: 'Play', exact: true }).click(); // still a controller
+	await expect.poll(() => paused(bo), { timeout: 30_000 }).toBe(false);
+});
+
+test('a guest who can only connect through a relay is told why, and can still chat', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	// Relay candidates only, and there's no relay: as behind a NAT that can't be hole-punched.
+	const nat = await joinAs(browser, link, 'Nat', () => {
+		const Native = RTCPeerConnection;
+		window.RTCPeerConnection = class extends Native {
+			constructor(config?: RTCConfiguration) { super({ ...config, iceTransportPolicy: 'relay' }); }
+		} as typeof RTCPeerConnection;
+	});
+	await expect(nat.getByRole('heading', { name: 'Couldn’t connect to anyone in this session' })).toBeVisible({ timeout: 40_000 });
+	await expect(rosterRow(ana, 'Nat')).toContainText('can’t connect directly');
+	await nat.getByLabel('Message', { exact: true }).fill('hello?');
+	await nat.getByLabel('Message', { exact: true }).press('Enter');
+	await expect(ana.locator('.chat')).toContainText('hello?');
+});
+
+test('a name and mark chosen once are kept in the browser and used in the next session without asking', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const context = await browser.newContext();
+	const bo = await context.newPage();
+	await bo.goto(link);
+	await bo.getByLabel('Your name').fill('Bo');
+	await bo.locator('input[type=range]').fill('200');
+	await bo.getByRole('radio', { name: 'leftwards' }).click();
+	await bo.getByRole('button', { name: 'Join' }).click();
+	const boRow = rosterRow(ana, 'Bo');
+	await expect(boRow.locator('.who path')).toHaveAttribute('fill', 'hsl(200 70% 62%)');
+	await expect(boRow.locator('.who path')).toHaveAttribute('transform', 'rotate(-180)');
+	// A second session, in a new tab of the same browser: straight in, as Bo, with the same mark.
+	const { page: cy, link: other } = await start(browser, 'Cy');
+	const again = await context.newPage();
+	await again.goto(other);
+	await expect(again.getByLabel('Your name')).toHaveCount(0);
+	const row = rosterRow(cy, 'Bo');
+	await expect(row.locator('.who path')).toHaveAttribute('transform', 'rotate(-180)');
+	// Changing it in a session shows everyone.
+	await again.getByRole('button', { name: 'Change your name or mark' }).click();
+	await again.getByLabel('Your name').fill('Bob');
+	await again.getByRole('button', { name: 'Save' }).click();
+	await expect(rosterRow(cy, 'Bob')).toHaveCount(1);
+});
+
+test('the chat cycles once it fills, scrolling over it with nothing to see scrolls the page, and the people list hides', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana } = await start(browser, 'Ana');
+	const log = ana.locator('.chatlog');
+	const say = async (t: string) => {
+		await ana.getByLabel('Message', { exact: true }).fill(t);
+		await ana.getByLabel('Message', { exact: true }).press('Enter');
+		await expect(log.locator('.msg', { hasText: t })).toHaveCount(1);
+	};
+	// The page scrolled with the pointer over a chat that doesn't fill yet: it stays cycling.
+	await say('first');
+	await log.hover();
+	await ana.mouse.wheel(0, -300);
+	await expect(log).toHaveClass(/cycling/);
+	// Fill it and go on: the newest messages wrap to the top.
+	for (let i = 1; i <= 30; i++) await say(`message ${i}`);
+	await expect(log).toHaveClass(/cycling/);
+	// In time order, the visible messages' positions go down and then jump back up where the newest wrapped.
+	const tops = await log.locator('.msg:not(.off)').evaluateAll((els) => els.map((e) => parseFloat((e as HTMLElement).style.top)));
+	expect(tops.some((t, i) => i > 0 && t < tops[i - 1])).toBe(true);
+	// Scrolling up now there's something to see: an ordinary log; back down at the bottom: cycling again.
+	await ana.mouse.wheel(0, -200);
+	await expect(log).not.toHaveClass(/cycling/);
+	await ana.mouse.wheel(0, 5000);
+	await expect(log).toHaveClass(/cycling/);
+	await ana.getByRole('button', { name: /1 here/ }).click();
+	await expect(ana.locator('.roster')).toHaveCount(0);
+});

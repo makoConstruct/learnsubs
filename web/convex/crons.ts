@@ -1,0 +1,6 @@
+import { cronJobs } from 'convex/server';
+import { internal } from './_generated/api';
+
+const crons = cronJobs();
+crons.hourly('sweep cowatch sessions', { minuteUTC: 17 }, internal.cowatch.sweep);
+export default crons;
