@@ -3,5 +3,7 @@
 	"compilerOptions": {
 		"strict": true
 	},
-	"include": ["src", "vite.config.ts"]
+	"include": ["src", "vite.config.ts"],
+	// the service worker needs WebWorker libs instead of DOM; it's checked by tsconfig.service-worker.json
+	"exclude": ["src/service-worker.ts"]
 }

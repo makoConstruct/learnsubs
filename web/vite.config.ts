@@ -15,6 +15,8 @@ export default defineConfig({
 	],
 	// the theme defaults live in ../themes/default.json, shared with the Python renderer
 	server: { fs: { allow: ['..'] } },
+	// the lazily imported AC-3 WASM decoder (@mediabunny/ac3) is ~1.1 MB on its own
+	build: { chunkSizeWarningLimit: 1500 },
 	test: {
 		expect: { requireAssertions: true },
 		projects: [
