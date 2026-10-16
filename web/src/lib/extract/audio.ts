@@ -26,6 +26,12 @@ export async function audioTracks(file: Blob): Promise<AudioTrack[]> {
 
 export async function extractAudio(file: Blob, track: number, onProgress?: (f: number) => void): Promise<Blob> {
 	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+	const selected = (await input.getAudioTracks()).find((t) => t.number === track);
+	if (selected?.codec === 'ac3' || selected?.codec === 'eac3') {
+		// WebCodecs lacks Dolby audio decoders; load the WASM fallback only when needed.
+		const { registerAc3Decoder } = await import('@mediabunny/ac3');
+		registerAc3Decoder();
+	}
 	const output = new Output({ format: new OggOutputFormat(), target: new BufferTarget() });
 	const conversion = await Conversion.init({
 		input,
