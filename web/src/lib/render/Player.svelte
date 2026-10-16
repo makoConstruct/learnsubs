@@ -1,80 +1,329 @@
 <script lang="ts">
-	// A local video file with a learnsub drawn over it. The video never leaves the browser.
+	// Video.js owns media controls; Learnsubs owns subtitle display and learning modes.
+	import { onMount } from 'svelte';
+	import '@videojs/html/video/player';
+	import '@videojs/html/ui/container';
+	import '@videojs/html/ui/play-button';
+	import '@videojs/html/ui/mute-button';
+	import '@videojs/html/ui/time-slider';
+	import '@videojs/html/ui/volume-slider';
+	import '@videojs/html/ui/slider-track';
+	import '@videojs/html/ui/slider-fill';
+	import '@videojs/html/ui/slider-buffer';
+	import '@videojs/html/ui/slider-thumb';
+	import '@videojs/html/ui/time';
+	import '@videojs/html/ui/hotkey';
+	import type { VideoPlayerElement } from '@videojs/html/video';
 	import { DEFAULT_THEME, type Learnsub, type Theme } from './learnsub';
 	import { plan } from './plan';
+	import { currentCue, mediaRange, backwardTime, forwardTime, type CueRange } from './playback';
+	import { fullscreenActivity } from './fullscreenActivity';
 	import { toAss } from './ass';
 	import { baseName, saveAs } from '../saveas';
 	import Subtitles from './Subtitles.svelte';
+	import PlayerIcon from './PlayerIcon.svelte';
 	import Readings from '../Readings.svelte';
 	import { readings } from '../picked.svelte.ts';
 
-	let {
-		file,
-		learnsub,
-		lang,
-		handle = null,
-		theme = DEFAULT_THEME
-	}: { file: File; learnsub: Learnsub; lang: string; handle?: FileSystemFileHandle | null; theme?: Theme } = $props();
+	let { file, learnsub, lang, handle = null, theme = DEFAULT_THEME }: {
+		file: File; learnsub: Learnsub; lang: string; handle?: FileSystemFileHandle | null; theme?: Theme;
+	} = $props();
 
-	let video: HTMLVideoElement | undefined = $state();
-	let box: HTMLDivElement | undefined = $state();
-	let time = $state(0);
-	let offset = $state(0); // seconds added to the video clock, for a copy whose timing differs
-	let showSrc = $state(DEFAULT_THEME.show_src);
-	let ar = $state(16 / 9);
-	let error = $state('');
-
+	let player: VideoPlayerElement;
+	let video: HTMLVideoElement;
+	let box: HTMLElement;
+	let controls: HTMLElement;
+	let time = $state(0), duration = $state(0), offset = $state<number | undefined>(0);
+	let paused = $state(true), muted = $state(false), rate = $state(1);
+	let isFullscreen = $state(false), expanded = $state(false);
+	const fullscreenActive = $derived(isFullscreen || expanded);
+	let fullscreenUi = $state({ visible: false, cursorHidden: false });
+	let showSrc = $state(DEFAULT_THEME.show_src), ar = $state(16 / 9), error = $state('');
+	let loop = $state<CueRange | null>(null);
+	let loopSeeking = false;
+	const safeOffset = $derived(Number.isFinite(offset) ? offset! : 0);
 	let th = $derived({ ...theme, show_src: showSrc, show_furigana: readings.furigana, show_romaji: readings.romaji });
 	let hasReadings = $derived(learnsub.units.some((u) => u.src_words.some((w) => w.kana)));
 	let blocks = $derived(plan(learnsub.units, th));
+	// These are the renderer's complete display intervals, not speech/word or raw cue timings.
+	let frames = $derived(blocks.map((b) => ({ start: b.t0, end: b.t1 })));
+	let selected = $derived(currentCue(frames, time));
+	let repeatRange = $derived(selected && mediaRange(selected, safeOffset, duration));
+	let loopRange = $derived(loop && mediaRange(loop, safeOffset, duration));
 	let url = $derived(URL.createObjectURL(file));
+	$effect(() => { const u = url; return () => URL.revokeObjectURL(u); });
+	// A new source, layout or timing alignment invalidates the previously selected frame.
+	$effect(() => { void file; void frames; void safeOffset; loop = null; });
 	$effect(() => {
-		const u = url;
-		return () => URL.revokeObjectURL(u);
-	});
-
-	$effect(() => {
-		let raf = 0;
-		const tick = () => {
-			if (video) time = video.currentTime + offset;
-			raf = requestAnimationFrame(tick);
+		if (!expanded) return;
+		const previous = document.body.style.overflow;
+		const focused = document.activeElement;
+		const background: { element: HTMLElement; inert: boolean }[] = [];
+		for (let surface: HTMLElement = box; surface.parentElement; surface = surface.parentElement) {
+			for (const sibling of surface.parentElement.children) {
+				if (sibling instanceof HTMLElement && sibling !== surface) {
+					background.push({ element: sibling, inert: sibling.inert });
+					sibling.inert = true;
+				}
+			}
+		}
+		document.body.style.overflow = 'hidden';
+		box.focus();
+		return () => {
+			document.body.style.overflow = previous;
+			for (const { element, inert } of background) element.inert = inert;
+			if (focused instanceof HTMLElement && focused.isConnected) focused.focus();
 		};
-		raf = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(raf);
+	});
+	$effect(() => {
+		if (fullscreenActive) return fullscreenActivity(box, controls, (state) => fullscreenUi = state);
 	});
 
+	onMount(() => {
+		const sync = () => {
+			paused = player.store.paused;
+			muted = player.store.muted;
+			rate = player.store.playbackRate;
+			isFullscreen = player.store.isFullscreen;
+		};
+		sync();
+		const unsubscribe = player.store.subscribe(sync);
+		box.addEventListener('keydown', keydown);
+		document.addEventListener('keydown', pageKeydown);
+		let raf = 0;
+		const tick = () => { updateTime(); raf = requestAnimationFrame(tick); };
+		raf = requestAnimationFrame(tick);
+		return () => { unsubscribe(); cancelAnimationFrame(raf); box.removeEventListener('keydown', keydown); document.removeEventListener('keydown', pageKeydown); };
+	});
+
+	function updateTime() {
+		if (!video) return;
+		if (loopRange && !video.paused && !video.seeking && !loopSeeking && video.currentTime >= loopRange.end) {
+			restartLoop();
+		}
+		time = video.currentTime + safeOffset;
+	}
+	async function seek(target: number) {
+		try { await player.store.seek(target); }
+		catch (e) { error = `Couldn't seek: ${(e as Error).message}`; }
+	}
+	async function restartLoop() {
+		if (!loopRange || loopSeeking) return;
+		const resume = video.ended;
+		loopSeeking = true;
+		try {
+			await player.store.seek(loopRange.start);
+			if (resume && loop) await player.store.play();
+		} catch (e) { loop = null; error = `Couldn't repeat the subtitle: ${(e as Error).message}`; }
+		finally { loopSeeking = false; }
+	}
+	function onSeeking() {
+		// Seeking within a loop is useful; scrubbing outside it exits repeat mode.
+		if (loopRange && (video.currentTime < loopRange.start - 0.001 || video.currentTime >= loopRange.end)) loop = null;
+		updateTime();
+	}
+	function toggleLoop() {
+		if (loop) { loop = null; return; }
+		const frame = currentCue(frames, video.currentTime + safeOffset);
+		if (frame && mediaRange(frame, safeOffset, duration)) {
+			loop = frame;
+			void player.store.play().catch((e: unknown) => { error = `Couldn't play: ${(e as Error).message}`; });
+		}
+	}
+	function back() {
+		loop = null;
+		void seek(backwardTime(frames, video.currentTime, safeOffset, duration));
+	}
+	function next() {
+		loop = null;
+		void seek(forwardTime(frames, video.currentTime, safeOffset, duration));
+	}
 	function onLoaded() {
-		if (video?.videoWidth) ar = video.videoWidth / video.videoHeight;
+		if (video.videoWidth) ar = video.videoWidth / video.videoHeight;
+		duration = Number.isFinite(video.duration) ? video.duration : 0;
 		error = '';
+		updateTime();
 	}
-	function onError() {
-		error = `This browser can't play ${file.name}. Chrome and Firefox play MP4 and WebM; MKV works in Chrome when its codecs are H.264, VP9 or AV1.`;
+	async function fullscreen() {
+		if (expanded) { expanded = false; return; }
+		if (isFullscreen) { await player.store.exitFullscreen().catch(() => {}); return; }
+		// Native video fullscreen on iPhone loses DOM subtitles. Keep the whole surface in-page there.
+		if (document.fullscreenEnabled) {
+			try { await box.requestFullscreen(); return; } catch { /* fall back to filling the viewport */ }
+		}
+		expanded = true;
 	}
-	// The animated subtitles as a file for mpv or VLC: named after the video so players load it on their own, and
-	// saved beside it when the browser knows where it is. Made here from the viewer's subtitles, never uploaded.
+	function keydown(e: KeyboardEvent) {
+		if (e.defaultPrevented) return;
+		if (e.key === 'Escape' && expanded) { expanded = false; e.preventDefault(); return; }
+		if (e.key === 'Tab' && expanded) {
+			const controls = [...box.querySelectorAll<HTMLElement>('button,select,input,[tabindex]')]
+				.filter((el) => el.tabIndex >= 0 && !el.matches(':disabled,[disabled]') && el.getClientRects().length);
+			const first = controls[0], last = controls.at(-1);
+			if (e.shiftKey && (document.activeElement === first || document.activeElement === box)) {
+				e.preventDefault(); (last ?? box).focus();
+			} else if (!e.shiftKey && document.activeElement === last) {
+				e.preventDefault(); (first ?? box).focus();
+			}
+			return;
+		}
+		if (!plainKey(e)) return;
+		if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+		if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
+		if (e.key.toLowerCase() === 'r' && !e.repeat) { e.preventDefault(); toggleLoop(); }
+	}
+	function plainKey(e: KeyboardEvent) {
+		return !(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+			&& !e.composedPath().some((el) => el instanceof HTMLElement && (el.matches('input,select,textarea,[role="slider"],[role="combobox"]') || el.isContentEditable));
+	}
+	// Like the Space/K hotkeys, F works anywhere on the page, not only while the player has focus.
+	function pageKeydown(e: KeyboardEvent) {
+		if (e.defaultPrevented || !plainKey(e)) return;
+		if (e.key.toLowerCase() === 'f' && !e.repeat) { e.preventDefault(); void fullscreen(); }
+	}
+
 	let saveError = $state('');
 	function saveSubs() {
-		const url = URL.createObjectURL(new Blob([toAss(blocks, th, lang)], { type: 'text/x-ssa' }));
-		saveAs(url, `${baseName(file.name)}.ass`, handle)
+		const u = URL.createObjectURL(new Blob([toAss(blocks, th, lang)], { type: 'text/x-ssa' }));
+		saveAs(u, `${baseName(file.name)}.ass`, handle)
 			.then(() => (saveError = ''), (e) => (saveError = `Couldn't save the subtitles: ${(e as Error).message}`))
-			.finally(() => URL.revokeObjectURL(url));
+			.finally(() => URL.revokeObjectURL(u));
 	}
-	const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : box?.requestFullscreen());
 </script>
 
-<div class="player" bind:this={box} style="--ar:{ar}">
-	<div class="frame" style="aspect-ratio:{ar};container-type:size">
-		<!-- svelte-ignore a11y_media_has_caption: the captions are the overlay -->
-		<video bind:this={video} src={url} controls playsinline onloadedmetadata={onLoaded} onerror={onError} ondblclick={fullscreen}></video>
-		<Subtitles {blocks} {time} theme={th} />
-	</div>
-</div>
-{#if error}<p class="error small" style="margin-top:12px">{error}</p>{/if}
+<video-player bind:this={player}>
+	<media-container bind:this={box} class="learn-player" class:expanded class:controls-hidden={fullscreenActive && !fullscreenUi.visible} class:cursor-hidden={fullscreenActive && fullscreenUi.cursorHidden} role="group" aria-label="Video player" style="--ar:{ar}">
+		<div class="viewport">
+			<div class="picture">
+				<!-- svelte-ignore a11y_media_has_caption: the animated captions are the overlay -->
+				<video bind:this={video} src={url} playsinline onloadedmetadata={onLoaded} ondurationchange={onLoaded}
+					onerror={() => error = `This browser can't play ${file.name}. Try an MP4 with H.264 video and AAC audio.`}
+					ontimeupdate={updateTime} onseeking={onSeeking} onended={() => loopRange && restartLoop()}></video>
+				<Subtitles {blocks} {time} theme={th} />
+			</div>
+		</div>
+		<div class="controls" bind:this={controls}>
+			<media-time-slider aria-label="Seek" class="seek-slider">
+				<media-slider-track>
+					<media-slider-buffer></media-slider-buffer><media-slider-fill></media-slider-fill>
+					{#if loopRange && duration}
+						<span class="loop-range" aria-hidden="true" style:left="{loopRange.start / duration * 100}%" style:width="{(loopRange.end - loopRange.start) / duration * 100}%"></span>
+					{/if}
+				</media-slider-track>
+				<media-slider-thumb></media-slider-thumb>
+			</media-time-slider>
+			<div class="control-row">
+				<media-play-button class="icon-button play" title={paused ? 'Play (Space)' : 'Pause (Space)'}>
+					<PlayerIcon name={paused ? 'play' : 'pause'} />
+				</media-play-button>
+				<button class="icon-button" type="button" onclick={back} disabled={!duration} aria-label="Back to subtitle" title="Back to subtitle (←)" aria-keyshortcuts="ArrowLeft">
+					<PlayerIcon name="back" />
+				</button>
+				<button class="icon-button repeat" type="button" onclick={toggleLoop} aria-label="Repeat subtitle" aria-pressed={!!loop} disabled={!loop && !repeatRange} aria-keyshortcuts="r" title={loopRange ? `Stop repeating ${loopRange.start.toFixed(2)}–${loopRange.end.toFixed(2)} s (R)` : 'Repeat subtitle (R)'}>
+					<PlayerIcon name="repeat" />
+					{#if loop}<span class="active-dot" aria-hidden="true"></span>{/if}
+				</button>
+				<span class="divider" aria-hidden="true"></span>
+				<div class="volume-controls">
+					<media-mute-button class="icon-button" title={muted ? 'Unmute (M)' : 'Mute (M)'}>
+						<PlayerIcon name={muted ? 'muted' : 'volume'} />
+					</media-mute-button>
+					<media-volume-slider aria-label="Volume">
+						<media-slider-track><media-slider-fill></media-slider-fill></media-slider-track><media-slider-thumb></media-slider-thumb>
+					</media-volume-slider>
+				</div>
+				<span class="clock"><media-time type="current"></media-time><span class="duration"> / <media-time type="duration"></media-time></span></span>
+				<span class="spacer"></span>
+				<div class="speed-control" title="Playback speed">
+					<select aria-label="Playback speed" value={rate} onchange={(e) => player.store.setPlaybackRate(Number(e.currentTarget.value))}>
+					{#each [0.5, 0.75, 1, 1.25, 1.5, 2] as speed}<option value={speed}>{speed}×</option>{/each}
+					</select>
+					<PlayerIcon name="chevron" />
+				</div>
+				<button class="icon-button" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? 'Exit fullscreen' : 'Fullscreen'} title={expanded || isFullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)'} aria-keyshortcuts="f">
+					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
+				</button>
+			</div>
+		</div>
+		<span class="sr-only" role="status">{#if loopRange}Repeating {loopRange.start.toFixed(2)}–{loopRange.end.toFixed(2)} s{/if}</span>
+		<media-hotkey keys="Space" action="togglePaused" target="document"></media-hotkey>
+		<media-hotkey keys="k" action="togglePaused" target="document"></media-hotkey>
+		<media-hotkey keys="m" action="toggleMuted"></media-hotkey>
+	</media-container>
+</video-player>
+{#if error}<p class="error small" role="alert">{error}</p>{/if}
 <div class="player-bar">
-	<label><input type="checkbox" bind:checked={showSrc} /> Show the spoken words</label>
+	<label><input type="checkbox" bind:checked={showSrc} /> Spoken words</label>
 	{#if lang === 'ja'}<Readings missing={!hasReadings} />{/if}
 	<label>Timing offset <input type="number" step="0.05" bind:value={offset} /> s</label>
-	<button class="linkbtn" onclick={fullscreen}>Fullscreen</button>
-	<button class="linkbtn" onclick={saveSubs}>Save the subtitles (.ass)</button>
+	<button class="linkbtn" onclick={saveSubs} title="Save the subtitles as an ASS file">Export .ass</button>
 </div>
 {#if saveError}<p class="error small">{saveError}</p>{/if}
+
+<style>
+	video-player { display: block; margin-top: 32px; }
+	.learn-player { --hl: #ececea; display: flex; flex-direction: column; background: #101317; color: #f5f5f5; width: 100%; border-radius: 8px; overflow: hidden; }
+	.viewport { position: relative; width: 100%; aspect-ratio: var(--ar); container-type: size; background: #000; min-height: 0; }
+	.picture { position: absolute; width: min(100cqw, calc(100cqh * var(--ar))); height: min(100cqh, calc(100cqw / var(--ar))); left: 50%; top: 50%; transform: translate(-50%, -50%); container-type: size; }
+	video { display: block; width: 100%; height: 100%; }
+	.controls { position: relative; flex-shrink: 0; padding: 0 14px 8px; background: #14171b; color-scheme: dark; }
+	.control-row { display: flex; align-items: center; gap: 4px; }
+	.icon-button, select { font: inherit; color: #c9ced5; background: transparent; border: 0; border-radius: 6px; cursor: pointer; transition: background 120ms, color 120ms; }
+	.icon-button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; flex-shrink: 0; }
+	.play { color: #fff; }
+	.icon-button:disabled { opacity: 0.3; cursor: default; }
+	.icon-button[aria-pressed="true"] { color: var(--hl); background: color-mix(in srgb, var(--hl) 9%, transparent); }
+	.active-dot { position: absolute; bottom: 3px; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+	.divider { height: 16px; width: 1px; background: #ffffff18; margin: 0 6px; flex-shrink: 0; }
+	.volume-controls { display: flex; align-items: center; gap: 4px; }
+	.clock { margin-left: 12px; white-space: nowrap; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; color: #e3e6ea; }
+	.duration { color: #929ba6; }
+	.spacer { flex: 1; }
+	.speed-control { position: relative; display: flex; align-items: center; }
+	.speed-control :global(svg) { position: absolute; width: 12px; height: 12px; right: 5px; pointer-events: none; color: #929ba6; }
+	select { appearance: none; height: 40px; padding: 0 20px 0 8px; min-width: 65px; font-size: 12px; font-variant-numeric: tabular-nums; }
+	option { color: #f5f5f5; background: #20252b; }
+	media-time-slider, media-volume-slider { position: relative; display: flex; align-items: center; height: 24px; cursor: pointer; touch-action: none; }
+	media-volume-slider { width: 64px; height: 40px; }
+	media-slider-track { position: absolute; left: 0; right: 0; height: 3px; border-radius: 4px; background: #ffffff24; }
+	media-slider-buffer, media-slider-fill { position: absolute; left: 0; height: 100%; border-radius: inherit; }
+	media-slider-buffer { width: var(--media-slider-buffer); background: #ffffff30; }
+	media-slider-fill { width: var(--media-slider-fill); background: var(--hl); }
+	media-volume-slider media-slider-fill { background: #aab2bc; }
+	media-slider-thumb { position: absolute; left: var(--media-slider-fill); width: 10px; height: 10px; border-radius: 50%; background: #fff; transform: translateX(-50%); opacity: 0; transition: opacity 120ms; }
+	media-time-slider:hover media-slider-thumb, media-time-slider:focus-within media-slider-thumb,
+	media-volume-slider:hover media-slider-thumb, media-volume-slider:focus-within media-slider-thumb { opacity: 1; }
+	.loop-range { position: absolute; top: -3px; height: 9px; background: color-mix(in srgb, var(--hl) 25%, transparent); border-inline: 2px solid var(--hl); pointer-events: none; box-sizing: border-box; }
+	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+	:global(.learn-player :focus-visible) { outline: 2px solid var(--hl); outline-offset: 1px; }
+	.learn-player:fullscreen, .learn-player.expanded { width: 100%; height: 100%; border-radius: 0; }
+	.learn-player.expanded { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 1000; }
+	.learn-player:fullscreen .viewport, .learn-player.expanded .viewport { flex: 1; aspect-ratio: auto; }
+	.learn-player:fullscreen .controls, .learn-player.expanded .controls { position: absolute; top: 0; left: 0; right: 0; z-index: 2; background: #14171bf2; }
+	.controls-hidden .controls { visibility: hidden; pointer-events: none; }
+	.cursor-hidden, .cursor-hidden :global(*) { cursor: none !important; }
+	@media (hover: hover) {
+		.icon-button:not(:disabled):hover, select:hover { background: #ffffff0e; color: #fff; }
+		.icon-button[aria-pressed="true"]:hover { color: var(--hl); background: color-mix(in srgb, var(--hl) 15%, transparent); }
+	}
+	@media (max-width: 600px) {
+		.controls { padding: 0 6px 6px; }
+		.control-row { gap: 0; }
+		.icon-button { width: 40px; height: 44px; }
+		.divider { display: none; }
+		media-volume-slider { display: none; }
+		.clock { margin-left: 4px; font-size: 11px; }
+		select { min-width: 58px; height: 44px; padding-left: 6px; }
+		.duration { display: none; }
+	}
+	@media (max-width: 380px) {
+		.seek-slider { margin-right: 72px; }
+		.clock { position: absolute; top: 0; right: 8px; height: 24px; display: flex; align-items: center; margin: 0; font-size: 10px; }
+	}
+	@media (hover: none) {
+		media-slider-thumb { opacity: 1; }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.icon-button, select, media-slider-thumb { transition: none; }
+	}
+</style>

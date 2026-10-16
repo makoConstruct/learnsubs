@@ -1,0 +1,278 @@
+import { test, expect, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// Run against a development or preview server with PLAYWRIGHT_TEST_BASE_URL set.
+// Generate media instead of depending on a developer's movie or a network fixture.
+let directory: string;
+let videoPath: string;
+const timings = {
+	format: 'learnsub-timings', version: 1, lang: 'fr',
+	tracks: { src: { cues: [[2000, 5000, 'unused'], [7000, 10000, 'unused']] }, en: { cues: [[2000, 5000, 'unused'], [7000, 10000, 'unused']] } },
+	texts: { src: ['Bonjour', 'Merci'], en: ['Hello', 'Thanks'] },
+	units: [
+		{ start: 2, end: 5, src: [[0, [0, 7], 3, 3.5]], en: [[0, [0, 5]]], influence: [[1]] },
+		{ start: 7, end: 10, src: [[1, [0, 5], 8, 8.5]], en: [[1, [0, 6]]], influence: [[1]] }
+	]
+};
+
+test.beforeAll(() => {
+	directory = mkdtempSync(join(tmpdir(), 'learnsubs-player-'));
+	videoPath = join(directory, 'test.mp4');
+	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x182330:s=640x360:r=30', '-t', '12', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', videoPath]);
+});
+test.afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+async function openPlayer(page: Page, subtitles = timings) {
+	const base = process.env.PLAYWRIGHT_TEST_BASE_URL;
+	if (!base) throw new Error('Set PLAYWRIGHT_TEST_BASE_URL to the server under test');
+	await page.goto(`${base}/watch`);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'test.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(subtitles)) });
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+}
+
+async function seek(page: Page, time: number) {
+	await page.locator('video').evaluate((v: HTMLVideoElement, t) => { v.currentTime = t; }, time);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.seeking)).toBe(false);
+}
+
+test('enables repeat without seeking, starts playback, and repeats the entire displayed frame', async ({ page }) => {
+	await openPlayer(page);
+	await seek(page, 3.8); // speech ended at 3.5, but this frame remains visible until 5
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await page.locator('video').evaluate((v: HTMLVideoElement) => {
+		v.addEventListener('play', () => v.dataset.startedAt = String(v.currentTime), { once: true });
+		v.addEventListener('seeked', () => {
+			if (Math.abs(v.currentTime - 2) < 0.1) v.dataset.looped = 'true';
+		});
+	});
+	await page.getByLabel('Playback speed').selectOption('1.5');
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => Number(v.dataset.startedAt))).toBeCloseTo(3.8, 1);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5);
+	await expect(page.locator('video')).toHaveAttribute('data-looped', 'true');
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await seek(page, 8);
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.locator('.subs-layer')).toContainText('Thanks');
+});
+
+test('releases repeat when a manual seek interrupts a loop seek', async ({ page }) => {
+	await openPlayer(page);
+	await seek(page, 4.5);
+	await page.locator('video').evaluate((v: HTMLVideoElement) => {
+		v.addEventListener('seeking', () => {
+			if (v.currentTime < 3) { v.pause(); v.currentTime = 8; }
+		}, { once: true });
+	});
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(8, 1);
+});
+
+test('enables repeat in place during playback and applies the timing offset to its range', async ({ page }) => {
+	await openPlayer(page);
+	await page.getByLabel('Timing offset').fill('1');
+	await seek(page, 2);
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	const position = await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).evaluate((button: HTMLButtonElement) => {
+		const video = document.querySelector('video')!;
+		const before = video.currentTime;
+		button.click();
+		return { before, after: video.currentTime, paused: video.paused };
+	});
+	expect(position.after).toBeCloseTo(position.before, 3);
+	expect(position.paused).toBe(false);
+	await expect(page.getByRole('status')).toHaveText('Repeating 1.00–4.00 s');
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+});
+
+test('navigates frame starts in both directions, with the two-second restart rule and timing offsets', async ({ page }) => {
+	await openPlayer(page);
+	await page.getByLabel('Timing offset').fill('1');
+	await seek(page, 7.5); // 1.5 seconds into the second display frame
+	await page.locator('media-container').focus();
+	await page.keyboard.press('ArrowLeft');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(1, 1);
+	await page.keyboard.press('ArrowRight');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(6, 1);
+	await seek(page, 8.2); // more than two seconds into that frame: restart it
+	await page.keyboard.press('ArrowLeft');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(6, 1);
+	await page.getByLabel('Timing offset').fill('0');
+	await seek(page, 6.5); // between frames: navigate the surrounding starts
+	await page.getByRole('button', { name: 'Back to subtitle' }).click();
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);
+	await page.keyboard.press('ArrowRight');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(7, 1);
+});
+
+test('repeats a frame clipped by the end of the video and clears repeat when timing changes', async ({ page }) => {
+	const subtitles = structuredClone(timings);
+	subtitles.units[1].end = 14;
+	await openPlayer(page, subtitles);
+	await seek(page, 11.8);
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await expect(page.getByRole('status')).toHaveText('Repeating 7.00–12.00 s');
+	for (let cycle = 0; cycle < 2; cycle++) {
+		await seek(page, 11.8);
+		await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeLessThan(8);
+		await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+	}
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await page.getByLabel('Timing offset').fill('0.5');
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('overlays fullscreen controls at the top without resizing the video', async ({ page }, testInfo) => {
+	await openPlayer(page);
+	await seek(page, 3);
+	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await expect.poll(() => page.evaluate(() => {
+		const surface = document.fullscreenElement ?? document.querySelector('media-container.expanded');
+		return !!surface?.contains(document.querySelector('.subs-layer')) && !!surface?.contains(document.querySelector('video'));
+	})).toBe(true);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden');
+	const picture = await page.locator('.picture').boundingBox();
+	await page.mouse.move(200, 2);
+	await expect(page.getByRole('button', { name: 'Exit fullscreen', exact: true })).toBeVisible();
+	expect((await page.locator('.controls').boundingBox())!.y).toBe(0);
+	expect(await page.locator('.picture').boundingBox()).toEqual(picture);
+	await page.screenshot({ path: testInfo.outputPath('fullscreen.png') });
+	await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeVisible();
+});
+
+test('uses an in-page fullscreen fallback and leaves editing keys alone', async ({ page }) => {
+	await openPlayer(page);
+	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+	await seek(page, 3);
+	// Safari does not focus buttons on mouse click; test keyboard focus restoration explicitly.
+	await page.getByRole('button', { name: 'Fullscreen', exact: true }).focus();
+	await page.keyboard.press('Enter');
+	await expect(page.locator('media-container')).toHaveClass(/expanded/);
+	await page.keyboard.press('Tab'); // reveal controls for keyboard navigation
+	await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).focus();
+	await page.keyboard.press('Tab');
+	await expect.poll(() => page.evaluate(() => !!document.querySelector('media-container')?.contains(document.activeElement))).toBe(true);
+	await page.keyboard.press('Shift+Tab');
+	await expect(page.getByRole('button', { name: 'Exit fullscreen', exact: true })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(page.locator('media-container')).not.toHaveClass(/expanded/);
+	await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeFocused();
+	await page.getByLabel('Timing offset').focus();
+	await page.keyboard.press('ArrowLeft');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
+});
+
+test('hides fullscreen controls and cursor after half a second, while preserving keyboard and drag access', async ({ page }) => {
+	await openPlayer(page);
+	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden');
+	await page.mouse.move(200, 300);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await page.waitForTimeout(200);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 600 });
+	await expect(page.locator('media-container')).toHaveCSS('cursor', 'none');
+	// A pointer resting anywhere on the bar, including the seek strip at the screen edge, keeps it open.
+	await page.mouse.move(200, 1);
+	await expect(page.locator('media-container')).not.toHaveCSS('cursor', 'none');
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await page.waitForTimeout(1100);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await page.mouse.move(200, 300);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 800 });
+	await page.keyboard.press('Tab');
+	await expect(page.locator('media-time-slider media-slider-thumb')).toBeFocused();
+	await page.waitForTimeout(1100);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await page.mouse.move(200, 12);
+	await page.mouse.down();
+	await page.waitForTimeout(1100);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await page.mouse.up();
+	await page.mouse.move(200, 300);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 2000 });
+	await page.keyboard.press('Escape');
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await expect(page.locator('media-container')).not.toHaveCSS('cursor', 'none');
+});
+
+test('reveals fullscreen controls with a touch when no mouse is available', async ({ browser }) => {
+	const context = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 844 } });
+	try {
+		const page = await context.newPage();
+		await openPlayer(page);
+		await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+		await page.getByRole('button', { name: 'Fullscreen', exact: true }).tap();
+		await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden');
+		await page.touchscreen.tap(200, 300);
+		await expect(page.getByRole('button', { name: 'Exit fullscreen', exact: true })).toBeVisible();
+		await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).tap();
+		await expect(page.locator('media-container')).not.toHaveClass(/expanded/);
+	} finally { await context.close(); }
+});
+
+test('does not keep fullscreen controls open for a closed speed dropdown', async ({ page }) => {
+	await openPlayer(page);
+	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+	await page.mouse.move(200, 2);
+	// Native pickers can dismiss without changing the value and leave the select focused.
+	await page.getByLabel('Playback speed').focus();
+	await page.mouse.move(200, 300);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 2000 });
+});
+
+test('shows keyboard focus on the timeline and keeps phone controls inside the player', async ({ page }) => {
+	await openPlayer(page);
+	await page.locator('media-container').focus();
+	await page.keyboard.press('Tab');
+	await expect(page.locator('media-time-slider media-slider-thumb')).toBeFocused();
+	await expect(page.locator('media-time-slider media-slider-thumb')).toHaveCSS('opacity', '1');
+	await page.setViewportSize({ width: 320, height: 720 });
+	const clipped = await page.locator('media-container').evaluate((player) => {
+		const bounds = player.getBoundingClientRect();
+		return [...player.querySelectorAll<HTMLElement>('button,select,[role="button"]')]
+			.filter((control) => control.getClientRects().length)
+			.filter((control) => {
+				const rect = control.getBoundingClientRect();
+				return rect.left < bounds.left || rect.right > bounds.right;
+			}).map((control) => control.getAttribute('aria-label'));
+	});
+	expect(clipped).toEqual([]);
+});
+
+test('Space, K and F work from anywhere on the page except text fields', async ({ page }) => {
+	await openPlayer(page);
+	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+	const expanded = page.locator('media-container.expanded');
+	const paused = () => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused);
+	await page.locator('h1, .kicker').first().click(); // focus outside the player
+	await page.keyboard.press('Space');
+	await expect.poll(paused).toBe(false);
+	await page.keyboard.press('k');
+	await expect.poll(paused).toBe(true);
+	await page.keyboard.press('f');
+	await expect(expanded).toHaveCount(1);
+	await page.keyboard.press('f');
+	await expect(expanded).toHaveCount(0);
+	await page.locator('h1, .kicker').first().click();
+	await page.evaluate(() => document.body.append(Object.assign(document.createElement('input'), { id: 'typing' })));
+	await page.locator('#typing').focus();
+	await page.keyboard.press('Space');
+	await page.keyboard.press('k');
+	await page.keyboard.press('f');
+	await expect(page.locator('#typing')).toHaveValue(' kf');
+	expect(await paused()).toBe(true);
+	await expect(expanded).toHaveCount(0);
+});

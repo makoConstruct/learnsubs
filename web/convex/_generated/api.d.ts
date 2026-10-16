@@ -14,6 +14,7 @@ import type * as http from "../http.js";
 import type * as jobs from "../jobs.js";
 import type * as push from "../push.js";
 import type * as r2 from "../r2.js";
+import type * as seed from "../seed.js";
 import type * as settings from "../settings.js";
 import type * as webpush from "../webpush.js";
 
@@ -30,6 +31,7 @@ declare const fullApi: ApiFromModules<{
   jobs: typeof jobs;
   push: typeof push;
   r2: typeof r2;
+  seed: typeof seed;
   settings: typeof settings;
   webpush: typeof webpush;
 }>;
