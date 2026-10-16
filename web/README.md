@@ -5,6 +5,7 @@ SvelteKit 3 single-page app (static files, `build/`) with Convex as the backend 
 ```
 npm install
 npx convex dev        # keep running: pushes convex/ and writes PUBLIC_CONVEX_URL to .env.local
+npx convex run seed   # once: puts prod's Tange Sazen entry in the local archive (convex/seed.ts)
 npm run dev
 npm test              # the renderer port against render.py's output, and the fingerprint
 ```

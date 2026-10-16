@@ -89,10 +89,11 @@
 		sync();
 		const unsubscribe = player.store.subscribe(sync);
 		box.addEventListener('keydown', keydown);
+		document.addEventListener('keydown', pageKeydown);
 		let raf = 0;
 		const tick = () => { updateTime(); raf = requestAnimationFrame(tick); };
 		raf = requestAnimationFrame(tick);
-		return () => { unsubscribe(); cancelAnimationFrame(raf); box.removeEventListener('keydown', keydown); };
+		return () => { unsubscribe(); cancelAnimationFrame(raf); box.removeEventListener('keydown', keydown); document.removeEventListener('keydown', pageKeydown); };
 	});
 
 	function updateTime() {
@@ -166,11 +167,18 @@
 			}
 			return;
 		}
-		if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-		if (e.composedPath().some((el) => el instanceof HTMLElement && (el.matches('input,select,textarea,[role="slider"],[role="combobox"]') || el.isContentEditable))) return;
+		if (!plainKey(e)) return;
 		if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
 		if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
 		if (e.key.toLowerCase() === 'r' && !e.repeat) { e.preventDefault(); toggleLoop(); }
+	}
+	function plainKey(e: KeyboardEvent) {
+		return !(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+			&& !e.composedPath().some((el) => el instanceof HTMLElement && (el.matches('input,select,textarea,[role="slider"],[role="combobox"]') || el.isContentEditable));
+	}
+	// Like the Space/K hotkeys, F works anywhere on the page, not only while the player has focus.
+	function pageKeydown(e: KeyboardEvent) {
+		if (e.defaultPrevented || !plainKey(e)) return;
 		if (e.key.toLowerCase() === 'f' && !e.repeat) { e.preventDefault(); void fullscreen(); }
 	}
 
@@ -238,8 +246,8 @@
 			</div>
 		</div>
 		<span class="sr-only" role="status">{#if loopRange}Repeating {loopRange.start.toFixed(2)}–{loopRange.end.toFixed(2)} s{/if}</span>
-		<media-hotkey keys="Space" action="togglePaused"></media-hotkey>
-		<media-hotkey keys="k" action="togglePaused"></media-hotkey>
+		<media-hotkey keys="Space" action="togglePaused" target="document"></media-hotkey>
+		<media-hotkey keys="k" action="togglePaused" target="document"></media-hotkey>
 		<media-hotkey keys="m" action="toggleMuted"></media-hotkey>
 	</media-container>
 </video-player>
@@ -254,7 +262,7 @@
 
 <style>
 	video-player { display: block; margin-top: 32px; }
-	.learn-player { display: flex; flex-direction: column; background: #101317; color: #f5f5f5; width: 100%; border-radius: 8px; overflow: hidden; }
+	.learn-player { --hl: #ececea; display: flex; flex-direction: column; background: #101317; color: #f5f5f5; width: 100%; border-radius: 8px; overflow: hidden; }
 	.viewport { position: relative; width: 100%; aspect-ratio: var(--ar); container-type: size; background: #000; min-height: 0; }
 	.picture { position: absolute; width: min(100cqw, calc(100cqh * var(--ar))); height: min(100cqh, calc(100cqw / var(--ar))); left: 50%; top: 50%; transform: translate(-50%, -50%); container-type: size; }
 	video { display: block; width: 100%; height: 100%; }
@@ -264,7 +272,7 @@
 	.icon-button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; flex-shrink: 0; }
 	.play { color: #fff; }
 	.icon-button:disabled { opacity: 0.3; cursor: default; }
-	.icon-button[aria-pressed="true"] { color: #e5bd76; background: #e5bd7617; }
+	.icon-button[aria-pressed="true"] { color: var(--hl); background: color-mix(in srgb, var(--hl) 9%, transparent); }
 	.active-dot { position: absolute; bottom: 3px; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
 	.divider { height: 16px; width: 1px; background: #ffffff18; margin: 0 6px; flex-shrink: 0; }
 	.volume-controls { display: flex; align-items: center; gap: 4px; }
@@ -280,14 +288,14 @@
 	media-slider-track { position: absolute; left: 0; right: 0; height: 3px; border-radius: 4px; background: #ffffff24; }
 	media-slider-buffer, media-slider-fill { position: absolute; left: 0; height: 100%; border-radius: inherit; }
 	media-slider-buffer { width: var(--media-slider-buffer); background: #ffffff30; }
-	media-slider-fill { width: var(--media-slider-fill); background: #e5bd76; }
+	media-slider-fill { width: var(--media-slider-fill); background: var(--hl); }
 	media-volume-slider media-slider-fill { background: #aab2bc; }
 	media-slider-thumb { position: absolute; left: var(--media-slider-fill); width: 10px; height: 10px; border-radius: 50%; background: #fff; transform: translateX(-50%); opacity: 0; transition: opacity 120ms; }
 	media-time-slider:hover media-slider-thumb, media-time-slider:focus-within media-slider-thumb,
 	media-volume-slider:hover media-slider-thumb, media-volume-slider:focus-within media-slider-thumb { opacity: 1; }
-	.loop-range { position: absolute; top: -3px; height: 9px; background: #e5bd7640; border-inline: 2px solid #e5bd76; pointer-events: none; box-sizing: border-box; }
+	.loop-range { position: absolute; top: -3px; height: 9px; background: color-mix(in srgb, var(--hl) 25%, transparent); border-inline: 2px solid var(--hl); pointer-events: none; box-sizing: border-box; }
 	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-	:global(.learn-player :focus-visible) { outline: 2px solid #e5bd76; outline-offset: 1px; }
+	:global(.learn-player :focus-visible) { outline: 2px solid var(--hl); outline-offset: 1px; }
 	.learn-player:fullscreen, .learn-player.expanded { width: 100%; height: 100%; border-radius: 0; }
 	.learn-player.expanded { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 1000; }
 	.learn-player:fullscreen .viewport, .learn-player.expanded .viewport { flex: 1; aspect-ratio: auto; }
@@ -296,7 +304,7 @@
 	.cursor-hidden, .cursor-hidden :global(*) { cursor: none !important; }
 	@media (hover: hover) {
 		.icon-button:not(:disabled):hover, select:hover { background: #ffffff0e; color: #fff; }
-		.icon-button[aria-pressed="true"]:hover { color: #e5bd76; background: #e5bd7626; }
+		.icon-button[aria-pressed="true"]:hover { color: var(--hl); background: color-mix(in srgb, var(--hl) 15%, transparent); }
 	}
 	@media (max-width: 600px) {
 		.controls { padding: 0 6px 6px; }

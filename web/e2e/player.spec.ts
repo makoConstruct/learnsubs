@@ -177,15 +177,19 @@ test('hides fullscreen controls and cursor after half a second, while preserving
 	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
 	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden');
-	await page.mouse.move(200, 2);
+	await page.mouse.move(200, 300);
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
 	await page.waitForTimeout(200);
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 600 });
 	await expect(page.locator('media-container')).toHaveCSS('cursor', 'none');
-	await page.mouse.move(200, 300);
+	// A pointer resting anywhere on the bar, including the seek strip at the screen edge, keeps it open.
+	await page.mouse.move(200, 1);
 	await expect(page.locator('media-container')).not.toHaveCSS('cursor', 'none');
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await page.waitForTimeout(1100);
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
+	await page.mouse.move(200, 300);
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 800 });
 	await page.keyboard.press('Tab');
 	await expect(page.locator('media-time-slider media-slider-thumb')).toBeFocused();
@@ -196,6 +200,7 @@ test('hides fullscreen controls and cursor after half a second, while preserving
 	await page.waitForTimeout(1100);
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
 	await page.mouse.up();
+	await page.mouse.move(200, 300);
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 2000 });
 	await page.keyboard.press('Escape');
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
@@ -224,6 +229,7 @@ test('does not keep fullscreen controls open for a closed speed dropdown', async
 	await page.mouse.move(200, 2);
 	// Native pickers can dismiss without changing the value and leave the select focused.
 	await page.getByLabel('Playback speed').focus();
+	await page.mouse.move(200, 300);
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 2000 });
 });
 
@@ -244,4 +250,29 @@ test('shows keyboard focus on the timeline and keeps phone controls inside the p
 			}).map((control) => control.getAttribute('aria-label'));
 	});
 	expect(clipped).toEqual([]);
+});
+
+test('Space, K and F work from anywhere on the page except text fields', async ({ page }) => {
+	await openPlayer(page);
+	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+	const expanded = page.locator('media-container.expanded');
+	const paused = () => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused);
+	await page.locator('h1, .kicker').first().click(); // focus outside the player
+	await page.keyboard.press('Space');
+	await expect.poll(paused).toBe(false);
+	await page.keyboard.press('k');
+	await expect.poll(paused).toBe(true);
+	await page.keyboard.press('f');
+	await expect(expanded).toHaveCount(1);
+	await page.keyboard.press('f');
+	await expect(expanded).toHaveCount(0);
+	await page.locator('h1, .kicker').first().click();
+	await page.evaluate(() => document.body.append(Object.assign(document.createElement('input'), { id: 'typing' })));
+	await page.locator('#typing').focus();
+	await page.keyboard.press('Space');
+	await page.keyboard.press('k');
+	await page.keyboard.press('f');
+	await expect(page.locator('#typing')).toHaveValue(' kf');
+	expect(await paused()).toBe(true);
+	await expect(expanded).toHaveCount(0);
 });

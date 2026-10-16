@@ -1,5 +1,5 @@
 /** Fullscreen-only activity policy: reveal on pointer movement, hide after half an idle second.
- * Keyboard focus, native select menus and pointer drags keep their controls available. */
+ * A pointer resting on the controls, keyboard focus, native select menus and pointer drags keep them available. */
 export function fullscreenActivity(
 	surface: HTMLElement,
 	controls: HTMLElement,
@@ -9,14 +9,21 @@ export function fullscreenActivity(
 	const signal = abort.signal;
 	let visible = false, cursorHidden = false, keyboard = false, pressed = false;
 	let timer: ReturnType<typeof setTimeout>;
+	let pointer: { x: number; y: number } | null = null;
 	const publish = () => update({ visible, cursorHidden });
 	const controlFocus = () => controls.contains(document.activeElement);
 	const supportsOpen = CSS.supports('selector(select:open)');
 	const focusLocked = () => controlFocus() && (keyboard || (
 		document.activeElement instanceof HTMLSelectElement && (!supportsOpen || document.activeElement.matches(':open'))
 	));
+	// Geometry, not :hover, because the hidden controls take no pointer events until the next move.
+	const overControls = () => {
+		if (!pointer) return false;
+		const r = controls.getBoundingClientRect();
+		return pointer.x >= r.left && pointer.x < r.right && pointer.y >= r.top && pointer.y < r.bottom;
+	};
 	function idle() {
-		if (pressed) return;
+		if (pressed || overControls()) return;
 		// Closing a native picker without a value change need not emit change or blur.
 		if (focusLocked()) { arm(); return; }
 		if (controlFocus()) surface.focus({ preventScroll: true });
@@ -30,6 +37,7 @@ export function fullscreenActivity(
 	}
 	function pointerMove(event: PointerEvent) {
 		if (event.pointerType === 'touch') return;
+		pointer = { x: event.clientX, y: event.clientY };
 		keyboard = false;
 		cursorHidden = false;
 		visible = true;
@@ -72,7 +80,7 @@ export function fullscreenActivity(
 	surface.addEventListener('pointerdown', pointerDown, { capture: true, signal });
 	document.addEventListener('pointerup', pointerUp, { capture: true, signal });
 	document.addEventListener('pointercancel', pointerUp, { capture: true, signal });
-	surface.addEventListener('pointerleave', arm, { signal });
+	surface.addEventListener('pointerleave', () => { pointer = null; arm(); }, { signal });
 	surface.addEventListener('keydown', keydown, { capture: true, signal });
 	controls.addEventListener('focusout', arm, { signal });
 	controls.addEventListener('change', (event) => {
