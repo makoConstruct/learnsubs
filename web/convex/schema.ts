@@ -139,6 +139,7 @@ export default defineSchema({
 		unreachable: v.boolean(), // no direct connection to anyone worked
 		joining: v.boolean(), // buffering to come in at the room's position
 		lag: v.number(), // seconds behind the room
+		have: v.optional(v.number()), // how much of `film` this peer has, from 0 to 1
 		seen: v.number()
 	}).index('by_room', ['room']),
 

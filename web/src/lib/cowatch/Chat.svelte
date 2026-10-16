@@ -114,7 +114,8 @@
 		if (!session.film) return '';
 		if (p.unreachable) return 'can’t connect directly';
 		if (p.joining) return 'joining…';
-		return p.lag >= 0.5 ? `${p.lag.toFixed(1)} s behind` : 'in step';
+		const got = p.film === session.film.id && p.have != null && p.have < 1 ? ` · has ${Math.floor(p.have * 100)}%` : '';
+		return (p.lag >= 0.5 ? `${p.lag.toFixed(1)} s behind` : 'in step') + got;
 	}
 	const via = (p: PeerRow) => (p.parent ? `gets the film from ${nameOf(p.parent)}` : undefined);
 

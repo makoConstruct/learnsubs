@@ -225,6 +225,19 @@ export class Session {
 		}
 		this.local = null;
 		const swarm = (this.swarm = new Swarm(f.id, signal, null));
+		// Tell the room how much of the film this peer has, every few seconds while it arrives.
+		let told = 0, timer: ReturnType<typeof setTimeout> | undefined;
+		swarm.onpiece = () => {
+			if (timer) return;
+			timer = setTimeout(() => {
+				timer = undefined;
+				if (this.swarm !== swarm) return;
+				const have = swarm.progress();
+				if (have - told < 0.01 && have < 1) return;
+				told = have;
+				this.client.mutation(api.cowatch.have, { ...this.auth(), film: f.id, have }).catch(() => {});
+			}, 3000);
+		};
 		swarm.onparentlost = () => {
 			if (this.swarm !== swarm) return;
 			this.link = 'connecting';

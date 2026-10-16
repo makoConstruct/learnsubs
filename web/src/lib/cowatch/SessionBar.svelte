@@ -28,7 +28,7 @@
 		<button class="linkbtn" type="button" onclick={leave}>Leave the session</button>
 	</p>
 	{#if editing}<Identity action="Save" onsubmit={() => { editing = false; session.rename(); }} />{/if}
-	<p class="dim small">Films go from the browser of whoever put them on straight to the others’, each passing them on to at most four more. Only the chat goes through a server.</p>
+	<p class="dim small">Films go from the browser of whoever put them on straight to the others’, each passing them on to at most four more. Everyone’s browser fetches the whole film as fast as it can, so waiting until everyone has it (see who’s here in the chat) makes for smooth watching. Only the chat goes through a server.</p>
 </section>
 
 <style>

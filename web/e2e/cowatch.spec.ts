@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -109,6 +109,50 @@ test('a guest gets the film, follows playback, can be given control, and chats w
 	await ana.getByRole('button', { name: 'Pause', exact: true }).click();
 	await expect.poll(() => paused(bo)).toBe(true);
 	await expect.poll(() => apart(ana, bo)).toBeLessThan(0.1);
+});
+
+test('a guest gets the whole film while nobody plays it, and keeps it on disk for a day', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	// Bo's browser has pieces of two other films: one used an hour ago, one two days ago.
+	const bo = await (await browser.newContext()).newPage();
+	await bo.goto(`${base()}/watch`);
+	await bo.evaluate(async () => {
+		const root = await navigator.storage.getDirectory();
+		for (const [name, ago] of [['cowatch-recent', 3_600_000], ['cowatch-old', 2 * 86_400_000]] as const) {
+			const dir = await root.getDirectoryHandle(name, { create: true });
+			const w = await (await dir.getFileHandle('used', { create: true })).createWritable();
+			await w.write(String(Date.now() - ago));
+			await w.close();
+		}
+	});
+	await bo.goto(link);
+	await bo.getByLabel('Your name').fill('Bo');
+	await bo.getByRole('button', { name: 'Join' }).click();
+	await filmArrives(bo);
+
+	const pieces = Math.ceil(statSync(films[0]).size / (1 << 20));
+	const disk = () => bo.evaluate(async () => {
+		const root = await navigator.storage.getDirectory();
+		const out: Record<string, number> = {};
+		for await (const [name, dir] of (root as unknown as { entries(): AsyncIterable<[string, FileSystemDirectoryHandle]> }).entries()) {
+			out[name] = 0;
+			for await (const key of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) if (key.startsWith('1:')) out[name]++;
+		}
+		return out;
+	});
+	const film = async () => Object.entries(await disk()).find(([n]) => !['cowatch-recent', 'cowatch-old'].includes(n));
+	await expect.poll(async () => (await film())?.[1], { timeout: 30_000 }).toBe(pieces);
+	expect(await paused(ana)).toBe(true);
+	await expect(rosterRow(ana, 'Bo')).toContainText('in step', { timeout: 10_000 });
+	await expect(rosterRow(ana, 'Bo')).not.toContainText('has ');
+	await expect.poll(async () => Object.keys(await disk()).sort()).toEqual([(await film())![0], 'cowatch-recent'].sort());
+
+	// Back after a reload, Bo still has it all.
+	await bo.reload();
+	await filmArrives(bo);
+	await expect.poll(async () => (await film())?.[1]).toBe(pieces);
+	await expect(rosterRow(ana, 'Bo')).not.toContainText('has ');
 });
 
 test('someone joining while the film plays comes in without stopping anyone', async ({ browser }) => {

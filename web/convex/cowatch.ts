@@ -163,7 +163,7 @@ export const putOn = mutation({
 			film: { ...film, title: film.title.slice(0, 200), name: film.name.slice(0, 300), source: peer },
 			paused, pos, rate, at: now, epoch: room.epoch + 1, ctrlTs: now
 		});
-		await ctx.db.patch(peer, { film: film.id, parent: undefined, unreachable: false });
+		await ctx.db.patch(peer, { film: film.id, parent: undefined, unreachable: false, have: 1 });
 	}
 });
 
@@ -178,7 +178,7 @@ export const setParent = mutation({
 				if (q._id === peer || q.room !== p.room || n > 100) throw new ConvexError('That peer gets the film through you.');
 			}
 		}
-		await ctx.db.patch(peer, { film, parent, unreachable: false });
+		await ctx.db.patch(peer, { film, parent, unreachable: false, ...(p.film !== film && { have: 0 }) });
 	}
 });
 
@@ -191,6 +191,15 @@ export const setUnreachable = mutation({
 });
 
 /** How far behind the room this peer is, and whether it's still buffering to join. */
+/** How much of its film this peer has got. */
+export const have = mutation({
+	args: { ...auth, film: v.string(), have: v.number() },
+	handler: async (ctx, { peer, secret, film, have }) => {
+		const { p } = await me(ctx, peer, secret);
+		if (p.film === film) await ctx.db.patch(peer, { have: Math.min(1, Math.max(0, have)) });
+	}
+});
+
 export const status = mutation({
 	args: { ...auth, lag: v.number(), joining: v.boolean() },
 	handler: async (ctx, { peer, secret, lag, joining }) => {

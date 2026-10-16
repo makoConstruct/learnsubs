@@ -38,4 +38,4 @@
 </div>
 <h2>We don't host videos or subtitles</h2>
 <p>The archive actually doesn't host subtitles or scripts. We host <strong>timings and weights</strong> which refer to words by position, rather than by content (we do not host the content).</p>
-<p>That's the reason why every entry is registered against a specific edition of the media, and why you need to bring your own copy of the native and foreign sub. You aren't actually downloading learnsubs from us, you're given timings and weights that we produced, and you generate the learnsubs in-browser using that with the data that you already possess.</p>
+<p>That's the reason why every entry is registered against a specific edition of the media, and why you need to bring your own copy of the native and foreign sub. You aren't actually downloading learnsubs from us, you're given timings and weights that we produced, and your computer can then instantly regenerate the learnsubs in-browser by comparing it to the data that you already possess.</p>
