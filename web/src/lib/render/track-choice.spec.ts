@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { defaultAudio, defaultSubtitles, trackLanguage, type TrackChoice } from './track-choice';
+
+const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
+describe('embedded track defaults', () => {
+	it('normalizes ISO and regional language tags, and only infers names for missing tags', () => {
+		for (const language of ['ja', 'jpn', 'JA-jp', 'jpn_JP']) expect(trackLanguage(track(1, language))).toBe('ja');
+		for (const language of ['en', 'eng', 'en-US']) expect(trackLanguage(track(1, language))).toBe('en');
+		expect(trackLanguage(track(1, 'und', '[English] Dialogue'))).toBe('en');
+		expect(trackLanguage(track(1, '', '日本語'))).toBe('ja');
+		expect(trackLanguage(track(1, 'jpn', 'English commentary'))).toBe('ja');
+	});
+	it('prefers Japanese main audio over a default dub and Japanese commentary', () => {
+		expect(defaultAudio([track(1, 'eng', 'Dub', { isDefault: true }), track(2, 'jpn', 'Commentary'), track(3, 'ja', 'Main')])).toBe(3);
+		expect(defaultAudio([track(1, 'eng', 'Main'), track(2, 'jpn', 'Director', { commentary: true })])).toBe(1);
+		expect(defaultAudio([track(1, 'jpn', 'Main', { supported: false }), track(2, 'en', 'Main')])).toBe(2);
+		expect(defaultAudio([])).toBeNull();
+	});
+	it('prefers English dialogue over default signs/songs, forced and SDH', () => {
+		const partial = track(1, 'eng', 'Signs & Songs', { isDefault: true });
+		expect(defaultSubtitles([partial, track(2, 'en', '[Group] Dialogue')])).toBe(2);
+		expect(defaultSubtitles([partial, track(2, 'eng', 'Full + Signs & Songs')])).toBe(2);
+		expect(defaultSubtitles([track(1, 'en', 'S&S'), track(2, 'eng', 'English')])).toBe(2);
+		expect(defaultSubtitles([track(1, 'en', 'SDH'), track(2, 'en', 'Dialogue')])).toBe(2);
+		expect(defaultSubtitles([track(1, 'en', '', { isForced: true }), track(2, 'en', '')])).toBe(2);
+	});
+	it('keeps deterministic ties, can fall back to partial English, and ignores unsupported or other-language tracks', () => {
+		expect(defaultSubtitles([track(7, 'eng', ''), track(2, 'en', '')])).toBe(7);
+		expect(defaultSubtitles([track(1, 'eng', 'Forced', { isForced: true })])).toBe(1);
+		expect(defaultSubtitles([track(1, 'eng', 'Full', { supported: false }), track(2, 'ja', 'Full')])).toBeNull();
+	});
+});

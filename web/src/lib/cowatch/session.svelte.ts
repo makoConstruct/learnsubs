@@ -5,6 +5,7 @@ import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, lag, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
 import type { Learnsub } from '../render/learnsub';
+import type { EmbeddedSubtitle } from '../subs/embedded';
 import { recallFilm, rememberFilm } from '../saveas';
 import { META, Swarm, type Signal } from './swarm';
 import { streamUrl } from './stream';
@@ -17,7 +18,10 @@ export type PeerRow = Room['peers'][number];
 export type Film = NonNullable<Room['film']>;
 export type ChatMsg = FunctionReturnType<typeof api.cowatch.chat>[number];
 /** What the film's source sends each peer besides the film. */
-export type Meta = { learnsub: Learnsub; lang: string; title: string };
+export type Meta = { title: string } & (
+	| { kind?: 'learnsub'; learnsub: Learnsub; lang: string }
+	| { kind: 'plain'; audioTrack?: number; subtitles: readonly EmbeddedSubtitle[] }
+);
 type PeerId = Id<'cowatchPeers'>;
 type State = Playback & { epoch: number; ctrlTs: number };
 
@@ -451,7 +455,7 @@ export class Session {
 		if (!f || f.source !== this.me) return;
 		if (fp !== f.fp) throw new Error(`That isn’t the same file as ${f.name}.`);
 		const meta = await recallFilm(f.id);
-		if (!meta) throw new Error('This browser no longer has the learnsub this film was put on with. Put the film on again from the Player.');
+		if (!meta) throw new Error('This browser no longer has the metadata this film was put on with. Put the film on again from its player.');
 		this.local = { id: f.id, file, meta: JSON.parse(meta) };
 		this.changeFilm();
 	}

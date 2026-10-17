@@ -54,7 +54,7 @@ def rebuild(text: str, runs) -> str:
     return "".join(text[a:b] for a, b in zip(runs[::2], runs[1::2])).replace("\n", " ")
 
 
-def export(d, lang, units, infl, with_text=False):
+def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = None):
     """The timings file for a section's units (units_merged.json) and influences, with the cues' text for the
     archive's sealed copy."""
     cues = {"src": load_cues(d / "src.srt", lang.clean), "en": load_cues(d / "en.srt", clean_en)}
@@ -83,4 +83,6 @@ def export(d, lang, units, infl, with_text=False):
             out_units[-1]["read"] = [[w.get("kana", ""), w.get("romaji", "")] for w in u["src_words"]]
     tracks = {side: {"cues": [[c.start, c.end, crc(t)] for c, t in zip(cs, texts[side])]} for side, cs in cues.items()}
     out = {"format": "learnsub-timings", "version": 1, "lang": lang.code, "tracks": tracks, "units": out_units}
+    if audio_track is not None:
+        out["audioTrack"] = audio_track
     return (out | {"texts": texts} if with_text else out), misses

@@ -103,6 +103,7 @@
 
 	async function make() {
 		const file = picked.file!;
+		const selectedAudioTrack = audioTrack;
 		error = '';
 		if (open.data && !open.data.jobs) return void (error = 'Making learnsubs is switched off for now.');
 		if (open.data && !open.data.transcribe && srcSubs.kind === 'none')
@@ -114,7 +115,7 @@
 			rememberKey(picked.fp!, key); // for the job page, when it's opened again without the video
 			const jobId = await client.mutation(api.jobs.create, {
 				fp: picked.fp!, size: file.size, fileName: file.name, lang, title: title.trim() || file.name,
-				year: year ? Number(year) : undefined, minutes, key
+				year: year ? Number(year) : undefined, minutes, key, audioTrack: selectedAudioTrack
 			});
 
 			// Subtitles: tracks inside the video are read in one pass over the file.
@@ -132,7 +133,7 @@
 					subs[side] = { text: await s.file.text() };
 				}
 			}
-			const ogg = await extractAudio(file, audioTrack, (f) => step('Extracting audio', Math.round(f * minutes), minutes, 'minutes'));
+			const ogg = await extractAudio(file, selectedAudioTrack, (f) => step('Extracting audio', Math.round(f * minutes), minutes, 'minutes'));
 			const uploads: [string, Blob][] = [
 				['audio', ogg],
 				...Object.entries(subs).map(([side, s]) => [`${side}_subs`, new Blob([s!.text], { type: 'text/plain' })] as [string, Blob])
