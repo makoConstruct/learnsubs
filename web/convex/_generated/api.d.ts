@@ -10,6 +10,7 @@
 
 import type * as console from "../console.js";
 import type * as cowatch from "../cowatch.js";
+import type * as cowatchIce from "../cowatchIce.js";
 import type * as cowatchRules from "../cowatchRules.js";
 import type * as crons from "../crons.js";
 import type * as entries from "../entries.js";
@@ -30,6 +31,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   console: typeof console;
   cowatch: typeof cowatch;
+  cowatchIce: typeof cowatchIce;
   cowatchRules: typeof cowatchRules;
   crons: typeof crons;
   entries: typeof entries;

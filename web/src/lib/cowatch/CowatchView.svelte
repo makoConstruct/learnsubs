@@ -89,14 +89,23 @@
 		</section>
 	{:else if s.link === 'unreachable'}
 		<div class="notice measure">
-			<h2>Couldn’t connect to anyone in this session</h2>
-			<p>The film goes directly between browsers, with no relay server in between, and yours couldn’t make a direct connection to any of the others. It usually happens because:</p>
-			<ul>
-				<li>a network on one side doesn’t allow direct connections, as on most mobile data and many office, university and hotel networks (a “strict” or “symmetric” NAT);</li>
-				<li>a firewall blocks UDP traffic;</li>
-				<li>a VPN, or a browser setting or extension that limits WebRTC, is in the way.</li>
-			</ul>
-			<p>You can still chat. Try another network (a home connection, or a phone’s hotspot) or switch off the VPN, then try again.</p>
+			<h2>{s.connectionFailure?.stage === 'transfer' ? 'Film transfer stopped' : 'Couldn’t connect to anyone in this session'}</h2>
+			<p role="alert">{s.connectionFailure?.message ?? 'The connection did not finish. Open Connection diagnostics below for details.'}</p>
+			{#if s.connectionFailure?.stage === 'ice'}
+				<p>Signalling reached the peer, but no working network path was established. Check VPNs and UDP restrictions on both sides. In Brave, check that WebRTC IP handling policy is set to Default.</p>
+				{#if !s.relayConfigured}<p>No TURN relay is configured, so networks that cannot connect directly have no fallback.</p>{/if}
+			{:else if s.connectionFailure?.stage === 'answer' || s.connectionFailure?.stage === 'signalling'}
+				<p>The offer/answer exchange failed or timed out. Keep the host’s tab awake and retry. This does not establish a firewall problem.</p>
+			{:else if s.connectionFailure?.stage === 'welcome'}
+				<p>The data channel opened, but the film handshake did not finish. The peer may be full or still opening its film.</p>
+			{:else if s.connectionFailure?.stage === 'transfer'}
+				<p>The connection was established, but loading or transferring the film failed. Retry, or ask the host to reopen the film.</p>
+			{:else if s.connectionFailure?.stage === 'setup'}
+				<p>WebRTC or its server configuration could not be initialized. Check the browser and deployment configuration.</p>
+			{:else}
+				<p>The secure WebRTC data channel failed. Open Connection diagnostics to distinguish this from a network-path failure.</p>
+			{/if}
+			<p>You can still chat.</p>
 			<div class="actions"><button class="btn" type="button" onclick={() => s.retry()}>Try again <span class="arr">→</span></button></div>
 		</div>
 	{:else if !(s.local || (s.meta && s.src))}
@@ -119,7 +128,6 @@
 {/if}
 
 <style>
-	.notice ul { margin: 0 0 14px; padding-left: 1.2em; }
-	.notice li { margin-bottom: 6px; }
+
 	.lone-chat { display: flex; height: 360px; max-width: 700px; margin-top: 28px; background: #101317; border-radius: 8px; }
 </style>

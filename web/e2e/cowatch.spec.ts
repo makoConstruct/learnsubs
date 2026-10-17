@@ -66,7 +66,8 @@ const rosterRow = (page: Page, name: string) => page.locator('.roster li', { has
 const tree = (page: Page) => page.locator('.roster li .where[title]').evaluateAll((els) => els.map((e) => e.getAttribute('title')!.replace('gets the film from ', '')));
 const giveControl = (page: Page, name: string) => page.getByRole('button', { name: `${name} can’t control playback` }).click();
 const filmArrives = (page: Page) =>
-	expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 45_000 }).toBeGreaterThanOrEqual(1);
+	expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 45_000 }).toBeGreaterThanOrEqual(1)
+		.catch(async (e: Error) => { throw new Error(`${e.message}\n${await page.locator('.diagnostics pre').textContent()}`); });
 
 test('a guest gets the film, follows playback, can be given control, and chats with film times', async ({ browser }) => {
 	test.setTimeout(120_000);
@@ -160,6 +161,8 @@ test('someone joining while the film plays comes in without stopping anyone', as
 	const { page: ana, link } = await start(browser, 'Ana');
 	await ana.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => paused(ana)).toBe(false);
+	// Let the scheduled room start settle before attributing any pause to the new guest.
+	await expect.poll(() => time(ana)).toBeGreaterThan(1);
 	await video(ana).evaluate((v: HTMLVideoElement) => v.addEventListener('pause', () => (v.dataset.paused = 'yes')));
 	const cy = await joinAs(browser, link, 'Cy');
 	await filmArrives(cy);
@@ -261,10 +264,44 @@ test('a guest who can only connect through a relay is told why, and can still ch
 		} as typeof RTCPeerConnection;
 	});
 	await expect(nat.getByRole('heading', { name: 'Couldn’t connect to anyone in this session' })).toBeVisible({ timeout: 40_000 });
-	await expect(rosterRow(ana, 'Nat')).toContainText('can’t connect directly');
+	await nat.getByText('Connection diagnostics', { exact: true }).click();
+	const report = JSON.parse((await nat.locator('.diagnostics pre').textContent())!);
+	expect(report.failure.stage).toBe('ice');
+	expect(report.connections[0].remote.host + report.connections[0].remote.srflx).toBeGreaterThan(0);
+	expect(report.relayConfigured).toBe(false);
+	expect(JSON.stringify(report)).not.toContain(new URL(link).searchParams.get('cowatch'));
+	expect(JSON.stringify(report)).not.toMatch(/a=ice-pwd|a=fingerprint|candidate:|10\.1\.|127\.0\.0\.1/);
+	await nat.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+	await nat.getByRole('button', { name: 'Copy diagnostics', exact: true }).click();
+	expect(JSON.parse(await nat.evaluate(() => navigator.clipboard.readText()))).toEqual(report);
+	await expect(rosterRow(ana, 'Nat')).toContainText('connection failed');
 	await nat.getByLabel('Message', { exact: true }).fill('hello?');
 	await nat.getByLabel('Message', { exact: true }).press('Enter');
 	await expect(ana.locator('.chat')).toContainText('hello?');
+});
+
+test('a guest reconnects when its parent closes during the learnsub transfer', async ({ browser }) => {
+	test.setTimeout(90_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const guest = await joinAs(browser, link, 'Guest', () => {
+		const Native = RTCPeerConnection;
+		let interrupted = false;
+		window.RTCPeerConnection = class extends Native {
+			createDataChannel(label: string, options?: RTCDataChannelInit) {
+				const dc = super.createDataChannel(label, options);
+				dc.addEventListener('message', (e: MessageEvent) => {
+					if (interrupted || !(e.data instanceof ArrayBuffer) || new DataView(e.data).getUint32(0) !== 0) return;
+					interrupted = true;
+					e.stopImmediatePropagation();
+					this.close();
+				}, { capture: true });
+				return dc;
+			}
+		} as typeof RTCPeerConnection;
+	});
+	await filmArrives(guest);
+	await expect.poll(async () => JSON.parse((await guest.locator('.diagnostics pre').textContent())!).connections.length).toBeGreaterThanOrEqual(2);
+	await expect.poll(() => tree(ana)).toEqual(['Ana']);
 });
 
 test('a name and mark chosen once are kept in the browser and used in the next session without asking', async ({ browser }) => {
@@ -309,10 +346,15 @@ test('the chat cycles once it fills, scrolling over it with nothing to see scrol
 	await ana.mouse.wheel(0, -300);
 	await expect(log).toHaveClass(/cycling/);
 	// Fill it and go on: the newest messages wrap to the top.
-	for (let i = 1; i <= 30; i++) await say(`message ${i}`);
+	const tops: number[] = [];
+	for (let i = 1; i <= 30; i++) {
+		await say(`message ${i}`);
+		// The query update inserts the message before Svelte's post-tick layout places it.
+		await ana.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
+		tops.push(await log.locator('.msg').last().evaluate((e) => parseFloat((e as HTMLElement).style.top)));
+	}
 	await expect(log).toHaveClass(/cycling/);
-	// In time order, the visible messages' positions go down and then jump back up where the newest wrapped.
-	const tops = await log.locator('.msg:not(.off)').evaluateAll((els) => els.map((e) => parseFloat((e as HTMLElement).style.top)));
+	// Observe a real wrap, not a final layout that may fall exactly at the end of a cycle.
 	expect(tops.some((t, i) => i > 0 && t < tops[i - 1])).toBe(true);
 	// Scrolling up now there's something to see: an ordinary log; back down at the bottom: cycling again.
 	await ana.mouse.wheel(0, -200);

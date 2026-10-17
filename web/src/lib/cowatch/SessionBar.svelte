@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import Disc from './Disc.svelte';
 	import Identity from './Identity.svelte';
+	import ConnectionDiagnostics from './ConnectionDiagnostics.svelte';
 	import { identity, type Session } from './session.svelte';
 
 	// Under the player: the session's link, and what you can do in it. Who's here is in the chat.
@@ -28,7 +29,8 @@
 		<button class="linkbtn" type="button" onclick={leave}>Leave the session</button>
 	</p>
 	{#if editing}<Identity action="Save" onsubmit={() => { editing = false; session.rename(); }} />{/if}
-	<p class="dim small">Films go from the browser of whoever put them on straight to the others’, each passing them on to at most four more. Everyone’s browser fetches the whole film as fast as it can, so waiting until everyone has it (see who’s here in the chat) makes for smooth watching. Only the chat goes through a server.</p>
+	<ConnectionDiagnostics {session} />
+	<p class="dim small">Films go between browsers, each passing them on to at most four more. Everyone’s browser fetches the whole film as fast as it can. {session.relayConfigured ? 'A TURN relay can carry the encrypted film when a direct connection is unavailable.' : 'Connections are direct; no TURN relay is configured.'} Chat, signalling and playback state use the server.</p>
 </section>
 
 <style>

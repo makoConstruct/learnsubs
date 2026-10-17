@@ -1,5 +1,7 @@
 import { MAX_KIDS } from '../../../convex/cowatchRules';
 import { Pieces } from './pieces';
+import { ConnectionError, DEFAULT_ICE, failure, HEADER, Link, within, type Diagnostic, type Failure, type Signal } from './transport';
+export type { Signal } from './transport';
 
 /** The film and the learnsub travel peer to peer, down a tree rooted at whoever put the film on (its source): each peer gets them from one
  * parent and passes them on to at most MAX_KIDS children. Both are cut into 1 MiB pieces; a peer asks its parent for
@@ -9,15 +11,12 @@ import { Pieces } from './pieces';
  * round to the start), keeping WINDOW pieces asked for at once so the link never idles. A piece the video is waiting
  * for is asked for as urgent, and a parent sends urgent pieces before the rest.
  *
- * Only direct connections are used (STUN, no TURN relay): a peer that can't hole-punch to anyone is left out. */
+ * STUN is the default; a deployment can supply authenticated TURN credentials when direct connections fail. */
 
 export const PIECE = 1 << 20;
-const FRAME = 64 << 10; // data channel message, safely under every browser's limit
-const HEADER = 12; // resource, piece, offset: u32 each
 const WINDOW = 12; // pieces a peer has asked its parent for and not yet got
 const AHEAD_IN_MEMORY = 96; // without disk to keep pieces on, how far ahead of its video a peer fetches
-const ICE: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] };
-const DIAL_MS = 15_000;
+const DIAL_MS = 30_000;
 
 /** Resource 0 is the meta JSON (the learnsub and the film's details), resource 1 the video file. */
 export const META = 0, VIDEO = 1;
@@ -25,92 +24,38 @@ export type Welcome = { t: 'welcome'; sizes: [number, number]; video: { type: st
 type Msg = { t: 'attach' } | { t: 'full' } | Welcome | { t: 'req'; r: number; i: number; u?: boolean };
 type Bytes = Uint8Array<ArrayBuffer>;
 type Ask = { r: number; i: number; urgent: boolean };
-export type Signal = { k: 'offer' | 'answer'; film: string; link: string; sdp: string };
 
-export class Link {
-	dc: RTCDataChannel | null = null;
-	closed = false;
-	onjson: (m: Msg) => void = () => {};
-	onbinary: (b: ArrayBuffer) => void = () => {};
-	onclose: () => void = () => {};
-	/** On a child's link: the pieces it asked for and hasn't been sent, the one being sent, and those sent. */
-	asks: Ask[] = [];
-	sending: string | null = null;
-	sent = new Set<string>();
-	private opened: Promise<void>;
-	private open!: () => void;
-
-	constructor(readonly remote: string, readonly id: string, readonly pc: RTCPeerConnection) {
-		this.opened = new Promise((res) => (this.open = res));
-		let lost: ReturnType<typeof setTimeout>;
-		pc.onconnectionstatechange = () => {
-			clearTimeout(lost);
-			if (pc.connectionState === 'failed' || pc.connectionState === 'closed') this.close();
-			if (pc.connectionState === 'disconnected') lost = setTimeout(() => this.close(), 6000);
-		};
+function message(value: unknown): Msg {
+	if (value && typeof value === 'object' && 't' in value) {
+		if (value.t === 'attach' || value.t === 'full') return { t: value.t };
+		if (value.t === 'req' && 'r' in value && 'i' in value && (value.r === META || value.r === VIDEO) &&
+			Number.isInteger(value.i) && Number(value.i) >= 0) return { t: 'req', r: value.r, i: Number(value.i), u: 'u' in value && value.u === true };
+		if (value.t === 'welcome' && 'sizes' in value && Array.isArray(value.sizes) && value.sizes.length === 2 &&
+			value.sizes.every((s: unknown) => Number.isSafeInteger(s) && Number(s) > 0) && 'video' in value && value.video && typeof value.video === 'object' &&
+			'type' in value.video && typeof value.video.type === 'string' && 'name' in value.video && typeof value.video.name === 'string')
+			return { t: 'welcome', sizes: [value.sizes[0], value.sizes[1]], video: { type: value.video.type, name: value.video.name } };
 	}
-	channel(dc: RTCDataChannel) {
-		this.dc = dc;
-		dc.binaryType = 'arraybuffer';
-		dc.bufferedAmountLowThreshold = 256 << 10;
-		dc.onopen = () => this.open();
-		if (dc.readyState === 'open') this.open();
-		dc.onclose = () => this.close();
-		dc.onmessage = (e) => (typeof e.data === 'string' ? this.onjson(JSON.parse(e.data)) : this.onbinary(e.data));
-	}
-	ready(ms: number) {
-		return Promise.race([this.opened, new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timed out')), ms))]);
-	}
-	send(m: Msg) {
-		if (this.dc?.readyState === 'open') this.dc.send(JSON.stringify(m));
-	}
-	/** Send a piece as binary frames, waiting while the channel's buffer is full. */
-	async sendPiece(r: number, i: number, data: Bytes) {
-		for (let off = 0; off < data.length; off += FRAME) {
-			const dc = this.dc;
-			if (this.closed || !dc || dc.readyState !== 'open') return;
-			if (dc.bufferedAmount > 2 << 20) await new Promise((res) => dc.addEventListener('bufferedamountlow', res, { once: true }));
-			if (dc.readyState !== 'open') return;
-			const part = data.subarray(off, off + FRAME);
-			const f = new Uint8Array(HEADER + part.length);
-			const dv = new DataView(f.buffer);
-			dv.setUint32(0, r); dv.setUint32(4, i); dv.setUint32(8, off);
-			f.set(part, HEADER);
-			dc.send(f);
-		}
-	}
-	close() {
-		if (this.closed) return;
-		this.closed = true;
-		try { this.dc?.close(); this.pc.close(); } catch { /* already gone */ }
-		this.onclose();
-	}
-}
-
-async function gathered(pc: RTCPeerConnection) {
-	// Not trickling: one offer and one answer through Convex, each with every candidate found in 3 s.
-	await new Promise<void>((res) => {
-		if (pc.iceGatheringState === 'complete') return res();
-		pc.addEventListener('icegatheringstatechange', () => pc.iceGatheringState === 'complete' && res());
-		setTimeout(res, 3000);
-	});
-	return pc.localDescription!.sdp;
+	throw failure('welcome', 'The peer sent an invalid application message.');
 }
 
 const rid = () => Math.random().toString(36).slice(2, 10);
 
-type Pending = { buf: Bytes; got: number; resolve: (b: Bytes) => void; reject: (e: Error) => void };
+type Pending = { buf: Bytes; got: number; progress: () => void; resolve: (b: Bytes) => void; reject: (e: Error) => void };
 
 export class Swarm {
 	parent: Link | null = null;
 	readonly kids = new Set<Link>();
 	welcome: Welcome | null;
 	onchange: () => void = () => {};
-	onparentlost: () => void = () => {};
+	onparentlost: (problem?: Failure) => void = () => {};
+	ondiagnostic: (d: Diagnostic) => void = () => {};
+	readonly diagnostics = new Map<string, Diagnostic>();
+	lastFailure: Failure | null = null;
 	/** A piece of the film arrived. */
 	onpiece: () => void = () => {};
 	private dialing = new Map<string, Link>(); // link id -> link we offered
 	private answering = new Map<string, Link>();
+	private earlyIce = new Map<string, { from: string; candidates: (RTCIceCandidateInit | null)[]; timer: ReturnType<typeof setTimeout> }>();
 	private store: Pieces;
 	private loaded = false; // the pieces already on disk are known
 	private inflight = new Map<string, Promise<Bytes>>();
@@ -124,7 +69,8 @@ export class Swarm {
 	constructor(
 		readonly film: string,
 		private signal: (to: string, s: Signal) => Promise<unknown>,
-		private source: { meta: Uint8Array<ArrayBuffer>; file: File } | null
+		private source: { meta: Uint8Array<ArrayBuffer>; file: File } | null,
+		private ice: () => Promise<RTCConfiguration> = async () => DEFAULT_ICE
 	) {
 		this.store = new Pieces(source ? null : film);
 		this.store.ready.then(() => { this.loaded = true; this.pump(); this.onpiece(); });
@@ -135,40 +81,64 @@ export class Swarm {
 		};
 	}
 
+	private async connect(remote: string, id: string, role: Diagnostic['role']): Promise<Link> {
+		let config: RTCConfiguration;
+		try { config = await within(this.ice(), 10_000, () => failure('setup', 'Loading ICE server configuration timed out.')); }
+		catch (e) { throw e instanceof ConnectionError ? e : failure('setup', 'Could not load the ICE server configuration.', e); }
+		if (this.closed) throw failure('setup', 'This film’s connections were closed.');
+		let pc: RTCPeerConnection;
+		try { pc = new RTCPeerConnection(config); } catch (e) { throw failure('setup', 'The browser could not start WebRTC.', e); }
+		let reported = false;
+		return new Link(remote, id, pc, role, (s) => this.signal(remote, { ...s, film: this.film, link: id } as Signal), (d) => {
+			this.diagnostics.set(d.link, d);
+			while (this.diagnostics.size > 12) this.diagnostics.delete(this.diagnostics.keys().next().value!);
+			this.ondiagnostic(d);
+			if (d.failure?.stage === 'transfer' && !reported) {
+				reported = true;
+				void this.signal(remote, { k: 'error', film: this.film, link: id, stage: 'transfer' }).catch(() => {});
+			}
+		});
+	}
+
 	/** Connect to the first of these peers that answers and has room for a child. */
 	async attach(candidates: string[]): Promise<Link | null> {
-		const tries = candidates.map((c) => this.dial(c));
-		try {
-			const link = await Promise.any(tries);
-			for (const t of tries) t.then((l) => l !== link && l.close(), () => {});
-			this.adopt(link);
-			return link;
-		} catch {
-			return null;
+		this.lastFailure = null;
+		for (let at = 0; at < candidates.length && !this.closed; at += 3) {
+			const tries = candidates.slice(at, at + 3).map((c) => this.dial(c));
+			try {
+				const link = await Promise.any(tries);
+				for (const t of tries) t.then((l) => l !== link && l.close(), () => {});
+				if (this.closed) return link.close(), null;
+				this.adopt(link);
+				return link;
+			} catch (e) {
+				const errors: unknown[] = e instanceof AggregateError ? e.errors : [e];
+				this.lastFailure = errors.find((e): e is ConnectionError => e instanceof ConnectionError)?.failure ?? failure('setup', 'No peer could be reached.').failure;
+			}
 		}
+		return null;
 	}
 
 	private async dial(remote: string): Promise<Link> {
-		const pc = new RTCPeerConnection(ICE);
-		const link = new Link(remote, rid(), pc);
+		const link = await this.connect(remote, rid(), 'offerer'), pc = link.pc;
 		this.dialing.set(link.id, link);
 		try {
 			link.channel(pc.createDataChannel('film', { ordered: true }));
-			await pc.setLocalDescription(await pc.createOffer());
-			await this.signal(remote, { k: 'offer', film: this.film, link: link.id, sdp: await gathered(pc) });
+			await link.describe('offer');
 			await link.ready(DIAL_MS);
-			const reply = await new Promise<Msg>((res, rej) => {
-				link.onjson = res;
-				link.onclose = () => rej(new Error('closed'));
+			link.setStage('welcome');
+			const reply = await link.wait<Msg>(8000, 'welcome', 'The data channel opened, but the peer did not send a welcome.', (res) => {
+				link.onjson = (m) => res(message(m));
 				link.send({ t: 'attach' });
-				setTimeout(() => rej(new Error('no reply')), 8000);
+				return () => { link.onjson = () => {}; };
 			});
-			if (reply.t !== 'welcome') throw new Error('full');
+			if (reply.t !== 'welcome') throw failure('welcome', 'The peer has no room for another viewer, or its film is not ready.');
 			if (!this.welcome) this.welcome = reply;
 			return link;
 		} catch (e) {
-			link.close();
-			throw e;
+			const error = e instanceof ConnectionError ? e : failure(link.stage, 'The connection attempt failed.', e);
+			link.fail(error);
+			throw error;
 		} finally {
 			this.dialing.delete(link.id);
 		}
@@ -178,12 +148,13 @@ export class Swarm {
 		this.parent = link;
 		link.onjson = () => {};
 		link.onbinary = (b) => this.frame(b);
+		link.setStage('transfer');
 		link.onclose = () => {
 			if (this.parent !== link) return;
 			this.parent = null;
 			for (const [k, p] of this.pending) { p.reject(new Error('parent left')); this.pending.delete(k); }
 			this.onchange();
-			if (!this.closed) this.onparentlost();
+			if (!this.closed) this.onparentlost(link.problem);
 		};
 		for (const w of this.waiters.splice(0)) w();
 		this.onchange();
@@ -193,25 +164,48 @@ export class Swarm {
 
 	/** An offer or answer from another peer, through Convex. */
 	async onSignal(from: string, s: Signal) {
+		if (this.closed) return;
+		const existing = this.dialing.get(s.link) ?? this.answering.get(s.link) ?? (this.parent?.id === s.link ? this.parent : undefined);
+		if (existing && existing.remote !== from) return;
+		if (s.k === 'error') { existing?.fail(failure(s.stage, `The remote peer failed during ${s.stage}.`)); return; }
+		if (s.k === 'ice') {
+			if (existing) {
+				try { await existing.candidate(s.candidate); } catch (e) { existing.fail(e instanceof ConnectionError ? e : failure('ice', 'Could not apply an ICE candidate.', e)); }
+			} else {
+				// Candidate notifications can overtake their offer. Bound and expire orphaned links.
+				let early = this.earlyIce.get(s.link);
+				if (!early && this.earlyIce.size < 32) {
+					early = { from, candidates: [], timer: setTimeout(() => this.earlyIce.delete(s.link), DIAL_MS) };
+					this.earlyIce.set(s.link, early);
+				}
+				if (early?.from === from && early.candidates.length < 128) early.candidates.push(s.candidate);
+			}
+			return;
+		}
 		if (s.k === 'answer') {
 			const link = this.dialing.get(s.link);
-			if (link && !link.closed) await link.pc.setRemoteDescription({ type: 'answer', sdp: s.sdp }).catch(() => link.close());
+			if (link && !link.closed && !link.pc.remoteDescription) {
+				try { await link.description('answer', s.sdp); } catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', 'Could not apply the answer.', e)); }
+			}
 			return;
 		}
 		if (this.answering.has(s.link) || this.closed) return;
-		const pc = new RTCPeerConnection(ICE);
-		const link = new Link(from, s.link, pc);
+		const link = await this.connect(from, s.link, 'answerer'), pc = link.pc;
 		this.answering.set(s.link, link);
 		pc.ondatachannel = (e) => link.channel(e.channel);
-		const drop = setTimeout(() => !this.kids.has(link) && link.close(), DIAL_MS + 10_000);
+		const drop = setTimeout(() => !this.kids.has(link) && link.fail(failure(link.stage, 'The incoming connection did not finish.')), DIAL_MS + 10_000);
 		link.onclose = () => { clearTimeout(drop); this.answering.delete(s.link); if (this.kids.delete(link)) this.onchange(); };
-		link.onjson = (m) => this.fromKid(link, m);
+		link.onjson = (m) => this.fromKid(link, message(m));
 		try {
-			await pc.setRemoteDescription({ type: 'offer', sdp: s.sdp });
-			await pc.setLocalDescription(await pc.createAnswer());
-			await this.signal(from, { k: 'answer', film: this.film, link: s.link, sdp: await gathered(pc) });
-		} catch {
-			link.close();
+			const early = this.earlyIce.get(s.link);
+			if (early) { clearTimeout(early.timer); this.earlyIce.delete(s.link); }
+			if (early?.from === from) for (const c of early.candidates) await link.candidate(c);
+			await link.description('offer', s.sdp);
+			await link.describe('answer');
+		} catch (e) {
+			const error = e instanceof ConnectionError ? e : failure(link.stage, 'Could not answer the connection offer.', e);
+			link.fail(error);
+			await this.signal(from, { k: 'error', film: this.film, link: s.link, stage: error.failure.stage }).catch(() => {});
 		}
 	}
 
@@ -223,6 +217,7 @@ export class Swarm {
 			link.send(this.welcome);
 			this.onchange();
 		} else if (m.t === 'req' && this.kids.has(link)) {
+			if (m.i >= this.count(m.r)) throw failure('transfer', 'The peer requested a piece past the end of the film.');
 			const key = `${m.r}:${m.i}`;
 			if (link.sending === key || link.sent.has(key)) return; // an urgent ask for a piece already on its way
 			const ask = link.asks.find((a) => a.r === m.r && a.i === m.i);
@@ -246,8 +241,8 @@ export class Swarm {
 			try {
 				await link.sendPiece(a.r, a.i, await this.piece(a.r, a.i, a.urgent));
 				link.sent.add(key);
-			} catch {
-				// this peer left the session
+			} catch (e) {
+				link.fail(e instanceof ConnectionError ? e : failure('transfer', 'Could not read or send a film piece.', e));
 			} finally {
 				link.sending = null;
 			}
@@ -255,13 +250,17 @@ export class Swarm {
 	}
 
 	private frame(b: ArrayBuffer) {
+		if (b.byteLength < HEADER) throw failure('transfer', 'The peer sent a truncated film frame.');
 		const dv = new DataView(b);
 		const key = `${dv.getUint32(0)}:${dv.getUint32(4)}`;
 		const p = this.pending.get(key);
 		if (!p) return;
 		const part = new Uint8Array(b, HEADER);
-		p.buf.set(part, dv.getUint32(8));
+		const off = dv.getUint32(8);
+		if (off !== p.got || off + part.length > p.buf.length) throw failure('transfer', 'The peer sent an invalid film frame offset.');
+		p.buf.set(part, off);
 		p.got += part.length;
+		p.progress();
 		if (p.got >= p.buf.length) { this.pending.delete(key); p.resolve(p.buf); }
 	}
 
@@ -330,8 +329,13 @@ export class Swarm {
 			if (len <= 0) throw new Error('past the end');
 			try {
 				return await new Promise((resolve, reject) => {
-					this.pending.set(`${r}:${i}`, { buf: new Uint8Array(len), got: 0, resolve, reject });
-					parent.send({ t: 'req', r, i, u: this.urgent.has(`${r}:${i}`) || undefined });
+					let timer: ReturnType<typeof setTimeout>;
+					const progress = () => { clearTimeout(timer); timer = setTimeout(() => parent.fail(failure('transfer', 'The peer stopped delivering a requested film piece.')), 45_000); };
+					progress();
+					this.pending.set(`${r}:${i}`, { buf: new Uint8Array(len), got: 0, progress,
+						resolve: (b) => { clearTimeout(timer); resolve(b); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+					try { parent.send({ t: 'req', r, i, u: this.urgent.has(`${r}:${i}`) || undefined }); }
+					catch (e) { parent.fail(e instanceof ConnectionError ? e : failure('transfer', 'Could not request a film piece.', e)); }
 				});
 			} catch {
 				// the parent left: wait for the next one
@@ -354,6 +358,8 @@ export class Swarm {
 
 	close() {
 		this.closed = true;
+		for (const early of this.earlyIce.values()) clearTimeout(early.timer);
+		this.earlyIce.clear();
 		this.store.close();
 		this.parent?.close();
 		for (const l of [...this.kids, ...this.answering.values(), ...this.dialing.values()]) l.close();

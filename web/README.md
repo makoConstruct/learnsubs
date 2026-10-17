@@ -18,8 +18,8 @@ npm test              # the renderer port against render.py's output, and the fi
   into the same canonical text as pysubs2.
 - `src/lib/fingerprint.ts`: identifies a video file from its size and 16 sampled 64 KB chunks (BLAKE3).
 - `src/lib/cowatch/`: watching together (`../cowatch design.md`). Whoever puts a film on sends it and its learnsub
-  down a tree of WebRTC data channels (`swarm.ts`, `tree.ts`: at most four children per peer, STUN only, so peers that
-  would need a relay are left out); `src/service-worker.ts` turns the arriving bytes into a URL the `<video>` plays.
+  down a tree of WebRTC data channels (`swarm.ts`, `tree.ts`: at most four children per peer, STUN by default,
+  optional TURN); `src/service-worker.ts` turns the arriving bytes into a URL the `<video>` plays.
   Convex (`convex/cowatch.ts`) carries signaling, presence, chat and the playback state. Nobody waits for anyone:
   `convex/cowatchRules.ts` has how peers follow, fall behind, catch up at pauses and join ahead. The session lives on
   while its tab browses the site, so a controller can find another film and put it on. `e2e/cowatch.spec.ts` covers it
@@ -33,3 +33,42 @@ learnsubs.dreamshrine.org. It also checks that the site serves the new build.
 
 Deployment env (`npx convex env set ...`): `R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_TOKEN`,
 `PIPELINE_URL PIPELINE_SECRET`.
+
+## Cowatch connectivity and diagnostics
+
+Offers and answers are sent immediately; ICE candidates trickle through the same Convex signalling mailbox,
+including candidates discovered after three seconds. Signals that arrive before the matching film is ready stay
+unacknowledged until it can process them. Both browsers should reload after deploying this protocol change.
+
+The session footer has a collapsed **Connection diagnostics** panel on hosts and viewers. It includes the failed
+stage (setup, signalling, answer, ICE, channel, welcome or transfer), browser, candidate-type counts, numeric STUN
+errors, selected candidate-pair types/protocol/RTT when available, and negotiated message size. Copy it from both
+ends after a failure. It stays in memory, is bounded to the latest twelve links, and omits session tokens, peer
+names, addresses, SDP and credentials. For lower-level browser details, open `brave://webrtc-internals` or
+`chrome://webrtc-internals` **before** reproducing; those browser dumps are not redacted.
+
+### Optional TURN
+
+Without a relay, some network pairs still cannot connect. To enable a Coturn-compatible TURN REST service, set
+both **server-side Convex** environment variables: `TURN_URLS` (comma-separated `turn:`/`turns:` URLs, optionally
+`?transport=udp` or `?transport=tcp`) and `TURN_SECRET` (the relay's shared `static-auth-secret`). Configure the
+relay separately with TURN REST authentication; setting variables does not provision a relay or open ports.
+For networks that block UDP, offer a working TURN-over-TLS/TCP endpoint, commonly on port 443.
+
+Never put the signing secret in `PUBLIC_*` variables or browser code. The `cowatch:iceServers` action verifies
+the calling session member and mints one-hour HMAC-SHA1 credentials; browsers refresh configuration for new
+connections after five minutes. Session membership is invite-link based, not a paid-service account or an
+abuse-prevention boundary: anyone who can create/join a session can obtain temporary relay credentials. Apply
+appropriate relay quotas/access policy before enabling it. No relay is used unless configured, and partial or
+invalid configuration fails visibly rather than silently disabling the fallback.
+
+`npm test` covers framing limits, signalling readiness/acknowledgements, error redaction, close/backpressure
+cleanup and TURN credential signing. Against a local development server and backend:
+
+```sh
+PLAYWRIGHT_TEST_BASE_URL=http://127.0.0.1:5173 npx playwright test e2e/cowatch.spec.ts e2e/transport.spec.ts --workers=1
+```
+
+The transport tests import development source modules (use Vite, not the static preview). They exercise real
+data channels in both directions with a 64 KiB negotiated message limit, exact byte reconstruction, and delayed
+and out-of-order ICE. Session tests also cover metadata-transfer reconnection and copyable redacted diagnostics.

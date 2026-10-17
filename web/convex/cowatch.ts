@@ -1,4 +1,6 @@
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
+import { action, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
+import { internal } from './_generated/api';
+import { iceServersFor, type IceServer } from './cowatchIce';
 import { ConvexError, v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { FUTURE_MS, KEEP_MS, position, START_DELAY, STALE_MS } from './cowatchRules';
@@ -8,6 +10,24 @@ import { FUTURE_MS, KEEP_MS, position, START_DELAY, STALE_MS } from './cowatchRu
 
 const secret = v.string();
 const auth = { peer: v.id('cowatchPeers'), secret };
+
+export const relayAccess = internalQuery({
+	args: auth,
+	handler: async (ctx, { peer, secret }) => {
+		const { p } = await me(ctx, peer, secret);
+		if (!p.online) throw new ConvexError('You are no longer in this session.');
+		return null;
+	}
+});
+
+/** Optional relay access for session members, refreshed before new connections; never expose the signing secret. */
+export const iceServers = action({
+	args: auth,
+	handler: async (ctx, a): Promise<IceServer[]> => {
+		await ctx.runQuery(internal.cowatch.relayAccess, a);
+		return iceServersFor(process.env.TURN_URLS, process.env.TURN_SECRET, a.peer);
+	}
+});
 
 function cleanName(name: string) {
 	return name.trim().replace(/\s+/g, ' ').slice(0, 40) || 'Someone';
@@ -171,7 +191,8 @@ export const putOn = mutation({
 export const setParent = mutation({
 	args: { ...auth, film: v.string(), parent: v.optional(v.id('cowatchPeers')) },
 	handler: async (ctx, { peer, secret, film, parent }) => {
-		const { p } = await me(ctx, peer, secret);
+		const { p, room } = await me(ctx, peer, secret);
+		if (room.film?.id !== film) return; // A closed previous swarm can finish an in-flight presence update.
 		if (parent) {
 			// No loops: the new parent mustn't get the film through this peer.
 			for (let q = await ctx.db.get(parent), n = 0; q; q = q.parent ? await ctx.db.get(q.parent) : null, n++) {
