@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Video.js owns media controls; Learnsubs owns subtitle display and learning modes.
-	import { onMount, untrack, type Snippet } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import '@videojs/html/video/player';
 	import '@videojs/html/ui/container';
 	import '@videojs/html/ui/play-button';
@@ -59,6 +59,13 @@
 	$effect(() => { const u = url; if (!src) return () => URL.revokeObjectURL(u); });
 	$effect(() => { const s = sync; if (s) return untrack(() => s.bind(video)); });
 	const locked = $derived(!!sync && !sync.canControl);
+	let theater = $state((() => { try { return localStorage.getItem('player-theater') === 'true'; } catch { return false; } })());
+	$effect(() => { try { localStorage.setItem('player-theater', String(theater)); } catch { /* private window */ } });
+	async function toggleTheater() {
+		theater = !theater;
+		await tick();
+		box.scrollIntoView({ block: 'start' });
+	}
 
 	// The chat panel: shown or not, and in fullscreen over the picture or beside it (narrowing it), at a width the
 	// viewer drags. Kept in this browser.
@@ -213,6 +220,7 @@
 	function pageKeydown(e: KeyboardEvent) {
 		if (e.defaultPrevented || !plainKey(e)) return;
 		if (e.key.toLowerCase() === 'f' && !e.repeat) { e.preventDefault(); void fullscreen(); }
+		if (e.key.toLowerCase() === 't' && !e.repeat && !fullscreenActive) { e.preventDefault(); void toggleTheater(); }
 	}
 
 	let saveError = $state('');
@@ -224,7 +232,7 @@
 	}
 </script>
 
-<video-player bind:this={player}>
+<video-player bind:this={player} class:theater>
 	<media-container bind:this={box} class="learn-player" class:expanded class:controls-hidden={fullscreenActive && !fullscreenUi.visible} class:cursor-hidden={fullscreenActive && fullscreenUi.cursorHidden} role="group" aria-label="Video player" style="--ar:{ar}">
 		<div class="stage" class:with-side={side && chatOn} class:side-over={chatOverlay}>
 		<div class="viewport">
@@ -289,8 +297,13 @@
 							<PlayerIcon name="side" />
 						</button>
 					{/if}
-					<button class="icon-button" type="button" onclick={() => (chatOn = !chatOn)} aria-label="Chat" aria-pressed={chatOn} title={chatOn ? 'Hide the chat' : 'Show the chat'}>
+					<button class="icon-button chat-toggle" type="button" onclick={() => (chatOn = !chatOn)} aria-label="Chat" aria-pressed={chatOn} title={chatOn ? 'Hide the chat' : 'Show the chat'}>
 						<PlayerIcon name="chat" />
+					</button>
+				{/if}
+				{#if !fullscreenActive}
+					<button class="icon-button theater-toggle" type="button" onclick={toggleTheater} aria-label="Theater mode" aria-pressed={theater} title={theater ? 'Exit theater mode (T)' : 'Theater mode (T)'} aria-keyshortcuts="t">
+						<PlayerIcon name="theater" />
 					</button>
 				{/if}
 				<button class="icon-button" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? 'Exit fullscreen' : 'Fullscreen'} title={expanded || isFullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)'} aria-keyshortcuts="f">
@@ -317,6 +330,9 @@
 
 <style>
 	video-player { display: block; margin-top: 32px; }
+	video-player.theater { margin-top: 8px; }
+	.theater .learn-player:not(:fullscreen):not(.expanded) .stage { height: max(180px, calc(100dvh - var(--theater-head) - 88px)); }
+	.theater .learn-player:not(:fullscreen):not(.expanded) .viewport { aspect-ratio: auto; }
 	.learn-player { --hl: #ececea; display: flex; flex-direction: column; background: #101317; color: #f5f5f5; width: 100%; border-radius: 8px; overflow: hidden; }
 	.stage { display: flex; min-height: 0; }
 	.viewport { position: relative; flex: 1; min-width: 0; aspect-ratio: var(--ar); container-type: size; background: #000; min-height: 0; }
@@ -332,6 +348,8 @@
 		.stage.with-side:not(.side-over) { flex-direction: column; }
 		.stage.with-side:not(.side-over) .side { flex-basis: 260px; max-width: none; }
 		.stage.with-side:not(.side-over) .grip { display: none; }
+		.theater .learn-player:not(:fullscreen):not(.expanded) .stage { height: auto; }
+		.theater .learn-player:not(:fullscreen):not(.expanded) .viewport { aspect-ratio: var(--ar); }
 	}
 	.picture { position: absolute; width: min(100cqw, calc(100cqh * var(--ar))); height: min(100cqh, calc(100cqw / var(--ar))); left: 50%; top: 50%; transform: translate(-50%, -50%); container-type: size; }
 	video { display: block; width: 100%; height: 100%; }
@@ -386,9 +404,14 @@
 		.clock { margin-left: 4px; font-size: 11px; }
 		select { min-width: 58px; height: 44px; padding-left: 6px; }
 		.duration { display: none; }
+		.theater-toggle { position: absolute; top: 0; right: 6px; height: 24px; }
+		.seek-slider { margin-right: 44px; }
 	}
 	@media (max-width: 380px) {
-		.seek-slider { margin-right: 72px; }
+		.seek-slider { margin-right: 116px; }
+		.theater-toggle { right: 72px; }
+		.chat-toggle { position: absolute; top: 0; right: 116px; height: 24px; }
+		.controls:has(.chat-toggle) .seek-slider { margin-right: 160px; }
 		.clock { position: absolute; top: 0; right: 8px; height: 24px; display: flex; align-items: center; margin: 0; font-size: 10px; }
 	}
 	@media (hover: none) {
