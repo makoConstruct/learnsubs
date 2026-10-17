@@ -50,8 +50,15 @@ the film and remains available from independent cached seeds.
 
 Japanese main audio and English dialogue subtitles are preferred over dubs, commentary and signs/songs where
 the embedded metadata and names permit. Unsupported tracks remain visible as unavailable. The audio selected during
-learnsub creation is also retained in newly generated learnsubs; older learnsubs without that field keep their
-previous browser-default playback behavior.
+learnsub creation is also retained in newly generated learnsubs and entry metadata. Older learnsubs missing the
+track number use the saved job/entry selection, or otherwise prefer the learnsub's spoken language instead of the
+browser's default dub. The local watch page offers an audio override for learnsubs too; changing it preserves the
+playback position and play/pause state, and starting a shared session fixes that choice for all viewers.
+
+Both `/watch` and completed `/job/<id>` pages offer **Download timings.json** after the learnsub is unlocked.
+This saves the actual timings and subtitle text locally, not the rendered ASS or encrypted archive wrapper. Watch
+downloads include the current audio override. The JSON can be reopened on `/watch` without rerunning the pipeline;
+archive downloads still require the matching movie/key, and no plaintext copy is published to the server.
 
 Selected audio is applied to the original Blob or peer range URL through bounded MediaSource segments: video is
 copied without re-encoding, audio is copied when supported or encoded at high quality without changing its channel

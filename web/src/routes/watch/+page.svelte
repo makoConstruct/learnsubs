@@ -9,7 +9,7 @@
 	import { parseSubtitles, type SubCue } from '#lib/subs/parse.ts';
 	import { videoSubs } from '#lib/render/build.ts';
 	import { picked } from '#lib/picked.svelte.ts';
-	import { openVideo, recallSubs, recallVideo, rememberSubs, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { baseName, openVideo, recallSubs, recallVideo, rememberSubs, rememberVideo, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { loadLearnsub } from '#lib/sealed.ts';
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
@@ -44,28 +44,36 @@
 	let audio = $state<readonly AudioChoice[]>([]), audioTrack = $state<number | null>(null);
 	let embedded = $state<readonly EmbeddedSubtitle[]>([]), embeddedReading = $state(false), progress = $state(0);
 	let subtitleError = $state('');
+	const selectedAudio = $derived(audioTrack ?? timings?.audioTrack ?? entry.data?.audioTrack ?? job.data?.audioTrack
+		?? defaultAudio(audio, timings?.lang ?? entry.data?.lang ?? job.data?.lang ?? 'ja'));
 	$effect(() => {
 		const f = picked.file;
-		if (guest || !plain || !f) return;
+		if (guest || !f) return;
 		let cancelled = false;
-		probed = null; probing = true; audio = []; audioTrack = null; embedded = []; embeddedReading = false; subtitleError = '';
+		probed = null; probing = true; audio = []; audioTrack = null;
 		void (async () => {
 			try {
 				const choices = await embeddedAudio(f);
 				if (cancelled) return;
-				audio = choices; audioTrack = defaultAudio(choices);
-				if (choices.length && audioTrack === null) throw new Error('None of the embedded audio tracks can be decoded in this browser.');
-				probed = f; probing = false; embeddedReading = true; progress = 0;
-				try {
-					const tracks = await embeddedSubtitles(f, (n) => {
-						if (cancelled) throw new DOMException('Video replaced.', 'AbortError');
-						progress = Math.floor(n * 100);
-					});
-					if (!cancelled) embedded = tracks;
-				} catch (err) { if (!cancelled) subtitleError = `Couldn't read embedded subtitles: ${err instanceof Error ? err.message : String(err)}`; }
+				audio = choices;
+				if (choices.length && !choices.some((t) => t.supported)) throw new Error('None of the embedded audio tracks can be decoded in this browser.');
+				probed = f;
 			} catch (err) { if (!cancelled) fail("Couldn't open the video", err); }
-			finally { if (!cancelled) { probing = false; embeddedReading = false; } }
+			finally { if (!cancelled) probing = false; }
 		})();
+		return () => { cancelled = true; };
+	});
+	$effect(() => {
+		const f = picked.file;
+		if (guest || !plain || !f || probed !== f) return;
+		let cancelled = false;
+		embedded = []; embeddedReading = true; progress = 0; subtitleError = '';
+		void embeddedSubtitles(f, (n) => {
+			if (cancelled) throw new DOMException('Video replaced.', 'AbortError');
+			progress = Math.floor(n * 100);
+		}).then((tracks) => { if (!cancelled) embedded = tracks; })
+			.catch((err: unknown) => { if (!cancelled) subtitleError = `Couldn't read embedded subtitles: ${err instanceof Error ? err.message : String(err)}`; })
+			.finally(() => { if (!cancelled) embeddedReading = false; });
 		return () => { cancelled = true; };
 	});
 
@@ -198,6 +206,14 @@
 		if (picked.fp) rememberSubs(picked.fp, chosen);
 	}
 	const pct = (m: { found: number; total: number }) => `${fmtN(m.found)} of ${fmtN(m.total)}`;
+	async function downloadTimings(): Promise<void> {
+		if (!timings) return;
+		const data = { ...timings, ...(selectedAudio !== null && selectedAudio !== undefined && { audioTrack: selectedAudio }) };
+		const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+		try { await saveAs(url, `${baseName(picked.file?.name ?? 'learnsub')}.timings.json`, picked.handle); }
+		catch (err) { fail("Couldn't save the timings", err); }
+		finally { URL.revokeObjectURL(url); }
+	}
 
 	// Watching together: start a new session with this film on. A session this tab was already in is left first.
 	let player: Player | undefined = $state();
@@ -214,8 +230,8 @@
 			const s = (cowatch.session = await Session.start(client));
 			const f = picked.file!;
 			await s.putOn(f, picked.fp ?? (await fingerprint(f)), plain
-				? { kind: 'plain', title, ...(audioTrack !== null && { audioTrack }), subtitles: embedded }
-				: { learnsub: ready!.learnsub, lang: timings!.lang, title }, at);
+				? { kind: 'plain', title, ...(selectedAudio !== null && { audioTrack: selectedAudio }), subtitles: embedded }
+				: { learnsub: { ...ready!.learnsub, ...(selectedAudio !== null && { audioTrack: selectedAudio }) }, lang: timings!.lang, title }, at);
 			goto(`/watch?cowatch=${s.token}`);
 			await navigator.clipboard.writeText(s.url).catch(() => {});
 		} catch (err) {
@@ -238,17 +254,16 @@
 
 {#if error}<p class="error">{error}</p>{/if}
 
-{#if picked.file && (ready || (plain && probed === picked.file))}
+{#if picked.file && probed === picked.file && (ready || plain)}
 	{#if ready}
 		<p class="dim mono small">{picked.file.name} · spoken cues {pct(ready.match.src)} · English cues {pct(ready.match.en)}</p>
-	{:else}
+	{/if}
 		<div class="source-options">
-			{#if audio.length}<label>Audio <select aria-label="Audio track" bind:value={audioTrack} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{trackLabel(track)} · {track.codec} · {track.channels} ch{!track.supported ? ' · unsupported' : ''}</option>{/each}</select></label>{/if}
+			{#if audio.length}<label>Audio <select aria-label="Audio track" value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{trackLabel(track)} · {track.codec} · {track.channels} ch{!track.supported ? ' · unsupported' : ''}</option>{/each}</select></label>{/if}
 			<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>Change video</button>
 		</div>
-	{/if}
 	<Player bind:this={player} file={picked.file} learnsub={ready?.learnsub ?? null} lang={timings?.lang ?? ''} handle={picked.handle}
-		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={plain ? audioTrack ?? undefined : undefined} />
+		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} />
 	{#if plain && embeddedReading}<p class="small dim" role="status">Reading embedded subtitles… {progress}%</p>{/if}
 	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError}</p>{/if}
 	{#if shareError}<p class="error">{shareError}</p>{/if}
@@ -301,9 +316,10 @@
 				<p class="dim small">{subs.map((s) => s.name).join(', ')}</p>
 			{/if}
 		{/if}
-		{#if plain && probing}<p class="small dim" role="status">Reading embedded tracks…</p>{/if}
+		{#if probing}<p class="small dim" role="status">Reading embedded tracks…</p>{/if}
 	</section>
 {/if}
+{#if timings}<p><button class="btn alt small" onclick={downloadTimings}>Download timings.json</button></p>{/if}
 {/if}
 
 <style>
