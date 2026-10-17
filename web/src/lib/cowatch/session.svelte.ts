@@ -59,7 +59,7 @@ export const identity: Identity = $state({
 export const keepIdentity = () => { identity.chosen = true; store('cowatch-identity', identity); };
 const look = () => ({ name: identity.name.trim() || identity.generated, hue: identity.hue, angle: identity.angle });
 
-/** The session this tab is in. It lives on while the visitor browses the site, so a controller can find another film. */
+/** The session this tab is in. Starting or opening another one leaves it. */
 export const cowatch: { session: Session | null } = $state({ session: null });
 
 export class Session {

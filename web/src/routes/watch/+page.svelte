@@ -15,6 +15,7 @@
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { goto } from '$app/navigation';
 	import CowatchView from '#lib/cowatch/CowatchView.svelte';
+	import About from '#lib/cowatch/About.svelte';
 	import Identity from '#lib/cowatch/Identity.svelte';
 	import { cowatch, identity, Session } from '#lib/cowatch/session.svelte.ts';
 
@@ -157,22 +158,20 @@
 	}
 	const pct = (m: { found: number; total: number }) => `${fmtN(m.found)} of ${fmtN(m.total)}`;
 
-	// Watching together: start a session with this film on, or put it on in the session this tab is already in.
+	// Watching together: start a new session with this film on. A session this tab was already in is left first.
 	let player: Player | undefined = $state();
 	let sharing = $state(false), shareBusy = $state(false), shareError = $state('');
 	const title = $derived(entry.data?.title ?? picked.file?.name ?? 'A film');
-	async function putOn(s: Session) {
-		const f = picked.file!;
-		await s.putOn(f, picked.fp ?? (await fingerprint(f)), { learnsub: ready!.learnsub, lang: timings!.lang, title }, player!.playback());
-		goto(`/watch?cowatch=${s.token}`);
-	}
-	async function share(start: boolean) {
+	async function share() {
 		shareBusy = true;
 		shareError = '';
 		try {
-			const s = start ? (cowatch.session = await Session.start(client)) : cowatch.session!;
-			await putOn(s);
-			if (start) await navigator.clipboard.writeText(s.url).catch(() => {});
+			await cowatch.session?.leave();
+			const s = (cowatch.session = await Session.start(client));
+			const f = picked.file!;
+			await s.putOn(f, picked.fp ?? (await fingerprint(f)), { learnsub: ready!.learnsub, lang: timings!.lang, title }, player!.playback());
+			goto(`/watch?cowatch=${s.token}`);
+			await navigator.clipboard.writeText(s.url).catch(() => {});
 		} catch (err) {
 			shareError = `Couldn't put the film on: ${(err as Error & { data?: string }).data ?? (err as Error).message}`;
 		} finally {
@@ -199,23 +198,15 @@
 	</p>
 	<Player bind:this={player} file={picked.file} learnsub={ready.learnsub} lang={timings!.lang} handle={picked.handle} />
 	{#if shareError}<p class="error">{shareError}</p>{/if}
-	{#if cowatch.session}
-		<section class="measure" style="margin-top:28px">
-			<h3>Watching together</h3>
-			<p class="small">You’re in a session{cowatch.session.film ? `, watching ${cowatch.session.film.title}` : ''}.</p>
-			<div class="actions">
-				{#if cowatch.session.canControl}<button class="btn small" disabled={shareBusy} onclick={() => share(false)}>Put this on for everyone <span class="arr">→</span></button>{/if}
-				<a href="/watch?cowatch={cowatch.session.token}">Back to the session</a>
-			</div>
-		</section>
-	{:else if sharing}
+	{#if sharing}
 		<section class="measure" style="margin-top:28px">
 			<h3>Watch together</h3>
-			<p class="small dim">Anyone with the session’s link can watch this with you, the film streaming from your browser to theirs. You decide who else can play, pause, seek and put films on.</p>
-			<Identity action="Start the session" busy={shareBusy} onsubmit={() => share(true)} />
+			<p class="small dim">Anyone with the session’s link can watch this with you, the film streaming from your browser to theirs. You decide who else can play, pause and seek.</p>
+			<About />
+			<Identity action="Start the session" busy={shareBusy} onsubmit={share} />
 		</section>
 	{:else}
-		<p style="margin-top:20px"><button class="btn alt small" disabled={shareBusy} onclick={() => (identity.chosen ? share(true) : (sharing = true))}>Watch together</button></p>
+		<p style="margin-top:20px"><button class="btn alt small" disabled={shareBusy} onclick={() => (identity.chosen ? share() : (sharing = true))}>Watch together</button></p>
 	{/if}
 {:else}
 	<section class="measure" style="display:grid;gap:20px">
