@@ -26,8 +26,8 @@ jobs:
       web: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'pipeline' || steps.filter.outputs.web }}
       pipeline: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'web' || steps.filter.outputs.pipeline }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -52,8 +52,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
@@ -79,8 +79,8 @@ jobs:
     if: needs.changes.outputs.pipeline == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
       # serve.py only imports modal at deploy time, so skip the full (torch) project install
       - run: uv run --no-project --python 3.12 --with "$(uv export --format requirements-txt --no-hashes | grep -E '^modal==')" modal deploy -m learnsubs.serve
         env:
