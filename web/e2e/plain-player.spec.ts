@@ -47,9 +47,15 @@ async function joinAs(browser: Browser, url: string, name: string): Promise<Page
 async function tone(page: Page, control = true): Promise<number> {
 	if (control) await page.getByRole('button', { name: 'Play', exact: true }).click();
 	const frequency = await page.locator('video').evaluate(async (video: HTMLVideoElement) => {
-		const context = new AudioContext();
-		const source = context.createMediaElementSource(video), analyser = context.createAnalyser();
-		analyser.fftSize = 8192;
+		const observed = video as HTMLVideoElement & { audioProbe?: { context: AudioContext; source: MediaElementAudioSourceNode } };
+		if (!observed.audioProbe) {
+			const context = new AudioContext();
+			observed.audioProbe = { context, source: context.createMediaElementSource(video) };
+		}
+		const { context, source } = observed.audioProbe;
+		const analyser = context.createAnalyser();
+		analyser.fftSize = 8192; analyser.smoothingTimeConstant = 0;
+		source.disconnect();
 		source.connect(analyser); analyser.connect(context.destination);
 		await context.resume();
 		try {
@@ -65,7 +71,7 @@ async function tone(page: Page, control = true): Promise<number> {
 					else requestAnimationFrame(inspect);
 				}; inspect();
 			});
-		} finally { source.disconnect(); analyser.disconnect(); await context.close(); }
+		} finally { source.disconnect(); analyser.disconnect(); source.connect(context.destination); }
 	});
 	if (control) await page.getByRole('button', { name: 'Pause', exact: true }).click();
 	return frequency;
@@ -116,8 +122,59 @@ test('normal learnsub playback honors the stored original audio-track number', a
 	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'selected.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
 	await ready(page);
 	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toHaveCount(0);
-	await expect(page.getByLabel('Audio track')).toHaveCount(0);
+	await expect(page.getByLabel('Audio track')).toHaveValue('2');
 	expect(await tone(page)).toBeGreaterThan(850);
+});
+
+test('legacy learnsubs use their spoken language and allow manual audio correction and timings download', async ({ page }) => {
+	await open(page);
+	const timings = { format: 'learnsub-timings', version: 1, lang: 'ja',
+		tracks: { src: { cues: [[2000, 5000, 'unused']] }, en: { cues: [[2000, 5000, 'unused']] } },
+		texts: { src: ['こんにちは'], en: ['Hello'] }, units: [{ start: 2, end: 5, src: [[0, [0, 5], 2, 5]], en: [[0, [0, 5]]], influence: [[1]] }] };
+	const input = page.locator('input[type=file][accept^=".json"]');
+	await input.setInputFiles({ name: 'old.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
+	await ready(page);
+	await expect(page.getByLabel('Audio track')).toHaveValue('2');
+	expect(await tone(page)).toBeGreaterThan(850);
+	await seek(page, 3);
+	await page.getByLabel('Audio track').selectOption('1');
+	await ready(page);
+	await expect.poll(() => current(page)).toBeCloseTo(3, 1);
+	const english = await tone(page);
+	expect(english).toBeGreaterThan(400); expect(english).toBeLessThan(480);
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => current(page)).toBeGreaterThan(3.2);
+	await page.getByLabel('Audio track').selectOption('2');
+	await ready(page);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+	expect(await tone(page, false)).toBeGreaterThan(850);
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await page.evaluate(() => Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }));
+	const pending = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Download timings.json', exact: true }).click();
+	const download = await pending;
+	expect(download.suggestedFilename()).toBe('dual.timings.json');
+	const path = await download.path();
+	const exported = JSON.parse(readFileSync(path!, 'utf8'));
+	expect(exported).toEqual({ ...timings, audioTrack: 2 });
+	// The saved portable JSON can be opened again without processing the film.
+	await page.goto(`${base()}/watch`);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
+	await page.locator('input[type=file][accept^=".json"]').setInputFiles(path!);
+	await ready(page);
+	await expect(page.getByLabel('Audio track')).toHaveValue('2');
+});
+
+test('an explicit creation-time track wins over language heuristics', async ({ page }) => {
+	await open(page);
+	const timings = { format: 'learnsub-timings', version: 1, lang: 'ja', audioTrack: 1,
+		tracks: { src: { cues: [[2000, 5000, 'unused']] }, en: { cues: [[2000, 5000, 'unused']] } },
+		texts: { src: ['こんにちは'], en: ['Hello'] }, units: [{ start: 2, end: 5, src: [[0, [0, 5], 2, 5]], en: [[0, [0, 5]]], influence: [[1]] }] };
+	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'english.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
+	await ready(page);
+	await expect(page.getByLabel('Audio track')).toHaveValue('1');
+	const english = await tone(page);
+	expect(english).toBeGreaterThan(400); expect(english).toBeLessThan(480);
 });
 
 test('watch explains that learnsubs are optional and also accepts the learnsub before the video', async ({ page }, testInfo) => {

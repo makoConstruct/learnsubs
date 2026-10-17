@@ -31,6 +31,8 @@ export const create = mutation({
 		key: v.string() // fileKey of the video, to seal the learnsub with
 	},
 	handler: async (ctx, { key, ...a }) => {
+		if (a.audioTrack === undefined || !Number.isSafeInteger(a.audioTrack) || a.audioTrack < 0)
+			throw new ConvexError('Reload this page and select an audio track before making a learnsub.');
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
 		const jobId = await ctx.db.insert('jobs', { ...a, status: 'uploading', stages: STAGES, inputs: [] });
 		await ctx.db.insert('jobKeys', { jobId, key });
@@ -263,7 +265,7 @@ async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Infer<
 	else await ctx.db.insert('counters', { name: 'entry_no', value: no });
 	const search = [job.title, e.titleSrc, job.year, e.edition].filter(Boolean).join(' ');
 	const entryId = await ctx.db.insert('entries', {
-		no, title: job.title, year: job.year, lang: job.lang, minutes: job.minutes, timingsKey, sealed: true, generated: job.generated, search, ...e
+		no, title: job.title, year: job.year, lang: job.lang, minutes: job.minutes, timingsKey, sealed: true, audioTrack: job.audioTrack, generated: job.generated, search, ...e
 	});
 	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId });
 	return entryId;

@@ -15,6 +15,7 @@ describe('embedded track defaults', () => {
 		expect(defaultAudio([track(1, 'eng', 'Main'), track(2, 'jpn', 'Director', { commentary: true })])).toBe(1);
 		expect(defaultAudio([track(1, 'jpn', 'Main', { supported: false }), track(2, 'en', 'Main')])).toBe(2);
 		expect(defaultAudio([])).toBeNull();
+		expect(defaultAudio([track(1, 'eng', 'Dub', { isDefault: true }), track(2, 'fra', 'Main')], 'fr')).toBe(2);
 	});
 	it('prefers English dialogue over default signs/songs, forced and SDH', () => {
 		const partial = track(1, 'eng', 'Signs & Songs', { isDefault: true });

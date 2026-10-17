@@ -82,17 +82,29 @@
 	let loopRange = $derived(loop && mediaRange(loop, safeOffset, duration));
 	let url = $derived(src ?? (file ? URL.createObjectURL(file) : ''));
 	$effect(() => { const u = url; if (!src) return () => URL.revokeObjectURL(u); });
+	let resumeAudio: { source: Blob | string; time: number; paused: boolean } | undefined;
 	$effect(() => {
 		const source = src ?? file, track = selectedAudio;
 		if (!source || track == null) return;
+		const resume = resumeAudio?.source === source ? resumeAudio : undefined;
 		const abort = new AbortController();
 		let dispose: (() => void) | undefined;
 		error = '';
 		void import('./selected-media').then(({ selectMedia }) => selectMedia(video, source, track, {
 			signal: abort.signal, onError: (e) => { if (!abort.signal.aborted) error = e.message; }
-		})).then((stop) => { if (abort.signal.aborted) stop(); else dispose = stop; })
+		})).then((stop) => {
+			if (abort.signal.aborted) return stop();
+			dispose = stop;
+			if (resume && !sync) {
+				video.currentTime = resume.time;
+				if (!resume.paused) void video.play().catch((e: unknown) => { if (!abort.signal.aborted) error = `Couldn't resume playback: ${e instanceof Error ? e.message : String(e)}`; });
+			}
+		})
 			.catch((e: unknown) => { if (!abort.signal.aborted) error = `Couldn't play the selected audio: ${e instanceof Error ? e.message : String(e)}`; });
-		return () => { abort.abort(); dispose?.(); };
+		return () => {
+			resumeAudio = { source, time: video.currentTime, paused: video.paused };
+			abort.abort(); dispose?.();
+		};
 	});
 	$effect(() => { const s = sync; if (s) return untrack(() => s.bind(video)); });
 	const locked = $derived(!!sync && !sync.canControl);

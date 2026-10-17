@@ -1,4 +1,5 @@
-import { query } from './_generated/server';
+import { query, type DatabaseReader } from './_generated/server';
+import type { Doc } from './_generated/dataModel';
 import { v } from 'convex/values';
 import { r2 } from './r2';
 
@@ -29,16 +30,16 @@ export const totals = query({
 
 export const byNo = query({
 	args: { no: v.number() },
-	handler: (ctx, { no }) =>
-		ctx.db
+	handler: async (ctx, { no }) =>
+		withAudioTrack(ctx.db, await ctx.db
 			.query('entries')
 			.withIndex('by_no', (q) => q.eq('no', no))
-			.unique()
+			.unique())
 });
 
 export const byId = query({
 	args: { id: v.id('entries') },
-	handler: (ctx, { id }) => ctx.db.get(id)
+	handler: async (ctx, { id }) => withAudioTrack(ctx.db, await ctx.db.get(id))
 });
 
 /** The entry a video file belongs to, if any copy with this fingerprint was seen before. */
@@ -49,9 +50,16 @@ export const byFile = query({
 			.query('files')
 			.withIndex('by_fp', (q) => q.eq('fp', fp))
 			.first();
-		return f && ctx.db.get(f.entryId);
+		return withAudioTrack(ctx.db, f && await ctx.db.get(f.entryId));
 	}
 });
+
+// Entries made before audioTrack was stored can recover it from their original job.
+async function withAudioTrack(db: DatabaseReader, entry: Doc<'entries'> | null): Promise<Doc<'entries'> | null> {
+	if (!entry || entry.audioTrack !== undefined) return entry;
+	const job = await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', entry._id)).first();
+	return job?.audioTrack === undefined ? entry : { ...entry, audioTrack: job.audioTrack };
+}
 
 /** A short-lived signed URL for the entry's learnsub JSON. */
 export const timingsUrl = query({

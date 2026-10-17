@@ -9,6 +9,7 @@ export function trackLanguage(track: Pick<TrackChoice, 'language' | 'name'>): st
 	const tag = track.language.toLowerCase().replace(/_/g, '-').split('-')[0];
 	if (['ja', 'jpn'].includes(tag)) return 'ja';
 	if (['en', 'eng'].includes(tag)) return 'en';
+	if (['fr', 'fra', 'fre'].includes(tag)) return 'fr';
 	if (tag && !['und', 'mul', 'zxx'].includes(tag)) return tag;
 	const name = words(track.name);
 	if (/\b(japanese|jpn|ja)\b|日本語/.test(name)) return 'ja';
@@ -21,11 +22,12 @@ function best(tracks: readonly TrackChoice[], score: (t: TrackChoice) => number)
 	return candidates.reduce<TrackChoice | null>((a, b) => !a || score(b) > score(a) ? b : a, null)?.number ?? null;
 }
 
-export function defaultAudio(tracks: readonly TrackChoice[]): number | null {
+export function defaultAudio(tracks: readonly TrackChoice[], language = 'ja'): number | null {
+	const preferred = trackLanguage({ language, name: '' });
 	return best(tracks, (t) => {
 		const name = words(t.name);
 		const secondary = t.commentary || t.description || /\b(commentary|descriptive|audio description|described audio)\b/.test(name);
-		return (trackLanguage(t) === 'ja' ? 100 : 0) - (secondary ? 200 : 0) + (t.isDefault ? 5 : 0) + (t.original ? 3 : 0);
+		return (trackLanguage(t) === preferred ? 100 : 0) - (secondary ? 200 : 0) + (t.isDefault ? 5 : 0) + (t.original ? 3 : 0);
 	});
 }
 

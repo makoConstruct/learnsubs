@@ -163,6 +163,12 @@
 		const url = URL.createObjectURL(new Blob([ready!.ass], { type: 'text/x-ssa' }));
 		save(url, `${baseName(j!.fileName)}.ass`).finally(() => URL.revokeObjectURL(url));
 	}
+	function saveTimings() {
+		if (!timings || !j) return;
+		const data = { ...timings, ...(timings.audioTrack === undefined && j.audioTrack !== undefined && { audioTrack: j.audioTrack }) };
+		const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+		save(url, `${baseName(j.fileName)}.timings.json`).finally(() => URL.revokeObjectURL(url));
+	}
 	const stamp = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 </script>
 
@@ -189,6 +195,7 @@
 	{#if j.status === 'done'}
 		<div class="actions">
 			<button class="btn" type="button" disabled={!ready} onclick={saveLearnsub}>Save the learnsub now</button>
+			<button class="btn alt" type="button" disabled={!timings} onclick={saveTimings}>Download timings.json</button>
 			<a class="btn alt" href={entry.data ? `/watch?entry=${entry.data.no}` : `/watch?job=${jobId}`}>Watch it <span class="arr">→</span></a>
 		</div>
 		{#if timings?.lang === 'ja'}
