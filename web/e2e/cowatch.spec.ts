@@ -146,14 +146,16 @@ test('a guest gets the whole film while nobody plays it, and keeps it on disk fo
 	await expect.poll(async () => (await film())?.[1], { timeout: 30_000 }).toBe(pieces);
 	expect(await paused(ana)).toBe(true);
 	await expect(rosterRow(ana, 'Bo')).toContainText('in step', { timeout: 10_000 });
-	await expect(rosterRow(ana, 'Bo')).not.toContainText('has ');
+	await expect(rosterRow(ana, 'Bo')).toContainText('full seed', { timeout: 10_000 });
+	await expect(rosterRow(bo, 'Bo')).toContainText('full seed');
 	await expect.poll(async () => Object.keys(await disk()).sort()).toEqual([(await film())![0], 'cowatch-recent'].sort());
 
 	// Back after a reload, Bo still has it all.
 	await bo.reload();
 	await filmArrives(bo);
 	await expect.poll(async () => (await film())?.[1]).toBe(pieces);
-	await expect(rosterRow(ana, 'Bo')).not.toContainText('has ');
+	await expect(rosterRow(ana, 'Bo')).toContainText('full seed', { timeout: 10_000 });
+	await expect(rosterRow(bo, 'Bo')).toContainText('full seed');
 });
 
 test('someone joining while the film plays comes in without stopping anyone', async ({ browser }) => {
@@ -348,6 +350,7 @@ test('a fully cached viewer survives source departure and reload, then supplies 
 	await expect(rosterRow(bo, 'Bo')).toHaveAttribute('data-seed', 'true', { timeout: 15_000 });
 	const cy = await joinAs(browser, link, 'Cy');
 	await filmArrives(cy);
+	await expect(rosterRow(cy, 'Bo')).toContainText('full seed');
 	await expect.poll(() => tree(bo)).toEqual(['Bo']);
 	await bo.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => time(cy), { timeout: 15_000 }).toBeGreaterThan(1);
