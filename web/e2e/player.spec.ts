@@ -252,6 +252,67 @@ test('shows keyboard focus on the timeline and keeps phone controls inside the p
 	expect(clipped).toEqual([]);
 });
 
+test('theater fills the windowed width, fits its controls, and preserves playback and the browser preference', async ({ page }, testInfo) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await openPlayer(page);
+	await seek(page, 3);
+	const before = (await page.locator('.picture').boundingBox())!;
+	const toggle = page.getByRole('button', { name: 'Theater mode', exact: true });
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => page.locator('.picture').evaluate((p) => p.getBoundingClientRect().width)).toBeGreaterThan(before.width * 1.2);
+	await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+	await expect(page.locator('media-container')).not.toHaveClass(/expanded/);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await page.screenshot({ path: testInfo.outputPath('theater-desktop.png') });
+	for (const size of [{ width: 2560, height: 1080 }, { width: 390, height: 844 }, { width: 320, height: 720 }]) {
+		await page.setViewportSize(size);
+		await expect.poll(() => page.locator('media-container').evaluate((p) => p.getBoundingClientRect().bottom)).toBeLessThanOrEqual(size.height);
+		const bounds = (await page.locator('media-container').boundingBox())!;
+		expect(bounds.x).toBe(16);
+		expect(bounds.width).toBe(size.width - 32);
+		if (size.width <= 700) expect((await page.locator('.viewport').boundingBox())!.height).toBeCloseTo(bounds.width * 9 / 16, 0);
+		const clipped = await page.locator('.controls').evaluate((p) => [...p.querySelectorAll<HTMLElement>('button,select')]
+			.filter((c) => c.getClientRects().length)
+			.filter((c) => { const r = c.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; })
+			.map((c) => c.getAttribute('aria-label')));
+		expect(clipped).toEqual([]);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	}
+	await page.screenshot({ path: testInfo.outputPath('theater-phone.png') });
+	await openPlayer(page);
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	await page.locator('media-container').focus();
+	await page.keyboard.press('t');
+	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await expect.poll(() => page.locator('video-player').evaluate((p) => p.getBoundingClientRect().width)).toBeLessThan(1120);
+});
+
+test('T ignores editing, modifiers and held-key repeats, and theater survives fullscreen', async ({ page }) => {
+	await openPlayer(page);
+	const toggle = page.getByRole('button', { name: 'Theater mode', exact: true });
+	await page.getByLabel('Timing offset').focus();
+	await page.keyboard.press('t');
+	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+	await page.locator('media-container').focus();
+	await page.keyboard.press('Control+t');
+	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+	await page.keyboard.down('t');
+	await page.keyboard.down('t');
+	await page.keyboard.up('t');
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+	await page.keyboard.press('f');
+	await expect(page.locator('media-container')).toHaveClass(/expanded/);
+	await page.keyboard.press('Escape');
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('Space, K and F work from anywhere on the page except text fields', async ({ page }) => {
 	await openPlayer(page);
 	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));

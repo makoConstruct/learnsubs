@@ -63,6 +63,15 @@ img{max-width:100%}
 .site-foot .wrap{padding-block:0 44px;font-size:13.5px;color:var(--dim)}
 .site-foot .wrap::before{content:"";display:block;border-top:var(--line) solid var(--soft);margin-bottom:22px}
 
+/* Windowed theater: keep navigation, give the film the width and height instead of the masthead. */
+body:has(video-player.theater){--theater-head:calc(64px + env(safe-area-inset-top,0px))}
+body:has(video-player.theater) .site-head{height:var(--theater-head)}
+body:has(video-player.theater) .site-head .bar .wrap{height:var(--theater-head);padding-block:10px;align-items:center;flex-wrap:nowrap;transition:none}
+body:has(video-player.theater) .site-head .brand{font-size:17px;letter-spacing:-.01em;transition:none}
+main.wrap:has(video-player.theater){max-width:none}
+main:has(video-player.theater) .mast,main:has(video-player.theater) > p.dim.mono{display:none}
+@media (max-width:700px){body:has(video-player.theater) .site-head .brand{display:none}}
+
 /* type */
 h1{font-size:clamp(34px,5.6vw,58px);line-height:1.02;letter-spacing:-.025em;font-weight:600;margin:0;text-wrap:balance}
 h2{font-size:clamp(21px,2.4vw,26px);line-height:1.2;letter-spacing:-.015em;font-weight:600;margin:0 0 12px;text-wrap:balance}

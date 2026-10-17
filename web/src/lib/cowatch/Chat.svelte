@@ -4,6 +4,7 @@
 	import { fromTail, place, refit, type Cycle } from './cycle';
 	import Disc from './Disc.svelte';
 	import type { PeerRow, Session } from './session.svelte';
+	import { peerStatus } from './peer-status';
 
 	// While scrolled to the bottom the log cycles (cycle.ts): new messages are written from the top down over the
 	// oldest, so nothing on screen moves. Scrolling up, when there's anything above to see, turns it into an ordinary
@@ -114,14 +115,6 @@
 		if (cycling) tick().then(restart); // names change heights: lay out afresh
 	}
 	const nameOf = (id: string | undefined) => peers.find((p) => p._id === id)?.name;
-	function where(p: PeerRow) {
-		if (p._id === session.film?.source) return 'has the film';
-		if (!session.film) return '';
-		if (p.unreachable) return 'connection failed';
-		if (p.joining) return 'joining…';
-		const got = p.film === session.film.id && p.have != null && p.have < 1 ? ` · has ${Math.floor(p.have * 100)}%` : '';
-		return (p.lag >= 0.5 ? `${p.lag.toFixed(1)} s behind` : 'in step') + got;
-	}
 	const via = (p: PeerRow) => (p.parent ? `gets the film from ${nameOf(p.parent)}` : undefined);
 
 	// Controllers are told once, by the first person here who can't control playback, what the icon does.
@@ -150,7 +143,7 @@
 			{#each peers as p (p._id)}
 				<li class:behind={p.lag >= 3 && !p.joining} data-seed={p.film === session.film?.id && p.seed ? 'true' : undefined}>
 					{@render who(p._id, p.name, p.hue, p.angle)}{#if p._id === session.me}<span class="t">you</span>{/if}
-					<span class="where" title={via(p)}>{where(p)}</span>
+					<span class="where" title={via(p)}>{peerStatus(p, session.film)}</span>
 					<button class="ctl" type="button" aria-pressed={p.control} disabled={!session.canControl || p._id === session.me}
 						aria-label={p.control ? `${p.name} can control playback` : `${p.name} can’t control playback`}
 						title={session.canControl && p._id !== session.me ? (p.control ? 'Can control playback: click to take it away' : 'Can’t control playback: click to give permission') : p.control ? 'Can control playback' : 'Can’t control playback'}

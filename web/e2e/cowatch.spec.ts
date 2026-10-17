@@ -112,6 +112,40 @@ test('a guest gets the film, follows playback, can be given control, and chats w
 	await expect.poll(() => apart(ana, bo)).toBeLessThan(0.1);
 });
 
+test('theater is local to each viewer, keeps chat beside the picture, and still follows playback', async ({ browser }, testInfo) => {
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await bo.setViewportSize({ width: 1600, height: 1000 });
+	await bo.emulateMedia({ colorScheme: 'dark' });
+	const toggle = bo.getByRole('button', { name: 'Theater mode', exact: true });
+	// A viewer without playback control can choose their own layout.
+	await expect(bo.getByRole('button', { name: 'Play', exact: true })).toHaveAttribute('inert');
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	await expect(ana.getByRole('button', { name: 'Theater mode', exact: true })).toHaveAttribute('aria-pressed', 'false');
+	const picture = (await bo.locator('.viewport').boundingBox())!;
+	const chat = (await bo.locator('.side').boundingBox())!;
+	expect(chat.x).toBeGreaterThanOrEqual(picture.x + picture.width);
+	expect(chat.y).toBe(picture.y);
+	await bo.getByLabel('Message', { exact: true }).fill('Wide enough now');
+	await bo.getByLabel('Message', { exact: true }).press('Enter');
+	await expect(ana.locator('.chat')).toContainText('Wide enough now');
+	await ana.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => time(bo)).toBeGreaterThan(1);
+	await bo.screenshot({ path: testInfo.outputPath('theater-chat.png') });
+	await bo.setViewportSize({ width: 320, height: 720 });
+	await bo.getByLabel('Message', { exact: true }).press('t');
+	await expect(bo.getByLabel('Message', { exact: true })).toHaveValue('t');
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	expect(await bo.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	await bo.reload();
+	await filmArrives(bo);
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('a guest gets the whole film while nobody plays it, and keeps it on disk for a day', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const { page: ana, link } = await start(browser, 'Ana');
@@ -146,14 +180,16 @@ test('a guest gets the whole film while nobody plays it, and keeps it on disk fo
 	await expect.poll(async () => (await film())?.[1], { timeout: 30_000 }).toBe(pieces);
 	expect(await paused(ana)).toBe(true);
 	await expect(rosterRow(ana, 'Bo')).toContainText('in step', { timeout: 10_000 });
-	await expect(rosterRow(ana, 'Bo')).not.toContainText('has ');
+	await expect(rosterRow(ana, 'Bo')).toContainText('full seed', { timeout: 10_000 });
+	await expect(rosterRow(bo, 'Bo')).toContainText('full seed');
 	await expect.poll(async () => Object.keys(await disk()).sort()).toEqual([(await film())![0], 'cowatch-recent'].sort());
 
 	// Back after a reload, Bo still has it all.
 	await bo.reload();
 	await filmArrives(bo);
 	await expect.poll(async () => (await film())?.[1]).toBe(pieces);
-	await expect(rosterRow(ana, 'Bo')).not.toContainText('has ');
+	await expect(rosterRow(ana, 'Bo')).toContainText('full seed', { timeout: 10_000 });
+	await expect(rosterRow(bo, 'Bo')).toContainText('full seed');
 });
 
 test('someone joining while the film plays comes in without stopping anyone', async ({ browser }) => {
@@ -325,6 +361,7 @@ test('a fully cached viewer survives source departure and reload, then supplies 
 	await expect(rosterRow(bo, 'Bo')).toHaveAttribute('data-seed', 'true', { timeout: 15_000 });
 	const cy = await joinAs(browser, link, 'Cy');
 	await filmArrives(cy);
+	await expect(rosterRow(cy, 'Bo')).toContainText('full seed');
 	await expect.poll(() => tree(bo)).toEqual(['Bo']);
 	await bo.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => time(cy), { timeout: 15_000 }).toBeGreaterThan(1);
