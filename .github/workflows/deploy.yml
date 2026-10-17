@@ -1,0 +1,88 @@
+# Deploy to prod on every push to main. Each target only deploys when its sources changed
+# (the same file sets as `sources()` in ./deploy; keep the two in sync).
+#
+# Repo secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, CONVEX_DEPLOY_KEY (prod), MODAL_TOKEN_ID, MODAL_TOKEN_SECRET
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: what to deploy regardless of changes
+        type: choice
+        options: [all, web, pipeline]
+        default: all
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'pipeline' || steps.filter.outputs.web }}
+      pipeline: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'web' || steps.filter.outputs.pipeline }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            web:
+              - 'web/src/**'
+              - 'web/convex/**'
+              - 'web/static/**'
+              - 'themes/default.json'
+              - 'web/package.json'
+              - 'web/package-lock.json'
+              - 'web/wrangler.jsonc'
+              - 'web/vite.config.ts'
+              - 'web/tsconfig.json'
+            pipeline:
+              - 'learnsubs/**'
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run deploy
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: check the site serves the new build
+        run: |
+          site=https://learnsubs.dreamshrine.org
+          for i in 1 2 3 4 5 6; do
+            curl -fsS "$site/?deploycheck=$RANDOM" | cmp -s - build/index.html && { echo "web live at $site"; exit 0; }
+            sleep 10
+          done
+          echo "$site does not serve the new build/index.html" >&2; exit 1
+
+  pipeline:
+    needs: changes
+    if: needs.changes.outputs.pipeline == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # serve.py only imports modal at deploy time, so skip the full (torch) project install
+      - run: uv run --no-project --python 3.12 --with "$(uv export --format requirements-txt --no-hashes | grep -E '^modal==')" modal deploy -m learnsubs.serve
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
