@@ -90,11 +90,14 @@ export class Session {
 	private attaching: { swarm: Swarm } | null = null;
 	private loading: Swarm | null = null;
 	private rejectedParents = new Set<string>();
+	private attemptedParents = new Set<string>();
 	private inbox: SignalInbox | null = null;
 	private retiredFilms = new Set<string>();
 	private iceConfig: { until: number; value: Promise<RTCConfiguration> } | null = null;
 	private video: HTMLVideoElement | null = null;
 	private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+	private availabilityTimer: ReturnType<typeof setTimeout> | undefined;
+	private restoring: { swarm: Swarm } | null = null;
 
 	private constructor(private client: ConvexClient, readonly token: string) {
 		this.url = `${location.origin}/watch?cowatch=${token}`;
@@ -144,10 +147,10 @@ export class Session {
 	get isSource() {
 		return !!this.film && this.film.source === this.me;
 	}
-	/** The film's source left: the film plays on only as far as everyone has it. */
+	/** No original file or complete cached seed is available. */
 	get sourceAway() {
 		const f = this.film;
-		return !!f && !this.room!.peers.some((p) => p._id === f.source);
+		return !!f && !this.room!.peers.some((p) => p.film === f.id && !p.unreachable && (p._id === f.source || p.seed));
 	}
 
 	private auth() {
@@ -167,7 +170,68 @@ export class Session {
 		swarm.ondiagnostic = () => {
 			if (this.swarm === swarm) this.connectionReports = [...swarm.diagnostics.values()];
 		};
+		swarm.onpiece = () => {
+			if (this.swarm !== swarm || !swarm.readyState) return;
+			if (!this.isSource && swarm.complete()) {
+				this.link = 'connected';
+				this.connectionFailure = null;
+				this.loadFilm(swarm);
+			}
+			void this.attach();
+			if (this.availabilityTimer) return;
+			this.availabilityTimer = setTimeout(() => {
+				this.availabilityTimer = undefined;
+				void this.advertise(swarm);
+			}, 1000);
+		};
 		void this.inbox?.drain();
+	}
+
+	private async advertise(swarm: Swarm): Promise<void> {
+		if (this.swarm !== swarm) return;
+		const have = swarm.progress(), seed = swarm.complete(), persistent = swarm.persistent;
+		const mine = this.mine;
+		if (mine?.film === swarm.film && mine.have === have && !!mine.seed === seed && !!mine.persistent === persistent && (!seed || !mine.unreachable)) return;
+		try {
+			// A recovered complete cache can join the film without attaching to anybody.
+			if (seed && !swarm.parent && this.mine?.film !== swarm.film)
+				await this.client.mutation(api.cowatch.setParent, { ...this.auth(), film: swarm.film });
+			if (this.swarm !== swarm) return;
+			await this.client.mutation(api.cowatch.have, { ...this.auth(), film: swarm.film, have, seed, persistent });
+		} catch (e) {
+			if (this.swarm === swarm) this.connectionFailure = failure('signalling', 'Could not publish film availability.', e).failure;
+		}
+	}
+
+	/** Rebuild presence after an in-place rejoin; the browser may still own live channels and a full cache. */
+	private async restorePresence(swarm: Swarm): Promise<void> {
+		if (this.swarm !== swarm || this.restoring?.swarm === swarm || (!swarm.complete() && !swarm.parent)) return;
+		const attempt = this.restoring = { swarm };
+		try {
+			await this.client.mutation(api.cowatch.setParent, { ...this.auth(), film: swarm.film,
+				parent: swarm.complete() ? undefined : swarm.parent?.remote as PeerId | undefined });
+			if (this.swarm === swarm) await this.advertise(swarm);
+		} catch (e) {
+			if (this.swarm === swarm) this.connectionFailure = failure('signalling', 'Could not restore film availability.', e).failure;
+		} finally { if (this.restoring === attempt) this.restoring = null; }
+	}
+
+	private async independent(swarm: Swarm): Promise<void> {
+		if (this.swarm !== swarm || !swarm.complete()) return;
+		this.link = 'connected';
+		this.connectionFailure = null;
+		this.loadFilm(swarm);
+		await this.restorePresence(swarm);
+	}
+
+	private loadFilm(swarm: Swarm): void {
+		if (this.meta || this.loading === swarm) return;
+		this.loading = swarm;
+		void this.load(swarm).catch((e: unknown) => {
+			if (this.swarm !== swarm) return;
+			this.connectionFailure = failure('transfer', 'Could not load the film metadata or playback stream.', e).failure;
+			this.link = 'unreachable';
+		}).finally(() => { if (this.loading === swarm) this.loading = null; });
 	}
 	private now() {
 		return Date.now() + this.offset;
@@ -203,6 +267,9 @@ export class Session {
 				return;
 			}
 			if ((r.film?.id ?? null) !== (this.swarm?.film ?? null)) this.changeFilm();
+			const swarm = this.swarm;
+			if (swarm?.readyState && (this.mine?.film !== swarm.film ||
+				(!swarm.complete() && this.mine?.parent !== swarm.parent?.remote))) void this.restorePresence(swarm);
 			this.attach();
 			this.reconcile();
 		}));
@@ -219,7 +286,8 @@ export class Session {
 		this.stops.push(this.client.onUpdate(api.cowatch.signals, auth, (list) => inbox.update(list)));
 		this.stops.push(() => inbox.close());
 
-		const beat = setInterval(() => this.client.mutation(api.cowatch.heartbeat, auth).catch(() => {}), 15_000);
+		const beat = setInterval(() => this.client.mutation(api.cowatch.heartbeat, auth)
+			.then(() => { if (this.swarm?.readyState) return this.advertise(this.swarm); }).catch(() => {}), 15_000);
 		const clock = setInterval(() => this.syncClock(2).catch(() => {}), 120_000);
 		const bye = () => navigator.sendBeacon(`${siteUrl}/cowatch/leave`, JSON.stringify(auth));
 		addEventListener('pagehide', bye);
@@ -229,7 +297,10 @@ export class Session {
 	// ---- the film
 
 	private dropFilm() {
+		clearTimeout(this.availabilityTimer);
+		this.availabilityTimer = undefined;
 		this.rejectedParents.clear();
+		this.attemptedParents.clear();
 		const previous = this.swarm;
 		this.swarm = null;
 		if (previous) this.retiredFilms.add(previous.film);
@@ -260,21 +331,12 @@ export class Session {
 		this.local = null;
 		const swarm = (this.swarm = new Swarm(f.id, signal, null, () => this.getIce()));
 		this.watch(swarm);
-		// Tell the room how much of the film this peer has, every few seconds while it arrives.
-		let told = 0, timer: ReturnType<typeof setTimeout> | undefined;
-		swarm.onpiece = () => {
-			if (timer) return;
-			timer = setTimeout(() => {
-				timer = undefined;
-				if (this.swarm !== swarm) return;
-				const have = swarm.progress();
-				if (have - told < 0.01 && have < 1) return;
-				told = have;
-				this.client.mutation(api.cowatch.have, { ...this.auth(), film: f.id, have }).catch(() => {});
-			}, 3000);
-		};
 		swarm.onparentlost = (problem) => {
 			if (this.swarm !== swarm) return;
+			if (swarm.complete()) {
+				void this.independent(swarm);
+				return;
+			}
 			if (problem?.stage === 'transfer') {
 				this.connectionFailure = problem;
 				this.link = 'unreachable';
@@ -291,19 +353,24 @@ export class Session {
 	/** Find a peer to get the film from (tree.ts). With nobody to ask (the source is away), wait for the next room update. */
 	private async attach() {
 		const r = this.room, swarm = this.swarm, f = this.film;
-		if (!r || !f || !swarm || this.isSource || this.attaching?.swarm === swarm || swarm.parent || this.link === 'unreachable') return;
-		const candidates = parentsFor(this.me!, r.peers, f.id, f.source, r.peers.length).filter((id) => !this.rejectedParents.has(id));
+		if (!r || !f || !swarm || !swarm.readyState || swarm.complete() || this.isSource || this.attaching?.swarm === swarm || swarm.parent) return;
+		for (const id of this.attemptedParents) if (!r.peers.some((p) => p._id === id)) this.attemptedParents.delete(id);
+		const candidates = parentsFor(this.me!, r.peers, f.id, f.source, r.peers.length)
+			.filter((id) => !this.rejectedParents.has(id) && (this.link !== 'unreachable' || !this.attemptedParents.has(id)));
 		if (!candidates.length) return;
+		for (const id of candidates) this.attemptedParents.add(id);
 		const attempt = this.attaching = { swarm };
 		this.link = 'connecting';
 		try {
 			const link = await swarm.attach(candidates);
 			if (this.swarm !== swarm) return link?.close();
+			if (swarm.complete()) { link?.close(); await this.independent(swarm); return; }
 			if (link) {
 				try {
 					await this.client.mutation(api.cowatch.setParent, { ...this.auth(), film: f.id, parent: link.remote as PeerId });
 				} catch (e) {
 					if (this.swarm !== swarm) return link.close();
+					if (swarm.complete()) { link.close(); await this.independent(swarm); return; }
 					this.rejectedParents.add(link.remote);
 					this.connectionFailure = failure('signalling', 'The session server rejected the selected parent.', e).failure;
 					link.close();
@@ -317,14 +384,7 @@ export class Session {
 				this.connectionFailure = null;
 				// Metadata can wait for a replacement parent; it must not hold the attachment guard.
 				this.attaching = null;
-				if (!this.meta && this.loading !== swarm) {
-					this.loading = swarm;
-					void this.load(swarm).catch((e: unknown) => {
-						if (this.swarm !== swarm) return;
-						this.connectionFailure = failure('transfer', 'Could not load the film metadata or playback stream.', e).failure;
-						this.link = 'unreachable';
-					}).finally(() => { if (this.loading === swarm) this.loading = null; });
-				}
+				this.loadFilm(swarm);
 			} else {
 				this.link = 'unreachable';
 				this.connectionFailure = swarm.lastFailure;
@@ -333,6 +393,7 @@ export class Session {
 			}
 		} catch (e) {
 			if (this.swarm !== swarm) return;
+			if (swarm.complete()) { await this.independent(swarm); return; }
 			this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('transfer', 'Could not finish loading the film.', e).failure;
 			this.link = 'unreachable';
 		} finally {
@@ -343,6 +404,7 @@ export class Session {
 	/** Try connecting again after being unreachable. */
 	async retry() {
 		this.rejectedParents.clear();
+		this.attemptedParents.clear();
 		this.swarm?.parent?.close();
 		this.connectionFailure = null;
 		this.connectionReports = [];

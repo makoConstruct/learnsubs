@@ -177,6 +177,10 @@ test('a peer behind the room plays on to a pause point and stops there', async (
 	const bo = await joinAs(browser, link, 'Bo');
 	await filmArrives(bo);
 	await ana.getByRole('button', { name: 'Play', exact: true }).click();
+	// Equal initial timestamps do not mean Bo has finished joining the running room.
+	await expect.poll(() => paused(ana), { timeout: 30_000 }).toBe(false);
+	await expect.poll(() => paused(bo), { timeout: 30_000 }).toBe(false);
+	await expect.poll(() => time(bo)).toBeGreaterThan(1);
 	await expect.poll(() => apart(ana, bo), { timeout: 30_000 }).toBeLessThan(0.6);
 	// Bo's video stalls for 3 s, as if its buffer ran dry: it falls behind and stays behind.
 	await video(bo).evaluate((v: HTMLVideoElement) => {
@@ -263,7 +267,7 @@ test('a guest who can only connect through a relay is told why, and can still ch
 			constructor(config?: RTCConfiguration) { super({ ...config, iceTransportPolicy: 'relay' }); }
 		} as typeof RTCPeerConnection;
 	});
-	await expect(nat.getByRole('heading', { name: 'Couldn’t connect to anyone in this session' })).toBeVisible({ timeout: 40_000 });
+	await expect(nat.getByRole('heading', { name: 'Couldn’t connect to anyone in this session' })).toBeVisible({ timeout: 75_000 });
 	await nat.getByText('Connection diagnostics', { exact: true }).click();
 	const report = JSON.parse((await nat.locator('.diagnostics pre').textContent())!);
 	expect(report.failure.stage).toBe('ice');
@@ -302,6 +306,54 @@ test('a guest reconnects when its parent closes during the learnsub transfer', a
 	await filmArrives(guest);
 	await expect.poll(async () => JSON.parse((await guest.locator('.diagnostics pre').textContent())!).connections.length).toBeGreaterThanOrEqual(2);
 	await expect.poll(() => tree(ana)).toEqual(['Ana']);
+});
+
+test('a viewer can receive a film as answerer when it cannot create offers', async ({ browser }) => {
+	test.setTimeout(90_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo', () => {
+		RTCPeerConnection.prototype.createOffer = async () => { throw new DOMException('Injected offer-role failure', 'OperationError'); };
+	});
+	await filmArrives(bo);
+	const report = JSON.parse((await bo.locator('.diagnostics pre').textContent())!);
+	expect(report.connections.some((r: { role: string; transfer: string; stage: string }) => r.role === 'answerer' && r.transfer === 'download' && r.stage === 'transfer')).toBe(true);
+	await expect.poll(() => tree(ana)).toEqual(['Ana']);
+	await ana.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => time(bo), { timeout: 15_000 }).toBeGreaterThan(1);
+});
+
+test('a fully cached viewer survives source departure and reload, then supplies a new viewer', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await giveControl(ana, 'Bo');
+	await expect(rosterRow(bo, 'Bo')).toHaveAttribute('data-seed', 'true', { timeout: 30_000 });
+	await ana.close();
+	await expect(rosterRow(bo, 'Ana')).toHaveCount(0);
+	await bo.reload();
+	await filmArrives(bo);
+	await expect(rosterRow(bo, 'Bo')).toHaveAttribute('data-seed', 'true', { timeout: 15_000 });
+	// Expire just this peer's presence while keeping its browser/swarm alive, as after a sleeping tab resumes.
+	await bo.evaluate(async () => {
+		// Reuse Vite's actual versioned module, not a second singleton imported without its HMR query.
+		const sessionPath = performance.getEntriesByType('resource').filter((e) => new URL(e.name).pathname.endsWith('/session.svelte.ts')).at(-1)!.name;
+		const apiPath = '/convex/_generated/api.js';
+		const { cowatch } = await import(/* @vite-ignore */ sessionPath) as typeof import('../src/lib/cowatch/session.svelte');
+		const { api } = await import(/* @vite-ignore */ apiPath) as typeof import('../convex/_generated/api');
+		const s = cowatch.session as unknown as { client: import('convex/browser').ConvexClient;
+			auth: () => { peer: import('../convex/_generated/dataModel').Id<'cowatchPeers'>; secret: string } };
+		await s.client.mutation(api.cowatch.leaveNow, s.auth());
+	});
+	await expect(rosterRow(bo, 'Bo')).toHaveAttribute('data-seed', 'true', { timeout: 15_000 });
+	const cy = await joinAs(browser, link, 'Cy');
+	await filmArrives(cy);
+	await expect.poll(() => tree(bo)).toEqual(['Bo']);
+	await bo.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => time(cy), { timeout: 15_000 }).toBeGreaterThan(1);
+	await video(cy).evaluate((v: HTMLVideoElement) => { v.currentTime = 30; });
+	await expect.poll(() => video(cy).evaluate((v: HTMLVideoElement) => !v.seeking && v.readyState >= 2), { timeout: 15_000 }).toBe(true);
+	await expect(cy.getByText('Whoever put this film on has left: it plays on as far as it’s buffered')).toHaveCount(0);
 });
 
 test('a name and mark chosen once are kept in the browser and used in the next session without asking', async ({ browser }) => {

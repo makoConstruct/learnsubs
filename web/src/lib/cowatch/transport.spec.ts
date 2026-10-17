@@ -3,7 +3,7 @@ import { ConnectionError, failure, framePayload, HEADER, Link, parseSignal, type
 import { iceServersFor } from '../../../convex/cowatchIce';
 import { createHmac } from 'node:crypto';
 
-function peers(maxMessageSize = 65536) {
+function peers(maxMessageSize = 65536, channel = true) {
 	const pc = { connectionState: 'new', iceConnectionState: 'new', iceGatheringState: 'new', signalingState: 'stable',
 		sctp: { maxMessageSize }, remoteDescription: null, localDescription: { sdp: 'fixture SDP' },
 		createOffer: vi.fn(async () => ({ type: 'offer', sdp: 'fixture SDP' })),
@@ -16,7 +16,7 @@ function peers(maxMessageSize = 65536) {
 		send: vi.fn((_data: unknown) => {}), close: vi.fn(() => {}) });
 	const reports: Diagnostic[] = [], sent: SignalBody[] = [];
 	const link = new Link('peer', 'fixture', pc as unknown as RTCPeerConnection, 'offerer', async (s) => { sent.push(s); }, (d) => reports.push(d));
-	link.channel(dc as unknown as RTCDataChannel);
+	if (channel) link.channel(dc as unknown as RTCDataChannel);
 	return { pc, dc, link, reports, sent };
 }
 afterEach(() => vi.useRealTimers());
@@ -83,6 +83,21 @@ describe('WebRTC transport', () => {
 		expect(() => parseSignal('{')).toThrow();
 		expect(() => parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidate: {} }))).toThrow();
 		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'error', stage: 'ice', credential: 'do not retain' }))).toEqual({ film: 'f', link: 'l', k: 'error', stage: 'ice' });
+		for (const k of ['reverse', 'cancel']) expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k, extra: 'ignored' }))).toEqual({ film: 'f', link: 'l', k });
+	});
+	it('waits for a remotely created channel and cleans up if closed before it arrives', async () => {
+		vi.useFakeTimers();
+		const { link, dc } = peers(65536, false);
+		const ready = link.ready(1000);
+		link.channel(dc as unknown as RTCDataChannel);
+		await ready;
+		expect(vi.getTimerCount()).toBe(0);
+		link.close();
+		const pending = peers(65536, false).link;
+		const stopped = expect(pending.ready(1000)).rejects.toBeInstanceOf(ConnectionError);
+		pending.close();
+		await stopped;
+		expect(vi.getTimerCount()).toBe(0);
 	});
 });
 

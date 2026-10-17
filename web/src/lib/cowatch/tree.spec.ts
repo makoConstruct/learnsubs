@@ -25,4 +25,33 @@ describe('the film tree', () => {
 		expect(depths(peers, 'f', 's').get('y')).toBeNull();
 		expect(depths(peers, 'f', 's').get('o')).toBeNull();
 	});
+	it('roots a tree at a cached seed when the original source is absent', () => {
+		const peers = [peer('cache', undefined, { seed: true, persistent: true }), peer('relay', 'cache'), peer('me')];
+		expect([...depths(peers, 'f', 'gone')]).toEqual([['cache', 0], ['relay', 1], ['me', null]]);
+		expect(parentsFor('me', peers, 'f', 'gone')).toEqual(['cache', 'relay']);
+	});
+	it('checks the film and availability before accepting a source or seed root', () => {
+		const peers = [
+			peer('s', undefined, { film: 'old' }), peer('old', undefined, { film: 'old', seed: true }),
+			peer('bad', undefined, { seed: true, unreachable: true }), peer('relay', 'bad'), peer('missing', 'absent')
+		];
+		expect([...depths(peers, 'f', 's').values()]).toEqual([null, null, null, null, null]);
+		expect(parentsFor('me', peers, 'f', 's')).toEqual([]);
+	});
+	it('never loops on malformed cycles or offers descendants hidden behind seed roots', () => {
+		const peers = [
+			peer('s'), peer('me', 's'), peer('kid', 'me', { seed: true }), peer('grandkid', 'kid', { seed: true }),
+			peer('loop-a', 'loop-b'), peer('loop-b', 'loop-a'), peer('self', 'self', { seed: true })
+		];
+		expect(depths(peers, 'f', 's').get('loop-a')).toBeNull();
+		expect(depths(peers, 'f', 's').get('loop-b')).toBeNull();
+		expect(depths(peers, 'f', 's').get('kid')).toBe(0);
+		expect(parentsFor('me', peers, 'f', 's', 10)).toEqual(['s']);
+	});
+	it('prefers durable independent copies at equal fanout and depth without making the tree deeper', () => {
+		const peers = [
+			peer('s'), peer('memory', undefined, { seed: true }), peer('disk', undefined, { seed: true, persistent: true })
+		];
+		expect(parentsFor('me', peers, 'f', 's')).toEqual(['disk', 'memory', 's']);
+	});
 });

@@ -143,7 +143,7 @@
 	{#if showPeople}
 		<ul class="roster" aria-label="Who’s here">
 			{#each peers as p (p._id)}
-				<li class:behind={p.lag >= 3 && !p.joining}>
+				<li class:behind={p.lag >= 3 && !p.joining} data-seed={p.film === session.film?.id && p.seed ? 'true' : undefined}>
 					{@render who(p._id, p.name, p.hue, p.angle)}{#if p._id === session.me}<span class="t">you</span>{/if}
 					<span class="where" title={via(p)}>{where(p)}</span>
 					<button class="ctl" type="button" aria-pressed={p.control} disabled={!session.canControl || p._id === session.me}

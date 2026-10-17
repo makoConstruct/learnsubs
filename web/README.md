@@ -40,10 +40,31 @@ Offers and answers are sent immediately; ICE candidates trickle through the same
 including candidates discovered after three seconds. Signals that arrive before the matching film is ready stay
 unacknowledged until it can process them. Both browsers should reload after deploying this protocol change.
 
+Connection negotiation and film ownership are independent. A viewer first tries creating the offer; if setup,
+signalling or connectivity fails, it asks the supplier to offer on a fresh connection and answers that instead.
+The supplier sends the film over the same bidirectional data channel in either case. Successful negotiation
+direction is remembered for that pair within the film's swarm. Failed/racing attempts are cancelled, and late
+signals cannot revive them. Trying both directions can take about a minute for a completely unreachable pair;
+it is not a replacement for TURN when neither direction can establish a direct path.
+
+Viewers already act as peer bridges: they forward cached pieces or fetch missing ones upstream, with urgent
+playback requests first. Parent selection prefers available capacity, durable storage and complete seeds, then
+races actual connections rather than inferring reachability from a public/static IP. If a new supplier/bridge
+becomes available after a failed attachment, the viewer tries it automatically. Each supplier still has at most
+four children, and parent changes are checked server-side for availability and cycles.
+
+A viewer becomes an independent seed only after its complete video **and learnsub metadata** have been committed
+to browser-private disk storage. The cached descriptor lets it reload and serve new viewers even after the
+original file owner leaves. Restored piece lengths are checked before advertising a seed; incomplete caches,
+storage failures and memory-only buffering do not claim independence. Caches retain the existing one-day expiry
+after last use and remain subject to browser eviction. The file owner remains the film's original source and
+playback control is unchanged; being an offerer or a seed does not grant control.
+
 The session footer has a collapsed **Connection diagnostics** panel on hosts and viewers. It includes the failed
 stage (setup, signalling, answer, ICE, channel, welcome or transfer), browser, candidate-type counts, numeric STUN
 errors, selected candidate-pair types/protocol/RTT when available, and negotiated message size. Copy it from both
-ends after a failure. It stays in memory, is bounded to the latest twelve links, and omits session tokens, peer
+ends after a failure. Each link also distinguishes negotiation role from upload/download direction. It stays
+in memory, is bounded to the latest twelve links, and omits session tokens, peer
 names, addresses, SDP and credentials. For lower-level browser details, open `brave://webrtc-internals` or
 `chrome://webrtc-internals` **before** reproducing; those browser dumps are not redacted.
 
@@ -66,9 +87,11 @@ invalid configuration fails visibly rather than silently disabling the fallback.
 cleanup and TURN credential signing. Against a local development server and backend:
 
 ```sh
-PLAYWRIGHT_TEST_BASE_URL=http://127.0.0.1:5173 npx playwright test e2e/cowatch.spec.ts e2e/transport.spec.ts --workers=1
+PLAYWRIGHT_TEST_BASE_URL=http://127.0.0.1:5173 npx playwright test e2e/cowatch.spec.ts e2e/transport.spec.ts e2e/peer-relay.spec.ts --workers=1
 ```
 
 The transport tests import development source modules (use Vite, not the static preview). They exercise real
-data channels in both directions with a 64 KiB negotiated message limit, exact byte reconstruction, and delayed
-and out-of-order ICE. Session tests also cover metadata-transfer reconnection and copyable redacted diagnostics.
+data channels in both directions with a 64 KiB negotiated message limit, exact byte reconstruction, delayed
+and out-of-order ICE, reversed negotiation after failure, and forwarding through a partially buffered peer in
+isolated browser contexts. Seed checks cover source departure, cache recovery, incomplete/truncated metadata
+and storage failure. Session tests also cover metadata-transfer reconnection and copyable redacted diagnostics.
