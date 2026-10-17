@@ -1,6 +1,6 @@
 """The pipeline as a service, for the web site: a Modal web endpoint takes a job from Convex and runs it.
 
-POST {job_id, lang, key, inputs: {audio, src_subs?, en_subs?: signed URLs}, callback} with the shared secret
+POST {job_id, lang, key, audioTrack?, inputs: {audio, src_subs?, en_subs?: signed URLs}, callback} with the shared secret
 (PIPELINE_SECRET). The job runs align, pair and influence (and Whisper first when there are no subtitles in the
 spoken language, then a gloss when there are no English ones: gloss.py), reporting stages, log lines and spend to <callback> (web/convex/http.ts). At the end it asks
 <callback>/upload for a signed URL and uploads the learnsub, timings and text sealed with `key` (sealed.py), which
@@ -196,7 +196,7 @@ def run(job: dict, rep: Reporter):
         questions = sum(len(u["src_words"]) * len(u["en_words"]) for u in units if str(u["id"]) in infl)
         rep.stage("influence", "done", done=questions, total=questions)
 
-        timings, misses = export(d, lang, units, infl, with_text=True)
+        timings, misses = export(d, lang, units, infl, with_text=True, audio_track=job.get("audioTrack"))
         if misses:
             rep.log("influence", f"{len(misses)} words not found in their cue's text", "warn")
         urls = rep.upload_urls(["learnsub"])

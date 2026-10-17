@@ -12,6 +12,19 @@ const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
 describe('rebuilding a learnsub from timings and the viewer\'s subtitles', () => {
 	const old = parseLearnsub(full).units;
 
+	it.each([0, 7])('preserves original audio track %i with supplied subtitles or sealed text', (audioTrack) => {
+		const t = { ...(timings as Timings), audioTrack };
+		const fromSubs = rebuild(t, [read('B_kaworu.src.srt'), read('B_kaworu.en.srt')]);
+		const fromSealed = rebuild({ ...t, texts: fromSubs.texts });
+		expect(fromSubs.learnsub.audioTrack).toBe(audioTrack);
+		expect(parseLearnsub(fromSealed.learnsub).audioTrack).toBe(audioTrack);
+		expect(fromSealed.learnsub).toEqual(fromSubs.learnsub);
+	});
+
+	it('does not invent a selected audio track for older timings', () => {
+		expect(rebuild(timings as Timings).learnsub).not.toHaveProperty('audioTrack');
+	});
+
 	it('gives back the words, times and influences the pipeline had, whichever order the files come in', () => {
 		for (const files of [['B_kaworu.src.srt', 'B_kaworu.en.srt'], ['B_kaworu.en.srt', 'B_kaworu.src.srt']]) {
 			const { learnsub, match } = rebuild(timings as Timings, files.map(read));
