@@ -3,7 +3,8 @@ import { internal } from './_generated/api';
 import { iceServersFor, type IceServer } from './cowatchIce';
 import { ConvexError, v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
-import { FUTURE_MS, KEEP_MS, position, START_DELAY, STALE_MS } from './cowatchRules';
+import { FUTURE_MS, KEEP_MS, MAX_KIDS, position, START_DELAY, STALE_MS } from './cowatchRules';
+import { depths, wouldCycle } from '../src/lib/cowatch/tree';
 
 // Cowatching: see src/lib/cowatch/. Each peer's secret is made in its browser and never leaves these functions;
 // the room's token, in its URL, is what lets someone join.
@@ -58,7 +59,7 @@ const byToken = (ctx: QueryCtx, token: string) =>
 
 /** A peer's tab closed or went quiet. Its row stays, so it keeps its name and control if it comes back. */
 async function offline(ctx: MutationCtx, p: Doc<'cowatchPeers'>) {
-	await ctx.db.patch(p._id, { online: false, parent: undefined, film: undefined });
+	await ctx.db.patch(p._id, { online: false, parent: undefined, film: undefined, have: undefined, seed: undefined, persistent: undefined });
 	for (const s of await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', p._id)).collect()) await ctx.db.delete(s._id);
 	for (const kid of (await peersOf(ctx, p.room)).filter((k) => k.parent === p._id)) await ctx.db.patch(kid._id, { parent: undefined });
 }
@@ -101,7 +102,10 @@ export const rejoin = mutation({
 		const room = await byToken(ctx, token);
 		if (!p || p.secret !== secret || p.room !== room?._id) return false;
 		if (!sameTab && p.online && p.seen > Date.now() - STALE_MS) return false;
-		await ctx.db.patch(peer, { online: true, seen: Date.now(), unreachable: false, joining: false, lag: 0 });
+		await ctx.db.patch(peer, {
+			online: true, seen: Date.now(), unreachable: false, joining: false, lag: 0,
+			film: undefined, parent: undefined, have: undefined, seed: undefined, persistent: undefined
+		});
 		return true;
 	}
 });
@@ -183,7 +187,7 @@ export const putOn = mutation({
 			film: { ...film, title: film.title.slice(0, 200), name: film.name.slice(0, 300), source: peer },
 			paused, pos, rate, at: now, epoch: room.epoch + 1, ctrlTs: now
 		});
-		await ctx.db.patch(peer, { film: film.id, parent: undefined, unreachable: false, have: 1 });
+		await ctx.db.patch(peer, { film: film.id, parent: undefined, unreachable: false, have: 1, seed: true, persistent: false });
 	}
 });
 
@@ -192,35 +196,46 @@ export const setParent = mutation({
 	args: { ...auth, film: v.string(), parent: v.optional(v.id('cowatchPeers')) },
 	handler: async (ctx, { peer, secret, film, parent }) => {
 		const { p, room } = await me(ctx, peer, secret);
-		if (room.film?.id !== film) return; // A closed previous swarm can finish an in-flight presence update.
+		if (!p.online || room.film?.id !== film) return; // A closed previous swarm can finish an in-flight presence update.
 		if (parent) {
-			// No loops: the new parent mustn't get the film through this peer.
-			for (let q = await ctx.db.get(parent), n = 0; q; q = q.parent ? await ctx.db.get(q.parent) : null, n++) {
-				if (q._id === peer || q.room !== p.room || n > 100) throw new ConvexError('That peer gets the film through you.');
-			}
+			const peers = await peersOf(ctx, p.room);
+			const available = peers.filter((q) => q.online && q.seen >= Date.now() - STALE_MS);
+			if (wouldCycle(peer, parent, peers)) throw new ConvexError('That peer gets the film through you.');
+			if (depths(available, film, room.film.source).get(parent) == null)
+				throw new ConvexError('That peer cannot currently provide this film.');
+			if (available.filter((q) => q.parent === parent && q.film === film && q._id !== peer).length >= MAX_KIDS)
+				throw new ConvexError('That peer is already sending to too many people.');
 		}
-		await ctx.db.patch(peer, { film, parent, unreachable: false, ...(p.film !== film && { have: 0 }) });
+		await ctx.db.patch(peer, {
+			film, parent, unreachable: false,
+			...(p.film !== film && { have: 0, seed: undefined, persistent: undefined })
+		});
 	}
 });
 
 export const setUnreachable = mutation({
 	args: { ...auth, unreachable: v.boolean() },
 	handler: async (ctx, { peer, secret, unreachable }) => {
-		await me(ctx, peer, secret);
+		const { p, room } = await me(ctx, peer, secret);
+		if (unreachable && p.seed && p.film === room.film?.id) return; // An old failed dial cannot hide a newly committed seed.
 		await ctx.db.patch(peer, { unreachable, parent: undefined });
 	}
 });
 
-/** How far behind the room this peer is, and whether it's still buffering to join. */
 /** How much of its film this peer has got. */
 export const have = mutation({
-	args: { ...auth, film: v.string(), have: v.number() },
-	handler: async (ctx, { peer, secret, film, have }) => {
-		const { p } = await me(ctx, peer, secret);
-		if (p.film === film) await ctx.db.patch(peer, { have: Math.min(1, Math.max(0, have)) });
+	args: { ...auth, film: v.string(), have: v.number(), seed: v.optional(v.boolean()), persistent: v.optional(v.boolean()) },
+	handler: async (ctx, { peer, secret, film, have, seed, persistent }) => {
+		const { p, room } = await me(ctx, peer, secret);
+		if (!p.online || p.film !== film || room.film?.id !== film) return;
+		if (!Number.isFinite(have)) throw new ConvexError('bad film availability');
+		const amount = Math.min(1, Math.max(0, have));
+		const complete = amount === 1 && (seed ?? p.seed ?? false);
+		await ctx.db.patch(peer, { have: amount, seed: complete, persistent: persistent ?? p.persistent, ...(complete && { unreachable: false }) });
 	}
 });
 
+/** How far behind the room this peer is, and whether it's still buffering to join. */
 export const status = mutation({
 	args: { ...auth, lag: v.number(), joining: v.boolean() },
 	handler: async (ctx, { peer, secret, lag, joining }) => {

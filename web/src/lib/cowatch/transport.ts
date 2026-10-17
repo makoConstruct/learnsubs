@@ -6,6 +6,7 @@ export type Failure = Readonly<{ stage: Stage; message: string; error?: string }
 export type SignalBody =
 	{ k: 'offer' | 'answer'; sdp: string } |
 	{ k: 'ice'; candidate: RTCIceCandidateInit | null } |
+	{ k: 'reverse' } | { k: 'cancel' } |
 	{ k: 'error'; stage: Stage };
 export type Signal = Readonly<{ film: string; link: string } & SignalBody>;
 const STAGES: readonly string[] = ['setup', 'signalling', 'answer', 'ice', 'channel', 'welcome', 'transfer'];
@@ -14,6 +15,7 @@ type CandidateType = typeof TYPES[number];
 const counts = (): Record<CandidateType, number> => ({ host: 0, srflx: 0, prflx: 0, relay: 0 });
 export type Diagnostic = Readonly<{
 	link: string; role: 'offerer' | 'answerer'; stage: Stage; elapsedMs: number;
+	transfer?: 'download' | 'upload';
 	connection: RTCPeerConnectionState; ice: RTCIceConnectionState; gathering: RTCIceGatheringState;
 	signalling: RTCSignalingState; channel: RTCDataChannelState | 'none';
 	local: Readonly<Record<CandidateType, number>>; remote: Readonly<Record<CandidateType, number>>;
@@ -44,6 +46,7 @@ export function parseSignal(data: string): Signal {
 	if (!s || typeof s !== 'object' || !('film' in s) || !('link' in s) || !('k' in s) ||
 		typeof s.film !== 'string' || typeof s.link !== 'string' || s.film.length > 128 || s.link.length > 128) throw new Error('Invalid signal');
 	const base = { film: s.film, link: s.link };
+	if (s.k === 'reverse' || s.k === 'cancel') return { ...base, k: s.k };
 	if ((s.k === 'offer' || s.k === 'answer') && 'sdp' in s && typeof s.sdp === 'string' && s.sdp.length <= 64_000)
 		return { ...base, k: s.k, sdp: s.sdp };
 	if (s.k === 'error' && 'stage' in s && typeof s.stage === 'string' && STAGES.includes(s.stage))
@@ -92,6 +95,8 @@ export class Link {
 	private incoming = Promise.resolve();
 	private lost: ReturnType<typeof setTimeout> | undefined;
 	private abort = new AbortController();
+	private opened = new Set<() => void>();
+	transfer: Diagnostic['transfer'];
 
 	constructor(readonly remote: string, readonly id: string, readonly pc: RTCPeerConnection,
 		readonly role: Diagnostic['role'], private publish: (s: SignalBody) => Promise<unknown>,
@@ -124,6 +129,7 @@ export class Link {
 	}
 	update(): void {
 		this.changed({ link: this.id, role: this.role, stage: this.stage, elapsedMs: Math.round(performance.now() - this.started),
+			...(this.transfer && { transfer: this.transfer }),
 			connection: this.pc.connectionState, ice: this.pc.iceConnectionState, gathering: this.pc.iceGatheringState,
 			signalling: this.pc.signalingState, channel: this.dc?.readyState ?? 'none', local: { ...this.local }, remote: { ...this.remoteCounts },
 			stunErrors: [...this.stunErrors], ...(this.problem && { failure: this.problem }),
@@ -188,10 +194,11 @@ export class Link {
 		await this.incoming;
 	}
 	channel(dc: RTCDataChannel): void {
+		if (this.closed || this.dc) { dc.close(); return; }
 		this.dc = dc;
 		dc.binaryType = 'arraybuffer';
 		dc.bufferedAmountLowThreshold = 256 << 10;
-		dc.onopen = () => { this.setStage('welcome'); void this.stats(); };
+		dc.onopen = () => { this.setStage('welcome'); void this.stats(); for (const ready of [...this.opened]) ready(); };
 		dc.onclose = () => this.close();
 		dc.onerror = () => this.fail(failure('channel', 'The data channel reported an error.'));
 		dc.onmessage = (e) => {
@@ -207,7 +214,7 @@ export class Link {
 			}
 			catch (e) { this.fail(e instanceof ConnectionError ? e : failure('transfer', 'The peer sent an invalid data-channel message.', e)); }
 		};
-		if (dc.readyState === 'open') this.setStage('welcome');
+		if (dc.readyState === 'open') dc.onopen(new Event('open'));
 	}
 	/** A wait always settles on close and removes its timer/listeners on every exit path. */
 	async wait<T>(ms: number, stage: Stage, message: string, subscribe: (resolve: (value: T) => void) => () => void,
@@ -228,8 +235,8 @@ export class Link {
 		if (this.dc?.readyState === 'open') return;
 		await this.wait<void>(ms, 'channel', 'The WebRTC data channel did not open.', (resolve) => {
 			const opened = () => resolve();
-			this.dc!.addEventListener('open', opened, { once: true });
-			return () => this.dc?.removeEventListener('open', opened);
+			this.opened.add(opened);
+			return () => this.opened.delete(opened);
 		}, () => !this.pc.remoteDescription ? failure('answer', 'No WebRTC answer arrived from the peer.') :
 			failure(this.pc.iceConnectionState === 'connected' || this.pc.iceConnectionState === 'completed' ? 'channel' : 'ice', 'The WebRTC data channel did not open.'));
 	}

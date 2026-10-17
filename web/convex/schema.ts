@@ -134,12 +134,14 @@ export default defineSchema({
 		angle: v.number(), // degrees, a multiple of 45: where the coloured half of their disc points
 		control: v.boolean(), // may control the player, put films on, and give others control
 		online: v.boolean(),
-		film: v.optional(v.string()), // the film `parent` sends this peer
+		film: v.optional(v.string()), // the film this peer serves or receives
 		parent: v.optional(v.id('cowatchPeers')), // unset while (re)connecting
 		unreachable: v.boolean(), // no direct connection to anyone worked
 		joining: v.boolean(), // buffering to come in at the room's position
 		lag: v.number(), // seconds behind the room
 		have: v.optional(v.number()), // how much of `film` this peer has, from 0 to 1
+		seed: v.optional(v.boolean()), // a complete film + metadata available without a parent
+		persistent: v.optional(v.boolean()), // its local copy survives a reload
 		seen: v.number()
 	}).index('by_room', ['room']),
 

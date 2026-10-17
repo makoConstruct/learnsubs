@@ -93,7 +93,7 @@
 			<p role="alert">{s.connectionFailure?.message ?? 'The connection did not finish. Open Connection diagnostics below for details.'}</p>
 			{#if s.connectionFailure?.stage === 'ice'}
 				<p>Signalling reached the peer, but no working network path was established. Check VPNs and UDP restrictions on both sides. In Brave, check that WebRTC IP handling policy is set to Default.</p>
-				{#if !s.relayConfigured}<p>No TURN relay is configured, so networks that cannot connect directly have no fallback.</p>{/if}
+				{#if !s.relayConfigured}<p>Neither negotiation direction reached an available supplier or peer bridge. No TURN relay is configured for network pairs that cannot connect directly.</p>{/if}
 			{:else if s.connectionFailure?.stage === 'answer' || s.connectionFailure?.stage === 'signalling'}
 				<p>The offer/answer exchange failed or timed out. Keep the host’s tab awake and retry. This does not establish a firewall problem.</p>
 			{:else if s.connectionFailure?.stage === 'welcome'}

@@ -13,6 +13,7 @@ const TOUCH_MS = 600_000;
  * time; a directory nobody holds that wasn't used in KEEP_MS is deleted. */
 export class Pieces {
 	persistent: boolean;
+	onchange: () => void = () => {};
 	/** Settles once the pieces already on disk are known. */
 	readonly ready: Promise<unknown>;
 	private mem = new Map<string, Bytes>();
@@ -20,11 +21,17 @@ export class Pieces {
 	private dir: Promise<FileSystemDirectoryHandle | null>;
 	private release = () => {};
 	private touching: ReturnType<typeof setInterval> | undefined;
+	private closed = false;
 
 	/** `film`: null for a peer that has the film's file and keeps nothing. */
 	constructor(film: string | null) {
 		this.persistent = !!film;
-		this.dir = film ? this.open(`cowatch-${film}`).catch(() => ((this.persistent = false), null)) : Promise.resolve(null);
+		this.dir = film ? this.open(`cowatch-${film}`).catch(() => {
+			this.persistent = false;
+			this.release();
+			clearInterval(this.touching);
+			return null;
+		}) : Promise.resolve(null);
 		this.ready = this.dir;
 	}
 
@@ -33,9 +40,11 @@ export class Pieces {
 		await new Promise<void>((held) =>
 			navigator.locks.request(name, { mode: 'shared' }, () => (held(), new Promise<void>((res) => (this.release = res))))
 		);
+		if (this.closed) { this.release(); return null; }
 		const dir = await root.getDirectoryHandle(name, { create: true });
-		for await (const key of keys(dir)) if (key !== 'used') this.saved.add(key);
+		for await (const key of keys(dir)) if (/^[01]:\d+$/.test(key)) this.saved.add(key);
 		await touch(dir);
+		if (this.closed) { this.release(); return null; }
 		this.touching = setInterval(() => touch(dir).catch(() => {}), TOUCH_MS);
 		sweep(root, name);
 		return dir;
@@ -43,6 +52,39 @@ export class Pieces {
 
 	has(key: string) {
 		return this.mem.has(key) || this.saved.has(key);
+	}
+
+	/** Only committed disk pieces count towards an independently recoverable seed. */
+	retained(key: string): boolean { return this.saved.has(key); }
+
+	/** Check restored pieces against their descriptor before advertising a complete seed. */
+	async validate(sizes: readonly number[], pieceSize: number): Promise<void> {
+		const dir = await this.dir;
+		if (!dir) return;
+		for (const key of this.saved) {
+			const [r, i] = key.split(':').map(Number);
+			const expected = Math.min(pieceSize, sizes[r] - i * pieceSize);
+			try {
+				if (expected > 0 && (await (await dir.getFileHandle(key)).getFile()).size === expected) continue;
+			} catch { /* A missing/evicted piece must be fetched again. */ }
+			this.saved.delete(key);
+		}
+	}
+
+	async info(): Promise<unknown> {
+		try { return JSON.parse(await (await (await this.dir)!.getFileHandle('info')).getFile().then((f) => f.text())); }
+		catch { return null; } // Older caches and interrupted writes have no usable descriptor.
+	}
+
+	async describe(info: unknown): Promise<void> {
+		const dir = await this.dir;
+		if (!dir || !this.persistent) return;
+		try {
+			const w = await (await dir.getFileHandle('info', { create: true })).createWritable();
+			await w.write(JSON.stringify(info));
+			await w.close();
+		} catch { this.persistent = false; }
+		this.onchange();
 	}
 
 	async get(key: string): Promise<Bytes> {
@@ -53,6 +95,7 @@ export class Pieces {
 			return new Uint8Array(await file.arrayBuffer());
 		} catch (e) {
 			this.saved.delete(key);
+			this.onchange();
 			throw e;
 		}
 	}
@@ -76,10 +119,12 @@ export class Pieces {
 		} catch {
 			this.persistent = false;
 		}
+		this.onchange();
 	}
 
 	/** Done with the film here: its pieces stay on disk for KEEP_MS. */
 	close() {
+		this.closed = true;
 		this.persistent = false;
 		this.mem.clear();
 		clearInterval(this.touching);
