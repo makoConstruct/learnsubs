@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Browser } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -132,6 +132,40 @@ test('watch explains that learnsubs are optional and also accepts the learnsub b
 	await ready(page);
 	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Watch together', exact: true })).toBeEnabled();
+});
+
+test('Change video leaves a remembered plain video closed and allows a replacement', async ({ page }) => {
+	await page.goto(`${base()}/watch`);
+	await page.evaluate(async (bytes) => {
+		const root = await navigator.storage.getDirectory();
+		const handle = await root.getFileHandle('remembered.mp4', { create: true });
+		const out = await handle.createWritable();
+		await out.write(new Uint8Array(bytes)); await out.close();
+		Object.defineProperty(window, 'showOpenFilePicker', { configurable: true, value: async () => [handle] });
+	}, [...readFileSync(silent)]);
+	await page.getByText('Choose the video', { exact: true }).click();
+	await ready(page);
+	await page.reload();
+	await ready(page); // real structured-cloned handle restored from IndexedDB
+	await page.getByRole('button', { name: 'Change video', exact: true }).click();
+	// Drain a read from the same store and filesystem before checking that auto-restore stayed off.
+	const kept = await page.evaluate(async () => {
+		const handle = await new Promise<FileSystemFileHandle>((resolve, reject) => {
+			const open = indexedDB.open('learnsubs', 1);
+			open.onerror = () => reject(open.error);
+			open.onsuccess = () => {
+				const db = open.result, request = db.transaction('kv').objectStore('kv').get('video');
+				request.onerror = () => { db.close(); reject(request.error); };
+				request.onsuccess = () => { db.close(); resolve(request.result); };
+			};
+		});
+		return (await handle.getFile()).name;
+	});
+	expect(kept).toBe('remembered.mp4');
+	await expect(page.locator('video')).toHaveCount(0);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
+	await ready(page);
+	await expect(page.getByLabel('Audio track')).toHaveValue('2');
 });
 
 test('silent files without subtitles still play, with unavailable cue controls', async ({ page }) => {

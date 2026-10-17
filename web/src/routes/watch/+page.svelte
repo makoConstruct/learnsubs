@@ -119,10 +119,16 @@
 		recallVideo(name).then(async (h) => {
 			if (!h || picked.file || letGo) return;
 			const f = await openVideo(h).catch(() => null);
+			if (picked.file || letGo) return;
 			if (f) chooseVideo(f, h);
 			else remembered = h;
 		});
 	});
+	function changeVideo() {
+		letGo = true;
+		remembered = null;
+		Object.assign(picked, { file: null, handle: null, fp: null });
+	}
 	async function reopen() {
 		const h = remembered!;
 		try {
@@ -238,7 +244,7 @@
 	{:else}
 		<div class="source-options">
 			{#if audio.length}<label>Audio <select aria-label="Audio track" bind:value={audioTrack} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{trackLabel(track)} · {track.codec} · {track.channels} ch{!track.supported ? ' · unsupported' : ''}</option>{/each}</select></label>{/if}
-			<button class="linkbtn" disabled={shareBusy} onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>Change video</button>
+			<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>Change video</button>
 		</div>
 	{/if}
 	<Player bind:this={player} file={picked.file} learnsub={ready?.learnsub ?? null} lang={timings?.lang ?? ''} handle={picked.handle}
@@ -264,14 +270,14 @@
 		{#if !picked.file && remembered}
 			<div class="actions">
 				<button class="btn" type="button" onclick={reopen}>Open {remembered.name} <span class="arr">→</span></button>
-				<button class="btn alt" type="button" onclick={() => (remembered = null)}>Choose another video</button>
+				<button class="btn alt" type="button" onclick={changeVideo}>Choose another video</button>
 			</div>
 		{:else if !picked.file}
 			<DropZone accept="video/*,.mkv,.mp4,.webm,.m4v,.mov" picker={VIDEO_TYPES} onfiles={(fs, h) => chooseVideo(fs[0], h)}>
 				<b>Choose the video</b><span>{job.data ? job.data.fileName : 'or drop it here'}</span>
 			</DropZone>
 		{:else}
-			<p>Video: <span class="mono small">{picked.file.name}</span> · <button class="linkbtn" onclick={() => ((letGo = true), Object.assign(picked, { file: null, handle: null }))}>change</button></p>
+			<p>Video: <span class="mono small">{picked.file.name}</span> · <button class="linkbtn" onclick={changeVideo}>change</button></p>
 		{/if}
 
 		{#if no === null && !jobId && !timings}
