@@ -24,11 +24,15 @@
 	import PlayerIcon from './PlayerIcon.svelte';
 	import Readings from '../Readings.svelte';
 	import { readings } from '../picked.svelte.ts';
+	import type { EmbeddedSubtitle } from '../subs/embedded';
+	import { defaultSubtitles } from './track-choice';
+	import SubtitleDialog from './SubtitleDialog.svelte';
 
 	// `src` plays a URL instead of a local file (a cowatching guest's stream); `sync` makes the video follow a cowatching
 	// session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in fullscreen, over it.
-	let { file, src, learnsub, lang, handle = null, theme = DEFAULT_THEME, sync = null, side, overlay }: {
-		file: File | null; src?: string; learnsub: Learnsub; lang: string; handle?: FileSystemFileHandle | null; theme?: Theme;
+	let { file, src, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, subtitles = [], subtitleKey = '', audioTrack }: {
+		file: File | null; src?: string; learnsub: Learnsub | null; lang?: string; handle?: FileSystemFileHandle | null; theme?: Theme;
+		subtitles?: readonly EmbeddedSubtitle[]; subtitleKey?: string; audioTrack?: number;
 		sync?: { bind(video: HTMLVideoElement): () => void; canControl: boolean } | null;
 		side?: Snippet<[boolean]>; overlay?: Snippet;
 	} = $props();
@@ -46,17 +50,50 @@
 	let showSrc = $state(DEFAULT_THEME.show_src), ar = $state(16 / 9), error = $state('');
 	let loop = $state<CueRange | null>(null);
 	let loopSeeking = false;
+	const plain = $derived(learnsub === null);
+	const selectedAudio = $derived(audioTrack ?? learnsub?.audioTrack);
+	let subtitleDialog = $state<SubtitleDialog>();
+	let subtitleMenuOpen = $state(false);
+	let selectedSubtitle = $state<number | null>(null), subtitlesVisible = $state(true);
+	const subtitleTrack = $derived(subtitles.find((t) => t.number === selectedSubtitle && t.supported));
+	$effect(() => {
+		if (!plain) return;
+		const tracks = subtitles, key = subtitleKey;
+		untrack(() => {
+			let kept: { track?: number; visible?: boolean; offset?: number } = {};
+			try { const raw: unknown = JSON.parse(localStorage.getItem(`plain-subs:${key}`) ?? '{}'); if (raw && typeof raw === 'object') kept = raw; } catch { /* no saved preference */ }
+			selectedSubtitle = tracks.some((t) => t.number === kept.track && t.supported) ? kept.track! : defaultSubtitles(tracks);
+			subtitlesVisible = typeof kept.visible === 'boolean' ? kept.visible : true;
+			offset = typeof kept.offset === 'number' && Number.isFinite(kept.offset) ? kept.offset : 0;
+		});
+	});
+	$effect(() => {
+		if (!plain || !subtitleKey || !subtitles.length) return;
+		try { localStorage.setItem(`plain-subs:${subtitleKey}`, JSON.stringify({ track: selectedSubtitle, visible: subtitlesVisible, offset: safeOffset })); } catch { /* private window */ }
+	});
 	const safeOffset = $derived(Number.isFinite(offset) ? offset! : 0);
 	let th = $derived({ ...theme, show_src: showSrc, show_furigana: readings.furigana, show_romaji: readings.romaji });
-	let hasReadings = $derived(learnsub.units.some((u) => u.src_words.some((w) => w.kana)));
-	let blocks = $derived(plan(learnsub.units, th));
+	let hasReadings = $derived(learnsub?.units.some((u) => u.src_words.some((w) => w.kana)) ?? false);
+	let blocks = $derived(plan(learnsub?.units ?? [], th));
 	// These are the renderer's complete display intervals, not speech/word or raw cue timings.
-	let frames = $derived(blocks.map((b) => ({ start: b.t0, end: b.t1 })));
+	let frames = $derived(plain ? (subtitleTrack?.cues ?? []).map((c) => ({ start: c.start / 1000, end: c.end / 1000 })) : blocks.map((b) => ({ start: b.t0, end: b.t1 })));
 	let selected = $derived(currentCue(frames, time));
 	let repeatRange = $derived(selected && mediaRange(selected, safeOffset, duration));
 	let loopRange = $derived(loop && mediaRange(loop, safeOffset, duration));
 	let url = $derived(src ?? (file ? URL.createObjectURL(file) : ''));
 	$effect(() => { const u = url; if (!src) return () => URL.revokeObjectURL(u); });
+	$effect(() => {
+		const source = src ?? file, track = selectedAudio;
+		if (!source || track == null) return;
+		const abort = new AbortController();
+		let dispose: (() => void) | undefined;
+		error = '';
+		void import('./selected-media').then(({ selectMedia }) => selectMedia(video, source, track, {
+			signal: abort.signal, onError: (e) => { if (!abort.signal.aborted) error = e.message; }
+		})).then((stop) => { if (abort.signal.aborted) stop(); else dispose = stop; })
+			.catch((e: unknown) => { if (!abort.signal.aborted) error = `Couldn't play the selected audio: ${e instanceof Error ? e.message : String(e)}`; });
+		return () => { abort.abort(); dispose?.(); };
+	});
 	$effect(() => { const s = sync; if (s) return untrack(() => s.bind(video)); });
 	const locked = $derived(!!sync && !sync.canControl);
 	let theater = $state((() => { try { return localStorage.getItem('player-theater') === 'true'; } catch { return false; } })());
@@ -111,7 +148,7 @@
 		};
 	});
 	$effect(() => {
-		if (fullscreenActive) return fullscreenActivity(box, controls, (state) => fullscreenUi = state);
+		if (fullscreenActive && !subtitleMenuOpen) return fullscreenActivity(box, controls, (state) => fullscreenUi = state);
 	});
 
 	onMount(() => {
@@ -218,7 +255,7 @@
 	}
 	// Like the Space/K hotkeys, F works anywhere on the page, not only while the player has focus.
 	function pageKeydown(e: KeyboardEvent) {
-		if (e.defaultPrevented || !plainKey(e)) return;
+		if (e.defaultPrevented || subtitleMenuOpen || !plainKey(e)) return;
 		if (e.key.toLowerCase() === 'f' && !e.repeat) { e.preventDefault(); void fullscreen(); }
 		if (e.key.toLowerCase() === 't' && !e.repeat && !fullscreenActive) { e.preventDefault(); void toggleTheater(); }
 	}
@@ -233,15 +270,17 @@
 </script>
 
 <video-player bind:this={player} class:theater>
-	<media-container bind:this={box} class="learn-player" class:expanded class:controls-hidden={fullscreenActive && !fullscreenUi.visible} class:cursor-hidden={fullscreenActive && fullscreenUi.cursorHidden} role="group" aria-label="Video player" style="--ar:{ar}">
+	<media-container bind:this={box} class="learn-player" class:expanded class:controls-hidden={fullscreenActive && !subtitleMenuOpen && !fullscreenUi.visible} class:cursor-hidden={fullscreenActive && !subtitleMenuOpen && fullscreenUi.cursorHidden} role="group" aria-label="Video player" style="--ar:{ar}">
 		<div class="stage" class:with-side={side && chatOn} class:side-over={chatOverlay}>
 		<div class="viewport">
 			<div class="picture">
 				<!-- svelte-ignore a11y_media_has_caption: the animated captions are the overlay -->
-				<video bind:this={video} src={url} playsinline preload="auto" onloadedmetadata={onLoaded} ondurationchange={onLoaded}
+				<video bind:this={video} src={selectedAudio == null ? url : undefined} playsinline preload="auto" onloadedmetadata={onLoaded} ondurationchange={onLoaded}
 					onerror={() => error = `This browser can't play ${name}. Try an MP4 with H.264 video and AAC audio.`}
 					ontimeupdate={updateTime} onseeking={onSeeking} onended={() => loopRange && restartLoop()}></video>
-				<Subtitles {blocks} {time} theme={th} />
+				{#if plain}
+					<div class="plain-subtitles">{#if subtitlesVisible}{#each subtitleTrack?.cues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) ?? [] as cue}<div>{cue.text}</div>{/each}{/if}</div>
+				{:else}<Subtitles {blocks} {time} theme={th} />{/if}
 			</div>
 			{@render overlay?.()}
 		</div>
@@ -267,7 +306,7 @@
 				<media-play-button class="icon-button play" inert={locked} title={paused ? 'Play (Space)' : 'Pause (Space)'}>
 					<PlayerIcon name={paused ? 'play' : 'pause'} />
 				</media-play-button>
-				<button class="icon-button" type="button" inert={locked} onclick={back} disabled={!duration} aria-label="Back to subtitle" title="Back to subtitle (←)" aria-keyshortcuts="ArrowLeft">
+				<button class="icon-button" type="button" inert={locked} onclick={back} disabled={!duration || !frames.length} aria-label="Back to subtitle" title="Back to subtitle (←)" aria-keyshortcuts="ArrowLeft">
 					<PlayerIcon name="back" />
 				</button>
 				<button class="icon-button repeat" type="button" inert={locked} onclick={toggleLoop} aria-label="Repeat subtitle" aria-pressed={!!loop} disabled={!loop && !repeatRange} aria-keyshortcuts="r" title={loopRange ? `Stop repeating ${loopRange.start.toFixed(2)}–${loopRange.end.toFixed(2)} s (R)` : 'Repeat subtitle (R)'}>
@@ -301,6 +340,9 @@
 						<PlayerIcon name="chat" />
 					</button>
 				{/if}
+				{#if plain}
+					<button class="icon-button subtitle-toggle" type="button" onclick={() => subtitleDialog?.open()} aria-label="Subtitles" title="Subtitles" aria-haspopup="dialog"><PlayerIcon name="subtitles" /></button>
+				{/if}
 				{#if !fullscreenActive}
 					<button class="icon-button theater-toggle" type="button" onclick={toggleTheater} aria-label="Theater mode" aria-pressed={theater} title={theater ? 'Exit theater mode (T)' : 'Theater mode (T)'} aria-keyshortcuts="t">
 						<PlayerIcon name="theater" />
@@ -311,6 +353,7 @@
 				</button>
 			</div>
 		</div>
+		{#if plain}<SubtitleDialog bind:this={subtitleDialog} tracks={subtitles} selected={selectedSubtitle} visible={subtitlesVisible} onopen={(open) => subtitleMenuOpen = open} onselect={(track) => { if (track === null) subtitlesVisible = false; else { selectedSubtitle = track; subtitlesVisible = true; } }} />{/if}
 		<span class="sr-only" role="status">{#if loopRange}Repeating {loopRange.start.toFixed(2)}–{loopRange.end.toFixed(2)} s{/if}</span>
 		{#if !locked}
 			<media-hotkey keys="Space" action="togglePaused" target="document"></media-hotkey>
@@ -321,10 +364,10 @@
 </video-player>
 {#if error}<p class="error small" role="alert">{error}</p>{/if}
 <div class="player-bar">
-	<label><input type="checkbox" bind:checked={showSrc} /> Spoken words</label>
-	{#if lang === 'ja'}<Readings missing={!hasReadings} />{/if}
+	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> Spoken words</label>{/if}
+	{#if !plain && lang === 'ja'}<Readings missing={!hasReadings} />{/if}
 	<label>Timing offset <input type="number" step="0.05" bind:value={offset} /> s</label>
-	<button class="linkbtn" onclick={saveSubs} title="Save the subtitles as an ASS file">Export .ass</button>
+	{#if !plain}<button class="linkbtn" onclick={saveSubs} title="Save the subtitles as an ASS file">Export .ass</button>{/if}
 </div>
 {#if saveError}<p class="error small">{saveError}</p>{/if}
 
@@ -353,6 +396,7 @@
 	}
 	.picture { position: absolute; width: min(100cqw, calc(100cqh * var(--ar))); height: min(100cqh, calc(100cqw / var(--ar))); left: 50%; top: 50%; transform: translate(-50%, -50%); container-type: size; }
 	video { display: block; width: 100%; height: 100%; }
+	.plain-subtitles { position: absolute; bottom: 6%; left: 4%; right: 4%; pointer-events: none; text-align: center; white-space: pre-line; font-size: clamp(14px, 4cqh, 42px); line-height: 1.3; color: oklch(.97 0 0); text-shadow: 0 1px 3px oklch(.1 0 0), 1px 0 2px oklch(.1 0 0), -1px 0 2px oklch(.1 0 0); }
 	.controls { position: relative; flex-shrink: 0; padding: 0 14px 8px; background: #14171b; color-scheme: dark; }
 	.control-row { display: flex; align-items: center; gap: 4px; }
 	.icon-button, select { font: inherit; color: #c9ced5; background: transparent; border: 0; border-radius: 6px; cursor: pointer; transition: background 120ms, color 120ms; }
@@ -406,12 +450,18 @@
 		.duration { display: none; }
 		.theater-toggle { position: absolute; top: 0; right: 6px; height: 24px; }
 		.seek-slider { margin-right: 44px; }
+		.subtitle-toggle { position: absolute; top: 0; right: 50px; height: 24px; }
+		.controls:has(.subtitle-toggle) .seek-slider { margin-right: 88px; }
 	}
 	@media (max-width: 380px) {
 		.seek-slider { margin-right: 116px; }
 		.theater-toggle { right: 72px; }
 		.chat-toggle { position: absolute; top: 0; right: 116px; height: 24px; }
 		.controls:has(.chat-toggle) .seek-slider { margin-right: 160px; }
+		.subtitle-toggle { right: 116px; }
+		.controls:has(.subtitle-toggle) .chat-toggle { right: 156px; }
+		.controls:has(.subtitle-toggle) .seek-slider { margin-right: 160px; }
+		.controls:has(.subtitle-toggle):has(.chat-toggle) .seek-slider { margin-right: 200px; }
 		.clock { position: absolute; top: 0; right: 8px; height: 24px; display: flex; align-items: center; margin: 0; font-size: 10px; }
 	}
 	@media (hover: none) {

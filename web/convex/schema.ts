@@ -45,6 +45,7 @@ export default defineSchema({
 		fp: v.string(),
 		size: v.number(),
 		fileName: v.string(),
+		audioTrack: v.optional(v.number()), // selected track number in the original video
 		lang,
 		title: v.string(),
 		year: v.optional(v.number()),

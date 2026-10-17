@@ -27,6 +27,7 @@ export const create = mutation({
 		title: v.string(),
 		year: v.optional(v.number()),
 		minutes: v.number(),
+		audioTrack: v.optional(v.number()), // original container track, before audio extraction
 		key: v.string() // fileKey of the video, to seal the learnsub with
 	},
 	handler: async (ctx, { key, ...a }) => {
@@ -100,7 +101,7 @@ export const _inputs = internalMutation({
 		const job = await ctx.db.get(jobId);
 		if (!job) throw new Error('no such job');
 		const k = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).unique();
-		return { lang: job.lang, inputs: job.inputs, edition: job.fileName, key: k?.key };
+		return { lang: job.lang, inputs: job.inputs, edition: job.fileName, key: k?.key, audioTrack: job.audioTrack };
 	}
 });
 
@@ -108,7 +109,7 @@ export const _inputs = internalMutation({
 export const dispatch = internalAction({
 	args: { jobId: v.id('jobs') },
 	handler: async (ctx, { jobId }) => {
-		const { lang, inputs, edition, key } = await ctx.runMutation(internal.jobs._inputs, { jobId });
+		const { lang, inputs, edition, key, audioTrack } = await ctx.runMutation(internal.jobs._inputs, { jobId });
 		const url = process.env.PIPELINE_URL, secret = process.env.PIPELINE_SECRET;
 		const fail = (error: string) => ctx.runMutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error }] });
 		if (!url || !secret) return void (await fail('PIPELINE_URL / PIPELINE_SECRET are not set on this deployment'));
@@ -121,6 +122,7 @@ export const dispatch = internalAction({
 				lang,
 				edition,
 				key,
+				audioTrack,
 				inputs: Object.fromEntries(await Promise.all(inputs.map(async (i) => [i.role, await r2.getUrl(i.key, { expiresIn: 6 * 3600 })]))),
 				callback: `${process.env.CONVEX_SITE_URL}/pipeline`
 			})

@@ -36,6 +36,34 @@ Deployment env (`npx convex env set ...`): `R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_
 
 ## Cowatch connectivity and diagnostics
 
+### Watching with or without a learnsub
+
+Open `/watch` and pick a movie; a learnsub is optional and can be added before or after choosing the video.
+Without one, choose the movie's embedded audio track, then play locally or start a session. Both modes share
+the same player, theater mode, chat, playback permissions and peer cache; invitation links use `/watch`.
+Audio is fixed by the host for that session.
+Subtitle tracks, visibility and timing offset are per-viewer choices, remembered by film fingerprint. The player’s
+subtitle dialog lists embedded tracks only: there is no external subtitle/audio upload. Cue navigation and repeat
+use the selected subtitle track, even when its text is hidden; without a supported track those controls are inactive.
+Ordinary text/timing is rendered, not ASS typesetting or bitmap subtitles. Extracted subtitle metadata travels with
+the film and remains available from independent cached seeds.
+
+Japanese main audio and English dialogue subtitles are preferred over dubs, commentary and signs/songs where
+the embedded metadata and names permit. Unsupported tracks remain visible as unavailable. The audio selected during
+learnsub creation is also retained in newly generated learnsubs; older learnsubs without that field keep their
+previous browser-default playback behavior.
+
+Selected audio is applied to the original Blob or peer range URL through bounded MediaSource segments: video is
+copied without re-encoding, audio is copied when supported or encoded at high quality without changing its channel
+layout/sample rate. Unsupported codec combinations fail visibly, never fall back to the wrong track. MediaSource
+support is required for this path. Subtitle support covers MKV/WebM UTF8/ASS/SSA and non-fragmented MP4/M4V/MOV
+`tx3g` text; unsupported codecs/layouts are listed as unavailable.
+
+`e2e/plain-player.spec.ts` exercises optional learnsubs, embedded multi-track files, cue navigation, per-viewer subtitles and seed recovery.
+`e2e/selected-media.spec.ts` measures decoded audio and A/V timing. Media fixture tests require `ffmpeg`/`ffprobe`.
+
+### Signalling and peer availability
+
 Offers and answers are sent immediately; ICE candidates trickle through the same Convex signalling mailbox,
 including candidates discovered after three seconds. Signals that arrive before the matching film is ready stay
 unacknowledged until it can process them. Both browsers should reload after deploying this protocol change.
