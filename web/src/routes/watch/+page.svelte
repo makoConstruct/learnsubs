@@ -80,11 +80,12 @@
 	// Coming back after the tab was closed: the video's handle (Chromium) and the subtitles the job was made from
 	// were kept in this browser. Reading the handle again may need one click to allow it.
 	let remembered: FileSystemFileHandle | null = $state(null);
+	let letGo = false; // after "change", the viewer is choosing: don't bring the last video back
 	$effect(() => {
-		if (guest || picked.file || (jobId && !job.data)) return;
+		if (guest || picked.file || letGo || (jobId && !job.data)) return;
 		const name = job.data?.fileName;
 		recallVideo(name).then(async (h) => {
-			if (!h || picked.file) return;
+			if (!h || picked.file || letGo) return;
 			const f = await openVideo(h).catch(() => null);
 			if (f) chooseVideo(f, h);
 			else remembered = h;
@@ -220,7 +221,7 @@
 				<b>Choose the video</b><span>{job.data ? job.data.fileName : 'or drop it here'}</span>
 			</DropZone>
 		{:else}
-			<p>Video: <span class="mono small">{picked.file.name}</span> · <button class="linkbtn" onclick={() => Object.assign(picked, { file: null, handle: null })}>change</button></p>
+			<p>Video: <span class="mono small">{picked.file.name}</span> · <button class="linkbtn" onclick={() => ((letGo = true), Object.assign(picked, { file: null, handle: null }))}>change</button></p>
 		{/if}
 
 		{#if no === null && !jobId && !timings}
