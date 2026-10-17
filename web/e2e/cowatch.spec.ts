@@ -374,6 +374,18 @@ test('the chat cycles once it fills, scrolling over it with nothing to see scrol
 	await log.hover();
 	await ana.mouse.wheel(0, -300);
 	await expect(log).toHaveClass(/cycling/);
+	// Until it fills, messages stack from the top like an ordinary log, without wrapping, even once the log is laid
+	// out afresh (here, for a change in its height).
+	await say('second');
+	await ana.getByRole('button', { name: /1 here/ }).click();
+	await ana.getByRole('button', { name: /1 here/ }).click();
+	await log.hover();
+	await say('third');
+	await ana.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
+	const [a, b, c] = await log.locator('.msg').evaluateAll((es) => es.map((e) => parseFloat((e as HTMLElement).style.top)));
+	expect(a).toBe(0);
+	expect(b).toBeGreaterThan(a);
+	expect(c).toBeGreaterThan(b);
 	// Fill it and go on: the newest messages wrap to the top.
 	const tops: number[] = [];
 	for (let i = 1; i <= 30; i++) {

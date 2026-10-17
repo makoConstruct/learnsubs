@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { fromTail, place, type Cycle } from './cycle';
+	import { fromTail, place, refit, type Cycle } from './cycle';
 	import Disc from './Disc.svelte';
 	import type { PeerRow, Session } from './session.svelte';
 
@@ -48,9 +48,14 @@
 			last = msgs.at(-1)?._id;
 		});
 	});
+	// A change in height leaves what's on screen where it is, unless it no longer fits.
 	$effect(() => {
 		void height;
-		if (cycling && log) tick().then(restart);
+		if (cycling && log) tick().then(() => {
+			const c = refit(cycle, new Map(heights().map((m) => [m.id, m.h])), log.clientHeight);
+			if (c) cycle = c;
+			else restart();
+		});
 	});
 
 	/** Is any message out of sight (covered, or cut off at the top)? Only then is there anything to scroll up to. */
