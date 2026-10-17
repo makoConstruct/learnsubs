@@ -110,13 +110,14 @@
 		</div>
 	{:else if !(s.local || (s.meta && s.src))}
 		<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-			{s.sourceAway ? 'Whoever put this film on has left. Waiting for them to come back…' : s.link === 'connected' ? 'Getting the learnsub…' : 'Connecting to the others…'}</p>
+			{s.sourceAway ? 'Whoever put this film on has left. Waiting for them to come back…' : s.link === 'connected' ? 'Getting film metadata…' : 'Connecting to the others…'}</p>
 	{/if}
 
 	{#if s.film && (s.local?.id === s.film.id || (!s.isSource && s.meta && s.src && s.link !== 'unreachable'))}
 		{#key s.film.id}
 			{@const meta = s.local?.meta ?? s.meta!}
-			<Player file={s.local?.file ?? null} src={s.local ? undefined : s.src!} learnsub={meta.learnsub} lang={meta.lang} sync={s}>
+			<Player file={s.local?.file ?? null} src={s.local ? undefined : s.src!} learnsub={meta.kind === 'plain' ? null : meta.learnsub} lang={meta.kind === 'plain' ? '' : meta.lang}
+				subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={s.film.fp} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
 				{#snippet side(over: boolean)}<Chat session={s} overlay={over} />{/snippet}
 				{#snippet overlay()}<Overlay session={s} />{/snippet}
 			</Player>
