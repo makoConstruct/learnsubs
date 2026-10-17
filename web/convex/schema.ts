@@ -30,6 +30,7 @@ export default defineSchema({
 		units: v.number(),
 		timingsKey: v.string(), // R2 object: the learnsub, sealed (or plain timings JSON in entries from before sealing)
 		sealed: v.optional(v.boolean()),
+		audioTrack: v.optional(v.number()), // selected track number in the original video
 		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en')))), // tracks whose text we generated
 		search: v.string() // title, titleSrc, year, edition and aliases, for the search index
 	})
@@ -68,7 +69,9 @@ export default defineSchema({
 		error: v.optional(v.string()),
 		startedAt: v.optional(v.number()),
 		finishedAt: v.optional(v.number())
-	}).index('by_fp', ['fp']),
+	})
+		.index('by_fp', ['fp'])
+		.index('by_entry', ['entryId']),
 
 	// The key a running job's learnsub gets sealed with, from the viewer's browser. Deleted when the job ends.
 	jobKeys: defineTable({ jobId: v.id('jobs'), key: v.string() }).index('by_job', ['jobId']),
