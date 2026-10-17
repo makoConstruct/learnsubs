@@ -78,7 +78,7 @@
 {:else}
 	{@const s = session}
 	{#if !s.film}
-		<p class="measure">Nothing’s on yet. {#if s.canControl}Open a film in the <a href="/watch">Player</a> and put it on for everyone: you stay in the session while you look.{:else}It starts when someone with control puts a film on.{/if}</p>
+		<p class="measure">Nothing’s on yet.</p>
 	{:else if reopening}
 		<section class="measure" style="display:grid;gap:16px">
 			<p>You put this film on. Open <span class="mono small">{s.film.name}</span> again to keep it going for everyone.</p>

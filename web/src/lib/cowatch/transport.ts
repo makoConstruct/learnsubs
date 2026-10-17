@@ -21,6 +21,8 @@ export type Diagnostic = Readonly<{
 	local: Readonly<Record<CandidateType, number>>; remote: Readonly<Record<CandidateType, number>>;
 	stunErrors: readonly number[]; failure?: Failure; maxMessageSize?: number;
 	pair?: Readonly<{ local: string; remote: string; protocol: string; rttMs?: number }>;
+	/** ICE states in the order reached, and the DTLS state when the link failed: tells ICE failures from handshake failures. */
+	iceSeen: readonly RTCIceConnectionState[]; dtlsAtFailure?: RTCDtlsTransportState | 'none';
 }>;
 export const DEFAULT_ICE: RTCConfiguration = { iceServers: STUN_SERVERS };
 
@@ -84,6 +86,8 @@ export class Link {
 	private remoteCounts = counts();
 	private stunErrors: number[] = [];
 	private pair: Diagnostic['pair'];
+	private iceSeen: RTCIceConnectionState[] = [];
+	private dtlsAtFailure: Diagnostic['dtlsAtFailure'];
 	private localSent = false;
 	private localCandidates: (RTCIceCandidateInit | null)[] = [];
 	private remoteCandidates: (RTCIceCandidateInit | null)[] = [];
@@ -109,6 +113,7 @@ export class Link {
 		pc.onicegatheringstatechange = () => this.update();
 		pc.onsignalingstatechange = () => this.update();
 		pc.oniceconnectionstatechange = () => {
+			if (this.iceSeen.at(-1) !== pc.iceConnectionState && this.iceSeen.length < 12) this.iceSeen.push(pc.iceConnectionState);
 			if (pc.iceConnectionState === 'failed') this.fail(failure('ice', 'ICE could not find a working network path.'));
 			else this.update();
 		};
@@ -128,7 +133,8 @@ export class Link {
 			connection: this.pc.connectionState, ice: this.pc.iceConnectionState, gathering: this.pc.iceGatheringState,
 			signalling: this.pc.signalingState, channel: this.dc?.readyState ?? 'none', local: { ...this.local }, remote: { ...this.remoteCounts },
 			stunErrors: [...this.stunErrors], ...(this.problem && { failure: this.problem }),
-			...(this.pc.sctp && { maxMessageSize: this.pc.sctp.maxMessageSize }), ...(this.pair && { pair: this.pair }) });
+			...(this.pc.sctp && { maxMessageSize: this.pc.sctp.maxMessageSize }), ...(this.pair && { pair: this.pair }),
+			iceSeen: [...this.iceSeen], ...(this.dtlsAtFailure && { dtlsAtFailure: this.dtlsAtFailure }) });
 	}
 	setStage(stage: Stage): void { this.stage = stage; this.update(); }
 	private async stats(): Promise<void> {
@@ -258,6 +264,7 @@ export class Link {
 	fail(error: ConnectionError): void {
 		if (this.closed) return;
 		this.problem = error.failure;
+		this.dtlsAtFailure = this.pc.sctp?.transport.state ?? 'none';
 		this.stage = error.failure.stage;
 		if (this.dc?.readyState === 'open' && this.stage === 'transfer') {
 			try { this.send({ t: 'error', stage: this.stage }); } catch { /* Preserve the original failure; signalling also carries its stage. */ }

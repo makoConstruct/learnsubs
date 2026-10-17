@@ -21,8 +21,8 @@ npm test              # the renderer port against render.py's output, and the fi
   down a tree of WebRTC data channels (`swarm.ts`, `tree.ts`: at most four children per peer, STUN by default,
   optional TURN); `src/service-worker.ts` turns the arriving bytes into a URL the `<video>` plays.
   Convex (`convex/cowatch.ts`) carries signaling, presence, chat and the playback state. Nobody waits for anyone:
-  `convex/cowatchRules.ts` has how peers follow, fall behind, catch up at pauses and join ahead. The session lives on
-  while its tab browses the site, so a controller can find another film and put it on. `e2e/cowatch.spec.ts` covers it
+  `convex/cowatchRules.ts` has how peers follow, fall behind, catch up at pauses and join ahead. Putting a film on
+  starts a new session, leaving any session the tab was in. `e2e/cowatch.spec.ts` covers it
   with real browsers.
 - `convex/`: `entries` (the archive), `files` (fingerprint → entry), `jobs` + `jobLog` (making an entry).
   The pipeline gets jobs at `PIPELINE_URL` and reports progress to `POST <CONVEX_SITE_URL>/pipeline`.

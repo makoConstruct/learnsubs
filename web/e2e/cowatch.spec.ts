@@ -256,29 +256,6 @@ test('no peer passes a film to more than four others: some guests get it through
 	for (const g of guests) await expect.poll(() => apart(ana, g), { timeout: 15_000 }).toBeLessThan(0.8);
 });
 
-test('any controller can put a film on, and the session outlives whoever started it', async ({ browser }) => {
-	test.setTimeout(120_000);
-	const { page: ana, link } = await start(browser, 'Ana');
-	const bo = await joinAs(browser, link, 'Bo');
-	await filmArrives(bo);
-	await giveControl(ana, 'Bo');
-	// Bo browses to the Player, opens another film, and puts it on: Ana now gets it from Bo.
-	await bo.getByRole('link', { name: 'Put another film on' }).click();
-	await bo.locator('input[type=file][accept^="video/"]').setInputFiles(films[1]);
-	await bo.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'second.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
-	await bo.getByRole('button', { name: 'Put this on for everyone' }).click();
-	await expect(bo).toHaveURL(/cowatch=/);
-	await expect(ana.locator('h1')).toHaveText('second.mp4');
-	await expect.poll(() => tree(ana)).toEqual(['Bo']);
-	await filmArrives(ana);
-	// Ana leaves; Bo carries on and can still let people in.
-	await ana.close();
-	const cy = await joinAs(browser, link, 'Cy');
-	await filmArrives(cy);
-	await bo.getByRole('button', { name: 'Play', exact: true }).click();
-	await expect.poll(() => paused(cy), { timeout: 30_000 }).toBe(false);
-});
-
 test('after a reload, the film’s source comes back as itself and opens the file again', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const { page: ana, link } = await start(browser, 'Ana');

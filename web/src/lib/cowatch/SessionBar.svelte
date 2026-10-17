@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import About from './About.svelte';
 	import Disc from './Disc.svelte';
 	import Identity from './Identity.svelte';
 	import ConnectionDiagnostics from './ConnectionDiagnostics.svelte';
@@ -19,12 +20,12 @@
 
 <section class="cowatch measure">
 	<h3>Watching together</h3>
+	<About />
 	<div class="link">
 		<input class="mono small" readonly value={session.url} onfocus={(e) => e.currentTarget.select()} aria-label="Session link" />
 		<button class="btn small alt" type="button" onclick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
 	</div>
 	<p class="actions small">
-		{#if session.canControl}<a href="/watch">Put another film on</a>{/if}
 		<button class="linkbtn" type="button" onclick={() => (editing = !editing)}><Disc hue={identity.hue} angle={identity.angle} /> Change your name or mark</button>
 		<button class="linkbtn" type="button" onclick={leave}>Leave the session</button>
 	</p>
