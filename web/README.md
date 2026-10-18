@@ -178,10 +178,14 @@ support is required for this path. Subtitle support covers MKV/WebM UTF8/ASS/SSA
 Local selected-audio playback fills a 60-second forward buffer and retains roughly 30 seconds behind the
 playhead (peer URLs retain the smaller 12/8-second window). Browser quota pressure reduces the working set
 and retries the append; individual remux segments remain capped at 32 MiB. HEVC random-access segments omit
-leading RASL pictures that depend on pre-seek frames, while continuous segments retain them. Unbuffered HEVC
-seeks create a fresh decoding pipeline; buffered seeks stay native. Remaining decoder errors rebuild the media
+leading RASL pictures that depend on pre-seek frames, while continuous segments retain them. All HEVC
+seeks create a fresh decoding pipeline, including seeks within buffered ranges. Audio and video use separate
+SourceBuffers so audio encoder priming cannot reset video decoding at segment boundaries. Remaining decoder errors rebuild the media
 attachment at the same position, preserving speed and play/pause state, with at most two automatic recovery
 attempts per attachment. Recovery events do not change the cowatching room's playback.
+Delayed or early-ending audio is padded with silence on the original video timeline. New transcription
+exports also preserve this silence; previously generated subtitles may need their File sync offset adjusted
+or regeneration. `e2e/audio-extraction.spec.ts` checks decoded PCM timing and playback outside audio coverage.
 Persistent failures still report an error; this cannot repair damaged files or unsupported browser codecs.
 
 `e2e/plain-player.spec.ts` exercises optional learnsubs, embedded multi-track files, cue navigation, per-viewer subtitles and seed recovery.
@@ -192,6 +196,11 @@ local problem file with Japanese audio using installed Chrome's HEVC decoder:
 ```sh
 LEARNSUBS_TEST_BROWSER=chrome LEARNSUBS_TEST_MEDIA=/path/to/episode.mkv npx playwright test e2e/selected-media.spec.ts --workers=1
 ```
+
+For a remote Chromium browser, set `LEARNSUBS_TEST_CDP` to its forwarded CDP HTTP endpoint and
+`LEARNSUBS_TEST_PORT` to the Vite port forwarded back to that machine. The optional media path must exist
+on both machines. `LEARNSUBS_TEST_SEEKS=996.38` replaces the seeded 150-seek stress test with a six-second
+playback check after each comma-separated seek target.
 
 ### Signalling and peer availability
 

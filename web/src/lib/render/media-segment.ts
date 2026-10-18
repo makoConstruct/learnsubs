@@ -3,6 +3,7 @@ import {
 	EncodedVideoPacketSource, Mp4OutputFormat, Output, StreamTarget,
 	type AudioEncodingConfig, type EncodedPacket, type InputAudioTrack, type InputVideoTrack
 } from 'mediabunny';
+import { addSilence } from '../extract/silence';
 
 const MAX_SEGMENT_BYTES = 32 * 1024 * 1024;
 export type AudioPlan = { readonly kind: 'copy' } | { readonly kind: 'encode'; readonly config: AudioEncodingConfig };
@@ -10,30 +11,43 @@ export type AudioPlan = { readonly kind: 'copy' } | { readonly kind: 'encode'; r
 export async function remux(
 	visual: InputVideoTrack, audio: InputAudioTrack, plan: AudioPlan, first: EncodedPacket, end: EncodedPacket | null,
 	until: number, active: () => void, setOutput: (output: Output) => void, discontinuity = true
-): Promise<ArrayBuffer> {
-	const chunks: Uint8Array<ArrayBuffer>[] = [];
-	let size = 0;
-	const target = new StreamTarget(new WritableStream({
-		write({ data, position }) {
-			active();
-			if (position !== size) throw new Error('The remuxer produced non-streamable media.');
-			size += data.byteLength;
-			if (size > MAX_SEGMENT_BYTES) throw new Error('Selected media segment exceeds the 32 MiB playback limit.');
-			chunks.push(data.slice());
-		}
-	}));
-	const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'fragmented' }), target });
-	setOutput(output);
+): Promise<{ video: ArrayBuffer; audio: ArrayBuffer }> {
+	let totalSize = 0;
+	const makeOutput = () => {
+		const chunks: Uint8Array<ArrayBuffer>[] = [];
+		let size = 0;
+		const target = new StreamTarget(new WritableStream({
+			write({ data, position }) {
+				active();
+				if (position !== size) throw new Error('The remuxer produced non-streamable media.');
+				totalSize += data.byteLength;
+				if (totalSize > MAX_SEGMENT_BYTES) throw new Error('Selected media segment exceeds the 32 MiB playback limit.');
+				size += data.byteLength;
+				chunks.push(data.slice());
+			}
+		}));
+		const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'fragmented' }), target });
+		setOutput(output);
+		return { output, bytes: () => {
+			const bytes = new Uint8Array(size);
+			let position = 0;
+			for (const chunk of chunks) { bytes.set(chunk, position); position += chunk.byteLength; }
+			return bytes.buffer;
+		} };
+	};
+	// Encoder priming can overlap adjacent audio segments. Separate tracks prevent the
+	// audio splice from resetting MSE's video frame processing in the middle of a GOP.
+	const video = makeOutput(), sound = makeOutput();
 	const videoSource = new EncodedVideoPacketSource(visual.codec!);
 	const audioSource = plan.kind === 'copy'
 		? new EncodedAudioPacketSource(audio.codec!) : new AudioSampleSource(plan.config);
-	output.addVideoTrack(videoSource, { rotation: visual.rotation });
-	output.addAudioTrack(audioSource);
+	video.output.addVideoTrack(videoSource, { rotation: visual.rotation });
+	sound.output.addAudioTrack(audioSource);
 	const [videoConfig, audioConfig] = await Promise.all([visual.getDecoderConfig(), audio.getDecoderConfig()]);
 	active();
 	if (!videoConfig || !audioConfig) throw new Error('Missing decoder configuration for selected media.');
 	// CRA keyframes are random-access points, but their leading RASL pictures still refer to the
-	// preceding GOP. Drop those only when starting a fresh decode sequence (load/unbuffered seek).
+	// preceding GOP. Drop those only when starting a fresh decode sequence (load/seek).
 	// Continuous playback must retain them, otherwise every GOP transition loses valid pictures.
 	let leading = visual.codec === 'hevc' && discontinuity;
 	const addVideo = async (packet: EncodedPacket) => {
@@ -43,7 +57,7 @@ export async function remux(
 		}
 		await videoSource.add(packet, { decoderConfig: videoConfig });
 	};
-	await output.start();
+	await Promise.all([video.output.start(), sound.output.start()]);
 	// Add in timestamp order to keep the muxer's per-track queues bounded.
 	const videoSink = new EncodedPacketSink(visual);
 	const audioSink = new EncodedPacketSink(audio);
@@ -65,16 +79,22 @@ export async function remux(
 				}
 			})(),
 			(async () => {
+				let next = Math.max(0, first.timestamp);
 				for await (const sample of new AudioSampleSink(audio).samples(Math.max(0, first.timestamp), until)) {
 					try {
 						active();
-						const startFrame = Math.max(0, Math.round((Math.max(0, first.timestamp) - sample.timestamp) * sample.sampleRate));
+						const startFrame = Math.max(0, Math.round((next - sample.timestamp) * sample.sampleRate));
 						const endFrame = Math.min(sample.numberOfFrames, Math.round((until - sample.timestamp) * sample.sampleRate));
 						if (startFrame >= endFrame) continue;
 						const trimmed = sample.trim(startFrame, endFrame);
-						try { await audioSource.add(trimmed); } finally { trimmed.close(); }
+						try {
+							await addSilence(audioSource, next, trimmed.timestamp, trimmed, active);
+							await audioSource.add(trimmed);
+							next = trimmed.timestamp + trimmed.duration;
+						} finally { trimmed.close(); }
 					} finally { sample.close(); }
 				}
+				await addSilence(audioSource, next, until, audio, active);
 			})()
 		]);
 	} else {
@@ -96,11 +116,8 @@ export async function remux(
 	}
 	videoSource.close();
 	audioSource.close();
-	await output.finalize();
-	const bytes = new Uint8Array(size);
-	let position = 0;
-	for (const chunk of chunks) { bytes.set(chunk, position); position += chunk.byteLength; }
-	return bytes.buffer;
+	await Promise.all([video.output.finalize(), sound.output.finalize()]);
+	return { video: video.bytes(), audio: sound.bytes() };
 }
 
 function hasHevcRasl(data: Uint8Array, config: VideoDecoderConfig): boolean {
