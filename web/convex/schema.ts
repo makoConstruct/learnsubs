@@ -5,10 +5,12 @@ import { privateMediaFields } from './compatibilityModel';
 export const lang = v.union(v.literal('ja'), v.literal('fr'));
 export const workKind = v.union(v.literal('movie'), v.literal('series'), v.literal('episode'));
 export const workFields = {
-	provider: v.literal('tmdb'), kind: workKind, providerId: v.number(),
-	title: v.string(), titleSrc: v.optional(v.string()), aliases: v.array(v.string()),
-	year: v.optional(v.number()), overview: v.string(), posterPath: v.optional(v.string()),
-	genres: v.array(v.string()), countries: v.array(v.string()),
+	kind: workKind, title: v.string(),
+	// Legacy provider fields remain readable during the transition to local identities.
+	provider: v.optional(v.literal('tmdb')), providerId: v.optional(v.number()),
+	titleSrc: v.optional(v.string()), aliases: v.optional(v.array(v.string())),
+	year: v.optional(v.number()), overview: v.optional(v.string()), posterPath: v.optional(v.string()),
+	genres: v.optional(v.array(v.string())), countries: v.optional(v.array(v.string())),
 	seriesId: v.optional(v.id('works')), seasonNumber: v.optional(v.number()), episodeNumber: v.optional(v.number()),
 	updatedAt: v.number(), search: v.string()
 };
@@ -26,7 +28,9 @@ export const stage = v.object({
 export default defineSchema({
 	works: defineTable(workFields)
 		.index('by_provider', ['provider', 'kind', 'providerId'])
+		.index('by_kind', ['kind'])
 		.index('by_series', ['seriesId']),
+	// Retained for schema compatibility only; the application no longer uses a provider cache.
 	metadataCache: defineTable({ path: v.string(), data: v.any(), expiresAt: v.number() }).index('by_path', ['path']),
 	// One learnsub: the word timings and influences for one edition of a film, with its subtitle text, sealed with
 	// a key only a copy of that file gives (src/lib/sealed.ts).

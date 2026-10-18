@@ -3,6 +3,16 @@ import { guessTitle } from './guess';
 
 describe('filename title hints', () => {
 	it.each([
+		['[SubsPlease] Tenmaku no Jaadugar - 02 (1080p) [3DA1FD4D].mkv', undefined, 2],
+		['Show.S02E03.1080p.mkv', 2, 3],
+		['Show.2x03.720p.mkv', 2, 3],
+		['Show S00E01 Special.mkv', 0, 1],
+		['[Group] Show - 02v2 [1080p].mkv', undefined, 2],
+		['Spider-Man 2 (2004).mkv', undefined, undefined]
+	])('retains structured TV hints from %s', (name, seasonNumber, episodeNumber) => {
+		expect(guessTitle(name)).toMatchObject({ seasonNumber, episodeNumber });
+	});
+	it.each([
 		['[SubsPlease] Tenmaku no Jaadugar - 02 (1080p) [3DA1FD4D].mkv', 'Tenmaku no Jaadugar'],
 		['[Group] Show - 02v2 [1080p HEVC AAC] [1234ABCD].mkv', 'Show'],
 		['Show.Name.S02E03.Episode.Title.1080p.WEB-DL.mkv', 'Show Name'],

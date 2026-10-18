@@ -11,9 +11,9 @@ test.beforeAll(async () => {
 	const fixture = (name: string, source: string) => { const path = join(directory, name); writeFileSync(path, source); return path; };
 	const tsconfig = fixture('tsconfig.json', '{}');
 	const client = fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
-export function useQuery(reference) { const name=getFunctionName(reference); return {isLoading:false,data:name==='settings:open'?{jobs:true,transcribe:true}:name==='compatibility:status'?{retention:true,automaticReuse:false}:null}; }
+export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {isLoading:false,data:name==='identity:suggest'?[]:name==='settings:open'?{jobs:true,transcribe:true}:name==='compatibility:status'?{retention:true,automaticReuse:false}:null}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
- if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; return true;
+ if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; return true;
 }, action:async()=>{throw new Error('Unexpected action');} });`);
 	const audio = fixture('audio.js', `export const audioTracks=async()=>[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
 	const probe = fixture('probe.js', `export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
@@ -36,18 +36,35 @@ test.beforeEach(async ({ page }) => {
 	await page.goto(`${base}creation-test`);
 });
 
-test('prefills a clean series search from an anime release filename', async ({ page }) => {
+test('prefills editable anime hints with an unknown season and submits the confirmed identity', async ({ page }) => {
 	await page.addInitScript(() => { (window as any).filename = '[SubsPlease] Tenmaku no Jaadugar - 02 (1080p) [3DA1FD4D].mkv'; });
 	await page.reload();
-	await expect(page.getByRole('searchbox', { name: 'Search TMDB' })).toHaveValue('Tenmaku no Jaadugar');
+	await expect(page.getByRole('textbox', { name: 'Series title', exact: true })).toHaveValue('Tenmaku no Jaadugar');
 	await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
+	await expect(page.getByText('[SubsPlease] Tenmaku no Jaadugar - 02 (1080p) [3DA1FD4D].mkv', { exact: false })).toBeVisible();
+	await expect(page.getByLabel('Season', { exact: true })).toHaveValue('');
+	await expect(page.getByLabel('Episode', { exact: true })).toHaveValue('2');
 	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+	await page.getByLabel('Season', { exact: true }).fill('3');
+	await page.getByRole('button', { name: 'Confirm episode', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeEnabled();
+	await expect.poll(() => page.evaluate(() => (window as any).queries.filter((q: any) => q.name === 'compatibility:candidates').at(-1)?.args)).toEqual({ workId: 'confirmed-work', lang: 'ja' });
+	await page.getByLabel('Episode', { exact: true }).fill('4');
+	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+	await page.getByLabel('Episode', { exact: true }).fill('2');
+	await page.getByRole('button', { name: 'Confirm episode', exact: true }).click();
+	await page.getByRole('button', { name: 'Make the learnsub' }).click();
+	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ workId: 'confirmed-work', title: 'Tenmaku no Jaadugar · S03E02' });
+	const calls = await page.evaluate(() => (window as any).calls);
+	expect(calls.find((c: any) => c.name === 'identity:confirm').args).toEqual({ title: 'Tenmaku no Jaadugar', kind: 'series', seasonNumber: 3, episodeNumber: 2 });
+	expect(calls.find((c: any) => c.name === 'jobs:create').args).not.toHaveProperty('year');
+	await page.evaluate(() => (window as any).leave());
 });
 
-test('requires an identity decision and cancels the private job when leaving reference extraction', async ({ page }) => {
+test('requires a confirmed identity and cancels the private job when leaving reference extraction', async ({ page }) => {
 	const make = page.getByRole('button', { name: 'Make the learnsub' });
 	await expect(make).toBeDisabled();
-	await page.getByRole('button', { name: 'Continue without identifying this title' }).click();
+	await page.getByRole('button', { name: 'Confirm film', exact: true }).click();
 	await expect(make).toBeEnabled();
 	await make.click();
 	await expect.poll(() => page.evaluate(() => (window as any).referenceStarted)).toBe(true);
@@ -61,7 +78,7 @@ test('requires an identity decision and cancels the private job when leaving ref
 
 test('failed optional reference extraction still creates the exact-file learnsub', async ({ page }) => {
 	await page.evaluate(() => { (window as any).failReference = true; });
-	await page.getByRole('button', { name: 'Continue without identifying this title' }).click();
+	await page.getByRole('button', { name: 'Confirm film', exact: true }).click();
 	await page.getByRole('button', { name: 'Make the learnsub' }).click();
 	await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
 	await page.evaluate(() => (window as any).leave());

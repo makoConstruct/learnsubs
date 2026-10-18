@@ -33,21 +33,28 @@ The manual `../deploy` fallback is operator-only. Agents do not push or deploy.
 Deployment env (`npx convex env set ...`): `R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_TOKEN`,
 `PIPELINE_URL PIPELINE_SECRET`.
 
-## Metadata library configuration
+## Library identity and reuse configuration
+
+Creation uses a user-confirmed film title, or TV series title plus season and episode. Filename parsing provides
+editable hints; `- 02` supplies episode 2 without inventing a season. The user must fill in missing TV numbers
+and confirm before creating a learnsub. Existing library titles are suggested locally; approximate spelling does
+not silently merge identities. Season zero represents specials. Titles are not translated or replaced with English names.
+
+No TMDB/TVDB token or network metadata lookup is needed, including for development. The retired `TMDB_API_TOKEN`
+may be removed from deployment configuration. Legacy provider fields/cache rows remain schema-compatible but unused
+by the identification flow. Existing work IDs, entries, and playback URLs remain usable; confirming an existing title
+reuses its identity. Old unidentified entries can be corrected through `/console`.
 
 Set these on the **Convex server**, never as `PUBLIC_*` browser variables:
 
 ```sh
 # Run from web/; omit --prod for your development deployment.
-npx convex env set --prod TMDB_API_TOKEN '<TMDB API Read Access Token>'
-npx convex env set --prod LIBRARY_KEY_SECRET '<64 lowercase hex characters>'
+npx convex env set --prod LIBRARY_KEY_SECRET
 ```
 
 Use a random 32-byte value for `LIBRARY_KEY_SECRET` (for example generate one with `openssl rand -hex 32`), store it
-securely, and keep it stable: replacing it makes existing retained key envelopes unreadable. These commands configure
-existing deployments; they are not run by this change. `TMDB_API_TOKEN` enables server-side movie/series/episode
-search and resolution. Without it, creation offers an explicit unresolved fallback; the existing archive still works.
-The separate `LIBRARY_KEY_SECRET` enables private reference/key registration. Without it, exact-file creation and
+securely, and keep it stable: replacing it makes existing retained key envelopes unreadable. The command prompts for
+the value. Use a separate stable key on the development backend. `LIBRARY_KEY_SECRET` enables private reference/key registration. Without it, exact-file creation and
 playback work as before, with no retained server key envelope.
 
 The GitHub web deployment initializes `LIBRARY_KEY_SECRET` with a random 32-byte key if it is absent, and preserves
@@ -55,9 +62,8 @@ an existing valid key. Invalid existing values stop deployment rather than being
 in CI logs. CI also installs FFmpeg for media tests and supplies a test-only Convex URL; the production URL still comes
 from `convex deploy`.
 
-`/listings` supports shareable search/filter URLs and pages; `/library/<workId>` groups versions and available episodes.
+`/listings` supports shareable title/kind/language search/filter URLs and pages; `/library/<workId>` groups versions and available episodes.
 Use `/console` with `CONSOLE_KEY` to resolve old entries or correct identity. No bulk migration is required.
-TMDB attribution is displayed wherever provider results/metadata are shown.
 
 **Compatible-file reuse is enabled** when `LIBRARY_KEY_SECRET` is configured. Entries with registered reference
 audio offer “Check this copy”; a successful match opens the existing learnsub using the candidate file's wrapped key.
@@ -78,7 +84,7 @@ npm test
 npm run check
 npx tsc --noEmit -p convex/tsconfig.json
 npm run build
-npx playwright test e2e/library-ui.spec.ts e2e/library-creation.spec.ts e2e/library-fingerprint.spec.ts e2e/selected-media.spec.ts --workers=1
+npx playwright test e2e/identity-picker.spec.ts e2e/library-ui.spec.ts e2e/library-creation.spec.ts e2e/library-fingerprint.spec.ts e2e/selected-media.spec.ts --workers=1
 ```
 
 ## Cowatch connectivity and diagnostics

@@ -46,14 +46,16 @@ Jobs with generated text that finished before sealing were left with unsealed ti
 Their job page seals them into an entry in the browser once the viewer opens the video (`jobs.archive`), and the
 unsealed files are deleted.
 
-## Metadata library and compatible copies
+## Library identity and compatible copies
 
-`works` identifies movies, series and episodes by TMDB ID and kind. `entries` remain individual learnsub versions;
-`files` identifies physical copies. Creation requires explicit confirmation of a movie or episode, or an explicit
-unresolved choice when identification is unavailable. Provider metadata is fetched on the server, cached, and
-validated before writing canonical works. `/listings` groups available versions by work and episodes by series,
-with language, genre, country, year and decade filters. Series pages list only seasons/episodes with learnsubs.
-Legacy unresolved entries keep their URLs and are searchable. `/console` can link or correct their identity.
+`works` identifies films by confirmed title and TV episodes by parent series, season, and episode. `entries` remain
+individual learnsub versions; `files` identifies physical copies. Creation parses editable filename hints, then
+requires explicit user confirmation. A missing season stays blank until supplied. Existing title suggestions come
+from the archive itself; there is no external metadata lookup or API key. Exact normalized title matches reuse
+an identity, while ambiguous old titles require an explicit suggestion choice. Season zero supports specials.
+`/listings` groups versions by film and episodes by series, with title, kind and language filters. Series pages list
+only seasons/episodes with learnsubs. Old provider fields are optional compatibility data; existing work IDs and
+entry URLs remain usable. Unidentified legacy entries are searchable, and `/console` can link or correct them.
 
 The original BLAKE3 match stays the fast path, and cowatch still requires the same byte identity. A separate worker
 probes the selected video/audio timelines and fingerprints up to six 30-second audio windows with Chromaprint.

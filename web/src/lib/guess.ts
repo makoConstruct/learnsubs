@@ -23,8 +23,11 @@ export function guessTitle(name: string) {
 	}
 	// Explicit episode markers also delimit episode names, which are not part of
 	// the series search. Do not infer episodes from ordinary trailing title numbers.
-	const episode = title.match(/\s+(?:s\d{1,2}\s*e\d{1,3}|\d{1,2}x\d{1,3}|-\s*\d{1,3}(?:v\d+)?)(?=\s|$)/i);
+	const episode = title.match(/\s+(?:s(\d{1,2})\s*e(\d{1,3})|(\d{1,2})x(\d{1,3})|-\s*(\d{1,3}))(?:v\d+)?(?=\s|$)/i);
 	const kind: 'movie' | 'series' = episode ? 'series' : 'movie';
+	const seasonHint = episode?.[1] ?? episode?.[3], episodeHint = episode?.[2] ?? episode?.[4] ?? episode?.[5];
+	const seasonNumber = seasonHint === undefined ? undefined : Number(seasonHint);
+	const episodeNumber = episodeHint === undefined ? undefined : Number(episodeHint);
 	if (episode) title = title.slice(0, episode.index);
 	let year: number | undefined;
 	for (const match of title.matchAll(/(?:\s+|\s*[([])((?:19|20)\d{2})(?=[)\]]?(?:\s|$))/g)) {
@@ -34,5 +37,5 @@ export function guessTitle(name: string) {
 		}
 	}
 	title = title.replace(/[\s.[(\-]+$/, '').replace(/\s+/g, ' ').trim();
-	return { title: title || base || name, year, kind };
+	return { title: title || base || name, year, kind, seasonNumber, episodeNumber };
 }

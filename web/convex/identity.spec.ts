@@ -1,0 +1,86 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { convexTest } from 'convex-test';
+import { api } from './_generated/api';
+import schema from './schema';
+
+const modules = { './_generated/server.js': () => import('./_generated/server'), './identity.ts': () => import('./identity') };
+beforeEach(() => { vi.stubEnv('TMDB_API_TOKEN', ''); vi.stubGlobal('fetch', () => { throw new Error('Network unavailable'); }); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+const legacy = (kind: 'movie' | 'series' | 'episode', providerId: number, title: string) => ({ provider: 'tmdb' as const, kind, providerId, title, aliases: [], overview: '', genres: [], countries: [], updatedAt: 1, search: title });
+
+describe('user-confirmed library identity', () => {
+	it('creates and reuses a film without credentials or network access', async () => {
+		const t = convexTest(schema, modules);
+		const first = await t.mutation(api.identity.confirm, { kind: 'movie', title: '  My   Film  ' });
+		const second = await t.mutation(api.identity.confirm, { kind: 'movie', title: 'my film' });
+		expect(first).toEqual({ workId: second.workId, title: 'My Film' });
+		expect(await t.run(ctx => ctx.db.query('works').collect())).toMatchObject([{ kind: 'movie', title: 'My Film' }]);
+	});
+	it('stores series, season and episode separately and does not conflate films, seasons or episodes', async () => {
+		const t = convexTest(schema, modules);
+		const args = { kind: 'series' as const, title: '天幕のジャードゥーガル', seasonNumber: 1, episodeNumber: 2 };
+		const first = await t.mutation(api.identity.confirm, args);
+		expect(await t.mutation(api.identity.confirm, args)).toEqual(first);
+		const otherSeason = await t.mutation(api.identity.confirm, { ...args, seasonNumber: 2 });
+		const otherEpisode = await t.mutation(api.identity.confirm, { ...args, episodeNumber: 3 });
+		const film = await t.mutation(api.identity.confirm, { kind: 'movie', title: args.title });
+		expect(new Set([first.workId, otherSeason.workId, otherEpisode.workId, film.workId]).size).toBe(4);
+		const episode = await t.run(ctx => ctx.db.get(first.workId));
+		expect(episode).toMatchObject({ kind: 'episode', seasonNumber: 1, episodeNumber: 2, title: '天幕のジャードゥーガル · S01E02' });
+		expect(await t.run(ctx => ctx.db.get(episode!.seriesId!))).toMatchObject({ kind: 'series', title: args.title });
+	});
+	it('accepts season zero for specials', async () => {
+		const t = convexTest(schema, modules);
+		const result = await t.mutation(api.identity.confirm, { kind: 'series', title: 'Show', seasonNumber: 0, episodeNumber: 1 });
+		expect(await t.run(ctx => ctx.db.get(result.workId))).toMatchObject({ seasonNumber: 0, episodeNumber: 1 });
+	});
+	it.each([
+		{ kind: 'movie' as const, title: ' ' },
+		{ kind: 'movie' as const, title: 'x'.repeat(201) },
+		{ kind: 'series' as const, title: 'Show', episodeNumber: 2 },
+		{ kind: 'series' as const, title: 'Show', seasonNumber: 1 },
+		{ kind: 'series' as const, title: 'Show', seasonNumber: -1, episodeNumber: 1 },
+		{ kind: 'series' as const, title: 'Show', seasonNumber: 1, episodeNumber: 0 },
+		{ kind: 'series' as const, title: 'Show', seasonNumber: 1.5, episodeNumber: 2 },
+		{ kind: 'movie' as const, title: 'Film', seasonNumber: 1, episodeNumber: 2 }
+	])('rejects incomplete or invalid identity without leaving partial records: %j', async args => {
+		const t = convexTest(schema, modules);
+		await expect(t.mutation(api.identity.confirm, args)).rejects.toThrow();
+		expect(await t.run(ctx => ctx.db.query('works').collect())).toEqual([]);
+	});
+	it('suggests existing titles without fuzzy-merging a different title', async () => {
+		const t = convexTest(schema, modules);
+		const one = await t.mutation(api.identity.confirm, { kind: 'movie', title: 'Moon' });
+		const two = await t.mutation(api.identity.confirm, { kind: 'movie', title: 'Moonlight' });
+		expect(one.workId).not.toBe(two.workId);
+		expect(await t.query(api.identity.suggest, { title: 'moon', kind: 'movie' })).toEqual([
+			{ id: one.workId, title: 'Moon', kind: 'movie' }, { id: two.workId, title: 'Moonlight', kind: 'movie' }
+		]);
+		expect(await t.query(api.identity.suggest, { title: 'moon', kind: 'series' })).toEqual([]);
+	});
+	it('reuses old provider work IDs and episode hierarchy without consulting the provider', async () => {
+		const t = convexTest(schema, modules);
+		const [seriesId, episodeId] = await t.run(async ctx => {
+			const seriesId = await ctx.db.insert('works', legacy('series', 20, 'Show'));
+			return [seriesId, await ctx.db.insert('works', { ...legacy('episode', 21, 'Old episode title'), seriesId, seasonNumber: 1, episodeNumber: 2 })];
+		});
+		expect(await t.mutation(api.identity.confirm, { kind: 'series', title: 'Show', seasonNumber: 1, episodeNumber: 2 })).toMatchObject({ workId: episodeId });
+		expect(await t.query(api.identity.suggest, { title: 'show', kind: 'series' })).toEqual([{ id: seriesId, title: 'Show', kind: 'series' }]);
+		expect(await t.run(ctx => ctx.db.query('works').collect())).toHaveLength(2);
+	});
+	it('requires explicit selection when legacy titles collide, and validates the selection', async () => {
+		const t = convexTest(schema, modules);
+		const [one, two] = await t.run(async ctx => [await ctx.db.insert('works', legacy('movie', 1, 'Same')), await ctx.db.insert('works', legacy('movie', 2, 'Same'))]);
+		await t.run(async ctx => {
+			for (const [i, workId] of [one, two].entries()) await ctx.db.insert('entries', { workId, no: i + 1, title: 'Same', lang: 'ja', edition: `Edition ${i + 1}`, minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture', search: 'Same' });
+		});
+		expect(await t.query(api.identity.suggest, { kind: 'movie', title: 'Same' })).toEqual([
+			{ id: one, title: 'Same', kind: 'movie', examples: [{ no: 1, edition: 'Edition 1' }] },
+			{ id: two, title: 'Same', kind: 'movie', examples: [{ no: 2, edition: 'Edition 2' }] }
+		]);
+		await expect(t.mutation(api.identity.confirm, { kind: 'movie', title: 'Same' })).rejects.toThrow(/choose/i);
+		expect(await t.mutation(api.identity.confirm, { kind: 'movie', title: 'Same', existingId: two })).toMatchObject({ workId: two });
+		await expect(t.mutation(api.identity.confirm, { kind: 'movie', title: 'Different', existingId: one })).rejects.toThrow();
+		await expect(t.mutation(api.identity.confirm, { kind: 'series', title: 'Same', seasonNumber: 1, episodeNumber: 1, existingId: one })).rejects.toThrow();
+	});
+});

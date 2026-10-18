@@ -8,6 +8,7 @@ vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn() } }));
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
 	'./jobs.ts': () => import('./jobs'), './entries.ts': () => import('./entries'),
+	'./identity.ts': () => import('./identity'),
 	'./compatibility.ts': () => import('./compatibility')
 };
 const originalKey = 'ab'.repeat(32), candidateKey = 'ef'.repeat(32);
@@ -18,7 +19,8 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 async function archive() {
 	const t = convexTest(schema, modules);
-	const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey });
+	const { workId } = await t.mutation(api.identity.confirm, { kind: 'movie', title: 'Film' });
+	const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, workId });
 	await t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile, reference });
 	await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: 'film.lse', entry: { edition: 'Original', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
 	await t.finishAllScheduledFunctions(vi.runAllTimers);

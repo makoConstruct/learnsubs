@@ -5,7 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { api } from '../../../convex/_generated/api';
 	import type { Id } from '../../../convex/_generated/dataModel';
-	import MetadataPicker from '#lib/library/MetadataPicker.svelte';
+	import IdentityPicker from '#lib/library/IdentityPicker.svelte';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
 	import { probeMedia } from '#lib/media/probe.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
@@ -35,9 +35,10 @@
 	const open = useQuery(api.settings.open, {}); // switches set from /console
 	const match = useQuery(api.entries.byFile, () => (picked.fp ? { fp: picked.fp } : 'skip'));
 	const compatibility = useQuery(api.compatibility.status, {});
-	let selectedWork = $state<{ workId: Id<'works'>; title: string; year?: number } | null>(null);
-	let unresolved = $state(false), guessedTitle = $state(''), referenceWarning = $state('');
+	let selectedWork = $state<{ workId: Id<'works'>; title: string } | null>(null);
+	let guessedTitle = $state(''), referenceWarning = $state('');
 	let guessedKind = $state<'movie' | 'series'>('movie');
+	let guessedSeason = $state<number | undefined>(), guessedEpisode = $state<number | undefined>();
 	let operation: AbortController | undefined;
 	onDestroy(() => operation?.abort());
 	onMount(() => { if (picked.file) void choose(picked.file, picked.handle); });
@@ -50,8 +51,6 @@
 	let srcSubs: SubSource = $state({ kind: 'none' });
 	let enSubs: SubSource = $state({ kind: 'none' });
 	let wantGloss = $state(false); // a gloss in place of the English subtitles
-	let title = $state('');
-	let year = $state('');
 	let error = $state('');
 	let making = $state(false);
 	let extract: StageRow = $state({ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 1, unit: '', state: 'active' });
@@ -64,16 +63,16 @@
 	let gloss = $derived(wantGloss || enSubs.kind === 'none'); // without English subtitles there must be one
 
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
-		operation?.abort(); selectedWork = null; unresolved = false; referenceWarning = '';
+		operation?.abort(); selectedWork = null; referenceWarning = '';
 		Object.assign(picked, { file: f, handle, fp: null, subs: [] });
 		rememberVideo(handle);
 		error = '';
 		probing = true;
 		try {
 			const g = guessTitle(f.name);
-			title = guessedTitle = g.title;
+			guessedTitle = g.title;
 			guessedKind = g.kind;
-			year = g.year ? String(g.year) : '';
+			guessedSeason = g.seasonNumber; guessedEpisode = g.episodeNumber;
 			const [fp, foundAudio, foundSubs] = await Promise.all([
 				fingerprint(f),
 				audioTracks(f).catch(() => []),
@@ -126,12 +125,12 @@
 	}
 
 	async function make() {
-		if (!selectedWork && !unresolved) return void (error = 'Confirm the title or explicitly continue without identification.');
+		if (!selectedWork) return void (error = 'Confirm the film or episode before making the learnsub.');
 		const file = picked.file!, fp = picked.fp!;
 		const selectedAudioTrack = audioTrack;
 		const selectedLang = lang;
-		const selectedTitle = title.trim() || file.name, selectedYear = year ? Number(year) : undefined;
-		const workId = selectedWork?.workId, durationMinutes = minutes;
+		const selectedTitle = selectedWork.title;
+		const workId = selectedWork.workId, durationMinutes = minutes;
 		const sources = { src: srcSubs, en: gloss ? { kind: 'none' as const } : enSubs };
 		operation?.abort(); const active = operation = new AbortController();
 		error = '';
@@ -152,7 +151,7 @@
 			rememberKey(fp, key); // for the job page, when it's opened again without the video
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
-				year: selectedYear, minutes: durationMinutes, key, audioTrack: selectedAudioTrack, workId
+				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, workId
 			});
 			if (active.signal.aborted) return;
 			if (compatibility.data?.retention) {
@@ -246,13 +245,11 @@
 	<div class="actions section"><a class="btn" href="/watch?entry={match.data.no}">Watch it <span class="arr">→</span></a></div>
 {:else if view === 'new'}
 	{#key picked.file}
-		<MetadataPicker initialTitle={guessedTitle} initialKind={guessedKind} onselect={(selection) => { selectedWork = selection; unresolved = false; if (selection) { title = selection.title; year = selection.year ? String(selection.year) : ''; } }} onunresolved={() => unresolved = true} />
+		<IdentityPicker initialTitle={guessedTitle} initialKind={guessedKind} initialSeasonNumber={guessedSeason} initialEpisodeNumber={guessedEpisode} onselect={(selection) => { selectedWork = selection; }} />
 	{/key}
 	{#if selectedWork && picked.file && picked.fp}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">Your file</span><span class="dd">{picked.file?.name} · {minutes} min</span>
-		<label class="dt" for="title">Title</label>
-		<span class="dd"><input id="title" bind:value={title} readonly={!!selectedWork} /> <input aria-label="Year" bind:value={year} readonly={!!selectedWork} placeholder="Year" size="5" /></span>
 		<label class="dt" for="lang">Spoken language</label>
 		<span class="dd">
 			<select id="lang" bind:value={lang} onchange={pickDefaults}>
@@ -316,7 +313,7 @@
 					{#if compatibility.data?.retention}<p>We also keep a protected copy of its key and compact audio fingerprints so compatible copies can be supported. The fingerprints contain no playable audio.</p>{:else}<p>Its key comes from your video file and is deleted from our servers when the job ends. Keep this copy to open the learnsub again.</p>{/if}
 			</div>
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || (!selectedWork && !unresolved)}>Make the learnsub <span class="arr">→</span></button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork}>Make the learnsub <span class="arr">→</span></button>
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>Choose another file</button>
 			</div>
 		</span>
@@ -367,8 +364,5 @@
 	.checks {
 		display: inline-flex;
 		gap: 16px;
-	}
-	.form #title {
-		width: min(28em, 100%);
 	}
 </style>

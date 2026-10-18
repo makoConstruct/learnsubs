@@ -4,7 +4,6 @@
 	import { api } from '../../../../convex/_generated/api';
 	import type { Id } from '../../../../convex/_generated/dataModel';
 	import { entryNo, fmtN } from '#lib/format.ts';
-	import Attribution from '#lib/library/Attribution.svelte';
 	const result = useQuery(api.library.work, () => ({ id: page.params.id as Id<'works'> }));
 	let work = $derived(result.data);
 </script>
@@ -19,20 +18,14 @@
 	<div class="mast measure">
 		<div class="kicker"><a href="/listings">Library</a> / {work.kind === 'series' ? 'Series' : work.kind === 'episode' ? 'Episode' : 'Film'}</div>
 		<h1>{work.title}</h1>
-		{#if work.titleSrc && work.titleSrc !== work.title}<p class="sub jp">{work.titleSrc}</p>{/if}
-		{#if work.year}<p class="sub">{work.year}</p>{/if}
 	</div>
 	<div class="row">
 		<div class="measure">
 			{#if work.kind === 'episode' && work.seriesId}<p><a href="/library/{work.seriesId}">View series</a> · Season {work.seasonNumber}, episode {work.episodeNumber}</p>{/if}
-			{#if work.overview}<p>{work.overview}</p>{/if}
 			<dl class="facts">
-				{#if work.genres.length}<dt>Genres</dt><dd>{work.genres.join(', ')}</dd>{/if}
-				{#if work.countries.length}<dt>Countries</dt><dd>{work.countries.join(', ')}</dd>{/if}
 				<dt>Learnsubs</dt><dd>{work.entryCount} {work.entryCount === 1 ? 'version' : 'versions'} · {work.languages.map((lang) => lang.toUpperCase()).join(', ')}</dd>
 			</dl>
 		</div>
-		{#if work.posterPath}<img class="poster" src={`https://image.tmdb.org/t/p/w500${work.posterPath}`} alt={`Poster for ${work.title}`} width="180" loading="lazy" />{/if}
 	</div>
 	{#if work.kind === 'series'}
 		{#each work.seasons as season (season.seasonNumber)}
@@ -52,6 +45,4 @@
 			</table></div>
 		</section>
 	{/if}
-	<Attribution />
 {/if}
-<style>.poster { width:180px; height:auto; max-height:300px; object-fit:contain; justify-self:start; }</style>

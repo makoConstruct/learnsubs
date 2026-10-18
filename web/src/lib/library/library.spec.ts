@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { browseArgs, pageHref, createRequestGate } from './library';
 
 describe('library navigation', () => {
-	it('reads all filters and the last cursor from a restored URL', () => {
-		expect(browseArgs(new URLSearchParams('q=Moon&kind=movie&lang=fr&genre=Drama&country=FR&year=2009&decade=2000&after=one&after=two'))).toEqual({ q: 'Moon', kind: 'movie', lang: 'fr', genre: 'Drama', country: 'FR', year: 2009, decade: 2000, cursor: 'two', limit: 24 });
+	it('reads supported filters and ignores retired metadata filters from a restored URL', () => {
+		expect(browseArgs(new URLSearchParams('q=Moon&kind=movie&lang=fr&genre=Drama&country=FR&year=2009&decade=2000&after=one&after=two'))).toEqual({ q: 'Moon', kind: 'movie', lang: 'fr', cursor: 'two', limit: 24 });
 	});
 	it('rejects invalid URL values before they reach Convex', () => {
 		expect(browseArgs(new URLSearchParams('kind=bogus&lang=xx&year=no&decade=2001&q=%20'))).toEqual({ limit: 24 });
@@ -17,7 +17,7 @@ describe('library navigation', () => {
 	});
 });
 
-describe('metadata request lifecycle', () => {
+describe('identity request lifecycle', () => {
 	it('does not confirm an old result after a different title is selected', async () => {
 		const gate = createRequestGate();
 		let release!: (value: string) => void;
@@ -34,14 +34,14 @@ describe('metadata request lifecycle', () => {
 		const messages: string[] = [];
 		const pending = gate.run(() => new Promise<string>((_, fail) => { reject = fail; }), (value) => messages.push(value), () => messages.push('error'));
 		gate.invalidate();
-		reject(new Error('provider failed'));
+		reject(new Error('request failed'));
 		await pending;
 		expect(messages).toEqual([]);
 	});
-	it('reports current provider errors so unresolved creation stays available', async () => {
+	it('reports current request errors', async () => {
 		const gate = createRequestGate();
 		let failure = '';
-		await gate.run(async () => { throw new Error('TMDB unavailable'); }, () => {}, (error) => { failure = String(error); });
-		expect(failure).toBe('Error: TMDB unavailable');
+		await gate.run(async () => { throw new Error('Identity unavailable'); }, () => {}, (error) => { failure = String(error); });
+		expect(failure).toBe('Error: Identity unavailable');
 	});
 });
