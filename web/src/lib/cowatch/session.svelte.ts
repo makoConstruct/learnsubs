@@ -5,6 +5,7 @@ import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, lag, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
 import type { Learnsub } from '../render/learnsub';
+import { isMediaRecovering } from '../render/media-recovery';
 import type { EmbeddedSubtitle } from '../subs/embedded';
 import { recallFilm, rememberFilm } from '../saveas';
 import { META, Swarm, type Signal } from './swarm';
@@ -523,7 +524,7 @@ export class Session {
 	/** A play, pause, seek or speed change made on this peer's player. */
 	private input(kind: 'play' | 'pause' | 'seek' | 'rate') {
 		const r = this.playback(), v = this.video;
-		if (!r || !v) return;
+		if (!r || !v || v.readyState < 1 || v.error || isMediaRecovering(v)) return;
 		if (!this.canControl) {
 			this.flash('You haven’t been given control of the player.');
 			return this.reconcile(true);
@@ -587,7 +588,7 @@ export class Session {
 	/** Bring the video in line with the room. `refused`: undo an input this peer may not make. */
 	private reconcile(refused = false) {
 		const v = this.video, r = this.playback();
-		if (!v || !r || !this.film || v.readyState < 1) return;
+		if (!v || !r || !this.film || v.readyState < 1 || v.error || isMediaRecovering(v)) return;
 		const now = this.now(), dur = v.duration || Infinity;
 		if (v.playbackRate !== r.rate) { this.ours.rate = r.rate; v.playbackRate = r.rate; }
 		if (r.epoch !== this.epoch) {
@@ -623,7 +624,7 @@ export class Session {
 			const stopAt = f.stopAt;
 			this.stopTimer = setTimeout(() => {
 				const s = this.playback();
-				if (this.video === v && s?.paused && s.pos === stopAt) { this.setPlaying(false); this.seekTo(stopAt); }
+				if (this.video === v && !v.error && !isMediaRecovering(v) && s?.paused && s.pos === stopAt) { this.setPlaying(false); this.seekTo(stopAt); }
 			}, Math.max(0, ((stopAt - v.currentTime) / r.rate) * 1000));
 		}
 		this.report();

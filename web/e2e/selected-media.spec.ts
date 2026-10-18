@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
 
+// Proprietary HEVC decoding is available in installed Chrome, but not bundled Chromium.
+test.use({ channel: process.env.LEARNSUBS_TEST_BROWSER });
+
 let directory: string;
 let server: ViteDevServer;
 let base: string;
@@ -13,7 +16,7 @@ const fixtures: Record<string, string> = {};
 test.beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), 'learnsubs-selected-media-'));
 	writeFileSync(join(directory, 'tsconfig.json'), '{}');
-	for (const codec of ['aac', 'libopus', 'ac3', 'eac3']) {
+	for (const codec of ['aac', 'libopus', 'ac3', 'eac3', 'hevc']) {
 		const fixture = join(directory, `${codec}-two-tones.mkv`);
 		fixtures[codec] = fixture;
 		// Frame colour and audio frequency both change at 40 s, exposing timestamp/seek drift.
@@ -25,8 +28,10 @@ test.beforeAll(async () => {
 			'-f', 'lavfi', '-i', 'sine=frequency=1320:sample_rate=48000:duration=40',
 			'-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v];[3:a][4:a]concat=n=2:v=0:a=1[a]',
 			'-map', '[v]', '-map', '2:a', '-map', '[a]',
-			'-c:v', 'libx264', '-preset', 'veryfast', '-g', '30', '-bf', '3', '-pix_fmt', 'yuv420p',
-			'-c:a:0', 'aac', '-c:a:1', codec, '-b:a', '160k', '-ac', '2',
+			'-c:v', codec === 'hevc' ? 'libx265' : 'libx264', '-preset', 'veryfast', '-g', '30', '-bf', '3',
+			'-pix_fmt', codec === 'hevc' ? 'yuv420p10le' : 'yuv420p',
+			...(codec === 'hevc' ? ['-x265-params', 'log-level=error:pools=1:frame-threads=1:open-gop=1:scenecut=0'] : []),
+			'-c:a:0', 'aac', '-c:a:1', codec === 'hevc' ? 'aac' : codec, '-b:a', '160k', '-ac', '2',
 			'-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=jpn', fixture]);
 	}
 	server = await createServer({ configFile: false, root: resolve('.'),
@@ -41,7 +46,7 @@ test.afterAll(async () => {
 	rmSync(directory, { recursive: true, force: true });
 });
 
-for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'libopus'], ['blob', 'ac3'], ['url', 'eac3']] as const) {
+for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'libopus'], ['blob', 'ac3'], ['url', 'eac3'], ['url', 'hevc']] as const) {
 	test(`plays actual selected ${codec} audio from ${sourceKind}, seeks and keeps native controls`, async ({ page }) => {
 		const fixture = fixtures[codec];
 		test.setTimeout(60_000);
@@ -63,10 +68,13 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 				body: sourceBytes.subarray(start, end + 1) });
 		});
 		await page.goto(`${base}selected-media-test`);
+		if (codec === 'hevc') test.skip(!await page.evaluate(() => MediaSource.isTypeSupported('video/mp4; codecs="hvc1.2.4.L120.B0, mp4a.40.2"')), 'Browser has no HEVC decoder');
 		await page.locator('input').setInputFiles(fixture);
 		const result = await page.evaluate(async (kind) => {
 			const path = '/src/lib/render/selected-media.ts';
 			const { selectMedia } = await import(/* @vite-ignore */ path);
+			const recoveryPath = '/src/lib/render/media-recovery.ts';
+			const { isMediaRecovering } = await import(/* @vite-ignore */ recoveryPath);
 			const mediaPath = '/node_modules/.vite/deps/mediabunny.js';
 			// Use the same dependency identity as the Vite-served implementation.
 			const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ mediaPath);
@@ -76,6 +84,7 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 			const chosen = tracks.find((track: { languageCode: string }) => ['ja', 'jpn'].includes(track.languageCode));
 			const defaultTrack = tracks[0].number;
 			const selected = chosen.number;
+			const hevc = (await input.getPrimaryVideoTrack()).codec === 'hevc';
 			input.dispose();
 			const video = document.querySelector('video')!;
 			const failures: string[] = [];
@@ -134,7 +143,7 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 			await wait(() => video.currentTime > 40.3);
 			const seekTone = await tone();
 			const seekPixel = pixel();
-			const oldBufferRemoved = video.buffered.start(0) > 25;
+			const oldBufferRemoved = video.buffered.start(0) > (kind === 'blob' ? 7 : 25);
 			video.playbackRate = 1.5;
 			const from = video.currentTime;
 			const started = performance.now();
@@ -151,6 +160,20 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 			await video.play();
 			const backwardTone = await tone();
 			const backwardPixel = pixel();
+			const seekCommands: number[] = [];
+			let atEnd = 0;
+			if (hevc) {
+				// A room can bind after playback starts: it must see the user's seek once,
+				// and never the subsequent internal restoration seeks.
+				video.addEventListener('seeking', () => {
+					if (video.readyState >= 1 && !video.error && !isMediaRecovering(video)) seekCommands.push(video.currentTime);
+				});
+				video.currentTime = initialDuration;
+				await wait(() => !video.seeking && video.readyState >= 2 && video.currentTime > initialDuration - 0.1);
+				atEnd = video.currentTime;
+				video.currentTime = 10;
+				await wait(() => !video.seeking && video.readyState >= 2 && Math.abs(video.currentTime - 10) < 0.1);
+			}
 			cleanup();
 			cleanup();
 			const cleared = !video.getAttribute('src') && video.paused;
@@ -165,7 +188,7 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 			return { selected, defaultTrack, initialDuration, initialTone, initialPixel, initialBuffered,
 				seekTone, seekPixel, oldBufferRemoved, observedRate, paused, pausedAfterSeek,
 				backwardTone, backwardPixel, cleared, defaultTone, failures, firstSegment,
-				crossSegmentTone, beforeTransitionTone, beforeTransitionPixel, ended };
+				crossSegmentTone, beforeTransitionTone, beforeTransitionPixel, ended, seekCommands, atEnd };
 		}, sourceKind);
 		expect(result.selected).not.toBe(result.defaultTrack);
 		expect(result.initialDuration).toBeGreaterThan(79.9);
@@ -183,7 +206,7 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 		expect(result.initialPixel[0]).toBeGreaterThan(200);
 		expect(result.seekPixel[2]).toBeGreaterThan(200);
 		expect(result.backwardPixel[0]).toBeGreaterThan(200);
-		expect(result.initialBuffered).toBeLessThan(25);
+		expect(result.initialBuffered).toBeLessThan(sourceKind === 'blob' ? 65 : 25);
 		expect(result.oldBufferRemoved).toBe(true);
 		expect(result.observedRate).toBeGreaterThan(1.3);
 		expect(result.observedRate).toBeLessThan(1.7);
@@ -193,13 +216,19 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 		writeFileSync(remuxed, Buffer.from(result.firstSegment));
 		const streams = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', remuxed], { encoding: 'utf8' })).streams;
 		expect(streams).toHaveLength(2);
-		expect(streams.find((stream: { codec_type: string }) => stream.codec_type === 'video').codec_name).toBe('h264');
+		expect(streams.find((stream: { codec_type: string }) => stream.codec_type === 'video').codec_name).toBe(codec === 'hevc' ? 'hevc' : 'h264');
 		const emittedAudio = streams.find((stream: { codec_type: string }) => stream.codec_type === 'audio');
 		expect(emittedAudio.channels).toBe(2);
 		expect(Number(emittedAudio.sample_rate)).toBe(48_000);
 		if (['ac3', 'eac3'].includes(codec)) expect(['aac', 'opus', codec]).toContain(emittedAudio.codec_name);
 		expect(result.failures).toEqual([]);
 		expect(errors).toEqual([]);
+		if (codec === 'hevc') {
+			expect(result.atEnd).toBeCloseTo(result.initialDuration, 1);
+			expect(result.seekCommands).toHaveLength(2);
+			expect(result.seekCommands[0]).toBeCloseTo(result.initialDuration, 1);
+			expect(result.seekCommands[1]).toBeCloseTo(10, 1);
+		}
 		if (sourceKind === 'url') expect(ranges.length).toBeGreaterThan(0);
 	});
 }
@@ -350,4 +379,203 @@ test('aborting AC3 initialization closes the active decoder and does not append 
 	expect(result.callbacks).toBe(0);
 	expect(result.cleared).toBe(true);
 	expect(errors).toEqual([]);
+});
+
+for (const [playing, pauseDuringResume] of [[false, false], [true, false], [true, true]]) {
+	test(`recovers a real decoder failure while ${playing ? 'playing' : 'paused'}${pauseDuringResume ? ' with resume cancelled' : ''} and bounds repeated failures`, async ({ page }) => {
+		await page.route('**/selected-media-test', route => route.fulfill({ contentType: 'text/html', body: '<input type="file"><video muted></video>' }));
+		await page.goto(`${base}selected-media-test`);
+		await page.locator('input').setInputFiles(fixtures.aac);
+		const result = await page.evaluate(async ({ playing, pauseDuringResume }) => {
+			const path = '/src/lib/render/selected-media.ts';
+			const { selectMedia } = await import(/* @vite-ignore */ path);
+			const recoveryPath = '/src/lib/render/media-recovery.ts';
+			const { isMediaRecovering } = await import(/* @vite-ignore */ recoveryPath);
+			const modulePath = '/node_modules/.vite/deps/mediabunny.js';
+			const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ modulePath);
+			const file = document.querySelector('input')!.files![0];
+			const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+			const track = (await input.getAudioTracks())[1].number;
+			input.dispose();
+			const video = document.querySelector('video')!;
+			let media: MediaSource, buffer: SourceBuffer;
+			const add = MediaSource.prototype.addSourceBuffer;
+			MediaSource.prototype.addSourceBuffer = function (mime) {
+				media = this;
+				buffer = add.call(this, mime);
+				return buffer;
+			};
+			const failures: string[] = [];
+			const wait = async (condition: () => boolean) => {
+				const deadline = performance.now() + 5000;
+				while (!condition()) {
+					if (performance.now() > deadline) throw new Error(`Recovery timed out: ${failures}, time=${video.currentTime}`);
+					await new Promise(resolve => setTimeout(resolve, 10));
+				}
+			};
+			const cleanup = await selectMedia(video, file, track, { onError: (e: Error) => failures.push(e.message) });
+			video.currentTime = 20;
+			await wait(() => !video.seeking && video.readyState >= 2);
+			const rateChanged = new Promise(resolve => video.addEventListener('ratechange', resolve, { once: true }));
+			video.playbackRate = 1.5;
+			await rateChanged;
+			video.volume = 0.4;
+			if (playing) await video.play();
+			if (pauseDuringResume) {
+				const play = video.play.bind(video);
+				video.play = () => {
+					const result = play();
+					video.pause(); // User cancels the pending automatic resume.
+					return result;
+				};
+			}
+			const positions: number[] = [];
+			const roomInputs: string[] = [];
+			for (const type of ['play', 'pause', 'seeking', 'ratechange']) video.addEventListener(type, () => {
+				if (video.readyState >= 1 && !video.error && !isMediaRecovering(video)) roomInputs.push(type);
+			});
+			for (let attempt = 0; attempt < 2; attempt++) {
+				await wait(() => media.readyState === 'open' && !buffer.updating);
+				const previous = video.src;
+				media!.endOfStream('decode');
+				await wait(() => video.src !== previous && video.readyState >= 2 && !video.seeking && video.currentTime >= 20);
+				await wait(() => video.paused === (!playing || pauseDuringResume));
+				positions.push(video.currentTime);
+			}
+			const state = { paused: video.paused, rate: video.playbackRate, volume: video.volume, muted: video.muted };
+			await wait(() => media.readyState === 'open' && !buffer.updating);
+			media!.endOfStream('decode');
+			await wait(() => failures.length > 0);
+			cleanup();
+			MediaSource.prototype.addSourceBuffer = add;
+			return { state, positions, failures, roomInputs, cleared: !video.getAttribute('src') };
+		}, { playing, pauseDuringResume });
+		expect(result.positions).toHaveLength(2);
+		for (const position of result.positions) expect(position).toBeGreaterThanOrEqual(20);
+		expect(result.state).toEqual({ paused: !playing || pauseDuringResume, rate: 1.5, volume: 0.4, muted: true });
+		expect(result.failures).toHaveLength(1);
+		// A real user pause may be delivered after recovery ends; restoration itself must
+		// never publish play, seek or rate commands, nor duplicate that pause.
+		if (pauseDuringResume) {
+			expect(result.roomInputs.every(type => type === 'pause')).toBe(true);
+			expect(result.roomInputs.length).toBeLessThanOrEqual(1);
+		} else expect(result.roomInputs).toEqual([]);
+		expect(result.cleared).toBe(true);
+	});
+}
+
+test('prebuffers local video while paused and retains nearby backward seeks', async ({ page }) => {
+	await page.route('**/selected-media-test', route => route.fulfill({ contentType: 'text/html', body: '<input type="file"><video></video>' }));
+	await page.goto(`${base}selected-media-test`);
+	await page.locator('input').setInputFiles(fixtures.aac);
+	const result = await page.evaluate(async () => {
+		const path = '/src/lib/render/selected-media.ts';
+		const { selectMedia } = await import(/* @vite-ignore */ path);
+		const modulePath = '/node_modules/.vite/deps/mediabunny.js';
+		const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ modulePath);
+		const file = document.querySelector('input')!.files![0];
+		const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+		const track = (await input.getAudioTracks())[1].number;
+		input.dispose();
+		const video = document.querySelector('video')!;
+		const stop = await selectMedia(video, file, track);
+		const deadline = performance.now() + 5000;
+		while ((!video.buffered.length || video.buffered.end(video.buffered.length - 1) < 50) && performance.now() < deadline) {
+			await new Promise(resolve => setTimeout(resolve, 25));
+		}
+		const ahead = video.buffered.length ? video.buffered.end(video.buffered.length - 1) : 0;
+		video.currentTime = 40;
+		await new Promise(resolve => setTimeout(resolve, 500));
+		const retained = Array.from({ length: video.buffered.length }, (_, i) => [video.buffered.start(i), video.buffered.end(i)])
+			.some(([start, end]) => start <= 15 && end >= 40);
+		const paused = video.paused;
+		stop();
+		return { ahead, retained, paused };
+	});
+	expect(result.ahead).toBeGreaterThanOrEqual(50);
+	expect(result.retained).toBe(true);
+	expect(result.paused).toBe(true);
+});
+
+test('refills the nearby buffer after quota pressure discards distant prebuffering', async ({ page }) => {
+	await page.route('**/selected-media-test', route => route.fulfill({ contentType: 'text/html', body: '<input type="file"><video></video>' }));
+	await page.goto(`${base}selected-media-test`);
+	await page.locator('input').setInputFiles(fixtures.aac);
+	const result = await page.evaluate(async () => {
+		const path = '/src/lib/render/selected-media.ts';
+		const { selectMedia } = await import(/* @vite-ignore */ path);
+		const modulePath = '/node_modules/.vite/deps/mediabunny.js';
+		const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ modulePath);
+		const file = document.querySelector('input')!.files![0];
+		const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+		const track = (await input.getAudioTracks())[1].number;
+		input.dispose();
+		const video = document.querySelector('video')!;
+		let appends = 0;
+		const append = SourceBuffer.prototype.appendBuffer;
+		SourceBuffer.prototype.appendBuffer = function (data) {
+			if (++appends === 8) throw new DOMException('Injected full buffer', 'QuotaExceededError');
+			return append.call(this, data);
+		};
+		const failures: string[] = [];
+		const stop = await selectMedia(video, file, track, { onError: (e: Error) => failures.push(e.message) });
+		const wait = async (condition: () => boolean) => {
+			const deadline = performance.now() + 3000;
+			while (!condition() && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+		};
+		await wait(() => appends >= 9);
+		video.currentTime = 8;
+		const nearbyEnd = () => {
+			for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= 8 && video.buffered.end(i) > 8) return video.buffered.end(i);
+			return 0;
+		};
+		await wait(() => nearbyEnd() >= 19);
+		const end = nearbyEnd();
+		stop();
+		SourceBuffer.prototype.appendBuffer = append;
+		return { end, failures };
+	});
+	expect(result.failures).toEqual([]);
+	expect(result.end).toBeGreaterThanOrEqual(19);
+});
+
+test('seeks repeatedly in an optional local episode with selected Japanese audio', async ({ page }) => {
+	test.setTimeout(60_000);
+	const fixture = process.env.LEARNSUBS_TEST_MEDIA;
+	test.skip(!fixture, 'Set LEARNSUBS_TEST_MEDIA to exercise a local problem file');
+	await page.route('**/selected-media-test', route => route.fulfill({ contentType: 'text/html', body: '<input type="file"><video muted></video>' }));
+	await page.goto(`${base}selected-media-test`);
+	await page.locator('input').setInputFiles(fixture!);
+	const failures = await page.evaluate(async (path) => {
+		const { selectMedia } = await import(/* @vite-ignore */ path);
+		const modulePath = '/node_modules/.vite/deps/mediabunny.js';
+		const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ modulePath);
+		const file = document.querySelector('input')!.files![0];
+		const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+		const tracks = await input.getAudioTracks();
+		const track = tracks.find((t: { languageCode: string }) => ['ja', 'jpn'].includes(t.languageCode)) ?? tracks[1];
+		input.dispose();
+		const video = document.querySelector('video')!;
+		const failures: string[] = [];
+		video.addEventListener('error', () => failures.push(video.error?.message ?? 'Media error'));
+		const stop = await selectMedia(video, file, track.number, { onError: (e: Error) => failures.push(e.message) });
+		const duration = video.duration;
+		for (const position of [5, duration * 0.7, 15, duration * 0.9, 32, duration * 0.55, 3, 85, 15, 105, 32, 70, 3]) {
+			video.currentTime = position;
+			const deadline = performance.now() + 5000;
+			while (video.seeking || video.readyState < 2) {
+				if (failures.length || performance.now() > deadline) throw new Error(`Seek to ${position} failed: ${failures}, time=${video.currentTime}, ready=${video.readyState}, buffered=${JSON.stringify(Array.from({ length: video.buffered.length }, (_, i) => [video.buffered.start(i), video.buffered.end(i)]))}`);
+				await new Promise(resolve => setTimeout(resolve, 10));
+			}
+			await video.play();
+			while (video.currentTime < position + 0.25) {
+				if (failures.length || performance.now() > deadline) throw new Error(`Playback after ${position} failed: ${failures}`);
+				await new Promise(resolve => setTimeout(resolve, 10));
+			}
+			video.pause();
+		}
+		stop();
+		return failures;
+	}, '/src/lib/render/selected-media.ts');
+	expect(failures).toEqual([]);
 });

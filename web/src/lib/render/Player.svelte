@@ -301,7 +301,7 @@
 			<div class="picture">
 				<!-- svelte-ignore a11y_media_has_caption: the animated captions are the overlay -->
 				<video bind:this={video} src={selectedAudio == null ? url : undefined} playsinline preload="auto" onloadedmetadata={onLoaded} ondurationchange={onLoaded}
-					onerror={() => error = `This browser can't play ${name}. Try an MP4 with H.264 video and AAC audio.`}
+					onerror={() => { if (selectedAudio == null) error = `This browser can't play ${name}. Try an MP4 with H.264 video and AAC audio.`; }}
 					ontimeupdate={updateTime} onseeking={onSeeking} onended={() => loopRange && restartLoop()}></video>
 				{#if plain}
 					<div class="plain-subtitles">{#if subtitlesVisible}{#each subtitleTrack?.cues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) ?? [] as cue}<div>{cue.text}</div>{/each}{/if}</div>
