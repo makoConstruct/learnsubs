@@ -1,8 +1,9 @@
 # Compatible-copy validation, 2026-10-18
 
-Automatic reuse is **disabled**. `AUTOMATIC_REUSE_VALIDATED = false` is a code gate, not an environment toggle.
-Matching machinery is implemented and tested, but these measurements do not establish that sampled audio protects
-word-level alignment across arbitrary editions. The original file remains usable and other copies can create their own version.
+Compatible-copy reuse is **enabled** (`AUTOMATIC_REUSE_VALIDATED = true`) following the supplied real-media tests
+and the user's acceptance of ~124 ms timing granularity. It requires a configured `LIBRARY_KEY_SECRET` and registered
+reference audio. These measurements do not establish that sampled audio detects every edit across arbitrary editions.
+The original file remains usable and nonmatching copies can create their own version.
 
 ## Implementation and measurements
 
@@ -39,13 +40,13 @@ at each end and requiring at least 120 comparisons. Tied best lags and insuffici
 changing lags are incompatible. A later candidate needs a negative player offset:
 `subtitleTime = mediaTime - lag * 1365 / 11025`. No speed or edit correction is attempted.
 The agreed timing granularity is approximately 123.81 ms; finer alignment is not required for this version.
-Edits between sampled windows remain unobserved, and the reuse gate remains closed.
+Edits between sampled windows remain unobserved.
 
 Two pre-existing browser-extracted Opus samples had a consistent roughly 990 ms offset from their source MKV.
 Their extraction origin was not established, so they were excluded as positive matching examples. Do not use
 an output merely because it has the same nominal duration as its source.
 
-## Evidence required before enabling reuse
+## Additional validation opportunities
 
 Expand to multiple independent Japanese and French films/episodes, remuxes and container-compensated codec
 re-encodes, reordered audio tracks, wrong dubs, commentary, cuts, same-duration edits, offsets, drift and local speed
@@ -53,8 +54,8 @@ changes. Use the agreed ~124 ms timing tolerance, measure false acceptance at th
 supported browser decoder. Sampling alone cannot
 certify all unseen edits; ambiguous evidence must continue to return `unverified`.
 
-Convex integration tests separately exercise disabled behavior, failed registration cleanup, original-key verification,
-private/public projections, and (with a test-only mocked gate) candidate-key wrapping and selected-track persistence.
+Convex integration tests exercise missing-configuration behavior, failed registration cleanup, original-key verification,
+private/public projections, candidate-key wrapping and selected-track persistence using the actual enabled path.
 Those synthetic tests establish data-flow correctness, not production media-match precision.
 
 Creation browser tests mount the actual route with provider/codec boundaries stubbed: confirmation is required,
@@ -88,4 +89,4 @@ them to subtitle display, word highlighting, navigation and looping; switching t
 correction. Downloaded timings and co-watch metadata retain the active correction, including manual adjustment,
 without rewriting canonical timestamps. Browser regression tests exercise this entire route and real player with
 generated media and stubbed server boundaries. Unit tests cover both ±40-step boundaries, inconsistent/tied lags,
-insufficient overlap, persistence and legacy data. No environment flag enables automatic reuse.
+insufficient overlap, persistence and legacy data. Reuse still requires the library key and registered reference evidence.

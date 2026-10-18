@@ -32,6 +32,7 @@ jobs:
         with:
           filters: |
             web:
+              - '.github/workflows/deploy.yml'
               - 'web/src/**'
               - 'web/convex/**'
               - 'web/static/**'
@@ -62,7 +63,37 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - name: install media test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
       - run: npm test
+        env:
+          # Unit tests use convex-test; SvelteKit still requires a URL at startup.
+          # The production build gets its real URL from `convex deploy --cmd-url-env-var-name`.
+          PUBLIC_CONVEX_URL: http://127.0.0.1:3210
+      - name: ensure library reuse key
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          import { execFileSync } from 'node:child_process';
+          import { randomBytes } from 'node:crypto';
+          try {
+            const key = execFileSync('npx', ['convex', 'env', 'get', 'LIBRARY_KEY_SECRET', '--prod'],
+              { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+            if (key && !/^[a-f0-9]{64}$/.test(key)) throw new Error('Invalid existing library key');
+            if (!key) {
+              execFileSync('npx', ['convex', 'env', 'set', 'LIBRARY_KEY_SECRET', randomBytes(32).toString('hex'), '--prod'],
+                { stdio: ['ignore', 'pipe', 'pipe'] });
+              console.log('Created the production library key.');
+            } else console.log('Preserved the existing production library key.');
+          } catch {
+            // Never print child-process errors: they may include the generated key in command arguments.
+            console.error('Could not configure the library key. Check Convex access and existing key format.');
+            process.exitCode = 1;
+          }
+          JS
       - run: npm run deploy
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}

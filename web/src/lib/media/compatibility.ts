@@ -10,9 +10,9 @@ export type Compatibility =
 	| { status: 'compatible'; reason: string; subtitleOffsetSeconds: number }
 	| { status: 'incompatible' | 'unverified'; reason: string };
 
-// Sampling cannot certify unobserved edits. This gate must stay closed until real-media validation
-// establishes discrimination of word-timing errors; an environment flag cannot bypass it.
-export const AUTOMATIC_REUSE_VALIDATED = false;
+// Enabled after the supplied real-media checks and acceptance of ~124 ms timing granularity.
+// Sampling still cannot certify edits between the sampled windows.
+export const AUTOMATIC_REUSE_VALIDATED = true;
 export const STREAM_EPSILON = 0.25;
 export const HASH_SECONDS = 1365 / 11025; // Chromaprint preset_test2 cadence
 const MAX_LAG = Math.floor(5 / HASH_SECONDS);

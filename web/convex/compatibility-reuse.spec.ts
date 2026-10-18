@@ -4,10 +4,6 @@ import schema from './schema';
 import { api, internal } from './_generated/api';
 import { unwrapKey } from '../src/lib/media/key-envelope';
 
-// Exercise the future enabled path without introducing a runtime switch around the validation gate.
-vi.mock('../src/lib/media/compatibility', async importOriginal => ({
-	...await importOriginal<typeof import('../src/lib/media/compatibility')>(), AUTOMATIC_REUSE_VALIDATED: true
-}));
 vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn() } }));
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
@@ -28,6 +24,11 @@ async function archive() {
 	await t.finishAllScheduledFunctions(vi.runAllTimers);
 	return { t, entryId: (await t.query(api.jobs.get, { jobId }))!.entryId! };
 }
+
+it('offers reuse when the library key is configured', async () => {
+	const t = convexTest(schema, modules);
+	expect(await t.query(api.compatibility.status, {})).toEqual({ retention: true, automaticReuse: true });
+});
 
 it('wraps the original unlock key for a matching copy and retains that copy’s selected track', async () => {
 	const { t, entryId } = await archive();

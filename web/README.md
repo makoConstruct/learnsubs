@@ -50,15 +50,19 @@ search and resolution. Without it, creation offers an explicit unresolved fallba
 The separate `LIBRARY_KEY_SECRET` enables private reference/key registration. Without it, exact-file creation and
 playback work as before, with no retained server key envelope.
 
+The GitHub web deployment initializes `LIBRARY_KEY_SECRET` with a random 32-byte key if it is absent, and preserves
+an existing valid key. Invalid existing values stop deployment rather than being replaced. The key is never printed
+in CI logs. CI also installs FFmpeg for media tests and supplies a test-only Convex URL; the production URL still comes
+from `convex deploy`.
+
 `/listings` supports shareable search/filter URLs and pages; `/library/<workId>` groups versions and available episodes.
 Use `/console` with `CONSOLE_KEY` to resolve old entries or correct identity. No bulk migration is required.
 TMDB attribution is displayed wherever provider results/metadata are shown.
 
-**Automatic compatible-file reuse remains disabled** by `AUTOMATIC_REUSE_VALIDATED` in
-`src/lib/media/compatibility.ts`, regardless of environment configuration. The candidate search, bounded worker,
-private reference registration, assessment and wrapped-key playback paths are implemented. They may be enabled only
-after the validation described in [the benchmark record](../docs/library-validation.md), with stronger alignment
-checks if needed. Registration failure is nonfatal: the user's new learnsub can still be created for the exact file.
+**Compatible-file reuse is enabled** when `LIBRARY_KEY_SECRET` is configured. Entries with registered reference
+audio offer “Check this copy”; a successful match opens the existing learnsub using the candidate file's wrapped key.
+Original-file owners can register older entries from the player. See [the benchmark record](../docs/library-validation.md)
+for the real-media results. Registration failure is nonfatal: a new learnsub can still be created for the exact file.
 
 The matcher accepts a constant audio shift within ±40 fingerprint steps (~4.95 seconds), at ~124 ms granularity,
 only when all sampled windows agree. It retains the file's selected audio track and playback correction. The player
