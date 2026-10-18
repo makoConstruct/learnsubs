@@ -79,18 +79,25 @@ jobs:
           node --input-type=module <<'JS'
           import { execFileSync } from 'node:child_process';
           import { randomBytes } from 'node:crypto';
+          let stage = 'read', key = '', generated = '';
           try {
-            const key = execFileSync('npx', ['convex', 'env', 'get', 'LIBRARY_KEY_SECRET', '--prod'],
+            key = execFileSync('npx', ['convex', 'env', 'get', 'LIBRARY_KEY_SECRET', '--prod'],
               { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+            stage = 'validate';
             if (key && !/^[a-f0-9]{64}$/.test(key)) throw new Error('Invalid existing library key');
             if (!key) {
-              execFileSync('npx', ['convex', 'env', 'set', 'LIBRARY_KEY_SECRET', randomBytes(32).toString('hex'), '--prod'],
+              stage = 'create';
+              generated = randomBytes(32).toString('hex');
+              execFileSync('npx', ['convex', 'env', 'set', 'LIBRARY_KEY_SECRET', generated, '--prod'],
                 { stdio: ['ignore', 'pipe', 'pipe'] });
               console.log('Created the production library key.');
             } else console.log('Preserved the existing production library key.');
-          } catch {
-            // Never print child-process errors: they may include the generated key in command arguments.
-            console.error('Could not configure the library key. Check Convex access and existing key format.');
+          } catch (error) {
+            // Child-process messages may contain command arguments. Redact all known keys before logging.
+            let detail = String(error.stderr || error.message);
+            for (const secret of [key, generated, process.env.CONVEX_DEPLOY_KEY].filter(Boolean)) detail = detail.replaceAll(secret, '[redacted]');
+            detail = detail.replace(/[a-f0-9]{64}/gi, '[redacted]');
+            console.error(`Library key ${stage} failed: ${detail}`);
             process.exitCode = 1;
           }
           JS
