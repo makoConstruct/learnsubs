@@ -1,0 +1,21 @@
+{
+  "format": "learnsub-timings",
+  "version": 2,
+  "lang": "fr",
+  "audioTrack": 7,
+  "source": { "cues": [[1000, 2000, "6a0bc954"]], "texts": ["Bonjour"] },
+  "translations": {
+    "english": {
+      "cues": [[1000, 2000, "eb8e6687"]],
+      "texts": ["Hello there"],
+      "provenance": "provided",
+      "units": [{ "start": 1, "end": 2, "src": [[0, [0, 7], 1, 2]], "en": [[0, [0, 5]], [0, [6, 11]]], "influence": [[0.2], [0.2]] }]
+    },
+    "gloss": {
+      "cues": [[1000, 2000, "14471b2f"]],
+      "texts": ["Good day"],
+      "provenance": "generated",
+      "units": [{ "start": 1, "end": 2, "src": [[0, [0, 7], 1, 2]], "en": [[0, [0, 4]], [0, [5, 8]]], "influence": [[0.8], [0.8]] }]
+    }
+  }
+}

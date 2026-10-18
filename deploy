@@ -11,14 +11,13 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT=$PWD
-SITE=https://learnsubs.dreamshrine.org
 
 # keep in sync with the paths filters in .github/workflows/deploy.yml
 sources() {
 	case $1 in
-	web) echo .github/workflows/deploy.yml web/src web/convex web/static themes/default.json \
-		web/package.json web/package-lock.json web/wrangler.jsonc web/vite.config.ts web/tsconfig.json ;;
-	pipeline) echo learnsubs ;;
+	web) echo .github/workflows/deploy.yml deploy web/src web/convex web/scripts web/static themes/default.json \
+		web/package.json web/package-lock.json web/wrangler.jsonc web/vite.config.ts web/tsconfig*.json learnsubs/timings.py ;;
+	pipeline) echo .github/workflows/deploy.yml deploy learnsubs pyproject.toml uv.lock web/src/lib/learnsub web/scripts ;;
 	esac
 }
 # committed-but-unpushed, uncommitted, or untracked changes to a target's sources
@@ -37,29 +36,12 @@ if [[ ${1:-} == --status ]]; then
 	echo "origin/main has everything; CI deploys it"; exit 0
 fi
 
-set -a; source "$ROOT/env"; set +a
-
-deploy_web() {
-	(cd web && npm test)
-	(cd web && CLOUDFLARE_API_TOKEN=$CLOUDFLARE_ALL_SECRET_TOKEN npm run deploy)
-	# the Worker should now serve exactly the build we just made
-	if ! curl -fsS "$SITE/?deploycheck=$RANDOM" | cmp -s - web/build/index.html; then
-		echo "deploy: $SITE does not serve the new build/index.html yet" >&2; return 1
-	fi
-	echo "deploy: web live at $SITE"
-}
-deploy_pipeline() {
-	uv run modal deploy -m learnsubs.serve
-}
-
 case ${1:-} in
-all) todo=("${TARGETS[@]}") ;;
-web | pipeline) todo=("$1") ;;
+all | web | pipeline) target=$1 ;;
 *) sed -n '2,10p' "$0"; exit 2 ;;
 esac
 
-for t in "${todo[@]}"; do
-	echo "== deploying $t"
-	"deploy_$t"
-done
-echo "deploy: done (${todo[*]})"
+set -a; source "$ROOT/env"; set +a
+export PUBLIC_CONVEX_URL=${PUBLIC_CONVEX_URL:-https://usable-guineapig-437.convex.cloud}
+export CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN:-${CLOUDFLARE_ALL_SECRET_TOKEN:-}}
+(cd web && npm test && npm run check && npm run deploy -- "$target")

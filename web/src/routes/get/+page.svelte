@@ -7,6 +7,7 @@
 	import type { Id } from '../../../convex/_generated/dataModel';
 	import IdentityPicker from '#lib/library/IdentityPicker.svelte';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
+	import { CURRENT_VERSION } from '#lib/learnsub/versions.ts';
 	import { probeMedia } from '#lib/media/probe.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import DropZone from '#lib/DropZone.svelte';
@@ -50,7 +51,7 @@
 	let audioTrack = $state(0);
 	let srcSubs: SubSource = $state({ kind: 'none' });
 	let enSubs: SubSource = $state({ kind: 'none' });
-	let wantGloss = $state(false); // a gloss in place of the English subtitles
+	let wantGloss = $state(false); // a separate gloss alongside any English subtitles
 	let error = $state('');
 	let making = $state(false);
 	let extract: StageRow = $state({ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 1, unit: '', state: 'active' });
@@ -131,7 +132,8 @@
 		const selectedLang = lang;
 		const selectedTitle = selectedWork.title;
 		const workId = selectedWork.workId, durationMinutes = minutes;
-		const sources = { src: srcSubs, en: gloss ? { kind: 'none' as const } : enSubs };
+		const sources = { src: srcSubs, en: enSubs };
+		const generateGloss = gloss;
 		operation?.abort(); const active = operation = new AbortController();
 		error = '';
 		if (open.data && !open.data.jobs) return void (error = 'Making learnsubs is switched off for now.');
@@ -151,7 +153,7 @@
 			rememberKey(fp, key); // for the job page, when it's opened again without the video
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
-				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, workId
+				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, workId, generateGloss, formatVersion: CURRENT_VERSION
 			});
 			if (active.signal.aborted) return;
 			if (compatibility.data?.retention) {
@@ -288,7 +290,7 @@
 		<span class="dt">Gloss</span>
 		<span class="dd">
 			<label><input type="checkbox" checked={gloss} disabled={enSubs.kind === 'none'} onchange={(e) => (wantGloss = e.currentTarget.checked)} />
-				Generate gloss subtitles: a very direct translation of the {LANGS[lang].name} lines{enSubs.kind === 'none' ? '' : ', in place of the English subtitles'}</label>
+				Generate gloss subtitles: a very direct translation of the {LANGS[lang].name} lines{enSubs.kind === 'none' ? '' : ', alongside the English subtitles'}</label>
 			{#if enSubs.kind === 'none'}
 				<span class="caution small"><i aria-hidden="true">!</i> No English subtitles have been provided, so we must generate a gloss.</span>
 			{/if}
@@ -310,7 +312,7 @@
 				<h2>What will be sent</h2>
 				<p>The {LANGS[lang].name} audio and the text of the subtitle tracks go to the archive's servers so the words can be timed and paired. The video itself stays on your computer.</p>
 					<p>When the job finishes, the audio and subtitle files sent are deleted. The learnsub is kept encrypted, including its timings and subtitle text.</p>
-					{#if compatibility.data?.retention}<p>We also keep a protected copy of its key and compact audio fingerprints so compatible copies can be supported. The fingerprints contain no playable audio.</p>{:else}<p>Its key comes from your video file and is deleted from our servers when the job ends. Keep this copy to open the learnsub again.</p>{/if}
+					<p>We keep a protected copy of its key for library upgrades.{#if compatibility.data?.retention} We also keep compact audio fingerprints to support compatible copies; these contain no playable audio.{/if}</p>
 			</div>
 			<div class="actions" style="margin-top:20px">
 				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork}>Make the learnsub <span class="arr">→</span></button>

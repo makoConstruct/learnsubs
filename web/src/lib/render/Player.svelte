@@ -15,6 +15,7 @@
 	import '@videojs/html/ui/hotkey';
 	import type { VideoPlayerElement } from '@videojs/html/video';
 	import { DEFAULT_THEME, type Learnsub, type Theme } from './learnsub';
+	import type { TranslationKind } from '../learnsub/versions';
 	import { plan } from './plan';
 	import { currentCue, mediaRange, backwardTime, forwardTime, type CueRange } from './playback';
 	import { fullscreenActivity } from './fullscreenActivity';
@@ -82,8 +83,11 @@
 	});
 	const safeOffset = $derived(Number.isFinite(offset) ? offset! : 0);
 	let th = $derived({ ...theme, show_src: showSrc, show_furigana: readings.furigana, show_romaji: readings.romaji });
-	let hasReadings = $derived(learnsub?.units.some((u) => u.src_words.some((w) => w.kana)) ?? false);
-	let blocks = $derived(plan(learnsub?.units ?? [], th));
+	let selectedTranslation = $state<TranslationKind>('english');
+	$effect(() => { selectedTranslation = learnsub?.translations.english ? 'english' : 'gloss'; });
+	const selectedUnits = $derived(learnsub?.translations[selectedTranslation] ?? []);
+	let hasReadings = $derived(selectedUnits.some((u) => u.src_words.some((w) => w.kana)));
+	let blocks = $derived(plan(selectedUnits, th));
 	// These are the renderer's complete display intervals, not speech/word or raw cue timings.
 	let frames = $derived(plain ? (subtitleTrack?.cues ?? []).map((c) => ({ start: c.start / 1000, end: c.end / 1000 })) : blocks.map((b) => ({ start: b.t0, end: b.t1 })));
 	let selected = $derived(currentCue(frames, time));
@@ -389,6 +393,9 @@
 </video-player>
 {#if error}<p class="error small" role="alert">{error}</p>{/if}
 <div class="player-bar">
+	{#if learnsub?.translations.english && learnsub.translations.gloss}
+		<label>Translation <select bind:value={selectedTranslation}><option value="english">English</option><option value="gloss">Gloss</option></select></label>
+	{/if}
 	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> Spoken words</label>{/if}
 	{#if !plain && lang === 'ja'}<Readings missing={!hasReadings} />{/if}
 	<label>{plain ? 'Timing offset' : 'File sync'} <input type="number" step="0.05" bind:value={offset} /> s</label>

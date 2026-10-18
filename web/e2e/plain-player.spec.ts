@@ -157,7 +157,8 @@ test('legacy learnsubs use their spoken language and allow manual audio correcti
 	expect(download.suggestedFilename()).toBe('dual.timings.json');
 	const path = await download.path();
 	const exported = JSON.parse(readFileSync(path!, 'utf8'));
-	expect(exported).toEqual({ ...timings, audioTrack: 2, subtitleOffsetSeconds: 0 });
+	expect(exported).toMatchObject({ version: 2, audioTrack: 2, subtitleOffsetSeconds: 0,
+		source: { texts: timings.texts.src }, translations: { english: { texts: timings.texts.en, units: timings.units } } });
 	// The saved portable JSON can be opened again without processing the film.
 	await page.goto(`${base()}/watch`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);

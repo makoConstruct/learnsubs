@@ -1,13 +1,15 @@
 """The selected original audio track survives export and the sealed archive copy.
 
 Run without the ML pipeline dependencies:
-    uv run --no-project --with pysubs2 --with cryptography python -m unittest discover -s tests
+    uv run --no-project --with pysubs2 --with cryptography python -m unittest discover -s tests -p test_timings.py
 """
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from learnsubs import timings as contract
 from learnsubs.sealed import seal, unseal
 from learnsubs.text import clean_en
 from learnsubs.timings import export
@@ -39,11 +41,42 @@ class AudioTrackTimingsTest(unittest.TestCase):
                     )
                     self.assertEqual(misses, [])
                     self.assertEqual(timings["audioTrack"], audio_track)
-                    self.assertEqual("texts" in timings, with_text)
+                    self.assertEqual("texts" in timings["source"], with_text)
+                    self.assertEqual("texts" in timings["translations"]["english"], with_text)
                     key = "12" * 32
                     opened = unseal(seal(timings, key), key)
                     self.assertEqual(opened, timings)
                     self.assertEqual(opened["audioTrack"], audio_track)
+
+    def test_current_export_preserves_text_readings_and_influence(self) -> None:
+        self.units[0]["src_words"][0].update(kana="bonjour", romaji="bonjour")
+        timings, misses = export(self.directory, self.lang, self.units, {"0": [[0.75]]}, with_text=True)
+        self.assertEqual(misses, [])
+        self.assertEqual(timings["version"], 2)
+        self.assertEqual(timings["source"]["texts"], ["Bonjour"])
+        self.assertNotIn("tracks", timings)
+        english = timings["translations"]["english"]
+        self.assertEqual(english["texts"], ["Hello"])
+        self.assertEqual(english["provenance"], "provided")
+        self.assertEqual(english["units"], [{
+            "start": 1, "end": 2, "src": [[0, [0, 7], 1, 2]],
+            "en": [[0, [0, 5]]], "influence": [[0.75]], "read": [["bonjour", "bonjour"]],
+        }])
+
+    def test_generated_gloss_is_a_separate_translation(self) -> None:
+        timings, misses = export(self.directory, self.lang, self.units, {"0": [[1]]},
+                                  with_text=True, translation="gloss")
+        self.assertEqual(misses, [])
+        self.assertEqual(set(timings["translations"]), {"gloss"})
+        self.assertEqual(timings["translations"]["gloss"]["provenance"], "generated")
+        self.assertEqual(timings["translations"]["gloss"]["texts"], ["Hello"])
+
+    def test_export_counts_astral_characters_as_single_codepoints(self) -> None:
+        (self.directory / "src.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\n😀日本語\n")
+        self.units[0]["src_words"][0]["surface"] = "日本語"
+        timings, misses = export(self.directory, self.lang, self.units, {}, with_text=True)
+        self.assertEqual(misses, [])
+        self.assertEqual(timings["translations"]["english"]["units"][0]["src"][0][1], [1, 4])
 
     def test_older_callers_do_not_get_invented_audio_metadata(self) -> None:
         for with_text in (False, True):
@@ -53,6 +86,66 @@ class AudioTrackTimingsTest(unittest.TestCase):
                 )
                 self.assertEqual(misses, [])
                 self.assertNotIn("audioTrack", timings)
+
+
+class ValidationTest(unittest.TestCase):
+    def fixture(self):
+        return json.loads((Path(__file__).parent / "fixtures" / "learnsub-v2.json").read_text())
+
+    def test_accepts_shared_fixture_and_missing_legacy_text(self):
+        data = self.fixture()
+        contract.validate_v2(data)
+        del data["source"]["texts"]
+        data["translations"]["gloss"]["units"][0]["src"][0][1] = []
+        contract.validate_v2(data)
+
+    def test_rejects_malformed_contract(self):
+        cases = [
+            ("translations", {}), ("version", 3), ("audioTrack", -1),
+            ("subtitleOffsetSeconds", float("inf")),
+            ("source.texts", []), ("source.cues", [[1000, float("nan"), "crc"]]),
+            ("translations.gloss.units.0.influence", [[0.5, 0.5], [0.5, 0.5]]),
+            ("translations.gloss.units.0.influence", [[float("nan")], [0.5]]),
+            ("translations.gloss.units.0.influence", [[1.1], [0.5]]),
+            ("translations.gloss.units.0.src.0.0", 1),
+            ("translations.gloss.units.0.src.0.1", [0, 8]),
+            ("translations.gloss.units.0.src.0.2", float("inf")),
+            ("translations.gloss.units.0.read", [["bonjour", "bonjour"], ["extra", "extra"]]),
+        ]
+        for path, invalid in cases:
+            with self.subTest(path=path, invalid=invalid):
+                data = self.fixture()
+                cursor = data
+                parts = path.split(".")
+                for part in parts[:-1]:
+                    cursor = cursor[int(part)] if isinstance(cursor, list) else cursor[part]
+                key = int(parts[-1]) if isinstance(cursor, list) else parts[-1]
+                cursor[key] = invalid
+                with self.assertRaises(ValueError):
+                    contract.validate_v2(data)
+
+    def test_legacy_writer_preserves_metadata_and_readings(self):
+        data = self.fixture()
+        data["subtitleOffsetSeconds"] = -1.2
+        data["translations"]["english"]["units"][0]["read"] = [["bonjour", "bonjour"]]
+        old = contract.legacy_v1(data)
+        self.assertEqual(old["version"], 1)
+        self.assertEqual(old["audioTrack"], 7)
+        self.assertEqual(old["subtitleOffsetSeconds"], -1.2)
+        self.assertEqual(old["units"][0]["read"], [["bonjour", "bonjour"]])
+        self.assertEqual(old["texts"], {"src": ["Bonjour"], "en": ["Hello there"]})
+        self.assertEqual(set(data["translations"]), {"english", "gloss"})
+
+    def test_astral_unicode_uses_codepoint_spans(self):
+        data = self.fixture()
+        data["source"]["texts"] = ["😀日本語"]
+        for track in data["translations"].values():
+            track["units"][0]["src"][0][1] = [1, 4]
+        contract.validate_v2(data)
+        self.assertEqual(contract.rebuild("😀日本語", [1, 4]), "日本語")
+        data["translations"]["gloss"]["units"][0]["src"][0][1] = [1, 5]
+        with self.assertRaises(ValueError):
+            contract.validate_v2(data)
 
 
 if __name__ == "__main__":

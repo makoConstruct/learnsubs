@@ -28,7 +28,8 @@ export const open = query({
 	args: {},
 	handler: async (ctx) => {
 		const s = await getSettings(ctx.db);
-		return { jobs: !s.lockAll, transcribe: !s.lockAll && !s.lockTranscribe };
+		const paused = !!await ctx.db.query('releaseLocks').first();
+		return { jobs: !s.lockAll && !paused, transcribe: !s.lockAll && !s.lockTranscribe && !paused };
 	}
 });
 

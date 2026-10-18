@@ -9,7 +9,8 @@
 	import { learnsubAss, videoSubs } from '#lib/render/build.ts';
 	import { DEFAULT_THEME } from '#lib/render/learnsub.ts';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
-	import { isTimings, rebuild, type Timings } from '#lib/render/timings.ts';
+	import { hasTexts, withTexts, rebuild, type Timings } from '#lib/render/timings.ts';
+	import { CURRENT_VERSION, defaultTranslation, upgradeTimings, type TranslationKind } from '#lib/learnsub/versions.ts';
 	import { loadLearnsub, seal } from '#lib/sealed.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { parseSubtitles } from '#lib/subs/parse.ts';
@@ -73,15 +74,15 @@
 			try {
 				// Asked for once, not subscribed to: signed URLs change on every query run.
 				if (entryId) {
-					const url = await client.query(api.entries.timingsUrl, { id: entryId });
+					const url = await client.query(api.entries.timingsUrl, { id: entryId, version: CURRENT_VERSION })
+						?? await client.query(api.entries.timingsUrl, { id: entryId, version: 1 });
 					if (!url) throw new Error('this entry has no timings');
-					timings = await loadLearnsub(url, key);
+					timings = await loadLearnsub(url, key, { generated: entry.data?.generated, audioTrack: j?.audioTrack });
 					return;
 				}
 				const urls = await client.query(api.jobs.outputUrls, { jobId });
 				if (!urls?.timings) throw new Error('this job has no timings');
-				const t = await (await fetch(urls.timings)).json();
-				if (!isTimings(t)) throw new Error('not a timings file');
+				const t = upgradeTimings(await (await fetch(urls.timings)).json(), { generated: j?.generated, audioTrack: j?.audioTrack });
 				if (urls.src_srt)
 					transcript = [{ name: 'transcript.srt', cues: parseSubtitles(await (await fetch(urls.src_srt)).text(), 'transcript.srt') }];
 				timings = t;
@@ -95,16 +96,21 @@
 		if (!fp || subs.length) return;
 		recallSubs(fp).then((kept) => kept?.length && !subs.length && (subs = kept));
 	});
+	let selection = $state<TranslationKind>('english');
+	$effect(() => { if (timings) selection = defaultTranslation(timings); });
+	const exportSelection = $derived(timings && !timings.translations[selection] ? defaultTranslation(timings) : selection);
 	const built = $derived(
-		timings ? learnsubAss(timings, [...subs, ...transcript], { ...DEFAULT_THEME, show_furigana: readings.furigana, show_romaji: readings.romaji }) : null
+		timings ? learnsubAss(timings, [...subs, ...transcript], { ...DEFAULT_THEME, show_furigana: readings.furigana, show_romaji: readings.romaji }, exportSelection) : null
 	);
-	const hasReadings = $derived(!!timings?.units.some((u) => u.read));
+	const hasReadings = $derived(!!timings?.translations[exportSelection]?.units.some((u) => u.read));
 	const ready = $derived(built && built.match.src.found > 0 && built.match.en.found > 0 ? built : null);
+	const archiveTimings = $derived(timings && withTexts(timings, [...subs, ...transcript].map(s => s.cues)));
+	const missingTexts = $derived(!!archiveTimings && !hasTexts(archiveTimings));
 
 	// What's missing from this browser (the key, or the subtitles) is read from the video when it's still open to us.
 	let scannedFor: File | FileSystemFileHandle | null = null;
 	$effect(() => {
-		if (!(needKey || (timings && !ready)) || reading) return;
+		if (!(needKey || (timings && (!ready || missingTexts))) || reading) return;
 		const from = picked.file && picked.file.name === j?.fileName ? picked.file : video;
 		if (!from || scannedFor === from) return;
 		scannedFor = from;
@@ -135,23 +141,30 @@
 	// A job from before sealing, with everything here: seal it into an entry.
 	let archiving = false;
 	$effect(() => {
-		if (!unarchived || !ready || !key || !timings || archiving) return;
+		if (!unarchived || !ready || !key || !archiveTimings || archiving) return;
+		const complete = archiveTimings;
+		if (!hasTexts(complete)) {
+			loadError = 'Recover the missing subtitle text from the original video or subtitle files before adding this learnsub to the archive.';
+			return;
+		}
 		archiving = true;
-		const t = timings, k = key;
+		loadError = '';
+		const k = key;
 		(async () => {
 			try {
-				const { learnsub, texts } = rebuild(t, [...subs, ...transcript].map((s) => s.cues));
+				const { learnsub } = rebuild(complete);
+				const translation = complete.translations[defaultTranslation(complete)]!;
 				const { url } = await client.mutation(api.jobs.archiveUploadUrl, { jobId });
-				const res = await fetch(url, { method: 'PUT', body: await seal({ ...t, texts }, k) });
+				const res = await fetch(url, { method: 'PUT', body: await seal(complete, k) });
 				if (!res.ok) throw new Error(`upload failed: ${res.status}`);
-				await client.mutation(api.jobs.archive, {
-					jobId,
+				await client.action(api.jobs.archiveProtected, {
+					jobId, key: k,
 					entry: {
 						edition: j!.fileName,
-						srcCues: t.tracks.src.cues.length,
-						enCues: t.tracks.en.cues.length,
+						srcCues: complete.source.cues.length,
+						enCues: translation.cues.length,
 						words: learnsub.units.reduce((a, u) => a + u.src_words.length, 0),
-						units: t.units.length
+						units: translation.units.length
 					}
 				});
 			} catch (err) {
@@ -165,7 +178,7 @@
 	}
 	function saveTimings() {
 		if (!timings || !j) return;
-		const data = { ...timings, ...(timings.audioTrack === undefined && j.audioTrack !== undefined && { audioTrack: j.audioTrack }) };
+		const data = { ...withTexts(timings, [...subs, ...transcript].map(s => s.cues)), ...(timings.audioTrack === undefined && j.audioTrack !== undefined && { audioTrack: j.audioTrack }) };
 		const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
 		save(url, `${baseName(j.fileName)}.timings.json`).finally(() => URL.revokeObjectURL(url));
 	}
@@ -196,7 +209,13 @@
 		<div class="actions">
 			<a class="btn" href={entry.data ? `/watch?entry=${entry.data.no}` : `/watch?job=${jobId}`}>Watch it <span class="arr">→</span></a>
 			<DownloadMenu subtitles={ready ? saveLearnsub : undefined} backup={timings ? saveTimings : undefined}
-				showReadings={timings?.lang === 'ja'} missingReadings={!hasReadings} />
+				showReadings={timings?.lang === 'ja'} missingReadings={!hasReadings}>
+				{#snippet exportOptions()}
+					{#if timings?.translations.english && timings.translations.gloss}
+						<label>Translation <select bind:value={selection}><option value="english">English</option><option value="gloss">Gloss</option></select></label>
+					{/if}
+				{/snippet}
+			</DownloadMenu>
 		</div>
 		{#if reading}
 			<p class="status measure"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> Reading the subtitles in your video…</p>
@@ -207,7 +226,7 @@
 					<span>{j.fileName}: the learnsub is locked with a key only this file gives</span>
 				</DropZone>
 			</section>
-		{:else if timings && !ready}
+		{:else if timings && (!ready || missingTexts)}
 			<section class="measure" style="margin-top:20px">
 				<DropZone accept="video/*,.mkv,.mp4,.webm,.srt,.ass,.ssa,.vtt" multiple onfiles={chooseFiles}>
 					<b>Choose the video, or its subtitle files</b>

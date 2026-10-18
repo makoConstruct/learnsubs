@@ -87,3 +87,19 @@ test('failed optional reference extraction still creates the exact-file learnsub
 	expect(calls.some((c: any) => c.name === 'jobs:start')).toBe(true);
 	expect(calls.some((c: any) => c.name === 'jobs:cancelUpload')).toBe(false);
 });
+
+
+test('additional gloss keeps supplied English and forwards the generation choice', async ({ page }) => {
+ await page.evaluate(()=>{(window as any).failReference=true;});
+ const inputs=page.locator('input[type=file][accept=".srt,.ass,.ssa,.vtt"]');
+ await inputs.nth(1).setInputFiles({name:'english.srt',mimeType:'text/plain',buffer:Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nHello\n')});
+ const gloss=page.getByRole('checkbox',{name:/Generate gloss subtitles/});
+ await expect(gloss).not.toBeChecked(); await gloss.check();
+ await expect(page.getByText(/alongside the English subtitles/)).toBeVisible();
+ await page.getByRole('button',{name:'Confirm film',exact:true}).click();
+ await page.getByRole('button',{name:'Make the learnsub'}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).destination)).toBe('/job/fixture-job');
+ const calls=await page.evaluate(()=>(window as any).calls);
+ expect(calls.find((c:any)=>c.name==='jobs:create').args).toMatchObject({generateGloss:true,formatVersion:2});
+ expect(calls.some((c:any)=>c.name==='jobs:uploadUrl' && c.args.role==='en_subs')).toBe(true);
+});

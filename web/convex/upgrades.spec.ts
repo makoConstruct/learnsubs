@@ -1,0 +1,72 @@
+import { describe, expect, it, vi } from 'vitest';
+import { convexTest } from 'convex-test';
+import schema from './schema';
+import { api, internal } from './_generated/api';
+import { wrapKey } from '../src/lib/media/key-envelope';
+vi.mock('./r2', () => ({ r2: { getUrl: async (key:string) => `https://objects/${key}`, generateUploadUrl: async (key:string) => ({ key, url:`https://upload/${key}` }) } }));
+const modules = { './_generated/server.js': () => import('./_generated/server'), './upgrades.ts': () => import('./upgrades'), './entries.ts': () => import('./entries'), './settings.ts': () => import('./settings'), './jobs.ts': () => import('./jobs') };
+const entry = { no:1, title:'Film', lang:'ja' as const, edition:'copy', minutes:1, srcCues:1, enCues:1, words:2, units:1, timingsKey:'original.json', search:'Film' };
+const digest = 'a'.repeat(64);
+describe('permanent archive revisions', () => {
+ it('previews protected entries without reserving uploads or changing records', async()=>{
+  const t=convexTest(schema,modules),entryId=await t.run(ctx=>ctx.db.insert('entries',{...entry,sealed:true}));
+  const key='b'.repeat(64),secret='c'.repeat(64),context=`entry:${entryId}`;
+  vi.stubEnv('LIBRARY_KEY_SECRET',secret);
+  try {
+   const wrappedKey=await wrapKey(key,secret,context);
+   await t.run(ctx=>ctx.db.insert('entryKeys',{entryId,wrappedKey,context}));
+   expect(await t.action(internal.upgrades.inspect,{entryId,version:2})).toMatchObject({key,sealed:true,sourceKey:entry.timingsKey});
+   expect(await t.run(ctx=>ctx.db.query('upgradeAttempts').collect())).toEqual([]);
+   expect(await t.run(ctx=>ctx.db.query('entryRevisions').collect())).toEqual([]);
+   expect(await t.run(ctx=>ctx.db.get(entryId))).toMatchObject(entry);
+  } finally { vi.unstubAllEnvs(); }
+ });
+ it('preserves the old client URL, publishes once, and supports retry', async () => {
+  const t = convexTest(schema, modules), entryId = await t.run(ctx => ctx.db.insert('entries', entry));
+  expect((await t.query(internal.upgrades.inventory, {version:2})).entries[0]).toMatchObject({ready:false,version:1});
+  const p = await t.action(internal.upgrades.prepare, {entryId,version:2});
+  expect(p).toMatchObject({sourceKey:'original.json',sourceVersion:1,sealed:false});
+  expect(p.key).toBeUndefined();
+  const args = { entryId,version:2,sourceKey:p.sourceKey,outputKey:p.outputKey,sha256:digest };
+  await t.mutation(internal.upgrades.commit,args); await t.mutation(internal.upgrades.commit,args);
+  await expect(t.mutation(internal.upgrades.commit,{...args,sha256:'b'.repeat(64)})).rejects.toThrow(/different revision/);
+  expect(await t.query(api.entries.timingsUrl,{id:entryId})).toBe('https://objects/original.json');
+  expect(await t.query(api.entries.timingsUrl,{id:entryId,version:2})).toBe(`https://objects/${p.outputKey}`);
+  expect(await t.run(ctx=>ctx.db.query('entryRevisions').collect())).toHaveLength(2);
+  expect((await t.query(internal.upgrades.inventory,{version:2})).entries[0].ready).toBe(true);
+ });
+ it('rejects forged outputs, stale source, and missing sealed keys', async()=>{
+  const t=convexTest(schema,modules), entryId=await t.run(ctx=>ctx.db.insert('entries',entry));
+  await expect(t.mutation(internal.upgrades.commit,{entryId,version:2,sourceKey:entry.timingsKey,outputKey:'forged',sha256:digest})).rejects.toThrow(/prepared/);
+  const p=await t.action(internal.upgrades.prepare,{entryId,version:2});
+  await t.run(ctx=>ctx.db.patch(entryId,{timingsKey:'changed'}));
+  await expect(t.mutation(internal.upgrades.commit,{entryId,version:2,sourceKey:p.sourceKey,outputKey:p.outputKey,sha256:digest})).rejects.toThrow(/changed/);
+  await t.run(ctx=>ctx.db.patch(entryId,{sealed:true}));
+  await expect(t.action(internal.upgrades.prepare,{entryId,version:2})).rejects.toThrow(/key/);
+ });
+ it('owns its release pause without changing manual settings',async()=>{
+  const t=convexTest(schema,modules);
+  await t.mutation(internal.upgrades.beginRelease,{version:2,owner:'deploy-a'});
+  expect(await t.query(api.settings.open,{})).toEqual({jobs:false,transcribe:false});
+  await expect(t.mutation(internal.upgrades.beginRelease,{version:2,owner:'deploy-b'})).rejects.toThrow(/another/);
+  await expect(t.mutation(internal.upgrades.endRelease,{owner:'deploy-b'})).rejects.toThrow(/another/);
+  await t.run(ctx=>ctx.db.insert('settings',{lockAll:true,lockTranscribe:false,notifyOnUse:false,milestoneAt:[]}));
+  await t.mutation(internal.upgrades.endRelease,{owner:'deploy-a'});
+  expect(await t.query(api.settings.open,{})).toEqual({jobs:false,transcribe:false});
+ });
+ it('activates the client gate only after a successful release and rejects old uploads',async()=>{
+  const t=convexTest(schema,modules),input={fp:'fp',size:10,fileName:'a.mkv',lang:'ja' as const,title:'Film',minutes:1,audioTrack:0,key:'a'.repeat(64)};
+  const old=await t.mutation(api.jobs.create,input);
+  await t.run(ctx=>ctx.db.patch(old,{inputs:[{role:'audio',key:'audio'}]}));
+  await t.mutation(internal.upgrades.beginRelease,{version:2,owner:'failed'});
+  await t.mutation(internal.upgrades.endRelease,{owner:'failed'});
+  expect((await t.query(internal.upgrades.releaseStatus,{})).minimumClientVersion).toBe(1);
+  await t.mutation(internal.upgrades.beginRelease,{version:2,owner:'success'});
+  await t.mutation(internal.upgrades.endRelease,{owner:'success',activate:true});
+  expect((await t.query(internal.upgrades.releaseStatus,{})).minimumClientVersion).toBe(2);
+  await expect(t.mutation(api.jobs.create,input)).rejects.toThrow(/Reload/);
+  await expect(t.mutation(api.jobs.start,{jobId:old})).rejects.toThrow(/Reload/);
+  const current=await t.mutation(api.jobs.create,{...input,formatVersion:2});
+  expect(await t.query(api.jobs.get,{jobId:current})).toMatchObject({formatVersion:2});
+ });
+});

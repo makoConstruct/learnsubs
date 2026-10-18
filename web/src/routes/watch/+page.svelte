@@ -7,12 +7,13 @@
 	import DropZone from '#lib/DropZone.svelte';
 	import Player from '#lib/render/Player.svelte';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
-	import { isTimings, rebuild, type Timings } from '#lib/render/timings.ts';
+	import { hasTexts, withTexts, rebuild, type Timings } from '#lib/render/timings.ts';
 	import { parseSubtitles, type SubCue } from '#lib/subs/parse.ts';
 	import { videoSubs } from '#lib/render/build.ts';
 	import { picked } from '#lib/picked.svelte.ts';
 	import { baseName, openVideo, recallSubs, recallVideo, rememberSubs, rememberVideo, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
+	import { CURRENT_VERSION, upgradeTimings } from '#lib/learnsub/versions.ts';
 	import { loadLearnsub } from '#lib/sealed.ts';
 	import { unwrapKey } from '#lib/media/key-envelope.ts';
 	import { probeMedia } from '#lib/media/probe.ts';
@@ -49,7 +50,7 @@
 	let timings = $state<Timings | null>(null);
 	let subs: { name: string; cues: SubCue[] }[] = $state(picked.subs.slice()); // read when the job was made
 	let error = $state('');
-	const built = $derived(timings && (timings.texts || subs.length) ? rebuild(timings, subs.map((s) => s.cues)) : null);
+	const built = $derived(timings && (hasTexts(timings) || subs.length) ? rebuild(timings, subs.map((s) => s.cues)) : null);
 	const ready = $derived(built && (built.match.src.found > 0 || built.match.en.found > 0) ? built : null);
 	const fail = (what: string, err: unknown) => (error = `${what}: ${err instanceof Error ? err.message : err}`);
 	const plain = $derived(no === null && !jobId && !timings);
@@ -105,9 +106,10 @@
 				const access = fp ? await client.query(api.compatibility.fileAccess, { entryId: e._id, fp }) : null;
 				if (access?.wrappedKey && key) key = await unwrapKey(access.wrappedKey, key, `file:${e._id}:${fp}`);
 				// Asked for once, not subscribed to: the signed URL changes on every query run.
-				const url = await client.query(api.entries.timingsUrl, { id: e._id });
+				const url = await client.query(api.entries.timingsUrl, { id: e._id, version: CURRENT_VERSION })
+					?? await client.query(api.entries.timingsUrl, { id: e._id, version: 1 });
 				if (!url) throw new Error('this entry has no timings');
-				const t = await loadLearnsub(url, key);
+				const t = await loadLearnsub(url, key, { generated: e.generated, audioTrack: e.audioTrack });
 				if (!cancelled) {
 					timings = { ...t, ...(access?.audioTrack !== undefined && { audioTrack: access.audioTrack }),
 						subtitleOffsetSeconds: access?.subtitleOffsetSeconds ?? 0 };
@@ -143,8 +145,7 @@
 			try {
 				const urls = await client.query(api.jobs.outputUrls, { jobId: id });
 				if (!urls?.timings) throw new Error('this job has no result');
-				const t = await (await fetch(urls.timings)).json();
-				if (!isTimings(t)) throw new Error('not a timings file');
+				const t = upgradeTimings(await (await fetch(urls.timings)).json(), { generated: job.data?.generated, audioTrack: job.data?.audioTrack });
 				timings = t;
 				if (urls.src_srt) {
 					const text = await (await fetch(urls.src_srt)).text();
@@ -206,7 +207,7 @@
 	const own = $derived(subs.filter((s) => s.name !== 'transcript.srt'));
 	$effect(() => {
 		const f = picked.file;
-		if (!f || !timings || timings.texts || own.length || scanned === f || !/\.(mkv|webm)$/i.test(f.name)) return;
+		if (!f || !timings || hasTexts(timings) || own.length || scanned === f || !/\.(mkv|webm)$/i.test(f.name)) return;
 		scanned = f;
 		reading = true;
 		(async () => {
@@ -232,8 +233,7 @@
 	}
 	async function chooseTimings(f: File) {
 		try {
-			const t = JSON.parse(await f.text());
-			if (!isTimings(t)) throw new Error('not a learnsub timings file (out/<name>.timings.json)');
+			const t = upgradeTimings(JSON.parse(await f.text()));
 			timings = t;
 			error = '';
 		} catch (err) {
@@ -241,7 +241,7 @@
 		}
 	}
 	async function chooseSubs(fs: File[]) {
-		const chosen = await Promise.all(fs.slice(0, 2).map(async (f) => ({ name: f.name, cues: parseSubtitles(await f.text(), f.name) })));
+		const chosen = await Promise.all(fs.slice(0, 3).map(async (f) => ({ name: f.name, cues: parseSubtitles(await f.text(), f.name) })));
 		chosenSubs = true;
 		subs = chosen;
 		if (picked.fp) rememberSubs(picked.fp, chosen);
@@ -251,7 +251,7 @@
 		if (!timings) return;
 		const savedOffset = (selectedAudio ?? undefined) === timings.audioTrack && Number.isFinite(timings.subtitleOffsetSeconds)
 			? timings.subtitleOffsetSeconds : 0;
-		const data = { ...timings, ...(player ? player.subtitleTiming() :
+		const data = { ...withTexts(timings, subs.map(s => s.cues)), ...(player ? player.subtitleTiming() :
 			{ ...(selectedAudio !== null && selectedAudio !== undefined && { audioTrack: selectedAudio }), subtitleOffsetSeconds: savedOffset }) };
 		const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
 		try { await saveAs(url, `${baseName(picked.file?.name ?? 'learnsub')}.timings.json`, picked.handle); }
@@ -303,7 +303,7 @@
 
 {#if picked.file && probed === picked.file && (ready || plain)}
 	{#if ready}
-		<p class="dim mono small">{picked.file.name} · spoken cues {pct(ready.match.src)} · English cues {pct(ready.match.en)}</p>
+		<p class="dim mono small">{picked.file.name} · spoken cues {pct(ready.match.src)} · translation cues {pct(ready.match.en)}</p>
 	{/if}
 		<div class="source-options">
 			{#if audio.length}<label>Audio <select aria-label="Audio track" value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{trackLabel(track)} · {track.codec} · {track.channels} ch{!track.supported ? ' · unsupported' : ''}</option>{/each}</select></label>{/if}
@@ -352,10 +352,10 @@
 
 		{#if reading}
 			<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> Reading the subtitles in your video…</p>
-		{:else if timings && !timings.texts}
+		{:else if timings && !hasTexts(timings)}
 			<DropZone accept=".srt,.ass,.ssa,.vtt" multiple onfiles={chooseSubs}>
 				<b>Choose your subtitle files</b>
-				<span>the {timings?.lang === 'fr' ? 'French' : 'Japanese'} and the English track, .srt, .ass or .vtt, both at once{subs.length ? '. The ones in your video don’t match this learnsub' : ''}</span>
+				<span>the {timings?.lang === 'fr' ? 'French' : 'Japanese'} and its translation tracks, .srt, .ass or .vtt{subs.length ? '. The ones in your video don’t match this learnsub' : ''}</span>
 			</DropZone>
 			{#if built && !ready}
 				<p class="error">None of the cues in {subs.map((s) => s.name).join(' and ')} match this learnsub. They need to be the subtitles it was made from.</p>

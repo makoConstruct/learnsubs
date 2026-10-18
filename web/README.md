@@ -54,8 +54,8 @@ npx convex env set --prod LIBRARY_KEY_SECRET
 
 Use a random 32-byte value for `LIBRARY_KEY_SECRET` (for example generate one with `openssl rand -hex 32`), store it
 securely, and keep it stable: replacing it makes existing retained key envelopes unreadable. The command prompts for
-the value. Use a separate stable key on the development backend. `LIBRARY_KEY_SECRET` enables private reference/key registration. Without it, exact-file creation and
-playback work as before, with no retained server key envelope.
+the value. Use a separate stable key on the development backend. `LIBRARY_KEY_SECRET` enables private reference/key registration and is required for new v2 jobs.
+The protected file key is retained independently of audio fingerprint registration, so every new archive can be migrated.
 
 The GitHub web deployment initializes `LIBRARY_KEY_SECRET` with a random 32-byte key if it is absent, and preserves
 an existing valid key. Invalid existing values stop deployment rather than being replaced. The key is never printed
@@ -63,7 +63,7 @@ in CI logs. CI also installs FFmpeg for media tests and supplies a test-only Con
 from `convex deploy`.
 
 `/listings` supports shareable title/kind/language search/filter URLs and pages; `/library/<workId>` groups versions and available episodes.
-Use `/console` with `CONSOLE_KEY` to resolve old entries or correct identity. No bulk migration is required.
+Use `/console` with `CONSOLE_KEY` to resolve old entries or correct identity. No identity migration is required.
 
 **Compatible-file reuse is enabled** when `LIBRARY_KEY_SECRET` is configured. Entries with registered reference
 audio offer “Check this copy”; a successful match opens the existing learnsub using the candidate file's wrapped key.
@@ -87,6 +87,59 @@ npx tsc --noEmit -p convex/tsconfig.json
 npm run build
 npx playwright test e2e/identity-picker.spec.ts e2e/library-ui.spec.ts e2e/library-creation.spec.ts e2e/library-fingerprint.spec.ts e2e/selected-media.spec.ts --workers=1
 ```
+
+## Learnsub versions and library upgrades
+
+New jobs write **v2**. Ordinary English and generated gloss are separate translations, each with its own word
+pairing and influence data against shared source cues. Gloss remains optional. When both exist, the player defaults
+to English and offers an English/Gloss selector. ASS exports use the selected translation and current timing offset;
+JSON backups preserve both translations.
+
+Browser load boundaries automatically run permanent, free adjacent migrations before the player sees a file.
+Old JSON backups still open; unknown future versions fail clearly. A v1 archive whose job records generated English
+is migrated to Gloss. Without that provenance, it stays English with unknown origin. Migration never calls a model,
+aligns audio, or invents missing subtitle text. Word spans use Unicode codepoints in both Python and JavaScript.
+
+Run maintenance from `web/` with `PUBLIC_CONVEX_URL` and that deployment's `CONVEX_DEPLOY_KEY` in the environment
+(never browser variables or command-line keys):
+
+```sh
+npm run library:upgrade -- --help
+npm run library:upgrade                         # read-only inventory and validation
+npm run library:upgrade -- --apply --require-current
+npm run library:upgrade -- --apply --entry 42    # retry one entry
+```
+
+Concurrency defaults to two (`--concurrency 1` through `16`). `--require-current` exits nonzero for pending or
+blocked entries. Rerunning is safe: current entries are skipped. Output reports entry numbers and actionable failures,
+not file keys or signed URLs. Encrypted files keep their original file key and LSE1 envelope. Each upgrade writes a
+new immutable object, validates it, and publishes with a source check; prior objects/revisions remain retained.
+Interrupted uploads may leave unreferenced objects but do not replace the published revision.
+
+An old sealed entry without a retained key blocks the release. Its original-file owner can open the movie and
+register the entry from the player, which preserves a protected key; then rerun the command. Restore the original
+`LIBRARY_KEY_SECRET` from backup if existing envelopes cannot be opened. Never rotate it as a repair. Missing embedded
+subtitle text needs recovery from the original subtitles before bulk conversion; the command will not guess.
+
+CI and `../deploy` use the same ordered release runner: deploy additive backend/build, preview, pause job starts,
+drain active generation, apply all free upgrades, deploy pipeline then frontend, verify the served build, and resume.
+Any blocked archive prevents publication. Ordinary releases skip already-current archives. The first versioned
+release deploys both targets even when only one was requested, so all deployment credentials must be configured.
+Old v1 revisions remain available to cached clients. After successful frontend verification, new jobs require a
+current client; old tabs get a reload message. A narrow v1 pipeline writer keeps the old site operational if frontend
+publication fails before activation. The player itself contains no legacy-format rendering branches.
+
+The owned release pause is removed in `finally` on ordinary failures and handled termination signals; CI also runs
+an always-run cleanup step. If the runner is killed outright or loses backend
+access, check that the old release is no longer running and remove only its printed pause owner:
+
+```sh
+npm run library:upgrade -- --end-release release-OWNER-FROM-LOG
+```
+
+This leaves the manual site lock unchanged. Do not use `--activate` for recovery; a normal successful rerun activates
+the new client version after verification. Future format changes must retain earlier migration functions and fixtures,
+add an adjacent free migration (or explicitly mark paid regeneration as blocked), and update both writer and validator.
 
 ## Cowatch connectivity and diagnostics
 

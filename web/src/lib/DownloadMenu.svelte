@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import Readings from './Readings.svelte';
 
-	let { subtitles, backup, showReadings = false, missingReadings = false }: {
+	let { subtitles, backup, showReadings = false, missingReadings = false, exportOptions }: {
 		subtitles?: () => void; backup?: () => void; showReadings?: boolean; missingReadings?: boolean;
+		exportOptions?: Snippet;
 	} = $props();
 	let open = $state(false);
 	let root: HTMLDetailsElement;
@@ -23,6 +24,7 @@
 	<summary class="btn alt">Download <span aria-hidden="true">▾</span></summary>
 	<div class="choices" bind:this={choices} style:left="{left}px">
 		<div class="ass-export">
+			{@render exportOptions?.()}
 			{#if showReadings}
 				<div class="readings"><span class="dim small">Include in .ass:</span> <Readings missing={missingReadings} /></div>
 			{/if}

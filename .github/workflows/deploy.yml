@@ -1,7 +1,5 @@
-# Deploy to prod on every push to main. Each target only deploys when its sources changed
-# (the same file sets as `sources()` in ./deploy; keep the two in sync).
-#
-# Repo secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, CONVEX_DEPLOY_KEY (prod), MODAL_TOKEN_ID, MODAL_TOKEN_SECRET
+# Keep source filters in sync with ./deploy. Releases are ordered, never parallel:
+# additive backend -> drain -> free archive upgrades -> pipeline -> web -> verification.
 name: deploy
 
 on:
@@ -33,28 +31,37 @@ jobs:
           filters: |
             web:
               - '.github/workflows/deploy.yml'
+              - 'deploy'
               - 'web/src/**'
               - 'web/convex/**'
+              - 'web/scripts/**'
               - 'web/static/**'
               - 'themes/default.json'
               - 'web/package.json'
               - 'web/package-lock.json'
               - 'web/wrangler.jsonc'
               - 'web/vite.config.ts'
-              - 'web/tsconfig.json'
+              - 'web/tsconfig*.json'
+              - 'learnsubs/timings.py'
             pipeline:
+              - '.github/workflows/deploy.yml'
+              - 'deploy'
               - 'learnsubs/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'web/src/lib/learnsub/**'
+              - 'web/scripts/**'
 
-  web:
+  release:
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.pipeline == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: web
-    # locally this comes from web/.env.local; the tests need it set, and `convex deploy` sets it again for the build
     env:
       PUBLIC_CONVEX_URL: https://usable-guineapig-437.convex.cloud
+      RELEASE_OWNER: release-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -62,6 +69,7 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - uses: astral-sh/setup-uv@v10
       - run: npm ci
       - name: install media test dependencies
         run: |
@@ -69,61 +77,28 @@ jobs:
           sudo apt-get install -y ffmpeg
       - run: npm test
         env:
-          # Unit tests use convex-test; SvelteKit still requires a URL at startup.
-          # The production build gets its real URL from `convex deploy --cmd-url-env-var-name`.
           PUBLIC_CONVEX_URL: http://127.0.0.1:3210
-      - name: ensure library reuse key
+      - run: npm run check && npx tsc --noEmit -p convex/tsconfig.json
+      - name: offline pipeline contract tests
+        working-directory: .
+        run: uv run --no-project --python 3.12 --with pysubs2 --with cryptography --with httpx --with numpy --with modal python -m unittest tests.test_timings tests.test_pipeline
+      - name: migrate and release
+        id: publish
         env:
-          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-        run: |
-          node --input-type=module <<'JS'
-          import { execFileSync } from 'node:child_process';
-          import { randomBytes } from 'node:crypto';
-          let stage = 'read', key = '', generated = '';
-          try {
-            key = execFileSync('npx', ['convex', 'env', 'get', 'LIBRARY_KEY_SECRET', '--prod'],
-              { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-            stage = 'validate';
-            if (key && !/^[a-f0-9]{64}$/.test(key)) throw new Error('Invalid existing library key');
-            if (!key) {
-              stage = 'create';
-              generated = randomBytes(32).toString('hex');
-              execFileSync('npx', ['convex', 'env', 'set', 'LIBRARY_KEY_SECRET', generated, '--prod'],
-                { stdio: ['ignore', 'pipe', 'pipe'] });
-              console.log('Created the production library key.');
-            } else console.log('Preserved the existing production library key.');
-          } catch (error) {
-            // Child-process messages may contain command arguments. Redact all known keys before logging.
-            let detail = String(error.stderr || error.message);
-            for (const secret of [key, generated, process.env.CONVEX_DEPLOY_KEY].filter(Boolean)) detail = detail.replaceAll(secret, '[redacted]');
-            detail = detail.replace(/[a-f0-9]{64}/gi, '[redacted]');
-            console.error(`Library key ${stage} failed: ${detail}`);
-            process.exitCode = 1;
-          }
-          JS
-      - run: npm run deploy
-        env:
+          WEB_CHANGED: ${{ needs.changes.outputs.web }}
+          PIPELINE_CHANGED: ${{ needs.changes.outputs.pipeline }}
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: check the site serves the new build
-        run: |
-          site=https://learnsubs.dreamshrine.org
-          for i in 1 2 3 4 5 6; do
-            curl -fsS "$site/?deploycheck=$RANDOM" | cmp -s - build/index.html && { echo "web live at $site"; exit 0; }
-            sleep 10
-          done
-          echo "$site does not serve the new build/index.html" >&2; exit 1
-
-  pipeline:
-    needs: changes
-    if: needs.changes.outputs.pipeline == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
-      # serve.py only imports modal at deploy time, so skip the full (torch) project install
-      - run: uv run --no-project --python 3.12 --with "$(uv export --format requirements-txt --no-hashes | grep -E '^modal==')" modal deploy -m learnsubs.serve
-        env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          target=all
+          if [[ "$WEB_CHANGED" != true ]]; then target=pipeline; fi
+          if [[ "$PIPELINE_CHANGED" != true ]]; then target=web; fi
+          npm run deploy -- "$target"
+      - name: restore availability after an interrupted release
+        if: ${{ always() && steps.publish.outcome != 'skipped' }}
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: npm run library:upgrade -- --end-release "$RELEASE_OWNER"

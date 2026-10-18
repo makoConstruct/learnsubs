@@ -52,7 +52,7 @@ export const storeEntry = internalMutation({ args: { entryId: v.id('entries'), .
 
 /** AES-GCM authentication proves the supplied key opens the original sealed payload, without
  * decompressing or exposing any subtitle text in this service. */
-async function verifyOriginalKey(url: string, key: string): Promise<void> {
+export async function verifyOriginalKey(url: string, key: string): Promise<void> {
 	const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
 	if (!response.ok || !response.body) throw new ConvexError('Could not read the archived learnsub.');
 	const reader = response.body.getReader(), chunks: Uint8Array[] = [];

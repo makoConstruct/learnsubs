@@ -63,9 +63,12 @@ async function withAudioTrack(db: DatabaseReader, entry: Doc<'entries'> | null):
 
 /** A short-lived signed URL for the entry's learnsub JSON. */
 export const timingsUrl = query({
-	args: { id: v.id('entries') },
-	handler: async (ctx, { id }) => {
+	args: { id: v.id('entries'), version: v.optional(v.number()) },
+	handler: async (ctx, { id, version = 1 }) => {
 		const e = await ctx.db.get(id);
-		return e && r2.getUrl(e.timingsKey);
+		if (!e) return null;
+		const revision = await ctx.db.query('entryRevisions').withIndex('by_entry_version', q => q.eq('entryId', id).eq('version', version)).unique();
+		const key = revision?.timingsKey ?? ((e.formatVersion ?? 1) === version ? e.timingsKey : null);
+		return key ? r2.getUrl(key) : null;
 	}
 });

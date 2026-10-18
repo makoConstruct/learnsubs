@@ -1,6 +1,6 @@
-"""A gloss: en.srt written from src.srt as a very direct English translation of each cue, on the same timings.
+"""A gloss: gloss.srt written from src.srt as a very direct English translation of each cue, on the same timings.
 
-Used when the viewer has no English subtitles, or asks for a gloss in their place. Cues go to a chat LLM in
+Used when the viewer has no English subtitles, or asks for a separate gloss alongside them. Cues go to a chat LLM in
 batches, each with a few lines before it for context.
 """
 import asyncio
@@ -70,7 +70,7 @@ async def gloss_batch(client, sem, lang, before, cues, tally):
 
 
 async def gloss_srt(d: Path, lang, progress=lambda done, total: None) -> float:
-    """en.srt from src.srt. Returns what it cost."""
+    """gloss.srt from src.srt; supplied en.srt is retained. Returns what it cost."""
     CACHE.mkdir(parents=True, exist_ok=True)
     cues = load_cues(d / "src.srt", lang.clean)
     tally, done = {"cost": 0.0}, 0
@@ -89,6 +89,6 @@ async def gloss_srt(d: Path, lang, progress=lambda done, total: None) -> float:
     for c, text in zip(cues, (s for p in parts for s in p)):
         if text:
             subs.append(pysubs2.SSAEvent(start=c.start, end=c.end, text=text.replace("\n", "\\N")))
-    subs.save(str(d / "en.srt"))
-    print(f"  en.srt glossed from {len(cues)} {lang.name} cues, ${tally['cost']:.5f}", flush=True)
+    subs.save(str(d / "gloss.srt"))
+    print(f"  gloss.srt glossed from {len(cues)} {lang.name} cues, ${tally['cost']:.5f}", flush=True)
     return tally["cost"]

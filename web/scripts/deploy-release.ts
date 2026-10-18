@@ -1,0 +1,94 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import { execFile } from 'node:child_process';
+import { runCommand } from './process';
+import { promisify } from 'node:util';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { admin, waitIdle } from './admin';
+import { internal } from '../convex/_generated/api';
+import { CURRENT_VERSION } from '../src/lib/learnsub/versions';
+import { runLibraryUpgrade, safeError } from '../src/lib/learnsub/upgrade-library';
+import { release, type ReleaseTarget } from '../src/lib/learnsub/release';
+
+const web = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const capture = promisify(execFile);
+const termination = new AbortController();
+const command = (program: string, args: string[], cwd = web) => runCommand(program, args, cwd, termination.signal);
+async function ensureLibraryKey() {
+	// Never stream this command's output or include its arguments in an exception.
+	try {
+		const { stdout } = await capture('npx', ['convex', 'env', 'get', 'LIBRARY_KEY_SECRET', '--prod'], { cwd: web });
+		const key = stdout.trim();
+		if (key && !/^[a-f0-9]{64}$/.test(key)) throw new Error('invalid');
+		if (!key) {
+			await capture('npx', ['convex', 'env', 'set', 'LIBRARY_KEY_SECRET', randomBytes(32).toString('hex'), '--prod'], { cwd: web });
+			console.log('Created the production library key.');
+		} else console.log('Preserved the production library key.');
+	} catch { throw new Error('Could not read, validate or initialize LIBRARY_KEY_SECRET; release blocked.'); }
+}
+async function verifySite() {
+	const expected = await readFile(new URL('../build/index.html', import.meta.url), 'utf8');
+	const site = 'https://learnsubs.dreamshrine.org';
+	for (let attempt = 0; attempt < 6; attempt++) {
+		try {
+			const response = await fetch(`${site}/?deploycheck=${randomUUID()}`, { signal: AbortSignal.any([termination.signal, AbortSignal.timeout(20_000)]), cache: 'no-store' });
+			if (response.ok && await response.text() === expected) { console.log('Production serves the new build.'); return; }
+		} catch { /* Retry propagation and transient network failures. */ }
+		if (attempt < 5) await sleep(10_000, undefined, { signal: termination.signal });
+	}
+	throw new Error('Production does not serve the new build; client version has not been activated.');
+}
+async function main() {
+	const args = process.argv.slice(2);
+	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nUpgrades the library before publication. The first versioned release deploys both targets.'); return; }
+	const target = args[0] ?? 'web';
+	if (args.length > 1 || !['web', 'pipeline', 'all'].includes(target)) throw new Error('Expected web, pipeline or all.');
+	const { client, backend } = admin();
+	const owner = process.env.RELEASE_OWNER ?? `release-local-${randomUUID()}`;
+	for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => termination.abort(new Error(`Release interrupted by ${signal}.`)));
+	const migrate = async (apply: boolean) => {
+		const report = await runLibraryUpgrade(backend, { apply, requireCurrent: apply });
+		console.log(JSON.stringify(report, null, 2));
+		if (!report.ok) throw new Error('Library upgrade incomplete; release blocked. Recover the reported entries and rerun.');
+	};
+	await release({
+		backend: async () => {
+			await ensureLibraryKey();
+			await command('npx', ['convex', 'deploy', '-y', '--cmd', 'vite build', '--cmd-url-env-var-name', 'PUBLIC_CONVEX_URL']);
+		},
+		current: async () => (await client.query(internal.upgrades.releaseStatus, {})).minimumClientVersion >= CURRENT_VERSION,
+		credentials: async selected => {
+			const required = [
+				...(selected !== 'pipeline' ? ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'] : []),
+				...(selected !== 'web' ? ['MODAL_TOKEN_ID', 'MODAL_TOKEN_SECRET'] : [])
+			];
+			for (const name of required) if (!process.env[name]) throw new Error(`Missing ${name}.`);
+		},
+		preflight: () => migrate(false),
+		pause: async () => {
+			await client.mutation(internal.upgrades.beginRelease, { owner, version: CURRENT_VERSION });
+			console.log(`Release pause owner: ${owner}`);
+		},
+		drain: () => waitIdle(client, 900, termination.signal),
+		upgrade: () => migrate(true),
+		pipeline: async () => {
+			const { stdout } = await capture('uv', ['export', '--frozen', '--format', 'requirements-txt', '--no-hashes'], { cwd: root });
+			const modal = stdout.match(/^modal==[^\s;]+/m)?.[0];
+			if (!modal) throw new Error('The lockfile has no Modal version.');
+			await command('uv', ['run', '--no-project', '--python', '3.12', '--with', modal, 'modal', 'deploy', '-m', 'learnsubs.serve'], root);
+		},
+		web: () => command('npx', ['wrangler', 'deploy']),
+		verify: verifySite,
+		resume: async activate => {
+			try {
+				await client.mutation(internal.upgrades.endRelease, { owner, activate });
+				console.log('Release pause removed.');
+			} catch {
+				throw new Error(`Could not remove release pause. Recover with: npm run library:upgrade -- --end-release ${owner}`);
+			}
+		}
+	}, target as ReleaseTarget, termination.signal);
+}
+main().catch(error => { console.error(safeError(error)); process.exitCode = 1; });

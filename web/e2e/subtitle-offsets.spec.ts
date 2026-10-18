@@ -31,13 +31,17 @@ test.beforeAll(async () => {
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
 if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',sealed:true,audioTrack:1};
 if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',sealed:false,audioTrack:1};
-if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',entryId:'entry-1',stages:[],audioTrack:1};
+if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.legacyJob?{fp:'legacy-fp',generated:['en']}:{entryId:'entry-1'}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
 if(name==='compatibility:status')return {retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
 if(name==='compatibility:fileAccess')return {status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
-if(name==='entries:timingsUrl')return '/offset-timings';throw new Error('Unexpected query '+name);}});`);
+if(name==='entries:timingsUrl'){(window.urlVersions??=[]).push(args.version);return window.legacyRevision&&args.version===2?null:'/offset-timings';}if(name==='jobs:outputUrls')return {timings:'/offset-timings'};throw new Error('Unexpected query '+name);},
+mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:archiveUploadUrl')return {url:'/legacy-upload'};throw new Error('Unexpected mutation '+name);},
+action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:archiveProtected')return 'entry-legacy';throw new Error('Unexpected action '+name);}});`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';import Job from '/src/routes/job/[id]/+page.svelte';
+import {rememberKey} from '/src/lib/saveas.ts';
+if(window.legacyJob)await rememberKey('legacy-fp','11'.repeat(32));
 import Player from '/src/lib/render/Player.svelte';import {picked} from '/src/lib/picked.svelte.ts';import {Session,identity} from '/src/lib/cowatch/session.svelte.ts';
 identity.chosen=true;Session.start=async()=>({token:'test',url:'https://fixture.invalid',leave:async()=>{},putOn:async(file,fp,meta)=>{window.shared=JSON.parse(JSON.stringify(meta));}});
 Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}});
@@ -92,7 +96,7 @@ test('applies the stored correction to rendering, navigation and loops, then exp
 	await page.locator('.downloads > summary').click();
 	await page.getByRole('button', { name: 'Backup for Learnsubs (.json)' }).click();
 	const downloaded = JSON.parse(readFileSync((await (await pending).path())!, 'utf8'));
-	expect(downloaded).toMatchObject({ audioTrack: 2, subtitleOffsetSeconds: 0.5, units: timings.units });
+	expect(downloaded).toMatchObject({ version: 2, audioTrack: 2, subtitleOffsetSeconds: 0.5, translations: { english: { units: timings.units } } });
 	await page.getByRole('button', { name: 'Watch together', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => (window as any).shared?.learnsub?.subtitleOffsetSeconds)).toBe(0.5);
 	expect(await page.evaluate(() => (window as any).shared.learnsub.audioTrack)).toBe(2);
@@ -155,7 +159,7 @@ test('preserves downloaded timing metadata when saving before opening a video', 
 	await page.locator('.downloads > summary').click();
 	await page.getByRole('button', { name: 'Backup for Learnsubs (.json)' }).click();
 	const downloaded = JSON.parse(readFileSync((await (await pending).path())!, 'utf8'));
-	expect(downloaded).toEqual(source);
+	expect(downloaded).toMatchObject({ version: 2, audioTrack: source.audioTrack, subtitleOffsetSeconds: source.subtitleOffsetSeconds, translations: { english: { units: source.units } } });
 });
 
 test('completed jobs offer watch first and export readings only through the download menu', async ({ page }, testInfo) => {
@@ -184,5 +188,99 @@ test('completed jobs offer watch first and export readings only through the down
 	await page.getByRole('button', { name: 'Backup for Learnsubs (.json)' }).click();
 	const jsonDownload = await jsonPending;
 	expect(jsonDownload.suggestedFilename()).toBe('episode.timings.json');
-	expect(JSON.parse(readFileSync((await jsonDownload.path())!, 'utf8'))).toEqual(source);
+	expect(JSON.parse(readFileSync((await jsonDownload.path())!, 'utf8'))).toMatchObject({ version: 2, translations: { english: { units: source.units } } });
+});
+
+
+test('dual translations switch without moving playback, export the selected track, and share both', async ({ page }) => {
+ await open(page, false);
+ const source = {format:'learnsub-timings',version:2,lang:'fr',audioTrack:2,subtitleOffsetSeconds:1,
+  source:{...timings.tracks.src,texts:timings.texts.src},
+  translations:{english:{...timings.tracks.en,texts:timings.texts.en,units:timings.units,provenance:'provided'},
+   gloss:{...timings.tracks.en,texts:['Howdy','Thanks'],units:timings.units,provenance:'generated'}}};
+ await page.locator('input[type=file][accept^=".json"]').setInputFiles({name:'dual.timings.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(source))});
+ await expect(page.getByRole('combobox', {name:'Translation',exact:true})).toHaveValue('english');
+ await seek(page,2);
+ await expect(page.locator('.subs-layer')).toContainText('Hello');
+ await page.getByRole('combobox', {name:'Translation',exact:true}).selectOption('gloss');
+ await expect(page.locator('.subs-layer')).toContainText('Howdy');
+ await expect(page.locator('.subs-layer')).not.toContainText('Hello');
+ expect(await page.locator('video').evaluate((v:HTMLVideoElement)=>v.currentTime)).toBeCloseTo(2,1);
+ await expect(page.getByLabel('File sync')).toHaveValue('1');
+ await page.evaluate(()=>{Object.defineProperty(window,'showSaveFilePicker',{value:undefined,configurable:true});});
+ const download=page.waitForEvent('download');
+ await page.locator('.downloads > summary').click();
+ await page.getByRole('button',{name:'Subtitles for VLC/mpv (.ass)'}).click();
+ const ass=readFileSync((await (await download).path())!,'utf8');
+ expect(ass).toContain('Howdy'); expect(ass).not.toContain('Hello'); expect(ass).toContain('Dialogue: 0,0:00:01.00,0:00:04.00,');
+ const backup=page.waitForEvent('download');
+ await page.locator('.downloads > summary').click();
+ await page.getByRole('button',{name:'Backup for Learnsubs (.json)'}).click();
+ const saved=JSON.parse(readFileSync((await (await backup).path())!,'utf8'));
+ expect(saved.translations).toEqual(source.translations);
+ await page.getByRole('button',{name:'Watch together',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).shared?.learnsub?.translations?.gloss?.length)).toBe(2);
+ await page.evaluate(()=>(window as any).openGuest());
+ await expect(page.getByRole('combobox', {name:'Translation',exact:true})).toHaveValue('english');
+ await expect(page.getByLabel('File sync')).toHaveValue('1');
+});
+
+test('gloss-only files open directly without an empty English option', async ({page})=>{
+ await open(page,false);
+ const source={format:'learnsub-timings',version:2,lang:'fr',audioTrack:2,source:{...timings.tracks.src,texts:timings.texts.src},
+  translations:{gloss:{...timings.tracks.en,texts:['Howdy','Thanks'],units:timings.units,provenance:'generated'}}};
+ await page.locator('input[type=file][accept^=".json"]').setInputFiles({name:'gloss.timings.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(source))});
+ await expect(page.getByLabel('File sync')).toBeVisible();
+ await seek(page,2.5); await expect(page.locator('.subs-layer')).toContainText('Howdy');
+ await expect(page.getByRole('combobox', {name:'Translation',exact:true})).toHaveCount(0);
+});
+
+
+test('archives a historical job through the protected-key action after uploading v2', async ({page})=>{
+ page.on('pageerror', error=>{throw error;});
+ await page.addInitScript(()=>{(window as any).legacyJob=true;});
+ let uploaded:Buffer|null=null;
+ await page.route('**/job-result', r=>r.fulfill({contentType:'text/html',body:`<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>`}));
+ await page.route('**/offset-timings',r=>r.fulfill({json:timings}));
+ await page.route('**/legacy-upload',r=>{uploaded=r.request().postDataBuffer();return r.fulfill({status:200,body:''});});
+ await page.goto(`${base}job-result`);
+ await expect(page.getByRole('heading',{name:'Your learnsub is ready'})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>(window as any).archiveCalls?.find((c:any)=>c.name==='jobs:archiveProtected'))).toMatchObject({
+  args:{jobId:'job-1',key:'11'.repeat(32),entry:{srcCues:2,enCues:2,units:2,words:2}}
+ });
+ expect(uploaded!.subarray(0,4).toString()).toBe('LSE1');
+ const archived=await page.evaluate(async bytes=>{
+  const data=new Uint8Array(bytes);
+  const key=await crypto.subtle.importKey('raw',new Uint8Array(32).fill(0x11),'AES-GCM',false,['decrypt']);
+  const compressed=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(4,16)},key,data.slice(16));
+  return await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+ },[...uploaded!]);
+ expect(archived).toMatchObject({version:2,source:{texts:timings.texts.src},translations:{gloss:{texts:timings.texts.en,provenance:'generated'}}});
+ expect(archived.translations).not.toHaveProperty('english');
+ expect(await page.evaluate(()=>(window as any).archiveCalls.map((c:any)=>c.name))).toEqual(['jobs:archiveUploadUrl','jobs:archiveProtected']);
+ await expect(page.getByText(/Couldn't add it to the archive/)).toHaveCount(0);
+});
+
+
+test('opens and upgrades an archive entry with only a legacy revision', async ({page})=>{
+ await page.addInitScript(()=>{(window as any).legacyRevision=true;});
+ await open(page);
+ expect(await page.evaluate(()=>(window as any).urlVersions)).toEqual([2,1]);
+ await seek(page,2);
+ await expect(page.locator('.subs-layer')).toContainText('Hello');
+ await page.getByRole('button',{name:'Watch together',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).shared?.learnsub?.version)).toBe(2);
+});
+
+
+test('keeps historical outputs when some subtitle text is missing', async ({page})=>{
+ page.on('pageerror',error=>{throw error;});
+ await page.addInitScript(()=>{(window as any).legacyJob=true;});
+ await page.route('**/job-result',r=>r.fulfill({contentType:'text/html',body:`<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>`}));
+ await page.route('**/offset-timings',r=>r.fulfill({json:{...timings,texts:{...timings.texts,src:['Bonjour',null]}}}));
+ await page.route('**/legacy-upload',r=>r.fulfill({status:200,body:''}));
+ await page.goto(`${base}job-result`);
+ await expect(page.getByText(/Recover the missing subtitle text/)).toBeVisible();
+ await expect(page.getByText('Choose the video, or its subtitle files',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>(window as any).archiveCalls??[])).toEqual([]);
 });

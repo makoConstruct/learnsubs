@@ -4,7 +4,7 @@ import { PUBLIC_CONVEX_URL } from '$app/env/public';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, lag, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
-import type { Learnsub } from '../render/learnsub';
+import { parseLearnsub, type Learnsub } from '../render/learnsub';
 import type { EmbeddedSubtitle } from '../subs/embedded';
 import { recallFilm, rememberFilm } from '../saveas';
 import { META, Swarm, type Signal } from './swarm';
@@ -22,6 +22,9 @@ export type Meta = { title: string } & (
 	| { kind?: 'learnsub'; learnsub: Learnsub; lang: string }
 	| { kind: 'plain'; audioTrack?: number; subtitles: readonly EmbeddedSubtitle[] }
 );
+export function parseMeta(raw: Meta): Meta {
+	return raw.kind === 'plain' ? raw : { ...raw, learnsub: parseLearnsub(raw.learnsub) };
+}
 type PeerId = Id<'cowatchPeers'>;
 type State = Playback & { epoch: number; ctrlTs: number };
 
@@ -427,7 +430,7 @@ export class Session {
 		const parts = await Promise.all(Array.from({ length: swarm.count(META) }, (_, i) => swarm.piece(META, i)));
 		const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
 		parts.reduce((off, p) => (bytes.set(p, off), off + p.length), 0);
-		const meta = JSON.parse(new TextDecoder().decode(bytes));
+		const meta = parseMeta(JSON.parse(new TextDecoder().decode(bytes)));
 		const s = await streamUrl(swarm);
 		if (this.swarm !== swarm) return s.stop();
 		this.meta = meta;
@@ -438,7 +441,7 @@ export class Session {
 	/** A controller puts their own copy of a film on for everyone, from where their player is. */
 	async putOn(file: File, fp: string, meta: Meta, at: { duration: number; paused: boolean; pos: number; rate: number }) {
 		const id = secret();
-		const plain: Meta = JSON.parse(JSON.stringify(meta));
+		const plain = parseMeta(JSON.parse(JSON.stringify(meta)));
 		this.local = { id, file, meta: plain };
 		rememberFilm(id, JSON.stringify(plain));
 		const { duration, ...playback } = at;
@@ -456,7 +459,7 @@ export class Session {
 		if (fp !== f.fp) throw new Error(`That isn’t the same file as ${f.name}.`);
 		const meta = await recallFilm(f.id);
 		if (!meta) throw new Error('This browser no longer has the metadata this film was put on with. Put the film on again from its player.');
-		this.local = { id: f.id, file, meta: JSON.parse(meta) };
+		this.local = { id: f.id, file, meta: parseMeta(JSON.parse(meta)) };
 		this.changeFilm();
 	}
 

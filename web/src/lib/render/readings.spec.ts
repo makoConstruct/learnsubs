@@ -4,7 +4,9 @@ import { DEFAULT_THEME } from './learnsub';
 import { plan, romajiText } from './plan';
 import { rubySegments } from './furigana';
 import { toAss } from './ass';
-import { rebuild, type Timings } from './timings';
+import { rebuild as rebuildCurrent } from './timings';
+import { upgradeTimings, type LegacyTimings as Timings } from '../learnsub/versions';
+const rebuild = (t: Timings, subs: Parameters<typeof rebuildCurrent>[1] = []) => rebuildCurrent(upgradeTimings(t), subs);
 import { parseSubtitles } from '../subs/parse';
 import timings from './fixtures/B_kaworu.timings.json';
 

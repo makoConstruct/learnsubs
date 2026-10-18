@@ -24,8 +24,9 @@ The file is sealed (`learnsubs/sealed.py`, `web/src/lib/sealed.ts`): gzipped JSO
 browser makes from the video (`fileKey` in `web/src/lib/fingerprint.ts`): a BLAKE3 hash of the same samples as the
 fingerprint under another salt. The public fingerprint doesn't give the key away. The browser sends the key with
 the job (`jobKeys`), the pipeline seals the result with it, and the plaintext job key is deleted when the job ends.
-When `LIBRARY_KEY_SECRET` is configured and browser audio registration succeeds, a private AES-GCM envelope of
-that key and compact audio fingerprints are retained for compatible-copy matching. Failed jobs discard both.
+New jobs retain a private AES-GCM envelope of that key under `LIBRARY_KEY_SECRET`, independently of optional
+audio fingerprint registration. This enables free archive migrations even without compatible-copy evidence.
+Failed jobs discard their temporary keys and references.
 The viewer's browser also keeps the key, by fingerprint, so the job page opens the result without reading the video again.
 
 This replaced an archive of timings only, where the viewer's browser rebuilt the words from their own subtitle files
@@ -43,8 +44,23 @@ A video file is recognised by a fingerprint of its size and 16 sampled 64 KB chu
 It is deliberately not a torrent infohash.
 
 Jobs with generated text that finished before sealing were left with unsealed timings and transcript (`outputs`).
-Their job page seals them into an entry in the browser once the viewer opens the video (`jobs.archive`), and the
+Their job page seals them into an entry in the browser once the viewer opens the video (`jobs.archiveProtected`), and the
 unsealed files are deleted.
+
+## One current format, permanent migrations
+
+The archive envelope explicitly records `version: 2`. Shared source cues/text and separately named English/Gloss
+translations carry word timings, influences and provenance. Browser/admin loading uses the same permanent adjacent
+migration registry (`web/src/lib/learnsub/versions.ts`); the player sees only the current normalized representation.
+Old downloaded JSON is converted in memory for free. Known generated v1 English becomes gloss, otherwise its
+classification is retained without guessing. Unknown newer versions fail rather than being misread.
+
+`entryRevisions` preserves original objects and version-specific URLs; `entryKeys` retains protected keys independent
+of `entryMedia`. Bulk upgrades decrypt with the existing key, validate/migrate, write an immutable revision sealed
+with the same key, and atomically publish only if the source is unchanged. Missing keys/text block free migration.
+CI drains jobs under an owned pause and requires the whole archive to be current before deploying the new pipeline
+and player. Old revisions and a negotiated v1 writer make a failed rollout recoverable. See `web/README.md` for the
+operator commands and interrupted-release recovery. No paid generation occurs in migrations.
 
 ## Library identity and compatible copies
 
@@ -82,9 +98,11 @@ archive will need materialized facet/group indexes; cursor pagination currently 
 ## Generated text
 
 When a film has no subtitles in the spoken language, the text is a Whisper transcript we generate. When it has no
-English subtitles, or the viewer asks for one instead, the English is a gloss: a very direct LLM translation of each
-spoken line, on the same timings (`learnsubs/gloss.py`). Jobs record their `generated` tracks, and the Whisper and
-gloss spend is flagged `generated`.
+English subtitles, a gloss is generated: a very direct LLM translation of each spoken line on the same timings
+(`learnsubs/gloss.py`). The viewer may also request gloss alongside supplied English. It is written to `gloss.srt`
+and kept as a separate v2 translation, never replacing supplied English. Gloss remains optional; both tracks share
+source alignment but retain independent pairing/influence data. Jobs record their `generated` tracks, and Whisper
+and gloss spend is flagged `generated`.
 
 - The console (`/console`) shows spend by kind and lists the generations. It alerts when generated text is 25% or more
   of spend (`GENERATED_ALERT` in `web/convex/console.ts`). Until there are accounts, it needs the deployment's

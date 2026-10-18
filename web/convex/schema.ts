@@ -47,15 +47,22 @@ export default defineSchema({
 		enCues: v.number(),
 		words: v.number(),
 		units: v.number(),
+		formatVersion: v.optional(v.number()),
 		timingsKey: v.string(), // R2 object: the learnsub, sealed (or plain timings JSON in entries from before sealing)
 		sealed: v.optional(v.boolean()),
 		audioTrack: v.optional(v.number()), // selected track number in the original video
-		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en')))), // tracks whose text we generated
+		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))), // tracks whose text we generated
 		search: v.string() // title, titleSrc, year, edition and aliases, for the search index
 	})
 		.index('by_no', ['no'])
 		.index('by_work', ['workId'])
 		.searchIndex('search', { searchField: 'search', filterFields: ['lang'] }),
+
+	entryRevisions: defineTable({ entryId: v.id('entries'), version: v.number(), timingsKey: v.string(), sealed: v.boolean(), sha256: v.optional(v.string()) }).index('by_entry_version', ['entryId', 'version']),
+	upgradeAttempts: defineTable({ entryId: v.id('entries'), version: v.number(), sourceKey: v.string(), sourceVersion: v.number(), outputKey: v.string() }).index('by_output', ['outputKey']),
+	entryKeys: defineTable({ entryId: v.id('entries'), wrappedKey: v.string(), context: v.string() }).index('by_entry', ['entryId']),
+	jobProtectedKeys: defineTable({ jobId: v.id('jobs'), wrappedKey: v.string(), context: v.string() }).index('by_job', ['jobId']),
+	releaseLocks: defineTable({ owner: v.string(), version: v.number() }),
 
 	// Video files known to match an entry, keyed by the sampled fingerprint (lib/fingerprint.ts).
 	files: defineTable({ fp: v.string(), size: v.number(), entryId: v.id('entries'),
@@ -68,6 +75,8 @@ export default defineSchema({
 	// Making a new entry. The browser extracts and uploads the audio and subtitles, the pipeline on
 	// Modal does the rest and reports progress to the /pipeline HTTP endpoint.
 	jobs: defineTable({
+		formatVersion: v.optional(v.number()),
+		generateGloss: v.optional(v.boolean()),
 		workId: v.optional(v.id('works')),
 		fp: v.string(),
 		size: v.number(),
@@ -87,7 +96,7 @@ export default defineSchema({
 		stages: v.array(stage),
 		inputs: v.array(v.object({ role: v.string(), key: v.string() })), // R2 keys: audio, src_subs, en_subs
 		// Tracks whose text we generated (a Whisper transcript, a translation).
-		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en')))),
+		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))),
 		// Unsealed results of a job with generated text from before sealing (timings, src_srt): the job page seals
 		// them into an entry once the viewer opens the video (jobs.archive).
 		outputs: v.optional(v.array(v.object({ role: v.string(), key: v.string() }))),
@@ -97,6 +106,7 @@ export default defineSchema({
 		finishedAt: v.optional(v.number())
 	})
 		.index('by_fp', ['fp'])
+		.index('by_status', ['status'])
 		.index('by_entry', ['entryId']),
 
 	// The key a running job's learnsub gets sealed with, from the viewer's browser. Deleted when the job ends.
@@ -120,6 +130,7 @@ export default defineSchema({
 
 	// Switches set from /console. One row; missing means the defaults (open, notify on use).
 	settings: defineTable({
+		minimumClientVersion: v.optional(v.number()),
 		lockAll: v.boolean(), // no new jobs at all
 		lockTranscribe: v.boolean(), // no jobs that need Whisper (no spoken-language subtitles)
 		notifyOnUse: v.boolean(), // a push whenever anyone starts a job

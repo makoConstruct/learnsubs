@@ -8,12 +8,13 @@
 		"build": "vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p tsconfig.service-worker.json",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p tsconfig.service-worker.json && tsc --noEmit -p tsconfig.scripts.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run",
 		"test:e2e": "playwright test e2e",
-		"deploy": "npx convex deploy -y --cmd \"vite build\" --cmd-url-env-var-name PUBLIC_CONVEX_URL && wrangler deploy"
+		"deploy": "node --import tsx scripts/deploy-release.ts",
+		"library:upgrade": "node --import tsx scripts/library-upgrade.ts"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.64.1",
@@ -24,6 +25,7 @@
 		"convex-test": "0.0.62",
 		"svelte": "^5.57.1",
 		"svelte-check": "^4.6.0",
+		"tsx": "^4.23.15",
 		"typescript": "^6.0.3",
 		"vite": "^8.3.0",
 		"vitest": "^4.1.8",
