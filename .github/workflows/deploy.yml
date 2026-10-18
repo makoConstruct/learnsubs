@@ -51,6 +51,9 @@ jobs:
     defaults:
       run:
         working-directory: web
+    # locally this comes from web/.env.local; the tests need it set, and `convex deploy` sets it again for the build
+    env:
+      PUBLIC_CONVEX_URL: https://usable-guineapig-437.convex.cloud
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

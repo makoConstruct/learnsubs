@@ -24,7 +24,7 @@ sources() {
 # committed-but-unpushed, uncommitted, or untracked changes to a target's sources
 unpushed() {
 	local paths; read -ra paths <<<"$(sources "$1")"
-	! git diff --quiet origin/main -- "${paths[@]}" || [[ -n $(git ls-files --others --exclude-standard -- "${paths[@]}") ]]
+	! git diff --quiet "$(git merge-base HEAD origin/main)" -- "${paths[@]}" || [[ -n $(git ls-files --others --exclude-standard -- "${paths[@]}") ]]
 }
 TARGETS=(web pipeline)
 
