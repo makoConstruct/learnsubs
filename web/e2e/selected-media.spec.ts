@@ -36,6 +36,10 @@ test.beforeAll(async () => {
 	}
 	server = await createServer({ configFile: false, root: resolve('.'),
 		tsconfig: join(directory, 'tsconfig.json'), cacheDir: join(directory, 'vite'),
+		plugins: [{ name: 'media-test-dependencies',
+			resolveId: id => id === '/media-test-deps.js' ? '\0media-test-deps' : undefined,
+			load: id => id === '\0media-test-deps' ? "export * from 'mediabunny';" : undefined
+		}],
 		server: { host: '127.0.0.1', port: 0 } });
 	await server.listen();
 	base = server.resolvedUrls!.local[0];
@@ -75,7 +79,7 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 			const { selectMedia } = await import(/* @vite-ignore */ path);
 			const recoveryPath = '/src/lib/render/media-recovery.ts';
 			const { isMediaRecovering } = await import(/* @vite-ignore */ recoveryPath);
-			const mediaPath = '/node_modules/.vite/deps/mediabunny.js';
+			const mediaPath = '/media-test-deps.js';
 			// Use the same dependency identity as the Vite-served implementation.
 			const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ mediaPath);
 			const file = document.querySelector('input')!.files![0];
@@ -273,7 +277,7 @@ test('aborts initialization reads and a stale attachment cannot clear its replac
 		const stale = selectMedia(video, `${location.origin}/slow-selected-source`, 3).then(() => 'resolved', (error: Error) => error.name);
 		await waitForRead();
 		const file = document.querySelector('input')!.files![0];
-		const modulePath = '/node_modules/.vite/deps/mediabunny.js';
+		const modulePath = '/media-test-deps.js';
 		const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ modulePath);
 		const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
 		const track = (await input.getAudioTracks())[1].number;
@@ -313,7 +317,7 @@ test('rejects a missing track and reports a late streaming failure once', async 
 			return originalAppend.call(this, data);
 		};
 		const failures: string[] = [];
-		const modulePath = '/node_modules/.vite/deps/mediabunny.js';
+		const modulePath = '/media-test-deps.js';
 		const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ modulePath);
 		const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
 		const track = (await input.getAudioTracks())[1].number;
@@ -343,7 +347,7 @@ test('aborting AC3 initialization closes the active decoder and does not append 
 	const result = await page.evaluate(async () => {
 		const path = '/src/lib/render/selected-media.ts';
 		const { selectMedia } = await import(/* @vite-ignore */ path);
-		const modulePath = '/node_modules/.vite/deps/mediabunny.js';
+		const modulePath = '/media-test-deps.js';
 		const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ modulePath);
 		const file = document.querySelector('input')!.files![0];
 		const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
@@ -391,7 +395,7 @@ for (const [playing, pauseDuringResume] of [[false, false], [true, false], [true
 			const { selectMedia } = await import(/* @vite-ignore */ path);
 			const recoveryPath = '/src/lib/render/media-recovery.ts';
 			const { isMediaRecovering } = await import(/* @vite-ignore */ recoveryPath);
-			const modulePath = '/node_modules/.vite/deps/mediabunny.js';
+			const modulePath = '/media-test-deps.js';
 			const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ modulePath);
 			const file = document.querySelector('input')!.files![0];
 			const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
@@ -471,7 +475,7 @@ test('prebuffers local video while paused and retains nearby backward seeks', as
 	const result = await page.evaluate(async () => {
 		const path = '/src/lib/render/selected-media.ts';
 		const { selectMedia } = await import(/* @vite-ignore */ path);
-		const modulePath = '/node_modules/.vite/deps/mediabunny.js';
+		const modulePath = '/media-test-deps.js';
 		const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ modulePath);
 		const file = document.querySelector('input')!.files![0];
 		const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
@@ -504,7 +508,7 @@ test('refills the nearby buffer after quota pressure discards distant prebufferi
 	const result = await page.evaluate(async () => {
 		const path = '/src/lib/render/selected-media.ts';
 		const { selectMedia } = await import(/* @vite-ignore */ path);
-		const modulePath = '/node_modules/.vite/deps/mediabunny.js';
+		const modulePath = '/media-test-deps.js';
 		const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ modulePath);
 		const file = document.querySelector('input')!.files![0];
 		const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
@@ -548,7 +552,7 @@ test('seeks repeatedly in an optional local episode with selected Japanese audio
 	await page.locator('input').setInputFiles(fixture!);
 	const failures = await page.evaluate(async (path) => {
 		const { selectMedia } = await import(/* @vite-ignore */ path);
-		const modulePath = '/node_modules/.vite/deps/mediabunny.js';
+		const modulePath = '/media-test-deps.js';
 		const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ modulePath);
 		const file = document.querySelector('input')!.files![0];
 		const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
