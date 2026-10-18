@@ -44,7 +44,7 @@ test.each([true, false])('HEVC segment preserves exactly the decodable pictures 
 		for await (const packet of sink.packets(first, end ?? undefined)) original.push(...pictureTypes(packet.data));
 		expect(original[0]).toBe(21); // CRA, not an independently closed IDR GOP.
 		expect(original.some(type => type === 8 || type === 9)).toBe(true);
-		const bytes = await remux(visual, audio, { kind: 'copy' }, first, end, end!.timestamp, () => {}, () => {}, discontinuity);
+		const { video: bytes } = await remux(visual, audio, { kind: 'copy' }, first, end, end!.timestamp, () => {}, () => {}, discontinuity);
 		const segment = new Input({ source: new BlobSource(new Blob([bytes])), formats: ALL_FORMATS });
 		try {
 			const emitted: number[] = [];

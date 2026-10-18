@@ -1,6 +1,7 @@
 /** The spoken-language audio of the viewer's video, re-encoded in the browser to small mono Opus for upload
  * (the aligner and Whisper use 16 kHz mono, so nothing they need is lost). About 11 MB an hour. */
-import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, OggOutputFormat, Output } from 'mediabunny';
+import { ALL_FORMATS, AudioSampleSink, AudioSampleSource, BlobSource, BufferTarget, Input, OggOutputFormat, Output } from 'mediabunny';
+import { addSilence } from './silence';
 
 export interface AudioTrack {
 	number: number;
@@ -25,21 +26,39 @@ export async function audioTracks(file: Blob): Promise<AudioTrack[]> {
 
 export async function extractAudio(file: Blob, track: number, onProgress?: (f: number) => void): Promise<Blob> {
 	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
-	const selected = (await input.getAudioTracks()).find((t) => t.number === track);
-	if (selected?.codec === 'ac3' || selected?.codec === 'eac3') {
-		// WebCodecs lacks Dolby audio decoders; load the WASM fallback only when needed.
-		const { registerAc3Decoder } = await import('@mediabunny/ac3');
-		registerAc3Decoder();
-	}
 	const output = new Output({ format: new OggOutputFormat(), target: new BufferTarget() });
-	const conversion = await Conversion.init({
-		input,
-		output,
-		video: { discard: true },
-		audio: (t) => (t.number === track ? { codec: 'opus', numberOfChannels: 1, sampleRate: 16000, bitrate: 24_000 } : { discard: true })
-	});
-	if (!conversion.isValid) throw new Error(`can't convert the audio: ${conversion.discardedTracks.map((d) => d.reason).join(', ')}`);
-	conversion.onProgress = (p) => onProgress?.(p);
-	await conversion.execute();
-	return new Blob([output.target.buffer!], { type: 'audio/ogg' });
+	try {
+		const selected = (await input.getAudioTracks()).find((t) => t.number === track);
+		if (!selected) throw new Error('The selected audio track does not exist.');
+		if (selected.codec === 'ac3' || selected.codec === 'eac3') {
+			const { registerAc3Decoder } = await import('@mediabunny/ac3');
+			registerAc3Decoder();
+		}
+		const duration = await selected.computeDuration();
+		const source = new AudioSampleSource({ codec: 'opus', bitrate: 24_000,
+			transform: { numberOfChannels: 1, sampleRate: 16000 } });
+		output.addAudioTrack(source);
+		await output.start();
+		let next = 0;
+		for await (const sample of new AudioSampleSink(selected).samples(0)) {
+			try {
+				const startFrame = Math.max(0, Math.round((next - sample.timestamp) * sample.sampleRate));
+				if (startFrame >= sample.numberOfFrames) continue;
+				const trimmed = sample.trim(startFrame, sample.numberOfFrames);
+				try {
+					await addSilence(source, next, trimmed.timestamp, trimmed);
+					await source.add(trimmed);
+					next = trimmed.timestamp + trimmed.duration;
+					onProgress?.(Math.min(1, next / duration));
+				} finally { trimmed.close(); }
+			} finally { sample.close(); }
+		}
+		source.close();
+		await output.finalize();
+		onProgress?.(1);
+		return new Blob([output.target.buffer!], { type: 'audio/ogg' });
+	} catch (error) {
+		await output.cancel();
+		throw error;
+	} finally { input.dispose(); }
 }

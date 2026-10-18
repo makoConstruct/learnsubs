@@ -1,9 +1,16 @@
-import { test, expect } from '@playwright/test';
+import { test as baseTest, expect, chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
+
+const test = process.env.LEARNSUBS_TEST_CDP ? baseTest.extend({
+	browser: [async ({}, use) => {
+		const browser = await chromium.connectOverCDP(process.env.LEARNSUBS_TEST_CDP!);
+		try { await use(browser); } finally { await browser.close(); }
+	}, { scope: 'worker' }]
+}) : baseTest;
 
 // Proprietary HEVC decoding is available in installed Chrome, but not bundled Chromium.
 test.use({ channel: process.env.LEARNSUBS_TEST_BROWSER });
@@ -12,6 +19,17 @@ let directory: string;
 let server: ViteDevServer;
 let base: string;
 const fixtures: Record<string, string> = {};
+
+async function selectLocalFile(page: import('@playwright/test').Page, path: string) {
+	if (!process.env.LEARNSUBS_TEST_CDP) return page.locator('input').setInputFiles(path);
+	// CDP paths refer to the remote browser's disk; avoid transferring a large episode.
+	const session = await page.context().newCDPSession(page);
+	try {
+		const { root } = await session.send('DOM.getDocument');
+		const { nodeId } = await session.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'input' });
+		await session.send('DOM.setFileInputFiles', { nodeId, files: [resolve(path)] });
+	} finally { await session.detach(); }
+}
 
 test.beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), 'learnsubs-selected-media-'));
@@ -40,7 +58,7 @@ test.beforeAll(async () => {
 			resolveId: id => id === '/media-test-deps.js' ? '\0media-test-deps' : undefined,
 			load: id => id === '\0media-test-deps' ? "export * from 'mediabunny';" : undefined
 		}],
-		server: { host: '127.0.0.1', port: 0 } });
+		server: { host: '127.0.0.1', port: Number(process.env.LEARNSUBS_TEST_PORT ?? 0), strictPort: true, hmr: false, ws: false } });
 	await server.listen();
 	base = server.resolvedUrls!.local[0];
 });
@@ -125,9 +143,9 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 			};
 			const source = kind === 'blob' ? file : new URL('selected-source', location.href).href;
 			const originalAppend = SourceBuffer.prototype.appendBuffer;
-			let firstSegment: number[] = [];
+			const firstSegments: number[][] = [];
 			SourceBuffer.prototype.appendBuffer = function (data) {
-				if (!firstSegment.length && data instanceof ArrayBuffer) firstSegment = [...new Uint8Array(data)];
+				if (firstSegments.length < 2 && data instanceof ArrayBuffer) firstSegments.push([...new Uint8Array(data)]);
 				return originalAppend.call(this, data);
 			};
 			const cleanup = await selectMedia(video, source, selected);
@@ -191,7 +209,7 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 			await context.close();
 			return { selected, defaultTrack, initialDuration, initialTone, initialPixel, initialBuffered,
 				seekTone, seekPixel, oldBufferRemoved, observedRate, paused, pausedAfterSeek,
-				backwardTone, backwardPixel, cleared, defaultTone, failures, firstSegment,
+				backwardTone, backwardPixel, cleared, defaultTone, failures, firstSegments,
 				crossSegmentTone, beforeTransitionTone, beforeTransitionPixel, ended, seekCommands, atEnd };
 		}, sourceKind);
 		expect(result.selected).not.toBe(result.defaultTrack);
@@ -215,10 +233,14 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 		expect(result.observedRate).toBeGreaterThan(1.3);
 		expect(result.observedRate).toBeLessThan(1.7);
 		expect(result.paused && result.pausedAfterSeek && result.cleared && result.ended).toBe(true);
-		// Inspect the actual first bytes appended to MSE independently, including channel preservation.
-		const remuxed = join(directory, `${sourceKind}-${codec}.mp4`);
-		writeFileSync(remuxed, Buffer.from(result.firstSegment));
-		const streams = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', remuxed], { encoding: 'utf8' })).streams;
+		// Inspect both independently appended tracks, including audio channel preservation.
+		const streams = result.firstSegments.flatMap((bytes, index) => {
+			const remuxed = join(directory, `${sourceKind}-${codec}-${index}.mp4`);
+			writeFileSync(remuxed, Buffer.from(bytes));
+			const tracks = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', remuxed], { encoding: 'utf8' })).streams;
+			expect(tracks).toHaveLength(1);
+			return tracks;
+		});
 		expect(streams).toHaveLength(2);
 		expect(streams.find((stream: { codec_type: string }) => stream.codec_type === 'video').codec_name).toBe(codec === 'hevc' ? 'hevc' : 'h264');
 		const emittedAudio = streams.find((stream: { codec_type: string }) => stream.codec_type === 'audio');
@@ -311,9 +333,9 @@ test('rejects a missing track and reports a late streaming failure once', async 
 		const missing = await selectMedia(video, file, 9999).then(() => 'resolved', (error: Error) => error.message);
 		const clearedAfterRejection = !video.getAttribute('src');
 		const originalAppend = SourceBuffer.prototype.appendBuffer;
-		let appends = 0;
+		let failAppends = false;
 		SourceBuffer.prototype.appendBuffer = function (data) {
-			if (++appends > 1) throw new Error('Injected late append failure');
+			if (failAppends) throw new Error('Injected late append failure');
 			return originalAppend.call(this, data);
 		};
 		const failures: string[] = [];
@@ -323,6 +345,7 @@ test('rejects a missing track and reports a late streaming failure once', async 
 		const track = (await input.getAudioTracks())[1].number;
 		input.dispose();
 		const cleanup = await selectMedia(video, file, track, { onError: (error: Error) => failures.push(error.message) });
+		failAppends = true;
 		const deadline = performance.now() + 5_000;
 		while (!failures.length) {
 			if (performance.now() > deadline) throw new Error('No late failure callback.');
@@ -402,12 +425,11 @@ for (const [playing, pauseDuringResume] of [[false, false], [true, false], [true
 			const track = (await input.getAudioTracks())[1].number;
 			input.dispose();
 			const video = document.querySelector('video')!;
-			let media: MediaSource, buffer: SourceBuffer;
+			let media: MediaSource;
 			const add = MediaSource.prototype.addSourceBuffer;
 			MediaSource.prototype.addSourceBuffer = function (mime) {
 				media = this;
-				buffer = add.call(this, mime);
-				return buffer;
+				return add.call(this, mime);
 			};
 			const failures: string[] = [];
 			const wait = async (condition: () => boolean) => {
@@ -439,7 +461,7 @@ for (const [playing, pauseDuringResume] of [[false, false], [true, false], [true
 				if (video.readyState >= 1 && !video.error && !isMediaRecovering(video)) roomInputs.push(type);
 			});
 			for (let attempt = 0; attempt < 2; attempt++) {
-				await wait(() => media.readyState === 'open' && !buffer.updating);
+				await wait(() => media.readyState === 'open' && Array.from(media.sourceBuffers).every(buffer => !buffer.updating));
 				const previous = video.src;
 				media!.endOfStream('decode');
 				await wait(() => video.src !== previous && video.readyState >= 2 && !video.seeking && video.currentTime >= 20);
@@ -447,7 +469,7 @@ for (const [playing, pauseDuringResume] of [[false, false], [true, false], [true
 				positions.push(video.currentTime);
 			}
 			const state = { paused: video.paused, rate: video.playbackRate, volume: video.volume, muted: video.muted };
-			await wait(() => media.readyState === 'open' && !buffer.updating);
+			await wait(() => media.readyState === 'open' && Array.from(media.sourceBuffers).every(buffer => !buffer.updating));
 			media!.endOfStream('decode');
 			await wait(() => failures.length > 0);
 			cleanup();
@@ -549,7 +571,7 @@ test('seeks repeatedly in an optional local episode with selected Japanese audio
 	test.skip(!fixture, 'Set LEARNSUBS_TEST_MEDIA to exercise a local problem file');
 	await page.route('**/selected-media-test', route => route.fulfill({ contentType: 'text/html', body: '<input type="file"><video muted></video>' }));
 	await page.goto(`${base}selected-media-test`);
-	await page.locator('input').setInputFiles(fixture!);
+	await selectLocalFile(page, fixture!);
 	const failures = await page.evaluate(async (path) => {
 		const { selectMedia } = await import(/* @vite-ignore */ path);
 		const modulePath = '/media-test-deps.js';
@@ -582,4 +604,48 @@ test('seeks repeatedly in an optional local episode with selected Japanese audio
 		return failures;
 	}, '/src/lib/render/selected-media.ts');
 	expect(failures).toEqual([]);
+});
+
+test('stress seeks across buffered HEVC GOPs in an optional local episode', async ({ page }) => {
+	test.setTimeout(180_000);
+	const fixture = process.env.LEARNSUBS_TEST_MEDIA;
+	test.skip(!fixture, 'Set LEARNSUBS_TEST_MEDIA');
+	await page.route('**/selected-media-test', route => route.fulfill({ contentType: 'text/html', body: '<input type="file"><video muted></video>' }));
+	await page.goto(`${base}selected-media-test`);
+	await selectLocalFile(page, fixture!);
+	const result = await page.evaluate(async (targets) => {
+		const { selectMedia } = await import(/* @vite-ignore */ '/src/lib/render/selected-media.ts');
+		const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ '/media-test-deps.js');
+		const file = document.querySelector('input')!.files![0];
+		const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+		const track = (await input.getAudioTracks()).find((t: { languageCode: string }) => ['ja', 'jpn'].includes(t.languageCode));
+		input.dispose();
+		const video = document.querySelector('video')!;
+		const errors: unknown[] = [], seeks: unknown[] = [];
+		const snapshot = () => ({time: video.currentTime, ready: video.readyState, ranges: Array.from({length: video.buffered.length}, (_, i) => [video.buffered.start(i), video.buffered.end(i)])});
+		video.addEventListener('error', () => errors.push({message: video.error?.message, ...snapshot()}));
+		const stop = await selectMedia(video, file, track.number, {onError: (e: Error) => errors.push({terminal: e.message, ...snapshot()})});
+		const duration = video.duration;
+		const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+		let seed = 919;
+		const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+		void video.play().catch(() => {});
+		for (let i = 0; i < (targets?.length ?? 150) && !errors.length; i++) {
+			const target = targets ? targets[i] : i % 10 === 0 ? random() * (duration - 60) : Math.max(0.1, Math.min(duration - 2, video.currentTime + random() * 50 - 20));
+			seeks.push({target, ...snapshot()});
+			video.currentTime = target;
+			const deadline = performance.now() + 10_000;
+			while ((video.seeking || video.readyState < 2 || Math.abs(video.currentTime - target) > 2) && !errors.length) {
+				if (performance.now() > deadline) { errors.push({timeout: target, ...snapshot()}); break; }
+				await wait(10);
+			}
+			if (errors.length) break;
+			await video.play().catch(() => {});
+			await wait(targets ? 6000 : i % 10 === 9 ? 1600 : 120);
+		}
+		stop();
+		return {errors, seeks};
+	}, process.env.LEARNSUBS_TEST_SEEKS?.split(',').map(Number));
+	await test.info().attach('seek-diagnostics', {body: JSON.stringify(result, null, 2), contentType: 'application/json'});
+	expect(result.errors, JSON.stringify(result)).toEqual([]);
 });
