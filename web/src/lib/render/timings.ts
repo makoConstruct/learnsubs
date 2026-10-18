@@ -13,6 +13,8 @@ export interface Timings {
 	lang: string;
 	/** Selected audio track number in the original video. Absent in older files. */
 	audioTrack?: number;
+	/** Playback correction for this copy and selected track; canonical times stay unchanged. */
+	subtitleOffsetSeconds?: number;
 	tracks: Record<Side, { cues: [number, number, string][] }>;
 	units: {
 		start: number;
@@ -93,5 +95,6 @@ export function rebuild(
 		found: texts[side].filter((x) => x !== null).length,
 		total: t.tracks[side].cues.length
 	});
-	return { learnsub: { units, ...(t.audioTrack !== undefined && { audioTrack: t.audioTrack }) }, match: { src: stat('src'), en: stat('en') }, texts };
+	return { learnsub: { units, ...(t.audioTrack !== undefined && { audioTrack: t.audioTrack }),
+		...(Number.isFinite(t.subtitleOffsetSeconds) && { subtitleOffsetSeconds: t.subtitleOffsetSeconds }) }, match: { src: stat('src'), en: stat('en') }, texts };
 }

@@ -40,7 +40,8 @@
 		"convex": "^1.46.0",
 		"convex-svelte": "^0.14.0",
 		"hash-wasm": "^4.12.0",
-		"mediabunny": "^1.61.3"
+		"mediabunny": "^1.61.3",
+		"rusty-chromaprint-wasm": "0.1.5"
 	},
 	"overrides": {
 		"@convex-dev/r2": {

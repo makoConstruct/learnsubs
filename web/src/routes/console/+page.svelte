@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api';
+	import LibraryAdmin from '#lib/library/LibraryAdmin.svelte';
 
 	// Until there are accounts, the console needs the deployment's CONSOLE_KEY, kept in this browser.
 	const load = () => { try { return localStorage.getItem('console-key') ?? ''; } catch { return ''; } };
@@ -71,6 +72,7 @@
 	{#if key && spend.data === null}<p class="error small" style="margin-top:12px">That key isn't right.</p>{/if}
 {:else if spend.data}
 	{@const s = spend.data}
+	<LibraryAdmin {key} />
 	{#if s.alert}
 		<div class="notice measure" style="border-color:var(--warn)">
 			<h2 style="color:var(--warn)">Generating subtitles is {Math.round(s.share * 100)}% of spend</h2>

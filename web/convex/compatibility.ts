@@ -1,0 +1,117 @@
+import { action, internalMutation, internalQuery, query } from './_generated/server';
+import { ConvexError, v } from 'convex/values';
+import { internal } from './_generated/api';
+import type { Doc, Id } from './_generated/dataModel';
+import { audioReference, mediaProfile, privateMediaFields } from './compatibilityModel';
+import { lang } from './schema';
+import { assessCompatibility, audioLanguage, AUTOMATIC_REUSE_VALIDATED, validProfile, validReference,
+	type MediaProfile, type AudioReference, type Compatibility } from '../src/lib/media/compatibility';
+import { keyBytes, unwrapKey, wrapKey } from '../src/lib/media/key-envelope';
+import { r2 } from './r2';
+
+const configured = () => /^[a-f0-9]{64}$/.test(process.env.LIBRARY_KEY_SECRET ?? '');
+function secret(): string {
+	if (!configured()) throw new ConvexError('Library registration is temporarily unavailable.');
+	return process.env.LIBRARY_KEY_SECRET!;
+}
+function evidence(profile: MediaProfile, reference: AudioReference, language: string, track?: number) {
+	if (!validProfile(profile) || !validReference(reference, profile) || audioLanguage(profile.audio.language) !== language
+		|| track !== undefined && profile.audio.track !== track) throw new ConvexError('Invalid selected-audio evidence.');
+}
+export const status = query({ args: {}, handler: () => ({ retention: configured(), automaticReuse: configured() && AUTOMATIC_REUSE_VALIDATED }) });
+
+export const jobSource = internalQuery({ args: { jobId: v.id('jobs') }, handler: async (ctx, { jobId }) => ({
+	job: await ctx.db.get(jobId), key: (await ctx.db.query('jobKeys').withIndex('by_job', q => q.eq('jobId', jobId)).unique())?.key
+}) });
+export const storeJob = internalMutation({ args: { jobId: v.id('jobs'), ...privateMediaFields }, handler: async (ctx, data) => {
+	const job = await ctx.db.get(data.jobId);
+	if (!job || job.status !== 'uploading') throw new ConvexError('This job no longer accepts audio registration.');
+	const existing = await ctx.db.query('jobMedia').withIndex('by_job', q => q.eq('jobId', data.jobId)).unique();
+	if (existing) await ctx.db.replace(existing._id, data); else await ctx.db.insert('jobMedia', data);
+} });
+export const registerJob = action({ args: { jobId: v.id('jobs'), key: v.string(), profile: mediaProfile, reference: audioReference }, handler: async (ctx, a): Promise<void> => {
+	const wrappingKey = secret();
+	const source = await ctx.runQuery(internal.compatibility.jobSource, { jobId: a.jobId });
+	if (!source.job || source.job.status !== 'uploading' || source.key !== a.key) throw new ConvexError('The original file key is required.');
+	evidence(a.profile, a.reference, source.job.lang, source.job.audioTrack);
+	const context = `job:${a.jobId}`;
+	await ctx.runMutation(internal.compatibility.storeJob, { jobId: a.jobId, profile: a.profile, reference: a.reference,
+		context, wrappedKey: await wrapKey(a.key, wrappingKey, context) });
+} });
+
+export const entrySource = internalQuery({ args: { entryId: v.id('entries') }, handler: async (ctx, { entryId }) => ({
+	entry: await ctx.db.get(entryId), media: await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', entryId)).unique(),
+	files: await ctx.db.query('files').withIndex('by_entry', q => q.eq('entryId', entryId)).collect()
+}) });
+export const storeEntry = internalMutation({ args: { entryId: v.id('entries'), ...privateMediaFields }, handler: async (ctx, data) => {
+	if (!await ctx.db.get(data.entryId)) throw new ConvexError('Entry not found.');
+	const old = await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', data.entryId)).unique();
+	// A first valid registration owns the reference; subsequent viewers cannot replace it.
+	if (!old) await ctx.db.insert('entryMedia', data);
+} });
+
+/** AES-GCM authentication proves the supplied key opens the original sealed payload, without
+ * decompressing or exposing any subtitle text in this service. */
+async function verifyOriginalKey(url: string, key: string): Promise<void> {
+	const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+	if (!response.ok || !response.body) throw new ConvexError('Could not read the archived learnsub.');
+	const reader = response.body.getReader(), chunks: Uint8Array[] = [];
+	let size = 0;
+	try {
+		for (;;) { const { done, value } = await reader.read(); if (done) break;
+			size += value.length; if (size > 64 * 1024 * 1024) throw new ConvexError('Archived learnsub is too large to register.'); chunks.push(value); }
+	} finally { await reader.cancel(); }
+	const data = new Uint8Array(size); let offset = 0;
+	for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length; }
+	if (new TextDecoder().decode(data.slice(0, 4)) !== 'LSE1') throw new ConvexError('Only sealed entries can be registered.');
+	try {
+		const aes = await crypto.subtle.importKey('raw', keyBytes(key), 'AES-GCM', false, ['decrypt']);
+		await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(4, 16) }, aes, data.slice(16));
+	} catch { throw new ConvexError('The original file key is required.'); }
+}
+export const registerEntry = action({ args: { entryId: v.id('entries'), fp: v.string(), key: v.string(), profile: mediaProfile, reference: audioReference }, handler: async (ctx, a): Promise<void> => {
+	const wrappingKey = secret(), source = await ctx.runQuery(internal.compatibility.entrySource, { entryId: a.entryId });
+	if (!source.entry?.sealed || !source.files.some(f => f.fp === a.fp && !f.wrappedKey)) throw new ConvexError('Choose the original file for this entry.');
+	evidence(a.profile, a.reference, source.entry.lang, source.entry.audioTrack);
+	await verifyOriginalKey(await r2.getUrl(source.entry.timingsKey), a.key);
+	const context = `entry:${a.entryId}`;
+	await ctx.runMutation(internal.compatibility.storeEntry, { entryId: a.entryId, profile: a.profile, reference: a.reference,
+		context, wrappedKey: await wrapKey(a.key, wrappingKey, context) });
+} });
+
+export const candidates = query({ args: { workId: v.optional(v.id('works')), entryId: v.optional(v.id('entries')), lang }, handler: async (ctx, a) => {
+	const rows: Doc<'entries'>[] = a.entryId ? [await ctx.db.get(a.entryId)].filter((e): e is Doc<'entries'> => !!e)
+		: a.workId ? await ctx.db.query('entries').withIndex('by_work', q => q.eq('workId', a.workId)).take(30) : [];
+	return Promise.all(rows.filter(e => e.lang === a.lang).map(async entry => {
+		const media = await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', entry._id)).unique();
+		return { entryId: entry._id, no: entry.no, title: entry.title, edition: entry.edition, registered: !!media,
+			profile: media?.profile, windows: media?.reference.windows.map(({ start, duration }) => ({ start, duration })) };
+	}));
+} });
+
+export const fileAccess = query({ args: { entryId: v.id('entries'), fp: v.string() }, handler: async (ctx, { entryId, fp }) => {
+	const record = await ctx.db.query('files').withIndex('by_fp', q => q.eq('fp', fp)).filter(q => q.eq(q.field('entryId'), entryId)).first();
+	if (!record) return null;
+	return { wrappedKey: record.wrappedKey, audioTrack: record.audioTrack, subtitleOffsetSeconds: record.subtitleOffsetSeconds ?? 0,
+		status: record.wrappedKey ? 'compatible' as const : 'exact' as const };
+} });
+export const storeFile = internalMutation({ args: { entryId: v.id('entries'), fp: v.string(), size: v.number(), audioTrack: v.number(), subtitleOffsetSeconds: v.number(), wrappedKey: v.string() }, handler: async (ctx, data) => {
+	const existing = await ctx.db.query('files').withIndex('by_fp', q => q.eq('fp', data.fp)).filter(q => q.eq(q.field('entryId'), data.entryId)).first();
+	if (existing) return; // Never replace an exact mapping or an established key wrapper.
+	await ctx.db.insert('files', data);
+} });
+export const assess = action({ args: { entryId: v.id('entries'), fp: v.string(), size: v.number(), key: v.string(), profile: mediaProfile, reference: audioReference }, handler: async (ctx, a): Promise<Compatibility & { entryNo?: number }> => {
+	if (!AUTOMATIC_REUSE_VALIDATED || !configured()) return { status: 'unverified', reason: 'We cannot yet verify this copy for reuse. You can make a new learnsub.' };
+	keyBytes(a.key);
+	if (a.fp.length > 200 || !Number.isSafeInteger(a.size) || a.size <= 0) throw new ConvexError('Invalid media file.');
+	const source = await ctx.runQuery(internal.compatibility.entrySource, { entryId: a.entryId });
+	if (!source.entry || !source.media) return { status: 'unverified', reason: 'This entry has no reference audio yet.' };
+	evidence(a.profile, a.reference, source.entry.lang);
+	const outcome = assessCompatibility(source.media.profile, a.profile, source.media.reference, a.reference);
+	if (outcome.status !== 'compatible') return outcome;
+	const originalKey = await unwrapKey(source.media.wrappedKey, secret(), source.media.context);
+	await ctx.runMutation(internal.compatibility.storeFile, { entryId: a.entryId, fp: a.fp, size: a.size, audioTrack: a.profile.audio.track,
+		subtitleOffsetSeconds: outcome.subtitleOffsetSeconds,
+		wrappedKey: await wrapKey(originalKey, a.key, `file:${a.entryId}:${a.fp}`) });
+	return { ...outcome, entryNo: source.entry.no };
+} });

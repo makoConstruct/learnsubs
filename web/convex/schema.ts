@@ -1,7 +1,17 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
+import { privateMediaFields } from './compatibilityModel';
 
 export const lang = v.union(v.literal('ja'), v.literal('fr'));
+export const workKind = v.union(v.literal('movie'), v.literal('series'), v.literal('episode'));
+export const workFields = {
+	provider: v.literal('tmdb'), kind: workKind, providerId: v.number(),
+	title: v.string(), titleSrc: v.optional(v.string()), aliases: v.array(v.string()),
+	year: v.optional(v.number()), overview: v.string(), posterPath: v.optional(v.string()),
+	genres: v.array(v.string()), countries: v.array(v.string()),
+	seriesId: v.optional(v.id('works')), seasonNumber: v.optional(v.number()), episodeNumber: v.optional(v.number()),
+	updatedAt: v.number(), search: v.string()
+};
 
 export const stage = v.object({
 	id: v.string(), // extract | align | transcribe | pair | influence
@@ -14,9 +24,14 @@ export const stage = v.object({
 });
 
 export default defineSchema({
+	works: defineTable(workFields)
+		.index('by_provider', ['provider', 'kind', 'providerId'])
+		.index('by_series', ['seriesId']),
+	metadataCache: defineTable({ path: v.string(), data: v.any(), expiresAt: v.number() }).index('by_path', ['path']),
 	// One learnsub: the word timings and influences for one edition of a film, with its subtitle text, sealed with
 	// a key only a copy of that file gives (src/lib/sealed.ts).
 	entries: defineTable({
+		workId: v.optional(v.id('works')),
 		no: v.number(), // the public entry number, "0417"
 		title: v.string(),
 		titleSrc: v.optional(v.string()), // the title in the spoken language
@@ -35,14 +50,21 @@ export default defineSchema({
 		search: v.string() // title, titleSrc, year, edition and aliases, for the search index
 	})
 		.index('by_no', ['no'])
+		.index('by_work', ['workId'])
 		.searchIndex('search', { searchField: 'search', filterFields: ['lang'] }),
 
 	// Video files known to match an entry, keyed by the sampled fingerprint (lib/fingerprint.ts).
-	files: defineTable({ fp: v.string(), size: v.number(), entryId: v.id('entries') }).index('by_fp', ['fp']),
+	files: defineTable({ fp: v.string(), size: v.number(), entryId: v.id('entries'),
+		audioTrack: v.optional(v.number()), subtitleOffsetSeconds: v.optional(v.number()), wrappedKey: v.optional(v.string()) })
+		.index('by_fp', ['fp']).index('by_entry', ['entryId']),
+	// Private: no public query returns reference hashes or server-protected key material.
+	jobMedia: defineTable({ jobId: v.id('jobs'), ...privateMediaFields }).index('by_job', ['jobId']),
+	entryMedia: defineTable({ entryId: v.id('entries'), ...privateMediaFields }).index('by_entry', ['entryId']),
 
 	// Making a new entry. The browser extracts and uploads the audio and subtitles, the pipeline on
 	// Modal does the rest and reports progress to the /pipeline HTTP endpoint.
 	jobs: defineTable({
+		workId: v.optional(v.id('works')),
 		fp: v.string(),
 		size: v.number(),
 		fileName: v.string(),

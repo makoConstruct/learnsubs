@@ -24,6 +24,14 @@ describe('rebuilding a learnsub from timings and the viewer\'s subtitles', () =>
 	it('does not invent a selected audio track for older timings', () => {
 		expect(rebuild(timings as Timings).learnsub).not.toHaveProperty('audioTrack');
 	});
+	it('preserves a downloaded timing correction through rebuilding and co-watch JSON without retiming units', () => {
+		const source = { ...(timings as Timings), audioTrack: 7, subtitleOffsetSeconds: -0.124 };
+		const rebuilt = rebuild(source, [read('B_kaworu.src.srt'), read('B_kaworu.en.srt')]);
+		const shared = parseLearnsub(JSON.parse(JSON.stringify(rebuilt.learnsub)));
+		expect(shared).toMatchObject({ audioTrack: 7, subtitleOffsetSeconds: -0.124 });
+		expect(shared.units).toEqual(rebuild(timings as Timings, [read('B_kaworu.src.srt'), read('B_kaworu.en.srt')]).learnsub.units);
+		expect(source.units[0].start).toBe(timings.units[0].start);
+	});
 
 	it('gives back the words, times and influences the pipeline had, whichever order the files come in', () => {
 		for (const files of [['B_kaworu.src.srt', 'B_kaworu.en.srt'], ['B_kaworu.en.srt', 'B_kaworu.src.srt']]) {
