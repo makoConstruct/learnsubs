@@ -1,0 +1,132 @@
+import {
+	AudioSampleSink, AudioSampleSource, EncodedAudioPacketSource, EncodedPacketSink,
+	EncodedVideoPacketSource, Mp4OutputFormat, Output, StreamTarget,
+	type AudioEncodingConfig, type EncodedPacket, type InputAudioTrack, type InputVideoTrack
+} from 'mediabunny';
+
+const MAX_SEGMENT_BYTES = 32 * 1024 * 1024;
+export type AudioPlan = { readonly kind: 'copy' } | { readonly kind: 'encode'; readonly config: AudioEncodingConfig };
+
+export async function remux(
+	visual: InputVideoTrack, audio: InputAudioTrack, plan: AudioPlan, first: EncodedPacket, end: EncodedPacket | null,
+	until: number, active: () => void, setOutput: (output: Output) => void, discontinuity = true
+): Promise<ArrayBuffer> {
+	const chunks: Uint8Array<ArrayBuffer>[] = [];
+	let size = 0;
+	const target = new StreamTarget(new WritableStream({
+		write({ data, position }) {
+			active();
+			if (position !== size) throw new Error('The remuxer produced non-streamable media.');
+			size += data.byteLength;
+			if (size > MAX_SEGMENT_BYTES) throw new Error('Selected media segment exceeds the 32 MiB playback limit.');
+			chunks.push(data.slice());
+		}
+	}));
+	const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'fragmented' }), target });
+	setOutput(output);
+	const videoSource = new EncodedVideoPacketSource(visual.codec!);
+	const audioSource = plan.kind === 'copy'
+		? new EncodedAudioPacketSource(audio.codec!) : new AudioSampleSource(plan.config);
+	output.addVideoTrack(videoSource, { rotation: visual.rotation });
+	output.addAudioTrack(audioSource);
+	const [videoConfig, audioConfig] = await Promise.all([visual.getDecoderConfig(), audio.getDecoderConfig()]);
+	active();
+	if (!videoConfig || !audioConfig) throw new Error('Missing decoder configuration for selected media.');
+	// CRA keyframes are random-access points, but their leading RASL pictures still refer to the
+	// preceding GOP. Drop those only when starting a fresh decode sequence (load/unbuffered seek).
+	// Continuous playback must retain them, otherwise every GOP transition loses valid pictures.
+	let leading = visual.codec === 'hevc' && discontinuity;
+	const addVideo = async (packet: EncodedPacket) => {
+		if (leading && packet !== first) {
+			if (hasHevcRasl(packet.data, videoConfig)) return;
+			leading = false;
+		}
+		await videoSource.add(packet, { decoderConfig: videoConfig });
+	};
+	await output.start();
+	// Add in timestamp order to keep the muxer's per-track queues bounded.
+	const videoSink = new EncodedPacketSink(visual);
+	const audioSink = new EncodedPacketSink(audio);
+	let packetBytes = 0;
+	const account = (packet: EncodedPacket) => {
+		packetBytes += packet.data.byteLength;
+		if (packetBytes > MAX_SEGMENT_BYTES) throw new Error('Selected media segment exceeds the 32 MiB playback limit.');
+	};
+	let v: EncodedPacket | null = first;
+	if (audioSource instanceof AudioSampleSource) {
+		await Promise.all([
+			(async () => {
+				while (v) {
+					active();
+					account(v);
+					await addVideo(v);
+					v = await videoSink.getNextPacket(v);
+					if (v && end && v.sequenceNumber === end.sequenceNumber) v = null;
+				}
+			})(),
+			(async () => {
+				for await (const sample of new AudioSampleSink(audio).samples(Math.max(0, first.timestamp), until)) {
+					try {
+						active();
+						const startFrame = Math.max(0, Math.round((Math.max(0, first.timestamp) - sample.timestamp) * sample.sampleRate));
+						const endFrame = Math.min(sample.numberOfFrames, Math.round((until - sample.timestamp) * sample.sampleRate));
+						if (startFrame >= endFrame) continue;
+						const trimmed = sample.trim(startFrame, endFrame);
+						try { await audioSource.add(trimmed); } finally { trimmed.close(); }
+					} finally { sample.close(); }
+				}
+			})()
+		]);
+	} else {
+		let a = await audioSink.getPacket(Math.max(0, first.timestamp)) ?? await audioSink.getFirstPacket();
+		while (v || (a && a.timestamp < until)) {
+			active();
+			if (v && (!a || v.timestamp <= a.timestamp || a.timestamp >= until)) {
+				account(v);
+				await addVideo(v);
+				v = await videoSink.getNextPacket(v);
+				if (v && end && v.sequenceNumber === end.sequenceNumber) v = null;
+			} else if (a) {
+				// Negative priming packets are outside the source timeline; don't shift either track.
+				account(a);
+				if (a.timestamp >= 0) await audioSource.add(a, { decoderConfig: audioConfig });
+				a = await audioSink.getNextPacket(a);
+			}
+		}
+	}
+	videoSource.close();
+	audioSource.close();
+	await output.finalize();
+	const bytes = new Uint8Array(size);
+	let position = 0;
+	for (const chunk of chunks) { bytes.set(chunk, position); position += chunk.byteLength; }
+	return bytes.buffer;
+}
+
+function hasHevcRasl(data: Uint8Array, config: VideoDecoderConfig): boolean {
+	const rasl = (offset: number) => {
+		const type = (data[offset] >> 1) & 63;
+		return type === 8 || type === 9;
+	};
+	if (config.description) {
+		const description = ArrayBuffer.isView(config.description)
+			? new Uint8Array(config.description.buffer, config.description.byteOffset, config.description.byteLength)
+			: new Uint8Array(config.description);
+		if (description.length < 22) throw new Error('Truncated HEVC decoder configuration.');
+		const lengthSize = (description[21] & 3) + 1;
+		for (let offset = 0; offset < data.length;) {
+			if (offset + lengthSize > data.length) throw new Error('Truncated HEVC packet length.');
+			let length = 0;
+			for (let i = 0; i < lengthSize; i++) length = length * 256 + data[offset++];
+			if (length < 2 || offset + length > data.length) throw new Error('Invalid HEVC packet length.');
+			if (rasl(offset)) return true;
+			offset += length;
+		}
+	} else {
+		// Annex B uses three- or four-byte start codes instead of length prefixes.
+		for (let offset = 0; offset + 4 < data.length; offset++) {
+			if (data[offset] === 0 && data[offset + 1] === 0 && data[offset + 2] === 1 && rasl(offset + 3)) return true;
+		}
+	}
+	return false;
+}

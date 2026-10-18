@@ -1,17 +1,110 @@
 import {
-	ALL_FORMATS, AudioSampleSink, AudioSampleSource, BlobSource, canEncodeAudio,
-	EncodedAudioPacketSource, EncodedPacketSink, Quality,
-	EncodedVideoPacketSource, Input, Mp4OutputFormat, Output, StreamTarget, UrlSource,
-	type AudioEncodingConfig, type EncodedPacket, type InputAudioTrack, type InputVideoTrack
+	ALL_FORMATS, BlobSource, canEncodeAudio, EncodedPacketSink, Quality, Input, UrlSource,
+	type Output, type InputAudioTrack
 } from 'mediabunny';
+import { remux, type AudioPlan } from './media-segment';
+import { beginMediaRecovery } from './media-recovery';
 
 const SEGMENT_SECONDS = 4;
 const READ_AHEAD_SECONDS = 12;
+const LOCAL_READ_AHEAD_SECONDS = 60;
 const KEEP_BEHIND_SECONDS = 8;
+const LOCAL_KEEP_BEHIND_SECONDS = 30;
 const MAX_SEGMENT_SECONDS = 30;
-const MAX_SEGMENT_BYTES = 32 * 1024 * 1024;
 const attachments = new WeakMap<HTMLVideoElement, () => void>();
-type AudioPlan = { readonly kind: 'copy' } | { readonly kind: 'encode'; readonly config: AudioEncodingConfig };
+
+type PlaybackOptions = { readonly signal?: AbortSignal; readonly onError?: (error: Error) => void };
+
+class PlaybackRestart extends Error {
+	readonly time: number;
+	readonly rate: number;
+	constructor(video: HTMLVideoElement, readonly decodeError = true) {
+		super(video.error?.message || 'The browser could not decode selected media.');
+		this.time = video.currentTime;
+		this.rate = video.playbackRate;
+	}
+}
+
+/** Own the attachment across decoder resets; old cleanup functions cannot remove a replacement. */
+export async function selectMedia(
+	video: HTMLVideoElement, source: Blob | string, audioTrack: number, options: PlaybackOptions = {}
+): Promise<() => void> {
+	if (options.signal?.aborted) throw new DOMException('Selected media was replaced.', 'AbortError');
+	if (!Number.isSafeInteger(audioTrack) || audioTrack < 0) throw new Error('Invalid embedded audio track number.');
+	attachments.get(video)?.();
+	const lifecycle = new AbortController();
+	let stop: (() => void) | undefined;
+	let connecting = false, wantsPlay = !video.paused, attempts = 0;
+	let pending: Error | undefined;
+	const cleanup = () => {
+		if (lifecycle.signal.aborted) return;
+		lifecycle.abort();
+		options.signal?.removeEventListener('abort', cleanup);
+		stop?.();
+		if (attachments.get(video) === cleanup) attachments.delete(video);
+	};
+	attachments.set(video, cleanup);
+	options.signal?.addEventListener('abort', cleanup, { once: true });
+	video.addEventListener('play', () => { wantsPlay = true; }, { signal: lifecycle.signal });
+	video.addEventListener('pause', () => {
+		// A fatal media error pauses the element before delivering its error event.
+		if (!video.error && !connecting) wantsPlay = false;
+	}, { signal: lifecycle.signal });
+	const report = (error: Error) => {
+		if (lifecycle.signal.aborted) return;
+		cleanup();
+		if (options.onError) options.onError(error);
+		else video.dispatchEvent(new ErrorEvent('error', { error, message: error.message }));
+	};
+	const connect = async (failure?: Error) => {
+		connecting = true;
+		let resume: PlaybackRestart | undefined;
+		let restored: (() => void) | undefined;
+		try {
+			for (;;) {
+				if (lifecycle.signal.aborted) throw new DOMException('Selected media was replaced.', 'AbortError');
+				if (failure) {
+					if (!(failure instanceof PlaybackRestart) || (failure.decodeError && attempts++ >= 2)) throw failure;
+					resume = failure;
+					restored ??= beginMediaRecovery(video);
+				}
+				pending = undefined;
+				const failed = new AbortController();
+				try {
+					stop = await attachMedia(video, source, audioTrack, {
+						signal: lifecycle.signal,
+						onError: (error) => {
+							if (connecting) { pending = error; failed.abort(); }
+							else void connect(error).catch(report);
+						}
+					}, resume?.time ?? 0);
+					if (pending) throw pending;
+					if (resume) {
+						const restoredSignal = AbortSignal.any([lifecycle.signal, failed.signal, AbortSignal.timeout(15_000)]);
+						const seeked = video.seeking ? event(video, 'seeked', restoredSignal) : Promise.resolve();
+						const rateChanged = video.playbackRate !== resume.rate ? event(video, 'ratechange', restoredSignal) : Promise.resolve();
+						video.playbackRate = resume.rate;
+						await Promise.all([seeked, rateChanged]);
+						if (resume.time >= video.duration - 0.01) wantsPlay = false;
+						if (wantsPlay) {
+							try { await video.play(); }
+							catch (error) {
+								if (!(error instanceof DOMException) || !['AbortError', 'NotAllowedError'].includes(error.name)) throw error;
+								wantsPlay = !video.paused;
+							}
+						}
+						if (pending) throw pending;
+					}
+					return;
+				} catch (error) {
+					failure = pending ?? (error instanceof Error ? error : new Error(String(error)));
+				}
+			}
+		} finally { connecting = false; restored?.(); }
+	};
+	try { await connect(); return cleanup; }
+	catch (error) { cleanup(); throw error; }
+}
 
 /** Copy only the selected embedded audio and primary video into bounded fMP4 segments.
  * Video and supported audio are copied; other decodable audio is encoded at high quality.
@@ -19,13 +112,11 @@ type AudioPlan = { readonly kind: 'copy' } | { readonly kind: 'encode'; readonly
  * Unsupported codecs fail explicitly rather than silently playing the default audio.
  * Later streaming failures go to onError (or an ErrorEvent when no callback is supplied).
  */
-export async function selectMedia(
+async function attachMedia(
 	video: HTMLVideoElement, source: Blob | string, audioTrack: number,
-	options: { readonly signal?: AbortSignal; readonly onError?: (error: Error) => void } = {}
+	options: PlaybackOptions, startTime: number
 ): Promise<() => void> {
 	if (options.signal?.aborted) throw new DOMException('Selected media was replaced.', 'AbortError');
-	if (!Number.isSafeInteger(audioTrack) || audioTrack < 0) throw new Error('Invalid embedded audio track number.');
-	attachments.get(video)?.();
 	if (typeof MediaSource === 'undefined') throw new Error('Selected audio requires MediaSource support.');
 	const media = new MediaSource();
 	const url = URL.createObjectURL(media);
@@ -33,6 +124,7 @@ export async function selectMedia(
 	let disposed = false;
 	let output: Output | undefined;
 	let timer: ReturnType<typeof setInterval> | undefined;
+	let seekTimer: ReturnType<typeof setTimeout> | undefined;
 	let buffer: SourceBuffer | undefined;
 	let generation = 0;
 	const input = new Input({
@@ -48,6 +140,7 @@ export async function selectMedia(
 		lifecycle.abort();
 		options.signal?.removeEventListener('abort', cleanup);
 		clearInterval(timer);
+		clearTimeout(seekTimer);
 		input.dispose(); // Also aborts pending URL/range reads.
 		if (output) void output.cancel().catch((error: unknown) => console.error('Remux cleanup failed', error));
 		if (video.getAttribute('src') === url) {
@@ -55,9 +148,7 @@ export async function selectMedia(
 			video.load();
 		}
 		URL.revokeObjectURL(url);
-		if (attachments.get(video) === cleanup) attachments.delete(video);
 	};
-	attachments.set(video, cleanup);
 	const active = () => {
 		if (disposed || video.getAttribute('src') !== url) {
 			cleanup();
@@ -81,7 +172,8 @@ export async function selectMedia(
 		if (video.getAttribute('src') !== url) cleanup();
 	}, { signal: lifecycle.signal });
 	video.addEventListener('error', () => {
-		if (video.error) fail(new Error(video.error.message || 'The browser could not decode selected media.'));
+		if (video.error) fail(video.error.code === MediaError.MEDIA_ERR_DECODE
+			? new PlaybackRestart(video) : new Error(video.error.message || 'The browser could not decode selected media.'));
 	}, { signal: lifecycle.signal });
 
 	try {
@@ -102,9 +194,13 @@ export async function selectMedia(
 		buffer = media.addSourceBuffer(mime);
 		media.duration = duration;
 		const videoPackets = new EncodedPacketSink(visual);
-		let next = 0;
+		let next = startTime;
+		let initial = true;
+		let readAhead = typeof source === 'string' ? READ_AHEAD_SECONDS : LOCAL_READ_AHEAD_SECONDS;
+		let keepBehind = typeof source === 'string' ? KEEP_BEHIND_SECONDS : LOCAL_KEEP_BEHIND_SECONDS;
 		let busy = false;
 		let eof = false;
+		let continuous = false;
 
 		const bufferedEnd = (time: number) => {
 			for (let i = 0; i < video.buffered.length; i++) {
@@ -114,10 +210,13 @@ export async function selectMedia(
 		};
 		const update = async (operation: () => void) => {
 			active();
-			const done = event(buffer!, 'updateend', lifecycle.signal, 'error');
+			const operationAbort = new AbortController();
+			const signal = AbortSignal.any([lifecycle.signal, operationAbort.signal]);
+			const done = event(buffer!, 'updateend', signal, 'error');
 			try { operation(); } catch (error) {
-				// A synchronous append/remove failure leaves no updateend to await; cleanup aborts it.
+				// A synchronous failure emits no updateend. Release its waiter before retrying.
 				void done.catch(() => {});
+				operationAbort.abort();
 				throw error;
 			}
 			await done;
@@ -129,12 +228,14 @@ export async function selectMedia(
 			const version = generation;
 			try {
 				active();
-				const time = video.currentTime;
-				if (time >= duration - 0.01 || bufferedEnd(time) - time >= READ_AHEAD_SECONDS) return;
-				if (next < time || next > time + READ_AHEAD_SECONDS || eof) {
-					if (bufferedEnd(time) > time + 0.1) return;
+				const time = initial ? startTime : video.currentTime;
+				if ((!initial && !video.seeking && time >= duration - 0.01) || bufferedEnd(time) - time >= readAhead) return;
+				const coveredEnd = bufferedEnd(time);
+				if (next < time || next > time + readAhead || eof) {
+					if (coveredEnd > time + 0.1) return;
 					next = time;
 					eof = false;
+					continuous = false;
 				}
 				const first = await videoPackets.getKeyPacket(next, { verifyKeyPackets: true })
 					?? await videoPackets.getFirstKeyPacket({ verifyKeyPackets: true });
@@ -149,20 +250,42 @@ export async function selectMedia(
 					active();
 					if (version !== generation) throw new DOMException('Seek superseded.', 'AbortError');
 				};
-				const segment = await remux(visual, audio, plan, first, end, until, segmentActive, (current) => { output = current; });
+				const segment = await remux(visual, audio, plan, first, end, until, segmentActive, (current) => { output = current; }, !continuous);
 				output = undefined;
 				active();
 				if (version !== generation) return;
 				// Remove both old and remote seek ranges; native buffered describes only retained media.
-				const behind = Math.max(0, time - KEEP_BEHIND_SECONDS);
+				const behind = Math.max(0, time - keepBehind);
 				if (behind > 0) await update(() => buffer!.remove(0, behind));
-				if (time + READ_AHEAD_SECONDS + MAX_SEGMENT_SECONDS < duration) {
-					await update(() => buffer!.remove(time + READ_AHEAD_SECONDS + MAX_SEGMENT_SECONDS, duration));
+				if (time + readAhead + MAX_SEGMENT_SECONDS < duration) {
+					await update(() => buffer!.remove(time + readAhead + MAX_SEGMENT_SECONDS, duration));
 				}
 				if (version !== generation) return;
-				await update(() => buffer!.appendBuffer(segment));
+				try {
+					await update(() => buffer!.appendBuffer(segment));
+				} catch (error) {
+					if (!(error instanceof DOMException) || error.name !== 'QuotaExceededError') throw error;
+					// Keep a smaller working set under memory pressure, then retry this append once.
+					readAhead = READ_AHEAD_SECONDS;
+					keepBehind = KEEP_BEHIND_SECONDS;
+					if (time > keepBehind) await update(() => buffer!.remove(0, time - keepBehind));
+					// Evict at an exact keyframe boundary and keep that demux cursor. Native buffer
+					// ends are rounded/intersected with audio and are unsafe as keyframe search times.
+					let cut = await videoPackets.getKeyPacket(time + readAhead, { verifyKeyPackets: true });
+					if (cut && cut.timestamp <= time) cut = await videoPackets.getNextKeyPacket(cut, { verifyKeyPackets: true });
+					if (cut) await update(() => buffer!.remove(cut.timestamp, duration));
+					if (version !== generation) return;
+					if (cut && first.timestamp > cut.timestamp) {
+						next = cut.timestamp;
+						eof = false;
+						continuous = false;
+						return;
+					}
+					await update(() => buffer!.appendBuffer(segment));
+				}
 				next = until;
 				eof = !end;
+				continuous = true;
 				if (eof && media.readyState === 'open') media.endOfStream();
 			} catch (error) {
 				if (output) {
@@ -176,10 +299,36 @@ export async function selectMedia(
 		};
 		await pump(); // Initial parsing, muxing and append errors reject the caller's promise.
 		active();
+		initial = false;
+		if (startTime) {
+			// Before metadata, setting currentTime only records a deferred seek: `seeking`
+			// stays false and restoration could finish before its control events are delivered.
+			if (video.readyState < 1) await event(video, 'loadedmetadata', lifecycle.signal, 'error');
+			active();
+			video.currentTime = startTime;
+		}
 		const schedule = () => { void pump().catch(fail); };
-		video.addEventListener('seeking', () => { generation++; schedule(); }, { signal: lifecycle.signal });
+		let restoringSeek = startTime > 0;
+		video.addEventListener('seeking', () => {
+			generation++;
+			clearTimeout(seekTimer);
+			if (restoringSeek && Math.abs(video.currentTime - startTime) < 0.001) {
+				restoringSeek = false;
+			} else if (visual.codec === 'hevc' && bufferedEnd(video.currentTime) === video.currentTime) {
+				// VideoToolbox can retain incompatible references across disjoint HEVC ranges.
+				// A fresh MediaSource gives each unbuffered seek a fresh decoding pipeline.
+				// Let every listener observe the original user seek before recovery changes
+				// the element. A newer seek or cleanup invalidates this deferred restart.
+				const version = generation;
+				seekTimer = setTimeout(() => {
+					if (!disposed && version === generation) fail(new PlaybackRestart(video, false));
+				}, 0);
+				return;
+			}
+			schedule();
+		}, { signal: lifecycle.signal });
 		video.addEventListener('timeupdate', schedule, { signal: lifecycle.signal });
-		timer = setInterval(schedule, 250);
+		timer = setInterval(schedule, typeof source === 'string' ? 250 : 50);
 		return cleanup;
 	} catch (error) {
 		const cancelled = disposed;
@@ -233,89 +382,4 @@ function event(target: EventTarget, name: string, signal: AbortSignal, errorName
 		signal.addEventListener('abort', aborted, { once: true });
 		if (signal.aborted) aborted();
 	});
-}
-
-async function remux(
-	visual: InputVideoTrack, audio: InputAudioTrack, plan: AudioPlan, first: EncodedPacket, end: EncodedPacket | null,
-	until: number, active: () => void, setOutput: (output: Output) => void
-): Promise<ArrayBuffer> {
-	const chunks: Uint8Array<ArrayBuffer>[] = [];
-	let size = 0;
-	const target = new StreamTarget(new WritableStream({
-		write({ data, position }) {
-			active();
-			if (position !== size) throw new Error('The remuxer produced non-streamable media.');
-			size += data.byteLength;
-			if (size > MAX_SEGMENT_BYTES) throw new Error('Selected media segment exceeds the 32 MiB playback limit.');
-			chunks.push(data.slice());
-		}
-	}));
-	const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'fragmented' }), target });
-	setOutput(output);
-	const videoSource = new EncodedVideoPacketSource(visual.codec!);
-	const audioSource = plan.kind === 'copy'
-		? new EncodedAudioPacketSource(audio.codec!) : new AudioSampleSource(plan.config);
-	output.addVideoTrack(videoSource, { rotation: visual.rotation });
-	output.addAudioTrack(audioSource);
-	const [videoConfig, audioConfig] = await Promise.all([visual.getDecoderConfig(), audio.getDecoderConfig()]);
-	active();
-	if (!videoConfig || !audioConfig) throw new Error('Missing decoder configuration for selected media.');
-	await output.start();
-	// Add in timestamp order to keep the muxer's per-track queues bounded.
-	const videoSink = new EncodedPacketSink(visual);
-	const audioSink = new EncodedPacketSink(audio);
-	let packetBytes = 0;
-	const account = (packet: EncodedPacket) => {
-		packetBytes += packet.data.byteLength;
-		if (packetBytes > MAX_SEGMENT_BYTES) throw new Error('Selected media segment exceeds the 32 MiB playback limit.');
-	};
-	let v: EncodedPacket | null = first;
-	if (audioSource instanceof AudioSampleSource) {
-		await Promise.all([
-			(async () => {
-				while (v) {
-					active();
-					account(v);
-					await videoSource.add(v, { decoderConfig: videoConfig });
-					v = await videoSink.getNextPacket(v);
-					if (v && end && v.sequenceNumber === end.sequenceNumber) v = null;
-				}
-			})(),
-			(async () => {
-				for await (const sample of new AudioSampleSink(audio).samples(Math.max(0, first.timestamp), until)) {
-					try {
-						active();
-						const startFrame = Math.max(0, Math.round((Math.max(0, first.timestamp) - sample.timestamp) * sample.sampleRate));
-						const endFrame = Math.min(sample.numberOfFrames, Math.round((until - sample.timestamp) * sample.sampleRate));
-						if (startFrame >= endFrame) continue;
-						const trimmed = sample.trim(startFrame, endFrame);
-						try { await audioSource.add(trimmed); } finally { trimmed.close(); }
-					} finally { sample.close(); }
-				}
-			})()
-		]);
-	} else {
-		let a = await audioSink.getPacket(Math.max(0, first.timestamp)) ?? await audioSink.getFirstPacket();
-		while (v || (a && a.timestamp < until)) {
-			active();
-			if (v && (!a || v.timestamp <= a.timestamp || a.timestamp >= until)) {
-				account(v);
-				await videoSource.add(v, { decoderConfig: videoConfig });
-				v = await videoSink.getNextPacket(v);
-				if (v && end && v.sequenceNumber === end.sequenceNumber) v = null;
-			} else if (a) {
-				// Negative priming packets are outside the source timeline; don't shift either track.
-				account(a);
-				if (a.timestamp >= 0) await audioSource.add(a, { decoderConfig: audioConfig });
-				a = await audioSink.getNextPacket(a);
-			}
-		}
-	}
-	videoSource.close();
-	audioSource.close();
-	await output.finalize();
-	const bytes = new Uint8Array(size);
-	let position = 0;
-	for (const chunk of chunks) { bytes.set(chunk, position); position += chunk.byteLength; }
-	return bytes.buffer;
 }

@@ -175,8 +175,23 @@ layout/sample rate. Unsupported codec combinations fail visibly, never fall back
 support is required for this path. Subtitle support covers MKV/WebM UTF8/ASS/SSA and non-fragmented MP4/M4V/MOV
 `tx3g` text; unsupported codecs/layouts are listed as unavailable.
 
+Local selected-audio playback fills a 60-second forward buffer and retains roughly 30 seconds behind the
+playhead (peer URLs retain the smaller 12/8-second window). Browser quota pressure reduces the working set
+and retries the append; individual remux segments remain capped at 32 MiB. HEVC random-access segments omit
+leading RASL pictures that depend on pre-seek frames, while continuous segments retain them. Unbuffered HEVC
+seeks create a fresh decoding pipeline; buffered seeks stay native. Remaining decoder errors rebuild the media
+attachment at the same position, preserving speed and play/pause state, with at most two automatic recovery
+attempts per attachment. Recovery events do not change the cowatching room's playback.
+Persistent failures still report an error; this cannot repair damaged files or unsupported browser codecs.
+
 `e2e/plain-player.spec.ts` exercises optional learnsubs, embedded multi-track files, cue navigation, per-viewer subtitles and seed recovery.
 `e2e/selected-media.spec.ts` measures decoded audio and A/V timing. Media fixture tests require `ffmpeg`/`ffprobe`.
+It also covers decoder recovery, cancellation, quota fallback and 10-bit open-GOP HEVC seeking. To include a
+local problem file with Japanese audio using installed Chrome's HEVC decoder:
+
+```sh
+LEARNSUBS_TEST_BROWSER=chrome LEARNSUBS_TEST_MEDIA=/path/to/episode.mkv npx playwright test e2e/selected-media.spec.ts --workers=1
+```
 
 ### Signalling and peer availability
 
