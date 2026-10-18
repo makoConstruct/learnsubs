@@ -50,6 +50,11 @@ search and resolution. Without it, creation offers an explicit unresolved fallba
 The separate `LIBRARY_KEY_SECRET` enables private reference/key registration. Without it, exact-file creation and
 playback work as before, with no retained server key envelope.
 
+The GitHub web deployment initializes `LIBRARY_KEY_SECRET` with a random 32-byte key if it is absent, and preserves
+an existing valid key. Invalid existing values stop deployment rather than being replaced. The key is never printed
+in CI logs. CI also installs FFmpeg for media tests and supplies a test-only Convex URL; the production URL still comes
+from `convex deploy`.
+
 `/listings` supports shareable search/filter URLs and pages; `/library/<workId>` groups versions and available episodes.
 Use `/console` with `CONSOLE_KEY` to resolve old entries or correct identity. No bulk migration is required.
 TMDB attribution is displayed wherever provider results/metadata are shown.
