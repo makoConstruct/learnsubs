@@ -104,8 +104,18 @@ test('a guest gets the film, follows playback, can be given control, and chats w
 	await expect(ana.getByRole('note')).toHaveCount(0);
 	await expect(ana.getByRole('button', { name: 'Bo can control playback' })).toHaveAttribute('aria-pressed', 'true');
 	await expect(bo.getByRole('button', { name: 'Pause', exact: true })).not.toHaveAttribute('inert');
+	// Ana sees whose seek it was: Bo's disc bumps, wherever it appears.
+	await ana.evaluate(() => {
+		const w = window as unknown as { bumped: string[] };
+		w.bumped = [];
+		const animate = Element.prototype.animate;
+		Element.prototype.animate = function (...a) { const who = this.closest('.who'); if (who) w.bumped.push(who.getAttribute('aria-label')!); return animate.apply(this, a); };
+	});
 	await video(bo).evaluate((v: HTMLVideoElement) => { v.currentTime = 25; });
 	await expect.poll(() => time(ana), { timeout: 20_000 }).toBeGreaterThan(25);
+	const bumped = await ana.evaluate(() => (window as unknown as { bumped: string[] }).bumped);
+	expect(bumped.length).toBeGreaterThanOrEqual(2); // roster and message
+	expect(new Set(bumped)).toEqual(new Set(['Bo']));
 	await expect.poll(() => apart(ana, bo), { timeout: 15_000 }).toBeLessThan(0.6);
 	await ana.getByRole('button', { name: 'Pause', exact: true }).click();
 	await expect.poll(() => paused(bo)).toBe(true);

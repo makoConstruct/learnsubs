@@ -8,9 +8,9 @@
  * @module
  */
 
-import type * as console from "../console.js";
 import type * as compatibility from "../compatibility.js";
 import type * as compatibilityModel from "../compatibilityModel.js";
+import type * as console from "../console.js";
 import type * as cowatch from "../cowatch.js";
 import type * as cowatchIce from "../cowatchIce.js";
 import type * as cowatchRules from "../cowatchRules.js";
@@ -33,9 +33,9 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
-  console: typeof console;
   compatibility: typeof compatibility;
   compatibilityModel: typeof compatibilityModel;
+  console: typeof console;
   cowatch: typeof cowatch;
   cowatchIce: typeof cowatchIce;
   cowatchRules: typeof cowatchRules;

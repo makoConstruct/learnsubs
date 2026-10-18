@@ -117,6 +117,19 @@
 	const nameOf = (id: string | undefined) => peers.find((p) => p._id === id)?.name;
 	const via = (p: PeerRow) => (p.parent ? `gets the film from ${nameOf(p.parent)}` : undefined);
 
+	// Whoever acts on the room (plays, pauses, seeks, puts a film on, grants control) has their disc bump, wherever it
+	// appears here, so everyone sees who did it: out to 1.2x over 100ms, back over 700ms. Actions from before we arrived don't.
+	let seenAct: number | undefined;
+	let section: HTMLElement;
+	$effect(() => {
+		const a = session.room?.acted;
+		if (!session.room) return;
+		const fresh = seenAct !== undefined && a && a.at !== seenAct;
+		seenAct = a?.at ?? 0;
+		if (fresh) for (const d of section.querySelectorAll(`.who[data-peer="${a.peer}"] .disc`))
+			d.animate([{ transform: 'scale(1)', easing: 'ease-out' }, { transform: 'scale(1.2)', offset: 0.125, easing: 'ease-in-out' }, { transform: 'scale(1)' }], { duration: 800 });
+	});
+
 	// Controllers are told once, by the first person here who can't control playback, what the icon does.
 	let hintDismissed = $state(kept('cowatch-control-hint') === 'dismissed');
 	const hintFor = $derived(session.canControl && !hintDismissed ? peers.find((p) => !p.control)?._id : undefined);
@@ -131,10 +144,10 @@
 </script>
 
 {#snippet who(peer: string, name: string, hue: number, angle: number)}
-	<button class="who" type="button" aria-label={name} aria-pressed={named.has(peer)} onclick={() => reveal(peer)}><Disc {hue} {angle} /></button>{#if named.has(peer)}<b>{name}</b>{/if}
+	<button class="who" type="button" data-peer={peer} aria-label={name} aria-pressed={named.has(peer)} onclick={() => reveal(peer)}><Disc {hue} {angle} /></button>{#if named.has(peer)}<b>{name}</b>{/if}
 {/snippet}
 
-<section class="chat" class:overlay aria-label="Chat">
+<section class="chat" class:overlay aria-label="Chat" bind:this={section}>
 	<button class="people" type="button" aria-expanded={showPeople} onclick={() => (showPeople = !showPeople)}>
 		{peers.length} here <span aria-hidden="true">{showPeople ? '▴' : '▾'}</span>
 	</button>

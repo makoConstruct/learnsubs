@@ -152,7 +152,8 @@ export default defineSchema({
 		at: v.number(),
 		rate: v.number(),
 		epoch: v.number(), // bumped by each seek: peers join afresh at the new position
-		ctrlTs: v.number() // timestamp of the control input in force; older ones lose
+		ctrlTs: v.number(), // timestamp of the control input in force; older ones lose
+		acted: v.optional(v.object({ peer: v.id('cowatchPeers'), at: v.number() })) // the latest controller action, and whose: everyone sees who did it
 	}).index('by_token', ['token']),
 
 	// A person in a session. Rows outlive their tab (`online` false), so someone who reloads keeps their name and control.

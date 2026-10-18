@@ -185,7 +185,7 @@ export const putOn = mutation({
 		const now = Date.now();
 		await ctx.db.patch(room._id, {
 			film: { ...film, title: film.title.slice(0, 200), name: film.name.slice(0, 300), source: peer },
-			paused, pos, rate, at: now, epoch: room.epoch + 1, ctrlTs: now
+			paused, pos, rate, at: now, epoch: room.epoch + 1, ctrlTs: now, acted: { peer, at: now }
 		});
 		await ctx.db.patch(peer, { film: film.id, parent: undefined, unreachable: false, have: 1, seed: true, persistent: false });
 	}
@@ -257,7 +257,7 @@ export const control = mutation({
 		// A play starts a moment from now, so everyone can start together. A speed change keeps the room's position.
 		const at = !paused && room.paused ? Math.max(ts, now) + START_DELAY : ts;
 		const keep = !seek && paused === room.paused && !paused;
-		await ctx.db.patch(room._id, { paused, pos: keep ? position(room, ts) : pos, rate, at, ctrlTs: ts, epoch: room.epoch + (seek ? 1 : 0) });
+		await ctx.db.patch(room._id, { paused, pos: keep ? position(room, ts) : pos, rate, at, ctrlTs: ts, epoch: room.epoch + (seek ? 1 : 0), acted: { peer, at: now } });
 		return true;
 	}
 });
@@ -272,6 +272,7 @@ export const grant = mutation({
 		if (!control && !(await peersOf(ctx, p.room)).some((q) => q.control && q.online && q._id !== target))
 			throw new ConvexError('Someone here has to keep control of the player.');
 		await ctx.db.patch(target, { control });
+		await ctx.db.patch(p.room, { acted: { peer, at: Date.now() } });
 	}
 });
 
