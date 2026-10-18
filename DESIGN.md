@@ -62,12 +62,12 @@ matching does not upload audio/video. Creating a new learnsub still uploads temp
 
 The matcher checks language, stream start/end within 250 ms, and distributed distinctive audio. It accepts a unique
 constant fingerprint lag across every window within ±40 steps (~4.95 s), saving the inverse lag as the copy's subtitle
-offset at ~124 ms granularity. It does not correct speed or edits. **Automatic compatible-copy reuse is disabled:**
-broader false-acceptance and decoder validation is still required. Existing versions remain
-browsable and new copies can create their own learnsubs. See `docs/library-validation.md` for evidence and the gate.
+offset at ~124 ms granularity. It does not correct speed or edits. **Compatible-copy reuse is enabled** when the
+library key is configured and reference audio has been registered. Copies without matching evidence can create
+their own learnsubs. See `docs/library-validation.md` for the measurements and sampling limitations.
 
 Private `entryMedia` stores reference hashes and a key envelope under the server's `LIBRARY_KEY_SECRET`.
-An enabled successful assessment would wrap the original key under the candidate file's own key, binding it to
+A successful assessment wraps the original key under the candidate file's own key, binding it to
 entry+fingerprint, and record that copy's selected audio track and subtitle offset. Public queries expose only the candidate's wrapper,
 never reference hashes or the server-wrapped key. Watch unwraps it locally; LSE1 payloads do not change. Original
 file owners can register old sealed entries after proving their key decrypts the stored payload. This is a cooperative

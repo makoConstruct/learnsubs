@@ -60,6 +60,10 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm test
+        env:
+          # Unit tests use convex-test; SvelteKit still requires a URL at startup.
+          # The production build gets its real URL from `convex deploy --cmd-url-env-var-name`.
+          PUBLIC_CONVEX_URL: http://127.0.0.1:3210
       - run: npm run deploy
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}

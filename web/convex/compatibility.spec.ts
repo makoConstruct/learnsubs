@@ -53,7 +53,7 @@ describe('private compatibility registration', () => {
 		expect((await t.query(api.jobs.get, { jobId }))?.status).toBe('done');
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
-	it('requires the original decryption key to register a legacy entry and leaves reuse gated', async () => {
+	it('requires the original decryption key to register a legacy entry before allowing reuse', async () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: 'entry.lse', entry: meta }] });
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
@@ -63,8 +63,8 @@ describe('private compatibility registration', () => {
 		await t.action(api.compatibility.registerEntry, { entryId, fp: input.fp, key, profile, reference });
 		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toHaveLength(1);
 		const result = await t.action(api.compatibility.assess, { entryId, fp: 'different-copy', size: 90, key: 'ef'.repeat(32), profile, reference });
-		expect(result.status).toBe('unverified');
-		expect(await t.query(api.entries.byFile, { fp: 'different-copy' })).toBeNull();
+		expect(result.status).toBe('compatible');
+		expect((await t.query(api.entries.byFile, { fp: 'different-copy' }))?._id).toBe(entryId);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 });
