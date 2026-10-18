@@ -21,7 +21,7 @@ export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name
 return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}`);
 	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte'; import Get from '/src/routes/get/+page.svelte'; import {picked} from '/src/lib/picked.svelte.ts';
-window.calls=[];picked.file=new File(['fixture movie'],'Film.2001.mp4',{type:'video/mp4'});const component=mount(Get,{target:document.querySelector('#app')});window.leave=()=>unmount(component);`);
+window.calls=[];picked.file=new File(['fixture movie'],window.filename??'Film.2001.mp4',{type:'video/mp4'});const component=mount(Get,{target:document.querySelector('#app')});window.leave=()=>unmount(component);`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig, cacheDir: join(directory, 'vite'),
 		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
 			'convex-svelte': client, '$app/navigation': navigation, '#lib/extract/audio.ts': audio,
@@ -34,6 +34,14 @@ test.beforeEach(async ({ page }) => {
 	await page.route('**/creation-test', route => route.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs/${directory}/mount.js"></script>` }));
 	await page.route('**/fixture-upload', route => route.fulfill({ status: 200, body: '' }));
 	await page.goto(`${base}creation-test`);
+});
+
+test('prefills a clean series search from an anime release filename', async ({ page }) => {
+	await page.addInitScript(() => { (window as any).filename = '[SubsPlease] Tenmaku no Jaadugar - 02 (1080p) [3DA1FD4D].mkv'; });
+	await page.reload();
+	await expect(page.getByRole('searchbox', { name: 'Search TMDB' })).toHaveValue('Tenmaku no Jaadugar');
+	await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
+	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
 });
 
 test('requires an identity decision and cancels the private job when leaving reference extraction', async ({ page }) => {

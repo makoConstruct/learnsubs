@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import { useConvexClient } from 'convex-svelte';
+	import { ConvexError } from 'convex/values';
 	import { api } from '../../../convex/_generated/api';
 	import type { Id } from '../../../convex/_generated/dataModel';
 	import type { FunctionReturnType } from 'convex/server';
@@ -8,8 +9,9 @@
 	import Attribution from './Attribution.svelte';
 
 	type Candidate = FunctionReturnType<typeof api.metadata.search>[number] & { seriesProviderId?: number; seasonNumber?: number; episodeNumber?: number };
-	let { initialTitle, onselect, onunresolved }: {
+	let { initialTitle, initialKind = 'movie', onselect, onunresolved }: {
 		initialTitle: string;
+		initialKind?: 'movie' | 'series';
 		onselect: (selection: { workId: Id<'works'>; title: string; year?: number } | null) => void;
 		onunresolved?: () => void;
 	} = $props();
@@ -25,9 +27,15 @@
 		onselect(null);
 	}
 	function reset() { invalidate(); results = []; seasons = []; episodes = []; series = null; chosen = null; season = null; searched = false; }
-	$effect(() => { const title = initialTitle; untrack(() => { q = title; reset(); }); });
+	$effect(() => { const title = initialTitle, hint = initialKind; untrack(() => { q = title; kind = hint; reset(); }); });
 	onDestroy(() => gate.invalidate());
-	function failed(e: unknown) { error = e instanceof Error ? e.message : 'Metadata could not be loaded. Try again or continue unresolved.'; }
+	function failed(e: unknown) {
+		if (e instanceof ConvexError && typeof e.data === 'string') error = e.data;
+		else {
+			console.error('Metadata lookup failed', e);
+			error = 'Metadata could not be loaded. Try again or continue without identifying this title.';
+		}
+	}
 	async function search() {
 		reset(); if (!q.trim()) return;
 		busy = true;

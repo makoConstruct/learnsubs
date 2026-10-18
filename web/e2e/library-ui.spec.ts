@@ -26,6 +26,7 @@ const sync = () => {page.url=new URL(location.href);page.params={id:location.pat
 addEventListener('popstate',sync); export async function goto(href){history.pushState({},'',href);sync();}`);
 	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; window.queries=[];mount(location.pathname.startsWith('/listings')?Browse:Work,{target:document.querySelector('#app')});`);
 	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
+import {ConvexError} from 'convex/values';
 const fixtures=${JSON.stringify(fixtures)};
 export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(reference),a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a});
  if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
@@ -34,7 +35,8 @@ export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(
  throw new Error('Unexpected query '+name);},isLoading:false,error:undefined});
 export const useConvexClient = () => ({action: async (reference, args) => {
  const name=getFunctionName(reference); window.calls.push({name,args});
- if(window.fail) throw new Error('TMDB unavailable');
+ if(window.fail) { const error=new ConvexError('TMDB metadata is unavailable. You can continue without identifying this title.'); error.message='[CONVEX A(metadata:search)] [Request ID: fixture] Server Error Called by client'; throw error; }
+ if(window.unexpectedFailure) throw new Error('[CONVEX A(metadata:search)] Server Error Called by client');
  if(name==='metadata:search') return [{provider:'tmdb',kind:args.kind,providerId:10,title:args.q,year:2001,overview:'A title to confirm.'}];
  if(name==='metadata:seasons') return [{seasonNumber:0,title:'Specials',episodeCount:1},{seasonNumber:1,title:'Season One',episodeCount:1}];
  if(name==='metadata:episodes') return [{provider:'tmdb',kind:'episode',providerId:20,title:'Arrival',year:2002,overview:'Episode description.',seriesProviderId:args.seriesProviderId,seasonNumber:args.seasonNumber,episodeNumber:1}];
@@ -43,7 +45,7 @@ export const useConvexClient = () => ({action: async (reference, args) => {
 }});`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: join(directory, 'tsconfig.json'),
 		cacheDir: join(directory, 'vite'), plugins: [svelte({ configFile: false })],
-		resolve: { dedupe: ['svelte'], alias: { 'convex-svelte': fake, '$app/state': router, '$app/navigation': router }, conditions: ['browser'] },
+		resolve: { dedupe: ['svelte', 'convex'], alias: { 'convex-svelte': fake, '$app/state': router, '$app/navigation': router }, conditions: ['browser'] },
 		server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, fs: { allow: [resolve('..'), directory] } } });
 	await server.listen(); base = server.resolvedUrls!.local[0];
 });
@@ -83,10 +85,16 @@ test('chooses specials and confirms the exact episode hierarchy', async ({ page 
 test('provider failure permits explicit unresolved creation', async ({ page }) => {
 	await page.evaluate(() => { (window as any).fail = true; });
 	await page.getByRole('button', { name: 'Search', exact: true }).click();
-	await expect(page.getByRole('alert')).toHaveText('TMDB unavailable');
+	await expect(page.getByRole('alert')).toHaveText('TMDB metadata is unavailable. You can continue without identifying this title.');
 	await page.getByRole('button', { name: 'Continue without identifying this title' }).click();
 	await expect(page.getByRole('status')).toHaveText('Continuing without an identified title.');
 	expect(await page.evaluate(() => ({ selected: (window as any).selected, unresolved: (window as any).unresolved }))).toEqual({selected:null,unresolved:true});
+});
+
+test('unexpected backend errors give a readable recovery message', async ({ page }) => {
+	await page.evaluate(() => { (window as any).unexpectedFailure = true; });
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await expect(page.getByRole('alert')).toHaveText('Metadata could not be loaded. Try again or continue without identifying this title.');
 });
 
 test('late confirmation cannot override an explicit unresolved decision', async ({ page }) => {

@@ -37,6 +37,7 @@
 	const compatibility = useQuery(api.compatibility.status, {});
 	let selectedWork = $state<{ workId: Id<'works'>; title: string; year?: number } | null>(null);
 	let unresolved = $state(false), guessedTitle = $state(''), referenceWarning = $state('');
+	let guessedKind = $state<'movie' | 'series'>('movie');
 	let operation: AbortController | undefined;
 	onDestroy(() => operation?.abort());
 	onMount(() => { if (picked.file) void choose(picked.file, picked.handle); });
@@ -71,6 +72,7 @@
 		try {
 			const g = guessTitle(f.name);
 			title = guessedTitle = g.title;
+			guessedKind = g.kind;
 			year = g.year ? String(g.year) : '';
 			const [fp, foundAudio, foundSubs] = await Promise.all([
 				fingerprint(f),
@@ -244,7 +246,7 @@
 	<div class="actions section"><a class="btn" href="/watch?entry={match.data.no}">Watch it <span class="arr">→</span></a></div>
 {:else if view === 'new'}
 	{#key picked.file}
-		<MetadataPicker initialTitle={guessedTitle} onselect={(selection) => { selectedWork = selection; unresolved = false; if (selection) { title = selection.title; year = selection.year ? String(selection.year) : ''; } }} onunresolved={() => unresolved = true} />
+		<MetadataPicker initialTitle={guessedTitle} initialKind={guessedKind} onselect={(selection) => { selectedWork = selection; unresolved = false; if (selection) { title = selection.title; year = selection.year ? String(selection.year) : ''; } }} onunresolved={() => unresolved = true} />
 	{/key}
 	{#if selectedWork && picked.file && picked.fp}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
