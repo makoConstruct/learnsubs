@@ -151,12 +151,13 @@ test('legacy learnsubs use their spoken language and allow manual audio correcti
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
 	await page.evaluate(() => Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }));
 	const pending = page.waitForEvent('download');
-	await page.getByRole('button', { name: 'Download timings.json', exact: true }).click();
+	await page.locator('.downloads > summary').click();
+	await page.getByRole('button', { name: 'Backup for Learnsubs (.json)', exact: true }).click();
 	const download = await pending;
 	expect(download.suggestedFilename()).toBe('dual.timings.json');
 	const path = await download.path();
 	const exported = JSON.parse(readFileSync(path!, 'utf8'));
-	expect(exported).toEqual({ ...timings, audioTrack: 2 });
+	expect(exported).toEqual({ ...timings, audioTrack: 2, subtitleOffsetSeconds: 0 });
 	// The saved portable JSON can be opened again without processing the film.
 	await page.goto(`${base()}/watch`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);

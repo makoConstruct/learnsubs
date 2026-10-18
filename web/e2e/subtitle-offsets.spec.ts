@@ -25,20 +25,23 @@ test.beforeAll(async () => {
 		'-map', '0:v', '-map', '1:a', '-map', '2:a', '-c:v', 'libx264', '-c:a', 'aac',
 		'-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=fra', videoPath]);
 	const config = fixture('tsconfig.json', '{}');
-	const router = fixture('router.js', `export const page={url:new URL(location.href)};export const goto=async url=>{window.destination=url;};`);
+	const router = fixture('router.js', `export const page={url:new URL(location.href),params:{id:'job-1'}};export const goto=async url=>{window.destination=url;};`);
 	const env = fixture('env.js', `export const PUBLIC_CONVEX_URL='https://fixture.convex.cloud';`);
 	const client = fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
 if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',sealed:true,audioTrack:1};
+if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',sealed:false,audioTrack:1};
+if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',entryId:'entry-1',stages:[],audioTrack:1};
+if(name==='jobs:log')return [];
 if(name==='compatibility:status')return {retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
 if(name==='compatibility:fileAccess')return {status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
 if(name==='entries:timingsUrl')return '/offset-timings';throw new Error('Unexpected query '+name);}});`);
-	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';
+	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';import Job from '/src/routes/job/[id]/+page.svelte';
 import Player from '/src/lib/render/Player.svelte';import {picked} from '/src/lib/picked.svelte.ts';import {Session,identity} from '/src/lib/cowatch/session.svelte.ts';
 identity.chosen=true;Session.start=async()=>({token:'test',url:'https://fixture.invalid',leave:async()=>{},putOn:async(file,fp,meta)=>{window.shared=JSON.parse(JSON.stringify(meta));}});
 Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}});
-let app=mount(Watch,{target:document.querySelector('#app')});
+let app=mount(location.pathname.includes('job-result')?Job:Watch,{target:document.querySelector('#app')});
 window.openGuest=async()=>{const file=picked.file;await unmount(app);app=mount(Player,{target:document.querySelector('#app'),props:{file,learnsub:window.shared.learnsub,lang:window.shared.lang}});};`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: config, cacheDir: join(directory, 'vite'),
 		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
@@ -56,7 +59,7 @@ async function open(page: Page, archive = true, withVideo = true) {
 	await page.goto(`${base}offset-test${archive ? '?entry=42' : ''}`);
 	if (!withVideo) return;
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
-	await expect(page.getByLabel('Timing offset')).toBeVisible();
+	await expect(page.getByLabel(archive ? 'File sync' : 'Timing offset')).toBeVisible();
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 }
 async function seek(page: Page, time: number) {
@@ -67,7 +70,8 @@ async function seek(page: Page, time: number) {
 test('applies the stored correction to rendering, navigation and loops, then exports and shares manual adjustments', async ({ page }) => {
 	await open(page);
 	await expect(page.getByLabel('Audio track')).toHaveValue('2');
-	await expect(page.getByLabel('Timing offset')).toHaveValue('1');
+	await expect(page.getByLabel('File sync')).toHaveValue('1');
+	await expect(page.getByText(/Applied automatically/)).toBeVisible();
 	await seek(page, 1.25);
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
 	const idleWord = await page.locator('.subs-layer .fill span').first().getAttribute('style');
@@ -80,11 +84,13 @@ test('applies the stored correction to rendering, navigation and loops, then exp
 	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
 	await expect(page.getByRole('status')).toHaveText('Repeating 1.00–4.00 s');
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
-	await page.getByLabel('Timing offset').fill('0.5');
+	await page.getByLabel('File sync').fill('0.5');
+	await expect(page.getByText('Manually adjusted.', { exact: true })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
 	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
 	const pending = page.waitForEvent('download');
-	await page.getByRole('button', { name: 'Download timings.json' }).click();
+	await page.locator('.downloads > summary').click();
+	await page.getByRole('button', { name: 'Backup for Learnsubs (.json)' }).click();
 	const downloaded = JSON.parse(readFileSync((await (await pending).path())!, 'utf8'));
 	expect(downloaded).toMatchObject({ audioTrack: 2, subtitleOffsetSeconds: 0.5, units: timings.units });
 	await page.getByRole('button', { name: 'Watch together', exact: true }).click();
@@ -92,7 +98,7 @@ test('applies the stored correction to rendering, navigation and loops, then exp
 	expect(await page.evaluate(() => (window as any).shared.learnsub.audioTrack)).toBe(2);
 	expect(await page.evaluate(() => (window as any).shared.learnsub.units[0].start)).toBe(2);
 	await page.evaluate(() => (window as any).openGuest());
-	await expect(page.getByLabel('Timing offset')).toHaveValue('0.5');
+	await expect(page.getByLabel('File sync')).toHaveValue('0.5');
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 	await seek(page, 1.75);
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
@@ -100,19 +106,35 @@ test('applies the stored correction to rendering, navigation and loops, then exp
 
 test('clears a correction on other audio tracks and restores it on the matched track', async ({ page }) => {
 	await open(page);
-	await expect(page.getByLabel('Timing offset')).toHaveValue('1');
-	await page.getByLabel('Timing offset').fill('0.5');
+	await expect(page.getByLabel('File sync')).toHaveValue('1');
+	await page.getByLabel('File sync').fill('0.5');
 	await page.getByLabel('Audio track').selectOption('1');
-	await expect(page.getByLabel('Timing offset')).toHaveValue('0');
+	await expect(page.getByLabel('File sync')).toHaveValue('0');
 	await page.getByLabel('Audio track').selectOption('2');
-	await expect(page.getByLabel('Timing offset')).toHaveValue('1');
+	await expect(page.getByLabel('File sync')).toHaveValue('1');
+});
+
+test('exports ASS with the active file correction and manual adjustments', async ({ page }) => {
+	await open(page);
+	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
+	for (const [offset, start, end] of [[1, '0:00:01.00', '0:00:04.00'], [-0.5, '0:00:02.50', '0:00:05.50']] as const) {
+		if (offset !== 1) await page.getByLabel('File sync').fill(String(offset));
+		const pending = page.waitForEvent('download');
+		await page.locator('.downloads > summary').click();
+		await page.getByRole('button', { name: 'Subtitles for VLC/mpv (.ass)', exact: true }).click();
+		const download = await pending;
+		expect(download.suggestedFilename()).toBe('copy.ass');
+		const ass = readFileSync((await download.path())!, 'utf8');
+		expect(ass).toContain(`Dialogue: 0,${start},${end},`);
+		expect(ass).toContain('\\t(920,1000,');
+	}
 });
 
 test('reopens a downloaded negative offset and clears it when choosing a different file', async ({ page }) => {
 	await open(page, false);
 	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'shifted.timings.json', mimeType: 'application/json',
 		buffer: Buffer.from(JSON.stringify({ ...timings, audioTrack: 2, subtitleOffsetSeconds: -1 })) });
-	await expect(page.getByLabel('Timing offset')).toHaveValue('-1');
+	await expect(page.getByLabel('File sync')).toHaveValue('-1');
 	await seek(page, 2.5);
 	await expect(page.locator('.subs-layer')).not.toContainText('Hello');
 	await page.locator('media-container').focus();
@@ -120,7 +142,7 @@ test('reopens a downloaded negative offset and clears it when choosing a differe
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
 	await page.getByRole('button', { name: 'Change video', exact: true }).click();
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles({ name: 'another.mp4', mimeType: 'video/mp4', buffer: readFileSync(videoPath) });
-	await expect(page.getByLabel('Timing offset')).toHaveValue('0');
+	await expect(page.getByLabel('File sync')).toHaveValue('0');
 });
 
 test('preserves downloaded timing metadata when saving before opening a video', async ({ page }) => {
@@ -130,7 +152,37 @@ test('preserves downloaded timing metadata when saving before opening a video', 
 	await expect(page.locator('video')).toHaveCount(0);
 	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
 	const pending = page.waitForEvent('download');
-	await page.getByRole('button', { name: 'Download timings.json' }).click();
+	await page.locator('.downloads > summary').click();
+	await page.getByRole('button', { name: 'Backup for Learnsubs (.json)' }).click();
 	const downloaded = JSON.parse(readFileSync((await (await pending).path())!, 'utf8'));
 	expect(downloaded).toEqual(source);
+});
+
+test('completed jobs offer watch first and export readings only through the download menu', async ({ page }, testInfo) => {
+	page.on('pageerror', error => { throw error; });
+	const source = { ...timings, lang: 'ja', units: timings.units.map(u => ({ ...u, read: [['かな', 'kana']] })) };
+	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<main><div id="app"></div></main><script type="module" src="/@fs${directory}/mount.js"></script>` }));
+	await page.route('**/offset-timings', r => r.fulfill({ json: source }));
+	await page.goto(`${base}job-result`);
+	await expect(page.getByRole('link', { name: 'Watch it' })).toHaveAttribute('href', '/watch?entry=42');
+	await expect(page.getByLabel('Furigana')).toBeHidden();
+	await page.locator('.downloads > summary').click();
+	await page.getByLabel('Furigana').check();
+	await page.getByLabel('Romaji').check();
+	await page.screenshot({ path: testInfo.outputPath('job-downloads-desktop.png'), fullPage: true });
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.screenshot({ path: testInfo.outputPath('job-downloads-mobile.png'), fullPage: true });
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
+	const assPending = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Subtitles for VLC/mpv (.ass)' }).click();
+	const assDownload = await assPending;
+	expect(assDownload.suggestedFilename()).toBe('episode.ass');
+	expect(readFileSync((await assDownload.path())!, 'utf8')).toContain('kana');
+	await page.locator('.downloads > summary').click();
+	const jsonPending = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Backup for Learnsubs (.json)' }).click();
+	const jsonDownload = await jsonPending;
+	expect(jsonDownload.suggestedFilename()).toBe('episode.timings.json');
+	expect(JSON.parse(readFileSync((await jsonDownload.path())!, 'utf8'))).toEqual(source);
 });

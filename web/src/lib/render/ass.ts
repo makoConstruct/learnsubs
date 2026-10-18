@@ -51,8 +51,11 @@ function animated(text: string, act: Act, keys: number[], t0: number, tags: Tags
 	return '{' + out.join('') + '}' + escape(text);
 }
 
-function blockEvents(b: Block, th: Theme, wordGap: string) {
-	const { unit: u, t0, t1 } = b;
+function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
+	const { unit: u, t1 } = b;
+	if (t1 <= offset) return [];
+	// Evaluate clipped cues at the video's start so word animations stay in sync too.
+	const t0 = Math.max(b.t0, offset);
 	const src = u.src_words, en = u.en_words;
 	const spoken = src.filter((w) => w.start != null);
 	const keys = [...new Set(spoken.flatMap((w) => [w.start! - th.attack, w.start!, w.end!, w.end! + th.release]))]
@@ -106,7 +109,7 @@ function blockEvents(b: Block, th: Theme, wordGap: string) {
 			sm += pyRound((th.src_size + th.furigana_size) * th.line_height);
 		}
 	}
-	return events.map(([layer, style, mv, text]) => `Dialogue: ${layer},${assTime(t0)},${assTime(t1)},${style},,0,0,${mv},,${text}`);
+	return events.map(([layer, style, mv, text]) => `Dialogue: ${layer},${assTime(t0 - offset)},${assTime(t1 - offset)},${style},,0,0,${mv},,${text}`);
 }
 
 function header(th: Theme) {
@@ -138,8 +141,8 @@ const RUBY_GAP = `{\\fscx${RUBY_GAP_EM * 100}} {\\fscx100}`;
 /** Spoken-language word gap when the theme leaves it to the language (langs/*.py): a hair space for Japanese. */
 export const langWordGap = (lang: string) => (lang === 'ja' ? ' ' : ' ');
 
-/** The .ass file for blocks planned with `th` (plan.ts). */
-export function toAss(blocks: Block[], th: Theme, lang: string) {
+/** The .ass file for blocks planned with `th`. Like the player, subtitleTime = mediaTime + offset. */
+export function toAss(blocks: Block[], th: Theme, lang: string, offset = 0) {
 	const gap = th.src_word_gap ?? langWordGap(lang);
-	return header(th) + blocks.flatMap((b) => blockEvents(b, th, gap)).join('\n') + '\n';
+	return header(th) + blocks.flatMap((b) => blockEvents(b, th, gap, offset)).join('\n') + '\n';
 }

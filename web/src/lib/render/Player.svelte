@@ -23,6 +23,7 @@
 	import Subtitles from './Subtitles.svelte';
 	import PlayerIcon from './PlayerIcon.svelte';
 	import Readings from '../Readings.svelte';
+	import DownloadMenu from '../DownloadMenu.svelte';
 	import { readings } from '../picked.svelte.ts';
 	import type { EmbeddedSubtitle } from '../subs/embedded';
 	import { defaultSubtitles } from './track-choice';
@@ -30,11 +31,12 @@
 
 	// `src` plays a URL instead of a local file (a cowatching guest's stream); `sync` makes the video follow a cowatching
 	// session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in fullscreen, over it.
-	let { file, src, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, subtitles = [], subtitleKey = '', audioTrack }: {
+	let { file, src, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, subtitles = [], subtitleKey = '', audioTrack, downloadBackup }: {
 		file: File | null; src?: string; learnsub: Learnsub | null; lang?: string; handle?: FileSystemFileHandle | null; theme?: Theme;
 		subtitles?: readonly EmbeddedSubtitle[]; subtitleKey?: string; audioTrack?: number;
 		sync?: { bind(video: HTMLVideoElement): () => void; canControl: boolean } | null;
 		side?: Snippet<[boolean]>; overlay?: Snippet;
+		downloadBackup?: () => void;
 	} = $props();
 	const name = $derived(file?.name ?? src?.split('/').pop()?.split('?')[0] ?? 'video');
 
@@ -52,11 +54,12 @@
 	let loopSeeking = false;
 	const plain = $derived(learnsub === null);
 	const selectedAudio = $derived(audioTrack ?? learnsub?.audioTrack);
+	const fileOffset = $derived(selectedAudio === learnsub?.audioTrack && Number.isFinite(learnsub?.subtitleOffsetSeconds)
+		? learnsub!.subtitleOffsetSeconds! : 0);
 	$effect(() => {
 		if (plain) return;
-		void file; void src;
-		const correction = learnsub?.subtitleOffsetSeconds;
-		offset = selectedAudio === learnsub?.audioTrack && Number.isFinite(correction) ? correction! : 0;
+		void file; void src; void selectedAudio; void learnsub;
+		offset = fileOffset;
 	});
 	let subtitleDialog = $state<SubtitleDialog>();
 	let subtitleMenuOpen = $state(false);
@@ -284,7 +287,7 @@
 
 	let saveError = $state('');
 	function saveSubs() {
-		const u = URL.createObjectURL(new Blob([toAss(blocks, th, lang)], { type: 'text/x-ssa' }));
+		const u = URL.createObjectURL(new Blob([toAss(blocks, th, lang, safeOffset)], { type: 'text/x-ssa' }));
 		saveAs(u, `${baseName(name)}.ass`, handle)
 			.then(() => (saveError = ''), (e) => (saveError = `Couldn't save the subtitles: ${(e as Error).message}`))
 			.finally(() => URL.revokeObjectURL(u));
@@ -388,8 +391,11 @@
 <div class="player-bar">
 	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> Spoken words</label>{/if}
 	{#if !plain && lang === 'ja'}<Readings missing={!hasReadings} />{/if}
-	<label>Timing offset <input type="number" step="0.05" bind:value={offset} /> s</label>
-	{#if !plain}<button class="linkbtn" onclick={saveSubs} title="Save the subtitles as an ASS file">Export .ass</button>{/if}
+	<label>{plain ? 'Timing offset' : 'File sync'} <input type="number" step="0.05" bind:value={offset} /> s</label>
+	{#if !plain}
+		<span class="small dim">{safeOffset === fileOffset ? 'Applied automatically; normally no adjustment needed.' : 'Manually adjusted.'}</span>
+		<DownloadMenu subtitles={saveSubs} backup={downloadBackup} />
+	{/if}
 </div>
 {#if saveError}<p class="error small">{saveError}</p>{/if}
 

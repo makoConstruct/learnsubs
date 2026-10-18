@@ -6,6 +6,7 @@
 	import type { Id } from '../../../convex/_generated/dataModel';
 	import DropZone from '#lib/DropZone.svelte';
 	import Player from '#lib/render/Player.svelte';
+	import DownloadMenu from '#lib/DownloadMenu.svelte';
 	import { isTimings, rebuild, type Timings } from '#lib/render/timings.ts';
 	import { parseSubtitles, type SubCue } from '#lib/subs/parse.ts';
 	import { videoSubs } from '#lib/render/build.ts';
@@ -309,7 +310,7 @@
 			<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>Change video</button>
 		</div>
 	<Player bind:this={player} file={picked.file} learnsub={ready?.learnsub ?? null} lang={timings?.lang ?? ''} handle={picked.handle}
-		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} />
+		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} downloadBackup={downloadTimings} />
 	{#if plain && embeddedReading}<p class="small dim" role="status">Reading embedded subtitles… {progress}%</p>{/if}
 	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError}</p>{/if}
 	{#if shareError}<p class="error">{shareError}</p>{/if}
@@ -365,7 +366,9 @@
 		{#if probing}<p class="small dim" role="status">Reading embedded tracks…</p>{/if}
 	</section>
 {/if}
-{#if timings}<p><button class="btn alt small" onclick={downloadTimings}>Download timings.json</button></p>{/if}
+{#if timings && !(picked.file && probed === picked.file && ready)}
+	<div style="margin-top:20px"><DownloadMenu backup={downloadTimings} /></div>
+{/if}
 {#if ready && entry.data?.sealed && fileMatch === 'exact' && compatibility.data?.retention}
 	<details class="measure" style="margin-top:24px">
 		<summary>Register this original copy for future reuse</summary>

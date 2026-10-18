@@ -77,7 +77,7 @@ test('releases repeat when a manual seek interrupts a loop seek', async ({ page 
 
 test('enables repeat in place during playback and applies the timing offset to its range', async ({ page }) => {
 	await openPlayer(page);
-	await page.getByLabel('Timing offset').fill('1');
+	await page.getByLabel('File sync').fill('1');
 	await seek(page, 2);
 	await page.getByRole('button', { name: 'Play', exact: true }).click();
 	const position = await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).evaluate((button: HTMLButtonElement) => {
@@ -95,7 +95,7 @@ test('enables repeat in place during playback and applies the timing offset to i
 
 test('navigates frame starts in both directions, with the two-second restart rule and timing offsets', async ({ page }) => {
 	await openPlayer(page);
-	await page.getByLabel('Timing offset').fill('1');
+	await page.getByLabel('File sync').fill('1');
 	await seek(page, 7.5); // 1.5 seconds into the second display frame
 	await page.locator('media-container').focus();
 	await page.keyboard.press('ArrowLeft');
@@ -105,7 +105,7 @@ test('navigates frame starts in both directions, with the two-second restart rul
 	await seek(page, 8.2); // more than two seconds into that frame: restart it
 	await page.keyboard.press('ArrowLeft');
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(6, 1);
-	await page.getByLabel('Timing offset').fill('0');
+	await page.getByLabel('File sync').fill('0');
 	await seek(page, 6.5); // between frames: navigate the surrounding starts
 	await page.getByRole('button', { name: 'Back to subtitle' }).click();
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);
@@ -126,7 +126,7 @@ test('repeats a frame clipped by the end of the video and clears repeat when tim
 		await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
 	}
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
-	await page.getByLabel('Timing offset').fill('0.5');
+	await page.getByLabel('File sync').fill('0.5');
 	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
 
@@ -167,7 +167,7 @@ test('uses an in-page fullscreen fallback and leaves editing keys alone', async 
 	await page.keyboard.press('Escape');
 	await expect(page.locator('media-container')).not.toHaveClass(/expanded/);
 	await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeFocused();
-	await page.getByLabel('Timing offset').focus();
+	await page.getByLabel('File sync').focus();
 	await page.keyboard.press('ArrowLeft');
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
 });
@@ -294,7 +294,7 @@ test('theater fills the windowed width, fits its controls, and preserves playbac
 test('T ignores editing, modifiers and held-key repeats, and theater survives fullscreen', async ({ page }) => {
 	await openPlayer(page);
 	const toggle = page.getByRole('button', { name: 'Theater mode', exact: true });
-	await page.getByLabel('Timing offset').focus();
+	await page.getByLabel('File sync').focus();
 	await page.keyboard.press('t');
 	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 	await page.locator('media-container').focus();

@@ -1,0 +1,44 @@
+<script lang="ts">
+	import { tick } from 'svelte';
+	import Readings from './Readings.svelte';
+
+	let { subtitles, backup, showReadings = false, missingReadings = false }: {
+		subtitles?: () => void; backup?: () => void; showReadings?: boolean; missingReadings?: boolean;
+	} = $props();
+	let open = $state(false);
+	let root: HTMLDetailsElement;
+	let choices: HTMLDivElement;
+	let left = $state(0);
+	function position() {
+		if (open && root && choices) left = Math.min(0, window.innerWidth - 16 - root.getBoundingClientRect().left - choices.offsetWidth);
+	}
+	$effect(() => { if (open) void tick().then(position); });
+</script>
+
+<svelte:window onresize={position}
+	onclick={(e) => { if (open && !root.contains(e.target as Node)) open = false; }}
+	onkeydown={(e) => { if (open && e.key === 'Escape') { open = false; root.querySelector('summary')?.focus(); } }} />
+
+<details class="downloads" bind:open bind:this={root}>
+	<summary class="btn alt">Download <span aria-hidden="true">▾</span></summary>
+	<div class="choices" bind:this={choices} style:left="{left}px">
+		<div class="ass-export">
+			{#if showReadings}
+				<div class="readings"><span class="dim small">Include in .ass:</span> <Readings missing={missingReadings} /></div>
+			{/if}
+			<button type="button" class="linkbtn" disabled={!subtitles} onclick={() => { subtitles?.(); open = false; }}>Subtitles for VLC/mpv (.ass)</button>
+		</div>
+		<button type="button" class="linkbtn" disabled={!backup} onclick={() => { backup?.(); open = false; }}>Backup for Learnsubs (.json)</button>
+	</div>
+</details>
+
+<style>
+	.downloads { position: relative; }
+	summary { list-style: none; }
+	summary::-webkit-details-marker { display: none; }
+	.choices { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; width: max-content; max-width: min(340px, calc(100vw - 64px)); padding: 16px; display: grid; gap: 16px; border: var(--line) solid var(--rule); background: var(--bg); box-shadow: 0 4px 16px #0003; }
+	.ass-export { display: grid; gap: 12px; }
+	.readings { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 14px; }
+	button { text-align: left; }
+	button:disabled { color: var(--dim); cursor: not-allowed; }
+</style>

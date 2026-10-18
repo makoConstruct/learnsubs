@@ -75,7 +75,8 @@ only when all sampled windows agree. It retains the file's selected audio track 
 applies that correction automatically and allows manual adjustment; timings downloads and co-watch metadata carry
 the active correction without changing canonical timestamps. Other tracks do not inherit the correction. Larger
 stream-duration differences and drift remain incompatible. Legacy mappings and timings default to zero offset.
-Standalone ASS exports still use canonical timing; they do not embed the player's offset.
+ASS exports from the player bake in the active file correction (including manual adjustments) for external
+playback. Word animations shift with their cues; cues crossing video start are clipped and rebased.
 
 Checks for this feature (the browser fixtures need ffmpeg and Playwright Chromium):
 
@@ -108,9 +109,11 @@ track number use the saved job/entry selection, or otherwise prefer the learnsub
 browser's default dub. The local watch page offers an audio override for learnsubs too; changing it preserves the
 playback position and play/pause state, and starting a shared session fixes that choice for all viewers.
 
-Both `/watch` and completed `/job/<id>` pages offer **Download timings.json** after the learnsub is unlocked.
-This saves the actual timings and subtitle text locally, not the rendered ASS or encrypted archive wrapper. Watch
-downloads include the current audio override. The JSON can be reopened on `/watch` without rerunning the pipeline;
+Both `/watch` and completed `/job/<id>` pages offer a **Download** menu: **Subtitles for VLC/mpv (.ass)**
+and **Backup for Learnsubs (.json)**. Completed jobs lead with **Watch it**; Japanese reading choices for the ASS
+export are inside the download menu. The JSON saves the actual timings and subtitle text locally, not the rendered
+ASS or encrypted archive wrapper. Watch backups include the current audio override and file correction as metadata.
+The JSON can be reopened on `/watch` without rerunning the pipeline;
 archive downloads still require the matching movie/key, and no plaintext copy is published to the server.
 
 Selected audio is applied to the original Blob or peer range URL through bounded MediaSource segments: video is

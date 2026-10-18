@@ -8,7 +8,7 @@
 	import Stages from '#lib/Stages.svelte';
 	import { learnsubAss, videoSubs } from '#lib/render/build.ts';
 	import { DEFAULT_THEME } from '#lib/render/learnsub.ts';
-	import Readings from '#lib/Readings.svelte';
+	import DownloadMenu from '#lib/DownloadMenu.svelte';
 	import { isTimings, rebuild, type Timings } from '#lib/render/timings.ts';
 	import { loadLearnsub, seal } from '#lib/sealed.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
@@ -194,13 +194,10 @@
 
 	{#if j.status === 'done'}
 		<div class="actions">
-			<button class="btn" type="button" disabled={!ready} onclick={saveLearnsub}>Save the learnsub now</button>
-			<button class="btn alt" type="button" disabled={!timings} onclick={saveTimings}>Download timings.json</button>
-			<a class="btn alt" href={entry.data ? `/watch?entry=${entry.data.no}` : `/watch?job=${jobId}`}>Watch it <span class="arr">→</span></a>
+			<a class="btn" href={entry.data ? `/watch?entry=${entry.data.no}` : `/watch?job=${jobId}`}>Watch it <span class="arr">→</span></a>
+			<DownloadMenu subtitles={ready ? saveLearnsub : undefined} backup={timings ? saveTimings : undefined}
+				showReadings={timings?.lang === 'ja'} missingReadings={!hasReadings} />
 		</div>
-		{#if timings?.lang === 'ja'}
-			<p class="player-bar measure">Include with the Japanese: <Readings missing={!hasReadings} /></p>
-		{/if}
 		{#if reading}
 			<p class="status measure"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> Reading the subtitles in your video…</p>
 		{:else if needKey}
