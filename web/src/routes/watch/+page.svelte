@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
 	import { api } from '../../../convex/_generated/api';
@@ -12,6 +13,10 @@
 	import { baseName, openVideo, recallSubs, recallVideo, rememberSubs, rememberVideo, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { loadLearnsub } from '#lib/sealed.ts';
+	import { unwrapKey } from '#lib/media/key-envelope.ts';
+	import { probeMedia } from '#lib/media/probe.ts';
+	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
+	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
 	import { defaultAudio, trackLabel } from '#lib/render/track-choice.ts';
 	import { embeddedSubtitles, type EmbeddedSubtitle } from '#lib/subs/embedded.ts';
@@ -32,6 +37,13 @@
 	const entry = useQuery(api.entries.byNo, () => (no === null ? 'skip' : { no }));
 	const job = useQuery(api.jobs.get, () => (jobId ? { jobId } : 'skip'));
 	const client = useConvexClient();
+	const compatibility = useQuery(api.compatibility.status, {});
+	let matchedAudioTrack = $state<number | undefined>(undefined);
+	let fileMatch = $state<'exact' | 'compatible' | null>(null);
+	let accessRevision = $state(0);
+	let registering = $state(false), registrationProgress = $state(0), registrationMessage = $state('');
+	let registration: AbortController | undefined;
+	onDestroy(() => registration?.abort());
 
 	let timings = $state<Timings | null>(null);
 	let subs: { name: string; cues: SubCue[] }[] = $state(picked.subs.slice()); // read when the job was made
@@ -44,7 +56,7 @@
 	let audio = $state<readonly AudioChoice[]>([]), audioTrack = $state<number | null>(null);
 	let embedded = $state<readonly EmbeddedSubtitle[]>([]), embeddedReading = $state(false), progress = $state(0);
 	let subtitleError = $state('');
-	const selectedAudio = $derived(audioTrack ?? timings?.audioTrack ?? entry.data?.audioTrack ?? job.data?.audioTrack
+	const selectedAudio = $derived(audioTrack ?? matchedAudioTrack ?? timings?.audioTrack ?? entry.data?.audioTrack ?? job.data?.audioTrack
 		?? defaultAudio(audio, timings?.lang ?? entry.data?.lang ?? job.data?.lang ?? 'ja'));
 	$effect(() => {
 		const f = picked.file;
@@ -78,24 +90,50 @@
 	});
 
 	$effect(() => {
-		const e = entry.data, f = picked.file;
+		const e = entry.data, f = picked.file, fp = picked.fp;
+		accessRevision;
 		if (!e || guest) return;
-		timings = null;
-		if (e.sealed && !f) return;
+		timings = null; matchedAudioTrack = undefined; fileMatch = null;
+		registration?.abort(); registering = false; registrationMessage = '';
+		if (e.sealed && (!f || !fp)) return;
 		error = '';
+		let cancelled = false;
 		(async () => {
 			try {
-				const key = e.sealed ? await fileKey(f!) : null;
+				let key = e.sealed ? await fileKey(f!) : null;
+				const access = fp ? await client.query(api.compatibility.fileAccess, { entryId: e._id, fp }) : null;
+				if (access?.wrappedKey && key) key = await unwrapKey(access.wrappedKey, key, `file:${e._id}:${fp}`);
 				// Asked for once, not subscribed to: the signed URL changes on every query run.
 				const url = await client.query(api.entries.timingsUrl, { id: e._id });
 				if (!url) throw new Error('this entry has no timings');
 				const t = await loadLearnsub(url, key);
-				if (picked.file === f) timings = t;
+				if (!cancelled) {
+					timings = { ...t, ...(access?.audioTrack !== undefined && { audioTrack: access.audioTrack }),
+						subtitleOffsetSeconds: access?.subtitleOffsetSeconds ?? 0 };
+					matchedAudioTrack = access?.audioTrack; fileMatch = access?.status ?? null;
+				}
 			} catch (err) {
-				fail("Couldn't open the learnsub", err);
+				if (!cancelled) fail("Couldn't open the learnsub", err);
 			}
 		})();
+		return () => { cancelled = true; };
 	});
+
+	async function registerOriginal() {
+		const e = entry.data, f = picked.file, fp = picked.fp, track = selectedAudio;
+		if (!e || !f || !fp || track === null) return;
+		registration?.abort(); const active = registration = new AbortController();
+		registering = true; registrationProgress = 0; registrationMessage = '';
+		try {
+			const profile = await probeMedia(f, track);
+			const reference = await fingerprintAudio(f, track, undefined, p => { if (!active.signal.aborted) registrationProgress = Math.round(p * 100); }, active.signal);
+			const key = await fileKey(f);
+			if (active.signal.aborted) return;
+			await client.action(api.compatibility.registerEntry, { entryId: e._id, fp, key, profile, reference });
+			if (!active.signal.aborted) registrationMessage = 'Reference registered. No audio was uploaded or saved.';
+		} catch (err) { if (!active.signal.aborted) registrationMessage = err instanceof Error ? err.message : String(err); }
+		finally { if (!active.signal.aborted) registering = false; }
+	}
 
 	$effect(() => {
 		if (!jobId) return;
@@ -135,6 +173,8 @@
 	function changeVideo() {
 		letGo = true;
 		remembered = null;
+		// A downloaded correction belongs to the file it was opened with.
+		if (timings) timings = { ...timings, subtitleOffsetSeconds: 0 };
 		Object.assign(picked, { file: null, handle: null, fp: null });
 	}
 	async function reopen() {
@@ -208,7 +248,10 @@
 	const pct = (m: { found: number; total: number }) => `${fmtN(m.found)} of ${fmtN(m.total)}`;
 	async function downloadTimings(): Promise<void> {
 		if (!timings) return;
-		const data = { ...timings, ...(selectedAudio !== null && selectedAudio !== undefined && { audioTrack: selectedAudio }) };
+		const savedOffset = (selectedAudio ?? undefined) === timings.audioTrack && Number.isFinite(timings.subtitleOffsetSeconds)
+			? timings.subtitleOffsetSeconds : 0;
+		const data = { ...timings, ...(player ? player.subtitleTiming() :
+			{ ...(selectedAudio !== null && selectedAudio !== undefined && { audioTrack: selectedAudio }), subtitleOffsetSeconds: savedOffset }) };
 		const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
 		try { await saveAs(url, `${baseName(picked.file?.name ?? 'learnsub')}.timings.json`, picked.handle); }
 		catch (err) { fail("Couldn't save the timings", err); }
@@ -231,7 +274,7 @@
 			const f = picked.file!;
 			await s.putOn(f, picked.fp ?? (await fingerprint(f)), plain
 				? { kind: 'plain', title, ...(selectedAudio !== null && { audioTrack: selectedAudio }), subtitles: embedded }
-				: { learnsub: { ...ready!.learnsub, ...(selectedAudio !== null && { audioTrack: selectedAudio }) }, lang: timings!.lang, title }, at);
+				: { learnsub: { ...ready!.learnsub, ...player.subtitleTiming() }, lang: timings!.lang, title }, at);
 			goto(`/watch?cowatch=${s.token}`);
 			await navigator.clipboard.writeText(s.url).catch(() => {});
 		} catch (err) {
@@ -249,10 +292,13 @@
 <div class="mast measure">
 	<div class="kicker">Player{#if entry.data} / <a href="/entry/{entry.data.no}">Entry {entryNo(entry.data.no)}</a>{/if}</div>
 	<h1>{entry.data?.title ?? 'Watch a video'}</h1>
-	<p class="intro">{no !== null || jobId ? "Your video stays on your computer. The archive's learnsub is locked with a key only your copy of the film gives." : 'A learnsub is optional—choose just a video to watch or share.'}</p>
+	<p class="intro">{no !== null || jobId ? "Your video stays on your computer. Use the original file or a registered compatible copy to open this learnsub." : 'A learnsub is optional—choose just a video to watch or share.'}</p>
 </div>
 
 {#if error}<p class="error">{error}</p>{/if}
+{#if error && entry.data && picked.file && picked.fp && probed === picked.file}
+	<MatchCandidates file={picked.file} fp={picked.fp} lang={entry.data.lang} track={selectedAudio ?? 0} entryId={entry.data._id} onmatch={() => { accessRevision++; }} />
+{/if}
 
 {#if picked.file && probed === picked.file && (ready || plain)}
 	{#if ready}
@@ -320,6 +366,14 @@
 	</section>
 {/if}
 {#if timings}<p><button class="btn alt small" onclick={downloadTimings}>Download timings.json</button></p>{/if}
+{#if ready && entry.data?.sealed && fileMatch === 'exact' && compatibility.data?.retention}
+	<details class="measure" style="margin-top:24px">
+		<summary>Register this original copy for future reuse</summary>
+		<p class="small dim">This reads short audio samples in your browser and saves only fingerprints plus an encrypted copy of the learnsub key. Audio is not uploaded.</p>
+		<button type="button" class="btn alt small" disabled={registering} onclick={registerOriginal}>{registering ? `Reading audio… ${registrationProgress}%` : 'Register reference'}</button>
+		{#if registrationMessage}<p class="small" role="status">{registrationMessage}</p>{/if}
+	</details>
+{/if}
 {/if}
 
 <style>

@@ -52,6 +52,12 @@
 	let loopSeeking = false;
 	const plain = $derived(learnsub === null);
 	const selectedAudio = $derived(audioTrack ?? learnsub?.audioTrack);
+	$effect(() => {
+		if (plain) return;
+		void file; void src;
+		const correction = learnsub?.subtitleOffsetSeconds;
+		offset = selectedAudio === learnsub?.audioTrack && Number.isFinite(correction) ? correction! : 0;
+	});
 	let subtitleDialog = $state<SubtitleDialog>();
 	let subtitleMenuOpen = $state(false);
 	let selectedSubtitle = $state<number | null>(null), subtitlesVisible = $state(true);
@@ -183,6 +189,10 @@
 	/** Where playback is, for starting a cowatching session from it. */
 	export function playback() {
 		return { duration: Number.isFinite(video.duration) ? video.duration : 0, paused: video.paused, pos: video.currentTime, rate: video.playbackRate };
+	}
+	/** Copy-specific metadata for downloads and co-watching, including manual adjustment. */
+	export function subtitleTiming() {
+		return { ...(selectedAudio !== undefined && { audioTrack: selectedAudio }), subtitleOffsetSeconds: safeOffset };
 	}
 
 	function updateTime() {

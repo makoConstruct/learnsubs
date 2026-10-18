@@ -1,0 +1,136 @@
+import { test, expect, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createServer, type ViteDevServer } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+
+const timings = {
+	format: 'learnsub-timings', version: 1, lang: 'fr', audioTrack: 1,
+	tracks: { src: { cues: [[2000, 5000, 'unused'], [7000, 10000, 'unused']] }, en: { cues: [[2000, 5000, 'unused'], [7000, 10000, 'unused']] } },
+	texts: { src: ['Bonjour', 'Merci'], en: ['Hello', 'Thanks'] },
+	units: [
+		{ start: 2, end: 5, src: [[0, [0, 7], 3, 3.5]], en: [[0, [0, 5]]], influence: [[1]] },
+		{ start: 7, end: 10, src: [[1, [0, 5], 8, 8.5]], en: [[1, [0, 6]]], influence: [[1]] }
+	]
+};
+let directory: string, base: string, videoPath: string, server: ViteDevServer;
+test.beforeAll(async () => {
+	directory = mkdtempSync(join(tmpdir(), 'learnsubs-offsets-'));
+	const fixture = (name: string, source: string) => { const path = join(directory, name); writeFileSync(path, source); return path; };
+	videoPath = join(directory, 'copy.mp4');
+	execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=320x180:r=24:d=12',
+		'-f', 'lavfi', '-i', 'sine=frequency=440:duration=12', '-f', 'lavfi', '-i', 'sine=frequency=880:duration=12',
+		'-map', '0:v', '-map', '1:a', '-map', '2:a', '-c:v', 'libx264', '-c:a', 'aac',
+		'-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=fra', videoPath]);
+	const config = fixture('tsconfig.json', '{}');
+	const router = fixture('router.js', `export const page={url:new URL(location.href)};export const goto=async url=>{window.destination=url;};`);
+	const env = fixture('env.js', `export const PUBLIC_CONVEX_URL='https://fixture.convex.cloud';`);
+	const client = fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
+export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
+if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',sealed:true,audioTrack:1};
+if(name==='compatibility:status')return {retention:false,automaticReuse:false};return null;},isLoading:false});
+export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
+if(name==='compatibility:fileAccess')return {status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
+if(name==='entries:timingsUrl')return '/offset-timings';throw new Error('Unexpected query '+name);}});`);
+	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';
+import Player from '/src/lib/render/Player.svelte';import {picked} from '/src/lib/picked.svelte.ts';import {Session,identity} from '/src/lib/cowatch/session.svelte.ts';
+identity.chosen=true;Session.start=async()=>({token:'test',url:'https://fixture.invalid',leave:async()=>{},putOn:async(file,fp,meta)=>{window.shared=JSON.parse(JSON.stringify(meta));}});
+Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}});
+let app=mount(Watch,{target:document.querySelector('#app')});
+window.openGuest=async()=>{const file=picked.file;await unmount(app);app=mount(Player,{target:document.querySelector('#app'),props:{file,learnsub:window.shared.learnsub,lang:window.shared.lang}});};`);
+	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: config, cacheDir: join(directory, 'vite'),
+		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
+			'convex-svelte': client, '$app/state': router, '$app/navigation': router, '$app/env/public': env,
+			'#lib': resolve('src/lib')
+		} }, server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, fs: { allow: [resolve('..'), directory] } } });
+	await server.listen(); base = server.resolvedUrls!.local[0];
+});
+test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive: true, force: true }); });
+
+async function open(page: Page, archive = true, withVideo = true) {
+	page.on('pageerror', error => { throw error; });
+	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
+	await page.route('**/offset-timings', r => r.fulfill({ json: timings }));
+	await page.goto(`${base}offset-test${archive ? '?entry=42' : ''}`);
+	if (!withVideo) return;
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await expect(page.getByLabel('Timing offset')).toBeVisible();
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+}
+async function seek(page: Page, time: number) {
+	await page.locator('video').evaluate((v: HTMLVideoElement, t) => { v.currentTime = t; }, time);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.seeking)).toBe(false);
+}
+
+test('applies the stored correction to rendering, navigation and loops, then exports and shares manual adjustments', async ({ page }) => {
+	await open(page);
+	await expect(page.getByLabel('Audio track')).toHaveValue('2');
+	await expect(page.getByLabel('Timing offset')).toHaveValue('1');
+	await seek(page, 1.25);
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	const idleWord = await page.locator('.subs-layer .fill span').first().getAttribute('style');
+	await seek(page, 2.25);
+	expect(await page.locator('.subs-layer .fill span').first().getAttribute('style')).not.toBe(idleWord);
+	await page.locator('media-container').focus();
+	await page.keyboard.press('ArrowRight');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(6, 1);
+	await seek(page, 2);
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await expect(page.getByRole('status')).toHaveText('Repeating 1.00–4.00 s');
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await page.getByLabel('Timing offset').fill('0.5');
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
+	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
+	const pending = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Download timings.json' }).click();
+	const downloaded = JSON.parse(readFileSync((await (await pending).path())!, 'utf8'));
+	expect(downloaded).toMatchObject({ audioTrack: 2, subtitleOffsetSeconds: 0.5, units: timings.units });
+	await page.getByRole('button', { name: 'Watch together', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => (window as any).shared?.learnsub?.subtitleOffsetSeconds)).toBe(0.5);
+	expect(await page.evaluate(() => (window as any).shared.learnsub.audioTrack)).toBe(2);
+	expect(await page.evaluate(() => (window as any).shared.learnsub.units[0].start)).toBe(2);
+	await page.evaluate(() => (window as any).openGuest());
+	await expect(page.getByLabel('Timing offset')).toHaveValue('0.5');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+	await seek(page, 1.75);
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+});
+
+test('clears a correction on other audio tracks and restores it on the matched track', async ({ page }) => {
+	await open(page);
+	await expect(page.getByLabel('Timing offset')).toHaveValue('1');
+	await page.getByLabel('Timing offset').fill('0.5');
+	await page.getByLabel('Audio track').selectOption('1');
+	await expect(page.getByLabel('Timing offset')).toHaveValue('0');
+	await page.getByLabel('Audio track').selectOption('2');
+	await expect(page.getByLabel('Timing offset')).toHaveValue('1');
+});
+
+test('reopens a downloaded negative offset and clears it when choosing a different file', async ({ page }) => {
+	await open(page, false);
+	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'shifted.timings.json', mimeType: 'application/json',
+		buffer: Buffer.from(JSON.stringify({ ...timings, audioTrack: 2, subtitleOffsetSeconds: -1 })) });
+	await expect(page.getByLabel('Timing offset')).toHaveValue('-1');
+	await seek(page, 2.5);
+	await expect(page.locator('.subs-layer')).not.toContainText('Hello');
+	await page.locator('media-container').focus();
+	await page.keyboard.press('ArrowRight');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
+	await page.getByRole('button', { name: 'Change video', exact: true }).click();
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles({ name: 'another.mp4', mimeType: 'video/mp4', buffer: readFileSync(videoPath) });
+	await expect(page.getByLabel('Timing offset')).toHaveValue('0');
+});
+
+test('preserves downloaded timing metadata when saving before opening a video', async ({ page }) => {
+	await open(page, false, false);
+	const source = { ...timings, audioTrack: 2, subtitleOffsetSeconds: -1 };
+	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'shifted.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(source)) });
+	await expect(page.locator('video')).toHaveCount(0);
+	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
+	const pending = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Download timings.json' }).click();
+	const downloaded = JSON.parse(readFileSync((await (await pending).path())!, 'utf8'));
+	expect(downloaded).toEqual(source);
+});

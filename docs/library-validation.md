@@ -1,0 +1,91 @@
+# Compatible-copy validation, 2026-10-18
+
+Automatic reuse is **disabled**. `AUTOMATIC_REUSE_VALIDATED = false` is a code gate, not an environment toggle.
+Matching machinery is implemented and tested, but these measurements do not establish that sampled audio protects
+word-level alignment across arbitrary editions. The original file remains usable and other copies can create their own version.
+
+## Implementation and measurements
+
+- `rusty-chromaprint-wasm` is pinned to 0.1.5. Its incremental `Fingerprinter` API runs in a disposable worker with
+  Mediabunny audio decoding. A small explicit WASM loader is needed for Vite's worker build.
+- Six 30-second windows distributed through a Japanese-dialogue episode at 90, 300, 500, 700, 950 and 1200 seconds
+  produced 221 uint32 hashes each: 5,304 raw bytes total. No original media is checked into the repository.
+- The WASM heap stayed at 3,014,656 bytes over 30 repeated windows; fingerprinting took about 10 ms/window on the
+  local machine, excluding decode time. PCM memory is bounded by decoder samples, not feature duration.
+- A generated MP4 fixture verifies the real worker in Chromium, repeated deterministic results, progress, cancellation,
+  and no upload requests. Production Vite build verifies WASM bundling. Browser codec support can still vary.
+- Stream-boundary tests use generated media with separate video and audio lengths, including multiple audio tracks.
+  Profiles compare each selected stream's first timestamp and end independently.
+
+For each hash pair, error is the number of differing bits out of 32, averaged over a window. Measurements below used
+real Japanese dialogue, an English dub from the same release, unrelated dialogue, silence, and controlled transformations:
+
+| Fixture / transformation | Observed evidence |
+| --- | --- |
+| Fresh 24 kbps Opus roundtrip | Zero-lag mean error 0.529–1.190 bits |
+| 50 ms offset | 2.136–2.362 bits; below the provisional 2.5 threshold |
+| 100 ms offset | 3.977–4.235 bits; best offset about 123.81 ms |
+| ±250 ms offset | About 8.1–8.58 bits; best offset about 247.6 ms |
+| English dub | About 9.7–14.7 bits, but shared music can match locally |
+| Silence | Perfect self-match, only one unique hash; must be rejected as evidence |
+| Global 1.001 speed | Growing offsets across the film |
+| Window-local 1.001 speed | Can be indistinguishable at this fingerprint cadence |
+| Bare AAC/MP3 encodes | Codec delay causes 2.6–3.2-bit errors or a one-bin shift in some samples |
+
+The provisional matcher requires at least three distinctive distributed windows, matching language, each stream
+start/end within 250 ms, and low error in every window. The updated matcher accepts a constant unique best lag
+across every window, searching ±40 steps (±4.952 s). It compares the same interior at every lag, excluding 40 hashes
+at each end and requiring at least 120 comparisons. Tied best lags and insufficient overlap are unverified;
+changing lags are incompatible. A later candidate needs a negative player offset:
+`subtitleTime = mediaTime - lag * 1365 / 11025`. No speed or edit correction is attempted.
+The agreed timing granularity is approximately 123.81 ms; finer alignment is not required for this version.
+Edits between sampled windows remain unobserved, and the reuse gate remains closed.
+
+Two pre-existing browser-extracted Opus samples had a consistent roughly 990 ms offset from their source MKV.
+Their extraction origin was not established, so they were excluded as positive matching examples. Do not use
+an output merely because it has the same nominal duration as its source.
+
+## Evidence required before enabling reuse
+
+Expand to multiple independent Japanese and French films/episodes, remuxes and container-compensated codec
+re-encodes, reordered audio tracks, wrong dubs, commentary, cuts, same-duration edits, offsets, drift and local speed
+changes. Use the agreed ~124 ms timing tolerance, measure false acceptance at that bound, and test every
+supported browser decoder. Sampling alone cannot
+certify all unseen edits; ambiguous evidence must continue to return `unverified`.
+
+Convex integration tests separately exercise disabled behavior, failed registration cleanup, original-key verification,
+private/public projections, and (with a test-only mocked gate) candidate-key wrapping and selected-track persistence.
+Those synthetic tests establish data-flow correctness, not production media-match precision.
+
+Creation browser tests mount the actual route with provider/codec boundaries stubbed: confirmation is required,
+unmounting during reference extraction sends authenticated cancellation, and an unsupported reference codec still
+allows exact-file creation. Backend tests verify cancellation and expiry delete keys, fingerprints and uploaded inputs,
+while leaving started jobs alone.
+
+## Real-file constant-offset validation
+
+On 2026-10-18 the actual Chromium worker and matcher were run against the supplied *Chainsmoker Cat* S01E01
+triplet. Each candidate used the JPN release's six 30-second windows. No media upload requests occurred.
+
+| Candidate against the H.264 JPN release | Result |
+| --- | --- |
+| H.265 SUBFRENCH, Japanese track 1 (default) | Compatible, player correction +0.1238095238 s |
+| H.265 SUBFRENCH, Japanese track 2 | Compatible, correction 0 s |
+| H.264 DUAL, Japanese track | Incompatible: stream ends approximately 12 s later, despite identical sampled hashes |
+| H.264 DUAL, English track | Incompatible: spoken language differs |
+
+The H.265 second Japanese track and DUAL Japanese track contain the JPN source's full encoded audio packet sequence
+as a prefix, followed by extra packets. The H.265 default track contains different encoded audio. This positive shifted
+case establishes the intended behavior on a real re-encoded track, not general false-acceptance rates.
+
+After 200 warm-up comparisons, 5,000 iterations on the matching second Japanese track averaged **0.0832 ms** for the
+previous ±8-step matcher and **0.1693 ms** for the expanded ±40-step matcher, including evidence validation. The new
+matcher performs 81 × 141 × 6 = 68,526 hash comparisons for six 221-hash windows. Fingerprint generation including
+decoding took **0.423–0.570 s per track**. These are local Chromium measurements, not performance guarantees.
+
+Offsets are stored with the accepted file/track mapping and default to zero for legacy records. Playback applies
+them to subtitle display, word highlighting, navigation and looping; switching tracks removes the previous track's
+correction. Downloaded timings and co-watch metadata retain the active correction, including manual adjustment,
+without rewriting canonical timestamps. Browser regression tests exercise this entire route and real player with
+generated media and stubbed server boundaries. Unit tests cover both ±40-step boundaries, inconsistent/tied lags,
+insufficient overlap, persistence and legacy data. No environment flag enables automatic reuse.

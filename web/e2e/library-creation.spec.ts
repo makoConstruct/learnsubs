@@ -1,0 +1,64 @@
+import { test, expect } from '@playwright/test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createServer, type ViteDevServer } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+
+let directory: string, base: string, server: ViteDevServer;
+test.beforeAll(async () => {
+	directory = mkdtempSync(join(tmpdir(), 'learnsubs-creation-'));
+	const fixture = (name: string, source: string) => { const path = join(directory, name); writeFileSync(path, source); return path; };
+	const tsconfig = fixture('tsconfig.json', '{}');
+	const client = fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
+export function useQuery(reference) { const name=getFunctionName(reference); return {isLoading:false,data:name==='settings:open'?{jobs:true,transcribe:true}:name==='compatibility:status'?{retention:true,automaticReuse:false}:null}; }
+export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
+ if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; return true;
+}, action:async()=>{throw new Error('Unexpected action');} });`);
+	const audio = fixture('audio.js', `export const audioTracks=async()=>[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
+	const probe = fixture('probe.js', `export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
+	const fingerprint = fixture('fingerprint.js', `export function fingerprintAudio(file,track,windows,progress,signal) {window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
+return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}`);
+	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};`);
+	fixture('mount.js', `import {mount,unmount} from 'svelte'; import Get from '/src/routes/get/+page.svelte'; import {picked} from '/src/lib/picked.svelte.ts';
+window.calls=[];picked.file=new File(['fixture movie'],'Film.2001.mp4',{type:'video/mp4'});const component=mount(Get,{target:document.querySelector('#app')});window.leave=()=>unmount(component);`);
+	server = await createServer({ configFile: false, root: resolve('.'), tsconfig, cacheDir: join(directory, 'vite'),
+		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
+			'convex-svelte': client, '$app/navigation': navigation, '#lib/extract/audio.ts': audio,
+			'#lib/media/probe.ts': probe, '#lib/media/fingerprint-audio.ts': fingerprint
+		} }, server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, fs: { allow: [resolve('..'), directory] } } });
+	await server.listen(); base = server.resolvedUrls!.local[0];
+});
+test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive: true, force: true }); });
+test.beforeEach(async ({ page }) => {
+	await page.route('**/creation-test', route => route.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs/${directory}/mount.js"></script>` }));
+	await page.route('**/fixture-upload', route => route.fulfill({ status: 200, body: '' }));
+	await page.goto(`${base}creation-test`);
+});
+
+test('requires an identity decision and cancels the private job when leaving reference extraction', async ({ page }) => {
+	const make = page.getByRole('button', { name: 'Make the learnsub' });
+	await expect(make).toBeDisabled();
+	await page.getByRole('button', { name: 'Continue without identifying this title' }).click();
+	await expect(make).toBeEnabled();
+	await make.click();
+	await expect.poll(() => page.evaluate(() => (window as any).referenceStarted)).toBe(true);
+	await page.evaluate(() => (window as any).leave());
+	await expect.poll(() => page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:cancelUpload'))).toBe(true);
+	const calls = await page.evaluate(() => (window as any).calls);
+	const created = calls.find((c: any) => c.name === 'jobs:create');
+	expect(calls.find((c: any) => c.name === 'jobs:cancelUpload').args).toEqual({ jobId: 'fixture-job', key: created.args.key });
+	expect(calls.some((c: any) => c.name === 'jobs:start' || c.name === 'jobs:uploadUrl')).toBe(false);
+});
+
+test('failed optional reference extraction still creates the exact-file learnsub', async ({ page }) => {
+	await page.evaluate(() => { (window as any).failReference = true; });
+	await page.getByRole('button', { name: 'Continue without identifying this title' }).click();
+	await page.getByRole('button', { name: 'Make the learnsub' }).click();
+	await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+	await page.evaluate(() => (window as any).leave());
+	const calls = await page.evaluate(() => (window as any).calls);
+	expect(calls.find((c: any) => c.name === 'jobs:create').args).toMatchObject({ audioTrack: 2, lang: 'ja', minutes: 10 });
+	expect(calls.some((c: any) => c.name === 'jobs:start')).toBe(true);
+	expect(calls.some((c: any) => c.name === 'jobs:cancelUpload')).toBe(false);
+});

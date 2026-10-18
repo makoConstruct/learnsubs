@@ -37,5 +37,5 @@
 	<p>Once one person has paid that cost once, nobody else has to. The code and the evaluation data are open.</p>
 </div>
 <h2>We don't host videos or subtitles</h2>
-<p>The archive actually doesn't host subtitles or scripts. We host <strong>timings and weights</strong> which refer to words by position, rather than by content (we do not host the content).</p>
-<p>That's the reason why every entry is registered against a specific edition of the media, and why you need to bring your own copy of the native and foreign sub. You aren't actually downloading learnsubs from us, you're given timings and weights that we produced, and your computer can then instantly regenerate the learnsubs in-browser by comparing it to the data that you already possess.</p>
+<p>The archive keeps <strong>timings, weights and subtitle text</strong> encrypted for the film they were made from. Bring the original video file to open a learnsub and watch it in your browser.</p>
+<p>Browse films and series by language, genre, country or year. Each title can have several learnsub versions for different files. If your copy has no version yet, you can make one; the video stays on your computer while extracted audio and subtitles are processed temporarily.</p>

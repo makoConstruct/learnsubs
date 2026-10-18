@@ -27,12 +27,55 @@ npm test              # the renderer port against render.py's output, and the fi
 - `convex/`: `entries` (the archive), `files` (fingerprint → entry), `jobs` + `jobLog` (making an entry).
   The pipeline gets jobs at `PIPELINE_URL` and reports progress to `POST <CONVEX_SITE_URL>/pipeline`.
 
-To ship, run `../deploy` (see the root CLAUDE.md). It runs the tests, then `npm run deploy`, which pushes `convex/` to the
-production deployment, builds the site against it, and deploys the Worker (`wrangler.jsonc`) serving `build/` at
-learnsubs.dreamshrine.org. It also checks that the site serves the new build.
+The user ships by pushing to `main`; GitHub CI runs checks and deploys changed targets (see the root CLAUDE.md).
+The manual `../deploy` fallback is operator-only. Agents do not push or deploy.
 
 Deployment env (`npx convex env set ...`): `R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_TOKEN`,
 `PIPELINE_URL PIPELINE_SECRET`.
+
+## Metadata library configuration
+
+Set these on the **Convex server**, never as `PUBLIC_*` browser variables:
+
+```sh
+# Run from web/; omit --prod for your development deployment.
+npx convex env set --prod TMDB_API_TOKEN '<TMDB API Read Access Token>'
+npx convex env set --prod LIBRARY_KEY_SECRET '<64 lowercase hex characters>'
+```
+
+Use a random 32-byte value for `LIBRARY_KEY_SECRET` (for example generate one with `openssl rand -hex 32`), store it
+securely, and keep it stable: replacing it makes existing retained key envelopes unreadable. These commands configure
+existing deployments; they are not run by this change. `TMDB_API_TOKEN` enables server-side movie/series/episode
+search and resolution. Without it, creation offers an explicit unresolved fallback; the existing archive still works.
+The separate `LIBRARY_KEY_SECRET` enables private reference/key registration. Without it, exact-file creation and
+playback work as before, with no retained server key envelope.
+
+`/listings` supports shareable search/filter URLs and pages; `/library/<workId>` groups versions and available episodes.
+Use `/console` with `CONSOLE_KEY` to resolve old entries or correct identity. No bulk migration is required.
+TMDB attribution is displayed wherever provider results/metadata are shown.
+
+**Automatic compatible-file reuse remains disabled** by `AUTOMATIC_REUSE_VALIDATED` in
+`src/lib/media/compatibility.ts`, regardless of environment configuration. The candidate search, bounded worker,
+private reference registration, assessment and wrapped-key playback paths are implemented. They may be enabled only
+after the validation described in [the benchmark record](../docs/library-validation.md), with stronger alignment
+checks if needed. Registration failure is nonfatal: the user's new learnsub can still be created for the exact file.
+
+The matcher accepts a constant audio shift within ±40 fingerprint steps (~4.95 seconds), at ~124 ms granularity,
+only when all sampled windows agree. It retains the file's selected audio track and playback correction. The player
+applies that correction automatically and allows manual adjustment; timings downloads and co-watch metadata carry
+the active correction without changing canonical timestamps. Other tracks do not inherit the correction. Larger
+stream-duration differences and drift remain incompatible. Legacy mappings and timings default to zero offset.
+Standalone ASS exports still use canonical timing; they do not embed the player's offset.
+
+Checks for this feature (the browser fixtures need ffmpeg and Playwright Chromium):
+
+```sh
+npm test
+npm run check
+npx tsc --noEmit -p convex/tsconfig.json
+npm run build
+npx playwright test e2e/library-ui.spec.ts e2e/library-creation.spec.ts e2e/library-fingerprint.spec.ts e2e/selected-media.spec.ts --workers=1
+```
 
 ## Cowatch connectivity and diagnostics
 

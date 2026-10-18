@@ -6,7 +6,8 @@ import type { Doc, Id } from './_generated/dataModel';
 import schema from './schema';
 
 // These tests exercise real Convex validators, transactions and indexes, never storage or the pipeline.
-vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn() } }));
+const uploadedObjects = vi.hoisted(() => new Map<string, string>());
+vi.mock('./r2', () => ({ r2: { deleteObject: async (_ctx: unknown, key: string) => { uploadedObjects.delete(key); } } }));
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
 	'./jobs.ts': () => import('./jobs'),
@@ -24,7 +25,7 @@ const entryInput = {
 };
 const reloadMessage = 'Reload this page and select an audio track before making a learnsub.';
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => { vi.useFakeTimers(); uploadedObjects.clear(); });
 afterEach(() => vi.useRealTimers());
 
 async function playbackLookups(t: TestConvex<typeof schema>, entry: Doc<'entries'>) {
@@ -52,6 +53,68 @@ async function oldJob(t: TestConvex<typeof schema>, entryId: Id<'entries'>, audi
 		});
 	});
 }
+
+async function privateUpload(t: TestConvex<typeof schema>, jobId: Id<'jobs'>) {
+	const key = `jobs/${jobId}/audio`;
+	uploadedObjects.set(key, 'private audio');
+	await t.run(async (ctx) => {
+		await ctx.db.patch(jobId, { inputs: [{ role: 'audio', key }] });
+		await ctx.db.insert('jobMedia', { jobId, wrappedKey: 'private encrypted key', context: `job:${jobId}`,
+			profile: { version: 1, video: { start: 0, end: 90 }, audio: { start: 0, end: 90, track: 0, language: 'ja' } },
+			reference: { version: 1, windows: [{ start: 0, duration: 30, hashes: [1, 2, 3] }] } });
+	});
+	return key;
+}
+
+describe('abandoned upload cleanup', () => {
+	it('requires the original key to cancel and preserves private material on rejection', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0 });
+		await privateUpload(t, jobId);
+		await expect(t.mutation(api.jobs.cancelUpload, { jobId, key: 'b'.repeat(64) })).rejects.toThrow(/original file key/i);
+		expect((await t.query(api.jobs.get, { jobId }))?.status).toBe('uploading');
+		expect(await t.run((ctx) => ctx.db.query('jobKeys').collect())).toHaveLength(1);
+		expect(await t.run((ctx) => ctx.db.query('jobMedia').collect())).toHaveLength(1);
+		expect([...uploadedObjects.values()]).toEqual(['private audio']);
+	});
+	it('cancels uploading work, deletes private references and cleans objects including late signed PUTs', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0 });
+		const objectKey = await privateUpload(t, jobId);
+		expect(await t.mutation(api.jobs.cancelUpload, { jobId, key: createInput.key })).toBe(true);
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: 'Upload cancelled.', finishedAt: Date.now(), inputs: [] });
+		expect(await t.run((ctx) => ctx.db.query('jobKeys').collect())).toEqual([]);
+		expect(await t.run((ctx) => ctx.db.query('jobMedia').collect())).toEqual([]);
+		await vi.advanceTimersByTimeAsync(0); await t.finishInProgressScheduledFunctions();
+		expect(uploadedObjects.size).toBe(0);
+		uploadedObjects.set(objectKey, 'late PUT from issued URL');
+		await vi.advanceTimersByTimeAsync(3_600_000); await t.finishInProgressScheduledFunctions();
+		expect(uploadedObjects.size).toBe(0);
+		expect(await t.mutation(api.jobs.cancelUpload, { jobId, key: createInput.key })).toBe(false);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it.each(['queued', 'running', 'done'] as const)('does not cancel or expire a %s job', async (status) => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0 });
+		await privateUpload(t, jobId);
+		await t.run((ctx) => ctx.db.patch(jobId, { status }));
+		expect(await t.mutation(api.jobs.cancelUpload, { jobId, key: createInput.key })).toBe(false);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect((await t.query(api.jobs.get, { jobId }))?.status).toBe(status);
+		expect(await t.run((ctx) => ctx.db.query('jobKeys').collect())).toHaveLength(1);
+		expect(await t.run((ctx) => ctx.db.query('jobMedia').collect())).toHaveLength(1);
+		expect([...uploadedObjects.values()]).toEqual(['private audio']);
+	});
+	it('expires an abandoned upload after 24 hours without a browser callback', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0 });
+		await privateUpload(t, jobId);
+		await vi.advanceTimersByTimeAsync(86_400_000 - 1); await t.finishInProgressScheduledFunctions();
+		expect((await t.query(api.jobs.get, { jobId }))?.status).toBe('uploading');
+		await vi.advanceTimersByTimeAsync(1); await t.finishInProgressScheduledFunctions();
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: 'Upload expired. Select your file again to try again.', inputs: [] });
+		expect(await t.run((ctx) => ctx.db.query('jobKeys').collect())).toEqual([]);
+		expect(await t.run((ctx) => ctx.db.query('jobMedia').collect())).toEqual([]);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(uploadedObjects.size).toBe(0);
+	});
+});
 
 describe('job audio-selection metadata', () => {
 	it.each([0, 7])('accepts original container track %i when creating a job', async (audioTrack) => {

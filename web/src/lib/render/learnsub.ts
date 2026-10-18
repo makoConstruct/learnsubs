@@ -28,6 +28,8 @@ export interface Learnsub {
 	units: Unit[];
 	/** Selected audio track number in the original video, not the extracted upload. */
 	audioTrack?: number;
+	/** File/track playback correction: subtitleTime = mediaTime + this offset. */
+	subtitleOffsetSeconds?: number;
 }
 
 export type Theme = typeof defaultTheme;
@@ -35,10 +37,11 @@ export const DEFAULT_THEME: Theme = defaultTheme;
 
 /** Accepts both the current format and the older one that said `ja_` where it now says `src_`. */
 export function parseLearnsub(raw: unknown): Learnsub {
-	const d = raw as { units?: Record<string, unknown>[]; audioTrack?: number };
+	const d = raw as { units?: Record<string, unknown>[]; audioTrack?: number; subtitleOffsetSeconds?: number };
 	if (!Array.isArray(d?.units)) throw new Error('not a learnsub file: no "units"');
 	return {
 		...(d.audioTrack !== undefined && { audioTrack: d.audioTrack }),
+		...(Number.isFinite(d.subtitleOffsetSeconds) && { subtitleOffsetSeconds: d.subtitleOffsetSeconds }),
 		units: d.units.map((u) => ({
 			id: u.id as number,
 			start: u.start as number,

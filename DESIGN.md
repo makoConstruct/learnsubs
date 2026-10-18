@@ -22,10 +22,11 @@ a Whisper transcript we generated. Words are character spans of their cue.
 
 The file is sealed (`learnsubs/sealed.py`, `web/src/lib/sealed.ts`): gzipped JSON under AES-256-GCM, with a key the
 browser makes from the video (`fileKey` in `web/src/lib/fingerprint.ts`): a BLAKE3 hash of the same samples as the
-fingerprint under another salt. So only someone with a copy of the file can open it, and the fingerprint the archive
-keeps doesn't give the key away. The browser sends the key with the job (`jobKeys`), the pipeline seals the result
-with it, and the key is deleted when the job ends. The viewer's browser also keeps it, by fingerprint, so the job page
-opens the result without reading the video again.
+fingerprint under another salt. The public fingerprint doesn't give the key away. The browser sends the key with
+the job (`jobKeys`), the pipeline seals the result with it, and the plaintext job key is deleted when the job ends.
+When `LIBRARY_KEY_SECRET` is configured and browser audio registration succeeds, a private AES-GCM envelope of
+that key and compact audio fingerprints are retained for compatible-copy matching. Failed jobs discard both.
+The viewer's browser also keeps the key, by fingerprint, so the job page opens the result without reading the video again.
 
 This replaced an archive of timings only, where the viewer's browser rebuilt the words from their own subtitle files
 (crc32 of each cue's canonical text, nearest start time). That's why generated text couldn't be archived before:
@@ -44,6 +45,37 @@ It is deliberately not a torrent infohash.
 Jobs with generated text that finished before sealing were left with unsealed timings and transcript (`outputs`).
 Their job page seals them into an entry in the browser once the viewer opens the video (`jobs.archive`), and the
 unsealed files are deleted.
+
+## Metadata library and compatible copies
+
+`works` identifies movies, series and episodes by TMDB ID and kind. `entries` remain individual learnsub versions;
+`files` identifies physical copies. Creation requires explicit confirmation of a movie or episode, or an explicit
+unresolved choice when identification is unavailable. Provider metadata is fetched on the server, cached, and
+validated before writing canonical works. `/listings` groups available versions by work and episodes by series,
+with language, genre, country, year and decade filters. Series pages list only seasons/episodes with learnsubs.
+Legacy unresolved entries keep their URLs and are searchable. `/console` can link or correct their identity.
+
+The original BLAKE3 match stays the fast path, and cowatch still requires the same byte identity. A separate worker
+probes the selected video/audio timelines and fingerprints up to six 30-second audio windows with Chromaprint.
+PCM is decoded incrementally and discarded. Only compact reference hashes and stream metadata are retained;
+matching does not upload audio/video. Creating a new learnsub still uploads temporary audio/subtitles as described below.
+
+The matcher checks language, stream start/end within 250 ms, and distributed distinctive audio. It accepts a unique
+constant fingerprint lag across every window within ±40 steps (~4.95 s), saving the inverse lag as the copy's subtitle
+offset at ~124 ms granularity. It does not correct speed or edits. **Automatic compatible-copy reuse is disabled:**
+broader false-acceptance and decoder validation is still required. Existing versions remain
+browsable and new copies can create their own learnsubs. See `docs/library-validation.md` for evidence and the gate.
+
+Private `entryMedia` stores reference hashes and a key envelope under the server's `LIBRARY_KEY_SECRET`.
+An enabled successful assessment would wrap the original key under the candidate file's own key, binding it to
+entry+fingerprint, and record that copy's selected audio track and subtitle offset. Public queries expose only the candidate's wrapper,
+never reference hashes or the server-wrapped key. Watch unwraps it locally; LSE1 payloads do not change. Original
+file owners can register old sealed entries after proving their key decrypts the stored payload. This is a cooperative
+media-matching mechanism, not proof of media ownership: evidence is supplied by the client. Retaining a server
+envelope means the server operator with the master key can decrypt registered learnsubs. Keep that key stable.
+
+Browse currently scans the archive and groups before pagination, consistent with existing archive totals. A larger
+archive will need materialized facet/group indexes; cursor pagination currently bounds returned results, not database reads.
 
 ## Generated text
 
@@ -70,8 +102,12 @@ subtitle files work too. Only those are uploaded to R2. Convex hands the job to 
 (`learnsubs/serve.py`), which runs the stages and reports stages, log lines and spend to Convex. The inputs are
 deleted from R2 when the job ends; the sealed learnsub is kept. Anyone can start a job; each one's spend is recorded and shown on /console.
 
+Leaving creation cancels the uploading job with its original file key and removes its temporary keys and references.
+New uploading jobs expire after 24 hours if the browser never starts them. Input cleanup runs immediately and again
+after one hour to catch late completion of a previously signed upload. Queued and running pipeline jobs continue normally.
+
 ## Not built yet
 
 - Accounts (Convex Auth), and per-viewer themes stored in Convex.
 - MP4 subtitle tracks, image subtitles (PGS/VobSub).
-- Cleaning up jobs abandoned before they start (their uploads stay in R2).
+- Backfilling cleanup for uploads abandoned before the 24-hour expiry mechanism was introduced.

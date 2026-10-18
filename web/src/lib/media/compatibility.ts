@@ -1,0 +1,92 @@
+/** Versioned, compact evidence. No decoded media is persisted. */
+export type MediaProfile = {
+	version: 1;
+	video: { start: number; end: number };
+	audio: { start: number; end: number; track: number; language: string };
+};
+export type AudioWindow = { start: number; duration: number };
+export type AudioReference = { version: 1; windows: (AudioWindow & { hashes: number[] })[] };
+export type Compatibility =
+	| { status: 'compatible'; reason: string; subtitleOffsetSeconds: number }
+	| { status: 'incompatible' | 'unverified'; reason: string };
+
+// Sampling cannot certify unobserved edits. This gate must stay closed until real-media validation
+// establishes discrimination of word-timing errors; an environment flag cannot bypass it.
+export const AUTOMATIC_REUSE_VALIDATED = false;
+export const STREAM_EPSILON = 0.25;
+export const HASH_SECONDS = 1365 / 11025; // Chromaprint preset_test2 cadence
+const MAX_LAG = Math.floor(5 / HASH_SECONDS);
+
+export const audioLanguage = (code: string) => ({ jpn: 'ja', fra: 'fr', fre: 'fr', eng: 'en' })[code.toLowerCase().split('-')[0]] ?? code.toLowerCase().split('-')[0];
+
+export function validProfile(p: MediaProfile): boolean {
+	return p.version === 1 && [p.video, p.audio].every(s => Number.isFinite(s.start) && Number.isFinite(s.end)
+		&& s.start >= -60 && s.end > Math.max(0, s.start) && s.end <= 86400)
+		&& Number.isSafeInteger(p.audio.track) && p.audio.track >= 0 && p.audio.language.length <= 32;
+}
+
+export function referenceWindows(p: MediaProfile): AudioWindow[] {
+	if (!validProfile(p)) throw new Error('Cannot fingerprint unknown stream timing.');
+	const start = Math.max(0, p.video.start, p.audio.start), end = Math.min(p.video.end, p.audio.end);
+	const duration = Math.min(30, end - start);
+	if (duration <= 0) return [];
+	const count = Math.min(6, Math.max(1, Math.floor((end - start) / 30)));
+	return Array.from({ length: count }, (_, i) => ({ start: start + (count === 1 ? 0 : i * (end - start - duration) / (count - 1)), duration }));
+}
+
+export function validReference(r: AudioReference, profile: MediaProfile): boolean {
+	return r.version === 1 && r.windows.length > 0 && r.windows.length <= 6 && r.windows.every((w, i) =>
+		Number.isFinite(w.start) && Number.isFinite(w.duration) && w.start >= Math.max(0, profile.audio.start)
+		&& w.duration > 0 && w.duration <= 30 && w.start + w.duration <= profile.audio.end + 0.001
+		&& (!i || w.start >= r.windows[i - 1].start + r.windows[i - 1].duration - 0.001)
+		&& w.hashes.length <= 256 && w.hashes.every(h => Number.isInteger(h) && h >= 0 && h <= 0xffffffff));
+}
+
+function bitCount(x: number): number {
+	x -= (x >>> 1) & 0x55555555;
+	x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+	return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+}
+
+/** Compare equal absolute windows, accepting only one unique lag shared by every window.
+ * The returned correction follows subtitleTime = mediaTime + subtitleOffsetSeconds. */
+export function assessCompatibility(a: MediaProfile, b: MediaProfile, ref: AudioReference, candidate: AudioReference): Compatibility {
+	const result = (status: 'incompatible' | 'unverified', reason: string): Compatibility => ({ status, reason });
+	if (!validProfile(a) || !validProfile(b) || !validReference(ref, a) || !validReference(candidate, b))
+		return result('unverified', 'The file has incomplete timing or audio evidence.');
+	if (audioLanguage(a.audio.language) !== audioLanguage(b.audio.language)) return result('incompatible', 'The spoken-language tracks differ.');
+	if (['video', 'audio'].some(kind => {
+		const k = kind as 'video' | 'audio';
+		return Math.abs(a[k].start - b[k].start) > STREAM_EPSILON || Math.abs(a[k].end - b[k].end) > STREAM_EPSILON;
+	})) return result('incompatible', 'The stream timelines differ.');
+	if (ref.windows.length < 3 || ref.windows.length !== candidate.windows.length)
+		return result('unverified', 'Not enough distributed audio evidence.');
+	const span = Math.min(a.video.end, a.audio.end) - Math.max(0, a.video.start, a.audio.start);
+	if (ref.windows.at(-1)!.start - ref.windows[0].start < span * 0.6) return result('unverified', 'The audio evidence does not cover enough of the film.');
+	let commonLag: number | undefined;
+	for (let i = 0; i < ref.windows.length; i++) {
+		const r = ref.windows[i], c = candidate.windows[i];
+		if (Math.abs(r.start - c.start) > 0.001 || Math.abs(r.duration - c.duration) > 0.001)
+			return result('unverified', 'The requested audio windows differ.');
+		if ([r, c].some(w => w.duration < 20 || w.hashes.length < 120 || new Set(w.hashes).size < 16))
+			return result('unverified', 'Some audio windows contain too little distinctive sound.');
+		const end = Math.min(r.hashes.length, c.hashes.length) - MAX_LAG, n = end - MAX_LAG;
+		if (n < 120) return result('unverified', 'Not enough overlapping audio evidence.');
+		let best = Infinity, bestOffset = 0, tied = false;
+		for (let offset = -MAX_LAG; offset <= MAX_LAG; offset++) {
+			let error = 0;
+			for (let j = MAX_LAG; j < end; j++) {
+				error += bitCount(r.hashes[j] ^ c.hashes[j + offset]);
+			}
+			const score = error / n;
+			if (score < best) { best = score; bestOffset = offset; tied = false; }
+			else if (score === best) tied = true;
+		}
+		if (best > 2.5) return result('incompatible', 'The selected audio does not match throughout the film.');
+		if (tied) return result('unverified', 'The audio timing is ambiguous.');
+		if (commonLag !== undefined && bestOffset !== commonLag) return result('incompatible', 'The audio shift changes throughout the film.');
+		commonLag = bestOffset;
+	}
+	return { status: 'compatible', reason: commonLag ? 'The sampled audio matches with a consistent timing offset.' : 'The sampled audio and stream timelines match.',
+		subtitleOffsetSeconds: commonLag ? -commonLag * HASH_SECONDS : 0 };
+}

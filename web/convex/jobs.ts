@@ -5,7 +5,7 @@ import { lang, stage } from './schema';
 import { r2 } from './r2';
 import { checkSpend, getSettings, notify } from './settings';
 import type { Doc, Id } from './_generated/dataModel';
-import type { DatabaseWriter } from './_generated/server';
+import type { DatabaseWriter, MutationCtx } from './_generated/server';
 
 type Stage = Infer<typeof stage>;
 const STAGES: Stage[] = [
@@ -17,6 +17,8 @@ const STAGES: Stage[] = [
 	{ id: 'influence', name: 'Influence', where: 'archive', done: 0, total: 0, unit: 'word pairs', state: 'todo' }
 ];
 const ROLES = ['audio', 'src_subs', 'en_subs'] as const;
+const UPLOAD_LIFETIME = 24 * 3600_000;
+const LATE_UPLOAD_CLEANUP = 3600_000;
 
 export const create = mutation({
 	args: {
@@ -27,6 +29,7 @@ export const create = mutation({
 		title: v.string(),
 		year: v.optional(v.number()),
 		minutes: v.number(),
+		workId: v.optional(v.id('works')),
 		audioTrack: v.optional(v.number()), // original container track, before audio extraction
 		key: v.string() // fileKey of the video, to seal the learnsub with
 	},
@@ -34,9 +37,50 @@ export const create = mutation({
 		if (a.audioTrack === undefined || !Number.isSafeInteger(a.audioTrack) || a.audioTrack < 0)
 			throw new ConvexError('Reload this page and select an audio track before making a learnsub.');
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
+		if (a.workId) {
+			const work = await ctx.db.get(a.workId);
+			if (!work || work.kind === 'series') throw new ConvexError('Choose an existing film or episode.');
+			a.title = work.title; a.year = work.year;
+		}
 		const jobId = await ctx.db.insert('jobs', { ...a, status: 'uploading', stages: STAGES, inputs: [] });
 		await ctx.db.insert('jobKeys', { jobId, key });
+		await ctx.scheduler.runAfter(UPLOAD_LIFETIME, internal.jobs.expireUpload, { jobId });
 		return jobId;
+	}
+});
+
+async function abandonUpload(ctx: MutationCtx, job: Doc<'jobs'>, error: string) {
+	await ctx.db.patch(job._id, { status: 'failed', error, finishedAt: Date.now(), inputs: [] });
+	for (const row of await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).collect()) await ctx.db.delete(row._id);
+	for (const row of await ctx.db.query('jobMedia').withIndex('by_job', (q) => q.eq('jobId', job._id)).collect()) await ctx.db.delete(row._id);
+	const keys = job.inputs.map((input) => input.key);
+	if (keys.length) {
+		await ctx.scheduler.runAfter(0, internal.jobs.deleteInputs, { keys });
+		// Issued PUT URLs remain valid for 15 minutes. Repeat after a transfer grace
+		// period to remove uploads that finish after the first deletion.
+		await ctx.scheduler.runAfter(LATE_UPLOAD_CLEANUP, internal.jobs.deleteInputs, { keys });
+	}
+}
+
+/** A browser may cancel only its own upload, before the pipeline starts. */
+export const cancelUpload = mutation({
+	args: { jobId: v.id('jobs'), key: v.string() },
+	handler: async (ctx, { jobId, key }) => {
+		const job = await ctx.db.get(jobId);
+		if (!job || job.status !== 'uploading') return false;
+		const original = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).unique();
+		if (!original || original.key !== key) throw new ConvexError('The original file key is required.');
+		await abandonUpload(ctx, job, 'Upload cancelled.');
+		return true;
+	}
+});
+
+/** Covers closed tabs and lost browser connections without requiring a callback. */
+export const expireUpload = internalMutation({
+	args: { jobId: v.id('jobs') },
+	handler: async (ctx, { jobId }) => {
+		const job = await ctx.db.get(jobId);
+		if (job?.status === 'uploading') await abandonUpload(ctx, job, 'Upload expired. Select your file again to try again.');
 	}
 });
 
@@ -192,6 +236,14 @@ export const report = internalMutation({
 		if (spent) await checkSpend(ctx);
 		// The viewer's audio and subtitle files, and the key, are deleted as soon as the job ends (see the consent notice).
 		if (status === 'done' || status === 'failed') {
+			const registration = await ctx.db.query('jobMedia').withIndex('by_job', q => q.eq('jobId', jobId)).unique();
+			if (registration) {
+				if (status === 'done' && patch.entryId) {
+					const { _id, _creationTime, jobId: _, ...media } = registration;
+					await ctx.db.insert('entryMedia', { entryId: patch.entryId, ...media });
+				}
+				await ctx.db.delete(registration._id);
+			}
 			await ctx.scheduler.runAfter(0, internal.jobs.deleteInputs, { keys: job.inputs.map((i) => i.key) });
 			for (const k of await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).collect()) await ctx.db.delete(k._id);
 		}
@@ -263,9 +315,11 @@ async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Infer<
 	const no = (counter?.value ?? 0) + 1;
 	if (counter) await ctx.db.patch(counter._id, { value: no });
 	else await ctx.db.insert('counters', { name: 'entry_no', value: no });
-	const search = [job.title, e.titleSrc, job.year, e.edition].filter(Boolean).join(' ');
+	const work = job.workId ? await ctx.db.get(job.workId) : null;
+	const title = work?.title ?? job.title, titleSrc = work?.titleSrc ?? e.titleSrc, year = work?.year ?? job.year;
+	const search = [work?.search, title, titleSrc, year, e.edition].filter(Boolean).join(' ');
 	const entryId = await ctx.db.insert('entries', {
-		no, title: job.title, year: job.year, lang: job.lang, minutes: job.minutes, timingsKey, sealed: true, audioTrack: job.audioTrack, generated: job.generated, search, ...e
+		...e, no, title, titleSrc, year, workId: job.workId, lang: job.lang, minutes: job.minutes, timingsKey, sealed: true, audioTrack: job.audioTrack, generated: job.generated, search
 	});
 	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId });
 	return entryId;

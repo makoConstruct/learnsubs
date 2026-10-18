@@ -9,6 +9,8 @@
  */
 
 import type * as console from "../console.js";
+import type * as compatibility from "../compatibility.js";
+import type * as compatibilityModel from "../compatibilityModel.js";
 import type * as cowatch from "../cowatch.js";
 import type * as cowatchIce from "../cowatchIce.js";
 import type * as cowatchRules from "../cowatchRules.js";
@@ -16,6 +18,9 @@ import type * as crons from "../crons.js";
 import type * as entries from "../entries.js";
 import type * as http from "../http.js";
 import type * as jobs from "../jobs.js";
+import type * as library from "../library.js";
+import type * as metadata from "../metadata.js";
+import type * as metadataProvider from "../metadataProvider.js";
 import type * as push from "../push.js";
 import type * as r2 from "../r2.js";
 import type * as seed from "../seed.js";
@@ -30,6 +35,8 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   console: typeof console;
+  compatibility: typeof compatibility;
+  compatibilityModel: typeof compatibilityModel;
   cowatch: typeof cowatch;
   cowatchIce: typeof cowatchIce;
   cowatchRules: typeof cowatchRules;
@@ -37,6 +44,9 @@ declare const fullApi: ApiFromModules<{
   entries: typeof entries;
   http: typeof http;
   jobs: typeof jobs;
+  library: typeof library;
+  metadata: typeof metadata;
+  metadataProvider: typeof metadataProvider;
   push: typeof push;
   r2: typeof r2;
   seed: typeof seed;

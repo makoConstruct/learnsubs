@@ -12,16 +12,15 @@ export interface AudioTrack {
 
 export async function audioTracks(file: Blob): Promise<AudioTrack[]> {
 	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
-	const seconds = await input.computeDuration();
-	return Promise.all(
+	try { return await Promise.all(
 		(await input.getAudioTracks()).map(async (t) => ({
 			number: t.number,
 			language: t.languageCode,
 			codec: (await t.getCodecParameterString()) ?? t.codec ?? '?',
 			channels: t.numberOfChannels,
-			seconds
+			seconds: (await t.computeDuration()) - Math.max(0, await t.getFirstTimestamp())
 		}))
-	);
+	); } finally { input.dispose(); }
 }
 
 export async function extractAudio(file: Blob, track: number, onProgress?: (f: number) => void): Promise<Blob> {

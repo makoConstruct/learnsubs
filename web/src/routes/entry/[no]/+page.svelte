@@ -40,6 +40,7 @@
 
 	<dl class="facts">
 		<dt>Entry</dt><dd>{entryNo(e.no)}</dd>
+		<dt>Library</dt><dd>{#if e.workId}<a href="/library/{e.workId}">View title and available versions</a>{:else}<span class="dim">Unresolved title</span>{/if}</dd>
 		<dt>Edition</dt><dd>{e.edition}</dd>
 		<dt>Running time</dt><dd>{e.minutes} min</dd>
 		<dt>Subtitle cues</dt><dd>{fmtN(e.srcCues)} {e.lang.toUpperCase()} · {fmtN(e.enCues)} EN</dd>

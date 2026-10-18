@@ -1,0 +1,59 @@
+import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from 'mediabunny';
+import { chromaprint } from './chromaprint';
+import { probeMedia } from './probe';
+import { referenceWindows, validReference, type AudioReference, type AudioWindow } from './compatibility';
+
+const scope = globalThis as unknown as {
+	onmessage: (event: MessageEvent<{ file: Blob; track: number; windows?: AudioWindow[] }>) => void;
+	postMessage: (message: unknown) => void;
+};
+
+scope.onmessage = async ({ data: { file, track, windows } }) => {
+	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+	try {
+		const profile = await probeMedia(file, track);
+		const requested = windows ?? referenceWindows(profile);
+		if (!validReference({ version: 1, windows: requested.map(w => ({ ...w, hashes: [] })) }, profile)) throw new Error('Invalid audio fingerprint windows.');
+		const audio = (await input.getAudioTracks()).find(t => t.number === track)!;
+		if (audio.codec === 'ac3' || audio.codec === 'eac3') {
+			const { registerAc3Decoder } = await import('@mediabunny/ac3'); registerAc3Decoder();
+		}
+		if (!await audio.canDecode()) throw new Error('This browser cannot fingerprint the selected audio codec.');
+		const { Fingerprinter } = await chromaprint();
+		const sink = new AudioSampleSink(audio), result: AudioReference = { version: 1, windows: [] };
+		for (const window of requested) {
+			const printer = new Fingerprinter();
+			let rate = 0, frames = 0;
+			try {
+				for await (const sample of sink.samples(window.start, window.start + window.duration)) {
+					try {
+						if (!rate) { rate = sample.sampleRate; printer.start(rate, 1); }
+						if (sample.sampleRate !== rate) throw new Error('Audio sample rate changes within the selected window.');
+						const from = Math.max(0, Math.ceil((window.start - sample.timestamp) * rate));
+						const to = Math.min(sample.numberOfFrames, Math.ceil((window.start + window.duration - sample.timestamp) * rate));
+						if (to <= from) continue;
+						const expectedStart = window.start + frames / rate;
+						if (Math.abs(sample.timestamp + from / rate - expectedStart) > 0.005) throw new Error('Audio has a gap or overlapping timestamps.');
+						const mono = new Int16Array(to - from);
+						const channels = Array.from({ length: sample.numberOfChannels }, (_, planeIndex) => {
+							const channel = new Float32Array(sample.numberOfFrames);
+							sample.copyTo(channel, { format: 'f32-planar', planeIndex });
+							return channel;
+						});
+						for (let i = from; i < to; i++) {
+							let value = 0; for (const channel of channels) value += channel[i];
+							mono[i - from] = Math.max(-32768, Math.min(32767, value / channels.length * 32768));
+						}
+						printer.consume(mono); frames += mono.length;
+					} finally { sample.close(); }
+				}
+				if (!rate || Math.abs(frames / rate - window.duration) > 0.01) throw new Error('Could not read the complete audio window.');
+				printer.finish();
+				result.windows.push({ ...window, hashes: Array.from(printer.getFingerprint()) });
+			} finally { printer.free(); }
+			scope.postMessage({ progress: result.windows.length / requested.length });
+		}
+		scope.postMessage({ result });
+	} catch (error) { scope.postMessage({ error: error instanceof Error ? error.message : String(error) }); }
+	finally { input.dispose(); }
+};

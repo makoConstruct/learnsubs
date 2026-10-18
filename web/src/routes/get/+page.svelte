@@ -1,8 +1,14 @@
 <script lang="ts">
+	import { onDestroy, onMount } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { ConvexError } from 'convex/values';
 	import { goto } from '$app/navigation';
 	import { api } from '../../../convex/_generated/api';
+	import type { Id } from '../../../convex/_generated/dataModel';
+	import MetadataPicker from '#lib/library/MetadataPicker.svelte';
+	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
+	import { probeMedia } from '#lib/media/probe.ts';
+	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import DropZone from '#lib/DropZone.svelte';
 	import Stages, { type StageRow } from '#lib/Stages.svelte';
 	import Readings from '#lib/Readings.svelte';
@@ -28,6 +34,12 @@
 	const client = useConvexClient();
 	const open = useQuery(api.settings.open, {}); // switches set from /console
 	const match = useQuery(api.entries.byFile, () => (picked.fp ? { fp: picked.fp } : 'skip'));
+	const compatibility = useQuery(api.compatibility.status, {});
+	let selectedWork = $state<{ workId: Id<'works'>; title: string; year?: number } | null>(null);
+	let unresolved = $state(false), guessedTitle = $state(''), referenceWarning = $state('');
+	let operation: AbortController | undefined;
+	onDestroy(() => operation?.abort());
+	onMount(() => { if (picked.file) void choose(picked.file, picked.handle); });
 
 	let probing = $state(false);
 	let audio: AudioTrack[] = $state([]);
@@ -47,27 +59,32 @@
 		!picked.file ? 'choose' : making ? 'making' : !picked.fp || match.isLoading || probing ? 'lookup' : match.data ? 'found' : 'new'
 	);
 	let textTracks = $derived(subTracks.filter((t) => TEXT_CODECS.includes(t.codec)));
-	let minutes = $derived(Math.round((audio[0]?.seconds ?? 0) / 60));
+	let minutes = $derived(Math.round((audio.find(t => t.number === audioTrack)?.seconds ?? 0) / 60));
 	let gloss = $derived(wantGloss || enSubs.kind === 'none'); // without English subtitles there must be one
 
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
+		operation?.abort(); selectedWork = null; unresolved = false; referenceWarning = '';
 		Object.assign(picked, { file: f, handle, fp: null, subs: [] });
 		rememberVideo(handle);
 		error = '';
 		probing = true;
 		try {
 			const g = guessTitle(f.name);
-			title = g.title;
+			title = guessedTitle = g.title;
 			year = g.year ? String(g.year) : '';
-			[picked.fp, audio, subTracks] = await Promise.all([
+			const [fp, foundAudio, foundSubs] = await Promise.all([
 				fingerprint(f),
 				audioTracks(f).catch(() => []),
 				/\.(mkv|webm|mka)$/i.test(f.name) ? mkvSubtitleTracks(f).catch(() => []) : Promise.resolve([])
 			]);
+			if (picked.file !== f) return;
+			picked.fp = fp; audio = foundAudio; subTracks = foundSubs;
 			lang = (Object.keys(LANGS) as Lang[]).find((l) => audio.some((a) => isLang(a.language, l))) ?? 'ja';
 			pickDefaults();
+		} catch (err) {
+			if (picked.file === f) error = err instanceof Error ? err.message : String(err);
 		} finally {
-			probing = false;
+			if (picked.file === f) probing = false;
 		}
 	}
 	function pickDefaults() {
@@ -90,36 +107,67 @@
 		else enSubs = { kind: 'file', file };
 	};
 
-	function put(url: string, body: Blob, onProgress: (f: number) => void) {
+	function put(url: string, body: Blob, onProgress: (f: number) => void, signal: AbortSignal) {
 		return new Promise<void>((resolve, reject) => {
+			if (signal.aborted) return reject(new DOMException('Upload cancelled.', 'AbortError'));
 			const x = new XMLHttpRequest();
+			const abort = () => x.abort();
+			const finish = (error?: Error) => { signal.removeEventListener('abort', abort); error ? reject(error) : resolve(); };
+			signal.addEventListener('abort', abort, { once: true });
 			x.open('PUT', url);
 			x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-			x.onload = () => (x.status < 300 ? resolve() : reject(new Error(`upload failed: ${x.status}`)));
-			x.onerror = () => reject(new Error('upload failed'));
+			x.onload = () => finish(x.status >= 200 && x.status < 300 ? undefined : new Error(`upload failed: ${x.status}`));
+			x.onerror = () => finish(new Error('upload failed'));
+			x.onabort = () => finish(new DOMException('Upload cancelled.', 'AbortError'));
 			x.send(body);
 		});
 	}
 
 	async function make() {
-		const file = picked.file!;
+		if (!selectedWork && !unresolved) return void (error = 'Confirm the title or explicitly continue without identification.');
+		const file = picked.file!, fp = picked.fp!;
 		const selectedAudioTrack = audioTrack;
+		const selectedLang = lang;
+		const selectedTitle = title.trim() || file.name, selectedYear = year ? Number(year) : undefined;
+		const workId = selectedWork?.workId, durationMinutes = minutes;
+		const sources = { src: srcSubs, en: gloss ? { kind: 'none' as const } : enSubs };
+		operation?.abort(); const active = operation = new AbortController();
 		error = '';
 		if (open.data && !open.data.jobs) return void (error = 'Making learnsubs is switched off for now.');
 		if (open.data && !open.data.transcribe && srcSubs.kind === 'none')
 			return void (error = 'Transcribing audio is switched off for now. Add subtitles in the spoken language to make this one.');
 		making = true;
-		const step = (name: string, done: number, total: number, unit: string) => Object.assign(extract, { name, done, total, unit });
+		let jobId: Id<'jobs'> | undefined, key: string | undefined, started = false;
+		const cancel = async () => {
+			if (jobId && key && !started) await client.mutation(api.jobs.cancelUpload, { jobId, key }).catch(() => {}); // server expiry covers a lost connection
+		};
+		const abort = () => { void cancel(); };
+		active.signal.addEventListener('abort', abort, { once: true });
+		const step = (name: string, done: number, total: number, unit: string) => { if (!active.signal.aborted) Object.assign(extract, { name, done, total, unit }); };
 		try {
-			const key = await fileKey(file);
-			rememberKey(picked.fp!, key); // for the job page, when it's opened again without the video
-			const jobId = await client.mutation(api.jobs.create, {
-				fp: picked.fp!, size: file.size, fileName: file.name, lang, title: title.trim() || file.name,
-				year: year ? Number(year) : undefined, minutes, key, audioTrack: selectedAudioTrack
+			key = await fileKey(file);
+			if (active.signal.aborted) return;
+			rememberKey(fp, key); // for the job page, when it's opened again without the video
+			jobId = await client.mutation(api.jobs.create, {
+				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
+				year: selectedYear, minutes: durationMinutes, key, audioTrack: selectedAudioTrack, workId
 			});
+			if (active.signal.aborted) return;
+			if (compatibility.data?.retention) {
+				try {
+					step('Reading audio reference', 0, 100, '%');
+					const profile = await probeMedia(file, selectedAudioTrack);
+					const reference = await fingerprintAudio(file, selectedAudioTrack, undefined, p => step('Reading audio reference', Math.round(p * 100), 100, '%'), active.signal);
+					if (active.signal.aborted) return;
+					await client.action(api.compatibility.registerJob, { jobId, key, profile, reference });
+				} catch (err) {
+					if (active.signal.aborted) return;
+					referenceWarning = 'This copy could not be registered for reuse. Its own learnsub will still be created.';
+				}
+			}
+			if (active.signal.aborted) return;
 
 			// Subtitles: tracks inside the video are read in one pass over the file.
-			const sources = { src: srcSubs, en: gloss ? { kind: 'none' as const } : enSubs };
 			const numbers = Object.values(sources).flatMap((s) => (s.kind === 'track' ? [s.number] : []));
 			const fromMkv = numbers.length
 				? await mkvSubtitles(file, numbers, (f) => step('Reading subtitles', Math.round(f * 100), 100, '%'))
@@ -133,7 +181,9 @@
 					subs[side] = { text: await s.file.text() };
 				}
 			}
-			const ogg = await extractAudio(file, selectedAudioTrack, (f) => step('Extracting audio', Math.round(f * minutes), minutes, 'minutes'));
+			if (active.signal.aborted) return;
+			const ogg = await extractAudio(file, selectedAudioTrack, (f) => step('Extracting audio', Math.round(f * durationMinutes), durationMinutes, 'minutes'));
+			if (active.signal.aborted) return;
 			const uploads: [string, Blob][] = [
 				['audio', ogg],
 				...Object.entries(subs).map(([side, s]) => [`${side}_subs`, new Blob([s!.text], { type: 'text/plain' })] as [string, Blob])
@@ -142,14 +192,20 @@
 			let sent = 0;
 			for (const [role, blob] of uploads) {
 				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, role: role as 'audio' | 'src_subs' | 'en_subs' });
-				await put(url, blob, (f) => step('Uploading', +(sent + (f * blob.size) / 1e6).toFixed(1), +total.toFixed(1), 'MB'));
+				await put(url, blob, (f) => step('Uploading', +(sent + (f * blob.size) / 1e6).toFixed(1), +total.toFixed(1), 'MB'), active.signal);
 				sent += blob.size / 1e6;
 			}
 			await client.mutation(api.jobs.start, { jobId });
-			goto(`/job/${jobId}`);
+			started = true;
+			if (!active.signal.aborted) goto(`/job/${jobId}`);
 		} catch (err) {
-			making = false;
-			error = err instanceof ConvexError ? String(err.data) : err instanceof Error ? err.message : String(err);
+			if (!active.signal.aborted) {
+				making = false;
+				error = err instanceof ConvexError ? String(err.data) : err instanceof Error ? err.message : String(err);
+			}
+		} finally {
+			active.signal.removeEventListener('abort', abort);
+			await cancel();
 		}
 	}
 </script>
@@ -187,10 +243,14 @@
 	</dl>
 	<div class="actions section"><a class="btn" href="/watch?entry={match.data.no}">Watch it <span class="arr">→</span></a></div>
 {:else if view === 'new'}
+	{#key picked.file}
+		<MetadataPicker initialTitle={guessedTitle} onselect={(selection) => { selectedWork = selection; unresolved = false; if (selection) { title = selection.title; year = selection.year ? String(selection.year) : ''; } }} onunresolved={() => unresolved = true} />
+	{/key}
+	{#if selectedWork && picked.file && picked.fp}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">Your file</span><span class="dd">{picked.file?.name} · {minutes} min</span>
 		<label class="dt" for="title">Title</label>
-		<span class="dd"><input id="title" bind:value={title} /> <input aria-label="Year" bind:value={year} placeholder="Year" size="5" /></span>
+		<span class="dd"><input id="title" bind:value={title} readonly={!!selectedWork} /> <input aria-label="Year" bind:value={year} readonly={!!selectedWork} placeholder="Year" size="5" /></span>
 		<label class="dt" for="lang">Spoken language</label>
 		<span class="dd">
 			<select id="lang" bind:value={lang} onchange={pickDefaults}>
@@ -250,16 +310,18 @@
 			<div class="notice" style="margin-top:12px">
 				<h2>What will be sent</h2>
 				<p>The {LANGS[lang].name} audio and the text of the subtitle tracks go to the archive's servers so the words can be timed and paired. The video itself stays on your computer.</p>
-				<p>When the job finishes, the audio and the files sent are deleted. The learnsub is kept: the timings and the text of each subtitle line, locked with a key that only a copy of this video file can make. We don't keep the key.</p>
+					<p>When the job finishes, the audio and subtitle files sent are deleted. The learnsub is kept encrypted, including its timings and subtitle text.</p>
+					{#if compatibility.data?.retention}<p>We also keep a protected copy of its key and compact audio fingerprints so compatible copies can be supported. The fingerprints contain no playable audio.</p>{:else}<p>Its key comes from your video file and is deleted from our servers when the job ends. Keep this copy to open the learnsub again.</p>{/if}
 			</div>
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false}>Make the learnsub <span class="arr">→</span></button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || (!selectedWork && !unresolved)}>Make the learnsub <span class="arr">→</span></button>
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>Choose another file</button>
 			</div>
 		</span>
 	</form>
 {:else if view === 'making'}
 	<section class="section measure"><Stages stages={[extract]} /></section>
+	{#if referenceWarning}<p class="small dim" role="status">{referenceWarning}</p>{/if}
 {/if}
 
 <style>
@@ -299,9 +361,6 @@
 		font: 700 0.85em/1 var(--sans);
 		font-style: normal;
 		vertical-align: 0.05em;
-	}
-	.caution[title] {
-		cursor: help;
 	}
 	.checks {
 		display: inline-flex;
