@@ -126,3 +126,21 @@ suite without that setup produced 46 setup failures, 49 passes and 3 optional sk
 Final feature validation: 319 unit tests, 19 library/entry/creation browser tests, Svelte/TypeScript
 checks, Convex type checking and production build passed. Code review found and verified a fix for
 modifier letters such as `ʼ` and `ʿ`, which must be preserved in legitimate provider readings.
+
+## Creation selection clarity
+
+Wikidata lookup now runs only from Search Wikidata or a non-composing Enter keypress. Local
+library suggestions still update with the title input. Search progress/completion and retry are
+explicit, and choosing an existing work highlights it, states that the library identity is in use,
+and hides the unverified fallback. Change selection restores the choice of matching or continuing
+without a match. Pending provider responses cannot replace a subsequent library/manual choice.
+
+Creation now reuses the player's English subtitle ranking. The local Apothecary S01E02 file has
+track 4 `Signs & Songs` (default, not forced) followed by track 5 `Dialogue`; the actual MKV parser
+and shared chooser select track 5. Browser regressions reproduce that order and verify manual
+subtitle selection survives identity edits. Additional cases cover explicit search, selected series
+and episode changes, stale responses, retry and Japanese IME composition.
+
+Final checks for this correction: 319 unit tests, 25 affected browser tests, Svelte/TypeScript and
+Convex checks, and the production build passed. Review verified the IME Enter guard and request
+invalidation behavior.

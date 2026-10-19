@@ -16,7 +16,7 @@
  let title = $state(''), language = $state('en'), kind = $state<'movie' | 'series'>('movie'), explicitKind = $state(false);
  let year = $state<number | undefined>(), seasonNumber = $state<number | undefined>(), episodeNumber = $state<number | undefined>();
  let chosen = $state<Candidate | null>(null), existingId = $state<Id<'works'> | undefined>(), existingTitle = $state('');
- let manual = $state(false), busy = $state(false), error = $state(''), revision = $state(0), consumed = $state('');
+ let manual = $state(false), busy = $state(false), error = $state(''), consumed = $state(''), searchedTitle = $state('');
  let lookupId = $state<Id<'metadataLookups'> | undefined>();
  const result = useQuery(api.metadata.result, () => lookupId ? { id: lookupId } : 'skip');
  const suggestions = useQuery(api.identity.suggest, () => title.trim() ? { title: title.trim(), kind } : 'skip');
@@ -25,25 +25,23 @@
  const valid = $derived(!!title.trim() && title.trim().length <= 200 && (kind === 'movie' || Number.isSafeInteger(seasonNumber) && seasonNumber! >= 0 && Number.isSafeInteger(episodeNumber) && episodeNumber! >= 1));
  const selectedTitle = $derived(chosen ? displayTitles(chosen, locale).title : existingTitle || title.trim());
  const ready = $derived(valid && !!(chosen || existingId || manual));
- function invalidate() { gate.invalidate(); chosen = null; existingId = undefined; existingTitle = ''; manual = false; lookupId = undefined; consumed = ''; busy = false; error = ''; onselect(null); }
- function edit() { invalidate(); revision++; }
+ const searching = $derived(busy || result.data?.status === 'pending');
+ function invalidate() { gate.invalidate(); chosen = null; existingId = undefined; existingTitle = ''; manual = false; lookupId = undefined; consumed = ''; searchedTitle = ''; busy = false; error = ''; onselect(null); }
+ function edit() { invalidate(); }
  $effect(() => {
   const hints = { title: initialTitle, kind: initialKind, year: initialYear, season: initialSeasonNumber, episode: initialEpisodeNumber, language: searchLanguage };
   untrack(() => { title = hints.title; kind = hints.kind; year = hints.year; seasonNumber = hints.season; episodeNumber = hints.episode; language = hints.language; explicitKind = false; edit(); });
  });
- $effect(() => {
-  const query = title.trim(), lang = language.trim(), display = locale, changed = revision;
-  untrack(() => { invalidate(); });
-  if (!query || !/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(lang)) return;
-  const timer = setTimeout(() => {
-   if (untrack(() => manual || chosen || existingId)) return;
-   busy = true;
-   void gate.run(() => client.mutation(api.metadata.request, { title: query, language: lang, locale: display }), id => { lookupId = id; }, e => {
+ function search() {
+  if (searching) return;
+  const query = title.trim(), lang = language.trim(), display = locale;
+  invalidate();
+  if (!query || query.length > 200 || !/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(lang)) { error = 'Enter a title and valid search language code.'; return; }
+  searchedTitle = query; busy = true;
+  void gate.run(() => client.mutation(api.metadata.request, { title: query, language: lang, locale: display }), id => { lookupId = id; }, e => {
     error = e instanceof ConvexError && typeof e.data === 'string' ? e.data : e instanceof Error ? e.message : 'Metadata lookup failed.';
-   }, () => { busy = false; });
-  }, 450);
-  return () => { clearTimeout(timer); gate.invalidate(); };
- });
+  }, () => { busy = false; });
+ }
  function select(candidate: Candidate) {
   if (candidate.kind === 'unknown') return;
   gate.invalidate(); manual = false; chosen = candidate; existingId = candidate.existingId; existingTitle = ''; kind = candidate.kind; error = '';
@@ -60,22 +58,24 @@
   const selection = ready ? { draft, title: kind === 'series' ? `${selectedTitle} · S${String(seasonNumber).padStart(2, '0')}E${String(episodeNumber).padStart(2, '0')}` : selectedTitle, ...(playable.data ? { workId: playable.data } : {}) } : null;
   untrack(() => onselect(selection));
  });
- function useManual() { gate.invalidate(); lookupId = undefined; chosen = null; existingId = undefined; existingTitle = ''; busy = false; error = ''; manual = true; }
+ function useExisting(id: Id<'works'>, name: string) { invalidate(); existingId = id; existingTitle = name; }
+ function useManual() { invalidate(); manual = true; }
  onDestroy(() => gate.invalidate());
 </script>
 
 <div class="identity measure">
  <h3>Identify the film or episode</h3>
- <p class="small dim">Review the match before creating. Search another title or paste a Wikidata link if needed.</p>
+ <p class="small dim">Choose an existing library title, or search Wikidata for another film or series.</p>
  <div class="actions small">
   <label><input type="radio" name="identity-kind" checked={kind === 'movie'} onchange={() => { kind = 'movie'; explicitKind = true; edit(); }} /> Film</label>
   <label><input type="radio" name="identity-kind" checked={kind === 'series'} onchange={() => { kind = 'series'; explicitKind = true; edit(); }} /> TV / anime episode</label>
  </div>
- <label class="field small">{kind === 'movie' ? 'Film title' : 'Series title'}<input type="text" maxlength="200" bind:value={title} oninput={edit} /></label>
+ <label class="field small">{kind === 'movie' ? 'Film title' : 'Series title'}<input type="text" maxlength="200" bind:value={title} oninput={edit} onkeydown={(e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); search(); } }} /></label>
  <div class="actions">
   <label class="field small">Search language <input class="short" type="text" maxlength="20" bind:value={language} placeholder="ja, fr, en…" oninput={edit} /></label>
   <label class="field small">Year (optional) <input type="number" min="1" step="1" bind:value={year} oninput={edit} /></label>
  </div>
+ <button class="btn small" type="button" onclick={search} disabled={!title.trim() || searching}>{searching ? 'Searching Wikidata…' : 'Search Wikidata'}</button>
  {#if durationSeconds}<p class="small dim">Video runtime: {(durationSeconds / 60).toFixed(1)} min</p>{/if}
  {#if kind === 'series'}
   <div class="actions">
@@ -85,18 +85,19 @@
   <p class="small dim">Fill missing numbers explicitly. Season 0 is for specials; absolute episode numbers are not converted automatically.</p>
  {/if}
  {#if suggestions.data?.length}
-  <p class="small dim">Already in the library:</p>
-  <ul class="candidates">{#each suggestions.data as suggestion (suggestion.id)}<li>
-   <button class="linkbtn" type="button" onclick={() => { gate.invalidate(); chosen = null; manual = false; lookupId = undefined; existingId = suggestion.id; existingTitle = suggestion.title; }}>{suggestion.title} — use existing</button>
-   {#if suggestion.metadata}{@const names = displayTitles(suggestion.metadata, locale)}{#if names.romanized}<div class="small">{names.romanized}</div>{/if}<span class="small dim"> · {suggestion.metadata.years.join(', ')}</span>{/if}
+  <p class="small dim">Library matches:</p>
+  <ul class="candidates">{#each suggestions.data as suggestion (suggestion.id)}<li class:selected={existingId === suggestion.id}>
+   <button class="linkbtn" type="button" aria-pressed={existingId === suggestion.id} onclick={() => useExisting(suggestion.id, suggestion.title)}>{suggestion.title} — {existingId === suggestion.id ? 'selected' : 'use existing'}</button>
+   {#if suggestion.metadata}{@const names = displayTitles(suggestion.metadata, locale)}{#if names.romanized}<div class="small">{names.romanized}</div>{/if}{#if names.localized}<div class="small dim">{names.localized}</div>{/if}<span class="small dim">{suggestion.metadata.years.join(', ')}</span>{/if}
    {#each suggestion.examples ?? [] as example (example.no)}<div class="small dim">#{example.no} · {example.edition}</div>{/each}
    <a class="small" href={`/library/${suggestion.id}`} target="_blank" rel="noopener">View versions</a>
   </li>{/each}</ul>
  {/if}
  <div aria-live="polite">
-  {#if error || result.data?.error}<p class="error small" role="alert">{error || result.data?.error}</p><button class="linkbtn" type="button" onclick={edit}>Retry lookup</button>
-  {:else if busy || result.data?.status === 'pending'}<p class="small dim" role="status">Looking up metadata… You can continue unverified.</p>
-  {:else if result.data?.status === 'done' && !ranked.candidates.length}<p class="small dim">No matching screen works found.</p>{/if}
+  {#if error || result.data?.error}<p class="error small" role="alert">{error || result.data?.error}</p><button class="linkbtn" type="button" onclick={search}>Retry Wikidata search</button>
+  {:else if searching}<p class="small dim" role="status">Searching Wikidata for “{searchedTitle}”…</p>
+  {:else if result.data?.status === 'done'}<p class="small dim">Wikidata search complete for “{searchedTitle}”: {ranked.candidates.length ? `${ranked.candidates.length} matching ${ranked.candidates.length === 1 ? 'title' : 'titles'}.` : 'No matching screen works found.'}</p>
+  {:else if !chosen && !existingId && !manual}<p class="small dim">Wikidata has not been searched. Library matches update as you type.</p>{/if}
   {#if ranked.candidates.length && !manual}
    <ul class="candidates">{#each ranked.candidates as candidate (candidate.metadata.qid)}
     {@const m = candidate.metadata}{@const names = displayTitles(m, locale)}
@@ -111,9 +112,14 @@
     </li>
    {/each}</ul>
   {/if}
-  {#if ready}<p role="status"><strong>Ready to create:</strong> {selectedTitle}{kind === 'series' ? ` · S${seasonNumber}E${episodeNumber}` : ''}{#if manual}<span class="small dim"> · Unverified identity</span>{/if}</p><p class="small dim">Creating the learnsub confirms this identity.</p>{:else if manual}<p class="small dim">Unverified identity — fill in the missing title or episode details.</p>{/if}
+  {#if existingId || chosen}
+   <p><strong>{existingId ? `Using existing library ${kind === 'series' ? 'series' : 'film'}:` : 'Wikidata match selected:'}</strong> {selectedTitle}</p>
+   {#if !valid}<p class="small dim">Enter the missing title or episode details to continue.</p>{/if}
+  {/if}
+  {#if ready}<p role="status"><strong>Ready to create:</strong> {selectedTitle}{kind === 'series' ? ` · S${seasonNumber}E${episodeNumber}` : ''}{#if manual}<span class="small dim"> · <span>Unverified identity</span></span>{/if}</p>{:else if manual}<p class="small dim">Unverified identity — fill in the missing title or episode details.</p>{/if}
  </div>
- <button class="btn alt small" type="button" onclick={useManual}>Create unverified</button>
+ {#if existingId || chosen || manual}<button class="linkbtn small" type="button" onclick={edit}>Change selection</button>
+ {:else}<button class="btn alt small" type="button" onclick={useManual}>Continue without a match</button><p class="small dim">This saves a new, unverified identity using the title you entered.</p>{/if}
 </div>
 <style>
  .identity { margin-bottom:24px; } .field { display:grid; gap:4px; margin:12px 0; }

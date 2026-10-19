@@ -75,6 +75,7 @@ test('shows native and localized metadata and preserves the genre filter in its 
 for (const enrich of [true, false]) test(`admin explicitly ${enrich ? 'enriches the existing identity' : 'relinks only the entry'}`, async ({ page }) => {
 	await page.goto(`${base}admin-test`);
 	await page.getByRole('button', { name: 'Identify', exact: true }).click();
+	await page.getByRole('button', { name: 'Search Wikidata', exact: true }).click();
 	const button = page.getByRole('button', { name: enrich ? 'Attach metadata to this identity' : 'Link this entry', exact: true });
 	await expect(button).toBeEnabled();
 	await button.click();

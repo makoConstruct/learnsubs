@@ -9,7 +9,7 @@ test.beforeAll(async () => {
  directory = mkdtempSync(join(tmpdir(), 'learnsubs-identity-'));
  const fixture=(name:string,source:string)=>{const p=join(directory,name);writeFileSync(p,source);return p;};
  const client=fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
- export const useQuery=(ref,args)=>({get data(){const a=typeof args==='function'?args():args;if(a==='skip')return undefined;const name=getFunctionName(ref);if(name==='metadata:result')return window.result??{status:'done',candidates:[]};if(name==='identity:playable')return 'existing-episode';return [];},isLoading:false});
+ export const useQuery=(ref,args)=>({get data(){const a=typeof args==='function'?args():args;if(a==='skip')return undefined;const name=getFunctionName(ref);if(name==='metadata:result')return window.result??{status:'done',candidates:[]};if(name==='identity:suggest')return window.suggestions??[];if(name==='identity:playable')return 'existing-episode';return [];},isLoading:false});
  export const useConvexClient=()=>({mutation:async(ref,args)=>{window.calls.push({name:getFunctionName(ref),args});if(window.delay)await new Promise(r=>window.release=r);if(window.fail)throw new Error('Provider unavailable');return 'lookup-id';}});`);
  fixture('mount.js', `import {mount} from 'svelte';import Picker from '/src/lib/library/IdentityPicker.svelte';window.calls=[];window.selected=null;mount(Picker,{target:document.querySelector('#app'),props:{initialTitle:'Moon',initialYear:2009,...(window.hints??{}),onselect:s=>window.selected=s}});`);
  server=await createServer({configFile:false,root:resolve('.'),tsconfig:fixture('tsconfig.json','{}'),cacheDir:join(directory,'vite'),plugins:[svelte({configFile:false})],resolve:{dedupe:['svelte','convex'],conditions:['browser'],alias:{'convex-svelte':client}},server:{host:'127.0.0.1',port:0,hmr:false,ws:false,fs:{allow:[resolve('..'),directory]}}});
@@ -22,49 +22,128 @@ test.beforeEach(async({page})=>{
 const moon={qid:'Q1',kind:'movie',titles:[{language:'en',text:'Moon',native:true}],aliases:[],descriptions:[],years:[2009],genres:[],countries:[],creators:[],runtimes:[],fetchedAt:1};
 test('preselects a supported identity without a separate confirmation or write',async({page})=>{
  await page.addInitScript(m=>{(window as any).result={status:'done',candidates:[m]};},moon);await page.goto(`${base}identity-test`);
+ await page.getByRole('button',{name:'Search Wikidata',exact:true}).click();
  await expect(page.getByText('Ready to create:')).toBeVisible();
  expect(await page.evaluate(()=>(window as any).selected.draft)).toMatchObject({qid:'Q1',kind:'movie'});
  expect(await page.evaluate(()=>(window as any).calls.map((c:any)=>c.name))).toEqual(['metadata:request']);
 });
 test('requires a choice between adaptations and allows explicit unverified creation',async({page})=>{
  await page.addInitScript(m=>{(window as any).result={status:'done',candidates:[m,{...m,qid:'Q2'}]};},moon);await page.goto(`${base}identity-test`);
+ await page.getByRole('button',{name:'Search Wikidata',exact:true}).click();
  await expect(page.getByRole('button',{name:/Choose Moon/})).toHaveCount(2);
  expect(await page.evaluate(()=>(window as any).selected)).toBeNull();
  await page.getByRole('button',{name:/Choose Moon/}).nth(1).click();
  expect(await page.evaluate(()=>(window as any).selected.draft.qid)).toBe('Q2');
  await page.getByLabel('Film title',{exact:true}).fill('Missing movie');
- await page.getByRole('button',{name:'Create unverified',exact:true}).click();
+ await page.getByRole('button',{name:'Continue without a match',exact:true}).click();
  expect(await page.evaluate(()=>(window as any).selected.draft)).toMatchObject({title:'Missing movie',unverified:true});
 });
 test('keeps missing episode numbers blank and allows specials only after explicit input',async({page})=>{
  await page.addInitScript(()=>{(window as any).hints={initialKind:'series',initialEpisodeNumber:2};});await page.goto(`${base}identity-test`);
  await expect(page.getByLabel('Season',{exact:true})).toHaveValue('');
- await page.getByRole('button',{name:'Create unverified',exact:true}).click();
+ await page.getByRole('button',{name:'Continue without a match',exact:true}).click();
  expect(await page.evaluate(()=>(window as any).selected)).toBeNull();
  await page.getByLabel('Season',{exact:true}).fill('0');
- await page.getByRole('button',{name:'Create unverified',exact:true}).click();
  expect(await page.evaluate(()=>(window as any).selected.draft)).toMatchObject({seasonNumber:0,episodeNumber:2,unverified:true});
 });
 test('ignores late lookup results after editing or choosing manual identity',async({page})=>{
  await page.addInitScript(m=>{(window as any).delay=true;(window as any).result={status:'done',candidates:[m]};},moon);await page.goto(`${base}identity-test`);
+ await page.getByRole('button',{name:'Search Wikidata',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>typeof (window as any).release)).toBe('function');
  await page.getByLabel('Film title',{exact:true}).fill('Changed');
- await page.getByRole('button',{name:'Create unverified',exact:true}).click();
+ await page.getByRole('button',{name:'Continue without a match',exact:true}).click();
  await page.evaluate(()=>(window as any).release());
- await expect(page.getByText('Unverified identity')).toBeVisible();
+ await expect(page.getByText('Unverified identity', { exact: true })).toBeVisible();
  expect(await page.evaluate(()=>(window as any).selected.draft)).toMatchObject({title:'Changed',unverified:true});
 });
 test('provider failure stays distinct from no results and permits manual creation',async({page})=>{
  await page.addInitScript(()=>{(window as any).fail=true;});await page.goto(`${base}identity-test`);
+ await page.getByRole('button',{name:'Search Wikidata',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('Provider unavailable');
  await expect(page.getByText('No matching screen works found.')).toHaveCount(0);
- await page.getByRole('button',{name:'Create unverified',exact:true}).click();
+ await page.getByRole('button',{name:'Continue without a match',exact:true}).click();
  expect(await page.evaluate(()=>(window as any).selected.draft.unverified)).toBe(true);
 });
 test('shows a provider reading separately from the native and translated title', async ({ page }) => {
  const candidate = { ...moon, titles: [{ language: 'ja', text: '原題', native: true, romanizations: [{ text: 'Gendai', language: 'ja', source: 'wikidata', property: 'P2125' }] }, { language: 'en', text: 'Moon' }] };
  await page.addInitScript(m => { (window as any).result = { status: 'done', candidates: [m] }; }, candidate);
  await page.goto(`${base}identity-test`);
+ await page.getByRole('button',{name:'Search Wikidata',exact:true}).click();
  await expect(page.getByText('Gendai', { exact: true })).toBeVisible();
  await expect(page.getByRole('button', { name: 'Choose 原題' })).toBeVisible();
+});
+
+test('typing searches only the library until Wikidata is explicitly requested', async ({ page }) => {
+ await page.clock.install();
+ await page.goto(`${base}identity-test`);
+ await page.getByLabel('Film title', { exact: true }).fill('apothecary');
+ await page.clock.runFor(1000);
+ expect(await page.evaluate(() => (window as any).calls)).toEqual([]);
+ await expect(page.getByText('Wikidata has not been searched.', { exact: false })).toBeVisible();
+ await page.getByLabel('Film title', { exact: true }).press('Enter');
+ await expect(page.getByText(/Wikidata search complete/)).toBeVisible();
+ expect(await page.evaluate(() => (window as any).calls)).toEqual([{ name: 'metadata:request', args: { title: 'apothecary', language: 'en', locale: 'en' } }]);
+ await page.getByLabel('Film title', { exact: true }).fill('another title');
+ await page.clock.runFor(1000);
+ expect(await page.evaluate(() => (window as any).calls.length)).toBe(1);
+ await expect(page.getByText(/Wikidata search complete/)).toHaveCount(0);
+});
+
+test('selecting an existing series clearly replaces the unverified fallback and preserves the episode choice', async ({ page }) => {
+ await page.addInitScript(() => {
+  (window as any).hints = { initialTitle: 'apothecary', initialKind: 'series', initialSeasonNumber: 1, initialEpisodeNumber: 5 };
+  (window as any).suggestions = [{ id: 'apothecary-series', title: '薬屋のひとりごと', kind: 'series' }];
+ });
+ await page.goto(`${base}identity-test`);
+ await page.getByRole('button', { name: /薬屋のひとりごと — use existing/ }).click();
+ await expect(page.getByRole('button', { name: /薬屋のひとりごと — selected/ })).toHaveAttribute('aria-pressed', 'true');
+ await expect(page.getByText('Using existing library series:', { exact: true })).toBeVisible();
+ await expect(page.getByRole('button', { name: 'Continue without a match', exact: true })).toHaveCount(0);
+ expect(await page.evaluate(() => (window as any).selected.draft)).toEqual({ title: '薬屋のひとりごと', kind: 'series', existingId: 'apothecary-series', seasonNumber: 1, episodeNumber: 5 });
+ expect(await page.evaluate(() => (window as any).calls)).toEqual([]);
+ await page.getByLabel('Episode', { exact: true }).fill('6');
+ expect(await page.evaluate(() => (window as any).selected.draft.episodeNumber)).toBe(6);
+ await page.getByRole('button', { name: 'Change selection', exact: true }).click();
+ expect(await page.evaluate(() => (window as any).selected)).toBeNull();
+ await expect(page.getByRole('button', { name: 'Continue without a match', exact: true })).toBeVisible();
+});
+
+test('choosing the library while Wikidata is searching clears busy state and ignores the late response', async ({ page }) => {
+ await page.addInitScript(m => {
+  (window as any).delay = true;
+  (window as any).result = { status: 'done', candidates: [m] };
+  (window as any).suggestions = [{ id: 'local-moon', title: 'Moon', kind: 'movie' }];
+ }, moon);
+ await page.goto(`${base}identity-test`);
+ await page.getByRole('button', { name: 'Search Wikidata', exact: true }).click();
+ await expect(page.getByRole('button', { name: 'Searching Wikidata…', exact: true })).toBeDisabled();
+ await page.getByRole('button', { name: 'Moon — use existing', exact: true }).click();
+ await page.evaluate(() => (window as any).release());
+ await expect(page.getByText('Using existing library film:', { exact: true })).toBeVisible();
+ await expect(page.getByRole('button', { name: 'Search Wikidata', exact: true })).toBeEnabled();
+ expect(await page.evaluate(() => (window as any).selected.draft)).toEqual({ title: 'Moon', kind: 'movie', existingId: 'local-moon' });
+});
+
+test('retrying a failed explicit search shows the new result and clears the error', async ({ page }) => {
+ await page.addInitScript(() => { (window as any).fail = true; });
+ await page.goto(`${base}identity-test`);
+ await page.getByRole('button', { name: 'Search Wikidata', exact: true }).click();
+ await expect(page.getByRole('alert')).toContainText('Provider unavailable');
+ await page.evaluate(() => { (window as any).fail = false; });
+ await page.getByRole('button', { name: 'Retry Wikidata search', exact: true }).click();
+ await expect(page.getByText(/Wikidata search complete.*No matching screen works found/)).toBeVisible();
+ await expect(page.getByRole('alert')).toHaveCount(0);
+ expect(await page.evaluate(() => (window as any).calls.length)).toBe(2);
+});
+
+test('confirming Japanese IME composition does not trigger a Wikidata search', async ({ page }) => {
+ await page.goto(`${base}identity-test`);
+ const title = page.getByLabel('Film title', { exact: true });
+ await title.fill('薬屋のひとりごと');
+ await title.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: true });
+ await title.dispatchEvent('keydown', { key: 'Enter', keyCode: 229 });
+ expect(await page.evaluate(() => (window as any).calls)).toEqual([]);
+ await title.press('Enter');
+ await expect(page.getByText(/Wikidata search complete/)).toBeVisible();
+ expect(await page.evaluate(() => (window as any).calls.length)).toBe(1);
 });

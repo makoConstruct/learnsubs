@@ -17,6 +17,7 @@
 	import { rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { guessTitle } from '#lib/guess.ts';
+	import { defaultSubtitles } from '#lib/render/track-choice.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
@@ -97,9 +98,9 @@
 	function pickDefaults() {
 		audioTrack = (audio.find((a) => isLang(a.language, lang)) ?? audio[0])?.number ?? 0;
 		const t = (l: Lang | 'en') => textTracks.find((s) => isLang(s.language, l) && !s.isForced) ?? textTracks.find((s) => isLang(s.language, l));
-		const src = t(lang), en = t('en');
+		const src = t(lang), en = defaultSubtitles(textTracks.map(t => ({ ...t, supported: true })));
 		srcSubs = src ? { kind: 'track', number: src.number } : { kind: 'none' };
-		enSubs = en ? { kind: 'track', number: en.number } : { kind: 'none' };
+		enSubs = en !== null ? { kind: 'track', number: en } : { kind: 'none' };
 	}
 
 	const trackLabel = (t: MkvSubTrack) => `#${t.number} · ${t.language}${t.name ? ` · ${t.name}` : ''}${t.isForced ? ' · forced' : ''}`;
@@ -131,7 +132,7 @@
 	}
 
 	async function make() {
-		if (!selectedWork) return void (error = 'Choose an identity or create unverified before making the learnsub.');
+		if (!selectedWork) return void (error = 'Choose a library or Wikidata match, or select Continue without a match.');
 		const file = picked.file!, fp = picked.fp!;
 		const selectedAudioTrack = audioTrack;
 		const selectedLang = lang;
