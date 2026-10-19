@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { convexTest } from 'convex-test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
@@ -7,6 +7,7 @@ vi.mock('./r2', () => ({ r2: { getUrl: async (key:string) => `https://objects/${
 const modules = { './_generated/server.js': () => import('./_generated/server'), './upgrades.ts': () => import('./upgrades'), './entries.ts': () => import('./entries'), './settings.ts': () => import('./settings'), './jobs.ts': () => import('./jobs') };
 const entry = { no:1, title:'Film', lang:'ja' as const, edition:'copy', minutes:1, srcCues:1, enCues:1, words:2, units:1, timingsKey:'original.json', search:'Film' };
 const digest = 'a'.repeat(64);
+afterEach(() => vi.unstubAllEnvs());
 describe('permanent archive revisions', () => {
  it('previews protected entries without reserving uploads or changing records', async()=>{
   const t=convexTest(schema,modules),entryId=await t.run(ctx=>ctx.db.insert('entries',{...entry,sealed:true}));
@@ -47,14 +48,15 @@ describe('permanent archive revisions', () => {
  it('owns its release pause without changing manual settings',async()=>{
   const t=convexTest(schema,modules);
   await t.mutation(internal.upgrades.beginRelease,{version:2,owner:'deploy-a'});
-  expect(await t.query(api.settings.open,{})).toEqual({jobs:false,transcribe:false});
+  expect(await t.query(api.settings.open,{})).toMatchObject({jobs:false,transcribe:false});
   await expect(t.mutation(internal.upgrades.beginRelease,{version:2,owner:'deploy-b'})).rejects.toThrow(/another/);
   await expect(t.mutation(internal.upgrades.endRelease,{owner:'deploy-b'})).rejects.toThrow(/another/);
   await t.run(ctx=>ctx.db.insert('settings',{lockAll:true,lockTranscribe:false,notifyOnUse:false,milestoneAt:[]}));
   await t.mutation(internal.upgrades.endRelease,{owner:'deploy-a'});
-  expect(await t.query(api.settings.open,{})).toEqual({jobs:false,transcribe:false});
+  expect(await t.query(api.settings.open,{})).toMatchObject({jobs:false,transcribe:false});
  });
  it('activates the client gate only after a successful release and rejects old uploads',async()=>{
+  vi.stubEnv('PIPELINE_FORMAT_VERSION', '2');
   const t=convexTest(schema,modules),input={fp:'fp',size:10,fileName:'a.mkv',lang:'ja' as const,title:'Film',minutes:1,audioTrack:0,key:'a'.repeat(64)};
   const old=await t.mutation(api.jobs.create,input);
   await t.run(ctx=>ctx.db.patch(old,{inputs:[{role:'audio',key:'audio'}]}));

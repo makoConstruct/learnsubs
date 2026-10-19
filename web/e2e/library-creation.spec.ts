@@ -11,7 +11,7 @@ test.beforeAll(async () => {
 	const fixture = (name: string, source: string) => { const path = join(directory, name); writeFileSync(path, source); return path; };
 	const tsconfig = fixture('tsconfig.json', '{}');
 	const client = fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
-export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {isLoading:false,data:name==='identity:suggest'?[]:name==='settings:open'?{jobs:true,transcribe:true}:name==='compatibility:status'?{retention:true,automaticReuse:false}:null}; }
+export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {isLoading:false,data:name==='identity:suggest'?[]:name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??2}:name==='compatibility:status'?{retention:true,automaticReuse:false}:null}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; return true;
 }, action:async()=>{throw new Error('Unexpected action');} });`);
@@ -102,4 +102,19 @@ test('additional gloss keeps supplied English and forwards the generation choice
  const calls=await page.evaluate(()=>(window as any).calls);
  expect(calls.find((c:any)=>c.name==='jobs:create').args).toMatchObject({generateGloss:true,formatVersion:2});
  expect(calls.some((c:any)=>c.name==='jobs:uploadUrl' && c.args.role==='en_subs')).toBe(true);
+});
+
+test('web-only releases submit legacy jobs and hide unsupported additional gloss', async ({ page }) => {
+	await page.addInitScript(() => { (window as any).pipelineVersion = 1; (window as any).failReference = true; });
+	await page.reload();
+	await page.locator('input[type=file][accept=".srt,.ass,.ssa,.vtt"]').nth(1).setInputFiles({
+		name: 'english.srt', mimeType: 'text/plain', buffer: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nHello\n')
+	});
+	await expect(page.getByRole('checkbox', { name: /Generate gloss subtitles/ })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Confirm film', exact: true }).click();
+	await page.getByRole('button', { name: 'Make the learnsub' }).click();
+	await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+	const calls = await page.evaluate(() => (window as any).calls);
+	expect(calls.find((c: any) => c.name === 'jobs:create').args).toMatchObject({ formatVersion: 1, generateGloss: false });
+	expect(calls.some((c: any) => c.name === 'jobs:uploadUrl' && c.args.role === 'en_subs')).toBe(true);
 });

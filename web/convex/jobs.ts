@@ -5,7 +5,7 @@ import { lang, stage } from './schema';
 import { r2 } from './r2';
 import { wrapKey } from '../src/lib/media/key-envelope';
 import { verifyOriginalKey } from './compatibility';
-import { checkSpend, getSettings, notify } from './settings';
+import { checkSpend, getSettings, notify, pipelineFormatVersion } from './settings';
 import type { Doc, Id } from './_generated/dataModel';
 import type { DatabaseReader, DatabaseWriter, MutationCtx } from './_generated/server';
 
@@ -41,6 +41,8 @@ export const create = mutation({
 		const formatVersion = a.formatVersion ?? 1;
 		if (formatVersion < ((await getSettings(ctx.db)).minimumClientVersion ?? 1))
 			throw new ConvexError('Reload this page to use the current learnsub format.');
+		if (formatVersion > pipelineFormatVersion())
+			throw new ConvexError('The processing pipeline does not support this format yet. Reload this page and try again.');
 		if (a.audioTrack === undefined || !Number.isSafeInteger(a.audioTrack) || a.audioTrack < 0)
 			throw new ConvexError('Reload this page and select an audio track before making a learnsub.');
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');

@@ -14,12 +14,17 @@ function setup(fail?: string, current = true) {
 	return { calls, steps };
 }
 describe('ordered deployment', () => {
-	it('publishes compatible targets without admin calls while upgrades are disabled', async () => {
+	it.each(['web', 'pipeline', 'all'] as const)('deploys only requested %s targets without admin calls while upgrades are disabled', async requested => {
 		const { calls, steps } = setup();
 		for (const name of ['current', 'preflight', 'pause', 'drain', 'upgrade', 'resume'] as const)
 			steps[name] = async () => { throw new Error(`Unexpected privileged call: ${name}`); };
-		await release(steps, 'web', undefined, false);
-		expect(calls).toEqual(['backend', 'credentials:all', 'pipeline', 'web', 'verify']);
+		await release(steps, requested, undefined, false);
+		const expected = {
+			web: ['backend', 'credentials:web', 'web', 'verify'],
+			pipeline: ['backend', 'credentials:pipeline', 'pipeline'],
+			all: ['backend', 'credentials:all', 'pipeline', 'web', 'verify']
+		};
+		expect(calls).toEqual(expected[requested]);
 	});
 	it('does not attempt privileged cleanup when publication fails with upgrades disabled', async () => {
 		const { calls, steps } = setup('pipeline');

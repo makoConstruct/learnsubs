@@ -7,7 +7,6 @@
 	import type { Id } from '../../../convex/_generated/dataModel';
 	import IdentityPicker from '#lib/library/IdentityPicker.svelte';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
-	import { CURRENT_VERSION } from '#lib/learnsub/versions.ts';
 	import { probeMedia } from '#lib/media/probe.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import DropZone from '#lib/DropZone.svelte';
@@ -34,6 +33,7 @@
 
 	const client = useConvexClient();
 	const open = useQuery(api.settings.open, {}); // switches set from /console
+	const pipelineFormatVersion = $derived(open.data?.pipelineFormatVersion ?? 1);
 	const match = useQuery(api.entries.byFile, () => (picked.fp ? { fp: picked.fp } : 'skip'));
 	const compatibility = useQuery(api.compatibility.status, {});
 	let selectedWork = $state<{ workId: Id<'works'>; title: string } | null>(null);
@@ -61,7 +61,7 @@
 	);
 	let textTracks = $derived(subTracks.filter((t) => TEXT_CODECS.includes(t.codec)));
 	let minutes = $derived(Math.round((audio.find(t => t.number === audioTrack)?.seconds ?? 0) / 60));
-	let gloss = $derived(wantGloss || enSubs.kind === 'none'); // without English subtitles there must be one
+	let gloss = $derived((pipelineFormatVersion >= 2 && wantGloss) || enSubs.kind === 'none'); // without English subtitles there must be one
 
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
 		operation?.abort(); selectedWork = null; referenceWarning = '';
@@ -153,7 +153,7 @@
 			rememberKey(fp, key); // for the job page, when it's opened again without the video
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
-				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, workId, generateGloss, formatVersion: CURRENT_VERSION
+				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, workId, generateGloss, formatVersion: pipelineFormatVersion
 			});
 			if (active.signal.aborted) return;
 			if (compatibility.data?.retention) {
@@ -287,6 +287,7 @@
 				{/if}
 			</span>
 		{/each}
+		{#if pipelineFormatVersion >= 2 || enSubs.kind === 'none'}
 		<span class="dt">Gloss</span>
 		<span class="dd">
 			<label><input type="checkbox" checked={gloss} disabled={enSubs.kind === 'none'} onchange={(e) => (wantGloss = e.currentTarget.checked)} />
@@ -295,6 +296,7 @@
 				<span class="caution small"><i aria-hidden="true">!</i> No English subtitles have been provided, so we must generate a gloss.</span>
 			{/if}
 		</span>
+		{/if}
 		{#if lang === 'ja'}
 			<span class="dt">Readings</span>
 			<span class="dd">

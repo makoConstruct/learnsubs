@@ -90,7 +90,10 @@ npx playwright test e2e/identity-picker.spec.ts e2e/library-ui.spec.ts e2e/libra
 
 ## Learnsub versions and library upgrades
 
-New jobs write **v2**. Ordinary English and generated gloss are separate translations, each with its own word
+New jobs use the deployed pipeline's advertised format (`PIPELINE_FORMAT_VERSION` in Convex, default **v1**).
+A successful pipeline deployment sets this to **v2**; web-only deployments leave it unchanged. The creation page
+requests that format and offers an additional gloss alongside supplied English only when the service supports it.
+The viewer can load both formats. In v2, ordinary English and generated gloss are separate translations, each with its own word
 pairing and influence data against shared source cues. Gloss remains optional. When both exist, the player defaults
 to English and offers an English/Gloss selector. ASS exports use the selected translation and current timing offset;
 JSON backups preserve both translations.
@@ -121,10 +124,11 @@ register the entry from the player, which preserves a protected key; then rerun 
 `LIBRARY_KEY_SECRET` from backup if existing envelopes cannot be opened. Never rotate it as a repair. Missing embedded
 subtitle text needs recovery from the original subtitles before bulk conversion; the command will not guess.
 
-**Automatic archive upgrades are temporarily disabled by default.** CI and `../deploy` publish the additive
-backend, pipeline, and frontend together and verify the served build, without internal queries/actions/mutations,
-release pauses, archive rewrites, or client-version activation. Both targets are published even for a single-target
-request because checking the deployed format version also requires the missing permission. Existing v1 archives
+**Automatic archive upgrades are temporarily disabled by default.** CI and `../deploy` publish only the requested
+targets, without internal queries/actions/mutations, release pauses, archive rewrites, or client-version activation.
+A web-only release deploys Convex and the website, verifies the served build, and does not need Modal credentials.
+Pipeline deployment runs only for Python source/dependency changes or an explicit `pipeline`/`all` request;
+changes to shared deployment scripts do not trigger it. Existing v1 archives
 continue to load through browser conversion; manual `library:upgrade` commands remain available with a suitable key.
 
 To restore automatic upgrades, grant the deploy key `deployment:functions:runInternalQueries`,

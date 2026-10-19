@@ -21,8 +21,8 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      web: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'pipeline' || steps.filter.outputs.web }}
-      pipeline: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'web' || steps.filter.outputs.pipeline }}
+      web: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'pipeline' || github.event_name != 'workflow_dispatch' && steps.filter.outputs.web == 'true' }}
+      pipeline: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'web' || github.event_name != 'workflow_dispatch' && steps.filter.outputs.pipeline == 'true' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -44,13 +44,9 @@ jobs:
               - 'web/tsconfig*.json'
               - 'learnsubs/timings.py'
             pipeline:
-              - '.github/workflows/deploy.yml'
-              - 'deploy'
               - 'learnsubs/**'
               - 'pyproject.toml'
               - 'uv.lock'
-              - 'web/src/lib/learnsub/**'
-              - 'web/scripts/**'
 
   release:
     needs: changes

@@ -42,12 +42,12 @@ async function verifySite() {
 }
 async function main() {
 	const args = process.argv.slice(2);
-	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nAutomatic archive upgrades are temporarily off. Set LEARNSUBS_AUTO_UPGRADE=true to enable them. Without upgrades, both targets deploy together.'); return; }
+	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nAutomatic archive upgrades are temporarily off. Set LEARNSUBS_AUTO_UPGRADE=true to enable them. Otherwise, only the requested target deploys.'); return; }
 	const target = args[0] ?? 'web';
 	if (args.length > 1 || !['web', 'pipeline', 'all'].includes(target)) throw new Error('Expected web, pipeline or all.');
 	const { client, backend } = admin();
 	const automaticUpgrades = process.env.LEARNSUBS_AUTO_UPGRADE === 'true';
-	if (!automaticUpgrades) console.log('Automatic archive upgrades disabled; publishing both targets without archive migration or client-version activation.');
+	if (!automaticUpgrades) console.log(`Automatic archive upgrades disabled; deploying ${target} without archive migration or client-version activation.`);
 	const owner = process.env.RELEASE_OWNER ?? `release-local-${randomUUID()}`;
 	for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => termination.abort(new Error(`Release interrupted by ${signal}.`)));
 	const migrate = async (apply: boolean) => {
@@ -80,6 +80,8 @@ async function main() {
 			const modal = stdout.match(/^modal==[^\s;]+/m)?.[0];
 			if (!modal) throw new Error('The lockfile has no Modal version.');
 			await command('uv', ['run', '--no-project', '--python', '3.12', '--with', modal, 'modal', 'deploy', '-m', 'learnsubs.serve'], root);
+			// Advertise new job formats only after their processing code is live.
+			await command('npx', ['convex', 'env', 'set', 'PIPELINE_FORMAT_VERSION', String(CURRENT_VERSION), '--prod']);
 		},
 		web: () => command('npx', ['wrangler', 'deploy']),
 		verify: verifySite,

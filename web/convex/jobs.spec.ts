@@ -193,6 +193,7 @@ describe('entry playback audio-selection lookup', () => {
 });
 
 describe('versioned generation and independent retained keys',()=>{
+ beforeEach(() => vi.stubEnv('PIPELINE_FORMAT_VERSION', '2'));
  it('verifies and protects the key when archiving historical browser-sealed output',async()=>{
   const t=convexTest(schema,modules),jobId=await t.run(ctx=>ctx.db.insert('jobs',{...jobInput,status:'done',stages:[],inputs:[],outputs:[{role:'timings',key:'old.json'}]}));
   const encrypted=await seal({format:'learnsub-timings',version:2,lang:'ja',source:{cues:[],texts:[]},translations:{english:{cues:[],texts:[],units:[],provenance:'provided'}}},createInput.key),secret='c'.repeat(64);

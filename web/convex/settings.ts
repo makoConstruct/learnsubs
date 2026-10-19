@@ -10,6 +10,9 @@ export const MILESTONES = [0.2, 0.5, 1, 2, 5, 10];
 
 const DEFAULTS = { lockAll: false, lockTranscribe: false, notifyOnUse: true, milestoneAt: [] };
 
+/** Existing services produce v1 until a successful pipeline deployment advertises v2. */
+export const pipelineFormatVersion = (): 1 | 2 => process.env.PIPELINE_FORMAT_VERSION === '2' ? 2 : 1;
+
 /** Until there are accounts, the console is whoever has the deployment's CONSOLE_KEY. */
 export const isConsoleKey = (key: string) => !!process.env.CONSOLE_KEY && key === process.env.CONSOLE_KEY;
 
@@ -29,7 +32,8 @@ export const open = query({
 	handler: async (ctx) => {
 		const s = await getSettings(ctx.db);
 		const paused = !!await ctx.db.query('releaseLocks').first();
-		return { jobs: !s.lockAll && !paused, transcribe: !s.lockAll && !s.lockTranscribe && !paused };
+		return { jobs: !s.lockAll && !paused, transcribe: !s.lockAll && !s.lockTranscribe && !paused,
+			pipelineFormatVersion: pipelineFormatVersion() };
 	}
 });
 

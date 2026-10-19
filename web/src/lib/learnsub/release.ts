@@ -17,9 +17,8 @@ export async function release(steps: ReleaseSteps, requested: ReleaseTarget, sig
 	signal?.throwIfAborted();
 	// Additive backend goes first: old clients keep reading preserved v1 revisions.
 	await steps.backend();
-	// Without admin queries we cannot determine whether the versioned pipeline is
-	// deployed yet. Publish both compatible writers/readers without activating a new minimum.
-	const target = !automaticUpgrades || !await steps.current() ? 'all' : requested;
+	// Only an explicitly enabled migration needs a coordinated first versioned release.
+	const target = automaticUpgrades && !await steps.current() ? 'all' : requested;
 	await steps.credentials(target);
 	if (automaticUpgrades) await steps.preflight();
 	signal?.throwIfAborted();
