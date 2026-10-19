@@ -13,7 +13,7 @@ import httpx
 import pysubs2
 
 from .text import load_cues
-from .transcribe import api_key
+from .credentials import api_key
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
 MODEL = "deepseek/deepseek-v4-flash"

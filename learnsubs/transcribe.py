@@ -7,7 +7,6 @@ when the source has no subtitles in it.
 import difflib
 import io
 import json
-import os
 import re
 import subprocess
 import sys
@@ -18,6 +17,7 @@ import numpy as np
 import pysubs2
 
 from .extract import WORK, load_config, section_lang, source, sub_file
+from .credentials import api_key
 from .text import clean_en, load_cues, spoken_en
 
 URL = "https://openrouter.ai/api/v1/audio/transcriptions"
@@ -27,14 +27,6 @@ MAX_CUE_S = 7.0  # longer Whisper segments are split into sentences
 SNAP = 3  # letters; how far an EN cue boundary inside a Whisper segment may move to punctuation
 SPEECH_FILTER_VERSION = 1
 SPEECH_TOLERANCE_S = 0.15  # tolerate small ASR/VAD boundary disagreements, not silent gaps
-
-
-def api_key():
-    if "OPENROUTER_API_KEY" not in os.environ:
-        for line in Path("env").read_text().splitlines():
-            if line.startswith("OPENROUTER_API_KEY="):
-                os.environ["OPENROUTER_API_KEY"] = line.split("=", 1)[1].strip()
-    return os.environ["OPENROUTER_API_KEY"]
 
 
 def chunks_from_cues(cues, total_s):

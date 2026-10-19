@@ -66,3 +66,37 @@ Browser tests use synthetic video and subtitle text, exercise real rendering/pla
 This first lab experiments with exported results; it does not regenerate transcription, glosses, grouping, or semantic mappings. Those experiments need a separate runner with explicit stage selection and per-run caches. Otherwise changing a transcription prompt can appear to do nothing because the existing `whisper.json` is reused.
 
 For regeneration, the current pipeline uses `OPENROUTER_API_KEY` for Whisper, glosses, and Jev. Alignment can run locally on CPU; Modal is optional and needs separate credentials. Use `uv` for Python setup and execution. The older `uv run python -m learnsubs ... --local` CLI does not yet reproduce the complete production v2/gloss workflow, so do not treat it as a production-equivalent experiment runner.
+
+## Local OpenRouter key
+
+The key belongs in a private **repository-root `.env`**, not in the lab, browser storage, experiment files, or a `PUBLIC_`/`VITE_` variable. `.env` and `.env.*` are already gitignored; only the empty `.env.example` template is tracked.
+
+Create the file once from the repository root. This command uses owner-only permissions and refuses to overwrite an existing file:
+
+```sh
+uv run --no-project python -c 'import os; from pathlib import Path; fd = os.open(".env", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600); f = os.fdopen(fd, "w"); f.write(Path(".env.example").read_text()); f.close()'
+```
+
+If `.env` already exists, keep it and edit it locally. Set `OPENROUTER_API_KEY` to your key in your editor, without putting the value in a terminal command or sharing it in chat. On macOS/Linux, `chmod 600 .env` restricts an existing file to your user.
+
+Verify configuration without printing the key or making a paid/network request:
+
+```sh
+uv run --env-file .env python -m learnsubs.credentials
+```
+
+This checks only that a nonempty value is available; it does not validate the key with OpenRouter. `uv` parses dotenv syntax without executing it as a shell script. The file is loaded explicitly by `--env-file`, not automatically by Python. An already-exported `OPENROUTER_API_KEY` takes precedence; unset that variable first if you want to test the file's key. An empty configured value fails rather than falling back to the legacy `./env` file.
+
+Use the same prefix for a selected local pipeline experiment, for example:
+
+```sh
+uv run --env-file .env python -m learnsubs B_kaworu --from=pair --local
+```
+
+Replace `B_kaworu` with your configured section and ensure its extraction/alignment artifacts already exist. This example reuses those artifacts and then runs pairing, semantic matching, and rendering; semantic requests can use OpenRouter credits unless cached. It is the older CLI workflow described above. The offline `npm run lab` continues to need no key and makes no provider calls.
+
+The automated credential tests use fake keys and require no personal key:
+
+```sh
+uv run python -m unittest tests.test_credentials
+```

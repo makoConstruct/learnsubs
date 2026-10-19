@@ -11,7 +11,7 @@ from pathlib import Path
 
 import httpx
 
-from .transcribe import api_key
+from .credentials import api_key
 
 URL = "https://openrouter.ai/api/v1/systemone"
 MODEL = "jev-latest"

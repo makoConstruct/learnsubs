@@ -16,7 +16,12 @@ uv run python -m learnsubs --separate      # also isolate the dialogue before al
 mpv out/B_kaworu.mkv
 ```
 
-`OPENROUTER_API_KEY` is read from the environment or from `./env`.
+For your own OpenRouter key, create a private root `.env` from [`.env.example`](.env.example), edit it
+locally, and prefix Python commands with `uv run --env-file .env`. The
+[local key setup instructions](docs/subtitle-pagination-lab.md#local-openrouter-key) include a check
+that never prints or sends the key. Process environment values take precedence; the older `./env`
+file remains supported when `OPENROUTER_API_KEY` is absent from the environment. An explicitly empty
+key fails rather than falling back to another account.
 
 The MMS aligner runs on a Modal T4 GPU (about 2 cents per movie): run `uv run modal setup` once, and add a payment
 method on modal.com (needed for GPUs). The app deploys itself on first use. `--local` runs it on the CPU instead
