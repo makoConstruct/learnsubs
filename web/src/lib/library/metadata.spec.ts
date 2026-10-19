@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayTitles, rankCandidates, portableMedia, readMedia, type WorkMetadata } from './metadata';
+import { displayTitles, rankCandidates, portableMedia, readMedia, preserveRomanizationChoices, type WorkMetadata } from './metadata';
 
 const film: WorkMetadata = { qid: 'Q1', kind: 'movie', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true }, { language: 'en', text: 'Spirited Away' }], aliases: [], descriptions: [], years: [2001], genres: [], countries: [], creators: [], runtimes: [{ amount: 125, unit: 'Q7727', seconds: 7500 }], fetchedAt: 1 };
 describe('media identity evidence', () => {
@@ -32,4 +32,36 @@ describe('media identity evidence', () => {
 		expect(readMedia({ ...media, episodeNumber: -1 })).toBeUndefined();
 		expect(readMedia({ ...media, version: 99 })).toBeUndefined();
 	});
+});
+
+it('displays the native title’s provider reading and keeps it in portable metadata', () => {
+ const reading = { text: 'Sen to Chihiro no Kamikakushi', language: 'ja', scheme: 'Revised Hepburn', source: 'wikidata', property: 'P2125' } as const;
+ const metadata = { ...film, titles: [{ ...film.titles[0], romanizations: [reading] }, film.titles[1]] };
+ expect(displayTitles(metadata)).toEqual({ title: film.titles[0].text, romanized: reading.text, localized: 'Spirited Away' });
+ expect(readMedia(portableMedia(metadata, 'movie'))?.titles[0].romanizations).toEqual([reading]);
+});
+
+it('discards malformed optional readings without losing the underlying portable identity', () => {
+ const media = portableMedia(film, 'movie');
+ media.titles[0] = { ...media.titles[0], romanizations: [{ text: '<invalid>', language: 'ja', source: 'untrusted' }] } as any;
+ expect(readMedia(media)).toEqual(portableMedia(film, 'movie'));
+});
+
+it('does not use accent-folded readings as automatic identity evidence', () => {
+ const metadata = { ...film, titles: [{ language: 'ja', text: '原題', native: true, romanizations: [{ text: 'Jādūgaru', language: 'ja', source: 'wikidata' as const, property: 'P2125' }] }] };
+ expect(rankCandidates([metadata], { title: 'Jadugaru', year: 2001 }).suggested).toBeUndefined();
+});
+it('keeps explicitly selected provider aliases portable without claiming a romanization scheme', () => {
+ const reading = { text: 'Sen to Chihiro no Kamikakushi', language: 'ja', source: 'wikidata' as const, aliasLanguage: 'en' };
+ const metadata = { ...film, titles: [{ ...film.titles[0], romanizations: [reading] }] };
+ expect(readMedia(portableMedia(metadata, 'movie'))?.titles[0].romanizations).toEqual([reading]);
+});
+
+it('does not retain an alias choice when its provider identity, native title or source alias changes', () => {
+ const alias = { language: 'en', text: 'Sen to Chihiro no Kamikakushi' };
+ const previous = { ...film, aliases: [alias], titles: [{ ...film.titles[0], romanizations: [{ text: alias.text, language: 'ja', source: 'wikidata' as const, aliasLanguage: 'en' }] }] };
+ const next = { ...film, aliases: [alias] };
+ for (const changed of [{ ...next, qid: 'Q2' }, { ...next, aliases: [] }, { ...next, titles: [{ ...film.titles[0], text: 'Different native title' }] }]) {
+  expect(preserveRomanizationChoices(changed, previous)).toEqual(changed);
+ }
 });

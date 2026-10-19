@@ -8,7 +8,7 @@ import type { WorkMetadata } from '../src/lib/library/metadata';
 export const request = mutation({ args: { title: v.string(), language: v.string(), locale: v.string() }, handler: async (ctx, a) => {
 	const title = a.title.trim().replace(/\s+/g, ' ');
 	if (!title || title.length > 200 || ![a.language, a.locale].every(l => /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(l))) throw new ConvexError('Enter a title and valid search language code.');
-	const languages = [...new Set([a.language, a.locale])], key = JSON.stringify([title, languages]);
+	const languages = [...new Set([a.language, a.locale])], key = JSON.stringify([2, title, languages]);
 	const old = await ctx.db.query('metadataLookups').withIndex('by_key', q => q.eq('key', key)).unique();
 	if (old && old.expiresAt > Date.now() && old.status !== 'failed') return old._id;
 	const pending = await ctx.db.query('metadataLookups').withIndex('by_status', q => q.eq('status', 'pending')).take(25);

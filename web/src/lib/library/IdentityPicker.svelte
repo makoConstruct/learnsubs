@@ -88,7 +88,7 @@
   <p class="small dim">Already in the library:</p>
   <ul class="candidates">{#each suggestions.data as suggestion (suggestion.id)}<li>
    <button class="linkbtn" type="button" onclick={() => { gate.invalidate(); chosen = null; manual = false; lookupId = undefined; existingId = suggestion.id; existingTitle = suggestion.title; }}>{suggestion.title} — use existing</button>
-   {#if suggestion.metadata}<span class="small dim"> · {suggestion.metadata.years.join(', ')}</span>{/if}
+   {#if suggestion.metadata}{@const names = displayTitles(suggestion.metadata, locale)}{#if names.romanized}<div class="small">{names.romanized}</div>{/if}<span class="small dim"> · {suggestion.metadata.years.join(', ')}</span>{/if}
    {#each suggestion.examples ?? [] as example (example.no)}<div class="small dim">#{example.no} · {example.edition}</div>{/each}
    <a class="small" href={`/library/${suggestion.id}`} target="_blank" rel="noopener">View versions</a>
   </li>{/each}</ul>
@@ -101,7 +101,9 @@
    <ul class="candidates">{#each ranked.candidates as candidate (candidate.metadata.qid)}
     {@const m = candidate.metadata}{@const names = displayTitles(m, locale)}
     <li class:selected={chosen?.qid === m.qid}>
-     <strong>{names.title}</strong>{#if names.localized}<span> · {names.localized}</span>{/if}
+     <strong>{names.title}</strong>
+     {#if names.romanized}<div>{names.romanized}</div>{/if}
+     {#if names.localized}<div class="small dim">{names.localized}</div>{/if}
      <p class="small dim">{m.kind === 'movie' ? 'Film' : m.kind === 'series' ? 'Series' : 'Unverified type'}{m.animated ? ' · Animation' : ''} · {m.years.join(', ') || 'Year unknown'}{m.countries.length ? ` · ${m.countries.map(c => entityLabel(c, locale)).join(', ')}` : ''}{m.runtimes.some(r => r.seconds) ? ` · ${m.runtimes.filter(r => r.seconds).map(r => `${Math.round(r.seconds! / 60)} min`).join(' / ')}` : ''}</p>
      <p class="small">{m.descriptions.find(d => d.language === locale)?.text ?? m.descriptions[0]?.text ?? ''}{m.creators.length ? ` · ${m.creators.map(c => entityLabel(c, locale)).join(', ')}` : ''}</p>
      <p class="small dim">{candidate.reasons.join(' · ')}{candidate.warnings.length ? ` · ${candidate.warnings.join(' · ')}` : ''}</p>

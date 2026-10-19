@@ -1,6 +1,8 @@
 /** Provider-neutral display and portable identity. No file-compatibility evidence belongs here. */
 import type { Id } from '../../../convex/_generated/dataModel';
-export interface LocalizedText { language: string; text: string; native?: boolean }
+/** Readings are attached to the exact source title, never inferred from a translated label. */
+export interface Romanization { text: string; language: string; source: 'wikidata'; property?: string; aliasLanguage?: string; scheme?: string }
+export interface LocalizedText { language: string; text: string; native?: boolean; romanizations?: Romanization[] }
 export interface NamedEntity { id: string; labels: LocalizedText[] }
 export interface RuntimeClaim { amount: number; unit: string; seconds?: number; qualifiers?: string }
 export interface WorkMetadata {
@@ -17,11 +19,35 @@ export interface MediaIdentity {
 	titles: LocalizedText[]; qid?: string; seriesQid?: string; seasonNumber?: number; episodeNumber?: number;
 }
 export const normalizedTitle = (s: string) => s.trim().replace(/\s+/g, ' ').normalize('NFKC').toLowerCase();
+/** Discovery only: accent folding must not change automatic identity evidence. */
+export const searchableTitle = (s: string) => normalizedTitle(s).normalize('NFD').replace(/\p{M}/gu, '');
+export const titleSearchTexts = (metadata?: Pick<WorkMetadata, 'titles' | 'aliases'>) => [...(metadata?.titles ?? []), ...(metadata?.aliases ?? [])].flatMap(t => [t.text, ...(t.romanizations ?? []).map(r => r.text)]);
+// U+02B9–02BF includes modifier apostrophes, primes, hamza and ayn used by romanization schemes.
+export const isLatinReading = (text: string) => /\p{Script=Latin}/u.test(text) && !/[^\p{Script=Latin}\u02B9-\u02BF\p{M}\p{N}\p{P}\p{Z}\p{S}\s]/u.test(text);
+function portableTitle(t: LocalizedText): LocalizedText {
+	const romanizations = Array.isArray(t.romanizations) ? t.romanizations.slice(0, 20).flatMap(r => {
+		if (!r || typeof r.text !== 'string' || !r.text.trim() || r.text.length > 1000 || !isLatinReading(r.text) || typeof r.language !== 'string' || !/^[a-zA-Z0-9-]{1,35}$/.test(r.language) || r.source !== 'wikidata' || r.scheme !== undefined && (typeof r.scheme !== 'string' || r.scheme.length > 100)) return [];
+		const property = typeof r.property === 'string' && /^P[1-9]\d*$/.test(r.property) && r.aliasLanguage === undefined;
+		const alias = typeof r.aliasLanguage === 'string' && /^[a-zA-Z0-9-]{1,35}$/.test(r.aliasLanguage) && r.property === undefined;
+		if (!property && !alias) return [];
+		return [{ text: r.text, language: r.language, source: r.source, ...(property ? { property: r.property } : { aliasLanguage: r.aliasLanguage }), ...(r.scheme ? { scheme: r.scheme } : {}) }];
+	}) : [];
+	return { language: t.language, text: t.text, ...(t.native ? { native: true } : {}), ...(romanizations.length ? { romanizations } : {}) };
+}
+/** Keep an administrator's alias choice only while the same provider still supplies it for the same title. */
+export function preserveRomanizationChoices(next: WorkMetadata, previous?: WorkMetadata): WorkMetadata {
+	if (!previous?.qid || previous.qid !== next.qid) return next;
+	return { ...next, titles: next.titles.map(t => {
+		const chosen = previous.titles.find(p => p.text === t.text && p.language === t.language)?.romanizations?.filter(r => r.aliasLanguage && next.aliases.some(a => a.language === r.aliasLanguage && a.text === r.text)) ?? [];
+		return chosen.length ? { ...t, romanizations: [...chosen, ...(t.romanizations ?? [])] } : t;
+	}) };
+}
 export const entityLabel = (entity: NamedEntity, language = 'en') => entity.labels.find(t => t.language === language)?.text ?? entity.labels[0]?.text ?? entity.id;
 export function displayTitles(metadata: Pick<WorkMetadata, 'titles'>, language = 'en') {
-	const local = metadata.titles.find(t => t.language === language)?.text;
-	const title = metadata.titles.find(t => t.native)?.text ?? local ?? metadata.titles[0]?.text ?? 'Untitled';
-	return { title, ...(local && local !== title ? { localized: local } : {}) };
+	const local = metadata.titles.find(t => t.language === language);
+	const primary = metadata.titles.find(t => t.native) ?? local ?? metadata.titles[0];
+	const title = primary?.text ?? 'Untitled', romanized = primary?.romanizations?.[0]?.text;
+	return { title, ...(romanized && romanized !== title ? { romanized } : {}), ...(local && local.text !== title && local.text !== romanized ? { localized: local.text } : {}) };
 }
 export interface LookupEvidence { title: string; year?: number; durationSeconds?: number; episodic?: boolean; kind?: 'movie' | 'series' }
 export function rankCandidates(candidates: WorkMetadata[], evidence: LookupEvidence) {
@@ -53,7 +79,7 @@ export function rankCandidates(candidates: WorkMetadata[], evidence: LookupEvide
 }
 export function portableMedia(metadata: WorkMetadata, kind: 'movie' | 'episode', episode: { seasonNumber?: number; episodeNumber?: number } = {}): MediaIdentity {
 	return { version: 1, kind, verification: metadata.qid ? 'provider-linked' : 'unverified',
-		titles: metadata.titles.map(({ language, text, native }) => ({ language, text, ...(native ? { native } : {}) })),
+		titles: metadata.titles.map(portableTitle),
 		...(metadata.qid ? kind === 'movie' ? { qid: metadata.qid } : { seriesQid: metadata.qid } : {}),
 		...(kind === 'episode' ? episode : {}) };
 }
@@ -70,7 +96,7 @@ export function readMedia(value: unknown): MediaIdentity | undefined {
 	if (m.kind === 'episode' && (!Number.isSafeInteger(m.seasonNumber) || m.seasonNumber! < 0 || !Number.isSafeInteger(m.episodeNumber) || m.episodeNumber! < 1)) return;
 	if (m.kind === 'movie' && (m.seriesQid || m.seasonNumber !== undefined || m.episodeNumber !== undefined) || m.kind === 'episode' && m.qid) return;
 	if (m.verification === 'provider-linked' && !(m.kind === 'movie' ? m.qid : m.seriesQid) || m.verification === 'unverified' && (m.qid || m.seriesQid)) return;
-	return { version: 1, kind: m.kind, verification: m.verification, titles: m.titles.map(t => ({ language: t.language, text: t.text, ...(t.native ? { native: true } : {}) })),
+	return { version: 1, kind: m.kind, verification: m.verification, titles: m.titles.map(portableTitle),
 		...(m.qid ? { qid: m.qid } : {}), ...(m.seriesQid ? { seriesQid: m.seriesQid } : {}),
 		...(m.kind === 'episode' ? { seasonNumber: m.seasonNumber, episodeNumber: m.episodeNumber } : {}) };
 }

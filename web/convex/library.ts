@@ -5,7 +5,7 @@ import { isConsoleKey } from './settings';
 import type { Doc, Id } from './_generated/dataModel';
 import { draftValue } from './metadataModel';
 import { identitySnapshot, identityTitle, resolveIdentity } from './identity';
-import { normalizedTitle, type WorkMetadata } from '../src/lib/library/metadata';
+import { isLatinReading, searchableTitle, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
 
 export type LibraryItem = {
 	id: Id<'works'> | Id<'entries'>; kind: 'movie' | 'series' | 'episode' | 'unresolved';
@@ -38,7 +38,7 @@ async function archive(db: DatabaseReader): Promise<Group[]> {
 		if (group) { group.entries.push(entry); group.search += ` ${entry.title} ${linked ? linked.title : ''}`; }
 		else grouped.set(id, {
 			item: work ? item(work, []) : { id: entry._id, kind: 'unresolved', title: entry.title, entryCount: 0, languages: [], href: `/entry/${entry.no}` },
-			entries: [entry], search: [work?.title, work?.search, ...(work?.metadata?.titles ?? []).map(t => t.text), ...(work?.metadata?.aliases ?? []).map(t => t.text), linked && linked.title, entry.title, entry.titleSrc].filter(Boolean).join(' ')
+			entries: [entry], search: [work?.title, work?.search, ...titleSearchTexts(work?.metadata), linked && linked.title, entry.title, entry.titleSrc].filter(Boolean).join(' ')
 		});
 	}
 	return [...grouped.values()].map((g) => ({ ...g, item: { ...g.item, entryCount: g.entries.length, languages: languages(g.entries) } })).sort((a, b) => a.item.title.localeCompare(b.item.title) || a.item.id.localeCompare(b.item.id));
@@ -55,9 +55,9 @@ export const browse = query({ args: {
 	q: v.optional(v.string()), kind: v.optional(v.union(workKind, v.literal('unresolved'))), lang: v.optional(v.string()), genre: v.optional(v.string()), cursor: v.optional(v.string()), limit: v.optional(v.number())
 }, handler: async (ctx, a) => {
 	if ((a.q?.length ?? 0) > 200) throw new ConvexError('Search titles must be 200 characters or fewer.');
-	const q = a.q ? normalizedTitle(a.q) : undefined;
+	const q = a.q ? searchableTitle(a.q) : undefined;
 	const groups = await archive(ctx.db);
-	return paginate(groups.filter(({ item: i, search }) => (!q || normalizedTitle(search).includes(q)) && (!a.kind || i.kind === a.kind) && (!a.lang || i.languages.includes(a.lang)) && (!a.genre || i.metadata?.genres.some(g => g.id === a.genre))).map((g) => g.item), a.cursor, a.limit);
+	return paginate(groups.filter(({ item: i, search }) => (!q || searchableTitle(search).includes(q)) && (!a.kind || i.kind === a.kind) && (!a.lang || i.languages.includes(a.lang)) && (!a.genre || i.metadata?.genres.some(g => g.id === a.genre))).map((g) => g.item), a.cursor, a.limit);
 } });
 export const facets = query({ args: {}, handler: async (ctx) => {
 	const groups = await archive(ctx.db); const items = groups.map((g) => g.item);
@@ -108,7 +108,24 @@ export const entryIdentity = query({ args: { key: v.string(), entryId: v.id('ent
  const entry = await ctx.db.get(a.entryId), work = entry?.workId ? await ctx.db.get(entry.workId) : null;
  const root = work?.seriesId ? await ctx.db.get(work.seriesId) : work;
  return { title: root?.title ?? entry?.title ?? '', kind: root?.kind === 'series' ? 'series' as const : 'movie' as const,
-  ...(work?.kind === 'episode' ? { seasonNumber: work.seasonNumber, episodeNumber: work.episodeNumber } : {}), ...(root ? { rootId: root._id } : {}) };
+  ...(work?.kind === 'episode' ? { seasonNumber: work.seasonNumber, episodeNumber: work.episodeNumber } : {}), ...(root ? { rootId: root._id, metadata: root.metadata } : {}) };
+} });
+export const setRomanization = mutation({ args: { key: v.string(), entryId: v.id('entries'), language: v.string(), title: v.string(), alias: v.optional(v.object({ language: v.string(), text: v.string() })) }, handler: async (ctx, a) => {
+ if (!isConsoleKey(a.key)) throw new ConvexError('Wrong console key.');
+ const entry = await ctx.db.get(a.entryId), work = entry?.workId ? await ctx.db.get(entry.workId) : null;
+ const root = work?.seriesId ? await ctx.db.get(work.seriesId) : work;
+ if (!root?.metadata?.qid || !work) throw new ConvexError('Attach provider metadata first.');
+ const metadata = root.metadata;
+ const title = metadata.titles.find(t => t.native && t.text === a.title && t.language === a.language);
+ if (!title) throw new ConvexError('Choose a current native title.');
+ if (a.alias && (!isLatinReading(a.alias.text) || a.alias.text.length > 1000 || !metadata.aliases.some(t => t.text === a.alias!.text && t.language === a.alias!.language))) throw new ConvexError('Choose an existing provider alias.');
+ const readings = title.romanizations?.filter(r => !r.aliasLanguage) ?? [];
+ if (a.alias) readings.unshift({ text: a.alias.text, language: title.language, source: 'wikidata', aliasLanguage: a.alias.language });
+ const { romanizations: _, ...base } = title;
+ const updated = { ...metadata, titles: metadata.titles.map(t => t === title ? { ...base, ...(readings.length ? { romanizations: readings } : {}) } : t) };
+ await ctx.db.patch(root._id, { metadata: updated, search: titleSearchTexts(updated).join(' '), updatedAt: Date.now() });
+ // Refresh the selected entry's portable snapshot; other downloads overlay the current root identity.
+ await ctx.db.patch(entry!._id, { media: await identitySnapshot(ctx.db, work._id) });
 } });
 export const applyIdentity = mutation({ args: { key: v.string(), entryId: v.id('entries'), draft: draftValue, enrich: v.boolean() }, handler: async (ctx, a) => {
  if (!isConsoleKey(a.key)) throw new ConvexError('Wrong console key.');

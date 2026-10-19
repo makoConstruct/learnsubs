@@ -10,7 +10,7 @@ let pageErrors: string[];
 const film = { id: 'film-1', kind: 'movie', title: 'Moon', entryCount: 2, languages: ['fr', 'ja'], href: '/library/film-1' };
 const legacy = { id: 'legacy-1', kind: 'unresolved', title: 'Legacy title', entryCount: 1, languages: ['ja'], href: '/entry/99' };
 const genre = { id: 'Q130232', labels: [{ language: 'en', text: 'Drama' }] };
-const metadata = { qid: 'Q155653', kind: 'movie', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true }, { language: 'en', text: 'Spirited Away' }], aliases: [], descriptions: [{ language: 'en', text: '2001 animated film' }], years: [2001], genres: [genre], countries: [{ id: 'Q17', labels: [{ language: 'en', text: 'Japan' }] }], creators: [], runtimes: [], animated: true, fetchedAt: 1 };
+const metadata = { qid: 'Q155653', kind: 'movie', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true, romanizations: [{ text: 'Sen to Chihiro no Kamikakushi', language: 'ja', source: 'wikidata', property: 'P2125', scheme: 'Revised Hepburn' }] }, { language: 'en', text: 'Spirited Away' }], aliases: [{ language: 'en', text: 'Sen to Chihiro no Kamikakushi' }], descriptions: [{ language: 'en', text: '2001 animated film' }], years: [2001], genres: [genre], countries: [{ id: 'Q17', labels: [{ language: 'en', text: 'Japan' }] }], creators: [], runtimes: [], animated: true, fetchedAt: 1 };
 const nativeFilm = { ...film, id: 'film-native', title: '千と千尋の神隠し', metadata, href: '/library/film-native', entries: [], seasons: [] };
 const adminEntry = { _id: 'entry-admin', no: 99, title: 'Spirited Away', year: 2001, lang: 'ja', edition: 'DVD' };
 const edition = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', edition: 'Blu-ray', minutes: 25, lang: 'ja', srcCues: 100, enCues: 102, words: 1200, workId: 'episode-1', search: 'Voyagers Blu-ray' };
@@ -23,24 +23,24 @@ test.beforeAll(async () => {
 	writeFileSync(join(directory, 'tsconfig.json'), '{}');
 	const fake = join(directory, 'convex-client.js');
 	const router = join(directory, 'router.svelte.js');
-	writeFileSync(router, `export const page = $state({url:new URL(location.href),params:{id:location.pathname.split('/').at(-1)}});
+	writeFileSync(router, `export const page = $state({url:new URL(location.href),params:{id:location.pathname.split('/').at(-1),no:location.pathname.split('/').at(-1)}});
 const sync = () => {page.url=new URL(location.href);page.params={id:location.pathname.split('/').at(-1)};};
 addEventListener('popstate',sync); export async function goto(href){history.pushState({},'',href);sync();}`);
-	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; import Admin from '/src/lib/library/LibraryAdmin.svelte'; window.queries=[];mount(location.pathname.startsWith('/listings')?Browse:location.pathname==='/admin-test'?Admin:Work,{target:document.querySelector('#app'),props:{key:'admin-key'}});`);
+	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; import Admin from '/src/lib/library/LibraryAdmin.svelte'; import Entry from '/src/routes/entry/[no]/+page.svelte'; window.queries=[];mount(location.pathname.startsWith('/listings')?Browse:location.pathname==='/admin-test'?Admin:location.pathname.startsWith('/entry/')?Entry:Work,{target:document.querySelector('#app'),props:{key:'admin-key'}});`);
 	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 const fixtures=${JSON.stringify(fixtures)};
 export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(reference),a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a});
- if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
+ if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,srcCues:1,enCues:1,words:1}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
  if(name==='library:browse')return a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
  if(name==='library:work')return fixtures.works[a.id]??null;
  if(a==='skip')return undefined;
  if(name==='library:unresolved')return {items:[{...fixtures.adminEntry,id:fixtures.adminEntry._id}],nextCursor:null};
- if(name==='library:entryIdentity')return {title:'Spirited Away',kind:'movie',rootId:'legacy-root'};
+ if(name==='library:entryIdentity')return {title:'Spirited Away',kind:'movie',rootId:'legacy-root',metadata:fixtures.metadata};
  if(name==='identity:suggest')return [];
  if(name==='identity:playable')return null;
  if(name==='metadata:result')return {status:'done',candidates:[fixtures.metadata]};
  throw new Error('Unexpected query '+name);},isLoading:false,error:undefined});
-export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=getFunctionName(reference);window.mutations??=[];window.mutations.push({name,args});if(name==='metadata:request')return 'lookup';if(name==='library:applyIdentity')return {};throw new Error('Unexpected mutation '+name);}});
+export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=getFunctionName(reference);window.mutations??=[];window.mutations.push({name,args});if(name==='metadata:request')return 'lookup';if(name==='library:applyIdentity'||name==='library:setRomanization')return {};throw new Error('Unexpected mutation '+name);}});
 `);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: join(directory, 'tsconfig.json'),
 		cacheDir: join(directory, 'vite'), plugins: [svelte({ configFile: false })],
@@ -53,7 +53,7 @@ test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive
 test.beforeEach(async ({ page }) => {
 	pageErrors = [];
 	page.on('pageerror', error => pageErrors.push(error.message));
-	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$|\/admin-test$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
+	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$|\/admin-test$|\/entry\/\d+$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
 });
 test.afterEach(() => { expect(pageErrors).toEqual([]); });
 
@@ -61,12 +61,14 @@ test('shows native and localized metadata and preserves the genre filter in its 
 	await page.goto(`${base}listings?genre=Q130232`);
 	await expect(page.getByRole('combobox', { name: 'Genre', exact: true })).toHaveValue('Q130232');
 	const link = page.getByRole('link', { name: '千と千尋の神隠し', exact: true });
+	await expect(page.getByText('Sen to Chihiro no Kamikakushi', { exact: true })).toBeVisible();
 	await expect(page.getByRole('row').filter({ has: link })).toContainText('Spirited Away · 2001 · Japan · Animation');
 	await page.getByRole('button', { name: 'Apply filters' }).click();
 	await expect(page).toHaveURL(`${base}listings?genre=Q130232`);
 	await link.click();
 	await expect(page.getByRole('heading', { name: '千と千尋の神隠し', exact: true })).toBeVisible();
 	await expect(page.getByText('Spirited Away', { exact: true })).toBeVisible();
+	await expect(page.getByText('Sen to Chihiro no Kamikakushi', { exact: true })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Metadata from Wikidata' })).toHaveAttribute('href', 'https://www.wikidata.org/wiki/Q155653');
 });
 
@@ -148,4 +150,21 @@ test('series pages show available seasons and episodes, leading to each preserve
 	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'DVD', exact: true }) })).toContainText('FR');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.screenshot({ path: testInfo.outputPath('library-episode-mobile.png'), fullPage: true });
+});
+
+test('admin can explicitly use a provider alias as a romanized title', async ({ page }) => {
+ await page.goto(`${base}admin-test`);
+ await page.getByRole('button', { name: 'Identify', exact: true }).click();
+ await page.getByText('Choose a romanized title from provider aliases', { exact: true }).click();
+ await page.getByRole('combobox', { name: 'Romanization of 千と千尋の神隠し' }).selectOption({ label: 'Sen to Chihiro no Kamikakushi (en)' });
+ await page.getByRole('button', { name: 'Save romanized title', exact: true }).click();
+ await expect(page.getByRole('status')).toContainText('Romanized title saved.');
+ expect(await page.evaluate(() => (window as any).mutations.find((m: any) => m.name === 'library:setRomanization').args)).toEqual({ key: 'admin-key', entryId: 'entry-admin', language: 'ja', title: '千と千尋の神隠し', alias: { language: 'en', text: 'Sen to Chihiro no Kamikakushi' } });
+});
+
+test('entry links show the current romanized and translated titles', async ({ page }) => {
+ await page.goto(`${base}entry/99`);
+ await expect(page.getByRole('heading', { name: '千と千尋の神隠し', exact: true })).toBeVisible();
+ await expect(page.getByText('Sen to Chihiro no Kamikakushi', { exact: true })).toBeVisible();
+ await expect(page.getByText('Spirited Away', { exact: true })).toBeVisible();
 });

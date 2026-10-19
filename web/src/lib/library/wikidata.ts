@@ -1,4 +1,4 @@
-import type { LocalizedText, NamedEntity, WorkMetadata } from './metadata';
+import { isLatinReading, type Romanization, type LocalizedText, type NamedEntity, type WorkMetadata } from './metadata';
 
 // Raw data is confined to this adapter; the rest of the application uses WorkMetadata.
 export interface Entity {
@@ -9,6 +9,29 @@ export interface Entity {
 	claims?: Record<string, Statement[]>;
 }
 interface Statement { rank?: string; mainsnak: { snaktype?: string; datavalue?: { value: any } }; qualifiers?: unknown }
+// These properties explicitly identify transliterations. English labels/aliases do not.
+const romanizationProperties: Record<string, { scheme?: string; languages?: string[]; language?: string }> = {
+	P2125: { scheme: 'Revised Hepburn', languages: ['ja'] },
+	P1721: { scheme: 'Hanyu Pinyin', languages: ['zh', 'cmn', 'zh-cn', 'zh-tw', 'zh-hans', 'zh-hant'], language: 'cmn' },
+	P2001: { scheme: 'Revised Romanization', languages: ['ko'] },
+	P1942: { scheme: 'McCune–Reischauer', languages: ['ko'] },
+	P2183: { scheme: 'ISO 9' }, P2440: {}, P8991: { scheme: 'ALA-LC' },
+	P4187: { scheme: 'Wylie', languages: ['bo'] }, P4189: { scheme: 'THL', languages: ['bo'] },
+	P5825: { scheme: 'ISO 15919' }, P7581: { scheme: 'IAST', languages: ['sa'] },
+	P10694: { scheme: 'Royal Thai General System', languages: ['th'] },
+	P2126: { scheme: 'Georgian national romanization', languages: ['ka'] }
+};
+function titleRomanizations(statement: Statement, language: string): Romanization[] {
+	const qualifiers = statement.qualifiers as Record<string, { snaktype?: string; datavalue?: { value: unknown } }[]> | undefined;
+	return Object.entries(romanizationProperties).flatMap(([property, policy]) => {
+		if (policy.languages && !policy.languages.includes(language.toLowerCase())) return [];
+		return (qualifiers?.[property] ?? []).flatMap(s => {
+			const text = s.datavalue?.value;
+			if (s.snaktype !== 'value' || typeof text !== 'string' || !text.trim() || text.length > 1000 || !isLatinReading(text)) return [];
+			return [{ text, language: policy.language ?? language, source: 'wikidata' as const, property, ...(policy.scheme ? { scheme: policy.scheme } : {}) }];
+		});
+	}).slice(0, 20);
+}
 const statements = (e: Entity | undefined, p: string) => (e?.claims?.[p] ?? []).filter(s => s.rank !== 'deprecated' && s.mainsnak?.snaktype === 'value' && s.mainsnak.datavalue);
 const values = (e: Entity | undefined, p: string): any[] => statements(e, p).map(s => s.mainsnak.datavalue!.value);
 export const ids = (e: Entity | undefined, p: string): string[] => values(e, p).flatMap(v => typeof v?.id === 'string' && /^Q\d+$/.test(v.id) ? [v.id] : []);
@@ -45,7 +68,12 @@ export function normalizeEntity(qid: string, entities: Record<string, Entity>, n
 	if (rejected && !movie && !series) return null;
 	const kind = movie === series ? 'unknown' : movie ? 'movie' : 'series';
 	const originalLanguages = ids(entity, 'P364').flatMap(id => [...values(entities[id], 'P218'), ...values(entities[id], 'P220')]).filter(v => typeof v === 'string');
-	const native: LocalizedText[] = values(entity, 'P1476').filter(v => typeof v?.text === 'string' && typeof v.language === 'string').map(v => ({ language: v.language, text: v.text, native: true }));
+	const native: LocalizedText[] = statements(entity, 'P1476').flatMap(s => {
+		const v = s.mainsnak.datavalue!.value;
+		if (typeof v?.text !== 'string' || typeof v.language !== 'string') return [];
+		const romanizations = titleRomanizations(s, v.language);
+		return [{ language: v.language, text: v.text, native: true, ...(romanizations.length ? { romanizations } : {}) }];
+	});
 	const labels = texts(entity.labels).map(t => ({ ...t, ...(!native.length && originalLanguages.includes(t.language) ? { native: true } : {}) }));
 	const titles = [...native, ...labels.filter(t => !native.some(n => n.text === t.text && n.language === t.language))];
 	const named = (properties: string[]): NamedEntity[] => [...new Set(properties.flatMap(p => ids(entity, p)))].map(id => ({ id, labels: texts(entities[id]?.labels) }));

@@ -30,3 +30,33 @@ it('bounds cached entity data to metadata claims without statement references', 
 	const value = { Q1: { id: 'Q1', claims: { P2047: [{ ...claim({ amount: '+125', unit: 'http://www.wikidata.org/entity/Q7727' }), references: [{ huge: 'irrelevant references' }] }], P99999: [claim('unrelated')] } } };
 	expect(compactEntities(value)).toEqual({ Q1: { id: 'Q1', claims: { P2047: [claim({ amount: '+125', unit: 'http://www.wikidata.org/entity/Q7727' })] } } });
 });
+
+it('associates provider romanization qualifiers with their own native titles, preserving provider spelling', () => {
+ const snak = (value: string) => ({ snaktype: 'value', datavalue: { value } });
+ const entities = { Q1: { claims: { P1476: [
+  claim({ language: 'ja', text: '薬屋のひとりごと' }, 'normal', { P2125: [snak('Kusuriya no Hitorigoto')] }),
+  claim({ language: 'zh', text: '卧虎藏龙' }, 'normal', { P1721: [snak('Wòhǔ Cánglóng')] }),
+  claim({ language: 'ko', text: '기생충' }, 'normal', { P2001: [snak('Gisaengchung')] }),
+  claim({ language: 'ru', text: 'Солярис' }, 'normal', { P2440: [snak('Solyaris'), snak('ソラリス')] })
+ ] }, aliases: { en: [{ language: 'en', value: 'The Apothecary Diaries' }] } } };
+ const metadata = normalizeEntity('Q1', compactEntities(entities), 1)!;
+ expect(metadata.titles.map(t => t.romanizations)).toEqual([
+  [{ text: 'Kusuriya no Hitorigoto', language: 'ja', source: 'wikidata', property: 'P2125', scheme: 'Revised Hepburn' }],
+  [{ text: 'Wòhǔ Cánglóng', language: 'cmn', source: 'wikidata', property: 'P1721', scheme: 'Hanyu Pinyin' }],
+  [{ text: 'Gisaengchung', language: 'ko', source: 'wikidata', property: 'P2001', scheme: 'Revised Romanization' }],
+  [{ text: 'Solyaris', language: 'ru', source: 'wikidata', property: 'P2440' }]
+ ]);
+ expect(metadata.aliases[0].romanizations).toBeUndefined();
+});
+
+it('does not impose Mandarin on Cantonese or use unrelated translations as readings', () => {
+ const snak = { snaktype: 'value', datavalue: { value: 'Mandarin reading' } };
+ const m = normalizeEntity('Q1', { Q1: { claims: { P1476: [claim({ language: 'yue', text: '香港' }, 'normal', { P1721: [snak] })] }, labels: { en: { language: 'en', value: 'Hong Kong' } } } }, 1)!;
+ expect(m.titles[0].romanizations).toBeUndefined();
+});
+
+it('preserves modifier letters used in provider romanizations', () => {
+ const readings = ['Shinʼichi', 'ʿArabī', 'Obʺekt'];
+ const m = normalizeEntity('Q1', { Q1: { claims: { P1476: [claim({ language: 'ar', text: 'العربية' }, 'normal', { P2440: readings.map(value => ({ snaktype: 'value', datavalue: { value } })) })] } } }, 1)!;
+ expect(m.titles[0].romanizations?.map(r => r.text)).toEqual(readings);
+});

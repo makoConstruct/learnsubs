@@ -90,3 +90,39 @@ correction. Downloaded timings and co-watch metadata retain the active correctio
 without rewriting canonical timestamps. Browser regression tests exercise this entire route and real player with
 generated media and stubbed server boundaries. Unit tests cover both ±40-step boundaries, inconsistent/tied lags,
 insufficient overlap, persistence and legacy data. Reuse still requires the library key and registered reference evidence.
+
+## Provider title romanizations
+
+Native titles can carry optional `romanizations` in work metadata and portable `media.titles`.
+Each reading records its language and Wikidata provenance: either a romanization `property` or
+an `aliasLanguage` explicitly selected by an administrator. A `scheme` is present only when the
+provider property identifies one. Existing files without readings remain valid; malformed optional
+readings are dropped without rejecting the underlying identity or subtitle data.
+
+Title-level Wikidata qualifiers supply readings automatically, preserving provider spelling,
+capitalization, diacritics and spacing. P1721 is Hanyu Pinyin for Mandarin (`cmn`), including when
+the provider labels the source title generically `zh`; it is not applied to Cantonese (`yue`).
+Provider Pinyin is not claimed to satisfy GB/T 16159-2012. Other mapped qualifiers include
+Hepburn, Korean systems, ISO 9, ISO 15919, ALA-LC, Wylie, THL, IAST, Thai and Georgian
+romanization, plus generic Latin-script transliteration.
+
+An administrator may select a Latin-script provider alias as a title reading in Library identity.
+This requires an explicit choice because aliases can also be translations. It cannot introduce
+arbitrary text. The choice survives refresh only for the same QID, native title and language while
+the alias remains in the provider data. Clearing it restores the designated provider reading.
+No generated readings are published or generation service introduced by this change.
+
+Library browse and creation suggestions search romanizations without accents; automatic identity
+ranking retains its original exact-title rules. The normal broker is reused, with a versioned lookup
+key to refresh normalized snapshots; cached raw entities already retain the required qualifiers.
+
+Behavioral tests cover provider title association, Japanese/Mandarin/Korean/Russian examples,
+Cantonese exclusion, portable backup roundtrips, accent-insensitive search, unchanged auto-matching,
+admin authorization and alias validation, refresh persistence, and native/romanized/translated
+rendering in the library and creation picker. Browser tests for player/co-watch/peer-relay/transport
+also require a running application server and `PLAYWRIGHT_TEST_BASE_URL`; invoking the entire
+suite without that setup produced 46 setup failures, 49 passes and 3 optional skips.
+
+Final feature validation: 319 unit tests, 19 library/entry/creation browser tests, Svelte/TypeScript
+checks, Convex type checking and production build passed. Code review found and verified a fix for
+modifier letters such as `ʼ` and `ʿ`, which must be preserved in legitimate provider readings.

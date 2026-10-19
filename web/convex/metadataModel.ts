@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
-const text = v.object({ language: v.string(), text: v.string(), native: v.optional(v.boolean()) });
+const romanization = v.object({ text: v.string(), language: v.string(), source: v.literal('wikidata'), property: v.optional(v.string()), aliasLanguage: v.optional(v.string()), scheme: v.optional(v.string()) });
+const text = v.object({ language: v.string(), text: v.string(), native: v.optional(v.boolean()), romanizations: v.optional(v.array(romanization)) });
 const named = v.object({ id: v.string(), labels: v.array(text) });
 export const metadataValue = v.object({
 	qid: v.optional(v.string()), kind: v.union(v.literal('movie'), v.literal('series'), v.literal('unknown')),

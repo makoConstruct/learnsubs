@@ -49,7 +49,7 @@
 			<thead><tr><th>Title</th><th>Kind</th><th>Languages</th><th class="num">Versions</th></tr></thead>
 			<tbody>{#each results.data.items as item (item.id)}<tr>
 				<td><a href={item.href}>{item.title}</a>
-					{#if item.metadata}{@const names = displayTitles(item.metadata)}<div class="small dim">{names.localized ?? ''}{item.metadata.years.length ? ` · ${item.metadata.years[0]}` : ''}{item.metadata.countries.length ? ` · ${item.metadata.countries.map(c => entityLabel(c)).join(', ')}` : ''}{item.metadata.animated ? ' · Animation' : ''}</div>
+					{#if item.metadata}{@const names = displayTitles(item.metadata)}{#if names.romanized}<div class="small">{names.romanized}</div>{/if}<div class="small dim">{names.localized ?? ''}{item.metadata.years.length ? ` · ${item.metadata.years[0]}` : ''}{item.metadata.countries.length ? ` · ${item.metadata.countries.map(c => entityLabel(c)).join(', ')}` : ''}{item.metadata.animated ? ' · Animation' : ''}</div>
 					{:else}<div class="small dim">Unverified identity</div>{/if}
 				</td>
 				<td class="dim">{labels[item.kind]}</td>

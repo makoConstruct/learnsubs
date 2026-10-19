@@ -74,3 +74,34 @@ it('uses the enriched series title for every existing episode and newly created 
 		expect(await t.run(ctx => ctx.db.get(archived))).toMatchObject({ title: '原題 · S01E02', workId: second.workId, media: { seriesQid: 'Q1', seasonNumber: 1, episodeNumber: 2 } });
 	}
 });
+it('finds provider romanizations without accents in browse and creation suggestions, and exports them to jobs', async () => {
+ const t = convexTest(schema, modules);
+ const reading = { text: 'Wòhǔ Cánglóng', language: 'cmn', source: 'wikidata' as const, property: 'P1721', scheme: 'Hanyu Pinyin' };
+ await t.run(ctx => ctx.db.insert('metadataEntities', { qid: 'Q1', data: { ...manualMetadata('卧虎藏龙'), kind: 'movie', qid: 'Q1', titles: [{ language: 'zh', text: '卧虎藏龙', native: true, romanizations: [reading] }] } }));
+ const id = await t.mutation(api.jobs.create, { ...job, identity: draft });
+ const record = (await t.run(ctx => ctx.db.get(id)))!;
+ await t.run(ctx => ctx.db.insert('entries', { no: 1, workId: record.workId, title: record.title, lang: 'ja', edition: 'edition', minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture', search: record.title }));
+ expect((await t.query(api.identity.suggest, { title: 'wohu canglong', kind: 'movie' })).map(w => w.id)).toEqual([record.workId]);
+ expect((await t.query(api.library.browse, { q: 'wohu canglong' })).items.map(w => w.id)).toEqual([record.workId]);
+ expect(record.media?.titles[0].romanizations).toEqual([reading]);
+});
+it('allows only an authenticated selection of an existing provider alias and preserves it through refresh', async () => {
+ vi.stubEnv('CONSOLE_KEY', 'admin');
+ const t = convexTest(schema, modules);
+ const metadata = { ...manualMetadata('天幕のジャードゥーガル'), kind: 'movie' as const, qid: 'Q1', titles: [{ language: 'ja', text: '天幕のジャードゥーガル', native: true }], aliases: [{ language: 'en', text: 'Tenmaku no Jaadugar' }] };
+ await t.run(ctx => ctx.db.insert('metadataEntities', { qid: 'Q1', data: metadata }));
+ const jobId = await t.mutation(api.jobs.create, { ...job, identity: draft });
+ const workId = (await t.run(ctx => ctx.db.get(jobId)))!.workId!;
+ const entryId = await t.run(ctx => ctx.db.insert('entries', { no: 1, workId, title: metadata.titles[0].text, lang: 'ja', edition: 'edition', minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture', search: metadata.titles[0].text }));
+ const selection = { key: 'admin', entryId, language: 'ja', title: metadata.titles[0].text, alias: { language: 'en', text: 'Tenmaku no Jaadugar' } };
+ await expect(t.mutation(api.library.setRomanization, { ...selection, key: 'wrong' })).rejects.toThrow();
+ await expect(t.mutation(api.library.setRomanization, { ...selection, alias: { language: 'en', text: 'Made up reading' } })).rejects.toThrow();
+ await t.mutation(api.library.setRomanization, selection);
+ const reading = { text: 'Tenmaku no Jaadugar', language: 'ja', source: 'wikidata', aliasLanguage: 'en' };
+ expect((await t.query(api.library.work, { id: workId }))?.metadata?.titles[0].romanizations).toEqual([reading]);
+ expect((await t.run(ctx => ctx.db.get(entryId)))?.media?.titles[0].romanizations).toEqual([reading]);
+ await t.mutation(api.library.applyIdentity, { key: 'admin', entryId, draft, enrich: true });
+ expect((await t.query(api.library.work, { id: workId }))?.metadata?.titles[0].romanizations).toEqual([reading]);
+ await t.mutation(api.library.setRomanization, { ...selection, alias: undefined });
+ expect((await t.query(api.library.work, { id: workId }))?.metadata?.titles[0].romanizations).toBeUndefined();
+});

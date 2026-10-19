@@ -4,7 +4,8 @@
 	import type { Doc, Id } from '../../../convex/_generated/dataModel';
 	import { entryNo } from '#lib/format.ts';
 	import IdentityPicker from './IdentityPicker.svelte';
-	import type { IdentityDraft } from './metadata';
+	import { isLatinReading, type IdentityDraft } from './metadata';
+	import ProviderRomanization from './ProviderRomanization.svelte';
 
 	let { key }: { key: string } = $props();
 	const client = useConvexClient();
@@ -47,6 +48,9 @@
 	{#if target}
 		<div class="notice measure" style="margin-top:24px">
 			<p>Entry <a href="/entry/{target.no}">{entryNo(target.no)}</a> · <strong>{target.title}</strong> · {target.edition}</p>
+			{#key target._id}{#each current.data?.metadata?.titles.filter(t => t.native && !isLatinReading(t.text)) ?? [] as title}
+				<ProviderRomanization consoleKey={key} entryId={target._id} {title} aliases={current.data?.metadata?.aliases ?? []} />
+			{/each}{/key}
 			{#if current.data}{#key target._id}<IdentityPicker initialTitle={current.data.title} initialKind={current.data.kind} initialYear={target.year} initialSeasonNumber={current.data.seasonNumber} initialEpisodeNumber={current.data.episodeNumber} searchLanguage={target.lang} onselect={(value) => { selection = value; }} />{/key}{/if}
 			<div class="actions" style="margin-top:20px">
 				{#if current.data?.rootId}<button class="btn small" type="button" onclick={() => link(true)} disabled={!selection?.draft.qid || busy}>Attach metadata to this identity</button>{/if}

@@ -8,6 +8,7 @@
 	import { VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fingerprint } from '#lib/fingerprint.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
+	import { displayTitles } from '#lib/library/metadata.ts';
 
 	let no = $derived(Number(page.params.no));
 	const entry = useQuery(api.entries.byNo, () => ({ no }));
@@ -35,6 +36,10 @@
 	<div class="mast measure">
 		<div class="kicker"><a href="/listings">Listings</a> / Entry {entryNo(e.no)}</div>
 		<h1>{e.title}</h1>
+		{#if e.media}{@const names = displayTitles(e.media)}
+			{#if names.romanized}<p class="sub">{names.romanized}</p>{/if}
+			{#if names.localized}<p class="sub">{names.localized}</p>{/if}
+		{/if}
 		{#if e.titleSrc || e.year}<p class="sub jp">{[e.titleSrc, e.year].filter(Boolean).join(' · ')}</p>{/if}
 	</div>
 

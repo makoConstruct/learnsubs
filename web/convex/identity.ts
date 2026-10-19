@@ -1,7 +1,7 @@
 import { ConvexError, v } from 'convex/values';
 import { mutation, query, type MutationCtx, type DatabaseReader } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
-import { displayTitles, manualMetadata, normalizedTitle, portableMedia, type IdentityDraft } from '../src/lib/library/metadata';
+import { displayTitles, manualMetadata, normalizedTitle, searchableTitle, titleSearchTexts, portableMedia, preserveRomanizationChoices, type IdentityDraft } from '../src/lib/library/metadata';
 
 const kind = v.union(v.literal('movie'), v.literal('series'));
 const clean = (title: string) => title.trim().replace(/\s+/g, ' ');
@@ -16,10 +16,10 @@ function number(value: number | undefined, label: string, minimum: number): numb
 	return value;
 }
 export const suggest = query({ args: { title: v.string(), kind }, handler: async (ctx, a) => {
-	const title = normalizedTitle(a.title);
+	const title = searchableTitle(a.title);
 	if (!title || title.length > 200) return [];
 	const works = await ctx.db.query('works').withIndex('by_kind', q => q.eq('kind', a.kind)).collect();
-	const matches = works.filter(w => [w.title, ...(w.metadata?.titles ?? []).map(t => t.text), ...(w.metadata?.aliases ?? []).map(t => t.text)].some(t => normalizedTitle(t).includes(title)));
+	const matches = works.filter(w => [w.title, ...titleSearchTexts(w.metadata)].some(t => searchableTitle(t).includes(title)));
 	const entries = await ctx.db.query('entries').collect();
 	return Promise.all(matches.sort((a, b) => a.title.localeCompare(b.title)).slice(0, 20).map(async work => {
 		const duplicate = matches.filter(w => normalizedTitle(w.title) === normalizedTitle(work.title)).length > 1;
@@ -49,9 +49,9 @@ export async function resolveIdentity(ctx: MutationCtx, a: IdentityDraft, enrich
 		if (root && root.wikidataId !== a.qid && !enrichExisting) throw new ConvexError('Changing an existing provider identity requires administrator review.');
 		if (root && matches[0] && matches[0]._id !== root._id) throw new ConvexError('This Wikidata identity already exists. Link this entry to it instead of merging works.');
 		root ??= matches[0] ?? null;
-		const metadata = provider.data;
+		const metadata = preserveRomanizationChoices(provider.data, root?.metadata);
 		title = displayTitles(metadata).title;
-		const fields = { kind: a.kind, title, wikidataId: a.qid, metadata, year: metadata.years[0], search: [...metadata.titles, ...metadata.aliases].map(t => t.text).join(' '), updatedAt: Date.now() };
+		const fields = { kind: a.kind, title, wikidataId: a.qid, metadata, year: metadata.years[0], search: titleSearchTexts(metadata).join(' '), updatedAt: Date.now() };
 		if (root) {
 			// Ordinary creators reuse the stable identity; only admin enrichment updates its snapshot.
 			if (enrichExisting) await ctx.db.patch(root._id, fields);

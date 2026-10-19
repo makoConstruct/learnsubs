@@ -90,3 +90,10 @@ it('stops after two retries and expires empty successes sooner than positive sea
 	await t.mutation(internal.metadataBroker.enqueue, { key: 'empty', params: {}, ttl: 86400000 });
 	expect((await t.query(internal.metadataBroker.read, { id: empty! }))?.status).toBe('pending');
 });
+it('refreshes pre-romanization lookup snapshots instead of reusing the old normalization', async () => {
+ const t = convexTest(schema, modules);
+ const oldId = await t.run(ctx => ctx.db.insert('metadataLookups', { key: JSON.stringify(['Film', ['ja', 'en']]), title: 'Film', languages: ['ja', 'en'], status: 'done', candidates: [], expiresAt: Date.now() + 86400000 }));
+ const id = await t.mutation(api.metadata.request, { title: 'Film', language: 'ja', locale: 'en' });
+ expect(id).not.toBe(oldId);
+ expect(await t.query(api.metadata.result, { id })).toMatchObject({ status: 'pending' });
+});

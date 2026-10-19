@@ -19,7 +19,7 @@
 	<div class="mast measure">
 		<div class="kicker"><a href="/listings">Library</a> / {work.kind === 'series' ? 'Series' : work.kind === 'episode' ? 'Episode' : 'Film'}</div>
 		<h1>{work.title}</h1>
-		{#if work.metadata}{@const names = displayTitles(work.metadata)}{#if names.localized}<p class="sub">{names.localized}</p>{/if}{:else}<p class="small dim">Unverified identity</p>{/if}
+		{#if work.metadata}{@const names = displayTitles(work.metadata)}{#if names.romanized}<p class="sub">{names.romanized}</p>{/if}{#if names.localized}<p class="sub">{names.localized}</p>{/if}{:else}<p class="small dim">Unverified identity</p>{/if}
 	</div>
 	<div class="row">
 		<div class="measure">
