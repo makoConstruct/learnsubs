@@ -130,6 +130,7 @@ test('series pages show available seasons and episodes, leading to each preserve
 	await page.goto(`${base}library/series-1`);
 	await expect(page.getByRole('heading', { name: 'Voyagers', exact: true })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Specials', exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Add a learnsub for this series' })).toHaveAttribute('href', '/get?series=series-1');
 	await expect(page.getByRole('heading', { name: 'Season 1', exact: true })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Season 2', exact: true })).toHaveCount(0);
 	const specials = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Specials', exact: true }) });

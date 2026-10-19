@@ -5,6 +5,7 @@
 	import type { Id } from '../../../../convex/_generated/dataModel';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { displayTitles, entityLabel } from '#lib/library/metadata.ts';
+	import { picked } from '#lib/picked.svelte.ts';
 	const result = useQuery(api.library.work, () => ({ id: page.params.id as Id<'works'> }));
 	let work = $derived(result.data);
 </script>
@@ -37,6 +38,7 @@
 		</div>
 	</div>
 	{#if work.kind === 'series'}
+		<div class="actions section"><a class="btn" href={`/get?series=${work.id}`} onclick={() => Object.assign(picked, { file: null, handle: null, fp: null, subs: [] })}>Add a learnsub for this series</a></div>
 		{#each work.seasons as season (season.seasonNumber)}
 			<section class="section">
 				<h3>{season.seasonNumber === 0 ? 'Specials' : `Season ${season.seasonNumber}`}</h3>

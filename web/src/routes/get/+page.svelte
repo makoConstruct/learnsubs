@@ -1,14 +1,16 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { ConvexError } from 'convex/values';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { api } from '../../../convex/_generated/api';
 	import type { Id } from '../../../convex/_generated/dataModel';
 	import IdentityPicker from '#lib/library/IdentityPicker.svelte';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
 	import { probeMedia, videoDuration } from '#lib/media/probe.ts';
 	import type { IdentityDraft } from '#lib/library/metadata.ts';
+	import { prepareSeriesFile } from '#lib/library/series-creation.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import DropZone from '#lib/DropZone.svelte';
 	import Stages, { type StageRow } from '#lib/Stages.svelte';
@@ -34,6 +36,10 @@
 	type SubSource = { kind: 'track'; number: number } | { kind: 'file'; file: File } | { kind: 'none' };
 
 	const client = useConvexClient();
+	const seriesId = $derived(page.url.searchParams.get('series'));
+	const seriesResult = useQuery(api.library.work, () => seriesId ? { id: seriesId as Id<'works'> } : 'skip');
+	const series = $derived(seriesResult.data?.kind === 'series' ? seriesResult.data : null);
+	let seriesReviewed = $state(false);
 	const open = useQuery(api.settings.open, {}); // switches set from /console
 	const pipelineFormatVersion = $derived(open.data?.pipelineFormatVersion ?? 1);
 	const match = useQuery(api.entries.byFile, () => (picked.fp ? { fp: picked.fp } : 'skip'));
@@ -43,6 +49,7 @@
 	let guessedTitle = $state(''), referenceWarning = $state('');
 	let guessedSeason = $state<number | undefined>(), guessedEpisode = $state<number | undefined>();
 	let operation: AbortController | undefined;
+	$effect(() => { seriesId; seriesReviewed = false; selectedWork = null; });
 	onDestroy(() => operation?.abort());
 	onMount(() => { if (picked.file) void choose(picked.file, picked.handle); });
 
@@ -59,14 +66,30 @@
 	let extract: StageRow = $state({ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 1, unit: '', state: 'active' });
 
 	let view = $derived(
-		!picked.file ? 'choose' : making ? 'making' : !picked.fp || match.isLoading || probing ? 'lookup' : match.data ? 'found' : 'new'
+		!picked.file ? 'choose' : making ? 'making' : !picked.fp || match.isLoading || probing || seriesId && seriesResult.isLoading ? 'lookup' : match.data ? 'found' : 'new'
 	);
+	const seriesCheck = $derived(series && picked.file && !probing ? prepareSeriesFile(series, { filename: picked.file.name, durationSeconds: measuredDuration, audio }) : null);
+	const seriesReady = $derived(!seriesId || !!(series && seriesCheck && !seriesCheck.blocking && (!seriesCheck.warnings.length || seriesReviewed)));
 	let textTracks = $derived(subTracks.filter((t) => TEXT_CODECS.includes(t.codec)));
 	let minutes = $derived(Math.round((audio.find(t => t.number === audioTrack)?.seconds ?? 0) / 60));
 	let gloss = $derived((pipelineFormatVersion >= 2 && wantGloss) || enSubs.kind === 'none'); // without English subtitles there must be one
 
+	// Apply the context once both asynchronous reads are ready, then preserve user choices.
+	let defaultsFor: { file: File; seriesId: string } | undefined;
+	$effect(() => {
+		const context = series, file = picked.file;
+		if (!context || !file || probing || !picked.fp) return;
+		untrack(() => {
+			if (defaultsFor?.file === file && defaultsFor.seriesId === context.id) return;
+			defaultsFor = { file, seriesId: context.id };
+			const preferred = context.languages.filter((l): l is Lang => l === 'ja' || l === 'fr');
+			lang = [...preferred, ...Object.keys(LANGS) as Lang[]].find(l => audio.some(a => isLang(a.language, l))) ?? 'ja';
+			pickDefaults();
+		});
+	});
+
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
-		operation?.abort(); selectedWork = null; referenceWarning = ''; measuredDuration = undefined;
+		operation?.abort(); defaultsFor = undefined; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
 		Object.assign(picked, { file: f, handle, fp: null, subs: [] });
 		rememberVideo(handle);
 		error = '';
@@ -130,6 +153,7 @@
 	}
 
 	async function make() {
+		if (!seriesReady) return;
 		if (!selectedWork) return void (error = 'Choose a library or Wikidata match, or select Continue without a match.');
 		const file = picked.file!, fp = picked.fp!;
 		const selectedAudioTrack = audioTrack;
@@ -227,12 +251,17 @@
 	</p>
 </div>
 
+{#if seriesId && !seriesResult.isLoading}
+	{#if series}<p class="measure"><strong>Adding to series:</strong> <a href={`/library/${series.id}`}>{series.title}</a> · <a href="/get">Choose a different title</a></p>
+	{:else}<p class="error measure" role="alert">This series could not be loaded. <a href="/listings">Choose a series from the library</a> or <a href="/get">choose a different title</a>.</p>{/if}
+{/if}
+
 {#if error}<p class="error">{error}</p>{/if}
 
 {#if view === 'choose'}
 	<section class="measure">
 		<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs, h) => choose(fs[0], h)}>
-			<b>Choose a film</b>
+			<b>{seriesId ? 'Choose an episode' : 'Choose a film'}</b>
 			<span>or drop it here · it needs Japanese or French audio; subtitles, inside the file or as .srt files, make it better</span>
 		</DropZone>
 	</section>
@@ -250,9 +279,17 @@
 	</dl>
 	<div class="actions section"><a class="btn" href="/watch?entry={match.data.no}">Watch it <span class="arr">→</span></a></div>
 {:else if view === 'new'}
+	{#if series && seriesCheck}
+		{#if seriesCheck.blocking}<p class="error measure" role="alert">{seriesCheck.blocking}</p>
+		{:else if seriesCheck.warnings.length && !seriesReviewed}
+			<div class="notice measure"><h3>Check this file before using the series</h3>{#each seriesCheck.warnings as warning}<p>{warning}</p>{/each}<button type="button" class="btn small" onclick={() => { seriesReviewed = true; }}>Use this series anyway</button></div>
+		{:else}<p class="small dim measure">Video and audio read. The series comes from your library selection; the filename supplies episode numbering. Check the details before creating.</p>{/if}
+	{/if}
+	{#if seriesReady}
 	{#key picked.file}
-		<IdentityPicker initialTitle={guessedTitle} initialYear={guessedYear} initialSeasonNumber={guessedSeason} initialEpisodeNumber={guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang} onselect={(selection) => { selectedWork = selection; }} />
+		<IdentityPicker initialTitle={series?.title ?? guessedTitle} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang} onselect={(selection) => { selectedWork = selection; }} />
 	{/key}
+	{/if}
 	{#if selectedWork?.workId && picked.file && picked.fp}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">Your file</span><span class="dd">{picked.file?.name} · {minutes} min</span>
@@ -321,7 +358,7 @@
 					<p>We keep a protected copy of its key for library upgrades.{#if compatibility.data?.retention} We also keep compact audio fingerprints to support compatible copies; these contain no playable audio.{/if}</p>
 			</div>
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork}>Make the learnsub <span class="arr">→</span></button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady}>Make the learnsub <span class="arr">→</span></button>
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>Choose another file</button>
 			</div>
 		</span>

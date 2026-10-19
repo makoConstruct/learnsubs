@@ -6,9 +6,9 @@
  import type { Id } from '../../../convex/_generated/dataModel';
  import { createRequestGate } from './library';
  import { displayTitles, entityLabel, rankCandidates, type IdentityDraft, type WorkMetadata } from './metadata';
- let { initialTitle, initialKind = 'series', initialYear, initialSeasonNumber, initialEpisodeNumber, durationSeconds, searchLanguage = 'en', locale = 'en', onselect }: {
+ let { initialTitle, initialKind = 'series', initialYear, initialSeasonNumber, initialEpisodeNumber, initialExistingId, durationSeconds, searchLanguage = 'en', locale = 'en', onselect }: {
   initialTitle: string; initialKind?: 'movie' | 'series' | 'other'; initialYear?: number; initialSeasonNumber?: number; initialEpisodeNumber?: number;
-  durationSeconds?: number; searchLanguage?: string; locale?: string;
+  durationSeconds?: number; searchLanguage?: string; locale?: string; initialExistingId?: Id<'works'>;
   onselect: (selection: { draft: IdentityDraft; title: string; workId?: Id<'works'> } | null) => void;
  } = $props();
  const client = useConvexClient(), gate = createRequestGate();
@@ -38,8 +38,8 @@
  function invalidate() { gate.invalidate(); chosen = null; existingId = undefined; existingTitle = ''; manual = false; lookupId = undefined; consumed = ''; searchedTitle = ''; busy = false; error = ''; onselect(null); }
  function edit() { invalidate(); }
  $effect(() => {
-  const hints = { title: initialTitle, kind: initialKind, year: initialYear, season: initialSeasonNumber, episode: initialEpisodeNumber };
-  untrack(() => { title = hints.title; kind = hints.kind; year = hints.year; seasonNumber = hints.season; episodeNumber = hints.episode; language = ''; explicitKind = false; edit(); });
+  const hints = { title: initialTitle, kind: initialKind, year: initialYear, season: initialSeasonNumber, episode: initialEpisodeNumber, existingId: initialExistingId };
+  untrack(() => { title = hints.title; kind = hints.kind; year = hints.year; seasonNumber = hints.season; episodeNumber = hints.episode; language = ''; explicitKind = false; edit(); if (hints.existingId) { existingId = hints.existingId; existingTitle = hints.title; } });
  });
  function search() {
   if (searching) return;

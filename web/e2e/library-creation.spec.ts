@@ -10,29 +10,31 @@ test.beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), 'learnsubs-creation-'));
 	const fixture = (name: string, source: string) => { const path = join(directory, name); writeFileSync(path, source); return path; };
 	const tsconfig = fixture('tsconfig.json', '{}');
-	const client = fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
-export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {isLoading:false,data:name==='identity:suggest'?[]:name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??2}:name==='compatibility:status'?{retention:true,automaticReuse:false}:null}; }
+	const responses = fixture('responses.svelte.js', `export const response=$state({series:window.delaySeries?null:window.series,loading:!!window.delaySeries});window.releaseSeries=()=>{response.series=window.series;response.loading=false;};`);
+	const client = fixture('client.js', `import {response} from '${responses}'; import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
+export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??2}:name==='compatibility:status'?{retention:true,automaticReuse:false}:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; return true;
 }, action:async()=>{throw new Error('Unexpected action');} });`);
-	const audio = fixture('audio.js', `export const audioTracks=async()=>[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
-	const probe = fixture('probe.js', `export const videoDuration=async()=>600; export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
+	const audio = fixture('audio.js', `export const audioTracks=async()=>window.audioTracks??[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
+	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
 	const fingerprint = fixture('fingerprint.js', `export function fingerprintAudio(file,track,windows,progress,signal) {window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
 return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}`);
 	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>window.subtitleTracks??[];export const mkvSubtitles=async()=>new Map();`);
+	const state = fixture('state.js', `export const page={url:new URL(location.href)};`);
 	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte'; import Get from '/src/routes/get/+page.svelte'; import {picked} from '/src/lib/picked.svelte.ts';
 window.calls=[];picked.file=new File(['fixture movie'],window.filename??'Film.2001.mp4',{type:'video/mp4'});const component=mount(Get,{target:document.querySelector('#app')});window.leave=()=>unmount(component);`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig, cacheDir: join(directory, 'vite'),
 		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
-			'convex-svelte': client, '$app/navigation': navigation, '#lib/extract/audio.ts': audio,
+			'convex-svelte': client, '$app/state': state, '$app/navigation': navigation, '#lib/extract/audio.ts': audio,
 			'#lib/subs/mkv.ts': mkv, '#lib/media/probe.ts': probe, '#lib/media/fingerprint-audio.ts': fingerprint
 		} }, server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, fs: { allow: [resolve('..'), directory] } } });
 	await server.listen(); base = server.resolvedUrls!.local[0];
 });
 test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive: true, force: true }); });
 test.beforeEach(async ({ page }) => {
-	await page.route('**/creation-test', route => route.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs/${directory}/mount.js"></script>` }));
+	await page.route('**/creation-test*', route => route.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs/${directory}/mount.js"></script>` }));
 	await page.route('**/fixture-upload', route => route.fulfill({ status: 200, body: '' }));
 	await page.goto(`${base}creation-test`);
 });
@@ -140,4 +142,61 @@ test('creation prefers English dialogue over an earlier default signs-and-songs 
  await page.getByRole('radio', { name: 'TV / anime episode' }).check();
  await page.getByLabel('Series title', { exact: true }).fill('apothecary');
  await expect(page.getByRole('combobox', { name: 'English subtitles', exact: true })).toHaveValue('t4');
+});
+
+const seriesContext = { id: 'series-context', kind: 'series', title: '薬屋のひとりごと', languages: ['ja'], seasons: [{ seasonNumber: 1, episodes: [{ entries: [{ minutes: 24 }] }] }] };
+test('series entry point waits for file checks then selects the library series and parses only episode numbers', async ({ page }) => {
+ await page.addInitScript(series => { Object.assign(window, { series, filename: 'S01E05-Covert Operations [DF40B67D].mkv', duration: 1380, delayProbe: true }); }, seriesContext);
+ await page.goto(`${base}creation-test?series=series-context`);
+ await expect(page.getByText(/Reading the file and checking/)).toBeVisible();
+ await expect(page.getByText('Using existing library series:', { exact: true })).toHaveCount(0);
+ await expect.poll(() => page.evaluate(() => typeof (window as any).releaseProbe)).toBe('function');
+ await page.evaluate(() => (window as any).releaseProbe());
+ await expect(page.getByLabel('Series title', { exact: true })).toHaveValue('薬屋のひとりごと');
+ await expect(page.getByLabel('Season', { exact: true })).toHaveValue('1');
+ await expect(page.getByLabel('Episode', { exact: true })).toHaveValue('5');
+ await expect(page.getByText('Using existing library series:', { exact: true })).toBeVisible();
+ await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeEnabled();
+ expect(await page.evaluate(() => (window as any).calls)).toEqual([]);
+ await page.getByRole('button', { name: 'Make the learnsub' }).click();
+ await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args.identity)).toEqual({ title: '薬屋のひとりごと', kind: 'series', existingId: 'series-context', seasonNumber: 1, episodeNumber: 5 });
+ await page.evaluate(() => (window as any).leave());
+});
+test('suspicious runtimes require review before applying the series and unreadable video cannot bypass checks', async ({ page }) => {
+ await page.addInitScript(series => { Object.assign(window, { series, filename: 'S01E05.mkv', duration: 7200 }); }, seriesContext);
+ await page.goto(`${base}creation-test?series=series-context`);
+ await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+ await expect(page.getByText('Using existing library series:', { exact: true })).toHaveCount(0);
+ await page.getByRole('button', { name: 'Use this series anyway' }).click();
+ await expect(page.getByText('Using existing library series:', { exact: true })).toBeVisible();
+ await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeEnabled();
+ await page.addInitScript(() => { (window as any).noVideo = true; });
+ await page.reload();
+ await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+ await expect(page.getByRole('button', { name: 'Use this series anyway' })).toHaveCount(0);
+ await expect(page.getByText('Using existing library series:', { exact: true })).toHaveCount(0);
+});
+test('missing episode numbering stays editable while the existing series remains selected', async ({ page }) => {
+ await page.addInitScript(series => { Object.assign(window, { series, filename: 'Unrelated Name 2024 1080p.mkv', duration: 1380 }); }, seriesContext);
+ await page.goto(`${base}creation-test?series=series-context`);
+ await expect(page.getByText('Using existing library series:', { exact: true })).toBeVisible();
+ await expect(page.getByLabel('Episode', { exact: true })).toHaveValue('');
+ await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+ await page.getByLabel('Episode', { exact: true }).fill('6');
+ await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeEnabled();
+});
+
+test('series language defaults wait for a slow library query and preserve subsequent edits', async ({ page }) => {
+ await page.addInitScript(series => { Object.assign(window, { series: { ...series, languages: ['fr'] }, delaySeries: true, filename: 'S01E05.mkv', duration: 1380,
+  audioTracks: [{ number: 2, language: 'jpn', seconds: 1380, channels: 2 }, { number: 3, language: 'fra', seconds: 1380, channels: 2 }],
+  subtitleTracks: [{ number: 4, codec: 'S_TEXT/ASS', language: 'ja' }, { number: 5, codec: 'S_TEXT/ASS', language: 'fr' }]
+ }); }, seriesContext);
+ await page.goto(`${base}creation-test?series=series-context`);
+ await expect.poll(() => page.evaluate(async () => (await import('/src/lib/picked.svelte.ts')).picked.fp)).toBeTruthy();
+ await page.evaluate(() => (window as any).releaseSeries());
+ await expect(page.getByLabel('Audio', { exact: true })).toHaveValue('3');
+ await expect(page.getByLabel('French subtitles', { exact: true })).toHaveValue('t5');
+ await page.getByLabel('Audio', { exact: true }).selectOption('2');
+ await page.evaluate(() => (window as any).releaseSeries());
+ await expect(page.getByLabel('Audio', { exact: true })).toHaveValue('2');
 });
