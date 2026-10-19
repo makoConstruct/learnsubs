@@ -586,7 +586,9 @@ test('seeks repeatedly in an optional local episode with selected Japanese audio
 		video.addEventListener('error', () => failures.push(video.error?.message ?? 'Media error'));
 		const stop = await selectMedia(video, file, track.number, { onError: (e: Error) => failures.push(e.message) });
 		const duration = video.duration;
-		for (const position of [5, duration * 0.7, 15, duration * 0.9, 32, duration * 0.55, 3, 85, 15, 105, 32, 70, 3]) {
+		// Entry 10's Dolby audio fails when a cold decoder starts at the GOP near 460 s.
+		for (const position of [5, duration * 0.7, 15, duration * 0.9, 32, duration * 0.55, 3, 85, 15, 105, 32, 70, 3,
+			...(duration > 465 ? [460.48224] : [])]) {
 			video.currentTime = position;
 			const deadline = performance.now() + 5000;
 			while (video.seeking || video.readyState < 2) {

@@ -1,9 +1,10 @@
 import {
-	AudioSampleSink, AudioSampleSource, EncodedAudioPacketSource, EncodedPacketSink,
+	AudioSampleSource, EncodedAudioPacketSource, EncodedPacketSink,
 	EncodedVideoPacketSource, Mp4OutputFormat, Output, StreamTarget,
 	type AudioEncodingConfig, type EncodedPacket, type InputAudioTrack, type InputVideoTrack
 } from 'mediabunny';
 import { addSilence } from '../extract/silence';
+import { audioSamples } from './audio-samples';
 
 const MAX_SEGMENT_BYTES = 32 * 1024 * 1024;
 export type AudioPlan = { readonly kind: 'copy' } | { readonly kind: 'encode'; readonly config: AudioEncodingConfig };
@@ -80,7 +81,7 @@ export async function remux(
 			})(),
 			(async () => {
 				let next = Math.max(0, first.timestamp);
-				for await (const sample of new AudioSampleSink(audio).samples(Math.max(0, first.timestamp), until)) {
+				for await (const sample of audioSamples(audio, Math.max(0, first.timestamp), until, active)) {
 					try {
 						active();
 						const startFrame = Math.max(0, Math.round((next - sample.timestamp) * sample.sampleRate));
