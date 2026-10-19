@@ -89,7 +89,9 @@ class PipelineTranslationsTest(unittest.TestCase):
                 patch.object(serve.subprocess, "run", command), patch.object(serve.tempfile, "mkdtemp", return_value=str(d)), \
                 patch.object(gloss, "gloss_srt", generate), patch.object(influence, "run_section", influences), \
                 patch("httpx.put", upload):
-            job = {"lang": "fr", "key": "12" * 32, "audioTrack": 7, "generateGloss": generate_gloss, "inputs": inputs}
+            job = {"lang": "fr", "key": "12" * 32, "audioTrack": 7, "inputs": inputs}
+            if generate_gloss is not None:
+                job["generateGloss"] = generate_gloss
             if format_version is not None:
                 job["formatVersion"] = format_version
             serve.run(job, rep)
@@ -111,9 +113,12 @@ class PipelineTranslationsTest(unittest.TestCase):
             self.assertEqual(translation["units"][0]["influence"], [[weight], [weight]])
         self.assertIn({"type": "generated", "sides": ["gloss"]}, events)
 
-    def test_supplied_english_does_not_generate_gloss_by_default(self):
-        data, _ = self.produce(english=True, generate_gloss=False)
-        self.assertEqual(set(data["translations"]), {"english"})
+    def test_v2_always_generates_gloss_alongside_supplied_english(self):
+        for requested in (False, None):
+            with self.subTest(generate_gloss=requested):
+                data, events = self.produce(english=True, generate_gloss=requested)
+                self.assertEqual(data, json.loads((Path(__file__).parent / "fixtures" / "learnsub-v2.json").read_text()))
+                self.assertIn({"type": "generated", "sides": ["gloss"]}, events)
 
     def test_old_dispatch_without_version_still_produces_v1(self):
         data, _ = self.produce(english=True, generate_gloss=False, format_version=None)

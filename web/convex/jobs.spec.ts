@@ -194,6 +194,28 @@ describe('entry playback audio-selection lookup', () => {
 
 describe('versioned generation and independent retained keys',()=>{
  beforeEach(() => vi.stubEnv('PIPELINE_FORMAT_VERSION', '2'));
+ it.each([false, undefined])('stores mandatory gloss for v2 creation with request %s',async(generateGloss)=>{
+  const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:2,...(generateGloss===undefined?{}:{generateGloss})});
+  expect(await t.query(api.jobs.get,{jobId})).toMatchObject({formatVersion:2,generateGloss:true});
+ });
+ it.each([false, undefined])('enforces mandatory gloss when starting existing v2 uploads with request %s',async(generateGloss)=>{
+  const t=convexTest(schema,modules),jobId=await t.run(async ctx=>{
+   await ctx.db.insert('settings',{lockAll:false,lockTranscribe:false,notifyOnUse:false,milestoneAt:[]});
+   return ctx.db.insert('jobs',{...jobInput,formatVersion:2,...(generateGloss===undefined?{}:{generateGloss}),status:'uploading',stages:[],inputs:[{role:'audio',key:'a'},{role:'en_subs',key:'en'}]});
+  });
+  await t.mutation(api.jobs.start,{jobId});
+  expect(await t.query(api.jobs.get,{jobId})).toMatchObject({status:'queued',generateGloss:true});
+ });
+ it.each([
+  {formatVersion:2 as const,generateGloss:false,expected:true},
+  {formatVersion:2 as const,generateGloss:undefined,expected:true},
+  {formatVersion:1 as const,generateGloss:false,expected:false},
+  {formatVersion:undefined,generateGloss:undefined,expected:false},
+ ])('dispatches gloss=$expected for stored version=$formatVersion request=$generateGloss',async({formatVersion,generateGloss,expected})=>{
+  const t=convexTest(schema,modules),inputs=[{role:'audio' as const,key:'a'},{role:'en_subs' as const,key:'en'}];
+  const jobId=await t.run(ctx=>ctx.db.insert('jobs',{...jobInput,...(formatVersion===undefined?{}:{formatVersion}),...(generateGloss===undefined?{}:{generateGloss}),status:'queued',stages:[],inputs}));
+  expect(await t.mutation(internal.jobs._inputs,{jobId})).toMatchObject({formatVersion:formatVersion??1,generateGloss:expected,inputs});
+ });
  it('verifies and protects the key when archiving historical browser-sealed output',async()=>{
   const t=convexTest(schema,modules),jobId=await t.run(ctx=>ctx.db.insert('jobs',{...jobInput,status:'done',stages:[],inputs:[],outputs:[{role:'timings',key:'old.json'}]}));
   const encrypted=await seal({format:'learnsub-timings',version:2,lang:'ja',source:{cues:[],texts:[]},translations:{english:{cues:[],texts:[],units:[],provenance:'provided'}}},createInput.key),secret='c'.repeat(64);

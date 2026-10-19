@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultAudio, defaultSubtitles, trackLanguage, type TrackChoice } from './track-choice';
+import { defaultAudio, defaultSubtitles, defaultNativeSubtitles, isPartialSubtitle, trackLanguage, type TrackChoice } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -30,4 +30,27 @@ describe('embedded track defaults', () => {
 		expect(defaultSubtitles([track(1, 'eng', 'Forced', { isForced: true })])).toBe(1);
 		expect(defaultSubtitles([track(1, 'eng', 'Full', { supported: false }), track(2, 'ja', 'Full')])).toBeNull();
 	});
+});
+
+describe('conservative native subtitle defaults', () => {
+ it.each(['', 'ja', 'jpn', 'Japanese', '日本語'])('accepts a single plainly labelled Japanese track: %s', name => {
+  expect(defaultNativeSubtitles([track(5, 'jpn', name)], 'ja')).toBe(5);
+ });
+ it.each(['English [Signs/Songs]', 'Signs & Songs', 'S&S', 'S+S', 'S/S', 'Forced', 'Karaoke', 'Lyrics', 'OP/ED', 'Opening and ending', 'Typesetting', 'Foreign parts only', 'Full + Signs & Songs'])('never selects partial native subtitles: %s', name => {
+  const partial = track(5, 'jpn', name, {isDefault:true});
+  expect(isPartialSubtitle(partial)).toBe(true);
+  expect(defaultNativeSubtitles([partial], 'ja')).toBeNull();
+  expect(defaultNativeSubtitles([partial, track(6,'ja','Japanese')], 'ja')).toBe(6);
+ });
+ it('rejects forced flags, conflicting labels, unknown names and ambiguous candidates', () => {
+  for(const candidate of [track(1,'ja','',{isForced:true}), track(1,'ja','English [Full]'), track(1,'ja','Full'), track(1,'ja','Dialogue'), track(1,'ja','[Group] Japanese'), track(1,'ja','SDH'), track(1,'und',''), track(1,'ja','',{supported:false})]) {
+   expect(defaultNativeSubtitles([candidate], 'ja')).toBeNull();
+  }
+  expect(defaultNativeSubtitles([track(1,'ja','',{isDefault:true}),track(2,'ja','Japanese')], 'ja')).toBeNull();
+  expect(isPartialSubtitle(track(1,'ja','SDH'))).toBe(false);
+ });
+ it('accepts French language-only labels and leaves uncertain French tracks unselected', () => {
+  expect(defaultNativeSubtitles([track(1,'fra','Français')], 'fr')).toBe(1);
+  expect(defaultNativeSubtitles([track(1,'fr','French SDH')], 'fr')).toBeNull();
+ });
 });

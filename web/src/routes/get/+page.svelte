@@ -18,7 +18,7 @@
 	import { rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { guessTitle } from '#lib/guess.ts';
-	import { defaultSubtitles } from '#lib/render/track-choice.ts';
+	import { defaultNativeSubtitles, defaultSubtitles, isPartialSubtitle } from '#lib/render/track-choice.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
@@ -59,7 +59,6 @@
 	let audioTrack = $state(0);
 	let srcSubs: SubSource = $state({ kind: 'none' });
 	let enSubs: SubSource = $state({ kind: 'none' });
-	let wantGloss = $state(false); // a separate gloss alongside any English subtitles
 	let error = $state('');
 	let making = $state(false);
 	let extract: StageRow = $state({ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 1, unit: '', state: 'active' });
@@ -71,7 +70,6 @@
 	const seriesReady = $derived(!seriesId || !!(series && seriesCheck && !seriesCheck.blocking && (!seriesCheck.warnings.length || seriesReviewed)));
 	let textTracks = $derived(subTracks.filter((t) => TEXT_CODECS.includes(t.codec)));
 	let minutes = $derived(Math.round((audio.find(t => t.number === audioTrack)?.seconds ?? 0) / 60));
-	let gloss = $derived((pipelineFormatVersion >= 2 && wantGloss) || enSubs.kind === 'none'); // without English subtitles there must be one
 
 	// Apply the context once both asynchronous reads are ready, then preserve user choices.
 	let defaultsFor: { file: File; seriesId: string } | undefined;
@@ -117,9 +115,9 @@
 	}
 	function pickDefaults() {
 		audioTrack = (audio.find((a) => isLang(a.language, lang)) ?? audio[0])?.number ?? 0;
-		const t = (l: Lang | 'en') => textTracks.find((s) => isLang(s.language, l) && !s.isForced) ?? textTracks.find((s) => isLang(s.language, l));
-		const src = t(lang), en = defaultSubtitles(textTracks.map(t => ({ ...t, supported: true })));
-		srcSubs = src ? { kind: 'track', number: src.number } : { kind: 'none' };
+		const tracks = textTracks.map(t => ({ ...t, supported: true }));
+		const src = defaultNativeSubtitles(tracks, lang), en = defaultSubtitles(tracks);
+		srcSubs = src !== null ? { kind: 'track', number: src } : { kind: 'none' };
 		enSubs = en !== null ? { kind: 'track', number: en } : { kind: 'none' };
 	}
 
@@ -127,6 +125,7 @@
 	const subValue = (s: SubSource) => (s.kind === 'track' ? `t${s.number}` : s.kind === 'file' ? 'file' : 'none');
 	const setSub = (side: 'src' | 'en', v: string) => {
 		const s: SubSource = v.startsWith('t') ? { kind: 'track', number: +v.slice(1) } : { kind: 'none' };
+		if (side === 'src' && s.kind === 'track' && textTracks.some(t => t.number === s.number && isPartialSubtitle(t))) return;
 		if (side === 'src') srcSubs = s;
 		else enSubs = s;
 	};
@@ -152,7 +151,7 @@
 	}
 
 	async function make() {
-		if (!seriesReady) return;
+		if (!seriesReady || pipelineFormatVersion < 2) return;
 		if (!selectedWork) return void (error = 'Choose a library or Wikidata match, or select Continue without a match.');
 		const file = picked.file!, fp = picked.fp!;
 		const selectedAudioTrack = audioTrack;
@@ -160,7 +159,6 @@
 		const selectedTitle = selectedWork.title;
 		const identity = structuredClone($state.snapshot(selectedWork.draft)), durationMinutes = minutes;
 		const sources = { src: srcSubs, en: enSubs };
-		const generateGloss = gloss;
 		operation?.abort(); const active = operation = new AbortController();
 		error = '';
 		if (open.data && !open.data.jobs) return void (error = 'Making learnsubs is switched off for now.');
@@ -180,7 +178,7 @@
 			rememberKey(fp, key); // for the job page, when it's opened again without the video
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
-				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss, formatVersion: pipelineFormatVersion
+				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss: true, formatVersion: pipelineFormatVersion
 			});
 			if (active.signal.aborted) return;
 			if (compatibility.data?.retention) {
@@ -314,7 +312,7 @@
 					{cur.file.name} · <button type="button" class="linkbtn" onclick={() => setSub(side, 'none')}>remove</button>
 				{:else}
 					<select id="subs-{side}" value={subValue(cur)} onchange={(e) => setSub(side, e.currentTarget.value)}>
-						{#each textTracks as t (t.number)}<option value="t{t.number}">{trackLabel(t)}</option>{/each}
+						{#each textTracks as t (t.number)}<option value="t{t.number}" disabled={side === 'src' && isPartialSubtitle(t)}>{trackLabel(t)}{side === 'src' && isPartialSubtitle(t) ? ' · not a full dialogue track' : ''}</option>{/each}
 						<option value="none">{side === 'src' ? 'None: transcribe the audio' : 'None'}</option>
 					</select>
 					<DropZone inline accept=".srt,.ass,.ssa,.vtt" onfiles={(fs) => setSubFile(side, fs[0])}>add a file or drop it here</DropZone>
@@ -323,20 +321,15 @@
 					<span class="error small" style="display:block">Transcribing audio is switched off for now, so subtitles in the spoken language are needed.</span>
 				{:else if side === 'src' && srcSubs.kind === 'none'}
 					<span class="caution small">
-						<i aria-hidden="true">!</i> If no native captions are provided, we'll have to transcribe some from the audio track, which may introduce errors.</span>
+						<i aria-hidden="true">!</i> No native track was selected automatically. Choose full dialogue subtitles if available, or we'll transcribe the audio, which may introduce errors.</span>
 				{/if}
 			</span>
 		{/each}
-		{#if pipelineFormatVersion >= 2 || enSubs.kind === 'none'}
 		<span class="dt">Gloss</span>
 		<span class="dd">
-			<label><input type="checkbox" checked={gloss} disabled={enSubs.kind === 'none'} onchange={(e) => (wantGloss = e.currentTarget.checked)} />
-				Generate gloss subtitles: a very direct translation of the {LANGS[lang].name} lines{enSubs.kind === 'none' ? '' : ', alongside the English subtitles'}</label>
-			{#if enSubs.kind === 'none'}
-				<span class="caution small"><i aria-hidden="true">!</i> No English subtitles have been provided, so we must generate a gloss.</span>
-			{/if}
+			Gloss subtitles are always generated: a very direct translation of the {LANGS[lang].name} lines{enSubs.kind === 'none' ? '.' : ', alongside the English subtitles.'}
+			{#if pipelineFormatVersion < 2}<span class="error">Processing is being updated to support mandatory gloss. Please try again shortly.</span>{/if}
 		</span>
-		{/if}
 		{#if subTracks.length > textTracks.length}
 			<span class="dt"></span><span class="dd dim small">{subTracks.length - textTracks.length} image subtitle track(s) (PGS/VobSub) can't be read.</span>
 		{/if}
@@ -350,7 +343,7 @@
 					<p>We keep a protected copy of its key for library upgrades.{#if compatibility.data?.retention} We also keep compact audio fingerprints to support compatible copies; these contain no playable audio.{/if}</p>
 			</div>
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady}>Make the learnsub <span class="arr">→</span></button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || pipelineFormatVersion < 2}>Make the learnsub <span class="arr">→</span></button>
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>Choose another file</button>
 			</div>
 		</span>
@@ -372,7 +365,6 @@
 	.form .dd {
 		overflow-wrap: anywhere;
 	}
-	.form input:not([hidden]),
 	.form select {
 		font: inherit;
 		padding: 6px 8px;

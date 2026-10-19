@@ -154,7 +154,7 @@ def run(job: dict, rep: Reporter):
         print(f"{minutes:.1f} min of audio, {lang.name}")
 
         stage[0] = "transcribe"
-        generate_gloss = bool(job.get("generateGloss")) or not (d / "en.srt").exists()
+        generate_gloss = output_version == 2 or bool(job.get("generateGloss")) or not (d / "en.srt").exists()
         generated = ([] if (d / "src.srt").exists() else ["src"]) + (["gloss"] if generate_gloss else [])
         if output_version == 1:
             # Legacy files have one English slot; only label that selected slot as

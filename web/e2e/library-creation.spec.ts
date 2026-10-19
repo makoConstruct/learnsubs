@@ -95,14 +95,14 @@ test('failed optional reference extraction still creates the exact-file learnsub
 });
 
 
-test('additional gloss keeps supplied English and forwards the generation choice', async ({ page }) => {
+test('mandatory gloss keeps supplied English and cannot be disabled', async ({ page }) => {
  await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
  await page.getByRole('radio', { name: 'Film', exact: true }).check();
  await page.evaluate(()=>{(window as any).failReference=true;});
  const inputs=page.locator('input[type=file][accept=".srt,.ass,.ssa,.vtt"]');
  await inputs.nth(1).setInputFiles({name:'english.srt',mimeType:'text/plain',buffer:Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nHello\n')});
- const gloss=page.getByRole('checkbox',{name:/Generate gloss subtitles/});
- await expect(gloss).not.toBeChecked(); await gloss.check();
+ await expect(page.getByRole('checkbox',{name:/gloss/i})).toHaveCount(0);
+ await expect(page.getByText(/Gloss subtitles are always generated/)).toBeVisible();
  await expect(page.getByText(/alongside the English subtitles/)).toBeVisible();
  await page.getByRole('button',{name:'Continue without a match',exact:true}).click();
  await page.getByRole('button',{name:'Make the learnsub'}).click();
@@ -112,20 +112,14 @@ test('additional gloss keeps supplied English and forwards the generation choice
  expect(calls.some((c:any)=>c.name==='jobs:uploadUrl' && c.args.role==='en_subs')).toBe(true);
 });
 
-test('web-only releases submit legacy jobs and hide unsupported additional gloss', async ({ page }) => {
-	await page.addInitScript(() => { (window as any).pipelineVersion = 1; (window as any).failReference = true; });
-	await page.reload();
-	await page.getByRole('radio', { name: 'Film', exact: true }).check();
-	await page.locator('input[type=file][accept=".srt,.ass,.ssa,.vtt"]').nth(1).setInputFiles({
-		name: 'english.srt', mimeType: 'text/plain', buffer: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nHello\n')
-	});
-	await expect(page.getByRole('checkbox', { name: /Generate gloss subtitles/ })).toHaveCount(0);
-	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
-	await page.getByRole('button', { name: 'Make the learnsub' }).click();
-	await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
-	const calls = await page.evaluate(() => (window as any).calls);
-	expect(calls.find((c: any) => c.name === 'jobs:create').args).toMatchObject({ formatVersion: 1, generateGloss: false });
-	expect(calls.some((c: any) => c.name === 'jobs:uploadUrl' && c.args.role === 'en_subs')).toBe(true);
+test('creation waits for a processing service that can retain mandatory gloss alongside English', async ({page}) => {
+ await page.addInitScript(() => { (window as any).pipelineVersion=1; });
+ await page.reload();
+ await page.getByRole('radio',{name:'Film',exact:true}).check();
+ await page.getByRole('button',{name:'Continue without a match',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Make the learnsub'})).toBeDisabled();
+ await expect(page.getByText(/being updated to support mandatory gloss/)).toBeVisible();
+ expect(await page.evaluate(()=>(window as any).calls)).toEqual([]);
 });
 
 test('creation prefers English dialogue over an earlier default signs-and-songs track', async ({ page }) => {
@@ -199,4 +193,17 @@ test('series language defaults wait for a slow library query and preserve subseq
  await page.getByLabel('Audio', { exact: true }).selectOption('2');
  await page.evaluate(() => (window as any).releaseSeries());
  await expect(page.getByLabel('Audio', { exact: true })).toHaveValue('2');
+});
+
+test('Clannad partial English subtitles tagged jpn cannot be used as Japanese dialogue', async ({page}) => {
+ await page.addInitScript(()=>{ Object.assign(window, {filename:'[Judas] Clannad - S01E01.mkv', subtitleTracks:[
+  {number:4,codec:'S_TEXT/ASS',language:'eng',name:'English [Full]',isDefault:false,isForced:false},
+  {number:5,codec:'S_TEXT/ASS',language:'jpn',name:'English [Signs/Songs]',isDefault:false,isForced:false}
+ ]}); });
+ await page.reload();
+ const native=page.getByLabel('Japanese subtitles',{exact:true});
+ await expect(native).toHaveValue('none');
+ await expect(native.locator('option[value=t5]')).toBeDisabled();
+ await expect(page.getByLabel('English subtitles',{exact:true})).toHaveValue('t4');
+ await expect(page.getByText(/No native track was selected automatically/)).toBeVisible();
 });

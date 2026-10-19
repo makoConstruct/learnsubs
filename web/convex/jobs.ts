@@ -61,6 +61,7 @@ export const create = mutation({
 			a.title = identityTitle(work, parent); a.year = work.year;
 		}
 		const media = a.workId ? await identitySnapshot(ctx.db, a.workId) : undefined;
+		if (formatVersion === 2) a.generateGloss = true;
 		const jobId = await ctx.db.insert('jobs', { ...a, ...(media ? { media } : {}), formatVersion, status: 'uploading', stages: STAGES, inputs: [] });
 		await ctx.db.insert('jobKeys', { jobId, key });
 		await ctx.scheduler.runAfter(UPLOAD_LIFETIME, internal.jobs.expireUpload, { jobId });
@@ -123,8 +124,8 @@ export const start = mutation({
 		if (!job.inputs.some((i) => i.role === 'audio')) throw new Error('no audio uploaded');
 		// Without spoken-language subtitles the pipeline transcribes the audio with Whisper, the expensive case.
 		const transcribe = !job.inputs.some((i) => i.role === 'src_subs');
-		// A requested gloss is additional to any supplied English subtitles.
-		const gloss = job.generateGloss === true || !job.inputs.some((i) => i.role === 'en_subs');
+		// Current-format learnsubs always include gloss alongside supplied English.
+		const gloss = job.formatVersion === 2 || job.generateGloss === true || !job.inputs.some((i) => i.role === 'en_subs');
 		if (await ctx.db.query('releaseLocks').first()) throw new ConvexError('Learnsubs is being upgraded. Please try again shortly.');
 		const settings = await getSettings(ctx.db);
 		if ((job.formatVersion ?? 1) < (settings.minimumClientVersion ?? 1))
@@ -141,7 +142,7 @@ export const start = mutation({
 			});
 		const n = job.inputs.length;
 		const stages = job.stages.map((s) => (s.id === 'extract' ? { ...s, done: n, total: n, unit: 'files extracted', state: 'done' as const } : s));
-		await ctx.db.patch(jobId, { status: 'queued', stages, startedAt: Date.now() });
+		await ctx.db.patch(jobId, { status: 'queued', stages, startedAt: Date.now(), ...(job.formatVersion === 2 ? { generateGloss: true } : {}) });
 		await ctx.scheduler.runAfter(0, internal.jobs.dispatch, { jobId });
 	}
 });
@@ -170,7 +171,7 @@ export const _inputs = internalMutation({
 		if (!job) throw new Error('no such job');
 		const k = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).unique();
 		return { lang: job.lang, inputs: job.inputs, edition: job.fileName, key: k?.key, audioTrack: job.audioTrack,
-			formatVersion: job.formatVersion ?? 1, generateGloss: job.generateGloss === true || !job.inputs.some(i => i.role === 'en_subs') };
+			formatVersion: job.formatVersion ?? 1, generateGloss: job.formatVersion === 2 || job.generateGloss === true || !job.inputs.some(i => i.role === 'en_subs') };
 	}
 });
 

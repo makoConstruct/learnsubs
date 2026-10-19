@@ -40,6 +40,20 @@ export function defaultSubtitles(tracks: readonly TrackChoice[]): number | null 
 	});
 }
 
+/** Partial translations are never a source transcript, regardless of the language tag. */
+export function isPartialSubtitle(track: Pick<TrackChoice, 'name' | 'isForced' | 'commentary' | 'description'>): boolean {
+	const name = words(track.name ?? '');
+	return !!(track.isForced || track.commentary || track.description ||
+		/\b(signs?|songs?|forced|karaoke|lyrics?|typesetting|partial|foreign|op|ed|opening|ending|commentary|description)\b|\bs s\b|\b(?:no|non) dialogue\b/.test(name));
+}
+
+/** Conservative source defaults: plain language labels only, and no guessing between candidates. */
+export function defaultNativeSubtitles(tracks: readonly TrackChoice[], language: 'ja' | 'fr'): number | null {
+	const labels = language === 'ja' ? ['', 'ja', 'jpn', 'japanese', '日本語'] : ['', 'fr', 'fra', 'fre', 'french', 'français', 'francais'];
+	const candidates = tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && labels.includes(words(t.name ?? '')));
+	return candidates.length === 1 ? candidates[0].number : null;
+}
+
 export function trackLabel(track: TrackChoice): string {
 	const language = trackLanguage(track);
 	return `${language === 'ja' ? 'Japanese' : language === 'en' ? 'English' : language === 'und' ? 'Unknown language' : language} · ${track.name || `Track ${track.number}`}${track.isForced ? ' · forced' : ''}`;
