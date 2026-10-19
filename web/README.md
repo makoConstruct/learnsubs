@@ -35,15 +35,34 @@ Deployment env (`npx convex env set ...`): `R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_
 
 ## Library identity and reuse configuration
 
-Creation uses a user-confirmed film title, or TV series title plus season and episode. Filename parsing provides
-editable hints; `- 02` supplies episode 2 without inventing a season. The user must fill in missing TV numbers
-and confirm before creating a learnsub. Existing library titles are suggested locally; approximate spelling does
-not silently merge identities. Season zero represents specials. Titles are not translated or replaced with English names.
+Creation looks up Wikidata from the editable filename title and search language, with the UI language as a second
+search. A direct QID or Wikidata link also works. The initial video probe supplies runtime independently of the selected
+audio track. An exact title/alias plus corroborating year, film runtime, or explicit episode hint can preselect a single
+supported candidate; competing candidates, contradictory evidence, and unknown types require review. Runtime tolerance
+is the larger of two minutes or 5%; series runtimes do not prove episode identity. Create confirms the displayed selection.
+No work is written during lookup. Selecting an existing library identity reuses it; identical titles alone never merge works.
 
-No TMDB/TVDB token or network metadata lookup is needed, including for development. The retired `TMDB_API_TOKEN`
-may be removed from deployment configuration. Legacy provider fields/cache rows remain schema-compatible but unused
-by the identification flow. Existing work IDs, entries, and playback URLs remain usable; confirming an existing title
-reuses its identity. Old unidentified entries can be corrected through `/console`.
+Filename parsing provides editable episode hints; `- 02` supplies episode 2 without inventing a season. Missing numbers
+must be entered explicitly, and season zero represents specials. Provider errors and no results both allow an explicit
+“Create unverified” choice. Search language is editable and does not establish the work's origin. Provider original titles
+and original-language labels drive native-first display, with an available English title shown secondarily.
+
+Wikidata requires no token. The Convex broker makes at most one upstream request at a time, with one-second start spacing,
+a 25-request queue cap, a ten-second HTTP timeout, and at most two retries. Retry-After pauses the shared queue; an expired
+lease recovers a lost worker. Search results cache for one day, empty results for 15 minutes, and entity batches for seven
+days. Errors remain errors and have only a short retry cooldown. Lookup records reference a shared normalized entity cache;
+bounded batches and compact raw claims keep multilingual data out of queue records. Hourly cleanup removes old request
+and lookup records. Server logs use `wikidata.request` and `wikidata.lookup` for outcomes/retries and lookup latency.
+
+The retired `TMDB_API_TOKEN` can be removed. Legacy provider fields/cache rows remain schema-compatible. Existing work IDs,
+entries, and playback URLs remain usable. `/console` separates attaching reviewed metadata to an existing identity from
+relinking a single entry; neither action automatically merges historical works. Enriched series titles flow through existing
+episode pages and new jobs/entries without changing episode IDs.
+
+Downloads carry an optional `media` extension with its own `version: 1`, language-tagged titles, provider identity and explicit
+episode numbers. It is independent of the timing format version. Old learnsubs still load, invalid/future optional extensions
+are ignored, and standalone JSON round-trips preserve valid metadata. Exports overlay current archive metadata without
+rewriting sealed objects or changing pipeline output. This extension excludes local database IDs, keys and compatibility data.
 
 Set these on the **Convex server**, never as `PUBLIC_*` browser variables:
 
@@ -62,7 +81,8 @@ an existing valid key. Invalid existing values stop deployment rather than being
 in CI logs. CI also installs FFmpeg for media tests and supplies a test-only Convex URL; the production URL still comes
 from `convex deploy`.
 
-`/listings` supports shareable title/kind/language search/filter URLs and pages; `/library/<workId>` groups versions and available episodes.
+`/listings` supports shareable title search and language/genre filters and pages; legacy kind URLs still work.
+`/library/<workId>` groups versions and available episodes, with years, origin, genres and animation shown where available.
 Use `/console` with `CONSOLE_KEY` to resolve old entries or correct identity. No identity migration is required.
 
 **Compatible-file reuse is enabled** when `LIBRARY_KEY_SECRET` is configured. Entries with registered reference
@@ -86,7 +106,13 @@ npm run check
 npx tsc --noEmit -p convex/tsconfig.json
 npm run build
 npx playwright test e2e/identity-picker.spec.ts e2e/library-ui.spec.ts e2e/library-creation.spec.ts e2e/library-fingerprint.spec.ts e2e/selected-media.spec.ts --workers=1
+# Optional read-only live Wikidata check (network required; no deployment):
+node --import tsx scripts/metadata-smoke.ts
 ```
+
+The offline Wikidata corpus covers 18 works, 49 title variants, and eight additional adaptation/collision targets. The
+hydrated-candidate benchmark produces 41 supported suggestions with zero incorrect suggestions; eight variants need review.
+This measures ranking over recorded candidates, not end-to-end search recall. See `src/lib/library/fixtures/README.md`.
 
 ## Learnsub versions and library upgrades
 

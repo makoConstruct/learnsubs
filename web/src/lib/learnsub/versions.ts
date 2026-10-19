@@ -1,8 +1,10 @@
 /** All compatibility lives at loading/maintenance boundaries, never inside the player. */
 import { v1ToV2, type MigrationContext } from './v1-to-v2';
-import { validateV2, type Timings, type TranslationKind } from './v2';
+import { validateV2, type Timings as CoreTimings, type TranslationKind } from './v2';
+import { withMedia, type MediaIdentity } from '../library/metadata';
+export type Timings = CoreTimings & { media?: MediaIdentity };
 export type { LegacyTimings, MigrationContext } from './v1-to-v2';
-export type { Timings, TranslationKind, Translation, TimingUnit, CueTrack } from './v2';
+export type { TranslationKind, Translation, TimingUnit, CueTrack } from './v2';
 export const CURRENT_VERSION = 2;
 export interface Migration {
 	from: number; to: number; kind: 'free' | 'regenerate';
@@ -23,7 +25,7 @@ export function migrateToVersion(raw: unknown, target: number, context: Migratio
 		result = step.run(result, context) as object;
 		version = step.to;
 	}
-	return result;
+	return withMedia(result as object, (raw as { media?: unknown }).media);
 }
 export function validateTimings(raw: unknown): asserts raw is Timings { validateV2(raw); }
 export function upgradeTimings(raw: unknown, context: MigrationContext = {}): Timings {

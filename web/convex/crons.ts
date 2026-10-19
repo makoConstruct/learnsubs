@@ -3,4 +3,5 @@ import { internal } from './_generated/api';
 
 const crons = cronJobs();
 crons.hourly('sweep cowatch sessions', { minuteUTC: 17 }, internal.cowatch.sweep);
+crons.hourly('sweep metadata cache', { minuteUTC: 23 }, internal.metadataBroker.sweep);
 export default crons;

@@ -1,0 +1,83 @@
+/** One deployment-wide upstream queue. Only internal code supplies Wikimedia parameters. */
+import { v } from 'convex/values';
+import { internalMutation, internalQuery, internalAction } from './_generated/server';
+import { internal } from './_generated/api';
+import { retryDelay, compactEntities } from '../src/lib/library/wikidata';
+import type { Doc } from './_generated/dataModel';
+
+export const enqueue = internalMutation({ args: { key: v.string(), params: v.record(v.string(), v.string()), ttl: v.number() }, handler: async (ctx, a) => {
+	const old = await ctx.db.query('metadataRequests').withIndex('by_key', q => q.eq('key', a.key)).unique();
+	if (old && (old.status === 'pending' || old.status === 'running' || old.expiresAt > Date.now())) return old._id;
+	const pending = await ctx.db.query('metadataRequests').withIndex('by_status', q => q.eq('status', 'pending')).take(25);
+	const running = await ctx.db.query('metadataRequests').withIndex('by_status', q => q.eq('status', 'running')).take(1);
+	if (pending.length + running.length >= 25) return null;
+	const fields = { ...a, status: 'pending' as const, attempts: 0, expiresAt: Date.now() + 300_000 };
+	const id = old?._id ?? await ctx.db.insert('metadataRequests', fields);
+	if (old) await ctx.db.patch(id, { ...fields, data: undefined, error: undefined });
+	await ctx.scheduler.runAfter(0, internal.metadataBroker.pump, {});
+	return id;
+} });
+export const read = internalQuery({ args: { id: v.id('metadataRequests') }, handler: (ctx, a) => ctx.db.get(a.id) });
+export const claim = internalMutation({ args: {}, handler: async (ctx): Promise<{ request: Doc<'metadataRequests'>; token: number } | null> => {
+	const now = Date.now();
+	let state = await ctx.db.query('metadataBroker').unique();
+	if (!state) { const id = await ctx.db.insert('metadataBroker', { nextAt: 0, leaseUntil: 0, token: 0 }); state = (await ctx.db.get(id))!; }
+	if (state.active && state.leaseUntil > now) return null;
+	if (state.active) {
+		const lost = await ctx.db.get(state.active);
+		if (lost?.status === 'running') await ctx.db.patch(lost._id, { status: lost.attempts >= 3 ? 'failed' : 'pending', error: 'Lookup timed out. Try again.', expiresAt: now + 15000 });
+		await ctx.db.patch(state._id, { active: undefined, leaseUntil: 0 });
+	}
+	if (state.nextAt > now) { await ctx.scheduler.runAt(state.nextAt, internal.metadataBroker.pump, {}); return null; }
+	const request = await ctx.db.query('metadataRequests').withIndex('by_status', q => q.eq('status', 'pending')).first();
+	if (!request) return null;
+	const token = state.token + 1;
+	await ctx.db.patch(state._id, { active: request._id, token, leaseUntil: now + 30_000, nextAt: now + 1000 });
+	await ctx.db.patch(request._id, { status: 'running', attempts: request.attempts + 1 });
+	await ctx.scheduler.runAfter(31_000, internal.metadataBroker.pump, {});
+	return { request, token };
+} });
+export const finish = internalMutation({ args: { id: v.id('metadataRequests'), token: v.number(), data: v.optional(v.any()), error: v.optional(v.string()), retryMs: v.optional(v.number()) }, handler: async (ctx, a) => {
+	const state = await ctx.db.query('metadataBroker').unique(), request = await ctx.db.get(a.id);
+	if (!state || state.active !== a.id || state.token !== a.token || !request) return;
+	const now = Date.now(), retry = !!a.error && a.retryMs !== undefined && request.attempts < 3;
+	const nextAt = Math.max(state.nextAt, now + (a.retryMs ?? 0));
+	const empty = Array.isArray(a.data?.search) && !a.data.search.length;
+	await ctx.db.patch(request._id, { status: a.error ? retry ? 'pending' : 'failed' : 'done',
+		...(a.error ? { error: a.error, data: undefined } : { data: a.data, error: undefined }),
+		expiresAt: now + (a.error ? 15000 : empty ? 900000 : request.ttl) });
+	await ctx.db.patch(state._id, { active: undefined, leaseUntil: 0, nextAt });
+	await ctx.scheduler.runAt(nextAt, internal.metadataBroker.pump, {});
+	console.info('wikidata.request', { status: a.error ? retry ? 'retry' : 'failed' : 'done', attempts: request.attempts });
+} });
+export const pump = internalAction({ args: {}, handler: async (ctx) => {
+	const claimed = await ctx.runMutation(internal.metadataBroker.claim, {});
+	if (!claimed) return;
+	const { request, token } = claimed;
+	try {
+		const params = new URLSearchParams({ ...request.params, format: 'json', maxlag: '5' });
+		const response = await fetch(`https://www.wikidata.org/w/api.php?${params}`, { headers: {
+			'User-Agent': 'Learnsubs/1.0 (https://learnsubs.dreamshrine.org; media metadata lookup)', Accept: 'application/json'
+		}, signal: AbortSignal.timeout(10_000) });
+		if (!response.ok) {
+			const retryMs = response.status === 429 || response.status >= 500 ? retryDelay(response.headers.get('Retry-After'), request.attempts) : undefined;
+			await ctx.runMutation(internal.metadataBroker.finish, { id: request._id, token, error: `Wikidata unavailable (${response.status}).`, ...(retryMs !== undefined ? { retryMs } : {}) }); return;
+		}
+		const data = await response.json();
+		if (data.error) {
+			await ctx.runMutation(internal.metadataBroker.finish, { id: request._id, token, error: `Wikidata: ${String(data.error.code ?? 'API error')}`, ...(['maxlag', 'ratelimited'].includes(data.error.code) ? { retryMs: retryDelay(response.headers.get('Retry-After'), request.attempts) } : {}) }); return;
+		}
+		if (request.params.action === 'wbsearchentities' ? !Array.isArray(data.search) : !data.entities || typeof data.entities !== 'object') throw new Error('Malformed Wikidata response');
+		if (data.entities) data.entities = compactEntities(data.entities);
+		await ctx.runMutation(internal.metadataBroker.finish, { id: request._id, token, data });
+	} catch {
+		await ctx.runMutation(internal.metadataBroker.finish, { id: request._id, token, error: 'Wikidata could not be reached. Try again.', retryMs: retryDelay(null, request.attempts) });
+	}
+} });
+
+export const sweep = internalMutation({ args: {}, handler: async (ctx) => {
+	for (const table of ['metadataRequests', 'metadataLookups'] as const) {
+		const rows = await ctx.db.query(table).withIndex('by_expiry', q => q.lt('expiresAt', Date.now() - 86400000)).take(100);
+		for (const row of rows) await ctx.db.delete(row._id);
+	}
+} });

@@ -7,7 +7,8 @@
 	import type { Id } from '../../../convex/_generated/dataModel';
 	import IdentityPicker from '#lib/library/IdentityPicker.svelte';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
-	import { probeMedia } from '#lib/media/probe.ts';
+	import { probeMedia, videoDuration } from '#lib/media/probe.ts';
+	import type { IdentityDraft } from '#lib/library/metadata.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import DropZone from '#lib/DropZone.svelte';
 	import Stages, { type StageRow } from '#lib/Stages.svelte';
@@ -36,7 +37,8 @@
 	const pipelineFormatVersion = $derived(open.data?.pipelineFormatVersion ?? 1);
 	const match = useQuery(api.entries.byFile, () => (picked.fp ? { fp: picked.fp } : 'skip'));
 	const compatibility = useQuery(api.compatibility.status, {});
-	let selectedWork = $state<{ workId: Id<'works'>; title: string } | null>(null);
+	let selectedWork = $state<{ draft: IdentityDraft; workId?: Id<'works'>; title: string } | null>(null);
+	let guessedYear = $state<number | undefined>(), measuredDuration = $state<number | undefined>();
 	let guessedTitle = $state(''), referenceWarning = $state('');
 	let guessedKind = $state<'movie' | 'series'>('movie');
 	let guessedSeason = $state<number | undefined>(), guessedEpisode = $state<number | undefined>();
@@ -64,7 +66,7 @@
 	let gloss = $derived((pipelineFormatVersion >= 2 && wantGloss) || enSubs.kind === 'none'); // without English subtitles there must be one
 
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
-		operation?.abort(); selectedWork = null; referenceWarning = '';
+		operation?.abort(); selectedWork = null; referenceWarning = ''; measuredDuration = undefined;
 		Object.assign(picked, { file: f, handle, fp: null, subs: [] });
 		rememberVideo(handle);
 		error = '';
@@ -72,15 +74,18 @@
 		try {
 			const g = guessTitle(f.name);
 			guessedTitle = g.title;
+			guessedYear = g.year;
 			guessedKind = g.kind;
 			guessedSeason = g.seasonNumber; guessedEpisode = g.episodeNumber;
-			const [fp, foundAudio, foundSubs] = await Promise.all([
+			const [fp, foundAudio, foundSubs, duration] = await Promise.all([
 				fingerprint(f),
 				audioTracks(f).catch(() => []),
-				/\.(mkv|webm|mka)$/i.test(f.name) ? mkvSubtitleTracks(f).catch(() => []) : Promise.resolve([])
+				/\.(mkv|webm|mka)$/i.test(f.name) ? mkvSubtitleTracks(f).catch(() => []) : Promise.resolve([]),
+				videoDuration(f).catch(() => undefined)
 			]);
 			if (picked.file !== f) return;
 			picked.fp = fp; audio = foundAudio; subTracks = foundSubs;
+			measuredDuration = duration;
 			lang = (Object.keys(LANGS) as Lang[]).find((l) => audio.some((a) => isLang(a.language, l))) ?? 'ja';
 			pickDefaults();
 		} catch (err) {
@@ -126,12 +131,12 @@
 	}
 
 	async function make() {
-		if (!selectedWork) return void (error = 'Confirm the film or episode before making the learnsub.');
+		if (!selectedWork) return void (error = 'Choose an identity or create unverified before making the learnsub.');
 		const file = picked.file!, fp = picked.fp!;
 		const selectedAudioTrack = audioTrack;
 		const selectedLang = lang;
 		const selectedTitle = selectedWork.title;
-		const workId = selectedWork.workId, durationMinutes = minutes;
+		const identity = structuredClone($state.snapshot(selectedWork.draft)), durationMinutes = minutes;
 		const sources = { src: srcSubs, en: enSubs };
 		const generateGloss = gloss;
 		operation?.abort(); const active = operation = new AbortController();
@@ -153,7 +158,7 @@
 			rememberKey(fp, key); // for the job page, when it's opened again without the video
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
-				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, workId, generateGloss, formatVersion: pipelineFormatVersion
+				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss, formatVersion: pipelineFormatVersion
 			});
 			if (active.signal.aborted) return;
 			if (compatibility.data?.retention) {
@@ -247,9 +252,9 @@
 	<div class="actions section"><a class="btn" href="/watch?entry={match.data.no}">Watch it <span class="arr">→</span></a></div>
 {:else if view === 'new'}
 	{#key picked.file}
-		<IdentityPicker initialTitle={guessedTitle} initialKind={guessedKind} initialSeasonNumber={guessedSeason} initialEpisodeNumber={guessedEpisode} onselect={(selection) => { selectedWork = selection; }} />
+		<IdentityPicker initialTitle={guessedTitle} initialKind={guessedKind} initialYear={guessedYear} initialSeasonNumber={guessedSeason} initialEpisodeNumber={guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang} onselect={(selection) => { selectedWork = selection; }} />
 	{/key}
-	{#if selectedWork && picked.file && picked.fp}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
+	{#if selectedWork?.workId && picked.file && picked.fp}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">Your file</span><span class="dd">{picked.file?.name} · {minutes} min</span>
 		<label class="dt" for="lang">Spoken language</label>

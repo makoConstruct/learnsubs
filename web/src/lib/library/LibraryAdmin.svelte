@@ -4,13 +4,15 @@
 	import type { Doc, Id } from '../../../convex/_generated/dataModel';
 	import { entryNo } from '#lib/format.ts';
 	import IdentityPicker from './IdentityPicker.svelte';
+	import type { IdentityDraft } from './metadata';
 
 	let { key }: { key: string } = $props();
 	const client = useConvexClient();
 	let cursors = $state<string[]>([]);
 	const unresolved = useQuery(api.library.unresolved, () => ({ key, cursor: cursors.at(-1), limit: 12 }));
 	let no = $state(''), target = $state<Doc<'entries'> | null>(null);
-	let selection = $state<{ workId: Id<'works'>; title: string } | null>(null);
+	let selection = $state<{ draft: IdentityDraft; title: string } | null>(null);
+	const current = useQuery(api.library.entryIdentity, () => target ? { key, entryId: target._id } : 'skip');
 	let error = $state(''), message = $state(''), busy = $state(false), generation = 0;
 	function choose(entry: Doc<'entries'>) { generation++; target = entry; selection = null; error = ''; message = ''; busy = false; }
 	async function lookup() {
@@ -21,13 +23,13 @@
 		catch (e) { if (request === generation) error = e instanceof Error ? e.message : 'Entry could not be loaded.'; }
 		finally { if (request === generation) busy = false; }
 	}
-	async function link() {
+	async function link(enrich = false) {
 		if (!target || !selection) return;
-		const request = ++generation, entryId = target._id, workId = selection.workId;
+		const request = ++generation, entryId = target._id, draft = selection.draft;
 		const number = target.no, title = selection.title;
 		busy = true; error = ''; message = '';
 		try {
-			await client.mutation(api.library.linkEntry, { key, entryId, workId });
+			await client.mutation(api.library.applyIdentity, { key, entryId, draft, enrich });
 			if (request === generation) { message = `Entry ${entryNo(number)} linked to ${title}.`; target = null; selection = null; cursors = []; }
 		} catch (e) { if (request === generation) error = e instanceof Error ? e.message : 'Entry could not be linked.'; }
 		finally { if (request === generation) busy = false; }
@@ -35,7 +37,7 @@
 </script>
 <section class="section">
 	<h2>Library identity</h2>
-	<p class="dim small measure">Review unresolved entries or correct an existing entry. Confirm its film or episode before linking. Each edition keeps its entry and playback URL.</p>
+	<p class="dim small measure">Review unverified entries or correct an existing identity. Attaching metadata updates the existing work; linking moves only this entry. Playback URLs stay the same.</p>
 	<div class="actions">
 		<label class="small">Entry number <input class="number" type="number" min="1" step="1" bind:value={no} aria-label="Entry number to correct" oninput={() => { generation++; target = null; selection = null; busy = false; }} /></label>
 		<button type="button" class="btn small" onclick={lookup} disabled={busy || !no}>Find entry</button>
@@ -45,11 +47,14 @@
 	{#if target}
 		<div class="notice measure" style="margin-top:24px">
 			<p>Entry <a href="/entry/{target.no}">{entryNo(target.no)}</a> · <strong>{target.title}</strong> · {target.edition}</p>
-			{#key target._id}<IdentityPicker initialTitle={target.title} onselect={(value) => { selection = value; }} />{/key}
-			<button class="btn small" type="button" style="margin-top:20px" onclick={link} disabled={!selection || busy}>{busy ? 'Saving…' : 'Link this entry'}</button>
+			{#if current.data}{#key target._id}<IdentityPicker initialTitle={current.data.title} initialKind={current.data.kind} initialYear={target.year} initialSeasonNumber={current.data.seasonNumber} initialEpisodeNumber={current.data.episodeNumber} searchLanguage={target.lang} onselect={(value) => { selection = value; }} />{/key}{/if}
+			<div class="actions" style="margin-top:20px">
+				{#if current.data?.rootId}<button class="btn small" type="button" onclick={() => link(true)} disabled={!selection?.draft.qid || busy}>Attach metadata to this identity</button>{/if}
+				<button class="btn alt small" type="button" onclick={() => link(false)} disabled={!selection || busy}>{busy ? 'Saving…' : 'Link this entry'}</button>
+			</div>
 		</div>
 	{/if}
-	<h3 style="margin-top:32px">Unresolved entries</h3>
+	<h3 style="margin-top:32px">Unverified entries</h3>
 	{#if unresolved.error}<p class="error small" role="alert">{unresolved.error.message}</p>
 	{:else if unresolved.isLoading}<p class="dim small">Loading unresolved entries…</p>
 	{:else if unresolved.data?.items.length}

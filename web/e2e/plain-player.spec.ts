@@ -128,7 +128,8 @@ test('normal learnsub playback honors the stored original audio-track number', a
 
 test('legacy learnsubs use their spoken language and allow manual audio correction and timings download', async ({ page }) => {
 	await open(page);
-	const timings = { format: 'learnsub-timings', version: 1, lang: 'ja',
+	const media = { version: 1, kind: 'movie', verification: 'provider-linked', qid: 'Q155653', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true }] };
+	const timings = { media, format: 'learnsub-timings', version: 1, lang: 'ja',
 		tracks: { src: { cues: [[2000, 5000, 'unused']] }, en: { cues: [[2000, 5000, 'unused']] } },
 		texts: { src: ['こんにちは'], en: ['Hello'] }, units: [{ start: 2, end: 5, src: [[0, [0, 5], 2, 5]], en: [[0, [0, 5]]], influence: [[1]] }] };
 	const input = page.locator('input[type=file][accept^=".json"]');
@@ -157,6 +158,7 @@ test('legacy learnsubs use their spoken language and allow manual audio correcti
 	expect(download.suggestedFilename()).toBe('dual.timings.json');
 	const path = await download.path();
 	const exported = JSON.parse(readFileSync(path!, 'utf8'));
+	expect(exported.media).toEqual(media);
 	expect(exported).toMatchObject({ version: 2, audioTrack: 2, subtitleOffsetSeconds: 0,
 		source: { texts: timings.texts.src }, translations: { english: { texts: timings.texts.en, units: timings.units } } });
 	// The saved portable JSON can be opened again without processing the film.

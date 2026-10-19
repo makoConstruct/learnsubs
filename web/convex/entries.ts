@@ -2,6 +2,7 @@ import { query, type DatabaseReader } from './_generated/server';
 import type { Doc } from './_generated/dataModel';
 import { v } from 'convex/values';
 import { r2 } from './r2';
+import { identitySnapshot } from './identity';
 
 export const search = query({
 	args: { q: v.string() },
@@ -56,6 +57,7 @@ export const byFile = query({
 
 // Entries made before audioTrack was stored can recover it from their original job.
 async function withAudioTrack(db: DatabaseReader, entry: Doc<'entries'> | null): Promise<Doc<'entries'> | null> {
+	if (entry?.workId) entry = { ...entry, media: await identitySnapshot(db, entry.workId) ?? entry.media };
 	if (!entry || entry.audioTrack !== undefined) return entry;
 	const job = await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', entry._id)).first();
 	return job?.audioTrack === undefined ? entry : { ...entry, audioTrack: job.audioTrack };

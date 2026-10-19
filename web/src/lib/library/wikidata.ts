@@ -1,0 +1,64 @@
+import type { LocalizedText, NamedEntity, WorkMetadata } from './metadata';
+
+// Raw data is confined to this adapter; the rest of the application uses WorkMetadata.
+export interface Entity {
+	id?: string; lastrevid?: number; missing?: string;
+	labels?: Record<string, { language: string; value: string }>;
+	aliases?: Record<string, { language: string; value: string }[]>;
+	descriptions?: Record<string, { language: string; value: string }>;
+	claims?: Record<string, Statement[]>;
+}
+interface Statement { rank?: string; mainsnak: { snaktype?: string; datavalue?: { value: any } }; qualifiers?: unknown }
+const statements = (e: Entity | undefined, p: string) => (e?.claims?.[p] ?? []).filter(s => s.rank !== 'deprecated' && s.mainsnak?.snaktype === 'value' && s.mainsnak.datavalue);
+const values = (e: Entity | undefined, p: string): any[] => statements(e, p).map(s => s.mainsnak.datavalue!.value);
+export const ids = (e: Entity | undefined, p: string): string[] => values(e, p).flatMap(v => typeof v?.id === 'string' && /^Q\d+$/.test(v.id) ? [v.id] : []);
+const texts = (v?: Entity['labels']): LocalizedText[] => Object.values(v ?? {}).filter(t => typeof t?.value === 'string').map(t => ({ language: t.language, text: t.value }));
+export function relatedIds(e: Entity | undefined) { return [...new Set(['P31', 'P279', 'P364', 'P136', 'P495', 'P57', 'P170'].flatMap(p => ids(e, p)))]; }
+export function compactEntities(entities: Record<string, Entity>): Record<string, Entity> {
+	const properties = new Set(['P31', 'P279', 'P1476', 'P364', 'P218', 'P220', 'P136', 'P495', 'P57', 'P170', 'P577', 'P580', 'P2047']);
+	return Object.fromEntries(Object.entries(entities).map(([id, e]) => [id, {
+		...(e.id ? { id: e.id } : {}), ...(e.lastrevid ? { lastrevid: e.lastrevid } : {}), ...(e.missing !== undefined ? { missing: e.missing } : {}),
+		...(e.labels ? { labels: e.labels } : {}), ...(e.aliases ? { aliases: e.aliases } : {}), ...(e.descriptions ? { descriptions: e.descriptions } : {}),
+		claims: Object.fromEntries(Object.entries(e.claims ?? {}).filter(([p]) => properties.has(p)).map(([p, rows]) => [p, rows.map(s => ({ mainsnak: s.mainsnak, ...(s.rank ? { rank: s.rank } : {}), ...(s.qualifiers ? { qualifiers: s.qualifiers } : {}) }))]))
+	}]));
+}
+export function parseQid(text: string): string | undefined {
+	return /^(?:https:\/\/(?:www\.)?wikidata\.org\/(?:wiki|entity)\/)?(Q[1-9]\d*)\/?$/.exec(text.trim())?.[1];
+}
+export function retryDelay(value: string | null, attempt: number, now = Date.now()) {
+	const seconds = value && /^\d+$/.test(value) ? Number(value) * 1000 : value ? Date.parse(value) - now : NaN;
+	return Number.isFinite(seconds) ? Math.max(1000, seconds) : Math.min(60_000, 2000 * 2 ** attempt);
+}
+export function normalizeEntity(qid: string, entities: Record<string, Entity>, now: number): WorkMetadata | null {
+	const entity = entities[qid];
+	if (!entity || entity.missing !== undefined) return null;
+	const ancestors = new Set<string>();
+	let layer = ids(entity, 'P31');
+	for (let depth = 0; depth < 7 && ancestors.size < 100; depth++) {
+		const fresh = layer.filter(id => !ancestors.has(id));
+		fresh.forEach(id => ancestors.add(id)); layer = fresh.flatMap(id => ids(entities[id], 'P279'));
+	}
+	const movie = ['Q11424', 'Q202866', 'Q24862'].some(id => ancestors.has(id));
+	const series = ['Q5398426', 'Q63952888'].some(id => ancestors.has(id));
+	// Humans, books, manga, albums, video games, book series, songs, TV episodes/seasons.
+	const rejected = ['Q5', 'Q571', 'Q21198342', 'Q8274', 'Q482994', 'Q7889', 'Q277759', 'Q7366', 'Q134556', 'Q21191270', 'Q3464665'].some(id => ancestors.has(id));
+	if (rejected && !movie && !series) return null;
+	const kind = movie === series ? 'unknown' : movie ? 'movie' : 'series';
+	const originalLanguages = ids(entity, 'P364').flatMap(id => [...values(entities[id], 'P218'), ...values(entities[id], 'P220')]).filter(v => typeof v === 'string');
+	const native: LocalizedText[] = values(entity, 'P1476').filter(v => typeof v?.text === 'string' && typeof v.language === 'string').map(v => ({ language: v.language, text: v.text, native: true }));
+	const labels = texts(entity.labels).map(t => ({ ...t, ...(!native.length && originalLanguages.includes(t.language) ? { native: true } : {}) }));
+	const titles = [...native, ...labels.filter(t => !native.some(n => n.text === t.text && n.language === t.language))];
+	const named = (properties: string[]): NamedEntity[] => [...new Set(properties.flatMap(p => ids(entity, p)))].map(id => ({ id, labels: texts(entities[id]?.labels) }));
+	const years = [...new Set(['P577', 'P580'].flatMap(p => values(entity, p)).filter(v => v?.precision >= 9 && typeof v.time === 'string').map(v => Number(/^\+(\d+)-/.exec(v.time)?.[1])).filter(y => y > 0 && Number.isSafeInteger(y)))].sort((a, b) => a - b);
+	const runtimes = statements(entity, 'P2047').flatMap(s => {
+		const v = s.mainsnak.datavalue!.value, amount = Number(v?.amount);
+		if (!Number.isFinite(amount) || amount <= 0 || typeof v.unit !== 'string') return [];
+		const unit = v.unit.split('/').at(-1)!, factor = ({ Q11574: 1, Q7727: 60, Q25235: 3600 } as Record<string, number>)[unit];
+		return [{ amount, unit, ...(factor ? { seconds: amount * factor } : {}), ...(s.qualifiers ? { qualifiers: JSON.stringify(s.qualifiers) } : {}) }];
+	});
+	return { qid, kind, titles: titles.length ? titles : [{ language: 'und', text: qid }],
+		aliases: Object.values(entity.aliases ?? {}).flat().map(t => ({ language: t.language, text: t.value })), descriptions: texts(entity.descriptions),
+		years, genres: named(['P136']), countries: named(['P495']), creators: named(['P57', 'P170']), runtimes,
+		...(['Q202866', 'Q63952888', 'Q1107'].some(id => ancestors.has(id)) ? { animated: true } : {}),
+		...(entity.lastrevid ? { revision: entity.lastrevid } : {}), fetchedAt: now };
+}

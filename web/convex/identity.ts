@@ -1,70 +1,88 @@
 import { ConvexError, v } from 'convex/values';
-import { mutation, query } from './_generated/server';
+import { mutation, query, type MutationCtx, type DatabaseReader } from './_generated/server';
+import type { Doc, Id } from './_generated/dataModel';
+import { displayTitles, manualMetadata, normalizedTitle, portableMedia, type IdentityDraft } from '../src/lib/library/metadata';
 
 const kind = v.union(v.literal('movie'), v.literal('series'));
 const clean = (title: string) => title.trim().replace(/\s+/g, ' ');
-const normalized = (title: string) => clean(title).normalize('NFKC').toLowerCase();
+const episodeTitle = (title: string, season: number | undefined, episode: number | undefined) => `${title} · S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
+/** Episode titles follow reviewed series metadata without rewriting every child. */
+export function identityTitle(work: Doc<'works'>, parent?: Doc<'works'> | null): string {
+	if (work.kind === 'episode' && parent) return episodeTitle(identityTitle(parent), work.seasonNumber, work.episodeNumber);
+	return work.metadata ? displayTitles(work.metadata).title : work.title;
+}
 function number(value: number | undefined, label: string, minimum: number): number {
-	if (value === undefined || !Number.isSafeInteger(value) || value < minimum || value > 2_147_483_647)
-		throw new ConvexError(`Enter a valid ${label} number.`);
+	if (value === undefined || !Number.isSafeInteger(value) || value < minimum || value > 2_147_483_647) throw new ConvexError(`Enter a valid ${label} number.`);
 	return value;
 }
-
-// This is the personal archive, not a provider catalogue. Suggestions never merge
-// approximate matches; only an exact normalized title or explicit choice is reused.
 export const suggest = query({ args: { title: v.string(), kind }, handler: async (ctx, a) => {
-	const title = normalized(a.title);
+	const title = normalizedTitle(a.title);
 	if (!title || title.length > 200) return [];
 	const works = await ctx.db.query('works').withIndex('by_kind', q => q.eq('kind', a.kind)).collect();
-	const matches = works.filter(work => normalized(work.title).includes(title));
-	const counts = new Map<string, number>();
-	for (const work of matches) counts.set(normalized(work.title), (counts.get(normalized(work.title)) ?? 0) + 1);
-	const entries = [...counts.values()].some(count => count > 1) ? await ctx.db.query('entries').collect() : [];
-	return Promise.all(matches
-		.sort((a, b) => Number(normalized(b.title) === title) - Number(normalized(a.title) === title) || a.title.localeCompare(b.title))
-		.slice(0, 20).map(async work => {
-			let examples: { no: number; edition: string }[] | undefined;
-			if (counts.get(normalized(work.title))! > 1) {
-				const ids = new Set([work._id]);
-				if (work.kind === 'series') for (const episode of await ctx.db.query('works').withIndex('by_series', q => q.eq('seriesId', work._id)).collect()) ids.add(episode._id);
-				examples = entries.filter(entry => entry.workId && ids.has(entry.workId)).sort((a, b) => a.no - b.no).slice(0, 3).map(({ no, edition }) => ({ no, edition }));
-			}
-			return { id: work._id, title: work.title, kind: work.kind as 'movie' | 'series', ...(examples ? { examples } : {}) };
-		}));
+	const matches = works.filter(w => [w.title, ...(w.metadata?.titles ?? []).map(t => t.text), ...(w.metadata?.aliases ?? []).map(t => t.text)].some(t => normalizedTitle(t).includes(title)));
+	const entries = await ctx.db.query('entries').collect();
+	return Promise.all(matches.sort((a, b) => a.title.localeCompare(b.title)).slice(0, 20).map(async work => {
+		const duplicate = matches.filter(w => normalizedTitle(w.title) === normalizedTitle(work.title)).length > 1;
+		const ids = new Set([work._id]);
+		if (duplicate && work.kind === 'series') for (const e of await ctx.db.query('works').withIndex('by_series', q => q.eq('seriesId', work._id)).collect()) ids.add(e._id);
+		return { id: work._id, title: work.title, kind: work.kind as 'movie' | 'series',
+			...(work.metadata ? { metadata: work.metadata } : {}),
+			...(duplicate ? { examples: entries.filter(e => e.workId && ids.has(e.workId)).slice(0, 3).map(({ no, edition }) => ({ no, edition })) } : {}) };
+	}));
 } });
 
-export const confirm = mutation({ args: {
-	title: v.string(), kind, seasonNumber: v.optional(v.number()), episodeNumber: v.optional(v.number()), existingId: v.optional(v.id('works'))
-}, handler: async (ctx, a) => {
-	const title = clean(a.title);
+/** Resolve only an explicit choice. Called in the job/admin transaction, never during lookup. */
+export async function resolveIdentity(ctx: MutationCtx, a: IdentityDraft, enrichExisting = false) {
+	let title = clean(a.title);
 	if (!title || title.length > 200) throw new ConvexError('Enter a title of 1–200 characters.');
 	let seasonNumber: number | undefined, episodeNumber: number | undefined;
-	if (a.kind === 'series') {
-		seasonNumber = number(a.seasonNumber, 'season', 0);
-		episodeNumber = number(a.episodeNumber, 'episode', 1);
-	} else if (a.seasonNumber !== undefined || a.episodeNumber !== undefined) throw new ConvexError('Films do not have season or episode numbers.');
-	let root;
-	if (a.existingId) {
-		root = await ctx.db.get(a.existingId);
-		if (!root || root.kind !== a.kind || normalized(root.title) !== normalized(title)) throw new ConvexError('Choose an existing title that matches the form.');
+	if (a.kind === 'series') { seasonNumber = number(a.seasonNumber, 'season', 0); episodeNumber = number(a.episodeNumber, 'episode', 1); }
+	else if (a.seasonNumber !== undefined || a.episodeNumber !== undefined) throw new ConvexError('Films do not have season or episode numbers.');
+	let root = a.existingId ? await ctx.db.get(a.existingId) : null;
+	if (a.existingId && (!root || root.kind !== a.kind)) throw new ConvexError('Choose an existing identity of the same type.');
+	if (a.qid) {
+		if (!/^Q[1-9]\d*$/.test(a.qid) || a.unverified) throw new ConvexError('Invalid provider selection.');
+		const provider = await ctx.db.query('metadataEntities').withIndex('by_qid', q => q.eq('qid', a.qid!)).unique();
+		if (!provider || provider.data.kind !== a.kind) throw new ConvexError('Look up and select a verified film or series first.');
+		const matches = await ctx.db.query('works').withIndex('by_wikidata', q => q.eq('wikidataId', a.qid)).collect();
+		if (matches.length > 1) throw new ConvexError('Duplicate provider identities require administrator review.');
+		if (root && root.wikidataId !== a.qid && !enrichExisting) throw new ConvexError('Changing an existing provider identity requires administrator review.');
+		if (root && matches[0] && matches[0]._id !== root._id) throw new ConvexError('This Wikidata identity already exists. Link this entry to it instead of merging works.');
+		root ??= matches[0] ?? null;
+		const metadata = provider.data;
+		title = displayTitles(metadata).title;
+		const fields = { kind: a.kind, title, wikidataId: a.qid, metadata, year: metadata.years[0], search: [...metadata.titles, ...metadata.aliases].map(t => t.text).join(' '), updatedAt: Date.now() };
+		if (root) {
+			// Ordinary creators reuse the stable identity; only admin enrichment updates its snapshot.
+			if (enrichExisting) await ctx.db.patch(root._id, fields);
+		} else { const id = await ctx.db.insert('works', fields); root = (await ctx.db.get(id))!; }
 	} else {
-		const matches = (await ctx.db.query('works').withIndex('by_kind', q => q.eq('kind', a.kind)).collect()).filter(work => normalized(work.title) === normalized(title));
-		if (matches.length > 1) throw new ConvexError('Several entries share this title. Choose an existing title from the suggestions.');
-		root = matches[0];
+		if (!root && !a.unverified) throw new ConvexError('Choose a match or explicitly create unverified.');
+		if (root && normalizedTitle(root.title) !== normalizedTitle(title)) throw new ConvexError('Choose an existing title that matches the form.');
+		if (!root) { const id = await ctx.db.insert('works', { kind: a.kind, title, search: title, updatedAt: Date.now() }); root = (await ctx.db.get(id))!; }
 	}
-	const rootId = root?._id ?? await ctx.db.insert('works', { kind: a.kind, title, search: title, updatedAt: Date.now() });
-	const rootTitle = root?.title ?? title;
+	const rootId = root!._id, rootTitle = enrichExisting ? title : root!.title;
 	if (a.kind === 'movie') return { workId: rootId, title: rootTitle };
-	const display = `${rootTitle} · S${String(seasonNumber).padStart(2, '0')}E${String(episodeNumber).padStart(2, '0')}`;
-	const episodes = (await ctx.db.query('works').withIndex('by_series', q => q.eq('seriesId', rootId)).collect())
-		.filter(work => work.kind === 'episode' && work.seasonNumber === seasonNumber && work.episodeNumber === episodeNumber);
+	const display = episodeTitle(rootTitle, seasonNumber, episodeNumber);
+	const episodes = (await ctx.db.query('works').withIndex('by_series', q => q.eq('seriesId', rootId)).collect()).filter(w => w.kind === 'episode' && w.seasonNumber === seasonNumber && w.episodeNumber === episodeNumber);
 	if (episodes.length > 1) throw new ConvexError('This episode has duplicate library identities. Ask the archive administrator to correct it.');
-	if (episodes[0]) {
-		// Retain old provider work IDs, so existing entries and compatible files keep
-		// their links, while new jobs use the confirmed series and episode label.
-		await ctx.db.patch(episodes[0]._id, { title: display, search: display, updatedAt: Date.now() });
-		return { workId: episodes[0]._id, title: display };
-	}
+	if (episodes[0]) return { workId: episodes[0]._id, title: display };
 	const workId = await ctx.db.insert('works', { kind: 'episode', title: display, seriesId: rootId, seasonNumber, episodeNumber, search: display, updatedAt: Date.now() });
 	return { workId, title: display };
+}
+export async function identitySnapshot(db: DatabaseReader, id: Id<'works'>) {
+	const work = await db.get(id);
+	if (!work || work.kind === 'series') return undefined;
+	const root = work.seriesId ? await db.get(work.seriesId) : work;
+	return portableMedia(root?.metadata ?? manualMetadata(root?.title ?? work.title), work.kind, work.kind === 'episode' ? { seasonNumber: work.seasonNumber, episodeNumber: work.episodeNumber } : {});
+}
+// Kept for cached older clients and explicit manual admin integrations. No title-based reuse.
+export const confirm = mutation({ args: { title: v.string(), kind, seasonNumber: v.optional(v.number()), episodeNumber: v.optional(v.number()), existingId: v.optional(v.id('works')) }, handler: (ctx, a) => resolveIdentity(ctx, { ...a, unverified: true }) });
+
+export const playable = query({ args: { rootId: v.id('works'), seasonNumber: v.optional(v.number()), episodeNumber: v.optional(v.number()) }, handler: async (ctx, a) => {
+	const root = await ctx.db.get(a.rootId);
+	if (!root) return null;
+	if (root.kind === 'movie') return root._id;
+	const episodes = (await ctx.db.query('works').withIndex('by_series', q => q.eq('seriesId', root._id)).collect()).filter(w => w.seasonNumber === a.seasonNumber && w.episodeNumber === a.episodeNumber);
+	return episodes.length === 1 ? episodes[0]._id : null;
 } });

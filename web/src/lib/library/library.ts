@@ -2,11 +2,13 @@ export function browseArgs(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toS
 	const q = params.get('q')?.trim().slice(0, 200);
 	const kind = params.get('kind');
 	const lang = params.get('lang');
+	const genre = params.get('genre');
 	const cursor = params.getAll('after').at(-1)?.slice(0, 300);
 	return {
 		...(q ? { q } : {}),
 		...(['movie', 'series', 'episode', 'unresolved'].includes(kind ?? '') ? { kind: kind as 'movie' | 'series' | 'episode' | 'unresolved' } : {}),
 		...(lang === 'ja' || lang === 'fr' ? { lang: lang as 'ja' | 'fr' } : {}),
+		...(genre && /^Q[1-9]\d*$/.test(genre) ? { genre } : {}),
 		...(cursor ? { cursor } : {}), limit: 24
 	};
 }

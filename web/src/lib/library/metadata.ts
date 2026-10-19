@@ -1,0 +1,82 @@
+/** Provider-neutral display and portable identity. No file-compatibility evidence belongs here. */
+import type { Id } from '../../../convex/_generated/dataModel';
+export interface LocalizedText { language: string; text: string; native?: boolean }
+export interface NamedEntity { id: string; labels: LocalizedText[] }
+export interface RuntimeClaim { amount: number; unit: string; seconds?: number; qualifiers?: string }
+export interface WorkMetadata {
+	qid?: string; kind: 'movie' | 'series' | 'unknown'; titles: LocalizedText[]; aliases: LocalizedText[];
+	descriptions: LocalizedText[]; years: number[]; genres: NamedEntity[]; countries: NamedEntity[]; creators: NamedEntity[];
+	runtimes: RuntimeClaim[]; animated?: boolean; revision?: number; fetchedAt: number;
+}
+export interface IdentityDraft {
+	title: string; kind: 'movie' | 'series'; existingId?: Id<'works'>; qid?: string;
+	seasonNumber?: number; episodeNumber?: number; unverified?: boolean;
+}
+export interface MediaIdentity {
+	version: 1; kind: 'movie' | 'episode'; verification: 'provider-linked' | 'unverified';
+	titles: LocalizedText[]; qid?: string; seriesQid?: string; seasonNumber?: number; episodeNumber?: number;
+}
+export const normalizedTitle = (s: string) => s.trim().replace(/\s+/g, ' ').normalize('NFKC').toLowerCase();
+export const entityLabel = (entity: NamedEntity, language = 'en') => entity.labels.find(t => t.language === language)?.text ?? entity.labels[0]?.text ?? entity.id;
+export function displayTitles(metadata: Pick<WorkMetadata, 'titles'>, language = 'en') {
+	const local = metadata.titles.find(t => t.language === language)?.text;
+	const title = metadata.titles.find(t => t.native)?.text ?? local ?? metadata.titles[0]?.text ?? 'Untitled';
+	return { title, ...(local && local !== title ? { localized: local } : {}) };
+}
+export interface LookupEvidence { title: string; year?: number; durationSeconds?: number; episodic?: boolean; kind?: 'movie' | 'series' }
+export function rankCandidates(candidates: WorkMetadata[], evidence: LookupEvidence) {
+	const ranked = candidates.map(metadata => {
+		const reasons: string[] = [], warnings: string[] = [];
+		const exact = [...metadata.titles, ...metadata.aliases].some(t => normalizedTitle(t.text) === normalizedTitle(evidence.title));
+		let corroboration = false, contradiction = false, score = exact ? 10 : 0;
+		if (exact) reasons.push('Title matches');
+		if (evidence.kind && metadata.kind !== 'unknown' && evidence.kind !== metadata.kind || evidence.episodic && metadata.kind === 'movie') { warnings.push('Different media type'); contradiction = true; }
+		if (evidence.year && metadata.years.length) {
+			if (metadata.years.includes(evidence.year)) { reasons.push('Year matches'); corroboration = true; score += 4; }
+			else { warnings.push('Different release year'); contradiction = true; }
+		}
+		if (evidence.episodic && metadata.kind === 'series') { reasons.push('Episode filename matches a series'); corroboration = true; score += 2; }
+		const runtimes = metadata.runtimes.flatMap(r => r.seconds === undefined ? [] : [r.seconds]);
+		if (evidence.durationSeconds && runtimes.length) {
+			const match = runtimes.some(seconds => Math.abs(seconds - evidence.durationSeconds!) <= Math.max(120, seconds * .05));
+			if (metadata.kind === 'movie') {
+				if (match) { reasons.push('Runtime is close'); corroboration = true; score += 3; }
+				else { warnings.push('Different runtime — possibly another cut'); contradiction = true; }
+			} else reasons.push('Series runtime is supporting information only');
+		}
+		if (metadata.kind === 'unknown') warnings.push('Screen-media type is unverified');
+		return { metadata, reasons, warnings, exact, corroboration, contradiction, score: score - (contradiction ? 20 : 0) };
+	}).sort((a, b) => b.score - a.score || (a.metadata.qid ?? '').localeCompare(b.metadata.qid ?? ''));
+	const plausible = ranked.filter(c => c.exact && !c.contradiction);
+	const best = plausible.length === 1 && plausible[0].corroboration && plausible[0].metadata.kind !== 'unknown' ? plausible[0] : undefined;
+	return { candidates: ranked, ...(best?.metadata.qid ? { suggested: best.metadata.qid } : {}) };
+}
+export function portableMedia(metadata: WorkMetadata, kind: 'movie' | 'episode', episode: { seasonNumber?: number; episodeNumber?: number } = {}): MediaIdentity {
+	return { version: 1, kind, verification: metadata.qid ? 'provider-linked' : 'unverified',
+		titles: metadata.titles.map(({ language, text, native }) => ({ language, text, ...(native ? { native } : {}) })),
+		...(metadata.qid ? kind === 'movie' ? { qid: metadata.qid } : { seriesQid: metadata.qid } : {}),
+		...(kind === 'episode' ? episode : {}) };
+}
+export function manualMetadata(title: string): WorkMetadata {
+	return { kind: 'unknown', titles: [{ language: 'und', text: title }], aliases: [], descriptions: [], years: [], genres: [], countries: [], creators: [], runtimes: [], fetchedAt: Date.now() };
+}
+/** Invalid/future optional metadata must not prevent playing otherwise valid subtitles. */
+export function readMedia(value: unknown): MediaIdentity | undefined {
+	if (!value || typeof value !== 'object') return;
+	const m = value as MediaIdentity;
+	if (m.version !== 1 || !['movie', 'episode'].includes(m.kind) || !['provider-linked', 'unverified'].includes(m.verification)) return;
+	if (!Array.isArray(m.titles) || !m.titles.length || m.titles.length > 200 || m.titles.some(t => !t || typeof t.language !== 'string' || !/^[a-zA-Z0-9-]{1,35}$/.test(t.language) || typeof t.text !== 'string' || !t.text.trim() || t.text.length > 1000 || t.native !== undefined && typeof t.native !== 'boolean')) return;
+	if ([m.qid, m.seriesQid].some(id => id !== undefined && (typeof id !== 'string' || !/^Q[1-9]\d*$/.test(id)))) return;
+	if (m.kind === 'episode' && (!Number.isSafeInteger(m.seasonNumber) || m.seasonNumber! < 0 || !Number.isSafeInteger(m.episodeNumber) || m.episodeNumber! < 1)) return;
+	if (m.kind === 'movie' && (m.seriesQid || m.seasonNumber !== undefined || m.episodeNumber !== undefined) || m.kind === 'episode' && m.qid) return;
+	if (m.verification === 'provider-linked' && !(m.kind === 'movie' ? m.qid : m.seriesQid) || m.verification === 'unverified' && (m.qid || m.seriesQid)) return;
+	return { version: 1, kind: m.kind, verification: m.verification, titles: m.titles.map(t => ({ language: t.language, text: t.text, ...(t.native ? { native: true } : {}) })),
+		...(m.qid ? { qid: m.qid } : {}), ...(m.seriesQid ? { seriesQid: m.seriesQid } : {}),
+		...(m.kind === 'episode' ? { seasonNumber: m.seasonNumber, episodeNumber: m.episodeNumber } : {}) };
+}
+
+export function withMedia<T extends object>(value: T, current?: unknown): Omit<T, 'media'> & { media?: MediaIdentity } {
+	const { media: embedded, ...core } = value as T & { media?: unknown };
+	const media = readMedia(current) ?? readMedia(embedded);
+	return { ...core, ...(media ? { media } : {}) };
+}

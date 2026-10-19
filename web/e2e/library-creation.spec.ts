@@ -16,7 +16,7 @@ export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; return true;
 }, action:async()=>{throw new Error('Unexpected action');} });`);
 	const audio = fixture('audio.js', `export const audioTracks=async()=>[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
-	const probe = fixture('probe.js', `export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
+	const probe = fixture('probe.js', `export const videoDuration=async()=>600; export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
 	const fingerprint = fixture('fingerprint.js', `export function fingerprintAudio(file,track,windows,progress,signal) {window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
 return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}`);
 	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};`);
@@ -46,25 +46,25 @@ test('prefills editable anime hints with an unknown season and submits the confi
 	await expect(page.getByLabel('Episode', { exact: true })).toHaveValue('2');
 	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
 	await page.getByLabel('Season', { exact: true }).fill('3');
-	await page.getByRole('button', { name: 'Confirm episode', exact: true }).click();
+	await page.getByRole('button', { name: 'Create unverified', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeEnabled();
-	await expect.poll(() => page.evaluate(() => (window as any).queries.filter((q: any) => q.name === 'compatibility:candidates').at(-1)?.args)).toEqual({ workId: 'confirmed-work', lang: 'ja' });
-	await page.getByLabel('Episode', { exact: true }).fill('4');
+	await expect(page.getByText('Video runtime: 10.0 min')).toBeVisible();
+	await page.getByLabel('Episode', { exact: true }).fill('0');
 	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
 	await page.getByLabel('Episode', { exact: true }).fill('2');
-	await page.getByRole('button', { name: 'Confirm episode', exact: true }).click();
+	await page.getByRole('button', { name: 'Create unverified', exact: true }).click();
 	await page.getByRole('button', { name: 'Make the learnsub' }).click();
-	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ workId: 'confirmed-work', title: 'Tenmaku no Jaadugar · S03E02' });
+	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ identity: { title: 'Tenmaku no Jaadugar', kind: 'series', seasonNumber: 3, episodeNumber: 2, unverified: true }, title: 'Tenmaku no Jaadugar · S03E02' });
 	const calls = await page.evaluate(() => (window as any).calls);
-	expect(calls.find((c: any) => c.name === 'identity:confirm').args).toEqual({ title: 'Tenmaku no Jaadugar', kind: 'series', seasonNumber: 3, episodeNumber: 2 });
+	expect(calls.some((c: any) => c.name === 'identity:confirm')).toBe(false);
 	expect(calls.find((c: any) => c.name === 'jobs:create').args).not.toHaveProperty('year');
 	await page.evaluate(() => (window as any).leave());
 });
 
-test('requires a confirmed identity and cancels the private job when leaving reference extraction', async ({ page }) => {
+test('requires an explicit manual fallback and cancels the private job when leaving reference extraction', async ({ page }) => {
 	const make = page.getByRole('button', { name: 'Make the learnsub' });
 	await expect(make).toBeDisabled();
-	await page.getByRole('button', { name: 'Confirm film', exact: true }).click();
+	await page.getByRole('button', { name: 'Create unverified', exact: true }).click();
 	await expect(make).toBeEnabled();
 	await make.click();
 	await expect.poll(() => page.evaluate(() => (window as any).referenceStarted)).toBe(true);
@@ -78,7 +78,7 @@ test('requires a confirmed identity and cancels the private job when leaving ref
 
 test('failed optional reference extraction still creates the exact-file learnsub', async ({ page }) => {
 	await page.evaluate(() => { (window as any).failReference = true; });
-	await page.getByRole('button', { name: 'Confirm film', exact: true }).click();
+	await page.getByRole('button', { name: 'Create unverified', exact: true }).click();
 	await page.getByRole('button', { name: 'Make the learnsub' }).click();
 	await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
 	await page.evaluate(() => (window as any).leave());
@@ -96,7 +96,7 @@ test('additional gloss keeps supplied English and forwards the generation choice
  const gloss=page.getByRole('checkbox',{name:/Generate gloss subtitles/});
  await expect(gloss).not.toBeChecked(); await gloss.check();
  await expect(page.getByText(/alongside the English subtitles/)).toBeVisible();
- await page.getByRole('button',{name:'Confirm film',exact:true}).click();
+ await page.getByRole('button',{name:'Create unverified',exact:true}).click();
  await page.getByRole('button',{name:'Make the learnsub'}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).destination)).toBe('/job/fixture-job');
  const calls=await page.evaluate(()=>(window as any).calls);
@@ -111,7 +111,7 @@ test('web-only releases submit legacy jobs and hide unsupported additional gloss
 		name: 'english.srt', mimeType: 'text/plain', buffer: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nHello\n')
 	});
 	await expect(page.getByRole('checkbox', { name: /Generate gloss subtitles/ })).toHaveCount(0);
-	await page.getByRole('button', { name: 'Confirm film', exact: true }).click();
+	await page.getByRole('button', { name: 'Create unverified', exact: true }).click();
 	await page.getByRole('button', { name: 'Make the learnsub' }).click();
 	await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
 	const calls = await page.evaluate(() => (window as any).calls);

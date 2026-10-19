@@ -1,0 +1,335 @@
+{
+  "source": "Wikidata lookup benchmark, 2026-10-19",
+  "wikidata": [
+    {
+      "query": "Les Revenants",
+      "language": "fr",
+      "url": "https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&search=Les+Revenants&language=fr&uselang=en&limit=10",
+      "hits": [
+        {
+          "id": "Q6529920",
+          "label": "Les Revenants",
+          "description": "2013 album by Mogwai"
+        },
+        {
+          "id": "Q7783672",
+          "label": "They Came Back",
+          "description": "2004 film by Robin Campillo"
+        },
+        {
+          "id": "Q1434818",
+          "label": "Ghosts",
+          "description": "play by Henrik Ibsen from 1881"
+        },
+        {
+          "id": "Q3853767",
+          "label": "The Returned",
+          "description": "French supernatural drama television series"
+        },
+        {
+          "id": "Q106620077",
+          "label": "Les Revenants",
+          "description": "version by Alphonse Allais"
+        },
+        {
+          "id": "Q56123107",
+          "label": "Les Revenants",
+          "description": "version by Renée Vivien"
+        },
+        {
+          "id": "Q140214663",
+          "label": "Les revenants",
+          "description": "monograph published by Gallimard (1994)"
+        },
+        {
+          "id": "Q125021106",
+          "label": "Les revenants",
+          "description": "performing arts production of the Théâtre Vidy-Lausanne during the season 2012-2013"
+        },
+        {
+          "id": "Q125020820",
+          "label": "Les revenants",
+          "description": "performing arts production of the Théâtre Vidy-Lausanne during the season 2013-2014"
+        },
+        {
+          "id": "Q31890442",
+          "label": "The Ghosts",
+          "description": "2016 non-fiction book by David Thomson on Islamic fundamentalism in France"
+        }
+      ]
+    },
+    {
+      "query": "僕だけがいない街",
+      "language": "ja",
+      "url": "https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&search=%E5%83%95%E3%81%A0%E3%81%91%E3%81%8C%E3%81%84%E3%81%AA%E3%81%84%E8%A1%97&language=ja&uselang=en&limit=10",
+      "hits": [
+        {
+          "id": "Q17230217",
+          "label": "Erased",
+          "description": "Japanese manga series"
+        },
+        {
+          "id": "Q59958500",
+          "label": "Erased",
+          "description": "Japanese anime television series"
+        },
+        {
+          "id": "Q45751074",
+          "label": "Erased",
+          "description": "2017 television series"
+        },
+        {
+          "id": "Q23022901",
+          "label": "Boku Dake ga Inai Machi",
+          "description": "2016 film by Yūichirō Hirakawa"
+        },
+        {
+          "id": "Q113354232",
+          "label": "Erased",
+          "description": "Japanese media franchise"
+        }
+      ]
+    },
+    {
+      "query": "三体",
+      "language": "zh",
+      "url": "https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&search=%E4%B8%89%E4%BD%93&language=zh&uselang=en&limit=10",
+      "hits": [
+        {
+          "id": "Q110652727",
+          "label": "3 Body Problem",
+          "description": "2024 television series"
+        },
+        {
+          "id": "Q607112",
+          "label": "The Three-Body Problem",
+          "description": "science fiction novel by Liu Cixin"
+        },
+        {
+          "id": "Q109788700",
+          "label": "Three-Body",
+          "description": "Chinese science fiction drama television series"
+        },
+        {
+          "id": "Q65061543",
+          "label": "The Three-Body Problem",
+          "description": "2022 Chinese animated television series"
+        },
+        {
+          "id": "Q87346656",
+          "label": "三体",
+          "description": "original Chinese edition of \"The Three-Body Problem\" by Cixin Liu"
+        },
+        {
+          "id": "Q844903",
+          "label": "trisomy",
+          "description": "abnormal condition of three copies of a particular chromosome"
+        },
+        {
+          "id": "Q607699",
+          "label": "three-body problem",
+          "description": "classical mechanics problem of three massive point particles interacting via Newtonian gravity; special case of the 𝑛‐body problem for 𝑛=3"
+        },
+        {
+          "id": "Q4137752",
+          "label": "Tricoma",
+          "description": "genus of worms"
+        },
+        {
+          "id": "Q29841269",
+          "label": "Remembrance of Earth's Past",
+          "description": "science fiction trilogy by Liu Cixin"
+        },
+        {
+          "id": "Q19776334",
+          "label": "The Three-Body Problem",
+          "description": "unreleased Chinese sci-fi film by Zhang Fanfan"
+        }
+      ]
+    }
+  ],
+  "entities": {
+    "Q7783672": {
+      "labels": {
+        "fr": "Les Revenants",
+        "en": "They Came Back",
+        "ja": "奇跡の朝",
+        "zh": "回魂"
+      },
+      "description": "2004 film by Robin Campillo",
+      "instanceOf": [
+        {
+          "entity-type": "item",
+          "numeric-id": 11424,
+          "id": "Q11424"
+        }
+      ],
+      "dates": [
+        {
+          "time": "+2004-01-01T00:00:00Z",
+          "timezone": 0,
+          "before": 0,
+          "after": 0,
+          "precision": 9,
+          "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+        }
+      ]
+    },
+    "Q3853767": {
+      "labels": {
+        "fr": "Les Revenants",
+        "en": "The Returned",
+        "zh": "魂归故里",
+        "ja": "レ・ルヴナン"
+      },
+      "description": "French supernatural drama television series",
+      "instanceOf": [
+        {
+          "entity-type": "item",
+          "numeric-id": 5398426,
+          "id": "Q5398426"
+        }
+      ],
+      "dates": []
+    },
+    "Q59958500": {
+      "labels": {
+        "en": "Erased",
+        "ja": "僕だけがいない街"
+      },
+      "description": "Japanese anime television series",
+      "instanceOf": [
+        {
+          "entity-type": "item",
+          "numeric-id": 63952888,
+          "id": "Q63952888"
+        }
+      ],
+      "dates": []
+    },
+    "Q45751074": {
+      "labels": {
+        "en": "Erased",
+        "fr": "Erased",
+        "ja": "僕だけがいない街",
+        "zh": "只有我不存在的城市"
+      },
+      "description": "2017 television series",
+      "instanceOf": [
+        {
+          "entity-type": "item",
+          "numeric-id": 5398426,
+          "id": "Q5398426"
+        }
+      ],
+      "dates": []
+    },
+    "Q23022901": {
+      "labels": {
+        "en": "Boku Dake ga Inai Machi",
+        "ja": "僕だけがいない街",
+        "zh": "只有我不存在的城市"
+      },
+      "description": "2016 film by Yūichirō Hirakawa",
+      "instanceOf": [
+        {
+          "entity-type": "item",
+          "numeric-id": 11424,
+          "id": "Q11424"
+        }
+      ],
+      "dates": [
+        {
+          "time": "+2016-03-19T00:00:00Z",
+          "timezone": 0,
+          "before": 0,
+          "after": 0,
+          "precision": 11,
+          "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+        }
+      ]
+    },
+    "Q110652727": {
+      "labels": {
+        "en": "3 Body Problem",
+        "zh": "3 體",
+        "fr": "Le Problème à trois corps",
+        "ja": "三体"
+      },
+      "description": "2024 television series",
+      "instanceOf": [
+        {
+          "entity-type": "item",
+          "numeric-id": 5398426,
+          "id": "Q5398426"
+        }
+      ],
+      "dates": []
+    },
+    "Q109788700": {
+      "labels": {
+        "zh": "三体",
+        "en": "Three-Body",
+        "ja": "三体",
+        "fr": "Le Problème à trois corps"
+      },
+      "description": "Chinese science fiction drama television series",
+      "instanceOf": [
+        {
+          "entity-type": "item",
+          "numeric-id": 5398426,
+          "id": "Q5398426"
+        }
+      ],
+      "dates": []
+    },
+    "Q65061543": {
+      "labels": {
+        "zh": "三体",
+        "ja": "三体",
+        "en": "The Three-Body Problem",
+        "fr": "Le Problème à trois corps"
+      },
+      "description": "2022 Chinese animated television series",
+      "instanceOf": [
+        {
+          "entity-type": "item",
+          "numeric-id": 117467246,
+          "id": "Q117467246"
+        },
+        {
+          "entity-type": "item",
+          "numeric-id": 117467240,
+          "id": "Q117467240"
+        }
+      ],
+      "dates": []
+    },
+    "Q19776334": {
+      "labels": {
+        "en": "The Three-Body Problem",
+        "zh": "三体（电影）",
+        "ja": "三体",
+        "fr": "Le Problème à trois corps"
+      },
+      "description": "unreleased Chinese sci-fi film by Zhang Fanfan",
+      "instanceOf": [
+        {
+          "entity-type": "item",
+          "numeric-id": 18011171,
+          "id": "Q18011171"
+        }
+      ],
+      "dates": [
+        {
+          "time": "+2018-01-01T00:00:00Z",
+          "timezone": 0,
+          "before": 0,
+          "after": 0,
+          "precision": 9,
+          "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,231 @@
+[
+  {
+    "key": "jp-spirited",
+    "language": "ja",
+    "tier": "broad",
+    "kind": "animation",
+    "title": "Spirited Away (2001)",
+    "queries": {
+      "native": "千と千尋の神隠し",
+      "romanised": "Sen to Chihiro no Kamikakushi",
+      "english": "Spirited Away"
+    },
+    "qid": "Q155653"
+  },
+  {
+    "key": "jp-samurai",
+    "language": "ja",
+    "tier": "broad",
+    "kind": "live-action",
+    "title": "Seven Samurai (1954)",
+    "queries": {
+      "native": "七人の侍",
+      "romanised": "Shichinin no Samurai",
+      "english": "Seven Samurai"
+    },
+    "qid": "Q189540"
+  },
+  {
+    "key": "jp-haibane",
+    "language": "ja",
+    "tier": "niche",
+    "kind": "animation",
+    "title": "Haibane Renmei (2002)",
+    "queries": {
+      "native": "灰羽連盟",
+      "romanised": "Haibane Renmei",
+      "english": "Charcoal Feather Federation"
+    },
+    "qid": "Q1479392"
+  },
+  {
+    "key": "jp-tokyo",
+    "language": "ja",
+    "tier": "niche",
+    "kind": "live-action",
+    "title": "Tokyo Sonata (2008)",
+    "queries": {
+      "native": "トウキョウソナタ",
+      "romanised": "Tōkyō Sonata",
+      "english": "Tokyo Sonata"
+    },
+    "qid": "Q1368350"
+  },
+  {
+    "key": "jp-tortov",
+    "language": "ja",
+    "tier": "obscure",
+    "kind": "animation",
+    "title": "The Diary of Tortov Roddle (2003)",
+    "queries": {
+      "native": "或る旅人の日記",
+      "romanised": "Aru Tabibito no Nikki",
+      "english": "The Diary of Tortov Roddle"
+    },
+    "qid": "Q17991950"
+  },
+  {
+    "key": "jp-island",
+    "language": "ja",
+    "tier": "obscure",
+    "kind": "live-action",
+    "title": "The Naked Island (1960)",
+    "queries": {
+      "native": "裸の島",
+      "romanised": "Hadaka no Shima",
+      "english": "The Naked Island"
+    },
+    "qid": "Q779032"
+  },
+  {
+    "key": "zh-nezha",
+    "language": "zh",
+    "tier": "broad",
+    "kind": "animation",
+    "title": "Ne Zha (2019)",
+    "queries": {
+      "native": "哪吒之魔童降世",
+      "romanised": "Ne Zha Zhi Mo Tong Jiang Shi",
+      "english": "Ne Zha"
+    },
+    "qid": "Q65972529"
+  },
+  {
+    "key": "zh-earth",
+    "language": "zh",
+    "tier": "broad",
+    "kind": "live-action",
+    "title": "The Wandering Earth (film, 2019)",
+    "queries": {
+      "native": "流浪地球",
+      "romanised": "Liu Lang Di Qiu",
+      "english": "The Wandering Earth"
+    },
+    "qid": "Q57966215"
+  },
+  {
+    "key": "zh-link",
+    "language": "zh",
+    "tier": "niche",
+    "kind": "animation",
+    "title": "Link Click (2021)",
+    "queries": {
+      "native": "时光代理人",
+      "romanised": "Shiguang Dailiren",
+      "english": "Link Click"
+    },
+    "qid": "Q107012574"
+  },
+  {
+    "key": "zh-kaili",
+    "language": "zh",
+    "tier": "niche",
+    "kind": "live-action",
+    "title": "Kaili Blues (2015)",
+    "queries": {
+      "native": "路边野餐",
+      "romanised": "Lu Bian Ye Can",
+      "english": "Kaili Blues"
+    },
+    "qid": "Q20687830"
+  },
+  {
+    "key": "zh-sealed",
+    "language": "zh",
+    "tier": "obscure",
+    "kind": "animation",
+    "title": "Secrets of the Heavenly Book (1983)",
+    "queries": {
+      "native": "天书奇谭",
+      "romanised": "Tian Shu Qi Tan",
+      "english": "Secrets of the Heavenly Book"
+    },
+    "qid": "Q6517772"
+  },
+  {
+    "key": "zh-coffin",
+    "language": "zh",
+    "tier": "obscure",
+    "kind": "live-action",
+    "title": "The Coffin in the Mountain (2014)",
+    "queries": {
+      "native": "心迷宫",
+      "romanised": "Xin Mi Gong",
+      "english": "The Coffin in the Mountain"
+    },
+    "qid": "Q21160017"
+  },
+  {
+    "key": "fr-persepolis",
+    "language": "fr",
+    "tier": "broad",
+    "kind": "animation",
+    "title": "Persepolis (film, 2007)",
+    "queries": {
+      "native": "Persepolis",
+      "english": "Persepolis"
+    },
+    "qid": "Q477965"
+  },
+  {
+    "key": "fr-amelie",
+    "language": "fr",
+    "tier": "broad",
+    "kind": "live-action",
+    "title": "Amélie (2001)",
+    "queries": {
+      "native": "Le Fabuleux Destin d'Amélie Poulain",
+      "ascii": "Le Fabuleux Destin d'Amelie Poulain",
+      "english": "Amelie"
+    },
+    "qid": "Q484048"
+  },
+  {
+    "key": "fr-triplets",
+    "language": "fr",
+    "tier": "niche",
+    "kind": "animation",
+    "title": "The Triplets of Belleville (2003)",
+    "queries": {
+      "native": "Les Triplettes de Belleville",
+      "english": "The Triplets of Belleville"
+    },
+    "qid": "Q779517"
+  },
+  {
+    "key": "fr-motors",
+    "language": "fr",
+    "tier": "niche",
+    "kind": "live-action",
+    "title": "Holy Motors (2012)",
+    "queries": {
+      "native": "Holy Motors",
+      "english": "Holy Motors"
+    },
+    "qid": "Q304739"
+  },
+  {
+    "key": "fr-gwen",
+    "language": "fr",
+    "tier": "obscure",
+    "kind": "animation",
+    "title": "Gwen, or the Book of Sand (1985)",
+    "queries": {
+      "native": "Gwen, le livre de sable",
+      "english": "Gwen, or the Book of Sand"
+    },
+    "qid": "Q3122521"
+  },
+  {
+    "key": "fr-mother",
+    "language": "fr",
+    "tier": "obscure",
+    "kind": "live-action",
+    "title": "The Mother and the Whore (1973)",
+    "queries": {
+      "native": "La Maman et la Putain",
+      "english": "The Mother and the Whore"
+    },
+    "qid": "Q2547714"
+  }
+]

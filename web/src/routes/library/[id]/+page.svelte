@@ -4,6 +4,7 @@
 	import { api } from '../../../../convex/_generated/api';
 	import type { Id } from '../../../../convex/_generated/dataModel';
 	import { entryNo, fmtN } from '#lib/format.ts';
+	import { displayTitles, entityLabel } from '#lib/library/metadata.ts';
 	const result = useQuery(api.library.work, () => ({ id: page.params.id as Id<'works'> }));
 	let work = $derived(result.data);
 </script>
@@ -18,13 +19,21 @@
 	<div class="mast measure">
 		<div class="kicker"><a href="/listings">Library</a> / {work.kind === 'series' ? 'Series' : work.kind === 'episode' ? 'Episode' : 'Film'}</div>
 		<h1>{work.title}</h1>
+		{#if work.metadata}{@const names = displayTitles(work.metadata)}{#if names.localized}<p class="sub">{names.localized}</p>{/if}{:else}<p class="small dim">Unverified identity</p>{/if}
 	</div>
 	<div class="row">
 		<div class="measure">
 			{#if work.kind === 'episode' && work.seriesId}<p><a href="/library/{work.seriesId}">View series</a> · Season {work.seasonNumber}, episode {work.episodeNumber}</p>{/if}
 			<dl class="facts">
 				<dt>Learnsubs</dt><dd>{work.entryCount} {work.entryCount === 1 ? 'version' : 'versions'} · {work.languages.map((lang) => lang.toUpperCase()).join(', ')}</dd>
+				{#if work.metadata}
+					{#if work.metadata.years.length}<dt>Year</dt><dd>{work.metadata.years.join(', ')}</dd>{/if}
+					{#if work.metadata.countries.length}<dt>Origin</dt><dd>{work.metadata.countries.map(c => entityLabel(c)).join(', ')}</dd>{/if}
+					{#if work.metadata.genres.length}<dt>Genres</dt><dd>{work.metadata.genres.map(c => entityLabel(c)).join(', ')}</dd>{/if}
+					{#if work.metadata.animated}<dt>Format</dt><dd>Animation</dd>{/if}
+				{/if}
 			</dl>
+			{#if work.metadata}<p>{work.metadata.descriptions.find(d => d.language === 'en')?.text ?? work.metadata.descriptions[0]?.text ?? ''}</p>{#if work.metadata.qid}<a class="small" href={`https://www.wikidata.org/wiki/${work.metadata.qid}`} target="_blank" rel="noopener">Metadata from Wikidata</a>{/if}{/if}
 		</div>
 	</div>
 	{#if work.kind === 'series'}

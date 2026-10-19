@@ -9,11 +9,15 @@ let directory: string, base: string, server: ViteDevServer;
 let pageErrors: string[];
 const film = { id: 'film-1', kind: 'movie', title: 'Moon', entryCount: 2, languages: ['fr', 'ja'], href: '/library/film-1' };
 const legacy = { id: 'legacy-1', kind: 'unresolved', title: 'Legacy title', entryCount: 1, languages: ['ja'], href: '/entry/99' };
+const genre = { id: 'Q130232', labels: [{ language: 'en', text: 'Drama' }] };
+const metadata = { qid: 'Q155653', kind: 'movie', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true }, { language: 'en', text: 'Spirited Away' }], aliases: [], descriptions: [{ language: 'en', text: '2001 animated film' }], years: [2001], genres: [genre], countries: [{ id: 'Q17', labels: [{ language: 'en', text: 'Japan' }] }], creators: [], runtimes: [], animated: true, fetchedAt: 1 };
+const nativeFilm = { ...film, id: 'film-native', title: '千と千尋の神隠し', metadata, href: '/library/film-native', entries: [], seasons: [] };
+const adminEntry = { _id: 'entry-admin', no: 99, title: 'Spirited Away', year: 2001, lang: 'ja', edition: 'DVD' };
 const edition = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', edition: 'Blu-ray', minutes: 25, lang: 'ja', srcCues: 100, enCues: 102, words: 1200, workId: 'episode-1', search: 'Voyagers Blu-ray' };
 const episode = { id: 'episode-1', kind: 'episode', title: 'Voyagers', entryCount: 2, languages: ['fr', 'ja'], href: '/library/episode-1', seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1, entries: [edition, { ...edition, _id: 'entry-2', no: 43, edition: 'DVD', lang: 'fr', minutes: 24, words: 900 }], seasons: [] };
 const special = { ...episode, id: 'special-1', seasonNumber: 0, entryCount: 1, languages: ['ja'], href: '/library/special-1', entries: [edition] };
 const series = { id: 'series-1', kind: 'series', title: 'Voyagers', entryCount: 3, languages: ['fr', 'ja'], href: '/library/series-1', entries: [], seasons: [{ seasonNumber: 0, episodes: [special] }, { seasonNumber: 1, episodes: [episode] }] };
-const fixtures = { facets: { kinds: ['movie', 'series', 'episode', 'unresolved'], languages: ['fr', 'ja'] }, first: { items: [film, legacy], nextCursor: 'film-1' }, second: { items: [{ ...film, id: 'film-2', title: 'Moon: second page', href: '/library/film-2' }], nextCursor: null }, works: { 'series-1': series, 'episode-1': episode } };
+const fixtures = { facets: { kinds: ['movie', 'series', 'episode', 'unresolved'], languages: ['fr', 'ja'], genres: [genre] }, first: { items: [film, legacy], nextCursor: 'film-1' }, second: { items: [{ ...film, id: 'film-2', title: 'Moon: second page', href: '/library/film-2' }], nextCursor: null }, works: { 'series-1': series, 'episode-1': episode, 'film-native': nativeFilm }, nativeFilm, adminEntry, metadata };
 test.beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), 'learnsubs-library-ui-'));
 	writeFileSync(join(directory, 'tsconfig.json'), '{}');
@@ -22,14 +26,21 @@ test.beforeAll(async () => {
 	writeFileSync(router, `export const page = $state({url:new URL(location.href),params:{id:location.pathname.split('/').at(-1)}});
 const sync = () => {page.url=new URL(location.href);page.params={id:location.pathname.split('/').at(-1)};};
 addEventListener('popstate',sync); export async function goto(href){history.pushState({},'',href);sync();}`);
-	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; window.queries=[];mount(location.pathname.startsWith('/listings')?Browse:Work,{target:document.querySelector('#app')});`);
+	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; import Admin from '/src/lib/library/LibraryAdmin.svelte'; window.queries=[];mount(location.pathname.startsWith('/listings')?Browse:location.pathname==='/admin-test'?Admin:Work,{target:document.querySelector('#app'),props:{key:'admin-key'}});`);
 	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 const fixtures=${JSON.stringify(fixtures)};
 export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(reference),a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a});
  if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
- if(name==='library:browse')return a.q==='nothing'?{items:[],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
+ if(name==='library:browse')return a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
  if(name==='library:work')return fixtures.works[a.id]??null;
+ if(a==='skip')return undefined;
+ if(name==='library:unresolved')return {items:[{...fixtures.adminEntry,id:fixtures.adminEntry._id}],nextCursor:null};
+ if(name==='library:entryIdentity')return {title:'Spirited Away',kind:'movie',rootId:'legacy-root'};
+ if(name==='identity:suggest')return [];
+ if(name==='identity:playable')return null;
+ if(name==='metadata:result')return {status:'done',candidates:[fixtures.metadata]};
  throw new Error('Unexpected query '+name);},isLoading:false,error:undefined});
+export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=getFunctionName(reference);window.mutations??=[];window.mutations.push({name,args});if(name==='metadata:request')return 'lookup';if(name==='library:applyIdentity')return {};throw new Error('Unexpected mutation '+name);}});
 `);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: join(directory, 'tsconfig.json'),
 		cacheDir: join(directory, 'vite'), plugins: [svelte({ configFile: false })],
@@ -42,15 +53,39 @@ test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive
 test.beforeEach(async ({ page }) => {
 	pageErrors = [];
 	page.on('pageerror', error => pageErrors.push(error.message));
-	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
+	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$|\/admin-test$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
 });
 test.afterEach(() => { expect(pageErrors).toEqual([]); });
+
+test('shows native and localized metadata and preserves the genre filter in its URL', async ({ page }) => {
+	await page.goto(`${base}listings?genre=Q130232`);
+	await expect(page.getByRole('combobox', { name: 'Genre', exact: true })).toHaveValue('Q130232');
+	const link = page.getByRole('link', { name: '千と千尋の神隠し', exact: true });
+	await expect(page.getByRole('row').filter({ has: link })).toContainText('Spirited Away · 2001 · Japan · Animation');
+	await page.getByRole('button', { name: 'Apply filters' }).click();
+	await expect(page).toHaveURL(`${base}listings?genre=Q130232`);
+	await link.click();
+	await expect(page.getByRole('heading', { name: '千と千尋の神隠し', exact: true })).toBeVisible();
+	await expect(page.getByText('Spirited Away', { exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Metadata from Wikidata' })).toHaveAttribute('href', 'https://www.wikidata.org/wiki/Q155653');
+});
+
+for (const enrich of [true, false]) test(`admin explicitly ${enrich ? 'enriches the existing identity' : 'relinks only the entry'}`, async ({ page }) => {
+	await page.goto(`${base}admin-test`);
+	await page.getByRole('button', { name: 'Identify', exact: true }).click();
+	const button = page.getByRole('button', { name: enrich ? 'Attach metadata to this identity' : 'Link this entry', exact: true });
+	await expect(button).toBeEnabled();
+	await button.click();
+	await expect(page.getByRole('status')).toContainText('千と千尋の神隠し');
+	expect(await page.evaluate(() => (window as any).mutations.find((m: any) => m.name === 'library:applyIdentity').args)).toMatchObject({ key: 'admin-key', entryId: 'entry-admin', draft: { qid: 'Q155653', kind: 'movie' }, enrich });
+});
 
 test('restores browse filters from the URL, keeps them through pagination, and links legacy entries', async ({ page }, testInfo) => {
 	const query = 'q=Moon&kind=movie&lang=ja';
 	await page.goto(`${base}listings?${query}`);
 	await expect(page.getByRole('searchbox', { name: 'Search the archive' })).toHaveValue('Moon');
-	await expect(page.getByRole('combobox', { name: 'Kind', exact: true })).toHaveValue('movie');
+	await expect(page.getByRole('combobox', { name: 'Genre', exact: true })).toHaveValue('');
+	await expect(page.getByRole('combobox', { name: 'Kind', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('combobox', { name: 'Learnsub language' })).toHaveValue('ja');
 	expect(await page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args)).toEqual({q:'Moon',kind:'movie',lang:'ja',limit:24});
 	await expect(page.getByRole('link', { name: 'Moon', exact: true })).toHaveCount(1);

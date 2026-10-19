@@ -5,6 +5,7 @@
 	import { api } from '../../../convex/_generated/api';
 	import { fmtN } from '#lib/format.ts';
 	import { browseArgs, pageHref } from '#lib/library/library.ts';
+	import { displayTitles, entityLabel } from '#lib/library/metadata.ts';
 
 	const totals = useQuery(api.entries.totals, {});
 	const facets = useQuery(api.library.facets, {});
@@ -30,8 +31,8 @@
 	<form role="search" onsubmit={filter}>
 		<div class="search"><input name="q" type="search" value={args.q ?? ''} placeholder="Search by title…" autocomplete="off" maxlength="200" aria-label="Search the archive" /><button class="btn small" type="submit">Search</button></div>
 		<div class="filters">
-			<label>Kind<select name="kind" value={args.kind ?? ''}><option value="">All titles</option>{#each facets.data?.kinds ?? [] as kind}<option value={kind}>{labels[kind]}</option>{/each}</select></label>
 			<label>Learnsub language<select name="lang" value={args.lang ?? ''}><option value="">All languages</option>{#each facets.data?.languages ?? [] as lang}<option value={lang}>{languages[lang] ?? lang.toUpperCase()}</option>{/each}</select></label>
+			<label>Genre<select name="genre" value={args.genre ?? ''}><option value="">All genres</option>{#each facets.data?.genres ?? [] as genre}<option value={genre.id}>{entityLabel(genre)}</option>{/each}</select></label>
 		</div>
 		<div class="actions"><button class="btn small" type="submit">Apply filters</button><a class="small" href="/listings">Clear filters</a></div>
 	</form>
@@ -47,7 +48,10 @@
 		<div class="tablewrap"><table class="list">
 			<thead><tr><th>Title</th><th>Kind</th><th>Languages</th><th class="num">Versions</th></tr></thead>
 			<tbody>{#each results.data.items as item (item.id)}<tr>
-				<td><a href={item.href}>{item.title}</a></td>
+				<td><a href={item.href}>{item.title}</a>
+					{#if item.metadata}{@const names = displayTitles(item.metadata)}<div class="small dim">{names.localized ?? ''}{item.metadata.years.length ? ` · ${item.metadata.years[0]}` : ''}{item.metadata.countries.length ? ` · ${item.metadata.countries.map(c => entityLabel(c)).join(', ')}` : ''}{item.metadata.animated ? ' · Animation' : ''}</div>
+					{:else}<div class="small dim">Unverified identity</div>{/if}
+				</td>
 				<td class="dim">{labels[item.kind]}</td>
 				<td>{item.languages.map((lang) => languages[lang] ?? lang.toUpperCase()).join(', ')}</td><td class="num">{item.entryCount}</td>
 			</tr>{/each}</tbody>

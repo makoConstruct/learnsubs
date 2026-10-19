@@ -38,7 +38,7 @@ describe('simple archive library', () => {
 		expect(second.nextCursor).toBeNull();
 		expect((await t.query(api.library.browse, { q: 'archive', kind: 'movie', lang: 'ja' })).items.map(i => i.id)).toEqual([workId]);
 		expect((await t.query(api.library.browse, { lang: 'fr' })).items).toEqual([]);
-		expect(await t.query(api.library.facets, {})).toEqual({ kinds: ['movie', 'unresolved'], languages: ['ja'] });
+		expect(await t.query(api.library.facets, {})).toEqual({ kinds: ['movie', 'unresolved'], languages: ['ja'], genres: [] });
 	});
 	it('keeps admin correction authenticated and preserves entry numbers and editions', async () => {
 		const t = convexTest(schema, modules);
@@ -48,7 +48,7 @@ describe('simple archive library', () => {
 		await expect(t.query(api.library.unresolved, { key: 'wrong' })).rejects.toThrow();
 		await t.mutation(api.library.linkEntry, { key: 'admin', entryId: a, workId });
 		await t.mutation(api.library.linkEntry, { key: 'admin', entryId: b, workId });
-		expect((await t.query(api.library.unresolved, { key: 'admin' })).items).toEqual([]);
+		expect((await t.query(api.library.unresolved, { key: 'admin' })).items.map(e => e.no)).toEqual([1, 2]);
 		expect((await t.query(api.library.work, { id: workId }))?.entries).toHaveLength(2);
 		expect(await t.query(api.entries.byNo, { no: 1 })).toMatchObject({ _id: a, title: 'Corrected title', edition: 'Blu-ray' });
 	});
@@ -56,8 +56,9 @@ describe('simple archive library', () => {
 		const t = convexTest(schema, modules);
 		const args = { kind: 'series' as const, title: 'Show', seasonNumber: 1, episodeNumber: 2 };
 		const main = await t.mutation(api.identity.confirm, args);
-		const special = await t.mutation(api.identity.confirm, { ...args, seasonNumber: 0 });
-		const otherSeason = await t.mutation(api.identity.confirm, { ...args, seasonNumber: 2 });
+		const rootId = (await t.run(ctx => ctx.db.get(main.workId)))!.seriesId;
+		const special = await t.mutation(api.identity.confirm, { ...args, existingId: rootId, seasonNumber: 0 });
+		const otherSeason = await t.mutation(api.identity.confirm, { ...args, existingId: rootId, seasonNumber: 2 });
 		const one = await entry(t, 1, main.workId); await entry(t, 2, main.workId);
 		await entry(t, 3, special.workId); await entry(t, 4, otherSeason.workId);
 		const series = (await t.query(api.library.browse, { kind: 'series' })).items;

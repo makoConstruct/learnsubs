@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withMedia } from '#lib/library/metadata.ts';
 	// A job, live: its stages and log as the pipeline reports them, then the result.
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
@@ -179,7 +180,7 @@
 	function saveTimings() {
 		if (!timings || !j) return;
 		const data = { ...withTexts(timings, [...subs, ...transcript].map(s => s.cues)), ...(timings.audioTrack === undefined && j.audioTrack !== undefined && { audioTrack: j.audioTrack }) };
-		const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+		const url = URL.createObjectURL(new Blob([JSON.stringify(withMedia(data, entry.data?.media ?? j?.media), null, 2)], { type: 'application/json' }));
 		save(url, `${baseName(j.fileName)}.timings.json`).finally(() => URL.revokeObjectURL(url));
 	}
 	const stamp = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, openAsBlob, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { probeMedia } from './probe';
+import { probeMedia, videoDuration } from './probe';
 import { audioTracks } from '../extract/audio';
 
 let dir: string;
@@ -22,6 +22,7 @@ it('probes the selected audio stream independently from video and other audio', 
 	expect(tracks[0].seconds).toBeCloseTo(2, 1);
 	expect(tracks[1].seconds).toBeCloseTo(4, 1);
 	const p = await probeMedia(file, tracks[1].number);
+	expect(await videoDuration(file)).toBeCloseTo(5, 1);
 	expect(p.video.end).toBeCloseTo(5, 1);
 	expect(p.audio.end).toBeCloseTo(4, 1);
 	expect(p.audio.language).toBe('ja');

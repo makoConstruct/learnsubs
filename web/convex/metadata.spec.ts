@@ -1,0 +1,92 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { convexTest } from 'convex-test';
+import schema from './schema';
+import { api, internal } from './_generated/api';
+const modules = { './_generated/server.js': () => import('./_generated/server'), './metadata.ts': () => import('./metadata'), './metadataBroker.ts': () => import('./metadataBroker') };
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it('coalesces requests, serializes upstream work and reuses successful caches', async () => {
+	const t = convexTest(schema, modules);
+	const args = { key: 'search:ja:film', params: { action: 'wbsearchentities', search: 'film', language: 'ja', limit: '10', type: 'item' }, ttl: 86400000 };
+	const one = await t.mutation(internal.metadataBroker.enqueue, args);
+	expect(await t.mutation(internal.metadataBroker.enqueue, args)).toBe(one);
+	const two = await t.mutation(internal.metadataBroker.enqueue, { ...args, key: 'search:fr:film' });
+	const first = await t.mutation(internal.metadataBroker.claim, {});
+	expect(first?.request._id).toBe(one);
+	expect(await t.mutation(internal.metadataBroker.claim, {})).toBeNull();
+	await t.mutation(internal.metadataBroker.finish, { id: one!, token: first!.token, data: { search: [{ id: 'Q1' }] } });
+	expect(await t.mutation(internal.metadataBroker.claim, {})).toBeNull();
+	vi.setSystemTime(Date.now() + 1001);
+	expect((await t.mutation(internal.metadataBroker.claim, {}))?.request._id).toBe(two);
+	expect(await t.mutation(internal.metadataBroker.enqueue, args)).toBe(one);
+	expect((await t.query(internal.metadataBroker.read, { id: one! }))?.data).toEqual({ search: [{ id: 'Q1' }] });
+});
+it('shares Retry-After cooldown and never caches errors as empty searches', async () => {
+	const t = convexTest(schema, modules);
+	const id = await t.mutation(internal.metadataBroker.enqueue, { key: 'test', params: { action: 'wbsearchentities' }, ttl: 10000 });
+	const first = await t.mutation(internal.metadataBroker.claim, {});
+	await t.mutation(internal.metadataBroker.finish, { id: id!, token: first!.token, error: 'Rate limited', retryMs: 60000 });
+	expect((await t.query(internal.metadataBroker.read, { id: id! }))?.status).toBe('pending');
+	vi.setSystemTime(Date.now() + 59000);
+	expect(await t.mutation(internal.metadataBroker.claim, {})).toBeNull();
+	vi.setSystemTime(Date.now() + 1001);
+	const next = await t.mutation(internal.metadataBroker.claim, {});
+	expect(next?.request._id).toBe(id);
+	await t.mutation(internal.metadataBroker.finish, { id: id!, token: next!.token, error: 'Forbidden' });
+	expect(await t.query(internal.metadataBroker.read, { id: id! })).toMatchObject({ status: 'failed', error: 'Forbidden' });
+});
+it('bounds pending work and recovers a lost worker without accepting its late result', async () => {
+	const t = convexTest(schema, modules);
+	for (let i = 0; i < 25; i++) await t.mutation(internal.metadataBroker.enqueue, { key: `q${i}`, params: { action: 'wbgetentities' }, ttl: 10000 });
+	expect(await t.mutation(internal.metadataBroker.enqueue, { key: 'overflow', params: { action: 'wbgetentities' }, ttl: 10000 })).toBeNull();
+	const first = await t.mutation(internal.metadataBroker.claim, {});
+	vi.setSystemTime(Date.now() + 31000);
+	const next = await t.mutation(internal.metadataBroker.claim, {});
+	expect(next).not.toBeNull();
+	await t.mutation(internal.metadataBroker.finish, { id: first!.request._id, token: first!.token, data: { stale: true } });
+	expect((await t.query(internal.metadataBroker.read, { id: first!.request._id }))?.data).toBeUndefined();
+});
+it('rejects invalid lookup languages and exposes queued state without creating works', async () => {
+	const t = convexTest(schema, modules);
+	await expect(t.mutation(api.metadata.request, { title: 'Film', language: 'bad|language', locale: 'en' })).rejects.toThrow();
+	const id = await t.mutation(api.metadata.request, { title: 'Film', language: 'ja', locale: 'en' });
+	expect(await t.query(api.metadata.result, { id })).toMatchObject({ status: 'pending', candidates: [] });
+	expect(await t.run(ctx => ctx.db.query('works').collect())).toHaveLength(0);
+});
+it('runs search and entity hydration through the broker and publishes only screen candidates', async () => {
+	const t = convexTest(schema, modules);
+	const claim = (value: unknown) => ({ rank: 'normal', mainsnak: { snaktype: 'value', datavalue: { value } } });
+	const requested: string[] = [];
+	vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+		expect(init.headers).toMatchObject({ 'User-Agent': expect.stringContaining('Learnsubs') });
+		const params = new URL(url).searchParams; requested.push(params.get('action')!);
+		if (params.get('action') === 'wbsearchentities') return new Response(JSON.stringify({ search: [{ id: 'Q1' }, { id: 'Q2' }] }));
+		const entities: Record<string, unknown> = {};
+		for (const id of params.get('ids')!.split('|')) entities[id] = id === 'Q1' ? { id, labels: { en: { language: 'en', value: 'Film' } }, claims: { P31: [claim({ id: 'Q11424' })] } } : id === 'Q2' ? { id, claims: { P31: [claim({ id: 'Q5' })] } } : { id, claims: {} };
+		return new Response(JSON.stringify({ entities }));
+	});
+	const id = await t.mutation(api.metadata.request, { title: 'Film', language: 'en', locale: 'en' });
+	for (let i = 0; i < 15; i++) { await vi.advanceTimersByTimeAsync(1500); await t.finishInProgressScheduledFunctions(); if ((await t.query(api.metadata.result, { id }))?.status === 'done') break; }
+	expect(await t.query(api.metadata.result, { id })).toMatchObject({ status: 'done', candidates: [{ qid: 'Q1', kind: 'movie' }] });
+	expect((await t.query(api.metadata.result, { id }))?.candidates).toHaveLength(1);
+	expect(requested).toEqual(['wbsearchentities', 'wbgetentities', 'wbgetentities']);
+	expect(await t.run(ctx => ctx.db.query('works').collect())).toHaveLength(0);
+});
+it('stops after two retries and expires empty successes sooner than positive searches', async () => {
+	const t = convexTest(schema, modules);
+	const id = await t.mutation(internal.metadataBroker.enqueue, { key: 'bad', params: {}, ttl: 86400000 });
+	for (let i = 0; i < 3; i++) {
+		const claimed = await t.mutation(internal.metadataBroker.claim, {});
+		await t.mutation(internal.metadataBroker.finish, { id: id!, token: claimed!.token, error: 'Temporary error', retryMs: 1000 });
+		vi.setSystemTime(Date.now() + 1001);
+	}
+	expect(await t.query(internal.metadataBroker.read, { id: id! })).toMatchObject({ status: 'failed', attempts: 3 });
+	expect(await t.mutation(internal.metadataBroker.claim, {})).toBeNull();
+	const empty = await t.mutation(internal.metadataBroker.enqueue, { key: 'empty', params: {}, ttl: 86400000 });
+	const claimed = await t.mutation(internal.metadataBroker.claim, {});
+	await t.mutation(internal.metadataBroker.finish, { id: empty!, token: claimed!.token, data: { search: [] } });
+	vi.setSystemTime(Date.now() + 900001);
+	await t.mutation(internal.metadataBroker.enqueue, { key: 'empty', params: {}, ttl: 86400000 });
+	expect((await t.query(internal.metadataBroker.read, { id: empty! }))?.status).toBe('pending');
+});

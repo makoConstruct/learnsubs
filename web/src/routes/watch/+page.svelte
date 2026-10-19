@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withMedia } from '#lib/library/metadata.ts';
 	import { onDestroy } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
@@ -253,7 +254,7 @@
 			? timings.subtitleOffsetSeconds : 0;
 		const data = { ...withTexts(timings, subs.map(s => s.cues)), ...(player ? player.subtitleTiming() :
 			{ ...(selectedAudio !== null && selectedAudio !== undefined && { audioTrack: selectedAudio }), subtitleOffsetSeconds: savedOffset }) };
-		const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+		const url = URL.createObjectURL(new Blob([JSON.stringify(withMedia(data, entry.data?.media ?? job.data?.media), null, 2)], { type: 'application/json' }));
 		try { await saveAs(url, `${baseName(picked.file?.name ?? 'learnsub')}.timings.json`, picked.handle); }
 		catch (err) { fail("Couldn't save the timings", err); }
 		finally { URL.revokeObjectURL(url); }

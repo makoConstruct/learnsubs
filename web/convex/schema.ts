@@ -1,11 +1,13 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { privateMediaFields } from './compatibilityModel';
+import { metadataValue, mediaValue } from './metadataModel';
 
 export const lang = v.union(v.literal('ja'), v.literal('fr'));
 export const workKind = v.union(v.literal('movie'), v.literal('series'), v.literal('episode'));
 export const workFields = {
 	kind: workKind, title: v.string(),
+	wikidataId: v.optional(v.string()), metadata: v.optional(metadataValue),
 	// Legacy provider fields remain readable during the transition to local identities.
 	provider: v.optional(v.literal('tmdb')), providerId: v.optional(v.number()),
 	titleSrc: v.optional(v.string()), aliases: v.optional(v.array(v.string())),
@@ -27,14 +29,26 @@ export const stage = v.object({
 
 export default defineSchema({
 	works: defineTable(workFields)
+		.index('by_wikidata', ['wikidataId'])
 		.index('by_provider', ['provider', 'kind', 'providerId'])
 		.index('by_kind', ['kind'])
 		.index('by_series', ['seriesId']),
-	// Retained for schema compatibility only; the application no longer uses a provider cache.
+	// Retired provider cache retained for schema compatibility.
 	metadataCache: defineTable({ path: v.string(), data: v.any(), expiresAt: v.number() }).index('by_path', ['path']),
+	metadataEntities: defineTable({ qid: v.string(), data: metadataValue }).index('by_qid', ['qid']),
+	metadataRequests: defineTable({ key: v.string(), params: v.record(v.string(), v.string()), ttl: v.number(),
+		status: v.union(v.literal('pending'), v.literal('running'), v.literal('done'), v.literal('failed')),
+		attempts: v.number(), expiresAt: v.number(), data: v.optional(v.any()), error: v.optional(v.string())
+	}).index('by_key', ['key']).index('by_status', ['status']).index('by_expiry', ['expiresAt']),
+	metadataBroker: defineTable({ nextAt: v.number(), leaseUntil: v.number(), token: v.number(), active: v.optional(v.id('metadataRequests')) }),
+	metadataLookups: defineTable({ key: v.string(), title: v.string(), languages: v.array(v.string()),
+		status: v.union(v.literal('pending'), v.literal('done'), v.literal('failed')),
+		candidates: v.array(v.string()), error: v.optional(v.string()), expiresAt: v.number()
+	}).index('by_key', ['key']).index('by_status', ['status']).index('by_expiry', ['expiresAt']),
 	// One learnsub: the word timings and influences for one edition of a film, with its subtitle text, sealed with
 	// a key only a copy of that file gives (src/lib/sealed.ts).
 	entries: defineTable({
+		media: v.optional(mediaValue),
 		workId: v.optional(v.id('works')),
 		no: v.number(), // the public entry number, "0417"
 		title: v.string(),
@@ -75,6 +89,7 @@ export default defineSchema({
 	// Making a new entry. The browser extracts and uploads the audio and subtitles, the pipeline on
 	// Modal does the rest and reports progress to the /pipeline HTTP endpoint.
 	jobs: defineTable({
+		media: v.optional(mediaValue),
 		formatVersion: v.optional(v.number()),
 		generateGloss: v.optional(v.boolean()),
 		workId: v.optional(v.id('works')),

@@ -2,6 +2,8 @@ import { action, internalAction, internalMutation, internalQuery, mutation, quer
 import { internal } from './_generated/api';
 import { ConvexError, v, type Infer } from 'convex/values';
 import { lang, stage } from './schema';
+import { draftValue } from './metadataModel';
+import { resolveIdentity, identitySnapshot, identityTitle } from './identity';
 import { r2 } from './r2';
 import { wrapKey } from '../src/lib/media/key-envelope';
 import { verifyOriginalKey } from './compatibility';
@@ -32,12 +34,13 @@ export const create = mutation({
 		year: v.optional(v.number()),
 		minutes: v.number(),
 		workId: v.optional(v.id('works')),
+		identity: v.optional(draftValue),
 		generateGloss: v.optional(v.boolean()),
 		formatVersion: v.optional(v.union(v.literal(1), v.literal(2))),
 		audioTrack: v.optional(v.number()), // original container track, before audio extraction
 		key: v.string() // fileKey of the video, to seal the learnsub with
 	},
-	handler: async (ctx, { key, ...a }) => {
+	handler: async (ctx, { key, identity, ...a }) => {
 		const formatVersion = a.formatVersion ?? 1;
 		if (formatVersion < ((await getSettings(ctx.db)).minimumClientVersion ?? 1))
 			throw new ConvexError('Reload this page to use the current learnsub format.');
@@ -46,12 +49,19 @@ export const create = mutation({
 		if (a.audioTrack === undefined || !Number.isSafeInteger(a.audioTrack) || a.audioTrack < 0)
 			throw new ConvexError('Reload this page and select an audio track before making a learnsub.');
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
+		if (identity) {
+			if (a.workId) throw new ConvexError('Supply one identity selection.');
+			const selected = await resolveIdentity(ctx, identity);
+			a.workId = selected.workId; a.title = selected.title;
+		}
 		if (a.workId) {
 			const work = await ctx.db.get(a.workId);
 			if (!work || work.kind === 'series') throw new ConvexError('Choose an existing film or episode.');
-			a.title = work.title; a.year = work.year;
+			const parent = work.seriesId ? await ctx.db.get(work.seriesId) : null;
+			a.title = identityTitle(work, parent); a.year = work.year;
 		}
-		const jobId = await ctx.db.insert('jobs', { ...a, formatVersion, status: 'uploading', stages: STAGES, inputs: [] });
+		const media = a.workId ? await identitySnapshot(ctx.db, a.workId) : undefined;
+		const jobId = await ctx.db.insert('jobs', { ...a, ...(media ? { media } : {}), formatVersion, status: 'uploading', stages: STAGES, inputs: [] });
 		await ctx.db.insert('jobKeys', { jobId, key });
 		await ctx.scheduler.runAfter(UPLOAD_LIFETIME, internal.jobs.expireUpload, { jobId });
 		return jobId;
@@ -384,10 +394,11 @@ async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Infer<
 	if (counter) await ctx.db.patch(counter._id, { value: no });
 	else await ctx.db.insert('counters', { name: 'entry_no', value: no });
 	const work = job.workId ? await ctx.db.get(job.workId) : null;
-	const title = work?.title ?? job.title, titleSrc = work?.titleSrc ?? e.titleSrc, year = work?.year ?? job.year;
+	const parent = work?.seriesId ? await ctx.db.get(work.seriesId) : null;
+	const title = work ? identityTitle(work, parent) : job.title, titleSrc = work?.titleSrc ?? e.titleSrc, year = work?.year ?? job.year;
 	const search = [work?.search, title, titleSrc, year, e.edition].filter(Boolean).join(' ');
 	const entryId = await ctx.db.insert('entries', {
-		...e, no, title, titleSrc, year, workId: job.workId, lang: job.lang, minutes: job.minutes, timingsKey, formatVersion, sealed: true, audioTrack: job.audioTrack, generated: job.generated, search
+		...e, no, title, titleSrc, year, workId: job.workId, media: job.media, lang: job.lang, minutes: job.minutes, timingsKey, formatVersion, sealed: true, audioTrack: job.audioTrack, generated: job.generated, search
 	});
 	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId });
 	return entryId;

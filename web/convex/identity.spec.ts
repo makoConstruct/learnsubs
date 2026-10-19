@@ -12,14 +12,15 @@ describe('user-confirmed library identity', () => {
 	it('creates and reuses a film without credentials or network access', async () => {
 		const t = convexTest(schema, modules);
 		const first = await t.mutation(api.identity.confirm, { kind: 'movie', title: '  My   Film  ' });
-		const second = await t.mutation(api.identity.confirm, { kind: 'movie', title: 'my film' });
+		const second = await t.mutation(api.identity.confirm, { kind: 'movie', title: 'my film', existingId: first.workId });
 		expect(first).toEqual({ workId: second.workId, title: 'My Film' });
 		expect(await t.run(ctx => ctx.db.query('works').collect())).toMatchObject([{ kind: 'movie', title: 'My Film' }]);
 	});
 	it('stores series, season and episode separately and does not conflate films, seasons or episodes', async () => {
 		const t = convexTest(schema, modules);
-		const args = { kind: 'series' as const, title: '天幕のジャードゥーガル', seasonNumber: 1, episodeNumber: 2 };
+		const args: { kind: 'series'; title: string; seasonNumber: number; episodeNumber: number; existingId?: import('./_generated/dataModel').Id<'works'> } = { kind: 'series', title: '天幕のジャードゥーガル', seasonNumber: 1, episodeNumber: 2 };
 		const first = await t.mutation(api.identity.confirm, args);
+		args.existingId = (await t.run(ctx => ctx.db.get(first.workId)))!.seriesId;
 		expect(await t.mutation(api.identity.confirm, args)).toEqual(first);
 		const otherSeason = await t.mutation(api.identity.confirm, { ...args, seasonNumber: 2 });
 		const otherEpisode = await t.mutation(api.identity.confirm, { ...args, episodeNumber: 3 });
@@ -64,7 +65,7 @@ describe('user-confirmed library identity', () => {
 			const seriesId = await ctx.db.insert('works', legacy('series', 20, 'Show'));
 			return [seriesId, await ctx.db.insert('works', { ...legacy('episode', 21, 'Old episode title'), seriesId, seasonNumber: 1, episodeNumber: 2 })];
 		});
-		expect(await t.mutation(api.identity.confirm, { kind: 'series', title: 'Show', seasonNumber: 1, episodeNumber: 2 })).toMatchObject({ workId: episodeId });
+		expect(await t.mutation(api.identity.confirm, { kind: 'series', title: 'Show', seasonNumber: 1, episodeNumber: 2, existingId: seriesId })).toMatchObject({ workId: episodeId });
 		expect(await t.query(api.identity.suggest, { title: 'show', kind: 'series' })).toEqual([{ id: seriesId, title: 'Show', kind: 'series' }]);
 		expect(await t.run(ctx => ctx.db.query('works').collect())).toHaveLength(2);
 	});
@@ -78,7 +79,8 @@ describe('user-confirmed library identity', () => {
 			{ id: one, title: 'Same', kind: 'movie', examples: [{ no: 1, edition: 'Edition 1' }] },
 			{ id: two, title: 'Same', kind: 'movie', examples: [{ no: 2, edition: 'Edition 2' }] }
 		]);
-		await expect(t.mutation(api.identity.confirm, { kind: 'movie', title: 'Same' })).rejects.toThrow(/choose/i);
+		const separate = await t.mutation(api.identity.confirm, { kind: 'movie', title: 'Same' });
+		expect([one, two]).not.toContain(separate.workId);
 		expect(await t.mutation(api.identity.confirm, { kind: 'movie', title: 'Same', existingId: two })).toMatchObject({ workId: two });
 		await expect(t.mutation(api.identity.confirm, { kind: 'movie', title: 'Different', existingId: one })).rejects.toThrow();
 		await expect(t.mutation(api.identity.confirm, { kind: 'series', title: 'Same', seasonNumber: 1, episodeNumber: 1, existingId: one })).rejects.toThrow();
