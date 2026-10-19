@@ -17,7 +17,7 @@ import httpx
 import numpy as np
 import pysubs2
 
-from .extract import WORK, load_config, section_lang
+from .extract import WORK, load_config, section_lang, source, sub_file
 from .text import clean_en, load_cues, spoken_en
 
 URL = "https://openrouter.ai/api/v1/audio/transcriptions"
@@ -25,6 +25,8 @@ MODEL = "openai/whisper-large-v3-turbo"
 MAX_CHUNK_S = 25.0
 MAX_CUE_S = 7.0  # longer Whisper segments are split into sentences
 SNAP = 3  # letters; how far an EN cue boundary inside a Whisper segment may move to punctuation
+SPEECH_FILTER_VERSION = 1
+SPEECH_TOLERANCE_S = 0.15  # tolerate small ASR/VAD boundary disagreements, not silent gaps
 
 
 def api_key():
@@ -53,22 +55,32 @@ def chunks_from_cues(cues, total_s):
     return out
 
 
-def speech_chunks(wav: Path, total_s, pad=0.4, merge_gap=2.0):
-    """Chunks around the speech Silero VAD finds, for when there are no cues to cut between. Only speech
-    is sent: over music and kitchen noise Whisper hallucinates ("Merci." every few seconds in French).
-    Nearby speech is merged up to MAX_CHUNK_S; longer speech is cut at its quietest 0.1 s."""
+def detect_speech(wav: Path):
     import torch
     from silero_vad import get_speech_timestamps, load_silero_vad
     pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", str(wav), "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
                          check=True, capture_output=True).stdout
     x = np.frombuffer(pcm, np.int16).astype(np.float32) / 32768
     speech = get_speech_timestamps(torch.from_numpy(x), load_silero_vad(), sampling_rate=16000, return_seconds=True)
+    return x, speech
+
+
+def speech_chunks(wav: Path, total_s, pad=0.4, merge_gap=2.0, *, cues=()):
+    """Return padded transcription chunks and unpadded speech regions from Silero VAD.
+
+    Nearby speech is merged up to MAX_CHUNK_S; longer speech is cut at its quietest 0.1 s.
+    Provided dialogue cues rescue quiet speech that VAD misses. Retain unpadded regions
+    to reject hallucinations in padding and gaps inside merged chunks."""
+    x, speech = detect_speech(wav)
     rms = np.sqrt((x[:len(x) // 1600 * 1600].reshape(-1, 1600) ** 2).mean(1))  # per 0.1 s
     merged = []
-    for t in speech:
+    for t in sorted([*speech, *cue_support(cues)], key=lambda t: t["start"]):
         a, b = max(0.0, t["start"] - pad), min(total_s, t["end"] + pad)
-        if merged and a - merged[-1][1] < merge_gap and b - merged[-1][0] <= MAX_CHUNK_S:
-            merged[-1][1] = b
+        if b <= a:
+            continue
+        if merged and (a <= merged[-1][1]
+                       or a - merged[-1][1] < merge_gap and b - merged[-1][0] <= MAX_CHUNK_S):
+            merged[-1][1] = max(b, merged[-1][1])
         else:
             merged.append([max(a, merged[-1][1]) if merged else a, b])
     out = []
@@ -79,9 +91,38 @@ def speech_chunks(wav: Path, total_s, pad=0.4, merge_gap=2.0):
             out.append((a, cut))
             a = cut
         out.append((a, b))
-    print(f"  VAD: {len(speech)} speech regions, {sum(b - a for a, b in out):.0f} of {total_s:.0f} s sent to Whisper",
+    print(f"  VAD: {len(speech)} speech regions; with dialogue hints, {sum(b - a for a, b in out):.0f} of {total_s:.0f} s sent to Whisper",
           flush=True)
-    return out
+    return out, speech
+
+
+def cue_support(cues):
+    return [{"start": c.start / 1000, "end": c.end / 1000} for c in cues if spoken_en(c.text)]
+
+
+def has_speech(start, end, speech, tolerance=SPEECH_TOLERANCE_S):
+    return end > start and any(min(end, s["end"] + tolerance)
+                               > max(start, s["start"] - tolerance) for s in speech)
+
+
+def supported(start, end, speech, subtitles):
+    # Subtitle hints corroborate their own interval, not surrounding silence.
+    return has_speech(start, end, speech) or has_speech(start, end, subtitles, tolerance=0)
+
+
+def filter_silence(res, speech, subtitles=()):
+    """Reject ASR segments supported by neither audio nor provided dialogue timing."""
+    original_segments = res.get("raw_segments", res["segments"])
+    original_words = res.get("raw_words", res["words"])
+    kept, removed = [], []
+    for segment in original_segments:
+        (kept if supported(segment["start"], segment["end"], speech, subtitles) else removed).append(segment)
+    words = [w for w in original_words
+             if any(s["start"] <= (w["start"] + w["end"]) / 2 <= s["end"] for s in kept)]
+    print(f"  Speech check: rejected {len(removed)} unsupported Whisper segments", flush=True)
+    return {**res, "segments": kept, "words": words, "speech": speech,
+            "subtitle_support": list(subtitles), "raw_segments": original_segments, "raw_words": original_words,
+            "filtered_segments": removed, "speech_filter_version": SPEECH_FILTER_VERSION}
 
 
 def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
@@ -98,16 +139,33 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
 
 
 def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None):
-    """chunk_cues: cut the audio in the gaps between these cues (default: the src subtitles); [] sends only speech."""
+    """Transcribe speech and provided dialogue windows; never use cue hints to admit the whole file."""
     out = d / "whisper.json"
-    if out.exists():
-        return json.loads(out.read_text())
+    # Only explicitly supplied, independent cues may corroborate ASR. src.srt may
+    # itself have been generated from this transcript and must not validate itself.
+    cues = chunk_cues if chunk_cues is not None else []
+    subtitles = cue_support(cues)
+    cached = json.loads(out.read_text()) if out.exists() else None
+    if cached is not None and cached.get("speech_filter_version") == SPEECH_FILTER_VERSION:
+        if cached.get("subtitle_support") == subtitles:
+            return cached
+        res = filter_silence(cached, cached["speech"], subtitles)
+        out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
+        return res
     wav = d / "src_full.wav"  # Whisper copes with music; keeps it independent of the separator
-    cues = chunk_cues if chunk_cues is not None else load_cues(d / "src.srt", lang.clean)
     total = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
-                                  str(wav)], capture_output=True, text=True).stdout)
+                                  str(wav)], capture_output=True, text=True, check=True).stdout)
+    chunks, speech = speech_chunks(wav, total, cues=cues)
+    if cached is not None:
+        # Validate older cached results without making another paid transcription request.
+        res = filter_silence(cached, speech, subtitles)
+        out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
+        return res
+    if cues:
+        boundaries = chunks_from_cues(cues, total)
+        chunks = [(max(a, c), min(b, e)) for a, b in chunks for c, e in boundaries
+                  if supported(max(a, c), min(b, e), speech, subtitles)]
     res = {"segments": [], "words": [], "cost": 0.0, "audio": wav.name}
-    chunks = chunks_from_cues(cues, total) if cues else speech_chunks(wav, total)
     with httpx.Client(timeout=120) as client:
         for k, (a, b) in enumerate(chunks):
             if k % 50 == 0 and len(chunks) > 50:
@@ -115,9 +173,10 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None):
             j = transcribe_clip(client, wav, a, b, lang, prompt)
             res["cost"] += j.get("usage", {}).get("cost", 0) or 0
             for s in j.get("segments", []):
-                res["segments"].append({"start": a + s["start"], "end": a + s["end"], "text": s["text"]})
+                res["segments"].append({**s, "start": a + s["start"], "end": a + s["end"]})
             for w in j.get("words", []):
                 res["words"].append({"word": w["word"], "start": a + w["start"], "end": a + w["end"]})
+    res = filter_silence(res, speech, subtitles)
     out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
     return res
 
@@ -213,8 +272,8 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=()):
 def whisper_srt(d: Path, lang, prompt=None):
     """src.srt from Whisper, for sources without subtitles in the spoken language.
 
-    Chunks are cut in the EN cue gaps, or around detected speech when there are no EN subtitles either, and
-    cues are cut at the EN cue boundaries."""
+    Detected speech and provided dialogue windows are transcribed. EN cues also provide
+    chunk and cue boundary hints, but their presence never bypasses speech detection."""
     en = d / "en.srt"
     en_cues = load_cues(en, clean_en) if en.exists() else []
     res = transcribe_section(d, lang, en_cues, prompt)
@@ -224,6 +283,8 @@ def whisper_srt(d: Path, lang, prompt=None):
         if not seg["text"].strip() or lang.hallucinations.search(seg["text"]):
             continue
         for a, b, text in sentence_cues(seg, res["words"], cuts=cuts):
+            if not supported(a, b, res["speech"], res["subtitle_support"]):
+                continue
             subs.append(pysubs2.SSAEvent(start=int(a * 1000), end=int(b * 1000), text=text))
     subs.save(str(d / "src.srt"))
     print(f"  src.srt from Whisper: {len(subs)} cues, ${res['cost']:.5f}", flush=True)
@@ -265,7 +326,11 @@ def main():
     for sec in cfg["sections"]:
         if not names or sec["name"] in names:
             d, lang = WORK / sec["name"], section_lang(cfg, sec["name"])
-            res = transcribe_section(d, lang)
+            film = source(cfg, sec)
+            provided = next(((d / f"{side}.srt", clean) for side, clean in (("en", clean_en), ("src", lang.clean))
+                             if sub_file(film, side) is not None), None)
+            cues = load_cues(*provided) if provided else []
+            res = transcribe_section(d, lang, cues)
             print(sec["name"], f"whisper on {res['audio']}, cost ${res['cost']:.5f}")
             if (d / "src_aligned.json").exists():
                 summary, report = compare(d, lang)
