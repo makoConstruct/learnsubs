@@ -1,5 +1,5 @@
 # Keep source filters in sync with ./deploy. Releases are ordered, never parallel:
-# additive backend -> drain -> free archive upgrades -> pipeline -> web -> verification.
+# additive backend -> optional archive upgrades -> pipeline -> web -> verification.
 name: deploy
 
 on:
@@ -62,6 +62,8 @@ jobs:
     env:
       PUBLIC_CONVEX_URL: https://usable-guineapig-437.convex.cloud
       RELEASE_OWNER: release-${{ github.run_id }}-${{ github.run_attempt }}
+      # Temporarily opt-in until the deploy key has internal function permissions.
+      LEARNSUBS_AUTO_UPGRADE: ${{ vars.LEARNSUBS_AUTO_UPGRADE == 'true' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -82,7 +84,7 @@ jobs:
       - name: offline pipeline contract tests
         working-directory: .
         run: uv run --no-project --python 3.12 --with pysubs2 --with cryptography --with httpx --with numpy --with modal python -m unittest tests.test_timings tests.test_pipeline
-      - name: migrate and release
+      - name: release
         id: publish
         env:
           WEB_CHANGED: ${{ needs.changes.outputs.web }}
@@ -98,7 +100,7 @@ jobs:
           if [[ "$PIPELINE_CHANGED" != true ]]; then target=web; fi
           npm run deploy -- "$target"
       - name: restore availability after an interrupted release
-        if: ${{ always() && steps.publish.outcome != 'skipped' }}
+        if: ${{ always() && env.LEARNSUBS_AUTO_UPGRADE == 'true' && steps.publish.outcome != 'skipped' }}
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: npm run library:upgrade -- --end-release "$RELEASE_OWNER"

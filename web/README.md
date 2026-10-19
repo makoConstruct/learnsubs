@@ -121,7 +121,17 @@ register the entry from the player, which preserves a protected key; then rerun 
 `LIBRARY_KEY_SECRET` from backup if existing envelopes cannot be opened. Never rotate it as a repair. Missing embedded
 subtitle text needs recovery from the original subtitles before bulk conversion; the command will not guess.
 
-CI and `../deploy` use the same ordered release runner: deploy additive backend/build, preview, pause job starts,
+**Automatic archive upgrades are temporarily disabled by default.** CI and `../deploy` publish the additive
+backend, pipeline, and frontend together and verify the served build, without internal queries/actions/mutations,
+release pauses, archive rewrites, or client-version activation. Both targets are published even for a single-target
+request because checking the deployed format version also requires the missing permission. Existing v1 archives
+continue to load through browser conversion; manual `library:upgrade` commands remain available with a suitable key.
+
+To restore automatic upgrades, grant the deploy key `deployment:functions:runInternalQueries`,
+`deployment:functions:runInternalMutations`, and `deployment:functions:runInternalActions`, then set the GitHub
+repository variable `LEARNSUBS_AUTO_UPGRADE=true` (or that environment variable for a local release).
+
+With upgrades enabled, CI and `../deploy` use the same ordered release runner: deploy additive backend/build, preview, pause job starts,
 drain active generation, apply all free upgrades, deploy pipeline then frontend, verify the served build, and resume.
 Any blocked archive prevents publication. Ordinary releases skip already-current archives. The first versioned
 release deploys both targets even when only one was requested, so all deployment credentials must be configured.
@@ -129,7 +139,7 @@ Old v1 revisions remain available to cached clients. After successful frontend v
 current client; old tabs get a reload message. A narrow v1 pipeline writer keeps the old site operational if frontend
 publication fails before activation. The player itself contains no legacy-format rendering branches.
 
-The owned release pause is removed in `finally` on ordinary failures and handled termination signals; CI also runs
+When upgrades are enabled, the owned release pause is removed in `finally` on ordinary failures and handled termination signals; CI also runs
 an always-run cleanup step. If the runner is killed outright or loses backend
 access, check that the old release is no longer running and remove only its printed pause owner:
 

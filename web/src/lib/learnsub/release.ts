@@ -13,21 +13,23 @@ export interface ReleaseSteps {
 	verify(): Promise<void>;
 	resume(activate: boolean): Promise<void>;
 }
-export async function release(steps: ReleaseSteps, requested: ReleaseTarget, signal?: AbortSignal) {
+export async function release(steps: ReleaseSteps, requested: ReleaseTarget, signal?: AbortSignal, automaticUpgrades = true) {
 	signal?.throwIfAborted();
 	// Additive backend goes first: old clients keep reading preserved v1 revisions.
 	await steps.backend();
-	const target = await steps.current() ? requested : 'all';
+	// Without admin queries we cannot determine whether the versioned pipeline is
+	// deployed yet. Publish both compatible writers/readers without activating a new minimum.
+	const target = !automaticUpgrades || !await steps.current() ? 'all' : requested;
 	await steps.credentials(target);
-	await steps.preflight();
+	if (automaticUpgrades) await steps.preflight();
 	signal?.throwIfAborted();
-	await steps.pause(); // A failure here must never release somebody else's lock.
+	if (automaticUpgrades) await steps.pause(); // A failure here must never release somebody else's lock.
 	let activate = false;
 	try {
 		signal?.throwIfAborted();
-		await steps.drain();
+		if (automaticUpgrades) await steps.drain();
 		signal?.throwIfAborted();
-		await steps.upgrade();
+		if (automaticUpgrades) await steps.upgrade();
 		signal?.throwIfAborted();
 		if (target !== 'web') await steps.pipeline();
 		signal?.throwIfAborted();
@@ -38,6 +40,6 @@ export async function release(steps: ReleaseSteps, requested: ReleaseTarget, sig
 			activate = true;
 		}
 	} finally {
-		await steps.resume(activate);
+		if (automaticUpgrades) await steps.resume(activate);
 	}
 }

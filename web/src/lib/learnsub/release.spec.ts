@@ -14,6 +14,26 @@ function setup(fail?: string, current = true) {
 	return { calls, steps };
 }
 describe('ordered deployment', () => {
+	it('publishes compatible targets without admin calls while upgrades are disabled', async () => {
+		const { calls, steps } = setup();
+		for (const name of ['current', 'preflight', 'pause', 'drain', 'upgrade', 'resume'] as const)
+			steps[name] = async () => { throw new Error(`Unexpected privileged call: ${name}`); };
+		await release(steps, 'web', undefined, false);
+		expect(calls).toEqual(['backend', 'credentials:all', 'pipeline', 'web', 'verify']);
+	});
+	it('does not attempt privileged cleanup when publication fails with upgrades disabled', async () => {
+		const { calls, steps } = setup('pipeline');
+		await expect(release(steps, 'all', undefined, false)).rejects.toThrow('pipeline');
+		expect(calls).toEqual(['backend', 'credentials:all', 'pipeline']);
+	});
+	it('honors cancellation before publication with upgrades disabled', async () => {
+		const { calls, steps } = setup();
+		const controller = new AbortController();
+		steps.backend = async () => { calls.push('backend'); controller.abort(new Error('Terminated')); };
+		await expect(release(steps, 'web', controller.signal, false)).rejects.toThrow('Terminated');
+		expect(calls).not.toContain('pipeline');
+		expect(calls).not.toContain('web');
+	});
 	it('blocks publication until free upgrades finish and activates only after verification', async () => {
 		const { calls, steps } = setup();
 		await release(steps, 'all');

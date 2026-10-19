@@ -42,10 +42,12 @@ async function verifySite() {
 }
 async function main() {
 	const args = process.argv.slice(2);
-	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nUpgrades the library before publication. The first versioned release deploys both targets.'); return; }
+	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nAutomatic archive upgrades are temporarily off. Set LEARNSUBS_AUTO_UPGRADE=true to enable them. Without upgrades, both targets deploy together.'); return; }
 	const target = args[0] ?? 'web';
 	if (args.length > 1 || !['web', 'pipeline', 'all'].includes(target)) throw new Error('Expected web, pipeline or all.');
 	const { client, backend } = admin();
+	const automaticUpgrades = process.env.LEARNSUBS_AUTO_UPGRADE === 'true';
+	if (!automaticUpgrades) console.log('Automatic archive upgrades disabled; publishing both targets without archive migration or client-version activation.');
 	const owner = process.env.RELEASE_OWNER ?? `release-local-${randomUUID()}`;
 	for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => termination.abort(new Error(`Release interrupted by ${signal}.`)));
 	const migrate = async (apply: boolean) => {
@@ -89,6 +91,6 @@ async function main() {
 				throw new Error(`Could not remove release pause. Recover with: npm run library:upgrade -- --end-release ${owner}`);
 			}
 		}
-	}, target as ReleaseTarget, termination.signal);
+	}, target as ReleaseTarget, termination.signal, automaticUpgrades);
 }
 main().catch(error => { console.error(safeError(error)); process.exitCode = 1; });
