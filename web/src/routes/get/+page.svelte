@@ -14,7 +14,6 @@
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import DropZone from '#lib/DropZone.svelte';
 	import Stages, { type StageRow } from '#lib/Stages.svelte';
-	import Readings from '#lib/Readings.svelte';
 	import { picked } from '#lib/picked.svelte.ts';
 	import { rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
@@ -338,13 +337,6 @@
 			{/if}
 		</span>
 		{/if}
-		{#if lang === 'ja'}
-			<span class="dt">Readings</span>
-			<span class="dd">
-				<span class="checks"><Readings /></span>
-				<span class="dim small" style="display:block">Furigana over the kanji, and the Japanese line again in romaji, on screen and in the subtitle file you save. You can change this later.</span>
-			</span>
-		{/if}
 		{#if subTracks.length > textTracks.length}
 			<span class="dt"></span><span class="dd dim small">{subTracks.length - textTracks.length} image subtitle track(s) (PGS/VobSub) can't be read.</span>
 		{/if}
@@ -405,9 +397,5 @@
 		font: 700 0.85em/1 var(--sans);
 		font-style: normal;
 		vertical-align: 0.05em;
-	}
-	.checks {
-		display: inline-flex;
-		gap: 16px;
 	}
 </style>
