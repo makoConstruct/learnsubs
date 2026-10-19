@@ -65,3 +65,24 @@ it('does not retain an alias choice when its provider identity, native title or 
   expect(preserveRomanizationChoices(changed, previous)).toEqual(changed);
  }
 });
+
+it('uses episode-length provider runtimes to identify a series without mistaking aggregate runtimes for episodes', () => {
+ const series = { ...film, qid: 'Q2', kind: 'series' as const, runtimes: [{ amount: 24, unit: 'Q7727', seconds: 1440, qualifiers: JSON.stringify({ P518: [{ snaktype: 'value', datavalue: { value: { id: 'Q21191270' } } }] }) }] };
+ const ranked = rankCandidates([film, series], { title: 'Spirited Away', durationSeconds: 1375 });
+ expect(ranked.candidates[0].metadata.kind).toBe('series');
+ expect(ranked.suggested).toBe('Q2');
+ expect(rankCandidates([{ ...series, runtimes: film.runtimes }], { title: 'Spirited Away', durationSeconds: 7500 }).suggested).toBeUndefined();
+ expect(rankCandidates([series, { ...series, qid: 'Q3' }], { title: 'Spirited Away', durationSeconds: 1375 }).suggested).toBeUndefined();
+ expect(rankCandidates([series], { title: 'Spirited Away', durationSeconds: 1375, kind: 'movie' }).suggested).toBeUndefined();
+});
+it('round-trips other video identities without giving them series identifiers', () => {
+ const other = portableMedia({ ...film, kind: 'other' }, 'other');
+ expect(other).toMatchObject({ kind: 'other', qid: 'Q1' });
+ expect(other.seriesQid).toBeUndefined();
+ expect(readMedia(other)).toEqual(other);
+ expect(readMedia({ ...other, episodeNumber: 2 })).toBeUndefined();
+});
+it('does not auto-select a series from a short aggregate or unscoped runtime', () => {
+ const series = { ...film, kind: 'series' as const, runtimes: [{ amount: 60, unit: 'Q7727', seconds: 3600 }] };
+ expect(rankCandidates([series], { title: 'Spirited Away', durationSeconds: 3600 }).suggested).toBeUndefined();
+});

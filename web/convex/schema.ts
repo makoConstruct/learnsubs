@@ -4,7 +4,7 @@ import { privateMediaFields } from './compatibilityModel';
 import { metadataValue, mediaValue } from './metadataModel';
 
 export const lang = v.union(v.literal('ja'), v.literal('fr'));
-export const workKind = v.union(v.literal('movie'), v.literal('series'), v.literal('episode'));
+export const workKind = v.union(v.literal('movie'), v.literal('other'), v.literal('series'), v.literal('episode'));
 export const workFields = {
 	kind: workKind, title: v.string(),
 	wikidataId: v.optional(v.string()), metadata: v.optional(metadataValue),
@@ -41,7 +41,7 @@ export default defineSchema({
 		attempts: v.number(), expiresAt: v.number(), data: v.optional(v.any()), error: v.optional(v.string())
 	}).index('by_key', ['key']).index('by_status', ['status']).index('by_expiry', ['expiresAt']),
 	metadataBroker: defineTable({ nextAt: v.number(), leaseUntil: v.number(), token: v.number(), active: v.optional(v.id('metadataRequests')) }),
-	metadataLookups: defineTable({ key: v.string(), title: v.string(), languages: v.array(v.string()),
+	metadataLookups: defineTable({ key: v.string(), title: v.string(), languages: v.array(v.string()), searchMode: v.optional(v.literal('labels')),
 		status: v.union(v.literal('pending'), v.literal('done'), v.literal('failed')),
 		candidates: v.array(v.string()), error: v.optional(v.string()), expiresAt: v.number()
 	}).index('by_key', ['key']).index('by_status', ['status']).index('by_expiry', ['expiresAt']),

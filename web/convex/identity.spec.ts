@@ -86,3 +86,12 @@ describe('user-confirmed library identity', () => {
 		await expect(t.mutation(api.identity.confirm, { kind: 'series', title: 'Same', seasonNumber: 1, episodeNumber: 1, existingId: one })).rejects.toThrow();
 	});
 });
+
+it('creates and reuses other video as a standalone identity', async () => {
+ const t = convexTest(schema, modules);
+ const created = await t.mutation(api.identity.confirm, { kind: 'other', title: 'Concert video' });
+ expect(await t.run(ctx => ctx.db.get(created.workId))).toMatchObject({ kind: 'other', title: 'Concert video' });
+ expect(await t.query(api.identity.playable, { rootId: created.workId })).toBe(created.workId);
+ expect(await t.query(api.identity.suggest, { title: 'Concert', kind: 'other' })).toMatchObject([{ id: created.workId, kind: 'other' }]);
+ expect(await t.run(ctx => ctx.db.query('works').collect())).toHaveLength(1);
+});

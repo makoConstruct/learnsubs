@@ -63,10 +63,14 @@ export function normalizeEntity(qid: string, entities: Record<string, Entity>, n
 	}
 	const movie = ['Q11424', 'Q202866', 'Q24862'].some(id => ancestors.has(id));
 	const series = ['Q5398426', 'Q63952888'].some(id => ancestors.has(id));
-	// Humans, books, manga, albums, video games, book series, songs, TV episodes/seasons.
-	const rejected = ['Q5', 'Q571', 'Q21198342', 'Q8274', 'Q482994', 'Q7889', 'Q277759', 'Q7366', 'Q134556', 'Q21191270', 'Q3464665'].some(id => ancestors.has(id));
-	if (rejected && !movie && !series) return null;
-	const kind = movie === series ? 'unknown' : movie ? 'movie' : 'series';
+	// Season groups are represented by the selected series plus the entered season number.
+	if (ancestors.has('Q3464665')) return null;
+	// Positive video evidence is required; an unknown type is never a selectable work.
+	// Music videos/video albums inherit film too; keep their more useful classification.
+	const other = ['Q193977', 'Q10590726'].some(id => ancestors.has(id));
+	const video = other || ['Q34508', 'Q15416', 'Q1107'].some(id => ancestors.has(id));
+	if (!(movie || series || video)) return null;
+	const kind = other ? 'other' : movie && !series ? 'movie' : series && !movie ? 'series' : 'other';
 	const originalLanguages = ids(entity, 'P364').flatMap(id => [...values(entities[id], 'P218'), ...values(entities[id], 'P220')]).filter(v => typeof v === 'string');
 	const native: LocalizedText[] = statements(entity, 'P1476').flatMap(s => {
 		const v = s.mainsnak.datavalue!.value;

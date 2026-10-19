@@ -67,7 +67,7 @@ describe('simple archive library', () => {
 		const detail = await t.query(api.library.work, { id: series[0].id as Id<'works'> });
 		expect(detail?.seasons.map(s => [s.seasonNumber, s.episodes[0].episodeNumber, s.episodes[0].entryCount])).toEqual([[0, 2, 1], [1, 2, 2], [2, 2, 1]]);
 		expect((await t.query(api.compatibility.candidates, { workId: main.workId, lang: 'ja' })).map(c => c.no)).toEqual([1, 2]);
-		await expect(t.mutation(api.library.linkEntry, { key: 'admin', entryId: one, workId: series[0].id as Id<'works'> })).rejects.toThrow(/film or episode/i);
+		await expect(t.mutation(api.library.linkEntry, { key: 'admin', entryId: one, workId: series[0].id as Id<'works'> })).rejects.toThrow(/film, episode or other video/i);
 	});
 	it('propagates the confirmed episode identity through job completion', async () => {
 		vi.useFakeTimers(); const t = convexTest(schema, modules);

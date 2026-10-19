@@ -144,3 +144,14 @@ and episode changes, stale responses, retry and Japanese IME composition.
 Final checks for this correction: 319 unit tests, 25 affected browser tests, Svelte/TypeScript and
 Convex checks, and the production build passed. Review verified the IME Enter guard and request
 invalidation behavior.
+
+### Screen-only metadata search and optional language filter (2026-10-19)
+
+- Reproduced the jmzbook screenshot: the previous allow-by-default classifier exposed light-novel volumes as unknown screen types.
+- Lookup now requires positive video ancestry. Film, series and other video are supported through creation, library browsing, job snapshots and portable metadata; music videos and video albums retain the other classification. Season groupings remain represented by a series plus season/episode numbers.
+- Title search uses the broker for Wikidata CirrusSearch `inlabel`, across all label/alias languages by default. An optional modal restricts title language only when applied. Lookup cache version 3 avoids reusing old normalization; cached unknown results are also suppressed.
+- Creation defaults to TV/anime. Provider selections set the type. Runtime ranks candidates, but automatic series matching requires a provider qualifier that identifies an episode duration; unscoped or aggregate series runtimes do not independently verify a match.
+- Regression tests were observed failing for unknown/non-video classification, other identity persistence, modal/default behavior and aggregate runtimes before the fixes.
+- Final checks: 329 unit tests, 27 affected browser tests, Svelte and TypeScript checks (including Convex), and production build passed. Independent code review completed.
+- Live upstream check for `apothecary diaries`, using the production resolver's 30-hit limit and bounded ancestry traversal, returned only Q116787865 (The Apothecary Diaries anime series). No learnsub was created or media uploaded.
+- Search syntax reference: https://www.mediawiki.org/wiki/Help:Extension:WikibaseCirrusSearch#inlabel/incaption

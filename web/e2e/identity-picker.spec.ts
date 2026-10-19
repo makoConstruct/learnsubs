@@ -11,7 +11,7 @@ test.beforeAll(async () => {
  const client=fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
  export const useQuery=(ref,args)=>({get data(){const a=typeof args==='function'?args():args;if(a==='skip')return undefined;const name=getFunctionName(ref);if(name==='metadata:result')return window.result??{status:'done',candidates:[]};if(name==='identity:suggest')return window.suggestions??[];if(name==='identity:playable')return 'existing-episode';return [];},isLoading:false});
  export const useConvexClient=()=>({mutation:async(ref,args)=>{window.calls.push({name:getFunctionName(ref),args});if(window.delay)await new Promise(r=>window.release=r);if(window.fail)throw new Error('Provider unavailable');return 'lookup-id';}});`);
- fixture('mount.js', `import {mount} from 'svelte';import Picker from '/src/lib/library/IdentityPicker.svelte';window.calls=[];window.selected=null;mount(Picker,{target:document.querySelector('#app'),props:{initialTitle:'Moon',initialYear:2009,...(window.hints??{}),onselect:s=>window.selected=s}});`);
+ fixture('mount.js', `import {mount} from 'svelte';import Picker from '/src/lib/library/IdentityPicker.svelte';window.calls=[];window.selected=null;mount(Picker,{target:document.querySelector('#app'),props:{initialTitle:'Moon',initialYear:2009,initialKind:'movie',...(window.hints??{}),onselect:s=>window.selected=s}});`);
  server=await createServer({configFile:false,root:resolve('.'),tsconfig:fixture('tsconfig.json','{}'),cacheDir:join(directory,'vite'),plugins:[svelte({configFile:false})],resolve:{dedupe:['svelte','convex'],conditions:['browser'],alias:{'convex-svelte':client}},server:{host:'127.0.0.1',port:0,hmr:false,ws:false,fs:{allow:[resolve('..'),directory]}}});
  await server.listen();base=server.resolvedUrls!.local[0];
 });
@@ -82,7 +82,7 @@ test('typing searches only the library until Wikidata is explicitly requested', 
  await expect(page.getByText('Wikidata has not been searched.', { exact: false })).toBeVisible();
  await page.getByLabel('Film title', { exact: true }).press('Enter');
  await expect(page.getByText(/Wikidata search complete/)).toBeVisible();
- expect(await page.evaluate(() => (window as any).calls)).toEqual([{ name: 'metadata:request', args: { title: 'apothecary', language: 'en', locale: 'en' } }]);
+ expect(await page.evaluate(() => (window as any).calls)).toEqual([{ name: 'metadata:request', args: { title: 'apothecary', locale: 'en' } }]);
  await page.getByLabel('Film title', { exact: true }).fill('another title');
  await page.clock.runFor(1000);
  expect(await page.evaluate(() => (window as any).calls.length)).toBe(1);
@@ -146,4 +146,51 @@ test('confirming Japanese IME composition does not trigger a Wikidata search', a
  await title.press('Enter');
  await expect(page.getByText(/Wikidata search complete/)).toBeVisible();
  expect(await page.evaluate(() => (window as any).calls.length)).toBe(1);
+});
+
+test('defaults to TV/anime and searches all languages unless the modal filter is applied', async ({ page }) => {
+ await page.addInitScript(() => { (window as any).hints = { initialKind: undefined, searchLanguage: 'ja' }; });
+ await page.goto(`${base}identity-test`);
+ await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
+ await expect(page.getByLabel('Search language', { exact: true })).not.toBeVisible();
+ await page.getByRole('button', { name: 'Language: All languages' }).click();
+ const dialog = page.getByRole('dialog', { name: 'Search language' });
+ await expect(dialog).toBeVisible();
+ await expect(dialog.getByRole('checkbox', { name: 'Filter title language' })).not.toBeChecked();
+ await dialog.getByRole('checkbox', { name: 'Filter title language' }).check();
+ await dialog.getByLabel('Language code').fill('ja');
+ await dialog.getByRole('button', { name: 'Apply' }).click();
+ await expect(dialog).not.toBeVisible();
+ await page.getByRole('button', { name: 'Search Wikidata', exact: true }).click();
+ expect(await page.evaluate(() => (window as any).calls[0].args)).toMatchObject({ language: 'ja' });
+ await page.getByRole('button', { name: 'Language: ja' }).click();
+ await dialog.getByRole('checkbox', { name: 'Filter title language' }).uncheck();
+ await dialog.getByRole('button', { name: 'Apply' }).click();
+ await page.getByRole('button', { name: 'Search Wikidata', exact: true }).click();
+ expect(await page.evaluate(() => (window as any).calls[1].args)).not.toHaveProperty('language');
+ await page.getByRole('button', { name: 'Language: All languages' }).click();
+ await dialog.getByRole('checkbox', { name: 'Filter title language' }).check();
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('button', { name: 'Language: All languages' })).toBeFocused();
+});
+
+test('automatically selects the series from title and episode runtime and keeps other video selectable', async ({ page }) => {
+ await page.addInitScript(m => {
+  (window as any).hints = { initialKind: undefined, initialYear: undefined, durationSeconds: 1440 };
+  (window as any).result = { status: 'done', candidates: [
+   { ...m, runtimes: [{ amount: 120, unit: 'Q7727', seconds: 7200 }] },
+   { ...m, qid: 'Q2', kind: 'series', runtimes: [{ amount: 24, unit: 'Q7727', seconds: 1440, qualifiers: JSON.stringify({ P518: [{ snaktype: 'value', datavalue: { value: { id: 'Q21191270' } } }] }) }] },
+   { ...m, qid: 'Q3', kind: 'other', titles: [{ language: 'en', text: 'Music video' }] },
+   { ...m, qid: 'Q4', kind: 'unknown', titles: [{ language: 'en', text: 'Light novel' }] }
+  ] };
+ }, moon);
+ await page.goto(`${base}identity-test`);
+ await page.getByRole('button', { name: 'Search Wikidata', exact: true }).click();
+ await expect(page.getByRole('button', { name: 'Choose Moon', exact: true }).nth(0)).toHaveAttribute('aria-pressed', 'true');
+ await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
+ await expect(page.getByText('Light novel', { exact: true })).toHaveCount(0);
+ await page.getByRole('button', { name: 'Choose Music video' }).click();
+ await expect(page.getByRole('radio', { name: 'Other video' })).toBeChecked();
+ await expect(page.getByLabel('Season', { exact: true })).toHaveCount(0);
+ expect(await page.evaluate(() => (window as any).selected.draft)).toMatchObject({ kind: 'other', qid: 'Q3' });
 });

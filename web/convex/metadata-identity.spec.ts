@@ -105,3 +105,14 @@ it('allows only an authenticated selection of an existing provider alias and pre
  await t.mutation(api.library.setRomanization, { ...selection, alias: undefined });
  expect((await t.query(api.library.work, { id: workId }))?.metadata?.titles[0].romanizations).toBeUndefined();
 });
+
+it('preserves other video through provider selection, job completion and library browsing', async () => {
+ const t = convexTest(schema, modules);
+ await t.run(ctx => ctx.db.insert('metadataEntities', { qid: 'Q1', data: { ...manualMetadata('Concert video'), kind: 'other', qid: 'Q1' } }));
+ const id = await t.mutation(api.jobs.create, { ...job, identity: { ...draft, kind: 'other' } });
+ const record = (await t.run(ctx => ctx.db.get(id)))!;
+ expect(record.media).toMatchObject({ kind: 'other', qid: 'Q1' });
+ await t.mutation(internal.jobs.report, { jobId: id, events: [{ type: 'done', timingsKey: 'fixture.lse', entry: { edition: 'Video', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
+ expect((await t.query(api.library.browse, { kind: 'other' })).items).toMatchObject([{ id: record.workId, kind: 'other', title: 'Concert video' }]);
+ expect((await t.query(api.library.work, { id: record.workId! }))?.seasons).toEqual([]);
+});

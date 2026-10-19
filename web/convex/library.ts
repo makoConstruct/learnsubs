@@ -8,7 +8,7 @@ import { identitySnapshot, identityTitle, resolveIdentity } from './identity';
 import { isLatinReading, searchableTitle, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
 
 export type LibraryItem = {
-	id: Id<'works'> | Id<'entries'>; kind: 'movie' | 'series' | 'episode' | 'unresolved';
+	id: Id<'works'> | Id<'entries'>; kind: 'movie' | 'other' | 'series' | 'episode' | 'unresolved';
 	title: string; entryCount: number; languages: string[]; href: string;
 	metadata?: WorkMetadata;
 };
@@ -97,7 +97,7 @@ export const unresolved = query({ args: { key: v.string(), cursor: v.optional(v.
 export const linkEntry = mutation({ args: { key: v.string(), entryId: v.id('entries'), workId: v.id('works') }, handler: async (ctx, { key, entryId, workId }) => {
 	if (!isConsoleKey(key)) throw new ConvexError('Wrong console key.');
 	const entry = await ctx.db.get(entryId), work = await ctx.db.get(workId);
-	if (!entry || !work || work.kind === 'series') throw new ConvexError('Choose an existing film or episode.');
+	if (!entry || !work || work.kind === 'series') throw new ConvexError('Choose an existing film, episode or other video.');
 	const parent = work.seriesId ? await ctx.db.get(work.seriesId) : null, title = identityTitle(work, parent);
 	await ctx.db.patch(entryId, { workId, title, titleSrc: work.titleSrc, year: work.year, media: await identitySnapshot(ctx.db, workId), search: [work.search, title, entry.edition].join(' ') });
 	return entryId;
@@ -107,7 +107,7 @@ export const entryIdentity = query({ args: { key: v.string(), entryId: v.id('ent
  if (!isConsoleKey(a.key)) throw new ConvexError('Wrong console key.');
  const entry = await ctx.db.get(a.entryId), work = entry?.workId ? await ctx.db.get(entry.workId) : null;
  const root = work?.seriesId ? await ctx.db.get(work.seriesId) : work;
- return { title: root?.title ?? entry?.title ?? '', kind: root?.kind === 'series' ? 'series' as const : 'movie' as const,
+ return { title: root?.title ?? entry?.title ?? '', kind: root?.kind === 'series' ? 'series' as const : root?.kind === 'other' ? 'other' as const : 'movie' as const,
   ...(work?.kind === 'episode' ? { seasonNumber: work.seasonNumber, episodeNumber: work.episodeNumber } : {}), ...(root ? { rootId: root._id, metadata: root.metadata } : {}) };
 } });
 export const setRomanization = mutation({ args: { key: v.string(), entryId: v.id('entries'), language: v.string(), title: v.string(), alias: v.optional(v.object({ language: v.string(), text: v.string() })) }, handler: async (ctx, a) => {

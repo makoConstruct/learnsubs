@@ -62,6 +62,8 @@ test('prefills editable anime hints with an unknown season and submits the confi
 });
 
 test('requires an explicit manual fallback and cancels the private job when leaving reference extraction', async ({ page }) => {
+ await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
+ await page.getByRole('radio', { name: 'Film', exact: true }).check();
 	const make = page.getByRole('button', { name: 'Make the learnsub' });
 	await expect(make).toBeDisabled();
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
@@ -77,6 +79,8 @@ test('requires an explicit manual fallback and cancels the private job when leav
 });
 
 test('failed optional reference extraction still creates the exact-file learnsub', async ({ page }) => {
+ await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
+ await page.getByRole('radio', { name: 'Film', exact: true }).check();
 	await page.evaluate(() => { (window as any).failReference = true; });
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
 	await page.getByRole('button', { name: 'Make the learnsub' }).click();
@@ -90,6 +94,8 @@ test('failed optional reference extraction still creates the exact-file learnsub
 
 
 test('additional gloss keeps supplied English and forwards the generation choice', async ({ page }) => {
+ await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
+ await page.getByRole('radio', { name: 'Film', exact: true }).check();
  await page.evaluate(()=>{(window as any).failReference=true;});
  const inputs=page.locator('input[type=file][accept=".srt,.ass,.ssa,.vtt"]');
  await inputs.nth(1).setInputFiles({name:'english.srt',mimeType:'text/plain',buffer:Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nHello\n')});
@@ -107,6 +113,7 @@ test('additional gloss keeps supplied English and forwards the generation choice
 test('web-only releases submit legacy jobs and hide unsupported additional gloss', async ({ page }) => {
 	await page.addInitScript(() => { (window as any).pipelineVersion = 1; (window as any).failReference = true; });
 	await page.reload();
+	await page.getByRole('radio', { name: 'Film', exact: true }).check();
 	await page.locator('input[type=file][accept=".srt,.ass,.ssa,.vtt"]').nth(1).setInputFiles({
 		name: 'english.srt', mimeType: 'text/plain', buffer: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nHello\n')
 	});

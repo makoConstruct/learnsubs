@@ -5,15 +5,15 @@ import { metadataValue } from './metadataModel';
 import { ids, relatedIds, normalizeEntity, parseQid, type Entity } from '../src/lib/library/wikidata';
 import type { WorkMetadata } from '../src/lib/library/metadata';
 
-export const request = mutation({ args: { title: v.string(), language: v.string(), locale: v.string() }, handler: async (ctx, a) => {
+export const request = mutation({ args: { title: v.string(), language: v.optional(v.string()), locale: v.string() }, handler: async (ctx, a) => {
 	const title = a.title.trim().replace(/\s+/g, ' ');
-	if (!title || title.length > 200 || ![a.language, a.locale].every(l => /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(l))) throw new ConvexError('Enter a title and valid search language code.');
-	const languages = [...new Set([a.language, a.locale])], key = JSON.stringify([2, title, languages]);
+	if (!title || title.length > 200 || ![a.language, a.locale].every(l => l === undefined || /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(l))) throw new ConvexError('Enter a title and valid search language code.');
+	const languages = a.language ? [a.language] : [], key = JSON.stringify([3, title, languages]);
 	const old = await ctx.db.query('metadataLookups').withIndex('by_key', q => q.eq('key', key)).unique();
 	if (old && old.expiresAt > Date.now() && old.status !== 'failed') return old._id;
 	const pending = await ctx.db.query('metadataLookups').withIndex('by_status', q => q.eq('status', 'pending')).take(25);
 	if (pending.length >= 25) throw new ConvexError('Metadata lookup is busy. Retry shortly or create unverified.');
-	const fields = { key, title, languages, status: 'pending' as const, candidates: [], expiresAt: Date.now() + 300000 };
+	const fields = { key, title, languages, searchMode: 'labels' as const, status: 'pending' as const, candidates: [], expiresAt: Date.now() + 300000 };
 	const id = old?._id ?? await ctx.db.insert('metadataLookups', fields);
 	if (old) await ctx.db.patch(id, { ...fields, error: undefined });
 	await ctx.scheduler.runAfter(0, internal.metadata.resolve, { id });
@@ -26,7 +26,7 @@ export const result = query({ args: { id: v.id('metadataLookups') }, handler: as
 	if (!lookup) return null;
 	const hydrated = await Promise.all(lookup.candidates.map(async qid => {
 		const entity = await ctx.db.query('metadataEntities').withIndex('by_qid', q => q.eq('qid', qid)).unique();
-		if (!entity) return null;
+		if (!entity || entity.data.kind === 'unknown') return null;
 		const work = await ctx.db.query('works').withIndex('by_wikidata', q => q.eq('wikidataId', qid)).first();
 		return { ...entity.data, ...(work ? { existingId: work._id } : {}) };
 	}));
@@ -65,7 +65,15 @@ export const resolve = internalAction({ args: { id: v.id('metadataLookups') }, h
 	try {
 		const direct = parseQid(lookup.title), hits = new Set<string>();
 		if (direct) hits.add(direct);
-		else for (const language of lookup.languages) {
+		else if (lookup.searchMode === 'labels') {
+			// inlabel searches labels and aliases in every language unless @language is supplied.
+			// Strip query delimiters so user input cannot introduce CirrusSearch operators.
+			const text = lookup.title.replace(/["\\@]/g, ' ').trim();
+			if (!text) throw new Error('Enter a searchable title.');
+			const search = `inlabel:"${text}${lookup.languages.length ? `@${lookup.languages.join(',')}` : ''}"`;
+			const data = await cached(ctx, `labels:${search}`, { action: 'query', list: 'search', srsearch: search, srnamespace: '0', srlimit: '30', srprop: '' }, 86400000);
+			for (const hit of data.query.search) if (parseQid(hit.title)) hits.add(hit.title);
+		} else for (const language of lookup.languages) {
 			const data = await cached(ctx, `search:${language}:${lookup.title}`, { action: 'wbsearchentities', search: lookup.title, language, uselang: lookup.languages.at(-1)!, type: 'item', limit: '10' }, 86400000);
 			for (const hit of data.search) if (parseQid(hit.id)) hits.add(hit.id);
 		}

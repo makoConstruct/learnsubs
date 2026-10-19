@@ -42,7 +42,8 @@ export const finish = internalMutation({ args: { id: v.id('metadataRequests'), t
 	if (!state || state.active !== a.id || state.token !== a.token || !request) return;
 	const now = Date.now(), retry = !!a.error && a.retryMs !== undefined && request.attempts < 3;
 	const nextAt = Math.max(state.nextAt, now + (a.retryMs ?? 0));
-	const empty = Array.isArray(a.data?.search) && !a.data.search.length;
+	const hits = a.data?.query?.search ?? a.data?.search;
+	const empty = Array.isArray(hits) && !hits.length;
 	await ctx.db.patch(request._id, { status: a.error ? retry ? 'pending' : 'failed' : 'done',
 		...(a.error ? { error: a.error, data: undefined } : { data: a.data, error: undefined }),
 		expiresAt: now + (a.error ? 15000 : empty ? 900000 : request.ttl) });
@@ -67,7 +68,8 @@ export const pump = internalAction({ args: {}, handler: async (ctx) => {
 		if (data.error) {
 			await ctx.runMutation(internal.metadataBroker.finish, { id: request._id, token, error: `Wikidata: ${String(data.error.code ?? 'API error')}`, ...(['maxlag', 'ratelimited'].includes(data.error.code) ? { retryMs: retryDelay(response.headers.get('Retry-After'), request.attempts) } : {}) }); return;
 		}
-		if (request.params.action === 'wbsearchentities' ? !Array.isArray(data.search) : !data.entities || typeof data.entities !== 'object') throw new Error('Malformed Wikidata response');
+		const valid = request.params.action === 'query' ? Array.isArray(data.query?.search) : request.params.action === 'wbsearchentities' ? Array.isArray(data.search) : data.entities && typeof data.entities === 'object';
+		if (!valid) throw new Error('Malformed Wikidata response');
 		if (data.entities) data.entities = compactEntities(data.entities);
 		await ctx.runMutation(internal.metadataBroker.finish, { id: request._id, token, data });
 	} catch {

@@ -16,7 +16,12 @@ it('normalizes native monolingual titles, subclasses, runtime units and statemen
 });
 it('rejects non-screen entities and handles cycles or incomplete types conservatively', () => {
 	expect(normalizeEntity('Q1', { Q1: { claims: { P31: [claim({ id: 'Q5' })] } } }, 1)).toBeNull();
-	expect(normalizeEntity('Q1', { Q1: { labels: { en: { language: 'en', value: 'Maybe' } }, claims: { P31: [claim({ id: 'Q99' })] } }, Q99: { claims: { P279: [claim({ id: 'Q99' })] } } }, 1)?.kind).toBe('unknown');
+	expect(normalizeEntity('Q1', { Q1: { labels: { en: { language: 'en', value: 'Maybe' } }, claims: { P31: [claim({ id: 'Q99' })] } }, Q99: { claims: { P279: [claim({ id: 'Q99' })] } } }, 1)).toBeNull();
+});
+it('excludes unclassified light-novel volumes, missing types', () => {
+ for (const types of [[], ['Q999']]) {
+  expect(normalizeEntity('Q1', { Q1: { claims: { P31: types.map(id => claim({ id })) } } }, 1)).toBeNull();
+ }
 });
 it('only accepts Wikidata entity IDs/links and honors numeric or dated Retry-After', () => {
 	expect(parseQid('https://www.wikidata.org/wiki/Q42')).toBe('Q42');
@@ -33,7 +38,7 @@ it('bounds cached entity data to metadata claims without statement references', 
 
 it('associates provider romanization qualifiers with their own native titles, preserving provider spelling', () => {
  const snak = (value: string) => ({ snaktype: 'value', datavalue: { value } });
- const entities = { Q1: { claims: { P1476: [
+ const entities = { Q1: { claims: { P31: [claim({ id: 'Q11424' })], P1476: [
   claim({ language: 'ja', text: '薬屋のひとりごと' }, 'normal', { P2125: [snak('Kusuriya no Hitorigoto')] }),
   claim({ language: 'zh', text: '卧虎藏龙' }, 'normal', { P1721: [snak('Wòhǔ Cánglóng')] }),
   claim({ language: 'ko', text: '기생충' }, 'normal', { P2001: [snak('Gisaengchung')] }),
@@ -51,12 +56,34 @@ it('associates provider romanization qualifiers with their own native titles, pr
 
 it('does not impose Mandarin on Cantonese or use unrelated translations as readings', () => {
  const snak = { snaktype: 'value', datavalue: { value: 'Mandarin reading' } };
- const m = normalizeEntity('Q1', { Q1: { claims: { P1476: [claim({ language: 'yue', text: '香港' }, 'normal', { P1721: [snak] })] }, labels: { en: { language: 'en', value: 'Hong Kong' } } } }, 1)!;
+ const m = normalizeEntity('Q1', { Q1: { claims: { P31: [claim({ id: 'Q11424' })], P1476: [claim({ language: 'yue', text: '香港' }, 'normal', { P1721: [snak] })] }, labels: { en: { language: 'en', value: 'Hong Kong' } } } }, 1)!;
  expect(m.titles[0].romanizations).toBeUndefined();
 });
 
 it('preserves modifier letters used in provider romanizations', () => {
  const readings = ['Shinʼichi', 'ʿArabī', 'Obʺekt'];
- const m = normalizeEntity('Q1', { Q1: { claims: { P1476: [claim({ language: 'ar', text: 'العربية' }, 'normal', { P2440: readings.map(value => ({ snaktype: 'value', datavalue: { value } })) })] } } }, 1)!;
+ const m = normalizeEntity('Q1', { Q1: { claims: { P31: [claim({ id: 'Q11424' })], P1476: [claim({ language: 'ar', text: 'العربية' }, 'normal', { P2440: readings.map(value => ({ snaktype: 'value', datavalue: { value } })) })] } } }, 1)!;
  expect(m.titles[0].romanizations?.map(r => r.text)).toEqual(readings);
+});
+
+it('accepts other video formats but excludes audio, print and games even with broad audiovisual ancestry', () => {
+ for (const type of ['Q34508', 'Q15416', 'Q193977']) {
+  expect(normalizeEntity('Q1', { Q1: { claims: { P31: [claim({ id: type })] } } }, 1)?.kind).toBe('other');
+ }
+ for (const type of ['Q7366', 'Q482994', 'Q7889', 'Q571']) {
+  expect(normalizeEntity('Q1', { Q1: { claims: { P31: [claim({ id: type })] } }, [type]: { claims: { P279: [claim({ id: 'Q2431196' })] } } }, 1)).toBeNull();
+ }
+});
+it('retains video albums despite their audio-album ancestry', () => {
+ const m = normalizeEntity('Q1', {
+  Q1: { claims: { P31: [claim({ id: 'Q10590726' })] } },
+  Q10590726: { claims: { P279: [claim({ id: 'Q482994' }), claim({ id: 'Q11424' })] } }
+ }, 1);
+ expect(m?.kind).toBe('other');
+});
+it('keeps season groupings out of the picker that identifies a series and then its episode', () => {
+ expect(normalizeEntity('Q1', {
+  Q1: { claims: { P31: [claim({ id: 'Q100269041' })] } },
+  Q100269041: { claims: { P279: [claim({ id: 'Q3464665' }), claim({ id: 'Q1107' })] } }
+ }, 1)).toBeNull();
 });

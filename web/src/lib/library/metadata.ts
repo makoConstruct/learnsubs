@@ -6,16 +6,16 @@ export interface LocalizedText { language: string; text: string; native?: boolea
 export interface NamedEntity { id: string; labels: LocalizedText[] }
 export interface RuntimeClaim { amount: number; unit: string; seconds?: number; qualifiers?: string }
 export interface WorkMetadata {
-	qid?: string; kind: 'movie' | 'series' | 'unknown'; titles: LocalizedText[]; aliases: LocalizedText[];
+	qid?: string; kind: 'movie' | 'series' | 'other' | 'unknown'; titles: LocalizedText[]; aliases: LocalizedText[];
 	descriptions: LocalizedText[]; years: number[]; genres: NamedEntity[]; countries: NamedEntity[]; creators: NamedEntity[];
 	runtimes: RuntimeClaim[]; animated?: boolean; revision?: number; fetchedAt: number;
 }
 export interface IdentityDraft {
-	title: string; kind: 'movie' | 'series'; existingId?: Id<'works'>; qid?: string;
+	title: string; kind: 'movie' | 'series' | 'other'; existingId?: Id<'works'>; qid?: string;
 	seasonNumber?: number; episodeNumber?: number; unverified?: boolean;
 }
 export interface MediaIdentity {
-	version: 1; kind: 'movie' | 'episode'; verification: 'provider-linked' | 'unverified';
+	version: 1; kind: 'movie' | 'episode' | 'other'; verification: 'provider-linked' | 'unverified';
 	titles: LocalizedText[]; qid?: string; seriesQid?: string; seasonNumber?: number; episodeNumber?: number;
 }
 export const normalizedTitle = (s: string) => s.trim().replace(/\s+/g, ' ').normalize('NFKC').toLowerCase();
@@ -49,7 +49,14 @@ export function displayTitles(metadata: Pick<WorkMetadata, 'titles'>, language =
 	const title = primary?.text ?? 'Untitled', romanized = primary?.romanizations?.[0]?.text;
 	return { title, ...(romanized && romanized !== title ? { romanized } : {}), ...(local && local.text !== title && local.text !== romanized ? { localized: local.text } : {}) };
 }
-export interface LookupEvidence { title: string; year?: number; durationSeconds?: number; episodic?: boolean; kind?: 'movie' | 'series' }
+export interface LookupEvidence { title: string; year?: number; durationSeconds?: number; episodic?: boolean; kind?: 'movie' | 'series' | 'other' }
+function isEpisodeRuntime(runtime: RuntimeClaim): boolean {
+	// P518: applies to part. An unscoped series duration may be the whole series.
+	try {
+		const qualifiers = JSON.parse(runtime.qualifiers ?? '{}');
+		return Array.isArray(qualifiers?.P518) && qualifiers.P518.some((s: any) => s.snaktype === 'value' && ['Q21191270', 'Q1983062'].includes(s.datavalue?.value?.id));
+	} catch { return false; }
+}
 export function rankCandidates(candidates: WorkMetadata[], evidence: LookupEvidence) {
 	const ranked = candidates.map(metadata => {
 		const reasons: string[] = [], warnings: string[] = [];
@@ -68,7 +75,11 @@ export function rankCandidates(candidates: WorkMetadata[], evidence: LookupEvide
 			if (metadata.kind === 'movie') {
 				if (match) { reasons.push('Runtime is close'); corroboration = true; score += 3; }
 				else { warnings.push('Different runtime — possibly another cut'); contradiction = true; }
-			} else reasons.push('Series runtime is supporting information only');
+			} else if (metadata.kind === 'series' && match) {
+				const episodeMatch = metadata.runtimes.some(r => r.seconds && isEpisodeRuntime(r) && Math.abs(r.seconds - evidence.durationSeconds!) <= Math.max(120, r.seconds * .05));
+				reasons.push(episodeMatch ? 'Episode runtime is close' : 'Runtime is close — series duration may cover multiple episodes');
+				corroboration ||= episodeMatch; score += 2;
+			} else if (metadata.kind === 'series') reasons.push('Series runtime is supporting information only');
 		}
 		if (metadata.kind === 'unknown') warnings.push('Screen-media type is unverified');
 		return { metadata, reasons, warnings, exact, corroboration, contradiction, score: score - (contradiction ? 20 : 0) };
@@ -77,10 +88,10 @@ export function rankCandidates(candidates: WorkMetadata[], evidence: LookupEvide
 	const best = plausible.length === 1 && plausible[0].corroboration && plausible[0].metadata.kind !== 'unknown' ? plausible[0] : undefined;
 	return { candidates: ranked, ...(best?.metadata.qid ? { suggested: best.metadata.qid } : {}) };
 }
-export function portableMedia(metadata: WorkMetadata, kind: 'movie' | 'episode', episode: { seasonNumber?: number; episodeNumber?: number } = {}): MediaIdentity {
+export function portableMedia(metadata: WorkMetadata, kind: 'movie' | 'episode' | 'other', episode: { seasonNumber?: number; episodeNumber?: number } = {}): MediaIdentity {
 	return { version: 1, kind, verification: metadata.qid ? 'provider-linked' : 'unverified',
 		titles: metadata.titles.map(portableTitle),
-		...(metadata.qid ? kind === 'movie' ? { qid: metadata.qid } : { seriesQid: metadata.qid } : {}),
+		...(metadata.qid ? kind === 'episode' ? { seriesQid: metadata.qid } : { qid: metadata.qid } : {}),
 		...(kind === 'episode' ? episode : {}) };
 }
 export function manualMetadata(title: string): WorkMetadata {
@@ -90,12 +101,12 @@ export function manualMetadata(title: string): WorkMetadata {
 export function readMedia(value: unknown): MediaIdentity | undefined {
 	if (!value || typeof value !== 'object') return;
 	const m = value as MediaIdentity;
-	if (m.version !== 1 || !['movie', 'episode'].includes(m.kind) || !['provider-linked', 'unverified'].includes(m.verification)) return;
+	if (m.version !== 1 || !['movie', 'episode', 'other'].includes(m.kind) || !['provider-linked', 'unverified'].includes(m.verification)) return;
 	if (!Array.isArray(m.titles) || !m.titles.length || m.titles.length > 200 || m.titles.some(t => !t || typeof t.language !== 'string' || !/^[a-zA-Z0-9-]{1,35}$/.test(t.language) || typeof t.text !== 'string' || !t.text.trim() || t.text.length > 1000 || t.native !== undefined && typeof t.native !== 'boolean')) return;
 	if ([m.qid, m.seriesQid].some(id => id !== undefined && (typeof id !== 'string' || !/^Q[1-9]\d*$/.test(id)))) return;
 	if (m.kind === 'episode' && (!Number.isSafeInteger(m.seasonNumber) || m.seasonNumber! < 0 || !Number.isSafeInteger(m.episodeNumber) || m.episodeNumber! < 1)) return;
-	if (m.kind === 'movie' && (m.seriesQid || m.seasonNumber !== undefined || m.episodeNumber !== undefined) || m.kind === 'episode' && m.qid) return;
-	if (m.verification === 'provider-linked' && !(m.kind === 'movie' ? m.qid : m.seriesQid) || m.verification === 'unverified' && (m.qid || m.seriesQid)) return;
+	if (m.kind !== 'episode' && (m.seriesQid || m.seasonNumber !== undefined || m.episodeNumber !== undefined) || m.kind === 'episode' && m.qid) return;
+	if (m.verification === 'provider-linked' && !(m.kind === 'episode' ? m.seriesQid : m.qid) || m.verification === 'unverified' && (m.qid || m.seriesQid)) return;
 	return { version: 1, kind: m.kind, verification: m.verification, titles: m.titles.map(portableTitle),
 		...(m.qid ? { qid: m.qid } : {}), ...(m.seriesQid ? { seriesQid: m.seriesQid } : {}),
 		...(m.kind === 'episode' ? { seasonNumber: m.seasonNumber, episodeNumber: m.episodeNumber } : {}) };

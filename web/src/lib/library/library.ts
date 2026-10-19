@@ -6,7 +6,7 @@ export function browseArgs(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toS
 	const cursor = params.getAll('after').at(-1)?.slice(0, 300);
 	return {
 		...(q ? { q } : {}),
-		...(['movie', 'series', 'episode', 'unresolved'].includes(kind ?? '') ? { kind: kind as 'movie' | 'series' | 'episode' | 'unresolved' } : {}),
+		...(['other', 'movie', 'series', 'episode', 'unresolved'].includes(kind ?? '') ? { kind: kind as 'movie' | 'other' | 'series' | 'episode' | 'unresolved' } : {}),
 		...(lang === 'ja' || lang === 'fr' ? { lang: lang as 'ja' | 'fr' } : {}),
 		...(genre && /^Q[1-9]\d*$/.test(genre) ? { genre } : {}),
 		...(cursor ? { cursor } : {}), limit: 24

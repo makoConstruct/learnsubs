@@ -61,7 +61,7 @@ it('runs search and entity hydration through the broker and publishes only scree
 	vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
 		expect(init.headers).toMatchObject({ 'User-Agent': expect.stringContaining('Learnsubs') });
 		const params = new URL(url).searchParams; requested.push(params.get('action')!);
-		if (params.get('action') === 'wbsearchentities') return new Response(JSON.stringify({ search: [{ id: 'Q1' }, { id: 'Q2' }] }));
+		if (params.get('action') === 'query') return new Response(JSON.stringify({ query: { search: [{ title: 'Q1' }, { title: 'Q2' }] } }));
 		const entities: Record<string, unknown> = {};
 		for (const id of params.get('ids')!.split('|')) entities[id] = id === 'Q1' ? { id, labels: { en: { language: 'en', value: 'Film' } }, claims: { P31: [claim({ id: 'Q11424' })] } } : id === 'Q2' ? { id, claims: { P31: [claim({ id: 'Q5' })] } } : { id, claims: {} };
 		return new Response(JSON.stringify({ entities }));
@@ -70,7 +70,7 @@ it('runs search and entity hydration through the broker and publishes only scree
 	for (let i = 0; i < 15; i++) { await vi.advanceTimersByTimeAsync(1500); await t.finishInProgressScheduledFunctions(); if ((await t.query(api.metadata.result, { id }))?.status === 'done') break; }
 	expect(await t.query(api.metadata.result, { id })).toMatchObject({ status: 'done', candidates: [{ qid: 'Q1', kind: 'movie' }] });
 	expect((await t.query(api.metadata.result, { id }))?.candidates).toHaveLength(1);
-	expect(requested).toEqual(['wbsearchentities', 'wbgetentities', 'wbgetentities']);
+	expect(requested).toEqual(['query', 'wbgetentities', 'wbgetentities']);
 	expect(await t.run(ctx => ctx.db.query('works').collect())).toHaveLength(0);
 });
 it('stops after two retries and expires empty successes sooner than positive searches', async () => {
@@ -96,4 +96,19 @@ it('refreshes pre-romanization lookup snapshots instead of reusing the old norma
  const id = await t.mutation(api.metadata.request, { title: 'Film', language: 'ja', locale: 'en' });
  expect(id).not.toBe(oldId);
  expect(await t.query(api.metadata.result, { id })).toMatchObject({ status: 'pending' });
+});
+
+it('searches title labels across languages by default and applies only an explicitly requested language filter', async () => {
+ const t = convexTest(schema, modules);
+ const queries: URLSearchParams[] = [];
+ vi.stubGlobal('fetch', async (url: string) => {
+  const p = new URL(url).searchParams; queries.push(p);
+  return new Response(JSON.stringify({ query: { search: [] } }));
+ });
+ for (const language of [undefined, 'ja']) {
+  const id = await t.mutation(api.metadata.request, { title: 'apothecary diaries', ...(language ? { language } : {}), locale: 'en' });
+  for (let i = 0; i < 10; i++) { await vi.advanceTimersByTimeAsync(1500); await t.finishInProgressScheduledFunctions(); if ((await t.query(api.metadata.result, { id }))?.status === 'done') break; }
+  expect(await t.query(api.metadata.result, { id })).toMatchObject({ status: 'done', candidates: [] });
+ }
+ expect(queries.map(p => p.get('srsearch'))).toEqual(['inlabel:"apothecary diaries"', 'inlabel:"apothecary diaries@ja"']);
 });

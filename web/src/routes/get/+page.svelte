@@ -41,7 +41,6 @@
 	let selectedWork = $state<{ draft: IdentityDraft; workId?: Id<'works'>; title: string } | null>(null);
 	let guessedYear = $state<number | undefined>(), measuredDuration = $state<number | undefined>();
 	let guessedTitle = $state(''), referenceWarning = $state('');
-	let guessedKind = $state<'movie' | 'series'>('movie');
 	let guessedSeason = $state<number | undefined>(), guessedEpisode = $state<number | undefined>();
 	let operation: AbortController | undefined;
 	onDestroy(() => operation?.abort());
@@ -76,7 +75,6 @@
 			const g = guessTitle(f.name);
 			guessedTitle = g.title;
 			guessedYear = g.year;
-			guessedKind = g.kind;
 			guessedSeason = g.seasonNumber; guessedEpisode = g.episodeNumber;
 			const [fp, foundAudio, foundSubs, duration] = await Promise.all([
 				fingerprint(f),
@@ -253,7 +251,7 @@
 	<div class="actions section"><a class="btn" href="/watch?entry={match.data.no}">Watch it <span class="arr">→</span></a></div>
 {:else if view === 'new'}
 	{#key picked.file}
-		<IdentityPicker initialTitle={guessedTitle} initialKind={guessedKind} initialYear={guessedYear} initialSeasonNumber={guessedSeason} initialEpisodeNumber={guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang} onselect={(selection) => { selectedWork = selection; }} />
+		<IdentityPicker initialTitle={guessedTitle} initialYear={guessedYear} initialSeasonNumber={guessedSeason} initialEpisodeNumber={guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang} onselect={(selection) => { selectedWork = selection; }} />
 	{/key}
 	{#if selectedWork?.workId && picked.file && picked.fp}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>

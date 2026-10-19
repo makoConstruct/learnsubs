@@ -11,7 +11,7 @@
 	const facets = useQuery(api.library.facets, {});
 	let args = $derived(browseArgs(page.url.searchParams));
 	const results = useQuery(api.library.browse, () => args);
-	const labels: Record<string, string> = { movie: 'Films', series: 'Series', episode: 'Episodes', unresolved: 'Unidentified' };
+	const labels: Record<string, string> = { movie: 'Films', other: 'Other video', series: 'Series', episode: 'Episodes', unresolved: 'Unidentified' };
 	const languages: Record<string, string> = { ja: 'Japanese', fr: 'French' };
 	function filter(event: SubmitEvent) {
 		event.preventDefault();
