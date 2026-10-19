@@ -1,0 +1,52 @@
+import { test, expect } from '@playwright/test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createServer, type ViteDevServer } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+
+let directory: string, base: string, server: ViteDevServer;
+test.beforeAll(async () => {
+ directory = mkdtempSync(join(tmpdir(), 'learnsubs-job-log-'));
+ const fixture = (name: string, source: string) => { const path = join(directory, name); writeFileSync(path, source); return path; };
+ const tsconfig = fixture('tsconfig.json', '{}');
+ const client = fixture('client.svelte.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
+const lines=$state(Array.from({length:24},(_,i)=>({_id:String(i),t:i,kind:'info',text:'Line '+i+' '+('long output '.repeat(20))})));
+let next=24;window.appendLog=()=>{const id=next++;lines.push({_id:String(id),t:id,kind:'info',text:'New output '+id});lines.shift();};
+export const useQuery=reference=>({get data(){const name=getFunctionName(reference);return name==='jobs:log'?lines:name==='jobs:get'?{status:'running',fileName:'Episode.mkv',stages:[],startedAt:Date.now()}:null;},isLoading:false});
+export const useConvexClient=()=>({});`);
+ const state = fixture('state.js', `export const page={params:{id:'test-job'}};`);
+ fixture('mount.js', `import {mount} from 'svelte';import '/src/app.css';import Job from '/src/routes/job/[id]/+page.svelte';mount(Job,{target:document.querySelector('#app')});`);
+ server = await createServer({configFile:false,root:resolve('.'),tsconfig,cacheDir:join(directory,'vite'),plugins:[svelte({configFile:false})],resolve:{dedupe:['svelte'],conditions:['browser'],alias:{'convex-svelte':client,'$app/state':state}},server:{host:'127.0.0.1',port:0,hmr:false,ws:false,fs:{allow:[resolve('..'),directory]}}});
+ await server.listen();base=server.resolvedUrls!.local[0];
+});
+test.afterAll(async()=>{await server?.close();rmSync(directory,{recursive:true,force:true});});
+
+for (const width of [1280, 390]) test(`long job logs remain readable and preserve scrollback at ${width}px`,async({page})=>{
+ await page.setViewportSize({width,height:800});
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/job-test',route=>route.fulfill({contentType:'text/html',body:`<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/mount.js"></script>`}));
+ await page.goto(`${base}job-test`);
+ const log=page.locator('.cli');
+ await expect(log.locator('.ln')).toHaveCount(24);
+ await expect.poll(()=>log.evaluate(e=>e.scrollHeight>e.clientHeight && e.scrollTop>0)).toBe(true);
+ await log.focus();
+ const bottom=await log.evaluate(e=>e.scrollTop);
+ await log.evaluate(e=>{(window as any).scrollFinished=new Promise(resolve=>e.addEventListener('scrollend',resolve,{once:true}));});
+ await page.keyboard.press('PageUp');
+ await page.evaluate(()=>(window as any).scrollFinished);
+ await expect.poll(()=>log.evaluate(e=>e.scrollTop)).toBeLessThan(bottom);
+ await log.evaluate(e=>e.scrollTop=0);
+ await expect.poll(()=>log.evaluate(e=>e.scrollTop)).toBe(0);
+ expect(await log.evaluate(e=>e.firstElementChild!.getBoundingClientRect().top>=e.getBoundingClientRect().top)).toBe(true);
+ await page.evaluate(()=>(window as any).appendLog());
+ await expect(log.locator('.ln').last()).toContainText('New output 24');
+ await expect.poll(()=>log.evaluate(e=>e.scrollTop)).toBe(0);
+ await log.evaluate(e=>e.scrollTop=e.scrollHeight);
+ await expect.poll(()=>log.evaluate(e=>Math.round(e.scrollHeight-e.clientHeight-e.scrollTop))).toBe(0);
+ await page.evaluate(()=>(window as any).appendLog());
+ await expect(log.locator('.ln').last()).toContainText('New output 25');
+ await expect.poll(()=>log.evaluate(e=>Math.round(e.scrollHeight-e.clientHeight-e.scrollTop))).toBe(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ expect(errors).toEqual([]);
+});

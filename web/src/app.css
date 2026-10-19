@@ -152,7 +152,7 @@ p{margin:0 0 14px}
 
 /* log */
 .log{background:var(--soft);padding:12px 14px}
-.cli{height:340px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;font:12px/1.65 var(--mono);color:var(--ink)}
+.cli{height:min(340px,60vh);overflow:auto;font:12px/1.65 var(--mono);color:var(--ink)}
 .cli .ln{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;white-space:pre-wrap;overflow-wrap:anywhere}
 .cli .ln.cmd{display:block}
 .cli .ln.cmd::before{content:"$ ";color:var(--dim)}

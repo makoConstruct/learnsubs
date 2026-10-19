@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { withMedia } from '#lib/library/metadata.ts';
 	// A job, live: its stages and log as the pipeline reports them, then the result.
 	import { useConvexClient, useQuery } from 'convex-svelte';
@@ -22,6 +23,15 @@
 	let jobId = $derived(page.params.id as Id<'jobs'>);
 	const job = useQuery(api.jobs.get, () => ({ jobId }));
 	const log = useQuery(api.jobs.log, () => ({ jobId }));
+	let logElement = $state<HTMLDivElement>();
+	$effect.pre(() => {
+		// Check the old layout before new lines arrive, so reading earlier output stays undisturbed.
+		log.data?.at(-1);
+		const follow = !logElement || logElement.scrollHeight - logElement.clientHeight - logElement.scrollTop < 24;
+		if (follow) void tick().then(() => {
+			if (logElement) logElement.scrollTop = logElement.scrollHeight;
+		});
+	});
 	const entry = useQuery(api.entries.byId, () => (job.data?.entryId ? { id: job.data.entryId } : 'skip'));
 	let j = $derived(job.data);
 	let now = $state(Date.now());
@@ -252,7 +262,9 @@
 		</div>
 		<div class="aside">
 			<h3>Log</h3>
-			<div class="log"><div class="cli">
+			<div class="log">
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable output needs keyboard focus.) -->
+			<div class="cli" bind:this={logElement} tabindex="0" role="region" aria-label="Creation log">
 				{#each log.data ?? [] as l (l._id)}
 					<div class="ln {l.kind}"><span class="t">{stamp(l.t)}</span><span class="x">{l.text}</span></div>
 				{/each}
