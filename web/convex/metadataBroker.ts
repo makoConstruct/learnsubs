@@ -5,6 +5,14 @@ import { internal } from './_generated/api';
 import { retryDelay, compactEntities } from '../src/lib/library/wikidata';
 import type { Doc } from './_generated/dataModel';
 
+function providerError(code: string | number): string {
+	if (code === 'maxlag') return 'Wikidata is temporarily busy catching up on updates. Please try again shortly.';
+	if (code === 'ratelimited' || code === 429) return 'Wikidata is limiting requests. Please wait a little and try again.';
+	if (code === 401 || code === 403) return 'Wikidata refused this lookup. Please try again later.';
+	if (typeof code === 'number' && code >= 500) return 'Wikidata is temporarily unavailable. Please try again shortly.';
+	return 'Wikidata could not complete this lookup. Please try again later.';
+}
+
 export const enqueue = internalMutation({ args: { key: v.string(), params: v.record(v.string(), v.string()), ttl: v.number() }, handler: async (ctx, a) => {
 	const old = await ctx.db.query('metadataRequests').withIndex('by_key', q => q.eq('key', a.key)).unique();
 	if (old && (old.status === 'pending' || old.status === 'running' || old.expiresAt > Date.now())) return old._id;
@@ -56,17 +64,20 @@ export const pump = internalAction({ args: {}, handler: async (ctx) => {
 	if (!claimed) return;
 	const { request, token } = claimed;
 	try {
-		const params = new URLSearchParams({ ...request.params, format: 'json', maxlag: '5' });
+		// These lookups serve a waiting user. Reserve maxlag for non-interactive batch work.
+		const params = new URLSearchParams({ ...request.params, format: 'json' });
 		const response = await fetch(`https://www.wikidata.org/w/api.php?${params}`, { headers: {
 			'User-Agent': 'Learnsubs/1.0 (https://learnsubs.dreamshrine.org; media metadata lookup)', Accept: 'application/json'
 		}, signal: AbortSignal.timeout(10_000) });
 		if (!response.ok) {
+			console.warn('wikidata.upstream', { status: response.status });
 			const retryMs = response.status === 429 || response.status >= 500 ? retryDelay(response.headers.get('Retry-After'), request.attempts) : undefined;
-			await ctx.runMutation(internal.metadataBroker.finish, { id: request._id, token, error: `Wikidata unavailable (${response.status}).`, ...(retryMs !== undefined ? { retryMs } : {}) }); return;
+			await ctx.runMutation(internal.metadataBroker.finish, { id: request._id, token, error: providerError(response.status), ...(retryMs !== undefined ? { retryMs } : {}) }); return;
 		}
 		const data = await response.json();
 		if (data.error) {
-			await ctx.runMutation(internal.metadataBroker.finish, { id: request._id, token, error: `Wikidata: ${String(data.error.code ?? 'API error')}`, ...(['maxlag', 'ratelimited'].includes(data.error.code) ? { retryMs: retryDelay(response.headers.get('Retry-After'), request.attempts) } : {}) }); return;
+			console.warn('wikidata.upstream', { code: String(data.error.code ?? 'API error') });
+			await ctx.runMutation(internal.metadataBroker.finish, { id: request._id, token, error: providerError(data.error.code), ...(['maxlag', 'ratelimited'].includes(data.error.code) ? { retryMs: retryDelay(response.headers.get('Retry-After'), request.attempts) } : {}) }); return;
 		}
 		const valid = request.params.action === 'query' ? Array.isArray(data.query?.search) : request.params.action === 'wbsearchentities' ? Array.isArray(data.search) : data.entities && typeof data.entities === 'object';
 		if (!valid) throw new Error('Malformed Wikidata response');

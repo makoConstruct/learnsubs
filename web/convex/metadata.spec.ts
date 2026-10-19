@@ -57,10 +57,10 @@ it('rejects invalid lookup languages and exposes queued state without creating w
 it('runs search and entity hydration through the broker and publishes only screen candidates', async () => {
 	const t = convexTest(schema, modules);
 	const claim = (value: unknown) => ({ rank: 'normal', mainsnak: { snaktype: 'value', datavalue: { value } } });
-	const requested: string[] = [];
+	const requested: string[] = [], upstream: URLSearchParams[] = [];
 	vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
 		expect(init.headers).toMatchObject({ 'User-Agent': expect.stringContaining('Learnsubs') });
-		const params = new URL(url).searchParams; requested.push(params.get('action')!);
+		const params = new URL(url).searchParams; requested.push(params.get('action')!); upstream.push(params);
 		if (params.get('action') === 'query') return new Response(JSON.stringify({ query: { search: [{ title: 'Q1' }, { title: 'Q2' }] } }));
 		const entities: Record<string, unknown> = {};
 		for (const id of params.get('ids')!.split('|')) entities[id] = id === 'Q1' ? { id, labels: { en: { language: 'en', value: 'Film' } }, claims: { P31: [claim({ id: 'Q11424' })] } } : id === 'Q2' ? { id, claims: { P31: [claim({ id: 'Q5' })] } } : { id, claims: {} };
@@ -71,6 +71,7 @@ it('runs search and entity hydration through the broker and publishes only scree
 	expect(await t.query(api.metadata.result, { id })).toMatchObject({ status: 'done', candidates: [{ qid: 'Q1', kind: 'movie' }] });
 	expect((await t.query(api.metadata.result, { id }))?.candidates).toHaveLength(1);
 	expect(requested).toEqual(['query', 'wbgetentities', 'wbgetentities']);
+	expect(upstream.map(params => params.has('maxlag'))).toEqual([false, false, false]);
 	expect(await t.run(ctx => ctx.db.query('works').collect())).toHaveLength(0);
 });
 it('stops after two retries and expires empty successes sooner than positive searches', async () => {
@@ -111,4 +112,27 @@ it('searches title labels across languages by default and applies only an explic
   expect(await t.query(api.metadata.result, { id })).toMatchObject({ status: 'done', candidates: [] });
  }
  expect(queries.map(p => p.get('srsearch'))).toEqual(['inlabel:"apothecary diaries"', 'inlabel:"apothecary diaries@ja"']);
+});
+
+it.each([
+ { status: 200, code: 'maxlag', attempts: 3, message: 'Wikidata is temporarily busy catching up on updates. Please try again shortly.' },
+ { status: 200, code: 'ratelimited', attempts: 3, message: 'Wikidata is limiting requests. Please wait a little and try again.' },
+ { status: 429, code: '', attempts: 3, message: 'Wikidata is limiting requests. Please wait a little and try again.' },
+ { status: 503, code: '', attempts: 3, message: 'Wikidata is temporarily unavailable. Please try again shortly.' },
+ { status: 403, code: '', attempts: 1, message: 'Wikidata refused this lookup. Please try again later.' },
+ { status: 200, code: 'unknown_provider_error', attempts: 1, message: 'Wikidata could not complete this lookup. Please try again later.' }
+])('explains provider error $status/$code and respects retry cooldowns', async ({status, code, attempts, message}) => {
+ const t = convexTest(schema, modules), calls: number[] = [];
+ vi.stubGlobal('fetch', async () => {
+  calls.push(Date.now());
+  return new Response(JSON.stringify({error:{code}}), {status, headers:{'Retry-After':'10'}});
+ });
+ const id = await t.mutation(api.metadata.request, {title:'Apothecary',locale:'en'});
+ for (let i=0; i<30; i++) {
+  await vi.advanceTimersByTimeAsync(1500); await t.finishInProgressScheduledFunctions();
+  if ((await t.query(api.metadata.result, {id}))?.status==='failed') break;
+ }
+ expect(await t.query(api.metadata.result, {id})).toMatchObject({status:'failed',error:message,candidates:[]});
+ expect(calls).toHaveLength(attempts);
+ for(let i=1;i<calls.length;i++) expect(calls[i]-calls[i-1]).toBeGreaterThanOrEqual(10000);
 });
