@@ -4,6 +4,9 @@
 	"version": "0.0.1",
 	"type": "module",
 	"scripts": {
+		"lab": "vite --config lab/vite.config.ts",
+		"lab:build": "vite build --config lab/vite.config.ts",
+		"lab:check": "svelte-check --tsconfig ./lab/tsconfig.json",
 		"dev": "vite dev",
 		"build": "vite build",
 		"preview": "vite preview",

@@ -49,6 +49,9 @@ Experiments: `python -m learnsubs.llm_influence` (cheap-LLM baselines) and `pyth
 
 ## Theme
 
+For interactive page-size and boundary experiments using existing subtitles, see the
+[offline pagination lab](docs/subtitle-pagination-lab.md). It uses the web renderer and needs no API key.
+
 The defaults are in `themes/default.json`. To override some of them, run
 `python -m learnsubs.render --theme=mine.json`, where `mine.json` contains only the keys you want to change,
 e.g. `{"show_src": false}`. `src_word_gap` (the space between spoken-language words) defaults to the language's

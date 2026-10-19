@@ -1,0 +1,119 @@
+/** Display-only experiments. Word indices, matrices and activation functions always refer to the
+ * complete semantic group. A page changes visibility, never the stored subtitle or its matching. */
+import type { Theme, Unit } from '../render/learnsub';
+import { layout, planUnit, type Block } from '../render/plan';
+
+export interface PageLimits {
+	maxSeconds: number;
+	/** Height in the renderer's 720-high reference canvas, including readings. */
+	maxHeight: number;
+	maxLines: number;
+	boundary: 'natural' | 'word';
+}
+export const DEFAULT_LIMITS: PageLimits = { maxSeconds: 7, maxHeight: 180, maxLines: 6, boundary: 'natural' };
+export interface DisplayPage {
+	groupId: number;
+	part: number;
+	block: Block;
+	sourceWords: number[];
+	translationWords: number[];
+	ending: string;
+	repeatedTranslationWords: number;
+	warnings: string[];
+}
+const indices = (n: number) => Array.from({ length: n }, (_, i) => i);
+export const lineCount = (b: Block) => b.enLines.length + b.srcLines.length + b.romajiLines.length;
+export function validateLimits(limits: PageLimits) {
+	for (const key of ['maxSeconds', 'maxHeight', 'maxLines'] as const) {
+		if (!Number.isFinite(limits[key]) || limits[key] <= 0) throw new Error(`${key} must be positive and finite.`);
+	}
+	if (!Number.isInteger(limits.maxLines)) throw new Error('Line target must be a whole number.');
+	if (!['natural', 'word'].includes(limits.boundary)) throw new Error('Unknown boundary preference.');
+}
+
+export function paginate(units: Unit[], theme: Theme, limits: PageLimits, sourceCues: number[][] = []): DisplayPage[] {
+	validateLimits(limits);
+	const pages: DisplayPage[] = [];
+	const fits = (b: Block) => b.t1 - b.t0 <= limits.maxSeconds + 1e-8 && b.height <= limits.maxHeight && lineCount(b) <= limits.maxLines;
+	for (const [groupIndex, unit] of units.entries()) {
+		const planned = planUnit(unit, theme);
+		if (!planned) continue;
+		const base: Block = { ...planned, slot: 0, margin: theme.margin_bottom };
+		const src = unit.src_words, en = unit.en_words;
+		// Retain every surviving semantic link. Unlinked punctuation/words follow the nearest linked
+		// word within their English cue. Entirely unlinked cues stay visible on every page.
+		const supports = en.map((_, i) => base.sharp?.[i].flatMap((score, j) => score > 0 ? [j] : []) ?? []);
+		for (let start = 0; start < en.length;) {
+			let end = start + 1;
+			while (end < en.length && !en[end].br) end++;
+			const linked = indices(end - start).map(i => start + i).filter(i => supports[i].length);
+			for (let i = start; i < end; i++) if (!supports[i].length) {
+				const nearest = linked.reduce((best, j) => Math.abs(j - i) < Math.abs(best - i) ? j : best, linked[0]);
+				supports[i] = nearest === undefined ? indices(src.length) : supports[nearest];
+			}
+			start = end;
+		}
+		const goodTimes = src.length > 0 && src.every((w, i) => w.start != null && w.end != null
+			&& Number.isFinite(w.start) && Number.isFinite(w.end) && w.end >= w.start
+			&& (i === 0 || w.start >= src[i - 1].start!));
+		const edges = [{ index: 0, time: base.t0, reason: 'Group start' }];
+		if (goodTimes) {
+			let end = src[0].end!;
+			for (let j = 1; j < src.length; j++) {
+				const time = src[j].start!;
+				if (time >= end && time > edges.at(-1)!.time && time < base.t1) {
+					const cueBreak = sourceCues[groupIndex]?.[j] !== sourceCues[groupIndex]?.[j - 1];
+					const punctuation = /[.!?。！？,;、][\s”’」』]*$/u.test(src[j - 1].surface);
+					edges.push({ index: j, time, reason: cueBreak ? 'Source cue boundary' : punctuation ? 'Punctuation' : time - end >= 0.3 ? 'Speech gap' : 'Word boundary' });
+				}
+				end = Math.max(end, src[j].end!);
+			}
+		}
+		edges.push({ index: src.length, time: base.t1, reason: 'Group end' });
+		function page(a: number, b: number, part: number): DisplayPage {
+			const sourceWords = indices(edges[b].index - edges[a].index).map(i => i + edges[a].index);
+			const chosen = new Set(sourceWords);
+			const translationWords = indices(en.length).filter(i => !src.length || supports[i].some(j => chosen.has(j)));
+			// Reuse production line wrapping and height calculations for the visible words only.
+			const measured = planUnit({ ...unit, src_words: sourceWords.map(j => src[j]), en_words: translationWords.map(i => en[i]), influence: null }, theme)!;
+			const remap = (lines: number[][], words: number[]) => lines.map(line => line.map(i => words[i]));
+			return { groupId: unit.id, part, sourceWords, translationWords, ending: edges[b].reason,
+				repeatedTranslationWords: 0, warnings: [], block: { ...base,
+					// Unique display ids are separate from groupId; original word arrays are retained.
+					unit: { ...unit, id: pages.length },
+					srcLines: remap(measured?.srcLines ?? [], sourceWords),
+					romajiLines: remap(measured?.romajiLines ?? [], sourceWords),
+					enLines: remap(measured?.enLines ?? [], translationWords),
+					height: measured?.height ?? 0, furigana: measured?.furigana ?? false,
+					t0: edges[a].time, t1: edges[b].time,
+					core: [Math.max(edges[a].time, measured?.core[0] ?? edges[a].time), Math.min(edges[b].time, measured?.core[1] ?? edges[b].time)]
+				} };
+		}
+		const groupPages: DisplayPage[] = [];
+		for (let a = 0; a < edges.length - 1;) {
+			let best = a + 1, preferred = 0;
+			for (let b = a + 1; b < edges.length; b++) {
+				if (!fits(page(a, b, groupPages.length).block)) break;
+				best = b;
+				if (edges[b].reason !== 'Word boundary') preferred = b;
+			}
+			if (limits.boundary === 'natural' && preferred) best = preferred;
+			const next = page(a, best, groupPages.length);
+			if (!goodTimes) next.warnings.push('No reliable word boundaries; group kept intact');
+			pages.push(next); groupPages.push(next); a = best;
+		}
+		if (groupPages.length === 1) groupPages[0].block = { ...base, unit: groupPages[0].block.unit };
+		const counts = en.map((_, i) => groupPages.filter(p => p.translationWords.includes(i)).length);
+		for (const p of groupPages) p.repeatedTranslationWords = p.translationWords.filter(i => counts[i] > 1).length;
+	}
+	// Stack simultaneous groups using the production layout; consecutive pages share exact boundaries.
+	const placed = new Map(layout(pages.map(p => p.block), theme).map(b => [b.unit.id, b]));
+	for (const p of pages) {
+		p.block = placed.get(p.block.unit.id)!;
+		if (p.block.t1 - p.block.t0 > limits.maxSeconds + 1e-8) p.warnings.push('Duration exceeds target');
+		if (p.block.height > limits.maxHeight) p.warnings.push('Height exceeds target');
+		if (lineCount(p.block) > limits.maxLines) p.warnings.push('Line count exceeds target');
+	}
+	// visible() binary-searches start times. Interleaved groups must not remain group-contiguous.
+	return pages.sort((a, b) => a.block.t0 - b.block.t0);
+}

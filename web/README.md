@@ -2,6 +2,9 @@
 
 SvelteKit 3 single-page app (static files, `build/`) with Convex as the backend and Cloudflare R2 for files.
 
+For offline subtitle pagination experiments, run `npm run lab` after installing dependencies. This separate
+local preview needs no Convex setup or API keys. See [the lab guide](../docs/subtitle-pagination-lab.md).
+
 ```
 npm install
 npx convex dev        # keep running: pushes convex/ and writes PUBLIC_CONVEX_URL to .env.local
