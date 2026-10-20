@@ -35,17 +35,24 @@ test('fingerprints selected local audio in a cancellable worker without uploadin
 		const progress: number[] = [];
 		const a = await fingerprintAudio(file, track, undefined, (p: number) => progress.push(p));
 		const b = await fingerprintAudio(file, track);
-		const abort = new AbortController(); abort.abort();
-		let cancelled = false;
-		try { await fingerprintAudio(file, track, undefined, undefined, abort.signal); } catch (e) { cancelled = (e as Error).name === 'AbortError'; }
+		// Cancelled while its worker is decoding: the worker is terminated and reports nothing more.
+		const terminate = Worker.prototype.terminate;
+		let terminated = 0, started = false, late = 0, cancelled = false;
+		Worker.prototype.terminate = function () { terminated++; return terminate.call(this); };
+		const abort = new AbortController();
+		try {
+			await fingerprintAudio(file, track, undefined, (p: number) => { if (abort.signal.aborted) late++; else if (p < 1) { started = true; abort.abort(); } }, abort.signal);
+		} catch (e) { cancelled = (e as Error).name === 'AbortError'; }
+		await new Promise((r) => setTimeout(r, 500));
+		Worker.prototype.terminate = terminate;
 		return { same: JSON.stringify(a) === JSON.stringify(b), count: a.windows.length,
-			lengths: a.windows.map((w: { hashes: number[] }) => w.hashes.length), progress, cancelled };
+			lengths: a.windows.map((w: { hashes: number[] }) => w.hashes.length), progress, cancelled, started, terminated, late };
 	});
 	expect(result.same).toBe(true);
 	expect(result.count).toBe(2);
 	expect(result.lengths.every((n: number) => n > 150 && n < 256)).toBe(true);
 	expect(result.progress.at(-1)).toBe(1);
-	expect(result.cancelled).toBe(true);
+	expect(result).toMatchObject({ started: true, cancelled: true, terminated: 1, late: 0 });
 	expect(errors).toEqual([]);
 	expect(uploads).toEqual([]);
 });

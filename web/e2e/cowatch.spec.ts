@@ -242,9 +242,10 @@ test('a peer behind the room plays on to a pause point and stops there', async (
 	expect((await time(ana)) - (await time(bo))).toBeGreaterThan(2);
 	// Ana pauses: Bo plays on to Ana's position, then stops there.
 	await ana.getByRole('button', { name: 'Pause', exact: true }).click();
-	const stop = await time(ana);
+	await expect.poll(() => paused(ana)).toBe(true);
 	await expect.poll(() => paused(bo), { timeout: 10_000 }).toBe(true);
-	expect(Math.abs((await time(bo)) - stop)).toBeLessThan(0.15);
+	// Bo stops where Ana paused (it seeks there once it reaches it), however late each was sampled.
+	await expect.poll(() => apart(ana, bo), { timeout: 5_000 }).toBeLessThan(0.15);
 	await expect(rosterRow(ana, 'Bo')).toContainText('in step');
 });
 
