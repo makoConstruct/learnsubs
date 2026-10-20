@@ -2,6 +2,7 @@
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api';
 	import Demo from '#lib/render/Demo.svelte';
+	import SpokenLanguages from '#lib/SpokenLanguages.svelte';
 	import { fmtN } from '#lib/format.ts';
 
 	const totals = useQuery(api.entries.totals, {});
@@ -30,6 +31,10 @@
 		<dt>Cost per hour of footage</dt><dd>Currently free</dd>
 	</dl> -->
 </div>
+
+<section class="section">
+	<SpokenLanguages />
+</section>
 
 <div class="intro">
 	<p>Making a learnsub costs the archive some computing: a GPU to time the words, and a structured decision model is asked, word pair by word pair, which translated words come from which spoken ones. By our current estimate, it costs well under a dollar a film.</p>

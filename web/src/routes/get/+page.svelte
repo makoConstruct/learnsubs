@@ -341,7 +341,7 @@
 					<span class="error small" style="display:block">Transcribing audio is switched off for now, so subtitles in the spoken language are needed.</span>
 				{:else if side === 'src' && srcSubs.kind === 'none'}
 					<span class="caution small">
-						<i aria-hidden="true">!</i> No spoken-language track was selected automatically. Choose full dialogue subtitles if available, or we'll transcribe the audio, which may introduce errors.</span>
+						<i aria-hidden="true">!</i> No spoken-language track was selected automatically. Insert the subtitle file if available, or else we'll have to transcribe the audio, which may introduce errors.</span>
 				{:else if side === 'tr' && trSubs.kind !== 'none'}
 					<span class="dim small" style="display:block">Read as {languageName(trLanguage)}.</span>
 				{/if}
