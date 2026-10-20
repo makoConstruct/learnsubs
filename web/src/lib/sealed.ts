@@ -6,8 +6,12 @@ import { upgradeTimings, type Timings, type MigrationContext } from './learnsub/
 
 const MAGIC = 'LSE1';
 
-const aes = (keyHex: string, use: KeyUsage) =>
-	crypto.subtle.importKey('raw', Uint8Array.from(keyHex.match(/../g)!, (b) => parseInt(b, 16)), 'AES-GCM', false, [use]);
+/** A file key is 32 bytes as hex (fingerprint.ts `fileKey`). */
+function keyBytes(keyHex: string) {
+	if (!/^[0-9a-f]{64}$/i.test(keyHex)) throw new Error('not a learnsub key: it must be 64 hex digits');
+	return Uint8Array.from(keyHex.match(/../g)!, (b) => parseInt(b, 16));
+}
+const aes = (keyHex: string, use: KeyUsage) => crypto.subtle.importKey('raw', keyBytes(keyHex), 'AES-GCM', false, [use]);
 const pipe = (data: BufferSource, t: CompressionStream | DecompressionStream) => new Response(new Blob([data]).stream().pipeThrough(t)).arrayBuffer();
 
 export async function seal(obj: unknown, keyHex: string): Promise<Blob> {
@@ -20,9 +24,10 @@ export async function seal(obj: unknown, keyHex: string): Promise<Blob> {
 /** The learnsub, or null when `keyHex` isn't its key: the video it came from is another file. */
 export async function unseal(data: ArrayBuffer, keyHex: string): Promise<unknown | null> {
 	if (new TextDecoder().decode(data.slice(0, 4)) !== MAGIC) throw new Error('not a sealed learnsub');
+	const key = await aes(keyHex, 'decrypt'); // a malformed key is an error, not another file's key
 	let plain: ArrayBuffer;
 	try {
-		plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(4, 16) }, await aes(keyHex, 'decrypt'), data.slice(16));
+		plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(4, 16) }, key, data.slice(16));
 	} catch {
 		return null;
 	}
