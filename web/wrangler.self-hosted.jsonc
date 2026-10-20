@@ -1,0 +1,8 @@
+// Independent deployment example. This uses your Cloudflare account's workers.dev subdomain.
+// Copy this file to choose a different name or configure your own custom domain.
+{
+	"name": "learnsubs-self-hosted",
+	"compatibility_date": "2026-10-01",
+	"workers_dev": true,
+	"assets": { "directory": "./build", "not_found_handling": "single-page-application" }
+}

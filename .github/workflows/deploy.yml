@@ -58,7 +58,7 @@ jobs:
               - 'themes/default.json'
               - 'web/package.json'
               - 'web/package-lock.json'
-              - 'web/wrangler.jsonc'
+              - 'web/wrangler*.jsonc'
               - 'web/vite.config.ts'
               - 'web/tsconfig*.json'
               - 'learnsubs/timings.py'
@@ -82,7 +82,10 @@ jobs:
       run:
         working-directory: web
     env:
-      PUBLIC_CONVEX_URL: https://usable-guineapig-437.convex.cloud
+      # An independent (self-hosted) deployment sets these repository variables (web/scripts/deployment-config.ts).
+      PUBLIC_CONVEX_URL: ${{ vars.PUBLIC_CONVEX_URL || 'https://usable-guineapig-437.convex.cloud' }}
+      LEARNSUBS_SITE_URL: ${{ vars.LEARNSUBS_SITE_URL }}
+      LEARNSUBS_WRANGLER_CONFIG: ${{ vars.LEARNSUBS_WRANGLER_CONFIG }}
       RELEASE_OWNER: release-${{ github.run_id }}-${{ github.run_attempt }}
       # Temporarily opt-in until the deploy key has internal function permissions.
       LEARNSUBS_AUTO_UPGRADE: ${{ vars.LEARNSUBS_AUTO_UPGRADE == 'true' && 'true' || 'false' }}
