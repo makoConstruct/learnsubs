@@ -28,7 +28,8 @@ and their separation from production are documented in
 and ASS downloads now paginate long semantic groups without changing stored
 timings or word associations.
 
-The MMS aligner runs on a Modal T4 GPU (about 2 cents per movie): run `uv run modal setup` once, and add a payment
+Generated transcripts retain MAI/Scribe word timestamps without acoustic alignment.
+Supplied native subtitles use the MMS aligner on a Modal T4 GPU (about 2 cents per movie): run `uv run modal setup` once, and add a payment
 method on modal.com (needed for GPUs). The app deploys itself on first use. `--local` runs it on the CPU instead
 (about 2x realtime, so ~1 h for a movie).
 
@@ -49,7 +50,7 @@ ASR-first development path described above.
 |---|---|---|
 | extract | cut a 720p clip, the spoken-language audio, and the src/EN subtitles (ASR transcript when there are no src subtitles) | `clip.mkv src_full.wav src.srt en.srt` |
 | separate | isolate the dialogue with Kim's MelBand RoFormer (best vocal SDR in audio-separator). Slow on CPU, about 10x realtime. Off by default (`--separate`): word timings on the raw mix were as good on our test clips | `vocals.wav` |
-| align | clean the SDH text (speaker labels, sound cues, inline furigana, duplicate cues), split it into learner-sized words (MeCab/UniDic for Japanese, spaces for French), romanize them, estimate the subtitle offset, then run CTC forced alignment per cue on the raw mix. The MMS-300m emissions come from Modal (`learnsubs/mms.py`), or the CPU with `--local`. With `--separate`, aligns on the vocals, or separates only the windows around low-confidence cues | `src_aligned.json` |
+| align | prepare learner-word timing and reading aids. Generated transcripts inherit ASR timestamps directly. Supplied native subtitles use MMS CTC alignment and subtitle offset estimation on the raw mix, on Modal or locally with `--local`; `--separate` optionally uses vocals for that path | `src_aligned.json` |
 | transcribe | MAI-Transcribe-2 via OpenRouter (Scribe v2 for Persian). Reports how much of each cue was heard, to flag subtitle text that doesn't match the speech | transcription cache and `compare.json` |
 | pair | group src and EN cues that overlap in time into units. EN cues are kept as written, with their line breaks, dialogue dashes and sound cues; what isn't spoken is shown but never asked about | `units.json` |
 | influence | Jev merges neighbouring units whose translations cross, then asks a Score question for every EN×src word pair whose cues overlap in time, asked from the src side only, phrased as word alignment ("in a word-by-word alignment of this translation, is the English word \"Y\" aligned with the Japanese word 「X」?"; as accurate as asking both ways at half the cost, and it tells repeated words apart). Each word is quoted with its neighbours (`ctx` mode) so look-alikes ("1" vs "01") stay apart | `units_merged.json influence_jev_ctx_srconly_aligned.json` |

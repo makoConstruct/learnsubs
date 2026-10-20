@@ -1,8 +1,9 @@
 # Development-only subtitle quality methods
 
 `learnsubs.quality` is a separate, experimental path. Production creation does not
-import it. Production continues to use its existing language-selected transcriber
-and MMS alignment, including the supplied-subtitle path.
+import it. Production uses its language-selected transcriber and retains its word
+timestamps for generated transcripts. Supplied native subtitles still use MMS
+alignment. This choice is automatic, with no UI toggle.
 
 The reusable tools support two different tasks:
 
@@ -202,5 +203,21 @@ speech. Missing/overlapping word boundaries can leave an oversized group intact.
 Unsplittable words are not cut or assigned invented times. RTL, inline readings,
 furigana, pinyin and transliteration use the existing renderer.
 
-This does not rewrite archived learnsubs, change production ASR/alignment, or
+This does not rewrite archived learnsubs or
 alter the legacy Python `learnsubs.render` ASS renderer.
+
+## Production ASR timestamp inheritance
+
+`learnsubs/source_timing.py` handles transcription-only jobs and sections. It
+keeps the existing transcription text and language tokenizer. Exact written-text
+matches inside a cue's time window transfer MAI/Scribe word intervals to learner
+words. A learner word spanning several ASR tokens takes their interval union;
+several learner words inside one ASR token share that token's complete interval.
+It does not interpolate, estimate offsets or call MMS. Missing/ambiguous matches
+remain untimed and are counted in the job log; a transcript with no usable
+matching word timestamps fails explicitly. Reading aids remain available.
+
+Both the hosted pipeline and default section runner retain MMS for supplied
+native subtitles. The standalone `python -m learnsubs.align` command still
+explicitly invokes MMS for development use, as does the optional bounded
+experimental tool described above. Existing archived files are not regenerated.

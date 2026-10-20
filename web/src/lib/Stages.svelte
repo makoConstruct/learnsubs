@@ -17,7 +17,7 @@
 		extract: 'The spoken-language audio and the subtitle tracks are read from your file and extracted for processing.',
 		transcribe: "Speech recognition writes down what's said, when the film has no subtitles in its language.",
 		gloss: 'A very direct translation of each spoken line into your language.',
-		align: 'Each spoken word is found in the audio and timed.',
+		align: 'Speech-recognition timestamps are retained. Supplied native subtitles are timed against the audio.',
 		pair: 'Spoken and translated lines that overlap in time are grouped.',
 		influence: 'For each word pair: does this translated word come from this spoken word?'
 	};

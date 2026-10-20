@@ -1,7 +1,8 @@
 """Run the whole pipeline:  uv run python -m learnsubs [SECTION ...] [--from=STAGE] [--only=STAGE] [--separate] [--local]
 
 Stages: extract separate align transcribe pair influence render
---local runs the MMS aligner on the CPU instead of a Modal GPU (~2x realtime vs seconds).
+The align stage keeps ASR timestamps for generated transcripts; supplied native subtitles use MMS.
+--local runs that MMS aligner on the CPU instead of a Modal GPU (~2x realtime vs seconds).
 separate only runs with --separate (alignment on the raw mix is as good on our test clips, and separation is slow).
 (llm_influence and evaluate are experiments, run them as modules.)
 """
@@ -23,7 +24,7 @@ def main():
     flags = [a for a in args if a in ("--separate", "--local")]
     for stage in stages:
         print(f"== {stage}", flush=True)
-        mod = importlib.import_module(f"learnsubs.{stage}")
+        mod = importlib.import_module(f"learnsubs.{'source_timing' if stage == 'align' else stage}")
         sys.argv = [stage, *names, *flags]
         mod.main()
 

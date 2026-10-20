@@ -188,8 +188,8 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None):
             for s in j.get("segments", []):
                 res["segments"].append({**s, "text": EVENT.sub("", s["text"]), "start": a + s["start"], "end": a + s["end"]})
             for w in j.get("words", []):
-                if not EVENT.fullmatch(w["word"]):
-                    res["words"].append({"word": w["word"], "start": a + w["start"], "end": a + w["end"]})
+                if w.get("type") not in ("audio_event", "spacing") and not EVENT.fullmatch(w["word"]):
+                    res["words"].append({**w, "start": a + w["start"], "end": a + w["end"]})
     res = filter_silence(res, sound, subtitles)
     out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
     return res
@@ -342,7 +342,7 @@ def compare(d: Path, lang, aligned_name="src_aligned.json"):
     summary = {"cues": len(report),
                "heard_frac": round(sum(matched) / max(1, sum(map(len, subs))), 3),
                "cues_mostly_unheard": sum(r["heard_frac"] < 0.6 for r in report),
-               "mean_align_conf": round(float(np.mean(confs)), 3),
+               "mean_align_conf": round(float(np.mean(confs)), 3) if confs else None,
                "low_conf_cues": sum(c < 0.15 for c in confs)}
     return summary, report
 
