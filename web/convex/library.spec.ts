@@ -73,7 +73,8 @@ describe('simple archive library', () => {
 		vi.useFakeTimers(); const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(api.identity.confirm, { kind: 'series', title: 'Confirmed show', seasonNumber: 1, episodeNumber: 2 });
 		const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, fileName: 'a.mkv', lang: 'ja', title: 'Untrusted title', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId });
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: 'a.lse', entry: { edition: 'a.mkv', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
+		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
+		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: { edition: 'a.mkv', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
 		const job = await t.query(api.jobs.get, { jobId });
 		expect(await t.query(api.entries.byId, { id: job!.entryId! })).toMatchObject({ workId, title: 'Confirmed show · S01E02' });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);

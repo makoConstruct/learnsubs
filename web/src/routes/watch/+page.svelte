@@ -34,7 +34,7 @@
 
 	// ?entry=N plays an archive entry, sealed with the key of the video it was made from: it opens with the viewer's
 	// copy and carries its own text. Without it, a timings file from disk (out/<name>.timings.json), whose text comes
-	// from the viewer's own subtitle files. ?job=ID plays an unsealed job from before sealing (see jobs.archive).
+	// from the viewer's own subtitle files. ?job=ID plays an unsealed job from before sealing, once its video is chosen (jobs.outputUrls).
 	let no = $derived(page.url.searchParams.has('entry') ? Number(page.url.searchParams.get('entry')) : null);
 	let jobId = $derived(page.url.searchParams.get('job') as Id<'jobs'> | null);
 	// ?cowatch=TOKEN is a watching-together session's page (src/lib/cowatch/).
@@ -142,12 +142,13 @@
 	}
 
 	$effect(() => {
-		if (!jobId) return;
+		const fp = picked.fp;
+		if (!jobId || !fp) return;
 		const id = jobId;
 		(async () => {
 			try {
-				const urls = await client.query(api.jobs.outputUrls, { jobId: id });
-				if (!urls?.timings) throw new Error('this job has no result');
+				const urls = await client.query(api.jobs.outputUrls, { jobId: id, fp });
+				if (!urls?.timings) throw new Error('this job has no result for this video');
 				const t = upgradeTimings(await (await fetch(urls.timings)).json(), { generated: job.data?.generated, audioTrack: job.data?.audioTrack });
 				timings = t;
 				if (urls.src_srt) {
@@ -195,7 +196,7 @@
 
 	let chosenSubs = false; // the viewer's own choice wins over kept subtitles
 	$effect(() => {
-		const fp = picked.fp ?? job.data?.fp;
+		const fp = picked.fp;
 		if (guest || !fp || chosenSubs) return;
 		recallSubs(fp).then((kept) => {
 			if (!kept?.length || chosenSubs) return;

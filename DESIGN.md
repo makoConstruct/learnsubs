@@ -44,8 +44,9 @@ A video file is recognised by a fingerprint of its size and 16 sampled 64 KB chu
 It is deliberately not a torrent infohash.
 
 Jobs with generated text that finished before sealing were left with unsealed timings and transcript (`outputs`).
-Their job page seals them into an entry in the browser once the viewer opens the video (`jobs.archiveProtected`), and the
-unsealed files are deleted.
+Their job and watch pages play them for whoever opens that video (its fingerprint, which `jobs.get` doesn't give out, is
+asked for by `jobs.outputUrls`). They stay out of the archive: their subtitle text came from the viewer, so the server
+can't check that what a browser would seal is what the pipeline made.
 
 ## One current format, permanent migrations
 

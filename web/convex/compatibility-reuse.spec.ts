@@ -22,7 +22,8 @@ async function archive() {
 	const { workId } = await t.mutation(api.identity.confirm, { kind: 'movie', title: 'Film' });
 	const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, workId });
 	await t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile, reference });
-	await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: 'film.lse', entry: { edition: 'Original', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
+	await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
+	await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: { edition: 'Original', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
 	await t.finishAllScheduledFunctions(vi.runAllTimers);
 	return { t, entryId: (await t.query(api.jobs.get, { jobId }))!.entryId! };
 }

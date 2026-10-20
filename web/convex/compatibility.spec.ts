@@ -23,7 +23,8 @@ describe('private compatibility registration', () => {
 		const t = convexTest(schema, modules);
 		const jobId = await t.mutation(api.jobs.create, input);
 		await t.action(api.compatibility.registerJob, { jobId, key, profile, reference });
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: 'entry.lse', entry: meta }] });
+		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
+		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: meta }] });
 		const job = await t.query(api.jobs.get, { jobId });
 		const kept = await t.run(ctx => ctx.db.query('entryMedia').collect());
 		expect(kept).toHaveLength(1);
@@ -40,6 +41,7 @@ describe('private compatibility registration', () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		await expect(t.action(api.compatibility.registerJob, { jobId, key: 'ef'.repeat(32), profile, reference })).rejects.toThrow();
 		await t.action(api.compatibility.registerJob, { jobId, key, profile, reference });
+		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
 		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error: 'Fixture failure' }] });
 		expect(await t.run(ctx => ctx.db.query('jobMedia').collect())).toEqual([]);
 		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toEqual([]);
@@ -49,13 +51,15 @@ describe('private compatibility registration', () => {
 		vi.stubEnv('LIBRARY_KEY_SECRET', '');
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		expect(await t.query(api.compatibility.status, {})).toEqual({ retention: false, automaticReuse: false });
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: 'entry.lse', entry: meta }] });
+		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
+		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: meta }] });
 		expect((await t.query(api.jobs.get, { jobId }))?.status).toBe('done');
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('requires the original decryption key to register a legacy entry before allowing reuse', async () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: 'entry.lse', entry: meta }] });
+		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
+		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: meta }] });
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
 		const encrypted = await seal({ format: 'learnsub-timings', texts: { src: ['test'] } }, key);
 		vi.stubGlobal('fetch', async () => new Response(encrypted));

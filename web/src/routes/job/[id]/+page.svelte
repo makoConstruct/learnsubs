@@ -11,11 +11,11 @@
 	import { learnsubAss, videoSubs } from '#lib/render/build.ts';
 	import { DEFAULT_THEME } from '#lib/render/learnsub.ts';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
-	import { hasTexts, withTexts, rebuild, type Timings } from '#lib/render/timings.ts';
+	import { hasTexts, withTexts, type Timings } from '#lib/render/timings.ts';
 	import { CURRENT_VERSION, defaultTranslation, translationLabel, upgradeTimings } from '#lib/learnsub/versions.ts';
 	import { readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
-	import { loadLearnsub, seal } from '#lib/sealed.ts';
+	import { loadLearnsub } from '#lib/sealed.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { parseSubtitles } from '#lib/subs/parse.ts';
 	import { entryNo } from '#lib/format.ts';
@@ -60,25 +60,25 @@
 
 	// The learnsub itself, made here as soon as the job is done. Its entry is sealed with the video's key, which this
 	// browser kept when the job started, or which is made again from the video. Jobs from before sealing whose text
-	// was generated have unsealed timings and our transcript instead, plus the viewer's translation subtitles (kept here,
-	// or read again from the video): once all of it is here, it's sealed into an entry (see archiving below).
+	// was generated have unsealed timings and our transcript instead, given to whoever has the video (its fingerprint
+	// shows it), plus the viewer's translation subtitles (kept here, or read again from the video).
 	const client = useConvexClient();
 	let timings = $state<Timings | null>(null);
 	let transcript: KeptSubs = $state([]);
 	let subs: KeptSubs = $state(picked.subs.slice());
 	let key = $state<string | null>(null);
+	let fp = $state<string | null>(null); // the video's, once it's been shown to be this job's
 	let reading = $state(false);
 	let loadError = $state('');
 	let loadedFor = '';
 	$effect(() => {
-		const fp = j?.fp;
-		if (fp && !key) recallKey(fp).then((k) => k && !key && (key = k));
+		if (!key) recallKey(`job:${jobId}`).then((k) => k && !key && (key = k));
 	});
 	let sealed = $derived(!!entry.data?.sealed);
 	let unarchived = $derived(j?.status === 'done' && !j.entryId);
-	let needKey = $derived((sealed && !key) || (unarchived && !key));
+	let needKey = $derived((sealed && !key) || (unarchived && !fp));
 	$effect(() => {
-		if (j?.status !== 'done' || (j.entryId && !entry.data) || (sealed && !key)) return;
+		if (j?.status !== 'done' || (j.entryId && !entry.data) || (sealed && !key) || (unarchived && !fp)) return;
 		const want = `${jobId}:${j.entryId ?? ''}`;
 		if (loadedFor === want) return;
 		loadedFor = want;
@@ -93,7 +93,7 @@
 					timings = await loadLearnsub(url, key, { generated: entry.data?.generated, audioTrack: j?.audioTrack });
 					return;
 				}
-				const urls = await client.query(api.jobs.outputUrls, { jobId });
+				const urls = await client.query(api.jobs.outputUrls, { jobId, fp: fp! });
 				if (!urls?.timings) throw new Error('this job has no timings');
 				const t = upgradeTimings(await (await fetch(urls.timings)).json(), { generated: j?.generated, audioTrack: j?.audioTrack });
 				if (urls.src_srt)
@@ -105,7 +105,6 @@
 		})();
 	});
 	$effect(() => {
-		const fp = j?.fp;
 		if (!fp || subs.length) return;
 		recallSubs(fp).then((kept) => kept?.length && !subs.length && (subs = kept));
 	});
@@ -122,8 +121,8 @@
 		return { above: read.some((r) => r?.[0]), line: read.some((r) => r?.[1]) };
 	});
 	const ready = $derived(built && built.match.src.found > 0 && built.match.tr.found > 0 ? built : null);
-	const archiveTimings = $derived(timings && withTexts(timings, [...subs, ...transcript].map(s => s.cues)));
-	const missingTexts = $derived(!!archiveTimings && !hasTexts(archiveTimings));
+	const complete = $derived(timings && withTexts(timings, [...subs, ...transcript].map(s => s.cues)));
+	const missingTexts = $derived(!!complete && !hasTexts(complete));
 
 	// What's missing from this browser (the key, or the subtitles) is read from the video when it's still open to us.
 	let scannedFor: File | FileSystemFileHandle | null = null;
@@ -140,9 +139,11 @@
 	async function addVideo(f: File) {
 		reading = true;
 		try {
-			if ((await fingerprint(f)) !== j!.fp) throw new Error('it isn’t the file this job was made from');
+			const print = await fingerprint(f);
+			if (!(await client.query(api.jobs.isFile, { jobId, fp: print }))) throw new Error('it isn’t the file this job was made from');
+			fp = print;
 			key = await fileKey(f);
-			rememberKey(j!.fp, key);
+			rememberKey(`job:${jobId}`, key);
 			if (!sealed) subs = [...subs, ...(await videoSubs(f))];
 		} catch (err) {
 			loadError = `Couldn't use ${f.name}: ${(err as Error).message}`;
@@ -156,41 +157,6 @@
 		for (const f of fs.filter((f) => !isSubs(f))) await addVideo(f);
 	}
 
-	// A job from before sealing, with everything here: seal it into an entry.
-	let archiving = false;
-	$effect(() => {
-		if (!unarchived || !ready || !key || !archiveTimings || archiving) return;
-		const complete = archiveTimings;
-		if (!hasTexts(complete)) {
-			loadError = 'Recover the missing subtitle text from the original video or subtitle files before adding this learnsub to the archive.';
-			return;
-		}
-		archiving = true;
-		loadError = '';
-		const k = key;
-		(async () => {
-			try {
-				const { learnsub } = rebuild(complete);
-				const translation = complete.translations[0];
-				const { url } = await client.mutation(api.jobs.archiveUploadUrl, { jobId });
-				const res = await fetch(url, { method: 'PUT', body: await seal(complete, k) });
-				if (!res.ok) throw new Error(`upload failed: ${res.status}`);
-				await client.action(api.jobs.archiveProtected, {
-					jobId, key: k, formatVersion: complete.version,
-					entry: {
-						edition: j!.fileName,
-						srcCues: complete.source.cues.length,
-						enCues: translation.cues.length,
-						translations: complete.translations.map(t => ({ kind: t.kind, language: t.language, cues: t.cues.length })),
-						words: learnsub.units.reduce((a, u) => a + u.src_words.length, 0),
-						units: translation.units.length
-					}
-				});
-			} catch (err) {
-				loadError = `Couldn't add it to the archive: ${(err as Error).message}`;
-			}
-		})();
-	});
 	function saveLearnsub() {
 		const url = URL.createObjectURL(new Blob([ready!.ass], { type: 'text/x-ssa' }));
 		save(url, `${baseName(j!.fileName)}.ass`).finally(() => URL.revokeObjectURL(url));
@@ -218,7 +184,7 @@
 		</h1>
 		<p class="intro">
 			{#if j.status === 'done' && entry.data}Added to the archive as entry {entryNo(entry.data.no)}. The next person with this edition can watch it right away.
-			{:else if j.status === 'done'}This was made before transcripts were kept in the archive. Open the video it was made from and it will be added.
+			{:else if j.status === 'done'}This was made before transcripts were kept in the archive. Open the video it was made from to watch it or download it.
 			{:else if j.status === 'failed'}{j.error}
 			{:else}Every spoken word is being timed against the audio, then every word pair is checked. You can close this page and come back.{/if}
 		</p>

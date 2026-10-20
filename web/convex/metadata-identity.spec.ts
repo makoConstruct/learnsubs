@@ -69,7 +69,8 @@ it('uses the enriched series title for every existing episode and newly created 
 	for (const selection of [{ workId: second.workId }, { identity: { title: 'Native', kind: 'series' as const, qid: 'Q1', seasonNumber: 1, episodeNumber: 2 } }]) {
 		const jobId = await t.mutation(api.jobs.create, { ...job, ...selection });
 		expect((await t.run(ctx => ctx.db.get(jobId)))?.title).toBe('原題 · S01E02');
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: 'fixture.lse', entry: { edition: 'DVD', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
+		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
+		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: { edition: 'DVD', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
 		const archived = (await t.run(ctx => ctx.db.get(jobId)))!.entryId!;
 		expect(await t.run(ctx => ctx.db.get(archived))).toMatchObject({ title: '原題 · S01E02', workId: second.workId, media: { seriesQid: 'Q1', seasonNumber: 1, episodeNumber: 2 } });
 	}
@@ -112,7 +113,8 @@ it('preserves other video through provider selection, job completion and library
  const id = await t.mutation(api.jobs.create, { ...job, identity: { ...draft, kind: 'other' } });
  const record = (await t.run(ctx => ctx.db.get(id)))!;
  expect(record.media).toMatchObject({ kind: 'other', qid: 'Q1' });
- await t.mutation(internal.jobs.report, { jobId: id, events: [{ type: 'done', timingsKey: 'fixture.lse', entry: { edition: 'Video', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
+ await t.run(ctx => ctx.db.patch(id, { status: 'running' })); // as the pipeline found it
+ await t.mutation(internal.jobs.report, { jobId: id, events: [{ type: 'done', timingsKey: `learnsubs/${id}.lse`, entry: { edition: 'Video', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
  expect((await t.query(api.library.browse, { kind: 'other' })).items).toMatchObject([{ id: record.workId, kind: 'other', title: 'Concert video' }]);
  expect((await t.query(api.library.work, { id: record.workId! }))?.seasons).toEqual([]);
 });

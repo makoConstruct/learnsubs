@@ -10,7 +10,8 @@ import { SPOKEN } from '../src/lib/languages';
 
 // These tests exercise real Convex validators, transactions and indexes, never storage or the pipeline.
 const uploadedObjects = vi.hoisted(() => new Map<string, string>());
-vi.mock('./r2', () => ({ r2: { getUrl: async (key:string)=>`https://objects/${key}`, deleteObject: async (_ctx: unknown, key: string) => { uploadedObjects.delete(key); } } }));
+vi.mock('./r2', () => ({ r2: { getUrl: async (key:string)=>`https://objects/${key}`, deleteObject: async (_ctx: unknown, key: string) => { uploadedObjects.delete(key); },
+	generateUploadUrl: async (key: string) => ({ key, url: `https://objects/${key}?put` }) } }));
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
 	'./jobs.ts': () => import('./jobs'),
@@ -83,7 +84,7 @@ describe('abandoned upload cleanup', () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0 });
 		const objectKey = await privateUpload(t, jobId);
 		expect(await t.mutation(api.jobs.cancelUpload, { jobId, key: createInput.key })).toBe(true);
-		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: 'Upload cancelled.', finishedAt: Date.now(), inputs: [] });
+		expect(await t.run((ctx) => ctx.db.get(jobId))).toMatchObject({ status: 'failed', error: 'Upload cancelled.', finishedAt: Date.now(), inputs: [] });
 		expect(await t.run((ctx) => ctx.db.query('jobKeys').collect())).toEqual([]);
 		expect(await t.run((ctx) => ctx.db.query('jobMedia').collect())).toEqual([]);
 		await vi.advanceTimersByTimeAsync(0); await t.finishInProgressScheduledFunctions();
@@ -111,7 +112,7 @@ describe('abandoned upload cleanup', () => {
 		await vi.advanceTimersByTimeAsync(86_400_000 - 1); await t.finishInProgressScheduledFunctions();
 		expect((await t.query(api.jobs.get, { jobId }))?.status).toBe('uploading');
 		await vi.advanceTimersByTimeAsync(1); await t.finishInProgressScheduledFunctions();
-		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: 'Upload expired. Select your file again to try again.', inputs: [] });
+		expect(await t.run((ctx) => ctx.db.get(jobId))).toMatchObject({ status: 'failed', error: 'Upload expired. Select your file again to try again.', inputs: [] });
 		expect(await t.run((ctx) => ctx.db.query('jobKeys').collect())).toEqual([]);
 		expect(await t.run((ctx) => ctx.db.query('jobMedia').collect())).toEqual([]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -141,13 +142,14 @@ describe('job audio-selection metadata', () => {
 	it.each([0, 7])('persists job track %i in the entry made by a done report', async (audioTrack) => {
 		const t = convexTest(schema, modules);
 		const jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack });
+		await t.run((ctx) => ctx.db.patch(jobId, { status: 'running' }));
 		await t.mutation(internal.jobs.report, {
-			jobId, events: [{ type: 'done', timingsKey: entryInput.timingsKey, entry: entryMeta }]
+			jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: entryMeta }]
 		});
 		const job = await t.query(api.jobs.get, { jobId });
 		expect(job?.status).toBe('done');
 		const entry = await t.run((ctx) => ctx.db.get(job!.entryId!));
-		expect(entry).toMatchObject({ ...entryInput, audioTrack, sealed: true });
+		expect(entry).toMatchObject({ ...entryInput, timingsKey: `learnsubs/${jobId}.lse`, audioTrack, sealed: true });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 
@@ -155,7 +157,7 @@ describe('job audio-selection metadata', () => {
 		const t = convexTest(schema, modules);
 		const jobId = await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, status: 'running', stages: [], inputs: [] }));
 		await t.mutation(internal.jobs.report, {
-			jobId, events: [{ type: 'done', timingsKey: entryInput.timingsKey, entry: entryMeta }]
+			jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: entryMeta }]
 		});
 		const job = await t.query(api.jobs.get, { jobId });
 		expect(job?.status).toBe('done');
@@ -197,15 +199,17 @@ describe('versioned generation and independent retained keys',()=>{
  beforeEach(() => vi.stubEnv('PIPELINE_FORMAT_VERSION', '2'));
  it.each([false, undefined])('stores mandatory gloss for v2 creation with request %s',async(generateGloss)=>{
   const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:2,...(generateGloss===undefined?{}:{generateGloss})});
-  expect(await t.query(api.jobs.get,{jobId})).toMatchObject({formatVersion:2,generateGloss:true});
+  expect(await t.run(ctx=>ctx.db.get(jobId))).toMatchObject({formatVersion:2,generateGloss:true});
  });
  it.each([false, undefined])('enforces mandatory gloss when starting existing v2 uploads with request %s',async(generateGloss)=>{
   const t=convexTest(schema,modules),jobId=await t.run(async ctx=>{
    await ctx.db.insert('settings',{lockAll:false,lockTranscribe:false,notifyOnUse:false,milestoneAt:[]});
-   return ctx.db.insert('jobs',{...jobInput,formatVersion:2,...(generateGloss===undefined?{}:{generateGloss}),status:'uploading',stages:[],inputs:[{role:'audio',key:'a'},{role:'en_subs',key:'en'}]});
+   const jobId=await ctx.db.insert('jobs',{...jobInput,formatVersion:2,...(generateGloss===undefined?{}:{generateGloss}),status:'uploading',stages:[],inputs:[{role:'audio',key:'a'},{role:'en_subs',key:'en'}]});
+   await ctx.db.insert('jobKeys',{jobId,key:createInput.key});
+   return jobId;
   });
-  await t.mutation(api.jobs.start,{jobId});
-  expect(await t.query(api.jobs.get,{jobId})).toMatchObject({status:'queued',generateGloss:true});
+  await t.mutation(api.jobs.start,{jobId,key:createInput.key});
+  expect(await t.run(ctx=>ctx.db.get(jobId))).toMatchObject({status:'queued',generateGloss:true});
  });
  it.each([
   {formatVersion:2 as const,generateGloss:false,expected:true},
@@ -217,24 +221,21 @@ describe('versioned generation and independent retained keys',()=>{
   const jobId=await t.run(ctx=>ctx.db.insert('jobs',{...jobInput,...(formatVersion===undefined?{}:{formatVersion}),...(generateGloss===undefined?{}:{generateGloss}),status:'queued',stages:[],inputs}));
   expect(await t.mutation(internal.jobs._inputs,{jobId})).toMatchObject({formatVersion:formatVersion??1,generateGloss:expected,inputs});
  });
- it('verifies and protects the key when archiving historical browser-sealed output',async()=>{
+ it('gives a legacy job\'s unsealed outputs only to whoever has its video, and never archives them',async()=>{
   const t=convexTest(schema,modules),jobId=await t.run(ctx=>ctx.db.insert('jobs',{...jobInput,status:'done',stages:[],inputs:[],outputs:[{role:'timings',key:'old.json'}]}));
-  const encrypted=await seal({format:'learnsub-timings',version:2,lang:'ja',source:{cues:[],texts:[]},translations:{english:{cues:[],texts:[],units:[],provenance:'provided'}}},createInput.key),secret='c'.repeat(64);
-  vi.stubEnv('LIBRARY_KEY_SECRET',secret);vi.stubGlobal('fetch',vi.fn(async()=>new Response(encrypted)));
-  await expect(t.action(api.jobs.archiveProtected,{jobId,entry:entryMeta,key:'b'.repeat(64)})).rejects.toThrow(/original file key/);
-  expect(await t.run(ctx=>ctx.db.query('entries').collect())).toEqual([]);
-  const entryId=await t.action(api.jobs.archiveProtected,{jobId,entry:entryMeta,key:createInput.key});
-  expect(await t.run(ctx=>ctx.db.get(entryId))).toMatchObject({formatVersion:2,sealed:true});
-  const retained=await t.run(ctx=>ctx.db.query('entryKeys').unique());
-  expect(await unwrapKey(retained!.wrappedKey,secret,retained!.context)).toBe(createInput.key);
-  expect((await t.query(api.jobs.get,{jobId}))?.outputs).toBeUndefined();
-  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(await t.query(api.jobs.outputUrls,{jobId,fp:'another-file'})).toBeNull();
+  expect(await t.query(api.jobs.outputUrls,{jobId,fp:jobInput.fp})).toEqual({timings:'https://objects/old.json'});
+  expect(await t.query(api.jobs.isFile,{jobId,fp:'another-file'})).toBe(false);
+  expect(await t.query(api.jobs.isFile,{jobId,fp:jobInput.fp})).toBe(true);
  });
- it('refuses a v2 completion that would discard its original key',async()=>{
+ it('fails a v2 completion that would discard its original key',async()=>{
   const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:2});
-  await expect(t.mutation(internal.jobs.report,{jobId,events:[{type:'done',formatVersion:2,timingsKey:'new.lse',entry:entryMeta}]})).rejects.toThrow(/protected original file key/);
+  await t.run(ctx=>ctx.db.patch(jobId,{status:'running'}));
+  await t.mutation(internal.jobs.report,{jobId,events:[{type:'done',formatVersion:2,timingsKey:`learnsubs/${jobId}.lse`,entry:entryMeta}]});
+  expect(await t.query(api.jobs.get,{jobId})).toMatchObject({status:'failed',error:expect.stringMatching(/protected original file key/)});
   expect(await t.run(ctx=>ctx.db.query('entries').collect())).toEqual([]);
-  expect(await t.run(ctx=>ctx.db.query('jobKeys').collect())).toHaveLength(1);
+  expect(await t.run(ctx=>ctx.db.query('jobKeys').collect())).toEqual([]);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
  });
  it('protects the file key before dispatch, without needing audio fingerprint registration',async()=>{
   const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0,generateGloss:true,formatVersion:2});
@@ -243,11 +244,13 @@ describe('versioned generation and independent retained keys',()=>{
   const send=vi.fn(async (_url:unknown,opts:RequestInit)=>{
    const stored=await t.run(ctx=>ctx.db.query('jobProtectedKeys').unique());
    expect(await unwrapKey(stored!.wrappedKey,secret,stored!.context)).toBe(createInput.key);
-   expect(JSON.parse(opts.body as string)).toMatchObject({formatVersion:2,generateGloss:true,inputs:{audio:'https://objects/audio',en_subs:'https://objects/english'}});
+   expect(JSON.parse(opts.body as string)).toMatchObject({formatVersion:2,generateGloss:true,minutes:90,inputs:{audio:'https://objects/audio',en_subs:'https://objects/english'}});
+   expect(opts).toMatchObject({redirect:'error',signal:expect.any(AbortSignal)});
    return new Response('{}');
   });
   vi.stubGlobal('fetch',send);
   await t.action(internal.jobs.dispatch,{jobId});expect(send).toHaveBeenCalledTimes(1);
+  expect(await t.run(ctx=>ctx.db.get(jobId))).toMatchObject({status:'queued',dispatch:'sent'});
  });
  it('requires a v3 job to say which language to gloss in, and sends it with the subtitles\' language',async()=>{
   vi.stubEnv('PIPELINE_FORMAT_VERSION','3');
@@ -287,7 +290,7 @@ describe('versioned generation and independent retained keys',()=>{
    await ctx.db.patch(jobId,{inputs:[{role:'audio',key:'audio'}]});
    await ctx.db.insert('releaseLocks',{version:2,owner:'deployment'});
   });
-  await expect(t.mutation(api.jobs.start,{jobId})).rejects.toThrow(/upgraded/);
+  await expect(t.mutation(api.jobs.start,{jobId,key:createInput.key})).rejects.toThrow(/upgraded/);
   expect((await t.query(api.jobs.get,{jobId}))?.status).toBe('uploading');
  });
  it('passes an explicit gloss request while preserving uploaded English',async()=>{
@@ -299,7 +302,7 @@ describe('versioned generation and independent retained keys',()=>{
   const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:2});
   await t.run(ctx=>ctx.db.patch(jobId,{status:'queued'}));
   await t.mutation(internal.jobs.protectKey,{jobId,wrappedKey:'wrapped fixture',context:`job:${jobId}`});
-  await t.mutation(internal.jobs.report,{jobId,events:[{type:'generated',sides:['gloss']},{type:'done',formatVersion:2,timingsKey:'new.lse',entry:entryMeta}]});
+  await t.mutation(internal.jobs.report,{jobId,events:[{type:'generated',sides:['gloss']},{type:'done',formatVersion:2,timingsKey:`learnsubs/${jobId}.lse`,entry:entryMeta}]});
   const job=await t.query(api.jobs.get,{jobId});
   expect(await t.run(ctx=>ctx.db.get(job!.entryId!))).toMatchObject({formatVersion:2,generated:['gloss']});
   expect(await t.run(ctx=>ctx.db.query('entryKeys').collect())).toEqual([expect.objectContaining({entryId:job!.entryId!,wrappedKey:'wrapped fixture'})]);

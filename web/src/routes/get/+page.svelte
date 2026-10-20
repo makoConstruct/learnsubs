@@ -196,12 +196,12 @@
 		try {
 			key = await fileKey(file);
 			if (active.signal.aborted) return;
-			rememberKey(fp, key); // for the job page, when it's opened again without the video
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
 				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss: true, formatVersion: 3,
 				target, ...(trSubs.kind !== 'none' && { trLanguage: translationLanguage })
 			});
+			rememberKey(`job:${jobId}`, key); // for the job page, when it's opened again without the video
 			if (active.signal.aborted) return;
 			if (compatibility.data?.retention) {
 				try {
@@ -241,11 +241,11 @@
 			const total = uploads.reduce((a, [, b]) => a + b.size, 0) / 1e6;
 			let sent = 0;
 			for (const [role, blob] of uploads) {
-				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, role: role as 'audio' | 'src_subs' | 'tr_subs' });
+				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: role as 'audio' | 'src_subs' | 'tr_subs' });
 				await put(url, blob, (f) => step('Uploading', +(sent + (f * blob.size) / 1e6).toFixed(1), +total.toFixed(1), 'MB'), active.signal);
 				sent += blob.size / 1e6;
 			}
-			await client.mutation(api.jobs.start, { jobId });
+			await client.mutation(api.jobs.start, { jobId, key });
 			started = true;
 			if (!active.signal.aborted) goto(`/job/${jobId}`);
 		} catch (err) {
