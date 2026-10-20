@@ -246,7 +246,7 @@ test('dual translations switch without moving playback, export the selected trac
  await expect(page.getByLabel('File sync')).toHaveValue('1');
 });
 
-test('a German-speaking viewer defaults to the German gloss over English subtitles, here and when shared', async ({page})=>{
+test('a German-speaking viewer defaults to supplied subtitles alone and German gloss below when showing both', async ({page})=>{
  await page.addInitScript(()=>localStorage.setItem('native-language','de'));
  await open(page,false);
  const source={format:'learnsub-timings',version:3,lang:'fr',audioTrack:2,source:{...timings.tracks.src,texts:timings.texts.src},translations:[
@@ -255,15 +255,17 @@ test('a German-speaking viewer defaults to the German gloss over English subtitl
  await page.locator('input[type=file][accept^=".json"]').setInputFiles({name:'de.timings.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(source))});
  const translation=page.getByRole('combobox', {name:'Translation',exact:true});
  await expect(translation.locator('option')).toHaveText(['English','German gloss']);
- await expect(translation).toHaveValue('1');
+ await expect(translation).toHaveValue('0');
  await seek(page,2.5);
- await expect(page.locator('.subs-layer')).toContainText('Hallo');
- await translation.selectOption({label:'English'});
  await expect(page.locator('.subs-layer')).toContainText('Hello');
+ await page.getByLabel('Show both').check();
+ await expect(page.getByRole('combobox',{name:'Lower translation',exact:true})).toHaveValue('1');
+ await expect(page.locator('.subs-layer[data-position="bottom"]')).toContainText('Hallo');
+ await expect(page.locator('.subs-layer[data-position="top"]')).toContainText('Hello');
  await page.getByRole('button',{name:'Watch together',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).shared?.learnsub?.translations?.map((t:any)=>`${t.kind}:${t.language}`))).toEqual(['subtitles:en','gloss:de']);
  await page.evaluate(()=>(window as any).openGuest());
- await expect(page.getByRole('combobox', {name:'Translation',exact:true})).toHaveValue('1');
+ await expect(page.getByRole('combobox', {name:'Translation',exact:true})).toHaveValue('0');
 });
 
 test('gloss-only files open directly without an empty English option', async ({page})=>{

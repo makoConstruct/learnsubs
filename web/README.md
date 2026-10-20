@@ -209,6 +209,13 @@ ASS or encrypted archive wrapper. Watch backups include the current audio overri
 The JSON can be reopened on `/watch` without rerunning the pipeline;
 archive downloads still require the matching movie/key, and no plaintext copy is published to the server.
 
+Learnsubs with multiple translations default to supplied subtitles when showing one track.
+Enabling **Show both** selects gloss as the lower translation; disabling it selects supplied subtitles again.
+Choose the **Lower translation**; the other track is shown above automatically. Each position retains its own source/translation pairing,
+timing, highlighting and reading aids. Navigation, repeat and the single-track ASS download use the bottom
+translation. Manual translation choices apply until the display mode changes. These display choices are local to the player.
+Download and Watch together share an action row below the subtitle settings.
+
 Selected audio is applied to the original Blob or peer range URL through bounded MediaSource segments: video is
 copied without re-encoding, audio is copied when supported or encoded at high quality without changing its channel
 layout/sample rate. Unsupported codec combinations fail visibly, never fall back to the wrong track. MediaSource

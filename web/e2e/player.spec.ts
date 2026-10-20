@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { upgradeTimings, type Timings } from '../src/lib/learnsub/versions';
 
 // Run against a development or preview server with PLAYWRIGHT_TEST_BASE_URL set.
 // Generate media instead of depending on a developer's movie or a network fixture.
@@ -25,7 +26,7 @@ test.beforeAll(() => {
 });
 test.afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-async function openPlayer(page: Page, subtitles = timings) {
+async function openPlayer(page: Page, subtitles: typeof timings | Timings = timings) {
 	const base = process.env.PLAYWRIGHT_TEST_BASE_URL;
 	if (!base) throw new Error('Set PLAYWRIGHT_TEST_BASE_URL to the server under test');
 	await page.goto(`${base}/watch`);
@@ -38,6 +39,116 @@ async function seek(page: Page, time: number) {
 	await page.locator('video').evaluate((v: HTMLVideoElement, t) => { v.currentTime = t; }, time);
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.seeking)).toBe(false);
 }
+
+function dualTimings(): Timings {
+	const t = upgradeTimings(structuredClone(timings));
+	t.translations.push({
+		kind: 'gloss', language: 'en', provenance: 'generated',
+		cues: [[1000, 6000, 'unused']], texts: ['Good day'],
+		units: [{ start: 1, end: 6, src: [[0, [0, 7], 3, 3.5]],
+			tr: [[0, [0, 4]], [0, [5, 8]]], influence: [[0], [1]] }]
+	});
+	return t;
+}
+
+test('displays both translations with independent timing and matching, and swaps their positions', async ({ page }, testInfo) => {
+	await openPlayer(page, dualTimings());
+	await seek(page, 3.2);
+	await expect(page.locator('.subs-layer')).toHaveCount(1);
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await page.getByLabel('Show both').check();
+	const top = page.locator('.subs-layer[data-position="top"]');
+	const bottom = page.locator('.subs-layer[data-position="bottom"]');
+	await expect(top).toContainText('Hello');
+	await expect(bottom).toContainText('Good day');
+	await expect(top).toContainText('Bonjour');
+	await expect(bottom).toContainText('Bonjour');
+	// The unlinked gloss word stays dim while the independently matched words light up.
+	await expect(bottom.locator('.fill span').filter({ hasText: /^Good$/ })).toHaveCSS('color', 'rgb(208, 208, 208)');
+	await expect(bottom.locator('.fill span').filter({ hasText: /^day$/ })).toHaveCSS('color', 'rgb(255, 255, 255)');
+	await expect(top.locator('.fill span').filter({ hasText: /^Hello$/ })).toHaveCSS('color', 'rgb(255, 255, 255)');
+	await page.getByLabel('Show both').uncheck();
+	await expect(bottom).toContainText('Hello');
+	await expect(page.getByRole('combobox', { name: 'Translation', exact: true })).toHaveValue('0');
+	// Manual choices still work until the display mode changes.
+	await page.getByRole('combobox', { name: 'Translation', exact: true }).selectOption('1');
+	await expect(bottom).toContainText('Good day');
+	await page.getByLabel('Show both').check();
+	await expect(bottom).toContainText('Good day');
+	const picture = (await page.locator('.picture').boundingBox())!;
+	expect((await top.locator('.blk').boundingBox())!.y).toBeLessThan(picture.y + picture.height / 2);
+	expect((await bottom.locator('.blk').boundingBox())!.y).toBeGreaterThan(picture.y + picture.height / 2);
+	await page.getByRole('combobox', { name: 'Lower translation', exact: true }).selectOption('0');
+	await expect(top).toContainText('Good day');
+	await expect(bottom).toContainText('Hello');
+	await page.getByLabel('Spoken words').uncheck();
+	await expect(top).not.toContainText('Bonjour');
+	await expect(bottom).not.toContainText('Bonjour');
+	await page.getByLabel('Spoken words').check();
+	await seek(page, 5.6);
+	await expect(top).toContainText('Good day');
+	await expect(bottom).not.toContainText('Hello');
+	await seek(page, 3.2);
+	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden');
+	const fullPicture = (await page.locator('.picture').boundingBox())!;
+	expect((await top.locator('.blk').boundingBox())!.y).toBeLessThan(fullPicture.y + fullPicture.height / 2);
+	expect((await bottom.locator('.blk').boundingBox())!.y).toBeGreaterThan(fullPicture.y + fullPicture.height / 2);
+	await page.screenshot({ path: testInfo.outputPath('dual-subtitles-fullscreen.png') });
+	await page.keyboard.press('f');
+	await page.getByLabel('Show both').uncheck();
+	await expect(page.locator('.subs-layer')).toHaveCount(1);
+	await expect(bottom).toContainText('Hello');
+});
+
+test('keeps the settings bar steady and places equally tall download and watch-together buttons side by side', async ({ page }, testInfo) => {
+	await openPlayer(page, dualTimings());
+	for (const width of [1440, 390]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.getByLabel('Show both').scrollIntoViewIfNeeded();
+		const spoken = page.getByLabel('Spoken words');
+		const sync = page.getByLabel('File sync');
+		const before = [await spoken.boundingBox(), await sync.boundingBox()];
+		await page.getByLabel('Show both').check();
+		await expect(page.locator('.player-bar select')).toHaveCount(1);
+		await expect(page.getByRole('combobox', { name: 'Lower translation', exact: true })).toBeVisible();
+		expect([await spoken.boundingBox(), await sync.boundingBox()]).toEqual(before);
+		await page.getByLabel('Show both').uncheck();
+		expect([await spoken.boundingBox(), await sync.boundingBox()]).toEqual(before);
+		const download = (await page.locator('.downloads > summary').boundingBox())!;
+		const together = (await page.getByRole('button', { name: 'Watch together', exact: true }).boundingBox())!;
+		expect(download.height).toBe(together.height);
+		expect(download.y).toBe(together.y);
+		expect(together.x - (download.x + download.width)).toBeGreaterThan(0);
+		expect(together.x - (download.x + download.width)).toBeLessThanOrEqual(16);
+		await expect(page.locator('.player-bar .downloads')).toHaveCount(0);
+		await page.screenshot({ path: testInfo.outputPath(`player-settings-${width}.png`), fullPage: true });
+	}
+});
+
+test('uses the bottom translation for navigation and repeat, including file sync', async ({ page }) => {
+	await openPlayer(page, dualTimings());
+	await page.getByLabel('Show both').check();
+	await page.getByLabel('File sync').fill('0.5');
+	await seek(page, 2.7);
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await expect(page.getByRole('status')).toHaveText('Repeating 0.50–5.50 s');
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await page.getByRole('combobox', { name: 'Lower translation', exact: true }).selectOption('0');
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await expect(page.getByRole('status')).toHaveText('Repeating 1.50–4.50 s');
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await seek(page, 4);
+	await page.getByRole('button', { name: 'Back to subtitle' }).click();
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(1.5, 1);
+	// Opening a legacy single-track learnsub has no dual controls or top layer.
+	await openPlayer(page);
+	await expect(page.getByLabel('Show both')).toHaveCount(0);
+	await seek(page, 3.2);
+	await expect(page.locator('.subs-layer')).toHaveCount(1);
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+});
 
 test('enables repeat without seeking, starts playback, and repeats the entire displayed frame', async ({ page }) => {
 	await openPlayer(page);

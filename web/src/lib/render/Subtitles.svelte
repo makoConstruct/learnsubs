@@ -13,8 +13,9 @@
 		theme,
 		unit = 'calc(100cqh / 720)',
 		lang = '',
-		trLang = ''
-	}: { blocks: Block[]; time: number; theme: Theme; unit?: string; lang?: string; trLang?: string } = $props();
+		trLang = '',
+		position = 'bottom'
+	}: { blocks: Block[]; time: number; theme: Theme; unit?: string; lang?: string; trLang?: string; position?: 'top' | 'bottom' } = $props();
 
 	// ASS font sizes cover ascender + descender; CSS sizes cover the em box. 1/1.448 for Noto Sans CJK.
 	const ASS_EM = 0.69;
@@ -62,9 +63,9 @@
 	</div>
 {/snippet}
 
-<div class="subs-layer" style="--u:{unit};font-family:'{theme.font}','Noto Sans JP','Noto Sans CJK JP',sans-serif">
+<div class="subs-layer" data-position={position} style="--u:{unit};font-family:'{theme.font}','Noto Sans JP','Noto Sans CJK JP',sans-serif">
 	{#each shown as b (b.unit.id)}
-		<div class="blk" style="bottom:calc({b.margin} * var(--u))">
+		<div class="blk" style="{position}:calc({b.margin} * var(--u))">
 			{#each b.srcLines as idx, n (n)}
 				{@render line(b.unit.src_words, idx, (k) => b.srcAct[k](time), false, theme.src_size, wordGap, srcSide, b.inline ? inlineText : undefined, b.furigana)}
 			{/each}

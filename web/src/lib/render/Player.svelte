@@ -35,11 +35,11 @@
 
 	// `src` plays a URL instead of a local file (a cowatching guest's stream); `sync` makes the video follow a cowatching
 	// session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in fullscreen, over it.
-	let { file, src, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, subtitles = [], subtitleKey = '', audioTrack, downloadBackup }: {
+	let { file, src, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, actions, subtitles = [], subtitleKey = '', audioTrack, downloadBackup }: {
 		file: File | null; src?: string; learnsub: Learnsub | null; lang?: string; handle?: FileSystemFileHandle | null; theme?: Theme;
 		subtitles?: readonly EmbeddedSubtitle[]; subtitleKey?: string; audioTrack?: number;
 		sync?: { bind(video: HTMLVideoElement): () => void; canControl: boolean } | null;
-		side?: Snippet<[boolean]>; overlay?: Snippet;
+		side?: Snippet<[boolean]>; overlay?: Snippet; actions?: Snippet;
 		downloadBackup?: () => void;
 	} = $props();
 	const name = $derived(file?.name ?? src?.split('/').pop()?.split('?')[0] ?? 'video');
@@ -89,14 +89,38 @@
 	const readingAids = $derived(!plain && !!lang && lang === learningLanguage.code && !!aidsOf(lang));
 	let th = $derived({ ...theme, show_src: showSrc, ...readingTheme(lang, readingAids ? readings : null) });
 	let selectedTranslation = $state(0);
-	$effect(() => { selectedTranslation = learnsub ? defaultTranslation(learnsub, nativeLanguage.code) : 0; });
+	let showBoth = $state(false);
+	function setShowBoth(both: boolean) {
+		const tracks = learnsub?.translations ?? [];
+		const preferred = tracks.map((track, index) => ({ ...track, index }))
+			.filter((t) => t.kind === (both ? 'gloss' : 'subtitles'));
+		selectedTranslation = preferred.length
+			? preferred[defaultTranslation({ translations: preferred }, nativeLanguage.code)].index
+			: learnsub ? defaultTranslation(learnsub, nativeLanguage.code) : 0;
+		showBoth = both;
+	}
+	$effect(() => { setShowBoth(false); });
+	const topTranslation = $derived.by(() => {
+		const tracks = learnsub?.translations ?? [];
+		const bottom = selectedTranslation;
+		// Prefer the other kind of translation, in the same language where possible.
+		const alternatives = tracks.map((track, index) => ({ ...track, index })).filter((t) => t.index !== bottom);
+		return (alternatives.find((t) => t.kind !== tracks[bottom]?.kind && t.language === tracks[bottom]?.language)
+			?? alternatives.find((t) => t.kind !== tracks[bottom]?.kind) ?? alternatives[0])?.index ?? 0;
+	});
+	const dual = $derived(showBoth && (learnsub?.translations.length ?? 0) > 1);
 	const selectedUnits = $derived(learnsub?.translations[selectedTranslation]?.units ?? []);
 	const trLang = $derived(learnsub?.translations[selectedTranslation]?.language ?? '');
+	const topUnits = $derived(dual ? learnsub?.translations[topTranslation]?.units ?? [] : []);
+	const topLang = $derived(learnsub?.translations[topTranslation]?.language ?? '');
 	let hasReadings = $derived({
-		above: selectedUnits.some((u) => u.src_words.some((w) => w.kana)), line: selectedUnits.some((u) => u.src_words.some((w) => w.romaji))
+		above: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.kana)),
+		line: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.romaji))
 	});
 	let blocks = $derived(plan(selectedUnits, th));
+	let topBlocks = $derived(plan(topUnits, th));
 	// These are the renderer's complete display intervals, not speech/word or raw cue timings.
+	// The bottom translation drives navigation, repeat and the single-track ASS download.
 	let frames = $derived(plain ? (subtitleTrack?.cues ?? []).map((c) => ({ start: c.start / 1000, end: c.end / 1000 })) : blocks.map((b) => ({ start: b.t0, end: b.t1 })));
 	let selected = $derived(currentCue(frames, time));
 	let repeatRange = $derived(selected && mediaRange(selected, safeOffset, duration));
@@ -317,7 +341,10 @@
 					ontimeupdate={updateTime} onseeking={onSeeking} onended={() => loopRange && restartLoop()}></video>
 				{#if plain}
 					<div class="plain-subtitles">{#if subtitlesVisible}{#each subtitleTrack?.cues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) ?? [] as cue}<div dir="auto">{cue.text}</div>{/each}{/if}</div>
-				{:else}<Subtitles {blocks} {time} theme={th} {lang} {trLang} />{/if}
+				{:else}
+					<Subtitles {blocks} {time} theme={th} {lang} {trLang} />
+					{#if dual}<Subtitles blocks={topBlocks} {time} theme={th} {lang} trLang={topLang} position="top" />{/if}
+				{/if}
 			</div>
 			{@render overlay?.()}
 		</div>
@@ -402,19 +429,28 @@
 {#if error}<p class="error small" role="alert">{error}</p>{/if}
 <div class="player-bar">
 	{#if learnsub && learnsub.translations.length > 1}
-		<label>Translation <select bind:value={selectedTranslation}>{#each learnsub.translations as t, i (i)}<option value={i}>{translationLabel(t)}</option>{/each}</select></label>
+		<label><input type="checkbox" checked={showBoth} onchange={(e) => setShowBoth(e.currentTarget.checked)} /> Show both</label>
+		<label><span class="translation-label">{dual ? 'Lower translation' : 'Translation'}</span> <select bind:value={selectedTranslation}>{#each learnsub.translations as t, i (i)}<option value={i}>{translationLabel(t)}</option>{/each}</select></label>
 	{/if}
 	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> Spoken words</label>{/if}
 	{#if readingAids}<Readings {lang} has={hasReadings} />{/if}
 	<label>{plain ? 'Timing offset' : 'File sync'} <input type="number" step="0.05" bind:value={offset} /> s</label>
 	{#if !plain}
 		<span class="small dim">{safeOffset === fileOffset ? 'Applied automatically; normally no adjustment needed.' : 'Manually adjusted.'}</span>
-		<DownloadMenu subtitles={saveSubs} backup={downloadBackup} />
 	{/if}
 </div>
+{#if !plain || actions}
+	<div class="actions player-actions">
+		{#if !plain}<DownloadMenu subtitles={saveSubs} backup={downloadBackup} />{/if}
+		{@render actions?.()}
+	</div>
+{/if}
 {#if saveError}<p class="error small">{saveError}</p>{/if}
 
 <style>
+	.translation-label { min-width: 8.5em; }
+	.player-bar select { color: var(--ink); }
+	.player-actions { margin-top: 20px; }
 	video-player { display: block; margin-top: 32px; }
 	video-player.theater { margin-top: 8px; }
 	.theater .learn-player:not(:fullscreen):not(.expanded) .stage { height: max(180px, calc(100dvh - var(--theater-head) - 88px)); }

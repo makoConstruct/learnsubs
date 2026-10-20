@@ -313,7 +313,11 @@
 			<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>Change video</button>
 		</div>
 	<Player bind:this={player} file={picked.file} learnsub={ready?.learnsub ?? null} lang={timings?.lang ?? ''} handle={picked.handle}
-		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} downloadBackup={downloadTimings} />
+		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} downloadBackup={downloadTimings}>
+		{#snippet actions()}
+			{#if !sharing}<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share() : (sharing = true))}>Watch together</button>{/if}
+		{/snippet}
+	</Player>
 	{#if plain && embeddedReading}<p class="small dim" role="status">Reading embedded subtitles… {progress}%</p>{/if}
 	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError}</p>{/if}
 	{#if shareError}<p class="error">{shareError}</p>{/if}
@@ -324,8 +328,6 @@
 			<About />
 			<Identity action="Start the session" busy={shareBusy || (plain && embeddedReading)} onsubmit={share} />
 		</section>
-	{:else}
-		<p style="margin-top:20px"><button class="btn alt small" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share() : (sharing = true))}>Watch together</button></p>
 	{/if}
 	{#if plain}
 		<div class="measure optional-learnsub"><DropZone accept=".json,application/json" onfiles={(fs) => chooseTimings(fs[0])}><b>Choose a learnsub (optional)</b><span>a .timings.json file written by the pipeline</span></DropZone></div>
