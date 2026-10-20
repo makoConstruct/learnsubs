@@ -1,9 +1,10 @@
+import { displayPlan as plan } from './pagination';
 /** Rebuilding a learnsub from the viewer's own subtitles, shared by the player and the job page. */
 import { mkvSubtitles, mkvSubtitleTracks } from '../subs/mkv';
 import type { KeptSubs } from '../saveas';
 import { toAss } from './ass';
 import { DEFAULT_THEME, type Theme } from './learnsub';
-import { plan } from './plan';
+
 import { rebuild, type Timings } from './timings';
 
 /** Every text subtitle track inside an MKV/WebM video (none for other containers). The rebuild takes the ones

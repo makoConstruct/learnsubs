@@ -64,6 +64,17 @@ class SpeechTranscriptionTest(unittest.TestCase):
                 transcribe.transcribe_section(d, SimpleNamespace(code="ja", transcriber="m"), [Cue(0, 1000, "Episode title")])
             self.assertEqual([(c.args[2], c.args[3]) for c in clip.call_args_list], [(9.6, 11.4)])
 
+    def test_scribe_word_metadata_survives_and_explicit_events_are_not_speech(self):
+        with tempfile.TemporaryDirectory() as temp:
+            response = {"segments": [{"text": "hello", "start": 0, "end": 1}],
+                        "words": [{"word": "hello", "start": .1, "end": .8, "type": "word", "speaker_id": "speaker_0"},
+                                  {"word": "music", "start": .2, "end": .5, "type": "audio_event"}]}
+            with patch.object(transcribe, "sound_chunks", return_value=([(0, 1)], [{"start": 0, "end": 1}])), \
+                    patch.object(transcribe.subprocess, "run", return_value=SimpleNamespace(stdout="1")), \
+                    patch.object(transcribe, "transcribe_clip", return_value=response):
+                result = transcribe.transcribe_section(Path(temp), SimpleNamespace(code="en", transcriber="elevenlabs/scribe-v2"))
+            self.assertEqual(result["words"], [response["words"][0]])
+
     def test_silence_filter_keeps_real_thanks_and_removes_only_unsupported_cues(self):
         speech = [{"start": 2.0, "end": 3.0}]
         real = {"start": 1.9, "end": 3.1, "text": "ありがとうございました。", "avg_logprob": -0.2}

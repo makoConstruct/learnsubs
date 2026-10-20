@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from learnsubs import gloss, influence, langs, serve
+from learnsubs import gloss, influence, langs, serve, transcribe
 from learnsubs.sealed import unseal
 from learnsubs.text import Cue, clean_tr
 
@@ -81,14 +81,16 @@ class GlossFileTest(unittest.TestCase):
 
 
 class PipelineTranslationsTest(unittest.TestCase):
-    def produce(self, english, generate_gloss, invalid_matrix=False, format_version=2, role="en_subs", **languages):
+    def produce(self, english, generate_gloss, invalid_matrix=False, format_version=2, role="en_subs",
+                native=True, **languages):
         """languages: the job's target and trLanguage, when given."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         d = Path(self.tmp.name)
         self.aligned = 0
+        self.asr_timed = 0
         self.glossed, self.scored = [], []
-        events, uploaded = [], []
+        events, uploaded, spent = [], [], []
 
         def fetch(url, path):
             path.write_text({"source": SRT.format("Bonjour"), "english": SRT.format("Hello there"), "audio": "audio"}[url])
@@ -104,6 +106,15 @@ class PipelineTranslationsTest(unittest.TestCase):
                 "start": 1, "end": 2, "offset": 0, "text": "Bonjour",
                 "words": [{"surface": "Bonjour", "start": 1, "end": 2}],
             }]}))
+
+        def fake_transcribe(directory, lang):
+            (directory / "src.srt").write_text(SRT.format("Bonjour"))
+            (directory / "transcript.json").write_text('{"cost":0.03}')
+
+        def asr(directory, lang):
+            self.asr_timed += 1
+            align(None, directory, lang)
+            self.aligned -= 1
 
         async def generate(directory, lang, progress, target="en"):
             self.glossed.append(target)
@@ -126,14 +137,18 @@ class PipelineTranslationsTest(unittest.TestCase):
 
         rep = SimpleNamespace(
             send=lambda *batch, **kwargs: events.extend(batch), stage=lambda *args, **kwargs: None,
-            spend=lambda *args, **kwargs: None, log=lambda *args: None,
+            spend=lambda *args, **kwargs: spent.append(args), log=lambda *args: None,
             upload_urls=lambda roles: {"learnsub": {"url": "offline", "key": "test-output"}},
         )
         inputs = {"audio": "audio", "src_subs": "source"}
+        if not native:
+            del inputs["src_subs"]
         if english:
             inputs[role] = "english"
-        with patch.dict("sys.modules", {"learnsubs.align": SimpleNamespace(Aligner=lambda **kwargs: None, align_section=align)}), \
+        with patch.dict("sys.modules", {"learnsubs.align": SimpleNamespace(Aligner=lambda **kwargs: None, align_section=align) if native else None,
+                                      "learnsubs.source_timing": SimpleNamespace(asr_section=asr)}), \
                 patch.object(langs, "get", return_value=LANG), patch.object(serve, "fetch", fetch), \
+                patch.object(transcribe, "transcript_srt", fake_transcribe), \
                 patch.object(serve.subprocess, "run", command), patch.object(serve.tempfile, "mkdtemp", return_value=str(d)), \
                 patch.object(gloss, "gloss_srt", generate), patch.object(influence, "run_section", influences), \
                 patch("httpx.put", upload):
@@ -144,7 +159,10 @@ class PipelineTranslationsTest(unittest.TestCase):
                 job["formatVersion"] = format_version
             job.update(languages)
             serve.run(job, rep)
-        self.assertEqual(self.aligned, 1)
+        self.assertEqual(self.aligned, int(native))
+        self.assertEqual(self.asr_timed, int(not native))
+        if not native:
+            self.assertEqual(next(s[1] for s in spent if s[0] == "align"), 0)
         self.assertEqual(len(uploaded), 1)
         self.assertEqual(uploaded[0]["audioTrack"], 7)
         done = next(event for event in events if event["type"] == "done")
@@ -153,6 +171,11 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertEqual("translations" in done["entry"], format_version == 3)
         self.done = done
         return uploaded[0], events
+
+    def test_transcription_only_job_never_imports_mms_for_any_transcriber(self):
+        data, events = self.produce(english=True, generate_gloss=True, native=False, format_version=3)
+        self.assertEqual(data["source"]["texts"], ["Bonjour"])
+        self.assertIn({"type": "generated", "sides": ["src", "gloss"]}, events)
 
     def test_supplied_english_and_requested_gloss_survive_together(self):
         data, events = self.produce(english=True, generate_gloss=True)

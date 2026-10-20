@@ -4,11 +4,12 @@ POST {job_id, lang, key, audioTrack?, generateGloss?, formatVersion?, target?, t
       inputs: {audio, src_subs?, tr_subs? (legacy name en_subs): signed URLs}, callback}
 with the shared secret (PIPELINE_SECRET). `lang` is the spoken language (langs/), `target` the viewer's language
 (a langs.TRANSLATION_NAMES code, default "en"), `trLanguage` that of tr_subs (default "en"; "und" if unknown).
-The job runs align, pair and influence for each translation (and a transcription first when there are no subtitles in the
+The job prepares word timing, then pair and influence for each translation (and a transcription first when there are no subtitles in the
 spoken language; a gloss in `target`, gloss.py, for formatVersion 2 and 3 always, for 1 when asked or when there
 are no tr_subs), reporting stages, log lines and spend to <callback> (web/convex/http.ts). At the end it asks
 <callback>/upload for a signed URL and uploads the learnsub, timings and text sealed with `key` (sealed.py), which
 the browser derived from the video. Archive key retention permits later free format upgrades.
+Generated transcripts retain ASR word timestamps. Supplied native subtitles use MMS acoustic alignment.
 
 formatVersion 3 is the current learnsub (timings.py); 2 and 1 (the default) are written for older clients, which
 only ever ask for English (target and trLanguage "en").
@@ -105,7 +106,7 @@ def fetch(url: str, path: Path):
                 f.write(chunk)
 
 
-def as_srt(path: Path, out: Path):
+def as_srt(path: Path, out: Path, *, lang=None):
     """The viewer's subtitles (SRT or ASS, as extracted in the browser) as the src.srt / en.srt the stages read
     (en.srt: the translation, whatever its language)."""
     import pysubs2
@@ -115,6 +116,9 @@ def as_srt(path: Path, out: Path):
         n = len(subs)
         subs.events = [e for e in subs if e.style not in signs]
         print(f"{out.stem}: dropped {n - len(subs)} sign/karaoke lines (styles: {', '.join(sorted(signs))})")
+    if lang is not None and lang.code == "ja":
+        from .langs.ja import normalize_sdh
+        normalize_sdh(subs)
     subs.save(str(out), format_="srt")
 
 
@@ -146,7 +150,6 @@ def run(job: dict, rep: Reporter):
     if type(output_version) is not int or output_version not in (1, 2, 3):
         raise ValueError("unsupported learnsub output version")
     from . import langs
-    from .align import Aligner, align_section
     from .influence import DEFAULT_MODE, run_section
     from .pair import pair_section
     from .sealed import seal
@@ -165,7 +168,7 @@ def run(job: dict, rep: Reporter):
         fetch(inputs["audio"], d / "audio")
         if inputs.get("src_subs"):
             fetch(inputs["src_subs"], d / "src.subs")
-            as_srt(d / "src.subs", d / "src.srt")
+            as_srt(d / "src.subs", d / "src.srt", lang=lang)
         if tr_subs := inputs.get("tr_subs") or inputs.get("en_subs"):
             # en.srt: the supplied translation in any language (internal name, as in the local work dirs)
             fetch(tr_subs, d / "tr.subs")
@@ -209,13 +212,19 @@ def run(job: dict, rep: Reporter):
         stage[0] = "align"
         rep.stage("align")
         t = time.time()
-        align_section(Aligner(remote=True), d, lang)
+        if inputs.get("src_subs"):
+            from .align import Aligner, align_section
+            align_section(Aligner(remote=True), d, lang)
+            acoustic_cost = (time.time() - t) * T4_USD_PER_S
+        else:
+            from .source_timing import asr_section
+            asr_section(d, lang)
+            acoustic_cost = 0
         aligned = json.loads((d / "src_aligned.json").read_text())
         reading_aids = aligned.get("readings", {}).get("cost", 0)  # by an LLM, see readings.py
         aligned = aligned["cues"]
         words = sum(len(c["words"]) for c in aligned)
-        # upper bound: includes the CTC alignment on the CPU
-        rep.spend("align", (time.time() - t) * T4_USD_PER_S + reading_aids)
+        rep.spend("align", acoustic_cost + reading_aids)
         rep.stage("align", "done", done=words, total=words)
 
         # Pairing and influence merging differ by translation. Each directory shares the

@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { displayPlan as plan } from './pagination';
 	// The home page's preview: a stretch of clip B played on a loop, without the video.
 	import { DEFAULT_THEME, parseLearnsub } from './learnsub';
-	import { plan } from './plan';
+
 	import Subtitles from './Subtitles.svelte';
 	import clip from './fixtures/B_kaworu.learnsub.json';
 

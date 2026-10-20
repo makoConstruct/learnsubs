@@ -63,8 +63,10 @@ def load_cues(path, cleaner) -> list[Cue]:
         t = cleaner(e.text)
         if not re.search(r"\w", t):
             continue
-        # SDH tracks repeat a cue once per screen position: merge identical overlapping/adjacent text.
-        if cues and cues[-1].text == t and e.start <= cues[-1].end + 300:
+        # Merge identical overlapping displays, preserving adjacent speech and
+        # equal dialogue explicitly attributed to different speakers.
+        if (cues and cues[-1].text == t and canon(cues[-1].raw) == canon(e.plaintext)
+                and e.start < cues[-1].end):
             cues[-1].end = max(cues[-1].end, e.end)
             continue
         cues.append(Cue(e.start, e.end, t, e.plaintext))

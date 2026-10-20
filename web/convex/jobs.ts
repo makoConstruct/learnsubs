@@ -17,7 +17,7 @@ const STAGES: Stage[] = [
 	{ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 0, unit: 'MB', state: 'todo' },
 	{ id: 'transcribe', name: 'Transcribe', where: 'archive', done: 0, total: 0, unit: 'minutes', state: 'todo' },
 	{ id: 'gloss', name: 'Gloss', where: 'archive', done: 0, total: 0, unit: 'lines', state: 'todo' },
-	{ id: 'align', name: 'Align', where: 'archive', done: 0, total: 0, unit: 'words', state: 'todo' },
+	{ id: 'align', name: 'Word timing', where: 'archive', done: 0, total: 0, unit: 'words', state: 'todo' },
 	{ id: 'pair', name: 'Pair', where: 'archive', done: 0, total: 0, unit: 'cues', state: 'todo' },
 	{ id: 'influence', name: 'Influence', where: 'archive', done: 0, total: 0, unit: 'word pairs', state: 'todo' }
 ];

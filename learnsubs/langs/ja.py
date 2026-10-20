@@ -80,6 +80,61 @@ def clean(text: str) -> str:
     return "　".join(l for l in lines if l)
 
 
+def normalize_sdh(subs):
+    """Separate labelled display continuations before flattening an SDH track.
+
+    Only a matching labelled block that survives a change in frame composition
+    is a display continuation. Identical successive utterances alone are not
+    evidence of a display repeat. Uncorroborated parentheticals are not assumed
+    to be speakers. Original downloaded subtitles are untouched.
+    """
+    from copy import copy
+    frames, continuations, last = [], set(), {}
+    for event in sorted(subs.events, key=lambda e: e.start):
+        text = event.plaintext.replace('\r', '')
+        labels = list(re.finditer(r'(?:^|\n)[ \t　]*（([^）\n]+)）', text))
+        labelled = labels and not text[:labels[0].start()].strip()
+        split = len(labels) > 1 and labelled
+        blocks = [(m.group(1), text[m.start():labels[i+1].start() if i+1 < len(labels) else len(text)].strip())
+                  for i, m in enumerate(labels)] if split else [
+                      (labels[0].group(1) if labelled else None, text)]
+        index = len(frames)
+        frames.append((event, text, split, blocks))
+        for speaker, block in blocks:
+            spoken = clean(block)
+            if not speaker or not spoken:
+                continue
+            key = (speaker, spoken)
+            if key in last:
+                old_index = last[key]
+                old_event, old_text, old_split, _ = frames[old_index]
+                if (0 <= event.start - old_event.end <= 20 and old_text != text
+                        and (split or old_split)):
+                    continuations.update((old_index, index))
+            last[key] = index
+    output, previous = [], {}
+    for index, (event, text, split, blocks) in enumerate(frames):
+        if split and index not in continuations:
+            # Multiple parentheses alone do not distinguish speakers from SDH
+            # actions such as a line-start cough in the middle of a sentence.
+            blocks, split = [(None, text)], False
+        for speaker, block in blocks:
+            fragment = copy(event)
+            fragment.text = block.replace('\n', '\\N')
+            spoken = clean(block)
+            key = (speaker, spoken)
+            old = previous.get(key) if speaker and spoken else None
+            if (index in continuations and old and 0 <= event.start - old[0].end <= 20
+                    and old[1] != text and (split or old[2])):
+                old[0].end = max(old[0].end, event.end)
+                previous[key] = (old[0], text, split)
+            else:
+                output.append(fragment)
+                if speaker and spoken:
+                    previous[key] = (fragment, text, split)
+    subs.events = sorted(output, key=lambda e: e.start)
+
+
 # ---------- tokenisation ----------
 
 _DIG = "れい いち に さん よん ご ろく なな はち きゅう".split()
