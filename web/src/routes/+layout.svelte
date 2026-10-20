@@ -45,4 +45,4 @@
 	{@render children()}
 </main>
 
-<footer class="site-foot"><div class="wrap">from <a href="https://dreamshrine.org">dreamshrine</a></div></footer>
+{#if page.url.pathname !== '/listings'}<footer class="site-foot"><div class="wrap">from <a href="https://dreamshrine.org">dreamshrine</a></div></footer>{/if}

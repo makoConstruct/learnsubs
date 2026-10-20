@@ -26,7 +26,7 @@
 <svelte:head><title>Library · The learnsubs Archive</title></svelte:head>
 <div class="mast">
 	<div class="kicker">Library</div>
-	<h1>The archive</h1>
+	<h3>The archive</h3>
 	<p class="sub">{totals.data ? fmtN(totals.data.count) : '…'} learnsubs, grouped by film and series</p>
 </div>
 <div class="row">
