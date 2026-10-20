@@ -1,4 +1,4 @@
-import { MAX_KIDS } from '../../../convex/cowatchRules';
+import { filmType, MAX_FILM, MAX_KIDS, MAX_META, MEDIA_TYPE } from '../../../convex/cowatchRules';
 import { Pieces } from './pieces';
 import { ConnectionError, DEFAULT_ICE, failure, HEADER, Link, within, type Diagnostic, type Failure, type Signal } from './transport';
 export type { Signal } from './transport';
@@ -26,18 +26,27 @@ type Msg = { t: 'attach' } | { t: 'full' } | Welcome | { t: 'req'; r: number; i:
 type Bytes = Uint8Array<ArrayBuffer>;
 type Ask = { r: number; i: number; urgent: boolean };
 
-function message(value: unknown): Msg {
+/** A peer's message, checked: a welcome's sizes are capped (MAX_META, MAX_FILM) and its type is a media type. */
+export function message(value: unknown): Msg {
 	if (value && typeof value === 'object' && 't' in value) {
 		if (value.t === 'attach' || value.t === 'full') return { t: value.t };
 		if (value.t === 'req' && 'r' in value && 'i' in value && (value.r === META || value.r === VIDEO) &&
 			Number.isInteger(value.i) && Number(value.i) >= 0) return { t: 'req', r: value.r, i: Number(value.i), u: 'u' in value && value.u === true };
 		if (value.t === 'welcome' && 'sizes' in value && Array.isArray(value.sizes) && value.sizes.length === 2 &&
-			value.sizes.every((s: unknown) => Number.isSafeInteger(s) && Number(s) > 0) && 'video' in value && value.video && typeof value.video === 'object' &&
-			'type' in value.video && typeof value.video.type === 'string' && 'name' in value.video && typeof value.video.name === 'string')
+			value.sizes.every((s: unknown) => Number.isSafeInteger(s) && Number(s) > 0) && value.sizes[META] <= MAX_META && value.sizes[VIDEO] <= MAX_FILM &&
+			'video' in value && value.video && typeof value.video === 'object' &&
+			'type' in value.video && typeof value.video.type === 'string' && MEDIA_TYPE.test(value.video.type) &&
+			'name' in value.video && typeof value.video.name === 'string' && value.video.name.length <= 300)
 			return { t: 'welcome', sizes: [value.sizes[0], value.sizes[1]], video: { type: value.video.type, name: value.video.name } };
 	}
 	throw failure('welcome', 'The peer sent an invalid application message.');
 }
+
+/** A film's details as the room has them (convex/cowatch.ts putOn), which a peer's welcome must match. */
+export type Expected = { size: number; type: string };
+export const matches = (w: Welcome, e: Expected | null) => !e || (w.sizes[VIDEO] === e.size && w.video.type === filmType(e.type));
+/** What the source tells peers the file is called: only its extension, which a player may go by. */
+const streamName = (name: string) => `film${/\.[a-z0-9]{1,8}$/i.exec(name)?.[0].toLowerCase() ?? ''}`;
 
 const rid = () => Math.random().toString(36).slice(2, 10);
 
@@ -75,14 +84,16 @@ export class Swarm {
 		readonly film: string,
 		private signal: (to: string, s: Signal) => Promise<unknown>,
 		private source: { meta: Uint8Array<ArrayBuffer>; file: File } | null,
-		private ice: () => Promise<RTCConfiguration> = async () => DEFAULT_ICE
+		private ice: () => Promise<RTCConfiguration> = async () => DEFAULT_ICE,
+		/** On a peer without the file: what the room says the film is. */
+		private expected: Expected | null = null
 	) {
 		this.store = new Pieces(source ? null : film);
 		this.store.onchange = () => { if (!this.closed) this.onpiece(); };
 		this.welcome = source && {
 			t: 'welcome',
 			sizes: [source.meta.length, source.file.size],
-			video: { type: source.file.type || 'video/mp4', name: source.file.name }
+			video: { type: filmType(source.file.type), name: streamName(source.file.name) }
 		};
 		this.ready = this.restore();
 	}
@@ -95,7 +106,7 @@ export class Swarm {
 			if (info) {
 				try {
 					const welcome = message(info);
-					if (welcome.t === 'welcome') {
+					if (welcome.t === 'welcome' && matches(welcome, this.expected)) {
 						this.welcome = welcome;
 						await this.store.validate(welcome.sizes, PIECE);
 						this.described = true;
@@ -209,6 +220,7 @@ export class Swarm {
 				return () => { link.onjson = () => {}; };
 			});
 			if (reply.t !== 'welcome') throw failure('welcome', 'The peer has no room for another viewer, or its film is not ready.');
+			if (!matches(reply, this.expected)) throw failure('welcome', 'The peer’s film doesn’t match the one put on in this session.');
 			if (this.welcome && JSON.stringify(this.welcome) !== JSON.stringify(reply)) throw failure('welcome', 'The peer’s film descriptor does not match the cached film.');
 			this.welcome = reply;
 			await this.store.validate(reply.sizes, PIECE);

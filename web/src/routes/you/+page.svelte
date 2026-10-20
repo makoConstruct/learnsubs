@@ -1,11 +1,18 @@
 <script lang="ts">
 	import { LANGUAGES, SPOKEN, languageList, languageName } from '#lib/languages.ts';
 	import { browserLanguages, languageNames, learningLanguage, nativeLanguage, resetNativeLanguage, setLearningLanguage, setNativeLanguage } from '#lib/native-language.svelte.ts';
+	import { forgetData } from '#lib/saveas.ts';
 
 	// Until there are accounts, everything here is kept in this browser.
 	const fromBrowser = browserLanguages();
 	const options = LANGUAGES.map((code) => ({ code, ...languageNames(code) })).sort((a, b) => a.english.localeCompare(b.english, 'en'));
 	const label = (o: { own: string; english: string }) => (o.own === o.english ? o.english : `${o.english} · ${o.own}`);
+	let forgetting = $state<'' | 'busy' | 'done'>('');
+	async function forget() {
+		forgetting = 'busy';
+		await forgetData();
+		forgetting = 'done';
+	}
 </script>
 
 <svelte:head><title>You · The learnsubs Archive</title></svelte:head>
@@ -44,6 +51,12 @@
 			Learnsubs can be made in {languageList(SPOKEN)} so far, not yet in {languageName(learningLanguage.code)}.
 		{/if}
 	</p>
+</section>
+
+<section class="section measure">
+	<h3>Kept in this browser</h3>
+	<p class="dim small">To open learnsubs and carry on cowatching after a reload, this browser keeps your last video’s handle, the keys and subtitles of videos you used, the films you put on and the sessions you joined, with their downloaded pieces.</p>
+	<p class="small" style="margin-top:10px">{#if forgetting === 'done'}Forgotten.{:else}<button class="linkbtn" disabled={forgetting === 'busy'} onclick={forget}>Forget all of that</button>{/if}</p>
 </section>
 
 <style>

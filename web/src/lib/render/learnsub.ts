@@ -55,9 +55,12 @@ export function parseLearnsub(raw: unknown): Learnsub {
 	if (d.version !== undefined && d.version !== 1 && d.version !== 2 && d.version !== 3) throw new Error('Update Learnsubs to open this newer learnsub.');
 	const units = (rawUnits: unknown): Unit[] => {
 		if (!Array.isArray(rawUnits)) throw new Error('not a learnsub file: invalid translation units');
+		const ids = new Set<number>(); // the player keys units by id
 		return rawUnits.map((u) => {
 			if (!u || !Number.isFinite(u.start) || !Number.isFinite(u.end) || u.end < u.start)
 				throw new Error('not a learnsub file: invalid unit timing');
+			if (!Number.isSafeInteger(u.id) || ids.has(u.id)) throw new Error('not a learnsub file: invalid or repeated unit id');
+			ids.add(u.id);
 			const src_words = u.src_words ?? u.ja_words ?? [], en_words = u.en_words ?? [];
 			if (![src_words, en_words].every(ws => Array.isArray(ws) && ws.every(w => typeof w?.surface === 'string' && typeof w?.core === 'string')))
 				throw new Error('not a learnsub file: invalid words');

@@ -25,6 +25,7 @@
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
+	import { CURRENT_VERSION } from '#lib/learnsub/versions.ts';
 
 	const isLang = (code: string, l: string) => normalizeLanguage(code) === l;
 	const spokenNames = languageList(SPOKEN, 'disjunction');
@@ -62,7 +63,8 @@
 	let trSubs: SubSource = $state({ kind: 'none' }); // a translation, usually in the viewer's own language
 	let error = $state('');
 	let making = $state(false);
-	let extract: StageRow = $state({ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 1, unit: '', state: 'active' });
+	const extractStart = (): StageRow => ({ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 1, unit: '', state: 'active' });
+	let extract: StageRow = $state(extractStart());
 
 	let view = $derived(
 		!picked.file ? 'choose' : making ? 'making' : !picked.fp || match.isLoading || probing || seriesId && seriesResult.isLoading ? 'lookup' : match.data ? 'found' : 'new'
@@ -87,7 +89,7 @@
 
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
 		operation?.abort(); defaultsFor = undefined; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
-		Object.assign(picked, { file: f, handle, fp: null, subs: [] });
+		Object.assign(picked, { file: f, handle, fp: null });
 		rememberVideo(handle);
 		error = '';
 		probing = true;
@@ -173,7 +175,7 @@
 	}
 
 	async function make() {
-		if (!seriesReady || pipelineFormatVersion < 3) return;
+		if (!seriesReady || pipelineFormatVersion < CURRENT_VERSION) return;
 		if (!lang) return void (error = 'Choose the spoken language.');
 		if (!selectedWork) return void (error = 'Choose a library or Wikidata match, or select Continue without a match.');
 		const file = picked.file!, fp = picked.fp!;
@@ -189,6 +191,7 @@
 		if (open.data && !open.data.transcribe && srcSubs.kind === 'none')
 			return void (error = 'Transcribing audio is switched off for now. Add subtitles in the spoken language to make this one.');
 		making = true;
+		extract = extractStart(); // a retry starts its progress afresh
 		let jobId: Id<'jobs'> | undefined, key: string | undefined, started = false;
 		const cancel = async () => {
 			if (jobId && key && !started) await client.mutation(api.jobs.cancelUpload, { jobId, key }).catch(() => {}); // server expiry covers a lost connection
@@ -201,7 +204,7 @@
 			if (active.signal.aborted) return;
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
-				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss: true, formatVersion: 3,
+				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss: true, formatVersion: CURRENT_VERSION,
 				target, ...(trSubs.kind !== 'none' && { trLanguage: translationLanguage })
 			});
 			rememberKey(`job:${jobId}`, key); // for the job page, when it's opened again without the video
@@ -223,7 +226,7 @@
 			// Subtitles: tracks inside the video are read in one pass over the file.
 			const numbers = Object.values(sources).flatMap((s) => (s.kind === 'track' ? [s.number] : []));
 			const fromMkv = numbers.length
-				? await mkvSubtitles(file, numbers, (f) => step('Reading subtitles', Math.round(f * 100), 100, '%'))
+				? await mkvSubtitles(file, numbers, (f) => step('Reading subtitles', Math.round(f * 100), 100, '%'), undefined, active.signal)
 				: new Map();
 			const subs: Partial<Record<'src' | 'tr', { text: string }>> = {};
 			for (const side of ['src', 'tr'] as const) {
@@ -235,7 +238,7 @@
 				}
 			}
 			if (active.signal.aborted) return;
-			const ogg = await extractAudio(file, selectedAudioTrack, (f) => step('Extracting audio', Math.round(f * durationMinutes), durationMinutes, 'minutes'));
+			const ogg = await extractAudio(file, selectedAudioTrack, (f) => step('Extracting audio', Math.round(f * durationMinutes), durationMinutes, 'minutes'), active.signal);
 			if (active.signal.aborted) return;
 			const uploads: [string, Blob][] = [
 				['audio', ogg],
@@ -363,16 +366,17 @@
 		{/if}
 		<span class="dt"></span>
 		<span class="dd">
-			{#if pipelineFormatVersion < 3}<p class="error" style="margin-top:12px">Processing is being updated to write glosses in your language. Please try again shortly.</p>{/if}
+			{#if pipelineFormatVersion < CURRENT_VERSION}<p class="error" style="margin-top:12px">Processing is being updated to write glosses in your language. Please try again shortly.</p>{/if}
 			{#if open.data?.jobs === false}<p class="error" style="margin-top:12px">Making learnsubs is switched off for now.</p>{/if}
 			<div class="notice" style="margin-top:12px">
 				<h2>What will be sent</h2>
 				<p>The audio and the text of the subtitle tracks go to the archive's servers so the words can be timed and paired. The video itself stays on your computer.</p>
-					<p>When the job finishes, the audio and subtitle files sent are deleted. The learnsub is kept encrypted, including its timings and subtitle text.</p>
-					<p>We keep a protected copy of its key for library upgrades.{#if compatibility.data?.retention} We also keep compact audio fingerprints to support compatible copies; these contain no playable audio.{/if}</p>
+				<p>The file's name is published as the entry's edition, so others can tell which copy it was made from. Its fingerprint (a hash of its size and a few samples of it) was checked against the archive when you chose the file, and is kept with the entry so the same file finds it.</p>
+				<p>When the job finishes, the audio and subtitle files sent are deleted. The learnsub is kept encrypted, including its timings and subtitle text.</p>
+				<p>We keep a protected copy of its key for library upgrades.{#if compatibility.data?.retention} We also keep compact audio fingerprints to support compatible copies; these contain no playable audio.{/if}</p>
 			</div>
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < 3}>Make the learnsub <span class="arr">→</span></button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION}>Make the learnsub <span class="arr">→</span></button>
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>Choose another file</button>
 			</div>
 		</span>

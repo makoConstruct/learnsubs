@@ -3,7 +3,7 @@ import { internal } from './_generated/api';
 import { iceServersFor, type IceServer } from './cowatchIce';
 import { ConvexError, v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
-import { FUTURE_MS, KEEP_MS, MAX_KIDS, position, START_DELAY, STALE_MS } from './cowatchRules';
+import { FUTURE_MS, KEEP_MS, MAX_FILM, MAX_KIDS, MEDIA_TYPE, position, START_DELAY, STALE_MS } from './cowatchRules';
 import { depths, wouldCycle } from '../src/lib/cowatch/tree';
 
 // Cowatching: see src/lib/cowatch/. Each peer's secret is made in its browser and never leaves these functions;
@@ -12,11 +12,14 @@ import { depths, wouldCycle } from '../src/lib/cowatch/tree';
 const secret = v.string();
 const auth = { peer: v.id('cowatchPeers'), secret };
 
+/** Only someone in a session with a film on and someone else to send it to or get it from may use the relay. */
 export const relayAccess = internalQuery({
 	args: auth,
 	handler: async (ctx, { peer, secret }) => {
-		const { p } = await me(ctx, peer, secret);
+		const { p, room } = await me(ctx, peer, secret);
 		if (!p.online) throw new ConvexError('You are no longer in this session.');
+		if (!room.film || !(await peersOf(ctx, room._id)).some((q) => q.online && q._id !== peer))
+			throw new ConvexError('There’s nobody to connect to in this session.');
 		return null;
 	}
 });
@@ -39,11 +42,20 @@ const look = { name: v.string(), hue: v.number(), angle: v.number() };
 function checkSecret(s: string) {
 	if (!/^[A-Za-z0-9_-]{20,64}$/.test(s)) throw new ConvexError('bad secret');
 }
+/** A peer's secret, compared in constant time. */
+export function sameSecret(a: string, b: string) {
+	let d = a.length ^ b.length;
+	for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+	return d === 0;
+}
+const SAY_MS = 500; // a peer's chat messages are at least this far apart
+const MAX_PEERS = 500; // rows in a session, including people who left (rejoin takes theirs back)
 
 async function me(ctx: QueryCtx, peer: Id<'cowatchPeers'>, s: string) {
 	const p = await ctx.db.get(peer);
-	if (!p || p.secret !== s) throw new ConvexError('You are no longer in this session.');
-	const room = (await ctx.db.get(p.room))!;
+	if (!p || !sameSecret(p.secret, s)) throw new ConvexError('You are no longer in this session.');
+	const room = await ctx.db.get(p.room);
+	if (!room) throw new ConvexError('This session no longer exists.');
 	return { p, room };
 }
 async function controller(ctx: QueryCtx, peer: Id<'cowatchPeers'>, s: string) {
@@ -77,6 +89,8 @@ export const create = mutation({
 	handler: async (ctx, a) => {
 		checkSecret(a.token);
 		checkSecret(a.peerSecret);
+		// Someone with a room's link could otherwise make its token ambiguous, and break it for everyone.
+		if (await byToken(ctx, a.token)) throw new ConvexError('That session already exists.');
 		const now = Date.now();
 		const room = await ctx.db.insert('cowatchRooms', { token: a.token, paused: true, pos: 0, at: now, rate: 1, epoch: 0, ctrlTs: now });
 		return ctx.db.insert('cowatchPeers', newPeer(room, a, true));
@@ -89,6 +103,8 @@ export const join = mutation({
 		checkSecret(a.peerSecret);
 		const room = await byToken(ctx, a.token);
 		if (!room) throw new ConvexError('There is no session at this address.');
+		if ((await ctx.db.query('cowatchPeers').withIndex('by_room', (q) => q.eq('room', room._id)).take(MAX_PEERS)).length >= MAX_PEERS)
+			throw new ConvexError('This session is full.');
 		return ctx.db.insert('cowatchPeers', newPeer(room._id, a, false));
 	}
 });
@@ -100,7 +116,7 @@ export const rejoin = mutation({
 	handler: async (ctx, { peer, secret, token, sameTab }) => {
 		const p = await ctx.db.get(peer);
 		const room = await byToken(ctx, token);
-		if (!p || p.secret !== secret || p.room !== room?._id) return false;
+		if (!p || !sameSecret(p.secret, secret) || p.room !== room?._id) return false;
 		if (!sameTab && p.online && p.seen > Date.now() - STALE_MS) return false;
 		await ctx.db.patch(peer, {
 			online: true, seen: Date.now(), unreachable: false, joining: false, lag: 0,
@@ -124,8 +140,10 @@ export const room = query({
 	handler: async (ctx, { token }) => {
 		const room = await byToken(ctx, token);
 		if (!room) return null;
-		const peers = (await peersOf(ctx, room._id)).filter((p) => p.online).map(({ secret: _, ...p }) => p);
-		return { ...room, peers };
+		const peers = (await peersOf(ctx, room._id)).filter((p) => p.online).map(({ secret: _, said: _s, ...p }) => p);
+		// Rooms from before kept the source's file name and fingerprint: nobody else needs them.
+		const film = room.film && (({ name: _n, fp: _f, ...f }) => f)(room.film);
+		return { ...room, film, peers };
 	}
 });
 
@@ -144,7 +162,11 @@ export const say = mutation({
 	handler: async (ctx, { peer, secret, text, film, t }) => {
 		const { p } = await me(ctx, peer, secret);
 		const body = text.trim().slice(0, 500);
-		if (body) await ctx.db.insert('cowatchChat', { room: p.room, peer, name: p.name, hue: p.hue, angle: p.angle, text: body, film, t });
+		if (!body) return;
+		const now = Date.now();
+		if (p.said !== undefined && now - p.said < SAY_MS) throw new ConvexError('You’re sending messages too quickly.');
+		await ctx.db.patch(peer, { said: now });
+		await ctx.db.insert('cowatchChat', { room: p.room, peer, name: p.name, hue: p.hue, angle: p.angle, text: body, film: film?.slice(0, 64), t });
 	}
 });
 
@@ -164,7 +186,7 @@ export const heartbeat = mutation({
 
 async function leave(ctx: MutationCtx, peer: Id<'cowatchPeers'>, secret: string) {
 	const p = await ctx.db.get(peer);
-	if (p && p.secret === secret) await offline(ctx, p);
+	if (p && sameSecret(p.secret, secret)) await offline(ctx, p);
 }
 export const leaveNow = mutation({ args: auth, handler: (ctx, { peer, secret }) => leave(ctx, peer, secret) });
 /** From navigator.sendBeacon as the page closes (http.ts). */
@@ -174,7 +196,8 @@ export const leaveBeacon = internalMutation({ args: auth, handler: (ctx, { peer,
 export const putOn = mutation({
 	args: {
 		...auth,
-		film: v.object({ id: secret, title: v.string(), name: v.string(), size: v.number(), type: v.string(), fp: v.string(), duration: v.number() }),
+		// `name` and `fp`: sent by tabs from before they stayed in the source's browser; not kept.
+		film: v.object({ id: secret, title: v.string(), size: v.number(), type: v.string(), duration: v.number(), name: v.optional(v.string()), fp: v.optional(v.string()) }),
 		paused: v.boolean(),
 		pos: v.number(),
 		rate: v.number()
@@ -182,9 +205,12 @@ export const putOn = mutation({
 	handler: async (ctx, { peer, secret, film, paused, pos, rate }) => {
 		const { room } = await controller(ctx, peer, secret);
 		checkSecret(film.id);
+		if (!Number.isSafeInteger(film.size) || film.size <= 0 || film.size > MAX_FILM) throw new ConvexError('That film is too large to watch together.');
+		if (!MEDIA_TYPE.test(film.type) || !Number.isFinite(film.duration) || film.duration < 0) throw new ConvexError('bad film');
 		const now = Date.now();
+		const { id, title, size, type, duration } = film;
 		await ctx.db.patch(room._id, {
-			film: { ...film, title: film.title.slice(0, 200), name: film.name.slice(0, 300), source: peer },
+			film: { id, title: title.slice(0, 200), size, type: type.toLowerCase(), duration, source: peer },
 			paused, pos, rate, at: now, epoch: room.epoch + 1, ctrlTs: now, acted: { peer, at: now }
 		});
 		await ctx.db.patch(peer, { film: film.id, parent: undefined, unreachable: false, have: 1, seed: true, persistent: false });
@@ -291,7 +317,7 @@ export const signals = query({
 	args: auth,
 	handler: async (ctx, { peer, secret }) => {
 		const p = await ctx.db.get(peer);
-		if (!p || p.secret !== secret) return [];
+		if (!p || !sameSecret(p.secret, secret)) return [];
 		return (await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', peer)).collect())
 			.map((s) => ({ _id: s._id, from: s.from, data: s.data }));
 	}
@@ -308,18 +334,41 @@ export const ack = mutation({
 	}
 });
 
-/** Hourly: mark peers whose tabs closed without saying so as gone, and delete sessions nobody has been in for a month. */
-export const sweep = internalMutation({
-	args: {},
-	handler: async (ctx) => {
-		const now = Date.now();
-		for (const room of await ctx.db.query('cowatchRooms').collect()) {
-			const peers = await peersOf(ctx, room._id);
-			for (const p of peers) if (p.online && p.seen < now - STALE_MS) await offline(ctx, p);
-			if (Math.max(room._creationTime, ...peers.map((p) => p.seen)) > now - KEEP_MS) continue;
-			for (const m of await ctx.db.query('cowatchChat').withIndex('by_room', (q) => q.eq('room', room._id)).collect()) await ctx.db.delete(m._id);
-			for (const p of peers) await ctx.db.delete(p._id);
-			await ctx.db.delete(room._id);
+const SWEEP_ROOMS = 25, DROP_ROWS = 1000; // per transaction, so no one room (or many) can exceed its limits
+
+/** Hourly: mark peers whose tabs closed without saying so as gone, and delete sessions nobody has been in for a
+ * month. A page of rooms at a time, each page scheduling the next. */
+export const sweep = internalMutation({ args: {}, handler: (ctx) => sweepFrom(ctx, null) });
+export const sweepMore = internalMutation({ args: { cursor: v.string() }, handler: (ctx, { cursor }) => sweepFrom(ctx, cursor) });
+async function sweepFrom(ctx: MutationCtx, cursor: string | null) {
+	const now = Date.now();
+	const page = await ctx.db.query('cowatchRooms').paginate({ numItems: SWEEP_ROOMS, cursor });
+	for (const room of page.page) {
+		const peers = await ctx.db.query('cowatchPeers').withIndex('by_room', (q) => q.eq('room', room._id)).take(DROP_ROWS);
+		// offline() reads the whole room: one that big is only ever dropped.
+		if (peers.length < DROP_ROWS) for (const p of peers) if (p.online && p.seen < now - STALE_MS) await offline(ctx, p);
+		if (Math.max(room._creationTime, ...peers.map((p) => p.seen)) <= now - KEEP_MS)
+			await ctx.scheduler.runAfter(0, internal.cowatch.dropRoom, { room: room._id });
+	}
+	if (!page.isDone) await ctx.scheduler.runAfter(0, internal.cowatch.sweepMore, { cursor: page.continueCursor });
+}
+
+/** Delete a session: its chat, signals and peers DROP_ROWS at a time, then the room. */
+export const dropRoom = internalMutation({
+	args: { room: v.id('cowatchRooms') },
+	handler: async (ctx, { room }) => {
+		if (!(await ctx.db.get(room))) return; // dropped already
+		let left = DROP_ROWS;
+		for (const m of await ctx.db.query('cowatchChat').withIndex('by_room', (q) => q.eq('room', room)).take(left)) { await ctx.db.delete(m._id); left--; }
+		for (const p of await ctx.db.query('cowatchPeers').withIndex('by_room', (q) => q.eq('room', room)).take(left)) {
+			const signals = await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', p._id)).take(left);
+			for (const s of signals) await ctx.db.delete(s._id);
+			left -= signals.length;
+			if (left <= 0) break;
+			await ctx.db.delete(p._id);
+			left--;
 		}
+		if (left > 0) await ctx.db.delete(room);
+		else await ctx.scheduler.runAfter(0, internal.cowatch.dropRoom, { room });
 	}
 });

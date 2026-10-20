@@ -65,7 +65,7 @@
 	const client = useConvexClient();
 	let timings = $state<Timings | null>(null);
 	let transcript: KeptSubs = $state([]);
-	let subs: KeptSubs = $state(picked.subs.slice());
+	let subs: KeptSubs = $state([]);
 	let key = $state<string | null>(null);
 	let fp = $state<string | null>(null); // the video's, once it's been shown to be this job's
 	let reading = $state(false);

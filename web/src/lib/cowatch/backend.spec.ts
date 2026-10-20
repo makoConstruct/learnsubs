@@ -15,6 +15,10 @@ const putOn = handler(mutations.putOn);
 const rejoin = handler(mutations.rejoin);
 const setParent = handler(mutations.setParent);
 const setUnreachable = handler(mutations.setUnreachable);
+const create = handler(mutations.create);
+const join = handler(mutations.join);
+const say = handler(mutations.say);
+const relayAccess = (mutations.relayAccess as unknown as { _handler: (ctx: MutationCtx, a: typeof auth) => Promise<null> })._handler;
 
 const FILM = 'current-film-1234567890';
 const ROOM = 'room' as Id<'cowatchRooms'>;
@@ -51,11 +55,17 @@ function database(peers: Doc<'cowatchPeers'>[]) {
 					return query;
 				},
 				collect: async () => selected,
+				take: async (n: number) => selected.slice(0, n),
 				unique: async () => selected[0] ?? null
 			};
 			return query;
 		},
-		delete: async (key: string) => { rows.delete(key); }
+		delete: async (key: string) => { rows.delete(key); },
+		insert: async (table: string, doc: Record<string, unknown>) => {
+			const key = `${table}-${rows.size}`;
+			if (table !== 'cowatchChat') rows.set(key, { ...doc, _id: key, _creationTime: Date.now() } as unknown as Row);
+			return key;
+		}
 	};
 	return { ctx: { db } as unknown as MutationCtx, get: (key: string) => rows.get(key) as Doc<'cowatchPeers'>, room };
 }
@@ -173,5 +183,50 @@ describe('cowatch seed presence and parent mutations', () => {
 		await rejoin(ctx, { ...auth, token: 'token', sameTab: true });
 		expect(get('me').seed).toBeUndefined();
 		expect(get('me').film).toBeUndefined();
+	});
+});
+
+describe('cowatch sessions and their members', () => {
+	const look = { name: 'Eve', hue: 0, angle: 0 };
+
+	it('refuses a second session with a room’s token, which would make the room unfindable', async () => {
+		const { ctx, room } = database([peer('me')]);
+		room.token = 'room-token-1234567890';
+		await expect(create(ctx, { token: room.token, peerSecret: auth.secret, ...look })).rejects.toThrow(/already exists/);
+		await expect(create(ctx, { token: 'another-token-1234567890', peerSecret: auth.secret, ...look })).resolves.toBeDefined();
+	});
+
+	it('checks secrets whole, and takes a film’s type, size and nothing that identifies the file', async () => {
+		const { ctx, room } = database([peer('me')]);
+		await expect(putOn(ctx, { ...auth, secret: auth.secret.slice(0, -1), film, paused: true, pos: 0, rate: 1 })).rejects.toThrow();
+		await expect(putOn(ctx, { ...auth, secret: `${auth.secret}x`, film, paused: true, pos: 0, rate: 1 })).rejects.toThrow();
+		for (const bad of [{ type: 'text/html' }, { size: 2 ** 50 }, { size: 1.5 }, { duration: NaN }])
+			await expect(putOn(ctx, { ...auth, film: { ...film, ...bad }, paused: true, pos: 0, rate: 1 })).rejects.toThrow();
+		const patched = new Map<string, unknown>();
+		const spy = { ...ctx, db: { ...ctx.db, patch: async (key: string, p: Record<string, unknown>) => { patched.set(key, p); return ctx.db.patch(key as never, p as never); } } };
+		await putOn(spy as unknown as MutationCtx, { ...auth, film: { ...film, type: 'Video/MP4' }, paused: true, pos: 0, rate: 1 });
+		expect((patched.get(room._id) as { film: object }).film).toEqual({ id: FILM, title: 'Film', size: 100, type: 'video/mp4', duration: 10, source: 'me' });
+	});
+
+	it('limits how quickly one person can chat', async () => {
+		const { ctx } = database([peer('me')]);
+		await say(ctx, { ...auth, text: 'one' });
+		await expect(say(ctx, { ...auth, text: 'two' })).rejects.toThrow(/too quickly/);
+	});
+
+	it('gives relay credentials only to someone with a film on and someone to connect to', async () => {
+		const alone = database([peer('me')]);
+		await expect(relayAccess(alone.ctx, auth)).rejects.toThrow(/nobody/);
+		const pair = database([peer('me'), peer('other')]);
+		await expect(relayAccess(pair.ctx, auth)).resolves.toBeNull();
+		pair.room.film = undefined;
+		await expect(relayAccess(pair.ctx, auth)).rejects.toThrow(/nobody/);
+	});
+
+	it('lets people join until the session is full', async () => {
+		const { ctx } = database([peer('me')]);
+		await expect(join(ctx, { token: 'token', peerSecret: auth.secret, ...look })).resolves.toBeDefined();
+		const full = database(Array.from({ length: 500 }, (_, n) => peer(`p${n}`, undefined, { online: false })));
+		await expect(join(full.ctx, { token: 'token', peerSecret: auth.secret, ...look })).rejects.toThrow(/full/);
 	});
 });

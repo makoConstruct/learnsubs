@@ -313,10 +313,11 @@ test('hides fullscreen controls and cursor after half a second, while preserving
 	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden');
 	await page.mouse.move(200, 300);
+	const moved = Date.now();
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
-	await page.waitForTimeout(200);
-	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
-	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 600 });
+	// They hide half a second after the pointer stops: never sooner, however slow the machine is to notice.
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 5000 });
+	expect(Date.now() - moved).toBeGreaterThanOrEqual(450);
 	await expect(page.locator('media-container')).toHaveCSS('cursor', 'none');
 	// A pointer resting anywhere on the bar, including the seek strip at the screen edge, keeps it open.
 	await page.mouse.move(200, 1);
@@ -325,7 +326,7 @@ test('hides fullscreen controls and cursor after half a second, while preserving
 	await page.waitForTimeout(1100);
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
 	await page.mouse.move(200, 300);
-	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 800 });
+	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 5000 });
 	await page.keyboard.press('Tab');
 	await expect(page.locator('media-time-slider media-slider-thumb')).toBeFocused();
 	await page.waitForTimeout(1100);

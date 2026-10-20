@@ -43,9 +43,11 @@
 	// Whoever put the film on, back after a reload, opens the same file again (in one click, where the browser kept it).
 	let remembered: FileSystemFileHandle | null = $state(null);
 	const reopening = $derived(!!session?.isSource && !session.local);
+	// The file's name is kept in this browser, not in the room.
+	const filmName = $derived(session?.film && session.keptFile?.id === session.film.id ? session.keptFile.name : null);
 	$effect(() => {
-		if (!reopening || !session?.film) return;
-		recallVideo(session.film.name).then(async (h) => {
+		if (!reopening || !filmName) return;
+		recallVideo(filmName).then(async (h) => {
 			if (!h) return;
 			const f = await openVideo(h).catch(() => null);
 			if (f) reopen(f);
@@ -81,11 +83,11 @@
 		<p class="measure">Nothing’s on yet.</p>
 	{:else if reopening}
 		<section class="measure" style="display:grid;gap:16px">
-			<p>You put this film on. Open <span class="mono small">{s.film.name}</span> again to keep it going for everyone.</p>
+			<p>You put this film on. Open {#if filmName}<span class="mono small">{filmName}</span>{:else}the same video{/if} again to keep it going for everyone.</p>
 			{#if remembered}
 				<div class="actions"><button class="btn" type="button" onclick={async () => { const f = await openVideo(remembered!, true).catch(() => null); if (f) reopen(f); }}>Open {remembered.name} <span class="arr">→</span></button></div>
 			{/if}
-			<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs) => reopen(fs[0])}><b>Choose the video</b><span>{s.film.name}</span></DropZone>
+			<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs) => reopen(fs[0])}><b>Choose the video</b><span>{filmName ?? 'or drop it here'}</span></DropZone>
 		</section>
 	{:else if s.link === 'unreachable'}
 		<div class="notice measure">
@@ -117,7 +119,7 @@
 		{#key s.film.id}
 			{@const meta = s.local?.meta ?? s.meta!}
 			<Player file={s.local?.file ?? null} src={s.local ? undefined : s.src!} learnsub={meta.kind === 'plain' ? null : meta.learnsub} lang={meta.kind === 'plain' ? '' : meta.lang}
-				subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={s.film.fp} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
+				subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={s.film.id} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
 				{#snippet side(over: boolean)}<Chat session={s} overlay={over} />{/snippet}
 				{#snippet overlay()}<Overlay session={s} />{/snippet}
 			</Player>

@@ -1,5 +1,6 @@
 import type { Swarm } from './swarm';
 import { VIDEO } from './swarm';
+import { streamType } from './streaming';
 
 /** A URL the <video> can play while the film arrives from other peers: the service worker (src/service-worker.ts)
  * answers its range requests with bytes this page reads from the swarm. */
@@ -35,10 +36,13 @@ export async function streamUrl(swarm: Swarm): Promise<{ url: string; stop: () =
 	};
 	sw.addEventListener('message', onmessage);
 	sw.startMessages();
-	const keepalive = setInterval(() => sw.controller?.postMessage('keepalive'), 10_000);
+	// Tells the worker which tab streams this nonce, and keeps it running.
+	const announce = () => sw.controller?.postMessage({ stream: nonce });
+	announce();
+	const keepalive = setInterval(announce, 10_000);
 	const { type, name } = swarm.welcome!.video;
 	return {
-		url: `/cowatch-stream/${nonce}/${encodeURIComponent(name)}?size=${size}&type=${encodeURIComponent(type)}`,
-		stop: () => { sw.removeEventListener('message', onmessage); clearInterval(keepalive); }
+		url: `/cowatch-stream/${nonce}/${encodeURIComponent(name)}?size=${size}&type=${encodeURIComponent(streamType(type))}`,
+		stop: () => { sw.removeEventListener('message', onmessage); clearInterval(keepalive); sw.controller?.postMessage({ unstream: nonce }); }
 	};
 }

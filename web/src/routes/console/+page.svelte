@@ -15,15 +15,18 @@
 	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean; spendCapUsd?: number | null }) => client.mutation(api.settings.set, { key, ...patch });
 	const setCap = (text: string) => { const usd = Number(text); if (!text.trim() || usd > 0) void toggle({ spendCapUsd: text.trim() ? usd : null }); };
 
-	// Push notifications for this browser: a service worker (static/push-sw.js) plus a Web Push subscription in Convex.
+	// Push notifications for this browser: the site's service worker (src/service-worker.ts, registered by SvelteKit)
+	// shows them, from a Web Push subscription on its registration kept in Convex.
 	let push: 'unsupported' | 'denied' | 'off' | 'on' | 'busy' = $state('off');
 	let pushError = $state('');
 	onMount(async () => {
 		if (!('serviceWorker' in navigator) || !('PushManager' in window)) return void (push = 'unsupported');
 		if (Notification.permission === 'denied') return void (push = 'denied');
-		const reg = await navigator.serviceWorker.getRegistration('/');
-		push = (await reg?.pushManager.getSubscription()) ? 'on' : 'off';
+		const reg = await navigator.serviceWorker.getRegistration('/').catch(() => undefined);
+		push = (await reg?.pushManager.getSubscription().catch(() => null)) ? 'on' : 'off';
 	});
+	const worker = () => Promise.race([navigator.serviceWorker.ready,
+		new Promise<never>((_, reject) => setTimeout(() => reject(new Error('The page’s service worker didn’t start. Reload the page.')), 10_000))]);
 	const b64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 	async function pushOn() {
 		pushError = '';
@@ -32,8 +35,7 @@
 		push = 'busy';
 		try {
 			if ((await Notification.requestPermission()) !== 'granted') return void (push = Notification.permission === 'denied' ? 'denied' : 'off');
-			await navigator.serviceWorker.register('/push-sw.js');
-			const reg = await navigator.serviceWorker.ready;
+			const reg = await worker();
 			const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(vapid) }));
 			const j = sub.toJSON();
 			await client.mutation(api.settings.subscribe, { key, endpoint: sub.endpoint, p256dh: j.keys!.p256dh, auth: j.keys!.auth });
@@ -44,13 +46,19 @@
 		}
 	}
 	async function pushOff() {
+		pushError = '';
 		push = 'busy';
-		const sub = await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription();
-		if (sub) {
-			await client.mutation(api.settings.unsubscribe, { key, endpoint: sub.endpoint });
-			await sub.unsubscribe();
+		try {
+			const sub = await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription();
+			if (sub) {
+				await client.mutation(api.settings.unsubscribe, { key, endpoint: sub.endpoint });
+				await sub.unsubscribe();
+			}
+			push = 'off';
+		} catch (e) {
+			push = 'on';
+			pushError = e instanceof Error ? e.message : String(e);
 		}
-		push = 'off';
 	}
 	const usd = (x: number) => `$${x.toFixed(x < 1 ? 3 : 2)}`;
 	function save() {
@@ -109,7 +117,7 @@
 				Notifications on this browser:
 				{#if push === 'unsupported'}<span class="dim">this browser can't receive them.</span>
 				{:else if push === 'denied'}<span class="error">blocked in the browser's site settings.</span>
-				{:else if push === 'on'}on · <button class="linkbtn" onclick={() => client.mutation(api.settings.test, { key })}>send a test</button> · <button class="linkbtn" onclick={pushOff}>turn off</button>
+				{:else if push === 'on'}on · <button class="linkbtn" onclick={() => client.mutation(api.settings.test, { key }).catch((e) => (pushError = e instanceof Error ? e.message : String(e)))}>send a test</button> · <button class="linkbtn" onclick={pushOff}>turn off</button>
 				{:else if push === 'busy'}<span class="dim">…</span>
 				{:else}<button class="linkbtn" onclick={pushOn}>turn on</button>{/if}
 			</p>

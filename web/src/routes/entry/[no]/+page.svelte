@@ -5,7 +5,7 @@
 	import { api } from '../../../../convex/_generated/api';
 	import DropZone from '#lib/DropZone.svelte';
 	import { picked } from '#lib/picked.svelte.ts';
-	import { VIDEO_TYPES } from '#lib/saveas.ts';
+	import { rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fingerprint } from '#lib/fingerprint.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { displayTitles } from '#lib/library/metadata.ts';
@@ -17,10 +17,19 @@
 	const entry = useQuery(api.entries.byNo, () => ({ no }));
 	let e = $derived(entry.data);
 
+	let error = $state('');
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
-		Object.assign(picked, { file: f, handle });
-		picked.fp = await fingerprint(f);
-		goto(`/watch?entry=${no}`);
+		error = '';
+		Object.assign(picked, { file: f, handle, fp: null }); // never the last video's fingerprint
+		rememberVideo(handle);
+		try {
+			const fp = await fingerprint(f);
+			if (picked.file !== f) return;
+			picked.fp = fp;
+			goto(`/watch?entry=${no}`);
+		} catch (err) {
+			if (picked.file === f) error = `Couldn't read ${f.name}: ${err instanceof Error ? err.message : String(err)}`;
+		}
 	}
 </script>
 
@@ -67,6 +76,7 @@
 				<b>Choose your copy of the film</b>
 				<span>or drop it here · .mkv, .mp4</span>
 			</DropZone>
+			{#if error}<p class="error" role="alert">{error}</p>{/if}
 		</div>
 	</section>
 {/if}

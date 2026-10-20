@@ -188,10 +188,11 @@ export default defineSchema({
 			v.object({
 				id: v.string(), // new each time a film is put on
 				title: v.string(),
-				name: v.string(), // file name
+				// The file's name and fingerprint stay in its source's browser (saveas.ts rememberFilm); rooms from before have them.
+				name: v.optional(v.string()),
 				size: v.number(),
 				type: v.string(),
-				fp: v.string(), // fingerprint.ts, so its source can open the same file again after a reload
+				fp: v.optional(v.string()),
 				duration: v.number(),
 				source: v.id('cowatchPeers') // who has the file
 			})
@@ -223,7 +224,8 @@ export default defineSchema({
 		have: v.optional(v.number()), // how much of `film` this peer has, from 0 to 1
 		seed: v.optional(v.boolean()), // a complete film + metadata available without a parent
 		persistent: v.optional(v.boolean()), // its local copy survives a reload
-		seen: v.number()
+		seen: v.number(),
+		said: v.optional(v.number()) // when it last sent a chat message
 	}).index('by_room', ['room']),
 
 	// WebRTC offers and answers, deleted once read.
