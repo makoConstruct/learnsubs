@@ -12,6 +12,16 @@ export async function videoDuration(file: Blob): Promise<number | undefined> {
 	} finally { input.dispose(); }
 }
 
+/** Title tags the container carries, e.g. MKV's TITLE or ORIGINAL_TITLE, MP4's ©nam; often a cleaner or native title. */
+export async function mediaTitles(file: Blob): Promise<string[]> {
+	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+	try {
+		const tags = await input.getMetadataTags();
+		const raw = Object.entries(tags.raw ?? {}).flatMap(([key, value]) => /title|^©nam$/i.test(key) ? [value].flat().filter(v => typeof v === 'string') : []);
+		return [...new Set([tags.title, ...raw].flatMap(t => t?.trim() ? [t.trim()] : []))];
+	} finally { input.dispose(); }
+}
+
 export async function probeMedia(file: Blob, track: number): Promise<MediaProfile> {
 	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
 	try {

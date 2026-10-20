@@ -7,8 +7,12 @@ describe('media identity evidence', () => {
 		expect(displayTitles(film, 'en')).toEqual({ title: '千と千尋の神隠し', localized: 'Spirited Away' });
 		expect(displayTitles({ ...film, titles: [{ language: 'en', text: 'Available label' }] }, 'fr')).toEqual({ title: 'Available label' });
 	});
-	it('suggests an exact title with corroboration but never a title alone', () => {
-		expect(rankCandidates([film], { title: 'Spirited Away' }).suggested).toBeUndefined();
+	it('suggests the only title match, exact or ignoring punctuation, including from alternate titles', () => {
+		expect(rankCandidates([film], { title: 'Spirited Away' }).suggested).toBe('Q1');
+		expect(rankCandidates([film], { title: 'Spirited-Away!' }).suggested).toBe('Q1');
+		expect(rankCandidates([film], { title: 'Spirited' }).suggested).toBeUndefined();
+		expect(rankCandidates([film], { title: 'Sen', alternateTitles: ['千と千尋の神隠し'] }).suggested).toBe('Q1');
+		expect(rankCandidates([film, { ...film, qid: 'Q2', titles: [{ language: 'en', text: 'Spirited-Away' }] }], { title: 'Spirited Away' }).suggested).toBe('Q1');
 		expect(rankCandidates([film], { title: 'spirited away', year: 2001 }).suggested).toBe('Q1');
 		expect(rankCandidates([film], { title: 'Spirited Away', durationSeconds: 7510 }).suggested).toBe('Q1');
 	});
@@ -19,9 +23,10 @@ describe('media identity evidence', () => {
 		expect(rankCandidates([film], { title: 'Spirited Away', year: 2001, durationSeconds: 5000 }).suggested).toBeUndefined();
 		expect(rankCandidates([film, { ...remake, years: [] }], { title: 'Spirited Away', year: 2001 }).suggested).toBeUndefined();
 	});
-	it('requires a choice for unknown types and does not use series runtime as proof', () => {
+	it('requires a choice for unknown types or a contradicting runtime', () => {
 		expect(rankCandidates([{ ...film, kind: 'unknown' }], { title: 'Spirited Away', year: 2001 }).suggested).toBeUndefined();
-		expect(rankCandidates([{ ...film, kind: 'series' }], { title: 'Spirited Away', durationSeconds: 7500 }).suggested).toBeUndefined();
+		expect(rankCandidates([{ ...film, kind: 'series' }], { title: 'Spirited Away', durationSeconds: 7500 }).suggested).toBe('Q1');
+		expect(rankCandidates([{ ...film, kind: 'series' }], { title: 'Spirited Away', durationSeconds: 7500, kind: 'movie' }).suggested).toBeUndefined();
 		expect(rankCandidates([{ ...film, kind: 'series' }], { title: 'Spirited Away', episodic: true }).suggested).toBe('Q1');
 	});
 	it('exports only portable fields and rejects malformed metadata', () => {
@@ -71,7 +76,6 @@ it('uses episode-length provider runtimes to identify a series without mistaking
  const ranked = rankCandidates([film, series], { title: 'Spirited Away', durationSeconds: 1375 });
  expect(ranked.candidates[0].metadata.kind).toBe('series');
  expect(ranked.suggested).toBe('Q2');
- expect(rankCandidates([{ ...series, runtimes: film.runtimes }], { title: 'Spirited Away', durationSeconds: 7500 }).suggested).toBeUndefined();
  expect(rankCandidates([series, { ...series, qid: 'Q3' }], { title: 'Spirited Away', durationSeconds: 1375 }).suggested).toBeUndefined();
  expect(rankCandidates([series], { title: 'Spirited Away', durationSeconds: 1375, kind: 'movie' }).suggested).toBeUndefined();
 });
@@ -82,7 +86,9 @@ it('round-trips other video identities without giving them series identifiers', 
  expect(readMedia(other)).toEqual(other);
  expect(readMedia({ ...other, episodeNumber: 2 })).toBeUndefined();
 });
-it('does not auto-select a series from a short aggregate or unscoped runtime', () => {
+it('does not treat a short aggregate or unscoped series runtime as episode evidence', () => {
  const series = { ...film, kind: 'series' as const, runtimes: [{ amount: 60, unit: 'Q7727', seconds: 3600 }] };
- expect(rankCandidates([series], { title: 'Spirited Away', durationSeconds: 3600 }).suggested).toBeUndefined();
+ const [ranked] = rankCandidates([series], { title: 'Spirited Away', durationSeconds: 3600 }).candidates;
+ expect(ranked.corroboration).toBe(false);
+ expect(ranked.reasons).toContain('Runtime is close — series duration may cover multiple episodes');
 });

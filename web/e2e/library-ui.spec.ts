@@ -38,7 +38,7 @@ export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(
  if(name==='library:entryIdentity')return {title:'Spirited Away',kind:'movie',rootId:'legacy-root',metadata:fixtures.metadata};
  if(name==='identity:suggest')return [];
  if(name==='identity:playable')return null;
- if(name==='metadata:result')return {status:'done',candidates:[fixtures.metadata]};
+ if(name==='metadata:results')return {status:'done',candidates:[fixtures.metadata]};
  throw new Error('Unexpected query '+name);},isLoading:false,error:undefined});
 export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=getFunctionName(reference);window.mutations??=[];window.mutations.push({name,args});if(name==='metadata:request')return 'lookup';if(name==='library:applyIdentity'||name==='library:setRomanization')return {};throw new Error('Unexpected mutation '+name);}});
 `);
@@ -178,7 +178,7 @@ test('admin can explicitly use a provider alias as a romanized title', async ({ 
  await page.getByText('Choose a romanized title from provider aliases', { exact: true }).click();
  await page.getByRole('combobox', { name: 'Romanization of 千と千尋の神隠し' }).selectOption({ label: 'Sen to Chihiro no Kamikakushi (en)' });
  await page.getByRole('button', { name: 'Save romanized title', exact: true }).click();
- await expect(page.getByRole('status')).toContainText('Romanized title saved.');
+ await expect(page.getByText('Romanized title saved.', { exact: true })).toHaveAttribute('role', 'status');
  expect(await page.evaluate(() => (window as any).mutations.find((m: any) => m.name === 'library:setRomanization').args)).toEqual({ key: 'admin-key', entryId: 'entry-admin', language: 'ja', title: '千と千尋の神隠し', alias: { language: 'en', text: 'Sen to Chihiro no Kamikakushi' } });
 });
 

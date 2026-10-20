@@ -8,7 +8,7 @@
 	import type { Id } from '../../../convex/_generated/dataModel';
 	import IdentityPicker from '#lib/library/IdentityPicker.svelte';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
-	import { probeMedia, videoDuration } from '#lib/media/probe.ts';
+	import { mediaTitles, probeMedia, videoDuration } from '#lib/media/probe.ts';
 	import type { IdentityDraft } from '#lib/library/metadata.ts';
 	import { prepareSeriesFile } from '#lib/library/series-creation.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
@@ -17,7 +17,7 @@
 	import { picked } from '#lib/picked.svelte.ts';
 	import { rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
-	import { guessTitle } from '#lib/guess.ts';
+	import { guessTitle, guessTitleText } from '#lib/guess.ts';
 	import { defaultSpokenSubtitles, defaultSubtitles, isPartialSubtitle, trackLanguage } from '#lib/render/track-choice.ts';
 	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
@@ -44,7 +44,7 @@
 	const compatibility = useQuery(api.compatibility.status, {});
 	let selectedWork = $state<{ draft: IdentityDraft; workId?: Id<'works'>; title: string } | null>(null);
 	let guessedYear = $state<number | undefined>(), measuredDuration = $state<number | undefined>();
-	let guessedTitle = $state(''), referenceWarning = $state('');
+	let guessedTitle = $state(''), taggedTitles = $state<string[]>([]), referenceWarning = $state('');
 	let guessedSeason = $state<number | undefined>(), guessedEpisode = $state<number | undefined>();
 	let operation: AbortController | undefined;
 	$effect(() => { seriesId; seriesReviewed = false; selectedWork = null; });
@@ -91,18 +91,22 @@
 		probing = true;
 		try {
 			const g = guessTitle(f.name);
-			guessedTitle = g.title;
+			guessedTitle = g.found ? g.title : ''; taggedTitles = [];
 			guessedYear = g.year;
 			guessedSeason = g.seasonNumber; guessedEpisode = g.episodeNumber;
-			const [fp, foundAudio, foundSubs, duration] = await Promise.all([
+			const [fp, foundAudio, foundSubs, duration, tags] = await Promise.all([
 				fingerprint(f),
 				audioTracks(f).catch(() => []),
 				/\.(mkv|webm|mka)$/i.test(f.name) ? mkvSubtitleTracks(f).catch(() => []) : Promise.resolve([]),
-				videoDuration(f).catch(() => undefined)
+				videoDuration(f).catch(() => undefined),
+				mediaTitles(f).catch(() => [])
 			]);
 			if (picked.file !== f) return;
 			picked.fp = fp; audio = foundAudio; subTracks = foundSubs;
 			measuredDuration = duration;
+			// Container title tags, cleaned like a filename; one stands in for the title when the filename has none.
+			taggedTitles = [...new Set(tags.map(t => guessTitleText(t).title).filter(t => t && t !== guessedTitle))];
+			if (!guessedTitle && taggedTitles.length) guessedTitle = taggedTitles.shift()!;
 			lang = spokenDefault();
 			pickDefaults();
 		} catch (err) {
@@ -302,7 +306,7 @@
 	{/if}
 	{#if seriesReady}
 	{#key picked.file}
-		<IdentityPicker initialTitle={series?.title ?? guessedTitle} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
+		<IdentityPicker initialTitle={series?.title ?? guessedTitle} alternateTitles={series ? [] : taggedTitles} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
 	{/key}
 	{/if}
 	{#if selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
@@ -347,16 +351,16 @@
 				{/if}
 			</span>
 		{/each}
-		<span class="dt">Gloss</span>
-		<span class="dd">
-			A gloss is always generated: a very direct translation of the {lang ? languageName(lang) : 'spoken'} lines into {languageName(nativeLanguage.code)}{trSubs.kind === 'none' ? '' : ', alongside the translation subtitles'}. <a href="/you">Change your language</a>
-			{#if pipelineFormatVersion < 3}<span class="error" style="display:block">Processing is being updated to write glosses in your language. Please try again shortly.</span>{/if}
-		</span>
+		{#if trSubs.kind === 'none' || trLanguage !== nativeLanguage.code}
+			<span class="dt">Gloss</span>
+			<span class="dd">Since no {languageName(nativeLanguage.code)} subtitles were provided, we'll generate a gloss (a very literal translation) in <a href="/you">{languageName(nativeLanguage.code)}</a>.</span>
+		{/if}
 		{#if subTracks.length > textTracks.length}
 			<span class="dt"></span><span class="dd dim small">{subTracks.length - textTracks.length} image subtitle track(s) (PGS/VobSub) can't be read.</span>
 		{/if}
 		<span class="dt"></span>
 		<span class="dd">
+			{#if pipelineFormatVersion < 3}<p class="error" style="margin-top:12px">Processing is being updated to write glosses in your language. Please try again shortly.</p>{/if}
 			{#if open.data?.jobs === false}<p class="error" style="margin-top:12px">Making learnsubs is switched off for now.</p>{/if}
 			<div class="notice" style="margin-top:12px">
 				<h2>What will be sent</h2>

@@ -3,6 +3,14 @@ const technical = /\b(?:\d{3,4}[pi]|bluray|blu-ray|b[dr]rip|web[- ]?(?:dl|rip)|[
 
 export function guessTitle(name: string) {
 	const base = name.replace(/\.[A-Za-z0-9]+$/, '');
+	const guess = guessTitleText(base);
+	return { ...guess, title: guess.title || base || name, found: !!guess.title && !placeholder.test(guess.title) };
+}
+// Camera, recorder and download names say nothing about the work.
+const placeholder = /^(?:[a-z]{0,5}\s*\d{6,}[\d\s]*|video|clip|output|untitled|download|new video|recording)$/i;
+
+/** The title in a filename without its extension, or in a container's title tag; empty when none is left. */
+export function guessTitleText(base: string) {
 	let title = base
 		// Keep decimal titles such as Evangelion 1.11; other dots are separators.
 		.replace(/_|(?<!\d)\.|\.(?!\d{1,2}(?!\d))/g, ' ')
@@ -37,5 +45,5 @@ export function guessTitle(name: string) {
 		}
 	}
 	title = title.replace(/[\s.[(\-]+$/, '').replace(/\s+/g, ' ').trim();
-	return { title: title || base || name, year, kind, seasonNumber, episodeNumber };
+	return { title, year, kind, seasonNumber, episodeNumber };
 }

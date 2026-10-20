@@ -17,7 +17,7 @@ export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; return true;
 }, action:async()=>{throw new Error('Unexpected action');} });`);
 	const audio = fixture('audio.js', `export const audioTracks=async()=>window.audioTracks??[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
-	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
+	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const mediaTitles=async()=>window.mediaTitles??[]; export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
 	const fingerprint = fixture('fingerprint.js', `export function fingerprintAudio(file,track,windows,progress,signal) {window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
 return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}`);
 	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>window.subtitleTracks??[];export const mkvSubtitles=async()=>new Map();`);
@@ -63,6 +63,21 @@ test('prefills editable anime hints with an unknown season and submits the confi
 	await page.evaluate(() => (window as any).leave());
 });
 
+test('a filename without a title falls back to the container title tag and searches it straight away', async ({ page }) => {
+	await page.addInitScript(() => { (window as any).filename = 'VID_20240101_123456.mp4'; (window as any).mediaTitles = ['Spirited Away (2001) 1080p']; });
+	await page.reload();
+	await expect(page.getByRole('textbox', { name: 'Series title', exact: true })).toHaveValue('Spirited Away');
+	await expect.poll(() => page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'metadata:request').map((c: any) => c.args.title))).toEqual(['Spirited Away']);
+});
+
+test('a filename and tags without a title leave the title field required and unsearched', async ({ page }) => {
+	await page.addInitScript(() => { (window as any).filename = 'video.mp4'; });
+	await page.reload();
+	await expect(page.getByText('No title could be read from the file.', { exact: false })).toBeVisible();
+	await expect(page.getByRole('textbox', { name: 'Series title', exact: true })).toHaveValue('');
+	expect(await page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'metadata:request'))).toEqual([]);
+});
+
 test('requires an explicit manual fallback and cancels the private job when leaving reference extraction', async ({ page }) => {
  await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
  await page.getByRole('radio', { name: 'Film', exact: true }).check();
@@ -99,10 +114,12 @@ test('mandatory gloss keeps supplied translation subtitles and cannot be disable
  await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
  await page.getByRole('radio', { name: 'Film', exact: true }).check();
  await page.evaluate(()=>{(window as any).failReference=true;});
+ await expect(page.getByText("Since no English subtitles were provided, we'll generate a gloss (a very literal translation) in English.")).toBeVisible();
+ await expect(page.getByRole('link',{name:'English',exact:true})).toHaveAttribute('href','/you');
  const inputs=page.locator('input[type=file][accept=".srt,.ass,.ssa,.vtt"]');
  await inputs.nth(1).setInputFiles({name:'english.srt',mimeType:'text/plain',buffer:Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nHello\n')});
  await expect(page.getByRole('checkbox',{name:/gloss/i})).toHaveCount(0);
- await expect(page.getByText(/A gloss is always generated: a very direct translation of the Japanese lines into English, alongside the translation subtitles/)).toBeVisible();
+ await expect(page.getByText(/we'll generate a gloss/)).toHaveCount(0);
  await page.getByRole('button',{name:'Continue without a match',exact:true}).click();
  await page.getByRole('button',{name:'Make the learnsub'}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).destination)).toBe('/job/fixture-job');
@@ -118,7 +135,7 @@ test('creation waits for a processing service that can write glosses in the view
  await page.getByRole('button',{name:'Continue without a match',exact:true}).click();
  await expect(page.getByRole('button',{name:'Make the learnsub'})).toBeDisabled();
  await expect(page.getByText(/being updated to write glosses in your language/)).toBeVisible();
- expect(await page.evaluate(()=>(window as any).calls)).toEqual([]);
+ expect(await page.evaluate(()=>(window as any).calls.filter((c:any)=>c.name!=='metadata:request'))).toEqual([]);
 });
 
 test('creation prefers native-language dialogue over an earlier default signs-and-songs track', async ({ page }) => {
@@ -234,7 +251,7 @@ test.describe('a German-speaking viewer', () => {
   ] }); });
   await page.reload();
   await expect(page.getByLabel('Translation subtitles', { exact: true })).toHaveValue('t5');
-  await expect(page.getByText(/a very direct translation of the Japanese lines into German, alongside the translation subtitles/)).toBeVisible();
+  await expect(page.getByText(/we'll generate a gloss/)).toHaveCount(0);
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
@@ -247,6 +264,7 @@ test.describe('a German-speaking viewer', () => {
   await page.reload();
   await page.getByLabel('Translation subtitles', { exact: true }).selectOption('t4');
   await expect(page.getByText('Read as English.')).toBeVisible();
+  await expect(page.getByText("Since no German subtitles were provided, we'll generate a gloss (a very literal translation) in German.")).toBeVisible();
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();

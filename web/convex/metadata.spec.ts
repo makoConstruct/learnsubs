@@ -54,6 +54,22 @@ it('rejects invalid lookup languages and exposes queued state without creating w
 	expect(await t.query(api.metadata.result, { id })).toMatchObject({ status: 'pending', candidates: [] });
 	expect(await t.run(ctx => ctx.db.query('works').collect())).toHaveLength(0);
 });
+it('merges several lookups: pending until all finish, deduplicated, failed only when all fail', async () => {
+	const t = convexTest(schema, modules);
+	const entity = (qid: string) => ({ qid, kind: 'movie' as const, titles: [{ language: 'en', text: qid }], aliases: [], descriptions: [], years: [], genres: [], countries: [], creators: [], runtimes: [], fetchedAt: 1 });
+	const [a, b] = await Promise.all(['First', 'Second'].map(title => t.mutation(api.metadata.request, { title, locale: 'en' })));
+	await t.run(async ctx => { for (const qid of ['Q1', 'Q2']) await ctx.db.insert('metadataEntities', { qid, data: entity(qid) }); });
+	await t.run(ctx => ctx.db.patch(a, { status: 'done', candidates: ['Q1', 'Q2'] }));
+	expect(await t.query(api.metadata.results, { ids: [a, b] })).toMatchObject({ status: 'pending' });
+	await t.run(ctx => ctx.db.patch(b, { status: 'failed', error: 'Provider unavailable' }));
+	const merged = await t.query(api.metadata.results, { ids: [a, b] });
+	expect(merged).toMatchObject({ status: 'done' }); expect(merged?.candidates.map(c => c.qid)).toEqual(['Q1', 'Q2']); expect(merged).not.toHaveProperty('error');
+	await t.run(ctx => ctx.db.patch(b, { status: 'done', candidates: ['Q2'] }));
+	expect((await t.query(api.metadata.results, { ids: [a, b] }))?.candidates).toHaveLength(2);
+	await t.run(ctx => ctx.db.patch(a, { status: 'failed', error: 'Provider unavailable' }));
+	await t.run(ctx => ctx.db.patch(b, { status: 'failed', error: 'Provider unavailable' }));
+	expect(await t.query(api.metadata.results, { ids: [a, b] })).toMatchObject({ status: 'failed', error: 'Provider unavailable' });
+});
 it('runs search and entity hydration through the broker and publishes only screen candidates', async () => {
 	const t = convexTest(schema, modules);
 	const claim = (value: unknown) => ({ rank: 'normal', mainsnak: { snaktype: 'value', datavalue: { value } } });

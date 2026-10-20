@@ -20,6 +20,8 @@ export interface MediaIdentity {
 }
 export const normalizedTitle = (s: string) => s.trim().replace(/\s+/g, ' ').normalize('NFKC').toLowerCase();
 /** Discovery only: accent folding must not change automatic identity evidence. */
+/** Matching that ignores punctuation and spacing ("Spider-Man" = "Spiderman"), but not accents or readings. */
+const looseTitle = (s: string) => normalizedTitle(s).replace(/[\p{P}\p{S}\s]/gu, '');
 export const searchableTitle = (s: string) => normalizedTitle(s).normalize('NFD').replace(/\p{M}/gu, '');
 export const titleSearchTexts = (metadata?: Pick<WorkMetadata, 'titles' | 'aliases'>) => [...(metadata?.titles ?? []), ...(metadata?.aliases ?? [])].flatMap(t => [t.text, ...(t.romanizations ?? []).map(r => r.text)]);
 // U+02B9–02BF includes modifier apostrophes, primes, hamza and ayn used by romanization schemes.
@@ -56,7 +58,7 @@ export function displayTitles(metadata: Pick<WorkMetadata, 'titles'>, language =
 	const title = primary?.text ?? 'Untitled', romanized = primary?.romanizations?.[0]?.text;
 	return { title, ...(romanized && romanized !== title ? { romanized } : {}), ...(local && local.text !== title && local.text !== romanized ? { localized: local.text } : {}) };
 }
-export interface LookupEvidence { title: string; year?: number; durationSeconds?: number; episodic?: boolean; kind?: 'movie' | 'series' | 'other' }
+export interface LookupEvidence { title: string; /** Other titles the file gives, e.g. its metadata title tags. */ alternateTitles?: string[]; year?: number; durationSeconds?: number; episodic?: boolean; kind?: 'movie' | 'series' | 'other' }
 function isEpisodeRuntime(runtime: RuntimeClaim): boolean {
 	// P518: applies to part. An unscoped series duration may be the whole series.
 	try {
@@ -67,9 +69,11 @@ function isEpisodeRuntime(runtime: RuntimeClaim): boolean {
 export function rankCandidates(candidates: WorkMetadata[], evidence: LookupEvidence) {
 	const ranked = candidates.map(metadata => {
 		const reasons: string[] = [], warnings: string[] = [];
-		const exact = [...metadata.titles, ...metadata.aliases].some(t => normalizedTitle(t.text) === normalizedTitle(evidence.title));
-		let corroboration = false, contradiction = false, score = exact ? 10 : 0;
-		if (exact) reasons.push('Title matches');
+		const names = [...metadata.titles, ...metadata.aliases].map(t => t.text), queries = [evidence.title, ...evidence.alternateTitles ?? []].filter(q => q.trim());
+		const exact = names.some(n => queries.some(q => normalizedTitle(n) === normalizedTitle(q)));
+		const close = !exact && names.some(n => queries.some(q => looseTitle(q) && looseTitle(n) === looseTitle(q)));
+		let corroboration = false, contradiction = false, score = exact ? 10 : close ? 8 : 0;
+		if (exact) reasons.push('Title matches'); else if (close) reasons.push('Title nearly matches');
 		if (evidence.kind && metadata.kind !== 'unknown' && evidence.kind !== metadata.kind || evidence.episodic && metadata.kind === 'movie') { warnings.push('Different media type'); contradiction = true; }
 		if (evidence.year && metadata.years.length) {
 			if (metadata.years.includes(evidence.year)) { reasons.push('Year matches'); corroboration = true; score += 4; }
@@ -89,10 +93,12 @@ export function rankCandidates(candidates: WorkMetadata[], evidence: LookupEvide
 			} else if (metadata.kind === 'series') reasons.push('Series runtime is supporting information only');
 		}
 		if (metadata.kind === 'unknown') warnings.push('Screen-media type is unverified');
-		return { metadata, reasons, warnings, exact, corroboration, contradiction, score: score - (contradiction ? 20 : 0) };
+		return { metadata, reasons, warnings, exact, close, corroboration, contradiction, score: score - (contradiction ? 20 : 0) };
 	}).sort((a, b) => b.score - a.score || (a.metadata.qid ?? '').localeCompare(b.metadata.qid ?? ''));
-	const plausible = ranked.filter(c => c.exact && !c.contradiction);
-	const best = plausible.length === 1 && plausible[0].corroboration && plausible[0].metadata.kind !== 'unknown' ? plausible[0] : undefined;
+	// The only uncontradicted title match is taken; near matches count only when nothing matches exactly.
+	const usable = ranked.filter(c => !c.contradiction && c.metadata.kind !== 'unknown'), exacts = usable.filter(c => c.exact);
+	const plausible = exacts.length ? exacts : usable.filter(c => c.close);
+	const best = plausible.length === 1 ? plausible[0] : undefined;
 	return { candidates: ranked, ...(best?.metadata.qid ? { suggested: best.metadata.qid } : {}) };
 }
 export function portableMedia(metadata: WorkMetadata, kind: 'movie' | 'episode' | 'other', episode: { seasonNumber?: number; episodeNumber?: number } = {}): MediaIdentity {

@@ -40,4 +40,10 @@ describe('filename title hints', () => {
 	])('preserves meaningful title text in %s', (name, title, year) => {
 		expect(guessTitle(name)).toMatchObject({ title, year, kind: 'movie' });
 	});
+	it.each([['VID_20240101_123456.mp4'], ['20240101.mkv'], ['video.mp4'], ['____.mkv']])('finds no title in %s', (name) => {
+		expect(guessTitle(name).found).toBe(false);
+	});
+	it.each([['1917.mkv'], ['[SubsPlease] 86 - 01 (1080p).mkv'], ['The.Wind.Rises.2013.mkv']])('finds a title in %s', (name) => {
+		expect(guessTitle(name).found).toBe(true);
+	});
 });

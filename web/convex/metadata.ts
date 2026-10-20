@@ -1,5 +1,6 @@
 import { ConvexError, v } from 'convex/values';
-import { mutation, query, internalQuery, internalMutation, internalAction, type ActionCtx } from './_generated/server';
+import { mutation, query, internalQuery, internalMutation, internalAction, type ActionCtx, type QueryCtx } from './_generated/server';
+import type { Id } from './_generated/dataModel';
 import { internal } from './_generated/api';
 import { metadataValue } from './metadataModel';
 import { ids, relatedIds, normalizeEntity, parseQid, type Entity } from '../src/lib/library/wikidata';
@@ -21,7 +22,7 @@ export const request = mutation({ args: { title: v.string(), language: v.optiona
 	await ctx.scheduler.runAfter(301000, internal.metadata.expire, { id });
 	return id;
 } });
-export const result = query({ args: { id: v.id('metadataLookups') }, handler: async (ctx, { id }) => {
+async function lookupResult(ctx: QueryCtx, id: Id<'metadataLookups'>) {
 	const lookup = await ctx.db.get(id);
 	if (!lookup) return null;
 	const hydrated = await Promise.all(lookup.candidates.map(async qid => {
@@ -32,6 +33,17 @@ export const result = query({ args: { id: v.id('metadataLookups') }, handler: as
 	}));
 	const candidates = hydrated.filter(m => m !== null);
 	return { status: lookup.status, candidates, ...(lookup.error ? { error: lookup.error } : {}) };
+}
+export const result = query({ args: { id: v.id('metadataLookups') }, handler: (ctx, { id }) => lookupResult(ctx, id) });
+/** Several lookups (a file's title in different languages) as one: pending until all finish, failed only if all fail. */
+export const results = query({ args: { ids: v.array(v.id('metadataLookups')) }, handler: async (ctx, { ids }) => {
+	if (!ids.length || ids.length > 6) throw new ConvexError('Search between one and six titles.');
+	const all = (await Promise.all(ids.map(id => lookupResult(ctx, id)))).filter(r => r !== null);
+	if (!all.length) return null;
+	const candidates = [...new Map(all.flatMap(r => r.candidates).map(c => [c.qid, c])).values()];
+	const failed = all.filter(r => r.status === 'failed');
+	const status = all.some(r => r.status === 'pending') ? 'pending' as const : failed.length === all.length ? 'failed' as const : 'done' as const;
+	return { status, candidates, ...(status === 'failed' && failed[0].error ? { error: failed[0].error } : {}) };
 } });
 export const source = internalQuery({ args: { id: v.id('metadataLookups') }, handler: (ctx, a) => ctx.db.get(a.id) });
 export const expire = internalMutation({ args: { id: v.id('metadataLookups') }, handler: async (ctx, { id }) => {
