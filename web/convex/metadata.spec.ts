@@ -152,3 +152,19 @@ it.each([
  expect(calls).toHaveLength(attempts);
  for(let i=1;i<calls.length;i++) expect(calls[i]-calls[i-1]).toBeGreaterThanOrEqual(10000);
 });
+
+it('sweeps every expired row, a bounded batch per transaction', async () => {
+	const t = convexTest(schema, modules), expiresAt = Date.now() - 2 * 86400000;
+	await t.run(async ctx => {
+		for (let i = 0; i < 250; i++) {
+			await ctx.db.insert('metadataRequests', { key: `old:${i}`, params: {}, ttl: 1, status: 'done', attempts: 1, expiresAt });
+			await ctx.db.insert('metadataLookups', { key: `old:${i}`, title: 'Old', languages: [], status: 'done', candidates: [], expiresAt });
+		}
+		await ctx.db.insert('metadataLookups', { key: 'fresh', title: 'Fresh', languages: [], status: 'done', candidates: [], expiresAt: Date.now() });
+	});
+	await t.mutation(internal.metadataBroker.sweep, {});
+	expect(await t.run(ctx => ctx.db.query('metadataRequests').collect())).toHaveLength(150);
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
+	expect(await t.run(ctx => ctx.db.query('metadataRequests').collect())).toEqual([]);
+	expect((await t.run(ctx => ctx.db.query('metadataLookups').collect())).map(l => l.key)).toEqual(['fresh']);
+});
