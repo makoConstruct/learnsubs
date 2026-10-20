@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { privateMediaFields } from './compatibilityModel';
-import { metadataValue, mediaValue } from './metadataModel';
+import { metadataValue, mediaValue, named } from './metadataModel';
 import { SPOKEN } from '../src/lib/languages';
 
 // The spoken languages the pipeline supports (SPOKEN in src/lib/languages.ts).
@@ -34,11 +34,20 @@ export const stage = v.object({
 export default defineSchema({
 	works: defineTable(workFields)
 		.index('by_wikidata', ['wikidataId'])
-		.index('by_provider', ['provider', 'kind', 'providerId'])
-		.index('by_kind', ['kind'])
 		.index('by_series', ['seriesId']),
-	// Retired provider cache retained for schema compatibility.
-	metadataCache: defineTable({ path: v.string(), data: v.any(), expiresAt: v.number() }).index('by_path', ['path']),
+	// Retired provider cache: nothing reads or writes it; kept so existing documents still validate.
+	metadataCache: defineTable({ path: v.string(), data: v.any(), expiresAt: v.number() }),
+	// The library listing, kept in step with entries and works by syncGroup (library.ts): one row per film, series or
+	// other video with learnsubs (`key` its work), or per unidentified entry (`key` the entry). `search` is folded
+	// (searchableTitle); `sort` is the folded title and key, unique, so pages continue after it.
+	libraryItems: defineTable({ key: v.string(), workId: v.optional(v.id('works')), kind: v.union(workKind, v.literal('unresolved')),
+		title: v.string(), sort: v.string(), href: v.string(), languages: v.array(v.string()), genres: v.array(v.string()),
+		entryCount: v.number(), search: v.string() })
+		.index('by_key', ['key']).index('by_sort', ['sort']).index('by_kind_sort', ['kind', 'sort'])
+		.searchIndex('search', { searchField: 'search', filterFields: ['kind'] }),
+	// How many libraryItems have each kind, language and genre, for the listing's filters.
+	libraryFacets: defineTable({ facet: v.union(v.literal('kind'), v.literal('lang'), v.literal('genre')), value: v.string(), count: v.number(),
+		genre: v.optional(named) }).index('by_facet', ['facet', 'value']),
 	metadataEntities: defineTable({ qid: v.string(), data: metadataValue }).index('by_qid', ['qid']),
 	metadataRequests: defineTable({ key: v.string(), params: v.record(v.string(), v.string()), ttl: v.number(),
 		status: v.union(v.literal('pending'), v.literal('running'), v.literal('done'), v.literal('failed')),
