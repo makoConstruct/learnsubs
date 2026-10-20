@@ -100,7 +100,7 @@
 		const t = text;
 		if (!t.trim()) return;
 		text = '';
-		session.say(t).catch((err) => { text ||= t; session.notice = (err as Error).message; });
+		session.say(t).catch((err) => { text ||= t; session.notice = (err as Error & { data?: string }).data ?? (err as Error).message; });
 	}
 	const filmTime = (t: number) => {
 		const s = Math.floor(t), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);

@@ -3,11 +3,10 @@ import type { FunctionReturnType } from 'convex/server';
 import { PUBLIC_CONVEX_URL } from '$app/env/public';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, lag, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
-import { parseLearnsub, type Learnsub } from '../render/learnsub';
+import { filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, lag, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
 import { isMediaRecovering } from '../render/media-recovery';
-import type { EmbeddedSubtitle } from '../subs/embedded';
 import { recallFilm, rememberFilm } from '../saveas';
+import { parseMeta, type Meta } from './meta';
 import { META, Swarm, type Signal } from './swarm';
 import { streamUrl } from './stream';
 import { parentsFor } from './tree';
@@ -18,14 +17,10 @@ export type Room = NonNullable<FunctionReturnType<typeof api.cowatch.room>>;
 export type PeerRow = Room['peers'][number];
 export type Film = NonNullable<Room['film']>;
 export type ChatMsg = FunctionReturnType<typeof api.cowatch.chat>[number];
-/** What the film's source sends each peer besides the film. */
-export type Meta = { title: string } & (
-	| { kind?: 'learnsub'; learnsub: Learnsub; lang: string }
-	| { kind: 'plain'; audioTrack?: number; subtitles: readonly EmbeddedSubtitle[] }
-);
-export function parseMeta(raw: Meta): Meta {
-	return raw.kind === 'plain' ? raw : { ...raw, learnsub: parseLearnsub(raw.learnsub) };
-}
+export { parseMeta, type Meta };
+/** What the source keeps of a film it put on (saveas.ts rememberFilm), to send it again after a reload. Its file's
+ * name and fingerprint stay here: the room has neither. */
+type Kept = { meta: Meta; name: string; fp: string };
 type PeerId = Id<'cowatchPeers'>;
 type State = Playback & { epoch: number; ctrlTs: number };
 
@@ -38,6 +33,18 @@ function stored<T>(key: string, fallback: T, where: () => Storage = () => localS
 }
 function store(key: string, value: unknown, where: () => Storage = () => localStorage) {
 	try { where().setItem(key, JSON.stringify(value)); } catch { /* private window */ }
+}
+/** Who this browser has been in a session: a row per tab that was in it at once, the latest first. Kept for the
+ * last KEEP_SESSIONS sessions. */
+type Mine = { peer: PeerId; secret: string };
+const KEEP_SESSIONS = 50, KEEP_ROWS = 8;
+const minesIn = (all: Record<string, Mine | Mine[]>, token: string): Mine[] => { const m = all[token]; return Array.isArray(m) ? m : m ? [m] : []; };
+function keepMine(token: string, mine: Mine) {
+	const all = stored<Record<string, Mine | Mine[]>>('cowatch-peers', {});
+	const rows = [mine, ...minesIn(all, token).filter((m) => m.peer !== mine.peer)].slice(0, KEEP_ROWS);
+	delete all[token];
+	const kept = Object.entries(all).slice(-(KEEP_SESSIONS - 1));
+	store('cowatch-peers', Object.fromEntries([...kept, [token, rows]]));
 }
 const pick = <T>(xs: T[]) => xs[crypto.getRandomValues(new Uint32Array(1))[0] % xs.length];
 export const randomHue = () => crypto.getRandomValues(new Uint16Array(1))[0] % 360;
@@ -85,6 +92,8 @@ export class Session {
 	src = $state<string | null>(null);
 	/** The film this peer put on, while it has the file open. */
 	local = $state<{ id: string; file: File; meta: Meta } | null>(null);
+	/** The file the source put on, while it's back after a reload and hasn't opened it again. */
+	keptFile = $state<{ id: string; name: string } | null>(null);
 	needsGesture = $state(false);
 	joining = $state(false);
 	readonly url: string;
@@ -125,14 +134,16 @@ export class Session {
 	static async open(client: ConvexClient, token: string) {
 		const s = new Session(client, token);
 		await s.syncClock();
-		const mine = stored<Record<string, { peer: PeerId; secret: string }>>('cowatch-peers', {})[token];
-		const sameTab = stored<Record<string, string>>('cowatch-tab', {}, () => sessionStorage)[token] === mine?.peer;
-		if (mine && (await client.mutation(api.cowatch.rejoin, { ...mine, token, sameTab }))) {
-			s.secret = mine.secret;
-			await s.begin(mine.peer);
+		const tab = stored<Record<string, string>>('cowatch-tab', {}, () => sessionStorage)[token];
+		// This tab's row first; any other this browser has that none of its tabs is using is taken back.
+		const mine = minesIn(stored('cowatch-peers', {}), token).sort((a, b) => Number(b.peer === tab) - Number(a.peer === tab));
+		for (const m of mine) {
+			if (!(await client.mutation(api.cowatch.rejoin, { ...m, token, sameTab: m.peer === tab }))) continue;
+			s.secret = m.secret;
+			await s.begin(m.peer);
 			return s;
 		}
-		if (!identity.chosen && !mine) return null;
+		if (!identity.chosen && !mine.length) return null;
 		return Session.join(client, token);
 	}
 
@@ -237,7 +248,7 @@ export class Session {
 		this.loading = swarm;
 		void this.load(swarm).catch((e: unknown) => {
 			if (this.swarm !== swarm) return;
-			this.connectionFailure = failure('transfer', 'Could not load the film metadata or playback stream.', e).failure;
+			this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('transfer', 'Could not load the film metadata or playback stream.', e).failure;
 			this.link = 'unreachable';
 		}).finally(() => { if (this.loading === swarm) this.loading = null; });
 	}
@@ -260,7 +271,7 @@ export class Session {
 
 	private async begin(peer: PeerId) {
 		this.me = peer;
-		store('cowatch-peers', { ...stored('cowatch-peers', {}), [this.token]: { peer, secret: this.secret } });
+		keepMine(this.token, { peer, secret: this.secret });
 		store('cowatch-tab', { ...stored('cowatch-tab', {}, () => sessionStorage), [this.token]: peer }, () => sessionStorage);
 		const auth = this.auth();
 
@@ -330,14 +341,17 @@ export class Session {
 		this.retiredFilms.delete(f.id);
 		const signal = (to: string, s: Signal) => this.client.mutation(api.cowatch.signal, { ...this.auth(), to: to as PeerId, data: JSON.stringify(s) });
 		if (f.source === this.me) {
-			if (this.local?.id !== f.id) return; // after a reload: waits for `reopen`
+			if (this.local?.id !== f.id) { // after a reload: waits for `reopen`
+				void this.recall(f.id).then((k) => { if (k && this.film?.id === f.id) this.keptFile = { id: f.id, name: k.name }; });
+				return;
+			}
 			this.swarm = new Swarm(f.id, signal, { meta: new TextEncoder().encode(JSON.stringify(this.local.meta)), file: this.local.file }, () => this.getIce());
 			this.watch(this.swarm);
 			this.meta = this.local.meta;
 			return;
 		}
 		this.local = null;
-		const swarm = (this.swarm = new Swarm(f.id, signal, null, () => this.getIce()));
+		const swarm = (this.swarm = new Swarm(f.id, signal, null, () => this.getIce(), { size: f.size, type: f.type }));
 		this.watch(swarm);
 		swarm.onparentlost = (problem) => {
 			if (this.swarm !== swarm) return;
@@ -431,7 +445,9 @@ export class Session {
 		const parts = await Promise.all(Array.from({ length: swarm.count(META) }, (_, i) => swarm.piece(META, i)));
 		const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
 		parts.reduce((off, p) => (bytes.set(p, off), off + p.length), 0);
-		const meta = parseMeta(JSON.parse(new TextDecoder().decode(bytes)));
+		let meta: Meta;
+		try { meta = parseMeta(JSON.parse(new TextDecoder().decode(bytes))); }
+		catch (e) { throw failure('transfer', e instanceof SyntaxError ? 'The film’s details from the other peer are invalid.' : (e as Error).message, e); }
 		const s = await streamUrl(swarm);
 		if (this.swarm !== swarm) return s.stop();
 		this.meta = meta;
@@ -444,23 +460,32 @@ export class Session {
 		const id = secret();
 		const plain = parseMeta(JSON.parse(JSON.stringify(meta)));
 		this.local = { id, file, meta: plain };
-		rememberFilm(id, JSON.stringify(plain));
+		rememberFilm(id, JSON.stringify({ meta: plain, name: file.name, fp } satisfies Kept));
 		const { duration, ...playback } = at;
+		// Peers get only what they play by: the file's name and fingerprint stay in this browser.
 		await this.client.mutation(api.cowatch.putOn, {
 			...this.auth(),
-			film: { id, title: meta.title, name: file.name, size: file.size, type: file.type || 'video/mp4', fp, duration },
+			film: { id, title: meta.title, size: file.size, type: filmType(file.type), duration },
 			...playback
 		});
+	}
+
+	private async recall(id: string): Promise<Kept | null> {
+		try {
+			const k = JSON.parse((await recallFilm(id)) ?? 'null');
+			return k && 'meta' in k ? { meta: parseMeta(k.meta), name: String(k.name), fp: String(k.fp) } : null;
+		} catch { return null; }
 	}
 
 	/** The film's source, back after a reload, opens the same file again. */
 	async reopen(file: File, fp: string) {
 		const f = this.film;
 		if (!f || f.source !== this.me) return;
-		if (fp !== f.fp) throw new Error(`That isn’t the same file as ${f.name}.`);
-		const meta = await recallFilm(f.id);
-		if (!meta) throw new Error('This browser no longer has the metadata this film was put on with. Put the film on again from its player.');
-		this.local = { id: f.id, file, meta: parseMeta(JSON.parse(meta)) };
+		const kept = await this.recall(f.id);
+		if (!kept) throw new Error('This browser no longer has the metadata this film was put on with. Put the film on again from its player.');
+		if (fp !== kept.fp) throw new Error(`That isn’t the same file as ${kept.name}.`);
+		this.local = { id: f.id, file, meta: kept.meta };
+		this.keptFile = null;
 		this.changeFilm();
 	}
 
