@@ -22,9 +22,7 @@ export default defineConfig({
 		projects: [
 			{
 				extends: './vite.config.ts',
-				// the theme defaults live in ../themes/default.json, shared with the Python renderer
-	server: { fs: { allow: ['..'] } },
-	test: {
+				test: {
 					name: 'server',
 					environment: 'node',
 					include: ['src/**/*.{test,spec}.{js,ts}', 'convex/*.{test,spec}.ts'],
