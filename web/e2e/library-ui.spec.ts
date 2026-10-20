@@ -126,6 +126,24 @@ test('filter submission resets pagination and browser back and forward restore t
 	await expect(page.getByText('No titles match these filters.')).toBeVisible();
 });
 
+test('listings default to the language the viewer is learning, and lang=all lists every language', async ({ page }) => {
+	const browse = () => page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args);
+	const language = page.getByRole('combobox', { name: 'Learnsub language' });
+	await page.goto(`${base}listings`);
+	await expect(language).toHaveValue('');
+	expect(await browse()).toEqual({ limit: 24 });
+	await page.addInitScript(() => localStorage.setItem('learning-language', 'ja'));
+	await page.goto(`${base}listings`);
+	await expect(language).toHaveValue('ja');
+	expect(await browse()).toEqual({ lang: 'ja', limit: 24 });
+	await language.selectOption('');
+	await page.getByRole('button', { name: 'Apply filters' }).click();
+	await expect(page).toHaveURL(`${base}listings?lang=all`);
+	await expect(language).toHaveValue('');
+	expect(await browse()).toEqual({ limit: 24 });
+	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) })).toContainText('French, Japanese');
+});
+
 test('series pages show available seasons and episodes, leading to each preserved version link', async ({ page }, testInfo) => {
 	await page.goto(`${base}library/series-1`);
 	await expect(page.getByRole('heading', { name: 'Voyagers', exact: true })).toBeVisible();
@@ -139,7 +157,7 @@ test('series pages show available seasons and episodes, leading to each preserve
 	const episodeLink = firstSeason.getByRole('link', { name: 'Voyagers', exact: true });
 	await expect(episodeLink).toHaveAttribute('href', '/library/episode-1');
 	const episodeRow = firstSeason.getByRole('row').filter({ has: page.getByRole('link', { name: 'Voyagers', exact: true }) });
-	await expect(episodeRow).toContainText('FR, JA');
+	await expect(episodeRow).toContainText('French, Japanese');
 	await expect(episodeRow.getByRole('cell').last()).toHaveText('2');
 	await page.screenshot({ path: testInfo.outputPath('library-series-desktop.png'), fullPage: true });
 	await episodeLink.click();
@@ -148,8 +166,8 @@ test('series pages show available seasons and episodes, leading to each preserve
 	await expect(page.getByText('Season 1, episode 1', { exact: false })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Blu-ray', exact: true })).toHaveAttribute('href', '/entry/42');
 	await expect(page.getByRole('link', { name: 'DVD', exact: true })).toHaveAttribute('href', '/entry/43');
-	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Blu-ray', exact: true }) })).toContainText('JA');
-	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'DVD', exact: true }) })).toContainText('FR');
+	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Blu-ray', exact: true }) })).toContainText('Japanese');
+	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'DVD', exact: true }) })).toContainText('French');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.screenshot({ path: testInfo.outputPath('library-episode-mobile.png'), fullPage: true });
 });

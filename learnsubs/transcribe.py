@@ -1,4 +1,9 @@
-"""Whisper (large-v3-turbo via OpenRouter) transcription of each section.
+"""Transcription of each section, by Microsoft's MAI-Transcribe-2 via OpenRouter (Scribe v2 for Persian: lang.transcriber).
+
+Whisper via OpenRouter was dropped (2026-10): OpenRouter sends most whisper-large-v3-turbo requests to a provider
+whose transcripts drop words and invent phrases, and its transcription endpoint can't be pinned to a provider. MAI
+has a single provider (Microsoft's own Azure) and was the most accurate of the models tried, in every language
+measured (docs/language-support.md). Its verbose_json has Whisper's shape: segments, and words with times.
 
 Used to (a) flag cues whose subtitle text diverges from what is actually said,
 (b) give an independent timing reference for the forced aligner, and (c) supply the spoken-language text
@@ -18,15 +23,17 @@ import numpy as np
 import pysubs2
 
 from .extract import WORK, load_config, section_lang, source, sub_file
-from .text import clean_en, load_cues, spoken_en
+from .text import clean_tr, load_cues, spoken_tr
 
 URL = "https://openrouter.ai/api/v1/audio/transcriptions"
-MODEL = "openai/whisper-large-v3-turbo"
+EVENT = re.compile(r"\s*[\[(][^\])]*[\])]")  # Scribe's audio-event tags: "[music]", "(laughs)"
 MAX_CHUNK_S = 25.0
-MAX_CUE_S = 7.0  # longer Whisper segments are split into sentences
-SNAP = 3  # letters; how far an EN cue boundary inside a Whisper segment may move to punctuation
-SPEECH_FILTER_VERSION = 1
-SPEECH_TOLERANCE_S = 0.15  # tolerate small ASR/VAD boundary disagreements, not silent gaps
+MAX_CUE_S = 7.0  # longer transcript segments are split into sentences
+SNAP = 3  # letters; how far a translation cue boundary inside a transcript segment may move to punctuation
+SPEECH_FILTER_VERSION = 2  # 1: Silero VAD speech; 2: anything louder than silence
+SILENCE_DB = -60  # dBFS RMS per 0.1 s. Film silence is rarely digital: 8% of Evangelion is quieter, but under 1% of its
+                  # subtitled lines (at -50: 21% of the film, and 3% of the lines)
+SPEECH_TOLERANCE_S = 0.15  # tolerate small boundary disagreements, not silent gaps
 
 
 def api_key():
@@ -55,26 +62,39 @@ def chunks_from_cues(cues, total_s):
     return out
 
 
-def detect_speech(wav: Path):
-    import torch
-    from silero_vad import get_speech_timestamps, load_silero_vad
+def detect_sound(wav: Path, min_gap=1.0):
+    """The audio, and its non-silent regions: 0.1 s frames louder than SILENCE_DB, gaps under min_gap s bridged.
+
+    Not speech detection: Silero VAD missed most dialogue under music in films (docs/language-support.md), and MAI
+    doesn't invent dialogue over music the way Whisper did, so everything but silence is sent."""
     pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", str(wav), "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
-                         check=True, capture_output=True).stdout
+                          check=True, capture_output=True).stdout
     x = np.frombuffer(pcm, np.int16).astype(np.float32) / 32768
-    speech = get_speech_timestamps(torch.from_numpy(x), load_silero_vad(), sampling_rate=16000, return_seconds=True)
-    return x, speech
+    loud = _rms(x) > 10 ** (SILENCE_DB / 20)
+    sound = []
+    for k in np.flatnonzero(loud):
+        if sound and k / 10 - sound[-1]["end"] < min_gap:
+            sound[-1]["end"] = (k + 1) / 10
+        else:
+            sound.append({"start": k / 10, "end": (k + 1) / 10})
+    return x, sound
 
 
-def speech_chunks(wav: Path, total_s, pad=0.4, merge_gap=2.0, *, cues=()):
-    """Return padded transcription chunks and unpadded speech regions from Silero VAD.
+def _rms(x):
+    """Per 0.1 s of 16 kHz audio."""
+    return np.sqrt((x[:len(x) // 1600 * 1600].reshape(-1, 1600) ** 2).mean(1))
 
-    Nearby speech is merged up to MAX_CHUNK_S; longer speech is cut at its quietest 0.1 s.
-    Provided dialogue cues rescue quiet speech that VAD misses. Retain unpadded regions
-    to reject hallucinations in padding and gaps inside merged chunks."""
-    x, speech = detect_speech(wav)
-    rms = np.sqrt((x[:len(x) // 1600 * 1600].reshape(-1, 1600) ** 2).mean(1))  # per 0.1 s
+
+def sound_chunks(wav: Path, total_s, pad=0.4, merge_gap=2.0, *, cues=()):
+    """Return padded transcription chunks and unpadded non-silent regions.
+
+    Nearby sound is merged up to MAX_CHUNK_S; longer stretches are cut at their quietest 0.1 s.
+    Provided dialogue cues rescue speech too quiet to pass as sound. Retain unpadded regions
+    to reject segments the transcriber puts in padding and silent gaps inside merged chunks."""
+    x, sound = detect_sound(wav)
+    rms = _rms(x)
     merged = []
-    for t in sorted([*speech, *cue_support(cues)], key=lambda t: t["start"]):
+    for t in sorted([*sound, *cue_support(cues)], key=lambda t: t["start"]):
         a, b = max(0.0, t["start"] - pad), min(total_s, t["end"] + pad)
         if b <= a:
             continue
@@ -91,47 +111,48 @@ def speech_chunks(wav: Path, total_s, pad=0.4, merge_gap=2.0, *, cues=()):
             out.append((a, cut))
             a = cut
         out.append((a, b))
-    print(f"  VAD: {len(speech)} speech regions; with dialogue hints, {sum(b - a for a, b in out):.0f} of {total_s:.0f} s sent to Whisper",
+    print(f"  {len(sound)} non-silent regions; with dialogue hints, {sum(b - a for a, b in out):.0f} of {total_s:.0f} s sent to the transcriber",
           flush=True)
-    return out, speech
+    return out, sound
 
 
 def cue_support(cues):
-    return [{"start": c.start / 1000, "end": c.end / 1000} for c in cues if spoken_en(c.text)]
+    return [{"start": c.start / 1000, "end": c.end / 1000} for c in cues if spoken_tr(c.text)]
 
 
-def has_speech(start, end, speech, tolerance=SPEECH_TOLERANCE_S):
+def has_sound(start, end, sound, tolerance=SPEECH_TOLERANCE_S):
     return end > start and any(min(end, s["end"] + tolerance)
-                               > max(start, s["start"] - tolerance) for s in speech)
+                               > max(start, s["start"] - tolerance) for s in sound)
 
 
-def supported(start, end, speech, subtitles):
+def supported(start, end, sound, subtitles):
     # Subtitle hints corroborate their own interval, not surrounding silence.
-    return has_speech(start, end, speech) or has_speech(start, end, subtitles, tolerance=0)
+    return has_sound(start, end, sound) or has_sound(start, end, subtitles, tolerance=0)
 
 
-def filter_silence(res, speech, subtitles=()):
+def filter_silence(res, sound, subtitles=()):
     """Reject ASR segments supported by neither audio nor provided dialogue timing."""
     original_segments = res.get("raw_segments", res["segments"])
     original_words = res.get("raw_words", res["words"])
     kept, removed = [], []
     for segment in original_segments:
-        (kept if supported(segment["start"], segment["end"], speech, subtitles) else removed).append(segment)
+        (kept if supported(segment["start"], segment["end"], sound, subtitles) else removed).append(segment)
     words = [w for w in original_words
              if any(s["start"] <= (w["start"] + w["end"]) / 2 <= s["end"] for s in kept)]
-    print(f"  Speech check: rejected {len(removed)} unsupported Whisper segments", flush=True)
-    return {**res, "segments": kept, "words": words, "speech": speech,
+    print(f"  Silence check: rejected {len(removed)} unsupported transcript segments", flush=True)
+    return {**res, "segments": kept, "words": words, "sound": sound,
             "subtitle_support": list(subtitles), "raw_segments": original_segments, "raw_words": original_words,
             "filtered_segments": removed, "speech_filter_version": SPEECH_FILTER_VERSION}
 
 
 def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
-    mp3 = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(a), "-t", str(b - a), "-i", str(wav),
-                          "-ac", "1", "-ar", "16000", "-b:a", "64k", "-f", "mp3", "-"],
-                         check=True, capture_output=True).stdout
+    # WAV, not MP3: MAI doesn't skip an MP3 encoder's start delay, so its times came back 80 ms late
+    clip = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(a), "-t", str(b - a), "-i", str(wav),
+                           "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "wav", "-"],
+                          check=True, capture_output=True).stdout
     r = client.post(URL, headers={"Authorization": f"Bearer {api_key()}"},
-                    files={"file": ("clip.mp3", io.BytesIO(mp3), "audio/mpeg")},
-                    data={"model": MODEL, "language": lang.code, "response_format": "verbose_json",
+                    files={"file": ("clip.wav", io.BytesIO(clip), "audio/wav")},
+                    data={"model": lang.transcriber, "language": lang.code, "response_format": "verbose_json",
                           "timestamp_granularities[]": ["word", "segment"],
                           **({"prompt": prompt} if prompt else {})})
     r.raise_for_status()
@@ -139,8 +160,8 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
 
 
 def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None):
-    """Transcribe speech and provided dialogue windows; never use cue hints to admit the whole file."""
-    out = d / "whisper.json"
+    """Transcribe non-silent audio and provided dialogue windows; never use cue hints to admit the whole file."""
+    out = d / "transcript.json"
     # Only explicitly supplied, independent cues may corroborate ASR. src.srt may
     # itself have been generated from this transcript and must not validate itself.
     cues = chunk_cues if chunk_cues is not None else []
@@ -149,34 +170,35 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None):
     if cached is not None and cached.get("speech_filter_version") == SPEECH_FILTER_VERSION:
         if cached.get("subtitle_support") == subtitles:
             return cached
-        res = filter_silence(cached, cached["speech"], subtitles)
+        res = filter_silence(cached, cached["sound"], subtitles)
         out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
         return res
-    wav = d / "src_full.wav"  # Whisper copes with music; keeps it independent of the separator
+    wav = d / "src_full.wav"  # the transcriber copes with music; keeps it independent of the separator
     total = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                   str(wav)], capture_output=True, text=True, check=True).stdout)
-    chunks, speech = speech_chunks(wav, total, cues=cues)
+    chunks, sound = sound_chunks(wav, total, cues=cues)
     if cached is not None:
         # Validate older cached results without making another paid transcription request.
-        res = filter_silence(cached, speech, subtitles)
+        res = filter_silence(cached, sound, subtitles)
         out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
         return res
     if cues:
         boundaries = chunks_from_cues(cues, total)
         chunks = [(max(a, c), min(b, e)) for a, b in chunks for c, e in boundaries
-                  if supported(max(a, c), min(b, e), speech, subtitles)]
-    res = {"segments": [], "words": [], "cost": 0.0, "audio": wav.name}
+                  if supported(max(a, c), min(b, e), sound, subtitles)]
+    res = {"segments": [], "words": [], "cost": 0.0, "audio": wav.name, "model": lang.transcriber}
     with httpx.Client(timeout=120) as client:
         for k, (a, b) in enumerate(chunks):
             if k % 50 == 0 and len(chunks) > 50:
-                print(f"  whisper chunk {k}/{len(chunks)}", flush=True)
+                print(f"  transcribing chunk {k}/{len(chunks)}", flush=True)
             j = transcribe_clip(client, wav, a, b, lang, prompt)
             res["cost"] += j.get("usage", {}).get("cost", 0) or 0
             for s in j.get("segments", []):
-                res["segments"].append({**s, "start": a + s["start"], "end": a + s["end"]})
+                res["segments"].append({**s, "text": EVENT.sub("", s["text"]), "start": a + s["start"], "end": a + s["end"]})
             for w in j.get("words", []):
-                res["words"].append({"word": w["word"], "start": a + w["start"], "end": a + w["end"]})
-    res = filter_silence(res, speech, subtitles)
+                if not EVENT.fullmatch(w["word"]):
+                    res["words"].append({"word": w["word"], "start": a + w["start"], "end": a + w["end"]})
+    res = filter_silence(res, sound, subtitles)
     out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
     return res
 
@@ -194,14 +216,25 @@ def cue_cuts(cues) -> list[float]:
     return [(a.end + b.start) / 2000 if b.start >= a.end else b.start / 1000 for a, b in zip(cues, cues[1:])]
 
 
-def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=()):
-    """A Whisper segment as cues: first cut at `cuts` (the EN cue boundaries, so each EN cue gets its own src
+def word_starts(text, tokenize) -> list[int]:
+    """Letters before each word of `text` as `tokenize` (lang.tokenize) splits it; [] when its words don't cover the
+    text letter for letter."""
+    starts, n = [], 0
+    for w in tokenize(text):
+        starts.append(n)
+        n += _letters(w.surface)
+    return starts if n == _letters(text) else []
+
+
+def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
+    """A transcript segment as cues: first cut at `cuts` (the translation cue boundaries, so each such cue gets its own src
     cue and neighbouring lines, often different speakers, stay apart), then each piece longer than max_s as
     whole sentences, each <= max_s where possible, a sentence longer than that cut at commas.
 
-    Split times come from Whisper's word timestamps, matched by letter count since its word tokens don't
+    Split times come from the word timestamps, matched by letter count since word tokens needn't
     follow the text's spaces (" C", "'est"); proportional to letters when the words don't cover the segment.
-    A cut moves to punctuation or a space up to SNAP letters away, and is dropped that close to either end."""
+    A cut moves to punctuation, else a word boundary (a space, or between `tokenize`'s words, for scripts without
+    spaces), up to SNAP letters away, and is dropped that close to either end."""
     text, a, b = seg["text"].strip(), seg["start"], seg["end"]
     cuts = [t for t in cuts if a < t < b]
     total = _letters(text)
@@ -244,10 +277,11 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=()):
         return min((m[0] for m in marks if (m[1] + m[2]) / 2 >= t), default=total)
 
     pos = [i for i, ch in enumerate(text) if re.match(r"\w", ch) and ch != "_"]  # char index of each letter
-    # Where a cut may move, best first: punctuation, a space (Whisper's Japanese has them between phrases),
-    # the segment's ends (no cut: Whisper's word times drift, so a cut a letter or two in is usually wrong).
-    snaps = [[k for k in range(1, total) if re.search(r"[.?!…。？！,;:、]\s*$", text[:pos[k]])],
-             [k for k in range(1, total) if text[pos[k] - 1].isspace()], [0, total]]
+    # Where a cut may move, best first: punctuation, the segment's ends (no cut: word times drift, so a cut a letter
+    # or two in is usually wrong), a word boundary.
+    starts = set(word_starts(text, tokenize)) if tokenize else set()
+    snaps = [[k for k in range(1, total) if re.search(r"[.?!…。？！,;:、]\s*$", text[:pos[k]])], [0, total],
+             [k for k in range(1, total) if text[pos[k] - 1].isspace() or k in starts]]
     ks = []
     for t in cuts:
         k = letters_before(t)
@@ -269,35 +303,36 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=()):
     return [(max(a, s0), min(b, max(s1, s0 + 0.2)), t) for s0, s1, t, _ in cues]
 
 
-def whisper_srt(d: Path, lang, prompt=None):
-    """src.srt from Whisper, for sources without subtitles in the spoken language.
+def transcript_srt(d: Path, lang, prompt=None):
+    """src.srt from the transcriber, for sources without subtitles in the spoken language.
 
-    Detected speech and provided dialogue windows are transcribed. EN cues also provide
-    chunk and cue boundary hints, but their presence never bypasses speech detection."""
+    Non-silent audio and provided dialogue windows are transcribed. The translation's cues (en.srt, any language:
+    only their timing is used) also provide chunk and cue boundary hints, but their presence never bypasses
+    silence detection."""
     en = d / "en.srt"
-    en_cues = load_cues(en, clean_en) if en.exists() else []
+    en_cues = load_cues(en, clean_tr) if en.exists() else []
     res = transcribe_section(d, lang, en_cues, prompt)
-    cuts = cue_cuts([c for c in en_cues if spoken_en(c.text)])  # not at "[music]"
+    cuts = cue_cuts([c for c in en_cues if spoken_tr(c.text)])  # not at "[music]"
     subs = pysubs2.SSAFile()
     for seg in res["segments"]:
         if not seg["text"].strip() or lang.hallucinations.search(seg["text"]):
             continue
-        for a, b, text in sentence_cues(seg, res["words"], cuts=cuts):
-            if not supported(a, b, res["speech"], res["subtitle_support"]):
+        for a, b, text in sentence_cues(seg, res["words"], cuts=cuts, tokenize=lang.tokenize):
+            if not supported(a, b, res["sound"], res["subtitle_support"]):
                 continue
             subs.append(pysubs2.SSAEvent(start=int(a * 1000), end=int(b * 1000), text=text))
     subs.save(str(d / "src.srt"))
-    print(f"  src.srt from Whisper: {len(subs)} cues, ${res['cost']:.5f}", flush=True)
+    print(f"  src.srt transcribed: {len(subs)} cues, ${res['cost']:.5f}", flush=True)
 
 
 def compare(d: Path, lang, aligned_name="src_aligned.json"):
-    """How much of each cue Whisper actually heard.
+    """How much of each cue the transcriber actually heard.
 
     The subtitle cue times are offset from the audio (by up to ~1.5 s), so instead of windowing
-    by cue time the full Whisper transcript is sequence-aligned to the concatenated subtitle text (as lang.compare_key, e.g. kana), and each cue
+    by cue time the full transcript is sequence-aligned to the concatenated subtitle text (as lang.compare_key, e.g. kana), and each cue
     gets the fraction of its characters that were matched.
     """
-    wh = json.loads((d / "whisper.json").read_text())
+    wh = json.loads((d / "transcript.json").read_text())
     cues = json.loads((d / aligned_name).read_text())["cues"]
     heard = lang.compare_key("".join(s["text"] for s in wh["segments"]))
     subs = [lang.compare_key(c["text"]) for c in cues]
@@ -327,11 +362,11 @@ def main():
         if not names or sec["name"] in names:
             d, lang = WORK / sec["name"], section_lang(cfg, sec["name"])
             film = source(cfg, sec)
-            provided = next(((d / f"{side}.srt", clean) for side, clean in (("en", clean_en), ("src", lang.clean))
+            provided = next(((d / f"{side}.srt", clean) for side, clean in (("en", clean_tr), ("src", lang.clean))
                              if sub_file(film, side) is not None), None)
             cues = load_cues(*provided) if provided else []
             res = transcribe_section(d, lang, cues)
-            print(sec["name"], f"whisper on {res['audio']}, cost ${res['cost']:.5f}")
+            print(sec["name"], f"transcribed {res['audio']}, cost ${res['cost']:.5f}")
             if (d / "src_aligned.json").exists():
                 summary, report = compare(d, lang)
                 (d / "compare.json").write_text(

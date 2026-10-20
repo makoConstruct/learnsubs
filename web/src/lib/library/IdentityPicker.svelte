@@ -6,7 +6,7 @@
  import type { Id } from '../../../convex/_generated/dataModel';
  import { createRequestGate } from './library';
  import { displayTitles, entityLabel, rankCandidates, type IdentityDraft, type WorkMetadata } from './metadata';
- let { initialTitle, initialKind = 'series', initialYear, initialSeasonNumber, initialEpisodeNumber, initialExistingId, durationSeconds, searchLanguage = 'en', locale = 'en', onselect }: {
+ let { initialTitle, initialKind = 'series', initialYear, initialSeasonNumber, initialEpisodeNumber, initialExistingId, durationSeconds, searchLanguage, locale = 'en', onselect }: {
   initialTitle: string; initialKind?: 'movie' | 'series' | 'other'; initialYear?: number; initialSeasonNumber?: number; initialEpisodeNumber?: number;
   durationSeconds?: number; searchLanguage?: string; locale?: string; initialExistingId?: Id<'works'>;
   onselect: (selection: { draft: IdentityDraft; title: string; workId?: Id<'works'> } | null) => void;
@@ -15,8 +15,8 @@
  type Candidate = WorkMetadata & { existingId?: Id<'works'> };
  let title = $state(''), language = $state(''), kind = $state<'movie' | 'series' | 'other'>('series'), explicitKind = $state(false);
  let languageDialog: HTMLDialogElement;
- let filterLanguage = $state(false), draftLanguage = $state('en'), languageError = $state('');
- function openLanguage() { filterLanguage = !!language; draftLanguage = language || searchLanguage; languageError = ''; languageDialog.showModal(); }
+ let filterLanguage = $state(false), draftLanguage = $state(''), languageError = $state('');
+ function openLanguage() { filterLanguage = !!language; draftLanguage = language || searchLanguage || locale; languageError = ''; languageDialog.showModal(); }
  function applyLanguage() {
   const next = filterLanguage ? draftLanguage.trim().toLowerCase() : '';
   if (filterLanguage && !/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(next)) { languageError = 'Enter a language code such as ja, en or fr.'; return; }

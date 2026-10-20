@@ -25,19 +25,25 @@ describe('learnsub audio selection metadata', () => {
 
 describe('current player translations', () => {
 	it('normalizes legacy cached units into English', () => {
-		expect(parseLearnsub({ units: [unit] })).toMatchObject({ version: 2, translations: { english: [unit] } });
+		expect(parseLearnsub({ units: [unit] })).toMatchObject({ version: 3, translations: [{ kind: 'subtitles', language: 'en', units: [unit] }] });
 	});
-	it('preserves both translations and defaults to English', () => {
+	it('reads v2 translations from older players as English', () => {
 		const gloss = { ...unit, id: 1 };
 		expect(parseLearnsub({ version: 2, units: [gloss], translations: { english: [unit], gloss: [gloss] } })).toMatchObject({
-			version: 2, units: [unit], translations: { english: [unit], gloss: [gloss] }
+			version: 3, units: [unit], translations: [{ kind: 'subtitles', language: 'en', units: [unit] }, { kind: 'gloss', language: 'en', units: [gloss] }]
+		});
+	});
+	it('keeps v3 translations in their languages', () => {
+		expect(parseLearnsub({ version: 3, units: [unit], translations: [{ kind: 'gloss', language: 'de', units: [unit] }] })).toMatchObject({
+			translations: [{ kind: 'gloss', language: 'de', units: [unit] }]
 		});
 	});
 	it('defaults to gloss when no English is present', () => {
 		expect(parseLearnsub({ version: 2, translations: { gloss: [unit] } }).units).toEqual([unit]);
 	});
 	it('rejects unknown versions and invalid current metadata', () => {
-		expect(() => parseLearnsub({ version: 3, units: [unit] })).toThrow(/update/i);
+		expect(() => parseLearnsub({ version: 4, units: [unit] })).toThrow(/update/i);
+		expect(() => parseLearnsub({ version: 3, translations: [{ kind: 'english', language: 'en', units: [unit] }] })).toThrow(/translation/i);
 		expect(() => parseLearnsub({ version: 2, units: [unit] })).toThrow(/translation/i);
 	});
 });

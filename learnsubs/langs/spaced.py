@@ -1,35 +1,74 @@
-"""Shared support for languages written in Latin script with spaces between words.
+"""Shared support for languages written with spaces between words, in any script.
 
-A word is a whitespace-separated token (so French "l'homme" stays one word, as it is spoken);
-punctuation-only tokens ("?" in French "Quoi ?") stick to the previous word. The aligner gets the
-spelling with accents removed and numbers spelled out.
+A word is a whitespace-separated token (so French "l'homme" stays one word, as it is spoken; Persian words keep
+their zero-width non-joiners); punctuation-only tokens ("?" in French "Quoi ?") stick to the previous word, and
+combining marks (Hindi vowel signs, Arabic and Hebrew vowel points) stay part of the word. The aligner gets the
+pronunciation in its a-z alphabet: Latin spelling with accents removed (romanize), or uroman for other scripts
+(uromanize, the romaniser the MMS aligner was trained with), with numbers spelled out in the language first.
 """
 import re
 import unicodedata
+from typing import Callable
 
 from num2words import num2words
 
-from ..text import Word
+from ..text import Word, _core
+from . import Lang
 
-_LIGATURES = str.maketrans({"œ": "oe", "æ": "ae", "ß": "ss", "ø": "o", "ł": "l", "đ": "d", "’": "'", "ʼ": "'"})
+_LIGATURES = str.maketrans({"œ": "oe", "æ": "ae", "ß": "ss", "ø": "o", "ł": "l", "đ": "d", "ı": "i", "’": "'", "ʼ": "'"})
+
+_SW_ONES = "sifuri moja mbili tatu nne tano sita saba nane tisa".split()
+_SW_TENS = [None, "kumi", "ishirini", "thelathini", "arobaini", "hamsini", "sitini", "sabini", "themanini", "tisini"]
 
 
-def spell_numbers(text: str, num_lang: str) -> str:
-    """'15h30' -> 'quinze h trente' (num2words language code)."""
+def swahili_number(n: int) -> str:
+    """Swahili cardinal (num2words has none): 1984 -> 'elfu moja mia tisa themanini na nne'."""
+    if n < 10:
+        return _SW_ONES[n]
+    if n < 100:
+        t, o = divmod(n, 10)
+        return _SW_TENS[t] + (f" na {_SW_ONES[o]}" if o else "")
+    for unit, name in ((10 ** 9, "bilioni"), (10 ** 6, "milioni"), (1000, "elfu"), (100, "mia")):
+        if n >= unit:
+            q, r = divmod(n, unit)
+            head = f"{name} {swahili_number(q)}"
+            return head + ((" na" if r < 10 else "") + f" {swahili_number(r)}" if r else "")
+    raise AssertionError(n)
+
+
+def spell_numbers(text: str, num_lang: str | None) -> str:
+    """'15h30' -> 'quinze h trente' (num2words language code; "sw" is ours). Numbers in a language without a
+    speller are dropped: the aligner places them between their neighbours."""
     def say(m):
-        s = m.group(0).replace(",", ".")
+        s = unicodedata.normalize("NFKC", m.group(0)).replace(",", ".")
         try:
-            return f" {num2words(float(s) if '.' in s else int(s), lang=num_lang)} "
+            n = float(s) if "." in s else int(s)
+            if num_lang == "sw":
+                return f" {swahili_number(int(n))} "
+            return f" {num2words(n, lang=num_lang)} " if num_lang else " "
         except (NotImplementedError, ValueError, OverflowError):
             return " "
     return re.sub(r"\d+(?:[.,]\d+)?", say, text)
 
 
-def romanize(text: str, num_lang: str) -> str:
-    """Lowercase a-z and apostrophe, the MMS aligner's alphabet."""
+def romanize(text: str, num_lang: str | None) -> str:
+    """Lowercase a-z and apostrophe, the MMS aligner's alphabet, from Latin script."""
     s = spell_numbers(text.lower().translate(_LIGATURES), num_lang)
     s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
     return re.sub(r"[^a-z']", "", s)
+
+
+_uroman = None
+
+
+def uromanize(text: str, lcode: str, num_lang: str | None = None) -> str:
+    """The aligner's a-z from any script, by uroman (lcode: ISO 639-3, e.g. "rus")."""
+    global _uroman
+    if _uroman is None:
+        import uroman
+        _uroman = uroman.Uroman()
+    s = _uroman.romanize_string(spell_numbers(text, num_lang), lcode=lcode)
+    return romanize(s, None)
 
 
 def clean(text: str) -> str:
@@ -39,17 +78,36 @@ def clean(text: str) -> str:
     return " ".join(l for l in lines if l)
 
 
-def tokenize(text: str, num_lang: str) -> list[Word]:
+def tokenize(text: str, roman: Callable[[str], str]) -> list[Word]:
+    """roman: a word's core -> the aligner's letters (romanize or uromanize, with the language bound)."""
     words: list[Word] = []
     lead = ""  # punctuation before the first word
     for tok in text.split():
-        core = re.sub(r"^[^\w]+|[^\w]+$", "", tok)
+        core = _core(tok)
         if not core:
             if words:
                 words[-1].surface += " " + tok
             else:
                 lead += tok + " "
             continue
-        words.append(Word(lead + tok, core, "", romanize(core, num_lang), ""))
+        words.append(Word(lead + tok, core, "", roman(core), ""))
         lead = ""
     return words
+
+
+def make(code: str, name: str, iso3: str, *, uroman: str | None = None, num: str | None = "", hallucinations: str,
+         quote=('"', '"'), cased=True, romaji=False, **kw) -> Lang:
+    """A spaced language. uroman: its ISO 639-3 code when it isn't written in Latin script. num: the num2words
+    language for spelling out numbers ("" for `code`, None for none). romaji: learners get the aligner's
+    romanisation as Word.romaji. Other keywords go to Lang."""
+    num = code if num == "" else num
+    roman = (lambda s: uromanize(s, uroman, num)) if uroman else (lambda s: romanize(s, num))
+
+    def tok(text):
+        words = tokenize(text, roman)
+        for w in words if romaji else ():
+            w.romaji = w.roman
+        return words
+    return Lang(code=code, name=name, iso3=iso3, quote=quote, joiner=" ", cue_sep=" ", word_gap=" ", cased=cased,
+                clean=clean, tokenize=tok, compare_key=roman,
+                hallucinations=re.compile(hallucinations + r"|amara\.org", re.I), **kw)

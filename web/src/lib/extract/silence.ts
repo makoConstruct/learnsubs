@@ -1,6 +1,6 @@
 import { AudioSample, type AudioSampleSource } from 'mediabunny';
 
-/** Encode actual silence: container start offsets are lost by PCM consumers such as Whisper. */
+/** Encode actual silence: container start offsets are lost by PCM consumers such as the transcriber. */
 export async function addSilence(
 	source: AudioSampleSource, start: number, end: number,
 	format: { sampleRate: number; numberOfChannels: number }, active = () => {}

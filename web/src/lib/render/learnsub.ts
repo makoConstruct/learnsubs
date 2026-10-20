@@ -1,16 +1,18 @@
 /** The learnsub format written by learnsubs/render.py (out/<name>.json), and the theme. */
 import defaultTheme from '../../../../themes/default.json';
 import type { TranslationKind } from '../learnsub/versions';
+import { normalizeLanguage } from '../languages';
 
 export interface Word {
 	surface: string;
-	/** the word as asked about; '' for EN tokens that aren't spoken (a dialogue dash, "[door slams]") */
+	/** the word as asked about; '' for translation tokens that aren't spoken (a dialogue dash, "[door slams]") */
 	core: string;
-	/** starts a line of its EN cue (each cue's first word does) */
+	/** starts a line of its translation cue (each cue's first word does) */
 	br?: boolean;
 	start?: number | null;
 	end?: number | null;
-	/** for learners (Japanese only, from the sealed archive copy): the core in hiragana, and in romaji */
+	/** reading aids, where the spoken language's pipeline module makes them (languages.ts READING_AIDS; Japanese: the
+	 * core in hiragana, and in romaji); '' where it has none for this word */
 	kana?: string;
 	romaji?: string;
 }
@@ -20,14 +22,17 @@ export interface Unit {
 	start: number;
 	end: number;
 	src_words: Word[];
+	/** the translation's words (named for when the translation was always English) */
 	en_words: Word[];
-	/** influence[en][src], or null when the unit has nothing to link */
+	/** influence[translation word][src word], or null when the unit has nothing to link */
 	influence: number[][] | null;
 }
 
+export interface RenderTranslation { kind: TranslationKind; language: string; units: Unit[] }
 export interface Learnsub {
-	version: 2;
-	translations: Partial<Record<TranslationKind, Unit[]>>;
+	version: 3;
+	translations: RenderTranslation[];
+	/** the selected translation's units */
 	units: Unit[];
 	/** Selected audio track number in the original video, not the extracted upload. */
 	audioTrack?: number;
@@ -35,14 +40,17 @@ export interface Learnsub {
 	subtitleOffsetSeconds?: number;
 }
 
-export type Theme = typeof defaultTheme;
+/** `reading_inline`: the spoken language's above-aid (show_furigana) replaces the word instead of riding over it
+ * (languages.ts READING_AIDS). */
+export type Theme = typeof defaultTheme & { reading_inline?: boolean };
 export const DEFAULT_THEME: Theme = defaultTheme;
 
-/** Normalize cached/co-watch render data before it reaches the current-only player. */
+/** Normalize cached/co-watch render data before it reaches the current-only player. Version 2 and older came from
+ * players whose translations were all English. */
 export function parseLearnsub(raw: unknown): Learnsub {
-	const d = raw as { version?: number; translations?: Partial<Record<TranslationKind, unknown>>; units?: unknown; audioTrack?: number; subtitleOffsetSeconds?: number };
+	const d = raw as { version?: number; translations?: unknown; units?: unknown; audioTrack?: number; subtitleOffsetSeconds?: number };
 	if (!d || typeof d !== 'object') throw new Error('not a learnsub file');
-	if (d.version !== undefined && d.version !== 1 && d.version !== 2) throw new Error('Update Learnsubs to open this newer learnsub.');
+	if (d.version !== undefined && d.version !== 1 && d.version !== 2 && d.version !== 3) throw new Error('Update Learnsubs to open this newer learnsub.');
 	const units = (rawUnits: unknown): Unit[] => {
 		if (!Array.isArray(rawUnits)) throw new Error('not a learnsub file: invalid translation units');
 		return rawUnits.map((u) => {
@@ -57,15 +65,21 @@ export function parseLearnsub(raw: unknown): Learnsub {
 			return { id: u.id, start: u.start, end: u.end, src_words, en_words, influence: u.influence ?? null };
 		});
 	};
-	const translations: Learnsub['translations'] = {};
-	if (d.version === 2) {
-		for (const kind of ['english', 'gloss'] as const) {
-			if (d.translations?.[kind] !== undefined) translations[kind] = units(d.translations[kind]);
-		}
-		if (!translations.english && !translations.gloss) throw new Error('not a learnsub file: no translation');
-	} else translations.english = units(d.units);
+	let translations: RenderTranslation[] = [];
+	if (d.version === 3) {
+		if (!Array.isArray(d.translations)) throw new Error('not a learnsub file: no translation');
+		translations = d.translations.map((t) => {
+			if (!t || (t.kind !== 'subtitles' && t.kind !== 'gloss') || typeof t.language !== 'string') throw new Error('not a learnsub file: invalid translation');
+			return { kind: t.kind, language: normalizeLanguage(t.language), units: units(t.units) };
+		});
+	} else if (d.version === 2) {
+		const old = (d.translations ?? {}) as Record<string, unknown>;
+		if (old.english !== undefined) translations.push({ kind: 'subtitles', language: 'en', units: units(old.english) });
+		if (old.gloss !== undefined) translations.push({ kind: 'gloss', language: 'en', units: units(old.gloss) });
+	} else translations = [{ kind: 'subtitles', language: 'en', units: units(d.units) }];
+	if (!translations.length) throw new Error('not a learnsub file: no translation');
 	return {
-		version: 2, translations, units: translations.english ?? translations.gloss!,
+		version: 3, translations, units: translations[0].units,
 		...(d.audioTrack !== undefined && { audioTrack: d.audioTrack }),
 		...(Number.isFinite(d.subtitleOffsetSeconds) && { subtitleOffsetSeconds: d.subtitleOffsetSeconds })
 	};

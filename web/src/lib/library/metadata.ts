@@ -42,9 +42,16 @@ export function preserveRomanizationChoices(next: WorkMetadata, previous?: WorkM
 		return chosen.length ? { ...t, romanizations: [...chosen, ...(t.romanizations ?? [])] } : t;
 	}) };
 }
-export const entityLabel = (entity: NamedEntity, language = 'en') => entity.labels.find(t => t.language === language)?.text ?? entity.labels[0]?.text ?? entity.id;
+/** The text in the viewer's language: exactly tagged ('pt'), else a regional form ('pt-br'), else English. */
+export function inLanguage<T extends { language: string }>(texts: readonly T[], language = 'en'): T | undefined {
+	const primary = (tag: string) => tag.toLowerCase().split('-')[0];
+	return texts.find(t => t.language === language) ?? texts.find(t => primary(t.language) === language)
+		?? (language === 'en' ? undefined : inLanguage(texts, 'en'));
+}
+export const entityLabel = (entity: NamedEntity, language = 'en') => inLanguage(entity.labels, language)?.text ?? entity.labels[0]?.text ?? entity.id;
+/** The title in the language the work was made in (and its romanization), and beside it the one in the viewer's. */
 export function displayTitles(metadata: Pick<WorkMetadata, 'titles'>, language = 'en') {
-	const local = metadata.titles.find(t => t.language === language);
+	const local = inLanguage(metadata.titles, language);
 	const primary = metadata.titles.find(t => t.native) ?? local ?? metadata.titles[0];
 	const title = primary?.text ?? 'Untitled', romanized = primary?.romanizations?.[0]?.text;
 	return { title, ...(romanized && romanized !== title ? { romanized } : {}), ...(local && local.text !== title && local.text !== romanized ? { localized: local.text } : {}) };

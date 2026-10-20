@@ -6,17 +6,19 @@
 	import { fmtN } from '#lib/format.ts';
 	import { browseArgs, pageHref } from '#lib/library/library.ts';
 	import { displayTitles, entityLabel } from '#lib/library/metadata.ts';
+	import { languageName } from '#lib/languages.ts';
+	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 
 	const totals = useQuery(api.entries.totals, {});
 	const facets = useQuery(api.library.facets, {});
-	let args = $derived(browseArgs(page.url.searchParams));
+	let args = $derived(browseArgs(page.url.searchParams, learningLanguage.code));
 	const results = useQuery(api.library.browse, () => args);
 	const labels: Record<string, string> = { movie: 'Films', other: 'Other video', series: 'Series', episode: 'Episodes', unresolved: 'Unidentified' };
-	const languages: Record<string, string> = { ja: 'Japanese', fr: 'French' };
 	function filter(event: SubmitEvent) {
 		event.preventDefault();
 		const params = new URLSearchParams();
 		for (const [key, value] of new FormData(event.currentTarget as HTMLFormElement)) if (typeof value === 'string' && value.trim()) params.set(key, value.trim());
+		if (!params.has('lang') && learningLanguage.code) params.set('lang', 'all'); // not the default: all of them
 		goto(`/listings${params.size ? `?${params}` : ''}`, { reset: false });
 	}
 </script>
@@ -31,8 +33,8 @@
 	<form role="search" onsubmit={filter}>
 		<div class="search"><input name="q" type="search" value={args.q ?? ''} placeholder="Search by title…" autocomplete="off" maxlength="200" aria-label="Search the archive" /><button class="btn small" type="submit">Search</button></div>
 		<div class="filters">
-			<label>Learnsub language<select name="lang" value={args.lang ?? ''}><option value="">All languages</option>{#each facets.data?.languages ?? [] as lang}<option value={lang}>{languages[lang] ?? lang.toUpperCase()}</option>{/each}</select></label>
-			<label>Genre<select name="genre" value={args.genre ?? ''}><option value="">All genres</option>{#each facets.data?.genres ?? [] as genre}<option value={genre.id}>{entityLabel(genre)}</option>{/each}</select></label>
+			<label>Learnsub language<select name="lang" value={args.lang ?? ''}><option value="">All languages</option>{#each facets.data?.languages ?? [] as lang}<option value={lang}>{languageName(lang)}</option>{/each}</select></label>
+			<label>Genre<select name="genre" value={args.genre ?? ''}><option value="">All genres</option>{#each facets.data?.genres ?? [] as genre}<option value={genre.id}>{entityLabel(genre, nativeLanguage.code)}</option>{/each}</select></label>
 		</div>
 		<div class="actions"><button class="btn small" type="submit">Apply filters</button><a class="small" href="/listings">Clear filters</a></div>
 	</form>
@@ -48,12 +50,12 @@
 		<div class="tablewrap"><table class="list">
 			<thead><tr><th>Title</th><th>Kind</th><th>Languages</th><th class="num">Versions</th></tr></thead>
 			<tbody>{#each results.data.items as item (item.id)}<tr>
-				<td><a href={item.href}>{item.title}</a>
-					{#if item.metadata}{@const names = displayTitles(item.metadata)}{#if names.romanized}<div class="small">{names.romanized}</div>{/if}<div class="small dim">{names.localized ?? ''}{item.metadata.years.length ? ` · ${item.metadata.years[0]}` : ''}{item.metadata.countries.length ? ` · ${item.metadata.countries.map(c => entityLabel(c)).join(', ')}` : ''}{item.metadata.animated ? ' · Animation' : ''}</div>
+				<td><a href={item.href} dir="auto">{item.title}</a>
+					{#if item.metadata}{@const names = displayTitles(item.metadata, nativeLanguage.code)}{#if names.romanized}<div class="small">{names.romanized}</div>{/if}<div class="small dim"><span dir="auto">{names.localized ?? ''}</span>{item.metadata.years.length ? ` · ${item.metadata.years[0]}` : ''}{item.metadata.countries.length ? ` · ${item.metadata.countries.map(c => entityLabel(c, nativeLanguage.code)).join(', ')}` : ''}{item.metadata.animated ? ' · Animation' : ''}</div>
 					{:else}<div class="small dim">Unverified identity</div>{/if}
 				</td>
 				<td class="dim">{labels[item.kind]}</td>
-				<td>{item.languages.map((lang) => languages[lang] ?? lang.toUpperCase()).join(', ')}</td><td class="num">{item.entryCount}</td>
+				<td>{item.languages.map(languageName).join(', ')}</td><td class="num">{item.entryCount}</td>
 			</tr>{/each}</tbody>
 		</table></div>
 	{:else}

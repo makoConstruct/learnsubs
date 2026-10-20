@@ -17,7 +17,7 @@ describe('rebuilding a learnsub from timings and the viewer\'s subtitles', () =>
 	it.each([0, 7])('preserves original audio track %i with supplied subtitles or sealed text', (audioTrack) => {
 		const t = { ...(timings as Timings), audioTrack };
 		const fromSubs = rebuild(t, [read('B_kaworu.src.srt'), read('B_kaworu.en.srt')]);
-		const fromSealed = rebuild({ ...t, texts: fromSubs.texts });
+		const fromSealed = rebuild({ ...t, texts: { src: fromSubs.texts.src, en: fromSubs.texts.tr } });
 		expect(fromSubs.learnsub.audioTrack).toBe(audioTrack);
 		expect(parseLearnsub(fromSealed.learnsub).audioTrack).toBe(audioTrack);
 		expect(fromSealed.learnsub).toEqual(fromSubs.learnsub);
@@ -39,7 +39,7 @@ describe('rebuilding a learnsub from timings and the viewer\'s subtitles', () =>
 		for (const files of [['B_kaworu.src.srt', 'B_kaworu.en.srt'], ['B_kaworu.en.srt', 'B_kaworu.src.srt']]) {
 			const { learnsub, match } = rebuild(timings as Timings, files.map(read));
 			expect(match.src.found).toBe(match.src.total);
-			expect(match.en.found).toBe(match.en.total);
+			expect(match.tr.found).toBe(match.tr.total);
 			expect(learnsub.units.length).toBe(old.length);
 			learnsub.units.forEach((u, k) => {
 				const o = old[k];
@@ -53,16 +53,16 @@ describe('rebuilding a learnsub from timings and the viewer\'s subtitles', () =>
 
 	it('rebuilds the same from its own text, as the archive\'s sealed copy carries it', () => {
 		const fromSubs = rebuild(timings as Timings, [read('B_kaworu.src.srt'), read('B_kaworu.en.srt')]);
-		const own = rebuild({ ...(timings as Timings), texts: fromSubs.texts });
+		const own = rebuild({ ...(timings as Timings), texts: { src: fromSubs.texts.src, en: fromSubs.texts.tr } });
 		expect(own.match).toEqual(fromSubs.match);
 		expect(own.learnsub).toEqual(fromSubs.learnsub);
 	});
 
-	it('starts a line where each EN cue and each of its lines start', () => {
+	it('starts a line where each translation cue and each of its lines start', () => {
 		const { learnsub, texts } = rebuild(timings as Timings, [read('B_kaworu.src.srt'), read('B_kaworu.en.srt')]);
 		learnsub.units.forEach((u, k) => {
 			const cues = [...new Set((timings as Timings).units[k].en.map(([cue]) => cue))];
-			const lines = cues.flatMap((c) => texts.en[c]!.split('\n'));
+			const lines = cues.flatMap((c) => texts.tr[c]!.split('\n'));
 			const words = u.en_words.map((w) => (w.br ? '\n' : ' ') + w.surface).join('');
 			expect(words.split('\n').slice(1).map(norm)).toEqual(lines.map(norm));
 		});

@@ -1,0 +1,129 @@
+"""Translations in other languages than English: names, tokenisation and Jev question wording, offline."""
+import asyncio
+import unittest
+import unittest.mock
+
+from learnsubs import influence, langs
+from learnsubs.pair import build_units
+from learnsubs.text import spoken_tr, tokenize_tr
+
+WEB_CODES = ("af am ar az be bg bn bs ca cs cy da de el en eo es et eu fa fi fil fr ga gl gu he hi hr hu hy id is it "
+             "ja ka kk km kn ko ky lo lt lv mk ml mn mr ms my nb ne nl pa pl ps pt ro ru si sk sl sq sr sv sw ta te "
+             "th tr uk ur uz vi yue zh zu").split()
+
+
+def words(text, code):
+    return [(w.surface, w.core, w.br) for w in tokenize_tr(text, code)]
+
+
+class NamesTest(unittest.TestCase):
+    def test_every_language_the_web_offers_has_a_name(self):
+        self.assertEqual(sorted(langs.TRANSLATION_NAMES), sorted(WEB_CODES))
+        self.assertEqual(langs.translation("de").name, "German")
+        self.assertEqual(langs.translation("yue").name, "Cantonese")
+
+    def test_unknown_codes_are_errors(self):
+        for code in ("xx", "EN", "pt-BR", "", None, "und"):
+            with self.subTest(code=code), self.assertRaisesRegex(ValueError, "translation language"):
+                langs.translation(code)
+        self.assertEqual(langs.translation("und", allow_und=True).name, "translated")
+
+
+class TokenizeTest(unittest.TestCase):
+    def test_english_is_split_at_whitespace_as_before(self):
+        self.assertEqual(words("Hello there,\n- [door slams] (sighs) Yes!", "en"), [
+            ("Hello", "Hello", True), ("there,", "there", False), ("-", "", True), ("[door", "", False),
+            ("slams]", "", False), ("(sighs)", "", False), ("Yes!", "Yes", False)])
+        self.assertEqual(tokenize_tr("Hello there"), tokenize_tr("Hello there", "en"))
+
+    def test_spaced_languages_keep_combining_marks(self):
+        self.assertEqual(words("नमस्ते दोस्त।", "hi"), [("नमस्ते", "नमस्ते", True), ("दोस्त।", "दोस्त", False)])
+        self.assertEqual(words("Привет, мир!", "ru"), [("Привет,", "Привет", True), ("мир!", "мир", False)])
+
+    def test_chinese_is_one_word_per_character(self):
+        self.assertEqual(words("我爱你，北京。\n（音乐）你好ABC 123！", "zh"), [
+            ("我", "我", True), ("爱", "爱", False), ("你，", "你", False), ("北", "北", False), ("京。", "京", False),
+            ("（音乐）", "", True), ("你", "你", False), ("好", "好", False), ("ABC", "ABC", False),
+            ("123！", "123", False)])
+        self.assertEqual(words("「走吧」", "yue"), [("「走", "走", True), ("吧」", "吧", False)])
+
+    def test_japanese_uses_mecab_words(self):
+        self.assertEqual(words("「行こう」と言った。\n（音楽）私は学生です", "ja"), [
+            ("「行こう」", "行こう", True), ("と", "と", False), ("言った。", "言った", False),
+            ("（音楽）", "", True), ("私", "私", False), ("は", "は", False), ("学生です", "学生です", False)])
+
+    def test_sound_cues_only_are_not_spoken(self):
+        self.assertFalse(spoken_tr("（音楽）", "ja"))
+        self.assertFalse(spoken_tr("[music]"))
+        self.assertTrue(spoken_tr("你好", "zh"))
+
+    def test_units_quote_unspaced_translations_without_spaces(self):
+        src = [{"start": 0, "end": 1, "text": "Bonjour", "words": [{"surface": "Bonjour", "core": "Bonjour"}]}]
+        tr = [{"start": 0, "end": 1, "text": "你好\n朋友"}]
+        [unit] = build_units(src, tr, langs.get("fr"), langs.translation("zh"))
+        self.assertEqual(unit["en_text"], "你好朋友")
+        self.assertEqual([w["core"] for w in unit["en_words"]], ["你", "好", "朋", "友"])
+        self.assertEqual(len(unit["allowed"]), 4)
+
+
+class FakeJev:
+    def __init__(self):
+        self.calls = []
+
+    async def ask(self, state, questions):
+        self.calls.append((state, questions))
+        return {k: {"noul": 0.0} if q["type"] == "noul" else {"score": 1} for k, q in questions.items()}
+
+
+def unit(tr_words):
+    return {"id": 0, "start": 0, "end": 1, "src_text": "le chat", "en_text": " ".join(tr_words),
+            "src_words": [{"core": "le", "surface": "le"}, {"core": "chat", "surface": "chat"}],
+            "en_words": [{"core": w, "surface": w} for w in tr_words], "allowed": [[1, 1]] * len(tr_words)}
+
+
+class QuestionsTest(unittest.TestCase):
+    def ask(self, tr, words=("die", "Katze")):
+        jev = FakeJev()
+        with unittest.mock.patch.object(influence, "score01", lambda answer, n: 0.5):
+            asyncio.run(influence.score_units(jev, [unit(list(words))], langs.get("fr"), influence.DEFAULT_MODE, tr=tr))
+        return jev.calls
+
+    def test_english_questions_are_unchanged(self):
+        self.assertEqual(self.ask(None), self.ask(langs.translation("en")))
+        state, questions = self.ask(None)[0]
+        self.assertEqual(set(state), {"french", "english"})
+        self.assertEqual(questions["en0"]["instructions"],
+                         'In a word-by-word alignment of this translation, is the English word "die" (as in "die '
+                         'Katze") aligned with the French word «le» (as in «le chat»)?')
+
+    def test_questions_name_the_translation_language(self):
+        state, questions = self.ask(langs.translation("de"))[0]
+        self.assertEqual(state, {"french": "le chat", "german": "die Katze"})
+        q = questions["en0"]
+        self.assertIn("the German word \"die\"", q["instructions"])
+        self.assertTrue(all("English" not in c for c in q["criteria"]))
+        self.assertIn("Aligned: this is where the German word comes from", q["criteria"])
+
+    def test_unspaced_translation_is_quoted_without_spaces(self):
+        _, questions = self.ask(langs.translation("zh"), words=("猫", "咪"))[0]
+        self.assertIn('the Chinese word "猫" (as in "猫咪")', questions["en0"]["instructions"])
+
+    def test_translation_into_the_spoken_language_is_told_apart(self):
+        state, questions = self.ask(langs.translation("fr"), words=("le", "chat"))[0]
+        self.assertEqual(set(state), {"original_french", "translated_french"})
+        self.assertIn("the translated French word", questions["en0"]["instructions"])
+        self.assertIn("the original French word", questions["en0"]["instructions"])
+
+    def test_merge_questions_name_the_translation_language(self):
+        jev = FakeJev()
+        a, b = unit(["die", "Katze"]), dict(unit(["schläft"]), id=1, start=1.1, end=2)
+        merged = asyncio.run(influence.merge_crossed(jev, [a, b], langs.get("fr"), tr=langs.translation("de")))
+        self.assertEqual(len(merged), 2)
+        state, questions = jev.calls[0]
+        self.assertEqual(set(state), {"french_line_1", "german_line_1", "french_line_2", "german_line_2"})
+        self.assertEqual(questions["e1j2"]["instructions"],
+                         "Part of German line 1 is a translation of something said only in French line 2.")
+
+
+if __name__ == "__main__":
+    unittest.main()

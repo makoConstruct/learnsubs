@@ -15,7 +15,9 @@
 	import '@videojs/html/ui/hotkey';
 	import type { VideoPlayerElement } from '@videojs/html/video';
 	import { DEFAULT_THEME, type Learnsub, type Theme } from './learnsub';
-	import type { TranslationKind } from '../learnsub/versions';
+	import { defaultTranslation, translationLabel } from '../learnsub/versions';
+	import { readingAids as aidsOf, readingTheme } from '../languages';
+	import { learningLanguage, nativeLanguage } from '../native-language.svelte.ts';
 	import { plan } from './plan';
 	import { currentCue, mediaRange, backwardTime, forwardTime, type CueRange } from './playback';
 	import { fullscreenActivity } from './fullscreenActivity';
@@ -72,7 +74,7 @@
 		untrack(() => {
 			let kept: { track?: number; visible?: boolean; offset?: number } = {};
 			try { const raw: unknown = JSON.parse(localStorage.getItem(`plain-subs:${key}`) ?? '{}'); if (raw && typeof raw === 'object') kept = raw; } catch { /* no saved preference */ }
-			selectedSubtitle = tracks.some((t) => t.number === kept.track && t.supported) ? kept.track! : defaultSubtitles(tracks);
+			selectedSubtitle = tracks.some((t) => t.number === kept.track && t.supported) ? kept.track! : defaultSubtitles(tracks, nativeLanguage.code);
 			subtitlesVisible = typeof kept.visible === 'boolean' ? kept.visible : true;
 			offset = typeof kept.offset === 'number' && Number.isFinite(kept.offset) ? kept.offset : 0;
 		});
@@ -82,11 +84,16 @@
 		try { localStorage.setItem(`plain-subs:${subtitleKey}`, JSON.stringify({ track: selectedSubtitle, visible: subtitlesVisible, offset: safeOffset })); } catch { /* private window */ }
 	});
 	const safeOffset = $derived(Number.isFinite(offset) ? offset! : 0);
-	let th = $derived({ ...theme, show_src: showSrc, show_furigana: readings.furigana, show_romaji: readings.romaji });
-	let selectedTranslation = $state<TranslationKind>('english');
-	$effect(() => { selectedTranslation = learnsub?.translations.english ? 'english' : 'gloss'; });
-	const selectedUnits = $derived(learnsub?.translations[selectedTranslation] ?? []);
-	let hasReadings = $derived(selectedUnits.some((u) => u.src_words.some((w) => w.kana)));
+	// Reading aids are offered for the language the viewer is learning (set on /you).
+	const readingAids = $derived(!plain && !!lang && lang === learningLanguage.code && !!aidsOf(lang));
+	let th = $derived({ ...theme, show_src: showSrc, ...readingTheme(lang, readingAids ? readings : null) });
+	let selectedTranslation = $state(0);
+	$effect(() => { selectedTranslation = learnsub ? defaultTranslation(learnsub, nativeLanguage.code) : 0; });
+	const selectedUnits = $derived(learnsub?.translations[selectedTranslation]?.units ?? []);
+	const trLang = $derived(learnsub?.translations[selectedTranslation]?.language ?? '');
+	let hasReadings = $derived({
+		above: selectedUnits.some((u) => u.src_words.some((w) => w.kana)), line: selectedUnits.some((u) => u.src_words.some((w) => w.romaji))
+	});
 	let blocks = $derived(plan(selectedUnits, th));
 	// These are the renderer's complete display intervals, not speech/word or raw cue timings.
 	let frames = $derived(plain ? (subtitleTrack?.cues ?? []).map((c) => ({ start: c.start / 1000, end: c.end / 1000 })) : blocks.map((b) => ({ start: b.t0, end: b.t1 })));
@@ -291,7 +298,7 @@
 
 	let saveError = $state('');
 	function saveSubs() {
-		const u = URL.createObjectURL(new Blob([toAss(blocks, th, lang, safeOffset)], { type: 'text/x-ssa' }));
+		const u = URL.createObjectURL(new Blob([toAss(blocks, th, lang, safeOffset, trLang)], { type: 'text/x-ssa' }));
 		saveAs(u, `${baseName(name)}.ass`, handle)
 			.then(() => (saveError = ''), (e) => (saveError = `Couldn't save the subtitles: ${(e as Error).message}`))
 			.finally(() => URL.revokeObjectURL(u));
@@ -308,8 +315,8 @@
 					onerror={() => { if (selectedAudio == null) error = `This browser can't play ${name}. Try an MP4 with H.264 video and AAC audio.`; }}
 					ontimeupdate={updateTime} onseeking={onSeeking} onended={() => loopRange && restartLoop()}></video>
 				{#if plain}
-					<div class="plain-subtitles">{#if subtitlesVisible}{#each subtitleTrack?.cues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) ?? [] as cue}<div>{cue.text}</div>{/each}{/if}</div>
-				{:else}<Subtitles {blocks} {time} theme={th} />{/if}
+					<div class="plain-subtitles">{#if subtitlesVisible}{#each subtitleTrack?.cues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) ?? [] as cue}<div dir="auto">{cue.text}</div>{/each}{/if}</div>
+				{:else}<Subtitles {blocks} {time} theme={th} {lang} {trLang} />{/if}
 			</div>
 			{@render overlay?.()}
 		</div>
@@ -393,11 +400,11 @@
 </video-player>
 {#if error}<p class="error small" role="alert">{error}</p>{/if}
 <div class="player-bar">
-	{#if learnsub?.translations.english && learnsub.translations.gloss}
-		<label>Translation <select bind:value={selectedTranslation}><option value="english">English</option><option value="gloss">Gloss</option></select></label>
+	{#if learnsub && learnsub.translations.length > 1}
+		<label>Translation <select bind:value={selectedTranslation}>{#each learnsub.translations as t, i (i)}<option value={i}>{translationLabel(t)}</option>{/each}</select></label>
 	{/if}
 	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> Spoken words</label>{/if}
-	{#if !plain && lang === 'ja'}<Readings missing={!hasReadings} />{/if}
+	{#if readingAids}<Readings {lang} has={hasReadings} />{/if}
 	<label>{plain ? 'Timing offset' : 'File sync'} <input type="number" step="0.05" bind:value={offset} /> s</label>
 	{#if !plain}
 		<span class="small dim">{safeOffset === fileOffset ? 'Applied automatically; normally no adjustment needed.' : 'Manually adjusted.'}</span>

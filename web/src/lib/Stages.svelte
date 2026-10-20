@@ -15,11 +15,11 @@
 
 	const DESC: Record<string, string> = {
 		extract: 'The spoken-language audio and the subtitle tracks are read from your file and extracted for processing.',
-		transcribe: "Whisper writes down what's said, when the film has no subtitles in its language.",
-		gloss: 'A very direct English translation of each spoken line, when there are no English subtitles or you asked for one.',
+		transcribe: "Speech recognition writes down what's said, when the film has no subtitles in its language.",
+		gloss: 'A very direct translation of each spoken line into your language.',
 		align: 'Each spoken word is found in the audio and timed.',
-		pair: 'Spoken and English lines that overlap in time are grouped.',
-		influence: 'For each word pair: does this English word come from this spoken word?'
+		pair: 'Spoken and translated lines that overlap in time are grouped.',
+		influence: 'For each word pair: does this translated word come from this spoken word?'
 	};
 	const frac = (s: StageRow) => (s.state === 'done' ? 1 : s.total ? Math.min(1, s.done / s.total) : 0);
 </script>

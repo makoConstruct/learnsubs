@@ -96,7 +96,7 @@
 			<h3>Switches</h3>
 			<div class="switches">
 				<label><input type="checkbox" checked={st.lockTranscribe} onchange={(e) => toggle({ lockTranscribe: e.currentTarget.checked })} />
-					Lock transcription <span class="dim small">New jobs need subtitles in the spoken language, so Whisper never runs.</span></label>
+					Lock transcription <span class="dim small">New jobs need subtitles in the spoken language, so nothing is transcribed.</span></label>
 				<label><input type="checkbox" checked={st.lockAll} onchange={(e) => toggle({ lockAll: e.currentTarget.checked })} />
 					Lock everything <span class="dim small">No new jobs start. Running ones finish.</span></label>
 				<label><input type="checkbox" checked={st.notifyOnUse} onchange={(e) => toggle({ notifyOnUse: e.currentTarget.checked })} />

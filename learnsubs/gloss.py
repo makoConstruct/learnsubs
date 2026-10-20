@@ -1,6 +1,7 @@
-"""A gloss: gloss.srt written from src.srt as a very direct English translation of each cue, on the same timings.
+"""A gloss: gloss.srt written from src.srt as a very direct translation of each cue into the viewer's language
+(`target`, a langs.TRANSLATION_NAMES code), on the same timings.
 
-Used when the viewer has no English subtitles, or asks for a separate gloss alongside them. Cues go to a chat LLM in
+Used when the viewer has no subtitles in a language they read, or alongside them. Cues go to a chat LLM in
 batches, each with a few lines before it for context.
 """
 import asyncio
@@ -12,6 +13,7 @@ from pathlib import Path
 import httpx
 import pysubs2
 
+from . import langs
 from .text import load_cues
 from .transcribe import api_key
 
@@ -22,23 +24,24 @@ CACHE = Path("work/cache/gloss")
 BATCH = 30    # cues per request
 CONTEXT = 4   # cues before the batch, shown but not glossed
 
-PROMPT = """You write a gloss of {L} film subtitles for people learning {L}: a very direct English translation of each line.
+PROMPT = """You write a gloss of {L} film subtitles for people learning {L}: a very direct {T} translation of each line.
 
-Translate as literally as readable English allows. Keep each {L} word's own meaning rather than an idiomatic
-equivalent, keep the order of ideas where English permits, and don't add, drop or smooth over anything that is
+Translate as literally as readable {T} allows. Keep each {L} word's own meaning rather than an idiomatic
+equivalent, keep the order of ideas where {T} permits, and don't add, drop or smooth over anything that is
 said. Keep names as they are. Each line is translated on its own; the lines before it are only context.
 
 {context}Lines to translate (index: text):
 {lines}
 
-Reply with JSON only: {{"lines": [...{n} strings, one English line per index, in order...]}}"""
+Reply with JSON only: {{"lines": [...{n} strings, one {T} line per index, in order...]}}"""
 
 
-async def gloss_batch(client, sem, lang, before, cues, tally):
+async def gloss_batch(client, sem, lang, tr, before, cues, tally):
+    """tr: the langs.TrLang to translate into."""
     oneline = lambda c: c.text.replace("\n", " ")
     context = ("Context, the lines just before:\n" + "\n".join(oneline(c) for c in before) + "\n\n") if before else ""
     body = {"model": MODEL, "messages": [{"role": "user", "content": PROMPT.format(
-                L=lang.name, context=context, n=len(cues),
+                L=lang.name, T=tr.name, context=context, n=len(cues),
                 lines="\n".join(f"{i}: {oneline(c)}" for i, c in enumerate(cues)))}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA}
     for attempt in range(4):
@@ -64,13 +67,14 @@ async def gloss_batch(client, sem, lang, before, cues, tally):
             body["seed"] = attempt + 1  # vary the request so the retry isn't identical
     if len(cues) > 1:  # the model keeps miscounting: smaller batches
         h = len(cues) // 2
-        return (await gloss_batch(client, sem, lang, before, cues[:h], tally)
-                + await gloss_batch(client, sem, lang, (before + cues[:h])[-CONTEXT:], cues[h:], tally))
+        return (await gloss_batch(client, sem, lang, tr, before, cues[:h], tally)
+                + await gloss_batch(client, sem, lang, tr, (before + cues[:h])[-CONTEXT:], cues[h:], tally))
     raise RuntimeError(f"gloss: no usable answer for line {cues[0].text!r}")
 
 
-async def gloss_srt(d: Path, lang, progress=lambda done, total: None) -> float:
-    """gloss.srt from src.srt; supplied en.srt is retained. Returns what it cost."""
+async def gloss_srt(d: Path, lang, progress=lambda done, total: None, target: str = "en") -> float:
+    """gloss.srt from src.srt, in language `target`; supplied subtitles (en.srt) are retained. Returns what it cost."""
+    tr = langs.translation(target)
     CACHE.mkdir(parents=True, exist_ok=True)
     cues = load_cues(d / "src.srt", lang.clean)
     tally, done = {"cost": 0.0}, 0
@@ -78,7 +82,7 @@ async def gloss_srt(d: Path, lang, progress=lambda done, total: None) -> float:
 
     async def one(k):
         nonlocal done
-        out = await gloss_batch(client, sem, lang, cues[max(0, k - CONTEXT):k], cues[k:k + BATCH], tally)
+        out = await gloss_batch(client, sem, lang, tr, cues[max(0, k - CONTEXT):k], cues[k:k + BATCH], tally)
         done += len(out)
         progress(done, len(cues))
         return out
@@ -90,5 +94,5 @@ async def gloss_srt(d: Path, lang, progress=lambda done, total: None) -> float:
         if text:
             subs.append(pysubs2.SSAEvent(start=c.start, end=c.end, text=text.replace("\n", "\\N")))
     subs.save(str(d / "gloss.srt"))
-    print(f"  gloss.srt glossed from {len(cues)} {lang.name} cues, ${tally['cost']:.5f}", flush=True)
+    print(f"  gloss.srt glossed from {len(cues)} {lang.name} cues into {tr.name}, ${tally['cost']:.5f}", flush=True)
     return tally["cost"]

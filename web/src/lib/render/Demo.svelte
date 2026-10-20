@@ -21,7 +21,7 @@
 </script>
 
 <div class="stage">
-	<Subtitles {blocks} {time} theme={DEFAULT_THEME} unit="calc(100cqw / 900)" />
+	<Subtitles {blocks} {time} theme={DEFAULT_THEME} unit="calc(100cqw / 900)" lang="ja" trLang="en" />
 </div>
 
 <style>

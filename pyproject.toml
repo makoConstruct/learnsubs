@@ -18,8 +18,11 @@ dependencies = [
     "torchvision",
     "modal>=1.6.1",
     "num2words>=0.5.14",
-    "silero-vad>=6.2.3",
     "cryptography>=46",
+    "uroman>=1.3.1.1",
+    "jieba>=0.42.1",
+    "pypinyin>=0.55.0",
+    "cn2an>=0.5.24",
 ]
 
 [tool.uv.sources]

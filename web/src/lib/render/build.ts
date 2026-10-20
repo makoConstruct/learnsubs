@@ -5,7 +5,6 @@ import { toAss } from './ass';
 import { DEFAULT_THEME, type Theme } from './learnsub';
 import { plan } from './plan';
 import { rebuild, type Timings } from './timings';
-import type { TranslationKind } from '../learnsub/versions';
 
 /** Every text subtitle track inside an MKV/WebM video (none for other containers). The rebuild takes the ones
  * that match. */
@@ -17,7 +16,8 @@ export async function videoSubs(f: File): Promise<KeptSubs> {
 }
 
 /** The learnsub as an animated .ass file, and how many cues of each side were found in `subs`. */
-export function learnsubAss(t: Timings, subs: KeptSubs, th: Theme = DEFAULT_THEME, selection?: TranslationKind) {
+export function learnsubAss(t: Timings, subs: KeptSubs, th: Theme = DEFAULT_THEME, selection?: number) {
 	const { learnsub, match } = rebuild(t, subs.map((s) => s.cues), selection);
-	return { ass: toAss(plan(learnsub.units, th), th, t.lang, t.subtitleOffsetSeconds ?? 0), match };
+	const trLang = learnsub.translations.find((tr) => tr.units === learnsub.units)?.language;
+	return { ass: toAss(plan(learnsub.units, th), th, t.lang, t.subtitleOffsetSeconds ?? 0, trLang), match };
 }

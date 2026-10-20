@@ -1,7 +1,7 @@
 """Word-level forced alignment of the spoken-language subtitle text against (vocal-separated) audio.
 
 Each word's pronunciation is romanised (see langs/: kana -> romaji for Japanese, accents dropped for
-French) and aligned with the MMS-300m forced-alignment CTC model (character vocabulary a-z). Alignment
+French, uroman for other scripts, from the vowelled form readings.py writes for Arabic and Hebrew) and aligned with the MMS-300m forced-alignment CTC model (character vocabulary a-z). Alignment
 runs per cue inside the cue's time window (plus padding), with a free-of-cost <star> token at both ends to absorb neighbouring speech.
 """
 import json
@@ -17,7 +17,7 @@ import torch
 import torchaudio.functional as AF
 from huggingface_hub import hf_hub_download
 
-from . import mms
+from . import mms, readings
 from .extract import WORK, load_config, section_lang
 from .text import load_cues
 
@@ -193,13 +193,14 @@ def align_section(aligner: Aligner, d: Path, lang, separate=False):
         torch.save((em, frame_s), cache)
     cues = load_cues(d / "src.srt", lang.clean)
     cues_words = [((c.start / 1000, c.end / 1000), lang.tokenize(c.text)) for c in cues]
+    aids = readings.annotate(lang, [(c.text, words) for c, (_, words) in zip(cues, cues_words)])
     offsets, stats = aligner.estimate_offsets(em, frame_s, cues_words)
     print(f"  subtitle offsets {stats}")
     spans = [(s + off, e + off) for ((s, e), _), off in zip(cues_words, offsets)]
     for (s, e), (_, words) in zip(spans, cues_words):
         aligner.align_cue(em, frame_s, s, e, words)
         Aligner.finish(words, s, e)
-    result = {"lang": lang.code, "offset_stats": stats, "audio": audio_path.name}
+    result = {"lang": lang.code, "offset_stats": stats, "audio": audio_path.name, "readings": aids}
     if hybrid:
         n_low, n_better = realign_separated(aligner, d, spans, cues_words)
         result["audio"] += " + separated low-confidence cues"

@@ -9,7 +9,7 @@ const modules = {
 	'./jobs.ts': () => import('./jobs')
 };
 afterEach(() => vi.unstubAllEnvs());
-it.each([['', 1], ['2', 2]] as const)('advertises deployed pipeline version for configuration %s', async (configured, expected) => {
+it.each([['', 1], ['2', 2], ['3', 3], ['4', 1]] as const)('advertises deployed pipeline version for configuration %s', async (configured, expected) => {
 	vi.stubEnv('PIPELINE_FORMAT_VERSION', configured);
 	const t = convexTest(schema, modules);
 	expect(await t.query(api.settings.open, {})).toMatchObject({ pipelineFormatVersion: expected });

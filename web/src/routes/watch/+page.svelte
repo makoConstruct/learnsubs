@@ -14,7 +14,9 @@
 	import { picked } from '#lib/picked.svelte.ts';
 	import { baseName, openVideo, recallSubs, recallVideo, rememberSubs, rememberVideo, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
-	import { CURRENT_VERSION, upgradeTimings } from '#lib/learnsub/versions.ts';
+	import { CURRENT_VERSION, defaultTranslation, upgradeTimings } from '#lib/learnsub/versions.ts';
+	import { languageName } from '#lib/languages.ts';
+	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { loadLearnsub } from '#lib/sealed.ts';
 	import { unwrapKey } from '#lib/media/key-envelope.ts';
 	import { probeMedia } from '#lib/media/probe.ts';
@@ -51,8 +53,8 @@
 	let timings = $state<Timings | null>(null);
 	let subs: { name: string; cues: SubCue[] }[] = $state(picked.subs.slice()); // read when the job was made
 	let error = $state('');
-	const built = $derived(timings && (hasTexts(timings) || subs.length) ? rebuild(timings, subs.map((s) => s.cues)) : null);
-	const ready = $derived(built && (built.match.src.found > 0 || built.match.en.found > 0) ? built : null);
+	const built = $derived(timings && (hasTexts(timings) || subs.length) ? rebuild(timings, subs.map((s) => s.cues), defaultTranslation(timings, nativeLanguage.code)) : null);
+	const ready = $derived(built && (built.match.src.found > 0 || built.match.tr.found > 0) ? built : null);
 	const fail = (what: string, err: unknown) => (error = `${what}: ${err instanceof Error ? err.message : err}`);
 	const plain = $derived(no === null && !jobId && !timings);
 	let probed = $state<File | null>(null), probing = $state(false);
@@ -60,7 +62,7 @@
 	let embedded = $state<readonly EmbeddedSubtitle[]>([]), embeddedReading = $state(false), progress = $state(0);
 	let subtitleError = $state('');
 	const selectedAudio = $derived(audioTrack ?? matchedAudioTrack ?? timings?.audioTrack ?? entry.data?.audioTrack ?? job.data?.audioTrack
-		?? defaultAudio(audio, timings?.lang ?? entry.data?.lang ?? job.data?.lang ?? 'ja'));
+		?? defaultAudio(audio, timings?.lang ?? entry.data?.lang ?? job.data?.lang ?? learningLanguage.code));
 	$effect(() => {
 		const f = picked.file;
 		if (guest || !f) return;
@@ -203,7 +205,7 @@
 	});
 
 	// A video with text subtitle tracks inside: read them all, the rebuild takes the ones that match. A job's
-	// transcript doesn't count as subtitles here: it has only the spoken side, the English is still in the video.
+	// transcript doesn't count as subtitles here: it has only the spoken side, the translation is still in the video.
 	let scanned: File | null = null;
 	const own = $derived(subs.filter((s) => s.name !== 'transcript.srt'));
 	$effect(() => {
@@ -304,7 +306,7 @@
 
 {#if picked.file && probed === picked.file && (ready || plain)}
 	{#if ready}
-		<p class="dim mono small">{picked.file.name} · spoken cues {pct(ready.match.src)} · translation cues {pct(ready.match.en)}</p>
+		<p class="dim mono small">{picked.file.name} · spoken cues {pct(ready.match.src)} · translation cues {pct(ready.match.tr)}</p>
 	{/if}
 		<div class="source-options">
 			{#if audio.length}<label>Audio <select aria-label="Audio track" value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{trackLabel(track)} · {track.codec} · {track.channels} ch{!track.supported ? ' · unsupported' : ''}</option>{/each}</select></label>{/if}
@@ -356,7 +358,7 @@
 		{:else if timings && !hasTexts(timings)}
 			<DropZone accept=".srt,.ass,.ssa,.vtt" multiple onfiles={chooseSubs}>
 				<b>Choose your subtitle files</b>
-				<span>the {timings?.lang === 'fr' ? 'French' : 'Japanese'} and its translation tracks, .srt, .ass or .vtt{subs.length ? '. The ones in your video don’t match this learnsub' : ''}</span>
+				<span>the {languageName(timings.lang)} and translation tracks it was made from, .srt, .ass or .vtt{subs.length ? '. The ones in your video don’t match this learnsub' : ''}</span>
 			</DropZone>
 			{#if built && !ready}
 				<p class="error">None of the cues in {subs.map((s) => s.name).join(' and ')} match this learnsub. They need to be the subtitles it was made from.</p>

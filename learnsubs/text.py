@@ -1,9 +1,10 @@
-"""Language-neutral subtitle handling: cues, words, English cleaning and tokenisation.
+"""Language-neutral subtitle handling: cues, words, cleaning and tokenisation of the translation ("tr").
 
 Everything specific to the spoken language (cleaning its subtitles, splitting it into words, romanising
 it for the aligner) lives in learnsubs/langs/.
 """
 import re
+import unicodedata
 from dataclasses import dataclass
 
 import pysubs2
@@ -33,7 +34,8 @@ class Word:
 
 
 @dataclass
-class EnWord:
+class TrWord:
+    """A word of the translation."""
     surface: str            # displayed text incl. punctuation
     core: str               # the word asked about; "" when it isn't spoken (a dialogue dash, "[door slams]")
     br: bool = False        # starts a line of its cue (the first word of each line)
@@ -49,9 +51,9 @@ def canon(plain: str) -> str:
     return "\n".join(l for l in lines if l)
 
 
-def clean_en(text: str) -> str:
-    """The EN cue as the viewer sees it: nothing is removed but tags. What isn't spoken (dialogue dashes,
-    sound cues) is kept on screen and only left out of the questions, see tokenize_en."""
+def clean_tr(text: str) -> str:
+    """The translation's cue as the viewer sees it: nothing is removed but tags. What isn't spoken (dialogue
+    dashes, sound cues) is kept on screen and only left out of the questions, see tokenize_tr."""
     return canon(text.replace("\\N", "\n").replace("\\n", "\n").replace("\\h", "\u00a0"))
 
 
@@ -69,18 +71,110 @@ def load_cues(path, cleaner) -> list[Cue]:
     return cues
 
 
-def tokenize_en(text: str) -> list[EnWord]:
-    """Every whitespace-separated token of the cue, the first of each line marked `br`. Tokens inside [...] or (...)
-    (sound cues, SDH speaker notes) and tokens without letters or digits get an empty core."""
+def tokenize_tr(text: str, code: str = "en") -> list[TrWord]:
+    """The words of a translation cue in language `code`, the first of each line marked `br`. Words inside
+    [...] or (...) (sound cues, SDH speaker notes) and words without letters or digits get an empty core.
+
+    Most languages: every whitespace-separated token is a word. Japanese: MeCab words (as the spoken-language
+    tokenizer, langs/ja.py); Chinese and Cantonese: one word per Han character. Punctuation sticks to the
+    word before it. (langs.UNSPACED)"""
+    if code in ("ja", "zh", "yue"):
+        return _tokenize_unspaced(text, code)
     out, depth = [], 0
     for k, line in enumerate(text.split("\n")):
         for n, t in enumerate(line.split()):
             opens = t.count("[") + t.count("(")
-            core = "" if depth or opens else re.sub(r"^[^\w]+|[^\w]+$", "", t)
+            core = "" if depth or opens else _core(t)
             depth = max(0, depth + opens - t.count("]") - t.count(")"))
-            out.append(EnWord(t, core, n == 0))
+            out.append(TrWord(t, core, n == 0))
     return out
 
 
-def spoken_en(text: str) -> bool:
-    return any(w.core for w in tokenize_en(text))
+def _core(token: str) -> str:
+    """The token without leading/trailing punctuation. Combining marks are kept: they end words in Thai and
+    Indic scripts (Hindi नमस्ते ends with a vowel sign)."""
+    keep = lambda c: c.isalnum() or c == "_" or unicodedata.category(c).startswith("M")
+    a, b = 0, len(token)
+    while a < b and not keep(token[a]):
+        a += 1
+    while b > a and not keep(token[b - 1]):
+        b -= 1
+    return token[a:b]
+
+
+_OPEN, _CLOSE = "[(（［【", "])）］】"
+_HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f〇々]")
+
+
+def _han_words(piece: str) -> list[tuple[str, str]]:
+    """(surface, core) per Han character; runs of other letters/digits (names in Latin, numbers) are one word."""
+    words: list[list[str]] = []
+    lead = ""
+    for m in re.finditer(r"\s+|[^\W_]+|.", piece):
+        t = m.group(0)
+        if t.isspace():
+            if words:
+                words[-1][0] += t
+            continue
+        if not re.match(r"[^\W_]", t):  # punctuation
+            if words:
+                words[-1][0] += t
+            else:
+                lead += t
+            continue
+        for part in ([c for c in t] if _HAN.search(t) else [t]):
+            # a mixed run ("A夢") splits at Han characters
+            if words and not _HAN.match(part) and not _HAN.match(words[-1][1]) and words[-1][0] == words[-1][1]:
+                words[-1][0] += part
+                words[-1][1] += part
+            else:
+                words.append([lead + part, part])
+                lead = ""
+    if lead:
+        words.append([lead, ""])
+    return [(a.rstrip(), b) for a, b in words]
+
+
+def _tokenize_unspaced(text: str, code: str) -> list[TrWord]:
+    if code == "ja":
+        from .langs import ja
+
+        def split(piece):
+            ws = ja.tokenize(piece)
+            return [(w.surface.rstrip(), w.core) for w in ws] or ([(piece.strip(), "")] if piece.strip() else [])
+    else:
+        split = _han_words
+    out, depth = [], 0
+    for line in text.split("\n"):
+        first = len(out)
+        # Bracketed sound cues and notes are one unspoken word each; what's between them is segmented.
+        pieces, cur = [], ""
+        for ch in line:
+            if ch in _OPEN:
+                if depth == 0 and cur:
+                    pieces.append((cur, True))
+                    cur = ""
+                depth += 1
+                cur += ch
+            elif ch in _CLOSE and depth:
+                cur += ch
+                depth -= 1
+                if depth == 0:
+                    pieces.append((cur, False))
+                    cur = ""
+            else:
+                cur += ch
+        if cur:
+            pieces.append((cur, depth == 0))
+        for piece, spoken in pieces:
+            if spoken:
+                out += [TrWord(s, c) for s, c in split(piece) if s]
+            elif piece.strip():
+                out.append(TrWord(piece.strip(), ""))
+        if len(out) > first:
+            out[first].br = True
+    return out
+
+
+def spoken_tr(text: str, code: str = "en") -> bool:
+    return any(w.core for w in tokenize_tr(text, code))

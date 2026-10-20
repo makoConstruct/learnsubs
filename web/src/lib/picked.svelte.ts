@@ -14,7 +14,8 @@ export const picked: {
 	subs: []
 });
 
-/** Which learner readings go with Japanese words (furigana over the kanji, a romaji line under), on screen and in saved .ass files. Kept in this browser. */
+/** Which learner readings go with the spoken words (languages.ts READING_AIDS: `furigana` is the aid over or in place of the
+ * words, such as furigana or pinyin; `romaji` the romanized line under them), on screen and in saved .ass files. Kept in this browser. */
 const stored = (() => { try { return JSON.parse(localStorage.getItem('readings') ?? '{}'); } catch { return {}; } })();
 export const readings: { furigana: boolean; romaji: boolean } = $state({ furigana: !!stored.furigana, romaji: !!stored.romaji });
 export const keepReadings = () => { try { localStorage.setItem('readings', JSON.stringify(readings)); } catch { /* private window */ } };

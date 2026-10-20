@@ -1,7 +1,8 @@
 /** Port of learnsubs/render.py's ASS writer: the learnsub as an animated .ass file the viewer can save and play in
  * mpv or VLC beside their video. Built in the browser from the viewer's own subtitles, never stored. */
 import type { Theme, Word } from './learnsub';
-import { pyRound, romajiText, type Act, type Block } from './plan';
+import { inlineText, pyRound, romajiText, type Act, type Block } from './plan';
+import { isRtl } from '../languages';
 import { rubySegments, width } from './furigana';
 
 // ---------- ASS helpers ----------
@@ -81,7 +82,7 @@ function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
 		sm += pyRound(b.romajiLines.length * th.src_size * th.line_height);
 	}
 	if (!b.furigana) {
-		if (b.srcLines.length) both(b.srcLines, wordGap);
+		if (b.srcLines.length) both(b.srcLines, wordGap, b.inline ? inlineText : undefined);
 	} else {
 		// One event per line, from the bottom, each with its readings placed over it (furigana.ts).
 		const r = th.furigana_size / th.src_size;
@@ -112,10 +113,12 @@ function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
 	return events.map(([layer, style, mv, text]) => `Dialogue: ${layer},${assTime(t0 - offset)},${assTime(t1 - offset)},${style},,0,0,${mv},,${text}`);
 }
 
-function header(th: Theme) {
+/** Each style is in its side's language: the font's variant for it, and for right-to-left languages Encoding -1,
+ * which has libass take each line's base direction from its text (it is left to right otherwise). */
+function header(th: Theme, lang: string, trLang: string) {
 	const oc = assColor(rgb(th.outline_color)).replace(/&$/, '');
-	const style = (name: string, size: number) =>
-		`Style: ${name},${th.font},${size},&H00FFFFFF,&H00FFFFFF,${oc},&H80000000,0,0,0,0,100,100,0,0,1,${pyFloat(th.outline)},${pyFloat(th.shadow)},2,40,40,0,1`;
+	const style = (name: string, size: number, lang: string) =>
+		`Style: ${name},${langFont(th.font, lang)},${size},&H00FFFFFF,&H00FFFFFF,${oc},&H80000000,0,0,0,0,100,100,0,0,1,${pyFloat(th.outline)},${pyFloat(th.shadow)},2,40,40,0,${isRtl(lang) ? -1 : 1}`;
 	return `[Script Info]
 ScriptType: v4.00+
 PlayResX: 1280
@@ -125,8 +128,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-${style('SRC', th.src_size)}
-${style('EN', th.en_size)}
+${style('SRC', th.src_size, lang)}
+${style('EN', th.en_size, trLang)}
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -138,11 +141,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 const RUBY_GAP_EM = 0.45;
 const RUBY_GAP = `{\\fscx${RUBY_GAP_EM * 100}} {\\fscx100}`;
 
+/** The theme's font in the variant for `lang`, where it is a Noto Sans CJK family: Chinese and Korean text in the
+ * Japanese variant would get Japanese glyph shapes. Metrics are the same across the variants. */
+export const langFont = (font: string, lang: string) =>
+	/^Noto Sans CJK (JP|SC|TC|KR)$/.test(font) && CJK_VARIANT[lang] ? `Noto Sans CJK ${CJK_VARIANT[lang]}` : font;
+const CJK_VARIANT: Record<string, string> = { ja: 'JP', zh: 'SC', yue: 'TC', ko: 'KR' };
+
 /** Spoken-language word gap when the theme leaves it to the language (langs/*.py): a hair space for Japanese. */
 export const langWordGap = (lang: string) => (lang === 'ja' ? ' ' : ' ');
 
-/** The .ass file for blocks planned with `th`. Like the player, subtitleTime = mediaTime + offset. */
-export function toAss(blocks: Block[], th: Theme, lang: string, offset = 0) {
+/** The .ass file for blocks planned with `th`, spoken in `lang` and translated into `trLang`. Like the player,
+ * subtitleTime = mediaTime + offset. */
+export function toAss(blocks: Block[], th: Theme, lang: string, offset = 0, trLang = 'en') {
 	const gap = th.src_word_gap ?? langWordGap(lang);
-	return header(th) + blocks.flatMap((b) => blockEvents(b, th, gap, offset)).join('\n') + '\n';
+	return header(th, lang, trLang) + blocks.flatMap((b) => blockEvents(b, th, gap, offset)).join('\n') + '\n';
 }

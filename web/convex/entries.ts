@@ -63,14 +63,16 @@ async function withAudioTrack(db: DatabaseReader, entry: Doc<'entries'> | null):
 	return job?.audioTrack === undefined ? entry : { ...entry, audioTrack: job.audioTrack };
 }
 
-/** A short-lived signed URL for the entry's learnsub JSON. */
+/** A short-lived signed URL for the entry's learnsub JSON: the `version` file, or the newest older one, which the
+ * client upgrades as it loads (versions.ts). */
 export const timingsUrl = query({
 	args: { id: v.id('entries'), version: v.optional(v.number()) },
 	handler: async (ctx, { id, version = 1 }) => {
 		const e = await ctx.db.get(id);
 		if (!e) return null;
-		const revision = await ctx.db.query('entryRevisions').withIndex('by_entry_version', q => q.eq('entryId', id).eq('version', version)).unique();
-		const key = revision?.timingsKey ?? ((e.formatVersion ?? 1) === version ? e.timingsKey : null);
+		const revision = await ctx.db.query('entryRevisions').withIndex('by_entry_version', q => q.eq('entryId', id).lte('version', version)).order('desc').first();
+		const own = e.formatVersion ?? 1;
+		const key = own <= version && own >= (revision?.version ?? 0) ? e.timingsKey : revision?.timingsKey ?? null;
 		return key ? r2.getUrl(key) : null;
 	}
 });

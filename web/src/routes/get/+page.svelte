@@ -18,17 +18,16 @@
 	import { rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { guessTitle } from '#lib/guess.ts';
-	import { defaultNativeSubtitles, defaultSubtitles, isPartialSubtitle } from '#lib/render/track-choice.ts';
+	import { defaultSpokenSubtitles, defaultSubtitles, isPartialSubtitle, trackLanguage } from '#lib/render/track-choice.ts';
+	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage } from '#lib/languages.ts';
+	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
 
-	type Lang = 'ja' | 'fr';
-	const LANGS: Record<Lang, { name: string; codes: string[] }> = {
-		ja: { name: 'Japanese', codes: ['ja', 'jpn'] },
-		fr: { name: 'French', codes: ['fr', 'fre', 'fra'] }
-	};
-	const isLang = (code: string, l: Lang | 'en') => (l === 'en' ? ['en', 'eng'] : LANGS[l].codes).includes(code.toLowerCase().split('-')[0]);
+	const isLang = (code: string, l: string) => normalizeLanguage(code) === l;
+	const spokenNames = languageList(SPOKEN, 'disjunction');
+	const spokenOptions = [...SPOKEN].sort((a, b) => languageName(a).localeCompare(languageName(b)));
 	const TEXT_CODECS = ['S_TEXT/UTF8', 'S_TEXT/ASS', 'S_TEXT/SSA'];
 
 	/** A subtitle source: a track inside the video, a file the visitor added, or none. */
@@ -55,10 +54,10 @@
 	let probing = $state(false);
 	let audio: AudioTrack[] = $state([]);
 	let subTracks: MkvSubTrack[] = $state([]);
-	let lang: Lang = $state('ja');
+	let lang: SpokenLanguage | null = $state(null);
 	let audioTrack = $state(0);
 	let srcSubs: SubSource = $state({ kind: 'none' });
-	let enSubs: SubSource = $state({ kind: 'none' });
+	let trSubs: SubSource = $state({ kind: 'none' }); // a translation, usually in the viewer's own language
 	let error = $state('');
 	let making = $state(false);
 	let extract: StageRow = $state({ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 1, unit: '', state: 'active' });
@@ -79,8 +78,7 @@
 		untrack(() => {
 			if (defaultsFor?.file === file && defaultsFor.seriesId === context.id) return;
 			defaultsFor = { file, seriesId: context.id };
-			const preferred = context.languages.filter((l): l is Lang => l === 'ja' || l === 'fr');
-			lang = [...preferred, ...Object.keys(LANGS) as Lang[]].find(l => audio.some(a => isLang(a.language, l))) ?? 'ja';
+			lang = spokenDefault(context.languages.filter(isSpoken));
 			pickDefaults();
 		});
 	});
@@ -105,7 +103,7 @@
 			if (picked.file !== f) return;
 			picked.fp = fp; audio = foundAudio; subTracks = foundSubs;
 			measuredDuration = duration;
-			lang = (Object.keys(LANGS) as Lang[]).find((l) => audio.some((a) => isLang(a.language, l))) ?? 'ja';
+			lang = spokenDefault();
 			pickDefaults();
 		} catch (err) {
 			if (picked.file === f) error = err instanceof Error ? err.message : String(err);
@@ -113,25 +111,42 @@
 			if (picked.file === f) probing = false;
 		}
 	}
-	function pickDefaults() {
-		audioTrack = (audio.find((a) => isLang(a.language, lang)) ?? audio[0])?.number ?? 0;
-		const tracks = textTracks.map(t => ({ ...t, supported: true }));
-		const src = defaultNativeSubtitles(tracks, lang), en = defaultSubtitles(tracks);
-		srcSubs = src !== null ? { kind: 'track', number: src } : { kind: 'none' };
-		enSubs = en !== null ? { kind: 'track', number: en } : { kind: 'none' };
+	/** What the audio tracks say is spoken (a series' languages first, then the language the viewer is learning, then
+	 * the tracks' own order); else, when they don't say, the language the viewer is learning; else nothing, and the
+	 * viewer chooses. */
+	function spokenDefault(preferred: SpokenLanguage[] = []): SpokenLanguage | null {
+		const first = [...preferred, ...(isSpoken(learningLanguage.code) ? [learningLanguage.code] : [])];
+		const tagged = first.find(l => audio.some(a => isLang(a.language, l))) ?? audio.map(a => SPOKEN.find(l => isLang(a.language, l))).find(l => l);
+		if (tagged) return tagged;
+		const untagged = !audio.some(a => !['', 'und', 'mul', 'zxx', 'mis'].includes(normalizeLanguage(a.language)));
+		return untagged && isSpoken(learningLanguage.code) ? learningLanguage.code : null;
 	}
+	function pickDefaults() {
+		audioTrack = (lang && audio.find((a) => isLang(a.language, lang!)) || audio[0])?.number ?? 0;
+		const tracks = textTracks.map(t => ({ ...t, supported: true }));
+		const src = lang && defaultSpokenSubtitles(tracks, lang), tr = defaultSubtitles(tracks, nativeLanguage.code);
+		srcSubs = src != null ? { kind: 'track', number: src } : { kind: 'none' };
+		trSubs = tr !== null ? { kind: 'track', number: tr } : { kind: 'none' };
+	}
+	/** The translation subtitles' language: the track's tag where it names one we can gloss in, else the viewer's. */
+	const trLanguage = $derived.by(() => {
+		const s = trSubs;
+		const t = s.kind === 'track' ? textTracks.find(t => t.number === s.number) : undefined;
+		const tagged = t && trackLanguage({ language: t.language, name: t.name ?? '' });
+		return tagged && isTranslationLanguage(tagged) ? tagged : nativeLanguage.code;
+	});
 
 	const trackLabel = (t: MkvSubTrack) => `#${t.number} · ${t.language}${t.name ? ` · ${t.name}` : ''}${t.isForced ? ' · forced' : ''}`;
 	const subValue = (s: SubSource) => (s.kind === 'track' ? `t${s.number}` : s.kind === 'file' ? 'file' : 'none');
-	const setSub = (side: 'src' | 'en', v: string) => {
+	const setSub = (side: 'src' | 'tr', v: string) => {
 		const s: SubSource = v.startsWith('t') ? { kind: 'track', number: +v.slice(1) } : { kind: 'none' };
 		if (side === 'src' && s.kind === 'track' && textTracks.some(t => t.number === s.number && isPartialSubtitle(t))) return;
 		if (side === 'src') srcSubs = s;
-		else enSubs = s;
+		else trSubs = s;
 	};
-	const setSubFile = (side: 'src' | 'en', file: File) => {
+	const setSubFile = (side: 'src' | 'tr', file: File) => {
 		if (side === 'src') srcSubs = { kind: 'file', file };
-		else enSubs = { kind: 'file', file };
+		else trSubs = { kind: 'file', file };
 	};
 
 	function put(url: string, body: Blob, onProgress: (f: number) => void, signal: AbortSignal) {
@@ -151,14 +166,16 @@
 	}
 
 	async function make() {
-		if (!seriesReady || pipelineFormatVersion < 2) return;
+		if (!seriesReady || pipelineFormatVersion < 3) return;
+		if (!lang) return void (error = 'Choose the spoken language.');
 		if (!selectedWork) return void (error = 'Choose a library or Wikidata match, or select Continue without a match.');
 		const file = picked.file!, fp = picked.fp!;
 		const selectedAudioTrack = audioTrack;
 		const selectedLang = lang;
 		const selectedTitle = selectedWork.title;
 		const identity = structuredClone($state.snapshot(selectedWork.draft)), durationMinutes = minutes;
-		const sources = { src: srcSubs, en: enSubs };
+		const sources = { src: srcSubs, tr: trSubs };
+		const target = nativeLanguage.code, translationLanguage = trLanguage;
 		operation?.abort(); const active = operation = new AbortController();
 		error = '';
 		if (open.data && !open.data.jobs) return void (error = 'Making learnsubs is switched off for now.');
@@ -178,7 +195,8 @@
 			rememberKey(fp, key); // for the job page, when it's opened again without the video
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
-				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss: true, formatVersion: pipelineFormatVersion
+				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss: true, formatVersion: 3,
+				target, ...(trSubs.kind !== 'none' && { trLanguage: translationLanguage })
 			});
 			if (active.signal.aborted) return;
 			if (compatibility.data?.retention) {
@@ -200,8 +218,8 @@
 			const fromMkv = numbers.length
 				? await mkvSubtitles(file, numbers, (f) => step('Reading subtitles', Math.round(f * 100), 100, '%'))
 				: new Map();
-			const subs: Partial<Record<'src' | 'en', { text: string }>> = {};
-			for (const side of ['src', 'en'] as const) {
+			const subs: Partial<Record<'src' | 'tr', { text: string }>> = {};
+			for (const side of ['src', 'tr'] as const) {
 				const s = sources[side];
 				if (s.kind === 'track') {
 					subs[side] = { text: fromMkv.get(s.number)!.file };
@@ -219,7 +237,7 @@
 			const total = uploads.reduce((a, [, b]) => a + b.size, 0) / 1e6;
 			let sent = 0;
 			for (const [role, blob] of uploads) {
-				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, role: role as 'audio' | 'src_subs' | 'en_subs' });
+				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, role: role as 'audio' | 'src_subs' | 'tr_subs' });
 				await put(url, blob, (f) => step('Uploading', +(sent + (f * blob.size) / 1e6).toFixed(1), +total.toFixed(1), 'MB'), active.signal);
 				sent += blob.size / 1e6;
 			}
@@ -259,7 +277,7 @@
 	<section class="measure">
 		<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs, h) => choose(fs[0], h)}>
 			<b>{seriesId ? 'Choose an episode' : 'Choose a film'}</b>
-			<span>or drop it here · it needs Japanese or French audio; subtitles, inside the file or as .srt files, make it better</span>
+			<span>or drop it here · it needs {spokenNames} audio; subtitles, inside the file or as .srt files, make it better</span>
 		</DropZone>
 	</section>
 {:else if view === 'lookup'}
@@ -284,17 +302,19 @@
 	{/if}
 	{#if seriesReady}
 	{#key picked.file}
-		<IdentityPicker initialTitle={series?.title ?? guessedTitle} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang} onselect={(selection) => { selectedWork = selection; }} />
+		<IdentityPicker initialTitle={series?.title ?? guessedTitle} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
 	{/key}
 	{/if}
-	{#if selectedWork?.workId && picked.file && picked.fp}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
+	{#if selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">Your file</span><span class="dd">{picked.file?.name} · {minutes} min</span>
 		<label class="dt" for="lang">Spoken language</label>
 		<span class="dd">
 			<select id="lang" bind:value={lang} onchange={pickDefaults}>
-				{#each Object.entries(LANGS) as [code, l] (code)}<option value={code}>{l.name}</option>{/each}
+				{#if !lang}<option value={null}>Choose…</option>{/if}
+				{#each spokenOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}
 			</select>
+			{#if !lang}<span class="caution small" style="display:block"><i aria-hidden="true">!</i> The audio doesn't say which language is spoken. Choose it.</span>{/if}
 		</span>
 		<label class="dt" for="audio">Audio</label>
 		<span class="dd">
@@ -304,8 +324,8 @@
 				</select>
 			{:else}<span class="error">This browser can't read the audio in this file.</span>{/if}
 		</span>
-		{#each [['src', `${LANGS[lang].name} subtitles`], ['en', 'English subtitles']] as const as [side, label] (side)}
-			{@const cur = side === 'src' ? srcSubs : enSubs}
+		{#each [['src', lang ? `${languageName(lang)} subtitles` : 'Spoken-language subtitles'], ['tr', 'Translation subtitles']] as const as [side, label] (side)}
+			{@const cur = side === 'src' ? srcSubs : trSubs}
 			<label class="dt" for="subs-{side}">{label}</label>
 			<span class="dd">
 				{#if cur.kind === 'file'}
@@ -321,14 +341,16 @@
 					<span class="error small" style="display:block">Transcribing audio is switched off for now, so subtitles in the spoken language are needed.</span>
 				{:else if side === 'src' && srcSubs.kind === 'none'}
 					<span class="caution small">
-						<i aria-hidden="true">!</i> No native track was selected automatically. Choose full dialogue subtitles if available, or we'll transcribe the audio, which may introduce errors.</span>
+						<i aria-hidden="true">!</i> No spoken-language track was selected automatically. Choose full dialogue subtitles if available, or we'll transcribe the audio, which may introduce errors.</span>
+				{:else if side === 'tr' && trSubs.kind !== 'none'}
+					<span class="dim small" style="display:block">Read as {languageName(trLanguage)}.</span>
 				{/if}
 			</span>
 		{/each}
 		<span class="dt">Gloss</span>
 		<span class="dd">
-			Gloss subtitles are always generated: a very direct translation of the {LANGS[lang].name} lines{enSubs.kind === 'none' ? '.' : ', alongside the English subtitles.'}
-			{#if pipelineFormatVersion < 2}<span class="error">Processing is being updated to support mandatory gloss. Please try again shortly.</span>{/if}
+			A gloss is always generated: a very direct translation of the {lang ? languageName(lang) : 'spoken'} lines into {languageName(nativeLanguage.code)}{trSubs.kind === 'none' ? '' : ', alongside the translation subtitles'}. <a href="/you">Change your language</a>
+			{#if pipelineFormatVersion < 3}<span class="error" style="display:block">Processing is being updated to write glosses in your language. Please try again shortly.</span>{/if}
 		</span>
 		{#if subTracks.length > textTracks.length}
 			<span class="dt"></span><span class="dd dim small">{subTracks.length - textTracks.length} image subtitle track(s) (PGS/VobSub) can't be read.</span>
@@ -338,12 +360,12 @@
 			{#if open.data?.jobs === false}<p class="error" style="margin-top:12px">Making learnsubs is switched off for now.</p>{/if}
 			<div class="notice" style="margin-top:12px">
 				<h2>What will be sent</h2>
-				<p>The {LANGS[lang].name} audio and the text of the subtitle tracks go to the archive's servers so the words can be timed and paired. The video itself stays on your computer.</p>
+				<p>The audio and the text of the subtitle tracks go to the archive's servers so the words can be timed and paired. The video itself stays on your computer.</p>
 					<p>When the job finishes, the audio and subtitle files sent are deleted. The learnsub is kept encrypted, including its timings and subtitle text.</p>
 					<p>We keep a protected copy of its key for library upgrades.{#if compatibility.data?.retention} We also keep compact audio fingerprints to support compatible copies; these contain no playable audio.{/if}</p>
 			</div>
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || pipelineFormatVersion < 2}>Make the learnsub <span class="arr">→</span></button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < 3}>Make the learnsub <span class="arr">→</span></button>
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>Choose another file</button>
 			</div>
 		</span>

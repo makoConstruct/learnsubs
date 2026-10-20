@@ -2,8 +2,10 @@
 	import { tick, type Snippet } from 'svelte';
 	import Readings from './Readings.svelte';
 
-	let { subtitles, backup, showReadings = false, missingReadings = false, exportOptions }: {
-		subtitles?: () => void; backup?: () => void; showReadings?: boolean; missingReadings?: boolean;
+	let { subtitles, backup, readingsLang = '', hasReadings, exportOptions }: {
+		subtitles?: () => void; backup?: () => void;
+		/** the spoken language, when its reading aids are offered */
+		readingsLang?: string; hasReadings?: { above: boolean; line: boolean };
 		exportOptions?: Snippet;
 	} = $props();
 	let open = $state(false);
@@ -25,8 +27,8 @@
 	<div class="choices" bind:this={choices} style:left="{left}px">
 		<div class="ass-export">
 			{@render exportOptions?.()}
-			{#if showReadings}
-				<div class="readings"><span class="dim small">Include in .ass:</span> <Readings missing={missingReadings} /></div>
+			{#if readingsLang}
+				<div class="readings"><span class="dim small">Include in .ass:</span> <Readings lang={readingsLang} has={hasReadings} /></div>
 			{/if}
 			<button type="button" class="linkbtn" disabled={!subtitles} onclick={() => { subtitles?.(); open = false; }}>Subtitles for VLC/mpv (.ass)</button>
 		</div>

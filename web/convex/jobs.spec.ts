@@ -6,6 +6,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import schema from './schema';
 import { unwrapKey } from '../src/lib/media/key-envelope';
 import { seal } from '../src/lib/sealed';
+import { SPOKEN } from '../src/lib/languages';
 
 // These tests exercise real Convex validators, transactions and indexes, never storage or the pipeline.
 const uploadedObjects = vi.hoisted(() => new Map<string, string>());
@@ -248,6 +249,27 @@ describe('versioned generation and independent retained keys',()=>{
   vi.stubGlobal('fetch',send);
   await t.action(internal.jobs.dispatch,{jobId});expect(send).toHaveBeenCalledTimes(1);
  });
+ it('requires a v3 job to say which language to gloss in, and sends it with the subtitles\' language',async()=>{
+  vi.stubEnv('PIPELINE_FORMAT_VERSION','3');
+  const t=convexTest(schema,modules);
+  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3})).rejects.toThrow(/language/);
+  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3,target:'xx'})).rejects.toThrow(/language/);
+  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:2,target:'de'})).rejects.toThrow(/language/);
+  const jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3,target:'de',trLanguage:'en'});
+  await t.run(ctx=>ctx.db.patch(jobId,{status:'queued',inputs:[{role:'audio',key:'audio'},{role:'tr_subs',key:'subs'}]}));
+  vi.stubEnv('LIBRARY_KEY_SECRET','c'.repeat(64));vi.stubEnv('PIPELINE_URL','https://pipeline.invalid');vi.stubEnv('PIPELINE_SECRET','fixture');
+  const send=vi.fn(async (_url:unknown,opts:RequestInit)=>{
+   expect(JSON.parse(opts.body as string)).toMatchObject({formatVersion:3,generateGloss:true,target:'de',trLanguage:'en',inputs:{audio:'https://objects/audio',tr_subs:'https://objects/subs'}});
+   return new Response('{}');
+  });
+  vi.stubGlobal('fetch',send);
+  await t.action(internal.jobs.dispatch,{jobId});expect(send).toHaveBeenCalledTimes(1);
+ });
+ it('serves an older learnsub to a newer client, which upgrades it as it loads',async()=>{
+  const t=convexTest(schema,modules),entryId=await t.run(ctx=>ctx.db.insert('entries',{...entryInput,formatVersion:2}));
+  expect(await t.query(api.entries.timingsUrl,{id:entryId,version:3})).toBe('https://objects/learnsubs/test.lse');
+  expect(await t.query(api.entries.timingsUrl,{id:entryId,version:1})).toBeNull();
+ });
  it('fails before contacting paid services when key protection is unavailable',async()=>{
   const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0});
   await t.run(ctx=>ctx.db.patch(jobId,{status:'queued'}));
@@ -285,4 +307,12 @@ describe('versioned generation and independent retained keys',()=>{
   expect(await t.run(ctx=>ctx.db.query('jobProtectedKeys').collect())).toEqual([]);
   await t.finishAllScheduledFunctions(vi.runAllTimers);
  });
+});
+
+describe('spoken languages', () => {
+	it('accepts every language the pipeline speaks and nothing else', async () => {
+		const t = convexTest(schema, modules);
+		for (const lang of SPOKEN) await t.mutation(api.jobs.create, { ...createInput, lang, fp: `fp-${lang}`, audioTrack: 0 });
+		await expect(t.mutation(api.jobs.create, { ...createInput, lang: 'xx' as 'ja', fp: 'fp-xx', audioTrack: 0 })).rejects.toThrow(/Validator/);
+	});
 });

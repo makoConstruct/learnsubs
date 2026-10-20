@@ -23,7 +23,7 @@ def separate(sec_dir: Path):
     sep.load_model(MODEL)
     files = sep.separate(str(sec_dir / "src_full.wav"), {"Vocals": "vocals_44k"})
     src = sec_dir / Path(files[0]).name
-    # 16 kHz mono for the CTC aligner and Whisper.
+    # 16 kHz mono for the CTC aligner and the transcriber.
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-ac", "1", "-ar", "16000", str(out)], check=True)
     return out
 

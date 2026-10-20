@@ -30,6 +30,8 @@ async function open(page: Page, path = film): Promise<void> {
 	await ready(page);
 	await expect(page.getByRole('button', { name: 'Watch together', exact: true })).toBeEnabled();
 }
+/** The viewer's learning language, as set on /you. */
+const learning = (page: Page, code: string) => page.addInitScript(c => localStorage.setItem('learning-language', c), code);
 async function seek(page: Page, time: number): Promise<void> {
 	await page.locator('video').evaluate((v: HTMLVideoElement, t) => { v.currentTime = t; }, time);
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.seeking)).toBe(false);
@@ -77,7 +79,8 @@ async function tone(page: Page, control = true): Promise<number> {
 	return frequency;
 }
 
-test('watch needs only a movie, defaults to Japanese audio and English dialogue, and navigates subtitle frames', async ({ page }, testInfo) => {
+test('watch needs only a movie, defaults to the learning language\'s audio and native-language dialogue, and navigates subtitle frames', async ({ page }, testInfo) => {
+	await learning(page, 'ja');
 	await page.emulateMedia({ colorScheme: 'dark' });
 	await open(page);
 	await expect(page.getByLabel('Audio track')).toHaveValue('2');
@@ -159,13 +162,14 @@ test('legacy learnsubs use their spoken language and allow manual audio correcti
 	const path = await download.path();
 	const exported = JSON.parse(readFileSync(path!, 'utf8'));
 	expect(exported.media).toEqual(media);
-	expect(exported).toMatchObject({ version: 2, audioTrack: 2, subtitleOffsetSeconds: 0,
-		source: { texts: timings.texts.src }, translations: { english: { texts: timings.texts.en, units: timings.units } } });
+	expect(exported).toMatchObject({ version: 3, audioTrack: 2, subtitleOffsetSeconds: 0, source: { texts: timings.texts.src },
+		translations: [{ kind: 'subtitles', language: 'en', texts: timings.texts.en, units: timings.units.map(({ en, ...u }) => ({ ...u, tr: en })) }] });
+	expect(exported.translations).toHaveLength(1);
 	// The saved portable JSON can be opened again without processing the film.
-	await page.goto(`${base()}/watch`);
-	await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
+	// Wait for the opened video's controls first: a file input replaced mid-choice would drop the learnsub.
+	await open(page);
 	await page.locator('input[type=file][accept^=".json"]').setInputFiles(path!);
-	await ready(page);
+	await expect(page.getByText(/spoken cues 1 of 1 · translation cues 1 of 1/)).toBeVisible();
 	await expect(page.getByLabel('Audio track')).toHaveValue('2');
 });
 
@@ -196,6 +200,7 @@ test('watch explains that learnsubs are optional and also accepts the learnsub b
 });
 
 test('Change video leaves a remembered plain video closed and allows a replacement', async ({ page }) => {
+	await learning(page, 'ja');
 	await page.goto(`${base()}/watch`);
 	await page.evaluate(async (bytes) => {
 		const root = await navigator.storage.getDirectory();
@@ -229,6 +234,22 @@ test('Change video leaves a remembered plain video closed and allows a replaceme
 	await expect(page.getByLabel('Audio track')).toHaveValue('2');
 });
 
+test('without a learning language the file\'s default audio plays', async ({ page }) => {
+	await open(page);
+	await expect(page.getByLabel('Audio track')).toHaveValue('1');
+	await seek(page, 3);
+	await expect(page.locator('.plain-subtitles')).toHaveText('Hello there');
+});
+
+test('a viewer whose own language is Japanese gets the Japanese dialogue track by default', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('native-language', 'ja'));
+	await open(page);
+	await seek(page, 3);
+	await expect(page.locator('.plain-subtitles')).toHaveText('こんにちは');
+	await page.getByRole('button', { name: 'Subtitles', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Subtitles', exact: true }).getByRole('radio', { name: /Japanese.*Japanese Dialogue/ })).toBeChecked();
+});
+
 test('silent files without subtitles still play, with unavailable cue controls', async ({ page }) => {
 	await open(page, silent);
 	await expect(page.getByLabel('Audio track')).toHaveCount(0);
@@ -244,6 +265,7 @@ test('silent files without subtitles still play, with unavailable cue controls',
 test('plain shared sessions use watch links and retain local subtitle choices and cached metadata after the source leaves', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const ana = await (await browser.newContext()).newPage();
+	await learning(ana, 'ja');
 	await open(ana);
 	await ana.getByRole('button', { name: 'Watch together', exact: true }).click();
 	await ana.getByLabel('Your name').fill('Ana');

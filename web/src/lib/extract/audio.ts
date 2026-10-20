@@ -1,5 +1,5 @@
 /** The spoken-language audio of the viewer's video, re-encoded in the browser to small mono Opus for upload
- * (the aligner and Whisper use 16 kHz mono, so nothing they need is lost). About 11 MB an hour. */
+ * (the aligner and the transcriber use 16 kHz mono, so nothing they need is lost). About 11 MB an hour. */
 import { ALL_FORMATS, AudioSampleSink, AudioSampleSource, BlobSource, BufferTarget, Input, OggOutputFormat, Output } from 'mediabunny';
 import { addSilence } from './silence';
 

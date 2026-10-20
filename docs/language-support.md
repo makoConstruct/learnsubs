@@ -1,0 +1,245 @@
+# Transcribing the primary languages
+
+How each of the 18 primary spoken languages (`SPOKEN` in `web/src/lib/languages.ts`) should be transcribed, timed and scored. Measured on
+2026-10-20. Data, scripts and cached API responses are in `work/langeval/` (git-ignored):
+
+- `whisper/`: transcription on FLEURS
+- `jev/`: influence scoring
+- `research.md`: alternatives, aligners, tokenizers and reading aids, with sources
+
+## Two problems found in production
+
+1. **The OpenRouter account ran nearly empty** ($9.73 of $10 used; topped up to $60 on 2026-10-20). The account
+   balance, not the key's own $50 limit, is what binds, and audio requests need at least $0.50 of it (HTTP 402
+   otherwise).
+2. **Whisper on OpenRouter mostly runs on a broken provider.**
+   - About 90% of `openai/whisper-large-v3-turbo` calls are served by DeepInfra. Its output silently drops words
+     and phrases: "boiling water for a minute is  and other several minutes", where the speaker said "is enough,
+     in others".
+   - It returns empty text for some clips, and adds made-up subtitle-credit phrases ("Altyazı M.K.", "Продолжение
+     следует…") that were never spoken.
+   - Groq serves the same model correctly. OpenRouter ignores provider routing for transcription, so this can't be
+     fixed by pinning a provider.
+   - Today's Japanese and French transcripts are affected: 11% WER as routed, against 6% when Groq serves the same
+     model.
+
+## Transcription
+
+Each model got 25 FLEURS clips per language (clean read speech, so film dialogue will score worse), sent with the
+pipeline's own request parameters. Figures are WER %, except CER % for zh and ja; lower is better.
+
+| lang | Whisper turbo, as the pipeline gets it | turbo on Groq | gpt-4o-transcribe | Scribe v2 | MAI-Transcribe-2 |
+|---|---|---|---|---|---|
+| zh | 4.4 | – | 1.8 | – | **1.1** |
+| ru | 6.1 | – | 4.6 | – | **2.2** |
+| ar | 9.9 | – | 6.4 | – | **4.7** |
+| en | 20.5 | 6.2 | 2.7 | – | **2.1** |
+| hi | 49.7 | 31.3 | 21.4 | 14.2 | **7.4** |
+| ur | 21.5 | – | 13.6 | 14.5 | **8.9** |
+| fa | 31.3 | – | 10.4 | 48.2 (7.5 without one clip of gibberish) | **7.7** |
+| es | 3.8 | – | 1.0 | – | **1.0** |
+| ko | 12.0 | – | 6.6 | – | **3.9** |
+| tr | 15.0 | 13.0 | 3.1 | – | **1.6** |
+| he | 27.5 | 27.0 | 18.5 | 12.1 | **9.0** |
+| uk | 26.9 | 10.1 | 4.5 | 3.1 | **4.3** |
+| id | 9.6 | – | 4.7 | – | **0.9** |
+| pt | 5.3 | – | 2.2 | – | **2.4** |
+| ja | 11.4 | 6.4 | 2.8 | – | **2.2** |
+| fr | 11.0 | 5.4 | 1.4 | – | **1.2** |
+| de | 5.6 | – | 3.0 | – | **1.5** |
+| sw | 42.7 | 41.2 | 14.2 | 8.5 | **9.0** |
+
+How to read the columns:
+
+- **Whisper turbo, as the pipeline gets it:** OpenRouter mixes providers, mostly DeepInfra.
+- **turbo on Groq:** the same clips, limited to the 14–21 per language that Groq happened to serve.
+- **MAI-Transcribe-2:** all 25 clips per language. No empty outputs and no invented phrases. Microsoft serves it
+  itself (Azure is its only OpenRouter provider), and our scores are no worse than Microsoft's published FLEURS
+  figures (for example 2.8% WER for French, 4.5% for Chinese), so OpenRouter isn't serving a degraded version.
+
+Timestamps matter because `transcribe.py` asks for `verbose_json` with word and segment times. Through OpenRouter:
+
+| model | timestamps through OpenRouter |
+|---|---|
+| MAI-Transcribe-2 | words and segments (tested on Hebrew) |
+| Qwen3-ASR | words and segments, but it doesn't support Hebrew, Ukrainian, Urdu or Swahili |
+| Scribe v2 | words and segments, but it answered "[müzik]" to a clear Hebrew clip in the timestamp test |
+| gpt-4o-transcribe, gpt-transcribe | text only, no timestamps |
+
+Prices per hour of audio: Whisper turbo about $0.01, MAI $0.10, Scribe v2 $0.22. A film costs at most $0.45 even
+with the dearest of these, which is small next to Jev's ~$0.5 per film.
+
+**Decision (2026-10-20): every language uses MAI-Transcribe-2** (`learnsubs/transcribe.py`).
+
+- It was the most accurate model tried in almost every language, with no empty or invented output, and it returns
+  the word and segment timestamps the pipeline uses.
+- OpenRouter can't pin a transcription request to a provider. Every routing field tried, in form data and in a JSON
+  body, was ignored, so Whisper there means mostly DeepInfra.
+- MAI gives Japanese word times per character and writes no spaces. Cue splitting therefore moves a break to a word
+  boundary from the language's tokenizer.
+- Still to do: check it on real film dialogue with `transcribe.compare()` against films that have native subtitles.
+
+Exceptions to evaluate:
+
+- **Hebrew:** compare MAI with `ivrit-ai/whisper-large-v3-turbo` on Modal, and with Scribe v2 (12.1% WER).
+- **Arabic:** films are mostly in dialect, which FLEURS doesn't cover. Cohere Transcribe Arabic (open, can run on
+  Modal) leads the dialect leaderboard at 25.9% WER against Whisper's 36.9%.
+- **Urdu:** MAI writes the Arabic forms of ي and ك. Normalize them to the Urdu letters.
+
+## Transcription beyond FLEURS (2026-10-20)
+
+FLEURS is clean read speech, and the models may have been tuned on it, so two independent checks followed.
+
+**Real film audio:** `work/langeval/film/`, Evangelion 3.33 only. The reference is its Japanese subtitle track
+for deaf and hard-of-hearing viewers, which follows the speech almost word for word. Twelve stretches of 2–3
+minutes, each sent whole, in pieces of up to 25 s cut at quiet points. Character error:
+
+| | CER | ignoring kanji/kana spelling |
+|---|---|---|
+| MAI-Transcribe-2 | **11.3%** | **6.1%** |
+| Scribe v2 | 14.8% | 10.3% |
+| Qwen3-ASR | 21.8% | 13.4% |
+| Whisper turbo, as routed | 35.3% | 25.2% |
+| gpt-4o-transcribe | 44.2% | 41.9% |
+
+- Whisper put "ご視聴ありがとうございました" over music 38 times.
+- gpt-4o-transcribe drops whole lines.
+- The pipeline's speech detection (Silero) misses speech under music: in the loudest stretch it found 15% of the
+  subtitled speech. With the pipeline's own chunking, MAI's CER is 28.6%. See "Next" below.
+
+**Unscripted speech in every language:** `work/langeval/spontaneous/`. About 20 clips per language, from podcasts,
+TV, films and parliament (WenetSpeech, Casablanca dialect TV, Filimo Persian films, mTEDx, KsponSpeech, KAN and
+others). Ukrainian and Indonesian had only read speech (Common Voice). Differences under 2–3 points are noise.
+
+- MAI is first or tied in about 12 of 18 languages, and clearly best in dialectal Arabic (CER 12.6 against 15.3 for
+  Scribe and 30.7 for Whisper) and Hindi (WER 9.9 against 16.9).
+- Its error is 2–5 times its FLEURS figure.
+- **Persian is the exception.** On Filimo film dialogue, Scribe v2 scores WER 38 / CER 19 against MAI's 57 / 27.
+  When Persian becomes a spoken language, use Scribe for it, and strip Scribe's audio-event tags ("[music]",
+  "[outro jingle]").
+- Swahili leans to Scribe too (WER 14.6 against 19.2), but within noise of MAI on FLEURS. Re-check on real films.
+- gpt-4o-transcribe deletes 18–59% of conversational audio in every language. It isn't a candidate anywhere.
+
+**Speech detection replaced (2026-10-20).** Silero VAD is gone. Everything louder than -60 dBFS is sent to the
+transcriber (`transcribe.detect_sound`), and only segments over silence are dropped. On the Evangelion windows that
+sends 98% of the audio, every subtitled line falls inside a chunk, and none of MAI's segments are rejected. Cost:
+about $0.06 more per 90-minute film.
+
+## Influence (Jev)
+
+**Jev is good in every language, so no alternative is needed.**
+
+- **Test sets:** 14 subtitle-like pairs per language, the same English meanings in each. 11 are taken from Tatoeba
+  where it had them; the 3 idiomatic, non-literal ones were written for this.
+- **Answer key:** written by the evaluating agent. Its Japanese key gives Jev 92.6%, close to Jev's 93% on the human
+  Japanese gold, so the key looks comparable to a human one.
+
+Top-1 is how often the source word Jev scores highest for an English word is the right one:
+
+| lang | top-1 | lang | top-1 | lang | top-1 |
+|---|---|---|---|---|---|
+| zh | 98.9 | ko | 96.2 | id | **1.1** |
+| ru | 97.8 | tr | 95.8 | pt | **2.2** |
+| ar | 95.1 | he | 99.0 | ja | **4.7** |
+| en→es | 98.8 | uk | 98.9 | fr | 99.0 |
+| hi | 100 | ur | 100 | de | **7.4** |
+| fa | 100 | es | 97.1 | sw | **7.7** |
+
+- Clitics (ar, he, fa), agglutination (tr, ko, sw) and German compounds were scored right almost every time.
+- The usual miss is two English words, such as both "I"s in "I swear I'll kill you", given to the one explicit
+  pronoun rather than to the verb that carries the person. It looks fine on screen.
+- Chinese needs real word segmentation (jieba). One word per character gives the same top-1 but blurrier scores
+  (Pearson correlation with the key 0.92 → 0.82), and a mix-up between 车 in 火车站 and 车钥匙.
+- The run cost $0.15.
+
+## What was built (2026-10-20)
+
+All 18 languages are spoken languages (`learnsubs/langs/<code>.py`, `SPOKEN` in `web/src/lib/languages.ts`).
+
+- **Spaced languages** share `langs/spaced.py` (`spaced.make`). Its tokenizer keeps combining marks (Hindi vowel
+  signs, harakat). Turkish ı is read as i. Numbers are spelled out with num2words, or with our own Swahili speller;
+  Hindi and Urdu numbers are left to interpolation.
+- **Aligner input:** non-Latin scripts go through uroman; Chinese goes through toneless pinyin (jieba words, cn2an
+  for digits).
+- **Reading aids** (`learnsubs/readings.py`): DeepSeek V4 Flash writes vowel marks, stress marks and romanizations
+  per word before alignment. The cost is about $0.001 per 12 lines, so a few cents a film. A rewritten word must be
+  the same word once its marks are removed, and a romanization must be Latin letters; anything else is dropped.
+  The aligner doesn't use them; see below.
+
+| lang | reading aids shown |
+|---|---|
+| ja | furigana over the word, romaji line |
+| zh | pinyin over the word (pypinyin) |
+| ko, hi | romanization line (uroman for ko, the LLM for hi) |
+| ru, uk | stress marks in the word |
+| ar, fa, he | vowel marks in the word, transliteration line |
+| ur | Roman Urdu line |
+
+- **Transcription:** Persian uses Scribe v2 (`Lang.transcriber`), and its "[music]" tags are removed. Urdu's Arabic
+  letter forms are normalized.
+- **Right to left:** ar, fa, ur and he, for both spoken and translation lines, on screen and in `.ass` files
+  (Encoding -1, so libass takes the direction from the text).
+- **Quality caveat:** in samples the LLM's Persian vowelling made mistakes (شد as "shad" instead of "shod").
+  Measuring the vowelling against vowelled reference texts is still to do.
+
+## Alignment in every language (2026-10-20)
+
+`work/langeval/align/`: 8 FLEURS clips per language. Our aligner's word starts were compared with MAI's word
+times.
+
+- **Every language aligns as well as ja and fr:** median error 17–33 ms, and 95–100% of words within 100 ms. No
+  word was left unaligned. This is clean read speech, so films will be harder.
+- **The LLM's vowels and romanizations don't help the aligner.** Plain uroman of the unvowelled text did as well
+  or better in ar, he, fa and ur. With the vowelled form, uroman adds case endings that speakers don't say, and the
+  romanizations sometimes give a different word. The aligner therefore always reads the tokenizer's romanization;
+  readings are only for learners.
+- **MAI's times were 80 ms late:** `transcribe_clip` sent MP3, whose encoder delay MAI doesn't skip. It now sends
+  WAV. Checked against WAV references, the agreement is 26–29 ms, with 98–99% of words within 100 ms.
+- **Japanese numbers are read wrongly** for the aligner: 1分間 becomes "ichi bunken" and 2つ "ni tsu". This
+  predates this work and is harmless here, but should be fixed.
+- **Alignment scores can't be compared across languages:** ja averages 0.64 and fr 0.94 with equally good timing.
+  The 0.15 cutoff for realigning on separated vocals (`LOW_CONF`) may need setting per script.
+
+## Bugs that blocked new spoken languages (fixed)
+
+- **Indic and Arabic words lose their endings:** `langs/spaced.tokenize` strips with `[^\w]`, which cuts off
+  trailing vowel signs (Hindi पता → पत). Final Arabic vowel marks go the same way. This cost Hindi 5.5 points of
+  top-1. `text._core` already keeps these marks.
+- **Turkish ı is dropped:** `langs/spaced.romanize` removes it, so "Anlamıyorum" becomes `anlamyorum`.
+- **Non-Latin scripts can't be aligned:** `spaced.romanize` keeps only a–z, so the aligner gets empty input.
+  Use uroman, the romanizer the MMS aligner was trained on. It works for ru, uk, hi, ko and zh (via pinyin).
+- **Unwritten vowels:** Arabic, Persian, Urdu and Hebrew text needs its vowels written in before alignment, or
+  uroman gives only consonants. Tools:
+  - Hebrew: Phonikud
+  - Persian: Homo-GE2PE
+  - Arabic: CATT or Sadeed, or the LLM
+  - Urdu: the LLM writing Roman Urdu
+- **Numbers aren't spelled out:** `num2words` lacks Hindi, Urdu, Swahili and Chinese (use `cn2an` for Chinese).
+
+## Per language
+
+Effort: S small, M medium, L large.
+
+| lang | transcribe | align input | tokenize | reading aids | effort |
+|---|---|---|---|---|---|
+| zh | MAI (or Qwen3-ASR) | pinyin (pypinyin), cn2an numbers | jieba | pinyin with tones | M |
+| ru | MAI | uroman | spaces | stress marks (RUAccent) | S |
+| ar | MAI; evaluate Cohere Transcribe Arabic for dialect | vowelled text → uroman | spaces, clitics kept | vowel marks + transliteration | L |
+| en | MAI | as French | spaces | – | S |
+| hi | MAI | uroman, keep vowel signs | spaces, keep vowel signs | romanization | M |
+| ur | MAI, normalize ي/ك | LLM Roman Urdu | spaces, ZWNJ-aware | Roman Urdu; Nastaliq font | L |
+| fa | MAI | Homo-GE2PE (with the unwritten "-e" link) | spaces, ZWNJ | Finglish | M–L |
+| es, pt, de, id | MAI | as French | spaces | – | S |
+| ko | MAI (or Qwen3-ASR) | uroman (or pronunciation-based) | spaces (eojeol) | romanization (optional) | M |
+| tr | MAI | spaces, keep ı | spaces, Turkish casing | – | S |
+| he | MAI or ivrit-ai / Scribe (evaluate) | Phonikud | spaces, prefixes kept | vowel points + transliteration | M |
+| uk | MAI | uroman | spaces, keep the apostrophe | stress marks | S |
+| sw | MAI | spaces (already a–z), custom number speller | spaces | – | S |
+
+Shared work first (about M in total):
+
+- uroman in the aligner
+- a general tokenizer for spaced languages that keeps vowel signs
+- a per-language transcriber setting
+- generic reading-aid fields, beyond today's `kana`/`romaji`
+- right-to-left lines in the player, for ar, fa, ur and he

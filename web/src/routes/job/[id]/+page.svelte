@@ -12,7 +12,9 @@
 	import { DEFAULT_THEME } from '#lib/render/learnsub.ts';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
 	import { hasTexts, withTexts, rebuild, type Timings } from '#lib/render/timings.ts';
-	import { CURRENT_VERSION, defaultTranslation, upgradeTimings, type TranslationKind } from '#lib/learnsub/versions.ts';
+	import { CURRENT_VERSION, defaultTranslation, translationLabel, upgradeTimings } from '#lib/learnsub/versions.ts';
+	import { readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
+	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { loadLearnsub, seal } from '#lib/sealed.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { parseSubtitles } from '#lib/subs/parse.ts';
@@ -58,7 +60,7 @@
 
 	// The learnsub itself, made here as soon as the job is done. Its entry is sealed with the video's key, which this
 	// browser kept when the job started, or which is made again from the video. Jobs from before sealing whose text
-	// was generated have unsealed timings and our transcript instead, plus the viewer's English subtitles (kept here,
+	// was generated have unsealed timings and our transcript instead, plus the viewer's translation subtitles (kept here,
 	// or read again from the video): once all of it is here, it's sealed into an entry (see archiving below).
 	const client = useConvexClient();
 	let timings = $state<Timings | null>(null);
@@ -107,14 +109,19 @@
 		if (!fp || subs.length) return;
 		recallSubs(fp).then((kept) => kept?.length && !subs.length && (subs = kept));
 	});
-	let selection = $state<TranslationKind>('english');
-	$effect(() => { if (timings) selection = defaultTranslation(timings); });
-	const exportSelection = $derived(timings && !timings.translations[selection] ? defaultTranslation(timings) : selection);
+	let selection = $state(0);
+	$effect(() => { if (timings) selection = defaultTranslation(timings, nativeLanguage.code); });
+	const exportSelection = $derived(timings && !timings.translations[selection] ? defaultTranslation(timings, nativeLanguage.code) : selection);
+	// Reading aids are offered for the language the viewer is learning (set on /you).
+	const readingAids = $derived(!!timings && timings.lang === learningLanguage.code && !!aidsOf(timings.lang));
 	const built = $derived(
-		timings ? learnsubAss(timings, [...subs, ...transcript], { ...DEFAULT_THEME, show_furigana: readings.furigana, show_romaji: readings.romaji }, exportSelection) : null
+		timings ? learnsubAss(timings, [...subs, ...transcript], { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readings : null) }, exportSelection) : null
 	);
-	const hasReadings = $derived(!!timings?.translations[exportSelection]?.units.some((u) => u.read));
-	const ready = $derived(built && built.match.src.found > 0 && built.match.en.found > 0 ? built : null);
+	const hasReadings = $derived.by(() => {
+		const read = timings?.translations[exportSelection]?.units.flatMap((u) => u.read ?? []) ?? [];
+		return { above: read.some((r) => r?.[0]), line: read.some((r) => r?.[1]) };
+	});
+	const ready = $derived(built && built.match.src.found > 0 && built.match.tr.found > 0 ? built : null);
 	const archiveTimings = $derived(timings && withTexts(timings, [...subs, ...transcript].map(s => s.cues)));
 	const missingTexts = $derived(!!archiveTimings && !hasTexts(archiveTimings));
 
@@ -164,16 +171,17 @@
 		(async () => {
 			try {
 				const { learnsub } = rebuild(complete);
-				const translation = complete.translations[defaultTranslation(complete)]!;
+				const translation = complete.translations[0];
 				const { url } = await client.mutation(api.jobs.archiveUploadUrl, { jobId });
 				const res = await fetch(url, { method: 'PUT', body: await seal(complete, k) });
 				if (!res.ok) throw new Error(`upload failed: ${res.status}`);
 				await client.action(api.jobs.archiveProtected, {
-					jobId, key: k,
+					jobId, key: k, formatVersion: complete.version,
 					entry: {
 						edition: j!.fileName,
 						srcCues: complete.source.cues.length,
 						enCues: translation.cues.length,
+						translations: complete.translations.map(t => ({ kind: t.kind, language: t.language, cues: t.cues.length })),
 						words: learnsub.units.reduce((a, u) => a + u.src_words.length, 0),
 						units: translation.units.length
 					}
@@ -220,10 +228,10 @@
 		<div class="actions">
 			<a class="btn" href={entry.data ? `/watch?entry=${entry.data.no}` : `/watch?job=${jobId}`}>Watch it <span class="arr">→</span></a>
 			<DownloadMenu subtitles={ready ? saveLearnsub : undefined} backup={timings ? saveTimings : undefined}
-				showReadings={timings?.lang === 'ja'} missingReadings={!hasReadings}>
+				readingsLang={readingAids ? timings!.lang : ''} {hasReadings}>
 				{#snippet exportOptions()}
-					{#if timings?.translations.english && timings.translations.gloss}
-						<label>Translation <select bind:value={selection}><option value="english">English</option><option value="gloss">Gloss</option></select></label>
+					{#if timings && timings.translations.length > 1}
+						<label>Translation <select bind:value={selection}>{#each timings.translations as t, i (i)}<option value={i}>{translationLabel(t)}</option>{/each}</select></label>
 					{/if}
 				{/snippet}
 			</DownloadMenu>
@@ -241,7 +249,7 @@
 			<section class="measure" style="margin-top:20px">
 				<DropZone accept="video/*,.mkv,.mp4,.webm,.srt,.ass,.ssa,.vtt" multiple onfiles={chooseFiles}>
 					<b>Choose the video, or its subtitle files</b>
-					<span>{j.fileName}{transcript.length ? ', or its English subtitles' : ', or its subtitles in both languages'}</span>
+					<span>{j.fileName}{transcript.length ? ', or its translation subtitles' : ', or its subtitles in both languages'}</span>
 				</DropZone>
 			</section>
 		{/if}
@@ -266,7 +274,7 @@
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable output needs keyboard focus.) -->
 			<div class="cli" bind:this={logElement} tabindex="0" role="region" aria-label="Creation log">
 				{#each log.data ?? [] as l (l._id)}
-					<div class="ln {l.kind}"><span class="t">{stamp(l.t)}</span><span class="x">{l.text}</span></div>
+					<div class="ln {l.kind}"><span class="t">{stamp(l.t)}</span><span class="x" dir="auto">{l.text}</span></div>
 				{/each}
 			</div></div>
 		</div>

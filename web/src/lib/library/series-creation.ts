@@ -1,4 +1,5 @@
 /** The series is already chosen; filenames supply numbering, never a replacement identity. */
+import { SPOKEN, isSpoken, languageList, normalizeLanguage } from '../languages';
 export interface SeriesForCreation {
  seasons: { seasonNumber: number; episodes: { entries: { minutes: number }[] }[] }[];
 }
@@ -32,7 +33,7 @@ export function prepareSeriesFile(series: SeriesForCreation, file: FileEvidence)
   const referenceSeasons = series.seasons.filter(s => seasonNumber === 0 ? s.seasonNumber === 0 : seasonNumber === undefined ? s.seasonNumber > 0 : s.seasonNumber === seasonNumber);
   const runtimes = referenceSeasons.flatMap(s => s.episodes.flatMap(e => e.entries.map(e => e.minutes * 60))).filter(n => Number.isFinite(n) && n > 0);
   if (runtimes.length && !runtimes.some(n => Math.abs(n - file.durationSeconds!) <= Math.max(300, n * .25))) warnings.push('The video runtime differs substantially from the available episodes in this season. Check that this is the intended episode.');
-  if (!file.audio.some(t => ['ja', 'jpn', 'fr', 'fra', 'fre'].includes(t.language.toLowerCase().split('-')[0]))) warnings.push('Japanese or French audio could not be identified from the tracks. Check the spoken language and audio selection.');
+  if (!file.audio.some(t => isSpoken(normalizeLanguage(t.language)))) warnings.push(`No audio track says it is in ${languageList(SPOKEN, 'disjunction')}. Check the spoken language and audio selection.`);
  }
  return { seasonNumber, episodeNumber: parsed.episodeNumber, warnings, blocking };
 }

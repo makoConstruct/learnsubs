@@ -34,6 +34,7 @@
 			<nav class="site-nav" aria-label="Site">
 				<a href="/listings" aria-current={here('/listings')}>Listings</a>
 				<a href="/watch" aria-current={here('/watch')}>Player</a>
+				<a href="/you" aria-current={here('/you')}>You</a>
 				<a class="btn small" href="/get" aria-current={here('/get')}>Get a learnsub <span class="arr">→</span></a>
 			</nav>
 		</div>

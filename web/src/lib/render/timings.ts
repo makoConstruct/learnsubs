@@ -3,10 +3,10 @@
  * doesn't, and `rebuild` puts the text back from the viewer's own subtitle files. */
 import { crc32, type SubCue } from '../subs/parse';
 import type { Learnsub, Word } from './learnsub';
-import { defaultTranslation, validateTimings, type Timings, type CueTrack, type TranslationKind } from '../learnsub/versions';
+import { defaultTranslation, validateTimings, type Timings, type CueTrack } from '../learnsub/versions';
 export type { Timings } from '../learnsub/versions';
 
-type Side = 'src' | 'en';
+type Side = 'src' | 'tr'; // the spoken language and the translation
 type Runs = number[]; // [a, b, a2, b2, ...]: spans of the cue's canonical text
 
 export interface TrackMatch {
@@ -44,10 +44,10 @@ const word = (text: string | null, runs: Runs): Word => {
 
 /** Rebuilds the learnsub, from its own text or else from subtitle files. These can come in any order (several
  * tracks of a video, say): each track of the learnsub takes whichever file matches it best. */
-function rebuildTranslation(t: Timings, subs: SubCue[][], selection: TranslationKind) {
+function rebuildTranslation(t: Timings, subs: SubCue[][], selection: number) {
 	const translation = t.translations[selection];
-	if (!translation) throw new Error(`This learnsub has no ${selection} translation.`);
-	const tracks = { src: t.source, en: translation };
+	if (!translation) throw new Error('This learnsub has no such translation.');
+	const tracks = { src: t.source, tr: translation };
 	const best = (side: Side) => {
 		let top: (string | null)[] = tracks[side].cues.map(() => null);
 		for (const s of subs) {
@@ -56,15 +56,15 @@ function rebuildTranslation(t: Timings, subs: SubCue[][], selection: Translation
 		}
 		return tracks[side].texts?.map((text, i) => text ?? top[i]) ?? top;
 	};
-	const texts = { src: best('src'), en: best('en') };
+	const texts = { src: best('src'), tr: best('tr') };
 	const units = translation.units.map((u, id) => {
 		const src = u.src.map(([cue, runs, start, end], j): Word => {
 			const r = u.read?.[j];
 			return { ...word(texts.src[cue], runs), start, end, ...(r && { kana: r[0], romaji: r[1] }) };
 		});
-		const en = u.en.map(([cue, runs], i) => {
+		const en = u.tr.map(([cue, runs], i) => {
 			// A word starts a line when it starts its cue, or the cue's text breaks the line since the previous word.
-			const text = texts.en[cue], prev = u.en[i - 1]?.[0] === cue ? u.en[i - 1][1] : null;
+			const text = texts.tr[cue], prev = u.tr[i - 1]?.[0] === cue ? u.tr[i - 1][1] : null;
 			const br = !prev || (!!text && !!prev.length && !!runs.length && [...text].slice(prev.at(-1), runs[0]).includes('\n'));
 			return { ...word(text, runs), ...(br && { br }) };
 		});
@@ -78,16 +78,16 @@ function rebuildTranslation(t: Timings, subs: SubCue[][], selection: Translation
 		found: texts[side].filter((x) => x !== null).length,
 		total: tracks[side].cues.length
 	});
-	return { units, match: { src: stat('src'), en: stat('en') }, texts };
+	return { units, match: { src: stat('src'), tr: stat('tr') }, texts };
 }
 
 /** All callers normalize at the load boundary; rendering sees only the current format. */
-export function rebuild(t: Timings, subs: SubCue[][] = [], selection = defaultTranslation(t)):
+export function rebuild(t: Timings, subs: SubCue[][] = [], selection = defaultTranslation(t, 'en')):
 	{ learnsub: Learnsub; match: Record<Side, TrackMatch>; texts: Record<Side, (string | null)[]> } {
 	const selected = rebuildTranslation(t, subs, selection);
-	const translations = Object.fromEntries((Object.keys(t.translations) as TranslationKind[]).map(kind =>
-		[kind, kind === selection ? selected.units : rebuildTranslation(t, subs, kind).units]));
-	return { learnsub: { version: 2, units: selected.units, translations,
+	const translations = t.translations.map(({ kind, language }, i) =>
+		({ kind, language, units: i === selection ? selected.units : rebuildTranslation(t, subs, i).units }));
+	return { learnsub: { version: 3, units: selected.units, translations,
 		...(t.audioTrack !== undefined && { audioTrack: t.audioTrack }),
 		...(t.subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds: t.subtitleOffsetSeconds }) },
 		match: selected.match, texts: selected.texts };
@@ -95,17 +95,17 @@ export function rebuild(t: Timings, subs: SubCue[][] = [], selection = defaultTr
 
 export function hasTexts(t: Timings): boolean {
 	return !!t.source.texts && t.source.texts.every(text => text !== null)
-		&& Object.values(t.translations).every(track => !!track.texts && track.texts.every(text => text !== null));
+		&& t.translations.every(track => !!track.texts && track.texts.every(text => text !== null));
 }
 
 /** Fill missing legacy text for every translation, retaining already embedded text. */
 export function withTexts(t: Timings, subs: SubCue[][] = []): Timings {
 	// Inputs can be Svelte proxies; copy only the records whose text fields we fill.
-	const result: Timings = { ...t, source: { ...t.source }, translations: { ...t.translations } };
-	for (const kind of Object.keys(t.translations) as TranslationKind[]) {
-		const { texts } = rebuildTranslation(t, subs, kind);
+	const result: Timings = { ...t, source: { ...t.source }, translations: [...t.translations] };
+	t.translations.forEach((translation, i) => {
+		const { texts } = rebuildTranslation(t, subs, i);
 		result.source.texts = texts.src;
-		result.translations[kind] = { ...t.translations[kind]!, texts: texts.en };
-	}
+		result.translations[i] = { ...translation, texts: texts.tr };
+	});
 	return result;
 }

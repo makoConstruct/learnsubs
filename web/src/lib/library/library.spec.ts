@@ -5,6 +5,13 @@ describe('library navigation', () => {
 	it('reads supported filters and ignores retired metadata filters from a restored URL', () => {
 		expect(browseArgs(new URLSearchParams('q=Moon&kind=movie&lang=fr&genre=Drama&country=FR&year=2009&decade=2000&after=one&after=two'))).toEqual({ q: 'Moon', kind: 'movie', lang: 'fr', cursor: 'two', limit: 24 });
 	});
+	it("defaults the language to the one the viewer is learning, unless the URL says otherwise", () => {
+		expect(browseArgs(new URLSearchParams(''), 'ja')).toEqual({ lang: 'ja', limit: 24 });
+		expect(browseArgs(new URLSearchParams('lang=all'), 'ja')).toEqual({ limit: 24 });
+		expect(browseArgs(new URLSearchParams('lang=fr'), 'ja')).toEqual({ lang: 'fr', limit: 24 });
+		expect(browseArgs(new URLSearchParams(''), 'ko')).toEqual({ lang: 'ko', limit: 24 });
+		expect(browseArgs(new URLSearchParams(''), 'it')).toEqual({ limit: 24 });
+	});
 	it('rejects invalid URL values before they reach Convex', () => {
 		expect(browseArgs(new URLSearchParams('kind=bogus&lang=xx&year=no&decade=2001&q=%20'))).toEqual({ limit: 24 });
 	});

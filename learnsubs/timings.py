@@ -1,13 +1,19 @@
-"""Current learnsub data: shared source cues and independent English/gloss translations.
+"""Current learnsub data (version 3): shared source cues and independent translations, each a supplied
+subtitle track or our gloss, in any language.
 
 Word references retain cue indices and Unicode character spans; every translation owns
 its paired units and influence matrices. Sealed archive exports embed subtitle text.
-The browser/admin migration registry retains older file contracts permanently.
+The browser/admin migration registry retains older file contracts permanently; the pipeline
+still writes them for older clients (to_v2, legacy_v1).
 """
+import math
 import re
 import zlib
 
-from .text import _STRIP, canon, clean_en, load_cues
+from .text import _STRIP, canon, clean_tr, load_cues
+
+KINDS = ("subtitles", "gloss")  # in the order translations are listed
+LANGUAGE = re.compile(r"[a-z]{2,3}")  # or "und"
 
 def crc(text: str) -> str:
     return f"{zlib.crc32(text.encode()):08x}"
@@ -43,12 +49,14 @@ def rebuild(text: str, runs) -> str:
     return "".join(text[a:b] for a, b in zip(runs[::2], runs[1::2])).replace("\n", " ")
 
 
-def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = None, translation="english"):
-    """The timings file for a section's units (units_merged.json) and influences, with the cues' text for the
-    archive's sealed copy."""
-    if translation not in ("english", "gloss"):
-        raise ValueError(f"Unknown translation: {translation}")
-    cues = {"src": load_cues(d / "src.srt", lang.clean), "en": load_cues(d / "en.srt", clean_en)}
+def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = None, kind="subtitles",
+           language="en"):
+    """The timings file (v3) for a section's units (units_merged.json) and influences, with the cues' text for
+    the archive's sealed copy. Its one translation is en.srt, of `kind` ("subtitles": supplied; "gloss": ours)
+    in `language`."""
+    if kind not in KINDS:
+        raise ValueError(f"Unknown translation kind: {kind}")
+    cues = {"src": load_cues(d / "src.srt", lang.clean), "en": load_cues(d / "en.srt", clean_tr)}
     texts = {side: [canon(c.raw) for c in cs] for side, cs in cues.items()}
     cursor: dict = {}  # (side, cue) -> position of the previous word's end
     misses = []
@@ -67,34 +75,29 @@ def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = N
             "start": round(u["start"], 3), "end": round(u["end"], 3),
             "src": [ref("src", w) + [w["start"] and round(w["start"], 3), w["end"] and round(w["end"], 3)]
                     for w in u["src_words"]],
-            "en": [ref("en", w) for w in u["en_words"]],
+            "tr": [ref("en", w) for w in u["en_words"]],
             "influence": infl.get(str(u["id"])),
         })
-        if with_text and any(w.get("kana") for w in u["src_words"]):
+        if with_text and any(w.get("kana") or w.get("romaji") for w in u["src_words"]):
             out_units[-1]["read"] = [[w.get("kana", ""), w.get("romaji", "")] for w in u["src_words"]]
     tracks = {side: {"cues": [[c.start, c.end, crc(t)] for c, t in zip(cs, texts[side])]} for side, cs in cues.items()}
     if with_text:
         for side in tracks:
             tracks[side]["texts"] = texts[side]
-    out = {"format": "learnsub-timings", "version": 2, "lang": lang.code,
-           "source": tracks["src"], "translations": {translation: {
-               **tracks["en"], "units": out_units,
-               "provenance": "generated" if translation == "gloss" else "provided",
-           }}}
+    out = {"format": "learnsub-timings", "version": 3, "lang": lang.code}
     if audio_track is not None:
         out["audioTrack"] = audio_track
-    validate_v2(out)
+    out["source"] = tracks["src"]
+    out["translations"] = [{
+        "kind": kind, "language": language, **tracks["en"],
+        "provenance": "generated" if kind == "gloss" else "provided", "units": out_units,
+    }]
+    validate_v3(out)
     return out, misses
 
 
-def validate_v2(data):
-    """Validate the current output before publishing; keep parity with the TS v2 contract.
-
-    Cue spans count Unicode codepoints (Python string indexing), not UTF-16 units.
-    Empty spans and missing embedded text remain valid for legacy reconstruction.
-    """
-    import math
-
+def _checks():
+    """The checks v2 and v3 share."""
     def require(ok, label):
         if not ok:
             raise ValueError(f"Invalid learnsub: {label}")
@@ -133,23 +136,25 @@ def validate_v2(data):
                         and (a is None or b is None or a <= b), "word timing")
         return len(words)
 
-    require(isinstance(data, dict) and data.get("version") == 2, "version")
-    require(data.get("format") == "learnsub-timings" and isinstance(data.get("lang"), str) and data["lang"], "format or language")
-    if "audioTrack" in data:
-        require(integer(data["audioTrack"]), "audio track")
-    if "subtitleOffsetSeconds" in data:
-        require(finite(data["subtitleOffsetSeconds"]), "timing correction")
-    track(data.get("source"))
-    require(isinstance(data.get("translations"), dict) and data["translations"], "missing translation")
-    for kind, translation in data["translations"].items():
-        require(kind in ("english", "gloss"), "translation kind")
-        track(translation)
-        require(translation.get("provenance") in ("provided", "generated", "unknown"), "translation provenance")
-        require(isinstance(translation.get("units"), list), "units")
-        for unit in translation["units"]:
+    def header(data, version):
+        require(isinstance(data, dict) and data.get("version") == version, "version")
+        require(data.get("format") == "learnsub-timings" and isinstance(data.get("lang"), str) and data["lang"],
+                "format or language")
+        if "audioTrack" in data:
+            require(integer(data["audioTrack"]), "audio track")
+        if "subtitleOffsetSeconds" in data:
+            require(finite(data["subtitleOffsetSeconds"]), "timing correction")
+        track(data.get("source"))
+
+    def translation(data, value, side):
+        """A translation's track, provenance and units; `side` is its units' word list key ("en" v2, "tr" v3)."""
+        track(value)
+        require(value.get("provenance") in ("provided", "generated", "unknown"), "translation provenance")
+        require(isinstance(value.get("units"), list), "units")
+        for unit in value["units"]:
             require(isinstance(unit, dict) and finite(unit.get("start")) and finite(unit.get("end"))
                     and unit["start"] <= unit["end"], "unit timing")
-            ns, ne = refs(unit.get("src"), data["source"], True), refs(unit.get("en"), translation, False)
+            ns, ne = refs(unit.get("src"), data["source"], True), refs(unit.get(side), value, False)
             require("influence" in unit, "missing influence")
             matrix = unit["influence"]
             require(matrix is None or isinstance(matrix, list) and len(matrix) == ne and all(
@@ -160,13 +165,71 @@ def validate_v2(data):
                     isinstance(reading, list) and len(reading) == 2 and all(isinstance(v, str) for v in reading)
                     for reading in unit["read"]), "readings alignment")
 
+    return require, header, translation
+
+
+def validate_v3(data):
+    """Validate the current output before publishing; keep parity with the TS v3 contract.
+
+    Cue spans count Unicode codepoints (Python string indexing), not UTF-16 units.
+    Empty spans and missing embedded text remain valid for legacy reconstruction.
+    translations: a non-empty list, (kind, language) pairs unique, every subtitles before any gloss.
+    """
+    require, header, translation = _checks()
+    header(data, 3)
+    translations = data.get("translations")
+    require(isinstance(translations, list) and translations, "missing translation")
+    seen = set()
+    for value in translations:
+        require(isinstance(value, dict), "translation")
+        kind, language = value.get("kind"), value.get("language")
+        require(kind in KINDS, "translation kind")
+        require(isinstance(language, str) and (language == "und" or LANGUAGE.fullmatch(language)),
+                "translation language")
+        require((kind, language) not in seen, "duplicate translation")
+        seen.add((kind, language))
+        translation(data, value, "tr")
+    order = [KINDS.index(value["kind"]) for value in translations]
+    require(order == sorted(order), "translation order")
+
+
+def validate_v2(data):
+    """Validate a v2 file (the format older clients read); keep parity with the TS v2 contract."""
+    require, header, translation = _checks()
+    header(data, 2)
+    require(isinstance(data.get("translations"), dict) and data["translations"], "missing translation")
+    for kind, value in data["translations"].items():
+        require(kind in ("english", "gloss"), "translation kind")
+        translation(data, value, "en")
+
+
+def to_v2(data):
+    """v3 -> v2, for clients that read v2: its English translations, subtitles as "english" and the gloss as
+    "gloss", units' "tr" as "en". Other languages have no place in v2."""
+    validate_v3(data)
+    out = {key: value for key, value in data.items() if key != "translations"}
+    out["version"] = 2
+    out["translations"] = {}
+    for value in data["translations"]:
+        if value["language"] != "en":
+            continue
+        units = [{("en" if key == "tr" else key): v for key, v in unit.items()} for unit in value["units"]]
+        out["translations"]["english" if value["kind"] == "subtitles" else "gloss"] = {
+            key: v for key, v in {**value, "units": units}.items() if key not in ("kind", "language")}
+    if not out["translations"]:
+        raise ValueError("Invalid learnsub: no English translation for a v2 file")
+    validate_v2(out)
+    return out
+
 
 def legacy_v1(data):
     """Writer adapter for jobs dispatched by the old frontend during staged rollout.
 
-    Processing stays on v2. This adapter is only for publishing the older client's
+    Processing stays on v3 (or takes v2). This adapter is only for publishing the older client's
     single translation contract while an updated pipeline precedes the new frontend.
     """
+    if isinstance(data, dict) and data.get("version") == 3:
+        data = to_v2(data)
     validate_v2(data)
     translation = data["translations"].get("english") or data["translations"]["gloss"]
     tracks = {"src": data["source"], "en": translation}

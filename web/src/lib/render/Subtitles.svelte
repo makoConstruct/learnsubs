@@ -1,16 +1,20 @@
 <script lang="ts">
 	// Draws the blocks on screen at `time`, in render.py's 1280x720 script units. `unit` is the CSS length of one
 	// script pixel: by default 1/720 of the container's height, so the layer must be a size container.
-	import { romajiText, visible, type Block } from './plan';
+	import { inlineText, romajiText, visible, type Block } from './plan';
 	import { rubySegments } from './furigana';
+	import { langFont, langWordGap } from './ass';
+	import { textDir } from '../languages';
 	import type { Theme, Word } from './learnsub';
 
 	let {
 		blocks,
 		time,
 		theme,
-		unit = 'calc(100cqh / 720)'
-	}: { blocks: Block[]; time: number; theme: Theme; unit?: string } = $props();
+		unit = 'calc(100cqh / 720)',
+		lang = '',
+		trLang = ''
+	}: { blocks: Block[]; time: number; theme: Theme; unit?: string; lang?: string; trLang?: string } = $props();
 
 	// ASS font sizes cover ascender + descender; CSS sizes cover the em box. 1/1.448 for Noto Sans CJK.
 	const ASS_EM = 0.69;
@@ -19,8 +23,12 @@
 	let idle = $derived(rgb(theme.idle_color)), active = $derived(rgb(theme.active_color)), oc = $derived(rgb(theme.outline_color));
 	let shown = $derived(visible(blocks, time));
 	let wordGap = $derived(
-		theme.src_word_gap ?? (blocks.some((b) => /[぀-ヿ一-鿿]/.test(b.unit.src_words[0]?.surface ?? '')) ? ' ' : ' ')
+		theme.src_word_gap ?? (lang ? langWordGap(lang) : blocks.some((b) => /[぀-ヿ一-鿿]/.test(b.unit.src_words[0]?.surface ?? '')) ? ' ' : ' ')
 	);
+	/** Each side's lines in its own language and direction, in the CJK font family's variant for it. */
+	type Side = { lang?: string; dir?: 'ltr' | 'rtl'; font: string };
+	const side = (code: string): Side => ({ lang: code || undefined, dir: code ? textDir(code) : undefined, font: langFont(theme.font, code) });
+	let srcSide = $derived(side(lang)), trSide = $derived(side(trLang));
 
 	/** Styles for the outline layer and the fill layer of one word at activation a (render.py's Look). */
 	function look(a: number, plain: boolean) {
@@ -39,10 +47,10 @@
 	}
 </script>
 
-{#snippet line(words: Word[], idx: number[], act: (k: number) => number, plain: boolean, size: number, sep: string, text = (w: Word) => w.surface.trim(), ruby = false)}
+{#snippet line(words: Word[], idx: number[], act: (k: number) => number, plain: boolean, size: number, sep: string, at: Side, text = (w: Word) => w.surface.trim(), ruby = false)}
 	{@const looks = idx.map((k) => look(act(k), plain))}
 	{@const lh = (size + (ruby ? theme.furigana_size : 0)) * theme.line_height}
-	<div class="ln" style="font-size:calc({size * ASS_EM} * var(--u));line-height:calc({lh} * var(--u));--rt:calc({theme.furigana_size * ASS_EM} * var(--u))">
+	<div class="ln" lang={at.lang} dir={at.dir} style="{at.font === theme.font ? '' : `font-family:'${at.font}',sans-serif;`}font-size:calc({size * ASS_EM} * var(--u));line-height:calc({lh} * var(--u));--rt:calc({theme.furigana_size * ASS_EM} * var(--u))">
 		{#each ['outline', 'fill'] as const as layer (layer)}
 			{@const rl = layer === 'outline' ? 'rubyOutline' : 'rubyFill'}
 			<span class="layer {layer}">
@@ -58,14 +66,14 @@
 	{#each shown as b (b.unit.id)}
 		<div class="blk" style="bottom:calc({b.margin} * var(--u))">
 			{#each b.srcLines as idx, n (n)}
-				{@render line(b.unit.src_words, idx, (k) => b.srcAct[k](time), false, theme.src_size, wordGap, undefined, b.furigana)}
+				{@render line(b.unit.src_words, idx, (k) => b.srcAct[k](time), false, theme.src_size, wordGap, srcSide, b.inline ? inlineText : undefined, b.furigana)}
 			{/each}
 			{#each b.romajiLines as idx, n (n)}
-				{@render line(b.unit.src_words, idx, (k) => b.srcAct[k](time), false, theme.src_size, ' ', romajiText)}
+				{@render line(b.unit.src_words, idx, (k) => b.srcAct[k](time), false, theme.src_size, ' ', { dir: 'ltr', font: theme.font }, romajiText)}
 			{/each}
 			{#if b.srcLines.length + b.romajiLines.length && b.enLines.length}<div style="height:calc({theme.src_gap} * var(--u))"></div>{/if}
 			{#each b.enLines as idx, n (n)}
-				{@render line(b.unit.en_words, idx, (k) => b.enAct[k](time), !b.sharp, theme.en_size, ' ')}
+				{@render line(b.unit.en_words, idx, (k) => b.enAct[k](time), !b.sharp, theme.en_size, ' ', trSide)}
 			{/each}
 		</div>
 	{/each}
@@ -95,6 +103,11 @@
 	}
 	.layer {
 		grid-area: 1 / 1;
+	}
+	/* the line's font, not the site's :lang() fonts (app.css) */
+	.ln,
+	.ln :global(*) {
+		font-family: inherit;
 	}
 	.outline {
 		color: transparent;

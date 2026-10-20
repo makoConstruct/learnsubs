@@ -14,6 +14,8 @@ export interface Block {
 	srcLines: number[][];
 	/** readings over the src words' kanji (theme show_furigana, furigana.ts) */
 	furigana: boolean;
+	/** the src words shown with their readings in place (theme show_furigana with reading_inline: stress or vowel marks) */
+	inline: boolean;
 	/** the src words again in romaji (theme show_romaji), under the src line */
 	romajiLines: number[][];
 	height: number;
@@ -122,18 +124,25 @@ export function breakEn(en: Word[], maxChars: number) {
 
 const len = (s: string) => [...s].length; // code points, like Python's len
 
-const ROMAJI_PUNCT: Record<string, string> = { '。': '.', '、': ',', '・': ' ', '「': '"', '」': '"', '『': '"', '』': '"', '〜': '~', '～': '~' };
-/** A src word as displayed in romaji, with Japanese punctuation as Latin. */
+const ROMAJI_PUNCT: Record<string, string> = {
+	'。': '.', '、': ',', '・': ' ', '「': '"', '」': '"', '『': '"', '』': '"', '〜': '~', '～': '~',
+	'،': ',', '؛': ';', '؟': '?', '۔': '.', '।': '.', '॥': '.'
+};
+/** A src word as displayed in romaji (or another romanization), with Japanese, Arabic-script and Devanagari
+ * punctuation as Latin. */
 export const romajiText = (w: Word) =>
 	(w.romaji ? w.surface.replace(w.core, w.romaji) : w.surface)
-		.replace(/[。、・「」『』〜～]/g, (c) => ROMAJI_PUNCT[c])
+		.replace(/[。、・「」『』〜～،؛؟۔।॥]/g, (c) => ROMAJI_PUNCT[c])
 		.normalize('NFKC')
 		.trim();
+/** A src word as displayed with its reading in place of its core (Russian stress marks, Arabic harakat, …). */
+export const inlineText = (w: Word) => (w.kana && w.core ? w.surface.replace(w.core, w.kana) : w.surface).trim();
 
 export function planUnit(u: Unit, th: Theme): Omit<Block, 'slot' | 'margin'> | null {
 	const src = u.src_words, en = u.en_words;
 	const showSrc = th.show_src && src.length > 0;
-	const furigana = showSrc && th.show_furigana && src.some((w) => w.kana), showRomaji = th.show_romaji && src.some((w) => w.romaji);
+	const above = showSrc && th.show_furigana && src.some((w) => w.kana);
+	const furigana = above && !th.reading_inline, inline = above && !!th.reading_inline, showRomaji = th.show_romaji && src.some((w) => w.romaji);
 	if (!en.length && !showSrc && !showRomaji) return null;
 	const spoken = src.filter((w) => w.start != null).map((w) => [w.start!, w.end!]);
 	const core0 = spoken.length ? Math.min(...spoken.map(([s]) => s - th.attack)) : u.start;
@@ -160,7 +169,7 @@ export function planUnit(u: Unit, th: Theme): Omit<Block, 'slot' | 'margin'> | n
 	if (srcLines.length + romajiLines.length) height += th.src_gap + (srcLines.length + romajiLines.length) * th.src_size * th.line_height;
 	if (furigana) height += srcLines.length * th.furigana_size * th.line_height;
 	return {
-		unit: u, sharp: linked ? sharp : null, srcAct, enAct, enLines, srcLines, furigana, romajiLines, height, core: [core0, core1],
+		unit: u, sharp: linked ? sharp : null, srcAct, enAct, enLines, srcLines, furigana, inline, romajiLines, height, core: [core0, core1],
 		t0: Math.min(u.start, core0 - th.lead_in),
 		t1: Math.max(u.end, core1 + th.lead_out)
 	};

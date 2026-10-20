@@ -9,6 +9,9 @@
 	import { fingerprint } from '#lib/fingerprint.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { displayTitles } from '#lib/library/metadata.ts';
+	import { languageName } from '#lib/languages.ts';
+	import { translationLabel } from '#lib/learnsub/versions.ts';
+	import { nativeLanguage } from '#lib/native-language.svelte.ts';
 
 	let no = $derived(Number(page.params.no));
 	const entry = useQuery(api.entries.byNo, () => ({ no }));
@@ -35,12 +38,12 @@
 {:else}
 	<div class="mast measure">
 		<div class="kicker"><a href="/listings">Listings</a> / Entry {entryNo(e.no)}</div>
-		<h1>{e.title}</h1>
-		{#if e.media}{@const names = displayTitles(e.media)}
+		<h1 dir="auto">{e.title}</h1>
+		{#if e.media}{@const names = displayTitles(e.media, nativeLanguage.code)}
 			{#if names.romanized}<p class="sub">{names.romanized}</p>{/if}
-			{#if names.localized}<p class="sub">{names.localized}</p>{/if}
+			{#if names.localized}<p class="sub" dir="auto">{names.localized}</p>{/if}
 		{/if}
-		{#if e.titleSrc || e.year}<p class="sub jp">{[e.titleSrc, e.year].filter(Boolean).join(' · ')}</p>{/if}
+		{#if e.titleSrc || e.year}<p class="sub" lang={e.lang} dir="auto">{[e.titleSrc, e.year].filter(Boolean).join(' · ')}</p>{/if}
 	</div>
 
 	<dl class="facts">
@@ -48,9 +51,10 @@
 		<dt>Library</dt><dd>{#if e.workId}<a href="/library/{e.workId}">View title and available versions</a>{:else}<span class="dim">Unresolved title</span>{/if}</dd>
 		<dt>Edition</dt><dd>{e.edition}</dd>
 		<dt>Running time</dt><dd>{e.minutes} min</dd>
-		<dt>Subtitle cues</dt><dd>{fmtN(e.srcCues)} {e.lang.toUpperCase()} · {fmtN(e.enCues)} EN</dd>
+		<dt>Spoken language</dt><dd>{languageName(e.lang)}</dd>
+		<dt>Subtitle cues</dt><dd>{fmtN(e.srcCues)} spoken · {#if e.translations}{e.translations.map(t => `${fmtN(t.cues)} ${translationLabel(t)}`).join(' · ')}{:else}{fmtN(e.enCues)} English{/if}</dd>
 		<dt>Words timed</dt><dd>{fmtN(e.words)}</dd>
-		{#if e.generated?.includes('src')}<dt>Transcript</dt><dd>Whisper (the film had no {e.lang.toUpperCase()} subtitles)</dd>{/if}
+		{#if e.generated?.includes('src')}<dt>Transcript</dt><dd>Speech recognition (the film had no {languageName(e.lang)} subtitles)</dd>{/if}
 		<dt>Added</dt><dd>{new Date(e._creationTime).toISOString().slice(0, 10)}</dd>
 	</dl>
 

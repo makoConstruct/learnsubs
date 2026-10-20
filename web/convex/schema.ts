@@ -2,8 +2,12 @@ import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { privateMediaFields } from './compatibilityModel';
 import { metadataValue, mediaValue } from './metadataModel';
+import { SPOKEN } from '../src/lib/languages';
 
-export const lang = v.union(v.literal('ja'), v.literal('fr'));
+// The spoken languages the pipeline supports (SPOKEN in src/lib/languages.ts).
+const [spoken0, spoken1, ...spokenRest] = SPOKEN.map((code) => v.literal(code));
+export const lang = v.union(spoken0, spoken1, ...spokenRest);
+export const translationSummary = v.object({ kind: v.union(v.literal('subtitles'), v.literal('gloss')), language: v.string(), cues: v.number() });
 export const workKind = v.union(v.literal('movie'), v.literal('other'), v.literal('series'), v.literal('episode'));
 export const workFields = {
 	kind: workKind, title: v.string(),
@@ -58,7 +62,8 @@ export default defineSchema({
 		edition: v.string(),
 		minutes: v.number(),
 		srcCues: v.number(),
-		enCues: v.number(),
+		enCues: v.number(), // the first translation's cues (entries from before v3 had one, English, translation)
+		translations: v.optional(v.array(translationSummary)), // learnsub v3 and later: every translation, in its language
 		words: v.number(),
 		units: v.number(),
 		formatVersion: v.optional(v.number()),
@@ -98,6 +103,8 @@ export default defineSchema({
 		fileName: v.string(),
 		audioTrack: v.optional(v.number()), // selected track number in the original video
 		lang,
+		target: v.optional(v.string()), // the viewer's native language, which the gloss is written in (v3; before, English)
+		trLanguage: v.optional(v.string()), // the language of the translation subtitles they supplied (tr_subs)
 		title: v.string(),
 		year: v.optional(v.number()),
 		minutes: v.number(),
@@ -109,8 +116,8 @@ export default defineSchema({
 			v.literal('failed')
 		),
 		stages: v.array(stage),
-		inputs: v.array(v.object({ role: v.string(), key: v.string() })), // R2 keys: audio, src_subs, en_subs
-		// Tracks whose text we generated (a Whisper transcript, a translation).
+		inputs: v.array(v.object({ role: v.string(), key: v.string() })), // R2 keys: audio, src_subs, tr_subs (en_subs before v3)
+		// Tracks whose text we generated (a machine transcript, a translation).
 		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))),
 		// Unsealed results of a job with generated text from before sealing (timings, src_srt): the job page seals
 		// them into an entry once the viewer opens the video (jobs.archive).
@@ -147,7 +154,7 @@ export default defineSchema({
 	settings: defineTable({
 		minimumClientVersion: v.optional(v.number()),
 		lockAll: v.boolean(), // no new jobs at all
-		lockTranscribe: v.boolean(), // no jobs that need Whisper (no spoken-language subtitles)
+		lockTranscribe: v.boolean(), // no jobs that need transcription (no spoken-language subtitles)
 		notifyOnUse: v.boolean(), // a push whenever anyone starts a job
 		milestoneAt: v.array(v.object({ usd: v.number(), at: v.number() })) // last push per hourly-spend milestone
 	}),

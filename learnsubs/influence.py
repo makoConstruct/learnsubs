@@ -1,9 +1,13 @@
-"""EN<->src word influence with Jev (src: the spoken language, e.g. Japanese).
+"""Translation<->src word influence with Jev (src: the spoken language, e.g. Japanese; the translation is in
+any langs.TrLang, English by default; units keep calling its side "en": en_words, en_text).
 
-1. merge_crossed: adjacent units whose English lines borrow from each other's src lines get merged.
-2. For every English word, ask (one request, one Score question per src word) how much of its
+1. merge_crossed: adjacent units whose translated lines borrow from each other's src lines get merged.
+2. For every translated word, ask (one request, one Score question per src word) how much of its
    meaning comes from each src word; and for every src word, how much it contributes to
-   each English word. influence[en][src] = mean of the two directions, in 0..1.
+   each translated word. influence[en][src] = mean of the two directions, in 0..1.
+
+Questions name the translation's language as {T}; for English they are word for word what they were before
+translations had other languages, so Jev's cache and scores for English are unchanged.
 
 Repeated words need disambiguation, since Jev can't count reliably. Two reference modes:
   "num":    "the" (occurrence 2 of "the" in the English text)
@@ -12,46 +16,48 @@ Repeated words need disambiguation, since Jev can't count reliably. Two referenc
             ("1" vs the 1 of "Unit 01") are told apart; repeats also get their ordinal.
 """
 import asyncio
+import dataclasses
 import json
 import sys
 from pathlib import Path
 
+from . import langs
 from .extract import WORK, load_config, section_lang
 from .jev import Jev, score01
 
 CTX = 3  # neighbours on each side quoted by the "ctx" reference mode
 ORDINAL = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
 
-# Question texts name the spoken language as {L} ("Japanese").
+# Question texts name the spoken language as {L} ("Japanese") and the translation's as {T} ("English").
 EN_FROM_SRC = [
-    "None: the English word takes none of its meaning from the {L} word",
-    "Slight: only a minor nuance or grammatical hint of the English word comes from the {L} word",
-    "Substantial: a large part of the English word's meaning comes from the {L} word",
-    "Full: the English word is a direct translation of the {L} word",
+    "None: the {T} word takes none of its meaning from the {L} word",
+    "Slight: only a minor nuance or grammatical hint of the {T} word comes from the {L} word",
+    "Substantial: a large part of the {T} word's meaning comes from the {L} word",
+    "Full: the {T} word is a direct translation of the {L} word",
 ]
 SRC_TO_EN = [
-    "None: the {L} word contributes nothing to the English word",
-    "Slight: the {L} word contributes only a minor nuance or grammatical hint to the English word",
-    "Substantial: the {L} word supplies a large part of the English word's meaning",
-    "Full: the English word is a direct translation of the {L} word",
+    "None: the {L} word contributes nothing to the {T} word",
+    "Slight: the {L} word contributes only a minor nuance or grammatical hint to the {T} word",
+    "Substantial: the {L} word supplies a large part of the {T} word's meaning",
+    "Full: the {T} word is a direct translation of the {L} word",
 ]
 
 # Appended to each question by the "note" flag: Jev otherwise scores every occurrence of a repeated word alike.
 REPEAT_NOTE = ("The same word can occur more than once in a text. Judge only these specific occurrences: "
-               "if this English word translates a different occurrence of the same {L} word, the answer is None.")
+               "if this {T} word translates a different occurrence of the same {L} word, the answer is None.")
 
 # Alternative src->EN phrasings (mode flag of the same name), each with its own criteria.
 PHRASINGS = {
     "aligned": (
-        "In a word-by-word alignment of this translation, is the English word {en} aligned with the {L} word {src}?",
-        ["Not aligned: the English word aligns with a different {L} word (or a different occurrence of the "
+        "In a word-by-word alignment of this translation, is the {T} word {en} aligned with the {L} word {src}?",
+        ["Not aligned: the {T} word aligns with a different {L} word (or a different occurrence of the "
          "same word), or with nothing",
-         "Weakly aligned: only a minor part of the English word's meaning comes from here",
-         "Partly aligned: a large part of the English word's meaning comes from here",
-         "Aligned: this is where the English word comes from"]),
+         "Weakly aligned: only a minor part of the {T} word's meaning comes from here",
+         "Partly aligned: a large part of the {T} word's meaning comes from here",
+         "Aligned: this is where the {T} word comes from"]),
     "gloss": (
-        "If this translation were laid out as an interlinear gloss, with each English word written under the {L} "
-        "word it translates, would the English word {en} be written under the {L} word {src}?",
+        "If this translation were laid out as an interlinear gloss, with each {T} word written under the {L} "
+        "word it translates, would the {T} word {en} be written under the {L} word {src}?",
         ["No: it would go under another {L} word (or another occurrence of the same word), or nowhere",
          "Barely: only a minor nuance or grammatical hint belongs here",
          "Partly: a large part of its meaning belongs here",
@@ -63,12 +69,13 @@ SHORT = ["none", "slight hint", "substantial part", "direct translation"]
 
 
 def word_refs(words: list[str], lang, mode: str) -> list[str]:
-    """Human-readable reference to each word, disambiguating repeats per `mode`. lang None: English."""
-    en = lang is None
-    norm = [w.lower() for w in words] if en or lang.cased else list(words)
-    q = (lambda s: f'"{s}"') if en else lang.q
-    text_name = "English text" if en else f"{lang.name} text"
-    joiner = " " if en else lang.joiner
+    """Human-readable reference to each word, disambiguating repeats per `mode`. lang: a langs.Lang (spoken) or
+    langs.TrLang (translation); None: English."""
+    lang = lang or langs.translation("en")
+    norm = [w.lower() for w in words] if lang.cased else list(words)
+    q = lang.q
+    text_name = f"{lang.name} text"
+    joiner = lang.joiner
     refs, seen = [], {}
     for i, w in enumerate(words):
         seen[norm[i]] = seen.get(norm[i], 0) + 1
@@ -90,24 +97,41 @@ def word_refs(words: list[str], lang, mode: str) -> list[str]:
     return refs
 
 
+def labels(lang, tr):
+    """(lang, tr) as named in questions. A translation into the spoken language itself (a Japanese gloss of
+    Japanese) would make "the Japanese word" ambiguous: then they are the original and the translated Japanese."""
+    tr = tr or langs.translation("en")
+    if tr.name == lang.name:
+        lang = dataclasses.replace(lang, name=f"original {lang.name}")
+        tr = dataclasses.replace(tr, name=f"translated {tr.name}")
+    return lang, tr
+
+
+def _key(name: str) -> str:
+    return name.lower().replace(" ", "_")
+
+
 def _cores(unit):
     src = [w["core"] for w in unit["src_words"]]
     en = [w["core"] or w["surface"] for w in unit["en_words"]]
     return src, en
 
 
-async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=15.0):
-    """Merge neighbours when an English line translates content of the other unit's src line."""
-    L, key = lang.name, lang.name.lower()
+async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=15.0, tr=None):
+    """Merge neighbours when a translated line translates content of the other unit's src line.
+    tr: the translation's langs.TrLang (None: English)."""
+    joiner = (tr or langs.translation("en")).joiner  # between the translated texts of merged units
+    named, tr = labels(lang, tr)
+    L, key, T, tkey = named.name, _key(named.name), tr.name, _key(tr.name)
 
     async def crossed(a, b):
-        state = {f"{key}_line_1": a["src_text"], "english_line_1": a["en_text"],
-                 f"{key}_line_2": b["src_text"], "english_line_2": b["en_text"]}
+        state = {f"{key}_line_1": a["src_text"], f"{tkey}_line_1": a["en_text"],
+                 f"{key}_line_2": b["src_text"], f"{tkey}_line_2": b["en_text"]}
         ans = await jev.ask(state, {
             "e1j2": {"type": "noul", "instructions":
-                     f"Part of English line 1 is a translation of something said only in {L} line 2."},
+                     f"Part of {T} line 1 is a translation of something said only in {L} line 2."},
             "e2j1": {"type": "noul", "instructions":
-                     f"Part of English line 2 is a translation of something said only in {L} line 1."},
+                     f"Part of {T} line 2 is a translation of something said only in {L} line 1."},
         })
         return max(ans["e1j2"]["noul"], ans["e2j1"]["noul"])
 
@@ -123,7 +147,7 @@ async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=
             p["allowed"] = [row + [1] * nsrc_u for row in p["allowed"]] + \
                            [[1] * nsrc_p + row for row in u["allowed"]]
             p.update(end=max(p["end"], u["end"]), src_text=p["src_text"] + lang.cue_sep + u["src_text"],
-                     en_text=p["en_text"] + " " + u["en_text"], src_words=p["src_words"] + u["src_words"],
+                     en_text=p["en_text"] + joiner + u["en_text"], src_words=p["src_words"] + u["src_words"],
                      en_words=p["en_words"] + u["en_words"], merged=p.get("merged", [p["id"]]) + [u["id"]])
         else:
             out.append(u)
@@ -133,7 +157,8 @@ async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=
 
 
 async def unit_influence(jev: Jev, unit: dict, lang, mode: str, **kw) -> list[list[float]]:
-    """influence[en][src]. EN words that aren't spoken (empty core: a dialogue dash, "[door slams]") are shown
+    """influence[en][src]; kw tr: the translation's langs.TrLang (None: English). Translated words that aren't
+    spoken (empty core: a dialogue dash, "[door slams]") are shown
     but never asked about: their rows are 0."""
     said = [i for i, w in enumerate(unit["en_words"]) if w["core"]]
     if len(said) == len(unit["en_words"]):
@@ -146,20 +171,22 @@ async def unit_influence(jev: Jev, unit: dict, lang, mode: str, **kw) -> list[li
 
 
 async def _influence(jev: Jev, unit: dict, lang, mode: str, short=False, direction="both",
-                     masked=True, repeat_note=False, phrasing=None) -> list[list[float]]:
+                     masked=True, repeat_note=False, phrasing=None, tr=None) -> list[list[float]]:
     """direction: "both" averages the two question directions; "en"/"src" use only one (half the cost).
     masked: skip word pairs whose cues don't overlap in time (unit["allowed"])."""
-    L = lang.name
+    code = lang.code
+    lang, tr = labels(lang, tr)
+    L, T = lang.name, tr.name
     src, en = _cores(unit)
-    en_from_src, src_to_en = (SHORT, SHORT) if short else ([c.format(L=L) for c in EN_FROM_SRC],
-                                                           [c.format(L=L) for c in SRC_TO_EN])
-    src_ref, en_ref = word_refs(src, lang, mode), word_refs(en, None, mode)
-    state = {L.lower(): unit["src_text"], "english": unit["en_text"]}
+    en_from_src, src_to_en = (SHORT, SHORT) if short else ([c.format(L=L, T=T) for c in EN_FROM_SRC],
+                                                           [c.format(L=L, T=T) for c in SRC_TO_EN])
+    src_ref, en_ref = word_refs(src, lang, mode), word_refs(en, tr, mode)
+    state = {_key(L): unit["src_text"], _key(T): unit["en_text"]}
     # Pairs from cues that are far apart in time are never asked about (they stay 0).
     ok = unit.get("allowed") if masked else None
     allowed = (lambda i, j: ok[i][j]) if ok else (lambda i, j: True)
-    tail = " " + REPEAT_NOTE.format(L=L) if repeat_note else ""
-    k = lang.code  # question keys
+    tail = " " + REPEAT_NOTE.format(L=L, T=T) if repeat_note else ""
+    k = code  # question keys
 
     async def en_row(i):
         js = [j for j in range(len(src)) if allowed(i, j)]
@@ -167,7 +194,7 @@ async def _influence(jev: Jev, unit: dict, lang, mode: str, short=False, directi
             return [0.0] * len(src)
         ans = await jev.ask(state, {f"{k}{j}": {
             "type": "score", "criteria": en_from_src,
-            "instructions": f"How much of the meaning of the English word {en_ref[i]} comes from the "
+            "instructions": f"How much of the meaning of the {T} word {en_ref[i]} comes from the "
                             f"{L} word {src_ref[j]}?" + tail} for j in js})
         return [score01(ans[f"{k}{j}"], len(en_from_src)) if j in js else 0.0 for j in range(len(src))]
 
@@ -177,14 +204,15 @@ async def _influence(jev: Jev, unit: dict, lang, mode: str, short=False, directi
             return [0.0] * len(en)
         if phrasing:
             tmpl, crit = PHRASINGS[phrasing]
-            crit = [c.format(L=L) for c in crit]
+            crit = [c.format(L=L, T=T) for c in crit]
             qs = {f"en{i}": {"type": "score", "criteria": crit,
-                             "instructions": tmpl.format(L=L, src=src_ref[j], en=en_ref[i]) + tail} for i in is_}
+                             "instructions": tmpl.format(L=L, T=T, src=src_ref[j], en=en_ref[i]) + tail}
+                  for i in is_}
         else:
             crit = src_to_en
             qs = {f"en{i}": {"type": "score", "criteria": crit,
                              "instructions": f"How much does the {L} word {src_ref[j]} contribute to the meaning "
-                                             f"of the English word {en_ref[i]} in this translation?" + tail}
+                                             f"of the {T} word {en_ref[i]} in this translation?" + tail}
                   for i in is_}
         ans = await jev.ask(state, qs)
         return [score01(ans[f"en{i}"], len(crit)) if i in is_ else 0.0 for i in range(len(en))]
@@ -205,29 +233,30 @@ DEFAULT_MODE = "ctx_srconly_aligned"
 EXPERIMENTS = ("ctx", "num", "num_nomask", "prefix", "num_short", "num_enonly", "num_srconly")
 
 
-async def score_units(jev: Jev, units, lang, mode):
+async def score_units(jev: Jev, units, lang, mode, tr=None):
     ref_mode, *flags = mode.split("_")
     direction = "en" if "enonly" in flags else "src" if "srconly" in flags else "both"
-    return await asyncio.gather(*(unit_influence(jev, u, lang, ref_mode, short="short" in flags,
+    return await asyncio.gather(*(unit_influence(jev, u, lang, ref_mode, tr=tr, short="short" in flags,
                                                  direction=direction, masked="nomask" not in flags,
                                                  repeat_note="note" in flags,
                                                  phrasing=next((f for f in flags if f in PHRASINGS), None))
                                   for u in units))
 
 
-async def run_section(d: Path, lang, modes=(DEFAULT_MODE,)):
-    """modes: <ref mode>[_short|_enonly|_srconly]; each writes influence_jev_<mode>.json"""
+async def run_section(d: Path, lang, modes=(DEFAULT_MODE,), tr=None):
+    """modes: <ref mode>[_short|_enonly|_srconly]; each writes influence_jev_<mode>.json.
+    tr: the language of the translation (en.srt) as a langs.TrLang; None: English."""
     jev = Jev()
     try:
         units = json.loads((d / "units.json").read_text())
-        units = await merge_crossed(jev, units, lang)
+        units = await merge_crossed(jev, units, lang, tr=tr)
         merged = [u for u in units if "merged" in u]
         print(f"  merged {len(merged)} unit groups")
         (d / "units_merged.json").write_text(json.dumps(units, ensure_ascii=False, indent=1))
         for mode in modes:
             before = jev.cost_all
             todo = [u for u in units if u["src_words"] and u["en_words"]]
-            mats = await score_units(jev, todo, lang, mode)
+            mats = await score_units(jev, todo, lang, mode, tr=tr)
             out = {u["id"]: m for u, m in zip(todo, mats)}
             (d / f"influence_jev_{mode}.json").write_text(json.dumps(out))
             cost = jev.cost_all - before

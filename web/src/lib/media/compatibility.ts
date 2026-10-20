@@ -1,4 +1,5 @@
 /** Versioned, compact evidence. No decoded media is persisted. */
+import { normalizeLanguage } from '../languages';
 export type MediaProfile = {
 	version: 1;
 	video: { start: number; end: number };
@@ -17,7 +18,7 @@ export const STREAM_EPSILON = 0.25;
 export const HASH_SECONDS = 1365 / 11025; // Chromaprint preset_test2 cadence
 const MAX_LAG = Math.floor(5 / HASH_SECONDS);
 
-export const audioLanguage = (code: string) => ({ jpn: 'ja', fra: 'fr', fre: 'fr', eng: 'en' })[code.toLowerCase().split('-')[0]] ?? code.toLowerCase().split('-')[0];
+export const audioLanguage = normalizeLanguage;
 
 export function validProfile(p: MediaProfile): boolean {
 	return p.version === 1 && [p.video, p.audio].every(s => Number.isFinite(s.start) && Number.isFinite(s.end)

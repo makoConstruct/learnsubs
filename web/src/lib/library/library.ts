@@ -1,13 +1,16 @@
-export function browseArgs(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toString'>) {
+import { isSpoken } from '../languages';
+
+/** The listing's filters from its URL. Without a language there, it's the one the viewer is learning; `lang=all` is all. */
+export function browseArgs(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toString'>, learning: string | null = null) {
 	const q = params.get('q')?.trim().slice(0, 200);
 	const kind = params.get('kind');
-	const lang = params.get('lang');
+	const lang = params.get('lang') ?? learning;
 	const genre = params.get('genre');
 	const cursor = params.getAll('after').at(-1)?.slice(0, 300);
 	return {
 		...(q ? { q } : {}),
 		...(['other', 'movie', 'series', 'episode', 'unresolved'].includes(kind ?? '') ? { kind: kind as 'movie' | 'other' | 'series' | 'episode' | 'unresolved' } : {}),
-		...(lang === 'ja' || lang === 'fr' ? { lang: lang as 'ja' | 'fr' } : {}),
+		...(isSpoken(lang) ? { lang } : {}),
 		...(genre && /^Q[1-9]\d*$/.test(genre) ? { genre } : {}),
 		...(cursor ? { cursor } : {}), limit: 24
 	};

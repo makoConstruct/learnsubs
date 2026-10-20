@@ -6,8 +6,9 @@
 	import { fileKey } from '../fingerprint';
 	import { probeMedia } from './probe';
 	import { fingerprintAudio } from './fingerprint-audio';
+ import type { SpokenLanguage } from '../languages';
 	let { file, fp, lang, track, workId, entryId, onmatch }: {
-		file: File; fp: string; lang: 'ja' | 'fr'; track: number; workId?: Id<'works'>; entryId?: Id<'entries'>; onmatch: (no: number) => void;
+		file: File; fp: string; lang: SpokenLanguage; track: number; workId?: Id<'works'>; entryId?: Id<'entries'>; onmatch: (no: number) => void;
 	} = $props();
 	const client = useConvexClient();
 	const candidates = useQuery(api.compatibility.candidates, () => ({ workId, entryId, lang }));

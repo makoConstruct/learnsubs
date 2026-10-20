@@ -1,4 +1,7 @@
-"""Baseline: ask a cheap chat LLM for the whole EN x src influence matrix of a unit in one call."""
+"""Baseline: ask a cheap chat LLM for the whole EN x src influence matrix of a unit in one call.
+
+An experiment on the local sections, whose translations are English: the prompt says English. (The pipeline's
+own influence.py takes the translation's language.)"""
 import asyncio
 import hashlib
 import json

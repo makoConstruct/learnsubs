@@ -19,6 +19,8 @@ colour meanings
   --sans:"IBM Plex Sans",system-ui,sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,monospace;
   --jp:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;
+  --zh:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  --ko:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
@@ -87,7 +89,12 @@ p{margin:0 0 14px}
 .sub{font-size:clamp(18px,2vw,21px);color:var(--dim);margin:12px 0 0}
 .dim{color:var(--dim)}
 .mono{font-family:var(--mono)}
-.jp{font-family:var(--jp)}
+:lang(ja){font-family:var(--jp)}
+:lang(zh){font-family:var(--zh)}
+:lang(ko){font-family:var(--ko)}
+:lang(ar),:lang(fa),:lang(ur),:lang(ps){font-family:"Noto Sans Arabic",system-ui,sans-serif}
+:lang(he){font-family:"Noto Sans Hebrew",system-ui,sans-serif}
+:lang(hi){font-family:"Noto Sans Devanagari",system-ui,sans-serif}
 .small{font-size:14px}
 
 /* buttons */
@@ -183,7 +190,7 @@ table.list{width:100%;border-collapse:collapse;min-width:640px;font-size:15px}
 .list .num{font-variant-numeric:tabular-nums;text-align:right}
 .list a{text-decoration:none;font-weight:500}
 .list tr:hover a{text-decoration:underline;text-decoration-color:var(--ink)}
-.list .ja{display:block;font:13px var(--jp);color:var(--dim);margin-top:2px}
+.list .ja{display:block;font-size:13px;color:var(--dim);margin-top:2px}
 .list mark{background:var(--soft);color:inherit;font-weight:600}
 
 .count{font-size:clamp(56px,10vw,120px);line-height:.9;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums}

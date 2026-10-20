@@ -35,7 +35,7 @@ describe('free bulk library migration', () => {
 		expect(f.revisions).toEqual([]);
 		expect(await runLibraryUpgrade(f.backend, { apply: true, requireCurrent: true }, f.transport)).toMatchObject({ upgraded: 1, ok: true });
 		const migrated = await unseal(await f.objects.get(f.entry.timingsKey)!.arrayBuffer(), key);
-		expect(migrated).toMatchObject({ version: 2, translations: { gloss: { texts: ['Hello'], units: legacy.units } } });
+		expect(migrated).toMatchObject({ version: 3, translations: [{ kind: 'gloss', language: 'en', texts: ['Hello'], units: legacy.units.map(({ en, ...u }: any) => ({ ...u, tr: en })) }] });
 		expect(f.objects.has('source')).toBe(true);
 		expect(await runLibraryUpgrade(f.backend, { apply: true, requireCurrent: true }, f.transport)).toMatchObject({ current: 1, upgraded: 0, ok: true });
 		expect(f.revisions).toHaveLength(1);

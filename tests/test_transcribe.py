@@ -1,4 +1,4 @@
-"""Offline transcription checks: subtitle hints never substitute for speech evidence."""
+"""Offline transcription checks: subtitle hints never substitute for evidence in the audio."""
 import json
 import tempfile
 import unittest
@@ -12,22 +12,56 @@ from learnsubs import transcribe
 from learnsubs.text import Cue
 
 
+class CueSplitTest(unittest.TestCase):
+    """Transcripts of unspaced scripts (MAI's Japanese) are split between the language's words, not inside one."""
+    text = "いいことなんかないよ"
+    words = [{"word": ch, "start": i * 0.2, "end": i * 0.2 + 0.2} for i, ch in enumerate(text)]
+    seg = {"text": text, "start": 0.0, "end": 2.0}
+    tokenize = staticmethod(lambda text: [SimpleNamespace(surface=s) for s in ("いいこと", "なんか", "ない", "よ")])
+
+    def test_a_cut_inside_a_word_moves_to_the_nearest_word_boundary(self):
+        cut = 1.3  # inside なんか
+        self.assertEqual([c[2] for c in transcribe.sentence_cues(self.seg, self.words, cuts=[cut], tokenize=self.tokenize)],
+                         ["いいことなんか", "ないよ"])
+        self.assertEqual([c[2] for c in transcribe.sentence_cues(self.seg, self.words, cuts=[cut])],
+                         ["いいことなん", "かないよ"])
+
+    def test_a_cut_next_to_the_end_is_dropped_rather_than_leaving_a_scrap(self):
+        self.assertEqual([c[2] for c in transcribe.sentence_cues(self.seg, self.words, cuts=[1.85], tokenize=self.tokenize)],
+                         [self.text])
+
+
 class SpeechTranscriptionTest(unittest.TestCase):
+    def test_everything_louder_than_silence_is_sent_and_short_pauses_are_bridged(self):
+        x = np.zeros(60 * 16000, np.float32)
+        for a, b in ((5, 8), (8.5, 9), (30, 70)):  # music under speech counts as sound
+            x[int(a * 16000):int(min(b, 60) * 16000)] = 0.01 * np.sin(np.arange(int((min(b, 60) - a) * 16000)))
+        pcm = (x * 32768).astype(np.int16).tobytes()
+        with patch.object(transcribe.subprocess, "run", return_value=SimpleNamespace(stdout=pcm)):
+            _, sound = transcribe.detect_sound(Path("unused.wav"))
+        self.assertEqual(sound, [{"start": 5.0, "end": 9.0}, {"start": 30.0, "end": 60.0}])
+        with patch.object(transcribe, "detect_sound", return_value=(x, sound)):
+            chunks, _ = transcribe.sound_chunks(Path("unused.wav"), 60)
+        self.assertEqual(chunks[0], (4.6, 9.4))
+        self.assertEqual((chunks[1][0], chunks[-1][1]), (29.6, 60))
+        self.assertTrue(all(b - a <= transcribe.MAX_CHUNK_S for a, b in chunks))
+
+
     def test_dialogue_cues_rescue_quiet_speech_but_not_surrounding_silence(self):
-        with patch.object(transcribe, "detect_speech", return_value=(np.zeros(60 * 16000), [])):
-            chunks, speech = transcribe.speech_chunks(Path("unused.wav"), 60,
+        with patch.object(transcribe, "detect_sound", return_value=(np.zeros(60 * 16000), [])):
+            chunks, sound = transcribe.sound_chunks(Path("unused.wav"), 60,
                 cues=[Cue(10000, 11000, "A quiet reply"), Cue(20000, 30000, "[music]")])
         self.assertEqual(chunks, [(9.6, 11.4)])
-        self.assertEqual(speech, [])
+        self.assertEqual(sound, [])
 
-    def test_english_cues_do_not_send_silence_to_whisper(self):
+    def test_english_cues_do_not_send_silence_to_the_transcriber(self):
         with tempfile.TemporaryDirectory() as temp:
             d = Path(temp)
             speech = [{"start": 10.0, "end": 11.0}]
-            with patch.object(transcribe, "speech_chunks", return_value=([(9.6, 11.4)], speech)), \
+            with patch.object(transcribe, "sound_chunks", return_value=([(9.6, 11.4)], speech)), \
                     patch.object(transcribe.subprocess, "run", return_value=SimpleNamespace(stdout="60")), \
                     patch.object(transcribe, "transcribe_clip", return_value={"segments": [], "words": []}) as clip:
-                transcribe.transcribe_section(d, SimpleNamespace(code="ja"), [Cue(0, 1000, "Episode title")])
+                transcribe.transcribe_section(d, SimpleNamespace(code="ja", transcriber="m"), [Cue(0, 1000, "Episode title")])
             self.assertEqual([(c.args[2], c.args[3]) for c in clip.call_args_list], [(9.6, 11.4)])
 
     def test_silence_filter_keeps_real_thanks_and_removes_only_unsupported_cues(self):
@@ -65,12 +99,12 @@ class SpeechTranscriptionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             d = Path(temp)
             result = {"segments": [{"start": 1, "end": 5, "text": "ありがとう。ありがとうございました。"}],
-                      "words": [], "speech": [{"start": 1, "end": 2}], "subtitle_support": [], "cost": 0}
-            lang = SimpleNamespace(hallucinations=re.compile("never-match"))
+                      "words": [], "sound": [{"start": 1, "end": 2}], "subtitle_support": [], "cost": 0}
+            lang = SimpleNamespace(hallucinations=re.compile("never-match"), tokenize=lambda text: [])
             with patch.object(transcribe, "transcribe_section", return_value=result), \
                     patch.object(transcribe, "sentence_cues", return_value=[
                         (1, 2, "ありがとう。"), (4, 5, "ありがとうございました。")]):
-                transcribe.whisper_srt(d, lang)
+                transcribe.transcript_srt(d, lang)
             text = (d / "src.srt").read_text()
             self.assertIn("ありがとう。", text)
             self.assertNotIn("ありがとうございました。", text)
@@ -78,16 +112,16 @@ class SpeechTranscriptionTest(unittest.TestCase):
     def test_old_cached_transcript_is_checked_without_paying_for_transcription_again(self):
         with tempfile.TemporaryDirectory() as temp:
             d = Path(temp)
-            (d / "whisper.json").write_text(json.dumps({"segments": [
+            (d / "transcript.json").write_text(json.dumps({"segments": [
                 {"start": 4, "end": 5, "text": "ありがとうございました。"}], "words": [], "cost": 0.2}))
-            with patch.object(transcribe, "speech_chunks", return_value=([], [])), \
+            with patch.object(transcribe, "sound_chunks", return_value=([], [])), \
                     patch.object(transcribe.subprocess, "run", return_value=SimpleNamespace(stdout="60")), \
                     patch.object(transcribe, "transcribe_clip") as clip:
-                result = transcribe.transcribe_section(d, SimpleNamespace(code="ja"), [])
+                result = transcribe.transcribe_section(d, SimpleNamespace(code="ja", transcriber="m"), [])
             clip.assert_not_called()
             self.assertEqual(result["segments"], [])
             self.assertEqual(len(result["filtered_segments"]), 1)
-            self.assertEqual(json.loads((d / "whisper.json").read_text()), result)
+            self.assertEqual(json.loads((d / "transcript.json").read_text()), result)
 
     def test_generated_source_cannot_validate_itself_and_changed_support_rechecks_cache(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -95,9 +129,9 @@ class SpeechTranscriptionTest(unittest.TestCase):
             (d / "src.srt").write_text("1\n00:00:04,000 --> 00:00:05,000\nありがとうございました。\n")
             original = {"segments": [{"start": 4, "end": 5, "text": "ありがとうございました。"}],
                         "words": [{"start": 4.1, "end": 4.9, "word": "ありがとうございました"}], "cost": 0.2}
-            (d / "whisper.json").write_text(json.dumps(original))
-            lang = SimpleNamespace(code="ja")
-            with patch.object(transcribe, "speech_chunks", return_value=([], [])), \
+            (d / "transcript.json").write_text(json.dumps(original))
+            lang = SimpleNamespace(code="ja", transcriber="m")
+            with patch.object(transcribe, "sound_chunks", return_value=([], [])), \
                     patch.object(transcribe.subprocess, "run", return_value=SimpleNamespace(stdout="60")), \
                     patch.object(transcribe, "transcribe_clip") as clip:
                 unsupported = transcribe.transcribe_section(d, lang)

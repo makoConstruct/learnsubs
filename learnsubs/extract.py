@@ -88,8 +88,8 @@ def extract_section(cfg, sec, video=True):
            *(["-metadata:s:a:1", "language=eng", "-disposition:a:1", "0"] if dub is not None else []),
            str(d / "clip.mkv"))
     if not (d / "src.srt").exists():
-        from .transcribe import whisper_srt  # no subtitles in the spoken language: Whisper's transcript is the text
-        whisper_srt(d, lang, film.get("whisper_prompt"))
+        from .transcribe import transcript_srt  # no subtitles in the spoken language: the transcript is the text
+        transcript_srt(d, lang, film.get("whisper_prompt"))
 
 
 def main():
