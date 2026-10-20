@@ -46,9 +46,8 @@
 </dialog>
 
 <style>
-	/* Inline blocks, so text-wrap:balance spreads them evenly over however many lines they need. font-size:0 drops the
-	   spaces between them; the buttons set their own. */
-	.langs { list-style:none; padding:0; margin:0 -4px; text-align:center; text-wrap:balance; font-size:0; }
+	/* Inline blocks, flowing left to right. font-size:0 drops the spaces between them; the buttons set their own. */
+	.langs { list-style:none; padding:0; margin:0 -4px; font-size:0; }
 	.langs li { display:inline-block; margin:4px; }
 	.langs button { display:inline-flex; align-items:baseline; gap:8px; font:17px/1.3 var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:7px 12px; cursor:pointer; }
 	.langs button:hover { border-color:var(--ink); }
