@@ -79,7 +79,7 @@ jobs:
       - run: npm run check && npx tsc --noEmit -p convex/tsconfig.json
       - name: offline pipeline contract tests
         working-directory: .
-        run: uv run --no-project --python 3.12 --with pysubs2 --with cryptography --with httpx --with numpy --with modal --with num2words --with uroman --with jieba --with pypinyin --with cn2an python -m unittest tests.test_timings tests.test_pipeline tests.test_transcribe tests.test_translation_languages tests.test_languages
+        run: uv run --no-project --python 3.12 --with pysubs2 --with cryptography --with httpx --with numpy --with modal --with num2words --with uroman --with jieba --with pypinyin --with cn2an --with "fugashi[unidic-lite]" --with pykakasi python -m unittest tests.test_timings tests.test_pipeline tests.test_transcribe tests.test_translation_languages tests.test_languages
       - name: release
         id: publish
         env:
