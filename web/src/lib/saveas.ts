@@ -27,17 +27,57 @@ export const baseName = (fileName: string) => fileName.replace(/\.[^.]+$/, '');
 
 // The last video's handle, kept in IndexedDB so a job page reloaded later can still save beside it.
 // Handles are structured-cloneable; anything failing here just means the save dialog opens somewhere else.
-const idb = <T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest) =>
-	new Promise<T>((resolve, reject) => {
-		const open = indexedDB.open('learnsubs', 1);
-		open.onupgradeneeded = () => open.result.createObjectStore('kv');
-		open.onerror = () => reject(open.error);
-		open.onsuccess = () => {
-			const r = f(open.result.transaction('kv', mode).objectStore('kv'));
-			r.onsuccess = () => resolve(r.result as T);
-			r.onerror = () => reject(r.error);
-		};
-	});
+let db: Promise<IDBDatabase> | null = null; // one connection for the page, opened again if the browser closes it
+const connect = () => (db ??= new Promise<IDBDatabase>((resolve, reject) => {
+	const open = indexedDB.open('learnsubs', 1);
+	open.onupgradeneeded = () => open.result.createObjectStore('kv');
+	open.onerror = () => { db = null; reject(open.error); };
+	open.onsuccess = () => {
+		const d = open.result;
+		d.onversionchange = () => { d.close(); db = null; };
+		d.onclose = () => { db = null; };
+		resolve(d);
+	};
+}));
+/** `f`'s request in one transaction, resolved once that's committed. */
+const idb = <T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest | void) =>
+	connect().then((d) => new Promise<T>((resolve, reject) => {
+		const t = d.transaction('kv', mode), r = f(t.objectStore('kv'));
+		t.oncomplete = () => resolve(r?.result as T);
+		t.onerror = t.onabort = () => reject(t.error);
+	}));
+
+// Keys, subtitles and films are kept for the last few (by when each was last kept) and not past an age; `used` has
+// when each was kept. Ones kept before there was `used` stay until forgetData.
+const KEEP: Record<string, { n: number; days: number }> = { 'key:': { n: 200, days: 365 }, 'subs:': { n: 50, days: 180 }, 'film:': { n: 20, days: 30 } };
+const remember = (key: string, value: unknown) => idb('readwrite', (s) => {
+	s.put(value, key);
+	const prefix = Object.keys(KEEP).find((p) => key.startsWith(p))!, { n, days } = KEEP[prefix];
+	const got = s.get('used');
+	got.onsuccess = () => {
+		const used: Record<string, number> = got.result ?? {}, now = Date.now();
+		used[key] = now;
+		Object.entries(used).filter(([k]) => k.startsWith(prefix)).sort((a, b) => b[1] - a[1]).forEach(([k, at], i) => {
+			if (i >= n || now - at > days * 86_400_000) { s.delete(k); delete used[k]; }
+		});
+		s.put(used, 'used');
+	};
+}).catch(() => {});
+
+/** Forget what this browser kept for learnsubs and cowatching: videos' handles, keys and subtitles, films put on,
+ * sessions joined and their cached pieces, and subtitle choices. Settings (languages, readings, name) stay. */
+export async function forgetData() {
+	await idb('readwrite', (s) => s.clear()).catch(() => {});
+	try {
+		for (const k of Object.keys(localStorage)) if (k === 'cowatch-peers' || k.startsWith('plain-subs:')) localStorage.removeItem(k);
+	} catch { /* private window */ }
+	try {
+		const root = await navigator.storage.getDirectory();
+		for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys())
+			if (name.startsWith('cowatch-')) // a film open in a tab holds its lock (cowatch/pieces.ts): kept
+				await navigator.locks.request(name, { ifAvailable: true }, (lock) => lock && root.removeEntry(name, { recursive: true })).catch(() => {});
+	} catch { /* no origin private file system */ }
+}
 export const rememberVideo = (h: FileSystemFileHandle | null) =>
 	idb('readwrite', (s) => (h ? s.put(h, 'video') : s.delete('video'))).catch(() => {});
 /** The last video's handle, if it was `fileName` (any name when that's left out). */
@@ -58,17 +98,17 @@ export async function openVideo(h: FileSystemFileHandle, ask = false): Promise<F
 /** The subtitle text a learnsub was made from, kept by video fingerprint so the player can find it again after
  * the visitor has closed the tab. Pass plain objects: a $state proxy can't be stored. */
 export type KeptSubs = { name: string; cues: SubCue[] }[];
-export const rememberSubs = (fp: string, subs: KeptSubs) => idb('readwrite', (s) => s.put(subs, `subs:${fp}`)).catch(() => {});
+export const rememberSubs = (fp: string, subs: KeptSubs) => remember(`subs:${fp}`, subs);
 export const recallSubs = (fp: string) => idb<KeptSubs | undefined>('readonly', (s) => s.get(`subs:${fp}`)).then((s) => s ?? null, () => null);
 
 /** The key of a video a job was started from (fingerprint.ts `fileKey`), so its job page can open the sealed learnsub
  * without reading the video again. */
-export const rememberKey = (fp: string, key: string) => idb('readwrite', (s) => s.put(key, `key:${fp}`)).catch(() => {});
+export const rememberKey = (fp: string, key: string) => remember(`key:${fp}`, key);
 export const recallKey = (fp: string) => idb<string | undefined>('readonly', (s) => s.get(`key:${fp}`)).then((k) => k ?? null, () => null);
 
-/** What a cowatching film was put on with (its learnsub, as JSON), by film id, so whoever put it on can carry on
- * sending it after a reload. */
-export const rememberFilm = (id: string, meta: string) => idb('readwrite', (s) => s.put(meta, `film:${id}`)).catch(() => {});
+/** What a cowatching film was put on with (its learnsub, and its file's name and fingerprint, as JSON), by film id,
+ * so whoever put it on can carry on sending it after a reload. */
+export const rememberFilm = (id: string, meta: string) => remember(`film:${id}`, meta);
 export const recallFilm = (id: string) => idb<string | undefined>('readonly', (s) => s.get(`film:${id}`)).then((m) => m ?? null, () => null);
 
 /** Save `url` as `name`, with the dialog opened in the video's folder when there's a handle for it.
