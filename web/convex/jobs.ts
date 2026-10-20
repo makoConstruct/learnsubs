@@ -5,7 +5,8 @@ import { lang, stage, translationSummary } from './schema';
 import { draftValue } from './metadataModel';
 import { resolveIdentity, identitySnapshot, identityTitle } from './identity';
 import { r2 } from './r2';
-import { wrapKey } from '../src/lib/media/key-envelope';
+import { keyId, wrapKey } from '../src/lib/media/key-envelope';
+import { entryAdded } from './entries';
 import { isTranslationLanguage } from '../src/lib/languages';
 import { checkSpend, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
 import type { Doc, Id } from './_generated/dataModel';
@@ -452,6 +453,8 @@ async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Infer<
 	const entryId = await ctx.db.insert('entries', {
 		...e, no, title, titleSrc, year, workId: job.workId, media: job.media, lang: job.lang, minutes: job.minutes, timingsKey, formatVersion, sealed: true, audioTrack: job.audioTrack, generated: job.generated, search
 	});
-	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId });
+	const original = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).unique();
+	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId, ...(original && { keyId: await keyId(original.key) }) });
+	await entryAdded(ctx.db, entryId);
 	return entryId;
 }
