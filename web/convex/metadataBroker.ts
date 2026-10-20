@@ -88,9 +88,13 @@ export const pump = internalAction({ args: {}, handler: async (ctx) => {
 	}
 } });
 
+/** Deletes rows a day past expiry, 100 per table per transaction, rescheduling itself until none are left. */
 export const sweep = internalMutation({ args: {}, handler: async (ctx) => {
+	let more = false;
 	for (const table of ['metadataRequests', 'metadataLookups'] as const) {
 		const rows = await ctx.db.query(table).withIndex('by_expiry', q => q.lt('expiresAt', Date.now() - 86400000)).take(100);
 		for (const row of rows) await ctx.db.delete(row._id);
+		more ||= rows.length === 100;
 	}
+	if (more) await ctx.scheduler.runAfter(0, internal.metadataBroker.sweep, {});
 } });

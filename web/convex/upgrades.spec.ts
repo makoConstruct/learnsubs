@@ -1,13 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { convexTest } from 'convex-test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import { wrapKey } from '../src/lib/media/key-envelope';
-vi.mock('./r2', () => ({ r2: { getUrl: async (key:string) => `https://objects/${key}`, generateUploadUrl: async (key:string) => ({ key, url:`https://upload/${key}` }) } }));
+const deleted = vi.hoisted(() => [] as string[]);
+vi.mock('./r2', () => ({ r2: { getUrl: async (key:string) => `https://objects/${key}`, generateUploadUrl: async (key:string) => ({ key, url:`https://upload/${key}` }), deleteObject: async (_:unknown, key:string) => { deleted.push(key); } } }));
 const modules = { './_generated/server.js': () => import('./_generated/server'), './upgrades.ts': () => import('./upgrades'), './entries.ts': () => import('./entries'), './settings.ts': () => import('./settings'), './jobs.ts': () => import('./jobs') };
 const entry = { no:1, title:'Film', lang:'ja' as const, edition:'copy', minutes:1, srcCues:1, enCues:1, words:2, units:1, timingsKey:'original.json', search:'Film' };
 const digest = 'a'.repeat(64);
-afterEach(() => vi.unstubAllEnvs());
+beforeEach(() => { deleted.length = 0; });
+afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 describe('permanent archive revisions', () => {
  it('previews protected entries without reserving uploads or changing records', async()=>{
   const t=convexTest(schema,modules),entryId=await t.run(ctx=>ctx.db.insert('entries',{...entry,sealed:true}));
@@ -70,5 +72,21 @@ describe('permanent archive revisions', () => {
   await expect(t.mutation(api.jobs.start,{jobId:old,key:input.key})).rejects.toThrow(/Reload/);
   const current=await t.mutation(api.jobs.create,{...input,formatVersion:3,target:'en'});
   expect(await t.run(ctx=>ctx.db.get(current))).toMatchObject({formatVersion:3});
+ });
+ it('cleans up attempts that prepared without committing, and their objects',async()=>{
+  vi.useFakeTimers();
+  const t=convexTest(schema,modules), entryId=await t.run(ctx=>ctx.db.insert('entries',entry)), other=await t.run(ctx=>ctx.db.insert('entries',{...entry,no:2}));
+  const abandoned=await t.action(internal.upgrades.prepare,{entryId:other,version:3});
+  vi.advanceTimersByTime(2*86400_000);
+  const first=await t.action(internal.upgrades.prepare,{entryId,version:3});
+  // The retry supersedes this entry's first attempt, and the other entry's, a day old, is abandoned.
+  const retry=await t.action(internal.upgrades.prepare,{entryId,version:3});
+  expect((await t.run(ctx=>ctx.db.query('upgradeAttempts').collect())).map(a=>a.outputKey)).toEqual([retry.outputKey]);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(deleted.sort()).toEqual([abandoned.outputKey,abandoned.outputKey,first.outputKey,first.outputKey].sort());
+  await expect(t.mutation(internal.upgrades.commit,{entryId,version:3,sourceKey:first.sourceKey,outputKey:first.outputKey,sha256:digest})).rejects.toThrow(/prepared/);
+  await t.mutation(internal.upgrades.commit,{entryId,version:3,sourceKey:retry.sourceKey,outputKey:retry.outputKey,sha256:digest});
+  expect(await t.run(ctx=>ctx.db.query('upgradeAttempts').collect())).toEqual([]);
+  expect(deleted).not.toContain(retry.outputKey);
  });
 });

@@ -1,5 +1,6 @@
 import { internalMutation } from './_generated/server';
 import type { Doc } from './_generated/dataModel';
+import { entryAdded } from './entries';
 
 // Entries for the local development backend, so the archive has films in it without running the pipeline:
 // `npx convex run seed`. Their learnsubs are prod's, in the R2 bucket both deployments use. Entries already there
@@ -40,6 +41,7 @@ export default internalMutation({
 			else await ctx.db.insert('counters', { name: 'entry_no', value: no });
 			const entryId = await ctx.db.insert('entries', { no, ...entry });
 			await ctx.db.insert('files', { fp, size, entryId });
+			await entryAdded(ctx.db, entryId);
 			console.log(`seeded entry ${no}: ${entry.title}`);
 		}
 	}

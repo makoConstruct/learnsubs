@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { privateMediaFields } from './compatibilityModel';
-import { metadataValue, mediaValue } from './metadataModel';
+import { metadataValue, mediaValue, named } from './metadataModel';
 import { SPOKEN } from '../src/lib/languages';
 
 // The spoken languages the pipeline supports (SPOKEN in src/lib/languages.ts).
@@ -34,11 +34,20 @@ export const stage = v.object({
 export default defineSchema({
 	works: defineTable(workFields)
 		.index('by_wikidata', ['wikidataId'])
-		.index('by_provider', ['provider', 'kind', 'providerId'])
-		.index('by_kind', ['kind'])
 		.index('by_series', ['seriesId']),
-	// Retired provider cache retained for schema compatibility.
-	metadataCache: defineTable({ path: v.string(), data: v.any(), expiresAt: v.number() }).index('by_path', ['path']),
+	// Retired provider cache: nothing reads or writes it; kept so existing documents still validate.
+	metadataCache: defineTable({ path: v.string(), data: v.any(), expiresAt: v.number() }),
+	// The library listing, kept in step with entries and works by syncGroup (library.ts): one row per film, series or
+	// other video with learnsubs (`key` its work), or per unidentified entry (`key` the entry). `search` is folded
+	// (searchableTitle); `sort` is the folded title and key, unique, so pages continue after it.
+	libraryItems: defineTable({ key: v.string(), workId: v.optional(v.id('works')), kind: v.union(workKind, v.literal('unresolved')),
+		title: v.string(), sort: v.string(), href: v.string(), languages: v.array(v.string()), genres: v.array(v.string()),
+		entryCount: v.number(), search: v.string() })
+		.index('by_key', ['key']).index('by_sort', ['sort']).index('by_kind_sort', ['kind', 'sort'])
+		.searchIndex('search', { searchField: 'search', filterFields: ['kind'] }),
+	// How many libraryItems have each kind, language and genre, for the listing's filters.
+	libraryFacets: defineTable({ facet: v.union(v.literal('kind'), v.literal('lang'), v.literal('genre')), value: v.string(), count: v.number(),
+		genre: v.optional(named) }).index('by_facet', ['facet', 'value']),
 	metadataEntities: defineTable({ qid: v.string(), data: metadataValue }).index('by_qid', ['qid']),
 	metadataRequests: defineTable({ key: v.string(), params: v.record(v.string(), v.string()), ttl: v.number(),
 		status: v.union(v.literal('pending'), v.literal('running'), v.literal('done'), v.literal('failed')),
@@ -78,15 +87,17 @@ export default defineSchema({
 		.searchIndex('search', { searchField: 'search', filterFields: ['lang'] }),
 
 	entryRevisions: defineTable({ entryId: v.id('entries'), version: v.number(), timingsKey: v.string(), sealed: v.boolean(), sha256: v.optional(v.string()) }).index('by_entry_version', ['entryId', 'version']),
-	upgradeAttempts: defineTable({ entryId: v.id('entries'), version: v.number(), sourceKey: v.string(), sourceVersion: v.number(), outputKey: v.string() }).index('by_output', ['outputKey']),
+	upgradeAttempts: defineTable({ entryId: v.id('entries'), version: v.number(), sourceKey: v.string(), sourceVersion: v.number(), outputKey: v.string() }).index('by_output', ['outputKey']).index('by_entry_version', ['entryId', 'version']),
 	entryKeys: defineTable({ entryId: v.id('entries'), wrappedKey: v.string(), context: v.string() }).index('by_entry', ['entryId']),
 	jobProtectedKeys: defineTable({ jobId: v.id('jobs'), wrappedKey: v.string(), context: v.string() }).index('by_job', ['jobId']),
 	releaseLocks: defineTable({ owner: v.string(), version: v.number() }),
 
-	// Video files known to match an entry, keyed by the sampled fingerprint (lib/fingerprint.ts).
+	// Video files known to match an entry, keyed by the sampled fingerprint (lib/fingerprint.ts). A compatible copy's
+	// row (`wrappedKey`) belongs to the file key it was assessed with: `keyId` (key-envelope.ts) tells whose it is, so
+	// naming someone else's fingerprint can't take over their row. Rows from before keyId have none.
 	files: defineTable({ fp: v.string(), size: v.number(), entryId: v.id('entries'),
-		audioTrack: v.optional(v.number()), subtitleOffsetSeconds: v.optional(v.number()), wrappedKey: v.optional(v.string()) })
-		.index('by_fp', ['fp']).index('by_entry', ['entryId']),
+		audioTrack: v.optional(v.number()), subtitleOffsetSeconds: v.optional(v.number()), wrappedKey: v.optional(v.string()), keyId: v.optional(v.string()) })
+		.index('by_fp', ['fp']).index('by_entry', ['entryId']).index('by_fp_entry', ['fp', 'entryId']),
 	// Private: no public query returns reference hashes or server-protected key material.
 	jobMedia: defineTable({ jobId: v.id('jobs'), ...privateMediaFields }).index('by_job', ['jobId']),
 	entryMedia: defineTable({ entryId: v.id('entries'), ...privateMediaFields }).index('by_entry', ['entryId']),

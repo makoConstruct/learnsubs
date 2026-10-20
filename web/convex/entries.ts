@@ -1,8 +1,10 @@
-import { query, type DatabaseReader } from './_generated/server';
-import type { Doc } from './_generated/dataModel';
+import { internalMutation, query, type DatabaseReader, type DatabaseWriter } from './_generated/server';
+import type { Doc, Id } from './_generated/dataModel';
+import { internal } from './_generated/api';
 import { v } from 'convex/values';
 import { r2 } from './r2';
 import { identitySnapshot } from './identity';
+import { groupKey, syncGroup } from './library';
 
 export const search = query({
 	args: { q: v.string() },
@@ -15,17 +17,50 @@ export const search = query({
 	}
 });
 
-export const recent = query({
-	args: {},
-	handler: (ctx) => ctx.db.query('entries').order('desc').take(20)
-});
+// The archive totals, kept in two `counters` rows by entryAdded and backfill.
+const counter = (db: DatabaseReader, name: 'entries' | 'entry_words') => db.query('counters').withIndex('by_name', (q) => q.eq('name', name)).unique();
+async function setCounter(db: DatabaseWriter, name: 'entries' | 'entry_words', value: (old: number) => number) {
+	const row = await counter(db, name);
+	if (row) await db.patch(row._id, { value: value(row.value) }); else await db.insert('counters', { name, value: value(0) });
+}
 
+/** Null until backfill has counted the entries from before the totals were kept. */
 export const totals = query({
 	args: {},
 	handler: async (ctx) => {
-		// Fine while the archive is small; switch to a counter row when it isn't.
-		const all = await ctx.db.query('entries').collect();
-		return { count: all.length, words: all.reduce((a, e) => a + e.words, 0) };
+		const [count, words] = await Promise.all([counter(ctx.db, 'entries'), counter(ctx.db, 'entry_words')]);
+		return count && words ? { count: count.value, words: words.value } : null;
+	}
+});
+
+/** Counts a just-inserted entry into the totals and lists it in the library. Every insert into `entries` calls it. */
+export async function entryAdded(db: DatabaseWriter, entryId: Id<'entries'>) {
+	const entry = await db.get(entryId);
+	if (!entry) return;
+	// Before backfill has run, only the archive's very first entry may start the totals; backfill counts the rest.
+	if (await counter(db, 'entries') || (await db.query('entries').take(2)).length === 1) {
+		await setCounter(db, 'entries', (n) => n + 1);
+		await setCounter(db, 'entry_words', (n) => n + entry.words);
+	}
+	await syncGroup(db, await groupKey(db, entry));
+}
+
+/** Rebuilds the totals and the library rows from every entry, a page per transaction:
+ * `npx convex run entries:backfill` once after deploying them (add `--prod` for prod), or whenever they need rebuilding. */
+export const backfill = internalMutation({
+	args: { cursor: v.optional(v.union(v.string(), v.null())), count: v.optional(v.number()), words: v.optional(v.number()) },
+	handler: async (ctx, a) => {
+		const page = await ctx.db.query('entries').paginate({ cursor: a.cursor ?? null, numItems: 100 });
+		const keys = new Set<string>();
+		for (const entry of page.page) keys.add(await groupKey(ctx.db, entry));
+		for (const key of keys) await syncGroup(ctx.db, key);
+		const count = (a.count ?? 0) + page.page.length, words = (a.words ?? 0) + page.page.reduce((n, e) => n + e.words, 0);
+		if (!page.isDone) await ctx.scheduler.runAfter(0, internal.entries.backfill, { cursor: page.continueCursor, count, words });
+		else {
+			// Entries added meanwhile come after the cursor, so this last page has counted them too.
+			await setCounter(ctx.db, 'entries', () => count);
+			await setCounter(ctx.db, 'entry_words', () => words);
+		}
 	}
 });
 
@@ -43,15 +78,16 @@ export const byId = query({
 	handler: async (ctx, { id }) => withAudioTrack(ctx.db, await ctx.db.get(id))
 });
 
-/** The entry a video file belongs to, if any copy with this fingerprint was seen before. */
+/** The entry a video file belongs to, if any copy with this fingerprint was seen before: the newest entry made from
+ * this very file, else the newest a compatible copy was matched to. A compatible copy's match counts only for the file
+ * key it was made with (`keyId`, key-envelope.ts), or when it is from before those were recorded. */
 export const byFile = query({
-	args: { fp: v.string() },
-	handler: async (ctx, { fp }) => {
-		const f = await ctx.db
-			.query('files')
-			.withIndex('by_fp', (q) => q.eq('fp', fp))
-			.first();
-		return withAudioTrack(ctx.db, f && await ctx.db.get(f.entryId));
+	args: { fp: v.string(), keyId: v.optional(v.string()) },
+	handler: async (ctx, { fp, keyId }) => {
+		const files = await ctx.db.query('files').withIndex('by_fp', (q) => q.eq('fp', fp)).order('desc').take(20);
+		const mine = (f: Doc<'files'>) => f.keyId === undefined || f.keyId === keyId;
+		const f = files.find((f) => !f.wrappedKey && mine(f)) ?? files.find(mine);
+		return withAudioTrack(ctx.db, f ? await ctx.db.get(f.entryId) : null);
 	}
 });
 

@@ -3,6 +3,8 @@ import { convexTest } from 'convex-test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import { seal } from '../src/lib/sealed';
+import { keyId } from '../src/lib/media/key-envelope';
+import type { Id } from './_generated/dataModel';
 
 vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn(), getUrl: () => 'https://fixtures.invalid/entry.lse' } }));
 const modules = {
@@ -31,10 +33,22 @@ describe('private compatibility registration', () => {
 		expect(kept[0].wrappedKey).not.toContain(key);
 		expect(await t.run(ctx => ctx.db.query('jobKeys').collect())).toEqual([]);
 		expect(await t.run(ctx => ctx.db.query('jobMedia').collect())).toEqual([]);
-		const publicData = JSON.stringify([job, await t.query(api.entries.byId, { id: job!.entryId! }), await t.query(api.compatibility.candidates, { entryId: job!.entryId!, lang: 'ja' })]);
+		const entryId = job!.entryId!;
+		const publicData = JSON.stringify([job, await t.query(api.entries.byId, { id: entryId }), await t.query(api.compatibility.candidates, { entryId, lang: 'ja' }),
+			await t.query(api.entries.byFile, { fp: input.fp }), await t.query(api.compatibility.fileAccess, { entryId, fp: input.fp }),
+			await t.query(api.compatibility.fileAccess, { entryId, fp: input.fp, keyId: await keyId(key) })]);
 		expect(publicData).not.toContain(key);
 		expect(publicData).not.toContain('hashes');
 		expect(publicData).not.toContain('wrappedKey');
+		// A compatible copy gets the original key wrapped for its own key only, never the server-protected wrapper.
+		const other = 'ef'.repeat(32);
+		expect((await t.action(api.compatibility.assess, { entryId, fp: 'other-copy', size: 90, key: other, profile, reference })).status).toBe('compatible');
+		const access = JSON.stringify([await t.query(api.compatibility.fileAccess, { entryId, fp: 'other-copy' }),
+			await t.query(api.compatibility.fileAccess, { entryId, fp: 'other-copy', keyId: await keyId(other) })]);
+		const protectedKeys = await t.run(async ctx => [...await ctx.db.query('entryMedia').collect(), ...await ctx.db.query('entryKeys').collect()].map(r => r.wrappedKey));
+		for (const secret of [key, other, ...protectedKeys]) expect(access).not.toContain(secret);
+		expect(access).not.toContain('hashes');
+		expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'other-copy', keyId: await keyId('12'.repeat(32)) })).toBeNull();
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('rejects wrong registration keys and discards evidence when a job fails', async () => {
@@ -68,7 +82,28 @@ describe('private compatibility registration', () => {
 		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toHaveLength(1);
 		const result = await t.action(api.compatibility.assess, { entryId, fp: 'different-copy', size: 90, key: 'ef'.repeat(32), profile, reference });
 		expect(result.status).toBe('compatible');
-		expect((await t.query(api.entries.byFile, { fp: 'different-copy' }))?._id).toBe(entryId);
+		expect((await t.query(api.entries.byFile, { fp: 'different-copy', keyId: await keyId('ef'.repeat(32)) }))?._id).toBe(entryId);
+		// Without its key, a compatible copy's match isn't anyone's to see.
+		expect(await t.query(api.entries.byFile, { fp: 'different-copy' })).toBeNull();
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+});
+
+describe('files with several entries', () => {
+	it('matches a fingerprint to its newest entry made from that very file, whatever was matched to it since', async () => {
+		const t = convexTest(schema, modules), entries: Id<'entries'>[] = [];
+		for (const timingsKey of ['first.lse', 'second.lse']) {
+			const jobId = await t.mutation(api.jobs.create, input);
+			await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey, entry: meta }] });
+			entries.push((await t.query(api.jobs.get, { jobId }))!.entryId!);
+		}
+		const fileAccess = (entryId: Id<'entries'>) => t.query(api.compatibility.fileAccess, { entryId, fp: input.fp, keyId: 'f'.repeat(64) });
+		expect((await t.query(api.entries.byFile, { fp: input.fp }))?._id).toBe(entries[1]);
+		// A compatible-copy record under the same fingerprint, newer still, doesn't displace the exact one.
+		await t.run(ctx => ctx.db.insert('files', { fp: input.fp, size: 90, entryId: entries[0], wrappedKey: 'wrapper', keyId: 'f'.repeat(64) }));
+		expect((await t.query(api.entries.byFile, { fp: input.fp, keyId: 'f'.repeat(64) }))?._id).toBe(entries[1]);
+		expect(await fileAccess(entries[0])).toMatchObject({ status: 'exact' });
+		expect(await fileAccess(entries[1])).toMatchObject({ status: 'exact' });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 });

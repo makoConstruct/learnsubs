@@ -22,3 +22,10 @@ export async function unwrapKey(envelope: string, wrappingKey: string, context: 
 	if (plain.byteLength !== 32) throw new Error('Invalid library key.');
 	return Array.from(new Uint8Array(plain), n => n.toString(16).padStart(2, '0')).join('');
 }
+
+/** A public name for a file key: which compatible-copy record (convex `files`) is this file's, without giving the key away. */
+export async function keyId(key: string): Promise<string> {
+	const prefix = new TextEncoder().encode('learnsubs-key-id-v1:'), bytes = new Uint8Array(prefix.length + 32);
+	bytes.set(prefix); bytes.set(keyBytes(key), prefix.length);
+	return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('');
+}

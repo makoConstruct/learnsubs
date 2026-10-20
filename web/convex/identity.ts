@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import { mutation, query, type MutationCtx, type DatabaseReader } from './_generated/server';
+import { internalMutation, query, type MutationCtx, type DatabaseReader } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { displayTitles, manualMetadata, normalizedTitle, searchableTitle, titleSearchTexts, portableMedia, preserveRomanizationChoices, type IdentityDraft } from '../src/lib/library/metadata';
 
@@ -15,19 +15,27 @@ function number(value: number | undefined, label: string, minimum: number): numb
 	if (value === undefined || !Number.isSafeInteger(value) || value < minimum || value > 2_147_483_647) throw new ConvexError(`Enter a valid ${label} number.`);
 	return value;
 }
+/** Library identities whose titles contain `title`. Only works with learnsubs are offered (not, say, one an abandoned
+ * upload made); the search index narrows them, then titles are matched exactly as before. */
 export const suggest = query({ args: { title: v.string(), kind }, handler: async (ctx, a) => {
 	const title = searchableTitle(a.title);
 	if (!title || title.length > 200) return [];
-	const works = await ctx.db.query('works').withIndex('by_kind', q => q.eq('kind', a.kind)).collect();
+	const rows = await ctx.db.query('libraryItems').withSearchIndex('search', s => s.search('search', title).eq('kind', a.kind)).take(50);
+	const works = (await Promise.all(rows.map(r => r.workId ? ctx.db.get(r.workId) : null))).filter((w): w is Doc<'works'> => !!w);
 	const matches = works.filter(w => [w.title, ...titleSearchTexts(w.metadata)].some(t => searchableTitle(t).includes(title)));
-	const entries = await ctx.db.query('entries').collect();
 	return Promise.all(matches.sort((a, b) => a.title.localeCompare(b.title)).slice(0, 20).map(async work => {
 		const duplicate = matches.filter(w => normalizedTitle(w.title) === normalizedTitle(work.title)).length > 1;
-		const ids = new Set([work._id]);
-		if (duplicate && work.kind === 'series') for (const e of await ctx.db.query('works').withIndex('by_series', q => q.eq('seriesId', work._id)).collect()) ids.add(e._id);
+		const examples: { no: number; edition: string }[] = [];
+		if (duplicate) {
+			const ids = [work._id, ...work.kind === 'series' ? (await ctx.db.query('works').withIndex('by_series', q => q.eq('seriesId', work._id)).take(50)).map(e => e._id) : []];
+			for (const id of ids) {
+				if (examples.length >= 3) break;
+				for (const { no, edition } of await ctx.db.query('entries').withIndex('by_work', q => q.eq('workId', id)).take(3 - examples.length)) examples.push({ no, edition });
+			}
+		}
 		return { id: work._id, title: work.title, kind: work.kind as 'movie' | 'series' | 'other',
 			...(work.metadata ? { metadata: work.metadata } : {}),
-			...(duplicate ? { examples: entries.filter(e => e.workId && ids.has(e.workId)).slice(0, 3).map(({ no, edition }) => ({ no, edition })) } : {}) };
+			...(duplicate ? { examples } : {}) };
 	}));
 } });
 
@@ -76,8 +84,9 @@ export async function identitySnapshot(db: DatabaseReader, id: Id<'works'>) {
 	const root = work.seriesId ? await db.get(work.seriesId) : work;
 	return portableMedia(root?.metadata ?? manualMetadata(root?.title ?? work.title), work.kind, work.kind === 'episode' ? { seasonNumber: work.seasonNumber, episodeNumber: work.episodeNumber } : {});
 }
-// Kept for cached older clients and explicit manual admin integrations. No title-based reuse.
-export const confirm = mutation({ args: { title: v.string(), kind, seasonNumber: v.optional(v.number()), episodeNumber: v.optional(v.number()), existingId: v.optional(v.id('works')) }, handler: (ctx, a) => resolveIdentity(ctx, { ...a, unverified: true }) });
+// For manual admin integrations (`npx convex run identity:confirm`) and tests; no client creates works without a job.
+// No title-based reuse.
+export const confirm = internalMutation({ args: { title: v.string(), kind, seasonNumber: v.optional(v.number()), episodeNumber: v.optional(v.number()), existingId: v.optional(v.id('works')) }, handler: (ctx, a) => resolveIdentity(ctx, { ...a, unverified: true }) });
 
 export const playable = query({ args: { rootId: v.id('works'), seasonNumber: v.optional(v.number()), episodeNumber: v.optional(v.number()) }, handler: async (ctx, a) => {
 	const root = await ctx.db.get(a.rootId);

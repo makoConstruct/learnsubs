@@ -1,9 +1,9 @@
-import { mutation, query, type DatabaseReader } from './_generated/server';
-import { ConvexError, v } from 'convex/values';
-import { lang, workKind } from './schema';
+import { mutation, query, type DatabaseReader, type DatabaseWriter } from './_generated/server';
+import { ConvexError, v, type Infer } from 'convex/values';
+import { workKind } from './schema';
 import { isConsoleKey } from './settings';
 import type { Doc, Id } from './_generated/dataModel';
-import { draftValue } from './metadataModel';
+import { draftValue, type named } from './metadataModel';
 import { identitySnapshot, identityTitle, resolveIdentity } from './identity';
 import { isLatinReading, searchableTitle, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
 
@@ -12,57 +12,113 @@ export type LibraryItem = {
 	title: string; entryCount: number; languages: string[]; href: string;
 	metadata?: WorkMetadata;
 };
-type Group = { item: LibraryItem; entries: Doc<'entries'>[]; search: string };
+type Row = Omit<Doc<'libraryItems'>, '_id' | '_creationTime'>;
+type Genre = Infer<typeof named>;
+// What one sync reads of a group, and one listing page of the library rows: enough for the archive as it is.
+const GROUP_WORKS = 1000, WORK_ENTRIES = 1000, SCAN = 500;
 const languages = (entries: Doc<'entries'>[]) => [...new Set(entries.map((e) => e.lang))].sort();
-const href = (work: Doc<'works'>) => `/library/${work._id}`;
-function item(work: Doc<'works'>, entries: Doc<'entries'>[], parent?: Doc<'works'> | null): LibraryItem {
-	const metadata = parent?.metadata ?? work.metadata;
-	return { id: work._id, kind: work.kind, title: identityTitle(work, parent), entryCount: entries.length, languages: languages(entries), href: href(work), ...(metadata ? { metadata } : {}) };
-}
-async function archive(db: DatabaseReader): Promise<Group[]> {
-	// This archive is currently small (as with entries.totals). Read entries, never the provider catalog.
-	const entries = await db.query('entries').collect();
-	const works = new Map<Id<'works'>, Doc<'works'>>();
-	for (const id of new Set(entries.flatMap((e) => e.workId ? [e.workId] : []))) {
-		const work = await db.get(id); if (work) works.set(id, work);
-	}
-	for (const seriesId of new Set([...works.values()].flatMap((w) => w.seriesId ? [w.seriesId] : []))) {
-		const work = await db.get(seriesId); if (work) works.set(seriesId, work);
-	}
-	const grouped = new Map<string, Group>();
-	for (const entry of entries) {
-		const linked = entry.workId && works.get(entry.workId);
-		const work = linked && (linked.kind === 'episode' && linked.seriesId ? works.get(linked.seriesId) ?? linked : linked);
-		const id = work?._id ?? entry._id;
-		const group = grouped.get(id);
-		if (group) { group.entries.push(entry); group.search += ` ${entry.title} ${linked ? linked.title : ''}`; }
-		else grouped.set(id, {
-			item: work ? item(work, []) : { id: entry._id, kind: 'unresolved', title: entry.title, entryCount: 0, languages: [], href: `/entry/${entry.no}` },
-			entries: [entry], search: [work?.title, work?.search, ...titleSearchTexts(work?.metadata), linked && linked.title, entry.title, entry.titleSrc].filter(Boolean).join(' ')
-		});
-	}
-	return [...grouped.values()].map((g) => ({ ...g, item: { ...g.item, entryCount: g.entries.length, languages: languages(g.entries) } })).sort((a, b) => a.item.title.localeCompare(b.item.title) || a.item.id.localeCompare(b.item.id));
-}
-function paginate<T extends { id: string }>(items: T[], cursor?: string, limit = 24) {
+const fold = (texts: (string | undefined)[]) => [...new Set(texts.flatMap((t) => t ? [searchableTitle(t)] : []))].join(' ').slice(0, 4000);
+const sortKey = (title: string, key: string) => `${searchableTitle(title).slice(0, 100)}\t${key}`;
+/** JSON with sorted keys, to compare stored values with recomputed ones. */
+const stable = (value: unknown) => JSON.stringify(value, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x);
+function pageSize(limit = 24, cursor?: string) {
 	if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new ConvexError('Page size must be from 1 to 100.');
 	if (cursor && cursor.length > 300) throw new ConvexError('Invalid library cursor.');
-	const offset = cursor ? items.findIndex((i) => i.id === cursor) + 1 : 0;
-	if (cursor && offset === 0) throw new ConvexError('Library changed. Reload the first page.');
-	const page = items.slice(offset, offset + limit);
-	return { items: page, nextCursor: offset + limit < items.length ? page.at(-1)!.id : null };
+	return limit;
 }
+const changed = () => new ConvexError('Library changed. Reload the first page.');
+
+/** The library row an entry is listed under: its film, series or other video, or itself while it has no identity. */
+export async function groupKey(db: DatabaseReader, entry: Doc<'entries'>): Promise<string> {
+	const work = entry.workId && await db.get(entry.workId);
+	if (!work) return entry._id;
+	return work.kind === 'episode' && work.seriesId && await db.get(work.seriesId) ? work.seriesId : work._id;
+}
+
+/** The identity an entry keeps a copy of, from its work as it is now. */
+async function entryFields(db: DatabaseReader, entry: Doc<'entries'>, work: Doc<'works'>, parent: Doc<'works'> | null) {
+	const title = identityTitle(work, parent), year = work.year ?? entry.year;
+	return { title, year, media: await identitySnapshot(db, work._id), search: [work.search, title, entry.titleSrc, year, entry.edition].filter(Boolean).join(' ') };
+}
+
+async function buildRow(db: DatabaseWriter, key: string): Promise<{ row: Row; genres: Genre[] } | null> {
+	const workId = db.normalizeId('works', key);
+	if (workId) {
+		const root = await db.get(workId);
+		if (!root || root.kind === 'episode' && root.seriesId && await db.get(root.seriesId)) return null; // listed under its series
+		const episodes = (await db.query('works').withIndex('by_series', (q) => q.eq('seriesId', root._id)).take(GROUP_WORKS)).filter((w) => w.kind === 'episode');
+		const entries: Doc<'entries'>[] = [], texts: (string | undefined)[] = [root.title, root.search, ...titleSearchTexts(root.metadata)];
+		for (const work of [root, ...episodes]) for (const entry of await db.query('entries').withIndex('by_work', (q) => q.eq('workId', work._id)).take(WORK_ENTRIES)) {
+			const fields = await entryFields(db, entry, work, work === root ? null : root);
+			if (stable(fields) !== stable({ title: entry.title, year: entry.year, media: entry.media, search: entry.search })) await db.patch(entry._id, fields);
+			entries.push(entry); texts.push(work.title, fields.title, entry.titleSrc);
+		}
+		if (!entries.length) return null;
+		const title = identityTitle(root), genres = root.metadata?.genres ?? [];
+		return { row: { key, workId, kind: root.kind, title, sort: sortKey(title, key), href: `/library/${key}`, languages: languages(entries),
+			genres: genres.map((g) => g.id), entryCount: entries.length, search: fold(texts) }, genres };
+	}
+	const entryId = db.normalizeId('entries', key), entry = entryId && await db.get(entryId);
+	if (!entry || await groupKey(db, entry) !== key) return null;
+	return { row: { key, kind: 'unresolved', title: entry.title, sort: sortKey(entry.title, key), href: `/entry/${entry.no}`, languages: [entry.lang],
+		genres: [], entryCount: 1, search: fold([entry.title, entry.titleSrc]) }, genres: [] };
+}
+
+async function countFacets(db: DatabaseWriter, old: Row | null, next: { row: Row; genres: Genre[] } | null) {
+	const facets = (row?: Row | null) => row ? [`kind:${row.kind}`, ...row.languages.map((l) => `lang:${l}`), ...row.genres.map((g) => `genre:${g}`)] : [];
+	const before = new Set(facets(old)), after = new Set(facets(next?.row));
+	for (const name of new Set([...before, ...after])) {
+		const [facet, value] = [name.slice(0, name.indexOf(':')) as Doc<'libraryFacets'>['facet'], name.slice(name.indexOf(':') + 1)];
+		const genre = facet === 'genre' ? next?.genres.find((g) => g.id === value) : undefined;
+		const delta = Number(after.has(name)) - Number(before.has(name));
+		if (!delta && !genre) continue;
+		const doc = await db.query('libraryFacets').withIndex('by_facet', (q) => q.eq('facet', facet).eq('value', value)).unique();
+		const count = (doc?.count ?? 0) + delta;
+		if (doc && count <= 0) await db.delete(doc._id);
+		else if (doc) { if (delta || stable(doc.genre) !== stable(genre)) await db.patch(doc._id, { count, ...(genre ? { genre } : {}) }); }
+		else if (count > 0) await db.insert('libraryFacets', { facet, value, count, ...(genre ? { genre } : {}) });
+	}
+}
+
+/** Brings a library row (groupKey), its facet counts and its entries' copies of their identity up to date with the
+ * entries and works now in the database. Called wherever entries are added or relinked or a work's identity changes. */
+export async function syncGroup(db: DatabaseWriter, key: string) {
+	const next = await buildRow(db, key), old = await db.query('libraryItems').withIndex('by_key', (q) => q.eq('key', key)).unique();
+	if (old && next) await db.replace(old._id, next.row);
+	else if (next) await db.insert('libraryItems', next.row);
+	else if (old) await db.delete(old._id);
+	await countFacets(db, old, next);
+}
+
+/** Pages of the library, in title order. Each reads at most SCAN rows, so a page with selective filters can come back
+ * short (even empty) with a cursor to read on from. */
 export const browse = query({ args: {
 	q: v.optional(v.string()), kind: v.optional(v.union(workKind, v.literal('unresolved'))), lang: v.optional(v.string()), genre: v.optional(v.string()), cursor: v.optional(v.string()), limit: v.optional(v.number())
 }, handler: async (ctx, a) => {
 	if ((a.q?.length ?? 0) > 200) throw new ConvexError('Search titles must be 200 characters or fewer.');
-	const q = a.q ? searchableTitle(a.q) : undefined;
-	const groups = await archive(ctx.db);
-	return paginate(groups.filter(({ item: i, search }) => (!q || searchableTitle(search).includes(q)) && (!a.kind || i.kind === a.kind) && (!a.lang || i.languages.includes(a.lang)) && (!a.genre || i.metadata?.genres.some(g => g.id === a.genre))).map((g) => g.item), a.cursor, a.limit);
+	const limit = pageSize(a.limit, a.cursor), q = a.q ? searchableTitle(a.q) : undefined, kind = a.kind;
+	const after = a.cursor ? (await ctx.db.query('libraryItems').withIndex('by_key', (r) => r.eq('key', a.cursor!)).unique())?.sort : undefined;
+	if (a.cursor && after === undefined) throw changed();
+	const rows = await (kind
+		? ctx.db.query('libraryItems').withIndex('by_kind_sort', (r) => after === undefined ? r.eq('kind', kind) : r.eq('kind', kind).gt('sort', after))
+		: ctx.db.query('libraryItems').withIndex('by_sort', (r) => after === undefined ? r : r.gt('sort', after))).take(SCAN);
+	const page: Doc<'libraryItems'>[] = [];
+	let more = false;
+	for (const row of rows) {
+		if (q && !row.search.includes(q) || a.lang && !row.languages.includes(a.lang) || a.genre && !row.genres.includes(a.genre)) continue;
+		if (page.length === limit) { more = true; break; }
+		page.push(row);
+	}
+	const items = await Promise.all(page.map(async (row): Promise<LibraryItem> => {
+		const metadata = row.workId ? (await ctx.db.get(row.workId))?.metadata : undefined;
+		return { id: (row.workId ?? row.key) as LibraryItem['id'], kind: row.kind, title: row.title, entryCount: row.entryCount, languages: row.languages, href: row.href, ...(metadata ? { metadata } : {}) };
+	}));
+	return { items, nextCursor: more ? page.at(-1)!.key : rows.length === SCAN ? rows.at(-1)!.key : null };
 } });
 export const facets = query({ args: {}, handler: async (ctx) => {
-	const groups = await archive(ctx.db); const items = groups.map((g) => g.item);
-	const genres = [...new Map(items.flatMap(i => i.metadata?.genres ?? []).map(g => [g.id, g])).values()];
-	return { kinds: [...new Set(items.map((i) => i.kind))].sort(), languages: [...new Set(items.flatMap((i) => i.languages))].sort(), genres };
+	const read = (facet: Doc<'libraryFacets'>['facet']) => ctx.db.query('libraryFacets').withIndex('by_facet', (q) => q.eq('facet', facet)).take(500);
+	const [kinds, langs, genres] = await Promise.all([read('kind'), read('lang'), read('genre')]);
+	return { kinds: kinds.map((f) => f.value as LibraryItem['kind']).sort(), languages: langs.map((f) => f.value).sort(), genres: genres.flatMap((f) => f.genre ? [f.genre] : []) };
 } });
 export const work = query({ args: { id: v.id('works') }, handler: async (ctx, { id }) => {
 	const metadata = await ctx.db.get(id); if (!metadata) return null;
@@ -83,23 +139,46 @@ export const work = query({ args: { id: v.id('works') }, handler: async (ctx, { 
 	const parent = metadata.seriesId ? await ctx.db.get(metadata.seriesId) : null;
 	return { ...item(metadata, entries.length ? entries : seasons.flatMap((s) => s.episodes.flatMap((e) => e.entries)), parent), seriesId: metadata.seriesId, seasonNumber: metadata.seasonNumber, episodeNumber: metadata.episodeNumber, entries: entries.sort((a, b) => a.no - b.no), seasons };
 } });
+function item(work: Doc<'works'>, entries: Doc<'entries'>[], parent?: Doc<'works'> | null): LibraryItem {
+	const metadata = parent?.metadata ?? work.metadata;
+	return { id: work._id, kind: work.kind, title: identityTitle(work, parent), entryCount: entries.length, languages: languages(entries), href: `/library/${work._id}`, ...(metadata ? { metadata } : {}) };
+}
+/** Entries without a provider-linked identity, by number. Like browse, each page reads at most SCAN entries. */
 export const unresolved = query({ args: { key: v.string(), cursor: v.optional(v.string()), limit: v.optional(v.number()) }, handler: async (ctx, { key, cursor, limit }) => {
 	if (!isConsoleKey(key)) throw new ConvexError('Wrong console key.');
-	const all = await ctx.db.query('entries').collect();
-	const entries = [];
-	for (const entry of all) {
-		const work = entry.workId ? await ctx.db.get(entry.workId) : null;
-		const root = work?.seriesId ? await ctx.db.get(work.seriesId) : work;
-		if (!root?.wikidataId) entries.push(entry);
+	const size = pageSize(limit, cursor), fromId = cursor ? ctx.db.normalizeId('entries', cursor) : null, from = fromId && await ctx.db.get(fromId);
+	if (cursor && !from) throw changed();
+	const rows = await ctx.db.query('entries').withIndex('by_no', (q) => from ? q.gt('no', from.no) : q).take(SCAN);
+	const verified = new Map<Id<'works'>, boolean>();
+	async function linked(workId: Id<'works'>) {
+		if (!verified.has(workId)) {
+			const work = await ctx.db.get(workId), root = work?.seriesId ? await ctx.db.get(work.seriesId) : work;
+			verified.set(workId, !!root?.wikidataId);
+		}
+		return verified.get(workId)!;
 	}
-	return paginate(entries.sort((a, b) => a.no - b.no).map((e) => ({ ...e, id: e._id })), cursor, limit);
+	const items: (Doc<'entries'> & { id: Id<'entries'> })[] = [];
+	let more = false;
+	for (const entry of rows) {
+		if (entry.workId && await linked(entry.workId)) continue;
+		if (items.length === size) { more = true; break; }
+		items.push({ ...entry, id: entry._id });
+	}
+	return { items, nextCursor: more ? items.at(-1)!.id : rows.length === SCAN ? rows.at(-1)!._id : null };
 } });
+/** Moves an entry to another identity, keeping both library rows in step. */
+async function relink(db: DatabaseWriter, entry: Doc<'entries'>, patch: Partial<Doc<'entries'>>) {
+	const before = await groupKey(db, entry);
+	await db.patch(entry._id, patch);
+	const after = await groupKey(db, (await db.get(entry._id))!);
+	await syncGroup(db, after);
+	if (after !== before) await syncGroup(db, before);
+}
 export const linkEntry = mutation({ args: { key: v.string(), entryId: v.id('entries'), workId: v.id('works') }, handler: async (ctx, { key, entryId, workId }) => {
 	if (!isConsoleKey(key)) throw new ConvexError('Wrong console key.');
 	const entry = await ctx.db.get(entryId), work = await ctx.db.get(workId);
 	if (!entry || !work || work.kind === 'series') throw new ConvexError('Choose an existing film, episode or other video.');
-	const parent = work.seriesId ? await ctx.db.get(work.seriesId) : null, title = identityTitle(work, parent);
-	await ctx.db.patch(entryId, { workId, title, titleSrc: work.titleSrc, year: work.year, media: await identitySnapshot(ctx.db, workId), search: [work.search, title, entry.edition].join(' ') });
+	await relink(ctx.db, entry, { workId, titleSrc: work.titleSrc });
 	return entryId;
 } });
 
@@ -124,8 +203,8 @@ export const setRomanization = mutation({ args: { key: v.string(), entryId: v.id
  const { romanizations: _, ...base } = title;
  const updated = { ...metadata, titles: metadata.titles.map(t => t === title ? { ...base, ...(readings.length ? { romanizations: readings } : {}) } : t) };
  await ctx.db.patch(root._id, { metadata: updated, search: titleSearchTexts(updated).join(' '), updatedAt: Date.now() });
- // Refresh the selected entry's portable snapshot; other downloads overlay the current root identity.
- await ctx.db.patch(entry!._id, { media: await identitySnapshot(ctx.db, work._id) });
+ // Every entry of the work (and of its episodes) keeps a copy of its identity: refresh them all.
+ await syncGroup(ctx.db, await groupKey(ctx.db, entry!));
 } });
 export const applyIdentity = mutation({ args: { key: v.string(), entryId: v.id('entries'), draft: draftValue, enrich: v.boolean() }, handler: async (ctx, a) => {
  if (!isConsoleKey(a.key)) throw new ConvexError('Wrong console key.');
@@ -140,8 +219,7 @@ export const applyIdentity = mutation({ args: { key: v.string(), entryId: v.id('
   draft = { ...draft, existingId: root._id };
  }
  const selected = await resolveIdentity(ctx, draft, a.enrich);
- const work = (await ctx.db.get(selected.workId))!;
- await ctx.db.patch(entry._id, { workId: selected.workId, title: selected.title, year: work.year,
-  media: await identitySnapshot(ctx.db, selected.workId), search: [work.search, selected.title, entry.edition].join(' ') });
+ // Enrichment rewrites the root's identity, which the sync copies to every entry under it.
+ await relink(ctx.db, entry, { workId: selected.workId });
  return { ...selected, entryId: entry._id };
 } });
