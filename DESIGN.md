@@ -109,7 +109,7 @@ and gloss spend is flagged `generated`.
   `CONSOLE_KEY`.
 - The console lists every job (unfinished first) and holds the switches (`web/convex/settings.ts`): lock
   transcription (jobs without spoken-language subtitles are refused, so Whisper never runs), lock everything, and
-  notify on use. Browsers that turn on notifications there get Web Push (`static/push-sw.js`, sent by
+  notify on use. Browsers that turn on notifications there get Web Push (shown by `web/src/service-worker.ts`, sent by
   `convex/push.ts` with WebCrypto in `convex/webpush.ts`, keys `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`): one when
   anyone starts a job, and one when spend over the last hour reaches $0.20, $0.50, $1, $2, $5 or $10, at most
   once an hour per milestone.

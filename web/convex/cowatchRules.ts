@@ -12,6 +12,11 @@ export const KEEP_MS = 30 * 86_400_000; // a session nobody has been in for this
 export const JOIN_BUFFER = 2; // seconds a joining peer buffers before it comes in
 export const JOIN_LEAD = 2; // how far ahead of the room a joining peer first aims
 export const START_DELAY = 250; // ms: a play is scheduled this far ahead, so every peer starts together
+export const MAX_FILM = 256 * 2 ** 30; // bytes: the largest film that can be put on (a peer's welcome can't claim more)
+export const MAX_META = 64 * 2 ** 20; // bytes: the largest learnsub and details a film's source sends
+/** A film's type as streamed to the <video>: a plain media type, as File.type gives it. */
+export const MEDIA_TYPE = /^(?:video|audio)\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/i;
+export const filmType = (t: string) => (MEDIA_TYPE.test(t) ? t.toLowerCase() : 'video/mp4');
 
 export type Playback = { paused: boolean; pos: number; at: number; rate: number };
 
