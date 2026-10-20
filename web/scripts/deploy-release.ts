@@ -57,6 +57,8 @@ async function main() {
 	};
 	await release({
 		backend: async () => {
+			// A pipeline release leaves Convex as deployed, unless an archive upgrade may need it (release.ts).
+			if (target === 'pipeline' && !automaticUpgrades) { console.log('Pipeline only: Convex functions left as deployed.'); return; }
 			await ensureLibraryKey();
 			await command('npx', ['convex', 'deploy', '-y', '--cmd', 'vite build', '--cmd-url-env-var-name', 'PUBLIC_CONVEX_URL']);
 		},
@@ -79,7 +81,10 @@ async function main() {
 			const { stdout } = await capture('uv', ['export', '--frozen', '--format', 'requirements-txt', '--no-hashes'], { cwd: root });
 			const modal = stdout.match(/^modal==[^\s;]+/m)?.[0];
 			if (!modal) throw new Error('The lockfile has no Modal version.');
-			await command('uv', ['run', '--no-project', '--python', '3.12', '--with', modal, 'modal', 'deploy', '-m', 'learnsubs.serve'], root);
+			// The MMS GPU app first: the pipeline's alignment calls it by name.
+			for (const app of ['learnsubs.mms', 'learnsubs.serve']) {
+				await command('uv', ['run', '--no-project', '--python', '3.12', '--with', modal, 'modal', 'deploy', '-m', app], root);
+			}
 			// Advertise new job formats only after their processing code is live.
 			await command('npx', ['convex', 'env', 'set', 'PIPELINE_FORMAT_VERSION', String(CURRENT_VERSION), '--prod']);
 		},

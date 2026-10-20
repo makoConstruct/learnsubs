@@ -1,5 +1,8 @@
 # Keep source filters in sync with ./deploy. Releases are ordered, never parallel:
 # additive backend -> optional archive upgrades -> pipeline -> web -> verification.
+# A target's changes count from its last successful deploy (tag deployed/<target>, moved by the record job), not
+# from the previous push: a run still pending when the next push comes is cancelled, and a failed one is retried
+# by the next run.
 name: deploy
 
 on:
@@ -13,6 +16,9 @@ on:
         options: [all, web, pipeline]
         default: all
 
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: false
@@ -21,15 +27,28 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      web: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'pipeline' || github.event_name != 'workflow_dispatch' && steps.filter.outputs.web == 'true' }}
-      pipeline: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'web' || github.event_name != 'workflow_dispatch' && steps.filter.outputs.pipeline == 'true' }}
+      web: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'pipeline' || github.event_name != 'workflow_dispatch' && steps.web.outputs.changed == 'true' }}
+      pipeline: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'web' || github.event_name != 'workflow_dispatch' && steps.pipeline.outputs.changed == 'true' }}
     steps:
       - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@v4
-        id: filter
         with:
+          fetch-depth: 0  # the history and tags, to compare with each target's last deploy
+      - name: last deploys
+        id: bases
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          for target in web pipeline; do
+            echo "$target=$(git rev-parse -q --verify "refs/tags/deployed/$target^{commit}" || echo "$BEFORE")" >> "$GITHUB_OUTPUT"
+          done
+      - uses: dorny/paths-filter@v4
+        id: web
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          base: ${{ steps.bases.outputs.web }}
           filters: |
-            web:
+            changed:
               - '.github/workflows/deploy.yml'
               - 'deploy'
               - 'web/src/**'
@@ -43,8 +62,15 @@ jobs:
               - 'web/vite.config.ts'
               - 'web/tsconfig*.json'
               - 'learnsubs/timings.py'
-            pipeline:
+      - uses: dorny/paths-filter@v4
+        id: pipeline
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          base: ${{ steps.bases.outputs.pipeline }}
+          filters: |
+            changed:
               - 'learnsubs/**'
+              - 'tests/**'
               - 'pyproject.toml'
               - 'uv.lock'
 
@@ -77,9 +103,9 @@ jobs:
         env:
           PUBLIC_CONVEX_URL: http://127.0.0.1:3210
       - run: npm run check && npx tsc --noEmit -p convex/tsconfig.json
-      - name: offline pipeline contract tests
+      - name: offline pipeline tests (uv.lock's versions)
         working-directory: .
-        run: uv run --no-project --python 3.12 --with pysubs2 --with cryptography --with httpx --with numpy --with modal --with num2words --with uroman --with jieba --with pypinyin --with cn2an --with "fugashi[unidic-lite]" --with pykakasi python -m unittest discover -s tests
+        run: ./deploy --test
       - name: release
         id: publish
         env:
@@ -100,3 +126,21 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: npm run library:upgrade -- --end-release "$RELEASE_OWNER"
+
+  record:
+    needs: [changes, release]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # only to move the deployed/<target> tags; this job runs no project code
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          WEB: ${{ needs.changes.outputs.web }}
+          PIPELINE: ${{ needs.changes.outputs.pipeline }}
+        run: |
+          tags=()
+          if [[ $WEB == true ]]; then tags+=(deployed/web); fi
+          if [[ $PIPELINE == true ]]; then tags+=(deployed/pipeline); fi
+          for tag in "${tags[@]}"; do git tag -f "$tag" "$GITHUB_SHA"; done
+          git push -f origin "${tags[@]/#/refs/tags/}"
