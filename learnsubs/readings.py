@@ -15,7 +15,7 @@ import httpx
 
 from .gloss import EXTRA, MODEL, URL
 from .langs import spaced
-from .transcribe import api_key
+from .credentials import api_key
 
 CACHE = Path("work/cache/readings")
 BATCH = 25  # cues per request

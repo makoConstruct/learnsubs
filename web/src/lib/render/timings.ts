@@ -60,7 +60,7 @@ function rebuildTranslation(t: Timings, subs: SubCue[][], selection: number) {
 	const units = translation.units.map((u, id) => {
 		const src = u.src.map(([cue, runs, start, end], j): Word => {
 			const r = u.read?.[j];
-			return { ...word(texts.src[cue], runs), start, end, ...(r && { kana: r[0], romaji: r[1] }) };
+			return { ...word(texts.src[cue], runs), cue, start, end, ...(r && { kana: r[0], romaji: r[1] }) };
 		});
 		const en = u.tr.map(([cue, runs], i) => {
 			// A word starts a line when it starts its cue, or the cue's text breaks the line since the previous word.

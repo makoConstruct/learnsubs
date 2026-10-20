@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { displayPlan as plan } from './pagination';
 	// Video.js owns media controls; Learnsubs owns subtitle display and learning modes.
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import '@videojs/html/video/player';
@@ -18,7 +19,7 @@
 	import { defaultTranslation, translationLabel } from '../learnsub/versions';
 	import { readingAids as aidsOf, readingTheme } from '../languages';
 	import { learningLanguage, nativeLanguage } from '../native-language.svelte.ts';
-	import { plan } from './plan';
+
 	import { currentCue, mediaRange, backwardTime, forwardTime, type CueRange } from './playback';
 	import { fullscreenActivity } from './fullscreenActivity';
 	import { toAss } from './ass';

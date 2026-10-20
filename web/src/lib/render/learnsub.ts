@@ -9,6 +9,8 @@ export interface Word {
 	core: string;
 	/** starts a line of its translation cue (each cue's first word does) */
 	br?: boolean;
+	/** Source cue identity for natural display boundaries; not an archive format change. */
+	cue?: number;
 	start?: number | null;
 	end?: number | null;
 	/** reading aids, where the spoken language's pipeline module makes them (languages.ts READING_AIDS; Japanese: the

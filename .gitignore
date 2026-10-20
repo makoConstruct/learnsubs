@@ -48,6 +48,7 @@ web/build/
 .wrangler/
 .claude/settings.local.json
 *.log
+/docs/local-debugging/
 
 # editors and OS
 .idea/

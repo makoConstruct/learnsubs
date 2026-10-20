@@ -1,0 +1,19 @@
+Return one JSON object with two fields: "answer" (the complete semantic answer
+specified above) and "parsing" (an object with "units" and "notes").
+
+For every native expression, provide exactly one unit:
+{"expression_id":"ID", "role":"dialogue|vocalization|speaker_label|sound_effect|reading|display_repeat|punctuation",
+ "speaker":null, "duplicate_of":null, "note":"concise evidence"}.
+Spoken roles dialogue/vocalization require expression kind dialogue. All other
+roles require kind annotation and a non_dialogue disposition. Inline readings
+and speaker/effect labels are not speech. Do not remove real interjections or
+song lyrics merely because they are in SDH. A display_repeat must link to an
+earlier canonical spoken expression with EXACTLY identical reconstructed text;
+repeated speech or ASR repetition is not automatically a display continuation.
+For Japanese only, supply kana reading and romaji for each spoken expression.
+
+Preserve the input text exactly even if it appears to be an ASR error. Do not
+repair it from the translation or your knowledge of the title. Mark doubtful
+associations unresolved. Use learner-sized words or short meaningful expressions;
+retain phrase-level idioms and many-to-many mappings where linguistically needed.
+Do not claim you verified audio. Keep speaker null when unsupported.

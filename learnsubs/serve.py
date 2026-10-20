@@ -105,7 +105,7 @@ def fetch(url: str, path: Path):
                 f.write(chunk)
 
 
-def as_srt(path: Path, out: Path):
+def as_srt(path: Path, out: Path, *, lang=None):
     """The viewer's subtitles (SRT or ASS, as extracted in the browser) as the src.srt / en.srt the stages read
     (en.srt: the translation, whatever its language)."""
     import pysubs2
@@ -115,6 +115,9 @@ def as_srt(path: Path, out: Path):
         n = len(subs)
         subs.events = [e for e in subs if e.style not in signs]
         print(f"{out.stem}: dropped {n - len(subs)} sign/karaoke lines (styles: {', '.join(sorted(signs))})")
+    if lang is not None and lang.code == "ja":
+        from .langs.ja import normalize_sdh
+        normalize_sdh(subs)
     subs.save(str(out), format_="srt")
 
 
@@ -165,7 +168,7 @@ def run(job: dict, rep: Reporter):
         fetch(inputs["audio"], d / "audio")
         if inputs.get("src_subs"):
             fetch(inputs["src_subs"], d / "src.subs")
-            as_srt(d / "src.subs", d / "src.srt")
+            as_srt(d / "src.subs", d / "src.srt", lang=lang)
         if tr_subs := inputs.get("tr_subs") or inputs.get("en_subs"):
             # en.srt: the supplied translation in any language (internal name, as in the local work dirs)
             fetch(tr_subs, d / "tr.subs")

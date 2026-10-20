@@ -12,7 +12,6 @@ when the source has no subtitles in it.
 import difflib
 import io
 import json
-import os
 import re
 import subprocess
 import sys
@@ -24,6 +23,7 @@ import pysubs2
 
 from .extract import WORK, load_config, section_lang, source, sub_file
 from .text import clean_tr, load_cues, spoken_tr
+from .credentials import api_key
 
 URL = "https://openrouter.ai/api/v1/audio/transcriptions"
 EVENT = re.compile(r"\s*[\[(][^\])]*[\])]")  # Scribe's audio-event tags: "[music]", "(laughs)"
@@ -34,14 +34,6 @@ SPEECH_FILTER_VERSION = 2  # 1: Silero VAD speech; 2: anything louder than silen
 SILENCE_DB = -60  # dBFS RMS per 0.1 s. Film silence is rarely digital: 8% of Evangelion is quieter, but under 1% of its
                   # subtitled lines (at -50: 21% of the film, and 3% of the lines)
 SPEECH_TOLERANCE_S = 0.15  # tolerate small boundary disagreements, not silent gaps
-
-
-def api_key():
-    if "OPENROUTER_API_KEY" not in os.environ:
-        for line in Path("env").read_text().splitlines():
-            if line.startswith("OPENROUTER_API_KEY="):
-                os.environ["OPENROUTER_API_KEY"] = line.split("=", 1)[1].strip()
-    return os.environ["OPENROUTER_API_KEY"]
 
 
 def chunks_from_cues(cues, total_s):

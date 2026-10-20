@@ -62,6 +62,30 @@ test('enables repeat without seeking, starts playback, and repeats the entire di
 	await expect(page.locator('.subs-layer')).toContainText('Thanks');
 });
 
+test('paginates a long semantic group and navigates and repeats the displayed page', async ({ page }) => {
+	const subtitles = structuredClone(timings);
+	subtitles.units = [{
+		start: 2, end: 11,
+		src: [[0, [0, 7], 2, 4], [1, [0, 5], 7, 9]],
+		en: [[0, [0, 5]], [1, [0, 6]]], influence: [[1, 0], [0, 1]]
+	}];
+	await openPlayer(page, subtitles);
+	await seek(page, 3);
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await expect(page.locator('.subs-layer')).not.toContainText('Thanks');
+	await page.locator('media-container').focus();
+	await page.keyboard.press('ArrowRight');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(7, 1);
+	await expect(page.locator('.subs-layer')).toContainText('Thanks');
+	await expect(page.locator('.subs-layer')).not.toContainText('Hello');
+	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
+	await expect(page.getByRole('status')).toHaveText('Repeating 7.00–11.00 s');
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await seek(page, 3);
+	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+});
+
 test('releases repeat when a manual seek interrupts a loop seek', async ({ page }) => {
 	await openPlayer(page);
 	await seek(page, 4.5);
