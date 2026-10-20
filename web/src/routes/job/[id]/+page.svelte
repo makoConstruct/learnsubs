@@ -65,7 +65,7 @@
 	const client = useConvexClient();
 	let timings = $state<Timings | null>(null);
 	let transcript: KeptSubs = $state([]);
-	let subs: KeptSubs = $state(picked.subs.slice());
+	let subs: KeptSubs = $state([]);
 	let key = $state<string | null>(null);
 	let reading = $state(false);
 	let loadError = $state('');
@@ -188,6 +188,7 @@
 				});
 			} catch (err) {
 				loadError = `Couldn't add it to the archive: ${(err as Error).message}`;
+				archiving = false; // tried again when what it needs changes (another key or subtitles)
 			}
 		})();
 	});

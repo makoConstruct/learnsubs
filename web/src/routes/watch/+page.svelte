@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { withMedia } from '#lib/library/metadata.ts';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
 	import { api } from '../../../convex/_generated/api';
@@ -51,7 +51,7 @@
 	onDestroy(() => registration?.abort());
 
 	let timings = $state<Timings | null>(null);
-	let subs: { name: string; cues: SubCue[] }[] = $state(picked.subs.slice()); // read when the job was made
+	let subs: { name: string; cues: SubCue[] }[] = $state([]);
 	let error = $state('');
 	const built = $derived(timings && (hasTexts(timings) || subs.length) ? rebuild(timings, subs.map((s) => s.cues), defaultTranslation(timings, nativeLanguage.code)) : null);
 	const ready = $derived(built && (built.match.src.found > 0 || built.match.tr.found > 0) ? built : null);
@@ -94,10 +94,17 @@
 		return () => { cancelled = true; };
 	});
 
+	// Only what the timings come from: a patch to anything else in the entry (its media, its counts) must not reload
+	// them, which unmounts the Player.
+	const timingsSource = $derived.by(() => {
+		const e = entry.data;
+		return e ? JSON.stringify([e._id, e.sealed, e.timingsKey, e.formatVersion, e.generated, e.audioTrack]) : null;
+	});
 	$effect(() => {
-		const e = entry.data, f = picked.file, fp = picked.fp;
+		const f = picked.file, fp = picked.fp;
 		accessRevision;
-		if (!e || guest) return;
+		if (!timingsSource || guest) return;
+		const e = untrack(() => entry.data)!;
 		timings = null; matchedAudioTrack = undefined; fileMatch = null;
 		registration?.abort(); registering = false; registrationMessage = '';
 		if (e.sealed && (!f || !fp)) return;
@@ -171,9 +178,9 @@
 			if (!h || picked.file || letGo) return;
 			const f = await openVideo(h).catch(() => null);
 			if (picked.file || letGo) return;
-			if (f) chooseVideo(f, h);
+			if (f) await chooseVideo(f, h);
 			else remembered = h;
-		});
+		}).catch((err) => fail("Couldn't open the last video", err));
 	});
 	function changeVideo() {
 		letGo = true;
@@ -186,7 +193,7 @@
 		const h = remembered!;
 		try {
 			const f = await openVideo(h, true);
-			if (f) chooseVideo(f, h);
+			if (f) await chooseVideo(f, h);
 		} catch (err) {
 			remembered = null;
 			fail(`Couldn't open ${h.name}`, err);
@@ -231,8 +238,10 @@
 		Object.assign(picked, { file: f, handle, fp: null });
 		remembered = null;
 		rememberVideo(handle);
-		const fp = await fingerprint(f);
-		if (picked.file === f) picked.fp = fp;
+		try {
+			const fp = await fingerprint(f);
+			if (picked.file === f) picked.fp = fp;
+		} catch (err) { if (picked.file === f) fail(`Couldn't read ${f.name}`, err); }
 	}
 	async function chooseTimings(f: File) {
 		try {
