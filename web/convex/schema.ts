@@ -78,7 +78,7 @@ export default defineSchema({
 		.searchIndex('search', { searchField: 'search', filterFields: ['lang'] }),
 
 	entryRevisions: defineTable({ entryId: v.id('entries'), version: v.number(), timingsKey: v.string(), sealed: v.boolean(), sha256: v.optional(v.string()) }).index('by_entry_version', ['entryId', 'version']),
-	upgradeAttempts: defineTable({ entryId: v.id('entries'), version: v.number(), sourceKey: v.string(), sourceVersion: v.number(), outputKey: v.string() }).index('by_output', ['outputKey']),
+	upgradeAttempts: defineTable({ entryId: v.id('entries'), version: v.number(), sourceKey: v.string(), sourceVersion: v.number(), outputKey: v.string() }).index('by_output', ['outputKey']).index('by_entry_version', ['entryId', 'version']),
 	entryKeys: defineTable({ entryId: v.id('entries'), wrappedKey: v.string(), context: v.string() }).index('by_entry', ['entryId']),
 	jobProtectedKeys: defineTable({ jobId: v.id('jobs'), wrappedKey: v.string(), context: v.string() }).index('by_job', ['jobId']),
 	releaseLocks: defineTable({ owner: v.string(), version: v.number() }),

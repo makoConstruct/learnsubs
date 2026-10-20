@@ -9,6 +9,7 @@ import { getSettings } from './settings';
 import { CURRENT_VERSION } from '../src/lib/learnsub/versions';
 
 const targetArgs = { entryId: v.id('entries'), version: v.number() };
+const STALE_ATTEMPT = 86400_000, LATE_UPLOAD_CLEANUP = 3600_000;
 function target(version: number) {
  if (version !== CURRENT_VERSION) throw new Error('Unsupported target learnsub version.');
 }
@@ -46,7 +47,22 @@ export const reserve = internalMutation({args:{...targetArgs,sourceKey:v.string(
  if(!e || e.timingsKey!==a.sourceKey || (e.formatVersion ?? 1)!==a.sourceVersion) throw new Error('Source changed; retry the entry.');
  if(a.sourceVersion>=a.version) throw new Error('Entry is already current or newer.');
  if(!a.outputKey.startsWith(`learnsubs/revisions/${a.entryId}/v${a.version}/`)) throw new Error('Invalid revision object.');
+ // A prepare that never committed leaves its attempt, and maybe an uploaded object. This entry's earlier ones are
+ // superseded now (their commits would fail), and any other a day old is abandoned: its upload URL long expired.
+ const superseded=await ctx.db.query('upgradeAttempts').withIndex('by_entry_version',q=>q.eq('entryId',a.entryId).eq('version',a.version)).take(20);
+ const expired=(await ctx.db.query('upgradeAttempts').order('asc').take(20)).filter(r=>r._creationTime<Date.now()-STALE_ATTEMPT);
+ const stale=[...new Map([...superseded,...expired].map(r=>[r._id,r])).values()];
+ for(const r of stale) await ctx.db.delete(r._id);
+ if(stale.length){
+  const keys=stale.map(r=>r.outputKey);
+  await ctx.scheduler.runAfter(0,internal.upgrades.deleteObjects,{keys});
+  // Issued upload URLs stay valid for 15 minutes: delete again once a late upload has landed.
+  await ctx.scheduler.runAfter(LATE_UPLOAD_CLEANUP,internal.upgrades.deleteObjects,{keys});
+ }
  await ctx.db.insert('upgradeAttempts',a);
+}});
+export const deleteObjects=internalAction({args:{keys:v.array(v.string())},handler:async(ctx,{keys})=>{
+ for(const key of keys) await r2.deleteObject(ctx,key);
 }});
 type Inspected = {sourceKey:string;sourceVersion:number;sourceUrl:string;sealed:boolean;key?:string;generated?:string[];audioTrack?:number};
 export const inspect = internalAction({args:targetArgs,handler:async(ctx,a):Promise<Inspected>=>{
