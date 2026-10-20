@@ -17,6 +17,7 @@
 	import { picked } from '#lib/picked.svelte.ts';
 	import { rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
+	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
 	import { defaultSpokenSubtitles, defaultSubtitles, isPartialSubtitle, trackLanguage } from '#lib/render/track-choice.ts';
 	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage } from '#lib/languages.ts';
@@ -40,7 +41,8 @@
 	let seriesReviewed = $state(false);
 	const open = useQuery(api.settings.open, {}); // switches set from /console
 	const pipelineFormatVersion = $derived(open.data?.pipelineFormatVersion ?? 1);
-	const match = useQuery(api.entries.byFile, () => (picked.fp ? { fp: picked.fp } : 'skip'));
+	let fileKeyId = $state<string | null>(null); // which compatible-copy matches are this file's (key-envelope.ts)
+	const match = useQuery(api.entries.byFile, () => (picked.fp ? { fp: picked.fp, ...(fileKeyId && { keyId: fileKeyId }) } : 'skip'));
 	const compatibility = useQuery(api.compatibility.status, {});
 	let selectedWork = $state<{ draft: IdentityDraft; workId?: Id<'works'>; title: string } | null>(null);
 	let guessedYear = $state<number | undefined>(), measuredDuration = $state<number | undefined>();
@@ -94,15 +96,16 @@
 			guessedTitle = g.found ? g.title : ''; taggedTitles = [];
 			guessedYear = g.year;
 			guessedSeason = g.seasonNumber; guessedEpisode = g.episodeNumber;
-			const [fp, foundAudio, foundSubs, duration, tags] = await Promise.all([
+			const [fp, id, foundAudio, foundSubs, duration, tags] = await Promise.all([
 				fingerprint(f),
+				fileKey(f).then(keyId),
 				audioTracks(f).catch(() => []),
 				/\.(mkv|webm|mka)$/i.test(f.name) ? mkvSubtitleTracks(f).catch(() => []) : Promise.resolve([]),
 				videoDuration(f).catch(() => undefined),
 				mediaTitles(f).catch(() => [])
 			]);
 			if (picked.file !== f) return;
-			picked.fp = fp; audio = foundAudio; subTracks = foundSubs;
+			picked.fp = fp; fileKeyId = id; audio = foundAudio; subTracks = foundSubs;
 			measuredDuration = duration;
 			// Container title tags, cleaned like a filename; one stands in for the title when the filename has none.
 			taggedTitles = [...new Set(tags.map(t => guessTitleText(t).title).filter(t => t && t !== guessedTitle))];

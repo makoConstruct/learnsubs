@@ -83,10 +83,12 @@ export default defineSchema({
 	jobProtectedKeys: defineTable({ jobId: v.id('jobs'), wrappedKey: v.string(), context: v.string() }).index('by_job', ['jobId']),
 	releaseLocks: defineTable({ owner: v.string(), version: v.number() }),
 
-	// Video files known to match an entry, keyed by the sampled fingerprint (lib/fingerprint.ts).
+	// Video files known to match an entry, keyed by the sampled fingerprint (lib/fingerprint.ts). A compatible copy's
+	// row (`wrappedKey`) belongs to the file key it was assessed with: `keyId` (key-envelope.ts) tells whose it is, so
+	// naming someone else's fingerprint can't take over their row. Rows from before keyId have none.
 	files: defineTable({ fp: v.string(), size: v.number(), entryId: v.id('entries'),
-		audioTrack: v.optional(v.number()), subtitleOffsetSeconds: v.optional(v.number()), wrappedKey: v.optional(v.string()) })
-		.index('by_fp', ['fp']).index('by_entry', ['entryId']),
+		audioTrack: v.optional(v.number()), subtitleOffsetSeconds: v.optional(v.number()), wrappedKey: v.optional(v.string()), keyId: v.optional(v.string()) })
+		.index('by_fp', ['fp']).index('by_entry', ['entryId']).index('by_fp_entry', ['fp', 'entryId']),
 	// Private: no public query returns reference hashes or server-protected key material.
 	jobMedia: defineTable({ jobId: v.id('jobs'), ...privateMediaFields }).index('by_job', ['jobId']),
 	entryMedia: defineTable({ entryId: v.id('entries'), ...privateMediaFields }).index('by_entry', ['entryId']),

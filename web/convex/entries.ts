@@ -43,15 +43,16 @@ export const byId = query({
 	handler: async (ctx, { id }) => withAudioTrack(ctx.db, await ctx.db.get(id))
 });
 
-/** The entry a video file belongs to, if any copy with this fingerprint was seen before. */
+/** The entry a video file belongs to, if any copy with this fingerprint was seen before: the newest entry made from
+ * this very file, else the newest a compatible copy was matched to. A compatible copy's match counts only for the file
+ * key it was made with (`keyId`, key-envelope.ts), or when it is from before those were recorded. */
 export const byFile = query({
-	args: { fp: v.string() },
-	handler: async (ctx, { fp }) => {
-		const f = await ctx.db
-			.query('files')
-			.withIndex('by_fp', (q) => q.eq('fp', fp))
-			.first();
-		return withAudioTrack(ctx.db, f && await ctx.db.get(f.entryId));
+	args: { fp: v.string(), keyId: v.optional(v.string()) },
+	handler: async (ctx, { fp, keyId }) => {
+		const files = await ctx.db.query('files').withIndex('by_fp', (q) => q.eq('fp', fp)).order('desc').take(20);
+		const mine = (f: Doc<'files'>) => f.keyId === undefined || f.keyId === keyId;
+		const f = files.find((f) => !f.wrappedKey && mine(f)) ?? files.find(mine);
+		return withAudioTrack(ctx.db, f ? await ctx.db.get(f.entryId) : null);
 	}
 });
 

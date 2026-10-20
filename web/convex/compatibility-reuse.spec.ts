@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { convexTest } from 'convex-test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
-import { unwrapKey } from '../src/lib/media/key-envelope';
+import { keyId, unwrapKey } from '../src/lib/media/key-envelope';
 
 vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn() } }));
 const modules = {
@@ -42,10 +42,31 @@ it('wraps the original unlock key for a matching copy and retains that copy’s 
 	expect(await unwrapKey(access!.wrappedKey!, candidateKey, `file:${entryId}:reencoded`)).toBe(originalKey);
 	await expect(unwrapKey(access!.wrappedKey!, '12'.repeat(32), `file:${entryId}:reencoded`)).rejects.toThrow();
 	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'original' })).toEqual({ status: 'exact', subtitleOffsetSeconds: 0 });
-	expect((await t.query(api.entries.byFile, { fp: 'reencoded' }))?._id).toBe(entryId);
+	expect((await t.query(api.entries.byFile, { fp: 'reencoded', keyId: await keyId(candidateKey) }))?._id).toBe(entryId);
+	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'reencoded', keyId: await keyId(candidateKey) })).toEqual(access);
 	// A duplicate assessment cannot change a known file's key or selected track.
+	await t.action(api.compatibility.assess, { entryId, fp: 'reencoded', size: 90, key: candidateKey, profile, reference });
 	await t.action(api.compatibility.assess, { entryId, fp: 'reencoded', size: 90, key: '12'.repeat(32), profile, reference });
 	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'reencoded' })).toEqual(access);
+	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'reencoded', keyId: await keyId(candidateKey) })).toEqual(access);
+});
+
+it('does not let someone naming another file’s fingerprint claim it', async () => {
+	const { t, entryId } = await archive();
+	const victimKey = '34'.repeat(32), attackerKey = '56'.repeat(32);
+	// The attacker has a compatible copy of their own, and names the victim's fingerprint.
+	await t.action(api.compatibility.assess, { entryId, fp: 'victim', size: 90, key: attackerKey, profile, reference });
+	expect(await t.query(api.entries.byFile, { fp: 'victim', keyId: await keyId(victimKey) })).toBeNull();
+	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'victim', keyId: await keyId(victimKey) })).toBeNull();
+	// The victim's own assessment still records their key, beside the attacker's.
+	await t.action(api.compatibility.assess, { entryId, fp: 'victim', size: 90, key: victimKey, profile, reference });
+	const access = await t.query(api.compatibility.fileAccess, { entryId, fp: 'victim', keyId: await keyId(victimKey) });
+	expect(await unwrapKey(access!.wrappedKey!, victimKey, `file:${entryId}:victim`)).toBe(originalKey);
+	expect((await t.query(api.entries.byFile, { fp: 'victim', keyId: await keyId(victimKey) }))?._id).toBe(entryId);
+	// And it is never replaced, by a later assessment of the attacker's or anyone else's.
+	await t.action(api.compatibility.assess, { entryId, fp: 'victim', size: 90, key: attackerKey, profile, reference });
+	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'victim', keyId: await keyId(victimKey) })).toEqual(access);
+	expect(await t.run(ctx => ctx.db.query('files').withIndex('by_fp', q => q.eq('fp', 'victim')).collect())).toHaveLength(2);
 });
 
 it.each([-1, 40])('retains the correction for a %i-step shifted copy across subsequent access', async lag => {

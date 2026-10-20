@@ -6,7 +6,7 @@ import { audioReference, mediaProfile, privateMediaFields } from './compatibilit
 import { lang } from './schema';
 import { assessCompatibility, audioLanguage, AUTOMATIC_REUSE_VALIDATED, validProfile, validReference,
 	type MediaProfile, type AudioReference, type Compatibility } from '../src/lib/media/compatibility';
-import { keyBytes, unwrapKey, wrapKey } from '../src/lib/media/key-envelope';
+import { keyBytes, keyId, unwrapKey, wrapKey } from '../src/lib/media/key-envelope';
 import { r2 } from './r2';
 
 const configured = () => /^[a-f0-9]{64}$/.test(process.env.LIBRARY_KEY_SECRET ?? '');
@@ -89,15 +89,26 @@ export const candidates = query({ args: { workId: v.optional(v.id('works')), ent
 	}));
 } });
 
-export const fileAccess = query({ args: { entryId: v.id('entries'), fp: v.string() }, handler: async (ctx, { entryId, fp }) => {
-	const record = await ctx.db.query('files').withIndex('by_fp', q => q.eq('fp', fp)).filter(q => q.eq(q.field('entryId'), entryId)).first();
+// Compatible-copy records one fingerprint may have per entry, one per file key that matched it.
+const MAX_COPIES = 8;
+/** How this file opens the entry: directly (`exact`), or with the entry's key wrapped for this file's key
+ * (`compatible`). `keyId` (key-envelope.ts) picks this file key's own record; without it (clients from before it),
+ * the oldest record is returned. */
+export const fileAccess = query({ args: { entryId: v.id('entries'), fp: v.string(), keyId: v.optional(v.string()) }, handler: async (ctx, { entryId, fp, keyId }) => {
+	const rows = await ctx.db.query('files').withIndex('by_fp_entry', q => q.eq('fp', fp).eq('entryId', entryId)).take(MAX_COPIES + 1);
+	const mine = (f: Doc<'files'>) => keyId === undefined || f.keyId === undefined || f.keyId === keyId;
+	const record = rows.find(f => !f.wrappedKey && mine(f)) ?? rows.find(f => f.wrappedKey && (keyId === undefined || f.keyId === keyId))
+		?? rows.find(f => f.wrappedKey && f.keyId === undefined);
 	if (!record) return null;
 	return { wrappedKey: record.wrappedKey, audioTrack: record.audioTrack, subtitleOffsetSeconds: record.subtitleOffsetSeconds ?? 0,
 		status: record.wrappedKey ? 'compatible' as const : 'exact' as const };
 } });
-export const storeFile = internalMutation({ args: { entryId: v.id('entries'), fp: v.string(), size: v.number(), audioTrack: v.number(), subtitleOffsetSeconds: v.number(), wrappedKey: v.string() }, handler: async (ctx, data) => {
-	const existing = await ctx.db.query('files').withIndex('by_fp', q => q.eq('fp', data.fp)).filter(q => q.eq(q.field('entryId'), data.entryId)).first();
-	if (existing) return; // Never replace an exact mapping or an established key wrapper.
+export const storeFile = internalMutation({ args: { entryId: v.id('entries'), fp: v.string(), size: v.number(), audioTrack: v.number(), subtitleOffsetSeconds: v.number(), wrappedKey: v.string(), keyId: v.string() }, handler: async (ctx, data) => {
+	const rows = await ctx.db.query('files').withIndex('by_fp_entry', q => q.eq('fp', data.fp).eq('entryId', data.entryId)).take(MAX_COPIES + 1);
+	// Nothing proves a fingerprint is the caller's, so a record is only ever for the file key that made it: never
+	// replace one, and keep another key's (someone else's, or a pre-claim of theirs) beside it.
+	if (rows.some(f => !f.wrappedKey || f.keyId === data.keyId)) return;
+	if (rows.filter(f => f.wrappedKey).length >= MAX_COPIES) throw new ConvexError('Too many copies with this fingerprint were matched to this entry.');
 	await ctx.db.insert('files', data);
 } });
 export const assess = action({ args: { entryId: v.id('entries'), fp: v.string(), size: v.number(), key: v.string(), profile: mediaProfile, reference: audioReference }, handler: async (ctx, a): Promise<Compatibility & { entryNo?: number }> => {
@@ -111,7 +122,7 @@ export const assess = action({ args: { entryId: v.id('entries'), fp: v.string(),
 	if (outcome.status !== 'compatible') return outcome;
 	const originalKey = await unwrapKey(source.media.wrappedKey, secret(), source.media.context);
 	await ctx.runMutation(internal.compatibility.storeFile, { entryId: a.entryId, fp: a.fp, size: a.size, audioTrack: a.profile.audio.track,
-		subtitleOffsetSeconds: outcome.subtitleOffsetSeconds,
+		subtitleOffsetSeconds: outcome.subtitleOffsetSeconds, keyId: await keyId(a.key),
 		wrappedKey: await wrapKey(originalKey, a.key, `file:${a.entryId}:${a.fp}`) });
 	return { ...outcome, entryNo: source.entry.no };
 } });

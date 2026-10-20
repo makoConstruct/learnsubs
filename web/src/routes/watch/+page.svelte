@@ -18,7 +18,7 @@
 	import { languageName } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { loadLearnsub } from '#lib/sealed.ts';
-	import { unwrapKey } from '#lib/media/key-envelope.ts';
+	import { keyId, unwrapKey } from '#lib/media/key-envelope.ts';
 	import { probeMedia } from '#lib/media/probe.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
@@ -106,7 +106,7 @@
 		(async () => {
 			try {
 				let key = e.sealed ? await fileKey(f!) : null;
-				const access = fp ? await client.query(api.compatibility.fileAccess, { entryId: e._id, fp }) : null;
+				const access = fp ? await client.query(api.compatibility.fileAccess, { entryId: e._id, fp, ...(key && { keyId: await keyId(key) }) }) : null;
 				if (access?.wrappedKey && key) key = await unwrapKey(access.wrappedKey, key, `file:${e._id}:${fp}`);
 				// Asked for once, not subscribed to: the signed URL changes on every query run.
 				const url = await client.query(api.entries.timingsUrl, { id: e._id, version: CURRENT_VERSION })
