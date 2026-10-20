@@ -92,7 +92,7 @@ class Reader {
 	buf = new Uint8Array(0);
 	at = 0; // file offset of buf[0]
 	pos = 0;
-	constructor(readonly file: Blob, readonly chunk: number, readonly progress?: (f: number) => void) {}
+	constructor(readonly file: Blob, readonly chunk: number, readonly progress?: (f: number) => void, readonly signal?: AbortSignal) {}
 
 	get i() {
 		return this.pos - this.at;
@@ -103,6 +103,7 @@ class Reader {
 		n = Math.max(0, Math.min(n, this.file.size - this.pos));
 		if (this.i < 0 || this.i > this.buf.length) (this.buf = new Uint8Array(0)), (this.at = this.pos);
 		if (this.i + n > this.buf.length) {
+			this.signal?.throwIfAborted();
 			const from = this.at + this.buf.length, to = Math.min(this.file.size, Math.max(from + this.chunk, this.pos + n));
 			const more = new Uint8Array(await this.file.slice(from, to).arrayBuffer());
 			const keep = this.buf.subarray(this.i), next = new Uint8Array(keep.length + more.length);
@@ -276,13 +277,14 @@ export async function mkvSubtitles(
 	file: Blob,
 	tracks: number[],
 	onProgress?: (f: number) => void,
-	chunk = CHUNK
+	chunk = CHUNK,
+	signal?: AbortSignal
 ): Promise<Map<number, { cues: SubCue[]; file: string; ext: 'srt' | 'ass' }>> {
 	const head = await readHead(file, Math.min(chunk, 1 << 20));
 	const text = head.tracks.filter((t) => tracks.includes(t.number) && t.type === 0x11 && TEXT.test(t.codec));
 	const out = new Map<number, { cues: SubCue[]; file: string; ext: 'srt' | 'ass' }>();
 	if (!text.length) return out;
-	const blocks = await scanBlocks(new Reader(file, chunk, onProgress), new Set(text.map((t) => t.number)));
+	const blocks = await scanBlocks(new Reader(file, chunk, onProgress, signal), new Set(text.map((t) => t.number)));
 	const ms = (t: number) => Math.round((t * head.scale) / 1e6);
 	for (const t of text) {
 		const mine = blocks.filter((b) => b.track === t.number);

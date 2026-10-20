@@ -24,10 +24,12 @@ export async function audioTracks(file: Blob): Promise<AudioTrack[]> {
 	); } finally { input.dispose(); }
 }
 
-export async function extractAudio(file: Blob, track: number, onProgress?: (f: number) => void): Promise<Blob> {
+/** `signal` stops the decoding (and rejects) when the visitor leaves. */
+export async function extractAudio(file: Blob, track: number, onProgress?: (f: number) => void, signal?: AbortSignal): Promise<Blob> {
 	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
 	const output = new Output({ format: new OggOutputFormat(), target: new BufferTarget() });
 	try {
+		signal?.throwIfAborted();
 		const selected = (await input.getAudioTracks()).find((t) => t.number === track);
 		if (!selected) throw new Error('The selected audio track does not exist.');
 		if (selected.codec === 'ac3' || selected.codec === 'eac3') {
@@ -42,6 +44,7 @@ export async function extractAudio(file: Blob, track: number, onProgress?: (f: n
 		let next = 0;
 		for await (const sample of new AudioSampleSink(selected).samples(0)) {
 			try {
+				signal?.throwIfAborted();
 				const startFrame = Math.max(0, Math.round((next - sample.timestamp) * sample.sampleRate));
 				if (startFrame >= sample.numberOfFrames) continue;
 				const trimmed = sample.trim(startFrame, sample.numberOfFrames);
