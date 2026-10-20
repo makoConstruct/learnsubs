@@ -46,7 +46,7 @@ export async function entryAdded(db: DatabaseWriter, entryId: Id<'entries'>) {
 }
 
 /** Rebuilds the totals and the library rows from every entry, a page per transaction:
- * `npx convex run entries:backfill` once after deploying them (add `--prod` for prod), or whenever they need rebuilding. */
+ * Each release runs it (scripts/deploy-release.ts); `npx convex run entries:backfill` rebuilds them by hand. */
 export const backfill = internalMutation({
 	args: { cursor: v.optional(v.union(v.string(), v.null())), count: v.optional(v.number()), words: v.optional(v.number()) },
 	handler: async (ctx, a) => {

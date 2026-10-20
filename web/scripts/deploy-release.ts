@@ -64,6 +64,8 @@ async function main() {
 			if (target === 'pipeline' && !automaticUpgrades) { console.log('Pipeline only: Convex functions left as deployed.'); return; }
 			await ensureLibraryKey();
 			await command('npx', ['convex', 'deploy', '-y', '--cmd', 'vite build', '--cmd-url-env-var-name', 'PUBLIC_CONVEX_URL']);
+			// Rebuild the library rows and totals (idempotent; it pages through the entries in the background).
+			await client.mutation(internal.entries.backfill, {});
 		},
 		current: async () => (await client.query(internal.upgrades.releaseStatus, {})).minimumClientVersion >= CURRENT_VERSION,
 		credentials: async selected => {

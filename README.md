@@ -30,7 +30,7 @@ timings or word associations.
 
 Generated transcripts retain MAI/Scribe word timestamps without acoustic alignment.
 Supplied native subtitles use the MMS aligner on a Modal T4 GPU (about 2 cents per movie): run `uv run modal setup` once, and add a payment
-method on modal.com (needed for GPUs). The app deploys itself on first use. `--local` runs it on the CPU instead
+method on modal.com (needed for GPUs). It deploys with the pipeline (`./deploy pipeline`, or CI). `--local` runs it on the CPU instead
 (about 2x realtime, so ~1 h for a movie).
 
 ## Sources (`sections.json`)

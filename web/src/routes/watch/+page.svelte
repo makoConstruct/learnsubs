@@ -149,23 +149,28 @@
 	}
 
 	$effect(() => {
-		const fp = picked.fp;
-		if (!jobId || !fp) return;
-		const id = jobId;
+		const fp = picked.fp, j = job.data;
+		// Wait for the job itself: its generated tracks and audio track decide how the result is read.
+		if (!jobId || !fp || !j) return;
+		const id = jobId, { generated, audioTrack } = j;
+		let stale = false;
 		(async () => {
 			try {
 				const urls = await client.query(api.jobs.outputUrls, { jobId: id, fp });
 				if (!urls?.timings) throw new Error('this job has no result for this video');
-				const t = upgradeTimings(await (await fetch(urls.timings)).json(), { generated: job.data?.generated, audioTrack: job.data?.audioTrack });
+				const t = upgradeTimings(await (await fetch(urls.timings)).json(), { generated, audioTrack });
+				if (stale) return;
 				timings = t;
 				if (urls.src_srt) {
 					const text = await (await fetch(urls.src_srt)).text();
+					if (stale) return;
 					subs = [...subs.filter((s) => s.name !== 'transcript.srt'), { name: 'transcript.srt', cues: parseSubtitles(text, 'transcript.srt') }];
 				}
 			} catch (err) {
-				fail("Couldn't load the job's result", err);
+				if (!stale) fail("Couldn't load the job's result", err);
 			}
 		})();
+		return () => { stale = true; };
 	});
 
 	// Coming back after the tab was closed: the video's handle (Chromium) and the subtitles the job was made from
