@@ -16,7 +16,7 @@ describe('permanent archive revisions', () => {
   try {
    const wrappedKey=await wrapKey(key,secret,context);
    await t.run(ctx=>ctx.db.insert('entryKeys',{entryId,wrappedKey,context}));
-   expect(await t.action(internal.upgrades.inspect,{entryId,version:2})).toMatchObject({key,sealed:true,sourceKey:entry.timingsKey});
+   expect(await t.action(internal.upgrades.inspect,{entryId,version:3})).toMatchObject({key,sealed:true,sourceKey:entry.timingsKey});
    expect(await t.run(ctx=>ctx.db.query('upgradeAttempts').collect())).toEqual([]);
    expect(await t.run(ctx=>ctx.db.query('entryRevisions').collect())).toEqual([]);
    expect(await t.run(ctx=>ctx.db.get(entryId))).toMatchObject(entry);
@@ -24,51 +24,51 @@ describe('permanent archive revisions', () => {
  });
  it('preserves the old client URL, publishes once, and supports retry', async () => {
   const t = convexTest(schema, modules), entryId = await t.run(ctx => ctx.db.insert('entries', entry));
-  expect((await t.query(internal.upgrades.inventory, {version:2})).entries[0]).toMatchObject({ready:false,version:1});
-  const p = await t.action(internal.upgrades.prepare, {entryId,version:2});
+  expect((await t.query(internal.upgrades.inventory, {version:3})).entries[0]).toMatchObject({ready:false,version:1});
+  const p = await t.action(internal.upgrades.prepare, {entryId,version:3});
   expect(p).toMatchObject({sourceKey:'original.json',sourceVersion:1,sealed:false});
   expect(p.key).toBeUndefined();
-  const args = { entryId,version:2,sourceKey:p.sourceKey,outputKey:p.outputKey,sha256:digest };
+  const args = { entryId,version:3,sourceKey:p.sourceKey,outputKey:p.outputKey,sha256:digest };
   await t.mutation(internal.upgrades.commit,args); await t.mutation(internal.upgrades.commit,args);
   await expect(t.mutation(internal.upgrades.commit,{...args,sha256:'b'.repeat(64)})).rejects.toThrow(/different revision/);
   expect(await t.query(api.entries.timingsUrl,{id:entryId})).toBe('https://objects/original.json');
-  expect(await t.query(api.entries.timingsUrl,{id:entryId,version:2})).toBe(`https://objects/${p.outputKey}`);
+  expect(await t.query(api.entries.timingsUrl,{id:entryId,version:3})).toBe(`https://objects/${p.outputKey}`);
   expect(await t.run(ctx=>ctx.db.query('entryRevisions').collect())).toHaveLength(2);
-  expect((await t.query(internal.upgrades.inventory,{version:2})).entries[0].ready).toBe(true);
+  expect((await t.query(internal.upgrades.inventory,{version:3})).entries[0].ready).toBe(true);
  });
  it('rejects forged outputs, stale source, and missing sealed keys', async()=>{
   const t=convexTest(schema,modules), entryId=await t.run(ctx=>ctx.db.insert('entries',entry));
-  await expect(t.mutation(internal.upgrades.commit,{entryId,version:2,sourceKey:entry.timingsKey,outputKey:'forged',sha256:digest})).rejects.toThrow(/prepared/);
-  const p=await t.action(internal.upgrades.prepare,{entryId,version:2});
+  await expect(t.mutation(internal.upgrades.commit,{entryId,version:3,sourceKey:entry.timingsKey,outputKey:'forged',sha256:digest})).rejects.toThrow(/prepared/);
+  const p=await t.action(internal.upgrades.prepare,{entryId,version:3});
   await t.run(ctx=>ctx.db.patch(entryId,{timingsKey:'changed'}));
-  await expect(t.mutation(internal.upgrades.commit,{entryId,version:2,sourceKey:p.sourceKey,outputKey:p.outputKey,sha256:digest})).rejects.toThrow(/changed/);
+  await expect(t.mutation(internal.upgrades.commit,{entryId,version:3,sourceKey:p.sourceKey,outputKey:p.outputKey,sha256:digest})).rejects.toThrow(/changed/);
   await t.run(ctx=>ctx.db.patch(entryId,{sealed:true}));
-  await expect(t.action(internal.upgrades.prepare,{entryId,version:2})).rejects.toThrow(/key/);
+  await expect(t.action(internal.upgrades.prepare,{entryId,version:3})).rejects.toThrow(/key/);
  });
  it('owns its release pause without changing manual settings',async()=>{
   const t=convexTest(schema,modules);
-  await t.mutation(internal.upgrades.beginRelease,{version:2,owner:'deploy-a'});
+  await t.mutation(internal.upgrades.beginRelease,{version:3,owner:'deploy-a'});
   expect(await t.query(api.settings.open,{})).toMatchObject({jobs:false,transcribe:false});
-  await expect(t.mutation(internal.upgrades.beginRelease,{version:2,owner:'deploy-b'})).rejects.toThrow(/another/);
+  await expect(t.mutation(internal.upgrades.beginRelease,{version:3,owner:'deploy-b'})).rejects.toThrow(/another/);
   await expect(t.mutation(internal.upgrades.endRelease,{owner:'deploy-b'})).rejects.toThrow(/another/);
   await t.run(ctx=>ctx.db.insert('settings',{lockAll:true,lockTranscribe:false,notifyOnUse:false,milestoneAt:[]}));
   await t.mutation(internal.upgrades.endRelease,{owner:'deploy-a'});
   expect(await t.query(api.settings.open,{})).toMatchObject({jobs:false,transcribe:false});
  });
  it('activates the client gate only after a successful release and rejects old uploads',async()=>{
-  vi.stubEnv('PIPELINE_FORMAT_VERSION', '2');
+  vi.stubEnv('PIPELINE_FORMAT_VERSION', '3');
   const t=convexTest(schema,modules),input={fp:'fp',size:10,fileName:'a.mkv',lang:'ja' as const,title:'Film',minutes:1,audioTrack:0,key:'a'.repeat(64)};
   const old=await t.mutation(api.jobs.create,input);
   await t.run(ctx=>ctx.db.patch(old,{inputs:[{role:'audio',key:'audio'}]}));
-  await t.mutation(internal.upgrades.beginRelease,{version:2,owner:'failed'});
+  await t.mutation(internal.upgrades.beginRelease,{version:3,owner:'failed'});
   await t.mutation(internal.upgrades.endRelease,{owner:'failed'});
   expect((await t.query(internal.upgrades.releaseStatus,{})).minimumClientVersion).toBe(1);
-  await t.mutation(internal.upgrades.beginRelease,{version:2,owner:'success'});
+  await t.mutation(internal.upgrades.beginRelease,{version:3,owner:'success'});
   await t.mutation(internal.upgrades.endRelease,{owner:'success',activate:true});
-  expect((await t.query(internal.upgrades.releaseStatus,{})).minimumClientVersion).toBe(2);
+  expect((await t.query(internal.upgrades.releaseStatus,{})).minimumClientVersion).toBe(3);
   await expect(t.mutation(api.jobs.create,input)).rejects.toThrow(/Reload/);
   await expect(t.mutation(api.jobs.start,{jobId:old})).rejects.toThrow(/Reload/);
-  const current=await t.mutation(api.jobs.create,{...input,formatVersion:2});
-  expect(await t.query(api.jobs.get,{jobId:current})).toMatchObject({formatVersion:2});
+  const current=await t.mutation(api.jobs.create,{...input,formatVersion:3,target:'en'});
+  expect(await t.query(api.jobs.get,{jobId:current})).toMatchObject({formatVersion:3});
  });
 });

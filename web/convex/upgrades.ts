@@ -6,10 +6,11 @@ import type { Doc, Id } from './_generated/dataModel';
 import { unwrapKey } from '../src/lib/media/key-envelope';
 import { r2 } from './r2';
 import { getSettings } from './settings';
+import { CURRENT_VERSION } from '../src/lib/learnsub/versions';
 
 const targetArgs = { entryId: v.id('entries'), version: v.number() };
 function target(version: number) {
- if (version !== 2) throw new Error('Unsupported target learnsub version.');
+ if (version !== CURRENT_VERSION) throw new Error('Unsupported target learnsub version.');
 }
 async function retainedKey(db: DatabaseReader, entryId: Id<'entries'>) {
  return await db.query('entryKeys').withIndex('by_entry', q => q.eq('entryId', entryId)).unique()
