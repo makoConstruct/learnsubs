@@ -85,8 +85,9 @@ export const byFile = query({
 	args: { fp: v.string(), keyId: v.optional(v.string()) },
 	handler: async (ctx, { fp, keyId }) => {
 		const files = await ctx.db.query('files').withIndex('by_fp', (q) => q.eq('fp', fp)).order('desc').take(20);
+		// The exact file's row, which clients from before keyId can still find; a compatible copy's only with its key.
 		const mine = (f: Doc<'files'>) => f.keyId === undefined || f.keyId === keyId;
-		const f = files.find((f) => !f.wrappedKey && mine(f)) ?? files.find(mine);
+		const f = files.find((f) => !f.wrappedKey && (keyId === undefined || mine(f))) ?? files.find(mine);
 		return withAudioTrack(ctx.db, f ? await ctx.db.get(f.entryId) : null);
 	}
 });

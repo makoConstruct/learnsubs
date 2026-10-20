@@ -92,16 +92,18 @@ describe('private compatibility registration', () => {
 describe('files with several entries', () => {
 	it('matches a fingerprint to its newest entry made from that very file, whatever was matched to it since', async () => {
 		const t = convexTest(schema, modules), entries: Id<'entries'>[] = [];
-		for (const timingsKey of ['first.lse', 'second.lse']) {
+		for (let i = 0; i < 2; i++) {
 			const jobId = await t.mutation(api.jobs.create, input);
-			await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey, entry: meta }] });
+			await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
+			await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: meta }] });
 			entries.push((await t.query(api.jobs.get, { jobId }))!.entryId!);
 		}
-		const fileAccess = (entryId: Id<'entries'>) => t.query(api.compatibility.fileAccess, { entryId, fp: input.fp, keyId: 'f'.repeat(64) });
+		const mine = await keyId(key);
+		const fileAccess = (entryId: Id<'entries'>) => t.query(api.compatibility.fileAccess, { entryId, fp: input.fp, keyId: mine });
 		expect((await t.query(api.entries.byFile, { fp: input.fp }))?._id).toBe(entries[1]);
 		// A compatible-copy record under the same fingerprint, newer still, doesn't displace the exact one.
-		await t.run(ctx => ctx.db.insert('files', { fp: input.fp, size: 90, entryId: entries[0], wrappedKey: 'wrapper', keyId: 'f'.repeat(64) }));
-		expect((await t.query(api.entries.byFile, { fp: input.fp, keyId: 'f'.repeat(64) }))?._id).toBe(entries[1]);
+		await t.run(ctx => ctx.db.insert('files', { fp: input.fp, size: 90, entryId: entries[0], wrappedKey: 'wrapper', keyId: mine }));
+		expect((await t.query(api.entries.byFile, { fp: input.fp, keyId: mine }))?._id).toBe(entries[1]);
 		expect(await fileAccess(entries[0])).toMatchObject({ status: 'exact' });
 		expect(await fileAccess(entries[1])).toMatchObject({ status: 'exact' });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
