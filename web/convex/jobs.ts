@@ -260,7 +260,7 @@ export const dispatch = internalAction({
 			signed = Object.fromEntries(await Promise.all(inputs.map(async (i) => [i.role, await r2.getUrl(i.key, { expiresIn: 6 * 3600 })])));
 		} catch { return void (await fail('Unable to sign the uploaded files for the pipeline. Nothing was sent to it.')); }
 		// An error or no answer doesn't mean Modal didn't start the job, so it isn't failed here: the job reports, or the
-		// stuck-job sweep (failStuck) ends it.
+		// stuck-job sweep (failStuck) ends it. A 4xx does: serve.py's submit checks auth and the body before spawning.
 		let sent = false;
 		try {
 			const res = await fetch(url, {
@@ -275,6 +275,8 @@ export const dispatch = internalAction({
 				})
 			});
 			sent = res.ok;
+			if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429)
+				return void (await fail(`The pipeline refused the job (${res.status}).`));
 			if (!res.ok) console.warn(`the pipeline answered job ${jobId} with ${res.status}`);
 		} catch (err) { console.warn(`no answer from the pipeline for job ${jobId}: ${(err as Error).message}`); }
 		await ctx.runMutation(internal.jobs.dispatched, { jobId, dispatch: sent ? 'sent' : 'uncertain' });

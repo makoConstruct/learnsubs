@@ -211,6 +211,14 @@ describe('dispatch', () => {
 		expect(await job(t, jobId)).toMatchObject({ status: 'queued', dispatch: 'uncertain', inputs: [{ role: 'audio', key: 'audio' }] });
 		expect(await rows(t, 'jobKeys')).toHaveLength(1);
 	});
+	it('fails the job when the pipeline refuses it: a 4xx comes before spawning', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
+		await t.run((ctx) => ctx.db.patch(jobId, { status: 'queued', inputs: [{ role: 'audio', key: 'audio' }] }));
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('no', { status: 401 })));
+		await t.action(internal.jobs.dispatch, { jobId });
+		expect(await job(t, jobId)).toMatchObject({ status: 'failed', error: 'The pipeline refused the job (401).' });
+		expect(await rows(t, 'jobKeys')).toHaveLength(0);
+	});
 });
 
 describe('spend', () => {
