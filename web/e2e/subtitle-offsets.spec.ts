@@ -33,7 +33,7 @@ test.beforeAll(async () => {
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
 if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',sealed:true,audioTrack:1};
 if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',sealed:false,audioTrack:1};
-if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.legacyJob?{fp:'legacy-fp',generated:['en']}:{entryId:'entry-1'}),stages:[],audioTrack:1};
+if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.legacyJob?{generated:['en']}:{entryId:'entry-1'}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
 if(name==='compatibility:status')return {retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
@@ -279,29 +279,16 @@ test('gloss-only files open directly without an empty English option', async ({p
 });
 
 
-test('archives a historical job through the protected-key action after uploading v3', async ({page})=>{
+test('a historical job asks for its video and is never archived from the browser', async ({page})=>{
  page.on('pageerror', error=>{throw error;});
  await page.addInitScript(()=>{(window as any).legacyJob=true;});
- let uploaded:Buffer|null=null;
  await page.route('**/job-result', r=>r.fulfill({contentType:'text/html',body:`<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>`}));
  await page.route('**/offset-timings',r=>r.fulfill({json:timings}));
- await page.route('**/legacy-upload',r=>{uploaded=r.request().postDataBuffer();return r.fulfill({status:200,body:''});});
  await page.goto(`${base}job-result`);
- await expect(page.getByRole('heading',{name:'Your learnsub is ready'})).toBeVisible();
- await expect.poll(()=>page.evaluate(()=>(window as any).archiveCalls?.find((c:any)=>c.name==='jobs:archiveProtected'))).toMatchObject({
-  args:{jobId:'job-1',key:'11'.repeat(32),entry:{srcCues:2,enCues:2,units:2,words:2}}
- });
- expect(uploaded!.subarray(0,4).toString()).toBe('LSE1');
- const archived=await page.evaluate(async bytes=>{
-  const data=new Uint8Array(bytes);
-  const key=await crypto.subtle.importKey('raw',new Uint8Array(32).fill(0x11),'AES-GCM',false,['decrypt']);
-  const compressed=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(4,16)},key,data.slice(16));
-  return await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
- },[...uploaded!]);
- expect(archived).toMatchObject({version:3,source:{texts:timings.texts.src},translations:[{kind:'gloss',language:'en',texts:timings.texts.en,provenance:'generated'}]});
- expect(archived.translations).toHaveLength(1);
- expect(await page.evaluate(()=>(window as any).archiveCalls.map((c:any)=>c.name))).toEqual(['jobs:archiveUploadUrl','jobs:archiveProtected']);
- await expect(page.getByText(/Couldn't add it to the archive/)).toHaveCount(0);
+ await expect(page.getByText(/made before transcripts were kept in the archive/)).toBeVisible();
+ // jobs.get no longer gives out the fingerprint, so only the video itself unlocks the job's outputs (jobs.outputUrls).
+ await expect(page.getByText('Choose the video',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>(window as any).archiveCalls??[])).toEqual([]);
 });
 
 
@@ -313,17 +300,4 @@ test('opens and upgrades an archive entry with only a legacy revision', async ({
  await expect(page.locator('.subs-layer')).toContainText('Hello');
  await page.getByRole('button',{name:'Watch together',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).shared?.learnsub?.version)).toBe(3);
-});
-
-
-test('keeps historical outputs when some subtitle text is missing', async ({page})=>{
- page.on('pageerror',error=>{throw error;});
- await page.addInitScript(()=>{(window as any).legacyJob=true;});
- await page.route('**/job-result',r=>r.fulfill({contentType:'text/html',body:`<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>`}));
- await page.route('**/offset-timings',r=>r.fulfill({json:{...timings,texts:{...timings.texts,src:['Bonjour',null]}}}));
- await page.route('**/legacy-upload',r=>r.fulfill({status:200,body:''}));
- await page.goto(`${base}job-result`);
- await expect(page.getByText(/Recover the missing subtitle text/)).toBeVisible();
- await expect(page.getByText('Choose the video, or its subtitle files',{exact:true})).toBeVisible();
- expect(await page.evaluate(()=>(window as any).archiveCalls??[])).toEqual([]);
 });
