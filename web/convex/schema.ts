@@ -119,13 +119,18 @@ export default defineSchema({
 		inputs: v.array(v.object({ role: v.string(), key: v.string() })), // R2 keys: audio, src_subs, tr_subs (en_subs before v3)
 		// Tracks whose text we generated (a machine transcript, a translation).
 		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))),
-		// Unsealed results of a job with generated text from before sealing (timings, src_srt): the job page seals
-		// them into an entry once the viewer opens the video (jobs.archive).
+		// Unsealed results of a job with generated text from before sealing (timings, src_srt), for whoever has its
+		// video (jobs.outputUrls).
 		outputs: v.optional(v.array(v.object({ role: v.string(), key: v.string() }))),
 		entryId: v.optional(v.id('entries')),
 		error: v.optional(v.string()),
 		startedAt: v.optional(v.number()),
-		finishedAt: v.optional(v.number())
+		finishedAt: v.optional(v.number()),
+		// Whether the pipeline acknowledged the job: 'uncertain' when its answer was an error or never came (it may run anyway).
+		dispatch: v.optional(v.union(v.literal('sent'), v.literal('uncertain'))),
+		// The pipeline invocation reporting (random per run) and its last batch applied: retried batches repeat a seq.
+		run: v.optional(v.string()),
+		seq: v.optional(v.number())
 	})
 		.index('by_fp', ['fp'])
 		.index('by_status', ['status'])
@@ -148,7 +153,7 @@ export default defineSchema({
 		kind: v.string(), // transcribe | translate | align | influence
 		usd: v.number(),
 		generated: v.boolean() // spent generating text that can't be archived
-	}),
+	}).index('by_job', ['jobId']),
 
 	// Switches set from /console. One row; missing means the defaults (open, notify on use).
 	settings: defineTable({
@@ -156,6 +161,7 @@ export default defineSchema({
 		lockAll: v.boolean(), // no new jobs at all
 		lockTranscribe: v.boolean(), // no jobs that need transcription (no spoken-language subtitles)
 		notifyOnUse: v.boolean(), // a push whenever anyone starts a job
+		spendCapUsd: v.optional(v.number()), // lockAll switches itself on when spend over the last hour reaches this
 		milestoneAt: v.array(v.object({ usd: v.number(), at: v.number() })) // last push per hourly-spend milestone
 	}),
 

@@ -1,6 +1,6 @@
 import { internalMutation, internalQuery, mutation, query } from './_generated/server';
 import { internal } from './_generated/api';
-import { v } from 'convex/values';
+import { ConvexError, v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import type { DatabaseReader, MutationCtx } from './_generated/server';
 
@@ -13,8 +13,17 @@ const DEFAULTS = { lockAll: false, lockTranscribe: false, notifyOnUse: true, mil
 /** The newest learnsub version the deployed pipeline writes: set PIPELINE_FORMAT_VERSION once it's deployed. */
 export const pipelineFormatVersion = (): 1 | 2 | 3 => { const v = Number(process.env.PIPELINE_FORMAT_VERSION); return v === 2 || v === 3 ? v : 1; };
 
-/** Until there are accounts, the console is whoever has the deployment's CONSOLE_KEY. */
-export const isConsoleKey = (key: string) => !!process.env.CONSOLE_KEY && key === process.env.CONSOLE_KEY;
+/** `given === secret` in time that depends only on the secret's length. */
+export function sameSecret(given: string, secret: string) {
+	let diff = given.length ^ secret.length;
+	for (let i = 0; i < secret.length; i++) diff |= given.charCodeAt(i) ^ secret.charCodeAt(i); // past given's end NaN ^ c is c
+	return diff === 0;
+}
+
+/** Until there are accounts, the console is whoever has the deployment's CONSOLE_KEY. Queries answer a wrong key with
+ * null (the console asks for the key again), mutations throw. */
+export const isConsoleKey = (key: string) => !!process.env.CONSOLE_KEY && sameSecret(key, process.env.CONSOLE_KEY);
+const consoleOnly = (key: string) => { if (!isConsoleKey(key)) throw new ConvexError('Wrong console key.'); };
 
 export async function getSettings(db: DatabaseReader): Promise<Omit<Doc<'settings'>, '_id' | '_creationTime'> & { _id?: Doc<'settings'>['_id'] }> {
 	return (await db.query('settings').first()) ?? DEFAULTS;
@@ -42,8 +51,8 @@ export const get = query({
 	args: { key: v.string() },
 	handler: async (ctx, { key }) => {
 		if (!isConsoleKey(key)) return null;
-		const { lockAll, lockTranscribe, notifyOnUse } = await getSettings(ctx.db);
-		return { lockAll, lockTranscribe, notifyOnUse, milestones: MILESTONES, vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? null };
+		const { lockAll, lockTranscribe, notifyOnUse, spendCapUsd } = await getSettings(ctx.db);
+		return { lockAll, lockTranscribe, notifyOnUse, spendCapUsd: spendCapUsd ?? null, milestones: MILESTONES, vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? null };
 	}
 });
 
@@ -52,11 +61,14 @@ export const set = mutation({
 		key: v.string(),
 		lockAll: v.optional(v.boolean()),
 		lockTranscribe: v.optional(v.boolean()),
-		notifyOnUse: v.optional(v.boolean())
+		notifyOnUse: v.optional(v.boolean()),
+		spendCapUsd: v.optional(v.union(v.number(), v.null())) // null: no cap
 	},
-	handler: async (ctx, { key, ...patch }) => {
-		if (!isConsoleKey(key)) throw new Error('wrong console key');
-		await patchSettings(ctx, patch);
+	handler: async (ctx, { key, spendCapUsd, ...patch }) => {
+		consoleOnly(key);
+		if (spendCapUsd !== undefined && spendCapUsd !== null && !(Number.isFinite(spendCapUsd) && spendCapUsd > 0))
+			throw new ConvexError('The spend cap is a positive number of dollars.');
+		await patchSettings(ctx, { ...patch, ...(spendCapUsd !== undefined && { spendCapUsd: spendCapUsd ?? undefined }) });
 	}
 });
 
@@ -65,7 +77,8 @@ export async function notify(ctx: MutationCtx, msg: { title: string; body: strin
 	await ctx.scheduler.runAfter(0, internal.push.send, msg);
 }
 
-/** After spend is recorded: push for the highest hourly milestone just reached, unless it was pushed within the hour. */
+/** After spend is recorded: switch everything off at the spend cap, and push for the highest hourly milestone just
+ * reached, unless it was pushed within the hour. */
 export async function checkSpend(ctx: MutationCtx) {
 	const now = Date.now();
 	const rows = await ctx.db
@@ -74,6 +87,15 @@ export async function checkSpend(ctx: MutationCtx) {
 		.collect();
 	const hour = rows.reduce((a, r) => a + r.usd, 0);
 	const s = await getSettings(ctx.db);
+	if (s.spendCapUsd !== undefined && hour >= s.spendCapUsd && !s.lockAll) {
+		await patchSettings(ctx, { lockAll: true });
+		await notify(ctx, {
+			title: 'Spend cap reached: new jobs are switched off',
+			body: `$${hour.toFixed(2)} over the last 60 minutes (cap $${s.spendCapUsd.toFixed(2)}). Running jobs finish; unlock in the console.`,
+			url: '/console',
+			tag: 'spend-cap'
+		});
+	}
 	const recent = (usd: number) => s.milestoneAt.some((m) => m.usd === usd && now - m.at < HOUR);
 	const reached = MILESTONES.filter((m) => hour >= m && !recent(m));
 	if (!reached.length) return;
@@ -90,7 +112,7 @@ export async function checkSpend(ctx: MutationCtx) {
 export const subscribe = mutation({
 	args: { key: v.string(), endpoint: v.string(), p256dh: v.string(), auth: v.string() },
 	handler: async (ctx, { key, ...sub }) => {
-		if (!isConsoleKey(key)) throw new Error('wrong console key');
+		consoleOnly(key);
 		const old = await ctx.db.query('pushSubs').withIndex('by_endpoint', (q) => q.eq('endpoint', sub.endpoint)).first();
 		if (old) await ctx.db.patch(old._id, sub);
 		else await ctx.db.insert('pushSubs', sub);
@@ -100,7 +122,7 @@ export const subscribe = mutation({
 export const unsubscribe = mutation({
 	args: { key: v.string(), endpoint: v.string() },
 	handler: async (ctx, { key, endpoint }) => {
-		if (!isConsoleKey(key)) throw new Error('wrong console key');
+		consoleOnly(key);
 		const old = await ctx.db.query('pushSubs').withIndex('by_endpoint', (q) => q.eq('endpoint', endpoint)).first();
 		if (old) await ctx.db.delete(old._id);
 	}
@@ -109,7 +131,7 @@ export const unsubscribe = mutation({
 export const test = mutation({
 	args: { key: v.string() },
 	handler: async (ctx, { key }) => {
-		if (!isConsoleKey(key)) throw new Error('wrong console key');
+		consoleOnly(key);
 		await notify(ctx, { title: 'learnsubs test', body: 'Notifications reach this browser.', url: '/console' });
 	}
 });

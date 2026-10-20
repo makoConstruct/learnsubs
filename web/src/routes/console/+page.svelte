@@ -12,7 +12,8 @@
 	const spend = useQuery(api.console.spend, () => (key ? { key, days } : 'skip'));
 	const client = useConvexClient();
 	const settings = useQuery(api.settings.get, () => (key ? { key } : 'skip'));
-	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean }) => client.mutation(api.settings.set, { key, ...patch });
+	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean; spendCapUsd?: number | null }) => client.mutation(api.settings.set, { key, ...patch });
+	const setCap = (text: string) => { const usd = Number(text); if (!text.trim() || usd > 0) void toggle({ spendCapUsd: text.trim() ? usd : null }); };
 
 	// Push notifications for this browser: a service worker (static/push-sw.js) plus a Web Push subscription in Convex.
 	let push: 'unsupported' | 'denied' | 'off' | 'on' | 'busy' = $state('off');
@@ -101,6 +102,8 @@
 					Lock everything <span class="dim small">No new jobs start. Running ones finish.</span></label>
 				<label><input type="checkbox" checked={st.notifyOnUse} onchange={(e) => toggle({ notifyOnUse: e.currentTarget.checked })} />
 					Notify when anyone starts a job</label>
+				<label>Spend cap $<input type="number" min="0" step="any" style="width:6em" value={st.spendCapUsd ?? ''} placeholder="none" onchange={(e) => setCap(e.currentTarget.value)} />
+					an hour <span class="dim small">Locks everything when spend over the last hour reaches it. Empty: no cap.</span></label>
 			</div>
 			<p class="small" style="margin-top:16px">
 				Notifications on this browser:
@@ -126,7 +129,7 @@
 						<td class="mono small">{new Date(j.at).toISOString().slice(0, 16).replace('T', ' ')}</td>
 						<td><a href="/job/{j.id}">{j.title}</a>{#if j.year} <span class="dim">({j.year})</span>{/if}</td>
 						<td class="num">{j.minutes}</td>
-						<td class:error={j.status === 'failed'} title={j.error}>{j.status}{#if j.stage && (j.status === 'queued' || j.status === 'running')} · {j.stage}{/if}</td>
+						<td class:error={j.status === 'failed'} title={j.error}>{j.status}{#if j.stage && (j.status === 'queued' || j.status === 'running')} · {j.stage}{/if}{#if j.active && j.dispatch === 'uncertain'} · <span title="The pipeline didn't confirm it got this job. It may still run; if not, it fails 6.5 hours after it started.">unconfirmed</span>{/if}</td>
 						<td class="num">{usd(j.usd)}</td>
 					</tr>
 				{:else}<tr><td colspan="5" class="dim">No jobs yet.</td></tr>{/each}
