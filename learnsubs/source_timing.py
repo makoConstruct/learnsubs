@@ -118,8 +118,8 @@ def inherit_timestamps(cues_words, provider_words):
             "unmatched_cues": unmatched, "invalid_provider_words": invalid}
 
 
-def asr_section(d, lang):
-    """Write the existing downstream source contract from a generated ASR transcript."""
+def asr_section(d, lang, spend=lambda usd: None):
+    """Write the existing downstream source contract from a generated ASR transcript. spend: as readings.annotate."""
     raw = (d / "transcript.json").read_bytes()
     transcript = json.loads(raw)
     cues = load_cues(d / "src.srt", lang.clean)
@@ -127,7 +127,7 @@ def asr_section(d, lang):
     stats = inherit_timestamps(cues_words, transcript.get("words", []))
     if not stats["timed_words"]:
         raise ValueError("The transcription has no usable word timestamps matching its text; cannot time this learnsub.")
-    aids = readings.annotate(lang, [(c.text, ws) for c, ws in cues_words])
+    aids = readings.annotate(lang, [(c.text, ws) for c, ws in cues_words], spend)
     out = []
     for cue, words in cues_words:
         starts = [w.start for w in words if w.start is not None]

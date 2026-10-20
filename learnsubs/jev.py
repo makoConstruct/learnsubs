@@ -20,9 +20,11 @@ MAX_QUESTIONS = 200  # per request; 300 short ones fit, ~2000 don't
 
 
 class Jev:
-    def __init__(self, concurrency=8):
+    def __init__(self, concurrency=8, spend=lambda usd: None):
+        """spend: called with each request's cost as it is paid."""
         self.sem = asyncio.Semaphore(concurrency)
         self.client = httpx.AsyncClient(timeout=120, headers={"Authorization": f"Bearer {api_key()}"})
+        self.spend = spend
         self.cost = 0.0       # newly spent
         self.cost_all = 0.0   # incl. cached answers, for comparing methods
         self.input_tokens = 0
@@ -42,16 +44,20 @@ class Jev:
         body = {"model": MODEL, "state": state, "questions": questions}
         key = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         path = CACHE / f"{key}.json"
-        if path.exists():
+        res = json.loads(path.read_text()) if path.exists() else None
+        if res is not None and "answers" in res:
             self.cached += 1
-            res = json.loads(path.read_text())
         else:
             res = await self._post(body)
-            path.write_text(json.dumps(res, ensure_ascii=False))
             usage = res.get("usage", {})
-            self.cost += usage.get("cost", 0) or 0
+            cost = usage.get("cost", 0) or 0
+            self.cost += cost
+            self.spend(cost)
             self.input_tokens += usage.get("input_tokens", 0) or 0
             self.calls += 1
+            if not isinstance(res.get("answers"), dict):  # an error in a 200: not cached, so it is asked again
+                raise RuntimeError(f"Jev answered without answers: {json.dumps(res)[:300]}")
+            path.write_text(json.dumps(res, ensure_ascii=False))
         self.cost_all += res.get("usage", {}).get("cost", 0) or 0
         return res["answers"]
 
@@ -60,17 +66,19 @@ class Jev:
             for attempt in range(8):
                 try:
                     r = await self.client.post(URL, json=body)
-                except httpx.TransportError:
+                except httpx.TransportError as e:
+                    error = type(e).__name__
                     await asyncio.sleep(2 ** attempt)
                     continue
-                if r.status_code == 429 or r.status_code >= 500:
+                if r.status_code in (408, 429) or r.status_code >= 500:
+                    error = f"{r.status_code} {r.text[:300]}"
                     wait = float(r.headers.get("retry-after", 0) or 0) or 2 ** attempt
                     await asyncio.sleep(wait + random.random())
                     continue
                 if r.status_code >= 400:
                     raise RuntimeError(f"Jev request failed: {r.status_code} {r.text[:300]}")
                 return r.json()
-            raise RuntimeError(f"Jev request failed after retries: {r.status_code} {r.text[:300]}")
+            raise RuntimeError(f"Jev request failed after retries: {error}")
 
 
 def score01(answer: dict, n_levels: int) -> float:

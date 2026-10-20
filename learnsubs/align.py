@@ -78,6 +78,8 @@ class Aligner:
                 continue
             best[k] = offsets[int(np.argmax(lps))]
         known = np.flatnonzero(~np.isnan(best))
+        if not len(known):  # no cue long enough to judge: keep the subtitles' own times
+            return [0.0] * len(best), {"cues_used": 0}
         smooth = []
         for k in range(len(best)):
             near = known[np.argsort(np.abs(known - k))[:window]]
@@ -173,9 +175,9 @@ def realign_separated(aligner: Aligner, d: Path, spans, cues_words):
     return len(low), improved
 
 
-def align_section(aligner: Aligner, d: Path, lang, separate=False):
+def align_section(aligner: Aligner, d: Path, lang, separate=False, spend=lambda usd: None):
     """Aligns against the raw mix. With separate=True, aligns against vocals.wav when the whole section was
-    separated, otherwise separates and realigns only the low-confidence cues."""
+    separated, otherwise separates and realigns only the low-confidence cues. spend: as readings.annotate."""
     audio_path = d / "vocals.wav"
     hybrid = separate and not audio_path.exists()
     if not separate or hybrid:
@@ -193,7 +195,7 @@ def align_section(aligner: Aligner, d: Path, lang, separate=False):
         torch.save((em, frame_s), cache)
     cues = load_cues(d / "src.srt", lang.clean)
     cues_words = [((c.start / 1000, c.end / 1000), lang.tokenize(c.text)) for c in cues]
-    aids = readings.annotate(lang, [(c.text, words) for c, (_, words) in zip(cues, cues_words)])
+    aids = readings.annotate(lang, [(c.text, words) for c, (_, words) in zip(cues, cues_words)], spend)
     offsets, stats = aligner.estimate_offsets(em, frame_s, cues_words)
     print(f"  subtitle offsets {stats}")
     spans = [(s + off, e + off) for ((s, e), _), off in zip(cues_words, offsets)]

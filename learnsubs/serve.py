@@ -1,20 +1,21 @@
 """The pipeline as a service, for the web site: a Modal web endpoint takes a job from Convex and runs it.
 
-POST {job_id, lang, key, audioTrack?, generateGloss?, formatVersion?, target?, trLanguage?,
+POST {job_id, lang, key, audioTrack?, generateGloss?, formatVersion?, target?, trLanguage?, minutes?,
       inputs: {audio, src_subs?, tr_subs? (legacy name en_subs): signed URLs}, callback}
 with the shared secret (PIPELINE_SECRET). `lang` is the spoken language (langs/), `target` the viewer's language
-(a langs.TRANSLATION_NAMES code, default "en"), `trLanguage` that of tr_subs (default "en"; "und" if unknown).
+(a langs.TRANSLATION_NAMES code, default "en"), `trLanguage` that of tr_subs (default "en"; "und" if unknown),
+`minutes` the audio's duration as the browser claimed it: audio much longer fails the job before any paid work.
 The job prepares word timing, then pair and influence for each translation (and a transcription first when there are no subtitles in the
 spoken language; a gloss in `target`, gloss.py, for formatVersion 2 and 3 always, for 1 when asked or when there
-are no tr_subs), reporting stages, log lines and spend to <callback> (web/convex/http.ts). At the end it asks
-<callback>/upload for a signed URL and uploads the learnsub, timings and text sealed with `key` (sealed.py), which
+are no tr_subs), reporting stages, log lines and spend (as it is paid) to <callback> (web/convex/http.ts) in
+batches {job_id, run, seq, events} (Reporter). At the end it asks <callback>/upload for a signed URL and uploads the learnsub, timings and text sealed with `key` (sealed.py), which
 the browser derived from the video. Archive key retention permits later free format upgrades.
 Generated transcripts retain ASR word timestamps. Supplied native subtitles use MMS acoustic alignment.
 
 formatVersion 3 is the current learnsub (timings.py); 2 and 1 (the default) are written for older clients, which
 only ever ask for English (target and trLanguage "en").
 
-Deploy:  uv run modal deploy -m learnsubs.serve
+Deploy:  by CI, or ./deploy pipeline, with the MMS app (mms.py) the alignment calls
 Secrets: the Modal secret "learnsubs" holds OPENROUTER_API_KEY and PIPELINE_SECRET.
 """
 import asyncio
@@ -22,48 +23,110 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import traceback
+import uuid
 from pathlib import Path
 
 import modal
 
 APP_NAME = "learnsubs-pipeline"
 T4_USD_PER_S = 0.59 / 3600  # Modal's T4 price, for the alignment's spend record
+MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs spends at a time; more wait their turn
+ATTEMPTS = 4  # per callback request, 1, 2 and 4 s apart, on transport errors, 408, 429 and 5xx
+URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"<>]+", re.I)
+
+# uv.lock's versions (tests/test_pins.py); fastapi isn't in the lock: only the endpoint uses it.
+TORCH = ("torch==2.14.1", "torchaudio==2.11.0")
+PACKAGES = ("transformers==5.18.0", "huggingface-hub==1.33.0", "fugashi==1.5.2", "unidic-lite==1.0.8", "pykakasi==2.3.0",
+            "pysubs2==1.9.0", "numpy==2.5.3", "soundfile==0.14.0", "httpx==0.28.1", "num2words==0.5.14",
+            "uroman==1.3.1.1", "jieba==0.42.1", "pypinyin==0.55.0", "cn2an==0.5.24",
+            "cryptography==50.0.2", "fastapi[standard]==0.142.2")
 
 app = modal.App(APP_NAME)
 image = (modal.Image.debian_slim(python_version="3.12")
          .apt_install("ffmpeg")
-         .pip_install("torch==2.14.1", "torchaudio==2.11.0", index_url="https://download.pytorch.org/whl/cpu")
-         .pip_install("transformers==5.18.0", "huggingface-hub==1.33.0", "fugashi[unidic-lite]==1.5.2", "pykakasi==2.3.0",
-                      "pysubs2==1.9.0", "numpy==2.5.3", "soundfile==0.14.0", "httpx==0.28.1", "num2words==0.5.14",
-                      "uroman==1.3.1.1", "jieba==0.42.1", "pypinyin==0.55.0", "cn2an==0.5.24",
-                      "cryptography==50.0.2", "fastapi[standard]")
+         .pip_install(*TORCH, index_url="https://download.pytorch.org/whl/cpu")
+         .pip_install(*PACKAGES)
          .add_local_python_source("learnsubs"))
 secret = modal.Secret.from_name("learnsubs")
 
 
+def error_text(e: BaseException) -> str:
+    """An exception as the job reports it, without URLs: httpx errors quote the inputs' signed URLs."""
+    return URL.sub("<url>", f"{type(e).__name__}: {e}")
+
+
 class Reporter:
-    """Sends events to Convex in batches: stage changes at once, log lines at most every 2 s."""
+    """Sends events to Convex in ordered batches: stage changes at once, log lines and spend at most every 2 s.
+
+    Each batch carries this run's id and its number, and a retry resends the same body, so Convex can ignore
+    repeats. Transient failures are retried a few times under the lock, which keeps the batches in order. A batch
+    still undelivered after that, or refused (any other 4xx), is printed and dropped: sending never raises into
+    the job, which logs from print() (LogLines) and from the gloss's progress callback. Only upload_urls raises,
+    since the job needs its answer."""
 
     def __init__(self, callback: str, job_id: str):
         import httpx
-        self.url, self.job = callback, job_id
+        self.url, self.job, self.run, self.seq = callback, job_id, uuid.uuid4().hex, 0
         self.http = httpx.Client(timeout=30, headers={"Authorization": f"Bearer {os.environ['PIPELINE_SECRET']}"})
         self.buf, self.last, self.lock = [], 0.0, threading.Lock()
 
-    def send(self, *events, now=False):
+    def send(self, *events, now=False, alone=False) -> bool:
+        """Queues events, and sends the queue if `now` or 2 s after the last send. Spend adds up per kind in the
+        queue. alone: what was queued goes first, so these events get a batch of their own (a dropped batch loses
+        everything in it). False if a batch was dropped."""
         with self.lock:
-            self.buf += events
-            if not (now or time.time() - self.last > 2):
-                return
-            batch, self.buf, self.last = self.buf, [], time.time()
-        if batch:
-            self.http.post(self.url, json={"job_id": self.job, "events": batch}).raise_for_status()
+            ok = self._flush() if alone else True
+            for e in events:
+                same = e["type"] == "spend" and next((q for q in self.buf if q["type"] == "spend" and q["kind"] == e["kind"]
+                                                      and q["generated"] == e["generated"]), None)
+                if same:
+                    same["usd"] += e["usd"]
+                else:
+                    self.buf.append(dict(e))
+            if now or alone or time.monotonic() - self.last > 2:
+                ok = self._flush() and ok
+            return ok
+
+    def flush(self) -> bool:
+        with self.lock:
+            return self._flush()
+
+    def _flush(self) -> bool:
+        if not self.buf:
+            return True
+        self.seq += 1
+        events = [dict(e, usd=round(e["usd"], 6)) if e["type"] == "spend" else e for e in self.buf]
+        body = {"job_id": self.job, "run": self.run, "seq": self.seq, "events": events}
+        self.buf, self.last = [], time.monotonic()
+        try:
+            self._post("", body)
+            return True
+        except Exception as e:
+            # Not print(): that is the job's log, which comes back here.
+            sys.__stdout__.write(f"dropped undelivered batch {self.seq} ({error_text(e)}): {json.dumps(events)}\n")
+            return False
+
+    def _post(self, path, body):
+        """The response to `body` at the callback + path, retrying transient failures; raises if there is none."""
+        import httpx
+        for attempt in range(ATTEMPTS):
+            if attempt:
+                time.sleep(2 ** (attempt - 1))
+            try:
+                r = self.http.post(self.url + path, json=body)
+            except httpx.TransportError:
+                if attempt == ATTEMPTS - 1:
+                    raise
+                continue
+            if not (r.status_code in (408, 429) or r.status_code >= 500) or attempt == ATTEMPTS - 1:
+                return r.raise_for_status()
 
     def stage(self, id, state="active", **counts):
         self.send({"type": "stage", "id": id, "state": state, **counts}, now=True)
@@ -73,12 +136,10 @@ class Reporter:
 
     def spend(self, kind, usd, generated=False):
         if usd:
-            self.send({"type": "spend", "kind": kind, "usd": round(usd, 6), "generated": generated})
+            self.send({"type": "spend", "kind": kind, "usd": usd, "generated": generated})
 
     def upload_urls(self, roles):
-        r = self.http.post(self.url + "/upload", json={"job_id": self.job, "roles": roles})
-        r.raise_for_status()
-        return r.json()
+        return self._post("/upload", {"job_id": self.job, "roles": roles}).json()
 
 
 class LogLines(io.TextIOBase):
@@ -95,6 +156,21 @@ class LogLines(io.TextIOBase):
             if line.strip():
                 self.rep.log(self.stage[0], line.strip())
         return len(s)
+
+
+@contextlib.contextmanager
+def job_caches(d: Path):
+    """The LLM answer caches (work/cache/... when run locally) in the job's directory, deleted with it: on a warm
+    container they would otherwise keep every job's answers."""
+    from . import gloss, jev, readings
+    saved = [(m, m.CACHE) for m in (gloss, jev, readings)]
+    try:
+        for m, cache in saved:
+            m.CACHE = d / "cache" / cache.name
+        yield
+    finally:
+        for m, cache in saved:
+            m.CACHE = cache
 
 
 def fetch(url: str, path: Path):
@@ -161,9 +237,13 @@ def run(job: dict, rep: Reporter):
     target, tr_language = job_languages(job, output_version)
     if len(bytes.fromhex(job.get("key") or "")) != 32:
         raise ValueError("the job has no key to seal its learnsub with")
-    d = Path(tempfile.mkdtemp())
+    claimed = job.get("minutes")
+    if claimed is not None and (type(claimed) not in (int, float) or not claimed >= 0):
+        raise ValueError("the job's minutes is not a duration")
     stage = ["fetch"]
-    with contextlib.redirect_stdout(LogLines(rep, stage)):
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, job_caches(Path(tmp)), \
+            contextlib.redirect_stdout(LogLines(rep, stage)):
+        d = Path(tmp)
         inputs = job["inputs"]
         fetch(inputs["audio"], d / "audio")
         if inputs.get("src_subs"):
@@ -179,6 +259,9 @@ def run(job: dict, rep: Reporter):
         minutes = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                         str(d / "src_full.wav")], capture_output=True, text=True).stdout) / 60
         print(f"{minutes:.1f} min of audio, {lang.name}")
+        if claimed is not None and minutes > claimed * 1.1 + 2:  # what was paid for, with some slack
+            raise ValueError(f"the audio is {minutes:.1f} min long, more than the {claimed:g} min the job was "
+                             "started for")
 
         stage[0] = "transcribe"
         generate_gloss = output_version >= 2 or bool(job.get("generateGloss")) or not (d / "en.srt").exists()
@@ -193,8 +276,7 @@ def run(job: dict, rep: Reporter):
             rep.send({"type": "generated", "sides": generated}, now=True)
         if not (d / "src.srt").exists():
             rep.stage("transcribe", total=round(minutes))
-            transcript_srt(d, lang)
-            rep.spend("transcribe", json.loads((d / "transcript.json").read_text())["cost"], generated=True)
+            transcript_srt(d, lang, spend=lambda usd: rep.spend("transcribe", usd, generated=True))
             rep.stage("transcribe", "done", done=round(minutes), total=round(minutes))
         else:
             rep.stage("transcribe", "done", done=0, total=0)  # the viewer's subtitles have the text
@@ -202,29 +284,29 @@ def run(job: dict, rep: Reporter):
         stage[0] = "gloss"
         if generate_gloss:
             rep.stage("gloss")
-            cost = asyncio.run(gloss_srt(d, lang, lambda done, total: rep.stage("gloss", done=done, total=total),
-                                         target=target))
-            rep.spend("gloss", cost, generated=True)
+            asyncio.run(gloss_srt(d, lang, lambda done, total: rep.stage("gloss", done=done, total=total),
+                                  target=target, spend=lambda usd: rep.spend("gloss", usd, generated=True)))
             rep.stage("gloss", "done")
         else:
             rep.stage("gloss", "done", done=0, total=0)
 
         stage[0] = "align"
         rep.stage("align")
-        t = time.time()
+        def align_spend(usd):  # reading aids by an LLM (readings.py), and the MMS app's GPU
+            rep.spend("align", usd)
+
         if inputs.get("src_subs"):
             from .align import Aligner, align_section
-            align_section(Aligner(remote=True), d, lang)
-            acoustic_cost = (time.time() - t) * T4_USD_PER_S
+            t = time.time()
+            try:
+                align_section(Aligner(remote=True), d, lang, spend=align_spend)
+            finally:
+                align_spend((time.time() - t) * T4_USD_PER_S)  # the MMS app's GPU, for as long as alignment took
         else:
             from .source_timing import asr_section
-            asr_section(d, lang)
-            acoustic_cost = 0
-        aligned = json.loads((d / "src_aligned.json").read_text())
-        reading_aids = aligned.get("readings", {}).get("cost", 0)  # by an LLM, see readings.py
-        aligned = aligned["cues"]
+            asr_section(d, lang, spend=align_spend)
+        aligned = json.loads((d / "src_aligned.json").read_text())["cues"]
         words = sum(len(c["words"]) for c in aligned)
-        rep.spend("align", acoustic_cost + reading_aids)
         rep.stage("align", "done", done=words, total=words)
 
         # Pairing and influence merging differ by translation. Each directory shares the
@@ -255,9 +337,8 @@ def run(job: dict, rep: Reporter):
         timings, questions = None, 0
         for kind, language, td in directories:
             print(f"influences for {kind} ({language})")
-            asyncio.run(run_section(td, lang, tr=langs.translation(language, allow_und=True)))
-            cost = json.loads((td / f"influence_jev_{DEFAULT_MODE}.cost.json").read_text())["cost"]
-            rep.spend("influence", cost)
+            asyncio.run(run_section(td, lang, tr=langs.translation(language, allow_und=True),
+                                    spend=lambda usd: rep.spend("influence", usd)))
             units = json.loads((td / "units_merged.json").read_text())
             infl = json.loads((td / f"influence_jev_{DEFAULT_MODE}.json").read_text())
             questions += sum(len(u["src_words"]) * len(u["en_words"]) for u in units if str(u["id"]) in infl)
@@ -285,18 +366,28 @@ def run(job: dict, rep: Reporter):
         if output_version == 3:  # older Convex validates the entry strictly
             entry["translations"] = [{"kind": t["kind"], "language": t["language"], "cues": len(t["cues"])}
                                      for t in timings["translations"]]
-        rep.send({"type": "done", "formatVersion": output_version, "timingsKey": urls["learnsub"]["key"],
-                  "entry": entry}, now=True)
+        if not rep.send({"type": "done", "formatVersion": output_version, "timingsKey": urls["learnsub"]["key"],
+                         "entry": entry}, alone=True):
+            raise RuntimeError("the finished learnsub could not be reported")
 
 
-@app.function(image=image, secrets=[secret], timeout=6 * 3600, cpu=4, memory=8192)
+@app.function(image=image, secrets=[secret], timeout=6 * 3600, cpu=4, memory=8192, max_containers=MAX_JOBS)
 def run_job(job: dict):
     rep = Reporter(job["callback"], job["job_id"])
     try:
         run(job, rep)
-    except Exception as e:
+    except KeyboardInterrupt:
+        # Preemption: Modal sends SIGINT, kills the container 30 s later and reruns the job on another, which
+        # reports under its own run id. What this run had queued (spend) is still sent, below.
+        raise
+    except BaseException as e:  # also Modal's InputCancellation, on a timeout or a cancel
         traceback.print_exc()
-        rep.send({"type": "failed", "error": f"{type(e).__name__}: {e}"}, now=True)
+        rep.send({"type": "failed", "error": error_text(e)}, alone=True)
+        if not isinstance(e, Exception):
+            raise
+    finally:
+        rep.flush()
+        rep.http.close()
 
 
 @app.function(image=image, secrets=[secret])

@@ -4,18 +4,19 @@ The audio is cut into CHUNK_S pieces with CONTEXT_S of context either side; each
 on its own and trimmed back, so local and remote give the same frames. Remotely the pieces are
 sent in batches as FLAC and come back as fp16 log-probs. About 2x realtime on the laptop CPU.
 
-The Modal app is (re)deployed automatically on first use in each run. Modal needs a payment method for GPUs.
+The Modal app is deployed with the pipeline (CI, or ./deploy pipeline), never from a working tree as a side
+effect of running alignment. Modal needs a payment method for GPUs.
 """
 import io
 
 import modal
-import numpy as np
 
 MODEL_ID = "MahmoudAshraf/mms-300m-1130-forced-aligner"
 SR = 16000
 CHUNK_S, CONTEXT_S = 30.0, 2.0
 BATCH = 20  # pieces per remote call (~10 min of audio)
 APP_NAME = "learnsubs-mms"
+PACKAGES = ("torch==2.14.1", "transformers==5.18.0", "soundfile==0.14.0", "numpy==2.5.3")  # uv.lock's versions
 
 
 def pieces(n):
@@ -49,7 +50,7 @@ def _download():
 
 app = modal.App(APP_NAME)
 image = (modal.Image.debian_slim(python_version="3.12")
-         .pip_install("torch==2.14.1", "transformers==5.18.0", "soundfile", "numpy")
+         .pip_install(*PACKAGES)
          .run_function(_download)  # bakes the weights into the image
          .add_local_python_source("learnsubs"))
 
@@ -64,6 +65,7 @@ class MMS:
 
     @modal.method()
     def logprobs(self, batch: list[tuple[bytes, int, int]]) -> list[bytes]:
+        import numpy as np
         import soundfile as sf
         import torch
         out = []
@@ -81,13 +83,10 @@ _fn = None
 
 
 def _remote_fn():
-    """Deploys once per process (a no-op when nothing changed), so the app never runs stale code.
-    Inside Modal (the web pipeline, serve.py) it uses the deployed app as is."""
+    """The deployed app's method, locally too: deploying is the pipeline's job, so running alignment never ships a
+    working tree to prod."""
     global _fn
     if _fn is None:
-        if modal.is_local():
-            with modal.enable_output():
-                app.deploy()
         _fn = modal.Cls.from_name(APP_NAME, "MMS")().logprobs
     return _fn
 
@@ -100,11 +99,12 @@ def _flac(x):
 
 
 def decode(res: bytes):
+    import numpy as np
     import torch
     return torch.from_numpy(np.load(io.BytesIO(res)).astype(np.float32))
 
 
-def logprobs(audio: np.ndarray, remote=True, model=None):
+def logprobs(audio, remote=True, model=None):
     """T x C log-probs for 16 kHz mono float audio."""
     import torch
     ps = pieces(len(audio))

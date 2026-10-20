@@ -3,8 +3,9 @@
 # checking what isn't on main yet, and for deploying by hand when CI can't.
 #
 #   ./deploy --status   list targets with changes not yet on origin/main and exit 1 if any (used by the Claude Stop hook)
+#   ./deploy --test     the offline Python tests, with uv.lock's versions (CI runs them this way too)
 #   ./deploy web        the site: Convex functions + the Worker at learnsubs.dreamshrine.org
-#   ./deploy pipeline   the Modal app learnsubs-pipeline (learnsubs/serve.py and the package it ships)
+#   ./deploy pipeline   the Modal apps learnsubs-mms and learnsubs-pipeline (learnsubs/serve.py and the package it ships)
 #   ./deploy all        both
 #
 # Hand deploys ship the working tree, which CI will overwrite with main on its next deploy of that target.
@@ -16,18 +17,32 @@ ROOT=$PWD
 sources() {
 	case $1 in
 	web) echo .github/workflows/deploy.yml deploy web/src web/convex web/scripts web/static themes/default.json \
-		web/package.json web/package-lock.json web/wrangler.jsonc web/vite.config.ts web/tsconfig*.json learnsubs/timings.py ;;
-	pipeline) echo learnsubs pyproject.toml uv.lock ;;
+		web/package.json web/package-lock.json web/wrangler*.jsonc web/vite.config.ts web/tsconfig*.json learnsubs/timings.py ;;
+	pipeline) echo learnsubs tests pyproject.toml uv.lock ;;
 	esac
 }
-# committed-but-unpushed, uncommitted, or untracked changes to a target's sources
+# committed-but-unpushed, uncommitted, or untracked changes to a target's sources since $base
 unpushed() {
 	local paths; read -ra paths <<<"$(sources "$1")"
-	! git diff --quiet "$(git merge-base HEAD origin/main)" -- "${paths[@]}" || [[ -n $(git ls-files --others --exclude-standard -- "${paths[@]}") ]]
+	! git diff --quiet "$base" -- "${paths[@]}" || [[ -n $(git ls-files --others --exclude-standard -- "${paths[@]}") ]]
 }
 TARGETS=(web pipeline)
 
+# what the offline tests import, at uv.lock's versions
+pipeline_tests() {
+	local lock pin with=()
+	lock=$(uv export --frozen --format requirements-txt --no-hashes --no-header --no-annotate)
+	for p in pysubs2 cryptography httpx numpy modal num2words uroman jieba pypinyin cn2an fugashi unidic-lite pykakasi; do
+		pin=$(grep -m1 "^$p==" <<<"$lock" | sed 's/[ ;].*//') || { echo "uv.lock has no $p" >&2; return 1; }
+		with+=(--with "$pin")
+	done
+	uv run --no-project --python 3.12 "${with[@]}" python -m unittest discover -s tests
+}
+
 if [[ ${1:-} == --status ]]; then
+	if ! base=$(git merge-base HEAD origin/main 2>/dev/null); then
+		echo "no origin/main to compare with (git fetch origin), so what isn't on it is unknown"; exit 0
+	fi
 	out=()
 	for t in "${TARGETS[@]}"; do
 		if unpushed "$t"; then out+=("$t"); fi
@@ -37,11 +52,14 @@ if [[ ${1:-} == --status ]]; then
 fi
 
 case ${1:-} in
+--test) pipeline_tests; exit ;;
 all | web | pipeline) target=$1 ;;
-*) sed -n '2,10p' "$0"; exit 2 ;;
+*) sed -n '2,11p' "$0"; exit 2 ;;
 esac
 
+if [[ $target != web ]]; then pipeline_tests; fi  # before the credentials are in the environment
 set -a; source "$ROOT/env"; set +a
 export PUBLIC_CONVEX_URL=${PUBLIC_CONVEX_URL:-https://usable-guineapig-437.convex.cloud}
 export CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN:-${CLOUDFLARE_ALL_SECRET_TOKEN:-}}
-(cd web && npm test && npm run check && npm run deploy -- "$target")
+if [[ $target != pipeline ]]; then (cd web && npm test && npm run check); fi
+(cd web && npm run deploy -- "$target")

@@ -5,7 +5,9 @@ import { promisify } from 'node:util';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { admin, waitIdle } from './admin';
+import { deploymentConfig } from './deployment-config';
 import { internal } from '../convex/_generated/api';
 import { CURRENT_VERSION } from '../src/lib/learnsub/versions';
 import { runLibraryUpgrade, safeError } from '../src/lib/learnsub/upgrade-library';
@@ -28,23 +30,24 @@ async function ensureLibraryKey() {
 		} else console.log('Preserved the production library key.');
 	} catch { throw new Error('Could not read, validate or initialize LIBRARY_KEY_SECRET; release blocked.'); }
 }
-async function verifySite() {
+async function verifySite(site: string) {
 	const expected = await readFile(new URL('../build/index.html', import.meta.url), 'utf8');
-	const site = 'https://learnsubs.dreamshrine.org';
 	for (let attempt = 0; attempt < 6; attempt++) {
 		try {
 			const response = await fetch(`${site}/?deploycheck=${randomUUID()}`, { signal: AbortSignal.any([termination.signal, AbortSignal.timeout(20_000)]), cache: 'no-store' });
-			if (response.ok && await response.text() === expected) { console.log('Production serves the new build.'); return; }
+			if (response.ok && await response.text() === expected) { console.log('Configured site serves the new build.'); return; }
 		} catch { /* Retry propagation and transient network failures. */ }
 		if (attempt < 5) await sleep(10_000, undefined, { signal: termination.signal });
 	}
-	throw new Error('Production does not serve the new build; client version has not been activated.');
+	throw new Error('Configured site does not serve the new build; client version has not been activated.');
 }
 async function main() {
 	const args = process.argv.slice(2);
 	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nAutomatic archive upgrades are temporarily off. Set LEARNSUBS_AUTO_UPGRADE=true to enable them. Otherwise, only the requested target deploys.'); return; }
 	const target = args[0] ?? 'web';
 	if (args.length > 1 || !['web', 'pipeline', 'all'].includes(target)) throw new Error('Expected web, pipeline or all.');
+	const deployment = deploymentConfig(process.env);
+	await readFile(resolve(web, deployment.wranglerConfig)); // Fail before contacting a deployment if the config is missing.
 	const { client, backend } = admin();
 	const automaticUpgrades = process.env.LEARNSUBS_AUTO_UPGRADE === 'true';
 	if (!automaticUpgrades) console.log(`Automatic archive upgrades disabled; deploying ${target} without archive migration or client-version activation.`);
@@ -57,6 +60,8 @@ async function main() {
 	};
 	await release({
 		backend: async () => {
+			// A pipeline release leaves Convex as deployed, unless an archive upgrade may need it (release.ts).
+			if (target === 'pipeline' && !automaticUpgrades) { console.log('Pipeline only: Convex functions left as deployed.'); return; }
 			await ensureLibraryKey();
 			await command('npx', ['convex', 'deploy', '-y', '--cmd', 'vite build', '--cmd-url-env-var-name', 'PUBLIC_CONVEX_URL']);
 		},
@@ -79,12 +84,15 @@ async function main() {
 			const { stdout } = await capture('uv', ['export', '--frozen', '--format', 'requirements-txt', '--no-hashes'], { cwd: root });
 			const modal = stdout.match(/^modal==[^\s;]+/m)?.[0];
 			if (!modal) throw new Error('The lockfile has no Modal version.');
-			await command('uv', ['run', '--no-project', '--python', '3.12', '--with', modal, 'modal', 'deploy', '-m', 'learnsubs.serve'], root);
+			// The MMS GPU app first: the pipeline's alignment calls it by name.
+			for (const app of ['learnsubs.mms', 'learnsubs.serve']) {
+				await command('uv', ['run', '--no-project', '--python', '3.12', '--with', modal, 'modal', 'deploy', '-m', app], root);
+			}
 			// Advertise new job formats only after their processing code is live.
 			await command('npx', ['convex', 'env', 'set', 'PIPELINE_FORMAT_VERSION', String(CURRENT_VERSION), '--prod']);
 		},
-		web: () => command('npx', ['wrangler', 'deploy']),
-		verify: verifySite,
+		web: () => command('npx', ['wrangler', 'deploy', '--config', deployment.wranglerConfig]),
+		verify: () => verifySite(deployment.siteUrl),
 		resume: async activate => {
 			try {
 				await client.mutation(internal.upgrades.endRelease, { owner, activate });
