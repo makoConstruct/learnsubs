@@ -1,5 +1,26 @@
 # learnsubs
 
+## Economic model: pre-economic phase (best effort)
+
+Accounts, credits, ledgers, unlocks, rewards and generation history are being designed and tested in rounds. Until the
+user says otherwise, this is pre-revenue and nobody has expectations: everything is built and carried over on a
+best-effort basis. Don't hold this work to the strictness real money will need later:
+
+- Credit balances, ledger rows, unlocks and history may be reset, migrated lossily or wiped between iterations. Don't
+  write backfills, continuity guarantees or compatibility shims for earlier economic data, and don't infer ownership
+  or attribution for existing jobs/entries.
+- Don't add reconciliation tooling, audit/provenance trails, receipt tables, reversal chains or multi-state
+  dispatch/settlement machines to make the money "correct". Cheap idempotency (deterministic keys, a sequence number
+  on the row) is fine; anything heavier needs the user's ask.
+- Prefer the leanest schema that lets the model be changed quickly. Drop or reshape fields instead of carrying
+  legacy variants alongside them.
+- Strictness starts when real money is taken (e.g. Stripe live mode). The user will announce that; agents don't
+  decide it has begun. Docs that describe strict requirements (e.g. `docs/research/accounts-and-credits.md`) are
+  targets for later, not rules for now.
+
+Still real now: provider spend (keep the console locks and spend alerts working), secrets and file keys, and users'
+private data (fingerprints, filenames, logs).
+
 ## Shipping to prod
 
 GitHub CI (`.github/workflows/deploy.yml`) deploys prod on every push to `main`, for each target whose sources changed:
