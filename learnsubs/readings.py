@@ -13,7 +13,7 @@ from pathlib import Path
 
 import httpx
 
-from .gloss import EXTRA, MODEL, URL
+from .gloss import EXTRA, MODEL, Tally, post
 from .langs import spaced
 from .credentials import api_key
 
@@ -81,15 +81,8 @@ async def _batch(client, sem, lang, cues_words, tally):
         if path.exists():
             res = json.loads(path.read_text())
         else:
-            async with sem:
-                r = await client.post(URL, json=body)
-            if r.status_code == 429 or r.status_code >= 500:
-                await asyncio.sleep(2 ** attempt)
-                continue
-            if r.status_code >= 400:
-                raise RuntimeError(f"readings: {r.status_code} {r.text[:300]}")
-            res = r.json()
-            tally["cost"] += res.get("usage", {}).get("cost", 0) or 0
+            res = await post(client, sem, body, "readings")
+            tally.add(res)
         try:
             lines = json.loads(re.search(r"\{.*\}", res["choices"][0]["message"]["content"], re.S).group(0))["lines"]
             assert isinstance(lines, list) and len(lines) == len(cues_words)
@@ -112,23 +105,24 @@ async def _batch(client, sem, lang, cues_words, tally):
     return [None]
 
 
-async def _annotate(lang, cues_words):
+async def _annotate(lang, cues_words, spend):
     CACHE.mkdir(parents=True, exist_ok=True)
-    tally = {"cost": 0.0}
+    tally = Tally(spend)
     sem = asyncio.Semaphore(16)
     async with httpx.AsyncClient(timeout=300, headers={"Authorization": f"Bearer {api_key()}"}) as client:
         parts = await asyncio.gather(*(_batch(client, sem, lang, cues_words[k:k + BATCH], tally)
                                        for k in range(0, len(cues_words), BATCH)))
-    return [a for p in parts for a in p], tally["cost"]
+    return [a for p in parts for a in p], tally.cost
 
 
-def annotate(lang, cues: list[tuple[str, list]]) -> dict:
+def annotate(lang, cues: list[tuple[str, list]], spend=lambda usd: None) -> dict:
     """Fill Word.kana (form) and Word.romaji (roman) for (cue text, words) pairs
-    in place. Returns {"cost", "words", "forms", "romans"}: what it cost and how many words got each aid."""
+    in place. Returns {"cost", "words", "forms", "romans"}: what it cost and how many words got each aid.
+    spend: called with each request's cost as it is paid."""
     if not lang.aids:
         return {"cost": 0.0, "words": 0, "forms": 0, "romans": 0}
     todo = [(text, words) for text, words in cues if words]
-    answers, cost = asyncio.run(_annotate(lang, todo))
+    answers, cost = asyncio.run(_annotate(lang, todo, spend))
     forms = romans = 0
     for (_, words), ans in zip(todo, answers):
         for w, (form, roman) in zip(words, ans or ()):

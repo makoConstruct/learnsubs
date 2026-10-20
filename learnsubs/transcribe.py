@@ -15,6 +15,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -28,6 +29,7 @@ from .credentials import api_key
 URL = "https://openrouter.ai/api/v1/audio/transcriptions"
 EVENT = re.compile(r"\s*[\[(][^\])]*[\])]")  # Scribe's audio-event tags: "[music]", "(laughs)"
 MAX_CHUNK_S = 25.0
+ATTEMPTS = 4  # per chunk, 2, 4 and 8 s apart, on transport errors, 408, 429 and 5xx
 MAX_CUE_S = 7.0  # longer transcript segments are split into sentences
 SNAP = 3  # letters; how far a translation cue boundary inside a transcript segment may move to punctuation
 SPEECH_FILTER_VERSION = 2  # 1: Silero VAD speech; 2: anything louder than silence
@@ -142,17 +144,27 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
     clip = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(a), "-t", str(b - a), "-i", str(wav),
                            "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "wav", "-"],
                           check=True, capture_output=True).stdout
-    r = client.post(URL, headers={"Authorization": f"Bearer {api_key()}"},
-                    files={"file": ("clip.wav", io.BytesIO(clip), "audio/wav")},
-                    data={"model": lang.transcriber, "language": lang.code, "response_format": "verbose_json",
-                          "timestamp_granularities[]": ["word", "segment"],
-                          **({"prompt": prompt} if prompt else {})})
-    r.raise_for_status()
-    return r.json()
+    for attempt in range(ATTEMPTS):
+        if attempt:
+            time.sleep(2 ** attempt)
+        try:
+            r = client.post(URL, headers={"Authorization": f"Bearer {api_key()}"},
+                            files={"file": ("clip.wav", io.BytesIO(clip), "audio/wav")},
+                            data={"model": lang.transcriber, "language": lang.code, "response_format": "verbose_json",
+                                  "timestamp_granularities[]": ["word", "segment"],
+                                  **({"prompt": prompt} if prompt else {})})
+        except httpx.TransportError:
+            if attempt == ATTEMPTS - 1:
+                raise
+            continue
+        if not (r.status_code in (408, 429) or r.status_code >= 500) or attempt == ATTEMPTS - 1:
+            r.raise_for_status()
+            return r.json()
 
 
-def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None):
-    """Transcribe non-silent audio and provided dialogue windows; never use cue hints to admit the whole file."""
+def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda usd: None):
+    """Transcribe non-silent audio and provided dialogue windows; never use cue hints to admit the whole file.
+    spend: called with each chunk's cost as it is paid."""
     out = d / "transcript.json"
     # Only explicitly supplied, independent cues may corroborate ASR. src.srt may
     # itself have been generated from this transcript and must not validate itself.
@@ -184,7 +196,9 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None):
             if k % 50 == 0 and len(chunks) > 50:
                 print(f"  transcribing chunk {k}/{len(chunks)}", flush=True)
             j = transcribe_clip(client, wav, a, b, lang, prompt)
-            res["cost"] += j.get("usage", {}).get("cost", 0) or 0
+            cost = j.get("usage", {}).get("cost", 0) or 0
+            res["cost"] += cost
+            spend(cost)
             for s in j.get("segments", []):
                 res["segments"].append({**s, "text": EVENT.sub("", s["text"]), "start": a + s["start"], "end": a + s["end"]})
             for w in j.get("words", []):
@@ -295,15 +309,15 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
     return [(max(a, s0), min(b, max(s1, s0 + 0.2)), t) for s0, s1, t, _ in cues]
 
 
-def transcript_srt(d: Path, lang, prompt=None):
+def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None):
     """src.srt from the transcriber, for sources without subtitles in the spoken language.
 
     Non-silent audio and provided dialogue windows are transcribed. The translation's cues (en.srt, any language:
     only their timing is used) also provide chunk and cue boundary hints, but their presence never bypasses
-    silence detection."""
+    silence detection. spend: as transcribe_section."""
     en = d / "en.srt"
     en_cues = load_cues(en, clean_tr) if en.exists() else []
-    res = transcribe_section(d, lang, en_cues, prompt)
+    res = transcribe_section(d, lang, en_cues, prompt, spend)
     cuts = cue_cuts([c for c in en_cues if spoken_tr(c.text)])  # not at "[music]"
     subs = pysubs2.SSAFile()
     for seg in res["segments"]:

@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from learnsubs import gloss, influence, langs, serve, transcribe
+from learnsubs import gloss, influence, langs, readings, serve, transcribe
 from learnsubs.sealed import unseal
 from learnsubs.text import Cue, clean_tr
 
@@ -60,7 +60,7 @@ class GlossFileTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp, patch.object(gloss, "CACHE", Path(temp)):
             out = asyncio.run(gloss.gloss_batch(Client(), asyncio.Semaphore(1), LANG, langs.translation(target), [],
-                                                [Cue(0, 1, "Bonjour")], {"cost": 0}))
+                                                [Cue(0, 1, "Bonjour")], gloss.Tally()))
         self.assertEqual(out, ["x"])
         return sent[0]["messages"][0]["content"]
 
@@ -82,15 +82,17 @@ class GlossFileTest(unittest.TestCase):
 
 class PipelineTranslationsTest(unittest.TestCase):
     def produce(self, english, generate_gloss, invalid_matrix=False, format_version=2, role="en_subs",
-                native=True, **languages):
-        """languages: the job's target and trLanguage, when given."""
+                native=True, lang=LANG, said="Bonjour", duration="120", **job_fields):
+        """job_fields: the job's target, trLanguage or minutes, when given. native=False: no source subtitles, so
+        transcription, run for real but for the transcriber's answers (`said`), with alignment and MMS unimportable."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        d = Path(self.tmp.name)
+        d = Path(self.tmp.name) / "job"
+        d.mkdir()
         self.aligned = 0
-        self.asr_timed = 0
-        self.glossed, self.scored = [], []
-        events, uploaded, spent = [], [], []
+        self.glossed, self.scored, self.transcribers = [], [], []
+        self.spent = spent = []  # (kind, usd, generated)
+        events, uploaded = [], []
 
         def fetch(url, path):
             path.write_text({"source": SRT.format("Bonjour"), "english": SRT.format("Hello there"), "audio": "audio"}[url])
@@ -98,31 +100,33 @@ class PipelineTranslationsTest(unittest.TestCase):
         def command(args, **kwargs):
             if args[0] == "ffmpeg":
                 Path(args[-1]).write_bytes(b"audio")
-            return SimpleNamespace(stdout="120")
+            return SimpleNamespace(stdout=duration)
 
-        def align(_, directory, lang):
+        def align(_, directory, lang, spend):
             self.aligned += 1
             (directory / "src_aligned.json").write_text(json.dumps({"cues": [{
                 "start": 1, "end": 2, "offset": 0, "text": "Bonjour",
                 "words": [{"surface": "Bonjour", "start": 1, "end": 2}],
             }]}))
 
-        def fake_transcribe(directory, lang):
-            (directory / "src.srt").write_text(SRT.format("Bonjour"))
-            (directory / "transcript.json").write_text('{"cost":0.03}')
+        def clip(client, wav, a, b, lang, prompt=None):
+            self.transcribers.append(lang.transcriber)
+            return {"segments": [{"text": said, "start": 1, "end": 2}], "words": [{"word": said, "start": 1, "end": 1.9}],
+                    "usage": {"cost": 0.03}}
 
-        def asr(directory, lang):
-            self.asr_timed += 1
-            align(None, directory, lang)
-            self.aligned -= 1
+        async def reading_aids(lang, todo, spend):
+            spend(0.004)
+            return [None] * len(todo), 0.004
 
-        async def generate(directory, lang, progress, target="en"):
+        async def generate(directory, lang, progress, target="en", spend=None):
             self.glossed.append(target)
+            spend(0.01)
             (directory / "gloss.srt").write_text(SRT.format("Good day"))
             return 0.01
 
-        async def influences(directory, lang, tr=None):
+        async def influences(directory, lang, tr=None, spend=None):
             self.scored.append((directory.name, tr.code, tr.name))
+            spend(0.02)
             units = json.loads((directory / "units.json").read_text())
             # Distinct matrices prove independent results don't overwrite one another.
             value = float("nan") if invalid_matrix else (0.2 if units[0]["en_text"] == "Hello there" else 0.8)
@@ -136,8 +140,8 @@ class PipelineTranslationsTest(unittest.TestCase):
             return SimpleNamespace(raise_for_status=lambda: None)
 
         rep = SimpleNamespace(
-            send=lambda *batch, **kwargs: events.extend(batch), stage=lambda *args, **kwargs: None,
-            spend=lambda *args, **kwargs: spent.append(args), log=lambda *args: None,
+            send=lambda *batch, **kwargs: events.extend(batch) or True, stage=lambda *args, **kwargs: None,
+            spend=lambda kind, usd, generated=False: spent.append((kind, usd, generated)), log=lambda *args: None,
             upload_urls=lambda roles: {"learnsub": {"url": "offline", "key": "test-output"}},
         )
         inputs = {"audio": "audio", "src_subs": "source"}
@@ -145,10 +149,12 @@ class PipelineTranslationsTest(unittest.TestCase):
             del inputs["src_subs"]
         if english:
             inputs[role] = "english"
-        with patch.dict("sys.modules", {"learnsubs.align": SimpleNamespace(Aligner=lambda **kwargs: None, align_section=align) if native else None,
-                                      "learnsubs.source_timing": SimpleNamespace(asr_section=asr)}), \
-                patch.object(langs, "get", return_value=LANG), patch.object(serve, "fetch", fetch), \
-                patch.object(transcribe, "transcript_srt", fake_transcribe), \
+        aligner = SimpleNamespace(Aligner=lambda **kwargs: None, align_section=align)
+        with patch.dict("sys.modules", {"learnsubs.align": aligner} if native else {"learnsubs.align": None, "learnsubs.mms": None}), \
+                patch.object(langs, "get", return_value=lang), patch.object(serve, "fetch", fetch), \
+                patch.object(transcribe, "transcribe_clip", clip), \
+                patch.object(transcribe, "sound_chunks", return_value=([(0.0, 3.0)], [{"start": 0.0, "end": 3.0}])), \
+                patch.object(readings, "_annotate", reading_aids), \
                 patch.object(serve.subprocess, "run", command), patch.object(serve.tempfile, "mkdtemp", return_value=str(d)), \
                 patch.object(gloss, "gloss_srt", generate), patch.object(influence, "run_section", influences), \
                 patch("httpx.put", upload):
@@ -157,12 +163,11 @@ class PipelineTranslationsTest(unittest.TestCase):
                 job["generateGloss"] = generate_gloss
             if format_version is not None:
                 job["formatVersion"] = format_version
-            job.update(languages)
+            job.update(job_fields)
             serve.run(job, rep)
         self.assertEqual(self.aligned, int(native))
-        self.assertEqual(self.asr_timed, int(not native))
-        if not native:
-            self.assertEqual(next(s[1] for s in spent if s[0] == "align"), 0)
+        self.assertEqual(len(self.transcribers), int(not native))
+        self.assertFalse(d.exists())  # the work dir, caches and all
         self.assertEqual(len(uploaded), 1)
         self.assertEqual(uploaded[0]["audioTrack"], 7)
         done = next(event for event in events if event["type"] == "done")
@@ -173,9 +178,34 @@ class PipelineTranslationsTest(unittest.TestCase):
         return uploaded[0], events
 
     def test_transcription_only_job_never_imports_mms_for_any_transcriber(self):
-        data, events = self.produce(english=True, generate_gloss=True, native=False, format_version=3)
-        self.assertEqual(data["source"]["texts"], ["Bonjour"])
-        self.assertIn({"type": "generated", "sides": ["src", "gloss"]}, events)
+        cases = [(langs.get("fr"), "Bonjour"), (langs.get("fa"), "سلام")]
+        self.assertEqual({lang.transcriber for lang, _ in cases}, {langs.MAI, "elevenlabs/scribe-v2"})
+        for lang, said in cases:
+            with self.subTest(transcriber=lang.transcriber):
+                data, events = self.produce(english=True, generate_gloss=True, native=False, format_version=3,
+                                            lang=lang, said=said)
+                self.assertEqual(self.transcribers, [lang.transcriber])
+                self.assertEqual(data["source"]["texts"], [said])
+                self.assertIn({"type": "generated", "sides": ["src", "gloss"]}, events)
+
+    def test_spend_is_reported_by_kind_as_it_is_paid(self):
+        self.produce(english=True, generate_gloss=True, native=False, format_version=3, lang=langs.get("fa"), said="سلام")
+        self.assertEqual(self.spent, [("transcribe", 0.03, True), ("gloss", 0.01, True), ("align", 0.004, False),
+                                      ("influence", 0.02, False), ("influence", 0.02, False)])
+        self.produce(english=True, generate_gloss=True)  # supplied subtitles: MMS alignment, on Modal's GPU
+        self.assertEqual([kind for kind, *_ in self.spent], ["gloss", "align", "influence", "influence"])
+        self.assertGreater(self.spent[1][1], 0)
+
+    def test_audio_much_longer_than_claimed_fails_before_any_paid_work(self):
+        with self.assertRaisesRegex(ValueError, "the audio is 10.0 min long, more than the 5 min"):
+            self.produce(english=True, generate_gloss=True, native=False, duration="600", minutes=5)
+        self.assertEqual((self.transcribers, self.glossed, self.aligned, self.spent), ([], [], 0, []))
+        for claimed in (8, 8.2, 30):  # 10 min fits 8 min * 1.1 + 2
+            with self.subTest(minutes=claimed):
+                self.produce(english=True, generate_gloss=True, duration="600", minutes=claimed)
+        for claimed in ("10", True, -1, {}):
+            with self.subTest(minutes=claimed), self.assertRaisesRegex(ValueError, "minutes"):
+                self.produce(english=True, generate_gloss=True, minutes=claimed)
 
     def test_supplied_english_and_requested_gloss_survive_together(self):
         data, events = self.produce(english=True, generate_gloss=True)

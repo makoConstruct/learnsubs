@@ -243,10 +243,12 @@ async def score_units(jev: Jev, units, lang, mode, tr=None):
                                   for u in units))
 
 
-async def run_section(d: Path, lang, modes=(DEFAULT_MODE,), tr=None):
-    """modes: <ref mode>[_short|_enonly|_srconly]; each writes influence_jev_<mode>.json.
-    tr: the language of the translation (en.srt) as a langs.TrLang; None: English."""
-    jev = Jev()
+async def run_section(d: Path, lang, modes=(DEFAULT_MODE,), tr=None, spend=lambda usd: None):
+    """modes: <ref mode>[_short|_enonly|_srconly]; each writes influence_jev_<mode>.json (and its .cost.json:
+    what its answers cost, cached ones included, for comparing modes).
+    tr: the language of the translation (en.srt) as a langs.TrLang; None: English.
+    spend: called with each new request's cost as it is paid, merging included."""
+    jev = Jev(spend=spend)
     try:
         units = json.loads((d / "units.json").read_text())
         units = await merge_crossed(jev, units, lang, tr=tr)
