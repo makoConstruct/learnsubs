@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
+	import { ConvexError } from 'convex/values';
 	import { api } from '../../../convex/_generated/api';
 	import LibraryAdmin from '#lib/library/LibraryAdmin.svelte';
+	import { usd as micros } from '#lib/money.ts';
 
 	// Until there are accounts, the console needs the deployment's CONSOLE_KEY, kept in this browser.
 	const load = () => { try { return localStorage.getItem('console-key') ?? ''; } catch { return ''; } };
@@ -12,7 +14,19 @@
 	const spend = useQuery(api.console.spend, () => (key ? { key, days } : 'skip'));
 	const client = useConvexClient();
 	const settings = useQuery(api.settings.get, () => (key ? { key } : 'skip'));
-	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean; spendCapUsd?: number | null }) => client.mutation(api.settings.set, { key, ...patch });
+	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean; spendCapUsd?: number | null; economy?: boolean;
+		margin?: number; releaseBelow?: number; signupGrant?: number }) => client.mutation(api.settings.set, { key, ...patch });
+	// The economy's amounts are µUSD (convex/economy.ts), edited here in dollars.
+	const µ = (text: string) => Math.round(Number(text) * 1e6);
+	let grantEmail = $state(''), grantAmount = $state<number | null>(null), grantNote = $state('');
+	async function grant() {
+		grantNote = '';
+		const amount = µ(String(grantAmount ?? 0));
+		try {
+			await client.mutation(api.economy.grant, { key, email: grantEmail, amount });
+			grantNote = `Granted ${micros(amount)} to ${grantEmail}.`; grantAmount = null;
+		} catch (e) { grantNote = e instanceof ConvexError ? String(e.data) : e instanceof Error ? e.message : String(e); }
+	}
 	const setCap = (text: string) => { const usd = Number(text); if (!text.trim() || usd > 0) void toggle({ spendCapUsd: text.trim() ? usd : null }); };
 
 	// Push notifications for this browser: the site's service worker (src/service-worker.ts, registered by SvelteKit)
@@ -124,6 +138,26 @@
 			{#if pushError}<p class="error small">{pushError}</p>{/if}
 			<p class="dim small measure">Spend alerts go to every browser with notifications on, when spend over the last hour reaches {st.milestones.map((m) => usd(m)).join(', ')}. Each milestone alerts at most once an hour.</p>
 		</section>
+
+		<section class="section">
+			<h3>Economy</h3>
+			<div class="switches">
+				<label><input type="checkbox" checked={st.economy} onchange={(e) => toggle({ economy: e.currentTarget.checked })} />
+					Economy on <span class="dim small">Making a learnsub needs an account and costs its quote; learnsubs made while it's on open only to the people who paid. Off: everything is free and open.</span></label>
+				<label>Margin <input type="number" min="0" step="any" style="width:6em" value={st.margin} onchange={(e) => { const m = Number(e.currentTarget.value); if (m >= 0) void toggle({ margin: m }); }} />
+					<span class="dim small">Price = provider cost × (1 + margin).</span></label>
+				<label>Free below $<input type="number" min="0" step="any" style="width:6em" value={st.releaseBelow / 1e6} onchange={(e) => void toggle({ releaseBelow: µ(e.currentTarget.value) })} />
+					<span class="dim small">A learnsub becomes free once the next unlock's share would be this or less.</span></label>
+				<label>Signup credit $<input type="number" min="0" step="any" style="width:6em" value={st.signupGrant / 1e6} onchange={(e) => void toggle({ signupGrant: µ(e.currentTarget.value) })} />
+					<span class="dim small">Given to each new account. It's spent on real provider costs.</span></label>
+			</div>
+			<form class="grant" onsubmit={(e) => { e.preventDefault(); void grant(); }}>
+				<input type="email" placeholder="Account email" aria-label="Account email" required bind:value={grantEmail} />
+				$<input type="number" step="any" style="width:6em" placeholder="5" aria-label="Amount in dollars" required bind:value={grantAmount} />
+				<button class="btn small">Grant credit</button>
+			</form>
+			{#if grantNote}<p class="small" role="status">{grantNote}</p>{/if}
+		</section>
 	{/if}
 
 	<section class="section">
@@ -174,6 +208,8 @@
 {/if}
 
 <style>
+	.grant { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:16px; }
+	.grant input { font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:6px; }
 	.switches {
 		display: grid;
 		gap: 10px;

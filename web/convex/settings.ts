@@ -10,6 +10,10 @@ export const MILESTONES = [0.2, 0.5, 1, 2, 5, 10];
 
 const DEFAULTS = { lockAll: false, lockTranscribe: false, notifyOnUse: true, milestoneAt: [] };
 
+/** The economy's knobs (economy.ts), defaulted: no margin, free below a quarter, no signup grant. */
+export const knobs = (s: Pick<Doc<'settings'>, 'margin' | 'releaseBelow' | 'signupGrant'>) =>
+	({ margin: s.margin ?? 0, releaseBelow: s.releaseBelow ?? 250_000, signupGrant: s.signupGrant ?? 0 });
+
 /** The newest learnsub version the deployed pipeline writes: set PIPELINE_FORMAT_VERSION once it's deployed. */
 export const pipelineFormatVersion = (): 1 | 2 | 3 => { const v = Number(process.env.PIPELINE_FORMAT_VERSION); return v === 2 || v === 3 ? v : 1; };
 
@@ -42,7 +46,7 @@ export const open = query({
 		const s = await getSettings(ctx.db);
 		const paused = !!await ctx.db.query('releaseLocks').first();
 		return { jobs: !s.lockAll && !paused, transcribe: !s.lockAll && !s.lockTranscribe && !paused,
-			pipelineFormatVersion: pipelineFormatVersion() };
+			pipelineFormatVersion: pipelineFormatVersion(), economy: !!s.economy };
 	}
 });
 
@@ -51,8 +55,10 @@ export const get = query({
 	args: { key: v.string() },
 	handler: async (ctx, { key }) => {
 		if (!isConsoleKey(key)) return null;
-		const { lockAll, lockTranscribe, notifyOnUse, spendCapUsd } = await getSettings(ctx.db);
-		return { lockAll, lockTranscribe, notifyOnUse, spendCapUsd: spendCapUsd ?? null, milestones: MILESTONES, vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? null };
+		const s = await getSettings(ctx.db);
+		const { lockAll, lockTranscribe, notifyOnUse, spendCapUsd } = s;
+		return { lockAll, lockTranscribe, notifyOnUse, spendCapUsd: spendCapUsd ?? null, milestones: MILESTONES, vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? null,
+			economy: !!s.economy, ...knobs(s) };
 	}
 });
 
@@ -62,12 +68,19 @@ export const set = mutation({
 		lockAll: v.optional(v.boolean()),
 		lockTranscribe: v.optional(v.boolean()),
 		notifyOnUse: v.optional(v.boolean()),
-		spendCapUsd: v.optional(v.union(v.number(), v.null())) // null: no cap
+		spendCapUsd: v.optional(v.union(v.number(), v.null())), // null: no cap
+		economy: v.optional(v.boolean()),
+		margin: v.optional(v.number()),
+		releaseBelow: v.optional(v.number()),
+		signupGrant: v.optional(v.number())
 	},
 	handler: async (ctx, { key, spendCapUsd, ...patch }) => {
 		consoleOnly(key);
 		if (spendCapUsd !== undefined && spendCapUsd !== null && !(Number.isFinite(spendCapUsd) && spendCapUsd > 0))
 			throw new ConvexError('The spend cap is a positive number of dollars.');
+		if (patch.margin !== undefined && !(Number.isFinite(patch.margin) && patch.margin >= 0)) throw new ConvexError('The margin is zero or more.');
+		for (const m of [patch.releaseBelow, patch.signupGrant])
+			if (m !== undefined && !(Number.isSafeInteger(m) && m >= 0)) throw new ConvexError('Amounts are whole µUSD, zero or more.');
 		await patchSettings(ctx, { ...patch, ...(spendCapUsd !== undefined && { spendCapUsd: spendCapUsd ?? undefined }) });
 	}
 });

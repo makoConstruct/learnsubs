@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as auth from "../auth.js";
 import type * as compatibility from "../compatibility.js";
 import type * as compatibilityModel from "../compatibilityModel.js";
 import type * as console from "../console.js";
@@ -15,6 +16,7 @@ import type * as cowatch from "../cowatch.js";
 import type * as cowatchIce from "../cowatchIce.js";
 import type * as cowatchRules from "../cowatchRules.js";
 import type * as crons from "../crons.js";
+import type * as economy from "../economy.js";
 import type * as entries from "../entries.js";
 import type * as http from "../http.js";
 import type * as identity from "../identity.js";
@@ -37,6 +39,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  auth: typeof auth;
   compatibility: typeof compatibility;
   compatibilityModel: typeof compatibilityModel;
   console: typeof console;
@@ -44,6 +47,7 @@ declare const fullApi: ApiFromModules<{
   cowatchIce: typeof cowatchIce;
   cowatchRules: typeof cowatchRules;
   crons: typeof crons;
+  economy: typeof economy;
   entries: typeof entries;
   http: typeof http;
   identity: typeof identity;

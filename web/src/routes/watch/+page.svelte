@@ -6,6 +6,9 @@
 	import { api } from '../../../convex/_generated/api';
 	import type { Id } from '../../../convex/_generated/dataModel';
 	import DropZone from '#lib/DropZone.svelte';
+	import { ConvexError } from 'convex/values';
+	import { account } from '#lib/auth.svelte.ts';
+	import { usd } from '#lib/money.ts';
 	import Player from '#lib/render/Player.svelte';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
 	import { hasTexts, withTexts, rebuild, type Timings } from '#lib/render/timings.ts';
@@ -46,6 +49,7 @@
 	let matchedAudioTrack = $state<number | undefined>(undefined);
 	let fileMatch = $state<'exact' | 'compatible' | null>(null);
 	let accessRevision = $state(0);
+	let locked = $state<number | null>(null), unlocking = $state(false); // the unlock price of a priced entry not yet unlocked
 	let registering = $state(false), registrationProgress = $state(0), registrationMessage = $state('');
 	let registration: AbortController | undefined;
 	onDestroy(() => registration?.abort());
@@ -105,13 +109,15 @@
 		accessRevision;
 		if (!timingsSource || guest) return;
 		const e = untrack(() => entry.data)!;
-		timings = null; matchedAudioTrack = undefined; fileMatch = null;
+		timings = null; matchedAudioTrack = undefined; fileMatch = null; locked = null;
 		registration?.abort(); registering = false; registrationMessage = '';
 		if (e.sealed && (!f || !fp)) return;
 		error = '';
 		let cancelled = false;
 		(async () => {
 			try {
+				const gate = await client.query(api.economy.access, { entryId: e._id });
+				if (gate && !gate.canRead) { if (!cancelled) locked = gate.price; return; }
 				let key = e.sealed ? await fileKey(f!) : null;
 				const access = fp ? await client.query(api.compatibility.fileAccess, { entryId: e._id, fp, ...(key && { keyId: await keyId(key) }) }) : null;
 				if (access?.wrappedKey && key) key = await unwrapKey(access.wrappedKey, key, `file:${e._id}:${fp}`);
@@ -315,6 +321,20 @@
 </div>
 
 {#if error}<p class="error">{error}</p>{/if}
+{#if locked !== null && entry.data}
+	{@const entryId = entry.data._id}
+	<div class="notice measure">
+		<p>This learnsub is shared by the people who paid for it. Unlocking it costs {usd(locked)}, and refunds part of what earlier ones paid.</p>
+		{#if account.signedIn}
+			<button class="btn small" disabled={unlocking} onclick={async () => {
+				unlocking = true; error = '';
+				try { await client.mutation(api.economy.unlock, { entryId }); accessRevision++; }
+				catch (err) { error = err instanceof ConvexError ? String(err.data) : (err as Error).message; }
+				finally { unlocking = false; }
+			}}>Unlock it for {usd(locked)}</button>
+		{:else}<a class="btn small" href="/you">Sign in to unlock it</a>{/if}
+	</div>
+{/if}
 {#if error && entry.data && picked.file && picked.fp && probed === picked.file}
 	<MatchCandidates file={picked.file} fp={picked.fp} lang={entry.data.lang} track={selectedAudio ?? 0} entryId={entry.data._id} onmatch={() => { accessRevision++; }} />
 {/if}

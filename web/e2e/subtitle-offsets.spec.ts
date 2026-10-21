@@ -38,6 +38,7 @@ if(name==='jobs:log')return [];
 if(name==='compatibility:status')return {retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
 if(name==='compatibility:fileAccess')return {status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
+if(name==='economy:access')return {canRead:true,price:null};
 if(name==='entries:timingsUrl'){(window.urlVersions??=[]).push(args.version);return window.legacyRevision&&args.version===3?null:'/offset-timings';}if(name==='jobs:outputUrls')return {timings:'/offset-timings'};throw new Error('Unexpected query '+name);},
 mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:archiveUploadUrl')return {url:'/legacy-upload'};throw new Error('Unexpected mutation '+name);},
 action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:archiveProtected')return 'entry-legacy';throw new Error('Unexpected action '+name);}});`);

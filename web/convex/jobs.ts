@@ -8,9 +8,10 @@ import { r2 } from './r2';
 import { keyId, wrapKey } from '../src/lib/media/key-envelope';
 import { entryAdded } from './entries';
 import { isTranslationLanguage } from '../src/lib/languages';
-import { checkSpend, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
+import { checkSpend, getSettings, knobs, notify, pipelineFormatVersion, sameSecret } from './settings';
+import { post, priceEntry, priceOf, quote, userOf } from './economy';
 import type { Doc, Id } from './_generated/dataModel';
-import type { DatabaseWriter, MutationCtx } from './_generated/server';
+import type { MutationCtx } from './_generated/server';
 
 type Stage = Infer<typeof stage>;
 const STAGES: Stage[] = [
@@ -49,7 +50,9 @@ export const create = mutation({
 	},
 	handler: async (ctx, { key, identity, ...a }) => {
 		const formatVersion = a.formatVersion ?? 1;
-		if (formatVersion < ((await getSettings(ctx.db)).minimumClientVersion ?? 1))
+		const settings = await getSettings(ctx.db), userId = await userOf(ctx);
+		if (settings.economy && !userId) throw new ConvexError('Sign in to make a learnsub.');
+		if (formatVersion < (settings.minimumClientVersion ?? 1))
 			throw new ConvexError('Reload this page to use the current learnsub format.');
 		if (formatVersion > pipelineFormatVersion())
 			throw new ConvexError('The processing pipeline does not support this format yet. Reload this page and try again.');
@@ -76,7 +79,7 @@ export const create = mutation({
 		}
 		const media = a.workId ? await identitySnapshot(ctx.db, a.workId) : undefined;
 		if (formatVersion >= 2) a.generateGloss = true;
-		const jobId = await ctx.db.insert('jobs', { ...a, ...(media ? { media } : {}), formatVersion, status: 'uploading', stages: STAGES, inputs: [] });
+		const jobId = await ctx.db.insert('jobs', { ...a, ...(media ? { media } : {}), ...(userId && { userId }), formatVersion, status: 'uploading', stages: STAGES, inputs: [] });
 		await ctx.db.insert('jobKeys', { jobId, key });
 		await ctx.scheduler.runAfter(UPLOAD_LIFETIME, internal.jobs.expireUpload, { jobId });
 		return jobId;
@@ -87,10 +90,13 @@ export const create = mutation({
 const shown = (text: string) => text.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[url]').slice(0, 2000);
 
 /** A job's end, however it comes: its plaintext key goes, its protected key and media registration pass to its entry
- * (when it made one) or go too, and its uploads are deleted, again after late PUTs, and its log after a month. */
+ * (when it made one) or go too, a charge for it is refunded if it made none, and its uploads are deleted, again after
+ * late PUTs, and its log after a month. */
 async function finish(ctx: MutationCtx, job: Doc<'jobs'>, end: Partial<Doc<'jobs'>> & { status: 'done' | 'failed' }) {
 	const jobId = job._id, entryId = end.status === 'done' ? end.entryId : undefined;
 	await ctx.db.patch(jobId, { ...end, ...(end.error !== undefined && { error: shown(end.error) }), inputs: [], finishedAt: Date.now() });
+	if (!entryId && job.price !== undefined && job.userId)
+		await post(ctx, { userId: job.userId, delta: job.price, kind: 'job.refund', key: `job:${jobId}:refund`, ref: `job:${jobId}` });
 	for (const row of await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).collect()) await ctx.db.delete(row._id);
 	const protectedKey = await ctx.db.query('jobProtectedKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).first();
 	if (protectedKey) {
@@ -175,6 +181,15 @@ export const start = mutation({
 		if (settings.lockAll) throw new ConvexError('Making learnsubs is switched off for now.');
 		if (transcribe && settings.lockTranscribe)
 			throw new ConvexError('Transcribing audio is switched off for now. Add subtitles in the spoken language to make this one.');
+		// The price is the quote's, charged now and refunded if the job makes no entry (finish).
+		let charge = {};
+		if (settings.economy) {
+			const userId = await userOf(ctx);
+			if (!userId || userId !== job.userId) throw new ConvexError('Sign in as whoever began this learnsub to start it.');
+			const cost = quote(job.minutes, transcribe), price = priceOf(cost, knobs(settings).margin);
+			await post(ctx, { userId, delta: -price, kind: 'job.charge', key: `job:${jobId}:charge`, ref: `job:${jobId}` });
+			charge = { cost, price };
+		}
 		if (settings.notifyOnUse)
 			await notify(ctx, {
 				title: `Someone is making a learnsub`,
@@ -184,7 +199,7 @@ export const start = mutation({
 			});
 		const n = job.inputs.length;
 		const stages = job.stages.map((s) => (s.id === 'extract' ? { ...s, done: n, total: n, unit: 'files extracted', state: 'done' as const } : s));
-		await ctx.db.patch(jobId, { status: 'queued', stages, startedAt: Date.now(), ...((job.formatVersion ?? 1) >= 2 ? { generateGloss: true } : {}) });
+		await ctx.db.patch(jobId, { status: 'queued', stages, startedAt: Date.now(), ...charge, ...((job.formatVersion ?? 1) >= 2 ? { generateGloss: true } : {}) });
 		await ctx.scheduler.runAfter(0, internal.jobs.dispatch, { jobId });
 	}
 });
@@ -441,7 +456,7 @@ export const outputUrls = query({
 	}
 });
 
-async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Infer<typeof entryMeta>, timingsKey: string, formatVersion = 1) {
+async function addEntry(ctx: MutationCtx, job: Doc<'jobs'>, e: Infer<typeof entryMeta>, timingsKey: string, formatVersion = 1) {
 	const counter = await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', 'entry_no')).unique();
 	const no = (counter?.value ?? 0) + 1;
 	if (counter) await ctx.db.patch(counter._id, { value: no });
@@ -456,5 +471,6 @@ async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Infer<
 	const original = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).unique();
 	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId, ...(original && { keyId: await keyId(original.key) }) });
 	await entryAdded(ctx.db, entryId);
+	await priceEntry(ctx, job, entryId);
 	return entryId;
 }

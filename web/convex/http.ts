@@ -3,8 +3,10 @@ import { httpAction } from './_generated/server';
 import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { sameSecret } from './settings';
+import { auth } from './auth';
 
 const http = httpRouter();
+auth.addHttpRoutes(http);
 const fromPipeline = (req: Request) =>
 	!!process.env.PIPELINE_SECRET && sameSecret(req.headers.get('authorization') ?? '', `Bearer ${process.env.PIPELINE_SECRET}`);
 

@@ -36,6 +36,8 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"dependencies": {
+		"@auth/core": "^0.41.3",
+		"@convex-dev/auth": "^0.0.96",
 		"@convex-dev/r2": "^0.10.3",
 		"@mediabunny/ac3": "^1.61.5",
 		"@videojs/html": "10.1.0",

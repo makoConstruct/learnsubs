@@ -1,12 +1,14 @@
 <script lang="ts">
 	import '../app.css';
-	import { setupConvex } from 'convex-svelte';
+	import { setupAuth, setupConvex } from 'convex-svelte';
 	import { PUBLIC_CONVEX_URL } from '$app/env/public';
 	import { page } from '$app/state';
+	import { accountAuth } from '#lib/auth.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 	setupConvex(PUBLIC_CONVEX_URL);
+	setupAuth(accountAuth(PUBLIC_CONVEX_URL));
 
 	// Header: tall logotype at the top of the page, compact once scrolled. The spacer keeps the tall height
 	// (measured only when settled and tall), so compacting never shifts the page.

@@ -15,8 +15,8 @@ best-effort basis. Don't hold this work to the strictness real money will need l
 - Prefer the leanest schema that lets the model be changed quickly. Drop or reshape fields instead of carrying
   legacy variants alongside them.
 - Strictness starts when real money is taken (e.g. Stripe live mode). The user will announce that; agents don't
-  decide it has begun. Docs that describe strict requirements (e.g. `docs/research/accounts-and-credits.md`) are
-  targets for later, not rules for now.
+  decide it has begun. Docs that describe strict requirements for real money are targets for later, not rules for
+  now.
 
 Still real now: provider spend (keep the console locks and spend alerts working), secrets and file keys, and what the
 public archive and job pages give away about people (fingerprints, filenames, logs). The people in a cowatch session

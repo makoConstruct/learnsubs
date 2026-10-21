@@ -26,6 +26,8 @@
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
 	import { CURRENT_VERSION } from '#lib/learnsub/versions.ts';
+	import { account } from '#lib/auth.svelte.ts';
+	import { usd } from '#lib/money.ts';
 
 	const isLang = (code: string, l: string) => normalizeLanguage(code) === l;
 	const spokenNames = languageList(SPOKEN, 'disjunction');
@@ -45,6 +47,17 @@
 	let fileKeyId = $state<string | null>(null); // which compatible-copy matches are this file's (key-envelope.ts)
 	const match = useQuery(api.entries.byFile, () => (picked.fp ? { fp: picked.fp, ...(fileKeyId && { keyId: fileKeyId }) } : 'skip'));
 	const compatibility = useQuery(api.compatibility.status, {});
+	// With the economy on (/console), making a learnsub costs its quote and a priced entry needs unlocking.
+	const economy = $derived(!!open.data?.economy);
+	const me = useQuery(api.economy.me, () => (economy && account.signedIn ? {} : 'skip'));
+	const access = useQuery(api.economy.access, () => (economy && match.data ? { entryId: match.data._id } : 'skip'));
+	let unlocking = $state(false);
+	async function unlock(entryId: Id<'entries'>) {
+		unlocking = true; error = '';
+		try { await client.mutation(api.economy.unlock, { entryId }); }
+		catch (err) { error = err instanceof ConvexError ? String(err.data) : (err as Error).message; }
+		finally { unlocking = false; }
+	}
 	let selectedWork = $state<{ draft: IdentityDraft; workId?: Id<'works'>; title: string } | null>(null);
 	let guessedYear = $state<number | undefined>(), measuredDuration = $state<number | undefined>();
 	let guessedTitle = $state(''), taggedTitles = $state<string[]>([]), referenceWarning = $state('');
@@ -73,6 +86,8 @@
 	const seriesReady = $derived(!seriesId || !!(series && seriesCheck && !seriesCheck.blocking && (!seriesCheck.warnings.length || seriesReviewed)));
 	let textTracks = $derived(subTracks.filter((t) => TEXT_CODECS.includes(t.codec)));
 	let minutes = $derived(Math.round((audio.find(t => t.number === audioTrack)?.seconds ?? 0) / 60));
+	const quote = useQuery(api.economy.quoteFor, () => (economy && minutes > 0 ? { minutes, transcribe: srcSubs.kind === 'none' } : 'skip'));
+	const cannotPay = $derived(economy && (!account.signedIn || !!(me.data && quote.data && me.data.balance < quote.data.price)));
 
 	// Apply the context once both asynchronous reads are ready, then preserve user choices.
 	let defaultsFor: { file: File; seriesId: string } | undefined;
@@ -302,7 +317,16 @@
 		<dt>Edition</dt><dd>{match.data.edition}</dd>
 		<dt>Words timed</dt><dd>{fmtN(match.data.words)}</dd>
 	</dl>
-	<div class="actions section"><a class="btn" href="/watch?entry={match.data.no}">Watch it <span class="arr">→</span></a></div>
+	{#if access.data && !access.data.canRead}
+		<div class="actions section">
+			{#if account.signedIn}
+				<button class="btn" disabled={unlocking} onclick={() => unlock(match.data!._id)}>Unlock it for {usd(access.data.price ?? 0)} <span class="arr">→</span></button>
+			{:else}<a class="btn" href="/you">Sign in to unlock it <span class="arr">→</span></a>{/if}
+		</div>
+		<p class="dim small measure">Everyone who unlocks it shares what it cost to make: each new unlock refunds part of what earlier ones paid, and once the share is small enough it becomes free.</p>
+	{:else}
+		<div class="actions section"><a class="btn" href="/watch?entry={match.data.no}">Watch it <span class="arr">→</span></a></div>
+	{/if}
 {:else if view === 'new'}
 	{#if series && seriesCheck}
 		{#if seriesCheck.blocking}<p class="error measure" role="alert">{seriesCheck.blocking}</p>
@@ -368,6 +392,12 @@
 		<span class="dd">
 			{#if pipelineFormatVersion < CURRENT_VERSION}<p class="error" style="margin-top:12px">Processing is being updated to write glosses in your language. Please try again shortly.</p>{/if}
 			{#if open.data?.jobs === false}<p class="error" style="margin-top:12px">Making learnsubs is switched off for now.</p>{/if}
+			{#if economy && !account.signedIn}
+				<p class="error" style="margin-top:12px"><a href="/you">Sign in</a> to make a learnsub.</p>
+			{:else if economy && quote.data}
+				<p style="margin-top:12px">Making it costs <strong>{usd(quote.data.price)}</strong>{#if me.data}; you have {usd(me.data.balance)}{/if}. If it fails, it’s refunded. Whoever unlocks it later shares the cost with you.</p>
+				{#if cannotPay}<p class="error">You don’t have enough credit.</p>{/if}
+			{/if}
 			<div class="notice" style="margin-top:12px">
 				<h2>What will be sent</h2>
 				<p>The audio and the text of the subtitle tracks go to the archive's servers so the words can be timed and paired. The video itself stays on your computer.</p>
@@ -376,7 +406,7 @@
 				<p>We keep a protected copy of its key for library upgrades.{#if compatibility.data?.retention} We also keep compact audio fingerprints to support compatible copies; these contain no playable audio.{/if}</p>
 			</div>
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION}>Make the learnsub <span class="arr">→</span></button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || cannotPay || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION}>Make the learnsub <span class="arr">→</span></button>
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>Choose another file</button>
 			</div>
 		</span>
