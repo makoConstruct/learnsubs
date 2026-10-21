@@ -45,8 +45,6 @@ export function message(value: unknown): Msg {
 /** A film's details as the room has them (convex/cowatch.ts putOn), which a peer's welcome must match. */
 export type Expected = { size: number; type: string };
 export const matches = (w: Welcome, e: Expected | null) => !e || (w.sizes[VIDEO] === e.size && w.video.type === filmType(e.type));
-/** What the source tells peers the file is called: only its extension, which a player may go by. */
-const streamName = (name: string) => `film${/\.[a-z0-9]{1,8}$/i.exec(name)?.[0].toLowerCase() ?? ''}`;
 
 const rid = () => Math.random().toString(36).slice(2, 10);
 
@@ -93,7 +91,7 @@ export class Swarm {
 		this.welcome = source && {
 			t: 'welcome',
 			sizes: [source.meta.length, source.file.size],
-			video: { type: filmType(source.file.type), name: streamName(source.file.name) }
+			video: { type: filmType(source.file.type), name: source.file.name.slice(0, 300) }
 		};
 		this.ready = this.restore();
 	}

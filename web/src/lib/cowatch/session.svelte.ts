@@ -18,9 +18,9 @@ export type PeerRow = Room['peers'][number];
 export type Film = NonNullable<Room['film']>;
 export type ChatMsg = FunctionReturnType<typeof api.cowatch.chat>[number];
 export { parseMeta, type Meta };
-/** What the source keeps of a film it put on (saveas.ts rememberFilm), to send it again after a reload. Its file's
- * name and fingerprint stay here: the room has neither. */
-type Kept = { meta: Meta; name: string; fp: string };
+/** What the source keeps of a film it put on (saveas.ts rememberFilm), to send it again after a reload. The room has
+ * the file's name and fingerprint too, except rooms from when it didn't (21 Oct 2026). */
+type Kept = { meta: Meta; name?: string; fp?: string };
 type PeerId = Id<'cowatchPeers'>;
 type State = Playback & { epoch: number; ctrlTs: number };
 
@@ -342,7 +342,7 @@ export class Session {
 		const signal = (to: string, s: Signal) => this.client.mutation(api.cowatch.signal, { ...this.auth(), to: to as PeerId, data: JSON.stringify(s) });
 		if (f.source === this.me) {
 			if (this.local?.id !== f.id) { // after a reload: waits for `reopen`
-				void this.recall(f.id).then((k) => { if (k && this.film?.id === f.id) this.keptFile = { id: f.id, name: k.name }; });
+				void this.recall(f.id).then((k) => { const name = f.name ?? k?.name; if (k && name && this.film?.id === f.id) this.keptFile = { id: f.id, name }; });
 				return;
 			}
 			this.swarm = new Swarm(f.id, signal, { meta: new TextEncoder().encode(JSON.stringify(this.local.meta)), file: this.local.file }, () => this.getIce());
@@ -462,10 +462,9 @@ export class Session {
 		this.local = { id, file, meta: plain };
 		rememberFilm(id, JSON.stringify({ meta: plain, name: file.name, fp } satisfies Kept));
 		const { duration, ...playback } = at;
-		// Peers get only what they play by: the file's name and fingerprint stay in this browser.
 		await this.client.mutation(api.cowatch.putOn, {
 			...this.auth(),
-			film: { id, title: meta.title, size: file.size, type: filmType(file.type), duration },
+			film: { id, title: meta.title, name: file.name, size: file.size, type: filmType(file.type), fp, duration },
 			...playback
 		});
 	}
@@ -473,7 +472,9 @@ export class Session {
 	private async recall(id: string): Promise<Kept | null> {
 		try {
 			const k = JSON.parse((await recallFilm(id)) ?? 'null');
-			return k && 'meta' in k ? { meta: parseMeta(k.meta), name: String(k.name), fp: String(k.fp) } : null;
+			if (!k) return null;
+			// Before 21 Oct 2026 it kept only the metadata.
+			return 'meta' in k ? { meta: parseMeta(k.meta), name: k.name, fp: k.fp } : { meta: parseMeta(k) };
 		} catch { return null; }
 	}
 
@@ -483,7 +484,7 @@ export class Session {
 		if (!f || f.source !== this.me) return;
 		const kept = await this.recall(f.id);
 		if (!kept) throw new Error('This browser no longer has the metadata this film was put on with. Put the film on again from its player.');
-		if (fp !== kept.fp) throw new Error(`That isn’t the same file as ${kept.name}.`);
+		if (fp !== (f.fp ?? kept.fp)) throw new Error(`That isn’t the same file as ${f.name ?? kept.name ?? 'the one put on'}.`);
 		this.local = { id: f.id, file, meta: kept.meta };
 		this.keptFile = null;
 		this.changeFilm();

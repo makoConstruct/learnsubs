@@ -188,11 +188,10 @@ export default defineSchema({
 			v.object({
 				id: v.string(), // new each time a film is put on
 				title: v.string(),
-				// The file's name and fingerprint stay in its source's browser (saveas.ts rememberFilm); rooms from before have them.
-				name: v.optional(v.string()),
+				name: v.optional(v.string()), // file name (missing in rooms from 21 Oct 2026, when it was kept from the room)
 				size: v.number(),
 				type: v.string(),
-				fp: v.optional(v.string()),
+				fp: v.optional(v.string()), // fingerprint.ts, so its source can open the same file again after a reload
 				duration: v.number(),
 				source: v.id('cowatchPeers') // who has the file
 			})

@@ -141,9 +141,7 @@ export const room = query({
 		const room = await byToken(ctx, token);
 		if (!room) return null;
 		const peers = (await peersOf(ctx, room._id)).filter((p) => p.online).map(({ secret: _, said: _s, ...p }) => p);
-		// Rooms from before kept the source's file name and fingerprint: nobody else needs them.
-		const film = room.film && (({ name: _n, fp: _f, ...f }) => f)(room.film);
-		return { ...room, film, peers };
+		return { ...room, peers };
 	}
 });
 
@@ -196,8 +194,8 @@ export const leaveBeacon = internalMutation({ args: auth, handler: (ctx, { peer,
 export const putOn = mutation({
 	args: {
 		...auth,
-		// `name` and `fp`: sent by tabs from before they stayed in the source's browser; not kept.
-		film: v.object({ id: secret, title: v.string(), size: v.number(), type: v.string(), duration: v.number(), name: v.optional(v.string()), fp: v.optional(v.string()) }),
+		// `name` and `fp` are optional for tabs from 21 Oct 2026, which didn't send them.
+		film: v.object({ id: secret, title: v.string(), name: v.optional(v.string()), size: v.number(), type: v.string(), fp: v.optional(v.string()), duration: v.number() }),
 		paused: v.boolean(),
 		pos: v.number(),
 		rate: v.number()
@@ -208,9 +206,9 @@ export const putOn = mutation({
 		if (!Number.isSafeInteger(film.size) || film.size <= 0 || film.size > MAX_FILM) throw new ConvexError('That film is too large to watch together.');
 		if (!MEDIA_TYPE.test(film.type) || !Number.isFinite(film.duration) || film.duration < 0) throw new ConvexError('bad film');
 		const now = Date.now();
-		const { id, title, size, type, duration } = film;
+		const { id, title, name, size, type, fp, duration } = film;
 		await ctx.db.patch(room._id, {
-			film: { id, title: title.slice(0, 200), size, type: type.toLowerCase(), duration, source: peer },
+			film: { id, title: title.slice(0, 200), name: name?.slice(0, 300), size, type: type.toLowerCase(), fp: fp?.slice(0, 200), duration, source: peer },
 			paused, pos, rate, at: now, epoch: room.epoch + 1, ctrlTs: now, acted: { peer, at: now }
 		});
 		await ctx.db.patch(peer, { film: film.id, parent: undefined, unreachable: false, have: 1, seed: true, persistent: false });

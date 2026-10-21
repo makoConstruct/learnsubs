@@ -43,8 +43,7 @@
 	// Whoever put the film on, back after a reload, opens the same file again (in one click, where the browser kept it).
 	let remembered: FileSystemFileHandle | null = $state(null);
 	const reopening = $derived(!!session?.isSource && !session.local);
-	// The file's name is kept in this browser, not in the room.
-	const filmName = $derived(session?.film && session.keptFile?.id === session.film.id ? session.keptFile.name : null);
+	const filmName = $derived(session?.film?.name ?? (session?.film && session.keptFile?.id === session.film.id ? session.keptFile.name : null));
 	$effect(() => {
 		if (!reopening || !filmName) return;
 		recallVideo(filmName).then(async (h) => {
@@ -119,7 +118,7 @@
 		{#key s.film.id}
 			{@const meta = s.local?.meta ?? s.meta!}
 			<Player file={s.local?.file ?? null} src={s.local ? undefined : s.src!} learnsub={meta.kind === 'plain' ? null : meta.learnsub} lang={meta.kind === 'plain' ? '' : meta.lang}
-				subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={s.film.id} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
+				subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={s.film.fp ?? s.film.id} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
 				{#snippet side(over: boolean)}<Chat session={s} overlay={over} />{/snippet}
 				{#snippet overlay()}<Overlay session={s} />{/snippet}
 			</Player>

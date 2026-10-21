@@ -26,7 +26,7 @@ it('sweeps a month-old session a bounded batch at a time, and keeps a recent one
 	expect(await t.query(api.cowatch.room, { token: 'new-room-token-1234567890' })).not.toBeNull();
 });
 
-it('keeps the room from before without the source’s file name and fingerprint', async () => {
+it('shows everyone in the session the film’s file name and fingerprint', async () => {
 	const t = convexTest(schema, modules);
 	const peer = await t.mutation(api.cowatch.create, { token: 'room-token-1234567890', peerSecret: 'peer-secret-1234567890', ...look });
 	await t.run(async (ctx) => {
@@ -34,7 +34,5 @@ it('keeps the room from before without the source’s file name and fingerprint'
 		await ctx.db.patch(room, { film: { id: 'film-id-1234567890abc', title: 'Film', name: 'Holiday 2024 (private).mkv', fp: 'secret-fp', size: 10, type: 'video/mp4', duration: 1, source: peer } });
 	});
 	const film = (await t.query(api.cowatch.room, { token: 'room-token-1234567890' }))!.film!;
-	expect(film).not.toHaveProperty('name');
-	expect(film).not.toHaveProperty('fp');
-	expect(film).toMatchObject({ id: 'film-id-1234567890abc', size: 10, type: 'video/mp4' });
+	expect(film).toMatchObject({ id: 'film-id-1234567890abc', name: 'Holiday 2024 (private).mkv', fp: 'secret-fp', size: 10, type: 'video/mp4' });
 });

@@ -196,7 +196,7 @@ describe('cowatch sessions and their members', () => {
 		await expect(create(ctx, { token: 'another-token-1234567890', peerSecret: auth.secret, ...look })).resolves.toBeDefined();
 	});
 
-	it('checks secrets whole, and takes a film’s type, size and nothing that identifies the file', async () => {
+	it('checks secrets whole, and checks a film’s type and size', async () => {
 		const { ctx, room } = database([peer('me')]);
 		await expect(putOn(ctx, { ...auth, secret: auth.secret.slice(0, -1), film, paused: true, pos: 0, rate: 1 })).rejects.toThrow();
 		await expect(putOn(ctx, { ...auth, secret: `${auth.secret}x`, film, paused: true, pos: 0, rate: 1 })).rejects.toThrow();
@@ -205,7 +205,7 @@ describe('cowatch sessions and their members', () => {
 		const patched = new Map<string, unknown>();
 		const spy = { ...ctx, db: { ...ctx.db, patch: async (key: string, p: Record<string, unknown>) => { patched.set(key, p); return ctx.db.patch(key as never, p as never); } } };
 		await putOn(spy as unknown as MutationCtx, { ...auth, film: { ...film, type: 'Video/MP4' }, paused: true, pos: 0, rate: 1 });
-		expect((patched.get(room._id) as { film: object }).film).toEqual({ id: FILM, title: 'Film', size: 100, type: 'video/mp4', duration: 10, source: 'me' });
+		expect((patched.get(room._id) as { film: object }).film).toEqual({ id: FILM, title: 'Film', name: 'film.mp4', size: 100, type: 'video/mp4', fp: 'fp', duration: 10, source: 'me' });
 	});
 
 	it('limits how quickly one person can chat', async () => {
