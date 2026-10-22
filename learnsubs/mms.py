@@ -16,7 +16,8 @@ SR = 16000
 CHUNK_S, CONTEXT_S = 30.0, 2.0
 BATCH = 20  # pieces per remote call (~10 min of audio)
 APP_NAME = "learnsubs-mms"
-PACKAGES = ("torch==2.14.1", "transformers==5.18.0", "soundfile==0.14.0", "numpy==2.5.3")  # uv.lock's versions
+# uv.lock's versions; certifi is pinned so the image is rebuilt when its CA bundle changes
+PACKAGES = ("torch==2.14.1", "transformers==5.18.0", "soundfile==0.14.0", "numpy==2.5.3", "certifi==2026.10.19")
 
 
 def pieces(n):
