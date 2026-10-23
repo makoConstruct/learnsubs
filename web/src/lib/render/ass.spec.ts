@@ -46,3 +46,29 @@ describe('ASS export follows the player file sync', () => {
 		expect(toAss(blocks, theme, 'fr', 5)).not.toContain('Dialogue:');
 	});
 });
+
+describe('ASS translation lines by language', () => {
+	const th = DEFAULT_THEME;
+	const unit = (tr: string[]) => ({
+		id: 1, start: 2, end: 5, influence: tr.map(() => [1]),
+		src_words: [{ surface: 'Bonjour', core: 'Bonjour', start: 3, end: 3.5 }],
+		tr_words: tr.map((w, k) => ({ surface: w, core: w, br: k === 0 }))
+	});
+	const trText = (ass: string) => ass.split('\n').find((l) => l.startsWith('Dialogue: 1,') && l.includes(',TR,'))!
+		.split(',,').slice(2).join(',,').replace(/\{[^}]*\}/g, '');
+	const style = (ass: string, name: string) => ass.split('\n').find((l) => l.startsWith(`Style: ${name},`))!.split(',');
+
+	it('draws a Chinese translation without spaces', () => {
+		expect(trText(toAss(plan([unit(['我', '不知道'])], th, 'zh'), th, 'fr', 0, 'zh'))).toBe('我不知道');
+	});
+	it('keeps the spaces of a spaced translation', () => {
+		expect(trText(toAss(plan([unit(['Hello', 'there'])], th, 'en'), th, 'fr', 0, 'en'))).toBe('Hello there');
+	});
+	it('gives each side a font for its script', () => {
+		const ass = toAss(plan([unit(['مرحبا'])], th, 'ar'), th, 'ja', 0, 'ar');
+		expect(style(ass, 'SRC')[1]).toBe('Noto Sans CJK JP');
+		expect(style(ass, 'TR')[1]).toBe('Noto Sans Arabic');
+		expect(style(toAss([], th, 'ur', 0, 'th'), 'SRC')[1]).toBe('Noto Nastaliq Urdu');
+		expect(style(toAss([], { ...th, font: 'Arial' }, 'ja', 0, 'ar'), 'TR')[1]).toBe('Arial');
+	});
+});

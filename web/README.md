@@ -12,7 +12,9 @@ npm test              # the renderer port against render.py's output, and the fi
 
 - `src/lib/render/`: `plan.ts` is a port of `learnsubs/render.py`'s timing and layout. `Subtitles.svelte` draws it over
   the video every frame, so theme changes apply instantly. The theme defaults are `../themes/default.json`.
-  After changing `render.py`, regenerate `fixtures/B_kaworu.ref.json` and run the tests.
+  After changing `render.py`, regenerate `fixtures/B_kaworu.ref.{json,ass}` (`learnsubs.render.reference`, from the repo
+  root: `uv run python -c 'from learnsubs.render import reference; reference("web/src/lib/render/fixtures/B_kaworu.learnsub.json",
+  "web/src/lib/render/fixtures")'`) and run the tests. Lines wrap by display width (`width.ts`, CJK two columns).
 - `src/lib/render/timings.ts`: rebuilds a learnsub from the archive's timings file (`learnsubs/timings.py`) and the
   viewer's subtitle files, finding each cue by crc32 of its text. `src/lib/subs/parse.ts` reads SRT, WebVTT and ASS
   into the same canonical text as pysubs2.

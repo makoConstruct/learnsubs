@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import registry from '../../../learnsubs/langs/languages.json';
+import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
 import { LANGUAGES, SPOKEN, isRtl, isTranslationLanguage, normalizeLanguage } from './languages';
 
 describe('the language registry (learnsubs/langs/languages.json)', () => {

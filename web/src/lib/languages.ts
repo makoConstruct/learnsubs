@@ -2,9 +2,9 @@
  * learnsubs/langs/languages.json is the one list, which the pipeline reads too. Spoken languages are the ones the
  * pipeline can transcribe and align (learnsubs/langs/). Translation languages are the ones a viewer can read
  * glosses in. */
-import registry from '../../../learnsubs/langs/languages.json';
+import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
 
-export interface LanguageInfo { name: string; aliases: string[]; script: string; rtl?: boolean; segmenter?: string }
+export interface LanguageInfo { name: string; aliases: string[]; script: string; rtl?: boolean; segmenter?: string; font?: string }
 const INFO: Record<string, LanguageInfo> = registry.languages;
 export const info = (code: string): LanguageInfo | undefined => (Object.hasOwn(INFO, code) ? INFO[code] : undefined);
 
@@ -34,6 +34,22 @@ export const readingAids = (lang: string | null | undefined): ReadingAids | unde
 export function readingTheme(lang: string | null | undefined, on: { furigana: boolean; romaji: boolean } | null) {
 	const aids = on ? readingAids(lang) : undefined;
 	return { show_furigana: !!aids?.above && on!.furigana, show_romaji: !!aids?.line && on!.romaji, reading_inline: aids?.above?.mode === 'inline' };
+}
+
+/** Between translated words on screen: none for languages written without spaces (their segmenter splits words). */
+export const trJoiner = (code: string | null | undefined) => {
+	const segmenter = code ? info(code)?.segmenter : undefined;
+	return segmenter && segmenter !== 'spaces' ? '' : ' ';
+};
+
+const FONTS: Record<string, string> = registry.fonts;
+/** The font to draw `code` in: the theme's, or where that is a Noto Sans CJK family (which has only Latin, Greek,
+ * Cyrillic and CJK), the language's own or its script's Noto family. CJK variants matter too: Chinese and Korean in the
+ * Japanese variant would get Japanese glyph shapes (the metrics are the same). learnsubs/langs `font` does the same. */
+export function scriptFont(font: string, code: string | null | undefined) {
+	const l = code ? info(code) : undefined;
+	if (!l || !/^Noto Sans CJK (JP|SC|TC|KR)$/.test(font)) return font;
+	return l.font ?? FONTS[l.script] ?? font;
 }
 
 /** Languages written right to left, spoken or translation. */

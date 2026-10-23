@@ -26,6 +26,18 @@ MAI = "microsoft/mai-transcribe-2"
 _JSON = json.loads((Path(__file__).parent / "languages.json").read_text())
 REGISTRY: dict[str, dict] = _JSON["languages"]
 SPOKEN: list[str] = _JSON["spoken"]  # in the order the site lists them
+WIDE: list[tuple[int, int]] = [tuple(r) for r in _JSON["wide"]]  # code points drawn two columns wide (width.py)
+CJK_FONT = r"Noto Sans CJK (JP|SC|TC|KR)"
+
+
+def font(theme_font: str, code: str) -> str:
+    """The font to draw `code` in: the theme's, or where that is a Noto Sans CJK family (which has only Latin,
+    Greek, Cyrillic and CJK), the language's own or its script's Noto family (CJK variants: Chinese in the
+    Japanese variant would get Japanese glyph shapes)."""
+    e = REGISTRY.get(code)
+    if not e or not re.fullmatch(CJK_FONT, theme_font):
+        return theme_font
+    return e.get("font") or _JSON["fonts"].get(e["script"], theme_font)
 
 
 def info(code: str) -> dict:

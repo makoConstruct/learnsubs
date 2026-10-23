@@ -3,8 +3,8 @@
 	// script pixel: by default 1/720 of the container's height, so the layer must be a size container.
 	import { inlineText, romajiText, visible, type Block } from './plan';
 	import { rubySegments } from './furigana';
-	import { langFont, langWordGap } from './ass';
-	import { textDir } from '../languages';
+	import { langWordGap } from './ass';
+	import { scriptFont, textDir } from '../languages';
 	import type { Theme, Word } from './learnsub';
 
 	let {
@@ -28,7 +28,7 @@
 	);
 	/** Each side's lines in its own language and direction, in the CJK font family's variant for it. */
 	type Side = { lang?: string; dir?: 'ltr' | 'rtl'; font: string };
-	const side = (code: string): Side => ({ lang: code || undefined, dir: code ? textDir(code) : undefined, font: langFont(theme.font, code) });
+	const side = (code: string): Side => ({ lang: code || undefined, dir: code ? textDir(code) : undefined, font: scriptFont(theme.font, code) });
 	let srcSide = $derived(side(lang)), trSide = $derived(side(trLang));
 
 	/** Styles for the outline layer and the fill layer of one word at activation a (render.py's Look). */
@@ -74,7 +74,7 @@
 			{/each}
 			{#if b.srcLines.length + b.romajiLines.length && b.trLines.length}<div style="height:calc({theme.src_gap} * var(--u))"></div>{/if}
 			{#each b.trLines as idx, n (n)}
-				{@render line(b.unit.tr_words, idx, (k) => b.trAct[k](time), !b.sharp, theme.tr_size, ' ', trSide)}
+				{@render line(b.unit.tr_words, idx, (k) => b.trAct[k](time), !b.sharp, theme.tr_size, b.trJoiner, trSide)}
 			{/each}
 		</div>
 	{/each}

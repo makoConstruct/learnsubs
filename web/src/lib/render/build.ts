@@ -20,5 +20,5 @@ export async function videoSubs(f: File): Promise<KeptSubs> {
 export function learnsubAss(t: Timings, subs: KeptSubs, th: Theme = DEFAULT_THEME, selection?: number) {
 	const { learnsub, match } = rebuild(t, subs.map((s) => s.cues), selection);
 	const trLang = learnsub.translations.find((tr) => tr.units === learnsub.units)?.language;
-	return { ass: toAss(plan(learnsub.units, th), th, t.lang, t.subtitleOffsetSeconds ?? 0, trLang), match };
+	return { ass: toAss(plan(learnsub.units, th, trLang), th, t.lang, t.subtitleOffsetSeconds ?? 0, trLang), match };
 }

@@ -1,6 +1,8 @@
 /** Port of learnsubs/render.py's timing and layout: activations, influence sharpening, line breaks, stacking.
  * Instead of writing ASS events, it produces blocks that the browser draws over the video every frame. */
 import type { Theme, Unit, Word } from './learnsub';
+import { trJoiner } from '../languages';
+import { cols } from './width';
 
 export type Act = (t: number) => number;
 
@@ -11,6 +13,8 @@ export interface Block {
 	srcAct: Act[];
 	trAct: Act[];
 	trLines: number[][];
+	/** between translated words: '' for languages written without spaces */
+	trJoiner: string;
 	srcLines: number[][];
 	/** readings over the src words' kanji (theme show_furigana, furigana.ts) */
 	furigana: boolean;
@@ -87,10 +91,10 @@ export function sharpen(infl: number[][], th: Theme) {
 
 // ---------- line breaking ----------
 
-/** Split word indices into balanced lines of roughly equal length, each about <= maxChars. */
-export function breakLines(lengths: number[], maxChars: number) {
+/** Split word indices into balanced lines of roughly equal width, each about <= maxCols (width.ts cols). */
+export function breakLines(lengths: number[], maxCols: number) {
 	const total = lengths.reduce((a, b) => a + b, 0);
-	const n = Math.max(1, Math.ceil(total / maxChars));
+	const n = Math.max(1, Math.ceil(total / maxCols));
 	const lines: number[][] = [];
 	let cur: number[] = [], acc = 0;
 	lengths.forEach((ln, k) => {
@@ -107,13 +111,13 @@ export function breakLines(lengths: number[], maxChars: number) {
 
 /** Translated words as their cues' own lines (a word with `br` starts one, so each cue does too), each balanced into more
  * if too long. */
-export function breakTr(tr: Word[], maxChars: number) {
+export function breakTr(tr: Word[], maxCols: number, joiner = ' ') {
 	const lines: number[][] = [];
 	let start = 0;
 	for (let k = 1; k <= tr.length; k++) {
 		if (k === tr.length || tr[k].br) {
-			const seg = tr.slice(start, k).map((w) => len(w.surface) + 1);
-			for (const line of breakLines(seg, maxChars)) lines.push(line.map((i) => start + i));
+			const seg = tr.slice(start, k).map((w) => cols(w.surface) + cols(joiner));
+			for (const line of breakLines(seg, maxCols)) lines.push(line.map((i) => start + i));
 			start = k;
 		}
 	}
@@ -121,8 +125,6 @@ export function breakTr(tr: Word[], maxChars: number) {
 }
 
 // ---------- units -> blocks ----------
-
-const len = (s: string) => [...s].length; // code points, like Python's len
 
 const ROMAJI_PUNCT: Record<string, string> = {
 	'。': '.', '、': ',', '・': ' ', '「': '"', '」': '"', '『': '"', '』': '"', '〜': '~', '～': '~',
@@ -138,7 +140,8 @@ export const romajiText = (w: Word) =>
 /** A src word as displayed with its reading in place of its core (Russian stress marks, Arabic harakat, …). */
 export const inlineText = (w: Word) => (w.kana && w.core ? w.surface.replace(w.core, w.kana) : w.surface).trim();
 
-export function planUnit(u: Unit, th: Theme): Omit<Block, 'slot' | 'margin'> | null {
+/** `trLang`: the translation's language, which decides how its words are joined. */
+export function planUnit(u: Unit, th: Theme, trLang = ''): Omit<Block, 'slot' | 'margin'> | null {
 	const src = u.src_words, tr = u.tr_words;
 	const showSrc = th.show_src && src.length > 0;
 	const above = showSrc && th.show_furigana && src.some((w) => w.kana);
@@ -161,15 +164,16 @@ export function planUnit(u: Unit, th: Theme): Omit<Block, 'slot' | 'margin'> | n
 			: () => (linked ? 0 : 1) // no src words to link to: shown plainly
 	);
 
-	const trLines = tr.length ? breakTr(tr, th.max_tr_cols) : [];
-	const srcLines = showSrc ? breakLines(src.map((w) => len(w.surface)), th.max_src_cols) : [];
-	// romaji is half-width, so it breaks like the translation
-	const romajiLines = showRomaji ? breakLines(src.map((w) => len(romajiText(w)) + 1), th.max_tr_cols) : [];
+	const joiner = trJoiner(trLang);
+	const trLines = tr.length ? breakTr(tr, th.max_tr_cols, joiner) : [];
+	const srcLines = showSrc ? breakLines(src.map((w) => cols(w.surface)), th.max_src_cols) : [];
+	// romaji is Latin, so it breaks like a spaced translation
+	const romajiLines = showRomaji ? breakLines(src.map((w) => cols(romajiText(w)) + 1), th.max_tr_cols) : [];
 	let height = trLines.length * th.tr_size * th.line_height;
 	if (srcLines.length + romajiLines.length) height += th.src_gap + (srcLines.length + romajiLines.length) * th.src_size * th.line_height;
 	if (furigana) height += srcLines.length * th.furigana_size * th.line_height;
 	return {
-		unit: u, sharp: linked ? sharp : null, srcAct, trAct, trLines, srcLines, furigana, inline, romajiLines, height, core: [core0, core1],
+		unit: u, sharp: linked ? sharp : null, srcAct, trAct, trLines, trJoiner: joiner, srcLines, furigana, inline, romajiLines, height, core: [core0, core1],
 		t0: Math.min(u.start, core0 - th.lead_in),
 		t1: Math.max(u.end, core1 + th.lead_out)
 	};
@@ -201,8 +205,8 @@ export function layout(planned: Omit<Block, 'slot' | 'margin'>[], th: Theme): Bl
 	return blocks;
 }
 
-export function plan(units: Unit[], th: Theme): Block[] {
-	return layout(units.map((u) => planUnit(u, th)).filter((b) => b !== null), th);
+export function plan(units: Unit[], th: Theme, trLang = ''): Block[] {
+	return layout(units.map((u) => planUnit(u, th, trLang)).filter((b) => b !== null), th);
 }
 
 /** Blocks on screen at time t, by start time. Blocks are sorted by t0 and are at most a few seconds long. */

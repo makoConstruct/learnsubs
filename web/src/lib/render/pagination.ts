@@ -31,12 +31,12 @@ export function validateLimits(limits: PageLimits) {
 	if (!['natural', 'word'].includes(limits.boundary)) throw new Error('Unknown boundary preference.');
 }
 
-export function paginate(units: Unit[], theme: Theme, limits: PageLimits, sourceCues: number[][] = []): DisplayPage[] {
+export function paginate(units: Unit[], theme: Theme, limits: PageLimits, sourceCues: number[][] = [], trLang = ''): DisplayPage[] {
 	validateLimits(limits);
 	const pages: DisplayPage[] = [];
 	const fits = (b: Block) => b.t1 - b.t0 <= limits.maxSeconds + 1e-8 && b.height <= limits.maxHeight && lineCount(b) <= limits.maxLines;
 	for (const [groupIndex, unit] of units.entries()) {
-		const planned = planUnit(unit, theme);
+		const planned = planUnit(unit, theme, trLang);
 		if (!planned) continue;
 		const base: Block = { ...planned, slot: 0, margin: theme.margin_bottom };
 		const src = unit.src_words, tr = unit.tr_words;
@@ -81,7 +81,7 @@ export function paginate(units: Unit[], theme: Theme, limits: PageLimits, source
 			const measured = planUnit({ ...unit, src_words: sourceWords.map(j => src[j]),
 				tr_words: translationWords.map((i, k) => ({ ...tr[i],
 					br: k === 0 || translationCueIds[i] !== translationCueIds[translationWords[k - 1]] })),
-				influence: null }, theme)!;
+				influence: null }, theme, trLang)!;
 			const remap = (lines: number[][], words: number[]) => lines.map(line => line.map(i => words[i]));
 			return { groupId: unit.id, part, sourceWords, translationWords, ending: edges[b].reason,
 				repeatedTranslationWords: 0, warnings: [], block: { ...base,
@@ -124,7 +124,7 @@ export function paginate(units: Unit[], theme: Theme, limits: PageLimits, source
 	return pages.sort((a, b) => a.block.t0 - b.block.t0);
 }
 
-/** Shared default for playback, navigation and browser ASS exports. */
-export function displayPlan(units: Unit[], theme: Theme): Block[] {
-	return paginate(units, theme, DEFAULT_LIMITS).map(page => page.block);
+/** Shared default for playback, navigation and browser ASS exports, translated into `trLang`. */
+export function displayPlan(units: Unit[], theme: Theme, trLang = ''): Block[] {
+	return paginate(units, theme, DEFAULT_LIMITS, [], trLang).map(page => page.block);
 }

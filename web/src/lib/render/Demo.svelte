@@ -7,7 +7,7 @@
 	import clip from './fixtures/B_kaworu.learnsub.json';
 
 	const from = 0, to = 40;
-	const blocks = plan(parseLearnsub(clip).units, DEFAULT_THEME);
+	const blocks = plan(parseLearnsub(clip).units, DEFAULT_THEME, 'en');
 	let time = $state(from);
 	$effect(() => {
 		let raf = 0, t0: number | null = null;

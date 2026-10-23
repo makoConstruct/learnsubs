@@ -117,8 +117,8 @@
 		above: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.kana)),
 		line: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.romaji))
 	});
-	let blocks = $derived(plan(selectedUnits, th));
-	let topBlocks = $derived(plan(topUnits, th));
+	let blocks = $derived(plan(selectedUnits, th, trLang));
+	let topBlocks = $derived(plan(topUnits, th, topLang));
 	// These are the renderer's complete display intervals, not speech/word or raw cue timings.
 	// The bottom translation drives navigation, repeat and the single-track ASS download.
 	let frames = $derived(plain ? (subtitleTrack?.cues ?? []).map((c) => ({ start: c.start / 1000, end: c.end / 1000 })) : blocks.map((b) => ({ start: b.t0, end: b.t1 })));

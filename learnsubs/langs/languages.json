@@ -1,4 +1,7 @@
 {
+  "_comment": "One list of languages for the pipeline (learnsubs/langs/__init__.py), the site and Convex (web/src/lib/languages.ts). fonts: the Noto family for each script, used when the theme font is Noto Sans CJK, which covers only Latin, Greek, Cyrillic and CJK; a language's own font overrides it. wide: code point ranges drawn two columns wide (East Asian Wide and Fullwidth), for line wrapping.",
+  "fonts": {"Jpan": "Noto Sans CJK JP", "Hans": "Noto Sans CJK SC", "Hant": "Noto Sans CJK TC", "Kore": "Noto Sans CJK KR", "Arab": "Noto Sans Arabic", "Hebr": "Noto Sans Hebrew", "Deva": "Noto Sans Devanagari", "Beng": "Noto Sans Bengali", "Gujr": "Noto Sans Gujarati", "Guru": "Noto Sans Gurmukhi", "Knda": "Noto Sans Kannada", "Mlym": "Noto Sans Malayalam", "Taml": "Noto Sans Tamil", "Telu": "Noto Sans Telugu", "Sinh": "Noto Sans Sinhala", "Thai": "Noto Sans Thai", "Laoo": "Noto Sans Lao", "Khmr": "Noto Sans Khmer", "Mymr": "Noto Sans Myanmar", "Ethi": "Noto Sans Ethiopic", "Geor": "Noto Sans Georgian", "Armn": "Noto Sans Armenian"},
+  "wide": [[4352, 4447], [11904, 12350], [12353, 13311], [13312, 19903], [19968, 40959], [40960, 42191], [43360, 43391], [44032, 55203], [63744, 64255], [65040, 65049], [65072, 65135], [65280, 65376], [65504, 65510], [127744, 128591], [129280, 129535], [131072, 196605], [196608, 262141]],
   "spoken": ["zh", "ru", "ar", "en", "hi", "ur", "fa", "es", "ko", "tr", "he", "uk", "id", "pt", "ja", "fr", "de", "sw"],
   "languages": {
     "af": {"name": "Afrikaans", "aliases": ["afr"], "script": "Latn"},
@@ -72,7 +75,7 @@
     "th": {"name": "Thai", "aliases": ["tha"], "script": "Thai", "segmenter": "icu"},
     "tr": {"name": "Turkish", "aliases": ["tur"], "script": "Latn"},
     "uk": {"name": "Ukrainian", "aliases": ["ukr"], "script": "Cyrl"},
-    "ur": {"name": "Urdu", "aliases": ["urd"], "script": "Arab", "rtl": true},
+    "ur": {"name": "Urdu", "aliases": ["urd"], "script": "Arab", "rtl": true, "font": "Noto Nastaliq Urdu"},
     "uz": {"name": "Uzbek", "aliases": ["uzb"], "script": "Latn"},
     "vi": {"name": "Vietnamese", "aliases": ["vie"], "script": "Latn"},
     "yue": {"name": "Cantonese", "aliases": ["yue"], "script": "Hant", "segmenter": "han"},

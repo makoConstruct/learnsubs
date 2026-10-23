@@ -8,7 +8,7 @@
   "furigana_size": 12,
   "line_height": 0.82,
   "max_tr_cols": 70,
-  "max_src_cols": 40,
+  "max_src_cols": 80,
   "margin_bottom": 28,
   "src_gap": 6,
   "stack_gap": 14,
