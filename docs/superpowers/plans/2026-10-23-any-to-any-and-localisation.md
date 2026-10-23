@@ -32,8 +32,9 @@ UI" points 1–6), restated here as the requirements of each task.
 
 ## Review Focus
 
-- An entry from before `source.offsets` (no offsets) gets a translation added: offsets default to 0 and the rebuilt
-  source must still equal the stored source cue for cue, else the job fails before any paid call.
+- An entry whose spoken subtitles were shifted from the audio gets a translation added: the pairing runs on the
+  original cue times, and the rebuilt source must still equal the stored source cue for cue, else the job fails
+  before any paid call.
 - Two people add the same language to one entry at once: the second is refused at creation; a translation finishing
   after the entry changed fails instead of overwriting.
 - A viewer whose language has no catalogue (or whose catalogue misses a key) sees English for that string, never a
@@ -139,14 +140,17 @@ UI" points 1–6), restated here as the requirements of each task.
 ### Task 6: Pipeline adds a translation to a sealed learnsub
 
 **Files:**
-- Modify: `learnsubs/timings.py` (`export` writes `source.offsets`; validators accept it), `learnsubs/serve.py`
+- Modify: `learnsubs/serve.py`
 - Create: `learnsubs/addition.py`
-- Test: `tests/test_addition.py`, `tests/test_timings.py`
+- Test: `tests/test_addition.py`
 
 **Interfaces:**
-- Produces: `source.offsets: number[]` (seconds per source cue, optional, TS and Python validators).
-  `addition.rebuild_source(timings, lang, d)` writes `d/src.srt` and `d/src_aligned.json` from a v3 file (offsets
-  default 0, cue span = shifted cue ∪ its words, cores by `text._core`, readings from `read`), and raises if the
+- No file format change. The aligner's per-cue subtitle shift isn't stored and isn't needed: the gloss is timed on
+  the source cues' original times, so both sides pair on the original times (offset 0). Each rebuilt cue's span is
+  its original span widened to cover its words (word times are stored aligned). Cost, accepted 2026-10-23: on badly
+  synced subtitle rips, an added translation's blocks may appear or linger up to the shift (~1.5 s at worst).
+- Produces: `addition.rebuild_source(timings, lang, d)` writes `d/src.srt` and `d/src_aligned.json` from a v3 file
+  (offset 0, span = original cue ∪ its words, cores by `text._core`, readings from `read`), and raises if the
   re-exported source track differs. `addition.append(timings, exported) -> timings`. Job body
   `{..., base: <signed URL>, target}` with no `inputs.audio` runs gloss → pair → influence only.
 
@@ -158,8 +162,7 @@ UI" points 1–6), restated here as the requirements of each task.
 
 **Files:**
 - Modify: `web/convex/schema.ts` (`jobs.baseEntry`, `jobs.baseKey`, index `by_base`), `web/convex/jobs.ts`
-  (`addTranslation`, dispatch, report), `web/src/routes/watch/+page.svelte`, `web/src/routes/job/[id]/+page.svelte`,
-  `web/src/lib/learnsub/v3.ts`
+  (`addTranslation`, dispatch, report), `web/src/routes/watch/+page.svelte`, `web/src/routes/job/[id]/+page.svelte`
 - Test: `web/convex/jobs.spec.ts`
 
 **Interfaces:**
