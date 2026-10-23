@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ENGLISH as en, i18n, loadLocale, t } from './index.svelte';
 
-const catalogues = { './messages/de.json': async () => ({ 'nav.player': 'Player auf Deutsch' }) };
+// One German catalogue for the whole file: a language's catalogue is loaded once and kept.
+const catalogues = { './messages/de.json': async () => ({ 'nav.player': 'Player auf Deutsch', 'language.unknown': 'Unbekannte Sprache' }) };
 
 describe('t', () => {
 	it('gives the English message until another language loads', () => {
@@ -29,7 +30,7 @@ describe('t', () => {
 describe('the site language', () => {
 	it('names languages and lists them in it, and marks the page', async () => {
 		const { languageName, languageList } = await import('../languages');
-		await loadLocale('de', { './messages/de.json': async () => ({ 'language.unknown': 'Unbekannte Sprache' }) });
+		await loadLocale('de', catalogues);
 		expect(languageName('ja')).toBe('Japanisch');
 		expect(languageName('und')).toBe('Unbekannte Sprache');
 		expect(languageList(['fr', 'ja'])).toBe('Französisch und Japanisch');
@@ -42,5 +43,29 @@ describe('tAround', () => {
 	it('splits a message around its slot, as text', async () => {
 		const { tAround } = await import('./index.svelte');
 		expect(tAround('footer.from', 'link')).toEqual(['from ', '']);
+	});
+});
+
+describe('one message in several languages', () => {
+	const more = {
+		'./messages/fr.json': async () => ({ 'nav.player': 'Lecteur', 'nav.you': 'Vous' }),
+		'./messages/es.json': async () => ({ 'nav.player': 'Reproductor' })
+	};
+
+	it('gives it in each language once: the one asked for first, then the site\'s, then English', async () => {
+		const { loadCatalogue, messagesIn } = await import('./index.svelte');
+		await loadCatalogue('fr', more);
+		await loadCatalogue('es', more);
+		expect(messagesIn(['fr', 'es', 'en'], 'nav.player')).toEqual([
+			{ lang: 'fr', text: 'Lecteur' }, { lang: 'es', text: 'Reproductor' }, { lang: 'en', text: 'Player' }]);
+		expect(messagesIn(['es', 'es', 'en'], 'nav.player')).toEqual([{ lang: 'es', text: 'Reproductor' }, { lang: 'en', text: 'Player' }]);
+		expect(messagesIn(['en', 'en', 'en'], 'nav.player')).toEqual([{ lang: 'en', text: 'Player' }]);
+	});
+
+	it('leaves out a language that says the same as one before it, and English stands in for what a language lacks', async () => {
+		const { loadCatalogue, messagesIn } = await import('./index.svelte');
+		await loadCatalogue('es', more);
+		expect(messagesIn(['es', 'en'], 'nav.you')).toEqual([{ lang: 'en', text: en['nav.you'] }]);
+		expect(messagesIn(['xx', 'en'], 'nav.player')).toEqual([{ lang: 'en', text: 'Player' }]);
 	});
 });
