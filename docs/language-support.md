@@ -160,9 +160,12 @@ same arguments as its English (plural forms follow each language's rules: Arabic
 Spot checks of Arabic, Chinese, German, Hebrew, Japanese, Russian and Thai read naturally; language names inside
 sentences ("перевода на {language}") can come out in the wrong grammatical case.
 
-- **Georgian:** 58 messages, mostly watching-together text, come back in English from DeepSeek every time; Gemini
-  gave no usable answer either. They show in English (stored as English in ka.json); delete them from ka.json and
-  messages/sources/ka.json and re-run the script for `ka` to try again.
+- **Georgian** was written by hand (by Claude, 2026-10-24): DeepSeek answered 422 of its messages in Russian or
+  another script and others in garbled Georgian, so none of its output was kept. `messages/sources/ka.json` records
+  the English each message was written from, so the script leaves them alone until the English changes.
+- A script check over every catalogue (each message's letters against its language's script) found three more stray
+  characters, fixed by hand: a Cyrillic е in Bosnian and Croatian "aliase", a Han character in a Lao sentence.
+  It can't see a wrong language written in the right script, or garbled text in it.
 - Nobody fluent has reviewed any catalogue yet.
 
 ## Influence into languages other than English (2026-10-23)

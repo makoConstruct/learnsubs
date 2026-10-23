@@ -473,7 +473,7 @@
 	"site.reading.romanUrdu": "Roman Urdu",
 	"site.reading.stress": "ເຄື່ອງໝາຍເນັ້ນສຽງ",
 	"site.reading.vowels": "ເຄື່ອງໝາຍສະຫລະ",
-	"site.readings.missing": "{aids}: ບໍ່ມີໃ係ໃນ learnsub ນີ້, ເຊິ່ງອາດຖືກສ້າງກ່ອນທີ່ມີການເກັບຮັກສາການອ່ານ.",
+	"site.readings.missing": "{aids}: ບໍ່ມີໃນ learnsub ນີ້, ເຊິ່ງອາດຖືກສ້າງຂຶ້ນກ່ອນທີ່ຈະມີການເກັບຄຳອ່ານໄວ້.",
 	"site.download": "ດາວໂຫລດ",
 	"site.downloadAss": "ລວມໃນ .ass:",
 	"site.downloadSubs": "ຄຳບັນຍາຍສຳລັບ VLC/mpv (.ass)",

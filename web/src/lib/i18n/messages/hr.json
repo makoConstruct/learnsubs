@@ -540,7 +540,7 @@
 	"site.picker.unverifiedMissing": "Nepotvrđeni identitet — unesite naslov koji nedostaje ili detalje epizode.",
 	"site.picker.change": "Promijeni odabir",
 	"site.picker.langTitle": "Jezik pretraživanja",
-	"site.picker.langHelp": "Isključeno pretražuje naslove i aliasе na svim jezicima. Ovo filtrira jezik naslova, ne govorni jezik videa.",
+	"site.picker.langHelp": "Isključeno pretražuje naslove i aliase na svim jezicima. Ovo filtrira jezik naslova, ne govorni jezik videa.",
 	"site.picker.langFilter": "Filtriraj jezik naslova",
 	"site.picker.langCodeLabel": "Kôd jezika",
 	"site.picker.langPlaceholder": "ja, en, fr, zh…",
