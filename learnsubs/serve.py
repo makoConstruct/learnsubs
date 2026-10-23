@@ -50,11 +50,19 @@ PACKAGES = ("transformers==5.18.0", "huggingface-hub==1.33.0", "fugashi==1.5.2",
             "cryptography==50.0.2", "fastapi[standard]==0.142.2")
 
 app = modal.App(APP_NAME)
+
+
+def skip_source(path: Path) -> bool:
+    """Files of the learnsubs package the images leave out: all but the Python and the language registry
+    (langs/languages.json). Modal's default keeps only .py files."""
+    return path.suffix not in (".py", ".json") or "__pycache__" in path.parts
+
+
 image = (modal.Image.debian_slim(python_version="3.12")
          .apt_install("ffmpeg")
          .pip_install(*TORCH, index_url="https://download.pytorch.org/whl/cpu")
          .pip_install(*PACKAGES)
-         .add_local_python_source("learnsubs"))
+         .add_local_python_source("learnsubs", ignore=skip_source))
 secret = modal.Secret.from_name("learnsubs")
 
 

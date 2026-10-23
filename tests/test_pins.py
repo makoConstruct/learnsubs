@@ -23,5 +23,13 @@ class ImagePinsTest(unittest.TestCase):
                     self.assertEqual({m[3]}, LOCK.get(name))
 
 
+class ImageSourcesTest(unittest.TestCase):
+    def test_the_pipeline_image_ships_the_language_registry(self):
+        root = Path(__file__).parents[1] / "learnsubs"
+        self.assertFalse(serve.skip_source(root / "langs" / "languages.json"))
+        self.assertFalse(serve.skip_source(root / "serve.py"))
+        self.assertTrue(serve.skip_source(root / "langs" / "__pycache__" / "x.cpython-312.pyc"))
+
+
 if __name__ == "__main__":
     unittest.main()
