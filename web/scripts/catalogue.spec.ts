@@ -35,5 +35,10 @@ describe('the script a translation is written in', () => {
 		expect(wrongScript('bs', 'naslove i aliasе')).toBe('е');
 		expect(wrongScript('lo', 'ບໍ່ມີໃ係ໃນ')).toBe('係');
 		expect(wrongScript('ka', '{n, plural, other {# Получить}}')).toBe('Получить');
+		// A whole message in Latin where the language has its own script (Serbian written in Latin letters).
+		expect(wrongScript('sr', 'Pretraži Vikipediju')).toBe('PretražiVikipediju');
+		expect(wrongScript('sr', 'Претражи Wikidata')).toBeNull();
+		expect(wrongScript('ru', 'Wikidata')).toBeNull();
+		expect(wrongScript('ja', 'WebRTC TURN UDP')).toBeNull();
 	});
 });
