@@ -4,6 +4,7 @@
 	import Demo from '#lib/render/Demo.svelte';
 	import SpokenLanguages from '#lib/SpokenLanguages.svelte';
 	import { fmtN } from '#lib/format.ts';
+	import { t, tAround } from '#lib/i18n/index.svelte.ts';
 
 	const totals = useQuery(api.entries.totals, {});
 </script>
@@ -14,15 +15,15 @@
 </div>
 
 <div class="mast row">
-	<p class="intro">A "learnsub" is a special animated subtitle where words flash when the corresponding words are spoken in the audio. We believe learnsubs make learning a language through watching so much easier, that it may start to be possible for a lot more people.</p>
-	<p class="aside">But we don't really know. It only became possible to test this technique in late 2026, as before then it would have been too laborious/expensive to produce enough learnsubs to supply a full learning course.</p>
-	<p class="intro">A learnsub is a better kind of subtitle in general. Even if you aren't trying to learn the language, the animation makes the performance clearer.</p>
+	<p class="intro">{t('site.home.intro1')}</p>
+	<p class="aside">{t('site.home.aside')}</p>
+	<p class="intro">{t('site.home.intro2')}</p>
 </div>
 
 <div class="mast row">
 	<div class="actions" style="margin-top:24px">
-		<a class="btn" href="/get">Get a learnsub <span class="arr">→</span></a>
-		<a class="btn alt" href="/listings">Browse the listings</a>
+		<a class="btn" href="/get">{t('nav.get')} <span class="arr">→</span></a>
+		<a class="btn alt" href="/listings">{t('site.home.browse')}</a>
 	</div>
 	<!-- <dl class="facts section">
 		<dt>Entries</dt><dd>{totals.data ? fmtN(totals.data.count) : '…'}</dd>
@@ -37,8 +38,8 @@
 </section>
 
 <div class="intro">
-	<p>Making a learnsub costs the archive some computing: a GPU to time the words, and a structured decision model is asked, word pair by word pair, which translated words come from which spoken ones. By our current estimate, it costs well under a dollar a film.</p>
-	<p>Once one person has paid that cost once, nobody else has to. The code and the evaluation data are open.</p>
+	<p>{t('site.home.cost1')}</p>
+	<p>{t('site.home.cost2')}</p>
 </div>
-<h2>We don't host videos or subtitles</h2>
-<p>The archive keeps <strong>timings, weights and subtitle text</strong> encrypted for the film they were made from. Bring the original video file to open a learnsub and watch it in your browser.</p>
+<h2>{t('site.home.hostingTitle')}</h2>
+<p>{tAround('site.home.hosting', 'what')[0]}<strong>{t('site.home.hostingWhat')}</strong>{tAround('site.home.hosting', 'what')[1]}</p>

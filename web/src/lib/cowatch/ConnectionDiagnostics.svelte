@@ -1,22 +1,26 @@
 <script lang="ts">
 	import type { Session } from './session.svelte';
+	import { t, tAround } from '../i18n/index.svelte';
 	let { session }: { session: Session } = $props();
 	let copied = $state(false), copyError = $state('');
 	const report = $derived(JSON.stringify({ browser: navigator.userAgent, relayConfigured: session.relayConfigured,
 		failure: session.connectionFailure, connections: session.connectionReports }, null, 2));
+	// Two links in one sentence: split the message around each.
+	const internals = $derived(tAround('cowatch.diag.internals', 'brave', { chrome: '\u0001' }));
+	const chromePart = $derived(internals[1].split('\u0001'));
 	async function copy() {
 		try { await navigator.clipboard.writeText(report); copied = true; copyError = ''; }
-		catch { copyError = 'Clipboard unavailable. Select and copy the details below.'; }
+		catch { copyError = t('cowatch.diag.clipboard'); }
 	}
 </script>
 
 <details class="diagnostics small">
-	<summary>Connection diagnostics</summary>
-	<p>{session.relayConfigured ? 'TURN relay available; direct connections are preferred.' : 'Direct connections only; no TURN relay is configured.'} Details omit addresses, session links, SDP and credentials.</p>
-	<button class="btn small alt" type="button" onclick={copy}>{copied ? 'Copied' : 'Copy diagnostics'}</button>
+	<summary>{t('cowatch.diag.summary')}</summary>
+	<p>{session.relayConfigured ? t('cowatch.diag.relay') : t('cowatch.diag.direct')}</p>
+	<button class="btn small alt" type="button" onclick={copy}>{copied ? t('cowatch.diag.copied') : t('cowatch.diag.copy')}</button>
 	{#if copyError}<p role="status">{copyError}</p>{/if}
 	<pre>{report}</pre>
-	<p>For packet-pair details, open <code>brave://webrtc-internals</code> (Brave) or <code>chrome://webrtc-internals</code> (Chromium) before retrying. Those browser dumps contain private network details; inspect before sharing.</p>
+	<p>{internals[0]}<code>brave://webrtc-internals</code>{chromePart[0]}<code>chrome://webrtc-internals</code>{chromePart[1]}</p>
 </details>
 
 <style>

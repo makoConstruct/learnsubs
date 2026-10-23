@@ -1,4 +1,5 @@
 import { STUN_SERVERS } from '../../../convex/cowatchIce';
+import { t } from '../i18n/index.svelte';
 
 /** WebRTC signalling and bounded, shareable diagnostics. Never record SDP, addresses, URLs or credentials. */
 export type Stage = 'setup' | 'signalling' | 'answer' | 'ice' | 'channel' | 'welcome' | 'transfer';
@@ -65,7 +66,7 @@ export function parseSignal(data: string): Signal {
 export const HEADER = 12;
 export function framePayload(maxMessageSize: number | undefined): number {
 	const limit = maxMessageSize && Number.isFinite(maxMessageSize) ? Math.min(64 << 10, maxMessageSize) : 64 << 10;
-	if (limit <= HEADER) throw failure('transfer', 'The negotiated data-channel message limit is too small.');
+	if (limit <= HEADER) throw failure('transfer', t('cowatch.failure.limitTooSmall'));
 	return Math.floor(limit) - HEADER;
 }
 
@@ -114,14 +115,14 @@ export class Link {
 		pc.onsignalingstatechange = () => this.update();
 		pc.oniceconnectionstatechange = () => {
 			if (this.iceSeen.at(-1) !== pc.iceConnectionState && this.iceSeen.length < 12) this.iceSeen.push(pc.iceConnectionState);
-			if (pc.iceConnectionState === 'failed') this.fail(failure('ice', 'ICE could not find a working network path.'));
+			if (pc.iceConnectionState === 'failed') this.fail(failure('ice', t('cowatch.failure.iceNoPath')));
 			else this.update();
 		};
 		pc.onconnectionstatechange = () => {
 			clearTimeout(this.lost);
-			if (pc.connectionState === 'failed') return this.fail(failure(pc.iceConnectionState === 'failed' ? 'ice' : 'channel', 'The WebRTC transport failed.'));
+			if (pc.connectionState === 'failed') return this.fail(failure(pc.iceConnectionState === 'failed' ? 'ice' : 'channel', t('cowatch.failure.transportFailed')));
 			if (pc.connectionState === 'closed') return this.close();
-			if (pc.connectionState === 'disconnected') this.lost = setTimeout(() => this.fail(failure('ice', 'The peer’s network connection was lost.')), 6000);
+			if (pc.connectionState === 'disconnected') this.lost = setTimeout(() => this.fail(failure('ice', t('cowatch.failure.networkLost'))), 6000);
 			if (pc.connectionState === 'connected') void this.stats();
 			this.update();
 		};
@@ -151,24 +152,24 @@ export class Link {
 	}
 	private sendCandidate(candidate: RTCIceCandidateInit | null): void {
 		this.outgoing = this.outgoing.then(async () => { if (!this.closed) await this.publish({ k: 'ice', candidate }); })
-			.catch((e: unknown) => this.fail(failure('signalling', 'Could not deliver an ICE candidate.', e)));
+			.catch((e: unknown) => this.fail(failure('signalling', t('cowatch.failure.candidateDeliver'), e)));
 	}
 	async describe(type: 'offer' | 'answer'): Promise<void> {
 		this.setStage(type === 'offer' ? 'setup' : 'answer');
 		try {
 			await this.pc.setLocalDescription(type === 'offer' ? await this.pc.createOffer() : await this.pc.createAnswer());
-		} catch (e) { throw failure(this.stage, `The browser could not create the WebRTC ${type}.`, e); }
+		} catch (e) { throw failure(this.stage, t('cowatch.failure.createDescription', { type }), e); }
 		this.setStage('signalling');
-		if (this.closed) throw failure('signalling', 'The connection was closed before its description could be sent.');
-		try { await within(this.publish({ k: type, sdp: this.pc.localDescription!.sdp }), 10_000, () => failure('signalling', `Delivering the WebRTC ${type} timed out.`)); }
-		catch (e) { throw failure('signalling', `Could not deliver the WebRTC ${type}.`, e); }
+		if (this.closed) throw failure('signalling', t('cowatch.failure.closedBeforeSend'));
+		try { await within(this.publish({ k: type, sdp: this.pc.localDescription!.sdp }), 10_000, () => failure('signalling', t('cowatch.failure.deliverTimeout', { type }))); }
+		catch (e) { throw failure('signalling', t('cowatch.failure.deliverFail', { type }), e); }
 		this.localSent = true;
 		for (const c of this.localCandidates.splice(0)) this.sendCandidate(c);
 		this.setStage(type === 'offer' ? 'answer' : 'ice');
 	}
 	async description(type: 'offer' | 'answer', sdp: string): Promise<void> {
 		try { await this.pc.setRemoteDescription({ type, sdp }); }
-		catch (e) { throw failure('answer', `The browser rejected the remote ${type}.`, e); }
+		catch (e) { throw failure('answer', t('cowatch.failure.rejectedRemote', { type }), e); }
 		// Non-trickling peers may still include candidates in SDP.
 		for (const line of sdp.split(/\r?\n/)) if (line.startsWith('a=candidate:')) this.countRemote(line.slice(2));
 		this.setStage('ice');
@@ -181,13 +182,13 @@ export class Link {
 	async candidate(candidate: RTCIceCandidateInit | null): Promise<void> {
 		if (this.closed) return;
 		if (!this.pc.remoteDescription) {
-			if (this.remoteCandidates.length >= 128) throw failure('ice', 'Too many candidates arrived before the remote description.');
+			if (this.remoteCandidates.length >= 128) throw failure('ice', t('cowatch.failure.tooManyCandidates'));
 			this.remoteCandidates.push(candidate); return;
 		}
 		this.incoming = this.incoming.then(async () => {
 			if (this.closed) return;
 			try { await this.pc.addIceCandidate(candidate ?? undefined); }
-			catch (e) { throw failure('ice', 'The browser rejected a remote ICE candidate.', e); }
+			catch (e) { throw failure('ice', t('cowatch.failure.rejectedCandidate'), e); }
 			if (candidate?.candidate) this.countRemote(candidate.candidate);
 			this.update();
 		});
@@ -200,19 +201,19 @@ export class Link {
 		dc.bufferedAmountLowThreshold = 256 << 10;
 		dc.onopen = () => { this.setStage('welcome'); void this.stats(); for (const ready of [...this.opened]) ready(); };
 		dc.onclose = () => this.close();
-		dc.onerror = () => this.fail(failure('channel', 'The data channel reported an error.'));
+		dc.onerror = () => this.fail(failure('channel', t('cowatch.failure.channelError')));
 		dc.onmessage = (e) => {
 			try {
 				if (typeof e.data !== 'string') return this.onbinary(e.data);
 				const value: unknown = JSON.parse(e.data);
 				if (value && typeof value === 'object' && 't' in value && value.t === 'error' && 'stage' in value &&
 					typeof value.stage === 'string' && STAGES.includes(value.stage)) {
-					this.fail(failure(value.stage as Stage, `The remote peer failed during ${value.stage}.`));
+					this.fail(failure(value.stage as Stage, t('cowatch.failure.remoteFailed', { stage: value.stage })));
 					return;
 				}
 				this.onjson(value);
 			}
-			catch (e) { this.fail(e instanceof ConnectionError ? e : failure('transfer', 'The peer sent an invalid data-channel message.', e)); }
+			catch (e) { this.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.invalidMessage'), e)); }
 		};
 		if (dc.readyState === 'open') dc.onopen(new Event('open'));
 	}
@@ -222,7 +223,7 @@ export class Link {
 		return new Promise<T>((resolve, reject) => {
 			let cleanup = () => {}, done = false;
 			const finish = (f: () => void) => { if (done) return; done = true; clearTimeout(timer); cleanup(); this.abort.signal.removeEventListener('abort', closed); f(); };
-			const closed = () => finish(() => reject(new ConnectionError(this.problem ?? { stage, message: 'The peer connection closed.' })));
+			const closed = () => finish(() => reject(new ConnectionError(this.problem ?? { stage, message: t('cowatch.failure.peerClosed') })));
 			const timer = setTimeout(() => finish(() => reject(timedOut())), ms);
 			this.abort.signal.addEventListener('abort', closed, { once: true });
 			try { cleanup = subscribe((value) => finish(() => resolve(value))); }
@@ -233,32 +234,32 @@ export class Link {
 	}
 	async ready(ms: number): Promise<void> {
 		if (this.dc?.readyState === 'open') return;
-		await this.wait<void>(ms, 'channel', 'The WebRTC data channel did not open.', (resolve) => {
+		await this.wait<void>(ms, 'channel', t('cowatch.failure.channelNotOpened'), (resolve) => {
 			const opened = () => resolve();
 			this.opened.add(opened);
 			return () => this.opened.delete(opened);
-		}, () => !this.pc.remoteDescription ? failure('answer', 'No WebRTC answer arrived from the peer.') :
-			failure(this.pc.iceConnectionState === 'connected' || this.pc.iceConnectionState === 'completed' ? 'channel' : 'ice', 'The WebRTC data channel did not open.'));
+		}, () => !this.pc.remoteDescription ? failure('answer', t('cowatch.failure.noAnswer')) :
+			failure(this.pc.iceConnectionState === 'connected' || this.pc.iceConnectionState === 'completed' ? 'channel' : 'ice', t('cowatch.failure.channelNotOpened')));
 	}
 	send(value: unknown): void {
-		if (this.closed || this.dc?.readyState !== 'open') throw failure('transfer', 'The data channel is not open.');
+		if (this.closed || this.dc?.readyState !== 'open') throw failure('transfer', t('cowatch.failure.channelNotOpen'));
 		try { this.dc.send(JSON.stringify(value)); }
-		catch (e) { throw failure(this.stage, 'Could not send a data-channel message.', e); }
+		catch (e) { throw failure(this.stage, t('cowatch.failure.sendMessageFail'), e); }
 	}
 	async sendPiece(r: number, i: number, data: Bytes): Promise<void> {
 		this.setStage('transfer');
 		const size = framePayload(this.pc.sctp?.maxMessageSize);
 		for (let off = 0; off < data.length; off += size) {
 			const dc = this.dc;
-			if (this.closed || !dc || dc.readyState !== 'open') throw failure('transfer', 'The data channel closed during a piece.');
-			if (dc.bufferedAmount > 2 << 20) await this.wait<void>(30_000, 'transfer', 'The peer stopped accepting film data.', (resolve) => {
+			if (this.closed || !dc || dc.readyState !== 'open') throw failure('transfer', t('cowatch.failure.closedDuringPiece'));
+			if (dc.bufferedAmount > 2 << 20) await this.wait<void>(30_000, 'transfer', t('cowatch.failure.stoppedAccepting'), (resolve) => {
 				const low = () => resolve();
 				dc.addEventListener('bufferedamountlow', low, { once: true });
 				return () => dc.removeEventListener('bufferedamountlow', low);
 			});
 			const part = data.subarray(off, off + size), frame = new Uint8Array(HEADER + part.length), dv = new DataView(frame.buffer);
 			dv.setUint32(0, r); dv.setUint32(4, i); dv.setUint32(8, off); frame.set(part, HEADER);
-			try { dc.send(frame); } catch (e) { throw failure('transfer', 'Could not send a film frame.', e); }
+			try { dc.send(frame); } catch (e) { throw failure('transfer', t('cowatch.failure.sendFrameFail'), e); }
 		}
 	}
 	fail(error: ConnectionError): void {

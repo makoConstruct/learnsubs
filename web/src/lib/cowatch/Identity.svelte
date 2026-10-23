@@ -1,9 +1,11 @@
 <script lang="ts">
 	import Disc from './Disc.svelte';
+	import { t, tAround } from '../i18n/index.svelte';
 	import { ANGLES, identity, keepIdentity, randomHue } from './session.svelte';
 
 	// Name and colour for the chat, kept in this browser and used in every session it joins.
 	let { action, busy = false, onsubmit }: { action: string; busy?: boolean; onsubmit: () => void } = $props();
+	const nudge = $derived(tAround('cowatch.identity.nudge', 'name'));
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
 		identity.name = identity.name.trim();
@@ -14,26 +16,26 @@
 
 <form class="identity" onsubmit={submit}>
 	<label class="field">
-		<span class="mono small dim">Your name</span>
+		<span class="mono small dim">{t('cowatch.identity.name')}</span>
 		<input bind:value={identity.name} maxlength="40" placeholder={identity.generated} autocomplete="nickname" />
 	</label>
-	{#if !identity.name.trim()}<p class="nudge small">Set a name so the others know who’s talking. Otherwise you’ll be <b>{identity.generated}</b>.</p>{/if}
+	{#if !identity.name.trim()}<p class="nudge small">{nudge[0]}<b>{identity.generated}</b>{nudge[1]}</p>{/if}
 	<div class="field">
-		<span class="mono small dim">Your mark</span>
+		<span class="mono small dim">{t('cowatch.identity.mark')}</span>
 		<div class="mark">
 			<Disc hue={identity.hue} angle={identity.angle} size={44} />
 			<div class="controls">
 				<label class="hue">
-					<span class="sr-only">Colour</span>
+					<span class="sr-only">{t('cowatch.identity.colour')}</span>
 					<input type="range" min="0" max="359" bind:value={identity.hue} />
 				</label>
-				<div class="dirs" role="radiogroup" aria-label="Which way the colour faces">
+				<div class="dirs" role="radiogroup" aria-label={t('cowatch.identity.facing')}>
 					{#each ANGLES as a (a.angle)}
-						<button type="button" role="radio" aria-checked={identity.angle === a.angle} aria-label={a.name} title={a.name} onclick={() => (identity.angle = a.angle)}>
+						<button type="button" role="radio" aria-checked={identity.angle === a.angle} aria-label={t(`cowatch.angle.${a.angle}`)} title={t(`cowatch.angle.${a.angle}`)} onclick={() => (identity.angle = a.angle)}>
 							<Disc hue={identity.hue} angle={a.angle} size={18} />
 						</button>
 					{/each}
-					<button type="button" class="linkbtn small" onclick={() => (identity.hue = randomHue())}>another colour</button>
+					<button type="button" class="linkbtn small" onclick={() => (identity.hue = randomHue())}>{t('cowatch.identity.another')}</button>
 				</div>
 			</div>
 		</div>

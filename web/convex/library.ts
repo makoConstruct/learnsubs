@@ -2,6 +2,7 @@ import { mutation, query, type DatabaseReader, type DatabaseWriter } from './_ge
 import { ConvexError, v, type Infer } from 'convex/values';
 import { workKind } from './schema';
 import { isConsoleKey } from './settings';
+import { userError } from './errors';
 import type { Doc, Id } from './_generated/dataModel';
 import { draftValue, type named } from './metadataModel';
 import { identitySnapshot, identityTitle, resolveIdentity } from './identity';
@@ -22,11 +23,11 @@ const sortKey = (title: string, key: string) => `${searchableTitle(title).slice(
 /** JSON with sorted keys, to compare stored values with recomputed ones. */
 const stable = (value: unknown) => JSON.stringify(value, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x);
 function pageSize(limit = 24, cursor?: string) {
-	if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new ConvexError('Page size must be from 1 to 100.');
-	if (cursor && cursor.length > 300) throw new ConvexError('Invalid library cursor.');
+	if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw userError('site.pageSize');
+	if (cursor && cursor.length > 300) throw userError('site.badCursor');
 	return limit;
 }
-const changed = () => new ConvexError('Library changed. Reload the first page.');
+const changed = () => userError('site.libraryChanged');
 
 /** The library row an entry is listed under: its film, series or other video, or itself while it has no identity. */
 export async function groupKey(db: DatabaseReader, entry: Doc<'entries'>): Promise<string> {
@@ -95,7 +96,7 @@ export async function syncGroup(db: DatabaseWriter, key: string) {
 export const browse = query({ args: {
 	q: v.optional(v.string()), kind: v.optional(v.union(workKind, v.literal('unresolved'))), lang: v.optional(v.string()), genre: v.optional(v.string()), cursor: v.optional(v.string()), limit: v.optional(v.number())
 }, handler: async (ctx, a) => {
-	if ((a.q?.length ?? 0) > 200) throw new ConvexError('Search titles must be 200 characters or fewer.');
+	if ((a.q?.length ?? 0) > 200) throw userError('site.queryLength');
 	const limit = pageSize(a.limit, a.cursor), q = a.q ? searchableTitle(a.q) : undefined, kind = a.kind;
 	const after = a.cursor ? (await ctx.db.query('libraryItems').withIndex('by_key', (r) => r.eq('key', a.cursor!)).unique())?.sort : undefined;
 	if (a.cursor && after === undefined) throw changed();

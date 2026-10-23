@@ -15,6 +15,7 @@ export const i18n: { locale: string; messages: Catalogue } = $state({ locale: 'e
 
 /** Switch to `code`'s catalogue, or English when there is none. */
 export async function loadLocale(code: string, catalogues: Loaders = CATALOGUES) {
+	if (code === i18n.locale && (code !== 'en' || i18n.messages === ENGLISH)) return;
 	const load = code === 'en' ? undefined : catalogues[`./messages/${code}.json`];
 	const messages = load ? ((await load()) as Catalogue) : ENGLISH;
 	i18n.locale = load ? code : 'en';

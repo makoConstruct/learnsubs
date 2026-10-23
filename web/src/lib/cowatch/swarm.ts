@@ -1,5 +1,6 @@
 import { filmType, MAX_FILM, MAX_KIDS, MAX_META, MEDIA_TYPE } from '../../../convex/cowatchRules';
 import { Pieces } from './pieces';
+import { t } from '../i18n/index.svelte';
 import { ConnectionError, DEFAULT_ICE, failure, HEADER, Link, within, type Diagnostic, type Failure, type Signal } from './transport';
 export type { Signal } from './transport';
 
@@ -39,7 +40,7 @@ export function message(value: unknown): Msg {
 			'name' in value.video && typeof value.video.name === 'string' && value.video.name.length <= 300)
 			return { t: 'welcome', sizes: [value.sizes[0], value.sizes[1]], video: { type: value.video.type, name: value.video.name } };
 	}
-	throw failure('welcome', 'The peer sent an invalid application message.');
+	throw failure('welcome', t('cowatch.failure.invalidApp'));
 }
 
 /** A film's details as the room has them (convex/cowatch.ts putOn), which a peer's welcome must match. */
@@ -129,11 +130,11 @@ export class Swarm {
 
 	private async connect(remote: string, id: string, role: Diagnostic['role']): Promise<Link> {
 		let config: RTCConfiguration;
-		try { config = await within(this.ice(), 10_000, () => failure('setup', 'Loading ICE server configuration timed out.')); }
-		catch (e) { throw e instanceof ConnectionError ? e : failure('setup', 'Could not load the ICE server configuration.', e); }
-		if (this.closed) throw failure('setup', 'This film’s connections were closed.');
+		try { config = await within(this.ice(), 10_000, () => failure('setup', t('cowatch.failure.iceConfigTimeout'))); }
+		catch (e) { throw e instanceof ConnectionError ? e : failure('setup', t('cowatch.failure.iceConfigFail'), e); }
+		if (this.closed) throw failure('setup', t('cowatch.failure.connectionsClosed'));
 		let pc: RTCPeerConnection;
-		try { pc = new RTCPeerConnection(config); } catch (e) { throw failure('setup', 'The browser could not start WebRTC.', e); }
+		try { pc = new RTCPeerConnection(config); } catch (e) { throw failure('setup', t('cowatch.failure.webrtcStart'), e); }
 		let reported = false;
 		const link = new Link(remote, id, pc, role, (s) => this.signal(remote, { ...s, film: this.film, link: id } as Signal), (d) => {
 			this.diagnostics.set(d.link, d);
@@ -188,7 +189,7 @@ export class Swarm {
 			} catch (e) {
 				group.done = true;
 				const errors: unknown[] = e instanceof AggregateError ? e.errors : [e];
-				this.lastFailure = errors.find((e): e is ConnectionError => e instanceof ConnectionError)?.failure ?? failure('setup', 'No peer could be reached.').failure;
+				this.lastFailure = errors.find((e): e is ConnectionError => e instanceof ConnectionError)?.failure ?? failure('setup', t('cowatch.failure.noPeer')).failure;
 			}
 		}
 		return null;
@@ -198,36 +199,36 @@ export class Swarm {
 		const link = await this.connect(remote, rid(), reverse ? 'answerer' : 'offerer'), pc = link.pc;
 		link.transfer = 'download';
 		try {
-			if (group.done) throw failure('setup', 'Another peer was selected.');
+			if (group.done) throw failure('setup', t('cowatch.failure.anotherSelected'));
 			group.links.add(link);
 			if (reverse) {
 				this.reversed.add(link.id);
 				pc.ondatachannel = (e) => link.channel(e.channel);
 				link.setStage('signalling');
 				await within(this.signal(remote, { k: 'reverse', film: this.film, link: link.id }), 10_000,
-					() => failure('signalling', 'Requesting a reverse connection timed out.'));
+					() => failure('signalling', t('cowatch.failure.reverseTimeout')));
 			} else {
 				link.channel(pc.createDataChannel('film', { ordered: true }));
 				await link.describe('offer');
 			}
 			await link.ready(DIAL_MS);
 			link.setStage('welcome');
-			const reply = await link.wait<Msg>(8000, 'welcome', 'The data channel opened, but the peer did not send a welcome.', (res) => {
+			const reply = await link.wait<Msg>(8000, 'welcome', t('cowatch.failure.noWelcome'), (res) => {
 				link.onjson = (m) => res(message(m));
 				link.send({ t: 'attach' });
 				return () => { link.onjson = () => {}; };
 			});
-			if (reply.t !== 'welcome') throw failure('welcome', 'The peer has no room for another viewer, or its film is not ready.');
-			if (!matches(reply, this.expected)) throw failure('welcome', 'The peer’s film doesn’t match the one put on in this session.');
-			if (this.welcome && JSON.stringify(this.welcome) !== JSON.stringify(reply)) throw failure('welcome', 'The peer’s film descriptor does not match the cached film.');
+			if (reply.t !== 'welcome') throw failure('welcome', t('cowatch.failure.noRoom'));
+			if (!matches(reply, this.expected)) throw failure('welcome', t('cowatch.failure.filmMismatch'));
+			if (this.welcome && JSON.stringify(this.welcome) !== JSON.stringify(reply)) throw failure('welcome', t('cowatch.failure.descriptorMismatch'));
 			this.welcome = reply;
 			await this.store.validate(reply.sizes, PIECE);
 			await this.store.describe(reply);
 			this.described = this.store.persistent;
-			if (link.closed) throw failure('welcome', 'The peer left before attachment finished.');
+			if (link.closed) throw failure('welcome', t('cowatch.failure.leftEarly'));
 			return link;
 		} catch (e) {
-			const error = e instanceof ConnectionError ? e : failure(link.stage, 'The connection attempt failed.', e);
+			const error = e instanceof ConnectionError ? e : failure(link.stage, t('cowatch.failure.attemptFailed'), e);
 			link.fail(error);
 			void this.signal(remote, { k: 'cancel', film: this.film, link: link.id }).catch(() => {});
 			throw error;
@@ -262,10 +263,10 @@ export class Swarm {
 		const existing = this.links.get(s.link);
 		if (existing && existing.remote !== from) return;
 		if (s.k === 'cancel') { existing?.close(); this.retire(s.link); return; }
-		if (s.k === 'error') { existing?.fail(failure(s.stage, `The remote peer failed during ${s.stage}.`)); return; }
+		if (s.k === 'error') { existing?.fail(failure(s.stage, t('cowatch.failure.remoteFailed', { stage: s.stage }))); return; }
 		if (s.k === 'ice') {
 			if (existing) {
-				try { await existing.candidate(s.candidate); } catch (e) { existing.fail(e instanceof ConnectionError ? e : failure('ice', 'Could not apply an ICE candidate.', e)); }
+				try { await existing.candidate(s.candidate); } catch (e) { existing.fail(e instanceof ConnectionError ? e : failure('ice', t('cowatch.failure.candidateApply'), e)); }
 			} else {
 				// Candidate notifications can overtake their offer. Bound and expire orphaned links.
 				let early = this.earlyIce.get(s.link);
@@ -280,14 +281,14 @@ export class Swarm {
 		if (s.k === 'answer') {
 			const link = existing;
 			if (link && link.role === 'offerer' && !link.closed && !link.pc.remoteDescription) {
-				try { await link.description('answer', s.sdp); } catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', 'Could not apply the answer.', e)); }
+				try { await link.description('answer', s.sdp); } catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', t('cowatch.failure.answerApply'), e)); }
 			}
 			return;
 		}
 		if (existing) {
 			if (s.k === 'offer' && this.reversed.has(s.link) && !existing.pc.remoteDescription) {
 				try { await existing.description('offer', s.sdp); await existing.describe('answer'); }
-				catch (e) { existing.fail(e instanceof ConnectionError ? e : failure('answer', 'Could not answer the reverse offer.', e)); }
+				catch (e) { existing.fail(e instanceof ConnectionError ? e : failure('answer', t('cowatch.failure.reverseAnswer'), e)); }
 			}
 			return;
 		}
@@ -295,7 +296,7 @@ export class Swarm {
 		if (this.retired.has(s.link)) return link.close();
 		link.transfer = 'upload';
 		if (s.k === 'offer') pc.ondatachannel = (e) => link.channel(e.channel);
-		const drop = setTimeout(() => !this.kids.has(link) && link.fail(failure(link.stage, 'The incoming connection did not finish.')), DIAL_MS + 10_000);
+		const drop = setTimeout(() => !this.kids.has(link) && link.fail(failure(link.stage, t('cowatch.failure.incomingUnfinished'))), DIAL_MS + 10_000);
 		const cleanup = link.onclose;
 		link.onclose = () => { clearTimeout(drop); cleanup(); if (this.kids.delete(link)) this.onchange(); };
 		link.onjson = (m) => this.fromKid(link, message(m));
@@ -311,7 +312,7 @@ export class Swarm {
 				await link.describe('answer');
 			}
 		} catch (e) {
-			const error = e instanceof ConnectionError ? e : failure(link.stage, 'Could not answer the connection offer.', e);
+			const error = e instanceof ConnectionError ? e : failure(link.stage, t('cowatch.failure.offerAnswer'), e);
 			link.fail(error);
 			await this.signal(from, { k: 'error', film: this.film, link: s.link, stage: error.failure.stage }).catch(() => {});
 		}
@@ -326,7 +327,7 @@ export class Swarm {
 			link.send(this.welcome);
 			this.onchange();
 		} else if (m.t === 'req' && this.kids.has(link)) {
-			if (m.i >= this.count(m.r)) throw failure('transfer', 'The peer requested a piece past the end of the film.');
+			if (m.i >= this.count(m.r)) throw failure('transfer', t('cowatch.failure.pastEnd'));
 			const key = `${m.r}:${m.i}`;
 			if (link.sending === key || link.sent.has(key)) return; // an urgent ask for a piece already on its way
 			const ask = link.asks.find((a) => a.r === m.r && a.i === m.i);
@@ -351,7 +352,7 @@ export class Swarm {
 				await link.sendPiece(a.r, a.i, await this.piece(a.r, a.i, a.urgent));
 				link.sent.add(key);
 			} catch (e) {
-				link.fail(e instanceof ConnectionError ? e : failure('transfer', 'Could not read or send a film piece.', e));
+				link.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.pieceSend'), e));
 			} finally {
 				link.sending = null;
 			}
@@ -359,14 +360,14 @@ export class Swarm {
 	}
 
 	private frame(b: ArrayBuffer) {
-		if (b.byteLength < HEADER) throw failure('transfer', 'The peer sent a truncated film frame.');
+		if (b.byteLength < HEADER) throw failure('transfer', t('cowatch.failure.truncatedFrame'));
 		const dv = new DataView(b);
 		const key = `${dv.getUint32(0)}:${dv.getUint32(4)}`;
 		const p = this.pending.get(key);
 		if (!p) return;
 		const part = new Uint8Array(b, HEADER);
 		const off = dv.getUint32(8);
-		if (off !== p.got || off + part.length > p.buf.length) throw failure('transfer', 'The peer sent an invalid film frame offset.');
+		if (off !== p.got || off + part.length > p.buf.length) throw failure('transfer', t('cowatch.failure.frameOffset'));
 		p.buf.set(part, off);
 		p.got += part.length;
 		p.progress();
@@ -439,12 +440,12 @@ export class Swarm {
 			try {
 				return await new Promise((resolve, reject) => {
 					let timer: ReturnType<typeof setTimeout>;
-					const progress = () => { clearTimeout(timer); timer = setTimeout(() => parent.fail(failure('transfer', 'The peer stopped delivering a requested film piece.')), 45_000); };
+					const progress = () => { clearTimeout(timer); timer = setTimeout(() => parent.fail(failure('transfer', t('cowatch.failure.pieceStalled'))), 45_000); };
 					progress();
 					this.pending.set(`${r}:${i}`, { buf: new Uint8Array(len), got: 0, progress,
 						resolve: (b) => { clearTimeout(timer); resolve(b); }, reject: (e) => { clearTimeout(timer); reject(e); } });
 					try { parent.send({ t: 'req', r, i, u: this.urgent.has(`${r}:${i}`) || undefined }); }
-					catch (e) { parent.fail(e instanceof ConnectionError ? e : failure('transfer', 'Could not request a film piece.', e)); }
+					catch (e) { parent.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.pieceRequest'), e)); }
 				});
 			} catch {
 				// the parent left: wait for the next one

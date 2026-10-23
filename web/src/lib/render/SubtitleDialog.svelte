@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { EmbeddedSubtitle } from '../subs/embedded';
 	import { trackLabel } from './track-choice';
+	import { t } from '../i18n/index.svelte';
 	let { tracks, selected, visible, onselect, onopen }: {
 		tracks: readonly EmbeddedSubtitle[]; selected: number | null; visible: boolean;
 		onselect: (track: number | null) => void; onopen: (open: boolean) => void;
@@ -9,17 +10,17 @@
 	export function open(): void { dialog.showModal(); onopen(true); }
 </script>
 
-<dialog bind:this={dialog} aria-label="Subtitles" onclose={() => onopen(false)} onkeydown={(e) => e.stopPropagation()}>
-	<div class="heading"><h2>Subtitles</h2><button class="linkbtn" type="button" aria-label="Close subtitles" onclick={() => dialog.close()}>Close</button></div>
+<dialog bind:this={dialog} aria-label={t('watch.subtitles')} onclose={() => onopen(false)} onkeydown={(e) => e.stopPropagation()}>
+	<div class="heading"><h2>{t('watch.subtitles')}</h2><button class="linkbtn" type="button" aria-label={t('watch.subtitles.close')} onclick={() => dialog.close()}>{t('watch.subtitles.closeButton')}</button></div>
 	<div class="tracks">
-		<label><input type="radio" name="subtitle" checked={!visible} onchange={() => onselect(null)} /> Off</label>
+		<label><input type="radio" name="subtitle" checked={!visible} onchange={() => onselect(null)} /> {t('watch.subtitles.off')}</label>
 		{#each tracks as track (track.number)}
 			<label class:unsupported={!track.supported}>
 				<input type="radio" name="subtitle" checked={visible && selected === track.number} disabled={!track.supported} onchange={() => onselect(track.number)} />
-				<span>{trackLabel(track)}{#if !track.supported}<small>{track.reason ?? 'Unsupported subtitle format'}</small>{:else if /ASS|SSA/i.test(track.codec)}<small>Text and timing only; ASS styling is not rendered.</small>{/if}</span>
+				<span>{trackLabel(track)}{#if !track.supported}<small>{track.reason ?? t('watch.subtitles.unsupported')}</small>{:else if /ASS|SSA/i.test(track.codec)}<small>{t('watch.subtitles.assNote')}</small>{/if}</span>
 			</label>
 		{/each}
-		{#if !tracks.length}<p class="dim small">No embedded subtitles.</p>{/if}
+		{#if !tracks.length}<p class="dim small">{t('watch.subtitles.none')}</p>{/if}
 	</div>
 </dialog>
 

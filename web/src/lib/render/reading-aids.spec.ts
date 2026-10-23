@@ -20,10 +20,10 @@ describe('reading aids by language', () => {
 	it('names each language its aids and how the one above the words is drawn', () => {
 		expect(SPOKEN).toHaveLength(18);
 		expect(Object.keys(READING_AIDS).every((l) => SPOKEN.includes(l as never))).toBe(true);
-		expect(READING_AIDS.ja).toEqual({ above: { label: 'Furigana', mode: 'ruby' }, line: { label: 'Romaji' } });
+		expect(READING_AIDS.ja).toEqual({ above: { id: 'furigana', mode: 'ruby' }, line: { id: 'romaji' } });
 		expect(READING_AIDS.zh.above?.mode).toBe('ruby');
 		expect(READING_AIDS.ru.above?.mode).toBe('inline');
-		expect(READING_AIDS.ar.line?.label).toBe('Transliteration');
+		expect(READING_AIDS.ar.line?.id).toBe('transliteration');
 		expect(READING_AIDS.ko.above).toBeUndefined();
 		expect(READING_AIDS.fr).toBeUndefined();
 		expect(readingTheme('ru', on)).toEqual({ show_furigana: true, show_romaji: false, reading_inline: true });

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { SPOKEN, textDir } from '#lib/languages.ts';
+	import { t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { languageNames, learningLanguage, nativeLanguage, setLearningLanguage, setNativeLanguage } from '#lib/native-language.svelte.ts';
 
 	// The languages learnsubs can be made in, each named in its own script. Choosing one sets it as the viewer's native
@@ -17,8 +18,8 @@
 		<li>
 			<button type="button" onclick={() => show(l)} title={l.english}>
 				<span lang={l.code} dir={textDir(l.code)}>{l.own}</span>
-				{#if nativeLanguage.chosen && nativeLanguage.code === l.code}<span class="tag">native</span>
-				{:else if learningLanguage.code === l.code}<span class="tag">learning</span>{/if}
+				{#if nativeLanguage.chosen && nativeLanguage.code === l.code}<span class="tag">{t('site.langs.native')}</span>
+				{:else if learningLanguage.code === l.code}<span class="tag">{t('site.langs.learning')}</span>{/if}
 			</button>
 		</li>
 	{/each}
@@ -30,18 +31,18 @@
 		{#if open.own !== open.english}<p class="dim">{open.english}</p>{/if}
 		<div class="actions">
 			{#if nativeLanguage.chosen && nativeLanguage.code === open.code}
-				<button class="btn small" type="button" disabled>Your native language</button>
+				<button class="btn small" type="button" disabled>{t('site.langs.yourNative')}</button>
 			{:else}
-				<button class="btn small" type="button" onclick={() => pick(() => setNativeLanguage(open!.code))}>It’s my native language</button>
+				<button class="btn small" type="button" onclick={() => pick(() => setNativeLanguage(open!.code))}>{t('site.langs.makeNative')}</button>
 			{/if}
 			{#if learningLanguage.code === open.code}
-				<button class="btn alt small" type="button" onclick={() => pick(() => setLearningLanguage(null))}>Stop learning it</button>
+				<button class="btn alt small" type="button" onclick={() => pick(() => setLearningLanguage(null))}>{t('site.langs.stop')}</button>
 			{:else}
-				<button class="btn alt small" type="button" onclick={() => pick(() => setLearningLanguage(open!.code))}>I’m learning it</button>
+				<button class="btn alt small" type="button" onclick={() => pick(() => setLearningLanguage(open!.code))}>{t('site.langs.learn')}</button>
 			{/if}
 		</div>
-		<p class="small dim">Glosses are written in your native language. Learnsubs in the language you’re learning are listed first. Both are kept in this browser; change them on <a href="/you">You</a>.</p>
-		<button class="linkbtn small" type="button" onclick={() => dialog.close()}>Close</button>
+		<p class="small dim">{tAround('site.langs.help', 'link')[0]}<a href="/you">{t('nav.you')}</a>{tAround('site.langs.help', 'link')[1]}</p>
+		<button class="linkbtn small" type="button" onclick={() => dialog.close()}>{t('site.langs.close')}</button>
 	{/if}
 </dialog>
 

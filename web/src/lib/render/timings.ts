@@ -4,6 +4,7 @@
 import { crc32, type SubCue } from '../subs/parse';
 import type { Learnsub, Word } from './learnsub';
 import { defaultTranslation, validateTimings, type Timings, type CueTrack } from '../learnsub/versions';
+import { t } from '../i18n/index.svelte';
 export type { Timings } from '../learnsub/versions';
 
 type Side = 'src' | 'tr'; // the spoken language and the translation
@@ -44,10 +45,10 @@ const word = (text: string | null, runs: Runs): Word => {
 
 /** Rebuilds the learnsub, from its own text or else from subtitle files. These can come in any order (several
  * tracks of a video, say): each track of the learnsub takes whichever file matches it best. */
-function rebuildTranslation(t: Timings, subs: SubCue[][], selection: number) {
-	const translation = t.translations[selection];
-	if (!translation) throw new Error('This learnsub has no such translation.');
-	const tracks = { src: t.source, tr: translation };
+function rebuildTranslation(learnsub: Timings, subs: SubCue[][], selection: number) {
+	const translation = learnsub.translations[selection];
+	if (!translation) throw new Error(t('watch.error.noSuchTranslation'));
+	const tracks = { src: learnsub.source, tr: translation };
 	const best = (side: Side) => {
 		let top: (string | null)[] = tracks[side].cues.map(() => null);
 		for (const s of subs) {

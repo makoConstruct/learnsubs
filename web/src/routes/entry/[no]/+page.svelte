@@ -10,8 +10,8 @@
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { displayTitles } from '#lib/library/metadata.ts';
 	import { languageName } from '#lib/languages.ts';
-	import { translationLabel } from '#lib/learnsub/versions.ts';
 	import { nativeLanguage } from '#lib/native-language.svelte.ts';
+	import { t, tAround } from '#lib/i18n/index.svelte.ts';
 
 	let no = $derived(Number(page.params.no));
 	const entry = useQuery(api.entries.byNo, () => ({ no }));
@@ -28,25 +28,25 @@
 			picked.fp = fp;
 			goto(`/watch?entry=${no}`);
 		} catch (err) {
-			if (picked.file === f) error = `Couldn't read ${f.name}: ${err instanceof Error ? err.message : String(err)}`;
+			if (picked.file === f) error = t('site.entry.readError', { name: f.name, message: err instanceof Error ? err.message : String(err) });
 		}
 	}
 </script>
 
-<svelte:head><title>{e ? `${e.title} · The learnsubs Archive` : 'Entry · The learnsubs Archive'}</title></svelte:head>
+<svelte:head><title>{t('site.entry.pageTitle', { title: e ? e.title : t('site.entry.kicker') })}</title></svelte:head>
 
 {#if entry.isLoading}
-	<div class="mast measure"><p class="dim">Loading…</p></div>
+	<div class="mast measure"><p class="dim">{t('site.entry.loading')}</p></div>
 {:else if !e}
 	<div class="mast measure">
-		<div class="kicker"><a href="/listings">Listings</a> / Entry</div>
-		<h1>Not found</h1>
-		<p class="intro">There is no entry with that number.</p>
-		<p><a href="/listings">Search the listings</a></p>
+		<div class="kicker"><a href="/listings">{t('nav.listings')}</a> / {t('site.entry.kicker')}</div>
+		<h1>{t('site.notFound')}</h1>
+		<p class="intro">{t('site.entry.notFound')}</p>
+		<p><a href="/listings">{t('site.entry.search')}</a></p>
 	</div>
 {:else}
 	<div class="mast measure">
-		<div class="kicker"><a href="/listings">Listings</a> / Entry {entryNo(e.no)}</div>
+		<div class="kicker"><a href="/listings">{t('nav.listings')}</a> / {t('site.entry.kickerNo', { no: entryNo(e.no) })}</div>
 		<h1 dir="auto">{e.title}</h1>
 		{#if e.media}{@const names = displayTitles(e.media, nativeLanguage.code)}
 			{#if names.romanized}<p class="sub">{names.romanized}</p>{/if}
@@ -56,25 +56,25 @@
 	</div>
 
 	<dl class="facts">
-		<dt>Entry</dt><dd>{entryNo(e.no)}</dd>
-		<dt>Library</dt><dd>{#if e.workId}<a href="/library/{e.workId}">View title and available versions</a>{:else}<span class="dim">Unresolved title</span>{/if}</dd>
-		<dt>Edition</dt><dd>{e.edition}</dd>
-		<dt>Running time</dt><dd>{e.minutes} min</dd>
-		<dt>Spoken language</dt><dd>{languageName(e.lang)}</dd>
-		<dt>Subtitle cues</dt><dd>{fmtN(e.srcCues)} spoken · {#if e.translations}{e.translations.map(t => `${fmtN(t.cues)} ${translationLabel(t)}`).join(' · ')}{:else}{fmtN(e.enCues)} English{/if}</dd>
-		<dt>Words timed</dt><dd>{fmtN(e.words)}</dd>
-		{#if e.generated?.includes('src')}<dt>Transcript</dt><dd>Speech recognition (the film had no {languageName(e.lang)} subtitles)</dd>{/if}
-		<dt>Added</dt><dd>{new Date(e._creationTime).toISOString().slice(0, 10)}</dd>
+		<dt>{t('site.entry.kicker')}</dt><dd>{entryNo(e.no)}</dd>
+		<dt>{t('site.work.library')}</dt><dd>{#if e.workId}<a href="/library/{e.workId}">{t('site.entry.viewTitle')}</a>{:else}<span class="dim">{t('site.entry.unresolved')}</span>{/if}</dd>
+		<dt>{t('site.work.colEdition')}</dt><dd>{e.edition}</dd>
+		<dt>{t('site.entry.running')}</dt><dd>{t('site.entry.minutes', { n: e.minutes })}</dd>
+		<dt>{t('site.entry.spoken')}</dt><dd>{languageName(e.lang)}</dd>
+		<dt>{t('site.entry.cues')}</dt><dd>{t('site.entry.cuesSpoken', { n: fmtN(e.srcCues) })} · {#if e.translations}{e.translations.map(x => t('site.entry.cuesTranslation', { n: fmtN(x.cues), label: t('translation.label', { language: languageName(x.language), kind: x.kind }) })).join(' · ')}{:else}{t('site.entry.cuesEnglish', { n: fmtN(e.enCues) })}{/if}</dd>
+		<dt>{t('site.entry.words')}</dt><dd>{fmtN(e.words)}</dd>
+		{#if e.generated?.includes('src')}<dt>{t('site.entry.transcript')}</dt><dd>{t('site.entry.recognition', { language: languageName(e.lang) })}</dd>{/if}
+		<dt>{t('site.entry.added')}</dt><dd>{new Date(e._creationTime).toISOString().slice(0, 10)}</dd>
 	</dl>
 
 	<section class="section row">
 		<div>
-			<h2>Put your copy of this film here</h2>
-			<p>It must be this edition, <strong>{e.edition}</strong>, or another with the same timing.</p>
-			<p>The archive holds timing, not films. You need to have your own copy of the film to reconstruct the learnsub here.</p>
+			<h2>{t('site.entry.putHere')}</h2>
+			<p>{tAround('site.entry.edition', 'edition')[0]}<strong>{e.edition}</strong>{tAround('site.entry.edition', 'edition')[1]}</p>
+			<p>{t('site.entry.timingOnly')}</p>
 			<DropZone accept="video/*,.mkv,.mp4" picker={VIDEO_TYPES} onfiles={(fs, h) => choose(fs[0], h)}>
-				<b>Choose your copy of the film</b>
-				<span>or drop it here · .mkv, .mp4</span>
+				<b>{t('site.entry.choose')}</b>
+				<span>{t('site.entry.drop')}</span>
 			</DropZone>
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 		</div>

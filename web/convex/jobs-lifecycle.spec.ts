@@ -184,7 +184,7 @@ describe('the browser that made a job', () => {
 	});
 	it.each([0, -1, 361, NaN, Infinity])('refuses a job of %s minutes', async (minutes) => {
 		const t = convexTest(schema, modules);
-		await expect(t.mutation(api.jobs.create, { ...input, minutes })).rejects.toThrow(/six hours/);
+		await expect(t.mutation(api.jobs.create, { ...input, minutes })).rejects.toThrow(/make\.badLength/);
 	});
 	it('is shown the job without its fingerprint, storage keys or pipeline bookkeeping', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t);

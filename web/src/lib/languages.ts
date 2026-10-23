@@ -12,22 +12,23 @@ export const SPOKEN: readonly string[] = registry.spoken;
 export type SpokenLanguage = string;
 export const isSpoken = (code: string | null | undefined): code is SpokenLanguage => !!code && SPOKEN.includes(code);
 
-/** A spoken language's reading aids, from its pipeline module (learnsub "read" pairs, Word.kana and Word.romaji):
+/** A spoken language's reading aids , from its pipeline module (learnsub "read" pairs, Word.kana and Word.romaji):
  * `above` is the first of the pair, drawn as ruby over the word or `inline` in its place (stress or vowel marks
  * added); `line` is the second, a line of the words romanized under the src line. Stored as readings.furigana and
  * readings.romaji (picked.svelte.ts). */
-export interface ReadingAids { above?: { label: string; mode: 'ruby' | 'inline' }; line?: { label: string } }
-const stress = { label: 'Stress marks', mode: 'inline' } as const, vowels = { label: 'Vowel marks', mode: 'inline' } as const;
+export interface ReadingAids { above?: { id: string; mode: 'ruby' | 'inline' }; line?: { id: string } }
+// `id` names the aid's label in the catalogue (site.reading.<id>): Convex imports this file and has no i18n, so Readings.svelte calls t().
+const stress = { id: 'stress', mode: 'inline' } as const, vowels = { id: 'vowels', mode: 'inline' } as const;
 export const READING_AIDS: Record<string, ReadingAids> = {
-	ja: { above: { label: 'Furigana', mode: 'ruby' }, line: { label: 'Romaji' } },
-	zh: { above: { label: 'Pinyin', mode: 'ruby' } },
-	ko: { line: { label: 'Romanization' } },
-	hi: { line: { label: 'Romanization' } },
+	ja: { above: { id: 'furigana', mode: 'ruby' }, line: { id: 'romaji' } },
+	zh: { above: { id: 'pinyin', mode: 'ruby' } },
+	ko: { line: { id: 'romanization' } },
+	hi: { line: { id: 'romanization' } },
 	ru: { above: stress }, uk: { above: stress },
-	ar: { above: vowels, line: { label: 'Transliteration' } },
-	fa: { above: vowels, line: { label: 'Transliteration' } },
-	he: { above: vowels, line: { label: 'Transliteration' } },
-	ur: { line: { label: 'Roman Urdu' } }
+	ar: { above: vowels, line: { id: 'transliteration' } },
+	fa: { above: vowels, line: { id: 'transliteration' } },
+	he: { above: vowels, line: { id: 'transliteration' } },
+	ur: { line: { id: 'romanUrdu' } }
 };
 export const readingAids = (lang: string | null | undefined): ReadingAids | undefined => (lang ? READING_AIDS[lang] : undefined);
 /** Theme fields for the reading aids the viewer has switched on, as far as `lang` has them. */

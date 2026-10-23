@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
-	import { ConvexError } from 'convex/values';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '../../../convex/_generated/api';
@@ -14,6 +13,7 @@
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import DropZone from '#lib/DropZone.svelte';
 	import Stages, { type StageRow } from '#lib/Stages.svelte';
+	import SameLanguage from '#lib/SameLanguage.svelte';
 	import { picked } from '#lib/picked.svelte.ts';
 	import { rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
@@ -26,10 +26,12 @@
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
 	import { CURRENT_VERSION } from '#lib/learnsub/versions.ts';
+	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
+	import { errorText } from '#lib/errors.ts';
 
 	const isLang = (code: string, l: string) => normalizeLanguage(code) === l;
-	const spokenNames = languageList(SPOKEN, 'disjunction');
-	const spokenOptions = [...SPOKEN].sort((a, b) => languageName(a).localeCompare(languageName(b)));
+	const spokenNames = $derived((i18n.locale, languageList(SPOKEN, 'disjunction')));
+	const spokenOptions = $derived((i18n.locale, [...SPOKEN]).sort((a, b) => languageName(a).localeCompare(languageName(b))));
 	const TEXT_CODECS = ['S_TEXT/UTF8', 'S_TEXT/ASS', 'S_TEXT/SSA'];
 
 	/** A subtitle source: a track inside the video, a file the visitor added, or none. */
@@ -58,12 +60,14 @@
 	let audio: AudioTrack[] = $state([]);
 	let subTracks: MkvSubTrack[] = $state([]);
 	let lang: SpokenLanguage | null = $state(null);
+	// The spoken language whose gloss into itself the viewer said yes to (SameLanguage.svelte).
+	let sameConfirmed = $state<string | null>(null), sameAsked = $state(false);
 	let audioTrack = $state(0);
 	let srcSubs: SubSource = $state({ kind: 'none' });
 	let trSubs: SubSource = $state({ kind: 'none' }); // a translation, usually in the viewer's own language
 	let error = $state('');
 	let making = $state(false);
-	const extractStart = (): StageRow => ({ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 1, unit: '', state: 'active' });
+	const extractStart = (): StageRow => ({ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 1, unit: '', step: 'extract', unitKey: '', state: 'active' });
 	let extract: StageRow = $state(extractStart());
 
 	let view = $derived(
@@ -145,7 +149,7 @@
 		return tagged && isTranslationLanguage(tagged) ? tagged : nativeLanguage.code;
 	});
 
-	const trackLabel = (t: MkvSubTrack) => `#${t.number} · ${t.language}${t.name ? ` · ${t.name}` : ''}${t.isForced ? ' · forced' : ''}`;
+	const trackLabel = (track: MkvSubTrack) => t('make.get.track', { number: track.number, language: track.language, name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
 	const subValue = (s: SubSource) => (s.kind === 'track' ? `t${s.number}` : s.kind === 'file' ? 'file' : 'none');
 	const setSub = (side: 'src' | 'tr', v: string) => {
 		const s: SubSource = v.startsWith('t') ? { kind: 'track', number: +v.slice(1) } : { kind: 'none' };
@@ -160,24 +164,26 @@
 
 	function put(url: string, body: Blob, onProgress: (f: number) => void, signal: AbortSignal) {
 		return new Promise<void>((resolve, reject) => {
-			if (signal.aborted) return reject(new DOMException('Upload cancelled.', 'AbortError'));
+			if (signal.aborted) return reject(new DOMException(t('make.get.uploadCancelled'), 'AbortError'));
 			const x = new XMLHttpRequest();
 			const abort = () => x.abort();
 			const finish = (error?: Error) => { signal.removeEventListener('abort', abort); error ? reject(error) : resolve(); };
 			signal.addEventListener('abort', abort, { once: true });
 			x.open('PUT', url);
 			x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-			x.onload = () => finish(x.status >= 200 && x.status < 300 ? undefined : new Error(`upload failed: ${x.status}`));
-			x.onerror = () => finish(new Error('upload failed'));
-			x.onabort = () => finish(new DOMException('Upload cancelled.', 'AbortError'));
+			x.onload = () => finish(x.status >= 200 && x.status < 300 ? undefined : new Error(t('make.get.uploadFailedStatus', { status: x.status })));
+			x.onerror = () => finish(new Error(t('make.get.uploadFailed')));
+			x.onabort = () => finish(new DOMException(t('make.get.uploadCancelled'), 'AbortError'));
 			x.send(body);
 		});
 	}
 
 	async function make() {
 		if (!seriesReady || pipelineFormatVersion < CURRENT_VERSION) return;
-		if (!lang) return void (error = 'Choose the spoken language.');
-		if (!selectedWork) return void (error = 'Choose a library or Wikidata match, or select Continue without a match.');
+		if (!lang) return void (error = t('make.get.needLanguage'));
+		if (!selectedWork) return void (error = t('make.get.needMatch'));
+		if (nativeLanguage.code === lang && sameConfirmed !== lang) return void (sameAsked = true);
+		sameAsked = false;
 		const file = picked.file!, fp = picked.fp!;
 		const selectedAudioTrack = audioTrack;
 		const selectedLang = lang;
@@ -187,9 +193,9 @@
 		const target = nativeLanguage.code, translationLanguage = trLanguage;
 		operation?.abort(); const active = operation = new AbortController();
 		error = '';
-		if (open.data && !open.data.jobs) return void (error = 'Making learnsubs is switched off for now.');
+		if (open.data && !open.data.jobs) return void (error = t('error.make.off'));
 		if (open.data && !open.data.transcribe && srcSubs.kind === 'none')
-			return void (error = 'Transcribing audio is switched off for now. Add subtitles in the spoken language to make this one.');
+			return void (error = t('error.make.transcribeOff'));
 		making = true;
 		extract = extractStart(); // a retry starts its progress afresh
 		let jobId: Id<'jobs'> | undefined, key: string | undefined, started = false;
@@ -198,7 +204,7 @@
 		};
 		const abort = () => { void cancel(); };
 		active.signal.addEventListener('abort', abort, { once: true });
-		const step = (name: string, done: number, total: number, unit: string) => { if (!active.signal.aborted) Object.assign(extract, { name, done, total, unit }); };
+		const step = (name: string, done: number, total: number, unitKey: string) => { if (!active.signal.aborted) Object.assign(extract, { step: name, done, total, unitKey }); };
 		try {
 			key = await fileKey(file);
 			if (active.signal.aborted) return;
@@ -211,14 +217,14 @@
 			if (active.signal.aborted) return;
 			if (compatibility.data?.retention) {
 				try {
-					step('Reading audio reference', 0, 100, '%');
+					step('readingReference', 0, 100, 'percent');
 					const profile = await probeMedia(file, selectedAudioTrack);
-					const reference = await fingerprintAudio(file, selectedAudioTrack, undefined, p => step('Reading audio reference', Math.round(p * 100), 100, '%'), active.signal);
+					const reference = await fingerprintAudio(file, selectedAudioTrack, undefined, p => step('readingReference', Math.round(p * 100), 100, 'percent'), active.signal);
 					if (active.signal.aborted) return;
 					await client.action(api.compatibility.registerJob, { jobId, key, profile, reference });
 				} catch (err) {
 					if (active.signal.aborted) return;
-					referenceWarning = 'This copy could not be registered for reuse. Its own learnsub will still be created.';
+					referenceWarning = t('make.get.referenceWarning');
 				}
 			}
 			if (active.signal.aborted) return;
@@ -226,7 +232,7 @@
 			// Subtitles: tracks inside the video are read in one pass over the file.
 			const numbers = Object.values(sources).flatMap((s) => (s.kind === 'track' ? [s.number] : []));
 			const fromMkv = numbers.length
-				? await mkvSubtitles(file, numbers, (f) => step('Reading subtitles', Math.round(f * 100), 100, '%'), undefined, active.signal)
+				? await mkvSubtitles(file, numbers, (f) => step('readingSubs', Math.round(f * 100), 100, 'percent'), undefined, active.signal)
 				: new Map();
 			const subs: Partial<Record<'src' | 'tr', { text: string }>> = {};
 			for (const side of ['src', 'tr'] as const) {
@@ -238,7 +244,7 @@
 				}
 			}
 			if (active.signal.aborted) return;
-			const ogg = await extractAudio(file, selectedAudioTrack, (f) => step('Extracting audio', Math.round(f * durationMinutes), durationMinutes, 'minutes'), active.signal);
+			const ogg = await extractAudio(file, selectedAudioTrack, (f) => step('extractingAudio', Math.round(f * durationMinutes), durationMinutes, 'minutes'), active.signal);
 			if (active.signal.aborted) return;
 			const uploads: [string, Blob][] = [
 				['audio', ogg],
@@ -248,7 +254,7 @@
 			let sent = 0;
 			for (const [role, blob] of uploads) {
 				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: role as 'audio' | 'src_subs' | 'tr_subs' });
-				await put(url, blob, (f) => step('Uploading', +(sent + (f * blob.size) / 1e6).toFixed(1), +total.toFixed(1), 'MB'), active.signal);
+				await put(url, blob, (f) => step('uploading', +(sent + (f * blob.size) / 1e6).toFixed(1), +total.toFixed(1), 'mb'), active.signal);
 				sent += blob.size / 1e6;
 			}
 			await client.mutation(api.jobs.start, { jobId, key });
@@ -257,7 +263,7 @@
 		} catch (err) {
 			if (!active.signal.aborted) {
 				making = false;
-				error = err instanceof ConvexError ? String(err.data) : err instanceof Error ? err.message : String(err);
+				error = errorText(err);
 			}
 		} finally {
 			active.signal.removeEventListener('abort', abort);
@@ -267,18 +273,18 @@
 </script>
 
 <div class="mast measure">
-	<h1>{{ choose: 'Bring your film', lookup: 'Bring your film', found: 'Found in the archive', new: 'Not in the archive yet', making: 'Sending your film' }[view]}</h1>
+	<h1>{t(`make.get.title.${view}`)}</h1>
 	<p class="intro">
-		{#if view === 'found'}Someone has already made a learnsub for this edition. Nothing needs to be extracted for processing.
-		{:else if view === 'new'}Nobody has made a learnsub for this file yet. We can make one now, and it will be kept for everyone after you.
-		{:else if view === 'making'}The audio and subtitles are being read from your file here, then extracted for processing. Keep this page open until that's done.
-		{:else}Your file is read here in your browser. If the archive already has your edition, you can watch right away. If not, we make one.{/if}
+		{#if view === 'found'}{t('make.get.intro.found')}
+		{:else if view === 'new'}{t('make.get.intro.new')}
+		{:else if view === 'making'}{t('make.get.intro.making')}
+		{:else}{t('make.get.intro.choose')}{/if}
 	</p>
 </div>
 
 {#if seriesId && !seriesResult.isLoading}
-	{#if series}<p class="measure"><strong>Adding to series:</strong> <a href={`/library/${series.id}`}>{series.title}</a> · <a href="/get">Choose a different title</a></p>
-	{:else}<p class="error measure" role="alert">This series could not be loaded. <a href="/listings">Choose a series from the library</a> or <a href="/get">choose a different title</a>.</p>{/if}
+	{#if series}<p class="measure"><strong>{t('make.get.addingToSeries')}</strong> <a href={`/library/${series.id}`}>{series.title}</a> · <a href="/get">{t('make.get.chooseDifferent')}</a></p>
+	{:else}<p class="error measure" role="alert">{#each t('make.get.seriesFailed', { library: '\u0001', different: '\u0002' }).split(/([\u0001\u0002])/) as part}{#if part === '\u0001'}<a href="/listings">{t('make.get.chooseSeries')}</a>{:else if part === '\u0002'}<a href="/get">{t('make.get.chooseDifferentLower')}</a>{:else}{part}{/if}{/each}</p>{/if}
 {/if}
 
 {#if error}<p class="error">{error}</p>{/if}
@@ -286,29 +292,29 @@
 {#if view === 'choose'}
 	<section class="measure">
 		<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs, h) => choose(fs[0], h)}>
-			<b>{seriesId ? 'Choose an episode' : 'Choose a film'}</b>
-			<span>or drop it here · it needs {spokenNames} audio; subtitles, inside the file or as .srt files, make it better</span>
+			<b>{seriesId ? t('make.get.chooseEpisode') : t('make.get.chooseFilm')}</b>
+			<span>{t('make.get.dropHere', { languages: spokenNames })}</span>
 		</DropZone>
 	</section>
 {:else if view === 'lookup'}
 	<section class="measure">
-		<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> Reading the file and checking the archive…</p>
+		<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('make.get.reading')}</p>
 		<p class="dim mono small" style="margin-top:8px">{picked.file?.name}</p>
 	</section>
 {:else if view === 'found' && match.data}
 	<dl class="facts">
-		<dt>Your file</dt><dd>{picked.file?.name}</dd>
-		<dt>Matched entry</dt><dd><a href="/entry/{match.data.no}">{entryNo(match.data.no)} · {match.data.title}</a></dd>
-		<dt>Edition</dt><dd>{match.data.edition}</dd>
-		<dt>Words timed</dt><dd>{fmtN(match.data.words)}</dd>
+		<dt>{t('make.get.yourFile')}</dt><dd>{picked.file?.name}</dd>
+		<dt>{t('make.get.matchedEntry')}</dt><dd><a href="/entry/{match.data.no}">{entryNo(match.data.no)} · {match.data.title}</a></dd>
+		<dt>{t('make.get.edition')}</dt><dd>{match.data.edition}</dd>
+		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(match.data.words)}</dd>
 	</dl>
-	<div class="actions section"><a class="btn" href="/watch?entry={match.data.no}">Watch it <span class="arr">→</span></a></div>
+	<div class="actions section"><a class="btn" href="/watch?entry={match.data.no}">{t('make.get.watch')} <span class="arr">→</span></a></div>
 {:else if view === 'new'}
 	{#if series && seriesCheck}
 		{#if seriesCheck.blocking}<p class="error measure" role="alert">{seriesCheck.blocking}</p>
 		{:else if seriesCheck.warnings.length && !seriesReviewed}
-			<div class="notice measure"><h3>Check this file before using the series</h3>{#each seriesCheck.warnings as warning}<p>{warning}</p>{/each}<button type="button" class="btn small" onclick={() => { seriesReviewed = true; }}>Use this series anyway</button></div>
-		{:else}<p class="small dim measure">Video and audio read. The series comes from your library selection; the filename supplies episode numbering. Check the details before creating.</p>{/if}
+			<div class="notice measure"><h3>{t('make.get.checkFile')}</h3>{#each seriesCheck.warnings as warning}<p>{warning}</p>{/each}<button type="button" class="btn small" onclick={() => { seriesReviewed = true; }}>{t('make.get.useSeriesAnyway')}</button></div>
+		{:else}<p class="small dim measure">{t('make.get.seriesRead')}</p>{/if}
 	{/if}
 	{#if seriesReady}
 	{#key picked.file}
@@ -317,67 +323,69 @@
 	{/if}
 	{#if selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
-		<span class="dt">Your file</span><span class="dd">{picked.file?.name} · {minutes} min</span>
-		<label class="dt" for="lang">Spoken language</label>
+		<span class="dt">{t('make.get.yourFile')}</span><span class="dd">{t('make.get.fileMinutes', { name: picked.file?.name ?? '', minutes })}</span>
+		<label class="dt" for="lang">{t('make.get.spokenLanguage')}</label>
 		<span class="dd">
 			<select id="lang" bind:value={lang} onchange={pickDefaults}>
-				{#if !lang}<option value={null}>Choose…</option>{/if}
+				{#if !lang}<option value={null}>{t('make.get.choose')}</option>{/if}
 				{#each spokenOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}
 			</select>
-			{#if !lang}<span class="caution small" style="display:block"><i aria-hidden="true">!</i> The audio doesn't say which language is spoken. Choose it.</span>{/if}
+			{#if !lang}<span class="caution small" style="display:block"><i aria-hidden="true">!</i> {t('make.get.languageUnknown')}</span>{/if}
 		</span>
-		<label class="dt" for="audio">Audio</label>
+		<label class="dt" for="audio">{t('make.get.audio')}</label>
 		<span class="dd">
 			{#if audio.length}
 				<select id="audio" bind:value={audioTrack}>
-					{#each audio as a (a.number)}<option value={a.number}>#{a.number} · {a.language} · {a.channels} ch</option>{/each}
+					{#each audio as a (a.number)}<option value={a.number}>{t('make.get.audioTrack', { number: a.number, language: a.language, channels: a.channels })}</option>{/each}
 				</select>
-			{:else}<span class="error">This browser can't read the audio in this file.</span>{/if}
+			{:else}<span class="error">{t('make.get.noAudio')}</span>{/if}
 		</span>
-		{#each [['src', lang ? `${languageName(lang)} subtitles` : 'Spoken-language subtitles'], ['tr', 'Translation subtitles']] as const as [side, label] (side)}
+		{#each [['src', lang ? t('make.get.subsIn', { language: languageName(lang) }) : t('make.get.subsSpoken')], ['tr', t('make.get.subsTranslation')]] as const as [side, label] (side)}
 			{@const cur = side === 'src' ? srcSubs : trSubs}
 			<label class="dt" for="subs-{side}">{label}</label>
 			<span class="dd">
 				{#if cur.kind === 'file'}
-					{cur.file.name} · <button type="button" class="linkbtn" onclick={() => setSub(side, 'none')}>remove</button>
+					{cur.file.name} · <button type="button" class="linkbtn" onclick={() => setSub(side, 'none')}>{t('make.get.remove')}</button>
 				{:else}
 					<select id="subs-{side}" value={subValue(cur)} onchange={(e) => setSub(side, e.currentTarget.value)}>
-						{#each textTracks as t (t.number)}<option value="t{t.number}" disabled={side === 'src' && isPartialSubtitle(t)}>{trackLabel(t)}{side === 'src' && isPartialSubtitle(t) ? ' · not a full dialogue track' : ''}</option>{/each}
-						<option value="none">{side === 'src' ? 'None: transcribe the audio' : 'None'}</option>
+						{#each textTracks as track (track.number)}<option value="t{track.number}" disabled={side === 'src' && isPartialSubtitle(track)}>{trackLabel(track)}{side === 'src' && isPartialSubtitle(track) ? t('make.get.notFullDialogue') : ''}</option>{/each}
+						<option value="none">{side === 'src' ? t('make.get.noneTranscribe') : t('make.get.none')}</option>
 					</select>
-					<DropZone inline accept=".srt,.ass,.ssa,.vtt" onfiles={(fs) => setSubFile(side, fs[0])}>add a file or drop it here</DropZone>
+					<DropZone inline accept=".srt,.ass,.ssa,.vtt" onfiles={(fs) => setSubFile(side, fs[0])}>{t('make.get.addFile')}</DropZone>
 				{/if}
 				{#if side === 'src' && srcSubs.kind === 'none' && open.data && !open.data.transcribe}
-					<span class="error small" style="display:block">Transcribing audio is switched off for now, so subtitles in the spoken language are needed.</span>
+					<span class="error small" style="display:block">{t('make.get.transcribeOffNeedSubs')}</span>
 				{:else if side === 'src' && srcSubs.kind === 'none'}
 					<span class="caution small">
-						<i aria-hidden="true">!</i> No spoken-language track was selected automatically. Insert the subtitle file if available, or else we'll have to transcribe the audio, which may introduce errors.</span>
+						<i aria-hidden="true">!</i> {t('make.get.noSpokenTrack')}</span>
 				{:else if side === 'tr' && trSubs.kind !== 'none'}
-					<span class="dim small" style="display:block">Read as {languageName(trLanguage)}.</span>
+					<span class="dim small" style="display:block">{t('make.get.readAs', { language: languageName(trLanguage) })}</span>
 				{/if}
 			</span>
 		{/each}
 		{#if trSubs.kind === 'none' || trLanguage !== nativeLanguage.code}
-			<span class="dt">Gloss</span>
-			<span class="dd">Since no {languageName(nativeLanguage.code)} subtitles were provided, we'll generate a gloss (a very literal translation) in <a href="/you">{languageName(nativeLanguage.code)}</a>.</span>
+			<span class="dt">{t('make.get.gloss')}</span>
+			{@const [glossBefore, glossAfter] = tAround('make.get.glossExplain', 'link', { language: languageName(nativeLanguage.code) })}
+			<span class="dd">{glossBefore}<a href="/you">{languageName(nativeLanguage.code)}</a>{glossAfter}</span>
 		{/if}
 		{#if subTracks.length > textTracks.length}
-			<span class="dt"></span><span class="dd dim small">{subTracks.length - textTracks.length} image subtitle track(s) (PGS/VobSub) can't be read.</span>
+			<span class="dt"></span><span class="dd dim small">{t('make.get.imageSubs', { n: subTracks.length - textTracks.length })}</span>
 		{/if}
 		<span class="dt"></span>
 		<span class="dd">
-			{#if pipelineFormatVersion < CURRENT_VERSION}<p class="error" style="margin-top:12px">Processing is being updated to write glosses in your language. Please try again shortly.</p>{/if}
-			{#if open.data?.jobs === false}<p class="error" style="margin-top:12px">Making learnsubs is switched off for now.</p>{/if}
+			{#if pipelineFormatVersion < CURRENT_VERSION}<p class="error" style="margin-top:12px">{t('make.get.processingUpdating')}</p>{/if}
+			{#if open.data?.jobs === false}<p class="error" style="margin-top:12px">{t('error.make.off')}</p>{/if}
 			<div class="notice" style="margin-top:12px">
-				<h2>What will be sent</h2>
-				<p>The audio and the text of the subtitle tracks go to the archive's servers so the words can be timed and paired. The video itself stays on your computer.</p>
-				<p>The file's name is published as the entry's edition, so others can tell which copy it was made from. Its fingerprint (a hash of its size and a few samples of it) was checked against the archive when you chose the file, and is kept with the entry so the same file finds it.</p>
-				<p>When the job finishes, the audio and subtitle files sent are deleted. The learnsub is kept encrypted, including its timings and subtitle text.</p>
-				<p>We keep a protected copy of its key for library upgrades.{#if compatibility.data?.retention} We also keep compact audio fingerprints to support compatible copies; these contain no playable audio.{/if}</p>
+				<h2>{t('make.get.sent.title')}</h2>
+				<p>{t('make.get.sent.1')}</p>
+				<p>{t('make.get.sent.2')}</p>
+				<p>{t('make.get.sent.3')}</p>
+				<p>{t('make.get.sent.4')}{#if compatibility.data?.retention} {t('make.get.sent.5')}{/if}</p>
 			</div>
+			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION}>Make the learnsub <span class="arr">→</span></button>
-				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>Choose another file</button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION}>{t('make.get.make')} <span class="arr">→</span></button>
+				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 			</div>
 		</span>
 	</form>

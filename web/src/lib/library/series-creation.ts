@@ -1,4 +1,5 @@
 /** The series is already chosen; filenames supply numbering, never a replacement identity. */
+import { t } from '../i18n/index.svelte';
 import { SPOKEN, isSpoken, languageList, normalizeLanguage } from '../languages';
 export interface SeriesForCreation {
  seasons: { seasonNumber: number; episodes: { entries: { minutes: number }[] }[] }[];
@@ -27,13 +28,13 @@ export function prepareSeriesFile(series: SeriesForCreation, file: FileEvidence)
  const seasonNumber = parsed.seasonNumber ?? (regular.length === 1 ? regular[0] : undefined);
  const warnings: string[] = [];
  let blocking: string | undefined;
- if (!file.durationSeconds || !Number.isFinite(file.durationSeconds) || file.durationSeconds <= 0) blocking = 'This file does not contain readable video. Choose another file.';
- else if (!file.audio.some(t => Number.isFinite(t.seconds) && t.seconds > 0)) blocking = 'This browser cannot read an audio track in this file. Choose another file.';
+ if (!file.durationSeconds || !Number.isFinite(file.durationSeconds) || file.durationSeconds <= 0) blocking = t('site.series.noVideo');
+ else if (!file.audio.some(t => Number.isFinite(t.seconds) && t.seconds > 0)) blocking = t('site.series.noAudio');
  else {
   const referenceSeasons = series.seasons.filter(s => seasonNumber === 0 ? s.seasonNumber === 0 : seasonNumber === undefined ? s.seasonNumber > 0 : s.seasonNumber === seasonNumber);
   const runtimes = referenceSeasons.flatMap(s => s.episodes.flatMap(e => e.entries.map(e => e.minutes * 60))).filter(n => Number.isFinite(n) && n > 0);
-  if (runtimes.length && !runtimes.some(n => Math.abs(n - file.durationSeconds!) <= Math.max(300, n * .25))) warnings.push('The video runtime differs substantially from the available episodes in this season. Check that this is the intended episode.');
-  if (!file.audio.some(t => isSpoken(normalizeLanguage(t.language)))) warnings.push(`No audio track says it is in ${languageList(SPOKEN, 'disjunction')}. Check the spoken language and audio selection.`);
+  if (runtimes.length && !runtimes.some(n => Math.abs(n - file.durationSeconds!) <= Math.max(300, n * .25))) warnings.push(t('site.series.runtime'));
+  if (!file.audio.some(t => isSpoken(normalizeLanguage(t.language)))) warnings.push(t('site.series.language', { languages: languageList(SPOKEN, 'disjunction') }));
  }
  return { seasonNumber, episodeNumber: parsed.episodeNumber, warnings, blocking };
 }

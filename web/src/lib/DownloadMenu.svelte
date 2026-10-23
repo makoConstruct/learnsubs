@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import Readings from './Readings.svelte';
+	import { t } from './i18n/index.svelte.ts';
 
 	let { subtitles, backup, readingsLang = '', hasReadings, exportOptions }: {
 		subtitles?: () => void; backup?: () => void;
@@ -23,16 +24,16 @@
 	onkeydown={(e) => { if (open && e.key === 'Escape') { open = false; root.querySelector('summary')?.focus(); } }} />
 
 <details class="downloads" bind:open bind:this={root}>
-	<summary class="btn alt">Download <span aria-hidden="true">▾</span></summary>
+	<summary class="btn alt">{t('site.download')} <span aria-hidden="true">▾</span></summary>
 	<div class="choices" bind:this={choices} style:left="{left}px">
 		<div class="ass-export">
 			{@render exportOptions?.()}
 			{#if readingsLang}
-				<div class="readings"><span class="dim small">Include in .ass:</span> <Readings lang={readingsLang} has={hasReadings} /></div>
+				<div class="readings"><span class="dim small">{t('site.downloadAss')}</span> <Readings lang={readingsLang} has={hasReadings} /></div>
 			{/if}
-			<button type="button" class="linkbtn" disabled={!subtitles} onclick={() => { subtitles?.(); open = false; }}>Subtitles for VLC/mpv (.ass)</button>
+			<button type="button" class="linkbtn" disabled={!subtitles} onclick={() => { subtitles?.(); open = false; }}>{t('site.downloadSubs')}</button>
 		</div>
-		<button type="button" class="linkbtn" disabled={!backup} onclick={() => { backup?.(); open = false; }}>Backup for Learnsubs (.json)</button>
+		<button type="button" class="linkbtn" disabled={!backup} onclick={() => { backup?.(); open = false; }}>{t('site.downloadBackup')}</button>
 	</div>
 </details>
 

@@ -1,4 +1,5 @@
-import { ConvexError, v } from 'convex/values';
+import { v } from 'convex/values';
+import { userError } from './errors';
 import { internalMutation, query, type MutationCtx, type DatabaseReader } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { displayTitles, manualMetadata, normalizedTitle, searchableTitle, titleSearchTexts, portableMedia, preserveRomanizationChoices, type IdentityDraft } from '../src/lib/library/metadata';
@@ -12,7 +13,7 @@ export function identityTitle(work: Doc<'works'>, parent?: Doc<'works'> | null):
 	return work.metadata ? displayTitles(work.metadata).title : work.title;
 }
 function number(value: number | undefined, label: string, minimum: number): number {
-	if (value === undefined || !Number.isSafeInteger(value) || value < minimum || value > 2_147_483_647) throw new ConvexError(`Enter a valid ${label} number.`);
+	if (value === undefined || !Number.isSafeInteger(value) || value < minimum || value > 2_147_483_647) throw label === 'season' ? userError('site.badSeason') : userError('site.badEpisode');
 	return value;
 }
 /** Library identities whose titles contain `title`. Only works with learnsubs are offered (not, say, one an abandoned
@@ -42,20 +43,20 @@ export const suggest = query({ args: { title: v.string(), kind }, handler: async
 /** Resolve only an explicit choice. Called in the job/admin transaction, never during lookup. */
 export async function resolveIdentity(ctx: MutationCtx, a: IdentityDraft, enrichExisting = false) {
 	let title = clean(a.title);
-	if (!title || title.length > 200) throw new ConvexError('Enter a title of 1–200 characters.');
+	if (!title || title.length > 200) throw userError('site.titleLength');
 	let seasonNumber: number | undefined, episodeNumber: number | undefined;
 	if (a.kind === 'series') { seasonNumber = number(a.seasonNumber, 'season', 0); episodeNumber = number(a.episodeNumber, 'episode', 1); }
-	else if (a.seasonNumber !== undefined || a.episodeNumber !== undefined) throw new ConvexError('Standalone videos do not have season or episode numbers.');
+	else if (a.seasonNumber !== undefined || a.episodeNumber !== undefined) throw userError('site.standaloneNumbers');
 	let root = a.existingId ? await ctx.db.get(a.existingId) : null;
-	if (a.existingId && (!root || root.kind !== a.kind)) throw new ConvexError('Choose an existing identity of the same type.');
+	if (a.existingId && (!root || root.kind !== a.kind)) throw userError('site.sameType');
 	if (a.qid) {
-		if (!/^Q[1-9]\d*$/.test(a.qid) || a.unverified) throw new ConvexError('Invalid provider selection.');
+		if (!/^Q[1-9]\d*$/.test(a.qid) || a.unverified) throw userError('site.badProvider');
 		const provider = await ctx.db.query('metadataEntities').withIndex('by_qid', q => q.eq('qid', a.qid!)).unique();
-		if (!provider || provider.data.kind !== a.kind) throw new ConvexError('Look up and select a verified video first.');
+		if (!provider || provider.data.kind !== a.kind) throw userError('site.lookupFirst');
 		const matches = await ctx.db.query('works').withIndex('by_wikidata', q => q.eq('wikidataId', a.qid)).collect();
-		if (matches.length > 1) throw new ConvexError('Duplicate provider identities require administrator review.');
-		if (root && root.wikidataId !== a.qid && !enrichExisting) throw new ConvexError('Changing an existing provider identity requires administrator review.');
-		if (root && matches[0] && matches[0]._id !== root._id) throw new ConvexError('This Wikidata identity already exists. Link this entry to it instead of merging works.');
+		if (matches.length > 1) throw userError('site.duplicateProvider');
+		if (root && root.wikidataId !== a.qid && !enrichExisting) throw userError('site.changeProvider');
+		if (root && matches[0] && matches[0]._id !== root._id) throw userError('site.providerExists');
 		root ??= matches[0] ?? null;
 		const metadata = preserveRomanizationChoices(provider.data, root?.metadata);
 		title = displayTitles(metadata).title;
@@ -65,15 +66,15 @@ export async function resolveIdentity(ctx: MutationCtx, a: IdentityDraft, enrich
 			if (enrichExisting) await ctx.db.patch(root._id, fields);
 		} else { const id = await ctx.db.insert('works', fields); root = (await ctx.db.get(id))!; }
 	} else {
-		if (!root && !a.unverified) throw new ConvexError('Choose a match or explicitly create unverified.');
-		if (root && normalizedTitle(root.title) !== normalizedTitle(title)) throw new ConvexError('Choose an existing title that matches the form.');
+		if (!root && !a.unverified) throw userError('site.chooseMatch');
+		if (root && normalizedTitle(root.title) !== normalizedTitle(title)) throw userError('site.titleMismatch');
 		if (!root) { const id = await ctx.db.insert('works', { kind: a.kind, title, search: title, updatedAt: Date.now() }); root = (await ctx.db.get(id))!; }
 	}
 	const rootId = root!._id, rootTitle = enrichExisting ? title : root!.title;
 	if (a.kind !== 'series') return { workId: rootId, title: rootTitle };
 	const display = episodeTitle(rootTitle, seasonNumber, episodeNumber);
 	const episodes = (await ctx.db.query('works').withIndex('by_series', q => q.eq('seriesId', rootId)).collect()).filter(w => w.kind === 'episode' && w.seasonNumber === seasonNumber && w.episodeNumber === episodeNumber);
-	if (episodes.length > 1) throw new ConvexError('This episode has duplicate library identities. Ask the archive administrator to correct it.');
+	if (episodes.length > 1) throw userError('site.duplicateEpisode');
 	if (episodes[0]) return { workId: episodes[0]._id, title: display };
 	const workId = await ctx.db.insert('works', { kind: 'episode', title: display, seriesId: rootId, seasonNumber, episodeNumber, search: display, updatedAt: Date.now() });
 	return { workId, title: display };

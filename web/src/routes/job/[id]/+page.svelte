@@ -12,13 +12,15 @@
 	import { DEFAULT_THEME } from '#lib/render/learnsub.ts';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
 	import { hasTexts, withTexts, type Timings } from '#lib/render/timings.ts';
-	import { CURRENT_VERSION, defaultTranslation, translationLabel, upgradeTimings } from '#lib/learnsub/versions.ts';
+	import { CURRENT_VERSION, defaultTranslation, upgradeTimings } from '#lib/learnsub/versions.ts';
 	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { loadLearnsub } from '#lib/sealed.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { parseSubtitles } from '#lib/subs/parse.ts';
 	import { entryNo } from '#lib/format.ts';
+	import { t } from '#lib/i18n/index.svelte.ts';
+	import { errorText } from '#lib/errors.ts';
 	import { picked, readings } from '#lib/picked.svelte.ts';
 	import { baseName, openVideo, recallKey, recallSubs, recallVideo, rememberKey, saveAs, VIDEO_TYPES, type KeptSubs } from '#lib/saveas.ts';
 
@@ -56,7 +58,7 @@
 	});
 	let saveError = $state('');
 	const save = (url: string, name: string) =>
-		saveAs(url, name, video).then(() => (saveError = ''), (e) => (saveError = `Couldn't save ${name}: ${(e as Error).message}`));
+		saveAs(url, name, video).then(() => (saveError = ''), (e) => (saveError = t('make.job.saveError', { name, reason: (e as Error).message })));
 
 	// The learnsub itself, made here as soon as the job is done. Its entry is sealed with the video's key, which this
 	// browser kept when the job started, or which is made again from the video. Jobs from before sealing whose text
@@ -89,18 +91,18 @@
 				if (entryId) {
 					const url = await client.query(api.entries.timingsUrl, { id: entryId, version: CURRENT_VERSION })
 						?? await client.query(api.entries.timingsUrl, { id: entryId, version: 1 });
-					if (!url) throw new Error('this entry has no timings');
+					if (!url) throw new Error(t('make.job.noEntryTimings'));
 					timings = await loadLearnsub(url, key, { generated: entry.data?.generated, audioTrack: j?.audioTrack });
 					return;
 				}
 				const urls = await client.query(api.jobs.outputUrls, { jobId, fp: fp! });
-				if (!urls?.timings) throw new Error('this job has no timings');
-				const t = upgradeTimings(await (await fetch(urls.timings)).json(), { generated: j?.generated, audioTrack: j?.audioTrack });
+				if (!urls?.timings) throw new Error(t('make.job.noJobTimings'));
+				const upgraded = upgradeTimings(await (await fetch(urls.timings)).json(), { generated: j?.generated, audioTrack: j?.audioTrack });
 				if (urls.src_srt)
 					transcript = [{ name: 'transcript.srt', cues: parseSubtitles(await (await fetch(urls.src_srt)).text(), 'transcript.srt') }];
-				timings = t;
+				timings = upgraded;
 			} catch (err) {
-				loadError = `Couldn't load the learnsub: ${(err as Error).message}`;
+				loadError = t('make.job.loadError', { reason: errorText(err) });
 			}
 		})();
 	});
@@ -140,13 +142,13 @@
 		reading = true;
 		try {
 			const print = await fingerprint(f);
-			if (!(await client.query(api.jobs.isFile, { jobId, fp: print }))) throw new Error('it isn’t the file this job was made from');
+			if (!(await client.query(api.jobs.isFile, { jobId, fp: print }))) throw new Error(t('make.job.notThisFile'));
 			fp = print;
 			key = await fileKey(f);
 			rememberKey(`job:${jobId}`, key);
 			if (!sealed) subs = [...subs, ...(await videoSubs(f))];
 		} catch (err) {
-			loadError = `Couldn't use ${f.name}: ${(err as Error).message}`;
+			loadError = t('make.job.useError', { name: f.name, reason: errorText(err) });
 		} finally {
 			reading = false;
 		}
@@ -170,55 +172,55 @@
 	const stamp = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 </script>
 
-<svelte:head><title>Job · The learnsubs Archive</title></svelte:head>
+<svelte:head><title>{t('make.job.title')}</title></svelte:head>
 
 {#if job.isLoading}
-	<div class="mast measure"><p class="dim">Loading…</p></div>
+	<div class="mast measure"><p class="dim">{t('make.job.loading')}</p></div>
 {:else if !j}
-	<div class="mast measure"><h1>No such job</h1></div>
+	<div class="mast measure"><h1>{t('make.job.none')}</h1></div>
 {:else}
 	<div class="mast measure">
-		<div class="kicker">Job · {j.fileName}</div>
+		<div class="kicker">{t('make.job.kicker', { file: j.fileName })}</div>
 		<h1>
-			{#if j.baseEntry && j.target}{#if j.status === 'done'}The {languageName(j.target)} gloss is ready{:else if j.status === 'failed'}The job failed{:else}Adding a {languageName(j.target)} gloss{/if}
-			{:else if j.status === 'done'}Your learnsub is ready{:else if j.status === 'failed'}The job failed{:else}Making your learnsub{/if}
+			{#if j.baseEntry && j.target}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target) })}{/if}
+			{:else if j.status === 'done'}{t('make.job.ready')}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.making')}{/if}
 		</h1>
 		<p class="intro">
-			{#if j.status === 'done' && entry.data && j.baseEntry}Added to entry {entryNo(entry.data.no)}, for everyone with this edition.
-			{:else if j.status === 'done' && entry.data}Added to the archive as entry {entryNo(entry.data.no)}. The next person with this edition can watch it right away.
-			{:else if j.status === 'done'}This was made before transcripts were kept in the archive. Open the video it was made from to watch it or download it.
+			{#if j.status === 'done' && entry.data && j.baseEntry}{t('make.job.addedGloss', { no: entryNo(entry.data.no) })}
+			{:else if j.status === 'done' && entry.data}{t('make.job.added', { no: entryNo(entry.data.no) })}
+			{:else if j.status === 'done'}{t('make.job.old')}
 			{:else if j.status === 'failed'}{j.error}
-			{:else if j.baseEntry}Each spoken line is being glossed, then every word pair is checked. You can close this page and come back.
-			{:else}Every spoken word is being timed against the audio, then every word pair is checked. You can close this page and come back.{/if}
+			{:else if j.baseEntry}{t('make.job.progressGloss')}
+			{:else}{t('make.job.progress')}{/if}
 		</p>
 	</div>
 
 	{#if j.status === 'done'}
 		<div class="actions">
-			<a class="btn" href={entry.data ? `/watch?entry=${entry.data.no}` : `/watch?job=${jobId}`}>Watch it <span class="arr">→</span></a>
+			<a class="btn" href={entry.data ? `/watch?entry=${entry.data.no}` : `/watch?job=${jobId}`}>{t('make.job.watch')} <span class="arr">→</span></a>
 			<DownloadMenu subtitles={ready ? saveLearnsub : undefined} backup={timings ? saveTimings : undefined}
 				readingsLang={readingAids ? timings!.lang : ''} {hasReadings}>
 				{#snippet exportOptions()}
 					{#if timings && timings.translations.length > 1}
-						<label>Translation <select bind:value={selection}>{#each timings.translations as t, i (i)}<option value={i}>{translationLabel(t)}</option>{/each}</select></label>
+						<label>{t('make.job.translation')} <select bind:value={selection}>{#each timings.translations as x, i (i)}<option value={i}>{t('translation.label', { language: languageName(x.language), kind: x.kind })}</option>{/each}</select></label>
 					{/if}
 				{/snippet}
 			</DownloadMenu>
 		</div>
 		{#if reading}
-			<p class="status measure"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> Reading the subtitles in your video…</p>
+			<p class="status measure"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('make.job.readingSubs')}</p>
 		{:else if needKey}
 			<section class="measure" style="margin-top:20px">
 				<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs) => addVideo(fs[0])}>
-					<b>Choose the video</b>
-					<span>{j.fileName}: the learnsub is locked with a key only this file gives</span>
+					<b>{t('make.job.chooseVideo')}</b>
+					<span>{t('make.job.locked', { file: j.fileName })}</span>
 				</DropZone>
 			</section>
 		{:else if timings && (!ready || missingTexts)}
 			<section class="measure" style="margin-top:20px">
 				<DropZone accept="video/*,.mkv,.mp4,.webm,.srt,.ass,.ssa,.vtt" multiple onfiles={chooseFiles}>
-					<b>Choose the video, or its subtitle files</b>
-					<span>{j.fileName}{transcript.length ? ', or its translation subtitles' : ', or its subtitles in both languages'}</span>
+					<b>{t('make.job.chooseVideoOrSubs')}</b>
+					<span>{transcript.length ? t('make.job.orTranslationSubs', { file: j.fileName }) : t('make.job.orBothSubs', { file: j.fileName })}</span>
 				</DropZone>
 			</section>
 		{/if}
@@ -226,22 +228,22 @@
 	{/if}
 
 	<dl class="facts section" style="margin-bottom:36px">
-		<dt>Elapsed</dt><dd>{j.startedAt ? elapsed(j.startedAt, j.finishedAt ?? now) : '–'}</dd>
-		<dt>Status</dt><dd>{j.status}</dd>
+		<dt>{t('make.job.elapsed')}</dt><dd>{j.startedAt ? elapsed(j.startedAt, j.finishedAt ?? now) : '–'}</dd>
+		<dt>{t('make.job.status')}</dt><dd>{t(`make.job.status.${j.status}`)}</dd>
 	</dl>
 	<div class="row">
 		<div>
 			<h3>
-				Stages
+				{t('make.job.stages')}
 				{#if j.status === 'queued' || j.status === 'running'}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}
 			</h3>
 			<Stages stages={j.stages} />
 		</div>
 		<div class="aside">
-			<h3>Log</h3>
+			<h3>{t('make.job.log')}</h3>
 			<div class="log">
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable output needs keyboard focus.) -->
-			<div class="cli" bind:this={logElement} tabindex="0" role="region" aria-label="Creation log">
+			<div class="cli" bind:this={logElement} tabindex="0" role="region" aria-label={t('make.job.logLabel')}>
 				{#each log.data ?? [] as l (l._id)}
 					<div class="ln {l.kind}"><span class="t">{stamp(l.t)}</span><span class="x" dir="auto">{l.text}</span></div>
 				{/each}

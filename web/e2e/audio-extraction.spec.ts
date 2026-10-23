@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 test.use({ channel: process.env.LEARNSUBS_TEST_BROWSER });
 let directory: string, fixture: string, server: ViteDevServer, base: string;
@@ -22,7 +23,8 @@ test.beforeAll(async () => {
 		sparse.push(path);
 	}
 	writeFileSync(join(directory, 'tsconfig.json'), '{}');
-	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: join(directory, 'tsconfig.json'),
+	server = await createServer({ configFile: false, root: resolve('.'), plugins: [svelte({ configFile: false })], // i18n uses runes (index.svelte.ts)
+		 tsconfig: join(directory, 'tsconfig.json'),
 		cacheDir: join(directory, 'vite'), server: { host: '127.0.0.1', port: 0, hmr: false, ws: false } });
 	await server.listen(); base = server.resolvedUrls!.local[0];
 });

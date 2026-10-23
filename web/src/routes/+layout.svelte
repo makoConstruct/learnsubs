@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../app.css';
+	import { untrack } from 'svelte';
 	import { setupConvex } from 'convex-svelte';
 	import { PUBLIC_CONVEX_URL } from '$app/env/public';
 	import { page } from '$app/state';
@@ -9,7 +10,8 @@
 
 	let { children }: LayoutProps = $props();
 	setupConvex(PUBLIC_CONVEX_URL);
-	$effect(() => { void loadLocale(nativeLanguage.code); });
+	// Only the viewer's language is tracked: loading reads and writes the catalogue.
+	$effect(() => { const code = nativeLanguage.code; untrack(() => void loadLocale(code)); });
 
 	// Header: tall logotype at the top of the page, compact once scrolled. The spacer keeps the tall height
 	// (measured only when settled and tall), so compacting never shifts the page.

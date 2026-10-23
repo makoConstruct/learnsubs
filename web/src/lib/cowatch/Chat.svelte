@@ -5,6 +5,8 @@
 	import Disc from './Disc.svelte';
 	import type { PeerRow, Session } from './session.svelte';
 	import { peerStatus } from './peer-status';
+	import { t, tAround } from '../i18n/index.svelte';
+	import { errorText } from '../errors';
 
 	// While scrolled to the bottom the log cycles (cycle.ts): new messages are written from the top down over the
 	// oldest, so nothing on screen moves. Scrolling up, when there's anything above to see, turns it into an ordinary
@@ -97,13 +99,13 @@
 
 	function send(e: SubmitEvent) {
 		e.preventDefault();
-		const t = text;
-		if (!t.trim()) return;
+		const body = text;
+		if (!body.trim()) return;
 		text = '';
-		session.say(t).catch((err) => { text ||= t; session.notice = (err as Error & { data?: string }).data ?? (err as Error).message; });
+		session.say(body).catch((err) => { text ||= body; session.notice = errorText(err); });
 	}
-	const filmTime = (t: number) => {
-		const s = Math.floor(t), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+	const filmTime = (at: number) => {
+		const s = Math.floor(at), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
 		return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
 	};
 
@@ -115,7 +117,7 @@
 		if (cycling) tick().then(restart); // names change heights: lay out afresh
 	}
 	const nameOf = (id: string | undefined) => peers.find((p) => p._id === id)?.name;
-	const via = (p: PeerRow) => (p.parent ? `gets the film from ${nameOf(p.parent)}` : undefined);
+	const via = (p: PeerRow) => (p.parent ? t('cowatch.chat.via', { name: nameOf(p.parent) ?? '' }) : undefined);
 
 	// Whoever acts on the room (plays, pauses, seeks, puts a film on, grants control) has their disc bump, wherever it
 	// appears here, so everyone sees who did it: out to 1.2x over 100ms, back over 700ms. Actions from before we arrived don't.
@@ -133,6 +135,7 @@
 	// Controllers are told once, by the first person here who can't control playback, what the icon does.
 	let hintDismissed = $state(kept('cowatch-control-hint') === 'dismissed');
 	const hintFor = $derived(session.canControl && !hintDismissed ? peers.find((p) => !p.control)?._id : undefined);
+	const [hintBefore, hintAfter] = $derived(tAround('cowatch.chat.hint', 'icon'));
 	function dismissHint() {
 		hintDismissed = true;
 		keep('cowatch-control-hint', 'dismissed');
@@ -147,49 +150,49 @@
 	<button class="who" type="button" data-peer={peer} aria-label={name} aria-pressed={named.has(peer)} onclick={() => reveal(peer)}><Disc {hue} {angle} /></button>{#if named.has(peer)}<b>{name}</b>{/if}
 {/snippet}
 
-<section class="chat" class:overlay aria-label="Chat" bind:this={section}>
+<section class="chat" class:overlay aria-label={t('cowatch.chat.label')} bind:this={section}>
 	<button class="people" type="button" aria-expanded={showPeople} onclick={() => (showPeople = !showPeople)}>
-		{peers.length} here <span aria-hidden="true">{showPeople ? '▴' : '▾'}</span>
+		{t('cowatch.chat.here', { count: peers.length })} <span aria-hidden="true">{showPeople ? '▴' : '▾'}</span>
 	</button>
 	{#if showPeople}
-		<ul class="roster" aria-label="Who’s here">
+		<ul class="roster" aria-label={t('cowatch.chat.roster')}>
 			{#each peers as p (p._id)}
 				<li class:behind={p.lag >= 3 && !p.joining} data-seed={p.film === session.film?.id && p.seed ? 'true' : undefined}>
-					{@render who(p._id, p.name, p.hue, p.angle)}{#if p._id === session.me}<span class="t">you</span>{/if}
+					{@render who(p._id, p.name, p.hue, p.angle)}{#if p._id === session.me}<span class="t">{t('cowatch.chat.you')}</span>{/if}
 					<span class="where" title={via(p)}>{peerStatus(p, session.film)}</span>
 					<button class="ctl" type="button" aria-pressed={p.control} disabled={!session.canControl || p._id === session.me}
-						aria-label={p.control ? `${p.name} can control playback` : `${p.name} can’t control playback`}
-						title={session.canControl && p._id !== session.me ? (p.control ? 'Can control playback: click to take it away' : 'Can’t control playback: click to give permission') : p.control ? 'Can control playback' : 'Can’t control playback'}
+						aria-label={p.control ? t('cowatch.chat.canAria', { name: p.name }) : t('cowatch.chat.cannotAria', { name: p.name })}
+						title={session.canControl && p._id !== session.me ? (p.control ? t('cowatch.chat.canTake') : t('cowatch.chat.cannotGive')) : p.control ? t('cowatch.chat.can') : t('cowatch.chat.cannot')}
 						onclick={() => toggleControl(p)}>
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 18 12 8 18.5Z" /></svg>
 					</button>
 				</li>
 				{#if hintFor === p._id}
 					<li class="hint" role="note">
-						<span>This person can’t control playback. Click the <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 18 12 8 18.5Z" /></svg> next to them to give permission.</span>
-						<button type="button" aria-label="Dismiss" onclick={dismissHint}>×</button>
+						<span>{hintBefore}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 18 12 8 18.5Z" /></svg>{hintAfter}</span>
+						<button type="button" aria-label={t('cowatch.chat.dismiss')} onclick={dismissHint}>×</button>
 					</li>
 				{/if}
 			{/each}
 		</ul>
 	{/if}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions: scrollable with the keyboard -->
-	<div class="chatlog" class:cycling bind:this={log} bind:clientHeight={height} role="log" aria-label="Messages" tabindex="0"
+	<div class="chatlog" class:cycling bind:this={log} bind:clientHeight={height} role="log" aria-label={t('cowatch.chat.messages')} tabindex="0"
 		{onwheel} {onscroll} {onkeydown} ontouchstart={(e) => (touchY = e.touches[0].clientY)} {ontouchmove}>
 		{#each msgs as m (m._id)}
 			<p class="msg" data-id={m._id} style:top={cycling ? `${pos.get(m._id) ?? 0}px` : undefined} class:off={cycling && !pos.has(m._id)}>
-				{#if m.t !== undefined}<span class="t" class:other={m.film !== session.film?.id} title={m.film !== session.film?.id ? 'during an earlier film' : 'where in the film they were'}>{filmTime(m.t)}</span>{/if}
+				{#if m.t !== undefined}<span class="t" class:other={m.film !== session.film?.id} title={m.film !== session.film?.id ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.t)}</span>{/if}
 				{@render who(m.peer, m.name, m.hue, m.angle)} {m.text}
 			</p>
 		{/each}
 		{#if cycling && cycle.placed.length && cycle.cursor < height}
 			<i class="cursor" style:top="{cycle.cursor}px" aria-hidden="true"></i>
 		{/if}
-		{#if !msgs.length}<p class="empty">No messages yet.</p>{/if}
+		{#if !msgs.length}<p class="empty">{t('cowatch.chat.empty')}</p>{/if}
 	</div>
 	{#if session.notice}<p class="notice" role="status">{session.notice}</p>{/if}
 	<form onsubmit={send}>
-		<input bind:value={text} maxlength="500" placeholder="Say something" aria-label="Message" autocomplete="off"
+		<input bind:value={text} maxlength="500" placeholder={t('cowatch.chat.placeholder')} aria-label={t('cowatch.chat.message')} autocomplete="off"
 			onkeydown={(e) => e.key === 'Escape' && (e.currentTarget as HTMLElement).blur()} />
 	</form>
 </section>

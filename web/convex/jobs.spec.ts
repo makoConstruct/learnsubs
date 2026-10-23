@@ -27,7 +27,7 @@ const entryInput = {
 	...entryMeta, no: 1, title: jobInput.title, lang: jobInput.lang, minutes: jobInput.minutes,
 	timingsKey: 'learnsubs/test.lse', search: 'Test film Test edition'
 };
-const reloadMessage = 'Reload this page and select an audio track before making a learnsub.';
+const reloadMessage = /make\.reloadAudio/;
 
 beforeEach(() => { vi.useFakeTimers(); uploadedObjects.clear(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -255,9 +255,9 @@ describe('versioned generation and independent retained keys',()=>{
  it('requires a v3 job to say which language to gloss in, and sends it with the subtitles\' language',async()=>{
   vi.stubEnv('PIPELINE_FORMAT_VERSION','3');
   const t=convexTest(schema,modules);
-  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3})).rejects.toThrow(/language/);
-  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3,target:'xx'})).rejects.toThrow(/language/);
-  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:2,target:'de'})).rejects.toThrow(/language/);
+  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3})).rejects.toThrow(/make\.reloadLanguage/);
+  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3,target:'xx'})).rejects.toThrow(/make\.reloadLanguage/);
+  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:2,target:'de'})).rejects.toThrow(/make\.reloadLanguage/);
   const jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3,target:'de',trLanguage:'en'});
   await t.run(ctx=>ctx.db.patch(jobId,{status:'queued',inputs:[{role:'audio',key:'audio'},{role:'tr_subs',key:'subs'}]}));
   vi.stubEnv('LIBRARY_KEY_SECRET','c'.repeat(64));vi.stubEnv('PIPELINE_URL','https://pipeline.invalid');vi.stubEnv('PIPELINE_SECRET','fixture');
@@ -290,7 +290,7 @@ describe('versioned generation and independent retained keys',()=>{
    await ctx.db.patch(jobId,{inputs:[{role:'audio',key:'audio'}]});
    await ctx.db.insert('releaseLocks',{version:2,owner:'deployment'});
   });
-  await expect(t.mutation(api.jobs.start,{jobId,key:createInput.key})).rejects.toThrow(/upgraded/);
+  await expect(t.mutation(api.jobs.start,{jobId,key:createInput.key})).rejects.toThrow(/make\.upgrading/);
   expect((await t.query(api.jobs.get,{jobId}))?.status).toBe('uploading');
  });
  it('passes an explicit gloss request while preserving uploaded English',async()=>{
@@ -330,18 +330,18 @@ describe('adding a translation to an entry', () => {
 
 	it('refuses a language it can\'t gloss in, one the entry already has, and an entry that isn\'t current', async () => {
 		const t = convexTest(schema, modules), entryId = await make(t);
-		await expect(ask(t, entryId, 'xx')).rejects.toThrow(/language/);
-		await expect(ask(t, entryId, 'en')).rejects.toThrow(/already has/);
-		await expect(ask(t, await make(t, { formatVersion: 2 }), 'de')).rejects.toThrow(/upgraded/);
-		await expect(ask(t, await make(t, { sealed: false }), 'de')).rejects.toThrow(/upgraded/);
+		await expect(ask(t, entryId, 'xx')).rejects.toThrow(/make\.glossLanguage/);
+		await expect(ask(t, entryId, 'en')).rejects.toThrow(/make\.alreadyHasGloss/);
+		await expect(ask(t, await make(t, { formatVersion: 2 }), 'de')).rejects.toThrow(/make\.needsUpgrade/);
+		await expect(ask(t, await make(t, { sealed: false }), 'de')).rejects.toThrow(/make\.needsUpgrade/);
 	});
 
 	it('refuses a second request for the same language while the first runs, and respects the console lock', async () => {
 		const t = convexTest(schema, modules), entryId = await make(t);
 		await ask(t, entryId);
-		await expect(ask(t, entryId)).rejects.toThrow(/already being added/);
+		await expect(ask(t, entryId)).rejects.toThrow(/make\.glossInProgress/);
 		await t.run((ctx) => ctx.db.insert('settings', { lockAll: true, lockTranscribe: false, notifyOnUse: false, milestoneAt: [] }));
-		await expect(ask(t, entryId, 'fr')).rejects.toThrow(/switched off/);
+		await expect(ask(t, entryId, 'fr')).rejects.toThrow(/make\.off/);
 	});
 
 	it('sends the pipeline the entry\'s file and the language, without protecting the key again', async () => {

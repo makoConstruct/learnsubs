@@ -1,5 +1,5 @@
 /** Messages in a subset of ICU MessageFormat, which the catalogues (messages/*.json) are written and translated in:
- * `{name}` an argument; `{n, number}` a number in the locale's digits; `{n, plural, =0 {…} one {# file} other {…}}`
+ * `{name}` an argument, as given (a number too: track numbers stay 9999); `{n, number}` a number in the locale's digits; `{n, plural, =0 {…} one {# file} other {…}}`
  * the form for the locale's plural rules (`#` is the number); `{x, select, a {…} other {…}}`. `other` is required in
  * plurals and selects. There is no quoting: messages don't contain `{`, `}` or `#` as text. */
 
@@ -88,7 +88,7 @@ function render(nodes: Node[], params: Params, locale: string, count?: number): 
 		if (typeof n === 'string') { out += n; continue; }
 		if (n.arg === '#') { out += count === undefined ? '#' : new Intl.NumberFormat(locale).format(count); continue; }
 		const value = params[n.arg];
-		if (n.type === undefined) out += value === undefined ? `{${n.arg}}` : typeof value === 'number' ? new Intl.NumberFormat(locale).format(value) : value;
+		if (n.type === undefined) out += value === undefined ? `{${n.arg}}` : String(value); // as given: identifiers stay ungrouped
 		else if (n.type === 'number') out += new Intl.NumberFormat(locale).format(Number(value));
 		else if (n.type === 'plural') {
 			const x = Number(value);

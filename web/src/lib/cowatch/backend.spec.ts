@@ -192,7 +192,7 @@ describe('cowatch sessions and their members', () => {
 	it('refuses a second session with a room’s token, which would make the room unfindable', async () => {
 		const { ctx, room } = database([peer('me')]);
 		room.token = 'room-token-1234567890';
-		await expect(create(ctx, { token: room.token, peerSecret: auth.secret, ...look })).rejects.toThrow(/already exists/);
+		await expect(create(ctx, { token: room.token, peerSecret: auth.secret, ...look })).rejects.toThrow(/cowatch\.sessionExists/);
 		await expect(create(ctx, { token: 'another-token-1234567890', peerSecret: auth.secret, ...look })).resolves.toBeDefined();
 	});
 
@@ -211,22 +211,22 @@ describe('cowatch sessions and their members', () => {
 	it('limits how quickly one person can chat', async () => {
 		const { ctx } = database([peer('me')]);
 		await say(ctx, { ...auth, text: 'one' });
-		await expect(say(ctx, { ...auth, text: 'two' })).rejects.toThrow(/too quickly/);
+		await expect(say(ctx, { ...auth, text: 'two' })).rejects.toThrow(/cowatch\.tooQuick/);
 	});
 
 	it('gives relay credentials only to someone with a film on and someone to connect to', async () => {
 		const alone = database([peer('me')]);
-		await expect(relayAccess(alone.ctx, auth)).rejects.toThrow(/nobody/);
+		await expect(relayAccess(alone.ctx, auth)).rejects.toThrow(/cowatch\.nobody/);
 		const pair = database([peer('me'), peer('other')]);
 		await expect(relayAccess(pair.ctx, auth)).resolves.toBeNull();
 		pair.room.film = undefined;
-		await expect(relayAccess(pair.ctx, auth)).rejects.toThrow(/nobody/);
+		await expect(relayAccess(pair.ctx, auth)).rejects.toThrow(/cowatch\.nobody/);
 	});
 
 	it('lets people join until the session is full', async () => {
 		const { ctx } = database([peer('me')]);
 		await expect(join(ctx, { token: 'token', peerSecret: auth.secret, ...look })).resolves.toBeDefined();
 		const full = database(Array.from({ length: 500 }, (_, n) => peer(`p${n}`, undefined, { online: false })));
-		await expect(join(full.ctx, { token: 'token', peerSecret: auth.secret, ...look })).rejects.toThrow(/full/);
+		await expect(join(full.ctx, { token: 'token', peerSecret: auth.secret, ...look })).rejects.toThrow(/cowatch\.sessionFull/);
 	});
 });

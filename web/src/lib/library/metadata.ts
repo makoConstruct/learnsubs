@@ -68,31 +68,32 @@ function isEpisodeRuntime(runtime: RuntimeClaim): boolean {
 }
 export function rankCandidates(candidates: WorkMetadata[], evidence: LookupEvidence) {
 	const ranked = candidates.map(metadata => {
+		// Ids of the catalogue's site.match.* messages (Convex imports this file, so no text here).
 		const reasons: string[] = [], warnings: string[] = [];
 		const names = [...metadata.titles, ...metadata.aliases].map(t => t.text), queries = [evidence.title, ...evidence.alternateTitles ?? []].filter(q => q.trim());
 		const exact = names.some(n => queries.some(q => normalizedTitle(n) === normalizedTitle(q)));
 		const close = !exact && names.some(n => queries.some(q => looseTitle(q) && looseTitle(n) === looseTitle(q)));
 		let corroboration = false, contradiction = false, score = exact ? 10 : close ? 8 : 0;
-		if (exact) reasons.push('Title matches'); else if (close) reasons.push('Title nearly matches');
-		if (evidence.kind && metadata.kind !== 'unknown' && evidence.kind !== metadata.kind || evidence.episodic && metadata.kind === 'movie') { warnings.push('Different media type'); contradiction = true; }
+		if (exact) reasons.push('titleMatch'); else if (close) reasons.push('titleNear');
+		if (evidence.kind && metadata.kind !== 'unknown' && evidence.kind !== metadata.kind || evidence.episodic && metadata.kind === 'movie') { warnings.push('otherType'); contradiction = true; }
 		if (evidence.year && metadata.years.length) {
-			if (metadata.years.includes(evidence.year)) { reasons.push('Year matches'); corroboration = true; score += 4; }
-			else { warnings.push('Different release year'); contradiction = true; }
+			if (metadata.years.includes(evidence.year)) { reasons.push('yearMatch'); corroboration = true; score += 4; }
+			else { warnings.push('otherYear'); contradiction = true; }
 		}
-		if (evidence.episodic && metadata.kind === 'series') { reasons.push('Episode filename matches a series'); corroboration = true; score += 2; }
+		if (evidence.episodic && metadata.kind === 'series') { reasons.push('episodeSeries'); corroboration = true; score += 2; }
 		const runtimes = metadata.runtimes.flatMap(r => r.seconds === undefined ? [] : [r.seconds]);
 		if (evidence.durationSeconds && runtimes.length) {
 			const match = runtimes.some(seconds => Math.abs(seconds - evidence.durationSeconds!) <= Math.max(120, seconds * .05));
 			if (metadata.kind === 'movie') {
-				if (match) { reasons.push('Runtime is close'); corroboration = true; score += 3; }
-				else { warnings.push('Different runtime — possibly another cut'); contradiction = true; }
+				if (match) { reasons.push('runtimeClose'); corroboration = true; score += 3; }
+				else { warnings.push('runtimeOther'); contradiction = true; }
 			} else if (metadata.kind === 'series' && match) {
 				const episodeMatch = metadata.runtimes.some(r => r.seconds && isEpisodeRuntime(r) && Math.abs(r.seconds - evidence.durationSeconds!) <= Math.max(120, r.seconds * .05));
-				reasons.push(episodeMatch ? 'Episode runtime is close' : 'Runtime is close — series duration may cover multiple episodes');
+				reasons.push(episodeMatch ? 'episodeRuntime' : 'seriesRuntimeClose');
 				corroboration ||= episodeMatch; score += 2;
-			} else if (metadata.kind === 'series') reasons.push('Series runtime is supporting information only');
+			} else if (metadata.kind === 'series') reasons.push('seriesRuntimeInfo');
 		}
-		if (metadata.kind === 'unknown') warnings.push('Screen-media type is unverified');
+		if (metadata.kind === 'unknown') warnings.push('typeUnverified');
 		return { metadata, reasons, warnings, exact, close, corroboration, contradiction, score: score - (contradiction ? 20 : 0) };
 	}).sort((a, b) => b.score - a.score || (a.metadata.qid ?? '').localeCompare(b.metadata.qid ?? ''));
 	// The only uncontradicted title match is taken; near matches count only when nothing matches exactly.

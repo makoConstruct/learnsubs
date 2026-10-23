@@ -94,6 +94,6 @@ it('does not register a different timeline, silent evidence, or invalid selected
 	const input = { entryId, fp: 'wrong', size: 90, key: candidateKey, profile, reference };
 	expect((await t.action(api.compatibility.assess, { ...input, profile: { ...profile, video: { start: 0, end: 601 } } })).status).toBe('incompatible');
 	expect((await t.action(api.compatibility.assess, { ...input, reference: { ...reference, windows: reference.windows.map(w => ({ ...w, hashes: Array(220).fill(0) })) } })).status).toBe('unverified');
-	await expect(t.action(api.compatibility.assess, { ...input, profile: { ...profile, audio: { ...profile.audio, language: 'en' } } })).rejects.toThrow('Invalid selected-audio evidence');
+	await expect(t.action(api.compatibility.assess, { ...input, profile: { ...profile, audio: { ...profile.audio, language: 'en' } } })).rejects.toThrow(/cowatch\.compatBadAudio/);
 	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'wrong' })).toBeNull();
 });

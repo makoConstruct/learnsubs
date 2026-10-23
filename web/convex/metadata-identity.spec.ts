@@ -56,7 +56,7 @@ it('enriches reviewed records without changing IDs, exposes aliases/genres and r
 	expect((await t.query(api.library.facets, {})).genres).toEqual([{ id: 'Q130232', labels: [{ language: 'en', text: 'Drama' }] }]);
 	const other = await t.mutation(internal.identity.confirm, { title: 'Another', kind: 'movie' });
 	await t.run(ctx => ctx.db.patch(entryId, { workId: other.workId }));
-	await expect(t.mutation(api.library.applyIdentity, { key: 'admin', entryId, draft, enrich: true })).rejects.toThrow(/already exists/);
+	await expect(t.mutation(api.library.applyIdentity, { key: 'admin', entryId, draft, enrich: true })).rejects.toThrow(/site\.providerExists/);
 	await t.mutation(api.library.applyIdentity, { key: 'admin', entryId, draft, enrich: false });
 	expect((await t.run(ctx => ctx.db.get(entryId)))?.workId).toBe(workId);
 });

@@ -7,6 +7,7 @@ import { resolveIdentity, identitySnapshot, identityTitle } from './identity';
 import { r2 } from './r2';
 import { keyId, wrapKey } from '../src/lib/media/key-envelope';
 import { entryAdded } from './entries';
+import { userError } from './errors';
 import { isTranslationLanguage, languageName } from '../src/lib/languages';
 import { CURRENT_VERSION } from '../src/lib/learnsub/versions';
 import { checkSpend, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
@@ -53,27 +54,27 @@ export const create = mutation({
 	handler: async (ctx, { key, identity, ...a }) => {
 		const formatVersion = a.formatVersion ?? 1;
 		if (formatVersion < ((await getSettings(ctx.db)).minimumClientVersion ?? 1))
-			throw new ConvexError('Reload this page to use the current learnsub format.');
+			throw userError('make.reloadFormat');
 		if (formatVersion > pipelineFormatVersion())
-			throw new ConvexError('The processing pipeline does not support this format yet. Reload this page and try again.');
+			throw userError('make.pipelineBehind');
 		if (a.audioTrack === undefined || !Number.isSafeInteger(a.audioTrack) || a.audioTrack < 0)
-			throw new ConvexError('Reload this page and select an audio track before making a learnsub.');
+			throw userError('make.reloadAudio');
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
 		// The use notification goes by this claim, and the pipeline refuses audio much longer than it (dispatch).
 		if (!Number.isFinite(a.minutes) || a.minutes <= 0 || a.minutes > 360)
-			throw new ConvexError('This video’s length couldn’t be read, or it’s over six hours long: the longest a learnsub can be made for.');
+			throw userError('make.badLength');
 		// Before v3, glosses and translations were English.
 		if (formatVersion >= 3 ? !a.target || !isTranslationLanguage(a.target) : a.target !== undefined)
-			throw new ConvexError('Reload this page and choose your language before making a learnsub.');
-		if (a.trLanguage !== undefined && (formatVersion < 3 || !isTranslationLanguage(a.trLanguage))) throw new ConvexError('Unsupported subtitle language.');
+			throw userError('make.reloadLanguage');
+		if (a.trLanguage !== undefined && (formatVersion < 3 || !isTranslationLanguage(a.trLanguage))) throw userError('make.badSubtitleLanguage');
 		if (identity) {
-			if (a.workId) throw new ConvexError('Supply one identity selection.');
+			if (a.workId) throw userError('make.oneIdentity');
 			const selected = await resolveIdentity(ctx, identity);
 			a.workId = selected.workId; a.title = selected.title;
 		}
 		if (a.workId) {
 			const work = await ctx.db.get(a.workId);
-			if (!work || work.kind === 'series') throw new ConvexError('Choose an existing film or episode.');
+			if (!work || work.kind === 'series') throw userError('make.chooseExisting');
 			const parent = work.seriesId ? await ctx.db.get(work.seriesId) : null;
 			a.title = identityTitle(work, parent); a.year = work.year;
 		}
@@ -93,19 +94,19 @@ export const addTranslation = mutation({
 	args: { entryId: v.id('entries'), fp: v.string(), size: v.number(), key: v.string(), target: v.string() },
 	handler: async (ctx, { entryId, fp, size, key, target }) => {
 		const entry = await ctx.db.get(entryId);
-		if (!entry) throw new ConvexError('This learnsub no longer exists.');
+		if (!entry) throw userError('make.gone');
 		if (!entry.sealed || (entry.formatVersion ?? 1) !== CURRENT_VERSION)
-			throw new ConvexError('This learnsub has to be upgraded before a translation can be added to it.');
-		if (!isTranslationLanguage(target)) throw new ConvexError('Glosses can\u2019t be written in that language.');
+			throw userError('make.needsUpgrade');
+		if (!isTranslationLanguage(target)) throw userError('make.glossLanguage');
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
 		if (entry.translations?.some((t) => t.kind === 'gloss' && t.language === target))
-			throw new ConvexError(`This learnsub already has a ${languageName(target)} gloss.`);
+			throw userError('make.alreadyHasGloss');
 		const active = await ctx.db.query('jobs').withIndex('by_base', (q) => q.eq('baseEntry', entryId)).collect();
 		if (active.some((j) => j.target === target && (j.status === 'queued' || j.status === 'running')))
-			throw new ConvexError(`A ${languageName(target)} gloss is already being added to this learnsub.`);
-		if (await ctx.db.query('releaseLocks').first()) throw new ConvexError('Learnsubs is being upgraded. Please try again shortly.');
+			throw userError('make.glossInProgress');
+		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
 		const settings = await getSettings(ctx.db);
-		if (settings.lockAll) throw new ConvexError('Making learnsubs is switched off for now.');
+		if (settings.lockAll) throw userError('make.off');
 		const jobId = await ctx.db.insert('jobs', {
 			fp, size, fileName: entry.edition, lang: entry.lang, title: entry.title, year: entry.year, minutes: entry.minutes,
 			workId: entry.workId, ...(entry.media ? { media: entry.media } : {}), audioTrack: entry.audioTrack,
@@ -205,13 +206,13 @@ export const start = mutation({
 		const transcribe = !job.inputs.some((i) => i.role === 'src_subs');
 		// Learnsubs since v2 always include a gloss alongside supplied translations.
 		const gloss = glosses(job);
-		if (await ctx.db.query('releaseLocks').first()) throw new ConvexError('Learnsubs is being upgraded. Please try again shortly.');
+		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
 		const settings = await getSettings(ctx.db);
 		if ((job.formatVersion ?? 1) < (settings.minimumClientVersion ?? 1))
-			throw new ConvexError('Reload this page and select your file again to use the current learnsub format.');
-		if (settings.lockAll) throw new ConvexError('Making learnsubs is switched off for now.');
+			throw userError('make.reloadFile');
+		if (settings.lockAll) throw userError('make.off');
 		if (transcribe && settings.lockTranscribe)
-			throw new ConvexError('Transcribing audio is switched off for now. Add subtitles in the spoken language to make this one.');
+			throw userError('make.transcribeOff');
 		if (settings.notifyOnUse)
 			await notify(ctx, {
 				title: `Someone is making a learnsub`,

@@ -318,3 +318,13 @@ test('offers no gloss when the entry has the viewer\'s language', async ({ page 
 	await open(page);
 	await expect(page.getByRole('button', { name: /Add a .* gloss/ })).toHaveCount(0);
 });
+
+test('asks before adding a gloss in the film\'s own language', async ({ page }) => {
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'fr'); (window as unknown as { currentEntry: boolean }).currentEntry = true; });
+	await open(page);
+	await page.getByRole('button', { name: 'Add a French gloss' }).click();
+	await expect(page.getByRole('heading', { name: 'A French gloss of French?' })).toBeVisible();
+	expect(await page.evaluate(() => (window as unknown as { archiveCalls?: { name: string }[] }).archiveCalls?.some((c) => c.name === 'jobs:addTranslation') ?? false)).toBe(false);
+	await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
+});

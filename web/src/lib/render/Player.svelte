@@ -16,9 +16,11 @@
 	import '@videojs/html/ui/hotkey';
 	import type { VideoPlayerElement } from '@videojs/html/video';
 	import { DEFAULT_THEME, type Learnsub, type Theme } from './learnsub';
-	import { defaultTranslation, translationLabel } from '../learnsub/versions';
-	import { readingAids as aidsOf, readingTheme } from '../languages';
+	import { defaultTranslation } from '../learnsub/versions';
+	import { languageName, readingAids as aidsOf, readingTheme } from '../languages';
 	import { learningLanguage, nativeLanguage } from '../native-language.svelte.ts';
+	import { t } from '../i18n/index.svelte';
+	import { errorText } from '../errors';
 
 	import { currentCue, mediaRange, backwardTime, forwardTime, type CueRange } from './playback';
 	import { fullscreenActivity } from './fullscreenActivity';
@@ -142,10 +144,10 @@
 			dispose = stop;
 			if (resume && !sync) {
 				video.currentTime = resume.time;
-				if (!resume.paused) void video.play().catch((e: unknown) => { if (!abort.signal.aborted) error = `Couldn't resume playback: ${e instanceof Error ? e.message : String(e)}`; });
+				if (!resume.paused) void video.play().catch((e: unknown) => { if (!abort.signal.aborted) error = t('watch.player.cantResume', { reason: errorText(e) }); });
 			}
 		})
-			.catch((e: unknown) => { if (!abort.signal.aborted) error = `Couldn't play the selected audio: ${e instanceof Error ? e.message : String(e)}`; });
+			.catch((e: unknown) => { if (!abort.signal.aborted) error = t('watch.player.cantPlayAudio', { reason: errorText(e) }); });
 		return () => {
 			resumeAudio = { source, time: video.currentTime, paused: video.paused };
 			abort.abort(); dispose?.();
@@ -243,7 +245,7 @@
 	}
 	async function seek(target: number) {
 		try { await player.store.seek(target); }
-		catch (e) { error = `Couldn't seek: ${(e as Error).message}`; }
+		catch (e) { error = t('watch.player.cantSeek', { reason: errorText(e) }); }
 	}
 	async function restartLoop() {
 		if (!loopRange || loopSeeking) return;
@@ -252,7 +254,7 @@
 		try {
 			await player.store.seek(loopRange.start);
 			if (resume && loop) await player.store.play();
-		} catch (e) { loop = null; error = `Couldn't repeat the subtitle: ${(e as Error).message}`; }
+		} catch (e) { loop = null; error = t('watch.player.cantRepeat', { reason: errorText(e) }); }
 		finally { loopSeeking = false; }
 	}
 	function onSeeking() {
@@ -265,7 +267,7 @@
 		const frame = currentCue(frames, video.currentTime + safeOffset);
 		if (frame && mediaRange(frame, safeOffset, duration)) {
 			loop = frame;
-			void player.store.play().catch((e: unknown) => { error = `Couldn't play: ${(e as Error).message}`; });
+			void player.store.play().catch((e: unknown) => { error = t('watch.player.cantPlayNow', { reason: errorText(e) }); });
 		}
 	}
 	function back() {
@@ -325,19 +327,19 @@
 	function saveSubs() {
 		const u = URL.createObjectURL(new Blob([toAss(blocks, th, lang, safeOffset, trLang)], { type: 'text/x-ssa' }));
 		saveAs(u, `${baseName(name)}.ass`, handle)
-			.then(() => (saveError = ''), (e) => (saveError = `Couldn't save the subtitles: ${(e as Error).message}`))
+			.then(() => (saveError = ''), (e) => (saveError = t('watch.player.cantSaveSubs', { reason: errorText(e) })))
 			.finally(() => URL.revokeObjectURL(u));
 	}
 </script>
 
 <video-player bind:this={player} class:theater>
-	<media-container bind:this={box} class="learn-player" class:expanded class:controls-hidden={fullscreenActive && !subtitleMenuOpen && !fullscreenUi.visible} class:cursor-hidden={fullscreenActive && !subtitleMenuOpen && fullscreenUi.cursorHidden} role="group" aria-label="Video player" style="--ar:{ar}">
+	<media-container bind:this={box} class="learn-player" class:expanded class:controls-hidden={fullscreenActive && !subtitleMenuOpen && !fullscreenUi.visible} class:cursor-hidden={fullscreenActive && !subtitleMenuOpen && fullscreenUi.cursorHidden} role="group" aria-label={t('watch.player.label')} style="--ar:{ar}">
 		<div class="stage" class:with-side={side && chatOn} class:side-over={chatOverlay}>
 		<div class="viewport">
 			<div class="picture">
 				<!-- svelte-ignore a11y_media_has_caption: the animated captions are the overlay -->
 				<video bind:this={video} src={selectedAudio == null ? url : undefined} playsinline preload="auto" onloadedmetadata={onLoaded} ondurationchange={onLoaded}
-					onerror={() => { if (selectedAudio == null) error = `This browser can't play ${name}. Try an MP4 with H.264 video and AAC audio.`; }}
+					onerror={() => { if (selectedAudio == null) error = t('watch.player.cantPlay', { name }); }}
 					ontimeupdate={updateTime} onseeking={onSeeking} onended={() => loopRange && restartLoop()}></video>
 				{#if plain}
 					<div class="plain-subtitles">{#if subtitlesVisible}{#each subtitleTrack?.cues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) ?? [] as cue}<div dir="auto">{cue.text}</div>{/each}{/if}</div>
@@ -351,13 +353,13 @@
 		{#if side && chatOn}
 			<div class="side" class:over={chatOverlay} style:--chat-w="{chatWidth}px">
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions: a splitter, moved with the arrow keys -->
-				<div class="grip" role="separator" aria-orientation="vertical" aria-label="Chat width" aria-valuenow={chatWidth} tabindex="0" onpointerdown={dragChat} onkeydown={chatKey}></div>
+				<div class="grip" role="separator" aria-orientation="vertical" aria-label={t('watch.player.chatWidth')} aria-valuenow={chatWidth} tabindex="0" onpointerdown={dragChat} onkeydown={chatKey}></div>
 				{@render side(chatOverlay)}
 			</div>
 		{/if}
 		</div>
 		<div class="controls" bind:this={controls}>
-			<media-time-slider aria-label="Seek" class="seek-slider" inert={locked}>
+			<media-time-slider aria-label={t('watch.player.seek')} class="seek-slider" inert={locked}>
 				<media-slider-track>
 					<media-slider-buffer></media-slider-buffer><media-slider-fill></media-slider-fill>
 					{#if loopRange && duration}
@@ -367,58 +369,58 @@
 				<media-slider-thumb></media-slider-thumb>
 			</media-time-slider>
 			<div class="control-row">
-				<media-play-button class="icon-button play" inert={locked} title={paused ? 'Play (Space)' : 'Pause (Space)'}>
+				<media-play-button class="icon-button play" inert={locked} title={paused ? t('watch.player.play') : t('watch.player.pause')}>
 					<PlayerIcon name={paused ? 'play' : 'pause'} />
 				</media-play-button>
-				<button class="icon-button" type="button" inert={locked} onclick={back} disabled={!duration || !frames.length} aria-label="Back to subtitle" title="Back to subtitle (←)" aria-keyshortcuts="ArrowLeft">
+				<button class="icon-button" type="button" inert={locked} onclick={back} disabled={!duration || !frames.length} aria-label={t('watch.player.back')} title={t('watch.player.backTitle')} aria-keyshortcuts="ArrowLeft">
 					<PlayerIcon name="back" />
 				</button>
-				<button class="icon-button repeat" type="button" inert={locked} onclick={toggleLoop} aria-label="Repeat subtitle" aria-pressed={!!loop} disabled={!loop && !repeatRange} aria-keyshortcuts="r" title={loopRange ? `Stop repeating ${loopRange.start.toFixed(2)}–${loopRange.end.toFixed(2)} s (R)` : 'Repeat subtitle (R)'}>
+				<button class="icon-button repeat" type="button" inert={locked} onclick={toggleLoop} aria-label={t('watch.player.repeat')} aria-pressed={!!loop} disabled={!loop && !repeatRange} aria-keyshortcuts="r" title={loopRange ? t('watch.player.stopRepeatTitle', { start: loopRange.start.toFixed(2), end: loopRange.end.toFixed(2) }) : t('watch.player.repeatTitle')}>
 					<PlayerIcon name="repeat" />
 					{#if loop}<span class="active-dot" aria-hidden="true"></span>{/if}
 				</button>
 				<span class="divider" aria-hidden="true"></span>
 				<div class="volume-controls">
-					<media-mute-button class="icon-button" title={muted ? 'Unmute (M)' : 'Mute (M)'}>
+					<media-mute-button class="icon-button" title={muted ? t('watch.player.unmute') : t('watch.player.mute')}>
 						<PlayerIcon name={muted ? 'muted' : 'volume'} />
 					</media-mute-button>
-					<media-volume-slider aria-label="Volume">
+					<media-volume-slider aria-label={t('watch.player.volume')}>
 						<media-slider-track><media-slider-fill></media-slider-fill></media-slider-track><media-slider-thumb></media-slider-thumb>
 					</media-volume-slider>
 				</div>
 				<span class="clock"><media-time type="current"></media-time><span class="duration"> / <media-time type="duration"></media-time></span></span>
 				<span class="spacer"></span>
-				<div class="speed-control" title="Playback speed" inert={locked}>
-					<select aria-label="Playback speed" value={rate} onchange={(e) => player.store.setPlaybackRate(Number(e.currentTarget.value))}>
+				<div class="speed-control" title={t('watch.player.speed')} inert={locked}>
+					<select aria-label={t('watch.player.speed')} value={rate} onchange={(e) => player.store.setPlaybackRate(Number(e.currentTarget.value))}>
 					{#each [0.5, 0.75, 1, 1.25, 1.5, 2] as speed}<option value={speed}>{speed}×</option>{/each}
 					</select>
 					<PlayerIcon name="chevron" />
 				</div>
 				{#if side}
 					{#if chatOn && fullscreenActive}
-						<button class="icon-button" type="button" onclick={() => (chatBeside = !chatBeside)} aria-label="Chat beside the picture" aria-pressed={chatBeside} title={chatBeside ? 'Show the chat over the picture' : 'Show the chat beside the picture'}>
+						<button class="icon-button" type="button" onclick={() => (chatBeside = !chatBeside)} aria-label={t('watch.player.chatBeside')} aria-pressed={chatBeside} title={chatBeside ? t('watch.player.chatOver') : t('watch.player.chatShowBeside')}>
 							<PlayerIcon name="side" />
 						</button>
 					{/if}
-					<button class="icon-button chat-toggle" type="button" onclick={() => (chatOn = !chatOn)} aria-label="Chat" aria-pressed={chatOn} title={chatOn ? 'Hide the chat' : 'Show the chat'}>
+					<button class="icon-button chat-toggle" type="button" onclick={() => (chatOn = !chatOn)} aria-label={t('watch.player.chat')} aria-pressed={chatOn} title={chatOn ? t('watch.player.chatHide') : t('watch.player.chatShow')}>
 						<PlayerIcon name="chat" />
 					</button>
 				{/if}
 				{#if plain}
-					<button class="icon-button subtitle-toggle" type="button" onclick={() => subtitleDialog?.open()} aria-label="Subtitles" title="Subtitles" aria-haspopup="dialog"><PlayerIcon name="subtitles" /></button>
+					<button class="icon-button subtitle-toggle" type="button" onclick={() => subtitleDialog?.open()} aria-label={t('watch.subtitles')} title={t('watch.subtitles')} aria-haspopup="dialog"><PlayerIcon name="subtitles" /></button>
 				{/if}
 				{#if !fullscreenActive}
-					<button class="icon-button theater-toggle" type="button" onclick={toggleTheater} aria-label="Theater mode" aria-pressed={theater} title={theater ? 'Exit theater mode (T)' : 'Theater mode (T)'} aria-keyshortcuts="t">
+					<button class="icon-button theater-toggle" type="button" onclick={toggleTheater} aria-label={t('watch.player.theater')} aria-pressed={theater} title={theater ? t('watch.player.theaterExit') : t('watch.player.theaterEnter')} aria-keyshortcuts="t">
 						<PlayerIcon name="theater" />
 					</button>
 				{/if}
-				<button class="icon-button" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? 'Exit fullscreen' : 'Fullscreen'} title={expanded || isFullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)'} aria-keyshortcuts="f">
+				<button class="icon-button" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? t('watch.player.fullscreenExit') : t('watch.player.fullscreen')} title={expanded || isFullscreen ? t('watch.player.fullscreenExitTitle') : t('watch.player.fullscreenTitle')} aria-keyshortcuts="f">
 					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
 				</button>
 			</div>
 		</div>
 		{#if plain}<SubtitleDialog bind:this={subtitleDialog} tracks={subtitles} selected={selectedSubtitle} visible={subtitlesVisible} onopen={(open) => subtitleMenuOpen = open} onselect={(track) => { if (track === null) subtitlesVisible = false; else { selectedSubtitle = track; subtitlesVisible = true; } }} />{/if}
-		<span class="sr-only" role="status">{#if loopRange}Repeating {loopRange.start.toFixed(2)}–{loopRange.end.toFixed(2)} s{/if}</span>
+		<span class="sr-only" role="status">{#if loopRange}{t('watch.player.repeating', { start: loopRange.start.toFixed(2), end: loopRange.end.toFixed(2) })}{/if}</span>
 		{#if !locked}
 			<media-hotkey keys="Space" action="togglePaused" target="document"></media-hotkey>
 			<media-hotkey keys="k" action="togglePaused" target="document"></media-hotkey>
@@ -429,14 +431,14 @@
 {#if error}<p class="error small" role="alert">{error}</p>{/if}
 <div class="player-bar">
 	{#if learnsub && learnsub.translations.length > 1}
-		<label><input type="checkbox" checked={showBoth} onchange={(e) => setShowBoth(e.currentTarget.checked)} /> Show both</label>
-		<label><span class="translation-label">{dual ? 'Lower translation' : 'Translation'}</span> <select bind:value={selectedTranslation}>{#each learnsub.translations as t, i (i)}<option value={i}>{translationLabel(t)}</option>{/each}</select></label>
+		<label><input type="checkbox" checked={showBoth} onchange={(e) => setShowBoth(e.currentTarget.checked)} /> {t('watch.player.showBoth')}</label>
+		<label><span class="translation-label">{dual ? t('watch.player.lowerTranslation') : t('watch.player.translation')}</span> <select bind:value={selectedTranslation}>{#each learnsub.translations as x, i (i)}<option value={i}>{t('translation.label', { language: languageName(x.language), kind: x.kind })}</option>{/each}</select></label>
 	{/if}
-	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> Spoken words</label>{/if}
+	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> {t('watch.player.spokenWords')}</label>{/if}
 	{#if readingAids}<Readings {lang} has={hasReadings} />{/if}
-	<label>{plain ? 'Timing offset' : 'File sync'} <input type="number" step="0.05" bind:value={offset} /> s</label>
+	<label>{plain ? t('watch.player.timingOffset') : t('watch.player.fileSync')} <input type="number" step="0.05" bind:value={offset} /> {t('watch.player.seconds')}</label>
 	{#if !plain}
-		<span class="small dim">{safeOffset === fileOffset ? 'Applied automatically; normally no adjustment needed.' : 'Manually adjusted.'}</span>
+		<span class="small dim">{safeOffset === fileOffset ? t('watch.player.syncApplied') : t('watch.player.syncManual')}</span>
 	{/if}
 </div>
 {#if !plain || actions}

@@ -5,6 +5,8 @@ describe('messages (an ICU MessageFormat subset)', () => {
 	it('fills in arguments', () => {
 		expect(format('Added to entry {no}.', { no: '0042' }, 'en')).toBe('Added to entry 0042.');
 		expect(format('No arguments', undefined, 'en')).toBe('No arguments');
+		expect(format('Track {n} does not exist.', { n: 9999 }, 'en')).toBe('Track 9999 does not exist.');
+		expect(format('{n, number} words', { n: 9999 }, 'en')).toBe('9,999 words');
 	});
 
 	it('chooses plural forms by the locale\'s rules, with # as the number in the locale\'s digits', () => {

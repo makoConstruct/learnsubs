@@ -1,18 +1,19 @@
 <script lang="ts">
 	import type { Session } from './session.svelte';
+	import { t } from '../i18n/index.svelte';
 	// Over the picture: joining, falling behind (with a way to catch up), and the film's source leaving.
 	let { session }: { session: Session } = $props();
 	const behind = $derived(session.joining ? 0 : (session.mine?.lag ?? 0));
 </script>
 
 {#if session.needsGesture}
-	<button class="start" type="button" onclick={() => session.gesture()}>Start watching</button>
+	<button class="start" type="button" onclick={() => session.gesture()}>{t('cowatch.overlay.start')}</button>
 {:else if session.joining}
-	<p class="note" role="status">Joining in…</p>
+	<p class="note" role="status">{t('cowatch.overlay.joining')}</p>
 {:else if behind >= 3}
-	<button class="note catch" type="button" onclick={() => session.startJoin()}>{Math.round(behind)} s behind · catch up</button>
+	<button class="note catch" type="button" onclick={() => session.startJoin()}>{t('cowatch.overlay.catchUp', { seconds: Math.round(behind) })}</button>
 {/if}
-{#if session.sourceAway}<p class="note away" role="status">Whoever put this film on has left: it plays on as far as it’s buffered</p>{/if}
+{#if session.sourceAway}<p class="note away" role="status">{t('cowatch.overlay.sourceAway')}</p>{/if}
 
 <style>
 	.start { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; font: 600 16px var(--sans); padding: 14px 22px; border: 0; border-radius: 6px; background: #f5f5f5; color: #111; cursor: pointer; }

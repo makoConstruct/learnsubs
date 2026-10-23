@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 let directory: string, base: string, server: ViteDevServer;
 test.beforeAll(async () => {
@@ -12,7 +13,8 @@ test.beforeAll(async () => {
 	execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=size=32x32:rate=5:duration=65',
 		'-f', 'lavfi', '-i', 'aevalsrc=0.2*sin(2*PI*(220+40*sin(t))*t):s=48000:d=65',
 		'-c:v', 'libx264', '-c:a', 'aac', '-metadata:s:a:0', 'language=jpn', join(directory, 'audio.mp4')]);
-	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: join(directory, 'tsconfig.json'),
+	server = await createServer({ configFile: false, root: resolve('.'), plugins: [svelte({ configFile: false })], // i18n uses runes (index.svelte.ts)
+		 tsconfig: join(directory, 'tsconfig.json'),
 		cacheDir: join(directory, 'vite'), server: { host: '127.0.0.1', port: 0 } });
 	await server.listen(); base = server.resolvedUrls!.local[0];
 });

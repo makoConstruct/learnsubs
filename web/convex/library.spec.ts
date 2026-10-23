@@ -121,6 +121,6 @@ describe('library rows and totals', () => {
 		expect(first.items.map(i => i.href)).toEqual(['/entry/1', '/entry/3']);
 		const second = await t.query(api.library.browse, { lang: 'ja', limit: 2, cursor: first.nextCursor! });
 		expect(second).toMatchObject({ items: [{ href: '/entry/5' }], nextCursor: null });
-		await expect(t.query(api.library.browse, { cursor: 'gone' })).rejects.toThrow(/Library changed/);
+		await expect(t.query(api.library.browse, { cursor: 'gone' })).rejects.toThrow(/site\.libraryChanged/);
 	});
 });
