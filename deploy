@@ -33,7 +33,7 @@ TARGETS=(web pipeline)
 pipeline_tests() {
 	local lock pin with=()
 	lock=$(uv export --frozen --format requirements-txt --no-hashes --no-header --no-annotate)
-	for p in pysubs2 cryptography httpx numpy modal num2words uroman jieba pypinyin cn2an fugashi unidic-lite pykakasi; do
+	for p in pysubs2 cryptography httpx numpy modal num2words uroman jieba pypinyin cn2an fugashi unidic-lite pykakasi icu4py; do
 		pin=$(grep -m1 "^$p==" <<<"$lock" | sed 's/[ ;].*//') || { echo "uv.lock has no $p" >&2; return 1; }
 		with+=(--with "$pin")
 	done

@@ -34,7 +34,7 @@ class RegistryTest(unittest.TestCase):
                 self.assertEqual(lang.rtl, langs.info(code).get("rtl", False))
 
     def test_unspaced_languages_come_from_their_segmenter(self):
-        self.assertEqual(langs.UNSPACED, {"ja", "zh", "yue"})
+        self.assertEqual(langs.UNSPACED, {"ja", "zh", "yue", "th", "lo", "km", "my"})
         self.assertEqual(langs.info("zh")["script"], "Hans")
 
 
@@ -62,12 +62,25 @@ class TokenizeTest(unittest.TestCase):
         self.assertEqual(words("नमस्ते दोस्त।", "hi"), [("नमस्ते", "नमस्ते", True), ("दोस्त।", "दोस्त", False)])
         self.assertEqual(words("Привет, мир!", "ru"), [("Привет,", "Привет", True), ("мир!", "мир", False)])
 
-    def test_chinese_is_one_word_per_character(self):
+    def test_chinese_uses_jieba_words_as_spoken_chinese_does(self):
+        line = "我不知道他去哪儿了"
+        self.assertEqual([c for _, c, _ in words(line, "zh")], [w.core for w in langs.get("zh").tokenize(line)])
+        self.assertIn("哪儿", [c for _, c, _ in words(line, "zh")])
         self.assertEqual(words("我爱你，北京。\n（音乐）你好ABC 123！", "zh"), [
-            ("我", "我", True), ("爱", "爱", False), ("你，", "你", False), ("北", "北", False), ("京。", "京", False),
-            ("（音乐）", "", True), ("你", "你", False), ("好", "好", False), ("ABC", "ABC", False),
-            ("123！", "123", False)])
+            ("我爱你，", "我爱你", True), ("北京。", "北京", False), ("（音乐）", "", True), ("你好", "你好", False),
+            ("ABC", "ABC", False), ("123！", "123", False)])
+
+    def test_cantonese_is_one_word_per_character(self):
         self.assertEqual(words("「走吧」", "yue"), [("「走", "走", True), ("吧」", "吧", False)])
+
+    def test_thai_lao_khmer_and_burmese_are_split_by_icu(self):
+        self.assertEqual([c for _, c, _ in words("ผมไม่รู้ว่าเขาไปไหน", "th")], ["ผม", "ไม่รู้", "ว่า", "เขา", "ไป", "ไหน"])
+        self.assertEqual([c for _, c, _ in words("ຂ້ອຍບໍ່ຮູ້", "lo")], ["ຂ້ອຍ", "ບໍ່", "ຮູ້"])
+        self.assertEqual([c for _, c, _ in words("ខ្ញុំមិនដឹងទេ", "km")], ["ខ្ញុំ", "មិនដឹង", "ទេ"])
+        self.assertEqual(words("ผมไม่รู้!\n[เสียงเพลง] ไปไหน", "th"), [
+            ("ผม", "ผม", True), ("ไม่รู้!", "ไม่รู้", False), ("[เสียงเพลง]", "", True), ("ไป", "ไป", False),
+            ("ไหน", "ไหน", False)])
+        self.assertEqual(langs.translation("th").joiner, "")
 
     def test_japanese_uses_mecab_words(self):
         self.assertEqual(words("「行こう」と言った。\n（音楽）私は学生です", "ja"), [
@@ -84,8 +97,8 @@ class TokenizeTest(unittest.TestCase):
         tr = [{"start": 0, "end": 1, "text": "你好\n朋友"}]
         [unit] = build_units(src, tr, langs.get("fr"), langs.translation("zh"))
         self.assertEqual(unit["en_text"], "你好朋友")
-        self.assertEqual([w["core"] for w in unit["en_words"]], ["你", "好", "朋", "友"])
-        self.assertEqual(len(unit["allowed"]), 4)
+        self.assertEqual([w["core"] for w in unit["en_words"]], ["你好", "朋友"])
+        self.assertEqual(len(unit["allowed"]), 2)
 
 
 class FakeJev:
