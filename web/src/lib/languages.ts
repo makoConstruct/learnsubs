@@ -70,16 +70,22 @@ export function normalizeLanguage(tag: string): string {
 export const isTranslationLanguage = (code: string) => !!info(code);
 
 const displayNames = (locale: string) => { try { return new Intl.DisplayNames([locale], { type: 'language', fallback: 'none' }); } catch { return undefined; } };
-/** A language's English name ('Japanese'), or its code when the runtime can't name it. */
+/** The language the site is shown in (i18n/index.svelte.ts sets it): language names and lists are written in it.
+ * English where nothing sets it, as in Convex. */
+let displayLocale = 'en', unknown = 'Unknown language';
+/** `unknownLanguage`: what 'und' (subtitles in a language nobody said) is called in it. */
+export const setDisplayLocale = (locale: string, unknownLanguage = 'Unknown language') => { displayLocale = locale; unknown = unknownLanguage; };
+export const displayLocaleNow = () => displayLocale;
+/** A language's name in the site's language ('Japanese', 'Japanisch'), or its code when the runtime can't name it. */
 export function languageName(code: string): string {
-	if (code === 'und') return 'Unknown language';
-	try { return displayNames('en')?.of(code) ?? code; } catch { return code; }
+	if (code === 'und') return unknown;
+	try { return displayNames(displayLocale)?.of(code) ?? displayNames('en')?.of(code) ?? code; } catch { return code; }
 }
 
-/** Languages' English names in alphabetical order as a list: 'French, Japanese and Russian' (or 'or'). */
+/** Languages' names in alphabetical order as a list in the site's language: 'French, Japanese and Russian' (or 'or'). */
 export function languageList(codes: readonly string[], type: 'conjunction' | 'disjunction' = 'conjunction') {
-	const names = codes.map(languageName).sort((a, b) => a.localeCompare(b));
-	try { return new Intl.ListFormat('en', { type }).format(names); } catch { return names.join(', '); }
+	const names = codes.map(languageName).sort((a, b) => a.localeCompare(b, displayLocale));
+	try { return new Intl.ListFormat(displayLocale, { type }).format(names); } catch { return names.join(', '); }
 }
 
 /** The language a track's free-text name gives, e.g. 'Japanese', '日本語', 'Français (SDH)' or just 'jpn', or undefined. */
