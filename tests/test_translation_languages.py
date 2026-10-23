@@ -16,6 +16,28 @@ def words(text, code):
     return [(w.surface, w.core, w.br) for w in tokenize_tr(text, code)]
 
 
+class RegistryTest(unittest.TestCase):
+    """learnsubs/langs/languages.json is the one list of languages, read by the pipeline, the site and Convex."""
+
+    def test_spoken_languages_are_the_modules(self):
+        from pathlib import Path
+        modules = {p.stem for p in Path(langs.__file__).parent.glob("*.py")} - {"__init__", "spaced"}
+        self.assertEqual(set(langs.SPOKEN), modules)
+
+    def test_spoken_modules_take_name_and_direction_from_the_registry(self):
+        for code in langs.SPOKEN:
+            if code == "ja":
+                continue  # needs MeCab: covered by its own tests
+            with self.subTest(code):
+                lang = langs.get(code)
+                self.assertEqual(lang.name, langs.info(code)["name"])
+                self.assertEqual(lang.rtl, langs.info(code).get("rtl", False))
+
+    def test_unspaced_languages_come_from_their_segmenter(self):
+        self.assertEqual(langs.UNSPACED, {"ja", "zh", "yue"})
+        self.assertEqual(langs.info("zh")["script"], "Hans")
+
+
 class NamesTest(unittest.TestCase):
     def test_every_language_the_web_offers_has_a_name(self):
         self.assertEqual(sorted(langs.TRANSLATION_NAMES), sorted(WEB_CODES))

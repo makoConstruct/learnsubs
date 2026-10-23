@@ -6,7 +6,7 @@ from . import Aids, spaced
 
 _URDU = str.maketrans({"ي": "ی", "ك": "ک", "ى": "ی"})
 
-LANG = spaced.make("ur", "Urdu", "urd", uroman="urd", num=None, rtl=True,
+LANG = spaced.make("ur", "urd", uroman="urd", num=None,
                    hallucinations=r"سبسکرائب|دیکھنے کا شکریہ",
                    aids=Aids(roman="the word in Roman Urdu as Urdu speakers type it, as pronounced (\"nahin\", "
                                    "\"kya\", \"hai\", \"aap\")"))

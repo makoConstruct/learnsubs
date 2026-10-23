@@ -2,7 +2,7 @@
 Transcribed by Scribe v2, which was clearly better than MAI on Persian film dialogue."""
 from . import Aids, spaced
 
-LANG = spaced.make("fa", "Persian", "per", uroman="fas", quote=("«", "»"), rtl=True,
+LANG = spaced.make("fa", "per", uroman="fas", quote=("«", "»"),
                    transcriber="elevenlabs/scribe-v2",
                    hallucinations=r"زیرنویس|ممنون که تماشا کردید|سابسکرایب",
                    aids=Aids(form="its short vowels (zabar, zir, pish), sukun and tashdid, and the ezafe as a kasra where it "

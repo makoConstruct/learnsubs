@@ -1,6 +1,6 @@
 # Transcribing the primary languages
 
-How each of the 18 primary spoken languages (`SPOKEN` in `web/src/lib/languages.ts`) should be transcribed, timed and scored. Measured on
+How each of the 18 primary spoken languages (`spoken` in `learnsubs/langs/languages.json`) should be transcribed, timed and scored. Measured on
 2026-10-20. Data, scripts and cached API responses are in `work/langeval/` (git-ignored):
 
 - `whisper/`: transcription on FLEURS
@@ -154,7 +154,7 @@ Top-1 is how often the source word Jev scores highest for an English word is the
 
 ## What was built (2026-10-20)
 
-All 18 languages are spoken languages (`learnsubs/langs/<code>.py`, `SPOKEN` in `web/src/lib/languages.ts`).
+All 18 languages are spoken languages (`learnsubs/langs/<code>.py`, `spoken` in `learnsubs/langs/languages.json`).
 
 - **Spaced languages** share `langs/spaced.py` (`spaced.make`). Its tokenizer keeps combining marks (Hindi vowel
   signs, harakat). Turkish ı is read as i. Numbers are spelled out with num2words, or with our own Swahili speller;

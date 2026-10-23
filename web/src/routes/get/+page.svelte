@@ -133,7 +133,7 @@
 	function pickDefaults() {
 		audioTrack = (lang && audio.find((a) => isLang(a.language, lang!)) || audio[0])?.number ?? 0;
 		const tracks = textTracks.map(t => ({ ...t, supported: true }));
-		const src = lang && defaultSpokenSubtitles(tracks, lang), tr = defaultSubtitles(tracks, nativeLanguage.code);
+		const src = lang ? defaultSpokenSubtitles(tracks, lang) : null, tr = defaultSubtitles(tracks, nativeLanguage.code);
 		srcSubs = src != null ? { kind: 'track', number: src } : { kind: 'none' };
 		trSubs = tr !== null ? { kind: 'track', number: tr } : { kind: 'none' };
 	}
