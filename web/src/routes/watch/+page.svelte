@@ -51,6 +51,8 @@
 	onDestroy(() => registration?.abort());
 
 	let timings = $state<Timings | null>(null);
+	// The key that opened the entry's learnsub: a gloss added to it (jobs.addTranslation) is sealed with the same one.
+	let entryKey = $state<string | null>(null);
 	let subs: { name: string; cues: SubCue[] }[] = $state([]);
 	let error = $state('');
 	const built = $derived(timings && (hasTexts(timings) || subs.length) ? rebuild(timings, subs.map((s) => s.cues), defaultTranslation(timings, nativeLanguage.code)) : null);
@@ -105,7 +107,7 @@
 		accessRevision;
 		if (!timingsSource || guest) return;
 		const e = untrack(() => entry.data)!;
-		timings = null; matchedAudioTrack = undefined; fileMatch = null;
+		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null;
 		registration?.abort(); registering = false; registrationMessage = '';
 		if (e.sealed && (!f || !fp)) return;
 		error = '';
@@ -123,7 +125,7 @@
 				if (!cancelled) {
 					timings = { ...t, ...(access?.audioTrack !== undefined && { audioTrack: access.audioTrack }),
 						subtitleOffsetSeconds: access?.subtitleOffsetSeconds ?? 0 };
-					matchedAudioTrack = access?.audioTrack; fileMatch = access?.status ?? null;
+					matchedAudioTrack = access?.audioTrack; fileMatch = access?.status ?? null; entryKey = key;
 				}
 			} catch (err) {
 				if (!cancelled) fail("Couldn't open the learnsub", err);
@@ -131,6 +133,24 @@
 		})();
 		return () => { cancelled = true; };
 	});
+
+	// An archive entry with no translation in the viewer's language can have a gloss in it added.
+	const missingLanguage = $derived(entry.data?.sealed && entry.data.formatVersion === CURRENT_VERSION && entryKey && timings
+		&& !timings.translations.some((t) => t.language === nativeLanguage.code) ? nativeLanguage.code : null);
+	let adding = $state(false), addError = $state('');
+	async function addGloss() {
+		const e = entry.data, fp = picked.fp, f = picked.file;
+		if (!e || !fp || !f || !entryKey || !missingLanguage) return;
+		adding = true; addError = '';
+		try {
+			const jobId = await client.mutation(api.jobs.addTranslation, { entryId: e._id, fp, size: f.size, key: entryKey, target: missingLanguage });
+			await goto(`/job/${jobId}`);
+		} catch (err) {
+			addError = (err as Error & { data?: string }).data ?? (err as Error).message;
+		} finally {
+			adding = false;
+		}
+	}
 
 	async function registerOriginal() {
 		const e = entry.data, f = picked.file, fp = picked.fp, track = selectedAudio;
@@ -389,6 +409,14 @@
 {#if timings && !(picked.file && probed === picked.file && ready)}
 	<div style="margin-top:20px"><DownloadMenu backup={downloadTimings} /></div>
 {/if}
+{#if ready && missingLanguage}
+	<section class="measure add-gloss">
+		<p>This learnsub has no {languageName(missingLanguage)} translation yet.
+			<button type="button" class="btn alt small" disabled={adding} onclick={addGloss}>Add a {languageName(missingLanguage)} gloss</button></p>
+		<p class="small dim">A gloss is a very literal translation of each spoken line, written by an AI and lit word by word like the others. It’s added to this learnsub for everyone with the film.</p>
+		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}
+	</section>
+{/if}
 {#if ready && entry.data?.sealed && fileMatch === 'exact' && compatibility.data?.retention}
 	<details class="measure" style="margin-top:24px">
 		<summary>Register this original copy for future reuse</summary>
@@ -404,5 +432,6 @@
 	.source-options label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 	select { max-width: min(600px, calc(100vw - 48px)); }
 	.optional-learnsub { margin-top: 20px; }
+	.add-gloss { margin-top: 24px; }
 	:global(main:has(video-player.theater) .source-options) { display: none; }
 </style>

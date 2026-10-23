@@ -319,3 +319,73 @@ describe('spoken languages', () => {
 		await expect(t.mutation(api.jobs.create, { ...createInput, lang: 'xx' as 'ja', fp: 'fp-xx', audioTrack: 0 })).rejects.toThrow(/Validator/);
 	});
 });
+
+describe('adding a translation to an entry', () => {
+	const key = 'b'.repeat(64);
+	const current = { ...entryInput, formatVersion: 3, sealed: true, timingsKey: 'learnsubs/base.lse',
+		translations: [{ kind: 'subtitles' as const, language: 'en', cues: 2 }, { kind: 'gloss' as const, language: 'en', cues: 2 }] };
+	const make = (t: TestConvex<typeof schema>, fields: Partial<Doc<'entries'>> = {}) => t.run((ctx) => ctx.db.insert('entries', { ...current, ...fields }));
+	const ask = (t: TestConvex<typeof schema>, entryId: Id<'entries'>, target = 'de') =>
+		t.mutation(api.jobs.addTranslation, { entryId, fp: jobInput.fp, size: jobInput.size, key, target });
+
+	it('refuses a language it can\'t gloss in, one the entry already has, and an entry that isn\'t current', async () => {
+		const t = convexTest(schema, modules), entryId = await make(t);
+		await expect(ask(t, entryId, 'xx')).rejects.toThrow(/language/);
+		await expect(ask(t, entryId, 'en')).rejects.toThrow(/already has/);
+		await expect(ask(t, await make(t, { formatVersion: 2 }), 'de')).rejects.toThrow(/upgraded/);
+		await expect(ask(t, await make(t, { sealed: false }), 'de')).rejects.toThrow(/upgraded/);
+	});
+
+	it('refuses a second request for the same language while the first runs, and respects the console lock', async () => {
+		const t = convexTest(schema, modules), entryId = await make(t);
+		await ask(t, entryId);
+		await expect(ask(t, entryId)).rejects.toThrow(/already being added/);
+		await t.run((ctx) => ctx.db.insert('settings', { lockAll: true, lockTranscribe: false, notifyOnUse: false, milestoneAt: [] }));
+		await expect(ask(t, entryId, 'fr')).rejects.toThrow(/switched off/);
+	});
+
+	it('sends the pipeline the entry\'s file and the language, without protecting the key again', async () => {
+		const t = convexTest(schema, modules), entryId = await make(t), jobId = await ask(t, entryId);
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'queued', target: 'de', baseEntry: entryId,
+			stages: [{ id: 'gloss' }, { id: 'pair' }, { id: 'influence' }] });
+		vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid'); vi.stubEnv('PIPELINE_SECRET', 'fixture');
+		const send = vi.fn(async (_url: unknown, opts: RequestInit) => {
+			expect(JSON.parse(opts.body as string)).toMatchObject({ job_id: jobId, lang: 'ja', key, formatVersion: 3, target: 'de',
+				base: 'https://objects/learnsubs/base.lse', inputs: {} });
+			return new Response('{}');
+		});
+		vi.stubGlobal('fetch', send);
+		await t.action(internal.jobs.dispatch, { jobId });
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(await t.run((ctx) => ctx.db.query('jobProtectedKeys').collect())).toEqual([]);
+	});
+
+	const done = (jobId: Id<'jobs'>) => ({ type: 'done' as const, formatVersion: 3 as const, timingsKey: `learnsubs/${jobId}.lse`,
+		entry: { ...entryMeta, translations: [...current.translations, { kind: 'gloss' as const, language: 'de', cues: 2 }] } });
+
+	it('publishes the learnsub with the new gloss on the same entry', async () => {
+		const t = convexTest(schema, modules), entryId = await make(t), jobId = await ask(t, entryId);
+		await t.run((ctx) => ctx.db.insert('entryRevisions', { entryId, version: 3, timingsKey: 'learnsubs/base.lse', sealed: true, sha256: 'f'.repeat(64) }));
+		await t.mutation(internal.jobs.report, { jobId, events: [done(jobId)] });
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'done', entryId });
+		const entry = await t.run((ctx) => ctx.db.get(entryId));
+		expect(entry).toMatchObject({ timingsKey: `learnsubs/${jobId}.lse`, no: current.no });
+		expect(entry!.translations!.map((x) => x.language)).toEqual(['en', 'en', 'de']);
+		expect(await t.run((ctx) => ctx.db.query('entries').collect())).toHaveLength(1);
+		const revision = await t.run((ctx) => ctx.db.query('entryRevisions').unique());
+		expect(revision).toMatchObject({ version: 3, timingsKey: `learnsubs/${jobId}.lse` });
+		expect(revision).not.toHaveProperty('sha256');
+		expect(await t.query(api.entries.timingsUrl, { id: entryId, version: 3 })).toBe(`https://objects/learnsubs/${jobId}.lse`);
+		uploadedObjects.set('learnsubs/base.lse', 'the replaced learnsub');
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(uploadedObjects.has('learnsubs/base.lse')).toBe(false);
+	});
+
+	it('fails instead of overwriting when the entry changed while the gloss was made', async () => {
+		const t = convexTest(schema, modules), entryId = await make(t), jobId = await ask(t, entryId);
+		await t.run((ctx) => ctx.db.patch(entryId, { timingsKey: 'learnsubs/other.lse' }));
+		await t.mutation(internal.jobs.report, { jobId, events: [done(jobId)] });
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: expect.stringMatching(/changed/) });
+		expect(await t.run((ctx) => ctx.db.get(entryId))).toMatchObject({ timingsKey: 'learnsubs/other.lse' });
+	});
+});

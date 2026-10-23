@@ -116,6 +116,10 @@ export default defineSchema({
 		lang,
 		target: v.optional(v.string()), // the viewer's native language, which the gloss is written in (v3; before, English)
 		trLanguage: v.optional(v.string()), // the language of the translation subtitles they supplied (tr_subs)
+		// A job that adds a gloss in `target` to an archive entry (jobs.addTranslation): the entry, and its learnsub
+		// object when the job was made, which it publishes over only if that is still current.
+		baseEntry: v.optional(v.id('entries')),
+		baseKey: v.optional(v.string()),
 		title: v.string(),
 		year: v.optional(v.number()),
 		minutes: v.number(),
@@ -145,7 +149,8 @@ export default defineSchema({
 	})
 		.index('by_fp', ['fp'])
 		.index('by_status', ['status'])
-		.index('by_entry', ['entryId']),
+		.index('by_entry', ['entryId'])
+		.index('by_base', ['baseEntry']),
 
 	// The key a running job's learnsub gets sealed with, from the viewer's browser. Deleted when the job ends.
 	jobKeys: defineTable({ jobId: v.id('jobs'), key: v.string() }).index('by_job', ['jobId']),

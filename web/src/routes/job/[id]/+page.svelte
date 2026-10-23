@@ -13,7 +13,7 @@
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
 	import { hasTexts, withTexts, type Timings } from '#lib/render/timings.ts';
 	import { CURRENT_VERSION, defaultTranslation, translationLabel, upgradeTimings } from '#lib/learnsub/versions.ts';
-	import { readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
+	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { loadLearnsub } from '#lib/sealed.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
@@ -180,12 +180,15 @@
 	<div class="mast measure">
 		<div class="kicker">Job · {j.fileName}</div>
 		<h1>
-			{#if j.status === 'done'}Your learnsub is ready{:else if j.status === 'failed'}The job failed{:else}Making your learnsub{/if}
+			{#if j.baseEntry && j.target}{#if j.status === 'done'}The {languageName(j.target)} gloss is ready{:else if j.status === 'failed'}The job failed{:else}Adding a {languageName(j.target)} gloss{/if}
+			{:else if j.status === 'done'}Your learnsub is ready{:else if j.status === 'failed'}The job failed{:else}Making your learnsub{/if}
 		</h1>
 		<p class="intro">
-			{#if j.status === 'done' && entry.data}Added to the archive as entry {entryNo(entry.data.no)}. The next person with this edition can watch it right away.
+			{#if j.status === 'done' && entry.data && j.baseEntry}Added to entry {entryNo(entry.data.no)}, for everyone with this edition.
+			{:else if j.status === 'done' && entry.data}Added to the archive as entry {entryNo(entry.data.no)}. The next person with this edition can watch it right away.
 			{:else if j.status === 'done'}This was made before transcripts were kept in the archive. Open the video it was made from to watch it or download it.
 			{:else if j.status === 'failed'}{j.error}
+			{:else if j.baseEntry}Each spoken line is being glossed, then every word pair is checked. You can close this page and come back.
 			{:else}Every spoken word is being timed against the audio, then every word pair is checked. You can close this page and come back.{/if}
 		</p>
 	</div>
