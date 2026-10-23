@@ -342,7 +342,7 @@ def run(job: dict, rep: Reporter):
         if inputs.get("src_subs"):
             fetch(inputs["src_subs"], d / "src.subs")
             as_srt(d / "src.subs", d / "src.srt", lang=lang)
-        if tr_subs := inputs.get("tr_subs") or inputs.get("tr_subs"):
+        if tr_subs := inputs.get("tr_subs") or inputs.get("en_subs"):
             # tr.srt: the supplied translation in any language (internal name, as in the local work dirs)
             fetch(tr_subs, d / "tr.subs")
             as_srt(d / "tr.subs", d / "tr.srt")

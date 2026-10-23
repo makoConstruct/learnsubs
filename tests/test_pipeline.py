@@ -81,7 +81,7 @@ class GlossFileTest(unittest.TestCase):
 
 
 class PipelineTranslationsTest(unittest.TestCase):
-    def produce(self, english, generate_gloss, invalid_matrix=False, format_version=2, role="tr_subs",
+    def produce(self, english, generate_gloss, invalid_matrix=False, format_version=2, role="en_subs",
                 native=True, lang=LANG, said="Bonjour", duration="120", **job_fields):
         """job_fields: the job's target, trLanguage or minutes, when given. native=False: no source subtitles, so
         transcription, run for real but for the transcriber's answers (`said`), with alignment and MMS unimportable."""
@@ -262,7 +262,7 @@ class PipelineTranslationsTest(unittest.TestCase):
                 self.assertEqual(self.scored, [("subtitles-en", "en", "English"), ("gloss-en", "en", "English")])
 
     def test_v3_keeps_supplied_subtitles_and_gloss(self):
-        for role in ("tr_subs", "tr_subs"):
+        for role in ("tr_subs", "en_subs"):
             with self.subTest(role=role):
                 data, events = self.produce(english=True, generate_gloss=None, format_version=3, role=role,
                                             target="en", trLanguage="en")

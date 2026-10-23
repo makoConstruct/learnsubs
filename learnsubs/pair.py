@@ -85,7 +85,7 @@ def pair_section(d: Path, lang, aligned_name="src_aligned.json", tr=None):
     """units.json from src_aligned.json and tr.srt, the translation (in tr, a langs.TrLang; None: English)."""
     tr = tr or langs.translation("en")
     if not (d / "tr.srt").exists():
-        sys.exit(f"{d.name}: no translation subtitles (tr.srt). Point the source's \"en_subs\" in sections.json "
+        sys.exit(f"{d.name}: no translation subtitles (tr.srt). Point the source's \"tr_subs\" in sections.json "
                  "at an .srt file.")
     aligned = json.loads((d / aligned_name).read_text())
     # The translation shares the src track's timing base: shift each of its cues like the nearest (original-time) src cue.
