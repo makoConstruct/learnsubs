@@ -152,6 +152,27 @@ Top-1 is how often the source word Jev scores highest for an English word is the
   (Pearson correlation with the key 0.92 → 0.82), and a mix-up between 车 in 火车站 and 车钥匙.
 - The run cost $0.15.
 
+## Influence into languages other than English (2026-10-23)
+
+Every earlier figure scored translations into English. `learnsubs/evaluate_targets.py` scores Jev, as the pipeline
+asks it (`ctx_srconly_aligned`, questions worded in English and naming both languages), on ten subtitle-like pairs
+in each of five directions with no English on either side but one, two of them idiomatic ("猫の手も借りたい" →
+"Ich habe alle Hände voll zu tun"), against an answer key in `learnsubs/evaluate_targets.json`:
+
+| direction | top-1 |
+|---|---|
+| ja→de | 100% (28/28) |
+| ko→zh | 100% (26/26) |
+| ar→fr | 100% (27/27) |
+| en→ja | 100% (27/27) |
+| es→ru | 100% (27/27) |
+
+- The sentences are short and plain, so this shows the question templates hold for any pair of languages; it
+  doesn't measure the fine distinctions the English evaluation above does.
+- Chinese translations are now split by jieba and Thai, Lao, Khmer and Burmese by ICU (`text.tokenize_tr`), so
+  multi-character words (车站, 有意思) are scored as words.
+- The run cost $0.0074 (186 requests).
+
 ## What was built (2026-10-20)
 
 All 18 languages are spoken languages (`learnsubs/langs/<code>.py`, `spoken` in `learnsubs/langs/languages.json`).
