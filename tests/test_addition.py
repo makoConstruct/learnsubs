@@ -51,6 +51,17 @@ class RebuildSourceTest(unittest.TestCase):
         self.assertEqual([(w["surface"], w["core"], w["kana"], w["romaji"]) for w in cue["words"]],
                          [("Bonjour", "Bonjour", "bon·jour", "bonjour")])
 
+    def test_a_symbol_the_tokenizer_reads_as_a_word_keeps_it_as_its_core(self):
+        # MeCab makes ％ in ５０％ a word of its own (read パーセント); stripping punctuation would leave it no core,
+        # and Jev would be asked about the Japanese word 「」.
+        from learnsubs.timings import crc
+        text = "５０％の確率だ"
+        timings = {"source": {"cues": [[1000, 2000, crc(text)]], "texts": [text]}, "translations": [{"units": [{
+            "src": [[0, [0, 2], 1.0, 1.2], [0, [2, 3], 1.2, 1.4], [0, [3, 4], 1.4, 1.5], [0, [4, 7], 1.5, 2.0]]}]}]}
+        addition.rebuild_source(timings, langs.get("ja"), self.d)
+        [cue] = json.loads((self.d / "src_aligned.json").read_text())["cues"]
+        self.assertEqual([w["core"] for w in cue["words"]], ["５０", "％", "の", "確率だ"])
+
     def test_a_source_the_rebuild_cannot_reproduce_is_refused(self):
         timings = base()
         timings["source"]["cues"][0][2] = "00000000"  # not the crc of its text

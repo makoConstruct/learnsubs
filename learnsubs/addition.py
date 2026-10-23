@@ -40,8 +40,10 @@ def rebuild_source(timings: dict, lang, d: Path):
                 continue  # a word the export couldn't place in its cue's text
             surface = rebuild(texts[cue], runs)
             kana, romaji = unit["read"][k] if "read" in unit else ("", "")
-            words[cue].append(asdict(Word(surface, _core(surface), "", "", "", start=start, end=end,
-                                          kana=kana, romaji=romaji)))
+            # The file keeps no cores. Stripping punctuation gives the tokenizer's, except for a symbol it reads as a
+            # word of its own (Japanese ％, パーセント), which is its own core.
+            core = _core(surface) or surface.strip()
+            words[cue].append(asdict(Word(surface, core, "", "", "", start=start, end=end, kana=kana, romaji=romaji)))
     out = []
     for c, (start, end, _), ws in zip(cues, source["cues"], words):
         starts = [w["start"] for w in ws if w["start"] is not None]
