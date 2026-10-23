@@ -100,7 +100,7 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally):
 
 async def gloss_srt(d: Path, lang, progress=lambda done, total: None, target: str = "en",
                     spend=lambda usd: None) -> float:
-    """gloss.srt from src.srt, in language `target`; supplied subtitles (en.srt) are retained. Returns what it cost;
+    """gloss.srt from src.srt, in language `target`; supplied subtitles (tr.srt) are retained. Returns what it cost;
     spend is called with each request's cost as it is paid."""
     tr = langs.translation(target)
     CACHE.mkdir(parents=True, exist_ok=True)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeta } from './meta';
 
-const unit = (id: unknown) => ({ id, start: 1, end: 2, src_words: [], en_words: [], influence: null });
+const unit = (id: unknown) => ({ id, start: 1, end: 2, src_words: [], tr_words: [], influence: null });
 const learnsub = (units: unknown[]) => ({ version: 3, translations: [{ kind: 'subtitles', language: 'en', units }] });
 const track = (number: unknown, extra = {}) => ({ number, codec: 'S_TEXT/UTF8', language: 'eng', name: '', isDefault: true, isForced: false,
 	cues: [{ start: 0, end: 1000, text: 'Hi' }], supported: true, ...extra });

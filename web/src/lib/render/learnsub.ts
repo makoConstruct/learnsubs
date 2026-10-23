@@ -24,8 +24,8 @@ export interface Unit {
 	start: number;
 	end: number;
 	src_words: Word[];
-	/** the translation's words (named for when the translation was always English) */
-	en_words: Word[];
+	/** the translation's words */
+	tr_words: Word[];
 	/** influence[translation word][src word], or null when the unit has nothing to link */
 	influence: number[][] | null;
 }
@@ -61,13 +61,13 @@ export function parseLearnsub(raw: unknown): Learnsub {
 				throw new Error('not a learnsub file: invalid unit timing');
 			if (!Number.isSafeInteger(u.id) || ids.has(u.id)) throw new Error('not a learnsub file: invalid or repeated unit id');
 			ids.add(u.id);
-			const src_words = u.src_words ?? u.ja_words ?? [], en_words = u.en_words ?? [];
-			if (![src_words, en_words].every(ws => Array.isArray(ws) && ws.every(w => typeof w?.surface === 'string' && typeof w?.core === 'string')))
+			const src_words = u.src_words ?? u.ja_words ?? [], tr_words = u.tr_words ?? u.en_words ?? []; // en_words: files and cowatch peers from before the rename
+			if (![src_words, tr_words].every(ws => Array.isArray(ws) && ws.every(w => typeof w?.surface === 'string' && typeof w?.core === 'string')))
 				throw new Error('not a learnsub file: invalid words');
-			if (u.influence != null && (!Array.isArray(u.influence) || u.influence.length !== en_words.length ||
+			if (u.influence != null && (!Array.isArray(u.influence) || u.influence.length !== tr_words.length ||
 				u.influence.some((row: unknown) => !Array.isArray(row) || row.length !== src_words.length || row.some(n => !Number.isFinite(n)))))
 				throw new Error('not a learnsub file: invalid influence dimensions');
-			return { id: u.id, start: u.start, end: u.end, src_words, en_words, influence: u.influence ?? null };
+			return { id: u.id, start: u.start, end: u.end, src_words, tr_words, influence: u.influence ?? null };
 		});
 	};
 	let translations: RenderTranslation[] = [];

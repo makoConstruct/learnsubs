@@ -312,13 +312,13 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
 def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None):
     """src.srt from the transcriber, for sources without subtitles in the spoken language.
 
-    Non-silent audio and provided dialogue windows are transcribed. The translation's cues (en.srt, any language:
+    Non-silent audio and provided dialogue windows are transcribed. The translation's cues (tr.srt, any language:
     only their timing is used) also provide chunk and cue boundary hints, but their presence never bypasses
     silence detection. spend: as transcribe_section."""
-    en = d / "en.srt"
-    en_cues = load_cues(en, clean_tr) if en.exists() else []
-    res = transcribe_section(d, lang, en_cues, prompt, spend)
-    cuts = cue_cuts([c for c in en_cues if spoken_tr(c.text)])  # not at "[music]"
+    en = d / "tr.srt"
+    tr_cues = load_cues(en, clean_tr) if en.exists() else []
+    res = transcribe_section(d, lang, tr_cues, prompt, spend)
+    cuts = cue_cuts([c for c in tr_cues if spoken_tr(c.text)])  # not at "[music]"
     subs = pysubs2.SSAFile()
     for seg in res["segments"]:
         if not seg["text"].strip() or lang.hallucinations.search(seg["text"]):
@@ -368,7 +368,7 @@ def main():
         if not names or sec["name"] in names:
             d, lang = WORK / sec["name"], section_lang(cfg, sec["name"])
             film = source(cfg, sec)
-            provided = next(((d / f"{side}.srt", clean) for side, clean in (("en", clean_tr), ("src", lang.clean))
+            provided = next(((d / f"{side}.srt", clean) for side, clean in (("tr", clean_tr), ("src", lang.clean))
                              if sub_file(film, side) is not None), None)
             cues = load_cues(*provided) if provided else []
             res = transcribe_section(d, lang, cues)

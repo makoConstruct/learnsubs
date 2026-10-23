@@ -34,7 +34,7 @@ def sharpen(m, g=1.0):
 
 def _order(m, u):
     """Same repeated-word pairing as the renderer."""
-    return order_repeats(m, [w["core"] or w["surface"] for w in u["en_words"]], [w["core"] for w in u["src_words"]],
+    return order_repeats(m, [w["core"] or w["surface"] for w in u["tr_words"]], [w["core"] for w in u["src_words"]],
                          {"repeat_damp": 0.25})
 
 
@@ -66,7 +66,7 @@ def evaluate(d: Path):
                 continue
             G, P = np.array(G, float), np.array(pred[uid], float)
             u = units[uid]
-            en_rep = _repeated([w["core"] or w["surface"] for w in u["en_words"]])
+            en_rep = _repeated([w["core"] or w["surface"] for w in u["tr_words"]])
             src_rep = _repeated([w["core"] for w in u["src_words"]])
             g_all += G.ravel().tolist()
             p_all += P.ravel().tolist()

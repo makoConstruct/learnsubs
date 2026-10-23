@@ -13,7 +13,7 @@ describe('plan matches render.py', () => {
 		blocks.forEach((b, k) => {
 			const r = ref.blocks[k];
 			expect([b.t0, b.t1, b.margin, b.height]).toEqual([r.t0, r.t1, r.margin, r.height].map((x) => expect.closeTo(x, 9)));
-			expect([b.slot, b.enLines, b.srcLines]).toEqual([r.slot, r.en_lines, r.src_lines]);
+			expect([b.slot, b.trLines, b.srcLines]).toEqual([r.slot, r.en_lines, r.src_lines]);
 		});
 	});
 
@@ -21,7 +21,7 @@ describe('plan matches render.py', () => {
 		blocks.forEach((b, k) => {
 			const r = ref.blocks[k];
 			r.src.forEach((row, j) => row.forEach((x, n) => expect(b.srcAct[j](r.times[n])).toBeCloseTo(x, 9)));
-			r.en.forEach((row, i) => row.forEach((x, n) => expect(b.enAct[i](r.times[n])).toBeCloseTo(x, 9)));
+			r.en.forEach((row, i) => row.forEach((x, n) => expect(b.trAct[i](r.times[n])).toBeCloseTo(x, 9)));
 		});
 	});
 

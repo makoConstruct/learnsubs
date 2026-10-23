@@ -192,8 +192,8 @@ def fetch(url: str, path: Path):
 
 
 def as_srt(path: Path, out: Path, *, lang=None):
-    """The viewer's subtitles (SRT or ASS, as extracted in the browser) as the src.srt / en.srt the stages read
-    (en.srt: the translation, whatever its language)."""
+    """The viewer's subtitles (SRT or ASS, as extracted in the browser) as the src.srt / tr.srt the stages read
+    (tr.srt: the translation, whatever its language)."""
     import pysubs2
     subs = pysubs2.SSAFile.from_string(path.read_text(encoding="utf-8"))
     signs = sign_styles(subs)
@@ -258,10 +258,10 @@ def run(job: dict, rep: Reporter):
         if inputs.get("src_subs"):
             fetch(inputs["src_subs"], d / "src.subs")
             as_srt(d / "src.subs", d / "src.srt", lang=lang)
-        if tr_subs := inputs.get("tr_subs") or inputs.get("en_subs"):
-            # en.srt: the supplied translation in any language (internal name, as in the local work dirs)
+        if tr_subs := inputs.get("tr_subs") or inputs.get("tr_subs"):
+            # tr.srt: the supplied translation in any language (internal name, as in the local work dirs)
             fetch(tr_subs, d / "tr.subs")
-            as_srt(d / "tr.subs", d / "en.srt")
+            as_srt(d / "tr.subs", d / "tr.srt")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / "audio"), "-ac", "1", "-ar", "16000",
                         str(d / "src_full.wav")], check=True)
         (d / "src_mono16k.wav").hardlink_to(d / "src_full.wav")
@@ -273,13 +273,13 @@ def run(job: dict, rep: Reporter):
                              "started for")
 
         stage[0] = "transcribe"
-        generate_gloss = output_version >= 2 or bool(job.get("generateGloss")) or not (d / "en.srt").exists()
+        generate_gloss = output_version >= 2 or bool(job.get("generateGloss")) or not (d / "tr.srt").exists()
         generated = ([] if (d / "src.srt").exists() else ["src"]) + (["gloss"] if generate_gloss else [])
         if output_version == 1:
             # Legacy files have one English slot; only label that selected slot as
             # generated when gloss is its content, never for discarded extra gloss.
             generated = [side for side in generated if side != "gloss"]
-            if not (d / "en.srt").exists():
+            if not (d / "tr.srt").exists():
                 generated.append("en")
         if generated:
             rep.send({"type": "generated", "sides": generated}, now=True)
@@ -322,7 +322,7 @@ def run(job: dict, rep: Reporter):
         # same immutable aligned source, but owns all translation-dependent artifacts.
         # Subtitles come before the gloss, as the v3 file lists them.
         translations = [(kind, language, filename) for kind, language, filename in
-                        (("subtitles", tr_language, "en.srt"), ("gloss", target, "gloss.srt"))
+                        (("subtitles", tr_language, "tr.srt"), ("gloss", target, "gloss.srt"))
                         if (d / filename).exists()]
         directories = []
         for kind, language, filename in translations:
@@ -330,7 +330,7 @@ def run(job: dict, rep: Reporter):
             td.mkdir()
             for name in ("src.srt", "src_aligned.json"):
                 (td / name).hardlink_to(d / name)
-            (td / "en.srt").hardlink_to(d / filename)
+            (td / "tr.srt").hardlink_to(d / filename)
             directories.append((kind, language, td))
 
         stage[0] = "pair"
@@ -350,7 +350,7 @@ def run(job: dict, rep: Reporter):
                                     spend=lambda usd: rep.spend("influence", usd)))
             units = json.loads((td / "units_merged.json").read_text())
             infl = json.loads((td / f"influence_jev_{DEFAULT_MODE}.json").read_text())
-            questions += sum(len(u["src_words"]) * len(u["en_words"]) for u in units if str(u["id"]) in infl)
+            questions += sum(len(u["src_words"]) * len(u["tr_words"]) for u in units if str(u["id"]) in infl)
             exported, misses = export(td, lang, units, infl, with_text=True,
                                       audio_track=job.get("audioTrack"), kind=kind, language=language)
             if timings is None:

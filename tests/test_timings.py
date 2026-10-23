@@ -20,7 +20,7 @@ class AudioTrackTimingsTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.directory = Path(self.tmp.name)
-        for side, text in (("src", "Bonjour"), ("en", "Hello")):
+        for side, text in (("src", "Bonjour"), ("tr", "Hello")):
             (self.directory / f"{side}.srt").write_text(
                 f"1\n00:00:01,000 --> 00:00:02,000\n{text}\n", encoding="utf-8"
             )
@@ -28,7 +28,7 @@ class AudioTrackTimingsTest(unittest.TestCase):
         self.units = [{
             "id": 0, "start": 1, "end": 2,
             "src_words": [{"cue": 0, "surface": "Bonjour", "start": 1, "end": 2}],
-            "en_words": [{"cue": 0, "surface": "Hello"}],
+            "tr_words": [{"cue": 0, "surface": "Hello"}],
         }]
 
     def test_original_track_is_not_replaced_by_extracted_audio_track(self) -> None:

@@ -6,7 +6,7 @@
       "src_audio_stream": 2,
       "en_audio_stream": 1,
       "src_sub_stream": 46,
-      "en_sub_stream": 8
+      "tr_sub_stream": 8
     },
     "nichijou06": {
       "movie": "[DB]Nichijou_-_06_(Dual Audio_10bit_BD1080p_x265).mkv",
@@ -14,8 +14,8 @@
       "src_audio_stream": 2,
       "en_audio_stream": 1,
       "src_sub_stream": null,
-      "en_sub_stream": 6,
-      "en_styles": [
+      "tr_sub_stream": 6,
+      "tr_styles": [
         "Default"
       ],
       "whisper_prompt": "相生祐子、長野原みお、水上麻衣、東雲なの、はかせ、阪本さん、関口、校長、最上川、ゆっこ。"
@@ -26,8 +26,8 @@
       "src_audio_stream": 2,
       "en_audio_stream": 1,
       "src_sub_stream": null,
-      "en_sub_stream": 6,
-      "en_styles": [
+      "tr_sub_stream": 6,
+      "tr_styles": [
         "Default"
       ],
       "whisper_prompt": "相生祐子、長野原みお、水上麻衣、東雲なの、はかせ、阪本さん、関口、校長、最上川、ゆっこ。"
@@ -38,7 +38,7 @@
       "src_audio_stream": 1,
       "en_audio_stream": null,
       "src_sub_stream": null,
-      "en_sub_stream": null,
+      "tr_sub_stream": null,
       "whisper_prompt": "Michel Troisgros, César Troisgros, Léo Troisgros, Marie-Pierre, Ouches, Roanne."
     }
   },

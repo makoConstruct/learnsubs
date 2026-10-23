@@ -1,6 +1,6 @@
 """Cut sections out of the movie: a small h264 preview clip, the spoken-language audio, and the raw subtitle tracks.
 
-"src" is the spoken language (sections.json "lang" of the source), "en" its English translation.
+"src" is the spoken language (sections.json "lang" of the source), "tr" its translation (sections.json "tr_subs" or "tr_sub_stream", in any language). "en_audio_stream" is an English dub.
 """
 import json
 import subprocess
@@ -45,7 +45,7 @@ def sub_file(film, side):
 
 def extract_subs(film):
     """Dump the movie's full subtitle tracks once."""
-    for side in ("src", "en"):
+    for side in ("src", "tr"):
         stream, out = film.get(f"{side}_sub_stream"), sub_file(film, side)
         if stream is not None and not out.exists():
             out.parent.mkdir(parents=True, exist_ok=True)
@@ -70,7 +70,7 @@ def extract_section(cfg, sec, video=True):
     lang = langs.get(film["lang"])
     movie, s, e = film["movie"], sec["start"], sec["end"]
     dur = e - s
-    for side in ("src", "en"):
+    for side in ("src", "tr"):
         if path := sub_file(film, side):
             cut_subs(path, s, e, d / f"{side}.srt", film.get(f"{side}_styles"))
     # Spoken-language audio: stereo 44.1k for the vocal separator, mono 16k for alignment fallback.

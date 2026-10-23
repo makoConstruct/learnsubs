@@ -15,7 +15,7 @@ const limits: PageLimits = { maxSeconds: 4, maxHeight: 300, maxLines: 8, boundar
 function dialogue(): Unit {
 	return { id: 42, start: 0, end: 8,
 		src_words: ['one', 'two.', 'three', 'four.'].map((surface, i) => ({ surface, core: surface, start: i * 2, end: i * 2 + 1 })),
-		en_words: ['First', 'sentence.', 'Second', 'sentence.'].map((surface, i) => ({ surface, core: surface, br: i % 2 === 0 })),
+		tr_words: ['First', 'sentence.', 'Second', 'sentence.'].map((surface, i) => ({ surface, core: surface, br: i % 2 === 0 })),
 		influence: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] };
 }
 
@@ -50,7 +50,7 @@ describe('display pagination', () => {
 			expect(page.groupId).toBe(42);
 			expect(page.block.sharp).toEqual(original.sharp);
 			for (const t of [0.5, 2.5, 4.5, 6.5]) {
-				expect(page.block.enAct.map(f => f(t))).toEqual(original.enAct.map(f => f(t)));
+				expect(page.block.trAct.map(f => f(t))).toEqual(original.trAct.map(f => f(t)));
 				expect(page.block.srcAct.map(f => f(t))).toEqual(original.srcAct.map(f => f(t)));
 			}
 		}
@@ -68,7 +68,7 @@ describe('display pagination', () => {
 
 	it('preserves a translation cue break when its first word belongs to another page', () => {
 		const unit = dialogue();
-		unit.en_words = [
+		unit.tr_words = [
 			{ surface: 'yes', core: 'yes', br: true },
 			{ surface: 'I', core: 'I', br: true },
 			{ surface: 'agree', core: 'agree' }
@@ -76,7 +76,7 @@ describe('display pagination', () => {
 		unit.influence = [[1, 0, 0, 0], [0, 0, 1, 0], [1, 0, 0, 0]];
 		const pages = paginate([unit], theme, limits);
 		expect(pages[0].translationWords).toEqual([0, 2]);
-		expect(pages[0].block.enLines).toEqual([[0], [2]]);
+		expect(pages[0].block.trLines).toEqual([[0], [2]]);
 	});
 
 	it('uses rendered height including readings and English lines to split a short crowded group', () => {
@@ -116,7 +116,7 @@ describe('display pagination', () => {
 		expect(page.warnings.length).toBeGreaterThan(0);
 		const long = dialogue();
 		long.src_words = [{ surface: 'long', core: 'long', start: 0, end: 8 }];
-		long.en_words = []; long.influence = null;
+		long.tr_words = []; long.influence = null;
 		expect(paginate([long], theme, limits)[0].warnings).toContain('Duration exceeds target');
 	});
 
@@ -127,7 +127,7 @@ describe('display pagination', () => {
 		expect(pages.every(p => p.translationWords.length === 4)).toBe(true);
 		const lines = paginate([dialogue()], theme, { ...limits, maxSeconds: 20, maxLines: 2 });
 		expect(lines).toHaveLength(2);
-		expect(lines.every(p => p.block.enLines.length + p.block.srcLines.length <= 2)).toBe(true);
+		expect(lines.every(p => p.block.trLines.length + p.block.srcLines.length <= 2)).toBe(true);
 	});
 
 	it('rejects invalid limits instead of producing empty or non-finite pages', () => {

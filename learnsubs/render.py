@@ -1,7 +1,7 @@
 """Render animated bilingual subtitles.
 
-Activation of a spoken-language (src) word is 1 while it's spoken (with short attack/release ramps). An English
-word's activation is max_j(influence[en][src_j] * activation_j), with influences sharpened by
+Activation of a spoken-language (src) word is 1 while it's spoken (with short attack/release ramps). A translated
+word's activation is max_j(influence[tr][src_j] * activation_j), with influences sharpened by
 row/column competition (after repeated words are paired up in order) and those below min_influence dropped. Activations are shaped by 1-(1-x)^ease_power so weak links stay visible.
 Activation drives colour (idle -> active), opacity (idle -> active) and glyph weight (thicken).
 
@@ -55,14 +55,14 @@ def _alike(a, b):
     return a == b or (min(len(a), len(b)) >= 2 and (a.startswith(b) or b.startswith(a)))
 
 
-def order_repeats(infl, en_cores, src_cores, th):
+def order_repeats(infl, tr_cores, src_cores, th):
     """Jev scores each word pair on its own, so every "kappa" links to every カッパ about equally.
-    When an EN word repeats and its best src sources look alike, pair the occurrences up in order
+    When a translated word repeats and its best src sources look alike, pair the occurrences up in order
     (k-th with k-th, spread proportionally when the counts differ) and damp the other pairings."""
     damp, tau = th["repeat_damp"], 0.5
     out = [row[:] for row in infl]
     groups = {}
-    for i, w in enumerate(en_cores):
+    for i, w in enumerate(tr_cores):
         groups.setdefault(w.lower(), []).append(i)
     for rows in groups.values():
         if len(rows) < 2:
@@ -82,7 +82,7 @@ def order_repeats(infl, en_cores, src_cores, th):
 
 def sharpen(infl, th):
     """Competition: scale each link by sqrt(its share of the row max * its share of the column max)
-    ** competition. A src word that clearly belongs to one EN word stops lighting look-alikes
+    ** competition. A src word that clearly belongs to one translated word stops lighting look-alikes
     (初号 -> "01", not "1"); on the gold sets this halves false highlights. Then drop faint links."""
     g = th["competition"]
     rmax = [max(r) or 1.0 for r in infl]
@@ -172,14 +172,14 @@ def break_lines(lengths, max_chars):
     return lines
 
 
-def break_en(en, max_chars):
-    """EN words as their cues' own lines (a word with `br` starts one, so each cue does too), each balanced into
+def break_tr(tr, max_chars):
+    """Translated words as their cues' own lines (a word with `br` starts one, so each cue does too), each balanced into
     more if too long."""
     lines, start = [], 0
-    for k in range(1, len(en) + 1):
-        if k == len(en) or en[k].get("br"):
+    for k in range(1, len(tr) + 1):
+        if k == len(tr) or tr[k].get("br"):
             lines += [[start + i for i in line]
-                      for line in break_lines([len(w["surface"]) + 1 for w in en[start:k]], max_chars)]
+                      for line in break_lines([len(w["surface"]) + 1 for w in tr[start:k]], max_chars)]
             start = k
     return lines
 
@@ -188,9 +188,9 @@ def break_en(en, max_chars):
 
 def plan_unit(u, infl, th):
     """Display window, line breaks and activation functions for one unit."""
-    src, en = u["src_words"], u["en_words"]
+    src, tr = u["src_words"], u["tr_words"]
     show_src = th["show_src"] and bool(src)
-    if not en and not show_src:
+    if not tr and not show_src:
         return None
     spoken = [(w["start"], w["end"]) for w in src if w["start"] is not None]
     core0 = min([s - th["attack"] for s, _ in spoken], default=u["start"])
@@ -202,22 +202,22 @@ def plan_unit(u, infl, th):
         return lambda t: ease(activity(t, w["start"], w["end"], th), th)
 
     if infl:
-        infl = order_repeats(infl, [w["core"] or w["surface"] for w in en], [w["core"] for w in src], th)
+        infl = order_repeats(infl, [w["core"] or w["surface"] for w in tr], [w["core"] for w in src], th)
     sharp = sharpen(infl, th) if infl else None
 
-    def en_act(i):
+    def tr_act(i):
         row = sharp[i]
         return lambda t: ease(max([row[j] * activity(t, w["start"], w["end"], th)
                                    for j, w in enumerate(src)] + [0.0]), th)
 
-    en_lines = break_en(en, th["max_en_chars"]) if en else []
-    src_lines = break_lines([len(w["surface"]) for w in src], th["max_src_chars"]) if show_src else []
+    tr_lines = break_tr(tr, th["max_tr_cols"]) if tr else []
+    src_lines = break_lines([len(w["surface"]) for w in src], th["max_src_cols"]) if show_src else []
     lh = th["line_height"]
-    height = len(en_lines) * th["en_size"] * lh
+    height = len(tr_lines) * th["tr_size"] * lh
     if src_lines:
         height += th["src_gap"] + len(src_lines) * th["src_size"] * lh
-    return {"u": u, "infl": infl, "keys": keys, "src_act": src_act, "en_act": en_act,
-            "en_lines": en_lines, "src_lines": src_lines, "height": height, "core": (core0, core1),
+    return {"u": u, "infl": infl, "keys": keys, "src_act": src_act, "tr_act": tr_act,
+            "tr_lines": tr_lines, "src_lines": src_lines, "height": height, "core": (core0, core1),
             "t0": min(u["start"], core0 - th["lead_in"]), "t1": max(u["end"], core1 + th["lead_out"])}
 
 
@@ -248,7 +248,7 @@ def layout(blocks, th):
 def block_events(b, th, look, word_gap):
     u, t0, t1 = b["u"], b["t0"], b["t1"]
     keys = [k for k in b["keys"] if t0 < k <= t1]
-    src, en = u["src_words"], u["en_words"]
+    src, tr = u["src_words"], u["tr_words"]
 
     def runs(words, lines, act, sep, tags):
         out = []
@@ -259,15 +259,15 @@ def block_events(b, th, look, word_gap):
 
     events = []
     margin = round(b["margin"])
-    if en:
+    if tr:
         if b["infl"] is not None and src:
-            act, lk = b["en_act"], look
+            act, lk = b["tr_act"], look
         else:  # no src words to link to: show plainly
-            act, lk = (lambda i: lambda t: 1.0), Look(dict(th, active_opacity=th["en_only_opacity"]))
-        events += [(0, "EN", margin, runs(en, b["en_lines"], act, " ", lk.outline_tags)),
-                   (1, "EN", margin, runs(en, b["en_lines"], act, " ", lk.fill_tags))]
+            act, lk = (lambda i: lambda t: 1.0), Look(dict(th, active_opacity=th["tr_only_opacity"]))
+        events += [(0, "TR", margin, runs(tr, b["tr_lines"], act, " ", lk.outline_tags)),
+                   (1, "TR", margin, runs(tr, b["tr_lines"], act, " ", lk.fill_tags))]
     if b["src_lines"]:
-        sm = margin + round(len(b["en_lines"]) * th["en_size"] * th["line_height"] + th["src_gap"])
+        sm = margin + round(len(b["tr_lines"]) * th["tr_size"] * th["line_height"] + th["src_gap"])
         events += [(0, "SRC", sm, runs(src, b["src_lines"], b["src_act"], word_gap, look.outline_tags)),
                    (1, "SRC", sm, runs(src, b["src_lines"], b["src_act"], word_gap, look.fill_tags))]
     return [f"Dialogue: {layer},{ass_time(t0)},{ass_time(t1)},{style},,0,0,{mv},,{text}"
@@ -284,7 +284,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: SRC,{font},{src_size},&H00FFFFFF,&H00FFFFFF,{oc},&H80000000,0,0,0,0,100,100,0,0,1,{outline},{shadow},2,40,40,0,1
-Style: EN,{font},{en_size},&H00FFFFFF,&H00FFFFFF,{oc},&H80000000,0,0,0,0,100,100,0,0,1,{outline},{shadow},2,40,40,0,1
+Style: TR,{font},{tr_size},&H00FFFFFF,&H00FFFFFF,{oc},&H80000000,0,0,0,0,100,100,0,0,1,{outline},{shadow},2,40,40,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -300,7 +300,7 @@ def render_section(d: Path, name: str, lang, th: dict, generated=()):
     lines = [ev for b in blocks for ev in block_events(b, th, look, word_gap)]
     OUT.mkdir(exist_ok=True)
     ass = OUT / f"{name}.ass"
-    ass.write_text(ASS_HEADER.format(font=th["font"], src_size=th["src_size"], en_size=th["en_size"],
+    ass.write_text(ASS_HEADER.format(font=th["font"], src_size=th["src_size"], tr_size=th["tr_size"],
                                      oc=ass_color(_rgb(th["outline_color"])).rstrip("&"),
                                      outline=th["outline"], shadow=th["shadow"])
                    + "\n".join(lines) + "\n")
@@ -328,7 +328,7 @@ def main():
         if not names or sec["name"] in names:
             print("rendering", sec["name"])
             film = source(cfg, sec)
-            generated = [side for side in ("src", "en") if sub_file(film, side) is None]
+            generated = [side for side in ("src", "tr") if sub_file(film, side) is None]
             render_section(WORK / sec["name"], sec["name"], section_lang(cfg, sec["name"]), th, generated)
 
 

@@ -1,4 +1,4 @@
-"""Baseline: ask a cheap chat LLM for the whole EN x src influence matrix of a unit in one call.
+"""Baseline: ask a cheap chat LLM for the whole translation x src influence matrix of a unit in one call.
 
 An experiment on the local sections, whose translations are English: the prompt says English. (The pipeline's
 own influence.py takes the translation's language.)"""
@@ -23,7 +23,7 @@ CACHE = Path("work/cache/llm")
 PROMPT = """You align a {L} subtitle with its English translation at the word level.
 
 {L}: {src_text}
-English: {en_text}
+English: {tr_text}
 
 {L} words (index: word):
 {src_list}
@@ -40,8 +40,8 @@ Reply with JSON only: {{"matrix": [[...{n_src} integers for English word 0...], 
 
 async def llm_matrix(client, sem, model, unit, lang, tally):
     src = [w["core"] for w in unit["src_words"]]
-    en = [w["core"] or w["surface"] for w in unit["en_words"]]
-    prompt = PROMPT.format(L=lang.name, src_text=unit["src_text"], en_text=unit["en_text"],
+    en = [w["core"] or w["surface"] for w in unit["tr_words"]]
+    prompt = PROMPT.format(L=lang.name, src_text=unit["src_text"], tr_text=unit["tr_text"],
                            src_list="\n".join(f"{j}: {w}" for j, w in enumerate(src)),
                            en_list="\n".join(f"{i}: {w}" for i, w in enumerate(en)),
                            n_src=len(src), n_en=len(en))
@@ -81,7 +81,7 @@ async def llm_matrix(client, sem, model, unit, lang, tally):
 
 async def run_section(d: Path, lang):
     CACHE.mkdir(parents=True, exist_ok=True)
-    units = [u for u in json.loads((d / "units_merged.json").read_text()) if u["src_words"] and u["en_words"]]
+    units = [u for u in json.loads((d / "units_merged.json").read_text()) if u["src_words"] and u["tr_words"]]
     sem = asyncio.Semaphore(8)
     async with httpx.AsyncClient(timeout=180, headers={"Authorization": f"Bearer {api_key()}"}) as client:
         for model in MODELS:

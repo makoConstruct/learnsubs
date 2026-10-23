@@ -33,7 +33,7 @@
 
 	/** Styles for the outline layer and the fill layer of one word at activation a (render.py's Look). */
 	function look(a: number, plain: boolean) {
-		const th = theme, top = plain ? th.en_only_opacity : th.active_opacity;
+		const th = theme, top = plain ? th.tr_only_opacity : th.active_opacity;
 		const rs = th.furigana_size / th.src_size; // readings are outlined in proportion
 		const op = th.idle_opacity + (top - th.idle_opacity) * a;
 		const col = `rgb(${idle.map((c, k) => c + (active[k] - c) * a).join(' ')} / ${op})`;
@@ -72,9 +72,9 @@
 			{#each b.romajiLines as idx, n (n)}
 				{@render line(b.unit.src_words, idx, (k) => b.srcAct[k](time), false, theme.src_size, ' ', { dir: 'ltr', font: theme.font }, romajiText)}
 			{/each}
-			{#if b.srcLines.length + b.romajiLines.length && b.enLines.length}<div style="height:calc({theme.src_gap} * var(--u))"></div>{/if}
-			{#each b.enLines as idx, n (n)}
-				{@render line(b.unit.en_words, idx, (k) => b.enAct[k](time), !b.sharp, theme.en_size, ' ', trSide)}
+			{#if b.srcLines.length + b.romajiLines.length && b.trLines.length}<div style="height:calc({theme.src_gap} * var(--u))"></div>{/if}
+			{#each b.trLines as idx, n (n)}
+				{@render line(b.unit.tr_words, idx, (k) => b.trAct[k](time), !b.sharp, theme.tr_size, ' ', trSide)}
 			{/each}
 		</div>
 	{/each}

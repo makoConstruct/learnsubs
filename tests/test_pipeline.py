@@ -37,7 +37,7 @@ class GlossFileTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             d = Path(temp)
             (d / "src.srt").write_text(SRT.format("Bonjour"))
-            (d / "en.srt").write_text(SRT.format("Hello"))
+            (d / "tr.srt").write_text(SRT.format("Hello"))
 
             async def batch(*args):
                 return ["Good day"]
@@ -45,7 +45,7 @@ class GlossFileTest(unittest.TestCase):
             with patch.object(gloss, "CACHE", d / "cache"), patch.object(gloss, "api_key", return_value="offline"), \
                     patch.object(gloss, "gloss_batch", batch):
                 asyncio.run(gloss.gloss_srt(d, LANG))
-            self.assertEqual((d / "en.srt").read_text(), SRT.format("Hello"))
+            self.assertEqual((d / "tr.srt").read_text(), SRT.format("Hello"))
             self.assertIn("Good day", (d / "gloss.srt").read_text())
 
     def prompt(self, target):
@@ -81,7 +81,7 @@ class GlossFileTest(unittest.TestCase):
 
 
 class PipelineTranslationsTest(unittest.TestCase):
-    def produce(self, english, generate_gloss, invalid_matrix=False, format_version=2, role="en_subs",
+    def produce(self, english, generate_gloss, invalid_matrix=False, format_version=2, role="tr_subs",
                 native=True, lang=LANG, said="Bonjour", duration="120", **job_fields):
         """job_fields: the job's target, trLanguage or minutes, when given. native=False: no source subtitles, so
         transcription, run for real but for the transcriber's answers (`said`), with alignment and MMS unimportable."""
@@ -129,10 +129,10 @@ class PipelineTranslationsTest(unittest.TestCase):
             spend(0.02)
             units = json.loads((directory / "units.json").read_text())
             # Distinct matrices prove independent results don't overwrite one another.
-            value = float("nan") if invalid_matrix else (0.2 if units[0]["en_text"] == "Hello there" else 0.8)
+            value = float("nan") if invalid_matrix else (0.2 if units[0]["tr_text"] == "Hello there" else 0.8)
             (directory / "units_merged.json").write_text(json.dumps(units))
             prefix = directory / f"influence_jev_{influence.DEFAULT_MODE}"
-            prefix.with_suffix(".json").write_text(json.dumps({str(u["id"]): [[value] * len(u["src_words"]) for _ in u["en_words"]] for u in units}))
+            prefix.with_suffix(".json").write_text(json.dumps({str(u["id"]): [[value] * len(u["src_words"]) for _ in u["tr_words"]] for u in units}))
             Path(str(prefix) + ".cost.json").write_text('{"cost":0.02}')
 
         def upload(url, *, content, **kwargs):
@@ -262,7 +262,7 @@ class PipelineTranslationsTest(unittest.TestCase):
                 self.assertEqual(self.scored, [("subtitles-en", "en", "English"), ("gloss-en", "en", "English")])
 
     def test_v3_keeps_supplied_subtitles_and_gloss(self):
-        for role in ("tr_subs", "en_subs"):
+        for role in ("tr_subs", "tr_subs"):
             with self.subTest(role=role):
                 data, events = self.produce(english=True, generate_gloss=None, format_version=3, role=role,
                                             target="en", trLanguage="en")

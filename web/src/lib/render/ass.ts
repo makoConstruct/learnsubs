@@ -57,7 +57,7 @@ function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
 	if (t1 <= offset) return [];
 	// Evaluate clipped cues at the video's start so word animations stay in sync too.
 	const t0 = Math.max(b.t0, offset);
-	const src = u.src_words, en = u.en_words;
+	const src = u.src_words, tr = u.tr_words;
 	const spoken = src.filter((w) => w.start != null);
 	const keys = [...new Set(spoken.flatMap((w) => [w.start! - th.attack, w.start!, w.end!, w.end! + th.release]))]
 		.sort((x, y) => x - y)
@@ -67,14 +67,14 @@ function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
 
 	const events: [number, string, number, string][] = [];
 	const margin = pyRound(b.margin);
-	if (en.length) {
+	if (tr.length) {
 		// no src words to link to: shown plainly
-		const lk = look(b.sharp ? th : { ...th, active_opacity: th.en_only_opacity });
-		events.push([0, 'EN', margin, runs(en, b.enLines, b.enAct, ' ', lk.outline)], [1, 'EN', margin, runs(en, b.enLines, b.enAct, ' ', lk.fill)]);
+		const lk = look(b.sharp ? th : { ...th, active_opacity: th.tr_only_opacity });
+		events.push([0, 'TR', margin, runs(tr, b.trLines, b.trAct, ' ', lk.outline)], [1, 'TR', margin, runs(tr, b.trLines, b.trAct, ' ', lk.fill)]);
 	}
-	// From the EN lines up: romaji, then the src words as written.
+	// From the translation lines up: romaji, then the src words as written.
 	const lk = look(th);
-	let sm = margin + pyRound(b.enLines.length * th.en_size * th.line_height + th.src_gap);
+	let sm = margin + pyRound(b.trLines.length * th.tr_size * th.line_height + th.src_gap);
 	const both = (lines: number[][], sep: string, text?: (w: Word) => string) =>
 		events.push([0, 'SRC', sm, runs(src, lines, b.srcAct, sep, lk.outline, text)], [1, 'SRC', sm, runs(src, lines, b.srcAct, sep, lk.fill, text)]);
 	if (b.romajiLines.length) {
@@ -129,7 +129,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 ${style('SRC', th.src_size, lang)}
-${style('EN', th.en_size, trLang)}
+${style('TR', th.tr_size, trLang)}
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

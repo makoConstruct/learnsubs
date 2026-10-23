@@ -36,8 +36,8 @@ method on modal.com (needed for GPUs). It deploys with the pipeline (`./deploy p
 ## Sources (`sections.json`)
 
 Each source names the movie, its spoken language (`"lang"`) and where things are: `src_audio_stream`,
-`en_audio_stream` (an English dub, optional), `src_sub_stream` / `en_sub_stream` (subtitle tracks in the movie,
-or null), or `src_subs` / `en_subs` (external subtitle files). Without native
+`en_audio_stream` (an English dub, optional), `src_sub_stream` / `tr_sub_stream` (subtitle tracks in the movie,
+or null), or `src_subs` / `tr_subs` (external subtitle files; the translation in any language). Without native
 subtitles, production uses the language-selected transcriber: MAI-Transcribe-2,
 or Scribe v2 for Persian. Production selects non-silent audio and supplied
 dialogue windows, rejects unsupported silent segments and splits long cues using
@@ -48,12 +48,12 @@ ASR-first development path described above.
 
 | stage | what | output (`work/<section>/`) |
 |---|---|---|
-| extract | cut a 720p clip, the spoken-language audio, and the src/EN subtitles (ASR transcript when there are no src subtitles) | `clip.mkv src_full.wav src.srt en.srt` |
+| extract | cut a 720p clip, the spoken-language audio, and the src and translation subtitles (ASR transcript when there are no src subtitles) | `clip.mkv src_full.wav src.srt tr.srt` |
 | separate | isolate the dialogue with Kim's MelBand RoFormer (best vocal SDR in audio-separator). Slow on CPU, about 10x realtime. Off by default (`--separate`): word timings on the raw mix were as good on our test clips | `vocals.wav` |
 | align | prepare learner-word timing and reading aids. Generated transcripts inherit ASR timestamps directly. Supplied native subtitles use MMS CTC alignment and subtitle offset estimation on the raw mix, on Modal or locally with `--local`; `--separate` optionally uses vocals for that path | `src_aligned.json` |
 | transcribe | MAI-Transcribe-2 via OpenRouter (Scribe v2 for Persian). Reports how much of each cue was heard, to flag subtitle text that doesn't match the speech | transcription cache and `compare.json` |
-| pair | group src and EN cues that overlap in time into units. EN cues are kept as written, with their line breaks, dialogue dashes and sound cues; what isn't spoken is shown but never asked about | `units.json` |
-| influence | Jev merges neighbouring units whose translations cross, then asks a Score question for every EN×src word pair whose cues overlap in time, asked from the src side only, phrased as word alignment ("in a word-by-word alignment of this translation, is the English word \"Y\" aligned with the Japanese word 「X」?"; as accurate as asking both ways at half the cost, and it tells repeated words apart). Each word is quoted with its neighbours (`ctx` mode) so look-alikes ("1" vs "01") stay apart | `units_merged.json influence_jev_ctx_srconly_aligned.json` |
+| pair | group src and translation cues that overlap in time into units. Translation cues are kept as written, with their line breaks, dialogue dashes and sound cues; what isn't spoken is shown but never asked about | `units.json` |
+| influence | Jev merges neighbouring units whose translations cross, then asks a Score question for every translation×src word pair whose cues overlap in time, asked from the src side only, phrased as word alignment ("in a word-by-word alignment of this translation, is the English word \"Y\" aligned with the Japanese word 「X」?"; as accurate as asking both ways at half the cost, and it tells repeated words apart). Each word is quoted with its neighbours (`ctx` mode) so look-alikes ("1" vs "01") stay apart | `units_merged.json influence_jev_ctx_srconly_aligned.json` |
 | render | sharpen the influences (row/column competition, floor), ease them, and animate colour, opacity and weight per word. Lines that overlap in time are stacked, never drawn over each other. Also writes the archive's file, `<section>.timings.json`: timings and influences with each word given as character spans of its subtitle cue, and no subtitle text (`learnsubs/timings.py`) | `out/<section>.{ass,mkv,timings.json}` |
 
 Experiments: `python -m learnsubs.llm_influence` (cheap-LLM baselines) and `python -m learnsubs.evaluate`

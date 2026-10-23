@@ -23,7 +23,7 @@ describe('ASS export follows the player file sync', () => {
 	const blocks = plan([{
 		id: 1, start: 2, end: 5,
 		src_words: [{ surface: 'Bonjour', core: 'Bonjour', start: 3, end: 3.5 }],
-		en_words: [{ surface: 'Hello', core: 'Hello' }], influence: [[1]]
+		tr_words: [{ surface: 'Hello', core: 'Hello' }], influence: [[1]]
 	}], theme);
 
 	it.each([[1, '0:00:01.00', '0:00:04.00'], [-1, '0:00:03.00', '0:00:06.00']])(

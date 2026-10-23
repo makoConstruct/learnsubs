@@ -96,8 +96,8 @@ class TokenizeTest(unittest.TestCase):
         src = [{"start": 0, "end": 1, "text": "Bonjour", "words": [{"surface": "Bonjour", "core": "Bonjour"}]}]
         tr = [{"start": 0, "end": 1, "text": "你好\n朋友"}]
         [unit] = build_units(src, tr, langs.get("fr"), langs.translation("zh"))
-        self.assertEqual(unit["en_text"], "你好朋友")
-        self.assertEqual([w["core"] for w in unit["en_words"]], ["你好", "朋友"])
+        self.assertEqual(unit["tr_text"], "你好朋友")
+        self.assertEqual([w["core"] for w in unit["tr_words"]], ["你好", "朋友"])
         self.assertEqual(len(unit["allowed"]), 2)
 
 
@@ -111,9 +111,9 @@ class FakeJev:
 
 
 def unit(tr_words):
-    return {"id": 0, "start": 0, "end": 1, "src_text": "le chat", "en_text": " ".join(tr_words),
+    return {"id": 0, "start": 0, "end": 1, "src_text": "le chat", "tr_text": " ".join(tr_words),
             "src_words": [{"core": "le", "surface": "le"}, {"core": "chat", "surface": "chat"}],
-            "en_words": [{"core": w, "surface": w} for w in tr_words], "allowed": [[1, 1]] * len(tr_words)}
+            "tr_words": [{"core": w, "surface": w} for w in tr_words], "allowed": [[1, 1]] * len(tr_words)}
 
 
 class QuestionsTest(unittest.TestCase):

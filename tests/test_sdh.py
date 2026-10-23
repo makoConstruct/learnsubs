@@ -36,11 +36,11 @@ class SDHTests(unittest.TestCase):
             (175259, 178262, 'うん… うん？'),
             (176677, 181514, '極東通商代表部に'),
         ])
-        (directory / 'en.srt').write_text('1\n00:02:55,000 --> 00:02:58,500\nWell?\n')
+        (directory / 'tr.srt').write_text('1\n00:02:55,000 --> 00:02:58,500\nWell?\n')
         units = [{'id': 0, 'start': 175.259, 'end': 178.262,
                   'src_words': [{'cue': 1, 'surface': 'うん…', 'start': 176.8, 'end': 177.6},
                                 {'cue': 1, 'surface': 'うん？', 'start': 178.1, 'end': 178.2}],
-                  'en_words': [{'cue': 0, 'surface': 'Well?'}]}]
+                  'tr_words': [{'cue': 0, 'surface': 'Well?'}]}]
         result, misses = export(directory, LANG, units, {}, with_text=True)
         self.assertEqual(misses, [])
         refs = result['translations'][0]['units'][0]['src']

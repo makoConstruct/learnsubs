@@ -6,11 +6,11 @@ export type Act = (t: number) => number;
 
 export interface Block {
 	unit: Unit;
-	/** sharpened influence, or null when the EN words are shown plainly */
+	/** sharpened influence, or null when the translated words are shown plainly */
 	sharp: number[][] | null;
 	srcAct: Act[];
-	enAct: Act[];
-	enLines: number[][];
+	trAct: Act[];
+	trLines: number[][];
 	srcLines: number[][];
 	/** readings over the src words' kanji (theme show_furigana, furigana.ts) */
 	furigana: boolean;
@@ -43,13 +43,13 @@ const alike = (a: string, b: string) =>
 	a === b || (Math.min(a.length, b.length) >= 2 && (a.startsWith(b) || b.startsWith(a)));
 const argmax = (xs: number[]) => xs.reduce((best, x, i) => (x > xs[best] ? i : best), 0);
 
-/** When an EN word repeats and its best src sources look alike, pair the occurrences up in order and damp
+/** When a translated word repeats and its best src sources look alike, pair the occurrences up in order and damp
  * the other pairings (see render.py). */
-export function orderRepeats(infl: number[][], enCores: string[], srcCores: string[], th: Theme) {
+export function orderRepeats(infl: number[][], trCores: string[], srcCores: string[], th: Theme) {
 	const damp = th.repeat_damp, tau = 0.5;
 	const out = infl.map((r) => r.slice());
 	const groups = new Map<string, number[]>();
-	enCores.forEach((w, i) => {
+	trCores.forEach((w, i) => {
 		const k = w.toLowerCase();
 		groups.set(k, [...(groups.get(k) ?? []), i]);
 	});
@@ -105,14 +105,14 @@ export function breakLines(lengths: number[], maxChars: number) {
 	return lines;
 }
 
-/** EN words as their cues' own lines (a word with `br` starts one, so each cue does too), each balanced into more
+/** Translated words as their cues' own lines (a word with `br` starts one, so each cue does too), each balanced into more
  * if too long. */
-export function breakEn(en: Word[], maxChars: number) {
+export function breakTr(tr: Word[], maxChars: number) {
 	const lines: number[][] = [];
 	let start = 0;
-	for (let k = 1; k <= en.length; k++) {
-		if (k === en.length || en[k].br) {
-			const seg = en.slice(start, k).map((w) => len(w.surface) + 1);
+	for (let k = 1; k <= tr.length; k++) {
+		if (k === tr.length || tr[k].br) {
+			const seg = tr.slice(start, k).map((w) => len(w.surface) + 1);
 			for (const line of breakLines(seg, maxChars)) lines.push(line.map((i) => start + i));
 			start = k;
 		}
@@ -139,37 +139,37 @@ export const romajiText = (w: Word) =>
 export const inlineText = (w: Word) => (w.kana && w.core ? w.surface.replace(w.core, w.kana) : w.surface).trim();
 
 export function planUnit(u: Unit, th: Theme): Omit<Block, 'slot' | 'margin'> | null {
-	const src = u.src_words, en = u.en_words;
+	const src = u.src_words, tr = u.tr_words;
 	const showSrc = th.show_src && src.length > 0;
 	const above = showSrc && th.show_furigana && src.some((w) => w.kana);
 	const furigana = above && !th.reading_inline, inline = above && !!th.reading_inline, showRomaji = th.show_romaji && src.some((w) => w.romaji);
-	if (!en.length && !showSrc && !showRomaji) return null;
+	if (!tr.length && !showSrc && !showRomaji) return null;
 	const spoken = src.filter((w) => w.start != null).map((w) => [w.start!, w.end!]);
 	const core0 = spoken.length ? Math.min(...spoken.map(([s]) => s - th.attack)) : u.start;
 	const core1 = spoken.length ? Math.max(...spoken.map(([, e]) => e + th.release)) : u.end;
 
 	let sharp: number[][] | null = null;
 	if (u.influence?.length) {
-		const ordered = orderRepeats(u.influence, en.map((w) => w.core || w.surface), src.map((w) => w.core), th);
+		const ordered = orderRepeats(u.influence, tr.map((w) => w.core || w.surface), src.map((w) => w.core), th);
 		sharp = sharpen(ordered, th);
 	}
 	const srcAct = src.map((w) => (t: number) => ease(activity(t, w.start, w.end, th), th));
 	const linked = u.influence != null && src.length > 0;
-	const enAct = en.map((_, i) =>
+	const trAct = tr.map((_, i) =>
 		linked && sharp
 			? (t: number) => ease(Math.max(0, ...sharp![i].map((x, j) => x * activity(t, src[j].start, src[j].end, th))), th)
 			: () => (linked ? 0 : 1) // no src words to link to: shown plainly
 	);
 
-	const enLines = en.length ? breakEn(en, th.max_en_chars) : [];
-	const srcLines = showSrc ? breakLines(src.map((w) => len(w.surface)), th.max_src_chars) : [];
-	// romaji is half-width, so it breaks like EN
-	const romajiLines = showRomaji ? breakLines(src.map((w) => len(romajiText(w)) + 1), th.max_en_chars) : [];
-	let height = enLines.length * th.en_size * th.line_height;
+	const trLines = tr.length ? breakTr(tr, th.max_tr_cols) : [];
+	const srcLines = showSrc ? breakLines(src.map((w) => len(w.surface)), th.max_src_cols) : [];
+	// romaji is half-width, so it breaks like the translation
+	const romajiLines = showRomaji ? breakLines(src.map((w) => len(romajiText(w)) + 1), th.max_tr_cols) : [];
+	let height = trLines.length * th.tr_size * th.line_height;
 	if (srcLines.length + romajiLines.length) height += th.src_gap + (srcLines.length + romajiLines.length) * th.src_size * th.line_height;
 	if (furigana) height += srcLines.length * th.furigana_size * th.line_height;
 	return {
-		unit: u, sharp: linked ? sharp : null, srcAct, enAct, enLines, srcLines, furigana, inline, romajiLines, height, core: [core0, core1],
+		unit: u, sharp: linked ? sharp : null, srcAct, trAct, trLines, srcLines, furigana, inline, romajiLines, height, core: [core0, core1],
 		t0: Math.min(u.start, core0 - th.lead_in),
 		t1: Math.max(u.end, core1 + th.lead_out)
 	};

@@ -62,7 +62,7 @@ function rebuildTranslation(t: Timings, subs: SubCue[][], selection: number) {
 			const r = u.read?.[j];
 			return { ...word(texts.src[cue], runs), cue, start, end, ...(r && { kana: r[0], romaji: r[1] }) };
 		});
-		const en = u.tr.map(([cue, runs], i) => {
+		const tr = u.tr.map(([cue, runs], i) => {
 			// A word starts a line when it starts its cue, or the cue's text breaks the line since the previous word.
 			const text = texts.tr[cue], prev = u.tr[i - 1]?.[0] === cue ? u.tr[i - 1][1] : null;
 			const br = !prev || (!!text && !!prev.length && !!runs.length && [...text].slice(prev.at(-1), runs[0]).includes('\n'));
@@ -70,9 +70,9 @@ function rebuildTranslation(t: Timings, subs: SubCue[][], selection: number) {
 		});
 		// Words whose cue isn't in the viewer's subtitles are dropped, with their influences.
 		const keepS = src.flatMap((w, j) => (w.surface ? [j] : []));
-		const keepE = en.flatMap((w, i) => (w.surface ? [i] : []));
+		const keepE = tr.flatMap((w, i) => (w.surface ? [i] : []));
 		const influence = u.influence && keepS.length ? keepE.map((i) => keepS.map((j) => u.influence![i][j])) : u.influence && null;
-		return { id, start: u.start, end: u.end, src_words: keepS.map((j) => src[j]), en_words: keepE.map((i) => en[i]), influence };
+		return { id, start: u.start, end: u.end, src_words: keepS.map((j) => src[j]), tr_words: keepE.map((i) => tr[i]), influence };
 	});
 	const stat = (side: Side): TrackMatch => ({
 		found: texts[side].filter((x) => x !== null).length,
