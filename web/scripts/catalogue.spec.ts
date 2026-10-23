@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkTranslation, stale, wrongScript } from './catalogue';
+import { checkTranslation, wrongScript } from './catalogue';
 
 describe('a translated message', () => {
 	it('passes when it parses and takes the same arguments', () => {
@@ -14,13 +14,6 @@ describe('a translated message', () => {
 	});
 });
 
-describe('what a language needs translated', () => {
-	it('is every message it lacks or whose English changed since', () => {
-		const english = { a: 'One', b: 'Two', c: 'Three' };
-		const sources = { a: 'One', b: 'Deux' };
-		expect(stale(english, { a: 'Eins', b: 'Zwei' }, sources)).toEqual(['b', 'c']);
-	});
-});
 
 describe('the script a translation is written in', () => {
 	it('allows the language\'s own script, Latin for names, and shared marks', () => {

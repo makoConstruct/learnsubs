@@ -1,7 +1,7 @@
 /** The site's words in the viewer's language: t(key, params) looks a message up in the loaded catalogue
  * (messages/<code>.json, written in format.ts's ICU subset) and falls back to English, then to the key itself.
  * English is written by hand in messages/en/<area>.json, one file per part of the site (keys start with the area);
- * the other languages are generated from it (scripts/translate-catalogue.ts). The locale follows the viewer's own
+ * the other languages are translated from it by hand (scripts/check-catalogue.ts checks them). The locale follows the viewer's own
  * language (native-language.svelte.ts), loaded by the layout. */
 import { format, type Params } from './format';
 import { setDisplayLocale, textDir } from '../languages';

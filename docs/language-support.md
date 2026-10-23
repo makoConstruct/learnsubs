@@ -166,7 +166,11 @@ sentences ("перевода на {language}") can come out in the wrong grammat
 - A script check over every catalogue (each message's letters against its language's script) found three more stray
   characters, fixed by hand: a Cyrillic е in Bosnian and Croatian "aliase", a Han character in a Lao sentence.
   It can't see a wrong language written in the right script, or garbled text in it.
-- Nobody fluent has reviewed any catalogue yet.
+- **All 76 were then read message by message and corrected by Claude (2026-10-24).** None was clean; most needed
+  150–300 messages rewritten, and Albanian, Irish, Mongolian, Lao, Khmer and Burmese were rewritten in full (Serbian
+  had been in Latin script). The generator was removed: translations are written and reviewed by hand (CLAUDE.md).
+  Least sure: Burmese, Lao, Pashto and Basque, then Zulu, Albanian, Irish, Mongolian, Amharic, Kyrgyz and the South
+  Indian languages. Nobody fluent has reviewed them yet.
 
 ## Influence into languages other than English (2026-10-23)
 

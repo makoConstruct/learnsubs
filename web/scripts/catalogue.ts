@@ -1,5 +1,5 @@
-/** Checks for the generated catalogues (translate-catalogue.ts): a translated message must parse and take the same
- * arguments as its English; a language needs translating where it lacks a message or the English changed since. */
+/** Checks for the translated catalogues (check-catalogue.ts): a translated message must parse, take the same arguments
+ * as its English and be written in its language's script. */
 import { format, placeholders } from '../src/lib/i18n/format';
 import registry from '../../learnsubs/langs/languages.json' with { type: 'json' };
 
@@ -14,10 +14,6 @@ export function checkTranslation(english: string, translated: unknown): string |
 	return missing.length || extra.length ? `arguments: missing ${missing.join(', ') || '-'}, unknown ${extra.join(', ') || '-'}` : null;
 }
 
-/** Keys of `english` that `translated` lacks, or whose English (as `sources` recorded it) has changed. */
-export function stale(english: Catalogue, translated: Catalogue, sources: Catalogue) {
-	return Object.keys(english).filter((key) => !(key in translated) || sources[key] !== english[key]);
-}
 
 /** Unicode scripts each registry script is written in (Latin is always allowed: names, product and format names). */
 const SCRIPTS: Record<string, string[]> = {
