@@ -26,7 +26,9 @@ describe('the English catalogue', () => {
 		expect([...used].filter((key) => !(key in english))).toEqual([]);
 	});
 	it('has no message the code doesn\'t use', () => {
-		expect(Object.keys(english).filter((key) => !used.has(key) && ![...prefixes].some((p) => key.startsWith(p)))).toEqual([]);
+		// A key passed on to something that calls t() (a snippet, messagesIn) counts where it is written as a string.
+		const quoted = (key: string) => sources.some((text) => text.includes(`'${key}'`) || text.includes(`"${key}"`));
+		expect(Object.keys(english).filter((key) => !used.has(key) && !quoted(key) && ![...prefixes].some((p) => key.startsWith(p)))).toEqual([]);
 	});
 	it('defines each message once', () => {
 		const seen = new Map<string, string>();
