@@ -41,9 +41,9 @@
 	.downloads { position: relative; }
 	summary { list-style: none; }
 	summary::-webkit-details-marker { display: none; }
-	.choices { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; width: max-content; max-width: min(340px, calc(100vw - 64px)); padding: 16px; display: grid; gap: 16px; border: var(--line) solid var(--rule); background: var(--bg); box-shadow: 0 4px 16px #0003; }
+	.choices { position: absolute; z-index: 5; top: calc(100% + 6px); inset-inline-start: 0; width: max-content; max-width: min(340px, calc(100vw - 64px)); padding: 16px; display: grid; gap: 16px; border: var(--line) solid var(--rule); background: var(--bg); box-shadow: 0 4px 16px #0003; }
 	.ass-export { display: grid; gap: 12px; }
 	.readings { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 14px; }
-	button { text-align: left; }
+	button { text-align: start; }
 	button:disabled { color: var(--dim); cursor: not-allowed; }
 </style>

@@ -358,7 +358,7 @@
 			</div>
 		{/if}
 		</div>
-		<div class="controls" bind:this={controls}>
+		<div class="controls" dir="ltr" bind:this={controls}>
 			<media-time-slider aria-label={t('watch.player.seek')} class="seek-slider" inert={locked}>
 				<media-slider-track>
 					<media-slider-buffer></media-slider-buffer><media-slider-fill></media-slider-fill>

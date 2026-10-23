@@ -423,7 +423,7 @@
 		place-items: center;
 		width: 1.35em;
 		height: 1.35em;
-		margin-right: 4px;
+		margin-inline-end: 4px;
 		border-radius: 50%;
 		background: var(--caution);
 		color: #fff;

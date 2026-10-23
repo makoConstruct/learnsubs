@@ -47,7 +47,7 @@
 	.identity { display: grid; gap: 14px; max-width: 700px; }
 	.field { display: grid; gap: 4px; }
 	.field input:not([type=range]) { font: 17px var(--sans); padding: 10px 12px; border: var(--line) solid var(--ink); background: var(--bg); color: var(--ink); max-width: 22em; }
-	.nudge { border-left: var(--line) solid var(--caution); padding-left: 12px; margin: 0; }
+	.nudge { border-inline-start: var(--line) solid var(--caution); padding-inline-start: 12px; margin: 0; }
 	.mark { display: flex; align-items: center; gap: 16px; }
 	.controls { display: grid; gap: 8px; }
 	.hue input { width: min(22em, 60vw); height: 12px; appearance: none; border-radius: 6px; cursor: pointer;
@@ -57,6 +57,6 @@
 	.dirs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 	.dirs button[role=radio] { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: var(--line) solid transparent; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
 	.dirs button[aria-checked=true] { border-color: var(--ink); }
-	.dirs .linkbtn { margin-left: 10px; }
+	.dirs .linkbtn { margin-inline-start: 10px; }
 	.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

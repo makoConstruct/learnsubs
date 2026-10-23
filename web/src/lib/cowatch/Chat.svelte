@@ -202,29 +202,29 @@
 	.chatlog { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px; overscroll-behavior: contain; }
 	.chatlog.cycling { overflow: hidden; }
 	.msg { margin: 0; padding: 5px 0; overflow-wrap: anywhere; }
-	.cycling .msg { position: absolute; left: 12px; right: 12px; }
+	.cycling .msg { position: absolute; inset-inline: 12px; }
 	.msg.off { visibility: hidden; }
-	b { font-weight: 600; margin-right: 6px; }
-	.t { font: 11px var(--mono); color: #8c939c; margin-right: 6px; }
+	b { font-weight: 600; margin-inline-end: 6px; }
+	.t { font: 11px var(--mono); color: #8c939c; margin-inline-end: 6px; }
 	.t.other { opacity: .5; }
 	.who { display: inline-grid; place-items: center; padding: 2px; margin: -2px 4px -2px -2px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; vertical-align: -0.15em; }
 	.who:hover { background: #ffffff18; }
-	.cursor { position: absolute; left: 12px; right: 12px; height: 3px; background: #ffffff1f; }
+	.cursor { position: absolute; inset-inline: 12px; height: 3px; background: #ffffff1f; }
 	.empty { color: #8c939c; margin: 12px 0; }
 	.people { align-self: flex-start; margin: 6px 8px 0; padding: 2px 6px; font: 11px var(--mono); color: #8c939c; background: none; border: 0; border-radius: 4px; cursor: pointer; }
 	.people:hover { color: #e9ebee; background: #ffffff10; }
 	.roster { list-style: none; margin: 0; padding: 2px 12px 8px; max-height: 8em; overflow-y: auto; flex: 0 0 auto; font-size: 12.5px; border-bottom: 3px solid #ffffff10; }
 	.roster li { display: flex; align-items: center; min-height: 24px; }
-	.roster .where { margin-left: auto; color: #8c939c; white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.roster .where { margin-inline-start: auto; color: #8c939c; white-space: nowrap; font-variant-numeric: tabular-nums; }
 	.roster .behind .where { color: #f0b26a; }
-	.ctl { display: grid; place-items: center; width: 22px; height: 22px; margin-left: 8px; padding: 0; border: 0; border-radius: 4px; background: none; color: #e9ebee; cursor: pointer; }
+	.ctl { display: grid; place-items: center; width: 22px; height: 22px; margin-inline-start: 8px; padding: 0; border: 0; border-radius: 4px; background: none; color: #e9ebee; cursor: pointer; }
 	.ctl svg, .hint svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
 	.ctl[aria-pressed=true] svg { fill: currentColor; }
 	.ctl:not(:disabled):hover { background: #ffffff18; }
 	.ctl:disabled { cursor: default; opacity: .7; }
-	.hint { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 4px; padding: 6px 8px; border-left: 3px solid #f0b26a; background: #ffffff0a; color: #e9ebee; }
+	.hint { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 4px; padding: 6px 8px; border-inline-start: 3px solid #f0b26a; background: #ffffff0a; color: #e9ebee; }
 	.hint svg { vertical-align: -0.15em; }
-	.hint button { margin-left: auto; padding: 0 4px; border: 0; background: none; color: #8c939c; font-size: 15px; line-height: 1; cursor: pointer; }
+	.hint button { margin-inline-start: auto; padding: 0 4px; border: 0; background: none; color: #8c939c; font-size: 15px; line-height: 1; cursor: pointer; }
 	.hint button:hover { color: #e9ebee; }
 	.notice { margin: 0; padding: 6px 12px; font-size: 12.5px; color: #f0b26a; }
 	form { padding: 8px 12px 10px; }
