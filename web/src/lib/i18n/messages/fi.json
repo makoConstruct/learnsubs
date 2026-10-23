@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Tämä learnsub on päivitettävä ennen kuin siihen voidaan lisätä käännös.",
 	"error.make.glossLanguage": "Glosseja ei voida kirjoittaa tällä kielellä.",
 	"error.make.alreadyHasGloss": "Tällä learnsubilla on jo glossi tällä kielellä.",
-	"error.make.glossInProgress": "Glossia tällä kielellä lisätään jo tähän learnsubiin.",
+	"error.make.glossInProgress": "Tähän oppimateriaaliin lisätään jo sanasanaista käännöstä. Yritä uudelleen, kun se on valmis.",
 	"error.make.upgrading": "Learnsubsia päivitetään. Yritä uudelleen pian.",
 	"error.make.off": "Learnsubien tekeminen on pois päältä.",
 	"error.make.reloadFile": "Lataa tämä sivu uudelleen ja valitse tiedostosi uudelleen käyttääksesi nykyistä learnsub-muotoa.",

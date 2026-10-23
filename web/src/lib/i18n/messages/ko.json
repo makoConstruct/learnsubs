@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "번역을 추가하려면 이 learnsub를 업그레이드해야 합니다.",
 	"error.make.glossLanguage": "해당 언어로 Gloss를 작성할 수 없습니다.",
 	"error.make.alreadyHasGloss": "이 learnsub에는 이미 해당 언어의 Gloss가 있습니다.",
-	"error.make.glossInProgress": "이 learnsub에 이미 해당 언어의 Gloss가 추가 중입니다.",
+	"error.make.glossInProgress": "이 학습 자막에 이미 용어 풀이가 추가 중입니다. 완료된 후에 다시 시도해 주세요.",
 	"error.make.upgrading": "Learnsubs가 업그레이드 중입니다. 잠시 후 다시 시도해 주세요.",
 	"error.make.off": "learnsub 만들기가 현재 꺼져 있습니다.",
 	"error.make.reloadFile": "이 페이지를 새로고침하고 현재 learnsub 형식을 사용하려면 파일을 다시 선택하세요.",

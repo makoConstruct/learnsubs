@@ -101,9 +101,9 @@ export const addTranslation = mutation({
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
 		if (entry.translations?.some((t) => t.kind === 'gloss' && t.language === target))
 			throw userError('make.alreadyHasGloss');
+		// One at a time per entry: only one can publish over its learnsub, so another's paid work would be thrown away.
 		const active = await ctx.db.query('jobs').withIndex('by_base', (q) => q.eq('baseEntry', entryId)).collect();
-		if (active.some((j) => j.target === target && (j.status === 'queued' || j.status === 'running')))
-			throw userError('make.glossInProgress');
+		if (active.some((j) => j.status === 'queued' || j.status === 'running')) throw userError('make.glossInProgress');
 		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
 		const settings = await getSettings(ctx.db);
 		if (settings.lockAll) throw userError('make.off');

@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Caithfear an learnsub seo a uasghrádú sula gur féidir aistriúchán a chur leis.",
 	"error.make.glossLanguage": "Ní féidir gléasanna a scriobh sa teanga sin.",
 	"error.make.alreadyHasGloss": "Tá gléas sa teanga sin ag an learnsub seo cheana.",
-	"error.make.glossInProgress": "Tá gléas sa teanga sin á chur leis an learnsub seo cheana.",
+	"error.make.glossInProgress": "Tá glóis á chur leis an fhoghlaim seo cheana. Bain triail eile nuair a bheidh sé críochnaithe.",
 	"error.make.upgrading": "Tá Learnsubs á uasghrádú. Bain triail arís go gearr.",
 	"error.make.off": "Tá dhéanamh learnsubanna múchta as do sheo.",
 	"error.make.reloadFile": "Athlódáil an leathanach seo agus roghnaigh do chomhad arís chun formáid reatha an learnsub a úsáid.",

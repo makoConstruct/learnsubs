@@ -70,7 +70,7 @@ function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
 	if (tr.length) {
 		// no src words to link to: shown plainly
 		const lk = look(b.sharp ? th : { ...th, active_opacity: th.tr_only_opacity });
-		events.push([0, 'TR', margin, runs(tr, b.trLines, b.trAct, b.trJoiner, lk.outline)], [1, 'TR', margin, runs(tr, b.trLines, b.trAct, b.trJoiner, lk.fill)]);
+		events.push([0, 'TR', margin, runs(tr, b.trLines, b.trAct, b.trJoiner, lk.outline, trText(b))], [1, 'TR', margin, runs(tr, b.trLines, b.trAct, b.trJoiner, lk.fill, trText(b))]);
 	}
 	// From the translation lines up: romaji, then the src words as written.
 	const lk = look(th);
@@ -112,6 +112,9 @@ function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
 	}
 	return events.map(([layer, style, mv, text]) => `Dialogue: ${layer},${assTime(t0 - offset)},${assTime(t1 - offset)},${style},,0,0,${mv},,${text}`);
 }
+
+/** A translated word as drawn: words joined without spaces keep a space they end with (between Thai clauses). */
+export const trText = (b: Pick<Block, 'trJoiner'>) => (w: Word) => (b.trJoiner ? w.surface.trim() : w.surface.trimStart());
 
 /** Each style is in its side's language: the font for its script (scriptFont), and for right-to-left languages Encoding -1,
  * which has libass take each line's base direction from its text (it is left to right otherwise). */

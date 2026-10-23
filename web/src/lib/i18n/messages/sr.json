@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Ovaj learnsub mora biti nadograđen pre nego što mu se može dodati prevod.",
 	"error.make.glossLanguage": "Glose ne mogu biti pisane na tom jeziku.",
 	"error.make.alreadyHasGloss": "Ovaj learnsub već ima glosu na tom jeziku.",
-	"error.make.glossInProgress": "Glosa na tom jeziku se već dodaje ovom learnsub-u.",
+	"error.make.glossInProgress": "Glos se već dodaje ovom learnsubu. Pokušajte ponovo kada bude gotovo.",
 	"error.make.upgrading": "Learnsubs se nadograđuje. Pokušajte ponovo uskoro.",
 	"error.make.off": "Pravljenje learnsub-ova je trenutno isključeno.",
 	"error.make.reloadFile": "Učitaj ponovo ovu stranicu i izaberi ponovo svoju datoteku da koristiš trenutni learnsub format.",

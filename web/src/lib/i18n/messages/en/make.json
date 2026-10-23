@@ -140,7 +140,7 @@
 	"error.make.needsUpgrade": "This learnsub has to be upgraded before a translation can be added to it.",
 	"error.make.glossLanguage": "Glosses can’t be written in that language.",
 	"error.make.alreadyHasGloss": "This learnsub already has a gloss in that language.",
-	"error.make.glossInProgress": "A gloss in that language is already being added to this learnsub.",
+	"error.make.glossInProgress": "A gloss is already being added to this learnsub. Try again when it’s done.",
 	"error.make.upgrading": "Learnsubs is being upgraded. Please try again shortly.",
 	"error.make.off": "Making learnsubs is switched off for now.",
 	"error.make.reloadFile": "Reload this page and select your file again to use the current learnsub format.",

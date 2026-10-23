@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Acest learnsub trebuie actualizat înainte de a i se adăuga o traducere.",
 	"error.make.glossLanguage": "Gloss-urile nu pot fi scrise în acea limbă.",
 	"error.make.alreadyHasGloss": "Acest learnsub are deja un gloss în acea limbă.",
-	"error.make.glossInProgress": "Un gloss în acea limbă este deja în curs de adăugare la acest learnsub.",
+	"error.make.glossInProgress": "Un gloss este deja în curs de adăugare la acest learnsub. Încearcă din nou când este gata.",
 	"error.make.upgrading": "Learnsubs este în curs de actualizare. Încercați din nou în scurt timp.",
 	"error.make.off": "Crearea learnsub-urilor este dezactivată momentan.",
 	"error.make.reloadFile": "Reîncărcați pagina și selectați din nou fișierul pentru a utiliza formatul actual de learnsub.",

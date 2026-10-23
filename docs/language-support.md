@@ -160,8 +160,9 @@ same arguments as its English (plural forms follow each language's rules: Arabic
 Spot checks of Arabic, Chinese, German, Hebrew, Japanese, Russian and Thai read naturally; language names inside
 sentences ("перевода на {language}") can come out in the wrong grammatical case.
 
-- **Georgian:** 57 messages, mostly watching-together text, came back in English from DeepSeek every time; Gemini
-  gave no usable answer either. They show in English. Re-run the script for `ka` to try again.
+- **Georgian:** 58 messages, mostly watching-together text, come back in English from DeepSeek every time; Gemini
+  gave no usable answer either. They show in English (stored as English in ka.json); delete them from ka.json and
+  messages/sources/ka.json and re-run the script for `ka` to try again.
 - Nobody fluent has reviewed any catalogue yet.
 
 ## Influence into languages other than English (2026-10-23)

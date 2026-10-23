@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Այս learnsub-ը պետք է թարմացվի՝ նախքան դրան թարգմանություն ավելացնելը։",
 	"error.make.glossLanguage": "Գլոսներ չեն կարող գրվել այդ լեզվով։",
 	"error.make.alreadyHasGloss": "Այս learnsub-ն արդեն ունի գլոս այդ լեզվով։",
-	"error.make.glossInProgress": "Այդ լեզվով գլոս արդեն ավելացվում է այս learnsub-ին։",
+	"error.make.glossInProgress": "Այս learnsub-ին արդեն ավելացվում է gloss։ Փորձեք կրկին, երբ այն պատրաստ լինի։",
 	"error.make.upgrading": "Learnsubs-ը թարմացվում է։ Խնդրում ենք կարճ ժամանակ անց նորից փորձել։",
 	"error.make.off": "Learnsubs ստեղծելն այժմ անջատված է։",
 	"error.make.reloadFile": "Վերաբեռնեք այս էջը և նորից ընտրեք ձեր ֆայլը՝ ընթացիկ learnsub ձևաչափն օգտագործելու համար։",

@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Learnsub này cần được nâng cấp trước khi thêm bản dịch.",
 	"error.make.glossLanguage": "Không thể viết chú giải bằng ngôn ngữ đó.",
 	"error.make.alreadyHasGloss": "Learnsub này đã có chú giải bằng ngôn ngữ đó.",
-	"error.make.glossInProgress": "Chú giải bằng ngôn ngữ đó đang được thêm vào learnsub này.",
+	"error.make.glossInProgress": "Bản gloss cho learnsub này đang được thêm. Vui lòng thử lại sau khi hoàn tất.",
 	"error.make.upgrading": "Learnsubs đang được nâng cấp. Vui lòng thử lại sau.",
 	"error.make.off": "Tính năng tạo learnsub hiện đang tắt.",
 	"error.make.reloadFile": "Tải lại trang này và chọn lại tệp của bạn để sử dụng định dạng learnsub hiện tại.",

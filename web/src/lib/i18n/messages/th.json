@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "learnsub นี้ต้องได้รับการอัปเกรดก่อนที่จะเพิ่มคำแปลเข้าไป",
 	"error.make.glossLanguage": "ไม่สามารถเขียน gloss ในภาษานั้น",
 	"error.make.alreadyHasGloss": "learnsub นี้มี gloss ในภาษานั้นอยู่แล้ว",
-	"error.make.glossInProgress": "กำลังเพิ่ม gloss ในภาษานั้นให้ learnsub นี้อยู่แล้ว",
+	"error.make.glossInProgress": "กำลังเพิ่มคำอธิบายศัพท์ให้กับ learnsub นี้อยู่ โปรดลองอีกครั้งเมื่อเสร็จแล้ว",
 	"error.make.upgrading": "กำลังอัปเกรด Learnsubs โปรดลองอีกครั้งเร็วๆ นี้",
 	"error.make.off": "ขณะนี้ปิดการสร้าง learnsub",
 	"error.make.reloadFile": "โหลดหน้านี้ใหม่และเลือกไฟล์ของคุณอีกครั้งเพื่อใช้รูปแบบ learnsub ปัจจุบัน",

@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "翻訳を追加する前に、このlearnsubをアップグレードする必要があります。",
 	"error.make.glossLanguage": "その言語でグロスを書くことはできません。",
 	"error.make.alreadyHasGloss": "このlearnsubには、その言語のグロスがすでにあります。",
-	"error.make.glossInProgress": "このlearnsubには、その言語のグロスがすでに追加されています。",
+	"error.make.glossInProgress": "このラーンサブにはすでにグロスが追加されています。完了してからもう一度お試しください。",
 	"error.make.upgrading": "Learnsubsはアップグレード中です。しばらくしてからもう一度お試しください。",
 	"error.make.off": "learnsubの作成は現在オフになっています。",
 	"error.make.reloadFile": "このページを再読み込みして、現在のlearnsub形式を使用するためにファイルを再度選択してください。",

@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "يجب ترقية learnsub قبل إضافة ترجمة إليه.",
 	"error.make.glossLanguage": "لا يمكن كتابة الترجمات الحرفية بهذه اللغة.",
 	"error.make.alreadyHasGloss": "يحتوي learnsub بالفعل على ترجمة حرفية بهذه اللغة.",
-	"error.make.glossInProgress": "جاري بالفعل إضافة ترجمة حرفية بهذه اللغة إلى learnsub.",
+	"error.make.glossInProgress": "يتم حاليًا إضافة ترجمة حرفية إلى هذا الـ learnsub. حاول مرة أخرى عند الانتهاء.",
 	"error.make.upgrading": "جاري ترقية Learnsubs. يرجى المحاولة مرة أخرى قريبًا.",
 	"error.make.off": "إنشاء learnsubs معطل حاليًا.",
 	"error.make.reloadFile": "أعد تحميل هذه الصفحة واختر ملفك مرة أخرى لاستخدام تنسيق learnsub الحالي.",

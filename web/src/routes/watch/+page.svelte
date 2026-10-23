@@ -12,7 +12,7 @@
 	import { parseSubtitles, type SubCue } from '#lib/subs/parse.ts';
 	import { videoSubs } from '#lib/render/build.ts';
 	import { picked } from '#lib/picked.svelte.ts';
-	import { baseName, openVideo, recallSubs, recallVideo, rememberSubs, rememberVideo, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { baseName, openVideo, recallSubs, recallVideo, rememberKey, rememberSubs, rememberVideo, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { CURRENT_VERSION, defaultTranslation, upgradeTimings } from '#lib/learnsub/versions.ts';
 	import { languageName } from '#lib/languages.ts';
@@ -148,6 +148,7 @@
 		adding = true; addError = '';
 		try {
 			const jobId = await client.mutation(api.jobs.addTranslation, { entryId: e._id, fp, size: f.size, key: entryKey, target: missingLanguage });
+			await rememberKey(`job:${jobId}`, entryKey); // the job page opens the result without asking for the video
 			await goto(`/job/${jobId}`);
 		} catch (err) {
 			addError = errorText(err);

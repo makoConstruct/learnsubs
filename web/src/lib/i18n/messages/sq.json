@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Këtë learnsub duë përditësët përpara që i shtëtë një përkthim.",
 	"error.make.glossLanguage": "Gloss në mundë shkrijët në këtë gjuhë.",
 	"error.make.alreadyHasGloss": "Këtë learnsub ka tashmë një gloss në këtë gjuhë.",
-	"error.make.glossInProgress": "Një gloss në këtë gjuhë po shtëtë tashmë në këtë learnsub.",
+	"error.make.glossInProgress": "Një gloss po i shtohet këtij learnsub. Provoni përsëri kur të ketë mbarat.",
 	"error.make.upgrading": "Learnsubs po përditësët. Provë përsëri së shpejti.",
 	"error.make.off": "Bërë e learnsubs ë fikët për momentin.",
 	"error.make.reloadFile": "Ngarkë këtë faqe përsëri dë zgjedhë skedarën tuaj përsëri për të përdorët formatën e learnsub e aktualë.",

@@ -61,6 +61,9 @@ describe('ASS translation lines by language', () => {
 	it('draws a Chinese translation without spaces', () => {
 		expect(trText(toAss(plan([unit(['我', '不知道'])], th, 'zh'), th, 'fr', 0, 'zh'))).toBe('我不知道');
 	});
+	it('keeps the space between Thai clauses', () => {
+		expect(trText(toAss(plan([unit(['ผม', 'ไม่รู้ ', 'ไป', 'ไหน'])], th, 'th'), th, 'fr', 0, 'th'))).toBe('ผมไม่รู้ ไปไหน');
+	});
 	it('keeps the spaces of a spaced translation', () => {
 		expect(trText(toAss(plan([unit(['Hello', 'there'])], th, 'en'), th, 'fr', 0, 'en'))).toBe('Hello there');
 	});

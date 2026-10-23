@@ -37,6 +37,11 @@ class TranslationLinesTest(unittest.TestCase):
         events = render.block_events(b, THEME, render.Look(THEME), " ")
         self.assertEqual(plain(next(e for e in events if ",TR," in e)), "我不知道")
 
+    def test_thai_keeps_the_space_between_clauses(self):
+        b = render.layout([render.plan_unit(unit(["ผม", "ไม่รู้ ", "ไป", "ไหน"]), [[1.0]] * 4, THEME, "th")], THEME)[0]
+        events = render.block_events(b, THEME, render.Look(THEME), " ")
+        self.assertEqual(plain(next(e for e in events if ",TR," in e)), "ผมไม่รู้ ไปไหน")
+
     def test_spaced_translations_keep_their_spaces(self):
         b = render.layout([render.plan_unit(unit(["Hello", "there"]), [[1.0], [0.5]], THEME, "en")], THEME)[0]
         events = render.block_events(b, THEME, render.Look(THEME), " ")

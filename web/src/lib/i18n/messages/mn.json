@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Орчуулга нэмэхийн өмнө энэ learnsub-ыг шинэчлэх шаардлагатай.",
 	"error.make.glossLanguage": "Тэр хэлээр глосс бичих боломжгүй.",
 	"error.make.alreadyHasGloss": "Энэ learnsub-д тэр хэлээр глосс байгаа.",
-	"error.make.glossInProgress": "Энэ learnsub-д тэр хэлээр глосс нэмэгдэж байгаа.",
+	"error.make.glossInProgress": "Энэхүү learnsub-д gloss нэмэгдэж байна. Дууссаны дараа дахин оролдоно уу.",
 	"error.make.upgrading": "Learnsubs шинэчлэгдэж байна. Түр ууднаа дахин оролдоно уу.",
 	"error.make.off": "Learnsub хийх одоогоор унтраасан.",
 	"error.make.reloadFile": "Одоогийн learnsub форматыг ашиглахын тулд хуудсыг дахин ачаалаад файлаа дахин сонгоно уу.",

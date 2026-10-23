@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "learnsub នេះត្រូវតែធ្វើឱ្យប្រសើរឡើង មុនពេលដែលអាចបន្ថែមការបកប្រែទៅវាបាន។",
 	"error.make.glossLanguage": "Glosses មិនអាចសរសេរជាភាសានោះបានទេ។",
 	"error.make.alreadyHasGloss": "learnsub នេះមាន gloss ជាភាសានោះរួចហើយ។",
-	"error.make.glossInProgress": "gloss ជាភាសានោះកំពុងត្រូវបានបន្ថែមទៅ learnsub នេះរួចហើយ។",
+	"error.make.glossInProgress": "ការបកប្រែពាក្យសម្រាប់ learnsub នេះកំពុងដំណើរការ។ សូមព្យាយាមម្តងទៀតនៅពេលវារួចរាល់។",
 	"error.make.upgrading": "Learnsubs កំពុងត្រូវបានធ្វើឱ្យប្រសើរឡើង។ សូមព្យាយាមម្តងទៀតក្នុងពេលឆាប់ៗ។",
 	"error.make.off": "ការបង្កើត learnsubs ត្រូវបានបិទសម្រាប់ពេលនេះ។",
 	"error.make.reloadFile": "ផ្ទុកទំព័រនេះឡើងវិញ ហើយជ្រើសរើសឯកសាររបស់អ្នកម្តងទៀត ដើម្បីប្រើទម្រង់ learnsub បច្ចុប្បន្ន។",

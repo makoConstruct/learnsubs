@@ -259,9 +259,11 @@ def block_events(b, th, look, word_gap):
     src, tr = u["src_words"], u["tr_words"]
 
     def runs(words, lines, act, sep, tags):
+        # Words joined without spaces keep a space they end with (between Thai clauses: text.tokenize_tr).
+        strip = str.lstrip if sep == "" else str.strip
         out = []
         for line in lines:
-            parts = [animated(words[k]["surface"].strip(), act(k), keys, t0, tags) for k in line]
+            parts = [animated(strip(words[k]["surface"]), act(k), keys, t0, tags) for k in line]
             out.append(sep.join(parts))
         return "\\N".join(out)
 

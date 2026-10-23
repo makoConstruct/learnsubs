@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Šis learnsub turi būti atnaujintas, kad būtų galima pridėti vertimą.",
 	"error.make.glossLanguage": "Pažodiniai vertimai negali būti rašomi šia kalba.",
 	"error.make.alreadyHasGloss": "Šis learnsub jau turi pažodinį vertimą šia kalba.",
-	"error.make.glossInProgress": "Pažodinis vertimas šia kalba jau pridedamas prie šio learnsub.",
+	"error.make.glossInProgress": "Šiam learnsub jau pridedamas glosas. Bandykite dar kartą, kai jis bus baigtas.",
 	"error.make.upgrading": "Learnsubs yra atnaujinamas. Bandykite dar kartą po kelių minučių.",
 	"error.make.off": "Learnsub kūrimas dabar išjungtas.",
 	"error.make.reloadFile": "Atnaujinkite puslapį ir pasirinkite failą iš naujo, kad naudotumėte dabartinį learnsub formatą.",

@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Цей learnsub потрібно оновити, перш ніж додати до нього переклад.",
 	"error.make.glossLanguage": "Глоси не можна записувати цією мовою.",
 	"error.make.alreadyHasGloss": "Цей learnsub уже має глосу цією мовою.",
-	"error.make.glossInProgress": "Глосу цією мовою вже додають до цього learnsub.",
+	"error.make.glossInProgress": "Глосс уже додається до этого learnsub. Сповітуйте, коли завершится.",
 	"error.make.upgrading": "Learnsubs оновлюється. Спробуйте ще раз незабаром.",
 	"error.make.off": "Створення learnsub зараз вимкнено.",
 	"error.make.reloadFile": "Перезавантажте сторінку та виберіть файл знову, щоб використати поточний формат learnsub.",

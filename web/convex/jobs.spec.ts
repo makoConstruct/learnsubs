@@ -336,12 +336,14 @@ describe('adding a translation to an entry', () => {
 		await expect(ask(t, await make(t, { sealed: false }), 'de')).rejects.toThrow(/make\.needsUpgrade/);
 	});
 
-	it('refuses a second request for the same language while the first runs, and respects the console lock', async () => {
+	it('refuses a second addition to an entry while the first runs, and respects the console lock', async () => {
 		const t = convexTest(schema, modules), entryId = await make(t);
 		await ask(t, entryId);
 		await expect(ask(t, entryId)).rejects.toThrow(/make\.glossInProgress/);
+		// Another language too: only one can publish over the entry, so the other's paid work would be thrown away.
+		await expect(ask(t, entryId, 'es')).rejects.toThrow(/make\.glossInProgress/);
 		await t.run((ctx) => ctx.db.insert('settings', { lockAll: true, lockTranscribe: false, notifyOnUse: false, milestoneAt: [] }));
-		await expect(ask(t, entryId, 'fr')).rejects.toThrow(/make\.off/);
+		await expect(ask(t, await make(t), 'fr')).rejects.toThrow(/make\.off/);
 	});
 
 	it('sends the pipeline the entry\'s file and the language, without protecting the key again', async () => {

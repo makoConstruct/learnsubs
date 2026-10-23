@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Котормо кошуудан мурун бул learnsub жаңыланышы керек.",
 	"error.make.glossLanguage": "Глосс бул тилде жазыла албайт.",
 	"error.make.alreadyHasGloss": "Бул learnsubда бул тилде глосс бар.",
-	"error.make.glossInProgress": "Бул learnsubга бул тилде глосс кошулууда.",
+	"error.make.glossInProgress": "Бул learnsubга глосс кошулуп жатат. Ал бүткөндө кайра аракет кылыңыз.",
 	"error.make.upgrading": "Learnsubs жаңыланууда. Кыска убакыттан кийин кайра аракет кылыңыз.",
 	"error.make.off": "Learnsub түзүү азырынча өчүрүлгөн.",
 	"error.make.reloadFile": "Учурдагы learnsub форматын колдонуу үчүн бул баракчаны кайра жүктөп, файлыңызды кайра тандаңыз.",

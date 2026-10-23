@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Αυτό το learnsub πρέπει να αναβαθμιστεί πριν προστεθεί μετάφραση σε αυτό.",
 	"error.make.glossLanguage": "Τα γλωσσάρια δεν μπορούν να γραφτούν σε αυτή τη γλώσσα.",
 	"error.make.alreadyHasGloss": "Αυτό το learnsub έχει ήδη γλωσσάρι σε αυτή τη γλώσσα.",
-	"error.make.glossInProgress": "Ένα γλωσσάρι σε αυτή τη γλώσσα προστίθεται ήδη σε αυτό το learnsub.",
+	"error.make.glossInProgress": "Η προσθήκη γλωσσαρίου σε αυτό το learnsub βρίσκεται ήδη σε εξέλιξη. Δοκιμάστε ξανά όταν ολοκληρωθεί.",
 	"error.make.upgrading": "Το Learnsubs αναβαθμίζεται. Δοκιμάστε ξανά σύντομα.",
 	"error.make.off": "Η δημιουργία learnsub είναι απενεργοποιημένη προς το παρόν.",
 	"error.make.reloadFile": "Φορτώστε ξανά αυτή τη σελίδα και επιλέξτε ξανά το αρχείο σας για να χρησιμοποιήσετε την τρέχουσα μορφή learnsub.",

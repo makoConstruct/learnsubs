@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Kailangan munang i-upgrade ang learnsub na ito bago maidagdag ang pagsasalin dito.",
 	"error.make.glossLanguage": "Hindi maaaring isulat ang gloss sa wikang iyon.",
 	"error.make.alreadyHasGloss": "Ang learnsub na ito ay mayroon nang gloss sa wikang iyon.",
-	"error.make.glossInProgress": "May gloss na idinaragdag sa learnsub na ito sa wikang iyon.",
+	"error.make.glossInProgress": "May gloss na idinadagdag sa learnsub na ito. Subukan muli kapag tapos na ito.",
 	"error.make.upgrading": "Ina-upgrade ang Learnsubs. Pakisubukan muli sa ilang saglit.",
 	"error.make.off": "Naka-off ang paggawa ng mga learnsub sa ngayon.",
 	"error.make.reloadFile": "I-reload ang pahinang ito at pumili muli ng iyong file para magamit ang kasalukuyang format ng learnsub.",

@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Rhaid uwchraddio'r learnsub hwn cyn y gellir ychwanegu cyfieithiad ato.",
 	"error.make.glossLanguage": "Ni ellir ysgrifennu esboniadau yn yr iaith honno.",
 	"error.make.alreadyHasGloss": "Mae gan y learnsub hwn esboniad eisoes yn yr iaith honno.",
-	"error.make.glossInProgress": "Mae esboniad yn yr iaith honno eisoes yn cael ei ychwanegu at y learnsub hwn.",
+	"error.make.glossInProgress": "Mae glôs eisoes yn cael ei ychwanegu at y learnsub hwn. Rhowch eto pan fydd wedi gorffen.",
 	"error.make.upgrading": "Mae Learnsubs yn cael ei uwchraddio. Ceisiwch eto'n fuan.",
 	"error.make.off": "Mae gwneud learnsubs wedi'i ddiffodd am nawr.",
 	"error.make.reloadFile": "Ail-lwythwch y dudalen hon a dewiswch eich ffeil eto i ddefnyddio fformat learnsub cyfredol.",

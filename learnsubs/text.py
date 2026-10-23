@@ -141,7 +141,8 @@ def _han_words(piece: str) -> list[tuple[str, str]]:
 
 
 def _icu_words(piece: str, code: str) -> list[tuple[str, str]]:
-    """(surface, core) per ICU word; whitespace and punctuation stick to the word before (or lead the first)."""
+    """(surface, core) per ICU word; whitespace and punctuation stick to the word before (or lead the first). These
+    languages write no spaces between words but one between clauses (Thai): a word keeps the space it ends with."""
     from icu4py.breakers import WordBreaker
     words: list[list[str]] = []
     lead = ""
@@ -156,7 +157,9 @@ def _icu_words(piece: str, code: str) -> list[tuple[str, str]]:
         lead = ""
     if lead:
         words.append([lead, ""])
-    return [(a.rstrip(), b) for a, b in words]
+    if words:
+        words[-1][0] = words[-1][0].rstrip()
+    return [(a, b) for a, b in words]
 
 
 def _tokenize_unspaced(text: str, segmenter: str, code: str) -> list[TrWord]:

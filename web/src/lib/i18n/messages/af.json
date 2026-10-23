@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Hierdie learnsub moet opgradeer word voordat 'n vertaling bygevoeg kan word.",
 	"error.make.glossLanguage": "Glosse kan nie in daardie taal geskryf word nie.",
 	"error.make.alreadyHasGloss": "Hierdie learnsub het reeds 'n gloss in daardie taal.",
-	"error.make.glossInProgress": "'n Gloss in daardie taal word reeds by hierdie learnsub gevoeg.",
+	"error.make.glossInProgress": "'n Gloss word reeds by hierdie learnsub gevoeg. Probeer weer sodra dit klaar is.",
 	"error.make.upgrading": "Learnsubs word opgradeer. Probeer asseblief weer binnekort.",
 	"error.make.off": "Die maak van learnsubs is tans afgeskakel.",
 	"error.make.reloadFile": "Herlaai hierdie bladsy en kies jou lêer weer om die huidige learnsub-formaat te gebruik.",

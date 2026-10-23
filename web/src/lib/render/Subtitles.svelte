@@ -3,7 +3,7 @@
 	// script pixel: by default 1/720 of the container's height, so the layer must be a size container.
 	import { inlineText, romajiText, visible, type Block } from './plan';
 	import { rubySegments } from './furigana';
-	import { langWordGap } from './ass';
+	import { langWordGap, trText } from './ass';
 	import { scriptFont, textDir } from '../languages';
 	import type { Theme, Word } from './learnsub';
 
@@ -74,7 +74,7 @@
 			{/each}
 			{#if b.srcLines.length + b.romajiLines.length && b.trLines.length}<div style="height:calc({theme.src_gap} * var(--u))"></div>{/if}
 			{#each b.trLines as idx, n (n)}
-				{@render line(b.unit.tr_words, idx, (k) => b.trAct[k](time), !b.sharp, theme.tr_size, b.trJoiner, trSide)}
+				{@render line(b.unit.tr_words, idx, (k) => b.trAct[k](time), !b.sharp, theme.tr_size, b.trJoiner, trSide, trText(b))}
 			{/each}
 		</div>
 	{/each}

@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Bu learnsub-a tərcümə əlavə etməzdən əvvəl onu yeniləmək lazımdır.",
 	"error.make.glossLanguage": "Glosslar o dildə yazıla bilməz.",
 	"error.make.alreadyHasGloss": "Bu learnsub-da artıq o dildə gloss var.",
-	"error.make.glossInProgress": "Bu learnsub-a artıq o dildə gloss əlavə olunur.",
+	"error.make.glossInProgress": "Bu learnsub-a artıq gloss əlavə olunur. Tamamlananda yenidən cəhd edin.",
 	"error.make.upgrading": "Learnsubs yenilənir. Bir az sonra yenidən cəhd edin.",
 	"error.make.off": "Learnsub yaratmaq hazırda söndürülüb.",
 	"error.make.reloadFile": "Cari learnsub formatından istifadə etmək üçün bu səhifəni yenidən yükləyin və faylınızı yenidən seçin.",

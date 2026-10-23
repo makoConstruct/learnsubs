@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Deze learnsub moet worden geüpgraded voordat er een vertaling aan kan worden toegevoegd.",
 	"error.make.glossLanguage": "Glossen kunnen niet in die taal worden geschreven.",
 	"error.make.alreadyHasGloss": "Deze learnsub heeft al een gloss in die taal.",
-	"error.make.glossInProgress": "Er wordt al een gloss in die taal aan deze learnsub toegevoegd.",
+	"error.make.glossInProgress": "Er wordt al een gloss aan deze learnsub toegevoegd. Probeer het opnieuw als dat klaar is.",
 	"error.make.upgrading": "Learnsubs wordt geüpgraded. Probeer het later opnieuw.",
 	"error.make.off": "Het maken van learnsubs is nu uitgeschakeld.",
 	"error.make.reloadFile": "Herlaad deze pagina en selecteer uw bestand opnieuw om de huidige learnsub-indeling te gebruiken.",

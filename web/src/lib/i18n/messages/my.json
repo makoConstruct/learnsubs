@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "ဤ learnsub ကို ဘာသာပြန်ချက်ထည့်နိုင်ရန် အဆင့်မြှင့်တင်ရန် လိုအပ်ပါသည်။",
 	"error.make.glossLanguage": "ထိုဘာသာစကားဖြင့် gloss များကို မရေးနိုင်ပါ။",
 	"error.make.alreadyHasGloss": "ဤ learnsub တွင် ထိုဘာသာစကားဖြင့် gloss ရှိပြီးသားဖြစ်ပါသည်။",
-	"error.make.glossInProgress": "ဤ learnsub သို့ ထိုဘာသာစကားဖြင့် gloss တစ်ခုကို ထည့်သွင်းနေပြီးသားဖြစ်ပါသည်။",
+	"error.make.glossInProgress": "ဤ learnsub သို့ gloss တစ်ခု ထည့်သွင်းနေဆဲဖြစ်သည်။ ၎င်းပြီးသွားသောအခါ ထပ်မံကြိုးစားပါ။",
 	"error.make.upgrading": "Learnsubs ကို အဆင့်မြှင့်တင်နေပါသည်။ ခဏအကြာတွင် ထပ်ကြိုးစားပါ။",
 	"error.make.off": "Learnsubs ပြုလုပ်ခြင်းကို ယခုအချိန်တွင် ပိတ်ထားပါသည်။",
 	"error.make.reloadFile": "လက်ရှိ learnsub ဖော်မတ်ကို သုံးရန် ဤစာမျက်နှာကို ပြန်ဖွင့်ပြီ် သင့်ဖိုင်ကို ပြန်ရွေးချယ်ပါ။",

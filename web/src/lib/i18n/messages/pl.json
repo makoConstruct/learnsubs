@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Ten learnsub wymaga aktualizacji, zanim będzie można dodać do niego tłumaczenie.",
 	"error.make.glossLanguage": "Nie można pisać glos w tym języku.",
 	"error.make.alreadyHasGloss": "Ten learnsub ma już glosę w tym języku.",
-	"error.make.glossInProgress": "Glosa w tym języku jest już dodawana do tego learnsub.",
+	"error.make.glossInProgress": "Do tego learnsuba jest już dodawany gloss. Spróbuj ponownie, gdy będzie gotowy.",
 	"error.make.upgrading": "Learnsubs jest aktualizowane. Spróbuj ponownie za chwilę.",
 	"error.make.off": "Tworzenie learnsub jest obecnie wyłączone.",
 	"error.make.reloadFile": "Odśwież stronę i wybierz ponownie swój plik, aby użyć bieżącego formatu learnsub.",

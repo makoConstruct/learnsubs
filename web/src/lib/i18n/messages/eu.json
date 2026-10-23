@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Learnsub hau berritu behar da itzulpen bat gehitu ahal izateko.",
 	"error.make.glossLanguage": "Ezin dira glosak idatzi hizkuntza horretan.",
 	"error.make.alreadyHasGloss": "Learnsub honek jada badu glosa bat hizkuntza horretan.",
-	"error.make.glossInProgress": "Learnsub honi hizkuntza horretako glosa bat gehitzen ari zaio jada.",
+	"error.make.glossInProgress": "Glos bat gehitzen ari zaio learnsub honi. Saiatu berriro amaitutakoan.",
 	"error.make.upgrading": "Learnsubs eguneratzen ari da. Saiatu berriro laster.",
 	"error.make.off": "Learnsubak sortzea desaktibatuta dago oraingoz.",
 	"error.make.reloadFile": "Kargatu orri hau berriro eta hautatu zure fitxategia berriro uneko learnsub formatua erabiltzeko.",

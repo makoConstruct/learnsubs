@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Learnsub hii inahitaji kuboreshwa kabla ya tafsiri kuongezwa.",
 	"error.make.glossLanguage": "Gloss haiwezi kuandikwa kwa lugha hiyo.",
 	"error.make.alreadyHasGloss": "Learnsub hii tayari ina gloss katika lugha hiyo.",
-	"error.make.glossInProgress": "Gloss katika lugha hiyo tayari inaongezwa kwenye learnsub hii.",
+	"error.make.glossInProgress": "Gloss tayari inaongezwa kwenye learnsub hii. Jaribu tena ikishakamilika.",
 	"error.make.upgrading": "Learnsubs inaboreshwa. Tafadhali jaribu tena baadaye.",
 	"error.make.off": "Kutengeneza learnsubs kumezimwa kwa sasa.",
 	"error.make.reloadFile": "Pakia upya ukurasa huu na uchague faili lako tena kutumia muundo wa sasa wa learnsub.",

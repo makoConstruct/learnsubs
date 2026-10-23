@@ -82,6 +82,10 @@ class TokenizeTest(unittest.TestCase):
             ("ไหน", "ไหน", False)])
         self.assertEqual(langs.translation("th").joiner, "")
 
+    def test_thai_keeps_the_spaces_between_its_clauses(self):
+        # Thai writes no spaces between words but one between clauses: a word before one keeps it.
+        self.assertEqual([s for s, _, _ in words("ผมไม่รู้ ไปไหน", "th")], ["ผม", "ไม่รู้ ", "ไป", "ไหน"])
+
     def test_japanese_uses_mecab_words(self):
         self.assertEqual(words("「行こう」と言った。\n（音楽）私は学生です", "ja"), [
             ("「行こう」", "行こう", True), ("と", "と", False), ("言った。", "言った", False),

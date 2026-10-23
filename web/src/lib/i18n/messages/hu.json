@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Ezt a learnsubot frissíteni kell, mielőtt fordítást lehetne hozzáadni.",
 	"error.make.glossLanguage": "A glosszák nem írhatók ezen a nyelven.",
 	"error.make.alreadyHasGloss": "Ennek a learnsubnak már van glosszája ezen a nyelven.",
-	"error.make.glossInProgress": "Egy glossza ezen a nyelven már hozzáadás alatt áll ehhez a learnsubhoz.",
+	"error.make.glossInProgress": "Ehhez a learnsubhoz már készül egy gloss. Próbáld újra, ha elkészült.",
 	"error.make.upgrading": "A Learnsubs frissítése folyamatban van. Kérlek, próbáld újra hamarosan.",
 	"error.make.off": "A learnsubok készítése jelenleg ki van kapcsolva.",
 	"error.make.reloadFile": "Töltsd újra az oldalt, és válaszd ki újra a fájlt a jelenlegi learnsub-formátum használatához.",

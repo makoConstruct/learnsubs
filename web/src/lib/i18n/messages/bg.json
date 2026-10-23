@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Този learnsub трябва да бъде ъпгрейднат, преди да може да се добави превод към него.",
 	"error.make.glossLanguage": "Глоси не могат да бъдат написани на този език.",
 	"error.make.alreadyHasGloss": "Този learnsub вече има глоса на този език.",
-	"error.make.glossInProgress": "Глоса на този език вече се добавя към този learnsub.",
+	"error.make.glossInProgress": "Към този learnsub вече се добавя глос. Опитайте отново, когато процесът приключи.",
 	"error.make.upgrading": "Learnsubs се ъпгрейдва. Моля, опитайте отново след малко.",
 	"error.make.off": "Създаването на learnsubs е изключено засега.",
 	"error.make.reloadFile": "Презаредете страницата и изберете файла си отново, за да използвате текущия формат на learnsub.",

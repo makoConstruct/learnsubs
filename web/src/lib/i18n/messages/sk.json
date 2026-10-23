@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Tento learnsub je potrebné aktualizovať pred pridaním prekladu.",
 	"error.make.glossLanguage": "Glosy sa v tomto jazyku nedajú písať.",
 	"error.make.alreadyHasGloss": "Tento learnsub už má glosu v tomto jazyku.",
-	"error.make.glossInProgress": "Glosa v tomto jazyku sa už pridáva do tohto learnsub.",
+	"error.make.glossInProgress": "K tomuto learnsubu sa už pridáva glos. Skúste znova, keď bude hotový.",
 	"error.make.upgrading": "Learnsubs sa práve aktualizuje. Skúste to znova o chvíľu.",
 	"error.make.off": "Vytváranie learnsubs je momentálne vypnuté.",
 	"error.make.reloadFile": "Obnovte túto stránku a znova vyberte súbor, aby ste použili aktuálny formát learnsub.",

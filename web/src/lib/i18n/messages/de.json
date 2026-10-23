@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Dieser Learnsub muss aktualisiert werden, bevor eine Übersetzung hinzugefügt werden kann.",
 	"error.make.glossLanguage": "Glossare können nicht in dieser Sprache verfasst werden.",
 	"error.make.alreadyHasGloss": "Dieser Learnsub hat bereits ein Glossar in dieser Sprache.",
-	"error.make.glossInProgress": "Ein Glossar in dieser Sprache wird bereits zu diesem Learnsub hinzugefügt.",
+	"error.make.glossInProgress": "Zu diesem Learnsub wird bereits eine Glosse hinzugefügt. Versuche es erneut, wenn sie fertig ist.",
 	"error.make.upgrading": "Learnsubs wird gerade aktualisiert. Bitte versuchen Sie es in Kürze erneut.",
 	"error.make.off": "Das Erstellen von Learnsubs ist derzeit deaktiviert.",
 	"error.make.reloadFile": "Laden Sie diese Seite neu und wählen Sie Ihre Datei erneut aus, um das aktuelle Learnsub-Format zu verwenden.",

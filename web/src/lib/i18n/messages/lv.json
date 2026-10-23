@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Šis learnsub ir jājaunina, pirms tam var pievienot tulkojumu.",
 	"error.make.glossLanguage": "Glosas nevar tikt rakstītas šajā valodā.",
 	"error.make.alreadyHasGloss": "Šim learnsub jau ir glosa šajā valodā.",
-	"error.make.glossInProgress": "Šim learnsub jau tiek pievienota glosa šajā valodā.",
+	"error.make.glossInProgress": "Šim learnsub jau tiek pievienots glosārijs. Mēģiniet vēlreiz, kad tas būs pabeigts.",
 	"error.make.upgrading": "Learnsubs tiek jaunināts. Lūdzu, mēģiniet vēlreiz drīz.",
 	"error.make.off": "Learnsub izveide šobrīd ir izslēgta.",
 	"error.make.reloadFile": "Pārlādējiet šo lapu un vēlreiz izvēlieties savu failu, lai izmantotu pašreizējo learnsub formātu.",

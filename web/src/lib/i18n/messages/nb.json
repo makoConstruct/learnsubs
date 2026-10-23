@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Denne learnsuben må oppgraderes før en oversettelse kan legges til.",
 	"error.make.glossLanguage": "Gloss kan ikke skrives på det språket.",
 	"error.make.alreadyHasGloss": "Denne learnsuben har allerede en gloss på det språket.",
-	"error.make.glossInProgress": "En gloss på det språket blir allerede lagt til i denne learnsuben.",
+	"error.make.glossInProgress": "En gloss legges allerede til i denne learnsuben. Prøv igjen når den er ferdig.",
 	"error.make.upgrading": "Learnsubs oppgraderes. Prøv igjen om litt.",
 	"error.make.off": "Å lage learnsubs er slått av for øyeblikket.",
 	"error.make.reloadFile": "Last inn denne siden på nytt og velg filen din igjen for å bruke det gjeldende learnsub-formatet.",

@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Гэты learnsub павінен быць абноўлены, перш чым да яго можна дадаць пераклад.",
 	"error.make.glossLanguage": "Глосы не могуць быць напісаны на гэтай мове.",
 	"error.make.alreadyHasGloss": "Гэты learnsub ужо мае глосу на гэтай мове.",
-	"error.make.glossInProgress": "Глоса на гэтай мове ўжо дадаецца да гэтага learnsub.",
+	"error.make.glossInProgress": "Глоса ўжо дадаецца да гэтага learnsub. Спрабуйце зноў, калі яна скончыцца.",
 	"error.make.upgrading": "Learnsubs абнаўляецца. Паспрабуйце яшчэ раз праз хвіліну.",
 	"error.make.off": "Стварэнне learnsubs зараз выключана.",
 	"error.make.reloadFile": "Перазагрузіце старонку і выберыце файл зноў, каб выкарыстоўваць бягучы фармат learnsub.",

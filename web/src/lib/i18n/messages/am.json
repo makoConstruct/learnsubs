@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "ይህ ሊርንሱብ ትርጉም ከመጨመሩ በፊት ማሻሻል አለበት።",
 	"error.make.glossLanguage": "ግሎሶች በዚያ ቋንቋ ሊጻፉ አይችሉም።",
 	"error.make.alreadyHasGloss": "ይህ ሊርንሱብ ቀድሞውኑ በዚያ ቋንቋ ግሎስ አለው።",
-	"error.make.glossInProgress": "በዚያ ቋንቋ ግሎስ ቀድሞውኑ ወደዚህ ሊርንሱብ እየተጨመረ ነው።",
+	"error.make.glossInProgress": "ግሎስ በዚህ ለርንሰብ ላይ በመጨመር ላይ ነው። እባክዎ ከተጠናቀቀ በኋላ እንደገና ይሞክሩ።",
 	"error.make.upgrading": "ሊርንሱብስ እየተሻሻለ ነው። እባክዎ በቅርቡ እንደገና ይሞክሩ።",
 	"error.make.off": "ሊርንሱብ መፍጠር ለአሁኑ ጠፍቷል።",
 	"error.make.reloadFile": "የአሁኑን ሊርንሱብ ቅርጸት ለመጠቀም ይህን ገጽ እንደገና ጫን እና ፋይልዎን እንደገና ምረጥ።",

@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "呢個learnsub需要升級，先可以加翻譯。",
 	"error.make.glossLanguage": "唔可以用嗰種語言寫註釋。",
 	"error.make.alreadyHasGloss": "呢個learnsub已經有嗰種語言嘅註釋。",
-	"error.make.glossInProgress": "呢個learnsub已經有人喺度加嗰種語言嘅註釋。",
+	"error.make.glossInProgress": "呢個 learnsub 已經喺度加緊 gloss。等佢完成之後再試過啦。",
 	"error.make.upgrading": "Learnsubs正在升級。請稍後再試。",
 	"error.make.off": "製作learnsub嘅功能而家已關閉。",
 	"error.make.reloadFile": "重新載入呢一頁，再揀你嘅檔案，以使用而家嘅learnsub格式。",

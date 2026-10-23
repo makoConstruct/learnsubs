@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Ĉi tiu learnsub devas esti ĝisdatigita antaŭ ol traduko povas esti aldonita al ĝi.",
 	"error.make.glossLanguage": "Glosoj ne povas esti skribitaj en tiu lingvo.",
 	"error.make.alreadyHasGloss": "Ĉi tiu learnsub jam havas gloson en tiu lingvo.",
-	"error.make.glossInProgress": "Gloso en tiu lingvo jam estas aldonata al ĉi tiu learnsub.",
+	"error.make.glossInProgress": "Gloso jam aldoniĝas al ĉi tiu learnsub. Provu denove, kiam ĝi estos preta.",
 	"error.make.upgrading": "Learnsubs estas ĝisdatigata. Bonvolu reprovi baldaŭ.",
 	"error.make.off": "Fari learnsubs estas nuntempe malŝaltita.",
 	"error.make.reloadFile": "Reŝarĝu ĉi tiun paĝon kaj elektu vian dosieron denove por uzi la nunan learnsub-formaton.",

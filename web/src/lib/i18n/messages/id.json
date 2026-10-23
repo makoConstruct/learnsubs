@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Learnsub ini harus ditingkatkan sebelum terjemahan dapat ditambahkan.",
 	"error.make.glossLanguage": "Glos tidak dapat ditulis dalam bahasa itu.",
 	"error.make.alreadyHasGloss": "Learnsub ini sudah memiliki glos dalam bahasa itu.",
-	"error.make.glossInProgress": "Glos dalam bahasa itu sedang ditambahkan ke learnsub ini.",
+	"error.make.glossInProgress": "Gloss sedang ditambahkan ke learnsub ini. Coba lagi setelah selesai.",
 	"error.make.upgrading": "Learnsubs sedang ditingkatkan. Silakan coba lagi sebentar.",
 	"error.make.off": "Pembuatan learnsub saat ini dimatikan.",
 	"error.make.reloadFile": "Muat ulang halaman ini dan pilih file Anda lagi untuk menggunakan format learnsub saat ini.",

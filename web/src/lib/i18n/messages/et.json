@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "See learnsub tuleb enne tõlke lisamist uuendada.",
 	"error.make.glossLanguage": "Glosse ei saa selles keeles kirjutada.",
 	"error.make.alreadyHasGloss": "Sellel learnsubil on juba gloss selles keeles.",
-	"error.make.glossInProgress": "Selles keeles glossi lisatakse juba sellele learnsubile.",
+	"error.make.glossInProgress": "Sellele õppesubile lisatakse juba glossa. Proovi uuesti, kui see on valmis.",
 	"error.make.upgrading": "Learnsubs on uuendamisel. Proovige varsti uuesti.",
 	"error.make.off": "Learnsubide tegemine on praegu välja lülitatud.",
 	"error.make.reloadFile": "Laadige leht uuesti ja valige fail uuesti, et kasutada praegust learnsub-vormingut.",

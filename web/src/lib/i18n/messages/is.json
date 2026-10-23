@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Þetta learnsub þarf að uppfæra áður en hægt er að bæta þýðingu við það.",
 	"error.make.glossLanguage": "Ekki er hægt að skrifa gloss á því tungumáli.",
 	"error.make.alreadyHasGloss": "Þetta learnsub er þegar með gloss á því tungumáli.",
-	"error.make.glossInProgress": "Gloss á því tungumáli er þegar verið að bæta við þetta learnsub.",
+	"error.make.glossInProgress": "Gloss er þegar í vinnslu fyrir þetta learnsub. Reyndu aftur þegar því er lokið.",
 	"error.make.upgrading": "Learnsubs er verið að uppfæra. Vinsamlegast reyndu aftur fljótlega.",
 	"error.make.off": "Gerð learnsubs er óvirk núna.",
 	"error.make.reloadFile": "Endurhlaðið þessa síðu og veldu skrána þína aftur til að nota núverandi learnsub-snið.",

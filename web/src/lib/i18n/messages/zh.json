@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "此学习字幕需要升级后才能添加翻译。",
 	"error.make.glossLanguage": "无法以该语言编写逐词直译。",
 	"error.make.alreadyHasGloss": "此学习字幕已有该语言的逐词直译。",
-	"error.make.glossInProgress": "此学习字幕正在添加该语言的逐词直译。",
+	"error.make.glossInProgress": "此学习字幕的AI逐词翻译正在生成中，请稍后再试。",
 	"error.make.upgrading": "Learnsubs 正在升级。请稍后再试。",
 	"error.make.off": "生成学习字幕功能目前关闭。",
 	"error.make.reloadFile": "请重新加载此页面并重新选择文件以使用当前的学习字幕格式。",

@@ -334,7 +334,7 @@
 	"error.make.needsUpgrade": "Unga tarjima qo‘shishdan oldin bu learnsub yangilanishi kerak.",
 	"error.make.glossLanguage": "Glosslar bu tilda yozilmaydi.",
 	"error.make.alreadyHasGloss": "Bu learnsub allaqachon shu tilda glossga ega.",
-	"error.make.glossInProgress": "Bu learnsubga shu tilda gloss allaqachon qo‘shilmoqda.",
+	"error.make.glossInProgress": "Bu learnsubga allaqachon gloss qo‘shilmoqda. U tugagach, qayta urinib ko‘ring.",
 	"error.make.upgrading": "Learnsubs yangilanmoqda. Iltimos, birozdan so‘ng qayta urinib ko‘ring.",
 	"error.make.off": "Learnsub yaratish hozircha o‘chirilgan.",
 	"error.make.reloadFile": "Joriy learnsub formatidan foydalanish uchun ushbu sahifani qayta yuklab, faylingizni qayta tanlang.",
