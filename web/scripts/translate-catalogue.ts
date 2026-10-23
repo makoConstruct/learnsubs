@@ -1,7 +1,8 @@
 /** Writes the site's catalogues for every language (src/lib/i18n/messages/<code>.json) from the English ones
  * (messages/en/*.json), by a chat LLM on OpenRouter. Only what a language lacks, or whose English changed since it was
  * translated (messages/sources/<code>.json keeps the English each message was made from), is asked for. A translation
- * that doesn't parse or doesn't take the same arguments as its English (catalogue.ts) is asked again once, then left
+ * that doesn't parse, doesn't take the same arguments as its English or has letters from another script (catalogue.ts)
+ * is asked again once, then left
  * out: the site shows the English for it.
  *
  *   node --env-file=../.env --import tsx scripts/translate-catalogue.ts [code ...]
@@ -9,7 +10,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import registry from '../../learnsubs/langs/languages.json' with { type: 'json' };
-import { checkTranslation, stale } from './catalogue';
+import { checkTranslation, stale, wrongScript } from './catalogue';
 
 type Catalogue = Record<string, string>;
 const URL = 'https://openrouter.ai/api/v1/chat/completions', MODEL = 'deepseek/deepseek-v4-flash';
@@ -60,7 +61,7 @@ async function translate(code: string) {
 			// A batch with no usable answer counts as failed messages: asked again in small batches, then left in English.
 			const answer = await ask(language, Object.fromEntries(keys.map((key) => [key, english[key]]))).catch(() => ({} as Record<string, unknown>));
 			for (const key of keys) {
-				if (checkTranslation(english[key], answer[key]) === null) { translated[key] = answer[key] as string; sources[key] = english[key]; }
+				if (checkTranslation(english[key], answer[key]) === null && !wrongScript(code, answer[key] as string)) { translated[key] = answer[key] as string; sources[key] = english[key]; }
 				else { failed.push(key); delete translated[key]; delete sources[key]; }
 			}
 		}
