@@ -1,0 +1,12 @@
+{
+	"nav.site": "Site",
+	"nav.brand.1": "The Learnsubs",
+	"nav.brand.2": "Archive",
+	"nav.listings": "Listings",
+	"nav.player": "Player",
+	"nav.you": "You",
+	"nav.get": "Get a learnsub",
+	"footer.from": "from {link}",
+	"language.unknown": "Unknown language",
+	"error.common.retry": "Something went wrong. Please try again."
+}

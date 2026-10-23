@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import en from './messages/en.json' with { type: 'json' };
-import { i18n, loadLocale, t } from './index.svelte';
+import { ENGLISH as en, i18n, loadLocale, t } from './index.svelte';
 
 const catalogues = { './messages/de.json': async () => ({ 'nav.player': 'Player auf Deutsch' }) };
 
@@ -36,5 +35,12 @@ describe('the site language', () => {
 		expect(languageList(['fr', 'ja'])).toBe('Französisch und Japanisch');
 		await loadLocale('en');
 		expect(languageName('ja')).toBe('Japanese');
+	});
+});
+
+describe('tAround', () => {
+	it('splits a message around its slot, as text', async () => {
+		const { tAround } = await import('./index.svelte');
+		expect(tAround('footer.from', 'link')).toEqual(['from ', '']);
 	});
 });

@@ -1,0 +1,15 @@
+import { describe, expect, it } from 'vitest';
+import { ConvexError } from 'convex/values';
+import { errorText } from './errors';
+import { userError } from '../../convex/errors';
+
+describe('errorText', () => {
+	it('shows a server error code as its message, with its parameters', () => {
+		expect(errorText(userError('common.retry'))).toBe('Something went wrong. Please try again.');
+	});
+	it('shows the text of other errors', () => {
+		expect(errorText(new ConvexError('Plain server text.'))).toBe('Plain server text.');
+		expect(errorText(new Error('Local failure.'))).toBe('Local failure.');
+		expect(errorText(undefined)).toBe('Something went wrong. Please try again.');
+	});
+});
