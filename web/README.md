@@ -18,6 +18,12 @@ npm test              # the renderer port against render.py's output, and the fi
 - `src/lib/render/timings.ts`: rebuilds a learnsub from the archive's timings file (`learnsubs/timings.py`) and the
   viewer's subtitle files, finding each cue by crc32 of its text. `src/lib/subs/parse.ts` reads SRT, WebVTT and ASS
   into the same canonical text as pysubs2.
+- `src/lib/i18n/`: the site's words. `t('area.key', params)` in components; English in `messages/en/<area>.json`
+  (ICU MessageFormat subset, `format.ts`); `catalogue.spec.ts` fails on a key used but not written, written but not
+  used, or written twice. After changing English, regenerate the other languages (only what changed is asked, about
+  $0.35 for everything): `node --env-file=../.env --import tsx scripts/translate-catalogue.ts [code ...]`. Server
+  errors a person sees: `userError('area.code')` (`convex/errors.ts`), English in `error.area.code`. E2E tests of
+  behaviour that set another viewer language use `e2e/english-ui.ts`.
 - `src/lib/fingerprint.ts`: identifies a video file from its size and 16 sampled 64 KB chunks (BLAKE3).
 - `src/lib/cowatch/`: watching together (`../cowatch design.md`). Whoever puts a film on sends it and its learnsub
   down a tree of WebRTC data channels (`swarm.ts`, `tree.ts`: at most four children per peer, STUN by default,

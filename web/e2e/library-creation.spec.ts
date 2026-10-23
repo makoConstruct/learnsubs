@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { englishUi } from './english-ui';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -284,3 +285,5 @@ test('asks, with a smile, before glossing a film into its own language', async (
  await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'ja' });
 });
+
+test.beforeEach(({ page }) => englishUi(page));

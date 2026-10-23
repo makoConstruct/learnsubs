@@ -152,6 +152,18 @@ Top-1 is how often the source word Jev scores highest for an English word is the
   (Pearson correlation with the key 0.92 → 0.82), and a mix-up between 车 in 火车站 and 车钥匙.
 - The run cost $0.15.
 
+## The site in every language (2026-10-24)
+
+The site's 697 messages were translated into all 76 other languages by DeepSeek V4 Flash
+(`web/scripts/translate-catalogue.ts`) for $0.35 in total. Every message kept is checked to parse and to take the
+same arguments as its English (plural forms follow each language's rules: Arabic gets zero/one/two/few/many/other).
+Spot checks of Arabic, Chinese, German, Hebrew, Japanese, Russian and Thai read naturally; language names inside
+sentences ("перевода на {language}") can come out in the wrong grammatical case.
+
+- **Georgian:** 57 messages, mostly watching-together text, came back in English from DeepSeek every time; Gemini
+  gave no usable answer either. They show in English. Re-run the script for `ka` to try again.
+- Nobody fluent has reviewed any catalogue yet.
+
 ## Influence into languages other than English (2026-10-23)
 
 Every earlier figure scored translations into English. `learnsubs/evaluate_targets.py` scores Jev, as the pipeline

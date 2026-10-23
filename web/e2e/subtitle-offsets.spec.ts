@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { englishUi } from './english-ui';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -328,3 +329,5 @@ test('asks before adding a gloss in the film\'s own language', async ({ page }) 
 	await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
 	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
 });
+
+test.beforeEach(({ page }) => englishUi(page));
