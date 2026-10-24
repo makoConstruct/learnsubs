@@ -12,6 +12,8 @@
 	const me = useQuery(api.economy.me, () => (account.signedIn ? {} : 'skip'));
 	const statement = useQuery(api.economy.statement, () => (account.signedIn ? {} : 'skip'));
 	const history = useQuery(api.economy.history, () => (account.signedIn ? {} : 'skip'));
+	// A token whose account is gone (me is null) is as good as signed out: offer the sign-in form again.
+	const signedIn = $derived(account.signedIn && me.data !== null);
 	let email = $state(''), password = $state(''), entering = $state(false), enterError = $state('');
 	async function enter(how: 'signIn' | 'signUp') {
 		entering = true; enterError = '';
@@ -41,7 +43,7 @@
 
 <section class="section measure">
 	<h3>{t('site.you.account')}</h3>
-	{#if account.signedIn}
+	{#if signedIn}
 		{#if me.data}
 			<p>{me.data.email} · <strong>{t('site.you.balance', { amount: usd(me.data.balance) })}</strong> · <button class="linkbtn" onclick={() => account.signOut()}>{t('site.you.signOut')}</button></p>
 		{:else}

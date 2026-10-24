@@ -45,20 +45,9 @@ export function accountAuth(url: string) {
 	return () => ({ isLoading: false, isAuthenticated: state.token !== null, fetchAccessToken });
 }
 
-const reasons: [RegExp, string][] = [
-	[/InvalidSecret|InvalidAccountId/, 'That email and password don’t match an account.'],
-	[/already exists/, 'There’s already an account with that email. Sign in instead.'],
-	[/Invalid password/, 'Choose a password of at least 8 characters.']
-];
-
 async function enter(flow: 'signIn' | 'signUp', email: string, password: string) {
-	try {
-		const { tokens } = await httpClient().action(api.auth.signIn, { provider: 'password', params: { email, password, flow } });
-		keep(tokens ?? null);
-	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err);
-		throw new Error(reasons.find(([re]) => re.test(message))?.[1] ?? 'Couldn’t sign in. Try again.');
-	}
+	const { tokens } = await httpClient().action(api.auth.signIn, { provider: 'password', params: { email, password, flow } });
+	keep(tokens ?? null);
 }
 
 export const account = {

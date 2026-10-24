@@ -275,7 +275,10 @@
 				await put(url, blob, (f) => step('uploading', +(sent + (f * blob.size) / 1e6).toFixed(1), +total.toFixed(1), 'mb'), active.signal);
 				sent += blob.size / 1e6;
 			}
-			await client.mutation(api.jobs.start, { jobId, key });
+			// start admits it again, minutes later: never at a high above the one accepted here (0: shown free). If the cost
+			// rose meanwhile it refuses (make.costChanged): the error shows, the offer line has the new figure, and the
+			// upload is cancelled (finally).
+			await client.mutation(api.jobs.start, { jobId, key, upTo: shown?.kind === 'paid' ? shown.high : 0 });
 			started = true;
 			if (!active.signal.aborted) goto(`/job/${jobId}`);
 		} catch (err) {
@@ -399,7 +402,7 @@
 				<p class:error={o.kind === 'credit'} style="margin-top:12px">
 					{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}
 					{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
-					{:else if o.kind === 'signIn'}<a href="/you">{t('make.get.offerSignIn')}</a>
+					{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })} {/if}<a href="/you">{t('make.get.offerSignIn')}</a>
 					{:else if o.kind === 'paid'}{t('make.get.offerPaid', { low: usd(o.low), high: usd(o.high), balance: usd(o.balance) })}
 					{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
 				</p>

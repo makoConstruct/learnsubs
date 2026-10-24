@@ -97,8 +97,9 @@ export const create = mutation({
  * entry's learnsub with: a wrong one fails there, before anything is paid for). The job publishes over the entry's
  * learnsub only if it is still the one the job started from (publishAddition). */
 export const addTranslation = mutation({
-	args: { entryId: v.id('entries'), fp: v.string(), size: v.number(), key: v.string(), target: v.string() },
-	handler: async (ctx, { entryId, fp, size, key, target }) => {
+	// upTo: the high (µUSD) the user accepted, 0 when shown a free offer (economy.ts admit).
+	args: { entryId: v.id('entries'), fp: v.string(), size: v.number(), key: v.string(), target: v.string(), upTo: v.optional(v.number()) },
+	handler: async (ctx, { entryId, fp, size, key, target, upTo }) => {
 		const entry = await ctx.db.get(entryId);
 		if (!entry) throw userError('make.gone');
 		if (!entry.sealed || (entry.formatVersion ?? 1) !== CURRENT_VERSION)
@@ -114,7 +115,7 @@ export const addTranslation = mutation({
 		const settings = await getSettings(ctx.db);
 		if (settings.lockAll) throw userError('make.off');
 		const admitted = await admit(ctx, jobQ({ lang: entry.lang, minutes: entry.minutes, hasSrcSubs: false, hasTrSubs: false, addition: true },
-			economyKnobs(settings).estimator.cpm));
+			economyKnobs(settings).estimator.cpm), upTo);
 		const jobId = await ctx.db.insert('jobs', {
 			fp, size, fileName: entry.edition, lang: entry.lang, title: entry.title, year: entry.year, minutes: entry.minutes,
 			workId: entry.workId, ...(entry.media ? { media: entry.media } : {}), audioTrack: entry.audioTrack,
@@ -204,8 +205,9 @@ export const uploadUrl = mutation({
 });
 
 export const start = mutation({
-	args: { jobId: v.id('jobs'), key: v.string() },
-	handler: async (ctx, { jobId, key }) => {
+	// upTo: the high (µUSD) the user accepted, 0 when shown a free offer (economy.ts admit).
+	args: { jobId: v.id('jobs'), key: v.string(), upTo: v.optional(v.number()) },
+	handler: async (ctx, { jobId, key, upTo }) => {
 		const job = await ctx.db.get(jobId);
 		if (!job || job.status !== 'uploading') throw new Error('job already started');
 		await requireKey(ctx, jobId, key);
@@ -218,11 +220,16 @@ export const start = mutation({
 		const settings = await getSettings(ctx.db);
 		if ((job.formatVersion ?? 1) < (settings.minimumClientVersion ?? 1))
 			throw userError('make.reloadFile');
+		// Uploaded subtitles are estimated on the characters claimed for them: a client that didn't count them is too old.
+		// (en_subs comes only from pre-v3 clients, which minimumClientVersion turns away.)
+		const hasTrSubs = job.inputs.some((i) => i.role === 'tr_subs' || i.role === 'en_subs');
+		if ((!transcribe && job.srcChars === undefined) || (job.inputs.some((i) => i.role === 'tr_subs') && job.trChars === undefined))
+			throw userError('make.reloadFile');
 		if (settings.lockAll) throw userError('make.off');
 		if (transcribe && settings.lockTranscribe)
 			throw userError('make.transcribeOff');
 		const admitted = await admit(ctx, jobQ({ lang: job.lang, minutes: job.minutes, srcChars: job.srcChars, trChars: job.trChars, hasSrcSubs: !transcribe,
-			hasTrSubs: job.inputs.some((i) => i.role === 'tr_subs' || i.role === 'en_subs'), addition: false }, economyKnobs(settings).estimator.cpm));
+			hasTrSubs, addition: false }, economyKnobs(settings).estimator.cpm), upTo);
 		if (settings.notifyOnUse)
 			await notify(ctx, {
 				title: `Someone is making a learnsub`,

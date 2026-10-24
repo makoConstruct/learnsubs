@@ -151,5 +151,6 @@
 	"error.make.reloadFile": "Reload this page and select your file again to use the current learnsub format.",
 	"error.make.transcribeOff": "Transcribing audio is switched off for now. Add subtitles in the spoken language to make this one.",
 	"error.make.signIn": "Sign in to make a learnsub.",
-	"error.make.noCredit": "Not enough credit: this could cost up to {amount}."
+	"error.make.noCredit": "Not enough credit: this could cost up to {amount}.",
+	"error.make.costChanged": "This would now cost more than you were shown, so it hasn’t started. Check the cost and try again."
 }

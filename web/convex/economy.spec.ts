@@ -38,11 +38,16 @@ const key = 'a'.repeat(64);
 const input = { fp: 'fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key };
 const entry = { edition: 'film.mkv', srcCues: 1, enCues: 1, words: 1, units: 1 };
 
-/** create → uploadUrl → start, as `who`. */
-async function started(who: Who) {
-	const jobId = await who.mutation(api.jobs.create, input);
-	await who.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio' });
-	await who.mutation(api.jobs.start, { jobId, key });
+/** create → uploadUrl → start, as `who`, accepting a high of `upTo` when given. */
+async function started(who: Who, upTo?: number) {
+	const jobId = await uploaded(who);
+	await who.mutation(api.jobs.start, { jobId, key, ...(upTo !== undefined && { upTo }) });
+	return jobId;
+}
+/** create → uploadUrl, as `who`: a job waiting to start. */
+async function uploaded(who: Who, extra: Partial<{ srcChars: number; trChars: number }> = {}, roles: ('audio' | 'src_subs' | 'tr_subs')[] = ['audio']) {
+	const jobId = await who.mutation(api.jobs.create, { ...input, ...extra });
+	for (const role of roles) await who.mutation(api.jobs.uploadUrl, { jobId, key, role });
 	return jobId;
 }
 const spend = (usd: number, kind = 'transcribe') => ({ type: 'spend' as const, kind, usd });
@@ -129,6 +134,70 @@ describe('admission', () => {
 		await expect(started(ana)).rejects.toMatchObject({ data: { code: 'make.noCredit', params: { amount: expect.stringMatching(/^\$/) } } });
 		expect(await balance(t, id)).toBe(high(0.5));
 	});
+	describe('upTo, the high the user accepted', () => {
+		const paid = async (t: T) => {
+			await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });
+			const id = await user(t, 10 * USD);
+			return { id, ana: as(t, id) };
+		};
+		const untouched = async (t: T, id: Id<'users'>) => {
+			expect(await knobs(t)).toMatchObject({ freeAnon: 0, freeAccount: 0 });
+			expect(await balance(t, id)).toBe(10 * USD);
+			expect(await ledger(t)).toEqual([]);
+		};
+		it('refuses a paid start whose high is above it, writing nothing', async () => {
+			const t = convexTest(schema, modules), { id, ana } = await paid(t);
+			const jobId = await uploaded(ana);
+			await expect(ana.mutation(api.jobs.start, { jobId, key, upTo: high(0.5) - 1 })).rejects.toMatchObject({ data: { code: 'make.costChanged' } });
+			const j = await job(t, jobId);
+			expect(j.status).toBe('uploading');
+			expect(j.estimate).toBeUndefined();
+			await untouched(t, id);
+		});
+		it('refuses a paid start when the user was shown it free (0)', async () => {
+			const t = convexTest(schema, modules), { id, ana } = await paid(t);
+			await expect(started(ana, 0)).rejects.toMatchObject({ data: { code: 'make.costChanged' } });
+			await untouched(t, id);
+		});
+		it('admits a paid start at or under it, and without it as before', async () => {
+			const t = convexTest(schema, modules), { ana } = await paid(t);
+			for (const upTo of [high(0.5), high(0.5) + 1, undefined])
+				expect(await job(t, await started(ana, upTo))).toMatchObject({ status: 'queued', margin: 0.5, estimate: { high: high(0.5) } });
+		});
+		it('does not stop a free start', async () => {
+			const t = convexTest(schema, modules);
+			await settings(t, { freeAnon: 1 });
+			expect(await job(t, await started(t, 0))).toMatchObject({ status: 'queued', free: 'anon' });
+		});
+		it('applies to an added translation the same way', async () => {
+			const t = convexTest(schema, modules), { id, ana } = await paid(t);
+			const entryId = await t.run((ctx) => ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, timingsKey: 'learnsubs/x.lse',
+				formatVersion: 3, sealed: true, search: 'Film' }));
+			const add = { entryId, fp: 'fingerprint', size: 100, key, target: 'en' };
+			const addHigh = range(jobQ({ lang: 'ja', minutes: 90, hasSrcSubs: false, hasTrSubs: false, addition: true }, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR, 0.5).high;
+			await expect(ana.mutation(api.jobs.addTranslation, { ...add, upTo: 0 })).rejects.toMatchObject({ data: { code: 'make.costChanged' } });
+			await expect(ana.mutation(api.jobs.addTranslation, { ...add, upTo: addHigh - 1 })).rejects.toMatchObject({ data: { code: 'make.costChanged' } });
+			expect(await t.run((ctx) => ctx.db.query('jobs').collect())).toEqual([]);
+			await untouched(t, id);
+			const jobId = await ana.mutation(api.jobs.addTranslation, { ...add, upTo: addHigh });
+			expect(await job(t, jobId)).toMatchObject({ status: 'queued', margin: 0.5, estimate: { high: addHigh } });
+			// Without upTo (an older client), as before; one at a time per entry, so after that one ends.
+			await end(t, jobId, 'failed');
+			expect(await job(t, await ana.mutation(api.jobs.addTranslation, add))).toMatchObject({ status: 'queued', margin: 0.5 });
+		});
+	});
+	it('starting uploaded subtitles needs their counted characters', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 10 });
+		for (const [extra, roles] of [[{}, ['audio', 'src_subs']], [{ srcChars: 50 }, ['audio', 'src_subs', 'tr_subs']]] as const) {
+			const jobId = await uploaded(t, extra, [...roles]);
+			await expect(t.mutation(api.jobs.start, { jobId, key })).rejects.toMatchObject({ data: { code: 'make.reloadFile' } });
+		}
+		const jobId = await uploaded(t, { srcChars: 50, trChars: 40 }, ['audio', 'src_subs', 'tr_subs']);
+		await t.mutation(api.jobs.start, { jobId, key });
+		expect(await job(t, jobId)).toMatchObject({ status: 'queued', q: { srcChars: 50, srcGuessed: false, trChars: 40, translations: 2 } });
+		expect((await knobs(t)).freeAnon).toBe(9);
+	});
 	it('an added translation is admitted like any other job', async () => {
 		const t = convexTest(schema, modules);
 		const s = await settings(t, { freeAnon: 0 });
@@ -192,6 +261,25 @@ describe('settlement', () => {
 		expect(await job(t, jobId)).toMatchObject({ costs: { transcribe: 100_000, align: 200_000 }, cost: 300_000, charged: 150_000 });
 		expect(await ledger(t)).toHaveLength(1);
 		expect(await balance(t, id)).toBe(10 * USD - 150_000);
+	});
+	it('skips the debit of a job whose account is gone, keeping the batch\'s spend', async () => {
+		const t = convexTest(schema, modules), { id, jobId } = await paidSetup(t);
+		await t.run((ctx) => ctx.db.delete(id));
+		await end(t, jobId, 'done', 0.1);
+		expect(await job(t, jobId)).toMatchObject({ status: 'done', cost: 100_000 });
+		expect((await job(t, jobId)).charged).toBeUndefined();
+		expect(await ledger(t)).toEqual([]);
+		expect(await t.run((ctx) => ctx.db.query('spend').collect())).toHaveLength(1);
+	});
+	it('charges spend of a kind the estimator does not know', async () => {
+		const t = convexTest(schema, modules), { id, jobId } = await paidSetup(t);
+		await t.mutation(internal.jobs.report, { jobId, events: [spend(0.02, 'mystery')] });
+		await end(t, jobId, 'done', 0.1);
+		const j = await job(t, jobId);
+		expect(j).toMatchObject({ cost: 120_000, charged: 180_000 });
+		expect(j.costs).not.toHaveProperty('mystery');
+		expect(KINDS.reduce((s, k) => s + j.costs![k], 0)).toBe(100_000);
+		expect(await balance(t, id)).toBe(10 * USD - 180_000);
 	});
 	it('never charges a job from before the pools', async () => {
 		const t = convexTest(schema, modules), id = await user(t, USD);
@@ -263,21 +351,46 @@ describe('what /get and /you show', () => {
 		await started(t);
 		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'anon', left: 1 });
 		await started(t);
-		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'signIn' });
+		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'signIn', account: 1 });
 		await expect(started(t)).rejects.toMatchObject({ data: { code: 'make.signIn' } });
 		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'account', left: 1 });
 		expect(await job(t, await started(ana))).toMatchObject({ free: 'account' });
 		const { low } = range(jobQ({ ...ask, addition: false }, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR, 0.5);
 		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'paid', low, high: high(0.5), balance: high(0.5) });
 		expect(await job(t, await started(ana))).toMatchObject({ margin: 0.5, estimate: { low, high: high(0.5) } });
-		// That job's high is now held, so the next one can't be covered.
-		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'credit', high: high(0.5), balance: high(0.5) });
+		// That job's high is now held, so the next one can't be covered, and the balance shown is what's left of it.
+		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'credit', high: high(0.5), balance: 0 });
 		await expect(started(ana)).rejects.toMatchObject({ data: { code: 'make.noCredit' } });
 		// Counted subtitles make it cheaper than the guess from minutes.
 		await t.run((ctx) => ctx.db.patch(s, { freeAccount: 0 }));
 		const counted = await ana.query(api.economy.offer, { ...ask, srcChars: 100, hasSrcSubs: true });
 		expect(counted).toMatchObject({ kind: 'credit' });
 		expect('high' in counted && counted.high).toBeLessThan(high(0.5));
+	});
+	it('an account\'s free generations left are capped by what the pool has left', async () => {
+		const t = convexTest(schema, modules);
+		const s = await settings(t, { freeAnon: 0, freeAccount: 2, freePerAccount: 5 });
+		const ana = as(t, await user(t));
+		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'account', left: 2 });
+		await started(ana);
+		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'account', left: 1 });
+		// A signed-out visitor is told what an account would get, or nothing when the pool is empty.
+		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'signIn', account: 1 });
+		await t.run((ctx) => ctx.db.patch(s, { freeAccount: 0 }));
+		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'signIn', account: 0 });
+	});
+	it('the paid offer\'s balance is what\'s left after the user\'s running paid jobs', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });
+		const id = await user(t, 3 * high(0.5)), ana = as(t, id);
+		expect(await ana.query(api.economy.offer, ask)).toMatchObject({ kind: 'paid', balance: 3 * high(0.5) });
+		await started(ana);
+		expect(await ana.query(api.economy.offer, ask)).toMatchObject({ kind: 'paid', high: high(0.5), balance: 2 * high(0.5) });
+		await started(ana);
+		expect(await ana.query(api.economy.offer, ask)).toMatchObject({ kind: 'paid', balance: high(0.5) });
+		await started(ana);
+		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'credit', high: high(0.5), balance: 0 });
+		expect(await balance(t, id)).toBe(3 * high(0.5));
 	});
 	it('history lists only the caller\'s jobs', async () => {
 		const t = convexTest(schema, modules);

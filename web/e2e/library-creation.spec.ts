@@ -15,7 +15,7 @@ test.beforeAll(async () => {
 	const client = fixture('client.js', `import {response} from '${responses}'; import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??3}:name==='compatibility:status'?{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
- if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; return true;
+ if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
 }, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:null; },
  action:async()=>{throw new Error('Unexpected action');} });`);
 	const audio = fixture('audio.js', `export const audioTracks=async()=>window.audioTracks??[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
@@ -108,6 +108,34 @@ test('shows what making it costs, and needs signing in once the free pool is emp
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
 	await expect(page.getByRole('link', { name: 'Sign in to make a learnsub.' })).toHaveAttribute('href', '/you');
 	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+	await expect(page.getByText(/Free with your account/)).toHaveCount(0);
+	// With signed-in generations still free, the visitor learns signing in makes it free.
+	await page.addInitScript(() => { (window as any).offer = { kind: 'signIn', account: 5 }; });
+	await page.reload();
+	await page.getByRole('radio', { name: 'Film', exact: true }).check();
+	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	await expect(page.getByText('Free with your account: 5 generations left.')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Sign in to make a learnsub.' })).toHaveAttribute('href', '/you');
+});
+
+test('start is held to the high shown, and a refusal cancels the upload and leaves the form ready', async ({ page }) => {
+	const paid = { kind: 'paid', low: 1000, high: 20_000, balance: 5_000_000 };
+	await page.addInitScript((shown) => { Object.assign(window, { failReference: true, offer: shown, startRefuses: 'make.costChanged' }); }, paid);
+	await page.reload();
+	await page.getByRole('radio', { name: 'Film', exact: true }).check();
+	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	const make = page.getByRole('button', { name: 'Make the learnsub' });
+	await make.click();
+	await expect(page.getByText('This would now cost more than you were shown, so it hasn’t started. Check the cost and try again.')).toBeVisible();
+	await expect(make).toBeEnabled();
+	const calls = await page.evaluate(() => (window as any).calls);
+	expect(calls.find((c: any) => c.name === 'jobs:start').args).toMatchObject({ jobId: 'fixture-job', upTo: 20_000 });
+	await expect.poll(() => page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:cancelUpload'))).toBe(true);
+	expect(await page.evaluate(() => (window as any).destination)).toBeUndefined();
+	// Pressing Start again, once it goes through, opens the job.
+	await page.evaluate(() => { (window as any).startRefuses = undefined; });
+	await make.click();
+	await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
 });
 
 test('Start stops before creating a job when the counted subtitles cost more than the high shown', async ({ page }) => {
@@ -140,7 +168,7 @@ test('failed optional reference extraction still creates the exact-file learnsub
 	await page.evaluate(() => (window as any).leave());
 	const calls = await page.evaluate(() => (window as any).calls);
 	expect(calls.find((c: any) => c.name === 'jobs:create').args).toMatchObject({ audioTrack: 2, lang: 'ja', minutes: 10 });
-	expect(calls.some((c: any) => c.name === 'jobs:start')).toBe(true);
+	expect(calls.find((c: any) => c.name === 'jobs:start').args).toMatchObject({ upTo: 0 }); // shown free: free only
 	expect(calls.some((c: any) => c.name === 'jobs:cancelUpload')).toBe(false);
 });
 

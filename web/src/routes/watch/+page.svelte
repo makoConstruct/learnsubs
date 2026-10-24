@@ -147,7 +147,8 @@
 		if (!e || !fp || !f || !entryKey || !missingLanguage) return;
 		adding = true; addError = '';
 		try {
-			const jobId = await client.mutation(api.jobs.addTranslation, { entryId: e._id, fp, size: f.size, key: entryKey, target: missingLanguage });
+			// No price is shown here yet, so an addition is free-only (upTo 0): a paid one is refused (make.costChanged).
+			const jobId = await client.mutation(api.jobs.addTranslation, { entryId: e._id, fp, size: f.size, key: entryKey, target: missingLanguage, upTo: 0 });
 			await rememberKey(`job:${jobId}`, entryKey); // the job page opens the result without asking for the video
 			await goto(`/job/${jobId}`);
 		} catch (err) {
