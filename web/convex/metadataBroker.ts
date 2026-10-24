@@ -16,8 +16,8 @@ function providerError(code: string | number): string {
 /** Deletes a payload, tolerating one already gone (say, the table cleared by hand) so callers never get stuck on it. */
 async function dropPayload(db: DatabaseWriter, id: Id<'metadataPayloads'> | undefined) {
 	if (!id) return;
-	// Deleting a missing document throws. Catching avoids reading a large payload just to check that it exists.
-	try { await db.delete(id); } catch { /* already gone */ }
+	// Deleting a missing document throws, so check first. This runs only when a request is refreshed or swept.
+	if (await db.get(id)) await db.delete(id);
 }
 /** Queues a request, or returns the queued or cached one. `stale` (from a caller that found a done row's payload
  * missing) refreshes a done row as if it had expired. */
