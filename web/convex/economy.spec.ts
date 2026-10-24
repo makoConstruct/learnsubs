@@ -253,6 +253,60 @@ describe('the fit', () => {
 	});
 });
 
+describe('what /get and /you show', () => {
+	const ask = { lang: 'ja' as const, minutes: 90, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false };
+	it('offer says anon, then account, then signIn or paid, as start would decide', async () => {
+		const t = convexTest(schema, modules);
+		const s = await settings(t, { freeAnon: 2, freeAccount: 10, freePerAccount: 1, margin: 0.5 });
+		const id = await user(t, high(0.5)), ana = as(t, id);
+		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'anon', left: 2 });
+		await started(t);
+		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'anon', left: 1 });
+		await started(t);
+		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'signIn' });
+		await expect(started(t)).rejects.toMatchObject({ data: { code: 'make.signIn' } });
+		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'account', left: 1 });
+		expect(await job(t, await started(ana))).toMatchObject({ free: 'account' });
+		const { low } = range(jobQ({ ...ask, addition: false }, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR, 0.5);
+		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'paid', low, high: high(0.5), balance: high(0.5) });
+		expect(await job(t, await started(ana))).toMatchObject({ margin: 0.5, estimate: { low, high: high(0.5) } });
+		// That job's high is now held, so the next one can't be covered.
+		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'credit', high: high(0.5), balance: high(0.5) });
+		await expect(started(ana)).rejects.toMatchObject({ data: { code: 'make.noCredit' } });
+		// Counted subtitles make it cheaper than the guess from minutes.
+		await t.run((ctx) => ctx.db.patch(s, { freeAccount: 0 }));
+		const counted = await ana.query(api.economy.offer, { ...ask, srcChars: 100, hasSrcSubs: true });
+		expect(counted).toMatchObject({ kind: 'credit' });
+		expect('high' in counted && counted.high).toBeLessThan(high(0.5));
+	});
+	it('history lists only the caller\'s jobs', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 10 });
+		const ana = as(t, await user(t)), bo = as(t, await user(t, 0, 'bo@example.com'));
+		const mine = await started(ana);
+		await end(t, mine, 'done');
+		await started(bo);
+		expect(await t.query(api.economy.history, {})).toEqual([]);
+		const rows = await ana.query(api.economy.history, {});
+		expect(rows).toEqual([{ _id: mine, _creationTime: expect.any(Number), title: 'Film', status: 'done', estimate: expect.any(Object), free: 'account' }]);
+	});
+	it('statement lines name their job\'s film', async () => {
+		vi.stubEnv('CONSOLE_KEY', 'console');
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 0 });
+		const id = await user(t, 10 * USD), ana = as(t, id);
+		const jobId = await started(ana);
+		await end(t, jobId, 'done', 0.1);
+		await t.mutation(api.economy.grant, { key: 'console', email: 'ana@example.com', amount: USD });
+		const lines = await ana.query(api.economy.statement, {});
+		expect(lines).toEqual(expect.arrayContaining([
+			expect.objectContaining({ kind: 'grant', delta: USD }),
+			expect.objectContaining({ kind: 'job', delta: -100_000, jobId, title: 'Film' })
+		]));
+		expect(lines.find((l) => l.kind === 'grant')).not.toHaveProperty('title');
+	});
+});
+
 describe('jobQ', () => {
 	it('guesses source characters from minutes when there are none', () => {
 		expect(jobQ({ lang: 'ja', minutes: 10, hasSrcSubs: false, hasTrSubs: false, addition: false }, 600))

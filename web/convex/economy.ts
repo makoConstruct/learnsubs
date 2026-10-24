@@ -6,6 +6,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { economyKnobs, getSettings, isConsoleKey, patchSettings } from './settings';
 import { KINDS, fit, predict, range, type Kind, type Q, type Row } from './estimator';
 import { userError } from './errors';
+import { lang } from './schema';
 import { hasLlmAids, transcriberOf } from '../src/lib/languages';
 import { usd } from '../src/lib/money';
 
@@ -102,13 +103,43 @@ export const me = query({
 	}
 });
 
+/** What /get says making a learnsub with these selections would cost, decided as start would decide it. Before the
+ * subtitles are read their characters are 0, and guessed from minutes. */
+export const offer = query({
+	args: { lang, minutes: v.number(), srcChars: v.number(), trChars: v.number(), hasSrcSubs: v.boolean(), hasTrSubs: v.boolean() },
+	handler: async (ctx, a) => {
+		const k = economyKnobs(await getSettings(ctx.db));
+		const counted = a.hasSrcSubs && a.srcChars > 0;
+		const { low, high } = range(jobQ({ ...a, srcChars: counted ? a.srcChars : undefined, addition: false }, k.estimator.cpm), k.estimator, k.margin);
+		const d = await decide(ctx, await getAuthUserId(ctx), high);
+		if ('free' in d) return d.free === 'anon' ? { kind: 'anon' as const, left: k.freeAnon } : { kind: 'account' as const, left: d.left };
+		if ('paid' in d) return { kind: 'paid' as const, low, high, balance: d.balance };
+		return d.refuse === 'signIn' ? { kind: 'signIn' as const } : { kind: 'credit' as const, high, balance: d.balance };
+	}
+});
+
+/** The caller's ledger, newest first; a job's line names its film. */
 export const statement = query({
 	args: {},
 	handler: async (ctx) => {
 		const userId = await getAuthUserId(ctx);
 		if (!userId) return [];
 		const lines = await ctx.db.query('ledger').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(50);
-		return lines.map(({ _id, _creationTime, delta, kind, jobId }) => ({ _id, _creationTime, delta, kind, jobId }));
+		return Promise.all(lines.map(async ({ _id, _creationTime, delta, kind, jobId }) => {
+			const title = jobId && (await ctx.db.get(jobId))?.title;
+			return { _id, _creationTime, delta, kind, jobId, ...(title !== undefined && { title }) };
+		}));
+	}
+});
+
+/** The caller's last 50 generations, for /you. */
+export const history = query({
+	args: {},
+	handler: async (ctx) => {
+		const userId = await getAuthUserId(ctx);
+		if (!userId) return [];
+		const jobs = await ctx.db.query('jobs').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(50);
+		return jobs.map(({ _id, _creationTime, title, status, estimate, charged, free }) => ({ _id, _creationTime, title, status, estimate, charged, free }));
 	}
 });
 

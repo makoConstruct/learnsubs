@@ -13,7 +13,7 @@ test.beforeAll(async () => {
 	const tsconfig = fixture('tsconfig.json', '{}');
 	const responses = fixture('responses.svelte.js', `export const response=$state({series:window.delaySeries?null:window.series,loading:!!window.delaySeries});window.releaseSeries=()=>{response.series=window.series;response.loading=false;};`);
 	const client = fixture('client.js', `import {response} from '${responses}'; import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
-export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??3}:name==='compatibility:status'?{retention:true,automaticReuse:false}:null;}}; }
+export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??3}:name==='compatibility:status'?{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; return true;
 }, action:async()=>{throw new Error('Unexpected action');} });`);
@@ -21,7 +21,7 @@ export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name
 	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const mediaTitles=async()=>window.mediaTitles??[]; export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
 	const fingerprint = fixture('fingerprint.js', `export function fingerprintAudio(file,track,windows,progress,signal) {window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
 return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}`);
-	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>window.subtitleTracks??[];export const mkvSubtitles=async()=>new Map();`);
+	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>window.subtitleTracks??[];export const mkvSubtitles=async(file,numbers)=>new Map(numbers.map(n=>[n,{file:'Hallo 👋'}]));`);
 	const state = fixture('state.js', `export const page={url:new URL(location.href)};`);
 	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte'; import Get from '/src/routes/get/+page.svelte'; import {picked} from '/src/lib/picked.svelte.ts';
@@ -94,6 +94,19 @@ test('requires an explicit manual fallback and cancels the private job when leav
 	const created = calls.find((c: any) => c.name === 'jobs:create');
 	expect(calls.find((c: any) => c.name === 'jobs:cancelUpload').args).toEqual({ jobId: 'fixture-job', key: created.args.key });
 	expect(calls.some((c: any) => c.name === 'jobs:start' || c.name === 'jobs:uploadUrl')).toBe(false);
+});
+
+test('shows what making it costs, and needs signing in once the free pool is empty', async ({ page }) => {
+	await page.getByRole('radio', { name: 'Film', exact: true }).check();
+	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	await expect(page.getByText('Free: 100 community generations left.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeEnabled();
+	await page.addInitScript(() => { (window as any).offer = { kind: 'signIn' }; });
+	await page.reload();
+	await page.getByRole('radio', { name: 'Film', exact: true }).check();
+	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	await expect(page.getByRole('link', { name: 'Sign in to make a learnsub.' })).toHaveAttribute('href', '/you');
+	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
 });
 
 test('failed optional reference extraction still creates the exact-file learnsub', async ({ page }) => {
@@ -256,7 +269,8 @@ test.describe('a German-speaking viewer', () => {
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'de', trLanguage: 'de', formatVersion: 3 });
+  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'de', trLanguage: 'de', formatVersion: 3, trChars: 7 }); // code points, not UTF-16 units
+  expect(await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create').args)).not.toHaveProperty('srcChars');
  });
  test('an English track chosen as the translation is read as English while the gloss stays German', async ({ page }) => {
   await page.addInitScript(() => { Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', subtitleTracks: [

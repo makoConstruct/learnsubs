@@ -28,6 +28,7 @@
 	import { CURRENT_VERSION } from '#lib/learnsub/versions.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
+	import { usd } from '#lib/money.ts';
 
 	const isLang = (code: string, l: string) => normalizeLanguage(code) === l;
 	const spokenNames = $derived((i18n.locale, languageList(SPOKEN, 'disjunction')));
@@ -77,6 +78,10 @@
 	const seriesReady = $derived(!seriesId || !!(series && seriesCheck && !seriesCheck.blocking && (!seriesCheck.warnings.length || seriesReviewed)));
 	let textTracks = $derived(subTracks.filter((t) => TEXT_CODECS.includes(t.codec)));
 	let minutes = $derived(Math.round((audio.find(t => t.number === audioTrack)?.seconds ?? 0) / 60));
+	// What making it would cost, as start would decide it. Subtitles aren't read until Start, so their characters are
+	// guessed from minutes here.
+	const offer = useQuery(api.economy.offer, () => (lang ? { lang, minutes, srcChars: 0, trChars: 0, hasSrcSubs: srcSubs.kind !== 'none', hasTrSubs: trSubs.kind !== 'none' } : 'skip'));
+	const refused = $derived(offer.data?.kind === 'signIn' || offer.data?.kind === 'credit');
 
 	// Apply the context once both asynchronous reads are ready, then preserve user choices.
 	let defaultsFor: { file: File; seriesId: string } | undefined;
@@ -208,10 +213,26 @@
 		try {
 			key = await fileKey(file);
 			if (active.signal.aborted) return;
+			// Subtitles: tracks inside the video are read in one pass over the file, and counted for the estimate (start).
+			const numbers = Object.values(sources).flatMap((s) => (s.kind === 'track' ? [s.number] : []));
+			const fromMkv = numbers.length
+				? await mkvSubtitles(file, numbers, (f) => step('readingSubs', Math.round(f * 100), 100, 'percent'), undefined, active.signal)
+				: new Map();
+			const subs: Partial<Record<'src' | 'tr', { text: string }>> = {};
+			for (const side of ['src', 'tr'] as const) {
+				const s = sources[side];
+				if (s.kind === 'track') {
+					subs[side] = { text: fromMkv.get(s.number)!.file };
+				} else if (s.kind === 'file') {
+					subs[side] = { text: await s.file.text() };
+				}
+			}
+			if (active.signal.aborted) return;
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
 				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss: true, formatVersion: CURRENT_VERSION,
-				target, ...(trSubs.kind !== 'none' && { trLanguage: translationLanguage })
+				target, ...(trSubs.kind !== 'none' && { trLanguage: translationLanguage }),
+				...(subs.src && { srcChars: [...subs.src.text].length }), ...(subs.tr && { trChars: [...subs.tr.text].length })
 			});
 			rememberKey(`job:${jobId}`, key); // for the job page, when it's opened again without the video
 			if (active.signal.aborted) return;
@@ -229,21 +250,6 @@
 			}
 			if (active.signal.aborted) return;
 
-			// Subtitles: tracks inside the video are read in one pass over the file.
-			const numbers = Object.values(sources).flatMap((s) => (s.kind === 'track' ? [s.number] : []));
-			const fromMkv = numbers.length
-				? await mkvSubtitles(file, numbers, (f) => step('readingSubs', Math.round(f * 100), 100, 'percent'), undefined, active.signal)
-				: new Map();
-			const subs: Partial<Record<'src' | 'tr', { text: string }>> = {};
-			for (const side of ['src', 'tr'] as const) {
-				const s = sources[side];
-				if (s.kind === 'track') {
-					subs[side] = { text: fromMkv.get(s.number)!.file };
-				} else if (s.kind === 'file') {
-					subs[side] = { text: await s.file.text() };
-				}
-			}
-			if (active.signal.aborted) return;
 			const ogg = await extractAudio(file, selectedAudioTrack, (f) => step('extractingAudio', Math.round(f * durationMinutes), durationMinutes, 'minutes'), active.signal);
 			if (active.signal.aborted) return;
 			const uploads: [string, Blob][] = [
@@ -375,6 +381,15 @@
 		<span class="dd">
 			{#if pipelineFormatVersion < CURRENT_VERSION}<p class="error" style="margin-top:12px">{t('make.get.processingUpdating')}</p>{/if}
 			{#if open.data?.jobs === false}<p class="error" style="margin-top:12px">{t('error.make.off')}</p>{/if}
+			{#if offer.data}{@const o = offer.data}
+				<p class:error={o.kind === 'credit'} style="margin-top:12px">
+					{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}
+					{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
+					{:else if o.kind === 'signIn'}<a href="/you">{t('make.get.offerSignIn')}</a>
+					{:else if o.kind === 'paid'}{t('make.get.offerPaid', { low: usd(o.low), high: usd(o.high), balance: usd(o.balance) })}
+					{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
+				</p>
+			{/if}
 			<div class="notice" style="margin-top:12px">
 				<h2>{t('make.get.sent.title')}</h2>
 				<p>{t('make.get.sent.1')}</p>
@@ -384,7 +399,7 @@
 			</div>
 			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION}>{t('make.get.make')} <span class="arr">→</span></button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION || refused}>{t('make.get.make')} <span class="arr">→</span></button>
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 			</div>
 		</span>

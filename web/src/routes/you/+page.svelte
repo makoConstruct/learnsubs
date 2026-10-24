@@ -1,10 +1,25 @@
 <script lang="ts">
-	import { LANGUAGES, SPOKEN, languageList, languageName } from '#lib/languages.ts';
+	import { useQuery } from 'convex-svelte';
+	import { api } from '../../../convex/_generated/api';
+	import { LANGUAGES, SPOKEN, displayLocaleNow, languageList, languageName } from '#lib/languages.ts';
 	import { browserLanguages, languageNames, learningLanguage, nativeLanguage, resetNativeLanguage, setLearningLanguage, setNativeLanguage } from '#lib/native-language.svelte.ts';
 	import { forgetData } from '#lib/saveas.ts';
-	import { t } from '#lib/i18n/index.svelte.ts';
+	import { account } from '#lib/auth.svelte.ts';
+	import { usd } from '#lib/money.ts';
+	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 
-	// Until there are accounts, everything here is kept in this browser.
+	// Your account (economy.ts), then the settings kept in this browser.
+	const me = useQuery(api.economy.me, () => (account.signedIn ? {} : 'skip'));
+	const statement = useQuery(api.economy.statement, () => (account.signedIn ? {} : 'skip'));
+	const history = useQuery(api.economy.history, () => (account.signedIn ? {} : 'skip'));
+	let email = $state(''), password = $state(''), entering = $state(false), enterError = $state('');
+	async function enter(how: 'signIn' | 'signUp') {
+		entering = true; enterError = '';
+		try { await account[how](email, password); password = ''; }
+		catch { enterError = t(how === 'signIn' ? 'site.you.signInFailed' : 'site.you.signUpFailed'); }
+		finally { entering = false; }
+	}
+	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	const fromBrowser = browserLanguages();
 	const options = LANGUAGES.map((code) => ({ code, ...languageNames(code) })).sort((a, b) => a.english.localeCompare(b.english, 'en'));
 	const label = (o: { own: string; english: string }) => (o.own === o.english ? o.english : `${o.english} · ${o.own}`);
@@ -23,6 +38,48 @@
 	<h1>{t('nav.you')}</h1>
 	<p>{t('site.you.intro')}</p>
 </div>
+
+<section class="section measure">
+	<h3>{t('site.you.account')}</h3>
+	{#if account.signedIn}
+		{#if me.data}
+			<p>{me.data.email} · <strong>{t('site.you.balance', { amount: usd(me.data.balance) })}</strong> · <button class="linkbtn" onclick={() => account.signOut()}>{t('site.you.signOut')}</button></p>
+		{:else}
+			<p class="dim small">{t('make.job.loading')}</p>
+		{/if}
+		{#if statement.data?.length}
+			<h3 style="margin-top:24px">{t('site.you.statement')}</h3>
+			<div class="tablewrap"><table class="list">
+				<thead><tr><th>{t('site.you.when')}</th><th>{t('site.you.what')}</th><th class="num">{t('site.you.amount')}</th></tr></thead>
+				<tbody>{#each statement.data as line (line._id)}
+					<tr><td>{day(line._creationTime)}</td>
+						<td>{#if line.kind === 'job' && line.jobId}<a href="/job/{line.jobId}">{t('site.you.lineJob', { title: line.title ?? '' })}</a>{:else}{t('site.you.lineGrant')}{/if}</td>
+						<td class="num">{line.delta > 0 ? '+' : ''}{usd(line.delta)}</td></tr>
+				{/each}</tbody>
+			</table></div>
+		{/if}
+		{#if history.data?.length}
+			<h3 style="margin-top:24px">{t('site.you.history')}</h3>
+			<div class="tablewrap"><table class="list">
+				<thead><tr><th>{t('site.you.when')}</th><th>{t('site.you.film')}</th><th>{t('site.you.status')}</th><th class="num">{t('site.you.charged')}</th></tr></thead>
+				<tbody>{#each history.data as job (job._id)}
+					<tr><td>{day(job._creationTime)}</td><td><a href="/job/{job._id}">{job.title}</a></td><td>{t(`make.job.status.${job.status}`)}</td>
+						<td class="num">{#if job.charged !== undefined}{usd(job.charged)}{:else if job.free}{t('site.you.free')}{:else if job.estimate && (job.status === 'queued' || job.status === 'running')}<span class="dim">{usd(job.estimate.low)}–{usd(job.estimate.high)}</span>{/if}</td></tr>
+				{/each}</tbody>
+			</table></div>
+		{/if}
+	{:else}
+		<form class="enter" onsubmit={(e) => { e.preventDefault(); enter('signIn'); }}>
+			<input type="email" autocomplete="email" placeholder={t('site.you.email')} aria-label={t('site.you.email')} required bind:value={email} />
+			<input type="password" autocomplete="current-password" placeholder={t('site.you.password')} aria-label={t('site.you.password')} required minlength="8" bind:value={password} />
+			<div class="row">
+				<button class="btn small" disabled={entering}>{t('site.you.signIn')}</button>
+				<button type="button" class="btn small alt" disabled={entering || !email || password.length < 8} onclick={() => enter('signUp')}>{t('site.you.signUp')}</button>
+			</div>
+		</form>
+		{#if enterError}<p class="error small" role="alert">{enterError}</p>{/if}
+	{/if}
+</section>
 
 <section class="section measure">
 	<h3>{t('site.you.native')}</h3>
@@ -60,5 +117,8 @@
 </section>
 
 <style>
+	.enter { display:grid; gap:8px; max-width:420px; }
+	.enter input { font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
+	.enter .row { display:flex; gap:8px; flex-wrap:wrap; }
 	select { display:block; width:100%; max-width:420px; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
 </style>

@@ -18,6 +18,8 @@ import type * as cowatchRules from "../cowatchRules.js";
 import type * as crons from "../crons.js";
 import type * as economy from "../economy.js";
 import type * as entries from "../entries.js";
+import type * as errors from "../errors.js";
+import type * as estimator from "../estimator.js";
 import type * as http from "../http.js";
 import type * as identity from "../identity.js";
 import type * as jobs from "../jobs.js";
@@ -49,6 +51,8 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   economy: typeof economy;
   entries: typeof entries;
+  errors: typeof errors;
+  estimator: typeof estimator;
   http: typeof http;
   identity: typeof identity;
   jobs: typeof jobs;
