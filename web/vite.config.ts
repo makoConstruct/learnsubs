@@ -9,6 +9,9 @@ import { check as checkRequest } from './scripts/console-check.ts';
 function adminConsole(): Plugin {
 	return {
 		name: 'admin-console',
+		// The console's own public client uses this, fixed at start: $app/env/public follows .svelte-kit/generated,
+		// which vitest (any process loading this config) rewrites from .env.local while the console runs.
+		config: () => ({ define: { __ADMIN_CONVEX_URL__: JSON.stringify(process.env.PUBLIC_CONVEX_URL ?? '') } }),
 		configureServer(server) {
 			const missing = ['PUBLIC_CONVEX_URL', 'CONVEX_DEPLOY_KEY'].filter(k => !process.env[k]);
 			if (missing.length) throw new Error(`Admin console: set ${missing.join(' and ')} (the \`console\` npm script sources ../env).`);
@@ -57,7 +60,8 @@ export default defineConfig(({ mode }) => ({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter({ fallback: 'index.html' })
+			// LEARNSUBS_BUILD_DIR: only for the build test (scripts/console-build.spec.ts), so it leaves build/ alone
+			adapter: adapter({ pages: process.env.LEARNSUBS_BUILD_DIR || 'build', assets: process.env.LEARNSUBS_BUILD_DIR || 'build', fallback: 'index.html' })
 		}),
 		...(mode === 'admin' ? [adminConsole()] : [])
 	],

@@ -1,6 +1,7 @@
 <script lang="ts">
-	// Vite replaces MODE at build time, so outside `--mode admin` the import is dead code and the console isn't built.
-	const Console = import.meta.env.MODE === 'admin' ? import('#lib/console/Console.svelte').then((m) => m.default) : undefined;
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 </script>
 
-{#if Console}{#await Console then C}<C />{/await}{/if}
+<data.Console />

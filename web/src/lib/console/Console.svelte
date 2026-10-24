@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
+	import { ConvexClient } from 'convex/browser';
+	import { setConvexClientContext } from 'convex-svelte';
 	import type { FunctionReturnType } from 'convex/server';
 	import type { internal } from '../../../convex/_generated/api';
 	import { adminCall, adminQuery } from '#lib/admin.svelte.ts';
@@ -7,15 +9,22 @@
 	import { usd as micros } from '#lib/money.ts';
 
 	// Only under `npm run console`: every call goes through the local POST /__admin with the deploy key (#lib/admin.svelte.ts).
+	// Public calls below (the library tools' lookups) get their own client on the same deployment, not the site's.
+	const deployment = __ADMIN_CONVEX_URL__;
+	const convex = setConvexClientContext(new ConvexClient(deployment));
+	onDestroy(() => void convex.close());
 	const fail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	let days = $state(30);
 	const spend = adminQuery<FunctionReturnType<typeof internal.console.spend>>('console.spend', () => ({ days }));
 	const settings = adminQuery<FunctionReturnType<typeof internal.settings.get>>('settings.get');
 	let switchNote = $state('');
+	// Saves a switch; false when it was rejected (the note says why).
 	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean; spendCapUsd?: number | null }) => {
 		switchNote = '';
-		return adminCall('settings.set', patch).catch((e) => { switchNote = fail(e); }).finally(settings.refresh);
+		return adminCall('settings.set', patch).then(() => true, (e) => { switchNote = fail(e); return false; }).finally(settings.refresh);
 	};
+	// A checkbox's save; a rejected one puts the box back as it was.
+	const flip = (box: HTMLInputElement, patch: Parameters<typeof toggle>[0]) => { const was = !box.checked; void toggle(patch).then((ok) => { if (!ok) box.checked = was; }); };
 	// The economy's amounts are µUSD (convex/economy.ts), edited here in dollars.
 	const eco = adminQuery<FunctionReturnType<typeof internal.economy.consoleEconomy>>('economy.consoleEconomy');
 	let grantEmail = $state(''), grantAmount = $state<number | null>(null), grantNote = $state(''), ecoNote = $state(''), refitNote = $state('');
@@ -106,7 +115,7 @@
 <svelte:head><title>Console · The learnsubs Archive</title></svelte:head>
 
 <div class="mast measure">
-	<div class="kicker">Console</div>
+	<div class="kicker">Console · <span class="mono">{deployment}</span></div>
 	<h1>Spend</h1>
 </div>
 
@@ -137,11 +146,11 @@
 		<section class="section">
 			<h3>Switches</h3>
 			<div class="switches">
-				<label><input type="checkbox" checked={st.lockTranscribe} onchange={(e) => toggle({ lockTranscribe: e.currentTarget.checked })} />
+				<label><input type="checkbox" checked={st.lockTranscribe} onchange={(e) => flip(e.currentTarget, { lockTranscribe: e.currentTarget.checked })} />
 					Lock transcription <span class="dim small">New jobs need subtitles in the spoken language, so nothing is transcribed.</span></label>
-				<label><input type="checkbox" checked={st.lockAll} onchange={(e) => toggle({ lockAll: e.currentTarget.checked })} />
+				<label><input type="checkbox" checked={st.lockAll} onchange={(e) => flip(e.currentTarget, { lockAll: e.currentTarget.checked })} />
 					Lock everything <span class="dim small">No new jobs start. Running ones finish.</span></label>
-				<label><input type="checkbox" checked={st.notifyOnUse} onchange={(e) => toggle({ notifyOnUse: e.currentTarget.checked })} />
+				<label><input type="checkbox" checked={st.notifyOnUse} onchange={(e) => flip(e.currentTarget, { notifyOnUse: e.currentTarget.checked })} />
 					Notify when anyone starts a job</label>
 				<label>Spend cap $<input type="number" min="0" step="any" style="width:6em" value={st.spendCapUsd ?? ''} placeholder="none" onchange={(e) => setCap(e.currentTarget.value)} />
 					an hour <span class="dim small">Locks everything when spend over the last hour reaches it. Empty: no cap.</span></label>

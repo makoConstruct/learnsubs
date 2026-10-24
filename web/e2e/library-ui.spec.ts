@@ -186,8 +186,10 @@ test('admin can explicitly use a provider alias as a romanized title', async ({ 
  await page.getByRole('button', { name: 'Identify', exact: true }).click();
  await page.getByText('Choose a romanized title from provider aliases', { exact: true }).click();
  await page.getByRole('combobox', { name: 'Romanization of 千と千尋の神隠し' }).selectOption({ label: 'Sen to Chihiro no Kamikakushi (en)' });
+ const identityReads = () => adminCalls.filter(c => c.fn === 'library.entryIdentity').length, before = identityReads();
  await page.getByRole('button', { name: 'Save romanized title', exact: true }).click();
  await expect(page.getByText('Romanized title saved.', { exact: true })).toHaveAttribute('role', 'status');
+ await expect.poll(identityReads).toBeGreaterThan(before);
  expect(adminCalls.find(c => c.fn === 'library.setRomanization')?.args).toEqual({ entryId: 'entry-admin', language: 'ja', title: '千と千尋の神隠し', alias: { language: 'en', text: 'Sen to Chihiro no Kamikakushi' } });
 });
 

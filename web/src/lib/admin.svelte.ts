@@ -11,32 +11,38 @@ export async function adminCall<T>(fn: string, args: object = {}): Promise<T> {
 }
 
 /**
- * A query polled every `everyMs` while the component lives, and again on `refresh()` (call it after a mutation).
- * `args` may be a function of reactive state; returning 'skip' clears the data. New args clear the old data,
- * a refresh or a failed poll keeps it. `data` is replaced only when the value changed, as a subscription would.
+ * A query polled while the component lives: the next poll starts `everyMs` after the last one answered, and again
+ * on `refresh()` (call it after a mutation). `args` may be a function of reactive state; returning 'skip' clears
+ * the data. New args clear the old data, a refresh or a failed poll keeps it. Only the latest poll's answer is
+ * used, and `data` is replaced only when the value changed, as a subscription would.
  */
 export function adminQuery<T>(fn: string, args: object | (() => object | 'skip') = {}, everyMs = 15_000) {
 	let data = $state.raw<T | undefined>(undefined);
 	let error = $state<Error | undefined>(undefined);
 	let runs = $state(0);
-	let last = '', seen = '';
+	let last = '', seen = '', started = 0;
 	$effect(() => {
 		const a = typeof args === 'function' ? args() : args;
 		void runs;
 		const key = a === 'skip' ? '' : JSON.stringify(a);
 		if (key !== last) { data = undefined; error = undefined; last = key; seen = ''; }
-		if (a === 'skip') return;
-		let live = true;
+		if (a === 'skip') { started++; return; }
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		const poll = async () => {
+			const n = ++started;
 			try {
 				const v = await adminCall<T>(fn, a), json = JSON.stringify(v);
-				if (live && json !== seen) { data = v; seen = json; }
-				if (live) error = undefined;
-			} catch (e) { if (live) error = e instanceof Error ? e : new Error(String(e)); }
+				if (n !== started) return;
+				if (json !== seen) { data = v; seen = json; }
+				error = undefined;
+			} catch (e) {
+				if (n !== started) return;
+				error = e instanceof Error ? e : new Error(String(e));
+			}
+			timer = setTimeout(poll, everyMs);
 		};
 		void poll();
-		const timer = setInterval(poll, everyMs);
-		return () => { live = false; clearInterval(timer); };
+		return () => { started++; clearTimeout(timer); };
 	});
 	return { get data() { return data; }, get error() { return error; }, refresh: () => { runs++; } };
 }

@@ -52,7 +52,7 @@
 		<div class="notice measure" style="margin-top:24px">
 			<p>Entry <a href="/entry/{target.no}">{entryNo(target.no)}</a> · <strong>{target.title}</strong> · {target.edition}</p>
 			{#key target._id}{#each current.data?.metadata?.titles.filter(t => t.native && !isLatinReading(t.text)) ?? [] as title}
-				<ProviderRomanization entryId={target._id} {title} aliases={current.data?.metadata?.aliases ?? []} />
+				<ProviderRomanization onsaved={current.refresh} entryId={target._id} {title} aliases={current.data?.metadata?.aliases ?? []} />
 			{/each}{/key}
 			{#if current.data}{#key target._id}<IdentityPicker initialTitle={current.data.title} initialKind={current.data.kind} initialYear={target.year} initialSeasonNumber={current.data.seasonNumber} initialEpisodeNumber={current.data.episodeNumber} searchLanguage={target.lang} onselect={(value) => { selection = value; }} />{/key}{/if}
 			<div class="actions" style="margin-top:20px">

@@ -2,7 +2,7 @@
  import type { Id } from '../../../convex/_generated/dataModel';
  import { adminCall } from '#lib/admin.svelte.ts';
  import { isLatinReading, type LocalizedText } from './metadata';
- let { entryId, title, aliases }: { entryId: Id<'entries'>; title: LocalizedText; aliases: LocalizedText[] } = $props();
+ let { entryId, title, aliases, onsaved }: { entryId: Id<'entries'>; title: LocalizedText; aliases: LocalizedText[]; onsaved?: () => void } = $props();
  const options = $derived(aliases.filter(a => isLatinReading(a.text)));
  let choice = $state(''), busy = $state(false), error = $state(''), saved = $state(false);
  $effect(() => {
@@ -14,7 +14,7 @@
   const alias = options.find(a => JSON.stringify([a.language, a.text]) === choice);
   try {
    await adminCall('library.setRomanization', { entryId, language: title.language, title: title.text, ...(alias ? { alias: { language: alias.language, text: alias.text } } : {}) });
-   saved = true;
+   saved = true; onsaved?.();
   } catch (e) { error = e instanceof Error ? e.message : 'Romanized title could not be saved.'; }
   finally { busy = false; }
  }
