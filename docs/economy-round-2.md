@@ -101,7 +101,7 @@ In the console (English only), under Economy:
    kind, infers its variables as well as the record allows (the entry's word count stands in for characters), and prints
    the fitted starting rates and range ratios. Paste them into `DEFAULT_ESTIMATOR` in `web/convex/estimator.ts`. Those
    old jobs only set the defaults. They never enter the daily fit.
-3. **Once this is deployed, remove the old key from prod:** `npx convex env remove --prod CONSOLE_KEY`.
+3. **`CONSOLE_KEY` on prod is no longer read by anything.** It's been left in place in case it's wanted for something else; remove it with `npx convex env remove --prod CONSOLE_KEY` if not. Don't use it to guard a public admin function again (see CLAUDE.md, "Admin").
 
 ## Open questions
 
