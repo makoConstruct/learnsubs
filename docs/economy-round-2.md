@@ -2,7 +2,8 @@
 
 Branch `feat/economy-base`. This replaces round 1 (which was never merged, so prod has no economic data to carry over).
 It's still pre-revenue and best-effort: balances and ledger rows may be wiped between rounds (see the top of
-`CLAUDE.md`). Deploying it changes nothing you'd notice until the free pools run out.
+`CLAUDE.md`). Deploying it keeps generation free until the pools run out, but the site changes: /get gains an offer
+line by the Start button, and /you gains sign-in, a balance, a statement and a history.
 
 ## What it does
 
@@ -11,7 +12,8 @@ It's still pre-revenue and best-effort: balances and ledger rows may be wiped be
 - **Free pools come first,** counted in generations and set in /console:
   - **Anonymous:** 100 to start with. Everyone draws on it first, signed in or not.
   - **Signed-in:** 400 to start with, and at most 5 per account. It's used only once the anonymous pool is empty, and
-    only by signed-in users.
+    only by signed-in users. The limit is per email, and sign-up isn't verified, so anyone can make more accounts:
+    it's the pool's total (400) that bounds the free spend, not the per-account limit.
   - **When both are empty,** a generation is paid. The account needs enough credit, and a signed-out visitor is asked
     to sign in.
 - **Failed jobs cost nothing.** A free job gives its slot back to its pool. A paid job isn't charged (we absorb that
@@ -19,9 +21,19 @@ It's still pre-revenue and best-effort: balances and ledger rows may be wiped be
 - **The price of a paid generation** is its actual provider cost × (1 + margin), capped at the top of the estimate
   shown before it started. The top of the range is a promise to the user; an overrun is ours, and a sign the estimate
   needs fixing. The margin starts at 0%.
+  - **Start keeps the promise.** The job is admitted again when it starts, after the video's audio has been
+    extracted and uploaded, which can be minutes after the offer was read. /get sends the high it showed (`upTo`, 0
+    when the offer was free). If the generation is now paid and its high is above that (a refit, a new margin, the last
+    free slot gone), start refuses with "This would now cost more than you were shown…": nothing is charged, the upload
+    is cancelled, the offer line shows the new figure, and pressing Start again accepts it. A client's `upTo` can only
+    refuse a job, never lower its price.
+  - **Adding a gloss on /watch is free-only for now.** /watch shows no price, so it sends `upTo: 0`: once the pools
+    are empty, an addition is refused rather than charged.
 - **Credit comes in only through console grants.** There's no Stripe yet. Money is whole millionths of a dollar.
 - **On the site:** /get shows one offer line by the Start button (free generations left, sign in, the estimated range
-  and your balance, or not enough credit). /you has sign-in, the balance, a statement and the learnsubs you've made.
+  and your balance, or not enough credit). The balance it shows is what's available: the balance less the tops of
+  your paid jobs still running. A signed-out visitor, once the anonymous pool is empty, is told how many generations an
+  account would make free. /you has sign-in, the balance, a statement and the learnsubs you've made.
   Accounts are email and password, with no verification or reset yet.
 
 ## Where the knobs are
@@ -91,6 +103,8 @@ In /console (English only), under Economy:
 4. Create an account on /you. Make up to 5 learnsubs from the signed-in pool.
 5. For a paid one, set the signed-in pool to 0, grant yourself credit in /console, and make another. The offer line
    shows the range; when it finishes, the charge appears on /you.
-6. Fail a job (a bad link, say) and check nothing is charged and, for a free one, the pool count goes back up.
-7. Open the estimator panel, download the CSV, and press Refit now. With fewer than 20 jobs with costs it changes
+6. To see start keep the promise, press Start on a paid offer and, while it uploads, raise the margin in /console:
+   start refuses, nothing is charged, and the offer line shows the new range. Press Start again to accept it.
+7. Fail a job (a bad link, say) and check nothing is charged and, for a free one, the pool count goes back up.
+8. Open the estimator panel, download the CSV, and press Refit now. With fewer than 20 jobs with costs it changes
    nothing.
