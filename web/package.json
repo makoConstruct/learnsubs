@@ -15,8 +15,8 @@
 		"test:e2e": "playwright test e2e",
 		"deploy": "node --import tsx scripts/deploy-release.ts",
 		"library:upgrade": "node --import tsx scripts/library-upgrade.ts",
-		"console": "sh -c 'set -a; [ -f ../env ] && . ../env; set +a; vite dev --mode admin --host 127.0.0.1 --strictPort --open /console'",
-		"admin:calibrate": "sh -c 'set -a; [ -f ../env ] && . ../env; set +a; node --import tsx scripts/calibrate.ts'"
+		"console": "sh -c 'set -a; [ -f ../env ] && . ../env; set +a; : ${PUBLIC_CONVEX_URL:=https://usable-guineapig-437.convex.cloud}; export PUBLIC_CONVEX_URL; vite dev --mode admin --host 127.0.0.1 --strictPort --open /console'",
+		"admin:calibrate": "sh -c 'set -a; [ -f ../env ] && . ../env; set +a; : ${PUBLIC_CONVEX_URL:=https://usable-guineapig-437.convex.cloud}; export PUBLIC_CONVEX_URL; node --import tsx scripts/calibrate.ts'"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.64.1",

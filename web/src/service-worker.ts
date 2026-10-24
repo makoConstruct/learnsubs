@@ -74,8 +74,10 @@ sw.addEventListener('push', (e) => {
 
 sw.addEventListener('notificationclick', (e) => {
 	e.notification.close();
-	let url = new URL(e.notification.data?.url ?? '/console', location.origin);
-	if (url.origin !== location.origin) url = new URL('/console', location.origin);
+	// /console exists only on the local console: anywhere else (the public site) open the home page.
+	const local = ['localhost', '127.0.0.1'].includes(self.location.hostname), home = local ? '/console' : '/';
+	let url = local ? new URL(e.notification.data?.url ?? home, location.origin) : new URL(home, location.origin);
+	if (url.origin !== location.origin) url = new URL(home, location.origin);
 	e.waitUntil(
 		sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ws) => {
 			const w = ws.find((w) => w.url === url.href);

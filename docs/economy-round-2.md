@@ -42,17 +42,17 @@ The console runs only on your machine. From `web/`, run `npm run console`; it op
 It isn't part of the deployed site.
 
 - **It needs `../env`,** the repo-root `env` file that `./deploy` already uses, with `CONVEX_DEPLOY_KEY` and
-  `PUBLIC_CONVEX_URL` for prod. That file is machine-specific and git-ignored (`/env` is in `.gitignore`). Never commit it.
+  `PUBLIC_CONVEX_URL` for prod. That file is machine-specific and git-ignored (the `env` entry in `.gitignore`). Never commit it.
 - **The deploy key stays in the dev server process.** The server binds 127.0.0.1, its endpoint accepts only same-origin
   JSON on localhost, and Vite is told never to serve `env`.
 - **Vitest while it's open:** running vitest can make the site layout log a one-off hot-reload error. The console
   itself stays on its own deployment; reload the page to clear it.
 - **Push alerts:** subscribing from the local console works while that browser is running. Subscriptions made earlier
-  on the public site still receive alerts.
+  on the public site still receive alerts; tapping one there opens the home page, since `/console` exists only locally.
 
 **From a phone, or without the console:** the Convex dashboard (dashboard.convex.dev, the prod deployment, Functions)
 runs any internal function with arguments. For example, `settings.set` with `{ lockAll: true }` is the kill switch, and
-`economy.grant` with `{ email, amount }` grants credit.
+`economy.grant` with `{ email, amount }` grants credit; `amount` is whole µUSD, so `5_000_000` is $5.
 
 In the console (English only), under Economy:
 

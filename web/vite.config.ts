@@ -5,7 +5,7 @@ import type { Plugin } from 'vite';
 import { check as checkRequest } from './scripts/console-check.ts';
 
 // Dev-only (`--mode admin`): POST /__admin runs allow-listed internal Convex functions with the deploy key.
-// The client is built on first request, so missing env vars give a readable 500 instead of a failed start.
+// Missing env vars fail the start with a readable message; the admin client itself is built on the first request.
 function adminConsole(): Plugin {
 	return {
 		name: 'admin-console',
@@ -26,7 +26,7 @@ function adminConsole(): Plugin {
 				try {
 					const addr = server.httpServer?.address();
 					const port = typeof addr === 'object' && addr ? addr.port : server.config.server.port;
-					const refusal = checkRequest({ method: req.method ?? '', headers: req.headers as Record<string, string | undefined> }, port);
+					const refusal = checkRequest({ method: req.method ?? '', headers: req.headers as Record<string, string | undefined>, remoteAddress: req.socket.remoteAddress }, port);
 					if (refusal) return reply(403, { ok: false, error: refusal });
 					const { handle, MAX_BODY } = await server.ssrLoadModule('/scripts/console-proxy.ts') as typeof import('./scripts/console-proxy');
 					const chunks: Buffer[] = [];

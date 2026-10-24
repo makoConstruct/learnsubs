@@ -8,6 +8,10 @@ const withHeaders = (h: Record<string, string>, method = 'POST') => ({ method, h
 const fakeClient = () => ({ query: vi.fn(async () => 'q'), mutation: vi.fn(async () => 'm'), action: vi.fn(async () => 'a') });
 
 describe('check', () => {
+	it('accepts only loopback peers', () => {
+		for (const a of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) expect(check({ ...ok, remoteAddress: a }, 5173)).toBeNull();
+		for (const a of ['192.168.1.5', '::ffff:10.0.0.1', '']) expect(check({ ...ok, remoteAddress: a }, 5173)).not.toBeNull();
+	});
 	it('accepts 127.0.0.1 and localhost on the port, with no Origin or the same origin', () => {
 		expect(check(ok, 5173)).toBeNull();
 		expect(check(withHeaders({ host: 'localhost:5173' }), 5173)).toBeNull();

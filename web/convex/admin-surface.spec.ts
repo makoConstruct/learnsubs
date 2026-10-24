@@ -16,7 +16,7 @@ describe('admin surface', () => {
 		expect(decl(m, n)).toMatch(/^internal(Query|Mutation|Action)$/);
 	});
 
-	it('no public function takes a key argument', () => {
+	it("the console's functions take no key argument", () => {
 		for (const f of readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'))) {
 			const src = readFileSync(new URL(`./${f}`, import.meta.url), 'utf8');
 			expect(src, f).not.toMatch(/isConsoleKey|consoleOnly|CONSOLE_KEY/);
