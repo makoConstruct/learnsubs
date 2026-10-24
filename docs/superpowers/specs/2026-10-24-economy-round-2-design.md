@@ -49,7 +49,8 @@ jobs:   + userId?    // who started it, when signed in (set at start)
         + q?: { minutes, transcriber?, srcChars, trChars, aids, translations }   // what it was estimated on
         + estimate?: { low, high }    // µUSD shown to the user, margin included
         + margin?    // on paid jobs
-        + cost?      // µUSD, actual provider spend, summed at finish
+        + costs?     // µUSD by spend kind ({ transcribe, gloss, align, readings, influence }), summed at finish
+        + cost?      // µUSD, their total
         + charged?   // µUSD debited
         index by_user
 settings: + freeAnon (100), freeAccount (400), freePerAccount (5), margin (0)
@@ -83,7 +84,8 @@ This runs after the existing locks and checks. The job's estimate is computed fi
 
 ### `finish()` (every job's single exit)
 
-1. **Record the actual cost:** `cost = round(Σ spend.usd × 1e6)` for the job.
+1. **Record the actual cost:** sum the job's `spend` rows by kind into `costs` (µUSD, rounded), and their total into
+   `cost`. Every regression row is then a single job document.
 2. **If the job failed:** give a `free` job's slot back (increment its pool).
 3. **If the job is done and paid:** `charged = min(round(cost × (1 + margin)), estimate.high)`. Post it once as
    `{ kind: 'job', key: 'job:<id>', delta: -charged, jobId }`.
@@ -120,8 +122,11 @@ Each spend kind is predicted from its own drivers, through the origin, and the p
 |---|---|
 | `transcribe` | `rate[transcribe:<transcriber>] × minutes` (0 when not transcribing) |
 | `gloss` | `rate[gloss] × srcChars` |
-| `align` | `rate[align:gpu] × minutes × (source subtitles supplied ? 1 : 0) + rate[align:aids] × srcChars × aids` |
+| `align` | `rate[align] × minutes × (source subtitles supplied ? 1 : 0)`: the MMS GPU time |
+| `readings` | `rate[readings] × srcChars × aids`: the reading-aids LLM |
 | `influence` | `rate[influence] × srcChars × translations` |
+
+Every kind has one variable, so every rate has a closed form.
 
 The prediction is `pred = Σ kinds`. The range shown, checked against the balance and used to cap the debit, is:
 
@@ -133,19 +138,20 @@ Here ratio is actual ÷ predicted over the jobs in the fit.
 ### The periodic fit
 
 - **When:** a daily cron, `estimator.fit`. A console button runs it on demand too.
-- **Training set:** the last 200 done jobs that have a `q`, free and paid alike. For each job, the actual cost per
-  kind is summed from its own `spend` rows.
-- **Rates, for each kind:**
-  - Least squares through the origin, with non-negative rates.
-  - The one-variable kinds have a closed form: `β = Σxy / Σx²`.
-  - `align` has two variables. Solve its 2×2 system. If a rate comes out negative, clamp it to 0 and refit the
-    other alone.
+- **Training set:** the last 200 done jobs that have a `q` and `costs`, free and paid alike.
+- **Rates, for each kind:** least squares through the origin, `β = Σxy / Σx²`, where y is the job's `costs[kind]`.
+  The rate is non-negative whenever costs and variables are.
 - **Range ratios:** the quantiles of actual ÷ pred (in-sample) over the training set.
 - **Characters per minute:** the median over the training set's jobs with supplied source subtitles.
 - **Too little data:** with fewer than 20 jobs, the fit is skipped, and the rates fall back to the defaults written in
   code:
-  - The rates start from round 1's stub: 6,000 µUSD a minute, plus 2,000 when transcribing, spread across the
-    kinds. They're replaced by the first fit.
+  - The rates come from a one-off offline analysis of a prod export (`npx convex export --prod`, run by the user):
+    - each old job's spend is summed by kind;
+    - its variables are inferred as well as the record allows: `minutes`; `generated` and `trLanguage` for
+      transcription and translations; the entry's `words` as the stand-in for characters.
+  - That analysis only sets the defaults in code. Old jobs never enter the cron's fit, and nothing is backfilled.
+  - Until the export has been analysed, the rates are round 1's stub (6,000 µUSD a minute, plus 2,000 when
+    transcribing), spread across the kinds.
   - The ratios: p10 = 0.7 and p95 = 1.3. The range's high is still × 1.2 on top of that.
   - cpm = 600.
 - **Stored on `settings.estimator`:**
@@ -193,7 +199,14 @@ New `error.*` codes, through `src/lib/errors.ts`:
 - **Estimator panel:**
   - the rates, n, R² per kind, the ratios and `fittedAt`;
   - a "Refit now" button;
-  - the last 50 jobs with predicted against actual cost and the ratio, marking any above the top of their range.
+  - the last 50 jobs with predicted against actual cost and the ratio, marking any above the top of their range;
+  - **"Download CSV":** one row per job with a `q`, for fitting by hand. The columns are:
+    - the variables in `q`;
+    - the measured counts already in `jobs.stages` (transcribed minutes, aligned words, influence word pairs);
+    - `costs` by kind and `cost`;
+    - the prediction, `estimate` and `charged`.
+
+    The CSV is built in the browser from one console-key query, so it needs no new endpoint.
 
 ### Unchanged
 
@@ -203,7 +216,13 @@ New `error.*` codes, through `src/lib/errors.ts`:
 
 - **Character-claim check:** the job takes `srcChars` and `trChars`. A check next to the duration check fails the job
   when a count runs over (above).
-- **No new spend reporting:** the existing `spend` events, by kind, are enough for the fit.
+- **Split `readings` out of `align`.** Today, `serve.py:393-397` reports the wall-clock time of the whole of
+  `align_section` × `T4_USD_PER_S` as `align`. That time includes cold start and the reading-aids LLM calls made inside
+  it (`align.py:198`), and those calls' own `usage.cost` is reported under `align` as well. So the LLM wait is counted
+  twice, and the two costs can't be told apart. The fix:
+  - The reading-aids LLM spend is reported under its own kind, `readings`.
+  - The GPU spend is timed only around the remote MMS calls, so `align` is GPU time alone.
+  - It needs no other new spend reporting.
 
 ## Testing
 
@@ -219,11 +238,14 @@ New `error.*` codes, through `src/lib/errors.ts`:
 
 **Estimator tests:**
 - On synthetic jobs built from known rates, the fit recovers them.
-- The `align` fit clamps a negative rate to 0.
+- `finish` sums `spend` rows into `costs` by kind.
 - The quantile ratios are correct.
 - With fewer than 20 jobs, the defaults are used.
 
-**Pipeline test:** the character-claim check fails an over-claim and passes an honest claim (`./deploy --test`).
+**Pipeline tests (`./deploy --test`):**
+- The character-claim check fails an over-claim and passes an honest claim.
+- With alignment stubbed, `readings` and `align` are reported as separate kinds, and the GPU timing excludes the
+  readings calls.
 
 **i18n:** `node --import tsx scripts/check-catalogue.ts <code>` reports 0 problems for every language.
 
