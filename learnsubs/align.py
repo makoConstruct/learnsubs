@@ -29,6 +29,7 @@ LOW_CONF = 0.15  # mean char prob below which a raw-mix cue is redone on separat
 class Aligner:
     def __init__(self, remote=True):
         self.remote = remote
+        self.gpu_seconds = 0.0  # wall-clock seconds of remote MMS calls, for the spend record
         self.model = None if remote else mms.load_model()
         self.vocab = json.loads(Path(hf_hub_download(mms.MODEL_ID, "vocab.json")).read_text())
         self.blank = self.vocab["<blank>"]
@@ -38,6 +39,8 @@ class Aligner:
         """Log-probs for the whole file (on Modal unless remote=False). Returns (T x C+1, frame seconds)."""
         t = time.time()
         em = mms.logprobs(audio, self.remote, self.model)
+        if self.remote:
+            self.gpu_seconds += time.time() - t
         print(f"  MMS on {'Modal' if self.remote else 'CPU'}: {len(audio) / SR:.0f} s of audio in {time.time() - t:.1f} s",
               flush=True)
         frame_s = len(audio) / SR / em.shape[0]

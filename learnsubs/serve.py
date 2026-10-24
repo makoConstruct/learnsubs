@@ -195,6 +195,18 @@ def fetch(url: str, path: Path):
                 f.write(chunk)
 
 
+def char_count(path: Path) -> int:
+    """Code points of the text with any BOM dropped, as the browser's [...text].length counts after File.text()."""
+    return len(path.read_text(encoding="utf-8-sig"))
+
+
+def check_chars(name: str, path: Path, claimed) -> None:
+    """Fail a job whose subtitle file is much longer than the one the estimate was made for."""
+    if claimed is not None and (n := char_count(path)) > claimed * 1.1 + 200:
+        raise ValueError(f"the {name} subtitles are {n} characters long, more than the {claimed} the job was "
+                         "started for")
+
+
 def as_srt(path: Path, out: Path, *, lang=None):
     """The viewer's subtitles (SRT or ASS, as extracted in the browser) as the src.srt / tr.srt the stages read
     (tr.srt: the translation, whatever its language)."""
@@ -333,6 +345,9 @@ def run(job: dict, rep: Reporter):
     claimed = job.get("minutes")
     if claimed is not None and (type(claimed) not in (int, float) or not claimed >= 0):
         raise ValueError("the job's minutes is not a duration")
+    for field in ("srcChars", "trChars"):
+        if (claim := job.get(field)) is not None and (type(claim) not in (int, float) or not claim >= 0):
+            raise ValueError(f"the job's {field} is not a count")
     stage = ["fetch"]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, job_caches(Path(tmp)), \
             contextlib.redirect_stdout(LogLines(rep, stage)):
@@ -341,10 +356,12 @@ def run(job: dict, rep: Reporter):
         fetch(inputs["audio"], d / "audio")
         if inputs.get("src_subs"):
             fetch(inputs["src_subs"], d / "src.subs")
+            check_chars("source", d / "src.subs", job.get("srcChars"))
             as_srt(d / "src.subs", d / "src.srt", lang=lang)
         if tr_subs := inputs.get("tr_subs") or inputs.get("en_subs"):
             # tr.srt: the supplied translation in any language (internal name, as in the local work dirs)
             fetch(tr_subs, d / "tr.subs")
+            check_chars("translation", d / "tr.subs", job.get("trChars"))
             as_srt(d / "tr.subs", d / "tr.srt")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / "audio"), "-ac", "1", "-ar", "16000",
                         str(d / "src_full.wav")], check=True)
@@ -385,19 +402,19 @@ def run(job: dict, rep: Reporter):
 
         stage[0] = "align"
         rep.stage("align")
-        def align_spend(usd):  # reading aids by an LLM (readings.py), and the MMS app's GPU
-            rep.spend("align", usd)
+        def readings_spend(usd):  # reading aids by an LLM (readings.py)
+            rep.spend("readings", usd)
 
         if inputs.get("src_subs"):
             from .align import Aligner, align_section
-            t = time.time()
+            aligner = Aligner(remote=True)
             try:
-                align_section(Aligner(remote=True), d, lang, spend=align_spend)
+                align_section(aligner, d, lang, spend=readings_spend)
             finally:
-                align_spend((time.time() - t) * T4_USD_PER_S)  # the MMS app's GPU, for as long as alignment took
+                rep.spend("align", aligner.gpu_seconds * T4_USD_PER_S)  # the MMS app's GPU, for the remote calls
         else:
             from .source_timing import asr_section
-            asr_section(d, lang, spend=align_spend)
+            asr_section(d, lang, spend=readings_spend)
         aligned = json.loads((d / "src_aligned.json").read_text())["cues"]
         words = sum(len(c["words"]) for c in aligned)
         rep.stage("align", "done", done=words, total=words)

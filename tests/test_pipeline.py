@@ -82,7 +82,7 @@ class GlossFileTest(unittest.TestCase):
 
 class PipelineTranslationsTest(unittest.TestCase):
     def produce(self, english, generate_gloss, invalid_matrix=False, format_version=2, role="en_subs",
-                native=True, lang=LANG, said="Bonjour", duration="120", **job_fields):
+                native=True, lang=LANG, said="Bonjour", duration="120", padding=0, gpu_seconds=0.0, **job_fields):
         """job_fields: the job's target, trLanguage or minutes, when given. native=False: no source subtitles, so
         transcription, run for real but for the transcriber's answers (`said`), with alignment and MMS unimportable."""
         self.tmp = tempfile.TemporaryDirectory()
@@ -95,7 +95,8 @@ class PipelineTranslationsTest(unittest.TestCase):
         events, uploaded = [], []
 
         def fetch(url, path):
-            path.write_text({"source": SRT.format("Bonjour"), "english": SRT.format("Hello there"), "audio": "audio"}[url])
+            path.write_text({"source": SRT.format("Bonjour"), "english": SRT.format("Hello there"), "audio": "audio"}[url]
+                            + "\n" * padding * (url != "audio"))  # trailing blank lines make a long file
 
         def command(args, **kwargs):
             if args[0] == "ffmpeg":
@@ -104,6 +105,7 @@ class PipelineTranslationsTest(unittest.TestCase):
 
         def align(_, directory, lang, spend):
             self.aligned += 1
+            spend(0.004)  # a reading aid
             (directory / "src_aligned.json").write_text(json.dumps({"cues": [{
                 "start": 1, "end": 2, "offset": 0, "text": "Bonjour",
                 "words": [{"surface": "Bonjour", "start": 1, "end": 2}],
@@ -149,7 +151,7 @@ class PipelineTranslationsTest(unittest.TestCase):
             del inputs["src_subs"]
         if english:
             inputs[role] = "english"
-        aligner = SimpleNamespace(Aligner=lambda **kwargs: None, align_section=align)
+        aligner = SimpleNamespace(Aligner=lambda **kwargs: SimpleNamespace(gpu_seconds=gpu_seconds), align_section=align)
         with patch.dict("sys.modules", {"learnsubs.align": aligner} if native else {"learnsubs.align": None, "learnsubs.mms": None}), \
                 patch.object(langs, "get", return_value=lang), patch.object(serve, "fetch", fetch), \
                 patch.object(transcribe, "transcribe_clip", clip), \
@@ -190,11 +192,41 @@ class PipelineTranslationsTest(unittest.TestCase):
 
     def test_spend_is_reported_by_kind_as_it_is_paid(self):
         self.produce(english=True, generate_gloss=True, native=False, format_version=3, lang=langs.get("fa"), said="سلام")
-        self.assertEqual(self.spent, [("transcribe", 0.03, True), ("gloss", 0.01, True), ("align", 0.004, False),
+        self.assertEqual(self.spent, [("transcribe", 0.03, True), ("gloss", 0.01, True), ("readings", 0.004, False),
                                       ("influence", 0.02, False), ("influence", 0.02, False)])
         self.produce(english=True, generate_gloss=True)  # supplied subtitles: MMS alignment, on Modal's GPU
-        self.assertEqual([kind for kind, *_ in self.spent], ["gloss", "align", "influence", "influence"])
-        self.assertGreater(self.spent[1][1], 0)
+        self.assertEqual([kind for kind, *_ in self.spent], ["gloss", "readings", "align", "influence", "influence"])
+
+    def test_reading_aids_and_gpu_time_are_separate_kinds(self):
+        self.produce(english=True, generate_gloss=True, gpu_seconds=3600)
+        self.assertIn(("readings", 0.004, False), self.spent)
+        self.assertIn(("align", 0.59, False), self.spent)
+
+    def test_subtitles_much_longer_than_claimed_fail_before_any_paid_work(self):
+        with self.assertRaisesRegex(ValueError, "characters long"):
+            self.produce(english=True, generate_gloss=True, srcChars=10, padding=300)
+        self.assertEqual((self.transcribers, self.glossed, self.aligned, self.spent), ([], [], 0, []))
+        with self.assertRaisesRegex(ValueError, "the translation subtitles are .* characters long"):
+            self.produce(english=True, generate_gloss=True, trChars=10, padding=300)
+        self.assertEqual(self.spent, [])
+        for claimed in ("10", True, -1, {}):
+            with self.subTest(srcChars=claimed), self.assertRaisesRegex(ValueError, "srcChars"):
+                self.produce(english=True, generate_gloss=True, srcChars=claimed)
+
+    def test_honest_character_claims_pass(self):
+        n, m = len(SRT.format("Bonjour")), len(SRT.format("Hello there"))
+        self.produce(english=True, generate_gloss=True, srcChars=n, trChars=m)
+        self.produce(english=True, generate_gloss=True, srcChars=int(n * 0.95), trChars=int(m * 0.95))
+
+    def test_counts_agree_with_the_browser_on_astral_characters_and_a_bom(self):
+        path = Path(self.tmp_path()) / "x.srt"
+        path.write_text("\ufeff" + "\U00020000\U0001F600" * 50, encoding="utf-8")
+        self.assertEqual(serve.char_count(path), 100)
+
+    def tmp_path(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return tmp.name
 
     def test_audio_much_longer_than_claimed_fails_before_any_paid_work(self):
         with self.assertRaisesRegex(ValueError, "the audio is 10.0 min long, more than the 5 min"):
