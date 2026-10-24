@@ -49,6 +49,10 @@ describe('handle', () => {
 		await handle({ fn: 'settings.get' }, c as unknown as AdminClient);
 		expect(c.query).toHaveBeenLastCalledWith(ADMIN_FUNCTIONS['settings.get'].ref, {});
 	});
+	it('calls the method on the client, as ConvexHttpClient needs its `this`', async () => {
+		const c = new (class { inner = 'q'; async query() { return this.inner; } async mutation() { return this.inner; } async action() { return this.inner; } })();
+		expect(await handle({ fn: 'console.spend', args: {} }, c as unknown as AdminClient)).toEqual({ ok: true, value: 'q' });
+	});
 	it('refuses unknown functions and bad bodies without calling Convex', async () => {
 		const c = fakeClient();
 		for (const body of [{ fn: 'jobs.remove' }, { fn: 'constructor' }, { fn: '__proto__' }, { fn: 5 }, null, 'x', { fn: 'settings.get', args: [1] }]) {

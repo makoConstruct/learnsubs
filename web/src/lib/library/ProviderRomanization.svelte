@@ -1,10 +1,8 @@
 <script lang="ts">
- import { useConvexClient } from 'convex-svelte';
- import { api } from '../console-temp-api'; // TEMPORARY (task 1): rewritten in task 3
  import type { Id } from '../../../convex/_generated/dataModel';
+ import { adminCall } from '#lib/admin.svelte.ts';
  import { isLatinReading, type LocalizedText } from './metadata';
- let { consoleKey, entryId, title, aliases }: { consoleKey: string; entryId: Id<'entries'>; title: LocalizedText; aliases: LocalizedText[] } = $props();
- const client = useConvexClient();
+ let { entryId, title, aliases }: { entryId: Id<'entries'>; title: LocalizedText; aliases: LocalizedText[] } = $props();
  const options = $derived(aliases.filter(a => isLatinReading(a.text)));
  let choice = $state(''), busy = $state(false), error = $state(''), saved = $state(false);
  $effect(() => {
@@ -15,7 +13,7 @@
   busy = true; error = ''; saved = false;
   const alias = options.find(a => JSON.stringify([a.language, a.text]) === choice);
   try {
-   await client.mutation(api.library.setRomanization, { entryId, language: title.language, title: title.text, ...(alias ? { alias: { language: alias.language, text: alias.text } } : {}) });
+   await adminCall('library.setRomanization', { entryId, language: title.language, title: title.text, ...(alias ? { alias: { language: alias.language, text: alias.text } } : {}) });
    saved = true;
   } catch (e) { error = e instanceof Error ? e.message : 'Romanized title could not be saved.'; }
   finally { busy = false; }

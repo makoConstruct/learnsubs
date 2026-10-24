@@ -33,8 +33,8 @@ export async function handle(body: unknown, client: AdminClient): Promise<{ ok: 
 		if (args !== undefined && (typeof args !== 'object' || args === null || Array.isArray(args))) return { ok: false, error: 'args must be an object' };
 		const { kind, ref } = ADMIN_FUNCTIONS[fn as keyof typeof ADMIN_FUNCTIONS];
 		// The ref is chosen by the allow-list entry; its argument shape is validated by Convex itself.
-		const run = client[kind] as (ref: unknown, args: unknown) => Promise<unknown>;
-		return { ok: true, value: await run(ref, args ?? {}) };
+		const run = client[kind] as (this: AdminClient, ref: unknown, args: unknown) => Promise<unknown>;
+		return { ok: true, value: await run.call(client, ref, args ?? {}) };
 	} catch (e) {
 		return { ok: false, error: e instanceof ConvexError ? e.data : e instanceof Error ? e.message : String(e) };
 	}

@@ -1,27 +1,28 @@
 <script lang="ts">
-	import { useConvexClient, useQuery } from 'convex-svelte';
-	import { api as publicApi } from '../../../convex/_generated/api';
-	import { api } from '../console-temp-api'; // TEMPORARY (task 1): rewritten in task 3
-	import type { Doc, Id } from '../../../convex/_generated/dataModel';
+	import { useConvexClient } from 'convex-svelte';
+	import type { FunctionReturnType } from 'convex/server';
+	import { api, type internal } from '../../../convex/_generated/api';
+	import type { Doc } from '../../../convex/_generated/dataModel';
+	import { adminCall, adminQuery } from '#lib/admin.svelte.ts';
 	import { entryNo } from '#lib/format.ts';
 	import IdentityPicker from './IdentityPicker.svelte';
 	import { isLatinReading, type IdentityDraft } from './metadata';
 	import ProviderRomanization from './ProviderRomanization.svelte';
 
-	let { key }: { key: string } = $props();
+	// The library tools of the local console: admin calls go through #lib/admin.svelte.ts, entry lookups are public.
 	const client = useConvexClient();
 	let cursors = $state<string[]>([]);
-	const unresolved = useQuery(api.library.unresolved, () => ({ cursor: cursors.at(-1), limit: 12 }));
+	const unresolved = adminQuery<FunctionReturnType<typeof internal.library.unresolved>>('library.unresolved', () => ({ cursor: cursors.at(-1), limit: 12 }));
 	let no = $state(''), target = $state<Doc<'entries'> | null>(null);
 	let selection = $state<{ draft: IdentityDraft; title: string } | null>(null);
-	const current = useQuery(api.library.entryIdentity, () => target ? { entryId: target._id } : 'skip');
+	const current = adminQuery<FunctionReturnType<typeof internal.library.entryIdentity>>('library.entryIdentity', () => target ? { entryId: target._id } : 'skip');
 	let error = $state(''), message = $state(''), busy = $state(false), generation = 0;
 	function choose(entry: Doc<'entries'>) { generation++; target = entry; selection = null; error = ''; message = ''; busy = false; }
 	async function lookup() {
 		const number = Number(no);
 		if (!Number.isSafeInteger(number) || number < 1) { error = 'Enter a valid entry number.'; return; }
 		const request = ++generation; busy = true; target = null; selection = null; error = ''; message = '';
-		try { const entry = await client.query(publicApi.entries.byNo, { no: number }); if (request === generation) { if (entry) target = entry; else error = 'No entry has that number.'; } }
+		try { const entry = await client.query(api.entries.byNo, { no: number }); if (request === generation) { if (entry) target = entry; else error = 'No entry has that number.'; } }
 		catch (e) { if (request === generation) error = e instanceof Error ? e.message : 'Entry could not be loaded.'; }
 		finally { if (request === generation) busy = false; }
 	}
@@ -31,8 +32,9 @@
 		const number = target.no, title = selection.title;
 		busy = true; error = ''; message = '';
 		try {
-			await client.mutation(api.library.applyIdentity, { entryId, draft, enrich });
+			await adminCall('library.applyIdentity', { entryId, draft, enrich });
 			if (request === generation) { message = `Entry ${entryNo(number)} linked to ${title}.`; target = null; selection = null; cursors = []; }
+			unresolved.refresh();
 		} catch (e) { if (request === generation) error = e instanceof Error ? e.message : 'Entry could not be linked.'; }
 		finally { if (request === generation) busy = false; }
 	}
@@ -50,7 +52,7 @@
 		<div class="notice measure" style="margin-top:24px">
 			<p>Entry <a href="/entry/{target.no}">{entryNo(target.no)}</a> · <strong>{target.title}</strong> · {target.edition}</p>
 			{#key target._id}{#each current.data?.metadata?.titles.filter(t => t.native && !isLatinReading(t.text)) ?? [] as title}
-				<ProviderRomanization consoleKey={key} entryId={target._id} {title} aliases={current.data?.metadata?.aliases ?? []} />
+				<ProviderRomanization entryId={target._id} {title} aliases={current.data?.metadata?.aliases ?? []} />
 			{/each}{/key}
 			{#if current.data}{#key target._id}<IdentityPicker initialTitle={current.data.title} initialKind={current.data.kind} initialYear={target.year} initialSeasonNumber={current.data.seasonNumber} initialEpisodeNumber={current.data.episodeNumber} searchLanguage={target.lang} onselect={(value) => { selection = value; }} />{/key}{/if}
 			<div class="actions" style="margin-top:20px">
@@ -61,7 +63,7 @@
 	{/if}
 	<h3 style="margin-top:32px">Unverified entries</h3>
 	{#if unresolved.error}<p class="error small" role="alert">{unresolved.error.message}</p>
-	{:else if unresolved.isLoading}<p class="dim small">Loading unresolved entries…</p>
+	{:else if !unresolved.data}<p class="dim small">Loading unresolved entries…</p>
 	{:else if unresolved.data?.items.length}
 		<div class="tablewrap"><table class="list"><thead><tr><th>No.</th><th>Title</th><th>Edition</th><th>Identity</th></tr></thead>
 			<tbody>{#each unresolved.data.items as entry (entry.id)}<tr><td class="n">{entryNo(entry.no)}</td><td><a href="/entry/{entry.no}">{entry.title}</a></td><td class="dim">{entry.edition}</td><td><button type="button" class="linkbtn" onclick={() => choose(entry)}>Identify</button></td></tr>{/each}</tbody>

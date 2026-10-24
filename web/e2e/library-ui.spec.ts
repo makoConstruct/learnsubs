@@ -7,6 +7,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 let directory: string, base: string, server: ViteDevServer;
 let pageErrors: string[];
+let adminCalls: { fn: string; args: Record<string, unknown> }[];
 const film = { id: 'film-1', kind: 'movie', title: 'Moon', entryCount: 2, languages: ['fr', 'ja'], href: '/library/film-1' };
 const legacy = { id: 'legacy-1', kind: 'unresolved', title: 'Legacy title', entryCount: 1, languages: ['ja'], href: '/entry/99' };
 const genre = { id: 'Q130232', labels: [{ language: 'en', text: 'Drama' }] };
@@ -26,7 +27,7 @@ test.beforeAll(async () => {
 	writeFileSync(router, `export const page = $state({url:new URL(location.href),params:{id:location.pathname.split('/').at(-1),no:location.pathname.split('/').at(-1)}});
 const sync = () => {page.url=new URL(location.href);page.params={id:location.pathname.split('/').at(-1)};};
 addEventListener('popstate',sync); export async function goto(href){history.pushState({},'',href);sync();}`);
-	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; import Admin from '/src/lib/library/LibraryAdmin.svelte'; import Entry from '/src/routes/entry/[no]/+page.svelte'; window.queries=[];mount(location.pathname.startsWith('/listings')?Browse:location.pathname==='/admin-test'?Admin:location.pathname.startsWith('/entry/')?Entry:Work,{target:document.querySelector('#app'),props:{key:'admin-key'}});`);
+	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; import Admin from '/src/lib/library/LibraryAdmin.svelte'; import Entry from '/src/routes/entry/[no]/+page.svelte'; window.queries=[];mount(location.pathname.startsWith('/listings')?Browse:location.pathname==='/admin-test'?Admin:location.pathname.startsWith('/entry/')?Entry:Work,{target:document.querySelector('#app')});`);
 	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 const fixtures=${JSON.stringify(fixtures)};
 export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(reference),a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a});
@@ -34,13 +35,11 @@ export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(
  if(name==='library:browse')return a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
  if(name==='library:work')return fixtures.works[a.id]??null;
  if(a==='skip')return undefined;
- if(name==='library:unresolved')return {items:[{...fixtures.adminEntry,id:fixtures.adminEntry._id}],nextCursor:null};
- if(name==='library:entryIdentity')return {title:'Spirited Away',kind:'movie',rootId:'legacy-root',metadata:fixtures.metadata};
  if(name==='identity:suggest')return [];
  if(name==='identity:playable')return null;
  if(name==='metadata:results')return {status:'done',candidates:[fixtures.metadata]};
  throw new Error('Unexpected query '+name);},isLoading:false,error:undefined});
-export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=getFunctionName(reference);window.mutations??=[];window.mutations.push({name,args});if(name==='metadata:request')return 'lookup';if(name==='library:applyIdentity'||name==='library:setRomanization')return {};throw new Error('Unexpected mutation '+name);}});
+export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=getFunctionName(reference);window.mutations??=[];window.mutations.push({name,args});if(name==='metadata:request')return 'lookup';throw new Error('Unexpected mutation '+name);}});
 `);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: join(directory, 'tsconfig.json'),
 		cacheDir: join(directory, 'vite'), plugins: [svelte({ configFile: false })],
@@ -53,6 +52,16 @@ test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive
 test.beforeEach(async ({ page }) => {
 	pageErrors = [];
 	page.on('pageerror', error => pageErrors.push(error.message));
+	// The library admin tools call the local console's POST /__admin (src/lib/admin.svelte.ts).
+	adminCalls = [];
+	await page.route(/\/__admin$/, route => {
+		const { fn, args } = route.request().postDataJSON();
+		adminCalls.push({ fn, args });
+		const value = fn === 'library.unresolved' ? { items: [{ ...adminEntry, id: adminEntry._id }], nextCursor: null }
+			: fn === 'library.entryIdentity' ? { title: 'Spirited Away', kind: 'movie', rootId: 'legacy-root', metadata }
+			: fn === 'library.applyIdentity' || fn === 'library.setRomanization' ? null : undefined;
+		return route.fulfill({ json: value === undefined ? { ok: false, error: `unexpected ${fn}` } : { ok: true, value } });
+	});
 	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$|\/admin-test$|\/entry\/\d+$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
 });
 test.afterEach(() => { expect(pageErrors).toEqual([]); });
@@ -80,7 +89,7 @@ for (const enrich of [true, false]) test(`admin explicitly ${enrich ? 'enriches 
 	await expect(button).toBeEnabled();
 	await button.click();
 	await expect(page.getByRole('status')).toContainText('千と千尋の神隠し');
-	expect(await page.evaluate(() => (window as any).mutations.find((m: any) => m.name === 'library:applyIdentity').args)).toMatchObject({ key: 'admin-key', entryId: 'entry-admin', draft: { qid: 'Q155653', kind: 'movie' }, enrich });
+	expect(adminCalls.find(c => c.fn === 'library.applyIdentity')?.args).toMatchObject({ entryId: 'entry-admin', draft: { qid: 'Q155653', kind: 'movie' }, enrich });
 });
 
 test('restores browse filters from the URL, keeps them through pagination, and links legacy entries', async ({ page }, testInfo) => {
@@ -179,7 +188,7 @@ test('admin can explicitly use a provider alias as a romanized title', async ({ 
  await page.getByRole('combobox', { name: 'Romanization of 千と千尋の神隠し' }).selectOption({ label: 'Sen to Chihiro no Kamikakushi (en)' });
  await page.getByRole('button', { name: 'Save romanized title', exact: true }).click();
  await expect(page.getByText('Romanized title saved.', { exact: true })).toHaveAttribute('role', 'status');
- expect(await page.evaluate(() => (window as any).mutations.find((m: any) => m.name === 'library:setRomanization').args)).toEqual({ key: 'admin-key', entryId: 'entry-admin', language: 'ja', title: '千と千尋の神隠し', alias: { language: 'en', text: 'Sen to Chihiro no Kamikakushi' } });
+ expect(adminCalls.find(c => c.fn === 'library.setRomanization')?.args).toEqual({ entryId: 'entry-admin', language: 'ja', title: '千と千尋の神隠し', alias: { language: 'en', text: 'Sen to Chihiro no Kamikakushi' } });
 });
 
 test('entry links show the current romanized and translated titles', async ({ page }) => {
