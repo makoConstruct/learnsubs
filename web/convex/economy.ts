@@ -146,7 +146,7 @@ export const refitNow = mutation({
 	}
 });
 
-/** The console's economy view: the pools, margin and fit, and the last 200 jobs with a q, with what each was predicted
+/** The console's economy view: the pools, margin and fit, and the last 200 jobs with a q (of the newest 400), with what each was predicted
  * to cost and the counts it was measured at. */
 export const consoleEconomy = query({
 	args: { key: v.string() },
@@ -154,14 +154,13 @@ export const consoleEconomy = query({
 		if (!isConsoleKey(key)) return null;
 		const { estimator, margin, ...pools } = economyKnobs(await getSettings(ctx.db));
 		const total = (stages: Doc<'jobs'>['stages'], id: string) => stages.find((s) => s.id === id)?.total ?? 0;
-		const jobs = [];
-		for await (const j of ctx.db.query('jobs').order('desc')) {
-			if (!j.q) continue;
-			const p = predict(j.q, estimator), pred = KINDS.reduce((s, k) => s + p[k], 0);
-			jobs.push({ id: j._id, at: j._creationTime, title: j.title, status: j.status, q: j.q, costs: j.costs, cost: j.cost, pred, estimate: j.estimate,
-				charged: j.charged, free: j.free, measured: { transcribed: total(j.stages, 'transcribe'), words: total(j.stages, 'align'), pairs: total(j.stages, 'influence') } });
-			if (jobs.length === 200) break;
-		}
+		// Bounded read: the newest 400 jobs, of which those with a q (up to 200) are listed.
+		const recent = await ctx.db.query('jobs').order('desc').take(400);
+		const jobs = recent.filter((j) => j.q).slice(0, 200).map((j) => {
+			const p = predict(j.q!, estimator), pred = KINDS.reduce((s, k) => s + p[k], 0);
+			return { id: j._id, at: j._creationTime, title: j.title, status: j.status, q: j.q!, costs: j.costs, cost: j.cost, pred, estimate: j.estimate,
+				charged: j.charged, free: j.free, measured: { transcribed: total(j.stages, 'transcribe'), words: total(j.stages, 'align'), pairs: total(j.stages, 'influence') } };
+		});
 		return { pools, margin, estimator, jobs };
 	}
 });

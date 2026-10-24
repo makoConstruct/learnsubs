@@ -4,7 +4,7 @@ import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import schema from './schema';
 import { jobQ, post, settle } from './economy';
-import { DEFAULT_ESTIMATOR, range } from './estimator';
+import { DEFAULT_ESTIMATOR, KINDS, predict, range } from './estimator';
 
 vi.mock('./r2', () => ({ r2: {
 	getUrl: async (key: string) => `https://objects/${key}`,
@@ -235,10 +235,13 @@ describe('the fit', () => {
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 7, margin: 0.25 });
 		const id = await doneJob(t, 0);
+		const old = await t.run((ctx) => ctx.db.insert('jobs', { fp: 'old', size: 1, fileName: 'o.mkv', lang: 'ja', title: 'Old', minutes: 5, status: 'done', stages: [], inputs: [] }));
+		const q0 = (await job(t, id)).q!;
 		expect(await t.query(api.economy.consoleEconomy, { key: 'wrong' })).toBeNull();
 		const view = (await t.query(api.economy.consoleEconomy, { key: 'console' }))!;
 		expect(view).toMatchObject({ pools: { freeAnon: 7, freeAccount: 400, freePerAccount: 5 }, margin: 0.25, estimator: { n: 0 } });
-		expect(view.jobs).toEqual([expect.objectContaining({ id, title: 'Film 0', status: 'done', cost: 30_000, pred: 50_000, measured: { transcribed: 10, words: 0, pairs: 0 } })]);
+		expect(view.jobs.map((j) => j.id)).not.toContain(old); // no q: not listed
+		expect(view.jobs).toEqual([expect.objectContaining({ id, title: 'Film 0', status: 'done', cost: 30_000, pred: KINDS.reduce((s, k) => s + predict(q0, DEFAULT_ESTIMATOR)[k], 0), measured: { transcribed: 10, words: 0, pairs: 0 } })]);
 	});
 	it('settings.set refuses negative or fractional pool sizes', async () => {
 		vi.stubEnv('CONSOLE_KEY', 'console');
