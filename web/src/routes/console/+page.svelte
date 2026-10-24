@@ -28,9 +28,11 @@
 		} catch (e) { grantNote = fail(e); }
 	}
 	// A pool or the margin (shown as a percent), saved when its field changes.
-	async function setEco(patch: { freeAnon?: number; freeAccount?: number; freePerAccount?: number; margin?: number }) {
+	// An empty field is not saved; after a rejected save the field goes back to the server's value.
+	async function setEco(input: HTMLInputElement, was: number, patch: { freeAnon?: number; freeAccount?: number; freePerAccount?: number; margin?: number }) {
 		ecoNote = '';
-		try { await client.mutation(api.settings.set, { key, ...patch }); } catch (e) { ecoNote = fail(e); }
+		if (!input.value.trim()) return void (input.value = String(was));
+		try { await client.mutation(api.settings.set, { key, ...patch }); } catch (e) { ecoNote = fail(e); input.value = String(was); }
 	}
 	const refit = async () => {
 		refitNote = '';
@@ -44,7 +46,7 @@
 			'transcribed', 'words', 'pairs', ...KINDS.map((k) => `cost_${k}`), 'cost', 'pred', 'low', 'high', 'charged', 'free'];
 		const rows = jobs.map((j) => [j.id, new Date(j.at).toISOString(), j.title, j.status, j.q.minutes, j.q.transcriber, j.q.srcChars, j.q.srcGuessed, j.q.trChars, j.q.mms, j.q.aids, j.q.translations,
 			j.measured.transcribed, j.measured.words, j.measured.pairs, ...KINDS.map((k) => j.costs?.[k]), j.cost, j.pred, j.estimate?.low, j.estimate?.high, j.charged, j.free]);
-		const url = URL.createObjectURL(new Blob([[head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' }));
+		const url = URL.createObjectURL(new Blob(['\uFEFF' + [head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' }));
 		const a = document.createElement('a');
 		a.href = url; a.download = 'learnsubs-jobs.csv'; a.click();
 		URL.revokeObjectURL(url);
@@ -167,10 +169,10 @@
 				{@const e = eco.data}
 				<p class="dim small measure">Free generations left in each pool, the free ones one account may use, and the margin added to paid generations.</p>
 				<div class="switches">
-					<label>Anonymous left <input type="number" min="0" step="1" style="width:6em" value={e.pools.freeAnon} onchange={(ev) => setEco({ freeAnon: Number(ev.currentTarget.value) })} /></label>
-					<label>Signed-in left <input type="number" min="0" step="1" style="width:6em" value={e.pools.freeAccount} onchange={(ev) => setEco({ freeAccount: Number(ev.currentTarget.value) })} /></label>
-					<label>Per account <input type="number" min="0" step="1" style="width:6em" value={e.pools.freePerAccount} onchange={(ev) => setEco({ freePerAccount: Number(ev.currentTarget.value) })} /></label>
-					<label>Margin <input type="number" min="0" step="any" style="width:6em" value={+(e.margin * 100).toFixed(4)} onchange={(ev) => setEco({ margin: Number(ev.currentTarget.value) / 100 })} />%</label>
+					<label>Anonymous left <input type="number" min="0" step="1" style="width:6em" value={e.pools.freeAnon} onchange={(ev) => setEco(ev.currentTarget, e.pools.freeAnon, { freeAnon: Number(ev.currentTarget.value) })} /></label>
+					<label>Signed-in left <input type="number" min="0" step="1" style="width:6em" value={e.pools.freeAccount} onchange={(ev) => setEco(ev.currentTarget, e.pools.freeAccount, { freeAccount: Number(ev.currentTarget.value) })} /></label>
+					<label>Per account <input type="number" min="0" step="1" style="width:6em" value={e.pools.freePerAccount} onchange={(ev) => setEco(ev.currentTarget, e.pools.freePerAccount, { freePerAccount: Number(ev.currentTarget.value) })} /></label>
+					<label>Margin <input type="number" min="0" step="any" style="width:6em" value={+(e.margin * 100).toFixed(4)} onchange={(ev) => setEco(ev.currentTarget, +(e.margin * 100).toFixed(4), { margin: Number(ev.currentTarget.value) / 100 })} />%</label>
 				</div>
 				{#if ecoNote}<p class="error small" role="status">{ecoNote}</p>{/if}
 			{/if}
