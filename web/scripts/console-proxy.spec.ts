@@ -15,6 +15,11 @@ describe('check', () => {
 		expect(check(withHeaders({ origin: 'http://127.0.0.1:5173' }), 5173)).toBeNull();
 		expect(check(withHeaders({ 'content-type': 'application/json; charset=utf-8' }), 5173)).toBeNull();
 	});
+	it('handles content type case, Origin null and IPv6 hosts', () => {
+		expect(check(withHeaders({ 'content-type': 'Application/JSON' }), 5173)).toBeNull();
+		expect(check(withHeaders({ origin: 'null' }), 5173)).not.toBeNull();
+		expect(check(withHeaders({ host: '[::1]:5173' }), 5173)).not.toBeNull();
+	});
 	it('refuses other methods, content types, hosts, ports and origins', () => {
 		expect(check(withHeaders({}, 'GET'), 5173)).not.toBeNull();
 		expect(check(withHeaders({ 'content-type': 'text/plain' }), 5173)).not.toBeNull();

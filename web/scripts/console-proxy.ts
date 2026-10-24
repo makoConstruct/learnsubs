@@ -1,8 +1,10 @@
+import type { FunctionReference } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { internal } from '../convex/_generated/api';
 import type { AdminClient } from './admin';
+export { check } from './console-check';
 
-type Kind = 'query' | 'mutation' | 'action';
+type Entry<K extends 'query' | 'mutation' | 'action'> = { kind: K; ref: FunctionReference<K, 'internal'> };
 // The only internal functions the local console may call, by `module.name`.
 export const ADMIN_FUNCTIONS = {
 	'console.spend': { kind: 'query', ref: internal.console.spend },
@@ -20,20 +22,9 @@ export const ADMIN_FUNCTIONS = {
 	'library.entryIdentity': { kind: 'query', ref: internal.library.entryIdentity },
 	'library.setRomanization': { kind: 'mutation', ref: internal.library.setRomanization },
 	'library.applyIdentity': { kind: 'mutation', ref: internal.library.applyIdentity }
-} as const satisfies Record<string, { kind: Kind; ref: unknown }>;
+} as const satisfies Record<string, Entry<'query'> | Entry<'mutation'> | Entry<'action'>>;
 
 export const MAX_BODY = 1_000_000;
-
-// Why a request must be refused, or null. Localhost only, same-origin only, JSON only.
-export function check(req: { method: string; headers: Record<string, string | undefined> }, port: number): string | null {
-	if (req.method !== 'POST') return 'method not allowed';
-	const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
-	if (!hosts.includes(req.headers.host ?? '')) return 'bad host';
-	const origin = req.headers.origin;
-	if (origin !== undefined && !hosts.some(h => origin === `http://${h}`)) return 'bad origin';
-	if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')) return 'content type must be application/json';
-	return null;
-}
 
 export async function handle(body: unknown, client: AdminClient): Promise<{ ok: true; value: unknown } | { ok: false; error: unknown }> {
 	try {

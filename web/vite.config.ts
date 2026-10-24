@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import type { Plugin } from 'vite';
+import { check as checkRequest } from './scripts/console-check.ts';
 
 // Dev-only (`--mode admin`): POST /__admin runs allow-listed internal Convex functions with the deploy key.
 // The client is built on first request, so missing env vars give a readable 500 instead of a failed start.
@@ -9,6 +10,8 @@ function adminConsole(): Plugin {
 	return {
 		name: 'admin-console',
 		configureServer(server) {
+			const missing = ['PUBLIC_CONVEX_URL', 'CONVEX_DEPLOY_KEY'].filter(k => !process.env[k]);
+			if (missing.length) throw new Error(`Admin console: set ${missing.join(' and ')} (the \`console\` npm script sources ../env).`);
 			let client: import('./scripts/admin').AdminClient | undefined;
 			server.middlewares.use('/__admin', async (req, res, next) => {
 				if (req.method !== 'POST' || (req.url !== '/' && req.url !== '')) return next();
@@ -18,11 +21,11 @@ function adminConsole(): Plugin {
 					res.end(JSON.stringify(json));
 				};
 				try {
-					const { check, handle, MAX_BODY } = await server.ssrLoadModule('/scripts/console-proxy.ts') as typeof import('./scripts/console-proxy');
 					const addr = server.httpServer?.address();
 					const port = typeof addr === 'object' && addr ? addr.port : server.config.server.port;
-					const refusal = check({ method: req.method ?? '', headers: req.headers as Record<string, string | undefined> }, port);
+					const refusal = checkRequest({ method: req.method ?? '', headers: req.headers as Record<string, string | undefined> }, port);
 					if (refusal) return reply(403, { ok: false, error: refusal });
+					const { handle, MAX_BODY } = await server.ssrLoadModule('/scripts/console-proxy.ts') as typeof import('./scripts/console-proxy');
 					const chunks: Buffer[] = [];
 					let size = 0;
 					for await (const chunk of req) {
@@ -59,7 +62,8 @@ export default defineConfig(({ mode }) => ({
 		...(mode === 'admin' ? [adminConsole()] : [])
 	],
 	// the theme defaults live in ../themes/default.json, shared with the Python renderer
-	server: { fs: { allow: ['..'] } },
+	// ../env holds the deploy key and other credentials: keep Vite's default deny list and add it
+	server: { fs: { allow: ['..'], deny: ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**', 'env', 'env.*'] } },
 	// the lazily imported AC-3 WASM decoder (@mediabunny/ac3) is ~1.1 MB on its own
 	build: { chunkSizeWarningLimit: 1500 },
 	test: {
