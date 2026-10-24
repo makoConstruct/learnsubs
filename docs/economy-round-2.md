@@ -1,0 +1,94 @@
+# Economy, round 2: free pools, then paid at cost plus margin
+
+Branch `feat/economy-base`. This replaces round 1 (which was never merged, so prod has no economic data to carry over).
+It's still pre-revenue and best-effort: balances and ledger rows may be wiped between rounds (see the top of
+`CLAUDE.md`). Deploying it changes nothing you'd notice until the free pools run out.
+
+## What it does
+
+- **Pay once, then it's free for everyone.** Whoever starts a generation pays for it, at most once. The learnsub is then
+  open to everyone, signed in or not. There are no unlocks, no cost sharing and no economy switch.
+- **Free pools come first,** counted in generations and set in /console:
+  - **Anonymous:** 100 to start with. No login needed; anyone can use it.
+  - **Signed-in:** 400 to start with, and at most 5 per account.
+  - **When both are empty,** a generation is paid. The account needs enough credit, and a signed-out visitor is asked
+    to sign in.
+- **Failed jobs cost nothing.** A free job gives its slot back to its pool. A paid job isn't charged (we absorb that
+  provider spend).
+- **The price of a paid generation** is its actual provider cost × (1 + margin), capped at the top of the estimate
+  shown before it started. The top of the range is a promise to the user; an overrun is ours, and a sign the estimate
+  needs fixing. The margin starts at 0%.
+- **Credit comes in only through console grants.** There's no Stripe yet. Money is whole millionths of a dollar.
+- **On the site:** /get shows one offer line by the Start button (free generations left, sign in, the estimated range
+  and your balance, or not enough credit). /you has sign-in, the balance, a statement and the learnsubs you've made.
+  Accounts are email and password, with no verification or reset yet.
+
+## Where the knobs are
+
+In /console (English only), under Economy:
+
+- **Pools:** anonymous left, signed-in left, and the per-account limit. Edit a number and it saves.
+- **Margin,** as a percent.
+- **Grant credit** by account email.
+- **Estimator panel:** the rates, how many jobs they were fitted on, the fit's quality per kind, the range ratios and
+  when it was last fitted.
+  - **Refit now** runs the fit on demand.
+  - The recent jobs are listed with predicted against actual cost. Any whose cost plus margin went over the top of its
+    range are marked.
+  - **Download CSV** gives one row per job, for fitting by hand.
+
+## How the estimate works
+
+- **Each kind of spend has its own rate** and is predicted from its own driver: transcription from minutes (one rate
+  per transcriber), alignment from minutes, and glossing, reading aids and influence from the subtitle characters.
+  The predictions are added up.
+- **The browser claims** the minutes and the character counts of the subtitle files it uploads. The pipeline checks
+  the claims and fails the job, before any paid stage, if they're exceeded by more than about 10%. Claiming low gets
+  you nothing, and a failed job costs nothing.
+- **The range** shown is from the 10th percentile to the 95th percentile of actual ÷ predicted cost, with the top
+  multiplied by a further 1.2.
+- **The fit** runs daily at 04:13 UTC on the last 200 done jobs that recorded their costs, and only once there are at
+  least 20. Below that, the starting rates written in the code are used.
+- **Pipeline change:** the reading-aids LLM spend is now reported as its own kind, `readings`, and `align` is the
+  GPU time alone. Before, the two were mixed and the LLM wait was counted twice.
+
+## Two things to do
+
+1. **Set the sign-in keys on prod, once.** From `web/`, with the prod Convex credentials you normally use for
+   `npx convex env set --prod`:
+
+   ```sh
+   sh scripts/set-auth-env.sh
+   ```
+
+   - It generates a fresh RS256 key pair and sets `JWT_PRIVATE_KEY`, `JWKS` and `SITE_URL`
+     (https://learnsubs.dreamshrine.org) on the prod deployment.
+   - The private key isn't printed or kept.
+   - Run it once. Running it again replaces the keys and signs everyone out.
+   - It can run before or after the merge. Without the keys everything except signing in still works.
+2. **Calibrate the starting rates from real jobs.** The rates in `DEFAULT_ESTIMATOR` are placeholders. Run
+   `npx convex export --prod --path <dir>` and tell me where the export is. I'll sum each old job's spend by kind,
+   infer its variables as well as the record allows (the entry's word count stands in for characters), and fit the
+   starting rates and range ratios into `DEFAULT_ESTIMATOR`. Those old jobs only set the defaults. They never enter the
+   daily fit.
+
+## Open questions
+
+1. How big should the pools be, and should the signed-in limit stay at 5?
+2. Should the margin stay at 0% until the estimate has been calibrated?
+3. The translations of the new messages are mine. My command is weaker in these languages, and they'd benefit from a
+   native review: Zulu, Swahili, Amharic, Pashto, Khmer, Lao, Burmese, Sinhala, Welsh, Irish, Basque, Albanian, Kazakh,
+   Kyrgyz, Mongolian, Georgian, Armenian, Icelandic, Afrikaans and Esperanto.
+
+## Trying it
+
+1. Set the keys (above).
+2. Make a short learnsub from /get. It uses the anonymous pool, and the offer line counts down.
+3. In /console, set the anonymous pool to 0 and the margin to something like 20%. Starting a job signed out now asks
+   you to sign in.
+4. Create an account on /you. Make up to 5 learnsubs from the signed-in pool.
+5. For a paid one, set the signed-in pool to 0, grant yourself credit in /console, and make another. The offer line
+   shows the range; when it finishes, the charge appears on /you.
+6. Fail a job (a bad link, say) and check nothing is charged and, for a free one, the pool count goes back up.
+7. Open the estimator panel, download the CSV, and press Refit now. With fewer than 20 jobs with costs it changes
+   nothing.
