@@ -109,7 +109,7 @@
 - Produces, in `economy.ts`:
   - `post(ctx, line: { userId: Id<'users'>; delta: number; kind: 'grant' | 'job'; key: string; jobId?: Id<'jobs'> }, opts?: { allowNegative?: boolean }): Promise<boolean>`
   - `me` (query) → `{ email, balance } | null`
-  - `statement` (query) → ledger lines `{ _id, _creationTime, delta, kind, jobId?, title? }`
+  - `statement` (query) → ledger lines `{ _id, _creationTime, delta, kind, jobId? }`
   - `grant` (mutation, console key)
 - Produces, in `schema.ts`:
   - `users` with `balance?`;
@@ -310,8 +310,8 @@
   - `'a failed free job gives its slot back'`, for both pools.
   - `'a paid start needs credit for its high plus the highs of the user's other running paid jobs'`: balance =
     exactly one `high`, so the first start passes and the second rejects with `{ code: 'make.noCredit' }`.
-  - `'a done paid job is debited cost × (1 + margin), capped at its high, once'`: spend $0.10 at margin 0.5 → debit
-    150000. Then report the same `done` batch again (same run and seq), and run `finish` via `failStuck` → still one
+  - `'a done paid job is debited cost × (1 + margin), capped at its high, once'`: a 90-minute job, so its high is far
+    above 150000. Spend $0.10 at margin 0.5 → debit 150000. Then report the same `done` batch again (same run and seq), and run `finish` via `failStuck` → still one
     ledger line.
   - Spend above the high → the debit equals `estimate.high`.
   - `'a failed paid job is debited nothing'`: spend reported, then `failed` → balance unchanged, and `cost` recorded.
@@ -370,9 +370,11 @@
   - Spend kind `readings`, for both `align_section`'s and `asr_section`'s `spend`.
   - Kind `align` = `aligner.gpu_seconds × T4_USD_PER_S`. `Aligner.gpu_seconds` is a float that adds up the wall-clock
     seconds of each remote `mms.logprobs` call in `Aligner.emissions` (0 when `remote=False`).
+  - `char_count(path: Path) -> int` in `serve.py`: `len(path.read_text(encoding="utf-8-sig"))`. That's code points
+    with any BOM dropped, as the browser counts them.
   - `check_chars(name: str, path: Path, claimed) -> None` in `serve.py`. It raises
     `ValueError(f"the {name} subtitles are {n} characters long, more than the {claimed} the job was started for")`
-    when `n = len(path.read_text(encoding="utf-8-sig"))` exceeds `claimed × 1.1 + 200`.
+    when `n = char_count(path)` exceeds `claimed × 1.1 + 200`.
     - Call it right after fetching `src.subs` and `tr.subs`, and before converting them.
     - A non-integer or negative claim raises "the job's srcChars is not a count", like the minutes check.
   - This message stays an untranslated job error, like the duration one. It's shown as the job's error text, not
@@ -383,8 +385,9 @@
   - `test_subtitles_much_longer_than_claimed_fail_before_any_paid_work`: `srcChars=10` against the fixture's source
     SRT → `ValueError` matching "characters long", with nothing in `self.spent`.
   - `test_honest_character_claims_pass`: the claim equals `len(SRT.format("Bonjour"))`, and is also 5% under it.
-  - `test_counts_agree_with_the_browser_on_astral_characters_and_a_bom`: write `"﻿" + "𠀀😀" * 50` as
-    the source. Claim 100, which is what `[...text].length` gives once `File.text()` has dropped the BOM → passes.
+  - `test_counts_agree_with_the_browser_on_astral_characters_and_a_bom`: write `"\ufeff" + "\U00020000\U0001F600" * 50`
+    (a BOM, then a CJK Extension B character and an emoji, 50 times) to a file. `char_count` of it is exactly 100, which
+    is what `[...text].length` gives once `File.text()` has dropped the BOM.
   - `test_reading_aids_and_gpu_time_are_separate_kinds`:
     - make the `align` stub call `spend(0.004)`;
     - set the stub aligner's `gpu_seconds = 3600`;
@@ -443,7 +446,7 @@
   | `site.you.lineGrant` | `Credit from the archive` |
   | `site.you.lineJob` | `Made “{title}”` |
   | `site.you.history` | `Learnsubs you made` |
-  | `site.you.title_` | `Title` (use the key name `site.you.film` if `site.you.title` is taken) |
+  | `site.you.film` | `Title` (not `site.you.title`, which is the page's title) |
   | `site.you.status` | `Status` |
   | `site.you.charged` | `Charged` |
   | `site.you.free` | `free` |
@@ -550,5 +553,5 @@
 - [ ] **Step 3: Commit.** Push `feat/economy-base` only. Tell the user it's ready to merge into `main`, and that:
   - CI deploys both targets on that push;
   - `set-auth-env.sh` must have been run on prod;
-  - the pipeline must deploy before the web change relies on it. `dispatch` only sends `srcChars` and `trChars`;
-    the old pipeline ignores unknown fields, so the order doesn't actually matter.
+  - the order the two targets deploy in doesn't matter: the old pipeline ignores the new `srcChars` and `trChars`
+    fields, and the new one treats them as optional.
