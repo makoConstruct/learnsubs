@@ -207,32 +207,128 @@ def check_chars(name: str, path: Path, claimed) -> None:
                          "started for")
 
 
-def as_srt(path: Path, out: Path, *, lang=None):
+def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None):
     """The viewer's subtitles (SRT or ASS, as extracted in the browser) as the src.srt / tr.srt the stages read
-    (tr.srt: the translation, whatever its language)."""
+    (tr.srt: the translation, whatever its language). `other`: the other side's subtitles, whose timings help tell
+    typeset dialogue from signs."""
     import pysubs2
     subs = pysubs2.SSAFile.from_string(path.read_text(encoding="utf-8"))
-    signs = sign_styles(subs)
+    if (ruby := ruby_styles(subs)) and any(e.style in ruby for e in subs):
+        n = len(subs)
+        subs.events = [e for e in subs if e.style not in ruby]
+        print(f"{out.stem}: dropped {n - len(subs)} furigana lines (styles: {', '.join(sorted(ruby))})")
+    starts = [] if other is None else sorted(
+        e.start for e in pysubs2.SSAFile.from_string(other.read_text(encoding="utf-8")) if not e.is_comment)
+    signs, typeset = sign_styles(subs, starts)
     if signs:
         n = len(subs)
         subs.events = [e for e in subs if e.style not in signs]
         print(f"{out.stem}: dropped {n - len(subs)} sign/karaoke lines (styles: {', '.join(sorted(signs))})")
+    if typeset:
+        n = len(subs)
+        join_fragments(subs, typeset, line_height(subs))
+        print(f"{out.stem}: joined {n} typeset pieces into {len(subs)} lines (styles: {', '.join(sorted(typeset))})")
+    if not any(not e.is_comment and e.plaintext.strip() for e in subs):
+        side = {"src": "source", "tr": "translation"}.get(out.stem, out.stem)
+        raise ValueError(f"the {side} subtitles have no dialogue left once signs and karaoke are taken out")
     if lang is not None and lang.code == "ja":
         from .langs.ja import normalize_sdh
         normalize_sdh(subs)
     subs.save(str(out), format_="srt")
 
 
-def sign_styles(subs) -> set[str]:
-    """ASS styles that are typeset signs or karaoke, not dialogue: most of their lines are placed with \\pos/\\move
-    or timed with \\k. Dialogue styles have a few placed lines at most (moved off on-screen text), and keep them."""
-    import re
+def ruby_styles(subs) -> set[str]:
+    """Furigana styles, which karaskel names "<style>-furigana": readings typeset above another style's lines."""
+    styles = set(subs.styles) | {e.style for e in subs}
+    return {s for s in styles if s.endswith("-furigana") and s.removesuffix("-furigana") in styles}
+
+
+_PLACED = re.compile(r"\\(?:pos|move)\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)")
+
+
+def line_height(subs) -> float:
+    """How far apart in y two placed pieces can be and still be on one line: 2% of the script's height."""
+    try:
+        return float(subs.info.get("PlayResY") or 288) * 0.02
+    except ValueError:
+        return 288 * 0.02
+
+
+def sign_styles(subs, other_starts=()) -> tuple[set[str], set[str]]:
+    """(signs, typeset dialogue): the ASS styles that are typeset signs or karaoke, and those typeset like them that
+    are dialogue all the same. A style is typeset when most of its lines are placed with \\pos/\\move or timed
+    with \\k; dialogue styles have a few placed lines at most (moved off on-screen text), and keep them.
+
+    Some tracks typeset every dialogue line (karaskel furigana splits each line into pieces placed around the
+    kanji). A typeset style is dialogue when its lines are spread over the track, not bunched in the songs, and
+    they sit on one baseline or start with the other side's cues (`other_starts`, ms, sorted)."""
+    import bisect
+    events = [e for e in subs if not e.is_comment]
     lines, typeset = {}, {}
-    for e in subs:
+    for e in events:
         lines[e.style] = lines.get(e.style, 0) + 1
         if re.search(r"\\(?:pos|move)\(|\\[kK][fo]?\d", e.text):
             typeset[e.style] = typeset.get(e.style, 0) + 1
-    return {s for s, n in lines.items() if typeset.get(s, 0) > n / 2}
+    styles = {s for s, n in lines.items() if typeset.get(s, 0) > n / 2}
+    if not styles:
+        return set(), set()
+    t0, t1 = min(e.start for e in events), max(e.end for e in events)
+    tolerance = line_height(subs)
+
+    def matched(t):
+        i = bisect.bisect_left(other_starts, t - 100)
+        return i < len(other_starts) and other_starts[i] <= t + 100
+
+    def dialogue(style):
+        shown = {}  # (start, end) -> y of the line's first placed piece
+        for e in events:
+            if e.style == style:
+                m = _PLACED.search(e.text)
+                shown.setdefault((e.start, e.end), float(m[2]) if m else None)
+        if len(shown) < 3:
+            return False
+        # The songs take a bin or two of ten; dialogue runs through most of them.
+        if len({min(9, 10 * (s - t0) // max(t1 - t0, 1)) for s, _ in shown}) < 5:
+            return False
+        ys = sorted(y for y in shown.values() if y is not None)
+        on_baseline = bool(ys) and sum(abs(y - ys[len(ys) // 2]) <= tolerance for y in ys) >= 0.8 * len(shown)
+        return on_baseline or sum(matched(s) for s, _ in shown) >= len(shown) / 2
+
+    dialogue_styles = {s for s in styles if dialogue(s)}
+    return styles - dialogue_styles, dialogue_styles
+
+
+def join_fragments(subs, styles: set[str], tolerance: float):
+    """The pieces of each typeset line in `styles` (events with the same style and times) joined into one line
+    without tags: rows top to bottom, pieces left to right."""
+    groups, order = {}, []
+    for e in subs:
+        if e.style in styles and not e.is_comment:
+            key = (e.style, e.start, e.end)
+            if key not in groups:
+                groups[key] = []
+                order.append(e)
+            groups[key].append(e)
+        else:
+            order.append(e)
+    joined = []
+    for e in order:
+        if e.style not in styles or e.is_comment:
+            joined.append(e)
+            continue
+        pieces = []
+        for piece in groups[(e.style, e.start, e.end)]:
+            m = _PLACED.search(piece.text)
+            pieces.append((float(m[2]) if m else 0.0, float(m[1]) if m else 0.0, re.sub(r"{[^}]*}", "", piece.text)))
+        rows = []
+        for y, x, text in sorted(pieces):
+            if rows and y - rows[-1][0] <= tolerance:
+                rows[-1][1].append((x, text))
+            else:
+                rows.append((y, [(x, text)]))
+        e.text = "\\N".join("".join(t for _, t in sorted(row)) for _, row in rows)
+        joined.append(e)
+    subs.events = joined
 
 
 def job_languages(job: dict, output_version: int) -> tuple[str, str]:
@@ -354,15 +450,18 @@ def run(job: dict, rep: Reporter):
         d = Path(tmp)
         inputs = job["inputs"]
         fetch(inputs["audio"], d / "audio")
+        src, tr = d / "src.subs", d / "tr.subs"
         if inputs.get("src_subs"):
-            fetch(inputs["src_subs"], d / "src.subs")
-            check_chars("source", d / "src.subs", job.get("srcChars"))
-            as_srt(d / "src.subs", d / "src.srt", lang=lang)
+            fetch(inputs["src_subs"], src)
+            check_chars("source", src, job.get("srcChars"))
         if tr_subs := inputs.get("tr_subs") or inputs.get("en_subs"):
             # tr.srt: the supplied translation in any language (internal name, as in the local work dirs)
-            fetch(tr_subs, d / "tr.subs")
-            check_chars("translation", d / "tr.subs", job.get("trChars"))
-            as_srt(d / "tr.subs", d / "tr.srt")
+            fetch(tr_subs, tr)
+            check_chars("translation", tr, job.get("trChars"))
+        if src.exists():
+            as_srt(src, d / "src.srt", lang=lang, other=tr if tr.exists() else None)
+        if tr.exists():
+            as_srt(tr, d / "tr.srt", other=src if src.exists() else None)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / "audio"), "-ac", "1", "-ar", "16000",
                         str(d / "src_full.wav")], check=True)
         (d / "src_mono16k.wav").hardlink_to(d / "src_full.wav")
