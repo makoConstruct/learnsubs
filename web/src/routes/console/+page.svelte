@@ -16,15 +16,38 @@
 	const settings = useQuery(api.settings.get, () => (key ? { key } : 'skip'));
 	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean; spendCapUsd?: number | null }) => client.mutation(api.settings.set, { key, ...patch });
 	// The economy's amounts are µUSD (convex/economy.ts), edited here in dollars.
-	const µ = (text: string) => Math.round(Number(text) * 1e6);
-	let grantEmail = $state(''), grantAmount = $state<number | null>(null), grantNote = $state('');
+	const eco = useQuery(api.economy.consoleEconomy, () => (key ? { key } : 'skip'));
+	let grantEmail = $state(''), grantAmount = $state<number | null>(null), grantNote = $state(''), ecoNote = $state(''), refitNote = $state('');
+	const fail = (e: unknown) => (e instanceof ConvexError ? String(e.data) : e instanceof Error ? e.message : String(e));
 	async function grant() {
 		grantNote = '';
-		const amount = µ(String(grantAmount ?? 0));
+		const amount = Math.round((grantAmount ?? 0) * 1e6);
 		try {
 			await client.mutation(api.economy.grant, { key, email: grantEmail, amount });
 			grantNote = `Granted ${micros(amount)} to ${grantEmail}.`; grantAmount = null;
-		} catch (e) { grantNote = e instanceof ConvexError ? String(e.data) : e instanceof Error ? e.message : String(e); }
+		} catch (e) { grantNote = fail(e); }
+	}
+	// A pool or the margin (shown as a percent), saved when its field changes.
+	async function setEco(patch: { freeAnon?: number; freeAccount?: number; freePerAccount?: number; margin?: number }) {
+		ecoNote = '';
+		try { await client.mutation(api.settings.set, { key, ...patch }); } catch (e) { ecoNote = fail(e); }
+	}
+	const refit = async () => {
+		refitNote = '';
+		try { await client.mutation(api.economy.refitNow, { key }); refitNote = 'Refit requested. With fewer than 20 jobs with costs it leaves the estimator as it is.'; } catch (e) { refitNote = fail(e); }
+	};
+	// CSV of the economy's jobs, built here. Fields are quoted when they hold a comma, quote or newline.
+	const cell = (v: unknown) => { const t = v === undefined || v === null ? '' : String(v); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+	const KINDS = ['transcribe', 'gloss', 'align', 'readings', 'influence'] as const;
+	function downloadCsv(jobs: NonNullable<typeof eco.data>['jobs']) {
+		const head = ['id', 'at', 'title', 'status', 'minutes', 'transcriber', 'srcChars', 'srcGuessed', 'trChars', 'mms', 'aids', 'translations',
+			'transcribed', 'words', 'pairs', ...KINDS.map((k) => `cost_${k}`), 'cost', 'pred', 'low', 'high', 'charged', 'free'];
+		const rows = jobs.map((j) => [j.id, new Date(j.at).toISOString(), j.title, j.status, j.q.minutes, j.q.transcriber, j.q.srcChars, j.q.srcGuessed, j.q.trChars, j.q.mms, j.q.aids, j.q.translations,
+			j.measured.transcribed, j.measured.words, j.measured.pairs, ...KINDS.map((k) => j.costs?.[k]), j.cost, j.pred, j.estimate?.low, j.estimate?.high, j.charged, j.free]);
+		const url = URL.createObjectURL(new Blob([[head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' }));
+		const a = document.createElement('a');
+		a.href = url; a.download = 'learnsubs-jobs.csv'; a.click();
+		URL.revokeObjectURL(url);
 	}
 	const setCap = (text: string) => { const usd = Number(text); if (!text.trim() || usd > 0) void toggle({ spendCapUsd: text.trim() ? usd : null }); };
 
@@ -139,13 +162,61 @@
 		</section>
 
 		<section class="section">
-			<h3>Accounts</h3>
+			<h3>Economy</h3>
+			{#if eco.data}
+				{@const e = eco.data}
+				<p class="dim small measure">Free generations left in each pool, the free ones one account may use, and the margin added to paid generations.</p>
+				<div class="switches">
+					<label>Anonymous left <input type="number" min="0" step="1" style="width:6em" value={e.pools.freeAnon} onchange={(ev) => setEco({ freeAnon: Number(ev.currentTarget.value) })} /></label>
+					<label>Signed-in left <input type="number" min="0" step="1" style="width:6em" value={e.pools.freeAccount} onchange={(ev) => setEco({ freeAccount: Number(ev.currentTarget.value) })} /></label>
+					<label>Per account <input type="number" min="0" step="1" style="width:6em" value={e.pools.freePerAccount} onchange={(ev) => setEco({ freePerAccount: Number(ev.currentTarget.value) })} /></label>
+					<label>Margin <input type="number" min="0" step="any" style="width:6em" value={+(e.margin * 100).toFixed(4)} onchange={(ev) => setEco({ margin: Number(ev.currentTarget.value) / 100 })} />%</label>
+				</div>
+				{#if ecoNote}<p class="error small" role="status">{ecoNote}</p>{/if}
+			{/if}
 			<form class="grant" onsubmit={(e) => { e.preventDefault(); void grant(); }}>
 				<input type="email" placeholder="Account email" aria-label="Account email" required bind:value={grantEmail} />
 				$<input type="number" step="any" style="width:6em" placeholder="5" aria-label="Amount in dollars" required bind:value={grantAmount} />
 				<button class="btn small">Grant credit</button>
 			</form>
 			{#if grantNote}<p class="small" role="status">{grantNote}</p>{/if}
+		</section>
+	{/if}
+
+	{#if eco.data}
+		{@const e = eco.data}
+		{@const est = e.estimator}
+		<section class="section">
+			<h3>Estimator</h3>
+			<p class="dim small measure">{est.fittedAt ? `Fitted ${new Date(est.fittedAt).toISOString().slice(0, 16).replace('T', ' ')} from ${est.n} jobs.` : 'Defaults, never fitted.'}
+				p10 {est.low} · p95 {est.high} · {est.cpm} characters a minute.</p>
+			<div class="tablewrap"><table class="list">
+				<thead><tr><th>Rate</th><th class="num">µUSD per unit</th></tr></thead>
+				<tbody>{#each Object.entries(est.rates) as [r, v] (r)}<tr><td>{r}</td><td class="num">{+v.toFixed(4)}</td></tr>{/each}</tbody>
+			</table></div>
+			<div class="tablewrap"><table class="list">
+				<thead><tr><th>Kind</th><th class="num">n</th><th class="num">r2</th></tr></thead>
+				<tbody>{#each KINDS as k (k)}<tr><td>{k}</td><td class="num">{est.n}</td><td class="num">{est.r2[k] === undefined ? '–' : est.r2[k]!.toFixed(2)}</td></tr>{/each}</tbody>
+			</table></div>
+			<p class="small"><button class="btn small" onclick={refit}>Refit now</button> <button class="btn small" onclick={() => downloadCsv(e.jobs)}>Download CSV</button></p>
+			{#if refitNote}<p class="small" role="status">{refitNote}</p>{/if}
+			<p class="dim small measure">The last 50 jobs. Marked when the cost plus margin went over the top of the range shown.</p>
+			<div class="tablewrap"><table class="list">
+				<thead><tr><th>Film</th><th class="num">Minutes</th><th class="num">Predicted</th><th class="num">Cost</th><th class="num">Cost ÷ pred</th><th class="num">Range</th><th class="num">Charged</th></tr></thead>
+				<tbody>
+					{#each e.jobs.slice(0, 50) as j (j.id)}
+						<tr class:warn={j.cost !== undefined && !!j.estimate && j.cost * (1 + e.margin) > j.estimate.high}>
+							<td><a href="/job/{j.id}">{j.title}</a></td>
+							<td class="num">{j.q.minutes}</td>
+							<td class="num">{micros(j.pred)}</td>
+							<td class="num">{j.cost === undefined ? '–' : micros(j.cost)}</td>
+							<td class="num">{j.cost === undefined || !j.pred ? '–' : (j.cost / j.pred).toFixed(2)}</td>
+							<td class="num">{j.estimate ? `${micros(j.estimate.low)}–${micros(j.estimate.high)}` : '–'}</td>
+							<td class="num">{j.charged === undefined ? '–' : micros(j.charged)}</td>
+						</tr>
+					{:else}<tr><td colspan="7" class="dim">No jobs with an estimate yet.</td></tr>{/each}
+				</tbody>
+			</table></div>
 		</section>
 	{/if}
 
@@ -199,6 +270,7 @@
 <style>
 	.grant { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:16px; }
 	.grant input { font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:6px; }
+	tr.warn td { color: var(--warn); }
 	.switches {
 		display: grid;
 		gap: 10px;
