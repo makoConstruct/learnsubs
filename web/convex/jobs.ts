@@ -10,7 +10,8 @@ import { entryAdded } from './entries';
 import { userError } from './errors';
 import { isTranslationLanguage, languageName } from '../src/lib/languages';
 import { CURRENT_VERSION } from '../src/lib/learnsub/versions';
-import { checkSpend, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
+import { checkSpend, economyKnobs, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
+import { admit, costsOf, jobQ, settle } from './economy';
 import type { Doc, Id } from './_generated/dataModel';
 import type { DatabaseWriter, MutationCtx } from './_generated/server';
 
@@ -49,6 +50,10 @@ export const create = mutation({
 		target: v.optional(v.string()),
 		trLanguage: v.optional(v.string()),
 		audioTrack: v.optional(v.number()), // original container track, before audio extraction
+		// Code points of the raw subtitle files about to be uploaded (0 or missing: none), for the estimate. The pipeline
+		// fails the job if its own count is longer (dispatch).
+		srcChars: v.optional(v.number()),
+		trChars: v.optional(v.number()),
 		key: v.string() // fileKey of the video, to seal the learnsub with
 	},
 	handler: async (ctx, { key, identity, ...a }) => {
@@ -59,6 +64,7 @@ export const create = mutation({
 			throw userError('make.pipelineBehind');
 		if (a.audioTrack === undefined || !Number.isSafeInteger(a.audioTrack) || a.audioTrack < 0)
 			throw userError('make.reloadAudio');
+		if ([a.srcChars, a.trChars].some((n) => n !== undefined && !(Number.isSafeInteger(n) && n >= 0))) throw userError('make.reloadFile');
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
 		// The use notification goes by this claim, and the pipeline refuses audio much longer than it (dispatch).
 		if (!Number.isFinite(a.minutes) || a.minutes <= 0 || a.minutes > 360)
@@ -107,11 +113,13 @@ export const addTranslation = mutation({
 		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
 		const settings = await getSettings(ctx.db);
 		if (settings.lockAll) throw userError('make.off');
+		const admitted = await admit(ctx, jobQ({ lang: entry.lang, minutes: entry.minutes, hasSrcSubs: false, hasTrSubs: false, addition: true },
+			economyKnobs(settings).estimator.cpm));
 		const jobId = await ctx.db.insert('jobs', {
 			fp, size, fileName: entry.edition, lang: entry.lang, title: entry.title, year: entry.year, minutes: entry.minutes,
 			workId: entry.workId, ...(entry.media ? { media: entry.media } : {}), audioTrack: entry.audioTrack,
 			formatVersion: CURRENT_VERSION, generateGloss: true, target, baseEntry: entryId, baseKey: entry.timingsKey,
-			status: 'queued', stages: ADD_STAGES, inputs: [], startedAt: Date.now()
+			status: 'queued', stages: ADD_STAGES, inputs: [], startedAt: Date.now(), ...admitted
 		});
 		await ctx.db.insert('jobKeys', { jobId, key });
 		if (settings.notifyOnUse)
@@ -128,7 +136,7 @@ const shown = (text: string) => text.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[ur
  * (when it made one) or go too, and its uploads are deleted, again after late PUTs, and its log after a month. */
 async function finish(ctx: MutationCtx, job: Doc<'jobs'>, end: Partial<Doc<'jobs'>> & { status: 'done' | 'failed' }) {
 	const jobId = job._id, entryId = end.status === 'done' ? end.entryId : undefined;
-	await ctx.db.patch(jobId, { ...end, ...(end.error !== undefined && { error: shown(end.error) }), inputs: [], finishedAt: Date.now() });
+	await ctx.db.patch(jobId, { ...await settle(ctx, job, end.status), ...end, ...(end.error !== undefined && { error: shown(end.error) }), inputs: [], finishedAt: Date.now() });
 	for (const row of await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).collect()) await ctx.db.delete(row._id);
 	const protectedKey = await ctx.db.query('jobProtectedKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).first();
 	if (protectedKey) {
@@ -213,6 +221,8 @@ export const start = mutation({
 		if (settings.lockAll) throw userError('make.off');
 		if (transcribe && settings.lockTranscribe)
 			throw userError('make.transcribeOff');
+		const admitted = await admit(ctx, jobQ({ lang: job.lang, minutes: job.minutes, srcChars: job.srcChars, trChars: job.trChars, hasSrcSubs: !transcribe,
+			hasTrSubs: job.inputs.some((i) => i.role === 'tr_subs' || i.role === 'en_subs'), addition: false }, economyKnobs(settings).estimator.cpm));
 		if (settings.notifyOnUse)
 			await notify(ctx, {
 				title: `Someone is making a learnsub`,
@@ -222,7 +232,7 @@ export const start = mutation({
 			});
 		const n = job.inputs.length;
 		const stages = job.stages.map((s) => (s.id === 'extract' ? { ...s, done: n, total: n, unit: 'files extracted', state: 'done' as const } : s));
-		await ctx.db.patch(jobId, { status: 'queued', stages, startedAt: Date.now(), ...((job.formatVersion ?? 1) >= 2 ? { generateGloss: true } : {}) });
+		await ctx.db.patch(jobId, { status: 'queued', stages, startedAt: Date.now(), ...((job.formatVersion ?? 1) >= 2 ? { generateGloss: true } : {}), ...admitted });
 		await ctx.scheduler.runAfter(0, internal.jobs.dispatch, { jobId });
 	}
 });
@@ -267,7 +277,7 @@ export const _inputs = internalMutation({
 		const k = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).unique();
 		return { lang: job.lang, minutes: job.minutes, inputs: job.inputs, edition: job.fileName, key: k?.key, audioTrack: job.audioTrack,
 			formatVersion: job.formatVersion ?? 1, generateGloss: glosses(job), target: job.target, trLanguage: job.trLanguage,
-			baseKey: job.baseKey };
+			baseKey: job.baseKey, srcChars: job.srcChars, trChars: job.trChars };
 	}
 });
 
@@ -285,7 +295,7 @@ export const protectKey = internalMutation({
 export const dispatch = internalAction({
 	args: { jobId: v.id('jobs') },
 	handler: async (ctx, { jobId }) => {
-		const { lang, minutes, inputs, edition, key, audioTrack, generateGloss, formatVersion, target, trLanguage, baseKey } = await ctx.runMutation(internal.jobs._inputs, { jobId });
+		const { lang, minutes, inputs, edition, key, audioTrack, generateGloss, formatVersion, target, trLanguage, baseKey, srcChars, trChars } = await ctx.runMutation(internal.jobs._inputs, { jobId });
 		const url = process.env.PIPELINE_URL, secret = process.env.PIPELINE_SECRET;
 		const fail = (error: string) => ctx.runMutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error }] });
 		if (!url || !secret) return void (await fail('PIPELINE_URL / PIPELINE_SECRET are not set on this deployment'));
@@ -312,6 +322,8 @@ export const dispatch = internalAction({
 					job_id: jobId, lang, minutes, edition, key, audioTrack, generateGloss, formatVersion,
 					...(target !== undefined && { target }),
 					...(trLanguage !== undefined && { trLanguage }),
+					...(srcChars !== undefined && { srcChars }),
+					...(trChars !== undefined && { trChars }),
 					...(baseKey && { base: signed.base }),
 					inputs: Object.fromEntries(Object.entries(signed).filter(([role]) => role !== 'base')),
 					callback: `${process.env.CONVEX_SITE_URL}/pipeline`
@@ -422,7 +434,8 @@ export const report = internalMutation({
 				}
 			}
 		}
-		if (ended) { if (run !== undefined) await ctx.db.patch(jobId, patch); }
+		// Spend after the end still counts towards the job's costs, but its charge was settled at the end (finish).
+		if (ended) { if (run !== undefined || spent) await ctx.db.patch(jobId, { ...patch, ...(spent && await costsOf(ctx, jobId)) }); }
 		else if (status === 'done' || status === 'failed') await finish(ctx, job, { ...patch, stages, status });
 		else await ctx.db.patch(jobId, { ...patch, stages, status });
 		if (spent) await checkSpend(ctx);

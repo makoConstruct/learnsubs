@@ -2,8 +2,12 @@ import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
 import { mutation, query } from './_generated/server';
 import type { MutationCtx, QueryCtx } from './_generated/server';
-import type { Id } from './_generated/dataModel';
-import { isConsoleKey } from './settings';
+import type { Doc, Id } from './_generated/dataModel';
+import { economyKnobs, getSettings, isConsoleKey, patchSettings } from './settings';
+import { KINDS, range, type Kind, type Q } from './estimator';
+import { userError } from './errors';
+import { hasLlmAids, transcriberOf } from '../src/lib/languages';
+import { usd } from '../src/lib/money';
 
 // Accounts' money: a pre-economic placeholder (CLAUDE.md). Best effort; rows may be wiped between rounds. Every amount
 // is integer µUSD ($1 = 1,000,000).
@@ -24,7 +28,70 @@ export async function post(ctx: MutationCtx, line: Line, opts: { allowNegative?:
 	return true;
 }
 
-export const userOf = (ctx: QueryCtx) => getAuthUserId(ctx);
+/** What a job is estimated on. Without counted source text (transcribing, or adding to an entry) its characters are
+ * guessed from its minutes, at `cpm`. An addition is only a gloss of the entry's source, which is already timed. */
+export function jobQ(a: { lang: string; minutes: number; srcChars?: number; trChars?: number; hasSrcSubs: boolean; hasTrSubs: boolean; addition: boolean },
+	cpm: number): Q {
+	const counted = a.hasSrcSubs && !a.addition && a.srcChars !== undefined;
+	return {
+		minutes: a.minutes, ...(!a.hasSrcSubs && !a.addition && { transcriber: transcriberOf(a.lang) }),
+		srcChars: counted ? a.srcChars! : Math.round(a.minutes * cpm), srcGuessed: !counted,
+		trChars: a.hasTrSubs && !a.addition ? a.trChars ?? 0 : 0,
+		mms: a.hasSrcSubs && !a.addition, aids: hasLlmAids(a.lang) && !a.addition,
+		translations: a.addition ? 1 : (a.hasTrSubs ? 1 : 0) + 1 // + the gloss
+	};
+}
+
+type Decision = { free: 'anon' } | { free: 'account'; left: number } | { paid: true; balance: number } | { refuse: 'signIn' } | { refuse: 'credit'; balance: number };
+
+/** Who pays for a generation whose estimate tops out at `high`: the anonymous pool, then the signed-in one (up to
+ * freePerAccount of the caller's generations that didn't fail), then the caller, if their balance covers this high and
+ * those of their other paid jobs still running. Writes nothing. */
+export async function decide(ctx: QueryCtx, userId: Id<'users'> | null, high: number): Promise<Decision> {
+	const k = economyKnobs(await getSettings(ctx.db));
+	if (k.freeAnon > 0) return { free: 'anon' };
+	if (!userId) return { refuse: 'signIn' };
+	const mine = await ctx.db.query('jobs').withIndex('by_user', (q) => q.eq('userId', userId)).collect();
+	const used = mine.filter((j) => j.free === 'account' && j.status !== 'failed').length;
+	if (k.freeAccount > 0 && used < k.freePerAccount) return { free: 'account', left: k.freePerAccount - used };
+	const balance = (await ctx.db.get(userId))?.balance ?? 0;
+	const held = mine.filter((j) => j.margin !== undefined && (j.status === 'queued' || j.status === 'running')).reduce((s, j) => s + (j.estimate?.high ?? 0), 0);
+	return balance >= high + held ? { paid: true, balance } : { refuse: 'credit', balance };
+}
+
+/** Admit a generation estimated on `q` as it starts, taking a slot from the pool that pays for it, or refuse it with the
+ * user's error. Returns the job's patch: its estimate, and who pays. */
+export async function admit(ctx: MutationCtx, q: Q): Promise<Partial<Doc<'jobs'>>> {
+	const k = economyKnobs(await getSettings(ctx.db)), userId = await getAuthUserId(ctx);
+	const estimate = range(q, k.estimator, k.margin), d = await decide(ctx, userId, estimate.high);
+	if ('refuse' in d) throw d.refuse === 'signIn' ? userError('make.signIn') : userError('make.noCredit', { amount: usd(estimate.high) });
+	if ('free' in d) await patchSettings(ctx, d.free === 'anon' ? { freeAnon: k.freeAnon - 1 } : { freeAccount: k.freeAccount - 1 });
+	return { q, estimate, ...(userId && { userId }), ...('free' in d ? { free: d.free } : { margin: k.margin }) };
+}
+
+/** A job's spend so far, in whole µUSD: by kind (every kind, 0 where none) and in total. */
+export async function costsOf(ctx: QueryCtx, jobId: Id<'jobs'>): Promise<{ costs: Record<Kind, number>; cost: number }> {
+	const dollars = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<Kind, number>;
+	for (const row of await ctx.db.query('spend').withIndex('by_job', (q) => q.eq('jobId', jobId)).collect())
+		if (Object.hasOwn(dollars, row.kind)) dollars[row.kind as Kind] += row.usd;
+	const costs = Object.fromEntries(KINDS.map((k) => [k, Math.round(dollars[k] * 1e6)])) as Record<Kind, number>;
+	return { costs, cost: KINDS.reduce((s, k) => s + costs[k], 0) };
+}
+
+/** A job's end (jobs.ts finish): record what it cost, give a failed free job's slot back to its pool, and debit a done
+ * paid one cost × (1 + margin), capped at its estimate's high, once. Returns the job's patch. */
+export async function settle(ctx: MutationCtx, job: Doc<'jobs'>, status: 'done' | 'failed'): Promise<Partial<Doc<'jobs'>>> {
+	const { costs, cost } = await costsOf(ctx, job._id);
+	if (status === 'failed' && job.free) {
+		const k = economyKnobs(await getSettings(ctx.db));
+		await patchSettings(ctx, job.free === 'anon' ? { freeAnon: k.freeAnon + 1 } : { freeAccount: k.freeAccount + 1 });
+	}
+	if (status !== 'done' || job.margin === undefined || !job.userId || !job.estimate) return { costs, cost };
+	const charged = Math.min(Math.round(cost * (1 + job.margin)), job.estimate.high);
+	// A debit past the balance is still owed: only concurrent starts can get there (decide checks the rest).
+	await post(ctx, { userId: job.userId, delta: 0 - charged, kind: 'job', key: `job:${job._id}`, jobId: job._id }, { allowNegative: true });
+	return { costs, cost, charged };
+}
 
 export const me = query({
 	args: {},

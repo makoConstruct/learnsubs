@@ -9,6 +9,13 @@ import { SPOKEN } from '../src/lib/languages';
 const [spoken0, spoken1, ...spokenRest] = SPOKEN.map((code) => v.literal(code));
 export const lang = v.union(spoken0, spoken1, ...spokenRest);
 export const translationSummary = v.object({ kind: v.union(v.literal('subtitles'), v.literal('gloss')), language: v.string(), cues: v.number() });
+// Economy round 2 (economy.ts): what a job is estimated on, and the estimator, as estimator.ts's Q and Estimator.
+const perKind = v.object({ transcribe: v.optional(v.number()), gloss: v.optional(v.number()), align: v.optional(v.number()),
+	readings: v.optional(v.number()), influence: v.optional(v.number()) });
+export const qValue = v.object({ minutes: v.number(), transcriber: v.optional(v.string()), srcChars: v.number(), srcGuessed: v.boolean(),
+	trChars: v.number(), mms: v.boolean(), aids: v.boolean(), translations: v.number() });
+export const estimatorValue = v.object({ rates: v.record(v.string(), v.number()), low: v.number(), high: v.number(), cpm: v.number(),
+	n: v.number(), r2: perKind, fittedAt: v.number() });
 export const workKind = v.union(v.literal('movie'), v.literal('other'), v.literal('series'), v.literal('episode'));
 export const workFields = {
 	kind: workKind, title: v.string(),
@@ -158,12 +165,25 @@ export default defineSchema({
 		dispatch: v.optional(v.union(v.literal('sent'), v.literal('uncertain'))),
 		// The pipeline invocation reporting (random per run) and its last batch applied: retried batches repeat a seq.
 		run: v.optional(v.string()),
-		seq: v.optional(v.number())
+		seq: v.optional(v.number()),
+		// Code points of the subtitles the browser uploaded, per side: the pipeline fails the job if its count runs over.
+		srcChars: v.optional(v.number()),
+		trChars: v.optional(v.number()),
+		// Economy (economy.ts admit and settle), in µUSD. Paid iff `margin` is set: jobs from before have neither it nor `free`.
+		userId: v.optional(v.id('users')), // who started it, when signed in
+		free: v.optional(v.union(v.literal('anon'), v.literal('account'))), // the pool that paid for it
+		q: v.optional(qValue), // what it was estimated on
+		estimate: v.optional(v.object({ low: v.number(), high: v.number() })), // as shown, margin included
+		margin: v.optional(v.number()),
+		costs: v.optional(perKind), // spend by kind, summed when it ends
+		cost: v.optional(v.number()),
+		charged: v.optional(v.number())
 	})
 		.index('by_fp', ['fp'])
 		.index('by_status', ['status'])
 		.index('by_entry', ['entryId'])
-		.index('by_base', ['baseEntry']),
+		.index('by_base', ['baseEntry'])
+		.index('by_user', ['userId']),
 
 	// The key a running job's learnsub gets sealed with, from the viewer's browser. Deleted when the job ends.
 	jobKeys: defineTable({ jobId: v.id('jobs'), key: v.string() }).index('by_job', ['jobId']),
@@ -191,7 +211,13 @@ export default defineSchema({
 		lockTranscribe: v.boolean(), // no jobs that need transcription (no spoken-language subtitles)
 		notifyOnUse: v.boolean(), // a push whenever anyone starts a job
 		spendCapUsd: v.optional(v.number()), // lockAll switches itself on when spend over the last hour reaches this
-		milestoneAt: v.array(v.object({ usd: v.number(), at: v.number() })) // last push per hourly-spend milestone
+		milestoneAt: v.array(v.object({ usd: v.number(), at: v.number() })), // last push per hourly-spend milestone
+		// Economy knobs (economyKnobs has the defaults): free generations left in each pool, then the margin on paid ones.
+		freeAnon: v.optional(v.number()),
+		freeAccount: v.optional(v.number()),
+		freePerAccount: v.optional(v.number()),
+		margin: v.optional(v.number()),
+		estimator: v.optional(estimatorValue) // the latest fit (estimator.ts)
 	}),
 
 	// Browsers that get the console's push notifications (Web Push subscriptions).

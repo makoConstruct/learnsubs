@@ -3,6 +3,7 @@ import { internal } from './_generated/api';
 import { ConvexError, v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import type { DatabaseReader, MutationCtx } from './_generated/server';
+import { DEFAULT_ESTIMATOR } from './estimator';
 
 const HOUR = 3_600_000;
 // Push when spend over the last hour reaches one of these, at most once an hour per milestone.
@@ -29,7 +30,12 @@ export async function getSettings(db: DatabaseReader): Promise<Omit<Doc<'setting
 	return (await db.query('settings').first()) ?? DEFAULTS;
 }
 
-async function patchSettings(ctx: MutationCtx, patch: Partial<Doc<'settings'>>) {
+/** The economy's knobs, with their defaults: the free pools (generations left, and how many signed-in ones each account
+ * gets), the margin on paid generations, and the estimator. */
+export const economyKnobs = (s: Awaited<ReturnType<typeof getSettings>>) => ({ freeAnon: s.freeAnon ?? 100, freeAccount: s.freeAccount ?? 400,
+	freePerAccount: s.freePerAccount ?? 5, margin: s.margin ?? 0, estimator: s.estimator ?? DEFAULT_ESTIMATOR });
+
+export async function patchSettings(ctx: MutationCtx, patch: Partial<Doc<'settings'>>) {
 	const s = await ctx.db.query('settings').first();
 	if (s) await ctx.db.patch(s._id, patch);
 	else await ctx.db.insert('settings', { ...DEFAULTS, ...patch });

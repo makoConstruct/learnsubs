@@ -342,7 +342,8 @@ describe('adding a translation to an entry', () => {
 		await expect(ask(t, entryId)).rejects.toThrow(/make\.glossInProgress/);
 		// Another language too: only one can publish over the entry, so the other's paid work would be thrown away.
 		await expect(ask(t, entryId, 'es')).rejects.toThrow(/make\.glossInProgress/);
-		await t.run((ctx) => ctx.db.insert('settings', { lockAll: true, lockTranscribe: false, notifyOnUse: false, milestoneAt: [] }));
+		// The first addition's free slot made the settings row.
+		await t.run(async (ctx) => ctx.db.patch((await ctx.db.query('settings').first())!._id, { lockAll: true }));
 		await expect(ask(t, await make(t), 'fr')).rejects.toThrow(/make\.off/);
 	});
 

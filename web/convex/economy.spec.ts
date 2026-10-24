@@ -1,21 +1,57 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { convexTest, type TestConvex } from 'convex-test';
-import { api } from './_generated/api';
-import type { Id } from './_generated/dataModel';
+import { api, internal } from './_generated/api';
+import type { Doc, Id } from './_generated/dataModel';
 import schema from './schema';
-import { post } from './economy';
+import { jobQ, post, settle } from './economy';
+import { DEFAULT_ESTIMATOR, range } from './estimator';
 
+vi.mock('./r2', () => ({ r2: {
+	getUrl: async (key: string) => `https://objects/${key}`,
+	deleteObject: async () => {},
+	generateUploadUrl: async (key: string) => ({ key, url: `https://objects/${key}?put` })
+} }));
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
-	'./economy.ts': () => import('./economy'), './settings.ts': () => import('./settings')
+	'./economy.ts': () => import('./economy'), './settings.ts': () => import('./settings'),
+	'./jobs.ts': () => import('./jobs'), './entries.ts': () => import('./entries'), './push.ts': () => import('./push')
 };
 const USD = 1_000_000;
-afterEach(() => { vi.unstubAllEnvs(); });
+// Scheduled functions (dispatch, upload expiry) wait on fake timers that never run here.
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
-const user = (t: TestConvex<typeof schema>, balance = 0, email = 'ana@example.com') =>
+type T = TestConvex<typeof schema>;
+type Who = T | ReturnType<T['withIdentity']>;
+const user = (t: T, balance = 0, email = 'ana@example.com') =>
 	t.run((ctx) => ctx.db.insert('users', { email, balance }));
-const as = (t: TestConvex<typeof schema>, userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
-const balance = async (t: TestConvex<typeof schema>, id: Id<'users'>) => (await t.run((ctx) => ctx.db.get(id)))!.balance ?? 0;
+const as = (t: T, userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
+const balance = async (t: T, id: Id<'users'>) => (await t.run((ctx) => ctx.db.get(id)))!.balance ?? 0;
+const settings = (t: T, s: Partial<Doc<'settings'>>) =>
+	t.run((ctx) => ctx.db.insert('settings', { lockAll: false, lockTranscribe: false, notifyOnUse: false, milestoneAt: [], ...s }));
+const knobs = async (t: T) => (await t.run((ctx) => ctx.db.query('settings').first()))!;
+const job = async (t: T, jobId: Id<'jobs'>) => (await t.run((ctx) => ctx.db.get(jobId)))!;
+const ledger = (t: T) => t.run((ctx) => ctx.db.query('ledger').collect());
+
+const key = 'a'.repeat(64);
+// A 90-minute Japanese film without subtitles: transcribed, glossed, and nowhere near cheap.
+const input = { fp: 'fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key };
+const entry = { edition: 'film.mkv', srcCues: 1, enCues: 1, words: 1, units: 1 };
+
+/** create → uploadUrl → start, as `who`. */
+async function started(who: Who) {
+	const jobId = await who.mutation(api.jobs.create, input);
+	await who.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio' });
+	await who.mutation(api.jobs.start, { jobId, key });
+	return jobId;
+}
+const spend = (usd: number, kind = 'transcribe') => ({ type: 'spend' as const, kind, usd });
+const doneBatch = (jobId: Id<'jobs'>, usd = 0) =>
+	({ jobId, run: 'run1', seq: 1, events: [...(usd ? [spend(usd)] : []), { type: 'done' as const, timingsKey: `learnsubs/${jobId}.lse`, entry }] });
+const end = (t: T, jobId: Id<'jobs'>, how: 'done' | 'failed', usd = 0) => t.mutation(internal.jobs.report,
+	how === 'done' ? doneBatch(jobId, usd) : { jobId, events: [...(usd ? [spend(usd)] : []), { type: 'failed' as const, error: 'boom' }] });
+// The high a job like `input` is capped at.
+const high = (margin: number) => range(jobQ({ lang: 'ja', minutes: 90, hasSrcSubs: false, hasTrSubs: false, addition: false }, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR, margin).high;
 
 describe('the ledger', () => {
 	it('posts a key once and refuses to overdraw', async () => {
@@ -36,5 +72,145 @@ describe('the ledger', () => {
 		await t.mutation(api.economy.grant, { key: 'console', email: ' Ana@Example.com ', amount: 5 * USD });
 		expect(await balance(t, id)).toBe(5 * USD);
 		expect(await as(t, id).query(api.economy.statement, {})).toMatchObject([{ delta: 5 * USD, kind: 'grant' }]);
+	});
+});
+
+describe('admission', () => {
+	it('the anonymous pool is used first, by anyone, without signing in', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 1 });
+		const jobId = await started(t);
+		const j = await job(t, jobId);
+		expect(j).toMatchObject({ status: 'queued', free: 'anon', estimate: { low: expect.any(Number), high: high(0) }, q: { minutes: 90, srcGuessed: true } });
+		expect(j.userId).toBeUndefined();
+		expect(j.margin).toBeUndefined();
+		expect((await knobs(t)).freeAnon).toBe(0);
+	});
+	it('once it is empty, starting needs an account', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0 });
+		await expect(started(t)).rejects.toMatchObject({ data: { code: 'make.signIn' } });
+	});
+	it('an account gets at most freePerAccount signed-in generations, and failed ones do not count', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 10, freePerAccount: 2 });
+		const ana = as(t, await user(t, 10 * USD)), bo = as(t, await user(t, 10 * USD, 'bo@example.com'));
+		for (const how of ['done', 'done'] as const) {
+			const jobId = await started(ana);
+			expect(await job(t, jobId)).toMatchObject({ free: 'account' });
+			await end(t, jobId, how);
+		}
+		const paid = await job(t, await started(ana));
+		expect(paid.free).toBeUndefined();
+		expect(paid.margin).toBe(0);
+		for (const how of ['done', 'failed'] as const) await end(t, await started(bo), how);
+		expect(await job(t, await started(bo))).toMatchObject({ free: 'account' });
+		expect((await knobs(t)).freeAccount).toBe(10 - 4);
+	});
+	it('a failed free job gives its slot back, to either pool', async () => {
+		const t = convexTest(schema, modules), id = await user(t);
+		const s = await settings(t, { freeAnon: 1, freeAccount: 1 });
+		const anon = await started(t);
+		expect((await knobs(t)).freeAnon).toBe(0);
+		await end(t, anon, 'failed');
+		expect((await knobs(t)).freeAnon).toBe(1);
+		await t.run((ctx) => ctx.db.patch(s, { freeAnon: 0 }));
+		const mine = await started(as(t, id));
+		expect(await job(t, mine)).toMatchObject({ free: 'account', userId: id });
+		expect((await knobs(t)).freeAccount).toBe(0);
+		await end(t, mine, 'failed');
+		expect((await knobs(t)).freeAccount).toBe(1);
+	});
+	it('a paid start needs credit for its high plus the highs of the user\'s other running paid jobs', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });
+		const id = await user(t, high(0.5)), ana = as(t, id);
+		expect(await job(t, await started(ana))).toMatchObject({ margin: 0.5, userId: id, estimate: { high: high(0.5) } });
+		await expect(started(ana)).rejects.toMatchObject({ data: { code: 'make.noCredit', params: { amount: expect.stringMatching(/^\$/) } } });
+		expect(await balance(t, id)).toBe(high(0.5));
+	});
+	it('an added translation is admitted like any other job', async () => {
+		const t = convexTest(schema, modules);
+		const s = await settings(t, { freeAnon: 0 });
+		const entryId = await t.run((ctx) => ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, timingsKey: 'learnsubs/x.lse',
+			formatVersion: 3, sealed: true, search: 'Film' }));
+		const add = { entryId, fp: 'fingerprint', size: 100, key, target: 'en' };
+		await expect(t.mutation(api.jobs.addTranslation, add)).rejects.toMatchObject({ data: { code: 'make.signIn' } });
+		await t.run((ctx) => ctx.db.patch(s, { freeAnon: 1 }));
+		const jobId = await t.mutation(api.jobs.addTranslation, add);
+		expect(await job(t, jobId)).toMatchObject({ free: 'anon', q: { srcGuessed: true, mms: false, translations: 1 } });
+		expect((await job(t, jobId)).q?.transcriber).toBeUndefined();
+	});
+});
+
+describe('settlement', () => {
+	const paidSetup = async (t: T) => {
+		await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });
+		const id = await user(t, 10 * USD);
+		return { id, jobId: await started(as(t, id)) };
+	};
+	it('a done paid job is debited cost × (1 + margin), capped at its high, once', async () => {
+		const t = convexTest(schema, modules), { id, jobId } = await paidSetup(t);
+		expect(high(0.5)).toBeGreaterThan(150_000);
+		await t.mutation(internal.jobs.report, doneBatch(jobId, 0.1));
+		expect(await job(t, jobId)).toMatchObject({ status: 'done', cost: 100_000, charged: 150_000 });
+		await t.mutation(internal.jobs.report, doneBatch(jobId, 0.1)); // its retry
+		await t.run(async (ctx) => { await settle(ctx, (await ctx.db.get(jobId))!, 'done'); });
+		expect(await ledger(t)).toEqual([expect.objectContaining({ userId: id, delta: -150_000, kind: 'job', key: `job:${jobId}`, jobId })]);
+		expect(await balance(t, id)).toBe(10 * USD - 150_000);
+	});
+	it('a done paid job that overran is debited its high', async () => {
+		const t = convexTest(schema, modules), { id, jobId } = await paidSetup(t);
+		await end(t, jobId, 'done', 5);
+		expect(await job(t, jobId)).toMatchObject({ cost: 5 * USD, charged: high(0.5) });
+		expect(await balance(t, id)).toBe(10 * USD - high(0.5));
+	});
+	it('a failed paid job is debited nothing', async () => {
+		const t = convexTest(schema, modules), { id, jobId } = await paidSetup(t);
+		await end(t, jobId, 'failed', 0.3);
+		const j = await job(t, jobId);
+		expect(j).toMatchObject({ status: 'failed', cost: 300_000 });
+		expect(j.charged).toBeUndefined();
+		expect(await ledger(t)).toEqual([]);
+		expect(await balance(t, id)).toBe(10 * USD);
+	});
+	it('finish records costs by kind for every job, free ones too', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 1 });
+		const jobId = await started(t);
+		await t.mutation(internal.jobs.report, { jobId, events: [spend(0.01), spend(0.002, 'gloss'), spend(0.0010004, 'gloss'), spend(0.004, 'influence')] });
+		await end(t, jobId, 'done');
+		const j = await job(t, jobId);
+		expect(j).toMatchObject({ costs: { transcribe: 10_000, gloss: 3000, align: 0, readings: 0, influence: 4000 }, cost: 17_000 });
+		expect(j.charged).toBeUndefined();
+		expect(await ledger(t)).toEqual([]);
+	});
+	it('spend after the end updates costs but not the charge', async () => {
+		const t = convexTest(schema, modules), { id, jobId } = await paidSetup(t);
+		await end(t, jobId, 'done', 0.1);
+		await t.mutation(internal.jobs.report, { jobId, events: [spend(0.2, 'align')] });
+		expect(await job(t, jobId)).toMatchObject({ costs: { transcribe: 100_000, align: 200_000 }, cost: 300_000, charged: 150_000 });
+		expect(await ledger(t)).toHaveLength(1);
+		expect(await balance(t, id)).toBe(10 * USD - 150_000);
+	});
+	it('never charges a job from before the pools', async () => {
+		const t = convexTest(schema, modules), id = await user(t, USD);
+		await settings(t, { freeAnon: 1 });
+		const jobId = await started(t);
+		await t.run((ctx) => ctx.db.patch(jobId, { free: undefined, q: undefined, estimate: undefined, userId: id }));
+		await end(t, jobId, 'done', 0.1);
+		expect(await ledger(t)).toEqual([]);
+		expect(await balance(t, id)).toBe(USD);
+	});
+});
+
+describe('jobQ', () => {
+	it('guesses source characters from minutes when there are none', () => {
+		expect(jobQ({ lang: 'ja', minutes: 10, hasSrcSubs: false, hasTrSubs: false, addition: false }, 600))
+			.toEqual({ minutes: 10, transcriber: 'microsoft/mai-transcribe-2', srcChars: 6000, srcGuessed: true, trChars: 0, mms: false, aids: false, translations: 1 });
+	});
+	it('takes counted characters from supplied subtitles', () => {
+		expect(jobQ({ lang: 'ru', minutes: 10, srcChars: 5000, trChars: 4000, hasSrcSubs: true, hasTrSubs: true, addition: false }, 600))
+			.toEqual({ minutes: 10, srcChars: 5000, srcGuessed: false, trChars: 4000, mms: true, aids: true, translations: 2 });
 	});
 });
