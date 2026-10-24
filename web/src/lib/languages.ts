@@ -37,6 +37,12 @@ export function readingTheme(lang: string | null | undefined, on: { furigana: bo
 	return { show_furigana: !!aids?.above && on!.furigana, show_romaji: !!aids?.line && on!.romaji, reading_inline: aids?.above?.mode === 'inline' };
 }
 
+const TRANSCRIBERS: Record<string, string> = registry.transcribers;
+/** The model that transcribes a spoken language (a test checks the registry against the pipeline's language modules). */
+export const transcriberOf = (lang: string) => (Object.hasOwn(TRANSCRIBERS, lang) ? TRANSCRIBERS[lang] : 'microsoft/mai-transcribe-2');
+/** Whether the pipeline calls an LLM for the language's reading aids (readings), which costs per source character. */
+export const hasLlmAids = (lang: string) => registry.llmAids.includes(lang);
+
 /** Between translated words on screen: none for languages written without spaces (their segmenter splits words). */
 export const trJoiner = (code: string | null | undefined) => {
 	const segmenter = code ? info(code)?.segmenter : undefined;

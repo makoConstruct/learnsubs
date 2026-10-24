@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
-import { LANGUAGES, SPOKEN, isRtl, isTranslationLanguage, normalizeLanguage } from './languages';
+import { LANGUAGES, SPOKEN, isRtl, hasLlmAids, isTranslationLanguage, normalizeLanguage, transcriberOf } from './languages';
 
 describe('the language registry (learnsubs/langs/languages.json)', () => {
 	it('gives the spoken languages, in order', () => {
@@ -22,5 +22,17 @@ describe('the language registry (learnsubs/langs/languages.json)', () => {
 		expect(normalizeLanguage('iw')).toBe('he');
 		expect(normalizeLanguage('pt_BR')).toBe('pt');
 		expect(normalizeLanguage('chi')).toBe('zh');
+	});
+});
+
+describe('language facts for cost estimates', () => {
+	it('names the transcription model', () => {
+		expect(transcriberOf('fa')).toBe('elevenlabs/scribe-v2');
+		expect(transcriberOf('ja')).toBe('microsoft/mai-transcribe-2');
+	});
+
+	it('says whether an LLM writes the reading aids', () => {
+		expect(hasLlmAids('ru')).toBe(true);
+		expect(hasLlmAids('ja')).toBe(false);
 	});
 });

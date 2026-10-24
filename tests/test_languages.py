@@ -80,6 +80,18 @@ class ReadingAidsTest(unittest.TestCase):
     def test_languages_without_aids_cost_nothing(self):
         self.assertEqual(readings.annotate(langs.get("es"), [("Hola", [])])["cost"], 0.0)
 
+    def test_registry_matches_the_language_modules(self):
+        # languages.json's transcribers and llmAids feed the web cost estimate, so they must say what the modules do
+        registry = langs._JSON
+        for code in registry["spoken"]:
+            with self.subTest(code):
+                try:
+                    lang = langs.get(code)
+                except ImportError:
+                    self.skipTest(f"{code} needs its tokenizer installed")
+                self.assertEqual(lang.transcriber, registry["transcribers"].get(code, langs.MAI))
+                self.assertEqual(bool(lang.aids), code in registry["llmAids"])
+
 
 class TranscriptTagsTest(unittest.TestCase):
     def test_scribe_audio_event_tags_are_removed(self):
