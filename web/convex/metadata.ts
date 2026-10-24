@@ -4,7 +4,7 @@ import { mutation, query, internalQuery, internalMutation, internalAction, type 
 import type { Id } from './_generated/dataModel';
 import { internal } from './_generated/api';
 import { metadataValue } from './metadataModel';
-import { ids, relatedIds, normalizeEntity, parseQid, type Entity } from '../src/lib/library/wikidata';
+import { ids, relatedIds, normalizeEntity, parseQid, entityProps, type Entity } from '../src/lib/library/wikidata';
 import type { WorkMetadata } from '../src/lib/library/metadata';
 
 export const request = mutation({ args: { title: v.string(), language: v.optional(v.string()), locale: v.string() }, handler: async (ctx, a) => {
@@ -62,19 +62,31 @@ export const complete = internalMutation({ args: { id: v.id('metadataLookups'), 
 	await ctx.db.patch(a.id, { status: a.error ? 'failed' : 'done', candidates: (a.candidates ?? []).flatMap(m => m.qid ? [m.qid] : []), ...(a.error ? { error: a.error } : {}), expiresAt: Date.now() + (a.error ? 15000 : a.candidates?.length ? 86400000 : 900000) });
 	console.info('wikidata.lookup', { status: a.error ? 'failed' : 'done', candidates: a.candidates?.length ?? 0, elapsedMs: Date.now() - lookup._creationTime });
 } });
-class Pending extends Error {}
-async function cached(ctx: ActionCtx, key: string, params: Record<string, string>, ttl: number) {
+class Expired extends Error {}
+/** How often resolve checks a queued Wikidata request. The broker runs one request a second. */
+const POLL_MS = 500;
+/** The response to one cached Wikidata request: enqueued, then waited for by its (small) status until `deadline`, and
+ * its payload read once it is done. */
+async function cached(ctx: ActionCtx, deadline: number, key: string, params: Record<string, string>, ttl: number) {
 	const id = await ctx.runMutation(internal.metadataBroker.enqueue, { key, params, ttl });
 	if (!id) throw new Error('Metadata lookup is busy. Retry shortly or create unverified.');
-	const record = await ctx.runQuery(internal.metadataBroker.read, { id });
-	if (record?.status === 'failed') throw new Error(record.error);
-	if (record?.status !== 'done') throw new Pending();
-	return record.data;
+	for (;;) {
+		const record = await ctx.runQuery(internal.metadataBroker.poll, { id });
+		if (record?.status === 'failed') throw new Error(record.error);
+		if (record && 'data' in record) return record.data;
+		if (!record || record.status === 'done') throw new Error('Metadata lookup failed.');
+		if (Date.now() >= deadline) throw new Expired();
+		await new Promise(resolve => setTimeout(resolve, Math.min(POLL_MS, deadline - Date.now())));
+	}
 }
+/** Runs a lookup to the end in one action: its requests one after another, each response read once. A lookup still
+ * waiting at its expiry fails as timed out; `expire` covers an action that dies first. */
 export const resolve = internalAction({ args: { id: v.id('metadataLookups') }, handler: async (ctx, { id }) => {
 	const lookup = await ctx.runQuery(internal.metadata.source, { id });
 	if (!lookup || lookup.status !== 'pending') return;
 	if (lookup.expiresAt <= Date.now()) { await ctx.runMutation(internal.metadata.expire, { id }); return; }
+	// expiresAt is at most 300 s after the request, well inside an action's 600 s limit.
+	const request = (key: string, params: Record<string, string>, ttl: number) => cached(ctx, lookup.expiresAt, key, params, ttl);
 	try {
 		const direct = parseQid(lookup.title), hits = new Set<string>();
 		if (direct) hits.add(direct);
@@ -84,36 +96,38 @@ export const resolve = internalAction({ args: { id: v.id('metadataLookups') }, h
 			const text = lookup.title.replace(/["\\@]/g, ' ').trim();
 			if (!text) throw new Error('Enter a searchable title.');
 			const search = `inlabel:"${text}${lookup.languages.length ? `@${lookup.languages.join(',')}` : ''}"`;
-			const data = await cached(ctx, `labels:${search}`, { action: 'query', list: 'search', srsearch: search, srnamespace: '0', srlimit: '30', srprop: '' }, 86400000);
+			const data = await request(`labels:${search}`, { action: 'query', list: 'search', srsearch: search, srnamespace: '0', srlimit: '30', srprop: '' }, 86400000);
 			for (const hit of data.query.search) if (parseQid(hit.title)) hits.add(hit.title);
 		} else for (const language of lookup.languages) {
-			const data = await cached(ctx, `search:${language}:${lookup.title}`, { action: 'wbsearchentities', search: lookup.title, language, uselang: lookup.languages.at(-1)!, type: 'item', limit: '10' }, 86400000);
+			const data = await request(`search:${language}:${lookup.title}`, { action: 'wbsearchentities', search: lookup.title, language, uselang: lookup.languages.at(-1)!, type: 'item', limit: '10' }, 86400000);
 			for (const hit of data.search) if (parseQid(hit.id)) hits.add(hit.id);
 		}
 		const entities: Record<string, Entity> = {};
-		async function hydrate(wanted: string[]) {
+		// Each pass asks only for what normalizeEntity reads of it (entityProps). Passes run widest first, so an entity
+		// already loaded has everything a later pass would fetch.
+		async function hydrate(wanted: string[], props: string) {
 			const missing = [...new Set(wanted)].filter(q => !entities[q]).sort();
 			// Small batches keep multilingual cache documents below Convex's size limit.
 			for (let start = 0; start < missing.length; start += 10) {
 				const batch = missing.slice(start, start + 10).join('|');
-				const data = await cached(ctx, `entities:${batch}`, { action: 'wbgetentities', ids: batch, props: 'labels|aliases|descriptions|claims' }, 7 * 86400000);
+				const data = await request(`entities:${props}:${batch}`, { action: 'wbgetentities', ids: batch, props }, 7 * 86400000);
 				Object.assign(entities, data.entities);
 			}
 		}
-		await hydrate([...hits]);
+		await hydrate([...hits], entityProps.work);
 		// Resolve related labels and original-language codes, then the type ancestry only.
-		await hydrate([...hits].flatMap(q => relatedIds(entities[q])).slice(0, 100));
+		await hydrate([...hits].flatMap(q => relatedIds(entities[q])).slice(0, 100), entityProps.related);
 		let layer = [...hits].flatMap(q => ids(entities[q], 'P31'));
 		const seen = new Set<string>();
 		for (let depth = 0; depth < 6 && seen.size < 100; depth++) {
 			layer = [...new Set(layer)].filter(q => !seen.has(q)).slice(0, 100 - seen.size);
 			if (!layer.length) break;
-			await hydrate(layer); layer.forEach(q => seen.add(q)); layer = layer.flatMap(q => ids(entities[q], 'P279'));
+			await hydrate(layer, entityProps.ancestry); layer.forEach(q => seen.add(q)); layer = layer.flatMap(q => ids(entities[q], 'P279'));
 		}
 		const candidates: WorkMetadata[] = [...hits].flatMap(q => { const data = normalizeEntity(q, entities, Date.now()); return data ? [data] : []; });
 		await ctx.runMutation(internal.metadata.complete, { id, candidates });
 	} catch (error) {
-		if (error instanceof Pending) await ctx.scheduler.runAfter(1500, internal.metadata.resolve, { id });
+		if (error instanceof Expired) await ctx.runMutation(internal.metadata.expire, { id });
 		else await ctx.runMutation(internal.metadata.complete, { id, error: error instanceof Error ? error.message : 'Metadata lookup failed.' });
 	}
 } });

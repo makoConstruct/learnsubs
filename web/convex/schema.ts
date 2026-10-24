@@ -69,10 +69,17 @@ export default defineSchema({
 	libraryFacets: defineTable({ facet: v.union(v.literal('kind'), v.literal('lang'), v.literal('genre')), value: v.string(), count: v.number(),
 		genre: v.optional(named) }).index('by_facet', ['facet', 'value']),
 	metadataEntities: defineTable({ qid: v.string(), data: metadataValue }).index('by_qid', ['qid']),
+	// One cached Wikidata request (metadataBroker.ts). Kept small: queue and status checks read whole rows, so the
+	// response lives in metadataPayloads (`payloadId`, set once done) and is read only by the lookup that needs it.
+	// `data` is where responses were kept before 2026-10-24: never written or read now. Drop it once the hourly sweep
+	// has deleted those rows (all expire within 8 days); until then it lets the schema validate them.
 	metadataRequests: defineTable({ key: v.string(), params: v.record(v.string(), v.string()), ttl: v.number(),
 		status: v.union(v.literal('pending'), v.literal('running'), v.literal('done'), v.literal('failed')),
-		attempts: v.number(), expiresAt: v.number(), data: v.optional(v.any()), error: v.optional(v.string())
+		attempts: v.number(), expiresAt: v.number(), payloadId: v.optional(v.id('metadataPayloads')), error: v.optional(v.string()),
+		data: v.optional(v.any())
 	}).index('by_key', ['key']).index('by_status', ['status']).index('by_expiry', ['expiresAt']),
+	// A done request's (compacted) Wikidata response, deleted with its request.
+	metadataPayloads: defineTable({ data: v.any() }),
 	metadataBroker: defineTable({ nextAt: v.number(), leaseUntil: v.number(), token: v.number(), active: v.optional(v.id('metadataRequests')) }),
 	metadataLookups: defineTable({ key: v.string(), title: v.string(), languages: v.array(v.string()), searchMode: v.optional(v.literal('labels')),
 		status: v.union(v.literal('pending'), v.literal('done'), v.literal('failed')),

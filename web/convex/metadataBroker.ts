@@ -15,17 +15,26 @@ function providerError(code: string | number): string {
 
 export const enqueue = internalMutation({ args: { key: v.string(), params: v.record(v.string(), v.string()), ttl: v.number() }, handler: async (ctx, a) => {
 	const old = await ctx.db.query('metadataRequests').withIndex('by_key', q => q.eq('key', a.key)).unique();
-	if (old && (old.status === 'pending' || old.status === 'running' || old.expiresAt > Date.now())) return old._id;
+	// A done row without a payload predates metadataPayloads: refresh it like an expired one.
+	if (old && (old.status === 'pending' || old.status === 'running' || old.expiresAt > Date.now() && (old.status === 'failed' || old.payloadId))) return old._id;
 	const pending = await ctx.db.query('metadataRequests').withIndex('by_status', q => q.eq('status', 'pending')).take(25);
 	const running = await ctx.db.query('metadataRequests').withIndex('by_status', q => q.eq('status', 'running')).take(1);
 	if (pending.length + running.length >= 25) return null;
 	const fields = { ...a, status: 'pending' as const, attempts: 0, expiresAt: Date.now() + 300_000 };
 	const id = old?._id ?? await ctx.db.insert('metadataRequests', fields);
-	if (old) await ctx.db.patch(id, { ...fields, data: undefined, error: undefined });
+	if (old?.payloadId) await ctx.db.delete(old.payloadId);
+	if (old) await ctx.db.patch(id, { ...fields, payloadId: undefined, data: undefined, error: undefined });
 	await ctx.scheduler.runAfter(0, internal.metadataBroker.pump, {});
 	return id;
 } });
-export const read = internalQuery({ args: { id: v.id('metadataRequests') }, handler: (ctx, a) => ctx.db.get(a.id) });
+/** A request's status, and its response once done: the payload is read only then, so a waiting caller reads it once. */
+export const poll = internalQuery({ args: { id: v.id('metadataRequests') }, handler: async (ctx, a) => {
+	const request = await ctx.db.get(a.id);
+	if (!request) return null;
+	const status = { status: request.status, attempts: request.attempts, ...(request.error ? { error: request.error } : {}) };
+	const payload = request.status === 'done' && request.payloadId ? await ctx.db.get(request.payloadId) : null;
+	return { ...status, ...(payload ? { data: payload.data } : {}) };
+} });
 export const claim = internalMutation({ args: {}, handler: async (ctx): Promise<{ request: Doc<'metadataRequests'>; token: number } | null> => {
 	const now = Date.now();
 	let state = await ctx.db.query('metadataBroker').unique();
@@ -52,8 +61,9 @@ export const finish = internalMutation({ args: { id: v.id('metadataRequests'), t
 	const nextAt = Math.max(state.nextAt, now + (a.retryMs ?? 0));
 	const hits = a.data?.query?.search ?? a.data?.search;
 	const empty = Array.isArray(hits) && !hits.length;
-	await ctx.db.patch(request._id, { status: a.error ? retry ? 'pending' : 'failed' : 'done',
-		...(a.error ? { error: a.error, data: undefined } : { data: a.data, error: undefined }),
+	if (request.payloadId) await ctx.db.delete(request.payloadId);
+	const payloadId = a.error ? undefined : await ctx.db.insert('metadataPayloads', { data: a.data ?? null });
+	await ctx.db.patch(request._id, { status: a.error ? retry ? 'pending' : 'failed' : 'done', payloadId, error: a.error,
 		expiresAt: now + (a.error ? 15000 : empty ? 900000 : request.ttl) });
 	await ctx.db.patch(state._id, { active: undefined, leaseUntil: 0, nextAt });
 	await ctx.scheduler.runAt(nextAt, internal.metadataBroker.pump, {});
@@ -81,19 +91,22 @@ export const pump = internalAction({ args: {}, handler: async (ctx) => {
 		}
 		const valid = request.params.action === 'query' ? Array.isArray(data.query?.search) : request.params.action === 'wbsearchentities' ? Array.isArray(data.search) : data.entities && typeof data.entities === 'object';
 		if (!valid) throw new Error('Malformed Wikidata response');
-		if (data.entities) data.entities = compactEntities(data.entities);
+		if (data.entities) data.entities = compactEntities(data.entities, request.params.props);
 		await ctx.runMutation(internal.metadataBroker.finish, { id: request._id, token, data });
 	} catch {
 		await ctx.runMutation(internal.metadataBroker.finish, { id: request._id, token, error: 'Wikidata could not be reached. Try again.', retryMs: retryDelay(null, request.attempts) });
 	}
 } });
 
-/** Deletes rows a day past expiry, 100 per table per transaction, rescheduling itself until none are left. */
+/** Deletes rows a day past expiry (a request with its payload), 100 per table per transaction, rescheduling itself until none are left. */
 export const sweep = internalMutation({ args: {}, handler: async (ctx) => {
 	let more = false;
 	for (const table of ['metadataRequests', 'metadataLookups'] as const) {
 		const rows = await ctx.db.query(table).withIndex('by_expiry', q => q.lt('expiresAt', Date.now() - 86400000)).take(100);
-		for (const row of rows) await ctx.db.delete(row._id);
+		for (const row of rows) {
+			if ('payloadId' in row && row.payloadId) await ctx.db.delete(row.payloadId);
+			await ctx.db.delete(row._id);
+		}
 		more ||= rows.length === 100;
 	}
 	if (more) await ctx.scheduler.runAfter(0, internal.metadataBroker.sweep, {});

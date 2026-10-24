@@ -2,9 +2,43 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { convexTest } from 'convex-test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
+import type { Id } from './_generated/dataModel';
 const modules = { './_generated/server.js': () => import('./_generated/server'), './metadata.ts': () => import('./metadata'), './metadataBroker.ts': () => import('./metadataBroker') };
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+type Test = ReturnType<typeof convexTest>;
+/** Advances fake time in resolve's poll steps until the lookup leaves pending. resolve sleeps on these timers while it
+ * waits, so awaiting in-progress functions without advancing them would never return. */
+async function settle(t: Test, id: Id<'metadataLookups'>, steps = 200) {
+	for (let i = 0; i < steps; i++) {
+		await vi.advanceTimersByTimeAsync(500);
+		const result = await t.query(api.metadata.result, { id });
+		if (result && result.status !== 'pending') { await t.finishInProgressScheduledFunctions(); return result; }
+	}
+	throw new Error('The lookup did not settle');
+}
+/** Counts the documents functions read, per table, by wrapping convex-test's syscalls (its ids end in the table name). */
+function countReads() {
+	const real = (globalThis as unknown as { Convex: Record<string, (op: string, args: string) => Promise<string>> }).Convex;
+	const reads: Record<string, number> = {}, bytes: Record<string, number> = {};
+	const note = (doc: { _id?: string } | null, size: number) => {
+		const table = /[A-Za-z_]+$/.exec(doc?._id ?? '')?.[0];
+		if (table) { reads[table] = (reads[table] ?? 0) + 1; bytes[table] = (bytes[table] ?? 0) + size; }
+	};
+	vi.stubGlobal('Convex', {
+		get syscall() { return real.syscall; }, get jsSyscall() { return real.jsSyscall; },
+		get asyncSyscall() {
+			const call = real.asyncSyscall;
+			return async (op: string, args: string) => {
+				const result = await call(op, args);
+				if (op === '1.0/get') note(JSON.parse(result), result.length);
+				if (op === '1.0/queryStreamNext') { const { value } = JSON.parse(result); note(value, JSON.stringify(value ?? null).length); }
+				return result;
+			};
+		}
+	});
+	return { reads, bytes };
+}
 
 it('coalesces requests, serializes upstream work and reuses successful caches', async () => {
 	const t = convexTest(schema, modules);
@@ -20,21 +54,21 @@ it('coalesces requests, serializes upstream work and reuses successful caches', 
 	vi.setSystemTime(Date.now() + 1001);
 	expect((await t.mutation(internal.metadataBroker.claim, {}))?.request._id).toBe(two);
 	expect(await t.mutation(internal.metadataBroker.enqueue, args)).toBe(one);
-	expect((await t.query(internal.metadataBroker.read, { id: one! }))?.data).toEqual({ search: [{ id: 'Q1' }] });
+	expect((await t.query(internal.metadataBroker.poll, { id: one! }))?.data).toEqual({ search: [{ id: 'Q1' }] });
 });
 it('shares Retry-After cooldown and never caches errors as empty searches', async () => {
 	const t = convexTest(schema, modules);
 	const id = await t.mutation(internal.metadataBroker.enqueue, { key: 'test', params: { action: 'wbsearchentities' }, ttl: 10000 });
 	const first = await t.mutation(internal.metadataBroker.claim, {});
 	await t.mutation(internal.metadataBroker.finish, { id: id!, token: first!.token, error: 'Rate limited', retryMs: 60000 });
-	expect((await t.query(internal.metadataBroker.read, { id: id! }))?.status).toBe('pending');
+	expect((await t.query(internal.metadataBroker.poll, { id: id! }))?.status).toBe('pending');
 	vi.setSystemTime(Date.now() + 59000);
 	expect(await t.mutation(internal.metadataBroker.claim, {})).toBeNull();
 	vi.setSystemTime(Date.now() + 1001);
 	const next = await t.mutation(internal.metadataBroker.claim, {});
 	expect(next?.request._id).toBe(id);
 	await t.mutation(internal.metadataBroker.finish, { id: id!, token: next!.token, error: 'Forbidden' });
-	expect(await t.query(internal.metadataBroker.read, { id: id! })).toMatchObject({ status: 'failed', error: 'Forbidden' });
+	expect(await t.query(internal.metadataBroker.poll, { id: id! })).toMatchObject({ status: 'failed', error: 'Forbidden' });
 });
 it('bounds pending work and recovers a lost worker without accepting its late result', async () => {
 	const t = convexTest(schema, modules);
@@ -45,7 +79,7 @@ it('bounds pending work and recovers a lost worker without accepting its late re
 	const next = await t.mutation(internal.metadataBroker.claim, {});
 	expect(next).not.toBeNull();
 	await t.mutation(internal.metadataBroker.finish, { id: first!.request._id, token: first!.token, data: { stale: true } });
-	expect((await t.query(internal.metadataBroker.read, { id: first!.request._id }))?.data).toBeUndefined();
+	expect((await t.query(internal.metadataBroker.poll, { id: first!.request._id }))?.data).toBeUndefined();
 });
 it('rejects invalid lookup languages and exposes queued state without creating works', async () => {
 	const t = convexTest(schema, modules);
@@ -83,7 +117,7 @@ it('runs search and entity hydration through the broker and publishes only scree
 		return new Response(JSON.stringify({ entities }));
 	});
 	const id = await t.mutation(api.metadata.request, { title: 'Film', language: 'en', locale: 'en' });
-	for (let i = 0; i < 15; i++) { await vi.advanceTimersByTimeAsync(1500); await t.finishInProgressScheduledFunctions(); if ((await t.query(api.metadata.result, { id }))?.status === 'done') break; }
+	await settle(t, id);
 	expect(await t.query(api.metadata.result, { id })).toMatchObject({ status: 'done', candidates: [{ qid: 'Q1', kind: 'movie' }] });
 	expect((await t.query(api.metadata.result, { id }))?.candidates).toHaveLength(1);
 	expect(requested).toEqual(['query', 'wbgetentities', 'wbgetentities']);
@@ -98,14 +132,14 @@ it('stops after two retries and expires empty successes sooner than positive sea
 		await t.mutation(internal.metadataBroker.finish, { id: id!, token: claimed!.token, error: 'Temporary error', retryMs: 1000 });
 		vi.setSystemTime(Date.now() + 1001);
 	}
-	expect(await t.query(internal.metadataBroker.read, { id: id! })).toMatchObject({ status: 'failed', attempts: 3 });
+	expect(await t.query(internal.metadataBroker.poll, { id: id! })).toMatchObject({ status: 'failed', attempts: 3 });
 	expect(await t.mutation(internal.metadataBroker.claim, {})).toBeNull();
 	const empty = await t.mutation(internal.metadataBroker.enqueue, { key: 'empty', params: {}, ttl: 86400000 });
 	const claimed = await t.mutation(internal.metadataBroker.claim, {});
 	await t.mutation(internal.metadataBroker.finish, { id: empty!, token: claimed!.token, data: { search: [] } });
 	vi.setSystemTime(Date.now() + 900001);
 	await t.mutation(internal.metadataBroker.enqueue, { key: 'empty', params: {}, ttl: 86400000 });
-	expect((await t.query(internal.metadataBroker.read, { id: empty! }))?.status).toBe('pending');
+	expect((await t.query(internal.metadataBroker.poll, { id: empty! }))?.status).toBe('pending');
 });
 it('refreshes pre-romanization lookup snapshots instead of reusing the old normalization', async () => {
  const t = convexTest(schema, modules);
@@ -124,7 +158,7 @@ it('searches title labels across languages by default and applies only an explic
  });
  for (const language of [undefined, 'ja']) {
   const id = await t.mutation(api.metadata.request, { title: 'apothecary diaries', ...(language ? { language } : {}), locale: 'en' });
-  for (let i = 0; i < 10; i++) { await vi.advanceTimersByTimeAsync(1500); await t.finishInProgressScheduledFunctions(); if ((await t.query(api.metadata.result, { id }))?.status === 'done') break; }
+  await settle(t, id);
   expect(await t.query(api.metadata.result, { id })).toMatchObject({ status: 'done', candidates: [] });
  }
  expect(queries.map(p => p.get('srsearch'))).toEqual(['inlabel:"apothecary diaries"', 'inlabel:"apothecary diaries@ja"']);
@@ -144,10 +178,7 @@ it.each([
   return new Response(JSON.stringify({error:{code}}), {status, headers:{'Retry-After':'10'}});
  });
  const id = await t.mutation(api.metadata.request, {title:'Apothecary',locale:'en'});
- for (let i=0; i<30; i++) {
-  await vi.advanceTimersByTimeAsync(1500); await t.finishInProgressScheduledFunctions();
-  if ((await t.query(api.metadata.result, {id}))?.status==='failed') break;
- }
+ await settle(t, id);
  expect(await t.query(api.metadata.result, {id})).toMatchObject({status:'failed',error:message,candidates:[]});
  expect(calls).toHaveLength(attempts);
  for(let i=1;i<calls.length;i++) expect(calls[i]-calls[i-1]).toBeGreaterThanOrEqual(10000);
@@ -167,4 +198,110 @@ it('sweeps every expired row, a bounded batch per transaction', async () => {
 	await t.finishAllScheduledFunctions(vi.runAllTimers);
 	expect(await t.run(ctx => ctx.db.query('metadataRequests').collect())).toEqual([]);
 	expect((await t.run(ctx => ctx.db.query('metadataLookups').collect())).map(l => l.key)).toEqual(['fresh']);
+});
+
+it('resolves a many-request lookup in one run, reading each response once and asking each pass only for what it uses', async () => {
+	const t = convexTest(schema, modules), { reads } = countReads();
+	const claim = (id: string) => ({ rank: 'normal', mainsnak: { snaktype: 'value', datavalue: { value: { id } } }, references: [{ big: 'x'.repeat(100) }] });
+	const text = (value: string) => ({ en: { language: 'en', value }, ja: { language: 'ja', value: `${value}（日本語）` } });
+	const films = Array.from({ length: 12 }, (_, i) => `Q${i + 1}`);
+	// A small Wikidata: films of genres Q101-Q112, typed film (Q11424) < Q900 < Q901. It honours props, like the real API.
+	const claims: Record<string, Record<string, unknown[]>> = {
+		...Object.fromEntries(films.map((q, i) => [q, { P31: [claim('Q11424')], P136: [claim(`Q${101 + i}`)], P18: [claim('Q0')] }])),
+		...Object.fromEntries(films.map((_, i) => [`Q${101 + i}`, { P31: [claim('Q483394')], P910: [claim('Q0')] }])),
+		Q11424: { P31: [claim('Q0')], P279: [claim('Q900')], P910: [claim('Q0')] }, Q900: { P31: [claim('Q0')], P279: [claim('Q901')] }, Q901: { P31: [claim('Q0')] }
+	};
+	const upstream: URLSearchParams[] = [];
+	vi.stubGlobal('fetch', async (url: string) => {
+		const params = new URL(url).searchParams; upstream.push(params);
+		if (params.get('action') === 'query') return new Response(JSON.stringify({ query: { search: films.map(title => ({ title })) } }));
+		const props = params.get('props')!.split('|');
+		return new Response(JSON.stringify({ entities: Object.fromEntries(params.get('ids')!.split('|').map(id => [id, { id, type: 'item',
+			...(props.includes('labels') ? { labels: text(id) } : {}), ...(props.includes('aliases') ? { aliases: { fr: [{ language: 'fr', value: `${id} alias` }] } } : {}),
+			...(props.includes('descriptions') ? { descriptions: text('description') } : {}), ...(props.includes('claims') ? { claims: claims[id] ?? {} } : {}) }])) }));
+	});
+	const id = await t.mutation(api.metadata.request, { title: 'Film', locale: 'en' });
+	const result = await settle(t, id);
+	const payloadReads = reads.metadataPayloads;
+	expect(result).toMatchObject({ status: 'done' });
+	expect(result.candidates).toHaveLength(12);
+	expect(result.candidates.find(c => c.qid === 'Q1')).toMatchObject({ kind: 'movie', aliases: [{ language: 'fr', text: 'Q1 alias' }],
+		titles: [{ language: 'en', text: 'Q1' }, { language: 'ja', text: 'Q1（日本語）' }], genres: [{ id: 'Q101', labels: [{ language: 'en', text: 'Q101' }, { language: 'ja', text: 'Q101（日本語）' }] }] });
+	// 1 search, 2 batches of films, 2 of related entities (Q11424 and 12 genres), then Q900 and Q901 up the ancestry.
+	expect(upstream.map(p => p.get('props') ?? p.get('action'))).toEqual(['query', 'labels|aliases|descriptions|claims', 'labels|aliases|descriptions|claims', 'labels|claims', 'labels|claims', 'claims', 'claims']);
+	expect(upstream.slice(5).map(p => p.get('ids'))).toEqual(['Q900', 'Q901']);
+	const requests = await t.run(ctx => ctx.db.query('metadataRequests').collect());
+	expect(requests).toHaveLength(7);
+	expect(payloadReads).toBe(7);
+	// No restart loop: resolve was scheduled once and ran to the end.
+	const scheduled = await t.run(ctx => ctx.db.system.query('_scheduled_functions').collect());
+	expect(scheduled.filter(f => f.name.includes('resolve'))).toHaveLength(1);
+	// Each payload keeps only what its pass reads.
+	const payloads = await t.run(async ctx => Promise.all(requests.map(async r => ({ props: r.params.props, data: (await ctx.db.get(r.payloadId!))!.data }))));
+	const entities = (props: string) => payloads.filter(p => p.props === props).flatMap(p => Object.values(p.data.entities as Record<string, { labels?: unknown; aliases?: unknown; descriptions?: unknown; claims: Record<string, { qualifiers?: unknown; references?: unknown }[]> }>));
+	expect(entities('claims').map(e => [e.labels, Object.keys(e.claims)])).toEqual([[undefined, ['P279']], [undefined, []]]);
+	for (const e of entities('labels|claims')) { expect(e.labels).toBeDefined(); expect(e.aliases ?? e.descriptions).toBeUndefined(); expect(Object.keys(e.claims).every(p => ['P279', 'P218', 'P220'].includes(p))).toBe(true); }
+	for (const e of entities('labels|aliases|descriptions|claims')) { expect(e).toMatchObject({ aliases: expect.any(Object), descriptions: { ja: expect.any(Object) } }); expect(Object.keys(e.claims).sort()).toEqual(['P136', 'P31']); }
+	expect(requests.every(r => r.data === undefined)).toBe(true);
+});
+it('never reads a payload to check, claim, coalesce or sweep requests', async () => {
+	const t = convexTest(schema, modules), { reads } = countReads();
+	const args = { key: 'search:en:film', params: { action: 'wbsearchentities' }, ttl: 86400000 };
+	const id = (await t.mutation(internal.metadataBroker.enqueue, args))!;
+	const claimed = await t.mutation(internal.metadataBroker.claim, {});
+	expect(await t.query(internal.metadataBroker.poll, { id })).toEqual({ status: 'running', attempts: 1 });
+	await t.mutation(internal.metadataBroker.finish, { id, token: claimed!.token, data: { search: [{ id: 'Q1' }] } });
+	await t.mutation(internal.metadataBroker.enqueue, { ...args, key: 'other' });
+	expect(await t.mutation(internal.metadataBroker.enqueue, args)).toBe(id);
+	vi.setSystemTime(Date.now() + 1001);
+	await t.mutation(internal.metadataBroker.claim, {});
+	await t.mutation(internal.metadataBroker.sweep, {});
+	expect(reads.metadataPayloads).toBeUndefined();
+	expect(await t.query(internal.metadataBroker.poll, { id })).toEqual({ status: 'done', attempts: 1, data: { search: [{ id: 'Q1' }] } });
+	expect(reads.metadataPayloads).toBe(1);
+});
+it('deletes a payload with its request, when swept or refreshed, and refreshes rows that kept their response inline', async () => {
+	const t = convexTest(schema, modules), now = Date.now();
+	const [swept, kept, stale, legacy] = await t.run(async ctx => {
+		const row = async (key: string, expiresAt: number) => ctx.db.insert('metadataRequests', { key, params: {}, ttl: 1000, status: 'done', attempts: 1, expiresAt, payloadId: await ctx.db.insert('metadataPayloads', { data: { key } }) });
+		return [await row('swept', now - 2 * 86400000), await row('kept', now + 1000), await row('stale', now - 1),
+			await ctx.db.insert('metadataRequests', { key: 'legacy', params: {}, ttl: 1000, status: 'done', attempts: 1, expiresAt: now + 86400000, data: { search: [] } })];
+	});
+	await t.mutation(internal.metadataBroker.sweep, {});
+	const payloads = async () => (await t.run(ctx => ctx.db.query('metadataPayloads').collect())).map(p => p.data.key).sort();
+	expect(await t.run(ctx => ctx.db.get(swept))).toBeNull();
+	expect(await payloads()).toEqual(['kept', 'stale']);
+	expect(await t.mutation(internal.metadataBroker.enqueue, { key: 'stale', params: {}, ttl: 1000 })).toBe(stale);
+	expect(await payloads()).toEqual(['kept']);
+	expect(await t.run(ctx => ctx.db.get(stale))).toMatchObject({ status: 'pending' });
+	expect(await t.run(ctx => ctx.db.get(stale))).not.toHaveProperty('payloadId');
+	expect(await t.mutation(internal.metadataBroker.enqueue, { key: 'legacy', params: {}, ttl: 1000 })).toBe(legacy);
+	expect(await t.run(ctx => ctx.db.get(legacy))).toMatchObject({ status: 'pending' });
+	expect(await t.run(ctx => ctx.db.get(legacy))).not.toHaveProperty('data');
+	expect(await t.mutation(internal.metadataBroker.enqueue, { key: 'kept', params: {}, ttl: 1000 })).toBe(kept);
+	expect(await payloads()).toEqual(['kept']);
+});
+it('fails a lookup as busy when the queue is full, without calling Wikidata', async () => {
+	const t = convexTest(schema, modules), fetch = vi.fn();
+	vi.stubGlobal('fetch', fetch);
+	await t.run(async ctx => { for (let i = 0; i < 25; i++) await ctx.db.insert('metadataRequests', { key: `q${i}`, params: {}, ttl: 1000, status: 'pending', attempts: 0, expiresAt: Date.now() + 300000 }); });
+	const id = await t.mutation(api.metadata.request, { title: 'Film', locale: 'en' });
+	expect(await settle(t, id)).toMatchObject({ status: 'failed', error: 'Metadata lookup is busy. Retry shortly or create unverified.' });
+	expect(fetch).not.toHaveBeenCalled();
+});
+it('times a lookup out at its expiry while its request waits, and expire still covers a lookup whose action never ran', async () => {
+	const t = convexTest(schema, modules), start = Date.now(), fetch = vi.fn();
+	vi.stubGlobal('fetch', fetch);
+	// The broker is cooling down past the lookup's expiry, so its request stays queued.
+	await t.run(ctx => ctx.db.insert('metadataBroker', { nextAt: start + 3600000, leaseUntil: 0, token: 0 }));
+	const id = await t.mutation(api.metadata.request, { title: 'Film', locale: 'en' });
+	expect(await settle(t, id, 700)).toMatchObject({ status: 'failed', error: 'Lookup timed out. Retry or create unverified.' });
+	expect(Date.now() - start).toBeLessThan(301000);
+	expect(fetch).not.toHaveBeenCalled();
+	const orphan = await t.run(async ctx => {
+		const orphan = await ctx.db.insert('metadataLookups', { key: 'orphan', title: 'Orphan', languages: [], searchMode: 'labels', status: 'pending', candidates: [], expiresAt: Date.now() + 300000 });
+		await ctx.scheduler.runAfter(301000, internal.metadata.expire, { id: orphan });
+		return orphan;
+	});
+	expect(await settle(t, orphan, 700)).toMatchObject({ status: 'failed', error: 'Lookup timed out. Retry or create unverified.' });
 });
