@@ -329,14 +329,25 @@ describe('the fit', () => {
 		expect(page.nextCursor).toBeNull();
 		expect(page.rows.map((r) => r.jobId)).toEqual([bare, second, first]);
 		expect(page.rows[1]).toMatchObject({ jobId: second, minutes: 12, lang: 'ja', generated: ['src'], srcCues: 102, words: 1002, costs: { transcribe: 12_500, align: 500_000 } });
+		expect(page.rows[1]).toMatchObject({ hasTrSubs: false, createdAt: expect.any(Number) });
 		expect(page.rows[0]).toMatchObject({ jobId: bare, costs: {} });
 		expect(page.rows[0].srcCues).toBeUndefined();
 	});
-	it('calibrationRows pages 200 jobs at a time', async () => {
+	it('calibrationRows uses a job\'s own costs instead of its spend rows', async () => {
 		const t = convexTest(schema, modules);
-		await t.run(async (ctx) => { for (let i = 0; i < 201; i++) await ctx.db.insert('jobs', { fp: `p${i}`, size: 1, fileName: 'f.mkv', lang: 'ja', title: `P${i}`, minutes: i, status: 'done', stages: [], inputs: [] }); });
+		const id = await t.run(async (ctx) => {
+			const jobId = await ctx.db.insert('jobs', { fp: 'k', size: 1, fileName: 'f.mkv', lang: 'ja', title: 'K', minutes: 5, status: 'done', stages: [], inputs: [], trLanguage: 'en', startedAt: 7, costs: { align: 123, gloss: 45 } });
+			await ctx.db.insert('spend', { jobId, kind: 'align', usd: 9, generated: false });
+			return jobId;
+		});
+		const page = await t.query(internal.economy.calibrationRows, {});
+		expect(page.rows.find((r) => r.jobId === id)).toMatchObject({ costs: { align: 123, gloss: 45 }, hasTrSubs: true, startedAt: 7 });
+	});
+	it('calibrationRows pages 50 jobs at a time', async () => {
+		const t = convexTest(schema, modules);
+		await t.run(async (ctx) => { for (let i = 0; i < 51; i++) await ctx.db.insert('jobs', { fp: `p${i}`, size: 1, fileName: 'f.mkv', lang: 'ja', title: `P${i}`, minutes: i, status: 'done', stages: [], inputs: [] }); });
 		const one = await t.query(internal.economy.calibrationRows, {});
-		expect(one.rows).toHaveLength(200);
+		expect(one.rows).toHaveLength(50);
 		expect(one.nextCursor).toEqual(expect.any(String));
 		const two = await t.query(internal.economy.calibrationRows, { cursor: one.nextCursor! });
 		expect(two.rows.map((r) => r.minutes)).toEqual([0]);

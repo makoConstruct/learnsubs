@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calibrate, inferQ, literal, otherSpend, type CalRow } from './calibrate';
+import { calibrate, charsPerWord, inferQ, literal, otherSpend, WHISPER_UNTIL, type CalRow } from './calibrate';
 import { DEFAULT_ESTIMATOR, fit, predict, type Q } from '../convex/estimator';
 
 const base = { jobId: 'j', minutes: 10, lang: 'ru', words: 1000, srcCues: 100, costs: {} } satisfies CalRow;
@@ -8,6 +8,22 @@ describe('inferQ', () => {
 	it('a transcribed job: transcriber, no mms, guessed chars, gloss from format 2', () => {
 		const q = inferQ({ ...base, generated: ['src'], formatVersion: 2 })!;
 		expect(q).toMatchObject({ minutes: 10, transcriber: 'microsoft/mai-transcribe-2', srcChars: 1000 * 6 + 100 * 40, srcGuessed: true, mms: false, aids: true, translations: 1 });
+	});
+	it('jobs transcribed before the Whisper cutoff get the whisper transcriber, later ones the language\'s', () => {
+		const t = { ...base, generated: ['src'], formatVersion: 2 };
+		expect(inferQ({ ...t, createdAt: WHISPER_UNTIL - 1 })!.transcriber).toBe('whisper');
+		expect(inferQ({ ...t, createdAt: WHISPER_UNTIL - 1, startedAt: WHISPER_UNTIL + 1 })!.transcriber).toBe('microsoft/mai-transcribe-2');
+		expect(inferQ({ ...t, createdAt: WHISPER_UNTIL })!.transcriber).toBe('microsoft/mai-transcribe-2');
+		expect(inferQ({ ...t, createdAt: WHISPER_UNTIL - 1, baseEntry: 'e' })!.transcriber).toBeUndefined();
+	});
+	it('chars per word: fitted per language from counted rows, else 6; v1 jobs without translation subtitles have a gloss', () => {
+		const own: Q = { minutes: 3, srcChars: 2000 + 100 * 40, srcGuessed: false, trChars: 0, mms: true, aids: false, translations: 1 };
+		const cpw = charsPerWord([{ ...base, lang: 'ja', q: own, words: 1000, srcCues: 100 }, { ...base, lang: 'ja', q: { ...own, srcGuessed: true }, words: 1, srcCues: 0 }]);
+		expect(cpw).toEqual({ ja: 2 });
+		expect(inferQ({ ...base, lang: 'ja', formatVersion: 1 }, cpw)!.srcChars).toBe(1000 * 2 + 100 * 40);
+		expect(inferQ({ ...base, lang: 'ru' }, cpw)!.srcChars).toBe(1000 * 6 + 100 * 40);
+		expect(inferQ({ ...base, formatVersion: 1 })!.translations).toBe(1);
+		expect(inferQ({ ...base, formatVersion: 1, hasTrSubs: true })!.translations).toBe(0);
 	});
 	it('a job with supplied subtitles and a translation: mms, no transcriber, two translations with gloss', () => {
 		const q = inferQ({ ...base, lang: 'es', trLanguage: 'en', generateGloss: true })!;
@@ -60,8 +76,21 @@ describe('literal', () => {
 		const text = literal(e);
 		expect(text).toMatch(/^export const DEFAULT_ESTIMATOR: Estimator = \{/);
 		const back = new Function(`return ${text.replace(/^export const DEFAULT_ESTIMATOR: Estimator = /, '').replace(/;\s*$/, '')}`)();
-		expect(back.n).toBe(30);
+		expect(back.n).toBe(0);
+		expect(back.fittedAt).toBe(0);
 		expect(back.rates.align).toBeCloseTo(900, 1);
 		expect(back.low).toBeCloseTo(e.low, 2);
+	});
+});
+
+describe('literal and whisper', () => {
+	it('fits a separate whisper rate but leaves it out of the pasteable literal', () => {
+		const rows: CalRow[] = Array.from({ length: 30 }, (_, i) => ({ ...base, jobId: String(i), createdAt: i < 15 ? WHISPER_UNTIL - 1e6 : WHISPER_UNTIL + 1e6, words: 1000 + 10 * i, srcCues: 100,
+			minutes: 5 + i, generated: ['src'], formatVersion: 2, costs: { transcribe: (5 + i) * (i < 15 ? 100 : 1500) } }));
+		const r = calibrate(rows);
+		expect(r.estimator!.rates['transcribe:whisper']).toBeCloseTo(100, 3);
+		expect(r.estimator!.rates['transcribe:microsoft/mai-transcribe-2']).toBeCloseTo(1500, 3);
+		expect(literal(r.estimator!)).not.toContain('whisper');
+		expect(literal(r.estimator!)).toContain('mai-transcribe-2');
 	});
 });

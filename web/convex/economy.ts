@@ -201,19 +201,23 @@ export const consoleEconomy = internalQuery({
 	}
 });
 
-/** Done jobs for `npm run admin:calibrate`, newest first, 200 a page: what each cost by spend kind (µUSD), with the counts
- * from its entry that the estimator is fitted on. */
+/** Done jobs for `npm run admin:calibrate`, newest first, 50 a page: what each cost by spend kind (µUSD; the job's own `costs` when it
+ * has them, else summed from its spend rows), with the counts from its entry that the estimator is fitted on.
+ * hasTrSubs is best effort: `inputs` is cleared when a job ends, so it is whether a translation language was recorded. */
 export const calibrationRows = internalQuery({
 	args: { cursor: v.optional(v.string()) },
 	handler: async (ctx, { cursor }) => {
-		const page = await ctx.db.query('jobs').withIndex('by_status', (q) => q.eq('status', 'done')).order('desc').paginate({ numItems: 200, cursor: cursor ?? null });
+		const page = await ctx.db.query('jobs').withIndex('by_status', (q) => q.eq('status', 'done')).order('desc').paginate({ numItems: 50, cursor: cursor ?? null });
 		const rows = await Promise.all(page.page.map(async (j) => {
 			const entry = j.entryId ? await ctx.db.get(j.entryId) : null;
-			const dollars: Record<string, number> = {};
-			for (const r of await ctx.db.query('spend').withIndex('by_job', (q) => q.eq('jobId', j._id)).collect()) dollars[r.kind] = (dollars[r.kind] ?? 0) + r.usd;
-			const costs = Object.fromEntries(Object.entries(dollars).map(([k, d]) => [k, Math.round(d * 1e6)]));
+			let costs: Record<string, number> | undefined = j.costs;
+			if (!costs) {
+				const dollars: Record<string, number> = {};
+				for (const r of await ctx.db.query('spend').withIndex('by_job', (q) => q.eq('jobId', j._id)).collect()) dollars[r.kind] = (dollars[r.kind] ?? 0) + r.usd;
+				costs = Object.fromEntries(Object.entries(dollars).map(([k, d]) => [k, Math.round(d * 1e6)]));
+			}
 			return { jobId: j._id, minutes: j.minutes, lang: j.lang, generated: j.generated, trLanguage: j.trLanguage, generateGloss: j.generateGloss,
-				baseEntry: j.baseEntry, formatVersion: j.formatVersion, q: j.q, srcCues: entry?.srcCues, words: entry?.words, costs };
+				baseEntry: j.baseEntry, formatVersion: j.formatVersion, hasTrSubs: j.trLanguage !== undefined, createdAt: j._creationTime, startedAt: j.startedAt, q: j.q, srcCues: entry?.srcCues, words: entry?.words, costs };
 		}));
 		return { rows, nextCursor: page.isDone ? null : page.continueCursor };
 	}
