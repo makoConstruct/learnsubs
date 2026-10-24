@@ -68,10 +68,15 @@ export const set = mutation({
 		lockAll: v.optional(v.boolean()),
 		lockTranscribe: v.optional(v.boolean()),
 		notifyOnUse: v.optional(v.boolean()),
-		spendCapUsd: v.optional(v.union(v.number(), v.null())) // null: no cap
+		spendCapUsd: v.optional(v.union(v.number(), v.null())), // null: no cap
+		freeAnon: v.optional(v.number()), freeAccount: v.optional(v.number()), freePerAccount: v.optional(v.number()),
+		margin: v.optional(v.number())
 	},
 	handler: async (ctx, { key, spendCapUsd, ...patch }) => {
 		consoleOnly(key);
+		for (const n of [patch.freeAnon, patch.freeAccount, patch.freePerAccount])
+			if (n !== undefined && !(Number.isSafeInteger(n) && n >= 0)) throw new ConvexError('Pool sizes are whole numbers, 0 or more.');
+		if (patch.margin !== undefined && !(Number.isFinite(patch.margin) && patch.margin >= 0)) throw new ConvexError('The margin is a number, 0 or more.');
 		if (spendCapUsd !== undefined && spendCapUsd !== null && !(Number.isFinite(spendCapUsd) && spendCapUsd > 0))
 			throw new ConvexError('The spend cap is a positive number of dollars.');
 		await patchSettings(ctx, { ...patch, ...(spendCapUsd !== undefined && { spendCapUsd: spendCapUsd ?? undefined }) });

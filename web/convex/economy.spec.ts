@@ -204,6 +204,52 @@ describe('settlement', () => {
 	});
 });
 
+describe('the fit', () => {
+	/** A done job with a q and costs, transcribed over `minutes` at 3000 µUSD a minute. */
+	const doneJob = (t: T, i: number) => t.run((ctx) => ctx.db.insert('jobs', { fp: `f${i}`, size: 1, fileName: 'f.mkv', lang: 'ja', title: `Film ${i}`, minutes: 10 + i, status: 'done',
+		stages: [{ id: 'transcribe', name: 'Transcribe', where: 'archive', done: 10 + i, total: 10 + i, unit: 'min', state: 'done' }], inputs: [],
+		q: { minutes: 10 + i, transcriber: 'microsoft/mai-transcribe-2', srcChars: 6000, srcGuessed: true, trChars: 0, mms: false, aids: false, translations: 1 },
+		costs: { transcribe: (10 + i) * 3000, gloss: 0, align: 0, readings: 0, influence: 0 }, cost: (10 + i) * 3000 }));
+	it('refit stores a fit once 20 done jobs have costs, and leaves the estimator alone before', async () => {
+		const t = convexTest(schema, modules);
+		for (let i = 0; i < 19; i++) await doneJob(t, i);
+		await t.mutation(internal.economy.refit, {});
+		expect((await t.run((ctx) => ctx.db.query('settings').first()))?.estimator).toBeUndefined();
+		await doneJob(t, 19);
+		await t.mutation(internal.economy.refit, {});
+		const e = (await knobs(t)).estimator!;
+		expect(e.n).toBe(20);
+		expect(e.rates['transcribe:microsoft/mai-transcribe-2']).toBeCloseTo(3000);
+		expect(e.rates.align).toBe(DEFAULT_ESTIMATOR.rates.align); // no data (no MMS job): kept
+	});
+	it('refitNow needs the console key', async () => {
+		vi.stubEnv('CONSOLE_KEY', 'console');
+		const t = convexTest(schema, modules);
+		for (let i = 0; i < 20; i++) await doneJob(t, i);
+		await expect(t.mutation(api.economy.refitNow, { key: 'wrong' })).rejects.toThrow(/console key/);
+		await t.mutation(api.economy.refitNow, { key: 'console' });
+		expect((await knobs(t)).estimator?.n).toBe(20);
+	});
+	it('consoleEconomy lists jobs with their prediction and measured counts', async () => {
+		vi.stubEnv('CONSOLE_KEY', 'console');
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 7, margin: 0.25 });
+		const id = await doneJob(t, 0);
+		expect(await t.query(api.economy.consoleEconomy, { key: 'wrong' })).toBeNull();
+		const view = (await t.query(api.economy.consoleEconomy, { key: 'console' }))!;
+		expect(view).toMatchObject({ pools: { freeAnon: 7, freeAccount: 400, freePerAccount: 5 }, margin: 0.25, estimator: { n: 0 } });
+		expect(view.jobs).toEqual([expect.objectContaining({ id, title: 'Film 0', status: 'done', cost: 30_000, pred: 50_000, measured: { transcribed: 10, words: 0, pairs: 0 } })]);
+	});
+	it('settings.set refuses negative or fractional pool sizes', async () => {
+		vi.stubEnv('CONSOLE_KEY', 'console');
+		const t = convexTest(schema, modules);
+		for (const bad of [{ freeAnon: -1 }, { freeAccount: 1.5 }, { freePerAccount: NaN }, { margin: -0.1 }])
+			await expect(t.mutation(api.settings.set, { key: 'console', ...bad })).rejects.toThrow();
+		await t.mutation(api.settings.set, { key: 'console', freeAnon: 0, freePerAccount: 3, margin: 0.5 });
+		expect(await knobs(t)).toMatchObject({ freeAnon: 0, freePerAccount: 3, margin: 0.5 });
+	});
+});
+
 describe('jobQ', () => {
 	it('guesses source characters from minutes when there are none', () => {
 		expect(jobQ({ lang: 'ja', minutes: 10, hasSrcSubs: false, hasTrSubs: false, addition: false }, 600))

@@ -1,10 +1,10 @@
 import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
-import { mutation, query } from './_generated/server';
+import { internalMutation, mutation, query } from './_generated/server';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { economyKnobs, getSettings, isConsoleKey, patchSettings } from './settings';
-import { KINDS, range, type Kind, type Q } from './estimator';
+import { KINDS, fit, predict, range, type Kind, type Q, type Row } from './estimator';
 import { userError } from './errors';
 import { hasLlmAids, transcriberOf } from '../src/lib/languages';
 import { usd } from '../src/lib/money';
@@ -121,5 +121,47 @@ export const grant = mutation({
 		const user = await ctx.db.query('users').withIndex('email', (q) => q.eq('email', email.trim().toLowerCase())).first();
 		if (!user) throw new ConvexError('No account has that email.');
 		await post(ctx, { userId: user._id, delta: amount, kind: 'grant', key: `grant:${crypto.randomUUID()}` });
+	}
+});
+
+/** Fit the estimator to the last 200 done jobs that recorded a q and costs (of the newest 400), keeping the current rates
+ * where there is no data. Leaves it alone below 20 such jobs. */
+async function refitEstimator(ctx: MutationCtx) {
+	const done = await ctx.db.query('jobs').withIndex('by_status', (q) => q.eq('status', 'done')).order('desc').take(400);
+	const rows: Row[] = [];
+	for (const j of done) if (j.q && j.costs) rows.push({ q: j.q, costs: j.costs });
+	const e = fit(rows.slice(0, 200), Date.now(), economyKnobs(await getSettings(ctx.db)).estimator);
+	if (e) await patchSettings(ctx, { estimator: e });
+}
+
+/** The daily fit (crons.ts). */
+export const refit = internalMutation({ args: {}, handler: refitEstimator });
+
+/** Fit now, from the console. */
+export const refitNow = mutation({
+	args: { key: v.string() },
+	handler: async (ctx, { key }) => {
+		if (!isConsoleKey(key)) throw new ConvexError('Wrong console key.');
+		await refitEstimator(ctx);
+	}
+});
+
+/** The console's economy view: the pools, margin and fit, and the last 200 jobs with a q, with what each was predicted
+ * to cost and the counts it was measured at. */
+export const consoleEconomy = query({
+	args: { key: v.string() },
+	handler: async (ctx, { key }) => {
+		if (!isConsoleKey(key)) return null;
+		const { estimator, margin, ...pools } = economyKnobs(await getSettings(ctx.db));
+		const total = (stages: Doc<'jobs'>['stages'], id: string) => stages.find((s) => s.id === id)?.total ?? 0;
+		const jobs = [];
+		for await (const j of ctx.db.query('jobs').order('desc')) {
+			if (!j.q) continue;
+			const p = predict(j.q, estimator), pred = KINDS.reduce((s, k) => s + p[k], 0);
+			jobs.push({ id: j._id, at: j._creationTime, title: j.title, status: j.status, q: j.q, costs: j.costs, cost: j.cost, pred, estimate: j.estimate,
+				charged: j.charged, free: j.free, measured: { transcribed: total(j.stages, 'transcribe'), words: total(j.stages, 'align'), pairs: total(j.stages, 'influence') } });
+			if (jobs.length === 200) break;
+		}
+		return { pools, margin, estimator, jobs };
 	}
 });
