@@ -1,8 +1,52 @@
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import type { Plugin } from 'vite';
 
-export default defineConfig({
+// Dev-only (`--mode admin`): POST /__admin runs allow-listed internal Convex functions with the deploy key.
+// The client is built on first request, so missing env vars give a readable 500 instead of a failed start.
+function adminConsole(): Plugin {
+	return {
+		name: 'admin-console',
+		configureServer(server) {
+			let client: import('./scripts/admin').AdminClient | undefined;
+			server.middlewares.use('/__admin', async (req, res, next) => {
+				if (req.method !== 'POST' || (req.url !== '/' && req.url !== '')) return next();
+				const reply = (status: number, json: unknown) => {
+					res.statusCode = status;
+					res.setHeader('content-type', 'application/json');
+					res.end(JSON.stringify(json));
+				};
+				try {
+					const { check, handle, MAX_BODY } = await server.ssrLoadModule('/scripts/console-proxy.ts') as typeof import('./scripts/console-proxy');
+					const addr = server.httpServer?.address();
+					const port = typeof addr === 'object' && addr ? addr.port : server.config.server.port;
+					const refusal = check({ method: req.method ?? '', headers: req.headers as Record<string, string | undefined> }, port);
+					if (refusal) return reply(403, { ok: false, error: refusal });
+					const chunks: Buffer[] = [];
+					let size = 0;
+					for await (const chunk of req) {
+						size += chunk.length;
+						if (size > MAX_BODY) return reply(413, { ok: false, error: 'body too large' });
+						chunks.push(chunk);
+					}
+					let body: unknown;
+					try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return reply(400, { ok: false, error: 'invalid JSON' }); }
+					try {
+						client ??= (await server.ssrLoadModule('/scripts/admin.ts') as typeof import('./scripts/admin')).admin().client;
+					} catch (e) {
+						return reply(500, { ok: false, error: e instanceof Error ? e.message : 'admin client unavailable' });
+					}
+					reply(200, await handle(body, client));
+				} catch (e) {
+					reply(500, { ok: false, error: e instanceof Error ? e.message : 'internal error' });
+				}
+			});
+		}
+	};
+}
+
+export default defineConfig(({ mode }) => ({
 	plugins: [
 		sveltekit({
 			compilerOptions: {
@@ -11,7 +55,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter({ fallback: 'index.html' })
-		})
+		}),
+		...(mode === 'admin' ? [adminConsole()] : [])
 	],
 	// the theme defaults live in ../themes/default.json, shared with the Python renderer
 	server: { fs: { allow: ['..'] } },
@@ -31,4 +76,4 @@ export default defineConfig({
 			}
 		]
 	}
-});
+}));

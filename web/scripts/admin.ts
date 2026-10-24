@@ -3,7 +3,7 @@ import { ConvexHttpClient } from 'convex/browser';
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server';
 
 // Convex hides admin auth from its public client typings. Keep the privileged adapter here.
-type AdminClient = {
+export type AdminClient = {
 	[K in 'query' | 'mutation' | 'action']: <F extends FunctionReference<K, 'internal'>>(fn: F, args: FunctionArgs<F>) => Promise<FunctionReturnType<F>>;
 };
 import { internal } from '../convex/_generated/api';
