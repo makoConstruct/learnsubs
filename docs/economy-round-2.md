@@ -9,8 +9,9 @@ It's still pre-revenue and best-effort: balances and ledger rows may be wiped be
 - **Pay once, then it's free for everyone.** Whoever starts a generation pays for it, at most once. The learnsub is then
   open to everyone, signed in or not. There are no unlocks, no cost sharing and no economy switch.
 - **Free pools come first,** counted in generations and set in /console:
-  - **Anonymous:** 100 to start with. No login needed; anyone can use it.
-  - **Signed-in:** 400 to start with, and at most 5 per account.
+  - **Anonymous:** 100 to start with. Everyone draws on it first, signed in or not.
+  - **Signed-in:** 400 to start with, and at most 5 per account. It's used only once the anonymous pool is empty, and
+    only by signed-in users.
   - **When both are empty,** a generation is paid. The account needs enough credit, and a signed-out visitor is asked
     to sign in.
 - **Failed jobs cost nothing.** A free job gives its slot back to its pool. A paid job isn't charged (we absorb that
@@ -33,9 +34,10 @@ In /console (English only), under Economy:
 - **Estimator panel:** the rates, how many jobs they were fitted on, the fit's quality per kind, the range ratios and
   when it was last fitted.
   - **Refit now** runs the fit on demand.
-  - The recent jobs are listed with predicted against actual cost. Any whose cost plus margin went over the top of its
+  - The last 50 jobs are listed on screen with predicted against actual cost. Any whose cost plus margin went over the top of its
     range are marked.
-  - **Download CSV** gives one row per job, for fitting by hand.
+  - **Download CSV** gives one row per job, for fitting by hand: up to 200 jobs that recorded their estimate inputs,
+    taken from the newest 400.
 
 ## How the estimate works
 
@@ -47,8 +49,8 @@ In /console (English only), under Economy:
   you nothing, and a failed job costs nothing.
 - **The range** shown is from the 10th percentile to the 95th percentile of actual ÷ predicted cost, with the top
   multiplied by a further 1.2.
-- **The fit** runs daily at 04:13 UTC on the last 200 done jobs that recorded their costs, and only once there are at
-  least 20. Below that, the starting rates written in the code are used.
+- **The fit** runs daily at 04:13 UTC on the newest 400 done jobs, keeping those that recorded both their estimate inputs and
+  their costs and fitting the latest 200 of them, and only once there are at least 20. Below that, the starting rates written in the code are used.
 - **Pipeline change:** the reading-aids LLM spend is now reported as its own kind, `readings`, and `align` is the
   GPU time alone. Before, the two were mixed and the LLM wait was counted twice.
 
