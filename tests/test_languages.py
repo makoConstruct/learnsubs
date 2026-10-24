@@ -6,13 +6,14 @@ from types import SimpleNamespace
 from learnsubs import langs, readings, transcribe
 from learnsubs.langs import Aids, spaced
 
-SPOKEN = "zh ru ar en hi ur fa es ko tr he uk id pt fr de sw".split()  # and ja, which needs MeCab
+SPOKEN = "zh ru ar en hi ur fa es ko tr he uk id pt fr de sw mi".split()  # and ja, which needs MeCab
 SAMPLES = {
     "zh": "你好！我不知道。", "ru": "Привет, как дела?", "ar": "مرحبا، كيف حالك؟", "en": "Hello, how are you?",
     "hi": "पता नहीं, आप कैसे हैं?", "ur": "آپ كيسے ہيں؟", "fa": "سلام، نمی‌دونم.", "es": "¿Qué tal, amigo?",
     "ko": "안녕하세요? 학교에 갔어요.", "tr": "Anlamıyorum, çok güzel!", "he": "שלום, מה שלומך?",
     "uk": "Привіт, як справи?", "id": "Apa kabar, teman?", "pt": "Olá, tudo bem?", "fr": "« Quoi ? » dit-il.",
     "de": "Wie geht's, Straße?", "sw": "Habari yako, rafiki?",
+    "mi": "Kia ora, kei te pēhea koe?",
 }
 
 
@@ -28,9 +29,10 @@ class SpokenLanguagesTest(unittest.TestCase):
                     self.assertTrue(w.core and re.fullmatch(r"[a-z']+", w.roman), (code, w))
                 self.assertEqual(lang.rtl, code in ("ar", "fa", "ur", "he"))
 
-    def test_persian_is_transcribed_by_scribe_and_the_rest_by_mai(self):
-        self.assertEqual(langs.get("fa").transcriber, "elevenlabs/scribe-v2")
-        self.assertEqual({langs.get(c).transcriber for c in SPOKEN if c != "fa"}, {langs.MAI})
+    def test_persian_and_maori_are_transcribed_by_scribe_and_the_rest_by_mai(self):
+        for code in ("fa", "mi"):
+            self.assertEqual(langs.get(code).transcriber, "elevenlabs/scribe-v2")
+        self.assertEqual({langs.get(c).transcriber for c in SPOKEN if c not in ("fa", "mi")}, {langs.MAI})
 
     def test_vowel_signs_stay_part_of_the_word(self):
         self.assertEqual([w.core for w in langs.get("hi").tokenize("पता नहीं,")], ["पता", "नहीं"])
@@ -44,6 +46,15 @@ class SpokenLanguagesTest(unittest.TestCase):
         self.assertEqual(spaced.swahili_number(105), "mia moja na tano")
         self.assertEqual(langs.get("sw").tokenize("25")[0].roman, "ishirininatano")
         self.assertEqual(langs.get("zh").tokenize("3")[0].roman, "san")
+        self.assertEqual(spaced.maori_number(1984), "kotahi mano iwa rau waru tekau mā whā")
+        self.assertEqual(spaced.maori_number(105), "kotahi rau mā rima")
+        self.assertEqual(spaced.maori_number(10), "tekau")
+        self.assertEqual(langs.get("mi").tokenize("24")[0].roman, "ruatekaumawha")
+
+    def test_maori_macrons_are_dropped_for_the_aligner(self):
+        words = langs.get("mi").tokenize("Kei te pēhea koe?")
+        self.assertEqual([w.roman for w in words], ["kei", "te", "pehea", "koe"])
+        self.assertEqual(words[2].core, "pēhea")
 
     def test_chinese_words_get_pinyin_over_them(self):
         words = langs.get("zh").tokenize("我不知道")

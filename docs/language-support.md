@@ -1,6 +1,6 @@
 # Transcribing the primary languages
 
-How each of the 18 primary spoken languages (`spoken` in `learnsubs/langs/languages.json`) should be transcribed, timed and scored. Measured on
+How each of the 19 spoken languages (`spoken` in `learnsubs/langs/languages.json`) should be transcribed, timed and scored. Measured on
 2026-10-20. Data, scripts and cached API responses are in `work/langeval/` (git-ignored):
 
 - `whisper/`: transcription on FLEURS
@@ -171,6 +171,34 @@ sentences ("перевода на {language}") can come out in the wrong grammat
   had been in Latin script). The generator was removed: translations are written and reviewed by hand (CLAUDE.md).
   Least sure: Burmese, Lao, Pashto and Basque, then Zulu, Albanian, Irish, Mongolian, Amharic, Kyrgyz and the South
   Indian languages. Nobody fluent has reviewed them yet.
+- **Māori** (`mi.json`) was written by hand by Claude (2026-10-25), 726 messages. Its least sure terms, for a fluent
+  reviewer: "whakawhitinga ā-kupu" for gloss (a coinage; it also makes the label "{language} ā-kupu"), "wātū" for
+  session, "kaupeka" for season, "kua herea" for forced subtitles, and the cowatch technical coinages (anga matua,
+  mihimihi kiriata, arawhiti hoa). Some of CLDR's Māori language names, which Intl supplies to these sentences, look
+  doubtful (af "Awherikāna", hi "Hīni").
+
+## Māori as a spoken language (2026-10-25)
+
+`work/langeval/mi/`: the first 25 FLEURS `mi_nz` test sentences, with the pipeline's request (WAV, `verbose_json`,
+word and segment times).
+
+| model | WER | WER, macrons folded | word times |
+|---|---|---|---|
+| Scribe v2 | **14.1** | **12.5** | 25/25 |
+| Whisper large-v3 | 41.2 | 34.0 | 21/25 |
+| MAI-Transcribe-2, no language given | 64.4 | 54.5 | 25/25 |
+
+- MAI-Transcribe-2 refuses `language=mi` (HTTP 400). Without a language it writes Māori as English-like sounds
+  ("Hiri hiev na paura baruki").
+- Scribe keeps macrons and English loanwords ("Easter Vigil", "South African National Parks") as the speaker said
+  them. **Māori is transcribed by Scribe v2** (`langs/mi.py`), at $0.22 an hour of audio.
+- Aligner input is the spelling with macrons removed (ā → a), and numbers are spelled by `spaced.maori_number`
+  (num2words has no Māori). For example, 1984 is "kotahi mano iwa rau waru tekau mā whā".
+- **Jev:** a Māori set was written for the same 14 meanings (`work/langeval/jev/sets`, `gold/mi.txt`, all
+  "self"). Top-1 is **95.8%** (easy 95.4%, hard 96.8%), at a cost of $0.011.
+  - The four misses are near-ties: "I'll" was given to the tense marker *ka* rather than to *au*, "doing" to *ana*
+    rather than to *aha*, and "what" to *e*.
+- Still to check, on real films: dialect and fast speech, which FLEURS doesn't cover.
 
 ## Influence into languages other than English (2026-10-23)
 
