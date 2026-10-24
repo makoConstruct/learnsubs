@@ -36,15 +36,37 @@ def swahili_number(n: int) -> str:
     raise AssertionError(n)
 
 
+_MI_ONES = "kore tahi rua toru whā rima ono whitu waru iwa".split()
+
+
+def maori_number(n: int) -> str:
+    """Māori cardinal (num2words has none): 1984 -> 'kotahi mano iwa rau waru tekau mā whā'. A multiplier of one is
+    kotahi (kotahi rau); units after tens or a larger unit join with mā."""
+    if n < 10:
+        return _MI_ONES[n]
+    if n < 100:
+        t, o = divmod(n, 10)
+        return ("tekau" if t == 1 else f"{_MI_ONES[t]} tekau") + (f" mā {_MI_ONES[o]}" if o else "")
+    for unit, name in ((10 ** 9, "piriona"), (10 ** 6, "miriona"), (1000, "mano"), (100, "rau")):
+        if n >= unit:
+            q, r = divmod(n, unit)
+            head = f"{'kotahi' if q == 1 else maori_number(q)} {name}"
+            return head + ((" mā" if r < 10 else "") + f" {maori_number(r)}" if r else "")
+    raise AssertionError(n)
+
+
+_SPELLERS = {"sw": swahili_number, "mi": maori_number}  # ours, where num2words has none
+
+
 def spell_numbers(text: str, num_lang: str | None) -> str:
-    """'15h30' -> 'quinze h trente' (num2words language code; "sw" is ours). Numbers in a language without a
+    """'15h30' -> 'quinze h trente' (num2words language code; "sw" and "mi" are ours). Numbers in a language without a
     speller are dropped: the aligner places them between their neighbours."""
     def say(m):
         s = unicodedata.normalize("NFKC", m.group(0)).replace(",", ".")
         try:
             n = float(s) if "." in s else int(s)
-            if num_lang == "sw":
-                return f" {swahili_number(int(n))} "
+            if num_lang in _SPELLERS:
+                return f" {_SPELLERS[num_lang](int(n))} "
             return f" {num2words(n, lang=num_lang)} " if num_lang else " "
         except (NotImplementedError, ValueError, OverflowError):
             return " "

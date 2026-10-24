@@ -8,7 +8,7 @@ from learnsubs.pair import build_units
 from learnsubs.text import spoken_tr, tokenize_tr
 
 WEB_CODES = ("af am ar az be bg bn bs ca cs cy da de el en eo es et eu fa fi fil fr ga gl gu he hi hr hu hy id is it "
-             "ja ka kk km kn ko ky lo lt lv mk ml mn mr ms my nb ne nl pa pl ps pt ro ru si sk sl sq sr sv sw ta te "
+             "ja ka kk km kn ko ky lo lt lv mi mk ml mn mr ms my nb ne nl pa pl ps pt ro ru si sk sl sq sr sv sw ta te "
              "th tr uk ur uz vi yue zh zu").split()
 
 
