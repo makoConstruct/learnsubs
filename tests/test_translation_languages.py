@@ -16,6 +16,28 @@ def words(text, code):
     return [(w.surface, w.core, w.br) for w in tokenize_tr(text, code)]
 
 
+class RegistryTest(unittest.TestCase):
+    """learnsubs/langs/languages.json is the one list of languages, read by the pipeline, the site and Convex."""
+
+    def test_spoken_languages_are_the_modules(self):
+        from pathlib import Path
+        modules = {p.stem for p in Path(langs.__file__).parent.glob("*.py")} - {"__init__", "spaced"}
+        self.assertEqual(set(langs.SPOKEN), modules)
+
+    def test_spoken_modules_take_name_and_direction_from_the_registry(self):
+        for code in langs.SPOKEN:
+            if code == "ja":
+                continue  # needs MeCab: covered by its own tests
+            with self.subTest(code):
+                lang = langs.get(code)
+                self.assertEqual(lang.name, langs.info(code)["name"])
+                self.assertEqual(lang.rtl, langs.info(code).get("rtl", False))
+
+    def test_unspaced_languages_come_from_their_segmenter(self):
+        self.assertEqual(langs.UNSPACED, {"ja", "zh", "yue", "th", "lo", "km", "my"})
+        self.assertEqual(langs.info("zh")["script"], "Hans")
+
+
 class NamesTest(unittest.TestCase):
     def test_every_language_the_web_offers_has_a_name(self):
         self.assertEqual(sorted(langs.TRANSLATION_NAMES), sorted(WEB_CODES))
@@ -40,12 +62,29 @@ class TokenizeTest(unittest.TestCase):
         self.assertEqual(words("नमस्ते दोस्त।", "hi"), [("नमस्ते", "नमस्ते", True), ("दोस्त।", "दोस्त", False)])
         self.assertEqual(words("Привет, мир!", "ru"), [("Привет,", "Привет", True), ("мир!", "мир", False)])
 
-    def test_chinese_is_one_word_per_character(self):
+    def test_chinese_uses_jieba_words_as_spoken_chinese_does(self):
+        line = "我不知道他去哪儿了"
+        self.assertEqual([c for _, c, _ in words(line, "zh")], [w.core for w in langs.get("zh").tokenize(line)])
+        self.assertIn("哪儿", [c for _, c, _ in words(line, "zh")])
         self.assertEqual(words("我爱你，北京。\n（音乐）你好ABC 123！", "zh"), [
-            ("我", "我", True), ("爱", "爱", False), ("你，", "你", False), ("北", "北", False), ("京。", "京", False),
-            ("（音乐）", "", True), ("你", "你", False), ("好", "好", False), ("ABC", "ABC", False),
-            ("123！", "123", False)])
+            ("我爱你，", "我爱你", True), ("北京。", "北京", False), ("（音乐）", "", True), ("你好", "你好", False),
+            ("ABC", "ABC", False), ("123！", "123", False)])
+
+    def test_cantonese_is_one_word_per_character(self):
         self.assertEqual(words("「走吧」", "yue"), [("「走", "走", True), ("吧」", "吧", False)])
+
+    def test_thai_lao_khmer_and_burmese_are_split_by_icu(self):
+        self.assertEqual([c for _, c, _ in words("ผมไม่รู้ว่าเขาไปไหน", "th")], ["ผม", "ไม่รู้", "ว่า", "เขา", "ไป", "ไหน"])
+        self.assertEqual([c for _, c, _ in words("ຂ້ອຍບໍ່ຮູ້", "lo")], ["ຂ້ອຍ", "ບໍ່", "ຮູ້"])
+        self.assertEqual([c for _, c, _ in words("ខ្ញុំមិនដឹងទេ", "km")], ["ខ្ញុំ", "មិនដឹង", "ទេ"])
+        self.assertEqual(words("ผมไม่รู้!\n[เสียงเพลง] ไปไหน", "th"), [
+            ("ผม", "ผม", True), ("ไม่รู้!", "ไม่รู้", False), ("[เสียงเพลง]", "", True), ("ไป", "ไป", False),
+            ("ไหน", "ไหน", False)])
+        self.assertEqual(langs.translation("th").joiner, "")
+
+    def test_thai_keeps_the_spaces_between_its_clauses(self):
+        # Thai writes no spaces between words but one between clauses: a word before one keeps it.
+        self.assertEqual([s for s, _, _ in words("ผมไม่รู้ ไปไหน", "th")], ["ผม", "ไม่รู้ ", "ไป", "ไหน"])
 
     def test_japanese_uses_mecab_words(self):
         self.assertEqual(words("「行こう」と言った。\n（音楽）私は学生です", "ja"), [
@@ -61,9 +100,9 @@ class TokenizeTest(unittest.TestCase):
         src = [{"start": 0, "end": 1, "text": "Bonjour", "words": [{"surface": "Bonjour", "core": "Bonjour"}]}]
         tr = [{"start": 0, "end": 1, "text": "你好\n朋友"}]
         [unit] = build_units(src, tr, langs.get("fr"), langs.translation("zh"))
-        self.assertEqual(unit["en_text"], "你好朋友")
-        self.assertEqual([w["core"] for w in unit["en_words"]], ["你", "好", "朋", "友"])
-        self.assertEqual(len(unit["allowed"]), 4)
+        self.assertEqual(unit["tr_text"], "你好朋友")
+        self.assertEqual([w["core"] for w in unit["tr_words"]], ["你好", "朋友"])
+        self.assertEqual(len(unit["allowed"]), 2)
 
 
 class FakeJev:
@@ -76,9 +115,9 @@ class FakeJev:
 
 
 def unit(tr_words):
-    return {"id": 0, "start": 0, "end": 1, "src_text": "le chat", "en_text": " ".join(tr_words),
+    return {"id": 0, "start": 0, "end": 1, "src_text": "le chat", "tr_text": " ".join(tr_words),
             "src_words": [{"core": "le", "surface": "le"}, {"core": "chat", "surface": "chat"}],
-            "en_words": [{"core": w, "surface": w} for w in tr_words], "allowed": [[1, 1]] * len(tr_words)}
+            "tr_words": [{"core": w, "surface": w} for w in tr_words], "allowed": [[1, 1]] * len(tr_words)}
 
 
 class QuestionsTest(unittest.TestCase):

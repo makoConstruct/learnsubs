@@ -44,7 +44,7 @@ describe('rebuilding a learnsub from timings and the viewer\'s subtitles', () =>
 			learnsub.units.forEach((u, k) => {
 				const o = old[k];
 				expect(u.src_words.map((w) => norm(w.surface))).toEqual(o.src_words.map((w) => norm(w.surface)));
-				expect(u.en_words.map((w) => norm(w.surface))).toEqual(o.en_words.map((w) => norm(w.surface)));
+				expect(u.tr_words.map((w) => norm(w.surface))).toEqual(o.tr_words.map((w) => norm(w.surface)));
 				expect(u.src_words.map((w) => [w.start, w.end])).toEqual(o.src_words.map((w) => [w.start ?? null, w.end ?? null]));
 				expect(u.influence).toEqual(o.influence);
 			});
@@ -63,7 +63,7 @@ describe('rebuilding a learnsub from timings and the viewer\'s subtitles', () =>
 		learnsub.units.forEach((u, k) => {
 			const cues = [...new Set((timings as Timings).units[k].en.map(([cue]) => cue))];
 			const lines = cues.flatMap((c) => texts.tr[c]!.split('\n'));
-			const words = u.en_words.map((w) => (w.br ? '\n' : ' ') + w.surface).join('');
+			const words = u.tr_words.map((w) => (w.br ? '\n' : ' ') + w.surface).join('');
 			expect(words.split('\n').slice(1).map(norm)).toEqual(lines.map(norm));
 		});
 	});
@@ -73,6 +73,6 @@ describe('rebuilding a learnsub from timings and the viewer\'s subtitles', () =>
 		src[3].text += '!';
 		const { learnsub, match } = rebuild(timings as Timings, [src, read('B_kaworu.en.srt')]);
 		expect(match.src.found).toBe(match.src.total - 1);
-		learnsub.units.forEach((u) => u.influence && expect(u.influence.length).toBe(u.en_words.length));
+		learnsub.units.forEach((u) => u.influence && expect(u.influence.length).toBe(u.tr_words.length));
 	});
 });

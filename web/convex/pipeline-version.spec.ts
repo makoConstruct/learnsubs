@@ -20,6 +20,6 @@ it('rejects jobs requiring a newer pipeline before creating upload state', async
 	await expect(t.mutation(api.jobs.create, {
 		fp: 'fixture', size: 10, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 1,
 		audioTrack: 0, key: 'a'.repeat(64), formatVersion: 2
-	})).rejects.toThrow(/pipeline/i);
+	})).rejects.toThrow(/make\.pipelineBehind/);
 	expect(await t.run(ctx => ctx.db.query('jobs').collect())).toEqual([]);
 });

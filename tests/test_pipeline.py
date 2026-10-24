@@ -37,7 +37,7 @@ class GlossFileTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             d = Path(temp)
             (d / "src.srt").write_text(SRT.format("Bonjour"))
-            (d / "en.srt").write_text(SRT.format("Hello"))
+            (d / "tr.srt").write_text(SRT.format("Hello"))
 
             async def batch(*args):
                 return ["Good day"]
@@ -45,7 +45,7 @@ class GlossFileTest(unittest.TestCase):
             with patch.object(gloss, "CACHE", d / "cache"), patch.object(gloss, "api_key", return_value="offline"), \
                     patch.object(gloss, "gloss_batch", batch):
                 asyncio.run(gloss.gloss_srt(d, LANG))
-            self.assertEqual((d / "en.srt").read_text(), SRT.format("Hello"))
+            self.assertEqual((d / "tr.srt").read_text(), SRT.format("Hello"))
             self.assertIn("Good day", (d / "gloss.srt").read_text())
 
     def prompt(self, target):
@@ -129,10 +129,10 @@ class PipelineTranslationsTest(unittest.TestCase):
             spend(0.02)
             units = json.loads((directory / "units.json").read_text())
             # Distinct matrices prove independent results don't overwrite one another.
-            value = float("nan") if invalid_matrix else (0.2 if units[0]["en_text"] == "Hello there" else 0.8)
+            value = float("nan") if invalid_matrix else (0.2 if units[0]["tr_text"] == "Hello there" else 0.8)
             (directory / "units_merged.json").write_text(json.dumps(units))
             prefix = directory / f"influence_jev_{influence.DEFAULT_MODE}"
-            prefix.with_suffix(".json").write_text(json.dumps({str(u["id"]): [[value] * len(u["src_words"]) for _ in u["en_words"]] for u in units}))
+            prefix.with_suffix(".json").write_text(json.dumps({str(u["id"]): [[value] * len(u["src_words"]) for _ in u["tr_words"]] for u in units}))
             Path(str(prefix) + ".cost.json").write_text('{"cost":0.02}')
 
         def upload(url, *, content, **kwargs):

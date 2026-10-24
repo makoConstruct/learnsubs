@@ -21,7 +21,7 @@ it('uses Python codepoint spans when a cue contains supplementary characters', (
 		units: [{ start: 0, end: 1, src: [[0, [1, 2], 0, 1]], en: [[0, [2, 5]]], influence: [[1]] }] });
 	const u = rebuild(t).learnsub.units[0];
 	expect(u.src_words[0].surface).toBe('猫');
-	expect(u.en_words[0].surface).toBe('Cat');
+	expect(u.tr_words[0].surface).toBe('Cat');
 });
 
 it('exports the chosen translation with its saved file correction', async () => {

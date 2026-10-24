@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseLearnsub } from './learnsub';
 
-const unit = { id: 0, start: 1, end: 2, src_words: [], en_words: [], influence: null };
+const unit = { id: 0, start: 1, end: 2, src_words: [], tr_words: [], influence: null };
 
 describe('learnsub audio selection metadata', () => {
 	it.each([-4.95, 0, 0.124])('preserves a playback offset of %s seconds without retiming words', subtitleOffsetSeconds => {
@@ -20,6 +20,18 @@ describe('learnsub audio selection metadata', () => {
 		expect(parseLearnsub({ units: [{ ...legacy, ja_words: [word] }] })).toMatchObject({
 			units: [{ ...unit, src_words: [word] }]
 		});
+	});
+});
+
+describe('translation words', () => {
+	const word = { surface: 'Hello', core: 'Hello' };
+	it('reads tr_words', () => {
+		expect(parseLearnsub({ units: [{ ...unit, tr_words: [word] }] }).units[0].tr_words).toEqual([word]);
+	});
+	it('reads tr_words from older files and from cowatch peers on the previous client', () => {
+		const { tr_words, ...old } = unit;
+		expect(parseLearnsub({ version: 3, translations: [{ kind: 'gloss', language: 'de', units: [{ ...old, tr_words: [word] }] }] })
+			.units[0]).toEqual({ ...unit, tr_words: [word] });
 	});
 });
 

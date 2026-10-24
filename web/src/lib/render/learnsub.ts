@@ -2,6 +2,7 @@
 import defaultTheme from '../../../../themes/default.json';
 import type { TranslationKind } from '../learnsub/versions';
 import { normalizeLanguage } from '../languages';
+import { t } from '../i18n/index.svelte';
 
 export interface Word {
 	surface: string;
@@ -24,8 +25,8 @@ export interface Unit {
 	start: number;
 	end: number;
 	src_words: Word[];
-	/** the translation's words (named for when the translation was always English) */
-	en_words: Word[];
+	/** the translation's words */
+	tr_words: Word[];
 	/** influence[translation word][src word], or null when the unit has nothing to link */
 	influence: number[][] | null;
 }
@@ -51,38 +52,38 @@ export const DEFAULT_THEME: Theme = defaultTheme;
  * players whose translations were all English. */
 export function parseLearnsub(raw: unknown): Learnsub {
 	const d = raw as { version?: number; translations?: unknown; units?: unknown; audioTrack?: number; subtitleOffsetSeconds?: number };
-	if (!d || typeof d !== 'object') throw new Error('not a learnsub file');
-	if (d.version !== undefined && d.version !== 1 && d.version !== 2 && d.version !== 3) throw new Error('Update Learnsubs to open this newer learnsub.');
+	if (!d || typeof d !== 'object') throw new Error(t('watch.error.notLearnsub'));
+	if (d.version !== undefined && d.version !== 1 && d.version !== 2 && d.version !== 3) throw new Error(t('watch.error.newerLearnsub'));
 	const units = (rawUnits: unknown): Unit[] => {
-		if (!Array.isArray(rawUnits)) throw new Error('not a learnsub file: invalid translation units');
+		if (!Array.isArray(rawUnits)) throw new Error(t('watch.error.invalidUnits'));
 		const ids = new Set<number>(); // the player keys units by id
 		return rawUnits.map((u) => {
 			if (!u || !Number.isFinite(u.start) || !Number.isFinite(u.end) || u.end < u.start)
-				throw new Error('not a learnsub file: invalid unit timing');
-			if (!Number.isSafeInteger(u.id) || ids.has(u.id)) throw new Error('not a learnsub file: invalid or repeated unit id');
+				throw new Error(t('watch.error.invalidUnitTiming'));
+			if (!Number.isSafeInteger(u.id) || ids.has(u.id)) throw new Error(t('watch.error.invalidUnitId'));
 			ids.add(u.id);
-			const src_words = u.src_words ?? u.ja_words ?? [], en_words = u.en_words ?? [];
-			if (![src_words, en_words].every(ws => Array.isArray(ws) && ws.every(w => typeof w?.surface === 'string' && typeof w?.core === 'string')))
-				throw new Error('not a learnsub file: invalid words');
-			if (u.influence != null && (!Array.isArray(u.influence) || u.influence.length !== en_words.length ||
+			const src_words = u.src_words ?? u.ja_words ?? [], tr_words = u.tr_words ?? u.en_words ?? []; // en_words: files and cowatch peers from before the rename
+			if (![src_words, tr_words].every(ws => Array.isArray(ws) && ws.every(w => typeof w?.surface === 'string' && typeof w?.core === 'string')))
+				throw new Error(t('watch.error.invalidWords'));
+			if (u.influence != null && (!Array.isArray(u.influence) || u.influence.length !== tr_words.length ||
 				u.influence.some((row: unknown) => !Array.isArray(row) || row.length !== src_words.length || row.some(n => !Number.isFinite(n)))))
-				throw new Error('not a learnsub file: invalid influence dimensions');
-			return { id: u.id, start: u.start, end: u.end, src_words, en_words, influence: u.influence ?? null };
+				throw new Error(t('watch.error.invalidInfluence'));
+			return { id: u.id, start: u.start, end: u.end, src_words, tr_words, influence: u.influence ?? null };
 		});
 	};
 	let translations: RenderTranslation[] = [];
 	if (d.version === 3) {
-		if (!Array.isArray(d.translations)) throw new Error('not a learnsub file: no translation');
-		translations = d.translations.map((t) => {
-			if (!t || (t.kind !== 'subtitles' && t.kind !== 'gloss') || typeof t.language !== 'string') throw new Error('not a learnsub file: invalid translation');
-			return { kind: t.kind, language: normalizeLanguage(t.language), units: units(t.units) };
+		if (!Array.isArray(d.translations)) throw new Error(t('watch.error.noTranslation'));
+		translations = d.translations.map((tr) => {
+			if (!tr || (tr.kind !== 'subtitles' && tr.kind !== 'gloss') || typeof tr.language !== 'string') throw new Error(t('watch.error.invalidTranslation'));
+			return { kind: tr.kind, language: normalizeLanguage(tr.language), units: units(tr.units) };
 		});
 	} else if (d.version === 2) {
 		const old = (d.translations ?? {}) as Record<string, unknown>;
 		if (old.english !== undefined) translations.push({ kind: 'subtitles', language: 'en', units: units(old.english) });
 		if (old.gloss !== undefined) translations.push({ kind: 'gloss', language: 'en', units: units(old.gloss) });
 	} else translations = [{ kind: 'subtitles', language: 'en', units: units(d.units) }];
-	if (!translations.length) throw new Error('not a learnsub file: no translation');
+	if (!translations.length) throw new Error(t('watch.error.noTranslation'));
 	return {
 		version: 3, translations, units: translations[0].units,
 		...(d.audioTrack !== undefined && { audioTrack: d.audioTrack }),

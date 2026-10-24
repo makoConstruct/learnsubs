@@ -274,7 +274,7 @@ def compare_key(s: str) -> str:
 
 
 LANG = Lang(
-    code="ja", name="Japanese", iso3="jpn", quote=("「", "」"), joiner="", cue_sep="　", word_gap=" ",
+    code="ja", iso3="jpn", quote=("「", "」"), joiner="", cue_sep="　", word_gap=" ",
     cased=False, clean=clean, tokenize=tokenize, compare_key=compare_key,
     hallucinations=re.compile(r"ご視聴ありがとうございました|チャンネル登録|お疲れ様でした。?$"),
 )

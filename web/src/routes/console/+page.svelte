@@ -14,8 +14,7 @@
 	const spend = useQuery(api.console.spend, () => (key ? { key, days } : 'skip'));
 	const client = useConvexClient();
 	const settings = useQuery(api.settings.get, () => (key ? { key } : 'skip'));
-	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean; spendCapUsd?: number | null; economy?: boolean;
-		margin?: number; releaseBelow?: number; signupGrant?: number }) => client.mutation(api.settings.set, { key, ...patch });
+	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean; spendCapUsd?: number | null }) => client.mutation(api.settings.set, { key, ...patch });
 	// The economy's amounts are µUSD (convex/economy.ts), edited here in dollars.
 	const µ = (text: string) => Math.round(Number(text) * 1e6);
 	let grantEmail = $state(''), grantAmount = $state<number | null>(null), grantNote = $state('');
@@ -140,17 +139,7 @@
 		</section>
 
 		<section class="section">
-			<h3>Economy</h3>
-			<div class="switches">
-				<label><input type="checkbox" checked={st.economy} onchange={(e) => toggle({ economy: e.currentTarget.checked })} />
-					Economy on <span class="dim small">Making a learnsub needs an account and costs its quote; learnsubs made while it's on open only to the people who paid. Off: everything is free and open.</span></label>
-				<label>Margin <input type="number" min="0" step="any" style="width:6em" value={st.margin} onchange={(e) => { const m = Number(e.currentTarget.value); if (m >= 0) void toggle({ margin: m }); }} />
-					<span class="dim small">Price = provider cost × (1 + margin).</span></label>
-				<label>Free below $<input type="number" min="0" step="any" style="width:6em" value={st.releaseBelow / 1e6} onchange={(e) => void toggle({ releaseBelow: µ(e.currentTarget.value) })} />
-					<span class="dim small">A learnsub becomes free once the next unlock's share would be this or less.</span></label>
-				<label>Signup credit $<input type="number" min="0" step="any" style="width:6em" value={st.signupGrant / 1e6} onchange={(e) => void toggle({ signupGrant: µ(e.currentTarget.value) })} />
-					<span class="dim small">Given to each new account. It's spent on real provider costs.</span></label>
-			</div>
+			<h3>Accounts</h3>
 			<form class="grant" onsubmit={(e) => { e.preventDefault(); void grant(); }}>
 				<input type="email" placeholder="Account email" aria-label="Account email" required bind:value={grantEmail} />
 				$<input type="number" step="any" style="width:6em" placeholder="5" aria-label="Amount in dollars" required bind:value={grantAmount} />

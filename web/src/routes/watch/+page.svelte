@@ -6,25 +6,26 @@
 	import { api } from '../../../convex/_generated/api';
 	import type { Id } from '../../../convex/_generated/dataModel';
 	import DropZone from '#lib/DropZone.svelte';
-	import { ConvexError } from 'convex/values';
-	import { account } from '#lib/auth.svelte.ts';
-	import { usd } from '#lib/money.ts';
 	import Player from '#lib/render/Player.svelte';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
 	import { hasTexts, withTexts, rebuild, type Timings } from '#lib/render/timings.ts';
 	import { parseSubtitles, type SubCue } from '#lib/subs/parse.ts';
 	import { videoSubs } from '#lib/render/build.ts';
 	import { picked } from '#lib/picked.svelte.ts';
-	import { baseName, openVideo, recallSubs, recallVideo, rememberSubs, rememberVideo, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { baseName, openVideo, recallSubs, recallVideo, rememberKey, rememberSubs, rememberVideo, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { CURRENT_VERSION, defaultTranslation, upgradeTimings } from '#lib/learnsub/versions.ts';
 	import { languageName } from '#lib/languages.ts';
+	import { displayLocaleNow } from '#lib/languages.ts';
+	import { t } from '#lib/i18n/index.svelte.ts';
+	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { loadLearnsub } from '#lib/sealed.ts';
 	import { keyId, unwrapKey } from '#lib/media/key-envelope.ts';
 	import { probeMedia } from '#lib/media/probe.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
+	import SameLanguage from '#lib/SameLanguage.svelte';
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
 	import { defaultAudio, trackLabel } from '#lib/render/track-choice.ts';
 	import { embeddedSubtitles, type EmbeddedSubtitle } from '#lib/subs/embedded.ts';
@@ -49,17 +50,18 @@
 	let matchedAudioTrack = $state<number | undefined>(undefined);
 	let fileMatch = $state<'exact' | 'compatible' | null>(null);
 	let accessRevision = $state(0);
-	let locked = $state<number | null>(null), unlocking = $state(false); // the unlock price of a priced entry not yet unlocked
 	let registering = $state(false), registrationProgress = $state(0), registrationMessage = $state('');
 	let registration: AbortController | undefined;
 	onDestroy(() => registration?.abort());
 
 	let timings = $state<Timings | null>(null);
+	// The key that opened the entry's learnsub: a gloss added to it (jobs.addTranslation) is sealed with the same one.
+	let entryKey = $state<string | null>(null);
 	let subs: { name: string; cues: SubCue[] }[] = $state([]);
 	let error = $state('');
 	const built = $derived(timings && (hasTexts(timings) || subs.length) ? rebuild(timings, subs.map((s) => s.cues), defaultTranslation(timings, nativeLanguage.code)) : null);
 	const ready = $derived(built && (built.match.src.found > 0 || built.match.tr.found > 0) ? built : null);
-	const fail = (what: string, err: unknown) => (error = `${what}: ${err instanceof Error ? err.message : err}`);
+	const fail = (message: (reason: string) => string, err: unknown) => (error = message(errorText(err)));
 	const plain = $derived(no === null && !jobId && !timings);
 	let probed = $state<File | null>(null), probing = $state(false);
 	let audio = $state<readonly AudioChoice[]>([]), audioTrack = $state<number | null>(null);
@@ -77,9 +79,9 @@
 				const choices = await embeddedAudio(f);
 				if (cancelled) return;
 				audio = choices;
-				if (choices.length && !choices.some((t) => t.supported)) throw new Error('None of the embedded audio tracks can be decoded in this browser.');
+				if (choices.length && !choices.some((c) => c.supported)) throw new Error(t('watch.error.noDecodableAudio'));
 				probed = f;
-			} catch (err) { if (!cancelled) fail("Couldn't open the video", err); }
+			} catch (err) { if (!cancelled) fail((reason) => t('watch.fail.openVideo', { reason }), err); }
 			finally { if (!cancelled) probing = false; }
 		})();
 		return () => { cancelled = true; };
@@ -93,7 +95,7 @@
 			if (cancelled) throw new DOMException('Video replaced.', 'AbortError');
 			progress = Math.floor(n * 100);
 		}).then((tracks) => { if (!cancelled) embedded = tracks; })
-			.catch((err: unknown) => { if (!cancelled) subtitleError = `Couldn't read embedded subtitles: ${err instanceof Error ? err.message : String(err)}`; })
+			.catch((err: unknown) => { if (!cancelled) subtitleError = t('watch.fail.embeddedSubtitles', { reason: errorText(err) }); })
 			.finally(() => { if (!cancelled) embeddedReading = false; });
 		return () => { cancelled = true; };
 	});
@@ -109,34 +111,51 @@
 		accessRevision;
 		if (!timingsSource || guest) return;
 		const e = untrack(() => entry.data)!;
-		timings = null; matchedAudioTrack = undefined; fileMatch = null; locked = null;
+		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null;
 		registration?.abort(); registering = false; registrationMessage = '';
 		if (e.sealed && (!f || !fp)) return;
 		error = '';
 		let cancelled = false;
 		(async () => {
 			try {
-				const gate = await client.query(api.economy.access, { entryId: e._id });
-				if (gate && !gate.canRead) { if (!cancelled) locked = gate.price; return; }
 				let key = e.sealed ? await fileKey(f!) : null;
 				const access = fp ? await client.query(api.compatibility.fileAccess, { entryId: e._id, fp, ...(key && { keyId: await keyId(key) }) }) : null;
 				if (access?.wrappedKey && key) key = await unwrapKey(access.wrappedKey, key, `file:${e._id}:${fp}`);
 				// Asked for once, not subscribed to: the signed URL changes on every query run.
 				const url = await client.query(api.entries.timingsUrl, { id: e._id, version: CURRENT_VERSION })
 					?? await client.query(api.entries.timingsUrl, { id: e._id, version: 1 });
-				if (!url) throw new Error('this entry has no timings');
-				const t = await loadLearnsub(url, key, { generated: e.generated, audioTrack: e.audioTrack });
+				if (!url) throw new Error(t('watch.error.noTimings'));
+				const loaded = await loadLearnsub(url, key, { generated: e.generated, audioTrack: e.audioTrack });
 				if (!cancelled) {
-					timings = { ...t, ...(access?.audioTrack !== undefined && { audioTrack: access.audioTrack }),
+					timings = { ...loaded, ...(access?.audioTrack !== undefined && { audioTrack: access.audioTrack }),
 						subtitleOffsetSeconds: access?.subtitleOffsetSeconds ?? 0 };
-					matchedAudioTrack = access?.audioTrack; fileMatch = access?.status ?? null;
+					matchedAudioTrack = access?.audioTrack; fileMatch = access?.status ?? null; entryKey = key;
 				}
 			} catch (err) {
-				if (!cancelled) fail("Couldn't open the learnsub", err);
+				if (!cancelled) fail((reason) => t('watch.fail.openLearnsub', { reason }), err);
 			}
 		})();
 		return () => { cancelled = true; };
 	});
+
+	// An archive entry with no translation in the viewer's language can have a gloss in it added.
+	const missingLanguage = $derived(entry.data?.sealed && entry.data.formatVersion === CURRENT_VERSION && entryKey && timings
+		&& !timings.translations.some((tr) => tr.language === nativeLanguage.code) ? nativeLanguage.code : null);
+	let adding = $state(false), addError = $state(''), sameAsked = $state(false);
+	async function addGloss() {
+		const e = entry.data, fp = picked.fp, f = picked.file;
+		if (!e || !fp || !f || !entryKey || !missingLanguage) return;
+		adding = true; addError = '';
+		try {
+			const jobId = await client.mutation(api.jobs.addTranslation, { entryId: e._id, fp, size: f.size, key: entryKey, target: missingLanguage });
+			await rememberKey(`job:${jobId}`, entryKey); // the job page opens the result without asking for the video
+			await goto(`/job/${jobId}`);
+		} catch (err) {
+			addError = errorText(err);
+		} finally {
+			adding = false;
+		}
+	}
 
 	async function registerOriginal() {
 		const e = entry.data, f = picked.file, fp = picked.fp, track = selectedAudio;
@@ -149,8 +168,8 @@
 			const key = await fileKey(f);
 			if (active.signal.aborted) return;
 			await client.action(api.compatibility.registerEntry, { entryId: e._id, fp, key, profile, reference });
-			if (!active.signal.aborted) registrationMessage = 'Reference registered. No audio was uploaded or saved.';
-		} catch (err) { if (!active.signal.aborted) registrationMessage = err instanceof Error ? err.message : String(err); }
+			if (!active.signal.aborted) registrationMessage = t('watch.register.done');
+		} catch (err) { if (!active.signal.aborted) registrationMessage = errorText(err); }
 		finally { if (!active.signal.aborted) registering = false; }
 	}
 
@@ -163,17 +182,17 @@
 		(async () => {
 			try {
 				const urls = await client.query(api.jobs.outputUrls, { jobId: id, fp });
-				if (!urls?.timings) throw new Error('this job has no result for this video');
-				const t = upgradeTimings(await (await fetch(urls.timings)).json(), { generated, audioTrack });
+				if (!urls?.timings) throw new Error(t('watch.error.noJobResult'));
+				const upgraded = upgradeTimings(await (await fetch(urls.timings)).json(), { generated, audioTrack });
 				if (stale) return;
-				timings = t;
+				timings = upgraded;
 				if (urls.src_srt) {
 					const text = await (await fetch(urls.src_srt)).text();
 					if (stale) return;
 					subs = [...subs.filter((s) => s.name !== 'transcript.srt'), { name: 'transcript.srt', cues: parseSubtitles(text, 'transcript.srt') }];
 				}
 			} catch (err) {
-				if (!stale) fail("Couldn't load the job's result", err);
+				if (!stale) fail((reason) => t('watch.fail.jobResult', { reason }), err);
 			}
 		})();
 		return () => { stale = true; };
@@ -192,7 +211,7 @@
 			if (picked.file || letGo) return;
 			if (f) await chooseVideo(f, h);
 			else remembered = h;
-		}).catch((err) => fail("Couldn't open the last video", err));
+		}).catch((err) => fail((reason) => t('watch.fail.openLastVideo', { reason }), err));
 	});
 	function changeVideo() {
 		letGo = true;
@@ -208,7 +227,7 @@
 			if (f) await chooseVideo(f, h);
 		} catch (err) {
 			remembered = null;
-			fail(`Couldn't open ${h.name}`, err);
+			fail((reason) => t('watch.fail.openFile', { reason, name: h.name }), err);
 		}
 	}
 
@@ -253,15 +272,14 @@
 		try {
 			const fp = await fingerprint(f);
 			if (picked.file === f) picked.fp = fp;
-		} catch (err) { if (picked.file === f) fail(`Couldn't read ${f.name}`, err); }
+		} catch (err) { if (picked.file === f) fail((reason) => t('watch.fail.readFile', { reason, name: f.name }), err); }
 	}
 	async function chooseTimings(f: File) {
 		try {
-			const t = upgradeTimings(JSON.parse(await f.text()));
-			timings = t;
+			timings = upgradeTimings(JSON.parse(await f.text()));
 			error = '';
 		} catch (err) {
-			fail(f.name, err);
+			fail((reason) => t('watch.fail.fileProblem', { reason, name: f.name }), err);
 		}
 	}
 	async function chooseSubs(fs: File[]) {
@@ -270,7 +288,8 @@
 		subs = chosen;
 		if (picked.fp) rememberSubs(picked.fp, chosen);
 	}
-	const pct = (m: { found: number; total: number }) => `${fmtN(m.found)} of ${fmtN(m.total)}`;
+	const pct = (m: { found: number; total: number }) => t('watch.cueCount', { found: fmtN(m.found), total: fmtN(m.total) });
+	const names = (files: { name: string }[]) => new Intl.ListFormat(displayLocaleNow(), { style: 'long', type: 'conjunction' }).format(files.map((s) => s.name));
 	async function downloadTimings(): Promise<void> {
 		if (!timings) return;
 		const savedOffset = (selectedAudio ?? undefined) === timings.audioTrack && Number.isFinite(timings.subtitleOffsetSeconds)
@@ -279,21 +298,21 @@
 			{ ...(selectedAudio !== null && selectedAudio !== undefined && { audioTrack: selectedAudio }), subtitleOffsetSeconds: savedOffset }) };
 		const url = URL.createObjectURL(new Blob([JSON.stringify(withMedia(data, entry.data?.media ?? job.data?.media), null, 2)], { type: 'application/json' }));
 		try { await saveAs(url, `${baseName(picked.file?.name ?? 'learnsub')}.timings.json`, picked.handle); }
-		catch (err) { fail("Couldn't save the timings", err); }
+		catch (err) { fail((reason) => t('watch.fail.saveTimings', { reason }), err); }
 		finally { URL.revokeObjectURL(url); }
 	}
 
 	// Watching together: start a new session with this film on. A session this tab was already in is left first.
 	let player: Player | undefined = $state();
 	let sharing = $state(false), shareBusy = $state(false), shareError = $state('');
-	const title = $derived(entry.data?.title ?? picked.file?.name ?? 'A film');
+	const title = $derived(entry.data?.title ?? picked.file?.name ?? t('watch.defaultTitle'));
 	async function share() {
 		if (!player || (plain && embeddedReading)) return;
 		shareBusy = true;
 		shareError = '';
 		try {
 			const at = player.playback();
-			if (!at.duration) throw new Error('Wait for the video to load before starting the session.');
+			if (!at.duration) throw new Error(t('watch.error.waitForVideo'));
 			await cowatch.session?.leave();
 			const s = (cowatch.session = await Session.start(client));
 			const f = picked.file!;
@@ -303,7 +322,7 @@
 			goto(`/watch?cowatch=${s.token}`);
 			await navigator.clipboard.writeText(s.url).catch(() => {});
 		} catch (err) {
-			shareError = `Couldn't put the film on: ${(err as Error & { data?: string }).data ?? (err as Error).message}`;
+			shareError = t('watch.fail.putOn', { reason: errorText(err) });
 		} finally {
 			shareBusy = false;
 		}
@@ -315,105 +334,100 @@
 {:else}
 
 <div class="mast measure">
-	<div class="kicker">Player{#if entry.data} / <a href="/entry/{entry.data.no}">Entry {entryNo(entry.data.no)}</a>{/if}</div>
-	<h1>{entry.data?.title ?? 'Watch a video'}</h1>
-	<p class="intro">{no !== null || jobId ? "Your video stays on your computer. Use the original file or a registered compatible copy to open this learnsub." : 'A learnsub is optional—choose just a video to watch or share.'}</p>
+	<div class="kicker">{t('watch.player')}{#if entry.data} / <a href="/entry/{entry.data.no}">{t('watch.entry', { no: entryNo(entry.data.no) })}</a>{/if}</div>
+	<h1>{entry.data?.title ?? t('watch.watchAVideo')}</h1>
+	<p class="intro">{no !== null || jobId ? t('watch.intro.opening') : t('watch.intro.plain')}</p>
 </div>
 
 {#if error}<p class="error">{error}</p>{/if}
-{#if locked !== null && entry.data}
-	{@const entryId = entry.data._id}
-	<div class="notice measure">
-		<p>This learnsub is shared by the people who paid for it. Unlocking it costs {usd(locked)}, and refunds part of what earlier ones paid.</p>
-		{#if account.signedIn}
-			<button class="btn small" disabled={unlocking} onclick={async () => {
-				unlocking = true; error = '';
-				try { await client.mutation(api.economy.unlock, { entryId }); accessRevision++; }
-				catch (err) { error = err instanceof ConvexError ? String(err.data) : (err as Error).message; }
-				finally { unlocking = false; }
-			}}>Unlock it for {usd(locked)}</button>
-		{:else}<a class="btn small" href="/you">Sign in to unlock it</a>{/if}
-	</div>
-{/if}
 {#if error && entry.data && picked.file && picked.fp && probed === picked.file}
 	<MatchCandidates file={picked.file} fp={picked.fp} lang={entry.data.lang} track={selectedAudio ?? 0} entryId={entry.data._id} onmatch={() => { accessRevision++; }} />
 {/if}
 
 {#if picked.file && probed === picked.file && (ready || plain)}
 	{#if ready}
-		<p class="dim mono small">{picked.file.name} · spoken cues {pct(ready.match.src)} · translation cues {pct(ready.match.tr)}</p>
+		<p class="dim mono small">{t('watch.cueSummary', { name: picked.file.name, spoken: pct(ready.match.src), translation: pct(ready.match.tr) })}</p>
 	{/if}
 		<div class="source-options">
-			{#if audio.length}<label>Audio <select aria-label="Audio track" value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{trackLabel(track)} · {track.codec} · {track.channels} ch{!track.supported ? ' · unsupported' : ''}</option>{/each}</select></label>{/if}
-			<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>Change video</button>
+			{#if audio.length}<label>{t('watch.audio')} <select aria-label={t('watch.audioTrack')} value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{t('watch.audioOption', { label: trackLabel(track), codec: track.codec, channels: track.channels, unsupported: track.supported ? 'no' : 'yes' })}</option>{/each}</select></label>{/if}
+			<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
 		</div>
 	<Player bind:this={player} file={picked.file} learnsub={ready?.learnsub ?? null} lang={timings?.lang ?? ''} handle={picked.handle}
 		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} downloadBackup={downloadTimings}>
 		{#snippet actions()}
-			{#if !sharing}<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share() : (sharing = true))}>Watch together</button>{/if}
+			{#if !sharing}<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share() : (sharing = true))}>{t('watch.watchTogether')}</button>{/if}
 		{/snippet}
 	</Player>
-	{#if plain && embeddedReading}<p class="small dim" role="status">Reading embedded subtitles… {progress}%</p>{/if}
+	{#if plain && embeddedReading}<p class="small dim" role="status">{t('watch.readingEmbeddedSubtitles', { progress })}</p>{/if}
 	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError}</p>{/if}
 	{#if shareError}<p class="error">{shareError}</p>{/if}
 	{#if sharing}
 		<section class="measure" style="margin-top:28px">
-			<h3>Watch together</h3>
-			<p class="small dim">Anyone with the session’s link can watch this with you, the film streaming from your browser to theirs. You decide who else can play, pause and seek.</p>
+			<h3>{t('watch.watchTogether')}</h3>
+			<p class="small dim">{t('watch.together.explain')}</p>
 			<About />
-			<Identity action="Start the session" busy={shareBusy || (plain && embeddedReading)} onsubmit={share} />
+			<Identity action={t('watch.together.start')} busy={shareBusy || (plain && embeddedReading)} onsubmit={share} />
 		</section>
 	{/if}
 	{#if plain}
-		<div class="measure optional-learnsub"><DropZone accept=".json,application/json" onfiles={(fs) => chooseTimings(fs[0])}><b>Choose a learnsub (optional)</b><span>a .timings.json file written by the pipeline</span></DropZone></div>
+		<div class="measure optional-learnsub"><DropZone accept=".json,application/json" onfiles={(fs) => chooseTimings(fs[0])}><b>{t('watch.learnsub.choose')}</b><span>{t('watch.learnsub.chooseHint')}</span></DropZone></div>
 	{/if}
 {:else}
 	<section class="measure" style="display:grid;gap:20px">
 		{#if !picked.file && remembered}
 			<div class="actions">
-				<button class="btn" type="button" onclick={reopen}>Open {remembered.name} <span class="arr">→</span></button>
-				<button class="btn alt" type="button" onclick={changeVideo}>Choose another video</button>
+				<button class="btn" type="button" onclick={reopen}>{t('watch.openRemembered', { name: remembered.name })} <span class="arr">→</span></button>
+				<button class="btn alt" type="button" onclick={changeVideo}>{t('watch.chooseAnotherVideo')}</button>
 			</div>
 		{:else if !picked.file}
 			<DropZone accept="video/*,.mkv,.mp4,.webm,.m4v,.mov" picker={VIDEO_TYPES} onfiles={(fs, h) => chooseVideo(fs[0], h)}>
-				<b>Choose the video</b><span>{job.data ? job.data.fileName : 'or drop it here'}</span>
+				<b>{t('watch.chooseVideo')}</b><span>{job.data ? job.data.fileName : t('watch.orDrop')}</span>
 			</DropZone>
 		{:else}
-			<p>Video: <span class="mono small">{picked.file.name}</span> · <button class="linkbtn" onclick={changeVideo}>change</button></p>
+			<p>{t('watch.videoLabel')} <span class="mono small">{picked.file.name}</span> · <button class="linkbtn" onclick={changeVideo}>{t('watch.change')}</button></p>
 		{/if}
 
 		{#if no === null && !jobId && !timings}
 			<DropZone accept=".json,application/json" onfiles={(fs) => chooseTimings(fs[0])}>
-				<b>Choose a learnsub (optional)</b><span>a .timings.json file written by the pipeline</span>
+				<b>{t('watch.learnsub.choose')}</b><span>{t('watch.learnsub.chooseHint')}</span>
 			</DropZone>
 		{:else if !timings && !error && (picked.file || !entry.data?.sealed)}
-			<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> Loading the timings…</p>
+			<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('watch.loadingTimings')}</p>
 		{/if}
 
 		{#if reading}
-			<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> Reading the subtitles in your video…</p>
+			<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('watch.readingVideoSubtitles')}</p>
 		{:else if timings && !hasTexts(timings)}
 			<DropZone accept=".srt,.ass,.ssa,.vtt" multiple onfiles={chooseSubs}>
-				<b>Choose your subtitle files</b>
-				<span>the {languageName(timings.lang)} and translation tracks it was made from, .srt, .ass or .vtt{subs.length ? '. The ones in your video don’t match this learnsub' : ''}</span>
+				<b>{t('watch.subs.choose')}</b>
+				<span>{t('watch.subs.hint', { language: languageName(timings.lang), mismatch: subs.length ? 'yes' : 'no' })}</span>
 			</DropZone>
 			{#if built && !ready}
-				<p class="error">None of the cues in {subs.map((s) => s.name).join(' and ')} match this learnsub. They need to be the subtitles it was made from.</p>
+				<p class="error">{t('watch.subs.noMatch', { names: names(subs) })}</p>
 			{:else if subs.length}
 				<p class="dim small">{subs.map((s) => s.name).join(', ')}</p>
 			{/if}
 		{/if}
-		{#if probing}<p class="small dim" role="status">Reading embedded tracks…</p>{/if}
+		{#if probing}<p class="small dim" role="status">{t('watch.readingEmbeddedTracks')}</p>{/if}
 	</section>
 {/if}
 {#if timings && !(picked.file && probed === picked.file && ready)}
 	<div style="margin-top:20px"><DownloadMenu backup={downloadTimings} /></div>
 {/if}
+{#if ready && missingLanguage}
+	<section class="measure add-gloss">
+		<p>{t('watch.gloss.missing', { language: languageName(missingLanguage) })}
+			<button type="button" class="btn alt small" disabled={adding} onclick={() => (missingLanguage === entry.data?.lang ? (sameAsked = true) : addGloss())}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
+		<p class="small dim">{t('watch.gloss.explain')}</p>
+		{#if sameAsked}<SameLanguage language={missingLanguage} onconfirm={addGloss} />{/if}
+		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}
+	</section>
+{/if}
 {#if ready && entry.data?.sealed && fileMatch === 'exact' && compatibility.data?.retention}
 	<details class="measure" style="margin-top:24px">
-		<summary>Register this original copy for future reuse</summary>
-		<p class="small dim">This reads short audio samples in your browser and saves only fingerprints plus an encrypted copy of the learnsub key. Audio is not uploaded.</p>
-		<button type="button" class="btn alt small" disabled={registering} onclick={registerOriginal}>{registering ? `Reading audio… ${registrationProgress}%` : 'Register reference'}</button>
+		<summary>{t('watch.register.summary')}</summary>
+		<p class="small dim">{t('watch.register.explain')}</p>
+		<button type="button" class="btn alt small" disabled={registering} onclick={registerOriginal}>{registering ? t('watch.register.reading', { progress: registrationProgress }) : t('watch.register.button')}</button>
 		{#if registrationMessage}<p class="small" role="status">{registrationMessage}</p>{/if}
 	</details>
 {/if}
@@ -424,5 +438,6 @@
 	.source-options label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 	select { max-width: min(600px, calc(100vw - 48px)); }
 	.optional-learnsub { margin-top: 20px; }
+	.add-gloss { margin-top: 24px; }
 	:global(main:has(video-player.theater) .source-options) { display: none; }
 </style>

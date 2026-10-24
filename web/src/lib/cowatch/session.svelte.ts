@@ -12,6 +12,8 @@ import { streamUrl } from './stream';
 import { parentsFor } from './tree';
 import { SignalInbox } from './signals';
 import { ConnectionError, failure, type Diagnostic, type Failure } from './transport';
+import { t } from '../i18n/index.svelte';
+import { errorText } from '../errors';
 
 export type Room = NonNullable<FunctionReturnType<typeof api.cowatch.room>>;
 export type PeerRow = Room['peers'][number];
@@ -51,12 +53,12 @@ export const randomHue = () => crypto.getRandomValues(new Uint16Array(1))[0] % 3
 /** Where the coloured half of someone's disc can point, in degrees counterclockwise from rightwards. Stored as one
  * of the eight multiples of 45; straight up and down aren't offered. */
 export const ANGLES = [
-	{ angle: 0, name: 'rightwards' },
-	{ angle: 45, name: 'up and right' },
-	{ angle: 135, name: 'up and left' },
-	{ angle: 180, name: 'leftwards' },
-	{ angle: 225, name: 'down and left' },
-	{ angle: 315, name: 'down and right' }
+	{ angle: 0 },
+	{ angle: 45 },
+	{ angle: 135 },
+	{ angle: 180 },
+	{ angle: 225 },
+	{ angle: 315 }
 ];
 const ADJECTIVES = ['Quiet', 'Amber', 'Curious', 'Gentle', 'Rapid', 'Velvet', 'Lucky', 'Misty', 'Brave', 'Sleepy', 'Silver', 'Merry', 'Wandering', 'Cosmic', 'Patient', 'Nimble'];
 const NOUNS = ['Heron', 'Otter', 'Lantern', 'Comet', 'Fox', 'Teapot', 'Badger', 'Harbor', 'Moth', 'Kestrel', 'Pebble', 'Walrus', 'Maple', 'Narwhal', 'Lynx', 'Tram'];
@@ -218,7 +220,7 @@ export class Session {
 			if (this.swarm !== swarm) return;
 			await this.client.mutation(api.cowatch.have, { ...this.auth(), film: swarm.film, have, seed, persistent });
 		} catch (e) {
-			if (this.swarm === swarm) this.connectionFailure = failure('signalling', 'Could not publish film availability.', e).failure;
+			if (this.swarm === swarm) this.connectionFailure = failure('signalling', t('cowatch.failure.publishFilm'), e).failure;
 		}
 	}
 
@@ -231,7 +233,7 @@ export class Session {
 				parent: swarm.complete() ? undefined : swarm.parent?.remote as PeerId | undefined });
 			if (this.swarm === swarm) await this.advertise(swarm);
 		} catch (e) {
-			if (this.swarm === swarm) this.connectionFailure = failure('signalling', 'Could not restore film availability.', e).failure;
+			if (this.swarm === swarm) this.connectionFailure = failure('signalling', t('cowatch.failure.restoreFilm'), e).failure;
 		} finally { if (this.restoring === attempt) this.restoring = null; }
 	}
 
@@ -248,7 +250,7 @@ export class Session {
 		this.loading = swarm;
 		void this.load(swarm).catch((e: unknown) => {
 			if (this.swarm !== swarm) return;
-			this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('transfer', 'Could not load the film metadata or playback stream.', e).failure;
+			this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('transfer', t('cowatch.failure.loadMeta'), e).failure;
 			this.link = 'unreachable';
 		}).finally(() => { if (this.loading === swarm) this.loading = null; });
 	}
@@ -278,7 +280,7 @@ export class Session {
 		this.stops.push(this.client.onUpdate(api.cowatch.room, { token: this.token }, (r) => {
 			if (this.room?.film && this.room.film.id !== r?.film?.id) this.retiredFilms.add(this.room.film.id);
 			this.room = r;
-			if (!r) { this.error = 'This session no longer exists.'; return; }
+			if (!r) { this.error = t('cowatch.sessionGone'); return; }
 			if (this.optimistic && r.ctrlTs >= this.optimistic.ts) this.optimistic = null;
 			if (!r.peers.some((p) => p._id === this.me)) {
 				// Marked gone (this tab was asleep): come back.
@@ -298,10 +300,10 @@ export class Session {
 			const swarm = this.swarm;
 			if (!swarm || sig.film !== swarm.film) return false;
 			try { await swarm.onSignal(from, sig); }
-			catch (e) { this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('signalling', 'Could not process a connection signal.', e).failure; }
+			catch (e) { this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('signalling', t('cowatch.failure.signalProcess'), e).failure; }
 			return true;
 		}, (ids) => this.client.mutation(api.cowatch.ack, { ...auth, ids: ids as Id<'cowatchSignals'>[] }),
-		() => { this.connectionFailure = failure('signalling', 'Received an invalid connection signal.').failure; });
+		() => { this.connectionFailure = failure('signalling', t('cowatch.failure.signalInvalid')).failure; });
 		this.stops.push(this.client.onUpdate(api.cowatch.signals, auth, (list) => inbox.update(list)));
 		this.stops.push(() => inbox.close());
 
@@ -394,7 +396,7 @@ export class Session {
 					if (this.swarm !== swarm) return link.close();
 					if (swarm.complete()) { link.close(); await this.independent(swarm); return; }
 					this.rejectedParents.add(link.remote);
-					this.connectionFailure = failure('signalling', 'The session server rejected the selected parent.', e).failure;
+					this.connectionFailure = failure('signalling', t('cowatch.failure.parentRejected'), e).failure;
 					link.close();
 					this.attaching = null;
 					if (candidates.some((id) => !this.rejectedParents.has(id))) void this.attach();
@@ -416,7 +418,7 @@ export class Session {
 		} catch (e) {
 			if (this.swarm !== swarm) return;
 			if (swarm.complete()) { await this.independent(swarm); return; }
-			this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('transfer', 'Could not finish loading the film.', e).failure;
+			this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('transfer', t('cowatch.failure.loadFilm'), e).failure;
 			this.link = 'unreachable';
 		} finally {
 			if (this.attaching === attempt) this.attaching = null;
@@ -436,7 +438,7 @@ export class Session {
 			await this.client.mutation(api.cowatch.setUnreachable, { ...this.auth(), unreachable: false });
 			await this.attach();
 		} catch (e) {
-			this.connectionFailure = failure('signalling', 'Could not retry joining the session.', e).failure;
+			this.connectionFailure = failure('signalling', t('cowatch.failure.retryJoin'), e).failure;
 			this.link = 'unreachable';
 		}
 	}
@@ -447,7 +449,7 @@ export class Session {
 		parts.reduce((off, p) => (bytes.set(p, off), off + p.length), 0);
 		let meta: Meta;
 		try { meta = parseMeta(JSON.parse(new TextDecoder().decode(bytes))); }
-		catch (e) { throw failure('transfer', e instanceof SyntaxError ? 'The film’s details from the other peer are invalid.' : (e as Error).message, e); }
+		catch (e) { throw failure('transfer', e instanceof SyntaxError ? t('cowatch.failure.metaInvalid') : (e as Error).message, e); }
 		const s = await streamUrl(swarm);
 		if (this.swarm !== swarm) return s.stop();
 		this.meta = meta;
@@ -483,8 +485,8 @@ export class Session {
 		const f = this.film;
 		if (!f || f.source !== this.me) return;
 		const kept = await this.recall(f.id);
-		if (!kept) throw new Error('This browser no longer has the metadata this film was put on with. Put the film on again from its player.');
-		if (fp !== (f.fp ?? kept.fp)) throw new Error(`That isn’t the same file as ${f.name ?? kept.name ?? 'the one put on'}.`);
+		if (!kept) throw new Error(t('cowatch.reopen.metadataGone'));
+		if (fp !== (f.fp ?? kept.fp)) throw new Error(f.name ?? kept.name ? t('cowatch.reopen.notSameNamed', { name: (f.name ?? kept.name)! }) : t('cowatch.reopen.notSame'));
 		this.local = { id: f.id, file, meta: kept.meta };
 		this.keptFile = null;
 		this.changeFilm();
@@ -495,7 +497,7 @@ export class Session {
 		return this.client.mutation(api.cowatch.say, { ...this.auth(), text, film: this.film?.id, t: v && v.readyState >= 1 ? v.currentTime : undefined });
 	}
 	grant(target: PeerId, control: boolean) {
-		return this.client.mutation(api.cowatch.grant, { ...this.auth(), target, control }).catch((e) => this.flash((e as Error & { data?: string }).data ?? (e as Error).message));
+		return this.client.mutation(api.cowatch.grant, { ...this.auth(), target, control }).catch((e) => this.flash(errorText(e)));
 	}
 	/** After the visitor changed their name or colour. */
 	rename() {
@@ -555,7 +557,7 @@ export class Session {
 		const r = this.playback(), v = this.video;
 		if (!r || !v || v.readyState < 1 || v.error || isMediaRecovering(v)) return;
 		if (!this.canControl) {
-			this.flash('You haven’t been given control of the player.');
+			this.flash(t('cowatch.noControl'));
 			return this.reconcile(true);
 		}
 		const ts = Math.max(this.now(), (this.room?.ctrlTs ?? 0) + 1);
@@ -579,7 +581,7 @@ export class Session {
 		if (next.seek) this.epoch = r.epoch + 1;
 		this.client.mutation(api.cowatch.control, { ...this.auth(), ts, ...next })
 			.then((won) => { if (!won && this.optimistic?.ts === ts) this.optimistic = null; })
-			.catch((e) => { if (this.optimistic?.ts === ts) this.optimistic = null; this.flash((e as Error & { data?: string }).data ?? (e as Error).message); });
+			.catch((e) => { if (this.optimistic?.ts === ts) this.optimistic = null; this.flash(errorText(e)); });
 		this.reconcile();
 	}
 

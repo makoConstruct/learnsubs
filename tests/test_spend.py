@@ -146,8 +146,8 @@ class JevTest(unittest.TestCase):
 
     def test_influence_reports_new_spend_merging_included_and_not_cached_answers(self):
         def unit(i, start, src, en):
-            return {"id": i, "start": start, "end": start + 1, "src_text": src, "en_text": en, "allowed": [[1]],
-                    "src_words": [{"core": src, "surface": src}], "en_words": [{"core": en, "surface": en}]}
+            return {"id": i, "start": start, "end": start + 1, "src_text": src, "tr_text": en, "allowed": [[1]],
+                    "src_words": [{"core": src, "surface": src}], "tr_words": [{"core": en, "surface": en}]}
 
         units = [unit(0, 0, "Bonjour", "Hello"), unit(1, 1.5, "Merci", "Thanks")]
         for name in ("first", "again"):

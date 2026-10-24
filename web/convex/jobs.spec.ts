@@ -27,7 +27,7 @@ const entryInput = {
 	...entryMeta, no: 1, title: jobInput.title, lang: jobInput.lang, minutes: jobInput.minutes,
 	timingsKey: 'learnsubs/test.lse', search: 'Test film Test edition'
 };
-const reloadMessage = 'Reload this page and select an audio track before making a learnsub.';
+const reloadMessage = /make\.reloadAudio/;
 
 beforeEach(() => { vi.useFakeTimers(); uploadedObjects.clear(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -255,9 +255,9 @@ describe('versioned generation and independent retained keys',()=>{
  it('requires a v3 job to say which language to gloss in, and sends it with the subtitles\' language',async()=>{
   vi.stubEnv('PIPELINE_FORMAT_VERSION','3');
   const t=convexTest(schema,modules);
-  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3})).rejects.toThrow(/language/);
-  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3,target:'xx'})).rejects.toThrow(/language/);
-  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:2,target:'de'})).rejects.toThrow(/language/);
+  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3})).rejects.toThrow(/make\.reloadLanguage/);
+  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3,target:'xx'})).rejects.toThrow(/make\.reloadLanguage/);
+  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:2,target:'de'})).rejects.toThrow(/make\.reloadLanguage/);
   const jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0,formatVersion:3,target:'de',trLanguage:'en'});
   await t.run(ctx=>ctx.db.patch(jobId,{status:'queued',inputs:[{role:'audio',key:'audio'},{role:'tr_subs',key:'subs'}]}));
   vi.stubEnv('LIBRARY_KEY_SECRET','c'.repeat(64));vi.stubEnv('PIPELINE_URL','https://pipeline.invalid');vi.stubEnv('PIPELINE_SECRET','fixture');
@@ -290,7 +290,7 @@ describe('versioned generation and independent retained keys',()=>{
    await ctx.db.patch(jobId,{inputs:[{role:'audio',key:'audio'}]});
    await ctx.db.insert('releaseLocks',{version:2,owner:'deployment'});
   });
-  await expect(t.mutation(api.jobs.start,{jobId,key:createInput.key})).rejects.toThrow(/upgraded/);
+  await expect(t.mutation(api.jobs.start,{jobId,key:createInput.key})).rejects.toThrow(/make\.upgrading/);
   expect((await t.query(api.jobs.get,{jobId}))?.status).toBe('uploading');
  });
  it('passes an explicit gloss request while preserving uploaded English',async()=>{
@@ -317,5 +317,77 @@ describe('spoken languages', () => {
 		const t = convexTest(schema, modules);
 		for (const lang of SPOKEN) await t.mutation(api.jobs.create, { ...createInput, lang, fp: `fp-${lang}`, audioTrack: 0 });
 		await expect(t.mutation(api.jobs.create, { ...createInput, lang: 'xx' as 'ja', fp: 'fp-xx', audioTrack: 0 })).rejects.toThrow(/Validator/);
+	});
+});
+
+describe('adding a translation to an entry', () => {
+	const key = 'b'.repeat(64);
+	const current = { ...entryInput, formatVersion: 3, sealed: true, timingsKey: 'learnsubs/base.lse',
+		translations: [{ kind: 'subtitles' as const, language: 'en', cues: 2 }, { kind: 'gloss' as const, language: 'en', cues: 2 }] };
+	const make = (t: TestConvex<typeof schema>, fields: Partial<Doc<'entries'>> = {}) => t.run((ctx) => ctx.db.insert('entries', { ...current, ...fields }));
+	const ask = (t: TestConvex<typeof schema>, entryId: Id<'entries'>, target = 'de') =>
+		t.mutation(api.jobs.addTranslation, { entryId, fp: jobInput.fp, size: jobInput.size, key, target });
+
+	it('refuses a language it can\'t gloss in, one the entry already has, and an entry that isn\'t current', async () => {
+		const t = convexTest(schema, modules), entryId = await make(t);
+		await expect(ask(t, entryId, 'xx')).rejects.toThrow(/make\.glossLanguage/);
+		await expect(ask(t, entryId, 'en')).rejects.toThrow(/make\.alreadyHasGloss/);
+		await expect(ask(t, await make(t, { formatVersion: 2 }), 'de')).rejects.toThrow(/make\.needsUpgrade/);
+		await expect(ask(t, await make(t, { sealed: false }), 'de')).rejects.toThrow(/make\.needsUpgrade/);
+	});
+
+	it('refuses a second addition to an entry while the first runs, and respects the console lock', async () => {
+		const t = convexTest(schema, modules), entryId = await make(t);
+		await ask(t, entryId);
+		await expect(ask(t, entryId)).rejects.toThrow(/make\.glossInProgress/);
+		// Another language too: only one can publish over the entry, so the other's paid work would be thrown away.
+		await expect(ask(t, entryId, 'es')).rejects.toThrow(/make\.glossInProgress/);
+		await t.run((ctx) => ctx.db.insert('settings', { lockAll: true, lockTranscribe: false, notifyOnUse: false, milestoneAt: [] }));
+		await expect(ask(t, await make(t), 'fr')).rejects.toThrow(/make\.off/);
+	});
+
+	it('sends the pipeline the entry\'s file and the language, without protecting the key again', async () => {
+		const t = convexTest(schema, modules), entryId = await make(t), jobId = await ask(t, entryId);
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'queued', target: 'de', baseEntry: entryId,
+			stages: [{ id: 'gloss' }, { id: 'pair' }, { id: 'influence' }] });
+		vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid'); vi.stubEnv('PIPELINE_SECRET', 'fixture');
+		const send = vi.fn(async (_url: unknown, opts: RequestInit) => {
+			expect(JSON.parse(opts.body as string)).toMatchObject({ job_id: jobId, lang: 'ja', key, formatVersion: 3, target: 'de',
+				base: 'https://objects/learnsubs/base.lse', inputs: {} });
+			return new Response('{}');
+		});
+		vi.stubGlobal('fetch', send);
+		await t.action(internal.jobs.dispatch, { jobId });
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(await t.run((ctx) => ctx.db.query('jobProtectedKeys').collect())).toEqual([]);
+	});
+
+	const done = (jobId: Id<'jobs'>) => ({ type: 'done' as const, formatVersion: 3 as const, timingsKey: `learnsubs/${jobId}.lse`,
+		entry: { ...entryMeta, translations: [...current.translations, { kind: 'gloss' as const, language: 'de', cues: 2 }] } });
+
+	it('publishes the learnsub with the new gloss on the same entry', async () => {
+		const t = convexTest(schema, modules), entryId = await make(t), jobId = await ask(t, entryId);
+		await t.run((ctx) => ctx.db.insert('entryRevisions', { entryId, version: 3, timingsKey: 'learnsubs/base.lse', sealed: true, sha256: 'f'.repeat(64) }));
+		await t.mutation(internal.jobs.report, { jobId, events: [done(jobId)] });
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'done', entryId });
+		const entry = await t.run((ctx) => ctx.db.get(entryId));
+		expect(entry).toMatchObject({ timingsKey: `learnsubs/${jobId}.lse`, no: current.no });
+		expect(entry!.translations!.map((x) => x.language)).toEqual(['en', 'en', 'de']);
+		expect(await t.run((ctx) => ctx.db.query('entries').collect())).toHaveLength(1);
+		const revision = await t.run((ctx) => ctx.db.query('entryRevisions').unique());
+		expect(revision).toMatchObject({ version: 3, timingsKey: `learnsubs/${jobId}.lse` });
+		expect(revision).not.toHaveProperty('sha256');
+		expect(await t.query(api.entries.timingsUrl, { id: entryId, version: 3 })).toBe(`https://objects/learnsubs/${jobId}.lse`);
+		uploadedObjects.set('learnsubs/base.lse', 'the replaced learnsub');
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(uploadedObjects.has('learnsubs/base.lse')).toBe(false);
+	});
+
+	it('fails instead of overwriting when the entry changed while the gloss was made', async () => {
+		const t = convexTest(schema, modules), entryId = await make(t), jobId = await ask(t, entryId);
+		await t.run((ctx) => ctx.db.patch(entryId, { timingsKey: 'learnsubs/other.lse' }));
+		await t.mutation(internal.jobs.report, { jobId, events: [done(jobId)] });
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: expect.stringMatching(/changed/) });
+		expect(await t.run((ctx) => ctx.db.get(entryId))).toMatchObject({ timingsKey: 'learnsubs/other.lse' });
 	});
 });

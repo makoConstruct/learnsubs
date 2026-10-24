@@ -33,22 +33,17 @@ export const stage = v.object({
 });
 
 export default defineSchema({
-	// Accounts (Convex Auth, convex/auth.ts). The economy below is a pre-economic placeholder: its rows may be wiped
-	// between rounds (CLAUDE.md, docs/private/economics.md). Money is integer µUSD ($1 = 1,000,000).
+	// Accounts (Convex Auth, convex/auth.ts). Pre-economic: rows may be wiped between rounds (CLAUDE.md). Money is
+	// integer µUSD ($1 = 1,000,000).
 	...authTables,
 	users: defineTable({
 		name: v.optional(v.string()), image: v.optional(v.string()), email: v.optional(v.string()), emailVerificationTime: v.optional(v.number()),
 		phone: v.optional(v.string()), phoneVerificationTime: v.optional(v.number()), isAnonymous: v.optional(v.boolean()),
-		balance: v.optional(v.number()), // the sum of their ledger deltas; missing is 0
-		topUp: v.optional(v.object({ below: v.number(), amount: v.number() })) // auto top-up, for when there are payments
+		balance: v.optional(v.number()) // the sum of their ledger deltas; missing is 0
 	}).index('email', ['email']).index('phone', ['phone']),
 	// Every movement of value to or from a user. `key` says what caused it, so posting the same thing twice is a no-op.
-	ledger: defineTable({ userId: v.id('users'), delta: v.number(), kind: v.string(), key: v.string(), ref: v.optional(v.string()) })
+	ledger: defineTable({ userId: v.id('users'), delta: v.number(), kind: v.union(v.literal('grant'), v.literal('job')), key: v.string(), jobId: v.optional(v.id('jobs')) })
 		.index('by_key', ['key']).index('by_user', ['userId']),
-	// Who can open a priced entry, in the order they paid: n = 1 is whoever generated it. `paid` is what they've paid
-	// net of the refunds later buyers brought (economy.ts shares).
-	unlocks: defineTable({ userId: v.id('users'), entryId: v.id('entries'), n: v.number(), paid: v.number() })
-		.index('by_entry', ['entryId', 'n']).index('by_user_entry', ['userId', 'entryId']),
 
 	works: defineTable(workFields)
 		.index('by_wikidata', ['wikidataId'])
@@ -98,9 +93,7 @@ export default defineSchema({
 		sealed: v.optional(v.boolean()),
 		audioTrack: v.optional(v.number()), // selected track number in the original video
 		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))), // tracks whose text we generated
-		search: v.string(), // title, titleSrc, year, edition and aliases, for the search index
-		price: v.optional(v.number()), // what its generation cost whoever made it; missing: free
-		released: v.optional(v.boolean()) // enough people paid that it's free now
+		search: v.string() // title, titleSrc, year, edition and aliases, for the search index
 	})
 		.index('by_no', ['no'])
 		.index('by_work', ['workId'])
@@ -136,6 +129,10 @@ export default defineSchema({
 		lang,
 		target: v.optional(v.string()), // the viewer's native language, which the gloss is written in (v3; before, English)
 		trLanguage: v.optional(v.string()), // the language of the translation subtitles they supplied (tr_subs)
+		// A job that adds a gloss in `target` to an archive entry (jobs.addTranslation): the entry, and its learnsub
+		// object when the job was made, which it publishes over only if that is still current.
+		baseEntry: v.optional(v.id('entries')),
+		baseKey: v.optional(v.string()),
 		title: v.string(),
 		year: v.optional(v.number()),
 		minutes: v.number(),
@@ -161,15 +158,12 @@ export default defineSchema({
 		dispatch: v.optional(v.union(v.literal('sent'), v.literal('uncertain'))),
 		// The pipeline invocation reporting (random per run) and its last batch applied: retried batches repeat a seq.
 		run: v.optional(v.string()),
-		seq: v.optional(v.number()),
-		userId: v.optional(v.id('users')), // who made it, when signed in
-		cost: v.optional(v.number()), // the quote for what providers charge us (µUSD), set when it's charged
-		price: v.optional(v.number()) // what it was charged: cost × (1 + margin)
+		seq: v.optional(v.number())
 	})
 		.index('by_fp', ['fp'])
 		.index('by_status', ['status'])
 		.index('by_entry', ['entryId'])
-		.index('by_user', ['userId']),
+		.index('by_base', ['baseEntry']),
 
 	// The key a running job's learnsub gets sealed with, from the viewer's browser. Deleted when the job ends.
 	jobKeys: defineTable({ jobId: v.id('jobs'), key: v.string() }).index('by_job', ['jobId']),
@@ -197,12 +191,7 @@ export default defineSchema({
 		lockTranscribe: v.boolean(), // no jobs that need transcription (no spoken-language subtitles)
 		notifyOnUse: v.boolean(), // a push whenever anyone starts a job
 		spendCapUsd: v.optional(v.number()), // lockAll switches itself on when spend over the last hour reaches this
-		milestoneAt: v.array(v.object({ usd: v.number(), at: v.number() })), // last push per hourly-spend milestone
-		// The economy (economy.ts). Off: sign-in is optional, jobs are free and every entry opens.
-		economy: v.optional(v.boolean()),
-		margin: v.optional(v.number()), // price = cost × (1 + margin)
-		releaseBelow: v.optional(v.number()), // µUSD: an entry is free once the next buyer's share would be this or less
-		signupGrant: v.optional(v.number()) // µUSD given to each new account
+		milestoneAt: v.array(v.object({ usd: v.number(), at: v.number() })) // last push per hourly-spend milestone
 	}),
 
 	// Browsers that get the console's push notifications (Web Push subscriptions).

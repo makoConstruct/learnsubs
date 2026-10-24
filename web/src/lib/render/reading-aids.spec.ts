@@ -10,7 +10,7 @@ import { READING_AIDS, SPOKEN, isRtl, readingTheme, textDir } from '../languages
 const unit = (src: Word[], en: string[]): Unit => ({
 	id: 0, start: 1, end: 3, influence: en.map(() => src.map(() => 0.5)),
 	src_words: src.map((w, j) => ({ ...w, start: 1 + j * 0.5, end: 1.4 + j * 0.5 })),
-	en_words: en.map((surface) => ({ surface, core: surface.replace(/[.,!?]/g, '') }))
+	tr_words: en.map((surface) => ({ surface, core: surface.replace(/[.,!?]/g, '') }))
 });
 const on = { furigana: true, romaji: true };
 const dialogue = (s: string) => s.split('\n').filter((l) => l.startsWith('Dialogue:'));
@@ -20,10 +20,10 @@ describe('reading aids by language', () => {
 	it('names each language its aids and how the one above the words is drawn', () => {
 		expect(SPOKEN).toHaveLength(18);
 		expect(Object.keys(READING_AIDS).every((l) => SPOKEN.includes(l as never))).toBe(true);
-		expect(READING_AIDS.ja).toEqual({ above: { label: 'Furigana', mode: 'ruby' }, line: { label: 'Romaji' } });
+		expect(READING_AIDS.ja).toEqual({ above: { id: 'furigana', mode: 'ruby' }, line: { id: 'romaji' } });
 		expect(READING_AIDS.zh.above?.mode).toBe('ruby');
 		expect(READING_AIDS.ru.above?.mode).toBe('inline');
-		expect(READING_AIDS.ar.line?.label).toBe('Transliteration');
+		expect(READING_AIDS.ar.line?.id).toBe('transliteration');
 		expect(READING_AIDS.ko.above).toBeUndefined();
 		expect(READING_AIDS.fr).toBeUndefined();
 		expect(readingTheme('ru', on)).toEqual({ show_furigana: true, show_romaji: false, reading_inline: true });
@@ -69,8 +69,8 @@ describe('readings in place of the words', () => {
 		const ass = toAss([b], th, 'ar');
 		expect(dialogue(ass).some((l) => l.includes('مَرْحَبًا'))).toBe(true);
 		expect(style(ass, 'SRC').at(-1)).toBe('-1');
-		expect(style(ass, 'EN').at(-1)).toBe('1');
-		expect(style(toAss([b], th, 'ar', 0, 'fa'), 'EN').at(-1)).toBe('-1');
+		expect(style(ass, 'TR').at(-1)).toBe('1');
+		expect(style(toAss([b], th, 'ar', 0, 'fa'), 'TR').at(-1)).toBe('-1');
 		expect(style(toAss([b], th, 'ja', 0, 'en'), 'SRC').at(-1)).toBe('1');
 	});
 });
@@ -94,7 +94,7 @@ describe('pinyin', () => {
 		const xs = ruby.map((l) => +l.match(/pos\(([\d.]+)/)![1]);
 		expect(xs[0]).toBeLessThan(xs[2]);
 		expect(style(ass, 'SRC')[1]).toBe('Noto Sans CJK SC');
-		expect(style(ass, 'EN')[1]).toBe(DEFAULT_THEME.font);
+		expect(style(ass, 'TR')[1]).toBe(DEFAULT_THEME.font);
 	});
 });
 

@@ -4,6 +4,7 @@
 import { crc32, type SubCue } from '../subs/parse';
 import type { Learnsub, Word } from './learnsub';
 import { defaultTranslation, validateTimings, type Timings, type CueTrack } from '../learnsub/versions';
+import { t } from '../i18n/index.svelte';
 export type { Timings } from '../learnsub/versions';
 
 type Side = 'src' | 'tr'; // the spoken language and the translation
@@ -44,10 +45,10 @@ const word = (text: string | null, runs: Runs): Word => {
 
 /** Rebuilds the learnsub, from its own text or else from subtitle files. These can come in any order (several
  * tracks of a video, say): each track of the learnsub takes whichever file matches it best. */
-function rebuildTranslation(t: Timings, subs: SubCue[][], selection: number) {
-	const translation = t.translations[selection];
-	if (!translation) throw new Error('This learnsub has no such translation.');
-	const tracks = { src: t.source, tr: translation };
+function rebuildTranslation(learnsub: Timings, subs: SubCue[][], selection: number) {
+	const translation = learnsub.translations[selection];
+	if (!translation) throw new Error(t('watch.error.noSuchTranslation'));
+	const tracks = { src: learnsub.source, tr: translation };
 	const best = (side: Side) => {
 		let top: (string | null)[] = tracks[side].cues.map(() => null);
 		for (const s of subs) {
@@ -62,7 +63,7 @@ function rebuildTranslation(t: Timings, subs: SubCue[][], selection: number) {
 			const r = u.read?.[j];
 			return { ...word(texts.src[cue], runs), cue, start, end, ...(r && { kana: r[0], romaji: r[1] }) };
 		});
-		const en = u.tr.map(([cue, runs], i) => {
+		const tr = u.tr.map(([cue, runs], i) => {
 			// A word starts a line when it starts its cue, or the cue's text breaks the line since the previous word.
 			const text = texts.tr[cue], prev = u.tr[i - 1]?.[0] === cue ? u.tr[i - 1][1] : null;
 			const br = !prev || (!!text && !!prev.length && !!runs.length && [...text].slice(prev.at(-1), runs[0]).includes('\n'));
@@ -70,9 +71,9 @@ function rebuildTranslation(t: Timings, subs: SubCue[][], selection: number) {
 		});
 		// Words whose cue isn't in the viewer's subtitles are dropped, with their influences.
 		const keepS = src.flatMap((w, j) => (w.surface ? [j] : []));
-		const keepE = en.flatMap((w, i) => (w.surface ? [i] : []));
+		const keepE = tr.flatMap((w, i) => (w.surface ? [i] : []));
 		const influence = u.influence && keepS.length ? keepE.map((i) => keepS.map((j) => u.influence![i][j])) : u.influence && null;
-		return { id, start: u.start, end: u.end, src_words: keepS.map((j) => src[j]), en_words: keepE.map((i) => en[i]), influence };
+		return { id, start: u.start, end: u.end, src_words: keepS.map((j) => src[j]), tr_words: keepE.map((i) => tr[i]), influence };
 	});
 	const stat = (side: Side): TrackMatch => ({
 		found: texts[side].filter((x) => x !== null).length,

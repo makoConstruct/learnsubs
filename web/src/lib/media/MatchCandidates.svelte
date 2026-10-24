@@ -3,6 +3,8 @@
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api';
 	import type { Id } from '../../../convex/_generated/dataModel';
+	import { t } from '../i18n/index.svelte';
+	import { errorText } from '../errors';
 	import { fileKey } from '../fingerprint';
 	import { probeMedia } from './probe';
 	import { fingerprintAudio } from './fingerprint-audio';
@@ -30,21 +32,21 @@
 			if (operation.signal.aborted) return;
 			message = outcome.reason;
 			if (outcome.status === 'compatible' && outcome.entryNo !== undefined) onmatch(outcome.entryNo);
-		} catch (error) { if (!operation.signal.aborted) message = error instanceof Error ? error.message : String(error); }
+		} catch (error) { if (!operation.signal.aborted) message = errorText(error); }
 		finally { if (!operation.signal.aborted) busy = false; }
 	}
 </script>
 
 {#if candidates.data?.length}
 	<div class="notice measure" style="margin:20px 0">
-		<h3>Existing learnsubs for this title</h3>
+		<h3>{t('site.match.heading')}</h3>
 		{#each candidates.data as candidate (candidate.entryId)}
 			<p class="small"><a href="/entry/{candidate.no}">{candidate.title} · {candidate.edition}</a>
-				{#if status.data?.automaticReuse && candidate.windows?.length}<button class="btn small alt" type="button" disabled={busy} onclick={() => check(candidate.entryId, candidate.windows!)}>Check this copy</button>{/if}
+				{#if status.data?.automaticReuse && candidate.windows?.length}<button class="btn small alt" type="button" disabled={busy} onclick={() => check(candidate.entryId, candidate.windows!)}>{t('site.match.check')}</button>{/if}
 			</p>
 		{/each}
-		{#if !status.data?.automaticReuse}<p class="small dim">These versions need their original files. You can make a new learnsub for your copy.</p>{/if}
-		{#if busy}<p class="small" role="status">Checking audio in your browser… {progress}%</p>{/if}
+		{#if !status.data?.automaticReuse}<p class="small dim">{t('site.match.needOriginals')}</p>{/if}
+		{#if busy}<p class="small" role="status">{t('site.match.checking', { progress })}</p>{/if}
 		{#if message}<p class="small" role="status">{message}</p>{/if}
 	</div>
 {/if}

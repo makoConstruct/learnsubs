@@ -15,7 +15,7 @@ const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
 	'./jobs.ts': () => import('./jobs'), './entries.ts': () => import('./entries'),
 	'./settings.ts': () => import('./settings'), './push.ts': () => import('./push'),
-	'./console.ts': () => import('./console'), './http.ts': () => import('./http'), './economy.ts': () => import('./economy')
+	'./console.ts': () => import('./console'), './http.ts': () => import('./http')
 };
 const key = 'a'.repeat(64);
 const input = { fp: 'private-fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key };
@@ -184,7 +184,7 @@ describe('the browser that made a job', () => {
 	});
 	it.each([0, -1, 361, NaN, Infinity])('refuses a job of %s minutes', async (minutes) => {
 		const t = convexTest(schema, modules);
-		await expect(t.mutation(api.jobs.create, { ...input, minutes })).rejects.toThrow(/six hours/);
+		await expect(t.mutation(api.jobs.create, { ...input, minutes })).rejects.toThrow(/make\.badLength/);
 	});
 	it('is shown the job without its fingerprint, storage keys or pipeline bookkeeping', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t);
@@ -249,67 +249,5 @@ describe('spend', () => {
 		expect(await t.query(api.console.spend, { key: 'wrong', days: 30 })).toBeNull();
 		const s = await t.query(api.console.spend, { key: 'console', days: 1000 });
 		expect(s).toMatchObject({ total: 0.75, generated: 0.5, jobs: 1, films: [{ id: jobId, usd: 0.75 }], genJobs: [{ id: jobId, usd: 0.5 }] });
-	});
-});
-
-describe('the economy', () => {
-	const USD = 1_000_000;
-	const economy = (t: TestConvex<typeof schema>) =>
-		t.run((ctx) => ctx.db.insert('settings', { lockAll: false, lockTranscribe: false, notifyOnUse: false, milestoneAt: [], economy: true }));
-	const account = (t: TestConvex<typeof schema>, balance: number) => t.run((ctx) => ctx.db.insert('users', { email: 'ana@example.com', balance }));
-	const as = (t: TestConvex<typeof schema>, userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
-	const balance = async (t: TestConvex<typeof schema>, id: Id<'users'>) => (await t.run((ctx) => ctx.db.get(id)))!.balance;
-	/** A job its maker has uploaded the audio for. */
-	async function uploaded(t: TestConvex<typeof schema>, userId: Id<'users'>) {
-		const jobId = await as(t, userId).mutation(api.jobs.create, input);
-		await as(t, userId).mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio' });
-		return jobId;
-	}
-
-	it('needs an account to make a learnsub', async () => {
-		const t = convexTest(schema, modules);
-		await economy(t);
-		await expect(t.mutation(api.jobs.create, input)).rejects.toThrow(/Sign in/);
-	});
-	it('charges the quote at start, and refunds it when the job fails', async () => {
-		vi.stubEnv('PIPELINE_URL', ''); // dispatch fails the job
-		const t = convexTest(schema, modules);
-		await economy(t);
-		const ana = await account(t, 2 * USD), jobId = await uploaded(t, ana);
-		await expect(t.mutation(api.jobs.start, { jobId, key })).rejects.toThrow(/Sign in/);
-		await as(t, ana).mutation(api.jobs.start, { jobId, key });
-		const charged = await job(t, jobId);
-		expect(charged).toMatchObject({ status: 'queued', userId: ana, cost: 90 * 8_000, price: 90 * 8_000 }); // transcribing: no src_subs
-		expect(await balance(t, ana)).toBe(2 * USD - charged!.price!);
-		await t.finishAllScheduledFunctions(vi.runAllTimers);
-		expect((await job(t, jobId))?.status).toBe('failed');
-		expect(await balance(t, ana)).toBe(2 * USD);
-		expect((await rows(t, 'ledger')).map((l) => l.kind)).toEqual(['job.charge', 'job.refund']);
-	});
-	it('starts nothing without enough credits', async () => {
-		const t = convexTest(schema, modules);
-		await economy(t);
-		const ana = await account(t, 1), jobId = await uploaded(t, ana);
-		await expect(as(t, ana).mutation(api.jobs.start, { jobId, key })).rejects.toThrow(/Not enough credits/);
-		expect((await job(t, jobId))?.status).toBe('uploading');
-	});
-	it('prices the entry a charged job makes, and opens it to its maker', async () => {
-		const t = convexTest(schema, modules);
-		const ana = await account(t, 0), jobId = await running(t);
-		await t.run((ctx) => ctx.db.patch(jobId, { userId: ana, cost: USD, price: USD }));
-		await t.mutation(internal.jobs.report, { jobId, events: [done(jobId)] });
-		const { entryId } = (await job(t, jobId))!;
-		expect((await t.run((ctx) => ctx.db.get(entryId!)))?.price).toBe(USD);
-		expect(await rows(t, 'unlocks')).toMatchObject([{ userId: ana, entryId, n: 1, paid: USD }]);
-		expect(await rows(t, 'ledger')).toEqual([]);
-	});
-	it('refunds a stuck job once', async () => {
-		const t = convexTest(schema, modules);
-		const ana = await account(t, 0), jobId = await running(t);
-		await t.run((ctx) => ctx.db.patch(jobId, { userId: ana, cost: USD, price: USD }));
-		vi.advanceTimersByTime(7 * HOUR);
-		await t.mutation(internal.jobs.failStuck, {});
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'failed' as const, error: 'late' }] });
-		expect(await balance(t, ana)).toBe(USD);
 	});
 });

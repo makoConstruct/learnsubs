@@ -52,11 +52,11 @@ def rebuild(text: str, runs) -> str:
 def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = None, kind="subtitles",
            language="en"):
     """The timings file (v3) for a section's units (units_merged.json) and influences, with the cues' text for
-    the archive's sealed copy. Its one translation is en.srt, of `kind` ("subtitles": supplied; "gloss": ours)
+    the archive's sealed copy. Its one translation is tr.srt, of `kind` ("subtitles": supplied; "gloss": ours)
     in `language`."""
     if kind not in KINDS:
         raise ValueError(f"Unknown translation kind: {kind}")
-    cues = {"src": load_cues(d / "src.srt", lang.clean), "en": load_cues(d / "en.srt", clean_tr)}
+    cues = {"src": load_cues(d / "src.srt", lang.clean), "tr": load_cues(d / "tr.srt", clean_tr)}
     texts = {side: [canon(c.raw) for c in cs] for side, cs in cues.items()}
     cursor: dict = {}  # (side, cue) -> position of the previous word's end
     misses = []
@@ -75,7 +75,7 @@ def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = N
             "start": round(u["start"], 3), "end": round(u["end"], 3),
             "src": [ref("src", w) + [w["start"] and round(w["start"], 3), w["end"] and round(w["end"], 3)]
                     for w in u["src_words"]],
-            "tr": [ref("en", w) for w in u["en_words"]],
+            "tr": [ref("tr", w) for w in u["tr_words"]],
             "influence": infl.get(str(u["id"])),
         })
         if with_text and any(w.get("kana") or w.get("romaji") for w in u["src_words"]):
@@ -89,7 +89,7 @@ def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = N
         out["audioTrack"] = audio_track
     out["source"] = tracks["src"]
     out["translations"] = [{
-        "kind": kind, "language": language, **tracks["en"],
+        "kind": kind, "language": language, **tracks["tr"],
         "provenance": "generated" if kind == "gloss" else "provided", "units": out_units,
     }]
     validate_v3(out)

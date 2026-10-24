@@ -17,7 +17,8 @@ ROOT=$PWD
 sources() {
 	case $1 in
 	web) echo .github/workflows/deploy.yml deploy web/src web/convex web/scripts web/static themes/default.json \
-		web/package.json web/package-lock.json web/wrangler*.jsonc web/vite.config.ts web/tsconfig*.json learnsubs/timings.py ;;
+		web/package.json web/package-lock.json web/wrangler*.jsonc web/vite.config.ts web/tsconfig*.json learnsubs/timings.py \
+		learnsubs/langs/languages.json ;;
 	pipeline) echo learnsubs tests pyproject.toml uv.lock ;;
 	esac
 }
@@ -32,7 +33,7 @@ TARGETS=(web pipeline)
 pipeline_tests() {
 	local lock pin with=()
 	lock=$(uv export --frozen --format requirements-txt --no-hashes --no-header --no-annotate)
-	for p in pysubs2 cryptography httpx numpy modal num2words uroman jieba pypinyin cn2an fugashi unidic-lite pykakasi; do
+	for p in pysubs2 cryptography httpx numpy modal num2words uroman jieba pypinyin cn2an fugashi unidic-lite pykakasi icu4py; do
 		pin=$(grep -m1 "^$p==" <<<"$lock" | sed 's/[ ;].*//') || { echo "uv.lock has no $p" >&2; return 1; }
 		with+=(--with "$pin")
 	done

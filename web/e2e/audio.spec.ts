@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 let directory: string;
 let server: ViteDevServer;
@@ -13,7 +14,8 @@ test.beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), 'learnsubs-audio-'));
 	writeFileSync(join(directory, 'tsconfig.json'), '{}');
 	// Serve the real extraction module in a browser without creating jobs or uploading files.
-	server = await createServer({ configFile: false, root: resolve('.'),
+	server = await createServer({ configFile: false, root: resolve('.'), plugins: [svelte({ configFile: false })], // i18n uses runes (index.svelte.ts)
+		
 		tsconfig: join(directory, 'tsconfig.json'), cacheDir: join(directory, 'vite'),
 		server: { host: '127.0.0.1', port: 0 } });
 	await server.listen();

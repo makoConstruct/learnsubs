@@ -77,11 +77,14 @@ def tokenize_tr(text: str, code: str = "en") -> list[TrWord]:
     """The words of a translation cue in language `code`, the first of each line marked `br`. Words inside
     [...] or (...) (sound cues, SDH speaker notes) and words without letters or digits get an empty core.
 
-    Most languages: every whitespace-separated token is a word. Japanese: MeCab words (as the spoken-language
-    tokenizer, langs/ja.py); Chinese and Cantonese: one word per Han character. Punctuation sticks to the
-    word before it. (langs.UNSPACED)"""
-    if code in ("ja", "zh", "yue"):
-        return _tokenize_unspaced(text, code)
+    The language's `segmenter` (langs/languages.json) splits it: "spaces" (most languages), every
+    whitespace-separated token is a word; "mecab" (Japanese) and "jieba" (Chinese), the spoken-language tokenizer's
+    words (langs/ja.py, langs/zh.py); "han" (Cantonese), one word per Han character; "icu" (Thai, Lao, Khmer,
+    Burmese), ICU's dictionary word breaks. Punctuation sticks to the word before it."""
+    from . import langs
+    segmenter = langs.REGISTRY.get(code, {}).get("segmenter", "spaces")
+    if segmenter != "spaces":
+        return _tokenize_unspaced(text, segmenter, code)
     out, depth = [], 0
     for k, line in enumerate(text.split("\n")):
         for n, t in enumerate(line.split()):
@@ -137,13 +140,38 @@ def _han_words(piece: str) -> list[tuple[str, str]]:
     return [(a.rstrip(), b) for a, b in words]
 
 
-def _tokenize_unspaced(text: str, code: str) -> list[TrWord]:
-    if code == "ja":
-        from .langs import ja
+def _icu_words(piece: str, code: str) -> list[tuple[str, str]]:
+    """(surface, core) per ICU word; whitespace and punctuation stick to the word before (or lead the first). These
+    languages write no spaces between words but one between clauses (Thai): a word keeps the space it ends with."""
+    from icu4py.breakers import WordBreaker
+    words: list[list[str]] = []
+    lead = ""
+    for seg in WordBreaker(piece, code):
+        if seg.isspace() or not _core(seg):
+            if words:
+                words[-1][0] += seg
+            elif not seg.isspace():
+                lead += seg
+            continue
+        words.append([lead + seg, _core(seg)])
+        lead = ""
+    if lead:
+        words.append([lead, ""])
+    if words:
+        words[-1][0] = words[-1][0].rstrip()
+    return [(a, b) for a, b in words]
+
+
+def _tokenize_unspaced(text: str, segmenter: str, code: str) -> list[TrWord]:
+    if segmenter in ("mecab", "jieba"):
+        from .langs import ja, zh
+        tokenize = ja.tokenize if segmenter == "mecab" else zh.tokenize
 
         def split(piece):
-            ws = ja.tokenize(piece)
+            ws = tokenize(piece)
             return [(w.surface.rstrip(), w.core) for w in ws] or ([(piece.strip(), "")] if piece.strip() else [])
+    elif segmenter == "icu":
+        split = lambda piece: _icu_words(piece, code)
     else:
         split = _han_words
     out, depth = [], 0

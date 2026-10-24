@@ -4,6 +4,7 @@ import {
 } from 'mediabunny';
 import { remux, type AudioPlan } from './media-segment';
 import { beginMediaRecovery } from './media-recovery';
+import { t } from '../i18n/index.svelte';
 
 const SEGMENT_SECONDS = 4;
 const READ_AHEAD_SECONDS = 12;
@@ -19,7 +20,7 @@ class PlaybackRestart extends Error {
 	readonly time: number;
 	readonly rate: number;
 	constructor(video: HTMLVideoElement, readonly decodeError = true) {
-		super(video.error?.message || 'The browser could not decode selected media.');
+		super(video.error?.message || t('watch.error.undecodable'));
 		this.time = video.currentTime;
 		this.rate = video.playbackRate;
 	}
@@ -117,7 +118,7 @@ async function attachMedia(
 	options: PlaybackOptions, startTime: number
 ): Promise<() => void> {
 	if (options.signal?.aborted) throw new DOMException('Selected media was replaced.', 'AbortError');
-	if (typeof MediaSource === 'undefined') throw new Error('Selected audio requires MediaSource support.');
+	if (typeof MediaSource === 'undefined') throw new Error(t('watch.error.noMediaSource'));
 	const media = new MediaSource();
 	const url = URL.createObjectURL(media);
 	const lifecycle = new AbortController();
@@ -172,7 +173,7 @@ async function attachMedia(
 	}, { signal: lifecycle.signal });
 	video.addEventListener('error', () => {
 		if (video.error) fail(video.error.code === MediaError.MEDIA_ERR_DECODE
-			? new PlaybackRestart(video) : new Error(video.error.message || 'The browser could not decode selected media.'));
+			? new PlaybackRestart(video) : new Error(video.error.message || t('watch.error.undecodable')));
 	}, { signal: lifecycle.signal });
 
 	try {
@@ -181,12 +182,12 @@ async function attachMedia(
 		const [visual, audioTracks] = await Promise.all([input.getPrimaryVideoTrack(), input.getAudioTracks()]);
 		active();
 		const audio = audioTracks.find(track => track.number === audioTrack);
-		if (!audio) throw new Error(`Embedded audio track ${audioTrack} does not exist.`);
-		if (!visual?.codec || !audio.codec) throw new Error('The selected media has an unknown video or audio codec.');
+		if (!audio) throw new Error(t('watch.error.noAudioTrack', { n: audioTrack }));
+		if (!visual?.codec || !audio.codec) throw new Error(t('watch.error.unknownCodec'));
 		const codecs = await Promise.all([visual.getCodecParameterString(), audio.getCodecParameterString()]);
 		const duration = await input.computeDuration([visual, audio]);
 		active();
-		if (!Number.isFinite(duration) || duration <= 0) throw new Error('The selected media has no finite duration.');
+		if (!Number.isFinite(duration) || duration <= 0) throw new Error(t('watch.error.noDuration'));
 		const { mime, plan } = await playbackAudio(audio, codecs[0], codecs[1], duration, active);
 		await opened;
 		active();
@@ -241,11 +242,11 @@ async function attachMedia(
 				}
 				const first = await videoPackets.getKeyPacket(next, { verifyKeyPackets: true })
 					?? await videoPackets.getFirstKeyPacket({ verifyKeyPackets: true });
-				if (!first) throw new Error('The video has no usable keyframe.');
+				if (!first) throw new Error(t('watch.error.noKeyframe'));
 				let end = await videoPackets.getKeyPacket(first.timestamp + SEGMENT_SECONDS, { verifyKeyPackets: true });
 				if (!end || end.timestamp <= first.timestamp) end = await videoPackets.getNextKeyPacket(first, { verifyKeyPackets: true });
 				const until = end?.timestamp ?? duration;
-				if (until - first.timestamp > MAX_SEGMENT_SECONDS) throw new Error('Video keyframes are too far apart for bounded selected-audio playback.');
+				if (until - first.timestamp > MAX_SEGMENT_SECONDS) throw new Error(t('watch.error.keyframesFar'));
 				active();
 				if (version !== generation) return;
 				const segmentActive = () => {
@@ -373,7 +374,7 @@ async function playbackAudio(
 			}
 		}
 	}
-	throw new Error(`Selected audio playback does not support ${videoCodec ?? 'unknown video'} with ${audioCodec ?? audio.codec ?? 'unknown audio'} without changing its channel layout.`);
+	throw new Error(t('watch.error.unsupportedCodecs', { video: videoCodec ?? t('watch.error.unknownCodecName'), audio: audioCodec ?? audio.codec ?? t('watch.error.unknownAudioName') }));
 }
 
 function event(target: EventTarget, name: string, signal: AbortSignal, errorName?: string): Promise<void> {
@@ -385,7 +386,7 @@ function event(target: EventTarget, name: string, signal: AbortSignal, errorName
 			if (error) reject(error); else resolve();
 		};
 		const success = () => finish();
-		const failure = () => finish(new Error('The browser rejected the selected media segment.'));
+		const failure = () => finish(new Error(t('watch.error.segmentRejected')));
 		const aborted = () => finish(new DOMException('Selected media was replaced.', 'AbortError'));
 		target.addEventListener(name, success, { once: true });
 		if (errorName) target.addEventListener(errorName, failure, { once: true });

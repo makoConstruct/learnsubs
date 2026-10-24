@@ -22,6 +22,18 @@ Still real now: provider spend (keep the console locks and spend alerts working)
 public archive and job pages give away about people (fingerprints, filenames, logs). The people in a cowatch session
 are watching together and may see the film's details (title, file name, fingerprint): don't hide them from each other.
 
+## Translating the site
+
+Don't rely on machine-translation services or other models (DeepSeek, Gemini, translation APIs) for the site's
+catalogues (`web/src/lib/i18n/messages/<code>.json`). In 2026-10 the generated catalogues passed every automatic check and
+were still largely wrong: Georgian mostly Russian, Albanian and Irish invented words, Serbian in the wrong script, "peer"
+as "enemy", "could not" as "was able to". Claude writes and reviews translations itself, reading every changed message
+against its English (`messages/en/*.json`) with the language's grammar, register and terminology in mind (how `{language}`
+names fit, plural categories, one term per concept), keeps `messages/sources/<code>.json` equal to the English each
+message was written from, and runs `node --import tsx scripts/check-catalogue.ts <code>` (in `web/`), which must report
+0 problems. When English changes, update every language the same way. Say plainly where your command of a language is
+weak.
+
 ## Shipping to prod
 
 GitHub CI (`.github/workflows/deploy.yml`) deploys prod on every push to `main`, for each target whose sources changed:

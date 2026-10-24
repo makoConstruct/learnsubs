@@ -6,6 +6,8 @@
 	import Player from '../render/Player.svelte';
 	import { fingerprint } from '../fingerprint';
 	import { openVideo, recallVideo, VIDEO_TYPES } from '../saveas';
+	import { t, tAround } from '../i18n/index.svelte';
+	import { errorText } from '../errors';
 	import Chat from './Chat.svelte';
 	import Identity from './Identity.svelte';
 	import Overlay from './Overlay.svelte';
@@ -19,7 +21,7 @@
 	const preview = useQuery(api.cowatch.room, () => ({ token }));
 	const session = $derived(cowatch.session?.token === token ? cowatch.session : null);
 	let asking = $state(false), busy = $state(false), error = $state('');
-	const fail = (e: unknown) => (error = (e as Error & { data?: string }).data ?? (e as Error).message);
+	const fail = (e: unknown) => (error = errorText(e));
 
 	onMount(async () => {
 		if (cowatch.session && cowatch.session.token !== token) await cowatch.session.leave();
@@ -60,58 +62,58 @@
 </script>
 
 <div class="mast measure">
-	<div class="kicker">Player / Watching together</div>
-	<h1>{(session?.film ?? preview.data?.film)?.title ?? 'Watching together'}</h1>
+	<div class="kicker">{t('cowatch.view.kicker')}</div>
+	<h1>{(session?.film ?? preview.data?.film)?.title ?? t('cowatch.title')}</h1>
 </div>
 
 {#if error}<p class="error">{error}</p>{/if}
 
 {#if !session}
 	{#if !preview.isLoading && !preview.data}
-		<p>There’s no session at this address. Check the link, or ask for a new one.</p>
+		<p>{t('cowatch.view.noSession')}</p>
 	{:else if asking}
 		{@const here = preview.data?.peers ?? []}
-		<p class="intro measure">{#if here.length}<b>{here.map((p) => p.name).join(', ')}</b> {here.length > 1 ? 'are' : 'is'} watching{:else}You’re invited to watch{/if} with a learnsub. The film comes straight from someone’s browser to yours, so there’s nothing to download first.</p>
-		<Identity action="Join" {busy} onsubmit={join} />
+		<p class="intro measure">{#if here.length}{@const [before, after] = tAround('cowatch.view.introHere', 'names', { count: here.length })}{before}<b>{here.map((p) => p.name).join(', ')}</b>{after}{:else}{t('cowatch.view.introInvited')}{/if}</p>
+		<Identity action={t('cowatch.view.join')} {busy} onsubmit={join} />
 	{:else}
-		<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> Joining…</p>
+		<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('cowatch.view.joining')}</p>
 	{/if}
 {:else}
 	{@const s = session}
 	{#if !s.film}
-		<p class="measure">Nothing’s on yet.</p>
+		<p class="measure">{t('cowatch.view.nothing')}</p>
 	{:else if reopening}
 		<section class="measure" style="display:grid;gap:16px">
-			<p>You put this film on. Open {#if filmName}<span class="mono small">{filmName}</span>{:else}the same video{/if} again to keep it going for everyone.</p>
+			<p>{#if filmName}{@const [before, after] = tAround('cowatch.view.reopenNamed', 'file')}{before}<span class="mono small">{filmName}</span>{after}{:else}{t('cowatch.view.reopenUnnamed')}{/if}</p>
 			{#if remembered}
-				<div class="actions"><button class="btn" type="button" onclick={async () => { const f = await openVideo(remembered!, true).catch(() => null); if (f) reopen(f); }}>Open {remembered.name} <span class="arr">→</span></button></div>
+				<div class="actions"><button class="btn" type="button" onclick={async () => { const f = await openVideo(remembered!, true).catch(() => null); if (f) reopen(f); }}>{t('cowatch.view.open', { name: remembered.name })} <span class="arr">→</span></button></div>
 			{/if}
-			<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs) => reopen(fs[0])}><b>Choose the video</b><span>{filmName ?? 'or drop it here'}</span></DropZone>
+			<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs) => reopen(fs[0])}><b>{t('cowatch.view.choose')}</b><span>{filmName ?? t('cowatch.view.drop')}</span></DropZone>
 		</section>
 	{:else if s.link === 'unreachable'}
 		<div class="notice measure">
-			<h2>{s.connectionFailure?.stage === 'transfer' ? 'Film transfer stopped' : 'Couldn’t connect to anyone in this session'}</h2>
-			<p role="alert">{s.connectionFailure?.message ?? 'The connection did not finish. Open Connection diagnostics below for details.'}</p>
+			<h2>{s.connectionFailure?.stage === 'transfer' ? t('cowatch.view.transferStopped') : t('cowatch.view.cantConnect')}</h2>
+			<p role="alert">{s.connectionFailure?.message ?? t('cowatch.view.unfinished')}</p>
 			{#if s.connectionFailure?.stage === 'ice'}
-				<p>Signalling reached the peer, but no working network path was established. Check VPNs and UDP restrictions on both sides. In Brave, check that WebRTC IP handling policy is set to Default.</p>
-				{#if !s.relayConfigured}<p>Neither negotiation direction reached an available supplier or peer bridge. No TURN relay is configured for network pairs that cannot connect directly.</p>{/if}
+				<p>{t('cowatch.view.stageIce')}</p>
+				{#if !s.relayConfigured}<p>{t('cowatch.view.noRelay')}</p>{/if}
 			{:else if s.connectionFailure?.stage === 'answer' || s.connectionFailure?.stage === 'signalling'}
-				<p>The offer/answer exchange failed or timed out. Keep the host’s tab awake and retry. This does not establish a firewall problem.</p>
+				<p>{t('cowatch.view.stageAnswer')}</p>
 			{:else if s.connectionFailure?.stage === 'welcome'}
-				<p>The data channel opened, but the film handshake did not finish. The peer may be full or still opening its film.</p>
+				<p>{t('cowatch.view.stageWelcome')}</p>
 			{:else if s.connectionFailure?.stage === 'transfer'}
-				<p>The connection was established, but loading or transferring the film failed. Retry, or ask the host to reopen the film.</p>
+				<p>{t('cowatch.view.stageTransfer')}</p>
 			{:else if s.connectionFailure?.stage === 'setup'}
-				<p>WebRTC or its server configuration could not be initialized. Check the browser and deployment configuration.</p>
+				<p>{t('cowatch.view.stageSetup')}</p>
 			{:else}
-				<p>The secure WebRTC data channel failed. Open Connection diagnostics to distinguish this from a network-path failure.</p>
+				<p>{t('cowatch.view.stageChannel')}</p>
 			{/if}
-			<p>You can still chat.</p>
-			<div class="actions"><button class="btn" type="button" onclick={() => s.retry()}>Try again <span class="arr">→</span></button></div>
+			<p>{t('cowatch.view.stillChat')}</p>
+			<div class="actions"><button class="btn" type="button" onclick={() => s.retry()}>{t('cowatch.view.retry')} <span class="arr">→</span></button></div>
 		</div>
 	{:else if !(s.local || (s.meta && s.src))}
 		<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-			{s.sourceAway ? 'Whoever put this film on has left. Waiting for them to come back…' : s.link === 'connected' ? 'Getting film metadata…' : 'Connecting to the others…'}</p>
+			{s.sourceAway ? t('cowatch.view.sourceAway') : s.link === 'connected' ? t('cowatch.view.gettingMeta') : t('cowatch.view.connecting')}</p>
 	{/if}
 
 	{#if s.film && (s.local?.id === s.film.id || (!s.isSource && s.meta && s.src && s.link !== 'unreachable'))}

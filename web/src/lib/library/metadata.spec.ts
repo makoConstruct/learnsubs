@@ -90,5 +90,5 @@ it('does not treat a short aggregate or unscoped series runtime as episode evide
  const series = { ...film, kind: 'series' as const, runtimes: [{ amount: 60, unit: 'Q7727', seconds: 3600 }] };
  const [ranked] = rankCandidates([series], { title: 'Spirited Away', durationSeconds: 3600 }).candidates;
  expect(ranked.corroboration).toBe(false);
- expect(ranked.reasons).toContain('Runtime is close — series duration may cover multiple episodes');
+ expect(ranked.reasons).toContain('seriesRuntimeClose');
 });

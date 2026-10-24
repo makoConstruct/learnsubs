@@ -68,8 +68,8 @@ describe('permanent archive revisions', () => {
   await t.mutation(internal.upgrades.beginRelease,{version:3,owner:'success'});
   await t.mutation(internal.upgrades.endRelease,{owner:'success',activate:true});
   expect((await t.query(internal.upgrades.releaseStatus,{})).minimumClientVersion).toBe(3);
-  await expect(t.mutation(api.jobs.create,input)).rejects.toThrow(/Reload/);
-  await expect(t.mutation(api.jobs.start,{jobId:old,key:input.key})).rejects.toThrow(/Reload/);
+  await expect(t.mutation(api.jobs.create,input)).rejects.toThrow(/make\.reload/);
+  await expect(t.mutation(api.jobs.start,{jobId:old,key:input.key})).rejects.toThrow(/make\.reload/);
   const current=await t.mutation(api.jobs.create,{...input,formatVersion:3,target:'en'});
   expect(await t.run(ctx=>ctx.db.get(current))).toMatchObject({formatVersion:3});
  });

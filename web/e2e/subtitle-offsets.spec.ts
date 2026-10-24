@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { englishUi } from './english-ui';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,16 +32,15 @@ test.beforeAll(async () => {
 	const env = fixture('env.js', `export const PUBLIC_CONVEX_URL='https://fixture.convex.cloud';`);
 	const client = fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
-if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',sealed:true,audioTrack:1};
+if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',sealed:true,audioTrack:1,...(window.currentEntry?{formatVersion:3}:{})};
 if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',sealed:false,audioTrack:1};
 if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.legacyJob?{generated:['en']}:{entryId:'entry-1'}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
 if(name==='compatibility:status')return {retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
 if(name==='compatibility:fileAccess')return {status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
-if(name==='economy:access')return {canRead:true,price:null};
 if(name==='entries:timingsUrl'){(window.urlVersions??=[]).push(args.version);return window.legacyRevision&&args.version===3?null:'/offset-timings';}if(name==='jobs:outputUrls')return {timings:'/offset-timings'};throw new Error('Unexpected query '+name);},
-mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:archiveUploadUrl')return {url:'/legacy-upload'};throw new Error('Unexpected mutation '+name);},
+mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:archiveUploadUrl')return {url:'/legacy-upload'};if(name==='jobs:addTranslation')return 'job-9';throw new Error('Unexpected mutation '+name);},
 action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:archiveProtected')return 'entry-legacy';throw new Error('Unexpected action '+name);}});`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';import Job from '/src/routes/job/[id]/+page.svelte';
 import {rememberKey} from '/src/lib/saveas.ts';
@@ -302,3 +302,34 @@ test('opens and upgrades an archive entry with only a legacy revision', async ({
  await page.getByRole('button',{name:'Watch together',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).shared?.learnsub?.version)).toBe(3);
 });
+
+test('offers a viewer whose language the entry lacks a gloss in it, and starts the job with the video\'s key', async ({ page }) => {
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'de'); (window as unknown as { currentEntry: boolean }).currentEntry = true; });
+	await open(page);
+	const add = page.getByRole('button', { name: 'Add a German gloss' });
+	await expect(add).toBeVisible();
+	await add.click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
+	const call = await page.evaluate(() => (window as unknown as { archiveCalls: { name: string; args: Record<string, unknown> }[] }).archiveCalls.find((c) => c.name === 'jobs:addTranslation'));
+	expect(call?.args).toMatchObject({ entryId: 'entry-1', target: 'de', key: expect.stringMatching(/^[0-9a-f]{64}$/), fp: expect.any(String), size: expect.any(Number) });
+	// The job page opens the result without asking for the video again.
+	expect(await page.evaluate(async () => (await import(/* @vite-ignore */ '/src/lib/saveas.ts')).recallKey('job:job-9'))).toBe(call?.args.key);
+});
+
+test('offers no gloss when the entry has the viewer\'s language', async ({ page }) => {
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'en'); (window as unknown as { currentEntry: boolean }).currentEntry = true; });
+	await open(page);
+	await expect(page.getByRole('button', { name: /Add a .* gloss/ })).toHaveCount(0);
+});
+
+test('asks before adding a gloss in the film\'s own language', async ({ page }) => {
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'fr'); (window as unknown as { currentEntry: boolean }).currentEntry = true; });
+	await open(page);
+	await page.getByRole('button', { name: 'Add a French gloss' }).click();
+	await expect(page.getByRole('heading', { name: 'A French gloss of French?' })).toBeVisible();
+	expect(await page.evaluate(() => (window as unknown as { archiveCalls?: { name: string }[] }).archiveCalls?.some((c) => c.name === 'jobs:addTranslation') ?? false)).toBe(false);
+	await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
+});
+
+test.beforeEach(({ page }) => englishUi(page));

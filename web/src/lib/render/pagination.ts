@@ -22,7 +22,7 @@ export interface DisplayPage {
 	warnings: string[];
 }
 const indices = (n: number) => Array.from({ length: n }, (_, i) => i);
-export const lineCount = (b: Block) => b.enLines.length + b.srcLines.length + b.romajiLines.length;
+export const lineCount = (b: Block) => b.trLines.length + b.srcLines.length + b.romajiLines.length;
 export function validateLimits(limits: PageLimits) {
 	for (const key of ['maxSeconds', 'maxHeight', 'maxLines'] as const) {
 		if (!Number.isFinite(limits[key]) || limits[key] <= 0) throw new Error(`${key} must be positive and finite.`);
@@ -31,24 +31,24 @@ export function validateLimits(limits: PageLimits) {
 	if (!['natural', 'word'].includes(limits.boundary)) throw new Error('Unknown boundary preference.');
 }
 
-export function paginate(units: Unit[], theme: Theme, limits: PageLimits, sourceCues: number[][] = []): DisplayPage[] {
+export function paginate(units: Unit[], theme: Theme, limits: PageLimits, sourceCues: number[][] = [], trLang = ''): DisplayPage[] {
 	validateLimits(limits);
 	const pages: DisplayPage[] = [];
 	const fits = (b: Block) => b.t1 - b.t0 <= limits.maxSeconds + 1e-8 && b.height <= limits.maxHeight && lineCount(b) <= limits.maxLines;
 	for (const [groupIndex, unit] of units.entries()) {
-		const planned = planUnit(unit, theme);
+		const planned = planUnit(unit, theme, trLang);
 		if (!planned) continue;
 		const base: Block = { ...planned, slot: 0, margin: theme.margin_bottom };
-		const src = unit.src_words, en = unit.en_words;
+		const src = unit.src_words, tr = unit.tr_words;
 		const sourceCueIds = sourceCues[groupIndex] ?? src.map(w => w.cue);
 		let translationCue = 0;
-		const translationCueIds = en.map(w => { if (w.br) translationCue++; return translationCue; });
+		const translationCueIds = tr.map(w => { if (w.br) translationCue++; return translationCue; });
 		// Retain every surviving semantic link. Unlinked punctuation/words follow the nearest linked
 		// word within their English cue. Entirely unlinked cues stay visible on every page.
-		const supports = en.map((_, i) => base.sharp?.[i].flatMap((score, j) => score > 0 ? [j] : []) ?? []);
-		for (let start = 0; start < en.length;) {
+		const supports = tr.map((_, i) => base.sharp?.[i].flatMap((score, j) => score > 0 ? [j] : []) ?? []);
+		for (let start = 0; start < tr.length;) {
 			let end = start + 1;
-			while (end < en.length && !en[end].br) end++;
+			while (end < tr.length && !tr[end].br) end++;
 			const linked = indices(end - start).map(i => start + i).filter(i => supports[i].length);
 			for (let i = start; i < end; i++) if (!supports[i].length) {
 				const nearest = linked.reduce((best, j) => Math.abs(j - i) < Math.abs(best - i) ? j : best, linked[0]);
@@ -76,12 +76,12 @@ export function paginate(units: Unit[], theme: Theme, limits: PageLimits, source
 		function page(a: number, b: number, part: number): DisplayPage {
 			const sourceWords = indices(edges[b].index - edges[a].index).map(i => i + edges[a].index);
 			const chosen = new Set(sourceWords);
-			const translationWords = indices(en.length).filter(i => !src.length || supports[i].some(j => chosen.has(j)));
+			const translationWords = indices(tr.length).filter(i => !src.length || supports[i].some(j => chosen.has(j)));
 			// Reuse production line wrapping and height calculations for the visible words only.
 			const measured = planUnit({ ...unit, src_words: sourceWords.map(j => src[j]),
-				en_words: translationWords.map((i, k) => ({ ...en[i],
+				tr_words: translationWords.map((i, k) => ({ ...tr[i],
 					br: k === 0 || translationCueIds[i] !== translationCueIds[translationWords[k - 1]] })),
-				influence: null }, theme)!;
+				influence: null }, theme, trLang)!;
 			const remap = (lines: number[][], words: number[]) => lines.map(line => line.map(i => words[i]));
 			return { groupId: unit.id, part, sourceWords, translationWords, ending: edges[b].reason,
 				repeatedTranslationWords: 0, warnings: [], block: { ...base,
@@ -89,7 +89,7 @@ export function paginate(units: Unit[], theme: Theme, limits: PageLimits, source
 					unit: { ...unit, id: pages.length },
 					srcLines: remap(measured?.srcLines ?? [], sourceWords),
 					romajiLines: remap(measured?.romajiLines ?? [], sourceWords),
-					enLines: remap(measured?.enLines ?? [], translationWords),
+					trLines: remap(measured?.trLines ?? [], translationWords),
 					inline: measured?.inline ?? false, height: measured?.height ?? 0, furigana: measured?.furigana ?? false,
 					t0: edges[a].time, t1: edges[b].time,
 					core: [Math.max(edges[a].time, measured?.core[0] ?? edges[a].time), Math.min(edges[b].time, measured?.core[1] ?? edges[b].time)]
@@ -109,7 +109,7 @@ export function paginate(units: Unit[], theme: Theme, limits: PageLimits, source
 			pages.push(next); groupPages.push(next); a = best;
 		}
 		if (groupPages.length === 1) groupPages[0].block = { ...base, unit: groupPages[0].block.unit };
-		const counts = en.map((_, i) => groupPages.filter(p => p.translationWords.includes(i)).length);
+		const counts = tr.map((_, i) => groupPages.filter(p => p.translationWords.includes(i)).length);
 		for (const p of groupPages) p.repeatedTranslationWords = p.translationWords.filter(i => counts[i] > 1).length;
 	}
 	// Stack simultaneous groups using the production layout; consecutive pages share exact boundaries.
@@ -124,7 +124,7 @@ export function paginate(units: Unit[], theme: Theme, limits: PageLimits, source
 	return pages.sort((a, b) => a.block.t0 - b.block.t0);
 }
 
-/** Shared default for playback, navigation and browser ASS exports. */
-export function displayPlan(units: Unit[], theme: Theme): Block[] {
-	return paginate(units, theme, DEFAULT_LIMITS).map(page => page.block);
+/** Shared default for playback, navigation and browser ASS exports, translated into `trLang`. */
+export function displayPlan(units: Unit[], theme: Theme, trLang = ''): Block[] {
+	return paginate(units, theme, DEFAULT_LIMITS, [], trLang).map(page => page.block);
 }

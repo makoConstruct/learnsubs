@@ -67,7 +67,7 @@ def tokenize(text: str) -> list[Word]:
 
 
 LANG = Lang(
-    code="zh", name="Chinese", iso3="chi", quote=("“", "”"), joiner="", cue_sep="　", word_gap=" ",
+    code="zh", iso3="chi", quote=("“", "”"), joiner="", cue_sep="　", word_gap=" ",
     cased=False, clean=clean, tokenize=tokenize, compare_key=roman,
     hallucinations=re.compile(r"字幕|请不吝点赞|订阅|明镜与点点|感谢观看|amara\.org", re.I),
 )

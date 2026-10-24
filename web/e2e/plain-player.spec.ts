@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Browser } from '@playwright/test';
+import { englishUi } from './english-ui';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -247,7 +248,7 @@ test('a viewer whose own language is Japanese gets the Japanese dialogue track b
 	await seek(page, 3);
 	await expect(page.locator('.plain-subtitles')).toHaveText('こんにちは');
 	await page.getByRole('button', { name: 'Subtitles', exact: true }).click();
-	await expect(page.getByRole('dialog', { name: 'Subtitles', exact: true }).getByRole('radio', { name: /Japanese.*Japanese Dialogue/ })).toBeChecked();
+	await expect(page.getByRole('dialog', { name: 'Subtitles', exact: true }).getByRole('radio', { name: /日本語.*Japanese Dialogue/ })).toBeChecked(); // language names in the viewer's language
 });
 
 test('silent files without subtitles still play, with unavailable cue controls', async ({ page }) => {
@@ -296,3 +297,5 @@ test('plain shared sessions use watch links and retain local subtitle choices an
 	const cy = await joinAs(browser, url, 'Cy');
 	await expect(cy.locator('.plain-subtitles')).toHaveText('Hello there');
 });
+
+test.beforeEach(({ page }) => englishUi(page));

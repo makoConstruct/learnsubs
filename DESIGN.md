@@ -127,6 +127,27 @@ Leaving creation cancels the uploading job with its original file key and remove
 New uploading jobs expire after 24 hours if the browser never starts them. Input cleanup runs immediately and again
 after one hour to catch late completion of a previously signed upload. Queued and running pipeline jobs continue normally.
 
+## Languages
+
+One list of languages (`learnsubs/langs/languages.json`) serves the pipeline, the site and Convex: names, other
+codes, script, direction, how a language splits into words (the same splitter on the spoken and the translated
+side: MeCab, jieba, ICU for Thai, Lao, Khmer and Burmese, one Han character for Cantonese, spaces for the rest), the
+Noto font for each script, and which characters are drawn two columns wide for line wrapping.
+
+Any spoken language can be read in any of them. An entry holds every translation made for it; a viewer whose
+language it lacks can add a gloss in it from the Watch page (`jobs.addTranslation`): the pipeline opens the entry's
+learnsub with their video's key, rebuilds the timed source from it, glosses, pairs and scores the new language only,
+and the entry's learnsub is replaced if it hasn't changed meanwhile. Glossing a film into its own language is allowed,
+after an "are you sure?".
+
+The site is shown in the viewer's own language, the same one glosses are written in (`/you`): `t()` reads the
+catalogue for it (`web/src/lib/i18n/`), English underneath. English is written by hand by area
+(`messages/en/*.json`); the other languages are written and reviewed by Claude message by message, never by a
+translation service (CLAUDE.md), and `web/scripts/check-catalogue.ts` checks each parses, takes the same arguments as
+its English, is in its language's script and was written from the current English. Server errors a
+person sees are codes, shown in their language. Arabic, Hebrew, Persian, Pashto and Urdu readers get the site right to
+left. The console and library admin stay English.
+
 ## Not built yet
 
 - Accounts (Convex Auth), and per-viewer themes stored in Convex.

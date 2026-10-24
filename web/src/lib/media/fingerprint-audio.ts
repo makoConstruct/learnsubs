@@ -1,4 +1,5 @@
 import type { AudioReference, AudioWindow } from './compatibility';
+import { t } from '../i18n/index.svelte';
 
 /** Decode and fingerprint in a disposable worker; neither PCM nor the file goes to the network. */
 export function fingerprintAudio(file: Blob, track: number, windows?: AudioWindow[], onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<AudioReference> {
@@ -8,7 +9,7 @@ export function fingerprintAudio(file: Blob, track: number, windows?: AudioWindo
 		const finish = () => { signal?.removeEventListener('abort', abort); worker.terminate(); };
 		const abort = () => { finish(); reject(new DOMException('Fingerprinting cancelled.', 'AbortError')); };
 		signal?.addEventListener('abort', abort, { once: true });
-		worker.onerror = event => { finish(); reject(new Error(event.message || 'Audio fingerprinting is unavailable in this browser.')); };
+		worker.onerror = event => { finish(); reject(new Error(event.message || t('watch.error.fingerprintUnavailable'))); };
 		worker.onmessage = ({ data }: MessageEvent<{ progress?: number; result?: AudioReference; error?: string }>) => {
 			if (data.progress !== undefined) onProgress?.(data.progress);
 			if (data.result) { finish(); resolve(data.result); }

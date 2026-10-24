@@ -1,6 +1,6 @@
 # Transcribing the primary languages
 
-How each of the 18 primary spoken languages (`SPOKEN` in `web/src/lib/languages.ts`) should be transcribed, timed and scored. Measured on
+How each of the 18 primary spoken languages (`spoken` in `learnsubs/langs/languages.json`) should be transcribed, timed and scored. Measured on
 2026-10-20. Data, scripts and cached API responses are in `work/langeval/` (git-ignored):
 
 - `whisper/`: transcription on FLEURS
@@ -152,9 +152,50 @@ Top-1 is how often the source word Jev scores highest for an English word is the
   (Pearson correlation with the key 0.92 → 0.82), and a mix-up between 车 in 火车站 and 车钥匙.
 - The run cost $0.15.
 
+## The site in every language (2026-10-24)
+
+The site's 697 messages were translated into all 76 other languages by DeepSeek V4 Flash
+(`web/scripts/translate-catalogue.ts`) for $0.35 in total. Every message kept is checked to parse and to take the
+same arguments as its English (plural forms follow each language's rules: Arabic gets zero/one/two/few/many/other).
+Spot checks of Arabic, Chinese, German, Hebrew, Japanese, Russian and Thai read naturally; language names inside
+sentences ("перевода на {language}") can come out in the wrong grammatical case.
+
+- **Georgian** was written by hand (by Claude, 2026-10-24): DeepSeek answered 422 of its messages in Russian or
+  another script and others in garbled Georgian, so none of its output was kept. `messages/sources/ka.json` records
+  the English each message was written from, so the script leaves them alone until the English changes.
+- A script check over every catalogue (each message's letters against its language's script) found three more stray
+  characters, fixed by hand: a Cyrillic е in Bosnian and Croatian "aliase", a Han character in a Lao sentence.
+  It can't see a wrong language written in the right script, or garbled text in it.
+- **All 76 were then read message by message and corrected by Claude (2026-10-24).** None was clean; most needed
+  150–300 messages rewritten, and Albanian, Irish, Mongolian, Lao, Khmer and Burmese were rewritten in full (Serbian
+  had been in Latin script). The generator was removed: translations are written and reviewed by hand (CLAUDE.md).
+  Least sure: Burmese, Lao, Pashto and Basque, then Zulu, Albanian, Irish, Mongolian, Amharic, Kyrgyz and the South
+  Indian languages. Nobody fluent has reviewed them yet.
+
+## Influence into languages other than English (2026-10-23)
+
+Every earlier figure scored translations into English. `learnsubs/evaluate_targets.py` scores Jev, as the pipeline
+asks it (`ctx_srconly_aligned`, questions worded in English and naming both languages), on ten subtitle-like pairs
+in each of five directions with no English on either side but one, two of them idiomatic ("猫の手も借りたい" →
+"Ich habe alle Hände voll zu tun"), against an answer key in `learnsubs/evaluate_targets.json`:
+
+| direction | top-1 |
+|---|---|
+| ja→de | 100% (28/28) |
+| ko→zh | 100% (26/26) |
+| ar→fr | 100% (27/27) |
+| en→ja | 100% (27/27) |
+| es→ru | 100% (27/27) |
+
+- The sentences are short and plain, so this shows the question templates hold for any pair of languages; it
+  doesn't measure the fine distinctions the English evaluation above does.
+- Chinese translations are now split by jieba and Thai, Lao, Khmer and Burmese by ICU (`text.tokenize_tr`), so
+  multi-character words (车站, 有意思) are scored as words.
+- The run cost $0.0074 (186 requests).
+
 ## What was built (2026-10-20)
 
-All 18 languages are spoken languages (`learnsubs/langs/<code>.py`, `SPOKEN` in `web/src/lib/languages.ts`).
+All 18 languages are spoken languages (`learnsubs/langs/<code>.py`, `spoken` in `learnsubs/langs/languages.json`).
 
 - **Spaced languages** share `langs/spaced.py` (`spaced.make`). Its tokenizer keeps combining marks (Hindi vowel
   signs, harakat). Turkish ı is read as i. Numbers are spelled out with num2words, or with our own Swahili speller;

@@ -5,6 +5,7 @@
 	import Identity from './Identity.svelte';
 	import ConnectionDiagnostics from './ConnectionDiagnostics.svelte';
 	import { identity, type Session } from './session.svelte';
+	import { t } from '../i18n/index.svelte';
 
 	// Under the player: the session's link, and what you can do in it. Who's here is in the chat.
 	let { session }: { session: Session } = $props();
@@ -19,19 +20,19 @@
 </script>
 
 <section class="cowatch measure">
-	<h3>Watching together</h3>
+	<h3>{t('cowatch.title')}</h3>
 	<About />
 	<div class="link">
-		<input class="mono small" readonly value={session.url} onfocus={(e) => e.currentTarget.select()} aria-label="Session link" />
-		<button class="btn small alt" type="button" onclick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
+		<input class="mono small" readonly value={session.url} onfocus={(e) => e.currentTarget.select()} aria-label={t('cowatch.bar.link')} />
+		<button class="btn small alt" type="button" onclick={copy}>{copied ? t('cowatch.bar.copied') : t('cowatch.bar.copy')}</button>
 	</div>
 	<p class="actions small">
-		<button class="linkbtn" type="button" onclick={() => (editing = !editing)}><Disc hue={identity.hue} angle={identity.angle} /> Change your name or mark</button>
-		<button class="linkbtn" type="button" onclick={leave}>Leave the session</button>
+		<button class="linkbtn" type="button" onclick={() => (editing = !editing)}><Disc hue={identity.hue} angle={identity.angle} /> {t('cowatch.bar.change')}</button>
+		<button class="linkbtn" type="button" onclick={leave}>{t('cowatch.bar.leave')}</button>
 	</p>
-	{#if editing}<Identity action="Save" onsubmit={() => { editing = false; session.rename(); }} />{/if}
+	{#if editing}<Identity action={t('cowatch.bar.save')} onsubmit={() => { editing = false; session.rename(); }} />{/if}
 	<ConnectionDiagnostics {session} />
-	<p class="dim small">Films go between browsers, each passing them on to at most four more. Everyone’s browser fetches the whole film as fast as it can. {session.relayConfigured ? 'A TURN relay can carry the encrypted film when a direct connection is unavailable.' : 'Connections are direct; no TURN relay is configured.'} Chat, signalling and playback state use the server.</p>
+	<p class="dim small">{session.relayConfigured ? t('cowatch.bar.noteRelay') : t('cowatch.bar.noteDirect')}</p>
 </section>
 
 <style>

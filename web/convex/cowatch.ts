@@ -2,6 +2,7 @@ import { action, internalMutation, internalQuery, mutation, query, type Mutation
 import { internal } from './_generated/api';
 import { iceServersFor, type IceServer } from './cowatchIce';
 import { ConvexError, v } from 'convex/values';
+import { userError } from './errors';
 import type { Doc, Id } from './_generated/dataModel';
 import { FUTURE_MS, KEEP_MS, MAX_FILM, MAX_KIDS, MEDIA_TYPE, position, START_DELAY, STALE_MS } from './cowatchRules';
 import { depths, wouldCycle } from '../src/lib/cowatch/tree';
@@ -17,9 +18,9 @@ export const relayAccess = internalQuery({
 	args: auth,
 	handler: async (ctx, { peer, secret }) => {
 		const { p, room } = await me(ctx, peer, secret);
-		if (!p.online) throw new ConvexError('You are no longer in this session.');
+		if (!p.online) throw userError('cowatch.notInSession');
 		if (!room.film || !(await peersOf(ctx, room._id)).some((q) => q.online && q._id !== peer))
-			throw new ConvexError('There’s nobody to connect to in this session.');
+			throw userError('cowatch.nobody');
 		return null;
 	}
 });
@@ -53,14 +54,14 @@ const MAX_PEERS = 500; // rows in a session, including people who left (rejoin t
 
 async function me(ctx: QueryCtx, peer: Id<'cowatchPeers'>, s: string) {
 	const p = await ctx.db.get(peer);
-	if (!p || !sameSecret(p.secret, s)) throw new ConvexError('You are no longer in this session.');
+	if (!p || !sameSecret(p.secret, s)) throw userError('cowatch.notInSession');
 	const room = await ctx.db.get(p.room);
-	if (!room) throw new ConvexError('This session no longer exists.');
+	if (!room) throw userError('cowatch.sessionGone');
 	return { p, room };
 }
 async function controller(ctx: QueryCtx, peer: Id<'cowatchPeers'>, s: string) {
 	const r = await me(ctx, peer, s);
-	if (!r.p.control) throw new ConvexError('You haven’t been given control of the player.');
+	if (!r.p.control) throw userError('cowatch.noControl');
 	return r;
 }
 
@@ -90,7 +91,7 @@ export const create = mutation({
 		checkSecret(a.token);
 		checkSecret(a.peerSecret);
 		// Someone with a room's link could otherwise make its token ambiguous, and break it for everyone.
-		if (await byToken(ctx, a.token)) throw new ConvexError('That session already exists.');
+		if (await byToken(ctx, a.token)) throw userError('cowatch.sessionExists');
 		const now = Date.now();
 		const room = await ctx.db.insert('cowatchRooms', { token: a.token, paused: true, pos: 0, at: now, rate: 1, epoch: 0, ctrlTs: now });
 		return ctx.db.insert('cowatchPeers', newPeer(room, a, true));
@@ -102,9 +103,9 @@ export const join = mutation({
 	handler: async (ctx, a) => {
 		checkSecret(a.peerSecret);
 		const room = await byToken(ctx, a.token);
-		if (!room) throw new ConvexError('There is no session at this address.');
+		if (!room) throw userError('cowatch.noSession');
 		if ((await ctx.db.query('cowatchPeers').withIndex('by_room', (q) => q.eq('room', room._id)).take(MAX_PEERS)).length >= MAX_PEERS)
-			throw new ConvexError('This session is full.');
+			throw userError('cowatch.sessionFull');
 		return ctx.db.insert('cowatchPeers', newPeer(room._id, a, false));
 	}
 });
@@ -162,7 +163,7 @@ export const say = mutation({
 		const body = text.trim().slice(0, 500);
 		if (!body) return;
 		const now = Date.now();
-		if (p.said !== undefined && now - p.said < SAY_MS) throw new ConvexError('You’re sending messages too quickly.');
+		if (p.said !== undefined && now - p.said < SAY_MS) throw userError('cowatch.tooQuick');
 		await ctx.db.patch(peer, { said: now });
 		await ctx.db.insert('cowatchChat', { room: p.room, peer, name: p.name, hue: p.hue, angle: p.angle, text: body, film: film?.slice(0, 64), t });
 	}
@@ -203,7 +204,7 @@ export const putOn = mutation({
 	handler: async (ctx, { peer, secret, film, paused, pos, rate }) => {
 		const { room } = await controller(ctx, peer, secret);
 		checkSecret(film.id);
-		if (!Number.isSafeInteger(film.size) || film.size <= 0 || film.size > MAX_FILM) throw new ConvexError('That film is too large to watch together.');
+		if (!Number.isSafeInteger(film.size) || film.size <= 0 || film.size > MAX_FILM) throw userError('cowatch.filmTooLarge');
 		if (!MEDIA_TYPE.test(film.type) || !Number.isFinite(film.duration) || film.duration < 0) throw new ConvexError('bad film');
 		const now = Date.now();
 		const { id, title, name, size, type, fp, duration } = film;
@@ -224,11 +225,11 @@ export const setParent = mutation({
 		if (parent) {
 			const peers = await peersOf(ctx, p.room);
 			const available = peers.filter((q) => q.online && q.seen >= Date.now() - STALE_MS);
-			if (wouldCycle(peer, parent, peers)) throw new ConvexError('That peer gets the film through you.');
+			if (wouldCycle(peer, parent, peers)) throw userError('cowatch.peerThroughYou');
 			if (depths(available, film, room.film.source).get(parent) == null)
-				throw new ConvexError('That peer cannot currently provide this film.');
+				throw userError('cowatch.peerCannotProvide');
 			if (available.filter((q) => q.parent === parent && q.film === film && q._id !== peer).length >= MAX_KIDS)
-				throw new ConvexError('That peer is already sending to too many people.');
+				throw userError('cowatch.peerBusy');
 		}
 		await ctx.db.patch(peer, {
 			film, parent, unreachable: false,
@@ -275,7 +276,7 @@ export const control = mutation({
 	handler: async (ctx, { peer, secret, ts, paused, pos, rate, seek }) => {
 		const { room } = await controller(ctx, peer, secret);
 		const now = Date.now();
-		if (ts > now + FUTURE_MS) throw new ConvexError('That input is timestamped in the future. Is your clock right?');
+		if (ts > now + FUTURE_MS) throw userError('cowatch.futureInput');
 		if (ts <= room.ctrlTs || ts < now - 10_000) return false; // a later input already won
 		if (!Number.isFinite(pos) || pos < 0 || !(rate >= 0.25 && rate <= 4)) throw new ConvexError('bad playback state');
 		// A play starts a moment from now, so everyone can start together. A speed change keeps the room's position.
@@ -292,9 +293,9 @@ export const grant = mutation({
 	handler: async (ctx, { peer, secret, target, control }) => {
 		const { p } = await controller(ctx, peer, secret);
 		const t = await ctx.db.get(target);
-		if (!t || t.room !== p.room) throw new ConvexError('No such person in this session.');
+		if (!t || t.room !== p.room) throw userError('cowatch.noSuchPerson');
 		if (!control && !(await peersOf(ctx, p.room)).some((q) => q.control && q.online && q._id !== target))
-			throw new ConvexError('Someone here has to keep control of the player.');
+			throw userError('cowatch.keepControl');
 		await ctx.db.patch(target, { control });
 		await ctx.db.patch(p.room, { acted: { peer, at: Date.now() } });
 	}

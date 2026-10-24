@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 const test = process.env.LEARNSUBS_TEST_CDP ? baseTest.extend({
 	browser: [async ({}, use) => {
@@ -54,7 +55,7 @@ test.beforeAll(async () => {
 	}
 	server = await createServer({ configFile: false, root: resolve('.'),
 		tsconfig: join(directory, 'tsconfig.json'), cacheDir: join(directory, 'vite'),
-		plugins: [{ name: 'media-test-dependencies',
+		plugins: [svelte({ configFile: false }), { name: 'media-test-dependencies',
 			resolveId: id => id === '/media-test-deps.js' ? '\0media-test-deps' : undefined,
 			load: id => id === '\0media-test-deps' ? "export * from 'mediabunny';" : undefined
 		}],

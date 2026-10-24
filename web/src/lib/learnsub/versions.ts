@@ -2,7 +2,6 @@
 import { v1ToV2, type MigrationContext } from './v1-to-v2';
 import { v2ToV3 } from './v2-to-v3';
 import { validateV3, type Timings as CoreTimings, type Translation } from './v3';
-import { languageName } from '../languages';
 import { withMedia, type MediaIdentity } from '../library/metadata';
 export type Timings = CoreTimings & { media?: MediaIdentity };
 export type { LegacyTimings, MigrationContext } from './v1-to-v2';
@@ -40,5 +39,3 @@ export function defaultTranslation(t: { translations: readonly Pick<Translation,
 	const rank = (x: Pick<Translation, 'kind' | 'language'>) => (x.language === viewer ? 0 : 2) + (x.kind === 'subtitles' ? 0 : 1);
 	return t.translations.reduce((best, x, i) => rank(x) < rank(t.translations[best]) ? i : best, 0);
 }
-/** How a translation is named in menus: 'English', 'German gloss'. */
-export const translationLabel = (x: Pick<Translation, 'kind' | 'language'>) => `${languageName(x.language)}${x.kind === 'gloss' ? ' gloss' : ''}`;

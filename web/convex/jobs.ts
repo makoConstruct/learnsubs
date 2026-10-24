@@ -7,11 +7,12 @@ import { resolveIdentity, identitySnapshot, identityTitle } from './identity';
 import { r2 } from './r2';
 import { keyId, wrapKey } from '../src/lib/media/key-envelope';
 import { entryAdded } from './entries';
-import { isTranslationLanguage } from '../src/lib/languages';
-import { checkSpend, getSettings, knobs, notify, pipelineFormatVersion, sameSecret } from './settings';
-import { post, priceEntry, priceOf, quote, userOf } from './economy';
+import { userError } from './errors';
+import { isTranslationLanguage, languageName } from '../src/lib/languages';
+import { CURRENT_VERSION } from '../src/lib/learnsub/versions';
+import { checkSpend, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
 import type { Doc, Id } from './_generated/dataModel';
-import type { MutationCtx } from './_generated/server';
+import type { DatabaseWriter, MutationCtx } from './_generated/server';
 
 type Stage = Infer<typeof stage>;
 const STAGES: Stage[] = [
@@ -22,6 +23,8 @@ const STAGES: Stage[] = [
 	{ id: 'pair', name: 'Pair', where: 'archive', done: 0, total: 0, unit: 'cues', state: 'todo' },
 	{ id: 'influence', name: 'Influence', where: 'archive', done: 0, total: 0, unit: 'word pairs', state: 'todo' }
 ];
+// A gloss added to an archive entry (addTranslation) runs only these: the source is already timed.
+const ADD_STAGES = STAGES.filter((s) => s.id === 'gloss' || s.id === 'pair' || s.id === 'influence');
 const ROLES = ['audio', 'src_subs', 'tr_subs', 'en_subs'] as const; // en_subs: clients from before v3
 const version = v.union(v.literal(1), v.literal(2), v.literal(3));
 const UPLOAD_LIFETIME = 24 * 3600_000;
@@ -50,38 +53,70 @@ export const create = mutation({
 	},
 	handler: async (ctx, { key, identity, ...a }) => {
 		const formatVersion = a.formatVersion ?? 1;
-		const settings = await getSettings(ctx.db), userId = await userOf(ctx);
-		if (settings.economy && !userId) throw new ConvexError('Sign in to make a learnsub.');
-		if (formatVersion < (settings.minimumClientVersion ?? 1))
-			throw new ConvexError('Reload this page to use the current learnsub format.');
+		if (formatVersion < ((await getSettings(ctx.db)).minimumClientVersion ?? 1))
+			throw userError('make.reloadFormat');
 		if (formatVersion > pipelineFormatVersion())
-			throw new ConvexError('The processing pipeline does not support this format yet. Reload this page and try again.');
+			throw userError('make.pipelineBehind');
 		if (a.audioTrack === undefined || !Number.isSafeInteger(a.audioTrack) || a.audioTrack < 0)
-			throw new ConvexError('Reload this page and select an audio track before making a learnsub.');
+			throw userError('make.reloadAudio');
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
 		// The use notification goes by this claim, and the pipeline refuses audio much longer than it (dispatch).
 		if (!Number.isFinite(a.minutes) || a.minutes <= 0 || a.minutes > 360)
-			throw new ConvexError('This video’s length couldn’t be read, or it’s over six hours long: the longest a learnsub can be made for.');
+			throw userError('make.badLength');
 		// Before v3, glosses and translations were English.
 		if (formatVersion >= 3 ? !a.target || !isTranslationLanguage(a.target) : a.target !== undefined)
-			throw new ConvexError('Reload this page and choose your language before making a learnsub.');
-		if (a.trLanguage !== undefined && (formatVersion < 3 || !isTranslationLanguage(a.trLanguage))) throw new ConvexError('Unsupported subtitle language.');
+			throw userError('make.reloadLanguage');
+		if (a.trLanguage !== undefined && (formatVersion < 3 || !isTranslationLanguage(a.trLanguage))) throw userError('make.badSubtitleLanguage');
 		if (identity) {
-			if (a.workId) throw new ConvexError('Supply one identity selection.');
+			if (a.workId) throw userError('make.oneIdentity');
 			const selected = await resolveIdentity(ctx, identity);
 			a.workId = selected.workId; a.title = selected.title;
 		}
 		if (a.workId) {
 			const work = await ctx.db.get(a.workId);
-			if (!work || work.kind === 'series') throw new ConvexError('Choose an existing film or episode.');
+			if (!work || work.kind === 'series') throw userError('make.chooseExisting');
 			const parent = work.seriesId ? await ctx.db.get(work.seriesId) : null;
 			a.title = identityTitle(work, parent); a.year = work.year;
 		}
 		const media = a.workId ? await identitySnapshot(ctx.db, a.workId) : undefined;
 		if (formatVersion >= 2) a.generateGloss = true;
-		const jobId = await ctx.db.insert('jobs', { ...a, ...(media ? { media } : {}), ...(userId && { userId }), formatVersion, status: 'uploading', stages: STAGES, inputs: [] });
+		const jobId = await ctx.db.insert('jobs', { ...a, ...(media ? { media } : {}), formatVersion, status: 'uploading', stages: STAGES, inputs: [] });
 		await ctx.db.insert('jobKeys', { jobId, key });
 		await ctx.scheduler.runAfter(UPLOAD_LIFETIME, internal.jobs.expireUpload, { jobId });
+		return jobId;
+	}
+});
+
+/** A gloss in `target` added to an archive entry, by someone with its video (`key`, which the pipeline opens the
+ * entry's learnsub with: a wrong one fails there, before anything is paid for). The job publishes over the entry's
+ * learnsub only if it is still the one the job started from (publishAddition). */
+export const addTranslation = mutation({
+	args: { entryId: v.id('entries'), fp: v.string(), size: v.number(), key: v.string(), target: v.string() },
+	handler: async (ctx, { entryId, fp, size, key, target }) => {
+		const entry = await ctx.db.get(entryId);
+		if (!entry) throw userError('make.gone');
+		if (!entry.sealed || (entry.formatVersion ?? 1) !== CURRENT_VERSION)
+			throw userError('make.needsUpgrade');
+		if (!isTranslationLanguage(target)) throw userError('make.glossLanguage');
+		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
+		if (entry.translations?.some((t) => t.kind === 'gloss' && t.language === target))
+			throw userError('make.alreadyHasGloss');
+		// One at a time per entry: only one can publish over its learnsub, so another's paid work would be thrown away.
+		const active = await ctx.db.query('jobs').withIndex('by_base', (q) => q.eq('baseEntry', entryId)).collect();
+		if (active.some((j) => j.status === 'queued' || j.status === 'running')) throw userError('make.glossInProgress');
+		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
+		const settings = await getSettings(ctx.db);
+		if (settings.lockAll) throw userError('make.off');
+		const jobId = await ctx.db.insert('jobs', {
+			fp, size, fileName: entry.edition, lang: entry.lang, title: entry.title, year: entry.year, minutes: entry.minutes,
+			workId: entry.workId, ...(entry.media ? { media: entry.media } : {}), audioTrack: entry.audioTrack,
+			formatVersion: CURRENT_VERSION, generateGloss: true, target, baseEntry: entryId, baseKey: entry.timingsKey,
+			status: 'queued', stages: ADD_STAGES, inputs: [], startedAt: Date.now()
+		});
+		await ctx.db.insert('jobKeys', { jobId, key });
+		if (settings.notifyOnUse)
+			await notify(ctx, { title: 'Someone is adding a gloss', body: `${entry.title} · ${languageName(target)} gloss`, url: `/job/${jobId}`, tag: `job-${jobId}` });
+		await ctx.scheduler.runAfter(0, internal.jobs.dispatch, { jobId });
 		return jobId;
 	}
 });
@@ -90,13 +125,10 @@ export const create = mutation({
 const shown = (text: string) => text.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[url]').slice(0, 2000);
 
 /** A job's end, however it comes: its plaintext key goes, its protected key and media registration pass to its entry
- * (when it made one) or go too, a charge for it is refunded if it made none, and its uploads are deleted, again after
- * late PUTs, and its log after a month. */
+ * (when it made one) or go too, and its uploads are deleted, again after late PUTs, and its log after a month. */
 async function finish(ctx: MutationCtx, job: Doc<'jobs'>, end: Partial<Doc<'jobs'>> & { status: 'done' | 'failed' }) {
 	const jobId = job._id, entryId = end.status === 'done' ? end.entryId : undefined;
 	await ctx.db.patch(jobId, { ...end, ...(end.error !== undefined && { error: shown(end.error) }), inputs: [], finishedAt: Date.now() });
-	if (!entryId && job.price !== undefined && job.userId)
-		await post(ctx, { userId: job.userId, delta: job.price, kind: 'job.refund', key: `job:${jobId}:refund`, ref: `job:${jobId}` });
 	for (const row of await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).collect()) await ctx.db.delete(row._id);
 	const protectedKey = await ctx.db.query('jobProtectedKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).first();
 	if (protectedKey) {
@@ -174,22 +206,13 @@ export const start = mutation({
 		const transcribe = !job.inputs.some((i) => i.role === 'src_subs');
 		// Learnsubs since v2 always include a gloss alongside supplied translations.
 		const gloss = glosses(job);
-		if (await ctx.db.query('releaseLocks').first()) throw new ConvexError('Learnsubs is being upgraded. Please try again shortly.');
+		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
 		const settings = await getSettings(ctx.db);
 		if ((job.formatVersion ?? 1) < (settings.minimumClientVersion ?? 1))
-			throw new ConvexError('Reload this page and select your file again to use the current learnsub format.');
-		if (settings.lockAll) throw new ConvexError('Making learnsubs is switched off for now.');
+			throw userError('make.reloadFile');
+		if (settings.lockAll) throw userError('make.off');
 		if (transcribe && settings.lockTranscribe)
-			throw new ConvexError('Transcribing audio is switched off for now. Add subtitles in the spoken language to make this one.');
-		// The price is the quote's, charged now and refunded if the job makes no entry (finish).
-		let charge = {};
-		if (settings.economy) {
-			const userId = await userOf(ctx);
-			if (!userId || userId !== job.userId) throw new ConvexError('Sign in as whoever began this learnsub to start it.');
-			const cost = quote(job.minutes, transcribe), price = priceOf(cost, knobs(settings).margin);
-			await post(ctx, { userId, delta: -price, kind: 'job.charge', key: `job:${jobId}:charge`, ref: `job:${jobId}` });
-			charge = { cost, price };
-		}
+			throw userError('make.transcribeOff');
 		if (settings.notifyOnUse)
 			await notify(ctx, {
 				title: `Someone is making a learnsub`,
@@ -199,7 +222,7 @@ export const start = mutation({
 			});
 		const n = job.inputs.length;
 		const stages = job.stages.map((s) => (s.id === 'extract' ? { ...s, done: n, total: n, unit: 'files extracted', state: 'done' as const } : s));
-		await ctx.db.patch(jobId, { status: 'queued', stages, startedAt: Date.now(), ...charge, ...((job.formatVersion ?? 1) >= 2 ? { generateGloss: true } : {}) });
+		await ctx.db.patch(jobId, { status: 'queued', stages, startedAt: Date.now(), ...((job.formatVersion ?? 1) >= 2 ? { generateGloss: true } : {}) });
 		await ctx.scheduler.runAfter(0, internal.jobs.dispatch, { jobId });
 	}
 });
@@ -210,8 +233,8 @@ export const get = query({
 	handler: async (ctx, { jobId }) => {
 		const job = await ctx.db.get(jobId);
 		if (!job) return null;
-		const { _id, _creationTime, status, stages, title, year, fileName, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt } = job;
-		return { _id, _creationTime, status, stages, title, year, fileName, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt };
+		const { _id, _creationTime, status, stages, title, year, fileName, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target, baseEntry } = job;
+		return { _id, _creationTime, status, stages, title, year, fileName, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target, baseEntry };
 	}
 });
 
@@ -243,7 +266,8 @@ export const _inputs = internalMutation({
 		if (!job) throw new Error('no such job');
 		const k = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).unique();
 		return { lang: job.lang, minutes: job.minutes, inputs: job.inputs, edition: job.fileName, key: k?.key, audioTrack: job.audioTrack,
-			formatVersion: job.formatVersion ?? 1, generateGloss: glosses(job), target: job.target, trLanguage: job.trLanguage };
+			formatVersion: job.formatVersion ?? 1, generateGloss: glosses(job), target: job.target, trLanguage: job.trLanguage,
+			baseKey: job.baseKey };
 	}
 });
 
@@ -261,12 +285,13 @@ export const protectKey = internalMutation({
 export const dispatch = internalAction({
 	args: { jobId: v.id('jobs') },
 	handler: async (ctx, { jobId }) => {
-		const { lang, minutes, inputs, edition, key, audioTrack, generateGloss, formatVersion, target, trLanguage } = await ctx.runMutation(internal.jobs._inputs, { jobId });
+		const { lang, minutes, inputs, edition, key, audioTrack, generateGloss, formatVersion, target, trLanguage, baseKey } = await ctx.runMutation(internal.jobs._inputs, { jobId });
 		const url = process.env.PIPELINE_URL, secret = process.env.PIPELINE_SECRET;
 		const fail = (error: string) => ctx.runMutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error }] });
 		if (!url || !secret) return void (await fail('PIPELINE_URL / PIPELINE_SECRET are not set on this deployment'));
 		if (!key) return void (await fail('the job has no key to seal its learnsub with'));
-		try {
+		// A translation added to an entry keeps the entry's protected key (entryKeys); it has nothing new to protect.
+		if (!baseKey) try {
 			const context = `job:${jobId}`, wrappingKey = process.env.LIBRARY_KEY_SECRET;
 			if (!wrappingKey || !/^[a-f0-9]{64}$/.test(wrappingKey)) throw new Error('Library key protection is not configured.');
 			await ctx.runMutation(internal.jobs.protectKey, { jobId, context, wrappedKey: await wrapKey(key, wrappingKey, context) });
@@ -274,6 +299,7 @@ export const dispatch = internalAction({
 		let signed: Record<string, string>;
 		try {
 			signed = Object.fromEntries(await Promise.all(inputs.map(async (i) => [i.role, await r2.getUrl(i.key, { expiresIn: 6 * 3600 })])));
+			if (baseKey) signed.base = await r2.getUrl(baseKey, { expiresIn: 6 * 3600 });
 		} catch { return void (await fail('Unable to sign the uploaded files for the pipeline. Nothing was sent to it.')); }
 		// An error or no answer doesn't mean Modal didn't start the job, so it isn't failed here: the job reports, or the
 		// stuck-job sweep (failStuck) ends it. A 4xx does: serve.py's submit checks auth and the body before spawning.
@@ -286,7 +312,8 @@ export const dispatch = internalAction({
 					job_id: jobId, lang, minutes, edition, key, audioTrack, generateGloss, formatVersion,
 					...(target !== undefined && { target }),
 					...(trLanguage !== undefined && { trLanguage }),
-					inputs: signed,
+					...(baseKey && { base: signed.base }),
+					inputs: Object.fromEntries(Object.entries(signed).filter(([role]) => role !== 'base')),
 					callback: `${process.env.CONVEX_SITE_URL}/pipeline`
 				})
 			});
@@ -335,7 +362,7 @@ async function refusal(ctx: MutationCtx, job: Doc<'jobs'>, e: Done): Promise<str
 	const made = e.formatVersion ?? 1, asked = job.formatVersion ?? 1;
 	if (made !== asked) return `The pipeline made a version ${made} learnsub instead of version ${asked}.`;
 	if (e.timingsKey !== OUTPUT_KEYS.learnsub(job._id)) return 'The pipeline stored the learnsub under another name.';
-	if (made >= 2 && !await ctx.db.query('jobProtectedKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).first())
+	if (made >= 2 && !job.baseEntry && !await ctx.db.query('jobProtectedKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).first())
 		return 'Cannot publish a learnsub without its protected original file key.';
 	return null;
 }
@@ -380,10 +407,14 @@ export const report = internalMutation({
 				patch.error = e.error;
 				status = 'failed';
 			} else {
-				const problem = await refusal(ctx, job, e);
+				const problem = await refusal(ctx, job, e) ?? (job.baseEntry ? await publishAddition(ctx, job, e) : null);
 				if (problem) {
 					patch.error = problem;
 					status = 'failed';
+				} else if (job.baseEntry) {
+					patch.entryId = job.baseEntry;
+					stages = stages.map((s) => ({ ...s, done: s.total, state: 'done' as const }));
+					status = 'done';
 				} else {
 					patch.entryId = await addEntry(ctx, { ...job, ...patch }, e.entry, e.timingsKey, e.formatVersion ?? 1);
 					stages = stages.map((s) => ({ ...s, done: s.total, state: 'done' as const }));
@@ -397,6 +428,21 @@ export const report = internalMutation({
 		if (spent) await checkSpend(ctx);
 	}
 });
+
+/** An added translation's learnsub replaces its entry's, unless the entry changed since the job started (another
+ * addition, an upgrade): then the job fails rather than drop that change. The entry's current-version revision follows
+ * it, and the learnsub it replaced is deleted once no revision names it. Returns why it couldn't, or null. */
+async function publishAddition(ctx: MutationCtx, job: Doc<'jobs'>, e: Done): Promise<string | null> {
+	const entry = job.baseEntry ? await ctx.db.get(job.baseEntry) : null;
+	if (!entry || entry.timingsKey !== job.baseKey) return 'The learnsub changed while this translation was being made. Try adding it again.';
+	await ctx.db.patch(entry._id, { timingsKey: e.timingsKey, ...(e.entry.translations && { translations: e.entry.translations }) });
+	const revisions = await ctx.db.query('entryRevisions').withIndex('by_entry_version', (q) => q.eq('entryId', entry._id)).collect();
+	for (const r of revisions)
+		if (r.timingsKey === entry.timingsKey && r.version === (entry.formatVersion ?? 1)) await ctx.db.patch(r._id, { timingsKey: e.timingsKey, sha256: undefined });
+	if (!revisions.some((r) => r.timingsKey === entry.timingsKey && r.version !== (entry.formatVersion ?? 1)))
+		await ctx.scheduler.runAfter(LATE_UPLOAD_CLEANUP, internal.jobs.deleteInputs, { keys: [entry.timingsKey] });
+	return null;
+}
 
 /** Hourly (crons.ts): fail jobs Modal must have stopped without them saying so, as any other ending. */
 export const failStuck = internalMutation({
@@ -456,7 +502,7 @@ export const outputUrls = query({
 	}
 });
 
-async function addEntry(ctx: MutationCtx, job: Doc<'jobs'>, e: Infer<typeof entryMeta>, timingsKey: string, formatVersion = 1) {
+async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Infer<typeof entryMeta>, timingsKey: string, formatVersion = 1) {
 	const counter = await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', 'entry_no')).unique();
 	const no = (counter?.value ?? 0) + 1;
 	if (counter) await ctx.db.patch(counter._id, { value: no });
@@ -471,6 +517,5 @@ async function addEntry(ctx: MutationCtx, job: Doc<'jobs'>, e: Infer<typeof entr
 	const original = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).unique();
 	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId, ...(original && { keyId: await keyId(original.key) }) });
 	await entryAdded(ctx.db, entryId);
-	await priceEntry(ctx, job, entryId);
 	return entryId;
 }

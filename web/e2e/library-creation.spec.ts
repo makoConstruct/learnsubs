@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { englishUi } from './english-ui';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -271,3 +272,18 @@ test.describe('a German-speaking viewer', () => {
   await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ target: 'de', trLanguage: 'en' });
  });
 });
+
+test('asks, with a smile, before glossing a film into its own language', async ({ page }) => {
+ await page.addInitScript(() => { localStorage.setItem('native-language', 'ja'); localStorage.setItem('learning-language', 'ja');
+  Object.assign(window, { failReference: true, filename: 'Film.2001.mkv' }); });
+ await page.reload();
+ await page.getByRole('radio', { name: 'Film', exact: true }).check();
+ await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+ await page.getByRole('button', { name: 'Make the learnsub' }).click();
+ await expect(page.getByRole('heading', { name: 'A Japanese gloss of Japanese?' })).toBeVisible();
+ expect(await page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:create'))).toBe(false);
+ await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
+ await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'ja' });
+});
+
+test.beforeEach(({ page }) => englishUi(page));

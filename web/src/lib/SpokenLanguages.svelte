@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { SPOKEN, textDir } from '#lib/languages.ts';
+	import { i18n, loadCatalogue, messagesIn, t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { languageNames, learningLanguage, nativeLanguage, setLearningLanguage, setNativeLanguage } from '#lib/native-language.svelte.ts';
 
 	// The languages learnsubs can be made in, each named in its own script. Choosing one sets it as the viewer's native
@@ -8,7 +9,7 @@
 	let dialog: HTMLDialogElement;
 	let open = $state<(typeof languages)[number] | null>(null);
 
-	function show(l: (typeof languages)[number]) { open = l; dialog.showModal(); }
+	function show(l: (typeof languages)[number]) { open = l; void loadCatalogue(l.code); dialog.showModal(); }
 	function pick(set: () => void) { set(); dialog.close(); }
 </script>
 
@@ -17,12 +18,18 @@
 		<li>
 			<button type="button" onclick={() => show(l)} title={l.english}>
 				<span lang={l.code} dir={textDir(l.code)}>{l.own}</span>
-				{#if nativeLanguage.chosen && nativeLanguage.code === l.code}<span class="tag">native</span>
-				{:else if learningLanguage.code === l.code}<span class="tag">learning</span>{/if}
+				{#if nativeLanguage.chosen && nativeLanguage.code === l.code}<span class="tag">{t('site.langs.native')}</span>
+				{:else if learningLanguage.code === l.code}<span class="tag">{t('site.langs.learning')}</span>{/if}
 			</button>
 		</li>
 	{/each}
 </ul>
+
+<!-- A choice about a language reads in that language too, and in English, for someone who doesn't read the site's
+     language yet: the language chosen first, then the site's, then English, each once (messagesIn). -->
+{#snippet choice(key: string)}
+	{#each messagesIn([open!.code, i18n.locale], key) as m, k (m.lang)}<span class:also={k > 0} lang={m.lang} dir={textDir(m.lang)}>{m.text}</span>{/each}
+{/snippet}
 
 <dialog bind:this={dialog} aria-label={open?.english} onclose={() => (open = null)}>
 	{#if open}
@@ -30,18 +37,18 @@
 		{#if open.own !== open.english}<p class="dim">{open.english}</p>{/if}
 		<div class="actions">
 			{#if nativeLanguage.chosen && nativeLanguage.code === open.code}
-				<button class="btn small" type="button" disabled>Your native language</button>
+				<button class="btn small choice" type="button" disabled>{@render choice('site.langs.yourNative')}</button>
 			{:else}
-				<button class="btn small" type="button" onclick={() => pick(() => setNativeLanguage(open!.code))}>It’s my native language</button>
+				<button class="btn small choice" type="button" onclick={() => pick(() => setNativeLanguage(open!.code))}>{@render choice('site.langs.makeNative')}</button>
 			{/if}
 			{#if learningLanguage.code === open.code}
-				<button class="btn alt small" type="button" onclick={() => pick(() => setLearningLanguage(null))}>Stop learning it</button>
+				<button class="btn alt small choice" type="button" onclick={() => pick(() => setLearningLanguage(null))}>{@render choice('site.langs.stop')}</button>
 			{:else}
-				<button class="btn alt small" type="button" onclick={() => pick(() => setLearningLanguage(open!.code))}>I’m learning it</button>
+				<button class="btn alt small choice" type="button" onclick={() => pick(() => setLearningLanguage(open!.code))}>{@render choice('site.langs.learn')}</button>
 			{/if}
 		</div>
-		<p class="small dim">Glosses are written in your native language. Learnsubs in the language you’re learning are listed first. Both are kept in this browser; change them on <a href="/you">You</a>.</p>
-		<button class="linkbtn small" type="button" onclick={() => dialog.close()}>Close</button>
+		<p class="small dim">{tAround('site.langs.help', 'link')[0]}<a href="/you">{t('nav.you')}</a>{tAround('site.langs.help', 'link')[1]}</p>
+		<button class="linkbtn small" type="button" onclick={() => dialog.close()}>{t('site.langs.close')}</button>
 	{/if}
 </dialog>
 
@@ -57,4 +64,6 @@
 	dialog h2 { margin:0; }
 	dialog .dim { margin:4px 0 0; }
 	.actions { display:flex; flex-wrap:wrap; gap:10px; margin:20px 0 16px; }
+	.choice { display:inline-flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:start; }
+	.choice .also { font-size:.82em; opacity:.75; font-weight:400; }
 </style>

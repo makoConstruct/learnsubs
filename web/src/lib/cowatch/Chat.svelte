@@ -5,6 +5,8 @@
 	import Disc from './Disc.svelte';
 	import type { PeerRow, Session } from './session.svelte';
 	import { peerStatus } from './peer-status';
+	import { t, tAround } from '../i18n/index.svelte';
+	import { errorText } from '../errors';
 
 	// While scrolled to the bottom the log cycles (cycle.ts): new messages are written from the top down over the
 	// oldest, so nothing on screen moves. Scrolling up, when there's anything above to see, turns it into an ordinary
@@ -97,13 +99,13 @@
 
 	function send(e: SubmitEvent) {
 		e.preventDefault();
-		const t = text;
-		if (!t.trim()) return;
+		const body = text;
+		if (!body.trim()) return;
 		text = '';
-		session.say(t).catch((err) => { text ||= t; session.notice = (err as Error & { data?: string }).data ?? (err as Error).message; });
+		session.say(body).catch((err) => { text ||= body; session.notice = errorText(err); });
 	}
-	const filmTime = (t: number) => {
-		const s = Math.floor(t), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+	const filmTime = (at: number) => {
+		const s = Math.floor(at), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
 		return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
 	};
 
@@ -115,7 +117,7 @@
 		if (cycling) tick().then(restart); // names change heights: lay out afresh
 	}
 	const nameOf = (id: string | undefined) => peers.find((p) => p._id === id)?.name;
-	const via = (p: PeerRow) => (p.parent ? `gets the film from ${nameOf(p.parent)}` : undefined);
+	const via = (p: PeerRow) => (p.parent ? t('cowatch.chat.via', { name: nameOf(p.parent) ?? '' }) : undefined);
 
 	// Whoever acts on the room (plays, pauses, seeks, puts a film on, grants control) has their disc bump, wherever it
 	// appears here, so everyone sees who did it: out to 1.2x over 100ms, back over 700ms. Actions from before we arrived don't.
@@ -133,6 +135,7 @@
 	// Controllers are told once, by the first person here who can't control playback, what the icon does.
 	let hintDismissed = $state(kept('cowatch-control-hint') === 'dismissed');
 	const hintFor = $derived(session.canControl && !hintDismissed ? peers.find((p) => !p.control)?._id : undefined);
+	const [hintBefore, hintAfter] = $derived(tAround('cowatch.chat.hint', 'icon'));
 	function dismissHint() {
 		hintDismissed = true;
 		keep('cowatch-control-hint', 'dismissed');
@@ -147,49 +150,49 @@
 	<button class="who" type="button" data-peer={peer} aria-label={name} aria-pressed={named.has(peer)} onclick={() => reveal(peer)}><Disc {hue} {angle} /></button>{#if named.has(peer)}<b>{name}</b>{/if}
 {/snippet}
 
-<section class="chat" class:overlay aria-label="Chat" bind:this={section}>
+<section class="chat" class:overlay aria-label={t('cowatch.chat.label')} bind:this={section}>
 	<button class="people" type="button" aria-expanded={showPeople} onclick={() => (showPeople = !showPeople)}>
-		{peers.length} here <span aria-hidden="true">{showPeople ? '▴' : '▾'}</span>
+		{t('cowatch.chat.here', { count: peers.length })} <span aria-hidden="true">{showPeople ? '▴' : '▾'}</span>
 	</button>
 	{#if showPeople}
-		<ul class="roster" aria-label="Who’s here">
+		<ul class="roster" aria-label={t('cowatch.chat.roster')}>
 			{#each peers as p (p._id)}
 				<li class:behind={p.lag >= 3 && !p.joining} data-seed={p.film === session.film?.id && p.seed ? 'true' : undefined}>
-					{@render who(p._id, p.name, p.hue, p.angle)}{#if p._id === session.me}<span class="t">you</span>{/if}
+					{@render who(p._id, p.name, p.hue, p.angle)}{#if p._id === session.me}<span class="t">{t('cowatch.chat.you')}</span>{/if}
 					<span class="where" title={via(p)}>{peerStatus(p, session.film)}</span>
 					<button class="ctl" type="button" aria-pressed={p.control} disabled={!session.canControl || p._id === session.me}
-						aria-label={p.control ? `${p.name} can control playback` : `${p.name} can’t control playback`}
-						title={session.canControl && p._id !== session.me ? (p.control ? 'Can control playback: click to take it away' : 'Can’t control playback: click to give permission') : p.control ? 'Can control playback' : 'Can’t control playback'}
+						aria-label={p.control ? t('cowatch.chat.canAria', { name: p.name }) : t('cowatch.chat.cannotAria', { name: p.name })}
+						title={session.canControl && p._id !== session.me ? (p.control ? t('cowatch.chat.canTake') : t('cowatch.chat.cannotGive')) : p.control ? t('cowatch.chat.can') : t('cowatch.chat.cannot')}
 						onclick={() => toggleControl(p)}>
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 18 12 8 18.5Z" /></svg>
 					</button>
 				</li>
 				{#if hintFor === p._id}
 					<li class="hint" role="note">
-						<span>This person can’t control playback. Click the <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 18 12 8 18.5Z" /></svg> next to them to give permission.</span>
-						<button type="button" aria-label="Dismiss" onclick={dismissHint}>×</button>
+						<span>{hintBefore}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 18 12 8 18.5Z" /></svg>{hintAfter}</span>
+						<button type="button" aria-label={t('cowatch.chat.dismiss')} onclick={dismissHint}>×</button>
 					</li>
 				{/if}
 			{/each}
 		</ul>
 	{/if}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions: scrollable with the keyboard -->
-	<div class="chatlog" class:cycling bind:this={log} bind:clientHeight={height} role="log" aria-label="Messages" tabindex="0"
+	<div class="chatlog" class:cycling bind:this={log} bind:clientHeight={height} role="log" aria-label={t('cowatch.chat.messages')} tabindex="0"
 		{onwheel} {onscroll} {onkeydown} ontouchstart={(e) => (touchY = e.touches[0].clientY)} {ontouchmove}>
 		{#each msgs as m (m._id)}
 			<p class="msg" data-id={m._id} style:top={cycling ? `${pos.get(m._id) ?? 0}px` : undefined} class:off={cycling && !pos.has(m._id)}>
-				{#if m.t !== undefined}<span class="t" class:other={m.film !== session.film?.id} title={m.film !== session.film?.id ? 'during an earlier film' : 'where in the film they were'}>{filmTime(m.t)}</span>{/if}
+				{#if m.t !== undefined}<span class="t" class:other={m.film !== session.film?.id} title={m.film !== session.film?.id ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.t)}</span>{/if}
 				{@render who(m.peer, m.name, m.hue, m.angle)} {m.text}
 			</p>
 		{/each}
 		{#if cycling && cycle.placed.length && cycle.cursor < height}
 			<i class="cursor" style:top="{cycle.cursor}px" aria-hidden="true"></i>
 		{/if}
-		{#if !msgs.length}<p class="empty">No messages yet.</p>{/if}
+		{#if !msgs.length}<p class="empty">{t('cowatch.chat.empty')}</p>{/if}
 	</div>
 	{#if session.notice}<p class="notice" role="status">{session.notice}</p>{/if}
 	<form onsubmit={send}>
-		<input bind:value={text} maxlength="500" placeholder="Say something" aria-label="Message" autocomplete="off"
+		<input bind:value={text} maxlength="500" placeholder={t('cowatch.chat.placeholder')} aria-label={t('cowatch.chat.message')} autocomplete="off"
 			onkeydown={(e) => e.key === 'Escape' && (e.currentTarget as HTMLElement).blur()} />
 	</form>
 </section>
@@ -199,29 +202,29 @@
 	.chatlog { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px; overscroll-behavior: contain; }
 	.chatlog.cycling { overflow: hidden; }
 	.msg { margin: 0; padding: 5px 0; overflow-wrap: anywhere; }
-	.cycling .msg { position: absolute; left: 12px; right: 12px; }
+	.cycling .msg { position: absolute; inset-inline: 12px; }
 	.msg.off { visibility: hidden; }
-	b { font-weight: 600; margin-right: 6px; }
-	.t { font: 11px var(--mono); color: #8c939c; margin-right: 6px; }
+	b { font-weight: 600; margin-inline-end: 6px; }
+	.t { font: 11px var(--mono); color: #8c939c; margin-inline-end: 6px; }
 	.t.other { opacity: .5; }
 	.who { display: inline-grid; place-items: center; padding: 2px; margin: -2px 4px -2px -2px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; vertical-align: -0.15em; }
 	.who:hover { background: #ffffff18; }
-	.cursor { position: absolute; left: 12px; right: 12px; height: 3px; background: #ffffff1f; }
+	.cursor { position: absolute; inset-inline: 12px; height: 3px; background: #ffffff1f; }
 	.empty { color: #8c939c; margin: 12px 0; }
 	.people { align-self: flex-start; margin: 6px 8px 0; padding: 2px 6px; font: 11px var(--mono); color: #8c939c; background: none; border: 0; border-radius: 4px; cursor: pointer; }
 	.people:hover { color: #e9ebee; background: #ffffff10; }
 	.roster { list-style: none; margin: 0; padding: 2px 12px 8px; max-height: 8em; overflow-y: auto; flex: 0 0 auto; font-size: 12.5px; border-bottom: 3px solid #ffffff10; }
 	.roster li { display: flex; align-items: center; min-height: 24px; }
-	.roster .where { margin-left: auto; color: #8c939c; white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.roster .where { margin-inline-start: auto; color: #8c939c; white-space: nowrap; font-variant-numeric: tabular-nums; }
 	.roster .behind .where { color: #f0b26a; }
-	.ctl { display: grid; place-items: center; width: 22px; height: 22px; margin-left: 8px; padding: 0; border: 0; border-radius: 4px; background: none; color: #e9ebee; cursor: pointer; }
+	.ctl { display: grid; place-items: center; width: 22px; height: 22px; margin-inline-start: 8px; padding: 0; border: 0; border-radius: 4px; background: none; color: #e9ebee; cursor: pointer; }
 	.ctl svg, .hint svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
 	.ctl[aria-pressed=true] svg { fill: currentColor; }
 	.ctl:not(:disabled):hover { background: #ffffff18; }
 	.ctl:disabled { cursor: default; opacity: .7; }
-	.hint { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 4px; padding: 6px 8px; border-left: 3px solid #f0b26a; background: #ffffff0a; color: #e9ebee; }
+	.hint { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 4px; padding: 6px 8px; border-inline-start: 3px solid #f0b26a; background: #ffffff0a; color: #e9ebee; }
 	.hint svg { vertical-align: -0.15em; }
-	.hint button { margin-left: auto; padding: 0 4px; border: 0; background: none; color: #8c939c; font-size: 15px; line-height: 1; cursor: pointer; }
+	.hint button { margin-inline-start: auto; padding: 0 4px; border: 0; background: none; color: #8c939c; font-size: 15px; line-height: 1; cursor: pointer; }
 	.hint button:hover { color: #e9ebee; }
 	.notice { margin: 0; padding: 6px 12px; font-size: 12.5px; color: #f0b26a; }
 	form { padding: 8px 12px 10px; }

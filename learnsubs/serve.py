@@ -15,6 +15,10 @@ Generated transcripts retain ASR word timestamps. Supplied native subtitles use 
 formatVersion 3 is the current learnsub (timings.py); 2 and 1 (the default) are written for older clients, which
 only ever ask for English (target and trLanguage "en").
 
+A job with `base` (a signed URL of an archive entry's sealed learnsub, formatVersion 3, no inputs) adds a gloss in
+`target` to it instead (run_addition): `key` opens the file, the timed source is rebuilt from it (addition.py), and
+the learnsub is uploaded again with the new gloss after its other translations.
+
 Deploy:  by CI, or ./deploy pipeline, with the MMS app (mms.py) the alignment calls
 Secrets: the Modal secret "learnsubs" holds OPENROUTER_API_KEY and PIPELINE_SECRET.
 """
@@ -46,15 +50,23 @@ URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"<>]+", re.I)
 TORCH = ("torch==2.14.1", "torchaudio==2.11.0")
 PACKAGES = ("transformers==5.18.0", "huggingface-hub==1.33.0", "fugashi==1.5.2", "unidic-lite==1.0.8", "pykakasi==2.3.0",
             "pysubs2==1.9.0", "numpy==2.5.3", "soundfile==0.14.0", "httpx==0.28.1", "certifi==2026.10.19",
-            "num2words==0.5.14", "uroman==1.3.1.1", "jieba==0.42.1", "pypinyin==0.55.0", "cn2an==0.5.24",
+            "num2words==0.5.14", "uroman==1.3.1.1", "jieba==0.42.1", "icu4py==1.1.0", "pypinyin==0.55.0", "cn2an==0.5.24",
             "cryptography==50.0.2", "fastapi[standard]==0.142.2")
 
 app = modal.App(APP_NAME)
+
+
+def skip_source(path: Path) -> bool:
+    """Files of the learnsubs package the images leave out: all but the Python and the language registry
+    (langs/languages.json). Modal's default keeps only .py files."""
+    return path.suffix not in (".py", ".json") or "__pycache__" in path.parts
+
+
 image = (modal.Image.debian_slim(python_version="3.12")
          .apt_install("ffmpeg")
          .pip_install(*TORCH, index_url="https://download.pytorch.org/whl/cpu")
          .pip_install(*PACKAGES)
-         .add_local_python_source("learnsubs"))
+         .add_local_python_source("learnsubs", ignore=skip_source))
 secret = modal.Secret.from_name("learnsubs")
 
 
@@ -184,8 +196,8 @@ def fetch(url: str, path: Path):
 
 
 def as_srt(path: Path, out: Path, *, lang=None):
-    """The viewer's subtitles (SRT or ASS, as extracted in the browser) as the src.srt / en.srt the stages read
-    (en.srt: the translation, whatever its language)."""
+    """The viewer's subtitles (SRT or ASS, as extracted in the browser) as the src.srt / tr.srt the stages read
+    (tr.srt: the translation, whatever its language)."""
     import pysubs2
     subs = pysubs2.SSAFile.from_string(path.read_text(encoding="utf-8"))
     signs = sign_styles(subs)
@@ -222,7 +234,87 @@ def job_languages(job: dict, output_version: int) -> tuple[str, str]:
     return target, tr_language
 
 
+def run_addition(job: dict, rep: Reporter):
+    """A gloss in `target` added to the sealed learnsub at `base` (a signed URL), which `key` opens: the source is
+    rebuilt from the file (addition.py), and only the gloss, pairing and influences run (and are paid for)."""
+    from . import langs
+    from .addition import append, rebuild_source
+    from .gloss import gloss_srt
+    from .influence import DEFAULT_MODE, run_section
+    from .pair import pair_section
+    from .sealed import seal, unseal
+    from .timings import export, validate_v3
+
+    if job.get("formatVersion") != 3:
+        raise ValueError("translations are added to version 3 learnsubs only")
+    lang, target = langs.get(job["lang"]), job.get("target")
+    tr = langs.translation(target)
+    if len(bytes.fromhex(job.get("key") or "")) != 32:
+        raise ValueError("the job has no key to open its learnsub with")
+    stage = ["fetch"]
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, job_caches(Path(tmp)), \
+            contextlib.redirect_stdout(LogLines(rep, stage)):
+        d = Path(tmp)
+        fetch(job["base"], d / "base.lse")
+        try:
+            timings = unseal((d / "base.lse").read_bytes(), job["key"])
+        except Exception:
+            raise ValueError("this video's key doesn't open the learnsub") from None
+        validate_v3(timings)
+        if timings["lang"] != lang.code:
+            raise ValueError(f"the learnsub's spoken language is {timings['lang']}, not {lang.code}")
+        if any((t["kind"], t["language"]) == ("gloss", target) for t in timings["translations"]):
+            raise ValueError(f"the learnsub already has a {tr.name} gloss")
+        rebuild_source(timings, lang, d)
+        rep.send({"type": "generated", "sides": ["gloss"]}, now=True)
+
+        stage[0] = "gloss"
+        rep.stage("gloss")
+        asyncio.run(gloss_srt(d, lang, lambda done, total: rep.stage("gloss", done=done, total=total),
+                              target=target, spend=lambda usd: rep.spend("gloss", usd, generated=True)))
+        rep.stage("gloss", "done")
+        td = d / f"gloss-{target}"
+        td.mkdir()
+        for name in ("src.srt", "src_aligned.json"):
+            (td / name).hardlink_to(d / name)
+        (td / "tr.srt").hardlink_to(d / "gloss.srt")
+
+        stage[0] = "pair"
+        rep.stage("pair")
+        pair_section(td, lang, tr=tr)
+        rep.stage("pair", "done", done=len(timings["source"]["cues"]), total=len(timings["source"]["cues"]))
+
+        stage[0] = "influence"
+        rep.stage("influence")
+        asyncio.run(run_section(td, lang, tr=tr, spend=lambda usd: rep.spend("influence", usd)))
+        units = json.loads((td / "units_merged.json").read_text())
+        infl = json.loads((td / f"influence_jev_{DEFAULT_MODE}.json").read_text())
+        exported, misses = export(td, lang, units, infl, with_text=True, kind="gloss", language=target)
+        if misses:
+            rep.log("influence", f"gloss ({target}): {len(misses)} words not found in their cue's text", "warn")
+        out = append(timings, exported)
+        questions = sum(len(u["src_words"]) * len(u["tr_words"]) for u in units if str(u["id"]) in infl)
+        rep.stage("influence", "done", done=questions, total=questions)
+
+        urls = rep.upload_urls(["learnsub"])
+        import httpx
+        httpx.put(urls["learnsub"]["url"], content=seal(out, job["key"]),
+                  headers={"content-type": "application/octet-stream"}, timeout=120).raise_for_status()
+        first = out["translations"][0]
+        words = sum(len(u["src"]) for u in first["units"])
+        rep.log("influence", f"{tr.name} gloss added ({len(out['translations'])} translations)", "ok")
+        entry = {"edition": job.get("edition") or "", "srcCues": len(out["source"]["cues"]), "enCues": len(first["cues"]),
+                 "words": words, "units": len(first["units"]),
+                 "translations": [{"kind": t["kind"], "language": t["language"], "cues": len(t["cues"])}
+                                  for t in out["translations"]]}
+        if not rep.send({"type": "done", "formatVersion": 3, "timingsKey": urls["learnsub"]["key"], "entry": entry},
+                        alone=True):
+            raise RuntimeError("the finished learnsub could not be reported")
+
+
 def run(job: dict, rep: Reporter):
+    if job.get("base"):
+        return run_addition(job, rep)
     output_version = job.get("formatVersion", 1)
     if type(output_version) is not int or output_version not in (1, 2, 3):
         raise ValueError("unsupported learnsub output version")
@@ -251,9 +343,9 @@ def run(job: dict, rep: Reporter):
             fetch(inputs["src_subs"], d / "src.subs")
             as_srt(d / "src.subs", d / "src.srt", lang=lang)
         if tr_subs := inputs.get("tr_subs") or inputs.get("en_subs"):
-            # en.srt: the supplied translation in any language (internal name, as in the local work dirs)
+            # tr.srt: the supplied translation in any language (internal name, as in the local work dirs)
             fetch(tr_subs, d / "tr.subs")
-            as_srt(d / "tr.subs", d / "en.srt")
+            as_srt(d / "tr.subs", d / "tr.srt")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / "audio"), "-ac", "1", "-ar", "16000",
                         str(d / "src_full.wav")], check=True)
         (d / "src_mono16k.wav").hardlink_to(d / "src_full.wav")
@@ -265,13 +357,13 @@ def run(job: dict, rep: Reporter):
                              "started for")
 
         stage[0] = "transcribe"
-        generate_gloss = output_version >= 2 or bool(job.get("generateGloss")) or not (d / "en.srt").exists()
+        generate_gloss = output_version >= 2 or bool(job.get("generateGloss")) or not (d / "tr.srt").exists()
         generated = ([] if (d / "src.srt").exists() else ["src"]) + (["gloss"] if generate_gloss else [])
         if output_version == 1:
             # Legacy files have one English slot; only label that selected slot as
             # generated when gloss is its content, never for discarded extra gloss.
             generated = [side for side in generated if side != "gloss"]
-            if not (d / "en.srt").exists():
+            if not (d / "tr.srt").exists():
                 generated.append("en")
         if generated:
             rep.send({"type": "generated", "sides": generated}, now=True)
@@ -314,7 +406,7 @@ def run(job: dict, rep: Reporter):
         # same immutable aligned source, but owns all translation-dependent artifacts.
         # Subtitles come before the gloss, as the v3 file lists them.
         translations = [(kind, language, filename) for kind, language, filename in
-                        (("subtitles", tr_language, "en.srt"), ("gloss", target, "gloss.srt"))
+                        (("subtitles", tr_language, "tr.srt"), ("gloss", target, "gloss.srt"))
                         if (d / filename).exists()]
         directories = []
         for kind, language, filename in translations:
@@ -322,7 +414,7 @@ def run(job: dict, rep: Reporter):
             td.mkdir()
             for name in ("src.srt", "src_aligned.json"):
                 (td / name).hardlink_to(d / name)
-            (td / "en.srt").hardlink_to(d / filename)
+            (td / "tr.srt").hardlink_to(d / filename)
             directories.append((kind, language, td))
 
         stage[0] = "pair"
@@ -342,7 +434,7 @@ def run(job: dict, rep: Reporter):
                                     spend=lambda usd: rep.spend("influence", usd)))
             units = json.loads((td / "units_merged.json").read_text())
             infl = json.loads((td / f"influence_jev_{DEFAULT_MODE}.json").read_text())
-            questions += sum(len(u["src_words"]) * len(u["en_words"]) for u in units if str(u["id"]) in infl)
+            questions += sum(len(u["src_words"]) * len(u["tr_words"]) for u in units if str(u["id"]) in infl)
             exported, misses = export(td, lang, units, infl, with_text=True,
                                       audio_track=job.get("audioTrack"), kind=kind, language=language)
             if timings is None:

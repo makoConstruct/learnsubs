@@ -5,6 +5,7 @@ import {
 } from 'mediabunny';
 import { addSilence } from '../extract/silence';
 import { audioSamples } from './audio-samples';
+import { t } from '../i18n/index.svelte';
 
 const MAX_SEGMENT_BYTES = 32 * 1024 * 1024;
 export type AudioPlan = { readonly kind: 'copy' } | { readonly kind: 'encode'; readonly config: AudioEncodingConfig };
@@ -22,7 +23,7 @@ export async function remux(
 				active();
 				if (position !== size) throw new Error('The remuxer produced non-streamable media.');
 				totalSize += data.byteLength;
-				if (totalSize > MAX_SEGMENT_BYTES) throw new Error('Selected media segment exceeds the 32 MiB playback limit.');
+				if (totalSize > MAX_SEGMENT_BYTES) throw new Error(t('watch.error.segmentTooBig'));
 				size += data.byteLength;
 				chunks.push(data.slice());
 			}
@@ -65,7 +66,7 @@ export async function remux(
 	let packetBytes = 0;
 	const account = (packet: EncodedPacket) => {
 		packetBytes += packet.data.byteLength;
-		if (packetBytes > MAX_SEGMENT_BYTES) throw new Error('Selected media segment exceeds the 32 MiB playback limit.');
+		if (packetBytes > MAX_SEGMENT_BYTES) throw new Error(t('watch.error.segmentTooBig'));
 	};
 	let v: EncodedPacket | null = first;
 	if (audioSource instanceof AudioSampleSource) {

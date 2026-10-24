@@ -1,4 +1,5 @@
-import { ConvexError, v } from 'convex/values';
+import { v } from 'convex/values';
+import { userError } from './errors';
 import { mutation, query, internalQuery, internalMutation, internalAction, type ActionCtx, type QueryCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
 import { internal } from './_generated/api';
@@ -8,12 +9,12 @@ import type { WorkMetadata } from '../src/lib/library/metadata';
 
 export const request = mutation({ args: { title: v.string(), language: v.optional(v.string()), locale: v.string() }, handler: async (ctx, a) => {
 	const title = a.title.trim().replace(/\s+/g, ' ');
-	if (!title || title.length > 200 || ![a.language, a.locale].every(l => l === undefined || /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(l))) throw new ConvexError('Enter a title and valid search language code.');
+	if (!title || title.length > 200 || ![a.language, a.locale].every(l => l === undefined || /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/.test(l))) throw userError('site.badLookup');
 	const languages = a.language ? [a.language] : [], key = JSON.stringify([3, title, languages]);
 	const old = await ctx.db.query('metadataLookups').withIndex('by_key', q => q.eq('key', key)).unique();
 	if (old && old.expiresAt > Date.now() && old.status !== 'failed') return old._id;
 	const pending = await ctx.db.query('metadataLookups').withIndex('by_status', q => q.eq('status', 'pending')).take(25);
-	if (pending.length >= 25) throw new ConvexError('Metadata lookup is busy. Retry shortly or create unverified.');
+	if (pending.length >= 25) throw userError('site.lookupBusy');
 	const fields = { key, title, languages, searchMode: 'labels' as const, status: 'pending' as const, candidates: [], expiresAt: Date.now() + 300000 };
 	const id = old?._id ?? await ctx.db.insert('metadataLookups', fields);
 	if (old) await ctx.db.patch(id, { ...fields, error: undefined });
@@ -37,7 +38,7 @@ async function lookupResult(ctx: QueryCtx, id: Id<'metadataLookups'>) {
 export const result = query({ args: { id: v.id('metadataLookups') }, handler: (ctx, { id }) => lookupResult(ctx, id) });
 /** Several lookups (a file's title in different languages) as one: pending until all finish, failed only if all fail. */
 export const results = query({ args: { ids: v.array(v.id('metadataLookups')) }, handler: async (ctx, { ids }) => {
-	if (!ids.length || ids.length > 6) throw new ConvexError('Search between one and six titles.');
+	if (!ids.length || ids.length > 6) throw userError('site.titleCount');
 	const all = (await Promise.all(ids.map(id => lookupResult(ctx, id)))).filter(r => r !== null);
 	if (!all.length) return null;
 	const candidates = [...new Map(all.flatMap(r => r.candidates).map(c => [c.qid, c])).values()];
