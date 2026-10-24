@@ -75,13 +75,22 @@ describe('WebRTC transport', () => {
 		await link.describe('offer');
 		await vi.advanceTimersByTimeAsync(3500);
 		pc.onicecandidate?.({ candidate: { type: 'srflx', toJSON: () => candidate } });
+		await vi.advanceTimersByTimeAsync(200);
+		pc.onicecandidate?.({ candidate: { type: 'srflx', toJSON: () => candidate } });
 		pc.onicecandidate?.({ candidate: null });
 		await vi.waitFor(() => expect(sent.map((s) => s.k)).toEqual(['offer', 'ice', 'ice']));
+		// The first went alone after a moment; the second and the end of them, gathered together, went together.
+		expect(sent.slice(1)).toEqual([{ k: 'ice', candidates: [candidate] }, { k: 'ice', candidates: [candidate, null] }]);
 		link.close();
 	});
 	it('rejects malformed signals and strips unrecognized fields from valid ones', () => {
 		expect(() => parseSignal('{')).toThrow();
 		expect(() => parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidate: {} }))).toThrow();
+		expect(() => parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidates: [null, {}] }))).toThrow();
+		expect(() => parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidates: [] }))).toThrow();
+		const c = { candidate: 'candidate:1 1 udp 1 192.0.2.1 1234 typ host', sdpMid: '0', sdpMLineIndex: 0 };
+		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidates: [c, null] }))).toEqual({ film: 'f', link: 'l', k: 'ice', candidates: [c, null] });
+		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidate: c }))).toEqual({ film: 'f', link: 'l', k: 'ice', candidates: [c] });
 		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'error', stage: 'ice', credential: 'do not retain' }))).toEqual({ film: 'f', link: 'l', k: 'error', stage: 'ice' });
 		for (const k of ['reverse', 'cancel']) expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k, extra: 'ignored' }))).toEqual({ film: 'f', link: 'l', k });
 	});

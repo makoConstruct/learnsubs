@@ -254,10 +254,12 @@ export default defineSchema({
 		rate: v.number(),
 		epoch: v.number(), // bumped by each seek: peers join afresh at the new position
 		ctrlTs: v.number(), // timestamp of the control input in force; older ones lose
-		acted: v.optional(v.object({ peer: v.id('cowatchPeers'), at: v.number() })) // the latest controller action, and whose: everyone sees who did it
-	}).index('by_token', ['token']),
+		acted: v.optional(v.object({ peer: v.id('cowatchPeers'), at: v.number() })), // the latest controller action, and whose: everyone sees who did it
+		left: v.number() // when someone last left (or it was made): a session idle for KEEP_MS is deleted
+	}).index('by_token', ['token']).index('by_left', ['left']),
 
-	// A person in a session. Rows outlive their tab (`online` false), so someone who reloads keeps their name and control.
+	// A person in a session, as everyone in it sees them. Rows outlive their tab (`online` false), so someone who reloads
+	// keeps their name and control. What changes on every heartbeat is in cowatchPresence, so it doesn't send the room again.
 	cowatchPeers: defineTable({
 		room: v.id('cowatchRooms'),
 		secret: v.string(),
@@ -273,17 +275,24 @@ export default defineSchema({
 		lag: v.number(), // seconds behind the room
 		have: v.optional(v.number()), // how much of `film` this peer has, from 0 to 1
 		seed: v.optional(v.boolean()), // a complete film + metadata available without a parent
-		persistent: v.optional(v.boolean()), // its local copy survives a reload
-		seen: v.number(),
-		said: v.optional(v.number()) // when it last sent a chat message
-	}).index('by_room', ['room']),
+		persistent: v.optional(v.boolean()) // its local copy survives a reload
+	}).index('by_room_online', ['room', 'online']),
 
-	// WebRTC offers and answers, deleted once read.
-	cowatchSignals: defineTable({ room: v.id('cowatchRooms'), to: v.id('cowatchPeers'), from: v.id('cowatchPeers'), data: v.string() }).index('by_to', ['to']),
-
-	// `t`: where in the film (`film`) the sender was, so replies read in context when peers aren't in step.
-	cowatchChat: defineTable({
+	// A row for each online peer, deleted when it goes offline. Only the server reads these.
+	cowatchPresence: defineTable({
 		room: v.id('cowatchRooms'),
+		peer: v.id('cowatchPeers'),
+		seen: v.number(), // its latest heartbeat
+		said: v.optional(v.number()) // when it last sent a chat message
+	}).index('by_peer', ['peer']).index('by_room_seen', ['room', 'seen']).index('by_seen', ['seen']),
+
+	// WebRTC offers, answers and ICE candidates, deleted once read.
+	cowatchSignals: defineTable({ to: v.id('cowatchPeers'), from: v.id('cowatchPeers'), data: v.string() }).index('by_to', ['to']),
+
+	// `t`: where in the film (`film`) the sender was, so replies read in context when peers aren't in step. Found by the
+	// room's token rather than its id, so the chat query doesn't read the room (and run again on every play or pause).
+	cowatchChat: defineTable({
+		token: v.string(),
 		peer: v.id('cowatchPeers'),
 		name: v.string(),
 		hue: v.number(),
@@ -291,7 +300,7 @@ export default defineSchema({
 		text: v.string(),
 		film: v.optional(v.string()),
 		t: v.optional(v.number())
-	}).index('by_room', ['room']),
+	}).index('by_token', ['token']),
 
 	counters: defineTable({ name: v.string(), value: v.number() }).index('by_name', ['name'])
 });

@@ -8,7 +8,8 @@
 export const MAX_KIDS = 4; // no peer sends the film on to more than this many others
 export const FUTURE_MS = 1000; // control inputs stamped further ahead of the server's clock are refused
 export const STALE_MS = 40_000; // a peer not heard from for this long has left
-export const KEEP_MS = 30 * 86_400_000; // a session nobody has been in for this long is deleted
+export const KEEP_MS = 14 * 86_400_000; // a session nobody has been in for this long is deleted
+export const CHAT_SHOWN = 300; // the latest messages a session shows and keeps
 export const JOIN_BUFFER = 2; // seconds a joining peer buffers before it comes in
 export const JOIN_LEAD = 2; // how far ahead of the room a joining peer first aims
 export const START_DELAY = 250; // ms: a play is scheduled this far ahead, so every peer starts together

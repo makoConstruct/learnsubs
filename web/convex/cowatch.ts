@@ -4,7 +4,7 @@ import { iceServersFor, type IceServer } from './cowatchIce';
 import { ConvexError, v } from 'convex/values';
 import { userError } from './errors';
 import type { Doc, Id } from './_generated/dataModel';
-import { FUTURE_MS, KEEP_MS, MAX_FILM, MAX_KIDS, MEDIA_TYPE, position, START_DELAY, STALE_MS } from './cowatchRules';
+import { CHAT_SHOWN, FUTURE_MS, KEEP_MS, MAX_FILM, MAX_KIDS, MEDIA_TYPE, position, START_DELAY, STALE_MS } from './cowatchRules';
 import { depths, wouldCycle } from '../src/lib/cowatch/tree';
 
 // Cowatching: see src/lib/cowatch/. Each peer's secret is made in its browser and never leaves these functions;
@@ -19,7 +19,7 @@ export const relayAccess = internalQuery({
 	handler: async (ctx, { peer, secret }) => {
 		const { p, room } = await me(ctx, peer, secret);
 		if (!p.online) throw userError('cowatch.notInSession');
-		if (!room.film || !(await peersOf(ctx, room._id)).some((q) => q.online && q._id !== peer))
+		if (!room.film || !(await onlineIn(ctx, room._id)).some((q) => q._id !== peer))
 			throw userError('cowatch.nobody');
 		return null;
 	}
@@ -65,22 +65,34 @@ async function controller(ctx: QueryCtx, peer: Id<'cowatchPeers'>, s: string) {
 	return r;
 }
 
-const peersOf = (ctx: QueryCtx, room: Id<'cowatchRooms'>) =>
-	ctx.db.query('cowatchPeers').withIndex('by_room', (q) => q.eq('room', room)).collect();
+const onlineIn = (ctx: QueryCtx, room: Id<'cowatchRooms'>) =>
+	ctx.db.query('cowatchPeers').withIndex('by_room_online', (q) => q.eq('room', room).eq('online', true)).collect();
 const byToken = (ctx: QueryCtx, token: string) =>
 	ctx.db.query('cowatchRooms').withIndex('by_token', (q) => q.eq('token', token)).unique();
+const presenceOf = (ctx: QueryCtx, peer: Id<'cowatchPeers'>) =>
+	ctx.db.query('cowatchPresence').withIndex('by_peer', (q) => q.eq('peer', peer)).unique();
+
+/** A peer is here as of now. */
+async function present(ctx: MutationCtx, p: { _id: Id<'cowatchPeers'>; room: Id<'cowatchRooms'> }, now = Date.now()) {
+	const here = await presenceOf(ctx, p._id);
+	if (here) await ctx.db.patch(here._id, { seen: now });
+	else await ctx.db.insert('cowatchPresence', { room: p.room, peer: p._id, seen: now });
+}
 
 /** A peer's tab closed or went quiet. Its row stays, so it keeps its name and control if it comes back. */
 async function offline(ctx: MutationCtx, p: Doc<'cowatchPeers'>) {
 	await ctx.db.patch(p._id, { online: false, parent: undefined, film: undefined, have: undefined, seed: undefined, persistent: undefined });
+	const here = await presenceOf(ctx, p._id);
+	if (here) await ctx.db.delete(here._id);
 	for (const s of await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', p._id)).collect()) await ctx.db.delete(s._id);
-	for (const kid of (await peersOf(ctx, p.room)).filter((k) => k.parent === p._id)) await ctx.db.patch(kid._id, { parent: undefined });
+	for (const kid of (await onlineIn(ctx, p.room)).filter((k) => k.parent === p._id)) await ctx.db.patch(kid._id, { parent: undefined });
+	await ctx.db.patch(p.room, { left: Date.now() });
 }
 
 function newPeer(room: Id<'cowatchRooms'>, a: { peerSecret: string; name: string; hue: number; angle: number }, control: boolean) {
 	return {
 		room, secret: a.peerSecret, name: cleanName(a.name), hue: cleanHue(a.hue), angle: cleanAngle(a.angle), control, online: true,
-		unreachable: false, joining: false, lag: 0, seen: Date.now()
+		unreachable: false, joining: false, lag: 0
 	};
 }
 
@@ -93,8 +105,10 @@ export const create = mutation({
 		// Someone with a room's link could otherwise make its token ambiguous, and break it for everyone.
 		if (await byToken(ctx, a.token)) throw userError('cowatch.sessionExists');
 		const now = Date.now();
-		const room = await ctx.db.insert('cowatchRooms', { token: a.token, paused: true, pos: 0, at: now, rate: 1, epoch: 0, ctrlTs: now });
-		return ctx.db.insert('cowatchPeers', newPeer(room, a, true));
+		const room = await ctx.db.insert('cowatchRooms', { token: a.token, paused: true, pos: 0, at: now, rate: 1, epoch: 0, ctrlTs: now, left: now });
+		const peer = await ctx.db.insert('cowatchPeers', newPeer(room, a, true));
+		await present(ctx, { _id: peer, room }, now);
+		return peer;
 	}
 });
 
@@ -104,9 +118,11 @@ export const join = mutation({
 		checkSecret(a.peerSecret);
 		const room = await byToken(ctx, a.token);
 		if (!room) throw userError('cowatch.noSession');
-		if ((await ctx.db.query('cowatchPeers').withIndex('by_room', (q) => q.eq('room', room._id)).take(MAX_PEERS)).length >= MAX_PEERS)
+		if ((await ctx.db.query('cowatchPeers').withIndex('by_room_online', (q) => q.eq('room', room._id)).take(MAX_PEERS)).length >= MAX_PEERS)
 			throw userError('cowatch.sessionFull');
-		return ctx.db.insert('cowatchPeers', newPeer(room._id, a, false));
+		const peer = await ctx.db.insert('cowatchPeers', newPeer(room._id, a, false));
+		await present(ctx, { _id: peer, room: room._id });
+		return peer;
 	}
 });
 
@@ -118,11 +134,13 @@ export const rejoin = mutation({
 		const p = await ctx.db.get(peer);
 		const room = await byToken(ctx, token);
 		if (!p || !sameSecret(p.secret, secret) || p.room !== room?._id) return false;
-		if (!sameTab && p.online && p.seen > Date.now() - STALE_MS) return false;
+		const now = Date.now(), here = await presenceOf(ctx, peer);
+		if (!sameTab && here && here.seen > now - STALE_MS) return false;
 		await ctx.db.patch(peer, {
-			online: true, seen: Date.now(), unreachable: false, joining: false, lag: 0,
+			online: true, unreachable: false, joining: false, lag: 0,
 			film: undefined, parent: undefined, have: undefined, seed: undefined, persistent: undefined
 		});
+		await present(ctx, p, now);
 		return true;
 	}
 });
@@ -141,17 +159,21 @@ export const room = query({
 	handler: async (ctx, { token }) => {
 		const room = await byToken(ctx, token);
 		if (!room) return null;
-		const peers = (await peersOf(ctx, room._id)).filter((p) => p.online).map(({ secret: _, said: _s, ...p }) => p);
-		return { ...room, peers };
+		const peers = (await onlineIn(ctx, room._id)).map(({ secret: _, ...p }) => p);
+		const { left: _left, ...shared } = room;
+		return { ...shared, peers };
 	}
 });
 
+/** The latest CHAT_SHOWN messages, oldest first; or of those, the ones `upTo` a server time or `after` it. A subscription
+ * to the ones up to a time isn't sent again each time someone says something. */
 export const chat = query({
-	args: { token: v.string() },
-	handler: async (ctx, { token }) => {
-		const room = await byToken(ctx, token);
-		if (!room) return [];
-		const msgs = await ctx.db.query('cowatchChat').withIndex('by_room', (q) => q.eq('room', room._id)).order('desc').take(300);
+	args: { token: v.string(), upTo: v.optional(v.number()), after: v.optional(v.number()) },
+	handler: async (ctx, { token, upTo, after }) => {
+		const msgs = await ctx.db.query('cowatchChat').withIndex('by_token', (q) => {
+			const all = q.eq('token', token);
+			return upTo !== undefined ? all.lte('_creationTime', upTo) : after !== undefined ? all.gt('_creationTime', after) : all;
+		}).order('desc').take(CHAT_SHOWN);
 		return msgs.reverse().map((m) => ({ _id: m._id, at: m._creationTime, peer: m.peer, name: m.name, hue: m.hue, angle: m.angle, text: m.text, film: m.film, t: m.t }));
 	}
 });
@@ -159,29 +181,37 @@ export const chat = query({
 export const say = mutation({
 	args: { ...auth, text: v.string(), film: v.optional(v.string()), t: v.optional(v.number()) },
 	handler: async (ctx, { peer, secret, text, film, t }) => {
-		const { p } = await me(ctx, peer, secret);
+		const { p, room } = await me(ctx, peer, secret);
 		const body = text.trim().slice(0, 500);
 		if (!body) return;
-		const now = Date.now();
-		if (p.said !== undefined && now - p.said < SAY_MS) throw userError('cowatch.tooQuick');
-		await ctx.db.patch(peer, { said: now });
-		await ctx.db.insert('cowatchChat', { room: p.room, peer, name: p.name, hue: p.hue, angle: p.angle, text: body, film: film?.slice(0, 64), t });
+		const now = Date.now(), here = await presenceOf(ctx, peer);
+		if (!here) throw userError('cowatch.notInSession');
+		if (here.said !== undefined && now - here.said < SAY_MS) throw userError('cowatch.tooQuick');
+		await ctx.db.patch(here._id, { said: now });
+		await ctx.db.insert('cowatchChat', { token: room.token, peer, name: p.name, hue: p.hue, angle: p.angle, text: body, film: film?.slice(0, 64), t });
 	}
 });
 
 /** The server's clock, for the browser to estimate its offset from it. */
 export const clock = mutation({ args: {}, handler: () => Date.now() });
 
-/** Every 15 s from each peer. Also marks peers that stopped sending it as gone. */
+/** Every 15 s from each peer. Also marks peers in its session that stopped sending it as gone. */
 export const heartbeat = mutation({
 	args: auth,
 	handler: async (ctx, { peer, secret }) => {
 		const { p } = await me(ctx, peer, secret);
 		const now = Date.now();
-		await ctx.db.patch(peer, { seen: now, online: true });
-		for (const q of await peersOf(ctx, p.room)) if (q.online && q.seen < now - STALE_MS) await offline(ctx, q);
+		if (!p.online) await ctx.db.patch(peer, { online: true });
+		await present(ctx, p, now);
+		const gone = await ctx.db.query('cowatchPresence').withIndex('by_room_seen', (q) => q.eq('room', p.room).lt('seen', now - STALE_MS)).collect();
+		for (const g of gone) await goneQuiet(ctx, g);
 	}
 });
+async function goneQuiet(ctx: MutationCtx, here: Doc<'cowatchPresence'>) {
+	const p = await ctx.db.get(here.peer);
+	if (p) await offline(ctx, p);
+	else await ctx.db.delete(here._id);
+}
 
 async function leave(ctx: MutationCtx, peer: Id<'cowatchPeers'>, secret: string) {
 	const p = await ctx.db.get(peer);
@@ -223,8 +253,9 @@ export const setParent = mutation({
 		const { p, room } = await me(ctx, peer, secret);
 		if (!p.online || room.film?.id !== film) return; // A closed previous swarm can finish an in-flight presence update.
 		if (parent) {
-			const peers = await peersOf(ctx, p.room);
-			const available = peers.filter((q) => q.online && q.seen >= Date.now() - STALE_MS);
+			const peers = await onlineIn(ctx, p.room);
+			const fresh = await ctx.db.query('cowatchPresence').withIndex('by_room_seen', (q) => q.eq('room', p.room).gte('seen', Date.now() - STALE_MS)).collect();
+			const available = peers.filter((q) => fresh.some((f) => f.peer === q._id));
 			if (wouldCycle(peer, parent, peers)) throw userError('cowatch.peerThroughYou');
 			if (depths(available, film, room.film.source).get(parent) == null)
 				throw userError('cowatch.peerCannotProvide');
@@ -265,7 +296,7 @@ export const status = mutation({
 	args: { ...auth, lag: v.number(), joining: v.boolean() },
 	handler: async (ctx, { peer, secret, lag, joining }) => {
 		await me(ctx, peer, secret);
-		await ctx.db.patch(peer, { lag: Math.max(0, lag), joining, seen: Date.now() });
+		await ctx.db.patch(peer, { lag: Math.max(0, lag), joining });
 	}
 });
 
@@ -294,7 +325,7 @@ export const grant = mutation({
 		const { p } = await controller(ctx, peer, secret);
 		const t = await ctx.db.get(target);
 		if (!t || t.room !== p.room) throw userError('cowatch.noSuchPerson');
-		if (!control && !(await peersOf(ctx, p.room)).some((q) => q.control && q.online && q._id !== target))
+		if (!control && !(await onlineIn(ctx, p.room)).some((q) => q.control && q._id !== target))
 			throw userError('cowatch.keepControl');
 		await ctx.db.patch(target, { control });
 		await ctx.db.patch(p.room, { acted: { peer, at: Date.now() } });
@@ -308,7 +339,7 @@ export const signal = mutation({
 		const t = await ctx.db.get(to);
 		if (!t || t.room !== p.room || !t.online) return;
 		if (data.length > 64_000) throw new ConvexError('signal too large');
-		await ctx.db.insert('cowatchSignals', { room: p.room, to, from: peer, data });
+		await ctx.db.insert('cowatchSignals', { to, from: peer, data });
 	}
 });
 
@@ -333,41 +364,69 @@ export const ack = mutation({
 	}
 });
 
-const SWEEP_ROOMS = 25, DROP_ROWS = 1000; // per transaction, so no one room (or many) can exceed its limits
+const SWEEP = 25, DROP_ROWS = 1000; // per transaction, so no one room (or many) can exceed its limits
+const TRIM_SINCE = 25 * 3_600_000; // the daily tidy trims the chat of sessions someone left this recently
 
-/** Hourly: mark peers whose tabs closed without saying so as gone, and delete sessions nobody has been in for a
- * month. A page of rooms at a time, each page scheduling the next. */
-export const sweep = internalMutation({ args: {}, handler: (ctx) => sweepFrom(ctx, null) });
-export const sweepMore = internalMutation({ args: { cursor: v.string() }, handler: (ctx, { cursor }) => sweepFrom(ctx, cursor) });
-async function sweepFrom(ctx: MutationCtx, cursor: string | null) {
-	const now = Date.now();
-	const page = await ctx.db.query('cowatchRooms').paginate({ numItems: SWEEP_ROOMS, cursor });
-	for (const room of page.page) {
-		const peers = await ctx.db.query('cowatchPeers').withIndex('by_room', (q) => q.eq('room', room._id)).take(DROP_ROWS);
-		// offline() reads the whole room: one that big is only ever dropped.
-		if (peers.length < DROP_ROWS) for (const p of peers) if (p.online && p.seen < now - STALE_MS) await offline(ctx, p);
-		if (Math.max(room._creationTime, ...peers.map((p) => p.seen)) <= now - KEEP_MS)
-			await ctx.scheduler.runAfter(0, internal.cowatch.dropRoom, { room: room._id });
+/** Hourly: mark peers whose tabs closed without saying so as gone. A heartbeat does it sooner in a session someone is
+ * still in. */
+export const sweep = internalMutation({
+	args: {},
+	handler: async (ctx) => {
+		const gone = await ctx.db.query('cowatchPresence').withIndex('by_seen', (q) => q.lt('seen', Date.now() - STALE_MS)).take(SWEEP);
+		for (const g of gone) await goneQuiet(ctx, g);
+		if (gone.length === SWEEP) await ctx.scheduler.runAfter(0, internal.cowatch.sweep, {});
 	}
-	if (!page.isDone) await ctx.scheduler.runAfter(0, internal.cowatch.sweepMore, { cursor: page.continueCursor });
-}
+});
 
-/** Delete a session: its chat, signals and peers DROP_ROWS at a time, then the room. */
+/** Daily: delete sessions nobody has been in for KEEP_MS, then trim the chat of those someone left since yesterday to
+ * the messages it shows. A page of sessions at a time, each page scheduling the next. */
+export const tidy = internalMutation({
+	args: { now: v.optional(v.number()), trim: v.optional(v.boolean()), cursor: v.optional(v.string()) },
+	handler: async (ctx, { now = Date.now(), trim, cursor }) => {
+		const page = await ctx.db.query('cowatchRooms')
+			.withIndex('by_left', (q) => (trim ? q.gte('left', now - TRIM_SINCE) : q.lt('left', now - KEEP_MS)))
+			.paginate({ numItems: SWEEP, cursor: cursor ?? null });
+		for (const room of page.page) {
+			if (trim) await ctx.scheduler.runAfter(0, internal.cowatch.trimChat, { token: room.token });
+			else if (!(await ctx.db.query('cowatchPresence').withIndex('by_room_seen', (q) => q.eq('room', room._id)).first()))
+				await ctx.scheduler.runAfter(0, internal.cowatch.dropRoom, { room: room._id });
+		}
+		if (!page.isDone) await ctx.scheduler.runAfter(0, internal.cowatch.tidy, { now, ...(trim && { trim }), cursor: page.continueCursor });
+		else if (!trim) await ctx.scheduler.runAfter(0, internal.cowatch.tidy, { now, trim: true });
+	}
+});
+
+/** Delete a session's chat older than the CHAT_SHOWN messages it shows, DROP_ROWS at a time. */
+export const trimChat = internalMutation({
+	args: { token: v.string() },
+	handler: async (ctx, { token }) => {
+		const shown = await ctx.db.query('cowatchChat').withIndex('by_token', (q) => q.eq('token', token)).order('desc').take(CHAT_SHOWN);
+		if (shown.length < CHAT_SHOWN) return;
+		const oldest = shown[shown.length - 1]._creationTime;
+		const old = await ctx.db.query('cowatchChat').withIndex('by_token', (q) => q.eq('token', token).lt('_creationTime', oldest)).take(DROP_ROWS);
+		for (const m of old) await ctx.db.delete(m._id);
+		if (old.length === DROP_ROWS) await ctx.scheduler.runAfter(0, internal.cowatch.trimChat, { token });
+	}
+});
+
+/** Delete a session: its chat, presence, signals and peers DROP_ROWS at a time, then the room. */
 export const dropRoom = internalMutation({
 	args: { room: v.id('cowatchRooms') },
 	handler: async (ctx, { room }) => {
-		if (!(await ctx.db.get(room))) return; // dropped already
-		let left = DROP_ROWS;
-		for (const m of await ctx.db.query('cowatchChat').withIndex('by_room', (q) => q.eq('room', room)).take(left)) { await ctx.db.delete(m._id); left--; }
-		for (const p of await ctx.db.query('cowatchPeers').withIndex('by_room', (q) => q.eq('room', room)).take(left)) {
-			const signals = await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', p._id)).take(left);
+		const r = await ctx.db.get(room);
+		if (!r) return; // dropped already
+		let budget = DROP_ROWS;
+		for (const m of await ctx.db.query('cowatchChat').withIndex('by_token', (q) => q.eq('token', r.token)).take(budget)) { await ctx.db.delete(m._id); budget--; }
+		for (const h of await ctx.db.query('cowatchPresence').withIndex('by_room_seen', (q) => q.eq('room', room)).take(budget)) { await ctx.db.delete(h._id); budget--; }
+		for (const p of await ctx.db.query('cowatchPeers').withIndex('by_room_online', (q) => q.eq('room', room)).take(budget)) {
+			const signals = await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', p._id)).take(budget);
 			for (const s of signals) await ctx.db.delete(s._id);
-			left -= signals.length;
-			if (left <= 0) break;
+			budget -= signals.length;
+			if (budget <= 0) break;
 			await ctx.db.delete(p._id);
-			left--;
+			budget--;
 		}
-		if (left > 0) await ctx.db.delete(room);
+		if (budget > 0) await ctx.db.delete(room);
 		else await ctx.scheduler.runAfter(0, internal.cowatch.dropRoom, { room });
 	}
 });

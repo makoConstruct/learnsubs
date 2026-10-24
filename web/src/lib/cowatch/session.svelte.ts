@@ -3,7 +3,7 @@ import type { FunctionReturnType } from 'convex/server';
 import { PUBLIC_CONVEX_URL } from '$app/env/public';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, lag, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
+import { CHAT_SHOWN, filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, lag, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
 import { isMediaRecovering } from '../render/media-recovery';
 import { recallFilm, rememberFilm } from '../saveas';
 import { parseMeta, type Meta } from './meta';
@@ -27,6 +27,9 @@ type PeerId = Id<'cowatchPeers'>;
 type State = Playback & { epoch: number; ctrlTs: number };
 
 const secret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_');
+// The chat comes in two subscriptions split at a time: the messages before it, and those after it, which is sent again
+// with each new message. Once the second has CHAT_LIVE, the split moves up to leave it CHAT_LIVE_KEPT.
+const CHAT_LIVE = 50, CHAT_LIVE_KEPT = 10;
 const siteUrl = PUBLIC_CONVEX_URL.replace(/\.convex\.cloud\/?$/, '.convex.site').replace(/:3210\/?$/, ':3211');
 
 // Kept in this browser: the name and colour shown in chat, and who this browser is in each session it joined.
@@ -117,6 +120,8 @@ export class Session {
 	private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 	private availabilityTimer: ReturnType<typeof setTimeout> | undefined;
 	private restoring: { swarm: Swarm } | null = null;
+	private chatStops: (() => void)[] | null = [];
+	private chatCut = -Infinity;
 
 	private constructor(private client: ConvexClient, readonly token: string) {
 		this.url = `${location.origin}/watch?cowatch=${token}`;
@@ -210,7 +215,8 @@ export class Session {
 
 	private async advertise(swarm: Swarm): Promise<void> {
 		if (this.swarm !== swarm) return;
-		const have = swarm.progress(), seed = swarm.complete(), persistent = swarm.persistent;
+		// In whole percent, as it's shown: anything finer would send the room to everyone every second of a download.
+		const have = Math.floor(swarm.progress() * 100) / 100, seed = swarm.complete(), persistent = swarm.persistent;
 		const mine = this.mine;
 		if (mine?.film === swarm.film && mine.have === have && !!mine.seed === seed && !!mine.persistent === persistent && (!seed || !mine.unreachable)) return;
 		try {
@@ -294,7 +300,8 @@ export class Session {
 			this.attach();
 			this.reconcile();
 		}));
-		this.stops.push(this.client.onUpdate(api.cowatch.chat, { token: this.token }, (c) => (this.chat = c)));
+		this.followChat(this.now());
+		this.stops.push(() => { this.chatStops?.forEach((stop) => stop()); this.chatStops = null; });
 		const inbox = this.inbox = new SignalInbox(async (from, sig) => {
 			if (this.retiredFilms.has(sig.film)) return true;
 			const swarm = this.swarm;
@@ -309,10 +316,27 @@ export class Session {
 
 		const beat = setInterval(() => this.client.mutation(api.cowatch.heartbeat, auth)
 			.then(() => { if (this.swarm?.readyState) return this.advertise(this.swarm); }).catch(() => {}), 15_000);
-		const clock = setInterval(() => this.syncClock(2).catch(() => {}), 120_000);
+		const clock = setInterval(() => this.syncClock(2).catch(() => {}), 600_000);
 		const bye = () => navigator.sendBeacon(`${siteUrl}/cowatch/leave`, JSON.stringify(auth));
 		addEventListener('pagehide', bye);
 		this.stops.push(() => { clearInterval(beat); clearInterval(clock); removeEventListener('pagehide', bye); this.dropFilm(); });
+	}
+
+	/** Follow the chat split at server time `cut`, keeping what's shown until each part arrives. */
+	private followChat(cut: number) {
+		if (!this.chatStops || cut <= this.chatCut) return; // left, or split there already
+		this.chatCut = cut;
+		this.chatStops.forEach((stop) => stop());
+		let before = this.chat.filter((m) => m.at <= cut), after = this.chat.filter((m) => m.at > cut);
+		const show = () => (this.chat = [...before, ...after].slice(-CHAT_SHOWN));
+		this.chatStops = [
+			this.client.onUpdate(api.cowatch.chat, { token: this.token, upTo: cut }, (c) => { before = c; show(); }),
+			this.client.onUpdate(api.cowatch.chat, { token: this.token, after: cut }, (c) => {
+				after = c;
+				show();
+				if (c.length > CHAT_LIVE) queueMicrotask(() => this.followChat(c[c.length - CHAT_LIVE_KEPT - 1].at));
+			})
+		];
 	}
 
 	// ---- the film

@@ -25,49 +25,66 @@ const ROOM = 'room' as Id<'cowatchRooms'>;
 const id = (value: string) => value as Id<'cowatchPeers'>;
 const auth = { peer: id('me'), secret: 'peer-secret-1234567890' };
 const film = { id: FILM, title: 'Film', name: 'film.mp4', size: 100, type: 'video/mp4', fp: 'fp', duration: 10 };
-const peer = (value: string, parent?: string, extra: Partial<Doc<'cowatchPeers'>> = {}): Doc<'cowatchPeers'> => ({
+/** A peer, and (`seen`) when it last sent a heartbeat if it's online. */
+type Peer = Doc<'cowatchPeers'> & { seen?: number };
+const peer = (value: string, parent?: string, extra: Partial<Peer> = {}): Peer => ({
 	_id: id(value), _creationTime: 0, room: ROOM, secret: auth.secret, name: value, hue: 0, angle: 0, control: true,
 	online: true, film: FILM, parent: parent ? id(parent) : undefined, unreachable: false, joining: false,
-	lag: 0, seen: Date.now(), ...extra
+	lag: 0, ...extra
 });
 
-/** Exercise real mutation handlers with only their database boundary replaced; no live Convex deployment. */
-function database(peers: Doc<'cowatchPeers'>[]) {
+type Row = { _id: string; _creationTime: number } & Record<string, unknown>;
+type Range = Record<'eq' | 'lt' | 'lte' | 'gt' | 'gte', (field: string, value: unknown) => Range>;
+const tests: Record<keyof Range, (a: never, b: never) => boolean> = { eq: (a, b) => a === b, lt: (a, b) => a < b, lte: (a, b) => a <= b, gt: (a, b) => a > b, gte: (a, b) => a >= b };
+
+/** Exercise real mutation handlers with only their database boundary replaced; no live Convex deployment. Online
+ * peers have presence rows. */
+function database(peers: Peer[]) {
 	const room: Doc<'cowatchRooms'> = {
 		_id: ROOM, _creationTime: 0, token: 'token', film: { ...film, source: id('source') },
-		paused: true, pos: 0, at: 0, rate: 1, epoch: 0, ctrlTs: 0
+		paused: true, pos: 0, at: 0, rate: 1, epoch: 0, ctrlTs: 0, left: 0
 	};
-	type Row = Doc<'cowatchPeers'> | Doc<'cowatchRooms'>;
-	const rows = new Map<string, Row>([...peers.map((p): [string, Row] => [p._id, p]), [ROOM, room]]);
+	const rows = new Map<string, { table: string; doc: Row }>([[ROOM, { table: 'cowatchRooms', doc: room }]]);
+	for (const { seen = Date.now(), ...p } of peers) {
+		rows.set(p._id, { table: 'cowatchPeers', doc: p });
+		if (p.online) rows.set(`presence-${p._id}`, { table: 'cowatchPresence', doc: { _id: `presence-${p._id}`, _creationTime: 0, room: p.room, peer: p._id, seen } });
+	}
 	const db = {
-		get: async (key: string) => rows.get(key) ?? null,
+		get: async (key: string) => rows.get(key)?.doc ?? null,
 		patch: async (key: string, patch: Record<string, unknown>) => {
 			const row = rows.get(key);
 			if (!row) throw new Error(`Missing row: ${key}`);
-			const updated = Object.fromEntries(Object.entries({ ...row, ...patch }).filter(([, value]) => value !== undefined));
-			rows.set(key, updated as Row);
+			const updated = Object.fromEntries(Object.entries({ ...row.doc, ...patch }).filter(([, value]) => value !== undefined));
+			// The room is patched in place, so tests can change it after making the database.
+			if (key === ROOM) { for (const k of Object.keys(room)) Reflect.deleteProperty(room, k); Object.assign(room, updated); }
+			else rows.set(key, { table: row.table, doc: updated as Row });
 		},
 		query: (table: string) => {
-			let selected: Row[] = table === 'cowatchPeers' ? [...rows.values()].filter((p) => 'room' in p) : table === 'cowatchRooms' ? [room] : [];
+			let selected = [...rows.values()].filter((r) => r.table === table).map((r) => r.doc);
+			let desc = false;
+			const range = Object.fromEntries(Object.entries(tests).map(([k, test]) => [k, (field: string, value: unknown) => {
+				selected = selected.filter((r) => test(Reflect.get(r, field) as never, value as never));
+				return range;
+			}])) as Range;
+			const sorted = () => [...selected].sort((a, b) => (a._creationTime - b._creationTime) * (desc ? -1 : 1));
 			const query = {
-				withIndex: (_name: string, build: (q: { eq: (field: string, value: unknown) => void }) => unknown) => {
-					build({ eq: (field, value) => { selected = selected.filter((r) => Reflect.get(r, field) === value); } });
-					return query;
-				},
-				collect: async () => selected,
-				take: async (n: number) => selected.slice(0, n),
-				unique: async () => selected[0] ?? null
+				withIndex: (_name: string, build: (q: Range) => unknown) => { build(range); return query; },
+				order: (order: 'asc' | 'desc') => { desc = order === 'desc'; return query; },
+				collect: async () => sorted(),
+				take: async (n: number) => sorted().slice(0, n),
+				first: async () => sorted()[0] ?? null,
+				unique: async () => sorted()[0] ?? null
 			};
 			return query;
 		},
 		delete: async (key: string) => { rows.delete(key); },
 		insert: async (table: string, doc: Record<string, unknown>) => {
 			const key = `${table}-${rows.size}`;
-			if (table !== 'cowatchChat') rows.set(key, { ...doc, _id: key, _creationTime: Date.now() } as unknown as Row);
+			rows.set(key, { table, doc: { ...doc, _id: key, _creationTime: Date.now() } });
 			return key;
 		}
 	};
-	return { ctx: { db } as unknown as MutationCtx, get: (key: string) => rows.get(key) as Doc<'cowatchPeers'>, room };
+	return { ctx: { db } as unknown as MutationCtx, get: (key: string) => rows.get(key)?.doc as unknown as Doc<'cowatchPeers'>, room };
 }
 
 describe('cowatch seed presence and parent mutations', () => {
@@ -103,7 +120,7 @@ describe('cowatch seed presence and parent mutations', () => {
 		['wrong film', { film: 'old' }],
 		['unreachable', { unreachable: true }],
 		['disconnected', { seed: false }]
-	] satisfies [string, Partial<Doc<'cowatchPeers'>> | undefined][])('rejects a %s target', async (_label, extra) => {
+	] satisfies [string, Partial<Peer> | undefined][])('rejects a %s target', async (_label, extra) => {
 		const { ctx, get } = database([peer('me'), ...(extra ? [peer('target', undefined, { seed: true, ...extra })] : [])]);
 		await expect(setParent(ctx, { ...auth, film: FILM, parent: id('target') })).rejects.toThrow();
 		expect(get('me').parent).toBeUndefined();

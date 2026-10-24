@@ -62,7 +62,7 @@ test('a candidate arriving before its offer is retained and applied', async ({ p
 		const candidate = await found;
 		const swarm = new Swarm('early-fixture', async () => {}, { meta: new Uint8Array([1]), file: new File(['fixture'], 'fixture') }, async () => ({ iceServers: [] }));
 		try {
-			await swarm.onSignal('peer', { k: 'ice', link: 'early', film: swarm.film, candidate });
+			await swarm.onSignal('peer', { k: 'ice', link: 'early', film: swarm.film, candidates: [candidate] });
 			await swarm.onSignal('peer', { k: 'offer', link: 'early', film: swarm.film, sdp: pc.localDescription!.sdp.replace(/^a=candidate:.*\r?\n/gm, '') });
 			return [...swarm.diagnostics.values()].at(-1)?.remote.host;
 		} finally { pc.close(); swarm.close(); }

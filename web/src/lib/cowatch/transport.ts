@@ -6,12 +6,14 @@ export type Stage = 'setup' | 'signalling' | 'answer' | 'ice' | 'channel' | 'wel
 export type Failure = Readonly<{ stage: Stage; message: string; error?: string }>;
 export type SignalBody =
 	{ k: 'offer' | 'answer'; sdp: string } |
-	{ k: 'ice'; candidate: RTCIceCandidateInit | null } |
+	{ k: 'ice'; candidates: (RTCIceCandidateInit | null)[] } |
 	{ k: 'reverse' } | { k: 'cancel' } |
 	{ k: 'error'; stage: Stage };
 export type Signal = Readonly<{ film: string; link: string } & SignalBody>;
 const STAGES: readonly string[] = ['setup', 'signalling', 'answer', 'ice', 'channel', 'welcome', 'transfer'];
 const TYPES = ['host', 'srflx', 'prflx', 'relay'] as const;
+const ICE_BATCH_MS = 100, ICE_BATCH = 32; // candidates gathered this close together go out in one signal, up to this many
+const MAX_ICE = 64; // candidates a signal may carry
 type CandidateType = typeof TYPES[number];
 const counts = (): Record<CandidateType, number> => ({ host: 0, srflx: 0, prflx: 0, relay: 0 });
 export type Diagnostic = Readonly<{
@@ -52,15 +54,29 @@ export function parseSignal(data: string): Signal {
 		return { ...base, k: s.k, sdp: s.sdp };
 	if (s.k === 'error' && 'stage' in s && typeof s.stage === 'string' && STAGES.includes(s.stage))
 		return { ...base, k: 'error', stage: s.stage as Stage };
-	if (s.k === 'ice' && 'candidate' in s) {
-		const c = s.candidate;
-		if (c === null) return { ...base, k: 'ice', candidate: null };
-		if (c && typeof c === 'object' && 'candidate' in c && typeof c.candidate === 'string' && c.candidate.length <= 4096 &&
-			'sdpMid' in c && (c.sdpMid === null || typeof c.sdpMid === 'string') &&
-			'sdpMLineIndex' in c && (c.sdpMLineIndex === null || (Number.isInteger(c.sdpMLineIndex) && Number(c.sdpMLineIndex) >= 0)))
-			return { ...base, k: 'ice', candidate: { candidate: c.candidate, sdpMid: c.sdpMid, sdpMLineIndex: c.sdpMLineIndex as number | null } };
+	if (s.k === 'ice') {
+		// `candidate`: one at a time, from tabs opened before 25 Oct 2026.
+		const list: unknown = 'candidates' in s ? s.candidates : 'candidate' in s ? [s.candidate] : undefined;
+		if (Array.isArray(list) && list.length && list.length <= MAX_ICE) {
+			const candidates: (RTCIceCandidateInit | null)[] = [];
+			for (const c of list) {
+				const parsed = parseCandidate(c);
+				if (parsed === undefined) throw new Error('Invalid signal');
+				candidates.push(parsed);
+			}
+			return { ...base, k: 'ice', candidates };
+		}
 	}
 	throw new Error('Invalid signal');
+}
+/** An ICE candidate, null for the end of them, or undefined if it isn't one. */
+function parseCandidate(c: unknown): RTCIceCandidateInit | null | undefined {
+	if (c === null) return null;
+	if (c && typeof c === 'object' && 'candidate' in c && typeof c.candidate === 'string' && c.candidate.length <= 4096 &&
+		'sdpMid' in c && (c.sdpMid === null || typeof c.sdpMid === 'string') &&
+		'sdpMLineIndex' in c && (c.sdpMLineIndex === null || (Number.isInteger(c.sdpMLineIndex) && Number(c.sdpMLineIndex) >= 0)))
+		return { candidate: c.candidate, sdpMid: c.sdpMid, sdpMLineIndex: c.sdpMLineIndex as number | null };
+	return undefined;
 }
 
 export const HEADER = 12;
@@ -92,6 +108,8 @@ export class Link {
 	private localSent = false;
 	private localCandidates: (RTCIceCandidateInit | null)[] = [];
 	private remoteCandidates: (RTCIceCandidateInit | null)[] = [];
+	private batch: (RTCIceCandidateInit | null)[] = [];
+	private batching: ReturnType<typeof setTimeout> | undefined;
 	private outgoing = Promise.resolve();
 	private incoming = Promise.resolve();
 	private lost: ReturnType<typeof setTimeout> | undefined;
@@ -150,8 +168,18 @@ export class Link {
 			this.update();
 		} catch { /* Stats are optional; a closed peer may no longer supply them. */ }
 	}
+	/** Candidates gathered within ICE_BATCH_MS of each other share a signal; the end of them goes at once. */
 	private sendCandidate(candidate: RTCIceCandidateInit | null): void {
-		this.outgoing = this.outgoing.then(async () => { if (!this.closed) await this.publish({ k: 'ice', candidate }); })
+		this.batch.push(candidate);
+		if (candidate === null || this.batch.length >= ICE_BATCH) this.flushCandidates();
+		else this.batching ??= setTimeout(() => this.flushCandidates(), ICE_BATCH_MS);
+	}
+	private flushCandidates(): void {
+		clearTimeout(this.batching);
+		this.batching = undefined;
+		const candidates = this.batch.splice(0);
+		if (!candidates.length) return;
+		this.outgoing = this.outgoing.then(async () => { if (!this.closed) await this.publish({ k: 'ice', candidates }); })
 			.catch((e: unknown) => this.fail(failure('signalling', t('cowatch.failure.candidateDeliver'), e)));
 	}
 	async describe(type: 'offer' | 'answer'): Promise<void> {
@@ -165,6 +193,7 @@ export class Link {
 		catch (e) { throw failure('signalling', t('cowatch.failure.deliverFail', { type }), e); }
 		this.localSent = true;
 		for (const c of this.localCandidates.splice(0)) this.sendCandidate(c);
+		this.flushCandidates();
 		this.setStage(type === 'offer' ? 'answer' : 'ice');
 	}
 	async description(type: 'offer' | 'answer', sdp: string): Promise<void> {
@@ -276,8 +305,9 @@ export class Link {
 		if (this.closed) return;
 		this.closed = true;
 		clearTimeout(this.lost);
+		clearTimeout(this.batching);
 		this.abort.abort();
-		this.localCandidates = []; this.remoteCandidates = [];
+		this.localCandidates = []; this.remoteCandidates = []; this.batch = [];
 		this.dc?.close(); this.pc.close();
 		this.update();
 		this.onclose();

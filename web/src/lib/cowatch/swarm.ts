@@ -266,7 +266,7 @@ export class Swarm {
 		if (s.k === 'error') { existing?.fail(failure(s.stage, t('cowatch.failure.remoteFailed', { stage: s.stage }))); return; }
 		if (s.k === 'ice') {
 			if (existing) {
-				try { await existing.candidate(s.candidate); } catch (e) { existing.fail(e instanceof ConnectionError ? e : failure('ice', t('cowatch.failure.candidateApply'), e)); }
+				try { for (const c of s.candidates) await existing.candidate(c); } catch (e) { existing.fail(e instanceof ConnectionError ? e : failure('ice', t('cowatch.failure.candidateApply'), e)); }
 			} else {
 				// Candidate notifications can overtake their offer. Bound and expire orphaned links.
 				let early = this.earlyIce.get(s.link);
@@ -274,7 +274,7 @@ export class Swarm {
 					early = { from, candidates: [], timer: setTimeout(() => this.earlyIce.delete(s.link), DIAL_MS) };
 					this.earlyIce.set(s.link, early);
 				}
-				if (early?.from === from && early.candidates.length < 128) early.candidates.push(s.candidate);
+				if (early?.from === from) early.candidates.push(...s.candidates.slice(0, 128 - early.candidates.length));
 			}
 			return;
 		}
