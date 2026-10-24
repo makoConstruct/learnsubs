@@ -278,7 +278,7 @@ describe('settlement', () => {
 		const j = await job(t, jobId);
 		expect(j).toMatchObject({ cost: 120_000, charged: 180_000 });
 		expect(j.costs).not.toHaveProperty('mystery');
-		expect(KINDS.reduce((s, k) => s + j.costs![k], 0)).toBe(100_000);
+		expect(KINDS.reduce((s, k) => s + (j.costs![k] ?? 0), 0)).toBe(100_000);
 		expect(await balance(t, id)).toBe(10 * USD - 180_000);
 	});
 	it('never charges a job from before the pools', async () => {
