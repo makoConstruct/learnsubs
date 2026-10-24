@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Die Audiotranskription ist derzeit abgeschaltet. Füge Untertitel in der gesprochenen Sprache hinzu, um diesen Learnsub zu erstellen.",
 	"error.make.signIn": "Melde dich an, um einen Learnsub zu erstellen.",
 	"error.make.noCredit": "Nicht genug Guthaben: Das könnte bis zu {amount} kosten.",
+	"error.make.costChanged": "Das würde jetzt mehr kosten, als dir angezeigt wurde, deshalb wurde es nicht gestartet. Prüfe die Kosten und versuche es noch einmal.",
 	"site.animation": "Animation",
 	"site.unverified": "Nicht verifizierte Identität",
 	"site.notFound": "Nicht gefunden",

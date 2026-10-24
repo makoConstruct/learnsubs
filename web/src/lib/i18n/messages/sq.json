@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Transkriptimi i audios është i çaktivizuar për momentin. Shtoni titra në gjuhën e folur për ta krijuar këtë.",
 	"error.make.signIn": "Hyni për të krijuar një learnsub.",
 	"error.make.noCredit": "Nuk keni kredi të mjaftueshme: kjo mund të kushtojë deri në {amount}.",
+	"error.make.costChanged": "Tani kjo do të kushtonte më shumë se sa ju u tregua, prandaj nuk ka nisur. Kontrolloni koston dhe provoni përsëri.",
 	"site.animation": "Animacion",
 	"site.unverified": "Identitet i paverifikuar",
 	"site.notFound": "Nuk u gjet",

@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Aŭdia transskribo estas nuntempe malŝaltita. Aldonu subtekstojn en la parolata lingvo por fari ĉi tiun.",
 	"error.make.signIn": "Ensalutu por fari lernsubon.",
 	"error.make.noCredit": "Nesufiĉa kredito: ĉi tio povus kosti ĝis {amount}.",
+	"error.make.costChanged": "Tio nun kostus pli ol oni montris al vi, do ĝi ne komenciĝis. Kontrolu la koston kaj provu denove.",
 	"site.animation": "Animacio",
 	"site.unverified": "Nekonfirmita identeco",
 	"site.notFound": "Ne trovita",

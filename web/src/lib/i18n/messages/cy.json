@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Mae trawsgrifio sain wedi’i ddiffodd am nawr. Ychwanegwch is-deitlau yn yr iaith lafar i wneud hwn.",
 	"error.make.signIn": "Mewngofnodwch i wneud learnsub.",
 	"error.make.noCredit": "Dim digon o gredyd: gallai hyn gostio hyd at {amount}.",
+	"error.make.costChanged": "Byddai hyn bellach yn costio mwy nag a ddangoswyd i chi, felly nid yw wedi dechrau. Gwiriwch y gost a rhowch gynnig arall arni.",
 	"site.animation": "Animeiddiad",
 	"site.unverified": "Hunaniaeth heb ei gwirio",
 	"site.notFound": "Heb ei ganfod",

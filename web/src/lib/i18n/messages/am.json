@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "ድምጽን ወደ ጽሑፍ መገልበጥ ለአሁኑ ጠፍቷል። ይህን ለመሥራት በንግግሩ ቋንቋ ንዑስ ርዕሶችን ያክሉ።",
 	"error.make.signIn": "ለርንሰብ ለመሥራት ወደ መለያዎ ይግቡ።",
 	"error.make.noCredit": "በቂ ክሬዲት የለም፦ ይህ እስከ {amount} ሊያስወጣ ይችላል።",
+	"error.make.costChanged": "ይህ አሁን ከተገለጸልዎት በላይ ያስወጣል፤ ስለዚህ አልተጀመረም። ወጪውን ይመልከቱና እንደገና ይሞክሩ።",
 	"site.animation": "አኒሜሽን",
 	"site.unverified": "ያልተረጋገጠ ማንነት",
 	"site.notFound": "አልተገኘም",

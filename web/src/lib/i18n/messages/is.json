@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Slökkt er á uppskrift hljóðs í bili. Bættu við textum á talaða tungumálinu til að búa þetta til.",
 	"error.make.signIn": "Skráðu þig inn til að búa til learnsub.",
 	"error.make.noCredit": "Ekki næg inneign: þetta gæti kostað allt að {amount}.",
+	"error.make.costChanged": "Þetta myndi nú kosta meira en þér var sýnt, svo það hefur ekki verið sett af stað. Athugaðu kostnaðinn og reyndu aftur.",
 	"site.animation": "Teiknimynd",
 	"site.unverified": "Óstaðfest auðkenni",
 	"site.notFound": "Fannst ekki",

@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Garso transkripcija kol kas išjungta. Kad sukurtumėte šį learnsubą, pridėkite kalbamos kalbos subtitrus.",
 	"error.make.signIn": "Prisijunkite, kad sukurtumėte learnsubą.",
 	"error.make.noCredit": "Nepakanka kredito: tai gali kainuoti iki {amount}.",
+	"error.make.costChanged": "Dabar tai kainuotų daugiau, nei jums buvo parodyta, todėl nepradėta. Patikrinkite kainą ir bandykite dar kartą.",
 	"site.animation": "Animacija",
 	"site.unverified": "Nepatvirtinta tapatybė",
 	"site.notFound": "Nerasta",

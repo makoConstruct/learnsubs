@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Lydtranskribering er slått av for øyeblikket. Legg til undertekster på talespråket for å lage denne learnsuben.",
 	"error.make.signIn": "Logg inn for å lage en learnsub.",
 	"error.make.noCredit": "For lav saldo: dette kan koste opptil {amount}.",
+	"error.make.costChanged": "Dette ville nå kostet mer enn det du fikk se, så det er ikke startet. Sjekk kostnaden og prøv igjen.",
 	"site.animation": "Animasjon",
 	"site.unverified": "Ubekreftet identitet",
 	"site.notFound": "Ikke funnet",

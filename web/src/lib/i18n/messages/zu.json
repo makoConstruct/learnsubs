@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Ukubhala umsindo kucishiwe okwamanje. Engeza imibhalo engezansi yolimi olukhulunywayo ukuze wenze le learnsub.",
 	"error.make.signIn": "Ngena ngemvume ukuze wenze i-learnsub.",
 	"error.make.noCredit": "Ikhredithi ayanele: lokhu kungabiza kuze kube {amount}.",
+	"error.make.costChanged": "Lokhu manje kungabiza ngaphezu kwalokho okukhonjisiwe, ngakho akuqalisiwe. Hlola izindleko bese uzama futhi.",
 	"site.animation": "Ukugqwayiza",
 	"site.unverified": "Ubunikazi obungaqinisekisiwe",
 	"site.notFound": "Akutholakalanga",

@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Audio transcriberen is voorlopig uitgeschakeld. Voeg ondertitels in de gesproken taal toe om deze learnsub te maken.",
 	"error.make.signIn": "Log in om een learnsub te maken.",
 	"error.make.noCredit": "Niet genoeg tegoed: dit kan tot {amount} kosten.",
+	"error.make.costChanged": "Dit zou nu meer kosten dan je te zien kreeg, dus het is niet gestart. Controleer de kosten en probeer het opnieuw.",
 	"site.animation": "Animatie",
 	"site.unverified": "Niet-geverifieerde identiteit",
 	"site.notFound": "Niet gevonden",

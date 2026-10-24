@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Klanktranskripsie is tans afgeskakel. Voeg onderskrifte in die gesproke taal by om hierdie learnsub te maak.",
 	"error.make.signIn": "Meld aan om 'n learnsub te maak.",
 	"error.make.noCredit": "Nie genoeg krediet nie: dit kan tot {amount} kos.",
+	"error.make.costChanged": "Dit sou nou meer kos as wat aan jou gewys is, dus het dit nie begin nie. Gaan die koste na en probeer weer.",
 	"site.animation": "Animasie",
 	"site.unverified": "Ongeverifieerde identiteit",
 	"site.notFound": "Nie gevind nie",

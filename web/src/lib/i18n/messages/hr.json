@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Transkripcija zvuka zasad je isključena. Dodajte titlove na govornom jeziku kako biste napravili ovaj learnsub.",
 	"error.make.signIn": "Prijavite se kako biste napravili learnsub.",
 	"error.make.noCredit": "Nemate dovoljno kredita: ovo bi moglo stajati do {amount}.",
+	"error.make.costChanged": "Ovo bi sada stajalo više nego što vam je prikazano, pa nije pokrenuto. Provjerite trošak i pokušajte ponovno.",
 	"site.animation": "Animacija",
 	"site.unverified": "Nepotvrđeni identitet",
 	"site.notFound": "Nije pronađeno",

@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Kunukuu sauti kumezimwa kwa sasa. Ongeza manukuu ya lugha inayozungumzwa ili kutengeneza learnsub hii.",
 	"error.make.signIn": "Ingia ili kutengeneza learnsub.",
 	"error.make.noCredit": "Salio halitoshi: hii inaweza kugharimu hadi {amount}.",
+	"error.make.costChanged": "Sasa hii ingegharimu zaidi ya kiasi ulichoonyeshwa, kwa hivyo haijaanzishwa. Angalia gharama na ujaribu tena.",
 	"site.animation": "Uhuishaji",
 	"site.unverified": "Utambulisho usiohakikiwa",
 	"site.notFound": "Haipatikani",

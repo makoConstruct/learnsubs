@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Audio transkripcija pagaidām ir izslēgta. Lai izveidotu šo learnsubu, pievienojiet subtitrus runātajā valodā.",
 	"error.make.signIn": "Piesakieties, lai izveidotu learnsubu.",
 	"error.make.noCredit": "Nepietiek kredīta: tas var izmaksāt līdz {amount}.",
+	"error.make.costChanged": "Tagad tas izmaksātu vairāk, nekā jums tika parādīts, tāpēc tas netika sākts. Pārbaudiet izmaksas un mēģiniet vēlreiz.",
 	"site.animation": "Animācija",
 	"site.unverified": "Nepārbaudīta identitāte",
 	"site.notFound": "Nav atrasts",

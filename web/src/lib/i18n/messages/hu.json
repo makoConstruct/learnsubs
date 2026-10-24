@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "A hang átírása jelenleg ki van kapcsolva. Ennek elkészítéséhez adj hozzá feliratokat a beszélt nyelven.",
 	"error.make.signIn": "Learnsub készítéséhez jelentkezz be.",
 	"error.make.noCredit": "Nincs elég kredited: ennek költsége akár {amount} is lehet.",
+	"error.make.costChanged": "Ez most többe kerülne annál, amit láttál, ezért nem indult el. Ellenőrizd a költséget, és próbáld újra.",
 	"site.animation": "Animáció",
 	"site.unverified": "Nem ellenőrzött identitás",
 	"site.notFound": "Nem található",

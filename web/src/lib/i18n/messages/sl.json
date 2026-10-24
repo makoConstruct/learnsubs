@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Prepisovanje zvoka je trenutno izklopljeno. Dodajte podnapise v govorjenem jeziku, da ustvarite ta learnsub.",
 	"error.make.signIn": "Prijavite se, da ustvarite learnsub.",
 	"error.make.noCredit": "Premalo dobroimetja: to lahko stane do {amount}.",
+	"error.make.costChanged": "Zdaj bi to stalo več, kot vam je bilo prikazano, zato se ni začelo. Preverite strošek in poskusite znova.",
 	"site.animation": "Animacija",
 	"site.unverified": "Nepreverjena identiteta",
 	"site.notFound": "Ni najdeno",

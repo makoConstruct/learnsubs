@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Tính năng chép lời âm thanh hiện đang tắt. Thêm phụ đề bằng ngôn ngữ nói để tạo learnsub này.",
 	"error.make.signIn": "Đăng nhập để tạo learnsub.",
 	"error.make.noCredit": "Không đủ số dư: chi phí có thể lên đến {amount}.",
+	"error.make.costChanged": "Giờ đây chi phí sẽ cao hơn mức đã hiển thị cho bạn, nên việc tạo chưa được bắt đầu. Hãy kiểm tra chi phí rồi thử lại.",
 	"site.animation": "Hoạt hình",
 	"site.unverified": "Danh tính chưa xác minh",
 	"site.notFound": "Không tìm thấy",

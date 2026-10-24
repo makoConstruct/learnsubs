@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Naka-off ang transkripsyon ng audio sa ngayon. Magdagdag ng mga subtitle sa wikang sinasalita para magawa ang learnsub na ito.",
 	"error.make.signIn": "Mag-sign in para makagawa ng learnsub.",
 	"error.make.noCredit": "Kulang ang credit: maaaring umabot sa {amount} ang halaga nito.",
+	"error.make.costChanged": "Mas mahal na ito ngayon kaysa sa ipinakita sa iyo, kaya hindi ito sinimulan. Tingnan ang halaga at subukan muli.",
 	"site.animation": "Animasyon",
 	"site.unverified": "Hindi na-verify na pagkakakilanlan",
 	"site.notFound": "Hindi natagpuan",

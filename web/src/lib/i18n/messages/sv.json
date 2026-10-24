@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Ljudtranskribering är avstängd för tillfället. Lägg till undertexter på det talade språket för att skapa den här.",
 	"error.make.signIn": "Logga in för att skapa en learnsub.",
 	"error.make.noCredit": "För lågt saldo: det här kan kosta upp till {amount}.",
+	"error.make.costChanged": "Det här skulle nu kosta mer än vad du fick se, så det har inte startats. Kontrollera kostnaden och försök igen.",
 	"site.animation": "Animation",
 	"site.unverified": "Overifierad identitet",
 	"site.notFound": "Hittades inte",

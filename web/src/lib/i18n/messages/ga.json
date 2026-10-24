@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Tá tras-scríobh fuaime múchta faoi láthair. Cuir fotheidil sa teanga labhartha leis chun an ceann seo a dhéanamh.",
 	"error.make.signIn": "Sínigh isteach chun learnsub a dhéanamh.",
 	"error.make.noCredit": "Níl dóthain creidmheasa agat: d’fhéadfadh sé seo suas le {amount} a chosaint.",
+	"error.make.costChanged": "Chosnódh sé seo níos mó anois ná mar a taispeánadh duit, mar sin níor tosaíodh é. Seiceáil an costas agus bain triail eile as.",
 	"site.animation": "Beochan",
 	"site.unverified": "Aitheantas neamhfhíoraithe",
 	"site.notFound": "Níor aimsíodh é",

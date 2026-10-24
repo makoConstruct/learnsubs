@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "音频转录功能目前已关闭。请添加对白语言的字幕来制作此学习字幕。",
 	"error.make.signIn": "请登录以制作学习字幕。",
 	"error.make.noCredit": "余额不足：此次最多可能花费 {amount}。",
+	"error.make.costChanged": "现在的费用会高于之前向你显示的金额，因此尚未开始。请查看费用后再试。",
 	"site.animation": "动画",
 	"site.unverified": "未验证的身份",
 	"site.notFound": "未找到",

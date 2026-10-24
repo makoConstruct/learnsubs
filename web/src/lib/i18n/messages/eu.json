@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Audioa transkribatzea desaktibatuta dago oraingoz. Gehitu hizkuntza mintzatuko azpitituluak learnsub hau egiteko.",
 	"error.make.signIn": "Hasi saioa learnsub bat sortzeko.",
 	"error.make.noCredit": "Ez dago kreditu nahikorik: honek {amount} arte kosta dezake.",
+	"error.make.costChanged": "Orain erakutsi zitzaizuna baino gehiago kostako litzateke; horregatik, ez da hasi. Egiaztatu kostua eta saiatu berriro.",
 	"site.animation": "Animazioa",
 	"site.unverified": "Egiaztatu gabeko identitatea",
 	"site.notFound": "Ez da aurkitu",

@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "التفريغ النصي للصوت معطّل حاليًا. أضف ترجمة باللغة المنطوقة لإنشاء هذا الـ learnsub.",
 	"error.make.signIn": "سجّل الدخول لإنشاء learnsub.",
 	"error.make.noCredit": "الرصيد غير كافٍ: قد تصل التكلفة إلى {amount}.",
+	"error.make.costChanged": "سيكلّف هذا الآن أكثر مما عُرض عليك، لذلك لم يبدأ. راجع التكلفة وحاول مرة أخرى.",
 	"site.animation": "رسوم متحركة",
 	"site.unverified": "هوية غير موثقة",
 	"site.notFound": "غير موجود",

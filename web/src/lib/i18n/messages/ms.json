@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Transkripsi audio dimatikan buat masa ini. Tambah sari kata dalam bahasa pertuturan untuk membuat learnsub ini.",
 	"error.make.signIn": "Log masuk untuk membuat learnsub.",
 	"error.make.noCredit": "Kredit tidak mencukupi: kosnya mungkin sehingga {amount}.",
+	"error.make.costChanged": "Kosnya kini lebih tinggi daripada yang ditunjukkan kepada anda, jadi ia belum dimulakan. Semak kos dan cuba lagi.",
 	"site.animation": "Animasi",
 	"site.unverified": "Identiti tidak disahkan",
 	"site.notFound": "Tidak ditemui",

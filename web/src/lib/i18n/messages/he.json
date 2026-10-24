@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "תמלול אודיו כבוי כרגע. הוסף כתוביות בשפה המדוברת כדי ליצור את ה-learnsub הזה.",
 	"error.make.signIn": "היכנס לחשבון כדי ליצור learnsub.",
 	"error.make.noCredit": "אין מספיק קרדיט: זה עלול לעלות עד {amount}.",
+	"error.make.costChanged": "זה יעלה עכשיו יותר ממה שהוצג לך, ולכן זה לא התחיל. בדוק את העלות ונסה שוב.",
 	"site.animation": "אנימציה",
 	"site.unverified": "זהות לא מאומתת",
 	"site.notFound": "לא נמצא",

@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "音声の文字起こしは現在オフになっています。このラーンサブを作成するには、音声言語の字幕を追加してください。",
 	"error.make.signIn": "ラーンサブを作成するにはログインしてください。",
 	"error.make.noCredit": "クレジットが不足しています。最大 {amount} かかる可能性があります。",
+	"error.make.costChanged": "現在の費用は表示された金額を上回るため、開始されていません。費用を確認してから、もう一度お試しください。",
 	"site.animation": "アニメーション",
 	"site.unverified": "未検証の識別情報",
 	"site.notFound": "見つかりません",

@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Transcrierea audio este dezactivată momentan. Adaugă subtitrări în limba vorbită pentru a crea acest learnsub.",
 	"error.make.signIn": "Conectează-te ca să creezi un learnsub.",
 	"error.make.noCredit": "Credit insuficient: asta ar putea costa până la {amount}.",
+	"error.make.costChanged": "Acum ar costa mai mult decât ți s-a arătat, așa că nu a pornit. Verifică costul și încearcă din nou.",
 	"site.animation": "Animație",
 	"site.unverified": "Identitate neverificată",
 	"site.notFound": "Nu a fost găsit",

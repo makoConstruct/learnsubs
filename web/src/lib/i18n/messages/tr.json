@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Ses yazıya dökme şu an kapalı. Bu learnsub'ı oluşturmak için konuşulan dilde altyazı ekleyin.",
 	"error.make.signIn": "Learnsub oluşturmak için giriş yapın.",
 	"error.make.noCredit": "Yetersiz bakiye: bu işlem en fazla {amount} tutabilir.",
+	"error.make.costChanged": "Bu artık size gösterilenden daha pahalıya mal olacaktı, bu yüzden başlatılmadı. Maliyeti kontrol edip tekrar deneyin.",
 	"site.animation": "Animasyon",
 	"site.unverified": "Doğrulanmamış kimlik",
 	"site.notFound": "Bulunamadı",

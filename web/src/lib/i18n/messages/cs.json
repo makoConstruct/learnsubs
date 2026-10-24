@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Přepis zvuku je nyní vypnutý. Pro vytvoření tohoto learnsubu přidejte titulky v mluveném jazyce.",
 	"error.make.signIn": "Pro vytvoření learnsubu se přihlaste.",
 	"error.make.noCredit": "Nemáte dostatek kreditu: může to stát až {amount}.",
+	"error.make.costChanged": "Teď by to stálo víc, než vám bylo ukázáno, takže se to nespustilo. Zkontrolujte cenu a zkuste to znovu.",
 	"site.animation": "Animace",
 	"site.unverified": "Neověřená identita",
 	"site.notFound": "Nenalezeno",

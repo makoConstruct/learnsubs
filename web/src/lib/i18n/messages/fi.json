@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Äänen litterointi on pois päältä. Lisää puhutun kielen tekstitys tämän tekemiseksi.",
 	"error.make.signIn": "Kirjaudu sisään tehdäksesi learnsubin.",
 	"error.make.noCredit": "Saldo ei riitä: tämä voi maksaa enintään {amount}.",
+	"error.make.costChanged": "Tämä maksaisi nyt enemmän kuin sinulle näytettiin, joten sitä ei aloitettu. Tarkista hinta ja yritä uudelleen.",
 	"site.animation": "Animaatio",
 	"site.unverified": "Vahvistamaton identiteetti",
 	"site.notFound": "Ei löytynyt",

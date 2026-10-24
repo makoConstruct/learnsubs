@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Prepis zvuku je zatiaľ vypnutý. Ak chcete vytvoriť tento learnsub, pridajte titulky v hovorenom jazyku.",
 	"error.make.signIn": "Ak chcete vytvoriť learnsub, prihláste sa.",
 	"error.make.noCredit": "Nemáte dostatok kreditu: môže to stáť až {amount}.",
+	"error.make.costChanged": "Teraz by to stálo viac, než vám bolo zobrazené, preto sa to nespustilo. Skontrolujte cenu a skúste to znova.",
 	"site.animation": "Animácia",
 	"site.unverified": "Neoverená identita",
 	"site.notFound": "Nenájdené",

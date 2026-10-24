@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "轉錄音訊功能暫時關閉咗。請加入對白語言嘅字幕嚟整呢個 learnsub。",
 	"error.make.signIn": "要登入先可以整 learnsub。",
 	"error.make.noCredit": "餘額不足：今次最多可能要 {amount}。",
+	"error.make.costChanged": "而家嘅費用會比之前顯示畀你睇嘅高，所以未開始。請睇清楚費用再試。",
 	"site.animation": "動畫",
 	"site.unverified": "未驗證嘅身份",
 	"site.notFound": "搵唔到",

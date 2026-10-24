@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "La transcripción de audio está desactivada por ahora. Añade subtítulos en el idioma hablado para crear este learnsub.",
 	"error.make.signIn": "Inicia sesión para crear un learnsub.",
 	"error.make.noCredit": "No tienes suficiente crédito: esto podría costar hasta {amount}.",
+	"error.make.costChanged": "Ahora costaría más de lo que se te mostró, así que no se ha iniciado. Revisa el costo e inténtalo de nuevo.",
 	"site.animation": "Animación",
 	"site.unverified": "Identidad no verificada",
 	"site.notFound": "No encontrado",

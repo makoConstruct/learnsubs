@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "La trascrizione audio è disattivata per ora. Aggiungi sottotitoli nella lingua parlata per crearne uno.",
 	"error.make.signIn": "Accedi per creare un learnsub.",
 	"error.make.noCredit": "Credito insufficiente: potrebbe costare fino a {amount}.",
+	"error.make.costChanged": "Ora costerebbe più di quanto ti è stato mostrato, quindi non è stato avviato. Controlla il costo e riprova.",
 	"site.animation": "Animazione",
 	"site.unverified": "Identità non verificata",
 	"site.notFound": "Non trovato",

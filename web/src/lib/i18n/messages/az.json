@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Audio transkripsiyası hazırda söndürülüb. Bu learnsub-u yaratmaq üçün danışıq dilində altyazılar əlavə edin.",
 	"error.make.signIn": "Learnsub yaratmaq üçün daxil olun.",
 	"error.make.noCredit": "Balans kifayət etmir: bu, {amount} məbləğinə qədər başa gələ bilər.",
+	"error.make.costChanged": "Bu, indi sizə göstəriləndən daha baha başa gələcək, ona görə də başladılmadı. Dəyəri yoxlayıb yenidən cəhd edin.",
 	"site.animation": "Animasiya",
 	"site.unverified": "Təsdiqlənməmiş kimlik",
 	"site.notFound": "Tapılmadı",

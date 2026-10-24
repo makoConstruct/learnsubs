@@ -346,6 +346,7 @@
 	"error.make.transcribeOff": "Heli transkribeerimine on praegu välja lülitatud. Lisa kõneldava keele subtiitrid, et see learnsub teha.",
 	"error.make.signIn": "Learnsubi tegemiseks logi sisse.",
 	"error.make.noCredit": "Saldost ei piisa: see võib maksta kuni {amount}.",
+	"error.make.costChanged": "See maksaks nüüd rohkem, kui sulle näidati, seega seda ei alustatud. Kontrolli hinda ja proovi uuesti.",
 	"site.animation": "Animatsioon",
 	"site.unverified": "Kinnitamata identiteet",
 	"site.notFound": "Ei leitud",
