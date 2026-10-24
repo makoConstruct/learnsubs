@@ -78,9 +78,12 @@
 	const seriesReady = $derived(!seriesId || !!(series && seriesCheck && !seriesCheck.blocking && (!seriesCheck.warnings.length || seriesReviewed)));
 	let textTracks = $derived(subTracks.filter((t) => TEXT_CODECS.includes(t.codec)));
 	let minutes = $derived(Math.round((audio.find(t => t.number === audioTrack)?.seconds ?? 0) / 60));
-	// What making it would cost, as start would decide it. Subtitles aren't read until Start, so their characters are
-	// guessed from minutes here.
-	const offer = useQuery(api.economy.offer, () => (lang ? { lang, minutes, srcChars: 0, trChars: 0, hasSrcSubs: srcSubs.kind !== 'none', hasTrSubs: trSubs.kind !== 'none' } : 'skip'));
+	// What making it would cost, as start would decide it. Subtitles aren't read until Start: until then their characters
+	// are 0 here, and guessed from minutes; once read (make), their counts stand until the file or subtitles change.
+	let counted = $state<{ srcChars: number; trChars: number } | null>(null);
+	$effect(() => { picked.file; srcSubs; trSubs; counted = null; });
+	const offer = useQuery(api.economy.offer, () => (lang ? { lang, minutes, srcChars: counted?.srcChars ?? 0, trChars: counted?.trChars ?? 0,
+		hasSrcSubs: srcSubs.kind !== 'none', hasTrSubs: trSubs.kind !== 'none' } : 'skip'));
 	const refused = $derived(offer.data?.kind === 'signIn' || offer.data?.kind === 'credit');
 
 	// Apply the context once both asynchronous reads are ready, then preserve user choices.
@@ -195,6 +198,7 @@
 		const selectedTitle = selectedWork.title;
 		const identity = structuredClone($state.snapshot(selectedWork.draft)), durationMinutes = minutes;
 		const sources = { src: srcSubs, tr: trSubs };
+		const shown = offer.data; // what Start was pressed on
 		const target = nativeLanguage.code, translationLanguage = trLanguage;
 		operation?.abort(); const active = operation = new AbortController();
 		error = '';
@@ -228,11 +232,19 @@
 				}
 			}
 			if (active.signal.aborted) return;
+			// The high shown is a promise (the debit never exceeds it): if the counted subtitles cost more than the guess,
+			// or now need credit or signing in, stop, so the offer line shows the new figure and Start accepts it.
+			const counts = counted = { srcChars: subs.src ? [...subs.src.text].length : 0, trChars: subs.tr ? [...subs.tr.text].length : 0 };
+			const now = await client.query(api.economy.offer, { lang: selectedLang, minutes: durationMinutes, ...counts,
+				hasSrcSubs: sources.src.kind !== 'none', hasTrSubs: sources.tr.kind !== 'none' });
+			if (active.signal.aborted) return;
+			if (now.kind === 'signIn' || now.kind === 'credit' || now.kind === 'paid' && (shown?.kind !== 'paid' || now.high > shown.high))
+				return void (making = false);
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
 				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss: true, formatVersion: CURRENT_VERSION,
 				target, ...(trSubs.kind !== 'none' && { trLanguage: translationLanguage }),
-				...(subs.src && { srcChars: [...subs.src.text].length }), ...(subs.tr && { trChars: [...subs.tr.text].length })
+				...(subs.src && { srcChars: counts.srcChars }), ...(subs.tr && { trChars: counts.trChars })
 			});
 			rememberKey(`job:${jobId}`, key); // for the job page, when it's opened again without the video
 			if (active.signal.aborted) return;
@@ -315,7 +327,9 @@
 		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(match.data.words)}</dd>
 	</dl>
 	<div class="actions section"><a class="btn" href="/watch?entry={match.data.no}">{t('make.get.watch')} <span class="arr">→</span></a></div>
-{:else if view === 'new'}
+{:else if view === 'new' || view === 'making'}
+	<!-- Kept mounted (hidden) while making, so a return to the form keeps what was chosen, the identity included. -->
+	<div hidden={view === 'making'}>
 	{#if series && seriesCheck}
 		{#if seriesCheck.blocking}<p class="error measure" role="alert">{seriesCheck.blocking}</p>
 		{:else if seriesCheck.warnings.length && !seriesReviewed}
@@ -327,7 +341,7 @@
 		<IdentityPicker initialTitle={series?.title ?? guessedTitle} alternateTitles={series ? [] : taggedTitles} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
 	{/key}
 	{/if}
-	{#if selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
+	{#if view === 'new' && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">{t('make.get.yourFile')}</span><span class="dd">{t('make.get.fileMinutes', { name: picked.file?.name ?? '', minutes })}</span>
 		<label class="dt" for="lang">{t('make.get.spokenLanguage')}</label>
@@ -404,9 +418,11 @@
 			</div>
 		</span>
 	</form>
-{:else if view === 'making'}
-	<section class="section measure"><Stages stages={[extract]} /></section>
-	{#if referenceWarning}<p class="small dim" role="status">{referenceWarning}</p>{/if}
+	</div>
+	{#if view === 'making'}
+		<section class="section measure"><Stages stages={[extract]} /></section>
+		{#if referenceWarning}<p class="small dim" role="status">{referenceWarning}</p>{/if}
+	{/if}
 {/if}
 
 <style>

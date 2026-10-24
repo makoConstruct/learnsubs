@@ -16,7 +16,8 @@ test.beforeAll(async () => {
 export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??3}:name==='compatibility:status'?{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; return true;
-}, action:async()=>{throw new Error('Unexpected action');} });`);
+}, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:null; },
+ action:async()=>{throw new Error('Unexpected action');} });`);
 	const audio = fixture('audio.js', `export const audioTracks=async()=>window.audioTracks??[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
 	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const mediaTitles=async()=>window.mediaTitles??[]; export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
 	const fingerprint = fixture('fingerprint.js', `export function fingerprintAudio(file,track,windows,progress,signal) {window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
@@ -107,6 +108,26 @@ test('shows what making it costs, and needs signing in once the free pool is emp
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
 	await expect(page.getByRole('link', { name: 'Sign in to make a learnsub.' })).toHaveAttribute('href', '/you');
 	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+});
+
+test('Start stops before creating a job when the counted subtitles cost more than the high shown', async ({ page }) => {
+	const paid = (high: number) => ({ kind: 'paid', low: 1000, high, balance: 5_000_000 });
+	await page.addInitScript(([shown, counted]) => { Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', offer: shown, counted, subtitleTracks: [
+		{ number: 4, codec: 'S_TEXT/ASS', language: 'jpn', name: 'Japanese', isDefault: true, isForced: false }
+	] }); }, [paid(20_000), paid(30_000)]);
+	await page.reload();
+	await page.getByRole('radio', { name: 'Film', exact: true }).check();
+	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	const make = page.getByRole('button', { name: 'Make the learnsub' });
+	await make.click();
+	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'economy:offer')?.args)).toMatchObject({ srcChars: 7, trChars: 0, hasSrcSubs: true });
+	await expect(make).toBeEnabled(); // back on the form, with no error
+	await expect(page.locator('.error')).toHaveCount(0);
+	expect(await page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:create'))).toBe(false);
+	// Accepting the new figure (now shown) goes ahead.
+	await page.evaluate((shown) => { (window as any).offer = shown; }, paid(30_000));
+	await make.click();
+	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ srcChars: 7 });
 });
 
 test('failed optional reference extraction still creates the exact-file learnsub', async ({ page }) => {

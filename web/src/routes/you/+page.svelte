@@ -53,7 +53,7 @@
 				<thead><tr><th>{t('site.you.when')}</th><th>{t('site.you.what')}</th><th class="num">{t('site.you.amount')}</th></tr></thead>
 				<tbody>{#each statement.data as line (line._id)}
 					<tr><td>{day(line._creationTime)}</td>
-						<td>{#if line.kind === 'job' && line.jobId}<a href="/job/{line.jobId}">{t('site.you.lineJob', { title: line.title ?? '' })}</a>{:else}{t('site.you.lineGrant')}{/if}</td>
+						<td>{#if line.kind === 'job' && line.jobId}<a href="/job/{line.jobId}">{line.title ? t('site.you.lineJob', { title: line.title }) : t('site.you.lineJobGone')}</a>{:else}{t('site.you.lineGrant')}{/if}</td>
 						<td class="num">{line.delta > 0 ? '+' : ''}{usd(line.delta)}</td></tr>
 				{/each}</tbody>
 			</table></div>
