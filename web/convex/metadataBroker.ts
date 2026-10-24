@@ -1,9 +1,9 @@
 /** One deployment-wide upstream queue. Only internal code supplies Wikimedia parameters. */
 import { v } from 'convex/values';
-import { internalMutation, internalQuery, internalAction } from './_generated/server';
+import { internalMutation, internalQuery, internalAction, type DatabaseWriter } from './_generated/server';
 import { internal } from './_generated/api';
 import { retryDelay, compactEntities } from '../src/lib/library/wikidata';
-import type { Doc } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 
 function providerError(code: string | number): string {
 	if (code === 'maxlag') return 'Wikidata is temporarily busy catching up on updates. Please try again shortly.';
@@ -13,27 +13,38 @@ function providerError(code: string | number): string {
 	return 'Wikidata could not complete this lookup. Please try again later.';
 }
 
-export const enqueue = internalMutation({ args: { key: v.string(), params: v.record(v.string(), v.string()), ttl: v.number() }, handler: async (ctx, a) => {
+/** Deletes a payload, tolerating one already gone (say, the table cleared by hand) so callers never get stuck on it. */
+async function dropPayload(db: DatabaseWriter, id: Id<'metadataPayloads'> | undefined) {
+	if (!id) return;
+	// Deleting a missing document throws. Catching avoids reading a large payload just to check that it exists.
+	try { await db.delete(id); } catch { /* already gone */ }
+}
+/** Queues a request, or returns the queued or cached one. `stale` (from a caller that found a done row's payload
+ * missing) refreshes a done row as if it had expired. */
+export const enqueue = internalMutation({ args: { key: v.string(), params: v.record(v.string(), v.string()), ttl: v.number(), stale: v.optional(v.boolean()) }, handler: async (ctx, { stale, ...a }) => {
 	const old = await ctx.db.query('metadataRequests').withIndex('by_key', q => q.eq('key', a.key)).unique();
 	// A done row without a payload predates metadataPayloads: refresh it like an expired one.
-	if (old && (old.status === 'pending' || old.status === 'running' || old.expiresAt > Date.now() && (old.status === 'failed' || old.payloadId))) return old._id;
+	const cached = old && old.expiresAt > Date.now() && (old.status === 'failed' || old.payloadId && !stale);
+	if (old && (old.status === 'pending' || old.status === 'running' || cached)) return old._id;
 	const pending = await ctx.db.query('metadataRequests').withIndex('by_status', q => q.eq('status', 'pending')).take(25);
 	const running = await ctx.db.query('metadataRequests').withIndex('by_status', q => q.eq('status', 'running')).take(1);
 	if (pending.length + running.length >= 25) return null;
 	const fields = { ...a, status: 'pending' as const, attempts: 0, expiresAt: Date.now() + 300_000 };
 	const id = old?._id ?? await ctx.db.insert('metadataRequests', fields);
-	if (old?.payloadId) await ctx.db.delete(old.payloadId);
+	await dropPayload(ctx.db, old?.payloadId);
 	if (old) await ctx.db.patch(id, { ...fields, payloadId: undefined, data: undefined, error: undefined });
 	await ctx.scheduler.runAfter(0, internal.metadataBroker.pump, {});
 	return id;
 } });
-/** A request's status, and its response once done: the payload is read only then, so a waiting caller reads it once. */
-export const poll = internalQuery({ args: { id: v.id('metadataRequests') }, handler: async (ctx, a) => {
+type Poll = Pick<Doc<'metadataRequests'>, 'status' | 'attempts' | 'error'> & { data?: Doc<'metadataPayloads'>['data']; stale?: true };
+/** A request's status, and its response once done: the payload is read only then, so a waiting caller reads it once.
+ * A done row whose payload is missing reads as `stale`. */
+export const poll = internalQuery({ args: { id: v.id('metadataRequests') }, handler: async (ctx, a): Promise<Poll | null> => {
 	const request = await ctx.db.get(a.id);
 	if (!request) return null;
 	const status = { status: request.status, attempts: request.attempts, ...(request.error ? { error: request.error } : {}) };
 	const payload = request.status === 'done' && request.payloadId ? await ctx.db.get(request.payloadId) : null;
-	return { ...status, ...(payload ? { data: payload.data } : {}) };
+	return { ...status, ...(payload ? { data: payload.data } : request.status === 'done' ? { stale: true as const } : {}) };
 } });
 export const claim = internalMutation({ args: {}, handler: async (ctx): Promise<{ request: Doc<'metadataRequests'>; token: number } | null> => {
 	const now = Date.now();
@@ -61,7 +72,7 @@ export const finish = internalMutation({ args: { id: v.id('metadataRequests'), t
 	const nextAt = Math.max(state.nextAt, now + (a.retryMs ?? 0));
 	const hits = a.data?.query?.search ?? a.data?.search;
 	const empty = Array.isArray(hits) && !hits.length;
-	if (request.payloadId) await ctx.db.delete(request.payloadId);
+	await dropPayload(ctx.db, request.payloadId);
 	const payloadId = a.error ? undefined : await ctx.db.insert('metadataPayloads', { data: a.data ?? null });
 	await ctx.db.patch(request._id, { status: a.error ? retry ? 'pending' : 'failed' : 'done', payloadId, error: a.error,
 		expiresAt: now + (a.error ? 15000 : empty ? 900000 : request.ttl) });
@@ -104,7 +115,7 @@ export const sweep = internalMutation({ args: {}, handler: async (ctx) => {
 	for (const table of ['metadataRequests', 'metadataLookups'] as const) {
 		const rows = await ctx.db.query(table).withIndex('by_expiry', q => q.lt('expiresAt', Date.now() - 86400000)).take(100);
 		for (const row of rows) {
-			if ('payloadId' in row && row.payloadId) await ctx.db.delete(row.payloadId);
+			if ('payloadId' in row) await dropPayload(ctx.db, row.payloadId);
 			await ctx.db.delete(row._id);
 		}
 		more ||= rows.length === 100;

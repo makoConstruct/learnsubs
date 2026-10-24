@@ -63,20 +63,25 @@ export const complete = internalMutation({ args: { id: v.id('metadataLookups'), 
 	console.info('wikidata.lookup', { status: a.error ? 'failed' : 'done', candidates: a.candidates?.length ?? 0, elapsedMs: Date.now() - lookup._creationTime });
 } });
 class Expired extends Error {}
-/** How often resolve checks a queued Wikidata request. The broker runs one request a second. */
-const POLL_MS = 500;
+/** resolve checks a queued Wikidata request after 500 ms, then backs off to every 2 s. The broker runs one request a second. */
+const pollDelay = (polls: number) => Math.min(2000, 500 * 1.5 ** polls);
 /** The response to one cached Wikidata request: enqueued, then waited for by its (small) status until `deadline`, and
- * its payload read once it is done. */
+ * its payload read once it is done. A done row whose payload has gone is refreshed once. */
 async function cached(ctx: ActionCtx, deadline: number, key: string, params: Record<string, string>, ttl: number) {
-	const id = await ctx.runMutation(internal.metadataBroker.enqueue, { key, params, ttl });
-	if (!id) throw new Error('Metadata lookup is busy. Retry shortly or create unverified.');
-	for (;;) {
+	const enqueue = async (stale: boolean) => {
+		const id = await ctx.runMutation(internal.metadataBroker.enqueue, { key, params, ttl, ...(stale ? { stale } : {}) });
+		if (!id) throw new Error('Metadata lookup is busy. Retry shortly or create unverified.');
+		return id;
+	};
+	let id = await enqueue(false), refreshed = false;
+	for (let polls = 0; ; polls++) {
 		const record = await ctx.runQuery(internal.metadataBroker.poll, { id });
 		if (record?.status === 'failed') throw new Error(record.error);
 		if (record && 'data' in record) return record.data;
+		if (record && 'stale' in record && !refreshed) { id = await enqueue(true); refreshed = true; continue; }
 		if (!record || record.status === 'done') throw new Error('Metadata lookup failed.');
 		if (Date.now() >= deadline) throw new Expired();
-		await new Promise(resolve => setTimeout(resolve, Math.min(POLL_MS, deadline - Date.now())));
+		await new Promise(resolve => setTimeout(resolve, Math.min(pollDelay(polls), deadline - Date.now())));
 	}
 }
 /** Runs a lookup to the end in one action: its requests one after another, each response read once. A lookup still
@@ -116,13 +121,15 @@ export const resolve = internalAction({ args: { id: v.id('metadataLookups') }, h
 		}
 		await hydrate([...hits], entityProps.work);
 		// Resolve related labels and original-language codes, then the type ancestry only.
-		await hydrate([...hits].flatMap(q => relatedIds(entities[q])).slice(0, 100), entityProps.related);
+		await hydrate([...new Set([...hits].flatMap(q => relatedIds(entities[q])))].slice(0, 100), entityProps.related);
 		let layer = [...hits].flatMap(q => ids(entities[q], 'P31'));
 		const seen = new Set<string>();
 		for (let depth = 0; depth < 6 && seen.size < 100; depth++) {
 			layer = [...new Set(layer)].filter(q => !seen.has(q)).slice(0, 100 - seen.size);
 			if (!layer.length) break;
-			await hydrate(layer, entityProps.ancestry); layer.forEach(q => seen.add(q)); layer = layer.flatMap(q => ids(entities[q], 'P279'));
+			// The works' own types can be their genres too (anime, documentary): if the cap above left any out, load
+			// them with labels here.
+			await hydrate(layer, depth === 0 ? entityProps.related : entityProps.ancestry); layer.forEach(q => seen.add(q)); layer = layer.flatMap(q => ids(entities[q], 'P279'));
 		}
 		const candidates: WorkMetadata[] = [...hits].flatMap(q => { const data = normalizeEntity(q, entities, Date.now()); return data ? [data] : []; });
 		await ctx.runMutation(internal.metadata.complete, { id, candidates });

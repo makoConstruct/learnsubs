@@ -20,10 +20,11 @@ async function settle(t: Test, id: Id<'metadataLookups'>, steps = 200) {
 /** Counts the documents functions read, per table, by wrapping convex-test's syscalls (its ids end in the table name). */
 function countReads() {
 	const real = (globalThis as unknown as { Convex: Record<string, (op: string, args: string) => Promise<string>> }).Convex;
-	const reads: Record<string, number> = {}, bytes: Record<string, number> = {};
-	const note = (doc: { _id?: string } | null, size: number) => {
+	// gets: reads by id. A request row is read by id only by poll (once per status check) and finish (once per response).
+	const reads: Record<string, number> = {}, bytes: Record<string, number> = {}, gets: Record<string, number> = {};
+	const note = (doc: { _id?: string } | null, size: number, byId = false) => {
 		const table = /[A-Za-z_]+$/.exec(doc?._id ?? '')?.[0];
-		if (table) { reads[table] = (reads[table] ?? 0) + 1; bytes[table] = (bytes[table] ?? 0) + size; }
+		if (table) { reads[table] = (reads[table] ?? 0) + 1; bytes[table] = (bytes[table] ?? 0) + size; if (byId) gets[table] = (gets[table] ?? 0) + 1; }
 	};
 	vi.stubGlobal('Convex', {
 		get syscall() { return real.syscall; }, get jsSyscall() { return real.jsSyscall; },
@@ -31,13 +32,13 @@ function countReads() {
 			const call = real.asyncSyscall;
 			return async (op: string, args: string) => {
 				const result = await call(op, args);
-				if (op === '1.0/get') note(JSON.parse(result), result.length);
+				if (op === '1.0/get') note(JSON.parse(result), result.length, true);
 				if (op === '1.0/queryStreamNext') { const { value } = JSON.parse(result); note(value, JSON.stringify(value ?? null).length); }
 				return result;
 			};
 		}
 	});
-	return { reads, bytes };
+	return { reads, bytes, gets };
 }
 
 it('coalesces requests, serializes upstream work and reuses successful caches', async () => {
@@ -200,17 +201,11 @@ it('sweeps every expired row, a bounded batch per transaction', async () => {
 	expect((await t.run(ctx => ctx.db.query('metadataLookups').collect())).map(l => l.key)).toEqual(['fresh']);
 });
 
-it('resolves a many-request lookup in one run, reading each response once and asking each pass only for what it uses', async () => {
-	const t = convexTest(schema, modules), { reads } = countReads();
-	const claim = (id: string) => ({ rank: 'normal', mainsnak: { snaktype: 'value', datavalue: { value: { id } } }, references: [{ big: 'x'.repeat(100) }] });
-	const text = (value: string) => ({ en: { language: 'en', value }, ja: { language: 'ja', value: `${value}（日本語）` } });
-	const films = Array.from({ length: 12 }, (_, i) => `Q${i + 1}`);
-	// A small Wikidata: films of genres Q101-Q112, typed film (Q11424) < Q900 < Q901. It honours props, like the real API.
-	const claims: Record<string, Record<string, unknown[]>> = {
-		...Object.fromEntries(films.map((q, i) => [q, { P31: [claim('Q11424')], P136: [claim(`Q${101 + i}`)], P18: [claim('Q0')] }])),
-		...Object.fromEntries(films.map((_, i) => [`Q${101 + i}`, { P31: [claim('Q483394')], P910: [claim('Q0')] }])),
-		Q11424: { P31: [claim('Q0')], P279: [claim('Q900')], P910: [claim('Q0')] }, Q900: { P31: [claim('Q0')], P279: [claim('Q901')] }, Q901: { P31: [claim('Q0')] }
-	};
+const item = (id: string) => ({ rank: 'normal', mainsnak: { snaktype: 'value', datavalue: { value: { id } } }, references: [{ big: 'x'.repeat(100) }] });
+const text = (value: string) => ({ en: { language: 'en', value }, ja: { language: 'ja', value: `${value}（日本語）` } });
+/** A small Wikidata whose searches find `films` and whose entities have `claims`, labels in two languages, a French
+ * alias and descriptions. It honours props, like the real API. Returns the requests it received. */
+function fakeWikidata(films: string[], claims: Record<string, Record<string, unknown[]>>) {
 	const upstream: URLSearchParams[] = [];
 	vi.stubGlobal('fetch', async (url: string) => {
 		const params = new URL(url).searchParams; upstream.push(params);
@@ -220,9 +215,23 @@ it('resolves a many-request lookup in one run, reading each response once and as
 			...(props.includes('labels') ? { labels: text(id) } : {}), ...(props.includes('aliases') ? { aliases: { fr: [{ language: 'fr', value: `${id} alias` }] } } : {}),
 			...(props.includes('descriptions') ? { descriptions: text('description') } : {}), ...(props.includes('claims') ? { claims: claims[id] ?? {} } : {}) }])) }));
 	});
+	return upstream;
+}
+
+it('resolves a many-request lookup in one run, reading each response once and asking each pass only for what it uses', async () => {
+	const t = convexTest(schema, modules), { reads, gets } = countReads();
+	const films = Array.from({ length: 12 }, (_, i) => `Q${i + 1}`);
+	// Films of genres Q101-Q112, typed film (Q11424) < Q900 < Q901.
+	const upstream = fakeWikidata(films, {
+		...Object.fromEntries(films.map((q, i) => [q, { P31: [item('Q11424')], P136: [item(`Q${101 + i}`)], P18: [item('Q0')] }])),
+		...Object.fromEntries(films.map((_, i) => [`Q${101 + i}`, { P31: [item('Q483394')], P910: [item('Q0')] }])),
+		Q11424: { P31: [item('Q0')], P279: [item('Q900')], P910: [item('Q0')] }, Q900: { P31: [item('Q0')], P279: [item('Q901')] }, Q901: { P31: [item('Q0')] }
+	});
 	const id = await t.mutation(api.metadata.request, { title: 'Film', locale: 'en' });
 	const result = await settle(t, id);
-	const payloadReads = reads.metadataPayloads;
+	const payloadReads = reads.metadataPayloads, polls = gets.metadataRequests - upstream.length;
+	// About 2-3 status checks per request: the poll backs off rather than spinning while the broker spaces requests 1 s apart.
+	expect(polls).toBeLessThanOrEqual(3 * upstream.length);
 	expect(result).toMatchObject({ status: 'done' });
 	expect(result.candidates).toHaveLength(12);
 	expect(result.candidates.find(c => c.qid === 'Q1')).toMatchObject({ kind: 'movie', aliases: [{ language: 'fr', text: 'Q1 alias' }],
@@ -290,13 +299,15 @@ it('fails a lookup as busy when the queue is full, without calling Wikidata', as
 	expect(fetch).not.toHaveBeenCalled();
 });
 it('times a lookup out at its expiry while its request waits, and expire still covers a lookup whose action never ran', async () => {
-	const t = convexTest(schema, modules), start = Date.now(), fetch = vi.fn();
+	const t = convexTest(schema, modules), start = Date.now(), fetch = vi.fn(), { gets } = countReads();
 	vi.stubGlobal('fetch', fetch);
 	// The broker is cooling down past the lookup's expiry, so its request stays queued.
 	await t.run(ctx => ctx.db.insert('metadataBroker', { nextAt: start + 3600000, leaseUntil: 0, token: 0 }));
 	const id = await t.mutation(api.metadata.request, { title: 'Film', locale: 'en' });
 	expect(await settle(t, id, 700)).toMatchObject({ status: 'failed', error: 'Lookup timed out. Retry or create unverified.' });
 	expect(Date.now() - start).toBeLessThan(301000);
+	// Waiting 300 s costs at most one status check every 2 s.
+	expect(gets.metadataRequests).toBeLessThanOrEqual(155);
 	expect(fetch).not.toHaveBeenCalled();
 	const orphan = await t.run(async ctx => {
 		const orphan = await ctx.db.insert('metadataLookups', { key: 'orphan', title: 'Orphan', languages: [], searchMode: 'labels', status: 'pending', candidates: [], expiresAt: Date.now() + 300000 });
@@ -304,4 +315,58 @@ it('times a lookup out at its expiry while its request waits, and expire still c
 		return orphan;
 	});
 	expect(await settle(t, orphan, 700)).toMatchObject({ status: 'failed', error: 'Lookup timed out. Retry or create unverified.' });
+});
+it('labels a work type that is also its genre when the related cap leaves it out', async () => {
+	const t = convexTest(schema, modules), films = Array.from({ length: 12 }, (_, i) => `Q${i + 1}`);
+	// 11 films with 10 directors each fill the 100 related ids before the last film's type, anime (Q1107), also its genre.
+	const upstream = fakeWikidata(films, {
+		...Object.fromEntries(films.slice(0, 11).map((q, i) => [q, { P31: [item('Q11424')], P57: Array.from({ length: 10 }, (_, j) => item(`Q${1000 + 10 * i + j}`)) }])),
+		Q12: { P31: [item('Q1107')], P136: [item('Q1107')] }, Q11424: {}, Q1107: { P279: [item('Q900')] }
+	});
+	const id = await t.mutation(api.metadata.request, { title: 'Film', locale: 'en' });
+	const result = await settle(t, id);
+	const anime = { id: 'Q1107', labels: [{ language: 'en', text: 'Q1107' }, { language: 'ja', text: 'Q1107（日本語）' }] };
+	expect(result.candidates.find(c => c.qid === 'Q12')).toMatchObject({ kind: 'other', genres: [anime] });
+	expect((await t.run(ctx => ctx.db.query('metadataEntities').withIndex('by_qid', q => q.eq('qid', 'Q12')).unique()))?.data.genres).toEqual([anime]);
+	expect(upstream.find(p => p.get('ids')?.split('|').includes('Q1107'))?.get('props')).toBe('labels|claims');
+	expect(upstream.find(p => p.get('ids') === 'Q900')?.get('props')).toBe('claims');
+});
+it('copes with a payload deleted by hand: refreshes the request, and enqueue, finish and sweep do not throw', async () => {
+	const t = convexTest(schema, modules), now = Date.now();
+	const upstream = fakeWikidata(['Q1'], { Q1: { P31: [item('Q11424')] }, Q11424: {} });
+	const id = await t.mutation(api.metadata.request, { title: 'Q1', locale: 'en' });
+	await settle(t, id);
+	expect(upstream).toHaveLength(2);
+	// Clear the payload table, as from the dashboard; add an expired request and an old one whose payloads are gone too.
+	const [expired, old] = await t.run(async ctx => {
+		const gone = await ctx.db.insert('metadataPayloads', { data: {} });
+		await ctx.db.delete(gone);
+		for (const payload of await ctx.db.query('metadataPayloads').collect()) await ctx.db.delete(payload._id);
+		const row = (key: string, expiresAt: number) => ctx.db.insert('metadataRequests', { key, params: { action: 'wbgetentities' }, ttl: 1000, status: 'done', attempts: 1, expiresAt, payloadId: gone });
+		return [await row('expired', now - 1), await row('old', now - 2 * 86400000)];
+	});
+	// A new lookup of the same title finds its cached rows done but empty, refreshes them and completes.
+	await t.run(ctx => ctx.db.patch(id, { status: 'failed' }));
+	const again = await t.mutation(api.metadata.request, { title: 'Q1', locale: 'en' });
+	expect(await settle(t, again)).toMatchObject({ status: 'done', candidates: [{ qid: 'Q1', kind: 'movie' }] });
+	expect(upstream).toHaveLength(4);
+	expect(await t.mutation(internal.metadataBroker.enqueue, { key: 'expired', params: { action: 'wbgetentities' }, ttl: 1000 })).toBe(expired);
+	vi.setSystemTime(Date.now() + 1001);
+	const claimed = await t.mutation(internal.metadataBroker.claim, {});
+	expect(claimed?.request._id).toBe(expired);
+	// finish on a row still pointing at a deleted payload.
+	await t.run(async ctx => ctx.db.patch(claimed!.request._id, { payloadId: (await ctx.db.get(old))!.payloadId }));
+	await t.mutation(internal.metadataBroker.finish, { id: claimed!.request._id, token: claimed!.token, data: { entities: {} } });
+	expect(await t.query(internal.metadataBroker.poll, { id: expired })).toMatchObject({ status: 'done', data: { entities: {} } });
+	await t.mutation(internal.metadataBroker.sweep, {});
+	expect(await t.run(ctx => ctx.db.get(old))).toBeNull();
+});
+it('lets two lookups wait on the same request at once: one upstream call, each reads the response once', async () => {
+	const t = convexTest(schema, modules), { reads } = countReads();
+	const upstream = fakeWikidata([], { Q1: { P31: [item('Q11424')] }, Q11424: {} });
+	const ids = await Promise.all(['Q1', 'https://www.wikidata.org/wiki/Q1'].map(title => t.mutation(api.metadata.request, { title, locale: 'en' })));
+	const results = await Promise.all(ids.map(id => settle(t, id)));
+	expect(results.map(r => r.candidates.map(c => c.qid))).toEqual([['Q1'], ['Q1']]);
+	expect(upstream.map(p => p.get('ids'))).toEqual(['Q1', 'Q11424']);
+	expect(reads.metadataPayloads).toBe(2 * upstream.length);
 });
