@@ -106,8 +106,8 @@ source alignment but retain independent pairing/influence data. Jobs record thei
 and gloss spend is flagged `generated`.
 
 - The console (`/console`) shows spend by kind and lists the generations. It alerts when generated text is 25% or more
-  of spend (`GENERATED_ALERT` in `web/convex/console.ts`). Until there are accounts, it needs the deployment's
-  `CONSOLE_KEY`.
+  of spend (`GENERATED_ALERT` in `web/convex/console.ts`). It runs only locally
+  (`npm run console` in `web/`, using `../env`); the admin functions it calls are internal-only.
 - The console lists every job (unfinished first) and holds the switches (`web/convex/settings.ts`): lock
   transcription (jobs without spoken-language subtitles are refused, so Whisper never runs), lock everything, and
   notify on use. Browsers that turn on notifications there get Web Push (shown by `web/src/service-worker.ts`, sent by

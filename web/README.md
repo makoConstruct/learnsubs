@@ -91,7 +91,7 @@ from `convex deploy`.
 
 `/listings` supports shareable title search and language/genre filters and pages; legacy kind URLs still work.
 `/library/<workId>` groups versions and available episodes, with years, origin, genres and animation shown where available.
-Use `/console` with `CONSOLE_KEY` to resolve old entries or correct identity. No identity migration is required.
+Use the local console (`npm run console`, which needs `../env`) to resolve old entries or correct identity. No identity migration is required.
 
 **Compatible-file reuse is enabled** when `LIBRARY_KEY_SECRET` is configured. Entries with registered reference
 audio offer “Check this copy”; a successful match opens the existing learnsub using the candidate file's wrapped key.

@@ -9,7 +9,7 @@ line by the Start button, and /you gains sign-in, a balance, a statement and a h
 
 - **Pay once, then it's free for everyone.** Whoever starts a generation pays for it, at most once. The learnsub is then
   open to everyone, signed in or not. There are no unlocks, no cost sharing and no economy switch.
-- **Free pools come first,** counted in generations and set in /console:
+- **Free pools come first,** counted in generations and set in the console:
   - **Anonymous:** 100 to start with. Everyone draws on it first, signed in or not.
   - **Signed-in:** 400 to start with, and at most 5 per account. It's used only once the anonymous pool is empty, and
     only by signed-in users. The limit is per email, and sign-up isn't verified, so anyone can make more accounts:
@@ -38,7 +38,23 @@ line by the Start button, and /you gains sign-in, a balance, a statement and a h
 
 ## Where the knobs are
 
-In /console (English only), under Economy:
+The console runs only on your machine. From `web/`, run `npm run console`; it opens http://127.0.0.1:5173/console.
+It isn't part of the deployed site.
+
+- **It needs `../env`,** the repo-root `env` file that `./deploy` already uses, with `CONVEX_DEPLOY_KEY` and
+  `PUBLIC_CONVEX_URL` for prod. That file is machine-specific and git-ignored (`/env` is in `.gitignore`). Never commit it.
+- **The deploy key stays in the dev server process.** The server binds 127.0.0.1, its endpoint accepts only same-origin
+  JSON on localhost, and Vite is told never to serve `env`.
+- **Vitest while it's open:** running vitest can make the site layout log a one-off hot-reload error. The console
+  itself stays on its own deployment; reload the page to clear it.
+- **Push alerts:** subscribing from the local console works while that browser is running. Subscriptions made earlier
+  on the public site still receive alerts.
+
+**From a phone, or without the console:** the Convex dashboard (dashboard.convex.dev, the prod deployment, Functions)
+runs any internal function with arguments. For example, `settings.set` with `{ lockAll: true }` is the kill switch, and
+`economy.grant` with `{ email, amount }` grants credit.
+
+In the console (English only), under Economy:
 
 - **Pools:** anonymous left, signed-in left, and the per-account limit. Edit a number and it saves.
 - **Margin,** as a percent.
@@ -80,11 +96,12 @@ In /console (English only), under Economy:
    - The private key isn't printed or kept.
    - Run it once. Running it again replaces the keys and signs everyone out.
    - It can run before or after the merge. Without the keys everything except signing in still works.
-2. **Calibrate the starting rates from real jobs.** The rates in `DEFAULT_ESTIMATOR` are placeholders. Run
-   `npx convex export --prod --path <dir>` and tell me where the export is. I'll sum each old job's spend by kind,
-   infer its variables as well as the record allows (the entry's word count stands in for characters), and fit the
-   starting rates and range ratios into `DEFAULT_ESTIMATOR`. Those old jobs only set the defaults. They never enter the
-   daily fit.
+2. **Calibrate the starting rates from real jobs.** The rates in `DEFAULT_ESTIMATOR` are placeholders. From `web/`, run
+   `npm run admin:calibrate`. It reads prod's finished jobs (read-only, nothing is written), sums each job's spend by
+   kind, infers its variables as well as the record allows (the entry's word count stands in for characters), and prints
+   the fitted starting rates and range ratios. Paste them into `DEFAULT_ESTIMATOR` in `web/convex/estimator.ts`. Those
+   old jobs only set the defaults. They never enter the daily fit.
+3. **Once this is deployed, remove the old key from prod:** `npx convex env remove --prod CONSOLE_KEY`.
 
 ## Open questions
 
@@ -98,12 +115,12 @@ In /console (English only), under Economy:
 
 1. Set the keys (above).
 2. Make a short learnsub from /get. It uses the anonymous pool, and the offer line counts down.
-3. In /console, set the anonymous pool to 0 and the margin to something like 20%. Starting a job signed out now asks
+3. In the console, set the anonymous pool to 0 and the margin to something like 20%. Starting a job signed out now asks
    you to sign in.
 4. Create an account on /you. Make up to 5 learnsubs from the signed-in pool.
-5. For a paid one, set the signed-in pool to 0, grant yourself credit in /console, and make another. The offer line
+5. For a paid one, set the signed-in pool to 0, grant yourself credit in the console, and make another. The offer line
    shows the range; when it finishes, the charge appears on /you.
-6. To see start keep the promise, press Start on a paid offer and, while it uploads, raise the margin in /console:
+6. To see start keep the promise, press Start on a paid offer and, while it uploads, raise the margin in the console:
    start refuses, nothing is charged, and the offer line shows the new range. Press Start again to accept it.
 7. Fail a job (a bad link, say) and check nothing is charged and, for a free one, the pool count goes back up.
 8. Open the estimator panel, download the CSV, and press Refit now. With fewer than 20 jobs with costs it changes

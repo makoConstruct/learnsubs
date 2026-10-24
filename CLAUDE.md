@@ -22,6 +22,11 @@ Still real now: provider spend (keep the console locks and spend alerts working)
 public archive and job pages give away about people (fingerprints, filenames, logs). The people in a cowatch session
 are watching together and may see the film's details (title, file name, fingerprint): don't hide them from each other.
 
+## Admin
+
+Admin functions are internal-only: never add a public Convex function that does admin work. The console runs locally
+(`npm run console` in `web/`, using `../env`); it isn't part of the deployed site.
+
 ## Translating the site
 
 Don't rely on machine-translation services or other models (DeepSeek, Gemini, translation APIs) for the site's

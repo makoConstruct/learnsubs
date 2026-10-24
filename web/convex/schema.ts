@@ -199,7 +199,7 @@ export default defineSchema({
 	// Money spent on the viewer's behalf, as the pipeline reports it.
 	spend: defineTable({
 		jobId: v.optional(v.id('jobs')),
-		kind: v.string(), // transcribe | translate | align | influence
+		kind: v.string(), // transcribe | gloss | align | readings | influence
 		usd: v.number(),
 		generated: v.boolean() // spent generating text that can't be archived
 	}).index('by_job', ['jobId']),
