@@ -10,6 +10,13 @@ describe('embedded track defaults', () => {
 		expect(trackLanguage(track(1, '', '日本語'))).toBe('ja');
 		expect(trackLanguage(track(1, 'jpn', 'English commentary'))).toBe('ja');
 	});
+	it('reads names typed without diacritics, and other names a language goes by', () => {
+		const named = (name: string) => trackLanguage(track(1, 'und', name));
+		expect(['Maori', 'Te Reo', 'Te Reo Māori'].map(named)).toEqual(['mi', 'mi', 'mi']);
+		expect(['Francais', 'Espanol', 'Turkce'].map(named)).toEqual(['fr', 'es', 'tr']);
+		expect(['Farsi', 'Mandarin', 'Latino', 'Norwegian', 'Tagalog'].map(named)).toEqual(['fa', 'zh', 'es', 'nb', 'fil']);
+		expect(named('Nynorsk')).not.toBe('nb');
+	});
 	it('prefers Japanese main audio over a default dub and Japanese commentary', () => {
 		expect(defaultAudio([track(1, 'eng', 'Dub', { isDefault: true }), track(2, 'jpn', 'Commentary'), track(3, 'ja', 'Main')], 'ja')).toBe(3);
 		expect(defaultAudio([track(1, 'eng', 'Main'), track(2, 'jpn', 'Director', { commentary: true })], 'ja')).toBe(1);

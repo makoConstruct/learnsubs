@@ -4,7 +4,7 @@
  * glosses in. */
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
 
-export interface LanguageInfo { name: string; aliases: string[]; script: string; rtl?: boolean; segmenter?: string; font?: string }
+export interface LanguageInfo { name: string; aliases: string[]; names?: string[]; script: string; rtl?: boolean; segmenter?: string; font?: string }
 const INFO: Record<string, LanguageInfo> = registry.languages;
 export const info = (code: string): LanguageInfo | undefined => (Object.hasOwn(INFO, code) ? INFO[code] : undefined);
 
@@ -95,19 +95,23 @@ export function languageList(codes: readonly string[], type: 'conjunction' | 'di
 	try { return new Intl.ListFormat(displayLocale, { type }).format(names); } catch { return names.join(', '); }
 }
 
-/** The language a track's free-text name gives, e.g. 'Japanese', '日本語', 'Français (SDH)' or just 'jpn', or undefined. */
+/** Without diacritics: 'Māori' and 'Français' are often typed 'Maori' and 'Francais'. */
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
+
+/** The language a track's free-text name gives, e.g. 'Japanese', '日本語', 'Français (SDH)', 'Maori', 'Farsi' or just
+ * 'jpn', or undefined. Names are its English and own names and languages.json's `names`. */
 export function languageFromName(name: string): string | undefined {
-	const text = name.normalize('NFKC').toLowerCase().trim();
+	const text = name.normalize('NFKC').toLowerCase().trim(), folded = fold(text);
 	const words = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 	// A bare code counts only as the whole name: 'it', 'is', 'may' and 'per' are also words.
 	if (words.length === 1 && (info(words[0]) || ALIAS.has(words[0]))) return normalizeLanguage(words[0]);
 	const english = displayNames('en'), own = (code: string) => displayNames(code);
 	for (const code of LANGUAGES) {
-		for (const n of [english?.of(code), own(code)?.of(code)].map((n) => n?.toLowerCase())) {
+		for (const n of [english?.of(code), own(code)?.of(code), ...(INFO[code].names ?? [])].map((n) => n?.toLowerCase())) {
 			if (!n) continue;
 			// Names in scripts without spaces ('日本語') are matched anywhere in the text.
 			const unspaced = !/\p{Script=Latin}|\p{Script=Cyrillic}|\p{Script=Greek}/u.test(n);
-			if (unspaced ? text.includes(n) : new RegExp(`(^|[^\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'u').test(text)) return code;
+			if (unspaced ? text.includes(n) : new RegExp(`(^|[^\\p{L}])${fold(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'u').test(folded)) return code;
 		}
 	}
 	return undefined;
