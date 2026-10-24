@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { ConvexError } from 'convex/values';
-	import { api } from '../../../convex/_generated/api';
+	import { api } from '../../lib/console-temp-api'; // TEMPORARY (task 1): rewritten in task 3
 	import LibraryAdmin from '#lib/library/LibraryAdmin.svelte';
 	import { usd as micros } from '#lib/money.ts';
 
@@ -11,19 +11,19 @@
 	let key = $state(load());
 	let draft = $state('');
 	let days = $state(30);
-	const spend = useQuery(api.console.spend, () => (key ? { key, days } : 'skip'));
+	const spend = useQuery(api.console.spend, () => (key ? { days } : 'skip'));
 	const client = useConvexClient();
-	const settings = useQuery(api.settings.get, () => (key ? { key } : 'skip'));
-	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean; spendCapUsd?: number | null }) => client.mutation(api.settings.set, { key, ...patch });
+	const settings = useQuery(api.settings.get, () => (key ? {} : 'skip'));
+	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean; spendCapUsd?: number | null }) => client.mutation(api.settings.set, { ...patch });
 	// The economy's amounts are µUSD (convex/economy.ts), edited here in dollars.
-	const eco = useQuery(api.economy.consoleEconomy, () => (key ? { key } : 'skip'));
+	const eco = useQuery(api.economy.consoleEconomy, () => (key ? {} : 'skip'));
 	let grantEmail = $state(''), grantAmount = $state<number | null>(null), grantNote = $state(''), ecoNote = $state(''), refitNote = $state('');
 	const fail = (e: unknown) => (e instanceof ConvexError ? String(e.data) : e instanceof Error ? e.message : String(e));
 	async function grant() {
 		grantNote = '';
 		const amount = Math.round((grantAmount ?? 0) * 1e6);
 		try {
-			await client.mutation(api.economy.grant, { key, email: grantEmail, amount });
+			await client.mutation(api.economy.grant, { email: grantEmail, amount });
 			grantNote = `Granted ${micros(amount)} to ${grantEmail}.`; grantAmount = null;
 		} catch (e) { grantNote = fail(e); }
 	}
@@ -32,11 +32,11 @@
 	async function setEco(input: HTMLInputElement, was: number, patch: { freeAnon?: number; freeAccount?: number; freePerAccount?: number; margin?: number }) {
 		ecoNote = '';
 		if (!input.value.trim()) return void (input.value = String(was));
-		try { await client.mutation(api.settings.set, { key, ...patch }); } catch (e) { ecoNote = fail(e); input.value = String(was); }
+		try { await client.mutation(api.settings.set, { ...patch }); } catch (e) { ecoNote = fail(e); input.value = String(was); }
 	}
 	const refit = async () => {
 		refitNote = '';
-		try { await client.mutation(api.economy.refitNow, { key }); refitNote = 'Refit requested. With fewer than 20 jobs with costs it leaves the estimator as it is.'; } catch (e) { refitNote = fail(e); }
+		try { await client.mutation(api.economy.refitNow, {}); refitNote = 'Refit requested. With fewer than 20 jobs with costs it leaves the estimator as it is.'; } catch (e) { refitNote = fail(e); }
 	};
 	// CSV of the economy's jobs, built here. Fields are quoted when they hold a comma, quote or newline.
 	const cell = (v: unknown) => { const t = v === undefined || v === null ? '' : String(v); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
@@ -76,7 +76,7 @@
 			const reg = await worker();
 			const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(vapid) }));
 			const j = sub.toJSON();
-			await client.mutation(api.settings.subscribe, { key, endpoint: sub.endpoint, p256dh: j.keys!.p256dh, auth: j.keys!.auth });
+			await client.mutation(api.settings.subscribe, { endpoint: sub.endpoint, p256dh: j.keys!.p256dh, auth: j.keys!.auth });
 			push = 'on';
 		} catch (e) {
 			push = 'off';
@@ -89,7 +89,7 @@
 		try {
 			const sub = await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription();
 			if (sub) {
-				await client.mutation(api.settings.unsubscribe, { key, endpoint: sub.endpoint });
+				await client.mutation(api.settings.unsubscribe, { endpoint: sub.endpoint });
 				await sub.unsubscribe();
 			}
 			push = 'off';
@@ -155,7 +155,7 @@
 				Notifications on this browser:
 				{#if push === 'unsupported'}<span class="dim">this browser can't receive them.</span>
 				{:else if push === 'denied'}<span class="error">blocked in the browser's site settings.</span>
-				{:else if push === 'on'}on · <button class="linkbtn" onclick={() => client.mutation(api.settings.test, { key }).catch((e) => (pushError = e instanceof Error ? e.message : String(e)))}>send a test</button> · <button class="linkbtn" onclick={pushOff}>turn off</button>
+				{:else if push === 'on'}on · <button class="linkbtn" onclick={() => client.mutation(api.settings.test, {}).catch((e) => (pushError = e instanceof Error ? e.message : String(e)))}>send a test</button> · <button class="linkbtn" onclick={pushOff}>turn off</button>
 				{:else if push === 'busy'}<span class="dim">…</span>
 				{:else}<button class="linkbtn" onclick={pushOn}>turn on</button>{/if}
 			</p>

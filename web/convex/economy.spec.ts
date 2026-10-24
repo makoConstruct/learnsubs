@@ -70,11 +70,9 @@ describe('the ledger', () => {
 		await t.run(async (ctx) => { expect(await post(ctx, { userId: id, delta: -USD / 2 - 1, kind: 'job', key: 'k3' }, { allowNegative: true })).toBe(true); });
 		expect(await balance(t, id)).toBe(-1);
 	});
-	it('grants from the console only, by email', async () => {
-		vi.stubEnv('CONSOLE_KEY', 'console');
+	it('grants from the console by email', async () => {
 		const t = convexTest(schema, modules), id = await user(t);
-		await expect(t.mutation(api.economy.grant, { key: 'wrong', email: 'ana@example.com', amount: USD })).rejects.toThrow(/console key/);
-		await t.mutation(api.economy.grant, { key: 'console', email: ' Ana@Example.com ', amount: 5 * USD });
+		await t.mutation(internal.economy.grant, { email: ' Ana@Example.com ', amount: 5 * USD });
 		expect(await balance(t, id)).toBe(5 * USD);
 		expect(await as(t, id).query(api.economy.statement, {})).toMatchObject([{ delta: 5 * USD, kind: 'grant' }]);
 	});
@@ -310,33 +308,56 @@ describe('the fit', () => {
 		expect(e.rates['transcribe:microsoft/mai-transcribe-2']).toBeCloseTo(3000);
 		expect(e.rates.align).toBe(DEFAULT_ESTIMATOR.rates.align); // no data (no MMS job): kept
 	});
-	it('refitNow needs the console key', async () => {
-		vi.stubEnv('CONSOLE_KEY', 'console');
+	it('refitNow fits the estimator now', async () => {
 		const t = convexTest(schema, modules);
 		for (let i = 0; i < 20; i++) await doneJob(t, i);
-		await expect(t.mutation(api.economy.refitNow, { key: 'wrong' })).rejects.toThrow(/console key/);
-		await t.mutation(api.economy.refitNow, { key: 'console' });
+		await t.mutation(internal.economy.refitNow, {});
 		expect((await knobs(t)).estimator?.n).toBe(20);
 	});
+	it('calibrationRows lists done jobs newest first with summed costs and their entry\'s counts, a page at a time', async () => {
+		const t = convexTest(schema, modules);
+		const make = (i: number, status: 'done' | 'running' = 'done') => t.run(async (ctx) => {
+			const entryId = await ctx.db.insert('entries', { no: i, title: `E${i}`, lang: 'ja', edition: 'e', minutes: 10, srcCues: 100 + i, enCues: 1, words: 1000 + i, units: 1, timingsKey: `k${i}`, search: `E${i}` });
+			const jobId = await ctx.db.insert('jobs', { fp: `c${i}`, size: 1, fileName: 'f.mkv', lang: 'ja', title: `Film ${i}`, minutes: 10 + i, status, stages: [], inputs: [], entryId, generated: ['src'] });
+			for (const [kind, usd] of [['transcribe', 0.01], ['transcribe', 0.0025], ['align', 0.5]] as const) await ctx.db.insert('spend', { jobId, kind, usd, generated: false });
+			return jobId;
+		});
+		const first = await make(1), second = await make(2);
+		await make(3, 'running');
+		const bare = await t.run((ctx) => ctx.db.insert('jobs', { fp: 'bare', size: 1, fileName: 'f.mkv', lang: 'ja', title: 'Bare', minutes: 5, status: 'done', stages: [], inputs: [] }));
+		const page = await t.query(internal.economy.calibrationRows, {});
+		expect(page.nextCursor).toBeNull();
+		expect(page.rows.map((r) => r.jobId)).toEqual([bare, second, first]);
+		expect(page.rows[1]).toMatchObject({ jobId: second, minutes: 12, lang: 'ja', generated: ['src'], srcCues: 102, words: 1002, costs: { transcribe: 12_500, align: 500_000 } });
+		expect(page.rows[0]).toMatchObject({ jobId: bare, costs: {} });
+		expect(page.rows[0].srcCues).toBeUndefined();
+	});
+	it('calibrationRows pages 200 jobs at a time', async () => {
+		const t = convexTest(schema, modules);
+		await t.run(async (ctx) => { for (let i = 0; i < 201; i++) await ctx.db.insert('jobs', { fp: `p${i}`, size: 1, fileName: 'f.mkv', lang: 'ja', title: `P${i}`, minutes: i, status: 'done', stages: [], inputs: [] }); });
+		const one = await t.query(internal.economy.calibrationRows, {});
+		expect(one.rows).toHaveLength(200);
+		expect(one.nextCursor).toEqual(expect.any(String));
+		const two = await t.query(internal.economy.calibrationRows, { cursor: one.nextCursor! });
+		expect(two.rows.map((r) => r.minutes)).toEqual([0]);
+		expect(two.nextCursor).toBeNull();
+	});
 	it('consoleEconomy lists jobs with their prediction and measured counts', async () => {
-		vi.stubEnv('CONSOLE_KEY', 'console');
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 7, margin: 0.25 });
 		const id = await doneJob(t, 0);
 		const old = await t.run((ctx) => ctx.db.insert('jobs', { fp: 'old', size: 1, fileName: 'o.mkv', lang: 'ja', title: 'Old', minutes: 5, status: 'done', stages: [], inputs: [] }));
 		const q0 = (await job(t, id)).q!;
-		expect(await t.query(api.economy.consoleEconomy, { key: 'wrong' })).toBeNull();
-		const view = (await t.query(api.economy.consoleEconomy, { key: 'console' }))!;
+		const view = (await t.query(internal.economy.consoleEconomy, {}))!;
 		expect(view).toMatchObject({ pools: { freeAnon: 7, freeAccount: 400, freePerAccount: 5 }, margin: 0.25, estimator: { n: 0 } });
 		expect(view.jobs.map((j) => j.id)).not.toContain(old); // no q: not listed
 		expect(view.jobs).toEqual([expect.objectContaining({ id, title: 'Film 0', status: 'done', cost: 30_000, pred: KINDS.reduce((s, k) => s + predict(q0, DEFAULT_ESTIMATOR)[k], 0), measured: { transcribed: 10, words: 0, pairs: 0 } })]);
 	});
 	it('settings.set refuses negative or fractional pool sizes', async () => {
-		vi.stubEnv('CONSOLE_KEY', 'console');
 		const t = convexTest(schema, modules);
 		for (const bad of [{ freeAnon: -1 }, { freeAccount: 1.5 }, { freePerAccount: NaN }, { margin: -0.1 }])
-			await expect(t.mutation(api.settings.set, { key: 'console', ...bad })).rejects.toThrow();
-		await t.mutation(api.settings.set, { key: 'console', freeAnon: 0, freePerAccount: 3, margin: 0.5 });
+			await expect(t.mutation(internal.settings.set, { ...bad })).rejects.toThrow();
+		await t.mutation(internal.settings.set, { freeAnon: 0, freePerAccount: 3, margin: 0.5 });
 		expect(await knobs(t)).toMatchObject({ freeAnon: 0, freePerAccount: 3, margin: 0.5 });
 	});
 });
@@ -404,13 +425,12 @@ describe('what /get and /you show', () => {
 		expect(rows).toEqual([{ _id: mine, _creationTime: expect.any(Number), title: 'Film', status: 'done', estimate: expect.any(Object), free: 'account' }]);
 	});
 	it('statement lines name their job\'s film', async () => {
-		vi.stubEnv('CONSOLE_KEY', 'console');
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 0, freeAccount: 0 });
 		const id = await user(t, 10 * USD), ana = as(t, id);
 		const jobId = await started(ana);
 		await end(t, jobId, 'done', 0.1);
-		await t.mutation(api.economy.grant, { key: 'console', email: 'ana@example.com', amount: USD });
+		await t.mutation(internal.economy.grant, { email: 'ana@example.com', amount: USD });
 		const lines = await ana.query(api.economy.statement, {});
 		expect(lines).toEqual(expect.arrayContaining([
 			expect.objectContaining({ kind: 'grant', delta: USD }),

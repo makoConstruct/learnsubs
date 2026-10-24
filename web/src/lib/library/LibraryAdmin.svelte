@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { useConvexClient, useQuery } from 'convex-svelte';
-	import { api } from '../../../convex/_generated/api';
+	import { api as publicApi } from '../../../convex/_generated/api';
+	import { api } from '../console-temp-api'; // TEMPORARY (task 1): rewritten in task 3
 	import type { Doc, Id } from '../../../convex/_generated/dataModel';
 	import { entryNo } from '#lib/format.ts';
 	import IdentityPicker from './IdentityPicker.svelte';
@@ -10,17 +11,17 @@
 	let { key }: { key: string } = $props();
 	const client = useConvexClient();
 	let cursors = $state<string[]>([]);
-	const unresolved = useQuery(api.library.unresolved, () => ({ key, cursor: cursors.at(-1), limit: 12 }));
+	const unresolved = useQuery(api.library.unresolved, () => ({ cursor: cursors.at(-1), limit: 12 }));
 	let no = $state(''), target = $state<Doc<'entries'> | null>(null);
 	let selection = $state<{ draft: IdentityDraft; title: string } | null>(null);
-	const current = useQuery(api.library.entryIdentity, () => target ? { key, entryId: target._id } : 'skip');
+	const current = useQuery(api.library.entryIdentity, () => target ? { entryId: target._id } : 'skip');
 	let error = $state(''), message = $state(''), busy = $state(false), generation = 0;
 	function choose(entry: Doc<'entries'>) { generation++; target = entry; selection = null; error = ''; message = ''; busy = false; }
 	async function lookup() {
 		const number = Number(no);
 		if (!Number.isSafeInteger(number) || number < 1) { error = 'Enter a valid entry number.'; return; }
 		const request = ++generation; busy = true; target = null; selection = null; error = ''; message = '';
-		try { const entry = await client.query(api.entries.byNo, { no: number }); if (request === generation) { if (entry) target = entry; else error = 'No entry has that number.'; } }
+		try { const entry = await client.query(publicApi.entries.byNo, { no: number }); if (request === generation) { if (entry) target = entry; else error = 'No entry has that number.'; } }
 		catch (e) { if (request === generation) error = e instanceof Error ? e.message : 'Entry could not be loaded.'; }
 		finally { if (request === generation) busy = false; }
 	}
@@ -30,7 +31,7 @@
 		const number = target.no, title = selection.title;
 		busy = true; error = ''; message = '';
 		try {
-			await client.mutation(api.library.applyIdentity, { key, entryId, draft, enrich });
+			await client.mutation(api.library.applyIdentity, { entryId, draft, enrich });
 			if (request === generation) { message = `Entry ${entryNo(number)} linked to ${title}.`; target = null; selection = null; cursors = []; }
 		} catch (e) { if (request === generation) error = e instanceof Error ? e.message : 'Entry could not be linked.'; }
 		finally { if (request === generation) busy = false; }

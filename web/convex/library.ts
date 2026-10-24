@@ -1,7 +1,6 @@
-import { mutation, query, type DatabaseReader, type DatabaseWriter } from './_generated/server';
+import { internalMutation, internalQuery, mutation, query, type DatabaseReader, type DatabaseWriter } from './_generated/server';
 import { ConvexError, v, type Infer } from 'convex/values';
 import { workKind } from './schema';
-import { isConsoleKey } from './settings';
 import { userError } from './errors';
 import type { Doc, Id } from './_generated/dataModel';
 import { draftValue, type named } from './metadataModel';
@@ -145,8 +144,7 @@ function item(work: Doc<'works'>, entries: Doc<'entries'>[], parent?: Doc<'works
 	return { id: work._id, kind: work.kind, title: identityTitle(work, parent), entryCount: entries.length, languages: languages(entries), href: `/library/${work._id}`, ...(metadata ? { metadata } : {}) };
 }
 /** Entries without a provider-linked identity, by number. Like browse, each page reads at most SCAN entries. */
-export const unresolved = query({ args: { key: v.string(), cursor: v.optional(v.string()), limit: v.optional(v.number()) }, handler: async (ctx, { key, cursor, limit }) => {
-	if (!isConsoleKey(key)) throw new ConvexError('Wrong console key.');
+export const unresolved = internalQuery({ args: { cursor: v.optional(v.string()), limit: v.optional(v.number()) }, handler: async (ctx, { cursor, limit }) => {
 	const size = pageSize(limit, cursor), fromId = cursor ? ctx.db.normalizeId('entries', cursor) : null, from = fromId && await ctx.db.get(fromId);
 	if (cursor && !from) throw changed();
 	const rows = await ctx.db.query('entries').withIndex('by_no', (q) => from ? q.gt('no', from.no) : q).take(SCAN);
@@ -175,23 +173,20 @@ async function relink(db: DatabaseWriter, entry: Doc<'entries'>, patch: Partial<
 	await syncGroup(db, after);
 	if (after !== before) await syncGroup(db, before);
 }
-export const linkEntry = mutation({ args: { key: v.string(), entryId: v.id('entries'), workId: v.id('works') }, handler: async (ctx, { key, entryId, workId }) => {
-	if (!isConsoleKey(key)) throw new ConvexError('Wrong console key.');
+export const linkEntry = internalMutation({ args: { entryId: v.id('entries'), workId: v.id('works') }, handler: async (ctx, { entryId, workId }) => {
 	const entry = await ctx.db.get(entryId), work = await ctx.db.get(workId);
 	if (!entry || !work || work.kind === 'series') throw new ConvexError('Choose an existing film, episode or other video.');
 	await relink(ctx.db, entry, { workId, titleSrc: work.titleSrc });
 	return entryId;
 } });
 
-export const entryIdentity = query({ args: { key: v.string(), entryId: v.id('entries') }, handler: async (ctx, a) => {
- if (!isConsoleKey(a.key)) throw new ConvexError('Wrong console key.');
+export const entryIdentity = internalQuery({ args: { entryId: v.id('entries') }, handler: async (ctx, a) => {
  const entry = await ctx.db.get(a.entryId), work = entry?.workId ? await ctx.db.get(entry.workId) : null;
  const root = work?.seriesId ? await ctx.db.get(work.seriesId) : work;
  return { title: root?.title ?? entry?.title ?? '', kind: root?.kind === 'series' ? 'series' as const : root?.kind === 'other' ? 'other' as const : 'movie' as const,
   ...(work?.kind === 'episode' ? { seasonNumber: work.seasonNumber, episodeNumber: work.episodeNumber } : {}), ...(root ? { rootId: root._id, metadata: root.metadata } : {}) };
 } });
-export const setRomanization = mutation({ args: { key: v.string(), entryId: v.id('entries'), language: v.string(), title: v.string(), alias: v.optional(v.object({ language: v.string(), text: v.string() })) }, handler: async (ctx, a) => {
- if (!isConsoleKey(a.key)) throw new ConvexError('Wrong console key.');
+export const setRomanization = internalMutation({ args: { entryId: v.id('entries'), language: v.string(), title: v.string(), alias: v.optional(v.object({ language: v.string(), text: v.string() })) }, handler: async (ctx, a) => {
  const entry = await ctx.db.get(a.entryId), work = entry?.workId ? await ctx.db.get(entry.workId) : null;
  const root = work?.seriesId ? await ctx.db.get(work.seriesId) : work;
  if (!root?.metadata?.qid || !work) throw new ConvexError('Attach provider metadata first.');
@@ -207,8 +202,7 @@ export const setRomanization = mutation({ args: { key: v.string(), entryId: v.id
  // Every entry of the work (and of its episodes) keeps a copy of its identity: refresh them all.
  await syncGroup(ctx.db, await groupKey(ctx.db, entry!));
 } });
-export const applyIdentity = mutation({ args: { key: v.string(), entryId: v.id('entries'), draft: draftValue, enrich: v.boolean() }, handler: async (ctx, a) => {
- if (!isConsoleKey(a.key)) throw new ConvexError('Wrong console key.');
+export const applyIdentity = internalMutation({ args: { entryId: v.id('entries'), draft: draftValue, enrich: v.boolean() }, handler: async (ctx, a) => {
  const entry = await ctx.db.get(a.entryId);
  if (!entry) throw new ConvexError('Entry no longer exists.');
  let draft = a.draft;

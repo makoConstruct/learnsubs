@@ -12,7 +12,6 @@ const modules = {
 	'./entries.ts': () => import('./entries'), './jobs.ts': () => import('./jobs'),
 	'./compatibility.ts': () => import('./compatibility')
 };
-beforeEach(() => { vi.stubEnv('CONSOLE_KEY', 'admin'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 async function entry(t: TestConvex<typeof schema>, no: number, workId?: Id<'works'>, lang: 'ja' | 'fr' = 'ja') {
 	return t.run(async ctx => {
@@ -49,18 +48,16 @@ describe('simple archive library', () => {
 		const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Corrected title' });
 		const a = await entry(t, 1), b = await entry(t, 2);
-		await expect(t.mutation(api.library.linkEntry, { key: 'wrong', entryId: a, workId })).rejects.toThrow();
-		await expect(t.query(api.library.unresolved, { key: 'wrong' })).rejects.toThrow();
-		const first = await t.query(api.library.unresolved, { key: 'admin', limit: 1 });
+		const first = await t.query(internal.library.unresolved, { limit: 1 });
 		expect(first.items.map(e => e.no)).toEqual([1]);
-		expect((await t.query(api.library.unresolved, { key: 'admin', limit: 1, cursor: first.nextCursor! })).items.map(e => e.no)).toEqual([2]);
-		await t.mutation(api.library.linkEntry, { key: 'admin', entryId: a, workId });
+		expect((await t.query(internal.library.unresolved, { limit: 1, cursor: first.nextCursor! })).items.map(e => e.no)).toEqual([2]);
+		await t.mutation(internal.library.linkEntry, { entryId: a, workId });
 		expect((await t.query(api.library.browse, {})).items.map(i => [i.kind, i.entryCount])).toEqual([['movie', 1], ['unresolved', 1]]);
-		await t.mutation(api.library.linkEntry, { key: 'admin', entryId: b, workId });
+		await t.mutation(internal.library.linkEntry, { entryId: b, workId });
 		expect((await t.query(api.library.browse, {})).items).toMatchObject([{ id: workId, entryCount: 2 }]);
 		expect(await t.query(api.library.facets, {})).toEqual({ kinds: ['movie'], languages: ['ja'], genres: [] });
 		expect(await t.run(ctx => ctx.db.get(b))).toMatchObject({ title: 'Corrected title', search: 'Corrected title Corrected title Blu-ray' });
-		expect((await t.query(api.library.unresolved, { key: 'admin' })).items.map(e => e.no)).toEqual([1, 2]);
+		expect((await t.query(internal.library.unresolved, {})).items.map(e => e.no)).toEqual([1, 2]);
 		expect((await t.query(api.library.work, { id: workId }))?.entries).toHaveLength(2);
 		expect(await t.query(api.entries.byNo, { no: 1 })).toMatchObject({ _id: a, title: 'Corrected title', edition: 'Blu-ray' });
 	});
@@ -79,7 +76,7 @@ describe('simple archive library', () => {
 		const detail = await t.query(api.library.work, { id: series[0].id as Id<'works'> });
 		expect(detail?.seasons.map(s => [s.seasonNumber, s.episodes[0].episodeNumber, s.episodes[0].entryCount])).toEqual([[0, 2, 1], [1, 2, 2], [2, 2, 1]]);
 		expect((await t.query(api.compatibility.candidates, { workId: main.workId, lang: 'ja' })).map(c => c.no)).toEqual([1, 2]);
-		await expect(t.mutation(api.library.linkEntry, { key: 'admin', entryId: one, workId: series[0].id as Id<'works'> })).rejects.toThrow(/film, episode or other video/i);
+		await expect(t.mutation(internal.library.linkEntry, { entryId: one, workId: series[0].id as Id<'works'> })).rejects.toThrow(/film, episode or other video/i);
 	});
 	it('propagates the confirmed episode identity through job completion', async () => {
 		vi.useFakeTimers(); const t = convexTest(schema, modules);

@@ -1,17 +1,15 @@
-import { query } from './_generated/server';
+import { internalQuery } from './_generated/server';
 import { v } from 'convex/values';
-import { isConsoleKey } from './settings';
 
 const DAY = 86_400_000;
 const MAX_DAYS = 90;
 // Alert when generating text (which can't be archived, so every viewer pays again) is this share of spend.
 export const GENERATED_ALERT = 0.25;
 
-/** Spend over the last `days` (at most 90), for the console page. Needs CONSOLE_KEY until there are accounts. */
-export const spend = query({
-	args: { key: v.string(), days: v.number() },
-	handler: async (ctx, { key, days }) => {
-		if (!isConsoleKey(key)) return null;
+/** Spend over the last `days` (at most 90), for the local console (deploy key only). */
+export const spend = internalQuery({
+	args: { days: v.number() },
+	handler: async (ctx, { days }) => {
 		const since = Date.now() - (Number.isFinite(days) ? Math.min(Math.max(days, 1), MAX_DAYS) : MAX_DAYS) * DAY;
 		const rows = await ctx.db
 			.query('spend')

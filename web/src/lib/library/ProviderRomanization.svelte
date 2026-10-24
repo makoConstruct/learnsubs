@@ -1,6 +1,6 @@
 <script lang="ts">
  import { useConvexClient } from 'convex-svelte';
- import { api } from '../../../convex/_generated/api';
+ import { api } from '../console-temp-api'; // TEMPORARY (task 1): rewritten in task 3
  import type { Id } from '../../../convex/_generated/dataModel';
  import { isLatinReading, type LocalizedText } from './metadata';
  let { consoleKey, entryId, title, aliases }: { consoleKey: string; entryId: Id<'entries'>; title: LocalizedText; aliases: LocalizedText[] } = $props();
@@ -15,7 +15,7 @@
   busy = true; error = ''; saved = false;
   const alias = options.find(a => JSON.stringify([a.language, a.text]) === choice);
   try {
-   await client.mutation(api.library.setRomanization, { key: consoleKey, entryId, language: title.language, title: title.text, ...(alias ? { alias: { language: alias.language, text: alias.text } } : {}) });
+   await client.mutation(api.library.setRomanization, { entryId, language: title.language, title: title.text, ...(alias ? { alias: { language: alias.language, text: alias.text } } : {}) });
    saved = true;
   } catch (e) { error = e instanceof Error ? e.message : 'Romanized title could not be saved.'; }
   finally { busy = false; }

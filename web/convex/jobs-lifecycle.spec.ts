@@ -223,31 +223,27 @@ describe('dispatch', () => {
 
 describe('spend', () => {
 	it('switches everything off once the last hour\'s spend reaches the cap', async () => {
-		vi.stubEnv('CONSOLE_KEY', 'console');
 		const t = convexTest(schema, modules), jobId = await running(t);
 		await t.mutation(internal.jobs.report, { jobId, events: [spend(3)] });
-		expect((await t.query(api.settings.get, { key: 'console' }))).toMatchObject({ lockAll: false, spendCapUsd: null });
-		await expect(t.mutation(api.settings.set, { key: 'wrong', spendCapUsd: 5 })).rejects.toThrow(/console key/);
-		await expect(t.mutation(api.settings.set, { key: 'console', spendCapUsd: -1 })).rejects.toThrow(/positive/);
-		await t.mutation(api.settings.set, { key: 'console', spendCapUsd: 5 });
+		expect((await t.query(internal.settings.get, {}))).toMatchObject({ lockAll: false, spendCapUsd: null });
+		await expect(t.mutation(internal.settings.set, { spendCapUsd: -1 })).rejects.toThrow(/positive/);
+		await t.mutation(internal.settings.set, { spendCapUsd: 5 });
 		await t.mutation(internal.jobs.report, { jobId, events: [spend(1)] });
-		expect(await t.query(api.settings.get, { key: 'console' })).toMatchObject({ lockAll: false, spendCapUsd: 5 });
+		expect(await t.query(internal.settings.get, {})).toMatchObject({ lockAll: false, spendCapUsd: 5 });
 		await t.mutation(internal.jobs.report, { jobId, events: [spend(1.5)] });
-		expect(await t.query(api.settings.get, { key: 'console' })).toMatchObject({ lockAll: true });
+		expect(await t.query(internal.settings.get, {})).toMatchObject({ lockAll: true });
 		expect(await t.query(api.settings.open, {})).toMatchObject({ jobs: false });
-		await t.mutation(api.settings.set, { key: 'console', spendCapUsd: null });
-		expect(await t.query(api.settings.get, { key: 'console' })).toMatchObject({ spendCapUsd: null });
+		await t.mutation(internal.settings.set, { spendCapUsd: null });
+		expect(await t.query(internal.settings.get, {})).toMatchObject({ spendCapUsd: null });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('totals each job\'s spend in the console, over at most 90 days', async () => {
-		vi.stubEnv('CONSOLE_KEY', 'console');
 		const t = convexTest(schema, modules), old = await running(t);
 		await t.mutation(internal.jobs.report, { jobId: old, events: [spend(1)] });
 		vi.advanceTimersByTime(100 * 24 * HOUR);
 		const jobId = await running(t);
 		await t.mutation(internal.jobs.report, { jobId, events: [spend(0.25), { ...spend(0.5), generated: true }, { type: 'generated', sides: ['src'] }] });
-		expect(await t.query(api.console.spend, { key: 'wrong', days: 30 })).toBeNull();
-		const s = await t.query(api.console.spend, { key: 'console', days: 1000 });
+		const s = await t.query(internal.console.spend, { days: 1000 });
 		expect(s).toMatchObject({ total: 0.75, generated: 0.5, jobs: 1, films: [{ id: jobId, usd: 0.75 }], genJobs: [{ id: jobId, usd: 0.5 }] });
 	});
 });

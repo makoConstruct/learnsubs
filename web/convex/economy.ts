@@ -1,9 +1,9 @@
 import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
-import { internalMutation, mutation, query } from './_generated/server';
+import { internalMutation, internalQuery, mutation, query } from './_generated/server';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
-import { economyKnobs, getSettings, isConsoleKey, patchSettings } from './settings';
+import { economyKnobs, getSettings, patchSettings } from './settings';
 import { KINDS, fit, predict, range, type Kind, type Q, type Row } from './estimator';
 import { userError } from './errors';
 import { lang } from './schema';
@@ -157,10 +157,9 @@ export const history = query({
 });
 
 /** Credit (or debit) an account from the console. */
-export const grant = mutation({
-	args: { key: v.string(), email: v.string(), amount: v.number() },
-	handler: async (ctx, { key, email, amount }) => {
-		if (!isConsoleKey(key)) throw new ConvexError('Wrong console key.');
+export const grant = internalMutation({
+	args: { email: v.string(), amount: v.number() },
+	handler: async (ctx, { email, amount }) => {
 		if (!Number.isSafeInteger(amount) || amount === 0) throw new ConvexError('Grant a whole, non-zero number of µUSD.');
 		const user = await ctx.db.query('users').withIndex('email', (q) => q.eq('email', email.trim().toLowerCase())).first();
 		if (!user) throw new ConvexError('No account has that email.');
@@ -182,20 +181,13 @@ async function refitEstimator(ctx: MutationCtx) {
 export const refit = internalMutation({ args: {}, handler: refitEstimator });
 
 /** Fit now, from the console. */
-export const refitNow = mutation({
-	args: { key: v.string() },
-	handler: async (ctx, { key }) => {
-		if (!isConsoleKey(key)) throw new ConvexError('Wrong console key.');
-		await refitEstimator(ctx);
-	}
-});
+export const refitNow = internalMutation({ args: {}, handler: refitEstimator });
 
 /** The console's economy view: the pools, margin and fit, and the last 200 jobs with a q (of the newest 400), with what each was predicted
  * to cost and the counts it was measured at. */
-export const consoleEconomy = query({
-	args: { key: v.string() },
-	handler: async (ctx, { key }) => {
-		if (!isConsoleKey(key)) return null;
+export const consoleEconomy = internalQuery({
+	args: {},
+	handler: async (ctx) => {
 		const { estimator, margin, ...pools } = economyKnobs(await getSettings(ctx.db));
 		const total = (stages: Doc<'jobs'>['stages'], id: string) => stages.find((s) => s.id === id)?.total ?? 0;
 		// Bounded read: the newest 400 jobs, of which those with a q (up to 200) are listed.
@@ -206,5 +198,23 @@ export const consoleEconomy = query({
 				charged: j.charged, free: j.free, measured: { transcribed: total(j.stages, 'transcribe'), words: total(j.stages, 'align'), pairs: total(j.stages, 'influence') } };
 		});
 		return { pools, margin, estimator, jobs };
+	}
+});
+
+/** Done jobs for `npm run admin:calibrate`, newest first, 200 a page: what each cost by spend kind (µUSD), with the counts
+ * from its entry that the estimator is fitted on. */
+export const calibrationRows = internalQuery({
+	args: { cursor: v.optional(v.string()) },
+	handler: async (ctx, { cursor }) => {
+		const page = await ctx.db.query('jobs').withIndex('by_status', (q) => q.eq('status', 'done')).order('desc').paginate({ numItems: 200, cursor: cursor ?? null });
+		const rows = await Promise.all(page.page.map(async (j) => {
+			const entry = j.entryId ? await ctx.db.get(j.entryId) : null;
+			const dollars: Record<string, number> = {};
+			for (const r of await ctx.db.query('spend').withIndex('by_job', (q) => q.eq('jobId', j._id)).collect()) dollars[r.kind] = (dollars[r.kind] ?? 0) + r.usd;
+			const costs = Object.fromEntries(Object.entries(dollars).map(([k, d]) => [k, Math.round(d * 1e6)]));
+			return { jobId: j._id, minutes: j.minutes, lang: j.lang, generated: j.generated, trLanguage: j.trLanguage, generateGloss: j.generateGloss,
+				baseEntry: j.baseEntry, formatVersion: j.formatVersion, q: j.q, srcCues: entry?.srcCues, words: entry?.words, costs };
+		}));
+		return { rows, nextCursor: page.isDone ? null : page.continueCursor };
 	}
 });

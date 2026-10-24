@@ -1,4 +1,4 @@
-import { internalMutation, internalQuery, mutation, query } from './_generated/server';
+import { internalMutation, internalQuery, query } from './_generated/server';
 import { internal } from './_generated/api';
 import { ConvexError, v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
@@ -20,11 +20,6 @@ export function sameSecret(given: string, secret: string) {
 	for (let i = 0; i < secret.length; i++) diff |= given.charCodeAt(i) ^ secret.charCodeAt(i); // past given's end NaN ^ c is c
 	return diff === 0;
 }
-
-/** Until there are accounts, the console is whoever has the deployment's CONSOLE_KEY. Queries answer a wrong key with
- * null (the console asks for the key again), mutations throw. */
-export const isConsoleKey = (key: string) => !!process.env.CONSOLE_KEY && sameSecret(key, process.env.CONSOLE_KEY);
-const consoleOnly = (key: string) => { if (!isConsoleKey(key)) throw new ConvexError('Wrong console key.'); };
 
 export async function getSettings(db: DatabaseReader): Promise<Omit<Doc<'settings'>, '_id' | '_creationTime'> & { _id?: Doc<'settings'>['_id'] }> {
 	return (await db.query('settings').first()) ?? DEFAULTS;
@@ -53,18 +48,16 @@ export const open = query({
 });
 
 /** The console's view of the switches, and the key browsers subscribe to pushes with. */
-export const get = query({
-	args: { key: v.string() },
-	handler: async (ctx, { key }) => {
-		if (!isConsoleKey(key)) return null;
+export const get = internalQuery({
+	args: {},
+	handler: async (ctx) => {
 		const { lockAll, lockTranscribe, notifyOnUse, spendCapUsd } = await getSettings(ctx.db);
 		return { lockAll, lockTranscribe, notifyOnUse, spendCapUsd: spendCapUsd ?? null, milestones: MILESTONES, vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? null };
 	}
 });
 
-export const set = mutation({
+export const set = internalMutation({
 	args: {
-		key: v.string(),
 		lockAll: v.optional(v.boolean()),
 		lockTranscribe: v.optional(v.boolean()),
 		notifyOnUse: v.optional(v.boolean()),
@@ -72,8 +65,7 @@ export const set = mutation({
 		freeAnon: v.optional(v.number()), freeAccount: v.optional(v.number()), freePerAccount: v.optional(v.number()),
 		margin: v.optional(v.number())
 	},
-	handler: async (ctx, { key, spendCapUsd, ...patch }) => {
-		consoleOnly(key);
+	handler: async (ctx, { spendCapUsd, ...patch }) => {
 		for (const n of [patch.freeAnon, patch.freeAccount, patch.freePerAccount])
 			if (n !== undefined && !(Number.isSafeInteger(n) && n >= 0)) throw new ConvexError('Pool sizes are whole numbers, 0 or more.');
 		if (patch.margin !== undefined && !(Number.isFinite(patch.margin) && patch.margin >= 0)) throw new ConvexError('The margin is a number, 0 or more.');
@@ -120,29 +112,26 @@ export async function checkSpend(ctx: MutationCtx) {
 	});
 }
 
-export const subscribe = mutation({
-	args: { key: v.string(), endpoint: v.string(), p256dh: v.string(), auth: v.string() },
-	handler: async (ctx, { key, ...sub }) => {
-		consoleOnly(key);
+export const subscribe = internalMutation({
+	args: { endpoint: v.string(), p256dh: v.string(), auth: v.string() },
+	handler: async (ctx, sub) => {
 		const old = await ctx.db.query('pushSubs').withIndex('by_endpoint', (q) => q.eq('endpoint', sub.endpoint)).first();
 		if (old) await ctx.db.patch(old._id, sub);
 		else await ctx.db.insert('pushSubs', sub);
 	}
 });
 
-export const unsubscribe = mutation({
-	args: { key: v.string(), endpoint: v.string() },
-	handler: async (ctx, { key, endpoint }) => {
-		consoleOnly(key);
+export const unsubscribe = internalMutation({
+	args: { endpoint: v.string() },
+	handler: async (ctx, { endpoint }) => {
 		const old = await ctx.db.query('pushSubs').withIndex('by_endpoint', (q) => q.eq('endpoint', endpoint)).first();
 		if (old) await ctx.db.delete(old._id);
 	}
 });
 
-export const test = mutation({
-	args: { key: v.string() },
-	handler: async (ctx, { key }) => {
-		consoleOnly(key);
+export const test = internalMutation({
+	args: {},
+	handler: async (ctx) => {
 		await notify(ctx, { title: 'learnsubs test', body: 'Notifications reach this browser.', url: '/console' });
 	}
 });
