@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { normalizeEntity, parseQid, retryDelay, compactEntities } from './wikidata';
+import { normalizeEntity, parseQid, retryDelay, compactEntities, entityProps, type Entity } from './wikidata';
 
 const claim = (value: unknown, rank = 'normal', qualifiers?: unknown) => ({ rank, mainsnak: { snaktype: 'value', datavalue: { value } }, ...(qualifiers ? { qualifiers } : {}) });
 it('normalizes native monolingual titles, subclasses, runtime units and statement ranks', () => {
@@ -34,6 +34,24 @@ it('only accepts Wikidata entity IDs/links and honors numeric or dated Retry-Aft
 it('bounds cached entity data to metadata claims without statement references', () => {
 	const value = { Q1: { id: 'Q1', claims: { P2047: [{ ...claim({ amount: '+125', unit: 'http://www.wikidata.org/entity/Q7727' }), references: [{ huge: 'irrelevant references' }] }], P99999: [claim('unrelated')] } } };
 	expect(compactEntities(value)).toEqual({ Q1: { id: 'Q1', claims: { P2047: [claim({ amount: '+125', unit: 'http://www.wikidata.org/entity/Q7727' })] } } });
+});
+
+it('keeps only what normalization reads of related and ancestry entities, and normalizes the same', () => {
+	const text = (value: string) => ({ en: { language: 'en', value }, ja: { language: 'ja', value: `${value}・日本語` } });
+	const full = (id: string, claims: Record<string, unknown[]>): Entity => ({ id, labels: text(id), aliases: { en: [{ language: 'en', value: `${id} alias` }] }, descriptions: text('about'), claims: claims as Entity['claims'] });
+	const work = full('Q1', { P31: [claim({ id: 'Q11424' })], P364: [claim({ id: 'Q5287' })], P136: [claim({ id: 'Q130232' })], P57: [claim({ id: 'Q7' })], P1476: [claim({ language: 'ja', text: '映画' }, 'normal', { P2125: [{ snaktype: 'value', datavalue: { value: 'Eiga' } }] })] });
+	const related = { Q11424: full('Q11424', { P31: [claim({ id: 'Q0' })], P279: [claim({ id: 'Q900' }, 'normal', { P580: [] })] }), Q5287: full('Q5287', { P218: [claim('ja')], P220: [claim('jpn')], P31: [claim({ id: 'Q0' })] }),
+		Q130232: full('Q130232', { P31: [claim({ id: 'Q0' })] }), Q7: full('Q7', { P31: [claim({ id: 'Q5' })] }) };
+	const ancestry = { Q900: full('Q900', { P31: [claim({ id: 'Q0' })], P279: [claim({ id: 'Q34508' })] }) };
+	const strip = (e: Record<string, Entity>, props: string[]) => Object.fromEntries(Object.entries(e).map(([id, x]) => [id, Object.fromEntries(Object.entries(x).filter(([k]) => k === 'id' || props.includes(k)))]));
+	const split = { ...compactEntities({ Q1: work }), ...compactEntities(strip(related, ['labels', 'claims']), entityProps.related), ...compactEntities(strip(ancestry, ['claims']), entityProps.ancestry) };
+	expect(split.Q11424).toEqual({ id: 'Q11424', labels: text('Q11424'), claims: { P279: [claim({ id: 'Q900' })] } });
+	expect(split.Q5287.claims).toEqual({ P218: [claim('ja')], P220: [claim('jpn')] });
+	expect(split.Q900).toEqual({ id: 'Q900', claims: { P279: [claim({ id: 'Q34508' })] } });
+	const before = normalizeEntity('Q1', compactEntities({ Q1: work, ...related, ...ancestry }), 1);
+	expect(before).toMatchObject({ kind: 'movie', genres: [{ id: 'Q130232', labels: [{ text: 'Q130232' }, { text: 'Q130232・日本語' }] }], creators: [{ id: 'Q7', labels: [{ text: 'Q7' }, { text: 'Q7・日本語' }] }] });
+	expect(before?.titles.map(t => [t.text, t.native, t.romanizations?.[0].text])).toEqual([['映画', true, 'Eiga'], ['Q1', undefined, undefined], ['Q1・日本語', undefined, undefined]]);
+	expect(normalizeEntity('Q1', split, 1)).toEqual(before);
 });
 
 it('associates provider romanization qualifiers with their own native titles, preserving provider spelling', () => {

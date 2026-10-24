@@ -37,12 +37,22 @@ const values = (e: Entity | undefined, p: string): any[] => statements(e, p).map
 export const ids = (e: Entity | undefined, p: string): string[] => values(e, p).flatMap(v => typeof v?.id === 'string' && /^Q\d+$/.test(v.id) ? [v.id] : []);
 const texts = (v?: Entity['labels']): LocalizedText[] => Object.values(v ?? {}).filter(t => typeof t?.value === 'string').map(t => ({ language: t.language, text: t.value }));
 export function relatedIds(e: Entity | undefined) { return [...new Set(['P31', 'P279', 'P364', 'P136', 'P495', 'P57', 'P170'].flatMap(p => ids(e, p)))]; }
-export function compactEntities(entities: Record<string, Entity>): Record<string, Entity> {
-	const properties = new Set(['P31', 'P279', 'P1476', 'P364', 'P218', 'P220', 'P136', 'P495', 'P57', 'P170', 'P577', 'P580', 'P2047']);
+/** What each wbgetentities request in a lookup asks for: the matched works, the entities they name (labels for genres,
+ * countries and creators; language codes; the first type layer) and the rest of the type ancestry. */
+export const entityProps = { work: 'labels|aliases|descriptions|claims', related: 'labels|claims', ancestry: 'claims' } as const;
+// The claims normalizeEntity reads from each kind: everything about a work; a named entity's ISO codes (P218/P220) and,
+// for a work's types, superclasses (P279); only superclasses further up the ancestry.
+const keptClaims: Record<string, Set<string>> = {
+	[entityProps.work]: new Set(['P31', 'P279', 'P1476', 'P364', 'P218', 'P220', 'P136', 'P495', 'P57', 'P170', 'P577', 'P580', 'P2047']),
+	[entityProps.related]: new Set(['P279', 'P218', 'P220']),
+	[entityProps.ancestry]: new Set(['P279'])
+};
+export function compactEntities(entities: Record<string, Entity>, props: string = entityProps.work): Record<string, Entity> {
+	const properties = keptClaims[props] ?? keptClaims[entityProps.work], qualified = properties === keptClaims[entityProps.work];
 	return Object.fromEntries(Object.entries(entities).map(([id, e]) => [id, {
 		...(e.id ? { id: e.id } : {}), ...(e.lastrevid ? { lastrevid: e.lastrevid } : {}), ...(e.missing !== undefined ? { missing: e.missing } : {}),
 		...(e.labels ? { labels: e.labels } : {}), ...(e.aliases ? { aliases: e.aliases } : {}), ...(e.descriptions ? { descriptions: e.descriptions } : {}),
-		claims: Object.fromEntries(Object.entries(e.claims ?? {}).filter(([p]) => properties.has(p)).map(([p, rows]) => [p, rows.map(s => ({ mainsnak: s.mainsnak, ...(s.rank ? { rank: s.rank } : {}), ...(s.qualifiers ? { qualifiers: s.qualifiers } : {}) }))]))
+		claims: Object.fromEntries(Object.entries(e.claims ?? {}).filter(([p]) => properties.has(p)).map(([p, rows]) => [p, rows.map(s => ({ mainsnak: s.mainsnak, ...(s.rank ? { rank: s.rank } : {}), ...(qualified && s.qualifiers ? { qualifiers: s.qualifiers } : {}) }))]))
 	}]));
 }
 export function parseQid(text: string): string | undefined {
