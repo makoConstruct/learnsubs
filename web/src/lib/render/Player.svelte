@@ -34,6 +34,9 @@
 	import type { EmbeddedSubtitle } from '../subs/embedded';
 	import { defaultSubtitles } from './track-choice';
 	import SubtitleDialog from './SubtitleDialog.svelte';
+	import type { MediaInfo } from './selected-media';
+	import ReportButton from '../report/ReportButton.svelte';
+	import { openReport, provide, type Request } from '../report/context.svelte';
 
 	// `src` plays a URL instead of a local file (a cowatching guest's stream); `sync` makes the video follow a cowatching
 	// session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in fullscreen, over it.
@@ -130,15 +133,17 @@
 	let url = $derived(src ?? (file ? URL.createObjectURL(file) : ''));
 	$effect(() => { const u = url; if (!src) return () => URL.revokeObjectURL(u); });
 	let resumeAudio: { source: Blob | string; time: number; paused: boolean } | undefined;
+	let mediaInfo = $state.raw<MediaInfo | null>(null); // how selected audio is played (selected-media.ts)
 	$effect(() => {
 		const source = src ?? file, track = selectedAudio;
 		if (!source || track == null) return;
 		const resume = resumeAudio?.source === source ? resumeAudio : undefined;
 		const abort = new AbortController();
 		let dispose: (() => void) | undefined;
-		error = '';
+		error = ''; mediaInfo = null;
 		void import('./selected-media').then(({ selectMedia }) => selectMedia(video, source, track, {
-			signal: abort.signal, onError: (e) => { if (!abort.signal.aborted) error = e.message; }
+			signal: abort.signal, onError: (e) => { if (!abort.signal.aborted) error = e.message; },
+			onInfo: (info) => { if (!abort.signal.aborted) mediaInfo = info; }
 		})).then((stop) => {
 			if (abort.signal.aborted) return stop();
 			dispose = stop;
@@ -234,6 +239,25 @@
 	/** Copy-specific metadata for downloads and co-watching, including manual adjustment. */
 	export function subtitleTiming() {
 		return { ...(selectedAudio !== undefined && { audioTrack: selectedAudio }), subtitleOffsetSeconds: safeOffset };
+	}
+
+	// Problem reports: how the video is playing, and which subtitles are on. The form can't open over the expanded
+	// player (it makes the rest of the page inert) or in fullscreen, so those end first.
+	provide('player', () => ({ data: {
+		source: file ? 'file' : 'stream', name, playback: video && playback(), plain, selectedAudio, mediaInfo, offset: safeOffset, fileOffset,
+		video: video && { readyState: video.readyState, networkState: video.networkState, error: video.error && { code: video.error.code, message: video.error.message },
+			buffered: Array.from({ length: Math.min(video.buffered.length, 10) }, (_, i) => [video.buffered.start(i), video.buffered.end(i)]),
+			width: video.videoWidth, height: video.videoHeight },
+		subtitle: plain ? { selected: selectedSubtitle, visible: subtitlesVisible, cues: subtitleTrack?.cues.length ?? 0 } : undefined,
+		translation: learnsub ? { selected: selectedTranslation, language: trLang, kind: learnsub.translations[selectedTranslation]?.kind, dual, showSrc,
+			units: selectedUnits.length } : undefined,
+		fullscreen: isFullscreen, expanded, theater, locked, error, saveError
+	} }));
+	async function report(request: Request) {
+		if (expanded) expanded = false;
+		else if (isFullscreen) await player.store.exitFullscreen().catch(() => {});
+		await tick();
+		openReport(request);
 	}
 
 	function updateTime() {
@@ -413,13 +437,17 @@
 					<button class="icon-button theater-toggle" type="button" onclick={toggleTheater} aria-label={t('watch.player.theater')} aria-pressed={theater} title={theater ? t('watch.player.theaterExit') : t('watch.player.theaterEnter')} aria-keyshortcuts="t">
 						<PlayerIcon name="theater" />
 					</button>
+				{:else}
+					<button class="icon-button theater-toggle" type="button" onclick={() => report({ category: sync ? 'together' : 'playback' })} aria-label={t('report.link')} title={t('report.link')}>
+						<PlayerIcon name="flag" />
+					</button>
 				{/if}
 				<button class="icon-button" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? t('watch.player.fullscreenExit') : t('watch.player.fullscreen')} title={expanded || isFullscreen ? t('watch.player.fullscreenExitTitle') : t('watch.player.fullscreenTitle')} aria-keyshortcuts="f">
 					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
 				</button>
 			</div>
 		</div>
-		{#if plain}<SubtitleDialog bind:this={subtitleDialog} tracks={subtitles} selected={selectedSubtitle} visible={subtitlesVisible} onopen={(open) => subtitleMenuOpen = open} onselect={(track) => { if (track === null) subtitlesVisible = false; else { selectedSubtitle = track; subtitlesVisible = true; } }} />{/if}
+		{#if plain}<SubtitleDialog bind:this={subtitleDialog} tracks={subtitles} selected={selectedSubtitle} visible={subtitlesVisible} onopen={(open) => subtitleMenuOpen = open} onreport={() => report({ category: 'tracks', about: 'tracks' })} onselect={(track) => { if (track === null) subtitlesVisible = false; else { selectedSubtitle = track; subtitlesVisible = true; } }} />{/if}
 		<span class="sr-only" role="status">{#if loopRange}{t('watch.player.repeating', { start: loopRange.start.toFixed(2), end: loopRange.end.toFixed(2) })}{/if}</span>
 		{#if !locked}
 			<media-hotkey keys="Space" action="togglePaused" target="document"></media-hotkey>
@@ -428,7 +456,7 @@
 		<media-hotkey keys="m" action="toggleMuted"></media-hotkey>
 	</media-container>
 </video-player>
-{#if error}<p class="error small" role="alert">{error}</p>{/if}
+{#if error}<p class="error small" role="alert">{error} <ReportButton category={sync ? 'together' : 'playback'} detail={error} /></p>{/if}
 <div class="player-bar">
 	{#if learnsub && learnsub.translations.length > 1}
 		<label><input type="checkbox" checked={showBoth} onchange={(e) => setShowBoth(e.currentTarget.checked)} /> {t('watch.player.showBoth')}</label>
@@ -437,6 +465,7 @@
 	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> {t('watch.player.spokenWords')}</label>{/if}
 	{#if readingAids}<Readings {lang} has={hasReadings} />{/if}
 	<label>{plain ? t('watch.player.timingOffset') : t('watch.player.fileSync')} <input type="number" step="0.05" bind:value={offset} /> {t('watch.player.seconds')}</label>
+	<ReportButton label="sync" category="playback" onreport={report} />
 	{#if !plain}
 		<span class="small dim">{safeOffset === fileOffset ? t('watch.player.syncApplied') : t('watch.player.syncManual')}</span>
 	{/if}
@@ -447,7 +476,7 @@
 		{@render actions?.()}
 	</div>
 {/if}
-{#if saveError}<p class="error small">{saveError}</p>{/if}
+{#if saveError}<p class="error small">{saveError} <ReportButton detail={saveError} /></p>{/if}
 
 <style>
 	.translation-label { min-width: 8.5em; }

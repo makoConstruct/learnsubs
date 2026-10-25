@@ -21,6 +21,9 @@ const key = 'a'.repeat(64);
 const input = { fp: 'private-fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key };
 const entry = { edition: 'film.mkv', srcCues: 1, enCues: 1, words: 1, units: 1 };
 const HOUR = 3_600_000;
+const streams = { type: 'video/x-matroska', seconds: 5400, audio: [{ number: 1, codec: 'A_AAC', language: 'jpn', channels: 2 }],
+	subtitles: [{ number: 2, codec: 'S_TEXT/UTF8', language: 'jpn', name: 'Full', default: true, forced: false }],
+	subtitlesProbed: true, spoken: { track: 2 }, translation: { file: 'en.srt' } };
 
 beforeEach(() => { vi.useFakeTimers(); deleted.length = 0; vi.stubEnv('PIPELINE_FORMAT_VERSION', '2'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -165,6 +168,34 @@ describe('job endings', () => {
 		await vi.advanceTimersByTimeAsync(HOUR); await t.finishInProgressScheduledFunctions();
 		expect(deleted).toEqual([`jobs/${stuck}/audio`, `jobs/${stuck}/audio`]); // again, after late PUTs
 	});
+	it('keeps a failed job\'s subtitle uploads for reports, and deletes them two weeks later', async () => {
+		const t = convexTest(schema, modules), jobId = await running(t);
+		const subs = [`jobs/${jobId}/src_subs`, `jobs/${jobId}/tr_subs`];
+		await t.run((ctx) => ctx.db.patch(jobId, { inputs: [{ role: 'audio', key: `jobs/${jobId}/audio` }, ...subs.map((key, i) => ({ role: ['src_subs', 'tr_subs'][i], key }))] }));
+		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error: 'boom' }] });
+		expect(await job(t, jobId)).toMatchObject({ status: 'failed', inputs: [], retained: subs });
+		await vi.advanceTimersByTimeAsync(0); await t.finishInProgressScheduledFunctions();
+		await vi.advanceTimersByTimeAsync(HOUR); await t.finishInProgressScheduledFunctions();
+		expect(deleted).toEqual([`jobs/${jobId}/audio`, `jobs/${jobId}/audio`]);
+		const scheduled = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
+		expect(scheduled.filter((f) => f.name.includes('dropRetained'))).toEqual([expect.objectContaining({ args: [{ jobId }], scheduledTime: expect.any(Number) })]);
+		await t.mutation(internal.jobs.dropRetained, { jobId });
+		await vi.advanceTimersByTimeAsync(0); await t.finishInProgressScheduledFunctions();
+		expect(deleted.slice(2)).toEqual(subs);
+		expect(await job(t, jobId)).not.toHaveProperty('retained');
+	});
+	it('keeps nothing from a cancelled upload or a finished job', async () => {
+		const t = convexTest(schema, modules);
+		const uploading = await t.mutation(api.jobs.create, input);
+		await t.mutation(api.jobs.uploadUrl, { jobId: uploading, key, role: 'src_subs' });
+		await t.mutation(api.jobs.cancelUpload, { jobId: uploading, key });
+		const ok = await running(t);
+		await t.run((ctx) => ctx.db.patch(ok, { inputs: [{ role: 'src_subs', key: `jobs/${ok}/src_subs` }] }));
+		await t.mutation(internal.jobs.report, { jobId: ok, events: [done(ok)] });
+		for (const id of [uploading, ok]) expect(await job(t, id)).not.toHaveProperty('retained');
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(deleted).toEqual(expect.arrayContaining([`jobs/${uploading}/src_subs`, `jobs/${ok}/src_subs`]));
+	});
 	it('deletes a job\'s log and last batch a month after it ends', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t);
 		await t.mutation(internal.jobs.report, { jobId, run: 'abc', seq: 1, events: [{ type: 'log', stage: 'x', text: 'line' }, { type: 'failed', error: 'boom' }] });
@@ -192,16 +223,25 @@ describe('the browser that made a job', () => {
 		expect((await job(t, jobId))?.status).toBe('queued');
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
+	it('keeps a small summary of the video\'s streams, and refuses a large one', async () => {
+		const t = convexTest(schema, modules);
+		const jobId = await t.mutation(api.jobs.create, { ...input, streams });
+		expect((await job(t, jobId))?.streams).toEqual(streams);
+		const many = { ...streams, subtitles: Array.from({ length: 33 }, () => streams.subtitles[0]) };
+		await expect(t.mutation(api.jobs.create, { ...input, streams: many })).rejects.toThrow(/bad streams/);
+		await expect(t.mutation(api.jobs.create, { ...input, streams: { ...streams, type: 'x'.repeat(121) } })).rejects.toThrow(/bad streams/);
+	});
 	it.each([0, -1, 361, NaN, Infinity])('refuses a job of %s minutes', async (minutes) => {
 		const t = convexTest(schema, modules);
 		await expect(t.mutation(api.jobs.create, { ...input, minutes })).rejects.toThrow(/make\.badLength/);
 	});
 	it('is shown the job without its fingerprint, storage keys or pipeline bookkeeping', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t);
-		await t.run((ctx) => ctx.db.patch(jobId, { run: 'abc', seq: 3, dispatch: 'sent', outputs: [{ role: 'timings', key: 'old.json' }] }));
+		await t.run((ctx) => ctx.db.patch(jobId, { run: 'abc', seq: 3, dispatch: 'sent', outputs: [{ role: 'timings', key: 'old.json' }],
+			streams, retained: ['jobs/x/src_subs'] }));
 		const shown = await t.query(api.jobs.get, { jobId });
 		expect(shown).toMatchObject({ status: 'running', fileName: 'film.mkv', audioTrack: 0 });
-		for (const field of ['fp', 'inputs', 'outputs', 'size', 'run', 'seq', 'dispatch']) expect(shown).not.toHaveProperty(field);
+		for (const field of ['fp', 'inputs', 'outputs', 'size', 'run', 'seq', 'dispatch', 'streams', 'retained']) expect(shown).not.toHaveProperty(field);
 		expect(JSON.stringify(shown)).not.toContain(input.fp);
 	});
 });

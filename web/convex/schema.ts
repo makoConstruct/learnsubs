@@ -29,6 +29,18 @@ export const workFields = {
 	updatedAt: v.number(), search: v.string()
 };
 
+// A video's streams as the browser read them when a job was made, and which subtitles it used: for problem reports.
+const subSource = v.union(v.object({ track: v.number() }), v.object({ file: v.string() }), v.null());
+export const streamsValue = v.object({
+	type: v.string(), // the file's MIME type
+	seconds: v.optional(v.number()),
+	audio: v.array(v.object({ number: v.number(), codec: v.string(), language: v.string(), channels: v.number() })),
+	subtitles: v.array(v.object({ number: v.number(), codec: v.string(), language: v.string(), name: v.string(), default: v.boolean(), forced: v.boolean() })),
+	subtitlesProbed: v.boolean(), // false: the browser doesn't list this container's subtitle tracks, so `subtitles` says nothing
+	spoken: subSource, translation: subSource
+});
+export const reportCategory = v.union(v.literal('job'), v.literal('match'), v.literal('tracks'), v.literal('playback'), v.literal('together'), v.literal('other'));
+
 export const stage = v.object({
 	id: v.string(), // extract | align | transcribe | pair | influence
 	name: v.string(),
@@ -161,6 +173,8 @@ export default defineSchema({
 		),
 		stages: v.array(stage),
 		inputs: v.array(v.object({ role: v.string(), key: v.string() })), // R2 keys: audio, src_subs, tr_subs (en_subs before v3)
+		streams: v.optional(streamsValue), // for problem reports; never shown by jobs.get
+		retained: v.optional(v.array(v.string())), // R2 keys of a failed job's subtitle uploads, kept for reports (RETAIN_FAILED)
 		// Tracks whose text we generated (a machine transcript, a translation).
 		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))),
 		// Unsealed results of a job with generated text from before sealing (timings, src_srt), for whoever has its
@@ -226,6 +240,7 @@ export default defineSchema({
 		lockAll: v.boolean(), // no new jobs at all
 		lockTranscribe: v.boolean(), // no jobs that need transcription (no spoken-language subtitles)
 		notifyOnUse: v.boolean(), // a push whenever anyone starts a job
+		notifyOnReport: v.optional(v.boolean()), // a push for each problem report; missing is on
 		spendCapUsd: v.optional(v.number()), // lockAll switches itself on when spend over the last hour reaches this
 		milestoneAt: v.array(v.object({ usd: v.number(), at: v.number() })), // last push per hourly-spend milestone
 		// Where the free pools were kept before 2026-10-25 (now `counters`, settings.ts freePools): never written now.
@@ -312,6 +327,29 @@ export default defineSchema({
 		film: v.optional(v.string()),
 		t: v.optional(v.number())
 	}).index('by_token', ['token']),
+
+	// Problem reports from the site (reports.ts), read in /console. The heavy parts are in reportDetails, so listing and
+	// rate-limiting read only these. `client` is a random id the browser keeps; `files` are in R2 under reports/<id>/.
+	reports: defineTable({
+		category: reportCategory,
+		message: v.string(),
+		contact: v.optional(v.string()),
+		userId: v.optional(v.id('users')),
+		client: v.string(),
+		page: v.string(), // path and safe query parameters (src/lib/report/redact.ts safePage)
+		about: v.optional(v.string()), // the button it came from: error, wrongMatch, tracks, sync
+		jobId: v.optional(v.id('jobs')),
+		entryNo: v.optional(v.number()),
+		files: v.array(v.object({ name: v.string(), key: v.string(), size: v.number(),
+			source: v.union(v.literal('user'), v.literal('client'), v.literal('job')), truncated: v.boolean() })),
+		filesSkipped: v.optional(v.boolean()), // the storage budget was spent
+		resolvedAt: v.optional(v.number()) // missing: open
+	}).index('by_client', ['client']).index('by_user', ['userId']).index('by_resolved', ['resolvedAt']).index('by_job', ['jobId']),
+	reportDetails: defineTable({
+		reportId: v.id('reports'),
+		context: v.string(), // JSON the browser collected (src/lib/report/context.svelte.ts)
+		job: v.optional(v.any()) // the job and its log, as they were when reported
+	}).index('by_report', ['reportId']),
 
 	counters: defineTable({ name: v.string(), value: v.number() }).index('by_name', ['name'])
 });

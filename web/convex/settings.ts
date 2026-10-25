@@ -67,8 +67,8 @@ export const open = query({
 export const get = internalQuery({
 	args: {},
 	handler: async (ctx) => {
-		const { lockAll, lockTranscribe, notifyOnUse, spendCapUsd } = await getSettings(ctx.db);
-		return { lockAll, lockTranscribe, notifyOnUse, spendCapUsd: spendCapUsd ?? null, milestones: MILESTONES, vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? null };
+		const { lockAll, lockTranscribe, notifyOnUse, notifyOnReport, spendCapUsd } = await getSettings(ctx.db);
+		return { lockAll, lockTranscribe, notifyOnUse, notifyOnReport: notifyOnReport ?? true, spendCapUsd: spendCapUsd ?? null, milestones: MILESTONES, vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? null };
 	}
 });
 
@@ -77,6 +77,7 @@ export const set = internalMutation({
 		lockAll: v.optional(v.boolean()),
 		lockTranscribe: v.optional(v.boolean()),
 		notifyOnUse: v.optional(v.boolean()),
+		notifyOnReport: v.optional(v.boolean()),
 		spendCapUsd: v.optional(v.union(v.number(), v.null())), // null: no cap
 		freeAnon: v.optional(v.number()), freeAccount: v.optional(v.number()), freePerAccount: v.optional(v.number()),
 		margin: v.optional(v.number())

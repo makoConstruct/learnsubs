@@ -14,7 +14,9 @@ const LOCAL_KEEP_BEHIND_SECONDS = 30;
 const MAX_SEGMENT_SECONDS = 30;
 const attachments = new WeakMap<HTMLVideoElement, () => void>();
 
-type PlaybackOptions = { readonly signal?: AbortSignal; readonly onError?: (error: Error) => void };
+/** How the selected media is being played, for problem reports. */
+export type MediaInfo = { videoCodec: string | null; audioCodec: string | null; mime: string; plan: string; duration: number; restarts: number };
+type PlaybackOptions = { readonly signal?: AbortSignal; readonly onError?: (error: Error) => void; readonly onInfo?: (info: MediaInfo) => void };
 
 class PlaybackRestart extends Error {
 	readonly time: number;
@@ -74,6 +76,7 @@ export async function selectMedia(
 				try {
 					stop = await attachMedia(video, source, audioTrack, {
 						signal: lifecycle.signal,
+						onInfo: (info) => options.onInfo?.({ ...info, restarts: attempts }),
 						onError: (error) => {
 							if (connecting) { pending = error; failed.abort(); }
 							else void connect(error).catch(report);
@@ -192,6 +195,7 @@ async function attachMedia(
 		active();
 		if (!Number.isFinite(duration) || duration <= 0) throw new Error(t('watch.error.noDuration'));
 		const { mime, plan } = await playbackAudio(audio, codecs[0], codecs[1], duration, active);
+		options.onInfo?.({ videoCodec: codecs[0], audioCodec: codecs[1], mime, plan: plan.kind === 'copy' ? 'copy' : `encode:${plan.config.codec}`, duration, restarts: 0 });
 		await opened;
 		active();
 		const buffers = [media.addSourceBuffer(`video/mp4; codecs="${codecs[0]}"`), media.addSourceBuffer(mime)];

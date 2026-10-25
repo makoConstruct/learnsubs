@@ -6,6 +6,7 @@
 	import type { internal } from '../../../convex/_generated/api';
 	import { adminCall, adminQuery } from '#lib/admin.svelte.ts';
 	import LibraryAdmin from '#lib/library/LibraryAdmin.svelte';
+	import ReportsAdmin from './ReportsAdmin.svelte';
 	import { usd as micros } from '#lib/money.ts';
 
 	// Only under `npm run console`: every call goes through the local POST /__admin with the deploy key (#lib/admin.svelte.ts).
@@ -19,7 +20,7 @@
 	const settings = adminQuery<FunctionReturnType<typeof internal.settings.get>>('settings.get');
 	let switchNote = $state('');
 	// Saves a switch; false when it was rejected (the note says why).
-	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean; spendCapUsd?: number | null }) => {
+	const toggle = (patch: { lockAll?: boolean; lockTranscribe?: boolean; notifyOnUse?: boolean; notifyOnReport?: boolean; spendCapUsd?: number | null }) => {
 		switchNote = '';
 		return adminCall('settings.set', patch).then(() => true, (e) => { switchNote = fail(e); return false; }).finally(settings.refresh);
 	};
@@ -123,6 +124,7 @@
 	<p class="error small" role="alert">{spend.error.message}</p>
 {:else if spend.data}
 	{@const s = spend.data}
+	<ReportsAdmin />
 	<LibraryAdmin />
 	{#if s.alert}
 		<div class="notice measure" style="border-color:var(--warn)">
@@ -152,6 +154,8 @@
 					Lock everything <span class="dim small">No new jobs start. Running ones finish.</span></label>
 				<label><input type="checkbox" checked={st.notifyOnUse} onchange={(e) => flip(e.currentTarget, { notifyOnUse: e.currentTarget.checked })} />
 					Notify when anyone starts a job</label>
+				<label><input type="checkbox" checked={st.notifyOnReport} onchange={(e) => flip(e.currentTarget, { notifyOnReport: e.currentTarget.checked })} />
+					Notify on each problem report</label>
 				<label>Spend cap $<input type="number" min="0" step="any" style="width:6em" value={st.spendCapUsd ?? ''} placeholder="none" onchange={(e) => setCap(e.currentTarget.value)} />
 					an hour <span class="dim small">Locks everything when spend over the last hour reaches it. Empty: no cap.</span></label>
 			</div>
