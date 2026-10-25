@@ -6,17 +6,6 @@ import { r2 } from './r2';
 import { identitySnapshot } from './identity';
 import { groupKey, syncGroup } from './library';
 
-export const search = query({
-	args: { q: v.string() },
-	handler: async (ctx, { q }) => {
-		if (!q.trim()) return [];
-		return ctx.db
-			.query('entries')
-			.withSearchIndex('search', (s) => s.search('search', q))
-			.take(50);
-	}
-});
-
 // The archive totals, kept in two `counters` rows by entryAdded and backfill.
 const counter = (db: DatabaseReader, name: 'entries' | 'entry_words') => db.query('counters').withIndex('by_name', (q) => q.eq('name', name)).unique();
 async function setCounter(db: DatabaseWriter, name: 'entries' | 'entry_words', value: (old: number) => number) {

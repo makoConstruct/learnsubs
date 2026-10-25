@@ -15,7 +15,7 @@ const modules = {
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 async function entry(t: TestConvex<typeof schema>, no: number, workId?: Id<'works'>, lang: 'ja' | 'fr' = 'ja') {
 	return t.run(async ctx => {
-		const id = await ctx.db.insert('entries', { no, title: `Legacy ${no}`, lang, edition: 'Blu-ray', minutes: 90, srcCues: 1, enCues: 1, words: 10, units: 1, timingsKey: 'fixture.lse', search: `Legacy ${no}`, ...(workId ? { workId } : {}) });
+		const id = await ctx.db.insert('entries', { no, title: `Legacy ${no}`, lang, edition: 'Blu-ray', minutes: 90, srcCues: 1, enCues: 1, words: 10, units: 1, timingsKey: 'fixture.lse', ...(workId ? { workId } : {}) });
 		await entryAdded(ctx.db, id);
 		return id;
 	});
@@ -56,7 +56,7 @@ describe('simple archive library', () => {
 		await t.mutation(internal.library.linkEntry, { entryId: b, workId });
 		expect((await t.query(api.library.browse, {})).items).toMatchObject([{ id: workId, entryCount: 2 }]);
 		expect(await t.query(api.library.facets, {})).toEqual({ kinds: ['movie'], languages: ['ja'], genres: [] });
-		expect(await t.run(ctx => ctx.db.get(b))).toMatchObject({ title: 'Corrected title', search: 'Corrected title Corrected title Blu-ray' });
+		expect(await t.run(ctx => ctx.db.get(b))).toMatchObject({ title: 'Corrected title' });
 		expect((await t.query(internal.library.unresolved, {})).items.map(e => e.no)).toEqual([1, 2]);
 		expect((await t.query(api.library.work, { id: workId }))?.entries).toHaveLength(2);
 		expect(await t.query(api.entries.byNo, { no: 1 })).toMatchObject({ _id: a, title: 'Corrected title', edition: 'Blu-ray' });

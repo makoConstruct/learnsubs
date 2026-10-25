@@ -25,7 +25,7 @@ const createInput = { ...jobInput, key: 'a'.repeat(64) }; // synthetic file-key 
 const entryMeta = { edition: 'Test edition', srcCues: 2, enCues: 2, words: 4, units: 2 };
 const entryInput = {
 	...entryMeta, no: 1, title: jobInput.title, lang: jobInput.lang, minutes: jobInput.minutes,
-	timingsKey: 'learnsubs/test.lse', search: 'Test film Test edition'
+	timingsKey: 'learnsubs/test.lse'
 };
 const reloadMessage = /make\.reloadAudio/;
 

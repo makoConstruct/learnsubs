@@ -66,6 +66,8 @@ async function main() {
 			await command('npx', ['convex', 'deploy', '-y', '--cmd', 'vite build', '--cmd-url-env-var-name', 'PUBLIC_CONVEX_URL']);
 			// Rebuild the library rows and totals (idempotent; it pages through the entries in the background).
 			await client.mutation(internal.entries.backfill, {});
+			// And clear out what the database kept before 2026-10-25 (cleanup.ts; also in the background).
+			await client.mutation(internal.cleanup.run, {});
 		},
 		current: async () => (await client.query(internal.upgrades.releaseStatus, {})).minimumClientVersion >= CURRENT_VERSION,
 		credentials: async selected => {

@@ -506,16 +506,6 @@ export const deleteLog = internalMutation({
 	}
 });
 
-/** Once: removes `run` and `seq` from jobs from before jobRuns, a page at a time. Then they can leave the schema. */
-export const clearRuns = internalMutation({
-	args: { cursor: v.optional(v.string()) },
-	handler: async (ctx, { cursor }) => {
-		const page = await ctx.db.query('jobs').paginate({ numItems: 100, cursor: cursor ?? null });
-		for (const job of page.page) if (job.run !== undefined || job.seq !== undefined) await ctx.db.patch(job._id, { run: undefined, seq: undefined });
-		if (!page.isDone) await ctx.scheduler.runAfter(0, internal.jobs.clearRuns, { cursor: page.continueCursor });
-	}
-});
-
 /** Signed upload URLs for the pipeline's results, asked for when it has them (they expire in 15 minutes). */
 export const outputUploadUrls = internalMutation({
 	args: { jobId: v.id('jobs'), roles: v.array(v.string()) },
@@ -548,9 +538,8 @@ async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Infer<
 	const work = job.workId ? await ctx.db.get(job.workId) : null;
 	const parent = work?.seriesId ? await ctx.db.get(work.seriesId) : null;
 	const title = work ? identityTitle(work, parent) : job.title, titleSrc = work?.titleSrc ?? e.titleSrc, year = work?.year ?? job.year;
-	const search = [work?.search, title, titleSrc, year, e.edition].filter(Boolean).join(' ');
 	const entryId = await ctx.db.insert('entries', {
-		...e, no, title, titleSrc, year, workId: job.workId, media: job.media, lang: job.lang, minutes: job.minutes, timingsKey, formatVersion, sealed: true, audioTrack: job.audioTrack, generated: job.generated, search
+		...e, no, title, titleSrc, year, workId: job.workId, media: job.media, lang: job.lang, minutes: job.minutes, timingsKey, formatVersion, sealed: true, audioTrack: job.audioTrack, generated: job.generated
 	});
 	const original = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).unique();
 	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId, ...(original && { keyId: await keyId(original.key) }) });

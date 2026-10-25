@@ -5,7 +5,7 @@ import type { Id } from './_generated/dataModel';
 import { internal } from './_generated/api';
 import { metadataValue } from './metadataModel';
 import { ids, relatedIds, normalizeEntity, parseQid, entityProps, type Entity } from '../src/lib/library/wikidata';
-import { metadataIn, trimMetadata, type WorkMetadata } from '../src/lib/library/metadata';
+import { metadataIn, type WorkMetadata } from '../src/lib/library/metadata';
 
 export const request = mutation({ args: { title: v.string(), language: v.optional(v.string()), locale: v.string() }, handler: async (ctx, a) => {
 	const title = a.title.trim().replace(/\s+/g, ' ');
@@ -138,17 +138,4 @@ export const resolve = internalAction({ args: { id: v.id('metadataLookups') }, h
 		if (error instanceof Expired) await ctx.runMutation(internal.metadata.expire, { id });
 		else await ctx.runMutation(internal.metadata.complete, { id, error: error instanceof Error ? error.message : 'Metadata lookup failed.' });
 	}
-} });
-
-/** Once, after names were first kept only in languages a viewer can have (trimMetadata): trims what was stored before,
- * a page per transaction. `npx convex run metadata:trimStored '{"table":"works"}'`, then with "metadataEntities". */
-export const trimStored = internalMutation({ args: { table: v.union(v.literal('works'), v.literal('metadataEntities')), cursor: v.optional(v.string()) }, handler: async (ctx, { table, cursor }) => {
-	const page = await ctx.db.query(table).paginate({ numItems: 50, cursor: cursor ?? null });
-	for (const row of page.page) {
-		const metadata = 'data' in row ? row.data : row.metadata;
-		if (!metadata) continue;
-		const trimmed = trimMetadata(metadata);
-		if (JSON.stringify(trimmed) !== JSON.stringify(metadata)) await ctx.db.patch(row._id, 'data' in row ? { data: trimmed } : { metadata: trimmed });
-	}
-	if (!page.isDone) await ctx.scheduler.runAfter(0, internal.metadata.trimStored, { table, cursor: page.continueCursor });
 } });

@@ -9,6 +9,7 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as cleanup from "../cleanup.js";
 import type * as compatibility from "../compatibility.js";
 import type * as compatibilityModel from "../compatibilityModel.js";
 import type * as console from "../console.js";
@@ -42,6 +43,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  cleanup: typeof cleanup;
   compatibility: typeof compatibility;
   compatibilityModel: typeof compatibilityModel;
   console: typeof console;

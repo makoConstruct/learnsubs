@@ -24,8 +24,7 @@ const SEEDS: Seed[] = [
 			units: 1145,
 			timingsKey: 'learnsubs/jn755zqfyv4c42jdb6p5w2kn9s8g0yjb.lse',
 			sealed: true,
-			generated: ['src'],
-			search: 'Tange Sazen and the Pot Worth a Million Ryo 1935 Tange.Sazen.and.the.Pot.Worth.a.Million.Ryo.1935.1080p.BluRay.x265.HEVC.FLAC-SARTRE.mkv'
+			generated: ['src']
 		}
 	}
 ];

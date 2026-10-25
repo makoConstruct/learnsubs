@@ -59,8 +59,6 @@ export default defineSchema({
 	works: defineTable(workFields)
 		.index('by_wikidata', ['wikidataId'])
 		.index('by_series', ['seriesId']),
-	// Retired provider cache: nothing reads or writes it; kept so existing documents still validate.
-	metadataCache: defineTable({ path: v.string(), data: v.any(), expiresAt: v.number() }),
 	// The library listing, kept in step with entries and works by syncGroup (library.ts): one row per film, series or
 	// other video with learnsubs (`key` its work), or per unidentified entry (`key` the entry). `search` is folded
 	// (searchableTitle); `sort` is the folded title and key, unique, so pages continue after it.
@@ -75,8 +73,7 @@ export default defineSchema({
 	metadataEntities: defineTable({ qid: v.string(), data: metadataValue }).index('by_qid', ['qid']),
 	// One cached Wikidata request (metadataBroker.ts). Kept small: queue and status checks read whole rows, so the
 	// response lives in metadataPayloads (`payloadId`, set once done) and is read only by the lookup that needs it.
-	// `data` is where responses were kept before 2026-10-24: never written or read now. Drop it once the hourly sweep
-	// has deleted those rows (all expire within 8 days); until then it lets the schema validate them.
+	// `data` is where responses were kept before 2026-10-24: never written or read now. Drop it once cleanup.ts has run.
 	metadataRequests: defineTable({ key: v.string(), params: v.record(v.string(), v.string()), ttl: v.number(),
 		status: v.union(v.literal('pending'), v.literal('running'), v.literal('done'), v.literal('failed')),
 		attempts: v.number(), expiresAt: v.number(), payloadId: v.optional(v.id('metadataPayloads')), error: v.optional(v.string()),
@@ -111,11 +108,10 @@ export default defineSchema({
 		sealed: v.optional(v.boolean()),
 		audioTrack: v.optional(v.number()), // selected track number in the original video
 		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))), // tracks whose text we generated
-		search: v.string() // title, titleSrc, year, edition and aliases, for the search index
+		search: v.optional(v.string()) // never written now (it fed an unused search index): drop once cleanup.ts has run
 	})
 		.index('by_no', ['no'])
-		.index('by_work', ['workId'])
-		.searchIndex('search', { searchField: 'search', filterFields: ['lang'] }),
+		.index('by_work', ['workId']),
 
 	entryRevisions: defineTable({ entryId: v.id('entries'), version: v.number(), timingsKey: v.string(), sealed: v.boolean(), sha256: v.optional(v.string()) }).index('by_entry_version', ['entryId', 'version']),
 	upgradeAttempts: defineTable({ entryId: v.id('entries'), version: v.number(), sourceKey: v.string(), sourceVersion: v.number(), outputKey: v.string() }).index('by_output', ['outputKey']).index('by_entry_version', ['entryId', 'version']),
@@ -174,7 +170,7 @@ export default defineSchema({
 		finishedAt: v.optional(v.number()),
 		// Whether the pipeline acknowledged the job: 'uncertain' when its answer was an error or never came (it may run anyway).
 		dispatch: v.optional(v.union(v.literal('sent'), v.literal('uncertain'))),
-		// Where jobs kept jobRuns' run and seq before 2026-10-25: never written now. Drop once jobs:clearRuns has run.
+		// Where jobs kept jobRuns' run and seq before 2026-10-25: never written now. Drop once cleanup.ts has run.
 		run: v.optional(v.string()),
 		seq: v.optional(v.number()),
 		// Code points of the subtitles the browser uploaded, per side: the pipeline fails the job if its count runs over.
@@ -190,7 +186,6 @@ export default defineSchema({
 		cost: v.optional(v.number()),
 		charged: v.optional(v.number())
 	})
-		.index('by_fp', ['fp'])
 		.index('by_status', ['status'])
 		.index('by_entry', ['entryId'])
 		.index('by_base', ['baseEntry'])

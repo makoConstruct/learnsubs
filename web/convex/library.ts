@@ -38,7 +38,7 @@ export async function groupKey(db: DatabaseReader, entry: Doc<'entries'>): Promi
 /** The identity an entry keeps a copy of, from its work as it is now. */
 async function entryFields(db: DatabaseReader, entry: Doc<'entries'>, work: Doc<'works'>, parent: Doc<'works'> | null) {
 	const title = identityTitle(work, parent), year = work.year ?? entry.year;
-	return { title, year, media: await identitySnapshot(db, work._id), search: [work.search, title, entry.titleSrc, year, entry.edition].filter(Boolean).join(' ') };
+	return { title, year, media: await identitySnapshot(db, work._id) };
 }
 
 async function buildRow(db: DatabaseWriter, key: string): Promise<{ row: Row; genres: Genre[] } | null> {
@@ -50,7 +50,7 @@ async function buildRow(db: DatabaseWriter, key: string): Promise<{ row: Row; ge
 		const entries: Doc<'entries'>[] = [], texts: (string | undefined)[] = [root.title, root.search, ...titleSearchTexts(root.metadata)];
 		for (const work of [root, ...episodes]) for (const entry of await db.query('entries').withIndex('by_work', (q) => q.eq('workId', work._id)).take(WORK_ENTRIES)) {
 			const fields = await entryFields(db, entry, work, work === root ? null : root);
-			if (stable(fields) !== stable({ title: entry.title, year: entry.year, media: entry.media, search: entry.search })) await db.patch(entry._id, fields);
+			if (stable(fields) !== stable({ title: entry.title, year: entry.year, media: entry.media })) await db.patch(entry._id, fields);
 			entries.push(entry); texts.push(work.title, fields.title, entry.titleSrc);
 		}
 		if (!entries.length) return null;

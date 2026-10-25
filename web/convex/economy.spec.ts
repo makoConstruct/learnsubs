@@ -170,7 +170,7 @@ describe('admission', () => {
 		it('applies to an added translation the same way', async () => {
 			const t = convexTest(schema, modules), { id, ana } = await paid(t);
 			const entryId = await t.run((ctx) => ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, timingsKey: 'learnsubs/x.lse',
-				formatVersion: 3, sealed: true, search: 'Film' }));
+				formatVersion: 3, sealed: true }));
 			const add = { entryId, fp: 'fingerprint', size: 100, key, target: 'en' };
 			const addHigh = range(jobQ({ lang: 'ja', minutes: 90, hasSrcSubs: false, hasTrSubs: false, addition: true }, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR, 0.5).high;
 			await expect(ana.mutation(api.jobs.addTranslation, { ...add, upTo: 0 })).rejects.toMatchObject({ data: { code: 'make.costChanged' } });
@@ -200,7 +200,7 @@ describe('admission', () => {
 		const t = convexTest(schema, modules);
 		const s = await settings(t, { freeAnon: 0 });
 		const entryId = await t.run((ctx) => ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, timingsKey: 'learnsubs/x.lse',
-			formatVersion: 3, sealed: true, search: 'Film' }));
+			formatVersion: 3, sealed: true }));
 		const add = { entryId, fp: 'fingerprint', size: 100, key, target: 'en' };
 		await expect(t.mutation(api.jobs.addTranslation, add)).rejects.toMatchObject({ data: { code: 'make.signIn' } });
 		await t.run((ctx) => ctx.db.patch(s, { freeAnon: 1 }));
@@ -317,7 +317,7 @@ describe('the fit', () => {
 	it('calibrationRows lists done jobs newest first with summed costs and their entry\'s counts, a page at a time', async () => {
 		const t = convexTest(schema, modules);
 		const make = (i: number, status: 'done' | 'running' = 'done') => t.run(async (ctx) => {
-			const entryId = await ctx.db.insert('entries', { no: i, title: `E${i}`, lang: 'ja', edition: 'e', minutes: 10, srcCues: 100 + i, enCues: 1, words: 1000 + i, units: 1, timingsKey: `k${i}`, search: `E${i}` });
+			const entryId = await ctx.db.insert('entries', { no: i, title: `E${i}`, lang: 'ja', edition: 'e', minutes: 10, srcCues: 100 + i, enCues: 1, words: 1000 + i, units: 1, timingsKey: `k${i}` });
 			const jobId = await ctx.db.insert('jobs', { fp: `c${i}`, size: 1, fileName: 'f.mkv', lang: 'ja', title: `Film ${i}`, minutes: 10 + i, status, stages: [], inputs: [], entryId, generated: ['src'] });
 			for (const [kind, usd] of [['transcribe', 0.01], ['transcribe', 0.0025], ['align', 0.5]] as const) await ctx.db.insert('spend', { jobId, kind, usd, generated: false });
 			return jobId;

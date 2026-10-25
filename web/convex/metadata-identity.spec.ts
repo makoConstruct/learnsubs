@@ -46,7 +46,7 @@ it('enriches reviewed records without changing IDs, exposes aliases/genres and r
 	const { workId } = await t.mutation(internal.identity.confirm, { title: 'Old title', kind: 'movie' });
 	const entryId = await t.run(async ctx => {
 		await ctx.db.insert('metadataEntities', { qid: 'Q1', data: { ...manualMetadata('Native title'), kind: 'movie', qid: 'Q1', aliases: [{ language: 'fr', text: 'Autre titre' }], genres: [{ id: 'Q130232', labels: [{ language: 'en', text: 'Drama' }] }] } });
-		return add(ctx.db, { no: 1, workId, title: 'Old title', lang: 'ja', edition: 'edition', minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture', search: 'Old title' });
+		return add(ctx.db, { no: 1, workId, title: 'Old title', lang: 'ja', edition: 'edition', minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture' });
 	});
 	await t.mutation(internal.library.applyIdentity, { entryId, draft, enrich: true });
 	expect((await t.run(ctx => ctx.db.get(entryId)))?.workId).toBe(workId);
@@ -65,7 +65,7 @@ it('uses the enriched series title for every existing episode and newly created 
 	const second = await t.mutation(internal.identity.confirm, { title: 'Legacy title', kind: 'series', seasonNumber: 1, episodeNumber: 2, existingId: rootId });
 	const entryId = await t.run(async ctx => {
 		await ctx.db.insert('metadataEntities', { qid: 'Q1', data: { ...manualMetadata('原題'), kind: 'series', qid: 'Q1' } });
-		const fields = { title: 'Legacy title', lang: 'ja' as const, edition: 'edition', minutes: 24, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture', search: 'Legacy title' };
+		const fields = { title: 'Legacy title', lang: 'ja' as const, edition: 'edition', minutes: 24, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture' };
 		await add(ctx.db, { ...fields, no: 2, workId: second.workId });
 		return add(ctx.db, { ...fields, no: 1, workId: first.workId });
 	});
@@ -74,7 +74,6 @@ it('uses the enriched series title for every existing episode and newly created 
 	// Every entry of the series keeps its copy of the new identity, the other episode's too.
 	const copies = await t.run(ctx => ctx.db.query('entries').collect());
 	expect(copies.map(e => [e.no, e.title, e.media?.titles[0].text])).toEqual([[2, '原題 · S01E02', '原題'], [1, '原題 · S01E01', '原題']]);
-	expect(copies.every(e => e.search.includes(e.title))).toBe(true);
 	expect((await t.query(api.library.browse, { q: '原題' })).items).toMatchObject([{ id: rootId, title: '原題', entryCount: 2 }]);
 	expect((await t.query(api.library.work, { id: second.workId }))?.title).toBe('原題 · S01E02');
 	expect((await t.query(api.library.work, { id: rootId }))?.seasons[0].episodes.map(e => e.title)).toEqual(['原題 · S01E01', '原題 · S01E02']);
@@ -93,7 +92,7 @@ it('finds provider romanizations without accents in browse and creation suggesti
  await t.run(ctx => ctx.db.insert('metadataEntities', { qid: 'Q1', data: { ...manualMetadata('卧虎藏龙'), kind: 'movie', qid: 'Q1', titles: [{ language: 'zh', text: '卧虎藏龙', native: true, romanizations: [reading] }] } }));
  const id = await t.mutation(api.jobs.create, { ...job, identity: draft });
  const record = (await t.run(ctx => ctx.db.get(id)))!;
- await t.run(ctx => add(ctx.db, { no: 1, workId: record.workId, title: record.title, lang: 'ja', edition: 'edition', minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture', search: record.title }));
+ await t.run(ctx => add(ctx.db, { no: 1, workId: record.workId, title: record.title, lang: 'ja', edition: 'edition', minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture' }));
  expect((await t.query(api.identity.suggest, { title: 'wohu canglong', kind: 'movie' })).map(w => w.id)).toEqual([record.workId]);
  expect((await t.query(api.library.browse, { q: 'wohu canglong' })).items.map(w => w.id)).toEqual([record.workId]);
  expect(record.media?.titles[0].romanizations).toEqual([reading]);
@@ -104,10 +103,10 @@ it('allows only an authenticated selection of an existing provider alias and pre
  await t.run(ctx => ctx.db.insert('metadataEntities', { qid: 'Q1', data: metadata }));
  const jobId = await t.mutation(api.jobs.create, { ...job, identity: draft });
  const workId = (await t.run(ctx => ctx.db.get(jobId)))!.workId!;
- const entryId = await t.run(ctx => add(ctx.db, { no: 1, workId, title: metadata.titles[0].text, lang: 'ja', edition: 'edition', minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture', search: metadata.titles[0].text }));
+ const entryId = await t.run(ctx => add(ctx.db, { no: 1, workId, title: metadata.titles[0].text, lang: 'ja', edition: 'edition', minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture' }));
  const selection = { entryId, language: 'ja', title: metadata.titles[0].text, alias: { language: 'en', text: 'Tenmaku no Jaadugar' } };
  await expect(t.mutation(internal.library.setRomanization, { ...selection, alias: { language: 'en', text: 'Made up reading' } })).rejects.toThrow();
- const other = await t.run(ctx => add(ctx.db, { no: 2, workId, title: metadata.titles[0].text, lang: 'ja', edition: 'other edition', minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture', search: metadata.titles[0].text }));
+ const other = await t.run(ctx => add(ctx.db, { no: 2, workId, title: metadata.titles[0].text, lang: 'ja', edition: 'other edition', minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture' }));
  await t.mutation(internal.library.setRomanization, selection);
  const reading = { text: 'Tenmaku no Jaadugar', language: 'ja', source: 'wikidata', aliasLanguage: 'en' };
  expect((await t.query(api.library.work, { id: workId }))?.metadata?.titles[0].romanizations).toEqual([reading]);
