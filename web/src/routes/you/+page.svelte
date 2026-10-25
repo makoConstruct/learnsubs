@@ -18,14 +18,22 @@
 	// A token whose account is gone (me is null) is as good as signed out: offer the sign-in form again.
 	const signedIn = $derived(account.signedIn && me.data !== null);
 	let email = $state(''), entering = $state(false), enterError = $state('');
-	let linkNote = $state('');
+	let linkNote = $state(''), wait = $state<string | null>(null);
 	async function emailLink() {
 		entering = true; enterError = ''; linkNote = '';
 		const sent = await account.emailLink(email, i18n.locale);
-		if (sent === 'sent') linkNote = t('site.you.linkSent', { email });
-		else enterError = t(sent === 'limited' ? 'site.you.linkLimited' : 'site.you.linkFailed');
+		if (sent.status === 'sent') { linkNote = t('site.you.linkSent', { email }); wait = sent.wait; }
+		else enterError = t(sent.status === 'limited' ? 'site.you.linkLimited' : 'site.you.linkFailed');
 		entering = false;
 	}
+	// Opened in another browser (or tab), the link signs this one in too: it leaves a code for our secret.
+	const handedOver = useQuery(api.signins.waiting, () => (wait && !account.signedIn ? { wait } : 'skip'));
+	$effect(() => {
+		const code = handedOver.data;
+		if (!code || !wait) return;
+		wait = null;
+		void account.finishLink(code);
+	});
 	// Back from a sign-in link: its code signs in once.
 	onMount(async () => {
 		const url = new URL(location.href), code = url.searchParams.get('code');

@@ -48,12 +48,14 @@ export function accountAuth(url: string) {
 export const account = {
 	get signedIn() { return state.token !== null; },
 	/** Emails a sign-in link, through the site's Worker (src/worker.ts): 'sent', 'limited' (this IP asked too many
-	 * today) or 'failed'. */
-	async emailLink(email: string, locale: string): Promise<'sent' | 'limited' | 'failed'> {
+	 * today) or 'failed'. When sent, `wait` is this browser's secret for convex/signins.ts's `waiting`, which gives it a
+	 * code of its own once the link is opened anywhere. */
+	async emailLink(email: string, locale: string): Promise<{ status: 'sent' | 'limited' | 'failed'; wait: string }> {
+		const wait = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
 		try {
-			const res = await fetch('/api/email-link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, locale }) });
-			return res.status === 204 ? 'sent' : res.status === 429 ? 'limited' : 'failed';
-		} catch { return 'failed'; }
+			const res = await fetch('/api/email-link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, locale, wait }) });
+			return { status: res.status === 204 ? 'sent' : res.status === 429 ? 'limited' : 'failed', wait };
+		} catch { return { status: 'failed', wait }; }
 	},
 	/** Signs in with the code a link brought back (?code=); false if it has expired or was used. */
 	async finishLink(code: string) {

@@ -34,8 +34,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-const ask = (t: TestConvex<typeof schema>, email: string, ip = '203.0.113.7', secret = SECRET) => t.fetch('/auth/email-link', {
-	method: 'POST', headers: { authorization: `Bearer ${secret}` }, body: JSON.stringify({ email, ip, locale: 'en' })
+const ask = (t: TestConvex<typeof schema>, email: string, ip = '203.0.113.7', secret = SECRET, wait?: string) => t.fetch('/auth/email-link', {
+	method: 'POST', headers: { authorization: `Bearer ${secret}` }, body: JSON.stringify({ email, ip, locale: 'en', wait })
 }).then((r) => r.status);
 const codeOf = (text: string) => new URL(/https:\/\/\S+/.exec(text)![0]).searchParams.get('code')!;
 
@@ -99,6 +99,28 @@ describe('sign-in links', () => {
 		const [users, sessions] = await t.run(async (ctx) => [await ctx.db.query('users').collect(), await ctx.db.query('authSessions').collect()] as const);
 		expect(users.map((u) => u._id)).toEqual([userId]);
 		expect(sessions.map((s) => s.userId)).toEqual([userId, userId]);
+	});
+
+	it('signs in the browser that asked too, once, wherever the link is opened', async () => {
+		vi.useFakeTimers();
+		const t = convexTest(schema, modules), wait = 'a'.repeat(64);
+		expect(await ask(t, 'w@example.com', undefined, undefined, wait)).toBe(204);
+		expect(await t.query(api.signins.waiting, { wait })).toBeNull();
+		const opened = await t.action(api.auth.signIn, { provider: 'email', params: { code: codeOf(sent[0].text) } });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		const code = await t.query(api.signins.waiting, { wait });
+		expect(code).toEqual(expect.any(String));
+		expect(await t.query(api.signins.waiting, { wait: 'b'.repeat(64) })).toBeNull();
+		const asker = await t.action(api.auth.signIn, { provider: 'email', params: { code: code! } });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(asker.tokens?.token).toBeTruthy();
+		expect(asker.tokens?.refreshToken).not.toBe(opened.tokens?.refreshToken);
+		expect(sent).toHaveLength(1);
+		const [users, sessions, rows] = await t.run(async (ctx) =>
+			[await ctx.db.query('users').collect(), await ctx.db.query('authSessions').collect(), await ctx.db.query('emailSignins').collect()] as const);
+		expect(users).toHaveLength(1);
+		expect(sessions.map((s) => s.userId)).toEqual([users[0]._id, users[0]._id]);
+		expect(rows.filter((r) => r.handoverOf)).toHaveLength(1);
 	});
 
 	it('writes the email in the asked language where it is translated', () => {

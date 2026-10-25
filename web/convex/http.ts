@@ -10,19 +10,21 @@ auth.addHttpRoutes(http);
 const fromPipeline = (req: Request) =>
 	!!process.env.PIPELINE_SECRET && sameSecret(req.headers.get('authorization') ?? '', `Bearer ${process.env.PIPELINE_SECRET}`);
 
-// A sign-in link for {email, ip, locale}, from the site's Worker (src/worker.ts), which knows the caller's IP; authorized by
-// EMAIL_LINK_SECRET. 204 when the link is on its way, 429 when that IP has asked too many today (signins.ts).
+// A sign-in link for {email, ip, locale, wait?}, from the site's Worker (src/worker.ts), which knows the caller's IP;
+// authorized by EMAIL_LINK_SECRET. `wait` is the asking browser's secret (signins.ts). 204 when the link is on its way,
+// 429 when that IP has asked too many today.
 http.route({
 	path: '/auth/email-link',
 	method: 'POST',
 	handler: httpAction(async (ctx, req) => {
 		const secret = process.env.EMAIL_LINK_SECRET;
 		if (!secret || !sameSecret(req.headers.get('authorization') ?? '', `Bearer ${secret}`)) return new Response('unauthorized', { status: 401 });
-		const { email: given, ip, locale } = await req.json().catch(() => ({}));
+		const { email: given, ip, locale, wait } = await req.json().catch(() => ({}));
 		const email = normal(given);
-		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || typeof ip !== 'string' || !ip || typeof locale !== 'string')
+		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || typeof ip !== 'string' || !ip || typeof locale !== 'string'
+			|| (wait !== undefined && !(typeof wait === 'string' && /^[0-9a-f]{64}$/.test(wait))))
 			return new Response('bad request', { status: 400 });
-		if (!(await ctx.runMutation(internal.signins.ask, { email, ip, locale }))) return new Response('too many', { status: 429 });
+		if (!(await ctx.runMutation(internal.signins.ask, { email, ip, locale, wait }))) return new Response('too many', { status: 429 });
 		await ctx.runAction(api.auth.signIn, { provider: 'email', params: { email, redirectTo: '/you' } });
 		return new Response(null, { status: 204 });
 	})
