@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api';
 	import { LANGUAGES, SPOKEN, displayLocaleNow, languageList, languageName } from '#lib/languages.ts';
@@ -14,13 +17,25 @@
 	const history = useQuery(api.economy.history, () => (account.signedIn ? {} : 'skip'));
 	// A token whose account is gone (me is null) is as good as signed out: offer the sign-in form again.
 	const signedIn = $derived(account.signedIn && me.data !== null);
-	let email = $state(''), password = $state(''), entering = $state(false), enterError = $state('');
-	async function enter(how: 'signIn' | 'signUp') {
-		entering = true; enterError = '';
-		try { await account[how](email, password); password = ''; }
-		catch { enterError = t(how === 'signIn' ? 'site.you.signInFailed' : 'site.you.signUpFailed'); }
-		finally { entering = false; }
+	let email = $state(''), entering = $state(false), enterError = $state('');
+	let linkNote = $state('');
+	async function emailLink() {
+		entering = true; enterError = ''; linkNote = '';
+		const sent = await account.emailLink(email, i18n.locale);
+		if (sent === 'sent') linkNote = t('site.you.linkSent', { email });
+		else enterError = t(sent === 'limited' ? 'site.you.linkLimited' : 'site.you.linkFailed');
+		entering = false;
 	}
+	// Back from a sign-in link: its code signs in once.
+	onMount(async () => {
+		const url = new URL(location.href), code = url.searchParams.get('code');
+		if (!code) return;
+		url.searchParams.delete('code');
+		replaceState(url, page.state);
+		entering = true;
+		if (!(await account.finishLink(code))) enterError = t('site.you.linkExpired');
+		entering = false;
+	});
 	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	const fromBrowser = browserLanguages();
 	const options = LANGUAGES.map((code) => ({ code, ...languageNames(code) })).sort((a, b) => a.english.localeCompare(b.english, 'en'));
@@ -71,14 +86,11 @@
 			</table></div>
 		{/if}
 	{:else}
-		<form class="enter" onsubmit={(e) => { e.preventDefault(); enter('signIn'); }}>
+		<form class="enter" onsubmit={(e) => { e.preventDefault(); emailLink(); }}>
 			<input type="email" autocomplete="email" placeholder={t('site.you.email')} aria-label={t('site.you.email')} required bind:value={email} />
-			<input type="password" autocomplete="current-password" placeholder={t('site.you.password')} aria-label={t('site.you.password')} required minlength="8" bind:value={password} />
-			<div class="row">
-				<button class="btn small" disabled={entering}>{t('site.you.signIn')}</button>
-				<button type="button" class="btn small alt" disabled={entering || !email || password.length < 8} onclick={() => enter('signUp')}>{t('site.you.signUp')}</button>
-			</div>
+			<div class="row"><button class="btn small" disabled={entering}>{t('site.you.emailLink')}</button></div>
 		</form>
+		{#if linkNote}<p class="small" role="status">{linkNote}</p>{/if}
 		{#if enterError}<p class="error small" role="alert">{enterError}</p>{/if}
 	{/if}
 </section>

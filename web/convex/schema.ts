@@ -55,6 +55,10 @@ export default defineSchema({
 	// Every movement of value to or from a user. `key` says what caused it, so posting the same thing twice is a no-op.
 	ledger: defineTable({ userId: v.id('users'), delta: v.number(), kind: v.union(v.literal('grant'), v.literal('job')), key: v.string(), jobId: v.optional(v.id('jobs')) })
 		.index('by_key', ['key']).index('by_user', ['userId']),
+	// Sign-in links asked for in the last day (signins.ts): the permit sendLink takes, and the IP (or IPv6 /64) it counts
+	// against when the address isn't known to be a person's.
+	emailSignins: defineTable({ email: v.string(), ip: v.optional(v.string()), locale: v.string(), taken: v.optional(v.boolean()) })
+		.index('by_ip', ['ip']).index('by_email', ['email']),
 
 	works: defineTable(workFields)
 		.index('by_wikidata', ['wikidataId'])

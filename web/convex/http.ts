@@ -1,14 +1,32 @@
 import { httpRouter } from 'convex/server';
 import { httpAction } from './_generated/server';
-import { internal } from './_generated/api';
+import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { sameSecret } from './settings';
-import { auth } from './auth';
+import { auth, normal } from './auth';
 
 const http = httpRouter();
 auth.addHttpRoutes(http);
 const fromPipeline = (req: Request) =>
 	!!process.env.PIPELINE_SECRET && sameSecret(req.headers.get('authorization') ?? '', `Bearer ${process.env.PIPELINE_SECRET}`);
+
+// A sign-in link for {email, ip, locale}, from the site's Worker (src/worker.ts), which knows the caller's IP; authorized by
+// EMAIL_LINK_SECRET. 204 when the link is on its way, 429 when that IP has asked too many today (signins.ts).
+http.route({
+	path: '/auth/email-link',
+	method: 'POST',
+	handler: httpAction(async (ctx, req) => {
+		const secret = process.env.EMAIL_LINK_SECRET;
+		if (!secret || !sameSecret(req.headers.get('authorization') ?? '', `Bearer ${secret}`)) return new Response('unauthorized', { status: 401 });
+		const { email: given, ip, locale } = await req.json().catch(() => ({}));
+		const email = normal(given);
+		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || typeof ip !== 'string' || !ip || typeof locale !== 'string')
+			return new Response('bad request', { status: 400 });
+		if (!(await ctx.runMutation(internal.signins.ask, { email, ip, locale }))) return new Response('too many', { status: 429 });
+		await ctx.runAction(api.auth.signIn, { provider: 'email', params: { email, redirectTo: '/you' } });
+		return new Response(null, { status: 204 });
+	})
+});
 
 // Progress from the pipeline: {job_id, run, seq, events: [...]} (see jobs.event), authorized by PIPELINE_SECRET. `run`
 // is random per worker invocation and `seq` counts its batches from 1, so a retried batch applies once. Bodies without

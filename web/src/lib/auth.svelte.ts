@@ -1,7 +1,7 @@
 import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../../convex/_generated/api';
 
-// Accounts (convex/auth.ts, Convex Auth with email and password). Its React client does the same: tokens live in
+// Accounts (convex/auth.ts, Convex Auth with a link sent by email). Its React client does the same: tokens live in
 // localStorage, and sign-in and refreshes go over HTTP so they never wait on the authenticated socket.
 const TOKEN = 'auth-token', REFRESH = 'auth-refresh';
 type Tokens = { token: string; refreshToken: string } | null;
@@ -45,15 +45,24 @@ export function accountAuth(url: string) {
 	return () => ({ isLoading: false, isAuthenticated: state.token !== null, fetchAccessToken });
 }
 
-async function enter(flow: 'signIn' | 'signUp', email: string, password: string) {
-	const { tokens } = await httpClient().action(api.auth.signIn, { provider: 'password', params: { email, password, flow } });
-	keep(tokens ?? null);
-}
-
 export const account = {
 	get signedIn() { return state.token !== null; },
-	signIn: (email: string, password: string) => enter('signIn', email, password),
-	signUp: (email: string, password: string) => enter('signUp', email, password),
+	/** Emails a sign-in link, through the site's Worker (src/worker.ts): 'sent', 'limited' (this IP asked too many
+	 * today) or 'failed'. */
+	async emailLink(email: string, locale: string): Promise<'sent' | 'limited' | 'failed'> {
+		try {
+			const res = await fetch('/api/email-link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, locale }) });
+			return res.status === 204 ? 'sent' : res.status === 429 ? 'limited' : 'failed';
+		} catch { return 'failed'; }
+	},
+	/** Signs in with the code a link brought back (?code=); false if it has expired or was used. */
+	async finishLink(code: string) {
+		try {
+			const { tokens } = await httpClient().action(api.auth.signIn, { provider: 'email', params: { code } });
+			keep(tokens ?? null);
+			return !!tokens;
+		} catch { return false; }
+	},
 	async signOut() {
 		const client = httpClient();
 		if (state.token) client.setAuth(state.token);

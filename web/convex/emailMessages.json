@@ -1,0 +1,470 @@
+{
+	"en": {
+		"email.signIn.subject": "Sign in to The Learnsubs Archive",
+		"email.signIn.intro": "Follow this link to sign in to The Learnsubs Archive.",
+		"email.signIn.button": "Sign in",
+		"email.signIn.note": "If you didn’t ask for this email, then don’t click the link."
+	},
+	"af": {
+		"email.signIn.subject": "Meld aan by The Learnsubs Archive",
+		"email.signIn.intro": "Volg hierdie skakel om by The Learnsubs Archive aan te meld.",
+		"email.signIn.button": "Meld aan",
+		"email.signIn.note": "As jy nie hierdie e-pos aangevra het nie, moenie op die skakel klik nie."
+	},
+	"am": {
+		"email.signIn.subject": "ወደ The Learnsubs Archive ይግቡ",
+		"email.signIn.intro": "ወደ The Learnsubs Archive ለመግባት ይህን ሊንክ ይከተሉ።",
+		"email.signIn.button": "ይግቡ",
+		"email.signIn.note": "ይህን ኢሜይል እርስዎ ካልጠየቁት ሊንኩን አይጫኑ።"
+	},
+	"ar": {
+		"email.signIn.subject": "تسجيل الدخول إلى The Learnsubs Archive",
+		"email.signIn.intro": "اتبع هذا الرابط لتسجيل الدخول إلى The Learnsubs Archive.",
+		"email.signIn.button": "تسجيل الدخول",
+		"email.signIn.note": "إذا لم تطلب هذه الرسالة، فلا تنقر على الرابط."
+	},
+	"az": {
+		"email.signIn.subject": "The Learnsubs Archive saytına daxil olun",
+		"email.signIn.intro": "The Learnsubs Archive saytına daxil olmaq üçün bu linkə keçin.",
+		"email.signIn.button": "Daxil ol",
+		"email.signIn.note": "Bu e-poçtu siz istəməmisinizsə, linkə klikləməyin."
+	},
+	"be": {
+		"email.signIn.subject": "Уваход у The Learnsubs Archive",
+		"email.signIn.intro": "Перайдзіце па гэтай спасылцы, каб увайсці ў The Learnsubs Archive.",
+		"email.signIn.button": "Увайсці",
+		"email.signIn.note": "Калі вы не запытвалі гэты ліст, не націскайце на спасылку."
+	},
+	"bg": {
+		"email.signIn.subject": "Вход в The Learnsubs Archive",
+		"email.signIn.intro": "Последвайте тази връзка, за да влезете в The Learnsubs Archive.",
+		"email.signIn.button": "Вход",
+		"email.signIn.note": "Ако не сте поискали този имейл, не кликвайте върху връзката."
+	},
+	"bn": {
+		"email.signIn.subject": "The Learnsubs Archive-এ সাইন ইন করুন",
+		"email.signIn.intro": "The Learnsubs Archive-এ সাইন ইন করতে এই লিঙ্কটি অনুসরণ করুন।",
+		"email.signIn.button": "সাইন ইন করুন",
+		"email.signIn.note": "আপনি এই ইমেলটি না চেয়ে থাকলে লিঙ্কটিতে ক্লিক করবেন না।"
+	},
+	"bs": {
+		"email.signIn.subject": "Prijava na The Learnsubs Archive",
+		"email.signIn.intro": "Otvorite ovaj link kako biste se prijavili na The Learnsubs Archive.",
+		"email.signIn.button": "Prijavi se",
+		"email.signIn.note": "Ako niste tražili ovaj e-mail, nemojte kliknuti na link."
+	},
+	"ca": {
+		"email.signIn.subject": "Inici de sessió a The Learnsubs Archive",
+		"email.signIn.intro": "Seguiu aquest enllaç per iniciar la sessió a The Learnsubs Archive.",
+		"email.signIn.button": "Inicia la sessió",
+		"email.signIn.note": "Si no heu demanat aquest correu, no feu clic a l'enllaç."
+	},
+	"cs": {
+		"email.signIn.subject": "Přihlášení do The Learnsubs Archive",
+		"email.signIn.intro": "Přihlaste se do The Learnsubs Archive pomocí tohoto odkazu.",
+		"email.signIn.button": "Přihlásit se",
+		"email.signIn.note": "Pokud jste o tento e-mail nežádali, na odkaz neklikejte."
+	},
+	"cy": {
+		"email.signIn.subject": "Mewngofnodi i The Learnsubs Archive",
+		"email.signIn.intro": "Dilynwch y ddolen hon i fewngofnodi i The Learnsubs Archive.",
+		"email.signIn.button": "Mewngofnodi",
+		"email.signIn.note": "Os na wnaethoch ofyn am yr e-bost hwn, peidiwch â chlicio ar y ddolen."
+	},
+	"da": {
+		"email.signIn.subject": "Log ind på The Learnsubs Archive",
+		"email.signIn.intro": "Følg dette link for at logge ind på The Learnsubs Archive.",
+		"email.signIn.button": "Log ind",
+		"email.signIn.note": "Hvis du ikke har bedt om denne e-mail, så klik ikke på linket."
+	},
+	"de": {
+		"email.signIn.subject": "Anmelden bei The Learnsubs Archive",
+		"email.signIn.intro": "Folge diesem Link, um dich bei The Learnsubs Archive anzumelden.",
+		"email.signIn.button": "Anmelden",
+		"email.signIn.note": "Wenn du diese E-Mail nicht angefordert hast, klicke nicht auf den Link."
+	},
+	"el": {
+		"email.signIn.subject": "Σύνδεση στο Learnsubs Archive",
+		"email.signIn.intro": "Ακολουθήστε αυτόν τον σύνδεσμο για να συνδεθείτε στο Learnsubs Archive.",
+		"email.signIn.button": "Σύνδεση",
+		"email.signIn.note": "Αν δεν ζητήσατε αυτό το email, μην κάνετε κλικ στον σύνδεσμο."
+	},
+	"eo": {
+		"email.signIn.subject": "Ensalutu al la Learnsubs Archive",
+		"email.signIn.intro": "Sekvu ĉi tiun ligilon por ensaluti al la Learnsubs Archive.",
+		"email.signIn.button": "Ensaluti",
+		"email.signIn.note": "Se vi ne petis ĉi tiun retmesaĝon, ne alklaku la ligilon."
+	},
+	"es": {
+		"email.signIn.subject": "Inicia sesión en Learnsubs Archive",
+		"email.signIn.intro": "Sigue este enlace para iniciar sesión en Learnsubs Archive.",
+		"email.signIn.button": "Iniciar sesión",
+		"email.signIn.note": "Si no pediste este correo, no hagas clic en el enlace."
+	},
+	"et": {
+		"email.signIn.subject": "Logi sisse saidile Learnsubs Archive",
+		"email.signIn.intro": "Ava see link, et saidile Learnsubs Archive sisse logida.",
+		"email.signIn.button": "Logi sisse",
+		"email.signIn.note": "Kui sa seda kirja ei küsinud, ära lingile klõpsa."
+	},
+	"eu": {
+		"email.signIn.subject": "Hasi saioa Learnsubs Archive-n",
+		"email.signIn.intro": "Jarraitu esteka honi Learnsubs Archive-n saioa hasteko.",
+		"email.signIn.button": "Hasi saioa",
+		"email.signIn.note": "Mezu hau zuk eskatu ez baduzu, ez egin klik estekan."
+	},
+	"fa": {
+		"email.signIn.subject": "ورود به Learnsubs Archive",
+		"email.signIn.intro": "برای ورود به Learnsubs Archive این لینک را باز کنید.",
+		"email.signIn.button": "ورود",
+		"email.signIn.note": "اگر این ایمیل را درخواست نکرده‌اید، روی لینک کلیک نکنید."
+	},
+	"fi": {
+		"email.signIn.subject": "Kirjaudu sisään Learnsubs Archive -sivustolle",
+		"email.signIn.intro": "Avaa tämä linkki kirjautuaksesi sisään Learnsubs Archive -sivustolle.",
+		"email.signIn.button": "Kirjaudu sisään",
+		"email.signIn.note": "Jos et pyytänyt tätä viestiä, älä napsauta linkkiä."
+	},
+	"fil": {
+		"email.signIn.subject": "Mag-sign in sa Learnsubs Archive",
+		"email.signIn.intro": "Buksan ang link na ito para mag-sign in sa Learnsubs Archive.",
+		"email.signIn.button": "Mag-sign in",
+		"email.signIn.note": "Kung hindi mo hiningi ang email na ito, huwag mong i-click ang link."
+	},
+	"fr": {
+		"email.signIn.subject": "Connectez-vous à Learnsubs Archive",
+		"email.signIn.intro": "Suivez ce lien pour vous connecter à Learnsubs Archive.",
+		"email.signIn.button": "Se connecter",
+		"email.signIn.note": "Si vous n’avez pas demandé cet e-mail, ne cliquez pas sur le lien."
+	},
+	"ga": {
+		"email.signIn.subject": "Sínigh isteach ar Learnsubs Archive",
+		"email.signIn.intro": "Lean an nasc seo chun síniú isteach ar Learnsubs Archive.",
+		"email.signIn.button": "Sínigh isteach",
+		"email.signIn.note": "Murar iarr tú an ríomhphost seo, ná cliceáil ar an nasc."
+	},
+	"gl": {
+		"email.signIn.subject": "Inicia sesión en Learnsubs Archive",
+		"email.signIn.intro": "Segue esta ligazón para iniciar sesión en Learnsubs Archive.",
+		"email.signIn.button": "Iniciar sesión",
+		"email.signIn.note": "Se non pediches este correo, non fagas clic na ligazón."
+	},
+	"gu": {
+		"email.signIn.subject": "Learnsubs Archive માં સાઇન ઇન કરો",
+		"email.signIn.intro": "Learnsubs Archive માં સાઇન ઇન કરવા માટે આ લિંક ખોલો.",
+		"email.signIn.button": "સાઇન ઇન કરો",
+		"email.signIn.note": "જો તમે આ ઇમેઇલની વિનંતી કરી ન હોય, તો લિંક પર ક્લિક કરશો નહીં."
+	},
+	"he": {
+		"email.signIn.subject": "היכנס ל-Learnsubs Archive",
+		"email.signIn.intro": "פתח את הקישור הזה כדי להיכנס ל-Learnsubs Archive.",
+		"email.signIn.button": "היכנס",
+		"email.signIn.note": "אם לא ביקשת את האימייל הזה, אל תלחץ על הקישור."
+	},
+	"hi": {
+		"email.signIn.subject": "Learnsubs Archive में साइन इन करें",
+		"email.signIn.intro": "Learnsubs Archive में साइन इन करने के लिए इस लिंक पर जाएँ।",
+		"email.signIn.button": "साइन इन करें",
+		"email.signIn.note": "अगर आपने यह ईमेल नहीं माँगा था, तो इस लिंक पर क्लिक न करें।"
+	},
+	"hr": {
+		"email.signIn.subject": "Prijava u Learnsubs Archive",
+		"email.signIn.intro": "Otvorite ovu poveznicu kako biste se prijavili u Learnsubs Archive.",
+		"email.signIn.button": "Prijavi se",
+		"email.signIn.note": "Ako niste zatražili ovu e-poruku, nemojte kliknuti na poveznicu."
+	},
+	"hu": {
+		"email.signIn.subject": "Bejelentkezés a Learnsubs Archive oldalra",
+		"email.signIn.intro": "Erre a linkre kattintva bejelentkezhetsz a Learnsubs Archive oldalra.",
+		"email.signIn.button": "Bejelentkezés",
+		"email.signIn.note": "Ha nem te kérted ezt az e-mailt, ne kattints a linkre."
+	},
+	"hy": {
+		"email.signIn.subject": "Մուտք Learnsubs Archive կայք",
+		"email.signIn.intro": "Անցեք այս հղումով՝ Learnsubs Archive կայք մուտք գործելու համար։",
+		"email.signIn.button": "Մուտք գործել",
+		"email.signIn.note": "Եթե այս նամակը չեք խնդրել, մի՛ սեղմեք հղման վրա։"
+	},
+	"id": {
+		"email.signIn.subject": "Masuk ke Learnsubs Archive",
+		"email.signIn.intro": "Buka tautan ini untuk masuk ke Learnsubs Archive.",
+		"email.signIn.button": "Masuk",
+		"email.signIn.note": "Jika Anda tidak meminta email ini, jangan klik tautannya."
+	},
+	"is": {
+		"email.signIn.subject": "Skráðu þig inn á Learnsubs Archive",
+		"email.signIn.intro": "Smelltu á þennan hlekk til að skrá þig inn á Learnsubs Archive.",
+		"email.signIn.button": "Skrá inn",
+		"email.signIn.note": "Ef þú baðst ekki um þennan tölvupóst skaltu ekki smella á hlekkinn."
+	},
+	"it": {
+		"email.signIn.subject": "Accedi a Learnsubs Archive",
+		"email.signIn.intro": "Apri questo link per accedere a Learnsubs Archive.",
+		"email.signIn.button": "Accedi",
+		"email.signIn.note": "Se non hai richiesto questa email, non fare clic sul link."
+	},
+	"ja": {
+		"email.signIn.subject": "Learnsubs Archiveへのログイン",
+		"email.signIn.intro": "このリンクからLearnsubs Archiveにログインしてください。",
+		"email.signIn.button": "ログイン",
+		"email.signIn.note": "このメールに心当たりがない場合は、リンクをクリックしないでください。"
+	},
+	"ka": {
+		"email.signIn.subject": "შესვლა Learnsubs Archive-ში",
+		"email.signIn.intro": "Learnsubs Archive-ში შესასვლელად გადადით ამ ბმულზე.",
+		"email.signIn.button": "შესვლა",
+		"email.signIn.note": "თუ ეს წერილი არ მოგითხოვიათ, ბმულზე არ დააწკაპუნოთ."
+	},
+	"kk": {
+		"email.signIn.subject": "Learnsubs Archive сайтына кіру",
+		"email.signIn.intro": "Learnsubs Archive сайтына кіру үшін осы сілтемені ашыңыз.",
+		"email.signIn.button": "Кіру",
+		"email.signIn.note": "Егер бұл хатты сұрамаған болсаңыз, сілтемені баспаңыз."
+	},
+	"km": {
+		"email.signIn.subject": "ចូលគណនី Learnsubs Archive",
+		"email.signIn.intro": "សូមចុចតំណនេះ ដើម្បីចូលគណនី Learnsubs Archive។",
+		"email.signIn.button": "ចូលគណនី",
+		"email.signIn.note": "ប្រសិនបើអ្នកមិនបានស្នើសុំអ៊ីមែលនេះទេ សូមកុំចុចតំណនេះ។"
+	},
+	"kn": {
+		"email.signIn.subject": "Learnsubs Archive ಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ",
+		"email.signIn.intro": "Learnsubs Archive ಗೆ ಸೈನ್ ಇನ್ ಮಾಡಲು ಈ ಲಿಂಕ್ ತೆರೆಯಿರಿ.",
+		"email.signIn.button": "ಸೈನ್ ಇನ್ ಮಾಡಿ",
+		"email.signIn.note": "ನೀವು ಈ ಇಮೇಲ್ ಅನ್ನು ಕೇಳದಿದ್ದರೆ, ಲಿಂಕ್ ಅನ್ನು ಕ್ಲಿಕ್ ಮಾಡಬೇಡಿ."
+	},
+	"ko": {
+		"email.signIn.subject": "Learnsubs Archive 로그인",
+		"email.signIn.intro": "이 링크를 눌러 Learnsubs Archive에 로그인하세요.",
+		"email.signIn.button": "로그인",
+		"email.signIn.note": "이 이메일을 요청하지 않았다면 링크를 클릭하지 마세요."
+	},
+	"ky": {
+		"email.signIn.subject": "Learnsubs Archive сайтына кирүү",
+		"email.signIn.intro": "Learnsubs Archive сайтына кирүү үчүн бул шилтемени ачыңыз.",
+		"email.signIn.button": "Кирүү",
+		"email.signIn.note": "Эгер бул катты сиз сураган эмес болсоңуз, шилтемени баспаңыз."
+	},
+	"lo": {
+		"email.signIn.subject": "ເຂົ້າສູ່ລະບົບ Learnsubs Archive",
+		"email.signIn.intro": "ເປີດລິ້ງນີ້ເພື່ອເຂົ້າສູ່ລະບົບ Learnsubs Archive.",
+		"email.signIn.button": "ເຂົ້າສູ່ລະບົບ",
+		"email.signIn.note": "ຖ້າທ່ານບໍ່ໄດ້ຂໍອີເມວນີ້, ຢ່າກົດລິ້ງນີ້."
+	},
+	"lt": {
+		"email.signIn.subject": "Prisijunkite prie „Learnsubs Archive“",
+		"email.signIn.intro": "Atidarykite šią nuorodą, kad prisijungtumėte prie „Learnsubs Archive“.",
+		"email.signIn.button": "Prisijungti",
+		"email.signIn.note": "Jei šio laiško neprašėte, nuorodos nespauskite."
+	},
+	"lv": {
+		"email.signIn.subject": "Pieteikšanās vietnē „Learnsubs Archive”",
+		"email.signIn.intro": "Atveriet šo saiti, lai pieteiktos vietnē „Learnsubs Archive”.",
+		"email.signIn.button": "Pieteikties",
+		"email.signIn.note": "Ja šo e-pastu nepieprasījāt, neklikšķiniet uz saites."
+	},
+	"mi": {
+		"email.signIn.subject": "Takiuru ki te Learnsubs Archive",
+		"email.signIn.intro": "Whāia tēnei hono kia takiuru ai koe ki te Learnsubs Archive.",
+		"email.signIn.button": "Takiuru",
+		"email.signIn.note": "Mēnā kāore koe i tono i tēnei īmēra, kaua e pāwhiri i te hono."
+	},
+	"mk": {
+		"email.signIn.subject": "Најавете се на Learnsubs Archive",
+		"email.signIn.intro": "Следете го овој линк за да се најавите на Learnsubs Archive.",
+		"email.signIn.button": "Најави се",
+		"email.signIn.note": "Ако не сте ја побарале оваа е-порака, не кликнувајте на линкот."
+	},
+	"ml": {
+		"email.signIn.subject": "Learnsubs Archive-ൽ സൈൻ ഇൻ ചെയ്യുക",
+		"email.signIn.intro": "Learnsubs Archive-ൽ സൈൻ ഇൻ ചെയ്യാൻ ഈ ലിങ്ക് തുറക്കുക.",
+		"email.signIn.button": "സൈൻ ഇൻ ചെയ്യുക",
+		"email.signIn.note": "നിങ്ങൾ ഈ ഇമെയിൽ ആവശ്യപ്പെട്ടിട്ടില്ലെങ്കിൽ, ലിങ്കിൽ ക്ലിക്ക് ചെയ്യരുത്."
+	},
+	"mn": {
+		"email.signIn.subject": "Learnsubs Archive-д нэвтрэх",
+		"email.signIn.intro": "Learnsubs Archive-д нэвтрэхийн тулд энэ холбоосыг нээнэ үү.",
+		"email.signIn.button": "Нэвтрэх",
+		"email.signIn.note": "Хэрэв та энэ имэйлийг хүсээгүй бол холбоос дээр бүү дарна уу."
+	},
+	"mr": {
+		"email.signIn.subject": "Learnsubs Archive मध्ये साइन इन करा",
+		"email.signIn.intro": "Learnsubs Archive मध्ये साइन इन करण्यासाठी ही लिंक उघडा.",
+		"email.signIn.button": "साइन इन करा",
+		"email.signIn.note": "तुम्ही हा ईमेल मागितला नसेल, तर लिंकवर क्लिक करू नका."
+	},
+	"ms": {
+		"email.signIn.subject": "Log masuk ke Learnsubs Archive",
+		"email.signIn.intro": "Ikut pautan ini untuk log masuk ke Learnsubs Archive.",
+		"email.signIn.button": "Log masuk",
+		"email.signIn.note": "Jika anda tidak meminta e-mel ini, jangan klik pautan tersebut."
+	},
+	"my": {
+		"email.signIn.subject": "Learnsubs Archive သို့ အကောင့်ဝင်ရန်",
+		"email.signIn.intro": "Learnsubs Archive သို့ အကောင့်ဝင်ရန် ဤလင့်ခ်ကို ဖွင့်ပါ။",
+		"email.signIn.button": "အကောင့်ဝင်ရန်",
+		"email.signIn.note": "ဤအီးမေးလ်ကို သင် မတောင်းဆိုခဲ့ပါက လင့်ခ်ကို မနှိပ်ပါနှင့်။"
+	},
+	"nb": {
+		"email.signIn.subject": "Logg inn på Learnsubs Archive",
+		"email.signIn.intro": "Følg denne lenken for å logge inn på Learnsubs Archive.",
+		"email.signIn.button": "Logg inn",
+		"email.signIn.note": "Hvis du ikke ba om denne e-posten, må du ikke klikke på lenken."
+	},
+	"ne": {
+		"email.signIn.subject": "Learnsubs Archive मा साइन इन गर्नुहोस्",
+		"email.signIn.intro": "Learnsubs Archive मा साइन इन गर्न यो लिङ्क खोल्नुहोस्।",
+		"email.signIn.button": "साइन इन गर्नुहोस्",
+		"email.signIn.note": "तपाईंले यो इमेल माग्नुभएको थिएन भने लिङ्कमा क्लिक नगर्नुहोस्।"
+	},
+	"nl": {
+		"email.signIn.subject": "Inloggen bij The Learnsubs Archive",
+		"email.signIn.intro": "Volg deze link om in te loggen bij The Learnsubs Archive.",
+		"email.signIn.button": "Inloggen",
+		"email.signIn.note": "Heb je deze e-mail niet aangevraagd, klik dan niet op de link."
+	},
+	"pa": {
+		"email.signIn.subject": "Learnsubs Archive ਵਿੱਚ ਸਾਈਨ ਇਨ ਕਰੋ",
+		"email.signIn.intro": "Learnsubs Archive ਵਿੱਚ ਸਾਈਨ ਇਨ ਕਰਨ ਲਈ ਇਸ ਲਿੰਕ 'ਤੇ ਜਾਓ।",
+		"email.signIn.button": "ਸਾਈਨ ਇਨ ਕਰੋ",
+		"email.signIn.note": "ਜੇ ਤੁਸੀਂ ਇਹ ਈਮੇਲ ਨਹੀਂ ਮੰਗੀ ਸੀ, ਤਾਂ ਲਿੰਕ 'ਤੇ ਕਲਿੱਕ ਨਾ ਕਰੋ।"
+	},
+	"pl": {
+		"email.signIn.subject": "Zaloguj się do Learnsubs Archive",
+		"email.signIn.intro": "Otwórz ten link, aby zalogować się do Learnsubs Archive.",
+		"email.signIn.button": "Zaloguj się",
+		"email.signIn.note": "Jeśli ta wiadomość nie jest odpowiedzią na twoją prośbę, nie klikaj linku."
+	},
+	"ps": {
+		"email.signIn.subject": "د Learnsubs Archive ته ننوځئ",
+		"email.signIn.intro": "د Learnsubs Archive ته د ننوتلو لپاره دا لینک پرانیزئ.",
+		"email.signIn.button": "ننوځئ",
+		"email.signIn.note": "که مو دا برېښنالیک نه وي غوښتی، په لینک کلیک مه کوئ."
+	},
+	"pt": {
+		"email.signIn.subject": "Entre no Learnsubs Archive",
+		"email.signIn.intro": "Siga este link para entrar no Learnsubs Archive.",
+		"email.signIn.button": "Entrar",
+		"email.signIn.note": "Se você não pediu este e-mail, não clique no link."
+	},
+	"ro": {
+		"email.signIn.subject": "Conectează-te la Learnsubs Archive",
+		"email.signIn.intro": "Accesează acest link ca să te conectezi la Learnsubs Archive.",
+		"email.signIn.button": "Conectează-te",
+		"email.signIn.note": "Dacă nu ai cerut acest e-mail, nu da clic pe link."
+	},
+	"ru": {
+		"email.signIn.subject": "Вход в Learnsubs Archive",
+		"email.signIn.intro": "Перейдите по этой ссылке, чтобы войти в Learnsubs Archive.",
+		"email.signIn.button": "Войти",
+		"email.signIn.note": "Если вы не запрашивали это письмо, не нажимайте на ссылку."
+	},
+	"si": {
+		"email.signIn.subject": "Learnsubs Archive වෙත පුරනය වන්න",
+		"email.signIn.intro": "Learnsubs Archive වෙත පුරනය වීමට මෙම සබැඳිය අනුගමනය කරන්න.",
+		"email.signIn.button": "පුරනය වන්න",
+		"email.signIn.note": "ඔබ මෙම ඊමේල් පණිවිඩය ඉල්ලා නොසිටියේ නම්, සබැඳිය මත ක්ලික් නොකරන්න."
+	},
+	"sk": {
+		"email.signIn.subject": "Prihlásenie do Learnsubs Archive",
+		"email.signIn.intro": "Kliknutím na tento odkaz sa prihlásite do Learnsubs Archive.",
+		"email.signIn.button": "Prihlásiť sa",
+		"email.signIn.note": "Ak ste o tento e-mail nežiadali, na odkaz neklikajte."
+	},
+	"sl": {
+		"email.signIn.subject": "Prijava v Learnsubs Archive",
+		"email.signIn.intro": "Sledite tej povezavi, da se prijavite v Learnsubs Archive.",
+		"email.signIn.button": "Prijavi se",
+		"email.signIn.note": "Če tega e-poštnega sporočila niste zahtevali, na povezavo ne klikajte."
+	},
+	"sq": {
+		"email.signIn.subject": "Hyni në Learnsubs Archive",
+		"email.signIn.intro": "Ndiqni këtë lidhje për të hyrë në Learnsubs Archive.",
+		"email.signIn.button": "Hyr",
+		"email.signIn.note": "Nëse nuk e keni kërkuar këtë email, mos klikoni mbi lidhjen."
+	},
+	"sr": {
+		"email.signIn.subject": "Пријава на Learnsubs Archive",
+		"email.signIn.intro": "Пратите овај линк да бисте се пријавили на Learnsubs Archive.",
+		"email.signIn.button": "Пријави се",
+		"email.signIn.note": "Ако нисте тражили ову поруку, немојте да кликнете на линк."
+	},
+	"sv": {
+		"email.signIn.subject": "Logga in på Learnsubs Archive",
+		"email.signIn.intro": "Följ den här länken för att logga in på Learnsubs Archive.",
+		"email.signIn.button": "Logga in",
+		"email.signIn.note": "Om du inte har bett om det här e-postmeddelandet, klicka inte på länken."
+	},
+	"sw": {
+		"email.signIn.subject": "Ingia kwenye Learnsubs Archive",
+		"email.signIn.intro": "Fuata kiungo hiki ili uingie kwenye Learnsubs Archive.",
+		"email.signIn.button": "Ingia",
+		"email.signIn.note": "Ikiwa hukuomba barua pepe hii, usibofye kiungo."
+	},
+	"ta": {
+		"email.signIn.subject": "Learnsubs Archive-இல் உள்நுழையுங்கள்",
+		"email.signIn.intro": "இந்த இணைப்பைத் திறந்து Learnsubs Archive-இல் உள்நுழையுங்கள்.",
+		"email.signIn.button": "உள்நுழை",
+		"email.signIn.note": "இந்த மின்னஞ்சலை நீங்கள் கேட்கவில்லை என்றால், இணைப்பைக் கிளிக் செய்ய வேண்டாம்."
+	},
+	"te": {
+		"email.signIn.subject": "Learnsubs Archiveలో సైన్ ఇన్ చేయండి",
+		"email.signIn.intro": "ఈ లింక్‌ను తెరిచి Learnsubs Archiveలో సైన్ ఇన్ చేయండి.",
+		"email.signIn.button": "సైన్ ఇన్ చేయండి",
+		"email.signIn.note": "మీరు ఈ ఇమెయిల్‌ను అడగకపోతే, లింక్‌ను క్లిక్ చేయకండి."
+	},
+	"th": {
+		"email.signIn.subject": "เข้าสู่ระบบ Learnsubs Archive",
+		"email.signIn.intro": "เปิดลิงก์นี้เพื่อเข้าสู่ระบบ Learnsubs Archive",
+		"email.signIn.button": "เข้าสู่ระบบ",
+		"email.signIn.note": "หากคุณไม่ได้ขออีเมลฉบับนี้ อย่าคลิกลิงก์"
+	},
+	"tr": {
+		"email.signIn.subject": "Learnsubs Archive'a giriş yapın",
+		"email.signIn.intro": "Learnsubs Archive'a giriş yapmak için bu bağlantıyı açın.",
+		"email.signIn.button": "Giriş yap",
+		"email.signIn.note": "Bu e-postayı siz istemediyseniz bağlantıya tıklamayın."
+	},
+	"uk": {
+		"email.signIn.subject": "Вхід до Learnsubs Archive",
+		"email.signIn.intro": "Перейдіть за цим посиланням, щоб увійти до Learnsubs Archive.",
+		"email.signIn.button": "Увійти",
+		"email.signIn.note": "Якщо ви не запитували цей лист, не натискайте на посилання."
+	},
+	"ur": {
+		"email.signIn.subject": "Learnsubs Archive میں سائن ان کریں",
+		"email.signIn.intro": "Learnsubs Archive میں سائن ان کرنے کے لیے یہ لنک کھولیں۔",
+		"email.signIn.button": "سائن ان کریں",
+		"email.signIn.note": "اگر آپ نے اس ای میل کی درخواست نہیں کی تو لنک پر کلک نہ کریں۔"
+	},
+	"uz": {
+		"email.signIn.subject": "Learnsubs Archive saytiga kirish",
+		"email.signIn.intro": "Learnsubs Archive saytiga kirish uchun ushbu havolani oching.",
+		"email.signIn.button": "Kirish",
+		"email.signIn.note": "Agar bu xatni siz soʻramagan boʻlsangiz, havolani bosmang."
+	},
+	"vi": {
+		"email.signIn.subject": "Đăng nhập vào Learnsubs Archive",
+		"email.signIn.intro": "Mở liên kết này để đăng nhập vào Learnsubs Archive.",
+		"email.signIn.button": "Đăng nhập",
+		"email.signIn.note": "Nếu bạn không yêu cầu email này, đừng nhấp vào liên kết."
+	},
+	"yue": {
+		"email.signIn.subject": "登入 Learnsubs Archive",
+		"email.signIn.intro": "撳呢條連結就可以登入 Learnsubs Archive。",
+		"email.signIn.button": "登入",
+		"email.signIn.note": "如果你冇要求過呢封電郵，唔好撳條連結。"
+	},
+	"zh": {
+		"email.signIn.subject": "登录 Learnsubs Archive",
+		"email.signIn.intro": "点击此链接即可登录 Learnsubs Archive。",
+		"email.signIn.button": "登录",
+		"email.signIn.note": "如果你没有申请过这封邮件，请不要点击此链接。"
+	},
+	"zu": {
+		"email.signIn.subject": "Ngena ngemvume ku-Learnsubs Archive",
+		"email.signIn.intro": "Landela lesi sixhumanisi ukuze ungene ngemvume ku-Learnsubs Archive.",
+		"email.signIn.button": "Ngena ngemvume",
+		"email.signIn.note": "Uma ungazange uyicele le imeyili, ungasichofozi isixhumanisi."
+	}
+}

@@ -27,7 +27,7 @@
 	"make.unit.cues": "{n, plural, other {cues}}",
 	"make.unit.wordPairs": "{n, plural, other {word pairs}}",
 	"make.unit.filesExtracted": "{n, plural, other {files extracted}}",
-	"make.job.title": "Job · The learnsubs Archive",
+	"make.job.title": "Job · The Learnsubs Archive",
 	"make.job.loading": "Loading…",
 	"make.job.none": "No such job",
 	"make.job.kicker": "Job · {file}",

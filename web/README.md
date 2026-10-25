@@ -1,4 +1,4 @@
-# The learnsubs Archive (web)
+# The Learnsubs Archive (web)
 
 SvelteKit 3 single-page app (static files, `build/`) with Convex as the backend and Cloudflare R2 for files.
 

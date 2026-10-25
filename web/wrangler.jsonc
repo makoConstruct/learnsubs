@@ -1,7 +1,10 @@
-// The site: static files only (the backend is Convex), served by an assets-only Worker.
+// The site: static files (the backend is Convex), and src/worker.ts for the one request that needs the caller's IP.
+// EMAIL_LINK_SECRET is a Worker secret (`npx wrangler secret put EMAIL_LINK_SECRET`), the same as Convex's.
 {
 	"name": "learnsubs",
 	"compatibility_date": "2026-10-01",
-	"assets": { "directory": "./build", "not_found_handling": "single-page-application" },
+	"main": "src/worker.ts",
+	"assets": { "directory": "./build", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+	"vars": { "CONVEX_SITE_URL": "https://usable-guineapig-437.convex.site" },
 	"routes": [{ "pattern": "learnsubs.dreamshrine.org", "custom_domain": true }]
 }

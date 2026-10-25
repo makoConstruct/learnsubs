@@ -1,8 +1,10 @@
 // Independent deployment example. This uses your Cloudflare account's workers.dev subdomain.
-// Copy this file to choose a different name or configure your own custom domain.
+// Copy this file to choose a different name or configure your own custom domain. For sign-in links, set
+// CONVEX_SITE_URL to your deployment's .convex.site URL and EMAIL_LINK_SECRET as a Worker secret (see wrangler.jsonc).
 {
 	"name": "learnsubs-self-hosted",
 	"compatibility_date": "2026-10-01",
 	"workers_dev": true,
-	"assets": { "directory": "./build", "not_found_handling": "single-page-application" }
+	"main": "src/worker.ts",
+	"assets": { "directory": "./build", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] }
 }

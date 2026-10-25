@@ -1,6 +1,6 @@
 # Design
 
-Decisions about the learnsubs Archive (learnsubs.dreamshrine.org) and why. The pipeline itself is described in
+Decisions about the Learnsubs Archive (learnsubs.dreamshrine.org) and why. The pipeline itself is described in
 README.md.
 
 ## Stack

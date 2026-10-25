@@ -32,6 +32,7 @@ import type * as push from "../push.js";
 import type * as r2 from "../r2.js";
 import type * as seed from "../seed.js";
 import type * as settings from "../settings.js";
+import type * as signins from "../signins.js";
 import type * as upgrades from "../upgrades.js";
 import type * as webpush from "../webpush.js";
 
@@ -66,6 +67,7 @@ declare const fullApi: ApiFromModules<{
   r2: typeof r2;
   seed: typeof seed;
   settings: typeof settings;
+  signins: typeof signins;
   upgrades: typeof upgrades;
   webpush: typeof webpush;
 }>;

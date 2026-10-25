@@ -112,7 +112,7 @@
 	const usd = (x: number) => `$${x.toFixed(x < 1 ? 3 : 2)}`;
 </script>
 
-<svelte:head><title>Console · The learnsubs Archive</title></svelte:head>
+<svelte:head><title>Console · The Learnsubs Archive</title></svelte:head>
 
 <div class="mast measure">
 	<div class="kicker">Console · <span class="mono">{deployment}</span></div>
