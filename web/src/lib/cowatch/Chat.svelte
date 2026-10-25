@@ -192,8 +192,13 @@
 	</div>
 	{#if session.notice}<p class="notice" role="status">{session.notice}</p>{/if}
 	<form onsubmit={send}>
-		<input bind:value={text} maxlength="500" placeholder={t('cowatch.chat.placeholder')} aria-label={t('cowatch.chat.message')} autocomplete="off"
-			onkeydown={(e) => e.key === 'Escape' && (e.currentTarget as HTMLElement).blur()} />
+		<!-- A one-line textarea, not an input: mobile browsers put their autofill bar (keys, cards) over the keyboard for
+			inputs whatever autocomplete says, and leave textareas alone. Enter still sends. -->
+		<textarea bind:value={text} rows="1" maxlength="500" placeholder={t('cowatch.chat.placeholder')} aria-label={t('cowatch.chat.message')}
+			autocomplete="off" enterkeyhint="send" oninput={() => (text = text.replace(/\n/g, ' '))} onkeydown={(e) => {
+				if (e.key === 'Escape') (e.currentTarget as HTMLElement).blur();
+				else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
+			}}></textarea>
 	</form>
 </section>
 
@@ -228,11 +233,11 @@
 	.hint button:hover { color: #e9ebee; }
 	.notice { margin: 0; padding: 6px 12px; font-size: 12.5px; color: #f0b26a; }
 	form { padding: 8px 12px 10px; }
-	input { width: 100%; font: inherit; color: inherit; background: #ffffff0d; border: 0; border-radius: 6px; padding: 8px 10px; }
-	input:focus { outline: 2px solid #ffffff40; }
+	textarea { display: block; width: 100%; font: inherit; color: inherit; background: #ffffff0d; border: 0; border-radius: 6px; padding: 8px 10px; resize: none; overflow: hidden; white-space: nowrap; }
+	textarea:focus { outline: 2px solid #ffffff40; }
 	.overlay { text-shadow: 0 1px 2px #000, 0 0 6px #000; }
 	.overlay .roster { border-bottom: 0; }
 	.overlay .hint { background: #00000080; }
-	.overlay input { background: #00000059; }
+	.overlay textarea { background: #00000059; }
 	.chatlog:focus-visible { outline: 2px solid #ffffff40; outline-offset: -2px; }
 </style>
