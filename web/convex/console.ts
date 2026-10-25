@@ -28,11 +28,14 @@ export const spend = internalQuery({
 			.query('jobs')
 			.withIndex('by_creation_time', (q) => q.gt('_creationTime', since))
 			.collect();
-		// Each job's own spend, by index, rather than a scan of the window's rows per job.
-		const spends = new Map(await Promise.all(jobs.map(async (j) => {
-			const own = await ctx.db.query('spend').withIndex('by_job', (q) => q.eq('jobId', j._id)).collect();
-			return [j._id, { usd: own.reduce((a, r) => a + r.usd, 0), generated: own.reduce((a, r) => a + (r.generated ? r.usd : 0), 0) }] as const;
-		})));
+		// Each job's spend, from the window's rows: it all comes after the job was made, so inside the window.
+		const spends = new Map(jobs.map((j) => [j._id, { usd: 0, generated: 0 }]));
+		for (const r of rows) {
+			const own = r.jobId && spends.get(r.jobId);
+			if (!own) continue;
+			own.usd += r.usd;
+			if (r.generated) own.generated += r.usd;
+		}
 		const genJobs = jobs
 			.filter((j) => j.generated?.length)
 			.map((j) => ({
