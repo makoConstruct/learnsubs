@@ -21,7 +21,11 @@ export const ADMIN_FUNCTIONS = {
 	'library.linkEntry': { kind: 'mutation', ref: internal.library.linkEntry },
 	'library.entryIdentity': { kind: 'query', ref: internal.library.entryIdentity },
 	'library.setRomanization': { kind: 'mutation', ref: internal.library.setRomanization },
-	'library.applyIdentity': { kind: 'mutation', ref: internal.library.applyIdentity }
+	'library.applyIdentity': { kind: 'mutation', ref: internal.library.applyIdentity },
+	'reports.list': { kind: 'query', ref: internal.reports.list },
+	'reports.get': { kind: 'query', ref: internal.reports.get },
+	'reports.resolve': { kind: 'mutation', ref: internal.reports.resolve },
+	'reports.remove': { kind: 'mutation', ref: internal.reports.remove }
 } as const satisfies Record<string, Entry<'query'> | Entry<'mutation'> | Entry<'action'>>;
 
 export const MAX_BODY = 1_000_000;

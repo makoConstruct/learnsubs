@@ -13,6 +13,9 @@
 	import Overlay from './Overlay.svelte';
 	import SessionBar from './SessionBar.svelte';
 	import { cowatch, Session } from './session.svelte';
+	import ReportButton from '../report/ReportButton.svelte';
+	import { provide, watchErrors } from '../report/context.svelte';
+	import { record } from '../report/log';
 
 	// A watching-together session's page (/watch?cowatch=TOKEN), the same for everyone in it. Someone new picks a
 	// name; someone coming back (after a reload) is let straight in as themselves.
@@ -55,6 +58,24 @@
 			else remembered = h;
 		});
 	});
+	// Problem reports: this peer's side of the session. Never the session's token or link, and not who else is in it
+	// by name, or what they said.
+	$effect(() => { if (session) record('note', `cowatch: ${session.link}${session.connectionFailure ? ` (${session.connectionFailure.stage})` : ''}`); });
+	watchErrors('cowatch', () => [error, session?.error, session?.connectionFailure?.message]);
+	provide('cowatch', () => {
+		const s = session;
+		if (!s) return { data: { joined: false, asking, busy, error, found: !!preview.data } };
+		const room = s.room;
+		return { data: {
+			joined: true, me: s.me, isSource: s.isSource, link: s.link, connectionFailure: s.connectionFailure, relayConfigured: s.relayConfigured,
+			connections: s.connectionReports.slice(-8), meta: s.meta?.kind ?? null, hasSrc: !!s.src, hasLocal: !!s.local, needsGesture: s.needsGesture,
+			joining: s.joining, sourceAway: s.sourceAway, error: error || s.error, notice: s.notice,
+			room: room && { film: room.film && { id: room.film.id, title: room.film.title, name: room.film.name, size: room.film.size, type: room.film.type,
+				fp: room.film.fp, duration: room.film.duration, source: room.film.source }, paused: room.paused, pos: room.pos, rate: room.rate, epoch: room.epoch,
+				peers: room.peers.map(({ _id, online, control, film, parent, unreachable, joining, lag, have, seed, persistent }) =>
+					({ _id, online, control, film, parent, unreachable, joining, lag, have, seed, persistent })) }
+		} };
+	});
 	async function reopen(f: File) {
 		error = '';
 		try { await session!.reopen(f, await fingerprint(f)); } catch (e) { fail(e); }
@@ -66,7 +87,7 @@
 	<h1>{(session?.film ?? preview.data?.film)?.title ?? t('cowatch.title')}</h1>
 </div>
 
-{#if error}<p class="error">{error}</p>{/if}
+{#if error}<p class="error">{error} <ReportButton category="together" detail={error} /></p>{/if}
 
 {#if !session}
 	{#if !preview.isLoading && !preview.data}
@@ -109,7 +130,8 @@
 				<p>{t('cowatch.view.stageChannel')}</p>
 			{/if}
 			<p>{t('cowatch.view.stillChat')}</p>
-			<div class="actions"><button class="btn" type="button" onclick={() => s.retry()}>{t('cowatch.view.retry')} <span class="arr">→</span></button></div>
+			<div class="actions"><button class="btn" type="button" onclick={() => s.retry()}>{t('cowatch.view.retry')} <span class="arr">→</span></button>
+				<ReportButton category="together" detail={s.connectionFailure?.message} /></div>
 		</div>
 	{:else if !(s.local || (s.meta && s.src))}
 		<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>

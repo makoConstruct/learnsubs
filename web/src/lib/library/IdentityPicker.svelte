@@ -7,6 +7,8 @@
  import type { Id } from '../../../convex/_generated/dataModel';
  import { createRequestGate } from './library';
  import { displayTitles, entityLabel, rankCandidates, type IdentityDraft, type WorkMetadata } from './metadata';
+ import ReportButton from '../report/ReportButton.svelte';
+ import { provide, watchErrors } from '../report/context.svelte';
  let { initialTitle, alternateTitles = [], initialKind = 'series', initialYear, initialSeasonNumber, initialEpisodeNumber, initialExistingId, durationSeconds, searchLanguage, locale = 'en', onselect }: {
   initialTitle: string; alternateTitles?: string[]; initialKind?: 'movie' | 'series' | 'other'; initialYear?: number; initialSeasonNumber?: number; initialEpisodeNumber?: number;
   durationSeconds?: number; searchLanguage?: string; locale?: string; initialExistingId?: Id<'works'>;
@@ -83,6 +85,16 @@
  function release() { if (!pressing) return; pressing = false; if (blurred) { blurred = false; setTimeout(searchIfChanged); } }
  function searchIfChanged() { if (title.trim() && title.trim() !== searchedTitle && !searching && !chosen && !existingId && !manual) search(); }
  onDestroy(() => gate.invalidate());
+ // Problem reports: what was searched for and how the results ranked, which exist only here.
+ watchErrors('identity', () => [error, result.data?.error]);
+ provide('identity', () => ({ data: {
+  title, searchTitles, kind, explicitKind, year, seasonNumber, episodeNumber, language, durationSeconds, initialTitle, alternateTitles,
+  status: result.data?.status, error: error || result.data?.error, manual, existingId, existingTitle, playable: playable.data,
+  chosen: chosen && { qid: chosen.qid, kind: chosen.kind, title: displayTitles(chosen, locale).title, years: chosen.years },
+  suggested: ranked.suggested ?? null, suggestions: suggestions.data?.map((s) => ({ id: s.id, title: s.title })),
+  ranked: ranked.candidates.slice(0, 8).map((c) => ({ qid: c.metadata.qid, kind: c.metadata.kind, title: displayTitles(c.metadata, locale).title,
+   years: c.metadata.years, runtimes: c.metadata.runtimes.map((r) => r.seconds), score: c.score, reasons: c.reasons, warnings: c.warnings }))
+ } }));
 </script>
 
 <svelte:window onpointerup={release} onpointercancel={release} />
@@ -121,7 +133,7 @@
   </li>{/each}</ul>
  {/if}
  <div aria-live="polite">
-  {#if error || result.data?.error}<p class="error small" role="alert">{error || result.data?.error}</p><button class="linkbtn" type="button" onclick={search}>{t('site.picker.retry')}</button>
+  {#if error || result.data?.error}<p class="error small" role="alert">{error || result.data?.error} <ReportButton category="match" detail={error || result.data?.error} /></p><button class="linkbtn" type="button" onclick={search}>{t('site.picker.retry')}</button>
   {:else if searching}<p class="searching" role="status"><i aria-hidden="true"></i> {t('site.picker.searchingFor', { titles: searchTitles.join('”, “') })}</p>
   {:else if searched && ranked.candidates.length}<div class="notice ask" role="alert"><strong>{t('site.picker.oneOf')}</strong> <span class="small dim">{t('site.picker.results', { titles: searchTitles.join('”, “') })}</span></div>
   {:else if searched}<div class="notice ask" role="alert"><strong>{t('site.picker.nothing', { titles: searchTitles.join('”, “') })}</strong> <span class="small dim">{t('site.picker.nothingHelp')}</span>
@@ -147,7 +159,7 @@
    <p><strong>{existingId ? t('site.picker.using', { kind }) : t('site.picker.selected')}</strong> {selectedTitle}</p>
    {#if !valid}<p class="small dim">{t('site.picker.missing')}</p>{/if}
   {/if}
-  {#if ready}<p role="status"><strong>{t('site.picker.ready')}</strong> {selectedTitle}{kind === 'series' ? ` · S${seasonNumber}E${episodeNumber}` : ''}{#if manual}<span class="small dim"> · <span>{t('site.unverified')}</span></span>{/if}</p>{:else if manual}<p class="small dim">{t('site.picker.unverifiedMissing')}</p>{/if}
+  {#if ready}<p role="status"><strong>{t('site.picker.ready')}</strong> {selectedTitle}{kind === 'series' ? ` · S${seasonNumber}E${episodeNumber}` : ''}{#if manual}<span class="small dim"> · <span>{t('site.unverified')}</span></span>{/if} <ReportButton label="wrongMatch" category="match" /></p>{:else if manual}<p class="small dim">{t('site.picker.unverifiedMissing')}</p>{/if}
  </div>
  {#if existingId || chosen || manual}<button class="linkbtn small" type="button" onclick={() => { rerank(); consumed = lookupKey; }}>{t('site.picker.change')}</button>
  {:else if !searched}<button class="btn alt small" type="button" onclick={useManual}>{t('site.picker.continue')}</button><p class="small dim">{t('site.picker.continueHelp')}</p>{/if}

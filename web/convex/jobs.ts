@@ -1,7 +1,7 @@
 import { internalAction, internalMutation, mutation, query } from './_generated/server';
 import { internal } from './_generated/api';
 import { ConvexError, v, type Infer } from 'convex/values';
-import { lang, stage, translationSummary } from './schema';
+import { lang, stage, streamsValue, translationSummary } from './schema';
 import { draftValue } from './metadataModel';
 import { resolveIdentity, identitySnapshot, identityTitle } from './identity';
 import { r2 } from './r2';
@@ -35,6 +35,13 @@ const STUCK_AFTER = 6.5 * 3600_000;
 const LOG_LIFETIME = 30 * 86_400_000;
 // An upload abandoned before its job started is kept this long (its page says why it ended), then deleted.
 export const ABANDONED_LIFETIME = 7 * 86_400_000;
+// A job that fails after starting keeps its subtitle uploads this long, for a problem report to copy (reports.ts).
+export const RETAIN_FAILED = 14 * 86_400_000;
+
+/** Whether a stream summary is small enough to keep on a job. */
+const fits = (s: Infer<typeof streamsValue>) => s.audio.length <= 32 && s.subtitles.length <= 32 &&
+	[s.type, ...s.audio.flatMap((a) => [a.codec, a.language]), ...s.subtitles.flatMap((t) => [t.codec, t.language, t.name]),
+		...[s.spoken, s.translation].flatMap((x) => (x && 'file' in x ? [x.file] : []))].every((x) => x.length <= 120);
 
 export const create = mutation({
 	args: {
@@ -56,6 +63,7 @@ export const create = mutation({
 		// fails the job if its own count is longer (dispatch).
 		srcChars: v.optional(v.number()),
 		trChars: v.optional(v.number()),
+		streams: v.optional(streamsValue),
 		key: v.string() // fileKey of the video, to seal the learnsub with
 	},
 	handler: async (ctx, { key, identity, ...a }) => {
@@ -68,6 +76,7 @@ export const create = mutation({
 			throw userError('make.reloadAudio');
 		if ([a.srcChars, a.trChars].some((n) => n !== undefined && !(Number.isSafeInteger(n) && n >= 0))) throw userError('make.reloadFile');
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
+		if (a.streams && !fits(a.streams)) throw new Error('bad streams');
 		// The use notification goes by this claim, and the pipeline refuses audio much longer than it (dispatch).
 		if (!Number.isFinite(a.minutes) || a.minutes <= 0 || a.minutes > 360)
 			throw userError('make.badLength');
@@ -136,10 +145,14 @@ export const addTranslation = mutation({
 const shown = (text: string) => text.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[url]').slice(0, 2000);
 
 /** A job's end, however it comes: its plaintext key goes, its protected key and media registration pass to its entry
- * (when it made one) or go too, and its uploads are deleted, again after late PUTs, and its log after a month. */
+ * (when it made one) or go too, and its uploads are deleted, again after late PUTs, and its log after a month. A job
+ * that failed after starting keeps its subtitle uploads for RETAIN_FAILED, for problem reports. */
 async function finish(ctx: MutationCtx, job: Doc<'jobs'>, end: Partial<Doc<'jobs'>> & { status: 'done' | 'failed' }) {
 	const jobId = job._id, entryId = end.status === 'done' ? end.entryId : undefined;
-	await ctx.db.patch(jobId, { ...await settle(ctx, job, end.status), ...end, ...(end.error !== undefined && { error: shown(end.error) }), inputs: [], finishedAt: Date.now() });
+	const started = end.status === 'failed' && (job.status === 'queued' || job.status === 'running');
+	const retained = started ? job.inputs.filter((i) => i.role !== 'audio').map((i) => i.key) : [];
+	await ctx.db.patch(jobId, { ...await settle(ctx, job, end.status), ...end, ...(end.error !== undefined && { error: shown(end.error) }), inputs: [],
+		...(retained.length && { retained }), finishedAt: Date.now() });
 	for (const row of await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).collect()) await ctx.db.delete(row._id);
 	const protectedKey = await ctx.db.query('jobProtectedKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).first();
 	if (protectedKey) {
@@ -154,7 +167,8 @@ async function finish(ctx: MutationCtx, job: Doc<'jobs'>, end: Partial<Doc<'jobs
 		}
 		await ctx.db.delete(registration._id);
 	}
-	const keys = job.inputs.map((input) => input.key);
+	const keys = job.inputs.map((input) => input.key).filter((k) => !retained.includes(k));
+	if (retained.length) await ctx.scheduler.runAfter(RETAIN_FAILED, internal.jobs.dropRetained, { jobId });
 	if (keys.length) {
 		await ctx.scheduler.runAfter(0, internal.jobs.deleteInputs, { keys });
 		// Issued PUT URLs remain valid for 15 minutes. Repeat after a transfer grace
@@ -509,6 +523,17 @@ export const deleteInputs = internalAction({
 	args: { keys: v.array(v.string()) },
 	handler: async (ctx, { keys }) => {
 		for (const key of keys) await r2.deleteObject(ctx, key);
+	}
+});
+
+/** RETAIN_FAILED after a job failed, its subtitle uploads go (finish). */
+export const dropRetained = internalMutation({
+	args: { jobId: v.id('jobs') },
+	handler: async (ctx, { jobId }) => {
+		const job = await ctx.db.get(jobId);
+		if (!job?.retained) return;
+		await ctx.scheduler.runAfter(0, internal.jobs.deleteInputs, { keys: job.retained });
+		await ctx.db.patch(jobId, { retained: undefined });
 	}
 });
 

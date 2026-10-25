@@ -2,9 +2,9 @@
 	import type { EmbeddedSubtitle } from '../subs/embedded';
 	import { trackLabel } from './track-choice';
 	import { t } from '../i18n/index.svelte';
-	let { tracks, selected, visible, onselect, onopen }: {
+	let { tracks, selected, visible, onselect, onopen, onreport }: {
 		tracks: readonly EmbeddedSubtitle[]; selected: number | null; visible: boolean;
-		onselect: (track: number | null) => void; onopen: (open: boolean) => void;
+		onselect: (track: number | null) => void; onopen: (open: boolean) => void; onreport?: () => void;
 	} = $props();
 	let dialog: HTMLDialogElement;
 	export function open(): void { dialog.showModal(); onopen(true); }
@@ -22,6 +22,7 @@
 		{/each}
 		{#if !tracks.length}<p class="dim small">{t('watch.subtitles.none')}</p>{/if}
 	</div>
+	{#if onreport}<button class="linkbtn small report" type="button" onclick={() => { dialog.close(); onreport(); }}>{t('report.tracks')}</button>{/if}
 </dialog>
 
 <style>
@@ -34,4 +35,5 @@
 	input { margin-top: 6px; }
 	small { display: block; color: var(--dim); margin-top: 4px; }
 	.unsupported { color: var(--dim); cursor: default; }
+	.report { margin-top: 12px; color: var(--dim); }
 </style>

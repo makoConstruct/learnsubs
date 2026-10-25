@@ -29,6 +29,9 @@
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { usd } from '#lib/money.ts';
+	import ReportButton from '#lib/report/ReportButton.svelte';
+	import { provide, watchErrors, type HeldFile } from '#lib/report/context.svelte.ts';
+	import { streamSummary } from '#lib/report/streams.ts';
 
 	const isLang = (code: string, l: string) => normalizeLanguage(code) === l;
 	const spokenNames = $derived((i18n.locale, languageList(SPOKEN, 'disjunction')));
@@ -68,6 +71,8 @@
 	let trSubs: SubSource = $state({ kind: 'none' }); // a translation, usually in the viewer's own language
 	let error = $state('');
 	let making = $state(false);
+	// For problem reports: the subtitles a Start read, and the job it made, until the next Start.
+	let held = $state.raw<HeldFile[]>([]), madeJob = $state<string | undefined>();
 	const extractStart = (): StageRow => ({ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 1, unit: '', step: 'extract', unitKey: '', state: 'active' });
 	let extract: StageRow = $state(extractStart());
 
@@ -170,6 +175,23 @@
 		else trSubs = { kind: 'file', file };
 	};
 
+	// A summary that can't be made is left out: it's only for problem reports.
+	const streams = (file: File, sources: { src: SubSource; tr: SubSource }) => {
+		try {
+			return streamSummary({ file, seconds: measuredDuration, audio, subtitles: subTracks, probed: /\.(mkv|webm|mka)$/i.test(file.name),
+				spoken: sources.src, translation: sources.tr });
+		} catch { return undefined; }
+	};
+	watchErrors('get', () => [error, referenceWarning]);
+	provide('get', () => picked.file ? {
+		jobId: madeJob,
+		files: error ? held : undefined, // the subtitles go along when making failed
+		data: { file: picked.file, fp: picked.fp, view, probing, lang, audioTrack, trLanguage, seriesId, streams: streams(picked.file, { src: srcSubs, tr: trSubs }),
+			work: selectedWork && { chosen: selectedWork.title, workId: selectedWork.workId, ...selectedWork.draft },
+			offer: offer.data?.kind, open: open.data, extract: making ? { step: extract.step, done: extract.done, total: extract.total } : undefined,
+			match: match.data && { no: match.data.no, edition: match.data.edition }, error, referenceWarning }
+	} : undefined);
+
 	function put(url: string, body: Blob, onProgress: (f: number) => void, signal: AbortSignal) {
 		return new Promise<void>((resolve, reject) => {
 			if (signal.aborted) return reject(new DOMException(t('make.get.uploadCancelled'), 'AbortError'));
@@ -205,7 +227,7 @@
 		if (open.data && !open.data.jobs) return void (error = t('error.make.off'));
 		if (open.data && !open.data.transcribe && srcSubs.kind === 'none')
 			return void (error = t('error.make.transcribeOff'));
-		making = true;
+		making = true; held = []; madeJob = undefined;
 		extract = extractStart(); // a retry starts its progress afresh
 		let jobId: Id<'jobs'> | undefined, key: string | undefined, started = false;
 		const cancel = async () => {
@@ -231,6 +253,10 @@
 					subs[side] = { text: await s.file.text() };
 				}
 			}
+			held = (['src', 'tr'] as const).flatMap((side) => {
+				const s = sources[side], text = subs[side]?.text;
+				return text === undefined ? [] : [{ name: `${side}-${s.kind === 'file' ? s.file.name : s.kind === 'track' ? `track-${s.number}.txt` : ''}`, text }];
+			});
 			if (active.signal.aborted) return;
 			// The high shown is a promise (the debit never exceeds it): if the counted subtitles cost more than the guess,
 			// or now need credit or signing in, stop, so the offer line shows the new figure and Start accepts it.
@@ -240,12 +266,14 @@
 			if (active.signal.aborted) return;
 			if (now.kind === 'signIn' || now.kind === 'credit' || now.kind === 'paid' && (shown?.kind !== 'paid' || now.high > shown.high))
 				return void (making = false);
+			const s = streams(file, sources), summary = s && { streams: s };
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
 				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss: true, formatVersion: CURRENT_VERSION,
 				target, ...(trSubs.kind !== 'none' && { trLanguage: translationLanguage }),
-				...(subs.src && { srcChars: counts.srcChars }), ...(subs.tr && { trChars: counts.trChars })
+				...(subs.src && { srcChars: counts.srcChars }), ...(subs.tr && { trChars: counts.trChars }), ...summary
 			});
+			madeJob = jobId;
 			rememberKey(`job:${jobId}`, key); // for the job page, when it's opened again without the video
 			if (active.signal.aborted) return;
 			if (compatibility.data?.retention) {
@@ -308,7 +336,7 @@
 	{:else}<p class="error measure" role="alert">{#each t('make.get.seriesFailed', { library: '\u0001', different: '\u0002' }).split(/([\u0001\u0002])/) as part}{#if part === '\u0001'}<a href="/listings">{t('make.get.chooseSeries')}</a>{:else if part === '\u0002'}<a href="/get">{t('make.get.chooseDifferentLower')}</a>{:else}{part}{/if}{/each}</p>{/if}
 {/if}
 
-{#if error}<p class="error">{error}</p>{/if}
+{#if error}<p class="error">{error} <ReportButton category="job" detail={error} /></p>{/if}
 
 {#if view === 'choose'}
 	<section class="measure">
@@ -397,6 +425,7 @@
 		{#if subTracks.length > textTracks.length}
 			<span class="dt"></span><span class="dd dim small">{t('make.get.imageSubs', { n: subTracks.length - textTracks.length })}</span>
 		{/if}
+		<span class="dt"></span><span class="dd"><ReportButton label="tracks" category="tracks" /></span>
 		<span class="dt"></span>
 		<span class="dd">
 			{#if pipelineFormatVersion < CURRENT_VERSION}<p class="error" style="margin-top:12px">{t('make.get.processingUpdating')}</p>{/if}

@@ -4,16 +4,25 @@
 	import { setupAuth, setupConvex } from 'convex-svelte';
 	import { PUBLIC_CONVEX_URL } from '$app/env/public';
 	import { page } from '$app/state';
+	import { afterNavigate } from '$app/navigation';
 	import type { LayoutProps } from './$types';
 	import { loadLocale, t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { accountAuth } from '#lib/auth.svelte.ts';
+	import ReportDialog from '#lib/report/ReportDialog.svelte';
+	import { openReport } from '#lib/report/context.svelte.ts';
+	import { install, record } from '#lib/report/log.ts';
+	import { safePage } from '#lib/report/redact.ts';
 
 	let { children }: LayoutProps = $props();
 	setupConvex(PUBLIC_CONVEX_URL);
 	setupAuth(accountAuth(PUBLIC_CONVEX_URL));
 	// Only the viewer's language is tracked: loading reads and writes the catalogue.
 	$effect(() => { const code = nativeLanguage.code; untrack(() => void loadLocale(code)); });
+	// Problem reports (src/lib/report/): this tab's recent errors and pages, for a report to include.
+	$effect(() => install());
+	afterNavigate(({ to }) => { if (to) record('nav', safePage(to.url)); });
+	const reporting = $derived(page.url.pathname !== '/console');
 
 	// Header: tall logotype at the top of the page, compact once scrolled. The spacer keeps the tall height
 	// (measured only when settled and tall), so compacting never shifts the page.
@@ -52,4 +61,5 @@
 	{@render children()}
 </main>
 
-{#if page.url.pathname !== '/listings'}<footer class="site-foot"><div class="wrap">{tAround('footer.from', 'link')[0]}<a href="https://dreamshrine.org">dreamshrine</a>{tAround('footer.from', 'link')[1]}</div></footer>{/if}
+{#if page.url.pathname !== '/listings'}<footer class="site-foot"><div class="wrap">{tAround('footer.from', 'link')[0]}<a href="https://dreamshrine.org">dreamshrine</a>{tAround('footer.from', 'link')[1]}{#if reporting}{' · '}<button class="linkbtn" type="button" onclick={() => openReport()}>{t('report.link')}</button>{/if}</div></footer>{/if}
+{#if reporting}<ReportDialog />{/if}

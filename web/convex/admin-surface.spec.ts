@@ -6,7 +6,8 @@ const ADMIN = {
 	console: ['spend'],
 	settings: ['get', 'set', 'subscribe', 'unsubscribe', 'test'],
 	economy: ['grant', 'refitNow', 'consoleEconomy', 'calibrationRows'],
-	library: ['unresolved', 'linkEntry', 'entryIdentity', 'setRomanization', 'applyIdentity']
+	library: ['unresolved', 'linkEntry', 'entryIdentity', 'setRomanization', 'applyIdentity'],
+	reports: ['list', 'get', 'resolve', 'remove']
 };
 const decl = (module: string, name: string) =>
 	readFileSync(new URL(`./${module}.ts`, import.meta.url), 'utf8').match(new RegExp(`export const ${name} = (\\w+)\\(`))?.[1];

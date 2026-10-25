@@ -35,6 +35,8 @@
 	import About from '#lib/cowatch/About.svelte';
 	import Identity from '#lib/cowatch/Identity.svelte';
 	import { cowatch, identity, Session } from '#lib/cowatch/session.svelte.ts';
+	import ReportButton from '#lib/report/ReportButton.svelte';
+	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
 
 	// ?entry=N plays an archive entry, sealed with the key of the video it was made from: it opens with the viewer's
 	// copy and carries its own text. Without it, a timings file from disk (out/<name>.timings.json), whose text comes
@@ -307,6 +309,22 @@
 	let player: Player | undefined = $state();
 	let sharing = $state(false), shareBusy = $state(false), shareError = $state('');
 	const title = $derived(entry.data?.title ?? picked.file?.name ?? t('watch.defaultTitle'));
+
+	// Problem reports (the player adds its own, and a cowatch session its own).
+	watchErrors('watch', () => [error, subtitleError, addError, shareError, registrationMessage]);
+	provide('watch', () => guest ? undefined : {
+		jobId: jobId ?? undefined, entryNo: entry.data?.no,
+		data: {
+			mode: no !== null ? 'entry' : jobId ? 'job' : timings ? 'timings file' : 'plain', file: picked.file, fp: picked.fp, probing,
+			audio: audio.map(({ number, codec, channels, supported, language }) => ({ number, codec, channels, supported, language })),
+			selectedAudio, matchedAudioTrack, fileMatch, sealed: entry.data?.sealed,
+			timings: timings && { version: timings.version, lang: timings.lang, audioTrack: timings.audioTrack, subtitleOffsetSeconds: timings.subtitleOffsetSeconds,
+				translations: timings.translations.map((x) => ({ language: x.language, kind: x.kind })), hasTexts: hasTexts(timings) },
+			subs: subs.map((x) => ({ name: x.name, cues: x.cues.length })), match: built?.match,
+			embedded: embedded.map(({ cues, ...track }) => ({ ...track, cues: cues.length })), embeddedReading,
+			error, subtitleError, addError, shareError, registrationMessage
+		}
+	});
 	async function share() {
 		if (!player || (plain && embeddedReading)) return;
 		shareBusy = true;
@@ -340,7 +358,7 @@
 	<p class="intro">{no !== null || jobId ? t('watch.intro.opening') : t('watch.intro.plain')}</p>
 </div>
 
-{#if error}<p class="error">{error}</p>{/if}
+{#if error}<p class="error">{error} <ReportButton category="playback" detail={error} /></p>{/if}
 {#if error && entry.data && picked.file && picked.fp && probed === picked.file}
 	<MatchCandidates file={picked.file} fp={picked.fp} lang={entry.data.lang} track={selectedAudio ?? 0} entryId={entry.data._id} onmatch={() => { accessRevision++; }} />
 {/if}
@@ -352,6 +370,7 @@
 		<div class="source-options">
 			{#if audio.length}<label>{t('watch.audio')} <select aria-label={t('watch.audioTrack')} value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{t('watch.audioOption', { label: trackLabel(track), codec: track.codec, channels: track.channels, unsupported: track.supported ? 'no' : 'yes' })}</option>{/each}</select></label>{/if}
 			<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
+			<ReportButton label="tracks" category="tracks" />
 		</div>
 	<Player bind:this={player} file={picked.file} learnsub={ready?.learnsub ?? null} lang={timings?.lang ?? ''} handle={picked.handle}
 		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} downloadBackup={downloadTimings}>
@@ -360,8 +379,8 @@
 		{/snippet}
 	</Player>
 	{#if plain && embeddedReading}<p class="small dim" role="status">{t('watch.readingEmbeddedSubtitles', { progress })}</p>{/if}
-	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError}</p>{/if}
-	{#if shareError}<p class="error">{shareError}</p>{/if}
+	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError} <ReportButton category="tracks" detail={subtitleError} /></p>{/if}
+	{#if shareError}<p class="error">{shareError} <ReportButton category="together" detail={shareError} /></p>{/if}
 	{#if sharing}
 		<section class="measure" style="margin-top:28px">
 			<h3>{t('watch.watchTogether')}</h3>
@@ -404,7 +423,7 @@
 				<span>{t('watch.subs.hint', { language: languageName(timings.lang), mismatch: subs.length ? 'yes' : 'no' })}</span>
 			</DropZone>
 			{#if built && !ready}
-				<p class="error">{t('watch.subs.noMatch', { names: names(subs) })}</p>
+				<p class="error">{t('watch.subs.noMatch', { names: names(subs) })} <ReportButton category="tracks" detail={t('watch.subs.noMatch', { names: names(subs) })} /></p>
 			{:else if subs.length}
 				<p class="dim small">{subs.map((s) => s.name).join(', ')}</p>
 			{/if}

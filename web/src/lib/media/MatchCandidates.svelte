@@ -9,6 +9,8 @@
 	import { probeMedia } from './probe';
 	import { fingerprintAudio } from './fingerprint-audio';
  import type { SpokenLanguage } from '../languages';
+	import ReportButton from '../report/ReportButton.svelte';
+	import { provide } from '../report/context.svelte';
 	let { file, fp, lang, track, workId, entryId, onmatch }: {
 		file: File; fp: string; lang: SpokenLanguage; track: number; workId?: Id<'works'>; entryId?: Id<'entries'>; onmatch: (no: number) => void;
 	} = $props();
@@ -19,6 +21,8 @@
 	let abort: AbortController | undefined;
 	$effect(() => { file; track; lang; workId; entryId; abort?.abort(); busy = false; message = ''; });
 	onDestroy(() => abort?.abort());
+	provide('match', () => candidates.data?.length ? { data: { workId, entryId, lang, track, automaticReuse: status.data?.automaticReuse, busy, message,
+		candidates: candidates.data.map((c) => ({ entryId: c.entryId, no: c.no, title: c.title, edition: c.edition, windows: c.windows?.length ?? 0 })) } } : undefined);
 	async function check(id: Id<'entries'>, windows: { start: number; duration: number }[]) {
 		abort?.abort(); const operation = abort = new AbortController();
 		const source = file, number = track, fingerprint = fp;
@@ -48,5 +52,6 @@
 		{#if !status.data?.automaticReuse}<p class="small dim">{t('site.match.needOriginals')}</p>{/if}
 		{#if busy}<p class="small" role="status">{t('site.match.checking', { progress })}</p>{/if}
 		{#if message}<p class="small" role="status">{message}</p>{/if}
+		<ReportButton label="wrongMatch" category="match" detail={message || undefined} />
 	</div>
 {/if}

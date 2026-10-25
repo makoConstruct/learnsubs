@@ -1,19 +1,100 @@
 import {
 	AudioSampleSource, EncodedAudioPacketSource, EncodedPacketSink,
 	EncodedVideoPacketSource, Mp4OutputFormat, Output, StreamTarget,
-	type AudioEncodingConfig, type EncodedPacket, type InputAudioTrack, type InputVideoTrack
+	type AudioEncodingConfig, type AudioSample, type EncodedPacket, type InputAudioTrack, type InputVideoTrack
 } from 'mediabunny';
 import { addSilence } from '../extract/silence';
 import { audioSamples } from './audio-samples';
 import { t } from '../i18n/index.svelte';
 
 const MAX_SEGMENT_BYTES = 32 * 1024 * 1024;
+// An encoded run writes its audio out in fragments of at least this long, so each segment's audio is appended with
+// that segment, less at most this much (and the encoder's lookahead), which comes with the next.
+const FRAGMENT_SECONDS = 0.25;
 export type AudioPlan = { readonly kind: 'copy' } | { readonly kind: 'encode'; readonly config: AudioEncodingConfig };
 
+/** The selected audio, decoded and encoded continuously from `start` (where playback loaded or seeked to) through the
+ * segments that follow on from there, into one fragmented MP4. Encoding each segment afresh primed a new encoder at
+ * every join, which played as a click every segment. A seek, or anything else that breaks the run, starts a new one. */
+export class AudioRun {
+	/** Where the audio asked for so far ends: the `until` of the last extend. A segment starting here continues the run. */
+	end: number;
+	private readonly output: Output;
+	private readonly source: AudioSampleSource;
+	private readonly samples: AsyncGenerator<AudioSample>;
+	private chunks: Uint8Array<ArrayBuffer>[] = [];
+	private written = 0;
+	private position: number; // where the audio added so far ends
+	private carry: AudioSample | undefined; // a decoded sample that reaches past the last `until`
+	private active: () => void = () => {};
+	private started = false;
+	private finished = false;
+
+	constructor(private readonly audio: InputAudioTrack, config: AudioEncodingConfig, start: number) {
+		this.end = this.position = start;
+		const target = new StreamTarget(new WritableStream({
+			write: ({ data, position }) => {
+				this.active();
+				if (position !== this.written) throw new Error('The remuxer produced non-streamable media.');
+				this.written += data.byteLength;
+				this.chunks.push(data.slice());
+			}
+		}));
+		this.output = new Output({ format: new Mp4OutputFormat({ fastStart: 'fragmented', minimumFragmentDuration: FRAGMENT_SECONDS }), target });
+		this.source = new AudioSampleSource(config);
+		this.output.addAudioTrack(this.source);
+		this.samples = audioSamples(audio, start, Infinity, () => this.active());
+	}
+
+	/** Adds the audio up to `until` (and with `last`, everything the encoder still holds), and returns the bytes written
+	 * since the last call: the first time, with the run's init segment. */
+	async extend(until: number, active: () => void, last: boolean): Promise<ArrayBuffer> {
+		this.active = active;
+		if (!this.started) { this.started = true; await this.output.start(); }
+		for (;;) {
+			const sample = this.carry ?? (await this.samples.next()).value;
+			this.carry = undefined;
+			if (!sample) break; // the track ends before `until`: silence fills the rest
+			try {
+				const startFrame = Math.max(0, Math.round((this.position - sample.timestamp) * sample.sampleRate));
+				const endFrame = Math.min(sample.numberOfFrames, Math.round((until - sample.timestamp) * sample.sampleRate));
+				if (startFrame < endFrame) {
+					const trimmed = sample.trim(startFrame, endFrame);
+					try {
+						await addSilence(this.source, this.position, trimmed.timestamp, trimmed, active);
+						await this.source.add(trimmed);
+						this.position = trimmed.timestamp + trimmed.duration;
+					} finally { trimmed.close(); }
+				}
+				if (endFrame < sample.numberOfFrames) { this.carry = sample; break; } // its rest is the next segment's
+			} finally { if (this.carry !== sample) sample.close(); }
+		}
+		if (!this.carry || last) { await addSilence(this.source, this.position, until, this.audio, active); this.position = Math.max(this.position, until); }
+		this.end = until;
+		if (last) { this.finished = true; this.source.close(); await this.output.finalize(); }
+		const bytes = new Uint8Array(this.chunks.reduce((n, c) => n + c.byteLength, 0));
+		if (bytes.byteLength > MAX_SEGMENT_BYTES) throw new Error(t('watch.error.segmentTooBig'));
+		let at = 0;
+		for (const chunk of this.chunks) { bytes.set(chunk, at); at += chunk.byteLength; }
+		this.chunks = [];
+		return bytes.buffer;
+	}
+
+	cancel() {
+		this.carry?.close();
+		this.carry = undefined;
+		void this.samples.return(undefined).catch(() => {});
+		if (!this.finished) { this.finished = true; void this.output.cancel().catch((error: unknown) => console.error('Remux cleanup failed', error)); }
+	}
+}
+
+/** One segment, from keyframe `first` to keyframe `end` (null: to the end, `until`): its video, and its audio, copied,
+ * or with an encoding plan, taken from `run`, which the segment must continue. */
 export async function remux(
 	visual: InputVideoTrack, audio: InputAudioTrack, plan: AudioPlan, first: EncodedPacket, end: EncodedPacket | null,
-	until: number, active: () => void, setOutput: (output: Output) => void, discontinuity = true
+	until: number, active: () => void, setOutput: (output: Output) => void, discontinuity = true, run?: AudioRun
 ): Promise<{ video: ArrayBuffer; audio: ArrayBuffer }> {
+	if (plan.kind === 'encode' && run?.end !== Math.max(0, first.timestamp)) throw new Error('Encoded audio must continue its run.');
 	let totalSize = 0;
 	const makeOutput = () => {
 		const chunks: Uint8Array<ArrayBuffer>[] = [];
@@ -37,14 +118,13 @@ export async function remux(
 			return bytes.buffer;
 		} };
 	};
-	// Encoder priming can overlap adjacent audio segments. Separate tracks prevent the
-	// audio splice from resetting MSE's video frame processing in the middle of a GOP.
-	const video = makeOutput(), sound = makeOutput();
+	// Separate tracks keep an audio splice (a new run's priming) from resetting MSE's video frame processing in the
+	// middle of a GOP.
+	const video = makeOutput(), sound = plan.kind === 'copy' ? makeOutput() : null;
 	const videoSource = new EncodedVideoPacketSource(visual.codec!);
-	const audioSource = plan.kind === 'copy'
-		? new EncodedAudioPacketSource(audio.codec!) : new AudioSampleSource(plan.config);
+	const audioSource = sound && new EncodedAudioPacketSource(audio.codec!);
 	video.output.addVideoTrack(videoSource, { rotation: visual.rotation });
-	sound.output.addAudioTrack(audioSource);
+	if (sound && audioSource) sound.output.addAudioTrack(audioSource);
 	const [videoConfig, audioConfig] = await Promise.all([visual.getDecoderConfig(), audio.getDecoderConfig()]);
 	active();
 	if (!videoConfig || !audioConfig) throw new Error('Missing decoder configuration for selected media.');
@@ -59,18 +139,17 @@ export async function remux(
 		}
 		await videoSource.add(packet, { decoderConfig: videoConfig });
 	};
-	await Promise.all([video.output.start(), sound.output.start()]);
+	await Promise.all([video.output.start(), sound?.output.start()]);
 	// Add in timestamp order to keep the muxer's per-track queues bounded.
 	const videoSink = new EncodedPacketSink(visual);
-	const audioSink = new EncodedPacketSink(audio);
 	let packetBytes = 0;
 	const account = (packet: EncodedPacket) => {
 		packetBytes += packet.data.byteLength;
 		if (packetBytes > MAX_SEGMENT_BYTES) throw new Error(t('watch.error.segmentTooBig'));
 	};
 	let v: EncodedPacket | null = first;
-	if (audioSource instanceof AudioSampleSource) {
-		await Promise.all([
+	if (!sound || !audioSource) {
+		const [, encoded] = await Promise.all([
 			(async () => {
 				while (v) {
 					active();
@@ -79,41 +158,30 @@ export async function remux(
 					v = await videoSink.getNextPacket(v);
 					if (v && end && v.sequenceNumber === end.sequenceNumber) v = null;
 				}
+				videoSource.close();
+				await video.output.finalize();
 			})(),
-			(async () => {
-				let next = Math.max(0, first.timestamp);
-				for await (const sample of audioSamples(audio, Math.max(0, first.timestamp), until, active)) {
-					try {
-						active();
-						const startFrame = Math.max(0, Math.round((next - sample.timestamp) * sample.sampleRate));
-						const endFrame = Math.min(sample.numberOfFrames, Math.round((until - sample.timestamp) * sample.sampleRate));
-						if (startFrame >= endFrame) continue;
-						const trimmed = sample.trim(startFrame, endFrame);
-						try {
-							await addSilence(audioSource, next, trimmed.timestamp, trimmed, active);
-							await audioSource.add(trimmed);
-							next = trimmed.timestamp + trimmed.duration;
-						} finally { trimmed.close(); }
-					} finally { sample.close(); }
-				}
-				await addSilence(audioSource, next, until, audio, active);
-			})()
+			run!.extend(until, active, !end)
 		]);
-	} else {
-		let a = await audioSink.getPacket(Math.max(0, first.timestamp)) ?? await audioSink.getFirstPacket();
-		while (v || (a && a.timestamp < until)) {
-			active();
-			if (v && (!a || v.timestamp <= a.timestamp || a.timestamp >= until)) {
-				account(v);
-				await addVideo(v);
-				v = await videoSink.getNextPacket(v);
-				if (v && end && v.sequenceNumber === end.sequenceNumber) v = null;
-			} else if (a) {
-				// Negative priming packets are outside the source timeline; don't shift either track.
-				account(a);
-				if (a.timestamp >= 0) await audioSource.add(a, { decoderConfig: audioConfig });
-				a = await audioSink.getNextPacket(a);
-			}
+		return { video: video.bytes(), audio: encoded };
+	}
+	const audioSink = new EncodedPacketSink(audio);
+	let a = await audioSink.getPacket(Math.max(0, first.timestamp)) ?? await audioSink.getFirstPacket();
+	// The packet the join falls in ended the previous segment: appending it again overlaps the two, which MSE splices
+	// (audibly). After a load or seek nothing precedes it, so it starts this one.
+	if (!discontinuity && a && a.timestamp < first.timestamp) a = await audioSink.getNextPacket(a);
+	while (v || (a && a.timestamp < until)) {
+		active();
+		if (v && (!a || v.timestamp <= a.timestamp || a.timestamp >= until)) {
+			account(v);
+			await addVideo(v);
+			v = await videoSink.getNextPacket(v);
+			if (v && end && v.sequenceNumber === end.sequenceNumber) v = null;
+		} else if (a) {
+			// Negative priming packets are outside the source timeline; don't shift either track.
+			account(a);
+			if (a.timestamp >= 0) await audioSource.add(a, { decoderConfig: audioConfig });
+			a = await audioSink.getNextPacket(a);
 		}
 	}
 	videoSource.close();

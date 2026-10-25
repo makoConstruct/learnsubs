@@ -30,6 +30,7 @@ import type * as metadataBroker from "../metadataBroker.js";
 import type * as metadataModel from "../metadataModel.js";
 import type * as push from "../push.js";
 import type * as r2 from "../r2.js";
+import type * as reports from "../reports.js";
 import type * as seed from "../seed.js";
 import type * as settings from "../settings.js";
 import type * as signins from "../signins.js";
@@ -65,6 +66,7 @@ declare const fullApi: ApiFromModules<{
   metadataModel: typeof metadataModel;
   push: typeof push;
   r2: typeof r2;
+  reports: typeof reports;
   seed: typeof seed;
   settings: typeof settings;
   signins: typeof signins;

@@ -2,7 +2,7 @@ import {
 	ALL_FORMATS, BlobSource, canEncodeAudio, EncodedPacketSink, Quality, Input, UrlSource,
 	type Output, type InputAudioTrack
 } from 'mediabunny';
-import { remux, type AudioPlan } from './media-segment';
+import { AudioRun, remux, type AudioPlan } from './media-segment';
 import { beginMediaRecovery } from './media-recovery';
 import { t } from '../i18n/index.svelte';
 
@@ -14,7 +14,9 @@ const LOCAL_KEEP_BEHIND_SECONDS = 30;
 const MAX_SEGMENT_SECONDS = 30;
 const attachments = new WeakMap<HTMLVideoElement, () => void>();
 
-type PlaybackOptions = { readonly signal?: AbortSignal; readonly onError?: (error: Error) => void };
+/** How the selected media is being played, for problem reports. */
+export type MediaInfo = { videoCodec: string | null; audioCodec: string | null; mime: string; plan: string; duration: number; restarts: number };
+type PlaybackOptions = { readonly signal?: AbortSignal; readonly onError?: (error: Error) => void; readonly onInfo?: (info: MediaInfo) => void };
 
 class PlaybackRestart extends Error {
 	readonly time: number;
@@ -74,6 +76,7 @@ export async function selectMedia(
 				try {
 					stop = await attachMedia(video, source, audioTrack, {
 						signal: lifecycle.signal,
+						onInfo: (info) => options.onInfo?.({ ...info, restarts: attempts }),
 						onError: (error) => {
 							if (connecting) { pending = error; failed.abort(); }
 							else void connect(error).catch(report);
@@ -124,6 +127,8 @@ async function attachMedia(
 	const lifecycle = new AbortController();
 	let disposed = false;
 	let outputs: Output[] = [];
+	let run: AudioRun | undefined; // encoded audio continuing from the last segment appended (media-segment.ts)
+	const dropRun = () => { run?.cancel(); run = undefined; };
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let seekTimer: ReturnType<typeof setTimeout> | undefined;
 	let generation = 0;
@@ -141,6 +146,7 @@ async function attachMedia(
 		options.signal?.removeEventListener('abort', cleanup);
 		clearInterval(timer);
 		clearTimeout(seekTimer);
+		dropRun();
 		input.dispose(); // Also aborts pending URL/range reads.
 		for (const output of outputs) void output.cancel().catch((error: unknown) => console.error('Remux cleanup failed', error));
 		if (video.getAttribute('src') === url) {
@@ -189,6 +195,7 @@ async function attachMedia(
 		active();
 		if (!Number.isFinite(duration) || duration <= 0) throw new Error(t('watch.error.noDuration'));
 		const { mime, plan } = await playbackAudio(audio, codecs[0], codecs[1], duration, active);
+		options.onInfo?.({ videoCodec: codecs[0], audioCodec: codecs[1], mime, plan: plan.kind === 'copy' ? 'copy' : `encode:${plan.config.codec}`, duration, restarts: 0 });
 		await opened;
 		active();
 		const buffers = [media.addSourceBuffer(`video/mp4; codecs="${codecs[0]}"`), media.addSourceBuffer(mime)];
@@ -243,8 +250,10 @@ async function attachMedia(
 				const first = await videoPackets.getKeyPacket(next, { verifyKeyPackets: true })
 					?? await videoPackets.getFirstKeyPacket({ verifyKeyPackets: true });
 				if (!first) throw new Error(t('watch.error.noKeyframe'));
+				// The first keyframe SEGMENT_SECONDS on or later: getKeyPacket gives the last one at or before a time, which
+				// with keyframes every 2.002 s made 2 s segments.
 				let end = await videoPackets.getKeyPacket(first.timestamp + SEGMENT_SECONDS, { verifyKeyPackets: true });
-				if (!end || end.timestamp <= first.timestamp) end = await videoPackets.getNextKeyPacket(first, { verifyKeyPackets: true });
+				if (!end || end.timestamp < first.timestamp + SEGMENT_SECONDS) end = await videoPackets.getNextKeyPacket(end ?? first, { verifyKeyPackets: true });
 				const until = end?.timestamp ?? duration;
 				if (until - first.timestamp > MAX_SEGMENT_SECONDS) throw new Error(t('watch.error.keyframesFar'));
 				active();
@@ -253,7 +262,11 @@ async function attachMedia(
 					active();
 					if (version !== generation) throw new DOMException('Seek superseded.', 'AbortError');
 				};
-				const segment = await remux(visual, audio, plan, first, end, until, segmentActive, (current) => { outputs.push(current); }, !continuous);
+				// A segment starting where the run's audio ends continues it; any other starts a new run (a seek, an eviction,
+				// or a segment whose appends never happened).
+				const start = Math.max(0, first.timestamp);
+				if (plan.kind === 'encode' && run?.end !== start) { dropRun(); run = new AudioRun(audio, plan.config, start); }
+				const segment = await remux(visual, audio, plan, first, end, until, segmentActive, (current) => { outputs.push(current); }, !continuous, run);
 				outputs = [];
 				active();
 				if (version !== generation) return;
@@ -266,6 +279,7 @@ async function attachMedia(
 				if (version !== generation) return;
 				for (const [i, bytes] of [segment.video, segment.audio].entries()) {
 					const buffer = buffers[i];
+					if (!bytes.byteLength) continue; // a run whose next fragment isn't written yet
 					try {
 						await update(buffer, () => buffer.appendBuffer(bytes));
 					} catch (error) {
@@ -295,6 +309,7 @@ async function attachMedia(
 				continuous = true;
 				if (eof && media.readyState === 'open') media.endOfStream();
 			} catch (error) {
+				dropRun();
 				await Promise.allSettled(outputs.map(output => output.cancel()));
 				outputs = [];
 				if (version === generation && !disposed) throw error;

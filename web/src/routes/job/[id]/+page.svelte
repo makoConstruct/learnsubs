@@ -23,6 +23,9 @@
 	import { errorText } from '#lib/errors.ts';
 	import { picked, readings } from '#lib/picked.svelte.ts';
 	import { baseName, openVideo, recallKey, recallSubs, recallVideo, rememberKey, saveAs, VIDEO_TYPES, type KeptSubs } from '#lib/saveas.ts';
+	import ReportButton from '#lib/report/ReportButton.svelte';
+	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
+	import { record } from '#lib/report/log.ts';
 
 	let jobId = $derived(page.params.id as Id<'jobs'>);
 	const job = useQuery(api.jobs.get, () => ({ jobId }));
@@ -169,6 +172,16 @@
 		const url = URL.createObjectURL(new Blob([JSON.stringify(withMedia(data, entry.data?.media ?? j?.media), null, 2)], { type: 'application/json' }));
 		save(url, `${baseName(j.fileName)}.timings.json`).finally(() => URL.revokeObjectURL(url));
 	}
+	// Problem reports: the server adds the job's log and its kept subtitles (convex/reports.ts).
+	$effect(() => { if (j) record('note', `job: ${j.status}`); });
+	watchErrors('job', () => [j?.error, loadError, saveError]);
+	provide('job', () => j ? {
+		jobId,
+		entryNo: entry.data?.no,
+		data: { status: j.status, error: j.error, stages: j.stages.map(({ id, state, done, total }) => ({ id, state, done, total })),
+			fileName: j.fileName, lang: j.lang, target: j.target, audioTrack: j.audioTrack, hasKey: !!key, fileShown: !!fp, sealed,
+			timings: timings ? { version: timings.version, translations: timings.translations.length } : null, ready: !!ready, missingTexts, loadError, saveError }
+	} : undefined);
 	const stamp = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 </script>
 
@@ -189,7 +202,7 @@
 			{#if j.status === 'done' && entry.data && j.baseEntry}{t('make.job.addedGloss', { no: entryNo(entry.data.no) })}
 			{:else if j.status === 'done' && entry.data}{t('make.job.added', { no: entryNo(entry.data.no) })}
 			{:else if j.status === 'done'}{t('make.job.old')}
-			{:else if j.status === 'failed'}{j.error}
+			{:else if j.status === 'failed'}{j.error} <ReportButton category="job" detail={j.error} />
 			{:else if j.baseEntry}{t('make.job.progressGloss')}
 			{:else}{t('make.job.progress')}{/if}
 		</p>
@@ -224,7 +237,7 @@
 				</DropZone>
 			</section>
 		{/if}
-		{#if loadError || saveError}<p class="measure dim">{loadError || saveError}</p>{/if}
+		{#if loadError || saveError}<p class="measure dim">{loadError || saveError} <ReportButton detail={loadError || saveError} /></p>{/if}
 	{/if}
 
 	<dl class="facts section" style="margin-bottom:36px">
