@@ -43,15 +43,14 @@ function network(browser: Browser, film: string, blockedOfferer?: string) {
 					meta: new TextEncoder().encode('{"fixture":true}'), file: new File([bytes], 'fixture.mp4', { type: 'video/mp4' })
 				} : null, async () => ({ iceServers: [] }));
 				if (gate) {
+					// Every link this peer sends on, the further lanes to each child included.
 					const released = new Promise<void>((resolve) => { w.release = resolve; });
-					w.swarm.onchange = () => {
-						for (const link of w.swarm.kids) {
-							const send = link.sendPiece.bind(link);
-							link.sendPiece = async (r, i, data) => {
-								if (r === VIDEO && i === 1) { w.gated = true; await released; }
-								return send(r, i, data);
-							};
-						}
+					const transport = '/src/lib/cowatch/transport.ts';
+					const { Link } = await import(/* @vite-ignore */ transport) as typeof import('../src/lib/cowatch/transport');
+					const send = Link.prototype.sendBlock;
+					Link.prototype.sendBlock = async function (r, i, off, data) {
+						if (r === VIDEO && i === 1) { w.gated = true; await released; }
+						return send.call(this, r, i, off, data);
 					};
 				}
 				await w.swarm.ready;

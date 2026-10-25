@@ -92,7 +92,9 @@ export class Pieces {
 		if (hit) { this.mem.delete(key); this.mem.set(key, hit); return hit; }
 		try {
 			const file = await (await (await this.dir)!.getFileHandle(key)).getFile();
-			return new Uint8Array(await file.arrayBuffer());
+			const data = new Uint8Array(await file.arrayBuffer());
+			this.remember(key, data); // a child is likely to ask for its other blocks next
+			return data;
 		} catch (e) {
 			this.saved.delete(key);
 			this.onchange();
@@ -102,9 +104,14 @@ export class Pieces {
 
 	/** Keep a piece: in memory at once, on disk soon after. */
 	put(key: string, data: Bytes) {
+		this.remember(key, data);
+		this.save(key, data);
+	}
+
+	private remember(key: string, data: Bytes) {
+		this.mem.delete(key);
 		this.mem.set(key, data);
 		while (this.mem.size > MEMORY) this.mem.delete(this.mem.keys().next().value!);
-		this.save(key, data);
 	}
 
 	private async save(key: string, data: Bytes) {
