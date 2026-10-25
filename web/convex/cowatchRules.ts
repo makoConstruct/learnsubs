@@ -40,5 +40,7 @@ export function follow(s: Playback, now: number, cur: number): { play: boolean; 
 export const joinTarget = (s: Playback, now: number, lead: number, duration: number) =>
 	s.paused ? s.pos : Math.min(position(s, now) + lead, Math.max(0, duration - JOIN_BUFFER));
 
-/** Seconds a peer is behind the room (never negative). */
-export const lag = (s: Playback, now: number, cur: number) => Math.max(0, position(s, now) - cur);
+/** Seconds a peer is behind the room (never negative). The room's clock runs on past the film's end, but nobody can be
+ * behind it there. */
+export const lag = (s: Playback, now: number, cur: number, duration = Infinity) =>
+	Math.max(0, Math.min(position(s, now), duration) - cur);

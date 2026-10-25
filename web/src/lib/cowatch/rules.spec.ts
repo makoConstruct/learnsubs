@@ -31,5 +31,6 @@ describe('cowatch playback rules', () => {
 	it('measures how far behind a peer is', () => {
 		expect(lag(playing, 1_002_000, 99.5)).toBe(2.5);
 		expect(lag(playing, 1_002_000, 103)).toBe(0);
+		expect(lag(playing, 1_060_000, 120, 120)).toBe(0); // the film ended: the room's clock ran past it
 	});
 });

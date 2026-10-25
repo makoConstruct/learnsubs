@@ -689,7 +689,7 @@ export class Session {
 	private report() {
 		const r = this.playback(), v = this.video;
 		if (!r || !v || !this.me) return;
-		const behind = this.joining ? 0 : Math.round(lag(r, this.now(), v.currentTime) * 2) / 2;
+		const behind = this.joining ? 0 : Math.round(lag(r, this.now(), v.currentTime, v.duration || Infinity) * 2) / 2;
 		const s = this.sent, t = performance.now();
 		if (s.joining === this.joining && Math.abs(s.lag - behind) < 0.5) return;
 		if (s.joining === this.joining && t - s.at < 1000) return;
