@@ -396,13 +396,18 @@ export const report = internalMutation({
 		// Nothing reports for a job that hasn't been started.
 		if (!job || job.status === 'uploading') return;
 		// Batches of one run arrive in order, so one at or below the last applied is a retry of it.
-		if (run !== undefined && run === job.run && seq! <= (job.seq ?? 0)) return;
+		const last = run === undefined ? null : await ctx.db.query('jobRuns').withIndex('by_job', (q) => q.eq('jobId', jobId)).unique();
+		if (run !== undefined && run === last?.run && seq! <= last.seq) return;
+		if (run !== undefined) {
+			if (last) await ctx.db.patch(last._id, { run, seq: seq! });
+			else await ctx.db.insert('jobRuns', { jobId, run, seq: seq! });
+		}
 		const t = (Date.now() - (job.startedAt ?? Date.now())) / 1000;
 		const ended = job.status === 'done' || job.status === 'failed';
 		let { stages } = job;
 		let status: Doc<'jobs'>['status'] = job.status;
 		let spent = 0;
-		const patch: Partial<Doc<'jobs'>> = run === undefined ? {} : { run, seq };
+		const patch: Partial<Doc<'jobs'>> = {};
 		for (const e of events) {
 			// Spend is real whenever it comes, even after the job ended. Nothing else is: the first ending wins.
 			if (e.type === 'spend') {
@@ -442,9 +447,11 @@ export const report = internalMutation({
 			}
 		}
 		// Spend after the end still counts towards the job's costs, but its charge was settled at the end (finish).
-		if (ended) { if (run !== undefined || spent > 0) await ctx.db.patch(jobId, { ...patch, ...(spent > 0 && await costsOf(ctx, jobId)) }); }
+		if (ended) { if (spent > 0) await ctx.db.patch(jobId, await costsOf(ctx, jobId)); }
 		else if (status === 'done' || status === 'failed') await finish(ctx, job, { ...patch, stages, status });
-		else await ctx.db.patch(jobId, { ...patch, stages, status });
+		// Only what changed: a batch of log lines alone leaves the job as it was.
+		else if (Object.keys(patch).length || status !== job.status || JSON.stringify(stages) !== JSON.stringify(job.stages))
+			await ctx.db.patch(jobId, { ...patch, stages, status });
 		if (spent > 0) await checkSpend(ctx, spent);
 	}
 });
@@ -488,13 +495,24 @@ export const deleteInputs = internalAction({
 	}
 });
 
-/** A month after a job ends, its log goes (finish). */
+/** A month after a job ends, its log goes (finish), and its last batch: it has long stopped reporting. */
 export const deleteLog = internalMutation({
 	args: { jobId: v.id('jobs') },
 	handler: async (ctx, { jobId }) => {
 		const rows = await ctx.db.query('jobLog').withIndex('by_job', (q) => q.eq('jobId', jobId)).take(500);
 		for (const row of rows) await ctx.db.delete(row._id);
-		if (rows.length === 500) await ctx.scheduler.runAfter(0, internal.jobs.deleteLog, { jobId });
+		if (rows.length === 500) return void await ctx.scheduler.runAfter(0, internal.jobs.deleteLog, { jobId });
+		for (const row of await ctx.db.query('jobRuns').withIndex('by_job', (q) => q.eq('jobId', jobId)).collect()) await ctx.db.delete(row._id);
+	}
+});
+
+/** Once: removes `run` and `seq` from jobs from before jobRuns, a page at a time. Then they can leave the schema. */
+export const clearRuns = internalMutation({
+	args: { cursor: v.optional(v.string()) },
+	handler: async (ctx, { cursor }) => {
+		const page = await ctx.db.query('jobs').paginate({ numItems: 100, cursor: cursor ?? null });
+		for (const job of page.page) if (job.run !== undefined || job.seq !== undefined) await ctx.db.patch(job._id, { run: undefined, seq: undefined });
+		if (!page.isDone) await ctx.scheduler.runAfter(0, internal.jobs.clearRuns, { cursor: page.continueCursor });
 	}
 });
 

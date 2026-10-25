@@ -50,13 +50,21 @@ describe('report batches', () => {
 		await t.mutation(internal.jobs.report, { ...batch, seq: 1 }); // stale
 		expect((await rows(t, 'spend')).map((r) => r.usd)).toEqual([0.01, 0.02]);
 		expect(await rows(t, 'jobLog')).toHaveLength(1);
-		expect(await job(t, jobId)).toMatchObject({ run: 'abc123', seq: 2 });
+		expect(await rows(t, 'jobRuns')).toMatchObject([{ jobId, run: 'abc123', seq: 2 }]);
+	});
+	it('leaves the job as it was for a batch of log lines alone', async () => {
+		const t = convexTest(schema, modules), jobId = await running(t);
+		await t.mutation(internal.jobs.report, { jobId, run: 'abc', seq: 1, events: [{ type: 'stage', id: 'gloss', done: 1, total: 4 }] });
+		const before = await job(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, run: 'abc', seq: 2, events: [{ type: 'log', stage: 'gloss', text: 'line' }] });
+		expect(await job(t, jobId)).toEqual(before);
+		expect(await rows(t, 'jobLog')).toHaveLength(1);
 	});
 	it('accepts a new run from its first batch, and legacy batches without a seq every time', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t);
 		await t.mutation(internal.jobs.report, { jobId, run: 'aaaa', seq: 5, events: [spend(0.01)] });
 		await t.mutation(internal.jobs.report, { jobId, run: 'bbbb', seq: 1, events: [spend(0.02)] });
-		expect(await job(t, jobId)).toMatchObject({ run: 'bbbb', seq: 1 });
+		expect(await rows(t, 'jobRuns')).toMatchObject([{ run: 'bbbb', seq: 1 }]);
 		await t.mutation(internal.jobs.report, { jobId, events: [spend(0.03)] });
 		await t.mutation(internal.jobs.report, { jobId, events: [spend(0.03)] });
 		expect((await rows(t, 'spend')).map((r) => r.usd)).toEqual([0.01, 0.02, 0.03, 0.03]);
@@ -106,7 +114,8 @@ describe('report batches', () => {
 		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error: 'boom' }] });
 		await t.mutation(internal.jobs.report, { jobId, run: 'cafe', seq: 1, events: [spend(0.2), { type: 'log', stage: 'x', text: 'after' }, { type: 'stage', id: 'gloss' }, done(jobId)] });
 		await t.mutation(internal.jobs.report, { jobId, run: 'cafe', seq: 1, events: [spend(0.2)] }); // its retry
-		expect(await job(t, jobId)).toMatchObject({ status: 'failed', error: 'boom', seq: 1 });
+		expect(await job(t, jobId)).toMatchObject({ status: 'failed', error: 'boom' });
+		expect(await rows(t, 'jobRuns')).toMatchObject([{ seq: 1 }]);
 		expect((await rows(t, 'spend')).map((r) => r.usd)).toEqual([0.2]);
 		expect(await rows(t, 'jobLog')).toEqual([]);
 		expect(await rows(t, 'entries')).toEqual([]);
@@ -156,15 +165,16 @@ describe('job endings', () => {
 		await vi.advanceTimersByTimeAsync(HOUR); await t.finishInProgressScheduledFunctions();
 		expect(deleted).toEqual([`jobs/${stuck}/audio`, `jobs/${stuck}/audio`]); // again, after late PUTs
 	});
-	it('deletes a job\'s log a month after it ends', async () => {
+	it('deletes a job\'s log and last batch a month after it ends', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t);
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'log', stage: 'x', text: 'line' }, { type: 'failed', error: 'boom' }] });
+		await t.mutation(internal.jobs.report, { jobId, run: 'abc', seq: 1, events: [{ type: 'log', stage: 'x', text: 'line' }, { type: 'failed', error: 'boom' }] });
 		// Fake timers can't hold a month (setTimeout's limit is 24.8 days): check the schedule, then run it.
 		const scheduled = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
 		expect(scheduled.filter((f) => f.name.includes('deleteLog'))).toEqual([expect.objectContaining({ args: [{ jobId }], scheduledTime: Date.now() + 30 * 24 * HOUR })]);
 		expect(await rows(t, 'jobLog')).toHaveLength(1);
 		await t.mutation(internal.jobs.deleteLog, { jobId });
 		expect(await rows(t, 'jobLog')).toEqual([]);
+		expect(await rows(t, 'jobRuns')).toEqual([]);
 	});
 });
 

@@ -46,7 +46,11 @@ export default defineSchema({
 	users: defineTable({
 		name: v.optional(v.string()), image: v.optional(v.string()), email: v.optional(v.string()), emailVerificationTime: v.optional(v.number()),
 		phone: v.optional(v.string()), phoneVerificationTime: v.optional(v.number()), isAnonymous: v.optional(v.boolean()),
-		balance: v.optional(v.number()) // the sum of their ledger deltas; missing is 0
+		balance: v.optional(v.number()), // the sum of their ledger deltas; missing is 0
+		// Kept by economy.ts admit and settle, so deciding who pays reads no jobs: their signed-in free generations that
+		// didn't fail, and the estimate highs of their paid ones still running. Missing is 0.
+		freeUsed: v.optional(v.number()),
+		held: v.optional(v.number())
 	}).index('email', ['email']).index('phone', ['phone']),
 	// Every movement of value to or from a user. `key` says what caused it, so posting the same thing twice is a no-op.
 	ledger: defineTable({ userId: v.id('users'), delta: v.number(), kind: v.union(v.literal('grant'), v.literal('job')), key: v.string(), jobId: v.optional(v.id('jobs')) })
@@ -170,7 +174,7 @@ export default defineSchema({
 		finishedAt: v.optional(v.number()),
 		// Whether the pipeline acknowledged the job: 'uncertain' when its answer was an error or never came (it may run anyway).
 		dispatch: v.optional(v.union(v.literal('sent'), v.literal('uncertain'))),
-		// The pipeline invocation reporting (random per run) and its last batch applied: retried batches repeat a seq.
+		// Where jobs kept jobRuns' run and seq before 2026-10-25: never written now. Drop once jobs:clearRuns has run.
 		run: v.optional(v.string()),
 		seq: v.optional(v.number()),
 		// Code points of the subtitles the browser uploaded, per side: the pipeline fails the job if its count runs over.
@@ -191,6 +195,11 @@ export default defineSchema({
 		.index('by_entry', ['entryId'])
 		.index('by_base', ['baseEntry'])
 		.index('by_user', ['userId']),
+
+	// The pipeline invocation reporting a job (random per run) and its last batch applied: retried batches repeat a seq.
+	// Not on the job, so a batch of only log lines doesn't change what the job's page and the economy queries read.
+	// Deleted with the job's log.
+	jobRuns: defineTable({ jobId: v.id('jobs'), run: v.string(), seq: v.number() }).index('by_job', ['jobId']),
 
 	// The key a running job's learnsub gets sealed with, from the viewer's browser. Deleted when the job ends.
 	jobKeys: defineTable({ jobId: v.id('jobs'), key: v.string() }).index('by_job', ['jobId']),
