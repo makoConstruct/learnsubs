@@ -27,9 +27,21 @@ const user = (t: T, balance = 0, email = 'ana@example.com') =>
 	t.run((ctx) => ctx.db.insert('users', { email, balance }));
 const as = (t: T, userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
 const balance = async (t: T, id: Id<'users'>) => (await t.run((ctx) => ctx.db.get(id)))!.balance ?? 0;
-const settings = (t: T, s: Partial<Doc<'settings'>>) =>
-	t.run((ctx) => ctx.db.insert('settings', { lockAll: false, lockTranscribe: false, notifyOnUse: false, milestoneAt: [], ...s }));
-const knobs = async (t: T) => (await t.run((ctx) => ctx.db.query('settings').first()))!;
+type Pools = { freeAnon?: number; freeAccount?: number };
+/** Sets a free pool's count (a `counters` row, settings.ts freePools). */
+const pool = (t: T, name: keyof Pools, value: number) => t.run(async (ctx) => {
+	const row = await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', name)).unique();
+	if (row) await ctx.db.patch(row._id, { value }); else await ctx.db.insert('counters', { name, value });
+});
+const settings = async (t: T, { freeAnon, freeAccount, ...s }: Partial<Doc<'settings'>> & Pools) => {
+	for (const [name, value] of Object.entries({ freeAnon, freeAccount })) if (value !== undefined) await pool(t, name as keyof Pools, value);
+	return t.run((ctx) => ctx.db.insert('settings', { lockAll: false, lockTranscribe: false, notifyOnUse: false, milestoneAt: [], ...s }));
+};
+/** The settings, with the free pools' counts (missing: unset). */
+const knobs = (t: T) => t.run(async (ctx) => {
+	const count = async (name: keyof Pools) => (await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', name)).unique())?.value;
+	return { ...(await ctx.db.query('settings').first())!, freeAnon: await count('freeAnon'), freeAccount: await count('freeAccount') };
+});
 const job = async (t: T, jobId: Id<'jobs'>) => (await t.run((ctx) => ctx.db.get(jobId)))!;
 const ledger = (t: T) => t.run((ctx) => ctx.db.query('ledger').collect());
 
@@ -110,14 +122,22 @@ describe('admission', () => {
 		expect(await job(t, await started(bo))).toMatchObject({ free: 'account' });
 		expect((await knobs(t)).freeAccount).toBe(10 - 4);
 	});
+	it('a free start takes its slot from a counter, leaving the settings as they were', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 3 });
+		const before = await t.run((ctx) => ctx.db.query('settings').first());
+		await started(t);
+		expect(await t.run((ctx) => ctx.db.query('settings').first())).toEqual(before);
+		expect((await knobs(t)).freeAnon).toBe(2);
+	});
 	it('a failed free job gives its slot back, to either pool', async () => {
 		const t = convexTest(schema, modules), id = await user(t);
-		const s = await settings(t, { freeAnon: 1, freeAccount: 1 });
+		await settings(t, { freeAnon: 1, freeAccount: 1 });
 		const anon = await started(t);
 		expect((await knobs(t)).freeAnon).toBe(0);
 		await end(t, anon, 'failed');
 		expect((await knobs(t)).freeAnon).toBe(1);
-		await t.run((ctx) => ctx.db.patch(s, { freeAnon: 0 }));
+		await pool(t, 'freeAnon', 0);
 		const mine = await started(as(t, id));
 		expect(await job(t, mine)).toMatchObject({ free: 'account', userId: id });
 		expect((await knobs(t)).freeAccount).toBe(0);
@@ -198,12 +218,12 @@ describe('admission', () => {
 	});
 	it('an added translation is admitted like any other job', async () => {
 		const t = convexTest(schema, modules);
-		const s = await settings(t, { freeAnon: 0 });
+		await settings(t, { freeAnon: 0 });
 		const entryId = await t.run((ctx) => ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, timingsKey: 'learnsubs/x.lse',
 			formatVersion: 3, sealed: true }));
 		const add = { entryId, fp: 'fingerprint', size: 100, key, target: 'en' };
 		await expect(t.mutation(api.jobs.addTranslation, add)).rejects.toMatchObject({ data: { code: 'make.signIn' } });
-		await t.run((ctx) => ctx.db.patch(s, { freeAnon: 1 }));
+		await pool(t, 'freeAnon', 1);
 		const jobId = await t.mutation(api.jobs.addTranslation, add);
 		expect(await job(t, jobId)).toMatchObject({ free: 'anon', q: { srcGuessed: true, mms: false, translations: 1 } });
 		expect((await job(t, jobId)).q?.transcriber).toBeUndefined();
@@ -377,7 +397,7 @@ describe('what /get and /you show', () => {
 	const ask = { lang: 'ja' as const, minutes: 90, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false };
 	it('offer says anon, then account, then signIn or paid, as start would decide', async () => {
 		const t = convexTest(schema, modules);
-		const s = await settings(t, { freeAnon: 2, freeAccount: 10, freePerAccount: 1, margin: 0.5 });
+		await settings(t, { freeAnon: 2, freeAccount: 10, freePerAccount: 1, margin: 0.5 });
 		const id = await user(t, high(0.5)), ana = as(t, id);
 		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'anon', left: 2 });
 		await started(t);
@@ -394,21 +414,21 @@ describe('what /get and /you show', () => {
 		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'credit', high: high(0.5), balance: 0 });
 		await expect(started(ana)).rejects.toMatchObject({ data: { code: 'make.noCredit' } });
 		// Counted subtitles make it cheaper than the guess from minutes.
-		await t.run((ctx) => ctx.db.patch(s, { freeAccount: 0 }));
+		await pool(t, 'freeAccount', 0);
 		const counted = await ana.query(api.economy.offer, { ...ask, srcChars: 100, hasSrcSubs: true });
 		expect(counted).toMatchObject({ kind: 'credit' });
 		expect('high' in counted && counted.high).toBeLessThan(high(0.5));
 	});
 	it('an account\'s free generations left are capped by what the pool has left', async () => {
 		const t = convexTest(schema, modules);
-		const s = await settings(t, { freeAnon: 0, freeAccount: 2, freePerAccount: 5 });
+		await settings(t, { freeAnon: 0, freeAccount: 2, freePerAccount: 5 });
 		const ana = as(t, await user(t));
 		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'account', left: 2 });
 		await started(ana);
 		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'account', left: 1 });
 		// A signed-out visitor is told what an account would get, or nothing when the pool is empty.
 		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'signIn', account: 1 });
-		await t.run((ctx) => ctx.db.patch(s, { freeAccount: 0 }));
+		await pool(t, 'freeAccount', 0);
 		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'signIn', account: 0 });
 	});
 	it('the paid offer\'s balance is what\'s left after the user\'s running paid jobs', async () => {

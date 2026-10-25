@@ -15,7 +15,8 @@ vi.mock('./r2', () => ({ r2: { getUrl: async (key:string)=>`https://objects/${ke
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
 	'./jobs.ts': () => import('./jobs'),
-	'./entries.ts': () => import('./entries')
+	'./entries.ts': () => import('./entries'),
+	'./settings.ts': () => import('./settings')
 };
 const jobInput = {
 	fp: 'test-fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const,
@@ -342,8 +343,7 @@ describe('adding a translation to an entry', () => {
 		await expect(ask(t, entryId)).rejects.toThrow(/make\.glossInProgress/);
 		// Another language too: only one can publish over the entry, so the other's paid work would be thrown away.
 		await expect(ask(t, entryId, 'es')).rejects.toThrow(/make\.glossInProgress/);
-		// The first addition's free slot made the settings row.
-		await t.run(async (ctx) => ctx.db.patch((await ctx.db.query('settings').first())!._id, { lockAll: true }));
+		await t.mutation(internal.settings.set, { lockAll: true });
 		await expect(ask(t, await make(t), 'fr')).rejects.toThrow(/make\.off/);
 	});
 

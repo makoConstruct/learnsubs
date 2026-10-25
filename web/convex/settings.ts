@@ -25,10 +25,26 @@ export async function getSettings(db: DatabaseReader): Promise<Omit<Doc<'setting
 	return (await db.query('settings').first()) ?? DEFAULTS;
 }
 
-/** The economy's knobs, with their defaults: the free pools (generations left, and how many signed-in ones each account
- * gets), the margin on paid generations, and the estimator. */
-export const economyKnobs = (s: Awaited<ReturnType<typeof getSettings>>) => ({ freeAnon: s.freeAnon ?? 100, freeAccount: s.freeAccount ?? 400,
+/** The economy's knobs, with their defaults: how many signed-in free generations each account gets, the margin on paid
+ * generations, and the estimator. */
+export const economyKnobs = (s: Awaited<ReturnType<typeof getSettings>>) => ({
 	freePerAccount: s.freePerAccount ?? 5, margin: s.margin ?? 0, estimator: s.estimator ?? DEFAULT_ESTIMATOR });
+
+/** The free pools: generations left for anyone, and for signed-in accounts. `counters` rows rather than settings, so a
+ * start taking a slot doesn't change what every visitor's /get reads of the settings, or conflict with every job
+ * mutation that reads them. */
+const POOLS = { freeAnon: 100, freeAccount: 400 };
+export type Pool = keyof typeof POOLS;
+const poolRow = (db: DatabaseReader, name: Pool) => db.query('counters').withIndex('by_name', (q) => q.eq('name', name)).unique();
+export async function freePools(db: DatabaseReader): Promise<Record<Pool, number>> {
+	const [anon, account] = await Promise.all([poolRow(db, 'freeAnon'), poolRow(db, 'freeAccount')]);
+	return { freeAnon: anon?.value ?? POOLS.freeAnon, freeAccount: account?.value ?? POOLS.freeAccount };
+}
+export async function setPool(ctx: MutationCtx, name: Pool, value: (old: number) => number) {
+	const row = await poolRow(ctx.db, name);
+	if (row) await ctx.db.patch(row._id, { value: value(row.value) });
+	else await ctx.db.insert('counters', { name, value: value(POOLS[name]) });
+}
 
 export async function patchSettings(ctx: MutationCtx, patch: Partial<Doc<'settings'>>) {
 	const s = await ctx.db.query('settings').first();
@@ -65,12 +81,14 @@ export const set = internalMutation({
 		freeAnon: v.optional(v.number()), freeAccount: v.optional(v.number()), freePerAccount: v.optional(v.number()),
 		margin: v.optional(v.number())
 	},
-	handler: async (ctx, { spendCapUsd, ...patch }) => {
-		for (const n of [patch.freeAnon, patch.freeAccount, patch.freePerAccount])
+	handler: async (ctx, { spendCapUsd, freeAnon, freeAccount, ...patch }) => {
+		for (const n of [freeAnon, freeAccount, patch.freePerAccount])
 			if (n !== undefined && !(Number.isSafeInteger(n) && n >= 0)) throw new ConvexError('Pool sizes are whole numbers, 0 or more.');
 		if (patch.margin !== undefined && !(Number.isFinite(patch.margin) && patch.margin >= 0)) throw new ConvexError('The margin is a number, 0 or more.');
 		if (spendCapUsd !== undefined && spendCapUsd !== null && !(Number.isFinite(spendCapUsd) && spendCapUsd > 0))
 			throw new ConvexError('The spend cap is a positive number of dollars.');
+		if (freeAnon !== undefined) await setPool(ctx, 'freeAnon', () => freeAnon);
+		if (freeAccount !== undefined) await setPool(ctx, 'freeAccount', () => freeAccount);
 		await patchSettings(ctx, { ...patch, ...(spendCapUsd !== undefined && { spendCapUsd: spendCapUsd ?? undefined }) });
 	}
 });

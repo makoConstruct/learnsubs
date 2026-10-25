@@ -228,9 +228,11 @@ export default defineSchema({
 		notifyOnUse: v.boolean(), // a push whenever anyone starts a job
 		spendCapUsd: v.optional(v.number()), // lockAll switches itself on when spend over the last hour reaches this
 		milestoneAt: v.array(v.object({ usd: v.number(), at: v.number() })), // last push per hourly-spend milestone
-		// Economy knobs (economyKnobs has the defaults): free generations left in each pool, then the margin on paid ones.
+		// Where the free pools were kept before 2026-10-25 (now `counters`, settings.ts freePools): never written now.
+		// Drop once cleanup.ts has run.
 		freeAnon: v.optional(v.number()),
 		freeAccount: v.optional(v.number()),
+		// Economy knobs (economyKnobs has the defaults): how many free generations an account gets, and the margin on paid ones.
 		freePerAccount: v.optional(v.number()),
 		margin: v.optional(v.number()),
 		estimator: v.optional(estimatorValue) // the latest fit (estimator.ts)
