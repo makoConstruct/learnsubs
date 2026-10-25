@@ -12,7 +12,8 @@ type Test = ReturnType<typeof convexTest>;
 async function settle(t: Test, id: Id<'metadataLookups'>, steps = 200) {
 	for (let i = 0; i < steps; i++) {
 		await vi.advanceTimersByTimeAsync(500);
-		const result = await t.query(api.metadata.result, { id });
+		// In Japanese: the fixtures name things in English (the first label, always kept) and Japanese.
+		const result = await t.query(api.metadata.result, { id, display: 'ja' });
 		if (result && result.status !== 'pending') { await t.finishInProgressScheduledFunctions(); return result; }
 	}
 	throw new Error('The lookup did not settle');

@@ -5,7 +5,7 @@ import type { Id } from './_generated/dataModel';
 import { internal } from './_generated/api';
 import { metadataValue } from './metadataModel';
 import { ids, relatedIds, normalizeEntity, parseQid, entityProps, type Entity } from '../src/lib/library/wikidata';
-import type { WorkMetadata } from '../src/lib/library/metadata';
+import { metadataIn, trimMetadata, type WorkMetadata } from '../src/lib/library/metadata';
 
 export const request = mutation({ args: { title: v.string(), language: v.optional(v.string()), locale: v.string() }, handler: async (ctx, a) => {
 	const title = a.title.trim().replace(/\s+/g, ' ');
@@ -23,23 +23,24 @@ export const request = mutation({ args: { title: v.string(), language: v.optiona
 	await ctx.scheduler.runAfter(301000, internal.metadata.expire, { id });
 	return id;
 } });
-async function lookupResult(ctx: QueryCtx, id: Id<'metadataLookups'>) {
+async function lookupResult(ctx: QueryCtx, id: Id<'metadataLookups'>, language: string) {
 	const lookup = await ctx.db.get(id);
 	if (!lookup) return null;
 	const hydrated = await Promise.all(lookup.candidates.map(async qid => {
 		const entity = await ctx.db.query('metadataEntities').withIndex('by_qid', q => q.eq('qid', qid)).unique();
 		if (!entity || entity.data.kind === 'unknown') return null;
 		const work = await ctx.db.query('works').withIndex('by_wikidata', q => q.eq('wikidataId', qid)).first();
-		return { ...entity.data, ...(work ? { existingId: work._id } : {}) };
+		// Whole titles and aliases: the picker ranks candidates by them.
+		return { ...metadataIn(entity.data, language, true), ...(work ? { existingId: work._id } : {}) };
 	}));
 	const candidates = hydrated.filter(m => m !== null);
 	return { status: lookup.status, candidates, ...(lookup.error ? { error: lookup.error } : {}) };
 }
-export const result = query({ args: { id: v.id('metadataLookups') }, handler: (ctx, { id }) => lookupResult(ctx, id) });
+export const result = query({ args: { id: v.id('metadataLookups'), display: v.optional(v.string()) }, handler: (ctx, { id, display = 'en' }) => lookupResult(ctx, id, display.slice(0, 35)) });
 /** Several lookups (a file's title in different languages) as one: pending until all finish, failed only if all fail. */
-export const results = query({ args: { ids: v.array(v.id('metadataLookups')) }, handler: async (ctx, { ids }) => {
+export const results = query({ args: { ids: v.array(v.id('metadataLookups')), display: v.optional(v.string()) }, handler: async (ctx, { ids, display = 'en' }) => {
 	if (!ids.length || ids.length > 6) throw userError('site.titleCount');
-	const all = (await Promise.all(ids.map(id => lookupResult(ctx, id)))).filter(r => r !== null);
+	const all = (await Promise.all(ids.map(id => lookupResult(ctx, id, display.slice(0, 35))))).filter(r => r !== null);
 	if (!all.length) return null;
 	const candidates = [...new Map(all.flatMap(r => r.candidates).map(c => [c.qid, c])).values()];
 	const failed = all.filter(r => r.status === 'failed');
@@ -137,4 +138,17 @@ export const resolve = internalAction({ args: { id: v.id('metadataLookups') }, h
 		if (error instanceof Expired) await ctx.runMutation(internal.metadata.expire, { id });
 		else await ctx.runMutation(internal.metadata.complete, { id, error: error instanceof Error ? error.message : 'Metadata lookup failed.' });
 	}
+} });
+
+/** Once, after names were first kept only in languages a viewer can have (trimMetadata): trims what was stored before,
+ * a page per transaction. `npx convex run metadata:trimStored '{"table":"works"}'`, then with "metadataEntities". */
+export const trimStored = internalMutation({ args: { table: v.union(v.literal('works'), v.literal('metadataEntities')), cursor: v.optional(v.string()) }, handler: async (ctx, { table, cursor }) => {
+	const page = await ctx.db.query(table).paginate({ numItems: 50, cursor: cursor ?? null });
+	for (const row of page.page) {
+		const metadata = 'data' in row ? row.data : row.metadata;
+		if (!metadata) continue;
+		const trimmed = trimMetadata(metadata);
+		if (JSON.stringify(trimmed) !== JSON.stringify(metadata)) await ctx.db.patch(row._id, 'data' in row ? { data: trimmed } : { metadata: trimmed });
+	}
+	if (!page.isDone) await ctx.scheduler.runAfter(0, internal.metadata.trimStored, { table, cursor: page.continueCursor });
 } });

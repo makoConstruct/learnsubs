@@ -1,4 +1,4 @@
-import { isLatinReading, type Romanization, type LocalizedText, type NamedEntity, type WorkMetadata } from './metadata';
+import { isLatinReading, isShown, shownTexts, type Romanization, type LocalizedText, type NamedEntity, type WorkMetadata } from './metadata';
 
 // Raw data is confined to this adapter; the rest of the application uses WorkMetadata.
 export interface Entity {
@@ -49,9 +49,11 @@ const keptClaims: Record<string, Set<string>> = {
 };
 export function compactEntities(entities: Record<string, Entity>, props: string = entityProps.work): Record<string, Entity> {
 	const properties = keptClaims[props] ?? keptClaims[entityProps.work], qualified = properties === keptClaims[entityProps.work];
+	// A work's labels are its titles, searched in any language; another entity's are names, shown only in a viewer's.
+	const labels = (l: NonNullable<Entity['labels']>) => qualified ? l : Object.fromEntries(Object.entries(l).filter(([, t], i) => i === 0 || isShown(t.language)));
 	return Object.fromEntries(Object.entries(entities).map(([id, e]) => [id, {
 		...(e.id ? { id: e.id } : {}), ...(e.lastrevid ? { lastrevid: e.lastrevid } : {}), ...(e.missing !== undefined ? { missing: e.missing } : {}),
-		...(e.labels ? { labels: e.labels } : {}), ...(e.aliases ? { aliases: e.aliases } : {}), ...(e.descriptions ? { descriptions: e.descriptions } : {}),
+		...(e.labels ? { labels: labels(e.labels) } : {}), ...(e.aliases ? { aliases: e.aliases } : {}), ...(e.descriptions ? { descriptions: e.descriptions } : {}),
 		claims: Object.fromEntries(Object.entries(e.claims ?? {}).filter(([p]) => properties.has(p)).map(([p, rows]) => [p, rows.map(s => ({ mainsnak: s.mainsnak, ...(s.rank ? { rank: s.rank } : {}), ...(qualified && s.qualifiers ? { qualifiers: s.qualifiers } : {}) }))]))
 	}]));
 }
@@ -90,7 +92,7 @@ export function normalizeEntity(qid: string, entities: Record<string, Entity>, n
 	});
 	const labels = texts(entity.labels).map(t => ({ ...t, ...(!native.length && originalLanguages.includes(t.language) ? { native: true } : {}) }));
 	const titles = [...native, ...labels.filter(t => !native.some(n => n.text === t.text && n.language === t.language))];
-	const named = (properties: string[]): NamedEntity[] => [...new Set(properties.flatMap(p => ids(entity, p)))].map(id => ({ id, labels: texts(entities[id]?.labels) }));
+	const named = (properties: string[]): NamedEntity[] => [...new Set(properties.flatMap(p => ids(entity, p)))].map(id => ({ id, labels: shownTexts(texts(entities[id]?.labels)) }));
 	const years = [...new Set(['P577', 'P580'].flatMap(p => values(entity, p)).filter(v => v?.precision >= 9 && typeof v.time === 'string').map(v => Number(/^\+(\d+)-/.exec(v.time)?.[1])).filter(y => y > 0 && Number.isSafeInteger(y)))].sort((a, b) => a - b);
 	const runtimes = statements(entity, 'P2047').flatMap(s => {
 		const v = s.mainsnak.datavalue!.value, amount = Number(v?.amount);
@@ -99,7 +101,7 @@ export function normalizeEntity(qid: string, entities: Record<string, Entity>, n
 		return [{ amount, unit, ...(factor ? { seconds: amount * factor } : {}), ...(s.qualifiers ? { qualifiers: JSON.stringify(s.qualifiers) } : {}) }];
 	});
 	return { qid, kind, titles: titles.length ? titles : [{ language: 'und', text: qid }],
-		aliases: Object.values(entity.aliases ?? {}).flat().map(t => ({ language: t.language, text: t.value })), descriptions: texts(entity.descriptions),
+		aliases: Object.values(entity.aliases ?? {}).flat().map(t => ({ language: t.language, text: t.value })), descriptions: shownTexts(texts(entity.descriptions)),
 		years, genres: named(['P136']), countries: named(['P495']), creators: named(['P57', 'P170']), runtimes,
 		...(['Q202866', 'Q63952888', 'Q1107'].some(id => ancestors.has(id)) ? { animated: true } : {}),
 		...(entity.lastrevid ? { revision: entity.lastrevid } : {}), fetchedAt: now };

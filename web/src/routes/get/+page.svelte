@@ -40,7 +40,7 @@
 
 	const client = useConvexClient();
 	const seriesId = $derived(page.url.searchParams.get('series'));
-	const seriesResult = useQuery(api.library.work, () => seriesId ? { id: seriesId as Id<'works'> } : 'skip');
+	const seriesResult = useQuery(api.library.work, () => seriesId ? { id: seriesId as Id<'works'>, display: nativeLanguage.code } : 'skip');
 	const series = $derived(seriesResult.data?.kind === 'series' ? seriesResult.data : null);
 	let seriesReviewed = $state(false);
 	const open = useQuery(api.settings.open, {}); // switches set from /console

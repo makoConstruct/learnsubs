@@ -10,7 +10,7 @@
 	import { t } from '#lib/i18n/index.svelte.ts';
 	const names = (langs: string[]) => langs.map(languageName).join(', ');
 	import { picked } from '#lib/picked.svelte.ts';
-	const result = useQuery(api.library.work, () => ({ id: page.params.id as Id<'works'> }));
+	const result = useQuery(api.library.work, () => ({ id: page.params.id as Id<'works'>, display: nativeLanguage.code }));
 	let work = $derived(result.data);
 </script>
 <svelte:head><title>{t('site.work.pageTitle', { title: work?.title ?? t('site.work.titleFallback') })}</title></svelte:head>

@@ -2,7 +2,14 @@ import { v } from 'convex/values';
 import { userError } from './errors';
 import { internalMutation, query, type MutationCtx, type DatabaseReader } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
-import { displayTitles, manualMetadata, normalizedTitle, searchableTitle, titleSearchTexts, portableMedia, preserveRomanizationChoices, type IdentityDraft } from '../src/lib/library/metadata';
+import { displayTitles, manualMetadata, metadataIn, normalizedTitle, searchableTitle, titleSearchTexts, portableMedia, preserveRomanizationChoices, type IdentityDraft, type WorkMetadata } from '../src/lib/library/metadata';
+
+/** The viewer's language, which library and identity queries give names and descriptions in (metadataIn). */
+export const display = v.optional(v.string());
+export const shownIn = (language = 'en') => {
+	if (language.length > 35) throw userError('site.badLookup');
+	return (m: WorkMetadata) => metadataIn(m, language);
+};
 
 const kind = v.union(v.literal('movie'), v.literal('other'), v.literal('series'));
 const clean = (title: string) => title.trim().replace(/\s+/g, ' ');
@@ -18,8 +25,8 @@ function number(value: number | undefined, label: string, minimum: number): numb
 }
 /** Library identities whose titles contain `title`. Only works with learnsubs are offered (not, say, one an abandoned
  * upload made); the search index narrows them, then titles are matched exactly as before. */
-export const suggest = query({ args: { title: v.string(), kind }, handler: async (ctx, a) => {
-	const title = searchableTitle(a.title);
+export const suggest = query({ args: { title: v.string(), kind, display }, handler: async (ctx, a) => {
+	const title = searchableTitle(a.title), shown = shownIn(a.display);
 	if (!title || title.length > 200) return [];
 	const rows = await ctx.db.query('libraryItems').withSearchIndex('search', s => s.search('search', title).eq('kind', a.kind)).take(50);
 	const works = (await Promise.all(rows.map(r => r.workId ? ctx.db.get(r.workId) : null))).filter((w): w is Doc<'works'> => !!w);
@@ -35,7 +42,7 @@ export const suggest = query({ args: { title: v.string(), kind }, handler: async
 			}
 		}
 		return { id: work._id, title: work.title, kind: work.kind as 'movie' | 'series' | 'other',
-			...(work.metadata ? { metadata: work.metadata } : {}),
+			...(work.metadata ? { metadata: shown(work.metadata) } : {}),
 			...(duplicate ? { examples } : {}) };
 	}));
 } });

@@ -105,3 +105,8 @@ it('keeps season groupings out of the picker that identifies a series and then i
   Q100269041: { claims: { P279: [claim({ id: 'Q3464665' }), claim({ id: 'Q1107' })] } }
  }, 1)).toBeNull();
 });
+it('keeps a work’s labels in every language, and other entities’ only in a viewer’s', () => {
+	const labels = Object.fromEntries(['ab', 'en', 'ace', 'fr'].map((language) => [language, { language, value: `name ${language}` }]));
+	expect(Object.keys(compactEntities({ Q1: { labels } })['Q1'].labels!)).toEqual(['ab', 'en', 'ace', 'fr']);
+	expect(Object.keys(compactEntities({ Q2: { labels } }, entityProps.related)['Q2'].labels!)).toEqual(['ab', 'en', 'fr']);
+});

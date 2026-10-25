@@ -1,5 +1,6 @@
 /** Provider-neutral display and portable identity. No file-compatibility evidence belongs here. */
 import type { Id } from '../../../convex/_generated/dataModel';
+import { LANGUAGES } from '../languages';
 /** Readings are attached to the exact source title, never inferred from a translated label. */
 export interface Romanization { text: string; language: string; source: 'wikidata'; property?: string; aliasLanguage?: string; scheme?: string }
 export interface LocalizedText { language: string; text: string; native?: boolean; romanizations?: Romanization[] }
@@ -44,13 +45,33 @@ export function preserveRomanizationChoices(next: WorkMetadata, previous?: WorkM
 		return chosen.length ? { ...t, romanizations: [...chosen, ...(t.romanizations ?? [])] } : t;
 	}) };
 }
+const primary = (tag: string) => tag.toLowerCase().split('-')[0];
 /** The text in the viewer's language: exactly tagged ('pt'), else a regional form ('pt-br'), else English. */
 export function inLanguage<T extends { language: string }>(texts: readonly T[], language = 'en'): T | undefined {
-	const primary = (tag: string) => tag.toLowerCase().split('-')[0];
 	return texts.find(t => t.language === language) ?? texts.find(t => primary(t.language) === language)
 		?? (language === 'en' ? undefined : inLanguage(texts, 'en'));
 }
 export const entityLabel = (entity: NamedEntity, language = 'en') => inLanguage(entity.labels, language)?.text ?? entity.labels[0]?.text ?? entity.id;
+const SHOWN = new Set(LANGUAGES);
+/** Whether a text in `language` can be shown to a viewer: inLanguage picks it for one of LANGUAGES (or English). */
+export const isShown = (language: string) => SHOWN.has(primary(language));
+/** The texts of a name or description that any viewer can be shown, and the first, which stands in when none is.
+ * Wikidata gives names in ~300 languages. */
+export const shownTexts = <T extends { language: string }>(texts: readonly T[]) => texts.filter((t, i) => i === 0 || isShown(t.language));
+const shownNamed = (list: NamedEntity[]) => list.map((e) => ({ ...e, labels: shownTexts(e.labels) }));
+/** Metadata as it's kept: its names and descriptions only in languages a viewer can have. Titles and aliases stay
+ * whole, as they are searched and matched in any language. */
+export const trimMetadata = (m: WorkMetadata): WorkMetadata =>
+	({ ...m, descriptions: shownTexts(m.descriptions), genres: shownNamed(m.genres), countries: shownNamed(m.countries), creators: shownNamed(m.creators) });
+/** Only the texts `pick` picks, and the first, in their order: inLanguage and entityLabel then give the same answer. */
+const only = <T>(texts: readonly T[], ...pick: (T | undefined)[]) => texts.filter((t, i) => i === 0 || pick.includes(t));
+/** Metadata as a viewer in `language` sees it (displayTitles, entityLabel, inLanguage with that language give what
+ * they would with all of it). `whole`: keep every title and alias too, for rankCandidates. */
+export function metadataIn(m: WorkMetadata, language: string, whole = false): WorkMetadata {
+	const named = (list: NamedEntity[]) => list.map((e) => ({ ...e, labels: only(e.labels, inLanguage(e.labels, language)) }));
+	return { ...m, ...(!whole && { titles: only(m.titles, inLanguage(m.titles, language), m.titles.find((t) => t.native)), aliases: [] }),
+		descriptions: only(m.descriptions, inLanguage(m.descriptions, language)), genres: named(m.genres), countries: named(m.countries), creators: named(m.creators) };
+}
 /** The title in the language the work was made in (and its romanization), and beside it the one in the viewer's. */
 export function displayTitles(metadata: Pick<WorkMetadata, 'titles'>, language = 'en') {
 	const local = inLanguage(metadata.titles, language);

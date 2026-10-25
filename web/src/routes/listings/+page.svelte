@@ -14,7 +14,7 @@
 	const totals = useQuery(api.entries.totals, {});
 	const facets = useQuery(api.library.facets, {});
 	let args = $derived(browseArgs(page.url.searchParams, learningLanguage.code));
-	const results = useQuery(api.library.browse, () => args);
+	const results = useQuery(api.library.browse, () => ({ ...args, display: nativeLanguage.code }));
 	function filter(event: SubmitEvent) {
 		event.preventDefault();
 		const params = new URLSearchParams();

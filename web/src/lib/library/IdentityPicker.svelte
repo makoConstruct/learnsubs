@@ -29,10 +29,10 @@
  let manual = $state(false), busy = $state(false), error = $state(''), consumed = $state(''), searchedTitle = $state('');
  let lookupIds = $state<Id<'metadataLookups'>[]>([]);
  const lookupKey = $derived(lookupIds.join());
- const result = useQuery(api.metadata.results, () => lookupIds.length ? { ids: lookupIds } : 'skip');
+ const result = useQuery(api.metadata.results, () => lookupIds.length ? { ids: lookupIds, display: locale } : 'skip');
  // The file's other titles (its metadata tags) are searched too, until the visitor types a title of their own.
  const searchTitles = $derived(title.trim() === initialTitle.trim() ? [title, ...alternateTitles].map(t => t.trim()).filter((t, i, all) => t && t.length <= 200 && all.findIndex(o => o.toLowerCase() === t.toLowerCase()) === i).slice(0, 6) : [title.trim()]);
- const suggestions = useQuery(api.identity.suggest, () => title.trim() ? { title: title.trim(), kind } : 'skip');
+ const suggestions = useQuery(api.identity.suggest, () => title.trim() ? { title: title.trim(), kind, display: locale } : 'skip');
  const playable = useQuery(api.identity.playable, () => existingId ? { rootId: existingId, ...(kind === 'series' ? { seasonNumber, episodeNumber } : {}) } : 'skip');
  const ranked = $derived(rankCandidates((result.data?.candidates ?? []).filter(c => c.kind !== 'unknown'), { title, alternateTitles: searchTitles.slice(1), year, durationSeconds, episodic: initialEpisodeNumber !== undefined, ...(explicitKind ? { kind } : {}) }));
  const valid = $derived(!!title.trim() && title.trim().length <= 200 && (kind !== 'series' || Number.isSafeInteger(seasonNumber) && seasonNumber! >= 0 && Number.isSafeInteger(episodeNumber) && episodeNumber! >= 1));

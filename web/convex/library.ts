@@ -4,7 +4,7 @@ import { workKind } from './schema';
 import { userError } from './errors';
 import type { Doc, Id } from './_generated/dataModel';
 import { draftValue, type named } from './metadataModel';
-import { identitySnapshot, identityTitle, resolveIdentity } from './identity';
+import { display, identitySnapshot, identityTitle, resolveIdentity, shownIn } from './identity';
 import { isLatinReading, searchableTitle, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
 
 export type LibraryItem = {
@@ -93,9 +93,11 @@ export async function syncGroup(db: DatabaseWriter, key: string) {
 /** Pages of the library, in title order. Each reads at most SCAN rows, so a page with selective filters can come back
  * short (even empty) with a cursor to read on from. */
 export const browse = query({ args: {
-	q: v.optional(v.string()), kind: v.optional(v.union(workKind, v.literal('unresolved'))), lang: v.optional(v.string()), genre: v.optional(v.string()), cursor: v.optional(v.string()), limit: v.optional(v.number())
+	q: v.optional(v.string()), kind: v.optional(v.union(workKind, v.literal('unresolved'))), lang: v.optional(v.string()), genre: v.optional(v.string()), cursor: v.optional(v.string()), limit: v.optional(v.number()),
+	display
 }, handler: async (ctx, a) => {
 	if ((a.q?.length ?? 0) > 200) throw userError('site.queryLength');
+	const shown = shownIn(a.display);
 	const limit = pageSize(a.limit, a.cursor), q = a.q ? searchableTitle(a.q) : undefined, kind = a.kind;
 	const after = a.cursor ? (await ctx.db.query('libraryItems').withIndex('by_key', (r) => r.eq('key', a.cursor!)).unique())?.sort : undefined;
 	if (a.cursor && after === undefined) throw changed();
@@ -110,7 +112,7 @@ export const browse = query({ args: {
 		page.push(row);
 	}
 	const items = await Promise.all(page.map(async (row): Promise<LibraryItem> => {
-		const metadata = row.workId ? (await ctx.db.get(row.workId))?.metadata : undefined;
+		const work = row.workId ? (await ctx.db.get(row.workId))?.metadata : undefined, metadata = work && shown(work);
 		return { id: (row.workId ?? row.key) as LibraryItem['id'], kind: row.kind, title: row.title, entryCount: row.entryCount, languages: row.languages, href: row.href, ...(metadata ? { metadata } : {}) };
 	}));
 	return { items, nextCursor: more ? page.at(-1)!.key : rows.length === SCAN ? rows.at(-1)!.key : null };
@@ -120,7 +122,8 @@ export const facets = query({ args: {}, handler: async (ctx) => {
 	const [kinds, langs, genres] = await Promise.all([read('kind'), read('lang'), read('genre')]);
 	return { kinds: kinds.map((f) => f.value as LibraryItem['kind']).sort(), languages: langs.map((f) => f.value).sort(), genres: genres.flatMap((f) => f.genre ? [f.genre] : []) };
 } });
-export const work = query({ args: { id: v.id('works') }, handler: async (ctx, { id }) => {
+export const work = query({ args: { id: v.id('works'), display }, handler: async (ctx, { id, display }) => {
+	const shown = shownIn(display);
 	const metadata = await ctx.db.get(id); if (!metadata) return null;
 	const entries = await ctx.db.query('entries').withIndex('by_work', (q) => q.eq('workId', id)).collect();
 	const seasons: { seasonNumber: number; episodes: (LibraryItem & { seasonNumber?: number; episodeNumber?: number; entries: Doc<'entries'>[] })[] }[] = [];
@@ -132,15 +135,15 @@ export const work = query({ args: { id: v.id('works') }, handler: async (ctx, { 
 			const seasonNumber = episode.seasonNumber ?? 0;
 			let season = seasons.find((s) => s.seasonNumber === seasonNumber);
 			if (!season) { season = { seasonNumber, episodes: [] }; seasons.push(season); }
-			season.episodes.push({ ...item(episode, versions, metadata), seasonNumber, episodeNumber: episode.episodeNumber, entries: versions.sort((a, b) => a.no - b.no) });
+			season.episodes.push({ ...item(episode, versions, shown, metadata), seasonNumber, episodeNumber: episode.episodeNumber, entries: versions.sort((a, b) => a.no - b.no) });
 		}
 	}
 	if (!entries.length && !seasons.length) return null;
 	const parent = metadata.seriesId ? await ctx.db.get(metadata.seriesId) : null;
-	return { ...item(metadata, entries.length ? entries : seasons.flatMap((s) => s.episodes.flatMap((e) => e.entries)), parent), seriesId: metadata.seriesId, seasonNumber: metadata.seasonNumber, episodeNumber: metadata.episodeNumber, entries: entries.sort((a, b) => a.no - b.no), seasons };
+	return { ...item(metadata, entries.length ? entries : seasons.flatMap((s) => s.episodes.flatMap((e) => e.entries)), shown, parent), seriesId: metadata.seriesId, seasonNumber: metadata.seasonNumber, episodeNumber: metadata.episodeNumber, entries: entries.sort((a, b) => a.no - b.no), seasons };
 } });
-function item(work: Doc<'works'>, entries: Doc<'entries'>[], parent?: Doc<'works'> | null): LibraryItem {
-	const metadata = parent?.metadata ?? work.metadata;
+function item(work: Doc<'works'>, entries: Doc<'entries'>[], shown: (m: WorkMetadata) => WorkMetadata, parent?: Doc<'works'> | null): LibraryItem {
+	const whole = parent?.metadata ?? work.metadata, metadata = whole && shown(whole);
 	return { id: work._id, kind: work.kind, title: identityTitle(work, parent), entryCount: entries.length, languages: languages(entries), href: `/library/${work._id}`, ...(metadata ? { metadata } : {}) };
 }
 /** Entries without a provider-linked identity, by number. Like browse, each page reads at most SCAN entries. */
