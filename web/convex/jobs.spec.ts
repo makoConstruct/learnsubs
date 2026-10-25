@@ -96,6 +96,19 @@ describe('abandoned upload cleanup', () => {
 		expect(await t.mutation(api.jobs.cancelUpload, { jobId, key: createInput.key })).toBe(false);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
+	it('deletes an abandoned upload a week after it ended, and never a job that started', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0 });
+		await privateUpload(t, jobId);
+		await t.mutation(api.jobs.cancelUpload, { jobId, key: createInput.key });
+		await vi.advanceTimersByTimeAsync(7 * 86_400_000 - 1); await t.finishInProgressScheduledFunctions();
+		expect(await t.run((ctx) => ctx.db.get(jobId))).not.toBeNull();
+		await vi.advanceTimersByTimeAsync(1); await t.finishInProgressScheduledFunctions();
+		expect(await t.run((ctx) => ctx.db.get(jobId))).toBeNull();
+		const started = await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, status: 'failed', stages: [], inputs: [], startedAt: 1 }));
+		await t.mutation(internal.jobs.deleteAbandoned, { jobId: started });
+		expect(await t.run((ctx) => ctx.db.get(started))).not.toBeNull();
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
 	it.each(['queued', 'running', 'done'] as const)('does not cancel or expire a %s job', async (status) => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0 });
 		await privateUpload(t, jobId);

@@ -33,6 +33,8 @@ const LATE_UPLOAD_CLEANUP = 3600_000;
 // Modal stops run_job after 6 hours (serve.py): a job still active this long after it started has died silently.
 const STUCK_AFTER = 6.5 * 3600_000;
 const LOG_LIFETIME = 30 * 86_400_000;
+// An upload abandoned before its job started is kept this long (its page says why it ended), then deleted.
+export const ABANDONED_LIFETIME = 7 * 86_400_000;
 
 export const create = mutation({
 	args: {
@@ -162,7 +164,22 @@ async function finish(ctx: MutationCtx, job: Doc<'jobs'>, end: Partial<Doc<'jobs
 	await ctx.scheduler.runAfter(LOG_LIFETIME, internal.jobs.deleteLog, { jobId });
 }
 
-const abandonUpload = (ctx: MutationCtx, job: Doc<'jobs'>, error: string) => finish(ctx, job, { status: 'failed', error });
+async function abandonUpload(ctx: MutationCtx, job: Doc<'jobs'>, error: string) {
+	await finish(ctx, job, { status: 'failed', error });
+	await ctx.scheduler.runAfter(ABANDONED_LIFETIME, internal.jobs.deleteAbandoned, { jobId: job._id });
+}
+/** A job that ended before it started: nothing was paid for it or made from it. */
+export const abandoned = (job: Doc<'jobs'>) => job.status === 'failed' && job.startedAt === undefined && !job.entryId
+	&& job.stages.find((s) => s.id === 'extract')?.state !== 'done';
+
+/** A week after an upload was abandoned, its job goes (abandonUpload). */
+export const deleteAbandoned = internalMutation({
+	args: { jobId: v.id('jobs') },
+	handler: async (ctx, { jobId }) => {
+		const job = await ctx.db.get(jobId);
+		if (job && abandoned(job)) await ctx.db.delete(jobId);
+	}
+});
 
 /** Only the browser that made a job holds its original file key, kept until the job ends. */
 async function requireKey(ctx: MutationCtx, jobId: Id<'jobs'>, key: string) {

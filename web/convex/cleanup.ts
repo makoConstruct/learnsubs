@@ -4,6 +4,7 @@ import { v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import { trimMetadata, type WorkMetadata } from '../src/lib/library/metadata';
 import { setPool } from './settings';
+import { ABANDONED_LIFETIME, abandoned } from './jobs';
 
 // One-off clean-ups of what the database kept before 2026-10-25. Each release runs `run` after the backfill
 // (scripts/deploy-release.ts); it pages through each table in turn, and does nothing to rows already clean. Once it has
@@ -25,6 +26,8 @@ async function clean(ctx: MutationCtx, table: Table, row: Doc<Table>) {
 		if ((row as Doc<'metadataRequests'>).data !== undefined) await db.delete(row._id);
 	} else if (table === 'jobs') {
 		const job = row as Doc<'jobs'>;
+		// Uploads abandoned before deleteAbandoned was scheduled for them.
+		if (abandoned(job) && (job.finishedAt ?? job._creationTime) < Date.now() - ABANDONED_LIFETIME) return void await db.delete(job._id);
 		if (job.run !== undefined || job.seq !== undefined) await db.patch(job._id, { run: undefined, seq: undefined }); // now in jobRuns
 	} else if (table === 'entries') {
 		const entry = row as Doc<'entries'>;
