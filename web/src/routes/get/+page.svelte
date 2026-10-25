@@ -329,7 +329,10 @@
 		<dt>{t('make.get.edition')}</dt><dd>{match.data.edition}</dd>
 		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(match.data.words)}</dd>
 	</dl>
-	<div class="actions section"><a class="btn" href="/watch?entry={match.data.no}">{t('make.get.watch')} <span class="arr">→</span></a></div>
+	<div class="actions section">
+		<a class="btn" href="/watch?entry={match.data.no}">{t('make.get.watch')} <span class="arr">→</span></a>
+		<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
+	</div>
 {:else if view === 'new' || view === 'making'}
 	<!-- Kept mounted (hidden) while making, so a return to the form keeps what was chosen, the identity included. -->
 	<div hidden={view === 'making'}>
