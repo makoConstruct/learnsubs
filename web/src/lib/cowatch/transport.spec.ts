@@ -1,18 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectionError, failure, framePayload, HEADER, Link, parseSignal, type Diagnostic, type SignalBody } from './transport';
+import { CHANNEL, ConnectionError, failure, FRAME, HEADER, Link, parseSignal, type Diagnostic, type SignalBody } from './transport';
 import { iceServersFor } from '../../../convex/cowatchIce';
 import { createHmac } from 'node:crypto';
 
 function peers(maxMessageSize = 65536, channel = true) {
 	const pc = { connectionState: 'new', iceConnectionState: 'new', iceGatheringState: 'new', signalingState: 'stable',
-		sctp: { maxMessageSize }, remoteDescription: null, localDescription: { sdp: 'fixture SDP' },
+		sctp: { maxMessageSize, transport: { state: 'connected' } }, remoteDescription: null, localDescription: { sdp: 'fixture SDP' },
 		createOffer: vi.fn(async () => ({ type: 'offer', sdp: 'fixture SDP' })),
 		createAnswer: vi.fn(async () => ({ type: 'answer', sdp: 'fixture SDP' })),
 		setLocalDescription: vi.fn(async () => {}),
 		setRemoteDescription: vi.fn(async (s: RTCSessionDescriptionInit) => { pc.remoteDescription = s as never; }),
 		addIceCandidate: vi.fn(async () => {}), close: vi.fn(() => {}),
 		onicecandidate: null as ((e: { candidate: { type: 'srflx'; toJSON: () => RTCIceCandidateInit } | null }) => void) | null };
-	const dc = Object.assign(new EventTarget(), { readyState: 'open', bufferedAmount: 0, bufferedAmountLowThreshold: 0, binaryType: 'arraybuffer',
+	const dc = Object.assign(new EventTarget(), { label: CHANNEL, readyState: 'open', bufferedAmount: 0, bufferedAmountLowThreshold: 0, binaryType: 'arraybuffer',
 		send: vi.fn((_data: unknown) => {}), close: vi.fn(() => {}) });
 	const reports: Diagnostic[] = [], sent: SignalBody[] = [];
 	const link = new Link('peer', 'fixture', pc as unknown as RTCPeerConnection, 'offerer', async (s) => { sent.push(s); }, (d) => reports.push(d));
@@ -22,34 +22,40 @@ function peers(maxMessageSize = 65536, channel = true) {
 afterEach(() => vi.useRealTimers());
 
 describe('WebRTC transport', () => {
-	it('budgets the header inside negotiated limits, including unlimited and missing limits', () => {
-		for (const max of [65536, 16384, 0, Infinity, undefined]) expect(framePayload(max) + HEADER).toBe(max === 16384 ? 16384 : 65536);
-		expect(() => framePayload(12)).toThrow(ConnectionError);
+	it('refuses a negotiated message limit too small for a frame, and peers on another protocol', async () => {
+		const small = peers(16384);
+		await expect(small.link.sendBlock(1, 0, 0, new Uint8Array(1))).rejects.toMatchObject({ failure: { stage: 'transfer' } });
+		small.link.close();
+		const { link, dc } = peers(65536, false);
+		link.channel(Object.assign(dc, { label: 'film' }) as unknown as RTCDataChannel);
+		expect(link.closed).toBe(true);
+		expect(link.problem?.stage).toBe('welcome');
 	});
-	it('sends complete pieces in bounded frames with correct offsets', async () => {
-		const { link, dc } = peers(16384), bytes = new Uint8Array(180000).map((_, i) => i % 251);
-		await link.sendPiece(1, 3, bytes);
+	it('sends a block in frames that start at multiples of FRAME, offset into its piece', async () => {
+		const { link, dc } = peers(), bytes = new Uint8Array(180000).map((_, i) => i % 251), off = 1 << 18;
+		await link.sendBlock(1, 3, off, bytes);
 		const reconstructed = new Uint8Array(bytes.length);
 		for (const [data] of dc.send.mock.calls) {
 			const frame = data as Uint8Array<ArrayBuffer>, view = new DataView(frame.buffer);
-			expect(frame.length).toBeLessThanOrEqual(16384);
-			expect([view.getUint32(0), view.getUint32(4)]).toEqual([1, 3]);
-			reconstructed.set(frame.subarray(HEADER), view.getUint32(8));
+			expect(frame.length).toBeLessThanOrEqual(FRAME + HEADER);
+			expect([view.getUint32(0), view.getUint32(4), view.getUint32(8) % FRAME]).toEqual([1, 3, 0]);
+			reconstructed.set(frame.subarray(HEADER), view.getUint32(8) - off);
 		}
 		expect(reconstructed).toEqual(bytes);
+		expect(link.bytesOut).toBe(bytes.length + HEADER * Math.ceil(bytes.length / FRAME));
 		link.close();
 	});
 	it('propagates failed sends without exposing browser exception messages', async () => {
 		const { link, dc } = peers();
 		dc.send.mockImplementation(() => { throw new TypeError('private SDP and credential'); });
-		await expect(link.sendPiece(1, 0, new Uint8Array(1))).rejects.toMatchObject({ failure: { stage: 'transfer', error: 'TypeError' } });
+		await expect(link.sendBlock(1, 0, 0, new Uint8Array(1))).rejects.toMatchObject({ failure: { stage: 'transfer', error: 'TypeError' } });
 		expect(JSON.stringify(failure('ice', 'Safe explanation', new Error('private SDP')))).not.toContain('private SDP');
 		link.close();
 	});
 	it('unblocks backpressure immediately on close and removes the timeout', async () => {
 		vi.useFakeTimers();
 		const { link, dc } = peers(); dc.bufferedAmount = 3 << 20;
-		const sending = expect(link.sendPiece(1, 0, new Uint8Array(10))).rejects.toBeInstanceOf(ConnectionError);
+		const sending = expect(link.sendBlock(1, 0, 0, new Uint8Array(10))).rejects.toBeInstanceOf(ConnectionError);
 		link.close(); await sending;
 		expect(vi.getTimerCount()).toBe(0);
 		expect(dc.send).not.toHaveBeenCalled();

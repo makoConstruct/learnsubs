@@ -46,14 +46,18 @@ export async function within<T>(promise: Promise<T>, ms: number, timedOut: () =>
 
 export function parseSignal(data: string): Signal {
 	const s: unknown = JSON.parse(data);
-	if (!s || typeof s !== 'object' || !('film' in s) || !('link' in s) || !('k' in s) ||
+	if (!s || typeof s !== 'object' || !('film' in s) || !('link' in s) ||
 		typeof s.film !== 'string' || typeof s.link !== 'string' || s.film.length > 128 || s.link.length > 128) throw new Error('Invalid signal');
-	const base = { film: s.film, link: s.link };
-	if (s.k === 'reverse' || s.k === 'cancel') return { ...base, k: s.k };
+	return { film: s.film, link: s.link, ...signalBody(s) };
+}
+/** The offer, answer, candidates or notice a signal carries. */
+export function signalBody(s: unknown): SignalBody {
+	if (!s || typeof s !== 'object' || !('k' in s)) throw new Error('Invalid signal');
+	if (s.k === 'reverse' || s.k === 'cancel') return { k: s.k };
 	if ((s.k === 'offer' || s.k === 'answer') && 'sdp' in s && typeof s.sdp === 'string' && s.sdp.length <= 64_000)
-		return { ...base, k: s.k, sdp: s.sdp };
+		return { k: s.k, sdp: s.sdp };
 	if (s.k === 'error' && 'stage' in s && typeof s.stage === 'string' && STAGES.includes(s.stage))
-		return { ...base, k: 'error', stage: s.stage as Stage };
+		return { k: 'error', stage: s.stage as Stage };
 	if (s.k === 'ice') {
 		// `candidate`: one at a time, from tabs opened before 25 Oct 2026.
 		const list: unknown = 'candidates' in s ? s.candidates : 'candidate' in s ? [s.candidate] : undefined;
@@ -64,7 +68,7 @@ export function parseSignal(data: string): Signal {
 				if (parsed === undefined) throw new Error('Invalid signal');
 				candidates.push(parsed);
 			}
-			return { ...base, k: 'ice', candidates };
+			return { k: 'ice', candidates };
 		}
 	}
 	throw new Error('Invalid signal');
@@ -79,12 +83,14 @@ function parseCandidate(c: unknown): RTCIceCandidateInit | null | undefined {
 	return undefined;
 }
 
+/** A frame: resource, piece and offset in it (u32 each), then up to FRAME bytes. Frames start at multiples of FRAME, so
+ * a piece can arrive in any order, over several channels, and a frame that comes twice is recognised. */
 export const HEADER = 12;
-export function framePayload(maxMessageSize: number | undefined): number {
-	const limit = maxMessageSize && Number.isFinite(maxMessageSize) ? Math.min(64 << 10, maxMessageSize) : 64 << 10;
-	if (limit <= HEADER) throw failure('transfer', t('cowatch.failure.limitTooSmall'));
-	return Math.floor(limit) - HEADER;
-}
+export const FRAME = 1 << 15;
+/** The data channel's label: peers running another version of the protocol don't get as far as a welcome. */
+export const CHANNEL = 'film/2';
+const BUFFERED_S = 0.25; // how much a channel keeps queued, in seconds at the rate it has been sending
+const MIN_BUFFERED = 256 << 10, MAX_BUFFERED = 8 << 20;
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export class Link {
@@ -93,9 +99,19 @@ export class Link {
 	onjson: (value: unknown) => void = () => {};
 	onbinary: (value: ArrayBuffer) => void = () => {};
 	onclose: () => void = () => {};
-	asks: { r: number; i: number; urgent: boolean }[] = [];
+	/** Blocks a child asked for on this link and not yet sent. `p`: 2 its video waits for it, 1 it soon will, 0 later. */
+	asks: { r: number; i: number; b: number; p: number }[] = [];
 	sending: string | null = null;
+	/** The block being sent, when the child said it has it from elsewhere. */
+	dropped: string | null = null;
+	/** When this link started sending an urgent block, while it is. */
+	urgentSince = 0;
+	/** When the channel last took a frame: a link stuck longer than that is waiting on a stalled association. */
+	lastSent = 0;
 	sent = new Set<string>();
+	/** Film and meta bytes received and sent on this link. */
+	bytesIn = 0;
+	bytesOut = 0;
 	stage: Stage = 'setup';
 	problem: Failure | undefined;
 	private started = performance.now();
@@ -115,6 +131,9 @@ export class Link {
 	private lost: ReturnType<typeof setTimeout> | undefined;
 	private abort = new AbortController();
 	private opened = new Set<() => void>();
+	private drained = { at: 0, bytes: 0 };
+	/** Bytes per second the channel has been sending at, while it had something to send. */
+	rate = 0;
 	transfer: Diagnostic['transfer'];
 
 	constructor(readonly remote: string, readonly id: string, readonly pc: RTCPeerConnection,
@@ -226,14 +245,15 @@ export class Link {
 	channel(dc: RTCDataChannel): void {
 		if (this.closed || this.dc) { dc.close(); return; }
 		this.dc = dc;
+		if (dc.label !== CHANNEL) return this.fail(failure('welcome', t('cowatch.failure.invalidApp')));
 		dc.binaryType = 'arraybuffer';
-		dc.bufferedAmountLowThreshold = 256 << 10;
+		dc.bufferedAmountLowThreshold = MIN_BUFFERED >> 1;
 		dc.onopen = () => { this.setStage('welcome'); void this.stats(); for (const ready of [...this.opened]) ready(); };
 		dc.onclose = () => this.close();
 		dc.onerror = () => this.fail(failure('channel', t('cowatch.failure.channelError')));
 		dc.onmessage = (e) => {
 			try {
-				if (typeof e.data !== 'string') return this.onbinary(e.data);
+				if (typeof e.data !== 'string') { this.bytesIn += e.data.byteLength; return this.onbinary(e.data); }
 				const value: unknown = JSON.parse(e.data);
 				if (value && typeof value === 'object' && 't' in value && value.t === 'error' && 'stage' in value &&
 					typeof value.stage === 'string' && STAGES.includes(value.stage)) {
@@ -275,21 +295,43 @@ export class Link {
 		try { this.dc.send(JSON.stringify(value)); }
 		catch (e) { throw failure(this.stage, t('cowatch.failure.sendMessageFail'), e); }
 	}
-	async sendPiece(r: number, i: number, data: Bytes): Promise<void> {
-		this.setStage('transfer');
-		const size = framePayload(this.pc.sctp?.maxMessageSize);
-		for (let off = 0; off < data.length; off += size) {
+	/** Send `data`, which starts `off` bytes into piece `i` of resource `r`, keeping no more queued than the channel
+	 * sends in BUFFERED_S: enough that it never idles, little enough that something urgent isn't stuck behind a lot.
+	 * `dropped`: stop part way, because the other end no longer needs the rest. */
+	async sendBlock(r: number, i: number, off: number, data: Bytes, dropped = () => false): Promise<void> {
+		if (this.stage !== 'transfer') this.setStage('transfer');
+		const limit = this.pc.sctp?.maxMessageSize;
+		if (limit && limit < FRAME + HEADER) throw failure('transfer', t('cowatch.failure.limitTooSmall'));
+		for (let at = 0; at < data.length; at += FRAME) {
 			const dc = this.dc;
 			if (this.closed || !dc || dc.readyState !== 'open') throw failure('transfer', t('cowatch.failure.closedDuringPiece'));
-			if (dc.bufferedAmount > 2 << 20) await this.wait<void>(30_000, 'transfer', t('cowatch.failure.stoppedAccepting'), (resolve) => {
-				const low = () => resolve();
-				dc.addEventListener('bufferedamountlow', low, { once: true });
-				return () => dc.removeEventListener('bufferedamountlow', low);
-			});
-			const part = data.subarray(off, off + size), frame = new Uint8Array(HEADER + part.length), dv = new DataView(frame.buffer);
-			dv.setUint32(0, r); dv.setUint32(4, i); dv.setUint32(8, off); frame.set(part, HEADER);
+			const high = this.buffered();
+			if (dc.bufferedAmount > high) {
+				dc.bufferedAmountLowThreshold = high >> 1;
+				await this.wait<void>(30_000, 'transfer', t('cowatch.failure.stoppedAccepting'), (resolve) => {
+					const low = () => resolve();
+					dc.addEventListener('bufferedamountlow', low, { once: true });
+					return () => dc.removeEventListener('bufferedamountlow', low);
+				});
+			}
+			if (dropped()) return;
+			const part = data.subarray(at, at + FRAME), frame = new Uint8Array(HEADER + part.length), dv = new DataView(frame.buffer);
+			dv.setUint32(0, r); dv.setUint32(4, i); dv.setUint32(8, off + at); frame.set(part, HEADER);
 			try { dc.send(frame); } catch (e) { throw failure('transfer', t('cowatch.failure.sendFrameFail'), e); }
+			this.bytesOut += frame.length;
+			this.lastSent = performance.now();
 		}
+	}
+	/** How much to keep queued: BUFFERED_S of what the channel has been sending. */
+	private buffered(): number {
+		const now = performance.now(), sent = this.bytesOut - (this.dc?.bufferedAmount ?? 0), d = this.drained;
+		if (!d.at || now - d.at > 2000) this.drained = { at: now, bytes: sent };
+		else if (now - d.at >= 250) {
+			const rate = (sent - d.bytes) / (now - d.at) * 1000;
+			this.rate = this.rate ? 0.7 * this.rate + 0.3 * rate : rate;
+			this.drained = { at: now, bytes: sent };
+		}
+		return Math.min(MAX_BUFFERED, Math.max(MIN_BUFFERED, this.rate * BUFFERED_S));
 	}
 	fail(error: ConnectionError): void {
 		if (this.closed) return;
