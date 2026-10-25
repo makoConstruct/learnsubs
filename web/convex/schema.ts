@@ -70,7 +70,9 @@ export default defineSchema({
 	// How many libraryItems have each kind, language and genre, for the listing's filters.
 	libraryFacets: defineTable({ facet: v.union(v.literal('kind'), v.literal('lang'), v.literal('genre')), value: v.string(), count: v.number(),
 		genre: v.optional(named) }).index('by_facet', ['facet', 'value']),
-	metadataEntities: defineTable({ qid: v.string(), data: metadataValue }).index('by_qid', ['qid']),
+	// The works a lookup found, as its candidates name them (metadata.ts complete, which refreshes data.fetchedAt each
+	// time one is found again). A picked one is copied into its work; the rest are swept once no lookup can offer them.
+	metadataEntities: defineTable({ qid: v.string(), data: metadataValue }).index('by_qid', ['qid']).index('by_fetched', ['data.fetchedAt']),
 	// One cached Wikidata request (metadataBroker.ts). Kept small: queue and status checks read whole rows, so the
 	// response lives in metadataPayloads (`payloadId`, set once done) and is read only by the lookup that needs it.
 	// `data` is where responses were kept before 2026-10-24: never written or read now. Drop it once cleanup.ts has run.

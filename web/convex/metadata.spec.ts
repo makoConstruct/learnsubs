@@ -202,6 +202,17 @@ it('sweeps every expired row, a bounded batch per transaction', async () => {
 	expect((await t.run(ctx => ctx.db.query('metadataLookups').collect())).map(l => l.key)).toEqual(['fresh']);
 });
 
+it('sweeps entities found longer ago than any lookup lasts, and keeps the rest', async () => {
+	const t = convexTest(schema, modules), entity = (qid: string, fetchedAt: number) =>
+		({ qid, data: { qid, kind: 'movie' as const, titles: [{ language: 'en', text: qid }], aliases: [], descriptions: [], years: [], genres: [], countries: [], creators: [], runtimes: [], fetchedAt } });
+	await t.run(async ctx => {
+		await ctx.db.insert('metadataEntities', entity('Q1', Date.now() - 4 * 86400000));
+		await ctx.db.insert('metadataEntities', entity('Q2', Date.now() - 86400000));
+	});
+	await t.mutation(internal.metadataBroker.sweep, {});
+	expect((await t.run(ctx => ctx.db.query('metadataEntities').collect())).map(e => e.qid)).toEqual(['Q2']);
+});
+
 const item = (id: string) => ({ rank: 'normal', mainsnak: { snaktype: 'value', datavalue: { value: { id } } }, references: [{ big: 'x'.repeat(100) }] });
 const text = (value: string) => ({ en: { language: 'en', value }, ja: { language: 'ja', value: `${value}（日本語）` } });
 /** A small Wikidata whose searches find `films` and whose entities have `claims`, labels in two languages, a French

@@ -109,9 +109,14 @@ export const pump = internalAction({ args: {}, handler: async (ctx) => {
 	}
 } });
 
-/** Deletes rows a day past expiry (a request with its payload), 100 per table per transaction, rescheduling itself until none are left. */
+// A lookup lasts a day at most (metadata.ts complete): an entity found this long ago no lookup offers any more.
+const ENTITY_LIFETIME = 3 * 86400000;
+/** Deletes rows a day past expiry (a request with its payload), and entities no lookup can offer, 100 per table per
+ * transaction, rescheduling itself until none are left. */
 export const sweep = internalMutation({ args: {}, handler: async (ctx) => {
-	let more = false;
+	const entities = await ctx.db.query('metadataEntities').withIndex('by_fetched', q => q.lt('data.fetchedAt', Date.now() - ENTITY_LIFETIME)).take(100);
+	for (const entity of entities) await ctx.db.delete(entity._id);
+	let more = entities.length === 100;
 	for (const table of ['metadataRequests', 'metadataLookups'] as const) {
 		const rows = await ctx.db.query(table).withIndex('by_expiry', q => q.lt('expiresAt', Date.now() - 86400000)).take(100);
 		for (const row of rows) {
