@@ -237,6 +237,18 @@ describe('spend', () => {
 		expect(await t.query(internal.settings.get, {})).toMatchObject({ spendCapUsd: null });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
+	it('counts only the last hour\'s spend towards the cap, and lets older minutes go', async () => {
+		const t = convexTest(schema, modules), jobId = await running(t);
+		await t.mutation(internal.settings.set, { spendCapUsd: 5 });
+		await t.mutation(internal.jobs.report, { jobId, events: [spend(4)] });
+		vi.setSystemTime(Date.now() + 62 * 60_000);
+		await t.mutation(internal.jobs.report, { jobId, events: [spend(2)] });
+		expect(await t.query(internal.settings.get, {})).toMatchObject({ lockAll: false });
+		expect((await t.run((ctx) => ctx.db.query('spendMinutes').collect())).map((m) => m.usd)).toEqual([2]);
+		await t.mutation(internal.jobs.report, { jobId, events: [spend(3)] });
+		expect(await t.query(internal.settings.get, {})).toMatchObject({ lockAll: true });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
 	it('totals each job\'s spend in the console, over at most 90 days', async () => {
 		const t = convexTest(schema, modules), old = await running(t);
 		await t.mutation(internal.jobs.report, { jobId: old, events: [spend(1)] });

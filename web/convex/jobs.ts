@@ -401,13 +401,13 @@ export const report = internalMutation({
 		const ended = job.status === 'done' || job.status === 'failed';
 		let { stages } = job;
 		let status: Doc<'jobs'>['status'] = job.status;
-		let spent = false;
+		let spent = 0;
 		const patch: Partial<Doc<'jobs'>> = run === undefined ? {} : { run, seq };
 		for (const e of events) {
 			// Spend is real whenever it comes, even after the job ended. Nothing else is: the first ending wins.
 			if (e.type === 'spend') {
 				await ctx.db.insert('spend', { jobId, kind: e.kind, usd: e.usd, generated: e.generated ?? false });
-				spent = true;
+				spent += e.usd;
 			} else if (status === 'done' || status === 'failed') {
 				continue;
 			} else if (e.type === 'stage') {
@@ -442,10 +442,10 @@ export const report = internalMutation({
 			}
 		}
 		// Spend after the end still counts towards the job's costs, but its charge was settled at the end (finish).
-		if (ended) { if (run !== undefined || spent) await ctx.db.patch(jobId, { ...patch, ...(spent && await costsOf(ctx, jobId)) }); }
+		if (ended) { if (run !== undefined || spent > 0) await ctx.db.patch(jobId, { ...patch, ...(spent > 0 && await costsOf(ctx, jobId)) }); }
 		else if (status === 'done' || status === 'failed') await finish(ctx, job, { ...patch, stages, status });
 		else await ctx.db.patch(jobId, { ...patch, stages, status });
-		if (spent) await checkSpend(ctx);
+		if (spent > 0) await checkSpend(ctx, spent);
 	}
 });
 

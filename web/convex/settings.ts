@@ -5,7 +5,7 @@ import type { Doc } from './_generated/dataModel';
 import type { DatabaseReader, MutationCtx } from './_generated/server';
 import { DEFAULT_ESTIMATOR } from './estimator';
 
-const HOUR = 3_600_000;
+const HOUR = 3_600_000, MINUTE = 60_000;
 // Push when spend over the last hour reaches one of these, at most once an hour per milestone.
 export const MILESTONES = [0.2, 0.5, 1, 2, 5, 10];
 
@@ -80,15 +80,19 @@ export async function notify(ctx: MutationCtx, msg: { title: string; body: strin
 	await ctx.scheduler.runAfter(0, internal.push.send, msg);
 }
 
-/** After spend is recorded: switch everything off at the spend cap, and push for the highest hourly milestone just
- * reached, unless it was pushed within the hour. */
-export async function checkSpend(ctx: MutationCtx) {
-	const now = Date.now();
-	const rows = await ctx.db
-		.query('spend')
-		.withIndex('by_creation_time', (q) => q.gt('_creationTime', now - HOUR))
-		.collect();
-	const hour = rows.reduce((a, r) => a + r.usd, 0);
+/** After `usd` of spend is recorded: add it to this minute's total, then switch everything off at the spend cap, and
+ * push for the highest hourly milestone just reached, unless it was pushed within the hour. The hour is the last 60
+ * whole minutes and this one. */
+export async function checkSpend(ctx: MutationCtx, usd: number) {
+	const now = Date.now(), minute = Math.floor(now / MINUTE);
+	const current = await ctx.db.query('spendMinutes').withIndex('by_minute', (q) => q.eq('minute', minute)).unique();
+	if (current) await ctx.db.patch(current._id, { usd: current.usd + usd });
+	else {
+		await ctx.db.insert('spendMinutes', { minute, usd });
+		for (const old of await ctx.db.query('spendMinutes').withIndex('by_minute', (q) => q.lt('minute', minute - 60)).take(20)) await ctx.db.delete(old._id);
+	}
+	const minutes = await ctx.db.query('spendMinutes').withIndex('by_minute', (q) => q.gte('minute', minute - 60)).collect();
+	const hour = minutes.reduce((a, r) => a + r.usd, 0);
 	const s = await getSettings(ctx.db);
 	if (s.spendCapUsd !== undefined && hour >= s.spendCapUsd && !s.lockAll) {
 		await patchSettings(ctx, { lockAll: true });
