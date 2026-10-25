@@ -4,6 +4,7 @@
 	import Demo from '#lib/render/Demo.svelte';
 	import SpokenLanguages from '#lib/SpokenLanguages.svelte';
 	import { fmtN } from '#lib/format.ts';
+	import { LANGUAGES, SPOKEN } from '#lib/languages.ts';
 	import { t, tAround } from '#lib/i18n/index.svelte.ts';
 
 	const totals = useQuery(api.entries.totals, {});
@@ -18,6 +19,8 @@
 	<p class="intro">{t('site.home.intro1')}</p>
 	<p class="aside">{t('site.home.aside')}</p>
 	<p class="intro">{t('site.home.intro2')}</p>
+	<p class="intro">{t('site.home.intro3')}</p>
+	<p class="intro">{t('site.home.intro4', { spoken: SPOKEN.length, targets: LANGUAGES.length - 1 })}</p>
 </div>
 
 <div class="mast row">
