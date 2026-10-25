@@ -112,7 +112,7 @@ export const browse = query({ args: {
 		page.push(row);
 	}
 	const items = await Promise.all(page.map(async (row): Promise<LibraryItem> => {
-		const work = row.workId ? (await ctx.db.get(row.workId))?.metadata : undefined, metadata = work && shown(work);
+		const whole = row.workId ? (await ctx.db.get(row.workId))?.metadata : undefined, metadata = whole && shown(whole);
 		return { id: (row.workId ?? row.key) as LibraryItem['id'], kind: row.kind, title: row.title, entryCount: row.entryCount, languages: row.languages, href: row.href, ...(metadata ? { metadata } : {}) };
 	}));
 	return { items, nextCursor: more ? page.at(-1)!.key : rows.length === SCAN ? rows.at(-1)!.key : null };

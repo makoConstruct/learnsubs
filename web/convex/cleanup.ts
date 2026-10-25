@@ -9,7 +9,8 @@ import { ABANDONED_LIFETIME, abandoned } from './jobs';
 // One-off clean-ups of what the database kept before 2026-10-25. Each release runs `run` after the backfill
 // (scripts/deploy-release.ts); it pages through each table in turn, and does nothing to rows already clean. Once it has
 // run on prod, the legacy fields schema.ts names can go, and this file with them.
-const TABLES = ['works', 'metadataEntities', 'metadataRequests', 'jobs', 'entries', 'settings'] as const;
+// The settings first: until their free pools have moved, freePools reads the defaults.
+const TABLES = ['settings', 'works', 'metadataEntities', 'metadataRequests', 'jobs', 'entries'] as const;
 type Table = (typeof TABLES)[number];
 const trimmed = (m: WorkMetadata) => { const t = trimMetadata(m); return JSON.stringify(t) === JSON.stringify(m) ? null : t; };
 
