@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "έχει την ταινία",
 	"cowatch.peer.inStep": "σε συγχρονισμό",
 	"cowatch.peer.joining": "σύνδεση…",
+	"cowatch.peer.slow": "αργός χρήστης",
+	"cowatch.peer.slowReady": "αργός χρήστης, πλήρως έτοιμος σε {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Αυτό το πρόγραμμα περιήγησης δεν έχει πια τα μεταδεδομένα με τα οποία μπήκε αυτή η ταινία. Βάλτε ξανά την ταινία από το πρόγραμμα αναπαραγωγής της.",
 	"cowatch.reopen.notSame": "Αυτό δεν είναι το ίδιο αρχείο με αυτό που μπήκε.",

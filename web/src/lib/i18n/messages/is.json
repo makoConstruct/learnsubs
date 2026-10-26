@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "hefur myndina",
 	"cowatch.peer.inStep": "í takt",
 	"cowatch.peer.joining": "tengist…",
+	"cowatch.peer.slow": "hægur jafningi",
+	"cowatch.peer.slowReady": "hægur jafningi, alveg tilbúinn eftir {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Þessi vafri hefur ekki lengur lýsigögnin sem myndin var sett inn með. Settu myndina aftur inn frá spilaranum hennar.",
 	"cowatch.reopen.notSame": "Þetta er ekki sama skrá og sú sem var sett inn.",

@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "有呢套戲",
 	"cowatch.peer.inStep": "同步",
 	"cowatch.peer.joining": "加入緊…",
+	"cowatch.peer.slow": "慢嘅對等端",
+	"cowatch.peer.slowReady": "慢嘅對等端，{time} 後完全準備好",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "呢個瀏覽器已經冇咗播呢套戲時用嘅元數據。請喺播放器重新播過呢套戲。",
 	"cowatch.reopen.notSame": "呢個同之前播嘅唔係同一個檔案。",

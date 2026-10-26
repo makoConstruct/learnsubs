@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "кино байгаа",
 	"cowatch.peer.inStep": "зэрэгцэн",
 	"cowatch.peer.joining": "нэгдэж байна…",
+	"cowatch.peer.slow": "удаан хамтрагч",
+	"cowatch.peer.slowReady": "удаан хамтрагч, бүрэн бэлэн болоход {time} үлдлээ",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Энэ кино тавигдсан үеийн мета өгөгдөл энэ хөтөчид байхгүй болжээ. Киног тоглуулагчаас нь дахин тавина уу.",
 	"cowatch.reopen.notSame": "Энэ нь тавьсан файлтай ижил файл биш.",

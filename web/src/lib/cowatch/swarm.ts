@@ -70,6 +70,17 @@ export function message(value: unknown): Msg {
 export type Expected = { size: number; type: string };
 export const matches = (w: Welcome, e: Expected | null) => !e || (w.sizes[VIDEO] === e.size && w.video.type === filmType(e.type));
 
+/** Seconds until `missing` bytes, arriving at `rate` bytes/s in the order they're played, keep ahead of `play` seconds
+ * of playback; Infinity if more than `ahead` bytes would have to be held first, null if the rate is unknown. */
+export function waitFor(missing: number, rate: number, play: number, ahead: number): number | null {
+	if (!missing) return 0;
+	if (!rate) return null;
+	const wait = missing / rate - play;
+	if (wait <= 0) return 0;
+	// What it can't fetch during playback, it must have ahead of it before it starts.
+	return wait * rate > ahead ? Infinity : wait;
+}
+
 const rid = () => Math.random().toString(36).slice(2, 10);
 
 /** A lane to the parent, as the child sees it. `owed`: blocks asked for on it and not yet arrived. */
@@ -739,6 +750,24 @@ export class Swarm {
 		let have = 0;
 		for (let i = 0; i < n; i++) if (this.store.has(`${VIDEO}:${i}`)) have++;
 		return n ? have / n : 0;
+	}
+
+	/** Seconds until this peer could play from `pos` (of `duration`, at `speed`) to the end without running out, at the
+	 * rate its parent is sending: it gets the rest in order while it plays what it has. 0 once it can; Infinity if it
+	 * never will, without disk to keep enough ahead; null while it can't tell (nothing measured yet). The film's bytes
+	 * are taken to be spread evenly over its duration. */
+	wait(pos: number, duration: number, speed: number): number | null {
+		if (this.source) return 0;
+		if (!this.welcome || !this.loaded || !(duration > 0) || !Number.isFinite(duration) || !(speed > 0)) return null;
+		const n = this.count(VIDEO);
+		let missing = 0;
+		for (let i = Math.min(n, Math.floor((Math.max(0, pos) / duration) * n)); i < n; i++) {
+			if (this.store.has(`${VIDEO}:${i}`)) continue;
+			const p = this.pending.get(`${VIDEO}:${i}`);
+			missing += p ? Math.min(p.buf.length, p.left * FRAME) : this.length(VIDEO, i);
+		}
+		const rate = this.parent ? this.lanes.reduce((sum, l) => sum + (l.link.closed ? 0 : l.rate), 0) : 0;
+		return waitFor(missing, rate, Math.max(0, duration - pos) / speed, this.store.persistent ? Infinity : AHEAD_IN_MEMORY * PIECE);
 	}
 
 	/** Bytes from `start` up to `end` (inclusive) or the end of their piece. */

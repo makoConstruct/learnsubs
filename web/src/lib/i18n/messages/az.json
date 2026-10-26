@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "filmə malikdir",
 	"cowatch.peer.inStep": "sinxron",
 	"cowatch.peer.joining": "qoşulur…",
+	"cowatch.peer.slow": "yavaş iştirakçı",
+	"cowatch.peer.slowReady": "yavaş iştirakçı, tam hazır olmasına {time} qalıb",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Bu brauzer artıq filmin qoyulduğu metadata məlumatına malik deyil. Filmi yenidən öz pleyerindən qoyun.",
 	"cowatch.reopen.notSame": "Bu, qoyulan fayl ilə eyni fayl deyil.",

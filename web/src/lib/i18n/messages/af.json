@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "het die film",
 	"cowatch.peer.inStep": "in pas",
 	"cowatch.peer.joining": "sluit aan…",
+	"cowatch.peer.slow": "stadige eweknie",
+	"cowatch.peer.slowReady": "stadige eweknie, ten volle gereed oor {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Hierdie blaaier het nie meer die metadata waarmee hierdie film aangesit is nie. Sit die film weer aan vanaf sy speler.",
 	"cowatch.reopen.notSame": "Dit is nie dieselfde lêer as die een wat aangesit is nie.",

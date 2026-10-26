@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "té la pel·lícula",
 	"cowatch.peer.inStep": "sincronitzat",
 	"cowatch.peer.joining": "s'està unint…",
+	"cowatch.peer.slow": "parell lent",
+	"cowatch.peer.slowReady": "parell lent, completament a punt d’aquí a {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Aquest navegador ja no té les metadades amb què es va posar aquesta pel·lícula. Torneu a posar la pel·lícula des del seu reproductor.",
 	"cowatch.reopen.notSame": "Aquest no és el mateix fitxer que el que es va posar.",

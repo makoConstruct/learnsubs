@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "har filmen",
 	"cowatch.peer.inStep": "i takt",
 	"cowatch.peer.joining": "ansluter…",
+	"cowatch.peer.slow": "långsam motpart",
+	"cowatch.peer.slowReady": "långsam motpart, helt redo om {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Den här webbläsaren har inte längre de metadata som filmen sattes på med. Sätt på filmen igen från dess spelare.",
 	"cowatch.reopen.notSame": "Det är inte samma fil som den som sattes på.",

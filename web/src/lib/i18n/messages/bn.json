@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "ফিল্ম আছে",
 	"cowatch.peer.inStep": "তাল মিলিয়ে",
 	"cowatch.peer.joining": "যোগদান করা হচ্ছে…",
+	"cowatch.peer.slow": "ধীর পিয়ার",
+	"cowatch.peer.slowReady": "ধীর পিয়ার, {time} পরে পুরোপুরি প্রস্তুত",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "এই ব্রাউজারে আর সেই মেটাডেটা নেই যার সাথে এই ফিল্ম চালু করা হয়েছিল। দয়া করে প্লেয়ার থেকে আবার ফিল্ম চালু করুন।",
 	"cowatch.reopen.notSame": "এটি চালু করা সেই ফাইলটি নয়।",

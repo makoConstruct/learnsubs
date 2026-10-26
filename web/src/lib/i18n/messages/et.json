@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "film olemas",
 	"cowatch.peer.inStep": "sünkroonis",
 	"cowatch.peer.joining": "liitub…",
+	"cowatch.peer.slow": "aeglane kaasvaataja",
+	"cowatch.peer.slowReady": "aeglane kaasvaataja, täiesti valmis {time} pärast",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Selles brauseris pole enam metaandmeid, millega see film käima pandi. Pane film uuesti käima selle mängijast.",
 	"cowatch.reopen.notSame": "See pole sama fail, mis käima pandi.",

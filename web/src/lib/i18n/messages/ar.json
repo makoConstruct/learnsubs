@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "لديه الفيلم",
 	"cowatch.peer.inStep": "متزامن",
 	"cowatch.peer.joining": "جارٍ الانضمام…",
+	"cowatch.peer.slow": "نظير بطيء",
+	"cowatch.peer.slowReady": "نظير بطيء، جاهز تمامًا خلال {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "لم تعد لدى هذا المتصفح البيانات الوصفية التي شُغّل بها هذا الفيلم. شغّل الفيلم مرة أخرى من مشغّله.",
 	"cowatch.reopen.notSame": "هذا ليس الملف نفسه الذي شُغّل.",

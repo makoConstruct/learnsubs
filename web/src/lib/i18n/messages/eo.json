@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "havas la filmon",
 	"cowatch.peer.inStep": "sinkrone",
 	"cowatch.peer.joining": "aliĝas…",
+	"cowatch.peer.slow": "malrapida kunulo",
+	"cowatch.peer.slowReady": "malrapida kunulo, tute preta post {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Ĉi tiu retumilo ne plu havas la metadatumojn, per kiuj ĉi tiu filmo estis enmetita. Enmetu la filmon denove el ĝia ludilo.",
 	"cowatch.reopen.notSame": "Tio ne estas la sama dosiero kiel tiu enmetita.",

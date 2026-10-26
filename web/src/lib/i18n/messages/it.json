@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "ha il film",
 	"cowatch.peer.inStep": "sincronizzato",
 	"cowatch.peer.joining": "in collegamento…",
+	"cowatch.peer.slow": "peer lento",
+	"cowatch.peer.slowReady": "peer lento, del tutto pronto tra {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Questo browser non ha più i metadati con cui è stato avviato il film. Riavvia il film dal suo lettore.",
 	"cowatch.reopen.notSame": "Non è lo stesso file di quello avviato.",

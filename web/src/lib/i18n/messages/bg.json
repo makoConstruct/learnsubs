@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "има филма",
 	"cowatch.peer.inStep": "в крак",
 	"cowatch.peer.joining": "присъединяване…",
+	"cowatch.peer.slow": "бавен участник",
+	"cowatch.peer.slowReady": "бавен участник, напълно готов след {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Този браузър вече няма метаданните, с които е пуснат филмът. Пуснете филма отново от неговия плейър.",
 	"cowatch.reopen.notSame": "Това не е същият файл като пуснатия.",

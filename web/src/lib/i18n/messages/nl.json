@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "heeft de film",
 	"cowatch.peer.inStep": "synchroon",
 	"cowatch.peer.joining": "deelnemen…",
+	"cowatch.peer.slow": "trage peer",
+	"cowatch.peer.slowReady": "trage peer, over {time} helemaal klaar",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Deze browser heeft de metadata waarmee deze film is opgezet niet meer. Zet de film opnieuw op vanuit zijn speler.",
 	"cowatch.reopen.notSame": "Dat is niet hetzelfde bestand als waarmee de film is opgezet.",

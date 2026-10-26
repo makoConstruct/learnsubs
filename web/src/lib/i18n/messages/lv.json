@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "ir filma",
 	"cowatch.peer.inStep": "sinhronizēts",
 	"cowatch.peer.joining": "pievienojas…",
+	"cowatch.peer.slow": "lēns partneris",
+	"cowatch.peer.slowReady": "lēns partneris, pilnībā gatavs pēc {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Šajā pārlūkprogrammā vairs nav metadatu, ar kuriem šī filma tika ieslēgta. Ieslēdziet filmu vēlreiz no tās atskaņotāja.",
 	"cowatch.reopen.notSame": "Tas nav tas pats fails, kas tika ieslēgts.",

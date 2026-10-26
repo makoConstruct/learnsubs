@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "elokuva hallussa",
 	"cowatch.peer.inStep": "tahdissa",
 	"cowatch.peer.joining": "liitytään…",
+	"cowatch.peer.slow": "hidas vertainen",
+	"cowatch.peer.slowReady": "hidas vertainen, täysin valmis {time} kuluttua",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Tässä selaimessa ei ole enää metatietoja, joilla elokuva laitettiin pyörimään. Laita elokuva uudelleen pyörimään sen soittimesta.",
 	"cowatch.reopen.notSame": "Tämä ei ole sama tiedosto kuin se, joka laitettiin pyörimään.",

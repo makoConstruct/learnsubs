@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "יש את הסרט",
 	"cowatch.peer.inStep": "בסינכרון",
 	"cowatch.peer.joining": "מצטרף…",
+	"cowatch.peer.slow": "עמית איטי",
+	"cowatch.peer.slowReady": "עמית איטי, מוכן לגמרי בעוד {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "לדפדפן הזה כבר אין את המטא-דאטה שאיתה הופעל הסרט. הפעל את הסרט שוב מהנגן שלו.",
 	"cowatch.reopen.notSame": "זה לא אותו קובץ כמו זה שהופעל.",

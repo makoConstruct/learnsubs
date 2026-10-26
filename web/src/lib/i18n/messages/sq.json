@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "e ka filmin",
 	"cowatch.peer.inStep": "në sinkron",
 	"cowatch.peer.joining": "po hyn…",
+	"cowatch.peer.slow": "pjesëmarrës i ngadaltë",
+	"cowatch.peer.slowReady": "pjesëmarrës i ngadaltë, plotësisht gati pas {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Ky shfletues nuk i ka më meta të dhënat me të cilat u vu ky film. Vëreni përsëri filmin nga luajtësi i tij.",
 	"cowatch.reopen.notSame": "Ky nuk është i njëjti skedar me atë që u vu.",

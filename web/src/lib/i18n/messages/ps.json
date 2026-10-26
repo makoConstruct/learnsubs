@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "فلم لري",
 	"cowatch.peer.inStep": "همغږي",
 	"cowatch.peer.joining": "یوځای کېدل…",
+	"cowatch.peer.slow": "ورو ملګری",
+	"cowatch.peer.slowReady": "ورو ملګری، په {time} کې بشپړ چمتو",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "دا براوزر نور هغه میټاډاټا نه لري چې دا فلم پرې اچول شوی و. فلم د هغه پلیر څخه بیا واچوئ.",
 	"cowatch.reopen.notSame": "دا هغه فایل نه دی چې اچول شوی و.",

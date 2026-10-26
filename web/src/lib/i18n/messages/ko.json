@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "영화 보유 중",
 	"cowatch.peer.inStep": "동기화됨",
 	"cowatch.peer.joining": "참여 중…",
+	"cowatch.peer.slow": "느린 피어",
+	"cowatch.peer.slowReady": "느린 피어, {time} 후 준비 완료",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "이 브라우저에는 이 영화를 틀 때 사용한 메타데이터가 더 이상 없습니다. 플레이어에서 영화를 다시 틀어 주세요.",
 	"cowatch.reopen.notSame": "처음 튼 파일과 같은 파일이 아닙니다.",

@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "ရုပ်ရှင် ရှိသည်",
 	"cowatch.peer.inStep": "ကိုက်ညီနေသည်",
 	"cowatch.peer.joining": "ဝင်ရောက်နေသည်…",
+	"cowatch.peer.slow": "နှေးသော ပါဝင်သူ",
+	"cowatch.peer.slowReady": "နှေးသော ပါဝင်သူ၊ {time} အတွင်း အပြည့်အဝ အသင့်ဖြစ်မည်",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "ဤဘရောင်ဇာတွင် ဤရုပ်ရှင်ကို ဖွင့်ရာတွင် သုံးခဲ့သော မက်တာဒေတာ မရှိတော့ပါ။ ရုပ်ရှင်ကို ၎င်း၏ ပလေယာမှ ပြန်ဖွင့်ပါ။",
 	"cowatch.reopen.notSame": "ထိုဖိုင်သည် ဖွင့်ထားသော ဖိုင်နှင့် တူညီသည့်ဖိုင် မဟုတ်ပါ။",

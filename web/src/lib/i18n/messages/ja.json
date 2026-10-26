@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "映画の提供元",
 	"cowatch.peer.inStep": "同期済み",
 	"cowatch.peer.joining": "参加中…",
+	"cowatch.peer.slow": "低速なピア",
+	"cowatch.peer.slowReady": "低速なピア、あと {time} で準備完了",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "このブラウザには、この映画をかけたときのメタデータがもうありません。プレーヤーから映画をもう一度かけてください。",
 	"cowatch.reopen.notSame": "かけたファイルと同じファイルではありません。",

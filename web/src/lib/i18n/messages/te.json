@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "సినిమా ఉంది",
 	"cowatch.peer.inStep": "సమకాలంలో",
 	"cowatch.peer.joining": "చేరుతోంది…",
+	"cowatch.peer.slow": "నెమ్మదైన పీర్",
+	"cowatch.peer.slowReady": "నెమ్మదైన పీర్, {time}లో పూర్తిగా సిద్ధం",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "ఈ బ్రౌజర్లో ఈ సినిమా పెట్టడానికి ఉపయోగించిన మెటాడేటా ఇక లేదు. దాని ప్లేయర్ నుండి సినిమాను మళ్లీ పెట్టండి.",
 	"cowatch.reopen.notSame": "ఇది పెట్టిన ఫైల్ కాదు.",

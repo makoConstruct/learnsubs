@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "فلم موجود ہے",
 	"cowatch.peer.inStep": "ہم آہنگ",
 	"cowatch.peer.joining": "شامل ہو رہا ہے…",
+	"cowatch.peer.slow": "سست ساتھی",
+	"cowatch.peer.slowReady": "سست ساتھی، {time} میں مکمل تیار",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "اس براؤزر میں اب وہ میٹا ڈیٹا موجود نہیں جس کے ساتھ یہ فلم لگائی گئی تھی۔ فلم کو اس کے پلیئر سے دوبارہ لگائیں۔",
 	"cowatch.reopen.notSame": "یہ وہی فائل نہیں ہے جو لگائی گئی تھی۔",

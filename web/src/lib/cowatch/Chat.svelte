@@ -27,6 +27,12 @@
 	let text = $state('');
 	let showPeople = $state(kept('cowatch-people') !== 'hidden');
 	$effect(() => keep('cowatch-people', showPeople ? 'shown' : 'hidden'));
+	// The server's clock, for counting down to when a slow peer is ready.
+	let now = $state(session.now());
+	$effect(() => {
+		const timer = setInterval(() => (now = session.now()), 1000);
+		return () => clearInterval(timer);
+	});
 
 	const msgs = $derived(session.chat);
 	const pos = $derived(new Map(cycle.placed.map((p) => [p.id, p.y])));
@@ -159,7 +165,7 @@
 			{#each peers as p (p._id)}
 				<li class:behind={p.lag >= 3 && !p.joining} data-seed={p.film === session.film?.id && p.seed ? 'true' : undefined}>
 					{@render who(p._id, p.name, p.hue, p.angle)}{#if p._id === session.me}<span class="t">{t('cowatch.chat.you')}</span>{/if}
-					<span class="where" title={via(p)}>{peerStatus(p, session.film)}</span>
+					<span class="where" title={via(p)}>{peerStatus(p, session.film, now)}</span>
 					<button class="ctl" type="button" aria-pressed={p.control} disabled={!session.canControl || p._id === session.me}
 						aria-label={p.control ? t('cowatch.chat.canAria', { name: p.name }) : t('cowatch.chat.cannotAria', { name: p.name })}
 						title={session.canControl && p._id !== session.me ? (p.control ? t('cowatch.chat.canTake') : t('cowatch.chat.cannotGive')) : p.control ? t('cowatch.chat.can') : t('cowatch.chat.cannot')}

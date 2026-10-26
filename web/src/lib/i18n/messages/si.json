@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "චිත්‍රපටය ඇත",
 	"cowatch.peer.inStep": "සමමුහුර්තයි",
 	"cowatch.peer.joining": "සම්බන්ධ වෙමින්…",
+	"cowatch.peer.slow": "මන්දගාමී පීර්",
+	"cowatch.peer.slowReady": "මන්දගාමී පීර්, {time} කින් සම්පූර්ණයෙන් සූදානම්",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "මෙම බ්‍රවුසරයේ තවදුරටත් මෙම චිත්‍රපටය දැමීමට භාවිතා කළ පාර-දත්ත නොමැත. කරුණාකර එහි ප්ලේයරයෙන් චිත්‍රපටය නැවත දමන්න.",
 	"cowatch.reopen.notSame": "එය දැමූ ගොනුවම නොවේ.",

@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "ունի ֆիլմը",
 	"cowatch.peer.inStep": "համաժամանակ",
 	"cowatch.peer.joining": "միանում է…",
+	"cowatch.peer.slow": "դանդաղ մասնակից",
+	"cowatch.peer.slowReady": "դանդաղ մասնակից, լիովին պատրաստ կլինի {time} հետո",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Այս զննարկիչն այլևս չունի այն մետատվյալները, որոնցով ֆիլմը միացվել էր։ Նորից միացրեք ֆիլմը նրա նվագարկչից։",
 	"cowatch.reopen.notSame": "Դա նույն ֆայլը չէ, ինչ միացվածը։",

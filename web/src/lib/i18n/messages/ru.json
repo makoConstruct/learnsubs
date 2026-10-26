@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "есть фильм",
 	"cowatch.peer.inStep": "синхронно",
 	"cowatch.peer.joining": "подключение…",
+	"cowatch.peer.slow": "медленный участник",
+	"cowatch.peer.slowReady": "медленный участник, полностью готов через {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Этот браузер больше не хранит метаданные, с которыми был включён фильм. Включите фильм заново из его плеера.",
 	"cowatch.reopen.notSame": "Это не тот же файл, который был включён.",

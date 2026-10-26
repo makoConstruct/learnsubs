@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "mempunyai filem",
 	"cowatch.peer.inStep": "seiring",
 	"cowatch.peer.joining": "menyertai…",
+	"cowatch.peer.slow": "rakan sebaya perlahan",
+	"cowatch.peer.slowReady": "rakan sebaya perlahan, sedia sepenuhnya dalam {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Pelayar ini tidak lagi mempunyai metadata yang digunakan untuk memasang filem ini. Pasang semula filem daripada pemainnya.",
 	"cowatch.reopen.notSame": "Itu bukan fail yang sama dengan yang dipasang.",

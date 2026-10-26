@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "സിനിമയുണ്ട്",
 	"cowatch.peer.inStep": "ഒപ്പത്തിനൊപ്പം",
 	"cowatch.peer.joining": "ചേരുന്നു…",
+	"cowatch.peer.slow": "വേഗം കുറഞ്ഞ പിയർ",
+	"cowatch.peer.slowReady": "വേഗം കുറഞ്ഞ പിയർ, {time} കഴിഞ്ഞ് പൂർണമായി തയ്യാർ",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "ഈ സിനിമ ഇട്ടപ്പോഴുള്ള മെറ്റാഡാറ്റ ഇനി ഈ ബ്രൗസറിൽ ഇല്ല. അതിന്റെ പ്ലെയറിൽ നിന്ന് സിനിമ വീണ്ടും ഇടുക.",
 	"cowatch.reopen.notSame": "ഇത് ഇട്ട അതേ ഫയലല്ല.",

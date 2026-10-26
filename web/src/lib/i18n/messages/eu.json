@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "filma dauka",
 	"cowatch.peer.inStep": "sinkronizatuta",
 	"cowatch.peer.joining": "batzean…",
+	"cowatch.peer.slow": "pareko motela",
+	"cowatch.peer.slowReady": "pareko motela, guztiz prest {time} barru",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Nabigatzaile honek ez dauka film hau jartzeko erabili zen metadaturik. Jarri filma berriro bere erreproduzitzailetik.",
 	"cowatch.reopen.notSame": "Hori ez da jarritako fitxategi bera.",

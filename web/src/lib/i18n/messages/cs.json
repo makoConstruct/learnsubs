@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "má film",
 	"cowatch.peer.inStep": "drží krok",
 	"cowatch.peer.joining": "připojování…",
+	"cowatch.peer.slow": "pomalý protějšek",
+	"cowatch.peer.slowReady": "pomalý protějšek, plně připraven za {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Tento prohlížeč už nemá metadata, se kterými byl film spuštěn. Spusťte film znovu z jeho přehrávače.",
 	"cowatch.reopen.notSame": "Toto není stejný soubor jako ten, který byl spuštěn.",

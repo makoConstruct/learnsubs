@@ -260,7 +260,8 @@ export class Session {
 			this.link = 'unreachable';
 		}).finally(() => { if (this.loading === swarm) this.loading = null; });
 	}
-	private now() {
+	/** The server's clock, as this peer has it. */
+	now() {
 		return Date.now() + this.offset;
 	}
 	private playback(): State | null {
@@ -549,7 +550,7 @@ export class Session {
 	private lead = JOIN_LEAD;
 	private joinAt: number | null = null;
 	private stopTimer: ReturnType<typeof setTimeout> | undefined;
-	private sent = { lag: -1, joining: false, at: 0 };
+	private sent: { lag: number; joining: boolean; at: number; readyAt?: number | null } = { lag: -1, joining: false, at: 0 };
 
 	/** Make `video` follow the session. Returns the cleanup. */
 	bind(video: HTMLVideoElement) {
@@ -685,15 +686,22 @@ export class Session {
 		this.report();
 	}
 
-	/** Tell the room how far behind it this peer is. */
+	/** Tell the room how far behind it this peer is, and, if it couldn't yet play to the end without running out, when
+	 * it could. */
 	private report() {
 		const r = this.playback(), v = this.video;
 		if (!r || !v || !this.me) return;
-		const behind = this.joining ? 0 : Math.round(lag(r, this.now(), v.currentTime, v.duration || Infinity) * 2) / 2;
+		const dur = v.duration || Infinity;
+		const behind = this.joining ? 0 : Math.round(lag(r, this.now(), v.currentTime, dur) * 2) / 2;
+		const w = this.swarm?.wait(v.currentTime, dur, r.rate) ?? 0;
+		const wait = w === Infinity ? null : w ? Math.ceil(w) : undefined; // null: never, without disk
 		const s = this.sent, t = performance.now();
-		if (s.joining === this.joining && Math.abs(s.lag - behind) < 0.5) return;
+		const readyAt = typeof wait === 'number' ? t + wait * 1000 : wait;
+		// A new estimate goes out when it moves by more than a fifth of the wait, so not every second.
+		const moved = typeof readyAt === 'number' && typeof s.readyAt === 'number' ? Math.abs(readyAt - s.readyAt) > Math.max(5000, wait! * 200) : readyAt !== s.readyAt;
+		if (s.joining === this.joining && !moved && Math.abs(s.lag - behind) < 0.5) return;
 		if (s.joining === this.joining && t - s.at < 1000) return;
-		this.sent = { lag: behind, joining: this.joining, at: t };
-		this.client.mutation(api.cowatch.status, { ...this.auth(), lag: behind, joining: this.joining }).catch(() => {});
+		this.sent = { lag: behind, joining: this.joining, at: t, readyAt };
+		this.client.mutation(api.cowatch.status, { ...this.auth(), lag: behind, joining: this.joining, wait }).catch(() => {});
 	}
 }

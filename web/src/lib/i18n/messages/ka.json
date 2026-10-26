@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "ფილმი აქვს",
 	"cowatch.peer.inStep": "სინქრონშია",
 	"cowatch.peer.joining": "უერთდება…",
+	"cowatch.peer.slow": "ნელი მონაწილე",
+	"cowatch.peer.slowReady": "ნელი მონაწილე, სრულ მზადყოფნამდე დარჩა {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "ამ ბრაუზერს აღარ აქვს მეტამონაცემები, რომლითაც ეს ფილმი ჩაირთო. ჩართეთ ფილმი ხელახლა მისი ფლეერიდან.",
 	"cowatch.reopen.notSame": "ეს არ არის ის ფაილი, რომელიც ჩაირთო.",

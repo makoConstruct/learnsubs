@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "mayroon ng pelikula",
 	"cowatch.peer.inStep": "sabay",
 	"cowatch.peer.joining": "sumasali…",
+	"cowatch.peer.slow": "mabagal na peer",
+	"cowatch.peer.slowReady": "mabagal na peer, ganap na handa sa loob ng {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Wala na sa browser na ito ang metadata kung saan inilagay ang pelikulang ito. Ilagay muli ang pelikula mula sa player nito.",
 	"cowatch.reopen.notSame": "Hindi ito ang parehong file ng inilagay.",

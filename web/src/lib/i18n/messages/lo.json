@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "ມີຮູບເງົາ",
 	"cowatch.peer.inStep": "ກົງກັນ",
 	"cowatch.peer.joining": "ກຳລັງເຂົ້າຮ່ວມ…",
+	"cowatch.peer.slow": "ຄູ່ຮ່ວມທີ່ຊ້າ",
+	"cowatch.peer.slowReady": "ຄູ່ຮ່ວມທີ່ຊ້າ, ຈະພ້ອມສົມບູນໃນອີກ {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "ບຣາວເຊີນີ້ບໍ່ມີຂໍ້ມູນເມຕາທີ່ໃຊ້ເປີດຮູບເງົານີ້ແລ້ວ. ກະລຸນາເປີດຮູບເງົາອີກຄັ້ງຈາກເຄື່ອງຫຼິ້ນຂອງມັນ.",
 	"cowatch.reopen.notSame": "ນັ້ນບໍ່ແມ່ນໄຟລ໌ດຽວກັນກັບທີ່ເປີດໄວ້.",

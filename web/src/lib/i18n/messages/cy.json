@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "mae’r ffilm ganddo",
 	"cowatch.peer.inStep": "yn gydamserol",
 	"cowatch.peer.joining": "yn ymuno…",
+	"cowatch.peer.slow": "cyfoed araf",
+	"cowatch.peer.slowReady": "cyfoed araf, yn gwbl barod ymhen {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Nid oes gan y porwr hwn y metadata y rhoddwyd y ffilm ymlaen ag ef mwyach. Rhowch y ffilm ymlaen eto o’i chwaraewr.",
 	"cowatch.reopen.notSame": "Nid yr un ffeil â’r un a roddwyd ymlaen yw honno.",

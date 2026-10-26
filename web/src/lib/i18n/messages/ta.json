@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "திரைப்படம் உள்ளது",
 	"cowatch.peer.inStep": "ஒத்திசைவில்",
 	"cowatch.peer.joining": "இணைகிறது…",
+	"cowatch.peer.slow": "மெதுவான சக பயனர்",
+	"cowatch.peer.slowReady": "மெதுவான சக பயனர், {time} இல் முழுமையாகத் தயார்",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "இந்தத் திரைப்படம் திரையிடப்பட்டபோது இருந்த மெட்டாடேட்டா இனி இந்த உலாவியில் இல்லை. அதன் பிளேயரிலிருந்து திரைப்படத்தை மீண்டும் திரையிடவும்.",
 	"cowatch.reopen.notSame": "இது திரையிடப்பட்ட அதே கோப்பு அல்ல.",

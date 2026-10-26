@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "ਫ਼ਿਲਮ ਹੈ",
 	"cowatch.peer.inStep": "ਇਕਸਾਰ",
 	"cowatch.peer.joining": "ਸ਼ਾਮਲ ਹੋ ਰਹੇ ਹਾਂ…",
+	"cowatch.peer.slow": "ਹੌਲੀ ਸਾਥੀ",
+	"cowatch.peer.slowReady": "ਹੌਲੀ ਸਾਥੀ, {time} ਵਿੱਚ ਪੂਰੀ ਤਰ੍ਹਾਂ ਤਿਆਰ",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "ਇਸ ਬ੍ਰਾਊਜ਼ਰ ਕੋਲ ਹੁਣ ਉਹ ਮੈਟਾਡਾਟਾ ਨਹੀਂ ਹੈ ਜਿਸ ਨਾਲ ਇਹ ਫ਼ਿਲਮ ਲਗਾਈ ਗਈ ਸੀ। ਫ਼ਿਲਮ ਨੂੰ ਇਸਦੇ ਪਲੇਅਰ ਤੋਂ ਦੁਬਾਰਾ ਲਗਾਓ।",
 	"cowatch.reopen.notSame": "ਇਹ ਉਹੀ ਫ਼ਾਈਲ ਨਹੀਂ ਹੈ ਜੋ ਲਗਾਈ ਗਈ ਸੀ।",

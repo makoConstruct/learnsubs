@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "turi filmą",
 	"cowatch.peer.inStep": "sinchronizuotas",
 	"cowatch.peer.joining": "prisijungiama…",
+	"cowatch.peer.slow": "lėtas žiūrovas",
+	"cowatch.peer.slowReady": "lėtas žiūrovas, visiškai pasiruošęs po {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Šioje naršyklėje nebėra metaduomenų, su kuriais šis filmas buvo paleistas. Paleiskite filmą iš naujo iš jo grotuvo.",
 	"cowatch.reopen.notSame": "Tai ne tas pats failas, kuris buvo paleistas.",

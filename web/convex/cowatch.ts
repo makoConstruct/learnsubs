@@ -81,7 +81,7 @@ async function present(ctx: MutationCtx, p: { _id: Id<'cowatchPeers'>; room: Id<
 
 /** A peer's tab closed or went quiet. Its row stays, so it keeps its name and control if it comes back. */
 async function offline(ctx: MutationCtx, p: Doc<'cowatchPeers'>) {
-	await ctx.db.patch(p._id, { online: false, parent: undefined, film: undefined, have: undefined, seed: undefined, persistent: undefined });
+	await ctx.db.patch(p._id, { online: false, parent: undefined, film: undefined, have: undefined, seed: undefined, persistent: undefined, readyAt: undefined });
 	const here = await presenceOf(ctx, p._id);
 	if (here) await ctx.db.delete(here._id);
 	for (const s of await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', p._id)).collect()) await ctx.db.delete(s._id);
@@ -138,7 +138,7 @@ export const rejoin = mutation({
 		if (!sameTab && here && here.seen > now - STALE_MS) return false;
 		await ctx.db.patch(peer, {
 			online: true, unreachable: false, joining: false, lag: 0,
-			film: undefined, parent: undefined, have: undefined, seed: undefined, persistent: undefined
+			film: undefined, parent: undefined, have: undefined, seed: undefined, persistent: undefined, readyAt: undefined
 		});
 		await present(ctx, p, now);
 		return true;
@@ -242,7 +242,7 @@ export const putOn = mutation({
 			film: { id, title: title.slice(0, 200), name: name?.slice(0, 300), size, type: type.toLowerCase(), fp: fp?.slice(0, 200), duration, source: peer },
 			paused, pos, rate, at: now, epoch: room.epoch + 1, ctrlTs: now, acted: { peer, at: now }
 		});
-		await ctx.db.patch(peer, { film: film.id, parent: undefined, unreachable: false, have: 1, seed: true, persistent: false });
+		await ctx.db.patch(peer, { film: film.id, parent: undefined, unreachable: false, have: 1, seed: true, persistent: false, readyAt: undefined });
 	}
 });
 
@@ -264,7 +264,7 @@ export const setParent = mutation({
 		}
 		await ctx.db.patch(peer, {
 			film, parent, unreachable: false,
-			...(p.film !== film && { have: 0, seed: undefined, persistent: undefined })
+			...(p.film !== film && { have: 0, seed: undefined, persistent: undefined, readyAt: undefined })
 		});
 	}
 });
@@ -291,12 +291,15 @@ export const have = mutation({
 	}
 });
 
-/** How far behind the room this peer is, and whether it's still buffering to join. */
+/** How far behind the room this peer is, whether it's still buffering to join, and, while it's too slow to play the film
+ * to the end without running out, in how many seconds it won't be (`wait`; null if never). */
 export const status = mutation({
-	args: { ...auth, lag: v.number(), joining: v.boolean() },
-	handler: async (ctx, { peer, secret, lag, joining }) => {
+	args: { ...auth, lag: v.number(), joining: v.boolean(), wait: v.optional(v.union(v.number(), v.null())) },
+	handler: async (ctx, { peer, secret, lag, joining, wait }) => {
 		await me(ctx, peer, secret);
-		await ctx.db.patch(peer, { lag: Math.max(0, lag), joining });
+		if (typeof wait === 'number' && !Number.isFinite(wait)) throw new ConvexError('bad wait');
+		const readyAt = typeof wait === 'number' ? Date.now() + Math.max(0, wait) * 1000 : wait;
+		await ctx.db.patch(peer, { lag: Math.max(0, lag), joining, readyAt });
 	}
 });
 

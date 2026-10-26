@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "фильм бар",
 	"cowatch.peer.inStep": "синхронда",
 	"cowatch.peer.joining": "қосылуда…",
+	"cowatch.peer.slow": "баяу қатысушы",
+	"cowatch.peer.slowReady": "баяу қатысушы, толық дайын болуына {time} қалды",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Бұл браузерде фильм қосылған кездегі метадеректер енді жоқ. Фильмді ойнатқыштан қайта қосыңыз.",
 	"cowatch.reopen.notSame": "Бұл қосылған файлмен бірдей файл емес.",

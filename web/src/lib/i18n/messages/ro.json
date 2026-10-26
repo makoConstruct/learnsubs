@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "are filmul",
 	"cowatch.peer.inStep": "sincronizat",
 	"cowatch.peer.joining": "se alătură…",
+	"cowatch.peer.slow": "partener lent",
+	"cowatch.peer.slowReady": "partener lent, complet pregătit în {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Acest browser nu mai deține metadatele cu care a fost pus filmul. Pune filmul din nou din playerul său.",
 	"cowatch.reopen.notSame": "Acesta nu este același fișier cu cel pus.",

@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "nguồn phim",
 	"cowatch.peer.inStep": "đồng bộ",
 	"cowatch.peer.joining": "đang tham gia…",
+	"cowatch.peer.slow": "máy ngang hàng chậm",
+	"cowatch.peer.slowReady": "máy ngang hàng chậm, sẵn sàng hoàn toàn sau {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Trình duyệt này không còn giữ siêu dữ liệu đã dùng khi chiếu phim này. Hãy chiếu lại phim từ trình phát của nó.",
 	"cowatch.reopen.notSame": "Đây không phải là tệp đã được chiếu.",

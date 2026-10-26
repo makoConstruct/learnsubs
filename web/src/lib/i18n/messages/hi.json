@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "फ़िल्म उपलब्ध है",
 	"cowatch.peer.inStep": "समकालिक",
 	"cowatch.peer.joining": "शामिल हो रहे हैं…",
+	"cowatch.peer.slow": "धीमा साथी",
+	"cowatch.peer.slowReady": "धीमा साथी, {time} में पूरी तरह तैयार",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "इस ब्राउज़र के पास वह मेटाडेटा नहीं है जिसके साथ यह फ़िल्म लगाई गई थी। कृपया फ़िल्म को उसके प्लेयर से फिर से लगाएं।",
 	"cowatch.reopen.notSame": "यह वही फ़ाइल नहीं है जो लगाई गई थी।",

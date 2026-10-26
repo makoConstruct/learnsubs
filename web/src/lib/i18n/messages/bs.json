@@ -132,6 +132,8 @@
 	"cowatch.peer.hasFilm": "ima film",
 	"cowatch.peer.inStep": "usklađeno",
 	"cowatch.peer.joining": "pridružuje se…",
+	"cowatch.peer.slow": "spor učesnik",
+	"cowatch.peer.slowReady": "spor učesnik, potpuno spreman za {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Ovaj preglednik više nema metapodatke s kojima je film pušten. Ponovo pustite film iz njegovog plejera.",
 	"cowatch.reopen.notSame": "To nije ista datoteka kao ona koja je puštena.",
