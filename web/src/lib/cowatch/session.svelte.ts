@@ -7,11 +7,13 @@ import { CHAT_SHOWN, filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, lag, 
 import { isMediaRecovering } from '../render/media-recovery';
 import { recallFilm, rememberFilm } from '../saveas';
 import { parseMeta, type Meta } from './meta';
-import { META, Swarm, type Signal } from './swarm';
+import { META } from './swarm';
 import { streamUrl } from './stream';
-import { parentsFor } from './tree';
 import { SignalInbox } from './signals';
-import { ConnectionError, failure, type Diagnostic, type Failure } from './transport';
+import { ConnectionError, failure, type Diagnostic, type Failure, type Signal } from './webrtc';
+import type { Host, LinkState, Network } from './network';
+import { MeshNetwork } from './mesh-network.svelte';
+import { sourceAway as treeSourceAway, TreeNetwork } from './tree/network';
 import { t } from '../i18n/index.svelte';
 import { errorText } from '../errors';
 
@@ -87,7 +89,7 @@ export class Session {
 	chat = $state<ChatMsg[]>([]);
 	me = $state<PeerId | null>(null);
 	/** The current film's transport: none (no film, or this peer is its source), connecting, connected, unreachable. */
-	link = $state<'none' | 'connecting' | 'connected' | 'unreachable'>('none');
+	link = $state<LinkState>('none');
 	connectionFailure = $state<Failure | null>(null);
 	connectionReports = $state<Diagnostic[]>([]);
 	relayConfigured = $state(false);
@@ -104,22 +106,18 @@ export class Session {
 	readonly url: string;
 
 	private secret = secret();
-	private swarm: Swarm | null = null;
+	/** The current film's network: the tree's or the mesh's, as the room's mode says (network.ts). */
+	private net = $state.raw<Network | null>(null);
 	private stopStream: (() => void) | null = null;
 	private offset = 0; // server clock minus ours
 	private optimistic: { state: State; ts: number } | null = null; // our input, until the server has it
 	private stops: (() => void)[] = [];
-	private attaching: { swarm: Swarm } | null = null;
-	private loading: Swarm | null = null;
-	private rejectedParents = new Set<string>();
-	private attemptedParents = new Set<string>();
+	private loading: Network | null = null;
 	private inbox: SignalInbox | null = null;
 	private retiredFilms = new Set<string>();
 	private iceConfig: { until: number; value: Promise<RTCConfiguration> } | null = null;
 	private video: HTMLVideoElement | null = null;
 	private noticeTimer: ReturnType<typeof setTimeout> | undefined;
-	private availabilityTimer: ReturnType<typeof setTimeout> | undefined;
-	private restoring: { swarm: Swarm } | null = null;
 	private chatStops: (() => void)[] | null = [];
 	private chatCut = -Infinity;
 
@@ -127,12 +125,12 @@ export class Session {
 		this.url = `${location.origin}/watch?cowatch=${token}`;
 	}
 
-	/** Start a session; its starter is its first controller. */
-	static async start(client: ConvexClient) {
+	/** Start a session; its starter is its first controller. `mode`: how its films travel (network.ts). */
+	static async start(client: ConvexClient, mode: Room['mode']) {
 		const token = secret();
 		const s = new Session(client, token);
 		await s.syncClock();
-		await s.begin(await client.mutation(api.cowatch.create, { token, peerSecret: s.secret, ...look() }));
+		await s.begin(await client.mutation(api.cowatch.create, { token, peerSecret: s.secret, ...look(), mode }));
 		return s;
 	}
 
@@ -173,10 +171,23 @@ export class Session {
 	get isSource() {
 		return !!this.film && this.film.source === this.me;
 	}
-	/** No original file or complete cached seed is available. */
+	/** Nobody here has the whole film for others to get it from. With no network, this peer is its source, back
+	 * after a reload without the file: in a tree room, a cached seed may be serving (the room says); in a mesh room,
+	 * this peer hasn't heard. */
 	get sourceAway() {
-		const f = this.film;
-		return !!f && !this.room!.peers.some((p) => p.film === f.id && !p.unreachable && (p._id === f.source || p.seed));
+		if (!this.film) return false;
+		return this.net?.sourceAway ?? (this.room!.mode === 'tree' ? treeSourceAway(this.room!, this.film) : true);
+	}
+	/** How much of the current film peer `p` has, from 0 to 1, if this peer knows; whether others can get all of it
+	 * there; and who it gets the film from, where the room knows (the tree's parent). */
+	progress(p: PeerRow): number | undefined {
+		return this.net?.progress(p);
+	}
+	seed(p: PeerRow): boolean {
+		return !!this.net?.seed(p);
+	}
+	parentOf(p: PeerRow): string | undefined {
+		return this.net?.parent(p);
 	}
 
 	private auth() {
@@ -192,73 +203,38 @@ export class Session {
 		value.catch(() => { if (this.iceConfig?.value === value) this.iceConfig = null; });
 		return value;
 	}
-	private watch(swarm: Swarm): void {
-		swarm.ondiagnostic = () => {
-			if (this.swarm === swarm) this.connectionReports = [...swarm.diagnostics.values()];
-		};
-		swarm.onpiece = () => {
-			if (this.swarm !== swarm || !swarm.readyState) return;
-			if (!this.isSource && swarm.complete()) {
+	/** The session as the current film's network sees it. */
+	private host(): Host {
+		const s = this;
+		return {
+			client: this.client,
+			get room() { return s.room; },
+			get film() { return s.film; },
+			get me() { return s.me; },
+			get mine() { return s.mine; },
+			get isSource() { return s.isSource; },
+			get link() { return s.link; },
+			set link(link) { s.link = link; },
+			get connectionFailure() { return s.connectionFailure; },
+			set connectionFailure(f) { s.connectionFailure = f; },
+			auth: () => this.auth(),
+			connected: () => {
 				this.link = 'connected';
 				this.connectionFailure = null;
-				this.loadFilm(swarm);
+				this.loadFilm();
 			}
-			void this.attach();
-			if (this.availabilityTimer) return;
-			this.availabilityTimer = setTimeout(() => {
-				this.availabilityTimer = undefined;
-				void this.advertise(swarm);
-			}, 1000);
 		};
-		void this.inbox?.drain();
 	}
 
-	private async advertise(swarm: Swarm): Promise<void> {
-		if (this.swarm !== swarm) return;
-		// In whole percent, as it's shown: anything finer would send the room to everyone every second of a download.
-		const have = Math.floor(swarm.progress() * 100) / 100, seed = swarm.complete(), persistent = swarm.persistent;
-		const mine = this.mine;
-		if (mine?.film === swarm.film && mine.have === have && !!mine.seed === seed && !!mine.persistent === persistent && (!seed || !mine.unreachable)) return;
-		try {
-			// A recovered complete cache can join the film without attaching to anybody.
-			if (seed && !swarm.parent && this.mine?.film !== swarm.film)
-				await this.client.mutation(api.cowatch.setParent, { ...this.auth(), film: swarm.film });
-			if (this.swarm !== swarm) return;
-			await this.client.mutation(api.cowatch.have, { ...this.auth(), film: swarm.film, have, seed, persistent });
-		} catch (e) {
-			if (this.swarm === swarm) this.connectionFailure = failure('signalling', t('cowatch.failure.publishFilm'), e).failure;
-		}
-	}
-
-	/** Rebuild presence after an in-place rejoin; the browser may still own live channels and a full cache. */
-	private async restorePresence(swarm: Swarm): Promise<void> {
-		if (this.swarm !== swarm || this.restoring?.swarm === swarm || (!swarm.complete() && !swarm.parent)) return;
-		const attempt = this.restoring = { swarm };
-		try {
-			await this.client.mutation(api.cowatch.setParent, { ...this.auth(), film: swarm.film,
-				parent: swarm.complete() ? undefined : swarm.parent?.remote as PeerId | undefined });
-			if (this.swarm === swarm) await this.advertise(swarm);
-		} catch (e) {
-			if (this.swarm === swarm) this.connectionFailure = failure('signalling', t('cowatch.failure.restoreFilm'), e).failure;
-		} finally { if (this.restoring === attempt) this.restoring = null; }
-	}
-
-	private async independent(swarm: Swarm): Promise<void> {
-		if (this.swarm !== swarm || !swarm.complete()) return;
-		this.link = 'connected';
-		this.connectionFailure = null;
-		this.loadFilm(swarm);
-		await this.restorePresence(swarm);
-	}
-
-	private loadFilm(swarm: Swarm): void {
-		if (this.meta || this.loading === swarm) return;
-		this.loading = swarm;
-		void this.load(swarm).catch((e: unknown) => {
-			if (this.swarm !== swarm) return;
+	private loadFilm(): void {
+		const net = this.net;
+		if (!net || this.meta || this.loading === net) return;
+		this.loading = net;
+		void this.load(net).catch((e: unknown) => {
+			if (this.net !== net) return;
 			this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('transfer', t('cowatch.failure.loadMeta'), e).failure;
 			this.link = 'unreachable';
-		}).finally(() => { if (this.loading === swarm) this.loading = null; });
+		}).finally(() => { if (this.loading === net) this.loading = null; });
 	}
 	/** The server's clock, as this peer has it. */
 	now() {
@@ -284,28 +260,12 @@ export class Session {
 		store('cowatch-tab', { ...stored('cowatch-tab', {}, () => sessionStorage), [this.token]: peer }, () => sessionStorage);
 		const auth = this.auth();
 
-		this.stops.push(this.client.onUpdate(api.cowatch.room, { token: this.token }, (r) => {
-			if (this.room?.film && this.room.film.id !== r?.film?.id) this.retiredFilms.add(this.room.film.id);
-			this.room = r;
-			if (!r) { this.error = t('cowatch.sessionGone'); return; }
-			if (this.optimistic && r.ctrlTs >= this.optimistic.ts) this.optimistic = null;
-			if (!r.peers.some((p) => p._id === this.me)) {
-				// Marked gone (this tab was asleep): come back.
-				this.client.mutation(api.cowatch.rejoin, { ...auth, token: this.token, sameTab: true }).catch(() => {});
-				return;
-			}
-			if ((r.film?.id ?? null) !== (this.swarm?.film ?? null)) this.changeFilm();
-			const swarm = this.swarm;
-			if (swarm?.readyState && (this.mine?.film !== swarm.film ||
-				(!swarm.complete() && this.mine?.parent !== swarm.parent?.remote))) void this.restorePresence(swarm);
-			this.attach();
-			this.reconcile();
-		}));
+		this.stops.push(this.client.onUpdate(api.cowatch.room, { token: this.token }, (r) => this.update(r)));
 		this.followChat(this.now());
 		this.stops.push(() => { this.chatStops?.forEach((stop) => stop()); this.chatStops = null; });
 		const inbox = this.inbox = new SignalInbox(async (from, sig) => {
 			if (this.retiredFilms.has(sig.film)) return true;
-			const swarm = this.swarm;
+			const swarm = this.net?.swarm;
 			if (!swarm || sig.film !== swarm.film) return false;
 			try { await swarm.onSignal(from, sig); }
 			catch (e) { this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('signalling', t('cowatch.failure.signalProcess'), e).failure; }
@@ -315,12 +275,26 @@ export class Session {
 		this.stops.push(this.client.onUpdate(api.cowatch.signals, auth, (list) => inbox.update(list)));
 		this.stops.push(() => inbox.close());
 
-		const beat = setInterval(() => this.client.mutation(api.cowatch.heartbeat, auth)
-			.then(() => { if (this.swarm?.readyState) return this.advertise(this.swarm); }).catch(() => {}), 15_000);
+		const beat = setInterval(() => this.client.mutation(api.cowatch.heartbeat, auth).then(() => this.net?.beat()).catch(() => {}), 15_000);
 		const clock = setInterval(() => this.syncClock(2).catch(() => {}), 600_000);
 		const bye = () => navigator.sendBeacon(`${siteUrl}/cowatch/leave`, JSON.stringify(auth));
 		addEventListener('pagehide', bye);
 		this.stops.push(() => { clearInterval(beat); clearInterval(clock); removeEventListener('pagehide', bye); this.dropFilm(); });
+	}
+
+	private update(r: Room | null) {
+		if (this.room?.film && this.room.film.id !== r?.film?.id) this.retiredFilms.add(this.room.film.id);
+		this.room = r;
+		if (!r) { this.error = t('cowatch.sessionGone'); return; }
+		if (this.optimistic && r.ctrlTs >= this.optimistic.ts) this.optimistic = null;
+		if (!r.peers.some((p) => p._id === this.me)) {
+			// Marked gone (this tab was asleep): come back.
+			this.client.mutation(api.cowatch.rejoin, { ...this.auth(), token: this.token, sameTab: true }).catch(() => {});
+			return;
+		}
+		if ((r.film?.id ?? null) !== (this.net?.swarm.film ?? null)) this.changeFilm();
+		this.net?.update();
+		this.reconcile();
 	}
 
 	/** Follow the chat split at server time `cut`, keeping what's shown until each part arrives. */
@@ -343,13 +317,9 @@ export class Session {
 	// ---- the film
 
 	private dropFilm() {
-		clearTimeout(this.availabilityTimer);
-		this.availabilityTimer = undefined;
-		this.rejectedParents.clear();
-		this.attemptedParents.clear();
-		const previous = this.swarm;
-		this.swarm = null;
-		if (previous) this.retiredFilms.add(previous.film);
+		const previous = this.net;
+		this.net = null;
+		if (previous) this.retiredFilms.add(previous.swarm.film);
 		previous?.close(); // Detach first: old close callbacks must not mutate the new film’s presence.
 		this.stopStream?.();
 		this.stopStream = null;
@@ -360,123 +330,56 @@ export class Session {
 		this.connectionReports = [];
 	}
 
-	/** The room's film changed (or its source opened it again): start getting it, or sending it. */
+	/** The room's film changed (or its source opened it again): start getting it, or sending it, through the network
+	 * the room's mode says. */
 	private changeFilm() {
 		this.dropFilm();
 		const f = this.film;
 		if (!f) return;
 		this.retiredFilms.delete(f.id);
 		const signal = (to: string, s: Signal) => this.client.mutation(api.cowatch.signal, { ...this.auth(), to: to as PeerId, data: JSON.stringify(s) });
+		let source = null;
 		if (f.source === this.me) {
 			if (this.local?.id !== f.id) { // after a reload: waits for `reopen`
 				void this.recall(f.id).then((k) => { const name = f.name ?? k?.name; if (k && name && this.film?.id === f.id) this.keptFile = { id: f.id, name }; });
 				return;
 			}
-			this.swarm = new Swarm(f.id, signal, { meta: new TextEncoder().encode(JSON.stringify(this.local.meta)), file: this.local.file }, () => this.getIce());
-			this.watch(this.swarm);
-			this.meta = this.local.meta;
-			return;
-		}
-		this.local = null;
-		const swarm = (this.swarm = new Swarm(f.id, signal, null, () => this.getIce(), { size: f.size, type: f.type }));
-		this.watch(swarm);
-		swarm.onparentlost = (problem) => {
-			if (this.swarm !== swarm) return;
-			if (swarm.complete()) {
-				void this.independent(swarm);
-				return;
-			}
-			if (problem?.stage === 'transfer') {
-				this.connectionFailure = problem;
-				this.link = 'unreachable';
-				void this.client.mutation(api.cowatch.setUnreachable, { ...this.auth(), unreachable: true }).catch(() => {});
-				return;
-			}
-			this.link = 'connecting';
-			this.client.mutation(api.cowatch.setParent, { ...this.auth(), film: f.id }).catch(() => {});
-			this.attach();
+			source = { meta: new TextEncoder().encode(JSON.stringify(this.local.meta)), file: this.local.file };
+		} else this.local = null;
+		const net = this.net = (this.room!.mode === 'mesh' ? MeshNetwork : TreeNetwork).open(this.host(), f, signal, source, () => this.getIce());
+		net.swarm.ondiagnostic = () => {
+			if (this.net === net) this.connectionReports = [...net.swarm.diagnostics.values()];
 		};
-		this.link = 'connecting';
-	}
-
-	/** Find a peer to get the film from (tree.ts). With nobody to ask (the source is away), wait for the next room update. */
-	private async attach() {
-		const r = this.room, swarm = this.swarm, f = this.film;
-		if (!r || !f || !swarm || !swarm.readyState || swarm.complete() || this.isSource || this.attaching?.swarm === swarm || swarm.parent) return;
-		for (const id of this.attemptedParents) if (!r.peers.some((p) => p._id === id)) this.attemptedParents.delete(id);
-		const candidates = parentsFor(this.me!, r.peers, f.id, f.source, r.peers.length)
-			.filter((id) => !this.rejectedParents.has(id) && (this.link !== 'unreachable' || !this.attemptedParents.has(id)));
-		if (!candidates.length) return;
-		for (const id of candidates) this.attemptedParents.add(id);
-		const attempt = this.attaching = { swarm };
-		this.link = 'connecting';
-		try {
-			const link = await swarm.attach(candidates);
-			if (this.swarm !== swarm) return link?.close();
-			if (swarm.complete()) { link?.close(); await this.independent(swarm); return; }
-			if (link) {
-				try {
-					await this.client.mutation(api.cowatch.setParent, { ...this.auth(), film: f.id, parent: link.remote as PeerId });
-				} catch (e) {
-					if (this.swarm !== swarm) return link.close();
-					if (swarm.complete()) { link.close(); await this.independent(swarm); return; }
-					this.rejectedParents.add(link.remote);
-					this.connectionFailure = failure('signalling', t('cowatch.failure.parentRejected'), e).failure;
-					link.close();
-					this.attaching = null;
-					if (candidates.some((id) => !this.rejectedParents.has(id))) void this.attach();
-					else this.link = 'unreachable';
-					return;
-				}
-				if (this.swarm !== swarm) return link.close();
-				this.link = 'connected';
-				this.connectionFailure = null;
-				// Metadata can wait for a replacement parent; it must not hold the attachment guard.
-				this.attaching = null;
-				this.loadFilm(swarm);
-			} else {
-				this.link = 'unreachable';
-				this.connectionFailure = swarm.lastFailure;
-				swarm.dropKids();
-				await this.client.mutation(api.cowatch.setUnreachable, { ...this.auth(), unreachable: true });
-			}
-		} catch (e) {
-			if (this.swarm !== swarm) return;
-			if (swarm.complete()) { await this.independent(swarm); return; }
-			this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('transfer', t('cowatch.failure.loadFilm'), e).failure;
-			this.link = 'unreachable';
-		} finally {
-			if (this.attaching === attempt) this.attaching = null;
-		}
+		void this.inbox?.drain();
+		if (this.local) this.meta = this.local.meta;
+		else this.link = 'connecting';
 	}
 
 	/** Try connecting again after being unreachable. */
 	async retry() {
-		this.rejectedParents.clear();
-		this.attemptedParents.clear();
-		this.swarm?.parent?.close();
+		const net = this.net;
 		this.connectionFailure = null;
 		this.connectionReports = [];
-		this.swarm?.diagnostics.clear();
+		net?.swarm.diagnostics.clear();
 		this.link = 'connecting';
 		try {
-			await this.client.mutation(api.cowatch.setUnreachable, { ...this.auth(), unreachable: false });
-			await this.attach();
+			await net?.retry();
 		} catch (e) {
 			this.connectionFailure = failure('signalling', t('cowatch.failure.retryJoin'), e).failure;
 			this.link = 'unreachable';
 		}
 	}
 
-	private async load(swarm: Swarm) {
-		const parts = await Promise.all(Array.from({ length: swarm.count(META) }, (_, i) => swarm.piece(META, i)));
+	private async load(net: Network) {
+		const swarm = net.swarm;
+		const parts = await Promise.all(Array.from({ length: swarm.count(META) }, (_, i) => swarm.piece(META, i, true)));
 		const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
 		parts.reduce((off, p) => (bytes.set(p, off), off + p.length), 0);
 		let meta: Meta;
 		try { meta = parseMeta(JSON.parse(new TextDecoder().decode(bytes))); }
 		catch (e) { throw failure('transfer', e instanceof SyntaxError ? t('cowatch.failure.metaInvalid') : (e as Error).message, e); }
 		const s = await streamUrl(swarm);
-		if (this.swarm !== swarm) return s.stop();
+		if (this.net !== net) return s.stop();
 		this.meta = meta;
 		this.stopStream = s.stop;
 		this.src = s.url;
@@ -561,17 +464,33 @@ export class Session {
 			on('play', () => { if (o.play) o.play = false; else this.input('play'); }),
 			on('pause', () => { if (o.pause) o.pause = false; else if (!v.ended) this.input('pause'); }),
 			on('seeking', () => { if (Math.abs(v.currentTime - o.seekTo) < 0.01) o.seekTo = NaN; else this.input('seek'); }),
-			on('ratechange', () => { if (v.playbackRate !== o.rate) this.input('rate'); })
+			on('ratechange', () => { if (v.playbackRate !== o.rate) this.input('rate'); }),
+			on('loadedmetadata', () => this.timed()),
+			...['timeupdate', 'seeking', 'seeked', 'playing', 'pause', 'waiting', 'canplay'].map((type) => on(type, () => this.tell()))
 		];
+		this.timed();
 		this.startJoin();
 		const tick = setInterval(() => this.reconcile(), 250);
 		return () => { offs.forEach((f) => f()); clearInterval(tick); clearTimeout(this.stopTimer); if (this.video === v) this.video = null; };
+	}
+
+	/** Where the video is, whether it buffers to start, and whether it is starved (it should play, and has no data to
+	 * go on with), for the swarm's windows ahead of it and what is urgent. */
+	private tell() {
+		const v = this.video, r = this.playback();
+		if (v) this.net?.swarm.playhead(v.currentTime, this.joining, !this.joining && !!r && !r.paused && !v.ended && v.readyState < v.HAVE_FUTURE_DATA);
+	}
+	/** The film's duration, for the swarm's windows ahead of the video, once the video knows it. */
+	private timed() {
+		const v = this.video;
+		if (v && v.readyState >= 1 && Number.isFinite(v.duration)) this.net?.swarm.duration(v.duration);
 	}
 
 	/** Come in at the room's position: aim a little ahead, buffer there, start when the room gets there. Also the
 	 * "Catch up" button, for a peer that fell behind. */
 	startJoin() {
 		this.joining = true;
+		this.tell();
 		this.joinAt = null;
 		if (this.isSource) this.lead = 0;
 		this.reconcile();
@@ -634,6 +553,14 @@ export class Session {
 		this.needsGesture = false;
 		this.reconcile();
 	}
+	/** Whether the film's `span` seconds from `t` are here to play: buffered in the video, or held by the swarm with the
+	 * video ready to play on from `t`. A video buffers less than JOIN_BUFFER ahead while paused (Chrome's own some 10-17
+	 * s; the plain player's MSE about 12 s), so waiting for it to hold all of it would wait for ever. */
+	private buffered(t: number, span: number) {
+		const v = this.video!;
+		if (this.bufferedFrom(t) >= span) return true;
+		return v.readyState >= v.HAVE_ENOUGH_DATA && this.bufferedFrom(t) > 0 && !!this.net?.swarm.covers(t, span);
+	}
 	/** Seconds buffered from `t` on. */
 	private bufferedFrom(t: number) {
 		const b = this.video!.buffered;
@@ -657,7 +584,7 @@ export class Session {
 				this.joinAt = joinTarget(r, now, this.lead, dur);
 				this.seekTo(this.joinAt);
 			}
-			const ready = this.bufferedFrom(this.joinAt) >= Math.min(JOIN_BUFFER, dur - this.joinAt - 0.1);
+			const ready = this.buffered(this.joinAt, Math.min(JOIN_BUFFER, dur - this.joinAt - 0.1));
 			const roomAt = position(r, now);
 			if (!ready && !r.paused && roomAt > this.joinAt) {
 				// Missed it: aim further ahead.
@@ -666,6 +593,7 @@ export class Session {
 			}
 			if (ready && (r.paused || roomAt >= this.joinAt! - 0.05)) {
 				this.joining = false;
+				this.tell();
 				if (!r.paused) this.seekTo(Math.min(roomAt, dur));
 			} else {
 				this.setPlaying(false);
@@ -693,7 +621,7 @@ export class Session {
 		if (!r || !v || !this.me) return;
 		const dur = v.duration || Infinity;
 		const behind = this.joining ? 0 : Math.round(lag(r, this.now(), v.currentTime, dur) * 2) / 2;
-		const w = this.swarm?.wait(v.currentTime, dur, r.rate) ?? 0;
+		const w = this.net?.swarm.wait(v.currentTime, dur, r.rate) ?? 0;
 		const wait = w === Infinity ? null : w ? Math.ceil(w) : undefined; // null: never, without disk
 		const s = this.sent, t = performance.now();
 		const readyAt = typeof wait === 'number' ? t + wait * 1000 : wait;

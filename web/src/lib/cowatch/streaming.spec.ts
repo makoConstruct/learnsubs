@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { byteRange, streamHeaders, streamType } from './streaming';
-import { matches, message, META, VIDEO, type Welcome } from './swarm';
+import { details, matches, message, META, VIDEO } from './swarm';
 import { MAX_FILM, MAX_META } from '../../../convex/cowatchRules';
 
 describe('the cowatch stream the service worker serves', () => {
@@ -26,22 +26,27 @@ describe('the cowatch stream the service worker serves', () => {
 	});
 });
 
-describe('a peer’s welcome', () => {
-	const welcome = (sizes: unknown[], type: unknown = 'video/mp4') => ({ t: 'welcome', sizes, video: { type, name: 'film.mp4' } });
+describe('the film’s details a peer sends', () => {
+	const hello = (sizes: unknown[], type: unknown = 'video/mp4') => ({
+		t: 'hello', id: 'peer', film: 'film', sizes, video: { type, name: 'film.mp4' }, nat: 'unknown', capacity: 0, spare: false, source: false, lanes: 8, have: ['', '']
+	});
 
-	it('is capped and typed, so a peer can’t make this one loop or allocate without bound', () => {
-		expect(message(welcome([10, 2 ** 20]))).toEqual(welcome([10, 2 ** 20]));
-		for (const w of [welcome([MAX_META + 1, 10]), welcome([10, MAX_FILM + 1]), welcome([10, 9e15]), welcome([10, 10], 'text/html'), welcome([10, 10], 7), welcome([0, 10])])
-			expect(() => message(w)).toThrow(/invalid/);
+	it('are capped and typed, so a peer can’t make this one loop or allocate without bound', () => {
+		expect(message(hello([10, 2 ** 20]))).toEqual(hello([10, 2 ** 20]));
+		for (const h of [hello([MAX_META + 1, 10]), hello([10, MAX_FILM + 1]), hello([10, 9e15]), hello([10, 10], 'text/html'), hello([10, 10], 7), hello([0, 10])]) {
+			expect(() => message(h)).toThrow(/invalid/);
+			expect(details(h)).toBeUndefined();
+		}
 	});
 
 	it('must be the film the room has on', () => {
-		const w = message(welcome([10, 1000])) as Welcome;
-		expect(w.sizes[META]).toBe(10);
-		expect(matches(w, null)).toBe(true);
-		expect(matches(w, { size: 1000, type: 'video/mp4' })).toBe(true);
-		expect(matches(w, { size: 1000, type: '' })).toBe(true); // the room's default
-		expect(matches(w, { size: w.sizes[VIDEO] + 1, type: 'video/mp4' })).toBe(false);
-		expect(matches(w, { size: 1000, type: 'video/webm' })).toBe(false);
+		const d = details(hello([10, 1000]))!;
+		expect(d).toEqual({ sizes: [10, 1000], video: { type: 'video/mp4', name: 'film.mp4' } });
+		expect(d.sizes[META]).toBe(10);
+		expect(matches(d, null)).toBe(true);
+		expect(matches(d, { size: 1000, type: 'video/mp4' })).toBe(true);
+		expect(matches(d, { size: 1000, type: '' })).toBe(true); // the room's default
+		expect(matches(d, { size: d.sizes[VIDEO] + 1, type: 'video/mp4' })).toBe(false);
+		expect(matches(d, { size: 1000, type: 'video/webm' })).toBe(false);
 	});
 });

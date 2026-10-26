@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { follow, joinTarget, lag, position, type Playback } from '../../../convex/cowatchRules';
+import { follow, JOIN_BUFFER, joinTarget, lag, position, type Playback } from '../../../convex/cowatchRules';
 
 const playing: Playback = { paused: false, pos: 100, at: 1_000_000, rate: 1 };
 const paused: Playback = { ...playing, paused: true };
@@ -26,7 +26,8 @@ describe('cowatch playback rules', () => {
 	it('aims a joining peer ahead of the room, or at the pause point', () => {
 		expect(joinTarget(playing, 1_002_000, 2, 600)).toBe(104);
 		expect(joinTarget(paused, 1_002_000, 2, 600)).toBe(100);
-		expect(joinTarget(playing, 1_002_000, 2, 103)).toBe(101); // near the end: leave room to buffer
+		expect(joinTarget(playing, 1_002_000, 2, 103)).toBe(103 - JOIN_BUFFER); // near the end: leave room to buffer
+		expect(joinTarget(playing, 1_002_000, 2, 10)).toBe(0); // a film shorter than the buffer: from the start
 	});
 	it('measures how far behind a peer is', () => {
 		expect(lag(playing, 1_002_000, 99.5)).toBe(2.5);

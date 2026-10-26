@@ -14,10 +14,12 @@ const leaveNow = handler(mutations.leaveNow);
 const putOn = handler(mutations.putOn);
 const rejoin = handler(mutations.rejoin);
 const setParent = handler(mutations.setParent);
+const watching = handler(mutations.watching);
 const setUnreachable = handler(mutations.setUnreachable);
 const create = handler(mutations.create);
 const join = handler(mutations.join);
 const say = handler(mutations.say);
+const roomQuery = (mutations.room as unknown as { _handler: (ctx: MutationCtx, a: { token: string }) => Promise<{ mode: string } | null> })._handler;
 const relayAccess = (mutations.relayAccess as unknown as { _handler: (ctx: MutationCtx, a: typeof auth) => Promise<null> })._handler;
 
 const FILM = 'current-film-1234567890';
@@ -38,11 +40,11 @@ type Range = Record<'eq' | 'lt' | 'lte' | 'gt' | 'gte', (field: string, value: u
 const tests: Record<keyof Range, (a: never, b: never) => boolean> = { eq: (a, b) => a === b, lt: (a, b) => a < b, lte: (a, b) => a <= b, gt: (a, b) => a > b, gte: (a, b) => a >= b };
 
 /** Exercise real mutation handlers with only their database boundary replaced; no live Convex deployment. Online
- * peers have presence rows. */
-function database(peers: Peer[]) {
+ * peers have presence rows. `mode`: the room's, none (a tree) by default. */
+function database(peers: Peer[], mode?: 'tree' | 'mesh') {
 	const room: Doc<'cowatchRooms'> = {
 		_id: ROOM, _creationTime: 0, token: 'token', film: { ...film, source: id('source') },
-		paused: true, pos: 0, at: 0, rate: 1, epoch: 0, ctrlTs: 0, left: 0
+		paused: true, pos: 0, at: 0, rate: 1, epoch: 0, ctrlTs: 0, left: 0, ...(mode && { mode })
 	};
 	const rows = new Map<string, { table: string; doc: Row }>([[ROOM, { table: 'cowatchRooms', doc: room }]]);
 	for (const { seen = Date.now(), ...p } of peers) {
@@ -87,7 +89,7 @@ function database(peers: Peer[]) {
 	return { ctx: { db } as unknown as MutationCtx, get: (key: string) => rows.get(key)?.doc as unknown as Doc<'cowatchPeers'>, room };
 }
 
-describe('cowatch seed presence and parent mutations', () => {
+describe('cowatch seed presence and parent mutations, in a tree session', () => {
 	it('advertises the original live file as an independent seed', async () => {
 		const { ctx, get } = database([peer('me')]);
 		await putOn(ctx, { ...auth, film, paused: true, pos: 0, rate: 1 });
@@ -200,6 +202,77 @@ describe('cowatch seed presence and parent mutations', () => {
 		await rejoin(ctx, { ...auth, token: 'token', sameTab: true });
 		expect(get('me').seed).toBeUndefined();
 		expect(get('me').film).toBeUndefined();
+	});
+});
+
+describe('cowatch film mutations in a mesh session', () => {
+	it('putOn sets the source\'s film and writes none of the tree fields', async () => {
+		const { ctx, get } = database([peer('me')], 'mesh');
+		await putOn(ctx, { ...auth, film, paused: true, pos: 0, rate: 1 });
+		expect(get('me')).toMatchObject({ film: FILM, unreachable: false });
+		for (const k of ['parent', 'have', 'seed', 'persistent']) expect(get('me')).not.toHaveProperty(k);
+	});
+
+	it('watching sets the film and clears unreachable', async () => {
+		const { ctx, get } = database([peer('me', undefined, { film: undefined, unreachable: true })], 'mesh');
+		await watching(ctx, { ...auth, film: FILM });
+		expect(get('me')).toMatchObject({ film: FILM, unreachable: false });
+	});
+
+	it('watching another film is ignored', async () => {
+		const original = peer('me', undefined, { film: undefined, unreachable: true });
+		const { ctx, get } = database([original], 'mesh');
+		await watching(ctx, { ...auth, film: 'some-other-film-1234567' });
+		expect(get('me')).toEqual(original);
+	});
+
+	it('watching is ignored for a peer that is offline', async () => {
+		const original = peer('me', undefined, { film: undefined, online: false });
+		const { ctx, get } = database([original], 'mesh');
+		await watching(ctx, { ...auth, film: FILM });
+		expect(get('me')).toEqual(original);
+	});
+
+	it('setUnreachable only sets the flag', async () => {
+		const { ctx, get } = database([peer('me')], 'mesh');
+		await setUnreachable(ctx, { ...auth, unreachable: true });
+		expect(get('me')).toMatchObject({ film: FILM, unreachable: true });
+	});
+
+	it('going offline and rejoining leave no film and no tree fields', async () => {
+		const { ctx, get } = database([peer('me'), peer('other')], 'mesh');
+		await leaveNow(ctx, auth);
+		expect(get('me')).toMatchObject({ online: false });
+		expect(get('me').film).toBeUndefined();
+		await rejoin(ctx, { ...auth, token: 'token', sameTab: true });
+		expect(get('me').film).toBeUndefined();
+		expect(get('me').online).toBe(true);
+	});
+});
+
+describe('cowatch session modes', () => {
+	const look = { name: 'Eve', hue: 0, angle: 0 };
+
+	it('keeps the mode a session is made with, a tree if none, and the room says which', async () => {
+		const { ctx } = database([]);
+		for (const [token, mode] of [['tree-token-1234567890', undefined], ['mesh-token-1234567890', 'mesh'], ['tree2-token-1234567890', 'tree']] as const) {
+			await create(ctx, { token, peerSecret: auth.secret, ...look, ...(mode && { mode }) });
+			expect((await roomQuery(ctx, { token }))?.mode).toBe(mode ?? 'tree');
+			// Only a mesh room stores it: a tree room's row is as origin/main's schema has it.
+			const row = await ctx.db.query('cowatchRooms').withIndex('by_token', (q) => q.eq('token', token)).unique();
+			expect(row?.mode).toBe(mode === 'mesh' ? 'mesh' : undefined);
+		}
+	});
+
+	it('refuses tree writes in a mesh session, and `watching` in a tree session', async () => {
+		const mesh = database([peer('me', undefined, { film: undefined })], 'mesh');
+		await expect(setParent(mesh.ctx, { ...auth, film: FILM })).rejects.toThrow(/not a tree session/);
+		await expect(have(mesh.ctx, { ...auth, film: FILM, have: 1, seed: true })).rejects.toThrow(/not a tree session/);
+		expect(mesh.get('me').film).toBeUndefined();
+		for (const tree of [database([peer('me', undefined, { film: undefined })]), database([peer('me', undefined, { film: undefined })], 'tree')]) {
+			await expect(watching(tree.ctx, { ...auth, film: FILM })).rejects.toThrow(/not a mesh session/);
+			expect(tree.get('me').film).toBeUndefined();
+		}
 	});
 });
 

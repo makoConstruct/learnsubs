@@ -1,169 +1,243 @@
-import { filmType, MAX_FILM, MAX_KIDS, MAX_META, MEDIA_TYPE } from '../../../convex/cowatchRules';
+import { filmType, JOIN_BUFFER } from '../../../convex/cowatchRules';
 import { Pieces } from './pieces';
 import { t } from '../i18n/index.svelte';
-import { CHANNEL, ConnectionError, DEFAULT_ICE, failure, FRAME, HEADER, Link, signalBody, within, type Diagnostic, type Failure, type Signal, type SignalBody } from './transport';
-export type { Signal } from './transport';
+import { lanesFor, Neighbour, nextFrame, Unavailable, type Lane, type NeighbourHost } from './neighbour';
+import { leastUseful, limitCapacity, natClass, neighbourLimit, Overlay, type Nat } from './overlay';
+import { Head } from './head';
+import { choose, CRITICAL, eec, LATER, laterOrder, nearHead, order, SOON, URGENT, urgentRead, weight, windows, type Priority } from './picker';
+import { bitmap, BLOCK, blockKey, details, matches, MAX_PIECES, MAX_TTL, message, META, pexes, PIECE, VIDEO, type Details, type Expected, type Hello, type Msg } from './protocol';
+import { hedge, MAX_MOVES, prior, reroute, started, type Asked, type Holding, type Pending, type Plan, type Why } from './scheduler';
+import { Drr, targets, type Want } from './share';
+import { waitFor } from './wait';
+import { CHANNEL, DIAL_MS, Link, type FrameView } from './transport';
+import { ConnectionError, DEFAULT_ICE, failure, FRAME, HEADER, within, type Diagnostic, type Failure, type Signal, type SignalBody, type Stage } from './webrtc';
+export type { Signal } from './webrtc';
 
-/** The film and the learnsub travel peer to peer, down trees rooted at the original file or a complete cached seed: each peer gets them from one
- * parent and passes them on to at most MAX_KIDS children. Both are cut into 1 MiB pieces, and pieces into BLOCKs; a
- * peer asks its parent for blocks, the parent answers from what it has or asks its own parent first.
+/** The film and the learnsub travel peer to peer, through a mesh: each peer keeps a few neighbours (more if it can
+ * give more), trades pieces with all of them, and passes on what it hears of the others. Both are cut into 1 MiB
+ * pieces, and pieces into BLOCKs; a peer asks for each block the neighbour best placed to send it, of those that have
+ * the piece or are fetching it (a block of a piece on its way is sent on as soon as it has come).
  *
- * A parent and child talk over LANES peer connections, not one: each is its own SCTP association with its own
- * congestion window, and a single one collapses on a lossy or long path (after a loss it can send almost nothing for
- * seconds). The first connection is signalled through Convex; the others through it. A block goes over whichever lane
- * has room, and an urgent block that a lane is slow with is asked for on another too.
+ * Convex signals a peer's first connection only (`join`). Through it the peer learns the mesh by peer exchange (`pex`),
+ * and dials the rest with signals relayed hop by hop through its neighbours. A neighbour's further lanes are signalled
+ * over its first (neighbour.ts).
  *
- * Every peer fetches the whole film as fast as its parent sends it, from where its video is reading on (then wrapping
- * round to the start), keeping as much asked for on each lane as it delivers in a second. A block the video is waiting
- * for is urgent, and one it will need soon is near: a parent sends urgent blocks, for any child, before others.
+ * Every peer fetches the whole film, from where its video is reading on (then wrapping round to the start): what the
+ * video waits for first, then the next seconds, the next minute, and the rest rarest first (picker.ts). It sends, over
+ * all its links, urgent blocks before others.
  *
- * Either endpoint may create the WebRTC offer, independently of which supplies the film. STUN is the default;
- * a deployment can supply authenticated TURN credentials when neither negotiation direction connects. */
+ * Either endpoint may create the WebRTC offer, independently of who dialled. STUN only: pairs that can't connect
+ * directly get the film through other peers. */
 
-export const PIECE = 1 << 20;
-export const BLOCK = 1 << 18; // what a child asks for at once: a quarter piece, so an urgent piece comes over several lanes
-const BLOCKS = PIECE / BLOCK;
-export const LANES = 8; // peer connections between a parent and a child: under random loss, throughput grows with each
-const MAX_LANES = 12; // a parent accepts no more from one child
-const NEAR = 32; // pieces past the one the video reads that are asked for before the rest
+export { PIECE, BLOCK, META, VIDEO, message, matches, details, type Details, type Expected } from './protocol';
 const AHEAD_IN_MEMORY = 96; // without disk to keep pieces on, how far ahead of its video a peer fetches
-const LANE_S = 1; // a lane is kept this many seconds of what it delivers asked for
-const MIN_ASKED = 2, MAX_ASKED = 64; // ... in blocks
-const HEDGE_MS = 600; // an urgent block on a lane that has delivered nothing for this long is asked for on another too
-const FLOWING_MS = 500; // a link that has sent nothing for this long, while sending, doesn't hold back the others' blocks
-const STUCK_MS = 2500; // a lane that delivered nothing for this long while owing blocks hands them to the others
-const STALL_MS = 45_000; // ... and is given up on after this long
-const TICK_MS = 200;
-const DIAL_MS = 30_000;
-const URGENT = 2, SOON = 1, LATER = 0;
+const DEFER_MS = 1000; // a start block another viewer is fetching is left at least this long for it to bring (defers)
+const FLOWING_MS = 500; // a link waiting for room whose queue hasn't fallen for this long doesn't hold back the others' blocks
+const UNHEARD_MS = 5000; // an urgent or critical ask of which nothing has come is asked elsewhere after at least this
+const OUTRANK_MS = 5; // which lane may send is worked out at most this often
+const SPLIT_MS = 250; // ... and the targets its saturated uplink is shared by; a round of them is this long at its upload
+const TICK_MS = 200; // lanes measured, quiet blocks hedged, missing ones asked for
+const BEAT_MS = 250; // have and fetching go out at most this often; the slower timers count these
+const SECOND = 4, PEX = 20, REFRESH = 120; // ... in beats: dials and upload measured; peer exchange; the least useful neighbour dropped
+const HELLO_MS = 3000; // the other end's hello comes this soon after the channel opens
+const NAT_MS = 3000; // candidates gathered this long to tell this peer's NAT
+const LEAVE_MS = 1000; // a complete neighbour let go closes after this: its last word, this peer's entry, gets there first
+const DUPLICATE_MS = 3000; // of two links to one peer, the one let go closes after this: the other end chooses it too meanwhile
+const CAPACITY_S = 10; // upload averaged over this, for capacity
+const SPARE_TICKS = 10; // ... and send queues sampled this many ticks back, for spare
+const WANT_MS = 5000; // upload under 90% of capacity this long, while others lack pieces this peer has: it wants neighbours
+const MAX_BACK = 64; // peers remembered with the neighbour their relayed signals came through
+const REST_MS = 10_000; // a peer that was full, or was dropped to make room, isn't dialled through the mesh again for this long
+// Failures that mean a pair can't connect. Not `answer`: a relayed offer that got none may only have been lost on the way.
+const UNREACHABLE: readonly Stage[] = ['ice', 'channel'];
+const ENTRY_STALE_MS = 60_000; // a peer's entry not heard of for this long is forgotten: it left, or nobody reaches it
+const SOURCE_MS = 2000, SOURCE_MAX_MS = 10_000; // the source dialled back through Convex after this, doubling up to the max
 
-/** Resource 0 is the meta JSON (the learnsub and the film's details), resource 1 the video file. */
-export const META = 0, VIDEO = 1;
-export type Welcome = { t: 'welcome'; sizes: [number, number]; video: { type: string; name: string } };
-type Msg = { t: 'attach' } | { t: 'full' } | Welcome | { t: 'req'; r: number; i: number; b: number; p: number } |
-	{ t: 'drop'; r: number; i: number; b: number } | { t: 'lane'; lane: string; s: SignalBody };
 type Bytes = Uint8Array<ArrayBuffer>;
-
-/** A peer's message, checked: a welcome's sizes are capped (MAX_META, MAX_FILM) and its type is a media type. */
-export function message(value: unknown): Msg {
-	if (value && typeof value === 'object' && 't' in value) {
-		if (value.t === 'attach' || value.t === 'full') return { t: value.t };
-		if ((value.t === 'req' || value.t === 'drop') && 'r' in value && 'i' in value && 'b' in value && (value.r === META || value.r === VIDEO) &&
-			Number.isInteger(value.i) && Number(value.i) >= 0 && Number.isInteger(value.b) && Number(value.b) >= 0 && Number(value.b) < BLOCKS) {
-			const base = { r: value.r, i: Number(value.i), b: Number(value.b) };
-			if (value.t === 'drop') return { t: 'drop', ...base };
-			if ('p' in value && (value.p === URGENT || value.p === SOON || value.p === LATER)) return { t: 'req', ...base, p: value.p };
-		}
-		if (value.t === 'lane' && 'lane' in value && typeof value.lane === 'string' && value.lane.length <= 128 && 's' in value)
-			return { t: 'lane', lane: value.lane, s: signalBody(value.s) };
-		if (value.t === 'welcome' && 'sizes' in value && Array.isArray(value.sizes) && value.sizes.length === 2 &&
-			value.sizes.every((s: unknown) => Number.isSafeInteger(s) && Number(s) > 0) && value.sizes[META] <= MAX_META && value.sizes[VIDEO] <= MAX_FILM &&
-			'video' in value && value.video && typeof value.video === 'object' &&
-			'type' in value.video && typeof value.video.type === 'string' && MEDIA_TYPE.test(value.video.type) &&
-			'name' in value.video && typeof value.video.name === 'string' && value.video.name.length <= 300)
-			return { t: 'welcome', sizes: [value.sizes[0], value.sizes[1]], video: { type: value.video.type, name: value.video.name } };
-	}
-	throw failure('welcome', t('cowatch.failure.invalidApp'));
-}
-
-/** A film's details as the room has them (convex/cowatch.ts putOn), which a peer's welcome must match. */
-export type Expected = { size: number; type: string };
-export const matches = (w: Welcome, e: Expected | null) => !e || (w.sizes[VIDEO] === e.size && w.video.type === filmType(e.type));
-
-/** Seconds until `missing` bytes, arriving at `rate` bytes/s in the order they're played, keep ahead of `play` seconds
- * of playback; Infinity if more than `ahead` bytes would have to be held first, null if the rate is unknown. */
-export function waitFor(missing: number, rate: number, play: number, ahead: number): number | null {
-	if (!missing) return 0;
-	if (!rate) return null;
-	const wait = missing / rate - play;
-	if (wait <= 0) return 0;
-	// What it can't fetch during playback, it must have ahead of it before it starts.
-	return wait * rate > ahead ? Infinity : wait;
-}
+type Via = 'convex' | 'mesh';
+type Group = { done: boolean };
 
 const rid = () => Math.random().toString(36).slice(2, 10);
-
-/** A lane to the parent, as the child sees it. `owed`: blocks asked for on it and not yet arrived. */
-type Lane = { link: Link; owed: Set<string>; last: number; since: number; got: number; rate: number; mark: { at: number; got: number }; stuck: boolean };
-type Asked = { lane: Lane; at: number; p: number };
-/** A piece on its way: which of its frames have come, and where each of its blocks was asked for. */
-type Pending = {
-	r: number; i: number; buf: Bytes; frames: Uint8Array; left: number; missing: number[]; asked: Asked[][];
-	urgent: boolean; waiting: (() => void)[][]; promise: Promise<Bytes>; resolve: (b: Bytes) => void; reject: (e: Error) => void
+/** A peer's place, for piece `i`, in who fetches a piece two viewers both fetch (defers): a hash of both, so it differs
+ * from piece to piece. */
+export const rank = (id: string, i: number) => {
+	let x = Math.imul(i + 1, 0x9e3779b1);
+	for (let k = 0; k < id.length; k++) x = Math.imul(x ^ id.charCodeAt(k), 16777619);
+	return (x ^ (x >>> 15)) >>> 0;
 };
-const blockKey = (r: number, i: number, b: number) => `${r}:${i}:${b}`;
+const same = (a: Details, b: Details) => JSON.stringify([a.sizes, a.video.type, a.video.name]) === JSON.stringify([b.sizes, b.video.type, b.video.name]);
 
 export class Swarm {
-	parent: Link | null = null;
-	readonly kids = new Set<Link>();
-	welcome: Welcome | null;
-	/** Peer connections to open to a parent. */
-	width = LANES;
+	/** The film's details: the source's, the piece cache's, or the first neighbour's. */
+	welcome: Details | null;
+	nat: Nat = 'unknown';
+	/** Test hooks: this peer's NAT class, and its neighbour limit. */
+	forceNat?: Nat;
+	forceLimit?: number;
 	onchange: () => void = () => {};
-	onparentlost: (problem?: Failure) => void = () => {};
+	/** The last neighbour closed. */
+	onisolated: () => void = () => {};
 	ondiagnostic: (d: Diagnostic) => void = () => {};
 	readonly diagnostics = new Map<string, Diagnostic>();
 	lastFailure: Failure | null = null;
 	/** A piece of the film arrived. */
 	onpiece: () => void = () => {};
-	/** Bytes of frames received from the parent and sent to children, over every lane. */
+	/** Bytes of frames received, over every lane. */
 	downloaded = 0;
-	uploaded = 0;
 	/** Of the bytes received, those that came twice: a block asked for on a second lane arriving on both. */
 	duplicated = 0;
+	/** ... by the reason of the block's later ask (scheduler.ts Why), or `late`: on a lane its ask had been dropped from;
+	 * `:start` while buffering to start. */
+	readonly dupBy: Record<string, number> = {};
+	/** Relayed signals this peer sent or passed on. */
+	relayed = 0;
+	/** Further lanes closed as stuck, and neighbours given up on as silent. */
+	readonly stalls = { lanes: 0, neighbours: 0 };
+	/** Neighbours lost to a failure in transfer, with their lanes' state then (the latest 20; a diagnostic). */
+	readonly lost: Record<string, unknown>[] = [];
+	/** Urgent or critical blocks asked again of a holder that has them, instead of waiting on another's own fetch:
+	 * moved (nothing of them had come), or hedged once (some had). */
+	readonly waits = { moves: 0, hedges: 0, quiet: 0 };
+	/** Bytes of the film received while buffering to start, by the neighbour that sent them. */
+	readonly startFrom: Record<string, number> = {};
+	readonly ready: Promise<void>;
+	private peers = new Map<string, Neighbour>();
+	private overlay: Overlay;
+	private host: NeighbourHost;
 	private links = new Map<string, Link>();
-	private reversed = new Set<string>(); // Download attempts asking the supplier to create the offer.
+	private inboxes = new WeakMap<Link, unknown[]>(); // what a first link has said and nobody has read yet
+	private reversed = new Set<string>(); // Dials asking the other end to create the offer.
 	private retired = new Set<string>(); // Ignore late descriptions/candidates from cancelled attempts.
 	private preferred = new Map<string, boolean>(); // The negotiation direction that actually worked for this pair.
 	private earlyIce = new Map<string, { from: string; candidates: (RTCIceCandidateInit | null)[]; timer: ReturnType<typeof setTimeout> }>();
+	private back = new Map<string, string>(); // the neighbour each peer's relayed signals last came through
+	private dialling = new Map<string, number>(); // dials under way, through Convex or the mesh, to each peer
+	private rests = new Map<string, number>(); // until when each peer isn't dialled through the mesh
+	private leaving = new Set<string>(); // complete neighbours being let go (leaveSeeds)
+	private incoming = new Map<string, Promise<Neighbour>>(); // handshakes with peers that dialled this one
+	private accepting = 0; // ... that count towards the neighbour limit
+	private greeting = new Set<() => void>(); // hellos waiting for the film's details
+	private learning: Promise<void> | undefined;
 	private store: Pieces;
 	private loaded = false; // the pieces already on disk are known
 	private described = false;
-	readonly ready: Promise<void>;
-	private lanes: Lane[] = []; // to the parent; the first is the parent link's own
-	private opening = new Map<string, Link>(); // lanes to the parent being connected
-	private reopened = 0; // lanes opened again to this parent after one closed: it stops, in case the path refuses them
-	private kidLanes = new Map<Link, Map<string, Link>>(); // each child's lanes besides its first
 	private pending = new Map<string, Pending>();
-	private urgent = new Set<string>(); // pieces this peer's video, or a child's, waits for
+	private done: [number, number][] = []; // pieces completed here, in order
+	private lately = new Map<string, Asked[][]>(); // the asks of pieces completed lately, for dupBy
+	private blocks: [number, number, number][] = []; // blocks completed here since the last beat, of pieces not yet whole
+	private announced = 0; // ... of which every neighbour has been told
+	private told = ''; // the fetching list last sent
 	private at = 0; // the piece of the film this peer's video last read
-	private tick: ReturnType<typeof setInterval> | undefined;
-	private nudges: (() => void)[] = [];
+	private head = new Head(); // the video's playhead, in seconds and in the film's bytes (anchored to its reads)
+	private starved = false; // the video waits for data while it should play
+	private buffering = true; // ... and whether it is buffering to start (joining), not yet playing
+	private seconds = 0; // the film's duration
+	private tie = new Uint32Array(0); // this peer's order among pieces equally rare
+	private lateOrder: { key: string; at: number; pieces: number[] } | null = null; // the later pieces in order (laterOrder) ...
+	private lateChanged = false; // ... and whether what the neighbours have has changed since
+	private people: { id: string; lag: number }[] = [];
+	private sourceId: string | null = null; // the room's source of this film, when the roster shows it online
+	private redial = { at: 0, wait: SOURCE_MS, busy: false }; // dialling it back through Convex
+	private seeding = false; // it holds the whole film: the source, or a viewer that has completed it
+	private gives = new Map<string, Set<string>>(); // the neighbours it has sent blocks of each piece to
+	private capacity = 0;
+	/** What it can forward (design note §1): its upload over the last 2 s while saturated (`seen`, the latest such); while
+	 * not, that, or what it sends if more, which is then only a lower bound (`min`). */
+	private forward = { c: 0, min: true, seen: 0 };
+	private spare = false;
+	private saturated = false;
+	private saturatedMs = 0; // how long, in all, its upload has been near its best rate
+	private want = false;
+	private samples: { at: number; up: number }[] = [];
+	private idle: boolean[] = [];
+	private full: boolean[] = []; // ... and whether its uplink was full (uplinkFull)
+	private low = 0; // since when upload has been under 90% of capacity
+	private given = new Map<string, number>(); // bytes each neighbour sent since the last refresh
+	private out = new Map<Link, number>(); // bytes each lane had sent at the last refresh
+	private gone = 0; // bytes sent on links since closed
+	// outranked, as last worked out, and the neighbours with frames to send at each start tier (fair)
+	private rank = { at: -Infinity, top: -1, urgent: [] as Link[], wants: new Map<number, Set<string>>() };
+	private tiers = new Map<number, { drr: Drr; key: string; at: number; quanta: Map<string, number>; held: boolean }>(); // by tier
+	private startBytes = 0; // bytes of frames it needed received while buffering to start ...
+	private rxSamples: { at: number; bytes: number }[] = []; // ... at each second, the last 2 s
+	/** The split of its saturated uplink (fair), for the bench: its upload then, B/s; each neighbour's target at each
+	 * start tier, and what they were worked out from (`inputs`, the latest); and the bytes of start-tier frames sent to
+	 * each. `off` (the default): no split, everyone gets what it asks. It ships off: on the bench it gave no start gain
+	 * (its capacities are demand-limited lower bounds, so it stays near even), and playing viewers, who report no rx,
+	 * have no floor under it. The bench turns it on (--split). */
+	/** Off: on the bench (S6 pre-ship), a slowly draining lane on a thin, lossy uplink kept every other link's lower
+	 * tiers held while it drained, and uneven started 4 s later (49.0 s against 44.7 without it, 44.6 at db5c85c). */
+	stallByDrain = false;
+	readonly split = { off: true, saturated: false, U: 0, targets: {} as Record<number, Record<string, number>>, sent: {} as Record<string, number>, inputs: [] as Want[] };
+	private beats = 0;
+	private timers: ReturnType<typeof setInterval>[] = [];
 	private closed = false;
 
-	/** One swarm per film put on. `source`: the file, on the peer that put it on. */
+	/** One swarm per film put on. `me`: this peer's roster id. `source`: the file, on the peer that put it on. */
 	constructor(
 		readonly film: string,
+		readonly me: string,
 		private signal: (to: string, s: Signal) => Promise<unknown>,
-		private source: { meta: Uint8Array<ArrayBuffer>; file: File } | null,
+		private source: { meta: Bytes; file: File } | null,
 		private ice: () => Promise<RTCConfiguration> = async () => DEFAULT_ICE,
 		/** On a peer without the file: what the room says the film is. */
 		private expected: Expected | null = null
 	) {
+		this.overlay = new Overlay(me);
 		this.store = new Pieces(source ? null : film);
 		this.store.onchange = () => { if (!this.closed) this.onpiece(); };
-		this.welcome = source && {
-			t: 'welcome',
-			sizes: [source.meta.length, source.file.size],
-			video: { type: filmType(source.file.type), name: source.file.name.slice(0, 300) }
+		this.seeding = !!source;
+		this.welcome = source && { sizes: [source.meta.length, source.file.size], video: { type: filmType(source.file.type), name: source.file.name.slice(0, 300) } };
+		this.host = {
+			connect: (remote, id, role, publish) => this.connect(remote, id, role, 'convex', publish),
+			frame: (n, lane, b) => this.frame(n, lane, b),
+			message: (n, m) => this.message(n, m),
+			view: (r, i, b, urgent, to) => this.view(r, i, b, urgent, to),
+			ready: (r, i, b, f) => this.frameReady(r, i, b, f),
+			rarity: (r, i) => { let k = 0; for (const n of this.peers.values()) if (n.has(r, i)) k++; return k; },
+			given: (r, i, to) => {
+				const got = this.seeding ? this.gives.get(`${r}:${i}`) : undefined;
+				return got ? got.size - (got.has(to) ? 1 : 0) : 0;
+			},
+			none: (_n, lane, r, i, b) => {
+				const p = this.pending.get(`${r}:${i}`);
+				if (!p) return;
+				p.asked[b] = p.asked[b].filter((a) => a.lane !== lane);
+				this.pump();
+			},
+			changed: (pieces) => { this.lateChanged = true; this.recheck(pieces); },
+			gave: (r, i, to) => {
+				const key = `${r}:${i}`, got = this.gives.get(key);
+				if (got) got.add(to); else this.gives.set(key, new Set([to]));
+			},
+			outranked: (link, p) => this.outranked(link, p),
+			fair: (link, p) => this.fair(link, p),
+			nudge: () => {
+				this.rank.at = -Infinity; // what may send has changed: worked out afresh
+				for (const n of this.peers.values()) n.nudge();
+			},
+			onclose: (n) => this.left(n),
+			stalled: (what) => { this.stalls[what === 'lane' ? 'lanes' : 'neighbours']++; },
+			lost: (by, state) => {
+				this.lost.push({ by, at: Math.round(performance.now()), ...state });
+				if (this.lost.length > 20) this.lost.shift();
+			}
 		};
 		this.ready = this.restore();
+		void this.gather();
+		this.timers.push(setInterval(() => this.check(), TICK_MS), setInterval(() => this.beat(), BEAT_MS));
 	}
 
 	private async restore(): Promise<void> {
 		await this.store.ready;
 		if (this.closed) return;
 		if (!this.source) {
-			const info = await this.store.info();
-			if (info) {
-				try {
-					const welcome = message(info);
-					if (welcome.t === 'welcome' && matches(welcome, this.expected)) {
-						this.welcome = welcome;
-						await this.store.validate(welcome.sizes, PIECE);
-						this.described = true;
-					}
-				} catch { /* A malformed old descriptor is not an available seed; obtain a fresh welcome. */ }
+			// A missing or malformed descriptor is not an available seed: the first hello brings fresh details.
+			const d = details(await this.store.info());
+			if (d && matches(d, this.expected)) {
+				await this.store.validate(d.sizes, PIECE);
+				this.welcome = d;
+				this.described = true;
 			}
 		}
 		if (this.closed) return;
@@ -172,8 +246,38 @@ export class Swarm {
 		this.onpiece();
 	}
 
+	/** This peer's NAT class, from its own candidates on a connection made only for that. */
+	private async gather(): Promise<void> {
+		let pc: RTCPeerConnection | undefined, timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			const config = await this.ice();
+			if (this.closed) return;
+			const found: string[] = [], c = pc = new RTCPeerConnection(config);
+			const done = new Promise<void>((res) => {
+				c.onicecandidate = (e) => { if (e.candidate) found.push(e.candidate.candidate); else res(); };
+				timer = setTimeout(res, NAT_MS);
+			});
+			c.createDataChannel('nat');
+			await c.setLocalDescription(await c.createOffer());
+			await done;
+			this.nat = natClass(found);
+		} catch { /* it stays unknown */ } finally {
+			clearTimeout(timer);
+			pc?.close();
+		}
+	}
+	private natNow(): Nat { return (this.nat = this.forceNat ?? this.nat); }
+	private limit(): number { return this.forceLimit ?? neighbourLimit(limitCapacity(this.capacity, this.saturatedMs), this.natNow()); }
+
 	get readyState(): boolean { return this.loaded; }
 	get persistent(): boolean { return this.store.persistent; }
+	get neighbours(): ReadonlyMap<string, Neighbour> { return this.peers; }
+	/** Bytes of frames sent, over every lane. */
+	get uploaded(): number {
+		let sent = this.gone;
+		for (const l of this.links.values()) sent += l.bytesOut;
+		return sent;
+	}
 	complete(): boolean {
 		if (this.source) return true;
 		if (!this.loaded || !this.described || !this.store.persistent || !this.welcome) return false;
@@ -181,8 +285,46 @@ export class Swarm {
 		return true;
 	}
 
-	/** `publish`: how its signals reach the other end; Convex unless the link is a further lane of one already open. */
-	private async connect(remote: string, id: string, role: Diagnostic['role'], publish?: (s: SignalBody) => Promise<unknown>): Promise<Link> {
+	/** This peer's share of the film, and every peer's it has heard of. */
+	shares(): Map<string, number> {
+		const out = new Map([[this.me, this.progress()]]);
+		for (const p of this.overlay.known()) if (p.id !== this.me) out.set(p.id, p.share);
+		return out;
+	}
+	/** Who is in the room on this film: the peers it may dial through the mesh; `source`, the film's source, if online. */
+	roster(peers: { id: string; lag: number }[], source: string | null = null): void {
+		this.people = peers.map(({ id, lag }) => ({ id, lag }));
+		this.overlay.keep(new Set(peers.map((p) => p.id)), new Set(this.peers.keys())); // who left is routed through by nobody
+		this.sourceId = source !== null && source !== this.me && peers.some((p) => p.id === source) ? source : null;
+	}
+	/** The film's duration in seconds: with its size, the bitrate the windows ahead of the video are measured in. */
+	duration(seconds: number): void { this.seconds = seconds; }
+	/** Where the video is, in seconds, whether it is buffering to start (joining; not merely paused), and whether it is
+	 * starved (waits for data while it should play): the windows are measured from it (anchored to the video's reads,
+	 * head.ts), and only reads near it, or a starved video's, are urgent. While it buffers to start, the critical window
+	 * covers the start buffer. */
+	playhead(seconds: number, buffering: boolean, starved = false): void {
+		const before = this.from(), was = this.buffering, hungry = this.starved;
+		this.head.move(seconds);
+		this.buffering = buffering;
+		this.starved = starved;
+		if (this.from() === before && buffering === was && starved === hungry) return;
+		// Pieces on their way that are now within the critical window become urgent; those it left stay as they were.
+		// While it buffers to start, not the start window ahead of the head (asked for whole, as critical: read), only
+		// what is behind it. Starved, the piece it reads.
+		const head = this.headPiece(), video = [...this.pending.values()].filter((p) => p.r === VIDEO);
+		const critical = this.windows().critical, n = this.count(VIDEO), near = new Set(nearHead(video.map((p) => p.i), head, critical));
+		for (const p of video) if ((near.has(p.i) && !(buffering && head !== null && (p.i - head + n) % n < critical)) || (starved && p.i === this.at)) this.upgrade(p);
+		this.pump();
+	}
+	/** The video byte the playhead is at (anchored), and its piece: null until the playhead and duration are known. */
+	private headByte(): number | null { return this.welcome ? this.head.byte(this.seconds, this.welcome.sizes[VIDEO]) : null; }
+	private headPiece(): number | null { const b = this.headByte(); return b === null ? null : Math.floor(b / PIECE); }
+	/** The piece the windows start at: the playhead's, once it and the bitrate are known, else the last read. */
+	private from(): number { return this.headPiece() ?? this.at; }
+
+	/** `lane`: how a further lane's signals reach the other end, over the neighbour's first; otherwise `via`. */
+	private async connect(remote: string, id: string, role: Diagnostic['role'], via: Via, lane?: (s: SignalBody) => Promise<unknown>): Promise<Link> {
 		let config: RTCConfiguration;
 		try { config = await within(this.ice(), 10_000, () => failure('setup', t('cowatch.failure.iceConfigTimeout'))); }
 		catch (e) { throw e instanceof ConnectionError ? e : failure('setup', t('cowatch.failure.iceConfigFail'), e); }
@@ -190,20 +332,28 @@ export class Swarm {
 		let pc: RTCPeerConnection;
 		try { pc = new RTCPeerConnection(config); } catch (e) { throw failure('setup', t('cowatch.failure.webrtcStart'), e); }
 		let reported = false;
-		const link = new Link(remote, id, pc, role, publish ?? ((s) => this.signal(remote, { ...s, film: this.film, link: id } as Signal)), publish ? () => {} : (d) => {
+		const link = new Link(remote, id, pc, role, lane ?? ((s) => this.send(remote, via, { ...s, film: this.film, link: id } as Signal)), lane ? () => {} : (d) => {
 			this.diagnostics.set(d.link, d);
 			while (this.diagnostics.size > 12) this.diagnostics.delete(this.diagnostics.keys().next().value!);
 			this.ondiagnostic(d);
 			if (d.failure?.stage === 'transfer' && !reported) {
 				reported = true;
-				void this.signal(remote, { k: 'error', film: this.film, link: id, stage: 'transfer' }).catch(() => {});
+				void this.send(remote, via, { k: 'error', film: this.film, link: id, stage: 'transfer' }).catch(() => {});
 			}
 		});
 		this.links.set(id, link);
+		if (!lane) {
+			// Its channel can open, and the other end's hello arrive, before this end is done signalling.
+			const inbox: unknown[] = [];
+			this.inboxes.set(link, inbox);
+			link.onjson = (v) => inbox.push(v);
+		}
 		link.onclose = () => {
 			this.links.delete(id);
 			this.reversed.delete(id);
 			this.retire(id);
+			this.gone += link.bytesOut;
+			if (lane) setTimeout(() => this.pump()); // what it owed is asked for elsewhere
 		};
 		return link;
 	}
@@ -216,169 +366,221 @@ export class Swarm {
 		this.earlyIce.delete(id);
 	}
 
-	/** Connect to the first of these peers that answers and has room for a child. */
-	async attach(candidates: string[]): Promise<Link | null> {
+	private send(remote: string, via: Via, s: Signal): Promise<unknown> {
+		return via === 'mesh' ? this.relay(remote, s) : this.signal(remote, s);
+	}
+	/** A signal for a peer that may not be a neighbour, to the neighbour on the way to it; never back to `sender`. */
+	private async relay(to: string, s: Signal, from = this.me, ttl = MAX_TTL, sender?: string): Promise<void> {
+		const n = this.peers.get(this.hop(to, sender) ?? '');
+		if (!n) throw failure('signalling', t('cowatch.failure.noPeer'));
+		n.send({ t: 'relay', to, from, ttl, s });
+		this.relayed++;
+	}
+	/** The neighbour on the shortest known path to a peer, or else the one its last relayed signal came through. */
+	private hop(to: string, sender?: string): string | null {
+		const ids = new Set(this.peers.keys()), back = this.back.get(to);
+		return this.overlay.route(to, ids, sender) ?? (back && back !== sender && ids.has(back) ? back : null);
+	}
+
+	/** The lanes this peer allows each neighbour, as their number changed: those that dialled it are told, those it
+	 * dialled open or close lanes to match. */
+	private relane() {
+		const k = lanesFor(this.peers.size);
+		for (const n of this.peers.values()) n.allow(k);
+	}
+
+	/** Bootstrap: connect, through Convex, to the first of these peers that answers and has room. */
+	async join(candidates: string[]): Promise<boolean> {
 		await this.ready;
 		this.lastFailure = null;
 		for (let at = 0; at < candidates.length && !this.closed; at += 3) {
-			const group = { done: false, links: new Set<Link>() };
-			const tries = candidates.slice(at, at + 3).map(async (c) => {
-				const reverse = this.preferred.get(c) ?? false;
-				try { const link = await this.dial(c, reverse, group); this.preferred.set(c, reverse); return link; }
-				catch (e) {
-					if (group.done || this.closed || (e instanceof ConnectionError && e.failure.stage === 'welcome')) throw e;
-					const link = await this.dial(c, !reverse, group);
-					this.preferred.set(c, !reverse);
-					return link;
-				}
-			});
+			const group: Group = { done: false };
 			try {
-				const link = await Promise.any(tries);
+				// The others still connecting go on: in a mesh they are neighbours too, and they may be the only way
+				// to peers that have pieces. They just aren't tried the other way round.
+				await Promise.any(candidates.slice(at, at + 3).map((c) => this.dial(c, 'convex', group)));
 				group.done = true;
-				for (const pending of group.links) if (pending !== link) pending.close();
-				for (const t of tries) t.then((l) => l !== link && l.close(), () => {});
-				if (this.closed) return link.close(), null;
-				this.adopt(link);
-				return link;
+				return !this.closed;
 			} catch (e) {
 				group.done = true;
 				const errors: unknown[] = e instanceof AggregateError ? e.errors : [e];
 				this.lastFailure = errors.find((e): e is ConnectionError => e instanceof ConnectionError)?.failure ?? failure('setup', t('cowatch.failure.noPeer')).failure;
 			}
 		}
-		return null;
+		return false;
 	}
 
-	private async dial(remote: string, reverse: boolean, group: { done: boolean; links: Set<Link> }): Promise<Link> {
-		const link = await this.connect(remote, rid(), reverse ? 'answerer' : 'offerer'), pc = link.pc;
-		link.transfer = 'download';
+	/** A neighbour: the direction of offer that worked before with this peer, else either. */
+	private async dial(remote: string, via: Via, group?: Group): Promise<Neighbour> {
+		const known = this.peers.get(remote);
+		if (known) return known;
+		const reverse = this.preferred.get(remote) ?? false;
+		this.dialling.set(remote, (this.dialling.get(remote) ?? 0) + 1);
 		try {
-			if (group.done) throw failure('setup', t('cowatch.failure.anotherSelected'));
-			group.links.add(link);
+			try { const n = await this.attempt(remote, via, reverse, group); this.preferred.set(remote, reverse); return n; }
+			catch (e) {
+				if (group?.done || this.closed || (e instanceof ConnectionError && e.failure.stage === 'welcome')) throw e;
+				const n = await this.attempt(remote, via, !reverse, group);
+				this.preferred.set(remote, !reverse);
+				return n;
+			}
+		} catch (e) {
+			// It may have dialled this peer at the same moment: the link the two keep is the other one.
+			const other = this.peers.get(remote) ?? await this.incoming.get(remote)?.catch(() => undefined);
+			if (other && !this.closed) return other;
+			throw e;
+		} finally {
+			const k = this.dialling.get(remote)! - 1;
+			if (k) this.dialling.set(remote, k);
+			else this.dialling.delete(remote);
+		}
+	}
+
+	private async attempt(remote: string, via: Via, reverse: boolean, group?: Group): Promise<Neighbour> {
+		const link = await this.connect(remote, rid(), reverse ? 'answerer' : 'offerer', via), pc = link.pc;
+		try {
+			if (group?.done) throw failure('setup', t('cowatch.failure.anotherSelected'));
 			if (reverse) {
 				this.reversed.add(link.id);
 				pc.ondatachannel = (e) => link.channel(e.channel);
 				link.setStage('signalling');
-				await within(this.signal(remote, { k: 'reverse', film: this.film, link: link.id }), 10_000,
+				await within(this.send(remote, via, { k: 'reverse', film: this.film, link: link.id }), 10_000,
 					() => failure('signalling', t('cowatch.failure.reverseTimeout')));
 			} else {
 				link.channel(pc.createDataChannel(CHANNEL, { ordered: true }));
 				await link.describe('offer');
 			}
-			await link.ready(DIAL_MS);
-			link.setStage('welcome');
-			const reply = await link.wait<Msg>(8000, 'welcome', t('cowatch.failure.noWelcome'), (res) => {
-				link.onjson = (m) => res(message(m));
-				link.send({ t: 'attach' });
-				return () => { link.onjson = () => {}; };
-			});
-			if (reply.t !== 'welcome') throw failure('welcome', t('cowatch.failure.noRoom'));
-			if (!matches(reply, this.expected)) throw failure('welcome', t('cowatch.failure.filmMismatch'));
-			if (this.welcome && JSON.stringify(this.welcome) !== JSON.stringify(reply)) throw failure('welcome', t('cowatch.failure.descriptorMismatch'));
-			this.welcome = reply;
-			await this.store.validate(reply.sizes, PIECE);
-			await this.store.describe(reply);
-			this.described = this.store.persistent;
-			if (link.closed) throw failure('welcome', t('cowatch.failure.leftEarly'));
-			return link;
+			return await this.handshake(link, true, via);
 		} catch (e) {
 			const error = e instanceof ConnectionError ? e : failure(link.stage, t('cowatch.failure.attemptFailed'), e);
 			link.fail(error);
-			void this.signal(remote, { k: 'cancel', film: this.film, link: link.id }).catch(() => {});
+			void this.send(remote, via, { k: 'cancel', film: this.film, link: link.id }).catch(() => {});
 			throw error;
-		} finally {
-			group.links.delete(link);
 		}
 	}
 
-	private adopt(link: Link) {
-		this.parent = link;
-		this.reopened = 0;
-		link.onjson = (m) => this.fromParent(message(m));
-		link.setStage('transfer');
-		this.addLane(link);
-		const cleanup = link.onclose;
-		link.onclose = () => {
-			cleanup();
-			if (this.parent !== link) return;
-			this.parent = null;
-			for (const l of [...this.opening.values(), ...this.lanes.map((l) => l.link)]) l.close();
-			this.lanes = [];
-			for (const p of this.pending.values()) p.asked = p.asked.map(() => []);
-			clearInterval(this.tick);
-			this.tick = undefined;
-			this.onchange();
-			if (!this.closed) this.onparentlost(link.problem);
+	/** Both ends say hello once the channel opens: who they are, the film, and what they have. One without the film's
+	 * details yet says it once the other's hello has brought them. The end that was dialled, at its limit, says it is
+	 * full instead. */
+	private async handshake(link: Link, dialled: boolean, via: Via): Promise<Neighbour> {
+		await link.ready(DIAL_MS[via]);
+		await this.ready;
+		link.setStage('welcome');
+		// At its limit it still takes a bootstrap: a joiner turned away would wait out its backoff. A neighbour goes instead.
+		if (!dialled && via === 'mesh' && (this.peers.size + this.accepting >= this.limit() || this.overlay.failed(this.me, link.remote) || this.resting(link.remote))) {
+			try { link.send({ t: 'full' }); } catch { /* it learns from the close */ }
+			await new Promise((res) => setTimeout(res, 500)); // before the close overtakes it
+			throw failure('welcome', t('cowatch.failure.noRoom'));
+		}
+		if (!dialled) this.accepting++;
+		const inbox = this.inboxes.get(link)!;
+		let sent = false, mark = 0, lanes = 0; // pieces completed when the hello went, and the lanes it allowed
+		const greet = () => {
+			if (sent || link.closed) return;
+			sent = true;
+			mark = this.done.length;
+			this.greeting.delete(greet);
+			const h = this.hello(link.remote);
+			lanes = h.lanes;
+			try { link.send(h); } catch (e) { link.fail(e instanceof ConnectionError ? e : failure('welcome', t('cowatch.failure.sendMessageFail'), e)); }
 		};
-		this.tick = setInterval(() => this.check(), TICK_MS);
-		for (let k = 1; k < this.width; k++) void this.openLane(link).catch(() => {});
+		try {
+			const m = await link.wait<Msg>(HELLO_MS, 'welcome', t('cowatch.failure.noWelcome'), (res) => {
+				const take = () => res(message(inbox.shift()));
+				if (inbox.length) take();
+				else link.onjson = (v) => { link.onjson = (v) => inbox.push(v); inbox.push(v); take(); };
+				if (this.welcome) greet(); else this.greeting.add(greet);
+				return () => {};
+			});
+			if (m.t === 'full') throw failure('welcome', t('cowatch.failure.noRoom'));
+			if (m.t !== 'hello' || m.id !== link.remote || m.film !== this.film) throw failure('welcome', t('cowatch.failure.invalidApp'));
+			if (!matches(m, this.expected)) throw failure('welcome', t('cowatch.failure.filmMismatch'));
+			if (!this.welcome) await this.learn(m);
+			if (!same(this.welcome!, m)) throw failure('welcome', t('cowatch.failure.descriptorMismatch'));
+			if (link.closed) throw failure('welcome', t('cowatch.failure.leftEarly'));
+			greet();
+			const n = this.adopt(link, m, dialled, lanes);
+			if (n.link !== link) return n;
+			if (!dialled && via === 'convex') this.makeRoom();
+			const since = this.done.slice(mark).slice(-MAX_PIECES);
+			if (since.length) n.send({ t: 'have', pieces: since }); // completed after the hello: a have went to the others
+			for (const v of inbox.splice(0)) {
+				try { link.onjson(v); } catch (e) { link.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.invalidMessage'), e)); }
+			}
+			return n;
+		} finally {
+			this.greeting.delete(greet);
+			if (!dialled) this.accepting--;
+		}
+	}
+
+	/** The film's details from a first hello: kept with the pieces, and told to the peers waiting for them. */
+	private learn(d: Details): Promise<void> {
+		return this.learning ??= (async () => {
+			await this.store.validate(d.sizes, PIECE);
+			await this.store.describe(d);
+			this.described = this.store.persistent;
+			this.welcome = d;
+			for (const greet of [...this.greeting]) greet();
+		})().catch((e: unknown) => {
+			this.learning = undefined; // the next hello tries again
+			throw e;
+		});
+	}
+
+	/** This peer's hello to `remote`: the lanes it allows a neighbour count `remote` among its neighbours. */
+	private hello(remote: string): Hello {
+		const { sizes, video } = this.welcome!, have = (r: number) => bitmap(this.count(r), (i) => this.holds(r, i));
+		return { t: 'hello', id: this.me, film: this.film, sizes, video, nat: this.natNow(), ...this.forwarding(), spare: this.spare, source: !!this.source,
+			lanes: lanesFor(this.peers.size + (this.peers.has(remote) ? 0 : 1)), have: [have(META), have(VIDEO)] };
+	}
+	private holds(r: number, i: number): boolean { return !!this.source || this.store.has(`${r}:${i}`); }
+
+	/** A link whose hello checked out becomes a neighbour. Of two links to one peer, both ends keep the one the smaller
+	 * id dialled; of two the same end dialled, the one with the smaller link id. `told`: the lanes this peer's hello to it
+	 * allowed. */
+	private adopt(link: Link, hello: Hello, dialled: boolean, told?: number): Neighbour {
+		const old = this.peers.get(link.remote), first = this.me < link.remote ? this.me : link.remote;
+		const rank = (mine: boolean, id: string) => `${(mine ? this.me : link.remote) === first ? 0 : 1}${id}`;
+		if (old && rank(old.dialled, old.link.id) < rank(dialled, link.id)) {
+			setTimeout(() => link.close(), DUPLICATE_MS);
+			return old;
+		}
+		// Every lane both ends allow opens at once: up to 8 neighbours, 8 lanes each, as the tree gave its children.
+		const own = lanesFor(this.peers.size + (old ? 0 : 1));
+		const n = new Neighbour(link.remote, link, hello, dialled, this.host, own, told ?? own);
+		this.peers.set(n.id, n);
+		this.relane();
+		this.lateChanged = true;
+		if (old) setTimeout(() => old.close(), DUPLICATE_MS);
+		this.publishSelf();
+		this.recheck();
+		for (const m of pexes(this.overlay.digest(true))) n.send(m);
+		if (this.pending.size) n.send({ t: 'fetching', pieces: this.fetching() });
 		this.onchange();
 		this.pump();
 		this.onpiece(); // it may have the film already
+		return n;
 	}
 
-	private addLane(link: Link) {
-		const lane: Lane = { link, owed: new Set(), last: performance.now(), since: performance.now(), got: 0, rate: 0, mark: { at: performance.now(), got: 0 }, stuck: false };
-		this.lanes.push(lane);
-		link.onbinary = (b) => this.frame(lane, b);
-		if (link !== this.parent) {
-			const cleanup = link.onclose;
-			link.onclose = () => {
-				cleanup();
-				this.lanes = this.lanes.filter((l) => l !== lane);
-				this.pump(); // its blocks go to the other lanes
-				this.replace();
-			};
-		}
-		this.pump();
+	private left(n: Neighbour) {
+		if (this.peers.get(n.id) !== n) return;
+		this.peers.delete(n.id);
+		this.relane();
+		this.lateChanged = true;
+		for (const [key, to] of this.gives) if (to.delete(n.id) && !to.size) this.gives.delete(key);
+		this.given.delete(n.id);
+		this.publishSelf();
+		this.onchange();
+		if (this.closed) return;
+		this.recheck();
+		this.pump(); // its blocks go to the others
+		if (!this.peers.size) this.onisolated();
 	}
 
-	/** A lane closed or never opened: open another in a while, as long as the parent stays. */
-	private replace() {
-		const parent = this.parent;
-		if (!parent || this.closed || this.reopened >= 2 * this.width) return;
-		this.reopened++;
-		setTimeout(() => {
-			if (this.parent === parent && !this.closed && this.lanes.length + this.opening.size < this.width) void this.openLane(parent).catch(() => {});
-		}, 3000);
-	}
-
-	/** Another peer connection to the parent, signalled over the first. */
-	private async openLane(parent: Link): Promise<void> {
-		const id = rid(), link = await this.connect(parent.remote, id, 'offerer', async (s) => parent.send({ t: 'lane', lane: id, s }));
-		if (this.parent !== parent) return link.close();
-		link.transfer = 'download';
-		this.opening.set(id, link);
-		try {
-			link.channel(link.pc.createDataChannel(CHANNEL, { ordered: false }));
-			await link.describe('offer');
-			await link.ready(DIAL_MS);
-			if (this.parent !== parent) return link.close();
-			link.setStage('transfer');
-			this.addLane(link);
-		} catch (e) {
-			link.fail(e instanceof ConnectionError ? e : failure(link.stage, t('cowatch.failure.attemptFailed'), e));
-			this.opening.delete(id);
-			this.replace();
-		} finally {
-			this.opening.delete(id);
-		}
-	}
-
-	/** The parent's side of a lane's negotiation. */
-	private async fromParent(m: Msg) {
-		if (m.t !== 'lane') return;
-		const link = this.opening.get(m.lane);
-		if (!link) return;
-		try {
-			if (m.s.k === 'answer' && !link.pc.remoteDescription) await link.description('answer', m.s.sdp);
-			else if (m.s.k === 'ice') for (const c of m.s.candidates) await link.candidate(c);
-			else if (m.s.k === 'cancel' || m.s.k === 'error') link.close();
-		} catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', t('cowatch.failure.answerApply'), e)); }
-	}
-
-	/** An offer or answer from another peer, through Convex. */
-	async onSignal(from: string, s: Signal) {
+	/** An offer, answer, candidates or notice from another peer: through Convex, or relayed through the mesh, in which
+	 * case the replies go back the same way. */
+	async onSignal(from: string, s: Signal, via: Via = 'convex') {
 		if (this.closed || s.film !== this.film || this.retired.has(s.link)) return;
 		const existing = this.links.get(s.link);
 		if (existing && existing.remote !== from) return;
@@ -391,7 +593,7 @@ export class Swarm {
 				// Candidate notifications can overtake their offer. Bound and expire orphaned links.
 				let early = this.earlyIce.get(s.link);
 				if (!early && this.earlyIce.size < 32) {
-					early = { from, candidates: [], timer: setTimeout(() => this.earlyIce.delete(s.link), DIAL_MS) };
+					early = { from, candidates: [], timer: setTimeout(() => this.earlyIce.delete(s.link), DIAL_MS.convex) };
 					this.earlyIce.set(s.link, early);
 				}
 				if (early?.from === from) early.candidates.push(...s.candidates.slice(0, 128 - early.candidates.length));
@@ -412,21 +614,9 @@ export class Swarm {
 			}
 			return;
 		}
-		const link = await this.connect(from, s.link, s.k === 'reverse' ? 'offerer' : 'answerer'), pc = link.pc;
+		const link = await this.connect(from, s.link, s.k === 'reverse' ? 'offerer' : 'answerer', via), pc = link.pc;
 		if (this.retired.has(s.link)) return link.close();
-		link.transfer = 'upload';
 		if (s.k === 'offer') pc.ondatachannel = (e) => link.channel(e.channel);
-		const drop = setTimeout(() => !this.kids.has(link) && link.fail(failure(link.stage, t('cowatch.failure.incomingUnfinished'))), DIAL_MS + 10_000);
-		const cleanup = link.onclose;
-		link.onclose = () => {
-			clearTimeout(drop);
-			cleanup();
-			for (const lane of this.kidLanes.get(link)?.values() ?? []) lane.close();
-			this.kidLanes.delete(link);
-			if (this.kids.delete(link)) this.onchange();
-			this.nudge();
-		};
-		link.onjson = (m) => this.fromKid(link, link, message(m));
 		try {
 			const early = this.earlyIce.get(s.link);
 			if (early) { clearTimeout(early.timer); this.earlyIce.delete(s.link); }
@@ -441,128 +631,108 @@ export class Swarm {
 		} catch (e) {
 			const error = e instanceof ConnectionError ? e : failure(link.stage, t('cowatch.failure.offerAnswer'), e);
 			link.fail(error);
-			await this.signal(from, { k: 'error', film: this.film, link: s.link, stage: error.failure.stage }).catch(() => {});
+			await this.send(from, via, { k: 'error', film: this.film, link: s.link, stage: error.failure.stage }).catch(() => {});
+			return;
+		}
+		// Not awaited: whoever delivers signals in order mustn't wait for the channel to open.
+		const greeting = this.handshake(link, false, via);
+		this.incoming.set(from, greeting);
+		greeting.catch((e) => link.fail(e instanceof ConnectionError ? e : failure(link.stage, t('cowatch.failure.incomingUnfinished'), e)))
+			.finally(() => { if (this.incoming.get(from) === greeting) this.incoming.delete(from); });
+	}
+
+	/** A neighbour's message that isn't about its lanes, pieces or blocks. */
+	private message(n: Neighbour, m: Msg) {
+		if (m.t === 'pex') this.overlay.merge(m.peers, m.failed);
+		else if (m.t === 'relay' && m.from !== this.me) {
+			this.back.delete(m.from);
+			this.back.set(m.from, n.id);
+			while (this.back.size > MAX_BACK) this.back.delete(this.back.keys().next().value!);
+			if (m.to === this.me) void this.onSignal(m.from, m.s, 'mesh').catch(() => {});
+			else if (m.ttl > 0) void this.relay(m.to, m.s, m.from, m.ttl - 1, n.id).catch(() => {});
 		}
 	}
 
-	/** A message from a child: `kid` is its first link, `link` the lane it came on. */
-	private fromKid(kid: Link, link: Link, m: Msg) {
-		if (m.t === 'attach' && link === kid) {
-			// Only a peer with the film (or on its way to it) can pass it on.
-			if (this.kids.size >= MAX_KIDS || !this.welcome || (!this.source && !this.parent && !this.complete()))
-				return link.send({ t: 'full' }), void link.close();
-			this.kids.add(link);
-			link.send(this.welcome);
-			this.onchange();
-		} else if (m.t === 'lane' && link === kid && this.kids.has(kid)) {
-			void this.kidLane(kid, m.lane, m.s);
-		} else if (m.t === 'req' && this.kids.has(kid)) {
-			if (m.i >= this.count(m.r) || m.i * PIECE + m.b * BLOCK >= this.welcome!.sizes[m.r]) throw failure('transfer', t('cowatch.failure.pastEnd'));
-			const key = blockKey(m.r, m.i, m.b);
-			if (link.sending === key || link.sent.has(key)) return; // a more urgent ask for a block already on its way
-			const ask = link.asks.find((a) => a.r === m.r && a.i === m.i && a.b === m.b);
-			if (ask) ask.p = Math.max(ask.p, m.p);
-			else link.asks.push({ r: m.r, i: m.i, b: m.b, p: m.p });
-			// Get it here, hurried if it's urgent.
-			if (!this.source && !this.store.has(`${m.r}:${m.i}`)) this.piece(m.r, m.i, m.p === URGENT).catch(() => {});
-			this.serve(link);
-			this.nudge();
-		} else if (m.t === 'drop') {
-			const k = link.asks.findIndex((a) => a.r === m.r && a.i === m.i && a.b === m.b);
-			if (k >= 0) link.asks.splice(k, 1);
-			if (link.sending === blockKey(m.r, m.i, m.b)) link.dropped = link.sending; // the rest of it isn't needed
-		}
+	/** Whether frame `f` of block `b` of a piece can go at once: the source has everything; others what they've got,
+	 * whole pieces, or the frames come so far of one on its way. */
+	private frameReady(r: number, i: number, b: number, f: number): boolean {
+		if (this.source || this.store.has(`${r}:${i}`)) return true;
+		const p = this.pending.get(`${r}:${i}`);
+		return !!p && !!p.frames[b * BLOCK / FRAME + f];
+	}
+	/** Of an ask on a link, whether its next frame can go at once. */
+	private servable(a: Link['asks'][number]): boolean {
+		const f = nextFrame(a, Math.ceil(Math.min(BLOCK, this.length(a.r, a.i) - a.b * BLOCK) / FRAME));
+		return a.view ? a.view.has(f) : this.frameReady(a.r, a.i, a.b, f);
 	}
 
-	/** A child's further lane, negotiated over its first. */
-	private async kidLane(kid: Link, id: string, s: SignalBody) {
-		let lanes = this.kidLanes.get(kid);
-		if (!lanes) this.kidLanes.set(kid, lanes = new Map());
-		let link = lanes.get(id);
-		try {
-			if (s.k === 'offer' && !link) {
-				if (lanes.size >= MAX_LANES - 1 || this.retired.has(id) || this.links.has(id)) return;
-				const lane = link = await this.connect(kid.remote, id, 'answerer', async (s) => kid.send({ t: 'lane', lane: id, s }));
-				if (kid.closed) return lane.close();
-				lanes.set(id, lane);
-				lane.transfer = 'upload';
-				const cleanup = lane.onclose;
-				lane.onclose = () => { cleanup(); lanes.delete(id); this.nudge(); };
-				lane.onjson = (m) => this.fromKid(kid, lane, message(m));
-				lane.pc.ondatachannel = (e) => lane.channel(e.channel);
-				await lane.description('offer', s.sdp);
-				await lane.describe('answer');
-			} else if (link && s.k === 'ice') for (const c of s.candidates) await link.candidate(c);
-			else if (link && (s.k === 'cancel' || s.k === 'error')) link.close();
-		} catch (e) { link?.fail(e instanceof ConnectionError ? e : failure('answer', t('cowatch.failure.offerAnswer'), e)); }
+	/** Whether another lane should have the upload before `link` sends a frame of priority `p`: it has a frame of higher
+	 * priority it can send now, or (below urgent) has sent an urgent one in the last second. Strict priority across every
+	 * link sharing this uplink, among frames that can go, so one peer's start isn't shared lane by lane with another's
+	 * prefetch. A lane whose association has stalled doesn't count: it can't use the upload, and holding the others back
+	 * for it would stall everything. (One whose queue is full, waiting for it to drain, does: on a full uplink every
+	 * lane's queue is, and leaving those out let soon and later frames share it with the start's critical ones.)
+	 * Worked out at most every OUTRANK_MS, as every frame on every lane asks. */
+	private outranked(link: Link, p: number): boolean {
+		const c = this.ranks(performance.now());
+		return c.top > p || (p < URGENT && c.urgent.some((l) => l !== link));
 	}
-
-	/** Every lane to every child, the first ones included. */
-	private *uploads(): Generator<Link> {
-		for (const kid of this.kids) {
-			yield kid;
-			yield* this.kidLanes.get(kid)?.values() ?? [];
-		}
-	}
-
-	/** Whether a block can go at once: the source has everything; others what they've got. */
-	private servable(a: { r: number; i: number; b: number }): boolean {
-		if (this.source || this.store.has(`${a.r}:${a.i}`)) return true;
-		const p = this.pending.get(`${a.r}:${a.i}`);
-		return !!p && p.missing[a.b] === 0;
-	}
-
-	/** Whether another lane is sending, or about to send, an urgent block: blocks that can wait leave it the upload.
-	 * A lane whose association has stalled doesn't count: it can't use the upload, and holding the others back for it
-	 * would stall everything. */
-	private urgentElsewhere(link: Link): boolean {
-		const now = performance.now();
-		for (const l of this.uploads()) {
-			if (l === link || l.closed || (l.sending && now - l.lastSent > FLOWING_MS)) continue;
-			if (l.urgentSince > now - 1000 || l.asks.some((a) => a.p === URGENT && this.servable(a))) return true;
-		}
-		return false;
-	}
-
-	private nudge() { for (const n of this.nudges.splice(0)) n(); }
-	private nudged(ms: number) { return new Promise<void>((res) => { this.nudges.push(res); setTimeout(res, ms); }); }
-
-	/** Send a lane the blocks asked for on it: the most urgent first, then those this peer has, then in the order asked. */
-	private async serve(link: Link) {
-		if (link.sending) return;
-		while (!link.closed && link.asks.length && !this.closed) {
-			let k = 0;
-			for (let j = 1; j < link.asks.length; j++) {
-				const a = link.asks[j], best = link.asks[k];
-				if (a.p > best.p || (a.p === best.p && !this.servable(best) && this.servable(a))) k = j;
-			}
-			const a = link.asks[k];
-			if (a.p < URGENT && this.urgentElsewhere(link)) {
-				link.sending = 'waiting';
-				await this.nudged(100);
-				link.sending = null;
-				continue;
-			}
-			link.asks.splice(k, 1);
-			const key = blockKey(a.r, a.i, a.b);
-			link.sending = key;
-			if (a.p === URGENT) link.urgentSince = performance.now();
-			try {
-				const data = await this.block(a.r, a.i, a.b, a.p === URGENT), before = link.bytesOut;
-				try { await link.sendBlock(a.r, a.i, a.b * BLOCK, data, () => link.dropped === key); }
-				finally { this.uploaded += link.bytesOut - before; }
-				link.sent.add(key);
-			} catch (e) {
-				link.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.pieceSend'), e));
-			} finally {
-				link.sending = link.dropped = null;
-				link.urgentSince = 0;
-				this.nudge();
+	private ranks(now: number) {
+		const c = this.rank;
+		if (now - c.at < OUTRANK_MS) return c;
+		c.at = now;
+		c.top = -1;
+		c.urgent = [];
+		c.wants = new Map();
+		for (const n of this.peers.values()) for (const { link: l } of n.lanes) {
+			if (l.closed || this.stalled(l, now)) continue;
+			if (l.urgentSince > 0 && l.urgentSince > now - 1000) c.urgent.push(l);
+			for (const a of l.asks) {
+				const can = (a.p > c.top || (a.p >= CRITICAL && !this.split.off)) && this.servable(a);
+				if (can && a.p > c.top) c.top = a.p;
+				if (can && a.p >= CRITICAL) { const w = c.wants.get(a.p); if (w) w.add(n.id); else c.wants.set(a.p, new Set([n.id])); }
 			}
 		}
+		return c;
 	}
 
-	/** Pieces of a resource; the last is short. */
+	/** Whether `link` may send a frame of priority `p` now. While its uplink is saturated, the frames of each start tier
+	 * (critical, urgent) are shared among the neighbours with one to send there in proportion to their targets (share.ts
+	 * targets: by what each can forward, at least an even share to one short of it), by deficit round robin; the
+	 * association of one held back takes less, as SCTP shares what is written to it. Strict priority across tiers stays
+	 * (outranked); below critical, and while its uplink has room, everyone gets what it asks. */
+	private fair(link: Link, p: number): boolean {
+		const sp = this.split;
+		if (p < CRITICAL || sp.off) return true;
+		const now = performance.now(), id = link.remote;
+		sp.sent[id] = (sp.sent[id] ?? 0) + FRAME;
+		sp.saturated = this.saturated;
+		const wants = this.ranks(now).wants.get(p);
+		if (!this.saturated || !wants || wants.size < 2 || !wants.has(id)) return true;
+		const key = [...wants].sort().join();
+		let s = this.tiers.get(p);
+		if (!s || s.key !== key || now - s.at >= SPLIT_MS) {
+			const U = sp.U = this.forward.seen;
+			const ws: Want[] = [...wants].map((j) => { const n = this.peers.get(j)!; return { id: j, capacity: n.info.capacity, min: n.info.min, rx: n.rx(now) }; });
+			const t = targets(U, ws);
+			sp.targets[p] = Object.fromEntries(t);
+			sp.inputs = ws;
+			s = { drr: s?.drr ?? new Drr(), key, at: now, held: s?.held ?? false, quanta: new Map([...t].map(([j, r]) => [j, Math.max(1, r * SPLIT_MS / 1000)])) };
+			this.tiers.set(p, s);
+		}
+		const rounds = s.drr.rounds, ok = s.drr.take(id, FRAME, s.quanta, now);
+		if (!ok) sp.sent[id] -= FRAME;
+		// Those held for another's share go once it is sent, or a round begins.
+		if (ok && (s.held || s.drr.rounds !== rounds)) { s.held = false; queueMicrotask(() => this.host.nudge()); }
+		if (!ok) s.held = true;
+		return ok;
+	}
+
+	/** Stalled: waiting for room with nothing sent for FLOWING_MS. With `stallByDrain`, only once its queue hasn't been
+	 * seen to fall for that long either: a full queue that drains, however slowly, still counts (a lane under 1 Mbit/s
+	 * takes longer than that to drain a frame's worth). */
+	private stalled(l: Link, now: number): boolean { return l.blocked && now - Math.max(l.lastSent, this.stallByDrain ? l.fallen(now) : l.blockedSince) > FLOWING_MS; }
+
 	count(r: number) {
 		return this.welcome ? Math.ceil(this.welcome.sizes[r] / PIECE) : 0;
 	}
@@ -570,46 +740,126 @@ export class Swarm {
 		return Math.min(PIECE, this.welcome!.sizes[r] - i * PIECE);
 	}
 
-	/** Piece `i` of resource `r`: from the source's file, what this peer has, or the parent (waiting for one if need be).
-	 * `urgent`: something is waiting for it, so the parent sends it before the others asked for. */
+	/** Piece `i` of resource `r`: from the source's file, what this peer has, or its neighbours (waiting for one if need
+	 * be). `urgent`: something is waiting for it, so it is asked for before anything else. */
 	piece(r: number, i: number, urgent = false): Promise<Bytes> {
 		const s = this.source;
 		if (s) return r === META ? Promise.resolve(s.meta.slice(i * PIECE, (i + 1) * PIECE)) : s.file.slice(i * PIECE, (i + 1) * PIECE).arrayBuffer().then((b) => new Uint8Array(b));
 		const key = `${r}:${i}`;
 		const p = this.pending.get(key);
 		if (p) {
-			if (urgent && !p.urgent) {
-				p.urgent = true;
-				this.urgent.add(key);
-				// Blocks already asked for: ask again, urgently, on the same lanes.
-				for (let b = 0; b < p.asked.length; b++) if (p.missing[b]) for (const a of p.asked[b]) if (a.p < URGENT) {
-					a.p = URGENT;
-					this.ask(a.lane, p, b, URGENT, false);
-				}
-				this.pump();
-			}
+			if (urgent) this.upgrade(p);
 			return p.promise;
 		}
 		if (this.store.has(key)) return this.store.get(key).catch(() => this.piece(r, i, urgent));
 		if (!this.welcome || i >= this.count(r)) return Promise.reject(new Error('past the end'));
 		const pend = this.expect(r, i, urgent);
+		this.recheck([[r, i]]);
 		this.pump();
 		return pend.promise;
 	}
 
-	/** Block `b` of a piece, as soon as it has come, without waiting for the rest of the piece. */
-	private async block(r: number, i: number, b: number, urgent: boolean): Promise<Bytes> {
-		const start = b * BLOCK, end = Math.min(start + BLOCK, this.length(r, i)), s = this.source;
-		if (s) return r === META ? s.meta.slice(i * PIECE + start, i * PIECE + end) :
-			new Uint8Array(await s.file.slice(i * PIECE + start, i * PIECE + end).arrayBuffer());
-		const p = this.pending.get(`${r}:${i}`);
-		if (p && p.missing[b]) {
-			if (urgent) this.piece(r, i, true).catch(() => {});
-			await new Promise<void>((res, rej) => { p.waiting[b].push(res); p.promise.catch(rej); });
-			return p.buf.slice(start, end);
+	/** A piece on its way becomes urgent: the lanes that owe its blocks are told (`up`), and raise them if they are still
+	 * queued. Never asked again there: a block already sent would come twice. */
+	private upgrade(p: Pending) {
+		if (p.urgent) return;
+		p.urgent = true;
+		for (let b = 0; b < p.missing.length; b++) if (p.missing[b]) this.escalate(p, b, URGENT);
+		this.pump();
+	}
+
+	/** Whether a neighbour has block `b` of a piece on its way here: the piece, or the block of it (blocks). */
+	private brings(n: Neighbour, p: Pending, b: number): boolean { return n.has(p.r, p.i) || n.hasBlock(p.r, p.i, b); }
+	/** The holder that would bring block `b` soonest of those that have it and weren't asked for it; null if none has room. */
+	private better(p: Pending, b: number, priority: Priority, hs = this.holders(priority === URGENT)): Holding | null {
+		return choose(p.r, p.i, hs, priority, (h) => !this.brings(h.n, p, b) || p.asked[b].some((x) => x.n === h.n), { b });
+	}
+	/** Block `b`'s ask `a` goes to `to`: dropped where it was, asked there, labelled `why` (dupBy). Every move counts
+	 * toward MAX_MOVES (`moved`), but escalate's single raise-or-move. */
+	private move(p: Pending, b: number, a: Asked, to: Holding, priority: Priority, why: Why, capped = true) {
+		a.n.drop(p.r, p.i, b, a.lane);
+		p.asked[b] = p.asked[b].filter((x) => x !== a);
+		if (capped) p.moved[b]++;
+		this.ask(to.n, p, b, priority, undefined, why);
+	}
+	/** Block `b`, asked when it could wait, is now wanted at `priority`. Of a holder that has it, or (critical or urgent
+	 * only) one whose frames of it have begun to come, it is raised where it is; of one still fetching it, it moves to the
+	 * holder that has it and would bring it soonest (or is raised, if none can): an urgent or critical block isn't left
+	 * waiting on another peer's own fetch (I3). */
+	private escalate(p: Pending, b: number, priority: Priority) {
+		for (const a of [...p.asked[b]]) {
+			const o = a.lane.owed.get(blockKey(p.r, p.i, b));
+			if (!o || o.p >= priority) continue;
+			const to = priority >= CRITICAL && !this.brings(a.n, p, b) && !started(p, b) ? this.better(p, b, priority) : null;
+			if (!to) { a.n.up(p.r, p.i, b, priority); continue; }
+			this.waits.moves++;
+			this.move(p, b, a, to, priority, 'escalate', false);
 		}
-		if (p) return p.buf.slice(start, end);
-		return (await this.piece(r, i, urgent)).slice(start, end);
+	}
+	/** Every tick, an urgent or critical ask that isn't coming is asked of the holder that has the block and would bring
+	 * it soonest, without closing its lane:
+	 * - Owed by a holder that doesn't have the block, with none of it sent for max(DEFER_MS, twice its expected arrival
+	 *   from the source) since it was asked as one (or its last frame came): moved if none of it has come, else hedged
+	 *   there once (one extra copy, I5) (`unwait`; its lane's stall clock leaves such blocks out).
+	 * - Owed by one that has it, with nothing of it come max(UNHEARD_MS, twice the time it was expected to take) since it
+	 *   was asked as one, whatever its lane delivers of others meanwhile: on a thin uplink a queued ask waits behind what
+	 *   is ahead of it there, and the lane neither stalls nor looks slow (`quiet`).
+	 * Moves count toward MAX_MOVES. */
+	private unstick(now: number) {
+		const w = this.windows(), all = this.holders(false), any = this.holders(true);
+		for (const p of [...this.pending.values()]) {
+			const priority = this.priority(p, w);
+			if (priority < CRITICAL) continue;
+			const hs = priority === URGENT ? any : all, source = hs.find((h) => h.source);
+			for (let b = 0; b < p.missing.length; b++) if (p.missing[b]) for (const a of [...p.asked[b]]) {
+				const o = a.lane.owed.get(blockKey(p.r, p.i, b)), begun = started(p, b);
+				if (!o || o.p < CRITICAL) continue;
+				if (!this.brings(a.n, p, b)) {
+					const to = this.better(p, b, priority, hs);
+					if (!to || now - Math.max(o.at, a.last ?? 0) < Math.max(DEFER_MS, 2 * eec(source ?? to, priority) * 1000)) continue;
+					if (!begun && p.moved[b] < MAX_MOVES) {
+						this.waits.moves++;
+						this.move(p, b, a, to, priority, 'unwait');
+					} else if (begun && p.asked[b].length < 2) {
+						this.waits.hedges++;
+						this.ask(to.n, p, b, priority, undefined, 'unwait', true);
+					}
+				} else if (!begun && !a.got && p.moved[b] < MAX_MOVES && now - Math.max(a.at, o.at) >= Math.max(UNHEARD_MS, 2 * (a.eta ?? 0) * 1000)) {
+					const to = this.better(p, b, priority, hs);
+					if (!to) continue;
+					this.waits.quiet++;
+					this.move(p, b, a, to, priority, 'quiet');
+					break;
+				}
+			}
+		}
+	}
+
+	/** Block `b` of a piece for neighbour `to`, to send frame by frame: what this peer holds at once; of a piece on its
+	 * way, its frames as they come (cut-through), without waiting for the rest of the block or the piece. Two viewers
+	 * that asked each other for the same block, each fetching it, would wait for each other: the one with the smaller id
+	 * says it can't send it (Unavailable), and the other asks elsewhere. A piece it no longer holds (memory keeps only
+	 * the latest) is fetched again. */
+	private async view(r: number, i: number, b: number, urgent: boolean, to?: Neighbour): Promise<FrameView> {
+		const start = b * BLOCK, end = Math.min(start + BLOCK, this.length(r, i)), s = this.source, key = `${r}:${i}`;
+		const whole = (bytes: Uint8Array): FrameView => ({ bytes, has: () => true, next: () => new Promise<void>(() => {}) });
+		if (s) return whole(r === META ? s.meta.slice(i * PIECE + start, i * PIECE + end) :
+			new Uint8Array(await s.file.slice(i * PIECE + start, i * PIECE + end).arrayBuffer()));
+		if (!this.pending.has(key) && this.store.has(key)) {
+			try { return whole((await this.store.get(key)).slice(start, end)); } catch { /* fetched again, below */ }
+		}
+		let p = this.pending.get(key);
+		if (!p) {
+			this.piece(r, i, urgent).catch(() => {});
+			p = this.pending.get(key);
+			if (!p) return whole((await this.piece(r, i, urgent)).slice(start, end));
+		}
+		const q = p;
+		if (q.away || (to && this.me < to.id && q.asked[b].some((a) => a.n === to))) throw new Unavailable();
+		if (urgent) this.upgrade(q);
+		const f0 = start / FRAME;
+		return { bytes: q.buf.subarray(start, end), has: (f) => !!q.frames[f0 + f],
+			next: () => new Promise<void>((res, rej) => { q.waiting[b].push({ res, rej }); }) }; // rejected if nobody can bring it (recheck)
 	}
 
 	private expect(r: number, i: number, urgent: boolean): Pending {
@@ -619,128 +869,436 @@ export class Swarm {
 		promise.catch(() => {});
 		const missing = Array.from({ length: blocks }, (_, b) => Math.ceil(Math.min(BLOCK, len - b * BLOCK) / FRAME));
 		const p: Pending = { r, i, buf: new Uint8Array(len), frames: new Uint8Array(frames), left: frames, missing,
-			asked: missing.map(() => []), urgent, waiting: missing.map(() => []), promise, resolve, reject };
+			asked: missing.map(() => []), moved: new Uint8Array(blocks), urgent, waiting: missing.map(() => []), away: false, promise, resolve, reject };
 		this.pending.set(`${r}:${i}`, p);
-		if (urgent) this.urgent.add(`${r}:${i}`);
 		return p;
 	}
 
-	private frame(lane: Lane, b: ArrayBuffer) {
+	/** A frame from a neighbour's lane: false if it came twice. */
+	private frame(n: Neighbour, lane: Lane, b: ArrayBuffer): boolean {
 		if (b.byteLength < HEADER) throw failure('transfer', t('cowatch.failure.truncatedFrame'));
 		const dv = new DataView(b), r = dv.getUint32(0), i = dv.getUint32(4), off = dv.getUint32(8);
-		const now = performance.now();
-		lane.last = now;
-		lane.got += b.byteLength;
 		this.downloaded += b.byteLength;
-		lane.stuck = false;
+		this.given.set(n.id, (this.given.get(n.id) ?? 0) + b.byteLength);
 		const key = `${r}:${i}`, p = this.pending.get(key);
-		if (!p) { this.duplicated += b.byteLength; return; } // a block that came twice, the first time complete
+		if (!p) { this.twice(this.lately.get(key)?.[Math.floor(off / BLOCK)], lane, b.byteLength); return false; } // a block that came twice, the first time complete
 		const part = new Uint8Array(b, HEADER), f = off / FRAME;
 		if (off % FRAME || off + part.length > p.buf.length || (part.length !== FRAME && off + part.length !== p.buf.length))
 			throw failure('transfer', t('cowatch.failure.frameOffset'));
-		if (p.frames[f]) { this.duplicated += b.byteLength; return; }
+		if (p.frames[f]) { this.twice(p.asked[Math.floor(off / BLOCK)], lane, b.byteLength); return false; }
 		p.frames[f] = 1;
+		const blk0 = Math.floor(off / BLOCK);
+		for (const w of p.waiting[blk0].splice(0)) w.res(); // what sends this block on, frame by frame, may go
+		if (this.buffering && r === VIDEO) this.startFrom[n.id] = (this.startFrom[n.id] ?? 0) + part.length;
+		if (this.buffering) this.startBytes += part.length;
 		p.buf.set(part, off);
 		p.left--;
-		const blk = Math.floor(off / BLOCK);
+		const blk = Math.floor(off / BLOCK), asks = p.asked[blk], mine = asks.find((a) => a.lane === lane);
+		// The first frame of a block asked of several (hedged, asked again): the asks of it that have brought nothing go,
+		// before they send it too. One whose lane then locks up is hedged again.
+		if (mine) { mine.got = (mine.got ?? 0) + 1; mine.last = performance.now(); }
+		if (mine?.got === 1 && asks.length > 1 && p.missing[blk] > 1) p.asked[blk] = asks.filter((a) => {
+			if (a === mine || a.got) return true;
+			a.n.drop(r, i, blk, a.lane);
+			return false;
+		});
 		if (--p.missing[blk] === 0) {
-			const bk = blockKey(r, i, blk);
-			for (const a of p.asked[blk]) {
-				a.lane.owed.delete(bk);
-				if (a.lane !== lane && !a.lane.link.closed) try { a.lane.link.send({ t: 'drop', r, i, b: blk }); } catch { /* it's going anyway */ }
-			}
-			for (const w of p.waiting[blk].splice(0)) w();
+			lane.owed.delete(blockKey(r, i, blk));
+			for (const a of p.asked[blk]) a.n.drop(r, i, blk); // the others asked needn't send it
+			if (p.left) this.blocks.push([r, i, blk]); // told at the next beat, so it can be asked of this peer at once
 		}
-		if (p.left) return;
+		if (p.left) return true;
 		this.pending.delete(key);
-		this.urgent.delete(key);
+		this.lately.set(key, p.asked);
+		if (this.lately.size > 64) this.lately.delete(this.lately.keys().next().value!);
 		this.store.put(key, p.buf);
+		this.done.push([r, i]);
 		p.resolve(p.buf);
 		if (r === VIDEO) this.onpiece();
 		this.pump();
+		return true;
 	}
 
-	/** Ask for block `b` of a pending piece on a lane. `track`: record the ask (false when re-asking with more urgency). */
-	private ask(lane: Lane, p: Pending, b: number, priority: number, track = true) {
-		const key = blockKey(p.r, p.i, b);
-		if (track) {
-			if (!lane.owed.size) lane.since = performance.now();
-			lane.owed.add(key);
-			p.asked[b].push({ lane, at: performance.now(), p: priority });
-		}
-		try { lane.link.send({ t: 'req', r: p.r, i: p.i, b, p: priority }); }
-		catch (e) { lane.link.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.pieceRequest'), e)); }
+	/** A frame that came twice, on `lane`, of a block asked as `asks`: counted, by why. */
+	private twice(asks: Asked[] | undefined, lane: Lane, bytes: number) {
+		this.duplicated += bytes;
+		let why: Why | 'late' | 'unknown' = asks ? 'late' : 'unknown';
+		if (asks?.some((a) => a.lane === lane)) why = asks.findLast((a) => a.why && a.why !== 'ask')?.why ?? 'ask';
+		const k = `${why}${this.buffering ? ':start' : ''}`;
+		this.dupBy[k] = (this.dupBy[k] ?? 0) + bytes;
 	}
 
-	private priority(p: Pending): number {
+	/** `copy`: a second copy of a block already asked, sent from its end. */
+	private ask(n: Neighbour, p: Pending, b: number, priority: Priority, lane?: Lane, why: Why = 'ask', copy = why === 'hedge' || why === 'hedge-lane') {
+		const eta = eec({ owed: (q) => n.owedBytes(q), rate: n.rate(), prior: this.prior(n), lane: n.fastest() }, priority);
+		const l = n.ask(p.r, p.i, b, priority, lane, { start: this.buffering, back: copy, probe: why === 'ask' || why === 'reask' });
+		if (l) p.asked[b].push({ n, lane: l, at: performance.now(), why, eta });
+	}
+
+	/** The neighbours as the picker weighs them: room to take an ask, and how soon each would deliver. For urgent
+	 * blocks, room among the urgent ones; for `later` ones, on slow lanes too. One
+	 * that has asked this peer for a piece is fetching it from here, or has let it go since it said it had it (memory
+	 * keeps only the latest): asked in turn, the two would wait for each other. */
+	/** The later pieces in order, rebuilt when where they start or the windows change, and at most once a second as what
+	 * the neighbours have changes: building it is O(film × neighbours), which pump, many times a second, can't afford. */
+	private later(n: number, at: number, soon: number, reach: number, holders: Holding[], now: number): number[] {
+		const key = [n, at, soon, reach, holders.some((h) => !h.source), this.tie.length].join();
+		const c = this.lateOrder;
+		if (c && c.key === key && (!this.lateChanged || now - c.at < 1000)) return c.pieces;
+		this.lateChanged = false;
+		// What it lacks: a piece pending now is passed over when asked for (order), and asked for if it is dropped.
+		const pieces = laterOrder({ n, at, soon, reach, lacks: (i) => !this.store.has(`${VIDEO}:${i}`), holders, tie: this.tie, held: true });
+		this.lateOrder = { key, at: now, pieces };
+		return pieces;
+	}
+	private holders(urgent: boolean, later = false): Holding[] {
+		return [...this.peers.values()].map((n) => {
+			const o = this.overlay.get(n.id), spare = o?.spare ?? n.info.spare, saturated = o?.saturated ?? false;
+			let asking: Set<string> | undefined; // the pieces it is asking for, looked up once
+			const asked = (r: number, i: number) => (asking ??= new Set(n.lanes.flatMap(({ link: l }) => [
+				...(l.sending && l.sending !== 'waiting' && l.dropped !== l.sending ? [l.sending.split(':').slice(0, 2).join(':')] : []), // not one it has since dropped
+				...l.asks.map((a) => `${a.r}:${a.i}`)]))).has(`${r}:${i}`);
+			return { id: n.id, n, source: n.info.source, owed: (p: Priority) => n.owedBytes(p), get rate() { return n.rate(); }, get lane() { return n.fastest(); }, prior: this.prior(n),
+				// A block it has of a piece it is still fetching it sends at once, whatever it asks of this peer.
+				has: (r: number, i: number, b?: number) => (n.has(r, i) && !asked(r, i)) || (b !== undefined && n.hasBlock(r, i, b)),
+				fetching: (r: number, i: number) => n.fetching(r, i) && !asked(r, i),
+				get weight() {
+					// An urgent block waits for room among the urgent ones a lane owes, not behind the rest (room).
+					return weight(n.room(later ? LATER : urgent ? URGENT : CRITICAL), spare, saturated);
+				} };
+		});
+	}
+
+	/** What a neighbour not yet measured is taken to deliver here: its capacity, shared with the others it serves, or
+	 * the best rate this peer measures from any neighbour if more (optimism under uncertainty, design note §3): a
+	 * viewer's capacity is its measured upload, 0 until someone asks it, so the floor would keep it from ever being asked,
+	 * and measured. Its first lane measurement replaces this (young-lane rule). A wrong guess costs little: a lane not
+	 * yet measured holds MIN_ASKED (2) blocks, 512 KiB, and an urgent or critical one late on it is hedged (I5). */
+	private prior(n: Neighbour): number {
+		const o = this.overlay.get(n.id), capacity = o?.capacity ?? n.info.capacity, own = prior(capacity, o ? o.neighbours.filter((id) => id !== this.me).length : 0);
+		if (n.info.source) return own;
+		let best = 0;
+		for (const m of this.peers.values()) if (m !== n) best = Math.max(best, m.rate());
+		// A capacity it has told is no bound: it is what it was asked to send (demand), as much as what it can.
+		return Math.max(own, best);
+	}
+	/** Buffering to start, a start block is left a while for another viewer to bring rather than asked of the source:
+	 * one that fetches its piece, isn't sending it on to this peer's in turn (of the two, the one first in the piece's
+	 * `rank` order fetches; the other waits), and began fetching it under max(DEFER_MS, twice the block's expected
+	 * arrival from `source`) ago: the bounded fallback the design note §3 asks of optimism. Once it has the block, it is
+	 * asked of it (block-level have); if it hasn't by then, the source after all. */
+	private defers(p: Pending, b: number, priority: Priority, hs: Holding[], now: number, starting: boolean, source: Holding): boolean {
+		if (!starting || priority !== CRITICAL || p.r !== VIDEO) return false;
+		const bound = Math.max(DEFER_MS, 2 * eec(source, priority) * 1000);
+		return hs.some((h) => !h.source && h.weight > 0 && h.fetching(p.r, p.i) && !h.has(p.r, p.i, b) && rank(h.id, p.i) < rank(this.me, p.i) &&
+			now - h.n.fetchingSince(p.r, p.i) < bound);
+	}
+
+	/** How far ahead are critical and soon: with the bitrate, and the seconds this peer has from its video on.
+	 * `starting`: it buffers to start and doesn't yet have the start window (the critical one) whole from the playhead. */
+	private windows() {
+		const n = this.count(VIDEO), bitrate = this.seconds > 0 ? this.welcome!.sizes[VIDEO] / this.seconds : 0;
+		let k = 0;
+		const at = this.from();
+		while (at + k < n && this.store.has(`${VIDEO}:${at + k}`)) k++;
+		const byte = this.headByte(), offset = byte === null ? 0 : byte - at * PIECE;
+		const w = windows({ bitrate, buffered: bitrate ? Math.max(0, k * PIECE - offset) / bitrate : 0, start: this.buffering ? JOIN_BUFFER : 0, offset });
+		return { ...w, starting: this.buffering && k < Math.min(w.critical, n - at) };
+	}
+	private priority(p: Pending, w: { critical: number; soon: number }): Priority {
 		if (p.urgent) return URGENT;
-		const n = this.count(VIDEO);
-		return p.r === META || (n && (p.i - this.at + n) % n < NEAR) ? SOON : LATER;
+		if (p.r === META) return URGENT; // the player is made only once the meta has come: every start waits for it
+		const n = this.count(VIDEO), k = (p.i - this.from() + n) % n;
+		return k < w.critical ? CRITICAL : k < w.soon ? SOON : LATER;
 	}
 
-	/** Blocks a lane is kept asked for: what it delivers in LANE_S. */
-	private room(lane: Lane): number {
-		return Math.min(MAX_ASKED, Math.max(MIN_ASKED, Math.ceil(lane.rate * LANE_S / BLOCK))) - lane.owed.size;
-	}
-
-	/** Ask for what's missing, from where the video reads on, wrapping round to the start: urgent pieces first, then
-	 * pieces on their way, then new ones, while lanes have room. */
+	/** Ask for what's missing: blocks of pieces on their way that nobody is sending, then new pieces in the picker's
+	 * order, each block of the neighbour weighed best, while neighbours have room. While it buffers to start, nothing
+	 * past the start window (but the meta and urgent reads) until the window is whole: what it fetched beyond shared the
+	 * source's link with the start buffer (the tree sent 1.8 times the buffer before its player started). */
 	private pump() {
-		if (this.source || this.closed || !this.parent || !this.welcome || !this.loaded) return;
-		const lanes = this.lanes.filter((l) => !l.link.closed && !l.stuck);
-		if (!lanes.length) return;
-		const best = () => lanes.reduce((a, b) => (this.room(b) > this.room(a) ? b : a));
+		if (this.source || this.closed || !this.welcome || !this.loaded || !this.peers.size) return;
+		const all = this.holders(false), any = this.holders(true), later = this.holders(false, true), w = this.windows(), n = this.count(VIDEO), at = this.from();
+		const hs = (priority: Priority) => (priority === URGENT ? any : priority === LATER ? later : all);
+		// Only with another viewer to stripe with: alone with the source, the start window comes in film order (I6).
+		const spread = w.starting && all.some((h) => !h.source);
 		const live = (a: Asked) => !a.lane.link.closed && !a.lane.stuck;
-		const n = this.count(VIDEO), from = (p: Pending) => p.r === META ? -1 : (p.i - this.at + n) % n;
-		const pending = [...this.pending.values()].sort((a, b) => Number(b.urgent) - Number(a.urgent) || from(a) - from(b));
-		for (const p of pending) {
-			const priority = this.priority(p);
-			for (let b = 0; b < p.missing.length; b++) {
-				if (!p.missing[b] || p.asked[b].some(live)) continue;
-				const lane = best();
-				if (this.room(lane) <= 0 && priority < URGENT) return;
-				this.ask(lane, p, b, priority);
+		const now = performance.now();
+		const request = (p: Pending, b: number, priority: Priority) => {
+			const o = { b, start: w.starting }, h = choose(p.r, p.i, hs(priority), priority, undefined, o);
+			if (!h || (h.source && this.defers(p, b, priority, hs(priority), now, w.starting, h))) return;
+			// Asked again, its asks on lanes gone stuck having brought none of it: dropped there, or they would send it too
+			// once they move (a lane is stuck as often waiting its turn at the sender as locked up).
+			const stale = p.asked[b].length > 0;
+			if (stale && !started(p, b)) {
+				for (const a of p.asked[b]) a.n.drop(p.r, p.i, b, a.lane);
+				p.asked[b] = [];
 			}
+			this.ask(h.n, p, b, priority, undefined, stale ? 'reask' : 'ask');
+		};
+		const from = (p: Pending) => (p.r === META ? -1 : (p.i - at + n) % n);
+		const held = (r: number, priority: Priority) => w.starting && r === VIDEO && priority < CRITICAL;
+		if (this.tie.length !== n) this.tie = Uint32Array.from({ length: n }, () => Math.random() * 2 ** 32);
+		// Buffering to start, start pieces on their way (the video's reads among them) in the order the picker spreads
+		// them in (picker.ts order): what no other viewer has or fetches first, then this peer's own order.
+		const peers = (i: number) => all.reduce((k, h) => k + (!h.source && (h.has(VIDEO, i) || h.fetching(VIDEO, i)) ? 1 : 0), 0);
+		const key = (p: Pending) => (p.r === META ? -1 : spread && from(p) < w.critical ? peers(p.i) * 2 ** 32 + this.tie[p.i] : 2 ** 40 + from(p));
+		for (const p of [...this.pending.values()].sort((a, b) => Number(b.urgent) - Number(a.urgent) || key(a) - key(b))) {
+			const priority = this.priority(p, w);
+			// Asked when it was further off: raised where it was asked, or moved (escalate; a block owed at critical is
+			// timed from then).
+			for (let b = 0; b < p.missing.length; b++)
+				if (p.missing[b] && p.asked[b].some((a) => (a.lane.owed.get(blockKey(p.r, p.i, b))?.p ?? priority) < priority)) this.escalate(p, b, priority);
+			if (held(p.r, priority)) continue;
+			for (let b = 0; b < p.missing.length; b++) if (p.missing[b] && !p.asked[b].some(live)) request(p, b, priority);
 		}
+		const lacks = (r: number) => (i: number) => !this.store.has(`${r}:${i}`) && !this.pending.has(`${r}:${i}`);
+		const meta = Array.from({ length: this.count(META) }, (_, i) => i).filter(lacks(META));
 		const reach = this.store.persistent ? n : Math.min(n, AHEAD_IN_MEMORY);
-		for (let k = 0; k < reach; k++) {
-			const i = (this.at + k) % n, key = `${VIDEO}:${i}`;
-			if (this.store.has(key) || this.pending.has(key)) continue;
-			if (this.room(best()) <= 0) return;
-			const p = this.expect(VIDEO, i, false), priority = this.priority(p);
-			for (let b = 0; b < p.missing.length; b++) this.ask(best(), p, b, priority);
+		for (const x of order({ n, at, ...w, reach, urgent: new Set(), meta, lacks: lacks(VIDEO), holders: all, tie: this.tie, spread: spread,
+			later: this.later(n, at, w.soon, reach, all, now) })) {
+			if (held(x.r, x.p)) return;
+			// Slow lanes take only later asks: with no room above, there may still be room for those.
+			if (!hs(x.p).some((h) => h.weight > 0)) { if (x.p === LATER || !later.some((h) => h.weight > 0)) return; continue; }
+			if (!choose(x.r, x.i, hs(x.p), x.p, undefined, { start: w.starting })) continue;
+			const p = this.expect(x.r, x.i, false);
+			for (let b = 0; b < p.missing.length; b++) request(p, b, x.p);
 		}
 	}
 
-	/** Every TICK_MS while there is a parent: measure the lanes, hedge late urgent blocks, move blocks off stuck lanes. */
+	/** The uplink is full: every link sending, and not stalled, waits for its queue to drain (one sending freely means
+	 * the uplink has room; a stalled one can't use it). */
+	private uplinkFull(now: number): boolean {
+		const flowing = [...this.links.values()].filter((l) => !l.closed && l.sending && l.sending !== 'waiting' && now - l.lastSent <= FLOWING_MS);
+		return flowing.length > 0 && flowing.every((l) => l.blocked);
+	}
+
+	/** Every TICK_MS: measure the lanes, note whether anything is being sent, hedge quiet blocks, ask for more. */
 	private check() {
 		const now = performance.now();
-		for (const lane of this.lanes) {
-			if (now - lane.mark.at >= 1000) {
-				const rate = (lane.got - lane.mark.got) / (now - lane.mark.at) * 1000;
-				// Idle lanes keep their rate: they delivered all they were asked for, not all they could.
-				if (lane.owed.size || rate > lane.rate) lane.rate = lane.rate ? 0.6 * lane.rate + 0.4 * rate : rate;
-				lane.mark = { at: now, got: lane.got };
-			}
-			const quiet = now - Math.max(lane.last, lane.since);
-			if (lane.owed.size && quiet > STALL_MS) lane.link.fail(failure('transfer', t('cowatch.failure.pieceStalled')));
-			else if (lane.owed.size && quiet > STUCK_MS) lane.stuck = true;
-		}
-		// Only a lane that has gone quiet: one that is merely slow, sharing a bottleneck, would send the block no later
-		// than another lane, and both would send it.
-		const usable = this.lanes.filter((l) => !l.link.closed && !l.stuck);
-		for (const key of this.urgent) {
-			const p = this.pending.get(key);
-			if (!p) continue;
-			for (let b = 0; b < p.missing.length; b++) {
-				if (!p.missing[b] || !p.asked[b].length) continue;
-				const last = p.asked[b].at(-1)!;
-				if (now - last.at < HEDGE_MS || now - last.lane.last < HEDGE_MS) continue;
-				const lane = usable.filter((l) => !p.asked[b].some((a) => a.lane === l)).sort((x, y) => x.owed.size - y.owed.size || y.rate - x.rate)[0];
-				if (lane) this.ask(lane, p, b, URGENT);
-			}
+		for (const n of this.peers.values()) n.tick(now, this.prior(n));
+		if (this.peers.size) {
+			this.idle = [...this.idle, [...this.peers.values()].every((n) => n.idle())].slice(-SPARE_TICKS);
+			this.full = [...this.full, this.uplinkFull(now)].slice(-SPARE_TICKS);
+		} else { this.idle = []; this.full = []; }
+		if (this.welcome && !this.source) {
+			const plan = this.plan();
+			reroute(plan, now);
+			hedge(plan, now);
+			this.unstick(now);
 		}
 		this.pump();
+	}
+
+	/** The pieces on their way, as the scheduler's ticks see them. */
+	private plan(): Plan {
+		const w = this.windows(), bitrate = this.seconds > 0 ? this.welcome!.sizes[VIDEO] / this.seconds : 0, head = this.headByte();
+		return { pending: [...this.pending.values()], priority: (p) => this.priority(p, w), holders: (urgent) => this.holders(urgent),
+			ask: (n, p, b, priority, lane, why) => this.ask(n, p, b, priority, lane, why),
+			// Once it plays: when the playhead reaches the block, at the film's average bitrate from the anchored head.
+			due: (p, b) => this.buffering || !bitrate || head === null ? null : p.r === VIDEO ? (p.i * PIECE + b * BLOCK - head) / bitrate : 0 };
+	}
+
+	/** Pieces on their way that no neighbour has or fetches (not counting those fetching them from here) can't come:
+	 * neighbours waiting for their blocks are told so, and they aren't said to be fetched, until someone has them.
+	 * Looked at again for these pieces when what a neighbour has, fetches or asks for them changes; for all of them
+	 * when a neighbour comes or goes. */
+	private recheck(pieces?: readonly [number, number][]) {
+		if (!this.welcome || this.source || this.closed) return;
+		const ps = pieces ? pieces.map(([r, i]) => this.pending.get(`${r}:${i}`)).filter((p): p is Pending => !!p) : [...this.pending.values()];
+		if (!ps.length) return;
+		const hs = this.holders(false);
+		for (const p of ps) {
+			const away = !hs.some((h) => h.has(p.r, p.i) || h.fetching(p.r, p.i));
+			if (away === p.away) continue;
+			p.away = away;
+			if (away) for (const ws of p.waiting) for (const w of ws.splice(0)) w.rej(new Unavailable());
+		}
+	}
+
+	/** Every BEAT_MS: the pieces completed since the last, the blocks completed of the others, and what it is fetching if
+	 * that changed, to every neighbour. */
+	private beat() {
+		if (this.closed) return;
+		this.beats++;
+		const have = this.done.slice(this.announced, this.announced + MAX_PIECES), fetching = this.fetching(), told = fetching.join();
+		this.announced += have.length;
+		const whole = new Set(have.map(([r, i]) => `${r}:${i}`)), blocks = this.blocks.splice(0).filter(([r, i]) => !whole.has(`${r}:${i}`)).slice(-MAX_PIECES);
+		for (const n of this.peers.values()) {
+			if (have.length) n.send({ t: 'have', pieces: have });
+			if (blocks.length) n.send({ t: 'blocks', blocks });
+			if (told !== this.told) n.send({ t: 'fetching', pieces: fetching });
+		}
+		this.told = told;
+		if (this.beats % SECOND === 0) this.second();
+		if (this.beats % PEX === 0) this.exchange();
+		if (this.beats % REFRESH === 0) this.refresh();
+	}
+	/** The pieces on their way: some of whose blocks it has asked for (one only waited for isn't coming yet). */
+	private fetching(): [number, number][] {
+		return [...this.pending.values()].filter((p) => !p.away && p.asked.some((a) => a.length)).slice(0, MAX_PIECES).map((p) => [p.r, p.i]);
+	}
+
+	/** Every second: this peer's upload measured and told; another neighbour dialled through the mesh while below the
+	 * limit; complete neighbours left once complete. */
+	private second() {
+		const now = performance.now();
+		this.seeding = this.complete();
+		this.measure(now);
+		this.publishSelf();
+		// While it buffers to start, what it has received over the last 2 s: a saturated sender gives one short of an even
+		// share at least that (fair).
+		this.rxSamples = this.buffering && !this.source && this.peers.size ? [...this.rxSamples, { at: now, bytes: this.startBytes }].slice(-3) : [];
+		const s0 = this.rxSamples.length === 3 ? this.rxSamples[0] : null;
+		const rate: Msg = { t: 'rate', ...this.forwarding(), ...(s0 && { rx: (this.startBytes - s0.bytes) / (now - s0.at) * 1000 }) };
+		for (const n of this.peers.values()) n.send(rate);
+		if (this.welcome && this.peers.size + this.dialling.size < this.limit()) {
+			const next = this.next();
+			// Only a pair that can't connect is remembered, and gossiped; a peer that was full, or didn't greet, rests.
+			if (next) this.dial(next, 'mesh').catch((e: unknown) => {
+				if (e instanceof ConnectionError && UNREACHABLE.includes(e.failure.stage)) this.overlay.fail(this.me, next);
+				else this.rest(next);
+			});
+		}
+		this.backToSource(now);
+		this.leaveSeeds();
+	}
+
+	/** The source, online and not a neighbour, while no neighbour says it is one of its own (their entries are fresh;
+	 * a route further out may be stale), is dialled through Convex, whatever other neighbours this peer has: the
+	 * source's links may all have dropped (a reload, a network out) while its viewers stayed neighbours of each other,
+	 * and none of them is isolated. A mesh dial to it under way doesn't hold this back: it may follow a stale route. */
+	private backToSource(now: number) {
+		const src = this.sourceId, r = this.redial;
+		if (src && this.peers.has(src)) { r.at = 0; r.wait = SOURCE_MS; return; }
+		if (!src || r.busy || now < r.at || this.complete()) return;
+		if ([...this.peers.keys()].some((id) => this.overlay.get(id)?.neighbours.includes(src))) return;
+		r.busy = true;
+		this.dial(src, 'convex').catch(() => {
+			r.at = performance.now() + r.wait;
+			r.wait = Math.min(SOURCE_MAX_MS, r.wait * 2);
+		}).finally(() => { r.busy = false; });
+	}
+
+	/** Capacity: the highest CAPACITY_S average upload seen. Spare: send queues empty over a quarter of the last 2 s.
+	 * Saturated: neither, and its uplink full (uplinkFull) in most of the last 2 s. Want: under 90% of capacity for WANT_MS while it has pieces
+	 * another peer lacks. */
+	private measure(now: number) {
+		const up = this.uploaded;
+		this.samples = [...this.samples, { at: now, up }].slice(-(CAPACITY_S + 1));
+		const first = this.samples[0], recent = this.samples[Math.max(0, this.samples.length - 3)];
+		if (this.samples.length > CAPACITY_S) this.capacity = Math.max(this.capacity, ((up - first.up) / (now - first.at)) * 1000);
+		const rate = now > recent.at ? ((up - recent.up) / (now - recent.at)) * 1000 : 0;
+		this.spare = this.peers.size > 0 && this.idle.filter(Boolean).length > this.idle.length / 4;
+		// Saturated: its uplink is what limits it, not what it is asked (its own best rate would say so of a peer asked
+		// little): full in three-quarters of the samples.
+		this.saturated = !this.spare && this.full.length > 0 && this.full.filter(Boolean).length >= 0.75 * this.full.length;
+		const seen = this.saturated ? rate : this.forward.seen;
+		this.forward = { c: Math.max(rate, seen), min: !seen || rate > seen, seen };
+		// The neighbour limit still goes by time sending near its own best rate.
+		const prev = this.samples.at(-2);
+		if (!this.spare && this.capacity > 0 && rate >= 0.9 * this.capacity && prev) this.saturatedMs += now - prev.at;
+		this.low = !this.capacity || rate < 0.9 * this.capacity ? this.low || now : 0;
+		this.want = !!this.low && now - this.low >= WANT_MS && (!!this.source || this.progress() > 0) &&
+			this.overlay.known().some((p) => p.id !== this.me && p.share < 1);
+	}
+	/** What it can forward, as hellos, its own entry and its rate messages carry it. */
+	private forwarding(): { capacity: number; min?: true } { return { capacity: this.forward.c, ...(this.forward.min && { min: true as const }) }; }
+	private publishSelf() {
+		this.overlay.self({ neighbours: [...this.peers.keys()], share: this.progress(), nat: this.natNow(), ...this.forwarding(),
+			spare: this.spare, saturated: this.saturated, want: this.want });
+	}
+
+	/** Who to dial next through the mesh: the overlay's best candidate it has a route to. A complete peer wants nothing
+	 * of complete ones. */
+	private next(): string | undefined {
+		const ids = new Set(this.peers.keys()), complete = this.complete(), lag = this.people.find((p) => p.id === this.me)?.lag ?? 0;
+		return this.overlay.candidates(this.people, ids, { nat: this.natNow(), share: this.progress(), lag })
+			.find((c) => !this.dialling.has(c) && !this.resting(c) && !(complete && this.overlay.get(c)?.share === 1) && this.hop(c) !== null);
+	}
+	private rest(id: string) {
+		const now = performance.now();
+		for (const [k, until] of this.rests) if (until <= now) this.rests.delete(k);
+		this.rests.set(id, now + REST_MS);
+	}
+	private resting(id: string): boolean { return (this.rests.get(id) ?? 0) > performance.now(); }
+
+	/** Every PEX beats: what changed in what this peer knows, to every neighbour; entries not heard of lately forgotten. */
+	private exchange() {
+		this.overlay.expire(ENTRY_STALE_MS, new Set(this.peers.keys()));
+		this.publishSelf();
+		const d = this.overlay.digest(false);
+		if (d.peers.length || d.failed.length) for (const m of pexes(d)) for (const n of this.peers.values()) n.send(m);
+	}
+
+	/** A complete peer has nothing to get from neighbours that are complete too, the source among them: it leaves them
+	 * room for peers that need what they have, while it keeps another neighbour and they aren't its only path. It tells
+	 * the one it leaves its own entry first, whole: else that one, the source maybe with no other neighbour, would show
+	 * its share as last heard (0, often) until the entry went stale. */
+	private leaveSeeds() {
+		if (this.source || this.peers.size < 2 || !this.complete()) return;
+		const ids = new Set(this.peers.keys());
+		for (const n of this.peers.values()) if (!this.leaving.has(n.id) && this.whole(n) && !this.overlay.onlyPath(n.id, ids)) {
+			this.publishSelf();
+			for (const m of pexes({ peers: [this.overlay.get(this.me)!], failed: [] })) n.send(m);
+			this.leaving.add(n.id);
+			setTimeout(() => { this.leaving.delete(n.id); n.close(); }, LEAVE_MS);
+			return;
+		}
+	}
+	/** A neighbour holds the whole film: by its share, which follows what it lets go, as its have-map doesn't. */
+	private whole(n: Neighbour): boolean { return this.overlay.get(n.id)?.share === 1 && this.every((r, i) => n.has(r, i)); }
+	private every(has: (r: number, i: number) => boolean): boolean {
+		for (const r of [META, VIDEO]) for (let i = 0; i < this.count(r); i++) if (!has(r, i)) return false;
+		return true;
+	}
+
+	/** Every REFRESH beats, over the limit, or at it with a candidate to dial instead: the least useful neighbour goes. */
+	private refresh() {
+		const given = this.given, sent = this.sentSince();
+		this.given = new Map();
+		this.out = new Map();
+		for (const n of this.peers.values()) for (const { link } of n.lanes) this.out.set(link, link.bytesOut);
+		// Over the limit (taken over it by bootstraps), it trims whether or not there is anyone to dial.
+		if (this.peers.size < this.limit() || (this.peers.size === this.limit() && !this.next())) return;
+		const worst = this.leastUseful(given, sent);
+		if (!worst) return;
+		this.rest(worst.id); // not dialled back at once, either way
+		worst.close();
+	}
+	/** Bytes sent to each neighbour since the last refresh. */
+	private sentSince(): Map<string, number> {
+		const sent = new Map<string, number>();
+		for (const n of this.peers.values()) for (const { link } of n.lanes) sent.set(n.id, (sent.get(n.id) ?? 0) + link.bytesOut - (this.out.get(link) ?? 0));
+		return sent;
+	}
+	/** The least useful neighbour (overlay.ts leastUseful), if any. */
+	private leastUseful(given: Map<string, number>, sent: Map<string, number>): Neighbour | undefined {
+		const ids = new Set(this.peers.keys());
+		const id = leastUseful([...this.peers.values()].map((n) => ({ id: n.id, idle: n.idle(), whole: this.whole(n), onlyPath: this.overlay.onlyPath(n.id, ids),
+			lacksNothing: this.every((r, i) => !n.has(r, i) || this.holds(r, i)), gave: given.get(n.id) ?? 0, sent: sent.get(n.id) ?? 0, adopted: n.adopted })), performance.now());
+		return id === undefined ? undefined : this.peers.get(id);
+	}
+	/** Taken over the limit by a bootstrap: the least useful neighbour goes, if there is one; otherwise it stays over
+	 * until a refresh finds one. */
+	private makeRoom() {
+		if (this.peers.size <= this.limit()) return;
+		const worst = this.leastUseful(this.given, this.sentSince());
+		if (!worst) return;
+		this.rest(worst.id);
+		worst.close();
+	}
+
+	/** Whether this peer has the film's `span` seconds from `from`: every video piece from the byte the anchored head
+	 * puts `from` at, for `span` seconds at the average bitrate (the source: all of it). The session's join waits for it
+	 * (Session.reconcile). */
+	covers(from: number, span: number): boolean {
+		if (this.source) return true;
+		const size = this.welcome?.sizes[VIDEO] ?? 0, byte = this.head.byte(this.seconds, size, from);
+		if (byte === null) return false;
+		const last = Math.min(size - 1, byte + span * (size / this.seconds));
+		for (let i = Math.floor(byte / PIECE); i <= Math.floor(last / PIECE); i++) if (!this.store.has(`${VIDEO}:${i}`)) return false;
+		return true;
 	}
 
 	/** How much of the film this peer has, from 0 to 1. */
@@ -753,46 +1311,46 @@ export class Swarm {
 	}
 
 	/** Seconds until this peer could play from `pos` (of `duration`, at `speed`) to the end without running out, at the
-	 * rate its parent is sending: it gets the rest in order while it plays what it has. 0 once it can; Infinity if it
-	 * never will, without disk to keep enough ahead; null while it can't tell (nothing measured yet). The film's bytes
-	 * are taken to be spread evenly over its duration. */
+	 * rate its neighbours are sending: it gets the rest in order while it plays what it has. 0 once it can; Infinity if it
+	 * never will, without disk to keep enough ahead; null while it can't tell (nothing measured yet). From the anchored
+	 * head (head.ts), the rest of the film's bytes taken to be spread evenly over its duration. */
 	wait(pos: number, duration: number, speed: number): number | null {
 		if (this.source) return 0;
 		if (!this.welcome || !this.loaded || !(duration > 0) || !Number.isFinite(duration) || !(speed > 0)) return null;
-		const n = this.count(VIDEO);
+		const n = this.count(VIDEO), byte = this.head.byte(duration, this.welcome.sizes[VIDEO], Math.max(0, pos));
 		let missing = 0;
-		for (let i = Math.min(n, Math.floor((Math.max(0, pos) / duration) * n)); i < n; i++) {
+		for (let i = byte === null ? n : Math.floor(byte / PIECE); i < n; i++) {
 			if (this.store.has(`${VIDEO}:${i}`)) continue;
 			const p = this.pending.get(`${VIDEO}:${i}`);
 			missing += p ? Math.min(p.buf.length, p.left * FRAME) : this.length(VIDEO, i);
 		}
-		const rate = this.parent ? this.lanes.reduce((sum, l) => sum + (l.link.closed ? 0 : l.rate), 0) : 0;
+		const rate = [...this.peers.values()].reduce((sum, n) => sum + Math.max(0, n.rate()), 0);
 		return waitFor(missing, rate, Math.max(0, duration - pos) / speed, this.store.persistent ? Infinity : AHEAD_IN_MEMORY * PIECE);
 	}
 
 	/** Bytes from `start` up to `end` (inclusive) or the end of their piece. */
 	async read(r: number, start: number, end: number) {
 		const i = Math.floor(start / PIECE);
+		if (r === VIDEO) this.head.read(start, Math.min(end, (i + 1) * PIECE - 1));
 		if (r === VIDEO && i !== this.at) { this.at = i; this.pump(); }
-		const data = await this.piece(r, i, true);
+		// The head is anchored to the video's first read after a jump (head.ts), so the keyframe before where it joins, or
+		// a seek back, is the head, not behind it. Buffering to start, the video waits for the whole start window, which is
+		// asked for as critical: one read inside it made urgent would go before every other start block, its own and other
+		// viewers', at the source. A starved video's reads are urgent wherever they are.
+		const head = this.headPiece(), critical = this.windows().critical, n = this.count(VIDEO), inWindow = head !== null && (i - head + n) % n < critical;
+		const data = await this.piece(r, i, r !== VIDEO || this.starved || (!(this.buffering && inWindow) && urgentRead(i, head, critical)));
 		return data.slice(start - i * PIECE, Math.min(end + 1, (i + 1) * PIECE) - i * PIECE);
-	}
-
-	/** Children lose their source when this peer can't reach anyone: let them find another. */
-	dropKids() {
-		for (const k of this.kids) k.close();
 	}
 
 	close() {
 		this.closed = true;
-		clearInterval(this.tick);
+		for (const timer of this.timers) clearInterval(timer);
 		for (const early of this.earlyIce.values()) clearTimeout(early.timer);
 		this.earlyIce.clear();
 		this.store.close();
-		this.parent?.close();
+		for (const n of [...this.peers.values()]) n.close();
 		for (const l of [...this.links.values()]) l.close();
 		for (const p of this.pending.values()) p.reject(new Error('left the session'));
 		this.pending.clear();
-		this.nudge();
 	}
 }

@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import { JOIN_BUFFER } from '../convex/cowatchRules';
+import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, scaleFactor, seeded, treeCpu, treeParent, usefulRate } from './cowatch-bench-lib';
+
+describe('the start-speed bounds', () => {
+	// The design note's table: b = 6 Mbit/s, T_j = 20 s (B = 120 Mbit), downlinks unlimited.
+	const at = (U: number, ups: number[]) => bounds({ U, viewers: ups.map((up) => ({ up, down: 0 })), bitrate: 6, buffer: 20 });
+	it('takes the start buffer from JOIN_BUFFER', () => {
+		expect(JOIN_BUFFER).toBe(20);
+		expect(at(20, [20]).B).toBe(120);
+	});
+	it('one viewer: 6 s either way', () => {
+		const b = at(20, [0]);
+		expect(b.star).toEqual([6]);
+		expect(b.opt).toBe(6);
+	});
+	it('two viewers, U 20, u 20: star 12 s, optimum 6 s', () => {
+		const b = at(20, [20, 20]);
+		expect(b.star).toEqual([12, 12]);
+		expect(b.opt).toBe(6);
+	});
+	it('share3: star 12 s, optimum 4 s', () => {
+		const b = at(30, [30, 30, 30]);
+		expect(b.star).toEqual([12, 12, 12]);
+		expect(b.opt).toBe(4);
+	});
+	it('uneven: star 60 s, optimum 12 s', () => {
+		const b = at(10, [100, 2, 2, 2, 2]);
+		expect(b.star).toEqual([60, 60, 60, 60, 60]);
+		expect(b.opt).toBe(12);
+	});
+	it('a viewer\'s download limits its star time and the optimum', () => {
+		const b = bounds({ U: 20, viewers: [{ up: 20, down: 5 }, { up: 20, down: 0 }], bitrate: 6, buffer: 20 });
+		expect(b.star).toEqual([24, 12]);
+		expect(b.terms.download).toBe(24);
+		expect(b.opt).toBe(24);
+	});
+	it('the network term binds when uploads are small', () => {
+		const b = at(10, [1, 1, 1, 1]); // 4 × 120 / 14
+		expect(b.opt).toBeCloseTo(480 / 14);
+		expect(b.opt).toBeLessThanOrEqual(Math.min(...b.star));
+	});
+	it('the meta is part of the start prefix', () => {
+		const b = bounds({ U: 20, viewers: [{ up: 0, down: 0 }], bitrate: 6, buffer: 20, meta: 16 });
+		expect(b.B).toBe(136);
+		expect(b.star).toEqual([6.8]);
+		expect(b.opt).toBe(6.8);
+	});
+	it('no caps at all: bounds of 0, no ratio', () => {
+		const b = bounds({ U: 0, viewers: [{ up: 0, down: 0 }], bitrate: 6, buffer: 20 });
+		expect(b.opt).toBe(0);
+		expect(ratio(3, b.opt)).toBeNull();
+		expect(ratio(9, 6)).toBe(1.5);
+		expect(ratio(null, 6)).toBeNull();
+	});
+});
+
+describe('the deployed tree\'s topology', () => {
+	it('fills the source to four children, then the lowest children + depth', () => {
+		const nodes = [{ name: 'src', source: true, kids: 0, depth: 0 }];
+		const order: string[] = [];
+		for (let k = 0; k < 9; k++) {
+			const parent = treeParent(nodes)!;
+			order.push(parent);
+			const p = nodes.find((n) => n.name === parent)!;
+			p.kids++;
+			nodes.push({ name: `v${k}`, source: false, kids: 0, depth: p.depth + 1 });
+		}
+		expect(order).toEqual(['src', 'src', 'src', 'src', 'v0', 'v1', 'v2', 'v3', 'v0']);
+	});
+	it('nobody with room: null', () => {
+		expect(treeParent([{ name: 's', source: true, kids: 4, depth: 0 }])).toBeNull();
+	});
+});
+
+describe('the validity checks', () => {
+	const q = (p99: number) => ({ n: 10, p50: 0, p99, max: p99 });
+	it('passes a quiet run', () => {
+		expect(invalid({ proxy: q(1), pages: { a: q(10) }, load: { local: { cores: 10, samples: [{ t: 0, load1: 7.9 }] } } })).toEqual([]);
+	});
+	it('names each limit passed', () => {
+		const reasons = invalid({ proxy: q(6), pages: { a: q(60), b: q(1) }, load: { remote: { cores: 10, samples: [{ t: 0, load1: 3 }, { t: 5, load1: 8.5 }] } } });
+		expect(reasons).toHaveLength(3);
+		expect(reasons.join('\n')).toMatch(/proxy.*\n.*a event-loop.*\n.*remote 1-min load 8\.5/);
+	});
+	it('ignores an idle proxy', () => {
+		expect(invalid({ proxy: { n: 0, p50: 0, p99: 0, max: 0 }, pages: {}, load: {} })).toEqual([]);
+	});
+});
+
+describe('quantiles', () => {
+	it('nearest rank', () => {
+		const v = Array.from({ length: 100 }, (_, i) => i + 1);
+		expect(quantiles(v)).toEqual({ n: 100, p50: 50, p99: 99, max: 100 });
+		expect(quantiles([])).toEqual({ n: 0, p50: 0, p99: 0, max: 0 });
+	});
+	it('the histogram agrees within a bin', () => {
+		const h = new Histogram(0.05, 100);
+		for (let i = 1; i <= 1000; i++) h.add(i / 100);
+		h.add(500); // past the top: counted, max exact
+		expect(h.n).toBe(1001);
+		expect(h.max).toBe(500);
+		expect(h.quantile(0.5)).toBeCloseTo(5.05, 5);
+		expect(h.quantile(0.99)).toBeCloseTo(9.95, 5);
+		expect(h.quantile(1)).toBe(500);
+		h.add(-3);
+		expect(h.quantile(0)).toBeCloseTo(0.05, 5);
+		h.reset();
+		expect(h.summary()).toEqual({ n: 0, p50: 0, p99: 0, max: 0 });
+	});
+});
+
+describe('scaling a scenario to the proxy', () => {
+	it('counts viewer uploads only with someone to send to', () => {
+		expect(usefulRate({ U: 20, viewers: [{ up: 20, down: 0 }] })).toBe(20);
+		expect(usefulRate({ U: 20, viewers: [{ up: 20, down: 0 }, { up: 20, down: 0 }] })).toBe(60);
+		expect(usefulRate({ U: 30, viewers: [{ up: 10, down: 15 }, { up: 10, down: 15 }] })).toBe(30);
+		expect(usefulRate({ U: 0, viewers: [{ up: 0, down: 0 }] })).toBe(Infinity);
+	});
+	it('scales down only past half the safe rate', () => {
+		expect(scaleFactor(100, 400)).toBe(1);
+		expect(scaleFactor(400, 400)).toBe(0.5);
+		expect(scaleFactor(Infinity, 400)).toBe(1);
+	});
+});
+
+describe('parsers', () => {
+	it('reads sysctl vm.loadavg', () => {
+		expect(parseLoadavg('{ 3.39 3.14 3.12 }\n')).toEqual([3.39, 3.14, 3.12]);
+		expect(parseLoadavg('nope')).toBeNull();
+	});
+	it('reads ps cpu times', () => {
+		expect(cpuTime('1:02.50')).toBeCloseTo(62.5);
+		expect(cpuTime('1:02:03')).toBe(3723);
+		expect(cpuTime('2-00:00:01')).toBe(172_801);
+	});
+	it('sums a process tree', () => {
+		const ps = ' 1 0 9:00.00\n 10 1 0:01.00\n 11 10 0:02.50\n 12 11 0:00.50\n 20 1 0:05.00\n';
+		expect(treeCpu(ps, 10)).toBeCloseTo(4);
+		expect(treeCpu(ps, 99)).toBe(0);
+	});
+	it('a seeded generator repeats', () => {
+		const a = seeded(7), b = seeded(7);
+		const xs = [a(), a(), a()];
+		expect([b(), b(), b()]).toEqual(xs);
+		expect(xs.every((x) => x >= 0 && x < 1)).toBe(true);
+	});
+});

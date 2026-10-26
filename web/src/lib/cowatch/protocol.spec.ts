@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_FILM, MAX_META } from '../../../convex/cowatchRules';
+import { bitmap, matches, message, pexes, unbitmap, type Hello, type Msg } from './protocol';
+import { ConnectionError } from './webrtc';
+import type { PeerInfo } from './overlay';
+
+const hello: Hello = {
+	t: 'hello', id: 'peer-a', film: 'film-1', sizes: [10, 2 ** 20], video: { type: 'video/mp4', name: 'a.mp4' },
+	nat: 'cone', capacity: 500_000, spare: true, source: false, lanes: 8, have: ['AQ==', 'Ag==']
+};
+const info: PeerInfo = { id: 'peer-b', neighbours: ['peer-c'], share: 0.5, nat: 'open', capacity: 1e6, spare: false, saturated: true, want: false, hops: 1, at: 1234 };
+const signal = { film: 'film-1', link: 'link-1', k: 'offer' as const, sdp: 'v=0' };
+
+const valid: Msg[] = [
+	hello,
+	{ t: 'full' },
+	{ t: 'ping' },
+	{ t: 'pong' },
+	{ t: 'have', pieces: [[0, 1], [1, 2]] },
+	{ t: 'fetching', pieces: [[0, 3]] },
+	{ t: 'req', r: 1, i: 4, b: 3, p: 3 },
+	{ t: 'req', r: 1, i: 4, b: 3, p: 2, s: true },
+	{ t: 'drop', r: 0, i: 4, b: 0 },
+	{ t: 'up', r: 1, i: 4, b: 2, p: 3 },
+	{ t: 'none', r: 1, i: 4, b: 2 },
+	{ t: 'lane', lane: 'l1', s: { k: 'reverse' } },
+	{ t: 'allow', lanes: 3 },
+	{ t: 'pex', peers: [info], failed: [['a', 'b', 1000]] },
+	{ t: 'relay', to: 'x', from: 'y', ttl: 4, s: signal },
+	{ ...hello, min: true },
+	{ t: 'pex', peers: [{ ...info, min: true }], failed: [] },
+	{ t: 'rate', capacity: 160_000, min: true, rx: 90_000 },
+	{ t: 'rate', capacity: 0 }
+];
+const bad = (value: unknown) => expect(() => message(value)).toThrow(ConnectionError);
+const ids = 'x'.repeat(129);
+
+describe('message', () => {
+	it.each(valid)('round-trips %j', (m) => { expect(message(JSON.parse(JSON.stringify(m)))).toEqual(m); });
+
+	it('rejects what is not a message', () => { bad(null); bad('hello'); bad({}); bad({ t: 'nope' }); });
+
+	it('bounds hello', () => {
+		bad({ ...hello, sizes: [MAX_META + 1, 10] });
+		bad({ ...hello, sizes: [10, MAX_FILM + 1] });
+		bad({ ...hello, sizes: [0, 10] });
+		bad({ ...hello, id: ids });
+		bad({ ...hello, film: ids });
+		bad({ ...hello, video: { type: 'text/html', name: 'a' } });
+		bad({ ...hello, video: { type: 'video/mp4', name: 'x'.repeat(301) } });
+		bad({ ...hello, nat: 'weird' });
+		bad({ ...hello, capacity: -1 });
+		bad({ ...hello, spare: 1 });
+		bad({ ...hello, source: 1 });
+		bad({ ...hello, source: undefined });
+		for (const lanes of [0, 9, 2.5, '4', undefined]) bad({ ...hello, lanes });
+		for (const lanes of [0, 9, 2.5, '4', undefined]) bad({ t: 'allow', lanes });
+		bad({ ...hello, have: ['AQ=='] });
+		bad({ ...hello, have: ['AQ==', 5] });
+	});
+
+	it('bounds what a peer says of its upload and what it receives', () => {
+		for (const v of [-1, Infinity, '5', undefined]) bad({ t: 'rate', capacity: v });
+		for (const v of [-1, Infinity, '5']) bad({ t: 'rate', capacity: 1, rx: v });
+		bad({ t: 'rate', capacity: 1, min: 1 });
+		bad({ ...hello, min: 'yes' });
+		expect(message({ ...hello, min: false })).toEqual(hello); // only a lower bound is flagged
+	});
+
+	it('bounds have and fetching', () => {
+		for (const t of ['have', 'fetching']) {
+			expect(message({ t, pieces: Array.from({ length: 4096 }, (_, i) => [0, i]) })).toBeTruthy();
+			bad({ t, pieces: Array.from({ length: 4097 }, (_, i) => [0, i]) });
+			bad({ t, pieces: [[2, 0]] });
+			bad({ t, pieces: [[0, -1]] });
+			bad({ t, pieces: [[0, 1.5]] });
+			bad({ t, pieces: [[0]] });
+		}
+	});
+
+	it('bounds blocks', () => {
+		expect(message({ t: 'blocks', blocks: [[1, 3, 2], [0, 0, 0]] })).toEqual({ t: 'blocks', blocks: [[1, 3, 2], [0, 0, 0]] });
+		bad({ t: 'blocks', blocks: [[1, 3, 4]] }); // past a piece's last block
+		bad({ t: 'blocks', blocks: [[2, 3, 0]] });
+		bad({ t: 'blocks', blocks: [[1, -1, 0]] });
+		bad({ t: 'blocks', blocks: Array.from({ length: 4097 }, () => [1, 0, 0]) });
+	});
+	it('bounds req, drop and up', () => {
+		bad({ t: 'req', r: 1, i: 0, b: 0, p: 4 });
+		bad({ t: 'req', r: 1, i: 0, b: 0 });
+		bad({ t: 'req', r: 2, i: 0, b: 0, p: 0 });
+		bad({ t: 'req', r: 1, i: 0, b: 4, p: 0 });
+		bad({ t: 'drop', r: 1, i: -1, b: 0 });
+		bad({ t: 'up', r: 1, i: 0, b: 0, p: 4 });
+		bad({ t: 'up', r: 1, i: 0, b: 0 });
+		bad({ t: 'up', r: 1, i: 0, b: 4, p: 3 });
+		bad({ t: 'none', r: 1, i: 0, b: 4 });
+		bad({ t: 'none', r: 3, i: 0, b: 0 });
+		expect(message({ t: 'req', r: 1, i: 0, b: 0, p: 0 })).toBeTruthy();
+	});
+	it('keeps a req’s start and back flags only when true', () => {
+		expect(message({ t: 'req', r: 1, i: 0, b: 0, p: 2, s: true, e: true })).toEqual({ t: 'req', r: 1, i: 0, b: 0, p: 2, s: true, e: true });
+		expect(message({ t: 'req', r: 1, i: 0, b: 0, p: 2, s: 1, e: 'yes' })).toEqual({ t: 'req', r: 1, i: 0, b: 0, p: 2 });
+		expect(message({ t: 'up', r: 1, i: 0, b: 0, p: 2, s: true, e: true })).toEqual({ t: 'up', r: 1, i: 0, b: 0, p: 2 });
+	});
+
+	it('bounds lane', () => {
+		bad({ t: 'lane', lane: ids, s: { k: 'cancel' } });
+		bad({ t: 'lane', lane: 'l', s: { k: 'bogus' } });
+	});
+
+	it('bounds pex', () => {
+		const peers = (n: number) => Array.from({ length: n }, () => info);
+		expect(message({ t: 'pex', peers: peers(64), failed: [] })).toBeTruthy();
+		bad({ t: 'pex', peers: peers(65), failed: [] });
+		bad({ t: 'pex', peers: [{ ...info, neighbours: Array.from({ length: 33 }, (_, i) => `n${i}`) }], failed: [] });
+		expect(message({ t: 'pex', peers: [{ ...info, neighbours: Array.from({ length: 32 }, (_, i) => `n${i}`) }], failed: [] })).toBeTruthy();
+		bad({ t: 'pex', peers: [{ ...info, id: ids }], failed: [] });
+		bad({ t: 'pex', peers: [{ ...info, nat: 'x' }], failed: [] });
+		bad({ t: 'pex', peers: [{ ...info, share: 'a' }], failed: [] });
+		bad({ t: 'pex', peers: [{ ...info, saturated: 0 }], failed: [] });
+		bad({ t: 'pex', peers: [{ ...info, hops: -1 }], failed: [] });
+		bad({ t: 'pex', peers: [], failed: [['a', ids, 1]] });
+		bad({ t: 'pex', peers: [], failed: [['a', 'b']] });
+		bad({ t: 'pex', peers: [], failed: Array.from({ length: 4097 }, () => ['a', 'b', 1]) });
+	});
+
+	it('bounds relay', () => {
+		expect(message({ t: 'relay', to: 'x', from: 'y', ttl: 0, s: signal })).toBeTruthy();
+		bad({ t: 'relay', to: 'x', from: 'y', ttl: 5, s: signal });
+		bad({ t: 'relay', to: 'x', from: 'y', ttl: -1, s: signal });
+		bad({ t: 'relay', to: ids, from: 'y', ttl: 1, s: signal });
+		bad({ t: 'relay', to: 'x', from: 'y', ttl: 1, s: { ...signal, link: ids } });
+		bad({ t: 'relay', to: 'x', from: 'y', ttl: 1, s: { k: 'offer', sdp: 'v' } });
+	});
+});
+
+describe('bitmap', () => {
+	it('round-trips', () => {
+		const bytes = unbitmap(bitmap(13, (i) => i % 3 === 0), 13);
+		expect(Array.from({ length: 13 }, (_, i) => (bytes[i >> 3] >> (i & 7) & 1) === 1)).toEqual(Array.from({ length: 13 }, (_, i) => i % 3 === 0));
+		expect(bytes.length).toBe(2);
+	});
+	it('is LSB first', () => { expect(Array.from(unbitmap(bitmap(9, (i) => i === 0 || i === 8), 9))).toEqual([1, 1]); });
+	it('refuses the wrong length', () => { expect(() => unbitmap(bitmap(9, () => true), 17)).toThrow(ConnectionError); });
+});
+
+describe('matches', () => {
+	it('accepts anything when nothing is expected', () => { expect(matches(hello, null)).toBe(true); });
+	it('checks size and type', () => {
+		expect(matches(hello, { size: 2 ** 20, type: 'video/mp4' })).toBe(true);
+		expect(matches(hello, { size: 5, type: 'video/mp4' })).toBe(false);
+		expect(matches(hello, { size: 2 ** 20, type: 'video/webm' })).toBe(false);
+	});
+});
+
+describe('pexes', () => {
+	it('splits a digest into pex messages within what receivers take: 64 peers each, 32 neighbours an entry', () => {
+		const many = (n: number, p: string) => Array.from({ length: n }, (_, i) => `${p}${i}`);
+		const peers = many(100, 'p').map((id) => ({ ...info, id, neighbours: many(40, 'n') }));
+		const failed = many(5000, 'f').map((a) => [a, 'b', 1] as [string, string, number]);
+		const ms = pexes({ peers, failed });
+		expect(ms.length).toBeGreaterThan(1);
+		for (const m of ms) expect(message(JSON.parse(JSON.stringify(m)))).toEqual(m);
+		expect(ms.flatMap((m) => (m.t === 'pex' ? m.peers.map((e) => e.id) : []))).toEqual(peers.map((e) => e.id));
+		expect(ms.flatMap((m) => (m.t === 'pex' ? m.failed : [])).length).toBe(5000);
+		expect(ms.every((m) => m.t === 'pex' && m.peers.every((e) => e.neighbours.length === 32))).toBe(true);
+		expect(pexes({ peers: [info], failed: [] })).toEqual([{ t: 'pex', peers: [info], failed: [] }]);
+	});
+});

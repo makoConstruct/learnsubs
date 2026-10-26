@@ -1,11 +1,11 @@
-import type { Swarm } from './swarm';
+import type { FilmSwarm } from './network';
 import { VIDEO } from './swarm';
 import { streamType } from './streaming';
 import { t } from '../i18n/index.svelte';
 
 /** A URL the <video> can play while the film arrives from other peers: the service worker (src/service-worker.ts)
  * answers its range requests with bytes this page reads from the swarm. */
-export async function streamUrl(swarm: Swarm): Promise<{ url: string; stop: () => void }> {
+export async function streamUrl(swarm: Pick<FilmSwarm, 'welcome' | 'read'>): Promise<{ url: string; stop: () => void }> {
 	const sw = navigator.serviceWorker;
 	if (!sw) throw new Error(t('cowatch.stream.noServiceWorker'));
 	await sw.ready;

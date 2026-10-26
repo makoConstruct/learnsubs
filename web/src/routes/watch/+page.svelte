@@ -306,8 +306,10 @@
 	}
 
 	// Watching together: start a new session with this film on. A session this tab was already in is left first.
+	// `sharing`: which of the two buttons was pressed (the film goes down a tree, or through a mesh), while the visitor
+	// chooses a name first.
 	let player: Player | undefined = $state();
-	let sharing = $state(false), shareBusy = $state(false), shareError = $state('');
+	let sharing = $state<'tree' | 'mesh' | null>(null), shareBusy = $state(false), shareError = $state('');
 	const title = $derived(entry.data?.title ?? picked.file?.name ?? t('watch.defaultTitle'));
 
 	// Problem reports (the player adds its own, and a cowatch session its own).
@@ -325,7 +327,7 @@
 			error, subtitleError, addError, shareError, registrationMessage
 		}
 	});
-	async function share() {
+	async function share(mode: 'tree' | 'mesh') {
 		if (!player || (plain && embeddedReading)) return;
 		shareBusy = true;
 		shareError = '';
@@ -333,7 +335,7 @@
 			const at = player.playback();
 			if (!at.duration) throw new Error(t('watch.error.waitForVideo'));
 			await cowatch.session?.leave();
-			const s = (cowatch.session = await Session.start(client));
+			const s = (cowatch.session = await Session.start(client, mode));
 			const f = picked.file!;
 			await s.putOn(f, picked.fp ?? (await fingerprint(f)), plain
 				? { kind: 'plain', title, ...(selectedAudio !== null && { audioTrack: selectedAudio }), subtitles: embedded }
@@ -375,18 +377,22 @@
 	<Player bind:this={player} file={picked.file} learnsub={ready?.learnsub ?? null} lang={timings?.lang ?? ''} handle={picked.handle}
 		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} downloadBackup={downloadTimings}>
 		{#snippet actions()}
-			{#if !sharing}<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share() : (sharing = true))}>{t('watch.watchTogether')}</button>{/if}
+			{#if !sharing}
+				<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share('tree') : (sharing = 'tree'))}>{t('watch.watchTogether')}</button>
+				<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share('mesh') : (sharing = 'mesh'))}>{t('watch.watchTogetherMesh')}</button>
+			{/if}
 		{/snippet}
 	</Player>
 	{#if plain && embeddedReading}<p class="small dim" role="status">{t('watch.readingEmbeddedSubtitles', { progress })}</p>{/if}
 	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError} <ReportButton category="tracks" detail={subtitleError} /></p>{/if}
 	{#if shareError}<p class="error">{shareError} <ReportButton category="together" detail={shareError} /></p>{/if}
 	{#if sharing}
+		{@const mode = sharing}
 		<section class="measure" style="margin-top:28px">
-			<h3>{t('watch.watchTogether')}</h3>
-			<p class="small dim">{t('watch.together.explain')}</p>
+			<h3>{mode === 'mesh' ? t('watch.watchTogetherMesh') : t('watch.watchTogether')}</h3>
+			<p class="small dim">{mode === 'mesh' ? t('watch.together.explainMesh') : t('watch.together.explain')}</p>
 			<About />
-			<Identity action={t('watch.together.start')} busy={shareBusy || (plain && embeddedReading)} onsubmit={share} />
+			<Identity action={t('watch.together.start')} busy={shareBusy || (plain && embeddedReading)} onsubmit={() => share(mode)} />
 		</section>
 	{/if}
 	{#if plain}

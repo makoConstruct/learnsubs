@@ -1,0 +1,133 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CHANNEL, Link } from './transport';
+import { ConnectionError, failure, FRAME, HEADER, parseSignal, type Diagnostic, type SignalBody } from '../webrtc';
+import { iceServersFor } from '../../../../convex/cowatchIce';
+import { createHmac } from 'node:crypto';
+
+function peers(maxMessageSize = 65536, channel = true) {
+	const pc = { connectionState: 'new', iceConnectionState: 'new', iceGatheringState: 'new', signalingState: 'stable',
+		sctp: { maxMessageSize, transport: { state: 'connected' } }, remoteDescription: null, localDescription: { sdp: 'fixture SDP' },
+		createOffer: vi.fn(async () => ({ type: 'offer', sdp: 'fixture SDP' })),
+		createAnswer: vi.fn(async () => ({ type: 'answer', sdp: 'fixture SDP' })),
+		setLocalDescription: vi.fn(async () => {}),
+		setRemoteDescription: vi.fn(async (s: RTCSessionDescriptionInit) => { pc.remoteDescription = s as never; }),
+		addIceCandidate: vi.fn(async () => {}), close: vi.fn(() => {}),
+		onicecandidate: null as ((e: { candidate: { type: 'srflx'; toJSON: () => RTCIceCandidateInit } | null }) => void) | null };
+	const dc = Object.assign(new EventTarget(), { label: CHANNEL, readyState: 'open', bufferedAmount: 0, bufferedAmountLowThreshold: 0, binaryType: 'arraybuffer',
+		send: vi.fn((_data: unknown) => {}), close: vi.fn(() => {}) });
+	const reports: Diagnostic[] = [], sent: SignalBody[] = [];
+	const link = new Link('peer', 'fixture', pc as unknown as RTCPeerConnection, 'offerer', async (s) => { sent.push(s); }, (d) => reports.push(d));
+	if (channel) link.channel(dc as unknown as RTCDataChannel);
+	return { pc, dc, link, reports, sent };
+}
+afterEach(() => vi.useRealTimers());
+
+describe('WebRTC transport', () => {
+	it('refuses a negotiated message limit too small for a frame, and peers on another protocol', async () => {
+		const small = peers(16384);
+		await expect(small.link.sendBlock(1, 0, 0, new Uint8Array(1))).rejects.toMatchObject({ failure: { stage: 'transfer' } });
+		small.link.close();
+		const { link, dc } = peers(65536, false);
+		link.channel(Object.assign(dc, { label: 'film' }) as unknown as RTCDataChannel);
+		expect(link.closed).toBe(true);
+		expect(link.problem?.stage).toBe('welcome');
+	});
+	it('sends a block in frames that start at multiples of FRAME, offset into its piece', async () => {
+		const { link, dc } = peers(), bytes = new Uint8Array(180000).map((_, i) => i % 251), off = 1 << 18;
+		await link.sendBlock(1, 3, off, bytes);
+		const reconstructed = new Uint8Array(bytes.length);
+		for (const [data] of dc.send.mock.calls) {
+			const frame = data as Uint8Array<ArrayBuffer>, view = new DataView(frame.buffer);
+			expect(frame.length).toBeLessThanOrEqual(FRAME + HEADER);
+			expect([view.getUint32(0), view.getUint32(4), view.getUint32(8) % FRAME]).toEqual([1, 3, 0]);
+			reconstructed.set(frame.subarray(HEADER), view.getUint32(8) - off);
+		}
+		expect(reconstructed).toEqual(bytes);
+		expect(link.bytesOut).toBe(bytes.length + HEADER * Math.ceil(bytes.length / FRAME));
+		link.close();
+	});
+	it('propagates failed sends without exposing browser exception messages', async () => {
+		const { link, dc } = peers();
+		dc.send.mockImplementation(() => { throw new TypeError('private SDP and credential'); });
+		await expect(link.sendBlock(1, 0, 0, new Uint8Array(1))).rejects.toMatchObject({ failure: { stage: 'transfer', error: 'TypeError' } });
+		expect(JSON.stringify(failure('ice', 'Safe explanation', new Error('private SDP')))).not.toContain('private SDP');
+		link.close();
+	});
+	it('unblocks backpressure immediately on close and removes the timeout', async () => {
+		vi.useFakeTimers();
+		const { link, dc } = peers(); dc.bufferedAmount = 3 << 20;
+		const sending = expect(link.sendBlock(1, 0, 0, new Uint8Array(10))).rejects.toBeInstanceOf(ConnectionError);
+		link.close(); await sending;
+		expect(vi.getTimerCount()).toBe(0);
+		expect(dc.send).not.toHaveBeenCalled();
+	});
+	it('reports missing answers separately from ICE timeout after an answer', async () => {
+		vi.useFakeTimers();
+		const { link, dc, pc } = peers(); dc.readyState = 'connecting';
+		const noAnswer = expect(link.ready(100)).rejects.toMatchObject({ failure: { stage: 'answer' } });
+		await vi.advanceTimersByTimeAsync(100); await noAnswer;
+		pc.remoteDescription = {} as never;
+		const noPath = expect(link.ready(100)).rejects.toMatchObject({ failure: { stage: 'ice' } });
+		await vi.advanceTimersByTimeAsync(100); await noPath;
+		expect(vi.getTimerCount()).toBe(0); link.close();
+	});
+	it('trickles candidates discovered after three seconds and queues early remote candidates', async () => {
+		vi.useFakeTimers();
+		const { link, pc, sent } = peers();
+		const candidate = { candidate: 'candidate:1 1 udp 1 192.0.2.1 1234 typ srflx', sdpMid: '0', sdpMLineIndex: 0 };
+		await link.candidate(candidate);
+		expect(pc.addIceCandidate).not.toHaveBeenCalled();
+		await link.description('answer', 'fixture SDP');
+		expect(pc.addIceCandidate).toHaveBeenCalledWith(candidate);
+		await link.describe('offer');
+		await vi.advanceTimersByTimeAsync(3500);
+		pc.onicecandidate?.({ candidate: { type: 'srflx', toJSON: () => candidate } });
+		await vi.advanceTimersByTimeAsync(200);
+		pc.onicecandidate?.({ candidate: { type: 'srflx', toJSON: () => candidate } });
+		pc.onicecandidate?.({ candidate: null });
+		await vi.waitFor(() => expect(sent.map((s) => s.k)).toEqual(['offer', 'ice', 'ice']));
+		// The first went alone after a moment; the second and the end of them, gathered together, went together.
+		expect(sent.slice(1)).toEqual([{ k: 'ice', candidates: [candidate] }, { k: 'ice', candidates: [candidate, null] }]);
+		link.close();
+	});
+	it('rejects malformed signals and strips unrecognized fields from valid ones', () => {
+		expect(() => parseSignal('{')).toThrow();
+		expect(() => parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidate: {} }))).toThrow();
+		expect(() => parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidates: [null, {}] }))).toThrow();
+		expect(() => parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidates: [] }))).toThrow();
+		const c = { candidate: 'candidate:1 1 udp 1 192.0.2.1 1234 typ host', sdpMid: '0', sdpMLineIndex: 0 };
+		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidates: [c, null] }))).toEqual({ film: 'f', link: 'l', k: 'ice', candidates: [c, null] });
+		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidate: c }))).toEqual({ film: 'f', link: 'l', k: 'ice', candidates: [c] });
+		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'error', stage: 'ice', credential: 'do not retain' }))).toEqual({ film: 'f', link: 'l', k: 'error', stage: 'ice' });
+		for (const k of ['reverse', 'cancel']) expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k, extra: 'ignored' }))).toEqual({ film: 'f', link: 'l', k });
+	});
+	it('waits for a remotely created channel and cleans up if closed before it arrives', async () => {
+		vi.useFakeTimers();
+		const { link, dc } = peers(65536, false);
+		const ready = link.ready(1000);
+		link.channel(dc as unknown as RTCDataChannel);
+		await ready;
+		expect(vi.getTimerCount()).toBe(0);
+		link.close();
+		const pending = peers(65536, false).link;
+		const stopped = expect(pending.ready(1000)).rejects.toBeInstanceOf(ConnectionError);
+		pending.close();
+		await stopped;
+		expect(vi.getTimerCount()).toBe(0);
+	});
+});
+
+describe('optional TURN credentials', () => {
+	it('keeps STUN-only deployments working and signs expiring relay credentials', async () => {
+		expect(await iceServersFor(undefined, undefined, 'peer')).toHaveLength(2);
+		const servers = await iceServersFor('turn:relay.example:3478,turns:relay.example:443?transport=tcp', 'test-only-signing-value', 'peer', 1000);
+		const relay = servers[2];
+		expect(relay.username).toBe('3601:peer');
+		expect(relay.credential).toBe(createHmac('sha1', 'test-only-signing-value').update('3601:peer').digest('base64'));
+		expect(JSON.stringify(servers)).not.toContain('test-only-signing-value');
+	});
+	it('rejects partial config and credential-bearing URLs without echoing them', async () => {
+		await expect(iceServersFor('turn:relay.example', undefined, 'peer')).rejects.toThrow('both');
+		await expect(iceServersFor('turn:user:password@relay.example', 'test', 'peer')).rejects.toThrow('without credentials');
+	});
+});

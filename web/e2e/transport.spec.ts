@@ -8,7 +8,7 @@ test('real swarms transfer exact bytes with a 64 KiB receive limit and late tric
 	const result = await page.evaluate(async () => {
 		const path = '/src/lib/cowatch/swarm.ts';
 		const { Swarm, META, VIDEO } = await import(/* @vite-ignore */ path) as typeof import('../src/lib/cowatch/swarm');
-		type Signal = import('../src/lib/cowatch/transport').Signal;
+		type Signal = import('../src/lib/cowatch/webrtc').Signal;
 		const outcomes = [];
 		for (const reverse of [false, true]) {
 			const bytes = new Uint8Array((1 << 20) + 123).map((_, i) => i % 251);
@@ -29,12 +29,12 @@ test('real swarms transfer exact bytes with a 64 KiB receive limit and late tric
 				// Real signalling acknowledges storage, not remote processing.
 				tasks.push(deliver().catch((e: unknown) => { errors.push(e instanceof Error ? e.name : 'unknown'); }));
 			};
-			a = new Swarm(`fixture-${crypto.randomUUID()}`, (_to, s) => send('a', s), reverse ? null : source, async () => ({ iceServers: [] }));
-			b = new Swarm(a.film, (_to, s) => send('b', s), reverse ? source : null, async () => ({ iceServers: [] }));
-			const guest = reverse ? a : b;
+			a = new Swarm(`fixture-${crypto.randomUUID()}`, 'a', (_to, s) => send('a', s), reverse ? null : source, async () => ({ iceServers: [] }));
+			b = new Swarm(a.film, 'b', (_to, s) => send('b', s), reverse ? source : null, async () => ({ iceServers: [] }));
+			const guest = reverse ? a : b, host = reverse ? 'b' : 'a';
 			try {
-				const link = await guest.attach([reverse ? 'b' : 'a']);
-				if (!link) throw new Error(JSON.stringify([...guest.diagnostics.values()]));
+				if (!await guest.join([host])) throw new Error(JSON.stringify([...guest.diagnostics.values()]));
+				const link = guest.neighbours.get(host)!.link;
 				const meta = await guest.piece(META, 0);
 				const first = await guest.piece(VIDEO, 0), last = await guest.piece(VIDEO, 1);
 				const received = new Uint8Array(first.length + last.length); received.set(first); received.set(last, first.length);
@@ -60,7 +60,7 @@ test('a candidate arriving before its offer is retained and applied', async ({ p
 		const found = new Promise<RTCIceCandidateInit>((resolve) => { pc.onicecandidate = (e) => { if (e.candidate) resolve(e.candidate.toJSON()); }; });
 		await pc.setLocalDescription(await pc.createOffer());
 		const candidate = await found;
-		const swarm = new Swarm('early-fixture', async () => {}, { meta: new Uint8Array([1]), file: new File(['fixture'], 'fixture') }, async () => ({ iceServers: [] }));
+		const swarm = new Swarm('early-fixture', 'host', async () => {}, { meta: new Uint8Array([1]), file: new File(['fixture'], 'fixture') }, async () => ({ iceServers: [] }));
 		try {
 			await swarm.onSignal('peer', { k: 'ice', link: 'early', film: swarm.film, candidates: [candidate] });
 			await swarm.onSignal('peer', { k: 'offer', link: 'early', film: swarm.film, sdp: pc.localDescription!.sdp.replace(/^a=candidate:.*\r?\n/gm, '') });
@@ -75,19 +75,20 @@ test('a failed binary send reports a transfer failure to both ends instead of st
 	const result = await page.evaluate(async () => {
 		const path = '/src/lib/cowatch/swarm.ts';
 		const { Swarm, META } = await import(/* @vite-ignore */ path) as typeof import('../src/lib/cowatch/swarm');
-		type Signal = import('../src/lib/cowatch/transport').Signal;
+		type Signal = import('../src/lib/cowatch/webrtc').Signal;
 		let host: InstanceType<typeof Swarm>, guest: InstanceType<typeof Swarm>;
 		const send = async (from: string, s: Signal) => { void (from === 'host' ? guest : host).onSignal(from, s); };
-		host = new Swarm('failure-fixture', (_to, s) => send('host', s), { meta: new Uint8Array([1, 2, 3]), file: new File(['fixture'], 'fixture') }, async () => ({ iceServers: [] }));
-		guest = new Swarm(host.film, (_to, s) => send('guest', s), null, async () => ({ iceServers: [] }));
+		host = new Swarm('failure-fixture', 'host', (_to, s) => send('host', s), { meta: new Uint8Array([1, 2, 3]), file: new File(['fixture'], 'fixture') }, async () => ({ iceServers: [] }));
+		guest = new Swarm(host.film, 'guest', (_to, s) => send('guest', s), null, async () => ({ iceServers: [] }));
 		const original = RTCDataChannel.prototype.send;
 		RTCDataChannel.prototype.send = function (data: Parameters<RTCDataChannel['send']>[0]) {
 			if (typeof data !== 'string') throw new TypeError('fixture binary send failure');
 			original.call(this, data as never);
 		};
 		try {
-			const stopped = new Promise<string>((resolve) => { guest.onparentlost = (problem) => resolve(problem?.stage ?? 'closed'); });
-			await guest.attach(['host']);
+			await guest.join(['host']);
+			const link = guest.neighbours.get('host')!.link;
+			const stopped = new Promise<string>((resolve) => { guest.onisolated = () => resolve(link.problem?.stage ?? 'closed'); });
 			void guest.piece(META, 0).catch(() => {});
 			const stage = await stopped;
 			return { stage, hostFailure: [...host.diagnostics.values()].at(-1)?.failure?.stage };

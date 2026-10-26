@@ -1,114 +1,51 @@
-import { STUN_SERVERS } from '../../../convex/cowatchIce';
 import { t } from '../i18n/index.svelte';
+import { sample, type Rate } from './rates';
+import { ConnectionError, counts, failure, FRAME, HEADER, ICE_BATCH, ICE_BATCH_MS, STAGES, TYPES, within, type CandidateType, type Diagnostic, type Failure, type SignalBody, type Stage } from './webrtc';
 
-/** WebRTC signalling and bounded, shareable diagnostics. Never record SDP, addresses, URLs or credentials. */
-export type Stage = 'setup' | 'signalling' | 'answer' | 'ice' | 'channel' | 'welcome' | 'transfer';
-export type Failure = Readonly<{ stage: Stage; message: string; error?: string }>;
-export type SignalBody =
-	{ k: 'offer' | 'answer'; sdp: string } |
-	{ k: 'ice'; candidates: (RTCIceCandidateInit | null)[] } |
-	{ k: 'reverse' } | { k: 'cancel' } |
-	{ k: 'error'; stage: Stage };
-export type Signal = Readonly<{ film: string; link: string } & SignalBody>;
-const STAGES: readonly string[] = ['setup', 'signalling', 'answer', 'ice', 'channel', 'welcome', 'transfer'];
-const TYPES = ['host', 'srflx', 'prflx', 'relay'] as const;
-const ICE_BATCH_MS = 100, ICE_BATCH = 32; // candidates gathered this close together go out in one signal, up to this many
-const MAX_ICE = 64; // candidates a signal may carry
-type CandidateType = typeof TYPES[number];
-const counts = (): Record<CandidateType, number> => ({ host: 0, srflx: 0, prflx: 0, relay: 0 });
-export type Diagnostic = Readonly<{
-	link: string; role: 'offerer' | 'answerer'; stage: Stage; elapsedMs: number;
-	transfer?: 'download' | 'upload';
-	connection: RTCPeerConnectionState; ice: RTCIceConnectionState; gathering: RTCIceGatheringState;
-	signalling: RTCSignalingState; channel: RTCDataChannelState | 'none';
-	local: Readonly<Record<CandidateType, number>>; remote: Readonly<Record<CandidateType, number>>;
-	stunErrors: readonly number[]; failure?: Failure; maxMessageSize?: number;
-	pair?: Readonly<{ local: string; remote: string; protocol: string; rttMs?: number }>;
-	/** ICE states in the order reached, and the DTLS state when the link failed: tells ICE failures from handshake failures. */
-	iceSeen: readonly RTCIceConnectionState[]; dtlsAtFailure?: RTCDtlsTransportState | 'none';
-}>;
-export const DEFAULT_ICE: RTCConfiguration = { iceServers: STUN_SERVERS };
+// The mesh's peer connections and their data channels; webrtc.ts has what they share with the tree's (tree/transport.ts).
 
-export class ConnectionError extends Error {
-	constructor(readonly failure: Failure) { super(failure.message); }
-}
-export function failure(stage: Stage, message: string, cause?: unknown): ConnectionError {
-	// Browser/Convex exception messages can contain SDP, credentials or URLs. Keep only known error names.
-	const name = cause instanceof Error && /^(?:[A-Za-z]+Error|Error)$/.test(cause.name) ? cause.name : undefined;
-	return new ConnectionError({ stage, message, ...(name && { error: name }) });
-}
-
-export async function within<T>(promise: Promise<T>, ms: number, timedOut: () => ConnectionError): Promise<T> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	try { return await Promise.race([promise, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(timedOut()), ms); })]); }
-	finally { clearTimeout(timer); }
-}
-
-export function parseSignal(data: string): Signal {
-	const s: unknown = JSON.parse(data);
-	if (!s || typeof s !== 'object' || !('film' in s) || !('link' in s) ||
-		typeof s.film !== 'string' || typeof s.link !== 'string' || s.film.length > 128 || s.link.length > 128) throw new Error('Invalid signal');
-	return { film: s.film, link: s.link, ...signalBody(s) };
-}
-/** The offer, answer, candidates or notice a signal carries. */
-export function signalBody(s: unknown): SignalBody {
-	if (!s || typeof s !== 'object' || !('k' in s)) throw new Error('Invalid signal');
-	if (s.k === 'reverse' || s.k === 'cancel') return { k: s.k };
-	if ((s.k === 'offer' || s.k === 'answer') && 'sdp' in s && typeof s.sdp === 'string' && s.sdp.length <= 64_000)
-		return { k: s.k, sdp: s.sdp };
-	if (s.k === 'error' && 'stage' in s && typeof s.stage === 'string' && STAGES.includes(s.stage))
-		return { k: 'error', stage: s.stage as Stage };
-	if (s.k === 'ice') {
-		// `candidate`: one at a time, from tabs opened before 25 Oct 2026.
-		const list: unknown = 'candidates' in s ? s.candidates : 'candidate' in s ? [s.candidate] : undefined;
-		if (Array.isArray(list) && list.length && list.length <= MAX_ICE) {
-			const candidates: (RTCIceCandidateInit | null)[] = [];
-			for (const c of list) {
-				const parsed = parseCandidate(c);
-				if (parsed === undefined) throw new Error('Invalid signal');
-				candidates.push(parsed);
-			}
-			return { k: 'ice', candidates };
-		}
-	}
-	throw new Error('Invalid signal');
-}
-/** An ICE candidate, null for the end of them, or undefined if it isn't one. */
-function parseCandidate(c: unknown): RTCIceCandidateInit | null | undefined {
-	if (c === null) return null;
-	if (c && typeof c === 'object' && 'candidate' in c && typeof c.candidate === 'string' && c.candidate.length <= 4096 &&
-		'sdpMid' in c && (c.sdpMid === null || typeof c.sdpMid === 'string') &&
-		'sdpMLineIndex' in c && (c.sdpMLineIndex === null || (Number.isInteger(c.sdpMLineIndex) && Number(c.sdpMLineIndex) >= 0)))
-		return { candidate: c.candidate, sdpMid: c.sdpMid, sdpMLineIndex: c.sdpMLineIndex as number | null };
-	return undefined;
-}
-
-/** A frame: resource, piece and offset in it (u32 each), then up to FRAME bytes. Frames start at multiples of FRAME, so
- * a piece can arrive in any order, over several channels, and a frame that comes twice is recognised. */
-export const HEADER = 12;
-export const FRAME = 1 << 15;
 /** The data channel's label: peers running another version of the protocol don't get as far as a welcome. */
-export const CHANNEL = 'film/2';
+export const CHANNEL = 'film/4';
+/** How long a peer connection may take to open its channel once dialled: signalled through the mesh (a further lane
+ * over its neighbour's first, or relayed hop by hop), or through Convex (a bootstrap). */
+export const DIAL_MS = { mesh: 10_000, convex: 15_000 } as const;
 const BUFFERED_S = 0.25; // how much a channel keeps queued, in seconds at the rate it has been sending
-const MIN_BUFFERED = 256 << 10, MAX_BUFFERED = 8 << 20;
+// At least two frames: the floor applies to any channel sending under 256 KiB/s. One of 256 KiB, on a source sharing its
+// uplink over 16 lanes (1.25 Mbit/s each), held 1.6 s of sends ahead of whatever was asked next on every lane, the meta
+// and the start's last blocks among them.
+const MIN_BUFFERED = 64 << 10, MAX_BUFFERED = 8 << 20;
+const IDLE_MS = 2000; // a channel that has sent nothing for this long measures its rate afresh when it sends again
 
 type Bytes = Uint8Array<ArrayBuffer>;
+/** A block a link sends, frame by frame: its bytes (filling as they come, on a peer still fetching it), whether frame
+ * `f` of it is there, and a wait for the next of its frames to come (rejected if it can't). */
+export type FrameView = { bytes: Uint8Array; has(f: number): boolean; next(): Promise<void> };
 export class Link {
 	dc: RTCDataChannel | null = null;
 	closed = false;
 	onjson: (value: unknown) => void = () => {};
 	onbinary: (value: ArrayBuffer) => void = () => {};
 	onclose: () => void = () => {};
-	/** Blocks a child asked for on this link and not yet sent. `p`: 2 its video waits for it, 1 it soon will, 0 later. */
-	asks: { r: number; i: number; b: number; p: number }[] = [];
+	/** Blocks the other end asked for on this link and not yet sent whole. `p`: 3 its video waits for it, 2 soon will,
+	 * 1 in a minute, 0 later; `s`: asked while it buffers to start; `e`: a second copy, sent from its end. `sent`: frames
+	 * of it sent; `view`: its bytes, once looked up (loading meanwhile); `gone`: it can't come here. */
+	asks: { r: number; i: number; b: number; p: number; s?: boolean; e?: boolean; sent?: number; view?: FrameView; loading?: boolean; gone?: boolean }[] = [];
+	/** The block of the frame last sent; 'waiting' while no ask has a frame it may send. */
 	sending: string | null = null;
+	/** Its asks are being served. */
+	serving = false;
 	/** The block being sent, when the child said it has it from elsewhere. */
 	dropped: string | null = null;
 	/** When this link started sending an urgent block, while it is. */
 	urgentSince = 0;
+	/** Waiting for the channel's queue to drain: its association sends as fast as it can; since when. */
+	blocked = false;
+	blockedSince = 0;
+	/** ... the queue as last sampled while it waits, and when it was last seen to fall (fallen). */
+	queued = 0;
+	fell = 0;
 	/** When the channel last took a frame: a link stuck longer than that is waiting on a stalled association. */
 	lastSent = 0;
-	sent = new Set<string>();
 	/** Film and meta bytes received and sent on this link. */
 	bytesIn = 0;
 	bytesOut = 0;
@@ -131,10 +68,13 @@ export class Link {
 	private lost: ReturnType<typeof setTimeout> | undefined;
 	private abort = new AbortController();
 	private opened = new Set<() => void>();
-	private drained = { at: 0, bytes: 0 };
+	private drained: Rate = { rate: 0, at: 0, mark: 0 };
 	/** Bytes per second the channel has been sending at, while it had something to send. */
-	rate = 0;
+	get rate(): number { return this.drained.rate; }
 	transfer: Diagnostic['transfer'];
+	/** The connection's round trip, ms, once measured; `refreshRtt` measures it again. */
+	get rtt(): number | undefined { return this.pair?.rttMs; }
+	refreshRtt(): Promise<void> { return this.stats(true); }
 
 	constructor(readonly remote: string, readonly id: string, readonly pc: RTCPeerConnection,
 		readonly role: Diagnostic['role'], private publish: (s: SignalBody) => Promise<unknown>,
@@ -175,7 +115,8 @@ export class Link {
 			iceSeen: [...this.iceSeen], ...(this.dtlsAtFailure && { dtlsAtFailure: this.dtlsAtFailure }) });
 	}
 	setStage(stage: Stage): void { this.stage = stage; this.update(); }
-	private async stats(): Promise<void> {
+	/** The selected candidate pair and its round trip; `quiet`: without a diagnostics update. */
+	private async stats(quiet = false): Promise<void> {
 		try {
 			const stats = await this.pc.getStats();
 			stats.forEach((s) => {
@@ -184,7 +125,7 @@ export class Link {
 				if (pair && local && remote) this.pair = { local: local.candidateType, remote: remote.candidateType, protocol: local.protocol,
 					...(typeof pair.currentRoundTripTime === 'number' && { rttMs: Math.round(pair.currentRoundTripTime * 1000) }) };
 			});
-			this.update();
+			if (!quiet) this.update();
 		} catch { /* Stats are optional; a closed peer may no longer supply them. */ }
 	}
 	/** Candidates gathered within ICE_BATCH_MS of each other share a signal; the end of them goes at once. */
@@ -297,41 +238,64 @@ export class Link {
 	}
 	/** Send `data`, which starts `off` bytes into piece `i` of resource `r`, keeping no more queued than the channel
 	 * sends in BUFFERED_S: enough that it never idles, little enough that something urgent isn't stuck behind a lot.
-	 * `dropped`: stop part way, because the other end no longer needs the rest. */
-	async sendBlock(r: number, i: number, off: number, data: Bytes, dropped = () => false): Promise<void> {
-		if (this.stage !== 'transfer') this.setStage('transfer');
-		const limit = this.pc.sctp?.maxMessageSize;
-		if (limit && limit < FRAME + HEADER) throw failure('transfer', t('cowatch.failure.limitTooSmall'));
-		for (let at = 0; at < data.length; at += FRAME) {
-			const dc = this.dc;
-			if (this.closed || !dc || dc.readyState !== 'open') throw failure('transfer', t('cowatch.failure.closedDuringPiece'));
-			const high = this.buffered();
-			if (dc.bufferedAmount > high) {
-				dc.bufferedAmountLowThreshold = high >> 1;
-				await this.wait<void>(30_000, 'transfer', t('cowatch.failure.stoppedAccepting'), (resolve) => {
-					const low = () => resolve();
-					dc.addEventListener('bufferedamountlow', low, { once: true });
-					return () => dc.removeEventListener('bufferedamountlow', low);
-				});
-			}
+	 * `dropped`: stop part way, because the other end no longer needs the rest. `back`: last frame first (a second copy
+	 * of a block already arriving from its start: the two meet, and little comes twice). */
+	async sendBlock(r: number, i: number, off: number, data: Bytes, dropped = () => false, back = false): Promise<void> {
+		const frames = Math.ceil(data.length / FRAME);
+		for (let k = 0; k < frames; k++) {
+			const at = (back ? frames - 1 - k : k) * FRAME;
+			await this.room();
 			if (dropped()) return;
-			const part = data.subarray(at, at + FRAME), frame = new Uint8Array(HEADER + part.length), dv = new DataView(frame.buffer);
-			dv.setUint32(0, r); dv.setUint32(4, i); dv.setUint32(8, off + at); frame.set(part, HEADER);
-			try { dc.send(frame); } catch (e) { throw failure('transfer', t('cowatch.failure.sendFrameFail'), e); }
-			this.bytesOut += frame.length;
-			this.lastSent = performance.now();
+			this.sendFrame(r, i, off + at, data.subarray(at, at + FRAME));
 		}
+	}
+	/** Until the channel keeps under BUFFERED_S of what it sends queued: a frame sent then isn't stuck behind much. */
+	async room(): Promise<void> {
+		const dc = this.dc;
+		if (this.closed || !dc || dc.readyState !== 'open') throw failure('transfer', t('cowatch.failure.closedDuringPiece'));
+		const high = this.buffered();
+		if (dc.bufferedAmount <= high) return;
+		dc.bufferedAmountLowThreshold = high >> 1;
+		this.blocked = true;
+		this.blockedSince = this.fell = performance.now();
+		this.queued = dc.bufferedAmount;
+		try {
+			await this.wait<void>(30_000, 'transfer', t('cowatch.failure.stoppedAccepting'), (resolve) => {
+				const low = () => resolve();
+				dc.addEventListener('bufferedamountlow', low, { once: true });
+				return () => dc.removeEventListener('bufferedamountlow', low);
+			});
+		} finally { this.blocked = false; }
+	}
+	/** While it waits for room: when its queue was last seen to fall, sampled now (else when it began to wait). One
+	 * that drains, however slowly, isn't stalled: frames leave it only every frame's time at its rate. */
+	fallen(now = performance.now()): number {
+		const q = this.dc?.bufferedAmount ?? 0;
+		if (q < this.queued) this.fell = now;
+		this.queued = q;
+		return Math.max(this.blockedSince, this.fell);
+	}
+	/** One frame: `part`, which starts `off` bytes into piece `i` of resource `r`. */
+	sendFrame(r: number, i: number, off: number, part: Uint8Array): void {
+		if (this.stage !== 'transfer') this.setStage('transfer');
+		const limit = this.pc.sctp?.maxMessageSize, dc = this.dc;
+		if (limit && limit < FRAME + HEADER) throw failure('transfer', t('cowatch.failure.limitTooSmall'));
+		if (this.closed || !dc || dc.readyState !== 'open') throw failure('transfer', t('cowatch.failure.closedDuringPiece'));
+		const frame = new Uint8Array(HEADER + part.length), dv = new DataView(frame.buffer);
+		dv.setUint32(0, r); dv.setUint32(4, i); dv.setUint32(8, off); frame.set(part, HEADER);
+		try { dc.send(frame); } catch (e) { throw failure('transfer', t('cowatch.failure.sendFrameFail'), e); }
+		this.bytesOut += frame.length;
+		this.lastSent = performance.now();
 	}
 	/** How much to keep queued: BUFFERED_S of what the channel has been sending. */
 	private buffered(): number {
 		const now = performance.now(), sent = this.bytesOut - (this.dc?.bufferedAmount ?? 0), d = this.drained;
-		if (!d.at || now - d.at > 2000) this.drained = { at: now, bytes: sent };
-		else if (now - d.at >= 250) {
-			const rate = (sent - d.bytes) / (now - d.at) * 1000;
-			this.rate = this.rate ? 0.7 * this.rate + 0.3 * rate : rate;
-			this.drained = { at: now, bytes: sent };
-		}
-		return Math.min(MAX_BUFFERED, Math.max(MIN_BUFFERED, this.rate * BUFFERED_S));
+		// What it sends while it has nothing to send isn't what it could: after a pause, measured from the next send on.
+		// (Not also kept up over shorter gaps, the queue run dry: a rate that never falls kept queues long enough to
+		// slow starts by 0.7-1 s on the bench, n1 and n2.)
+		if (!d.at || now - d.at > IDLE_MS) { d.at = now; d.mark = sent; }
+		else sample(d, sent, now);
+		return Math.min(MAX_BUFFERED, Math.max(MIN_BUFFERED, d.rate * BUFFERED_S));
 	}
 	fail(error: ConnectionError): void {
 		if (this.closed) return;

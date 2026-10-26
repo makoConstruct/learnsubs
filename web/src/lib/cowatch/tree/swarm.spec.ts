@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import { matches, message, META, PIECE, Swarm, VIDEO, type Welcome } from './swarm';
+import { MAX_FILM, MAX_META } from '../../../../convex/cowatchRules';
+
+describe('a peer’s welcome', () => {
+	const welcome = (sizes: unknown[], type: unknown = 'video/mp4') => ({ t: 'welcome', sizes, video: { type, name: 'film.mp4' } });
+
+	it('is capped and typed, so a peer can’t make this one loop or allocate without bound', () => {
+		expect(message(welcome([10, 2 ** 20]))).toEqual(welcome([10, 2 ** 20]));
+		for (const w of [welcome([MAX_META + 1, 10]), welcome([10, MAX_FILM + 1]), welcome([10, 9e15]), welcome([10, 10], 'text/html'), welcome([10, 10], 7), welcome([0, 10])])
+			expect(() => message(w)).toThrow(/invalid/);
+	});
+
+	it('must be the film the room has on', () => {
+		const w = message(welcome([10, 1000])) as Welcome;
+		expect(w.sizes[META]).toBe(10);
+		expect(matches(w, null)).toBe(true);
+		expect(matches(w, { size: 1000, type: 'video/mp4' })).toBe(true);
+		expect(matches(w, { size: 1000, type: '' })).toBe(true); // the room's default
+		expect(matches(w, { size: w.sizes[VIDEO] + 1, type: 'video/mp4' })).toBe(false);
+		expect(matches(w, { size: 1000, type: 'video/webm' })).toBe(false);
+	});
+});
+
+describe('the video’s reads', () => {
+	const PIECES = 8, SECONDS = 80; // 0.1 MiB a second: the 20 s start buffer is two pieces, 10 s of playback one
+	async function viewer() {
+		const sw = new Swarm('film-1', async () => {}, null);
+		await sw.ready;
+		sw.welcome = { t: 'welcome', sizes: [10, PIECES * PIECE], video: { type: 'video/mp4', name: 'a.mp4' } };
+		const urgent: [number, number, boolean][] = [];
+		sw.piece = async (r, i, u = false) => { urgent.push([r, i, u]); return new Uint8Array(PIECE); };
+		const read = async (r: number, i: number) => { urgent.length = 0; await sw.read(r, i * PIECE, i * PIECE); return urgent[0][2]; };
+		return { sw, read };
+	}
+
+	it('are all urgent until the playhead and the film’s duration are known', async () => {
+		const { sw, read } = await viewer();
+		expect(await read(VIDEO, 5)).toBe(true);
+		sw.playhead(0, true);
+		expect(await read(VIDEO, 5)).toBe(true);
+		sw.close();
+	});
+
+	it('are urgent only near the playhead: the start buffer while it buffers to start, then the next seconds', async () => {
+		const { sw, read } = await viewer();
+		sw.duration(SECONDS);
+		sw.playhead(0, true);
+		expect(await read(VIDEO, 0)).toBe(true);
+		expect(await read(VIDEO, 1)).toBe(true);
+		expect(await read(VIDEO, 2)).toBe(false); // the video's read-ahead
+		sw.playhead(30, false); // piece 3
+		expect(await read(VIDEO, 3)).toBe(true);
+		expect(await read(VIDEO, 4)).toBe(false);
+		expect(await read(VIDEO, 1)).toBe(false); // behind it, and no jump: not what the video waits for
+		expect(await read(META, 0)).toBe(true);
+		sw.close();
+	});
+
+	it('make a piece on its way urgent once the playhead comes near it', async () => {
+		const sw = new Swarm('film-1', async () => {}, null);
+		await sw.ready;
+		sw.welcome = { t: 'welcome', sizes: [10, PIECES * PIECE], video: { type: 'video/mp4', name: 'a.mp4' } };
+		sw.duration(SECONDS);
+		sw.playhead(0, false);
+		void sw.read(VIDEO, 0, 0).catch(() => {}); // where the video plays
+		void sw.read(VIDEO, 4 * PIECE, 4 * PIECE).catch(() => {}); // read ahead: not urgent, and on its way
+		const pending = (sw as unknown as { pending: Map<string, { urgent: boolean }> }).pending;
+		expect(pending.get(`${VIDEO}:4`)?.urgent).toBe(false);
+		sw.playhead(25, false); // the next 10 s end at 3.5 MiB
+		expect(pending.get(`${VIDEO}:4`)?.urgent).toBe(false);
+		sw.playhead(31, false); // ... and here at 4.1 MiB
+		expect(pending.get(`${VIDEO}:4`)?.urgent).toBe(true);
+		sw.close();
+	});
+});
+
+describe('the video’s reads on a film whose bytes aren’t where the average bitrate puts them', () => {
+	const PIECES = 8, SECONDS = 80; // 0.1 MiB a second on average; the video's bytes for 40 s are really at 6 MiB, not 4
+	async function viewer() {
+		const sw = new Swarm('film-1', async () => {}, null);
+		await sw.ready;
+		sw.welcome = { t: 'welcome', sizes: [10, PIECES * PIECE], video: { type: 'video/mp4', name: 'a.mp4' } };
+		sw.duration(SECONDS);
+		const asked: boolean[] = [];
+		sw.piece = async (_r, _i, u = false) => { asked.push(u); return new Uint8Array(PIECE); };
+		const read = async (i: number) => { asked.length = 0; await sw.read(VIDEO, i * PIECE, i * PIECE); return asked[0]; };
+		return { sw, read };
+	}
+
+	it('are urgent at the real position after a jump, not behind it or at the estimate', async () => {
+		const { sw, read } = await viewer();
+		sw.playhead(40, false); // a seek (or the join target)
+		expect(await read(6)).toBe(true); // the video's first read after it: where the head is
+		expect(await read(7)).toBe(false); // its read-ahead
+		expect(await read(4)).toBe(false); // where the estimate put the head
+		sw.playhead(40.5, false); // playing on: the same anchor
+		expect(await read(6)).toBe(true);
+		sw.close();
+	});
+
+	it('are all urgent while the video is starved', async () => {
+		const { sw, read } = await viewer();
+		sw.playhead(40, false);
+		expect(await read(6)).toBe(true);
+		expect(await read(7)).toBe(false);
+		sw.playhead(40.2, false, true);
+		expect(await read(7)).toBe(true);
+		sw.close();
+	});
+
+	it('count as held from the anchored head', async () => {
+		const sw = new Swarm('film-1', async () => {}, null);
+		await sw.ready;
+		sw.welcome = { t: 'welcome', sizes: [10, PIECES * PIECE], video: { type: 'video/mp4', name: 'a.mp4' } };
+		sw.duration(SECONDS);
+		const store = (sw as unknown as { store: { put(k: string, b: Uint8Array): void } }).store;
+		for (const i of [6, 7]) store.put(`${VIDEO}:${i}`, new Uint8Array(PIECE));
+		sw.playhead(40, true);
+		expect(sw.covers(40, 20)).toBe(false); // the estimate: pieces 4 to 6
+		void sw.read(VIDEO, 6 * PIECE, 6 * PIECE);
+		expect(sw.covers(40, 20)).toBe(true); // anchored: 6 to the end
+		sw.close();
+	});
+
+	it('while it buffers to start, have the join window at the head asked for before where the video last read', async () => {
+		const sw = new Swarm('film-1', async () => {}, null);
+		await sw.ready;
+		sw.welcome = { t: 'welcome', sizes: [10, PIECES * PIECE], video: { type: 'video/mp4', name: 'a.mp4' } };
+		sw.duration(SECONDS);
+		const sent: { t: string; r?: number; i?: number }[] = [];
+		const link = { closed: false, send: (m: { t: string }) => { sent.push(m); }, close: () => {} };
+		const now = performance.now();
+		const inside = sw as unknown as { parent: unknown; lanes: unknown[]; at: number; pump(): void };
+		inside.parent = link;
+		inside.lanes = [{ link, owed: new Set(), last: now, since: now, got: 0, rate: 0, mark: { at: now, got: 0 }, stuck: false }];
+		inside.at = 5; // the video read piece 5 last
+		sw.playhead(20, true); // and now buffers to join at 20 s: piece 2
+		inside.pump();
+		expect(sent.filter((m) => m.t === 'req' && m.r === VIDEO).map((m) => m.i)).toEqual([2, 2, 2, 2]); // its four blocks
+		sw.playhead(20.1, false); // playing: new pieces from where it read
+		sent.length = 0;
+		inside.lanes = [{ link, owed: new Set(), last: now, since: now, got: 0, rate: 0, mark: { at: now, got: 0 }, stuck: false }];
+		inside.pump();
+		expect(sent.filter((m) => m.t === 'req' && m.r === VIDEO).map((m) => m.i)).toEqual([5, 5, 5, 5]);
+		sw.close();
+	});
+});
+
+describe('what this peer holds of the film', () => {
+	it('is the pieces the next seconds take at the film’s average bitrate, all of them on the source', async () => {
+		const sw = new Swarm('film-1', async () => {}, null);
+		await sw.ready;
+		sw.welcome = { t: 'welcome', sizes: [10, 8 * PIECE], video: { type: 'video/mp4', name: 'a.mp4' } };
+		expect(sw.covers(20, 20)).toBe(false); // no duration yet
+		sw.duration(80); // 0.1 MiB a second: 20 s from 20 s is pieces 2 to 4
+		const store = (sw as unknown as { store: { put(k: string, b: Uint8Array): void } }).store;
+		for (const i of [2, 3]) store.put(`${VIDEO}:${i}`, new Uint8Array(PIECE));
+		expect(sw.covers(20, 20)).toBe(false);
+		store.put(`${VIDEO}:4`, new Uint8Array(PIECE));
+		expect(sw.covers(20, 20)).toBe(true);
+		expect(sw.covers(10, 20)).toBe(false);
+		sw.close();
+		const source = new Swarm('film-1', async () => {}, { meta: new Uint8Array(10), file: new File([new Uint8Array(10)], 'a.mp4', { type: 'video/mp4' }) });
+		expect(source.covers(0, 20)).toBe(true);
+		source.close();
+	});
+});

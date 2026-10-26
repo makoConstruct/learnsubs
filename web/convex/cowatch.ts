@@ -5,10 +5,11 @@ import { ConvexError, v } from 'convex/values';
 import { userError } from './errors';
 import type { Doc, Id } from './_generated/dataModel';
 import { CHAT_SHOWN, FUTURE_MS, KEEP_MS, MAX_FILM, MAX_KIDS, MEDIA_TYPE, position, START_DELAY, STALE_MS } from './cowatchRules';
-import { depths, wouldCycle } from '../src/lib/cowatch/tree';
+import { depths, wouldCycle } from '../src/lib/cowatch/tree/tree';
 
 // Cowatching: see src/lib/cowatch/. Each peer's secret is made in its browser and never leaves these functions;
-// the room's token, in its URL, is what lets someone join.
+// the room's token, in its URL, is what lets someone join. A room's film goes peer to peer down a tree (mode 'tree',
+// or none: rooms from before the mesh) or through a mesh ('mesh'); each mode's mutations refuse the other's rooms.
 
 const secret = v.string();
 const auth = { peer: v.id('cowatchPeers'), secret };
@@ -48,6 +49,12 @@ export function sameSecret(a: string, b: string) {
 	let d = a.length ^ b.length;
 	for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
 	return d === 0;
+}
+const mode = v.optional(v.union(v.literal('tree'), v.literal('mesh')));
+const modeOf = (room: Doc<'cowatchRooms'>) => room.mode ?? 'tree';
+/** A mutation of one mode's, refused in the other's rooms. */
+function only(room: Doc<'cowatchRooms'>, mode: 'tree' | 'mesh') {
+	if (modeOf(room) !== mode) throw new ConvexError(`not a ${mode} session`);
 }
 const SAY_MS = 500; // a peer's chat messages are at least this far apart
 const MAX_PEERS = 500; // rows in a session, including people who left (rejoin takes theirs back)
@@ -96,16 +103,17 @@ function newPeer(room: Id<'cowatchRooms'>, a: { peerSecret: string; name: string
 	};
 }
 
-/** Start a session; its starter is its first controller. */
+/** Start a session; its starter is its first controller. `mode`: how its films travel, a tree if none. Only a mesh
+ * room stores it, so tree rooms stay as origin/main's schema has them (a rollback to it can still push). */
 export const create = mutation({
-	args: { token: secret, peerSecret: secret, ...look },
+	args: { token: secret, peerSecret: secret, ...look, mode },
 	handler: async (ctx, a) => {
 		checkSecret(a.token);
 		checkSecret(a.peerSecret);
 		// Someone with a room's link could otherwise make its token ambiguous, and break it for everyone.
 		if (await byToken(ctx, a.token)) throw userError('cowatch.sessionExists');
 		const now = Date.now();
-		const room = await ctx.db.insert('cowatchRooms', { token: a.token, paused: true, pos: 0, at: now, rate: 1, epoch: 0, ctrlTs: now, left: now });
+		const room = await ctx.db.insert('cowatchRooms', { token: a.token, ...(a.mode === 'mesh' && { mode: a.mode }), paused: true, pos: 0, at: now, rate: 1, epoch: 0, ctrlTs: now, left: now });
 		const peer = await ctx.db.insert('cowatchPeers', newPeer(room, a, true));
 		await present(ctx, { _id: peer, room }, now);
 		return peer;
@@ -161,7 +169,7 @@ export const room = query({
 		if (!room) return null;
 		const peers = (await onlineIn(ctx, room._id)).map(({ secret: _, ...p }) => p);
 		const { left: _left, ...shared } = room;
-		return { ...shared, peers };
+		return { ...shared, mode: modeOf(room), peers };
 	}
 });
 
@@ -242,15 +250,16 @@ export const putOn = mutation({
 			film: { id, title: title.slice(0, 200), name: name?.slice(0, 300), size, type: type.toLowerCase(), fp: fp?.slice(0, 200), duration, source: peer },
 			paused, pos, rate, at: now, epoch: room.epoch + 1, ctrlTs: now, acted: { peer, at: now }
 		});
-		await ctx.db.patch(peer, { film: film.id, parent: undefined, unreachable: false, have: 1, seed: true, persistent: false, readyAt: undefined });
+		await ctx.db.patch(peer, { film: film.id, unreachable: false, readyAt: undefined, ...(modeOf(room) === 'tree' && { parent: undefined, have: 1, seed: true, persistent: false }) });
 	}
 });
 
-/** The peer this one now gets film `film` from, or none while it looks for one. */
+/** In a tree session: the peer this one now gets film `film` from, or none while it looks for one. */
 export const setParent = mutation({
 	args: { ...auth, film: v.string(), parent: v.optional(v.id('cowatchPeers')) },
 	handler: async (ctx, { peer, secret, film, parent }) => {
 		const { p, room } = await me(ctx, peer, secret);
+		only(room, 'tree');
 		if (!p.online || room.film?.id !== film) return; // A closed previous swarm can finish an in-flight presence update.
 		if (parent) {
 			const peers = await onlineIn(ctx, p.room);
@@ -269,6 +278,17 @@ export const setParent = mutation({
 	}
 });
 
+/** In a mesh session: this peer is watching film `film`, which it finds its own neighbours for. Once per film. */
+export const watching = mutation({
+	args: { ...auth, film: v.string() },
+	handler: async (ctx, { peer, secret, film }) => {
+		const { p, room } = await me(ctx, peer, secret);
+		only(room, 'mesh');
+		if (!p.online || room.film?.id !== film) return; // A closed previous swarm can finish an in-flight update.
+		await ctx.db.patch(peer, { film, unreachable: false, ...(p.film !== film && { readyAt: undefined }) });
+	}
+});
+
 export const setUnreachable = mutation({
 	args: { ...auth, unreachable: v.boolean() },
 	handler: async (ctx, { peer, secret, unreachable }) => {
@@ -278,11 +298,12 @@ export const setUnreachable = mutation({
 	}
 });
 
-/** How much of its film this peer has got. */
+/** In a tree session: how much of its film this peer has got. */
 export const have = mutation({
 	args: { ...auth, film: v.string(), have: v.number(), seed: v.optional(v.boolean()), persistent: v.optional(v.boolean()) },
 	handler: async (ctx, { peer, secret, film, have, seed, persistent }) => {
 		const { p, room } = await me(ctx, peer, secret);
+		only(room, 'tree');
 		if (!p.online || p.film !== film || room.film?.id !== film) return;
 		if (!Number.isFinite(have)) throw new ConvexError('bad film availability');
 		const amount = Math.min(1, Math.max(0, have));

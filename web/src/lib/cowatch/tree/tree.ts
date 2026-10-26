@@ -1,4 +1,4 @@
-import { MAX_KIDS } from '../../../convex/cowatchRules';
+import { MAX_KIDS } from '../../../../convex/cowatchRules';
 
 export type TreePeer = { _id: string; film?: string; parent?: string; unreachable: boolean; seed?: boolean; persistent?: boolean };
 

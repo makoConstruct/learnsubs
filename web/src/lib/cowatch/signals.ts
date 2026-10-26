@@ -1,4 +1,4 @@
-import { parseSignal, type Signal } from './transport';
+import { parseSignal, type Signal } from './webrtc';
 
 type Envelope = Readonly<{ _id: string; from: string; data: string }>;
 /** Keep server-owned signals until a matching swarm accepts them. Re-run drain when the film becomes ready. */

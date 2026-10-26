@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CHANNEL, ConnectionError, failure, FRAME, HEADER, Link, parseSignal, type Diagnostic, type SignalBody } from './transport';
+import { CHANNEL, Link } from './transport';
+import { ConnectionError, failure, FRAME, HEADER, parseSignal, type Diagnostic, type SignalBody } from './webrtc';
 import { iceServersFor } from '../../../convex/cowatchIce';
 import { createHmac } from 'node:crypto';
 
@@ -44,6 +45,59 @@ describe('WebRTC transport', () => {
 		expect(reconstructed).toEqual(bytes);
 		expect(link.bytesOut).toBe(bytes.length + HEADER * Math.ceil(bytes.length / FRAME));
 		link.close();
+	});
+	it('sends a second copy of a block last frame first', async () => {
+		const { link, dc } = peers(), bytes = new Uint8Array(3 * FRAME + 5);
+		await link.sendBlock(1, 3, 0, bytes, () => false, true);
+		expect(dc.send.mock.calls.map(([data]) => new DataView((data as Uint8Array<ArrayBuffer>).buffer).getUint32(8))).toEqual([3, 2, 1, 0].map((k) => k * FRAME));
+		link.close();
+	});
+	it('keeps only 64 KiB queued on a channel not yet measured: a block asked next isn’t stuck behind a quarter MiB', async () => {
+		const { link, dc } = peers();
+		dc.bufferedAmount = (64 << 10) + 1;
+		let done = false;
+		const sending = link.sendBlock(1, 0, 0, new Uint8Array(FRAME)).then(() => { done = true; });
+		await Promise.resolve();
+		expect([done, dc.send.mock.calls.length, dc.bufferedAmountLowThreshold]).toEqual([false, 0, 32 << 10]);
+		dc.bufferedAmount = 0;
+		dc.dispatchEvent(new Event('bufferedamountlow'));
+		await sending;
+		expect(dc.send).toHaveBeenCalledTimes(1);
+		link.close();
+	});
+	it('measures the rate it sends at, the last 250 ms weighing half, and afresh after a pause rather than through it', async () => {
+		let t = 1000;
+		const clock = vi.spyOn(performance, 'now').mockImplementation(() => t);
+		try {
+			const { link } = peers(), frame = new Uint8Array(FRAME), rate = (FRAME + HEADER) / 0.01; // a frame every 10 ms
+			const send = async (ms: number) => { for (const end = t + ms; t < end;) { t += 10; await link.sendBlock(1, 0, 0, frame); } };
+			await send(2000);
+			expect(link.rate / rate).toBeCloseTo(1, 2);
+			await send(0);
+			t += 3000; // nothing to send for 3 s
+			await send(250);
+			expect(link.rate / rate).toBeCloseTo(1, 2);
+			const twice = async (ms: number) => { for (const end = t + ms; t < end;) { t += 5; await link.sendBlock(1, 0, 0, frame); } };
+			await twice(250); // twice as fast for 250 ms: about half way there (a sample is a frame behind)
+			expect(link.rate / rate).toBeGreaterThan(1.4);
+			expect(link.rate / rate).toBeLessThan(1.55);
+			link.close();
+		} finally { clock.mockRestore(); }
+	});
+	it('takes its first sample of the send rate whole, and follows a slower send', async () => {
+		let t = 1000;
+		const clock = vi.spyOn(performance, 'now').mockImplementation(() => t);
+		try {
+			const { link, dc } = peers(), frame = new Uint8Array(FRAME), rate = (FRAME + HEADER) / 0.01;
+			const send = async (ms: number, every = 10) => { for (const end = t + ms; t < end;) { t += every; await link.sendBlock(1, 0, 0, frame); } };
+			dc.bufferedAmount = 1000; // its queue holds data while it sends: it sends what it can
+			await send(60);
+			expect(link.rate / rate).toBeCloseTo(1, 1); // at once, not from 0
+			await send(1000);
+			await send(500, 20); // half as fast, the queue holding data
+			expect(link.rate / rate).toBeLessThan(0.65);
+			link.close();
+		} finally { clock.mockRestore(); }
 	});
 	it('propagates failed sends without exposing browser exception messages', async () => {
 		const { link, dc } = peers();

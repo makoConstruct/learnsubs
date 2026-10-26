@@ -1,18 +1,28 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { JOIN_BUFFER, JOIN_LEAD } from '../convex/cowatchRules';
 
 // Run against a development or preview server with PLAYWRIGHT_TEST_BASE_URL set, and a Convex backend with the
 // cowatch functions. Each person is a browser context; WebRTC connects them over loopback.
 let directory: string;
 let films: [string, string];
+let vbr: string;
+// Someone joining a film that plays aims JOIN_LEAD s past the room, buffers JOIN_BUFFER s there and comes in when the
+// room gets there (cowatchRules joinTarget). So the films run that long and 40 s more; a wait for a joiner to play
+// allows the room JOIN_LEAD s to get there besides the 30 s a transfer may take; the learnsub's line comes 2 s after a
+// guest who joined at the start comes in; and a seek lands past where joiners aim.
+// The VBR film: VBR_S long, nearly all its bytes in the first VBR_BUSY_S, where a guest joins: the average bitrate
+// puts the video's bytes there minutes of film (in bytes) before where they are.
+const VBR_S = 3 * (JOIN_LEAD + JOIN_BUFFER), VBR_BUSY_S = JOIN_LEAD + JOIN_BUFFER + 10;
+const FILM_S = JOIN_LEAD + JOIN_BUFFER + 40, JOINED_MS = JOIN_LEAD * 1000 + 30_000, CUE = JOIN_LEAD + 2, SEEK = JOIN_LEAD + JOIN_BUFFER + 5;
 const timings = {
 	format: 'learnsub-timings', version: 1, lang: 'fr',
-	tracks: { src: { cues: [[2000, 5000, 'unused']] }, en: { cues: [[2000, 5000, 'unused']] } },
+	tracks: { src: { cues: [[CUE * 1000, (CUE + 3) * 1000, 'unused']] }, en: { cues: [[CUE * 1000, (CUE + 3) * 1000, 'unused']] } },
 	texts: { src: ['Bonjour'], en: ['Hello'] },
-	units: [{ start: 2, end: 5, src: [[0, [0, 7], 3, 3.5]], en: [[0, [0, 5]]], influence: [[1]] }]
+	units: [{ start: CUE, end: CUE + 3, src: [[0, [0, 7], CUE + 1, CUE + 1.5]], en: [[0, [0, 5]]], influence: [[1]] }]
 };
 
 test.beforeAll(() => {
@@ -20,7 +30,15 @@ test.beforeAll(() => {
 	// Busy enough to span several 1 MiB pieces.
 	films = [join(directory, 'first.mp4'), join(directory, 'second.mp4')];
 	for (const [i, path] of films.entries())
-		execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `testsrc2=s=640x360:r=30,hue=h=${i * 120}`, '-t', '40', '-c:v', 'libx264', '-b:v', '2M', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path]);
+		execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `testsrc2=s=640x360:r=30,hue=h=${i * 120}`, '-t', String(FILM_S), '-c:v', 'libx264', '-b:v', '2M', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path]);
+	// Its bytes far from where the average bitrate puts them: a busy start, then a long still stretch (VBR_BUSY_S).
+	const busy = join(directory, 'busy.mp4'), still = join(directory, 'still.mp4'), list = join(directory, 'vbr.txt');
+	vbr = join(directory, 'vbr.mp4');
+	const x264 = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '30', '-g', '60'];
+	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30', '-t', String(VBR_BUSY_S), ...x264, '-b:v', '8M', busy]);
+	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=640x360:r=30', '-t', String(VBR_S - VBR_BUSY_S), ...x264, '-crf', '35', still]);
+	writeFileSync(list, `file '${busy}'\nfile '${still}'\n`);
+	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', vbr]);
 });
 test.afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
@@ -40,11 +58,12 @@ async function openFilm(page: Page, film: string) {
 	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'film.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
 	await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 }
-/** A new person opens a film and starts a session with it on. Returns the session's link. */
-async function start(browser: Browser, name: string) {
+/** A new person opens a film and starts a session with it on, its film going down a tree ("Watch together") or
+ * through a mesh. Returns the session's link. */
+async function start(browser: Browser, name: string, mode: 'tree' | 'mesh' = 'mesh', film = films[0]) {
 	const page = await (await browser.newContext()).newPage();
-	await openFilm(page, films[0]);
-	await page.getByRole('button', { name: 'Watch together' }).click();
+	await openFilm(page, film);
+	await page.getByRole('button', { name: mode === 'tree' ? 'Watch together' : 'Watch together (P2P mesh)', exact: true }).click();
 	await page.getByLabel('Your name').fill(name);
 	await page.getByRole('button', { name: 'Start the session' }).click();
 	await expect(page).toHaveURL(/cowatch=/);
@@ -61,25 +80,62 @@ async function joinAs(browser: Browser, link: string, name: string, init?: () =>
 	await page.getByRole('button', { name: 'Join' }).click();
 	return page;
 }
+/** Records the labels of the data channels this page opens: the protocol its swarm speaks (film/2: the tree's). */
+function recordChannels() {
+	const w = window as unknown as { channels: string[] }, open = RTCPeerConnection.prototype.createDataChannel;
+	w.channels = [];
+	RTCPeerConnection.prototype.createDataChannel = function (label: string, options?: RTCDataChannelInit) { w.channels.push(label); return open.call(this, label, options); };
+}
+const channels = (page: Page) => page.evaluate(() => (window as unknown as { channels: string[] }).channels);
 const rosterRow = (page: Page, name: string) => page.locator('.roster li', { has: page.getByRole('button', { name, exact: true }) });
-/** Where each person gets the film from, as the roster's tooltips say: [name, source name]. */
+/** In a tree session, where each person gets the film from, as the roster's tooltips say: [name, source name]. */
 const tree = (page: Page) => page.locator('.roster li .where[title]').evaluateAll((els) => els.map((e) => e.getAttribute('title')!.replace('gets the film from ', '')));
 const giveControl = (page: Page, name: string) => page.getByRole('button', { name: `${name} can’t control playback` }).click();
 const filmArrives = (page: Page) =>
 	expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 45_000 }).toBeGreaterThanOrEqual(1)
 		.catch(async (e: Error) => { throw new Error(`${e.message}\n${await page.locator('.diagnostics pre').textContent()}`); });
 
-test('a guest gets the film, follows playback, can be given control, and chats with film times', async ({ browser }) => {
+// What the two modes differ in: how the film gets to the guest. (Playing it together is the same session code, which the
+// tests below cover in a mesh session.)
+for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest gets the whole film and its details`, async ({ browser }) => {
 	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana', m);
+	await ana.evaluate(recordChannels);
+	const bo = await joinAs(browser, link, 'Bo', recordChannels);
+	await filmArrives(bo);
+	const films = [...await channels(ana), ...await channels(bo)].filter((l) => l.startsWith('film/')); // not the mesh's NAT probe
+	expect(new Set(films)).toEqual(new Set([m === 'tree' ? 'film/2' : 'film/4']));
+	await expect(rosterRow(ana, 'Bo')).toContainText('full seed', { timeout: 60_000 });
+	await expect(rosterRow(bo, 'Bo')).toContainText('full seed');
+	await expect(rosterRow(bo, 'Ana')).toContainText('has the film');
+	await expect(video(bo)).toHaveJSProperty('duration', await video(ana).evaluate((v: HTMLVideoElement) => v.duration));
+});
+
+// On a film whose bytes aren't where the average bitrate puts them, a guest joining mid-film comes in on time: its swarm
+// asks for and counts the bytes the video really reads there.
+for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest joining a VBR film mid-film comes in on time`, async ({ browser }) => {
+	test.setTimeout(120_000 + JOINED_MS);
+	const { page: ana, link } = await start(browser, 'Ana', m, vbr);
+	await ana.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => time(ana), { timeout: 15_000 }).toBeGreaterThan(5);
+	const joined = Date.now();
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await expect.poll(() => paused(bo), { timeout: (JOIN_LEAD + JOIN_BUFFER + 15) * 1000 }).toBe(false);
+	console.log(`${m}: Bo came in ${((Date.now() - joined) / 1000).toFixed(1)} s after joining, at ${(await time(bo)).toFixed(1)} s of the film`);
+	await expect.poll(() => apart(ana, bo), { timeout: 15_000 }).toBeLessThan(0.6);
+});
+
+test('a guest gets the film, follows playback, can be given control, and chats with film times', async ({ browser }) => {
+	test.setTimeout(120_000 + 2 * JOINED_MS);
 	const { page: ana, link } = await start(browser, 'Ana');
 	const bo = await joinAs(browser, link, 'Bo');
 	await filmArrives(bo);
-	await expect.poll(() => tree(ana)).toEqual(['Ana']);
 
 	await ana.getByRole('button', { name: 'Play', exact: true }).click();
-	await expect.poll(() => paused(bo), { timeout: 30_000 }).toBe(false);
+	await expect.poll(() => paused(bo), { timeout: JOINED_MS }).toBe(false);
 	await expect.poll(() => apart(ana, bo), { timeout: 15_000 }).toBeLessThan(0.6);
-	await expect(bo.locator('.subs-layer')).toContainText('Hello', { timeout: 10_000 });
+	await expect(bo.locator('.subs-layer')).toContainText('Hello', { timeout: 10_000 + CUE * 1000 });
 	await expect(rosterRow(ana, 'Bo')).toContainText('in step');
 
 	// Without control the buttons are inert and Space does nothing; a pause made some other way doesn't take.
@@ -111,8 +167,8 @@ test('a guest gets the film, follows playback, can be given control, and chats w
 		const animate = Element.prototype.animate;
 		Element.prototype.animate = function (...a) { const who = this.closest('.who'); if (who) w.bumped.push(who.getAttribute('aria-label')!); return animate.apply(this, a); };
 	});
-	await video(bo).evaluate((v: HTMLVideoElement) => { v.currentTime = 25; });
-	await expect.poll(() => time(ana), { timeout: 20_000 }).toBeGreaterThan(25);
+	await video(bo).evaluate((v, at) => { v.currentTime = at; }, SEEK);
+	await expect.poll(() => time(ana), { timeout: 20_000 }).toBeGreaterThan(SEEK);
 	const bumped = await ana.evaluate(() => (window as unknown as { bumped: string[] }).bumped);
 	expect(bumped.length).toBeGreaterThanOrEqual(2); // roster and message
 	expect(new Set(bumped)).toEqual(new Set(['Bo']));
@@ -203,7 +259,7 @@ test('a guest gets the whole film while nobody plays it, and keeps it on disk fo
 });
 
 test('someone joining while the film plays comes in without stopping anyone', async ({ browser }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(120_000 + JOINED_MS);
 	const { page: ana, link } = await start(browser, 'Ana');
 	await ana.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => paused(ana)).toBe(false);
@@ -212,7 +268,7 @@ test('someone joining while the film plays comes in without stopping anyone', as
 	await video(ana).evaluate((v: HTMLVideoElement) => v.addEventListener('pause', () => (v.dataset.paused = 'yes')));
 	const cy = await joinAs(browser, link, 'Cy');
 	await filmArrives(cy);
-	await expect.poll(() => paused(cy), { timeout: 30_000 }).toBe(false);
+	await expect.poll(() => paused(cy), { timeout: JOINED_MS }).toBe(false);
 	await expect.poll(() => apart(ana, cy), { timeout: 15_000 }).toBeLessThan(0.6);
 	await expect(video(ana)).not.toHaveAttribute('data-paused');
 });
@@ -249,9 +305,9 @@ test('a peer behind the room plays on to a pause point and stops there', async (
 	await expect(rosterRow(ana, 'Bo')).toContainText('in step');
 });
 
-test('no peer passes a film to more than four others: some guests get it through guests', async ({ browser }) => {
+test('in a tree session no peer passes a film to more than four others: some guests get it through guests', async ({ browser }) => {
 	test.setTimeout(180_000);
-	const { page: ana, link } = await start(browser, 'Ana');
+	const { page: ana, link } = await start(browser, 'Ana', 'tree');
 	const guests: Page[] = [];
 	for (let i = 1; i <= 5; i++) {
 		const g = await joinAs(browser, link, `G${i}`);
@@ -267,9 +323,37 @@ test('no peer passes a film to more than four others: some guests get it through
 	for (const g of guests) await expect.poll(() => apart(ana, g), { timeout: 15_000 }).toBeLessThan(0.8);
 });
 
-test('after a reload, the film’s source comes back as itself and opens the file again', async ({ browser }) => {
-	test.setTimeout(120_000);
+test('everyone gets the film when some pairs can’t connect', async ({ browser }) => {
+	test.setTimeout(180_000);
 	const { page: ana, link } = await start(browser, 'Ana');
+	const guests: Page[] = [];
+	for (let i = 1; i <= 2; i++) {
+		const g = await joinAs(browser, link, `G${i}`);
+		await filmArrives(g);
+		guests.push(g);
+	}
+	for (const g of guests) await expect(rosterRow(ana, g === guests[0] ? 'G1' : 'G2')).toContainText('full seed', { timeout: 60_000 });
+	// From now on nobody can connect to Ana (relay candidates only, and there's no relay): the guests who come later
+	// get the film through the guests.
+	await ana.evaluate(() => {
+		const Native = RTCPeerConnection;
+		window.RTCPeerConnection = class extends Native {
+			constructor(config?: RTCConfiguration) { super({ ...config, iceTransportPolicy: 'relay' }); }
+		} as typeof RTCPeerConnection;
+	});
+	for (let i = 3; i <= 4; i++) {
+		const g = await joinAs(browser, link, `G${i}`);
+		await filmArrives(g);
+		guests.push(g);
+	}
+	await ana.getByRole('button', { name: 'Play', exact: true }).click();
+	for (const g of guests) await expect.poll(() => paused(g), { timeout: 30_000 }).toBe(false);
+	for (const g of guests) await expect.poll(() => apart(ana, g), { timeout: 15_000 }).toBeLessThan(0.8);
+});
+
+for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session, after a reload, the film’s source comes back as itself and opens the file again`, async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana', m);
 	const bo = await joinAs(browser, link, 'Bo');
 	await filmArrives(bo);
 	await ana.reload();
@@ -281,9 +365,9 @@ test('after a reload, the film’s source comes back as itself and opens the fil
 	await expect.poll(() => paused(bo), { timeout: 30_000 }).toBe(false);
 });
 
-test('a guest who can only connect through a relay is told why, and can still chat', async ({ browser }) => {
+for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest who can only connect through a relay is told why, and can still chat`, async ({ browser }) => {
 	test.setTimeout(120_000);
-	const { page: ana, link } = await start(browser, 'Ana');
+	const { page: ana, link } = await start(browser, 'Ana', m);
 	// Relay candidates only, and there's no relay: as behind a NAT that can't be hole-punched.
 	const nat = await joinAs(browser, link, 'Nat', () => {
 		const Native = RTCPeerConnection;
@@ -308,9 +392,9 @@ test('a guest who can only connect through a relay is told why, and can still ch
 	await expect(ana.locator('.chat')).toContainText('hello?');
 });
 
-test('a guest reconnects when its parent closes during the learnsub transfer', async ({ browser }) => {
+for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest reconnects when its parent closes during the learnsub transfer`, async ({ browser }) => {
 	test.setTimeout(90_000);
-	const { page: ana, link } = await start(browser, 'Ana');
+	const { page: ana, link } = await start(browser, 'Ana', m);
 	const guest = await joinAs(browser, link, 'Guest', () => {
 		const Native = RTCPeerConnection;
 		let interrupted = false;
@@ -329,26 +413,26 @@ test('a guest reconnects when its parent closes during the learnsub transfer', a
 	});
 	await filmArrives(guest);
 	await expect.poll(async () => JSON.parse((await guest.locator('.diagnostics pre').textContent())!).connections.length).toBeGreaterThanOrEqual(2);
-	await expect.poll(() => tree(ana)).toEqual(['Ana']);
+	if (m === 'tree') await expect.poll(() => tree(ana)).toEqual(['Ana']);
 });
 
-test('a viewer can receive a film as answerer when it cannot create offers', async ({ browser }) => {
+for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a viewer can receive a film as answerer when it cannot create offers`, async ({ browser }) => {
 	test.setTimeout(90_000);
-	const { page: ana, link } = await start(browser, 'Ana');
+	const { page: ana, link } = await start(browser, 'Ana', m);
 	const bo = await joinAs(browser, link, 'Bo', () => {
 		RTCPeerConnection.prototype.createOffer = async () => { throw new DOMException('Injected offer-role failure', 'OperationError'); };
 	});
 	await filmArrives(bo);
 	const report = JSON.parse((await bo.locator('.diagnostics pre').textContent())!);
-	expect(report.connections.some((r: { role: string; transfer: string; stage: string }) => r.role === 'answerer' && r.transfer === 'download' && r.stage === 'transfer')).toBe(true);
-	await expect.poll(() => tree(ana)).toEqual(['Ana']);
+	// A tree's links each go one way; a mesh neighbour's both, so it has no direction.
+	expect(report.connections.some((r: { role: string; transfer?: string; stage: string }) => r.role === 'answerer' && r.transfer === (m === 'tree' ? 'download' : undefined) && r.stage === 'transfer')).toBe(true);
 	await ana.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => time(bo), { timeout: 15_000 }).toBeGreaterThan(1);
 });
 
-test('a fully cached viewer survives source departure and reload, then supplies a new viewer', async ({ browser }) => {
+for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a fully cached viewer survives source departure and reload, then supplies a new viewer`, async ({ browser }) => {
 	test.setTimeout(120_000);
-	const { page: ana, link } = await start(browser, 'Ana');
+	const { page: ana, link } = await start(browser, 'Ana', m);
 	const bo = await joinAs(browser, link, 'Bo');
 	await filmArrives(bo);
 	await giveControl(ana, 'Bo');
@@ -373,7 +457,7 @@ test('a fully cached viewer survives source departure and reload, then supplies 
 	const cy = await joinAs(browser, link, 'Cy');
 	await filmArrives(cy);
 	await expect(rosterRow(cy, 'Bo')).toContainText('full seed');
-	await expect.poll(() => tree(bo)).toEqual(['Bo']);
+	if (m === 'tree') await expect.poll(() => tree(bo)).toEqual(['Bo']);
 	await bo.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => time(cy), { timeout: 15_000 }).toBeGreaterThan(1);
 	await video(cy).evaluate((v: HTMLVideoElement) => { v.currentTime = 30; });
