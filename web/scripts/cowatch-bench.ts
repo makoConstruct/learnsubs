@@ -70,6 +70,8 @@
 //                           holder timing and says so otherwise
 //   --split                 (mesh) turn on the split of a saturated uplink by forwarding capacity (share.ts; it ships off:
 //                           S6's bench found no start gain, and the review found stall paths for playing viewers)
+//   --flags pace,-x         (mesh) the mechanisms under comparison on (`name`) or off (`-name`): src/lib/cowatch/pace.ts
+//                           tuning, set in each page before its swarm is made; unnamed ones keep the code's defaults
 //   --lane-stats            (mesh) every second, each lane's peer connection as getStats has it (its transport's
 //                           packets and bytes each way, the data channel's bytes, the selected pair's round trip, the
 //                           channel's queue), and per proxy socket the packets it forwarded and dropped each second: in
@@ -157,6 +159,7 @@ const { values: opt } = parseArgs({ options: {
 	'no-queue-log': { type: 'boolean', default: false },
 	'fixed-timers': { type: 'boolean', default: false },
 	'lane-stats': { type: 'boolean', default: false },
+	flags: { type: 'string' },
 	vbr: { type: 'string' },
 	index: { type: 'boolean', default: false },
 	base: { type: 'string' },
@@ -513,7 +516,7 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 	await page.exposeBinding('benchIsolated', () => isolated(spec));
 	await page.exposeBinding('rawSignal', route('raw'));
 	await page.goto(`${base}/robots.txt`);
-	await page.evaluate(async ({ me, source, size, metaSize, raw, nat, tree, split, laneRoom, queueLog, fixedTimers, laneStats }) => {
+	await page.evaluate(async ({ me, source, size, metaSize, raw, nat, tree, split, laneRoom, queueLog, fixedTimers, laneStats, flags }) => {
 		const w = window as unknown as Bench;
 		// This checkout's tree swarm, under tree/; c3c7794's, where the mesh's is now.
 		const load = (path: string) => import(/* @vite-ignore */ path) as Promise<{ Swarm: SwarmClass }>;
@@ -533,6 +536,17 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 			if (typeof Neighbour.prototype.sample !== 'function') throw new Error('--fixed-timers: no holder timing in this checkout');
 			Neighbour.prototype.sample = Object.assign(() => {}, { fixed: true });
 		}
+		if (flags) {
+			// The same module the swarm imports: its tuning, before any swarm is made.
+			const path = '/src/lib/cowatch/pace.ts';
+			const { tuning } = await import(/* @vite-ignore */ path) as { tuning?: Record<string, boolean> };
+			if (!tuning) throw new Error('--flags: no tuning in this checkout');
+			for (const f of flags.split(',').filter(Boolean)) {
+				const name = f.replace(/^-/, '');
+				if (!(name in tuning)) throw new Error(`--flags: no ${name} in tuning (${Object.keys(tuning).join(', ')})`);
+				tuning[name] = !f.startsWith('-');
+			}
+		}
 		if (old !== tree) throw new Error(old ? 'the dev server serves the tree swarm (no join): add --tree' : '--tree needs the deployed tree swarm (c3c7794) at --base');
 		const ice = async () => ({ iceServers: [] });
 		let file: File | null = null;
@@ -547,6 +561,12 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 			// Each lane's peer connection every second (--lane-stats), from this end, whichever swarm the page has now.
 			const stats: LaneStats = w.laneStats = {};
 			setInterval(() => {
+				for (const [peer, n] of w.swarm.neighbours ?? []) {
+					// Its pacer (pace.ts), if it has one: [page ms, rate B/ms (-1: none), bw B/ms, rtt ms, starting].
+					const p = (n as unknown as { pacer?: { rate(): number; bw: number; rtt: number; starting: boolean } }).pacer;
+					if (p) (stats[`pacer:${peer}`] ??= { peer, lane: -1, rows: [] }).rows.push([Math.round(performance.now()), Number.isFinite(p.rate()) ? Math.round(p.rate()) : -1,
+						+p.bw.toFixed(1), Number.isFinite(p.rtt) ? Math.round(p.rtt) : -1, p.starting ? 1 : 0]);
+				}
 				for (const [peer, n] of w.swarm.neighbours ?? []) n.lanes.forEach((l, lane) => {
 					const link = l.link as BenchLink & { id: string; pc: RTCPeerConnection };
 					if (link.closed) return;
@@ -642,7 +662,7 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 				}));
 			}
 		};
-	}, { me: spec.name, source: spec.source, size: SIZE, metaSize: META_SIZE, raw: opt.raw, nat: spec.nat, tree: treeMode, split: opt.split!, laneRoom: opt['lane-room']!, queueLog: !opt['no-queue-log'], fixedTimers: opt['fixed-timers']!, laneStats: opt['lane-stats']! });
+	}, { me: spec.name, source: spec.source, size: SIZE, metaSize: META_SIZE, raw: opt.raw, nat: spec.nat, tree: treeMode, split: opt.split!, laneRoom: opt['lane-room']!, queueLog: !opt['no-queue-log'], fixedTimers: opt['fixed-timers']!, laneStats: opt['lane-stats']!, flags: opt.flags ?? null });
 	return page;
 }
 

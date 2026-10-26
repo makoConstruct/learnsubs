@@ -2,6 +2,7 @@ import { t } from '../i18n/index.svelte';
 import { BLOCK, blockKey, MAX_LANES, message, PIECE, unbitmap, type Hello, type Msg } from './protocol';
 import { CRITICAL, LATER, URGENT, type Priority } from './picker';
 import { arrive, measure, meter, young, type Meter } from './rates';
+import { Pacer, PACE_RTT_MS, REPORT_MS, tuning } from './pace';
 import { prior as fallback } from './scheduler';
 import { CHANNEL, DIAL_MS, Link, type FrameView } from './transport';
 import { ConnectionError, failure, FRAME, type SignalBody } from './webrtc';
@@ -164,6 +165,12 @@ export class Neighbour {
 	private owing: number[] | null = null; // owedBytes by priority, until what it owes changes
 	private measured = 0; // the RTT_REFRESH_MS since adoption in which a lane's round trip was last measured
 	private received2 = { rx: 0, at: -Infinity }; // what it said it received over its last 2 s, and when
+	/** What this peer writes to it, kept to what the path carries (pace.ts): with `got` reports from it, if both say so. */
+	readonly pacer = new Pacer();
+	private paced: boolean;
+	private reports: ReturnType<typeof setInterval> | undefined; // this peer's `got` reports to it, if it takes them
+	private reported = 0; // ... the bytes the last said
+	private bytesIn = 0; // bytes of frames received from it, over every lane
 
 	/** `hello`: the neighbour's; `dialled`: this side dialled it, so opens the further lanes. `own`: the lanes this peer
 	 * allows a neighbour, and `told`, what its hello said. A hello whose bitmaps don't fit its sizes is a failure. */
@@ -175,9 +182,12 @@ export class Neighbour {
 		this.sizes = hello.sizes;
 		this.bits = hello.have.map((b, r) => unbitmap(b, this.count(r)));
 		this.lanes.push(this.attach(link));
+		this.paced = tuning.pace && hello.got === true;
+		if (hello.got) this.reports = setInterval(() => this.report(), REPORT_MS);
 		const cleanup = link.onclose;
 		link.onclose = () => {
 			cleanup();
+			clearInterval(this.reports);
 			if (link.problem?.stage === 'transfer' && !this.closed && !this.gaveUp) this.host.lost('there', { ...this.state(performance.now()), problem: link.problem.message });
 			this.closed = true;
 			for (const l of [...this.further.values(), ...this.lanes.map((l) => l.link)]) l.close();
@@ -498,6 +508,21 @@ export class Neighbour {
 	 * of one opened afresh comes. */
 	private shut(link: Link): void { link.close(); }
 
+	/** Frames came since the last report, on a path long enough to pace (its lanes' least ICE round trip): the bytes of
+	 * them in all, on the lane with the least queued (the first's may be stuck behind a lost packet). */
+	private report(): void {
+		if (this.bytesIn === this.reported) return;
+		let lane: Link | undefined, rtt = Infinity;
+		for (const l of this.lanes) {
+			if (l.link.closed) continue;
+			rtt = Math.min(rtt, l.link.rtt ?? Infinity);
+			if (!lane || (l.link.dc?.bufferedAmount ?? 0) < (lane.dc?.bufferedAmount ?? 0)) lane = l.link;
+		}
+		if (!lane || !(rtt >= PACE_RTT_MS)) return;
+		this.reported = this.bytesIn;
+		try { lane.send({ t: 'got', n: this.bytesIn, at: Math.round(performance.now()) }); } catch { /* its close tells */ }
+	}
+
 	/** Nothing asked of this peer is queued or being sent, on any lane. */
 	idle(): boolean {
 		return [this.link, ...this.further.values()].every((l) => !l.asks.length && !l.sending);
@@ -619,6 +644,12 @@ export class Neighbour {
 					await this.nudged(WAIT_MS);
 					continue;
 				}
+				link.lean = this.paced && this.pacer.active;
+				const paced = this.paced ? this.pacer.take(performance.now(), FRAME) : 0;
+				if (paced > 0) { // written at what the path carries (pace.ts)
+					await this.nudged(Math.max(1, Math.ceil(paced)));
+					continue;
+				}
 				const f = nextFrame(a, this.frames(a));
 				// Sending an urgent block: since its first frame (others hold back for the first second of it, outranked).
 				link.urgentSince = a.p !== URGENT ? 0 : link.urgentSince || performance.now();
@@ -648,6 +679,7 @@ export class Neighbour {
 			// waited for, trickling out of an association that may be locked up, while what it owes waits behind it.
 			const now = performance.now(), busy = lane.owed.size > 0;
 			this.heard = now;
+			this.bytesIn += b.byteLength;
 			if (this.host.frame(this, lane, b) !== false) {
 				this.received += b.byteLength;
 				lane.last = now;
@@ -660,6 +692,12 @@ export class Neighbour {
 			const m = message(v);
 			this.heard = performance.now();
 			if (m.t === 'ping') return this.send({ t: 'pong' });
+			if (m.t === 'got') {
+				if (!this.paced) return;
+				this.pacer.rttSample(link.rtt);
+				this.pacer.got(m.n, m.at);
+				return;
+			}
 			if (m.t === 'pong') return;
 			if (m.t === 'rate') {
 				this.info.capacity = m.capacity;

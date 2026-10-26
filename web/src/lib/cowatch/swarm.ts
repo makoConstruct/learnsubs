@@ -4,6 +4,7 @@ import { t } from '../i18n/index.svelte';
 import { lanesFor, Neighbour, nextFrame, Unavailable, type Lane, type NeighbourHost } from './neighbour';
 import { leastUseful, limitCapacity, natClass, neighbourLimit, Overlay, type Nat } from './overlay';
 import { Head, type Index } from './head';
+import { tuning } from './pace';
 import { choose, CRITICAL, eec, LATER, laterOrder, nearHead, order, SOON, URGENT, urgentRead, weight, windows, type Priority } from './picker';
 import { bitmap, BLOCK, blockKey, details, matches, MAX_PIECES, MAX_TTL, message, META, pexes, PIECE, VIDEO, type Details, type Expected, type Hello, type Msg } from './protocol';
 import { hedge, MAX_MOVES, prior, reroute, started, type Asked, type Holding, type Pending, type Plan, type Why } from './scheduler';
@@ -534,7 +535,7 @@ export class Swarm {
 	private hello(remote: string): Hello {
 		const { sizes, video } = this.welcome!, have = (r: number) => bitmap(this.count(r), (i) => this.holds(r, i));
 		return { t: 'hello', id: this.me, film: this.film, sizes, video, nat: this.natNow(), ...this.forwarding(), spare: this.spare, source: !!this.source,
-			lanes: lanesFor(this.peers.size + (this.peers.has(remote) ? 0 : 1)), have: [have(META), have(VIDEO)] };
+			lanes: lanesFor(this.peers.size + (this.peers.has(remote) ? 0 : 1)), have: [have(META), have(VIDEO)], ...(tuning.pace && { got: true as const }) };
 	}
 	private holds(r: number, i: number): boolean { return !!this.source || this.store.has(`${r}:${i}`); }
 

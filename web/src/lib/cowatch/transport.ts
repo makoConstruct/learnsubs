@@ -46,6 +46,9 @@ export class Link {
 	fell = 0;
 	/** When the channel last took a frame: a link stuck longer than that is waiting on a stalled association. */
 	lastSent = 0;
+	/** Its writes are paced (pace.ts): it keeps only MIN_BUFFERED queued, so its association sends what the pacer lets
+	 * through as it comes, not a backlog in a burst as its window opens. */
+	lean = false;
 	/** Film and meta bytes received and sent on this link. */
 	bytesIn = 0;
 	bytesOut = 0;
@@ -295,7 +298,7 @@ export class Link {
 		// slow starts by 0.7-1 s on the bench, n1 and n2.)
 		if (!d.at || now - d.at > IDLE_MS) { d.at = now; d.mark = sent; }
 		else sample(d, sent, now);
-		return Math.min(MAX_BUFFERED, Math.max(MIN_BUFFERED, d.rate * BUFFERED_S));
+		return this.lean ? MIN_BUFFERED : Math.min(MAX_BUFFERED, Math.max(MIN_BUFFERED, d.rate * BUFFERED_S));
 	}
 	fail(error: ConnectionError): void {
 		if (this.closed) return;

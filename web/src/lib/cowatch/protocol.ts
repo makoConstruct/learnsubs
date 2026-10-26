@@ -25,7 +25,9 @@ const NATS: readonly string[] = ['open', 'cone', 'symmetric', 'unknown'];
  * META and VIDEO, bit i of byte i >> 3 (LSB first). */
 export type Hello = {
 	t: 'hello'; id: string; film: string; sizes: [number, number]; video: { type: string; name: string };
-	nat: Nat; capacity: number; min?: true; spare: boolean; source: boolean; lanes: number; have: [string, string]
+	nat: Nat; capacity: number; min?: true; spare: boolean; source: boolean; lanes: number; have: [string, string];
+	/** It paces what it sends by `got` reports, and sends them (pace.ts): absent on a peer that doesn't. */
+	got?: true
 };
 /** A film's sizes and video, as a hello carries them and the piece cache keeps them. */
 export type Details = Pick<Hello, 'sizes' | 'video'>;
@@ -40,7 +42,11 @@ export type Msg =
 	| { t: 'relay'; to: string; from: string; ttl: number; s: Signal }
 	/** Every second, to every neighbour: what it can forward (as in its hello), and while it buffers to start what it has
 	 * received over the last 2 s, B/s (`rx`): a sender sharing its upload gives one short of an even share at least that. */
-	| { t: 'rate'; capacity: number; min?: true; rx?: number };
+	| { t: 'rate'; capacity: number; min?: true; rx?: number }
+	/** Every REPORT_MS while frames come from it, on a long path: the bytes of frames received from it so far over all
+	 * lanes (`n`), at `at` ms on the receiver's clock (pace.ts). Only to a neighbour whose hello said `got`: a peer without
+	 * it takes an unknown message for a broken one. */
+	| { t: 'got'; n: number; at: number };
 
 const invalid = () => failure('welcome', t('cowatch.failure.invalidApp'));
 const id = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_ID;
@@ -108,6 +114,7 @@ export function message(value: unknown): Msg {
 	if (record(value) && 't' in value) {
 		const v = value;
 		if (v.t === 'full' || v.t === 'ping' || v.t === 'pong') return { t: v.t };
+		if (v.t === 'got' && count(v.n) && rate(v.at)) return { t: 'got', n: v.n, at: v.at };
 		if (v.t === 'rate') {
 			const min = lower(v.min);
 			if (rate(v.capacity) && min && (v.rx === undefined || rate(v.rx))) return { t: 'rate', capacity: v.capacity, ...min, ...(v.rx !== undefined && { rx: v.rx }) };
@@ -128,7 +135,8 @@ export function message(value: unknown): Msg {
 			if (d && min && id(v.id) && id(v.film) && typeof v.nat === 'string' && NATS.includes(v.nat) && typeof v.capacity === 'number' &&
 				v.capacity >= 0 && Number.isFinite(v.capacity) && flag(v.spare) && flag(v.source) && lanes(v.lanes) && Array.isArray(have) && have.length === 2 &&
 				typeof have[0] === 'string' && typeof have[1] === 'string' && have[0].length <= MAX_HAVE && have[1].length <= MAX_HAVE)
-				return { t: 'hello', id: v.id, film: v.film, ...d, nat: v.nat as Nat, capacity: v.capacity, ...min, spare: v.spare, source: v.source, lanes: v.lanes, have: [have[0], have[1]] };
+				return { t: 'hello', id: v.id, film: v.film, ...d, nat: v.nat as Nat, capacity: v.capacity, ...min, spare: v.spare, source: v.source, lanes: v.lanes, have: [have[0], have[1]],
+					...(v.got === true && { got: true as const }) };
 		} else if (v.t === 'have' || v.t === 'fetching') {
 			const p = pieces(v.pieces);
 			if (p) return { t: v.t, pieces: p };

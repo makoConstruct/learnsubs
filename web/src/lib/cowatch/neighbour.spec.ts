@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Neighbour, nextAsk, STUCK_MS, stuckAfter, Unavailable, type Lane, type NeighbourHost } from './neighbour';
 import { bitmap, BLOCK, META, PIECE, VIDEO, type Hello, type Msg } from './protocol';
 import { CRITICAL, eec } from './picker';
+import { tuning } from './pace';
 import { meter } from './rates';
 import { Link, type FrameView } from './transport';
 import { FRAME, type SignalBody } from './webrtc';
@@ -1052,5 +1053,44 @@ describe('Neighbour: serving', () => {
 		const { n, first } = neighbour();
 		expect(() => n.upload(first.asLink, { t: 'req', r: VIDEO, i: 20, b: 0, p: 0 })).toThrow();
 		expect(() => n.upload(first.asLink, { t: 'req', r: META, i: 0, b: 1, p: 0 })).toThrow();
+	});
+});
+
+describe('Neighbour: got reports and pacing (pace.ts)', () => {
+	const helloGot = (): Hello => ({ ...hello([], []), got: true });
+	it('reports what came, every 50 ms while frames come, on one lane, only on a path of 80 ms or more and to one whose hello said got', async () => {
+		vi.useFakeTimers();
+		try {
+			const run = async (rtt: number, got: boolean) => {
+				const first = fakeLink(), h = host();
+				Object.assign(first.link, { rtt });
+				const n = h.n = new Neighbour('peer-b', first.asLink, got ? helloGot() : hello([], []), false, h, 1);
+				for (let k = 0; k < 10; k++) { first.link.onbinary(new ArrayBuffer(FRAME + 12)); await vi.advanceTimersByTimeAsync(50); }
+				await vi.advanceTimersByTimeAsync(500); // nothing more came: nothing more said
+				n.close();
+				return first.sent.filter((m) => (m as Msg).t === 'got') as Extract<Msg, { t: 'got' }>[];
+			};
+			const reports = await run(200, true);
+			expect(reports.length).toBe(10);
+			expect(reports.at(-1)!.n).toBe(10 * (FRAME + 12));
+			expect([(await run(60, true)).length, (await run(200, false)).length]).toEqual([0, 0]);
+		} finally { vi.useRealTimers(); }
+	});
+	it('with pace, writes frames to a neighbour that reports, on a long path, no faster than its pacer lets through', async () => {
+		vi.useFakeTimers();
+		const was = tuning.pace;
+		tuning.pace = true;
+		try {
+			const first = fakeLink(), h = host();
+			Object.assign(first.link, { rtt: 200 });
+			const n = h.n = new Neighbour('peer-b', first.asLink, helloGot(), false, h, 1);
+			first.link.onjson({ t: 'got', n: 0, at: 1 }); // its round trip is measured: 200 ms
+			for (let i = 0; i < 5; i++) for (let b = 0; b < 4; b++) first.link.onjson({ t: 'req', r: VIDEO, i, b, p: 2 }); // 5 MiB
+			await vi.advanceTimersByTimeAsync(1000);
+			const sent = first.link.sendFrame.mock.calls.length * FRAME, allowed = n.pacer.rate() * 1000;
+			expect(sent).toBeGreaterThan(0);
+			expect(sent).toBeLessThanOrEqual(allowed + 2 * FRAME);
+			expect(sent).toBeLessThan(5 << 20);
+		} finally { tuning.pace = was; vi.useRealTimers(); }
 	});
 });

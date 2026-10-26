@@ -11,13 +11,15 @@
 //   --calibrate             first calibrate the proxy (bench --calibrate: --pairs 4 at rising rates, then 1–12 pairs at
 //                           fixed rates for Chrome's CPU per page); writes <out>/calibration.{json,md}
 //   --calibration <file>    a calibration.json to take the safe rate and page cost from (default: <out>/calibration.json)
-//   --only n1,n2            scenarios to run (default all: n1 n2 share3 n5 uneven home bottleneck loss bdp join-mid
+//   --only n1,n2            scenarios to run (default all: n1 n2 share3 n5 uneven home bottleneck loss bdp far join-mid
 //                           join-mid-vbr m30); --none: none
 //   --modes mesh,tree       modes to run, in this order; `lane` is mesh with the bench's --lane-room (the baseline of
 //                           the holder queue bound); a `-nolog` suffix (mesh-nolog, lane-nolog) runs it without the
 //                           bench's start-block log (--no-queue-log); `fixed` is mesh with --fixed-timers (the baseline of
 //                           the holder timeouts); an `-index` suffix (mesh-index, tree-index) tells the swarms the
-//                           film's index (the bench's --index; without it, the baseline of the index)
+//                           film's index (the bench's --index; without it, the baseline of the index); a `+name` suffix
+//                           (mesh+pace, mesh-pace... repeatable) passes the bench `--flags name` (`+-name`: off), the
+//                           mechanisms under comparison (src/lib/cowatch/pace.ts tuning)
 //   --remote jmzbook        the second machine, for m30's remote peers
 //   --m30-remote <n>        m30's peers on the remote; default: as many as its load allows, measured just before
 //                           (none while its 1-minute load is over 0.8 × its cores less what the pages would add)
@@ -67,7 +69,7 @@ const out = opt.out, web = fileURLToPath(new URL('..', import.meta.url));
 mkdirSync(out, { recursive: true });
 const NICE = ['nice', '-n', '10'];
 
-type Link = { up?: number; down?: number; rtt?: number; loss?: number };
+type Link = { up?: number; down?: number; rtt?: number; loss?: number; queue?: number };
 type Peer = { name: string; machine: 'local' | 'remote'; link: Link };
 /** `join`: where the players join (share of the film) and the MiB before it they read from first (scaled with the film). */
 type Scenario = { name: string; what: string; peers: Peer[]; join?: { at: number; lead: number }; vbr?: string };
@@ -91,6 +93,10 @@ function scenarios(m30peers: { remote: number; total: number }): Scenario[] {
 		{ name: 'bottleneck', what: 'src up 20, 1 viewer, rtt 60', peers: [local('src', { up: 20, rtt: 60 }), local('a', { rtt: 60 })] },
 		{ name: 'loss', what: 'rtt 60, up 100, loss 0.2%, 1 viewer', peers: [local('src', { up: 100, rtt: 60, loss: 0.2 }), local('a', { up: 100, rtt: 60, loss: 0.2 })] },
 		{ name: 'bdp', what: 'rtt 200, up 100, 1 viewer', peers: [local('src', { up: 100, rtt: 200 }), local('a', { rtt: 200 })] },
+		// Home links on long paths (another continent): each end's rtt 150–250 ms (a pair's is the mean of its ends'),
+		// up 10–30, and queues of 100–300 ms before tail drop.
+		{ name: 'far', what: '3 viewers, long-path home links (rtt 150–250, up 10–30, queues 100–300 ms)', peers: [local('src', { up: 20, rtt: 200, queue: 150 }),
+			local('a', { up: 10, down: 100, rtt: 250, queue: 300 }), local('b', { up: 30, down: 200, rtt: 150, queue: 100 }), local('c', { up: 15, down: 60, rtt: 200, queue: 200 })] },
 		{ name: 'join-mid', what: 'src up 20, 2 viewers up 20, rtt 40, joining at 40% and reading from 3 MiB before', join: { at: 0.4, lead: 3 },
 			peers: [local('src', { up: 20, rtt: 40 }), local('a', { up: 20, rtt: 40 }), local('b', { up: 20, rtt: 40 })] },
 		// What each viewer gets lies between the film's average bitrate (6) and its heavy stretches' (12), in both modes
@@ -106,7 +112,7 @@ const aggregate = (s: Scenario) => usefulRate({ U: s.peers[0].link.up ?? 0, view
 const round = (x: number) => +x.toPrecision(3);
 function peersArg(s: Scenario, f: number): string {
 	return s.peers.map((p) => {
-		const l = p.link, kv = [l.up && `up=${round(l.up * f)}`, l.down && `down=${round(l.down * f)}`, l.rtt && `rtt=${l.rtt}`, l.loss && `loss=${l.loss}`].filter(Boolean);
+		const l = p.link, kv = [l.up && `up=${round(l.up * f)}`, l.down && `down=${round(l.down * f)}`, l.rtt && `rtt=${l.rtt}`, l.loss && `loss=${l.loss}`, l.queue && `queue=${l.queue}`].filter(Boolean);
 		return `${p.name}@${p.machine}${kv.length ? `[${kv.join(',')}]` : ''}`;
 	}).join(' ');
 }
@@ -240,7 +246,7 @@ async function main() {
 			const name = `${s.name}${attempt ? `.${attempt + 1}` : ''}-${mode}`, json = join(out, `${name}.json`), log = join(out, `${name}.log`);
 			const tree = mode.startsWith('tree'), port = mode === 'tree' && deployed ? treePort : meshPort; // as servers[mode]
 			const args = ['--base', servers[mode], '--port', String(port), '--peers', peers, '--bitrate', String(bitrate), '--mb', String(mb), '--meta', String(meta),
-				'--seconds', opt.seconds!, '--json', json, ...(s.vbr ? ['--vbr', s.vbr] : []), ...(mode.endsWith('-index') ? ['--index'] : []), ...(tree ? ['--tree'] : [...(opt.check ? ['--check'] : []), ...(opt.split ? ['--split'] : []), ...(opt['lane-stats'] ? ['--lane-stats'] : []), ...(mode.startsWith('lane') ? ['--lane-room'] : []), ...(mode.startsWith('fixed') ? ['--fixed-timers'] : []), ...(mode.endsWith('-nolog') ? ['--no-queue-log'] : [])]),
+				'--seconds', opt.seconds!, '--json', json, ...(s.vbr ? ['--vbr', s.vbr] : []), ...(mode.split('+')[0].endsWith('-index') ? ['--index'] : []), ...(tree ? ['--tree'] : [...(opt.check ? ['--check'] : []), ...(opt.split ? ['--split'] : []), ...(opt['lane-stats'] ? ['--lane-stats'] : []), ...(mode.startsWith('lane') ? ['--lane-room'] : []), ...(mode.startsWith('fixed') ? ['--fixed-timers'] : []), ...(mode.endsWith('-nolog') ? ['--no-queue-log'] : []), ...(mode.includes('+') ? [`--flags=${mode.split('+').slice(1).join(',')}`] : [])]),
 				...(s.join ? ['--join', String(s.join.at), '--lead', String(round(s.join.lead * f))] : []), ...(s.peers.some((p) => p.machine === 'remote') ? ['--remote', opt.remote!] : [])];
 			const t = Date.now();
 			const exit = await run(bench(args), log);
