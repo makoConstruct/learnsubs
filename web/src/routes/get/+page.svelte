@@ -83,11 +83,41 @@
 	const seriesReady = $derived(!seriesId || !!(series && seriesCheck && !seriesCheck.blocking && (!seriesCheck.warnings.length || seriesReviewed)));
 	let textTracks = $derived(subTracks.filter((t) => TEXT_CODECS.includes(t.codec)));
 	let minutes = $derived(Math.round((audio.find(t => t.number === audioTrack)?.seconds ?? 0) / 60));
-	// What making it would cost, as start would decide it. Subtitles aren't read until Start: until then their characters
-	// are 0 here, and guessed from minutes; once read (make), their counts stand until the file or subtitles change.
-	let counted = $state<{ srcChars: number; trChars: number } | null>(null);
-	$effect(() => { picked.file; srcSubs; trSubs; counted = null; });
-	const offer = useQuery(api.economy.offer, () => (lang ? { lang, minutes, srcChars: counted?.srcChars ?? 0, trChars: counted?.trChars ?? 0,
+	// Subtitles are read as soon as they're chosen, so the cost offered is on their length, not guessed from minutes: an
+	// added file when added, and every text track of the video in one pass over it, once the form shows. Start uploads
+	// what was read here. A pass that fails leaves the tracks to Start, which reads them itself and stops if they cost more.
+	let tracksRead = $state.raw<{ file: File; texts: Map<number, string> } | { file: File; failed: true } | null>(null);
+	let tracksProgress = $state(0);
+	let filesRead = $state.raw(new Map<File, string>());
+	const formShown = $derived(view === 'new' || view === 'making');
+	$effect(() => {
+		const file = picked.file, numbers = textTracks.map((t) => t.number);
+		if (!file || probing || !formShown || !numbers.length || untrack(() => tracksRead?.file === file)) return;
+		const reading = new AbortController();
+		tracksProgress = 0;
+		mkvSubtitles(file, numbers, (f) => { if (!reading.signal.aborted) tracksProgress = f; }, undefined, reading.signal)
+			.then((m) => { if (picked.file === file) tracksRead = { file, texts: new Map([...m].map(([n, s]) => [n, s.file])) }; })
+			.catch(() => { if (!reading.signal.aborted && picked.file === file) tracksRead = { file, failed: true }; });
+		return () => reading.abort();
+	});
+	$effect(() => {
+		for (const s of [srcSubs, trSubs]) {
+			const f = s.kind === 'file' ? s.file : null;
+			if (f && !untrack(() => filesRead.has(f)))
+				f.text().then((text) => { filesRead = new Map(filesRead).set(f, text); }, () => { filesRead = new Map(filesRead).set(f, ''); });
+		}
+	});
+	/** A source's text as read so far: '' for none, undefined while still reading, null when Start must read it. */
+	const readText = (s: SubSource): string | null | undefined => {
+		if (s.kind === 'none') return '';
+		if (s.kind === 'file') return filesRead.get(s.file);
+		const r = tracksRead?.file === picked.file ? tracksRead : null;
+		return !r ? undefined : 'failed' in r ? null : r.texts.get(s.number) ?? null;
+	};
+	const subsPending = $derived(readText(srcSubs) === undefined || readText(trSubs) === undefined);
+	// What making it would cost, as start would decide it, on the subtitles' code points (0 when not read).
+	const counted = $derived({ srcChars: [...readText(srcSubs) ?? ''].length, trChars: [...readText(trSubs) ?? ''].length });
+	const offer = useQuery(api.economy.offer, () => (lang && !subsPending ? { lang, minutes, ...counted,
 		hasSrcSubs: srcSubs.kind !== 'none', hasTrSubs: trSubs.kind !== 'none' } : 'skip'));
 	const refused = $derived(offer.data?.kind === 'signIn' || offer.data?.kind === 'credit');
 
@@ -239,18 +269,22 @@
 		try {
 			key = await fileKey(file);
 			if (active.signal.aborted) return;
-			// Subtitles: tracks inside the video are read in one pass over the file, and counted for the estimate (start).
-			const numbers = Object.values(sources).flatMap((s) => (s.kind === 'track' ? [s.number] : []));
+			// Subtitles: what was read for the offer; tracks it couldn't read, in one pass over the file now.
+			const already = { src: readText(sources.src), tr: readText(sources.tr) };
+			const numbers = (['src', 'tr'] as const).flatMap((side) => {
+				const s = sources[side];
+				return s.kind === 'track' && typeof already[side] !== 'string' ? [s.number] : [];
+			});
 			const fromMkv = numbers.length
 				? await mkvSubtitles(file, numbers, (f) => step('readingSubs', Math.round(f * 100), 100, 'percent'), undefined, active.signal)
 				: new Map();
 			const subs: Partial<Record<'src' | 'tr', { text: string }>> = {};
 			for (const side of ['src', 'tr'] as const) {
-				const s = sources[side];
+				const s = sources[side], text = already[side];
 				if (s.kind === 'track') {
-					subs[side] = { text: fromMkv.get(s.number)!.file };
+					subs[side] = { text: typeof text === 'string' ? text : fromMkv.get(s.number)!.file };
 				} else if (s.kind === 'file') {
-					subs[side] = { text: await s.file.text() };
+					subs[side] = { text: typeof text === 'string' ? text : await s.file.text() };
 				}
 			}
 			held = (['src', 'tr'] as const).flatMap((side) => {
@@ -258,9 +292,10 @@
 				return text === undefined ? [] : [{ name: `${side}-${s.kind === 'file' ? s.file.name : s.kind === 'track' ? `track-${s.number}.txt` : ''}`, text }];
 			});
 			if (active.signal.aborted) return;
-			// The high shown is a promise (the debit never exceeds it): if the counted subtitles cost more than the guess,
-			// or now need credit or signing in, stop, so the offer line shows the new figure and Start accepts it.
-			const counts = counted = { srcChars: subs.src ? [...subs.src.text].length : 0, trChars: subs.tr ? [...subs.tr.text].length : 0 };
+			// The high shown is a promise (the debit never exceeds it): if the subtitles cost more than the offer Start was
+			// pressed on (tracks read only now, or rates changed), or now need credit or signing in, stop, so the offer line
+			// shows the new figure and Start accepts it.
+			const counts = { srcChars: subs.src ? [...subs.src.text].length : 0, trChars: subs.tr ? [...subs.tr.text].length : 0 };
 			const now = await client.query(api.economy.offer, { lang: selectedLang, minutes: durationMinutes, ...counts,
 				hasSrcSubs: sources.src.kind !== 'none', hasTrSubs: sources.tr.kind !== 'none' });
 			if (active.signal.aborted) return;
@@ -430,7 +465,9 @@
 		<span class="dd">
 			{#if pipelineFormatVersion < CURRENT_VERSION}<p class="error" style="margin-top:12px">{t('make.get.processingUpdating')}</p>{/if}
 			{#if open.data?.jobs === false}<p class="error" style="margin-top:12px">{t('error.make.off')}</p>{/if}
-			{#if offer.data}{@const o = offer.data}
+			{#if subsPending && lang}
+				<p class="dim" style="margin-top:12px" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(tracksProgress)}</p>
+			{:else if offer.data}{@const o = offer.data}
 				<p class:error={o.kind === 'credit'} style="margin-top:12px">
 					{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}
 					{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
@@ -448,7 +485,7 @@
 			</div>
 			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION || refused}>{t('make.get.make')} <span class="arr">→</span></button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION || refused || subsPending || !offer.data}>{t('make.get.make')} <span class="arr">→</span></button>
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 			</div>
 		</span>
