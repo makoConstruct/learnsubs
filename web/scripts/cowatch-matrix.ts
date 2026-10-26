@@ -11,15 +11,20 @@
 //   --calibrate             first calibrate the proxy (bench --calibrate: --pairs 4 at rising rates, then 1–12 pairs at
 //                           fixed rates for Chrome's CPU per page); writes <out>/calibration.{json,md}
 //   --calibration <file>    a calibration.json to take the safe rate and page cost from (default: <out>/calibration.json)
-//   --only n1,n2            scenarios to run (default all: n1 n2 share3 n5 uneven home bottleneck loss bdp join-mid m30); --none: none
-//   --modes mesh,tree       modes to run
+//   --only n1,n2            scenarios to run (default all: n1 n2 share3 n5 uneven home bottleneck loss bdp join-mid
+//                           join-mid-vbr m30); --none: none
+//   --modes mesh,tree       modes to run, in this order; `lane` is mesh with the bench's --lane-room (the baseline of
+//                           the holder queue bound); a `-nolog` suffix (mesh-nolog, lane-nolog) runs it without the
+//                           bench's start-block log (--no-queue-log); `fixed` is mesh with --fixed-timers (the baseline of
+//                           the holder timeouts); an `-index` suffix (mesh-index, tree-index) tells the swarms the
+//                           film's index (the bench's --index; without it, the baseline of the index)
 //   --remote jmzbook        the second machine, for m30's remote peers
 //   --m30-remote <n>        m30's peers on the remote; default: as many as its load allows, measured just before
 //                           (none while its 1-minute load is over 0.8 × its cores less what the pages would add)
 //   --mb 640 --seconds 180 --bitrate 6 --meta 2   per run, before scaling (--meta: MiB, scaled as the film is)
 //   --port 5298  --cdp 9397 --tree-port 5299   the dev servers this starts (this checkout's; c3c7794's, with
 //                           --baseline) and Chrome's CDP port
-//   --check  --split        passed to the bench in mesh mode (cowatch-bench.ts)
+//   --check  --split  --lane-stats   passed to the bench in mesh mode (cowatch-bench.ts)
 //
 // Scaling (design note §5): a scenario whose highest useful aggregate rate through the proxy (usefulRate) exceeds half
 // the calibrated safe rate has all its rates (links, bitrate) and the film's size scaled by one factor, so the bounds'
@@ -54,7 +59,8 @@ const { values: opt } = parseArgs({ options: {
 	'tree-port': { type: 'string', default: '5299' },
 	cdp: { type: 'string', default: '9397' },
 	check: { type: 'boolean', default: false },
-	split: { type: 'boolean', default: false }
+	split: { type: 'boolean', default: false },
+	'lane-stats': { type: 'boolean', default: false }
 } });
 if (!opt.out) throw new Error('--out <dir>');
 const out = opt.out, web = fileURLToPath(new URL('..', import.meta.url));
@@ -64,7 +70,7 @@ const NICE = ['nice', '-n', '10'];
 type Link = { up?: number; down?: number; rtt?: number; loss?: number };
 type Peer = { name: string; machine: 'local' | 'remote'; link: Link };
 /** `join`: where the players join (share of the film) and the MiB before it they read from first (scaled with the film). */
-type Scenario = { name: string; what: string; peers: Peer[]; join?: { at: number; lead: number } };
+type Scenario = { name: string; what: string; peers: Peer[]; join?: { at: number; lead: number }; vbr?: string };
 const local = (name: string, link: Link = {}): Peer => ({ name, machine: 'local', link });
 /** A home connection, drawn from the design note's mix: rtt 40–80 ms, down 50–200, up 2–30 Mbit/s. */
 const home = (rand: () => number): Link => ({ rtt: 40 + Math.round(rand() * 8) * 5, down: 50 + Math.round(rand() * 15) * 10, up: 2 + Math.round(rand() * 28) });
@@ -87,6 +93,12 @@ function scenarios(m30peers: { remote: number; total: number }): Scenario[] {
 		{ name: 'bdp', what: 'rtt 200, up 100, 1 viewer', peers: [local('src', { up: 100, rtt: 200 }), local('a', { rtt: 200 })] },
 		{ name: 'join-mid', what: 'src up 20, 2 viewers up 20, rtt 40, joining at 40% and reading from 3 MiB before', join: { at: 0.4, lead: 3 },
 			peers: [local('src', { up: 20, rtt: 40 }), local('a', { up: 20, rtt: 40 }), local('b', { up: 20, rtt: 40 })] },
+		// What each viewer gets lies between the film's average bitrate (6) and its heavy stretches' (12), in both modes
+		// (the tree: the source's 14 split between its two children; the mesh: that and what the viewers pass on, up
+		// 4), as a joiner that comes in early stalls only then; joining at 40%, 2 s before a heavy stretch.
+		{ name: 'join-mid-vbr', what: 'src up 14, 2 viewers up 4, rtt 40, joining at 40% of a VBR film (20 s at 2× the average bitrate, 40 s at 0.5×, over and over) and reading from 3 MiB before; the players start when the swarm covers the start buffer (Session.buffered)',
+			join: { at: 0.4, lead: 3 }, vbr: '20:2,40:0.5',
+			peers: [local('src', { up: 14, rtt: 40 }), local('a', { up: 4, rtt: 40 }), local('b', { up: 4, rtt: 40 })] },
 		m30(m30peers.remote, m30peers.total)
 	];
 }
@@ -179,7 +191,8 @@ async function calibrate(): Promise<Calibration> {
 const MAX_RETRIES = 2;
 
 type Row = { peer: string; source: boolean; startup?: number | null; joinS?: number; stalled?: number; duplicated: number; tStar?: number | null; tOpt?: number | null;
-	vsStar?: number | null; vsOpt?: number | null; upMbit: number; upShare: number | null; stallLanes?: number; stallDrops?: number };
+	vsStar?: number | null; vsOpt?: number | null; upMbit: number; upShare: number | null; stallLanes?: number; stallDrops?: number;
+	isolated?: { at: number; s: number | null }[] };
 type BenchJson = { mode: string; summary: Row[]; validity: { valid: boolean; reasons: string[]; proxy: { p99: number } | null; pages: Record<string, { p99: number }>;
 	load: Record<string, { host: string; cores: number; samples: { load1: number }[] }> };
 	start: { sourceUse?: { until: number; mbit: number; share: number | null }; bounds: { star: number[]; opt: number } } };
@@ -209,9 +222,9 @@ async function main() {
 	const meshPort = Number(opt.port), treePort = Number(opt['tree-port']);
 	const servers: Record<string, string> = {};
 	const deployed = modes.includes('tree') && !!opt.baseline; // tree mode on c3c7794, not this checkout
-	if (modes.includes('mesh') || (modes.includes('tree') && !deployed)) {
+	if (modes.some((m) => m !== 'tree') || (modes.includes('tree') && !deployed)) {
 		await serve([...NICE, process.execPath, 'node_modules/vite/bin/vite.js', 'dev', '--host', '127.0.0.1', '--port', String(meshPort), '--strictPort'], meshPort);
-		servers.mesh = servers.tree = `http://127.0.0.1:${meshPort}`;
+		for (const m of [...modes, 'mesh', 'tree']) servers[m] = `http://127.0.0.1:${meshPort}`;
 	}
 	if (deployed) {
 		await serve(['scripts/cowatch-baseline.sh', 'serve', String(treePort)], treePort, { ...process.env, BASELINE_DIR: opt.baseline });
@@ -225,9 +238,9 @@ async function main() {
 		let late = false;
 		for (const mode of modes) {
 			const name = `${s.name}${attempt ? `.${attempt + 1}` : ''}-${mode}`, json = join(out, `${name}.json`), log = join(out, `${name}.log`);
-			const port = mode === 'tree' && deployed ? treePort : meshPort;
+			const tree = mode.startsWith('tree'), port = mode === 'tree' && deployed ? treePort : meshPort; // as servers[mode]
 			const args = ['--base', servers[mode], '--port', String(port), '--peers', peers, '--bitrate', String(bitrate), '--mb', String(mb), '--meta', String(meta),
-				'--seconds', opt.seconds!, '--json', json, ...(mode === 'tree' ? ['--tree'] : [...(opt.check ? ['--check'] : []), ...(opt.split ? ['--split'] : [])]),
+				'--seconds', opt.seconds!, '--json', json, ...(s.vbr ? ['--vbr', s.vbr] : []), ...(mode.endsWith('-index') ? ['--index'] : []), ...(tree ? ['--tree'] : [...(opt.check ? ['--check'] : []), ...(opt.split ? ['--split'] : []), ...(opt['lane-stats'] ? ['--lane-stats'] : []), ...(mode.startsWith('lane') ? ['--lane-room'] : []), ...(mode.startsWith('fixed') ? ['--fixed-timers'] : []), ...(mode.endsWith('-nolog') ? ['--no-queue-log'] : [])]),
 				...(s.join ? ['--join', String(s.join.at), '--lead', String(round(s.join.lead * f))] : []), ...(s.peers.some((p) => p.machine === 'remote') ? ['--remote', opt.remote!] : [])];
 			const t = Date.now();
 			const exit = await run(bench(args), log);
@@ -264,11 +277,16 @@ function row(r: Result): string[] {
 	return [r.scenario, r.mode, r.factor === 1 ? '1' : r.factor.toFixed(3), list, stars.length === 1 ? stars[0] : stars.join('/'), n1(vs[0]?.tOpt), ratios('vsStar'), ratios('vsOpt'),
 		`${n1(stalled.reduce((a, b) => a + b, 0))} (max ${n1(Math.max(...stalled))})`, n1(dup),
 		`${j.summary.reduce((k, x) => k + (x.stallLanes ?? 0), 0)} / ${j.summary.reduce((k, x) => k + (x.stallDrops ?? 0), 0)}`,
+		isolated(vs.flatMap((x) => x.isolated ?? [])),
 		use ? `${n1(use.mbit)} Mbit/s${use.share != null ? ` (${(use.share * 100).toFixed(0)}%)` : ''} to ${n1(use.until, 0)}s` : '–',
 		v.valid ? 'valid' : `**INVALID**: ${v.reasons.join('; ')}`];
 }
+/** Each time a viewer was left with no neighbour, and how long until it had one again (– : none; mesh only). */
+function isolated(xs: { at: number; s: number | null }[]): string {
+	return xs.length ? xs.map((x) => `${n1(x.at, 0)}: ${x.s === null ? 'never' : n1(x.s)}`).join(', ') : '–';
+}
 function table(results: Result[]): string {
-	const head = ['scenario', 'mode', 'scale', 'startup s (per viewer)', 'T_star s', 'T* s', '×T_star mean / max', '×T* mean / max', 'stalled s', 'dup %', 'stall-closed lanes / neighbours dropped', 'source upload until all started', 'validity'];
+	const head = ['scenario', 'mode', 'scale', 'startup s (per viewer)', 'T_star s', 'T* s', '×T_star mean / max', '×T* mean / max', 'stalled s', 'dup %', 'stall-closed lanes / neighbours dropped', 'isolated: at s, a neighbour again after s', 'source upload until all started', 'validity'];
 	const lines = ['# Cowatch start-speed matrix', '', `Each scenario in both modes; startup is from when a viewer began joining to when its player started (${JOIN_BUFFER} s buffered).`, '',
 		`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...results.map((r) => `| ${row(r).join(' | ')} |`)];
 	// Per viewer, mesh against tree (acceptance: mesh ≤ tree for every viewer).

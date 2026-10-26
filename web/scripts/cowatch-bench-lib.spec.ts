@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
-import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, scaleFactor, seeded, treeCpu, treeParent, usefulRate } from './cowatch-bench-lib';
+import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, scaleFactor, seeded, treeCpu, treeParent, usefulRate, vbrByte, vbrIndex, vbrMap } from './cowatch-bench-lib';
 
 describe('the start-speed bounds', () => {
 	// The design note's table: b = 6 Mbit/s, T_j = 20 s (B = 120 Mbit), downlinks unlimited.
@@ -144,5 +144,18 @@ describe('parsers', () => {
 		const xs = [a(), a(), a()];
 		expect([b(), b(), b()]).toEqual(xs);
 		expect(xs.every((x) => x >= 0 && x < 1)).toBe(true);
+	});
+});
+
+describe('a VBR film (--vbr, --index)', () => {
+	it('spreads the film’s bytes over its time by the pattern, the pattern repeated and scaled to the film', () => {
+		const map = vbrMap('20:2,40:0.5', 120, 1200); // 10 bytes a second on average: 20 s at 20, 40 s at 5
+		expect(map).toEqual([[0, 0], [20, 400], [60, 600], [80, 1000], [120, 1200]]);
+		expect(vbrMap('20:2,40:0.5', 130, 1300).at(-1)).toEqual([130, 1300]); // part way through the pattern, scaled
+		expect(vbrByte(map, 10)).toBe(200);
+		expect(vbrByte(map, 40)).toBe(500);
+		expect(vbrByte(map, 1000)).toBe(1200);
+		expect(vbrIndex(map, 20).slice(0, 4)).toEqual([[0, 0], [20, 400], [40, 500], [60, 600]]);
+		expect(() => vbrMap('20', 150, 1500)).toThrow();
 	});
 });

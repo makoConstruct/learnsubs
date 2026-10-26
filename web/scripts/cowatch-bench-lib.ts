@@ -157,3 +157,36 @@ export function seeded(seed: number): () => number {
 		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 	};
 }
+
+/** A VBR film's bytes over time (--vbr): `pattern` is "seconds:multiplier,..." of the average bitrate, repeated over the
+ * film's `duration`, scaled so the film is `size` bytes. Its points [seconds, byte], from [0, 0] to [duration, size],
+ * with the bytes linear between them. */
+export function vbrMap(pattern: string, duration: number, size: number): [number, number][] {
+	const parts = pattern.split(',').map((p) => p.split(':').map(Number));
+	if (!parts.length || parts.some((p) => p.length !== 2 || !(p[0] > 0) || !(p[1] > 0))) throw new Error(`bad --vbr ${pattern}`);
+	const raw: [number, number][] = [[0, 0]];
+	for (let t = 0, b = 0, k = 0; t < duration; k++) {
+		const [s, m] = parts[k % parts.length], end = Math.min(duration, t + s);
+		b += (end - t) * m;
+		raw.push([end, b]);
+		t = end;
+	}
+	const scale = size / raw[raw.length - 1][1];
+	return raw.map(([t, b]) => [t, Math.round(b * scale)]);
+}
+/** The byte a `vbrMap` puts `seconds` at. */
+export function vbrByte(map: readonly (readonly [number, number])[], seconds: number): number {
+	let k = 0;
+	while (k + 2 < map.length && map[k + 1][0] <= seconds) k++;
+	const [t, b] = map[k], [t1, b1] = map[k + 1];
+	return Math.min(map[map.length - 1][1], Math.max(0, b + ((seconds - t) / (t1 - t)) * (b1 - b)));
+}
+/** The film's index for a `vbrMap` (--index): an entry every `every` seconds, as a container's keyframes give one. */
+export function vbrIndex(map: readonly (readonly [number, number])[], every = 2): [number, number][] {
+	const [duration, size] = map[map.length - 1], out: [number, number][] = [];
+	for (let t = 0; t < duration; t += every) {
+		const b = Math.floor(vbrByte(map, t));
+		if (b < size && (!out.length || b > out[out.length - 1][1])) out.push([t, b]);
+	}
+	return out;
+}

@@ -1,8 +1,8 @@
 import { filmType, JOIN_BUFFER, MAX_FILM, MAX_KIDS, MAX_META, MEDIA_TYPE } from '../../../../convex/cowatchRules';
 import { Pieces } from '../pieces';
 import { urgentRead, windows } from '../picker';
-import { Head } from '../head';
-import { waitFor } from '../wait';
+import { Head, type Index } from '../head';
+import { waitFor, waitForPieces } from '../wait';
 import { t } from '../../i18n/index.svelte';
 import { CHANNEL, Link } from './transport';
 import { ConnectionError, DEFAULT_ICE, failure, FRAME, HEADER, signalBody, within, type Diagnostic, type Failure, type Signal, type SignalBody } from '../webrtc';
@@ -747,13 +747,13 @@ export class Swarm {
 	}
 
 	/** Whether this peer has the film's `span` seconds from `from`: every video piece from the byte the anchored head
-	 * puts `from` at, for `span` seconds at the average bitrate (the source: all of it). The session's join waits for it
-	 * (Session.reconcile). */
+	 * puts `from` at, for the bytes the film's index (or its average bitrate) puts in `span` seconds there (the source:
+	 * all of it). The session's join waits for it (Session.reconcile). */
 	covers(from: number, span: number): boolean {
 		if (this.source) return true;
 		const size = this.welcome?.sizes[VIDEO] ?? 0, byte = this.head.byte(this.seconds, size, from);
 		if (byte === null) return false;
-		const last = Math.min(size - 1, byte + span * (size / this.seconds));
+		const last = Math.min(size - 1, byte + this.head.bytes(this.seconds, size, span, from)!);
 		for (let i = Math.floor(byte / PIECE); i <= Math.floor(last / PIECE); i++) if (!this.store.has(`${VIDEO}:${i}`)) return false;
 		return true;
 	}
@@ -781,32 +781,40 @@ export class Swarm {
 				this.piece(VIDEO, p.i, true).catch(() => {});
 	}
 	duration(seconds: number): void { this.seconds = seconds; }
+	/** The film's index from its meta (meta.ts), or null: how far ahead is urgent is measured through it. */
+	index(index: Index | null): void { this.head.index = index; }
 	/** The playhead's piece (anchored, head.ts), and how far either side of it a read is urgent: the next seconds of the
-	 * film at its average bitrate, or the start buffer while it buffers to start (the mesh's critical window, picker.ts).
-	 * Null until the playhead and the duration are known. */
+	 * film (the bytes its index, or its average bitrate, puts in them), or the start buffer while it buffers to start
+	 * (the mesh's critical window, picker.ts). Null until the playhead and the duration are known. */
 	private near(): { head: number; critical: number } | null {
 		const size = this.welcome?.sizes[VIDEO] ?? 0, byte = this.head.byte(this.seconds, size);
 		if (byte === null) return null;
-		const head = Math.floor(byte / PIECE), offset = byte - head * PIECE;
-		return { head, critical: windows({ bitrate: size / this.seconds, buffered: 0, start: this.buffering ? JOIN_BUFFER : 0, offset }).critical };
+		const head = Math.floor(byte / PIECE), offset = byte - head * PIECE, span = (s: number) => this.head.bytes(this.seconds, size, s)!;
+		return { head, critical: windows({ bitrate: size / this.seconds, buffered: 0, start: this.buffering ? JOIN_BUFFER : 0, offset, span }).critical };
 	}
 
 	/** Seconds until this peer could play from `pos` (of `duration`, at `speed`) to the end without running out, at the
 	 * rate its parent is sending: it gets the rest in order while it plays what it has. 0 once it can; Infinity if it
 	 * never will, without disk to keep enough ahead; null while it can't tell (nothing measured yet). From the anchored
-	 * head (head.ts), the rest of the film's bytes taken to be spread evenly over its duration. */
+	 * head (head.ts): each missing piece needed when the film's index puts the playhead at it, or, without one, the rest
+	 * of the film's bytes spread evenly over its duration. */
 	wait(pos: number, duration: number, speed: number): number | null {
 		if (this.source) return 0;
 		if (!this.welcome || !this.loaded || !(duration > 0) || !Number.isFinite(duration) || !(speed > 0)) return null;
-		const n = this.count(VIDEO), byte = this.head.byte(duration, this.welcome.sizes[VIDEO], Math.max(0, pos));
+		const n = this.count(VIDEO), size = this.welcome.sizes[VIDEO], byte = this.head.byte(duration, size, Math.max(0, pos));
+		const indexed = this.head.indexed(duration, size), time = indexed ? this.head.timer(duration, size) : null;
+		const pieces: [number, number][] = []; // with an index: each piece's missing bytes, and the seconds until the playhead needs it
 		let missing = 0;
 		for (let i = byte === null ? n : Math.floor(byte / PIECE); i < n; i++) {
 			if (this.store.has(`${VIDEO}:${i}`)) continue;
-			const p = this.pending.get(`${VIDEO}:${i}`);
-			missing += p ? Math.min(p.buf.length, p.left * FRAME) : this.length(VIDEO, i);
+			const p = this.pending.get(`${VIDEO}:${i}`), bytes = p ? Math.min(p.buf.length, p.left * FRAME) : this.length(VIDEO, i);
+			if (time) pieces.push([bytes, Math.max(0, time(Math.max(byte!, i * PIECE)) - pos) / speed]);
+			else missing += bytes;
 		}
 		const rate = this.parent ? this.lanes.reduce((sum, l) => sum + (l.link.closed ? 0 : l.rate), 0) : 0;
-		return waitFor(missing, rate, Math.max(0, duration - pos) / speed, this.store.persistent ? Infinity : AHEAD_IN_MEMORY * PIECE);
+		const ahead = this.store.persistent ? Infinity : AHEAD_IN_MEMORY * PIECE;
+		// With the film's index, each piece by when the playhead needs it; without, the rest spread evenly over the film.
+		return indexed ? waitForPieces(pieces, rate, ahead) : waitFor(missing, rate, Math.max(0, duration - pos) / speed, ahead);
 	}
 
 	/** Bytes from `start` up to `end` (inclusive) or the end of their piece. */

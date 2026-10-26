@@ -18,15 +18,17 @@ const CRITICAL_UNKNOWN = 4; // pieces, when the bitrate isn't known
 
 /** How far ahead of the playhead, in pieces from the playhead's, is critical and soon. `bitrate` is bytes/s (0 if
  * unknown), `buffered` the seconds of film contiguous from the playhead. `start`: before the video plays, the seconds it
- * buffers to start, which critical covers too. `offset`: the playhead's bytes into its piece. Critical covers every
- * byte of its seconds from the playhead: the pieces those bytes touch, a part piece at either end included (rounded
- * down, a start window left out the end of what the player waits for, and nothing asked it sooner than the rest). */
-export function windows(o: { bitrate: number; buffered: number; start?: number; offset?: number }): { critical: number; soon: number } {
+ * buffers to start, which critical covers too. `offset`: the playhead's bytes into its piece. `span`: the bytes the
+ * film's seconds from the playhead take, where its index gives them (head.ts); else seconds × bitrate. Critical covers
+ * every byte of its seconds from the playhead: the pieces those bytes touch, a part piece at either end included
+ * (rounded down, a start window left out the end of what the player waits for, and nothing asked it sooner than the
+ * rest). */
+export function windows(o: { bitrate: number; buffered: number; start?: number; offset?: number; span?: (seconds: number) => number }): { critical: number; soon: number } {
 	if (!(o.bitrate > 0)) return { critical: CRITICAL_UNKNOWN, soon: SOON_MIN };
-	const seconds = o.buffered >= 30 ? SOON_S : o.buffered >= 15 ? SOON_MID_S : SOON_MAX_S;
+	const seconds = o.buffered >= 30 ? SOON_S : o.buffered >= 15 ? SOON_MID_S : SOON_MAX_S, span = o.span ?? ((s: number) => s * o.bitrate);
 	return {
-		critical: Math.max(1, Math.ceil(((o.offset ?? 0) + Math.max(CRITICAL_S, o.start ?? 0) * o.bitrate) / PIECE)),
-		soon: Math.max(SOON_MIN, Math.round((seconds * o.bitrate) / PIECE))
+		critical: Math.max(1, Math.ceil(((o.offset ?? 0) + span(Math.max(CRITICAL_S, o.start ?? 0))) / PIECE)),
+		soon: Math.max(SOON_MIN, Math.round(span(seconds) / PIECE))
 	};
 }
 

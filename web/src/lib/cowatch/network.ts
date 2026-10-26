@@ -1,6 +1,7 @@
 import type { ConvexClient } from 'convex/browser';
 import type { Id } from '../../../convex/_generated/dataModel';
 import type { Film, PeerRow, Room } from './session.svelte';
+import type { Index } from './head';
 import type { Diagnostic, Failure, Signal } from './webrtc';
 
 // A session (session.svelte.ts) gets each film it puts on through one of two networks, as its room's mode says: the
@@ -29,6 +30,8 @@ export interface FilmSwarm {
 	 * should play); and the film's duration. */
 	playhead(seconds: number, buffering: boolean, starved: boolean): void;
 	duration(seconds: number): void;
+	/** The film's index from its meta, or null (head.ts). */
+	index(index: Index | null): void;
 	/** Whether this peer has the film's `span` seconds from `from`. */
 	covers(from: number, span: number): boolean;
 	/** Seconds until this peer could play from `pos` to the end without running out: 0 once it can, Infinity never

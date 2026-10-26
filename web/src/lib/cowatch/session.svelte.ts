@@ -7,6 +7,7 @@ import { CHAT_SHOWN, filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, lag, 
 import { isMediaRecovering } from '../render/media-recovery';
 import { recallFilm, rememberFilm } from '../saveas';
 import { parseMeta, type Meta } from './meta';
+import { indexedMeta } from './film-index';
 import { META } from './swarm';
 import { streamUrl } from './stream';
 import { SignalInbox } from './signals';
@@ -351,8 +352,10 @@ export class Session {
 			if (this.net === net) this.connectionReports = [...net.swarm.diagnostics.values()];
 		};
 		void this.inbox?.drain();
-		if (this.local) this.meta = this.local.meta;
-		else this.link = 'connecting';
+		if (this.local) {
+			this.meta = this.local.meta;
+			net.swarm.index(this.local.meta.index ?? null);
+		} else this.link = 'connecting';
 	}
 
 	/** Try connecting again after being unreachable. */
@@ -378,6 +381,7 @@ export class Session {
 		let meta: Meta;
 		try { meta = parseMeta(JSON.parse(new TextDecoder().decode(bytes))); }
 		catch (e) { throw failure('transfer', e instanceof SyntaxError ? t('cowatch.failure.metaInvalid') : (e as Error).message, e); }
+		swarm.index(meta.index ?? null); // before the video reads
 		const s = await streamUrl(swarm);
 		if (this.net !== net) return s.stop();
 		this.meta = meta;
@@ -385,13 +389,15 @@ export class Session {
 		this.src = s.url;
 	}
 
-	/** A controller puts their own copy of a film on for everyone, from where their player is. */
+	/** A controller puts their own copy of a film on for everyone, from where their player is. The meta carries the
+	 * film's index, when its container has one this can read in a few seconds (film-index.ts). */
 	async putOn(file: File, fp: string, meta: Meta, at: { duration: number; paused: boolean; pos: number; rate: number }) {
-		const id = secret();
-		const plain = parseMeta(JSON.parse(JSON.stringify(meta)));
+		const id = secret(), began = performance.now(), plain = await indexedMeta(file, meta);
 		this.local = { id, file, meta: plain };
 		rememberFilm(id, JSON.stringify({ meta: plain, name: file.name, fp } satisfies Kept));
-		const { duration, ...playback } = at;
+		// The film played on while its index was read: the room starts where it is now.
+		const { duration, ...playback } = at, played = at.paused ? 0 : ((performance.now() - began) / 1000) * at.rate;
+		playback.pos = Math.min(duration, at.pos + played);
 		await this.client.mutation(api.cowatch.putOn, {
 			...this.auth(),
 			film: { id, title: meta.title, name: file.name, size: file.size, type: filmType(file.type), fp, duration },

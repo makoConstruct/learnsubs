@@ -1,9 +1,11 @@
 import { parseLearnsub, type Learnsub } from '../render/learnsub';
 import type { EmbeddedSubtitle } from '../subs/embedded';
 import { t } from '../i18n/index.svelte';
+import type { Index } from './head';
 
-/** What the film's source sends each peer besides the film. */
-export type Meta = { title: string } & (
+/** What the film's source sends each peer besides the film. `index`: its video's keyframe times and byte offsets, when
+ * the source could read them (film-index.ts), for the swarms to map time to bytes (head.ts). */
+export type Meta = { title: string; index?: Index } & (
 	| { kind?: 'learnsub'; learnsub: Learnsub; lang: string }
 	| { kind: 'plain'; audioTrack?: number; subtitles: readonly EmbeddedSubtitle[] }
 );
@@ -30,12 +32,26 @@ function subtitles(raw: unknown): EmbeddedSubtitle[] {
 	return out;
 }
 
+export const MAX_INDEX = 8192; // entries in a film's index
+
+/** The film's index if it is one: at most MAX_INDEX [seconds, byte] pairs, both increasing; else undefined (dropped:
+ * the swarms do without). */
+function index(raw: unknown): Index | undefined {
+	if (!Array.isArray(raw) || !raw.length || raw.length > MAX_INDEX) return;
+	let t = -1, b = -1;
+	for (const e of raw) {
+		if (!Array.isArray(e) || e.length !== 2 || !Number.isFinite(e[0]) || !Number.isSafeInteger(e[1]) || e[0] <= t || e[1] <= b || e[0] < 0) return;
+		[t, b] = e;
+	}
+	return raw as Index;
+}
+
 /** Meta as a peer sent it, checked before it reaches the Player. Throws when it isn't. */
 export function parseMeta(raw: unknown): Meta {
 	if (!raw || typeof raw !== 'object') return bad('notObject');
-	const m = raw as Record<string, unknown>, title = text(m.title, 1000, 'title');
+	const m = raw as Record<string, unknown>, title = text(m.title, 1000, 'title'), x = index(m.index), more = x && { index: x };
 	if (m.kind === 'plain')
-		return { kind: 'plain', title, ...(m.audioTrack !== undefined && { audioTrack: track(m.audioTrack) }), subtitles: subtitles(m.subtitles) };
+		return { kind: 'plain', title, ...more, ...(m.audioTrack !== undefined && { audioTrack: track(m.audioTrack) }), subtitles: subtitles(m.subtitles) };
 	if (m.kind !== undefined && m.kind !== 'learnsub') return bad('kind');
-	return { ...(m.kind === 'learnsub' && { kind: 'learnsub' as const }), title, lang: text(m.lang, 35, 'lang'), learnsub: parseLearnsub(m.learnsub) };
+	return { ...(m.kind === 'learnsub' && { kind: 'learnsub' as const }), title, ...more, lang: text(m.lang, 35, 'lang'), learnsub: parseLearnsub(m.learnsub) };
 }

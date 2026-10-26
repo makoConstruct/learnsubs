@@ -28,4 +28,20 @@ describe('the film details a peer sends', () => {
 		];
 		for (const m of bad) expect(() => parseMeta(m), JSON.stringify(m)).toThrow();
 	});
+
+	it('keeps the film’s index when it is sound, and drops it otherwise, keeping the rest', () => {
+		const film = { title: 'Film', lang: 'ja', learnsub: learnsub([]) };
+		const index = [[0, 4000], [1.5, 90_000], [3, 200_000]];
+		expect(parseMeta({ ...film, index }).index).toEqual(index);
+		expect(parseMeta({ kind: 'plain', title: 'Film', subtitles: [], index }).index).toEqual(index);
+		const bad: unknown[] = [
+			{}, [], [[0, 1, 2]], [[0, 4000], [0, 5000]], [[0, 4000], [1, 4000]], [[1, 4000], [0, 5000]], [[0, -1]], [[-1, 0]],
+			[[0, 1.5]], [[NaN, 0]], [[0, '1']], Array.from({ length: 8193 }, (_, i) => [i, i])
+		];
+		for (const x of bad) {
+			const m = parseMeta({ ...film, index: x });
+			expect(m.title, JSON.stringify(x).slice(0, 50)).toBe('Film');
+			expect('index' in m, JSON.stringify(x).slice(0, 50)).toBe(false);
+		}
+	});
 });

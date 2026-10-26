@@ -41,6 +41,13 @@ describe('windows', () => {
 		expect(windows({ bitrate: b, buffered: 0, start: 20, offset: 0.8 * PIECE }).critical).toBe(16);
 		expect(windows({ bitrate: PIECE, buffered: 0, start: 20, offset: 1 }).critical).toBe(21);
 	});
+	it('takes the bytes its seconds span where the film’s index gives them, not seconds at the bitrate', () => {
+		// 2 pieces a second for the next 20 s, then half a piece: the bitrate (1 piece a second) is the film's average.
+		const span = (s: number) => (Math.min(s, 20) * 2 + Math.max(0, s - 20) * 0.5) * PIECE;
+		expect(windows({ bitrate: PIECE, buffered: 0, start: 20, span })).toEqual({ critical: 40, soon: 120 });
+		expect(windows({ bitrate: PIECE, buffered: 60, span })).toEqual({ critical: 20, soon: 60 });
+		expect(windows({ bitrate: PIECE, buffered: 60, offset: 0.5 * PIECE, span }).critical).toBe(21);
+	});
 	it('caps soon at 180 s', () => {
 		expect(windows({ bitrate: 10 * PIECE, buffered: 0 }).soon).toBe(1800);
 	});

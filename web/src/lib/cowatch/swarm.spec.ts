@@ -24,6 +24,8 @@ function fakeLink(remote: string, id = `${remote}-first`) {
 }
 
 const SIZE = 8 * PIECE, SECONDS = 80; // 0.1 MiB a second: the 20 s start buffer is two pieces
+/** A VBR film's index: its first 40 s in 1 MiB, the other 40 s in 7 (to the film's end). */
+const VBR = [[0, 0], [40, PIECE]] as const;
 const hello = (id: string, o: { source?: boolean; have?: number[]; capacity?: number; lanes?: number } = {}): Hello => ({
 	t: 'hello', id, film: 'film-1', sizes: [10, SIZE], video: { type: 'video/mp4', name: 'a.mp4' }, nat: 'cone', capacity: o.capacity ?? 0,
 	spare: false, source: !!o.source, lanes: o.lanes ?? 8, have: [bitmap(1, () => !!o.source), bitmap(8, (i) => !!o.source || !!o.have?.includes(i))]
@@ -272,6 +274,16 @@ describe('Swarm: the start window', () => {
 		sw.playhead(5, true); // half way into piece 0: the 20 s it buffers end half way into piece 2
 		vi.advanceTimersByTime(400);
 		expect(pieces(src.sent)).toEqual([0, 1, 2]);
+		sw.close();
+	});
+	it('asks the start window the film’s index gives: the bytes its seconds take there', async () => {
+		const { sw, add } = await viewer();
+		sw.index(VBR); // 40 s is at 1 MiB, and 20 s there take 3.5 MiB
+		sw.playhead(40, true);
+		const src = add('source', { source: true });
+		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
+		vi.advanceTimersByTime(400);
+		expect(pieces(src.sent)).toEqual([1, 2, 3, 4]); // at the average bitrate: 4 and 5
 		sw.close();
 	});
 	it('asks further once the start window is whole', async () => {
@@ -754,6 +766,31 @@ describe('Swarm: a source that comes back', () => {
 		dial.mockRestore();
 		sw.close();
 	});
+	it('a lone viewer whose only neighbour, the source, failed in transfer is told it is isolated and dials the source back within 1 s, then 2 s doubling to 10 s', async () => {
+		const { sw, add } = await viewer();
+		const inside = sw as unknown as Dialling;
+		const src = add('src', { source: true });
+		sw.roster([{ id: 'src', lag: 0 }, { id: 'me', lag: 0 }], 'src');
+		sw.playhead(0, false);
+		await vi.advanceTimersByTimeAsync(5000);
+		const isolated = vi.fn();
+		sw.onisolated = isolated;
+		const at: number[] = [];
+		const dial = vi.spyOn(inside, 'dial').mockImplementation(async (remote: string, via: string) => {
+			if (remote === 'src' && via === 'convex') at.push(performance.now());
+			throw new Error('no answer');
+		});
+		const t0 = performance.now();
+		src.link.fail(); // its first lane stopped accepting film data: the link failed in transfer
+		expect(isolated).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(at[0] - t0).toBeLessThanOrEqual(1000);
+		const gaps = at.slice(1).map((t, k) => t - at[k]);
+		expect(gaps.slice(0, 4).map((g) => Math.ceil(g / 1000) * 1000)).toEqual([2000, 4000, 8000, 10_000]);
+		expect(inside.overlay.failed('me', 'src')).toBe(false); // a transfer failure isn't a pair that can't connect
+		dial.mockRestore();
+		sw.close();
+	});
 	it('leaves the source be while a neighbour says it is one of its own', async () => {
 		const { sw, add } = await viewer();
 		const inside = sw as unknown as Dialling;
@@ -993,6 +1030,49 @@ describe('Swarm: a film whose bytes aren’t where the average bitrate puts them
 });
 
 describe('Swarm: what it holds of the film', () => {
+	it('is the pieces the next seconds take where the film’s index puts them, when it has one within the film', async () => {
+		const { sw } = await viewer();
+		const store = (sw as unknown as { store: { put(k: string, b: Uint8Array): void } }).store;
+		sw.index(VBR); // 20 s from 40 s are 1 MiB to 4.5 MiB; from 0 s, 0 to 0.5 MiB
+		for (const i of [0, 1, 2, 3]) store.put(`${VIDEO}:${i}`, new Uint8Array(PIECE));
+		expect(sw.covers(0, 20)).toBe(true);
+		expect(sw.covers(40, 20)).toBe(false);
+		store.put(`${VIDEO}:4`, new Uint8Array(PIECE));
+		expect(sw.covers(40, 20)).toBe(true);
+		sw.index([[0, 0], [40, SIZE]]); // past the film's end: not this film's, so the average bitrate (4 to 6 MiB)
+		expect(sw.covers(40, 20)).toBe(false);
+		sw.close();
+	});
+	it('waits, with the film’s index, until each piece comes before the playhead needs it, not the film spread evenly', async () => {
+		const { sw, add } = await viewer();
+		(sw as unknown as { loaded: boolean }).loaded = true;
+		const src = add('source', { source: true });
+		src.n.rate = () => PIECE / 8; // 8 s a piece
+		// Nothing held: spread evenly, 64 s of fetching over 80 s of film is no wait.
+		expect(sw.wait(0, SECONDS, 1)).toBe(0);
+		// The first 40 s are in piece 0, then 7 pieces in 40 s: piece 0 comes at 8 s, needed at once; piece 1 at 16 s,
+		// needed at 40 s; piece 7 at 64 s, needed at 40 + 6 × 40/7 s.
+		sw.index(VBR);
+		expect(sw.wait(0, SECONDS, 1)).toBe(8);
+		expect(sw.wait(0, SECONDS, 2)).toBeCloseTo(64 - (40 + 6 * 40 / 7) / 2); // at twice the speed, piece 7 is the latest
+		const store = (sw as unknown as { store: { put(k: string, b: Uint8Array): void } }).store;
+		store.put(`${VIDEO}:0`, new Uint8Array(PIECE));
+		expect(sw.wait(0, SECONDS, 1)).toBe(0);
+		expect(sw.wait(0, SECONDS, 2)).toBeCloseTo(56 - (40 + 6 * 40 / 7) / 2);
+		sw.close();
+	});
+	it('takes the film’s index told before the film’s details came', async () => {
+		const sw = new Swarm('film-1', 'me', async () => {}, null);
+		await sw.ready;
+		sw.index(VBR);
+		sw.welcome = { sizes: [10, SIZE], video: { type: 'video/mp4', name: 'a.mp4' } };
+		sw.duration(SECONDS);
+		const store = (sw as unknown as { store: { put(k: string, b: Uint8Array): void } }).store;
+		store.put(`${VIDEO}:0`, new Uint8Array(PIECE));
+		expect(sw.covers(0, 20)).toBe(true);
+		sw.close();
+	});
+
 	it('is the pieces the next seconds take at the film’s average bitrate, all of them on the source', async () => {
 		const { sw } = await viewer(); // 0.1 MiB a second: 20 s from 20 s is pieces 2 to 4
 		const store = (sw as unknown as { store: { put(k: string, b: Uint8Array): void } }).store;

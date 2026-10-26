@@ -99,6 +99,16 @@ describe('the video’s reads on a film whose bytes aren’t where the average b
 		sw.close();
 	});
 
+	it('are urgent, buffering to start, over the bytes the film’s index puts in the start buffer', async () => {
+		const { sw, read } = await viewer();
+		sw.index([[0, 0], [40, PIECE]]); // the first 40 s in 1 MiB, the other 40 s in 7: 20 s from 40 s are 1 to 4.5 MiB
+		sw.playhead(40, true);
+		expect(await read(1)).toBe(true);
+		expect(await read(4)).toBe(true);
+		expect(await read(5)).toBe(false);
+		sw.close();
+	});
+
 	it('are all urgent while the video is starved', async () => {
 		const { sw, read } = await viewer();
 		sw.playhead(40, false);
