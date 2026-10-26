@@ -99,10 +99,19 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - uses: astral-sh/setup-uv@v10.3.0
       - run: npm ci
+      # ffmpeg's packages are kept between runs: on 2026-10-26 the runners' Ubuntu mirror served them at 45 kB/s (35 min).
+      # A fresh key each run saves the cache anew, so it follows the image's package versions.
+      - uses: actions/cache@v6
+        with:
+          path: ~/apt-archives
+          key: apt-ffmpeg-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: apt-ffmpeg-${{ runner.os }}-
       - name: install media test dependencies
         run: |
+          mkdir -p ~/apt-archives/partial
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives" ffmpeg
+          sudo chown -R "$USER" ~/apt-archives
       - run: npm test
         env:
           PUBLIC_CONVEX_URL: http://127.0.0.1:3210
