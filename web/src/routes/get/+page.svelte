@@ -476,13 +476,6 @@
 					{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
 				</p>
 			{/if}
-			<div class="notice" style="margin-top:12px">
-				<h2>{t('make.get.sent.title')}</h2>
-				<p>{t('make.get.sent.1')}</p>
-				<p>{t('make.get.sent.2')}</p>
-				<p>{t('make.get.sent.3')}</p>
-				<p>{t('make.get.sent.4')}{#if compatibility.data?.retention} {t('make.get.sent.5')}{/if}</p>
-			</div>
 			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}
 			<div class="actions" style="margin-top:20px">
 				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION || refused || subsPending || !offer.data}>{t('make.get.make')} <span class="arr">→</span></button>
