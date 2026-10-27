@@ -13,6 +13,38 @@ export const WIRE_OVERHEAD = 42;
 /** A datagram's size against a link cap: links are wire rates on both backends, as the kernel backend's tbf counts them. */
 export const wireBytes = (payload: number) => payload + WIRE_OVERHEAD;
 
+/** A peer's link: round trip (ms), loss (%), up and down (Mbit/s, wire rates; 0: no cap), queue (ms at the rate). */
+export type Net = { rtt: number; loss: number; up: number; down: number; queue: number };
+/** A peer of a run: the first is the source. */
+export type Spec = { name: string; machine: 'local' | 'remote'; source: boolean; nat: string | null; net: Net };
+/** The link a peer has unless --net or its own entries say otherwise. */
+export const NET: Net = { rtt: 0, loss: 0, up: 0, down: 0, queue: 100 };
+/** "rtt=40,up=20,nat=symmetric" over `base`. */
+export function net(text: string | undefined, base: Net): { net: Net; nat: string | null } {
+	const n = { ...base };
+	let nat: string | null = null;
+	for (const kv of (text ?? '').split(',').filter(Boolean)) {
+		const [k, v] = kv.split('=');
+		if (k === 'nat' && ['open', 'cone', 'symmetric', 'unknown'].includes(v)) { nat = v; continue; }
+		if (!(k in n) || !Number.isFinite(Number(v))) throw new Error(`bad --net entry ${kv}`);
+		n[k as keyof Net] = Number(v);
+	}
+	return { net: n, nat };
+}
+/** The bench's --peers ("src@local[up=30] a@local b@remote[nat=symmetric]"), each over --net's link. */
+export function parsePeers(peers: string, netText?: string): Spec[] {
+	const defaults = net(netText, NET);
+	if (defaults.nat) throw new Error('nat= is per peer');
+	const specs: Spec[] = peers.trim().split(/\s+/).map((p, k) => {
+		const m = /^(\w+)@(local|remote)(?:\[(.*)\])?$/.exec(p);
+		if (!m) throw new Error(`bad peer ${p}`);
+		return { name: m[1], machine: m[2] as Spec['machine'], source: k === 0, ...net(m[3], defaults.net) };
+	});
+	if (specs.length < 2) throw new Error('a source and at least one viewer');
+	if (new Set(specs.map((s) => s.name)).size !== specs.length) throw new Error('peer names repeat');
+	return specs;
+}
+
 /** --raw: the seconds of the run each association's rate is averaged over (design note §7), clipped to the run. */
 export const RAW_WINDOW = [10, 30] as const;
 /** --raw: the associations (by id) whose rate is under `share` of the fastest other's. A lone association never starves. */

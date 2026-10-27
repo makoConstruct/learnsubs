@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
-import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, scaleFactor, seeded, starving, treeCpu, treeParent, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes } from './cowatch-bench-lib';
+import { bounds, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, scaleFactor, seeded, starving, treeCpu, treeParent, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes } from './cowatch-bench-lib';
 
 describe('the start-speed bounds', () => {
 	// The design note's table: b = 6 Mbit/s, T_j = 20 s (B = 120 Mbit), downlinks unlimited.
@@ -181,5 +181,30 @@ describe('starving associations (--raw)', () => {
 	});
 	it('each is judged against the fastest other', () => {
 		expect(starving({ x: 10, y: 1.9, z: 50 })).toEqual(['y']);
+	});
+});
+
+describe('the peers (--peers, --net)', () => {
+	it('the first is the source; links default to no cap, no delay, queue 100 ms', () => {
+		const p = parsePeers('src@local[up=100,rtt=40] a@local[rtt=40]');
+		expect(p.map((s) => s.name)).toEqual(['src', 'a']);
+		expect(p.map((s) => s.source)).toEqual([true, false]);
+		expect(p[0].net).toEqual({ rtt: 40, loss: 0, up: 100, down: 0, queue: 100 });
+		expect(p[1].net.queue).toBe(100);
+		expect(p[1].machine).toBe('local');
+	});
+	it('--net sets every peer\'s link, a peer\'s own entries override it', () => {
+		const p = parsePeers('src@local[up=10] a@remote[nat=symmetric,loss=1]', 'rtt=80,loss=2');
+		expect(p[0].net).toEqual({ rtt: 80, loss: 2, up: 10, down: 0, queue: 100 });
+		expect(p[1]).toMatchObject({ machine: 'remote', nat: 'symmetric', net: { rtt: 80, loss: 1 } });
+		expect(p[0].nat).toBeNull();
+	});
+	it('throws as the bench does', () => {
+		expect(() => parsePeers('src@local a@local', 'nat=open')).toThrow('nat= is per peer');
+		expect(() => parsePeers('src@local a@local', 'mtu=9000')).toThrow('bad --net entry mtu=9000');
+		expect(() => parsePeers('src@local a@local[up=x]')).toThrow('bad --net entry up=x');
+		expect(() => parsePeers('src@local a@mars')).toThrow('bad peer a@mars');
+		expect(() => parsePeers('src@local')).toThrow('a source and at least one viewer');
+		expect(() => parsePeers('src@local src@local')).toThrow('peer names repeat');
 	});
 });

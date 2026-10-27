@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'vitest';
+import { parsePeers } from './cowatch-bench-lib';
+import { qdiscMismatches, qdiscs, render, rpsMask, type Layout } from './fixture-net';
+
+const layout: Layout = { run: 0, cores: '2-5', ctlCore: '1', image: 'learnsubs-bench:local', workspace: '/w', dir: '/work/out/x', seed: 1 };
+const at = (peers: string, l: Partial<Layout> = {}) => render(parsePeers(peers), { ...layout, ...l });
+const lines = (script: string) => script.split('\n').filter((l) => l && !l.startsWith('#'));
+
+describe('the shaping (per modem: mr egress = up, mp egress = down)', () => {
+	const t = at('src@local[up=50,rtt=40,queue=100] a@local[down=30,rtt=40,queue=50,loss=2]').topology;
+	const q = (netns: string, dev: 'mr' | 'mp') => qdiscs(t).find((x) => x.netns === netns && x.dev === dev)!;
+	it('the source\'s uplink: rtt/4, its rate, a 16 kB burst, queue 100 ms at the rate', () => {
+		expect(q('lbfx0-m0', 'mr')).toEqual({ netns: 'lbfx0-m0', dev: 'mr', delayMs: 10, lossPct: 0, rateMbit: 50, burstB: 16000, limitB: 625000 });
+	});
+	it('a viewer\'s downlink: half the loss each way, queue 50 ms', () => {
+		expect(q('lbfx0-m1', 'mp')).toMatchObject({ delayMs: 10, lossPct: 1, rateMbit: 30, burstB: 16000, limitB: 187500 });
+	});
+	it('no cap: no rate', () => {
+		expect(q('lbfx0-m0', 'mp').rateMbit).toBe(0);
+		expect(q('lbfx0-m1', 'mr').rateMbit).toBe(0);
+	});
+	it('one per modem and direction', () => {
+		expect(qdiscs(t).map((x) => `${x.netns}/${x.dev}`)).toEqual(['lbfx0-m0/mr', 'lbfx0-m0/mp', 'lbfx0-m1/mr', 'lbfx0-m1/mp']);
+	});
+	it('at 400 Mbit/s the burst is 1 ms at the rate', () => {
+		const fast = qdiscs(at('src@local[up=400,rtt=40] a@local').topology)[0];
+		expect(fast.burstB).toBe(50000);
+		expect(fast.limitB).toBe(5_000_000);
+	});
+	it('a short queue still holds the burst and two packets', () => {
+		expect(qdiscs(at('src@local[up=1,queue=10] a@local').topology)[0].limitB).toBe(19000);
+	});
+	it('up.sh sets them: netem at the root (seeded per modem and direction), tbf under it where there is a rate', () => {
+		const up = lines(at('src@local[up=50,rtt=40,queue=100] a@local[down=30,rtt=40,queue=50,loss=2]').up);
+		expect(up.filter((l) => l.startsWith('tc '))).toEqual([
+			'tc -n lbfx0-m0 qdisc add dev mr root handle 1: netem delay 10ms limit 1000000 seed 1000',
+			'tc -n lbfx0-m0 qdisc add dev mr parent 1:1 handle 10: tbf rate 50mbit burst 16000 limit 625000',
+			'tc -n lbfx0-m0 qdisc add dev mp root handle 1: netem delay 10ms limit 1000000 seed 1001',
+			'tc -n lbfx0-m1 qdisc add dev mr root handle 1: netem delay 10ms loss 1% limit 1000000 seed 1002',
+			'tc -n lbfx0-m1 qdisc add dev mp root handle 1: netem delay 10ms loss 1% limit 1000000 seed 1003',
+			'tc -n lbfx0-m1 qdisc add dev mp parent 1:1 handle 10: tbf rate 30mbit burst 16000 limit 187500'
+		]);
+	});
+	it('fractions print plainly', () => {
+		const up = at('src@local[up=0.5,rtt=30,loss=0.3] a@local').up;
+		expect(up).toContain('netem delay 7.5ms loss 0.15% limit 1000000');
+		expect(up).toContain('tbf rate 0.5mbit burst 16000 limit 19000');
+	});
+});
+
+describe('the topology', () => {
+	const t = at('src@local[rtt=200] a@local[rtt=40] b@local[rtt=40,nat=symmetric]', { run: 2, ctlCore: '9' }).topology;
+	it('names, addresses and CDP per run', () => {
+		expect(t).toMatchObject({ run: 2, prefix: 'lbfx2', dir: '/work/out/x', cores: '2-5', ctl: { container: 'lbfx2-ctl', ip: '172.31.79.2', core: '9' } });
+		expect(t.peers[2]).toEqual({ name: 'b', k: 2, container: 'lbfx2-p2', ctlIp: '172.31.79.12', dataIp: '10.77.2.2', cdp: '172.31.79.12:9223',
+			net: { rtt: 40, loss: 0, up: 0, down: 0, queue: 100 }, nat: 'symmetric' });
+	});
+	it('paths: the source and each viewer, both ways, one-way delay (rtt_from + rtt_to) / 4', () => {
+		expect(t.paths).toEqual([
+			{ from: 'src', to: 'a', owdMs: 60 }, { from: 'a', to: 'src', owdMs: 60 },
+			{ from: 'src', to: 'b', owdMs: 60 }, { from: 'b', to: 'src', owdMs: 60 }
+		]);
+		expect(at('src@local[rtt=40] a@local[rtt=40]').topology.paths.map((p) => p.owdMs)).toEqual([20, 20]);
+	});
+	it('refuses what the fixture can\'t name or run', () => {
+		expect(() => at('src@local a@remote')).toThrow('a is not local');
+		expect(() => at('src@local a@local', { run: 20 })).toThrow('run 20');
+		expect(() => at(Array.from({ length: 201 }, (_, k) => `p${k}@local`).join(' '))).toThrow('201 peers');
+	});
+});
+
+describe('RPS masks', () => {
+	it('a cpuset as a hex mask', () => {
+		expect(rpsMask('2-5')).toBe('3c');
+		expect(rpsMask('2-3,6')).toBe('4c');
+		expect(rpsMask('1-9')).toBe('3fe');
+		expect(rpsMask('0')).toBe('1');
+		expect(rpsMask('32-35')).toBe('f,00000000');
+		expect(() => rpsMask('5-2')).toThrow('bad cpuset 5-2');
+		expect(() => rpsMask('a')).toThrow('bad cpuset a');
+	});
+	it('every veth of the run (fxd before it moves, mp, mr, the router\'s end) gets the run\'s mask', () => {
+		const up = at('src@local a@local').up;
+		const rps = up.split('\n').filter((l) => l.includes('rps_cpus'));
+		expect(rps).toHaveLength(8);
+		for (const l of rps) expect(l).toMatch(/echo 3c > /);
+		for (const dev of ['fxd0', 'mp', 'mr']) expect(up).toContain(`ip netns exec lbfx0-m0 sh -c 'echo 3c > /sys/class/net/${dev}/queues/rx-0/rps_cpus'`);
+		expect(up).toContain(`ip netns exec lbfx0-r sh -c 'echo 3c > /sys/class/net/r1/queues/rx-0/rps_cpus'`);
+		expect(up.indexOf('/fxd0/queues')).toBeLessThan(up.indexOf('link set fxd0 netns lbfx0-p0'));
+	});
+});
+
+describe('two runs at once (Review Focus 2)', () => {
+	const peers = 'src@local[up=20] a@local b@local[nat=symmetric] c@local[nat=symmetric]';
+	const r0 = at(peers, { run: 0, cores: '2-5', ctlCore: '1' }), r1 = at(peers, { run: 1, cores: '6-9', ctlCore: '0' });
+	const names = (s: string) => new Set(s.match(/lbfx[\w-]*/g));
+	const nets = (s: string) => new Set(s.match(/172\.31\.\d+\./g));
+	const masks = (s: string) => new Set([...s.matchAll(/echo (\w+) > /g)].map((m) => m[1]));
+	it('share no name', () => {
+		const a = names(r0.up + r0.down), b = names(r1.up + r1.down);
+		expect(a.size).toBeGreaterThan(10);
+		expect([...a].filter((x) => b.has(x) && x !== 'lbfx')).toEqual([]);
+	});
+	it('share no control subnet', () => {
+		expect([...nets(r0.up)]).toEqual(['172.31.77.']);
+		expect([...nets(r1.up)]).toEqual(['172.31.78.']);
+	});
+	it('share no core or RPS mask', () => {
+		expect([...masks(r0.up)]).toEqual(['3c']);
+		expect([...masks(r1.up)]).toEqual(['3c0']);
+		expect(r0.up).toContain('--cpuset-cpus 2-5 ');
+		expect(r1.up).toContain('--cpuset-cpus 6-9 ');
+		expect(r1.up).not.toContain('--cpuset-cpus 2-5 ');
+	});
+});
+
+describe('symmetric NAT (Review Focus 4)', () => {
+	const drops = (s: string) => s.split('\n').filter((l) => / drop$/.test(l));
+	it('two symmetric peers are blocked both ways, nobody else', () => {
+		const up = at('src@local a@local[nat=symmetric] b@local[nat=symmetric] c@local').up;
+		expect(drops(up)).toEqual([
+			'ip netns exec lbfx0-r nft add rule inet lbfx forward ip saddr 10.77.1.0/24 ip daddr 10.77.2.0/24 drop',
+			'ip netns exec lbfx0-r nft add rule inet lbfx forward ip saddr 10.77.2.0/24 ip daddr 10.77.1.0/24 drop'
+		]);
+		expect(up).toContain('ip netns exec lbfx0-r nft add table inet lbfx');
+		expect(up).toContain(`ip netns exec lbfx0-r nft add chain inet lbfx forward '{ type filter hook forward priority 0; policy accept; }'`);
+	});
+	it('one symmetric peer: no rules, no table', () => {
+		const up = at('src@local a@local[nat=symmetric] b@local c@local').up;
+		expect(drops(up)).toEqual([]);
+		expect(up).not.toContain('nft');
+	});
+	it('three: every pair, both ways', () => {
+		expect(drops(at('src@local a@local[nat=symmetric] b@local[nat=symmetric] c@local[nat=symmetric]').up)).toHaveLength(6);
+	});
+});
+
+describe('the scripts', () => {
+	const r = at('src@local[up=20,rtt=40] a@local[rtt=40]');
+	it('up.sh is straight-line, stops at the first failure', () => {
+		expect(r.up.startsWith('#!/bin/sh\n')).toBe(true);
+		expect(lines(r.up)[0]).toBe('set -e');
+		for (const word of ['for ', 'if ', 'while ', 'case ', '&&', '||']) expect(r.up).not.toContain(word);
+	});
+	it('the containers as the PoC ran them, on the run\'s cores, network and image', () => {
+		expect(r.up).toContain('docker network create --internal --subnet 172.31.77.0/24 lbfx0-ctl >/dev/null');
+		expect(r.up).toContain('docker run -d --name lbfx0-ctl --network lbfx0-ctl --ip 172.31.77.2 --cpuset-cpus 1 --memory 4g --pids-limit 1024 '
+			+ '--security-opt no-new-privileges --user 10000:10000 -e HOME=/work/home -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 '
+			+ '-e PUBLIC_CONVEX_URL=http://127.0.0.1:3999 -v /w:/work -w /work/web learnsubs-bench:local sleep infinity >/dev/null');
+		expect(r.up).toContain('docker run -d --name lbfx0-p1 --network lbfx0-ctl --ip 172.31.77.11 --cpuset-cpus 2-5 --memory 3g --shm-size 1g '
+			+ '--pids-limit 1024 --security-opt no-new-privileges --user 10000:10000 -e HOME=/tmp -v /w/web/scripts/fixture:/fx:ro learnsubs-bench:local sleep infinity >/dev/null');
+		for (const word of ['--privileged', '--cap-add', '--cpus ', 'docker.sock']) expect(r.up).not.toContain(word);
+	});
+	it('each peer\'s netns by name, its link, its default route on data0', () => {
+		expect(r.up).toContain(`ln -sfT /proc/$(docker inspect -f '{{.State.Pid}}' lbfx0-p1)/ns/net /run/netns/lbfx0-p1`);
+		for (const l of ['ip link add mr netns lbfx0-m1 type veth peer name r1 netns lbfx0-r', 'ip -n lbfx0-r route add 10.77.1.0/24 via 10.78.1.2',
+			'ip -n lbfx0-m1 route add default via 10.78.1.1', 'ip -n lbfx0-p1 link set fxd1 name data0', 'ip -n lbfx0-p1 addr add 10.77.1.2/24 dev data0',
+			'ip -n lbfx0-p1 route replace default via 10.77.1.1 dev data0', 'ip netns exec lbfx0-r sysctl -qw net.ipv4.ip_forward=1'])
+			expect(lines(r.up)).toContain(l);
+	});
+	it('Chromium starts last, after the links and the shaping', () => {
+		const chrome = r.up.indexOf('chromium');
+		expect(r.up).toContain('docker exec -d lbfx0-p0 node /fx/fwd.mjs 172.31.77.2');
+		expect(r.up).toContain('--force-webrtc-ip-handling-policy=default_public_and_private_interfaces');
+		expect(r.up).toContain('--remote-debugging-port=9222 --user-data-dir=/tmp/chrome');
+		expect(chrome).toBeGreaterThan(r.up.lastIndexOf('tc -n'));
+		expect(chrome).toBeGreaterThan(r.up.lastIndexOf('route replace default'));
+		expect(r.up.match(/docker exec -d lbfx0-p\d chromium /g)).toHaveLength(2);
+	});
+	it('down.sh removes every container, the network, every netns and symlink of the run, past any failure', () => {
+		const down = lines(r.down);
+		for (const want of ['docker rm -f lbfx0-ctl', 'docker rm -f lbfx0-p0', 'docker rm -f lbfx0-p1', 'docker network rm lbfx0-ctl',
+			'ip netns del lbfx0-m0', 'ip netns del lbfx0-m1', 'ip netns del lbfx0-r', 'rm -f /run/netns/lbfx0-p0', 'rm -f /run/netns/lbfx0-p1'])
+			expect(down.some((l) => l.startsWith(want + ' '))).toBe(true);
+		for (const l of down) expect(l).toMatch(/ \|\| true$/);
+		expect(r.down).not.toContain('set -e');
+		expect(down.findIndex((l) => l.includes('network rm'))).toBeGreaterThan(down.findIndex((l) => l.includes('rm -f lbfx0-p1')));
+	});
+	it('bench: the bench in the controller on this topology, its arguments quoted', () => {
+		expect(r.bench(['--seconds', '30', '--peers', "src@local[up=20] a@local", "it's $(x)", ''])).toBe(
+			'docker exec lbfx0-ctl node --import tsx scripts/cowatch-bench.ts --backend kernel --topology /work/out/x/topology.json '
+			+ `--seconds 30 --peers 'src@local[up=20] a@local' 'it'\\''s $(x)' '' --json /work/out/x/bench.json`);
+	});
+	it('probe: nothing yet (Task 5)', () => {
+		expect(r.probe).toBe('true');
+	});
+});
+
+describe('the shaping read back (tc -j qdisc show)', () => {
+	const t = at('src@local[up=50,rtt=40] a@local[rtt=40,loss=2]').topology;
+	// The shape iproute2's tc -j prints (q_netem.c, q_tbf.c): netem delay in seconds, loss in percent, tbf rate in bytes/s,
+	// burst and limit in bytes. Task 4 replaces it with real VM output.
+	const netem = (delay: number, loss = 0) => ({ kind: 'netem', handle: '1:', root: true,
+		options: { limit: 1000000, delay: { delay, jitter: 0, correlation: 0 }, ...(loss ? { 'loss-random': { loss, correlation: 0 } } : {}), ecn: false, gap: 0 } });
+	const tbf = (rate: number, burst: number, limit: number) => ({ kind: 'tbf', handle: '10:', parent: '1:1', options: { rate, burst, limit } });
+	const shown = (): Record<string, unknown> => ({
+		'lbfx0-m0/mr': [netem(0.01), tbf(6250000, 16000, 625000)],
+		'lbfx0-m0/mp': [netem(0.01)],
+		'lbfx0-m1/mr': [netem(0.01, 1)],
+		'lbfx0-m1/mp': [netem(0.01, 1)]
+	});
+	it('what up.sh set: no mismatch', () => {
+		expect(qdiscMismatches(qdiscs(t), shown())).toEqual([]);
+	});
+	it('tolerates tc\'s rounding (burst through ticks, loss through a u32)', () => {
+		const s = shown();
+		s['lbfx0-m0/mr'] = [netem(0.010000001), tbf(6250000, 15999, 625000)];
+		s['lbfx0-m1/mr'] = [netem(0.01, 0.99999999)];
+		expect(qdiscMismatches(qdiscs(t), s)).toEqual([]);
+	});
+	it('names what differs', () => {
+		const s = shown();
+		s['lbfx0-m0/mr'] = [netem(0.012), tbf(5000000, 16000, 500000)];
+		s['lbfx0-m1/mp'] = [netem(0.01)];
+		expect(qdiscMismatches(qdiscs(t), s)).toEqual([
+			'lbfx0-m0/mr delay 12 ≠ 10', 'lbfx0-m0/mr rate 40 ≠ 50', 'lbfx0-m0/mr limit 500000 ≠ 625000', 'lbfx0-m1/mp loss 0 ≠ 1'
+		]);
+	});
+	it('a rate where none was set, and what is missing', () => {
+		const s = shown();
+		s['lbfx0-m0/mp'] = [netem(0.01), tbf(6250000, 16000, 625000)];
+		delete s['lbfx0-m1/mr'];
+		s['lbfx0-m1/mp'] = 'garbage';
+		expect(qdiscMismatches(qdiscs(t), s)).toEqual(['lbfx0-m0/mp rate 50 ≠ 0', 'lbfx0-m1/mr not shown', 'lbfx0-m1/mp no netem']);
+	});
+});

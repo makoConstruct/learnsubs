@@ -125,7 +125,7 @@ import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { registerHooks } from 'node:module';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
-import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, RAW_WINDOW, SAFE_P99_MS, starving, treeCpu, treeParent, vbrByte, vbrIndex, vbrMap, wireBytes, type MachineLoad, type Quantiles, type TreeNode } from './cowatch-bench-lib';
+import { bounds, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, RAW_WINDOW, SAFE_P99_MS, starving, treeCpu, treeParent, vbrByte, vbrIndex, vbrMap, wireBytes, type MachineLoad, type Net, type Quantiles, type Spec, type TreeNode } from './cowatch-bench-lib';
 
 /** Niceness every process of the bench runs at (design note §5). */
 const NICE = 10;
@@ -191,30 +191,8 @@ if (opt.calibrate) {
 	opt.seconds = String(rates.length * (Number(opt.step) + 4) + 10);
 }
 
-type Net = { rtt: number; loss: number; up: number; down: number; queue: number };
-type Spec = { name: string; machine: 'local' | 'remote'; source: boolean; nat: string | null; net: Net };
-const NET: Net = { rtt: 0, loss: 0, up: 0, down: 0, queue: 100 };
-function net(text: string | undefined, base: Net): { net: Net; nat: string | null } {
-	const n = { ...base };
-	let nat: string | null = null;
-	for (const kv of (text ?? '').split(',').filter(Boolean)) {
-		const [k, v] = kv.split('=');
-		if (k === 'nat' && ['open', 'cone', 'symmetric', 'unknown'].includes(v)) { nat = v; continue; }
-		if (!(k in n) || !Number.isFinite(Number(v))) throw new Error(`bad --net entry ${kv}`);
-		n[k as keyof Net] = Number(v);
-	}
-	return { net: n, nat };
-}
 const impaired = !!opt.net || /\[/.test(opt.peers!);
-const defaults = net(opt.net, NET);
-if (defaults.nat) throw new Error('nat= is per peer');
-const specs: Spec[] = opt.peers!.trim().split(/\s+/).map((p, k) => {
-	const m = /^(\w+)@(local|remote)(?:\[(.*)\])?$/.exec(p);
-	if (!m) throw new Error(`bad peer ${p}`);
-	return { name: m[1], machine: m[2] as Spec['machine'], source: k === 0, ...net(m[3], defaults.net) };
-});
-if (specs.length < 2) throw new Error('a source and at least one viewer');
-if (new Set(specs.map((s) => s.name)).size !== specs.length) throw new Error('peer names repeat');
+const specs = parsePeers(opt.peers!, opt.net);
 if (specs.some((s) => s.machine === 'remote') && !opt.remote) throw new Error('remote peers need --remote <ssh host>');
 const sourceName = specs[0].name;
 const viewers = specs.filter((s) => !s.source);
@@ -992,7 +970,7 @@ async function calibrate() {
 	for (const [s, v] of pairs) void pages.get(s)!.evaluate(({ to, n, seconds }) => (window as unknown as Bench).raw.blast(to, n, seconds),
 		{ to: v, n: Number(opt.pcs), seconds: seconds + 5 }).catch((e: Error) => { if (!stopping) console.error(`[${s}→${v}] ${e.message}`); });
 	const steps: Step[] = [];
-	console.log(`calibrating: ${pairs.length} pairs, rtt ${defaults.net.rtt} ms, ${step} s per rate\n  per pair  asked  carried   lateness p50   p99    max   page lag p99/max   chrome  bench  bench loop p99`);
+	console.log(`calibrating: ${pairs.length} pairs, rtt ${specs[0].net.rtt} ms, ${step} s per rate\n  per pair  asked  carried   lateness p50   p99    max   page lag p99/max   chrome  bench  bench loop p99`);
 	for (const r of rates) {
 		for (const [s] of pairs) links.get(s)!.up = r;
 		await sleep(4000);
@@ -1016,7 +994,7 @@ async function calibrate() {
 		`; scenarios should stay under ${(safe / 2).toFixed(0)} Mbit/s`);
 	const valid = await validity();
 	console.log(report(valid).join('\n'));
-	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, calibrate: { pairs: pairs.length, rtt: defaults.net.rtt, step, steps, safe }, validity: valid }, null, 1));
+	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, calibrate: { pairs: pairs.length, rtt: specs[0].net.rtt, step, steps, safe }, validity: valid }, null, 1));
 }
 
 async function main() {
