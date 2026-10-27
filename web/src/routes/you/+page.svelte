@@ -163,7 +163,10 @@
 		<h3>{t('site.you.relay')}</h3>
 		<p class="dim small">{t('site.you.relayIntro')}</p>
 		<form class="enter" style="margin-top:10px" onsubmit={(e) => { e.preventDefault(); relayDo(true); }}>
-			<textarea class="mono" rows="3" spellcheck="false" autocomplete="off" placeholder={t('site.you.relayUrls')} aria-label={t('site.you.relayUrls')} bind:value={relayUrls}></textarea>
+			<label class="dim small" for="relay-urls">{t('site.you.relayUrls')}</label>
+			<!-- An example of the format: machine syntax, with a neutral host, so it needs no translation and names no provider. -->
+			<textarea id="relay-urls" class="mono" rows="3" spellcheck="false" autocomplete="off" placeholder={'turn:relay.example.com:3478\nturn:relay.example.com:3478?transport=tcp'} bind:value={relayUrls}></textarea>
+			<p class="dim small hint">{t('site.you.relayUrlsHint')}</p>
 			<input autocomplete="off" placeholder={t('site.you.relayUsername')} aria-label={t('site.you.relayUsername')} bind:value={relayUser} />
 			<input type="password" autocomplete="new-password" placeholder={t(relay.data ? 'site.you.relayPasswordSaved' : 'site.you.relayPassword')} aria-label={t('site.you.relayPassword')} bind:value={relayPass} />
 			<div class="row">
@@ -187,5 +190,6 @@
 	.enter input, .enter textarea { font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
 	.enter .row { display:flex; gap:8px; flex-wrap:wrap; }
 	.enter textarea.mono { font:13px var(--mono); resize:vertical; }
+	.enter label, .enter .hint { margin:0; }
 	select { display:block; width:100%; max-width:420px; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
 </style>
