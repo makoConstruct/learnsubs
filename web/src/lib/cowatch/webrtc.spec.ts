@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { Candidates, compactJson, familyOf, pairFamily, parseCandidateLine } from './webrtc';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Candidates, compactJson, familyOf, pairFamily, parseCandidateLine, probeMapping } from './webrtc';
 import { STUN_SERVERS } from '../../../convex/cowatchIce';
 
 // Synthetic candidates (documentation addresses), as Chrome writes them. Chrome hides a srflx candidate's base behind
@@ -125,6 +125,112 @@ describe('candidate classification', () => {
 		for (const secret of ['192.168', '203.0.113', '198.51.100', '2001:db8', '.local', '4b1f', '54321', '40001', '40002', '50001', '3478', '19302', 'stun:'])
 			expect(json).not.toContain(secret);
 		expect(c.report('complete')).toMatchObject({ mapping: 'varies', remoteMapping: 'varies' });
+	});
+});
+
+describe('relays', () => {
+	const RELAYS = [...STUN_SERVERS, { urls: 'turn:a.example:3478', username: 'u', credential: 'p' }, { urls: 'turn:b.example:3478', username: 'u', credential: 'p' }];
+	it('classifies relay errors by position', () => {
+		const c = new Candidates(RELAYS);
+		c.error(401, 'turn:a.example:3478');
+		c.error(701, 'turn:b.example:3478');
+		expect(c.report('complete').relay).toEqual(['auth', 'unreachable']);
+		c.gathered('relay', relay, 'turn:a.example:3478');
+		expect(c.report('complete').relay).toEqual(['answered', 'unreachable']);
+		// An error after an answer doesn't undo it; a wrong password says more than a timeout.
+		c.error(701, 'turn:a.example:3478');
+		c.error(401, 'turn:b.example:3478');
+		expect(c.report('complete').relay).toEqual(['answered', 'auth']);
+	});
+	it('matches a relay by host and port, however the browser writes its URL', () => {
+		const c = new Candidates([...STUN_SERVERS, { urls: ['turn:A.example?transport=udp', 'turns:a.example:443?transport=tcp'], username: 'u', credential: 'p' },
+			{ urls: 'turn:a.example:3479', username: 'u', credential: 'p' }, { urls: 'turn:[2001:db8::9]:3478', username: 'u', credential: 'p' }]);
+		c.error(401, 'turns:a.example:443');
+		c.error(701, 'turn:[2001:db8::9]:3478?transport=udp');
+		c.error(701, 'turn:a.example:3480');
+		expect(c.report('complete').relay).toEqual(['auth', 'none', 'unreachable']);
+		c.gathered('relay', relay, 'turn:a.example:3478?transport=udp');
+		expect(c.report('complete').relay).toEqual(['answered', 'none', 'unreachable']);
+		// A relay's srflx, or a STUN server's, answers for no relay.
+		c.gathered('srflx', srflx(40001), 'turn:a.example:3479');
+		c.gathered('relay', relay, CLOUDFLARE);
+		expect(c.report('complete').relay).toEqual(['answered', 'none', 'unreachable']);
+	});
+	it('has no relay field without relays', () => {
+		const c = new Candidates();
+		c.error(701, GOOGLE);
+		expect('relay' in c.report('complete')).toBe(false);
+		expect('relay' in new Candidates([...STUN_SERVERS, { urls: 'stun:a.example:3478' }]).report('complete')).toBe(false);
+	});
+	it('never puts relay hosts or credentials in a report', () => {
+		const c = new Candidates(RELAYS);
+		c.error(401, 'turn:a.example:3478');
+		c.gathered('relay', relay, 'turn:b.example:3478');
+		const r = c.report('complete'), json = JSON.stringify(r);
+		for (const secret of ['a.example', 'b.example', 'turn:', '3478']) expect(json).not.toContain(secret);
+		expect(JSON.stringify(Object.values(r))).not.toMatch(/"[pu]"/);
+	});
+});
+
+describe('mapping probe', () => {
+	afterEach(() => { vi.useRealTimers(); });
+	/** A connection that gathers `lines` (srflx, from `url`s) once its offer is set, then ends unless `end` is false. */
+	function fake(lines: [string, string][], end = true) {
+		const pc = { onicecandidate: null as ((e: { candidate: { type: string; candidate: string; url: string } | null }) => void) | null,
+			onicecandidateerror: null, config: undefined as RTCConfiguration | undefined,
+			createDataChannel: vi.fn(), createOffer: vi.fn(async () => ({ type: 'offer', sdp: 'fixture SDP' })),
+			setLocalDescription: vi.fn(async () => {
+				setTimeout(() => {
+					for (const [line, url] of lines) pc.onicecandidate?.({ candidate: { type: 'srflx', candidate: line, url } });
+					if (end) pc.onicecandidate?.({ candidate: null });
+				}, 100);
+			}),
+			close: vi.fn() };
+		const make = (c: RTCConfiguration) => { pc.config = c; return pc as unknown as RTCPeerConnection; };
+		return { pc, make };
+	}
+	it('names a mapping that varies from two servers giving two ports', async () => {
+		const { pc, make } = fake([[srflx(40001), CLOUDFLARE], [srflx(40002), GOOGLE]]);
+		vi.useFakeTimers();
+		const mapping = probeMapping({ iceServers: STUN_SERVERS }, make);
+		await vi.advanceTimersByTimeAsync(200);
+		expect(await mapping).toBe('varies');
+		expect(pc.config).toEqual({ iceServers: STUN_SERVERS });
+		expect(pc.createDataChannel).toHaveBeenCalled();
+		expect(pc.close).toHaveBeenCalledOnce();
+	});
+	it('names a mapping stable from one srflx once gathering ends', async () => {
+		const { pc, make } = fake([[srflx(40001), CLOUDFLARE]]);
+		vi.useFakeTimers();
+		const mapping = probeMapping({ iceServers: STUN_SERVERS }, make);
+		await vi.advanceTimersByTimeAsync(200);
+		expect(await mapping).toBe('stable');
+		expect(pc.close).toHaveBeenCalledOnce();
+	});
+	it('knows nothing when gathering doesn’t end within its time', async () => {
+		const { pc, make } = fake([[srflx(40001), CLOUDFLARE]], false);
+		vi.useFakeTimers();
+		let mapping: string | undefined;
+		void probeMapping({ iceServers: STUN_SERVERS }, make, 3000).then((m) => { mapping = m; });
+		await vi.advanceTimersByTimeAsync(2999);
+		expect([mapping, pc.close.mock.calls.length]).toEqual([undefined, 0]);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(mapping).toBe('unknown');
+		expect(pc.close).toHaveBeenCalledOnce();
+	});
+	it('knows nothing, and closes, if the offer fails or never comes', async () => {
+		const failing = fake([]);
+		failing.pc.createOffer.mockRejectedValueOnce(new Error('no'));
+		expect(await probeMapping({ iceServers: STUN_SERVERS }, failing.make)).toBe('unknown');
+		expect(failing.pc.close).toHaveBeenCalledOnce();
+		const stuck = fake([]);
+		stuck.pc.createOffer.mockReturnValueOnce(new Promise(() => {}));
+		vi.useFakeTimers();
+		const mapping = probeMapping({ iceServers: STUN_SERVERS }, stuck.make);
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(await mapping).toBe('unknown');
+		expect(stuck.pc.close).toHaveBeenCalledOnce();
+		expect(await probeMapping({}, () => { throw new Error('no WebRTC'); })).toBe('unknown');
 	});
 });
 

@@ -1,7 +1,7 @@
 import { STUN_SERVERS, type IceServer } from '../../../convex/cowatchIce';
 /** WebRTC signalling and bounded, shareable diagnostics, the same in both swarms' transports (transport.ts, the mesh's;
  * tree/transport.ts, the tree's). Never record SDP, addresses, ports, URLs or credentials; our STUN servers' public host
- * names, which every page has, are the one exception. */
+ * names, which every page has, are the one exception. Relays are named by position, never by host. */
 export type Stage = 'setup' | 'signalling' | 'answer' | 'ice' | 'channel' | 'welcome' | 'transfer';
 export type Failure = Readonly<{ stage: Stage; message: string; error?: string }>;
 export type SignalBody =
@@ -26,6 +26,9 @@ export type Mapping = 'stable' | 'varies' | 'unknown';
 /** What a STUN server did for a family: `answered`, a candidate of its own; `same`, an answer the browser dropped as a
  * copy of another server's (inferred once gathering ended, with the mapping stable); `error`, it failed. */
 export type StunAnswer = 'answered' | 'same' | 'error' | 'none';
+/** What a relay did: `answered`, a relay candidate; `auth`, error 401 (wrong username or password); `unreachable`, 701. */
+export type RelayAnswer = 'answered' | 'auth' | 'unreachable' | 'none';
+const RANK: Record<RelayAnswer, number> = { none: 0, unreachable: 1, auth: 2, answered: 3 };
 export type Diagnostic = Readonly<{
 	link: string; role: 'offerer' | 'answerer'; stage: Stage; elapsedMs: number;
 	transfer?: 'download' | 'upload';
@@ -37,6 +40,8 @@ export type Diagnostic = Readonly<{
 	 * each STUN server's answer, by the server's host name. Addresses and ports are compared, never kept here. */
 	localFamilies: Families; remoteFamilies: Families; mapping: Mapping; remoteMapping: Mapping;
 	stun: Readonly<Record<string, Readonly<{ v4: StunAnswer; v6: StunAnswer }>>>;
+	/** Each relay's answer, by its position among the link's TURN servers; there only when the link was given relays. */
+	relay?: readonly RelayAnswer[];
 	pair?: Readonly<{ local: string; remote: string; protocol: string; family?: 'v4' | 'v6'; rttMs?: number }>;
 	/** ICE states in the order reached, and the DTLS state when the link failed: tells ICE failures from handshake failures. */
 	iceSeen: readonly RTCIceConnectionState[]; dtlsAtFailure?: RTCDtlsTransportState | 'none';
@@ -54,6 +59,11 @@ export function familyOf(address: string | null | undefined): Family | undefined
 /** A STUN or TURN URL's host, lower case. */
 export function serverHost(url: string | null | undefined): string | undefined {
 	return url ? /^(?:stuns?|turns?):(\[[^\]]+\]|[^:?/]+)/i.exec(url.trim())?.[1].toLowerCase() : undefined;
+}
+/** A STUN or TURN URL's host and port (the scheme's default if it names none), however the browser writes the rest. */
+function serverKey(url: string | null | undefined): string | undefined {
+	const m = url ? /^(stuns?|turns?):(\[[^\]]+\]|[^:?/]+)(?::(\d+))?/i.exec(url.trim()) : null;
+	return m ? `${m[2].toLowerCase()} ${m[3] ?? (/s$/i.test(m[1]) ? '5349' : '3478')}` : undefined;
 }
 type Parsed = { type: CandidateType; family?: Family; udp: boolean; addr: string; port: string; base?: string };
 /** A `candidate:` line's fields, for counting and comparing in memory only. */
@@ -98,7 +108,8 @@ function familiesOf(families: Map<CandidateType, Record<Family, number>>): Famil
 }
 
 /** What a connection's candidates show, as gathered here and as received: counts by type and family, the NAT mappings,
- * and what each of `servers` (STUN) answered. Addresses and ports stay in memory, for comparing; reports carry none. */
+ * what each of `servers` (STUN) answered, and each relay (TURN), by position. Addresses, ports and relays' URLs stay in
+ * memory, for comparing; reports carry none. */
 export class Candidates {
 	readonly local = counts();
 	readonly remote = counts();
@@ -108,16 +119,29 @@ export class Candidates {
 	private remoteSrflx: Endpoint[] = [];
 	private stunErrors: number[] = [];
 	private answers = new Map<string, { v4?: 'answered' | 'error'; v6?: 'answered' | 'error' }>();
+	private relays: { keys: Set<string>; answer: RelayAnswer }[] = [];
 	constructor(servers: readonly IceServer[] = STUN_SERVERS) {
-		for (const s of servers) for (const url of [s.urls].flat()) {
-			const host = /^stuns?:/i.test(url) ? serverHost(url) : undefined;
-			if (host) this.answers.set(host, {});
+		for (const s of servers) {
+			const keys = new Set<string>();
+			for (const url of [s.urls].flat()) {
+				const host = /^stuns?:/i.test(url) ? serverHost(url) : undefined;
+				if (host) this.answers.set(host, {});
+				const key = /^turns?:/i.test(url) ? serverKey(url) : undefined;
+				if (key) keys.add(key);
+			}
+			if (keys.size) this.relays.push({ keys, answer: 'none' });
 		}
+	}
+	/** What the relay at `url` did, unless it already did more. */
+	private relayed(url: string | null | undefined, answer: RelayAnswer): void {
+		const key = /^turns?:/i.test(url ?? '') ? serverKey(url) : undefined;
+		if (key) for (const r of this.relays) if (r.keys.has(key) && RANK[answer] > RANK[r.answer]) r.answer = answer;
 	}
 	/** A candidate gathered here: its type as the browser says, its line, and the server it came from (RTCIceCandidate.url). */
 	gathered(type: string | null | undefined, line: string | undefined, url?: string | null): void {
 		if (type && (TYPES as readonly string[]).includes(type)) this.local[type as CandidateType]++;
 		const c = line ? parseCandidateLine(line) : undefined;
+		if (type === 'relay' || c?.type === 'relay') this.relayed(url, 'answered');
 		if (!c) return;
 		count(this.localFamilies, c);
 		const server = serverHost(url), answer = server ? this.answers.get(server) : undefined;
@@ -137,6 +161,7 @@ export class Candidates {
 	 * none counts as IPv4). */
 	error(code: number, url?: string | null, address?: string | null): void {
 		this.stunErrors = [...new Set([...this.stunErrors, code])].slice(-8);
+		if (code === 401 || code === 701) this.relayed(url, code === 401 ? 'auth' : 'unreachable');
 		const answer = this.answers.get(serverHost(url) ?? '');
 		const family = familyOf(address) === 'v6' ? 'v6' : 'v4';
 		if (answer && !answer[family]) answer[family] = 'error';
@@ -151,13 +176,38 @@ export class Candidates {
 			[...this.answers.values()].every((a) => a.v4 !== 'error')) return 'stable';
 		return 'unknown';
 	}
-	report(gathering: RTCIceGatheringState): Pick<Diagnostic, 'local' | 'remote' | 'stunErrors' | 'localFamilies' | 'remoteFamilies' | 'mapping' | 'remoteMapping' | 'stun'> {
+	report(gathering: RTCIceGatheringState): Pick<Diagnostic, 'local' | 'remote' | 'stunErrors' | 'localFamilies' | 'remoteFamilies' | 'mapping' | 'remoteMapping' | 'stun' | 'relay'> {
 		const mapping = this.mapping(gathering);
 		const stun: Record<string, { v4: StunAnswer; v6: StunAnswer }> = {};
 		for (const [host, a] of this.answers) stun[host] = { v4: a.v4 ?? (mapping === 'stable' ? 'same' : 'none'), v6: a.v6 ?? 'none' };
 		return { local: { ...this.local }, remote: { ...this.remote }, stunErrors: [...this.stunErrors],
 			localFamilies: familiesOf(this.localFamilies), remoteFamilies: familiesOf(this.remoteFamilies),
-			mapping, remoteMapping: varies(this.remoteSrflx) ? 'varies' : 'unknown', stun };
+			mapping, remoteMapping: varies(this.remoteSrflx) ? 'varies' : 'unknown', stun,
+			...(this.relays.length > 0 && { relay: this.relays.map((r) => r.answer) }) };
+	}
+}
+
+/** This peer's mapping, from a connection made only to gather against `config`'s servers, closed within `ms`. */
+export async function probeMapping(config: RTCConfiguration, make = (c: RTCConfiguration) => new RTCPeerConnection(c), ms = 3000): Promise<Mapping> {
+	let pc: RTCPeerConnection | undefined, timer: ReturnType<typeof setTimeout> | undefined, ended = false;
+	const candidates = new Candidates(config.iceServers ?? STUN_SERVERS);
+	try {
+		const c = pc = make(config);
+		const done = new Promise<void>((res) => {
+			c.onicecandidate = (e) => {
+				if (!e.candidate) { ended = true; return res(); }
+				candidates.gathered(e.candidate.type, e.candidate.candidate, (e.candidate as { url?: string | null }).url || (e as { url?: string | null }).url);
+			};
+			timer = setTimeout(res, ms);
+		});
+		c.onicecandidateerror = (e) => candidates.error(e.errorCode, e.url, e.address);
+		c.createDataChannel('nat');
+		// The timer bounds the offer too: one that never comes leaves the mapping unknown.
+		await Promise.race([c.createOffer().then((o) => c.setLocalDescription(o)).then(() => done), done]);
+		return candidates.mapping(ended ? 'complete' : 'gathering');
+	} catch { return 'unknown'; } finally {
+		clearTimeout(timer);
+		pc?.close();
 	}
 }
 /** The selected pair's family, from its candidates' addresses as getStats gives them. */

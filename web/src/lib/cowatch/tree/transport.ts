@@ -1,5 +1,6 @@
 import { t } from '../../i18n/index.svelte';
 import { Candidates, ConnectionError, failure, FRAME, HEADER, ICE_BATCH, ICE_BATCH_MS, pairFamily, STAGES, within, type Diagnostic, type Failure, type SignalBody, type Stage } from '../webrtc';
+import { STUN_SERVERS } from '../../../../convex/cowatchIce';
 
 // The tree's peer connections and their data channels, as deployed before the mesh: tabs open across a deploy must
 // still talk to it. ../webrtc.ts has what they share with the mesh's (../transport.ts).
@@ -32,7 +33,7 @@ export class Link {
 	stage: Stage = 'setup';
 	problem: Failure | undefined;
 	private started = performance.now();
-	private candidates = new Candidates();
+	private candidates: Candidates;
 	private pair: Diagnostic['pair'];
 	private iceSeen: RTCIceConnectionState[] = [];
 	private dtlsAtFailure: Diagnostic['dtlsAtFailure'];
@@ -54,6 +55,7 @@ export class Link {
 	constructor(readonly remote: string, readonly id: string, readonly pc: RTCPeerConnection,
 		readonly role: Diagnostic['role'], private publish: (s: SignalBody) => Promise<unknown>,
 		private changed: (d: Diagnostic) => void) {
+		this.candidates = new Candidates(pc.getConfiguration().iceServers ?? STUN_SERVERS);
 		pc.onicecandidate = (e) => {
 			const c = e.candidate;
 			const candidate = c ? c.toJSON() : null;

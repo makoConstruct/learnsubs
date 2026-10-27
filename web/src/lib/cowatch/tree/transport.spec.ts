@@ -2,14 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHANNEL, Link } from './transport';
 import { ConnectionError, failure, FRAME, HEADER, parseSignal, type Diagnostic, type SignalBody } from '../webrtc';
 
-function peers(maxMessageSize = 65536, channel = true) {
+function peers(maxMessageSize = 65536, channel = true, iceServers?: RTCIceServer[]) {
 	const pc = { connectionState: 'new', iceConnectionState: 'new', iceGatheringState: 'new', signalingState: 'stable',
 		sctp: { maxMessageSize, transport: { state: 'connected' } }, remoteDescription: null, localDescription: { sdp: 'fixture SDP' },
 		createOffer: vi.fn(async () => ({ type: 'offer', sdp: 'fixture SDP' })),
 		createAnswer: vi.fn(async () => ({ type: 'answer', sdp: 'fixture SDP' })),
 		setLocalDescription: vi.fn(async () => {}),
 		setRemoteDescription: vi.fn(async (s: RTCSessionDescriptionInit) => { pc.remoteDescription = s as never; }),
-		addIceCandidate: vi.fn(async () => {}), close: vi.fn(() => {}),
+		addIceCandidate: vi.fn(async () => {}), close: vi.fn(() => {}), getConfiguration: () => ({ ...(iceServers && { iceServers }) }),
 		onicecandidate: null as ((e: { candidate: { type: 'srflx'; toJSON: () => RTCIceCandidateInit } | null }) => void) | null };
 	const dc = Object.assign(new EventTarget(), { label: CHANNEL, readyState: 'open', bufferedAmount: 0, bufferedAmountLowThreshold: 0, binaryType: 'arraybuffer',
 		send: vi.fn((_data: unknown) => {}), close: vi.fn(() => {}) });
@@ -111,6 +111,20 @@ describe('WebRTC transport', () => {
 			stun: { 'stun.cloudflare.com': { v4: 'answered', v6: 'none' }, 'stun.l.google.com': { v4: 'same', v6: 'error' } } });
 		for (const secret of ['203.0', '198.51', '2001:db8', '4b1f', '4000', '5000', 'stun:']) expect(JSON.stringify(r)).not.toContain(secret);
 		link.close();
+	});
+	it('reports each relay it was given by position, and no relay field without them', () => {
+		const relayed = peers(65536, true, [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'turn:relay.example:3478', username: 'u', credential: 'p' },
+			{ urls: 'turns:other.example:443', username: 'u', credential: 'p' }]);
+		const rtc = relayed.pc as unknown as RTCPeerConnection;
+		rtc.onicecandidateerror?.({ errorCode: 401, url: 'turns:other.example:443?transport=tcp', address: '192.0.2.5' } as never);
+		rtc.onicecandidate?.({ candidate: { type: 'relay', url: 'turn:relay.example:3478?transport=udp',
+			toJSON: () => ({ candidate: 'candidate:7 1 udp 41885439 198.51.100.9 3478 typ relay raddr 203.0.113.7 rport 40001', sdpMid: '0', sdpMLineIndex: 0 }) } } as never);
+		const r = relayed.reports.at(-1)!;
+		expect(r.relay).toEqual(['answered', 'auth']);
+		expect(Object.keys(r.stun)).toEqual(['stun.cloudflare.com']);
+		for (const secret of ['example', 'turn', '3478', '"u"', '"p"']) expect(JSON.stringify(r)).not.toContain(secret);
+		expect('relay' in peers().reports.at(-1)!).toBe(false);
+		relayed.link.close();
 	});
 	it('rejects malformed signals and strips unrecognized fields from valid ones', () => {
 		expect(() => parseSignal('{')).toThrow();
