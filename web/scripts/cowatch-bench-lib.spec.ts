@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
-import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, scaleFactor, seeded, treeCpu, treeParent, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes } from './cowatch-bench-lib';
+import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, scaleFactor, seeded, starving, treeCpu, treeParent, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes } from './cowatch-bench-lib';
 
 describe('the start-speed bounds', () => {
 	// The design note's table: b = 6 Mbit/s, T_j = 20 s (B = 120 Mbit), downlinks unlimited.
@@ -166,5 +166,20 @@ describe('wire rates', () => {
 	});
 	it('a cap of 50 carries 48.31 Mbit/s of 1200 B payloads, as tbf did (design note §7 R1)', () => {
 		expect(50 * 1200 / wireBytes(1200)).toBeCloseTo(48.31, 2);
+	});
+});
+
+describe('starving associations (--raw)', () => {
+	it('one far under the other starves (design note §7 C1)', () => {
+		expect(starving({ 'a-0': 3.1, 'b-0': 69.8 })).toEqual(['a-0']);
+	});
+	it('a fair split starves none (C1b)', () => {
+		expect(starving({ 'a-0': 44.9, 'b-0': 39.3 })).toEqual([]);
+	});
+	it('a lone association never starves, even at 0', () => {
+		expect(starving({ 'a-0': 0 })).toEqual([]);
+	});
+	it('each is judged against the fastest other', () => {
+		expect(starving({ x: 10, y: 1.9, z: 50 })).toEqual(['y']);
 	});
 });

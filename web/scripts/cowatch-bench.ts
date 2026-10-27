@@ -48,7 +48,9 @@
 //                           average). Repeatable.
 //   --rejoin a@60s          at this time, close a's swarm and make a new one in the same page (its piece cache stays),
 //                           which joins again. Repeatable.
-//   --raw                   instead of the swarm, blast a bare data channel from the source to each viewer: the ceiling
+//   --raw                   instead of the swarm, blast a bare data channel from the source to each viewer: the ceiling.
+//                           The summary gives each association's rate over 10–30 s of the run (RAW_WINDOW), the ICE pair
+//                           its viewer selected, and those starving (under a fifth of the fastest other's)
 //   --pcs 1                 with --raw, peer connections per pair
 //   --calibrate             the proxy's capacity: --pairs local page pairs (s1→v1, ...), each a bare data channel kept
 //                           full through the proxy, the sender's upload capped at each of --rates in turn (Mbit/s per
@@ -123,7 +125,7 @@ import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { registerHooks } from 'node:module';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
-import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, SAFE_P99_MS, treeCpu, treeParent, vbrByte, vbrIndex, vbrMap, wireBytes, type MachineLoad, type Quantiles, type TreeNode } from './cowatch-bench-lib';
+import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, RAW_WINDOW, SAFE_P99_MS, starving, treeCpu, treeParent, vbrByte, vbrIndex, vbrMap, wireBytes, type MachineLoad, type Quantiles, type TreeNode } from './cowatch-bench-lib';
 
 /** Niceness every process of the bench runs at (design note §5). */
 const NICE = 10;
@@ -499,7 +501,8 @@ type Isolation = { at: number; back: number | null };
 type LaneStats = Record<string, { peer: string; lane: number; rows: (number | null)[][] }>;
 type Bench = Window & { swarm: Swarm; player?: Player; queueLog?: QueueLog; raw: Raw; isolations: Isolation[]; laneStats?: LaneStats; benchIsolated: () => Promise<void>; carry: { in: number; out: number; dup: number; relayed: number; lanes: number; drops: number };
 	make: () => Promise<void>; signal: (to: string, s: unknown) => Promise<void>; rawSignal: (to: string, s: unknown) => Promise<void> };
-type Raw = { pcs: Map<string, RTCPeerConnection>; got: number; sent: number; onSignal: (from: string, s: RawSignal) => Promise<void>;
+/** --raw: the page's connections by id (`${viewer}-${k}`), bytes it got and sent in all and per connection. */
+type Raw = { pcs: Map<string, RTCPeerConnection>; got: number; sent: number; perPc: Record<string, { got: number; sent: number }>; onSignal: (from: string, s: RawSignal) => Promise<void>;
 	blast: (to: string, n: number, seconds: number) => Promise<void> };
 type RawSignal = { id: string; k: 'offer' | 'answer' | 'ice'; sdp?: string; candidates?: (RTCIceCandidateInit | null)[] };
 
@@ -660,12 +663,13 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 			pc.onicecandidate = (e) => void w.rawSignal(to, { id, k: 'ice', candidates: [e.candidate && e.candidate.toJSON()] });
 			return pc;
 		};
-		w.raw = { pcs, got: 0, sent: 0,
+		w.raw = { pcs, got: 0, sent: 0, perPc: {},
 			async onSignal(from, s) {
 				let pc = pcs.get(s.id);
 				if (s.k === 'offer') {
 					pc = open(from, s.id);
-					pc.ondatachannel = (e) => { e.channel.binaryType = 'arraybuffer'; e.channel.onmessage = (m) => { w.raw.got += (m.data as ArrayBuffer).byteLength; }; };
+					const c = w.raw.perPc[s.id] = { got: 0, sent: 0 };
+					pc.ondatachannel = (e) => { e.channel.binaryType = 'arraybuffer'; e.channel.onmessage = (m) => { const n = (m.data as ArrayBuffer).byteLength; w.raw.got += n; c.got += n; }; };
 					await pc.setRemoteDescription({ type: 'offer', sdp: s.sdp! });
 					await pc.setLocalDescription(await pc.createAnswer());
 					await w.rawSignal(from, { id: s.id, k: 'answer', sdp: pc.localDescription!.sdp });
@@ -675,14 +679,14 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 			async blast(to, n, seconds) {
 				const chunk = new Uint8Array(64 << 10);
 				await Promise.all(Array.from({ length: n }, async (_, k) => {
-					const id = `${to}-${k}`, pc = open(to, id), dc = pc.createDataChannel('raw', { ordered: true });
+					const id = `${to}-${k}`, pc = open(to, id), dc = pc.createDataChannel('raw', { ordered: true }), c = w.raw.perPc[id] = { got: 0, sent: 0 };
 					dc.bufferedAmountLowThreshold = 4 << 20;
 					await pc.setLocalDescription(await pc.createOffer());
 					await w.rawSignal(to, { id, k: 'offer', sdp: pc.localDescription!.sdp });
 					await new Promise((r) => { dc.onopen = r; });
 					const end = performance.now() + seconds * 1000;
 					while (performance.now() < end) {
-						while (dc.bufferedAmount < 8 << 20) { dc.send(chunk); w.raw.sent += chunk.length; }
+						while (dc.bufferedAmount < 8 << 20) { dc.send(chunk); w.raw.sent += chunk.length; c.sent += chunk.length; }
 						await new Promise((r) => dc.addEventListener('bufferedamountlow', r, { once: true }));
 					}
 				}));
@@ -841,14 +845,15 @@ async function play(s: Spec) {
 		join: Number(opt.join), lead: LEAD, vbr: VBR, duration: DURATION });
 }
 
-type Sample = { t: number; peers: Record<string, { have: number; in: number; out: number; dup: number; relayed: number; neighbours: number; lanes: number; drops: number; player?: Player }> };
+type Sample = { t: number; peers: Record<string, { have: number; in: number; out: number; dup: number; relayed: number; neighbours: number; lanes: number; drops: number; player?: Player;
+	pcs?: Raw['perPc'] }> };
 async function sample(prev?: Sample['peers']): Promise<Sample['peers']> {
 	const out: Sample['peers'] = {};
 	await Promise.all(specs.map(async (s) => {
 		if (gone.has(s.name) && prev) return void (out[s.name] = prev[s.name]);
 		out[s.name] = await pages.get(s.name)!.evaluate(() => {
 			const w = window as unknown as Bench, sw = w.swarm, c = w.carry;
-			if (w.raw) return { have: 0, in: w.raw.got, out: w.raw.sent, dup: 0, relayed: 0, neighbours: 0, lanes: 0, drops: 0 };
+			if (w.raw) return { have: 0, in: w.raw.got, out: w.raw.sent, dup: 0, relayed: 0, neighbours: 0, lanes: 0, drops: 0, pcs: w.raw.perPc };
 			return { have: sw.progress(), in: c.in + sw.downloaded, out: c.out + sw.uploaded, dup: c.dup + sw.duplicated, relayed: c.relayed + (sw.relayed ?? 0),
 				neighbours: sw.neighbours?.size ?? (sw.kids?.size ?? 0) + (sw.parent ? 1 : 0), lanes: c.lanes + (sw.stalls?.lanes ?? 0), drops: c.drops + (sw.stalls?.neighbours ?? 0),
 				...(w.player && { player: { ...w.player } }) };
@@ -1063,11 +1068,17 @@ async function main() {
 	let prev = { t: performance.now(), peers: await sample() };
 	const present = () => viewers.filter((s) => !gone.has(s.name));
 	const alone = new Set<string>(); // viewers seen with no neighbour, since
+	/** --raw: each association's Mbit/s received every second, by its id at the viewer: one per sample. */
+	const perSecond: Record<string, { to: string; rates: number[] }> = {};
 	while (now() < seconds + (opt.raw ? 2 : 0)) {
 		await sleep(1000);
 		const at = { t: performance.now(), peers: await sample(prev.peers) }, dt = (at.t - prev.t) / 1000;
 		const t = (at.t - t0) / 1000;
 		samples.push({ t, peers: at.peers });
+		if (opt.raw) for (const s of viewers) for (const [id, c] of Object.entries(at.peers[s.name].pcs ?? {})) {
+			const x = perSecond[id] ??= { to: s.name, rates: Array<number>(samples.length - 1).fill(0) };
+			x.rates.push(+mbit(Math.max(0, c.got - (prev.peers[s.name].pcs?.[id]?.got ?? 0)), dt).toFixed(2));
+		}
 		const cells = specs.map((s) => {
 			const a = at.peers[s.name], b = prev.peers[s.name];
 			if (gone.has(s.name)) return `${s.name} gone`;
@@ -1206,12 +1217,42 @@ async function main() {
 			console.log(`  source upload until every viewer started (${all.t.toFixed(0)}s): ${use.toFixed(1)} Mbit/s${cap ? ` (${(use / cap * 100).toFixed(0)}% of ${cap})` : ''}`);
 		}
 	}
+	// --raw: each association's mean rate over RAW_WINDOW (a run shorter than its start: the whole run), the ICE pair its
+	// viewer selected, and the ones starving beside the others.
+	let raw: { associations: Record<string, { to: string; mbit: number; perSecond: number[]; pair: string | null }>; starving: string[] } | undefined;
+	if (opt.raw) {
+		const hi = Math.min(RAW_WINDOW[1], seconds), lo = RAW_WINDOW[0] < hi ? RAW_WINDOW[0] : 0;
+		const pairs: Record<string, string | null> = Object.assign({}, ...await Promise.all(viewers.map((s) => pages.get(s.name)!.evaluate(async () => {
+			const out: Record<string, string | null> = {};
+			for (const [id, pc] of (window as unknown as Bench).raw.pcs) {
+				const r = await pc.getStats();
+				let pair: string | null = null;
+				r.forEach((x) => {
+					if (pair || x.type !== 'candidate-pair' || !x.nominated || x.state !== 'succeeded') return;
+					// Chrome gives a peer-reflexive candidate's address as '': its type stands in for it.
+					const l = r.get(x.localCandidateId), m = r.get(x.remoteCandidateId), at = (c?: Record<string, string>) => `${c?.address || c?.ip || c?.candidateType}:${c?.port}`;
+					pair = `${at(l)}→${at(m)}`;
+				});
+				out[id] = pair;
+			}
+			return out;
+		}).catch(() => ({})))));
+		const associations = Object.fromEntries(Object.entries(perSecond).map(([id, x]) => {
+			const inWindow = x.rates.filter((_, k) => samples[k].t - 0.5 >= lo && samples[k].t - 0.5 < hi);
+			const mean = inWindow.length ? inWindow.reduce((a, b) => a + b, 0) / inWindow.length : 0;
+			return [id, { to: x.to, mbit: +mean.toFixed(1), perSecond: x.rates, pair: pairs[id] ?? null }];
+		}));
+		raw = { associations, starving: starving(Object.fromEntries(Object.entries(associations).map(([id, a]) => [id, a.mbit]))) };
+		console.log(`  raw associations (Mbit/s, ${lo}–${hi} s): ${Object.entries(associations).map(([id, a]) => `${sourceName}→${id} ${a.mbit}`).join(', ')}; ` +
+			`starving: ${raw.starving.join(', ') || 'none'}`);
+		console.log(`  raw pairs: ${Object.entries(associations).map(([id, a]) => `${id} ${a.pair ?? 'none'}`).join(', ')}`);
+	}
 	for (const [k, v] of between) console.log(`  symmetric pair ${k}: proxy forwarded ${v.forwarded}, blocked ${v.blocked} packets`);
 	const valid = await validity();
 	console.log(report(valid).join('\n'));
 	const lanes = opt['lane-stats'] ? Object.fromEntries(await Promise.all(specs.filter((s) => !gone.has(s.name)).map(async (s) =>
 		[s.name, { t0: pageT0[s.name], links: await pages.get(s.name)!.evaluate(() => (window as unknown as Bench).laneStats ?? {}).catch(() => ({})) }] as const))) : undefined;
-	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, mode: treeMode ? 'tree' : 'mesh', specs, tree: treeMode ? Object.fromEntries(tree) : undefined, summary, start: startInfo, queue, validity: valid, samples, proxy: stats, between: Object.fromEntries(between), checks,
+	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, mode: treeMode ? 'tree' : 'mesh', specs, tree: treeMode ? Object.fromEntries(tree) : undefined, summary, start: startInfo, queue, validity: valid, samples, proxy: stats, between: Object.fromEntries(between), checks, raw,
 		...(lanes && { lanes, benchT0: +((t0 - benchStart) / 1000).toFixed(3), sockets: Object.fromEntries(sockets) }) }, null, 1));
 }
 

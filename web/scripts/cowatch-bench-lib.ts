@@ -13,6 +13,14 @@ export const WIRE_OVERHEAD = 42;
 /** A datagram's size against a link cap: links are wire rates on both backends, as the kernel backend's tbf counts them. */
 export const wireBytes = (payload: number) => payload + WIRE_OVERHEAD;
 
+/** --raw: the seconds of the run each association's rate is averaged over (design note §7), clipped to the run. */
+export const RAW_WINDOW = [10, 30] as const;
+/** --raw: the associations (by id) whose rate is under `share` of the fastest other's. A lone association never starves. */
+export function starving(mbit: Record<string, number>, share = 0.2): string[] {
+	const ids = Object.keys(mbit);
+	return ids.filter((id) => mbit[id] < share * Math.max(0, ...ids.filter((x) => x !== id).map((x) => mbit[x])));
+}
+
 export type Quantiles = { n: number; p50: number; p99: number; max: number };
 
 /** Nearest-rank quantiles of a list of values (ms). Empty: zeros, n 0. */
