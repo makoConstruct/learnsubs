@@ -33,7 +33,7 @@ function healthy(): Input {
 	return {
 		topology,
 		pages: { src: lag(3.6), a: lag(3.0) },
-		probe: { src: [{ from: 'a', p99Ms: 20.6, n: 100 }], a: [{ from: 'src', p99Ms: 20.5, n: 100 }] },
+		probe: { src: [{ from: 'a', p50Ms: 20.4, p99Ms: 20.6, n: 100 }], a: [{ from: 'src', p50Ms: 20.4, p99Ms: 20.5, n: 100 }] },
 		qdiscShown: { 'lbfx0-m0/mr': [netem, tbf50], 'lbfx0-m0/mp': [netem], 'lbfx0-m1/mr': [netem], 'lbfx0-m1/mp': [netem] },
 		host: rows, before, after
 	};
@@ -46,28 +46,40 @@ describe('kernel validity: a healthy run', () => {
 		expect(v.reasons).toEqual([]);
 		expect(v.valid).toBe(true);
 	});
-	it('reports every peer: its cpu pressure and socket overflows as shares, its busiest thread at its peak', () => {
+	it('reports every peer: its cpu pressure and socket overflows as shares, its busiest thread\'s median and max second', () => {
 		const { perPeer } = kernelValidity(healthy());
 		expect(Object.keys(perPeer)).toEqual(['src', 'a']);
 		expect(perPeer.src.psiShare).toBeCloseTo(0.001, 6);    // 30 ms stalled in 30 s
 		expect(perPeer.a.psiShare).toBeCloseTo(0.005, 6);
 		expect(perPeer.src.rcvbufShare).toBe(0);
-		expect(perPeer.src.busiestThread).toEqual(['chromium', 0.82]);
-		expect(perPeer.a.busiestThread).toEqual(['Chrome_ChildIOT', 0.4]);
+		expect(perPeer.src.busiestThread).toEqual({ name: 'chromium', median: 0.5, max: 0.82 });
+		expect(perPeer.a.busiestThread).toEqual({ name: 'Chrome_ChildIOT', median: 0.4, max: 0.4 });
+	});
+	it('the busiest thread is named after the median second, not the page load\'s peak', () => {
+		const i = healthy();
+		i.host.forEach((r, n) => { r.busiest['lbfx0-p0'] = n < 3 ? ['chromium', 1.0] : ['ThreadPoolForeg', [0.3, 0.35, 0.4][n % 3]]; });
+		expect(kernelValidity(i).perPeer.src.busiestThread).toEqual({ name: 'ThreadPoolForeg', median: 0.35, max: 1.0 });
 	});
 	it('the report names each measure, each peer and its container', () => {
 		const report = kernelValidity(healthy()).report.join('\n');
-		for (const s of ['src→a 20.5', 'a→src 20.6', 'src lbfx0-p0', 'a lbfx0-p1', 'chromium 0.82', 'ksoftirqd', 'lbfx0-ctl']) expect(report).toContain(s);
+		for (const s of ['src→a 20.4/20.5', 'a→src 20.4/20.6', 'src lbfx0-p0', 'a lbfx0-p1', 'chromium median 0.50 max 0.82', 'ksoftirqd', 'lbfx0-ctl']) expect(report).toContain(s);
 	});
 });
 
 describe('kernel validity: each reason, alone', () => {
-	it('a path slower than set by more than 2 ms', () => {
+	it('a path whose one-way p50 is over what was set by more than 2 ms', () => {
 		const i = healthy();
-		i.probe.src[0].p99Ms = 22.9;
-		expect(reasons(i)).toEqual(['a→src one-way p99 22.9 ms > 20.0 + 2 ms']);
-		i.probe.src[0].p99Ms = 22;
+		i.probe.src[0] = { from: 'a', p50Ms: 22.9, p99Ms: 23.5, n: 100 };
+		expect(reasons(i)).toEqual(['a→src one-way p50 22.9 ms > 20.0 + 2 ms']);
+		i.probe.src[0].p50Ms = 22;
 		expect(reasons(i)).toEqual([]);
+	});
+	it('a long p99 tail alone (the receivers\' timing on shared cores, Ruling R11) is reported, not a reason', () => {
+		const i = healthy();
+		i.probe.src[0].p99Ms = 35.7;
+		const v = kernelValidity(i);
+		expect(v.reasons).toEqual([]);
+		expect(v.report.join('\n')).toContain('a→src 20.4/35.7');
 	});
 	it('a peer whose probe produced nothing (Review Focus 3): named, INVALID, no throw', () => {
 		const i = healthy();
@@ -78,9 +90,9 @@ describe('kernel validity: each reason, alone', () => {
 	});
 	it('a short probe (under 90 % of the packets it sends): named as short, not judged on its p99', () => {
 		const i = healthy();
-		i.probe.src[0] = { from: 'a', p99Ms: 25, n: 12 };
+		i.probe.src[0] = { from: 'a', p50Ms: 25, p99Ms: 25, n: 12 };
 		expect(reasons(i)).toEqual(['a→src probe short: 12 of 100 packets']);
-		i.probe.src[0] = { from: 'a', p99Ms: 20.6, n: 90 };
+		i.probe.src[0] = { from: 'a', p50Ms: 20.4, p99Ms: 20.6, n: 90 };
 		expect(reasons(i)).toEqual([]);
 		i.probe.src[0].n = 89;
 		expect(reasons(i)).toEqual(['a→src probe short: 89 of 100 packets']);
@@ -190,7 +202,7 @@ describe('probe files to ProbeResult', () => {
 	const file = (p99: number, n = 100) => ({ n, lost: 0, reorder: 0, mbit: 0.16, owdMs: { min: 20.1, p50: 20.3, p99, max: p99 + 0.2 } });
 	it('by receiver name, each sender by name', () => {
 		expect(probeResult(topology, { 0: { 1: file(20.6) }, 1: { 0: file(20.5) } })).toEqual({
-			src: [{ from: 'a', p99Ms: 20.6, n: 100 }], a: [{ from: 'src', p99Ms: 20.5, n: 100 }]
+			src: [{ from: 'a', p50Ms: 20.3, p99Ms: 20.6, n: 100 }], a: [{ from: 'src', p50Ms: 20.3, p99Ms: 20.5, n: 100 }]
 		});
 	});
 	it('a missing or broken file is no rows, never a throw', () => {

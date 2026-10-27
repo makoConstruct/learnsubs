@@ -109,6 +109,8 @@
 // --backend kernel there is no proxy and no load average (runs share the machine): the bench judges the pages' lag
 // alone, and the fixture's judge adds the rest.
 //
+// COWATCH_CHROME=/usr/bin/chromium: the local Chrome's executable (default: Playwright's own, which the VM's image lacks).
+//
 // Priority: everything the bench starts runs at `nice -n 10`, so other work on either machine doesn't stall it and it
 // doesn't stall that work: the bench re-executes itself under `nice -n 10` unless it already runs at niceness 10 or more,
 // and its dev server, local Chrome (launched by Playwright as a child) and SSH processes inherit that; the remote Chrome
@@ -455,7 +457,8 @@ async function start(): Promise<Record<'local' | 'remote', Browser | null> & { o
 		own.set(p.name, b);
 		cleanup.push(() => b.close());
 	}
-	const local = !kernel && specs.some((s) => s.machine === 'local') ? await chromium.launch({ args }) : null;
+	const exe = process.env.COWATCH_CHROME;
+	const local = !kernel && specs.some((s) => s.machine === 'local') ? await chromium.launch({ args, ...(exe ? { executablePath: exe } : {}) }) : null;
 	if (local) cleanup.push(() => local.close());
 	let remote: Browser | null = null;
 	if (specs.some((s) => s.machine === 'remote')) {
