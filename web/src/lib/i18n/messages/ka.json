@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "TURN რეტრანსლატორი გაზიარებულია; უპირატესობა პირდაპირ კავშირებს ენიჭება. დეტალებში არ შედის მისამართები, სესიის ბმულები, SDP და ავტორიზაციის მონაცემები.",
 	"cowatch.diag.summary": "კავშირის დიაგნოსტიკა",
 	"cowatch.telemetry.open": "ტელემეტრია",
-	"cowatch.telemetry.note": "გაზომილია ამ ბრაუზერის მიერ: მისი საკუთარი კავშირები თითოეულ ადამიანთან და NAT-ის ტიპები, რომლებიც ადამიანებმა გააზიარეს.",
 	"cowatch.telemetry.neighbour": "მეზობელი",
 	"cowatch.telemetry.parent": "წყარო",
 	"cowatch.telemetry.child": "მიმღები",

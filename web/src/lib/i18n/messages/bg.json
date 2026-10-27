@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Предоставено е TURN реле; предпочитат се директните връзки. Данните не включват адреси, връзки към сесии, SDP и идентификационни данни.",
 	"cowatch.diag.summary": "Диагностика на връзката",
 	"cowatch.telemetry.open": "Телеметрия",
-	"cowatch.telemetry.note": "Измерено от този браузър: собствените му връзки с всеки участник и типовете NAT, които участниците са споделили.",
 	"cowatch.telemetry.neighbour": "съсед",
 	"cowatch.telemetry.parent": "източник",
 	"cowatch.telemetry.child": "получател",

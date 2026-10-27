@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "ਇੱਕ TURN ਰਿਲੇ ਲਿਆਂਦਾ ਗਿਆ ਹੈ; ਸਿੱਧੇ ਕਨੈਕਸ਼ਨਾਂ ਨੂੰ ਤਰਜੀਹ ਦਿੱਤੀ ਜਾਂਦੀ ਹੈ। ਵੇਰਵਿਆਂ ਵਿੱਚ ਪਤੇ, ਸੈਸ਼ਨ ਲਿੰਕ, SDP ਅਤੇ ਕ੍ਰੈਡੈਂਸ਼ੀਅਲ ਸ਼ਾਮਲ ਨਹੀਂ ਹਨ।",
 	"cowatch.diag.summary": "ਕਨੈਕਸ਼ਨ ਡਾਇਗਨੌਸਟਿਕਸ",
 	"cowatch.telemetry.open": "ਟੈਲੀਮੈਟਰੀ",
-	"cowatch.telemetry.note": "ਇਸ ਬ੍ਰਾਊਜ਼ਰ ਵੱਲੋਂ ਮਾਪਿਆ ਗਿਆ: ਹਰ ਵਿਅਕਤੀ ਨਾਲ ਇਸਦੇ ਆਪਣੇ ਕਨੈਕਸ਼ਨ, ਅਤੇ ਲੋਕਾਂ ਵੱਲੋਂ ਸਾਂਝੀਆਂ ਕੀਤੀਆਂ NAT ਕਿਸਮਾਂ।",
 	"cowatch.telemetry.neighbour": "ਗੁਆਂਢੀ",
 	"cowatch.telemetry.parent": "ਪੇਰੈਂਟ",
 	"cowatch.telemetry.child": "ਚਾਈਲਡ",

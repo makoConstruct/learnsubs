@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "یو چا TURN ریلې شریک کړی دی؛ مستقیمې اړیکې غوره دي. توضیحات پتې، د غونډې لینکونه، SDP او اسناد نه شاملوي.",
 	"cowatch.diag.summary": "د اړیکې تشخیص",
 	"cowatch.telemetry.open": "ټیلي میټري",
-	"cowatch.telemetry.note": "د دې براوزر لخوا اندازه شوي: له هر کس سره د دې خپلې اړیکې، او هغه NAT ډولونه چې خلکو شریک کړي دي.",
 	"cowatch.telemetry.neighbour": "ګاونډی",
 	"cowatch.telemetry.parent": "سرچینه",
 	"cowatch.telemetry.child": "ترلاسه کوونکی",

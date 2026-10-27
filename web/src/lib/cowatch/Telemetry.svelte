@@ -6,7 +6,8 @@
 
 	// Each person here as this browser sees them: how it is linked to them (neighbour, parent, child), the path of that
 	// link (candidate types, protocol, family) and its round trip, what it receives from and sends them, their NAT class
-	// where they have shared it, and how much of the film they have. Measured every second while shown; paths every 2.
+	// where they have shared it, and how much of the film they have. A path is P2P, or TURN when a relay carries it; your
+	// own row counts the relays brought to the session. Measured every second while shown; paths every 2.
 	let { session }: { session: Session } = $props();
 	let snap = $state<Telemetry | null>(null);
 	let measured = $state<{ peers: Map<string, Rate>; total: Rate }>({ peers: new Map(), total: { down: 0, up: 0 } });
@@ -23,6 +24,7 @@
 	});
 
 	const peers = $derived(session.room?.peers ?? []);
+	const brought = $derived(peers.filter((p) => p.control && p.relay).length); // as cowatch.relays hands them out
 	const number = $derived(new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 1 }));
 	const percent = $derived(new Intl.NumberFormat(i18n.locale, { style: 'percent' }));
 	const rate = (bits: number | undefined) => bits === undefined ? '—' : bits < 1e6 ? `${number.format(Math.round(bits / 1e3))} kb/s` : `${number.format(bits / 1e6)} Mb/s`;
@@ -30,7 +32,6 @@
 </script>
 
 <div class="telemetry">
-	<p class="note">{t('cowatch.telemetry.note')}</p>
 	<ul>
 		{#each peers as p (p._id)}
 			{@const me = p._id === session.me}
@@ -43,9 +44,10 @@
 					<Disc hue={p.hue} angle={p.angle} /><b>{p.name}</b>
 					<span>{me ? t('cowatch.chat.you') : link ? t(kinds[link.kind]) + (link.lanes > 1 ? ` ×${link.lanes}` : '') : t('cowatch.telemetry.none')}</span>
 					<span class="dim">NAT {nat ?? '—'}{me ? ` · ${session.mapping}` : ''}</span>
+					{#if me}<span class="dim">TURN ×{brought}</span>{/if}
 				</div>
 				<div class="line dim">
-					{#if link?.path}<span>{link.path.local} → {link.path.remote} · {link.path.protocol}{link.path.family ? `/${link.path.family}` : ''}</span>{/if}
+					{#if link?.path}{@const relayed = link.path.local === 'relay' || link.path.remote === 'relay'}<span><span class:turn={relayed}>{relayed ? 'TURN' : 'P2P'}</span> {link.path.local} → {link.path.remote} · {link.path.protocol}{link.path.family ? `/${link.path.family}` : ''}</span>{/if}
 					{#if link?.path?.rttMs !== undefined}<span>{number.format(link.path.rttMs)} ms</span>{/if}
 					{#if me || link}<span>↓ {rate(r?.down)}</span><span>↑ {rate(r?.up)}</span>{/if}
 					{#if has !== undefined}<span>{t('cowatch.telemetry.has', { percent: percent.format(has) })}</span>{/if}
@@ -57,7 +59,7 @@
 
 <style>
 	.telemetry { flex: 0 0 auto; max-height: 14em; overflow-y: auto; padding: 2px 12px 8px; font: 11px var(--mono); border-bottom: 3px solid #ffffff10; }
-	.note { margin: 2px 0 6px; color: #8c939c; }
+	.turn { color: #f0b26a; }
 	ul { list-style: none; margin: 0; padding: 0; }
 	li { padding: 3px 0; }
 	li + li { border-top: 1px solid #ffffff0d; }

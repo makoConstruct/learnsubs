@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Kāds ir kopīgojis TURN starpniekserveri; priekšroka tiek dota tiešiem savienojumiem. Informācijā nav iekļautas adreses, sesiju saites, SDP un pieteikšanās dati.",
 	"cowatch.diag.summary": "Savienojuma diagnostika",
 	"cowatch.telemetry.open": "Telemetrija",
-	"cowatch.telemetry.note": "Mēra šī pārlūkprogramma: savus savienojumus ar katru cilvēku un NAT tipus, ko cilvēki ir kopīgojuši.",
 	"cowatch.telemetry.neighbour": "kaimiņš",
 	"cowatch.telemetry.parent": "augšupējais partneris",
 	"cowatch.telemetry.child": "lejupējais partneris",

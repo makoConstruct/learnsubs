@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Mae rhywun wedi dod â throsglwyddydd TURN; mae cysylltiadau uniongyrchol yn cael blaenoriaeth. Mae manylion yn hepgor cyfeiriadau, dolenni sesiwn, SDP a chredensialau.",
 	"cowatch.diag.summary": "Diagnosteg cysylltiad",
 	"cowatch.telemetry.open": "telemetreg",
-	"cowatch.telemetry.note": "Wedi’u mesur gan y porwr hwn: ei gysylltiadau ei hun â phob person, a’r mathau o NAT y mae pobl wedi’u rhannu.",
 	"cowatch.telemetry.neighbour": "cymydog",
 	"cowatch.telemetry.parent": "rhiant",
 	"cowatch.telemetry.child": "plentyn",

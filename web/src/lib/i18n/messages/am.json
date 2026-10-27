@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "የTURN ሪሌይ ተጋርቷል፤ ቀጥተኛ ግንኙነቶች ይመረጣሉ። ዝርዝሮች አድራሻዎችን፣ የክፍለ ጊዜ ሊንኮችን፣ SDP እና ምስክርነቶችን አያካትቱም።",
 	"cowatch.diag.summary": "የግንኙነት ምርመራ",
 	"cowatch.telemetry.open": "ቴሌሜትሪ",
-	"cowatch.telemetry.note": "በዚህ አሳሽ የተለካ፦ ከእያንዳንዱ ሰው ጋር ያሉት የራሱ ግንኙነቶች፣ እና ሰዎች ያጋሯቸው የNAT ዓይነቶች።",
 	"cowatch.telemetry.neighbour": "ጎረቤት",
 	"cowatch.telemetry.parent": "ወላጅ",
 	"cowatch.telemetry.child": "ልጅ",

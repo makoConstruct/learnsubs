@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Se ha aportado un relé TURN; se prefieren las conexiones directas. Los detalles omiten direcciones, enlaces de sesión, SDP y credenciales.",
 	"cowatch.diag.summary": "Diagnóstico de conexión",
 	"cowatch.telemetry.open": "telemetría",
-	"cowatch.telemetry.note": "Medido por este navegador: sus propias conexiones con cada persona y los tipos de NAT que la gente ha compartido.",
 	"cowatch.telemetry.neighbour": "vecino",
 	"cowatch.telemetry.parent": "padre",
 	"cowatch.telemetry.child": "hijo",

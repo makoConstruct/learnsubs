@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "TURN ռելե է տրամադրվել. ուղիղ կապերը նախընտրելի են։ Մանրամասները չեն ներառում հասցեներ, նիստի հղումներ, SDP և հավատարմագրեր։",
 	"cowatch.diag.summary": "Կապի ախտորոշում",
 	"cowatch.telemetry.open": "հեռաչափություն",
-	"cowatch.telemetry.note": "Չափում է այս զննարկիչը. իր սեփական կապերը յուրաքանչյուրի հետ և մարդկանց տրամադրած NAT տեսակները։",
 	"cowatch.telemetry.neighbour": "հարևան",
 	"cowatch.telemetry.parent": "ծնող",
 	"cowatch.telemetry.child": "զավակ",

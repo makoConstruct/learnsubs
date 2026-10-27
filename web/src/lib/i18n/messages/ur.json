@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "کسی نے TURN ریلے شیئر کیا ہے؛ براہ راست کنکشن کو ترجیح دی جاتی ہے۔ تفصیلات میں پتے، سیشن لنک، SDP اور اسناد شامل نہیں ہیں۔",
 	"cowatch.diag.summary": "کنکشن کی تشخیص",
 	"cowatch.telemetry.open": "ٹیلی میٹری",
-	"cowatch.telemetry.note": "اس براؤزر کی پیمائش: ہر شخص سے اس کے اپنے کنکشن، اور وہ NAT اقسام جو لوگوں نے شیئر کی ہیں۔",
 	"cowatch.telemetry.neighbour": "پڑوسی",
 	"cowatch.telemetry.parent": "پیرنٹ",
 	"cowatch.telemetry.child": "چائلڈ",

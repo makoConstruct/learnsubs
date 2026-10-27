@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Einhver hefur komið með TURN-endurvarpa; beinar tengingar hafa forgang. Í upplýsingunum er vistföngum, lotuhlekkjum, SDP og auðkennum sleppt.",
 	"cowatch.diag.summary": "Tengingargreiningar",
 	"cowatch.telemetry.open": "fjarmælingar",
-	"cowatch.telemetry.note": "Mælt af þessum vafra: eigin tengingar hans við hvern og einn, og NAT-gerðirnar sem fólk hefur deilt.",
 	"cowatch.telemetry.neighbour": "nágranni",
 	"cowatch.telemetry.parent": "foreldri",
 	"cowatch.telemetry.child": "barn",

@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "ഒരു TURN റിലേ കൊണ്ടുവന്നിട്ടുണ്ട്; നേരിട്ടുള്ള കണക്ഷനുകൾക്ക് മുൻഗണന. വിശദാംശങ്ങളിൽ വിലാസങ്ങൾ, സെഷൻ ലിങ്കുകൾ, SDP, ക്രെഡൻഷ്യലുകൾ എന്നിവ ഒഴിവാക്കിയിരിക്കുന്നു.",
 	"cowatch.diag.summary": "കണക്ഷൻ ഡയഗ്നോസ്റ്റിക്സ്",
 	"cowatch.telemetry.open": "ടെലിമെട്രി",
-	"cowatch.telemetry.note": "ഈ ബ്രൗസർ അളന്നത്: ഓരോരുത്തരുമായുള്ള അതിന്റെ സ്വന്തം കണക്ഷനുകളും, ആളുകൾ പങ്കിട്ട NAT തരങ്ങളും.",
 	"cowatch.telemetry.neighbour": "അയൽ പിയർ",
 	"cowatch.telemetry.parent": "പാരന്റ് പിയർ",
 	"cowatch.telemetry.child": "ചൈൽഡ് പിയർ",

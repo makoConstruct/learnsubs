@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Er is een TURN-relay ingebracht; directe verbindingen hebben de voorkeur. De gegevens bevatten geen adressen, sessielinks, SDP of inloggegevens.",
 	"cowatch.diag.summary": "Verbindingsdiagnostiek",
 	"cowatch.telemetry.open": "telemetrie",
-	"cowatch.telemetry.note": "Gemeten door deze browser: zijn eigen verbindingen met iedere persoon, en de NAT-typen die mensen hebben gedeeld.",
 	"cowatch.telemetry.neighbour": "buur",
 	"cowatch.telemetry.parent": "bovenliggend",
 	"cowatch.telemetry.child": "onderliggend",

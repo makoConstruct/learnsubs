@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "'n TURN-aflos is saamgebring; direkte verbindings word verkies. Die besonderhede sluit adresse, sessieskakels, SDP en aanmeldbesonderhede uit.",
 	"cowatch.diag.summary": "Verbindingsdiagnostiek",
 	"cowatch.telemetry.open": "telemetrie",
-	"cowatch.telemetry.note": "Deur hierdie blaaier gemeet: sy eie verbindings met elke persoon, en die NAT-tipes wat mense gedeel het.",
 	"cowatch.telemetry.neighbour": "buur",
 	"cowatch.telemetry.parent": "ouer",
 	"cowatch.telemetry.child": "kind",

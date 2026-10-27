@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Неко је поделио TURN релеј; предност имају директне везе. Подаци не садрже адресе, линкове сесија, SDP ни приступне податке.",
 	"cowatch.diag.summary": "Дијагностика везе",
 	"cowatch.telemetry.open": "Телеметрија",
-	"cowatch.telemetry.note": "Мерења овог прегледача: његове сопствене везе са сваким учесником и типови NAT-а које су учесници поделили.",
 	"cowatch.telemetry.neighbour": "сусед",
 	"cowatch.telemetry.parent": "извор",
 	"cowatch.telemetry.child": "прималац",

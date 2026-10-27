@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "有人带来了 TURN 中继；优先使用直连。详细信息不含地址、会话链接、SDP 和凭据。",
 	"cowatch.diag.summary": "连接诊断",
 	"cowatch.telemetry.open": "遥测",
-	"cowatch.telemetry.note": "由此浏览器测量：它自己与每个人的连接，以及各人分享的 NAT 类型。",
 	"cowatch.telemetry.neighbour": "邻居",
 	"cowatch.telemetry.parent": "上游",
 	"cowatch.telemetry.child": "下游",

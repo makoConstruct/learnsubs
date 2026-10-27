@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "TURN රිලේ එකක් ගෙනැවිත් ඇත; සෘජු සම්බන්ධතාවලට ප්‍රමුඛත්වය දෙයි. විස්තරවලින් ලිපින, සැසි සබැඳි, SDP සහ අක්තපත්‍ර ඉවත් කර ඇත.",
 	"cowatch.diag.summary": "සම්බන්ධතා දෝෂ විනිශ්චය",
 	"cowatch.telemetry.open": "මිනුම්",
-	"cowatch.telemetry.note": "මෙම බ්‍රවුසරය විසින් මනින ලදී: එක් එක් පුද්ගලයා සමඟ එයටම ඇති සම්බන්ධතා සහ පුද්ගලයන් බෙදාගත් NAT වර්ග.",
 	"cowatch.telemetry.neighbour": "අසල්වැසි පීර්",
 	"cowatch.telemetry.parent": "මූලාශ්‍ර පීර්",
 	"cowatch.telemetry.child": "ලබන පීර්",

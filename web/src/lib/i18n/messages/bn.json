@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "একটি TURN রিলে আনা হয়েছে; সরাসরি সংযোগকে অগ্রাধিকার দেওয়া হয়। বিবরণে ঠিকানা, সেশন লিঙ্ক, SDP এবং ক্রেডেনশিয়াল বাদ দেওয়া হয়েছে।",
 	"cowatch.diag.summary": "সংযোগ ডায়াগনস্টিক",
 	"cowatch.telemetry.open": "টেলিমেট্রি",
-	"cowatch.telemetry.note": "এই ব্রাউজার যা মেপেছে: প্রত্যেকের সাথে এর নিজস্ব সংযোগ, এবং লোকেরা যেসব NAT ধরন শেয়ার করেছেন।",
 	"cowatch.telemetry.neighbour": "প্রতিবেশী",
 	"cowatch.telemetry.parent": "প্যারেন্ট",
 	"cowatch.telemetry.child": "চাইল্ড",

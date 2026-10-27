@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Seseorang telah membawa geganti TURN; sambungan terus diutamakan. Butiran tidak termasuk alamat, pautan sesi, SDP dan kelayakan.",
 	"cowatch.diag.summary": "Diagnostik sambungan",
 	"cowatch.telemetry.open": "telemetri",
-	"cowatch.telemetry.note": "Diukur oleh pelayar ini: sambungannya sendiri kepada setiap orang, dan jenis NAT yang telah mereka kongsi.",
 	"cowatch.telemetry.neighbour": "jiran",
 	"cowatch.telemetry.parent": "induk",
 	"cowatch.telemetry.child": "anak",

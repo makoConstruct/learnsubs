@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "TURN errele bat eskaini da; konexio zuzenak hobesten dira. Xehetasunetan ez dira sartzen helbideak, saio-estekak, SDP eta kredentzialak.",
 	"cowatch.diag.summary": "Konexioaren diagnostikoak",
 	"cowatch.telemetry.open": "telemetria",
-	"cowatch.telemetry.note": "Nabigatzaile honek neurtua: pertsona bakoitzarekin dituen konexio propioak, eta jendeak partekatu dituen NAT motak.",
 	"cowatch.telemetry.neighbour": "auzokoa",
 	"cowatch.telemetry.parent": "gurasoa",
 	"cowatch.telemetry.child": "umea",

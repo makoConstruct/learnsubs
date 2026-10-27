@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Joku on jakanut TURN-välityspalvelimen; suorat yhteydet ovat ensisijaisia. Tiedot eivät sisällä osoitteita, istuntolinkkejä, SDP:tä tai tunnistetietoja.",
 	"cowatch.diag.summary": "Yhteysdiagnostiikka",
 	"cowatch.telemetry.open": "telemetria",
-	"cowatch.telemetry.note": "Tämän selaimen mittaamat: sen omat yhteydet kuhunkin henkilöön sekä NAT-tyypit, jotka ihmiset ovat jakaneet.",
 	"cowatch.telemetry.neighbour": "naapuri",
 	"cowatch.telemetry.parent": "vanhempisolmu",
 	"cowatch.telemetry.child": "lapsisolmu",

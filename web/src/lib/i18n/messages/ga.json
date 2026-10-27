@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Cuireadh athsheachadán TURN ar fáil; is fearr naisc dhíreacha. Ní chuirtear seoltaí, naisc seisiúin, SDP ná dintiúir sna sonraí.",
 	"cowatch.diag.summary": "Diagnóisic an naisc",
 	"cowatch.telemetry.open": "teiliméadracht",
-	"cowatch.telemetry.note": "Arna dtomhas ag an mbrabhsálaí seo: a naisc féin le gach duine, agus na cineálacha NAT atá roinnte ag daoine.",
 	"cowatch.telemetry.neighbour": "comharsa",
 	"cowatch.telemetry.parent": "tuismitheoir",
 	"cowatch.telemetry.child": "leanbh",

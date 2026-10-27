@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Seseorang telah membawa relay TURN; koneksi langsung lebih diutamakan. Detail tidak menyertakan alamat, tautan sesi, SDP, dan kredensial.",
 	"cowatch.diag.summary": "Diagnostik koneksi",
 	"cowatch.telemetry.open": "telemetri",
-	"cowatch.telemetry.note": "Diukur oleh browser ini: koneksinya sendiri ke setiap orang, dan jenis NAT yang telah dibagikan orang-orang.",
 	"cowatch.telemetry.neighbour": "tetangga",
 	"cowatch.telemetry.parent": "induk",
 	"cowatch.telemetry.child": "anak",

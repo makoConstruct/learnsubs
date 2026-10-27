@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Kažkas pasidalijo TURN tarpiniu serveriu; pirmenybė teikiama tiesioginiams ryšiams. Į informaciją neįtraukiami adresai, sesijų nuorodos, SDP ir prisijungimo duomenys.",
 	"cowatch.diag.summary": "Ryšio diagnostika",
 	"cowatch.telemetry.open": "Telemetrija",
-	"cowatch.telemetry.note": "Matavo ši naršyklė: savo ryšius su kiekvienu žmogumi ir NAT tipus, kuriais žmonės pasidalijo.",
 	"cowatch.telemetry.neighbour": "kaimynas",
 	"cowatch.telemetry.parent": "šaltinis",
 	"cowatch.telemetry.child": "gavėjas",

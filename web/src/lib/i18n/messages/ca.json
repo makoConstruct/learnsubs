@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "S'ha aportat un relleu TURN; es prefereixen les connexions directes. Els detalls ometen adreces, enllaços de sessió, SDP i credencials.",
 	"cowatch.diag.summary": "Diagnòstic de connexió",
 	"cowatch.telemetry.open": "telemetria",
-	"cowatch.telemetry.note": "Mesurat per aquest navegador: les seves pròpies connexions amb cada persona i els tipus de NAT que la gent ha compartit.",
 	"cowatch.telemetry.neighbour": "veí",
 	"cowatch.telemetry.parent": "pare",
 	"cowatch.telemetry.child": "fill",

@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "TURN ರಿಲೇ ತರಲಾಗಿದೆ; ನೇರ ಸಂಪರ್ಕಗಳಿಗೆ ಆದ್ಯತೆ ನೀಡಲಾಗುತ್ತದೆ. ವಿವರಗಳಲ್ಲಿ ವಿಳಾಸಗಳು, ಸೆಷನ್ ಲಿಂಕ್‌ಗಳು, SDP ಮತ್ತು ರುಜುವಾತುಗಳು ಇರುವುದಿಲ್ಲ.",
 	"cowatch.diag.summary": "ಸಂಪರ್ಕ ಡಯಾಗ್ನೋಸ್ಟಿಕ್ಸ್",
 	"cowatch.telemetry.open": "ಟೆಲಿಮೆಟ್ರಿ",
-	"cowatch.telemetry.note": "ಈ ಬ್ರೌಸರ್ ಅಳೆದದ್ದು: ಪ್ರತಿಯೊಬ್ಬರೊಂದಿಗಿನ ಅದರ ಸ್ವಂತ ಸಂಪರ್ಕಗಳು, ಮತ್ತು ಜನರು ಹಂಚಿಕೊಂಡಿರುವ NAT ಪ್ರಕಾರಗಳು.",
 	"cowatch.telemetry.neighbour": "ನೆರೆಯ ಪೀರ್",
 	"cowatch.telemetry.parent": "ಮೂಲ ಪೀರ್",
 	"cowatch.telemetry.child": "ಸ್ವೀಕರಿಸುವ ಪೀರ್",

@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "TURN リレーが持ち込まれています。直接接続が優先されます。詳細にはアドレス、セッションリンク、SDP、認証情報は含まれません。",
 	"cowatch.diag.summary": "接続診断",
 	"cowatch.telemetry.open": "テレメトリ",
-	"cowatch.telemetry.note": "このブラウザ自身が測定した値です。各人との接続と、各人が共有した NAT タイプを示します。",
 	"cowatch.telemetry.neighbour": "隣接ピア",
 	"cowatch.telemetry.parent": "親ピア",
 	"cowatch.telemetry.child": "子ピア",

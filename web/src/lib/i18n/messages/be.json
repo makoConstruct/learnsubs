@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Рэтранслятар TURN прадастаўлены; перавага аддаецца прамым злучэнням. Звесткі не ўключаюць адрасы, спасылкі на сеансы, SDP і ўліковыя даныя.",
 	"cowatch.diag.summary": "Дыягностыка злучэння",
 	"cowatch.telemetry.open": "Тэлеметрыя",
-	"cowatch.telemetry.note": "Вымерана гэтым браўзерам: яго ўласныя злучэнні з кожным удзельнікам і тыпы NAT, якія паведамілі ўдзельнікі.",
 	"cowatch.telemetry.neighbour": "сусед",
 	"cowatch.telemetry.parent": "крыніца",
 	"cowatch.telemetry.child": "атрымальнік",

@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "یک رله TURN به اشتراک گذاشته شده است؛ اتصالات مستقیم ترجیح داده می‌شوند. جزئیات آدرس‌ها، لینک جلسه، SDP و اعتبارنامه را حذف می‌کند.",
 	"cowatch.diag.summary": "عیب‌یابی اتصال",
 	"cowatch.telemetry.open": "تله‌متری",
-	"cowatch.telemetry.note": "اندازه‌گیری‌شده با همین مرورگر: اتصال‌های خودِ آن به هر نفر، و انواع NAT که افراد به اشتراک گذاشته‌اند.",
 	"cowatch.telemetry.neighbour": "همسایه",
 	"cowatch.telemetry.parent": "والد",
 	"cowatch.telemetry.child": "فرزند",

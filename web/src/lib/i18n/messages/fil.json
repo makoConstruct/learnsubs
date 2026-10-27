@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "May nagdala ng TURN relay; mas gusto ang direktang koneksyon. Hindi kasama sa mga detalye ang mga address, session link, SDP at credentials.",
 	"cowatch.diag.summary": "Diagnostics ng koneksyon",
 	"cowatch.telemetry.open": "telemetry",
-	"cowatch.telemetry.note": "Sinukat ng browser na ito: ang sarili nitong mga koneksyon sa bawat tao, at ang mga uri ng NAT na ibinahagi ng mga tao.",
 	"cowatch.telemetry.neighbour": "neighbor",
 	"cowatch.telemetry.parent": "parent",
 	"cowatch.telemetry.child": "child",

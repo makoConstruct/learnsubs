@@ -45,7 +45,6 @@
 	"cowatch.diag.relay": "A TURN relay was brought; direct connections are preferred. Details omit addresses, session links, SDP and credentials.",
 	"cowatch.diag.summary": "Connection diagnostics",
 	"cowatch.telemetry.open": "telemetry",
-	"cowatch.telemetry.note": "Measured by this browser: its own connections to each person, and the NAT types people have shared.",
 	"cowatch.telemetry.neighbour": "neighbour",
 	"cowatch.telemetry.parent": "parent",
 	"cowatch.telemetry.child": "child",

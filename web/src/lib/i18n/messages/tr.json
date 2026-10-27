@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Biri bir TURN rölesi paylaştı; doğrudan bağlantılar tercih edilir. Ayrıntılar adresleri, oturum bağlantılarını, SDP'yi ve kimlik bilgilerini içermez.",
 	"cowatch.diag.summary": "Bağlantı tanılaması",
 	"cowatch.telemetry.open": "telemetri",
-	"cowatch.telemetry.note": "Bu tarayıcının ölçtükleri: her kişiyle kendi bağlantıları ve kişilerin paylaştığı NAT türleri.",
 	"cowatch.telemetry.neighbour": "komşu",
 	"cowatch.telemetry.parent": "üst düğüm",
 	"cowatch.telemetry.child": "alt düğüm",

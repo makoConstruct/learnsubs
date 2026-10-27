@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Et TURN-relé er tatt med; direkte tilkoblinger foretrekkes. Detaljene inneholder ikke adresser, øktlenker, SDP eller påloggingsinformasjon.",
 	"cowatch.diag.summary": "Tilkoblingsdiagnostikk",
 	"cowatch.telemetry.open": "telemetri",
-	"cowatch.telemetry.note": "Målt av denne nettleseren: dens egne tilkoblinger til hver person, og NAT-typene folk har delt.",
 	"cowatch.telemetry.neighbour": "nabo",
 	"cowatch.telemetry.parent": "overordnet",
 	"cowatch.telemetry.child": "underordnet",

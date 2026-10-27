@@ -60,7 +60,6 @@
 	"cowatch.diag.relay": "Der er medbragt et TURN-relay; direkte forbindelser foretrækkes. Detaljerne indeholder ikke adresser, sessionslinks, SDP eller loginoplysninger.",
 	"cowatch.diag.summary": "Forbindelsesdiagnostik",
 	"cowatch.telemetry.open": "telemetri",
-	"cowatch.telemetry.note": "Målt af denne browser: dens egne forbindelser til hver person og de NAT-typer, folk har delt.",
 	"cowatch.telemetry.neighbour": "nabo",
 	"cowatch.telemetry.parent": "overordnet",
 	"cowatch.telemetry.child": "underordnet",
