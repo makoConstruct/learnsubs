@@ -9,7 +9,9 @@
       "Bash(npx convex run --prod economy:calibrationRows:*)",
       "Bash(npx convex run --prod library:unresolved:*)",
       "Bash(npx convex run --prod library:entryIdentity:*)",
-      "Bash(npx convex run --prod settings:get:*)"
+      "Bash(npx convex run --prod settings:get:*)",
+      "Bash(web/scripts/convex-local:*)",
+      "Bash(pkill -f convex-local-backend)"
     ]
   },
   "hooks": {
