@@ -3,13 +3,14 @@
 // before.json and after.json (scripts/fixture/sample.py: CPU, softirq, cgroup pressure, socket counters) and the pages'
 // lag from the bench's bench.json. Pure: `fixture.ts judge` reads the files and writes the verdict.
 import { invalid, wireBytes, type Quantiles } from './cowatch-bench-lib';
-import { cpus, qdiscMismatches, qdiscs, type Topology } from './fixture-net';
+import { cpus, PROBE, qdiscMismatches, qdiscs, type Topology } from './fixture-net';
 
 /** A run past any of these is INVALID. probeOverMs: a path's one-way p99 over what was set (the probe's own timestamping
- * adds 0.8 ms at p99, §7); softirq on any of the run's cores in any second (%); ksoftirqd on the run's cores in any second
+ * adds 0.8 ms at p99, §7); probeMinShare: of the packets the probe sends, fewer arrived (its p99 would be its max);
+ * softirq on any of the run's cores in any second (%); ksoftirqd on the run's cores in any second
  * (cores). psiSomeShare, rcvbufShare: lines (%) for a peer's cpu pressure and socket overflows; null: reported, not judged
  * (set from the starving-association batch, plan Task 6). */
-export const KERNEL_LIMITS = { probeOverMs: 2, softirqCorePct: 50, ksoftirqdCores: 0.05,
+export const KERNEL_LIMITS = { probeOverMs: 2, probeMinShare: 0.9, softirqCorePct: 50, ksoftirqdCores: 0.05,
 	psiSomeShare: null as number | null, rcvbufShare: null as number | null };
 export type KernelLimits = typeof KERNEL_LIMITS;
 
@@ -43,8 +44,8 @@ export function probeResult(t: Topology, files: Record<number, unknown>): ProbeR
 	}));
 }
 
-/** The verdict on a kernel run, the report's lines, and per peer its cpu pressure (Δ cpu.pressure some ÷ the samples' wall
- * time), socket overflows (Δ RcvbufErrors ÷ Δ InDatagrams) as shares of 1, and its busiest thread at its busiest second.
+/** The verdict on a kernel run, the report's lines, and per peer its cpu pressure (Δ cpu.pressure some ÷ the wall time
+ * of its own samples), socket overflows (Δ RcvbufErrors ÷ Δ InDatagrams) as shares of 1, and its busiest thread at its busiest second.
  * Missing data (a probe, a cgroup, a socket count) is a reason naming the peer, never a throw. */
 export function kernelValidity(i: { topology: Topology; pages: Record<string, Quantiles>; probe: ProbeResult; qdiscShown: Record<string, unknown>;
 	host: HostRow[]; before: Snapshot; after: Snapshot; limits?: KernelLimits }): { valid: boolean; reasons: string[]; report: string[]; perPeer: Record<string, PeerUse> } {
@@ -52,11 +53,12 @@ export function kernelValidity(i: { topology: Topology; pages: Record<string, Qu
 	const host = (Array.isArray(i.host) ? i.host : []).filter((r) => isObj(r) && finite(r.t));
 
 	// The paths: each one-way p99 within probeOverMs of what was set.
-	const seen: string[] = [];
+	const seen: string[] = [], sent = Math.round(PROBE.seconds * PROBE.mbit * 1e6 / 8 / PROBE.size); // as probe.mjs sends them
 	for (const { from, to, owdMs } of t.paths) {
 		const got = (Array.isArray(i.probe?.[to]) ? i.probe[to] : []).find((r) => r?.from === from && r.n > 0);
 		if (!got) { reasons.push(`no probe from ${from} to ${to}`); seen.push(`${from}→${to} none`); continue; }
 		seen.push(`${from}→${to} ${fix(got.p99Ms, 1)} (${owdMs}, ${got.n})`);
+		if (got.n < L.probeMinShare * sent) { reasons.push(`${from}→${to} probe short: ${got.n} of ${sent} packets`); continue; }
 		if (got.p99Ms > owdMs + L.probeOverMs) reasons.push(`${from}→${to} one-way p99 ${fix(got.p99Ms, 1)} ms > ${fix(owdMs, 1)} + ${L.probeOverMs} ms`);
 	}
 	report.push(`  probe one-way p99 ms (set, packets): ${seen.join('  ')}`);
@@ -78,16 +80,16 @@ export function kernelValidity(i: { topology: Topology; pages: Record<string, Qu
 		`ksoftirqd max ${fix(ksMax, 2)} cores, mean ${fix(ks.reduce((a, b) => a + b, 0) / (ks.length || 1), 3)}`);
 
 	// Per container: throttling, pressure, the busiest thread; per peer, socket overflows.
-	const wallUs = host.length > 1 ? (host[host.length - 1].t - host[0].t) * 1e6 : 0;
-	const cg = (c: string) => host.map((r) => (isObj(r.containers) && isObj(r.containers[c]) ? r.containers[c] : null))
-		.filter((x): x is HostRow['containers'][string] => x !== null);
+	const cg = (c: string) => host.map((r) => (isObj(r.containers) && isObj(r.containers[c]) ? { ...r.containers[c], t: r.t } : null))
+		.filter((x): x is HostRow['containers'][string] & { t: number } => x !== null);
 	const busiest = (c: string): [string, number] => host.reduce<[string, number]>((best, r) => {
 		const b = isObj(r.busiest) ? r.busiest[c] : undefined;
 		return Array.isArray(b) && typeof b[0] === 'string' && finite(b[1]) && b[1] > best[1] ? [b[0], b[1]] : best;
 	}, ['', 0]);
+	/** Δ PSI some over the container's own samples' span (it may be missing from the first or last rows). */
 	const pressure = (c: string) => {
-		const s = cg(c).filter((x) => finite(x.psiSomeUs));
-		return s.length > 1 && wallUs > 0 ? (s[s.length - 1].psiSomeUs - s[0].psiSomeUs) / wallUs : 0;
+		const s = cg(c).filter((x) => finite(x.psiSomeUs)), spanUs = s.length > 1 ? (s[s.length - 1].t - s[0].t) * 1e6 : 0;
+		return spanUs > 0 ? (s[s.length - 1].psiSomeUs - s[0].psiSomeUs) / spanUs : 0;
 	};
 	const pct = (x: number, d: number) => `${fix(x * 100, d)} %`, line = (v: number | null) => (v === null ? 'no line yet' : `line ${v} %`);
 	const perPeer: Record<string, PeerUse> = {}, peerLines: string[] = [];

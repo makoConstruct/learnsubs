@@ -76,6 +76,15 @@ describe('kernel validity: each reason, alone', () => {
 		expect(v.reasons).toEqual(['no probe from a to src']);
 		expect(v.valid).toBe(false);
 	});
+	it('a short probe (under 90 % of the packets it sends): named as short, not judged on its p99', () => {
+		const i = healthy();
+		i.probe.src[0] = { from: 'a', p99Ms: 25, n: 12 };
+		expect(reasons(i)).toEqual(['a→src probe short: 12 of 100 packets']);
+		i.probe.src[0] = { from: 'a', p99Ms: 20.6, n: 90 };
+		expect(reasons(i)).toEqual([]);
+		i.probe.src[0].n = 89;
+		expect(reasons(i)).toEqual(['a→src probe short: 89 of 100 packets']);
+	});
 	it('a receiver with no probe file at all, or no packets: every path into it', () => {
 		const i = healthy();
 		delete (i.probe as Partial<ProbeResult>).a;
@@ -140,6 +149,14 @@ describe('kernel validity: cpu pressure and socket overflows', () => {
 		const limits = { ...KERNEL_LIMITS, psiSomeShare: 10, rcvbufShare: 0.01 };
 		expect(kernelValidity({ ...pressed(), limits }).reasons).toEqual(['a cpu pressure 30.0 % > 10 %', 'a socket overflows 0.020 % > 0.01 %']);
 		expect(kernelValidity({ ...healthy(), limits }).reasons).toEqual([]);
+	});
+	it('a container missing from the first or last rows: its pressure over its own samples\' span', () => {
+		const i = healthy();
+		// a stalled 5 ms per second, but sampled only from the 11th second: 100 ms in its own 20 s, 0.5 %.
+		for (const r of i.host.slice(0, 10)) delete (r.containers as Partial<HostRow['containers']>)['lbfx0-p1'];
+		expect(kernelValidity(i).perPeer.a.psiShare).toBeCloseTo(0.005, 6);
+		for (const r of i.host.slice(25)) delete (r.containers as Partial<HostRow['containers']>)['lbfx0-p1'];
+		expect(kernelValidity(i).perPeer.a.psiShare).toBeCloseTo(0.005, 6);
 	});
 	it('no datagrams in: no overflow share (0), not a division by zero', () => {
 		const i = healthy();

@@ -32,7 +32,7 @@ teardown() {
 }
 
 clean
-rm -f "$D"/done "$D"/before.json "$D"/after.json "$D"/host.jsonl "$D"/probe-*.json "$D"/qdisc-*.json "$D"/selftest*.json "$D"/*.log "$D"/ifaces.txt
+rm -f "$D"/bench.json "$D"/done "$D"/before.json "$D"/after.json "$D"/host.jsonl "$D"/probe-*.json "$D"/qdisc-*.json "$D"/selftest*.json "$D"/*.log "$D"/ifaces.txt
 trap teardown EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM

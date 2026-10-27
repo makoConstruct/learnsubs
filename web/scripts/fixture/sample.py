@@ -82,8 +82,11 @@ def threads(d):  # tid -> (comm, ticks) of every thread in the cgroup
                 pass
     return r
 
-def run(*cmd):
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
+def run(*cmd):  # its output; '' if it takes over 10 s (that peer's or modem's entry is then missing, the rest stand)
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
+    except subprocess.TimeoutExpired:
+        return ''
 
 def snapshot():
     udp, tc = {}, {}
