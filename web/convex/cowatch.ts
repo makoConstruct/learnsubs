@@ -1,6 +1,5 @@
-import { action, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import { internal } from './_generated/api';
-import { iceServersFor, type IceServer } from './cowatchIce';
 import { ConvexError, v } from 'convex/values';
 import { userError } from './errors';
 import type { Doc, Id } from './_generated/dataModel';
@@ -13,27 +12,6 @@ import { depths, wouldCycle } from '../src/lib/cowatch/tree/tree';
 
 const secret = v.string();
 const auth = { peer: v.id('cowatchPeers'), secret };
-
-/** Only someone in a session with a film on and someone else to send it to or get it from may use the relay. */
-export const relayAccess = internalQuery({
-	args: auth,
-	handler: async (ctx, { peer, secret }) => {
-		const { p, room } = await me(ctx, peer, secret);
-		if (!p.online) throw userError('cowatch.notInSession');
-		if (!room.film || !(await onlineIn(ctx, room._id)).some((q) => q._id !== peer))
-			throw userError('cowatch.nobody');
-		return null;
-	}
-});
-
-/** Optional relay access for session members, refreshed before new connections; never expose the signing secret. */
-export const iceServers = action({
-	args: auth,
-	handler: async (ctx, a): Promise<IceServer[]> => {
-		await ctx.runQuery(internal.cowatch.relayAccess, a);
-		return iceServersFor(process.env.TURN_URLS, process.env.TURN_SECRET, a.peer);
-	}
-});
 
 function cleanName(name: string) {
 	return name.trim().replace(/\s+/g, ' ').slice(0, 40) || 'Someone';

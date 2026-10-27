@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHANNEL, Link } from './transport';
 import { ConnectionError, failure, FRAME, HEADER, parseSignal, type Diagnostic, type SignalBody } from './webrtc';
-import { iceServersFor } from '../../../convex/cowatchIce';
-import { createHmac } from 'node:crypto';
 
 function peers(maxMessageSize = 65536, channel = true) {
 	const pc = { connectionState: 'new', iceConnectionState: 'new', iceGatheringState: 'new', signalingState: 'stable',
@@ -191,20 +189,5 @@ describe('WebRTC transport', () => {
 		pending.close();
 		await stopped;
 		expect(vi.getTimerCount()).toBe(0);
-	});
-});
-
-describe('optional TURN credentials', () => {
-	it('keeps STUN-only deployments working and signs expiring relay credentials', async () => {
-		expect(await iceServersFor(undefined, undefined, 'peer')).toHaveLength(2);
-		const servers = await iceServersFor('turn:relay.example:3478,turns:relay.example:443?transport=tcp', 'test-only-signing-value', 'peer', 1000);
-		const relay = servers[2];
-		expect(relay.username).toBe('3601:peer');
-		expect(relay.credential).toBe(createHmac('sha1', 'test-only-signing-value').update('3601:peer').digest('base64'));
-		expect(JSON.stringify(servers)).not.toContain('test-only-signing-value');
-	});
-	it('rejects partial config and credential-bearing URLs without echoing them', async () => {
-		await expect(iceServersFor('turn:relay.example', undefined, 'peer')).rejects.toThrow('both');
-		await expect(iceServersFor('turn:user:password@relay.example', 'test', 'peer')).rejects.toThrow('without credentials');
 	});
 });

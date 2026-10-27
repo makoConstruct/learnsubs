@@ -20,7 +20,6 @@ const create = handler(mutations.create);
 const join = handler(mutations.join);
 const say = handler(mutations.say);
 const roomQuery = (mutations.room as unknown as { _handler: (ctx: MutationCtx, a: { token: string }) => Promise<{ mode: string } | null> })._handler;
-const relayAccess = (mutations.relayAccess as unknown as { _handler: (ctx: MutationCtx, a: typeof auth) => Promise<null> })._handler;
 
 const FILM = 'current-film-1234567890';
 const ROOM = 'room' as Id<'cowatchRooms'>;
@@ -302,15 +301,6 @@ describe('cowatch sessions and their members', () => {
 		const { ctx } = database([peer('me')]);
 		await say(ctx, { ...auth, text: 'one' });
 		await expect(say(ctx, { ...auth, text: 'two' })).rejects.toThrow(/cowatch\.tooQuick/);
-	});
-
-	it('gives relay credentials only to someone with a film on and someone to connect to', async () => {
-		const alone = database([peer('me')]);
-		await expect(relayAccess(alone.ctx, auth)).rejects.toThrow(/cowatch\.nobody/);
-		const pair = database([peer('me'), peer('other')]);
-		await expect(relayAccess(pair.ctx, auth)).resolves.toBeNull();
-		pair.room.film = undefined;
-		await expect(relayAccess(pair.ctx, auth)).rejects.toThrow(/cowatch\.nobody/);
 	});
 
 	it('lets people join until the session is full', async () => {
