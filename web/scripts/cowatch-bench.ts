@@ -9,6 +9,8 @@
 //   --remote <ssh host>     the other machine: runs its own Google Chrome headless, driven over CDP through SSH;
 //                           its pages load this machine's dev server through a reverse tunnel
 //   --remote-chrome <path>  Chrome on the remote (default: the macOS install)
+//   --backend proxy|kernel  proxy (default): the UDP proxy here shapes links. kernel: each peer is a Chromium in its own
+//   --topology <file>       network namespace, shaped by the kernel, driven over CDP: run by scripts/fixture/run.sh
 //   --mb 256                film size in MiB
 //   --seconds 90            give up after this long
 //   --bitrate 8             Mbit/s a simulated player plays at on each viewer (0: no player, fetch only); also the
@@ -103,7 +105,9 @@
 // packet's delivery time minus the time its delay line scheduled it for: p50/p99/max), each page's event-loop lag (the
 // drift of a 50 ms interval: p99/max), the bench's own event-loop delay, and both machines' core count and load average,
 // sampled every 5 s (the remote through one SSH process). The run is INVALID, in a loud line, if the proxy's lateness
-// p99 > 5 ms, any page's lag p99 > 50 ms, or a machine's 1-minute load > 0.8 × its cores at any sample.
+// p99 > 5 ms, any page's lag p99 > 50 ms, or a machine's 1-minute load > 0.8 × its cores at any sample. With
+// --backend kernel there is no proxy and no load average (runs share the machine): the bench judges the pages' lag
+// alone, and the fixture's judge adds the rest.
 //
 // Priority: everything the bench starts runs at `nice -n 10`, so other work on either machine doesn't stall it and it
 // doesn't stall that work: the bench re-executes itself under `nice -n 10` unless it already runs at niceness 10 or more,
@@ -118,13 +122,14 @@
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import dgram from 'node:dgram';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { cpus, getPriority, hostname, loadavg, networkInterfaces } from 'node:os';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { registerHooks } from 'node:module';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
+import type { Topology } from './fixture-net';
 import { bounds, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, RAW_WINDOW, SAFE_P99_MS, starving, treeCpu, treeParent, vbrByte, vbrIndex, vbrMap, wireBytes, type MachineLoad, type Net, type Quantiles, type Spec, type TreeNode } from './cowatch-bench-lib';
 
 /** Niceness every process of the bench runs at (design note §5). */
@@ -175,11 +180,15 @@ const { values: opt } = parseArgs({ options: {
 	tree: { type: 'boolean', default: false },
 	port: { type: 'string', default: '5287' },
 	cdp: { type: 'string', default: '9387' },
+	backend: { type: 'string', default: 'proxy' },
+	topology: { type: 'string' },
 	calibrate: { type: 'boolean', default: false },
 	pairs: { type: 'string', default: '4' },
 	rates: { type: 'string', default: '5,10,20,40' },
 	step: { type: 'string', default: '15' }
 } });
+for (const k of ['mb', 'meta', 'seconds', 'bitrate', 'ahead', 'join', 'lead', 'pcs', 'port', 'cdp', 'pairs', 'step'] as const)
+	if (!Number.isFinite(Number(opt[k])) || opt[k] === '') throw new Error(`bad --${k} ${opt[k]}: a number`);
 const rates = opt.rates!.split(',').map(Number);
 if (opt.calibrate) {
 	if (rates.some((r) => !(r > 0))) throw new Error('bad --rates');
@@ -191,9 +200,24 @@ if (opt.calibrate) {
 	opt.seconds = String(rates.length * (Number(opt.step) + 4) + 10);
 }
 
-const impaired = !!opt.net || /\[/.test(opt.peers!);
 const specs = parsePeers(opt.peers!, opt.net);
 if (specs.some((s) => s.machine === 'remote') && !opt.remote) throw new Error('remote peers need --remote <ssh host>');
+/** --backend kernel: each peer's Chromium (its CDP address in the topology, by name), shaped by the kernel, not here. */
+const kernel = opt.backend === 'kernel';
+if (!kernel && opt.backend !== 'proxy') throw new Error(`--backend ${opt.backend}: proxy or kernel`);
+if (!kernel && opt.topology) throw new Error('--topology is for --backend kernel');
+const topology = kernel ? (() => {
+	if (!opt.topology) throw new Error('--backend kernel needs --topology <file> (scripts/fixture/run.sh)');
+	if (opt.remote || opt.calibrate) throw new Error('--backend kernel takes no --remote or --calibrate');
+	const off = specs.filter((s) => s.machine !== 'local').map((s) => s.name);
+	if (off.length) throw new Error(`--backend kernel runs every peer here: ${off.join(', ')} not local`);
+	if (opt.port !== '5287' || opt.base) throw new Error('--backend kernel serves on port 5287 (each peer\'s forwarder maps it): no --port or --base');
+	const t = JSON.parse(readFileSync(opt.topology, 'utf8')) as Topology;
+	const names = (xs: { name: string }[]) => xs.map((x) => x.name).join(' ');
+	if (names(t.peers) !== names(specs)) throw new Error(`--topology has peers ${names(t.peers)}, --peers ${names(specs)}: plan them together`);
+	return t;
+})() : null;
+const impaired = !kernel && (!!opt.net || /\[/.test(opt.peers!));
 const sourceName = specs[0].name;
 const viewers = specs.filter((s) => !s.source);
 const spec = (name: string) => specs.find((s) => s.name === name)!;
@@ -412,9 +436,11 @@ function watchLoad() {
 
 // ---- Browsers ----
 
-async function start(): Promise<Record<'local' | 'remote', Browser | null>> {
+/** The browsers: on this machine, the remote, and (kernel) each peer's own, by name. */
+async function start(): Promise<Record<'local' | 'remote', Browser | null> & { own: Map<string, Browser> }> {
 	if (!opt.base) {
-		const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'dev', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'],
+		// Kernel: the peers' forwarders reach the dev server over the control network.
+		const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'dev', '--host', kernel ? '0.0.0.0' : '127.0.0.1', '--port', String(PORT), '--strictPort'],
 			{ stdio: ['ignore', 'ignore', 'inherit'] });
 		children.push(vite);
 		vite.on('exit', (code) => { if (!stopping) { console.error(`dev server exited (${code}): is port ${PORT} taken? Try --port`); process.exit(1); } });
@@ -423,7 +449,13 @@ async function start(): Promise<Record<'local' | 'remote', Browser | null>> {
 	const args = ['--disable-features=WebRtcHideLocalIpsWithMdns'];
 	// As Playwright launches it: pages in the background keep their timers (a swarm's ticks) at full rate.
 	const UNTHROTTLED = '--disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding';
-	const local = specs.some((s) => s.machine === 'local') ? await chromium.launch({ args }) : null;
+	const own = new Map<string, Browser>();
+	for (const p of topology?.peers ?? []) {
+		const b = await until(`${p.name}'s Chromium at ${p.cdp} (${p.container})`, 30_000, () => chromium.connectOverCDP(`http://${p.cdp}`));
+		own.set(p.name, b);
+		cleanup.push(() => b.close());
+	}
+	const local = !kernel && specs.some((s) => s.machine === 'local') ? await chromium.launch({ args }) : null;
 	if (local) cleanup.push(() => local.close());
 	let remote: Browser | null = null;
 	if (specs.some((s) => s.machine === 'remote')) {
@@ -437,7 +469,7 @@ async function start(): Promise<Record<'local' | 'remote', Browser | null>> {
 		cleanup.push(() => { ssh.stdin!.end(); return sleep(1500); });
 		remote = await until('remote chrome', 30_000, () => chromium.connectOverCDP(`http://127.0.0.1:${CDP}`));
 	}
-	return { local, remote };
+	return { local, remote, own };
 }
 
 /** `meta`: seconds from `t0` until it had every meta piece (-1 before). */
@@ -938,7 +970,8 @@ async function validity(): Promise<Validity> {
 function report(v: Validity): string[] {
 	const ms = (x: number) => x.toFixed(x < 10 ? 1 : 0);
 	const out = ['validity'];
-	out.push(v.proxy ? `  proxy delivery lateness p50 ${ms(v.proxy.p50)} p99 ${ms(v.proxy.p99)} max ${ms(v.proxy.max)} ms (${v.proxy.n} packets)` : '  proxy: none (browsers connect directly)');
+	out.push(v.proxy ? `  proxy delivery lateness p50 ${ms(v.proxy.p50)} p99 ${ms(v.proxy.p99)} max ${ms(v.proxy.max)} ms (${v.proxy.n} packets)`
+		: kernel ? '  proxy: none (kernel backend: the pages\' lag alone here, the fixture judges the rest)' : '  proxy: none (browsers connect directly)');
 	out.push(`  bench event loop delay p99 ${ms(v.benchLoop.p99)} max ${ms(v.benchLoop.max)} ms`);
 	out.push(`  page event-loop lag p99/max ms: ${Object.entries(v.pages).map(([n, q]) => `${n} ${ms(q.p99)}/${ms(q.max)}`).join('  ')}`);
 	for (const [k, m] of Object.entries(v.load)) {
@@ -994,14 +1027,14 @@ async function calibrate() {
 		`; scenarios should stay under ${(safe / 2).toFixed(0)} Mbit/s`);
 	const valid = await validity();
 	console.log(report(valid).join('\n'));
-	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, calibrate: { pairs: pairs.length, rtt: specs[0].net.rtt, step, steps, safe }, validity: valid }, null, 1));
+	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, backend: opt.backend, calibrate: { pairs: pairs.length, rtt: specs[0].net.rtt, step, steps, safe }, validity: valid }, null, 1));
 }
 
 async function main() {
 	console.log(['conditions', ...conditions()].join('\n'));
-	watchLoad();
+	if (!kernel) watchLoad();
 	const browsers = await start();
-	for (const s of specs) await peer(s, browsers[s.machine]!);
+	for (const s of specs) await peer(s, browsers.own.get(s.name) ?? browsers[s.machine]!);
 	if (opt.calibrate) return calibrate();
 	if (!opt.raw) for (const s of specs) await tell(s.name);
 	// Each page's timers as it has them: three setTimeout(10) in a row, and whether it says it is hidden (--hidden).
@@ -1230,7 +1263,7 @@ async function main() {
 	console.log(report(valid).join('\n'));
 	const lanes = opt['lane-stats'] ? Object.fromEntries(await Promise.all(specs.filter((s) => !gone.has(s.name)).map(async (s) =>
 		[s.name, { t0: pageT0[s.name], links: await pages.get(s.name)!.evaluate(() => (window as unknown as Bench).laneStats ?? {}).catch(() => ({})) }] as const))) : undefined;
-	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, mode: treeMode ? 'tree' : 'mesh', specs, tree: treeMode ? Object.fromEntries(tree) : undefined, summary, start: startInfo, queue, validity: valid, samples, proxy: stats, between: Object.fromEntries(between), checks, raw,
+	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, backend: opt.backend, mode: treeMode ? 'tree' : 'mesh', specs, tree: treeMode ? Object.fromEntries(tree) : undefined, summary, start: startInfo, queue, validity: valid, samples, proxy: stats, between: Object.fromEntries(between), checks, raw,
 		...(lanes && { lanes, benchT0: +((t0 - benchStart) / 1000).toFixed(3), sockets: Object.fromEntries(sockets) }) }, null, 1));
 }
 

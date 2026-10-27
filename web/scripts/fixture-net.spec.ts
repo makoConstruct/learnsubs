@@ -92,43 +92,53 @@ describe('RPS masks', () => {
 
 describe('two runs at once (Review Focus 2)', () => {
 	const peers = 'src@local[up=20] a@local b@local[nat=symmetric] c@local[nat=symmetric]';
-	const r0 = at(peers, { run: 0, cores: '2-5', ctlCore: '1' }), r1 = at(peers, { run: 1, cores: '6-9', ctlCore: '0' });
+	// Core 0 stays the guest's: run 0 on 2-5 with its controller on 1, run 1 on 6-8 with its controller on 9.
+	const r0 = at(peers, { run: 0, cores: '2-5', ctlCore: '1' }), r1 = at(peers, { run: 1, cores: '6-8', ctlCore: '9' });
 	const names = (s: string) => new Set(s.match(/lbfx[\w-]*/g));
 	const nets = (s: string) => new Set(s.match(/172\.31\.\d+\./g));
 	const masks = (s: string) => new Set([...s.matchAll(/echo (\w+) > /g)].map((m) => m[1]));
+	/** Every core a container of the run is pinned to, from its --cpuset-cpus. */
+	const cores = (s: string) => new Set([...s.matchAll(/--cpuset-cpus (\S+)/g)].flatMap((m) => m[1].split(',').flatMap((part) => {
+		const [a, b = a] = part.split('-').map(Number);
+		return Array.from({ length: b - a + 1 }, (_, i) => a + i);
+	})));
 	it('share no name', () => {
 		const a = names(r0.up + r0.down), b = names(r1.up + r1.down);
 		expect(a.size).toBeGreaterThan(10);
-		expect([...a].filter((x) => b.has(x) && x !== 'lbfx')).toEqual([]);
+		expect([...a].filter((x) => b.has(x))).toEqual([]);
 	});
 	it('share no control subnet', () => {
 		expect([...nets(r0.up)]).toEqual(['172.31.77.']);
 		expect([...nets(r1.up)]).toEqual(['172.31.78.']);
 	});
-	it('share no core or RPS mask', () => {
-		expect([...masks(r0.up)]).toEqual(['3c']);
-		expect([...masks(r1.up)]).toEqual(['3c0']);
-		expect(r0.up).toContain('--cpuset-cpus 2-5 ');
-		expect(r1.up).toContain('--cpuset-cpus 6-9 ');
-		expect(r1.up).not.toContain('--cpuset-cpus 2-5 ');
+	it('share no core (controller or peer), and neither uses the guest\'s core 0', () => {
+		expect([...cores(r0.up)].sort()).toEqual([1, 2, 3, 4, 5]);
+		expect([...cores(r1.up)].sort()).toEqual([6, 7, 8, 9]);
+		expect([...cores(r0.up)].filter((c) => cores(r1.up).has(c))).toEqual([]);
+	});
+	it('share no RPS core', () => {
+		const [m0, m1] = [[...masks(r0.up)], [...masks(r1.up)]];
+		expect(m0).toEqual(['3c']);
+		expect(m1).toEqual(['1c0']);
+		expect(BigInt(`0x${m0[0]}`) & BigInt(`0x${m1[0]}`)).toBe(0n);
 	});
 });
 
 describe('symmetric NAT (Review Focus 4)', () => {
-	const drops = (s: string) => s.split('\n').filter((l) => / drop$/.test(l));
+	// The guest has no nft: the router's policy routing blackholes each pair's traffic (forwarded packets are routed too).
+	const drops = (s: string) => lines(s).filter((l) => / rule /.test(l));
 	it('two symmetric peers are blocked both ways, nobody else', () => {
 		const up = at('src@local a@local[nat=symmetric] b@local[nat=symmetric] c@local').up;
 		expect(drops(up)).toEqual([
-			'ip netns exec lbfx0-r nft add rule inet lbfx forward ip saddr 10.77.1.0/24 ip daddr 10.77.2.0/24 drop',
-			'ip netns exec lbfx0-r nft add rule inet lbfx forward ip saddr 10.77.2.0/24 ip daddr 10.77.1.0/24 drop'
+			'ip -n lbfx0-r rule add from 10.77.1.0/24 to 10.77.2.0/24 blackhole',
+			'ip -n lbfx0-r rule add from 10.77.2.0/24 to 10.77.1.0/24 blackhole'
 		]);
-		expect(up).toContain('ip netns exec lbfx0-r nft add table inet lbfx');
-		expect(up).toContain(`ip netns exec lbfx0-r nft add chain inet lbfx forward '{ type filter hook forward priority 0; policy accept; }'`);
+		expect(up).not.toContain('nft');
 	});
-	it('one symmetric peer: no rules, no table', () => {
+	it('one symmetric peer: no rules', () => {
 		const up = at('src@local a@local[nat=symmetric] b@local c@local').up;
 		expect(drops(up)).toEqual([]);
-		expect(up).not.toContain('nft');
+		expect(up).not.toContain('blackhole');
 	});
 	it('three: every pair, both ways', () => {
 		expect(drops(at('src@local a@local[nat=symmetric] b@local[nat=symmetric] c@local[nat=symmetric]').up)).toHaveLength(6);
@@ -186,18 +196,45 @@ describe('the scripts', () => {
 	});
 });
 
-describe('the shaping read back (tc -j qdisc show)', () => {
+describe('the shaping read back (tc -raw -j qdisc show)', () => {
 	const t = at('src@local[up=50,rtt=40] a@local[rtt=40,loss=2]').topology;
-	// The shape iproute2's tc -j prints (q_netem.c, q_tbf.c): netem delay in seconds, loss in percent, tbf rate in bytes/s,
-	// burst and limit in bytes. Task 4 replaces it with real VM output.
-	const netem = (delay: number, loss = 0) => ({ kind: 'netem', handle: '1:', root: true,
-		options: { limit: 1000000, delay: { delay, jitter: 0, correlation: 0 }, ...(loss ? { 'loss-random': { loss, correlation: 0 } } : {}), ecn: false, gap: 0 } });
-	const tbf = (rate: number, burst: number, limit: number) => ({ kind: 'tbf', handle: '10:', parent: '1:1', options: { rate, burst, limit } });
+	// Real output of the VM's tc (iproute2 7.0.0), `tc -n … -raw -j qdisc show dev mr` after up.sh's two lines
+	// `netem delay 10ms loss 1% limit 1000000 seed 1002` and `tbf rate 50mbit burst 16000 limit 625000`: netem's delay
+	// in seconds and its loss as a fraction of 1 (0.01 is 1 %), tbf's rate in bytes/s, burst and limit in bytes (limit
+	// only with -raw; without it tc prints `lat` alone).
+	const real = '[{"kind":"netem","handle":"1:","root":true,"refcnt":11,"options":{"limit":1000000,"delay":{"delay":0.01,"jitter":0,"correlation":0},'
+		+ '"loss-random":{"loss":0.01,"correlation":0},"seed":1002,"ecn":false,"gap":0}},{"kind":"tbf","handle":"10:","parent":"1:1",'
+		+ '"options":{"rate":6250000,"burst":16000,"burst_raw":"9c40","lat":97440,"limit":625000}}]';
+	type Q = { kind: string; options: Record<string, unknown> & { delay: { delay: number } } };
+	const [netem0, tbf0] = JSON.parse(real) as Q[];
+	const netem = (delay: number, loss = 0): Q => {
+		const { 'loss-random': _, ...options } = netem0.options;
+		return { ...netem0, options: { ...options, delay: { ...netem0.options.delay, delay }, ...(loss ? { 'loss-random': { loss, correlation: 0 } } : {}) } };
+	};
+	const tbf = (rate: number, burst: number, limit: number): Q => ({ ...tbf0, options: { ...tbf0.options, rate, burst, limit } });
 	const shown = (): Record<string, unknown> => ({
 		'lbfx0-m0/mr': [netem(0.01), tbf(6250000, 16000, 625000)],
 		'lbfx0-m0/mp': [netem(0.01)],
-		'lbfx0-m1/mr': [netem(0.01, 1)],
-		'lbfx0-m1/mp': [netem(0.01, 1)]
+		'lbfx0-m1/mr': [netem(0.01, 0.01)],
+		'lbfx0-m1/mp': [netem(0.01, 0.01)]
+	});
+	it('the real output, as tc printed it, matches what up.sh set for it', () => {
+		const want = qdiscs(at('src@local[up=50,rtt=40] a@local[rtt=40,loss=2]').topology).map((q) => ({ ...q, netns: 'x', dev: 'mr' as const }));
+		expect(qdiscMismatches([{ ...want[0], lossPct: 1 }], { 'x/mr': JSON.parse(real) })).toEqual([]);
+		expect(qdiscMismatches([want[0]], { 'x/mr': JSON.parse(real) })).toEqual(['x/mr loss 1 ≠ 0']);
+	});
+	it('the smoke run\'s source uplink (src@local[up=20,rtt=40]: no loss, so no loss-random), as tc printed it', () => {
+		const smoke = '[{"kind":"netem","handle":"1:","root":true,"refcnt":11,"options":{"limit":1000000,"delay":{"delay":0.01,"jitter":0,"correlation":0},'
+			+ '"seed":1000,"ecn":false,"gap":0}},{"kind":"tbf","handle":"10:","parent":"1:1","options":{"rate":2500000,"burst":16000,"burst_raw":"186a0",'
+			+ '"lat":93600,"limit":250000}}]';
+		const want = qdiscs(at('src@local[up=20,rtt=40] a@local[rtt=40]').topology);
+		expect(qdiscMismatches([want[0]], { 'lbfx0-m0/mr': JSON.parse(smoke) })).toEqual([]);
+		expect(qdiscMismatches([want[2]], { 'lbfx0-m1/mr': JSON.parse(smoke) })).toEqual(['lbfx0-m1/mr rate 20 ≠ 0']);
+	});
+	it('without -raw tc shows no limit: named, never passed', () => {
+		const plain = JSON.parse(real) as Q[];
+		delete plain[1].options.limit;
+		expect(qdiscMismatches([{ ...qdiscs(t)[0], lossPct: 1 }], { 'lbfx0-m0/mr': plain })).toEqual(['lbfx0-m0/mr limit not shown']);
 	});
 	it('what up.sh set: no mismatch', () => {
 		expect(qdiscMismatches(qdiscs(t), shown())).toEqual([]);
@@ -205,7 +242,7 @@ describe('the shaping read back (tc -j qdisc show)', () => {
 	it('tolerates tc\'s rounding (burst through ticks, loss through a u32)', () => {
 		const s = shown();
 		s['lbfx0-m0/mr'] = [netem(0.010000001), tbf(6250000, 15999, 625000)];
-		s['lbfx0-m1/mr'] = [netem(0.01, 0.99999999)];
+		s['lbfx0-m1/mr'] = [netem(0.01, 0.0099999999)];
 		expect(qdiscMismatches(qdiscs(t), s)).toEqual([]);
 	});
 	it('names what differs', () => {

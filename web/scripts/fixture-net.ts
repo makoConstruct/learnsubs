@@ -61,12 +61,12 @@ export function qdiscs(t: Topology): Qdisc[] {
 	}));
 }
 
-/** What `tc -j qdisc show dev {dev}` in each modem (`shown`, by `${netns}/${dev}`) has that `want` doesn't, as
- * "lbfx0-m0/mr rate 40 ≠ 50" (shown ≠ set, in Qdisc's units). Read as iproute2 prints it (q_netem.c, q_tbf.c, to be
- * checked against the VM's in Task 4): netem `options.delay.delay` in seconds and `options['loss-random'].loss` in
- * percent; tbf `options.rate` in bytes/s, `burst` and `limit` in bytes. tc prints tbf's limit only with -raw (else
- * `lat`), so the readback should run `tc -raw -j`. Burst goes through ticks and loss through a u32, so values within
- * 1 % (delay 1 µs, loss 0.001 points) match. */
+/** What `tc -raw -j qdisc show dev {dev}` in each modem (`shown`, by `${netns}/${dev}`) has that `want` doesn't, as
+ * "lbfx0-m0/mr rate 40 ≠ 50" (shown ≠ set, in Qdisc's units). Read as the VM's tc (iproute2 7.0.0) prints it: netem
+ * `options.delay.delay` in seconds and `options['loss-random'].loss` as a fraction of 1 (0.01 is 1 %); tbf
+ * `options.rate` in bytes/s, `burst` and `limit` in bytes. tc prints tbf's limit only with -raw (else `lat` alone), so
+ * the readback runs `tc -raw -j`; without it the limit is "not shown". Tolerances: delay 1 µs, loss 0.001 points, rate
+ * 0.1 %, burst and limit 1 % (burst goes through ticks, loss through a u32). */
 export function qdiscMismatches(want: Qdisc[], shown: Record<string, unknown>): string[] {
 	type Shown = { kind?: string; options?: { delay?: { delay?: number }; 'loss-random'?: { loss?: number }; rate?: number; burst?: number; limit?: number } };
 	const out: string[] = [];
@@ -82,7 +82,7 @@ export function qdiscMismatches(want: Qdisc[], shown: Record<string, unknown>): 
 			else if (!near(got, set, abs, rel)) out.push(`${key} ${what} ${num(got)} ≠ ${num(set)}`);
 		};
 		check('delay', (netem.delay?.delay ?? 0) * 1000, w.delayMs, 0.001);
-		check('loss', netem['loss-random']?.loss ?? 0, w.lossPct, 0.001);
+		check('loss', (netem['loss-random']?.loss ?? 0) * 100, w.lossPct, 0.001);
 		check('rate', tbf ? Number(tbf.rate) * 8 / 1e6 : 0, w.rateMbit, 1e-6, 0.001);
 		if (w.rateMbit && tbf) {
 			check('burst', tbf.burst, w.burstB, 1, 0.01);
@@ -110,7 +110,7 @@ function topology(peers: Spec[], layout: Layout): Topology {
 	};
 }
 
-/** A run's peers as scripts for guest root: `up` (containers, links, shaping, NAT drops, then each peer's forwarder and
+/** A run's peers as scripts for guest root: `up` (containers, links, shaping, NAT blackholes, then each peer's forwarder and
  * Chromium; stops at the first failure), `down` (everything of the run, past any failure, so it also clears a run that
  * died half way), `probe`, and `bench(args)`, the bench in the controller on this topology. */
 export function render(peers: Spec[], layout: Layout): Rendered {
@@ -186,11 +186,12 @@ export function render(peers: Spec[], layout: Layout): Rendered {
 	return { topology: t, up, down, probe: 'true', bench };
 }
 
-/** The router's drops between each pair of nat=symmetric peers, both ways, as the proxy backend blocks them. */
+/** The router's blocks between each pair of nat=symmetric peers, both ways, as the proxy backend blocks them: a policy
+ * routing rule that blackholes one subnet's packets to the other (the router routes what it forwards, so the rule
+ * drops them there; the guest has no nft). */
 function nat(t: Topology, R: string): string[] {
 	const sym = t.peers.filter((p) => p.nat === 'symmetric');
 	const rules = sym.flatMap((a, i) => sym.slice(i + 1).flatMap((b) => [[a, b], [b, a]]))
-		.map(([a, b]) => `ip netns exec ${R} nft add rule inet lbfx forward ip saddr 10.77.${a.k}.0/24 ip daddr 10.77.${b.k}.0/24 drop`);
-	return rules.length ? ['# Symmetric NAT on both ends: no path between them.', `ip netns exec ${R} nft add table inet lbfx`,
-		`ip netns exec ${R} nft add chain inet lbfx forward '{ type filter hook forward priority 0; policy accept; }'`, ...rules] : [];
+		.map(([a, b]) => `ip -n ${R} rule add from 10.77.${a.k}.0/24 to 10.77.${b.k}.0/24 blackhole`);
+	return rules.length ? ['# Symmetric NAT on both ends: no path between them.', ...rules] : [];
 }
