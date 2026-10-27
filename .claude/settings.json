@@ -1,4 +1,17 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(npx convex logs --prod:*)",
+      "Bash(npx convex run --prod reports:list:*)",
+      "Bash(npx convex run --prod reports:get:*)",
+      "Bash(npx convex run --prod console:spend:*)",
+      "Bash(npx convex run --prod economy:consoleEconomy:*)",
+      "Bash(npx convex run --prod economy:calibrationRows:*)",
+      "Bash(npx convex run --prod library:unresolved:*)",
+      "Bash(npx convex run --prod library:entryIdentity:*)",
+      "Bash(npx convex run --prod settings:get:*)"
+    ]
+  },
   "hooks": {
     "Stop": [
       {
