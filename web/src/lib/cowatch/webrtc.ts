@@ -47,6 +47,8 @@ export type Diagnostic = Readonly<{
 	iceSeen: readonly RTCIceConnectionState[]; dtlsAtFailure?: RTCDtlsTransportState | 'none';
 }>;
 export const DEFAULT_ICE: RTCConfiguration = { iceServers: STUN_SERVERS };
+/** A connection's ICE servers; `relay`: with the session's relays (TURN) too. */
+export type Ice = (relay: boolean) => Promise<RTCConfiguration>;
 
 /** An address's family, if it is an IP address or an mDNS name. */
 export function familyOf(address: string | null | undefined): Family | undefined {

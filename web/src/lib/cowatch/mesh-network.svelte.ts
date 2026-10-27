@@ -3,7 +3,7 @@ import { t } from '../i18n/index.svelte';
 import type { Film, PeerRow } from './session.svelte';
 import type { Host, Network, SignalFn, Source } from './network';
 import { Swarm } from './swarm';
-import { ConnectionError, failure } from './webrtc';
+import { ConnectionError, failure, type Ice } from './webrtc';
 
 // After the last neighbour goes, the mesh is joined again through Convex after BACKOFF_MS, doubling to BACKOFF_MAX_MS.
 const BACKOFF_MS = 2000, BACKOFF_MAX_MS = 10_000, SHARES_MS = 5000;
@@ -31,7 +31,7 @@ export class MeshNetwork implements Network {
 	private sharesTick: ReturnType<typeof setInterval>;
 
 	/** This peer's network for `film`: its source's (with `source`), or a viewer's. */
-	static open(host: Host, film: Film, signal: SignalFn, source: Source | null, ice: () => Promise<RTCConfiguration>): MeshNetwork {
+	static open(host: Host, film: Film, signal: SignalFn, source: Source | null, ice: Ice): MeshNetwork {
 		return new MeshNetwork(host, source ? new Swarm(film.id, host.me!, signal, source, ice) : new Swarm(film.id, host.me!, signal, null, ice, { size: film.size, type: film.type }));
 	}
 	constructor(private host: Host, readonly swarm: Swarm) {

@@ -5,7 +5,7 @@ import { Head, type Index } from '../head';
 import { waitFor, waitForPieces } from '../wait';
 import { t } from '../../i18n/index.svelte';
 import { CHANNEL, Link } from './transport';
-import { ConnectionError, DEFAULT_ICE, failure, FRAME, HEADER, signalBody, within, type Diagnostic, type Failure, type Signal, type SignalBody } from '../webrtc';
+import { ConnectionError, DEFAULT_ICE, failure, FRAME, HEADER, signalBody, within, type Diagnostic, type Failure, type Ice, type Signal, type SignalBody } from '../webrtc';
 export type { Signal } from '../webrtc';
 
 // "Watch together" sessions (a room's mode 'tree'): the swarm as deployed before the mesh (../swarm.ts, "Watch
@@ -136,7 +136,7 @@ export class Swarm {
 		readonly film: string,
 		private signal: (to: string, s: Signal) => Promise<unknown>,
 		private source: { meta: Uint8Array<ArrayBuffer>; file: File } | null,
-		private ice: () => Promise<RTCConfiguration> = async () => DEFAULT_ICE,
+		private ice: Ice = async () => DEFAULT_ICE,
 		/** On a peer without the file: what the room says the film is. */
 		private expected: Expected | null = null
 	) {
@@ -181,10 +181,11 @@ export class Swarm {
 		return true;
 	}
 
-	/** `publish`: how its signals reach the other end; Convex unless the link is a further lane of one already open. */
-	private async connect(remote: string, id: string, role: Diagnostic['role'], publish?: (s: SignalBody) => Promise<unknown>): Promise<Link> {
+	/** `relay`: with the session's relays. `publish`: how its signals reach the other end; Convex unless the link is a
+	 * further lane of one already open. */
+	private async connect(remote: string, id: string, role: Diagnostic['role'], relay: boolean, publish?: (s: SignalBody) => Promise<unknown>): Promise<Link> {
 		let config: RTCConfiguration;
-		try { config = await within(this.ice(), 10_000, () => failure('setup', t('cowatch.failure.iceConfigTimeout'))); }
+		try { config = await within(this.ice(relay), 10_000, () => failure('setup', t('cowatch.failure.iceConfigTimeout'))); }
 		catch (e) { throw e instanceof ConnectionError ? e : failure('setup', t('cowatch.failure.iceConfigFail'), e); }
 		if (this.closed) throw failure('setup', t('cowatch.failure.connectionsClosed'));
 		let pc: RTCPeerConnection;
@@ -198,7 +199,7 @@ export class Swarm {
 				reported = true;
 				void this.signal(remote, { k: 'error', film: this.film, link: id, stage: 'transfer' }).catch(() => {});
 			}
-		});
+		}, relay);
 		this.links.set(id, link);
 		link.onclose = () => {
 			this.links.delete(id);
@@ -216,7 +217,8 @@ export class Swarm {
 		this.earlyIce.delete(id);
 	}
 
-	/** Connect to the first of these peers that answers and has room for a child. */
+	/** Connect to the first of these peers that answers and has room for a child; the second try at each with the
+	 * session's relays. */
 	async attach(candidates: string[]): Promise<Link | null> {
 		await this.ready;
 		this.lastFailure = null;
@@ -224,10 +226,10 @@ export class Swarm {
 			const group = { done: false, links: new Set<Link>() };
 			const tries = candidates.slice(at, at + 3).map(async (c) => {
 				const reverse = this.preferred.get(c) ?? false;
-				try { const link = await this.dial(c, reverse, group); this.preferred.set(c, reverse); return link; }
+				try { const link = await this.dial(c, reverse, false, group); this.preferred.set(c, reverse); return link; }
 				catch (e) {
 					if (group.done || this.closed || (e instanceof ConnectionError && e.failure.stage === 'welcome')) throw e;
-					const link = await this.dial(c, !reverse, group);
+					const link = await this.dial(c, !reverse, true, group);
 					this.preferred.set(c, !reverse);
 					return link;
 				}
@@ -249,8 +251,8 @@ export class Swarm {
 		return null;
 	}
 
-	private async dial(remote: string, reverse: boolean, group: { done: boolean; links: Set<Link> }): Promise<Link> {
-		const link = await this.connect(remote, rid(), reverse ? 'answerer' : 'offerer'), pc = link.pc;
+	private async dial(remote: string, reverse: boolean, relay: boolean, group: { done: boolean; links: Set<Link> }): Promise<Link> {
+		const link = await this.connect(remote, rid(), reverse ? 'answerer' : 'offerer', relay), pc = link.pc;
 		link.transfer = 'download';
 		try {
 			if (group.done) throw failure('setup', t('cowatch.failure.anotherSelected'));
@@ -343,9 +345,9 @@ export class Swarm {
 		}, 3000);
 	}
 
-	/** Another peer connection to the parent, signalled over the first. */
+	/** Another peer connection to the parent, signalled over the first; with relays if that asked for them. */
 	private async openLane(parent: Link): Promise<void> {
-		const id = rid(), link = await this.connect(parent.remote, id, 'offerer', async (s) => parent.send({ t: 'lane', lane: id, s }));
+		const id = rid(), link = await this.connect(parent.remote, id, 'offerer', parent.relay, async (s) => parent.send({ t: 'lane', lane: id, s }));
 		if (this.parent !== parent) return link.close();
 		link.transfer = 'download';
 		this.opening.set(id, link);
@@ -412,7 +414,7 @@ export class Swarm {
 			}
 			return;
 		}
-		const link = await this.connect(from, s.link, s.k === 'reverse' ? 'offerer' : 'answerer'), pc = link.pc;
+		const link = await this.connect(from, s.link, s.k === 'reverse' ? 'offerer' : 'answerer', false), pc = link.pc;
 		if (this.retired.has(s.link)) return link.close();
 		link.transfer = 'upload';
 		if (s.k === 'offer') pc.ondatachannel = (e) => link.channel(e.channel);
@@ -448,8 +450,8 @@ export class Swarm {
 	/** A message from a child: `kid` is its first link, `link` the lane it came on. */
 	private fromKid(kid: Link, link: Link, m: Msg) {
 		if (m.t === 'attach' && link === kid) {
-			// Only a peer with the film (or on its way to it) can pass it on.
-			if (this.kids.size >= MAX_KIDS || !this.welcome || (!this.source && !this.parent && !this.complete()))
+			// Only a peer with the film (or on its way to it) can pass it on; not one whose parent link goes through a relay.
+			if (this.kids.size >= MAX_KIDS || !this.welcome || (!this.source && !this.parent && !this.complete()) || this.parent?.relayed())
 				return link.send({ t: 'full' }), void link.close();
 			this.kids.add(link);
 			link.send(this.welcome);
@@ -482,7 +484,7 @@ export class Swarm {
 		try {
 			if (s.k === 'offer' && !link) {
 				if (lanes.size >= MAX_LANES - 1 || this.retired.has(id) || this.links.has(id)) return;
-				const lane = link = await this.connect(kid.remote, id, 'answerer', async (s) => kid.send({ t: 'lane', lane: id, s }));
+				const lane = link = await this.connect(kid.remote, id, 'answerer', kid.relay, async (s) => kid.send({ t: 'lane', lane: id, s }));
 				if (kid.closed) return lane.close();
 				lanes.set(id, lane);
 				lane.transfer = 'upload';

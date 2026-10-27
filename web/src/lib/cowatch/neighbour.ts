@@ -77,7 +77,8 @@ export class Unavailable extends Error {}
 
 /** What a Neighbour needs of the swarm. `nudge`: wake every neighbour's waiting sends (each one's `nudge()`). */
 export interface NeighbourHost {
-	connect(remote: string, id: string, role: 'offerer' | 'answerer', publish: (s: SignalBody) => Promise<unknown>): Promise<Link>;
+	/** `relay`: as the neighbour's first link asked for the session's relays. */
+	connect(remote: string, id: string, role: 'offerer' | 'answerer', publish: (s: SignalBody) => Promise<unknown>, relay: boolean): Promise<Link>;
 	/** A frame came: false if it was one already had (a duplicate). */
 	frame(n: Neighbour, lane: Lane, b: ArrayBuffer): boolean | void;
 	message(n: Neighbour, m: Msg): void;
@@ -795,7 +796,7 @@ export class Neighbour {
 		const id = rid();
 		let link: Link;
 		this.opening++;
-		try { link = await this.host.connect(this.link.remote, id, 'offerer', async (s) => this.link.send({ t: 'lane', lane: id, s })); }
+		try { link = await this.host.connect(this.link.remote, id, 'offerer', async (s) => this.link.send({ t: 'lane', lane: id, s }), this.link.relay); }
 		catch {
 			this.failed++;
 			this.reopenAt = performance.now() + REOPEN_MS;
@@ -812,7 +813,7 @@ export class Neighbour {
 
 	/** The accepting side: as many lanes in all as this peer allows a neighbour. */
 	private async accept(id: string, sdp: string): Promise<void> {
-		const link = await this.host.connect(this.link.remote, id, 'answerer', async (s) => this.link.send({ t: 'lane', lane: id, s }));
+		const link = await this.host.connect(this.link.remote, id, 'answerer', async (s) => this.link.send({ t: 'lane', lane: id, s }), this.link.relay);
 		if (this.cancelled.delete(id)) return link.close();
 		if (this.closed || this.further.has(id) || 1 + this.further.size >= this.own) {
 			if (!this.closed && !this.further.has(id)) try { this.link.send({ t: 'lane', lane: id, s: { k: 'cancel' } }); } catch { /* it gives up on its own */ }

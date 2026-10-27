@@ -11,7 +11,7 @@ import { hedge, MAX_MOVES, prior, reroute, started, type Asked, type Holding, ty
 import { Drr, targets, type Want } from './share';
 import { waitFor, waitForPieces } from './wait';
 import { CHANNEL, DIAL_MS, Link, type FrameView } from './transport';
-import { ConnectionError, DEFAULT_ICE, failure, FRAME, HEADER, within, type Diagnostic, type Failure, type Signal, type SignalBody, type Stage } from './webrtc';
+import { ConnectionError, DEFAULT_ICE, failure, FRAME, HEADER, within, type Diagnostic, type Failure, type Ice, type Signal, type SignalBody, type Stage } from './webrtc';
 export type { Signal } from './webrtc';
 
 /** The film and the learnsub travel peer to peer, through a mesh: each peer keeps a few neighbours (more if it can
@@ -180,7 +180,7 @@ export class Swarm {
 		readonly me: string,
 		private signal: (to: string, s: Signal) => Promise<unknown>,
 		private source: { meta: Bytes; file: File } | null,
-		private ice: () => Promise<RTCConfiguration> = async () => DEFAULT_ICE,
+		private ice: Ice = async () => DEFAULT_ICE,
 		/** On a peer without the file: what the room says the film is. */
 		private expected: Expected | null = null
 	) {
@@ -190,7 +190,7 @@ export class Swarm {
 		this.seeding = !!source;
 		this.welcome = source && { sizes: [source.meta.length, source.file.size], video: { type: filmType(source.file.type), name: source.file.name.slice(0, 300) } };
 		this.host = {
-			connect: (remote, id, role, publish) => this.connect(remote, id, role, 'convex', publish),
+			connect: (remote, id, role, publish, relay) => this.connect(remote, id, role, 'convex', relay, publish),
 			frame: (n, lane, b) => this.frame(n, lane, b),
 			message: (n, m) => this.message(n, m),
 			view: (r, i, b, urgent, to) => this.view(r, i, b, urgent, to),
@@ -251,7 +251,7 @@ export class Swarm {
 	private async gather(): Promise<void> {
 		let pc: RTCPeerConnection | undefined, timer: ReturnType<typeof setTimeout> | undefined;
 		try {
-			const config = await this.ice();
+			const config = await this.ice(false);
 			if (this.closed) return;
 			const found: string[] = [], c = pc = new RTCPeerConnection(config);
 			const done = new Promise<void>((res) => {
@@ -326,10 +326,11 @@ export class Swarm {
 	/** The piece the windows start at: the playhead's, once it and the bitrate are known, else the last read. */
 	private from(): number { return this.headPiece() ?? this.at; }
 
-	/** `lane`: how a further lane's signals reach the other end, over the neighbour's first; otherwise `via`. */
-	private async connect(remote: string, id: string, role: Diagnostic['role'], via: Via, lane?: (s: SignalBody) => Promise<unknown>): Promise<Link> {
+	/** `relay`: with the session's relays. `lane`: how a further lane's signals reach the other end, over the neighbour's
+	 * first; otherwise `via`. */
+	private async connect(remote: string, id: string, role: Diagnostic['role'], via: Via, relay: boolean, lane?: (s: SignalBody) => Promise<unknown>): Promise<Link> {
 		let config: RTCConfiguration;
-		try { config = await within(this.ice(), 10_000, () => failure('setup', t('cowatch.failure.iceConfigTimeout'))); }
+		try { config = await within(this.ice(relay), 10_000, () => failure('setup', t('cowatch.failure.iceConfigTimeout'))); }
 		catch (e) { throw e instanceof ConnectionError ? e : failure('setup', t('cowatch.failure.iceConfigFail'), e); }
 		if (this.closed) throw failure('setup', t('cowatch.failure.connectionsClosed'));
 		let pc: RTCPeerConnection;
@@ -343,7 +344,7 @@ export class Swarm {
 				reported = true;
 				void this.send(remote, via, { k: 'error', film: this.film, link: id, stage: 'transfer' }).catch(() => {});
 			}
-		});
+		}, relay);
 		this.links.set(id, link);
 		if (!lane) {
 			// Its channel can open, and the other end's hello arrive, before this end is done signalling.
@@ -413,17 +414,18 @@ export class Swarm {
 		return false;
 	}
 
-	/** A neighbour: the direction of offer that worked before with this peer, else either. */
+	/** A neighbour: the direction of offer that worked before with this peer, else either; the second try with the
+	 * session's relays. */
 	private async dial(remote: string, via: Via, group?: Group): Promise<Neighbour> {
 		const known = this.peers.get(remote);
 		if (known) return known;
 		const reverse = this.preferred.get(remote) ?? false;
 		this.dialling.set(remote, (this.dialling.get(remote) ?? 0) + 1);
 		try {
-			try { const n = await this.attempt(remote, via, reverse, group); this.preferred.set(remote, reverse); return n; }
+			try { const n = await this.attempt(remote, via, reverse, false, group); this.preferred.set(remote, reverse); return n; }
 			catch (e) {
 				if (group?.done || this.closed || (e instanceof ConnectionError && e.failure.stage === 'welcome')) throw e;
-				const n = await this.attempt(remote, via, !reverse, group);
+				const n = await this.attempt(remote, via, !reverse, true, group);
 				this.preferred.set(remote, !reverse);
 				return n;
 			}
@@ -439,8 +441,8 @@ export class Swarm {
 		}
 	}
 
-	private async attempt(remote: string, via: Via, reverse: boolean, group?: Group): Promise<Neighbour> {
-		const link = await this.connect(remote, rid(), reverse ? 'answerer' : 'offerer', via), pc = link.pc;
+	private async attempt(remote: string, via: Via, reverse: boolean, relay: boolean, group?: Group): Promise<Neighbour> {
+		const link = await this.connect(remote, rid(), reverse ? 'answerer' : 'offerer', via, relay), pc = link.pc;
 		try {
 			if (group?.done) throw failure('setup', t('cowatch.failure.anotherSelected'));
 			if (reverse) {
@@ -617,7 +619,7 @@ export class Swarm {
 			}
 			return;
 		}
-		const link = await this.connect(from, s.link, s.k === 'reverse' ? 'offerer' : 'answerer', via), pc = link.pc;
+		const link = await this.connect(from, s.link, s.k === 'reverse' ? 'offerer' : 'answerer', via, false), pc = link.pc;
 		if (this.retired.has(s.link)) return link.close();
 		if (s.k === 'offer') pc.ondatachannel = (e) => link.channel(e.channel);
 		try {

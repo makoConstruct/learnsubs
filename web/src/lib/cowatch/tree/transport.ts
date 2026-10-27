@@ -54,7 +54,9 @@ export class Link {
 
 	constructor(readonly remote: string, readonly id: string, readonly pc: RTCPeerConnection,
 		readonly role: Diagnostic['role'], private publish: (s: SignalBody) => Promise<unknown>,
-		private changed: (d: Diagnostic) => void) {
+		private changed: (d: Diagnostic) => void,
+		/** It asked for the session's relays. */
+		readonly relay = false) {
 		this.candidates = new Candidates(pc.getConfiguration().iceServers ?? STUN_SERVERS);
 		pc.onicecandidate = (e) => {
 			const c = e.candidate;
@@ -93,6 +95,8 @@ export class Link {
 			iceSeen: [...this.iceSeen], ...(this.dtlsAtFailure && { dtlsAtFailure: this.dtlsAtFailure }) });
 	}
 	setStage(stage: Stage): void { this.stage = stage; this.update(); }
+	/** Its selected pair goes through a relay, at either end. */
+	relayed(): boolean { return this.pair?.local === 'relay' || this.pair?.remote === 'relay'; }
 	private async stats(): Promise<void> {
 		try {
 			const stats = await this.pc.getStats();

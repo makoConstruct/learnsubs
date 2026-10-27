@@ -176,3 +176,61 @@ describe('what this peer holds of the film', () => {
 		source.close();
 	});
 });
+
+describe('which links ask for relays', () => {
+	type Fake = { remote: string; relay: boolean; closed: boolean; sent: unknown[]; relayed(): boolean; send(m: unknown): void; close(): void;
+		setStage(): void; onjson: (m: unknown) => void; onbinary: (b: ArrayBuffer) => void; onclose: () => void };
+	const fake = (remote: string, relay = false, relayed = false): Fake => {
+		const l: Fake = { remote, relay, closed: false, sent: [], relayed: () => relayed, send: (m) => { l.sent.push(m); }, close: () => { l.closed = true; },
+			setStage: () => {}, onjson: () => {}, onbinary: () => {}, onclose: () => {} };
+		return l;
+	};
+	type Inside = { adopt(link: Fake): void; kidLane(kid: Fake, id: string, s: unknown): Promise<void>; fromKid(kid: Fake, link: Fake, m: unknown): void; kids: Set<Fake>; parent: Fake | null };
+	/** A viewer whose ice records whether each connection asked for relays, and gives none: each fails at setup. */
+	async function asking() {
+		const asked: boolean[] = [];
+		const sw = new Swarm('film-1', async () => {}, null, async (relay: boolean) => { asked.push(relay); throw new Error('no config'); });
+		await sw.ready;
+		sw.welcome = { t: 'welcome', sizes: [10, 8 * PIECE], video: { type: 'video/mp4', name: 'a.mp4' } };
+		return { sw, asked, inside: sw as unknown as Inside };
+	}
+	const settle = () => new Promise((res) => setTimeout(res));
+
+	it('asks for relays on the second attempt of a dial, not the first', async () => {
+		const { sw, asked } = await asking();
+		expect(await sw.attach(['x'])).toBe(null);
+		expect(asked).toEqual([false, true]);
+		sw.close();
+	});
+	it('takes an incoming link without relays', async () => {
+		const { sw, asked } = await asking();
+		await sw.onSignal('x', { k: 'offer', film: 'film-1', link: 'L1', sdp: 'v=0' }).catch(() => {});
+		expect(asked).toEqual([false]);
+		sw.close();
+	});
+	it('opens lanes with relays when the first link asked for them, on either end', async () => {
+		for (const relay of [true, false]) {
+			const { sw, asked, inside } = await asking();
+			inside.adopt(fake('p', relay)); // its parent: it opens the lanes
+			await settle();
+			expect(asked).toEqual(Array(sw.width - 1).fill(relay));
+			asked.length = 0;
+			const kid = fake('k', relay);
+			await inside.kidLane(kid, 'L1', { k: 'offer', sdp: 'v=0' }); // a child's: it accepts them
+			expect(asked).toEqual([relay]);
+			sw.close();
+		}
+	});
+	it('answers full while its parent link is relayed', async () => {
+		for (const relayed of [true, false]) {
+			const { sw, inside } = await asking();
+			inside.parent = fake('p', false, relayed);
+			const kid = fake('k');
+			inside.fromKid(kid, kid, { t: 'attach' });
+			expect(kid.sent).toEqual([relayed ? { t: 'full' } : sw.welcome]);
+			expect(kid.closed).toBe(relayed);
+			inside.parent = null;
+			sw.close();
+		}
+	});
+});

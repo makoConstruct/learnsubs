@@ -3,7 +3,7 @@ import type { Id } from '../../../../convex/_generated/dataModel';
 import { t } from '../../i18n/index.svelte';
 import type { Film, PeerRow, Room } from '../session.svelte';
 import type { Host, Network, SignalFn, Source } from '../network';
-import { ConnectionError, failure } from '../webrtc';
+import { ConnectionError, failure, type Ice } from '../webrtc';
 import { Swarm } from './swarm';
 import { parentsFor } from './tree';
 
@@ -25,7 +25,7 @@ export class TreeNetwork implements Network {
 	private availability: ReturnType<typeof setTimeout> | undefined;
 
 	/** This peer's network for `film`: its source's (with `source`), or a viewer's. */
-	static open(host: Host, film: Film, signal: SignalFn, source: Source | null, ice: () => Promise<RTCConfiguration>): TreeNetwork {
+	static open(host: Host, film: Film, signal: SignalFn, source: Source | null, ice: Ice): TreeNetwork {
 		return new TreeNetwork(host, new Swarm(film.id, signal, source, ice, source ? null : { size: film.size, type: film.type }), !!source);
 	}
 	constructor(private host: Host, readonly swarm: Swarm, source: boolean) {

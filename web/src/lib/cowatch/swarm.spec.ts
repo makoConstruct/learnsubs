@@ -10,7 +10,7 @@ import { FRAME, HEADER } from './webrtc';
 function fakeLink(remote: string, id = `${remote}-first`) {
 	const sent: { t: string; r?: number; i?: number; b?: number; p?: number }[] = [];
 	const link = {
-		remote, id, closed: false, stage: 'welcome', transfer: undefined, rtt: undefined as number | undefined,
+		remote, id, closed: false, relay: false, stage: 'welcome', transfer: undefined, rtt: undefined as number | undefined,
 		asks: [] as { r: number; i: number; b: number; p: number }[], sending: null as string | null, dropped: null as string | null,
 		urgentSince: 0, lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
 		fallen(now: number): number { return Link.prototype.fallen.call(this as unknown as Link, now); },
@@ -686,6 +686,55 @@ describe('Swarm: priorities follow the windows', () => {
 		sw.playhead(0, true); // buffering again: critical covers the 20 s start buffer, two pieces
 		vi.advanceTimersByTime(1000);
 		expect(source.sent.filter((m) => m.t === 'up' && m.i === 1)).toEqual(soon.map(({ b }) => ({ t: 'up', r: VIDEO, i: 1, b, p: 2 })));
+		sw.close();
+	});
+});
+
+describe('Swarm: which links ask for relays', () => {
+	/** A viewer whose ice records whether each connection asked for relays, and gives none: each fails at setup. */
+	async function asking() {
+		const asked: boolean[] = [];
+		const sw = new Swarm('film-1', 'me', async () => {}, null, async (relay: boolean) => { asked.push(relay); throw new Error('no config'); });
+		await sw.ready;
+		sw.welcome = { sizes: [10, SIZE], video: { type: 'video/mp4', name: 'a.mp4' } };
+		return { sw, asked, inside: sw as unknown as Inside & { dial(remote: string, via: string): Promise<Neighbour> } };
+	}
+	it('gathers its NAT class without relays', async () => {
+		const { sw, asked } = await asking();
+		expect(asked).toEqual([false]);
+		sw.close();
+	});
+	it('asks for relays on the second attempt of a dial, not the first', async () => {
+		const { sw, asked, inside } = await asking();
+		asked.length = 0;
+		await expect(inside.dial('x', 'convex')).rejects.toThrow();
+		expect(asked).toEqual([false, true]);
+		sw.close();
+	});
+	it('takes an incoming link without relays', async () => {
+		const { sw, asked } = await asking();
+		asked.length = 0;
+		await sw.onSignal('x', { k: 'offer', film: 'film-1', link: 'L1', sdp: 'v=0' }).catch(() => {});
+		expect(asked).toEqual([false]);
+		sw.close();
+	});
+	it('opens lanes with relays when the first link asked for them, on either end', async () => {
+		const { sw, asked, inside } = await asking();
+		for (const relay of [true, false]) {
+			asked.length = 0;
+			const l = fakeLink(`d${relay}`);
+			l.link.relay = relay;
+			inside.adopt(l.asLink, hello(l.link.remote), true); // it dialled: it opens the lanes
+			await vi.advanceTimersByTimeAsync(0);
+			expect(asked).toEqual(Array(7).fill(relay));
+			asked.length = 0;
+			const a = fakeLink(`a${relay}`);
+			a.link.relay = relay;
+			inside.adopt(a.asLink, hello(a.link.remote), false); // dialled: it accepts them
+			a.link.onjson({ t: 'lane', lane: 'L1', s: { k: 'offer', sdp: 'v=0' } });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(asked).toEqual([relay]);
+		}
 		sw.close();
 	});
 });
