@@ -450,8 +450,10 @@ export class Swarm {
 	/** A message from a child: `kid` is its first link, `link` the lane it came on. */
 	private fromKid(kid: Link, link: Link, m: Msg) {
 		if (m.t === 'attach' && link === kid) {
-			// Only a peer with the film (or on its way to it) can pass it on; not one whose parent link goes through a relay.
-			if (this.kids.size >= MAX_KIDS || !this.welcome || (!this.source && !this.parent && !this.complete()) || this.parent?.relayed())
+			// Only a peer with the film (or on its way to it) can pass it on; not one whose parent link goes through a relay,
+			// unless it has the whole film: then it serves its own copy and its children put nothing through the relay.
+			const complete = this.complete();
+			if (this.kids.size >= MAX_KIDS || !this.welcome || (!this.source && !this.parent && !complete) || (this.parent?.relayed() && !complete))
 				return link.send({ t: 'full' }), void link.close();
 			this.kids.add(link);
 			link.send(this.welcome);

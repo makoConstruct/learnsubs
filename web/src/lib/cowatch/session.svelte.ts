@@ -18,6 +18,7 @@ import { MeshNetwork } from './mesh-network.svelte';
 import { sourceAway as treeSourceAway, TreeNetwork } from './tree/network';
 import { t } from '../i18n/index.svelte';
 import { errorText } from '../errors';
+import { bringerKey } from './bringers';
 
 export type Room = NonNullable<FunctionReturnType<typeof api.cowatch.room>>;
 export type PeerRow = Room['peers'][number];
@@ -122,6 +123,7 @@ export class Session {
 	private retiredFilms = new Set<string>();
 	private probe: Promise<Mapping> | null = null;
 	private relayList: { until: number; value: Promise<IceServer[]> } | null = null;
+	private bringers = ''; // bringerKey of the room last seen: the relay list is read again when it changes
 	private video: HTMLVideoElement | null = null;
 	private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 	private chatStops: (() => void)[] | null = [];
@@ -203,7 +205,7 @@ export class Session {
 	private auth() {
 		return { peer: this.me!, secret: this.secret };
 	}
-	/** The relays controllers here bring, kept 30 s; none if they can't be had. */
+	/** The relays controllers here bring, kept 30 s or until who brings one changes; none if they can't be had. */
 	private relays(): Promise<IceServer[]> {
 		if (this.relayList && this.relayList.until > Date.now()) return this.relayList.value;
 		const value: Promise<IceServer[]> = this.client.query(api.cowatch.relays, this.auth()).catch(() => {
@@ -305,6 +307,8 @@ export class Session {
 		if (this.room?.film && this.room.film.id !== r?.film?.id) this.retiredFilms.add(this.room.film.id);
 		this.room = r;
 		if (!r) { this.error = t('cowatch.sessionGone'); return; }
+		const bringers = bringerKey(r.peers);
+		if (bringers !== this.bringers) { this.bringers = bringers; this.relayList = null; }
 		if (this.optimistic && r.ctrlTs >= this.optimistic.ts) this.optimistic = null;
 		if (!r.peers.some((p) => p._id === this.me)) {
 			// Marked gone (this tab was asleep): come back.
@@ -381,6 +385,7 @@ export class Session {
 		const net = this.net;
 		this.connectionFailure = null;
 		this.connectionReports = [];
+		this.relayList = null; // a relay brought since the last attempt counts now
 		net?.swarm.diagnostics.clear();
 		this.link = 'connecting';
 		try {

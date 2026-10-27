@@ -83,9 +83,9 @@ in both directions needs its own design.
 **Session interface.**
 - `/you`: a Relay section for signed-in people: URLs (one per line), username, password (shown as saved, replaceable),
   Save and Remove. A line on what a relay is for and that anyone in a session they bring it to can use it.
-- Session bar: for a controller signed in with a relay saved, a "Bring my relay" switch. Peers bringing one carry a
-  relay mark in the people list. The notes that say "no TURN relay is configured" say instead whether anyone has brought
-  a relay.
+- Session bar: for a controller signed in with a relay saved, a "Bring my relay" switch. The session bar shows "Relay
+  from {name}" for each peer bringing one. The notes that say "no TURN relay is configured" say instead whether anyone
+  has brought a relay.
 - `cowatch.view.noRelay` (shown when unreachable) says nobody has brought a relay, and that a controller with one saved
   can bring it.
 - `cowatch.about.body` says a relay "would have to be a paid feature"; it changes to say people can bring their own.

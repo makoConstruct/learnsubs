@@ -233,4 +233,16 @@ describe('which links ask for relays', () => {
 			sw.close();
 		}
 	});
+	it('takes children on a relayed parent link once it has the whole film: it serves its own copy', async () => {
+		const { sw, inside } = await asking();
+		sw.complete = () => true;
+		inside.parent = fake('p', false, true);
+		const kid = fake('k');
+		inside.fromKid(kid, kid, { t: 'attach' });
+		expect(kid.sent).toEqual([sw.welcome]);
+		expect(kid.closed).toBe(false);
+		expect(inside.kids.has(kid)).toBe(true);
+		inside.parent = null;
+		sw.close();
+	});
 });
