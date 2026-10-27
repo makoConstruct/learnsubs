@@ -420,6 +420,7 @@
 	"site.you.relay": "Röle",
 	"site.you.relayIntro": "TURN rölesi, birlikte izleme oturumunda ağları birbirine doğrudan ulaşamayan kişileri bağlar. Röleyi buraya kaydedin, ardından oynatmayı kontrol ettiğiniz bir oturumda paylaşın. Siz paylaştığınız sürece o oturumdaki herkes onu kullanabilir.",
 	"site.you.relayUrls": "Röle URL'leri, her satıra bir tane",
+	"site.you.relayUrlsHint": "Bunları TURN sağlayıcınızdan kopyalayın. Sağlayıcınız TCP sunuyorsa sonu ?transport=tcp ile biten ikinci bir satır ekleyin; bu, UDP'yi engelleyen ağlarda işe yarar. Yalnızca sağlayıcınız TLS sunuyorsa turns: kullanın.",
 	"site.you.relayUsername": "Kullanıcı adı",
 	"site.you.relayPassword": "Parola",
 	"site.you.relayPasswordSaved": "Kaydedildi; değiştirmek için yenisini yazın",

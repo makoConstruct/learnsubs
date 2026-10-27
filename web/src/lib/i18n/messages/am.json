@@ -420,6 +420,7 @@
 	"site.you.relay": "ሪሌይ",
 	"site.you.relayIntro": "የTURN ሪሌይ በአብሮ የመመልከት ክፍለ ጊዜ ውስጥ አውታረ መረቦቻቸው በቀጥታ ሊገናኙ የማይችሉ ሰዎችን ያገናኛል። እዚህ ሪሌይ ያስቀምጡ፤ ከዚያም እርስዎ ለሚቆጣጠሩት ክፍለ ጊዜ ያጋሩት። እርስዎ እስካጋሩት ድረስ በዚያ ክፍለ ጊዜ ያለ ማንኛውም ሰው ሊጠቀምበት ይችላል።",
 	"site.you.relayUrls": "የሪሌይ URLዎች፣ በእያንዳንዱ መስመር አንድ",
+	"site.you.relayUrlsHint": "እነዚህን ከTURN አቅራቢዎ ይቅዱ። አቅራቢዎ TCP የሚያቀርብ ከሆነ መጨረሻው ?transport=tcp የሆነ ሁለተኛ መስመር ያክሉ፤ ይህ UDPን በሚያግዱ አውታረ መረቦች ላይ ይረዳል። አቅራቢዎ TLS የሚያቀርብ ከሆነ ብቻ turns: ይጠቀሙ።",
 	"site.you.relayUsername": "የተጠቃሚ ስም",
 	"site.you.relayPassword": "የይለፍ ቃል",
 	"site.you.relayPasswordSaved": "ተቀምጧል፤ ለመተካት አዲስ ይተይቡ",

@@ -420,6 +420,7 @@
 	"site.you.relay": "ממסר",
 	"site.you.relayIntro": "ממסר TURN מחבר בין אנשים בסשן צפייה משותפת שהרשתות שלהם לא מצליחות להגיע זו לזו ישירות. שמור כאן ממסר, ואז שתף אותו בסשן שבו אתה שולט. כל מי שבאותו סשן יכול להשתמש בו כל עוד אתה משתף אותו.",
 	"site.you.relayUrls": "כתובות URL של הממסר, אחת בכל שורה",
+	"site.you.relayUrlsHint": "העתק אותן מספק ה-TURN שלך. אם הספק מציע TCP, הוסף שורה שנייה שמסתיימת ב-?transport=tcp; זה עוזר ברשתות שחוסמות UDP. השתמש ב-turns: רק אם הספק מציע TLS.",
 	"site.you.relayUsername": "שם משתמש",
 	"site.you.relayPassword": "סיסמה",
 	"site.you.relayPasswordSaved": "נשמרה; הקלד סיסמה חדשה כדי להחליף אותה",

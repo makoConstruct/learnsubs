@@ -420,6 +420,7 @@
 	"site.you.relay": "Relay",
 	"site.you.relayIntro": "Relay ya TURN huwaunganisha watu katika kikao cha kutazama pamoja ambao mitandao yao haiwezi kufikiana moja kwa moja. Hifadhi relay hapa, kisha uishiriki katika kikao unachokidhibiti. Mtu yeyote katika kikao hicho anaweza kuitumia muda wote unapoishiriki.",
 	"site.you.relayUrls": "URL za relay, moja kwa kila mstari",
+	"site.you.relayUrlsHint": "Nakili hizi kutoka kwa mtoa huduma wako wa TURN. Ikiwa mtoa huduma anatoa TCP, ongeza mstari wa pili unaoishia na ?transport=tcp; hii husaidia kwenye mitandao inayozuia UDP. Tumia turns: tu ikiwa mtoa huduma anatoa TLS.",
 	"site.you.relayUsername": "Jina la mtumiaji",
 	"site.you.relayPassword": "Nenosiri",
 	"site.you.relayPasswordSaved": "Limehifadhiwa; andika jipya ili kulibadilisha",

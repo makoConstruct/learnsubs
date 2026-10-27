@@ -420,6 +420,7 @@
 	"site.you.relay": "I-relay",
 	"site.you.relayIntro": "I-TURN relay ixhuma abantu abaseseshinini yokubuka ndawonye abanamanethiwekhi angakwazi ukufinyelelana ngqo. Londoloza eyodwa lapha, bese wabelana ngayo eseshinini oyilawulayo. Noma ubani kuleyo seshini angayisebenzisa uma nje usabelana ngayo.",
 	"site.you.relayUrls": "Ama-URL e-relay, eyodwa emgqeni ngamunye",
+	"site.you.relayUrlsHint": "Kopisha lawa kumhlinzeki wakho we-TURN. Uma umhlinzeki enikeza i-TCP, engeza umugqa wesibili ophela nge-?transport=tcp; lokhu kuyasiza kumanethiwekhi avimba i-UDP. Sebenzisa i-turns: kuphela uma umhlinzeki enikeza i-TLS.",
 	"site.you.relayUsername": "Igama lomsebenzisi",
 	"site.you.relayPassword": "Iphasiwedi",
 	"site.you.relayPasswordSaved": "Ilondoloziwe; thayipha entsha ukuze uyishintshe",

@@ -420,6 +420,7 @@
 	"site.you.relay": "Reley",
 	"site.you.relayIntro": "TURN reley birgalikda tomosha qilish sessiyasida tarmoqlari bir-biriga toʻgʻridan-toʻgʻri yeta olmaydigan odamlarni ulaydi. Releyni shu yerda saqlang, soʻng ijroni siz boshqaradigan sessiyada ulashing. Siz uni ulashib turganingizda, oʻsha sessiyadagi har kim undan foydalana oladi.",
 	"site.you.relayUrls": "Reley URL manzillari, har qatorda bittadan",
+	"site.you.relayUrlsHint": "Bularni TURN provayderingizdan nusxalang. Agar provayderingiz TCP taklif qilsa, oxiri ?transport=tcp bilan tugaydigan ikkinchi qator qoʻshing; bu UDP bloklangan tarmoqlarda yordam beradi. turns: manzillaridan faqat provayderingiz TLS taklif qilsagina foydalaning.",
 	"site.you.relayUsername": "Foydalanuvchi nomi",
 	"site.you.relayPassword": "Parol",
 	"site.you.relayPasswordSaved": "Saqlangan; almashtirish uchun yangisini kiriting",

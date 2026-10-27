@@ -420,6 +420,7 @@
 	"site.you.relay": "Rele",
 	"site.you.relayIntro": "TURN relesi birlikdə izləmə sessiyasında şəbəkələri bir-birinə birbaşa çata bilməyən insanları birləşdirir. Releni burada yadda saxlayın, sonra oxutmanı idarə etdiyiniz sessiyada paylaşın. Siz paylaşdığınız müddətdə həmin sessiyadakı hər kəs ondan istifadə edə bilər.",
 	"site.you.relayUrls": "Rele URL-ləri, hər sətirdə bir",
+	"site.you.relayUrlsHint": "Bunları TURN provayderinizdən kopyalayın. Provayderiniz TCP təklif edirsə, sonu ?transport=tcp ilə bitən ikinci sətir əlavə edin; bu, UDP-ni bloklayan şəbəkələrdə kömək edir. turns: URL-lərindən yalnız provayderiniz TLS təklif edirsə istifadə edin.",
 	"site.you.relayUsername": "İstifadəçi adı",
 	"site.you.relayPassword": "Parol",
 	"site.you.relayPasswordSaved": "Yadda saxlanılıb; dəyişmək üçün yenisini yazın",
