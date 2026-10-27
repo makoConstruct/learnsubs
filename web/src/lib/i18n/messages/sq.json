@@ -420,6 +420,7 @@
 	"site.you.relay": "Rele",
 	"site.you.relayIntro": "Një rele TURN lidh pjesëmarrësit e një seance shikimi së bashku, rrjetet e të cilëve nuk mund ta arrijnë drejtpërdrejt njëri-tjetrin. Ruajeni këtu, pastaj ndajeni në një seancë ku ju kontrolloni luajtjen. Kushdo në atë seancë mund ta përdorë, për sa kohë që e ndani.",
 	"site.you.relayUrls": "URL-të e relesë, një për rresht",
+	"site.you.relayUrlsHint": "Kopjojini nga ofruesi juaj i shërbimit TURN. Nëse ofruesi mbështet TCP, shtoni një rresht të dytë që mbaron me ?transport=tcp. Kjo ndihmon në rrjetet që bllokojnë UDP. Përdorni turns: vetëm nëse ofruesi mbështet TLS.",
 	"site.you.relayUsername": "Emri i përdoruesit",
 	"site.you.relayPassword": "Fjalëkalimi",
 	"site.you.relayPasswordSaved": "I ruajtur; shkruani një të ri për ta zëvendësuar",

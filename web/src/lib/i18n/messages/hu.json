@@ -420,6 +420,7 @@
 	"site.you.relay": "Továbbító",
 	"site.you.relayIntro": "A TURN-továbbító összeköti a közös nézési munkamenet azon résztvevőit, akiknek a hálózatai nem érik el közvetlenül egymást. Mentsd el itt, majd oszd meg egy olyan munkamenetben, ahol te irányítod a lejátszást. Amíg megosztod, a munkamenetben bárki használhatja.",
 	"site.you.relayUrls": "A továbbító URL-címei, soronként egy",
+	"site.you.relayUrlsHint": "Ezeket a TURN-szolgáltatódtól másold át. Ha a szolgáltató TCP-t is kínál, adj hozzá egy második sort, amelynek a végén ?transport=tcp áll. Ez segít az UDP-t blokkoló hálózatokon. A turns: előtagot csak akkor használd, ha a szolgáltató TLS-t is kínál.",
 	"site.you.relayUsername": "Felhasználónév",
 	"site.you.relayPassword": "Jelszó",
 	"site.you.relayPasswordSaved": "Elmentve; új beírásával lecserélheted",

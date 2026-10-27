@@ -420,6 +420,7 @@
 	"site.you.relay": "Relay",
 	"site.you.relayIntro": "A TURN relay connects people in a cowatch session whose networks can’t reach each other directly. Save one here, then bring it to a session you control. Anyone in that session can use it while you bring it.",
 	"site.you.relayUrls": "Relay URLs, one per line",
+	"site.you.relayUrlsHint": "Copy these from your TURN provider. Add a second line ending in ?transport=tcp if they offer TCP; it helps on networks that block UDP. Use turns: only if they offer TLS.",
 	"site.you.relayUsername": "Username",
 	"site.you.relayPassword": "Password",
 	"site.you.relayPasswordSaved": "Saved; type a new one to replace it",

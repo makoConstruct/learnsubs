@@ -420,6 +420,7 @@
 	"site.you.relay": "Välityspalvelin",
 	"site.you.relayIntro": "TURN-välityspalvelin yhdistää ne yhteiskatseluistunnon osallistujat, joiden verkot eivät tavoita toisiaan suoraan. Tallenna se tähän ja jaa se sitten istunnossa, jossa ohjaat toistoa. Kaikki istunnon osallistujat voivat käyttää sitä niin kauan kuin jaat sitä.",
 	"site.you.relayUrls": "Välityspalvelimen URL-osoitteet, yksi riviä kohden",
+	"site.you.relayUrlsHint": "Kopioi ne TURN-palveluntarjoajaltasi. Jos palveluntarjoaja tukee TCP:tä, lisää toinen rivi, jonka lopussa on ?transport=tcp. Siitä on apua verkoissa, jotka estävät UDP-liikenteen. Käytä etuliitettä turns: vain, jos palveluntarjoaja tukee TLS:ää.",
 	"site.you.relayUsername": "Käyttäjätunnus",
 	"site.you.relayPassword": "Salasana",
 	"site.you.relayPasswordSaved": "Tallennettu; kirjoita uusi korvataksesi sen",

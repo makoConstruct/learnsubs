@@ -420,6 +420,7 @@
 	"site.you.relay": "Relay",
 	"site.you.relayIntro": "TURN relay spája účastníkov spoločného pozerania, ktorých siete sa nedokážu navzájom priamo spojiť. Uložte si ho tu a potom ho poskytnite v relácii, v ktorej ovládate prehrávanie. Kým ho poskytujete, môže ho používať ktokoľvek v tejto relácii.",
 	"site.you.relayUrls": "URL adresy relay servera, jedna na riadok",
+	"site.you.relayUrlsHint": "Skopírujte ich od svojho poskytovateľa TURN. Ak poskytovateľ ponúka TCP, pridajte druhý riadok končiaci na ?transport=tcp. Pomáha to v sieťach, ktoré blokujú UDP. Použite turns: len vtedy, ak poskytovateľ ponúka TLS.",
 	"site.you.relayUsername": "Používateľské meno",
 	"site.you.relayPassword": "Heslo",
 	"site.you.relayPasswordSaved": "Uložené; zadajte nové, ak ho chcete nahradiť",

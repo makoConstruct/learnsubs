@@ -420,6 +420,7 @@
 	"site.you.relay": "Tarpinis serveris",
 	"site.you.relayIntro": "TURN tarpinis serveris sujungia bendro žiūrėjimo sesijos dalyvius, kurių tinklai negali tiesiogiai pasiekti vienas kito. Išsaugokite jį čia, tada pasidalykite juo sesijoje, kurioje valdote grotuvą. Kol juo dalijatės, jį gali naudoti visi tos sesijos dalyviai.",
 	"site.you.relayUrls": "Tarpinio serverio URL adresai, po vieną eilutėje",
+	"site.you.relayUrlsHint": "Nukopijuokite juos iš savo TURN paslaugų teikėjo. Jei teikėjas siūlo TCP, pridėkite antrą eilutę su ?transport=tcp pabaigoje. Tai padeda tinkluose, kurie blokuoja UDP. Naudokite turns: tik tada, jei teikėjas siūlo TLS.",
 	"site.you.relayUsername": "Naudotojo vardas",
 	"site.you.relayPassword": "Slaptažodis",
 	"site.you.relayPasswordSaved": "Išsaugotas; įveskite naują, kad jį pakeistumėte",

@@ -420,6 +420,7 @@
 	"site.you.relay": "Relee",
 	"site.you.relayIntro": "TURN-relee ühendab koos vaatamise seansi osalejaid, kelle võrgud ei jõua otse üksteiseni. Salvesta see siia ja jaga seda seansis, kus sina mängijat juhid. Kuni sa seda jagad, saavad kõik selle seansi osalejad seda kasutada.",
 	"site.you.relayUrls": "Relee URL-id, üks rea kohta",
+	"site.you.relayUrlsHint": "Kopeeri need oma TURN-teenuse pakkujalt. Kui pakkuja toetab TCP-d, lisa teine rida, mille lõpus on ?transport=tcp. See aitab võrkudes, mis blokeerivad UDP-d. Kasuta eesliidet turns: ainult siis, kui pakkuja toetab TLS-i.",
 	"site.you.relayUsername": "Kasutajanimi",
 	"site.you.relayPassword": "Parool",
 	"site.you.relayPasswordSaved": "Salvestatud; asendamiseks sisesta uus",

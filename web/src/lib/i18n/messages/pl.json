@@ -420,6 +420,7 @@
 	"site.you.relay": "Przekaźnik",
 	"site.you.relayIntro": "Przekaźnik TURN łączy uczestników wspólnego oglądania, których sieci nie mogą połączyć się ze sobą bezpośrednio. Zapisz go tutaj, a potem udostępnij w sesji, w której sterujesz odtwarzaniem. Dopóki go udostępniasz, może z niego korzystać każdy w tej sesji.",
 	"site.you.relayUrls": "Adresy URL przekaźnika, po jednym w wierszu",
+	"site.you.relayUrlsHint": "Skopiuj je od swojego dostawcy TURN. Jeśli dostawca oferuje TCP, dodaj drugi wiersz kończący się na ?transport=tcp. Pomaga to w sieciach, które blokują UDP. Używaj turns: tylko wtedy, gdy dostawca oferuje TLS.",
 	"site.you.relayUsername": "Nazwa użytkownika",
 	"site.you.relayPassword": "Hasło",
 	"site.you.relayPasswordSaved": "Zapisane; wpisz nowe, aby je zastąpić",

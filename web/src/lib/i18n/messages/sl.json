@@ -420,6 +420,7 @@
 	"site.you.relay": "Posrednik",
 	"site.you.relayIntro": "Posrednik TURN poveže udeležence skupnega gledanja, katerih omrežja se ne morejo neposredno povezati med seboj. Shranite ga tukaj in ga nato delite v seji, v kateri upravljate predvajanje. Dokler ga delite, ga lahko uporablja vsak v tej seji.",
 	"site.you.relayUrls": "URL-ji posrednika, eden v vsaki vrstici",
+	"site.you.relayUrlsHint": "Prekopirajte jih od svojega ponudnika TURN. Če ponudnik ponuja TCP, dodajte drugo vrstico, ki se konča s ?transport=tcp. To pomaga v omrežjih, ki blokirajo UDP. Uporabite turns: samo, če ponudnik ponuja TLS.",
 	"site.you.relayUsername": "Uporabniško ime",
 	"site.you.relayPassword": "Geslo",
 	"site.you.relayPasswordSaved": "Shranjeno; vnesite novo, da ga zamenjate",

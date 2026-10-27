@@ -420,6 +420,7 @@
 	"site.you.relay": "Relej",
 	"site.you.relayIntro": "TURN relej povezuje učesnike zajedničkog gledanja čije mreže ne mogu direktno doprijeti jedna do druge. Sačuvajte ga ovdje, pa ga podijelite u sesiji u kojoj upravljate reprodukcijom. Svi u toj sesiji mogu ga koristiti dok ga dijelite.",
 	"site.you.relayUrls": "URL adrese releja, po jedna u redu",
+	"site.you.relayUrlsHint": "Kopirajte ih od svog TURN provajdera. Ako provajder nudi TCP, dodajte drugi red koji se završava na ?transport=tcp. To pomaže u mrežama koje blokiraju UDP. Koristite turns: samo ako provajder nudi TLS.",
 	"site.you.relayUsername": "Korisničko ime",
 	"site.you.relayPassword": "Lozinka",
 	"site.you.relayPasswordSaved": "Sačuvana; unesite novu da je zamijenite",

@@ -420,6 +420,7 @@
 	"site.you.relay": "Starpniekserveris",
 	"site.you.relayIntro": "TURN starpniekserveris savieno kopīgas skatīšanās sesijas dalībniekus, kuru tīkli nevar tieši sasniegt viens otru. Saglabājiet to šeit un pēc tam kopīgojiet sesijā, kurā jūs kontrolējat atskaņošanu. Kamēr jūs to kopīgojat, to var izmantot ikviens šīs sesijas dalībnieks.",
 	"site.you.relayUrls": "Starpniekservera URL, pa vienam katrā rindā",
+	"site.you.relayUrlsHint": "Nokopējiet tos no sava TURN pakalpojumu sniedzēja. Ja pakalpojumu sniedzējs piedāvā TCP, pievienojiet otru rindu, kuras beigās ir ?transport=tcp. Tas palīdz tīklos, kas bloķē UDP. Izmantojiet turns: tikai tad, ja pakalpojumu sniedzējs piedāvā TLS.",
 	"site.you.relayUsername": "Lietotājvārds",
 	"site.you.relayPassword": "Parole",
 	"site.you.relayPasswordSaved": "Saglabāta; ierakstiet jaunu, lai to aizstātu",
