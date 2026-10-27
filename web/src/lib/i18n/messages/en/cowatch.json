@@ -174,7 +174,6 @@
 	"error.cowatch.noControl": "You haven’t been given control of the player.",
 	"error.cowatch.noSession": "There is no session at this address.",
 	"error.cowatch.noSuchPerson": "No such person in this session.",
-	"error.cowatch.nobody": "There’s nobody to connect to in this session.",
 	"error.cowatch.notInSession": "You are no longer in this session.",
 	"error.cowatch.peerBusy": "That peer is already sending to too many people.",
 	"error.cowatch.peerCannotProvide": "That peer cannot currently provide this film.",
