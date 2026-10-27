@@ -129,24 +129,6 @@
 	{/if}
 </section>
 
-{#if signedIn}
-	<section class="section measure">
-		<h3>{t('site.you.relay')}</h3>
-		<p class="dim small">{t('site.you.relayIntro')}</p>
-		<form class="enter" style="margin-top:10px" onsubmit={(e) => { e.preventDefault(); relayDo(true); }}>
-			<textarea class="mono" rows="3" spellcheck="false" autocomplete="off" placeholder={t('site.you.relayUrls')} aria-label={t('site.you.relayUrls')} bind:value={relayUrls}></textarea>
-			<input autocomplete="off" placeholder={t('site.you.relayUsername')} aria-label={t('site.you.relayUsername')} bind:value={relayUser} />
-			<input type="password" autocomplete="new-password" placeholder={t(relay.data ? 'site.you.relayPasswordSaved' : 'site.you.relayPassword')} aria-label={t('site.you.relayPassword')} bind:value={relayPass} />
-			<div class="row">
-				<button class="btn small" disabled={relayBusy}>{t('site.you.relaySave')}</button>
-				{#if relay.data}<button type="button" class="btn small alt" disabled={relayBusy} onclick={() => relayDo(false)}>{t('site.you.relayRemove')}</button>{/if}
-			</div>
-		</form>
-		{#if relayNote}<p class="small" role="status">{relayNote}</p>{/if}
-		{#if relayError}<p class="error small" role="alert">{relayError}</p>{/if}
-	</section>
-{/if}
-
 <section class="section measure">
 	<h3>{t('site.you.native')}</h3>
 	<select aria-label={t('site.you.native')} value={nativeLanguage.code} onchange={(e) => setNativeLanguage(e.currentTarget.value)}>
@@ -175,6 +157,24 @@
 		{/if}
 	</p>
 </section>
+
+{#if signedIn}
+	<section class="section measure">
+		<h3>{t('site.you.relay')}</h3>
+		<p class="dim small">{t('site.you.relayIntro')}</p>
+		<form class="enter" style="margin-top:10px" onsubmit={(e) => { e.preventDefault(); relayDo(true); }}>
+			<textarea class="mono" rows="3" spellcheck="false" autocomplete="off" placeholder={t('site.you.relayUrls')} aria-label={t('site.you.relayUrls')} bind:value={relayUrls}></textarea>
+			<input autocomplete="off" placeholder={t('site.you.relayUsername')} aria-label={t('site.you.relayUsername')} bind:value={relayUser} />
+			<input type="password" autocomplete="new-password" placeholder={t(relay.data ? 'site.you.relayPasswordSaved' : 'site.you.relayPassword')} aria-label={t('site.you.relayPassword')} bind:value={relayPass} />
+			<div class="row">
+				<button class="btn small" disabled={relayBusy}>{t('site.you.relaySave')}</button>
+				{#if relay.data}<button type="button" class="btn small alt" disabled={relayBusy} onclick={() => relayDo(false)}>{t('site.you.relayRemove')}</button>{/if}
+			</div>
+		</form>
+		{#if relayNote}<p class="small" role="status">{relayNote}</p>{/if}
+		{#if relayError}<p class="error small" role="alert">{relayError}</p>{/if}
+	</section>
+{/if}
 
 <section class="section measure">
 	<h3>{t('site.you.kept')}</h3>
