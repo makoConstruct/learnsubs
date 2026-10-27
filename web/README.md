@@ -295,16 +295,17 @@ names, addresses, SDP and credentials. For lower-level browser details, open `br
 
 Without a relay, some network pairs still cannot connect, and our server runs none. A signed-in person can save one
 TURN relay on their account at `/you`: one to four `turn:`/`turns:` URLs with a host and port (optionally
-`?transport=udp` or `?transport=tcp`), a username and a password (where UDP is blocked, a `turns:` URL on port 443 helps). The password never goes back to a page. In a
-session, a controller with one saved can switch on "Bring my relay" in the session bar; while they bring it,
-`cowatch:relays` hands it to the session's online members, read from the bringer's account each time it's asked, so
-switching it off, leaving, losing control or clearing it on `/you` stops new handouts at once. Keeping the password
-safe is a matter of trust between the bringer and whoever they give the session link to.
+`?transport=udp` or `?transport=tcp`), a username and a password (where UDP is blocked, a `turns:` URL on port 443
+helps). The password never goes back to a page. In a session, a controller with one saved can switch on "Bring my
+relay" in the session bar; while they bring it, `cowatch:relays` hands it to the session's online members, read
+from the bringer's account each time it's asked, so switching it off, leaving, losing control or clearing it on
+`/you` stops new handouts at once. Keeping the password safe is a matter of trust between the bringer and whoever
+they give the session link to.
 
 Each browser probes its NAT mapping against STUN when it joins. A link asks for relays when that mapping varies per
-destination (a symmetric NAT), and on the second attempt of any dial; otherwise it uses STUN only. ICE gets every
-brought relay at once (at most four, asked for again after 30 s) and still prefers direct pairs. Diagnostics name relays by position, never by
-host, and never carry credentials.
+destination (a symmetric NAT), and on the second attempt of any dial and that attempt's lanes; otherwise it uses
+STUN only. ICE gets every brought relay at once (at most four, asked for again after 30 s) and still prefers direct
+pairs. Diagnostics name relays by position, never by host, and never carry credentials.
 
 `npm test` covers framing limits, signalling readiness/acknowledgements, error redaction, close/backpressure
 cleanup, relay checks and handouts, and the mapping probe. Against a local development server and backend:

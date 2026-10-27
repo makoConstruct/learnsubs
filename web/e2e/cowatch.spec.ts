@@ -376,11 +376,13 @@ for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest who c
 		} as typeof RTCPeerConnection;
 	});
 	await expect(nat.getByRole('heading', { name: 'Couldn’t connect to anyone in this session' })).toBeVisible({ timeout: 75_000 });
+	await expect(nat.getByText('Nobody has brought a TURN relay; a controller with one saved on their account can bring it.')).toBeVisible();
 	await nat.getByText('Connection diagnostics', { exact: true }).click();
 	const report = JSON.parse((await nat.locator('.diagnostics pre').textContent())!);
 	expect(report.failure.stage).toBe('ice');
 	expect(report.connections[0].remote.host + report.connections[0].remote.srflx).toBeGreaterThan(0);
-	expect(report.relayConfigured).toBe(false);
+	expect(report.relays).toBe(0);
+	expect(['stable', 'varies', 'unknown']).toContain(report.mapping);
 	expect(JSON.stringify(report)).not.toContain(new URL(link).searchParams.get('cowatch'));
 	expect(JSON.stringify(report)).not.toMatch(/a=ice-pwd|a=fingerprint|candidate:|10\.1\.|127\.0\.0\.1/);
 	await nat.context().grantPermissions(['clipboard-read', 'clipboard-write']);
