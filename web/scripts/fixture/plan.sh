@@ -12,5 +12,5 @@ F=/var/lib/hermes-swarm/workspace/learnsubs-fixture
 # The container is lbfx-plan, outside every run's lbfx{r}- names, which run.sh clears.
 cli=(scripts/fixture.ts plan)
 if [ "${1:-}" = matrix ]; then shift; cli=(scripts/cowatch-matrix.ts --backend kernel); fi
-exec timeout 120 docker run --rm --name lbfx-plan --network none --memory 1g --pids-limit 256 --security-opt no-new-privileges \
+exec timeout 120 docker run --rm --init --name lbfx-plan --network none --memory 1g --pids-limit 256 --security-opt no-new-privileges \
 	--user 10000:10000 -e HOME=/work/home -v "$F:/work" -w /work/web learnsubs-bench:local node --import tsx "${cli[@]}" "$@"

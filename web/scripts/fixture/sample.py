@@ -23,7 +23,10 @@ def cpuset(s):
 
 CORES = cpuset(T['cores']) | cpuset(T['ctl']['core'])
 NAMES = [T['ctl']['container']] + [p['container'] for p in T['peers']]
-ids = subprocess.run(['docker', 'inspect', '--format', '{{.Name}} {{.Id}}', *NAMES], capture_output=True, text=True).stdout.split()
+try:  # as run() below: over 10 s, no cgroups (the judge then names each container's missing samples)
+    ids = subprocess.run(['docker', 'inspect', '--format', '{{.Name}} {{.Id}}', *NAMES], capture_output=True, text=True, timeout=10).stdout.split()
+except subprocess.TimeoutExpired:
+    ids = []
 CG = {name.lstrip('/'): f'/sys/fs/cgroup/system.slice/docker-{cid}.scope' for name, cid in zip(ids[::2], ids[1::2])}
 
 def ticks(stat):  # utime + stime of a /proc/.../stat line, and its comm

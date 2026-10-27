@@ -18,6 +18,22 @@ r=$(jq -r .run "$D/topology.json")
 x=lbfx$r
 sampler= bench=
 
+# One live run.sh per run number: clean below destroys every lbfx{r}- resource, which would wreck a live run with the
+# same number (a selftest during a matrix lane, another session). /run/lbfx{r}.pid names the run.sh that holds it; a
+# holder that is gone (kill -9) no longer counts, so the next run.sh takes over as before. The check and the claim are
+# made under flock on /run/lbfx{r}.lock, held only for them (fd 9 is closed before anything starts, so no child holds it).
+pidf=/run/$x.pid
+exec 9> "/run/$x.lock"
+flock -w 10 9 || { echo "run.sh: $x: /run/$x.lock still held after 10 s; not starting $D" >&2; exit 2; }
+holder=$(cat "$pidf" 2>/dev/null || true) cmd=
+if [[ "$holder" =~ ^[0-9]+$ ]] && [ "$holder" != $$ ]; then cmd=$(tr '\0' ' ' < "/proc/$holder/cmdline" 2>/dev/null || true); fi
+if [[ "$cmd" == *run.sh* ]]; then
+	echo "run.sh: $x is in use by run.sh pid $holder (${cmd:0:200}): not starting $D (use another --run)" >&2
+	exit 2
+fi
+echo $$ > "$pidf"
+exec 9>&-
+
 # Every container, the control network, every netns and netns link named lbfx{r}-.
 clean() {
 	local c ns
@@ -34,6 +50,7 @@ teardown() {
 	sh "$D/down.sh" >/dev/null 2>&1 || true
 	clean
 	chown -R 10000:10000 "$D" >/dev/null 2>&1 || true
+	if [ "$(cat "$pidf" 2>/dev/null)" = $$ ]; then rm -f "$pidf"; fi
 }
 
 clean

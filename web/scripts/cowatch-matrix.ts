@@ -94,6 +94,7 @@ if (!kernel && opt.backend !== 'proxy') throw new Error(`--backend ${opt.backend
 if (kernel && (opt.remote || opt.baseline || opt.calibrate)) throw new Error('--backend kernel takes no --remote, --baseline or --calibrate: every peer runs on the VM at its designed rates');
 if (kernel && opt.plan === opt.report) throw new Error('--backend kernel: --plan or --report');
 if (!kernel && (opt.plan || opt.report)) throw new Error('--plan and --report are for --backend kernel');
+for (const k of ['bitrate', 'mb', 'meta', 'seconds'] as const) if (opt[k] === '' || !Number.isFinite(Number(opt[k]))) throw new Error(`bad --${k} ${opt[k]}: a number`);
 const out = kernel ? workDir(opt.out, '--out') : opt.out, web = fileURLToPath(new URL('..', import.meta.url));
 mkdirSync(out, { recursive: true });
 const NICE = ['nice', '-n', '10'];

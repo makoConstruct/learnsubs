@@ -200,7 +200,8 @@ export function assignLanes(runs: { id: string; cores: number }[], usable: numbe
 	usable = [...new Set(usable)].sort((a, b) => a - b);
 	if (usable.includes(0)) throw new Error('core 0 is the guest\'s: runs use cores 1–9');
 	const room = usable.length >= 2 ? usable.length : 0;
-	const fit = runs.filter((r) => r.cores <= room), refused = runs.filter((r) => r.cores > room);
+	const placed = (r: { cores: number }) => Number.isFinite(r.cores) && r.cores <= room; // a NaN budget is refused, not lost
+	const fit = runs.filter(placed), refused = runs.filter((r) => !placed(r));
 	const L = Math.max(2, ...fit.map((r) => r.cores)), count = Math.min(Math.floor(usable.length / L), fit.length);
 	const lanes = Array.from({ length: count }, (_, n) => {
 		const cores = usable.slice(n * L, (n + 1) * L);

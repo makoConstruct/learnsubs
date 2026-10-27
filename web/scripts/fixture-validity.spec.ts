@@ -88,7 +88,7 @@ describe('kernel validity: each reason, alone', () => {
 		expect(v.reasons).toEqual(['no probe from a to src']);
 		expect(v.valid).toBe(false);
 	});
-	it('a short probe (under 90 % of the packets it sends): named as short, not judged on its p99', () => {
+	it('a short probe (under 90 % of the packets it sends): named as short, not judged on its p50', () => {
 		const i = healthy();
 		i.probe.src[0] = { from: 'a', p50Ms: 25, p99Ms: 25, n: 12 };
 		expect(reasons(i)).toEqual(['a→src probe short: 12 of 100 packets']);
@@ -296,5 +296,9 @@ describe('lanes (runs at once on disjoint cores, the first of each the controlle
 		expect(assignLanes([{ id: 'a', cores: 1 }], [5])).toEqual({ lanes: [], refused: [{ id: 'a', cores: 1 }] });
 		expect(assignLanes([{ id: 'a', cores: 1 }, { id: 'b', cores: 3 }], [])).toEqual({ lanes: [], refused: [{ id: 'a', cores: 1 }, { id: 'b', cores: 3 }] });
 		expect(assignLanes([])).toEqual({ lanes: [], refused: [] });
+	});
+	it('a budget that isn\'t a number (NaN, ∞) is refused, not dropped from both lanes and refused', () => {
+		expect(assignLanes([{ id: 'nan', cores: NaN }, { id: 'inf', cores: Infinity }, { id: 'a', cores: 2 }])).toEqual({
+			lanes: [{ cores: '1-2', ctlCore: '1', runs: ['a'] }], refused: [{ id: 'nan', cores: NaN }, { id: 'inf', cores: Infinity }] });
 	});
 });

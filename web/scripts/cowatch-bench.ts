@@ -1261,12 +1261,13 @@ async function main() {
 			`starving: ${raw.starving.join(', ') || 'none'}`);
 		console.log(`  raw pairs: ${Object.entries(associations).map(([id, a]) => `${id} ${a.pair ?? 'none'}`).join(', ')}`);
 	}
-	for (const [k, v] of between) console.log(`  symmetric pair ${k}: proxy forwarded ${v.forwarded}, blocked ${v.blocked} packets`);
+	// The kernel backend has no proxy: its router blocks symmetric pairs (fixture-net.ts), so there is nothing counted here.
+	if (!kernel) for (const [k, v] of between) console.log(`  symmetric pair ${k}: proxy forwarded ${v.forwarded}, blocked ${v.blocked} packets`);
 	const valid = await validity();
 	console.log(report(valid).join('\n'));
 	const lanes = opt['lane-stats'] ? Object.fromEntries(await Promise.all(specs.filter((s) => !gone.has(s.name)).map(async (s) =>
 		[s.name, { t0: pageT0[s.name], links: await pages.get(s.name)!.evaluate(() => (window as unknown as Bench).laneStats ?? {}).catch(() => ({})) }] as const))) : undefined;
-	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, backend: opt.backend, mode: treeMode ? 'tree' : 'mesh', specs, tree: treeMode ? Object.fromEntries(tree) : undefined, summary, start: startInfo, queue, validity: valid, samples, proxy: stats, between: Object.fromEntries(between), checks, raw,
+	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, backend: opt.backend, mode: treeMode ? 'tree' : 'mesh', specs, tree: treeMode ? Object.fromEntries(tree) : undefined, summary, start: startInfo, queue, validity: valid, samples, proxy: stats, ...(!kernel && { between: Object.fromEntries(between) }), checks, raw,
 		...(lanes && { lanes, benchT0: +((t0 - benchStart) / 1000).toFixed(3), sockets: Object.fromEntries(sockets) }) }, null, 1));
 }
 
