@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
-import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, scaleFactor, seeded, treeCpu, treeParent, usefulRate, vbrByte, vbrIndex, vbrMap } from './cowatch-bench-lib';
+import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, scaleFactor, seeded, treeCpu, treeParent, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes } from './cowatch-bench-lib';
 
 describe('the start-speed bounds', () => {
 	// The design note's table: b = 6 Mbit/s, T_j = 20 s (B = 120 Mbit), downlinks unlimited.
@@ -157,5 +157,14 @@ describe('a VBR film (--vbr, --index)', () => {
 		expect(vbrByte(map, 1000)).toBe(1200);
 		expect(vbrIndex(map, 20).slice(0, 4)).toEqual([[0, 0], [20, 400], [40, 500], [60, 600]]);
 		expect(() => vbrMap('20', 150, 1500)).toThrow();
+	});
+});
+
+describe('wire rates', () => {
+	it('a datagram counts its payload and 42 B of headers', () => {
+		expect(wireBytes(1200)).toBe(1242);
+	});
+	it('a cap of 50 carries 48.31 Mbit/s of 1200 B payloads, as tbf did (design note §7 R1)', () => {
+		expect(50 * 1200 / wireBytes(1200)).toBeCloseTo(48.31, 2);
 	});
 });

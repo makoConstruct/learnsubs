@@ -8,6 +8,10 @@ export const MAX_KIDS = 4;
 export const LIMITS = { proxyP99Ms: 5, lagP99Ms: 50, loadPerCore: 0.8 };
 /** Calibration: the proxy is safe up to the aggregate rate whose delivery lateness p99 stays under this. */
 export const SAFE_P99_MS = 2;
+/** Headers a UDP datagram carries on the wire: Ethernet 14 + IPv4 20 + UDP 8 bytes. */
+export const WIRE_OVERHEAD = 42;
+/** A datagram's size against a link cap: links are wire rates on both backends, as the kernel backend's tbf counts them. */
+export const wireBytes = (payload: number) => payload + WIRE_OVERHEAD;
 
 export type Quantiles = { n: number; p50: number; p99: number; max: number };
 

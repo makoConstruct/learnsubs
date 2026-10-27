@@ -39,7 +39,8 @@
 //                           of it) and read from this many MiB before it, as a <video> starts at the keyframe before
 //                           where it joins; each starts once it has JOIN_BUFFER seconds from the playhead
 //   --net "rtt=80,loss=0.5,up=40,down=200,queue=100"   impair every peer's access link, through a UDP proxy here:
-//                           rtt ms (peer to peer), loss % per packet, up/down Mbit/s, queue ms before tail drop.
+//                           rtt ms (peer to peer), loss % per packet, up/down Mbit/s (wire rates: each datagram counts
+//                           42 B of headers, as the kernel backend's tbf counts the frame), queue ms before tail drop.
 //                           Per peer: "a@local[up=10,rtt=200]". Unset, and no peer has [..]: browsers connect directly.
 //                           Per peer only, "nat=symmetric": the swarm takes itself for behind a symmetric NAT, and the
 //                           proxy drops every packet between two such peers.
@@ -122,7 +123,7 @@ import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { registerHooks } from 'node:module';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
-import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, SAFE_P99_MS, treeCpu, treeParent, vbrByte, vbrIndex, vbrMap, type MachineLoad, type Quantiles, type TreeNode } from './cowatch-bench-lib';
+import { bounds, cpuTime, Histogram, invalid, parseLoadavg, quantiles, ratio, SAFE_P99_MS, treeCpu, treeParent, vbrByte, vbrIndex, vbrMap, wireBytes, type MachineLoad, type Quantiles, type TreeNode } from './cowatch-bench-lib';
 
 /** Niceness every process of the bench runs at (design note §5). */
 const NICE = 10;
@@ -270,13 +271,13 @@ function shape(from: string, to: string, size: number, deliver: () => void): boo
 	if (x.up) {
 		const start = Math.max(t, x.upBusy);
 		if (start - t > x.queue) { stats.queued++; return false; }
-		t = x.upBusy = start + size * 8 / (x.up * 1000);
+		t = x.upBusy = start + wireBytes(size) * 8 / (x.up * 1000);
 	}
 	t += (x.rtt + y.rtt) / 4;
 	if (y.down) {
 		const start = Math.max(t, y.downBusy);
 		if (start - t > y.queue) { stats.queued++; return false; }
-		t = y.downBusy = start + size * 8 / (y.down * 1000);
+		t = y.downBusy = start + wireBytes(size) * 8 / (y.down * 1000);
 	}
 	stats.forwarded++;
 	const symmetricPair = between.get(pair(from, to)); // counted where packets go on, so a leak would show
