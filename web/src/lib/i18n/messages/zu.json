@@ -155,7 +155,7 @@
 	"cowatch.view.join": "Joyina",
 	"cowatch.view.joining": "Ujoyina…",
 	"cowatch.view.kicker": "Isidlali / Ukubuka ndawonye",
-	"cowatch.view.noRelay": "Akukho mkhombandlela wokuxoxisana ofinyelele kumhlinzeki noma ebhulohweni lomlingani elitholakalayo. Akekho owabelane nge-TURN relay; umuntu olawula isidlali onayo i-relay elondolozwe ku-akhawunti yakhe angabelana ngayo.",
+	"cowatch.view.noRelay": "Akukho mkhombandlela wokuxoxisana ofinyelele kumhlinzeki noma ebhulohweni lomlingani elitholakalayo. Akekho owabelane nge-TURN relay; umuntu olawula isidlali futhi one-relay elondoloziwe ku-akhawunti yakhe angabelana ngayo.",
 	"cowatch.view.noSession": "Ayikho iseshini kuleli kheli. Hlola isixhumanisi, noma ucele esisha.",
 	"cowatch.view.nothing": "Akukho okudlalayo okwamanje.",
 	"cowatch.view.open": "Vula {name}",
