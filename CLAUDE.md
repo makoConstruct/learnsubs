@@ -39,6 +39,11 @@ message was written from, and runs `node --import tsx scripts/check-catalogue.ts
 0 problems. When English changes, update every language the same way. Say plainly where your command of a language is
 weak.
 
+Every new message is written and kept in 77 languages, so the bar for adding text is high. Before adding or rewording
+any translatable message, show the user the exact English and ask; don't add it as part of a change they approved in
+general terms. Prefer no text: a label the layout already explains, an existing message, or an untranslated technical
+term (TURN, NAT, kb/s). Hints, notes and explanations especially need the user's yes.
+
 ## Shipping to prod
 
 GitHub CI (`.github/workflows/deploy.yml`) deploys prod on every push to `main`, for each target whose sources changed:
