@@ -89,7 +89,7 @@ export function collect(request: Request): Collected {
 			learnsubVersion: CURRENT_VERSION, at: new Date().toISOString(), agent: navigator.userAgent,
 			locale: i18n.locale, native: nativeLanguage.code, learning: learningLanguage.code, signedIn: account.signedIn,
 			online: navigator.onLine, viewport: `${innerWidth}×${innerHeight}@${devicePixelRatio}`,
-			mediaSource: typeof MediaSource !== 'undefined', serviceWorker: !!navigator.serviceWorker?.controller
+			mediaSource: typeof MediaSource !== 'undefined', managedMediaSource: 'ManagedMediaSource' in globalThis, serviceWorker: !!navigator.serviceWorker?.controller
 		},
 		...sections,
 		log: entries()

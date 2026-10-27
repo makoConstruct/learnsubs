@@ -13,6 +13,10 @@ const KEEP_BEHIND_SECONDS = 8;
 const LOCAL_KEEP_BEHIND_SECONDS = 30;
 const MAX_SEGMENT_SECONDS = 30;
 const attachments = new WeakMap<HTMLVideoElement, () => void>();
+/** MediaSource, or where only Apple's ManagedMediaSource exists (iPhone Safari), that: the same API for what this does.
+ * Undefined where neither does. */
+const mediaSource = (): typeof MediaSource | undefined =>
+	typeof MediaSource !== 'undefined' ? MediaSource : (globalThis as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource;
 
 /** How the selected media is being played, for problem reports. */
 export type MediaInfo = { videoCodec: string | null; audioCodec: string | null; mime: string; plan: string; duration: number; restarts: number };
@@ -121,8 +125,12 @@ async function attachMedia(
 	options: PlaybackOptions, startTime: number
 ): Promise<() => void> {
 	if (options.signal?.aborted) throw new DOMException('Selected media was replaced.', 'AbortError');
-	if (typeof MediaSource === 'undefined') throw new Error(t('watch.error.noMediaSource'));
-	const media = new MediaSource();
+	const Source = mediaSource();
+	if (!Source) throw new Error(t('watch.error.noMediaSource'));
+	const media = new Source();
+	// A ManagedMediaSource plays only on an element that won't hand it to AirPlay (it has no source AirPlay could use).
+	const managed = typeof MediaSource === 'undefined', remote = video.disableRemotePlayback;
+	if (managed) video.disableRemotePlayback = true;
 	const url = URL.createObjectURL(media);
 	const lifecycle = new AbortController();
 	let disposed = false;
@@ -154,6 +162,7 @@ async function attachMedia(
 			video.load();
 		}
 		URL.revokeObjectURL(url);
+		if (managed) video.disableRemotePlayback = remote;
 	};
 	const active = () => {
 		if (disposed || video.getAttribute('src') !== url) {
@@ -362,13 +371,14 @@ async function attachMedia(
 async function playbackAudio(
 	audio: InputAudioTrack, videoCodec: string | null, audioCodec: string | null, duration: number, active: () => void
 ): Promise<{ readonly mime: string; readonly plan: AudioPlan }> {
-	const videoSupported = videoCodec && MediaSource.isTypeSupported(`video/mp4; codecs="${videoCodec}"`);
+	const supported = (mime: string) => !!mediaSource()?.isTypeSupported(mime);
+	const videoSupported = videoCodec && supported(`video/mp4; codecs="${videoCodec}"`);
 	const mimeFor = (codec: string | null) => `audio/mp4; codecs="${codec}"`;
 	// Both SourceBuffers must cover the video timeline. Encode incomplete audio tracks
 	// so missing lead-ins and tails can be represented by actual silent samples.
 	const coversVideo = await audio.getFirstTimestamp() <= 0 && await audio.computeDuration() >= duration;
 	active();
-	if (videoSupported && coversVideo && audioCodec && MediaSource.isTypeSupported(mimeFor(audioCodec))) {
+	if (videoSupported && coversVideo && audioCodec && supported(mimeFor(audioCodec))) {
 		return { mime: mimeFor(audioCodec), plan: { kind: 'copy' } };
 	}
 	if (audio.codec === 'ac3' || audio.codec === 'eac3') {
@@ -381,7 +391,7 @@ async function playbackAudio(
 		const quality = new Quality('high');
 		for (const codec of ['aac', 'opus'] as const) {
 			const mime = mimeFor(codec === 'aac' ? 'mp4a.40.2' : 'opus');
-			if (MediaSource.isTypeSupported(mime) && await canEncodeAudio(codec, {
+			if (supported(mime) && await canEncodeAudio(codec, {
 				numberOfChannels: audio.numberOfChannels, sampleRate: audio.sampleRate, quality
 			})) {
 				active();

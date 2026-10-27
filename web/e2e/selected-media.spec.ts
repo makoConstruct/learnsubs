@@ -69,8 +69,10 @@ test.afterAll(async () => {
 	rmSync(directory, { recursive: true, force: true });
 });
 
-for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'libopus'], ['blob', 'ac3'], ['url', 'eac3'], ['url', 'hevc']] as const) {
-	test(`plays actual selected ${codec} audio from ${sourceKind}, seeks and keeps native controls`, async ({ page }) => {
+for (const [sourceKind, codec, apple] of [['blob', 'aac', false], ['url', 'aac', false], ['blob', 'libopus', false], ['blob', 'ac3', false], ['url', 'eac3', false], ['url', 'hevc', false],
+	// iPhone Safari: no MediaSource, only Apple's ManagedMediaSource (the same object here, under that name alone).
+	['blob', 'aac', true], ['url', 'ac3', true]] as const) {
+	test(`plays actual selected ${codec} audio from ${sourceKind}${apple ? ' with only ManagedMediaSource' : ''}, seeks and keeps native controls`, async ({ page }) => {
 		const fixture = fixtures[codec];
 		test.setTimeout(60_000);
 		const errors: string[] = [];
@@ -89,6 +91,10 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 			return route.fulfill({ status: 206, headers: { 'Content-Type': 'video/x-matroska',
 				'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${sourceBytes.length}` },
 				body: sourceBytes.subarray(start, end + 1) });
+		});
+		if (apple) await page.addInitScript(() => {
+			Object.defineProperty(window, 'ManagedMediaSource', { value: window.MediaSource, configurable: true });
+			delete (window as { MediaSource?: unknown }).MediaSource;
 		});
 		await page.goto(`${base}selected-media-test`);
 		if (codec === 'hevc') test.skip(!await page.evaluate(() => MediaSource.isTypeSupported('video/mp4; codecs="hvc1.2.4.L120.B0, mp4a.40.2"')), 'Browser has no HEVC decoder');
@@ -150,6 +156,7 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 				return originalAppend.call(this, data);
 			};
 			const cleanup = await selectMedia(video, source, selected);
+			const remoteOff = video.disableRemotePlayback;
 			await wait(() => video.readyState >= 2);
 			const initialDuration = video.duration;
 			await video.play();
@@ -199,6 +206,7 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 			}
 			cleanup();
 			cleanup();
+			const remoteAfter = video.disableRemotePlayback;
 			const cleared = !video.getAttribute('src') && video.paused;
 			// Prove a different selection really plays different media, using the same element.
 			video.playbackRate = 1;
@@ -208,12 +216,13 @@ for (const [sourceKind, codec] of [['blob', 'aac'], ['url', 'aac'], ['blob', 'li
 			const defaultTone = await tone();
 			cleanupDefault();
 			await context.close();
-			return { selected, defaultTrack, initialDuration, initialTone, initialPixel, initialBuffered,
+			return { remoteOff, remoteAfter, selected, defaultTrack, initialDuration, initialTone, initialPixel, initialBuffered,
 				seekTone, seekPixel, oldBufferRemoved, observedRate, paused, pausedAfterSeek,
 				backwardTone, backwardPixel, cleared, defaultTone, failures, firstSegments,
 				crossSegmentTone, beforeTransitionTone, beforeTransitionPixel, ended, seekCommands, atEnd };
 		}, sourceKind);
 		expect(result.selected).not.toBe(result.defaultTrack);
+		expect([result.remoteOff, result.remoteAfter]).toEqual([apple, false]); // a ManagedMediaSource needs it off, only while attached
 		expect(result.initialDuration).toBeGreaterThan(79.9);
 		expect(result.initialDuration).toBeLessThan(80.2);
 		for (const sample of [result.initialTone, result.backwardTone, result.crossSegmentTone, result.beforeTransitionTone]) {
