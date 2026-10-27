@@ -411,7 +411,7 @@
 	"site.you.charged": "Kosten",
 	"site.you.free": "gratis",
 	"site.you.relay": "Relay",
-	"site.you.relayIntro": "In een sessie om samen te kijken verbindt een TURN-relay mensen van wie de netwerken elkaar niet direct kunnen bereiken. Sla er hier een op en breng hem daarna in een sessie in die jij bedient. Iedereen in die sessie kan hem gebruiken zolang jij hem inbrengt.",
+	"site.you.relayIntro": "In een sessie om samen te kijken verbindt een TURN-relay mensen van wie de netwerken elkaar niet direct kunnen bereiken. Sla er hier een op en breng hem daarna in in een sessie waarin jij het afspelen bedient. Iedereen in die sessie kan hem gebruiken zolang jij hem inbrengt.",
 	"site.you.relayUrls": "Relay-URL's, één per regel",
 	"site.you.relayUsername": "Gebruikersnaam",
 	"site.you.relayPassword": "Wachtwoord",
