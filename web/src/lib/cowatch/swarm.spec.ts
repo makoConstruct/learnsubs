@@ -783,6 +783,20 @@ describe('Swarm: telemetry', () => {
 	});
 });
 
+describe('Swarm: telemetry buffers', () => {
+	it('gives a neighbour’s gapless seconds from where it plays (this playhead shifted by their lags), and its own', async () => {
+		const { sw, add } = await viewer(); // 8 pieces over 80 s, no index: piece i holds seconds 10i to 10i + 10
+		const b = add('b', { have: [1, 2, 4] });
+		Object.assign(b.link, { ip: 'v4+v6' });
+		sw.roster([{ id: 'me', lag: 0 }, { id: 'b', lag: 10 }]);
+		sw.playhead(25, false); // b plays at 15: pieces 1 and 2 held, 3 missing
+		const t = sw.telemetry();
+		expect(t.links[0]).toMatchObject({ peer: 'b', ip: 'v4+v6', buffer: 15 });
+		expect(t.buffer).toBe(0); // this peer has nothing at 25
+		sw.close();
+	});
+});
+
 describe('Swarm: brought relays', () => {
 	it('tells the overlay whether the room has a relay, so symmetric pairs are dialled last instead of never', async () => {
 		const { sw } = await viewer();

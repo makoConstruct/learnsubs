@@ -1,20 +1,23 @@
 import type { Nat } from './overlay';
-import type { Diagnostic } from './webrtc';
+import type { Diagnostic, Reach } from './webrtc';
 
 /** What this browser's links show of the peers it is connected to (Telemetry.svelte). Rates are measured here, from
  * the bytes each link has carried; nothing is asked of other peers. */
 export type Peering = 'neighbour' | 'parent' | 'child';
-export type LinkTelemetry = Readonly<{ peer: string; kind: Peering; lanes: number; bytesIn: number; bytesOut: number; path?: Diagnostic['pair'] }>;
-/** `nats`: each peer's NAT class, where this peer has been told it (the mesh's hellos and gossip); `nat`, its own. */
-export type Telemetry = Readonly<{ at: number; links: readonly LinkTelemetry[]; nats: Readonly<Record<string, Nat>>; nat?: Nat }>;
-type Counted = { bytesIn: number; bytesOut: number; path?: Diagnostic['pair'] };
+/** `ip`: the families the peer reaches the internet in, as its candidates show; `buffer`: seconds of film it holds without
+ * a gap from where it plays, where this peer knows its pieces (a mesh neighbour). */
+export type LinkTelemetry = Readonly<{ peer: string; kind: Peering; lanes: number; bytesIn: number; bytesOut: number; path?: Diagnostic['pair']; ip?: Reach; buffer?: number }>;
+/** `nats`: each peer's NAT class, where this peer has been told it (the mesh's hellos and gossip); `nat` and `buffer`,
+ * its own. */
+export type Telemetry = Readonly<{ at: number; links: readonly LinkTelemetry[]; nats: Readonly<Record<string, Nat>>; nat?: Nat; buffer?: number }>;
+type Counted = { bytesIn: number; bytesOut: number; path?: Diagnostic['pair']; ip?: Reach };
 
-/** A peer's links (its lanes; the first carries the path) as one entry. */
-export function linkTelemetry(peer: string, kind: Peering, lanes: readonly Counted[]): LinkTelemetry {
+/** A peer's links (its lanes; the first carries the path and what its candidates showed) as one entry. */
+export function linkTelemetry(peer: string, kind: Peering, lanes: readonly Counted[], buffer?: number): LinkTelemetry {
 	let bytesIn = 0, bytesOut = 0;
 	for (const l of lanes) { bytesIn += l.bytesIn; bytesOut += l.bytesOut; }
-	const path = lanes[0]?.path;
-	return { peer, kind, lanes: lanes.length, bytesIn, bytesOut, ...(path && { path }) };
+	const path = lanes[0]?.path, ip = lanes[0]?.ip;
+	return { peer, kind, lanes: lanes.length, bytesIn, bytesOut, ...(path && { path }), ...(ip && { ip }), ...(buffer !== undefined && { buffer }) };
 }
 
 export type Rate = { down: number; up: number };
@@ -33,4 +36,16 @@ export function rates(before: Telemetry | null, after: Telemetry): { peers: Map<
 		total.up += r.up;
 	}
 	return { peers, total };
+}
+
+/** Seconds of film from `from` held without a gap: from the piece holding the byte `from` plays at to the first one
+ * missing (the rest of the film if none is), timed by the film's index or bitrate (`timeAt`). Undefined without a
+ * position for `from` (`byteAt`). */
+export function buffered(o: { from: number; duration: number; count: number; piece: number; has: (i: number) => boolean;
+	byteAt: (seconds: number) => number | null; timeAt: (byte: number) => number }): number | undefined {
+	const byte = o.byteAt(o.from);
+	if (byte === null) return undefined;
+	let i = Math.floor(byte / o.piece);
+	while (i < o.count && o.has(i)) i++;
+	return Math.max(0, (i >= o.count ? o.duration : o.timeAt(i * o.piece)) - o.from);
 }

@@ -26,6 +26,8 @@ export type Mapping = 'stable' | 'varies' | 'unknown';
 /** What a STUN server did for a family: `answered`, a candidate of its own; `same`, an answer the browser dropped as a
  * copy of another server's (inferred once gathering ended, with the mapping stable); `error`, it failed. */
 export type StunAnswer = 'answered' | 'same' | 'error' | 'none';
+/** The address families a peer reaches the internet in, as its public (srflx) candidates show. */
+export type Reach = 'v4' | 'v6' | 'v4+v6';
 /** What a relay did: `answered`, a relay candidate; `auth`, error 401 (wrong username or password); `unreachable`, 701. */
 export type RelayAnswer = 'answered' | 'auth' | 'unreachable' | 'none';
 const RANK: Record<RelayAnswer, number> = { none: 0, unreachable: 1, auth: 2, answered: 3 };
@@ -178,6 +180,12 @@ export class Candidates {
 			[...this.answers.values()].every((a) => a.v4 !== 'error')) return 'stable';
 		return 'unknown';
 	}
+	/** The families this end (`local`) or the remote showed srflx candidates in: a host's address is hidden (mDNS) or
+	 * private, so only a srflx says the family reaches the internet. */
+	reach(side: 'local' | 'remote'): Reach | undefined {
+		const f = (side === 'local' ? this.localFamilies : this.remoteFamilies).get('srflx');
+		return f && f.v4 && f.v6 ? 'v4+v6' : f?.v4 ? 'v4' : f?.v6 ? 'v6' : undefined;
+	}
 	report(gathering: RTCIceGatheringState): Pick<Diagnostic, 'local' | 'remote' | 'stunErrors' | 'localFamilies' | 'remoteFamilies' | 'mapping' | 'remoteMapping' | 'stun' | 'relay'> {
 		const mapping = this.mapping(gathering);
 		const stun: Record<string, { v4: StunAnswer; v6: StunAnswer }> = {};
@@ -189,8 +197,9 @@ export class Candidates {
 	}
 }
 
-/** This peer's mapping, from a connection made only to gather against `config`'s servers, closed within `ms`. */
-export async function probeMapping(config: RTCConfiguration, make = (c: RTCConfiguration) => new RTCPeerConnection(c), ms = 3000): Promise<Mapping> {
+/** This peer's mapping and IP reach, from a connection made only to gather against `config`'s servers, closed within
+ * `ms`. */
+export async function probe(config: RTCConfiguration, make = (c: RTCConfiguration) => new RTCPeerConnection(c), ms = 3000): Promise<{ mapping: Mapping; reach?: Reach }> {
 	let pc: RTCPeerConnection | undefined, timer: ReturnType<typeof setTimeout> | undefined, ended = false;
 	const candidates = new Candidates(config.iceServers ?? STUN_SERVERS);
 	try {
@@ -206,12 +215,15 @@ export async function probeMapping(config: RTCConfiguration, make = (c: RTCConfi
 		c.createDataChannel('nat');
 		// The timer bounds the offer too: one that never comes leaves the mapping unknown.
 		await Promise.race([c.createOffer().then((o) => c.setLocalDescription(o)).then(() => done), done]);
-		return candidates.mapping(ended ? 'complete' : 'gathering');
-	} catch { return 'unknown'; } finally {
+		const reach = candidates.reach('local');
+		return { mapping: candidates.mapping(ended ? 'complete' : 'gathering'), ...(reach && { reach }) };
+	} catch { return { mapping: 'unknown' }; } finally {
 		clearTimeout(timer);
 		pc?.close();
 	}
 }
+/** `probe`'s mapping alone. */
+export async function probeMapping(...a: Parameters<typeof probe>): Promise<Mapping> { return (await probe(...a)).mapping; }
 /** The selected pair's family, from its candidates' addresses as getStats gives them. */
 export function pairFamily(...addresses: (string | null | undefined)[]): 'v4' | 'v6' | undefined {
 	for (const a of addresses) { const f = familyOf(a); if (f === 'v4' || f === 'v6') return f; }

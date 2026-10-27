@@ -11,7 +11,7 @@ import { indexedMeta } from './film-index';
 import { META } from './swarm';
 import { streamUrl } from './stream';
 import { SignalInbox } from './signals';
-import { ConnectionError, failure, probeMapping, type Diagnostic, type Failure, type Mapping, type Signal } from './webrtc';
+import { ConnectionError, failure, probe, type Diagnostic, type Failure, type Mapping, type Reach, type Signal } from './webrtc';
 import type { Telemetry } from './telemetry';
 import { STUN_SERVERS, type IceServer } from '../../../convex/cowatchIce';
 import type { Host, LinkState, Network } from './network';
@@ -98,6 +98,8 @@ export class Session {
 	connectionReports = $state<Diagnostic[]>([]);
 	/** This peer's NAT mapping, probed against STUN when it joined (webrtc.ts probeMapping). */
 	mapping = $state<Mapping>('unknown');
+	/** The address families this peer reaches the internet in, from the same probe. */
+	reach = $state<Reach | undefined>(undefined);
 	/** How many relays the last config that asked for them carried. */
 	relayCount = $state(0);
 	error = $state('');
@@ -282,7 +284,7 @@ export class Session {
 		store('cowatch-tab', { ...stored('cowatch-tab', {}, () => sessionStorage), [this.token]: peer }, () => sessionStorage);
 		const auth = this.auth();
 		// STUN only: a relay here would open an allocation on someone's account.
-		this.probe = probeMapping({ iceServers: STUN_SERVERS }).then((m) => (this.mapping = m));
+		this.probe = probe({ iceServers: STUN_SERVERS }).then((p) => { this.reach = p.reach; return (this.mapping = p.mapping); });
 
 		this.stops.push(this.client.onUpdate(api.cowatch.room, { token: this.token }, (r) => this.update(r)));
 		this.followChat(this.now());

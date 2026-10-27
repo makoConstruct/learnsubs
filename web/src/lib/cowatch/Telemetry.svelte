@@ -6,8 +6,10 @@
 
 	// Each person here as this browser sees them: how it is linked to them (neighbour, parent, child), the path of that
 	// link (candidate types, protocol, family) and its round trip, what it receives from and sends them, their NAT class
-	// where they have shared it, and how much of the film they have. A path is P2P, or TURN when a relay carries it; your
-	// own row counts the relays brought to the session. Measured every second while shown; paths every 2.
+	// where they have shared it and the IP families they reach the internet in, and how much of the film they have, with
+	// the seconds of it they hold without a gap from where they play (where this browser knows their pieces). A path is
+	// P2P, or TURN when a relay carries it; your own row counts the relays brought to the session. Measured every second
+	// while shown; paths every 2.
 	let { session }: { session: Session } = $props();
 	let snap = $state<Telemetry | null>(null);
 	let measured = $state<{ peers: Map<string, Rate>; total: Rate }>({ peers: new Map(), total: { down: 0, up: 0 } });
@@ -43,14 +45,14 @@
 				<div class="line">
 					<Disc hue={p.hue} angle={p.angle} /><b>{p.name}</b>
 					<span>{me ? t('cowatch.chat.you') : link ? t(kinds[link.kind]) + (link.lanes > 1 ? ` ×${link.lanes}` : '') : t('cowatch.telemetry.none')}</span>
-					<span class="dim">NAT {nat ?? '—'}{me ? ` · ${session.mapping}` : ''}</span>
+					<span class="dim">NAT {nat ?? '—'}{me ? ` · ${session.mapping}` : ''} · {(me ? session.reach : link?.ip) ?? '—'}</span>
 					{#if me}<span class="dim">TURN ×{brought}</span>{/if}
 				</div>
 				<div class="line dim">
 					{#if link?.path}{@const relayed = link.path.local === 'relay' || link.path.remote === 'relay'}<span><span class:turn={relayed}>{relayed ? 'TURN' : 'P2P'}</span> {link.path.local} → {link.path.remote} · {link.path.protocol}{link.path.family ? `/${link.path.family}` : ''}</span>{/if}
 					{#if link?.path?.rttMs !== undefined}<span>{number.format(link.path.rttMs)} ms</span>{/if}
 					{#if me || link}<span>↓ {rate(r?.down)}</span><span>↑ {rate(r?.up)}</span>{/if}
-					{#if has !== undefined}<span>{t('cowatch.telemetry.has', { percent: percent.format(has) })}</span>{/if}
+					{#if has !== undefined}{@const buffer = me ? snap?.buffer : link?.buffer}<span>{t('cowatch.telemetry.has', { percent: percent.format(has) })} · +{buffer === undefined ? '—' : number.format(Math.floor(buffer))} s</span>{/if}
 				</div>
 			</li>
 		{/each}

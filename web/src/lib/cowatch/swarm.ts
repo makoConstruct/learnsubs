@@ -4,7 +4,7 @@ import { t } from '../i18n/index.svelte';
 import { lanesFor, Neighbour, nextFrame, Unavailable, type Lane, type NeighbourHost } from './neighbour';
 import { leastUseful, limitCapacity, natClass, neighbourLimit, Overlay, type Nat } from './overlay';
 import { Head, type Index } from './head';
-import { linkTelemetry, type Telemetry } from './telemetry';
+import { buffered, linkTelemetry, type Telemetry } from './telemetry';
 import { tuning } from './pace';
 import { choose, CRITICAL, eec, LATER, laterOrder, nearHead, order, SOON, URGENT, urgentRead, weight, windows, type Priority } from './picker';
 import { bitmap, BLOCK, blockKey, details, matches, MAX_PIECES, MAX_TTL, message, META, pexes, PIECE, VIDEO, type Details, type Expected, type Hello, type Msg } from './protocol';
@@ -279,12 +279,24 @@ export class Swarm {
 	telemetry(measure = false): Telemetry {
 		const nats: Record<string, Nat> = {};
 		for (const p of this.overlay.known()) if (p.id !== this.me) nats[p.id] = p.nat;
+		// A neighbour plays where this peer does, shifted by the difference in how far each is behind the room.
+		const lag = (id: string) => this.people.find((p) => p.id === id)?.lag ?? 0, at = this.head.seconds;
+		const buffer = (from: number | null, has: (i: number) => boolean) => this.bufferAt(from, has);
 		const links = [...this.peers.values()].map((n) => {
 			if (measure) void n.link.measure();
 			nats[n.id] = n.info.nat;
-			return linkTelemetry(n.id, 'neighbour', n.lanes.length ? n.lanes.map((l) => l.link) : [n.link]);
+			return linkTelemetry(n.id, 'neighbour', n.lanes.length ? n.lanes.map((l) => l.link) : [n.link],
+				buffer(at === null ? null : at + lag(this.me) - lag(n.id), (i) => n.has(VIDEO, i)));
 		});
-		return { at: performance.now(), links, nats, nat: this.natNow() };
+		const own = buffer(at, (i) => !!this.source || this.store.has(`${VIDEO}:${i}`));
+		return { at: performance.now(), links, nats, nat: this.natNow(), ...(own !== undefined && { buffer: own }) };
+	}
+	/** Seconds of video held without a gap from `from` by a peer whose pieces `has` says (telemetry.ts buffered). */
+	private bufferAt(from: number | null, has: (i: number) => boolean): number | undefined {
+		const size = this.welcome?.sizes[VIDEO] ?? 0;
+		if (from === null || !size || !(this.seconds > 0)) return undefined;
+		return buffered({ from: Math.max(0, from), duration: this.seconds, count: this.count(VIDEO), piece: PIECE, has,
+			byteAt: (s) => this.head.byte(this.seconds, size, s), timeAt: this.head.timer(this.seconds, size) });
 	}
 	/** Bytes of frames sent, over every lane. */
 	get uploaded(): number {

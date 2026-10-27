@@ -2,7 +2,7 @@ import { filmType, JOIN_BUFFER, MAX_FILM, MAX_KIDS, MAX_META, MEDIA_TYPE } from 
 import { Pieces } from '../pieces';
 import { urgentRead, windows } from '../picker';
 import { Head, type Index } from '../head';
-import { linkTelemetry, type Telemetry } from '../telemetry';
+import { buffered, linkTelemetry, type Telemetry } from '../telemetry';
 import { waitFor, waitForPieces } from '../wait';
 import { t } from '../../i18n/index.svelte';
 import { CHANNEL, Link } from './transport';
@@ -175,8 +175,8 @@ export class Swarm {
 
 	get readyState(): boolean { return this.loaded; }
 	get persistent(): boolean { return this.store.persistent; }
-	/** Its parent and children as its links show them (the tree tells no NAT classes); `measure`: measure each one's
-	 * path again (a later call sees it). */
+	/** Its parent and children as its links show them (the tree tells no NAT classes, nor what others hold), and its own
+	 * buffer; `measure`: measure each one's path again (a later call sees it). */
 	telemetry(measure = false): Telemetry {
 		const one = (kind: 'parent' | 'child', lanes: Link[]) => {
 			if (measure) void lanes[0].measure();
@@ -184,7 +184,11 @@ export class Swarm {
 		};
 		const links = [...this.parent ? [one('parent', this.lanes.length ? this.lanes.map((l) => l.link) : [this.parent])] : [],
 			...[...this.kids].map((k) => one('child', [k, ...this.kidLanes.get(k)?.values() ?? []]))];
-		return { at: performance.now(), links, nats: {} };
+		const size = this.welcome?.sizes[VIDEO] ?? 0, from = this.head.seconds;
+		const own = from === null || !size || !(this.seconds > 0) ? undefined : buffered({ from: Math.max(0, from), duration: this.seconds,
+			count: this.count(VIDEO), piece: PIECE, has: (i) => !!this.source || this.store.has(`${VIDEO}:${i}`),
+			byteAt: (s) => this.head.byte(this.seconds, size, s), timeAt: this.head.timer(this.seconds, size) });
+		return { at: performance.now(), links, nats: {}, ...(own !== undefined && { buffer: own }) };
 	}
 	complete(): boolean {
 		if (this.source) return true;

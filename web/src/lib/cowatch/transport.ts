@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.svelte';
 import { sample, type Rate } from './rates';
-import { Candidates, ConnectionError, failure, FRAME, HEADER, ICE_BATCH, ICE_BATCH_MS, pairFamily, STAGES, within, type Diagnostic, type Failure, type SignalBody, type Stage } from './webrtc';
+import { Candidates, ConnectionError, failure, FRAME, HEADER, ICE_BATCH, ICE_BATCH_MS, pairFamily, STAGES, within, type Diagnostic, type Failure, type Reach, type SignalBody, type Stage } from './webrtc';
 import { STUN_SERVERS } from '../../../convex/cowatchIce';
 
 // The mesh's peer connections and their data channels; webrtc.ts has what they share with the tree's (tree/transport.ts).
@@ -127,6 +127,8 @@ export class Link {
 	relayed(): boolean { return this.pair?.local === 'relay' || this.pair?.remote === 'relay'; }
 	/** The selected pair and its round trip, as last measured. */
 	get path(): Diagnostic['pair'] { return this.pair; }
+	/** The families the other end reaches the internet in, as the candidates it sent show. */
+	get ip(): Reach | undefined { return this.candidates.reach('remote'); }
 	/** Measure the selected pair again, without a diagnostics update (telemetry, while it is shown). */
 	measure(): Promise<void> { return this.stats(true); }
 	/** The selected candidate pair and its round trip; `quiet`: without a diagnostics update. */

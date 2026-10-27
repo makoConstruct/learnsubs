@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Candidates, compactJson, familyOf, pairFamily, parseCandidateLine, probeMapping } from './webrtc';
+import { Candidates, compactJson, familyOf, pairFamily, parseCandidateLine, probe, probeMapping } from './webrtc';
 import { STUN_SERVERS } from '../../../convex/cowatchIce';
 
 // Synthetic candidates (documentation addresses), as Chrome writes them. Chrome hides a srflx candidate's base behind
@@ -128,6 +128,22 @@ describe('candidate classification', () => {
 	});
 });
 
+describe('IP reach', () => {
+	it('names the families an end showed public (srflx) candidates in, never a hidden or private host', () => {
+		const c = new Candidates();
+		expect([c.reach('local'), c.reach('remote')]).toEqual([undefined, undefined]);
+		c.gathered('host', 'candidate:1 1 udp 2122260223 abc.local 50000 typ host generation 0');
+		c.gathered('host', 'candidate:1 1 udp 2122260223 192.168.1.20 50000 typ host generation 0');
+		expect(c.reach('local')).toBe(undefined);
+		c.gathered('srflx', srflx(40001), CLOUDFLARE);
+		expect(c.reach('local')).toBe('v4');
+		c.gathered('srflx', srflx6, GOOGLE);
+		expect(c.reach('local')).toBe('v4+v6');
+		c.received(srflx6);
+		expect(c.reach('remote')).toBe('v6');
+	});
+});
+
 describe('relays', () => {
 	const RELAYS = [...STUN_SERVERS, { urls: 'turn:a.example:3478', username: 'u', credential: 'p' }, { urls: 'turn:b.example:3478', username: 'u', credential: 'p' }];
 	it('classifies relay errors by position', () => {
@@ -198,6 +214,14 @@ describe('mapping probe', () => {
 		expect(pc.config).toEqual({ iceServers: STUN_SERVERS });
 		expect(pc.createDataChannel).toHaveBeenCalled();
 		expect(pc.close).toHaveBeenCalledOnce();
+	});
+	it('gives the families it reached STUN in along with the mapping', async () => {
+		const { make } = fake([[srflx(40001), CLOUDFLARE], [srflx6, GOOGLE]]);
+		vi.useFakeTimers();
+		const found = probe({ iceServers: STUN_SERVERS }, make);
+		await vi.advanceTimersByTimeAsync(200);
+		expect(await found).toEqual({ mapping: 'stable', reach: 'v4+v6' });
+		expect(await probe({}, () => { throw new Error('no WebRTC'); })).toEqual({ mapping: 'unknown' });
 	});
 	it('names a mapping stable from one srflx once gathering ends', async () => {
 		const { pc, make } = fake([[srflx(40001), CLOUDFLARE]]);

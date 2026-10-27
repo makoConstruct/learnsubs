@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { linkTelemetry, rates, type Telemetry } from './telemetry';
+import { buffered, linkTelemetry, rates, type Telemetry } from './telemetry';
 
-const link = (bytesIn: number, bytesOut: number, pair?: { local: string; remote: string; protocol: string; rttMs?: number }) =>
-	({ bytesIn, bytesOut, path: pair }) as never;
+const link = (bytesIn: number, bytesOut: number, pair?: { local: string; remote: string; protocol: string; rttMs?: number }, ip?: string) =>
+	({ bytesIn, bytesOut, path: pair, ip }) as never;
 const at = (ms: number, links: Telemetry['links']): Telemetry => ({ at: ms, links, nats: {} });
 
 describe('linkTelemetry', () => {
+	it('takes the peer’s IP reach from the first lane, and a buffer when given', () => {
+		expect(linkTelemetry('ana', 'neighbour', [link(0, 0, undefined, 'v4+v6')], 12.5)).toEqual({ peer: 'ana', kind: 'neighbour', lanes: 1, bytesIn: 0, bytesOut: 0, ip: 'v4+v6', buffer: 12.5 });
+	});
 	it('sums bytes over every lane and takes the path from the first', () => {
 		const t = linkTelemetry('ana', 'neighbour', [link(100, 10, { local: 'srflx', remote: 'relay', protocol: 'udp', rttMs: 40 }), link(50, 5)]);
 		expect(t).toEqual({ peer: 'ana', kind: 'neighbour', lanes: 2, bytesIn: 150, bytesOut: 15,
@@ -32,5 +35,21 @@ describe('rates', () => {
 		const b = at(1000, [{ peer: 'ana', kind: 'neighbour', lanes: 1, bytesIn: 1, bytesOut: 1 }]);
 		expect(rates(null, b).peers.size).toBe(0);
 		expect(rates(b, b).peers.size).toBe(0);
+	});
+});
+
+describe('buffered', () => {
+	// 10 pieces of 100 bytes over 100 s: byte b at b / 10 s.
+	const film = (has: number[], from: number) => buffered({ from, duration: 100, count: 10, piece: 100, has: (i) => has.includes(i),
+		byteAt: (s) => Math.floor(s * 10), timeAt: (b) => b / 10 });
+	it('counts the seconds from `from` to the first missing piece after it', () => {
+		expect(film([2, 3, 4, 6], 25)).toBe(25); // pieces 2–4 held: to byte 500, 50 s
+		expect(film([2, 3, 4, 6], 55)).toBe(0); // piece 5 missing where it plays
+	});
+	it('runs to the film’s end when nothing after `from` is missing', () => {
+		expect(film([8, 9], 85)).toBe(15);
+	});
+	it('knows nothing without a playhead position', () => {
+		expect(buffered({ from: 10, duration: 100, count: 10, piece: 100, has: () => true, byteAt: () => null, timeAt: (b) => b })).toBe(undefined);
 	});
 });
