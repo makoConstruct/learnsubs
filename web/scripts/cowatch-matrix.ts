@@ -328,7 +328,7 @@ function kernelPlan() {
 		const [ctl, ...peerCores] = cpuList(lane.cores);
 		console.log(`lane ${n} (lbfx${n}): cores ${lane.cores}, controller on ${ctl}: ${lane.runs.join(', ')}`);
 		for (const id of lane.runs) {
-			const { s, mode } = runs.find((r) => r.id === id)!, peers = peersArg(s, 1), dir = `${out}/${id}`;
+			const { s, mode } = runs.find((r) => r.id === id)!, peers = peersArg(s, 1), dir = workDir(`${out}/${id}`, `run ${id}`);
 			writeRun(render(parsePeers(peers), { run: n, cores: cpuset(peerCores), ctlCore: lane.ctlCore, image: IMAGE, workspace: WORKSPACE, dir, seed: 1 }),
 				['--peers', peers, '--bitrate', String(bitrate), '--mb', String(mb), '--meta', String(meta), '--seconds', opt.seconds!, ...modeArgs(s, mode, 1)]);
 			for (const stale of ['bench.json', 'run.exit']) rmSync(join(dir, stale), { force: true });

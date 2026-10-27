@@ -28,10 +28,11 @@ const SELFTEST_PEERS = 'src@local[up=50,rtt=40,queue=100] a@local[rtt=40]';
 const USAGE = 'usage: fixture.ts plan [--selftest] --run R --cores C --ctl-core K --dir /work/… --peers "…" [--seed 1] [-- <bench args>]\n'
 	+ '       fixture.ts judge [--selftest] /work/…';
 
-/** A run directory as the containers see it: under /work, no `..`. */
+/** A run directory as the containers see it: under /work, no `..`; word characters and . + - / (a matrix mode such as
+ * mesh+pace names its run's directory). */
 export function workDir(d: string | undefined, what: string): string {
 	const dir = (d ?? '').replace(/\/+$/, '');
-	if (!/^\/work\/[\w./-]+$/.test(dir) || dir.split('/').includes('..')) throw new Error(`${what} ${d}: a path under /work, as the containers see it`);
+	if (!/^\/work\/[\w.+/-]+$/.test(dir) || dir.split('/').includes('..')) throw new Error(`${what} ${d}: a path under /work, as the containers see it`);
 	return dir;
 }
 

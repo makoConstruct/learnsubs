@@ -172,24 +172,26 @@ export function selftestVerdict(t: Topology, a1: unknown, r1: unknown, limits: K
 	return { pass: !failed.length, failed, lines };
 }
 
-/** What a kernel run costs in cores (design note §4 and §7): a page with the simulated player (≈ 0.45 with the real
- * player, less its 0.30 of decode); each Mbit/s a page sends or receives (3 cores per 100 Mbit/s across sender and
- * receivers); the controller (bench, Playwright, Vite) on a core of its own. */
-export const CORE_COST = { page: 0.15, perMbit: 0.015, ctl: 1 };
+/** What a kernel run costs in cores (design note §4 and §7; Ruling R14): a page with the simulated player and its swarm
+ * (Task 7's VM run, 2026-10-27: 0.4–0.6 cores per page at 6 Mbit/s, under pressure; the first plan's 0.15 starved the
+ * mesh runs); each Mbit/s a page sends or receives (3 cores per 100 Mbit/s across sender and receivers); the controller
+ * (bench, Playwright, Vite) on a core of its own. */
+export const CORE_COST = { page: 0.5, perMbit: 0.015, ctl: 1 };
 
 /** A run's cores (the controller's included): ctl + Σ peers (page + perMbit × (in + out)), rounded up. `s[0]` is the source,
  * caps in Mbit/s, 0 uncapped. The source sends min(up, bitrate × viewers) and receives nothing; a viewer receives
- * min(down, bitrate) and, with at least one other viewer to pass it to, sends min(up, bitrate). */
+ * min(down, 2 × bitrate), as it fills its read-ahead (Task 7's VM run: ~13.5 Mbit/s at a bitrate of 6, ~2.25×), and,
+ * with at least one other viewer to pass it to, sends min(up, bitrate). */
 export function coreBudget(s: { up: number; down: number }[], bitrate: number): number {
 	const cap = (x: number) => x || Infinity, viewers = s.length - 1, many = viewers >= 2;
 	const traffic = s.map((p, k) => (k === 0 ? Math.min(cap(p.up), bitrate * viewers)
-		: Math.min(cap(p.down), bitrate) + (many ? Math.min(cap(p.up), bitrate) : 0)));
+		: Math.min(cap(p.down), 2 * bitrate) + (many ? Math.min(cap(p.up), bitrate) : 0)));
 	const total = CORE_COST.ctl + traffic.reduce((sum, mbit) => sum + CORE_COST.page + CORE_COST.perMbit * mbit, 0);
 	return Math.ceil(+total.toFixed(9)); // 10.000000000000002 is 10
 }
 
 /** Runs into lanes that run at once, each on its own cores (design note §4). A run whose budget is over the usable cores
- * is refused: it would run starved, so it doesn't run. The lane size L is the largest accepted budget (at least 2): ⌊usable
+ * is refused: it would run starved, so it doesn't run (and with fewer than 2 usable cores, a lane's least, every run is). The lane size L is the largest accepted budget (at least 2): ⌊usable
  * ÷ L⌋ lanes of consecutive usable cores, the first of each the controller's and the rest the peers', no more lanes than
  * runs; the runs are dealt round-robin by descending budget, and a lane runs its own one after another. `usable`: the cores
  * the runs may use (default 1–9; core 0 is the guest's). */
@@ -197,7 +199,8 @@ export function assignLanes(runs: { id: string; cores: number }[], usable: numbe
 	lanes: { cores: string; ctlCore: string; runs: string[] }[]; refused: { id: string; cores: number }[] } {
 	usable = [...new Set(usable)].sort((a, b) => a - b);
 	if (usable.includes(0)) throw new Error('core 0 is the guest\'s: runs use cores 1–9');
-	const fit = runs.filter((r) => r.cores <= usable.length), refused = runs.filter((r) => r.cores > usable.length);
+	const room = usable.length >= 2 ? usable.length : 0;
+	const fit = runs.filter((r) => r.cores <= room), refused = runs.filter((r) => r.cores > room);
 	const L = Math.max(2, ...fit.map((r) => r.cores)), count = Math.min(Math.floor(usable.length / L), fit.length);
 	const lanes = Array.from({ length: count }, (_, n) => {
 		const cores = usable.slice(n * L, (n + 1) * L);

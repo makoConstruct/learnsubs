@@ -8,13 +8,15 @@
 # finish (done), then judges the run (judge.sh: fixture.ts judge in the controller, which writes validity into
 # bench.json; judge.log). On any exit it tears the run down (its down.sh, then the same clear by prefix).
 # It exits with the bench's code, or else the judge's (non-zero: the judge failed, or a selftest's FAIL).
+# INT or TERM: the bench (run in the background so the signal is handled at once, not after it) is stopped, then the
+# run torn down as on any exit (130 / 143); further signals are ignored, so the teardown finishes.
 set -euo pipefail
 D=$(realpath "$1")
 here=$(dirname "$(realpath "$0")")
 r=$(jq -r .run "$D/topology.json")
 [[ "$r" =~ ^[0-9]+$ ]] || { echo "run.sh: no run number in $D/topology.json" >&2; exit 2; }
 x=lbfx$r
-sampler=
+sampler= bench=
 
 # Every container, the control network, every netns and netns link named lbfx{r}-.
 clean() {
@@ -25,6 +27,9 @@ clean() {
 	rm -f /run/netns/"$x"-* >/dev/null 2>&1 || true
 }
 teardown() {
+	trap '' INT TERM
+	# The bench: sh bench.sh and its docker exec here; the bench itself, in the controller, ends with the container below.
+	if [ -n "$bench" ]; then pkill -TERM -P "$bench" >/dev/null 2>&1 || true; kill "$bench" >/dev/null 2>&1 || true; fi
 	if [ -n "$sampler" ]; then kill "$sampler" >/dev/null 2>&1 || true; fi
 	sh "$D/down.sh" >/dev/null 2>&1 || true
 	clean
@@ -34,8 +39,12 @@ teardown() {
 clean
 rm -f "$D"/bench.json "$D"/done "$D"/before.json "$D"/after.json "$D"/host.jsonl "$D"/probe-*.json "$D"/qdisc-*.json "$D"/selftest*.json "$D"/*.log "$D"/ifaces.txt
 trap teardown EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+# Once: a second signal (a queue's TERM and its process group's, together) arriving while the first's exit runs would
+# exit again from inside the teardown and skip it.
+signalled=0
+on_signal() { [ "$signalled" -eq 0 ] || return 0; signalled=1; exit "$1"; }
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
 if ! sh "$D/up.sh" > "$D/up.log" 2>&1; then
 	echo "run.sh: up.sh failed ($D/up.log):" >&2
 	tail -n 5 "$D/up.log" >&2
@@ -47,7 +56,10 @@ for _ in $(seq 300); do [ -e "$D/before.json" ] || ! kill -0 "$sampler" 2>/dev/n
 [ -e "$D/before.json" ] || echo "run.sh: the sampler wrote no before.json ($D/sample.log)" >&2
 sh "$D/probe.sh" > "$D/probe.log" 2>&1 || echo "run.sh: probe.sh exit $? ($D/probe.log)" >&2
 rc=0
-sh "$D/bench.sh" > "$D/bench.log" 2>&1 || rc=$?
+sh "$D/bench.sh" > "$D/bench.log" 2>&1 &
+bench=$!
+wait "$bench" || rc=$?
+bench=
 for c in $(jq -r '.peers[].container' "$D/topology.json"); do
 	echo "== $c"
 	docker exec "$c" cat /proc/net/dev || true
