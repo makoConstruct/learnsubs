@@ -5,7 +5,7 @@
 	let { session }: { session: Session } = $props();
 	let copied = $state(false), copyError = $state('');
 	// Small objects (counts by family, each STUN server's answer, the pair) on one line each.
-	const report = $derived(compactJson({ browser: navigator.userAgent, relayConfigured: session.relayConfigured,
+	const report = $derived(compactJson({ browser: navigator.userAgent, relays: session.relayCount, mapping: session.mapping,
 		failure: session.connectionFailure, connections: session.connectionReports }));
 	// Two links in one sentence: split the message around each.
 	const internals = $derived(tAround('cowatch.diag.internals', 'brave', { chrome: '\u0001' }));
@@ -18,7 +18,7 @@
 
 <details class="diagnostics small">
 	<summary>{t('cowatch.diag.summary')}</summary>
-	<p>{session.relayConfigured ? t('cowatch.diag.relay') : t('cowatch.diag.direct')}</p>
+	<p>{session.relayBrought ? t('cowatch.diag.relay') : t('cowatch.diag.direct')}</p>
 	<button class="btn small alt" type="button" onclick={copy}>{copied ? t('cowatch.diag.copied') : t('cowatch.diag.copy')}</button>
 	{#if copyError}<p role="status">{copyError}</p>{/if}
 	<pre>{report}</pre>

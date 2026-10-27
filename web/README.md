@@ -291,23 +291,23 @@ in memory, is bounded to the latest twelve links, and omits session tokens, peer
 names, addresses, SDP and credentials. For lower-level browser details, open `brave://webrtc-internals` or
 `chrome://webrtc-internals` **before** reproducing; those browser dumps are not redacted.
 
-### Optional TURN
+### Relays people bring
 
-Without a relay, some network pairs still cannot connect. To enable a Coturn-compatible TURN REST service, set
-both **server-side Convex** environment variables: `TURN_URLS` (comma-separated `turn:`/`turns:` URLs, optionally
-`?transport=udp` or `?transport=tcp`) and `TURN_SECRET` (the relay's shared `static-auth-secret`). Configure the
-relay separately with TURN REST authentication; setting variables does not provision a relay or open ports.
-For networks that block UDP, offer a working TURN-over-TLS/TCP endpoint, commonly on port 443.
+Without a relay, some network pairs still cannot connect, and our server runs none. A signed-in person can save one
+TURN relay on their account at `/you`: one to four `turn:`/`turns:` URLs with a host and port (optionally
+`?transport=udp` or `?transport=tcp`), a username and a password (where UDP is blocked, a `turns:` URL on port 443 helps). The password never goes back to a page. In a
+session, a controller with one saved can switch on "Bring my relay" in the session bar; while they bring it,
+`cowatch:relays` hands it to the session's online members, read from the bringer's account each time it's asked, so
+switching it off, leaving, losing control or clearing it on `/you` stops new handouts at once. Keeping the password
+safe is a matter of trust between the bringer and whoever they give the session link to.
 
-Never put the signing secret in `PUBLIC_*` variables or browser code. The `cowatch:iceServers` action verifies
-the calling session member and mints one-hour HMAC-SHA1 credentials; browsers refresh configuration for new
-connections after five minutes. Session membership is invite-link based, not a paid-service account or an
-abuse-prevention boundary: anyone who can create/join a session can obtain temporary relay credentials. Apply
-appropriate relay quotas/access policy before enabling it. No relay is used unless configured, and partial or
-invalid configuration fails visibly rather than silently disabling the fallback.
+Each browser probes its NAT mapping against STUN when it joins. A link asks for relays when that mapping varies per
+destination (a symmetric NAT), and on the second attempt of any dial; otherwise it uses STUN only. ICE gets every
+brought relay at once (at most four, asked for again after 30 s) and still prefers direct pairs. Diagnostics name relays by position, never by
+host, and never carry credentials.
 
 `npm test` covers framing limits, signalling readiness/acknowledgements, error redaction, close/backpressure
-cleanup and TURN credential signing. Against a local development server and backend:
+cleanup, relay checks and handouts, and the mapping probe. Against a local development server and backend:
 
 ```sh
 PLAYWRIGHT_TEST_BASE_URL=http://127.0.0.1:5173 npx playwright test e2e/cowatch.spec.ts e2e/transport.spec.ts e2e/peer-relay.spec.ts --workers=1

@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { useQuery } from 'convex-svelte';
+	import { api } from '../../../convex/_generated/api';
+	import { account } from '../auth.svelte';
 	import About from './About.svelte';
 	import Disc from './Disc.svelte';
 	import Identity from './Identity.svelte';
@@ -9,7 +12,18 @@
 
 	// Under the player: the session's link, and what you can do in it. Who's here is in the chat.
 	let { session }: { session: Session } = $props();
-	let copied = $state(false), editing = $state(false);
+	let copied = $state(false), editing = $state(false), bringing = $state(false);
+	// A controller signed in with a relay saved can bring it; whoever brings one can always stop.
+	const saved = useQuery(api.relays.mine, () => (account.signedIn ? {} : 'skip'));
+	const brings = $derived(!!session.mine?.relay);
+	const canBring = $derived(brings || (account.signedIn && session.canControl && !!saved.data));
+	const bringers = $derived(session.room?.peers.filter((p) => p.control && p.relay) ?? []);
+	async function bring(box: HTMLInputElement) {
+		bringing = true;
+		await session.bring(box.checked);
+		bringing = false;
+		box.checked = !!session.mine?.relay; // as the room has it, if that failed
+	}
 	async function copy() {
 		try { await navigator.clipboard.writeText(session.url); copied = true; setTimeout(() => (copied = false), 2000); } catch { /* select it by hand */ }
 	}
@@ -31,8 +45,13 @@
 		<button class="linkbtn" type="button" onclick={leave}>{t('cowatch.bar.leave')}</button>
 	</p>
 	{#if editing}<Identity action={t('cowatch.bar.save')} onsubmit={() => { editing = false; session.rename(); }} />{/if}
+	{#if canBring}
+		<p class="small"><label><input type="checkbox" checked={brings} disabled={bringing} onchange={(e) => bring(e.currentTarget)} /> {t('cowatch.bar.bring')}</label>
+			<span class="dim">{t('cowatch.bar.bringHint')}</span></p>
+	{/if}
+	{#each bringers as p (p._id)}<p class="small">{t('cowatch.bar.relayFrom', { name: p.name })}</p>{/each}
 	<ConnectionDiagnostics {session} />
-	<p class="dim small">{session.relayConfigured ? t('cowatch.bar.noteRelay') : t('cowatch.bar.noteDirect')}</p>
+	<p class="dim small">{session.relayBrought ? t('cowatch.bar.noteRelay') : t('cowatch.bar.noteDirect')}</p>
 </section>
 
 <style>

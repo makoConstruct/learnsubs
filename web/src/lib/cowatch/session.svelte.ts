@@ -11,7 +11,8 @@ import { indexedMeta } from './film-index';
 import { META } from './swarm';
 import { streamUrl } from './stream';
 import { SignalInbox } from './signals';
-import { ConnectionError, failure, type Diagnostic, type Failure, type Signal } from './webrtc';
+import { ConnectionError, failure, probeMapping, type Diagnostic, type Failure, type Mapping, type Signal } from './webrtc';
+import { STUN_SERVERS, type IceServer } from '../../../convex/cowatchIce';
 import type { Host, LinkState, Network } from './network';
 import { MeshNetwork } from './mesh-network.svelte';
 import { sourceAway as treeSourceAway, TreeNetwork } from './tree/network';
@@ -93,7 +94,10 @@ export class Session {
 	link = $state<LinkState>('none');
 	connectionFailure = $state<Failure | null>(null);
 	connectionReports = $state<Diagnostic[]>([]);
-	relayConfigured = $state(false);
+	/** This peer's NAT mapping, probed against STUN when it joined (webrtc.ts probeMapping). */
+	mapping = $state<Mapping>('unknown');
+	/** How many relays the last config that asked for them carried. */
+	relayCount = $state(0);
 	error = $state('');
 	notice = $state('');
 	meta = $state<Meta | null>(null);
@@ -116,7 +120,8 @@ export class Session {
 	private loading: Network | null = null;
 	private inbox: SignalInbox | null = null;
 	private retiredFilms = new Set<string>();
-	private iceConfig: { until: number; value: Promise<RTCConfiguration> } | null = null;
+	private probe: Promise<Mapping> | null = null;
+	private relayList: { until: number; value: Promise<IceServer[]> } | null = null;
 	private video: HTMLVideoElement | null = null;
 	private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 	private chatStops: (() => void)[] | null = [];
@@ -172,6 +177,10 @@ export class Session {
 	get isSource() {
 		return !!this.film && this.film.source === this.me;
 	}
+	/** Some controller here brings a relay (`cowatch.relays` hands those out). */
+	get relayBrought() {
+		return !!this.room?.peers.some((p) => p.control && p.relay);
+	}
 	/** Nobody here has the whole film for others to get it from. With no network, this peer is its source, back
 	 * after a reload without the file: in a tree room, a cached seed may be serving (the room says); in a mesh room,
 	 * this peer hasn't heard. */
@@ -194,15 +203,22 @@ export class Session {
 	private auth() {
 		return { peer: this.me!, secret: this.secret };
 	}
-	private getIce(): Promise<RTCConfiguration> {
-		if (this.iceConfig && this.iceConfig.until > Date.now()) return this.iceConfig.value;
-		const value = this.client.action(api.cowatch.iceServers, this.auth()).then((iceServers) => {
-			this.relayConfigured = iceServers.some((s) => (typeof s.urls === 'string' ? [s.urls] : s.urls).some((u) => /^turns?:/.test(u)));
-			return { iceServers };
+	/** The relays controllers here bring, kept 30 s; none if they can't be had. */
+	private relays(): Promise<IceServer[]> {
+		if (this.relayList && this.relayList.until > Date.now()) return this.relayList.value;
+		const value: Promise<IceServer[]> = this.client.query(api.cowatch.relays, this.auth()).catch(() => {
+			if (this.relayList?.value === value) this.relayList = null;
+			return [];
 		});
-		this.iceConfig = { until: Date.now() + 300_000, value };
-		value.catch(() => { if (this.iceConfig?.value === value) this.iceConfig = null; });
+		this.relayList = { until: Date.now() + 30_000, value };
 		return value;
+	}
+	/** A link's ICE servers: STUN, and the relays too when it asks or this peer's mapping varies (a symmetric NAT). */
+	private async getIce(relay: boolean): Promise<RTCConfiguration> {
+		if (!relay && (await this.probe) !== 'varies') return { iceServers: STUN_SERVERS };
+		const relays = await this.relays();
+		this.relayCount = relays.length;
+		return { iceServers: [...STUN_SERVERS, ...relays] };
 	}
 	/** The session as the current film's network sees it. */
 	private host(): Host {
@@ -260,6 +276,8 @@ export class Session {
 		keepMine(this.token, { peer, secret: this.secret });
 		store('cowatch-tab', { ...stored('cowatch-tab', {}, () => sessionStorage), [this.token]: peer }, () => sessionStorage);
 		const auth = this.auth();
+		// STUN only: a relay here would open an allocation on someone's account.
+		this.probe = probeMapping({ iceServers: STUN_SERVERS }).then((m) => (this.mapping = m));
 
 		this.stops.push(this.client.onUpdate(api.cowatch.room, { token: this.token }, (r) => this.update(r)));
 		this.followChat(this.now());
@@ -347,7 +365,7 @@ export class Session {
 			}
 			source = { meta: new TextEncoder().encode(JSON.stringify(this.local.meta)), file: this.local.file };
 		} else this.local = null;
-		const net = this.net = (this.room!.mode === 'mesh' ? MeshNetwork : TreeNetwork).open(this.host(), f, signal, source, () => this.getIce());
+		const net = this.net = (this.room!.mode === 'mesh' ? MeshNetwork : TreeNetwork).open(this.host(), f, signal, source, (relay) => this.getIce(relay));
 		net.swarm.ondiagnostic = () => {
 			if (this.net === net) this.connectionReports = [...net.swarm.diagnostics.values()];
 		};
@@ -432,6 +450,12 @@ export class Session {
 	}
 	grant(target: PeerId, control: boolean) {
 		return this.client.mutation(api.cowatch.grant, { ...this.auth(), target, control }).catch((e) => this.flash(errorText(e)));
+	}
+	/** Bring this account's relay to the session, or stop; the next link reads the relays again. */
+	async bring(on: boolean): Promise<void> {
+		try { await this.client.mutation(api.cowatch.bring, { ...this.auth(), on }); }
+		catch (e) { this.flash(errorText(e)); }
+		finally { this.relayList = null; }
 	}
 	/** After the visitor changed their name or colour. */
 	rename() {

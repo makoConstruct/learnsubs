@@ -67,7 +67,7 @@
 		if (!s) return { data: { joined: false, asking, busy, error, found: !!preview.data } };
 		const room = s.room;
 		return { data: {
-			joined: true, me: s.me, isSource: s.isSource, link: s.link, connectionFailure: s.connectionFailure, relayConfigured: s.relayConfigured,
+			joined: true, me: s.me, isSource: s.isSource, link: s.link, connectionFailure: s.connectionFailure, relays: s.relayCount, mapping: s.mapping,
 			connections: s.connectionReports.slice(-8), meta: s.meta?.kind ?? null, hasSrc: !!s.src, hasLocal: !!s.local, needsGesture: s.needsGesture,
 			joining: s.joining, sourceAway: s.sourceAway, error: error || s.error, notice: s.notice,
 			room: room && { film: room.film && { id: room.film.id, title: room.film.title, name: room.film.name, size: room.film.size, type: room.film.type,
@@ -121,7 +121,7 @@
 			<p role="alert">{s.connectionFailure?.message ?? t('cowatch.view.unfinished')}</p>
 			{#if s.connectionFailure?.stage === 'ice'}
 				<p>{t('cowatch.view.stageIce')}</p>
-				{#if !s.relayConfigured}<p>{t('cowatch.view.noRelay')}</p>{/if}
+				{#if !s.relayBrought}<p>{t('cowatch.view.noRelay')}</p>{/if}
 			{:else if s.connectionFailure?.stage === 'answer' || s.connectionFailure?.stage === 'signalling'}
 				<p>{t('cowatch.view.stageAnswer')}</p>
 			{:else if s.connectionFailure?.stage === 'welcome'}

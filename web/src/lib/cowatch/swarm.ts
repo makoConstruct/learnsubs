@@ -247,13 +247,12 @@ export class Swarm {
 		this.onpiece();
 	}
 
-	/** This peer's NAT class, from its own candidates on a connection made only for that. */
+	/** This peer's NAT class, from its own candidates on a connection made only for that, against STUN: never the
+	 * session's relays, which `ice` gives a peer whose mapping varies, and which would each open an allocation. */
 	private async gather(): Promise<void> {
 		let pc: RTCPeerConnection | undefined, timer: ReturnType<typeof setTimeout> | undefined;
 		try {
-			const config = await this.ice(false);
-			if (this.closed) return;
-			const found: string[] = [], c = pc = new RTCPeerConnection(config);
+			const found: string[] = [], c = pc = new RTCPeerConnection(DEFAULT_ICE);
 			const done = new Promise<void>((res) => {
 				c.onicecandidate = (e) => { if (e.candidate) found.push(e.candidate.candidate); else res(); };
 				timer = setTimeout(res, NAT_MS);

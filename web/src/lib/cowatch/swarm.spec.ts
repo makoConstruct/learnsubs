@@ -699,9 +699,9 @@ describe('Swarm: which links ask for relays', () => {
 		sw.welcome = { sizes: [10, SIZE], video: { type: 'video/mp4', name: 'a.mp4' } };
 		return { sw, asked, inside: sw as unknown as Inside & { dial(remote: string, via: string): Promise<Neighbour> } };
 	}
-	it('gathers its NAT class without relays', async () => {
+	it('gathers its NAT class without asking for ICE servers', async () => {
 		const { sw, asked } = await asking();
-		expect(asked).toEqual([false]);
+		expect(asked).toEqual([]);
 		sw.close();
 	});
 	it('asks for relays on the second attempt of a dial, not the first', async () => {
