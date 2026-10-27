@@ -1,3 +1,4 @@
+import { getAuthUserId } from '@convex-dev/auth/server';
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import { internal } from './_generated/api';
 import { ConvexError, v } from 'convex/values';
@@ -5,6 +6,7 @@ import { userError } from './errors';
 import type { Doc, Id } from './_generated/dataModel';
 import { CHAT_SHOWN, FUTURE_MS, KEEP_MS, MAX_FILM, MAX_KIDS, MEDIA_TYPE, position, START_DELAY, STALE_MS } from './cowatchRules';
 import { depths, wouldCycle } from '../src/lib/cowatch/tree/tree';
+import { MAX_RELAYS, type IceServer } from './cowatchIce';
 
 // Cowatching: see src/lib/cowatch/. Each peer's secret is made in its browser and never leaves these functions;
 // the room's token, in its URL, is what lets someone join. A room's film goes peer to peer down a tree (mode 'tree',
@@ -145,7 +147,8 @@ export const room = query({
 	handler: async (ctx, { token }) => {
 		const room = await byToken(ctx, token);
 		if (!room) return null;
-		const peers = (await onlineIn(ctx, room._id)).map(({ secret: _, ...p }) => p);
+		// A brought relay shows as `relay: true`: whose account it is stays here.
+		const peers = (await onlineIn(ctx, room._id)).map(({ secret: _, relay, ...p }) => ({ ...p, ...(relay && { relay: true as const }) }));
 		const { left: _left, ...shared } = room;
 		return { ...shared, mode: modeOf(room), peers };
 	}
@@ -329,8 +332,45 @@ export const grant = mutation({
 		if (!t || t.room !== p.room) throw userError('cowatch.noSuchPerson');
 		if (!control && !(await onlineIn(ctx, p.room)).some((q) => q.control && q._id !== target))
 			throw userError('cowatch.keepControl');
-		await ctx.db.patch(target, { control });
+		await ctx.db.patch(target, { control, ...(!control && { relay: undefined }) }); // losing control stops bringing
 		await ctx.db.patch(p.room, { acted: { peer, at: Date.now() } });
+	}
+});
+
+/** A controller signed in with a relay saved on their account brings it to the session, or stops; anyone may stop. */
+export const bring = mutation({
+	args: { ...auth, on: v.boolean() },
+	handler: async (ctx, { peer, secret, on }) => {
+		if (!on) {
+			await me(ctx, peer, secret);
+			return await ctx.db.patch(peer, { relay: undefined });
+		}
+		await controller(ctx, peer, secret);
+		const userId = await getAuthUserId(ctx);
+		const user = userId && (await ctx.db.get(userId));
+		if (!user) throw userError('relay.signedOut');
+		if (!user.relay) throw userError('relay.none');
+		await ctx.db.patch(peer, { relay: user._id });
+	}
+});
+
+/** For someone in the session: the relays its online controllers bring, read from their accounts now, identical ones
+ * once, at most MAX_RELAYS, in the order their bringers joined. */
+export const relays = query({
+	args: auth,
+	handler: async (ctx, { peer, secret }) => {
+		const { p } = await me(ctx, peer, secret);
+		if (!p.online) throw userError('cowatch.notInSession');
+		const out: IceServer[] = [], seen = new Set<string>();
+		for (const q of await onlineIn(ctx, p.room)) { // in _creationTime order: the order they joined
+			const r = q.control && q.relay ? (await ctx.db.get(q.relay))?.relay : undefined;
+			const key = r && JSON.stringify([r.urls, r.username, r.credential]);
+			if (!r || !key || seen.has(key)) continue;
+			seen.add(key);
+			out.push({ urls: r.urls, username: r.username, credential: r.credential });
+			if (out.length === MAX_RELAYS) break;
+		}
+		return out;
 	}
 });
 

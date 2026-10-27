@@ -315,7 +315,8 @@ export default defineSchema({
 		readyAt: v.optional(v.union(v.number(), v.null())), // too slow to play to the end yet: when it will be (server ms), null if never
 		have: v.optional(v.number()), // how much of `film` this peer has, from 0 to 1
 		seed: v.optional(v.boolean()), // a complete film + metadata available without a parent
-		persistent: v.optional(v.boolean()) // its local copy survives a reload
+		persistent: v.optional(v.boolean()), // its local copy survives a reload
+		relay: v.optional(v.id('users')) // brings this account's relay (users.relay) while a controller; never shown to the room
 	}).index('by_room_online', ['room', 'online']),
 
 	// A row for each online peer, deleted when it goes offline. Only the server reads these.

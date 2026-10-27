@@ -1,12 +1,15 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { convexTest } from 'convex-test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { convexTest, type TestConvex } from 'convex-test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { CHAT_SHOWN, KEEP_MS, STALE_MS } from './cowatchRules';
 
-const modules = { './_generated/server.js': () => import('./_generated/server'), './cowatch.ts': () => import('./cowatch') };
+const modules = {
+	'./_generated/server.js': () => import('./_generated/server'), './cowatch.ts': () => import('./cowatch'), './relays.ts': () => import('./relays')
+};
 const look = { name: 'Ana', hue: 0, angle: 0 };
+type Auth = { peer: Id<'cowatchPeers'>; secret: string };
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -101,4 +104,112 @@ it('shows everyone in the session the film’s file name and fingerprint', async
 	});
 	const film = (await t.query(api.cowatch.room, { token: 'room-token-1234567890' }))!.film!;
 	expect(film).toMatchObject({ id: 'film-id-1234567890abc', name: 'Holiday 2024 (private).mkv', fp: 'secret-fp', size: 10, type: 'video/mp4' });
+});
+
+describe('brought relays', () => {
+	type T = TestConvex<typeof schema>;
+	const token = 'room-token-1234567890';
+	const relayOf = (n: number) => ({ urls: [`turn:relay${n}.example.org:3478`], username: `u${n}`, credential: `p${n}` });
+	const user = (t: T) => t.run((ctx) => ctx.db.insert('users', {}));
+	const as = (t: T, userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
+	const code = (c: string) => expect.objectContaining({ data: expect.objectContaining({ code: c }) });
+	/** Ana starts the session, signed in with relay 1 saved; Bo joins without control. */
+	async function session(t: T) {
+		const anaUser = await user(t);
+		await as(t, anaUser).mutation(api.relays.save, relayOf(1));
+		const ana = { peer: await t.mutation(api.cowatch.create, { token, peerSecret: 'peer-secret-ana-1234567890', ...look }), secret: 'peer-secret-ana-1234567890' };
+		const bo = { peer: await t.mutation(api.cowatch.join, { token, peerSecret: 'peer-secret-bo-12345678901', ...look, name: 'Bo' }), secret: 'peer-secret-bo-12345678901' };
+		return { anaUser, ana, bo };
+	}
+	const peerIn = async (t: T, peer: Id<'cowatchPeers'>) => (await t.query(api.cowatch.room, { token }))!.peers.find((p) => p._id === peer);
+
+	it('lets a signed-in controller with a saved relay bring it', async () => {
+		const t = convexTest(schema, modules), { anaUser, ana, bo } = await session(t);
+		await as(t, anaUser).mutation(api.cowatch.bring, { ...ana, on: true });
+		expect(await t.query(api.cowatch.relays, bo)).toEqual([relayOf(1)]);
+		const room = await t.query(api.cowatch.room, { token });
+		expect(room!.peers.find((p) => p._id === ana.peer)).toMatchObject({ relay: true });
+		expect(room!.peers.find((p) => p._id === bo.peer)).not.toHaveProperty('relay');
+		expect(JSON.stringify(room)).not.toContain(anaUser);
+	});
+
+	it('refuses to bring for a non-controller, a signed-out caller, or an account without a relay', async () => {
+		const t = convexTest(schema, modules), { anaUser, ana, bo } = await session(t);
+		await expect(as(t, anaUser).mutation(api.cowatch.bring, { ...bo, on: true })).rejects.toThrow(code('cowatch.noControl'));
+		await expect(t.mutation(api.cowatch.bring, { ...ana, on: true })).rejects.toThrow(code('relay.signedOut'));
+		await expect(as(t, await user(t)).mutation(api.cowatch.bring, { ...ana, on: true })).rejects.toThrow(code('relay.none'));
+		expect(await t.query(api.cowatch.relays, bo)).toEqual([]);
+	});
+
+	it.each([
+		['loses control', async (t: T, ana: Auth, bo: Auth) => {
+			await t.mutation(api.cowatch.grant, { ...ana, target: bo.peer, control: true });
+			await t.mutation(api.cowatch.grant, { ...bo, target: ana.peer, control: false });
+		}],
+		['leaves', async (t: T, ana: Auth) => { await t.mutation(api.cowatch.leaveNow, ana); }],
+		['clears it', async (t: T, _ana: Auth, _bo: Auth, anaUser: Id<'users'>) => { await as(t, anaUser).mutation(api.relays.clear, {}); }]
+	])('stops handing out a relay when its bringer %s', async (_, end) => {
+		const t = convexTest(schema, modules), { anaUser, ana, bo } = await session(t);
+		await as(t, anaUser).mutation(api.cowatch.bring, { ...ana, on: true });
+		await end(t, ana, bo, anaUser);
+		expect(await t.query(api.cowatch.relays, bo)).toEqual([]);
+	});
+
+	it('shows no relay on a bringer who lost control', async () => {
+		const t = convexTest(schema, modules), { anaUser, ana, bo } = await session(t);
+		await as(t, anaUser).mutation(api.cowatch.bring, { ...ana, on: true });
+		await t.mutation(api.cowatch.grant, { ...ana, target: bo.peer, control: true });
+		await t.mutation(api.cowatch.grant, { ...bo, target: ana.peer, control: false });
+		expect(await peerIn(t, ana.peer)).not.toHaveProperty('relay');
+		await t.mutation(api.cowatch.grant, { ...bo, target: ana.peer, control: true });
+		expect(await t.query(api.cowatch.relays, bo)).toEqual([]); // given control back, she brings it again only if she says so
+	});
+
+	it('refuses relays to someone not in the session', async () => {
+		const t = convexTest(schema, modules), { anaUser, ana, bo } = await session(t);
+		await as(t, anaUser).mutation(api.cowatch.bring, { ...ana, on: true });
+		const other = { peer: await t.mutation(api.cowatch.create, { token: 'other-room-token-1234567890', peerSecret: 'peer-secret-cy-12345678901', ...look }), secret: 'peer-secret-cy-12345678901' };
+		expect(await t.query(api.cowatch.relays, other)).toEqual([]);
+		await expect(t.query(api.cowatch.relays, { ...bo, secret: 'peer-secret-wrong-12345678' })).rejects.toThrow(code('cowatch.notInSession'));
+		await t.mutation(api.cowatch.leaveNow, bo);
+		await expect(t.query(api.cowatch.relays, bo)).rejects.toThrow(code('cowatch.notInSession'));
+	});
+
+	it('hands out identical relays once and at most four, in the order their bringers joined', async () => {
+		const t = convexTest(schema, modules), { anaUser, ana, bo } = await session(t);
+		const bringers = [{ userId: anaUser, auth: ana }];
+		for (const [i, n] of [2, 2, 3, 4, 5].entries()) { // the second and third bring identical relays
+			const userId = await user(t), peerSecret = `peer-secret-${i}-123456789012`;
+			await as(t, userId).mutation(api.relays.save, relayOf(n));
+			const auth = { peer: await t.mutation(api.cowatch.join, { token, peerSecret, ...look }), secret: peerSecret };
+			await t.mutation(api.cowatch.grant, { ...ana, target: auth.peer, control: true });
+			bringers.push({ userId, auth });
+		}
+		for (const b of bringers.slice(0, 5)) await as(t, b.userId).mutation(api.cowatch.bring, { ...b.auth, on: true });
+		expect(await t.query(api.cowatch.relays, bo)).toEqual([relayOf(1), relayOf(2), relayOf(3), relayOf(4)]);
+		const last = bringers[5];
+		await as(t, last.userId).mutation(api.cowatch.bring, { ...last.auth, on: true });
+		expect(await t.query(api.cowatch.relays, bo)).toEqual([relayOf(1), relayOf(2), relayOf(3), relayOf(4)]);
+		await t.mutation(api.cowatch.bring, { ...ana, on: false });
+		expect(await t.query(api.cowatch.relays, bo)).toEqual([relayOf(2), relayOf(3), relayOf(4), relayOf(5)]);
+	});
+
+	it('bring off unsets it, and needs no control', async () => {
+		const t = convexTest(schema, modules), { anaUser, ana, bo } = await session(t);
+		await as(t, anaUser).mutation(api.cowatch.bring, { ...ana, on: true });
+		await t.mutation(api.cowatch.bring, { ...ana, on: false });
+		expect(await t.query(api.cowatch.relays, bo)).toEqual([]);
+		expect(await peerIn(t, ana.peer)).not.toHaveProperty('relay');
+		expect(await t.run((ctx) => ctx.db.get(ana.peer))).not.toHaveProperty('relay');
+		await t.mutation(api.cowatch.bring, { ...bo, on: false }); // no control: nothing to withdraw, and no error
+	});
+
+	it('keeps a brought relay across rejoin', async () => {
+		const t = convexTest(schema, modules), { anaUser, ana, bo } = await session(t);
+		await as(t, anaUser).mutation(api.cowatch.bring, { ...ana, on: true });
+		await t.mutation(api.cowatch.leaveNow, ana);
+		expect(await t.mutation(api.cowatch.rejoin, { ...ana, token, sameTab: true })).toBe(true);
+		expect(await t.query(api.cowatch.relays, bo)).toEqual([relayOf(1)]);
+		expect(await peerIn(t, ana.peer)).toMatchObject({ relay: true });
+	});
 });
