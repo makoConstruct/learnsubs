@@ -25,10 +25,18 @@
 	const reporting = $derived(page.url.pathname !== '/console');
 
 	// Header: tall logotype at the top of the page, compact once scrolled. The spacer keeps the tall height
-	// (measured only when settled and tall), so compacting never shifts the page.
+	// (measured only when settled and tall), so compacting never shifts the page. The compact height, once settled, is
+	// --head-compact on the root, the page's scroll padding (app.css); a 'head-compact' event on window says it changed.
 	let head: HTMLElement, bar: HTMLElement;
 	let compact = $state(false), animating = false, headH = $state(190);
-	const measure = () => { if (!animating && !compact) headH = bar.offsetHeight; };
+	const measure = () => {
+		if (animating) return;
+		if (!compact) { headH = bar.offsetHeight; return; }
+		const h = `${bar.offsetHeight}px`, root = document.documentElement.style;
+		if (root.getPropertyValue('--head-compact') === h) return;
+		root.setProperty('--head-compact', h);
+		dispatchEvent(new Event('head-compact'));
+	};
 	$effect(() => {
 		const onScroll = () => {
 			const c = scrollY > 24;

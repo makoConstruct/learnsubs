@@ -1,3 +1,7 @@
+<script module lang="ts">
+	let landed: string | null = null; // the page (path and query) the player last scrolled itself into view on
+</script>
+
 <script lang="ts">
 	import { displayPlan as plan } from './pagination';
 	// Video.js owns media controls; Learnsubs owns subtitle display and learning modes.
@@ -213,6 +217,23 @@
 	});
 	$effect(() => {
 		if (fullscreenActive && !subtitleMenuOpen) return fullscreenActivity(box, controls, (state) => fullscreenUi = state);
+	});
+
+	// On a phone, the first time a page shows the player it scrolls to just under the compact header: the title and
+	// breadcrumb give way to the picture. Not once the viewer has scrolled past it, nor again for another film on that page.
+	onMount(() => {
+		const here = location.pathname + location.search;
+		if (landed === here || box.getBoundingClientRect().top < 0 || !matchMedia('(max-width: 700px)').matches) return;
+		landed = here;
+		box.scrollIntoView({ block: 'start' });
+		// That scroll compacts the header: when the layout has measured its compact height (the page's scroll padding),
+		// line up again, unless the viewer has touched, wheeled or keyed since (the page's own position can't tell: the
+		// browser's scroll anchoring moves it as the video takes its size).
+		const stop = new AbortController(), signal = stop.signal, cancel = () => stop.abort();
+		addEventListener('head-compact', () => box.scrollIntoView({ block: 'start' }), { once: true, signal });
+		for (const e of ['touchstart', 'wheel', 'keydown', 'pointerdown']) addEventListener(e, cancel, { once: true, passive: true, signal });
+		const expire = setTimeout(cancel, 3000);
+		return () => { clearTimeout(expire); stop.abort(); };
 	});
 
 	onMount(() => {
@@ -538,6 +559,10 @@
 	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 	:global(.learn-player :focus-visible) { outline: 2px solid var(--hl); outline-offset: 1px; }
 	.learn-player:fullscreen, .learn-player.expanded { width: 100%; height: 100%; border-radius: 0; }
+	/* On a phone the frame runs to the screen's edges. */
+	@media (max-width: 700px) {
+		.learn-player:not(:fullscreen):not(.expanded) { width: 100vw; margin-inline: calc(50% - 50vw); border-radius: 0; }
+	}
 	.learn-player.expanded { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 1000; }
 	.learn-player:fullscreen .stage, .learn-player.expanded .stage { flex: 1; position: relative; }
 	.learn-player:fullscreen .viewport, .learn-player.expanded .viewport { flex: 1; aspect-ratio: auto; }
