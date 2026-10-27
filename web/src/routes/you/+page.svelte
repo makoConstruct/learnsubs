@@ -2,13 +2,15 @@
 	import { onMount } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { useQuery } from 'convex-svelte';
+	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api';
+	import { checkRelay } from '../../../convex/cowatchIce';
 	import { LANGUAGES, SPOKEN, displayLocaleNow, languageList, languageName } from '#lib/languages.ts';
 	import { browserLanguages, languageNames, learningLanguage, nativeLanguage, resetNativeLanguage, setLearningLanguage, setNativeLanguage } from '#lib/native-language.svelte.ts';
 	import { forgetData } from '#lib/saveas.ts';
 	import { account } from '#lib/auth.svelte.ts';
 	import { usd } from '#lib/money.ts';
+	import { errorText } from '#lib/errors.ts';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 
 	// Your account (economy.ts), then the settings kept in this browser.
@@ -44,6 +46,30 @@
 		if (!(await account.finishLink(code))) enterError = t('site.you.linkExpired');
 		entering = false;
 	});
+	// The TURN relay saved on your account (relays.ts), shown without its password; a blank password keeps it.
+	const client = useConvexClient();
+	const relay = useQuery(api.relays.mine, () => (account.signedIn ? {} : 'skip'));
+	let relayUrls = $state(''), relayUser = $state(''), relayPass = $state('');
+	let relayBusy = $state(false), relayNote = $state(''), relayError = $state('');
+	$effect(() => {
+		const r = relay.data;
+		if (r === undefined) return;
+		relayUrls = r?.urls.join('\n') ?? ''; relayUser = r?.username ?? ''; relayPass = '';
+	});
+	async function relayDo(save: boolean) {
+		relayNote = relayError = '';
+		const r = { urls: relayUrls.split('\n'), username: relayUser, credential: relayPass };
+		if (save) try { checkRelay({ ...r, credential: relayPass.trim() ? relayPass : relay.data ? 'saved' : '' }); }
+		catch { relayError = t('site.you.relayInvalid'); return; }
+		relayBusy = true;
+		try {
+			if (save) { await client.mutation(api.relays.save, r); relayPass = ''; relayNote = t('site.you.relaySaved'); }
+			else await client.mutation(api.relays.clear, {});
+		} catch (e) {
+			relayError = (e as { data?: { code?: unknown } }).data?.code === 'relay.invalid' ? t('site.you.relayInvalid') : errorText(e);
+		}
+		relayBusy = false;
+	}
 	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	const fromBrowser = browserLanguages();
 	const options = LANGUAGES.map((code) => ({ code, ...languageNames(code) })).sort((a, b) => a.english.localeCompare(b.english, 'en'));
@@ -103,6 +129,24 @@
 	{/if}
 </section>
 
+{#if signedIn}
+	<section class="section measure">
+		<h3>{t('site.you.relay')}</h3>
+		<p class="dim small">{t('site.you.relayIntro')}</p>
+		<form class="enter" style="margin-top:10px" onsubmit={(e) => { e.preventDefault(); relayDo(true); }}>
+			<textarea class="mono" rows="3" spellcheck="false" autocomplete="off" placeholder={t('site.you.relayUrls')} aria-label={t('site.you.relayUrls')} bind:value={relayUrls}></textarea>
+			<input autocomplete="off" placeholder={t('site.you.relayUsername')} aria-label={t('site.you.relayUsername')} bind:value={relayUser} />
+			<input type="password" autocomplete="new-password" placeholder={t(relay.data ? 'site.you.relayPasswordSaved' : 'site.you.relayPassword')} aria-label={t('site.you.relayPassword')} bind:value={relayPass} />
+			<div class="row">
+				<button class="btn small" disabled={relayBusy}>{t('site.you.relaySave')}</button>
+				{#if relay.data}<button type="button" class="btn small alt" disabled={relayBusy} onclick={() => relayDo(false)}>{t('site.you.relayRemove')}</button>{/if}
+			</div>
+		</form>
+		{#if relayNote}<p class="small" role="status">{relayNote}</p>{/if}
+		{#if relayError}<p class="error small" role="alert">{relayError}</p>{/if}
+	</section>
+{/if}
+
 <section class="section measure">
 	<h3>{t('site.you.native')}</h3>
 	<select aria-label={t('site.you.native')} value={nativeLanguage.code} onchange={(e) => setNativeLanguage(e.currentTarget.value)}>
@@ -140,7 +184,8 @@
 
 <style>
 	.enter { display:grid; gap:8px; max-width:420px; }
-	.enter input { font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
+	.enter input, .enter textarea { font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
 	.enter .row { display:flex; gap:8px; flex-wrap:wrap; }
+	.enter textarea.mono { font:13px var(--mono); resize:vertical; }
 	select { display:block; width:100%; max-width:420px; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
 </style>
