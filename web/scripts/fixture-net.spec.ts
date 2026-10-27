@@ -191,8 +191,52 @@ describe('the scripts', () => {
 			'docker exec lbfx0-ctl node --import tsx scripts/cowatch-bench.ts --backend kernel --topology /work/out/x/topology.json '
 			+ `--seconds 30 --peers 'src@local[up=20] a@local' 'it'\\''s $(x)' '' --json /work/out/x/bench.json`);
 	});
-	it('probe: nothing yet (Task 5)', () => {
-		expect(r.probe).toBe('true');
+	it('judge: fixture.ts judge in the controller, on the run directory', () => {
+		expect(r.judge([])).toBe('docker exec lbfx0-ctl node --import tsx scripts/fixture.ts judge /work/out/x');
+		expect(r.judge(['--selftest'])).toBe('docker exec lbfx0-ctl node --import tsx scripts/fixture.ts judge --selftest /work/out/x');
+	});
+});
+
+describe('the probe (a 1 s delay probe of every path, all at once)', () => {
+	const r = at('src@local[up=20,rtt=40] a@local[rtt=40] b@local[rtt=200]');
+	const probe = lines(r.probe);
+	const recv = probe.filter((l) => / recv /.test(l)), send = probe.filter((l) => / send /.test(l));
+	it('one receiver per peer, each writing probe-{k}.json in the run directory', () => {
+		expect(recv).toEqual([0, 1, 2].map((k) => `docker exec lbfx0-p${k} node /fx/probe.mjs recv 7000 8 > probe-${k}.json &`));
+		expect(probe).toContain('cd "$(dirname "$0")"');
+	});
+	it('one sender per path (the source to each viewer, each viewer to the source), 0.16 Mbit/s of 200 B for 1 s, its k as from', () => {
+		expect(send).toEqual([
+			'docker exec lbfx0-p0 node /fx/probe.mjs send 10.77.1.2 7000 0.16 1 200 0 &',
+			'docker exec lbfx0-p1 node /fx/probe.mjs send 10.77.0.2 7000 0.16 1 200 1 &',
+			'docker exec lbfx0-p0 node /fx/probe.mjs send 10.77.2.2 7000 0.16 1 200 0 &',
+			'docker exec lbfx0-p2 node /fx/probe.mjs send 10.77.0.2 7000 0.16 1 200 2 &'
+		]);
+		expect(send).toHaveLength(r.topology.paths.length);
+	});
+	it('receivers first, then senders, wait, then every modem\'s shaping read back (tc -raw -j)', () => {
+		const at = (re: RegExp) => probe.findIndex((l) => re.test(l));
+		expect(at(/ recv /)).toBeLessThan(at(/^sleep 1$/));
+		expect(at(/^sleep 1$/)).toBeLessThan(at(/ send /));
+		expect(probe.lastIndexOf('wait')).toBeGreaterThan(probe.indexOf(send[send.length - 1]));
+		const tc = probe.filter((l) => l.startsWith('tc '));
+		expect(tc).toHaveLength(6);
+		expect(tc).toContain('tc -n lbfx0-m2 -raw -j qdisc show dev mp > qdisc-2-mp.json');
+		expect(probe.findIndex((l) => l.startsWith('tc '))).toBeGreaterThan(probe.lastIndexOf('wait'));
+	});
+	it('the selftest\'s bench: A1 (0.16 Mbit/s of 200 B, 5 s), then R1 (80 Mbit/s offered, 1200 B, 5 s), source to first viewer', () => {
+		const st = lines(r.selftest);
+		expect(st).toEqual([
+			'cd "$(dirname "$0")"',
+			'docker exec lbfx0-p1 node /fx/probe.mjs recv 7001 9 > selftest-a1.json &',
+			'sleep 1',
+			'docker exec lbfx0-p0 node /fx/probe.mjs send 10.77.1.2 7001 0.16 5 200 0',
+			'wait',
+			'docker exec lbfx0-p1 node /fx/probe.mjs recv 7001 9 > selftest-r1.json &',
+			'sleep 1',
+			'docker exec lbfx0-p0 node /fx/probe.mjs send 10.77.1.2 7001 80 5 1200 0',
+			'wait'
+		]);
 	});
 });
 

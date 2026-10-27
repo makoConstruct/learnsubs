@@ -2,14 +2,19 @@
 # Runs a planned kernel-fixture run (guest root): run.sh <its directory on the host>, e.g.
 # /var/lib/hermes-swarm/workspace/learnsubs-fixture/out/fx/smoke for plan.sh's --dir /work/out/fx/smoke.
 # It clears whatever a run with the same number left (by name prefix: that run may have had more peers than this one),
-# brings the run up (up.log), probes it, runs the bench (bench.log, and bench.json from the bench), saves each peer's
-# interface counters (ifaces.txt), and on any exit tears the run down (its down.sh, then the same clear by prefix).
-# It exits with the bench's code.
+# brings the run up (up.log), starts the host sampler (sample.py: host.jsonl, before.json, after.json; sample.log),
+# probes every path and reads the shaping back (probe.sh: probe-{k}.json, qdisc-{k}-{dev}.json; probe.log), runs the
+# bench (bench.log, and bench.json from the bench), saves each peer's interface counters (ifaces.txt), has the sampler
+# finish (done), then judges the run (judge.sh: fixture.ts judge in the controller, which writes validity into
+# bench.json; judge.log). On any exit it tears the run down (its down.sh, then the same clear by prefix).
+# It exits with the bench's code, or else the judge's (non-zero: the judge failed, or a selftest's FAIL).
 set -euo pipefail
 D=$(realpath "$1")
+here=$(dirname "$(realpath "$0")")
 r=$(jq -r .run "$D/topology.json")
 [[ "$r" =~ ^[0-9]+$ ]] || { echo "run.sh: no run number in $D/topology.json" >&2; exit 2; }
 x=lbfx$r
+sampler=
 
 # Every container, the control network, every netns and netns link named lbfx{r}-.
 clean() {
@@ -20,11 +25,14 @@ clean() {
 	rm -f /run/netns/"$x"-* >/dev/null 2>&1 || true
 }
 teardown() {
+	if [ -n "$sampler" ]; then kill "$sampler" >/dev/null 2>&1 || true; fi
 	sh "$D/down.sh" >/dev/null 2>&1 || true
 	clean
+	chown -R 10000:10000 "$D" >/dev/null 2>&1 || true
 }
 
 clean
+rm -f "$D"/done "$D"/before.json "$D"/after.json "$D"/host.jsonl "$D"/probe-*.json "$D"/qdisc-*.json "$D"/selftest*.json "$D"/*.log "$D"/ifaces.txt
 trap teardown EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -33,12 +41,23 @@ if ! sh "$D/up.sh" > "$D/up.log" 2>&1; then
 	tail -n 5 "$D/up.log" >&2
 	exit 1
 fi
-sh "$D/probe.sh"
+python3 "$here/sample.py" "$D" 2> "$D/sample.log" &
+sampler=$!
+for _ in $(seq 300); do [ -e "$D/before.json" ] || ! kill -0 "$sampler" 2>/dev/null && break; sleep 0.1; done
+[ -e "$D/before.json" ] || echo "run.sh: the sampler wrote no before.json ($D/sample.log)" >&2
+sh "$D/probe.sh" > "$D/probe.log" 2>&1 || echo "run.sh: probe.sh exit $? ($D/probe.log)" >&2
 rc=0
 sh "$D/bench.sh" > "$D/bench.log" 2>&1 || rc=$?
 for c in $(jq -r '.peers[].container' "$D/topology.json"); do
 	echo "== $c"
 	docker exec "$c" cat /proc/net/dev || true
 done > "$D/ifaces.txt" 2>&1
-echo "run.sh: $x bench exit $rc ($D/bench.log)" >&2
+touch "$D/done"
+wait "$sampler" || echo "run.sh: sample.py exit $? ($D/sample.log)" >&2
+sampler=
+chown -R 10000:10000 "$D"
+jrc=0
+sh "$D/judge.sh" 2>&1 | tee "$D/judge.log" || jrc=$?
+echo "run.sh: $x bench exit $rc, judge exit $jrc ($D/bench.log, $D/judge.log)" >&2
+if [ "$rc" -eq 0 ]; then rc=$jrc; fi
 exit "$rc"

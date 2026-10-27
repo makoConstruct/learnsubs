@@ -18,12 +18,20 @@ export type Topology = {
 	/** The source and each viewer, both ways: one-way delay (rtt_from + rtt_to) / 4. */
 	paths: { from: string; to: string; owdMs: number }[];
 };
-export type Rendered = { topology: Topology; up: string; down: string; probe: string; bench: (args: string[]) => string };
+/** Scripts for guest root: up.sh, down.sh, probe.sh and the selftest's bench.sh whole (from #!); `bench` and `judge`, one
+ * line each. */
+export type Rendered = { topology: Topology; up: string; down: string; probe: string; selftest: string; bench: (args: string[]) => string;
+	judge: (args: string[]) => string };
 /** One shaped direction of a modem, as up.sh sets it. Rate 0: no tbf (and no burst or limit). */
 export type Qdisc = { netns: string; dev: 'mr' | 'mp'; delayMs: number; lossPct: number; rateMbit: number; limitB: number; burstB: number };
 
 /** Runs at once and peers per run the names and subnets have room for (constraints: 172.31.{77+r}, .{10+k}). */
 export const MAX_RUNS = 20, MAX_PEERS = 200;
+/** The delay probe of every path (design note §3): 100 packets/s of 200 B (0.19 Mbit/s on the wire), under any cap the matrix
+ * uses, so it queues nowhere: tbf's 16 kB burst covers it. The source's uplink carries one per viewer (29 in m30: 5.6
+ * Mbit/s). Each sender first sends 1 s of warm-up that the receiver drops (probe.mjs), so each hop's neighbour resolution,
+ * whose replies cross the shaped links, isn't measured. A receiver listens `recvSeconds` (startup, warm-up and probe). */
+export const PROBE = { port: 7000, mbit: 0.16, size: 200, seconds: 1, recvSeconds: 8 };
 /** Chromium as the PoC ran it: ICE on the default route's interface (data0) only, timers unthrottled as Playwright
  * launches it, autoplay for the <video>. CDP on loopback 9222; the peer's forwarder exposes it on 9223. */
 const CHROMIUM = 'chromium --headless=new --no-sandbox --remote-debugging-port=9222 --user-data-dir=/tmp/chrome --no-first-run '
@@ -36,15 +44,22 @@ const quote = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/
 /** A number as tc reads it: no float noise, no trailing zeros. */
 const num = (x: number) => String(+x.toFixed(4));
 
-/** A cpuset ("2-3,6") as the hex mask rps_cpus takes ("4c"), in 32-bit groups past 32 cores. */
-export function rpsMask(cores: string): string {
-	let mask = 0n;
+/** A cpuset ("2-3,6") as its cores ([2, 3, 6]). */
+export function cpus(cores: string): number[] {
+	const out: number[] = [];
 	for (const part of cores.split(',')) {
 		const m = /^(\d+)(?:-(\d+))?$/.exec(part);
 		const a = Number(m?.[1]), b = Number(m?.[2] ?? m?.[1]);
 		if (!m || b < a) throw new Error(`bad cpuset ${cores}`);
-		for (let c = a; c <= b; c++) mask |= 1n << BigInt(c);
+		for (let c = a; c <= b; c++) out.push(c);
 	}
+	return out;
+}
+
+/** A cpuset ("2-3,6") as the hex mask rps_cpus takes ("4c"), in 32-bit groups past 32 cores. */
+export function rpsMask(cores: string): string {
+	let mask = 0n;
+	for (const c of cpus(cores)) mask |= 1n << BigInt(c);
 	const hex = mask.toString(16), groups: string[] = [];
 	for (let end = hex.length; end > 0; end -= 8) groups.unshift(hex.slice(Math.max(0, end - 8), end));
 	return groups.join(',');
@@ -112,7 +127,8 @@ function topology(peers: Spec[], layout: Layout): Topology {
 
 /** A run's peers as scripts for guest root: `up` (containers, links, shaping, NAT blackholes, then each peer's forwarder and
  * Chromium; stops at the first failure), `down` (everything of the run, past any failure, so it also clears a run that
- * died half way), `probe`, and `bench(args)`, the bench in the controller on this topology. */
+ * died half way), `probe` (every path's delay, then the shaping read back), `selftest` (the selftest's bench.sh), `bench(args)`,
+ * the bench in the controller on this topology, and `judge(args)`, fixture.ts judge on the run's directory. */
 export function render(peers: Spec[], layout: Layout): Rendered {
 	const t = topology(peers, layout), { prefix: x, ctl } = t, R = `${x}-r`, mask = rpsMask(layout.cores);
 	const ws = layout.workspace, img = quote(layout.image), ctlNet = `172.31.${77 + t.run}`;
@@ -183,7 +199,44 @@ export function render(peers: Spec[], layout: Layout): Rendered {
 	].join('\n');
 	const bench = (args: string[]) => [`docker exec ${ctl.container} node --import tsx scripts/cowatch-bench.ts --backend kernel`,
 		`--topology ${quote(`${t.dir}/topology.json`)}`, ...args.map(quote), `--json ${quote(`${t.dir}/bench.json`)}`].join(' ');
-	return { topology: t, up, down, probe: 'true', bench };
+	const judge = (args: string[]) => [`docker exec ${ctl.container} node --import tsx scripts/fixture.ts judge`, ...args.map(quote), quote(t.dir)].join(' ');
+	return { topology: t, up, down, probe: probe(t), selftest: selftest(t), bench, judge };
+}
+
+/** probe.sh: every peer receives (probe-{k}.json: one-way delay per sender), then the source sends to each viewer and each
+ * viewer to the source, all at once; after them, each modem's shaping as tc shows it (qdisc-{k}-{dev}.json, for
+ * qdiscMismatches). Files land next to the script; senders' and tc's errors go to its output (run.sh: probe.log). */
+function probe(t: Topology): string {
+	const { port, mbit, size, seconds, recvSeconds } = PROBE, byName = new Map(t.peers.map((p) => [p.name, p]));
+	return [
+		'#!/bin/sh',
+		`# ${t.prefix}: a ${seconds} s delay probe of every path (${mbit} Mbit/s of ${size} B, after probe.mjs's 1 s warm-up), all at once. Rendered by scripts/fixture-net.ts.`,
+		'cd "$(dirname "$0")"',
+		...t.peers.map((p) => `docker exec ${p.container} node /fx/probe.mjs recv ${port} ${recvSeconds} > probe-${p.k}.json &`),
+		'sleep 1',
+		...t.paths.map(({ from, to }) => {
+			const f = byName.get(from)!, d = byName.get(to)!;
+			return `docker exec ${f.container} node /fx/probe.mjs send ${d.dataIp} ${port} ${mbit} ${seconds} ${size} ${f.k} &`;
+		}),
+		'wait',
+		...qdiscs(t).map((q) => `tc -n ${q.netns} -raw -j qdisc show dev ${q.dev} > qdisc-${q.netns.slice(t.prefix.length + 2)}-${q.dev}.json`),
+		''
+	].join('\n');
+}
+
+/** The selftest's bench.sh (design note §7, once per machine and kernel), from the source to the first viewer, one after
+ * the other: A1, the delay at 0.16 Mbit/s of 200 B; R1, 80 Mbit/s of 1200 B offered, which saturates the source's cap and
+ * fills its queue. `fixture.ts judge --selftest` reads selftest-a1.json and selftest-r1.json. */
+function selftest(t: Topology): string {
+	const [src, a] = t.peers, port = PROBE.port + 1;
+	const one = (name: string, mbit: number, size: number) => [
+		`docker exec ${a.container} node /fx/probe.mjs recv ${port} 9 > selftest-${name}.json &`,
+		'sleep 1',
+		`docker exec ${src.container} node /fx/probe.mjs send ${a.dataIp} ${port} ${mbit} 5 ${size} ${src.k}`,
+		'wait'
+	];
+	return ['#!/bin/sh', `# ${t.prefix} selftest: A1 then R1, ${src.name} to ${a.name}. Rendered by scripts/fixture-net.ts.`, 'cd "$(dirname "$0")"',
+		...one('a1', PROBE.mbit, PROBE.size), ...one('r1', 80, 1200), ''].join('\n');
 }
 
 /** The router's blocks between each pair of nat=symmetric peers, both ways, as the proxy backend blocks them: a policy
