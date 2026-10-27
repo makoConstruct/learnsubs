@@ -3,6 +3,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { fromTail, place, refit, type Cycle } from './cycle';
 	import Disc from './Disc.svelte';
+	import Telemetry from './Telemetry.svelte';
 	import type { PeerRow, Session } from './session.svelte';
 	import { peerStatus } from './peer-status';
 	import { t, tAround } from '../i18n/index.svelte';
@@ -27,6 +28,8 @@
 	let text = $state('');
 	let showPeople = $state(kept('cowatch-people') !== 'hidden');
 	$effect(() => keep('cowatch-people', showPeople ? 'shown' : 'hidden'));
+	let showTelemetry = $state(kept('cowatch-telemetry') === 'shown');
+	$effect(() => keep('cowatch-telemetry', showTelemetry ? 'shown' : 'hidden'));
 	// The server's clock, for counting down to when a slow peer is ready.
 	let now = $state(session.now());
 	$effect(() => {
@@ -157,9 +160,14 @@
 {/snippet}
 
 <section class="chat" class:overlay aria-label={t('cowatch.chat.label')} bind:this={section}>
-	<button class="people" type="button" aria-expanded={showPeople} onclick={() => (showPeople = !showPeople)}>
-		{t('cowatch.chat.here', { count: peers.length })} <span aria-hidden="true">{showPeople ? '▴' : '▾'}</span>
-	</button>
+	<div class="heads">
+		<button class="people" type="button" aria-expanded={showPeople} onclick={() => (showPeople = !showPeople)}>
+			{t('cowatch.chat.here', { count: peers.length })} <span aria-hidden="true">{showPeople ? '▴' : '▾'}</span>
+		</button>
+		<button class="people" type="button" aria-expanded={showTelemetry} onclick={() => (showTelemetry = !showTelemetry)}>
+			{t('cowatch.telemetry.open')} <span aria-hidden="true">{showTelemetry ? '▴' : '▾'}</span>
+		</button>
+	</div>
 	{#if showPeople}
 		<ul class="roster" aria-label={t('cowatch.chat.roster')}>
 			{#each peers as p (p._id)}
@@ -182,6 +190,7 @@
 			{/each}
 		</ul>
 	{/if}
+	{#if showTelemetry}<Telemetry {session} />{/if}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions: scrollable with the keyboard -->
 	<div class="chatlog" class:cycling bind:this={log} bind:clientHeight={height} role="log" aria-label={t('cowatch.chat.messages')} tabindex="0"
 		{onwheel} {onscroll} {onkeydown} ontouchstart={(e) => (touchY = e.touches[0].clientY)} {ontouchmove}>
@@ -222,7 +231,8 @@
 	.who:hover { background: #ffffff18; }
 	.cursor { position: absolute; inset-inline: 12px; height: 3px; background: #ffffff1f; }
 	.empty { color: #8c939c; margin: 12px 0; }
-	.people { align-self: flex-start; margin: 6px 8px 0; padding: 2px 6px; font: 11px var(--mono); color: #8c939c; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+	.heads { display: flex; gap: 2px; margin: 6px 8px 0; }
+	.people { align-self: flex-start; margin: 0; padding: 2px 6px; font: 11px var(--mono); color: #8c939c; background: none; border: 0; border-radius: 4px; cursor: pointer; }
 	.people:hover { color: #e9ebee; background: #ffffff10; }
 	.roster { list-style: none; margin: 0; padding: 2px 12px 8px; max-height: 8em; overflow-y: auto; flex: 0 0 auto; font-size: 12.5px; border-bottom: 3px solid #ffffff10; }
 	.roster li { display: flex; align-items: center; min-height: 24px; }

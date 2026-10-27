@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { matches, message, META, PIECE, Swarm, VIDEO, type Welcome } from './swarm';
 import { MAX_FILM, MAX_META } from '../../../../convex/cowatchRules';
 
@@ -232,6 +232,23 @@ describe('which links ask for relays', () => {
 			inside.parent = null;
 			sw.close();
 		}
+	});
+	it('gives its parent and children as their links show them, for telemetry', async () => {
+		const { sw, inside } = await asking();
+		const counted = (l: Fake, bytesIn: number, bytesOut: number) => Object.assign(l, { bytesIn, bytesOut, path: { local: 'host', remote: 'srflx', protocol: 'udp' }, measure: vi.fn(async () => {}) });
+		const p = counted(fake('p'), 500, 5), k = counted(fake('k'), 7, 900);
+		inside.parent = p;
+		inside.kids.add(k);
+		const t = sw.telemetry(true);
+		expect(t.links).toEqual([
+			{ peer: 'p', kind: 'parent', lanes: 1, bytesIn: 500, bytesOut: 5, path: { local: 'host', remote: 'srflx', protocol: 'udp' } },
+			{ peer: 'k', kind: 'child', lanes: 1, bytesIn: 7, bytesOut: 900, path: { local: 'host', remote: 'srflx', protocol: 'udp' } }]);
+		expect(t.nats).toEqual({});
+		expect(p.measure).toHaveBeenCalledTimes(1);
+		expect(k.measure).toHaveBeenCalledTimes(1);
+		inside.parent = null;
+		inside.kids.clear();
+		sw.close();
 	});
 	it('takes children on a relayed parent link once it has the whole film: it serves its own copy', async () => {
 		const { sw, inside } = await asking();

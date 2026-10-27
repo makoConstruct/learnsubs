@@ -2,6 +2,7 @@ import { filmType, JOIN_BUFFER, MAX_FILM, MAX_KIDS, MAX_META, MEDIA_TYPE } from 
 import { Pieces } from '../pieces';
 import { urgentRead, windows } from '../picker';
 import { Head, type Index } from '../head';
+import { linkTelemetry, type Telemetry } from '../telemetry';
 import { waitFor, waitForPieces } from '../wait';
 import { t } from '../../i18n/index.svelte';
 import { CHANNEL, Link } from './transport';
@@ -174,6 +175,17 @@ export class Swarm {
 
 	get readyState(): boolean { return this.loaded; }
 	get persistent(): boolean { return this.store.persistent; }
+	/** Its parent and children as its links show them (the tree tells no NAT classes); `measure`: measure each one's
+	 * path again (a later call sees it). */
+	telemetry(measure = false): Telemetry {
+		const one = (kind: 'parent' | 'child', lanes: Link[]) => {
+			if (measure) void lanes[0].measure();
+			return linkTelemetry(lanes[0].remote, kind, lanes);
+		};
+		const links = [...this.parent ? [one('parent', this.lanes.length ? this.lanes.map((l) => l.link) : [this.parent])] : [],
+			...[...this.kids].map((k) => one('child', [k, ...this.kidLanes.get(k)?.values() ?? []]))];
+		return { at: performance.now(), links, nats: {} };
+	}
 	complete(): boolean {
 		if (this.source) return true;
 		if (!this.loaded || !this.described || !this.store.persistent || !this.welcome) return false;

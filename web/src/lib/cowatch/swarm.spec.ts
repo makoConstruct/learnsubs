@@ -12,6 +12,7 @@ function fakeLink(remote: string, id = `${remote}-first`) {
 	const link = {
 		remote, id, closed: false, relay: false, stage: 'welcome', transfer: undefined, rtt: undefined as number | undefined,
 		asks: [] as { r: number; i: number; b: number; p: number }[], sending: null as string | null, dropped: null as string | null,
+		path: undefined as unknown, measure: vi.fn(async () => {}),
 		urgentSince: 0, lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
 		fallen(now: number): number { return Link.prototype.fallen.call(this as unknown as Link, now); },
 		onjson: (_v: unknown) => {}, onbinary: (_b: ArrayBuffer) => {}, onclose: () => {},
@@ -759,6 +760,25 @@ describe('Swarm: timers', () => {
 		expect(inside.resting('p')).toBe(true);
 		vi.advanceTimersByTime(200);
 		expect(inside.resting('p')).toBe(false);
+		sw.close();
+	});
+});
+
+describe('Swarm: telemetry', () => {
+	it('gives each neighbour as its links show it, with every NAT class it has been told, and measures paths when asked', async () => {
+		const { sw, add } = await viewer();
+		const b = add('b');
+		b.link.bytesIn = 1000;
+		b.link.bytesOut = 10;
+		b.link.path = { local: 'srflx', remote: 'relay', protocol: 'udp', rttMs: 40 };
+		const entry = { id: 'c', neighbours: [], share: 0.3, nat: 'symmetric', capacity: 0, spare: false, saturated: false, want: false, hops: 1, at: Date.now() };
+		(sw as unknown as { overlay: { merge(e: unknown[], f: unknown[]): void } }).overlay.merge([entry], []);
+		const t = sw.telemetry(true);
+		expect(t.links).toEqual([{ peer: 'b', kind: 'neighbour', lanes: 1, bytesIn: 1000, bytesOut: 10, path: { local: 'srflx', remote: 'relay', protocol: 'udp', rttMs: 40 } }]);
+		expect(t.nats).toEqual({ b: 'cone', c: 'symmetric' });
+		expect(b.link.measure).toHaveBeenCalledTimes(1);
+		sw.telemetry();
+		expect(b.link.measure).toHaveBeenCalledTimes(1);
 		sw.close();
 	});
 });

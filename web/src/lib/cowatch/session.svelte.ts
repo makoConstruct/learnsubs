@@ -12,6 +12,7 @@ import { META } from './swarm';
 import { streamUrl } from './stream';
 import { SignalInbox } from './signals';
 import { ConnectionError, failure, probeMapping, type Diagnostic, type Failure, type Mapping, type Signal } from './webrtc';
+import type { Telemetry } from './telemetry';
 import { STUN_SERVERS, type IceServer } from '../../../convex/cowatchIce';
 import type { Host, LinkState, Network } from './network';
 import { MeshNetwork } from './mesh-network.svelte';
@@ -179,6 +180,8 @@ export class Session {
 	get isSource() {
 		return !!this.film && this.film.source === this.me;
 	}
+	/** The current film's links as this browser measures them (Telemetry.svelte); `measure`: measure their paths again. */
+	telemetry(measure = false): Telemetry | null { return this.net?.swarm.telemetry(measure) ?? null; }
 	/** Some controller here brings a relay (`cowatch.relays` hands those out). */
 	get relayBrought() {
 		return !!this.room?.peers.some((p) => p.control && p.relay);

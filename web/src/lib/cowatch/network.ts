@@ -2,6 +2,7 @@ import type { ConvexClient } from 'convex/browser';
 import type { Id } from '../../../convex/_generated/dataModel';
 import type { Film, PeerRow, Room } from './session.svelte';
 import type { Index } from './head';
+import type { Telemetry } from './telemetry';
 import type { Diagnostic, Failure, Signal } from './webrtc';
 
 // A session (session.svelte.ts) gets each film it puts on through one of two networks, as its room's mode says: the
@@ -19,6 +20,8 @@ export interface FilmSwarm {
 	readonly welcome: { sizes: [number, number]; video: { type: string; name: string } } | null;
 	readonly diagnostics: Map<string, Diagnostic>;
 	ondiagnostic: (d: Diagnostic) => void;
+	/** The peers it is linked to, as its links show them (telemetry.ts); `measure`: measure their paths again. */
+	telemetry(measure?: boolean): Telemetry;
 	/** Pieces of a resource. */
 	count(r: number): number;
 	/** A piece; `urgent`: something waits for it. */

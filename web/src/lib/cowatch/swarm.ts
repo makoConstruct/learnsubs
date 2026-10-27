@@ -4,6 +4,7 @@ import { t } from '../i18n/index.svelte';
 import { lanesFor, Neighbour, nextFrame, Unavailable, type Lane, type NeighbourHost } from './neighbour';
 import { leastUseful, limitCapacity, natClass, neighbourLimit, Overlay, type Nat } from './overlay';
 import { Head, type Index } from './head';
+import { linkTelemetry, type Telemetry } from './telemetry';
 import { tuning } from './pace';
 import { choose, CRITICAL, eec, LATER, laterOrder, nearHead, order, SOON, URGENT, urgentRead, weight, windows, type Priority } from './picker';
 import { bitmap, BLOCK, blockKey, details, matches, MAX_PIECES, MAX_TTL, message, META, pexes, PIECE, VIDEO, type Details, type Expected, type Hello, type Msg } from './protocol';
@@ -273,6 +274,18 @@ export class Swarm {
 	get readyState(): boolean { return this.loaded; }
 	get persistent(): boolean { return this.store.persistent; }
 	get neighbours(): ReadonlyMap<string, Neighbour> { return this.peers; }
+	/** Its neighbours as its links show them, and every peer's NAT class it has been told; `measure`: measure each
+	 * neighbour's path again (a later call sees it). */
+	telemetry(measure = false): Telemetry {
+		const nats: Record<string, Nat> = {};
+		for (const p of this.overlay.known()) if (p.id !== this.me) nats[p.id] = p.nat;
+		const links = [...this.peers.values()].map((n) => {
+			if (measure) void n.link.measure();
+			nats[n.id] = n.info.nat;
+			return linkTelemetry(n.id, 'neighbour', n.lanes.length ? n.lanes.map((l) => l.link) : [n.link]);
+		});
+		return { at: performance.now(), links, nats, nat: this.natNow() };
+	}
 	/** Bytes of frames sent, over every lane. */
 	get uploaded(): number {
 		let sent = this.gone;

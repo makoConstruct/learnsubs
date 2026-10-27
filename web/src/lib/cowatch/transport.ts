@@ -125,6 +125,10 @@ export class Link {
 	setStage(stage: Stage): void { this.stage = stage; this.update(); }
 	/** Its selected pair goes through a relay, at either end. */
 	relayed(): boolean { return this.pair?.local === 'relay' || this.pair?.remote === 'relay'; }
+	/** The selected pair and its round trip, as last measured. */
+	get path(): Diagnostic['pair'] { return this.pair; }
+	/** Measure the selected pair again, without a diagnostics update (telemetry, while it is shown). */
+	measure(): Promise<void> { return this.stats(true); }
 	/** The selected candidate pair and its round trip; `quiet`: without a diagnostics update. */
 	private async stats(quiet = false): Promise<void> {
 		try {
