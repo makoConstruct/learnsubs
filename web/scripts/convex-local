@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# `npx convex <args>` against this checkout's local deployment only: the one web/.env.local names (CONVEX_DEPLOYMENT,
+# local: or anonymous:), never prod or another project. It refuses whatever could aim elsewhere: `deploy` (prod by
+# default; push with `dev --once`), --prod, --url, --admin-key, --env-file, --preview-*, and the deploy keys and
+# self-hosted settings a shell may carry. Claude may run it without asking (.claude/settings.local.json), so local data
+# can be wiped or reset freely; prod keeps its per-command rules.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+for a in "$@"; do
+	case "$a" in
+		deploy) echo "convex-local: 'deploy' targets prod; push locally with 'dev --once'" >&2; exit 2 ;;
+		--prod | --url | --url=* | --admin-key | --admin-key=* | --env-file | --env-file=* | --preview-* | --deployment* | --project* | --team*)
+			echo "convex-local: $a could reach another deployment; refused" >&2; exit 2 ;;
+	esac
+done
+
+deployment=$(sed -n 's/^CONVEX_DEPLOYMENT=\([^[:space:]#]*\).*/\1/p' .env.local | tail -n 1)
+case "$deployment" in
+	local:* | anonymous:*) ;;
+	*) echo "convex-local: .env.local's CONVEX_DEPLOYMENT ('$deployment') isn't a local deployment; refused" >&2; exit 2 ;;
+esac
+
+unset CONVEX_DEPLOY_KEY CONVEX_OVERRIDE_ACCESS_TOKEN CONVEX_SELF_HOSTED_URL CONVEX_SELF_HOSTED_ADMIN_KEY CONVEX_URL
+export CONVEX_DEPLOYMENT="$deployment"
+[[ $deployment == anonymous:* ]] && export CONVEX_AGENT_MODE=anonymous
+exec npx convex "$@"

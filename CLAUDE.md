@@ -27,6 +27,9 @@ are watching together and may see the film's details (title, file name, fingerpr
 Admin functions are internal-only: never add a public Convex function that does admin work. The console runs locally
 (`npm run console` in `web/`, using `../env`); it isn't part of the deployed site.
 
+The local Convex backend (127.0.0.1:3210, `npx convex dev` in `web/`) is reached through `web/scripts/convex-local`,
+which refuses prod and other deployments. Its data is disposable: reset it freely through the script.
+
 ## Translating the site
 
 Don't rely on machine-translation services or other models (DeepSeek, Gemini, translation APIs) for the site's
