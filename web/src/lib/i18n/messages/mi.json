@@ -420,6 +420,7 @@
 	"site.you.relay": "Tūmau whakawhiti",
 	"site.you.relayIntro": "Ka tūhono tētahi tūmau whakawhiti TURN i ngā tāngata o tētahi wātū mātakitaki tahi, ina kāore ō rātou whatunga e taea te tūhono tōtika tētahi ki tētahi. Tiakina tētahi ki konei, kātahi ka whakarato ki tētahi wātū e taea ai e koe te whakahaere i te pūrei. I a koe e whakarato ana, ka taea e ia tangata o taua wātū te whakamahi.",
 	"site.you.relayUrls": "Ngā URL tūmau whakawhiti, kotahi i ia rārangi",
+	"site.you.relayUrlsHint": "Tāruatia ēnei URL mai i tō kaiwhakarato TURN. Mēnā e tuku ana rātou i te TCP, tāpirihia he rārangi tuarua e mutu ana ki te ?transport=tcp; he āwhina tēnā i ngā whatunga e aukati ana i te UDP. Me whakamahi i te turns: mēnā anake e tuku ana rātou i te TLS.",
 	"site.you.relayUsername": "Ingoa kaiwhakamahi",
 	"site.you.relayPassword": "Kupuhipa",
 	"site.you.relayPasswordSaved": "Kua tiakina; patohia he mea hou hei whakakapi",

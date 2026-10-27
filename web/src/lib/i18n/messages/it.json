@@ -420,6 +420,7 @@
 	"site.you.relay": "Relay",
 	"site.you.relayIntro": "Un relay TURN collega le persone di una sessione di visione condivisa le cui reti non riescono a raggiungersi direttamente. Salvane uno qui, poi mettilo a disposizione di una sessione in cui puoi controllare la riproduzione. Chiunque in quella sessione può usarlo finché lo metti a disposizione.",
 	"site.you.relayUrls": "URL del relay, uno per riga",
+	"site.you.relayUrlsHint": "Copia questi URL dal tuo provider TURN. Aggiungi una seconda riga che termina con ?transport=tcp se offre TCP; aiuta sulle reti che bloccano UDP. Usa turns: solo se offre TLS.",
 	"site.you.relayUsername": "Nome utente",
 	"site.you.relayPassword": "Password",
 	"site.you.relayPasswordSaved": "Salvata; scrivine una nuova per sostituirla",

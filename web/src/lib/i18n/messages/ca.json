@@ -420,6 +420,7 @@
 	"site.you.relay": "Relleu",
 	"site.you.relayIntro": "Un relleu TURN connecta les persones d'una sessió per mirar junts quan les seves xarxes no es poden comunicar directament. Deseu-ne un aquí i després aporteu-lo a una sessió en què pugueu controlar la reproducció. Qualsevol persona d'aquella sessió el pot fer servir mentre l'aporteu.",
 	"site.you.relayUrls": "Adreces URL del relleu, una per línia",
+	"site.you.relayUrlsHint": "Copieu aquestes adreces URL del vostre proveïdor TURN. Afegiu una segona línia que acabi en ?transport=tcp si ofereix TCP; és útil en xarxes que bloquegen UDP. Feu servir turns: només si ofereix TLS.",
 	"site.you.relayUsername": "Nom d'usuari",
 	"site.you.relayPassword": "Contrasenya",
 	"site.you.relayPasswordSaved": "Desada; escriviu-ne una de nova per substituir-la",

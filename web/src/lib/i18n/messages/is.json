@@ -420,6 +420,7 @@
 	"site.you.relay": "Endurvarpi",
 	"site.you.relayIntro": "Í lotu þar sem horft er saman tengir TURN-endurvarpi fólk ef net þess ná ekki beint hvert til annars. Vistaðu endurvarpa hér og komdu svo með hann í lotu sem þú stjórnar. Allir í þeirri lotu geta notað hann svo lengi sem þú leggur hann til.",
 	"site.you.relayUrls": "Vefslóðir endurvarpa, ein í hverri línu",
+	"site.you.relayUrlsHint": "Afritaðu vefslóðirnar frá TURN-þjónustuaðilanum þínum. Bættu við annarri línu sem endar á ?transport=tcp ef hann býður upp á TCP; það hjálpar á netum sem loka á UDP. Notaðu turns: aðeins ef hann býður upp á TLS.",
 	"site.you.relayUsername": "Notandanafn",
 	"site.you.relayPassword": "Lykilorð",
 	"site.you.relayPasswordSaved": "Vistað; sláðu inn nýtt til að skipta því út",

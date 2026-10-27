@@ -420,6 +420,7 @@
 	"site.you.relay": "Trosglwyddydd",
 	"site.you.relayIntro": "Mae trosglwyddydd TURN yn cysylltu pobl mewn sesiwn wylio ar y cyd na all eu rhwydweithiau gyrraedd ei gilydd yn uniongyrchol. Cadwch un yma, yna dewch ag ef i sesiwn rydych chi’n ei rheoli. Gall unrhyw un yn y sesiwn honno ei ddefnyddio cyhyd ag y byddwch chi’n dod ag ef.",
 	"site.you.relayUrls": "URLau’r trosglwyddydd, un ar bob llinell",
+	"site.you.relayUrlsHint": "Copïwch y rhain o’ch darparwr TURN. Ychwanegwch ail linell sy’n gorffen gyda ?transport=tcp os ydyn nhw’n cynnig TCP; mae’n helpu ar rwydweithiau sy’n rhwystro UDP. Defnyddiwch turns: dim ond os ydyn nhw’n cynnig TLS.",
 	"site.you.relayUsername": "Enw defnyddiwr",
 	"site.you.relayPassword": "Cyfrinair",
 	"site.you.relayPasswordSaved": "Wedi’i gadw; teipiwch un newydd i’w ddisodli",

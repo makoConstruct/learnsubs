@@ -420,6 +420,7 @@
 	"site.you.relay": "Aflos",
 	"site.you.relayIntro": "'n TURN-aflos verbind mense in 'n saamkyksessie wie se netwerke mekaar nie direk kan bereik nie. Stoor een hier en bring dit dan saam na 'n sessie wat jy beheer. Enigiemand in daardie sessie kan dit gebruik solank jy dit saambring.",
 	"site.you.relayUrls": "Aflos-URL's, een per reël",
+	"site.you.relayUrlsHint": "Kopieer die URL's van jou TURN-verskaffer. Voeg 'n tweede reël by wat op ?transport=tcp eindig as hulle TCP aanbied; dit help op netwerke wat UDP blokkeer. Gebruik turns: net as hulle TLS aanbied.",
 	"site.you.relayUsername": "Gebruikersnaam",
 	"site.you.relayPassword": "Wagwoord",
 	"site.you.relayPasswordSaved": "Gestoor; tik 'n nuwe een om dit te vervang",

@@ -420,6 +420,7 @@
 	"site.you.relay": "Relay",
 	"site.you.relayIntro": "Ein TURN-Relay verbindet in einer Sitzung zum gemeinsamen Ansehen Leute, deren Netzwerke einander nicht direkt erreichen können. Speichere hier eines und bring es dann in eine Sitzung mit, die du steuerst. Alle in dieser Sitzung können es nutzen, solange du es mitbringst.",
 	"site.you.relayUrls": "Relay-URLs, eine pro Zeile",
+	"site.you.relayUrlsHint": "Kopiere die URLs von deinem TURN-Anbieter. Füge eine zweite Zeile hinzu, die auf ?transport=tcp endet, wenn er TCP anbietet; das hilft in Netzwerken, die UDP blockieren. Verwende turns: nur, wenn er TLS anbietet.",
 	"site.you.relayUsername": "Benutzername",
 	"site.you.relayPassword": "Passwort",
 	"site.you.relayPasswordSaved": "Gespeichert; gib ein neues ein, um es zu ersetzen",

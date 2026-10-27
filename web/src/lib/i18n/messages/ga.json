@@ -420,6 +420,7 @@
 	"site.you.relay": "Athsheachadán",
 	"site.you.relayIntro": "Nascann athsheachadán TURN daoine i seisiún féachana le chéile nach féidir lena líonraí a chéile a shroicheadh go díreach. Sábháil ceann anseo, ansin cuir ar fáil é i seisiún a bhfuil smacht agat air. Is féidir le duine ar bith sa seisiún sin é a úsáid fad atá tú á chur ar fáil.",
 	"site.you.relayUrls": "URLanna an athsheachadáin, ceann amháin ar gach líne",
+	"site.you.relayUrlsHint": "Cóipeáil iad seo ó do sholáthraí TURN. Cuir líne eile isteach a chríochnaíonn le ?transport=tcp má thairgeann an soláthraí TCP; cabhraíonn sé sin ar líonraí a chuireann bac ar UDP. Ná húsáid turns: ach amháin má thairgeann an soláthraí TLS.",
 	"site.you.relayUsername": "Ainm úsáideora",
 	"site.you.relayPassword": "Pasfhocal",
 	"site.you.relayPasswordSaved": "Sábháilte; clóscríobh ceann nua chun é a athsholáthar",

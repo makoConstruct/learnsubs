@@ -420,6 +420,7 @@
 	"site.you.relay": "Releu",
 	"site.you.relayIntro": "Un releu TURN conectează persoanele dintr-o sesiune de vizionare comună ale căror rețele nu pot comunica direct. Salvează unul aici, apoi pune-l la dispoziția unei sesiuni în care poți controla redarea. Oricine din acea sesiune îl poate folosi cât timp îl pui la dispoziție.",
 	"site.you.relayUrls": "URL-urile releului, câte unul pe linie",
+	"site.you.relayUrlsHint": "Copiază aceste URL-uri de la furnizorul tău TURN. Adaugă o a doua linie care se termină cu ?transport=tcp dacă oferă TCP; ajută în rețelele care blochează UDP. Folosește turns: doar dacă oferă TLS.",
 	"site.you.relayUsername": "Nume de utilizator",
 	"site.you.relayPassword": "Parolă",
 	"site.you.relayPasswordSaved": "Salvată; scrie una nouă ca s-o înlocuiești",

@@ -420,6 +420,7 @@
 	"site.you.relay": "Errelea",
 	"site.you.relayIntro": "TURN errele batek elkarrekin ikusteko saio bateko pertsonak konektatzen ditu, haien sareak zuzenean elkarrengana iritsi ezin direnean. Gorde bat hemen, eta ondoren eskaini erreprodukzioa kontrola dezakezun saio bati. Saio horretako edonork erabil dezake, zuk eskaintzen duzun bitartean.",
 	"site.you.relayUrls": "Errelearen URLak, bat lerro bakoitzeko",
+	"site.you.relayUrlsHint": "Kopiatu URL hauek zure TURN hornitzailetik. Gehitu ?transport=tcp amaieran duen bigarren lerro bat, hornitzaileak TCP eskaintzen badu; UDP blokeatzen duten sareetan laguntzen du. Erabili turns: soilik hornitzaileak TLS eskaintzen badu.",
 	"site.you.relayUsername": "Erabiltzaile-izena",
 	"site.you.relayPassword": "Pasahitza",
 	"site.you.relayPasswordSaved": "Gordeta; idatzi berri bat ordezteko",

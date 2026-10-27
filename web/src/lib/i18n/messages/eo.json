@@ -420,6 +420,7 @@
 	"site.you.relay": "Relajso",
 	"site.you.relayIntro": "En kunspekta seanco TURN-relajso konektas homojn, kies retoj ne povas rekte atingi unu la alian. Konservu unu ĉi tie, poste alportu ĝin al seanco, kiun vi regas. Ĉiu en tiu seanco povas uzi ĝin, dum vi alportas ĝin.",
 	"site.you.relayUrls": "URL-oj de la relajso, unu en ĉiu linio",
+	"site.you.relayUrlsHint": "Kopiu la URL-ojn de via TURN-provizanto. Aldonu duan linion, kiu finiĝas per ?transport=tcp, se la provizanto proponas TCP; tio helpas en retoj, kiuj blokas UDP. Uzu turns: nur se la provizanto proponas TLS.",
 	"site.you.relayUsername": "Uzantnomo",
 	"site.you.relayPassword": "Pasvorto",
 	"site.you.relayPasswordSaved": "Konservita; tajpu novan por anstataŭigi ĝin",

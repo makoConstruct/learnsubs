@@ -420,6 +420,7 @@
 	"site.you.relay": "Relé",
 	"site.you.relayIntro": "Un relé TURN conecta as persoas dunha sesión para ver xuntos cando as súas redes non poden comunicarse directamente. Garda un aquí e despois achégao a unha sesión na que poidas controlar a reprodución. Calquera persoa desa sesión pode usalo mentres o achegues.",
 	"site.you.relayUrls": "URL do relé, unha por liña",
+	"site.you.relayUrlsHint": "Copia estes URL do teu provedor TURN. Engade unha segunda liña que remate en ?transport=tcp se ofrece TCP; axuda en redes que bloquean UDP. Usa turns: só se ofrece TLS.",
 	"site.you.relayUsername": "Nome de usuario",
 	"site.you.relayPassword": "Contrasinal",
 	"site.you.relayPasswordSaved": "Gardado; escribe un novo para substituílo",

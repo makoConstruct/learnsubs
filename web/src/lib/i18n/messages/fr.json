@@ -420,6 +420,7 @@
 	"site.you.relay": "Relais",
 	"site.you.relayIntro": "Un relais TURN relie les personnes d’une session de visionnage partagé dont les réseaux ne peuvent pas se joindre directement. Enregistrez-en un ici, puis apportez-le à une session dans laquelle vous pouvez contrôler la lecture. Toute personne dans cette session peut l’utiliser tant que vous l’apportez.",
 	"site.you.relayUrls": "URL du relais, une par ligne",
+	"site.you.relayUrlsHint": "Copiez ces URL depuis votre fournisseur TURN. Ajoutez une deuxième ligne se terminant par ?transport=tcp s’il propose TCP ; cela aide sur les réseaux qui bloquent UDP. N’utilisez turns: que s’il propose TLS.",
 	"site.you.relayUsername": "Nom d’utilisateur",
 	"site.you.relayPassword": "Mot de passe",
 	"site.you.relayPasswordSaved": "Enregistré ; saisissez-en un nouveau pour le remplacer",

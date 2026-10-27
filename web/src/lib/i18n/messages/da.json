@@ -420,6 +420,7 @@
 	"site.you.relay": "Relay",
 	"site.you.relayIntro": "I en session, hvor man ser sammen, forbinder et TURN-relay personer, hvis netværk ikke kan nå hinanden direkte. Gem et her, og medbring det så til en session, du styrer. Alle i den session kan bruge det, så længe du har det med.",
 	"site.you.relayUrls": "Relay-URL'er, én pr. linje",
+	"site.you.relayUrlsHint": "Kopiér URL'erne fra din TURN-udbyder. Tilføj en ekstra linje, der ender på ?transport=tcp, hvis udbyderen tilbyder TCP; det hjælper på netværk, der blokerer UDP. Brug kun turns:, hvis udbyderen tilbyder TLS.",
 	"site.you.relayUsername": "Brugernavn",
 	"site.you.relayPassword": "Adgangskode",
 	"site.you.relayPasswordSaved": "Gemt; skriv en ny for at erstatte den",

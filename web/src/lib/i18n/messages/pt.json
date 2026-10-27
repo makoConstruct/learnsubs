@@ -420,6 +420,7 @@
 	"site.you.relay": "Retransmissor",
 	"site.you.relayIntro": "Um retransmissor TURN conecta as pessoas de uma sessão para assistir juntos cujas redes não conseguem se alcançar diretamente. Salve um aqui e depois disponibilize-o em uma sessão em que você possa controlar a reprodução. Qualquer pessoa nessa sessão pode usá-lo enquanto você o disponibilizar.",
 	"site.you.relayUrls": "URLs do retransmissor, uma por linha",
+	"site.you.relayUrlsHint": "Copie essas URLs do seu provedor TURN. Adicione uma segunda linha terminando em ?transport=tcp se ele oferecer TCP; isso ajuda em redes que bloqueiam UDP. Use turns: somente se ele oferecer TLS.",
 	"site.you.relayUsername": "Nome de usuário",
 	"site.you.relayPassword": "Senha",
 	"site.you.relayPasswordSaved": "Salva; digite uma nova para substituí-la",

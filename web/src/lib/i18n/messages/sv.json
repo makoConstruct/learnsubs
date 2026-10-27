@@ -420,6 +420,7 @@
 	"site.you.relay": "Relä",
 	"site.you.relayIntro": "I en session där man tittar tillsammans förbinder ett TURN-relä personer vars nätverk inte kan nå varandra direkt. Spara ett här och ta sedan med det till en session som du styr. Alla i den sessionen kan använda det så länge du har med det.",
 	"site.you.relayUrls": "Relä-URL:er, en per rad",
+	"site.you.relayUrlsHint": "Kopiera URL:erna från din TURN-leverantör. Lägg till en andra rad som slutar med ?transport=tcp om leverantören erbjuder TCP; det hjälper i nätverk som blockerar UDP. Använd turns: bara om leverantören erbjuder TLS.",
 	"site.you.relayUsername": "Användarnamn",
 	"site.you.relayPassword": "Lösenord",
 	"site.you.relayPasswordSaved": "Sparat; skriv ett nytt för att ersätta det",

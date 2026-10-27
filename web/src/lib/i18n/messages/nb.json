@@ -420,6 +420,7 @@
 	"site.you.relay": "Relé",
 	"site.you.relayIntro": "I en økt der man ser sammen, kobler et TURN-relé sammen folk hvis nettverk ikke kan nå hverandre direkte. Lagre et her, og ta det så med til en økt du styrer. Alle i den økten kan bruke det så lenge du har det med.",
 	"site.you.relayUrls": "Relé-URL-er, én per linje",
+	"site.you.relayUrlsHint": "Kopier URL-ene fra TURN-leverandøren din. Legg til en ekstra linje som slutter på ?transport=tcp hvis leverandøren tilbyr TCP; det hjelper på nettverk som blokkerer UDP. Bruk turns: bare hvis leverandøren tilbyr TLS.",
 	"site.you.relayUsername": "Brukernavn",
 	"site.you.relayPassword": "Passord",
 	"site.you.relayPasswordSaved": "Lagret; skriv inn et nytt for å erstatte det",
