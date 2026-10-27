@@ -56,6 +56,18 @@ export function cpus(cores: string): number[] {
 	return out;
 }
 
+/** Cores ([2, 3, 6], ascending) as a cpuset ("2-3,6"). */
+export function cpuset(cores: number[]): string {
+	const parts: string[] = [];
+	for (let i = 0; i < cores.length;) {
+		let j = i;
+		while (j + 1 < cores.length && cores[j + 1] === cores[j] + 1) j++;
+		parts.push(j > i ? `${cores[i]}-${cores[j]}` : String(cores[i]));
+		i = j + 1;
+	}
+	return parts.join(',');
+}
+
 /** A cpuset ("2-3,6") as the hex mask rps_cpus takes ("4c"), in 32-bit groups past 32 cores. */
 export function rpsMask(cores: string): string {
 	let mask = 0n;

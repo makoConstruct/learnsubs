@@ -15,20 +15,21 @@
 // the bench does, and writes `validity` into bench.json ({ valid, reasons, pages, kernel: { perPeer, report } }).
 // judge --selftest: A1's p99, R1's rate and R1's p50 against §7; prints them and PASS / FAIL (exit 1), writes selftest.json.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parsePeers, type Quantiles } from './cowatch-bench-lib';
-import { qdiscs, render, type Topology } from './fixture-net';
+import { qdiscs, render, type Rendered, type Topology } from './fixture-net';
 import { kernelValidity, probeResult, selftestVerdict, type HostRow, type Snapshot } from './fixture-validity';
 
 /** Where the fixture lives on the guest (mounted at /work in its containers), and the image its containers run. */
-const WORKSPACE = '/var/lib/hermes-swarm/workspace/learnsubs-fixture', IMAGE = 'learnsubs-bench:local';
+export const WORKSPACE = '/var/lib/hermes-swarm/workspace/learnsubs-fixture', IMAGE = 'learnsubs-bench:local';
 /** The selftest's peers (design note §7's A1 and R1): one way 20 ms, the source's uplink 50 Mbit/s with a 100 ms queue. */
 const SELFTEST_PEERS = 'src@local[up=50,rtt=40,queue=100] a@local[rtt=40]';
 const USAGE = 'usage: fixture.ts plan [--selftest] --run R --cores C --ctl-core K --dir /work/… --peers "…" [--seed 1] [-- <bench args>]\n'
 	+ '       fixture.ts judge [--selftest] /work/…';
 
 /** A run directory as the containers see it: under /work, no `..`. */
-function workDir(d: string | undefined, what: string): string {
+export function workDir(d: string | undefined, what: string): string {
 	const dir = (d ?? '').replace(/\/+$/, '');
 	if (!/^\/work\/[\w./-]+$/.test(dir) || dir.split('/').includes('..')) throw new Error(`${what} ${d}: a path under /work, as the containers see it`);
 	return dir;
@@ -49,16 +50,24 @@ function plan(args: string[]) {
 
 	const peers = opt.selftest ? SELFTEST_PEERS : opt.peers!;
 	const r = render(parsePeers(peers), { run: Number(opt.run), cores: opt.cores!, ctlCore: opt['ctl-core']!, image: IMAGE, workspace: WORKSPACE, dir, seed: Number(opt.seed) });
+	writeRun(r, opt.selftest ? 'selftest' : ['--peers', peers, ...benchArgs]);
+	console.log(`${dir}: ${opt.selftest ? 'selftest, ' : ''}${r.topology.peers.length} peers, run ${r.topology.run} (${r.topology.prefix}-*), ` +
+		`cores ${r.topology.cores}, controller on ${r.topology.ctl.core}`);
+}
+
+/** A rendered run's files in its directory (r.topology.dir, as this process sees it): topology.json, up.sh, down.sh,
+ * probe.sh, judge.sh and bench.sh, which runs the bench with `bench` (its --peers first: the topology's) or, for
+ * 'selftest', the selftest. */
+export function writeRun(r: Rendered, bench: string[] | 'selftest') {
+	const dir = r.topology.dir, selftest = bench === 'selftest';
 	mkdirSync(dir, { recursive: true });
 	const write = (name: string, text: string) => writeFileSync(`${dir}/${name}`, text);
 	write('topology.json', JSON.stringify(r.topology, null, 1) + '\n');
 	write('up.sh', r.up);
 	write('down.sh', r.down);
 	write('probe.sh', r.probe);
-	write('bench.sh', opt.selftest ? r.selftest : `#!/bin/sh\n${r.bench(['--peers', peers, ...benchArgs])}\n`);
-	write('judge.sh', `#!/bin/sh\n${r.judge(opt.selftest ? ['--selftest'] : [])}\n`);
-	console.log(`${dir}: ${opt.selftest ? 'selftest, ' : ''}${r.topology.peers.length} peers, run ${r.topology.run} (${r.topology.prefix}-*), ` +
-		`cores ${r.topology.cores}, controller on ${r.topology.ctl.core}`);
+	write('bench.sh', selftest ? r.selftest : `#!/bin/sh\n${r.bench(bench)}\n`);
+	write('judge.sh', `#!/bin/sh\n${r.judge(selftest ? ['--selftest'] : [])}\n`);
 }
 
 function judge(args: string[]) {
@@ -98,7 +107,9 @@ function judge(args: string[]) {
 	console.log([...v.report, valid ? '  VALID' : `  ${'!'.repeat(12)} INVALID: ${reasons.join('; ')} ${'!'.repeat(12)}`].join('\n'));
 }
 
-const [cmd, ...rest] = process.argv.slice(2);
-if (cmd === 'plan') plan(rest);
-else if (cmd === 'judge') judge(rest);
-else throw new Error(USAGE);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	const [cmd, ...rest] = process.argv.slice(2);
+	if (cmd === 'plan') plan(rest);
+	else if (cmd === 'judge') judge(rest);
+	else throw new Error(USAGE);
+}

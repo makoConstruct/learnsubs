@@ -28,6 +28,21 @@
 //                           --baseline) and Chrome's CDP port
 //   --check  --split  --lane-stats   passed to the bench in mesh mode (cowatch-bench.ts)
 //   --hidden src,a          passed to the bench as --hidden for each (its pages run as hidden tabs' timers do)
+//   --backend proxy|kernel  proxy (default): everything above, on this machine. kernel: the kernel fixture on the VM
+//                           (design note §3–§4), with one of:
+//   --plan                  renders every scenario × mode into <out>/<scenario>-<mode>/ (scripts/fixture.ts's files) and
+//                           <out>/queue.txt for scripts/fixture/queue.sh; prints each scenario's core budget
+//   --report                reads each run's bench.json into <out>/results.{json,md}
+//   --cores 1-9             kernel: the cores the runs may use (core 0 is the guest's)
+//
+// The kernel backend (no --remote, --baseline or --calibrate): every peer is a container on the VM, at its scenario's
+// designed rates (factor 1, no calibration; m30 is 30 peers). Each run's cores come from its budget (fixture-validity.ts
+// coreBudget, design note §4); runs run in lanes on disjoint cores, several at once (assignLanes), and a run over the
+// usable cores is refused with its budget printed, not run starved. On the VM, as guest root, with F the fixture's
+// workspace (/var/lib/hermes-swarm/workspace/learnsubs-fixture, /work in the containers):
+//   bash $F/web/scripts/fixture/plan.sh matrix --plan --out /work/out/m --only n1,n2,share3 --seconds 120
+//   bash $F/web/scripts/fixture/queue.sh $F/out/m       (each lane's runs through run.sh; lanes at once)
+//   bash $F/web/scripts/fixture/plan.sh matrix --report --out /work/out/m
 //
 // Scaling (design note §5): a scenario whose highest useful aggregate rate through the proxy (usefulRate) exceeds half
 // the calibrated safe rate has all its rates (links, bitrate) and the film's size scaled by one factor, so the bounds'
@@ -36,13 +51,16 @@
 // INVALID for the proxy's lateness is run again, both modes, at half the factor (up to MAX_RETRIES times). Every attempt
 // is in the results; the mesh-against-tree table compares the last.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
-import { LIMITS, parseLoadavg, scaleFactor, seeded, usefulRate } from './cowatch-bench-lib';
+import { LIMITS, parseLoadavg, parsePeers, scaleFactor, seeded, usefulRate } from './cowatch-bench-lib';
+import { IMAGE, WORKSPACE, workDir, writeRun } from './fixture';
+import { cpus as cpuList, cpuset, render } from './fixture-net';
+import { assignLanes, coreBudget } from './fixture-validity';
 
 const { values: opt } = parseArgs({ options: {
 	out: { type: 'string' },
@@ -64,10 +82,19 @@ const { values: opt } = parseArgs({ options: {
 	check: { type: 'boolean', default: false },
 	split: { type: 'boolean', default: false },
 	'lane-stats': { type: 'boolean', default: false },
-	hidden: { type: 'string' }
+	hidden: { type: 'string' },
+	backend: { type: 'string', default: 'proxy' },
+	plan: { type: 'boolean', default: false },
+	report: { type: 'boolean', default: false },
+	cores: { type: 'string', default: '1-9' }
 } });
 if (!opt.out) throw new Error('--out <dir>');
-const out = opt.out, web = fileURLToPath(new URL('..', import.meta.url));
+const kernel = opt.backend === 'kernel';
+if (!kernel && opt.backend !== 'proxy') throw new Error(`--backend ${opt.backend}: proxy or kernel`);
+if (kernel && (opt.remote || opt.baseline || opt.calibrate)) throw new Error('--backend kernel takes no --remote, --baseline or --calibrate: every peer runs on the VM at its designed rates');
+if (kernel && opt.plan === opt.report) throw new Error('--backend kernel: --plan or --report');
+if (!kernel && (opt.plan || opt.report)) throw new Error('--plan and --report are for --backend kernel');
+const out = kernel ? workDir(opt.out, '--out') : opt.out, web = fileURLToPath(new URL('..', import.meta.url));
 mkdirSync(out, { recursive: true });
 const NICE = ['nice', '-n', '10'];
 
@@ -109,6 +136,15 @@ function scenarios(m30peers: { remote: number; total: number }): Scenario[] {
 			peers: [local('src', { up: 14, rtt: 40 }), local('a', { up: 4, rtt: 40 }), local('b', { up: 4, rtt: 40 })] },
 		m30(m30peers.remote, m30peers.total)
 	];
+}
+/** A run's bitrate, film and metadata sizes at scale factor f. */
+const sized = (f: number) => ({ bitrate: round(Number(opt.bitrate) * f), mb: Math.max(16, Math.round(Number(opt.mb) * f)), meta: round(Number(opt.meta) * f) });
+/** The bench's arguments for a scenario's run in a mode at factor f, besides where it serves, its peers, its JSON and the
+ * remote: the film (--vbr), the mode's options (--tree, or mesh's --check … --flags) and where the players join. */
+function modeArgs(s: Scenario, mode: string, f: number): string[] {
+	const tree = mode.startsWith('tree');
+	return [...(s.vbr ? ['--vbr', s.vbr] : []), ...(mode.split('+')[0].endsWith('-index') ? ['--index'] : []), ...(tree ? ['--tree'] : [...(opt.check ? ['--check'] : []), ...(opt.split ? ['--split'] : []), ...(opt['lane-stats'] ? ['--lane-stats'] : []), ...(opt.hidden ? opt.hidden.split(',').flatMap((h) => ['--hidden', h]) : []), ...(mode.startsWith('lane') ? ['--lane-room'] : []), ...(mode.startsWith('fixed') ? ['--fixed-timers'] : []), ...(mode.endsWith('-nolog') ? ['--no-queue-log'] : []), ...(mode.includes('+') ? [`--flags=${mode.split('+').slice(1).join(',')}`] : [])]),
+		...(s.join ? ['--join', String(s.join.at), '--lead', String(round(s.join.lead * f))] : [])];
 }
 const aggregate = (s: Scenario) => usefulRate({ U: s.peers[0].link.up ?? 0, viewers: s.peers.slice(1).map((p) => ({ up: p.link.up ?? 0, down: p.link.down ?? 0 })) });
 const round = (x: number) => +x.toPrecision(3);
@@ -201,12 +237,14 @@ const MAX_RETRIES = 2;
 type Row = { peer: string; source: boolean; startup?: number | null; joinS?: number; stalled?: number; duplicated: number; tStar?: number | null; tOpt?: number | null;
 	vsStar?: number | null; vsOpt?: number | null; upMbit: number; upShare: number | null; stallLanes?: number; stallDrops?: number;
 	isolated?: { at: number; s: number | null }[] };
-type BenchJson = { mode: string; summary: Row[]; validity: { valid: boolean; reasons: string[]; proxy: { p99: number } | null; pages: Record<string, { p99: number }>;
-	load: Record<string, { host: string; cores: number; samples: { load1: number }[] }> };
+type BenchJson = { mode: string; backend?: string; summary: Row[]; validity: { valid: boolean; reasons: string[]; proxy?: { p99: number } | null; pages: Record<string, { p99: number }>;
+	load?: Record<string, { host: string; cores: number; samples: { load1: number }[] }> };
 	start: { sourceUse?: { until: number; mbit: number; share: number | null }; bounds: { star: number[]; opt: number } } };
-type Result = { scenario: string; what: string; mode: string; attempt: number; factor: number; peers: string; bitrate: number; mb: number; exit: number; json?: BenchJson };
+/** exit: the bench's (proxy) or run.sh's (kernel); null: the run hasn't run. */
+type Result = { scenario: string; what: string; mode: string; backend: 'proxy' | 'kernel'; attempt: number; factor: number; peers: string; bitrate: number; mb: number; exit: number | null; json?: BenchJson };
 
 async function main() {
+	if (kernel) return opt.plan ? kernelPlan() : kernelReport();
 	const cal: Calibration | null = opt.calibrate ? await calibrate()
 		: existsSync(opt.calibration ?? join(out, 'calibration.json')) ? JSON.parse(readFileSync(opt.calibration ?? join(out, 'calibration.json'), 'utf8')) : null;
 	if (opt.none) return;
@@ -240,19 +278,18 @@ async function main() {
 	}
 	const results: Result[] = [];
 	for (const s of list) for (let attempt = 0, f = scaleFactor(aggregate(s), cal.safe); ; attempt++, f /= 2) {
-		const bitrate = round(Number(opt.bitrate) * f), mb = Math.max(16, Math.round(Number(opt.mb) * f)), meta = round(Number(opt.meta) * f), peers = peersArg(s, f);
+		const { bitrate, mb, meta } = sized(f), peers = peersArg(s, f);
 		console.log(`\n${s.name}${attempt ? ` (again, scaled down: attempt ${attempt + 1})` : ''}: ${s.what}; useful aggregate ${aggregate(s)} Mbit/s, ` +
 			`factor ${f.toFixed(3)} → bitrate ${bitrate}, ${mb} MiB, meta ${meta} MiB\n  ${peers}`);
 		let late = false;
 		for (const mode of modes) {
 			const name = `${s.name}${attempt ? `.${attempt + 1}` : ''}-${mode}`, json = join(out, `${name}.json`), log = join(out, `${name}.log`);
-			const tree = mode.startsWith('tree'), port = mode === 'tree' && deployed ? treePort : meshPort; // as servers[mode]
+			const port = mode === 'tree' && deployed ? treePort : meshPort; // as servers[mode]
 			const args = ['--base', servers[mode], '--port', String(port), '--peers', peers, '--bitrate', String(bitrate), '--mb', String(mb), '--meta', String(meta),
-				'--seconds', opt.seconds!, '--json', json, ...(s.vbr ? ['--vbr', s.vbr] : []), ...(mode.split('+')[0].endsWith('-index') ? ['--index'] : []), ...(tree ? ['--tree'] : [...(opt.check ? ['--check'] : []), ...(opt.split ? ['--split'] : []), ...(opt['lane-stats'] ? ['--lane-stats'] : []), ...(opt.hidden ? opt.hidden.split(',').flatMap((h) => ['--hidden', h]) : []), ...(mode.startsWith('lane') ? ['--lane-room'] : []), ...(mode.startsWith('fixed') ? ['--fixed-timers'] : []), ...(mode.endsWith('-nolog') ? ['--no-queue-log'] : []), ...(mode.includes('+') ? [`--flags=${mode.split('+').slice(1).join(',')}`] : [])]),
-				...(s.join ? ['--join', String(s.join.at), '--lead', String(round(s.join.lead * f))] : []), ...(s.peers.some((p) => p.machine === 'remote') ? ['--remote', opt.remote!] : [])];
+				'--seconds', opt.seconds!, '--json', json, ...modeArgs(s, mode, f), ...(s.peers.some((p) => p.machine === 'remote') ? ['--remote', opt.remote!] : [])];
 			const t = Date.now();
 			const exit = await run(bench(args), log);
-			const r: Result = { scenario: s.name, what: s.what, mode, attempt: attempt + 1, factor: +f.toFixed(3), peers, bitrate, mb, exit, json: existsSync(json) ? JSON.parse(readFileSync(json, 'utf8')) : undefined };
+			const r: Result = { scenario: s.name, what: s.what, mode, backend: 'proxy', attempt: attempt + 1, factor: +f.toFixed(3), peers, bitrate, mb, exit, json: existsSync(json) ? JSON.parse(readFileSync(json, 'utf8')) : undefined };
 			if (r.json) delete (r.json as { samples?: unknown }).samples;
 			results.push(r);
 			const v = r.json?.validity;
@@ -266,13 +303,75 @@ async function main() {
 	console.log(`\n${table(results)}\nresults: ${join(out, 'results.md')}`);
 }
 
+// ---- The kernel backend ----
+
+/** <out>/plan.json: each run (scenario × mode, in that order) with its lane and directory, the lanes, and what was refused. */
+type KernelRun = { id: string; scenario: string; what: string; mode: string; peers: string; bitrate: number; mb: number; budget: number; lane: number; dir: string };
+type KernelPlan = { backend: 'kernel'; usable: string; budgets: Record<string, number>; lanes: ReturnType<typeof assignLanes>['lanes'];
+	refused: ReturnType<typeof assignLanes>['refused']; runs: KernelRun[] };
+
+/** --plan: every scenario × mode rendered into <out>/<id>/ on its lane's cores, the lane's index its run number (a lane runs
+ * its runs one after another, so they share its names and subnet), at factor 1; <out>/queue.txt (`lane <host dir>` per
+ * line, in order) for queue.sh, and <out>/plan.json for --report. */
+function kernelPlan() {
+	const modes = opt.modes!.split(','), want = opt.only?.split(','), usable = cpuList(opt.cores!);
+	const list = scenarios({ remote: 0, total: 30 }).filter((s) => !want || want.includes(s.name));
+	const { bitrate, mb, meta } = sized(1);
+	const budgets = Object.fromEntries(list.map((s) => [s.name, coreBudget(s.peers.map((p) => ({ up: p.link.up ?? 0, down: p.link.down ?? 0 })), bitrate)]));
+	const runs = list.flatMap((s) => modes.map((mode) => ({ s, mode, id: `${s.name}-${mode}` })));
+	const { lanes, refused } = assignLanes(runs.map((r) => ({ id: r.id, cores: budgets[r.s.name] })), usable);
+	console.log(`kernel backend: ${usable.length} usable cores (${opt.cores}), bitrate ${bitrate} Mbit/s, ${mb} MiB, factor 1`);
+	for (const s of list) console.log(`${s.name}: ${s.what}; ${s.peers.length} peers, budget ${budgets[s.name]} cores` +
+		(budgets[s.name] > usable.length ? ` > ${usable.length} usable: refused, not run` : ''));
+	const planned: KernelRun[] = [];
+	lanes.forEach((lane, n) => {
+		const [ctl, ...peerCores] = cpuList(lane.cores);
+		console.log(`lane ${n} (lbfx${n}): cores ${lane.cores}, controller on ${ctl}: ${lane.runs.join(', ')}`);
+		for (const id of lane.runs) {
+			const { s, mode } = runs.find((r) => r.id === id)!, peers = peersArg(s, 1), dir = `${out}/${id}`;
+			writeRun(render(parsePeers(peers), { run: n, cores: cpuset(peerCores), ctlCore: lane.ctlCore, image: IMAGE, workspace: WORKSPACE, dir, seed: 1 }),
+				['--peers', peers, '--bitrate', String(bitrate), '--mb', String(mb), '--meta', String(meta), '--seconds', opt.seconds!, ...modeArgs(s, mode, 1)]);
+			for (const stale of ['bench.json', 'run.exit']) rmSync(join(dir, stale), { force: true });
+			planned.push({ id, scenario: s.name, what: s.what, mode, peers, bitrate, mb, budget: budgets[s.name], lane: n, dir });
+		}
+	});
+	planned.sort((a, b) => runs.findIndex((r) => r.id === a.id) - runs.findIndex((r) => r.id === b.id));
+	const plan: KernelPlan = { backend: 'kernel', usable: opt.cores!, budgets, lanes, refused, runs: planned };
+	writeFileSync(join(out, 'plan.json'), JSON.stringify(plan, null, 1) + '\n');
+	// queue.sh and run.sh run as guest root: the host's path of each run directory (/work is the workspace).
+	writeFileSync(join(out, 'queue.txt'), lanes.flatMap((lane, n) => lane.runs.map((id) => `${n} ${WORKSPACE}${out.slice('/work'.length)}/${id}\n`)).join(''));
+	console.log(`${planned.length} runs in ${lanes.length} lanes${refused.length ? `; refused: ${refused.map((r) => `${r.id} (${r.cores} cores)`).join(', ')}` : ''}: ${join(out, 'queue.txt')}`);
+}
+
+/** --report: each planned run's bench.json (validity as the fixture judged it) and run.sh's exit (run.exit, from queue.sh)
+ * into <out>/results.json and <out>/results.md. */
+function kernelReport() {
+	const plan = JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8')) as KernelPlan;
+	const results: Result[] = plan.runs.map((p) => {
+		const file = (name: string) => { try { return readFileSync(join(p.dir, name), 'utf8'); } catch { return undefined; } };
+		let json: BenchJson | undefined;
+		try { json = JSON.parse(file('bench.json') ?? 'null') ?? undefined; } catch { json = undefined; }
+		if (json) delete (json as { samples?: unknown }).samples;
+		const exit = file('run.exit')?.trim();
+		return { scenario: p.scenario, what: p.what, mode: p.mode, backend: 'kernel', attempt: 1, factor: 1, peers: p.peers, bitrate: p.bitrate, mb: p.mb,
+			exit: exit && /^\d+$/.test(exit) ? Number(exit) : null, json };
+	});
+	writeFileSync(join(out, 'results.json'), JSON.stringify({ backend: 'kernel', budgets: plan.budgets, lanes: plan.lanes, refused: plan.refused, results }, null, 1));
+	const lanes = ['', '## Lanes (kernel backend: each lane\'s runs one after another, the lanes at once)', '', '| lane | cores (controller first) | runs |', '|---|---|---|',
+		...plan.lanes.map((l, n) => `| ${n} | ${l.cores} | ${l.runs.join(', ')} |`),
+		...(plan.refused.length ? ['', `Refused (budget over the ${cpuList(plan.usable).length} usable cores, ${plan.usable}): ${plan.refused.map((r) => `${r.id} ${r.cores} cores`).join(', ')}`] : [])];
+	writeFileSync(join(out, 'results.md'), table(results) + lanes.join('\n') + '\n');
+	console.log(`${readFileSync(join(out, 'results.md'), 'utf8')}\nresults: ${join(out, 'results.md')}`);
+}
+
 const n1 = (x: number | null | undefined, d = 1) => (x == null || Number.isNaN(x) ? '–' : x.toFixed(d));
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
 /** One table row per run: per-viewer startups (or their range, for many), the bounds, ratios, stalls, duplicates, the
  * source's upload while the start buffers filled, and validity. */
 function row(r: Result): string[] {
 	const j = r.json;
-	if (!j) return [r.scenario, r.mode, `exit ${r.exit}: no result`];
+	const backend = j?.backend ?? r.backend;
+	if (!j) return [r.scenario, r.mode, backend, `${r.exit === null ? 'not run' : `exit ${r.exit}`}: no result`];
 	const vs = j.summary.filter((x) => !x.source), many = vs.length > 6;
 	const startups = vs.map((v) => v.startup ?? null);
 	const list = many ? `${n1(Math.min(...startups.map((x) => x ?? Infinity)))}–${startups.includes(null) ? 'never' : n1(Math.max(...(startups as number[])))} (mean ${n1(mean(startups.filter((x): x is number => x !== null)))})`
@@ -282,7 +381,7 @@ function row(r: Result): string[] {
 	const stalled = vs.map((v) => v.stalled ?? 0), dup = mean(vs.map((v) => v.duplicated));
 	const use = j.start.sourceUse;
 	const v = j.validity;
-	return [r.scenario, r.mode, r.factor === 1 ? '1' : r.factor.toFixed(3), list, stars.length === 1 ? stars[0] : stars.join('/'), n1(vs[0]?.tOpt), ratios('vsStar'), ratios('vsOpt'),
+	return [r.scenario, r.mode, backend, r.factor === 1 ? '1' : r.factor.toFixed(3), list, stars.length === 1 ? stars[0] : stars.join('/'), n1(vs[0]?.tOpt), ratios('vsStar'), ratios('vsOpt'),
 		`${n1(stalled.reduce((a, b) => a + b, 0))} (max ${n1(Math.max(...stalled))})`, n1(dup),
 		`${j.summary.reduce((k, x) => k + (x.stallLanes ?? 0), 0)} / ${j.summary.reduce((k, x) => k + (x.stallDrops ?? 0), 0)}`,
 		isolated(vs.flatMap((x) => x.isolated ?? [])),
@@ -294,7 +393,7 @@ function isolated(xs: { at: number; s: number | null }[]): string {
 	return xs.length ? xs.map((x) => `${n1(x.at, 0)}: ${x.s === null ? 'never' : n1(x.s)}`).join(', ') : '–';
 }
 function table(results: Result[]): string {
-	const head = ['scenario', 'mode', 'scale', 'startup s (per viewer)', 'T_star s', 'T* s', '×T_star mean / max', '×T* mean / max', 'stalled s', 'dup %', 'stall-closed lanes / neighbours dropped', 'isolated: at s, a neighbour again after s', 'source upload until all started', 'validity'];
+	const head = ['scenario', 'mode', 'backend', 'scale', 'startup s (per viewer)', 'T_star s', 'T* s', '×T_star mean / max', '×T* mean / max', 'stalled s', 'dup %', 'stall-closed lanes / neighbours dropped', 'isolated: at s, a neighbour again after s', 'source upload until all started', 'validity'];
 	const lines = ['# Cowatch start-speed matrix', '', `Each scenario in both modes; startup is from when a viewer began joining to when its player started (${JOIN_BUFFER} s buffered).`, '',
 		`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...results.map((r) => `| ${row(r).join(' | ')} |`)];
 	// Per viewer, mesh against tree (acceptance: mesh ≤ tree for every viewer).

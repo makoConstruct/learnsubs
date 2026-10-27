@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parsePeers, type Quantiles } from './cowatch-bench-lib';
 import { render, type Layout } from './fixture-net';
-import { KERNEL_LIMITS, kernelValidity, probeResult, selftestVerdict, type HostRow, type ProbeResult, type Snapshot } from './fixture-validity';
+import { assignLanes, coreBudget, KERNEL_LIMITS, kernelValidity, probeResult, selftestVerdict, type HostRow, type ProbeResult, type Snapshot } from './fixture-validity';
 
 const layout: Layout = { run: 0, cores: '2-5', ctlCore: '1', image: 'learnsubs-bench:local', workspace: '/w', dir: '/work/out/x', seed: 1 };
 /** Two peers, rtt 40 each (one way 20 ms both ways), the source's uplink capped at 50 with a 100 ms queue. */
@@ -226,5 +226,64 @@ describe('the selftest (§7: A1, R1 from src to a)', () => {
 		expect(selftestVerdict(st, recv(0.16, 20.4, 20.8), recv(50, 120, 120.2)).failed).toEqual(['R1 rate']);
 		expect(selftestVerdict(st, recv(0.16, 20.4, 20.8), recv(48.31, 117.5, 120.2)).failed).toEqual(['R1 delay']);
 		expect(selftestVerdict(st, undefined, 'x').failed).toEqual(['A1', 'R1 rate', 'R1 delay']);
+	});
+});
+
+describe('a run\'s core budget (design note §4: a page, its traffic, the controller)', () => {
+	const viewers = (n: number, up: number) => Array.from({ length: n }, () => ({ up, down: 0 }));
+	it('n1: the source sends one viewer the bitrate; 1 + 2 × (0.15 + 0.015 × 6) = 1.48 → 2', () => {
+		expect(coreBudget([{ up: 20, down: 0 }, { up: 0, down: 0 }], 6)).toBe(2);
+	});
+	it('n5: src up 30 sends 5 × 6, each viewer gets and passes on 6; 1 + 0.6 + 5 × 0.33 = 3.25 → 4', () => {
+		expect(coreBudget([{ up: 30, down: 0 }, ...viewers(5, 10)], 6)).toBe(4);
+	});
+	it('n2 (1 + 0.33 + 2 × 0.33 = 1.99 → 2) and share3 (1 + 0.42 + 3 × 0.33 = 2.41 → 3), as the matrix plans them', () => {
+		expect(coreBudget([{ up: 20, down: 0 }, ...viewers(2, 20)], 6)).toBe(2);
+		expect(coreBudget([{ up: 30, down: 0 }, ...viewers(3, 30)], 6)).toBe(3);
+	});
+	it('a viewer\'s own caps bound what it gets and passes on; a lone viewer passes nothing on', () => {
+		// src out min(4, 12) = 4; each viewer in min(3, 6) = 3, out min(2, 6) = 2: 1 + 0.15 + 0.06 + 2 × (0.15 + 0.075) = 1.66
+		expect(coreBudget([{ up: 4, down: 0 }, { up: 2, down: 3 }, { up: 2, down: 3 }], 6)).toBe(2);
+		// uncapped: src out 6, the viewer in 6 and out 0, whatever its up
+		expect(coreBudget([{ up: 0, down: 0 }, { up: 100, down: 0 }], 6)).toBe(2);
+	});
+	it('a sum that is a whole number in decimal stays that number (float noise isn\'t a core)', () => {
+		// 5 uncapped viewers at 36: src 0.15 + 0.015 × 180 = 2.85, each viewer 0.15 + 0.015 × 72 = 1.23; 1 + 2.85 + 6.15 = 10
+		// (summed in floats: 10.000000000000002)
+		expect(coreBudget([{ up: 0, down: 0 }, ...viewers(5, 0)], 36)).toBe(10);
+	});
+});
+
+describe('lanes (runs at once on disjoint cores, the first of each the controller\'s)', () => {
+	it('lane size is the largest budget: two lanes of 4, runs dealt by descending budget', () => {
+		expect(assignLanes([{ id: 'a', cores: 2 }, { id: 'b', cores: 2 }, { id: 'c', cores: 4 }])).toEqual({
+			lanes: [{ cores: '1-4', ctlCore: '1', runs: ['c', 'b'] }, { cores: '5-8', ctlCore: '5', runs: ['a'] }], refused: []
+		});
+	});
+	it('the matrix\'s n1, n2, share3 in both modes: three lanes of 3', () => {
+		const runs = ['n1', 'n2', 'share3'].flatMap((s) => ['mesh', 'tree'].map((m) => ({ id: `${s}-${m}`, cores: s === 'share3' ? 3 : 2 })));
+		expect(assignLanes(runs).lanes).toEqual([
+			{ cores: '1-3', ctlCore: '1', runs: ['share3-mesh', 'n1-tree'] },
+			{ cores: '4-6', ctlCore: '4', runs: ['share3-tree', 'n2-mesh'] },
+			{ cores: '7-9', ctlCore: '7', runs: ['n1-mesh', 'n2-tree'] }
+		]);
+	});
+	it('Review Focus 5: a run over the usable cores is refused, not run starved in a lane, and doesn\'t set the lane size', () => {
+		const { lanes, refused } = assignLanes([{ id: 'm30', cores: 12 }, { id: 'n1', cores: 2 }]);
+		expect(refused).toEqual([{ id: 'm30', cores: 12 }]);
+		expect(lanes).toEqual([{ cores: '1-2', ctlCore: '1', runs: ['n1'] }]);
+		expect(lanes.flatMap((l) => l.runs)).not.toContain('m30');
+		expect(assignLanes([{ id: 'big', cores: 10 }])).toEqual({ lanes: [], refused: [{ id: 'big', cores: 10 }] });
+	});
+	it('at least 2 cores a lane; no more lanes than runs; 9 cores is the most a run may have', () => {
+		expect(assignLanes([{ id: 'a', cores: 1 }]).lanes).toEqual([{ cores: '1-2', ctlCore: '1', runs: ['a'] }]);
+		expect(assignLanes([{ id: 'a', cores: 9 }, { id: 'b', cores: 9 }])).toEqual({ lanes: [{ cores: '1-9', ctlCore: '1', runs: ['a', 'b'] }], refused: [] });
+	});
+	it('other usable cores (R4: those another session doesn\'t hold); never core 0', () => {
+		expect(assignLanes([{ id: 'a', cores: 2 }, { id: 'b', cores: 2 }], [4, 5, 6, 8, 9]).lanes).toEqual([
+			{ cores: '4-5', ctlCore: '4', runs: ['a'] }, { cores: '6,8', ctlCore: '6', runs: ['b'] }
+		]);
+		expect(assignLanes([{ id: 'a', cores: 3 }], [4, 5]).refused).toEqual([{ id: 'a', cores: 3 }]);
+		expect(() => assignLanes([{ id: 'a', cores: 2 }], [0, 1, 2])).toThrow(/core 0/);
 	});
 });

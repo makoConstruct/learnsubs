@@ -3,7 +3,7 @@
 // before.json and after.json (scripts/fixture/sample.py: CPU, softirq, cgroup pressure, socket counters) and the pages'
 // lag from the bench's bench.json. Pure: `fixture.ts judge` reads the files and writes the verdict.
 import { invalid, wireBytes, type Quantiles } from './cowatch-bench-lib';
-import { cpus, PROBE, qdiscMismatches, qdiscs, type Topology } from './fixture-net';
+import { cpus, cpuset, PROBE, qdiscMismatches, qdiscs, type Topology } from './fixture-net';
 
 /** A run past any of these is INVALID. probeOverMs: a path's one-way p50 over what was set (the probe checks the shaper's
  * configuration; its p99 tail is the Node receivers' timing on the run's shared cores, 22–36 ms against 20 in Task 6's
@@ -170,4 +170,39 @@ export function selftestVerdict(t: Topology, a1: unknown, r1: unknown, limits: K
 		`  R1 one-way p50 ${fix(R.p50, 2)} ms (${queued} ± 2): ${ok['R1 delay'] ? 'ok' : 'FAIL'}`,
 		failed.length ? `  FAIL: ${failed.join(', ')}` : '  PASS'];
 	return { pass: !failed.length, failed, lines };
+}
+
+/** What a kernel run costs in cores (design note §4 and §7): a page with the simulated player (≈ 0.45 with the real
+ * player, less its 0.30 of decode); each Mbit/s a page sends or receives (3 cores per 100 Mbit/s across sender and
+ * receivers); the controller (bench, Playwright, Vite) on a core of its own. */
+export const CORE_COST = { page: 0.15, perMbit: 0.015, ctl: 1 };
+
+/** A run's cores (the controller's included): ctl + Σ peers (page + perMbit × (in + out)), rounded up. `s[0]` is the source,
+ * caps in Mbit/s, 0 uncapped. The source sends min(up, bitrate × viewers) and receives nothing; a viewer receives
+ * min(down, bitrate) and, with at least one other viewer to pass it to, sends min(up, bitrate). */
+export function coreBudget(s: { up: number; down: number }[], bitrate: number): number {
+	const cap = (x: number) => x || Infinity, viewers = s.length - 1, many = viewers >= 2;
+	const traffic = s.map((p, k) => (k === 0 ? Math.min(cap(p.up), bitrate * viewers)
+		: Math.min(cap(p.down), bitrate) + (many ? Math.min(cap(p.up), bitrate) : 0)));
+	const total = CORE_COST.ctl + traffic.reduce((sum, mbit) => sum + CORE_COST.page + CORE_COST.perMbit * mbit, 0);
+	return Math.ceil(+total.toFixed(9)); // 10.000000000000002 is 10
+}
+
+/** Runs into lanes that run at once, each on its own cores (design note §4). A run whose budget is over the usable cores
+ * is refused: it would run starved, so it doesn't run. The lane size L is the largest accepted budget (at least 2): ⌊usable
+ * ÷ L⌋ lanes of consecutive usable cores, the first of each the controller's and the rest the peers', no more lanes than
+ * runs; the runs are dealt round-robin by descending budget, and a lane runs its own one after another. `usable`: the cores
+ * the runs may use (default 1–9; core 0 is the guest's). */
+export function assignLanes(runs: { id: string; cores: number }[], usable: number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9]): {
+	lanes: { cores: string; ctlCore: string; runs: string[] }[]; refused: { id: string; cores: number }[] } {
+	usable = [...new Set(usable)].sort((a, b) => a - b);
+	if (usable.includes(0)) throw new Error('core 0 is the guest\'s: runs use cores 1–9');
+	const fit = runs.filter((r) => r.cores <= usable.length), refused = runs.filter((r) => r.cores > usable.length);
+	const L = Math.max(2, ...fit.map((r) => r.cores)), count = Math.min(Math.floor(usable.length / L), fit.length);
+	const lanes = Array.from({ length: count }, (_, n) => {
+		const cores = usable.slice(n * L, (n + 1) * L);
+		return { cores: cpuset(cores), ctlCore: String(cores[0]), runs: [] as string[] };
+	});
+	[...fit].sort((a, b) => b.cores - a.cores).forEach((r, n) => lanes[n % count].runs.push(r.id));
+	return { lanes, refused };
 }
