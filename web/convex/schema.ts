@@ -62,7 +62,9 @@ export default defineSchema({
 		// Kept by economy.ts admit and settle, so deciding who pays reads no jobs: their signed-in free generations that
 		// didn't fail, and the estimate highs of their paid ones still running. Missing is 0.
 		freeUsed: v.optional(v.number()),
-		held: v.optional(v.number())
+		held: v.optional(v.number()),
+		// The TURN relay they bring to cowatch sessions they control (relays.ts); its password never goes back to a page.
+		relay: v.optional(v.object({ urls: v.array(v.string()), username: v.string(), credential: v.string() }))
 	}).index('email', ['email']).index('phone', ['phone']),
 	// Every movement of value to or from a user. `key` says what caused it, so posting the same thing twice is a no-op.
 	ledger: defineTable({ userId: v.id('users'), delta: v.number(), kind: v.union(v.literal('grant'), v.literal('job')), key: v.string(), jobId: v.optional(v.id('jobs')) })
