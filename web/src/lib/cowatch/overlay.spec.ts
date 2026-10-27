@@ -155,6 +155,13 @@ describe('candidates', () => {
 		t = 2 * 60_000;
 		expect(o.candidates(roster, new Set(['n']), mine)).toContain('bad');
 	});
+	it('with a relay brought, ranks symmetric pairs last instead of excluding them', () => {
+		const o = new Overlay('me', () => 0);
+		o.merge([info('sym', [], { nat: 'symmetric', want: true }), info('ok', [])], []);
+		const roster = ['me', 'sym', 'ok'].map((id) => ({ id, lag: 0 }));
+		expect(o.candidates(roster, new Set(), { ...mine, nat: 'symmetric', relay: true })).toEqual(['ok', 'sym']);
+		expect(o.candidates(roster, new Set(), { ...mine, relay: true })).toEqual(['sym', 'ok']); // not a symmetric pair
+	});
 	it('ranks want, then spare high capacity, then the rest', () => {
 		const o = new Overlay('me');
 		o.merge([

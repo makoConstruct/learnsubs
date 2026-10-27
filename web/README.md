@@ -305,7 +305,8 @@ they give the session link to.
 Each browser probes its NAT mapping against STUN when it joins. A link asks for relays when that mapping varies per
 destination (a symmetric NAT), and on the second attempt of any dial and that attempt's lanes; otherwise it uses
 STUN only. ICE gets every brought relay at once (at most four, asked for again after 30 s) and still prefers direct
-pairs. Diagnostics name relays by position, never by host, and never carry credentials.
+pairs. The mesh never dials between two symmetric NATs, which can't connect directly, unless someone brought a
+relay; then it dials such pairs last. Diagnostics name relays by position, never by host, and never carry credentials.
 
 `npm test` covers framing limits, signalling readiness/acknowledgements, error redaction, close/backpressure
 cleanup, relay checks and handouts, and the mapping probe. Against a local development server and backend:

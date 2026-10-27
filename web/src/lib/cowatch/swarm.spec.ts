@@ -763,6 +763,21 @@ describe('Swarm: timers', () => {
 	});
 });
 
+describe('Swarm: brought relays', () => {
+	it('tells the overlay whether the room has a relay, so symmetric pairs are dialled last instead of never', async () => {
+		const { sw } = await viewer();
+		const inside = sw as unknown as { next(): string | undefined; overlay: { candidates(...a: unknown[]): string[] } };
+		const candidates = vi.spyOn(inside.overlay, 'candidates');
+		const roster = [{ id: 'b', lag: 0 }, { id: 'me', lag: 0 }];
+		sw.roster(roster, null);
+		inside.next();
+		sw.roster(roster, null, true);
+		inside.next();
+		expect(candidates.mock.calls.map((c) => (c[2] as { relay?: boolean }).relay)).toEqual([false, true]);
+		sw.close();
+	});
+});
+
 describe('Swarm: a source that comes back', () => {
 	type Dialling = { dial(remote: string, via: string): Promise<Neighbour>; overlay: { merge(e: unknown[], f: unknown[]): void; failed(a: string, b: string): boolean } };
 	it('dials the source through Convex while it is online and not a neighbour, with other neighbours, 2 s doubling to 10 s', async () => {

@@ -137,6 +137,7 @@ export class Swarm {
 	private lateOrder: { key: string; at: number; pieces: number[] } | null = null; // the later pieces in order (laterOrder) ...
 	private lateChanged = false; // ... and whether what the neighbours have has changed since
 	private people: { id: string; lag: number }[] = [];
+	private relayBrought = false;
 	private sourceId: string | null = null; // the room's source of this film, when the roster shows it online
 	private redial = { at: 0, wait: SOURCE_MS, busy: false }; // dialling it back through Convex
 	private seeding = false; // it holds the whole film: the source, or a viewer that has completed it
@@ -291,9 +292,11 @@ export class Swarm {
 		for (const p of this.overlay.known()) if (p.id !== this.me) out.set(p.id, p.share);
 		return out;
 	}
-	/** Who is in the room on this film: the peers it may dial through the mesh; `source`, the film's source, if online. */
-	roster(peers: { id: string; lag: number }[], source: string | null = null): void {
+	/** Who is in the room on this film: the peers it may dial through the mesh; `source`, the film's source, if online;
+	 * `relay`, whether someone brought a relay (two symmetric NATs can then connect through it). */
+	roster(peers: { id: string; lag: number }[], source: string | null = null, relay = false): void {
 		this.people = peers.map(({ id, lag }) => ({ id, lag }));
+		this.relayBrought = relay;
 		this.overlay.keep(new Set(peers.map((p) => p.id)), new Set(this.peers.keys())); // who left is routed through by nobody
 		this.sourceId = source !== null && source !== this.me && peers.some((p) => p.id === source) ? source : null;
 	}
@@ -1221,7 +1224,7 @@ export class Swarm {
 	 * of complete ones. */
 	private next(): string | undefined {
 		const ids = new Set(this.peers.keys()), complete = this.complete(), lag = this.people.find((p) => p.id === this.me)?.lag ?? 0;
-		return this.overlay.candidates(this.people, ids, { nat: this.natNow(), share: this.progress(), lag })
+		return this.overlay.candidates(this.people, ids, { nat: this.natNow(), share: this.progress(), lag, relay: this.relayBrought })
 			.find((c) => !this.dialling.has(c) && !this.resting(c) && !(complete && this.overlay.get(c)?.share === 1) && this.hop(c) !== null);
 	}
 	private rest(id: string) {

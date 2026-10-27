@@ -3,6 +3,7 @@ import { t } from '../i18n/index.svelte';
 import type { Film, PeerRow } from './session.svelte';
 import type { Host, Network, SignalFn, Source } from './network';
 import { Swarm } from './swarm';
+import { bringerKey } from './bringers';
 import { ConnectionError, failure, type Ice } from './webrtc';
 
 // After the last neighbour goes, the mesh is joined again through Convex after BACKOFF_MS, doubling to BACKOFF_MAX_MS.
@@ -70,7 +71,8 @@ export class MeshNetwork implements Network {
 
 	update(): void {
 		const r = this.host.room!, swarm = this.swarm, me = this.host.me;
-		swarm.roster(r.peers.filter((p) => p.film === swarm.film || p._id === me).map((p) => ({ id: p._id, lag: p.lag })), r.film?.id === swarm.film ? r.film.source : null);
+		swarm.roster(r.peers.filter((p) => p.film === swarm.film || p._id === me).map((p) => ({ id: p._id, lag: p.lag })), r.film?.id === swarm.film ? r.film.source : null,
+			bringerKey(r.peers) !== '');
 		this.announce();
 		void this.attach();
 	}

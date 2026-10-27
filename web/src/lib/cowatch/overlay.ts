@@ -229,19 +229,18 @@ export class Overlay {
 		return this.reach(neighbours, from).get(to) ?? null;
 	}
 
-	/** Who to dial, best first. */
-	candidates(roster: { id: string; lag: number }[], neighbours: ReadonlySet<string>, mine: { nat: Nat; share: number; lag: number }): string[] {
+	/** Who to dial, best first. Two symmetric NATs can't connect directly: such a pair is left out, or with `relay`
+	 * (someone brought one) dialled last, since its link goes through the relay. */
+	candidates(roster: { id: string; lag: number }[], neighbours: ReadonlySet<string>, mine: { nat: Nat; share: number; lag: number; relay?: boolean }): string[] {
+		const symmetric = (id: string) => mine.nat === 'symmetric' && this.peers.get(id)?.nat === 'symmetric';
 		const rank = (r: { id: string; lag: number }) => {
 			const p = this.peers.get(r.id);
-			return { r, want: p?.want ? 1 : 0, spare: p?.spare ? 1 : 0, capacity: p?.capacity ?? 0, reachable: p && (p.nat === 'open' || p.nat === 'cone') ? 1 : 0, ahead: p && p.share > mine.share ? 1 : 0, gap: Math.abs(r.lag - mine.lag) };
+			return { r, relayed: symmetric(r.id) ? 1 : 0, want: p?.want ? 1 : 0, spare: p?.spare ? 1 : 0, capacity: p?.capacity ?? 0, reachable: p && (p.nat === 'open' || p.nat === 'cone') ? 1 : 0, ahead: p && p.share > mine.share ? 1 : 0, gap: Math.abs(r.lag - mine.lag) };
 		};
 		return roster
-			.filter((r) => {
-				if (r.id === this.me || neighbours.has(r.id) || this.failed(this.me, r.id)) return false;
-				return !(mine.nat === 'symmetric' && this.peers.get(r.id)?.nat === 'symmetric');
-			})
+			.filter((r) => r.id !== this.me && !neighbours.has(r.id) && !this.failed(this.me, r.id) && (!!mine.relay || !symmetric(r.id)))
 			.map(rank)
-			.sort((a, b) => b.want - a.want || b.spare - a.spare || b.capacity - a.capacity || b.reachable - a.reachable || b.ahead - a.ahead || a.gap - b.gap)
+			.sort((a, b) => a.relayed - b.relayed || b.want - a.want || b.spare - a.spare || b.capacity - a.capacity || b.reachable - a.reachable || b.ahead - a.ahead || a.gap - b.gap)
 			.map((x) => x.r.id);
 	}
 
