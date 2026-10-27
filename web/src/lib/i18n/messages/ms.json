@@ -155,7 +155,7 @@
 	"cowatch.view.join": "Sertai",
 	"cowatch.view.joining": "Menyertai…",
 	"cowatch.view.kicker": "Pemain / Menonton bersama",
-	"cowatch.view.noRelay": "Tiada arah rundingan yang mencapai pembekal atau jambatan rakan sebaya yang tersedia. Belum ada sesiapa yang membawa geganti TURN; orang yang boleh mengawal main balik dan menyimpan geganti dalam akaun mereka boleh membawanya.",
+	"cowatch.view.noRelay": "Tiada arah rundingan yang mencapai pembekal atau jambatan rakan sebaya yang tersedia. Belum ada sesiapa yang membawa geganti TURN; orang yang boleh mengawal main balik dan telah menyimpan geganti dalam akaun mereka boleh membawanya.",
 	"cowatch.view.noSession": "Tiada sesi di alamat ini. Periksa pautan, atau minta pautan baharu.",
 	"cowatch.view.nothing": "Belum ada apa-apa yang dimainkan.",
 	"cowatch.view.open": "Buka {name}",

@@ -155,7 +155,7 @@
 	"cowatch.view.join": "Gabung",
 	"cowatch.view.joining": "Bergabung…",
 	"cowatch.view.kicker": "Pemutar / Menonton bersama",
-	"cowatch.view.noRelay": "Tidak ada arah negosiasi yang mencapai pemasok atau jembatan rekan yang tersedia. Belum ada yang membawa relay TURN; orang yang dapat mengontrol pemutaran dan menyimpan relay di akunnya dapat membawanya.",
+	"cowatch.view.noRelay": "Tidak ada arah negosiasi yang mencapai pemasok atau jembatan rekan yang tersedia. Belum ada yang membawa relay TURN; orang yang dapat mengontrol pemutaran dan sudah menyimpan relay di akunnya dapat membawanya.",
 	"cowatch.view.noSession": "Tidak ada sesi di alamat ini. Periksa tautan, atau minta tautan baru.",
 	"cowatch.view.nothing": "Belum ada yang diputar.",
 	"cowatch.view.open": "Buka {name}",

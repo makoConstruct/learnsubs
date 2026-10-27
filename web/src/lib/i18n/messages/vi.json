@@ -155,7 +155,7 @@
 	"cowatch.view.join": "Tham gia",
 	"cowatch.view.joining": "Đang tham gia…",
 	"cowatch.view.kicker": "Trình phát / Xem cùng nhau",
-	"cowatch.view.noRelay": "Cả hai hướng thương lượng đều không đến được nguồn cung cấp hay cầu nối ngang hàng nào khả dụng. Chưa ai mang máy chủ chuyển tiếp TURN vào; người có quyền điều khiển và đã lưu một máy chủ như vậy trong tài khoản có thể mang nó vào.",
+	"cowatch.view.noRelay": "Cả hai hướng thương lượng đều không đến được nguồn cung cấp hay cầu nối ngang hàng nào khả dụng. Chưa ai mang máy chủ chuyển tiếp TURN vào; người có thể điều khiển phát và đã lưu một máy chủ như vậy trong tài khoản có thể mang nó vào.",
 	"cowatch.view.noSession": "Không có phiên nào tại địa chỉ này. Kiểm tra liên kết hoặc yêu cầu một liên kết mới.",
 	"cowatch.view.nothing": "Chưa có gì đang phát.",
 	"cowatch.view.open": "Mở {name}",
