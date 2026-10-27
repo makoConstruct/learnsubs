@@ -172,7 +172,8 @@ export class Neighbour {
 	private paced: boolean;
 	private hidden = false; // its tab was hidden at its last paced send
 	private reports: ReturnType<typeof setInterval> | undefined; // this peer's `got` reports to it, if it takes them
-	private reported = 0; // ... the bytes the last said
+	private reported = 0; // ... the bytes the last said, and when it went
+	private reportedAt = -Infinity;
 	private turn = 0; // ... and which lane, of those with the least queued, the next goes on
 	private bytesIn = 0; // bytes of frames received from it, over every lane
 
@@ -517,15 +518,23 @@ export class Neighbour {
 	 * least queued, in turn (the first's may be stuck behind a lost packet). Long enough as the sender's pacer has it:
 	 * the least round trip its lanes' ICE checks measured, on both ends, so a queue's delay doesn't make a short path
 	 * long at one end and not the other. */
-	private report(): void {
+	private report(now = performance.now()): void {
 		this.sampleRtt();
 		if (this.bytesIn === this.reported || !(this.pacer.rtt >= PACE_RTT_MS)) return;
+		if (now - this.reportedAt < REPORT_MS / 2) return; // one went with a frame a moment ago (frameReport)
 		const open = this.lanes.filter((l) => !l.link.closed);
 		if (!open.length) return;
 		const least = Math.min(...open.map((l) => l.link.dc?.bufferedAmount ?? 0));
 		const ties = open.filter((l) => (l.link.dc?.bufferedAmount ?? 0) === least), lane = ties[this.turn++ % ties.length].link;
 		this.reported = this.bytesIn;
-		try { lane.send({ t: 'got', n: this.bytesIn, at: Math.round(performance.now()) }); } catch { /* its close tells */ }
+		this.reportedAt = now;
+		try { lane.send({ t: 'got', n: this.bytesIn, at: Math.round(now) }); } catch { /* its close tells */ }
+	}
+	/** A frame came: a report goes with it once REPORT_MS has passed since the last. A frame is a network event, on time
+	 * in a hidden tab, where the timer (`reports`) comes once a second and would hold the sender's pacer to its floor;
+	 * the timer is left for the frames that came after the last report, once they stop. */
+	private frameReport(now: number): void {
+		if (this.reports !== undefined && now - this.reportedAt >= REPORT_MS) this.report(now);
 	}
 	/** Each lane's latest ICE round trip, into the least (pacer.rtt). */
 	private sampleRtt(): void { for (const l of this.lanes) this.pacer.rttSample(l.link.rtt); }
@@ -539,7 +548,15 @@ export class Neighbour {
 
 	/** Wake sends waiting for urgent blocks elsewhere to finish. */
 	nudge(): void { for (const n of this.nudges.splice(0)) n(); }
-	private nudged(ms: number) { return new Promise<void>((res) => { this.nudges.push(res); setTimeout(res, ms); }); }
+	/** A wait for a nudge, or `ms`; its timer goes once it is nudged (a hidden tab would otherwise gather them all to
+	 * its next second). */
+	private nudged(ms: number) {
+		return new Promise<void>((res) => {
+			const timer = setTimeout(done, ms);
+			function done() { clearTimeout(timer); res(); }
+			this.nudges.push(done);
+		});
+	}
 
 	/** An ask, or a drop, on one of its lanes: queue it, or forget it, and serve that lane. */
 	upload(lane: Link, m: Extract<Msg, { t: 'req' } | { t: 'drop' }>): void {
@@ -652,12 +669,14 @@ export class Neighbour {
 					continue;
 				}
 				// Not while its tab is hidden: its timers come once a second there, and a paced send would wait for them (as
-				// before pacing, then); afresh from starting once it is visible again.
-				const hidden = hiddenTab();
+				// before pacing, then); afresh from starting once it is visible again. With wake, its sends are woken by
+				// network events too, and it paces on, unless the neighbour's reports come late (pace.ts).
+				const now = performance.now(), tab = hiddenTab();
+				const hidden = tab && (!tuning.wake || (this.paced && this.pacer.late(now)));
 				if (this.hidden && !hidden) this.pacer.restart();
 				this.hidden = hidden;
 				link.lean = this.paced && !hidden && this.pacer.active;
-				const paced = this.paced && !hidden ? this.pacer.take(performance.now(), FRAME) : 0;
+				const paced = this.paced && !hidden ? this.pacer.take(now, FRAME, tab) : 0;
 				if (paced > 0) { // written at what the path carries (pace.ts)
 					await this.nudged(Math.max(1, Math.ceil(paced)));
 					continue;
@@ -686,12 +705,14 @@ export class Neighbour {
 	private attach(link: Link): Lane {
 		const now = performance.now();
 		const lane: Lane = { link, owed: new Map(), last: now, since: now, stuck: false, window: [], ...meter() };
+		link.onlow = () => { if (this.paced && tuning.wake) this.nudge(); }; // ... as is a lane's queue running low
 		link.onbinary = (b) => {
 			// Only a frame that was needed counts as the lane delivering: one that came twice is a send it no longer
 			// waited for, trickling out of an association that may be locked up, while what it owes waits behind it.
 			const now = performance.now(), busy = lane.owed.size > 0;
 			this.heard = now;
 			this.bytesIn += b.byteLength;
+			this.frameReport(now);
 			if (this.host.frame(this, lane, b) !== false) {
 				this.received += b.byteLength;
 				lane.last = now;
@@ -708,6 +729,7 @@ export class Neighbour {
 				if (!this.paced) return;
 				this.sampleRtt();
 				this.pacer.got(m.n, m.at);
+				if (tuning.wake) this.nudge(); // a send waiting for the pacer looks again: what came is a clock that isn't throttled
 				return;
 			}
 			if (m.t === 'pong') return;

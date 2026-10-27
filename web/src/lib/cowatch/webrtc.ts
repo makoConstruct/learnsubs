@@ -1,6 +1,7 @@
-import { STUN_SERVERS } from '../../../convex/cowatchIce';
+import { STUN_SERVERS, type IceServer } from '../../../convex/cowatchIce';
 /** WebRTC signalling and bounded, shareable diagnostics, the same in both swarms' transports (transport.ts, the mesh's;
- * tree/transport.ts, the tree's). Never record SDP, addresses, URLs or credentials. */
+ * tree/transport.ts, the tree's). Never record SDP, addresses, ports, URLs or credentials; our STUN servers' public host
+ * names, which every page has, are the one exception. */
 export type Stage = 'setup' | 'signalling' | 'answer' | 'ice' | 'channel' | 'welcome' | 'transfer';
 export type Failure = Readonly<{ stage: Stage; message: string; error?: string }>;
 export type SignalBody =
@@ -15,6 +16,16 @@ export const ICE_BATCH_MS = 100, ICE_BATCH = 32; // candidates gathered this clo
 const MAX_ICE = 64; // candidates a signal may carry
 export type CandidateType = typeof TYPES[number];
 export const counts = (): Record<CandidateType, number> => ({ host: 0, srflx: 0, prflx: 0, relay: 0 });
+/** A candidate's address family; `mdns`: a host candidate's *.local name, which hides its address and family. */
+export type Family = 'v4' | 'v6' | 'mdns';
+/** Candidates by type and family; a type is there once one of its candidates has a family. */
+export type Families = Readonly<Partial<Record<CandidateType, Readonly<Partial<Record<Family, number>>>>>>;
+/** Whether the NAT gives this peer's socket one public IPv4 port whoever it talks to (`stable`), or one per destination
+ * (`varies`, a symmetric NAT, which a peer behind another NAT can't reach without a relay). */
+export type Mapping = 'stable' | 'varies' | 'unknown';
+/** What a STUN server did for a family: `answered`, a candidate of its own; `same`, an answer the browser dropped as a
+ * copy of another server's (inferred once gathering ended, with the mapping stable); `error`, it failed. */
+export type StunAnswer = 'answered' | 'same' | 'error' | 'none';
 export type Diagnostic = Readonly<{
 	link: string; role: 'offerer' | 'answerer'; stage: Stage; elapsedMs: number;
 	transfer?: 'download' | 'upload';
@@ -22,11 +33,149 @@ export type Diagnostic = Readonly<{
 	signalling: RTCSignalingState; channel: RTCDataChannelState | 'none';
 	local: Readonly<Record<CandidateType, number>>; remote: Readonly<Record<CandidateType, number>>;
 	stunErrors: readonly number[]; failure?: Failure; maxMessageSize?: number;
-	pair?: Readonly<{ local: string; remote: string; protocol: string; rttMs?: number }>;
+	/** `local` and `remote` again, by family; this peer's mapping, and the remote's as far as its candidates show it;
+	 * each STUN server's answer, by the server's host name. Addresses and ports are compared, never kept here. */
+	localFamilies: Families; remoteFamilies: Families; mapping: Mapping; remoteMapping: Mapping;
+	stun: Readonly<Record<string, Readonly<{ v4: StunAnswer; v6: StunAnswer }>>>;
+	pair?: Readonly<{ local: string; remote: string; protocol: string; family?: 'v4' | 'v6'; rttMs?: number }>;
 	/** ICE states in the order reached, and the DTLS state when the link failed: tells ICE failures from handshake failures. */
 	iceSeen: readonly RTCIceConnectionState[]; dtlsAtFailure?: RTCDtlsTransportState | 'none';
 }>;
 export const DEFAULT_ICE: RTCConfiguration = { iceServers: STUN_SERVERS };
+
+/** An address's family, if it is an IP address or an mDNS name. */
+export function familyOf(address: string | null | undefined): Family | undefined {
+	if (!address) return undefined;
+	if (/\.local\.?$/i.test(address)) return 'mdns';
+	if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)) return 'v4';
+	if (address.includes(':')) return 'v6';
+	return undefined;
+}
+/** A STUN or TURN URL's host, lower case. */
+export function serverHost(url: string | null | undefined): string | undefined {
+	return url ? /^(?:stuns?|turns?):(\[[^\]]+\]|[^:?/]+)/i.exec(url.trim())?.[1].toLowerCase() : undefined;
+}
+type Parsed = { type: CandidateType; family?: Family; udp: boolean; addr: string; port: string; base?: string };
+/** A `candidate:` line's fields, for counting and comparing in memory only. */
+export function parseCandidateLine(line: string): Parsed | undefined {
+	const f = line.trim().replace(/^a=/, '').replace(/^candidate:/, '').split(/\s+/);
+	// foundation component protocol priority address port typ type [raddr a rport p] ...
+	if (f.length < 8 || f[6] !== 'typ' || !(TYPES as readonly string[]).includes(f[7])) return undefined;
+	const r = f.indexOf('raddr'), p = f.indexOf('rport'), raddr = r > 7 ? f[r + 1] : undefined;
+	// A base hidden as 0.0.0.0 or :: (Chrome hides it behind mDNS) isn't one.
+	const base = raddr && !/^(?:0\.0\.0\.0|::)$/.test(raddr) ? `${raddr} ${p > 7 ? f[p + 1] : ''}` : undefined;
+	return { type: f[7] as CandidateType, family: familyOf(f[4]), udp: f[2].toLowerCase() === 'udp', addr: f[4], port: f[5], base };
+}
+
+type Endpoint = { addr: string; port: string; base?: string; server?: string };
+/** Two IPv4 srflx candidates with one public address and different ports, from one base (where shown) and, where
+ * known, two servers: a mapping per destination. */
+function varies(srflx: readonly Endpoint[]): boolean {
+	for (let i = 0; i < srflx.length; i++)
+		for (let j = i + 1; j < srflx.length; j++) {
+			const a = srflx[i], b = srflx[j];
+			if (a.addr !== b.addr || a.port === b.port) continue;
+			if (a.base && b.base && a.base !== b.base) continue;
+			if (a.server && b.server && a.server === b.server) continue;
+			return true;
+		}
+	return false;
+}
+const tally = () => new Map<CandidateType, Record<Family, number>>();
+function count(families: Map<CandidateType, Record<Family, number>>, c: Parsed): void {
+	if (!c.family) return;
+	const f = families.get(c.type) ?? { v4: 0, v6: 0, mdns: 0 };
+	f[c.family]++;
+	families.set(c.type, f);
+}
+function familiesOf(families: Map<CandidateType, Record<Family, number>>): Families {
+	const out: Partial<Record<CandidateType, Partial<Record<Family, number>>>> = {};
+	for (const type of TYPES) {
+		const f = families.get(type);
+		if (f) out[type] = type === 'host' ? { ...f } : { v4: f.v4, v6: f.v6 };
+	}
+	return out;
+}
+
+/** What a connection's candidates show, as gathered here and as received: counts by type and family, the NAT mappings,
+ * and what each of `servers` (STUN) answered. Addresses and ports stay in memory, for comparing; reports carry none. */
+export class Candidates {
+	readonly local = counts();
+	readonly remote = counts();
+	private localFamilies = tally();
+	private remoteFamilies = tally();
+	private localSrflx: Endpoint[] = [];
+	private remoteSrflx: Endpoint[] = [];
+	private stunErrors: number[] = [];
+	private answers = new Map<string, { v4?: 'answered' | 'error'; v6?: 'answered' | 'error' }>();
+	constructor(servers: readonly IceServer[] = STUN_SERVERS) {
+		for (const s of servers) for (const url of [s.urls].flat()) {
+			const host = /^stuns?:/i.test(url) ? serverHost(url) : undefined;
+			if (host) this.answers.set(host, {});
+		}
+	}
+	/** A candidate gathered here: its type as the browser says, its line, and the server it came from (RTCIceCandidate.url). */
+	gathered(type: string | null | undefined, line: string | undefined, url?: string | null): void {
+		if (type && (TYPES as readonly string[]).includes(type)) this.local[type as CandidateType]++;
+		const c = line ? parseCandidateLine(line) : undefined;
+		if (!c) return;
+		count(this.localFamilies, c);
+		const server = serverHost(url), answer = server ? this.answers.get(server) : undefined;
+		if (c.type === 'srflx' && answer && (c.family === 'v4' || c.family === 'v6')) answer[c.family] = 'answered';
+		if (c.type === 'srflx' && c.udp && c.family === 'v4') this.localSrflx.push({ addr: c.addr, port: c.port, base: c.base, ...(answer && { server }) });
+	}
+	/** A candidate the remote sent, in a trickle or in its SDP. */
+	received(line: string): void {
+		const type = line.match(/\btyp (host|srflx|prflx|relay)\b/)?.[1] as CandidateType | undefined;
+		if (type) this.remote[type]++;
+		const c = parseCandidateLine(line);
+		if (!c) return;
+		count(this.remoteFamilies, c);
+		if (c.type === 'srflx' && c.udp && c.family === 'v4') this.remoteSrflx.push({ addr: c.addr, port: c.port, base: c.base });
+	}
+	/** An icecandidateerror: its code, the server's URL and the local address it was sent from (only its family is read;
+	 * none counts as IPv4). */
+	error(code: number, url?: string | null, address?: string | null): void {
+		this.stunErrors = [...new Set([...this.stunErrors, code])].slice(-8);
+		const answer = this.answers.get(serverHost(url) ?? '');
+		const family = familyOf(address) === 'v6' ? 'v6' : 'v4';
+		if (answer && !answer[family]) answer[family] = 'error';
+	}
+	/** This peer's mapping: `varies` as soon as two servers gave two ports; `stable` once gathering ended with one IPv4
+	 * srflx, from a known server, and no other server failing on IPv4 (browsers drop a candidate that repeats another's
+	 * address, so a second server mapping to the same port leaves no candidate of its own). */
+	mapping(gathering: RTCIceGatheringState): Mapping {
+		if (varies(this.localSrflx)) return 'varies';
+		const endpoints = new Set(this.localSrflx.map((e) => `${e.addr} ${e.port}`));
+		if (gathering === 'complete' && endpoints.size === 1 && this.localSrflx.some((e) => e.server) &&
+			[...this.answers.values()].every((a) => a.v4 !== 'error')) return 'stable';
+		return 'unknown';
+	}
+	report(gathering: RTCIceGatheringState): Pick<Diagnostic, 'local' | 'remote' | 'stunErrors' | 'localFamilies' | 'remoteFamilies' | 'mapping' | 'remoteMapping' | 'stun'> {
+		const mapping = this.mapping(gathering);
+		const stun: Record<string, { v4: StunAnswer; v6: StunAnswer }> = {};
+		for (const [host, a] of this.answers) stun[host] = { v4: a.v4 ?? (mapping === 'stable' ? 'same' : 'none'), v6: a.v6 ?? 'none' };
+		return { local: { ...this.local }, remote: { ...this.remote }, stunErrors: [...this.stunErrors],
+			localFamilies: familiesOf(this.localFamilies), remoteFamilies: familiesOf(this.remoteFamilies),
+			mapping, remoteMapping: varies(this.remoteSrflx) ? 'varies' : 'unknown', stun };
+	}
+}
+/** The selected pair's family, from its candidates' addresses as getStats gives them. */
+export function pairFamily(...addresses: (string | null | undefined)[]): 'v4' | 'v6' | undefined {
+	for (const a of addresses) { const f = familyOf(a); if (f === 'v4' || f === 'v6') return f; }
+	return undefined;
+}
+
+/** JSON on as few lines as stay readable: anything that fits in `width` on one line goes on one. */
+export function compactJson(value: unknown, width = 100, indent = ''): string {
+	const flat = JSON.stringify(value) ?? 'null';
+	if (value === null || typeof value !== 'object' || indent.length + flat.length <= width) return flat;
+	const inner = indent + '  ';
+	if (Array.isArray(value)) return `[\n${value.map((v) => inner + compactJson(v, width, inner)).join(',\n')}\n${indent}]`;
+	const entries = Object.entries(value).filter(([, v]) => v !== undefined && typeof v !== 'function');
+	if (!entries.length) return '{}';
+	return `{\n${entries.map(([k, v]) => `${inner}${JSON.stringify(k)}: ${compactJson(v, width, inner)}`).join(',\n')}\n${indent}}`;
+}
 
 export class ConnectionError extends Error {
 	constructor(readonly failure: Failure) { super(failure.message); }

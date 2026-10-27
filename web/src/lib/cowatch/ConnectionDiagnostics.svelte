@@ -1,10 +1,12 @@
 <script lang="ts">
 	import type { Session } from './session.svelte';
 	import { t, tAround } from '../i18n/index.svelte';
+	import { compactJson } from './webrtc';
 	let { session }: { session: Session } = $props();
 	let copied = $state(false), copyError = $state('');
-	const report = $derived(JSON.stringify({ browser: navigator.userAgent, relayConfigured: session.relayConfigured,
-		failure: session.connectionFailure, connections: session.connectionReports }, null, 2));
+	// Small objects (counts by family, each STUN server's answer, the pair) on one line each.
+	const report = $derived(compactJson({ browser: navigator.userAgent, relayConfigured: session.relayConfigured,
+		failure: session.connectionFailure, connections: session.connectionReports }));
 	// Two links in one sentence: split the message around each.
 	const internals = $derived(tAround('cowatch.diag.internals', 'brave', { chrome: '\u0001' }));
 	const chromePart = $derived(internals[1].split('\u0001'));

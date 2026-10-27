@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import { Candidates, compactJson, familyOf, pairFamily, parseCandidateLine } from './webrtc';
+import { STUN_SERVERS } from '../../../convex/cowatchIce';
+
+// Synthetic candidates (documentation addresses), as Chrome writes them. Chrome hides a srflx candidate's base behind
+// 0.0.0.0 / :: when it uses mDNS names for host candidates.
+const CLOUDFLARE = 'stun:stun.cloudflare.com:3478', GOOGLE = 'stun:stun.l.google.com:19302';
+const host4 = 'candidate:1 1 udp 2122260223 192.168.1.5 54321 typ host generation 0 ufrag abcd network-id 1';
+const hostMdns = 'candidate:2 1 udp 2122260223 4b1f0c2e-1d2a-4f00-9a8e-2c1b3e4d5f60.local 54321 typ host generation 0';
+const host6 = 'candidate:3 1 udp 2122262783 2001:db8::5 54322 typ host generation 0';
+const hostTcp = 'candidate:4 1 tcp 1518280447 192.168.1.5 9 typ host tcptype active generation 0';
+const srflx = (port: number, addr = '203.0.113.7', base = '0.0.0.0 rport 0') => `candidate:5 1 udp 1686052607 ${addr} ${port} typ srflx raddr ${base} generation 0`;
+const srflx6 = 'candidate:6 1 udp 1686052863 2001:db8:1::5 54322 typ srflx raddr :: rport 0 generation 0';
+const relay = 'candidate:7 1 udp 41885439 198.51.100.9 3478 typ relay raddr 203.0.113.7 rport 40001 generation 0';
+
+describe('candidate classification', () => {
+	it('tells IPv4, IPv6 and mDNS names apart, and reads a line’s fields', () => {
+		expect([familyOf('192.0.2.1'), familyOf('2001:db8::1'), familyOf('::ffff:192.0.2.1'), familyOf('abc-def.local'), familyOf('ABC.LOCAL.')])
+			.toEqual(['v4', 'v6', 'v6', 'mdns', 'mdns']);
+		expect([familyOf('relay.example'), familyOf(''), familyOf(undefined)]).toEqual([undefined, undefined, undefined]);
+		expect(parseCandidateLine(`a=${srflx(40001)}`)).toEqual({ type: 'srflx', family: 'v4', udp: true, addr: '203.0.113.7', port: '40001', base: undefined });
+		expect(parseCandidateLine(srflx(40001, '203.0.113.7', '192.168.1.5 rport 54321'))?.base).toBe('192.168.1.5 54321');
+		expect(parseCandidateLine(hostTcp)).toMatchObject({ type: 'host', family: 'v4', udp: false });
+		expect(parseCandidateLine('candidate:1 1 udp 1 192.0.2.1 1 typ bogus')).toBeUndefined();
+		expect(parseCandidateLine('not a candidate')).toBeUndefined();
+		expect([pairFamily('192.0.2.1'), pairFamily(undefined, '2001:db8::1'), pairFamily('x.local', '192.0.2.1'), pairFamily('x.local')]).toEqual(['v4', 'v6', 'v4', undefined]);
+	});
+	it('counts each side by type and family, keeping the counts by type as they were', () => {
+		const c = new Candidates();
+		for (const line of [host4, hostMdns, host6, hostTcp]) c.gathered('host', line);
+		c.gathered('srflx', srflx(40001), CLOUDFLARE);
+		c.gathered('srflx', srflx6, GOOGLE);
+		for (const line of [hostMdns, srflx(50001, '198.51.100.20'), relay]) c.received(line);
+		const r = c.report('gathering');
+		expect(r.local).toEqual({ host: 4, srflx: 2, prflx: 0, relay: 0 });
+		expect(r.localFamilies).toEqual({ host: { v4: 2, v6: 1, mdns: 1 }, srflx: { v4: 1, v6: 1 } });
+		expect(r.remote).toEqual({ host: 1, srflx: 1, prflx: 0, relay: 1 });
+		expect(r.remoteFamilies).toEqual({ host: { v4: 0, v6: 0, mdns: 1 }, srflx: { v4: 1, v6: 0 }, relay: { v4: 1, v6: 0 } });
+	});
+	it('names a mapping that varies as soon as two servers give one address two ports', () => {
+		const c = new Candidates();
+		c.gathered('srflx', srflx(40001), CLOUDFLARE);
+		expect(c.report('gathering').mapping).toBe('unknown');
+		c.gathered('srflx', srflx(40002), GOOGLE);
+		const r = c.report('gathering');
+		expect(r.mapping).toBe('varies');
+		expect(r.stun).toEqual({ 'stun.cloudflare.com': { v4: 'answered', v6: 'none' }, 'stun.l.google.com': { v4: 'answered', v6: 'none' } });
+	});
+	it('doesn’t take two interfaces, or two public addresses, for a mapping that varies', () => {
+		const bases = new Candidates();
+		bases.gathered('srflx', srflx(40001, '203.0.113.7', '192.168.1.5 rport 54321'), CLOUDFLARE);
+		bases.gathered('srflx', srflx(40002, '203.0.113.7', '10.0.0.5 rport 54400'), GOOGLE);
+		const addresses = new Candidates();
+		addresses.gathered('srflx', srflx(40001), CLOUDFLARE);
+		addresses.gathered('srflx', srflx(40002, '198.51.100.20'), GOOGLE);
+		// One server, two hidden bases: two sockets, each with its own port.
+		const server = new Candidates();
+		server.gathered('srflx', srflx(40001), CLOUDFLARE);
+		server.gathered('srflx', srflx(40002), CLOUDFLARE);
+		for (const c of [bases, addresses, server]) expect(c.report('complete').mapping).toBe('unknown');
+	});
+	it('names a mapping stable once gathering ends with one IPv4 srflx and no server failing on IPv4', () => {
+		const c = new Candidates();
+		c.gathered('host', hostMdns);
+		c.gathered('srflx', srflx(40001), CLOUDFLARE);
+		// The second server may still answer, or time out: nothing is known yet.
+		expect(c.report('gathering').mapping).toBe('unknown');
+		expect(c.report('gathering').stun['stun.l.google.com']).toEqual({ v4: 'none', v6: 'none' });
+		// An IPv6 failure says nothing of the IPv4 mapping.
+		c.error(701, GOOGLE, '2001:db8::5');
+		const r = c.report('complete');
+		expect(r.mapping).toBe('stable');
+		// It answered with the same address and port, so the browser dropped its candidate as a copy.
+		expect(r.stun).toEqual({ 'stun.cloudflare.com': { v4: 'answered', v6: 'none' }, 'stun.l.google.com': { v4: 'same', v6: 'error' } });
+		expect(r.stunErrors).toEqual([701]);
+	});
+	it('says only one server answered when the other failed on IPv4, and knows nothing then', () => {
+		const c = new Candidates();
+		c.gathered('srflx', srflx(40001), CLOUDFLARE);
+		c.error(701, GOOGLE, '192.168.1.5');
+		c.error(701, GOOGLE, null);
+		const r = c.report('complete');
+		expect(r.mapping).toBe('unknown');
+		expect(r.stun['stun.l.google.com']).toEqual({ v4: 'error', v6: 'none' });
+		expect(r.stunErrors).toEqual([701]);
+		// A server that answered after an error counts as answered; an error after an answer doesn't undo it.
+		c.gathered('srflx', srflx(40001), GOOGLE);
+		c.error(701, CLOUDFLARE, '192.168.1.5');
+		expect(c.report('complete').stun).toEqual({ 'stun.cloudflare.com': { v4: 'answered', v6: 'none' }, 'stun.l.google.com': { v4: 'answered', v6: 'none' } });
+	});
+	it('can’t name a mapping without knowing which server gave a candidate, or without one', () => {
+		const anonymous = new Candidates();
+		anonymous.gathered('srflx', srflx(40001), undefined);
+		anonymous.gathered('srflx', srflx(40001), '');
+		const none = new Candidates();
+		none.gathered('host', host4);
+		const v6 = new Candidates();
+		v6.gathered('srflx', srflx6, GOOGLE);
+		for (const c of [anonymous, none, v6]) expect(c.report('complete').mapping).toBe('unknown');
+		expect(anonymous.report('complete').stun).toEqual({ 'stun.cloudflare.com': { v4: 'none', v6: 'none' }, 'stun.l.google.com': { v4: 'none', v6: 'none' } });
+		// A TURN server's srflx, or an unknown server's, answers for no STUN server.
+		const turn = new Candidates([...STUN_SERVERS, { urls: ['turn:relay.example:3478'] }]);
+		turn.gathered('srflx', srflx(40001), 'turn:relay.example:3478?transport=udp');
+		expect(Object.keys(turn.report('complete').stun)).toEqual(['stun.cloudflare.com', 'stun.l.google.com']);
+		expect(turn.report('complete').mapping).toBe('unknown');
+	});
+	it('reads the remote’s mapping from its candidates: two ports for one address vary', () => {
+		const c = new Candidates();
+		c.received(srflx(50001, '198.51.100.20'));
+		expect(c.report('complete').remoteMapping).toBe('unknown');
+		c.received(srflx(50001, '198.51.100.20')); // the same candidate, in its SDP and trickled
+		expect(c.report('complete').remoteMapping).toBe('unknown');
+		c.received(srflx(50002, '198.51.100.20'));
+		expect(c.report('complete').remoteMapping).toBe('varies');
+		expect(c.report('complete').mapping).toBe('unknown');
+	});
+	it('reports no address, port or base', () => {
+		const c = new Candidates();
+		for (const line of [host4, hostMdns, host6]) { c.gathered('host', line); c.received(line); }
+		c.gathered('srflx', srflx(40001, '203.0.113.7', '192.168.1.5 rport 54321'), CLOUDFLARE);
+		c.gathered('srflx', srflx(40002, '203.0.113.7', '192.168.1.5 rport 54321'), GOOGLE);
+		c.received(srflx(50001, '198.51.100.20')); c.received(srflx(50002, '198.51.100.20')); c.received(relay);
+		c.error(701, GOOGLE, '2001:db8::5');
+		const json = JSON.stringify(c.report('complete'));
+		for (const secret of ['192.168', '203.0.113', '198.51.100', '2001:db8', '.local', '4b1f', '54321', '40001', '40002', '50001', '3478', '19302', 'stun:'])
+			expect(json).not.toContain(secret);
+		expect(c.report('complete')).toMatchObject({ mapping: 'varies', remoteMapping: 'varies' });
+	});
+});
+
+describe('compact report JSON', () => {
+	it('puts what fits on one line and stays the same JSON', () => {
+		const value = { browser: 'x'.repeat(120), connections: [{ link: 'a', local: { host: 1, srflx: 2 }, gone: undefined, stun: { s: { v4: 'answered', v6: 'none' } }, list: [] }], empty: {} };
+		const text = compactJson(value, 60);
+		expect(JSON.parse(text)).toEqual(JSON.parse(JSON.stringify(value)));
+		expect(text).toContain('"local": {"host":1,"srflx":2}');
+		expect(text).toContain('"stun": {"s":{"v4":"answered","v6":"none"}}');
+		expect(text.split('\n').length).toBeLessThan(JSON.stringify(value, null, 2).split('\n').length);
+		expect(compactJson(null)).toBe('null');
+		expect(compactJson([undefined])).toBe('[null]');
+	});
+});

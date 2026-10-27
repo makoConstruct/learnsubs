@@ -72,6 +72,11 @@
 //                           S6's bench found no start gain, and the review found stall paths for playing viewers)
 //   --flags pace,-x         (mesh) the mechanisms under comparison on (`name`) or off (`-name`): src/lib/cowatch/pace.ts
 //                           tuning, set in each page before its swarm is made; unnamed ones keep the code's defaults
+//   --hidden src            these pages run as a hidden tab's timers do (Chrome, Firefox, Safari): every setTimeout and
+//                           setInterval fires at the next whole second of the page's clock at the earliest, and
+//                           document.visibilityState says hidden. Network events (messages, a channel's bufferedamountlow)
+//                           come on time, as in a hidden tab. Emulated: headless Chrome reports every page visible
+//                           whatever CDP is told. The bench's own page-lag timer is left as it was. Repeatable
 //   --lane-stats            (mesh) every second, each lane's peer connection as getStats has it (its transport's
 //                           packets and bytes each way, the data channel's bytes, the selected pair's round trip, the
 //                           channel's queue), and per proxy socket the packets it forwarded and dropped each second: in
@@ -159,6 +164,7 @@ const { values: opt } = parseArgs({ options: {
 	'no-queue-log': { type: 'boolean', default: false },
 	'fixed-timers': { type: 'boolean', default: false },
 	'lane-stats': { type: 'boolean', default: false },
+	hidden: { type: 'string', multiple: true, default: [] },
 	flags: { type: 'string' },
 	vbr: { type: 'string' },
 	index: { type: 'boolean', default: false },
@@ -382,6 +388,24 @@ const LAG = `(() => {
 	setInterval(() => { const now = performance.now(); window.benchLag.push(Math.max(0, now - last - 50)); last = now; }, 50);
 })()`;
 
+/** --hidden: the page's timers as a hidden tab's, at most one wake a second, aligned to whole seconds; and it says it is
+ * hidden. */
+const HIDDEN = `(() => {
+	const T = window.setTimeout.bind(window), C = window.clearTimeout.bind(window), CI = window.clearInterval.bind(window);
+	const due = (ms) => { const now = performance.now(); return Math.ceil((now + Math.max(0, Number(ms) || 0)) / 1000) * 1000 - now; };
+	window.setTimeout = (f, ms, ...a) => T(f, due(ms), ...a);
+	const ours = new Map();
+	let k = 1 << 30;
+	window.setInterval = (f, ms, ...a) => {
+		const id = ++k, run = () => ours.set(id, T(() => { run(); f(...a); }, due(ms)));
+		run();
+		return id;
+	};
+	window.clearInterval = (id) => { if (ours.has(id)) { C(ours.get(id)); ours.delete(id); } else CI(id); };
+	Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' });
+	Object.defineProperty(document, 'hidden', { get: () => true });
+})()`;
+
 // ---- Load on both machines ----
 
 /** Each machine's cores and 1-minute load, every 5 s from the bench's start; the remote's through one SSH process. */
@@ -497,6 +521,7 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 	const context = await browser.newContext();
 	await context.addInitScript('globalThis.__name = (f) => f'); // tsx names the functions this script hands the page
 	await context.addInitScript(LAG);
+	if (opt.hidden!.includes(spec.name)) await context.addInitScript(HIDDEN); // after LAG: its interval stays as it was
 	const page = await context.newPage();
 	pages.set(spec.name, page);
 	page.on('pageerror', (e) => console.error(`[${spec.name}] ${e.message}`));
@@ -995,6 +1020,15 @@ async function main() {
 	for (const s of specs) await peer(s, browsers[s.machine]!);
 	if (opt.calibrate) return calibrate();
 	if (!opt.raw) for (const s of specs) await tell(s.name);
+	// Each page's timers as it has them: three setTimeout(10) in a row, and whether it says it is hidden (--hidden).
+	for (const s of specs) {
+		const t = await pages.get(s.name)!.evaluate(async () => {
+			const t0 = performance.now();
+			for (let k = 0; k < 3; k++) await new Promise((r) => setTimeout(r, 10));
+			return { ms: Math.round(performance.now() - t0), state: document.visibilityState };
+		});
+		console.log(`  timers: ${s.name} ${t.state}, three setTimeout(10) took ${t.ms} ms`);
+	}
 	await measureFromNow();
 	const t0 = performance.now(), now = () => (performance.now() - t0) / 1000;
 	/** Each page's clock at t0: its isolations' times are on it. */

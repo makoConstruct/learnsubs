@@ -27,6 +27,7 @@
 //   --port 5298  --cdp 9397 --tree-port 5299   the dev servers this starts (this checkout's; c3c7794's, with
 //                           --baseline) and Chrome's CDP port
 //   --check  --split  --lane-stats   passed to the bench in mesh mode (cowatch-bench.ts)
+//   --hidden src,a          passed to the bench as --hidden for each (its pages run as hidden tabs' timers do)
 //
 // Scaling (design note §5): a scenario whose highest useful aggregate rate through the proxy (usefulRate) exceeds half
 // the calibrated safe rate has all its rates (links, bitrate) and the film's size scaled by one factor, so the bounds'
@@ -62,7 +63,8 @@ const { values: opt } = parseArgs({ options: {
 	cdp: { type: 'string', default: '9397' },
 	check: { type: 'boolean', default: false },
 	split: { type: 'boolean', default: false },
-	'lane-stats': { type: 'boolean', default: false }
+	'lane-stats': { type: 'boolean', default: false },
+	hidden: { type: 'string' }
 } });
 if (!opt.out) throw new Error('--out <dir>');
 const out = opt.out, web = fileURLToPath(new URL('..', import.meta.url));
@@ -246,7 +248,7 @@ async function main() {
 			const name = `${s.name}${attempt ? `.${attempt + 1}` : ''}-${mode}`, json = join(out, `${name}.json`), log = join(out, `${name}.log`);
 			const tree = mode.startsWith('tree'), port = mode === 'tree' && deployed ? treePort : meshPort; // as servers[mode]
 			const args = ['--base', servers[mode], '--port', String(port), '--peers', peers, '--bitrate', String(bitrate), '--mb', String(mb), '--meta', String(meta),
-				'--seconds', opt.seconds!, '--json', json, ...(s.vbr ? ['--vbr', s.vbr] : []), ...(mode.split('+')[0].endsWith('-index') ? ['--index'] : []), ...(tree ? ['--tree'] : [...(opt.check ? ['--check'] : []), ...(opt.split ? ['--split'] : []), ...(opt['lane-stats'] ? ['--lane-stats'] : []), ...(mode.startsWith('lane') ? ['--lane-room'] : []), ...(mode.startsWith('fixed') ? ['--fixed-timers'] : []), ...(mode.endsWith('-nolog') ? ['--no-queue-log'] : []), ...(mode.includes('+') ? [`--flags=${mode.split('+').slice(1).join(',')}`] : [])]),
+				'--seconds', opt.seconds!, '--json', json, ...(s.vbr ? ['--vbr', s.vbr] : []), ...(mode.split('+')[0].endsWith('-index') ? ['--index'] : []), ...(tree ? ['--tree'] : [...(opt.check ? ['--check'] : []), ...(opt.split ? ['--split'] : []), ...(opt['lane-stats'] ? ['--lane-stats'] : []), ...(opt.hidden ? opt.hidden.split(',').flatMap((h) => ['--hidden', h]) : []), ...(mode.startsWith('lane') ? ['--lane-room'] : []), ...(mode.startsWith('fixed') ? ['--fixed-timers'] : []), ...(mode.endsWith('-nolog') ? ['--no-queue-log'] : []), ...(mode.includes('+') ? [`--flags=${mode.split('+').slice(1).join(',')}`] : [])]),
 				...(s.join ? ['--join', String(s.join.at), '--lead', String(round(s.join.lead * f))] : []), ...(s.peers.some((p) => p.machine === 'remote') ? ['--remote', opt.remote!] : [])];
 			const t = Date.now();
 			const exit = await run(bench(args), log);

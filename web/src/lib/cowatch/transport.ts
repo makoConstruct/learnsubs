@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.svelte';
 import { sample, type Rate } from './rates';
-import { ConnectionError, counts, failure, FRAME, HEADER, ICE_BATCH, ICE_BATCH_MS, STAGES, TYPES, within, type CandidateType, type Diagnostic, type Failure, type SignalBody, type Stage } from './webrtc';
+import { Candidates, ConnectionError, failure, FRAME, HEADER, ICE_BATCH, ICE_BATCH_MS, pairFamily, STAGES, within, type Diagnostic, type Failure, type SignalBody, type Stage } from './webrtc';
 
 // The mesh's peer connections and their data channels; webrtc.ts has what they share with the tree's (tree/transport.ts).
 
@@ -25,6 +25,8 @@ export class Link {
 	closed = false;
 	onjson: (value: unknown) => void = () => {};
 	onbinary: (value: ArrayBuffer) => void = () => {};
+	/** The channel's queue fell under its low threshold: a network event, on time in a hidden tab, as timers aren't. */
+	onlow: () => void = () => {};
 	onclose: () => void = () => {};
 	/** Blocks the other end asked for on this link and not yet sent whole. `p`: 3 its video waits for it, 2 soon will,
 	 * 1 in a minute, 0 later; `s`: asked while it buffers to start; `e`: a second copy, sent from its end. `sent`: frames
@@ -55,9 +57,7 @@ export class Link {
 	stage: Stage = 'setup';
 	problem: Failure | undefined;
 	private started = performance.now();
-	private local = counts();
-	private remoteCounts = counts();
-	private stunErrors: number[] = [];
+	private candidates = new Candidates();
 	private pair: Diagnostic['pair'];
 	private iceSeen: RTCIceConnectionState[] = [];
 	private dtlsAtFailure: Diagnostic['dtlsAtFailure'];
@@ -84,13 +84,14 @@ export class Link {
 		private changed: (d: Diagnostic) => void) {
 		pc.onicecandidate = (e) => {
 			const c = e.candidate;
-			if (c?.type && TYPES.includes(c.type)) this.local[c.type]++;
 			const candidate = c ? c.toJSON() : null;
+			// The server a srflx came from: the candidate's url (Chrome), or the event's (older browsers).
+			if (c) this.candidates.gathered(c.type, candidate?.candidate, (c as { url?: string | null }).url || (e as { url?: string | null }).url);
 			if (!this.localSent) this.localCandidates.push(candidate);
 			else this.sendCandidate(candidate);
 			this.update();
 		};
-		pc.onicecandidateerror = (e) => { this.stunErrors = [...new Set([...this.stunErrors, e.errorCode])].slice(-8); this.update(); };
+		pc.onicecandidateerror = (e) => { this.candidates.error(e.errorCode, e.url, e.address); this.update(); };
 		pc.onicegatheringstatechange = () => this.update();
 		pc.onsignalingstatechange = () => this.update();
 		pc.oniceconnectionstatechange = () => {
@@ -112,8 +113,8 @@ export class Link {
 		this.changed({ link: this.id, role: this.role, stage: this.stage, elapsedMs: Math.round(performance.now() - this.started),
 			...(this.transfer && { transfer: this.transfer }),
 			connection: this.pc.connectionState, ice: this.pc.iceConnectionState, gathering: this.pc.iceGatheringState,
-			signalling: this.pc.signalingState, channel: this.dc?.readyState ?? 'none', local: { ...this.local }, remote: { ...this.remoteCounts },
-			stunErrors: [...this.stunErrors], ...(this.problem && { failure: this.problem }),
+			signalling: this.pc.signalingState, channel: this.dc?.readyState ?? 'none',
+			...this.candidates.report(this.pc.iceGatheringState), ...(this.problem && { failure: this.problem }),
 			...(this.pc.sctp && { maxMessageSize: this.pc.sctp.maxMessageSize }), ...(this.pair && { pair: this.pair }),
 			iceSeen: [...this.iceSeen], ...(this.dtlsAtFailure && { dtlsAtFailure: this.dtlsAtFailure }) });
 	}
@@ -125,8 +126,11 @@ export class Link {
 			stats.forEach((s) => {
 				if (s.type !== 'transport' || !s.selectedCandidatePairId) return;
 				const pair = stats.get(s.selectedCandidatePairId), local = pair && stats.get(pair.localCandidateId), remote = pair && stats.get(pair.remoteCandidateId);
-				if (pair && local && remote) this.pair = { local: local.candidateType, remote: remote.candidateType, protocol: local.protocol,
-					...(typeof pair.currentRoundTripTime === 'number' && { rttMs: Math.round(pair.currentRoundTripTime * 1000) }) };
+				if (pair && local && remote) {
+					const family = pairFamily(local.address ?? local.ip, remote.address ?? remote.ip);
+					this.pair = { local: local.candidateType, remote: remote.candidateType, protocol: local.protocol, ...(family && { family }),
+						...(typeof pair.currentRoundTripTime === 'number' && { rttMs: Math.round(pair.currentRoundTripTime * 1000) }) };
+				}
 			});
 			if (!quiet) this.update();
 		} catch { /* Stats are optional; a closed peer may no longer supply them. */ }
@@ -163,13 +167,9 @@ export class Link {
 		try { await this.pc.setRemoteDescription({ type, sdp }); }
 		catch (e) { throw failure('answer', t('cowatch.failure.rejectedRemote', { type }), e); }
 		// Non-trickling peers may still include candidates in SDP.
-		for (const line of sdp.split(/\r?\n/)) if (line.startsWith('a=candidate:')) this.countRemote(line.slice(2));
+		for (const line of sdp.split(/\r?\n/)) if (line.startsWith('a=candidate:')) this.candidates.received(line.slice(2));
 		this.setStage('ice');
 		for (const c of this.remoteCandidates.splice(0)) await this.candidate(c);
-	}
-	private countRemote(candidate: string): void {
-		const type = candidate.match(/\btyp (host|srflx|prflx|relay)\b/)?.[1] as CandidateType | undefined;
-		if (type) this.remoteCounts[type]++;
 	}
 	async candidate(candidate: RTCIceCandidateInit | null): Promise<void> {
 		if (this.closed) return;
@@ -181,7 +181,7 @@ export class Link {
 			if (this.closed) return;
 			try { await this.pc.addIceCandidate(candidate ?? undefined); }
 			catch (e) { throw failure('ice', t('cowatch.failure.rejectedCandidate'), e); }
-			if (candidate?.candidate) this.countRemote(candidate.candidate);
+			if (candidate?.candidate) this.candidates.received(candidate.candidate);
 			this.update();
 		});
 		await this.incoming;
@@ -194,6 +194,7 @@ export class Link {
 		dc.bufferedAmountLowThreshold = MIN_BUFFERED >> 1;
 		dc.onopen = () => { this.setStage('welcome'); void this.stats(); for (const ready of [...this.opened]) ready(); };
 		dc.onclose = () => this.close();
+		dc.addEventListener('bufferedamountlow', () => this.onlow());
 		dc.onerror = () => this.fail(failure('channel', t('cowatch.failure.channelError')));
 		dc.onmessage = (e) => {
 			try {

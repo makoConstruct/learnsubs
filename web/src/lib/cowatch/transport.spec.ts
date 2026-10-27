@@ -143,6 +143,30 @@ describe('WebRTC transport', () => {
 		expect(sent.slice(1)).toEqual([{ k: 'ice', candidates: [candidate] }, { k: 'ice', candidates: [candidate, null] }]);
 		link.close();
 	});
+	it('reports candidates by family, the mappings, each STUN server’s answer and the pair’s family, with no address', async () => {
+		const { link, pc, reports } = peers();
+		const rtc = pc as unknown as RTCPeerConnection & { iceGatheringState: string; connectionState: string; getStats: () => Promise<Map<string, unknown>> };
+		const gathered = (line: string, type: string, url?: string) => rtc.onicecandidate?.({ candidate: { type, url, toJSON: () => ({ candidate: line, sdpMid: '0', sdpMLineIndex: 0 }) } } as never);
+		gathered('candidate:1 1 udp 2122260223 4b1f.local 54321 typ host generation 0', 'host');
+		gathered('candidate:2 1 udp 1686052607 203.0.113.7 40001 typ srflx raddr 0.0.0.0 rport 0', 'srflx', 'stun:stun.cloudflare.com:3478');
+		rtc.onicecandidateerror?.({ errorCode: 701, url: 'stun:stun.l.google.com:19302', address: '2001:db8::5' } as never);
+		await link.description('answer', 'v=0\r\na=candidate:3 1 udp 1686052607 198.51.100.20 50001 typ srflx raddr 0.0.0.0 rport 0\r\n');
+		await link.candidate({ candidate: 'candidate:4 1 udp 1686052607 198.51.100.20 50002 typ srflx raddr 0.0.0.0 rport 0', sdpMid: '0', sdpMLineIndex: 0 });
+		expect(reports.at(-1)).toMatchObject({ mapping: 'unknown', remoteMapping: 'varies' });
+		rtc.iceGatheringState = 'complete';
+		rtc.getStats = async () => new Map<string, unknown>([['t', { type: 'transport', selectedCandidatePairId: 'p' }],
+			['p', { localCandidateId: 'l', remoteCandidateId: 'r', currentRoundTripTime: 0.2 }],
+			['l', { candidateType: 'srflx', protocol: 'udp', address: '203.0.113.7' }], ['r', { candidateType: 'srflx', address: '198.51.100.20' }]]);
+		rtc.connectionState = 'connected';
+		rtc.onconnectionstatechange?.(new Event('connectionstatechange'));
+		await vi.waitFor(() => expect(reports.at(-1)?.pair).toEqual({ local: 'srflx', remote: 'srflx', protocol: 'udp', family: 'v4', rttMs: 200 }));
+		const r = reports.at(-1)!;
+		expect(r).toMatchObject({ local: { host: 1, srflx: 1 }, remote: { srflx: 2 }, stunErrors: [701], mapping: 'stable', remoteMapping: 'varies',
+			localFamilies: { host: { v4: 0, v6: 0, mdns: 1 }, srflx: { v4: 1, v6: 0 } }, remoteFamilies: { srflx: { v4: 2, v6: 0 } },
+			stun: { 'stun.cloudflare.com': { v4: 'answered', v6: 'none' }, 'stun.l.google.com': { v4: 'same', v6: 'error' } } });
+		for (const secret of ['203.0', '198.51', '2001:db8', '4b1f', '4000', '5000', 'stun:']) expect(JSON.stringify(r)).not.toContain(secret);
+		link.close();
+	});
 	it('rejects malformed signals and strips unrecognized fields from valid ones', () => {
 		expect(() => parseSignal('{')).toThrow();
 		expect(() => parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidate: {} }))).toThrow();

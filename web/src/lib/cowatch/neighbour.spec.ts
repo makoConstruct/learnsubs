@@ -1087,18 +1087,32 @@ describe('Neighbour: got reports and pacing (pace.ts)', () => {
 			first.link.onjson({ t: 'got', n: 0, at: 1 }); // its round trip is measured: 200 ms
 			for (let i = 0; i < 5; i++) for (let b = 0; b < 4; b++) first.link.onjson({ t: 'req', r: VIDEO, i, b, p: 2 }); // 5 MiB
 			await vi.advanceTimersByTimeAsync(1000);
-			const sent = first.link.sendFrame.mock.calls.length * FRAME, allowed = n.pacer.rate() * 1000;
+			const sent = first.link.sendFrame.mock.calls.length * FRAME, allowed = n.pacer.rate() * (1000 + 60); // and a burst
 			expect(sent).toBeGreaterThan(0);
 			expect(sent).toBeLessThanOrEqual(allowed + 2 * FRAME);
 			expect(sent).toBeLessThan(5 << 20);
 		} finally { tuning.pace = was; vi.useRealTimers(); }
 	});
-	it('doesn’t pace while its tab is hidden, and paces afresh from starting once it is visible again (C1)', async () => {
+	it('with wake, wakes a send waiting for its pacer on a report, and on a lane’s queue running low, not only on its timer (hidden tabs)', async () => {
+		const was = tuning.wake;
+		tuning.wake = true;
+		const first = fakeLink(), h = host();
+		Object.assign(first.link, { rtt: 200 });
+		const n = h.n = new Neighbour('peer-b', first.asLink, helloGot(), false, h, 1), nudge = vi.spyOn(n, 'nudge');
+		first.link.onjson({ t: 'got', n: 0, at: 1 });
+		expect(nudge).toHaveBeenCalledTimes(1);
+		first.asLink.onlow();
+		expect(nudge).toHaveBeenCalledTimes(2);
+		n.close();
+		tuning.wake = was;
+	});
+	it('without wake, doesn’t pace while its tab is hidden, and paces afresh from starting once it is visible again (C1)', async () => {
 		vi.useFakeTimers();
-		const was = tuning.pace, doc = (globalThis as { document?: unknown }).document;
+		const was = tuning.pace, wake = tuning.wake, doc = (globalThis as { document?: unknown }).document;
 		const tab = { visibilityState: 'hidden' };
 		(globalThis as { document?: unknown }).document = tab;
 		tuning.pace = true;
+		tuning.wake = false;
 		try {
 			const first = fakeLink(), h = host();
 			Object.assign(first.link, { rtt: 200 });
@@ -1116,6 +1130,135 @@ describe('Neighbour: got reports and pacing (pace.ts)', () => {
 			expect([n.pacer.starting, (first.link as unknown as Link).lean]).toEqual([true, true]);
 		} finally {
 			tuning.pace = was;
+			tuning.wake = wake;
+			(globalThis as { document?: unknown }).document = doc;
+			vi.useRealTimers();
+		}
+	});
+	it('with wake, paces on while its tab is hidden and reports come on time: its sends are woken by them and its lanes’ queues, not only its timers', async () => {
+		vi.useFakeTimers();
+		const was = tuning.pace, wake = tuning.wake, doc = (globalThis as { document?: unknown }).document;
+		(globalThis as { document?: unknown }).document = { visibilityState: 'hidden' };
+		tuning.pace = tuning.wake = true;
+		try {
+			const first = fakeLink(), h = host();
+			Object.assign(first.link, { rtt: 200 });
+			const n = h.n = new Neighbour('peer-b', first.asLink, helloGot(), false, h, 1);
+			first.link.onjson({ t: 'got', n: 0, at: 1 });
+			for (let i = 0; i < 5; i++) for (let b = 0; b < 4; b++) first.link.onjson({ t: 'req', r: VIDEO, i, b, p: 2 }); // 5 MiB
+			for (let k = 1; k <= 20; k++) {
+				await vi.advanceTimersByTimeAsync(50);
+				first.link.onjson({ t: 'got', n: first.link.sendFrame.mock.calls.length * FRAME, at: 1 + 50 * k });
+			}
+			const sent = first.link.sendFrame.mock.calls.length * FRAME;
+			expect(sent).toBeLessThanOrEqual(n.pacer.rate() * (1000 + 60) + 2 * FRAME); // a second, and a burst
+			expect((first.link as unknown as Link).lean).toBe(true);
+		} finally {
+			tuning.pace = was;
+			tuning.wake = wake;
+			(globalThis as { document?: unknown }).document = doc;
+			vi.useRealTimers();
+		}
+	});
+	/** Two neighbours over a path of `mbit` and `rtt` with a queue that never drops, both tabs hidden: every timer of
+	 * theirs fires at the next whole second at the earliest (as Chrome throttles a hidden tab), while what crosses the
+	 * path comes on time (network events aren't throttled). `late`: the receiver reports only from its timer, as one
+	 * before frame-driven reports did. What arrived over each second, B. */
+	async function hiddenPath(seconds: number, mbit: number, rtt: number, late = false): Promise<{ arrived: number[]; sender: Neighbour; lean: boolean[]; queued: number[] }> {
+		vi.useFakeTimers();
+		const doc = (globalThis as { document?: unknown }).document, timers = { setTimeout: globalThis.setTimeout, setInterval: globalThis.setInterval };
+		const pass = timers.setTimeout;
+		(globalThis as { document?: unknown }).document = { visibilityState: 'hidden' };
+		const clamp = (ms = 0) => { const now = performance.now(); return Math.max(ms, Math.ceil((now + ms) / 1000) * 1000 - now); };
+		globalThis.setTimeout = ((fn: () => void, ms?: number) => pass(fn, clamp(ms))) as typeof setTimeout;
+		globalThis.setInterval = ((fn: () => void, ms?: number) => timers.setInterval(fn, Math.max(ms ?? 0, 1000))) as typeof setInterval;
+		try {
+			const pieces = 400, film = (): Hello => ({ ...hello([], []), sizes: [10, pieces * PIECE], have: [bitmap(1, () => false), bitmap(pieces, () => false)], got: true });
+			const bytes = new Uint8Array(BLOCK), view: FrameView = { bytes, has: () => true, next: () => new Promise<void>(() => {}) };
+			const arrived: number[] = [], lean: boolean[] = [], queued: number[] = [], start = performance.now();
+			const a = fakeLink(), b = fakeLink(), ha = host({ view: vi.fn(async () => view) }), hb = host({
+				frame: (_n, _l, buf) => { const k = Math.floor((performance.now() - start) / 1000); arrived[k] = (arrived[k] ?? 0) + buf.byteLength - 12; }
+			});
+			Object.assign(a.link, { rtt }); Object.assign(b.link, { rtt });
+			const perMs = mbit * 125;
+			let free = 0;
+			a.link.sendFrame.mockImplementation((_r, _i, _off, part) => { // across the path, in turn, at its rate
+				const now = performance.now(), leave = Math.max(now, free) + (part.byteLength + 12) / perMs;
+				free = leave;
+				const k = Math.floor((now - start) / 1000);
+				queued[k] = Math.max(queued[k] ?? 0, leave - now); // the most its queue held, in ms of the path
+				pass(() => b.link.onbinary(new ArrayBuffer(part.byteLength + 12)), leave + rtt / 2 - now);
+			});
+			// The channel's queue: a send waits for room while a second of the path is queued, woken as it drains (a
+			// network event, on time).
+			a.link.room.mockImplementation(async () => {
+				for (let now = performance.now(); (free - now) * perMs > perMs * 1000; now = performance.now())
+					await new Promise<void>((res) => pass(res, free - now - 500));
+			});
+			b.link.send.mockImplementation((m: unknown) => { if ((m as Msg).t === 'got') pass(() => a.link.onjson(m), rtt / 2); });
+			const sender = ha.n = new Neighbour('peer-b', a.asLink, film(), false, ha, 1);
+			const receiver = hb.n = new Neighbour('peer-a', b.asLink, film(), false, hb, 1);
+			if (late) Object.assign(receiver as unknown as { frameReport: () => void }, { frameReport: () => {} });
+			a.link.onjson({ t: 'got', n: 0, at: 1 }); // its round trip is measured
+			for (let i = 0; i < pieces; i++) for (let k = 0; k < PIECE / BLOCK; k++) a.link.onjson({ t: 'req', r: VIDEO, i, b: k, p: 2 });
+			for (let k = 0; k < seconds * 10; k++) { await vi.advanceTimersByTimeAsync(100); lean.push((a.link as unknown as Link).lean); }
+			sender.close(); receiver.close();
+			return { arrived: Array.from({ length: seconds }, (_, k) => arrived[k] ?? 0), sender, lean, queued };
+		} finally {
+			Object.assign(globalThis, timers);
+			(globalThis as { document?: unknown }).document = doc;
+			vi.useRealTimers();
+		}
+	}
+	it('paces on near the path’s rate with both tabs hidden: reports come as frames do, and wake the sends they let through (I1)', async () => {
+		const path = 40 * 125_000, mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+		const { arrived, sender, lean, queued } = await hiddenPath(12, 40, 200);
+		// The floor, 1.25 × 256 KiB a round trip, is 13 Mbit/s: a third of the path. Before frame-driven reports and
+		// report-sized bursts, it held here, at under 2 Mbit/s.
+		expect(mean(arrived.slice(6))).toBeGreaterThan(0.8 * path);
+		expect(Math.max(...arrived)).toBeLessThanOrEqual(1.01 * path);
+		// Once cruising, its bursts queue about what a wake may write (a report's worth: 50–60 ms), not more. (Starting
+		// overshoots, a queue that never drops lets it: as much visible.)
+		expect(Math.max(...queued.slice(8))).toBeLessThan(80);
+		expect([sender.pacer.active, sender.pacer.starting, lean.slice(10).every(Boolean)]).toEqual([true, false, true]);
+		// A receiver that reports only by its timer, once a second in its hidden tab: the sender writes unpaced.
+		const old = await hiddenPath(6, 40, 200, true);
+		expect(mean(old.arrived.slice(3))).toBeGreaterThan(0.8 * path);
+		expect(old.lean.slice(10).some(Boolean)).toBe(false);
+	});
+	it('with wake, writes unpaced while its tab is hidden and reports come late, and paces afresh from starting once they are on time (I1)', async () => {
+		vi.useFakeTimers();
+		const was = tuning.pace, wake = tuning.wake, doc = (globalThis as { document?: unknown }).document;
+		(globalThis as { document?: unknown }).document = { visibilityState: 'hidden' };
+		tuning.pace = tuning.wake = true;
+		try {
+			const first = fakeLink(), h = host();
+			Object.assign(first.link, { rtt: 200 });
+			const n = h.n = new Neighbour('peer-b', first.asLink, helloGot(), false, h, 1);
+			const lean = () => (first.link as unknown as Link).lean, sent = () => first.link.sendFrame.mock.calls.length * FRAME;
+			first.link.onjson({ t: 'got', n: 0, at: 1 });
+			for (let i = 0; i < 20; i++) for (let b = 0; b < 4; b++) first.link.onjson({ t: 'req', r: VIDEO, i, b, p: 2 }); // 20 MiB
+			await vi.advanceTimersByTimeAsync(300);
+			expect(lean()).toBe(true); // paced, as it hasn't been 2 round trips since the report
+			const before = sent();
+			await vi.advanceTimersByTimeAsync(200); // none for 400 ms (2 round trips) since it wrote: late, so unpaced
+			expect([lean(), n.pacer.late(), sent() - before > (4 << 20)]).toEqual([false, true, true]);
+			// A receiver whose reports come once a second (its timer, in a hidden tab): still late.
+			await vi.advanceTimersByTimeAsync(500);
+			first.link.onjson({ t: 'got', n: sent(), at: 1001 });
+			first.link.onjson({ t: 'req', r: VIDEO, i: 18, b: 0, p: 2 });
+			await vi.advanceTimersByTimeAsync(10);
+			expect([lean(), n.pacer.late()]).toEqual([false, true]);
+			// Reports on time again: two within 2 round trips. It paces afresh, from starting.
+			Object.assign(n.pacer, { cap: 1000 }); // as if it had been cruising
+			first.link.onjson({ t: 'got', n: sent(), at: 1051 });
+			first.link.onjson({ t: 'req', r: VIDEO, i: 19, b: 0, p: 2 });
+			await vi.advanceTimersByTimeAsync(10);
+			expect([lean(), n.pacer.late(), n.pacer.starting]).toEqual([true, false, true]);
+			n.close();
+		} finally {
+			tuning.pace = was;
+			tuning.wake = wake;
 			(globalThis as { document?: unknown }).document = doc;
 			vi.useRealTimers();
 		}

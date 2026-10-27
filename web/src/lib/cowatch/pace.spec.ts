@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Pacer, PACE_RTT_MS } from './pace';
+import { Pacer, PACE_RTT_MS, tuning } from './pace';
 import { message } from './protocol';
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['performance'] }); });
@@ -96,6 +96,59 @@ describe('Pacer', () => {
 		p.rttSample(200);
 		path(p, 9000, 1000)(5000); // it asks 1000 B/ms: what arrives is flat, but not for want of room
 		expect(p.starting).toBe(true);
+	});
+	it('with wake, refills from the time passed whenever it is asked, so a wake-up a second late writes at once, but no more than 60 ms of the rate', () => {
+		const was = tuning.wake;
+		tuning.wake = true;
+		try {
+			const p = new Pacer(), run = path(p, 9000);
+			p.rttSample(200);
+			run(10_000);
+			const now = performance.now() + 1000; // its timer came a second late (a hidden tab)
+			let wrote = 0;
+			while (p.take(now, 1024) === 0) wrote += 1024;
+			const rate = p.rate(now); // whichever phase it is in now: 0.8–1.1 × cap
+			expect(wrote).toBeGreaterThan(0.95 * 60 * rate);
+			expect(wrote).toBeLessThanOrEqual(60 * rate + 2048);
+		} finally { tuning.wake = was; }
+	});
+	it('with wake, in a hidden tab, lets a wake write what the rate let through since the report before (2 round trips at most); visible, 60 ms of it', () => {
+		const was = tuning.wake;
+		tuning.wake = true;
+		try {
+			for (const [gap, hidden, ms] of [[30, true, 30], [150, true, 150], [1000, true, 400], [150, false, 60]] as const) {
+				const p = new Pacer(), run = path(p, 9000);
+				p.rttSample(200);
+				run(10_000); // its last report, and its last write, came just now
+				vi.advanceTimersByTime(gap);
+				p.got(1e9, 1e9);
+				const now = performance.now(), rate = p.rate(now);
+				let wrote = 0;
+				while (p.take(now, 1024, hidden) === 0) wrote += 1024;
+				expect([gap, hidden, wrote / rate]).toEqual([gap, hidden, expect.closeTo(ms, -1)]);
+			}
+		} finally { tuning.wake = was; }
+	});
+	it('in a hidden tab, is late once reports stop for 2 round trips (and 250 ms) after it wrote, and on time again after two within that', () => {
+		const p = new Pacer(), run = path(p, 9000);
+		p.rttSample(200);
+		run(10_000);
+		expect(p.late()).toBe(false);
+		vi.advanceTimersByTime(10);
+		p.take(performance.now(), 1024); // it wrote since the report
+		vi.advanceTimersByTime(380);
+		expect(p.late()).toBe(false);
+		vi.advanceTimersByTime(20);
+		expect(p.late()).toBe(true);
+		vi.advanceTimersByTime(600);
+		p.got(1e9, 1e9); // a second after the one before: still late
+		expect(p.late()).toBe(true);
+		vi.advanceTimersByTime(50);
+		p.got(1e9 + 1, 1e9 + 50);
+		expect(p.late()).toBe(false);
+		// Nothing written since the last report: not late, however long since (it has asked nothing of the path).
+		vi.advanceTimersByTime(5000);
+		expect(p.late()).toBe(false);
 	});
 	it('over a delayed path, ends starting at what the path carries, though the neighbour asked little at first (I3)', () => {
 		for (const rtt of [200, 300, 400]) {
