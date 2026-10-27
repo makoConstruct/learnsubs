@@ -23,6 +23,30 @@ function path(p: Pacer, cap: number, ask = Infinity) {
 	};
 }
 
+/** A path with a delay, as the review's simulation (scratchpad d1rev/sim.ts) has it: every 1 ms the pacer writes what
+ * the neighbour asks (`demand`, B/ms) and its rate lets through; the bottleneck carries `path(t)` B/ms, queueing the rest;
+ * what it carries arrives rtt/2 later, and the neighbour's report of it (every 50 ms) rtt/2 after that. */
+function delayed(p: Pacer, rtt: number, path: (t: number) => number, demand: (t: number) => number = () => Infinity) {
+	const start = performance.now(), flight: [number, number][] = [], reports: [number, number, number][] = [];
+	let credit = 0, q = 0, received = 0, said = -1, t = 0;
+	p.rttSample(rtt);
+	return (ms: number) => {
+		for (const end = t + ms; t < end; t++) {
+			vi.advanceTimersByTime(1);
+			const now = performance.now();
+			credit = Math.min(credit + demand(t), 4 << 20);
+			while (credit >= 32768 && p.take(now, 32768) === 0) { credit -= 32768; q += 32768; }
+			const d = Math.min(q, path(t));
+			q -= d;
+			if (d) flight.push([t + rtt / 2, d]);
+			while (flight.length && flight[0][0] <= t) received += flight.shift()![1];
+			if (t % 50 === 0 && received !== said) { said = received; reports.push([t + rtt / 2, received, start + t + 5000]); }
+			while (reports.length && reports[0][0] <= t) { const [, n, at] = reports.shift()!; p.got(n, at); }
+		}
+	};
+}
+const mbit = (x: number) => x * 125; // Mbit/s in B/ms
+
 describe('Pacer', () => {
 	it('paces nothing on a short path, or before its round trip is measured', () => {
 		const p = new Pacer();
@@ -59,15 +83,6 @@ describe('Pacer', () => {
 		expect(rates.slice(probe, probe + 10).every((r) => r === 1.05)).toBe(true);
 		expect(rates.slice(probe + 10, probe + 20).every((r) => r === 0.8)).toBe(true);
 	});
-	it('finds room it left: a probe that all arrives raises what the path is taken to carry', () => {
-		const p = new Pacer();
-		p.rttSample(200);
-		const run = path(p, 3000);
-		run(10_000); // starting ends at 3000
-		expect(p.cap).toBeLessThanOrEqual(3000);
-		run(40_000, 9000); // the path now carries 9000
-		expect(p.cap).toBeGreaterThan(4000);
-	});
 	it('takes what arrived as what the path carries once a second it wrote all it might brought under 80% of it', () => {
 		const p = new Pacer();
 		p.rttSample(200);
@@ -81,6 +96,41 @@ describe('Pacer', () => {
 		p.rttSample(200);
 		path(p, 9000, 1000)(5000); // it asks 1000 B/ms: what arrives is flat, but not for want of room
 		expect(p.starting).toBe(true);
+	});
+	it('over a delayed path, ends starting at what the path carries, though the neighbour asked little at first (I3)', () => {
+		for (const rtt of [200, 300, 400]) {
+			const p = new Pacer(), run = delayed(p, rtt, () => mbit(80), (t) => (t < 10_000 ? mbit(3) : Infinity));
+			run(60_000);
+			expect([rtt, p.cap]).toEqual([rtt, expect.closeTo(mbit(80), -2)]); // within 50 B/ms of 10000
+		}
+	});
+	it('over a delayed path, finds room that comes: a probe is judged on the second its frames arrived in (I3)', () => {
+		for (const rtt of [200, 300]) {
+			const p = new Pacer(), run = delayed(p, rtt, (t) => (t < 15_000 ? mbit(30) : mbit(80)));
+			run(15_000);
+			expect(p.cap).toBeLessThanOrEqual(mbit(30) * 1.01);
+			run(135_000);
+			expect([rtt, p.cap > 0.9 * mbit(80)]).toEqual([rtt, true]);
+		}
+	});
+	it('writes unpaced once reports have been silent for 1.5 s (and 4 round trips) since it wrote, and starts afresh when they come again (I1)', () => {
+		const p = new Pacer(), run = path(p, 9000);
+		p.rttSample(200);
+		run(10_000);
+		expect(p.starting).toBe(false);
+		for (let t = 0; t < 1400; t += 10) { vi.advanceTimersByTime(10); p.take(performance.now(), 1024); } // writes; no report
+		expect(p.active).toBe(true);
+		for (let t = 0; t < 200; t += 10) { vi.advanceTimersByTime(10); p.take(performance.now(), 1024); }
+		expect([p.active, p.rate(), p.take(performance.now(), 1 << 20)]).toEqual([false, Infinity, 0]);
+		p.got(1e9, 1e9);
+		expect([p.active, p.starting, p.rtt]).toEqual([true, true, 200]);
+	});
+	it('isn’t silent while it writes nothing: a neighbour that asks nothing says nothing', () => {
+		const p = new Pacer(), run = path(p, 9000);
+		p.rttSample(200);
+		run(10_000);
+		vi.advanceTimersByTime(60_000);
+		expect(p.active).toBe(true);
 	});
 	it('ignores a report overtaken by a later one on another lane', () => {
 		const p = new Pacer();

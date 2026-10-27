@@ -53,6 +53,8 @@ const RTT_REFRESH_MS = 5000; // one of its lanes' round trips is measured again 
 type Ask = Link['asks'][number];
 
 const rid = () => Math.random().toString(36).slice(2, 10);
+/** This page's tab is hidden (its timers come once a second). */
+const hiddenTab = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
 /** A block asked for on a lane and not yet arrived: when it was asked, and at what priority. */
 export type Owing = { at: number; p: Priority };
@@ -168,8 +170,10 @@ export class Neighbour {
 	/** What this peer writes to it, kept to what the path carries (pace.ts): with `got` reports from it, if both say so. */
 	readonly pacer = new Pacer();
 	private paced: boolean;
+	private hidden = false; // its tab was hidden at its last paced send
 	private reports: ReturnType<typeof setInterval> | undefined; // this peer's `got` reports to it, if it takes them
 	private reported = 0; // ... the bytes the last said
+	private turn = 0; // ... and which lane, of those with the least queued, the next goes on
 	private bytesIn = 0; // bytes of frames received from it, over every lane
 
 	/** `hello`: the neighbour's; `dialled`: this side dialled it, so opens the further lanes. `own`: the lanes this peer
@@ -443,6 +447,7 @@ export class Neighbour {
 			this.measured = slot;
 			void this.lanes[slot % this.lanes.length].link.refreshRtt();
 		}
+		this.sampleRtt();
 		this.history.push([now, this.received]);
 		for (const l of this.lanes) {
 			l.window.push([now, l.got]);
@@ -508,20 +513,22 @@ export class Neighbour {
 	 * of one opened afresh comes. */
 	private shut(link: Link): void { link.close(); }
 
-	/** Frames came since the last report, on a path long enough to pace (its lanes' least ICE round trip): the bytes of
-	 * them in all, on the lane with the least queued (the first's may be stuck behind a lost packet). */
+	/** Frames came since the last report, on a path long enough to pace: the bytes of them in all, on a lane with the
+	 * least queued, in turn (the first's may be stuck behind a lost packet). Long enough as the sender's pacer has it:
+	 * the least round trip its lanes' ICE checks measured, on both ends, so a queue's delay doesn't make a short path
+	 * long at one end and not the other. */
 	private report(): void {
-		if (this.bytesIn === this.reported) return;
-		let lane: Link | undefined, rtt = Infinity;
-		for (const l of this.lanes) {
-			if (l.link.closed) continue;
-			rtt = Math.min(rtt, l.link.rtt ?? Infinity);
-			if (!lane || (l.link.dc?.bufferedAmount ?? 0) < (lane.dc?.bufferedAmount ?? 0)) lane = l.link;
-		}
-		if (!lane || !(rtt >= PACE_RTT_MS)) return;
+		this.sampleRtt();
+		if (this.bytesIn === this.reported || !(this.pacer.rtt >= PACE_RTT_MS)) return;
+		const open = this.lanes.filter((l) => !l.link.closed);
+		if (!open.length) return;
+		const least = Math.min(...open.map((l) => l.link.dc?.bufferedAmount ?? 0));
+		const ties = open.filter((l) => (l.link.dc?.bufferedAmount ?? 0) === least), lane = ties[this.turn++ % ties.length].link;
 		this.reported = this.bytesIn;
 		try { lane.send({ t: 'got', n: this.bytesIn, at: Math.round(performance.now()) }); } catch { /* its close tells */ }
 	}
+	/** Each lane's latest ICE round trip, into the least (pacer.rtt). */
+	private sampleRtt(): void { for (const l of this.lanes) this.pacer.rttSample(l.link.rtt); }
 
 	/** Nothing asked of this peer is queued or being sent, on any lane. */
 	idle(): boolean {
@@ -644,8 +651,13 @@ export class Neighbour {
 					await this.nudged(WAIT_MS);
 					continue;
 				}
-				link.lean = this.paced && this.pacer.active;
-				const paced = this.paced ? this.pacer.take(performance.now(), FRAME) : 0;
+				// Not while its tab is hidden: its timers come once a second there, and a paced send would wait for them (as
+				// before pacing, then); afresh from starting once it is visible again.
+				const hidden = hiddenTab();
+				if (this.hidden && !hidden) this.pacer.restart();
+				this.hidden = hidden;
+				link.lean = this.paced && !hidden && this.pacer.active;
+				const paced = this.paced && !hidden ? this.pacer.take(performance.now(), FRAME) : 0;
 				if (paced > 0) { // written at what the path carries (pace.ts)
 					await this.nudged(Math.max(1, Math.ceil(paced)));
 					continue;
@@ -694,7 +706,7 @@ export class Neighbour {
 			if (m.t === 'ping') return this.send({ t: 'pong' });
 			if (m.t === 'got') {
 				if (!this.paced) return;
-				this.pacer.rttSample(link.rtt);
+				this.sampleRtt();
 				this.pacer.got(m.n, m.at);
 				return;
 			}

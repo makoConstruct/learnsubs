@@ -1093,4 +1093,45 @@ describe('Neighbour: got reports and pacing (pace.ts)', () => {
 			expect(sent).toBeLessThan(5 << 20);
 		} finally { tuning.pace = was; vi.useRealTimers(); }
 	});
+	it('doesn’t pace while its tab is hidden, and paces afresh from starting once it is visible again (C1)', async () => {
+		vi.useFakeTimers();
+		const was = tuning.pace, doc = (globalThis as { document?: unknown }).document;
+		const tab = { visibilityState: 'hidden' };
+		(globalThis as { document?: unknown }).document = tab;
+		tuning.pace = true;
+		try {
+			const first = fakeLink(), h = host();
+			Object.assign(first.link, { rtt: 200 });
+			const n = h.n = new Neighbour('peer-b', first.asLink, helloGot(), false, h, 1);
+			first.link.onjson({ t: 'got', n: 0, at: 1 });
+			for (let i = 0; i < 5; i++) for (let b = 0; b < 4; b++) first.link.onjson({ t: 'req', r: VIDEO, i, b, p: 2 }); // 5 MiB
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(first.link.sendFrame.mock.calls.length * FRAME).toBeGreaterThanOrEqual(5 << 20); // all of it, unpaced
+			expect((first.link as unknown as Link).lean).toBe(false);
+			tab.visibilityState = 'visible';
+			first.link.onjson({ t: 'got', n: 4 << 20, at: 500 });
+			Object.assign(n.pacer, { cap: 1000 }); // as if it had been cruising
+			first.link.onjson({ t: 'req', r: VIDEO, i: 6, b: 0, p: 2 });
+			await vi.advanceTimersByTimeAsync(10);
+			expect([n.pacer.starting, (first.link as unknown as Link).lean]).toEqual([true, true]);
+		} finally {
+			tuning.pace = was;
+			(globalThis as { document?: unknown }).document = doc;
+			vi.useRealTimers();
+		}
+	});
+	it('gates reports and pacing on the least round trip its lanes measured, at both ends: a queue doesn’t make a short path long (I1)', async () => {
+		vi.useFakeTimers();
+		try {
+			const first = fakeLink(), h = host();
+			Object.assign(first.link, { rtt: 60 }); // measured unloaded
+			const n = h.n = new Neighbour('peer-b', first.asLink, helloGot(), false, h, 1);
+			n.tick(performance.now());
+			Object.assign(first.link, { rtt: 210 }); // then through a full queue
+			for (let k = 0; k < 10; k++) { first.link.onbinary(new ArrayBuffer(FRAME + 12)); await vi.advanceTimersByTimeAsync(50); n.tick(performance.now()); }
+			first.link.onjson({ t: 'got', n: 0, at: 1 });
+			expect([first.sent.filter((m) => (m as Msg).t === 'got').length, n.pacer.rtt, n.pacer.active]).toEqual([0, 60, false]);
+			n.close();
+		} finally { vi.useRealTimers(); }
+	});
 });
