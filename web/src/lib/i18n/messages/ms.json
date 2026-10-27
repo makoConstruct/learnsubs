@@ -420,6 +420,7 @@
 	"site.you.relay": "Geganti",
 	"site.you.relayIntro": "Geganti TURN menghubungkan orang dalam sesi tonton bersama yang rangkaiannya tidak dapat berhubung terus antara satu sama lain. Simpan satu di sini, kemudian bawa ke sesi yang anda kawal. Sesiapa dalam sesi itu boleh menggunakannya selagi anda membawanya.",
 	"site.you.relayUrls": "URL geganti, satu setiap baris",
+	"site.you.relayUrlsHint": "Salin URL ini daripada pembekal TURN anda. Jika pembekal menyokong TCP, tambah baris kedua yang berakhir dengan ?transport=tcp; ini membantu pada rangkaian yang menyekat UDP. Gunakan turns: hanya jika pembekal menyokong TLS.",
 	"site.you.relayUsername": "Nama pengguna",
 	"site.you.relayPassword": "Kata laluan",
 	"site.you.relayPasswordSaved": "Disimpan; taip yang baharu untuk menggantikannya",

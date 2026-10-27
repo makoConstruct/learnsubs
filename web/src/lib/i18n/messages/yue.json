@@ -420,6 +420,7 @@
 	"site.you.relay": "中繼",
 	"site.you.relayIntro": "TURN 中繼可以將一齊睇嘅 session 入面、網絡之間直接連唔到嘅人連埋一齊。喺呢度儲存一個，然後帶佢入你可以控制播放嘅 session。你帶住佢嘅時候，嗰個 session 入面任何人都可以用。",
 	"site.you.relayUrls": "中繼 URL，每行一個",
+	"site.you.relayUrlsHint": "由你嘅 TURN 提供者嗰度複製呢啲 URL。如果佢哋支援 TCP，就加多一行以 ?transport=tcp 結尾嘅 URL；喺封鎖 UDP 嘅網絡會有幫助。只有佢哋支援 TLS，先好用 turns:。",
 	"site.you.relayUsername": "用戶名稱",
 	"site.you.relayPassword": "密碼",
 	"site.you.relayPasswordSaved": "已儲存；輸入新嘅就可以取代",

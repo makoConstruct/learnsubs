@@ -420,6 +420,7 @@
 	"site.you.relay": "Máy chủ chuyển tiếp",
 	"site.you.relayIntro": "Máy chủ chuyển tiếp TURN kết nối những người trong một phiên xem cùng nhau mà mạng của họ không thể kết nối trực tiếp với nhau. Hãy lưu một máy chủ ở đây, rồi mang nó vào một phiên mà bạn điều khiển. Ai trong phiên đó cũng dùng được nó chừng nào bạn còn mang nó vào.",
 	"site.you.relayUrls": "URL máy chủ chuyển tiếp, mỗi dòng một URL",
+	"site.you.relayUrlsHint": "Hãy sao chép các URL này từ nhà cung cấp TURN của bạn. Nếu nhà cung cấp hỗ trợ TCP, hãy thêm một dòng thứ hai kết thúc bằng ?transport=tcp; cách này giúp ích trên các mạng chặn UDP. Chỉ dùng turns: nếu nhà cung cấp hỗ trợ TLS.",
 	"site.you.relayUsername": "Tên người dùng",
 	"site.you.relayPassword": "Mật khẩu",
 	"site.you.relayPasswordSaved": "Đã lưu; nhập mật khẩu mới để thay thế",

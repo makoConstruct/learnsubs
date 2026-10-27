@@ -420,6 +420,7 @@
 	"site.you.relay": "Relay",
 	"site.you.relayIntro": "Ikinokonekta ng TURN relay ang mga tao sa isang session ng sama-samang panonood na hindi direktang magkaabot ang mga network. Mag-save ng isa rito, saka dalhin ito sa isang session na kontrolado mo. Magagamit ito ng sinuman sa session na iyon habang dala mo ito.",
 	"site.you.relayUrls": "Mga URL ng relay, isa bawat linya",
+	"site.you.relayUrlsHint": "Kopyahin ang mga URL na ito mula sa iyong TURN provider. Kung sinusuportahan ng provider ang TCP, magdagdag ng ikalawang linya na nagtatapos sa ?transport=tcp; nakatutulong ito sa mga network na humaharang sa UDP. Gamitin lang ang turns: kung sinusuportahan ng provider ang TLS.",
 	"site.you.relayUsername": "Username",
 	"site.you.relayPassword": "Password",
 	"site.you.relayPasswordSaved": "Naka-save; mag-type ng bago para palitan ito",

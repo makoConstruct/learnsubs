@@ -420,6 +420,7 @@
 	"site.you.relay": "中继",
 	"site.you.relayIntro": "TURN 中继能把一起观看会话中网络无法直接互通的人连接起来。先在这里保存一个，再把它带到你能控制播放的会话中。在你带上它期间，该会话中的任何人都可以使用它。",
 	"site.you.relayUrls": "中继 URL，每行一个",
+	"site.you.relayUrlsHint": "从你的 TURN 服务提供方复制这些 URL。如果对方支持 TCP，请再添加一行以 ?transport=tcp 结尾的 URL；这在屏蔽 UDP 的网络中很有用。只有在对方支持 TLS 时才使用 turns:。",
 	"site.you.relayUsername": "用户名",
 	"site.you.relayPassword": "密码",
 	"site.you.relayPasswordSaved": "已保存；输入新密码即可替换",

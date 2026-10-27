@@ -420,6 +420,7 @@
 	"site.you.relay": "リレー",
 	"site.you.relayIntro": "TURN リレーは、一緒に見るセッションで、互いのネットワークに直接到達できない人どうしをつなぎます。ここに保存してから、再生を操作できるセッションに持ち込んでください。持ち込んでいる間は、そのセッションの誰でも使えます。",
 	"site.you.relayUrls": "リレーの URL（1 行に 1 つ）",
+	"site.you.relayUrlsHint": "これらの URL は TURN プロバイダーからコピーしてください。プロバイダーが TCP に対応している場合は、末尾が ?transport=tcp の行を 2 行目として追加してください。UDP をブロックするネットワークで役立ちます。turns: は、プロバイダーが TLS に対応している場合にのみ使用してください。",
 	"site.you.relayUsername": "ユーザー名",
 	"site.you.relayPassword": "パスワード",
 	"site.you.relayPasswordSaved": "保存済み。置き換えるには新しいパスワードを入力してください",

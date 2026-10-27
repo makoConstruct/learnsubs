@@ -420,6 +420,7 @@
 	"site.you.relay": "Relay",
 	"site.you.relayIntro": "Relay TURN menghubungkan orang-orang dalam sesi nonton bersama yang jaringannya tidak dapat saling terhubung secara langsung. Simpan relay di sini, lalu bawa ke sesi yang Anda kontrol. Semua orang di sesi itu dapat menggunakannya selama Anda membawanya.",
 	"site.you.relayUrls": "URL relay, satu per baris",
+	"site.you.relayUrlsHint": "Salin URL ini dari penyedia TURN Anda. Jika penyedia mendukung TCP, tambahkan baris kedua yang diakhiri ?transport=tcp; ini membantu di jaringan yang memblokir UDP. Gunakan turns: hanya jika penyedia mendukung TLS.",
 	"site.you.relayUsername": "Nama pengguna",
 	"site.you.relayPassword": "Kata sandi",
 	"site.you.relayPasswordSaved": "Tersimpan; ketik yang baru untuk menggantinya",
