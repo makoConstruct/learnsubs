@@ -41,6 +41,6 @@
 	ondragleave={() => (over = false)}
 	ondrop={drop}
 >
-	<input type="file" {accept} {multiple} onclick={click} onchange={(e) => take(e.currentTarget.files)} />
+	<input type="file" {accept} {multiple} onclick={click} onchange={(e) => { take(e.currentTarget.files); e.currentTarget.value = ''; }} />
 	{@render children()}
 </label>

@@ -87,6 +87,19 @@ describe('private compatibility registration', () => {
 		expect(await t.query(api.entries.byFile, { fp: 'different-copy' })).toBeNull();
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
+	it('lists every language\'s entries when no language is given', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
+		await t.action(api.compatibility.registerJob, { jobId, key, profile, reference });
+		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
+		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: meta }] });
+		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
+		const any = await t.query(api.compatibility.candidates, { entryId });
+		expect(any).toHaveLength(1);
+		expect(any[0]).toMatchObject({ entryId, lang: 'ja' });
+		expect(await t.query(api.compatibility.candidates, { entryId, lang: 'ja' })).toHaveLength(1);
+		expect(await t.query(api.compatibility.candidates, { entryId, lang: 'fr' })).toEqual([]);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
 });
 
 describe('files with several entries', () => {

@@ -20,8 +20,7 @@
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
-	import { loadLearnsub } from '#lib/sealed.ts';
-	import { keyId, unwrapKey } from '#lib/media/key-envelope.ts';
+	import { openEntry } from '#lib/learnsub/open-entry.ts';
 	import { probeMedia } from '#lib/media/probe.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
@@ -120,19 +119,8 @@
 		let cancelled = false;
 		(async () => {
 			try {
-				let key = e.sealed ? await fileKey(f!) : null;
-				const access = fp ? await client.query(api.compatibility.fileAccess, { entryId: e._id, fp, ...(key && { keyId: await keyId(key) }) }) : null;
-				if (access?.wrappedKey && key) key = await unwrapKey(access.wrappedKey, key, `file:${e._id}:${fp}`);
-				// Asked for once, not subscribed to: the signed URL changes on every query run.
-				const url = await client.query(api.entries.timingsUrl, { id: e._id, version: CURRENT_VERSION })
-					?? await client.query(api.entries.timingsUrl, { id: e._id, version: 1 });
-				if (!url) throw new Error(t('watch.error.noTimings'));
-				const loaded = await loadLearnsub(url, key, { generated: e.generated, audioTrack: e.audioTrack });
-				if (!cancelled) {
-					timings = { ...loaded, ...(access?.audioTrack !== undefined && { audioTrack: access.audioTrack }),
-						subtitleOffsetSeconds: access?.subtitleOffsetSeconds ?? 0 };
-					matchedAudioTrack = access?.audioTrack; fileMatch = access?.status ?? null; entryKey = key;
-				}
+				const opened = await openEntry(client, e, f, fp);
+				if (!cancelled) ({ timings, matchedAudioTrack, fileMatch, key: entryKey } = opened);
 			} catch (err) {
 				if (!cancelled) fail((reason) => t('watch.fail.openLearnsub', { reason }), err);
 			}

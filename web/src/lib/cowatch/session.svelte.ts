@@ -117,6 +117,8 @@ export class Session {
 	private secret = secret();
 	/** The current film's network: the tree's or the mesh's, as the room's mode says (network.ts). */
 	private net = $state.raw<Network | null>(null);
+	/** The film this peer is putting on, until the room shows it and it becomes `local`. */
+	private next: { id: string; file: File; meta: Meta } | null = null;
 	private stopStream: (() => void) | null = null;
 	private offset = 0; // server clock minus ours
 	private optimistic: { state: State; ts: number } | null = null; // our input, until the server has it
@@ -370,6 +372,7 @@ export class Session {
 		const signal = (to: string, s: Signal) => this.client.mutation(api.cowatch.signal, { ...this.auth(), to: to as PeerId, data: JSON.stringify(s) });
 		let source = null;
 		if (f.source === this.me) {
+			if (this.next?.id === f.id) { this.local = this.next; this.next = null; }
 			if (this.local?.id !== f.id) { // after a reload: waits for `reopen`
 				void this.recall(f.id).then((k) => { const name = f.name ?? k?.name; if (k && name && this.film?.id === f.id) this.keptFile = { id: f.id, name }; });
 				return;
@@ -423,16 +426,21 @@ export class Session {
 	 * film's index, when its container has one this can read in a few seconds (film-index.ts). */
 	async putOn(file: File, fp: string, meta: Meta, at: { duration: number; paused: boolean; pos: number; rate: number }) {
 		const id = secret(), began = performance.now(), plain = await indexedMeta(file, meta);
-		this.local = { id, file, meta: plain };
+		this.next = { id, file, meta: plain }; // the film on stays on until the room has this one
 		rememberFilm(id, JSON.stringify({ meta: plain, name: file.name, fp } satisfies Kept));
 		// The film played on while its index was read: the room starts where it is now.
 		const { duration, ...playback } = at, played = at.paused ? 0 : ((performance.now() - began) / 1000) * at.rate;
 		playback.pos = Math.min(duration, at.pos + played);
-		await this.client.mutation(api.cowatch.putOn, {
-			...this.auth(),
-			film: { id, title: meta.title, name: file.name, size: file.size, type: filmType(file.type), fp, duration },
-			...playback
-		});
+		try {
+			await this.client.mutation(api.cowatch.putOn, {
+				...this.auth(),
+				film: { id, title: meta.title, name: file.name, size: file.size, type: filmType(file.type), fp, duration },
+				...playback
+			});
+		} catch (e) {
+			if (this.next?.id === id) this.next = null;
+			throw e;
+		}
 	}
 
 	private async recall(id: string): Promise<Kept | null> {

@@ -10,6 +10,7 @@
 	import { errorText } from '../errors';
 	import Chat from './Chat.svelte';
 	import Identity from './Identity.svelte';
+	import NextFilm from './NextFilm.svelte';
 	import Overlay from './Overlay.svelte';
 	import SessionBar from './SessionBar.svelte';
 	import { mapView } from './map-open.svelte';
@@ -144,23 +145,34 @@
 			{s.sourceAway ? t('cowatch.view.sourceAway') : s.link === 'connected' ? t('cowatch.view.gettingMeta') : t('cowatch.view.connecting')}</p>
 	{/if}
 
-	{#if s.film && (s.local?.id === s.film.id || (!s.isSource && s.meta && s.src && s.link !== 'unreachable'))}
-		{#key s.film.id}
-			{@const meta = s.local?.meta ?? s.meta!}
-			<Player file={s.local?.file ?? null} src={s.local ? undefined : s.src!} learnsub={meta.kind === 'plain' ? null : meta.learnsub} lang={meta.kind === 'plain' ? '' : meta.lang}
-				subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={s.film.fp ?? s.film.id} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
-				{#snippet side(over: boolean)}<Chat session={s} overlay={over} map={!over} />{/snippet}
-				{#snippet overlay()}<Overlay session={s} />{/snippet}
-			</Player>
-		{/key}
-		{#if mapView.open}<SwarmMap session={s} />{/if}
-	{:else}
+	{#if reopening}
 		<div class="lone-chat"><Chat session={s} /></div>
+	{:else}
+		{@const playing = !!s.film && (s.local?.id === s.film.id || (!s.isSource && !!s.meta && !!s.src && s.link !== 'unreachable'))}
+		<!-- One NextFilm either way, so a film picked, or being put on, outlasts the player giving way to the chat. -->
+		<NextFilm session={s}>
+			{#snippet children(prompt)}
+				{#if playing}
+					{@const film = s.film!}
+					{#key film.id}
+						{@const meta = s.local?.meta ?? s.meta!}
+						<Player file={s.local?.file ?? null} src={s.local ? undefined : s.src!} learnsub={meta.kind === 'plain' ? null : meta.learnsub} lang={meta.kind === 'plain' ? '' : meta.lang}
+							subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={film.fp ?? film.id} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
+							{#snippet side(over: boolean)}<Chat session={s} overlay={over} map={!over} />{/snippet}
+							{#snippet overlay()}<Overlay session={s} />{@render prompt()}{/snippet}
+						</Player>
+					{/key}
+				{:else}
+					<div class="lone-chat"><Chat session={s} />{@render prompt()}</div>
+				{/if}
+			{/snippet}
+		</NextFilm>
+		{#if playing && mapView.open}<SwarmMap session={s} />{/if}
 	{/if}
 	<SessionBar session={s} />
 {/if}
 
 <style>
 
-	.lone-chat { display: flex; height: 360px; max-width: 700px; margin-top: 28px; background: #101317; border-radius: 8px; }
+	.lone-chat { position: relative; display: flex; height: 360px; max-width: 700px; margin-top: 28px; background: #101317; border-radius: 8px; }
 </style>

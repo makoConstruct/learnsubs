@@ -96,6 +96,17 @@ describe('cowatch seed presence and parent mutations, in a tree session', () => 
 		expect(get('me').parent).toBeUndefined();
 	});
 
+	it('a second putOn replaces the film and clears the old one\'s tree fields', async () => {
+		const { ctx, get, room } = database([peer('me', undefined, { have: 1, seed: true, persistent: true }), peer('source', 'me')]);
+		room.film = { ...film, source: id('me') };
+		const next = 'next-film-1234567890';
+		await putOn(ctx, { ...auth, film: { ...film, id: next }, paused: true, pos: 0, rate: 1 });
+		expect(room.film).toMatchObject({ id: next, source: 'me' });
+		expect(get('me')).toMatchObject({ film: next, have: 1, seed: true, persistent: false });
+		expect(get('me').parent).toBeUndefined();
+		expect(get('source').film).toBe(FILM); // it follows when its client sees the room
+	});
+
 	it('allows a complete cached seed to detach and serve without the original source', async () => {
 		const { ctx, get } = database([peer('source', undefined, { online: false }), peer('cache'), peer('me')]);
 		const cache = { peer: id('cache'), secret: auth.secret, film: FILM };

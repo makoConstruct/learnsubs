@@ -539,3 +539,38 @@ test('the chat cycles once it fills, scrolling over it with nothing to see scrol
 	await ana.getByRole('button', { name: /1 here/ }).click();
 	await expect(ana.locator('.roster')).toHaveCount(0);
 });
+
+test('a controller puts another film on mid-session, and a guest without control can\'t', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await expect(bo.getByText('Choose the video')).toHaveCount(0);
+	// Bo drops a video on his: nothing to put on. (Checked below, once Ana's search has given his pick time to show.)
+	const dataTransfer = await bo.evaluateHandle(() => {
+		const d = new DataTransfer();
+		d.items.add(new File([new Uint8Array(1 << 16)], 'third.mp4', { type: 'video/mp4' }));
+		return d;
+	});
+	await video(bo).dispatchEvent('dragover', { dataTransfer });
+	await expect(bo.locator('.dragging')).toHaveCount(0);
+	await video(bo).dispatchEvent('drop', { dataTransfer });
+	// Marked, so the waits below are on the second film's videos, not on the first's.
+	for (const page of [ana, bo]) await video(page).evaluate((v: HTMLVideoElement) => { v.dataset.first = ''; });
+
+	await ana.getByText('Choose the video').locator('input[type=file]').setInputFiles(films[1]);
+	await expect(ana.locator('.prompt').getByText('second.mp4', { exact: true })).toBeVisible();
+	await expect(ana.getByRole('button', { name: 'Play the file' })).toBeVisible();
+	await ana.getByRole('button', { name: 'Search the archive' }).click();
+	await expect(ana.getByText('No learnsub in the archive matches this file.')).toBeVisible({ timeout: 30_000 });
+	await expect(ana.getByRole('button', { name: 'Search the archive' })).toHaveCount(0);
+	await expect(bo.getByRole('button', { name: 'Play the file' })).toHaveCount(0);
+
+	await ana.getByRole('button', { name: 'Play the file' }).click();
+	for (const page of [ana, bo]) await expect(page.locator('h1')).toHaveText('second.mp4', { timeout: 30_000 });
+	const next = [ana, bo].map((page) => page.locator('video:not([data-first])'));
+	for (const shown of next) await expect.poll(() => shown.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 45_000 }).toBeGreaterThanOrEqual(2);
+	// Ready and still paused at 0 a while later: put on paused, not just a new video that hasn't started.
+	await ana.waitForTimeout(2000);
+	for (const shown of next) expect(await shown.evaluate((v: HTMLVideoElement) => [v.paused, v.currentTime])).toEqual([true, 0]);
+});

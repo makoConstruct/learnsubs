@@ -1,0 +1,87 @@
+import type { ConvexClient } from 'convex/browser';
+import { api } from '../../../convex/_generated/api';
+import type { Id } from '../../../convex/_generated/dataModel';
+import { fileKey } from '../fingerprint';
+import { guessTitle, guessTitleText } from '../guess';
+import { embeddedAudio } from '../render/embedded-audio';
+import { audioLanguage } from './compatibility';
+import { defaultAudio } from '../render/track-choice';
+import { fingerprintAudio } from './fingerprint-audio';
+import { keyId } from './key-envelope';
+import { mediaTitles, probeMedia, videoDuration } from './probe';
+
+/** A learnsub in the archive this file opens. */
+export type ArchiveMatch = { entryId: Id<'entries'>; no: number };
+export type MatchContext = { client: ConvexClient; file: File; fp: string; key: string; keyId: string;
+	signal: AbortSignal; onProgress: (percent: number) => void };
+export type Strategy = (ctx: MatchContext) => Promise<ArchiveMatch | null>;
+export const MAX_AUDIO_CHECKS = 3, MAX_WORKS = 5;
+
+/** This file, or a compatible copy already checked with this file's key. */
+export const exactCopy: Strategy = async ({ client, fp, keyId }) => {
+	const entry = await client.query(api.entries.byFile, { fp, keyId });
+	return entry ? { entryId: entry._id, no: entry.no } : null;
+};
+
+/** Entries of the works the file's titles name, closest runtime first, whose reference audio this file's matches. */
+export const sameTitleSameAudio: Strategy = async ({ client, file, fp, key, signal, onProgress }) => {
+	if (!(await client.query(api.compatibility.status, {})).automaticReuse) return null;
+	const named = guessTitle(file.name);
+	const guesses = [...named.found ? [named] : [], ...(await mediaTitles(file)).map(t => guessTitleText(t))];
+	const seen = new Set<string>(), found: { id: Id<'works'>; seasonNumber?: number; episodeNumber?: number }[] = [];
+	for (const guess of guesses) {
+		if (!guess.title || seen.has(guess.title)) continue;
+		seen.add(guess.title);
+		const { seasonNumber, episodeNumber } = guess;
+		if (seasonNumber !== undefined && episodeNumber !== undefined) {
+			const series = await client.query(api.identity.suggest, { title: guess.title, kind: 'series' });
+			found.push(...series.map(w => ({ id: w.id, seasonNumber, episodeNumber })));
+		} else {
+			const movies = await client.query(api.identity.suggest, { title: guess.title, kind: 'movie' });
+			const works = movies.length ? movies : await client.query(api.identity.suggest, { title: guess.title, kind: 'other' });
+			found.push(...works.map(w => ({ id: w.id })));
+		}
+	}
+	const unique = found.filter((w, i) => found.findIndex(o => o.id === w.id) === i).slice(0, MAX_WORKS);
+	const works = await Promise.all(unique.map(w => w.seasonNumber === undefined ? w.id
+		: client.query(api.identity.playable, { rootId: w.id, seasonNumber: w.seasonNumber, episodeNumber: w.episodeNumber })));
+	const all = (await Promise.all(works.flatMap(workId => workId ? [client.query(api.compatibility.candidates, { workId })] : []))).flat()
+		.filter(c => c.windows?.length);
+	const duration = await videoDuration(file);
+	const runtime = (c: (typeof all)[number]) => Math.abs(c.profile!.video.end - c.profile!.video.start - duration!);
+	if (duration !== undefined) all.sort((a, b) => runtime(a) - runtime(b));
+	const tracks = all.length ? await embeddedAudio(file) : [];
+	// The entry's audio is assessed against a track tagged with its language, as the server requires.
+	const checks = all.flatMap(c => {
+		const track = defaultAudio(tracks.filter(t => audioLanguage(t.language) === c.lang), c.lang);
+		return track === null ? [] : [{ ...c, track }];
+	}).slice(0, MAX_AUDIO_CHECKS);
+	for (const [i, c] of checks.entries()) {
+		signal.throwIfAborted();
+		try {
+			const profile = await probeMedia(file, c.track);
+			const reference = await fingerprintAudio(file, c.track, c.windows, p => onProgress(Math.round(((i + p) / checks.length) * 100)), signal);
+			const outcome = await client.action(api.compatibility.assess, { entryId: c.entryId, fp, size: file.size, key, profile, reference });
+			if (outcome.status === 'compatible') return { entryId: c.entryId, no: outcome.entryNo ?? c.no };
+		} catch {
+			signal.throwIfAborted();
+			// One candidate's failure (an unreadable track, an assessment refused) leaves the others to try.
+		}
+	}
+	return null;
+};
+
+export const STRATEGIES: readonly Strategy[] = [exactCopy, sameTitleSameAudio];
+
+/** The first match the strategies find, in order; rejects with the signal's reason once it aborts. */
+export async function findArchiveMatch(client: ConvexClient, file: File, fp: string,
+	o: { signal: AbortSignal; onProgress: (percent: number) => void }, strategies = STRATEGIES): Promise<ArchiveMatch | null> {
+	const key = await fileKey(file), ctx = { client, file, fp, key, keyId: await keyId(key), ...o };
+	for (const strategy of strategies) {
+		o.signal.throwIfAborted();
+		const match = await strategy(ctx);
+		o.signal.throwIfAborted();
+		if (match) return match;
+	}
+	return null;
+}
