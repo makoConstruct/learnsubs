@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Dikush ka ndarë një rele TURN; parapëlqehen lidhjet e drejtpërdrejta. Të dhënat nuk përfshijnë adresa, lidhje seancash, SDP dhe kredenciale.",
 	"cowatch.diag.summary": "Diagnostikimi i lidhjes",
 	"cowatch.telemetry.open": "telemetria",
+	"cowatch.telemetry.map": "harta e rrjetit",
 	"cowatch.telemetry.neighbour": "fqinj",
 	"cowatch.telemetry.parent": "prind",
 	"cowatch.telemetry.child": "fëmijë",

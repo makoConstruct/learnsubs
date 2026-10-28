@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Nekdo deli posrednik TURN; prednost imajo neposredne povezave. Podatki ne vsebujejo naslovov, povezav do sej, SDP in poverilnic.",
 	"cowatch.diag.summary": "Diagnostika povezave",
 	"cowatch.telemetry.open": "Telemetrija",
+	"cowatch.telemetry.map": "Shema omrežja",
 	"cowatch.telemetry.neighbour": "sosed",
 	"cowatch.telemetry.parent": "vir",
 	"cowatch.telemetry.child": "prejemnik",

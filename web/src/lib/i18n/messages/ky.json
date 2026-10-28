@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Кимдир бирөө TURN релейи менен бөлүштү; түз байланыштар артыкчылыктуу. Маалыматтарда даректер, сессия шилтемелери, SDP жана сырсөздөр көрсөтүлбөйт.",
 	"cowatch.diag.summary": "Байланыш диагностикасы",
 	"cowatch.telemetry.open": "телеметрия",
+	"cowatch.telemetry.map": "тармак картасы",
 	"cowatch.telemetry.neighbour": "кошуна",
 	"cowatch.telemetry.parent": "булак катышуучу",
 	"cowatch.telemetry.child": "алуучу",

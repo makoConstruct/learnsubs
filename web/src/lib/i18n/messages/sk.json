@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "TURN relay bol poskytnutý; prednosť majú priame spojenia. Údaje neobsahujú adresy, odkazy na relácie, SDP ani prihlasovacie údaje.",
 	"cowatch.diag.summary": "Diagnostika spojenia",
 	"cowatch.telemetry.open": "Telemetria",
+	"cowatch.telemetry.map": "Schéma siete",
 	"cowatch.telemetry.neighbour": "sused",
 	"cowatch.telemetry.parent": "zdroj",
 	"cowatch.telemetry.child": "príjemca",

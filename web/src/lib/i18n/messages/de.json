@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Ein TURN-Relay wurde mitgebracht; direkte Verbindungen werden bevorzugt. Die Details enthalten keine Adressen, Sitzungslinks, SDP oder Zugangsdaten.",
 	"cowatch.diag.summary": "Verbindungsdiagnose",
 	"cowatch.telemetry.open": "Telemetrie",
+	"cowatch.telemetry.map": "Netzwerkdiagramm",
 	"cowatch.telemetry.neighbour": "Nachbar",
 	"cowatch.telemetry.parent": "übergeordnet",
 	"cowatch.telemetry.child": "untergeordnet",

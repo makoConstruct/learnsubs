@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "TURN ռելե է տրամադրվել. ուղիղ կապերը նախընտրելի են։ Մանրամասները չեն ներառում հասցեներ, նիստի հղումներ, SDP և հավատարմագրեր։",
 	"cowatch.diag.summary": "Կապի ախտորոշում",
 	"cowatch.telemetry.open": "հեռաչափություն",
+	"cowatch.telemetry.map": "ցանցի սխեմա",
 	"cowatch.telemetry.neighbour": "հարևան",
 	"cowatch.telemetry.parent": "ծնող",
 	"cowatch.telemetry.child": "զավակ",

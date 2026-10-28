@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "May nagdala ng TURN relay; mas gusto ang direktang koneksyon. Hindi kasama sa mga detalye ang mga address, session link, SDP at credentials.",
 	"cowatch.diag.summary": "Diagnostics ng koneksyon",
 	"cowatch.telemetry.open": "telemetry",
+	"cowatch.telemetry.map": "mapa ng network",
 	"cowatch.telemetry.neighbour": "neighbor",
 	"cowatch.telemetry.parent": "parent",
 	"cowatch.telemetry.child": "child",

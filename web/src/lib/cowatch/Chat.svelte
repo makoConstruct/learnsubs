@@ -169,7 +169,7 @@
 		<button class="people" type="button" aria-expanded={showTelemetry} onclick={() => (showTelemetry = !showTelemetry)}>
 			{t('cowatch.telemetry.open')} <span aria-hidden="true">{showTelemetry ? '▴' : '▾'}</span>
 		</button>
-		{#if map}<button class="people" type="button" aria-label={t('cowatch.telemetry.open')} aria-expanded={mapView.open} onclick={() => (mapView.reveal = mapView.open = !mapView.open)}>⤢</button>{/if}
+		{#if map}<button class="people" type="button" aria-label={t('cowatch.telemetry.map')} title={t('cowatch.telemetry.map')} aria-expanded={mapView.open} onclick={() => (mapView.reveal = mapView.open = !mapView.open)}>⤢</button>{/if}
 	</div>
 	{#if showPeople}
 		<ul class="roster" aria-label={t('cowatch.chat.roster')}>

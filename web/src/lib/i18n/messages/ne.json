@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "एउटा TURN रिले ल्याइएको छ; प्रत्यक्ष जडानलाई प्राथमिकता दिइन्छ। विवरणमा ठेगाना, सत्र लिङ्क, SDP र क्रेडेन्सियलहरू समावेश हुँदैनन्।",
 	"cowatch.diag.summary": "जडान डायग्नोस्टिक्स",
 	"cowatch.telemetry.open": "टेलिमेट्री",
+	"cowatch.telemetry.map": "नेटवर्क नक्सा",
 	"cowatch.telemetry.neighbour": "छिमेकी",
 	"cowatch.telemetry.parent": "प्यारेन्ट",
 	"cowatch.telemetry.child": "चाइल्ड",

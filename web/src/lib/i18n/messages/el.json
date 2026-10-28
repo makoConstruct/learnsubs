@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Κάποιος διέθεσε αναμεταδότη TURN· προτιμώνται οι άμεσες συνδέσεις. Τα στοιχεία δεν περιλαμβάνουν διευθύνσεις, συνδέσμους συνεδρίας, SDP και διαπιστευτήρια.",
 	"cowatch.diag.summary": "Διαγνωστικά σύνδεσης",
 	"cowatch.telemetry.open": "τηλεμετρία",
+	"cowatch.telemetry.map": "χάρτης δικτύου",
 	"cowatch.telemetry.neighbour": "γείτονας",
 	"cowatch.telemetry.parent": "γονικός κόμβος",
 	"cowatch.telemetry.child": "θυγατρικός κόμβος",

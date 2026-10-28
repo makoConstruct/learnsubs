@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Udostępniono przekaźnik TURN; preferowane są połączenia bezpośrednie. Szczegóły nie zawierają adresów, linków do sesji, SDP ani danych logowania.",
 	"cowatch.diag.summary": "Diagnostyka połączenia",
 	"cowatch.telemetry.open": "telemetria",
+	"cowatch.telemetry.map": "mapa sieci",
 	"cowatch.telemetry.neighbour": "sąsiad",
 	"cowatch.telemetry.parent": "nadrzędny",
 	"cowatch.telemetry.child": "podrzędny",

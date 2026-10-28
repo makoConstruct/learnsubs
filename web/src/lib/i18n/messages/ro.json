@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "A fost pus la dispoziție un releu TURN; conexiunile directe sunt preferate. Detaliile omit adresele, linkurile de sesiune, SDP și datele de autentificare.",
 	"cowatch.diag.summary": "Diagnosticarea conexiunii",
 	"cowatch.telemetry.open": "telemetrie",
+	"cowatch.telemetry.map": "harta rețelei",
 	"cowatch.telemetry.neighbour": "vecin",
 	"cowatch.telemetry.parent": "părinte",
 	"cowatch.telemetry.child": "copil",

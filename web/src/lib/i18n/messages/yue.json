@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "有人帶咗 TURN 中繼嚟；會優先用直連。資料唔包括地址、session 連結、SDP 同憑證。",
 	"cowatch.diag.summary": "連線診斷",
 	"cowatch.telemetry.open": "遙測",
+	"cowatch.telemetry.map": "網絡圖",
 	"cowatch.telemetry.neighbour": "鄰居",
 	"cowatch.telemetry.parent": "上游",
 	"cowatch.telemetry.child": "下游",

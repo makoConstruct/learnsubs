@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "有人带来了 TURN 中继；优先使用直连。详细信息不含地址、会话链接、SDP 和凭据。",
 	"cowatch.diag.summary": "连接诊断",
 	"cowatch.telemetry.open": "遥测",
+	"cowatch.telemetry.map": "网络图",
 	"cowatch.telemetry.neighbour": "邻居",
 	"cowatch.telemetry.parent": "上游",
 	"cowatch.telemetry.child": "下游",

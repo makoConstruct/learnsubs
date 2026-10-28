@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Iu alportis TURN-relajson; rektaj konektoj estas preferataj. Detaloj preterlasas adresojn, seanco-ligilojn, SDP kaj akreditaĵojn.",
 	"cowatch.diag.summary": "Konekta diagnozo",
 	"cowatch.telemetry.open": "telemetrio",
+	"cowatch.telemetry.map": "mapo de la reto",
 	"cowatch.telemetry.neighbour": "najbaro",
 	"cowatch.telemetry.parent": "patra",
 	"cowatch.telemetry.child": "ida",

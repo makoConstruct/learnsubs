@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Kimsə TURN relesi paylaşıb; birbaşa əlaqələrə üstünlük verilir. Detallara ünvanlar, sessiya linkləri, SDP və giriş məlumatları daxil edilmir.",
 	"cowatch.diag.summary": "Əlaqə diaqnostikası",
 	"cowatch.telemetry.open": "Telemetriya",
+	"cowatch.telemetry.map": "Şəbəkə xəritəsi",
 	"cowatch.telemetry.neighbour": "qonşu",
 	"cowatch.telemetry.parent": "valideyn qovşağı",
 	"cowatch.telemetry.child": "övlad qovşağı",

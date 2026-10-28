@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "एक TURN रिले लाया गया है; सीधे कनेक्शन को प्राथमिकता दी जाती है। विवरण में पते, सत्र लिंक, SDP और क्रेडेंशियल शामिल नहीं हैं।",
 	"cowatch.diag.summary": "कनेक्शन डायग्नोस्टिक्स",
 	"cowatch.telemetry.open": "टेलीमेट्री",
+	"cowatch.telemetry.map": "नेटवर्क मैप",
 	"cowatch.telemetry.neighbour": "पड़ोसी",
 	"cowatch.telemetry.parent": "पैरेंट",
 	"cowatch.telemetry.child": "चाइल्ड",

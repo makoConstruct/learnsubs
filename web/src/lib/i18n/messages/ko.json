@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "TURN 릴레이가 제공되었으며, 직접 연결이 우선됩니다. 세부 정보에서 주소, 세션 링크, SDP 및 자격 증명은 생략됩니다.",
 	"cowatch.diag.summary": "연결 진단",
 	"cowatch.telemetry.open": "원격 측정",
+	"cowatch.telemetry.map": "네트워크 맵",
 	"cowatch.telemetry.neighbour": "이웃 피어",
 	"cowatch.telemetry.parent": "상위 피어",
 	"cowatch.telemetry.child": "하위 피어",

@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "ஒரு TURN ரிலே கொண்டு வரப்பட்டுள்ளது; நேரடி இணைப்புகளுக்கே முன்னுரிமை. விவரங்களில் முகவரிகள், அமர்வு இணைப்புகள், SDP, அடையாளச் சான்றுகள் சேர்க்கப்படுவதில்லை.",
 	"cowatch.diag.summary": "இணைப்புக் கண்டறிதல்கள்",
 	"cowatch.telemetry.open": "அளவீடுகள்",
+	"cowatch.telemetry.map": "நெட்வொர்க் வரைபடம்",
 	"cowatch.telemetry.neighbour": "அண்டைச் சக பயனர்",
 	"cowatch.telemetry.parent": "மூலச் சக பயனர்",
 	"cowatch.telemetry.child": "பெறும் சக பயனர்",

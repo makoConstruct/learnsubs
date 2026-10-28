@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "È stato messo a disposizione un relay TURN; le connessioni dirette sono preferite. I dettagli omettono indirizzi, link di sessione, SDP e credenziali.",
 	"cowatch.diag.summary": "Diagnostica connessione",
 	"cowatch.telemetry.open": "telemetria",
+	"cowatch.telemetry.map": "mappa della rete",
 	"cowatch.telemetry.neighbour": "vicino",
 	"cowatch.telemetry.parent": "padre",
 	"cowatch.telemetry.child": "figlio",

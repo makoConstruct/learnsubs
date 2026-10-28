@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "ఒక TURN రిలే తీసుకురాబడింది; నేరుగా కనెక్షన్‌లకే ప్రాధాన్యత. వివరాల్లో చిరునామాలు, సెషన్ లింక్‌లు, SDP, ఆధారాలు ఉండవు.",
 	"cowatch.diag.summary": "కనెక్షన్ డయాగ్నోస్టిక్స్",
 	"cowatch.telemetry.open": "టెలిమెట్రీ",
+	"cowatch.telemetry.map": "నెట్‌వర్క్ మ్యాప్",
 	"cowatch.telemetry.neighbour": "పొరుగు పీర్",
 	"cowatch.telemetry.parent": "పేరెంట్ పీర్",
 	"cowatch.telemetry.child": "చైల్డ్ పీర్",

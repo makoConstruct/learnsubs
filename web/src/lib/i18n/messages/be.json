@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Рэтранслятар TURN прадастаўлены; перавага аддаецца прамым злучэнням. Звесткі не ўключаюць адрасы, спасылкі на сеансы, SDP і ўліковыя даныя.",
 	"cowatch.diag.summary": "Дыягностыка злучэння",
 	"cowatch.telemetry.open": "Тэлеметрыя",
+	"cowatch.telemetry.map": "Схема сеткі",
 	"cowatch.telemetry.neighbour": "сусед",
 	"cowatch.telemetry.parent": "крыніца",
 	"cowatch.telemetry.child": "атрымальнік",

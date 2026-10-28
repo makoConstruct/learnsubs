@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Đã có người mang máy chủ chuyển tiếp TURN vào; kết nối trực tiếp được ưu tiên. Thông tin chi tiết không bao gồm địa chỉ, liên kết phiên, SDP và thông tin xác thực.",
 	"cowatch.diag.summary": "Chẩn đoán kết nối",
 	"cowatch.telemetry.open": "đo từ xa",
+	"cowatch.telemetry.map": "sơ đồ mạng",
 	"cowatch.telemetry.neighbour": "lân cận",
 	"cowatch.telemetry.parent": "cấp trên",
 	"cowatch.telemetry.child": "cấp dưới",

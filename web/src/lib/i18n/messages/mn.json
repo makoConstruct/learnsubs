@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Хэн нэгэн TURN реле хуваалцсан; шууд холболтыг илүүд үзнэ. Мэдээлэлд хаяг, сешний холбоос, SDP болон нэвтрэх мэдээлэл орохгүй.",
 	"cowatch.diag.summary": "Холболтын оношилгоо",
 	"cowatch.telemetry.open": "телеметри",
+	"cowatch.telemetry.map": "сүлжээний зураглал",
 	"cowatch.telemetry.neighbour": "хөрш",
 	"cowatch.telemetry.parent": "эх хамтрагч",
 	"cowatch.telemetry.child": "хүлээн авагч",

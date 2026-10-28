@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Kimdir TURN reley ulashgan; toʻgʻridan-toʻgʻri ulanishlar afzal koʻriladi. Tafsilotlarda manzillar, sessiya havolalari, SDP va hisob maʼlumotlari yoʻq.",
 	"cowatch.diag.summary": "Ulanish diagnostikasi",
 	"cowatch.telemetry.open": "telemetriya",
+	"cowatch.telemetry.map": "tarmoq xaritasi",
 	"cowatch.telemetry.neighbour": "qoʻshni",
 	"cowatch.telemetry.parent": "manba ishtirokchi",
 	"cowatch.telemetry.child": "qabul qiluvchi",

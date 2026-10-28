@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "یو چا TURN ریلې شریک کړی دی؛ مستقیمې اړیکې غوره دي. توضیحات پتې، د غونډې لینکونه، SDP او اسناد نه شاملوي.",
 	"cowatch.diag.summary": "د اړیکې تشخیص",
 	"cowatch.telemetry.open": "ټیلي میټري",
+	"cowatch.telemetry.map": "د شبکې نقشه",
 	"cowatch.telemetry.neighbour": "ګاونډی",
 	"cowatch.telemetry.parent": "سرچینه",
 	"cowatch.telemetry.child": "ترلاسه کوونکی",

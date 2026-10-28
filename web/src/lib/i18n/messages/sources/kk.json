@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "A TURN relay was brought; direct connections are preferred. Details omit addresses, session links, SDP and credentials.",
 	"cowatch.diag.summary": "Connection diagnostics",
 	"cowatch.telemetry.open": "telemetry",
+	"cowatch.telemetry.map": "network map",
 	"cowatch.telemetry.neighbour": "neighbour",
 	"cowatch.telemetry.parent": "parent",
 	"cowatch.telemetry.child": "child",

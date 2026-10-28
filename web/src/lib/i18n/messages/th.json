@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "มีคนนำรีเลย์ TURN มาแล้ว การเชื่อมต่อตรงเป็นที่ต้องการ รายละเอียดไม่รวมที่อยู่ ลิงก์เซสชัน SDP และข้อมูลรับรอง",
 	"cowatch.diag.summary": "ข้อมูลวินิจฉัยการเชื่อมต่อ",
 	"cowatch.telemetry.open": "เทเลเมทรี",
+	"cowatch.telemetry.map": "แผนผังเครือข่าย",
 	"cowatch.telemetry.neighbour": "ข้างเคียง",
 	"cowatch.telemetry.parent": "ต้นทาง",
 	"cowatch.telemetry.child": "ปลายทาง",

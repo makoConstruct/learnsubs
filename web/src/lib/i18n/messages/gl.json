@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Achegouse un relé TURN; as conexións directas son preferidas. Os detalles omiten enderezos, ligazóns de sesión, SDP e credenciais.",
 	"cowatch.diag.summary": "Diagnósticos de conexión",
 	"cowatch.telemetry.open": "telemetría",
+	"cowatch.telemetry.map": "mapa da rede",
 	"cowatch.telemetry.neighbour": "veciño",
 	"cowatch.telemetry.parent": "pai",
 	"cowatch.telemetry.child": "fillo",

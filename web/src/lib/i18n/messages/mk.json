@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Некој има споделено TURN реле; се претпочитаат директни врски. Деталите не вклучуваат адреси, линкови до сесијата, SDP и акредитиви.",
 	"cowatch.diag.summary": "Дијагностика на врската",
 	"cowatch.telemetry.open": "Телеметрија",
+	"cowatch.telemetry.map": "Мрежна шема",
 	"cowatch.telemetry.neighbour": "сосед",
 	"cowatch.telemetry.parent": "извор",
 	"cowatch.telemetry.child": "примач",

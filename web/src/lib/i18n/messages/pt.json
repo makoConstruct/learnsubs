@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Um retransmissor TURN foi disponibilizado; conexões diretas são preferidas. Os detalhes omitem endereços, links de sessão, SDP e credenciais.",
 	"cowatch.diag.summary": "Diagnóstico de conexão",
 	"cowatch.telemetry.open": "telemetria",
+	"cowatch.telemetry.map": "mapa da rede",
 	"cowatch.telemetry.neighbour": "vizinho",
 	"cowatch.telemetry.parent": "pai",
 	"cowatch.telemetry.child": "filho",

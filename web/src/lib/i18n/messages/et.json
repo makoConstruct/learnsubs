@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Keegi on TURN-relee jaganud; eelistatakse otseühendusi. Üksikasjadest on välja jäetud aadressid, seansilingid, SDP ja mandaadid.",
 	"cowatch.diag.summary": "Ühenduse diagnostika",
 	"cowatch.telemetry.open": "telemeetria",
+	"cowatch.telemetry.map": "võrguskeem",
 	"cowatch.telemetry.neighbour": "naaber",
 	"cowatch.telemetry.parent": "vanemsõlm",
 	"cowatch.telemetry.child": "alamsõlm",

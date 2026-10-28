@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Kukhona owabelane nge-TURN relay; ukuxhumana okuqondile kuyathandwa. Imininingwane ayifaki amakheli, izixhumanisi zeseshini, i-SDP noma iziqinisekiso.",
 	"cowatch.diag.summary": "Ukuxilongwa kokuxhumana",
 	"cowatch.telemetry.open": "izilinganiso",
+	"cowatch.telemetry.map": "imephu yenethiwekhi",
 	"cowatch.telemetry.neighbour": "umakhelwane",
 	"cowatch.telemetry.parent": "umzali",
 	"cowatch.telemetry.child": "ingane",

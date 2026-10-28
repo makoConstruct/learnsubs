@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "ມີຄົນນຳຣີເລ TURN ມາແລ້ວ; ຈະໃຊ້ການເຊື່ອມຕໍ່ໂດຍກົງກ່ອນ. ລາຍລະອຽດບໍ່ລວມທີ່ຢູ່, ລິ້ງເຊສຊັນ, SDP ແລະ ຂໍ້ມູນຢືນຢັນຕົວຕົນ.",
 	"cowatch.diag.summary": "ຂໍ້ມູນວິນິດໄສການເຊື່ອມຕໍ່",
 	"cowatch.telemetry.open": "ຂໍ້ມູນວັດແທກ",
+	"cowatch.telemetry.map": "ແຜນຜັງເຄືອຂ່າຍ",
 	"cowatch.telemetry.neighbour": "ຂ້າງຄຽງ",
 	"cowatch.telemetry.parent": "ຕົ້ນທາງ",
 	"cowatch.telemetry.child": "ປາຍທາງ",

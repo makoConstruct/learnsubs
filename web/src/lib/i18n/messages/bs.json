@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Neko je podijelio TURN relej; prednost imaju direktne veze. Podaci ne sadrže adrese, linkove sesija, SDP ni pristupne podatke.",
 	"cowatch.diag.summary": "Dijagnostika veze",
 	"cowatch.telemetry.open": "Telemetrija",
+	"cowatch.telemetry.map": "Mapa mreže",
 	"cowatch.telemetry.neighbour": "susjed",
 	"cowatch.telemetry.parent": "izvor",
 	"cowatch.telemetry.child": "primalac",

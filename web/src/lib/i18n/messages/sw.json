@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Relay ya TURN imeshirikiwa; miunganisho ya moja kwa moja inapendelewa. Maelezo hayajumuishi anwani, viungo vya kikao, SDP wala vitambulisho vya kuingia.",
 	"cowatch.diag.summary": "Uchunguzi wa muunganisho",
 	"cowatch.telemetry.open": "vipimo",
+	"cowatch.telemetry.map": "ramani ya mtandao",
 	"cowatch.telemetry.neighbour": "jirani",
 	"cowatch.telemetry.parent": "mzazi",
 	"cowatch.telemetry.child": "mtoto",

@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Kua whakaratohia he tūmau whakawhiti TURN; ka manakohia ngā tūhononga tōtika. Kāore i roto i ngā taipitopito ngā wāhitau, ngā hono wātū, te SDP me ngā taipitopito takiuru.",
 	"cowatch.diag.summary": "Tātaritanga tūhononga",
 	"cowatch.telemetry.open": "ine tūhononga",
+	"cowatch.telemetry.map": "mahere whatunga",
 	"cowatch.telemetry.neighbour": "hoa tata",
 	"cowatch.telemetry.parent": "hoa matua",
 	"cowatch.telemetry.child": "hoa tamaiti",

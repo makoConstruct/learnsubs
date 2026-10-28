@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Біреу TURN релесімен бөлісті; тікелей байланыстарға басымдық беріледі. Мәліметтерде адрестер, сессия сілтемелері, SDP және куәліктер жоқ.",
 	"cowatch.diag.summary": "Байланыс диагностикасы",
 	"cowatch.telemetry.open": "телеметрия",
+	"cowatch.telemetry.map": "желі сызбасы",
 	"cowatch.telemetry.neighbour": "көрші",
 	"cowatch.telemetry.parent": "көз қатысушы",
 	"cowatch.telemetry.child": "қабылдаушы",

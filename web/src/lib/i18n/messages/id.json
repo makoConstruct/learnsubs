@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Seseorang telah membawa relay TURN; koneksi langsung lebih diutamakan. Detail tidak menyertakan alamat, tautan sesi, SDP, dan kredensial.",
 	"cowatch.diag.summary": "Diagnostik koneksi",
 	"cowatch.telemetry.open": "telemetri",
+	"cowatch.telemetry.map": "peta jaringan",
 	"cowatch.telemetry.neighbour": "tetangga",
 	"cowatch.telemetry.parent": "induk",
 	"cowatch.telemetry.child": "anak",

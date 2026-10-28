@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "מישהו שיתף ממסר TURN; חיבורים ישירים מועדפים. הפרטים אינם כוללים כתובות, קישורי סשן, SDP ופרטי התחברות.",
 	"cowatch.diag.summary": "אבחון חיבור",
 	"cowatch.telemetry.open": "טלמטריה",
+	"cowatch.telemetry.map": "מפת הרשת",
 	"cowatch.telemetry.neighbour": "שכן",
 	"cowatch.telemetry.parent": "הורה",
 	"cowatch.telemetry.child": "ילד",

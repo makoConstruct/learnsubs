@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "Valaki megosztott egy TURN-továbbítót; a közvetlen kapcsolatok előnyt élveznek. A részletekből kimaradnak a címek, a munkamenet-linkek, az SDP és a hitelesítő adatok.",
 	"cowatch.diag.summary": "Kapcsolati diagnosztika",
 	"cowatch.telemetry.open": "Telemetria",
+	"cowatch.telemetry.map": "Hálózati térkép",
 	"cowatch.telemetry.neighbour": "szomszéd",
 	"cowatch.telemetry.parent": "forrástárs",
 	"cowatch.telemetry.child": "fogadótárs",

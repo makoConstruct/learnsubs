@@ -60,6 +60,7 @@
 	"cowatch.diag.relay": "شارك أحدهم مرحل TURN؛ الاتصالات المباشرة مفضلة. التفاصيل تحذف العناوين وروابط الجلسات وSDP وبيانات الاعتماد.",
 	"cowatch.diag.summary": "تشخيص الاتصال",
 	"cowatch.telemetry.open": "القياسات",
+	"cowatch.telemetry.map": "خريطة الشبكة",
 	"cowatch.telemetry.neighbour": "جار",
 	"cowatch.telemetry.parent": "أصل",
 	"cowatch.telemetry.child": "فرع",
