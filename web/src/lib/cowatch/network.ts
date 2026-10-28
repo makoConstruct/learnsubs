@@ -1,9 +1,10 @@
 import type { ConvexClient } from 'convex/browser';
 import type { Id } from '../../../convex/_generated/dataModel';
+import type { CardSelf } from './cards';
 import type { Film, PeerRow, Room } from './session.svelte';
 import type { Index } from './head';
 import type { Telemetry } from './telemetry';
-import type { Diagnostic, Failure, Signal } from './webrtc';
+import type { Diagnostic, Failure, Mapping, Reach, Signal } from './webrtc';
 
 // A session (session.svelte.ts) gets each film it puts on through one of two networks, as its room's mode says: the
 // tree's (tree/network.ts, "Watch together") or the mesh's (mesh-network.svelte.ts, "Watch together (P2P mesh)").
@@ -20,6 +21,8 @@ export interface FilmSwarm {
 	readonly welcome: { sizes: [number, number]; video: { type: string; name: string } } | null;
 	readonly diagnostics: Map<string, Diagnostic>;
 	ondiagnostic: (d: Diagnostic) => void;
+	/** Who this peer is to the cards it writes and takes (cards.ts); none written while null. */
+	self: CardSelf | null;
 	/** The peers it is linked to, as its links show them (telemetry.ts); `measure`: measure their paths again. */
 	telemetry(measure?: boolean): Telemetry;
 	/** Pieces of a resource. */
@@ -51,11 +54,23 @@ export interface Host {
 	/** This peer's row in the room. */
 	readonly mine: PeerRow | undefined;
 	readonly isSource: boolean;
+	/** This peer's NAT mapping and the address families it reaches the internet in, from its STUN probe. */
+	readonly mapping: Mapping;
+	readonly reach: Reach | undefined;
 	link: LinkState;
 	connectionFailure: Failure | null;
 	auth(): { peer: Id<'cowatchPeers'>; secret: string };
 	/** The film can come (or is here whole): show it connected, and load its details and stream. */
 	connected(): void;
+}
+
+/** The session as a swarm's cards see it, read live: its peer, whether the room has a peer, and its probe. */
+export function cardSelf(host: Host): CardSelf {
+	return {
+		me: host.me!,
+		member: (id) => !!host.room?.peers.some((p) => p._id === id),
+		about: () => ({ mapping: host.mapping, ...(host.reach && { ip: host.reach }) })
+	};
 }
 
 /** How one film reaches this peer and what this peer tells the room about it: made when the film is put on (or this

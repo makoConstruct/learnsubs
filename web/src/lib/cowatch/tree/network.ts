@@ -2,7 +2,7 @@ import { api } from '../../../../convex/_generated/api';
 import type { Id } from '../../../../convex/_generated/dataModel';
 import { t } from '../../i18n/index.svelte';
 import type { Film, PeerRow, Room } from '../session.svelte';
-import type { Host, Network, SignalFn, Source } from '../network';
+import { cardSelf, type Host, type Network, type SignalFn, type Source } from '../network';
 import { ConnectionError, failure, type Ice } from '../webrtc';
 import { Swarm } from './swarm';
 import { parentsFor } from './tree';
@@ -29,6 +29,7 @@ export class TreeNetwork implements Network {
 		return new TreeNetwork(host, new Swarm(film.id, signal, source, ice, source ? null : { size: film.size, type: film.type }), !!source);
 	}
 	constructor(private host: Host, readonly swarm: Swarm, source: boolean) {
+		swarm.self = cardSelf(host);
 		swarm.onpiece = () => {
 			if (this.closed || !swarm.readyState) return;
 			if (!host.isSource && swarm.complete()) host.connected();

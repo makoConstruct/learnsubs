@@ -1,7 +1,7 @@
 import { api } from '../../../convex/_generated/api';
 import { t } from '../i18n/index.svelte';
 import type { Film, PeerRow } from './session.svelte';
-import type { Host, Network, SignalFn, Source } from './network';
+import { cardSelf, type Host, type Network, type SignalFn, type Source } from './network';
 import { Swarm } from './swarm';
 import { bringerKey } from './bringers';
 import { ConnectionError, failure, type Ice } from './webrtc';
@@ -36,6 +36,7 @@ export class MeshNetwork implements Network {
 		return new MeshNetwork(host, source ? new Swarm(film.id, host.me!, signal, source, ice) : new Swarm(film.id, host.me!, signal, null, ice, { size: film.size, type: film.type }));
 	}
 	constructor(private host: Host, readonly swarm: Swarm) {
+		swarm.self = cardSelf(host);
 		swarm.onpiece = () => {
 			if (this.closed || !swarm.readyState) return;
 			if (!host.isSource && swarm.complete()) this.connected();

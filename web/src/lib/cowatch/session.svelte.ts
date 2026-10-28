@@ -237,6 +237,8 @@ export class Session {
 			get me() { return s.me; },
 			get mine() { return s.mine; },
 			get isSource() { return s.isSource; },
+			get mapping() { return s.mapping; },
+			get reach() { return s.reach; },
 			get link() { return s.link; },
 			set link(link) { s.link = link; },
 			get connectionFailure() { return s.connectionFailure; },
