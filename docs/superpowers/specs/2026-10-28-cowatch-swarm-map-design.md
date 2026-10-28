@@ -28,7 +28,7 @@ type MapNode = { id: string; name: string; hue: number; angle: number; me: boole
 type MapLane = { rate: number }; // bits per second, one direction
 type MapEdge = { a: string; b: string; rtt?: number; relayed: boolean; ab?: MapLane; ba?: MapLane };
 type MapGraph = { nodes: MapNode[]; edges: MapEdge[]; fastest: number };
-function swarmGraph(o: { me: string; peers: PeerRow[]; snap: Telemetry; rates: Map<string, Rate>;
+function swarmGraph(o: { me: string; peers: PeerRow[]; snap: Telemetry | null; rates: Map<string, Rate>; reach?: Reach;
 	progress: (p: PeerRow) => number | undefined }): MapGraph
 ```
 
@@ -43,7 +43,9 @@ function swarmGraph(o: { me: string; peers: PeerRow[]; snap: Telemetry; rates: M
     `x→y` = `up`, `y→x` = `down`.
 
   Merging the two reports of one pair: this browser's measurement wins where it is one end; otherwise the report from
-  the card with the newer `at`. `relayed` is true if either report says so. A lane whose rate is 0 is absent. An edge to
+  the card with the newer `at`. The round trip comes from the winning report, or, if it has none, from the newest report
+  that has one (this browser's path may not be measured yet, and some browsers never report `currentRoundTripTime`).
+  `relayed` is true if either report says so. A lane whose rate is 0 is absent. An edge to
   someone not in the room is left out.
 - `fastest`: the largest lane rate in the graph (0 if none).
 
@@ -51,9 +53,11 @@ function swarmGraph(o: { me: string; peers: PeerRow[]; snap: Telemetry; rates: M
 
 ```ts
 type Placed = Map<string, { x: number; y: number }>;
-function meshLayout(graph: MapGraph, size: { w: number; h: number }, previous: Placed): Placed
-function treeLayout(graph: MapGraph, parentOf: (id: string) => string | undefined, size: { w: number; h: number }): Placed
+function meshLayout(graph: MapGraph, h: number, previous: Placed): Placed
+function treeLayout(graph: MapGraph, parentOf: (id: string) => string | undefined, source: string | null, h: number): Placed
 ```
+
+The box is 1000 units wide (`MAP_W`) and `h` tall, with margins for the labels (60 at the sides, 45 above, 75 below).
 
 - **Mesh**: a small force layout (repulsion between nodes, springs along edges, a pull to the centre), a fixed number
   of iterations, deterministic: new nodes start at positions derived from their id, existing ones from `previous`, so
@@ -62,7 +66,12 @@ function treeLayout(graph: MapGraph, parentOf: (id: string) => string | undefine
 - **Tree**: rows by depth from the film's source (a node with no parent; this browser's `Session.parent(p)` gives each
   peer's parent from the room). Children are centred under their parent, in room order. A peer with no parent who isn't
   the source (reconnecting) goes in a row of its own at the bottom.
-- The map's height is 340 px, growing by 60 px per row past four (tree) or per 8 nodes past 8 (mesh), up to 640 px.
+- The map's height, in the box's units: for a tree, its rows 110 apart (`ROW`: a node's labels reach 64 below it, the next
+  ring 22 above the next) inside the margins; for a mesh, 340 plus 60 per 8 nodes past 8. Either is clamped to 340–640.
+- **Glide**: each time the layout changes, the nodes (and their edges, pills and labels with them) move from where they
+  are drawn to their new places over 600 ms, eased out on a cubic (0.875 of the way at half time). A node new to the
+  layout appears in place; one that left is dropped. The glide moves the SVG attributes directly on
+  `requestAnimationFrame`, not through Svelte. Under `prefers-reduced-motion: reduce` the drawing jumps.
 
 ## Drawing (`web/src/lib/cowatch/SwarmMap.svelte`)
 
@@ -70,26 +79,45 @@ Every second while open: take `session.telemetry(measure)` (measuring paths ever
 compute rates against the previous snapshot (`rates` in `telemetry.ts`), build the graph, lay it out, render SVG.
 
 - **Node**: the person's disc (as `Disc.svelte` draws it, larger), a ring around it filled to their share, this
-  browser's node outlined. Beneath, on a dark backing so lines don't cross the text: name; `nat · ip`; `share% · +N s`.
+  browser's node outlined. Beneath: name (sans); `nat · ip`; `share% · +N s` (mono).
   A node that isn't `known` is a hollow dashed disc with `—` for its middle line.
 - **Edge**: a faint wide band in the edge's colour; one lane per direction with data, offset to its own side of the
   centre line when there are two; lane width `1.5 + 1.1 × log2(1 + rate / 100 kb/s)`. Colour by round trip: under 50 ms
   `#5fd3b5`, 50–150 ms `#e3c867`, over 150 ms `#ff7a6b`; an edge with no RTT is grey. P2P lanes are dashed `9 3`; relayed
   lanes dotted (`2 10`, round caps).
-- **Labels**: at the edge's middle, a pill with `N ms`; beside it, on each lane's side, that lane's rate with an arrow
-  (`→ ← ↑ ↓`, by the lane's dominant direction) pointing the way it flows.
+- **Labels**: on the edge, a pill with `N ms`; beside it, on each lane's side, that lane's rate with an arrow
+  (`→ ← ↑ ↓`, by the lane's dominant direction) pointing the way it flows, pushed clear of the pill beside an edge
+  running up or down. The pill and the rate labels go together at a share `t` of the way along the edge (`spotsOf`): the
+  first of 0.5, 0.4, 0.6, 0.3, 0.7 where their boxes clear every node (its ring and labels) and what the edges before it
+  in the graph's order took. An edge where none clears is drawn without its pill and rate labels (colour, width and
+  moving lanes still show), since piled up they can't be read. In a dense mesh that is many of them.
+- **Text halos**: every text has a halo in the ground's colour (`paint-order: stroke; stroke: #0d1014; stroke-width: 4px;
+  stroke-linejoin: round`), so lanes stop short of the letters whatever the font; no backing rects. The pill keeps its
+  rounded rect. The boxes `spotsOf` places follow the drawn text: mono at 0.6 em a character, names in the sans font at
+  0.6 em a letter and a whole em for wide ones (Chinese, Japanese, Korean, emoji), each with the halo's 2 either side.
+- **Direction**: the `<svg>` is `direction="ltr"`. The page is right to left in Arabic, Hebrew, Persian and Urdu, and
+  SVG inherits it, which would flip `text-anchor` (labels growing over their edges) and move the arrows by bidi. A
+  centred name in a right-to-left script still renders correctly.
+- **Phone width**: the `<svg>` is at least 720 px wide (scaled to a phone's 375 px, its text would be about 4 px) and
+  the map's box scrolls sideways inside itself (`overflow-x: auto`); the page doesn't.
+- **Screen readers**: the `<svg>` is `aria-hidden`; the compact telemetry list is the accessible equivalent.
 - **Motion**: each lane's dash offset advances by `60 px/s × rate / fastest` on `requestAnimationFrame` (CSS animations
   restart when their duration changes, and rates change every second). Under `prefers-reduced-motion: reduce` the lanes
-  don't move. The loop runs only while the map is open and the tab visible.
+  don't move. The loop runs only while the map is open, on screen (an `IntersectionObserver` stops and restarts it) and
+  the tab visible, and only while something moves: a glide, or a lane with a rate. Otherwise it stops until the next
+  measure.
 - Colours and type follow the player's dark panel (`#0d1014` ground, the chat's mono font).
 
 ## Opening it
 
-- `Chat.svelte`: a ⤢ button beside "telemetry ▾", `aria-label={t('cowatch.telemetry.open')}`, `aria-expanded`.
+- `Chat.svelte`: a ⤢ button beside "telemetry ▾", `aria-label={t('cowatch.telemetry.open')}`, `aria-expanded`, shown
+  only where the map can appear: `CowatchView` sets Chat's `map` prop in the player's `side` snippet, and not over the
+  picture in fullscreen (its `overlay` flag); not in the chat drawn alone (no film, or the film unreachable). In
+  fullscreen with the chat beside the picture the snippet can't tell, so ⤢ shows there.
 - Its state lives in a small module store (`web/src/lib/cowatch/map-open.svelte.ts`), kept in `localStorage` like the
   chat's other choices (`cowatch-map`), since the chat is drawn inside the player and the map below it.
 - `CowatchView.svelte` renders `<SwarmMap session={s} />` after the player while it's open and a film is on; opening it
-  scrolls it into view.
+  with ⤢ scrolls it into view (`reveal`, cleared once the map has done so), and coming back with the page doesn't.
 - Fullscreen and the expanded player are unchanged: the map is part of the page, not the player.
 
 ## Testing
@@ -102,6 +130,11 @@ compute rates against the previous snapshot (`rates` in `telemetry.ts`), build t
     last row.
   - `meshLayout` is deterministic for the same input, pins this browser top centre, keeps every node inside the box,
     and moves an existing node little when one node is added.
+  - an edge's round trip falls back to the newest report that has one.
+  - `spotsOf` moves crossing edges' labels apart, keeps a lone edge's in the middle, and in a crowded mesh (12 people, 48
+    edges) gives some edges no spot while every placed box clears every other; `labelBox` and `nameWidth` measure the
+    drawn text and halo.
+  - the glide's easing and its from/to merge.
 - One throwaway browser run (as for the cards): a tree session of six, the map opened on the host, screenshots checked.
   The sandbox needs `--disable-features=WebRtcHideLocalIpsWithMdns`.
 

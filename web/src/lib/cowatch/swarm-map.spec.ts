@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Card, CardLink } from './cards';
 import type { PeerRow } from './session.svelte';
-import { MAP_W, MARGIN, laneSpeed, lanesOf, laneWidth, mapHeight, meshLayout, rateText, rttColour, swarmGraph, treeLayout, treeRows, type MapEdge, type MapGraph, type MapNode, type Placed } from './swarm-map';
+import { HALO, MAP_W, MARGIN, PILL_H, easeOut, glide, labelBox, laneSpeed, lanesOf, laneWidth, mapHeight, meshLayout, nameWidth, pillWidth, pointOn, rateText, rttColour, rttText, spotsOf, swarmGraph, treeLayout, treeRows, type MapEdge, type MapGraph, type MapNode, type Placed } from './swarm-map';
 import type { LinkTelemetry, Rate, Telemetry } from './telemetry';
 
 const peer = (id: string) => ({ _id: id, name: id.toUpperCase(), hue: id.charCodeAt(0), angle: 30 }) as unknown as PeerRow;
@@ -37,6 +37,13 @@ describe('swarmGraph', () => {
 		expect(g.edges).toEqual([{ a: 'a', b: 'b', relayed: false }]);
 		expect(g.fastest).toBe(0);
 	});
+	it('takes a round trip from the newest report that has one where the winning report has none', () => {
+		const g = graph({ snap: snap({ links: [link('b')], cards: [card('b', 1, [{ peer: 'a', rtt: 40 }])] }) });
+		expect(g.edges).toEqual([{ a: 'a', b: 'b', rtt: 40, relayed: false }]);
+		const cards = graph({ snap: snap({ cards: [card('b', 1, [{ peer: 'c', rtt: 40 }]), card('c', 3, [{ peer: 'b', rtt: 45 }]), card('a', 2, [{ peer: 'b' }])] }) });
+		expect(cards.edges.find((e) => e.b === 'c')!.rtt).toBe(45);
+		expect(cards.edges.find((e) => e.a === 'a')).toEqual({ a: 'a', b: 'b', relayed: false });
+	});
 	it('draws everyone in the room when there is no telemetry', () => {
 		const g = graph({ snap: null });
 		expect(g.edges).toEqual([]);
@@ -70,12 +77,14 @@ const inside = (placed: Placed, h: number) => {
 };
 
 describe('mapHeight', () => {
-	it('grows by 60 per 8 people past 8 in a mesh, or per row past 4 in a tree, up to 640', () => {
+	it('grows by 60 per 8 people past 8 in a mesh, up to 640', () => {
 		expect(mapHeight(mapOf(ids(8)))).toBe(340);
 		expect(mapHeight(mapOf(ids(9)))).toBe(400);
-		expect(mapHeight(mapOf(ids(8)), 4)).toBe(340);
-		expect(mapHeight(mapOf(ids(8)), 6)).toBe(460);
 		expect(mapHeight(mapOf(ids(100)))).toBe(640);
+	});
+	it('gives a tree 110 between rows inside the margins, from 340 up to 640', () => {
+		expect([1, 2, 3, 4, 5, 6, 8].map((rows) => mapHeight(mapOf(ids(8)), rows))).toEqual([340, 340, 340, 450, 560, 640, 640]);
+		expect(mapHeight(mapOf(ids(8)), 4)).toBe(MARGIN.top + 3 * 110 + MARGIN.bottom);
 	});
 });
 
@@ -148,6 +157,16 @@ describe('drawing', () => {
 		expect(rateText(2_100_000)).toBe('2.1 Mb/s');
 		expect(rateText(1_000_000)).toBe('1.0 Mb/s');
 	});
+	it('switches to Mb/s where whole kb/s would read 1000', () => {
+		expect(rateText(999_499)).toBe('999 kb/s');
+		expect(rateText(999_600)).toBe('1.0 Mb/s');
+	});
+	const de = (n: number) => new Intl.NumberFormat('de', { maximumFractionDigits: 1 }).format(n);
+	it('writes a rate’s number with the formatter it is given, as the panel does for the locale', () => {
+		expect(rateText(2_400_000, de)).toBe('2,4 Mb/s');
+		expect(rateText(3_000_000, de)).toBe('3 Mb/s');
+		expect(rateText(40_000, de)).toBe('40 kb/s');
+	});
 	const at: Placed = new Map([['a', { x: 100, y: 100 }], ['b', { x: 300, y: 100 }], ['c', { x: 100, y: 300 }]]);
 	const edge = (o: Partial<MapEdge> = {}): MapEdge => ({ a: 'a', b: 'b', relayed: false, ab: { rate: 40_000 }, ba: { rate: 2_100_000 }, ...o });
 	it('draws a lane per direction, shortened clear of the nodes and each to its sender’s right', () => {
@@ -155,9 +174,9 @@ describe('drawing', () => {
 		expect(lanes.length).toBe(2);
 		expect(ab).toMatchObject({ to: 'b', x1: 121, x2: 279, rate: 40_000, width: laneWidth(40_000) });
 		expect(ab.label.text.endsWith(' →')).toBe(true);
-		expect(ab.label).toEqual({ x: 200, y: 119, text: '40 kb/s →' });
+		expect(ab.label).toEqual({ x: 200, y: 119, text: '40 kb/s →', anchor: 'middle' });
 		expect(ba).toMatchObject({ to: 'a', x1: 279, x2: 121 });
-		expect(ba.label).toEqual({ x: 200, y: 81, text: '← 2.1 Mb/s' });
+		expect(ba.label).toEqual({ x: 200, y: 81, text: '← 2.1 Mb/s', anchor: 'middle' });
 		expect(Math.abs(ab.y1 - ba.y1)).toBe(8);
 		expect([ab.y1, ab.y2, ba.y1, ba.y2]).toEqual([104, 104, 96, 96]);
 	});
@@ -172,8 +191,93 @@ describe('drawing', () => {
 		expect(lanes.find((l) => l.from === 'a')!.label.text).toBe('40 kb/s ↓');
 		expect(lanes.find((l) => l.from === 'c')!.label.text).toBe('↑ 2.1 Mb/s');
 	});
+	it('anchors a label away from the edge on its side: start to the right, end to the left, middle above or below', () => {
+		const down = lanesOf(edge({ b: 'c' }), at, 15), ac = down.find((l) => l.from === 'a')!.label, ca = down.find((l) => l.from === 'c')!.label;
+		expect([ac.x, ac.anchor]).toEqual([81, 'end']);
+		expect([ca.x, ca.anchor]).toEqual([119, 'start']);
+		expect(lanesOf(edge(), at, 15).map((l) => l.label.anchor)).toEqual(['middle', 'middle']);
+	});
+	it('writes its labels with the formatter it is given', () => {
+		expect(lanesOf(edge(), at, 15, de).map((l) => l.label.text)).toEqual(['40 kb/s →', '← 2,1 Mb/s']);
+	});
 	it('draws nothing for an end with no place, or two ends on one spot', () => {
 		expect(lanesOf(edge({ b: 'gone' }), at, 15)).toEqual([]);
 		expect(lanesOf(edge(), new Map([['a', { x: 5, y: 5 }], ['b', { x: 5, y: 5 }]]), 15)).toEqual([]);
+	});
+	it('pushes a label beside an edge running up or down clear of its round-trip pill', () => {
+		const lanes = lanesOf(edge({ b: 'c', rtt: 20 }), at, 15), clear = pillWidth(rttText(20)) / 2 + 3;
+		expect(lanes.map((l) => [l.label.x, l.label.anchor])).toEqual([[100 - clear, 'end'], [100 + clear, 'start']]);
+	});
+	it('puts the labels a fraction of the way along the edge from a to b', () => {
+		const lanes = lanesOf(edge(), at, 15, undefined, 0.3);
+		expect(lanes.map((l) => [l.label.x, l.label.y])).toEqual([[160, 119], [160, 81]]);
+		expect(pointOn(edge(), at, 0.3)).toEqual({ x: 160, y: 100 });
+	});
+	it('draws nothing between ends too close for a lane to clear both, which would run backwards', () => {
+		const apart = (d: number): Placed => new Map([['a', { x: 100, y: 100 }], ['b', { x: 100 + d, y: 100 }]]);
+		expect(lanesOf(edge(), apart(41), 15)).toEqual([]);
+		expect(lanesOf(edge(), apart(42), 15).length).toBe(2);
+	});
+});
+
+describe('spotsOf', () => {
+	const g = (nodes: string[], edges: MapEdge[]): MapGraph => ({ nodes: nodes.map((id) => ({ id, name: id.toUpperCase(), hue: 0, angle: 0, me: false, known: true })), edges, fastest: 0 });
+	const pill = (e: MapEdge, at: Placed, t: number) => { const p = pointOn(e, at, t)!, w = pillWidth(rttText(e.rtt!)); return { x0: p.x - w / 2, x1: p.x + w / 2, y0: p.y - PILL_H / 2, y1: p.y + PILL_H / 2 }; };
+	const overlap = (p: { x0: number; x1: number; y0: number; y1: number }, q: typeof p) => p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
+	it('moves the pill and labels of an edge crossing another off their shared midpoint', () => {
+		const at: Placed = new Map([['a', { x: 200, y: 60 }], ['b', { x: 800, y: 300 }], ['c', { x: 200, y: 300 }], ['d', { x: 800, y: 60 }]]);
+		const ab: MapEdge = { a: 'a', b: 'b', rtt: 20, relayed: false, ab: { rate: 2_000_000 }, ba: { rate: 40_000 } };
+		const cd: MapEdge = { a: 'c', b: 'd', rtt: 212, relayed: true, ab: { rate: 900_000 } };
+		const spots = spotsOf(g(['a', 'b', 'c', 'd'], [ab, cd]), at, 15);
+		expect(spots.get(ab)).toBe(0.5); // the first in order keeps the middle
+		expect(spots.get(cd)).not.toBe(0.5);
+		expect(overlap(pill(ab, at, spots.get(ab)!), pill(cd, at, spots.get(cd)!))).toBe(false);
+		const boxes = [ab, cd].flatMap((e) => lanesOf(e, at, 15, undefined, spots.get(e)).map((l) => labelBox(l.label)));
+		expect(overlap(boxes[0], pill(cd, at, spots.get(cd)!)) || overlap(boxes[1], pill(cd, at, spots.get(cd)!))).toBe(false);
+	});
+	it('keeps a lone edge’s labels in the middle', () => {
+		const at: Placed = new Map([['a', { x: 200, y: 100 }], ['b', { x: 700, y: 200 }]]);
+		const e: MapEdge = { a: 'a', b: 'b', rtt: 20, relayed: false, ab: { rate: 1_000_000 } };
+		expect(spotsOf(g(['a', 'b'], [e]), at, 15).get(e)).toBe(0.5);
+	});
+	it('measures a lane’s label by its text and halo', () => {
+		const w = 9 * 10 * 0.6 + HALO;
+		expect(labelBox({ x: 100, y: 50, text: '40 kb/s →', anchor: 'start' })).toEqual({ x0: 98, x1: 98 + w, y0: 43, y1: 57 });
+		expect(labelBox({ x: 100, y: 50, text: '← 40 kb/s', anchor: 'end' })).toEqual({ x0: 102 - w, x1: 102, y0: 43, y1: 57 });
+	});
+	it('measures a name wide letters wider', () => {
+		expect(nameWidth('Ann', 12)).toBeCloseTo(3 * 7.2 + HALO, 10);
+		expect(nameWidth('李小龍', 12)).toBe(3 * 12 + HALO);
+	});
+	it('gives an edge with no clear spot none, so it is drawn without its pill and labels, and nothing placed overlaps', () => {
+		const n = 12, ring = ids(n), pairs = ring.flatMap((id, i) => [1, 2, 3, 4].map((k) => `${id}-p${(i + k) % n}`));
+		const crowd: MapGraph = { ...mapOf(ring), edges: mapOf(ring, pairs).edges.map((e) => ({ ...e, rtt: 20, ab: { rate: 2_000_000 }, ba: { rate: 40_000 } })) };
+		const at = meshLayout(crowd, mapHeight(crowd), new Map()), spots = spotsOf(crowd, at, 15);
+		expect(crowd.edges.length).toBe(48);
+		expect(spots.size).toBeGreaterThan(0);
+		expect(spots.size).toBeLessThan(crowd.edges.length);
+		const boxes = [...spots].map(([e, t]) => [pill(e, at, t), ...lanesOf(e, at, 15, undefined, t).map((l) => labelBox(l.label))]);
+		for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++)
+			for (const p of boxes[i]) for (const q of boxes[j]) expect(overlap(p, q)).toBe(false);
+	});
+	it('lifts a tree edge’s pill off its parent’s labels', () => {
+		const at: Placed = new Map([['a', { x: 500, y: 45 }], ['b', { x: 500, y: 155 }]]); // one row (110) apart
+		const e: MapEdge = { a: 'a', b: 'b', rtt: 20, relayed: false, ab: { rate: 1_000_000 } };
+		expect(spotsOf(g(['a', 'b'], [e]), at, 15).get(e)).toBeGreaterThan(0.5);
+	});
+});
+
+describe('glide', () => {
+	it('eases out on a cubic: 0.875 of the way at half time, held at its ends', () => {
+		expect([0, 0.5, 1, -1, 2].map(easeOut)).toEqual([0, 0.875, 1, 0, 1]);
+	});
+	const from: Placed = new Map([['a', { x: 0, y: 0 }], ['b', { x: 100, y: 200 }], ['gone', { x: 1, y: 1 }]]);
+	const to: Placed = new Map([['a', { x: 100, y: 100 }], ['b', { x: 0, y: 0 }], ['new', { x: 7, y: 8 }]]);
+	it('moves each node from where it was towards where it goes; a new one starts there, one that left is dropped', () => {
+		expect(glide(from, to, 0)).toEqual(new Map([['a', { x: 0, y: 0 }], ['b', { x: 100, y: 200 }], ['new', { x: 7, y: 8 }]]));
+		expect(glide(from, to, 0.5)).toEqual(new Map([['a', { x: 87.5, y: 87.5 }], ['b', { x: 12.5, y: 25 }], ['new', { x: 7, y: 8 }]]));
+		expect(glide(from, to, 1)).toEqual(to);
+		expect(glide(from, to, 3)).toEqual(to);
+		expect(glide(from, to, -1)).toEqual(glide(from, to, 0));
 	});
 });

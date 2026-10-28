@@ -3,6 +3,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { fromTail, place, refit, type Cycle } from './cycle';
 	import Disc from './Disc.svelte';
+	import { mapView } from './map-open.svelte';
 	import Telemetry from './Telemetry.svelte';
 	import type { PeerRow, Session } from './session.svelte';
 	import { peerStatus } from './peer-status';
@@ -13,8 +14,9 @@
 	// oldest, so nothing on screen moves. Scrolling up, when there's anything above to see, turns it into an ordinary
 	// log, newest at the bottom; scrolling back down to the bottom cycles again. The DOM stays in time order for screen
 	// readers either way. Above the log (and hidable), who's here, how far behind the room each is, and who may control
-	// playback. Each message is marked with where in the film its sender was.
-	let { session, overlay = false }: { session: Session; overlay?: boolean } = $props();
+	// playback. Each message is marked with where in the film its sender was. Beside the telemetry toggle, ⤢ opens the
+	// swarm map under the player (map-open.svelte.ts); `map`: there is one to open, so not without a player or over the picture.
+	let { session, overlay = false, map = false }: { session: Session; overlay?: boolean; map?: boolean } = $props();
 
 	const kept = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 	const keep = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
@@ -167,6 +169,7 @@
 		<button class="people" type="button" aria-expanded={showTelemetry} onclick={() => (showTelemetry = !showTelemetry)}>
 			{t('cowatch.telemetry.open')} <span aria-hidden="true">{showTelemetry ? '▴' : '▾'}</span>
 		</button>
+		{#if map}<button class="people" type="button" aria-label={t('cowatch.telemetry.open')} aria-expanded={mapView.open} onclick={() => (mapView.reveal = mapView.open = !mapView.open)}>⤢</button>{/if}
 	</div>
 	{#if showPeople}
 		<ul class="roster" aria-label={t('cowatch.chat.roster')}>

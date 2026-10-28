@@ -18,7 +18,8 @@ type Report = { at: number; rtt?: number; relayed: boolean; ab?: number; ba?: nu
 
 /** The graph of the room (`peers`, in room order) as this browser sees it (`snap`, and `rates` measured against the
  * previous snapshot). An edge's report comes from this browser's own link where it is an end, else from the end whose
- * card is newer; it is relayed if either report says so. Nothing to or from someone not in the room. */
+ * card is newer; its round trip from that report, or else the newest that has one (a path not measured yet, a browser
+ * that never reports it); it is relayed if either report says so. Nothing to or from someone not in the room. */
 export function swarmGraph(o: { me: string; peers: readonly PeerRow[]; snap: Telemetry | null; rates: ReadonlyMap<string, Rate>;
 	reach?: Reach; progress: (p: PeerRow) => number | undefined }): MapGraph {
 	const { me, snap } = o, room = new Set<string>(o.peers.map((p) => p._id));
@@ -37,9 +38,10 @@ export function swarmGraph(o: { me: string; peers: readonly PeerRow[]; snap: Tel
 	for (const c of cards.values()) for (const l of c.links) report(c.id, l.peer, c.at, l.rtt, l.relayed, l.up, l.down);
 	const edges: MapEdge[] = [];
 	let fastest = 0;
+	const newest = (rs: Report[]) => rs.reduce((x, y) => (y.at > x.at ? y : x));
 	for (const [key, rs] of reports) {
-		const [a, b] = key.split('\n'), best = rs.reduce((x, y) => (y.at > x.at ? y : x));
-		edges.push({ a, b, ...(best.rtt !== undefined && { rtt: best.rtt }), relayed: rs.some((r) => r.relayed),
+		const [a, b] = key.split('\n'), best = newest(rs), timed = rs.filter((r) => r.rtt !== undefined), rtt = best.rtt ?? (timed.length ? newest(timed).rtt : undefined);
+		edges.push({ a, b, ...(rtt !== undefined && { rtt }), relayed: rs.some((r) => r.relayed),
 			...(best.ab && { ab: { rate: best.ab } }), ...(best.ba && { ba: { rate: best.ba } }) }); // a lane of rate 0 is absent
 		fastest = Math.max(fastest, best.ab ?? 0, best.ba ?? 0);
 	}
@@ -58,10 +60,13 @@ export type Placed = Map<string, { x: number; y: number }>;
 export const MAP_W = 1000;
 export const MARGIN = { x: 60, top: 45, bottom: 75 }; // room for a node's labels
 
-/** The map's height: 340, plus 60 per tree row past 4 (`rows`) or per 8 people past 8 in a mesh, up to 640. */
+export const ROW = 110; // between a tree's rows: a node's labels reach 64 below it, the next ring 22 above the next
+
+/** The map's height, from 340 up to 640: for a tree of `rows`, `ROW` between each two inside the margins; for a mesh,
+ * 340 plus 60 per 8 people past 8. */
 export function mapHeight(graph: MapGraph, rows?: number): number {
-	const steps = rows !== undefined ? rows - 4 : Math.ceil((graph.nodes.length - 8) / 8);
-	return Math.min(640, 340 + 60 * Math.max(0, steps));
+	const h = rows !== undefined ? MARGIN.top + Math.max(0, rows - 1) * ROW + MARGIN.bottom : 340 + 60 * Math.max(0, Math.ceil((graph.nodes.length - 8) / 8));
+	return Math.min(640, Math.max(340, h));
 }
 
 /** The rows of the tree hanging from `source` (none if it isn't in the graph), each in room order. */
@@ -163,29 +168,107 @@ export const rttColour = (rtt?: number) => (rtt === undefined ? '#7d858e' : rtt 
 export const laneWidth = (rate: number) => 1.5 + 1.1 * Math.log2(1 + rate / 100_000);
 /** How fast a lane's dashes flow, in px/s: 60 for the graph's `fastest` lane, the others in proportion. */
 export const laneSpeed = (rate: number, fastest: number) => (fastest > 0 ? (60 * rate) / fastest : 0);
-/** A rate in bits/s in the panel's units: whole kb/s under 1 Mb/s, else Mb/s to one decimal. */
-export const rateText = (bits: number) => (bits < 1_000_000 ? `${Math.round(bits / 1000)} kb/s` : `${(bits / 1_000_000).toFixed(1)} Mb/s`);
+/** A rate in bits/s in the panel's units: whole kb/s while they round under 1000, else Mb/s to one decimal; `format` writes
+ * the number (the panel's, for the locale). */
+export function rateText(bits: number, format?: (n: number) => string): string {
+	const kb = Math.round(bits / 1000);
+	return kb < 1000 ? `${format ? format(kb) : kb} kb/s` : `${format ? format(bits / 1_000_000) : (bits / 1_000_000).toFixed(1)} Mb/s`;
+}
 
-/** One direction of an edge as drawn: `from` sends to `to`, along (x1, y1)→(x2, y2); `label` its rate and arrow. */
+/** A round trip in ms as its pill writes it; `format` writes the number. */
+export const rttText = (rtt: number, format?: (n: number) => string) => `${format ? format(rtt) : rtt} ms`;
+/** A label's halo (SwarmMap.svelte): a stroke of the ground round its letters, half of it outside them, so lanes stop short. */
+export const HALO = 4;
+/** A line of the mono font's width at `size` in the map's units, from its advance (0.6 em), its halo included. */
+export const textWidth = (text: string, size: number) => text.length * size * 0.6 + HALO;
+/** A name's width in the sans font at `size`, its halo included: 0.6 em a letter, a whole em for the wide (Chinese,
+ * Japanese, Korean, emoji), so it errs wide. */
+export const nameWidth = (text: string, size: number) =>
+	[...text].reduce((w, c) => w + (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Extended_Pictographic}\uff00-\uffef]/u.test(c) ? 1 : 0.6), 0) * size + HALO;
+/** A round-trip pill's width for its text; it is `PILL_H` tall, centred on its spot. */
+export const pillWidth = (text: string) => textWidth(text, 11) + 12;
+export const PILL_H = 17;
+export type Box = { x0: number; y0: number; x1: number; y1: number };
+const overlap = (p: Box, q: Box) => p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
+
+/** The point a share `t` of the way along an edge, from `a` to `b`; none if an end has no place. */
+export function pointOn(edge: MapEdge, at: Placed, t: number): { x: number; y: number } | undefined {
+	const a = at.get(edge.a), b = at.get(edge.b);
+	return a && b ? { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) } : undefined;
+}
+
+/** One direction of an edge as drawn: `from` sends to `to`, along (x1, y1)→(x2, y2); `label` its rate and arrow, its
+ * text anchored on the side away from the edge. */
 export type LaneShape = { from: string; to: string; x1: number; y1: number; x2: number; y2: number; width: number; rate: number;
-	label: { x: number; y: number; text: string } };
+	label: { x: number; y: number; text: string; anchor: 'start' | 'middle' | 'end' } };
 const LANE_GAP = 6; // between a lane's end and its node's disc
 const LANE_OFFSET = 4; // a lane's distance from the centre line when its edge has two
 const LABEL_OFFSET = 19; // a lane's label's distance from the edge's midpoint
+const LABEL_ANCHOR = 4; // further than this to one side of the midpoint, a label starts (or ends) there instead of centring
 
 /** An edge's lanes between its ends' centres in `at`, each stopping `radius + LANE_GAP` short of a node; with two, each
- * keeps to its sender's right (as it travels, on screen). Its label sits to that side of the edge's midpoint, the
- * arrow on the side it points. None if an end has no place or both share one. */
-export function lanesOf(edge: MapEdge, at: Placed, radius: number): LaneShape[] {
+ * keeps to its sender's right (as it travels, on screen). Its label (`format` writes its number) sits to that side of
+ * the edge's spot, a share `t` of the way along it (spotsOf), the arrow on the side it points; beside an edge running
+ * up or down, clear of the edge's round-trip pill too. None if an end has no place, or the ends are too close for a
+ * lane to clear both. */
+export function lanesOf(edge: MapEdge, at: Placed, radius: number, format?: (n: number) => string, t = 0.5): LaneShape[] {
 	const pa = at.get(edge.a), pb = at.get(edge.b);
-	if (!pa || !pb || (pa.x === pb.x && pa.y === pb.y)) return [];
-	const both = !!edge.ab && !!edge.ba, end = radius + LANE_GAP, mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
+	if (!pa || !pb || Math.hypot(pb.x - pa.x, pb.y - pa.y) < 2 * (radius + LANE_GAP)) return []; // it would run backwards
+	const both = !!edge.ab && !!edge.ba, end = radius + LANE_GAP, mid = pointOn(edge, at, t)!;
+	const clear = edge.rtt === undefined ? 0 : pillWidth(rttText(edge.rtt, format)) / 2 + 3; // a label's least x from the spot, beside the pill
 	const lane = (from: string, to: string, p: { x: number; y: number }, q: { x: number; y: number }, rate: number): LaneShape => {
 		const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d, nx = -uy, ny = ux; // n: right of travel, y down
-		const off = both ? LANE_OFFSET : 0, text = rateText(rate);
+		const off = both ? LANE_OFFSET : 0, text = rateText(rate, format), side = LABEL_OFFSET * nx; // side: the label's x from the midpoint
 		return { from, to, x1: p.x + end * ux + off * nx, y1: p.y + end * uy + off * ny, x2: q.x - end * ux + off * nx, y2: q.y - end * uy + off * ny,
-			width: laneWidth(rate), rate, label: { x: mid.x + LABEL_OFFSET * nx, y: mid.y + LABEL_OFFSET * ny,
-				text: Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? `${text} →` : `← ${text}`) : dy > 0 ? `${text} ↓` : `↑ ${text}` } };
+			width: laneWidth(rate), rate, label: { x: mid.x + (Math.abs(side) > LABEL_ANCHOR ? Math.sign(side) * Math.max(Math.abs(side), clear) : side), y: mid.y + LABEL_OFFSET * ny,
+				text: Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? `${text} →` : `← ${text}`) : dy > 0 ? `${text} ↓` : `↑ ${text}`,
+				anchor: side > LABEL_ANCHOR ? 'start' : side < -LABEL_ANCHOR ? 'end' : 'middle' } };
 	};
 	return [...(edge.ab ? [lane(edge.a, edge.b, pa, pb, edge.ab.rate)] : []), ...(edge.ba ? [lane(edge.b, edge.a, pb, pa, edge.ba.rate)] : [])];
+}
+
+/** A lane's label as drawn, its halo included: 14 tall round its y, reaching from its x the way its anchor says. */
+export function labelBox(l: LaneShape['label']): Box {
+	const w = textWidth(l.text, 10), x0 = l.anchor === 'start' ? l.x - HALO / 2 : l.anchor === 'end' ? l.x + HALO / 2 - w : l.x - w / 2;
+	return { x0, x1: x0 + w, y0: l.y - 7, y1: l.y + 7 };
+}
+
+const SPOTS = [0.5, 0.4, 0.6, 0.3, 0.7]; // where along an edge its pill and labels may go, in the order tried
+const NODE_HALF = 52, NODE_BELOW = 64; // a node's labels beneath it (SwarmMap.svelte): the share and buffer line's half-width, down to here
+
+/** A node's middle line beneath it: its NAT class and IP families, `—` for each unknown, or alone if the node isn't known. */
+export const natLine = (n: MapNode) => (n.known ? `${n.nat ?? '—'} · ${n.ip ?? '—'}` : '—');
+
+/** Where along each edge (a share of the way from `a` to `b`) its round-trip pill and its lanes' labels go together:
+ * the first of `SPOTS` where they clear every node (its ring and labels) and what the edges before it in the graph's
+ * order took. An edge with none is left out: it is drawn without them, since piled up they can't be read. */
+export function spotsOf(graph: MapGraph, at: Placed, radius: number, format?: (n: number) => string): Map<MapEdge, number> {
+	const taken: Box[] = graph.nodes.flatMap((n) => {
+		const p = at.get(n.id), half = Math.max(NODE_HALF, nameWidth(n.name, 12) / 2, textWidth(natLine(n), 11) / 2);
+		return p ? [{ x0: p.x - half, x1: p.x + half, y0: p.y - radius - 7, y1: p.y + NODE_BELOW }] : [];
+	});
+	const spots = new Map<MapEdge, number>();
+	for (const e of graph.edges) {
+		const boxes = (t: number): Box[] => {
+			const p = pointOn(e, at, t);
+			if (!p) return [];
+			const w = e.rtt === undefined ? 0 : pillWidth(rttText(e.rtt, format));
+			return [...(w ? [{ x0: p.x - w / 2, x1: p.x + w / 2, y0: p.y - PILL_H / 2, y1: p.y + PILL_H / 2 }] : []), ...lanesOf(e, at, radius, format, t).map((l) => labelBox(l.label))];
+		};
+		const t = SPOTS.find((t) => boxes(t).every((b) => !taken.some((o) => overlap(b, o))));
+		if (t === undefined) continue;
+		spots.set(e, t);
+		taken.push(...boxes(t));
+	}
+	return spots;
+}
+
+/** A glide's progress `k` (0 to 1, held there outside it) eased out on a cubic: 0.875 of the way at half time. */
+export const easeOut = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
+
+/** Where each node in `to` is drawn a share `k` of the way through its glide from `from` (eased); one new to `to` is
+ * already there, and one not in `to` is gone. */
+export function glide(from: Placed, to: Placed, k: number): Placed {
+	const e = easeOut(k);
+	return new Map([...to].map(([id, p]) => { const f = from.get(id) ?? p; return [id, { x: f.x + (p.x - f.x) * e, y: f.y + (p.y - f.y) * e }]; }));
 }

@@ -12,7 +12,9 @@
 	import Identity from './Identity.svelte';
 	import Overlay from './Overlay.svelte';
 	import SessionBar from './SessionBar.svelte';
+	import { mapView } from './map-open.svelte';
 	import { cowatch, Session } from './session.svelte';
+	import SwarmMap from './SwarmMap.svelte';
 	import ReportButton from '../report/ReportButton.svelte';
 	import { provide, watchErrors } from '../report/context.svelte';
 	import { record } from '../report/log';
@@ -147,10 +149,11 @@
 			{@const meta = s.local?.meta ?? s.meta!}
 			<Player file={s.local?.file ?? null} src={s.local ? undefined : s.src!} learnsub={meta.kind === 'plain' ? null : meta.learnsub} lang={meta.kind === 'plain' ? '' : meta.lang}
 				subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={s.film.fp ?? s.film.id} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
-				{#snippet side(over: boolean)}<Chat session={s} overlay={over} />{/snippet}
+				{#snippet side(over: boolean)}<Chat session={s} overlay={over} map={!over} />{/snippet}
 				{#snippet overlay()}<Overlay session={s} />{/snippet}
 			</Player>
 		{/key}
+		{#if mapView.open}<SwarmMap session={s} />{/if}
 	{:else}
 		<div class="lone-chat"><Chat session={s} /></div>
 	{/if}
