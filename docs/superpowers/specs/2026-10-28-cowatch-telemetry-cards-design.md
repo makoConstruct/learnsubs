@@ -32,15 +32,16 @@ type Card = { id: string; at: number; nat?: Nat; mapping?: Mapping; ip?: Reach; 
   across the author's reloads.
 - `nat`: the mesh's class for this peer (`Swarm.natNow`); absent in the tree, which doesn't classify. `mapping` and `ip`:
   the session's STUN probe (`Session.mapping`, `Session.reach`), given to the swarm by its network. `buffer`: seconds held
-  without a gap from where it plays, as its own telemetry row shows it.
+  without a gap from where it plays, as its own telemetry row shows it, to 0.1 s.
 - `links`: one per peer it is linked to (neighbour, parent or child), as its `telemetry()` shows them. `relayed`: either
   end of the link's selected pair is a relay candidate. `rtt`: ms, when measured. `down`, `up`: bits per second
   received from and sent to that peer, averaged over the 5 s since its previous card (`rates` in `telemetry.ts`), rounded
   to 2 significant figures. `lanes`: the link's lane count.
 - No addresses, ports, candidate lines or film data.
 
-Limits (`cards.ts` constants): 32 links per card, 16 cards per message. A card or message over them, or malformed, is
-dropped whole; the message parsers check it field by field like the swarm's other messages.
+Limits (`cards.ts` constants): 32 links per card, 16 cards per message. A card over them or malformed is left out of
+its message; a message over them, or whose `cards` isn't a list, gives no cards. Neither fails the link, so a newer
+peer's card format can't break film links. The message parsers check it field by field like the swarm's other messages.
 
 ## The store
 
@@ -48,15 +49,16 @@ A `Cards` class in `cards.ts`, one per swarm:
 
 - `own(card)`: this peer's card, replacing the previous one.
 - `merge(cards, from)`: takes each card that is newer than the one held, for a peer the room has (a `member(id)` check
-  the network supplies from `host.room`), and not claiming to be this peer. Records which link it came from.
-- `changed(to)`: the cards held that became newer since they were last sent on link `to`, other than those that came
-  from `to`; marks them sent.
-- `all()`: every card held, for a link that just opened.
+  the network supplies from `host.room`), and not claiming to be this peer. Records which link it came from, and counts
+  each version received from a link as sent to it, taken or not.
+- `changed(to)`: the cards held that became newer since they were last sent on (or received from) link `to`, other than
+  those that came from `to` and `to`'s own; marks them sent.
+- `all()`: every card held but the link peer's own, for a link that just opened.
 - `expire(now)`: forgets cards not refreshed for 30 s (counted from when this peer received them, not the author's `at`).
 - `list()`: the cards held, other than this peer's, for telemetry.
 
-Each version of a card crosses each link at most once in each direction, so loops in the mesh die out and no hop limit
-is needed.
+Each version of a card crosses each link at most once each way and is never sent on a link it has come over, and no
+peer is sent its own card, so loops in the mesh die out and no hop limit is needed.
 
 ## Spreading
 

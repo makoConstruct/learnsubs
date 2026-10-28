@@ -114,7 +114,7 @@ export function pexes(d: { peers: PeerInfo[]; failed: [string, string, number][]
 	return out;
 }
 
-/** A peer's message, checked field by field; anything else is a failure. */
+/** A peer's message, checked field by field; anything else is a failure, but for a bad card, which is left out (cards.ts). */
 export function message(value: unknown): Msg {
 	if (record(value) && 't' in value) {
 		const v = value;
@@ -155,8 +155,7 @@ export function message(value: unknown): Msg {
 				if (peers.every((p) => p) && failed.every((f) => f)) return { t: 'pex', peers: peers as PeerInfo[], failed: failed as [string, string, number][] };
 			}
 		} else if (v.t === 'cards') {
-			const cards = parseCards(v.cards);
-			if (cards) return { t: 'cards', cards };
+			return { t: 'cards', cards: parseCards(v.cards) };
 		} else if (v.t === 'relay') {
 			if (id(v.to) && id(v.from) && Number.isInteger(v.ttl) && Number(v.ttl) >= 0 && Number(v.ttl) <= MAX_TTL) try {
 				return { t: 'relay', to: v.to, from: v.from, ttl: Number(v.ttl), s: signalObject(v.s) };

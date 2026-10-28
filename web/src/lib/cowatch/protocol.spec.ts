@@ -129,11 +129,12 @@ describe('message', () => {
 		bad({ t: 'pex', peers: [], failed: Array.from({ length: 4097 }, () => ['a', 'b', 1]) });
 	});
 
-	it('carries a hello’s cards flag only when true, and takes only valid cards', () => {
+	it('carries a hello’s cards flag only when true, and takes only valid cards, never failing on a bad one', () => {
 		expect('cards' in message(hello)).toBe(false);
 		expect('cards' in message({ ...hello, cards: false })).toBe(false);
-		bad({ t: 'cards', cards: 'x' });
-		bad({ t: 'cards', cards: [{ ...card, at: -1 }] });
+		expect(message({ t: 'cards', cards: 'x' })).toEqual({ t: 'cards', cards: [] });
+		expect(message({ t: 'cards', cards: Array.from({ length: 17 }, () => card) })).toEqual({ t: 'cards', cards: [] });
+		expect(message({ t: 'cards', cards: [{ ...card, at: -1 }, card, { ...card, nat: 'new' }] })).toEqual({ t: 'cards', cards: [card] });
 	});
 
 	it('bounds relay', () => {

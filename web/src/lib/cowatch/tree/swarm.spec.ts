@@ -298,12 +298,13 @@ describe('telemetry cards', () => {
 		return { sw, inside };
 	}
 
-	it('asks and answers with cards on attach and welcome, and takes a cards message only as cards', () => {
+	it('asks and answers with cards on attach and welcome, and takes a cards message only as cards, leaving out a bad card', () => {
 		expect(message({ t: 'attach', cards: true })).toEqual({ t: 'attach', cards: true });
 		expect(message({ t: 'attach', cards: 'yes' })).toEqual({ t: 'attach' });
 		expect(message({ ...welcome, cards: true })).toEqual({ ...welcome, cards: true });
 		expect(message({ t: 'cards', cards: [card('a', 1)] })).toEqual({ t: 'cards', cards: [card('a', 1)] });
-		expect(() => message({ t: 'cards', cards: 'x' })).toThrow(/invalid/);
+		expect(message({ t: 'cards', cards: 'x' })).toEqual({ t: 'cards', cards: [] });
+		expect(message({ t: 'cards', cards: [{ ...card('b', 1), at: -1 }, card('a', 1)] })).toEqual({ t: 'cards', cards: [card('a', 1)] });
 	});
 	it('keeps the welcome it was sent without cards, so the next parent’s, without, is the same film', async () => {
 		const { sw } = await viewer({ ...welcome, cards: true }, welcome);

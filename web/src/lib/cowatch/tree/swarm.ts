@@ -55,7 +55,8 @@ type Msg = { t: 'attach'; cards?: true } | { t: 'full' } | (Welcome & { cards?: 
 	{ t: 'drop'; r: number; i: number; b: number } | { t: 'lane'; lane: string; s: SignalBody } | { t: 'cards'; cards: Card[] };
 type Bytes = Uint8Array<ArrayBuffer>;
 
-/** A peer's message, checked: a welcome's sizes are capped (MAX_META, MAX_FILM) and its type is a media type. */
+/** A peer's message, checked: a welcome's sizes are capped (MAX_META, MAX_FILM) and its type is a media type; a bad card
+ * is left out, not a failure (../cards.ts). */
 export function message(value: unknown): Msg {
 	if (value && typeof value === 'object' && 't' in value) {
 		const takes = 'cards' in value && value.cards === true && { cards: true as const };
@@ -75,10 +76,7 @@ export function message(value: unknown): Msg {
 			'type' in value.video && typeof value.video.type === 'string' && MEDIA_TYPE.test(value.video.type) &&
 			'name' in value.video && typeof value.video.name === 'string' && value.video.name.length <= 300)
 			return { t: 'welcome', sizes: [value.sizes[0], value.sizes[1]], video: { type: value.video.type, name: value.video.name }, ...takes };
-		if (value.t === 'cards' && 'cards' in value) {
-			const cards = parseCards(value.cards);
-			if (cards) return { t: 'cards', cards };
-		}
+		if (value.t === 'cards') return { t: 'cards', cards: parseCards('cards' in value ? value.cards : undefined) };
 	}
 	throw failure('welcome', t('cowatch.failure.invalidApp'));
 }
