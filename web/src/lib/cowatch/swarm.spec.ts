@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Unavailable, type Neighbour, type NeighbourHost } from './neighbour';
 import { bitmap, BLOCK, message, PIECE, VIDEO, type Hello } from './protocol';
+import type { Card, CardLink } from './cards';
 import type { Pending } from './scheduler';
 import { rank, Swarm } from './swarm';
 import { Link } from './transport';
@@ -27,9 +28,10 @@ function fakeLink(remote: string, id = `${remote}-first`) {
 const SIZE = 8 * PIECE, SECONDS = 80; // 0.1 MiB a second: the 20 s start buffer is two pieces
 /** A VBR film's index: its first 40 s in 1 MiB, the other 40 s in 7 (to the film's end). */
 const VBR = [[0, 0], [40, PIECE]] as const;
-const hello = (id: string, o: { source?: boolean; have?: number[]; capacity?: number; lanes?: number } = {}): Hello => ({
+const hello = (id: string, o: { source?: boolean; have?: number[]; capacity?: number; lanes?: number; cards?: boolean } = {}): Hello => ({
 	t: 'hello', id, film: 'film-1', sizes: [10, SIZE], video: { type: 'video/mp4', name: 'a.mp4' }, nat: 'cone', capacity: o.capacity ?? 0,
-	spare: false, source: !!o.source, lanes: o.lanes ?? 8, have: [bitmap(1, () => !!o.source), bitmap(8, (i) => !!o.source || !!o.have?.includes(i))]
+	spare: false, source: !!o.source, lanes: o.lanes ?? 8, have: [bitmap(1, () => !!o.source), bitmap(8, (i) => !!o.source || !!o.have?.includes(i))],
+	...(o.cards && { cards: true as const })
 });
 type Inside = { adopt(link: Link, hello: Hello, dialled: boolean, bootstrap?: boolean): Neighbour; pending: Map<string, Pending>; host: NeighbourHost };
 
@@ -793,6 +795,38 @@ describe('Swarm: telemetry buffers', () => {
 		const t = sw.telemetry();
 		expect(t.links[0]).toMatchObject({ peer: 'b', ip: 'v4+v6', buffer: 15 });
 		expect(t.buffer).toBe(0); // this peer has nothing at 25
+		sw.close();
+	});
+});
+
+describe('Swarm: telemetry cards', () => {
+	const card = (id: string, at: number, links: Partial<CardLink>[]): Card =>
+		({ id, at, links: links.map((l) => ({ peer: 'x', relayed: false, down: 0, up: 0, lanes: 1, ...l })) });
+	/** The ids of the cards in the cards messages sent, each checked as a receiver would. */
+	const cardsSent = (sent: { t: string }[]) => sent.filter((m) => m.t === 'cards').flatMap((m) => {
+		const got = message(JSON.parse(JSON.stringify(m)));
+		return got.t === 'cards' ? got.cards.map((c) => c.id) : [];
+	});
+	async function gossip() {
+		const { sw, add } = await viewer();
+		sw.self = { me: 'me', member: () => true, about: () => ({ mapping: 'stable', ip: 'v4' }) };
+		const b = add('b', { cards: true }), d = add('d', { cards: true }), e = add('e');
+		b.link.onjson({ t: 'cards', cards: [card('c', Date.now(), [{ peer: 'b' }])] });
+		vi.advanceTimersByTime(5000);
+		return { sw, add, b, d, e };
+	}
+	it('passes a far peer’s card on, not back where it came from, and only to neighbours that take cards', async () => {
+		const { sw, b, d, e } = await gossip();
+		expect(sw.telemetry().cards.map((c) => c.id)).toEqual(['c']);
+		expect(cardsSent(d.sent).sort()).toEqual(['c', 'me']);
+		expect(cardsSent(b.sent)).toEqual(['me']);
+		expect(e.sent.filter((m) => m.t === 'cards')).toEqual([]);
+		sw.close();
+	});
+	it('sends a new neighbour that takes cards every card at once', async () => {
+		const { sw, add } = await gossip();
+		const f = add('f', { cards: true });
+		expect(cardsSent(f.sent).sort()).toEqual(['c', 'me']);
 		sw.close();
 	});
 });

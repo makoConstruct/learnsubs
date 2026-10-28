@@ -1,5 +1,6 @@
 import { filmType, MAX_FILM, MAX_META, MEDIA_TYPE } from '../../../convex/cowatchRules';
 import { t } from '../i18n/index.svelte';
+import { parseCards, type Card } from './cards';
 import type { Nat, PeerInfo } from './overlay';
 import type { Priority } from './picker';
 import { failure, signalBody, signalObject, type Signal, type SignalBody } from './webrtc';
@@ -27,7 +28,9 @@ export type Hello = {
 	t: 'hello'; id: string; film: string; sizes: [number, number]; video: { type: string; name: string };
 	nat: Nat; capacity: number; min?: true; spare: boolean; source: boolean; lanes: number; have: [string, string];
 	/** It paces what it sends by `got` reports, and sends them (pace.ts): absent on a peer that doesn't. */
-	got?: true
+	got?: true;
+	/** It takes telemetry cards (cards.ts): absent on a peer that doesn't. */
+	cards?: true
 };
 /** A film's sizes and video, as a hello carries them and the piece cache keeps them. */
 export type Details = Pick<Hello, 'sizes' | 'video'>;
@@ -46,7 +49,9 @@ export type Msg =
 	/** Every REPORT_MS while frames come from it, on a long path: the bytes of frames received from it so far over all
 	 * lanes (`n`), at `at` ms on the receiver's clock (pace.ts). Only to a neighbour whose hello said `got`: a peer without
 	 * it takes an unknown message for a broken one. */
-	| { t: 'got'; n: number; at: number };
+	| { t: 'got'; n: number; at: number }
+	/** Peers' telemetry cards, passed on neighbour to neighbour (cards.ts). Only to a neighbour whose hello said `cards`. */
+	| { t: 'cards'; cards: Card[] };
 
 const invalid = () => failure('welcome', t('cowatch.failure.invalidApp'));
 const id = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_ID;
@@ -136,7 +141,7 @@ export function message(value: unknown): Msg {
 				v.capacity >= 0 && Number.isFinite(v.capacity) && flag(v.spare) && flag(v.source) && lanes(v.lanes) && Array.isArray(have) && have.length === 2 &&
 				typeof have[0] === 'string' && typeof have[1] === 'string' && have[0].length <= MAX_HAVE && have[1].length <= MAX_HAVE)
 				return { t: 'hello', id: v.id, film: v.film, ...d, nat: v.nat as Nat, capacity: v.capacity, ...min, spare: v.spare, source: v.source, lanes: v.lanes, have: [have[0], have[1]],
-					...(v.got === true && { got: true as const }) };
+					...(v.got === true && { got: true as const }), ...(v.cards === true && { cards: true as const }) };
 		} else if (v.t === 'have' || v.t === 'fetching') {
 			const p = pieces(v.pieces);
 			if (p) return { t: v.t, pieces: p };
@@ -149,6 +154,9 @@ export function message(value: unknown): Msg {
 				const failed = v.failed.map((f: unknown) => Array.isArray(f) && f.length === 3 && id(f[0]) && id(f[1]) && count(f[2]) ? [f[0], f[1], f[2]] as [string, string, number] : undefined);
 				if (peers.every((p) => p) && failed.every((f) => f)) return { t: 'pex', peers: peers as PeerInfo[], failed: failed as [string, string, number][] };
 			}
+		} else if (v.t === 'cards') {
+			const cards = parseCards(v.cards);
+			if (cards) return { t: 'cards', cards };
 		} else if (v.t === 'relay') {
 			if (id(v.to) && id(v.from) && Number.isInteger(v.ttl) && Number(v.ttl) >= 0 && Number(v.ttl) <= MAX_TTL) try {
 				return { t: 'relay', to: v.to, from: v.from, ttl: Number(v.ttl), s: signalObject(v.s) };

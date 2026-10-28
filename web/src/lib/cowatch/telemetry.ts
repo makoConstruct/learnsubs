@@ -1,3 +1,4 @@
+import type { Card } from './cards';
 import type { Nat } from './overlay';
 import type { Diagnostic, Reach } from './webrtc';
 
@@ -8,8 +9,8 @@ export type Peering = 'neighbour' | 'parent' | 'child';
  * a gap from where it plays, where this peer knows its pieces (a mesh neighbour). */
 export type LinkTelemetry = Readonly<{ peer: string; kind: Peering; lanes: number; bytesIn: number; bytesOut: number; path?: Diagnostic['pair']; ip?: Reach; buffer?: number }>;
 /** `nats`: each peer's NAT class, where this peer has been told it (the mesh's hellos and gossip); `nat` and `buffer`,
- * its own. */
-export type Telemetry = Readonly<{ at: number; links: readonly LinkTelemetry[]; nats: Readonly<Record<string, Nat>>; nat?: Nat; buffer?: number }>;
+ * its own; `cards`: the other peers' cards it holds (cards.ts). */
+export type Telemetry = Readonly<{ at: number; links: readonly LinkTelemetry[]; nats: Readonly<Record<string, Nat>>; nat?: Nat; buffer?: number; cards: readonly Card[] }>;
 type Counted = { bytesIn: number; bytesOut: number; path?: Diagnostic['pair']; ip?: Reach };
 
 /** A peer's links (its lanes; the first carries the path and what its candidates showed) as one entry. */

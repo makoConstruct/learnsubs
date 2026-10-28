@@ -3,7 +3,7 @@ import { buffered, linkTelemetry, rates, type Telemetry } from './telemetry';
 
 const link = (bytesIn: number, bytesOut: number, pair?: { local: string; remote: string; protocol: string; rttMs?: number }, ip?: string) =>
 	({ bytesIn, bytesOut, path: pair, ip }) as never;
-const at = (ms: number, links: Telemetry['links']): Telemetry => ({ at: ms, links, nats: {} });
+const at = (ms: number, links: Telemetry['links']): Telemetry => ({ at: ms, links, nats: {}, cards: [] });
 
 describe('linkTelemetry', () => {
 	it('takes the peer’s IP reach from the first lane, and a buffer when given', () => {

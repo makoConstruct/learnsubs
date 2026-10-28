@@ -134,8 +134,8 @@ export class Neighbour {
 	/** Open lanes; the first is `link`. */
 	lanes: Lane[] = [];
 	/** What it last said of its NAT and upload (what it can forward, `min` if only a lower bound: hello, then its rate
-	 * messages), and whether it has the file. */
-	info: Pick<Hello, 'nat' | 'capacity' | 'min' | 'spare' | 'source'>;
+	 * messages), whether it has the file, and whether it takes cards. */
+	info: Pick<Hello, 'nat' | 'capacity' | 'min' | 'spare' | 'source' | 'cards'>;
 	private sizes: [number, number];
 	private bits: Uint8Array[]; // per resource: the pieces it has, bit i of byte i >> 3
 	private fetchingNow = new Map<string, number>(); // the pieces it is fetching, and since when
@@ -184,7 +184,8 @@ export class Neighbour {
 		this.own = own;
 		this.told = told;
 		this.remote = hello.lanes;
-		this.info = { nat: hello.nat, capacity: hello.capacity, ...(hello.min && { min: true as const }), spare: hello.spare, source: hello.source };
+		this.info = { nat: hello.nat, capacity: hello.capacity, ...(hello.min && { min: true as const }), spare: hello.spare, source: hello.source,
+			...(hello.cards && { cards: true as const }) };
 		this.sizes = hello.sizes;
 		this.bits = hello.have.map((b, r) => unbitmap(b, this.count(r)));
 		this.lanes.push(this.attach(link));

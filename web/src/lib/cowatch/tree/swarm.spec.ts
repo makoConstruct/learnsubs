@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Card } from '../cards';
 import { matches, message, META, PIECE, Swarm, VIDEO, type Welcome } from './swarm';
 import { MAX_FILM, MAX_META } from '../../../../convex/cowatchRules';
 
@@ -177,14 +178,15 @@ describe('what this peer holds of the film', () => {
 	});
 });
 
+type Fake = { remote: string; relay: boolean; closed: boolean; sent: unknown[]; bytesIn: number; bytesOut: number; relayed(): boolean; send(m: unknown): void;
+	close(): void; setStage(): void; measure(): Promise<void>; onjson: (m: unknown) => void; onbinary: (b: ArrayBuffer) => void; onclose: () => void };
+const fake = (remote: string, relay = false, relayed = false): Fake => {
+	const l: Fake = { remote, relay, closed: false, sent: [], bytesIn: 0, bytesOut: 0, relayed: () => relayed, send: (m) => { l.sent.push(m); }, close: () => { l.closed = true; },
+		setStage: () => {}, measure: async () => {}, onjson: () => {}, onbinary: () => {}, onclose: () => {} };
+	return l;
+};
+
 describe('which links ask for relays', () => {
-	type Fake = { remote: string; relay: boolean; closed: boolean; sent: unknown[]; relayed(): boolean; send(m: unknown): void; close(): void;
-		setStage(): void; onjson: (m: unknown) => void; onbinary: (b: ArrayBuffer) => void; onclose: () => void };
-	const fake = (remote: string, relay = false, relayed = false): Fake => {
-		const l: Fake = { remote, relay, closed: false, sent: [], relayed: () => relayed, send: (m) => { l.sent.push(m); }, close: () => { l.closed = true; },
-			setStage: () => {}, onjson: () => {}, onbinary: () => {}, onclose: () => {} };
-		return l;
-	};
 	type Inside = { adopt(link: Fake): void; kidLane(kid: Fake, id: string, s: unknown): Promise<void>; fromKid(kid: Fake, link: Fake, m: unknown): void; kids: Set<Fake>; parent: Fake | null };
 	/** A viewer whose ice records whether each connection asked for relays, and gives none: each fails at setup. */
 	async function asking() {
@@ -260,6 +262,110 @@ describe('which links ask for relays', () => {
 		expect(kid.closed).toBe(false);
 		expect(inside.kids.has(kid)).toBe(true);
 		inside.parent = null;
+		sw.close();
+	});
+});
+
+describe('telemetry cards', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+	const welcome = { t: 'welcome', sizes: [10, 8 * PIECE], video: { type: 'video/mp4', name: 'a.mp4' } } as const;
+	const card = (id: string, at: number): Card => ({ id, at, links: [] });
+	/** The ids of the cards in the cards messages sent, each checked as a receiver would. */
+	const cardsSent = (sent: unknown[]) => sent.filter((m) => (m as { t: string }).t === 'cards').flatMap((m) => {
+		const got = message(JSON.parse(JSON.stringify(m)));
+		return got.t === 'cards' ? got.cards.map((c) => c.id) : [];
+	});
+	type Inside = { connect(remote: string, id: string, role: string, relay: boolean, publish?: unknown): Promise<unknown>; fromKid(kid: Fake, link: Fake, m: unknown): void };
+	/** A viewer whose dials reach parents that answer an attach with these replies, one each, in turn (an array: a reply
+	 * and the messages its parent sends at once after it); its further lanes to them fail. Waits stop listening once
+	 * answered, as transport.ts's do. */
+	async function viewer(...replies: unknown[]) {
+		const sw = new Swarm('film-1', async () => {}, null), inside = sw as unknown as Inside;
+		await sw.ready;
+		inside.connect = async (_remote, _id, _role, _relay, publish) => {
+			const reply = publish ? undefined : replies.shift();
+			if (!reply) throw new Error('no lane, no more parents');
+			const l = Object.assign(fake(`p${replies.length}`), { id: 'L', stage: 'setup', pc: { createDataChannel: () => ({}) }, channel: () => {}, describe: async () => {},
+				ready: async () => {}, fail: () => {}, wait: (_ms: number, _s: string, _m: string, on: (res: (v: unknown) => void) => () => void) => new Promise((res) => {
+					let off = () => {}, done = false;
+					off = on((v) => { done = true; off(); res(v); });
+					if (done) off();
+				}) });
+			l.send = (m) => { l.sent.push(m); if ((m as { t: string }).t === 'attach') for (const r of Array.isArray(reply) ? reply : [reply]) l.onjson(r); };
+			return l;
+		};
+		return { sw, inside };
+	}
+
+	it('asks and answers with cards on attach and welcome, and takes a cards message only as cards', () => {
+		expect(message({ t: 'attach', cards: true })).toEqual({ t: 'attach', cards: true });
+		expect(message({ t: 'attach', cards: 'yes' })).toEqual({ t: 'attach' });
+		expect(message({ ...welcome, cards: true })).toEqual({ ...welcome, cards: true });
+		expect(message({ t: 'cards', cards: [card('a', 1)] })).toEqual({ t: 'cards', cards: [card('a', 1)] });
+		expect(() => message({ t: 'cards', cards: 'x' })).toThrow(/invalid/);
+	});
+	it('keeps the welcome it was sent without cards, so the next parent’s, without, is the same film', async () => {
+		const { sw } = await viewer({ ...welcome, cards: true }, welcome);
+		const first = (await sw.attach(['x'])) as unknown as Fake;
+		expect(first.sent[0]).toEqual({ t: 'attach', cards: true });
+		expect(JSON.stringify(sw.welcome)).toBe(JSON.stringify(welcome));
+		first.closed = true;
+		first.onclose();
+		expect(await sw.attach(['y'])).not.toBe(null);
+		expect(sw.lastFailure).toBe(null);
+		sw.close();
+	});
+	it('passes cards down and up the tree, never back, and only to links that take them', async () => {
+		const { sw, inside } = await viewer({ ...welcome, cards: true });
+		sw.self = { me: 'b', member: () => true, about: () => ({ mapping: 'stable' }) };
+		const a = (await sw.attach(['a'])) as unknown as Fake;
+		const k = fake('k'), old = fake('old');
+		inside.fromKid(k, k, { t: 'attach', cards: true });
+		inside.fromKid(old, old, { t: 'attach' });
+		expect(k.sent).toEqual([{ ...welcome, cards: true }]);
+		expect(old.sent).toEqual([welcome]);
+		a.onjson({ t: 'cards', cards: [card('a', Date.now())] });
+		inside.fromKid(k, k, { t: 'cards', cards: [card('k', Date.now())] });
+		vi.advanceTimersByTime(5000);
+		expect(cardsSent(k.sent).sort()).toEqual(['a', 'b']);
+		expect(cardsSent(a.sent).sort()).toEqual(['b', 'k']);
+		expect(old.sent.filter((m) => (m as { t: string }).t === 'cards')).toEqual([]);
+		expect(sw.telemetry().cards.map((c) => c.id).sort()).toEqual(['a', 'k']);
+		sw.close();
+	});
+	it('can’t take cards its parent sends at once after the welcome: they come at the parent’s next card', async () => {
+		const { sw } = await viewer([{ ...welcome, cards: true }, { t: 'cards', cards: [card('a', Date.now())] }]);
+		sw.self = { me: 'b', member: () => true, about: () => ({ mapping: 'stable' }) };
+		const a = (await sw.attach(['a'])) as unknown as Fake;
+		expect(sw.telemetry().cards).toEqual([]);
+		a.onjson({ t: 'cards', cards: [card('a', Date.now())] });
+		expect(sw.telemetry().cards.map((c) => c.id)).toEqual(['a']);
+		sw.close();
+	});
+	it('sends a new child that takes cards every card at its next card, then only what changed', async () => {
+		const { sw, inside } = await viewer({ ...welcome, cards: true });
+		sw.self = { me: 'b', member: () => true, about: () => ({ mapping: 'stable' }) };
+		const a = (await sw.attach(['a'])) as unknown as Fake;
+		a.onjson({ t: 'cards', cards: [card('a', Date.now())] });
+		vi.advanceTimersByTime(5000);
+		const k = fake('k');
+		inside.fromKid(k, k, { t: 'attach', cards: true });
+		expect(k.sent).toEqual([{ ...welcome, cards: true }]);
+		vi.advanceTimersByTime(5000);
+		expect(cardsSent(k.sent).sort()).toEqual(['a', 'b']);
+		k.sent.length = 0;
+		vi.advanceTimersByTime(5000);
+		expect(cardsSent(k.sent)).toEqual(['b']);
+		sw.close();
+	});
+	it('takes no cards and writes none while it doesn’t know who it is to the room', async () => {
+		const { sw } = await viewer({ ...welcome, cards: true });
+		const a = (await sw.attach(['a'])) as unknown as Fake;
+		a.onjson({ t: 'cards', cards: [card('a', Date.now())] });
+		vi.advanceTimersByTime(5000);
+		expect(sw.telemetry().cards).toEqual([]);
+		expect(cardsSent(a.sent)).toEqual([]);
 		sw.close();
 	});
 });

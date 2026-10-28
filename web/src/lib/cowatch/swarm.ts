@@ -1,5 +1,6 @@
 import { filmType, JOIN_BUFFER } from '../../../convex/cowatchRules';
 import { Pieces } from './pieces';
+import { CARD_MS, cardMessages, cardOf, Cards, type CardSelf } from './cards';
 import { t } from '../i18n/index.svelte';
 import { lanesFor, Neighbour, nextFrame, Unavailable, type Lane, type NeighbourHost } from './neighbour';
 import { leastUseful, limitCapacity, natClass, neighbourLimit, Overlay, type Nat } from './overlay';
@@ -41,6 +42,7 @@ const SPLIT_MS = 250; // ... and the targets its saturated uplink is shared by; 
 const TICK_MS = 200; // lanes measured, quiet blocks hedged, missing ones asked for
 const BEAT_MS = 250; // have and fetching go out at most this often; the slower timers count these
 const SECOND = 4, PEX = 20, REFRESH = 120; // ... in beats: dials and upload measured; peer exchange; the least useful neighbour dropped
+const CARD = CARD_MS / BEAT_MS; // ... this peer's card written, and new cards passed on
 const HELLO_MS = 3000; // the other end's hello comes this soon after the channel opens
 const NAT_MS = 3000; // candidates gathered this long to tell this peer's NAT
 const LEAVE_MS = 1000; // a complete neighbour let go closes after this: its last word, this peer's entry, gets there first
@@ -80,6 +82,8 @@ export class Swarm {
 	/** The last neighbour closed. */
 	onisolated: () => void = () => {};
 	ondiagnostic: (d: Diagnostic) => void = () => {};
+	/** Who it is to the room, who the room has, and its STUN probe: while null it writes no card and takes none. */
+	self: CardSelf | null = null;
 	readonly diagnostics = new Map<string, Diagnostic>();
 	lastFailure: Failure | null = null;
 	/** A piece of the film arrived. */
@@ -173,6 +177,8 @@ export class Swarm {
 	stallByDrain = false;
 	readonly split = { off: true, saturated: false, U: 0, targets: {} as Record<number, Record<string, number>>, sent: {} as Record<string, number>, inputs: [] as Want[] };
 	private beats = 0;
+	private cards = new Cards(); // its own telemetry card and the newest of each room peer's
+	private cardBefore: Telemetry | null = null; // its telemetry at its previous card
 	private timers: ReturnType<typeof setInterval>[] = [];
 	private closed = false;
 
@@ -289,7 +295,7 @@ export class Swarm {
 				buffer(at === null ? null : at + lag(this.me) - lag(n.id), (i) => n.has(VIDEO, i)));
 		});
 		const own = buffer(at, (i) => !!this.source || this.store.has(`${VIDEO}:${i}`));
-		return { at: performance.now(), links, nats, nat: this.natNow(), ...(own !== undefined && { buffer: own }) };
+		return { at: performance.now(), links, nats, nat: this.natNow(), ...(own !== undefined && { buffer: own }), cards: this.cards.list(this.me) };
 	}
 	/** Seconds of video held without a gap from `from` by a peer whose pieces `has` says (telemetry.ts buffered). */
 	private bufferAt(from: number | null, has: (i: number) => boolean): number | undefined {
@@ -564,7 +570,8 @@ export class Swarm {
 	private hello(remote: string): Hello {
 		const { sizes, video } = this.welcome!, have = (r: number) => bitmap(this.count(r), (i) => this.holds(r, i));
 		return { t: 'hello', id: this.me, film: this.film, sizes, video, nat: this.natNow(), ...this.forwarding(), spare: this.spare, source: !!this.source,
-			lanes: lanesFor(this.peers.size + (this.peers.has(remote) ? 0 : 1)), have: [have(META), have(VIDEO)], ...(tuning.pace && { got: true as const }) };
+			lanes: lanesFor(this.peers.size + (this.peers.has(remote) ? 0 : 1)), have: [have(META), have(VIDEO)], ...(tuning.pace && { got: true as const }),
+			cards: true };
 	}
 	private holds(r: number, i: number): boolean { return !!this.source || this.store.has(`${r}:${i}`); }
 
@@ -589,6 +596,7 @@ export class Swarm {
 		this.recheck();
 		for (const m of pexes(this.overlay.digest(true))) n.send(m);
 		if (this.pending.size) n.send({ t: 'fetching', pieces: this.fetching() });
+		if (hello.cards) for (const m of cardMessages(this.cards.all(n.id))) n.send(m);
 		this.onchange();
 		this.pump();
 		this.onpiece(); // it may have the film already
@@ -602,6 +610,7 @@ export class Swarm {
 		this.lateChanged = true;
 		for (const [key, to] of this.gives) if (to.delete(n.id) && !to.size) this.gives.delete(key);
 		this.given.delete(n.id);
+		this.cards.drop(n.id);
 		this.publishSelf();
 		this.onchange();
 		if (this.closed) return;
@@ -676,6 +685,7 @@ export class Swarm {
 	/** A neighbour's message that isn't about its lanes, pieces or blocks. */
 	private message(n: Neighbour, m: Msg) {
 		if (m.t === 'pex') this.overlay.merge(m.peers, m.failed);
+		else if (m.t === 'cards') this.cards.merge(m.cards, n.id, this.me, this.self?.member ?? (() => false));
 		else if (m.t === 'relay' && m.from !== this.me) {
 			this.back.delete(m.from);
 			this.back.set(m.from, n.id);
@@ -1169,6 +1179,7 @@ export class Swarm {
 		if (this.beats % SECOND === 0) this.second();
 		if (this.beats % PEX === 0) this.exchange();
 		if (this.beats % REFRESH === 0) this.refresh();
+		if (this.beats % CARD === 0) this.card();
 	}
 	/** The pieces on their way: some of whose blocks it has asked for (one only waited for isn't coming yet). */
 	private fetching(): [number, number][] {
@@ -1258,6 +1269,18 @@ export class Swarm {
 		this.rests.set(id, now + REST_MS);
 	}
 	private resting(id: string): boolean { return (this.rests.get(id) ?? 0) > performance.now(); }
+
+	/** Every CARD beats: this peer's card written afresh (once it knows who it is to the room), cards not refreshed lately
+	 * forgotten, and those new since, to each neighbour that takes cards. */
+	private card() {
+		if (this.self) {
+			const snap = this.telemetry(true);
+			this.cards.own(cardOf(this.me, this.cardBefore, snap, { nat: this.natNow(), ...this.self.about() }));
+			this.cardBefore = snap;
+		}
+		this.cards.expire(performance.now());
+		for (const n of this.peers.values()) if (n.info.cards) for (const m of cardMessages(this.cards.changed(n.id))) n.send(m);
+	}
 
 	/** Every PEX beats: what changed in what this peer knows, to every neighbour; entries not heard of lately forgotten. */
 	private exchange() {

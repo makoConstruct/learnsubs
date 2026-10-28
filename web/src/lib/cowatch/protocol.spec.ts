@@ -3,6 +3,7 @@ import { MAX_FILM, MAX_META } from '../../../convex/cowatchRules';
 import { bitmap, matches, message, pexes, unbitmap, type Hello, type Msg } from './protocol';
 import { ConnectionError } from './webrtc';
 import type { PeerInfo } from './overlay';
+import type { Card } from './cards';
 
 const hello: Hello = {
 	t: 'hello', id: 'peer-a', film: 'film-1', sizes: [10, 2 ** 20], video: { type: 'video/mp4', name: 'a.mp4' },
@@ -10,6 +11,7 @@ const hello: Hello = {
 };
 const info: PeerInfo = { id: 'peer-b', neighbours: ['peer-c'], share: 0.5, nat: 'open', capacity: 1e6, spare: false, saturated: true, want: false, hops: 1, at: 1234 };
 const signal = { film: 'film-1', link: 'link-1', k: 'offer' as const, sdp: 'v=0' };
+const card: Card = { id: 'peer-c', at: 1234, nat: 'cone', mapping: 'stable', ip: 'v4', buffer: 12, links: [{ peer: 'peer-a', relayed: false, rtt: 40, down: 1e6, up: 2e5, lanes: 2 }] };
 
 const valid: Msg[] = [
 	hello,
@@ -30,7 +32,9 @@ const valid: Msg[] = [
 	{ ...hello, min: true },
 	{ t: 'pex', peers: [{ ...info, min: true }], failed: [] },
 	{ t: 'rate', capacity: 160_000, min: true, rx: 90_000 },
-	{ t: 'rate', capacity: 0 }
+	{ t: 'rate', capacity: 0 },
+	{ ...hello, cards: true },
+	{ t: 'cards', cards: [card] }
 ];
 const bad = (value: unknown) => expect(() => message(value)).toThrow(ConnectionError);
 const ids = 'x'.repeat(129);
@@ -123,6 +127,13 @@ describe('message', () => {
 		bad({ t: 'pex', peers: [], failed: [['a', ids, 1]] });
 		bad({ t: 'pex', peers: [], failed: [['a', 'b']] });
 		bad({ t: 'pex', peers: [], failed: Array.from({ length: 4097 }, () => ['a', 'b', 1]) });
+	});
+
+	it('carries a hello’s cards flag only when true, and takes only valid cards', () => {
+		expect('cards' in message(hello)).toBe(false);
+		expect('cards' in message({ ...hello, cards: false })).toBe(false);
+		bad({ t: 'cards', cards: 'x' });
+		bad({ t: 'cards', cards: [{ ...card, at: -1 }] });
 	});
 
 	it('bounds relay', () => {

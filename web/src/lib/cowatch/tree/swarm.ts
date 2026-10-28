@@ -3,6 +3,7 @@ import { Pieces } from '../pieces';
 import { urgentRead, windows } from '../picker';
 import { Head, type Index } from '../head';
 import { buffered, linkTelemetry, type Telemetry } from '../telemetry';
+import { CARD_MS, cardMessages, cardOf, Cards, parseCards, type Card, type CardSelf } from '../cards';
 import { waitFor, waitForPieces } from '../wait';
 import { t } from '../../i18n/index.svelte';
 import { CHANNEL, Link } from './transport';
@@ -48,14 +49,18 @@ const URGENT = 2, SOON = 1, LATER = 0;
 /** Resource 0 is the meta JSON (the learnsub and the film's details), resource 1 the video file. */
 export const META = 0, VIDEO = 1;
 export type Welcome = { t: 'welcome'; sizes: [number, number]; video: { type: string; name: string } };
-type Msg = { t: 'attach' } | { t: 'full' } | Welcome | { t: 'req'; r: number; i: number; b: number; p: number } |
-	{ t: 'drop'; r: number; i: number; b: number } | { t: 'lane'; lane: string; s: SignalBody };
+/** `cards` on an attach or a welcome: its sender takes telemetry cards (../cards.ts); a `cards` message goes only to one
+ * that said so. */
+type Msg = { t: 'attach'; cards?: true } | { t: 'full' } | (Welcome & { cards?: true }) | { t: 'req'; r: number; i: number; b: number; p: number } |
+	{ t: 'drop'; r: number; i: number; b: number } | { t: 'lane'; lane: string; s: SignalBody } | { t: 'cards'; cards: Card[] };
 type Bytes = Uint8Array<ArrayBuffer>;
 
 /** A peer's message, checked: a welcome's sizes are capped (MAX_META, MAX_FILM) and its type is a media type. */
 export function message(value: unknown): Msg {
 	if (value && typeof value === 'object' && 't' in value) {
-		if (value.t === 'attach' || value.t === 'full') return { t: value.t };
+		const takes = 'cards' in value && value.cards === true && { cards: true as const };
+		if (value.t === 'attach') return { t: 'attach', ...takes };
+		if (value.t === 'full') return { t: 'full' };
 		if ((value.t === 'req' || value.t === 'drop') && 'r' in value && 'i' in value && 'b' in value && (value.r === META || value.r === VIDEO) &&
 			Number.isInteger(value.i) && Number(value.i) >= 0 && Number.isInteger(value.b) && Number(value.b) >= 0 && Number(value.b) < BLOCKS) {
 			const base = { r: value.r, i: Number(value.i), b: Number(value.b) };
@@ -69,7 +74,11 @@ export function message(value: unknown): Msg {
 			'video' in value && value.video && typeof value.video === 'object' &&
 			'type' in value.video && typeof value.video.type === 'string' && MEDIA_TYPE.test(value.video.type) &&
 			'name' in value.video && typeof value.video.name === 'string' && value.video.name.length <= 300)
-			return { t: 'welcome', sizes: [value.sizes[0], value.sizes[1]], video: { type: value.video.type, name: value.video.name } };
+			return { t: 'welcome', sizes: [value.sizes[0], value.sizes[1]], video: { type: value.video.type, name: value.video.name }, ...takes };
+		if (value.t === 'cards' && 'cards' in value) {
+			const cards = parseCards(value.cards);
+			if (cards) return { t: 'cards', cards };
+		}
 	}
 	throw failure('welcome', t('cowatch.failure.invalidApp'));
 }
@@ -99,6 +108,8 @@ export class Swarm {
 	onchange: () => void = () => {};
 	onparentlost: (problem?: Failure) => void = () => {};
 	ondiagnostic: (d: Diagnostic) => void = () => {};
+	/** Who it is to the room, who the room has, and its STUN probe: while null it writes no card and takes none. */
+	self: CardSelf | null = null;
 	readonly diagnostics = new Map<string, Diagnostic>();
 	lastFailure: Failure | null = null;
 	/** A piece of the film arrived. */
@@ -130,6 +141,10 @@ export class Swarm {
 	private seconds = 0; // the film's duration
 	private tick: ReturnType<typeof setInterval> | undefined;
 	private nudges: (() => void)[] = [];
+	private cards = new Cards(); // its own telemetry card and the newest of each room peer's
+	private cardBefore: Telemetry | null = null; // its telemetry at its previous card
+	private carded = new WeakSet<Link>(); // the parent's and children's first links whose other end takes cards
+	private cardTick: ReturnType<typeof setInterval>;
 	private closed = false;
 
 	/** One swarm per film put on. `source`: the file, on the peer that put it on. */
@@ -149,6 +164,7 @@ export class Swarm {
 			video: { type: filmType(source.file.type), name: source.file.name.slice(0, 300) }
 		};
 		this.ready = this.restore();
+		this.cardTick = setInterval(() => this.card(), CARD_MS);
 	}
 
 	private async restore(): Promise<void> {
@@ -188,7 +204,7 @@ export class Swarm {
 		const own = from === null || !size || !(this.seconds > 0) ? undefined : buffered({ from: Math.max(0, from), duration: this.seconds,
 			count: this.count(VIDEO), piece: PIECE, has: (i) => !!this.source || this.store.has(`${VIDEO}:${i}`),
 			byteAt: (s) => this.head.byte(this.seconds, size, s), timeAt: this.head.timer(this.seconds, size) });
-		return { at: performance.now(), links, nats: {}, ...(own !== undefined && { buffer: own }) };
+		return { at: performance.now(), links, nats: {}, ...(own !== undefined && { buffer: own }), cards: this.self ? this.cards.list(this.self.me) : [] };
 	}
 	complete(): boolean {
 		if (this.source) return true;
@@ -287,17 +303,19 @@ export class Swarm {
 			link.setStage('welcome');
 			const reply = await link.wait<Msg>(8000, 'welcome', t('cowatch.failure.noWelcome'), (res) => {
 				link.onjson = (m) => res(message(m));
-				link.send({ t: 'attach' });
+				link.send({ t: 'attach', cards: true });
 				return () => { link.onjson = () => {}; };
 			});
 			if (reply.t !== 'welcome') throw failure('welcome', t('cowatch.failure.noRoom'));
-			if (!matches(reply, this.expected)) throw failure('welcome', t('cowatch.failure.filmMismatch'));
-			if (this.welcome && JSON.stringify(this.welcome) !== JSON.stringify(reply)) throw failure('welcome', t('cowatch.failure.descriptorMismatch'));
-			this.welcome = reply;
-			await this.store.validate(reply.sizes, PIECE);
-			await this.store.describe(reply);
+			const { cards, ...welcome } = reply; // kept without `cards`: the next parent's welcome must match it byte for byte
+			if (!matches(welcome, this.expected)) throw failure('welcome', t('cowatch.failure.filmMismatch'));
+			if (this.welcome && JSON.stringify(this.welcome) !== JSON.stringify(welcome)) throw failure('welcome', t('cowatch.failure.descriptorMismatch'));
+			this.welcome = welcome;
+			await this.store.validate(welcome.sizes, PIECE);
+			await this.store.describe(welcome);
 			this.described = this.store.persistent;
 			if (link.closed) throw failure('welcome', t('cowatch.failure.leftEarly'));
+			if (cards) this.carded.add(link);
 			return link;
 		} catch (e) {
 			const error = e instanceof ConnectionError ? e : failure(link.stage, t('cowatch.failure.attemptFailed'), e);
@@ -312,7 +330,7 @@ export class Swarm {
 	private adopt(link: Link) {
 		this.parent = link;
 		this.reopened = 0;
-		link.onjson = (m) => this.fromParent(message(m));
+		link.onjson = (m) => this.fromParent(link, message(m));
 		link.setStage('transfer');
 		this.addLane(link);
 		const cleanup = link.onclose;
@@ -320,6 +338,7 @@ export class Swarm {
 			cleanup();
 			if (this.parent !== link) return;
 			this.parent = null;
+			this.cards.drop(link.remote);
 			for (const l of [...this.opening.values(), ...this.lanes.map((l) => l.link)]) l.close();
 			this.lanes = [];
 			for (const p of this.pending.values()) p.asked = p.asked.map(() => []);
@@ -330,6 +349,7 @@ export class Swarm {
 		};
 		this.tick = setInterval(() => this.check(), TICK_MS);
 		for (let k = 1; k < this.width; k++) void this.openLane(link).catch(() => {});
+		this.sendCards(link, true);
 		this.onchange();
 		this.pump();
 		this.onpiece(); // it may have the film already
@@ -383,8 +403,9 @@ export class Swarm {
 		}
 	}
 
-	/** The parent's side of a lane's negotiation. */
-	private async fromParent(m: Msg) {
+	/** The parent's cards, and its side of a lane's negotiation. */
+	private async fromParent(parent: Link, m: Msg) {
+		if (m.t === 'cards' && this.self) this.cards.merge(m.cards, parent.remote, this.self.me, this.self.member);
 		if (m.t !== 'lane') return;
 		const link = this.opening.get(m.lane);
 		if (!link) return;
@@ -441,7 +462,7 @@ export class Swarm {
 			cleanup();
 			for (const lane of this.kidLanes.get(link)?.values() ?? []) lane.close();
 			this.kidLanes.delete(link);
-			if (this.kids.delete(link)) this.onchange();
+			if (this.kids.delete(link)) { this.cards.drop(link.remote); this.onchange(); }
 			this.nudge();
 		};
 		link.onjson = (m) => this.fromKid(link, link, message(m));
@@ -472,7 +493,10 @@ export class Swarm {
 			if (this.kids.size >= MAX_KIDS || !this.welcome || (!this.source && !this.parent && !complete) || (this.parent?.relayed() && !complete))
 				return link.send({ t: 'full' }), void link.close();
 			this.kids.add(link);
-			link.send(this.welcome);
+			link.send(m.cards ? { ...this.welcome, cards: true } : this.welcome);
+			// Its cards come at the next card(), not now: until it adopts this peer (after its welcome is stored) it drops
+			// anything else. Nothing has been sent to it yet, so `changed` gives it every card but its own.
+			if (m.cards) this.carded.add(link);
 			this.onchange();
 		} else if (m.t === 'lane' && link === kid && this.kids.has(kid)) {
 			void this.kidLane(kid, m.lane, m.s);
@@ -487,6 +511,8 @@ export class Swarm {
 			if (!this.source && !this.store.has(`${m.r}:${m.i}`)) this.piece(m.r, m.i, m.p === URGENT).catch(() => {});
 			this.serve(link);
 			this.nudge();
+		} else if (m.t === 'cards' && this.kids.has(kid) && this.self) {
+			this.cards.merge(m.cards, kid.remote, this.self.me, this.self.member);
 		} else if (m.t === 'drop') {
 			const k = link.asks.findIndex((a) => a.r === m.r && a.i === m.i && a.b === m.b);
 			if (k >= 0) link.asks.splice(k, 1);
@@ -847,6 +873,24 @@ export class Swarm {
 		return data.slice(start - i * PIECE, Math.min(end + 1, (i + 1) * PIECE) - i * PIECE);
 	}
 
+	/** Every CARD_MS: this peer's card written afresh (once it knows who it is to the room), cards not refreshed lately
+	 * forgotten, and those new since, to its parent and children that take cards. */
+	private card() {
+		if (this.self) {
+			const snap = this.telemetry(true);
+			this.cards.own(cardOf(this.self.me, this.cardBefore, snap, this.self.about()));
+			this.cardBefore = snap;
+		}
+		this.cards.expire(performance.now());
+		for (const l of [this.parent, ...this.kids]) if (l) this.sendCards(l);
+	}
+	/** To a parent's or child's first link whose other end takes cards: those new since (`all`: every one, it just opened). */
+	private sendCards(link: Link, all = false) {
+		if (!this.carded.has(link) || link.closed) return;
+		try { for (const m of cardMessages(all ? this.cards.all(link.remote) : this.cards.changed(link.remote))) link.send(m); }
+		catch { /* closing: its onclose drops it */ }
+	}
+
 	/** Children lose their source when this peer can't reach anyone: let them find another. */
 	dropKids() {
 		for (const k of this.kids) k.close();
@@ -855,6 +899,7 @@ export class Swarm {
 	close() {
 		this.closed = true;
 		clearInterval(this.tick);
+		clearInterval(this.cardTick);
 		for (const early of this.earlyIce.values()) clearTimeout(early.timer);
 		this.earlyIce.clear();
 		this.store.close();
