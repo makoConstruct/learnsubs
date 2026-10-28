@@ -1,0 +1,191 @@
+import type { Card } from './cards';
+import type { PeerRow } from './session.svelte';
+import type { LinkTelemetry, Rate, Telemetry } from './telemetry';
+import type { Reach } from './webrtc';
+
+// The swarm map (SwarmMap.svelte): who is linked to whom, from this browser's links and everyone's cards.
+
+/** A room peer. `known`: this browser has a link to them, holds their card, or is them; `nat`, `ip`, `buffer` as the
+ * compact panel shows them (this browser's own value first, the card's second); `share`: how much of the film they have. */
+export type MapNode = { id: string; name: string; hue: number; angle: number; me: boolean; known: boolean; nat?: string; ip?: Reach; share?: number; buffer?: number };
+export type MapLane = { rate: number }; // bits per second, one direction
+/** One linked pair, `a < b`; `ab`: the lane a→b, `ba`: b→a, each absent without data. */
+export type MapEdge = { a: string; b: string; rtt?: number; relayed: boolean; ab?: MapLane; ba?: MapLane };
+/** `fastest`: the largest lane rate in the graph, 0 if none. */
+export type MapGraph = { nodes: MapNode[]; edges: MapEdge[]; fastest: number };
+
+type Report = { at: number; rtt?: number; relayed: boolean; ab?: number; ba?: number }; // ab/ba: bits per second
+
+/** The graph of the room (`peers`, in room order) as this browser sees it (`snap`, and `rates` measured against the
+ * previous snapshot). An edge's report comes from this browser's own link where it is an end, else from the end whose
+ * card is newer; it is relayed if either report says so. Nothing to or from someone not in the room. */
+export function swarmGraph(o: { me: string; peers: readonly PeerRow[]; snap: Telemetry | null; rates: ReadonlyMap<string, Rate>;
+	reach?: Reach; progress: (p: PeerRow) => number | undefined }): MapGraph {
+	const { me, snap } = o, room = new Set<string>(o.peers.map((p) => p._id));
+	const links = new Map<string, LinkTelemetry>(snap?.links.map((l) => [l.peer, l]));
+	const cards = new Map<string, Card>(snap?.cards.map((c) => [c.id, c]));
+	const reports = new Map<string, Report[]>();
+	const report = (x: string, y: string, at: number, rtt: number | undefined, relayed: boolean, xy: number | undefined, yx: number | undefined) => {
+		if (x === y || !room.has(x) || !room.has(y)) return;
+		const [a, b, ab, ba] = x < y ? [x, y, xy, yx] : [y, x, yx, xy], key = `${a}\n${b}`;
+		reports.set(key, [...(reports.get(key) ?? []), { at, rtt, relayed, ab, ba }]);
+	};
+	for (const l of links.values()) {
+		const r = o.rates.get(l.peer), relayed = l.path?.local === 'relay' || l.path?.remote === 'relay';
+		report(me, l.peer, Infinity, l.path?.rttMs, relayed, r?.up, r?.down); // this browser's own measurement always wins
+	}
+	for (const c of cards.values()) for (const l of c.links) report(c.id, l.peer, c.at, l.rtt, l.relayed, l.up, l.down);
+	const edges: MapEdge[] = [];
+	let fastest = 0;
+	for (const [key, rs] of reports) {
+		const [a, b] = key.split('\n'), best = rs.reduce((x, y) => (y.at > x.at ? y : x));
+		edges.push({ a, b, ...(best.rtt !== undefined && { rtt: best.rtt }), relayed: rs.some((r) => r.relayed),
+			...(best.ab && { ab: { rate: best.ab } }), ...(best.ba && { ba: { rate: best.ba } }) }); // a lane of rate 0 is absent
+		fastest = Math.max(fastest, best.ab ?? 0, best.ba ?? 0);
+	}
+	const nodes = o.peers.map((p): MapNode => {
+		const id = p._id, mine = id === me, link = links.get(id), card = cards.get(id), share = o.progress(p);
+		const nat = mine ? snap?.nat : (snap?.nats[id] ?? card?.nat ?? card?.mapping);
+		const ip = mine ? o.reach : (link?.ip ?? card?.ip), buffer = mine ? snap?.buffer : (link?.buffer ?? card?.buffer);
+		return { id, name: p.name, hue: p.hue, angle: p.angle, me: mine, known: mine || !!link || !!card,
+			...(nat !== undefined && { nat }), ...(ip !== undefined && { ip }), ...(share !== undefined && { share }), ...(buffer !== undefined && { buffer }) };
+	});
+	return { nodes, edges, fastest };
+}
+
+/** Each node's centre in the map's box, `MAP_W` wide. */
+export type Placed = Map<string, { x: number; y: number }>;
+export const MAP_W = 1000;
+export const MARGIN = { x: 60, top: 45, bottom: 75 }; // room for a node's labels
+
+/** The map's height: 340, plus 60 per tree row past 4 (`rows`) or per 8 people past 8 in a mesh, up to 640. */
+export function mapHeight(graph: MapGraph, rows?: number): number {
+	const steps = rows !== undefined ? rows - 4 : Math.ceil((graph.nodes.length - 8) / 8);
+	return Math.min(640, 340 + 60 * Math.max(0, steps));
+}
+
+/** The rows of the tree hanging from `source` (none if it isn't in the graph), each in room order. */
+function depths(graph: MapGraph, parentOf: (id: string) => string | undefined, source: string | null): string[][] {
+	const ids = graph.nodes.map((n) => n.id), seen = new Set<string>(), rows: string[][] = [];
+	for (let row = source !== null && ids.includes(source) ? [source] : []; row.length; ) {
+		rows.push(row);
+		for (const id of row) seen.add(id);
+		const above = new Set(row);
+		row = ids.filter((id) => !seen.has(id) && above.has(parentOf(id) ?? '')); // `seen`: a loop can't reach back
+	}
+	return rows;
+}
+
+/** The tree's rows by depth from `source`, each in room order; those it never reaches (no parent, a parent loop, no
+ * source) go on a last row of their own. */
+export function treeRows(graph: MapGraph, parentOf: (id: string) => string | undefined, source: string | null): string[][] {
+	const rows = depths(graph, parentOf, source), seen = new Set(rows.flat()), rest = graph.nodes.map((n) => n.id).filter((id) => !seen.has(id));
+	return rest.length ? [...rows, rest] : rows;
+}
+
+/** The tree drawn top down from `source`, its rows evenly spaced: leaves spread across the width in order, each parent
+ * centred over its children, and those it never reaches after the leaves on the last row. */
+export function treeLayout(graph: MapGraph, parentOf: (id: string) => string | undefined, source: string | null, h: number): Placed {
+	const tree = depths(graph, parentOf, source), rows = treeRows(graph, parentOf, source);
+	const row = new Map<string, number>(rows.flatMap((r, d) => r.map((id): [string, number] => [id, d])));
+	const children = new Map<string, string[]>(tree.flat().map((id) => [id, []]));
+	for (const r of tree.slice(1)) for (const id of r) children.get(parentOf(id)!)!.push(id); // rows are in room order
+	const order: string[] = [], x = new Map<string, number>();
+	const leaves = (id: string): void => { const cs = children.get(id)!; if (!cs.length) order.push(id); cs.forEach(leaves); };
+	if (tree.length) leaves(tree[0][0]);
+	order.push(...rows.slice(tree.length).flat());
+	const slot = (MAP_W - 2 * MARGIN.x) / order.length;
+	order.forEach((id, i) => x.set(id, MARGIN.x + (i + 0.5) * slot));
+	const centre = (id: string): number => {
+		const cs = children.get(id)!.map(centre);
+		if (cs.length) x.set(id, (cs[0] + cs[cs.length - 1]) / 2);
+		return x.get(id)!;
+	};
+	if (tree.length) centre(tree[0][0]);
+	const gap = rows.length > 1 ? (h - MARGIN.top - MARGIN.bottom) / (rows.length - 1) : 0;
+	return new Map(graph.nodes.map((n) => [n.id, { x: x.get(n.id)!, y: MARGIN.top + gap * row.get(n.id)! }]));
+}
+
+const ITERATIONS = 200; // steps of the mesh's force layout, each time it is laid out
+const SPACING = 110; // centre to centre, the distance at which two nodes' labels stop crowding each other
+const REPEL = 12; // push between two nodes `SPACING` apart, per step; it falls with the square of the distance
+const SPRING = 160; // an edge's rest length
+const STIFFNESS = 0.02; // an edge's pull (or push) per step, per unit off its rest length
+const GRAVITY = 0.03; // a linked node's pull to the centre per step, per unit away from it
+const MOMENTUM = 0.9; // the share of its last step a node carries into the next, so slow drifts finish in time
+const MAX_STEP = 24; // the furthest a new node moves in the first step, cooling to nothing by the last
+const SETTLED = 0.1; // the share of that a node already placed (in `previous`) may move, so it settles, not jumps
+
+/** A small string hash (FNV-1a), for where a new node starts. */
+const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+
+/** The mesh as a force layout in a box `h` tall: nodes push each other apart, edges pull their ends together and linked
+ * nodes drift to the centre, so the unlinked keep to the edges. This browser stays pinned top centre; the others start
+ * from `previous` or, if new, from a spot on a circle round the centre picked by their id, so the drawing settles
+ * instead of jumping. Deterministic. */
+export function meshLayout(graph: MapGraph, h: number, previous: Placed): Placed {
+	const top = MARGIN.top, bottom = h - MARGIN.bottom, cx = MAP_W / 2, cy = (top + bottom) / 2, r = Math.min(cx - MARGIN.x, cy - top) * 0.8;
+	const clamp = (p: { x: number; y: number }) => ({ x: Math.min(MAP_W - MARGIN.x, Math.max(MARGIN.x, p.x)), y: Math.min(bottom, Math.max(top, p.y)) });
+	const ids = graph.nodes.map((n) => n.id), index = new Map(ids.map((id, i) => [id, i]));
+	const pos = graph.nodes.map((n) => {
+		if (n.me) return { x: cx, y: top };
+		const was = previous.get(n.id), a = (hash(n.id) / 2 ** 32) * 2 * Math.PI;
+		return clamp(was ?? { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
+	});
+	const pace = graph.nodes.map((n) => (n.me ? 0 : previous.has(n.id) ? SETTLED : 1));
+	const edges = graph.edges.flatMap((e) => (index.has(e.a) && index.has(e.b) ? [[index.get(e.a)!, index.get(e.b)!]] : []));
+	const linked = new Set(edges.flat()), last = pos.map(() => ({ x: 0, y: 0 }));
+	for (let step = 0; step < ITERATIONS; step++) {
+		const force = pos.map(() => ({ x: 0, y: 0 }));
+		const push = (i: number, j: number, f: (d: number) => number) => {
+			let dx = pos[j].x - pos[i].x, dy = pos[j].y - pos[i].y, d = Math.hypot(dx, dy);
+			if (d < 1) [dx, dy, d] = [j - i, 1, Math.hypot(j - i, 1)]; // on top of each other: split them apart by order
+			const k = f(d) / d;
+			force[i].x -= k * dx; force[i].y -= k * dy; force[j].x += k * dx; force[j].y += k * dy;
+		};
+		for (let i = 0; i < pos.length; i++) for (let j = i + 1; j < pos.length; j++) push(i, j, (d) => REPEL * (SPACING / d) ** 2);
+		for (const [i, j] of edges) push(i, j, (d) => STIFFNESS * (SPRING - d));
+		for (const i of linked) { force[i].x += GRAVITY * (cx - pos[i].x); force[i].y += GRAVITY * (cy - pos[i].y); }
+		const heat = MAX_STEP * (1 - step / ITERATIONS);
+		pos.forEach((p, i) => {
+			const f = { x: force[i].x + MOMENTUM * last[i].x, y: force[i].y + MOMENTUM * last[i].y };
+			const len = Math.hypot(f.x, f.y), most = heat * pace[i], k = len > most ? most / len : 1;
+			pos[i] = clamp({ x: p.x + k * f.x, y: p.y + k * f.y });
+			last[i] = { x: pos[i].x - p.x, y: pos[i].y - p.y }; // what the walls let through
+		});
+	}
+	return new Map(ids.map((id, i) => [id, pos[i]]));
+}
+
+/** An edge's colour by its round trip in ms: under 50 green, 50–150 yellow, over 150 red, grey without one. */
+export const rttColour = (rtt?: number) => (rtt === undefined ? '#7d858e' : rtt < 50 ? '#5fd3b5' : rtt <= 150 ? '#e3c867' : '#ff7a6b');
+/** A lane's stroke width for its rate in bits/s. */
+export const laneWidth = (rate: number) => 1.5 + 1.1 * Math.log2(1 + rate / 100_000);
+/** How fast a lane's dashes flow, in px/s: 60 for the graph's `fastest` lane, the others in proportion. */
+export const laneSpeed = (rate: number, fastest: number) => (fastest > 0 ? (60 * rate) / fastest : 0);
+/** A rate in bits/s in the panel's units: whole kb/s under 1 Mb/s, else Mb/s to one decimal. */
+export const rateText = (bits: number) => (bits < 1_000_000 ? `${Math.round(bits / 1000)} kb/s` : `${(bits / 1_000_000).toFixed(1)} Mb/s`);
+
+/** One direction of an edge as drawn: `from` sends to `to`, along (x1, y1)→(x2, y2); `label` its rate and arrow. */
+export type LaneShape = { from: string; to: string; x1: number; y1: number; x2: number; y2: number; width: number; rate: number;
+	label: { x: number; y: number; text: string } };
+const LANE_GAP = 6; // between a lane's end and its node's disc
+const LANE_OFFSET = 4; // a lane's distance from the centre line when its edge has two
+const LABEL_OFFSET = 19; // a lane's label's distance from the edge's midpoint
+
+/** An edge's lanes between its ends' centres in `at`, each stopping `radius + LANE_GAP` short of a node; with two, each
+ * keeps to its sender's right (as it travels, on screen). Its label sits to that side of the edge's midpoint, the
+ * arrow on the side it points. None if an end has no place or both share one. */
+export function lanesOf(edge: MapEdge, at: Placed, radius: number): LaneShape[] {
+	const pa = at.get(edge.a), pb = at.get(edge.b);
+	if (!pa || !pb || (pa.x === pb.x && pa.y === pb.y)) return [];
+	const both = !!edge.ab && !!edge.ba, end = radius + LANE_GAP, mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
+	const lane = (from: string, to: string, p: { x: number; y: number }, q: { x: number; y: number }, rate: number): LaneShape => {
+		const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d, nx = -uy, ny = ux; // n: right of travel, y down
+		const off = both ? LANE_OFFSET : 0, text = rateText(rate);
+		return { from, to, x1: p.x + end * ux + off * nx, y1: p.y + end * uy + off * ny, x2: q.x - end * ux + off * nx, y2: q.y - end * uy + off * ny,
+			width: laneWidth(rate), rate, label: { x: mid.x + LABEL_OFFSET * nx, y: mid.y + LABEL_OFFSET * ny,
+				text: Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? `${text} →` : `← ${text}`) : dy > 0 ? `${text} ↓` : `↑ ${text}` } };
+	};
+	return [...(edge.ab ? [lane(edge.a, edge.b, pa, pb, edge.ab.rate)] : []), ...(edge.ba ? [lane(edge.b, edge.a, pb, pa, edge.ba.rate)] : [])];
+}

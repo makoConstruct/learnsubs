@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import type { Card, CardLink } from './cards';
+import type { PeerRow } from './session.svelte';
+import { MAP_W, MARGIN, laneSpeed, lanesOf, laneWidth, mapHeight, meshLayout, rateText, rttColour, swarmGraph, treeLayout, treeRows, type MapEdge, type MapGraph, type MapNode, type Placed } from './swarm-map';
+import type { LinkTelemetry, Rate, Telemetry } from './telemetry';
+
+const peer = (id: string) => ({ _id: id, name: id.toUpperCase(), hue: id.charCodeAt(0), angle: 30 }) as unknown as PeerRow;
+const card = (id: string, at: number, links: Partial<CardLink>[] = [], about: Partial<Card> = {}): Card =>
+	({ id, at, ...about, links: links.map((l) => ({ peer: 'x', relayed: false, down: 0, up: 0, lanes: 1, ...l })) });
+const link = (p: string, path?: LinkTelemetry['path']): LinkTelemetry => ({ peer: p, kind: 'neighbour', lanes: 1, bytesIn: 0, bytesOut: 0, ...(path && { path }) });
+const snap = (o: Partial<Telemetry> = {}): Telemetry => ({ at: 0, links: [], nats: {}, cards: [], ...o });
+const room = ['a', 'b', 'c'].map(peer);
+const graph = (o: { snap: Telemetry | null; rates?: Map<string, Rate>; peers?: PeerRow[] }) =>
+	swarmGraph({ me: 'a', peers: o.peers ?? room, snap: o.snap, rates: o.rates ?? new Map(), reach: 'v4+v6', progress: (p) => (p._id === 'b' ? 0.5 : undefined) });
+
+describe('swarmGraph', () => {
+	it('merges this browser’s links with both ends’ cards: its own measurement wins where it is an end, else the newer card', () => {
+		const g = graph({
+			snap: snap({ links: [link('b', { local: 'host', remote: 'srflx', protocol: 'udp', rttMs: 20 })], cards: [
+				card('b', 1, [{ peer: 'a', rtt: 99, down: 7, up: 7, relayed: false }, { peer: 'c', rtt: 40, down: 300_000, up: 2_000_000, relayed: false }]),
+				card('c', 2, [{ peer: 'b', rtt: 45, down: 2_100_000, up: 290_000, relayed: true }])] }),
+			rates: new Map([['b', { down: 1_000_000, up: 50_000 }]]),
+		});
+		expect(g.edges.length).toBe(2);
+		expect(g.edges.find((e) => e.a === 'a' && e.b === 'b')).toEqual({ a: 'a', b: 'b', rtt: 20, relayed: false, ab: { rate: 50_000 }, ba: { rate: 1_000_000 } });
+		expect(g.edges.find((e) => e.a === 'b' && e.b === 'c')).toEqual({ a: 'b', b: 'c', rtt: 45, relayed: true, ab: { rate: 2_100_000 }, ba: { rate: 290_000 } });
+		expect(g.fastest).toBe(2_100_000);
+	});
+	it('leaves out lanes of rate 0 and edges to people not in the room', () => {
+		const g = graph({ snap: snap({ cards: [card('b', 1, [{ peer: 'c', rtt: 40, down: 300_000, up: 0 }, { peer: 'gone', rtt: 10, down: 5, up: 5 }])] }) });
+		expect(g.edges).toEqual([{ a: 'b', b: 'c', rtt: 40, relayed: false, ba: { rate: 300_000 } }]);
+		expect(g.nodes.map((n) => n.id)).toEqual(['a', 'b', 'c']);
+		expect(g.fastest).toBe(300_000);
+	});
+	it('draws a link this browser has not measured yet as an edge without lanes', () => {
+		const g = graph({ snap: snap({ links: [link('b')] }) });
+		expect(g.edges).toEqual([{ a: 'a', b: 'b', relayed: false }]);
+		expect(g.fastest).toBe(0);
+	});
+	it('draws everyone in the room when there is no telemetry', () => {
+		const g = graph({ snap: null });
+		expect(g.edges).toEqual([]);
+		expect(g.fastest).toBe(0);
+		expect(g.nodes.map((n) => [n.id, n.me, n.known])).toEqual([['a', true, true], ['b', false, false], ['c', false, false]]);
+		expect(g.nodes[0]).toEqual({ id: 'a', name: 'A', hue: 97, angle: 30, me: true, known: true, ip: 'v4+v6' });
+	});
+	it('fills a node from this browser first and the card second', () => {
+		const g = graph({ snap: snap({ nat: 'open', buffer: 30, nats: { b: 'cone' },
+			cards: [card('b', 1, [], { nat: 'symmetric', mapping: 'stable', ip: 'v4', buffer: 12 }), card('c', 1, [], { mapping: 'varies' })] }) });
+		const [a, b, c] = g.nodes;
+		expect(a).toEqual({ id: 'a', name: 'A', hue: 97, angle: 30, me: true, known: true, nat: 'open', ip: 'v4+v6', buffer: 30 });
+		expect(b).toEqual({ id: 'b', name: 'B', hue: 98, angle: 30, me: false, known: true, nat: 'cone', ip: 'v4', buffer: 12, share: 0.5 });
+		expect(c).toMatchObject({ known: true, nat: 'varies' });
+		const linked = graph({ snap: snap({ links: [{ ...link('b'), ip: 'v6', buffer: 4 }], cards: [card('b', 1, [], { ip: 'v4', buffer: 12 })] }) });
+		expect(linked.nodes[1]).toMatchObject({ known: true, ip: 'v6', buffer: 4 });
+		expect(graph({ snap: snap({ links: [link('c')] }) }).nodes[2].known).toBe(true);
+	});
+});
+
+const node = (id: string, me = false): MapNode => ({ id, name: id, hue: 0, angle: 0, me, known: true });
+/** A graph of `ids` (the first is this browser) with an edge for each `a-b` pair. */
+const mapOf = (ids: string[], pairs: string[] = []): MapGraph =>
+	({ nodes: ids.map((id, i) => node(id, i === 0)), edges: pairs.map((p) => { const [a, b] = p.split('-').sort(); return { a, b, relayed: false }; }), fastest: 0 });
+const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
+const inside = (placed: Placed, h: number) => {
+	for (const { x, y } of placed.values()) {
+		expect(x).toBeGreaterThanOrEqual(MARGIN.x); expect(x).toBeLessThanOrEqual(MAP_W - MARGIN.x);
+		expect(y).toBeGreaterThanOrEqual(MARGIN.top); expect(y).toBeLessThanOrEqual(h - MARGIN.bottom);
+	}
+};
+
+describe('mapHeight', () => {
+	it('grows by 60 per 8 people past 8 in a mesh, or per row past 4 in a tree, up to 640', () => {
+		expect(mapHeight(mapOf(ids(8)))).toBe(340);
+		expect(mapHeight(mapOf(ids(9)))).toBe(400);
+		expect(mapHeight(mapOf(ids(8)), 4)).toBe(340);
+		expect(mapHeight(mapOf(ids(8)), 6)).toBe(460);
+		expect(mapHeight(mapOf(ids(100)))).toBe(640);
+	});
+});
+
+describe('tree layout', () => {
+	const g = mapOf(['c', 'x', 'a', 's', 'b']), parents: Record<string, string> = { a: 's', b: 's', c: 'a' };
+	const parentOf = (id: string) => parents[id];
+	it('rows by depth from the source in room order, with those it never reaches on the last row', () => {
+		expect(treeRows(mapOf(['s', 'a', 'b', 'c', 'x']), parentOf, 's')).toEqual([['s'], ['a', 'b'], ['c'], ['x']]);
+		expect(treeRows(g, parentOf, 's')).toEqual([['s'], ['a', 'b'], ['c'], ['x']]);
+		const loop: Record<string, string> = { p: 'q', q: 'p', a: 's' };
+		expect(treeRows(mapOf(['p', 's', 'q', 'a']), (id) => loop[id], 's')).toEqual([['s'], ['a'], ['p', 'q']]);
+		expect(treeRows(g, parentOf, null)).toEqual([['c', 'x', 'a', 's', 'b']]);
+		expect(treeRows(g, parentOf, 'gone')).toEqual([['c', 'x', 'a', 's', 'b']]);
+	});
+	it('puts children below their parent, a lone child under it, and everyone inside the margins', () => {
+		const h = mapHeight(g, 4), placed = treeLayout(g, parentOf, 's', h);
+		expect([...placed.keys()].sort()).toEqual(['a', 'b', 'c', 's', 'x']);
+		for (const [child, parent] of Object.entries(parents)) expect(placed.get(child)!.y).toBeGreaterThan(placed.get(parent)!.y);
+		expect(placed.get('c')!.x).toBe(placed.get('a')!.x);
+		inside(placed, h);
+		inside(treeLayout(g, parentOf, null, h), h);
+	});
+});
+
+describe('meshLayout', () => {
+	const six = mapOf(ids(6), ['p0-p1', 'p0-p2', 'p1-p2', 'p2-p3', 'p3-p4', 'p4-p5', 'p5-p1']);
+	const finite = (placed: Placed) => { for (const { x, y } of placed.values()) { expect(Number.isFinite(x)).toBe(true); expect(Number.isFinite(y)).toBe(true); } };
+	it('is deterministic, pins this browser top centre, and keeps everyone inside the margins', () => {
+		const h = mapHeight(six), placed = meshLayout(six, h, new Map());
+		expect(meshLayout(six, h, new Map())).toEqual(placed);
+		expect(placed.get('p0')).toEqual({ x: MAP_W / 2, y: MARGIN.top });
+		expect(placed.size).toBe(6);
+		inside(placed, h); finite(placed);
+		for (const g of [mapOf(['p0']), mapOf(ids(30), ids(29).map((id) => `${id}-p29`)), mapOf(ids(100))]) {
+			const p = meshLayout(g, mapHeight(g), new Map());
+			expect(p.size).toBe(g.nodes.length);
+			inside(p, mapHeight(g)); finite(p);
+		}
+		const stranger: MapGraph = { nodes: [node('solo')], edges: [], fastest: 0 }, alone = meshLayout(stranger, 340, new Map()); // without this browser
+		inside(alone, 340); finite(alone);
+	});
+	it('settles instead of jumping when someone joins, and ignores those who left', () => {
+		const h = mapHeight(six), before = meshLayout(six, h, new Map());
+		const seven = mapOf(ids(7), [...six.edges.map((e) => `${e.a}-${e.b}`), 'p6-p3']);
+		const after = meshLayout(seven, h, new Map([...before, ['gone', { x: 1, y: 1 }]]));
+		expect(after.has('gone')).toBe(false);
+		for (const [id, p] of before) expect(Math.hypot(after.get(id)!.x - p.x, after.get(id)!.y - p.y)).toBeLessThanOrEqual(150);
+	});
+	it('keeps someone with no links out towards the edges', () => {
+		const g = mapOf([...ids(7), 'alone'], ['p0-p1', 'p0-p2', 'p1-p3', 'p2-p4', 'p3-p5', 'p4-p6', 'p5-p6']);
+		const h = mapHeight(g), placed = meshLayout(g, h, new Map()), cy = (MARGIN.top + h - MARGIN.bottom) / 2;
+		const off = (id: string) => Math.hypot(placed.get(id)!.x - MAP_W / 2, placed.get(id)!.y - cy);
+		const linked = ids(7).map(off).sort((a, b) => a - b);
+		expect(off('alone')).toBeGreaterThan(linked[3]);
+	});
+});
+
+describe('drawing', () => {
+	it('colours an edge by its round trip, 50 and 150 ms in the middle band, grey without one', () => {
+		expect([undefined, 49, 50, 150, 151].map(rttColour)).toEqual(['#7d858e', '#5fd3b5', '#e3c867', '#e3c867', '#ff7a6b']);
+	});
+	it('widens a lane with the log of its rate and speeds it up in proportion to the fastest', () => {
+		expect(laneWidth(0)).toBe(1.5);
+		expect(laneWidth(100_000)).toBeCloseTo(2.6, 10);
+		expect(laneSpeed(1, 0)).toBe(0);
+		expect(laneSpeed(50, 100)).toBe(30);
+	});
+	it('writes rates in the panel’s units', () => {
+		expect(rateText(40_000)).toBe('40 kb/s');
+		expect(rateText(2_100_000)).toBe('2.1 Mb/s');
+		expect(rateText(1_000_000)).toBe('1.0 Mb/s');
+	});
+	const at: Placed = new Map([['a', { x: 100, y: 100 }], ['b', { x: 300, y: 100 }], ['c', { x: 100, y: 300 }]]);
+	const edge = (o: Partial<MapEdge> = {}): MapEdge => ({ a: 'a', b: 'b', relayed: false, ab: { rate: 40_000 }, ba: { rate: 2_100_000 }, ...o });
+	it('draws a lane per direction, shortened clear of the nodes and each to its sender’s right', () => {
+		const lanes = lanesOf(edge(), at, 15), ab = lanes.find((l) => l.from === 'a')!, ba = lanes.find((l) => l.from === 'b')!;
+		expect(lanes.length).toBe(2);
+		expect(ab).toMatchObject({ to: 'b', x1: 121, x2: 279, rate: 40_000, width: laneWidth(40_000) });
+		expect(ab.label.text.endsWith(' →')).toBe(true);
+		expect(ab.label).toEqual({ x: 200, y: 119, text: '40 kb/s →' });
+		expect(ba).toMatchObject({ to: 'a', x1: 279, x2: 121 });
+		expect(ba.label).toEqual({ x: 200, y: 81, text: '← 2.1 Mb/s' });
+		expect(Math.abs(ab.y1 - ba.y1)).toBe(8);
+		expect([ab.y1, ab.y2, ba.y1, ba.y2]).toEqual([104, 104, 96, 96]);
+	});
+	it('puts a lone lane on the centre line', () => {
+		const lanes = lanesOf(edge({ ba: undefined }), at, 15);
+		expect(lanes.length).toBe(1);
+		expect(lanes[0]).toMatchObject({ from: 'a', to: 'b', y1: 100, y2: 100 });
+		expect(lanesOf(edge({ ab: undefined, ba: undefined }), at, 15)).toEqual([]);
+	});
+	it('points a mostly vertical lane’s arrow up or down', () => {
+		const lanes = lanesOf(edge({ b: 'c' }), at, 15);
+		expect(lanes.find((l) => l.from === 'a')!.label.text).toBe('40 kb/s ↓');
+		expect(lanes.find((l) => l.from === 'c')!.label.text).toBe('↑ 2.1 Mb/s');
+	});
+	it('draws nothing for an end with no place, or two ends on one spot', () => {
+		expect(lanesOf(edge({ b: 'gone' }), at, 15)).toEqual([]);
+		expect(lanesOf(edge(), new Map([['a', { x: 5, y: 5 }], ['b', { x: 5, y: 5 }]]), 15)).toEqual([]);
+	});
+});
