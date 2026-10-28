@@ -1,4 +1,7 @@
 """Telling typeset dialogue from signs and karaoke in the viewer's ASS tracks (serve.as_srt)."""
+import contextlib
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -95,8 +98,22 @@ class TypesetSubsTests(unittest.TestCase):
 
     def test_a_track_of_only_signs_fails_plainly(self):
         events = "".join(event(a, a + 500, "Sign", f"{{\\pos({60 * i},{30 * i})}}sign {i}") for i, (a, _) in enumerate(LINES))
-        with self.assertRaisesRegex(ValueError, "no dialogue left"):
+        with self.assertRaisesRegex(ValueError, "no dialogue left .*: 9 lines in, 0 dialogue lines out; "
+                                                "9 signs or karaoke \\(Sign\\)$"):
             self.convert(events)
+
+    def test_shared_cases_summarise_as_the_browser_predicts(self):
+        """subtitle_cases.json: the summaries web/src/lib/subs/analyse.ts must also give for the same subtitles."""
+        for case in json.loads((Path(__file__).parent / "subtitle_cases.json").read_text(encoding="utf-8")):
+            with self.subTest(case["name"]):
+                (self.dir / "src.subs").write_text(case["subs"], encoding="utf-8")
+                other = self.dir / "tr.subs" if "other" in case else None
+                if other:
+                    other.write_text(case["other"], encoding="utf-8")
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.suppress(ValueError):
+                    serve.as_srt(self.dir / "src.subs", self.dir / "src.srt", other=other)
+                self.assertEqual(out.getvalue().strip().splitlines()[-1], f"src: {case['summary']}")
 
 
 if __name__ == "__main__":

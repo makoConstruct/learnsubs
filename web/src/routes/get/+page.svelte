@@ -22,9 +22,10 @@
 	import { defaultSpokenSubtitles, defaultSubtitles, isPartialSubtitle, trackLanguage } from '#lib/render/track-choice.ts';
 	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
-	import { entryNo, fmtN } from '#lib/format.ts';
+	import { clock, entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
+	import { analyseSubtitles, type SubAnalysis } from '#lib/subs/analyse.ts';
 	import { CURRENT_VERSION } from '#lib/learnsub/versions.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
@@ -115,6 +116,23 @@
 		return !r ? undefined : 'failed' in r ? null : r.texts.get(s.number) ?? null;
 	};
 	const subsPending = $derived(readText(srcSubs) === undefined || readText(trSubs) === undefined);
+	// What the pipeline will make of each subtitle source (analyse.ts), with the other side as chosen: every text track for
+	// either side's list, and the two chosen. Undefined until read here; one with no dialogue can't be chosen.
+	const subText = (s: SubSource) => {
+		const text = readText(s);
+		return typeof text === 'string' && s.kind !== 'none' ? text : undefined;
+	};
+	const analyse = (s: SubSource, other: SubSource) => {
+		const text = subText(s);
+		return text === undefined ? undefined : analyseSubtitles(text, subText(other));
+	};
+	const tracksAnalysed = (other: SubSource) =>
+		new Map<number, SubAnalysis | undefined>(textTracks.map((t) => [t.number, analyse({ kind: 'track', number: t.number }, other)]));
+	const trackAnalyses = $derived({ src: tracksAnalysed(trSubs), tr: tracksAnalysed(srcSubs) });
+	const chosen = $derived({ src: analyse(srcSubs, trSubs), tr: analyse(trSubs, srcSubs) });
+	const noDialogue = $derived(chosen.src?.dialogue === 0 || chosen.tr?.dialogue === 0);
+	const unusable = (side: 'src' | 'tr', track: MkvSubTrack) =>
+		(side === 'src' && isPartialSubtitle(track)) || trackAnalyses[side].get(track.number)?.dialogue === 0;
 	// What making it would cost, as start would decide it, on the subtitles' code points (0 when not read).
 	const counted = $derived({ srcChars: [...readText(srcSubs) ?? ''].length, trChars: [...readText(trSubs) ?? ''].length });
 	const offer = useQuery(api.economy.offer, () => (lang && !subsPending ? { lang, minutes, ...counted,
@@ -196,7 +214,7 @@
 	const subValue = (s: SubSource) => (s.kind === 'track' ? `t${s.number}` : s.kind === 'file' ? 'file' : 'none');
 	const setSub = (side: 'src' | 'tr', v: string) => {
 		const s: SubSource = v.startsWith('t') ? { kind: 'track', number: +v.slice(1) } : { kind: 'none' };
-		if (side === 'src' && s.kind === 'track' && textTracks.some(t => t.number === s.number && isPartialSubtitle(t))) return;
+		if (s.kind === 'track' && textTracks.some(t => t.number === s.number && unusable(side, t))) return;
 		if (side === 'src') srcSubs = s;
 		else trSubs = s;
 	};
@@ -239,7 +257,7 @@
 	}
 
 	async function make() {
-		if (!seriesReady || pipelineFormatVersion < CURRENT_VERSION) return;
+		if (!seriesReady || pipelineFormatVersion < CURRENT_VERSION || noDialogue) return;
 		if (!lang) return void (error = t('make.get.needLanguage'));
 		if (!selectedWork) return void (error = t('make.get.needMatch'));
 		if (nativeLanguage.code === lang && sameConfirmed !== lang) return void (sameAsked = true);
@@ -437,10 +455,20 @@
 					{cur.file.name} · <button type="button" class="linkbtn" onclick={() => setSub(side, 'none')}>{t('make.get.remove')}</button>
 				{:else}
 					<select id="subs-{side}" value={subValue(cur)} onchange={(e) => setSub(side, e.currentTarget.value)}>
-						{#each textTracks as track (track.number)}<option value="t{track.number}" disabled={side === 'src' && isPartialSubtitle(track)}>{trackLabel(track)}{side === 'src' && isPartialSubtitle(track) ? t('make.get.notFullDialogue') : ''}</option>{/each}
+						{#each textTracks as track (track.number)}{@const a = trackAnalyses[side].get(track.number)}<option value="t{track.number}" disabled={unusable(side, track)}>{trackLabel(track)}{a ? ` · ${fmtN(a.dialogue)} ${t('make.unit.lines', { n: a.dialogue })}` : ''}{unusable(side, track) ? t('make.get.notFullDialogue') : ''}</option>{/each}
 						<option value="none">{side === 'src' ? t('make.get.noneTranscribe') : t('make.get.none')}</option>
 					</select>
 					<DropZone inline accept=".srt,.ass,.ssa,.vtt" onfiles={(fs) => setSubFile(side, fs[0])}>{t('make.get.addFile')}</DropZone>
+				{/if}
+				{#if chosen[side]}{@const a = chosen[side]}
+					<details class="analysis small" class:dim={a.dialogue} class:error={!a.dialogue}>
+						<summary>{fmtN(a.dialogue)} {t('make.unit.lines', { n: a.dialogue })}{a.dialogue ? ` · ${clock(a.start / 1000)}–${clock(a.end / 1000)}` : t('make.get.notFullDialogue')}</summary>
+						<ul>
+							{#each a.styles as s (s.name)}
+								<li>{s.name} · {fmtN(s.lines)}{#if s.joined !== undefined} → {fmtN(s.joined)}{/if} · {t('make.get.styleRole', { role: s.role })}</li>
+							{/each}
+						</ul>
+					</details>
 				{/if}
 				{#if side === 'src' && srcSubs.kind === 'none' && open.data && !open.data.transcribe}
 					<span class="error small" style="display:block">{t('make.get.transcribeOffNeedSubs')}</span>
@@ -478,7 +506,7 @@
 			{/if}
 			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION || refused || subsPending || !offer.data}>{t('make.get.make')} <span class="arr">→</span></button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION || refused || subsPending || noDialogue || !offer.data}>{t('make.get.make')} <span class="arr">→</span></button>
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 			</div>
 		</span>
@@ -509,6 +537,13 @@
 		background: var(--bg);
 		color: var(--ink);
 		max-width: 100%;
+	}
+	.analysis summary {
+		cursor: pointer;
+	}
+	.analysis ul {
+		margin: 4px 0 0;
+		padding-inline-start: 1.2em;
 	}
 	.caution {
 		display: block;

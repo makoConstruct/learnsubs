@@ -22,7 +22,7 @@ export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name
 	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const mediaTitles=async()=>window.mediaTitles??[]; export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
 	const fingerprint = fixture('fingerprint.js', `export function fingerprintAudio(file,track,windows,progress,signal) {window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
 return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}`);
-	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>window.subtitleTracks??[];export const mkvSubtitles=async(file,numbers)=>new Map(numbers.map(n=>[n,{file:'Hallo 👋'}]));`);
+	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>window.subtitleTracks??[];export const mkvSubtitles=async(file,numbers)=>new Map(numbers.map(n=>[n,{file:window.subtitleTexts?.[n]??'1\\n00:00:01,000 --> 00:00:02,000\\nHallo 👋\\n'}]));`);
 	const state = fixture('state.js', `export const page={url:new URL(location.href)};`);
 	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte'; import Get from '/src/routes/get/+page.svelte'; import {picked} from '/src/lib/picked.svelte.ts';
@@ -148,14 +148,14 @@ test('Start stops before creating a job when the counted subtitles cost more tha
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
 	const make = page.getByRole('button', { name: 'Make the learnsub' });
 	await make.click();
-	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'economy:offer')?.args)).toMatchObject({ srcChars: 7, trChars: 0, hasSrcSubs: true });
+	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'economy:offer')?.args)).toMatchObject({ srcChars: 40, trChars: 0, hasSrcSubs: true });
 	await expect(make).toBeEnabled(); // back on the form, with no error
 	await expect(page.locator('.error')).toHaveCount(0);
 	expect(await page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:create'))).toBe(false);
 	// Accepting the new figure (now shown) goes ahead.
 	await page.evaluate((shown) => { (window as any).offer = shown; }, paid(30_000));
 	await make.click();
-	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ srcChars: 7 });
+	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ srcChars: 40 });
 });
 
 test('failed optional reference extraction still creates the exact-file learnsub', async ({ page }) => {
@@ -215,6 +215,36 @@ test('creation prefers native-language dialogue over an earlier default signs-an
  await page.getByRole('radio', { name: 'TV / anime episode' }).check();
  await page.getByLabel('Series title', { exact: true }).fill('apothecary');
  await expect(page.getByRole('combobox', { name: 'Translation subtitles', exact: true })).toHaveValue('t4');
+});
+
+test('a track with no dialogue once signs and furigana are out can\'t be chosen, and says what it holds', async ({ page }) => {
+	await page.addInitScript(() => { Object.assign(window, { failReference: true, filename: 'Koupen-chan - S01E10v2.mkv', subtitleTracks: [
+		{ number: 3, codec: 'S_TEXT/ASS', language: 'eng', name: 'Dialogue (geckyzz)', isDefault: true, isForced: false },
+		{ number: 5, codec: 'S_TEXT/ASS', language: 'jpn', name: 'Japanese', isDefault: false, isForced: false }
+	], subtitleTexts: { 5: ['[Script Info]', 'PlayResY: 360', '', '[V4+ Styles]', 'Style: credits', 'Style: credits-furigana', '', '[Events]',
+		'Dialogue: 0,0:00:58.00,0:01:00.00,credits,,0,0,0,fx,{\\pos(26,336)\\an5\\k1}転写',
+		'Dialogue: 0,0:00:58.00,0:01:00.00,credits,,0,0,0,fx,{\\pos(72,336)\\an5\\k1}: geckyzz',
+		'Dialogue: 0,0:00:58.00,0:01:00.00,credits-furigana,,0,0,0,fx,{\\pos(26,326)\\an5\\k1}てんしゃ', ''].join('\n') } }); });
+	await page.reload();
+	await page.getByRole('radio', { name: 'Film', exact: true }).check();
+	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	const spoken = page.getByRole('combobox', { name: 'Japanese subtitles', exact: true });
+	await expect(spoken.locator('option[value="t5"]')).toHaveText('#5 · jpn · Japanese · 0 lines · not a full dialogue track');
+	await expect(spoken.locator('option[value="t5"]')).toBeDisabled();
+	await expect(spoken.locator('option[value="t3"]')).toHaveText('#3 · eng · Dialogue (geckyzz) · 1 lines');
+	// Chosen anyway, as the spoken language's only plainly named track: it says what it holds, and Start waits for
+	// another choice.
+	await expect(spoken).toHaveValue('t5');
+	const held = page.locator('details.analysis').first();
+	await expect(held.locator('summary')).toHaveText('0 lines · not a full dialogue track');
+	await expect(held).toHaveClass(/error/);
+	await held.locator('summary').click();
+	await expect(held.locator('li')).toHaveText(['credits · 2 · signs or karaoke', 'credits-furigana · 1 · readings']);
+	const make = page.getByRole('button', { name: 'Make the learnsub' });
+	await expect(make).toBeDisabled();
+	await spoken.selectOption('none');
+	await expect(make).toBeEnabled();
+	await expect(page.locator('details.analysis summary')).toHaveText(['1 lines · 0:01–0:02']);
 });
 
 const seriesContext = { id: 'series-context', kind: 'series', title: '薬屋のひとりごと', languages: ['ja'], seasons: [{ seasonNumber: 1, episodes: [{ entries: [{ minutes: 24 }] }] }] };
@@ -318,7 +348,7 @@ test.describe('a German-speaking viewer', () => {
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'de', trLanguage: 'de', formatVersion: 3, trChars: 7 }); // code points, not UTF-16 units
+  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'de', trLanguage: 'de', formatVersion: 3, trChars: 40 }); // code points, not UTF-16 units
   expect(await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create').args)).not.toHaveProperty('srcChars');
  });
  test('an English track chosen as the translation is read as English while the gloss stays German', async ({ page }) => {

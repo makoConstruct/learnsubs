@@ -213,24 +213,30 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None):
     typeset dialogue from signs."""
     import pysubs2
     subs = pysubs2.SSAFile.from_string(path.read_text(encoding="utf-8"))
-    if (ruby := ruby_styles(subs)) and any(e.style in ruby for e in subs):
-        n = len(subs)
+    count = lambda: sum(not e.is_comment for e in subs)
+    total, tally = count(), []  # what was taken out or joined, with counts: the log's summary and the error's
+    ruby = ruby_styles(subs)
+    if had := {e.style for e in subs if not e.is_comment and e.style in ruby}:
+        n = count()
         subs.events = [e for e in subs if e.style not in ruby]
-        print(f"{out.stem}: dropped {n - len(subs)} furigana lines (styles: {', '.join(sorted(ruby))})")
+        tally.append(f"{n - count()} furigana ({', '.join(sorted(had))})")
     starts = [] if other is None else sorted(
         e.start for e in pysubs2.SSAFile.from_string(other.read_text(encoding="utf-8")) if not e.is_comment)
     signs, typeset = sign_styles(subs, starts)
     if signs:
-        n = len(subs)
+        n = count()
         subs.events = [e for e in subs if e.style not in signs]
-        print(f"{out.stem}: dropped {n - len(subs)} sign/karaoke lines (styles: {', '.join(sorted(signs))})")
+        tally.append(f"{n - count()} signs or karaoke ({', '.join(sorted(signs))})")
     if typeset:
-        n = len(subs)
+        n, pieces = count(), sum(not e.is_comment and e.style in typeset for e in subs)
         join_fragments(subs, typeset, line_height(subs))
-        print(f"{out.stem}: joined {n} typeset pieces into {len(subs)} lines (styles: {', '.join(sorted(typeset))})")
-    if not any(not e.is_comment and e.plaintext.strip() for e in subs):
+        tally.append(f"{pieces} typeset pieces joined into {pieces - n + count()} lines ({', '.join(sorted(typeset))})")
+    dialogue = sum(not e.is_comment and bool(e.plaintext.strip()) for e in subs)
+    summary = f"{total} lines in, {dialogue} dialogue lines out" + "".join(f"; {t}" for t in tally)
+    print(f"{out.stem}: {summary}")
+    if not dialogue:
         side = {"src": "source", "tr": "translation"}.get(out.stem, out.stem)
-        raise ValueError(f"the {side} subtitles have no dialogue left once signs and karaoke are taken out")
+        raise ValueError(f"the {side} subtitles have no dialogue left once signs and karaoke are taken out: {summary}")
     if lang is not None and lang.code == "ja":
         from .langs.ja import normalize_sdh
         normalize_sdh(subs)

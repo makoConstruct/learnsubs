@@ -25,7 +25,7 @@ const ms = (h: string, m: string, s: string, frac = '0') => ((+h * 60 + +m) * 60
 
 /** SRT and WebVTT: a line with two timestamps starts a cue; the lines up to the next one are its text
  * (pysubs2's reading, including dropping the next cue's number). */
-function parseTimed(src: string): SubCue[] {
+export function parseTimed(src: string): SubCue[] {
 	const cues: { start: number; end: number; lines: string[] }[] = [];
 	for (const line of src.replace(/\r/g, '').split('\n')) {
 		const stamps = [...line.matchAll(STAMP)];

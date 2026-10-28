@@ -1,13 +1,8 @@
 import type { Film, PeerRow } from './session.svelte';
 import { t } from '../i18n/index.svelte';
+import { clock } from '../format';
 
 type PeerStatus = Readonly<Pick<PeerRow, '_id' | 'film' | 'unreachable' | 'joining' | 'lag' | 'readyAt'>>;
-
-/** Seconds as m:ss, or h:mm:ss. */
-export function clock(s: number): string {
-	const n = Math.max(0, Math.ceil(s)), h = Math.floor(n / 3600), m = Math.floor(n / 60) % 60, ss = String(n % 60).padStart(2, '0');
-	return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-}
 
 /** Playback synchrony, whether the peer is too slow yet to play to the end without running out, and how much of the
  * film a peer has, visible to everyone in the room. `now`: the server's clock; `share`: how much of the film the peer

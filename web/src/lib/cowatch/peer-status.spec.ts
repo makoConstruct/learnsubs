@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clock, peerStatus } from './peer-status';
+import { clock } from '../format';
+import { peerStatus } from './peer-status';
 import type { Film, PeerRow } from './session.svelte';
 
 const film = { id: 'current', source: 'source' } as Pick<Film, 'id' | 'source'>;
