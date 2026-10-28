@@ -233,35 +233,68 @@ export function labelBox(l: LaneShape['label']): Box {
 	return { x0, x1: x0 + w, y0: l.y - 7, y1: l.y + 7 };
 }
 
-const SPOTS = [0.5, 0.4, 0.6, 0.3, 0.7]; // where along an edge its pill and labels may go, in the order tried
+// Where along an edge its pill and labels may go, in the order tried: from the middle out, 0.05 at a time, to 0.2 and 0.8;
+// `COARSE`, the few tried before, packs some dense meshes better, so both are tried (spotsOf).
+export const SPOTS = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8];
+export const COARSE = [0.5, 0.4, 0.6, 0.3, 0.7];
 const NODE_HALF = 52, NODE_BELOW = 64; // a node's labels beneath it (SwarmMap.svelte): the share and buffer line's half-width, down to here
 
 /** A node's middle line beneath it: its NAT class and IP families, `—` for each unknown, or alone if the node isn't known. */
 export const natLine = (n: MapNode) => (n.known ? `${n.nat ?? '—'} · ${n.ip ?? '—'}` : '—');
 
-/** Where along each edge (a share of the way from `a` to `b`) its round-trip pill and its lanes' labels go together:
- * the first of `SPOTS` where they clear every node (its ring and labels) and what the edges before it in the graph's
- * order took. An edge with none is left out: it is drawn without them, since piled up they can't be read. */
-export function spotsOf(graph: MapGraph, at: Placed, radius: number, format?: (n: number) => string): Map<MapEdge, number> {
-	const taken: Box[] = graph.nodes.flatMap((n) => {
-		const p = at.get(n.id), half = Math.max(NODE_HALF, nameWidth(n.name, 12) / 2, textWidth(natLine(n), 11) / 2);
-		return p ? [{ x0: p.x - half, x1: p.x + half, y0: p.y - radius - 7, y1: p.y + NODE_BELOW }] : [];
-	});
-	const spots = new Map<MapEdge, number>();
-	for (const e of graph.edges) {
-		const boxes = (t: number): Box[] => {
-			const p = pointOn(e, at, t);
-			if (!p) return [];
-			const w = e.rtt === undefined ? 0 : pillWidth(rttText(e.rtt, format));
-			return [...(w ? [{ x0: p.x - w / 2, x1: p.x + w / 2, y0: p.y - PILL_H / 2, y1: p.y + PILL_H / 2 }] : []), ...lanesOf(e, at, radius, format, t).map((l) => labelBox(l.label))];
-		};
-		const t = SPOTS.find((t) => boxes(t).every((b) => !taken.some((o) => overlap(b, o))));
-		if (t === undefined) continue;
-		spots.set(e, t);
-		taken.push(...boxes(t));
-	}
-	return spots;
+/** What a node at `p` covers: its ring (`radius` and the ring beyond it) and its labels beneath. */
+export function nodeBox(n: MapNode, p: { x: number; y: number }, radius: number): Box {
+	const half = Math.max(NODE_HALF, nameWidth(n.name, 12) / 2, textWidth(natLine(n), 11) / 2);
+	return { x0: p.x - half, x1: p.x + half, y0: p.y - radius - 7, y1: p.y + NODE_BELOW };
 }
+
+/** Where along each edge (a share of the way from `a` to `b`) its round-trip pill and its lanes' labels go together:
+ * a spot where they clear every node (its ring and labels) and every other edge's. Placed four ways, on `SPOTS` and on
+ * `COARSE`, each with the edges with the fewest spots clear of the nodes first and with them by their ends alone (ties
+ * by their ends, so the order holds from one measure to the next): each edge keeps its spot in `previous` (by its ends)
+ * while that is still clear, else takes the first clear one; one with none clear may take one that a single edge placed
+ * before it blocks, if that edge can move to another of its own. Whichever labels the most edges wins, then whichever
+ * keeps the most where they were, then the finer spots, then the fewest first. An edge still without one is left out:
+ * it is drawn without them, since piled up they can't be read. */
+export function spotsOf(graph: MapGraph, at: Placed, radius: number, format?: (n: number) => string, previous?: ReadonlyMap<MapEdge, number>): Map<MapEdge, number> {
+	const nodes = graph.nodes.flatMap((n) => { const p = at.get(n.id); return p ? [nodeBox(n, p, radius)] : []; });
+	const pair = (e: MapEdge) => `${e.a}\n${e.b}`, was = new Map([...(previous ?? [])].map(([e, t]) => [pair(e), t]));
+	const boxes = (e: MapEdge, t: number): Box[] => {
+		const p = pointOn(e, at, t);
+		if (!p) return [];
+		const w = e.rtt === undefined ? 0 : pillWidth(rttText(e.rtt, format));
+		return [...(w ? [{ x0: p.x - w / 2, x1: p.x + w / 2, y0: p.y - PILL_H / 2, y1: p.y + PILL_H / 2 }] : []), ...lanesOf(e, at, radius, format, t).map((l) => labelBox(l.label))];
+	};
+	const clear = new Map(graph.edges.map((e) => [e, new Map(SPOTS.map((t) => [t, boxes(e, t)] as const).filter(([, bs]) => bs.every((b) => !nodes.some((o) => overlap(b, o)))))]));
+	const ends = [...graph.edges].sort((e, f) => (pair(e) < pair(f) ? -1 : 1));
+	const place = (list: number[], fewest: boolean) => {
+		const free = new Map(ends.map((e) => [e, new Map(list.flatMap((t) => { const bs = clear.get(e)!.get(t); return bs ? [[t, bs] as const] : []; }))]));
+		const order = fewest ? [...ends].sort((e, f) => free.get(e)!.size - free.get(f)!.size) : ends; // the sort is stable: ties stay by their ends
+		const spots = new Map<MapEdge, number>();
+		const clashes = (bs: Box[], skip?: MapEdge) => [...spots].filter(([f, t]) => f !== skip && free.get(f)!.get(t)!.some((o) => bs.some((b) => overlap(b, o)))).map(([f]) => f);
+		for (const e of order) { const t = was.get(pair(e)), bs = t === undefined ? undefined : free.get(e)!.get(t); if (bs && !clashes(bs).length) spots.set(e, t!); }
+		for (const e of order) {
+			if (spots.has(e)) continue;
+			const t = [...free.get(e)!].find(([, bs]) => !clashes(bs).length)?.[0];
+			if (t !== undefined) { spots.set(e, t); continue; }
+			repair: for (const [t, bs] of free.get(e)!) { // one edge in the way: move it, if it has another spot clear of the rest and of this one
+				const [f, ...more] = clashes(bs);
+				if (more.length) continue;
+				for (const [u, fs] of free.get(f)!) if (u !== spots.get(f) && !clashes(fs, f).length && !fs.some((b) => bs.some((o) => overlap(b, o)))) { spots.set(f, u); spots.set(e, t); break repair; }
+			}
+		}
+		return spots;
+	};
+	const kept = (spots: Map<MapEdge, number>) => [...spots].filter(([e, t]) => was.get(pair(e)) === t).length;
+	return [place(SPOTS, true), place(SPOTS, false), place(COARSE, true), place(COARSE, false)] // in order of preference on a tie
+		.reduce((best, s) => (s.size > best.size || (s.size === best.size && kept(s) > kept(best)) ? s : best));
+}
+
+/** Below this, the distance a node moved isn't a move: the mesh's layout nudges by less. */
+const STILL = 0.5;
+/** Whether `to` differs from `from`, so a glide starts: someone in one and not the other, or moved more than `STILL`. */
+export const shifted = (from: Placed, to: Placed) =>
+	from.size !== to.size || [...to].some(([id, p]) => { const f = from.get(id); return !f || Math.hypot(p.x - f.x, p.y - f.y) > STILL; });
 
 /** A glide's progress `k` (0 to 1, held there outside it) eased out on a cubic: 0.875 of the way at half time. */
 export const easeOut = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;

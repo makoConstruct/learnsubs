@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Card, CardLink } from './cards';
 import type { PeerRow } from './session.svelte';
-import { HALO, MAP_W, MARGIN, PILL_H, easeOut, glide, labelBox, laneSpeed, lanesOf, laneWidth, mapHeight, meshLayout, nameWidth, pillWidth, pointOn, rateText, rttColour, rttText, spotsOf, swarmGraph, treeLayout, treeRows, type MapEdge, type MapGraph, type MapNode, type Placed } from './swarm-map';
+import { HALO, MAP_W, MARGIN, PILL_H, easeOut, glide, labelBox, laneSpeed, lanesOf, laneWidth, mapHeight, meshLayout, nameWidth, nodeBox, pillWidth, pointOn, rateText, rttColour, rttText, shifted, SPOTS, spotsOf, swarmGraph, treeLayout, treeRows, type MapEdge, type MapGraph, type MapNode, type Placed } from './swarm-map';
 import type { LinkTelemetry, Rate, Telemetry } from './telemetry';
 
 const peer = (id: string) => ({ _id: id, name: id.toUpperCase(), hue: id.charCodeAt(0), angle: 30 }) as unknown as PeerRow;
@@ -249,16 +249,53 @@ describe('spotsOf', () => {
 		expect(nameWidth('Ann', 12)).toBeCloseTo(3 * 7.2 + HALO, 10);
 		expect(nameWidth('李小龍', 12)).toBe(3 * 12 + HALO);
 	});
+	/** Every placed pill and label against every other edge's and every node's: the pairs that overlap. */
+	const clashes = (graph: MapGraph, at: Placed, spots: Map<MapEdge, number>) => {
+		const nodes = graph.nodes.map((n) => nodeBox(n, at.get(n.id)!, 15));
+		const placed = [...spots].map(([e, t]) => [...(e.rtt === undefined ? [] : [pill(e, at, t)]), ...lanesOf(e, at, 15, undefined, t).map((l) => labelBox(l.label))]);
+		return placed.flatMap((bs, i) => bs.flatMap((p) => [...nodes, ...placed.slice(i + 1).flat()].filter((q) => overlap(p, q)))).length;
+	};
+	const lanes = (e: MapEdge): MapEdge => ({ ...e, rtt: 20, ab: { rate: 2_000_000 }, ba: { rate: 40_000 } });
+	const n = 12, ring = ids(n), crowd: MapGraph = { ...mapOf(ring), edges: mapOf(ring, ring.flatMap((id, i) => [1, 2, 3, 4].map((k) => `${id}-p${(i + k) % n}`))).edges.map(lanes) };
 	it('gives an edge with no clear spot none, so it is drawn without its pill and labels, and nothing placed overlaps', () => {
-		const n = 12, ring = ids(n), pairs = ring.flatMap((id, i) => [1, 2, 3, 4].map((k) => `${id}-p${(i + k) % n}`));
-		const crowd: MapGraph = { ...mapOf(ring), edges: mapOf(ring, pairs).edges.map((e) => ({ ...e, rtt: 20, ab: { rate: 2_000_000 }, ba: { rate: 40_000 } })) };
 		const at = meshLayout(crowd, mapHeight(crowd), new Map()), spots = spotsOf(crowd, at, 15);
-		expect(crowd.edges.length).toBe(48);
-		expect(spots.size).toBeGreaterThan(0);
-		expect(spots.size).toBeLessThan(crowd.edges.length);
-		const boxes = [...spots].map(([e, t]) => [pill(e, at, t), ...lanesOf(e, at, 15, undefined, t).map((l) => labelBox(l.label))]);
-		for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++)
-			for (const p of boxes[i]) for (const q of boxes[j]) expect(overlap(p, q)).toBe(false);
+		expect(crowd.edges.length).toBe(48); // 12 people, 8 links each
+		expect(spots.size).toBe(8); // first fit in edge order placed 6
+		expect(clashes(crowd, at, spots)).toBe(0);
+	});
+	it('labels as many edges of a full mesh of four as any choice of spots could, clear of each other and the nodes', () => {
+		const four = ids(4), diamond: MapGraph = { nodes: four.map((id, i): MapNode => ({ id, name: `Person${i}`, hue: 0, angle: 0, me: i === 0, known: true, nat: 'cone', ip: 'v4', share: 0.42, buffer: 30 })),
+			edges: four.flatMap((a, i) => four.slice(i + 1).map((b): MapEdge => ({ a, b, rtt: 23, relayed: false, ab: { rate: 2_000_000 }, ba: { rate: 400_000 } }))), fastest: 2_000_000 };
+		const at = meshLayout(diamond, mapHeight(diamond), new Map()), spots = spotsOf(diamond, at, 15);
+		const nodes = diamond.nodes.map((n) => nodeBox(n, at.get(n.id)!, 15));
+		const choices = diamond.edges.map((e) => SPOTS.map((t) => [pill(e, at, t), ...lanesOf(e, at, 15, undefined, t).map((l) => labelBox(l.label))]).filter((bs) => bs.every((b) => !nodes.some((o) => overlap(b, o)))));
+		const most = (i: number, taken: { x0: number; x1: number; y0: number; y1: number }[]): number => i === choices.length ? 0 : // every choice of spots, each edge's or none
+			Math.max(most(i + 1, taken), ...choices[i].filter((bs) => bs.every((b) => !taken.some((o) => overlap(b, o)))).map((bs) => 1 + most(i + 1, [...taken, ...bs])));
+		expect(most(0, [])).toBe(5); // p1–p3 and p2–p3 can't both be labelled: their inner rate labels meet above p3 at every spot
+		expect(spots.size).toBe(5); // first fit in edge order placed 4
+		expect(clashes(diamond, at, spots)).toBe(0);
+	});
+	it('labels a full mesh of eight no fewer edges than first fit on the old spots did', () => {
+		const eight = ids(8), full: MapGraph = { ...mapOf(eight), edges: mapOf(eight, eight.flatMap((a, i) => eight.slice(i + 1).map((b) => `${a}-${b}`))).edges
+			.map((e) => ({ ...e, rtt: 23, ab: { rate: 2_000_000 }, ba: { rate: 400_000 } })) };
+		const at = meshLayout(full, mapHeight(full), new Map()), spots = spotsOf(full, at, 15);
+		expect(full.edges.length).toBe(28);
+		expect(spots.size).toBeGreaterThanOrEqual(5); // first fit on 0.5, 0.4, 0.6, 0.3, 0.7 in edge order placed 5
+		expect(clashes(full, at, spots)).toBe(0);
+	});
+	it('places the same edges at the same spots for the same input, in whatever order the edges come', () => {
+		const at = meshLayout(crowd, mapHeight(crowd), new Map()), spots = spotsOf(crowd, at, 15);
+		const byPair = (s: Map<MapEdge, number>) => new Map([...s].map(([e, t]) => [`${e.a}-${e.b}`, t]));
+		expect(byPair(spotsOf(crowd, at, 15))).toEqual(byPair(spots));
+		expect(byPair(spotsOf({ ...crowd, edges: crowd.edges.map((e) => ({ ...e })).reverse() }, at, 15))).toEqual(byPair(spots));
+	});
+	it('keeps an edge’s previous spot while it is still clear, matched by its ends', () => {
+		const at: Placed = new Map([['a', { x: 200, y: 100 }], ['b', { x: 700, y: 200 }]]);
+		const e: MapEdge = { a: 'a', b: 'b', rtt: 20, relayed: false, ab: { rate: 1_000_000 } };
+		expect(spotsOf(g(['a', 'b'], [e]), at, 15, undefined, new Map([[{ ...e }, 0.35]])).get(e)).toBe(0.35);
+		expect(spotsOf(g(['a', 'b'], [e]), at, 15, undefined, new Map([[{ ...e, b: 'c' }, 0.35]])).get(e)).toBe(0.5); // another pair's
+		const near: Placed = new Map([['a', { x: 200, y: 100 }], ['b', { x: 400, y: 100 }]]); // 0.2 of the way is inside a's labels
+		expect(spotsOf(g(['a', 'b'], [e]), near, 15, undefined, new Map([[e, 0.2]])).get(e)).toBe(0.5);
 	});
 	it('lifts a tree edge’s pill off its parent’s labels', () => {
 		const at: Placed = new Map([['a', { x: 500, y: 45 }], ['b', { x: 500, y: 155 }]]); // one row (110) apart
@@ -268,6 +305,17 @@ describe('spotsOf', () => {
 });
 
 describe('glide', () => {
+	it('moves on a layout that shifts someone more than half a unit from where they are drawn, or adds or drops someone', () => {
+		const drawn: Placed = new Map([['a', { x: 100, y: 100 }], ['b', { x: 300, y: 200 }]]);
+		const nudged = (dx: number, dy: number): Placed => new Map([...drawn, ['b', { x: 300 + dx, y: 200 + dy }]]);
+		expect(shifted(drawn, nudged(0.5, 0))).toBe(false);
+		expect(shifted(drawn, nudged(0, -0.5))).toBe(false);
+		expect(shifted(drawn, nudged(0.375, 0.375))).toBe(true);
+		expect(shifted(drawn, new Map([...drawn, ['c', { x: 1, y: 1 }]]))).toBe(true);
+		expect(shifted(drawn, new Map([['a', { x: 100, y: 100 }]]))).toBe(true);
+		expect(shifted(drawn, new Map([['a', { x: 100, y: 100 }], ['c', { x: 300, y: 200 }]]))).toBe(true);
+		expect(shifted(new Map(), new Map())).toBe(false);
+	});
 	it('eases out on a cubic: 0.875 of the way at half time, held at its ends', () => {
 		expect([0, 0.5, 1, -1, 2].map(easeOut)).toEqual([0, 0.875, 1, 0, 1]);
 	});

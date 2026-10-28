@@ -3,7 +3,7 @@
 	import { hueColor } from './Disc.svelte';
 	import type { PeerRow, Session } from './session.svelte';
 	import { mapView } from './map-open.svelte';
-	import { MAP_W, PILL_H, glide, lanesOf, laneSpeed, mapHeight, meshLayout, natLine, pillWidth, pointOn, rttColour, rttText, spotsOf, swarmGraph, treeLayout, treeRows,
+	import { MAP_W, PILL_H, glide, lanesOf, laneSpeed, mapHeight, meshLayout, natLine, pillWidth, pointOn, rttColour, rttText, shifted, spotsOf, swarmGraph, treeLayout, treeRows,
 		type LaneShape, type MapEdge, type MapGraph, type MapNode, type Placed } from './swarm-map';
 	import { rates, type Telemetry } from './telemetry';
 	import { i18n } from '../i18n/index.svelte';
@@ -14,9 +14,10 @@
 	// as wide as its rate and moving towards whoever receives it, faster the faster it is; dotted where a relay carries
 	// it. Links come from this browser's own and from the cards it holds of everyone else's. A mesh is laid out by force,
 	// settling from where it was; a tree hangs from the film's source. An edge's pill and rate labels go together where
-	// along it they clear the nodes and other edges' (spotsOf). Measured every second while open, paths every 2; when the
-	// layout changes the drawing glides to it, and under reduced motion (followed as it changes) it jumps and the lanes
-	// stand still. Where no spot is clear the edge goes without them. Text is haloed in the ground, so lanes stop short of
+	// along it they clear the nodes and other edges' (spotsOf), each keeping its spot from one measure to the next while it
+	// stays clear. Measured every second while open, paths every 2; when the layout moves someone (more than a nudge) the
+	// drawing glides to it, and under reduced motion (followed as it changes) it jumps and the lanes stand still. Where no
+	// spot is clear the edge goes without them. Text is haloed in the ground, so lanes stop short of
 	// it. The drawing is left to right whatever the page's direction, and at least 720 wide, scrolling sideways in its box
 	// on a phone; screen readers skip it for the compact telemetry list.
 	let { session }: { session: Session } = $props();
@@ -64,7 +65,7 @@
 
 	$effect(() => {
 		const motion = matchMedia('(prefers-reduced-motion: reduce)'); // matches: no motion
-		let ticks = 0, before: Telemetry | null = null, film: string | undefined, previous: Placed = new Map();
+		let ticks = 0, before: Telemetry | null = null, film: string | undefined, previous: Placed = new Map(), labelled = new Map<MapEdge, number>();
 		let from: Placed = new Map(), target: Placed = new Map(), start = 0, raf = 0, last = 0, gliding = false, seen = true;
 		const offsets = new Map<string, number>();
 		const at = (t: number) => glide(from, target, (t - start) / GLIDE); // where each node is drawn at time `t`
@@ -75,15 +76,16 @@
 			const g = swarmGraph({ me: session.me ?? '', peers, snap: next, rates: measured, reach: session.reach, progress: (p) => session.progress(p) });
 			const rows = new Map<string, PeerRow>(peers.map((p) => [p._id, p])), source = room?.film?.source ?? null;
 			const parentOf = (id: string) => { const p = rows.get(id); return p && session.parentOf(p); };
-			if (room?.film?.id !== film) { film = room?.film?.id; previous = new Map(); } // a new film: lay the mesh out afresh
+			if (room?.film?.id !== film) { film = room?.film?.id; previous = new Map(); labelled = new Map(); } // a new film: lay the mesh and labels out afresh
 			const tree = room?.mode === 'tree';
 			h = mapHeight(g, tree ? treeRows(g, parentOf, source).length : undefined);
 			const placed = tree ? treeLayout(g, parentOf, source, h) : meshLayout(g, h, previous);
 			previous = placed;
-			const now = performance.now(), here = motion.matches ? placed : at(now);
-			[from, target, start, gliding] = [here, placed, now, !motion.matches];
+			const now = performance.now(), drawn = at(now), move = !motion.matches && shifted(drawn, placed); // the mesh's sub-unit nudges just land
+			const here = move ? drawn : placed;
+			[from, target, start, gliding] = [here, placed, now, move];
 			graph = g;
-			spots = spotsOf(g, placed, DISC, format);
+			spots = labelled = spotsOf(g, placed, DISC, format, labelled);
 			shown = new Map([...placed].map(([id, p]) => [id, here.get(id) ?? p]));
 			run();
 		};
@@ -116,7 +118,7 @@
 		const timer = setInterval(take, 1000);
 		motion.addEventListener('change', follow);
 		// Scrolled out of sight the loop stops; back in sight it picks up (a glide cut short lands).
-		const sight = new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; if (seen) run(); else stop(); });
+		const sight = new IntersectionObserver((entries) => { seen = entries.at(-1)!.isIntersecting; if (seen) run(); else stop(); }); // the latest
 		sight.observe(map);
 		return () => { clearInterval(timer); stop(); sight.disconnect(); motion.removeEventListener('change', follow); };
 	});

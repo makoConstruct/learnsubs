@@ -14,7 +14,7 @@ links are slow or relayed, where the film flows and how fast) needs a picture.
   chat. The same button closes it. Player, chat and the compact telemetry list stay as they are.
 - People are nodes; links are lines. Colour is round trip, width and movement speed are bit rate, dotted is a relay,
   and each direction that carries data has its own lane moving towards whoever receives it.
-- No legend, no header strip, no new translatable text. Labels are names, numbers with units (`ms`, `kb/s`, `Mb/s`, `%`,
+- No legend, no header strip, one new message only (the ⤢ button's name, "network map"). Labels are names, numbers with units (`ms`, `kb/s`, `Mb/s`, `%`,
   `s`), arrows, and the untranslated NAT and IP terms the compact list already shows.
 - Mockups: `.superpowers/brainstorm/66201-1793152731/content/flow-v2.html` (the drawing) and `page.html` (the page).
 
@@ -66,9 +66,12 @@ The box is 1000 units wide (`MAP_W`) and `h` tall, with margins for the labels (
 - **Tree**: rows by depth from the film's source (a node with no parent; this browser's `Session.parent(p)` gives each
   peer's parent from the room). Children are centred under their parent, in room order. A peer with no parent who isn't
   the source (reconnecting) goes in a row of its own at the bottom.
-- The map's height, in the box's units: for a tree, its rows 110 apart (`ROW`: a node's labels reach 64 below it, the next
-  ring 22 above the next) inside the margins; for a mesh, 340 plus 60 per 8 nodes past 8. Either is clamped to 340–640.
-- **Glide**: each time the layout changes, the nodes (and their edges, pills and labels with them) move from where they
+- The map's height, in the box's units: for a tree, room for its rows 110 apart (`ROW`: a node's labels reach 64 below
+  it, the next ring 22 above the next) inside the margins; for a mesh, 340 plus 60 per 8 nodes past 8. Either is clamped
+  to 340–640. A tree's rows are spread evenly over the clamped height, so they are at least 110 apart up to five rows
+  (fewer than three spread wider; past five they close up).
+- **Glide**: each time the layout moves someone more than half a unit from where they are drawn (`shifted`; the mesh
+  nudges by less from one measure to the next, and those land without one), or someone joins or leaves, the nodes (and their edges, pills and labels with them) move from where they
   are drawn to their new places over 600 ms, eased out on a cubic (0.875 of the way at half time). A node new to the
   layout appears in place; one that left is dropped. The glide moves the SVG attributes directly on
   `requestAnimationFrame`, not through Svelte. Under `prefers-reduced-motion: reduce` the drawing jumps.
@@ -87,10 +90,19 @@ compute rates against the previous snapshot (`rates` in `telemetry.ts`), build t
   lanes dotted (`2 10`, round caps).
 - **Labels**: on the edge, a pill with `N ms`; beside it, on each lane's side, that lane's rate with an arrow
   (`→ ← ↑ ↓`, by the lane's dominant direction) pointing the way it flows, pushed clear of the pill beside an edge
-  running up or down. The pill and the rate labels go together at a share `t` of the way along the edge (`spotsOf`): the
-  first of 0.5, 0.4, 0.6, 0.3, 0.7 where their boxes clear every node (its ring and labels) and what the edges before it
-  in the graph's order took. An edge where none clears is drawn without its pill and rate labels (colour, width and
-  moving lanes still show), since piled up they can't be read. In a dense mesh that is many of them.
+  running up or down. The pill and the rate labels go together at a share `t` of the way along the edge (`spotsOf`), one
+  of 0.5, 0.45, 0.55, 0.4, 0.6, … out to 0.2 and 0.8 (`SPOTS`, tried in that order) where their boxes clear every node (its
+  ring and labels) and every other edge's. An edge keeps its spot from the measure before while it is still clear, unless another
+  placement labels more edges (spots dropped with the film); otherwise it takes the first clear one; with none, it may take one that a single edge placed
+  before it blocks, if that edge can move to another of its own clear of the rest (one move, no further). That is run
+  four ways: on `SPOTS` and on the coarser 0.5, 0.4, 0.6, 0.3, 0.7 (`COARSE`, which packs some dense meshes better),
+  each with the edges with the fewest spots clear of the nodes first and with them by their ends alone (ties always by
+  their ends, so the order holds between measures). The way that labels the most edges wins; on a tie, the one that
+  keeps the most at their spots from before, then `SPOTS`, then the fewest first. An edge where
+  none clears is drawn without its pill and rate labels (colour, width and moving lanes still show), since piled up
+  they can't be read. In a dense mesh that is many of them: a full mesh of four as `meshLayout` lays it out labels 5 of
+  its 6 edges (no choice of spots does better); with plain number formatting a full mesh of eight labels 5 of 28,
+  and 12 people with 8 links each 8 of 48 (counts shift a little with the locale's number widths).
 - **Text halos**: every text has a halo in the ground's colour (`paint-order: stroke; stroke: #0d1014; stroke-width: 4px;
   stroke-linejoin: round`), so lanes stop short of the letters whatever the font; no backing rects. The pill keeps its
   rounded rect. The boxes `spotsOf` places follow the drawn text: mono at 0.6 em a character, names in the sans font at
@@ -110,7 +122,8 @@ compute rates against the previous snapshot (`rates` in `telemetry.ts`), build t
 
 ## Opening it
 
-- `Chat.svelte`: a ⤢ button beside "telemetry ▾", `aria-label={t('cowatch.telemetry.open')}`, `aria-expanded`, shown
+- `Chat.svelte`: a ⤢ button beside "telemetry ▾", `aria-label` and `title` `t('cowatch.telemetry.map')` ("network map", the one message this feature adds, approved by
+  the user), `aria-expanded`, shown
   only where the map can appear: `CowatchView` sets Chat's `map` prop in the player's `side` snippet, and not over the
   picture in fullscreen (its `overlay` flag); not in the chat drawn alone (no film, or the film unreachable). In
   fullscreen with the chat beside the picture the snippet can't tell, so ⤢ shows there.
@@ -131,10 +144,12 @@ compute rates against the previous snapshot (`rates` in `telemetry.ts`), build t
   - `meshLayout` is deterministic for the same input, pins this browser top centre, keeps every node inside the box,
     and moves an existing node little when one node is added.
   - an edge's round trip falls back to the newest report that has one.
-  - `spotsOf` moves crossing edges' labels apart, keeps a lone edge's in the middle, and in a crowded mesh (12 people, 48
-    edges) gives some edges no spot while every placed box clears every other; `labelBox` and `nameWidth` measure the
-    drawn text and halo.
-  - the glide's easing and its from/to merge.
+  - `spotsOf` moves crossing edges' labels apart, keeps a lone edge's in the middle, labels a full mesh of four as many
+    edges as any choice of spots could, a full mesh of eight as many as first fit did, and in a crowded mesh (12 people,
+    48 edges) places more than first fit did and
+    gives the rest no spot, every placed box clearing every other and the nodes; it is the same whatever order the edges
+    come in, and keeps a previous spot while clear; `labelBox` and `nameWidth` measure the drawn text and halo.
+  - the glide's easing and its from/to merge; `shifted` ignores moves of half a unit or less.
 - One throwaway browser run (as for the cards): a tree session of six, the map opened on the host, screenshots checked.
   The sandbox needs `--disable-features=WebRtcHideLocalIpsWithMdns`.
 
