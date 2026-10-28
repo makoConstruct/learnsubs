@@ -146,11 +146,16 @@ describe('drawing', () => {
 	it('colours an edge by its round trip, 50 and 150 ms in the middle band, grey without one', () => {
 		expect([undefined, 49, 50, 150, 151].map(rttColour)).toEqual(['#7d858e', '#5fd3b5', '#e3c867', '#e3c867', '#ff7a6b']);
 	});
-	it('widens a lane with the log of its rate and speeds it up in proportion to the fastest', () => {
+	it('widens a lane with the log of its rate and speeds it up in proportion to the fastest, which flows on a log10 scale up to 1 Gb/s', () => {
 		expect(laneWidth(0)).toBe(1.5);
 		expect(laneWidth(100_000)).toBeCloseTo(2.6, 10);
 		expect(laneSpeed(1, 0)).toBe(0);
-		expect(laneSpeed(50, 100)).toBe(30);
+		expect(laneSpeed(1e9, 1e9)).toBeCloseTo(60, 10);
+		expect(laneSpeed(4e9, 4e9)).toBe(60); // past 1 Gb/s no faster
+		expect(laneSpeed(5e8, 1e9)).toBeCloseTo(30, 10); // the others in proportion to the fastest
+		expect(laneSpeed(1e6, 1e6)).toBeCloseTo(30, 1); // the fastest itself on a log10 scale: 1 Mb/s half way from 1 kb/s
+		expect(laneSpeed(1e7, 1e7)).toBeCloseTo(40, 1);
+		expect(laneSpeed(5e5, 1e6) / laneSpeed(1e6, 1e6)).toBeCloseTo(0.5, 10);
 	});
 	it('writes rates in the panel’s units', () => {
 		expect(rateText(40_000)).toBe('40 kb/s');

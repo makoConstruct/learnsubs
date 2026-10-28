@@ -166,8 +166,12 @@ export function meshLayout(graph: MapGraph, h: number, previous: Placed): Placed
 export const rttColour = (rtt?: number) => (rtt === undefined ? '#7d858e' : rtt < 50 ? '#5fd3b5' : rtt <= 150 ? '#e3c867' : '#ff7a6b');
 /** A lane's stroke width for its rate in bits/s. */
 export const laneWidth = (rate: number) => 1.5 + 1.1 * Math.log2(1 + rate / 100_000);
-/** How fast a lane's dashes flow, in px/s: 60 for the graph's `fastest` lane, the others in proportion. */
-export const laneSpeed = (rate: number, fastest: number) => (fastest > 0 ? (60 * rate) / fastest : 0);
+/** The rate in bits/s whose lane flows at full speed, and the rate the log scale starts from (the panel's least unit). */
+const FULL_RATE = 1_000_000_000, LEAST_RATE = 1000;
+/** How fast a lane's dashes flow, in px/s: the graph's `fastest` lane at 60 for 1 Gb/s or more, less on a log10 scale
+ * of its rate from 1 kb/s (30 at 1 Mb/s), and the others in proportion to it. */
+export const laneSpeed = (rate: number, fastest: number) =>
+	fastest > 0 ? ((60 * Math.min(1, Math.log10(1 + fastest / LEAST_RATE) / Math.log10(1 + FULL_RATE / LEAST_RATE))) * rate) / fastest : 0;
 /** A rate in bits/s in the panel's units: whole kb/s while they round under 1000, else Mb/s to one decimal; `format` writes
  * the number (the panel's, for the locale). */
 export function rateText(bits: number, format?: (n: number) => string): string {
