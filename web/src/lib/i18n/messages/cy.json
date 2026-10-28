@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "nid dyma’r ffeil y gwnaed y dasg hon ohoni",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · gorfodol} other {}}",
 	"make.get.notFullDialogue": " · nid trac deialog llawn",
+	"make.get.styleRole": "{role, select, dialogue {deialog} typeset {deialog wedi'i gosod} sign {testun ar y sgrin neu karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Canslwyd y llwytho i fyny.",
 	"make.get.uploadFailed": "methodd y llwytho i fyny",
 	"make.get.uploadFailedStatus": "methodd y llwytho i fyny: {status}",

@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "det är inte filen som detta jobb skapades från",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · tvingat} other {}}",
 	"make.get.notFullDialogue": " · inte ett komplett dialogspår",
+	"make.get.styleRole": "{role, select, dialogue {dialog} typeset {placerad dialog} sign {skärmtext eller karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Uppladdning avbruten.",
 	"make.get.uploadFailed": "uppladdning misslyckades",
 	"make.get.uploadFailedStatus": "uppladdning misslyckades: {status}",

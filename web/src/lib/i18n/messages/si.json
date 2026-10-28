@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "එය මෙම කාර්යය සෑදූ ගොනුව නොවේ",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · බලහත්කාර} other {}}",
 	"make.get.notFullDialogue": " · සම්පූර්ණ සංවාද ධාවන පථයක් නොවේ",
+	"make.get.styleRole": "{role, select, dialogue {සංවාද} typeset {ස්ථානගත කළ සංවාද} sign {තිරයේ ලියවිලි හෝ කැරෝකේ} furigana {ෆුරිගානා} other {}}",
 	"make.get.uploadCancelled": "උඩුගත කිරීම අවලංගු කරන ලදී.",
 	"make.get.uploadFailed": "උඩුගත කිරීම අසාර්ථකයි",
 	"make.get.uploadFailedStatus": "උඩුගත කිරීම අසාර්ථකයි: {status}",

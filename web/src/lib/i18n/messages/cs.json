@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "toto není soubor, ze kterého byla úloha vytvořena",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · vynucené} other {}}",
 	"make.get.notFullDialogue": " · neúplná stopa dialogů",
+	"make.get.styleRole": "{role, select, dialogue {dialog} typeset {umístěný dialog} sign {nápisy na obrazovce nebo karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Nahrávání zrušeno.",
 	"make.get.uploadFailed": "nahrávání selhalo",
 	"make.get.uploadFailedStatus": "nahrávání selhalo: {status}",

@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "hau ez da lan hau egiteko erabili zen fitxategia",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · behartua} other {}}",
 	"make.get.notFullDialogue": " · ez da elkarrizketa-pista osoa",
+	"make.get.styleRole": "{role, select, dialogue {elkarrizketa} typeset {kokatutako elkarrizketa} sign {pantailako testuak edo karaokea} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Igoera bertan behera utzi da.",
 	"make.get.uploadFailed": "igoerak huts egin du",
 	"make.get.uploadFailedStatus": "igoerak huts egin du: {status}",

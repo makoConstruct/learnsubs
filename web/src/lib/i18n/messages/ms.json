@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "itu bukan fail yang digunakan untuk membuat tugas ini",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · paksa} other {}}",
 	"make.get.notFullDialogue": " · bukan trek dialog penuh",
+	"make.get.styleRole": "{role, select, dialogue {dialog} typeset {dialog berkedudukan} sign {teks skrin atau karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Muat naik dibatalkan.",
 	"make.get.uploadFailed": "muat naik gagal",
 	"make.get.uploadFailedStatus": "muat naik gagal: {status}",

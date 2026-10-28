@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "tai ne failas, iš kurio sukurta ši užduotis",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · priverstinis} other {}}",
 	"make.get.notFullDialogue": " · ne visas dialogų takelis",
+	"make.get.styleRole": "{role, select, dialogue {dialogai} typeset {išdėstyti dialogai} sign {užrašai ekrane arba karaokė} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Įkėlimas atšauktas.",
 	"make.get.uploadFailed": "įkėlimas nepavyko",
 	"make.get.uploadFailedStatus": "įkėlimas nepavyko: {status}",

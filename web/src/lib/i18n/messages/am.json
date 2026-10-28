@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ይህ ስራ የተሰራበት ፋይል አይደለም",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · አስገዳጅ} other {}}",
 	"make.get.notFullDialogue": " · ሙሉ የውይይት ትራክ አይደለም",
+	"make.get.styleRole": "{role, select, dialogue {ውይይት} typeset {በቦታ የተቀመጠ ውይይት} sign {በስክሪን ላይ ያለ ጽሑፍ ወይም ካራኦኬ} furigana {ፉሪጋና} other {}}",
 	"make.get.uploadCancelled": "መስቀል ተሰርዟል።",
 	"make.get.uploadFailed": "መስቀል አልተሳካም",
 	"make.get.uploadFailedStatus": "መስቀል አልተሳካም፦ {status}",

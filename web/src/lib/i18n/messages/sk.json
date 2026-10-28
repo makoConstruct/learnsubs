@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "to nie je súbor, z ktorého bola táto úloha vytvorená",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · vynútené} other {}}",
 	"make.get.notFullDialogue": " · nie je celý dialóg",
+	"make.get.styleRole": "{role, select, dialogue {dialóg} typeset {umiestnený dialóg} sign {nápisy na obrazovke alebo karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Odosielanie sa zrušilo.",
 	"make.get.uploadFailed": "odosielanie zlyhalo",
 	"make.get.uploadFailedStatus": "odosielanie zlyhalo: {status}",

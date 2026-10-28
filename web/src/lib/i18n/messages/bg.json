@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "това не е файлът, от който е създадена задачата",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · принудителни} other {}}",
 	"make.get.notFullDialogue": " · не е пълна диалогова писта",
+	"make.get.styleRole": "{role, select, dialogue {диалог} typeset {позициониран диалог} sign {надписи на екрана или караоке} furigana {фуригана} other {}}",
 	"make.get.uploadCancelled": "Качването е отменено.",
 	"make.get.uploadFailed": "качването не успя",
 	"make.get.uploadFailedStatus": "качването не успя: {status}",

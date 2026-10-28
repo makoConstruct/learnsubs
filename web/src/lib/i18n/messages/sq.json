@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "nuk është skedari nga i cili u krijua kjo punë",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · të detyruara} other {}}",
 	"make.get.notFullDialogue": " · nuk është pistë e plotë dialogu",
+	"make.get.styleRole": "{role, select, dialogue {dialog} typeset {dialog i pozicionuar} sign {mbishkrime në ekran ose karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Ngarkimi u anulua.",
 	"make.get.uploadFailed": "ngarkimi dështoi",
 	"make.get.uploadFailedStatus": "ngarkimi dështoi: {status}",

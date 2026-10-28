@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ez nem az a fájl, amelyből ez a feladat készült",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · kényszerített} other {}}",
 	"make.get.notFullDialogue": " · nem teljes párbeszédsáv",
+	"make.get.styleRole": "{role, select, dialogue {párbeszéd} typeset {elhelyezett párbeszéd} sign {képernyőszövegek vagy karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Feltöltés megszakítva.",
 	"make.get.uploadFailed": "a feltöltés sikertelen",
 	"make.get.uploadFailedStatus": "a feltöltés sikertelen: {status}",

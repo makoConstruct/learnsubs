@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ní hé an comhad ónar rinneadh an jab seo é",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · éigeantaithe} other {}}",
 	"make.get.notFullDialogue": " · ní rian iomlán comhrá é",
+	"make.get.styleRole": "{role, select, dialogue {comhrá} typeset {comhrá suite} sign {téacs ar an scáileán nó karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Cealaíodh an uaslódáil.",
 	"make.get.uploadFailed": "theip ar an uaslódáil",
 	"make.get.uploadFailedStatus": "theip ar an uaslódáil: {status}",

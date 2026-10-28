@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "bu ish yaratilgan fayl emas",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · majburiy} other {}}",
 	"make.get.notFullDialogue": " · toʻliq dialog treki emas",
+	"make.get.styleRole": "{role, select, dialogue {dialog} typeset {joylashtirilgan dialog} sign {ekrandagi yozuvlar yoki karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Serverga yuklash bekor qilindi.",
 	"make.get.uploadFailed": "serverga yuklab boʻlmadi",
 	"make.get.uploadFailedStatus": "serverga yuklab boʻlmadi: {status}",

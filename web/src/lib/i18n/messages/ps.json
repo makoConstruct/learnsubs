@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "دا هغه فایل نه دی چې دې دندې ترې جوړه شوې",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · اجباري} other {}}",
 	"make.get.notFullDialogue": " · د بشپړې خبرې اترې ټریک نه دی",
+	"make.get.styleRole": "{role, select, dialogue {خبرې اترې} typeset {ځای پر ځای شوې خبرې اترې} sign {پر پرده لیکنې یا کراوکې} furigana {فوريګانا} other {}}",
 	"make.get.uploadCancelled": "پورته کول لغوه شو.",
 	"make.get.uploadFailed": "پورته کول ناکام شو",
 	"make.get.uploadFailedStatus": "پورته کول ناکام شو: {status}",

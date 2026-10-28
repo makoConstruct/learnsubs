@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "இந்தப் பணி உருவாக்கப்பட்ட கோப்பு இது அல்ல",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · கட்டாயம்} other {}}",
 	"make.get.notFullDialogue": " · முழு உரையாடல் டிராக் அல்ல",
+	"make.get.styleRole": "{role, select, dialogue {உரையாடல்} typeset {இடம் அமைக்கப்பட்ட உரையாடல்} sign {திரையில் உள்ள எழுத்துகள் அல்லது கரோக்கே} furigana {ஃபுரிகானா} other {}}",
 	"make.get.uploadCancelled": "பதிவேற்றம் ரத்து செய்யப்பட்டது.",
 	"make.get.uploadFailed": "பதிவேற்றம் தோல்வி",
 	"make.get.uploadFailedStatus": "பதிவேற்றம் தோல்வி: {status}",

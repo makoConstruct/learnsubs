@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ليس الملف الذي أُنشئت منه هذه المهمة",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · إجباري} other {}}",
 	"make.get.notFullDialogue": " · ليس مسار حوار كاملًا",
+	"make.get.styleRole": "{role, select, dialogue {حوار} typeset {حوار بمواضع محددة} sign {نصوص على الشاشة أو كاريوكي} furigana {فوريغانا} other {}}",
 	"make.get.uploadCancelled": "تم إلغاء الرفع.",
 	"make.get.uploadFailed": "فشل الرفع",
 	"make.get.uploadFailedStatus": "فشل الرفع: {status}",

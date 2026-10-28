@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ehara i te kōnae i hangaia ai tēnei mahi",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · kua herea} other {}}",
 	"make.get.notFullDialogue": " · ehara i te ara kōrero katoa",
+	"make.get.styleRole": "{role, select, dialogue {kōrero} typeset {kōrero kua whakatakotoria} sign {kupu kei te mata, karaoke rānei} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Kua whakakorea te tuku ake.",
 	"make.get.uploadFailed": "i rahua te tuku ake",
 	"make.get.uploadFailedStatus": "i rahua te tuku ake: {status}",

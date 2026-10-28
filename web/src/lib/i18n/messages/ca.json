@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "no és el fitxer del qual es va fer aquesta tasca",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · forçats} other {}}",
 	"make.get.notFullDialogue": " · no és una pista de diàleg completa",
+	"make.get.styleRole": "{role, select, dialogue {diàleg} typeset {diàleg posicionat} sign {rètols o karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Pujada cancel·lada.",
 	"make.get.uploadFailed": "la pujada ha fallat",
 	"make.get.uploadFailedStatus": "la pujada ha fallat: {status}",

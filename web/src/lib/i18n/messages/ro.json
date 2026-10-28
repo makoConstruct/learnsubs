@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "nu este fișierul din care a fost creat acest job",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · forțată} other {}}",
 	"make.get.notFullDialogue": " · nu este o pistă de dialog completă",
+	"make.get.styleRole": "{role, select, dialogue {dialog} typeset {dialog poziționat} sign {inscripții de pe ecran sau karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Încărcare anulată.",
 	"make.get.uploadFailed": "încărcarea a eșuat",
 	"make.get.uploadFailedStatus": "încărcarea a eșuat: {status}",

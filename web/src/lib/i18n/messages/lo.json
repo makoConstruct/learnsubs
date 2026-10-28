@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ມັນບໍ່ແມ່ນໄຟລ໌ທີ່ໃຊ້ສ້າງວຽກນີ້",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · ບັງຄັບ} other {}}",
 	"make.get.notFullDialogue": " · ບໍ່ແມ່ນແທຣັກບົດສົນທະນາເຕັມ",
+	"make.get.styleRole": "{role, select, dialogue {ບົດສົນທະນາ} typeset {ບົດສົນທະນາທີ່ຈັດວາງ} sign {ຂໍ້ຄວາມເທິງຈໍ ຫຼື ຄາຣາໂອເກະ} furigana {ຟູຣິງານະ} other {}}",
 	"make.get.uploadCancelled": "ຍົກເລີກການອັບໂຫຼດແລ້ວ.",
 	"make.get.uploadFailed": "ອັບໂຫຼດບໍ່ສຳເລັດ",
 	"make.get.uploadFailedStatus": "ອັບໂຫຼດບໍ່ສຳເລັດ: {status}",

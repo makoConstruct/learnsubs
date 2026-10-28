@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "đây không phải tệp đã dùng để tạo tác vụ này",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · bắt buộc} other {}}",
 	"make.get.notFullDialogue": " · không phải rãnh thoại đầy đủ",
+	"make.get.styleRole": "{role, select, dialogue {thoại} typeset {thoại được định vị} sign {chữ trên màn hình hoặc karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Đã hủy tải lên.",
 	"make.get.uploadFailed": "tải lên thất bại",
 	"make.get.uploadFailedStatus": "tải lên thất bại: {status}",

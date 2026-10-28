@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "це не той файл, з якого створено це завдання",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · примусові} other {}}",
 	"make.get.notFullDialogue": " · не повна доріжка діалогів",
+	"make.get.styleRole": "{role, select, dialogue {діалоги} typeset {розміщені діалоги} sign {написи або караоке} furigana {фуріґана} other {}}",
 	"make.get.uploadCancelled": "Вивантаження скасовано.",
 	"make.get.uploadFailed": "помилка вивантаження",
 	"make.get.uploadFailedStatus": "помилка вивантаження: {status}",

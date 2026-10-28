@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ಈ ಕಾರ್ಯವನ್ನು ಮಾಡಿದ ಫೈಲ್ ಇದಲ್ಲ",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · ಫೋರ್ಸ್ಡ್} other {}}",
 	"make.get.notFullDialogue": " · ಪೂರ್ಣ ಸಂಭಾಷಣೆ ಟ್ರ್ಯಾಕ್ ಅಲ್ಲ",
+	"make.get.styleRole": "{role, select, dialogue {ಸಂಭಾಷಣೆ} typeset {ಸ್ಥಾನ ನಿಗದಿಪಡಿಸಿದ ಸಂಭಾಷಣೆ} sign {ಪರದೆಯ ಮೇಲಿನ ಬರಹ ಅಥವಾ ಕರೋಕೆ} furigana {ಫುರಿಗಾನಾ} other {}}",
 	"make.get.uploadCancelled": "ಅಪ್ಲೋಡ್ ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ.",
 	"make.get.uploadFailed": "ಅಪ್ಲೋಡ್ ವಿಫಲವಾಗಿದೆ",
 	"make.get.uploadFailedStatus": "ಅಪ್ಲೋಡ್ ವಿಫಲವಾಗಿದೆ: {status}",

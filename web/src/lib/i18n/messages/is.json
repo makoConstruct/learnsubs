@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "það er ekki skráin sem verkið var búið til úr",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · þvinguð} other {}}",
 	"make.get.notFullDialogue": " · ekki full talrás",
+	"make.get.styleRole": "{role, select, dialogue {tal} typeset {staðsett tal} sign {skilti eða karókí} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Hleðslu hætt.",
 	"make.get.uploadFailed": "hleðsla mistókst",
 	"make.get.uploadFailedStatus": "hleðsla mistókst: {status}",

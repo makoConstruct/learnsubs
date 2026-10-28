@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "to nie jest plik, z którego utworzono to zadanie",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · wymuszone} other {}}",
 	"make.get.notFullDialogue": " · niepełna ścieżka dialogów",
+	"make.get.styleRole": "{role, select, dialogue {dialogi} typeset {rozmieszczone dialogi} sign {napisy ekranowe lub karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Wysyłanie anulowane.",
 	"make.get.uploadFailed": "wysyłanie nie powiodło się",
 	"make.get.uploadFailedStatus": "wysyłanie nie powiodło się: {status}",

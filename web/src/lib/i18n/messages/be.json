@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "гэта не той файл, з якога зроблена гэта заданне",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · прымусовыя} other {}}",
 	"make.get.notFullDialogue": " · не поўная дыялогавая дарожка",
+	"make.get.styleRole": "{role, select, dialogue {дыялог} typeset {размешчаны дыялог} sign {надпісы на экране або караоке} furigana {фурыгана} other {}}",
 	"make.get.uploadCancelled": "Запампоўванне скасавана.",
 	"make.get.uploadFailed": "памылка запампоўвання",
 	"make.get.uploadFailedStatus": "памылка запампоўвання: {status}",

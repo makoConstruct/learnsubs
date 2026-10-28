@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "یہ وہ فائل نہیں ہے جس سے یہ کام بنایا گیا تھا",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · لازمی} other {}}",
 	"make.get.notFullDialogue": " · مکالمے کا مکمل ٹریک نہیں",
+	"make.get.styleRole": "{role, select, dialogue {مکالمہ} typeset {مقام پر رکھا گیا مکالمہ} sign {اسکرین کی تحریریں یا کراؤکے} furigana {فوریگانا} other {}}",
 	"make.get.uploadCancelled": "اپ لوڈ منسوخ کر دیا گیا۔",
 	"make.get.uploadFailed": "اپ لوڈ ناکام",
 	"make.get.uploadFailedStatus": "اپ لوڈ ناکام: {status}",

@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "វាមិនមែនជាឯកសារដែលប្រើបង្កើតការងារនេះទេ",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · បង្ខំ} other {}}",
 	"make.get.notFullDialogue": " · មិនមែនជាបទសន្ទនាពេញលេញទេ",
+	"make.get.styleRole": "{role, select, dialogue {សន្ទនា} typeset {សន្ទនាដែលបានដាក់ទីតាំង} sign {អក្សរលើអេក្រង់ ឬខារ៉ាអូខេ} furigana {ហ្វូរីហ្គាណា} other {}}",
 	"make.get.uploadCancelled": "ការផ្ទុកឡើងត្រូវបានបោះបង់។",
 	"make.get.uploadFailed": "ការផ្ទុកឡើងបរាជ័យ",
 	"make.get.uploadFailedStatus": "ការផ្ទុកឡើងបរាជ័យ៖ {status}",

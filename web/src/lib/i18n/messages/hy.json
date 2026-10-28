@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "սա այն ֆայլը չէ, որից ստեղծվել է այս աշխատանքը",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · պարտադիր} other {}}",
 	"make.get.notFullDialogue": " · ոչ ամբողջական երկխոսության ուղի",
+	"make.get.styleRole": "{role, select, dialogue {երկխոսություն} typeset {տեղադրված երկխոսություն} sign {էկրանի գրություններ կամ կարաոկե} furigana {ֆուրիգանա} other {}}",
 	"make.get.uploadCancelled": "Վերբեռնումը չեղարկվեց։",
 	"make.get.uploadFailed": "վերբեռնումը ձախողվեց",
 	"make.get.uploadFailedStatus": "վերբեռնումը ձախողվեց՝ {status}",

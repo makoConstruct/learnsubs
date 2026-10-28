@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ce n’est pas le fichier à partir duquel cette tâche a été créée",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · forcé} other {}}",
 	"make.get.notFullDialogue": " · pas une piste de dialogue complète",
+	"make.get.styleRole": "{role, select, dialogue {dialogue} typeset {dialogue positionné} sign {panneaux ou karaoké} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Téléversement annulé.",
 	"make.get.uploadFailed": "échec du téléversement",
 	"make.get.uploadFailedStatus": "échec du téléversement : {status}",

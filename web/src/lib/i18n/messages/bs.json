@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "to nije datoteka od koje je napravljen ovaj posao",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · prisilni} other {}}",
 	"make.get.notFullDialogue": " · nije cijeli dijalog",
+	"make.get.styleRole": "{role, select, dialogue {dijalog} typeset {pozicionirani dijalog} sign {natpisi na ekranu ili karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Slanje je otkazano.",
 	"make.get.uploadFailed": "slanje nije uspjelo",
 	"make.get.uploadFailedStatus": "slanje nije uspjelo: {status}",

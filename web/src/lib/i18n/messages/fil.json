@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "hindi ito ang file na pinagmulan ng job na ito",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · forced} other {}}",
 	"make.get.notFullDialogue": " · hindi isang kumpletong track ng diyalogo",
+	"make.get.styleRole": "{role, select, dialogue {diyalogo} typeset {nakaposisyong diyalogo} sign {teksto sa screen o karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Kinansela ang pag-upload.",
 	"make.get.uploadFailed": "nabigo ang pag-upload",
 	"make.get.uploadFailedStatus": "nabigo ang pag-upload: {status}",

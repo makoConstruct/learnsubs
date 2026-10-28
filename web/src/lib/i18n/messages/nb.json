@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "det er ikke filen denne jobben ble laget fra",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · tvungen} other {}}",
 	"make.get.notFullDialogue": " · ikke et fullstendig dialogspor",
+	"make.get.styleRole": "{role, select, dialogue {dialog} typeset {plassert dialog} sign {skjermtekst eller karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Opplasting avbrutt.",
 	"make.get.uploadFailed": "opplasting mislyktes",
 	"make.get.uploadFailedStatus": "opplasting mislyktes: {status}",

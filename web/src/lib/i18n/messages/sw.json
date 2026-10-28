@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "hili si faili lililotumika kutengeneza kazi hii",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · kulazimishwa} other {}}",
 	"make.get.notFullDialogue": " · si mkondo kamili wa mazungumzo",
+	"make.get.styleRole": "{role, select, dialogue {mazungumzo} typeset {mazungumzo yaliyowekwa mahali} sign {maandishi ya skrini au karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Upakiaji umeghairiwa.",
 	"make.get.uploadFailed": "upakiaji umeshindwa",
 	"make.get.uploadFailedStatus": "upakiaji umeshindwa: {status}",

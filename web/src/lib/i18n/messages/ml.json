@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ഈ ജോബ് സൃഷ്ടിച്ച ഫയൽ ഇതല്ല",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · നിർബന്ധിതം} other {}}",
 	"make.get.notFullDialogue": " · പൂർണ്ണ സംഭാഷണ ട്രാക്ക് അല്ല",
+	"make.get.styleRole": "{role, select, dialogue {സംഭാഷണം} typeset {സ്ഥാനം നിശ്ചയിച്ച സംഭാഷണം} sign {സ്ക്രീനിലെ എഴുത്തുകൾ അല്ലെങ്കിൽ കരോക്കെ} furigana {ഫുരിഗാന} other {}}",
 	"make.get.uploadCancelled": "അപ്‌ലോഡ് രദ്ദു ചെയ്തു.",
 	"make.get.uploadFailed": "അപ്‌ലോഡ് പരാജയപ്പെട്ടു",
 	"make.get.uploadFailedStatus": "അപ്‌ലോഡ് പരാജയപ്പെട്ടു: {status}",

@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ఈ జాబ్ తయారైన ఫైల్ ఇది కాదు",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · ఫోర్స్డ్} other {}}",
 	"make.get.notFullDialogue": " · పూర్తి డైలాగ్ ట్రాక్ కాదు",
+	"make.get.styleRole": "{role, select, dialogue {డైలాగ్} typeset {స్థానం నిర్ణయించిన డైలాగ్} sign {తెరపై రాతలు లేదా కరోకే} furigana {ఫురిగానా} other {}}",
 	"make.get.uploadCancelled": "అప్లోడ్ రద్దు చేయబడింది.",
 	"make.get.uploadFailed": "అప్లోడ్ విఫలమైంది",
 	"make.get.uploadFailedStatus": "అప్లోడ్ విఫలమైంది: {status}",

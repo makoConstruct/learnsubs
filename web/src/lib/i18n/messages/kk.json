@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "бұл осы жұмыс жасалған файл емес",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · мәжбүрлі} other {}}",
 	"make.get.notFullDialogue": " · толық диалог трегі емес",
+	"make.get.styleRole": "{role, select, dialogue {диалог} typeset {орналастырылған диалог} sign {экрандағы жазулар немесе караоке} furigana {фуригана} other {}}",
 	"make.get.uploadCancelled": "Жүктеп салу тоқтатылды.",
 	"make.get.uploadFailed": "жүктеп салу сәтсіз аяқталды",
 	"make.get.uploadFailedStatus": "жүктеп салу сәтсіз аяқталды: {status}",

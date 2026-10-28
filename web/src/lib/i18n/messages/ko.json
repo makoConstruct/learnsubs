@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "이 작업을 만든 파일이 아닙니다",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · 강제} other {}}",
 	"make.get.notFullDialogue": " · 전체 대사 트랙이 아님",
+	"make.get.styleRole": "{role, select, dialogue {대사} typeset {배치된 대사} sign {화면 글자 또는 가라오케} furigana {후리가나} other {}}",
 	"make.get.uploadCancelled": "업로드가 취소되었습니다.",
 	"make.get.uploadFailed": "업로드 실패",
 	"make.get.uploadFailedStatus": "업로드 실패: {status}",

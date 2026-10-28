@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "não é o arquivo do qual este trabalho foi feito",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · forçadas} other {}}",
 	"make.get.notFullDialogue": " · não é uma faixa de diálogo completa",
+	"make.get.styleRole": "{role, select, dialogue {diálogo} typeset {diálogo posicionado} sign {letreiros ou karaokê} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Envio cancelado.",
 	"make.get.uploadFailed": "falha no envio",
 	"make.get.uploadFailedStatus": "falha no envio: {status}",

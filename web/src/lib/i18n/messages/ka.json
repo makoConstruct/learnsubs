@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ეს არ არის ის ფაილი, რომლისგანაც ეს დავალება შეიქმნა",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · იძულებითი} other {}}",
 	"make.get.notFullDialogue": " · არასრული დიალოგის ტრეკი",
+	"make.get.styleRole": "{role, select, dialogue {დიალოგი} typeset {განთავსებული დიალოგი} sign {ეკრანული წარწერები ან კარაოკე} furigana {ფურიგანა} other {}}",
 	"make.get.uploadCancelled": "ატვირთვა გაუქმდა.",
 	"make.get.uploadFailed": "ატვირთვა ვერ მოხერხდა",
 	"make.get.uploadFailedStatus": "ატვირთვა ვერ მოხერხდა: {status}",

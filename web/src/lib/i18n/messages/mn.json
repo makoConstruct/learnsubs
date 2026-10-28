@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "энэ ажлыг хийсэн файл биш байна",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · албадмал} other {}}",
 	"make.get.notFullDialogue": " · бүрэн ярианы зам биш",
+	"make.get.styleRole": "{role, select, dialogue {яриа} typeset {байршуулсан яриа} sign {дэлгэцийн бичвэр эсвэл караоке} furigana {фуригана} other {}}",
 	"make.get.uploadCancelled": "Байршуулалтыг цуцалсан.",
 	"make.get.uploadFailed": "байршуулалт амжилтгүй",
 	"make.get.uploadFailedStatus": "байршуулалт амжилтгүй: {status}",

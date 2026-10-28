@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "тоа не е датотеката од која е направена оваа задача",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · присилни} other {}}",
 	"make.get.notFullDialogue": " · не е целосна дијалошка патека",
+	"make.get.styleRole": "{role, select, dialogue {дијалог} typeset {позициониран дијалог} sign {натписи на екранот или караоке} furigana {фуригана} other {}}",
 	"make.get.uploadCancelled": "Прикачувањето е откажано.",
 	"make.get.uploadFailed": "прикачувањето не успеа",
 	"make.get.uploadFailedStatus": "прикачувањето не успеа: {status}",

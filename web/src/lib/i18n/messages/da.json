@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "det er ikke den fil, jobbet blev lavet ud fra",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · tvungen} other {}}",
 	"make.get.notFullDialogue": " · ikke et fuldt dialogspor",
+	"make.get.styleRole": "{role, select, dialogue {dialog} typeset {placeret dialog} sign {skærmtekst eller karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Upload annulleret.",
 	"make.get.uploadFailed": "upload mislykkedes",
 	"make.get.uploadFailedStatus": "upload mislykkedes: {status}",

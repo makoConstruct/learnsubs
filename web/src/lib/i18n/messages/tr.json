@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "bu, işin oluşturulduğu dosya değil",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · zorunlu} other {}}",
 	"make.get.notFullDialogue": " · tam diyalog parçası değil",
+	"make.get.styleRole": "{role, select, dialogue {diyalog} typeset {konumlandırılmış diyalog} sign {ekran yazıları veya karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Yükleme iptal edildi.",
 	"make.get.uploadFailed": "yükleme başarısız",
 	"make.get.uploadFailedStatus": "yükleme başarısız: {status}",

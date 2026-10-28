@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "δεν είναι το αρχείο από το οποίο δημιουργήθηκε αυτή η εργασία",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · υποχρεωτικοί} other {}}",
 	"make.get.notFullDialogue": " · όχι πλήρες κομμάτι διαλόγου",
+	"make.get.styleRole": "{role, select, dialogue {διάλογος} typeset {τοποθετημένος διάλογος} sign {επιγραφές οθόνης ή καραόκε} furigana {φουριγκάνα} other {}}",
 	"make.get.uploadCancelled": "Η μεταφόρτωση ακυρώθηκε.",
 	"make.get.uploadFailed": "η μεταφόρτωση απέτυχε",
 	"make.get.uploadFailedStatus": "η μεταφόρτωση απέτυχε: {status}",

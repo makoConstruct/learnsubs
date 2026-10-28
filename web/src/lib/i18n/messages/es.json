@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "no es el archivo del que se creó este trabajo",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · forzados} other {}}",
 	"make.get.notFullDialogue": " · no es una pista de diálogo completa",
+	"make.get.styleRole": "{role, select, dialogue {diálogo} typeset {diálogo posicionado} sign {rótulos o karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Subida cancelada.",
 	"make.get.uploadFailed": "falló la subida",
 	"make.get.uploadFailedStatus": "falló la subida: {status}",

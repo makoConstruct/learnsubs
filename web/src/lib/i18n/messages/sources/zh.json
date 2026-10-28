@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "it isn’t the file this job was made from",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · forced} other {}}",
 	"make.get.notFullDialogue": " · not a full dialogue track",
+	"make.get.styleRole": "{role, select, dialogue {dialogue} typeset {typeset dialogue} sign {signs or karaoke} furigana {readings} other {}}",
 	"make.get.uploadCancelled": "Upload cancelled.",
 	"make.get.uploadFailed": "upload failed",
 	"make.get.uploadFailedStatus": "upload failed: {status}",

@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "यो कार्य बनाइएको फाइल यो होइन",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · फोर्स्ड} other {}}",
 	"make.get.notFullDialogue": " · पूर्ण संवाद ट्र्याक होइन",
+	"make.get.styleRole": "{role, select, dialogue {संवाद} typeset {स्थान तोकिएको संवाद} sign {पर्दाका पाठ वा कराओके} furigana {फुरिगाना} other {}}",
 	"make.get.uploadCancelled": "अपलोड रद्द गरियो।",
 	"make.get.uploadFailed": "अपलोड असफल भयो",
 	"make.get.uploadFailedStatus": "अपलोड असफल: {status}",

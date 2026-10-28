@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "佢唔係整呢個任務用嘅檔案",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · 強制} other {}}",
 	"make.get.notFullDialogue": " · 唔係完整對白軌",
+	"make.get.styleRole": "{role, select, dialogue {對白} typeset {定位對白} sign {畫面文字或卡拉OK} furigana {振假名} other {}}",
 	"make.get.uploadCancelled": "已取消上載。",
 	"make.get.uploadFailed": "上載失敗",
 	"make.get.uploadFailedStatus": "上載失敗：{status}",

@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ไม่ใช่ไฟล์ที่ใช้สร้างงานนี้",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · บังคับ} other {}}",
 	"make.get.notFullDialogue": " · ไม่ใช่แทร็กบทสนทนาเต็ม",
+	"make.get.styleRole": "{role, select, dialogue {บทสนทนา} typeset {บทสนทนาที่จัดวางตำแหน่ง} sign {ข้อความบนจอหรือคาราโอเกะ} furigana {ฟุริกานะ} other {}}",
 	"make.get.uploadCancelled": "ยกเลิกการอัปโหลด",
 	"make.get.uploadFailed": "อัปโหลดล้มเหลว",
 	"make.get.uploadFailedStatus": "อัปโหลดล้มเหลว: {status}",

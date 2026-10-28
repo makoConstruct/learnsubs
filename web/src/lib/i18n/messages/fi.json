@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "se ei ole tiedosto, josta tämä työ tehtiin",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · pakotettu} other {}}",
 	"make.get.notFullDialogue": " · ei kokonainen dialogiraita",
+	"make.get.styleRole": "{role, select, dialogue {dialogi} typeset {sijoiteltu dialogi} sign {ruututekstit tai karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Lähetys peruutettu.",
 	"make.get.uploadFailed": "lähetys epäonnistui",
 	"make.get.uploadFailedStatus": "lähetys epäonnistui: {status}",

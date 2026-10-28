@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "das ist nicht die Datei, aus der dieser Auftrag erstellt wurde",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · erzwungen} other {}}",
 	"make.get.notFullDialogue": " · keine vollständige Dialogspur",
+	"make.get.styleRole": "{role, select, dialogue {Dialog} typeset {positionierter Dialog} sign {Einblendungen oder Karaoke} furigana {Furigana} other {}}",
 	"make.get.uploadCancelled": "Upload abgebrochen.",
 	"make.get.uploadFailed": "Upload fehlgeschlagen",
 	"make.get.uploadFailedStatus": "Upload fehlgeschlagen: {status}",

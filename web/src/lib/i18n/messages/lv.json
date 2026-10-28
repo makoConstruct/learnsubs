@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "tas nav fails, no kura šis darbs tika izveidots",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · piespiedu} other {}}",
 	"make.get.notFullDialogue": " · nav pilns dialoga celiņš",
+	"make.get.styleRole": "{role, select, dialogue {dialogs} typeset {izvietots dialogs} sign {ekrāna uzraksti vai karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Augšupielāde atcelta.",
 	"make.get.uploadFailed": "augšupielāde neizdevās",
 	"make.get.uploadFailedStatus": "augšupielāde neizdevās: {status}",

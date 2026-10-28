@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "זה לא הקובץ שממנו נוצרה המשימה",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · כפוי} other {}}",
 	"make.get.notFullDialogue": " · לא רצועת דיאלוג מלאה",
+	"make.get.styleRole": "{role, select, dialogue {דיאלוג} typeset {דיאלוג ממוקם} sign {כיתובים על המסך או קריוקי} furigana {פוריגאנה} other {}}",
 	"make.get.uploadCancelled": "ההעלאה בוטלה.",
 	"make.get.uploadFailed": "ההעלאה נכשלה",
 	"make.get.uploadFailedStatus": "ההעלאה נכשלה: {status}",

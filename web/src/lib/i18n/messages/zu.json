@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "leli akulona ifayela okwenziwe ngalo lo msebenzi",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · okuphoqelelwe} other {}}",
 	"make.get.notFullDialogue": " · akuyona ithrekhi yenkulumo ephelele",
+	"make.get.styleRole": "{role, select, dialogue {inkulumo} typeset {inkulumo ebekwe endaweni} sign {umbhalo osesikrinini noma i-karaoke} furigana {i-furigana} other {}}",
 	"make.get.uploadCancelled": "Ukulayisha kukhanseliwe.",
 	"make.get.uploadFailed": "ukulayisha kwehlulekile",
 	"make.get.uploadFailedStatus": "ukulayisha kwehlulekile: {status}",

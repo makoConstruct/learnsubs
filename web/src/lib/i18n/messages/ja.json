@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "このジョブの作成元のファイルではありません",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · 強制} other {}}",
 	"make.get.notFullDialogue": " · 完全な台詞トラックではありません",
+	"make.get.styleRole": "{role, select, dialogue {台詞} typeset {配置された台詞} sign {画面上の文字またはカラオケ} furigana {ふりがな} other {}}",
 	"make.get.uploadCancelled": "アップロードがキャンセルされました。",
 	"make.get.uploadFailed": "アップロードに失敗しました",
 	"make.get.uploadFailedStatus": "アップロードに失敗しました：{status}",

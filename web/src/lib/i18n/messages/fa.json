@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "این فایلی نیست که کار از روی آن ساخته شده است",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · اجباری} other {}}",
 	"make.get.notFullDialogue": " · تراک کامل دیالوگ نیست",
+	"make.get.styleRole": "{role, select, dialogue {دیالوگ} typeset {دیالوگ جای‌گذاری‌شده} sign {نوشته‌های روی صفحه یا کارائوکه} furigana {فوریگانا} other {}}",
 	"make.get.uploadCancelled": "آپلود لغو شد.",
 	"make.get.uploadFailed": "آپلود ناموفق بود",
 	"make.get.uploadFailedStatus": "آپلود ناموفق بود: {status}",

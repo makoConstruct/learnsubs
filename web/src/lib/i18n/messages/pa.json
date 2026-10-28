@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ਇਹ ਉਹ ਫ਼ਾਈਲ ਨਹੀਂ ਹੈ ਜਿਸ ਤੋਂ ਇਹ ਕੰਮ ਬਣਾਇਆ ਗਿਆ ਸੀ",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · ਫੋਰਸਡ} other {}}",
 	"make.get.notFullDialogue": " · ਪੂਰਾ ਸੰਵਾਦ ਟਰੈਕ ਨਹੀਂ",
+	"make.get.styleRole": "{role, select, dialogue {ਸੰਵਾਦ} typeset {ਥਾਂ ਮੁਤਾਬਕ ਰੱਖਿਆ ਸੰਵਾਦ} sign {ਸਕ੍ਰੀਨ ਉੱਤੇ ਲਿਖਤ ਜਾਂ ਕਰਾਓਕੇ} furigana {ਫੁਰੀਗਾਨਾ} other {}}",
 	"make.get.uploadCancelled": "ਅੱਪਲੋਡ ਰੱਦ ਕੀਤਾ ਗਿਆ।",
 	"make.get.uploadFailed": "ਅੱਪਲੋਡ ਅਸਫਲ",
 	"make.get.uploadFailedStatus": "ਅੱਪਲੋਡ ਅਸਫਲ: {status}",

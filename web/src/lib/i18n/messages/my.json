@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "ဤလုပ်ငန်းကို ပြုလုပ်ခဲ့သော ဖိုင် မဟုတ်ပါ",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · အတင်းပြ} other {}}",
 	"make.get.notFullDialogue": " · ပြောဆိုချက် အပြည့်အစုံ ပါသော လမ်းကြောင်း မဟုတ်ပါ",
+	"make.get.styleRole": "{role, select, dialogue {ပြောဆိုချက်} typeset {နေရာချထားသော ပြောဆိုချက်} sign {မျက်နှာပြင်ပေါ်ရှိ စာသား သို့မဟုတ် ကာရာအိုကေ} furigana {ဖူရိဂါနာ} other {}}",
 	"make.get.uploadCancelled": "အပ်လုဒ်ကို ပယ်ဖျက်လိုက်ပါပြီ။",
 	"make.get.uploadFailed": "အပ်လုဒ် မအောင်မြင်ပါ",
 	"make.get.uploadFailedStatus": "အပ်လုဒ် မအောင်မြင်ပါ- {status}",

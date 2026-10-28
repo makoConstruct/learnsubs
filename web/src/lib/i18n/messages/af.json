@@ -278,6 +278,7 @@
 	"make.job.notThisFile": "dit is nie die lêer waaruit hierdie taak gemaak is nie",
 	"make.get.track": "#{number} · {language}{named, select, yes { · {name}} other {}}{forced, select, yes { · geforseer} other {}}",
 	"make.get.notFullDialogue": " · nie 'n volledige dialoogsnit nie",
+	"make.get.styleRole": "{role, select, dialogue {dialoog} typeset {geplaasde dialoog} sign {skermteks of karaoke} furigana {furigana} other {}}",
 	"make.get.uploadCancelled": "Oplaai gekanselleer.",
 	"make.get.uploadFailed": "oplaai misluk",
 	"make.get.uploadFailedStatus": "oplaai misluk: {status}",
