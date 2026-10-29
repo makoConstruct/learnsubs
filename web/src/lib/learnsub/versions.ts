@@ -34,8 +34,9 @@ export function upgradeTimings(raw: unknown, context: MigrationContext = {}): Ti
 	validateTimings(result);
 	return result;
 }
-/** Which translation a viewer reads: one in their language, the maker's subtitles before our gloss; else the first. */
-export function defaultTranslation(t: { translations: readonly Pick<Translation, 'kind' | 'language'>[] }, viewer: string): number {
-	const rank = (x: Pick<Translation, 'kind' | 'language'>) => (x.language === viewer ? 0 : 2) + (x.kind === 'subtitles' ? 0 : 1);
+/** Which translation a viewer reads: one in their language, of the kind they prefer (the maker's subtitles unless they
+ * chose our gloss); else the first. */
+export function defaultTranslation(t: { translations: readonly Pick<Translation, 'kind' | 'language'>[] }, viewer: string, kind: Translation['kind'] = 'subtitles'): number {
+	const rank = (x: Pick<Translation, 'kind' | 'language'>) => (x.language === viewer ? 0 : 2) + (x.kind === kind ? 0 : 1);
 	return t.translations.reduce((best, x, i) => rank(x) < rank(t.translations[best]) ? i : best, 0);
 }

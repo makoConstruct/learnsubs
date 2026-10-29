@@ -70,7 +70,7 @@ test('displays both translations with independent timing and matching, and swaps
 	await page.getByLabel('Show both').uncheck();
 	await expect(bottom).toContainText('Hello');
 	await expect(page.getByRole('combobox', { name: 'Translation', exact: true })).toHaveValue('0');
-	// Manual choices still work until the display mode changes.
+	// Alone and both each keep the kind chosen for them.
 	await page.getByRole('combobox', { name: 'Translation', exact: true }).selectOption('1');
 	await expect(bottom).toContainText('Good day');
 	await page.getByLabel('Show both').check();
@@ -98,6 +98,28 @@ test('displays both translations with independent timing and matching, and swaps
 	await page.keyboard.press('f');
 	await page.getByLabel('Show both').uncheck();
 	await expect(page.locator('.subs-layer')).toHaveCount(1);
+	await expect(bottom).toContainText('Good day');
+});
+test('opens each film with the translations the viewer last chose, where it has them', async ({ page }) => {
+	const bottom = page.locator('.subs-layer[data-position="bottom"]'), top = page.locator('.subs-layer[data-position="top"]');
+	await openPlayer(page, dualTimings());
+	await page.getByLabel('Show both').check();
+	await page.getByRole('combobox', { name: 'Lower translation', exact: true }).selectOption('0');
+	await openPlayer(page, dualTimings());
+	await seek(page, 3.2);
+	await expect(page.getByLabel('Show both')).toBeChecked();
+	await expect(bottom).toContainText('Hello');
+	await expect(top).toContainText('Good day');
+	await page.getByLabel('Show both').uncheck();
+	await page.getByRole('combobox', { name: 'Translation', exact: true }).selectOption('1');
+	await openPlayer(page, dualTimings());
+	await seek(page, 3.2);
+	await expect(page.getByLabel('Show both')).not.toBeChecked();
+	await expect(page.locator('.subs-layer')).toHaveCount(1);
+	await expect(bottom).toContainText('Good day');
+	// Without a gloss, the subtitles it has.
+	await openPlayer(page);
+	await seek(page, 3.2);
 	await expect(bottom).toContainText('Hello');
 });
 

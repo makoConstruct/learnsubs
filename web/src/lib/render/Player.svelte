@@ -21,6 +21,7 @@
 	import type { VideoPlayerElement } from '@videojs/html/video';
 	import { DEFAULT_THEME, type Learnsub, type Theme } from './learnsub';
 	import { defaultTranslation } from '../learnsub/versions';
+	import { loadTranslationPreference, saveTranslationPreference } from './translation-preference';
 	import { languageName, readingAids as aidsOf, readingTheme } from '../languages';
 	import { learningLanguage, nativeLanguage } from '../native-language.svelte.ts';
 	import { t } from '../i18n/index.svelte';
@@ -99,16 +100,21 @@
 	let th = $derived({ ...theme, show_src: showSrc, ...readingTheme(lang, readingAids ? readings : null) });
 	let selectedTranslation = $state(0);
 	let showBoth = $state(false);
-	function setShowBoth(both: boolean) {
-		const tracks = learnsub?.translations ?? [];
-		const preferred = tracks.map((track, index) => ({ ...track, index }))
-			.filter((t) => t.kind === (both ? 'gloss' : 'subtitles'));
-		selectedTranslation = preferred.length
-			? preferred[defaultTranslation({ translations: preferred }, nativeLanguage.code)].index
-			: learnsub ? defaultTranslation(learnsub, nativeLanguage.code) : 0;
+	// Not reactive: read when a film opens or "Show both" changes, written when the viewer picks.
+	const preference = loadTranslationPreference();
+	function showTranslations(both: boolean) {
+		selectedTranslation = learnsub ? defaultTranslation(learnsub, nativeLanguage.code, both ? preference.lower : preference.alone) : 0;
 		showBoth = both;
 	}
-	$effect(() => { setShowBoth(false); });
+	function setShowBoth(both: boolean) {
+		showTranslations(both);
+		saveTranslationPreference(Object.assign(preference, { both }));
+	}
+	function chooseTranslation(index: number) {
+		const kind = learnsub?.translations[index]?.kind;
+		if (kind) saveTranslationPreference(Object.assign(preference, showBoth ? { lower: kind } : { alone: kind }));
+	}
+	$effect(() => { showTranslations(preference.both); });
 	const topTranslation = $derived.by(() => {
 		const tracks = learnsub?.translations ?? [];
 		const bottom = selectedTranslation;
@@ -481,7 +487,7 @@
 <div class="player-bar">
 	{#if learnsub && learnsub.translations.length > 1}
 		<label><input type="checkbox" checked={showBoth} onchange={(e) => setShowBoth(e.currentTarget.checked)} /> {t('watch.player.showBoth')}</label>
-		<label><span class="translation-label">{dual ? t('watch.player.lowerTranslation') : t('watch.player.translation')}</span> <select bind:value={selectedTranslation}>{#each learnsub.translations as x, i (i)}<option value={i}>{t('translation.label', { language: languageName(x.language), kind: x.kind })}</option>{/each}</select></label>
+		<label><span class="translation-label">{dual ? t('watch.player.lowerTranslation') : t('watch.player.translation')}</span> <select bind:value={selectedTranslation} onchange={(e) => chooseTranslation(Number(e.currentTarget.value))}>{#each learnsub.translations as x, i (i)}<option value={i}>{t('translation.label', { language: languageName(x.language), kind: x.kind })}</option>{/each}</select></label>
 	{/if}
 	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> {t('watch.player.spokenWords')}</label>{/if}
 	{#if readingAids}<Readings {lang} has={hasReadings} />{/if}
