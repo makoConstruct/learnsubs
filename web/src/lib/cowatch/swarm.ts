@@ -571,7 +571,7 @@ export class Swarm {
 		const { sizes, video } = this.welcome!, have = (r: number) => bitmap(this.count(r), (i) => this.holds(r, i));
 		return { t: 'hello', id: this.me, film: this.film, sizes, video, nat: this.natNow(), ...this.forwarding(), spare: this.spare, source: !!this.source,
 			lanes: lanesFor(this.peers.size + (this.peers.has(remote) ? 0 : 1)), have: [have(META), have(VIDEO)], ...(tuning.pace && { got: true as const }),
-			cards: true };
+			cards: true, packed: true };
 	}
 	private holds(r: number, i: number): boolean { return !!this.source || this.store.has(`${r}:${i}`); }
 

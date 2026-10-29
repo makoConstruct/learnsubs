@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Neighbour, nextAsk, STUCK_MS, stuckAfter, Unavailable, type Lane, type NeighbourHost } from './neighbour';
-import { bitmap, BLOCK, META, PIECE, VIDEO, type Hello, type Msg } from './protocol';
+import { bitmap, BLOCK, META, pack, PIECE, VIDEO, type Hello, type Msg } from './protocol';
 import { CRITICAL, eec } from './picker';
 import { tuning } from './pace';
 import { meter } from './rates';
@@ -48,7 +48,7 @@ function fakeLink(id = 'first') {
 		problem: undefined as { stage: string; message: string } | undefined,
 		fallen(now: number): number { return Link.prototype.fallen.call(this as unknown as Link, now); },
 		onjson: (_v: unknown) => {}, onbinary: (_b: ArrayBuffer) => {}, onclose: () => {},
-		setStage: vi.fn(), refreshRtt: vi.fn(async () => {}), send: vi.fn((m: unknown) => { sent.push(m); }),
+		setStage: vi.fn(), refreshRtt: vi.fn(async () => {}), send: vi.fn((m: unknown) => { sent.push(m); }), sendPacked: vi.fn((b: Uint8Array) => { sent.push(b); }),
 		sendBlock: vi.fn(async (_r: number, _i: number, _off: number, _data: Uint8Array, _dropped?: () => boolean, _back?: boolean) => {}),
 		room: vi.fn(async () => {}), sendFrame: vi.fn((_r: number, _i: number, _off: number, _part: Uint8Array) => {}), serving: false,
 		fail: vi.fn((e?: { failure: { stage: string; message: string } }) => { link.problem ??= e?.failure; link.close(); }), // as Link.fail
@@ -129,6 +129,17 @@ describe('Neighbour: what it has', () => {
 		expect(n.has(VIDEO, 5)).toBe(true);
 		expect(h.messages).toEqual([{ t: 'full' }]);
 		expect(() => first.link.onjson({ t: 'nope' })).toThrow();
+	});
+	it('sends pex packed only to a neighbour whose hello said it takes it', () => {
+		const pex: Msg = { t: 'pex', peers: [], failed: [['a', 'b', 1]] };
+		const { n, first } = neighbour();
+		n.send(pex);
+		n.send({ t: 'ping' });
+		expect(first.sent).toEqual([pex, { t: 'ping' }]);
+		const packed = fakeLink(), m = new Neighbour('peer-b', packed.asLink, { ...hello([], []), packed: true }, false, host());
+		m.send(pex);
+		m.send({ t: 'ping' });
+		expect(packed.sent).toEqual([pack(pex as Extract<Msg, { t: 'pex' }>), { t: 'ping' }]);
 	});
 });
 

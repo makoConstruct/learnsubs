@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.svelte';
-import { BLOCK, blockKey, MAX_LANES, message, PIECE, unbitmap, type Hello, type Msg } from './protocol';
+import { BLOCK, blockKey, MAX_LANES, message, pack, PIECE, unbitmap, type Hello, type Msg } from './protocol';
 import { CRITICAL, LATER, URGENT, type Priority } from './picker';
 import { arrive, measure, meter, young, type Meter } from './rates';
 import { Pacer, PACE_RTT_MS, REPORT_MS, tuning } from './pace';
@@ -134,8 +134,8 @@ export class Neighbour {
 	/** Open lanes; the first is `link`. */
 	lanes: Lane[] = [];
 	/** What it last said of its NAT and upload (what it can forward, `min` if only a lower bound: hello, then its rate
-	 * messages), whether it has the file, and whether it takes cards. */
-	info: Pick<Hello, 'nat' | 'capacity' | 'min' | 'spare' | 'source' | 'cards'>;
+	 * messages), whether it has the file, and whether it takes cards, and pex packed. */
+	info: Pick<Hello, 'nat' | 'capacity' | 'min' | 'spare' | 'source' | 'cards' | 'packed'>;
 	private sizes: [number, number];
 	private bits: Uint8Array[]; // per resource: the pieces it has, bit i of byte i >> 3
 	private fetchingNow = new Map<string, number>(); // the pieces it is fetching, and since when
@@ -185,7 +185,7 @@ export class Neighbour {
 		this.told = told;
 		this.remote = hello.lanes;
 		this.info = { nat: hello.nat, capacity: hello.capacity, ...(hello.min && { min: true as const }), spare: hello.spare, source: hello.source,
-			...(hello.cards && { cards: true as const }) };
+			...(hello.cards && { cards: true as const }), ...(hello.packed && { packed: true as const }) };
 		this.sizes = hello.sizes;
 		this.bits = hello.have.map((b, r) => unbitmap(b, this.count(r)));
 		this.lanes.push(this.attach(link));
@@ -395,7 +395,7 @@ export class Neighbour {
 
 	/** A message on the first lane; a failure there closes the neighbour. */
 	send(m: Msg): void {
-		try { this.link.send(m); }
+		try { if (m.t === 'pex' && this.info.packed) this.link.sendPacked(pack(m)); else this.link.send(m); }
 		catch (e) { this.link.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.sendMessageFail'), e)); }
 	}
 

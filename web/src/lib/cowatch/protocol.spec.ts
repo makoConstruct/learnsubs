@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_FILM, MAX_META } from '../../../convex/cowatchRules';
-import { bitmap, matches, message, pexes, unbitmap, type Hello, type Msg } from './protocol';
+import { bitmap, matches, message, pack, PACKED, pexes, unbitmap, unpack, type Hello, type Msg } from './protocol';
 import { ConnectionError } from './webrtc';
 import type { PeerInfo } from './overlay';
 import type { Card } from './cards';
@@ -34,6 +34,7 @@ const valid: Msg[] = [
 	{ t: 'rate', capacity: 160_000, min: true, rx: 90_000 },
 	{ t: 'rate', capacity: 0 },
 	{ ...hello, cards: true },
+	{ ...hello, packed: true },
 	{ t: 'cards', cards: [card] }
 ];
 const bad = (value: unknown) => expect(() => message(value)).toThrow(ConnectionError);
@@ -178,5 +179,54 @@ describe('pexes', () => {
 		expect(ms.flatMap((m) => (m.t === 'pex' ? m.failed : [])).length).toBe(5000);
 		expect(ms.every((m) => m.t === 'pex' && m.peers.every((e) => e.neighbours.length === 32))).toBe(true);
 		expect(pexes({ peers: [info], failed: [] })).toEqual([{ t: 'pex', peers: [info], failed: [] }]);
+	});
+});
+
+describe('pack', () => {
+	const many = (n: number, p: string) => Array.from({ length: n }, (_, i) => `${p}${i}`);
+	const back = (m: Msg) => message(unpack(pack(m as Extract<Msg, { t: 'pex' }>).buffer));
+	it('gives back the pex it packed, its shares to 1/65535 below, never up to a whole film', () => {
+		const peers: PeerInfo[] = [
+			{ ...info, share: 1, capacity: 2_500_000.4, at: 1_761_800_000_123 },
+			{ ...info, id: 'peer-c', neighbours: ['peer-b', 'peer-d', 'é'], share: 0.999999, nat: 'symmetric', min: true, spare: true, saturated: false, want: true, hops: 3, at: 1_761_799_940_000 },
+			{ ...info, id: 'peer-d', neighbours: [], share: 0, nat: 'unknown', capacity: 0, hops: 0, at: 1_761_800_004_999 }
+		];
+		const failed: [string, string, number][] = [['peer-b', 'x', 1_761_800_001_000], ['y', 'peer-c', 1_761_799_940_000]];
+		const m = back({ t: 'pex', peers, failed });
+		expect(m).toEqual({ t: 'pex', peers: peers.map((p) => ({ ...p, share: expect.any(Number), capacity: Math.round(p.capacity) })), failed });
+		const shares = m.t === 'pex' ? m.peers.map((p) => p.share) : [];
+		expect(shares[0]).toBe(1);
+		expect(shares[1]).toBeLessThan(1);
+		expect(shares[1]).toBeGreaterThan(1 - 2 / 0xffff);
+		expect(shares[2]).toBe(0);
+		expect(back({ t: 'pex', peers: [], failed: [] })).toEqual({ t: 'pex', peers: [], failed: [] });
+	});
+	it('keeps the largest pex pexes makes within what message takes', () => {
+		const peers = many(100, 'p').map((id, i) => ({ ...info, id, neighbours: many(40, 'n'), at: 1_761_800_000_000 + i }));
+		const failed = many(5000, 'f').map((a) => [a, 'b', 1_761_800_000_000] as [string, string, number]);
+		for (const m of pexes({ peers, failed })) expect(back(m)).toEqual(m.t === 'pex' && { ...m, peers: m.peers.map((p) => ({ ...p, share: 32767 / 0xffff })) });
+	});
+	it('fits the largest numbers and ids it may be given', () => {
+		const big = Number.MAX_SAFE_INTEGER, wide = 'ü'.repeat(128);
+		const peers = [{ ...info, id: wide, neighbours: many(32, '€'), hops: big, capacity: big, at: big }, { ...info, at: 0 }];
+		const m: Msg = { t: 'pex', peers, failed: [[wide, 'b', big], ['b', wide, 0]] };
+		expect(back(m)).toEqual({ ...m, peers: peers.map((p) => ({ ...p, share: 32767 / 0xffff })) });
+	});
+	it('is told from a frame by its first byte', () => {
+		expect(pack({ peers: [info], failed: [] })[0]).toBe(PACKED);
+		expect(PACKED).not.toBe(0); // a frame's: the high byte of its resource
+	});
+	it('fails on bytes that are not a packed pex', () => {
+		const ok = pack({ peers: [info], failed: [['a', 'b', 1000]] });
+		const unpacked = (b: Uint8Array) => expect(() => unpack(b.slice().buffer)).toThrow(ConnectionError);
+		unpacked(ok.subarray(0, ok.length - 1));
+		unpacked(Uint8Array.from([...ok, 0]));
+		unpacked(Uint8Array.from([0, ...ok.subarray(1)]));
+		unpacked(ok.subarray(0, 5));
+		const head = [...ok.subarray(0, 9)];
+		unpacked(Uint8Array.from([...head, 1, 1, 0x61, 1, 1])); // its one entry names id 1, of 1
+		unpacked(Uint8Array.from([...head, ...Array(9).fill(0x80), 0])); // a varint past a safe integer
+		unpacked(Uint8Array.from([...head, 1, 200, 0x61])); // an id longer than what is left
+		expect(() => message(unpack(Uint8Array.from([...head, 1, 1, 0x61, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]).buffer))).not.toThrow();
 	});
 });

@@ -30,7 +30,9 @@ export type Hello = {
 	/** It paces what it sends by `got` reports, and sends them (pace.ts): absent on a peer that doesn't. */
 	got?: true;
 	/** It takes telemetry cards (cards.ts): absent on a peer that doesn't. */
-	cards?: true
+	cards?: true;
+	/** It takes pex packed (`pack`): absent on a peer that doesn't. */
+	packed?: true
 };
 /** A film's sizes and video, as a hello carries them and the piece cache keeps them. */
 export type Details = Pick<Hello, 'sizes' | 'video'>;
@@ -114,6 +116,87 @@ export function pexes(d: { peers: PeerInfo[]; failed: [string, string, number][]
 	return out;
 }
 
+/** The first byte of a packed pex; a frame's is 0, the high byte of its resource. */
+export const PACKED = 0x70;
+const encoder = new TextEncoder(), decoder = new TextDecoder();
+
+/** A pex as bytes, for a neighbour whose hello said `packed`: each id written once, and pointed at by its index. Counts
+ * and indexes are varints (7 bits a byte, least significant first); `at`, ms after the earliest in it; share, in 65535ths
+ * rounded down (so only a whole film reads 1); capacity, whole B/s. PACKED, base `at` (f64), ids (count; each length,
+ * UTF-8), peers (count; each id, nat | min << 2 | spare << 3 | saturated << 4 | want << 5, hops, share (u16), capacity,
+ * at, neighbours (count; each id)), failed (count; each a, b, at). */
+export function pack(m: { peers: PeerInfo[]; failed: [string, string, number][] }): Uint8Array<ArrayBuffer> {
+	const ids = new Map<string, number>(), add = (s: string) => { if (!ids.has(s)) ids.set(s, ids.size); };
+	let base = Number.MAX_SAFE_INTEGER, most = 33; // a varint is at most 8 bytes; a character at most 3 in UTF-8
+	for (const p of m.peers) { add(p.id); for (const n of p.neighbours) add(n); base = Math.min(base, p.at); most += 51 + 8 * p.neighbours.length; }
+	for (const [a, b, at] of m.failed) { add(a); add(b); base = Math.min(base, at); most += 24; }
+	for (const s of ids.keys()) most += 8 + 3 * s.length;
+	const out = new Uint8Array(most);
+	let k = 0;
+	const uint = (v: number) => { for (; v >= 0x80; v = Math.floor(v / 0x80)) out[k++] = (v % 0x80) | 0x80; out[k++] = v; };
+	out[k++] = PACKED;
+	new DataView(out.buffer).setFloat64(k, base);
+	k += 8;
+	uint(ids.size);
+	for (const s of ids.keys()) {
+		if (/^[\0-\x7f]*$/.test(s)) { uint(s.length); for (let i = 0; i < s.length; i++) out[k++] = s.charCodeAt(i); }
+		else { const b = encoder.encode(s); uint(b.length); out.set(b, k); k += b.length; }
+	}
+	uint(m.peers.length);
+	for (const p of m.peers) {
+		uint(ids.get(p.id)!);
+		out[k++] = NATS.indexOf(p.nat) | (p.min ? 4 : 0) | (p.spare ? 8 : 0) | (p.saturated ? 16 : 0) | (p.want ? 32 : 0);
+		uint(p.hops);
+		const share = Math.floor(p.share * 0xffff);
+		out[k++] = share >> 8;
+		out[k++] = share & 0xff;
+		uint(Math.min(Math.round(p.capacity), Number.MAX_SAFE_INTEGER));
+		uint(p.at - base);
+		uint(p.neighbours.length);
+		for (const n of p.neighbours) uint(ids.get(n)!);
+	}
+	uint(m.failed.length);
+	for (const [a, b, at] of m.failed) { uint(ids.get(a)!); uint(ids.get(b)!); uint(at - base); }
+	return out.slice(0, k);
+}
+
+/** A packed pex as the object `message` checks; a failure if the bytes aren't one. */
+export function unpack(b: ArrayBuffer): unknown {
+	const bytes = new Uint8Array(b);
+	let k = 9;
+	if (bytes.length < k || bytes[0] !== PACKED) throw invalid();
+	const base = new DataView(b).getFloat64(1);
+	const byte = () => { if (k >= bytes.length) throw invalid(); return bytes[k++]; };
+	const uint = () => {
+		let v = 0;
+		for (let s = 1; ; s *= 0x80) {
+			const x = byte();
+			v += (x & 0x7f) * s;
+			if (x < 0x80) return v;
+			if (s >= 2 ** 49) throw invalid(); // past 8 bytes: more than a safe integer
+		}
+	};
+	const ids: string[] = [];
+	for (let n = uint(); n > 0; n--) {
+		const len = uint();
+		if (len > 3 * MAX_ID || k + len > bytes.length) throw invalid();
+		const b = bytes.subarray(k, k += len);
+		ids.push(b.every((c) => c < 0x80) ? String.fromCharCode(...b) : decoder.decode(b));
+	}
+	const ref = () => { const i = uint(); if (i >= ids.length) throw invalid(); return ids[i]; };
+	const peers: PeerInfo[] = [], failed: [string, string, number][] = [];
+	for (let n = uint(); n > 0; n--) {
+		const p = ref(), f = byte(), hops = uint(), share = (byte() << 8 | byte()) / 0xffff, capacity = uint(), at = base + uint();
+		const neighbours: string[] = [];
+		for (let c = uint(); c > 0; c--) neighbours.push(ref());
+		peers.push({ id: p, neighbours, share, nat: NATS[f & 3] as Nat, capacity, ...((f & 4) !== 0 && { min: true as const }), spare: !!(f & 8),
+			saturated: !!(f & 16), want: !!(f & 32), hops, at });
+	}
+	for (let n = uint(); n > 0; n--) failed.push([ref(), ref(), base + uint()]);
+	if (k !== bytes.length) throw invalid();
+	return { t: 'pex', peers, failed };
+}
+
 /** A peer's message, checked field by field; anything else is a failure, but for a bad card, which is left out (cards.ts). */
 export function message(value: unknown): Msg {
 	if (record(value) && 't' in value) {
@@ -141,7 +224,8 @@ export function message(value: unknown): Msg {
 				v.capacity >= 0 && Number.isFinite(v.capacity) && flag(v.spare) && flag(v.source) && lanes(v.lanes) && Array.isArray(have) && have.length === 2 &&
 				typeof have[0] === 'string' && typeof have[1] === 'string' && have[0].length <= MAX_HAVE && have[1].length <= MAX_HAVE)
 				return { t: 'hello', id: v.id, film: v.film, ...d, nat: v.nat as Nat, capacity: v.capacity, ...min, spare: v.spare, source: v.source, lanes: v.lanes, have: [have[0], have[1]],
-					...(v.got === true && { got: true as const }), ...(v.cards === true && { cards: true as const }) };
+					...(v.got === true && { got: true as const }), ...(v.cards === true && { cards: true as const }),
+					...(v.packed === true && { packed: true as const }) };
 		} else if (v.t === 'have' || v.t === 'fetching') {
 			const p = pieces(v.pieces);
 			if (p) return { t: v.t, pieces: p };

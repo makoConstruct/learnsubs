@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.svelte';
+import { PACKED, unpack } from './protocol';
 import { sample, type Rate } from './rates';
 import { Candidates, ConnectionError, failure, FRAME, HEADER, ICE_BATCH, ICE_BATCH_MS, pairFamily, STAGES, within, type Diagnostic, type Failure, type Reach, type SignalBody, type Stage } from './webrtc';
 import { STUN_SERVERS } from '../../../convex/cowatchIce';
@@ -210,7 +211,11 @@ export class Link {
 		dc.onerror = () => this.fail(failure('channel', t('cowatch.failure.channelError')));
 		dc.onmessage = (e) => {
 			try {
-				if (typeof e.data !== 'string') { this.bytesIn += e.data.byteLength; return this.onbinary(e.data); }
+				if (typeof e.data !== 'string') {
+					if (e.data.byteLength && new Uint8Array(e.data, 0, 1)[0] === PACKED) return this.onjson(unpack(e.data));
+					this.bytesIn += e.data.byteLength;
+					return this.onbinary(e.data);
+				}
 				const value: unknown = JSON.parse(e.data);
 				if (value && typeof value === 'object' && 't' in value && value.t === 'error' && 'stage' in value &&
 					typeof value.stage === 'string' && STAGES.includes(value.stage)) {
@@ -250,6 +255,12 @@ export class Link {
 	send(value: unknown): void {
 		if (this.closed || this.dc?.readyState !== 'open') throw failure('transfer', t('cowatch.failure.channelNotOpen'));
 		try { this.dc.send(JSON.stringify(value)); }
+		catch (e) { throw failure(this.stage, t('cowatch.failure.sendMessageFail'), e); }
+	}
+	/** A message packed (protocol.ts `pack`). */
+	sendPacked(bytes: Uint8Array<ArrayBuffer>): void {
+		if (this.closed || this.dc?.readyState !== 'open') throw failure('transfer', t('cowatch.failure.channelNotOpen'));
+		try { this.dc.send(bytes); }
 		catch (e) { throw failure(this.stage, t('cowatch.failure.sendMessageFail'), e); }
 	}
 	/** Send `data`, which starts `off` bytes into piece `i` of resource `r`, keeping no more queued than the channel

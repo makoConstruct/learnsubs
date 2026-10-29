@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pack } from './protocol';
 import { CHANNEL, Link } from './transport';
 import { ConnectionError, failure, FRAME, HEADER, parseSignal, type Diagnostic, type SignalBody } from './webrtc';
 
@@ -96,6 +97,22 @@ describe('WebRTC transport', () => {
 			expect(link.rate / rate).toBeLessThan(0.65);
 			link.close();
 		} finally { clock.mockRestore(); }
+	});
+	it('sends a packed pex as it is, and hands one that comes to onjson, a frame to onbinary', () => {
+		const { link, dc } = peers(), json = vi.fn(), binary = vi.fn();
+		const bytes = pack({ peers: [], failed: [['a', 'b', 1000]] });
+		link.sendPacked(bytes);
+		expect(dc.send).toHaveBeenCalledWith(bytes);
+		link.onjson = json;
+		link.onbinary = binary;
+		const onmessage = (dc as unknown as RTCDataChannel).onmessage!.bind(dc as unknown as RTCDataChannel);
+		onmessage(new MessageEvent('message', { data: bytes.buffer }));
+		const frame = new ArrayBuffer(HEADER + 4);
+		onmessage(new MessageEvent('message', { data: frame }));
+		expect(json.mock.calls).toEqual([[{ t: 'pex', peers: [], failed: [['a', 'b', 1000]] }]]);
+		expect(binary.mock.calls).toEqual([[frame]]);
+		expect(link.bytesIn).toBe(frame.byteLength);
+		link.close();
 	});
 	it('propagates failed sends without exposing browser exception messages', async () => {
 		const { link, dc } = peers();
