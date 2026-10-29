@@ -7,7 +7,7 @@ import { STUN_SERVERS } from '../../../convex/cowatchIce';
 // The mesh's peer connections and their data channels; webrtc.ts has what they share with the tree's (tree/transport.ts).
 
 /** The data channel's label: peers running another version of the protocol don't get as far as a welcome. */
-export const CHANNEL = 'film/4';
+export const CHANNEL = 'film/5';
 /** How long a peer connection may take to open its channel once dialled: signalled through the mesh (a further lane
  * over its neighbour's first, or relayed hop by hop), or through Convex (a bootstrap). */
 export const DIAL_MS = { mesh: 10_000, convex: 15_000 } as const;

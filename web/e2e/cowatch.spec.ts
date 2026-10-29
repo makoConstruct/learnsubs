@@ -104,7 +104,7 @@ for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest gets 
 	const bo = await joinAs(browser, link, 'Bo', recordChannels);
 	await filmArrives(bo);
 	const films = [...await channels(ana), ...await channels(bo)].filter((l) => l.startsWith('film/')); // not the mesh's NAT probe
-	expect(new Set(films)).toEqual(new Set([m === 'tree' ? 'film/2' : 'film/4']));
+	expect(new Set(films)).toEqual(new Set([m === 'tree' ? 'film/2' : 'film/5']));
 	await expect(rosterRow(ana, 'Bo')).toContainText('full seed', { timeout: 60_000 });
 	await expect(rosterRow(bo, 'Bo')).toContainText('full seed');
 	await expect(rosterRow(bo, 'Ana')).toContainText('has the film');

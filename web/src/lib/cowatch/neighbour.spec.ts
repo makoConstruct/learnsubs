@@ -130,16 +130,12 @@ describe('Neighbour: what it has', () => {
 		expect(h.messages).toEqual([{ t: 'full' }]);
 		expect(() => first.link.onjson({ t: 'nope' })).toThrow();
 	});
-	it('sends pex packed only to a neighbour whose hello said it takes it', () => {
+	it('sends pex packed, other messages as JSON', () => {
 		const pex: Msg = { t: 'pex', peers: [], failed: [['a', 'b', 1]] };
 		const { n, first } = neighbour();
 		n.send(pex);
 		n.send({ t: 'ping' });
-		expect(first.sent).toEqual([pex, { t: 'ping' }]);
-		const packed = fakeLink(), m = new Neighbour('peer-b', packed.asLink, { ...hello([], []), packed: true }, false, host());
-		m.send(pex);
-		m.send({ t: 'ping' });
-		expect(packed.sent).toEqual([pack(pex as Extract<Msg, { t: 'pex' }>), { t: 'ping' }]);
+		expect(first.sent).toEqual([pack(pex as Extract<Msg, { t: 'pex' }>), { t: 'ping' }]);
 	});
 });
 

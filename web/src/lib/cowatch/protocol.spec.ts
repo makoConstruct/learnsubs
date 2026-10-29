@@ -34,7 +34,6 @@ const valid: Msg[] = [
 	{ t: 'rate', capacity: 160_000, min: true, rx: 90_000 },
 	{ t: 'rate', capacity: 0 },
 	{ ...hello, cards: true },
-	{ ...hello, packed: true },
 	{ t: 'cards', cards: [card] }
 ];
 const bad = (value: unknown) => expect(() => message(value)).toThrow(ConnectionError);

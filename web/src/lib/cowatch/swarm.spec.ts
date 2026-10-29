@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Unavailable, type Neighbour, type NeighbourHost } from './neighbour';
-import { bitmap, BLOCK, message, PIECE, VIDEO, type Hello } from './protocol';
+import { bitmap, BLOCK, message, PIECE, unpack, VIDEO, type Hello } from './protocol';
 import type { Card, CardLink } from './cards';
 import type { Pending } from './scheduler';
 import { rank, Swarm } from './swarm';
@@ -17,7 +17,7 @@ function fakeLink(remote: string, id = `${remote}-first`) {
 		urgentSince: 0, lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
 		fallen(now: number): number { return Link.prototype.fallen.call(this as unknown as Link, now); },
 		onjson: (_v: unknown) => {}, onbinary: (_b: ArrayBuffer) => {}, onclose: () => {},
-		setStage: vi.fn(), refreshRtt: vi.fn(async () => {}), send: vi.fn((m: { t: string }) => { sent.push(m); }), sendPacked: vi.fn(),
+		setStage: vi.fn(), refreshRtt: vi.fn(async () => {}), send: vi.fn((m: { t: string }) => { sent.push(m); }), sendPacked: vi.fn((b: Uint8Array) => { sent.push(message(unpack(b.slice().buffer))); }),
 		sendBlock: vi.fn(async () => {}), room: vi.fn(async () => {}), sendFrame: vi.fn((_r: number, _i: number, _off: number, _part: Uint8Array) => {}), serving: false,
 		fail: vi.fn(() => link.close()),
 		close: vi.fn(() => { if (link.closed) return; link.closed = true; link.onclose(); })
