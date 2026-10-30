@@ -60,7 +60,7 @@ export const sameTitleSameAudio: Strategy = async ({ client, file, fp, key, sign
 		signal.throwIfAborted();
 		try {
 			const profile = await probeMedia(file, c.track);
-			const reference = await fingerprintAudio(file, c.track, c.windows, p => onProgress(Math.round(((i + p) / checks.length) * 100)), signal);
+			const reference = await fingerprintAudio(file, profile, c.windows, p => onProgress(Math.round(((i + p) / checks.length) * 100)), signal);
 			const outcome = await client.action(api.compatibility.assess, { entryId: c.entryId, fp, size: file.size, key, profile, reference });
 			if (outcome.status === 'compatible') return { entryId: c.entryId, no: outcome.entryNo ?? c.no };
 		} catch {

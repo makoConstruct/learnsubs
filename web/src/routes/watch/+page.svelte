@@ -155,7 +155,7 @@
 		registering = true; registrationProgress = 0; registrationMessage = '';
 		try {
 			const profile = await probeMedia(f, track);
-			const reference = await fingerprintAudio(f, track, undefined, p => { if (!active.signal.aborted) registrationProgress = Math.round(p * 100); }, active.signal);
+			const reference = await fingerprintAudio(f, profile, undefined, p => { if (!active.signal.aborted) registrationProgress = Math.round(p * 100); }, active.signal);
 			const key = await fileKey(f);
 			if (active.signal.aborted) return;
 			await client.action(api.compatibility.registerEntry, { entryId: e._id, fp, key, profile, reference });

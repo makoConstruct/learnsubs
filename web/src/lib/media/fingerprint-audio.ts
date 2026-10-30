@@ -1,8 +1,9 @@
-import type { AudioReference, AudioWindow } from './compatibility';
+import type { AudioReference, AudioWindow, MediaProfile } from './compatibility';
 import { t } from '../i18n/index.svelte';
 
-/** Decode and fingerprint in a disposable worker; neither PCM nor the file goes to the network. */
-export function fingerprintAudio(file: Blob, track: number, windows?: AudioWindow[], onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<AudioReference> {
+/** Decode and fingerprint in a disposable worker; neither PCM nor the file goes to the network. `profile`: probeMedia's,
+ * for its audio track. */
+export function fingerprintAudio(file: Blob, profile: MediaProfile, windows?: AudioWindow[], onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<AudioReference> {
 	return new Promise((resolve, reject) => {
 		if (signal?.aborted) { reject(new DOMException('Fingerprinting cancelled.', 'AbortError')); return; }
 		const worker = new Worker(new URL('./fingerprint.worker.ts', import.meta.url), { type: 'module' });
@@ -15,6 +16,6 @@ export function fingerprintAudio(file: Blob, track: number, windows?: AudioWindo
 			if (data.result) { finish(); resolve(data.result); }
 			else if (data.error) { finish(); reject(new Error(data.error)); }
 		};
-		worker.postMessage({ file, track, windows });
+		worker.postMessage({ file, profile, windows });
 	});
 }

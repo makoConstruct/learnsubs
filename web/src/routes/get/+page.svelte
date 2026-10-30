@@ -333,7 +333,7 @@
 				try {
 					step('readingReference', 0, 100, 'percent');
 					const profile = await probeMedia(file, selectedAudioTrack);
-					const reference = await fingerprintAudio(file, selectedAudioTrack, undefined, p => step('readingReference', Math.round(p * 100), 100, 'percent'), active.signal);
+					const reference = await fingerprintAudio(file, profile, undefined, p => step('readingReference', Math.round(p * 100), 100, 'percent'), active.signal);
 					if (active.signal.aborted) return;
 					await client.action(api.compatibility.registerJob, { jobId, key, profile, reference });
 				} catch (err) {

@@ -29,21 +29,22 @@ test('fingerprints selected local audio in a cancellable worker without uploadin
 	await page.goto(`${base}fingerprint-test`);
 	await page.locator('input').setInputFiles(join(directory, 'audio.mp4'));
 	const result = await page.evaluate(async () => {
-		const path = '/src/lib/media/fingerprint-audio.ts', probePath = '/src/lib/extract/audio.ts';
+		const path = '/src/lib/media/fingerprint-audio.ts', probePath = '/src/lib/extract/audio.ts', profilePath = '/src/lib/media/probe.ts';
 		const { fingerprintAudio } = await import(/* @vite-ignore */ path);
 		const { audioTracks } = await import(/* @vite-ignore */ probePath);
+		const { probeMedia } = await import(/* @vite-ignore */ profilePath);
 		const file = document.querySelector('input')!.files![0];
-		const track = (await audioTracks(file))[0].number;
+		const profile = await probeMedia(file, (await audioTracks(file))[0].number);
 		const progress: number[] = [];
-		const a = await fingerprintAudio(file, track, undefined, (p: number) => progress.push(p));
-		const b = await fingerprintAudio(file, track);
+		const a = await fingerprintAudio(file, profile, undefined, (p: number) => progress.push(p));
+		const b = await fingerprintAudio(file, profile);
 		// Cancelled while its worker is decoding: the worker is terminated and reports nothing more.
 		const terminate = Worker.prototype.terminate;
 		let terminated = 0, started = false, late = 0, cancelled = false;
 		Worker.prototype.terminate = function () { terminated++; return terminate.call(this); };
 		const abort = new AbortController();
 		try {
-			await fingerprintAudio(file, track, undefined, (p: number) => { if (abort.signal.aborted) late++; else if (p < 1) { started = true; abort.abort(); } }, abort.signal);
+			await fingerprintAudio(file, profile, undefined, (p: number) => { if (abort.signal.aborted) late++; else if (p < 1) { started = true; abort.abort(); } }, abort.signal);
 		} catch (e) { cancelled = (e as Error).name === 'AbortError'; }
 		await new Promise((r) => setTimeout(r, 500));
 		Worker.prototype.terminate = terminate;

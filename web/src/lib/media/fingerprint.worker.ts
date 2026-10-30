@@ -1,20 +1,19 @@
 import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from 'mediabunny';
 import { chromaprint } from './chromaprint';
-import { probeMedia } from './probe';
-import { referenceWindows, validReference, type AudioReference, type AudioWindow } from './compatibility';
+import { referenceWindows, validReference, type AudioReference, type AudioWindow, type MediaProfile } from './compatibility';
 
 const scope = globalThis as unknown as {
-	onmessage: (event: MessageEvent<{ file: Blob; track: number; windows?: AudioWindow[] }>) => void;
+	onmessage: (event: MessageEvent<{ file: Blob; profile: MediaProfile; windows?: AudioWindow[] }>) => void;
 	postMessage: (message: unknown) => void;
 };
 
-scope.onmessage = async ({ data: { file, track, windows } }) => {
+// The profile comes from probeMedia on the page: probe.ts brings i18n (runes), which a worker bundle can't run.
+scope.onmessage = async ({ data: { file, profile, windows } }) => {
 	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
 	try {
-		const profile = await probeMedia(file, track);
 		const requested = windows ?? referenceWindows(profile);
 		if (!validReference({ version: 1, windows: requested.map(w => ({ ...w, hashes: [] })) }, profile)) throw new Error('Invalid audio fingerprint windows.');
-		const audio = (await input.getAudioTracks()).find(t => t.number === track)!;
+		const audio = (await input.getAudioTracks()).find(t => t.number === profile.audio.track)!;
 		if (audio.codec === 'ac3' || audio.codec === 'eac3') {
 			const { registerAc3Decoder } = await import('@mediabunny/ac3'); registerAc3Decoder();
 		}

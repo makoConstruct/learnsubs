@@ -29,7 +29,7 @@
 		busy = true; progress = 0; message = '';
 		try {
 			const profile = await probeMedia(source, number);
-			const reference = await fingerprintAudio(source, number, windows, p => { if (!operation.signal.aborted) progress = Math.round(p * 100); }, operation.signal);
+			const reference = await fingerprintAudio(source, profile, windows, p => { if (!operation.signal.aborted) progress = Math.round(p * 100); }, operation.signal);
 			const key = await fileKey(source);
 			if (operation.signal.aborted) return;
 			const outcome = await client.action(api.compatibility.assess, { entryId: id, fp: fingerprint, size: source.size, key, profile, reference });
