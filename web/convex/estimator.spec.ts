@@ -4,7 +4,7 @@ import { DEFAULT_ESTIMATOR, KINDS, predict, range, fit, type Q, type Row } from 
 const supplied: Q = { minutes: 90, srcChars: 54000, srcGuessed: false, trChars: 0, mms: true, aids: false, translations: 2 };
 
 it('predicts each kind from its own variable', () => {
-	expect(predict(supplied, DEFAULT_ESTIMATOR)).toEqual({ transcribe: 0, align: 90000, gloss: 162000, readings: 0, influence: 216000 });
+	expect(predict(supplied, DEFAULT_ESTIMATOR)).toEqual({ transcribe: 0, align: 90000, gloss: 27000, readings: 0, influence: 4320000 });
 });
 
 it('an unknown transcriber costs as the dearest known one', () => {
@@ -15,8 +15,8 @@ it('an unknown transcriber costs as the dearest known one', () => {
 
 it('the range is p10 to p95 × 1.2, margin included, in whole µUSD', () => {
 	const r = range(supplied, DEFAULT_ESTIMATOR, 0.5);
-	expect(r.low).toBe(Math.floor(468000 * 0.7 * 1.5));
-	expect(r.high).toBe(Math.ceil(468000 * 1.3 * 1.2 * 1.5));
+	expect(r.low).toBe(Math.floor(4437000 * 0.7 * 1.5));
+	expect(r.high).toBe(Math.ceil(4437000 * 1.3 * 1.2 * 1.5));
 });
 
 const known = { ...DEFAULT_ESTIMATOR, rates: { 'transcribe:m/a': 1700.5, 'transcribe:m/b': 2300.25, align: 1234.5, gloss: 2.75, readings: 0.9, influence: 1.6 } };

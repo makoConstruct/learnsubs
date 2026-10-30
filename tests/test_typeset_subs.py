@@ -96,6 +96,34 @@ class TypesetSubsTests(unittest.TestCase):
         events += "".join(event(100_000 + 70_000 * i, 102_000 + 70_000 * i, "Default", f"line {i}") for i in range(20))
         self.assertEqual([t for _, _, t in self.convert(events)], [f"line {i}" for i in range(20)])
 
+    def test_song_lyrics_are_dropped_however_plainly_typeset_and_their_times_returned(self):
+        """An EMBER release's Dialogue track: the OP and ED in romaji and English as plain lines, named for the song."""
+        op = [(16_000 + 7000 * i, 22_000 + 7000 * i) for i in range(9)]
+        ed = [(1_273_000 + 5000 * i, 1_277_000 + 5000 * i) for i in range(15)]
+        events = "".join(event(a, b, f"OP02_{s}", f"{{\\blur1.7}}{s} {i}") for s in ("Romaji", "English") for i, (a, b) in enumerate(op))
+        events += "".join(event(a, b, f"ED02_{s}", f"{{\\blur2}}{s} {i}") for s in ("Romaji", "English") for i, (a, b) in enumerate(ed))
+        events += "".join(event(100_000 + 50_000 * i, 102_000 + 50_000 * i, "Default", f"line {i}") for i in range(20))
+        path = self.dir / "tr.subs"
+        path.write_text(HEADER + events, encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            songs = serve.as_srt(path, self.dir / "tr.srt")
+        self.assertEqual([e.text for e in pysubs2.load(str(self.dir / "tr.srt"))], [f"line {i}" for i in range(20)])
+        self.assertIn("48 signs or karaoke (ED02_English, ED02_Romaji, OP02_English, OP02_Romaji)", out.getvalue())
+        self.assertEqual(songs, [[16_000, 78_000], [1_273_000, 1_347_000]])
+
+    def test_a_lyric_in_two_scripts_is_a_song_whatever_its_styles_are_called(self):
+        song = [(5000 * i, 5000 * i + 4500) for i in range(6)]
+        events = "".join(event(a, b, style, f"{style} {i}") for style in ("Style1", "Style2") for i, (a, b) in enumerate(song))
+        events += "".join(event(100_000 + 70_000 * i, 102_000 + 70_000 * i, "Default", f"line {i}") for i in range(20))
+        self.assertEqual([t for _, _, t in self.convert(events)], [f"line {i}" for i in range(20)])
+
+    def test_a_character_named_like_a_song_keeps_its_lines(self):
+        """"Ed" is a character's style; only OP/ED in capitals or lower case name a song."""
+        events = "".join(event(100_000 + 70_000 * i, 102_000 + 70_000 * i, "Ed" if i % 3 else "Default", f"line {i}")
+                         for i in range(20))
+        self.assertEqual(len(self.convert(events)), 20)
+
     def test_a_track_of_only_signs_fails_plainly(self):
         events = "".join(event(a, a + 500, "Sign", f"{{\\pos({60 * i},{30 * i})}}sign {i}") for i, (a, _) in enumerate(LINES))
         with self.assertRaisesRegex(ValueError, "no dialogue left .*: 9 lines in, 0 dialogue lines out; "

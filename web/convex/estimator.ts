@@ -1,14 +1,17 @@
 // Pure cost estimator: per-kind rates (µUSD per unit) times what the job is, plus a fit from finished jobs. No Convex imports.
 export type Kind = 'transcribe' | 'gloss' | 'align' | 'readings' | 'influence';
 export const KINDS: readonly Kind[] = ['transcribe', 'gloss', 'align', 'readings', 'influence'];
-// What a job is estimated on. srcGuessed: srcChars is minutes × cpm (transcription, additions), not a count.
+// What a job is estimated on. srcChars, trChars: code points of the subtitles' dialogue (analyse.ts), or for srcChars,
+// when srcGuessed, minutes × cpm (transcription, additions).
 export type Q = { minutes: number; transcriber?: string; srcChars: number; srcGuessed: boolean; trChars: number;
                   mms: boolean; aids: boolean; translations: number };
 export type Estimator = { rates: Record<string, number>; low: number; high: number; cpm: number; n: number;
                           r2: Partial<Record<Kind, number>>; fittedAt: number };
+// Gloss, influence and cpm as measured on a 23-minute Japanese episode transcribed and translated twice (2026-10-30:
+// 4,956 characters of dialogue, $0.0022 of gloss, $0.38 of influence); transcription kept above its $0.0017 a minute.
 export const DEFAULT_ESTIMATOR: Estimator = {
-	rates: { 'transcribe:microsoft/mai-transcribe-2': 2000, 'transcribe:elevenlabs/scribe-v2': 2000, align: 1000, gloss: 3, readings: 1, influence: 2 },
-	low: 0.7, high: 1.3, cpm: 600, n: 0, r2: {}, fittedAt: 0
+	rates: { 'transcribe:microsoft/mai-transcribe-2': 2000, 'transcribe:elevenlabs/scribe-v2': 2000, align: 1000, gloss: 0.5, readings: 1, influence: 40 },
+	low: 0.7, high: 1.3, cpm: 220, n: 0, r2: {}, fittedAt: 0
 };
 const MIN_ROWS = 20;
 

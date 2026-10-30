@@ -72,8 +72,9 @@ In the console (English only), under Economy:
 - **Each kind of spend has its own rate** and is predicted from its own driver: transcription from minutes (one rate
   per transcriber), alignment from minutes, and glossing, reading aids and influence from the subtitle characters.
   The predictions are added up.
-- **The browser claims** the minutes and the character counts of the subtitle files it uploads. The pipeline checks
-  the claims and fails the job, before any paid stage, if they're exceeded by more than about 10%. Claiming low gets
+- **The browser claims** the minutes and the character counts of the dialogue in the subtitles it uploads: the text
+  the pipeline keeps, without ASS tags, signs or song lyrics (`analyse.ts`, `serve.dialogue_chars`). The pipeline
+  checks the claims and fails the job, before any paid stage, if they're exceeded by more than about 10%. Claiming low gets
   you nothing, and a failed job costs nothing.
 - **The range** shown is from the 10th percentile to the 95th percentile of actual ÷ predicted cost, with the top
   multiplied by a further 1.2.

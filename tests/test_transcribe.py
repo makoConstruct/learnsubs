@@ -54,6 +54,14 @@ class SpeechTranscriptionTest(unittest.TestCase):
         self.assertEqual(chunks, [(9.6, 11.4)])
         self.assertEqual(sound, [])
 
+    def test_songs_are_not_sound_unless_a_dialogue_cue_is_in_them(self):
+        sound = [{"start": 0.0, "end": 60.0}]
+        cue = Cue(30_000, 32_000, "Spoken over the song")
+        with patch.object(transcribe, "detect_sound", return_value=(np.zeros(60 * 16000), sound)):
+            chunks, kept = transcribe.sound_chunks(Path("unused.wav"), 60, cues=[cue], songs=[(10.0, 50.0)])
+        self.assertEqual(kept, [{"start": 0.0, "end": 10.0}, {"start": 50.0, "end": 60.0}])
+        self.assertEqual(chunks, [(0.0, 10.4), (29.6, 32.4), (49.6, 60.0)])
+
     def test_english_cues_do_not_send_silence_to_the_transcriber(self):
         with tempfile.TemporaryDirectory() as temp:
             d = Path(temp)

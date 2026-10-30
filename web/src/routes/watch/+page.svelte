@@ -51,6 +51,11 @@
 	const compatibility = useQuery(api.compatibility.status, {});
 	let matchedAudioTrack = $state<number | undefined>(undefined);
 	let fileMatch = $state<'exact' | 'compatible' | null>(null);
+	// Whether the entry already has its reference (one made with it, or registered from here): a second registration
+	// would be ignored (compatibility.storeEntry), so the offer to register is only for entries without one.
+	const entryReference = useQuery(api.compatibility.candidates, () =>
+		entry.data?.sealed && fileMatch === 'exact' && compatibility.data?.retention ? { entryId: entry.data._id } : 'skip');
+	const registered = $derived(entryReference.data?.[0]?.registered ?? true);
 	let accessRevision = $state(0);
 	let registering = $state(false), registrationProgress = $state(0), registrationMessage = $state('');
 	let registration: AbortController | undefined;
@@ -438,7 +443,7 @@
 		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}
 	</section>
 {/if}
-{#if ready && entry.data?.sealed && fileMatch === 'exact' && compatibility.data?.retention}
+{#if ready && entry.data?.sealed && fileMatch === 'exact' && compatibility.data?.retention && (!registered || registering || registrationMessage)}
 	<details class="measure" style="margin-top:24px">
 		<summary>{t('watch.register.summary')}</summary>
 		<p class="small dim">{t('watch.register.explain')}</p>

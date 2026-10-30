@@ -27,6 +27,15 @@ export function defaultAudio(tracks: readonly TrackChoice[], language: string | 
 	});
 }
 
+/** The language a learnsub would be made in, from the audio tracks' language tags: the first of `preferred` (a series'
+ * languages, then the one the viewer is learning) that a track is in, else the first of `spoken` the tracks are in other
+ * than the viewer's own (`native`; a dual-audio release's dub in their own language is not what they came to learn),
+ * else their own. Null when no track is in one of `spoken`. */
+export function defaultSpoken<L extends string>(audio: readonly string[], spoken: readonly L[], preferred: readonly L[], native: string): L | null {
+	const tagged = audio.map((a) => spoken.find((l) => normalizeLanguage(a) === l)).filter((l): l is L => !!l);
+	return preferred.find((l) => tagged.includes(l)) ?? tagged.find((l) => l !== native) ?? tagged[0] ?? null;
+}
+
 /** The fullest track in `language` (the viewer's own, for translations), or null. */
 export function defaultSubtitles(tracks: readonly TrackChoice[], language: string): number | null {
 	return best(tracks.filter((t) => trackLanguage(t) === language), (t) => {

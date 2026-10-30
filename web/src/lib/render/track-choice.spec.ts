@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultAudio, defaultSubtitles, defaultSpokenSubtitles, isPartialSubtitle, trackLanguage, type TrackChoice } from './track-choice';
+import { defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, isPartialSubtitle, trackLanguage, type TrackChoice } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -23,6 +23,15 @@ describe('embedded track defaults', () => {
 		expect(defaultAudio([track(1, 'jpn', 'Main', { supported: false }), track(2, 'en', 'Main')], 'ja')).toBe(2);
 		expect(defaultAudio([], 'ja')).toBeNull();
 		expect(defaultAudio([track(1, 'eng', 'Dub', { isDefault: true }), track(2, 'fra', 'Main')], 'fr')).toBe(2);
+	});
+	it('makes a dual-audio release in the language that is not the viewer\'s own, unless a preferred one is there', () => {
+		const spoken = ['en', 'ja', 'fr'] as const;
+		expect(defaultSpoken(['eng', 'jpn'], spoken, [], 'en')).toBe('ja');
+		expect(defaultSpoken(['jpn', 'eng'], spoken, [], 'ja')).toBe('en');
+		expect(defaultSpoken(['eng'], spoken, [], 'en')).toBe('en');
+		expect(defaultSpoken(['eng', 'jpn', 'fre'], spoken, ['fr'], 'en')).toBe('fr');
+		expect(defaultSpoken(['eng', 'jpn'], spoken, ['en'], 'en')).toBe('en');
+		expect(defaultSpoken(['und', 'kor'], spoken, [], 'en')).toBeNull();
 	});
 	it('prefers English dialogue over default signs/songs, forced and SDH', () => {
 		const partial = track(1, 'eng', 'Signs & Songs', { isDefault: true });

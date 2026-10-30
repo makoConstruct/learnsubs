@@ -79,13 +79,16 @@ def _rms(x):
     return np.sqrt((x[:len(x) // 1600 * 1600].reshape(-1, 1600) ** 2).mean(1))
 
 
-def sound_chunks(wav: Path, total_s, pad=0.4, merge_gap=2.0, *, cues=()):
+def sound_chunks(wav: Path, total_s, pad=0.4, merge_gap=2.0, *, cues=(), songs=()):
     """Return padded transcription chunks and unpadded non-silent regions.
 
     Nearby sound is merged up to MAX_CHUNK_S; longer stretches are cut at their quietest 0.1 s.
     Provided dialogue cues rescue speech too quiet to pass as sound. Retain unpadded regions
-    to reject segments the transcriber puts in padding and silent gaps inside merged chunks."""
+    to reject segments the transcriber puts in padding and silent gaps inside merged chunks.
+    `songs` ((start, end) s: where the subtitles' song lyrics were) don't count as sound, so they are sent only where
+    a dialogue cue is, and what the transcriber hears of them elsewhere is rejected."""
     x, sound = detect_sound(wav)
+    sound = without(sound, songs)
     rms = _rms(x)
     merged = []
     for t in sorted([*sound, *cue_support(cues)], key=lambda t: t["start"]):
@@ -105,9 +108,21 @@ def sound_chunks(wav: Path, total_s, pad=0.4, merge_gap=2.0, *, cues=()):
             out.append((a, cut))
             a = cut
         out.append((a, b))
-    print(f"  {len(sound)} non-silent regions; with dialogue hints, {sum(b - a for a, b in out):.0f} of {total_s:.0f} s sent to the transcriber",
+    sung = f", {sum(b - a for a, b in songs):.0f} s of songs left out" if songs else ""
+    print(f"  {len(sound)} non-silent regions{sung}; with dialogue hints, {sum(b - a for a, b in out):.0f} of {total_s:.0f} s sent to the transcriber",
           flush=True)
     return out, sound
+
+
+def without(regions, windows):
+    """The regions ({"start", "end"}, s) less the windows ((start, end), s)."""
+    out = []
+    for r in regions:
+        pieces = [(r["start"], r["end"])]
+        for a, b in windows:
+            pieces = [p for s, e in pieces for p in ((s, min(e, a)), (max(s, b), e)) if p[1] > p[0]]
+        out += [{"start": s, "end": e} for s, e in pieces]
+    return out
 
 
 def cue_support(cues):
@@ -162,9 +177,9 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
             return r.json()
 
 
-def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda usd: None):
+def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda usd: None, songs=()):
     """Transcribe non-silent audio and provided dialogue windows; never use cue hints to admit the whole file.
-    spend: called with each chunk's cost as it is paid."""
+    spend: called with each chunk's cost as it is paid. songs: as sound_chunks."""
     out = d / "transcript.json"
     # Only explicitly supplied, independent cues may corroborate ASR. src.srt may
     # itself have been generated from this transcript and must not validate itself.
@@ -180,7 +195,7 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
     wav = d / "src_full.wav"  # the transcriber copes with music; keeps it independent of the separator
     total = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                   str(wav)], capture_output=True, text=True, check=True).stdout)
-    chunks, sound = sound_chunks(wav, total, cues=cues)
+    chunks, sound = sound_chunks(wav, total, cues=cues, songs=songs)
     if cached is not None:
         # Validate older cached results without making another paid transcription request.
         res = filter_silence(cached, sound, subtitles)
@@ -309,15 +324,16 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
     return [(max(a, s0), min(b, max(s1, s0 + 0.2)), t) for s0, s1, t, _ in cues]
 
 
-def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None):
+def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=()):
     """src.srt from the transcriber, for sources without subtitles in the spoken language.
 
     Non-silent audio and provided dialogue windows are transcribed. The translation's cues (tr.srt, any language:
     only their timing is used) also provide chunk and cue boundary hints, but their presence never bypasses
-    silence detection. spend: as transcribe_section."""
+    silence detection. spend: as transcribe_section. songs: [start, end] ms where the subtitles' song lyrics were
+    (serve.song_windows), left untranscribed."""
     en = d / "tr.srt"
     tr_cues = load_cues(en, clean_tr) if en.exists() else []
-    res = transcribe_section(d, lang, tr_cues, prompt, spend)
+    res = transcribe_section(d, lang, tr_cues, prompt, spend, songs=[(a / 1000, b / 1000) for a, b in songs])
     cuts = cue_cuts([c for c in tr_cues if spoken_tr(c.text)])  # not at "[music]"
     subs = pysubs2.SSAFile()
     for seg in res["segments"]:

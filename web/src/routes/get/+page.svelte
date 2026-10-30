@@ -19,7 +19,7 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
-	import { defaultSpokenSubtitles, defaultSubtitles, isPartialSubtitle, trackLanguage } from '#lib/render/track-choice.ts';
+	import { defaultSpoken, defaultSpokenSubtitles, defaultSubtitles, isPartialSubtitle, trackLanguage } from '#lib/render/track-choice.ts';
 	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
@@ -133,8 +133,9 @@
 	const noDialogue = $derived(chosen.src?.dialogue === 0 || chosen.tr?.dialogue === 0);
 	const unusable = (side: 'src' | 'tr', track: MkvSubTrack) =>
 		(side === 'src' && isPartialSubtitle(track)) || trackAnalyses[side].get(track.number)?.dialogue === 0;
-	// What making it would cost, as start would decide it, on the subtitles' code points (0 when not read).
-	const counted = $derived({ srcChars: [...readText(srcSubs) ?? ''].length, trChars: [...readText(trSubs) ?? ''].length });
+	// What making it would cost, as start would decide it, on the code points of the dialogue the pipeline will keep
+	// (analyse.ts; 0 when not read).
+	const counted = $derived({ srcChars: chosen.src?.chars ?? 0, trChars: chosen.tr?.chars ?? 0 });
 	const offer = useQuery(api.economy.offer, () => (lang && !subsPending ? { lang, minutes, ...counted,
 		hasSrcSubs: srcSubs.kind !== 'none', hasTrSubs: trSubs.kind !== 'none' } : 'skip'));
 	const refused = $derived(offer.data?.kind === 'signIn' || offer.data?.kind === 'credit');
@@ -185,12 +186,12 @@
 			if (picked.file === f) probing = false;
 		}
 	}
-	/** What the audio tracks say is spoken (a series' languages first, then the language the viewer is learning, then
-	 * the tracks' own order); else, when they don't say, the language the viewer is learning; else nothing, and the
-	 * viewer chooses. */
+	/** What the audio tracks say is spoken (track-choice.ts defaultSpoken: a series' languages first, then the language
+	 * the viewer is learning, then the tracks' own order, their own language last); else, when they don't say, the
+	 * language the viewer is learning; else nothing, and the viewer chooses. */
 	function spokenDefault(preferred: SpokenLanguage[] = []): SpokenLanguage | null {
 		const first = [...preferred, ...(isSpoken(learningLanguage.code) ? [learningLanguage.code] : [])];
-		const tagged = first.find(l => audio.some(a => isLang(a.language, l))) ?? audio.map(a => SPOKEN.find(l => isLang(a.language, l))).find(l => l);
+		const tagged = defaultSpoken(audio.map(a => a.language), SPOKEN, first, nativeLanguage.code);
 		if (tagged) return tagged;
 		const untagged = !audio.some(a => !['', 'und', 'mul', 'zxx', 'mis'].includes(normalizeLanguage(a.language)));
 		return untagged && isSpoken(learningLanguage.code) ? learningLanguage.code : null;
@@ -313,7 +314,8 @@
 			// The high shown is a promise (the debit never exceeds it): if the subtitles cost more than the offer Start was
 			// pressed on (tracks read only now, or rates changed), or now need credit or signing in, stop, so the offer line
 			// shows the new figure and Start accepts it.
-			const counts = { srcChars: subs.src ? [...subs.src.text].length : 0, trChars: subs.tr ? [...subs.tr.text].length : 0 };
+			const counts = { srcChars: subs.src ? analyseSubtitles(subs.src.text, subs.tr?.text).chars : 0,
+				trChars: subs.tr ? analyseSubtitles(subs.tr.text, subs.src?.text).chars : 0 };
 			const now = await client.query(api.economy.offer, { lang: selectedLang, minutes: durationMinutes, ...counts,
 				hasSrcSubs: sources.src.kind !== 'none', hasTrSubs: sources.tr.kind !== 'none' });
 			if (active.signal.aborted) return;

@@ -1,6 +1,7 @@
-/** What the pipeline will make of a subtitle track, before a job is started: learnsubs/serve.py's as_srt takes furigana
- * and typeset signs or karaoke out and joins typeset dialogue's pieces into lines. A port of its ruby_styles, sign_styles
- * and join_fragments' grouping, on the file as pysubs2 reads it; tests/subtitle_cases.json holds summaries both give. */
+/** What the pipeline will make of a subtitle track, before a job is started: learnsubs/serve.py's as_srt takes furigana,
+ * songs' lyrics and typeset signs or karaoke out and joins typeset dialogue's pieces into lines. A port of its
+ * ruby_styles, sign_styles (song_styles among them) and join_fragments' grouping, on the file as pysubs2 reads it;
+ * tests/subtitle_cases.json holds summaries both give. */
 
 import { parseTimed } from './parse';
 
@@ -16,6 +17,7 @@ export interface StyleCount {
 export interface SubAnalysis {
 	lines: number; // comments aside
 	dialogue: number; // lines left with text: what the pipeline is given
+	chars: number; // code points of their text, tags aside: what a job's estimate counts (serve.dialogue_chars)
 	start: number; // ms: the first dialogue line's start, the last one's end (0 without dialogue)
 	end: number;
 	styles: StyleCount[]; // in order of their first line
@@ -77,6 +79,28 @@ function rubyStyles(lines: Line[], declared: string[]): Set<string> {
 	return new Set([...styles].filter((s) => s.endsWith('-furigana') && styles.has(s.slice(0, -'-furigana'.length))));
 }
 
+// serve._SONG_WORDS: words of a style's name that make it a song's lyrics (OP and ED only in capitals or lower case).
+const SONG_WORDS = new Set(['opening', 'ending', 'song', 'songs', 'insert', 'karaoke', 'lyric', 'lyrics', 'romaji']);
+const NAME_WORDS = /[A-Z]+(?![a-z])|[A-Z]?[a-z]+/g;
+/** serve._bins: how many tenths of the track [t0, t1] these line starts fall in. */
+const bins = (starts: number[], t0: number, t1: number) =>
+	new Set(starts.map((s) => Math.min(9, Math.floor((10 * (s - t0)) / Math.max(t1 - t0, 1))))).size;
+
+/** serve.song_styles: styles named for a song, or bunched in the songs and shown only at another style's times. */
+function songStyles(lines: Line[]): Set<string> {
+	if (!lines.length) return new Set();
+	const times = new Map<string, Set<string>>(); // `start end` of each line shown
+	for (const l of lines) {
+		if (!times.has(l.style)) times.set(l.style, new Set());
+		times.get(l.style)!.add(`${l.start} ${l.end}`);
+	}
+	const [t0, t1] = span(lines);
+	const named = [...times.keys()].filter((s) => (s.match(NAME_WORDS) ?? []).some((w) => ['OP', 'ED', 'op', 'ed'].includes(w) || SONG_WORDS.has(w.toLowerCase())));
+	const twinned = [...times].filter(([s, shown]) => shown.size >= 3 && bins([...shown].map((k) => +k.split(' ')[0]), t0, t1) < 5
+		&& [...times].some(([other, also]) => other !== s && [...shown].every((k) => also.has(k)))).map(([s]) => s);
+	return new Set([...named, ...twinned]);
+}
+
 /** serve.sign_styles: [signs, typeset dialogue]. `otherStarts`: the other side's line starts, ms, sorted. */
 function signStyles(lines: Line[], otherStarts: number[], height: number): [Set<string>, Set<string>] {
 	const count = new Map<string, number>(), placed = new Map<string, number>();
@@ -84,8 +108,9 @@ function signStyles(lines: Line[], otherStarts: number[], height: number): [Set<
 		count.set(l.style, (count.get(l.style) ?? 0) + 1);
 		if (TYPESET.test(l.text)) placed.set(l.style, (placed.get(l.style) ?? 0) + 1);
 	}
-	const styles = [...count].filter(([s, n]) => (placed.get(s) ?? 0) > n / 2).map(([s]) => s);
-	if (!styles.length) return [new Set(), new Set()];
+	const songs = songStyles(lines);
+	const styles = [...count].filter(([s, n]) => (placed.get(s) ?? 0) > n / 2 && !songs.has(s)).map(([s]) => s);
+	if (!styles.length) return [songs, new Set()];
 	const [t0, t1] = span(lines);
 	const matched = (t: number) => {
 		let lo = 0, hi = otherStarts.length;
@@ -105,15 +130,13 @@ function signStyles(lines: Line[], otherStarts: number[], height: number): [Set<
 			shown.set(key, { start: l.start, y: m ? parseFloat(m[2]) : null });
 		}
 		if (shown.size < 3) return false;
-		// The songs take a bin or two of ten; dialogue runs through most of them.
-		const bins = new Set([...shown.values()].map(({ start }) => Math.min(9, Math.floor((10 * (start - t0)) / Math.max(t1 - t0, 1)))));
-		if (bins.size < 5) return false;
+		if (bins([...shown.values()].map(({ start }) => start), t0, t1) < 5) return false;
 		const ys = [...shown.values()].flatMap(({ y }) => (y === null ? [] : [y])).sort((a, b) => a - b);
 		const onBaseline = ys.length > 0 && ys.filter((y) => Math.abs(y - ys[ys.length >> 1]) <= height).length >= 0.8 * shown.size;
 		return onBaseline || [...shown.values()].filter(({ start }) => matched(start)).length >= shown.size / 2;
 	};
 	const typeset = new Set(styles.filter(dialogue));
-	return [new Set(styles.filter((s) => !typeset.has(s))), typeset];
+	return [new Set([...styles.filter((s) => !typeset.has(s)), ...songs]), typeset];
 }
 
 /** What as_srt will make of a subtitle file, given the other side's subtitles, if any, whose timings tell typeset
@@ -133,11 +156,13 @@ export function analyseSubtitles(text: string, other?: string): SubAnalysis {
 	}
 	// Dialogue: each line of a plain style, each group of a typeset style's pieces shown at the same times.
 	const shown = new Map<string, { start: number; end: number; text: boolean }>();
+	let chars = 0;
 	kept.forEach((l, i) => {
 		if (signs.has(l.style)) return;
 		const key = typeset.has(l.style) ? `${l.style}\n${l.start}\n${l.end}` : `${i}`;
-		const had = shown.get(key);
-		shown.set(key, { start: l.start, end: l.end, text: !!had?.text || plain(l.text) !== '' });
+		const had = shown.get(key), text = plain(l.text);
+		shown.set(key, { start: l.start, end: l.end, text: !!had?.text || text !== '' });
+		chars += [...text].length;
 	});
 	for (const key of shown.keys()) {
 		const style = styles.get(key.split('\n')[0]);
@@ -148,6 +173,7 @@ export function analyseSubtitles(text: string, other?: string): SubAnalysis {
 	return {
 		lines: lines.length,
 		dialogue: dialogue.length,
+		chars,
 		start,
 		end,
 		styles: [...styles.values()]

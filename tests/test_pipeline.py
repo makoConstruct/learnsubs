@@ -96,7 +96,7 @@ class PipelineTranslationsTest(unittest.TestCase):
 
         def fetch(url, path):
             path.write_text({"source": SRT.format("Bonjour"), "english": SRT.format("Hello there"), "audio": "audio"}[url]
-                            + "\n" * padding * (url != "audio"))  # trailing blank lines make a long file
+                            + ("\n2\n00:00:03,000 --> 00:00:04,000\n" + "x" * padding + "\n") * bool(padding) * (url != "audio"))
 
         def command(args, **kwargs):
             if args[0] == "ffmpeg":
@@ -203,10 +203,10 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertIn(("align", 0.59, False), self.spent)
 
     def test_subtitles_much_longer_than_claimed_fail_before_any_paid_work(self):
-        with self.assertRaisesRegex(ValueError, "characters long"):
+        with self.assertRaisesRegex(ValueError, "characters of dialogue"):
             self.produce(english=True, generate_gloss=True, srcChars=10, padding=300)
         self.assertEqual((self.transcribers, self.glossed, self.aligned, self.spent), ([], [], 0, []))
-        with self.assertRaisesRegex(ValueError, "the translation subtitles are .* characters long"):
+        with self.assertRaisesRegex(ValueError, "the translation subtitles have 311 characters of dialogue"):
             self.produce(english=True, generate_gloss=True, trChars=10, padding=300)
         self.assertEqual(self.spent, [])
         for claimed in ("10", True, -1, {}):
@@ -214,14 +214,15 @@ class PipelineTranslationsTest(unittest.TestCase):
                 self.produce(english=True, generate_gloss=True, srcChars=claimed)
 
     def test_honest_character_claims_pass(self):
-        n, m = len(SRT.format("Bonjour")), len(SRT.format("Hello there"))
+        n, m = len("Bonjour"), len("Hello there")
         self.produce(english=True, generate_gloss=True, srcChars=n, trChars=m)
         self.produce(english=True, generate_gloss=True, srcChars=int(n * 0.95), trChars=int(m * 0.95))
+        self.produce(english=True, generate_gloss=True, srcChars=n, trChars=m, padding=150)  # within the slack
 
-    def test_counts_agree_with_the_browser_on_astral_characters_and_a_bom(self):
+    def test_counts_are_dialogue_code_points_as_the_browser_counts_them(self):
         path = Path(self.tmp_path()) / "x.srt"
-        path.write_text("\ufeff" + "\U00020000\U0001F600" * 50, encoding="utf-8")
-        self.assertEqual(serve.char_count(path), 100)
+        path.write_text(SRT.format("{\\i1}" + "\U00020000\U0001F600" * 50 + "{\\i0}"), encoding="utf-8")
+        self.assertEqual(serve.dialogue_chars(path), 100)
 
     def tmp_path(self):
         tmp = tempfile.TemporaryDirectory()

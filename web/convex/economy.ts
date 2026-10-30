@@ -170,12 +170,15 @@ export const grant = internalMutation({
 	}
 });
 
+// Jobs from before this counted their subtitles' files, ASS headers and tags included, and guessed at cpm 600: not fitted.
+const COUNTED_DIALOGUE_SINCE = Date.UTC(2026, 9, 30, 11);
+
 /** Fit the estimator to the last 200 done jobs that recorded a q and costs (of the newest 400), keeping the current rates
  * where there is no data. Leaves it alone below 20 such jobs. */
 async function refitEstimator(ctx: MutationCtx) {
 	const done = await ctx.db.query('jobs').withIndex('by_status', (q) => q.eq('status', 'done')).order('desc').take(400);
 	const rows: Row[] = [];
-	for (const j of done) if (j.q && j.costs) rows.push({ q: j.q, costs: j.costs });
+	for (const j of done) if (j.q && j.costs && j._creationTime >= COUNTED_DIALOGUE_SINCE) rows.push({ q: j.q, costs: j.costs });
 	const e = fit(rows.slice(0, 200), Date.now(), economyKnobs(await getSettings(ctx.db)).estimator);
 	if (e) await patchSettings(ctx, { estimator: e });
 }

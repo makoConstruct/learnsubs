@@ -195,22 +195,24 @@ def fetch(url: str, path: Path):
                 f.write(chunk)
 
 
-def char_count(path: Path) -> int:
-    """Code points of the text with any BOM dropped, as the browser's [...text].length counts after File.text()."""
-    return len(path.read_text(encoding="utf-8-sig"))
+def dialogue_chars(srt: Path) -> int:
+    """Code points of the dialogue as_srt kept (src.srt / tr.srt), tags aside: what the browser counts for the estimate
+    (web/src/lib/subs/analyse.ts, `chars`), give or take the line breaks of joined typeset pieces."""
+    import pysubs2
+    return sum(len(e.plaintext.strip()) for e in pysubs2.load(str(srt)))
 
 
-def check_chars(name: str, path: Path, claimed) -> None:
-    """Fail a job whose subtitle file is much longer than the one the estimate was made for."""
-    if claimed is not None and (n := char_count(path)) > claimed * 1.1 + 200:
-        raise ValueError(f"the {name} subtitles are {n} characters long, more than the {claimed} the job was "
+def check_chars(name: str, srt: Path, claimed) -> None:
+    """Fail a job whose subtitles have much more dialogue than the estimate was made for."""
+    if claimed is not None and (n := dialogue_chars(srt)) > claimed * 1.1 + 200:
+        raise ValueError(f"the {name} subtitles have {n} characters of dialogue, more than the {claimed} the job was "
                          "started for")
 
 
-def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None):
+def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> list[list[int]]:
     """The viewer's subtitles (SRT or ASS, as extracted in the browser) as the src.srt / tr.srt the stages read
     (tr.srt: the translation, whatever its language). `other`: the other side's subtitles, whose timings help tell
-    typeset dialogue from signs."""
+    typeset dialogue from signs. Returns where the songs whose lyrics were taken out play (song_windows)."""
     import pysubs2
     subs = pysubs2.SSAFile.from_string(path.read_text(encoding="utf-8"))
     count = lambda: sum(not e.is_comment for e in subs)
@@ -223,6 +225,7 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None):
     starts = [] if other is None else sorted(
         e.start for e in pysubs2.SSAFile.from_string(other.read_text(encoding="utf-8")) if not e.is_comment)
     signs, typeset = sign_styles(subs, starts)
+    songs = song_windows(subs, song_styles(subs))  # before the signs, songs among them, are taken out
     if signs:
         n = count()
         subs.events = [e for e in subs if e.style not in signs]
@@ -241,6 +244,7 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None):
         from .langs.ja import normalize_sdh
         normalize_sdh(subs)
     subs.save(str(out), format_="srt")
+    return songs
 
 
 def ruby_styles(subs) -> set[str]:
@@ -260,10 +264,49 @@ def line_height(subs) -> float:
         return 288 * 0.02
 
 
+# Words of an ASS style's name that make it a song's lyrics: OP or ED in capitals or lower case (OP02_Romaji, ed_eng;
+# "Ed" is more likely a character's), the rest in any case.
+_SONG_WORDS = {"opening", "ending", "song", "songs", "insert", "karaoke", "lyric", "lyrics", "romaji"}
+
+
+def _bins(starts, t0, t1) -> int:
+    """How many tenths of the track [t0, t1] these line starts fall in: the songs take a bin or two, dialogue most."""
+    return len({min(9, 10 * (s - t0) // max(t1 - t0, 1)) for s in starts})
+
+
+def song_styles(subs) -> set[str]:
+    """The ASS styles that are songs' lyrics, typeset or not: named for a song (OP02_English, ED_Romaji, Insert Song),
+    or bunched in the songs and shown only at the times of another style's lines (a lyric in two scripts)."""
+    events = [e for e in subs if not e.is_comment]
+    if not events:
+        return set()
+    times = {}
+    for e in events:
+        times.setdefault(e.style, set()).add((e.start, e.end))
+    t0, t1 = min(e.start for e in events), max(e.end for e in events)
+    named = {s for s in times if any(w in ("OP", "ED", "op", "ed") or w.lower() in _SONG_WORDS
+                                     for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", s))}
+    twinned = {s for s, shown in times.items() if len(shown) >= 3 and _bins((a for a, _ in shown), t0, t1) < 5
+               and any(other != s and shown <= also for other, also in times.items())}
+    return named | twinned
+
+
+def song_windows(subs, styles: set[str], gap=5000) -> list[list[int]]:
+    """Where the songs play, [start, end] ms: the lines of song `styles`, those less than `gap` apart joined."""
+    windows = []
+    for start, end in sorted((e.start, e.end) for e in subs if not e.is_comment and e.style in styles):
+        if windows and start - windows[-1][1] < gap:
+            windows[-1][1] = max(windows[-1][1], end)
+        else:
+            windows.append([start, end])
+    return windows
+
+
 def sign_styles(subs, other_starts=()) -> tuple[set[str], set[str]]:
-    """(signs, typeset dialogue): the ASS styles that are typeset signs or karaoke, and those typeset like them that
-    are dialogue all the same. A style is typeset when most of its lines are placed with \\pos/\\move or timed
-    with \\k; dialogue styles have a few placed lines at most (moved off on-screen text), and keep them.
+    """(signs, typeset dialogue): the ASS styles that are typeset signs, karaoke or songs, and those typeset like them
+    that are dialogue all the same. Songs' lyrics are signs however they are typeset (song_styles). A style is typeset
+    when most of its lines are placed with \\pos/\\move or timed with \\k; dialogue styles have a few placed lines at
+    most (moved off on-screen text), and keep them.
 
     Some tracks typeset every dialogue line (karaskel furigana splits each line into pieces placed around the
     kanji). A typeset style is dialogue when its lines are spread over the track, not bunched in the songs, and
@@ -275,9 +318,10 @@ def sign_styles(subs, other_starts=()) -> tuple[set[str], set[str]]:
         lines[e.style] = lines.get(e.style, 0) + 1
         if re.search(r"\\(?:pos|move)\(|\\[kK][fo]?\d", e.text):
             typeset[e.style] = typeset.get(e.style, 0) + 1
-    styles = {s for s, n in lines.items() if typeset.get(s, 0) > n / 2}
+    songs = song_styles(subs)
+    styles = {s for s, n in lines.items() if typeset.get(s, 0) > n / 2 and s not in songs}
     if not styles:
-        return set(), set()
+        return songs, set()
     t0, t1 = min(e.start for e in events), max(e.end for e in events)
     tolerance = line_height(subs)
 
@@ -293,15 +337,14 @@ def sign_styles(subs, other_starts=()) -> tuple[set[str], set[str]]:
                 shown.setdefault((e.start, e.end), float(m[2]) if m else None)
         if len(shown) < 3:
             return False
-        # The songs take a bin or two of ten; dialogue runs through most of them.
-        if len({min(9, 10 * (s - t0) // max(t1 - t0, 1)) for s, _ in shown}) < 5:
+        if _bins((s for s, _ in shown), t0, t1) < 5:
             return False
         ys = sorted(y for y in shown.values() if y is not None)
         on_baseline = bool(ys) and sum(abs(y - ys[len(ys) // 2]) <= tolerance for y in ys) >= 0.8 * len(shown)
         return on_baseline or sum(matched(s) for s, _ in shown) >= len(shown) / 2
 
     dialogue_styles = {s for s in styles if dialogue(s)}
-    return styles - dialogue_styles, dialogue_styles
+    return styles - dialogue_styles | songs, dialogue_styles
 
 
 def join_fragments(subs, styles: set[str], tolerance: float):
@@ -459,15 +502,16 @@ def run(job: dict, rep: Reporter):
         src, tr = d / "src.subs", d / "tr.subs"
         if inputs.get("src_subs"):
             fetch(inputs["src_subs"], src)
-            check_chars("source", src, job.get("srcChars"))
         if tr_subs := inputs.get("tr_subs") or inputs.get("en_subs"):
             # tr.srt: the supplied translation in any language (internal name, as in the local work dirs)
             fetch(tr_subs, tr)
-            check_chars("translation", tr, job.get("trChars"))
+        songs = []  # where the lyrics taken out of either side are sung: not transcribed (transcribe.sound_chunks)
         if src.exists():
-            as_srt(src, d / "src.srt", lang=lang, other=tr if tr.exists() else None)
+            songs += as_srt(src, d / "src.srt", lang=lang, other=tr if tr.exists() else None)
+            check_chars("source", d / "src.srt", job.get("srcChars"))
         if tr.exists():
-            as_srt(tr, d / "tr.srt", other=src if src.exists() else None)
+            songs += as_srt(tr, d / "tr.srt", other=src if src.exists() else None)
+            check_chars("translation", d / "tr.srt", job.get("trChars"))
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / "audio"), "-ac", "1", "-ar", "16000",
                         str(d / "src_full.wav")], check=True)
         (d / "src_mono16k.wav").hardlink_to(d / "src_full.wav")
@@ -491,7 +535,7 @@ def run(job: dict, rep: Reporter):
             rep.send({"type": "generated", "sides": generated}, now=True)
         if not (d / "src.srt").exists():
             rep.stage("transcribe", total=round(minutes))
-            transcript_srt(d, lang, spend=lambda usd: rep.spend("transcribe", usd, generated=True))
+            transcript_srt(d, lang, songs=songs, spend=lambda usd: rep.spend("transcribe", usd, generated=True))
             rep.stage("transcribe", "done", done=round(minutes), total=round(minutes))
         else:
             rep.stage("transcribe", "done", done=0, total=0)  # the viewer's subtitles have the text

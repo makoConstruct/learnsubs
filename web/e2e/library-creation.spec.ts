@@ -148,14 +148,14 @@ test('Start stops before creating a job when the counted subtitles cost more tha
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
 	const make = page.getByRole('button', { name: 'Make the learnsub' });
 	await make.click();
-	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'economy:offer')?.args)).toMatchObject({ srcChars: 40, trChars: 0, hasSrcSubs: true });
+	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'economy:offer')?.args)).toMatchObject({ srcChars: 7, trChars: 0, hasSrcSubs: true });
 	await expect(make).toBeEnabled(); // back on the form, with no error
 	await expect(page.locator('.error')).toHaveCount(0);
 	expect(await page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:create'))).toBe(false);
 	// Accepting the new figure (now shown) goes ahead.
 	await page.evaluate((shown) => { (window as any).offer = shown; }, paid(30_000));
 	await make.click();
-	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ srcChars: 40 });
+	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ srcChars: 7 });
 });
 
 test('failed optional reference extraction still creates the exact-file learnsub', async ({ page }) => {
@@ -348,7 +348,7 @@ test.describe('a German-speaking viewer', () => {
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'de', trLanguage: 'de', formatVersion: 3, trChars: 40 }); // code points, not UTF-16 units
+  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'de', trLanguage: 'de', formatVersion: 3, trChars: 7 }); // code points of the dialogue ("Hallo 👋"), not UTF-16 units or the file's
   expect(await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create').args)).not.toHaveProperty('srcChars');
  });
  test('an English track chosen as the translation is read as English while the gloss stays German', async ({ page }) => {
