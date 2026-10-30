@@ -4,8 +4,25 @@
 # default; push with `dev --once`), --prod, --url, --admin-key, --env-file, --preview-*, and the deploy keys and
 # self-hosted settings a shell may carry. Claude may run it without asking (.claude/settings.local.json), so local data
 # can be wiped or reset freely; prod keeps its per-command rules.
+#
+# `convex-local urls`: this checkout's local backend, if it's up, as PUBLIC_CONVEX_URL= and PUBLIC_CONVEX_SITE_URL= lines
+# for a dev server or e2e run (`env $(scripts/convex-local urls) npx vite dev`); exit 1 if it isn't. It's the backend at
+# the ports web/.convex's config names (.env.local's can be stale), whoever started it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+if [[ ${1-} == urls ]]; then
+	config=.convex/local/default/config.json
+	cloud=$(sed -n 's/.*"cloud": *\([0-9]*\).*/\1/p' "$config" 2>/dev/null || true)
+	site=$(sed -n 's/.*"site": *\([0-9]*\).*/\1/p' "$config" 2>/dev/null || true)
+	if [[ -n $cloud && -n $site ]] && curl -sf -o /dev/null --max-time 3 "http://127.0.0.1:$cloud/version"; then
+		echo "PUBLIC_CONVEX_URL=http://127.0.0.1:$cloud"
+		echo "PUBLIC_CONVEX_SITE_URL=http://127.0.0.1:$site"
+		exit 0
+	fi
+	echo "convex-local: this checkout's local backend isn't up${cloud:+ on port $cloud}; start it with 'scripts/convex-local dev'" >&2
+	exit 1
+fi
 
 for a in "$@"; do
 	case "$a" in
