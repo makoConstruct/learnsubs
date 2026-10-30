@@ -355,14 +355,6 @@
 {/if}
 
 {#if picked.file && probed === picked.file && (ready || plain)}
-	{#if ready}
-		<p class="dim mono small">{t('watch.cueSummary', { name: picked.file.name, spoken: pct(ready.match.src), translation: pct(ready.match.tr) })}</p>
-	{/if}
-		<div class="source-options">
-			{#if audio.length}<label>{t('watch.audio')} <select aria-label={t('watch.audioTrack')} value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{t('watch.audioOption', { label: trackLabel(track), codec: track.codec, channels: track.channels, unsupported: track.supported ? 'no' : 'yes' })}</option>{/each}</select></label>{/if}
-			<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
-			<ReportButton label="tracks" category="tracks" />
-		</div>
 	<Player bind:this={player} file={picked.file} learnsub={ready?.learnsub ?? null} lang={timings?.lang ?? ''} handle={picked.handle}
 		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} downloadBackup={downloadTimings}>
 		{#snippet actions()}
@@ -372,6 +364,14 @@
 			{/if}
 		{/snippet}
 	</Player>
+	<div class="source-options">
+		{#if audio.length}<label>{t('watch.audio')} <select aria-label={t('watch.audioTrack')} value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{t('watch.audioOption', { label: trackLabel(track), codec: track.codec, channels: track.channels, unsupported: track.supported ? 'no' : 'yes' })}</option>{/each}</select></label>{/if}
+		<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
+		<ReportButton label="tracks" category="tracks" />
+	</div>
+	{#if ready}
+		<p class="dim mono small">{t('watch.cueSummary', { name: picked.file.name, spoken: pct(ready.match.src), translation: pct(ready.match.tr) })}</p>
+	{/if}
 	{#if plain && embeddedReading}<p class="small dim" role="status">{t('watch.readingEmbeddedSubtitles', { progress })}</p>{/if}
 	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError} <ReportButton category="tracks" detail={subtitleError} /></p>{/if}
 	{#if shareError}<p class="error">{shareError} <ReportButton category="together" detail={shareError} /></p>{/if}
@@ -454,5 +454,4 @@
 	select { max-width: min(600px, calc(100vw - 48px)); }
 	.optional-learnsub { margin-top: 20px; }
 	.add-gloss { margin-top: 24px; }
-	:global(main:has(video-player.theater) .source-options) { display: none; }
 </style>
