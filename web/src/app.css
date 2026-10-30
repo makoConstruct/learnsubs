@@ -62,8 +62,8 @@ img{max-width:100%}
 .site-nav a:not(.btn):hover,.site-nav a:not(.btn)[aria-current=page]{text-decoration:underline;text-decoration-thickness:var(--line);text-decoration-color:var(--ink)}
 @media (prefers-reduced-motion: reduce){.site-head .bar .wrap,.brand{transition:none}}
 .site-foot{margin-top:112px}
-.site-foot .wrap{padding-block:0 44px;font-size:13.5px;color:var(--dim)}
-.site-foot .wrap::before{content:"";display:block;border-top:var(--line) solid var(--soft);margin-bottom:22px}
+.site-foot .wrap{padding-block:0 44px;font-size:13.5px;color:var(--dim);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
+.site-foot .wrap::before{content:"";flex-basis:100%;border-top:var(--line) solid var(--soft);margin-bottom:14px}
 
 /* With the player: keep navigation, give the film the width and height instead of the masthead. */
 body:has(video-player){--player-head:calc(64px + env(safe-area-inset-top,0px))}

@@ -7,6 +7,7 @@
 	"nav.you": "You",
 	"nav.get": "Get a learnsub",
 	"footer.from": "from {link}",
+	"footer.ai": "AI Statement",
 	"language.unknown": "Unknown language",
 	"error.common.retry": "Something went wrong. Please try again.",
 	"sameLanguage.title": "A {language} gloss of {language}?",
