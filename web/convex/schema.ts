@@ -53,11 +53,14 @@ export const stage = v.object({
 
 export default defineSchema({
 	// Accounts (Convex Auth, convex/auth.ts). Pre-economic: rows may be wiped between rounds (CLAUDE.md). Money is
-	// integer µUSD ($1 = 1,000,000).
+	// integer µUSD ($1 = 1,000,000). A local identity has no row (convex/people.ts).
 	...authTables,
 	users: defineTable({
 		name: v.optional(v.string()), image: v.optional(v.string()), email: v.optional(v.string()), emailVerificationTime: v.optional(v.number()),
 		phone: v.optional(v.string()), phoneVerificationTime: v.optional(v.number()), isAnonymous: v.optional(v.boolean()),
+		// How they look in cowatch sessions, as they set it: `name` (above), a hue, and where their disc's coloured half
+		// points. Unset ones are made up in the browser, from their id (src/lib/cowatch/look.ts).
+		hue: v.optional(v.number()), angle: v.optional(v.number()),
 		balance: v.optional(v.number()), // the sum of their ledger deltas; missing is 0
 		// Kept by economy.ts admit and settle, so deciding who pays reads no jobs: their signed-in free generations that
 		// didn't fail, and the estimate highs of their paid ones still running. Missing is 0.
@@ -66,6 +69,9 @@ export default defineSchema({
 		// The TURN relay they bring to cowatch sessions they control (relays.ts); its password never goes back to a page.
 		relay: v.optional(v.object({ urls: v.array(v.string()), username: v.string(), credential: v.string() }))
 	}).index('email', ['email']).index('phone', ['phone']),
+	// A local identity (its public key) that was used and then merged into an account: references to the key stand
+	// for the account (convex/people.ts).
+	mergedKeys: defineTable({ key: v.string(), into: v.id('users') }).index('by_key', ['key']).index('by_into', ['into']),
 	// Every movement of value to or from a user. `key` says what caused it, so posting the same thing twice is a no-op.
 	ledger: defineTable({ userId: v.id('users'), delta: v.number(), kind: v.union(v.literal('grant'), v.literal('job')), key: v.string(), jobId: v.optional(v.id('jobs')) })
 		.index('by_key', ['key']).index('by_user', ['userId']),
@@ -295,7 +301,7 @@ export default defineSchema({
 		ctrlTs: v.number(), // timestamp of the control input in force; older ones lose
 		acted: v.optional(v.object({ peer: v.id('cowatchPeers'), at: v.number() })), // the latest controller action, and whose: everyone sees who did it
 		left: v.number(), // when someone last left (or it was made): a session idle for KEEP_MS is deleted
-		starter: v.optional(v.id('users')) // who started it, if signed in: whom they gave control before gets it here
+		starter: v.optional(v.string()) // who started it (a person, people.ts), if known: whom they gave control before gets it here
 	}).index('by_token', ['token']).index('by_left', ['left']),
 
 	// A person in a session, as everyone in it sees them. Rows outlive their tab (`online` false), so someone who reloads
@@ -318,11 +324,12 @@ export default defineSchema({
 		seed: v.optional(v.boolean()), // a complete film + metadata available without a parent
 		persistent: v.optional(v.boolean()), // its local copy survives a reload
 		relay: v.optional(v.id('users')), // brings this account's relay (users.relay) while a controller; never shown to the room
-		user: v.optional(v.id('users')) // signed in as, when they last joined; never shown to the room
+		user: v.optional(v.string()) // who they are (a person, people.ts), when they last joined, if known; never shown to the room
 	}).index('by_room_online', ['room', 'online']),
 
 	// Someone a session's starter gave control to and hasn't taken it back from: they have it in the starter's sessions.
-	cowatchTrusted: defineTable({ by: v.id('users'), of: v.id('users') }).index('by_pair', ['by', 'of']),
+	// Each is a person (people.ts): an account, or a local identity, which may since have merged into one.
+	cowatchTrusted: defineTable({ by: v.string(), of: v.string() }).index('by_pair', ['by', 'of']),
 
 	// A row for each online peer, deleted when it goes offline. Only the server reads these.
 	cowatchPresence: defineTable({
@@ -337,12 +344,15 @@ export default defineSchema({
 
 	// `t`: where in the film (`film`) the sender was, so replies read in context when peers aren't in step. Found by the
 	// room's token rather than its id, so the chat query doesn't read the room (and run again on every play or pause).
+	// Who sent it is `peer`: how they look is on their row, which the room lists (cowatch.ts room, `gone` once they've
+	// left). `name`, `hue` and `angle` are where messages copied it before 2026-10-30: never written now; drop them once
+	// the sessions from before then are gone (KEEP_MS).
 	cowatchChat: defineTable({
 		token: v.string(),
 		peer: v.id('cowatchPeers'),
-		name: v.string(),
-		hue: v.number(),
-		angle: v.number(),
+		name: v.optional(v.string()),
+		hue: v.optional(v.number()),
+		angle: v.optional(v.number()),
 		text: v.string(),
 		film: v.optional(v.string()),
 		t: v.optional(v.number())

@@ -19,6 +19,12 @@ export const MAX_META = 64 * 2 ** 20; // bytes: the largest learnsub and details
 export const MEDIA_TYPE = /^(?:video|audio)\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/i;
 export const filmType = (t: string) => (MEDIA_TYPE.test(t) ? t.toLowerCase() : 'video/mp4');
 
+/** How someone looks in a session: a name of at most 40 characters ('' for none), a hue and a facing that is a
+ * multiple of 45 degrees. */
+export const cleanName = (name: string) => name.trim().replace(/\s+/g, ' ').slice(0, 40);
+export const cleanHue = (hue: number) => (Number.isFinite(hue) ? ((Math.round(hue) % 360) + 360) % 360 : 220);
+export const cleanAngle = (angle: number) => (Number.isInteger(angle / 45) ? ((angle % 360) + 360) % 360 : 0);
+
 export type Playback = { paused: boolean; pos: number; at: number; rate: number };
 
 /** Where the room's film is at server time `now`. */

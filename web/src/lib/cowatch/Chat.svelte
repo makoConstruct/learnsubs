@@ -129,6 +129,8 @@
 		if (!unnamed.delete(peer)) unnamed.add(peer);
 		if (cycling) tick().then(restart); // names change heights: lay out afresh
 	}
+	// How everyone who's said something looks now, here or gone: a message shows its sender as they are, not as they were.
+	const looks = $derived(new Map([...(session.room?.gone ?? []), ...peers].map((p) => [p._id as string, p])));
 	const nameOf = (id: string | undefined) => peers.find((p) => p._id === id)?.name;
 	const via = (p: PeerRow) => { const parent = session.parentOf(p); return parent ? t('cowatch.chat.via', { name: nameOf(parent) ?? '' }) : undefined; };
 
@@ -206,7 +208,7 @@
 		{#each msgs as m (m._id)}
 			<p class="msg" data-id={m._id} style:top={cycling ? `${pos.get(m._id) ?? 0}px` : undefined} class:off={cycling && !pos.has(m._id)}>
 				{#if m.t !== undefined}<span class="t" class:other={m.film !== session.film?.id} title={m.film !== session.film?.id ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.t)}</span>{/if}
-				{@render who(m.peer, m.name, m.hue, m.angle)} {m.text}
+				{#if looks.get(m.peer)}{@const look = looks.get(m.peer)!}{@render who(m.peer, look.name, look.hue, look.angle)}{/if} {m.text}
 			</p>
 		{/each}
 		{#if cycling && cycle.placed.length && cycle.cursor < height}

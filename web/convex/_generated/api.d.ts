@@ -28,6 +28,7 @@ import type * as library from "../library.js";
 import type * as metadata from "../metadata.js";
 import type * as metadataBroker from "../metadataBroker.js";
 import type * as metadataModel from "../metadataModel.js";
+import type * as people from "../people.js";
 import type * as push from "../push.js";
 import type * as r2 from "../r2.js";
 import type * as relays from "../relays.js";
@@ -65,6 +66,7 @@ declare const fullApi: ApiFromModules<{
   metadata: typeof metadata;
   metadataBroker: typeof metadataBroker;
   metadataModel: typeof metadataModel;
+  people: typeof people;
   push: typeof push;
   r2: typeof r2;
   relays: typeof relays;

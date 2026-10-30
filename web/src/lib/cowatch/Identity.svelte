@@ -1,15 +1,20 @@
 <script lang="ts">
+	import { useConvexClient } from 'convex-svelte';
 	import Disc from './Disc.svelte';
 	import { t, tAround } from '../i18n/index.svelte';
 	import { ANGLES, identity, keepIdentity, randomHue } from './session.svelte';
 
-	// Name and colour for the chat, kept in this browser and used in every session it joins.
+	// Name and colour for the chat, kept on the account this browser is signed in to, else in this browser, and used in
+	// every session it joins.
 	let { action, busy = false, onsubmit }: { action: string; busy?: boolean; onsubmit: () => void } = $props();
+	const client = useConvexClient();
 	const nudge = $derived(tAround('cowatch.identity.nudge', 'name'));
-	function submit(e: SubmitEvent) {
+	let keeping = $state(false);
+	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		identity.name = identity.name.trim();
-		keepIdentity();
+		keeping = true;
+		try { await keepIdentity(client); } finally { keeping = false; }
 		onsubmit();
 	}
 </script>
@@ -40,7 +45,7 @@
 			</div>
 		</div>
 	</div>
-	<div class="actions"><button class="btn" disabled={busy}>{action} <span class="arr">→</span></button></div>
+	<div class="actions"><button class="btn" disabled={busy || keeping}>{action} <span class="arr">→</span></button></div>
 </form>
 
 <style>

@@ -20,6 +20,9 @@ import { sourceAway as treeSourceAway, TreeNetwork } from './tree/network';
 import { t } from '../i18n/index.svelte';
 import { errorText } from '../errors';
 import { bringerKey } from './bringers';
+import { account } from '../auth.svelte';
+import { actAs, localIdentity } from '../local-identity';
+import { ANGLES, generatedLook, keepLook, keptLook, randomHue, type KeptLook, type Look } from './look';
 
 export type Room = NonNullable<FunctionReturnType<typeof api.cowatch.room>>;
 export type PeerRow = Room['peers'][number];
@@ -38,7 +41,7 @@ const secret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint
 const CHAT_LIVE = 50, CHAT_LIVE_KEPT = 10;
 const siteUrl = PUBLIC_CONVEX_URL.replace(/\.convex\.cloud\/?$/, '.convex.site').replace(/:3210\/?$/, ':3211');
 
-// Kept in this browser: the name and colour shown in chat, and who this browser is in each session it joined.
+// Kept in this browser: who this browser is in each session it joined (how it looks: look.ts keptLook).
 function stored<T>(key: string, fallback: T, where: () => Storage = () => localStorage): T {
 	try { return JSON.parse(where().getItem(key) ?? '') ?? fallback; } catch { return fallback; }
 }
@@ -57,32 +60,41 @@ function keepMine(token: string, mine: Mine) {
 	const kept = Object.entries(all).slice(-(KEEP_SESSIONS - 1));
 	store('cowatch-peers', Object.fromEntries([...kept, [token, rows]]));
 }
-const pick = <T>(xs: T[]) => xs[crypto.getRandomValues(new Uint32Array(1))[0] % xs.length];
-export const randomHue = () => crypto.getRandomValues(new Uint16Array(1))[0] % 360;
-/** Where the coloured half of someone's disc can point, in degrees counterclockwise from rightwards. Stored as one
- * of the eight multiples of 45; straight up and down aren't offered. */
-export const ANGLES = [
-	{ angle: 0 },
-	{ angle: 45 },
-	{ angle: 135 },
-	{ angle: 180 },
-	{ angle: 225 },
-	{ angle: 315 }
-];
-const ADJECTIVES = ['Quiet', 'Amber', 'Curious', 'Gentle', 'Rapid', 'Velvet', 'Lucky', 'Misty', 'Brave', 'Sleepy', 'Silver', 'Merry', 'Wandering', 'Cosmic', 'Patient', 'Nimble'];
-const NOUNS = ['Heron', 'Otter', 'Lantern', 'Comet', 'Fox', 'Teapot', 'Badger', 'Harbor', 'Moth', 'Kestrel', 'Pebble', 'Walrus', 'Maple', 'Narwhal', 'Lynx', 'Tram'];
-/** Who this browser is in chat, in every session it joins. `generated` stands in until a name is set; `chosen`: the
- * visitor has been through the form once, so new sessions use this without asking again. */
-type Identity = { name: string; hue: number; angle: number; generated: string; chosen: boolean };
-const kept: Partial<Identity> = stored('cowatch-identity', {});
-export const identity: Identity = $state({
-	name: kept.name ?? '',
-	hue: kept.hue ?? randomHue(),
-	angle: kept.angle ?? pick(ANGLES).angle,
-	generated: kept.generated ?? `${pick(ADJECTIVES)} ${pick(NOUNS)}`,
-	chosen: kept.chosen ?? false
-});
-export const keepIdentity = () => { identity.chosen = true; store('cowatch-identity', identity); };
+export { ANGLES, randomHue };
+/** Who this browser is in chat, in every session it joins. Signed in to an account: how the account looks
+ * (convex/people.ts profile); else how its local identity looks, kept in this browser (look.ts keptLook). Where that
+ * isn't set, how it looks made up from the identity (look.ts generatedLook). `generated` is the made-up
+ * name, which stands in until one is set; `chosen`: the visitor has been through the form on this browser, or the
+ * account has something set, so new sessions use this without asking again. */
+type Identity = Look & { generated: string; chosen: boolean };
+let made = generatedLook(String(Math.random())); // until loadIdentity
+const fromKept = (k: KeptLook) => ({ name: k.name ?? '', hue: k.hue ?? made.hue, angle: k.angle ?? made.angle, generated: k.generated ?? made.name, chosen: k.chosen ?? false });
+export const identity: Identity = $state(fromKept(keptLook()));
+/** Fills in `identity` for the account this browser is signed in to, or its local identity. */
+export async function loadIdentity(client: ConvexClient) {
+	const kept = keptLook();
+	const profile = account.signedIn ? await client.query(api.people.profile, {}).catch(() => null) : null;
+	if (profile) {
+		made = generatedLook(profile.seed);
+		const set = [profile.name, profile.hue, profile.angle].some((f) => f !== undefined);
+		Object.assign(identity, { name: profile.name ?? '', hue: profile.hue ?? made.hue, angle: profile.angle ?? made.angle, generated: made.name,
+			chosen: identity.chosen || !!kept.chosen || set });
+		return;
+	}
+	made = generatedLook((await localIdentity())?.key ?? String(Math.random()));
+	Object.assign(identity, { ...fromKept(kept), chosen: identity.chosen || !!kept.chosen });
+}
+/** Keeps what the visitor chose in the form: on the account they're signed in to, else in this browser. A field left
+ * as it was made up is kept unset, so it's made up again. */
+export async function keepIdentity(client: ConvexClient) {
+	identity.chosen = true;
+	const { name, hue, angle, generated } = identity;
+	const look = { name: name.trim() || undefined, hue: hue === made.hue ? undefined : hue, angle: angle === made.angle ? undefined : angle };
+	if (!account.signedIn) return keepLook({ ...look, ...(generated !== made.name && { generated }), chosen: true });
+	keepLook({ ...keptLook(), chosen: true });
+	await client.mutation(api.people.setProfile, { name: look.name ?? null, hue: look.hue ?? null, angle: look.angle ?? null })
+		.catch(() => { /* kept for this page */ });
+}
 const look = () => ({ name: identity.name.trim() || identity.generated, hue: identity.hue, angle: identity.angle });
 
 /** The session this tab is in. Starting or opening another one leaves it. */
@@ -143,7 +155,7 @@ export class Session {
 		const token = secret();
 		const s = new Session(client, token);
 		await s.syncClock();
-		await s.begin(await client.mutation(api.cowatch.create, { token, peerSecret: s.secret, ...look(), mode }));
+		await s.begin(await client.mutation(api.cowatch.create, { token, peerSecret: s.secret, ...look(), mode, as: await s.as() }));
 		return s;
 	}
 
@@ -151,12 +163,13 @@ export class Session {
 	 * already chosen on this browser, joins under it. Null when there's no name yet (`join` after asking). */
 	static async open(client: ConvexClient, token: string) {
 		const s = new Session(client, token);
+		await loadIdentity(client);
 		await s.syncClock();
 		const tab = stored<Record<string, string>>('cowatch-tab', {}, () => sessionStorage)[token];
 		// This tab's row first; any other this browser has that none of its tabs is using is taken back.
 		const mine = minesIn(stored('cowatch-peers', {}), token).sort((a, b) => Number(b.peer === tab) - Number(a.peer === tab));
 		for (const m of mine) {
-			if (!(await client.mutation(api.cowatch.rejoin, { ...m, token, sameTab: m.peer === tab }))) continue;
+			if (!(await client.mutation(api.cowatch.rejoin, { ...m, token, sameTab: m.peer === tab, as: await s.as(), look: look() }))) continue;
 			s.secret = m.secret;
 			await s.begin(m.peer);
 			return s;
@@ -168,7 +181,7 @@ export class Session {
 	static async join(client: ConvexClient, token: string) {
 		const s = new Session(client, token);
 		await s.syncClock();
-		await s.begin(await client.mutation(api.cowatch.join, { token, peerSecret: s.secret, ...look() }));
+		await s.begin(await client.mutation(api.cowatch.join, { token, peerSecret: s.secret, ...look(), as: await s.as() }));
 		return s;
 	}
 
@@ -268,6 +281,11 @@ export class Session {
 	now() {
 		return Date.now() + this.offset;
 	}
+	/** Who this is, for a call that records it (convex/people.ts): signed in to an account, the call knows; else this
+	 * browser's local identity, which signing for it uses. */
+	private as() {
+		return account.signedIn ? Promise.resolve(undefined) : actAs(this.token, this.now());
+	}
 	private playback(): State | null {
 		return this.optimistic?.state ?? this.room;
 	}
@@ -321,7 +339,7 @@ export class Session {
 		if (this.optimistic && r.ctrlTs >= this.optimistic.ts) this.optimistic = null;
 		if (!r.peers.some((p) => p._id === this.me)) {
 			// Marked gone (this tab was asleep): come back.
-			this.client.mutation(api.cowatch.rejoin, { ...this.auth(), token: this.token, sameTab: true }).catch(() => {});
+			this.as().then((as) => this.client.mutation(api.cowatch.rejoin, { ...this.auth(), token: this.token, sameTab: true, as, look: look() })).catch(() => {});
 			return;
 		}
 		if ((r.film?.id ?? null) !== (this.net?.swarm.film ?? null)) this.changeFilm();
@@ -469,7 +487,7 @@ export class Session {
 		return this.client.mutation(api.cowatch.say, { ...this.auth(), text, film: this.film?.id, t: v && v.readyState >= 1 ? v.currentTime : undefined });
 	}
 	grant(target: PeerId, control: boolean) {
-		return this.client.mutation(api.cowatch.grant, { ...this.auth(), target, control }).catch((e) => this.flash(errorText(e)));
+		return this.as().then((as) => this.client.mutation(api.cowatch.grant, { ...this.auth(), target, control, as })).catch((e) => this.flash(errorText(e)));
 	}
 	/** Bring this account's relay to the session, or stop; the next link reads the relays again. */
 	async bring(on: boolean): Promise<void> {

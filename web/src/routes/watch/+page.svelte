@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { withMedia } from '#lib/library/metadata.ts';
-	import { onDestroy, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
 	import { api } from '../../../convex/_generated/api';
@@ -33,7 +33,7 @@
 	import CowatchView from '#lib/cowatch/CowatchView.svelte';
 	import About from '#lib/cowatch/About.svelte';
 	import Identity from '#lib/cowatch/Identity.svelte';
-	import { cowatch, identity, Session } from '#lib/cowatch/session.svelte.ts';
+	import { cowatch, identity, loadIdentity, Session } from '#lib/cowatch/session.svelte.ts';
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
 
@@ -47,6 +47,7 @@
 	const entry = useQuery(api.entries.byNo, () => (no === null ? 'skip' : { no }));
 	const job = useQuery(api.jobs.get, () => (jobId ? { jobId } : 'skip'));
 	const client = useConvexClient();
+	onMount(() => { if (!guest) void loadIdentity(client); }); // for "Watch together": whether to ask how they look
 	const compatibility = useQuery(api.compatibility.status, {});
 	let matchedAudioTrack = $state<number | undefined>(undefined);
 	let fileMatch = $state<'exact' | 'compatible' | null>(null);

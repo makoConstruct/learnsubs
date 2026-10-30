@@ -15,7 +15,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 async function chatter(t: ReturnType<typeof convexTest>, token: string, peer: Id<'cowatchPeers'>, n: number) {
 	await t.run(async (ctx) => {
-		for (let i = 0; i < n; i++) await ctx.db.insert('cowatchChat', { token, peer, name: 'Ana', hue: 0, angle: 0, text: `${i}` });
+		for (let i = 0; i < n; i++) await ctx.db.insert('cowatchChat', { token, peer, text: `${i}` });
 	});
 }
 
@@ -81,6 +81,25 @@ it('changes nothing the room shows on a heartbeat or a chat message, so neither 
 	await t.mutation(api.cowatch.say, { ...auth, text: 'hello' });
 	expect(await t.query(api.cowatch.room, { token })).toEqual(room);
 	expect(await t.run((ctx) => ctx.db.get(room!._id))).toMatchObject({ left: room!.ctrlTs });
+});
+
+it('keeps how someone looks on their row, not on what they said: a rename shows on old messages, and the room lists those who left', async () => {
+	const t = convexTest(schema, modules);
+	const token = 'room-token-1234567890';
+	const ana = { peer: await t.mutation(api.cowatch.create, { token, peerSecret: 'peer-secret-1234567890', ...look }), secret: 'peer-secret-1234567890' };
+	const bo = { peer: await t.mutation(api.cowatch.join, { token, peerSecret: 'peer-secret-0987654321', name: 'Bo', hue: 90, angle: 45 }), secret: 'peer-secret-0987654321' };
+	await t.mutation(api.cowatch.say, { ...bo, text: 'hello' });
+	const [msg] = await t.query(api.cowatch.chat, { token });
+	expect(msg).toEqual({ _id: expect.any(String), at: expect.any(Number), peer: bo.peer, text: 'hello' });
+	expect(await t.run((ctx) => ctx.db.get(msg._id))).not.toHaveProperty('name');
+	await t.mutation(api.cowatch.rename, { ...bo, name: 'Bea', hue: 200, angle: 180 });
+	await t.mutation(api.cowatch.leaveNow, bo);
+	const room = (await t.query(api.cowatch.room, { token }))!;
+	expect(room.peers.map((p) => p._id)).toEqual([ana.peer]);
+	expect(room.gone).toEqual([{ _id: bo.peer, name: 'Bea', hue: 200, angle: 180 }]);
+	// Back, as they look now.
+	expect(await t.mutation(api.cowatch.rejoin, { ...bo, token, sameTab: true, look: { name: 'Bee', hue: 10, angle: 0 } })).toBe(true);
+	expect((await t.query(api.cowatch.room, { token }))!.peers.find((p) => p._id === bo.peer)).toMatchObject({ name: 'Bee', hue: 10, angle: 0 });
 });
 
 it('splits the chat at a time without losing or repeating a message', async () => {
