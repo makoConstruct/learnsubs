@@ -62,6 +62,15 @@ class SpeechTranscriptionTest(unittest.TestCase):
         self.assertEqual(kept, [{"start": 0.0, "end": 10.0}, {"start": 50.0, "end": 60.0}])
         self.assertEqual(chunks, [(0.0, 10.4), (29.6, 32.4), (49.6, 60.0)])
 
+    def test_a_syllable_just_inside_a_song_is_rejected_unless_a_dialogue_cue_is_there(self):
+        """The OP's first syllable, 0.13 s into the song, within SPEECH_TOLERANCE_S of the cold open's sound."""
+        sound, songs = [{"start": 10.0, "end": 16.43}], [(16.43, 76.12)]
+        syllable = {"start": 16.56, "end": 16.76, "text": "い"}
+        result = transcribe.filter_silence({"segments": [syllable], "words": []}, sound, [], songs)
+        self.assertEqual(result["segments"], [])
+        result = transcribe.filter_silence({"segments": [syllable], "words": []}, sound, [{"start": 16.5, "end": 17.0}], songs)
+        self.assertEqual(result["segments"], [syllable])
+
     def test_english_cues_do_not_send_silence_to_the_transcriber(self):
         with tempfile.TemporaryDirectory() as temp:
             d = Path(temp)
