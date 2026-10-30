@@ -53,6 +53,34 @@ export const backfill = internalMutation({
 	}
 });
 
+/** Takes an entry out of the archive, by hand (`npx convex run --prod entries:remove '{"no": 26}'`): the entry, the
+ * rows that point at it, its jobs' links to it, its part of the totals and of its library row. Its learnsub objects stay
+ * in R2, and its number isn't given out again. */
+export const remove = internalMutation({
+	args: { no: v.number() },
+	handler: async (ctx, { no }) => {
+		const entry = await ctx.db.query('entries').withIndex('by_no', (q) => q.eq('no', no)).unique();
+		if (!entry) throw new Error(`No entry ${no}.`);
+		const key = await groupKey(ctx.db, entry), id = entry._id;
+		const rows = [
+			...await ctx.db.query('files').withIndex('by_entry', (q) => q.eq('entryId', id)).collect(),
+			...await ctx.db.query('entryMedia').withIndex('by_entry', (q) => q.eq('entryId', id)).collect(),
+			...await ctx.db.query('entryKeys').withIndex('by_entry', (q) => q.eq('entryId', id)).collect(),
+			...await ctx.db.query('entryRevisions').withIndex('by_entry_version', (q) => q.eq('entryId', id)).collect(),
+			...await ctx.db.query('upgradeAttempts').withIndex('by_entry_version', (q) => q.eq('entryId', id)).collect()
+		];
+		for (const row of rows) await ctx.db.delete(row._id);
+		for (const job of await ctx.db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', id)).collect())
+			await ctx.db.patch(job._id, { entryId: undefined });
+		await ctx.db.delete(id);
+		if (await counter(ctx.db, 'entries')) {
+			await setCounter(ctx.db, 'entries', (n) => n - 1);
+			await setCounter(ctx.db, 'entry_words', (n) => n - entry.words);
+		}
+		await syncGroup(ctx.db, key);
+	}
+});
+
 export const byNo = query({
 	args: { no: v.number() },
 	handler: async (ctx, { no }) =>

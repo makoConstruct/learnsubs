@@ -21,6 +21,27 @@ async function entry(t: TestConvex<typeof schema>, no: number, workId?: Id<'work
 	});
 }
 
+describe('removing an entry', () => {
+	it('takes it, its rows, its jobs\' links and its share of the totals and library out, and leaves its number used', async () => {
+		const t = convexTest(schema, modules);
+		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Archive film' });
+		await entry(t, 1, workId); const id = await entry(t, 2, workId, 'fr');
+		const jobId = await t.run(async (ctx) => {
+			await ctx.db.insert('files', { fp: 'fp1-x', size: 1, entryId: id });
+			await ctx.db.insert('entryRevisions', { entryId: id, version: 1, timingsKey: 'old.lse', sealed: true });
+			return ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, fileName: 'f.mkv', lang: 'fr', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [], entryId: id });
+		});
+		await t.mutation(internal.entries.remove, { no: 2 });
+		expect(await t.query(api.entries.byNo, { no: 2 })).toBeNull();
+		expect(await t.query(api.entries.byFile, { fp: 'fp1-x' })).toBeNull();
+		expect(await t.run(async (ctx) => [(await ctx.db.query('entryRevisions').collect()).length, (await ctx.db.get(jobId))?.entryId ?? null]))
+			.toEqual([0, null]);
+		expect((await t.query(api.library.browse, {})).items).toEqual([expect.objectContaining({ id: workId, entryCount: 1, languages: ['ja'] })]);
+		expect(await t.query(api.entries.totals, {})).toEqual({ count: 1, words: 10 });
+		await expect(t.mutation(internal.entries.remove, { no: 2 })).rejects.toThrow('No entry 2.');
+	});
+});
+
 describe('simple archive library', () => {
 	it('groups versions of a confirmed film and hides identities without entries', async () => {
 		const t = convexTest(schema, modules);

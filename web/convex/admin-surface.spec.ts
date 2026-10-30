@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 // The console's functions are reachable only with the deploy key (internal), never with a shared secret argument.
 const ADMIN = {
 	console: ['spend'],
+	entries: ['remove'],
 	settings: ['get', 'set', 'subscribe', 'unsubscribe', 'test'],
 	economy: ['grant', 'refitNow', 'consoleEconomy', 'calibrationRows'],
 	library: ['unresolved', 'linkEntry', 'entryIdentity', 'setRomanization', 'applyIdentity'],
