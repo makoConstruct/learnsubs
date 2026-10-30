@@ -35,6 +35,23 @@ npm test              # the renderer port against render.py's output, and the fi
 - `convex/`: `entries` (the archive), `files` (fingerprint → entry), `jobs` + `jobLog` (making an entry).
   The pipeline gets jobs at `PIPELINE_URL` and reports progress to `POST <CONVEX_SITE_URL>/pipeline`.
 
+## Generating on this machine
+
+For debugging a job against the local backend, with the real transcriber and models (so real spend, `OPENROUTER_API_KEY`
+from `../.env`) but without Modal or R2. `scripts/local-generation` gives the local deployment what a job needs and runs
+`learnsubs/local_runner.py`, which takes jobs as the Modal endpoint does and keeps uploads in `../work/local-files`, in
+place of R2 (`convex/localFiles.ts`, only ever on a loopback backend). The dev site then makes entries as prod does.
+
+```
+scripts/local-generation                                  # keep running: its output is the pipeline's own log
+env PUBLIC_CONVEX_URL=http://127.0.0.1:3210 npm run dev   # the backend's address
+npm run watch-job                                         # every write of the newest job, live
+```
+
+Signed URLs and R2's own CORS rules aren't exercised, nor is Modal. Jobs run one at a time, and a job with its own
+spoken-language subtitles still calls Modal's aligner, so it needs a Modal token. `npm run watch-job:prod [-- jobId]` follows
+a job on prod the same way, with `../env`'s deploy key.
+
 The user ships by pushing to `main`; GitHub CI runs checks and deploys changed targets (see the root CLAUDE.md).
 The manual `../deploy` fallback is operator-only. Agents do not push or deploy.
 

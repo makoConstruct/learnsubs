@@ -632,6 +632,11 @@ def run(job: dict, rep: Reporter):
 
 @app.function(image=image, secrets=[secret], timeout=6 * 3600, cpu=4, memory=8192, max_containers=MAX_JOBS)
 def run_job(job: dict):
+    report_job(job)
+
+
+def report_job(job: dict):
+    """Runs a job, reporting how it went to its callback (also on this machine: local_runner.py)."""
     rep = Reporter(job["callback"], job["job_id"])
     try:
         run(job, rep)

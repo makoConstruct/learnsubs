@@ -25,6 +25,7 @@ import type * as http from "../http.js";
 import type * as identity from "../identity.js";
 import type * as jobs from "../jobs.js";
 import type * as library from "../library.js";
+import type * as localFiles from "../localFiles.js";
 import type * as metadata from "../metadata.js";
 import type * as metadataBroker from "../metadataBroker.js";
 import type * as metadataModel from "../metadataModel.js";
@@ -63,6 +64,7 @@ declare const fullApi: ApiFromModules<{
   identity: typeof identity;
   jobs: typeof jobs;
   library: typeof library;
+  localFiles: typeof localFiles;
   metadata: typeof metadata;
   metadataBroker: typeof metadataBroker;
   metadataModel: typeof metadataModel;

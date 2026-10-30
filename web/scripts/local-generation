@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Generation against the local Convex backend, with the real transcriber and models (real spend, OPENROUTER_API_KEY from
+# ../.env) and without Modal or R2: points the backend at learnsubs/local_runner.py, then runs that. Stop it with ctrl-C.
+# The backend must be up. Jobs with their own spoken-language subtitles still call Modal's aligner, so need a Modal token.
+#   scripts/local-generation [port]
+# Watch a job with `npm run watch-job`; the runner's output is the pipeline's own log.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+port=${1:-3299}
+deployment=$(sed -n 's/^CONVEX_DEPLOYMENT=\([^[:space:]#]*\).*/\1/p' .env.local | tail -n 1)
+case "$deployment" in
+	local:* | anonymous:*) ;;
+	*) echo "local-generation: .env.local's CONVEX_DEPLOYMENT ('$deployment') isn't a local deployment; refused" >&2; exit 2 ;;
+esac
+unset CONVEX_DEPLOY_KEY CONVEX_OVERRIDE_ACCESS_TOKEN CONVEX_SELF_HOSTED_URL CONVEX_SELF_HOSTED_ADMIN_KEY CONVEX_URL
+export CONVEX_DEPLOYMENT="$deployment"
+[[ $deployment == anonymous:* ]] && export CONVEX_AGENT_MODE=anonymous
+
+convex() { npx convex "$@" 2>/dev/null; }
+# Kept once made: a new LIBRARY_KEY_SECRET would strand the keys of what this backend already has.
+secret() { convex env get "$1" | tail -n 1 | grep -E '^[a-f0-9]{64}$' || openssl rand -hex 32; }
+pipeline_secret=$(secret PIPELINE_SECRET)
+convex env set LIBRARY_KEY_SECRET "$(secret LIBRARY_KEY_SECRET)" >/dev/null
+convex env set PIPELINE_SECRET "$pipeline_secret" >/dev/null
+convex env set PIPELINE_URL "http://127.0.0.1:$port" >/dev/null
+convex env set LOCAL_FILES_URL "http://127.0.0.1:$port" >/dev/null
+convex env set PIPELINE_FORMAT_VERSION "$(sed -n 's/^export const CURRENT_VERSION = \([0-9]*\);.*/\1/p' src/lib/learnsub/versions.ts)" >/dev/null
+
+cd ..
+PIPELINE_SECRET=$pipeline_secret exec uv run --env-file .env python -m learnsubs.local_runner --port "$port"

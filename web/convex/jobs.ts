@@ -1,4 +1,4 @@
-import { internalAction, internalMutation, mutation, query } from './_generated/server';
+import { internalAction, internalMutation, internalQuery, mutation, query } from './_generated/server';
 import { internal } from './_generated/api';
 import { ConvexError, v, type Infer } from 'convex/values';
 import { lang, stage, streamsValue, translationSummary } from './schema';
@@ -549,6 +549,28 @@ export const deleteLog = internalMutation({
 });
 
 /** Signed upload URLs for the pipeline's results, asked for when it has them (they expire in 15 minutes). */
+/** What a job has written so far, for scripts/watch-job.ts; the newest job's if none is named. Key material and
+ * reference hashes only as being there or not. */
+export const watch = internalQuery({
+	args: { jobId: v.optional(v.id('jobs')) },
+	handler: async (ctx, { jobId }) => {
+		const job = jobId ? await ctx.db.get(jobId) : await ctx.db.query('jobs').order('desc').first();
+		if (!job) return null;
+		const id = job._id, entryId = job.entryId, entry = entryId ? await ctx.db.get(entryId) : null;
+		const files = entryId ? await ctx.db.query('files').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect() : [];
+		return {
+			job, entry,
+			log: await ctx.db.query('jobLog').withIndex('by_job', (q) => q.eq('jobId', id)).collect(),
+			spend: (await ctx.db.query('spend').withIndex('by_job', (q) => q.eq('jobId', id)).collect()).map(({ kind, usd }) => ({ kind, usd })),
+			runs: (await ctx.db.query('jobRuns').withIndex('by_job', (q) => q.eq('jobId', id)).collect()).map(({ run, seq }) => ({ run, seq })),
+			keys: (await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', id)).collect()).length,
+			media: !!await ctx.db.query('jobMedia').withIndex('by_job', (q) => q.eq('jobId', id)).first(),
+			files: files.map(({ fp, size, audioTrack, subtitleOffsetSeconds, wrappedKey, keyId }) => ({ fp, size, audioTrack, subtitleOffsetSeconds, keyId, wrapped: !!wrappedKey })),
+			entryMedia: !!entryId && !!await ctx.db.query('entryMedia').withIndex('by_entry', (q) => q.eq('entryId', entryId)).first()
+		};
+	}
+});
+
 export const outputUploadUrls = internalMutation({
 	args: { jobId: v.id('jobs'), roles: v.array(v.string()) },
 	handler: async (ctx, { jobId, roles }) => {

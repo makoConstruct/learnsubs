@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 const ADMIN = {
 	console: ['spend'],
 	entries: ['remove'],
+	jobs: ['watch'],
 	settings: ['get', 'set', 'subscribe', 'unsubscribe', 'test'],
 	economy: ['grant', 'refitNow', 'consoleEconomy', 'calibrationRows'],
 	library: ['unresolved', 'linkEntry', 'entryIdentity', 'setRomanization', 'applyIdentity'],
