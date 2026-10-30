@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Uždaryti",
 	"cowatch.chat.earlierFilm": "per ankstesnį filmą",
 	"cowatch.chat.empty": "Dar nėra pranešimų.",
+	"cowatch.chat.everyone": "Visi",
 	"cowatch.chat.filmPosition": "kurioje filmo vietoje jie buvo",
 	"cowatch.chat.here": "Čia: {count, number}",
 	"cowatch.chat.hint": "Šis asmuo negali valdyti atkūrimo. Spustelėkite {icon} šalia jo, kad suteiktumėte leidimą.",

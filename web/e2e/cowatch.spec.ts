@@ -178,6 +178,27 @@ test('a guest gets the film, follows playback, can be given control, and chats w
 	await expect.poll(() => apart(ana, bo)).toBeLessThan(0.1);
 });
 
+test('a controller lets everyone control playback, people joining later too, and takes it back', async ({ browser }) => {
+	test.setTimeout(150_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await expect(bo.getByRole('button', { name: 'Everyone', exact: true })).toBeDisabled();
+	await ana.getByRole('button', { name: 'Everyone', exact: true }).click();
+	const cy = await joinAs(browser, link, 'Cy');
+	const play = (page: Page) => page.locator('media-play-button');
+	for (const page of [bo, cy]) {
+		await filmArrives(page);
+		await expect(page.getByRole('button', { name: 'Everyone', exact: true })).toHaveAttribute('aria-pressed', 'true');
+		await expect(play(page)).not.toHaveAttribute('inert');
+	}
+	await expect(ana.getByRole('button', { name: 'Cy can control playback' })).toBeDisabled();
+	await bo.getByRole('button', { name: 'Everyone', exact: true }).click();
+	await expect(ana.getByRole('button', { name: 'Everyone', exact: true })).toHaveAttribute('aria-pressed', 'false');
+	await expect(play(cy)).toHaveAttribute('inert');
+	await expect(play(bo)).not.toHaveAttribute('inert');
+	await expect(ana.getByRole('button', { name: 'Bo can control playback' })).toBeEnabled();
+});
+
 test('theater is local to each viewer, keeps chat beside the picture, and still follows playback', async ({ browser }, testInfo) => {
 	const { page: ana, link } = await start(browser, 'Ana');
 	const bo = await joinAs(browser, link, 'Bo');

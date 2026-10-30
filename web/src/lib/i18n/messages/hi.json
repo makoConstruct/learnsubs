@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "खारिज करें",
 	"cowatch.chat.earlierFilm": "पिछली फ़िल्म के दौरान",
 	"cowatch.chat.empty": "अभी तक कोई संदेश नहीं।",
+	"cowatch.chat.everyone": "सभी",
 	"cowatch.chat.filmPosition": "फ़िल्म में वे कहाँ थे",
 	"cowatch.chat.here": "{count, number} मौजूद",
 	"cowatch.chat.hint": "यह व्यक्ति प्लेबैक नियंत्रित नहीं कर सकता। अनुमति देने के लिए उनके बगल में {icon} पर क्लिक करें।",

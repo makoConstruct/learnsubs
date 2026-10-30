@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "閉じる",
 	"cowatch.chat.earlierFilm": "以前の映画の再生中",
 	"cowatch.chat.empty": "メッセージはまだありません。",
+	"cowatch.chat.everyone": "全員",
 	"cowatch.chat.filmPosition": "発言時の映画内の位置",
 	"cowatch.chat.here": "{count, number} 人が参加中",
 	"cowatch.chat.hint": "この人は再生を操作できません。横の {icon} をクリックすると権限を付与できます。",

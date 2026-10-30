@@ -155,6 +155,8 @@
 		hintDismissed = true;
 		keep('cowatch-control-hint', 'dismissed');
 	}
+	// While everyone may control playback, everyone shows with control and nobody's can be taken away one by one.
+	const everyone = $derived(!!session.room?.everyone);
 	function toggleControl(p: PeerRow) {
 		dismissHint();
 		session.grant(p._id, !p.control);
@@ -181,13 +183,21 @@
 	</div>
 	{#if showPeople}
 		<ul class="roster" aria-label={t('cowatch.chat.roster')}>
+			<li>
+				<span class="all">{t('cowatch.chat.everyone')}</span>
+				<button class="ctl" type="button" aria-pressed={everyone} disabled={!session.canControl} aria-label={t('cowatch.chat.everyone')}
+					title={session.canControl ? (everyone ? t('cowatch.chat.canTake') : t('cowatch.chat.cannotGive')) : everyone ? t('cowatch.chat.can') : t('cowatch.chat.cannot')}
+					onclick={() => { dismissHint(); session.everyone(!everyone); }}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 18 12 8 18.5Z" /></svg>
+				</button>
+			</li>
 			{#each peers as p (p._id)}
 				<li class:behind={p.lag >= 3 && !p.joining} data-seed={p.film === session.film?.id && session.seed(p) ? 'true' : undefined}>
 					{@render who(p._id, p.name, p.hue, p.angle)}{#if p._id === session.me}<span class="t">{t('cowatch.chat.you')}</span>{/if}
 					<span class="where" title={via(p)}>{peerStatus(p, session.film, now, session.progress(p), session.seed(p))}</span>
-					<button class="ctl" type="button" aria-pressed={p.control} disabled={!session.canControl || p._id === session.me}
+					<button class="ctl" type="button" aria-pressed={p.control} disabled={!session.canControl || everyone || p._id === session.me}
 						aria-label={p.control ? t('cowatch.chat.canAria', { name: p.name }) : t('cowatch.chat.cannotAria', { name: p.name })}
-						title={session.canControl && p._id !== session.me ? (p.control ? t('cowatch.chat.canTake') : t('cowatch.chat.cannotGive')) : p.control ? t('cowatch.chat.can') : t('cowatch.chat.cannot')}
+						title={session.canControl && !everyone && p._id !== session.me ? (p.control ? t('cowatch.chat.canTake') : t('cowatch.chat.cannotGive')) : p.control ? t('cowatch.chat.can') : t('cowatch.chat.cannot')}
 						onclick={() => toggleControl(p)}>
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 18 12 8 18.5Z" /></svg>
 					</button>
@@ -247,6 +257,7 @@
 	.people:hover { color: #e9ebee; background: #ffffff10; }
 	.roster { list-style: none; margin: 0; padding: 2px 12px 8px; max-height: 8em; overflow-y: auto; flex: 0 0 auto; font-size: 12.5px; border-bottom: 3px solid #ffffff10; }
 	.roster li { display: flex; align-items: center; min-height: 24px; }
+	.roster .all { margin-inline-end: auto; font-weight: 600; }
 	.roster .where { margin-inline-start: auto; color: #8c939c; white-space: nowrap; font-variant-numeric: tabular-nums; }
 	.roster .behind .where { color: #f0b26a; }
 	.ctl { display: grid; place-items: center; width: 28px; height: 28px; margin-inline-start: 8px; padding: 0; border: 0; border-radius: 4px; background: none; color: #e9ebee; cursor: pointer; }

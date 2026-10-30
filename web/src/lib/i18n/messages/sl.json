@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Opusti",
 	"cowatch.chat.earlierFilm": "med prejšnjim filmom",
 	"cowatch.chat.empty": "Sporočil še ni.",
+	"cowatch.chat.everyone": "Vsi",
 	"cowatch.chat.filmPosition": "kje v filmu so bili",
 	"cowatch.chat.here": "Prisotni: {count, number}",
 	"cowatch.chat.hint": "Ta oseba ne more upravljati predvajanja. Kliknite {icon} poleg nje, da ji daste dovoljenje.",

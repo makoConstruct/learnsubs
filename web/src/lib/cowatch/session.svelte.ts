@@ -489,6 +489,10 @@ export class Session {
 	grant(target: PeerId, control: boolean) {
 		return this.as().then((as) => this.client.mutation(api.cowatch.grant, { ...this.auth(), target, control, as })).catch((e) => this.flash(errorText(e)));
 	}
+	/** Let everyone here, and whoever joins, control playback, or go back to those given it one by one. */
+	everyone(on: boolean) {
+		return this.client.mutation(api.cowatch.everyone, { ...this.auth(), on }).catch((e) => this.flash(errorText(e)));
+	}
 	/** Bring this account's relay to the session, or stop; the next link reads the relays again. */
 	async bring(on: boolean): Promise<void> {
 		try { await this.client.mutation(api.cowatch.bring, { ...this.auth(), on }); }

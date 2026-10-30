@@ -67,7 +67,8 @@ export default defineSchema({
 		freeUsed: v.optional(v.number()),
 		held: v.optional(v.number()),
 		// The TURN relay they bring to cowatch sessions they control (relays.ts); its password never goes back to a page.
-		relay: v.optional(v.object({ urls: v.array(v.string()), username: v.string(), credential: v.string() }))
+		relay: v.optional(v.object({ urls: v.array(v.string()), username: v.string(), credential: v.string() })),
+		cowatchEveryone: v.optional(v.boolean()) // the cowatch sessions they start let everyone control playback
 	}).index('email', ['email']).index('phone', ['phone']),
 	// A local identity (its public key) that was used and then merged into an account: references to the key stand
 	// for the account (convex/people.ts).
@@ -301,7 +302,8 @@ export default defineSchema({
 		ctrlTs: v.number(), // timestamp of the control input in force; older ones lose
 		acted: v.optional(v.object({ peer: v.id('cowatchPeers'), at: v.number() })), // the latest controller action, and whose: everyone sees who did it
 		left: v.number(), // when someone last left (or it was made): a session idle for KEEP_MS is deleted
-		starter: v.optional(v.string()) // who started it (a person, people.ts), if known: whom they gave control before gets it here
+		starter: v.optional(v.string()), // who started it (a person, people.ts), if known: whom they gave control before gets it here
+		everyone: v.optional(v.boolean()) // everyone here, and whoever joins, may control playback, whatever their own `control`
 	}).index('by_token', ['token']).index('by_left', ['left']),
 
 	// A person in a session, as everyone in it sees them. Rows outlive their tab (`online` false), so someone who reloads

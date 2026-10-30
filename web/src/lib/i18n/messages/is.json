@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Loka",
 	"cowatch.chat.earlierFilm": "meðan á fyrri mynd stóð",
 	"cowatch.chat.empty": "Engin skilaboð ennþá.",
+	"cowatch.chat.everyone": "Allir",
 	"cowatch.chat.filmPosition": "hvar í myndinni þau voru",
 	"cowatch.chat.here": "{count, number} hér",
 	"cowatch.chat.hint": "Þessi einstaklingur getur ekki stjórnað spilun. Smelltu á {icon} við hlið viðkomandi til að veita leyfi.",

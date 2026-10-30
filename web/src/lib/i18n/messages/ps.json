@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "بند کړئ",
 	"cowatch.chat.earlierFilm": "د پخواني فلم په جریان کې",
 	"cowatch.chat.empty": "تر اوسه هیڅ پیغام نشته.",
+	"cowatch.chat.everyone": "ټول",
 	"cowatch.chat.filmPosition": "چیرته چې دوی په فلم کې وو",
 	"cowatch.chat.here": "{count, number} کسان دلته",
 	"cowatch.chat.hint": "دا کس د پلې بیک کنټرول نشي کولی. د اجازې ورکولو لپاره د هغه تر څنګ {icon} باندې کلیک وکړئ.",

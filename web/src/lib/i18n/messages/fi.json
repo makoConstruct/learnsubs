@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Sulje",
 	"cowatch.chat.earlierFilm": "aikaisemman elokuvan aikana",
 	"cowatch.chat.empty": "Ei viestejä vielä.",
+	"cowatch.chat.everyone": "Kaikki",
 	"cowatch.chat.filmPosition": "missä kohtaa elokuvaa he olivat",
 	"cowatch.chat.here": "{count, number} täällä",
 	"cowatch.chat.hint": "Tämä henkilö ei voi ohjata toistoa. Klikkaa hänen vieressään olevaa kuvaketta {icon} antaaksesi luvan.",

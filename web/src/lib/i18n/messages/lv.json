@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Aizvērt",
 	"cowatch.chat.earlierFilm": "iepriekšējās filmas laikā",
 	"cowatch.chat.empty": "Vēl nav ziņojumu.",
+	"cowatch.chat.everyone": "Visi",
 	"cowatch.chat.filmPosition": "kur filmā viņi bija",
 	"cowatch.chat.here": "Šeit: {count, number}",
 	"cowatch.chat.hint": "Šī persona nevar kontrolēt atskaņošanu. Lai dotu atļauju, noklikšķiniet uz {icon} blakus šai personai.",

@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Odbaci",
 	"cowatch.chat.earlierFilm": "tijekom ranijeg filma",
 	"cowatch.chat.empty": "Još nema poruka.",
+	"cowatch.chat.everyone": "Svi",
 	"cowatch.chat.filmPosition": "gdje su bili u filmu",
 	"cowatch.chat.here": "Prisutno: {count, number}",
 	"cowatch.chat.hint": "Ova osoba ne može upravljati reprodukcijom. Kliknite {icon} pokraj nje da joj date dopuštenje.",

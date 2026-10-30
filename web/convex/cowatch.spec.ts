@@ -311,3 +311,60 @@ describe('people a session’s starter gave control before', () => {
 		expect(JSON.stringify(room)).not.toContain(boUser);
 	});
 });
+
+describe('everyone controls', () => {
+	type T = TestConvex<typeof schema>;
+	const user = (t: T) => t.run((ctx) => ctx.db.insert('users', {}));
+	const as = (t: T, userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
+	let n = 0;
+	const fresh = () => `-e${++n}`.padEnd(24, 'x');
+	async function start(t: T, starter?: Id<'users'>) {
+		const token = `room-token${fresh()}`, secret = `peer-secret${fresh()}`;
+		return { token, ana: { peer: await (starter ? as(t, starter) : t).mutation(api.cowatch.create, { token, peerSecret: secret, ...look }), secret } };
+	}
+	async function join(t: T, token: string, who?: Id<'users'>) {
+		const secret = `peer-secret${fresh()}`;
+		return { peer: await (who ? as(t, who) : t).mutation(api.cowatch.join, { token, peerSecret: secret, ...look, name: 'Bo' }), secret };
+	}
+	const control = async (t: T, token: string, peer: Id<'cowatchPeers'>) =>
+		(await t.query(api.cowatch.room, { token }))!.peers.find((p) => p._id === peer)!.control;
+
+	it('lets everyone, and whoever joins, control playback until a controller turns it off and keeps control', async () => {
+		const t = convexTest(schema, modules);
+		const { token, ana } = await start(t);
+		const bo = await join(t, token);
+		await t.mutation(api.cowatch.everyone, { ...ana, on: true });
+		const cy = await join(t, token);
+		expect(await control(t, token, bo.peer)).toBe(true);
+		expect(await control(t, token, cy.peer)).toBe(true);
+		await t.mutation(api.cowatch.control, { ...cy, ts: Date.now(), paused: false, pos: 0, rate: 1, seek: false });
+		await t.mutation(api.cowatch.everyone, { ...cy, on: false });
+		expect(await control(t, token, cy.peer)).toBe(true);
+		expect(await control(t, token, ana.peer)).toBe(true);
+		expect(await control(t, token, bo.peer)).toBe(false);
+		await expect(t.mutation(api.cowatch.everyone, { ...bo, on: true })).rejects.toThrow();
+	});
+
+	it('starts the starter’s later sessions the way they last left it', async () => {
+		const t = convexTest(schema, modules);
+		const anaUser = await user(t);
+		const one = await start(t, anaUser);
+		await as(t, anaUser).mutation(api.cowatch.everyone, { ...one.ana, on: true });
+		const two = await start(t, anaUser);
+		expect(await control(t, two.token, (await join(t, two.token)).peer)).toBe(true);
+		await as(t, anaUser).mutation(api.cowatch.everyone, { ...two.ana, on: false });
+		const three = await start(t, anaUser);
+		expect(await control(t, three.token, (await join(t, three.token)).peer)).toBe(false);
+	});
+
+	it('saves nothing for someone who didn’t start the session', async () => {
+		const t = convexTest(schema, modules);
+		const boUser = await user(t);
+		const one = await start(t);
+		const bo = await join(t, one.token, boUser);
+		await t.mutation(api.cowatch.everyone, { ...one.ana, on: true });
+		await as(t, boUser).mutation(api.cowatch.everyone, { ...bo, on: true });
+		const two = await start(t, boUser);
+		expect(await control(t, two.token, (await join(t, two.token)).peer)).toBe(false);
+	});
+});

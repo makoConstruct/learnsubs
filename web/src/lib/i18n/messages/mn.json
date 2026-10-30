@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Хаах",
 	"cowatch.chat.earlierFilm": "өмнөх киноны үеэр",
 	"cowatch.chat.empty": "Одоогоор зурвас алга.",
+	"cowatch.chat.everyone": "Бүгд",
 	"cowatch.chat.filmPosition": "киноны аль хэсэгт байсан нь",
 	"cowatch.chat.here": "{count, number} хүн энд байна",
 	"cowatch.chat.hint": "Энэ хүн тоглуулалтыг удирдаж чадахгүй. Эрх өгөхийн тулд нэрийнх нь хажууд байгаа {icon} дээр дарна уу.",

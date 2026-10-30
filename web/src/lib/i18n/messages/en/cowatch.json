@@ -27,6 +27,7 @@
 	"cowatch.chat.dismiss": "Dismiss",
 	"cowatch.chat.earlierFilm": "during an earlier film",
 	"cowatch.chat.empty": "No messages yet.",
+	"cowatch.chat.everyone": "Everyone",
 	"cowatch.chat.filmPosition": "where in the film they were",
 	"cowatch.chat.here": "{count, number} here",
 	"cowatch.chat.hint": "This person can’t control playback. Click the {icon} next to them to give permission.",

@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "ปิด",
 	"cowatch.chat.earlierFilm": "ระหว่างภาพยนตร์เรื่องก่อนหน้า",
 	"cowatch.chat.empty": "ยังไม่มีข้อความ",
+	"cowatch.chat.everyone": "ทุกคน",
 	"cowatch.chat.filmPosition": "ตำแหน่งในภาพยนตร์ที่พวกเขาอยู่",
 	"cowatch.chat.here": "อยู่ที่นี่ {count, number} คน",
 	"cowatch.chat.hint": "บุคคลนี้ไม่สามารถควบคุมการเล่นได้ คลิก {icon} ข้างๆ เพื่อให้สิทธิ์",

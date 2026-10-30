@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Închide",
 	"cowatch.chat.earlierFilm": "în timpul unui film anterior",
 	"cowatch.chat.empty": "Încă niciun mesaj.",
+	"cowatch.chat.everyone": "Toată lumea",
 	"cowatch.chat.filmPosition": "unde se aflau în film",
 	"cowatch.chat.here": "{count, number} aici",
 	"cowatch.chat.hint": "Această persoană nu poate controla redarea. Dă clic pe {icon} lângă ea pentru a-i acorda permisiunea.",

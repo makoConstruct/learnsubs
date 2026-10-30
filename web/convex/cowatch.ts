@@ -45,7 +45,7 @@ async function me(ctx: QueryCtx, peer: Id<'cowatchPeers'>, s: string) {
 }
 async function controller(ctx: QueryCtx, peer: Id<'cowatchPeers'>, s: string) {
 	const r = await me(ctx, peer, s);
-	if (!r.p.control) throw userError('cowatch.noControl');
+	if (!r.p.control && !r.room.everyone) throw userError('cowatch.noControl');
 	return r;
 }
 
@@ -104,10 +104,11 @@ export const create = mutation({
 		// Someone with a room's link could otherwise make its token ambiguous, and break it for everyone.
 		if (await byToken(ctx, a.token)) throw userError('cowatch.sessionExists');
 		const now = Date.now();
-		const user = await caller(ctx, a.token, a.as);
+		const user = await caller(ctx, a.token, a.as), account = user && ctx.db.normalizeId('users', user);
+		const everyone = !!account && !!(await ctx.db.get(account))?.cowatchEveryone;
 		const room = await ctx.db.insert('cowatchRooms', {
 			token: a.token, ...(a.mode === 'mesh' && { mode: a.mode }), paused: true, pos: 0, at: now, rate: 1, epoch: 0, ctrlTs: now, left: now,
-			...(user && { starter: user })
+			...(user && { starter: user }), ...(everyone && { everyone })
 		});
 		const peer = await ctx.db.insert('cowatchPeers', newPeer(room, a, true, user));
 		await present(ctx, { _id: peer, room }, now);
@@ -166,8 +167,10 @@ export const room = query({
 	handler: async (ctx, { token }) => {
 		const room = await byToken(ctx, token);
 		if (!room) return null;
-		// A brought relay shows as `relay: true`: whose account it is stays here.
-		const peers = (await onlineIn(ctx, room._id)).map(({ secret: _, user: _user, relay, ...p }) => ({ ...p, ...(relay && { relay: true as const }) }));
+		// A brought relay shows as `relay: true`: whose account it is stays here. While everyone may control playback,
+		// everyone shows with control.
+		const peers = (await onlineIn(ctx, room._id)).map(({ secret: _, user: _user, relay, ...p }) =>
+			({ ...p, control: p.control || !!room.everyone, ...(relay && { relay: true as const }) }));
 		const gone = (await ctx.db.query('cowatchPeers').withIndex('by_room_online', (q) => q.eq('room', room._id).eq('online', false)).take(MAX_PEERS))
 			.map(({ _id, name, hue, angle }) => ({ _id, name, hue, angle }));
 		const { left: _left, starter: _starter, ...shared } = room;
@@ -366,6 +369,23 @@ export const grant = mutation({
 	}
 });
 
+/** A controller lets everyone here, and whoever joins, control the player, or goes back to those given it one by one,
+ * keeping it themselves. The room's starter, signed in, starts their later sessions the same way. */
+export const everyone = mutation({
+	args: { ...auth, on: v.boolean() },
+	handler: async (ctx, { peer, secret, on }) => {
+		const { room } = await controller(ctx, peer, secret);
+		await ctx.db.patch(room._id, { everyone: on || undefined, acted: { peer, at: Date.now() } });
+		if (!on) {
+			await ctx.db.patch(peer, { control: true });
+			for (const q of await onlineIn(ctx, room._id)) // losing control stops bringing
+				if (!q.control && q.relay) await ctx.db.patch(q._id, { relay: undefined });
+		}
+		const user = await getAuthUserId(ctx);
+		if (user && room.starter && user === (await canonical(ctx.db, room.starter))) await ctx.db.patch(user, { cowatchEveryone: on || undefined });
+	}
+});
+
 /** A controller signed in with a relay saved on their account brings it to the session, or stops; anyone may stop. */
 export const bring = mutation({
 	args: { ...auth, on: v.boolean() },
@@ -388,11 +408,11 @@ export const bring = mutation({
 export const relays = query({
 	args: auth,
 	handler: async (ctx, { peer, secret }) => {
-		const { p } = await me(ctx, peer, secret);
+		const { p, room } = await me(ctx, peer, secret);
 		if (!p.online) throw userError('cowatch.notInSession');
 		const out: IceServer[] = [], seen = new Set<string>();
 		for (const q of await onlineIn(ctx, p.room)) { // in _creationTime order: the order they joined
-			const r = q.control && q.relay ? (await ctx.db.get(q.relay))?.relay : undefined;
+			const r = (q.control || room.everyone) && q.relay ? (await ctx.db.get(q.relay))?.relay : undefined;
 			const key = r && JSON.stringify([r.urls, r.username, r.credential]);
 			if (!r || !key || seen.has(key)) continue;
 			seen.add(key);

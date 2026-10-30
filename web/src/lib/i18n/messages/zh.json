@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "关闭",
 	"cowatch.chat.earlierFilm": "在之前放映的影片中",
 	"cowatch.chat.empty": "暂无消息。",
+	"cowatch.chat.everyone": "所有人",
 	"cowatch.chat.filmPosition": "当时在影片中的位置",
 	"cowatch.chat.here": "{count, number} 人在场",
 	"cowatch.chat.hint": "此人不能控制播放。点击其旁边的 {icon} 授予权限。",

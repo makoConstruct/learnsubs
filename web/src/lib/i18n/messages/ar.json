@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "تجاهل",
 	"cowatch.chat.earlierFilm": "خلال فيلم سابق",
 	"cowatch.chat.empty": "لا توجد رسائل بعد.",
+	"cowatch.chat.everyone": "الجميع",
 	"cowatch.chat.filmPosition": "مكانهم في الفيلم",
 	"cowatch.chat.here": "{count, plural, zero {لا أحد هنا} one {شخص واحد هنا} two {شخصان هنا} few {# أشخاص هنا} many {# شخصاً هنا} other {# شخص هنا}}",
 	"cowatch.chat.hint": "هذا الشخص لا يمكنه التحكم في التشغيل. انقر على {icon} بجانبه لمنح الإذن.",

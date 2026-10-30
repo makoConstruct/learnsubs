@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Đóng",
 	"cowatch.chat.earlierFilm": "trong lúc chiếu một phim trước đó",
 	"cowatch.chat.empty": "Chưa có tin nhắn nào.",
+	"cowatch.chat.everyone": "Mọi người",
 	"cowatch.chat.filmPosition": "vị trí trong phim lúc đó",
 	"cowatch.chat.here": "{count, number} người ở đây",
 	"cowatch.chat.hint": "Người này không thể điều khiển phát. Nhấp vào {icon} bên cạnh họ để cấp quyền.",

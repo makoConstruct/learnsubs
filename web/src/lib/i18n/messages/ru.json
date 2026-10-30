@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Закрыть",
 	"cowatch.chat.earlierFilm": "во время предыдущего фильма",
 	"cowatch.chat.empty": "Сообщений пока нет.",
+	"cowatch.chat.everyone": "Все",
 	"cowatch.chat.filmPosition": "в каком месте фильма был автор",
 	"cowatch.chat.here": "Здесь: {count, number}",
 	"cowatch.chat.hint": "Этот человек не может управлять воспроизведением. Нажмите {icon} рядом с ним, чтобы дать разрешение.",
