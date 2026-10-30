@@ -18,8 +18,8 @@ Local identities should keep a bool that indicates whether the identity has ever
 - Custodial = an account (email), a users row. Its look is on the row (`name`, `hue`, `angle`), made up from its id
   where unset.
 - Merge (`web/convex/people.ts` `merge`), after an email sign-in: the browser sends its kept look, which fills only the
-  account's unset fields; if the identity was used, also a signature by its key naming the account, which records
-  `mergedKeys { key, into }`. Unused, it's forgotten: nothing is written for it. The browser then drops the key pair
-  and keeps the look, for whoever it is next.
-- References: `canonical(person)` maps a merged key to its account; `aliases(person)` lists an account and the keys
-  merged into it. Cowatch trust and starter checks read through them.
+  account's unset fields; if the identity was used, also a signature by its key naming the account. Unused, it's
+  forgotten: nothing is written for it. The browser then drops the key pair and keeps the look, for whoever it is next.
+- References: a used identity's merge rewrites every reference to its key as the account's id (`rekey`: rooms it
+  started, its peers, the control it gave or was given), dropping trust rows that become repeats or the account's own.
+  No mapping from keys to accounts is kept, so cowatch checks compare references directly.

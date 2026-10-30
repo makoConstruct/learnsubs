@@ -16,7 +16,8 @@ afterEach(() => { vi.useRealTimers(); });
 const as = (t: T, userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
 const row = (t: T, id: Id<'users'>) => t.run((ctx) => ctx.db.get(id));
 const account = (t: T, fields: { name?: string; hue?: number; angle?: number } = {}) => t.run((ctx) => ctx.db.insert('users', { email: 'ana@example.com', ...fields }));
-const merged = (t: T) => t.run((ctx) => ctx.db.query('mergedKeys').collect());
+const trustRows = (t: T) => t.run((ctx) => ctx.db.query('cowatchTrusted').collect());
+const trust = (t: T, by: string, of: string) => t.run((ctx) => ctx.db.insert('cowatchTrusted', { by, of }));
 type Look = { name?: string; hue?: number; angle?: number };
 /** A browser merging its local identity into `into`: its look, and its key if it was used. */
 async function merge(t: T, into: Id<'users'>, { k, look = {}, signedFor = into as string, at = Date.now() }: { k?: LocalKey; look?: Look; signedFor?: string; at?: number } = {}) {
@@ -37,21 +38,33 @@ describe('merging a local identity into an account', () => {
 		expect(await row(t, other)).toMatchObject({ name: 'Quiet Fox', angle: 45 });
 	});
 
-	it('writes nothing for an identity that was never used, and records a used one once', async () => {
+	it('makes references to a used identity the account\'s, and touches none for an unused one', async () => {
 		const t = convexTest(schema, modules), into = await account(t), k = await makeKey();
+		await trust(t, k.key, 'someone');
 		await merge(t, into);
-		expect(await merged(t)).toEqual([]);
+		expect(await trustRows(t)).toMatchObject([{ by: k.key, of: 'someone' }]);
 		await merge(t, into, { k });
 		await merge(t, into, { k });
-		expect(await merged(t)).toMatchObject([{ key: k.key, into }]);
+		expect(await trustRows(t)).toMatchObject([{ by: into, of: 'someone' }]);
+	});
+
+	it('drops the control rows that rewriting makes a repeat, or the account\'s own', async () => {
+		const t = convexTest(schema, modules), into = await account(t), k = await makeKey();
+		await trust(t, into, 'someone');
+		await trust(t, k.key, 'someone');
+		await trust(t, k.key, into);
+		await trust(t, 'someone', k.key);
+		await merge(t, into, { k });
+		expect((await trustRows(t)).map(({ by, of }) => ({ by, of }))).toEqual([{ by: into, of: 'someone' }, { by: 'someone', of: into }]);
 	});
 
 	it('refuses a signature for another account, a stale one, and a caller who is not signed in', async () => {
 		const t = convexTest(schema, modules), into = await account(t), other = await account(t), k = await makeKey();
+		await trust(t, k.key, 'someone');
 		await expect(merge(t, into, { k, signedFor: other })).rejects.toThrow('Bad merge signature');
 		await expect(merge(t, into, { k, at: Date.now() - MERGE_WINDOW_MS - 1000 })).rejects.toThrow('Bad merge signature');
 		await expect(t.mutation(api.people.merge, { look: { name: 'Bo' } })).rejects.toThrow('Merge into an account');
-		expect(await merged(t)).toEqual([]);
+		expect(await trustRows(t)).toMatchObject([{ by: k.key, of: 'someone' }]);
 	});
 });
 
@@ -112,32 +125,33 @@ describe('local identities in sessions', () => {
 		}
 	});
 
-	it('stand for the account each merged into: what one gave the other holds between the accounts', async () => {
+	it('become the account each merged into: what one gave the other holds between the accounts', async () => {
 		const t = convexTest(schema, modules);
 		const ana = await makeKey(), bo = await makeKey(), anaAccount = await account(t), boAccount = await account(t);
 		const one = await start(t, ana);
 		await grant(t, ana, one.token, one.ana, (await join(t, one.token, bo)).peer, true);
 		await merge(t, anaAccount, { k: ana });
 		await merge(t, boAccount, { k: bo });
+		expect(await trustRows(t)).toMatchObject([{ by: anaAccount, of: boAccount }]);
+		expect((await t.run((ctx) => ctx.db.query('cowatchPeers').collect())).map((p) => p.user)).toEqual([anaAccount, boAccount]);
 		const two = await start(t, anaAccount);
 		const bo2 = await join(t, two.token, boAccount);
 		expect(await control(t, two.token, bo2.peer)).toBe(true);
-		// Taken back as the account, it's gone: the row the local identity made too.
 		await grant(t, anaAccount, two.token, two.ana, bo2.peer, false);
 		expect(await t.run((ctx) => ctx.db.query('cowatchTrusted').collect())).toEqual([]);
 		const three = await start(t, anaAccount);
 		expect(await control(t, three.token, (await join(t, three.token, boAccount)).peer)).toBe(false);
 	});
 
-	it('count the account as the starter of a session its local identity started', async () => {
+	it('make the account the starter of a session its local identity started', async () => {
 		const t = convexTest(schema, modules);
 		const ana = await makeKey(), anaAccount = await account(t), boAccount = await account(t);
 		const earlier = await start(t, anaAccount);
 		await grant(t, anaAccount, earlier.token, earlier.ana, (await join(t, earlier.token, boAccount)).peer, true);
 		const one = await start(t, ana);
 		await merge(t, anaAccount, { k: ana });
+		expect(await t.run(async (ctx) => (await ctx.db.query('cowatchRooms').withIndex('by_token', (q) => q.eq('token', one.token)).unique())?.starter)).toBe(anaAccount);
 		expect(await control(t, one.token, (await join(t, one.token, boAccount)).peer)).toBe(true);
 		expect(await control(t, one.token, (await join(t, one.token, anaAccount)).peer)).toBe(true); // herself, signed in elsewhere
-		expect(await control(t, one.token, (await join(t, one.token, ana)).peer)).toBe(true); // or with the old key, if it came back
 	});
 });

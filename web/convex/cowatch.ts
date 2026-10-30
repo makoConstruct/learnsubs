@@ -7,7 +7,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { CHAT_SHOWN, cleanAngle, cleanHue, cleanName, FUTURE_MS, KEEP_MS, MAX_FILM, MAX_KIDS, MEDIA_TYPE, position, START_DELAY, STALE_MS } from './cowatchRules';
 import { depths, wouldCycle } from '../src/lib/cowatch/tree/tree';
 import { MAX_RELAYS, type IceServer } from './cowatchIce';
-import { aliases, caller, canonical, proof, type Person } from './people';
+import { caller, proof, type Person } from './people';
 
 // Cowatching: see src/lib/cowatch/. Each peer's secret is made in its browser and never leaves these functions;
 // the room's token, in its URL, is what lets someone join. A room's film goes peer to peer down a tree (mode 'tree',
@@ -80,18 +80,12 @@ function newPeer(room: Id<'cowatchRooms'>, a: { peerSecret: string; name: string
 	};
 }
 
-/** What the starter `by` gave `of` control with, before, and hasn't taken back: as either of them, or any local
- * identity since merged into theirs (people.ts). */
-async function trust(ctx: QueryCtx, by: Person, of: Person) {
-	const rows: Doc<'cowatchTrusted'>[] = [], ofs = await aliases(ctx.db, of);
-	for (const b of await aliases(ctx.db, by))
-		for (const o of ofs) rows.push(...(await ctx.db.query('cowatchTrusted').withIndex('by_pair', (q) => q.eq('by', b).eq('of', o)).collect()));
-	return rows;
-}
+/** What the starter `by` gave `of` control with, before, and hasn't taken back. */
+const trust = (ctx: QueryCtx, by: Person, of: Person) => ctx.db.query('cowatchTrusted').withIndex('by_pair', (q) => q.eq('by', by).eq('of', of)).unique();
 /** The room's starter gave `user` control before and didn't take it back (or is them, in another browser). */
 async function trusted(ctx: QueryCtx, room: Doc<'cowatchRooms'>, user: Person | null) {
 	if (!user || !room.starter) return false;
-	return (await canonical(ctx.db, user)) === (await canonical(ctx.db, room.starter)) || (await trust(ctx, room.starter, user)).length > 0;
+	return user === room.starter || !!(await trust(ctx, room.starter, user));
 }
 
 /** Start a session; its starter is its first controller. `mode`: how its films travel, a tree if none. Only a mesh
@@ -360,12 +354,11 @@ export const grant = mutation({
 			throw userError('cowatch.keepControl');
 		await ctx.db.patch(target, { control, ...(!control && { relay: undefined }) }); // losing control stops bringing
 		await ctx.db.patch(p.room, { acted: { peer, at: Date.now() } });
-		if (!room.starter || !t.user) return;
-		const by = await canonical(ctx.db, room.starter), of = await canonical(ctx.db, t.user);
-		if (of === by || (await caller(ctx, room.token, as)) !== by) return;
+		const by = room.starter, of = t.user;
+		if (!by || !of || of === by || (await caller(ctx, room.token, as)) !== by) return;
 		const had = await trust(ctx, by, of);
-		if (control && !had.length) await ctx.db.insert('cowatchTrusted', { by, of });
-		if (!control) for (const row of had) await ctx.db.delete(row._id);
+		if (control && !had) await ctx.db.insert('cowatchTrusted', { by, of });
+		if (!control && had) await ctx.db.delete(had._id);
 	}
 });
 
@@ -382,7 +375,7 @@ export const everyone = mutation({
 				if (!q.control && q.relay) await ctx.db.patch(q._id, { relay: undefined });
 		}
 		const user = await getAuthUserId(ctx);
-		if (user && room.starter && user === (await canonical(ctx.db, room.starter))) await ctx.db.patch(user, { cowatchEveryone: on || undefined });
+		if (user && user === room.starter) await ctx.db.patch(user, { cowatchEveryone: on || undefined });
 	}
 });
 

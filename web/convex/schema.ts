@@ -70,9 +70,6 @@ export default defineSchema({
 		relay: v.optional(v.object({ urls: v.array(v.string()), username: v.string(), credential: v.string() })),
 		cowatchEveryone: v.optional(v.boolean()) // the cowatch sessions they start let everyone control playback
 	}).index('email', ['email']).index('phone', ['phone']),
-	// A local identity (its public key) that was used and then merged into an account: references to the key stand
-	// for the account (convex/people.ts).
-	mergedKeys: defineTable({ key: v.string(), into: v.id('users') }).index('by_key', ['key']).index('by_into', ['into']),
 	// Every movement of value to or from a user. `key` says what caused it, so posting the same thing twice is a no-op.
 	ledger: defineTable({ userId: v.id('users'), delta: v.number(), kind: v.union(v.literal('grant'), v.literal('job')), key: v.string(), jobId: v.optional(v.id('jobs')) })
 		.index('by_key', ['key']).index('by_user', ['userId']),
@@ -304,7 +301,7 @@ export default defineSchema({
 		left: v.number(), // when someone last left (or it was made): a session idle for KEEP_MS is deleted
 		starter: v.optional(v.string()), // who started it (a person, people.ts), if known: whom they gave control before gets it here
 		everyone: v.optional(v.boolean()) // everyone here, and whoever joins, may control playback, whatever their own `control`
-	}).index('by_token', ['token']).index('by_left', ['left']),
+	}).index('by_token', ['token']).index('by_left', ['left']).index('by_starter', ['starter']),
 
 	// A person in a session, as everyone in it sees them. Rows outlive their tab (`online` false), so someone who reloads
 	// keeps their name and control. What changes on every heartbeat is in cowatchPresence, so it doesn't send the room again.
@@ -327,11 +324,11 @@ export default defineSchema({
 		persistent: v.optional(v.boolean()), // its local copy survives a reload
 		relay: v.optional(v.id('users')), // brings this account's relay (users.relay) while a controller; never shown to the room
 		user: v.optional(v.string()) // who they are (a person, people.ts), when they last joined, if known; never shown to the room
-	}).index('by_room_online', ['room', 'online']),
+	}).index('by_room_online', ['room', 'online']).index('by_user', ['user']),
 
 	// Someone a session's starter gave control to and hasn't taken it back from: they have it in the starter's sessions.
-	// Each is a person (people.ts): an account, or a local identity, which may since have merged into one.
-	cowatchTrusted: defineTable({ by: v.string(), of: v.string() }).index('by_pair', ['by', 'of']),
+	// Each is a person (people.ts): an account, or a local identity (merging one into an account rewrites it).
+	cowatchTrusted: defineTable({ by: v.string(), of: v.string() }).index('by_pair', ['by', 'of']).index('by_of', ['of']),
 
 	// A row for each online peer, deleted when it goes offline. Only the server reads these.
 	cowatchPresence: defineTable({
