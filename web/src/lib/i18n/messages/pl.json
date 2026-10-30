@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Zamknij",
 	"cowatch.chat.earlierFilm": "podczas wcześniejszego filmu",
 	"cowatch.chat.empty": "Brak wiadomości.",
+	"cowatch.chat.everyone": "Wszyscy",
 	"cowatch.chat.filmPosition": "moment filmu w chwili wysłania",
 	"cowatch.chat.here": "{count, plural, one {# osoba tutaj} few {# osoby tutaj} many {# osób tutaj} other {# osób tutaj}}",
 	"cowatch.chat.hint": "Ta osoba nie może sterować odtwarzaniem. Kliknij {icon} obok niej, aby przyznać uprawnienie.",

@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "닫기",
 	"cowatch.chat.earlierFilm": "이전 영화 재생 중",
 	"cowatch.chat.empty": "아직 메시지가 없습니다.",
+	"cowatch.chat.everyone": "모두",
 	"cowatch.chat.filmPosition": "당시 영화 내 위치",
 	"cowatch.chat.here": "{count, number}명 접속 중",
 	"cowatch.chat.hint": "이 사람은 재생을 제어할 수 없습니다. 옆의 {icon}을(를) 클릭하여 권한을 부여하세요.",

@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "ປິດ",
 	"cowatch.chat.earlierFilm": "ໃນລະຫວ່າງຮູບເງົາເລື່ອງກ່ອນ",
 	"cowatch.chat.empty": "ຍັງບໍ່ມີຂໍ້ຄວາມ.",
+	"cowatch.chat.everyone": "ທຸກຄົນ",
 	"cowatch.chat.filmPosition": "ຕຳແໜ່ງໃນຮູບເງົາທີ່ເຂົາເຈົ້າຢູ່",
 	"cowatch.chat.here": "ຢູ່ນີ້ {count, number} ຄົນ",
 	"cowatch.chat.hint": "ຄົນນີ້ຄວບຄຸມການຫຼິ້ນບໍ່ໄດ້. ຄລິກ {icon} ຂ້າງຊື່ຂອງເຂົາເຈົ້າເພື່ອໃຫ້ສິດ.",

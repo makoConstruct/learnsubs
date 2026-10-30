@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Avfärda",
 	"cowatch.chat.earlierFilm": "under en tidigare film",
 	"cowatch.chat.empty": "Inga meddelanden än.",
+	"cowatch.chat.everyone": "Alla",
 	"cowatch.chat.filmPosition": "var i filmen de befann sig",
 	"cowatch.chat.here": "{count, number} här",
 	"cowatch.chat.hint": "Denna person kan inte styra uppspelning. Klicka på {icon} bredvid dem för att ge behörighet.",

@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Затвори",
 	"cowatch.chat.earlierFilm": "за време на претходен филм",
 	"cowatch.chat.empty": "Сè уште нема пораки.",
+	"cowatch.chat.everyone": "Сите",
 	"cowatch.chat.filmPosition": "во кој момент од филмот бил авторот",
 	"cowatch.chat.here": "Тука: {count, number}",
 	"cowatch.chat.hint": "Оваа личност не може да управува со репродукцијата. Кликнете на {icon} до неа за да ѝ дадете дозвола.",

@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Затвори",
 	"cowatch.chat.earlierFilm": "по време на по-ранен филм",
 	"cowatch.chat.empty": "Все още няма съобщения.",
+	"cowatch.chat.everyone": "Всички",
 	"cowatch.chat.filmPosition": "в кой момент от филма е бил авторът",
 	"cowatch.chat.here": "Тук: {count, number}",
 	"cowatch.chat.hint": "Този човек не може да контролира възпроизвеждането. Кликнете върху {icon} до него, за да дадете разрешение.",

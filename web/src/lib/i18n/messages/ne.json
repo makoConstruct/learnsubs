@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "खारेज गर्नुहोस्",
 	"cowatch.chat.earlierFilm": "अघिल्लो फिल्मको समयमा",
 	"cowatch.chat.empty": "अहिलेसम्म कुनै सन्देश छैन।",
+	"cowatch.chat.everyone": "सबै जना",
 	"cowatch.chat.filmPosition": "तिनीहरू फिल्मको कुन भागमा थिए",
 	"cowatch.chat.here": "{count, number} जना यहाँ",
 	"cowatch.chat.hint": "यो व्यक्तिले प्लेब्याक नियन्त्रण गर्न सक्दैन। अनुमति दिन तिनीहरूको छेउको {icon} मा क्लिक गर्नुहोस्।",

@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "بستن",
 	"cowatch.chat.earlierFilm": "در طول یک فیلم قبلی",
 	"cowatch.chat.empty": "هنوز پیامی نیست.",
+	"cowatch.chat.everyone": "همه",
 	"cowatch.chat.filmPosition": "جایی که در فیلم بودند",
 	"cowatch.chat.here": "{count, number} نفر اینجا",
 	"cowatch.chat.hint": "این شخص نمی‌تواند پخش را کنترل کند. روی {icon} کنار او کلیک کنید تا اجازه دهید.",

@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Descarta",
 	"cowatch.chat.earlierFilm": "durant una pel·lícula anterior",
 	"cowatch.chat.empty": "Encara no hi ha missatges.",
+	"cowatch.chat.everyone": "Tothom",
 	"cowatch.chat.filmPosition": "on eren a la pel·lícula",
 	"cowatch.chat.here": "{count, number} aquí",
 	"cowatch.chat.hint": "Aquesta persona no pot controlar la reproducció. Feu clic a {icon}, al seu costat, per donar-li permís.",

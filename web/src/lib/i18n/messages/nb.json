@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Lukk",
 	"cowatch.chat.earlierFilm": "under en tidligere film",
 	"cowatch.chat.empty": "Ingen meldinger ennå.",
+	"cowatch.chat.everyone": "Alle",
 	"cowatch.chat.filmPosition": "hvor i filmen de var",
 	"cowatch.chat.here": "{count, number} her",
 	"cowatch.chat.hint": "Denne personen kan ikke styre avspilling. Klikk på {icon} ved siden av dem for å gi tillatelse.",

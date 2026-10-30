@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Sulge",
 	"cowatch.chat.earlierFilm": "varasema filmi ajal",
 	"cowatch.chat.empty": "Sõnumeid veel pole.",
+	"cowatch.chat.everyone": "Kõik",
 	"cowatch.chat.filmPosition": "kus nad filmis olid",
 	"cowatch.chat.here": "{count, number} siin",
 	"cowatch.chat.hint": "See inimene ei saa juhtida taasesitust. Klõpsa {icon} tema kõrval, et anda luba.",

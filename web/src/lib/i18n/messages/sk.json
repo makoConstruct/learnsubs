@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Zavrieť",
 	"cowatch.chat.earlierFilm": "počas predchádzajúceho filmu",
 	"cowatch.chat.empty": "Zatiaľ žiadne správy.",
+	"cowatch.chat.everyone": "Všetci",
 	"cowatch.chat.filmPosition": "kde vo filme boli",
 	"cowatch.chat.here": "Prítomní: {count, number}",
 	"cowatch.chat.hint": "Táto osoba nemôže ovládať prehrávanie. Kliknite na {icon} vedľa nej a udelíte jej povolenie.",

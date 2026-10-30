@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Ignora",
 	"cowatch.chat.earlierFilm": "durante un film precedente",
 	"cowatch.chat.empty": "Ancora nessun messaggio.",
+	"cowatch.chat.everyone": "Tutti",
 	"cowatch.chat.filmPosition": "dove si trovavano nel film",
 	"cowatch.chat.here": "{count, number} qui",
 	"cowatch.chat.hint": "Questa persona non può controllare la riproduzione. Clicca l'icona {icon} accanto a lei per darle il permesso.",

@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Zavřít",
 	"cowatch.chat.earlierFilm": "během dřívějšího filmu",
 	"cowatch.chat.empty": "Zatím žádné zprávy.",
+	"cowatch.chat.everyone": "Všichni",
 	"cowatch.chat.filmPosition": "kde ve filmu byli",
 	"cowatch.chat.here": "Přítomno: {count, number}",
 	"cowatch.chat.hint": "Tato osoba nemůže ovládat přehrávání. Oprávnění jí udělíte kliknutím na {icon} vedle jejího jména.",

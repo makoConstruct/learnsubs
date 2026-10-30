@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Закрыць",
 	"cowatch.chat.earlierFilm": "падчас папярэдняга фільма",
 	"cowatch.chat.empty": "Пакуль няма паведамленняў.",
+	"cowatch.chat.everyone": "Усе",
 	"cowatch.chat.filmPosition": "у якім месцы фільма быў аўтар",
 	"cowatch.chat.here": "Тут: {count, number}",
 	"cowatch.chat.hint": "Гэты чалавек не можа кіраваць прайграваннем. Націсніце на {icon} побач з ім, каб даць дазвол.",

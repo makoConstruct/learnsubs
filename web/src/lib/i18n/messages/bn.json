@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "খারিজ করুন",
 	"cowatch.chat.earlierFilm": "পূর্ববর্তী ফিল্মের সময়",
 	"cowatch.chat.empty": "এখনো কোনো বার্তা নেই।",
+	"cowatch.chat.everyone": "সবাই",
 	"cowatch.chat.filmPosition": "তারা ফিল্মের কোথায় ছিল",
 	"cowatch.chat.here": "{count, number} জন এখানে",
 	"cowatch.chat.hint": "এই ব্যক্তি প্লেব্যাক নিয়ন্ত্রণ করতে পারে না। অনুমতি দিতে তার পাশের {icon}-এ ক্লিক করুন।",

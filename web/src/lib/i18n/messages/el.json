@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Κλείσιμο",
 	"cowatch.chat.earlierFilm": "κατά τη διάρκεια προηγούμενης ταινίας",
 	"cowatch.chat.empty": "Δεν υπάρχουν ακόμη μηνύματα.",
+	"cowatch.chat.everyone": "Όλοι",
 	"cowatch.chat.filmPosition": "σε ποιο σημείο της ταινίας ήταν",
 	"cowatch.chat.here": "{count, number} εδώ",
 	"cowatch.chat.hint": "Αυτό το άτομο δεν μπορεί να ελέγχει την αναπαραγωγή. Κάντε κλικ στο {icon} δίπλα του για να δώσετε άδεια.",

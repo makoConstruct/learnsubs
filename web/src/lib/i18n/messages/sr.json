@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Одбаци",
 	"cowatch.chat.earlierFilm": "током ранијег филма",
 	"cowatch.chat.empty": "Још нема порука.",
+	"cowatch.chat.everyone": "Сви",
 	"cowatch.chat.filmPosition": "где су били у филму",
 	"cowatch.chat.here": "Присутно: {count, number}",
 	"cowatch.chat.hint": "Ова особа не може да управља репродукцијом. Кликните на {icon} поред ње да јој дате дозволу.",

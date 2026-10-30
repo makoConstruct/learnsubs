@@ -42,6 +42,7 @@
 	"cowatch.chat.dismiss": "Mbyll",
 	"cowatch.chat.earlierFilm": "gjatë një filmi të mëparshëm",
 	"cowatch.chat.empty": "Ende nuk ka mesazhe.",
+	"cowatch.chat.everyone": "Të gjithë",
 	"cowatch.chat.filmPosition": "ku ndodheshin në film",
 	"cowatch.chat.here": "{count, number} këtu",
 	"cowatch.chat.hint": "Ky person nuk mund të kontrollojë luajtjen. Klikoni {icon} pranë tij për t’i dhënë leje.",
