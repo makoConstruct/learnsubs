@@ -14,8 +14,9 @@
 	// oldest, so nothing on screen moves. Scrolling up, when there's anything above to see, turns it into an ordinary
 	// log, newest at the bottom; scrolling back down to the bottom cycles again. The DOM stays in time order for screen
 	// readers either way. Above the log (and hidable), who's here, how far behind the room each is, and who may control
-	// playback. Each message is marked with where in the film its sender was. Beside the telemetry toggle, ⤢ opens the
-	// swarm map under the player (map-open.svelte.ts); `map`: there is one to open, so not without a player or over the picture.
+	// playback. Each message is marked with where in the film its sender was. Beside the telemetry toggle, "network map"
+	// opens the swarm map under the player (map-open.svelte.ts); `map`: there is one to open, so not without a player or
+	// over the picture.
 	let { session, overlay = false, map = false }: { session: Session; overlay?: boolean; map?: boolean } = $props();
 
 	const kept = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -121,10 +122,11 @@
 	};
 
 	const peers = $derived(session.room?.peers ?? []);
-	// People show as their disc; a click on it shows their name too (wherever they appear here), and another hides it.
-	const named = new SvelteSet<string>();
+	// People show as their disc and name; a click on the disc hides their name (wherever they appear here), and another
+	// shows it again.
+	const unnamed = new SvelteSet<string>();
 	function reveal(peer: string) {
-		if (!named.delete(peer)) named.add(peer);
+		if (!unnamed.delete(peer)) unnamed.add(peer);
 		if (cycling) tick().then(restart); // names change heights: lay out afresh
 	}
 	const nameOf = (id: string | undefined) => peers.find((p) => p._id === id)?.name;
@@ -158,7 +160,7 @@
 </script>
 
 {#snippet who(peer: string, name: string, hue: number, angle: number)}
-	<button class="who" type="button" data-peer={peer} aria-label={name} aria-pressed={named.has(peer)} onclick={() => reveal(peer)}><Disc {hue} {angle} /></button>{#if named.has(peer)}<b>{name}</b>{/if}
+	<button class="who" type="button" data-peer={peer} aria-label={name} aria-pressed={!unnamed.has(peer)} onclick={() => reveal(peer)}><Disc {hue} {angle} /></button>{#if !unnamed.has(peer)}<b>{name}</b>{/if}
 {/snippet}
 
 <section class="chat" class:overlay aria-label={t('cowatch.chat.label')} bind:this={section}>
@@ -169,7 +171,11 @@
 		<button class="people" type="button" aria-expanded={showTelemetry} onclick={() => (showTelemetry = !showTelemetry)}>
 			{t('cowatch.telemetry.open')} <span aria-hidden="true">{showTelemetry ? '▴' : '▾'}</span>
 		</button>
-		{#if map}<button class="people" type="button" aria-label={t('cowatch.telemetry.map')} title={t('cowatch.telemetry.map')} aria-expanded={mapView.open} onclick={() => (mapView.reveal = mapView.open = !mapView.open)}>⤢</button>{/if}
+		{#if map}
+			<button class="people" type="button" aria-expanded={mapView.open} onclick={() => (mapView.reveal = mapView.open = !mapView.open)}>
+				{t('cowatch.telemetry.map')} <span aria-hidden="true">{mapView.open ? '▴' : '▾'}</span>
+			</button>
+		{/if}
 	</div>
 	{#if showPeople}
 		<ul class="roster" aria-label={t('cowatch.chat.roster')}>
@@ -241,8 +247,9 @@
 	.roster li { display: flex; align-items: center; min-height: 24px; }
 	.roster .where { margin-inline-start: auto; color: #8c939c; white-space: nowrap; font-variant-numeric: tabular-nums; }
 	.roster .behind .where { color: #f0b26a; }
-	.ctl { display: grid; place-items: center; width: 22px; height: 22px; margin-inline-start: 8px; padding: 0; border: 0; border-radius: 4px; background: none; color: #e9ebee; cursor: pointer; }
+	.ctl { display: grid; place-items: center; width: 28px; height: 28px; margin-inline-start: 8px; padding: 0; border: 0; border-radius: 4px; background: none; color: #e9ebee; cursor: pointer; }
 	.ctl svg, .hint svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
+	.ctl svg { width: 19px; height: 19px; }
 	.ctl[aria-pressed=true] svg { fill: currentColor; }
 	.ctl:not(:disabled):hover { background: #ffffff18; }
 	.ctl:disabled { cursor: default; opacity: .7; }

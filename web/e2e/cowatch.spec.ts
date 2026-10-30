@@ -147,11 +147,11 @@ test('a guest gets the film, follows playback, can be given control, and chats w
 
 	await bo.getByLabel('Message', { exact: true }).fill('salut');
 	await bo.getByLabel('Message', { exact: true }).press('Enter');
-	// Time, disc, text; the name only once the disc is clicked.
+	// Time, disc, name, text; clicking the disc hides the name.
 	const msg = ana.locator('.chat .msg').last();
-	await expect(msg).toHaveText(/^\s*0:\d\d\s*salut\s*$/);
-	await msg.getByRole('button', { name: 'Bo' }).click();
 	await expect(msg).toHaveText(/^\s*0:\d\d\s*Bo\s*salut\s*$/);
+	await msg.getByRole('button', { name: 'Bo' }).click();
+	await expect(msg).toHaveText(/^\s*0:\d\d\s*salut\s*$/);
 
 	// Given control, Bo seeks for everyone, and Ana's pause stops Bo at Ana's position.
 	// Ana is told once what the control icon does.
