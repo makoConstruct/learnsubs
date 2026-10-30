@@ -116,6 +116,11 @@
 		text = '';
 		session.say(body).catch((err) => { text ||= body; session.notice = errorText(err); });
 	}
+	// Messages fade to 0.6 over their first two minutes, by the server's clock, so they're as faded after a reload.
+	const fade = (at: number) => (node: HTMLElement) => {
+		const a = node.animate([{ opacity: 1 }, { opacity: 0.6 }], { duration: 120_000, delay: at - session.now(), fill: 'forwards' });
+		return () => a.cancel();
+	};
 	const filmTime = (at: number) => {
 		const s = Math.floor(at), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
 		return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
@@ -216,7 +221,7 @@
 	<div class="chatlog" class:cycling bind:this={log} bind:clientHeight={height} role="log" aria-label={t('cowatch.chat.messages')} tabindex="0"
 		{onwheel} {onscroll} {onkeydown} ontouchstart={(e) => (touchY = e.touches[0].clientY)} {ontouchmove}>
 		{#each msgs as m (m._id)}
-			<p class="msg" data-id={m._id} style:top={cycling ? `${pos.get(m._id) ?? 0}px` : undefined} class:off={cycling && !pos.has(m._id)}>
+			<p class="msg" data-id={m._id} style:top={cycling ? `${pos.get(m._id) ?? 0}px` : undefined} class:off={cycling && !pos.has(m._id)} {@attach fade(m.at)}>
 				{#if m.t !== undefined}<span class="t" class:other={m.film !== session.film?.id} title={m.film !== session.film?.id ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.t)}</span>{/if}
 				{#if looks.get(m.peer)}{@const look = looks.get(m.peer)!}{@render who(m.peer, look.name, look.hue, look.angle)}{/if} {m.text}
 			</p>
