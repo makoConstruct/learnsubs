@@ -213,3 +213,82 @@ describe('brought relays', () => {
 		expect(await peerIn(t, ana.peer)).toMatchObject({ relay: true });
 	});
 });
+
+describe('people a session’s starter gave control before', () => {
+	type T = TestConvex<typeof schema>;
+	const user = (t: T) => t.run((ctx) => ctx.db.insert('users', {}));
+	const as = (t: T, userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
+	let n = 0;
+	const fresh = () => `-${++n}`.padEnd(24, 'x');
+	/** A session started by `starter` (or someone signed out), and someone joining it as `who`. */
+	async function start(t: T, starter?: Id<'users'>) {
+		const token = `room-token${fresh()}`, secret = `peer-secret${fresh()}`;
+		const by = starter ? as(t, starter) : t;
+		return { token, ana: { peer: await by.mutation(api.cowatch.create, { token, peerSecret: secret, ...look }), secret } };
+	}
+	async function join(t: T, token: string, who?: Id<'users'>) {
+		const secret = `peer-secret${fresh()}`;
+		return { peer: await (who ? as(t, who) : t).mutation(api.cowatch.join, { token, peerSecret: secret, ...look, name: 'Bo' }), secret };
+	}
+	const control = async (t: T, token: string, peer: Id<'cowatchPeers'>) =>
+		(await t.query(api.cowatch.room, { token }))!.peers.find((p) => p._id === peer)!.control;
+
+	it('gives control in her next session to someone she gave it to, and not after she takes it back', async () => {
+		const t = convexTest(schema, modules);
+		const anaUser = await user(t), boUser = await user(t);
+		const one = await start(t, anaUser);
+		const bo = await join(t, one.token, boUser);
+		await as(t, anaUser).mutation(api.cowatch.grant, { ...one.ana, target: bo.peer, control: true });
+		const two = await start(t, anaUser);
+		const bo2 = await join(t, two.token, boUser);
+		expect(await control(t, two.token, bo2.peer)).toBe(true);
+		await as(t, anaUser).mutation(api.cowatch.grant, { ...two.ana, target: bo2.peer, control: false });
+		const three = await start(t, anaUser);
+		expect(await control(t, three.token, (await join(t, three.token, boUser)).peer)).toBe(false);
+	});
+
+	it('gives it on rejoin too', async () => {
+		const t = convexTest(schema, modules);
+		const anaUser = await user(t), boUser = await user(t);
+		const one = await start(t, anaUser);
+		const two = await start(t, anaUser);
+		const bo2 = await join(t, two.token, boUser);
+		await as(t, anaUser).mutation(api.cowatch.grant, { ...one.ana, target: (await join(t, one.token, boUser)).peer, control: true });
+		expect(await as(t, boUser).mutation(api.cowatch.rejoin, { ...bo2, token: two.token, sameTab: true })).toBe(true);
+		expect(await control(t, two.token, bo2.peer)).toBe(true);
+	});
+
+	it('remembers only the starter’s own grants, for her own sessions, between signed-in people', async () => {
+		const t = convexTest(schema, modules);
+		const anaUser = await user(t), boUser = await user(t), cyUser = await user(t);
+		const one = await start(t, anaUser);
+		const cy = await join(t, one.token, cyUser);
+		await as(t, anaUser).mutation(api.cowatch.grant, { ...one.ana, target: cy.peer, control: true });
+		await as(t, cyUser).mutation(api.cowatch.grant, { ...cy, target: (await join(t, one.token, boUser)).peer, control: true }); // Cy's grant
+		await as(t, anaUser).mutation(api.cowatch.grant, { ...one.ana, target: (await join(t, one.token)).peer, control: true }); // signed out
+		await t.mutation(api.cowatch.grant, { ...one.ana, target: (await join(t, one.token, boUser)).peer, control: true }); // Ana signed out
+		const two = await start(t, anaUser);
+		expect(await control(t, two.token, (await join(t, two.token, boUser)).peer)).toBe(false);
+		const cys = await start(t, cyUser); // someone else's session
+		expect(await control(t, cys.token, (await join(t, cys.token, boUser)).peer)).toBe(false);
+		const anon = await start(t); // a session started signed out
+		expect(await control(t, anon.token, (await join(t, anon.token, cyUser)).peer)).toBe(false);
+	});
+
+	it('gives the starter control from another browser', async () => {
+		const t = convexTest(schema, modules);
+		const anaUser = await user(t);
+		const one = await start(t, anaUser);
+		expect(await control(t, one.token, (await join(t, one.token, anaUser)).peer)).toBe(true);
+	});
+
+	it('shows nobody whose accounts they are', async () => {
+		const t = convexTest(schema, modules);
+		const anaUser = await user(t), boUser = await user(t);
+		const one = await start(t, anaUser);
+		await join(t, one.token, boUser);
+		const room = await t.query(api.cowatch.room, { token: one.token });
+		expect(JSON.stringify(room)).not.toContain(anaUser);
+		expect(JSON.stringify(room)).not.toContain(boUser);
+	});
+});

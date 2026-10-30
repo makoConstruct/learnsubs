@@ -85,7 +85,7 @@ function database(peers: Peer[], mode?: 'tree' | 'mesh') {
 			return key;
 		}
 	};
-	return { ctx: { db } as unknown as MutationCtx, get: (key: string) => rows.get(key)?.doc as unknown as Doc<'cowatchPeers'>, room };
+	return { ctx: { db, auth: { getUserIdentity: async () => null } } as unknown as MutationCtx, get: (key: string) => rows.get(key)?.doc as unknown as Doc<'cowatchPeers'>, room };
 }
 
 describe('cowatch seed presence and parent mutations, in a tree session', () => {

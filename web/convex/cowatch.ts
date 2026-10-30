@@ -76,11 +76,17 @@ async function offline(ctx: MutationCtx, p: Doc<'cowatchPeers'>) {
 	await ctx.db.patch(p.room, { left: Date.now() });
 }
 
-function newPeer(room: Id<'cowatchRooms'>, a: { peerSecret: string; name: string; hue: number; angle: number }, control: boolean) {
+function newPeer(room: Id<'cowatchRooms'>, a: { peerSecret: string; name: string; hue: number; angle: number }, control: boolean, user: Id<'users'> | null) {
 	return {
 		room, secret: a.peerSecret, name: cleanName(a.name), hue: cleanHue(a.hue), angle: cleanAngle(a.angle), control, online: true,
-		unreachable: false, joining: false, lag: 0
+		unreachable: false, joining: false, lag: 0, ...(user && { user })
 	};
+}
+
+/** The room's starter gave `user` control before and didn't take it back (or is them, in another browser). */
+async function trusted(ctx: QueryCtx, room: Doc<'cowatchRooms'>, user: Id<'users'> | null) {
+	if (!user || !room.starter) return false;
+	return user === room.starter || !!(await ctx.db.query('cowatchTrusted').withIndex('by_pair', (q) => q.eq('by', room.starter!).eq('of', user)).unique());
 }
 
 /** Start a session; its starter is its first controller. `mode`: how its films travel, a tree if none. Only a mesh
@@ -93,8 +99,12 @@ export const create = mutation({
 		// Someone with a room's link could otherwise make its token ambiguous, and break it for everyone.
 		if (await byToken(ctx, a.token)) throw userError('cowatch.sessionExists');
 		const now = Date.now();
-		const room = await ctx.db.insert('cowatchRooms', { token: a.token, ...(a.mode === 'mesh' && { mode: a.mode }), paused: true, pos: 0, at: now, rate: 1, epoch: 0, ctrlTs: now, left: now });
-		const peer = await ctx.db.insert('cowatchPeers', newPeer(room, a, true));
+		const user = await getAuthUserId(ctx);
+		const room = await ctx.db.insert('cowatchRooms', {
+			token: a.token, ...(a.mode === 'mesh' && { mode: a.mode }), paused: true, pos: 0, at: now, rate: 1, epoch: 0, ctrlTs: now, left: now,
+			...(user && { starter: user })
+		});
+		const peer = await ctx.db.insert('cowatchPeers', newPeer(room, a, true, user));
 		await present(ctx, { _id: peer, room }, now);
 		return peer;
 	}
@@ -108,7 +118,8 @@ export const join = mutation({
 		if (!room) throw userError('cowatch.noSession');
 		if ((await ctx.db.query('cowatchPeers').withIndex('by_room_online', (q) => q.eq('room', room._id)).take(MAX_PEERS)).length >= MAX_PEERS)
 			throw userError('cowatch.sessionFull');
-		const peer = await ctx.db.insert('cowatchPeers', newPeer(room._id, a, false));
+		const user = await getAuthUserId(ctx);
+		const peer = await ctx.db.insert('cowatchPeers', newPeer(room._id, a, await trusted(ctx, room, user), user));
 		await present(ctx, { _id: peer, room: room._id });
 		return peer;
 	}
@@ -124,8 +135,9 @@ export const rejoin = mutation({
 		if (!p || !sameSecret(p.secret, secret) || p.room !== room?._id) return false;
 		const now = Date.now(), here = await presenceOf(ctx, peer);
 		if (!sameTab && here && here.seen > now - STALE_MS) return false;
+		const user = await getAuthUserId(ctx);
 		await ctx.db.patch(peer, {
-			online: true, unreachable: false, joining: false, lag: 0,
+			online: true, unreachable: false, joining: false, lag: 0, user: user ?? undefined, control: p.control || (await trusted(ctx, room, user)),
 			film: undefined, parent: undefined, have: undefined, seed: undefined, persistent: undefined, readyAt: undefined
 		});
 		await present(ctx, p, now);
@@ -148,8 +160,8 @@ export const room = query({
 		const room = await byToken(ctx, token);
 		if (!room) return null;
 		// A brought relay shows as `relay: true`: whose account it is stays here.
-		const peers = (await onlineIn(ctx, room._id)).map(({ secret: _, relay, ...p }) => ({ ...p, ...(relay && { relay: true as const }) }));
-		const { left: _left, ...shared } = room;
+		const peers = (await onlineIn(ctx, room._id)).map(({ secret: _, user: _user, relay, ...p }) => ({ ...p, ...(relay && { relay: true as const }) }));
+		const { left: _left, starter: _starter, ...shared } = room;
 		return { ...shared, mode: modeOf(room), peers };
 	}
 });
@@ -323,17 +335,23 @@ export const control = mutation({
 	}
 });
 
-/** A controller gives someone control of the player, or takes it away. Someone here always keeps it. */
+/** A controller gives someone control of the player, or takes it away. Someone here always keeps it. The room's
+ * starter, signed in, gives it to the same account in their later sessions too, until they take it away. */
 export const grant = mutation({
 	args: { ...auth, target: v.id('cowatchPeers'), control: v.boolean() },
 	handler: async (ctx, { peer, secret, target, control }) => {
-		const { p } = await controller(ctx, peer, secret);
+		const { p, room } = await controller(ctx, peer, secret);
 		const t = await ctx.db.get(target);
 		if (!t || t.room !== p.room) throw userError('cowatch.noSuchPerson');
 		if (!control && !(await onlineIn(ctx, p.room)).some((q) => q.control && q._id !== target))
 			throw userError('cowatch.keepControl');
 		await ctx.db.patch(target, { control, ...(!control && { relay: undefined }) }); // losing control stops bringing
 		await ctx.db.patch(p.room, { acted: { peer, at: Date.now() } });
+		const by = room.starter;
+		if (!by || !t.user || t.user === by || (await getAuthUserId(ctx)) !== by) return;
+		const had = await ctx.db.query('cowatchTrusted').withIndex('by_pair', (q) => q.eq('by', by).eq('of', t.user!)).unique();
+		if (control && !had) await ctx.db.insert('cowatchTrusted', { by, of: t.user });
+		if (!control && had) await ctx.db.delete(had._id);
 	}
 });
 

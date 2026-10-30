@@ -294,7 +294,8 @@ export default defineSchema({
 		epoch: v.number(), // bumped by each seek: peers join afresh at the new position
 		ctrlTs: v.number(), // timestamp of the control input in force; older ones lose
 		acted: v.optional(v.object({ peer: v.id('cowatchPeers'), at: v.number() })), // the latest controller action, and whose: everyone sees who did it
-		left: v.number() // when someone last left (or it was made): a session idle for KEEP_MS is deleted
+		left: v.number(), // when someone last left (or it was made): a session idle for KEEP_MS is deleted
+		starter: v.optional(v.id('users')) // who started it, if signed in: whom they gave control before gets it here
 	}).index('by_token', ['token']).index('by_left', ['left']),
 
 	// A person in a session, as everyone in it sees them. Rows outlive their tab (`online` false), so someone who reloads
@@ -316,8 +317,12 @@ export default defineSchema({
 		have: v.optional(v.number()), // how much of `film` this peer has, from 0 to 1
 		seed: v.optional(v.boolean()), // a complete film + metadata available without a parent
 		persistent: v.optional(v.boolean()), // its local copy survives a reload
-		relay: v.optional(v.id('users')) // brings this account's relay (users.relay) while a controller; never shown to the room
+		relay: v.optional(v.id('users')), // brings this account's relay (users.relay) while a controller; never shown to the room
+		user: v.optional(v.id('users')) // signed in as, when they last joined; never shown to the room
 	}).index('by_room_online', ['room', 'online']),
+
+	// Someone a session's starter gave control to and hasn't taken it back from: they have it in the starter's sessions.
+	cowatchTrusted: defineTable({ by: v.id('users'), of: v.id('users') }).index('by_pair', ['by', 'of']),
 
 	// A row for each online peer, deleted when it goes offline. Only the server reads these.
 	cowatchPresence: defineTable({
