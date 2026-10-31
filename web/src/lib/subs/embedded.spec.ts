@@ -3,7 +3,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, openAsBlob, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { embeddedSubtitleFiles, embeddedSubtitles } from './embedded';
+import { embeddedSubtitleFiles, embeddedSubtitleTracks, embeddedSubtitles } from './embedded';
+import { mkvSubtitles } from './mkv';
+
+vi.mock('./mkv', async (original) => {
+	const real = await original<typeof import('./mkv')>();
+	return { ...real, mkvSubtitles: vi.fn(real.mkvSubtitles) };
+});
 
 let dir: string;
 const at = (name: string): string => join(dir, name);
@@ -34,6 +40,13 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('embedded subtitles from original media', () => {
+	for (const ext of ['mkv', 'mp4']) it(`lists a ${ext}'s text tracks without reading them`, async () => {
+		vi.mocked(mkvSubtitles).mockClear();
+		const tracks = await embeddedSubtitleTracks(await file(`text.${ext}`));
+		expect(tracks.map((t) => [t.language, t.name])).toEqual([['jpn', 'Japanese'], ['eng', 'English']]);
+		expect(mkvSubtitles).not.toHaveBeenCalled();
+		expect(await embeddedSubtitleTracks(await file('none.mp4'))).toEqual([]);
+	});
 	it('gives a text track\'s file as the pipeline takes one, and only with embeddedSubtitleFiles', async () => {
 		const [mkv] = await embeddedSubtitleFiles(await file('text.mkv')), [mp4] = await embeddedSubtitleFiles(await file('text.mp4')), [ass] = await embeddedSubtitleFiles(await file('ass.mkv'));
 		expect(mkv.text).toContain('00:00:00,500 --> 00:00:01,750\n<i>Hello</i>\n世界');

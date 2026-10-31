@@ -55,6 +55,9 @@ action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=
 if(name==='compatibility:registerEntry'&&window.registerAnswers){if(window.registerRefused)throw {data:{code:window.registerRefused}};return null;}
 if(name==='compatibility:assess'&&window.verdict){if(window.accessAfterMatch)window.fileAccess=window.accessAfterMatch;return window.verdict;}
 throw new Error('Unexpected action '+name);}});`);
+	// The read through the file, counted and, with window.scanGate, held.
+	const embedded = fixture('embedded.js', `import * as real from '/src/lib/subs/embedded.ts';export * from '/src/lib/subs/embedded.ts';
+export const embeddedSubtitleFiles=async(file,progress)=>{window.subsScans=(window.subsScans??0)+1;await window.scanGate;return real.embeddedSubtitleFiles(file,progress);};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';import Job from '/src/routes/job/[id]/+page.svelte';
 import {rememberKey} from '/src/lib/saveas.ts';
 import Player from '/src/lib/render/Player.svelte';import {picked} from '/src/lib/picked.svelte.ts';import {Session,identity} from '/src/lib/cowatch/session.svelte.ts';
@@ -65,7 +68,7 @@ let app=mount(location.pathname.includes('job-result')?Job:Watch,{target:documen
 window.openGuest=async(key)=>{const file=picked.file;await unmount(app);app=mount(Player,{target:document.querySelector('#app'),props:{file,learnsub:window.shared.learnsub,lang:window.shared.lang,...(key&&{subtitleKey:key,sync:{bind:()=>()=>{},canControl:true}})}});};`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: config, cacheDir: join(directory, 'vite'),
 		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
-			'convex-svelte': client, '$app/state': router, '$app/navigation': router, '$app/env/public': env,
+			'#lib/subs/embedded.ts': embedded, 'convex-svelte': client, '$app/state': router, '$app/navigation': router, '$app/env/public': env,
 			'#lib': resolve('src/lib')
 		} }, server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, fs: { allow: [resolve('..'), directory] } } });
 	await server.listen(); base = server.resolvedUrls!.local[0];
@@ -466,6 +469,12 @@ const openSubs = async (page: Page, video: string, o: Record<string, unknown> = 
 };
 const calls = (page: Page, name: string) => page.evaluate((name) => ((window as unknown as { archiveCalls?: { name: string; args: Record<string, unknown> }[] }).archiveCalls ?? []).filter((c) => c.name === name).map((c) => c.args), name);
 const addSubs = (page: Page) => page.getByRole('button', { name: 'Add translation subtitles from this video' });
+const scans = (page: Page) => page.evaluate(() => (window as unknown as { subsScans?: number }).subsScans ?? 0);
+/** The offer's first click, which reads the tracks. */
+const readTracks = async (page: Page) => {
+	await addSubs(page).click();
+	await expect(page.locator('.add-subs select')).toBeVisible();
+};
 
 test('adds a track of the video: its text on the source\'s timeline, at the price shown, with the key that opened the entry', async ({ page }) => {
 	const film = withSubtitles('subs.mkv', [['spa', 'Signs', SIGNS_TRACK], ['deu', 'Full', FULL_TRACK], ['fra', 'Film', FULL_TRACK], ['eng', 'Has', FULL_TRACK]]);
@@ -473,6 +482,10 @@ test('adds a track of the video: its text on the source\'s timeline, at the pric
 	await page.route('**/subs-upload', (r) => { uploaded = r.request().postData() ?? ''; type = r.request().headers()['content-type']; return r.fulfill({ status: 200 }); });
 	await openSubs(page, film, { glossOffer: { kind: 'paid', low: 10000, high: 20000, balance: 500000 } });
 	await expect(addSubs(page)).toBeVisible();
+	await expect(page.locator('.add-subs select')).toHaveCount(0);
+	expect(await scans(page)).toBe(0); // nothing is read through the file before the click
+	await readTracks(page);
+	expect(await scans(page)).toBe(1);
 	const options = page.locator('.add-subs option');
 	// Not the film's language, nor one the source has subtitles in.
 	await expect(options).toHaveText([/spa · Signs · 1 lines · not a full dialogue track$/, /deu · Full · 2 lines$/]);
@@ -498,6 +511,7 @@ test('adds a track of the video: its text on the source\'s timeline, at the pric
 
 test('an untagged track is read as the viewer\'s language, and says so', async ({ page }) => {
 	await openSubs(page, withSubtitles('untagged.mkv', [['und', '', FULL_TRACK]]));
+	await readTracks(page);
 	await expect(addSubs(page)).toBeEnabled();
 	await expect(page.locator('.add-subs')).toContainText('Read as German.');
 	await page.route('**/subs-upload', (r) => r.fulfill({ status: 200 }));
@@ -506,11 +520,61 @@ test('an untagged track is read as the viewer\'s language, and says so', async (
 	expect((await calls(page, 'jobs:addTranslation'))[0]).toMatchObject({ target: 'de', kind: 'subtitles' });
 });
 
-test('no button without a usable track', async ({ page }) => {
-	// Read and judged: another cut's track is offered to nobody, and neither is one only a sign's length.
+test('a track that could be offered but turns out unusable shows why, and can\'t start', async ({ page }) => {
+	// Another cut's track and one only a sign's length: their tags can't tell, their text does.
 	await openSubs(page, withSubtitles('unusable.mkv', [['spa', 'Signs', SIGNS_TRACK], ['ita', 'Another cut', '1\n00:01:00,000 --> 00:02:00,000\nAltro\n']]));
+	await readTracks(page);
+	await expect(page.locator('.add-subs option')).toHaveText([/not a full dialogue track$/, /not a full dialogue track$/]);
+	await expect(addSubs(page)).toBeDisabled();
+});
+
+test('no button when no track could be offered, and nothing is read', async ({ page }) => {
+	// The commonest case: the file that made the entry, its track already on the source.
+	await openSubs(page, withSubtitles('made.mkv', [['fra', 'Film', FULL_TRACK], ['eng', 'Has', FULL_TRACK], ['spa', 'Commentary', FULL_TRACK]]));
 	await page.waitForTimeout(500);
 	await expect(addSubs(page)).toHaveCount(0);
+	expect(await scans(page)).toBe(0);
+});
+
+test('shows the read\'s progress, and leaving for another source stops it; what was read isn\'t read again', async ({ page }) => {
+	const film = withSubtitles('family.mkv', [['deu', 'Full', FULL_TRACK]]), es = { ...subtitles, language: 'es' }, de = { ...subtitles, language: 'de' };
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'pt'); const w = window as any; w.scanGate = new Promise((go) => { w.openGate = go; }); });
+	page.on('pageerror', error => { throw error; });
+	await serveFamily(page, [{ _id: 'a', kind: 'subtitles', createdAt: 2, timings: { ...timings, translations: [es] } }, { _id: 'b', kind: 'transcript', createdAt: 1, timings: { ...timings, translations: [de] } }], await keyOf(film));
+	await visit(page, film);
+	const choose = chooser(page);
+	await expect(addSubs(page)).toBeVisible(); // a has no German subtitles
+	await addSubs(page).click();
+	await expect(page.locator('.add-subs [role=status]')).toContainText('Reading the subtitles in your video…');
+	await choose.selectOption('b');
+	await expect(choose).toHaveValue('b');
+	await expect(addSubs(page)).toHaveCount(0); // b has German subtitles: the header check, again
+	await page.evaluate(() => (window as any).openGate());
+	await choose.selectOption('a');
+	await expect(addSubs(page)).toBeVisible();
+	await expect(page.locator('.add-subs select')).toHaveCount(0); // that read stopped
+	await readTracks(page);
+	expect(await scans(page)).toBe(2);
+	await choose.selectOption('b');
+	await expect(choose).toHaveValue('b');
+	await expect(page.locator('.add-subs')).toHaveCount(0);
+	await choose.selectOption('a');
+	await expect(page.locator('.add-subs select')).toBeVisible();
+	expect(await scans(page)).toBe(2);
+});
+
+test('choosing another source clears a refusal', async ({ page }) => {
+	await page.route('**/subs-upload', (r) => r.fulfill({ status: 200 }));
+	const film = withSubtitles('cleared.mkv', [['deu', 'Full', FULL_TRACK]]);
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'pt'); (window as any).startRefused = 'make.costChanged'; });
+	await serveFamily(page, [{ _id: 'a', kind: 'subtitles', createdAt: 2, timings }, { _id: 'b', kind: 'transcript', createdAt: 1, timings }], await keyOf(film));
+	await visit(page, film);
+	await readTracks(page);
+	await addSubs(page).click();
+	await expect(page.locator('.add-subs [role=alert]')).toBeVisible();
+	await chooser(page).selectOption('b');
+	await expect(page.locator('.add-subs select')).toBeVisible();
+	await expect(page.locator('.add-subs [role=alert]')).toHaveCount(0);
 });
 
 test('no button without embedded tracks', async ({ page }) => {
@@ -523,6 +587,7 @@ test('no button without embedded tracks', async ({ page }) => {
 test('a refused start says why and cancels the upload', async ({ page }) => {
 	await page.route('**/subs-upload', (r) => r.fulfill({ status: 200 }));
 	await openSubs(page, withSubtitles('refused.mkv', [['deu', 'Full', FULL_TRACK]]), { startRefused: 'make.costChanged' });
+	await readTracks(page);
 	await addSubs(page).click();
 	await expect(page.locator('.add-subs [role=alert]')).toContainText('This would now cost more than you were shown');
 	await expect.poll(async () => (await calls(page, 'jobs:cancelUpload')).length).toBe(1);
@@ -532,6 +597,7 @@ test('a refused start says why and cancels the upload', async ({ page }) => {
 
 test('a viewer who must pay and hasn\'t signed in can\'t add', async ({ page }) => {
 	await openSubs(page, withSubtitles('signin.mkv', [['deu', 'Full', FULL_TRACK]]), { glossOffer: { kind: 'signIn', account: 0 } });
+	await readTracks(page);
 	await expect(addSubs(page)).toBeDisabled();
 	await expect(page.locator('.add-subs').getByRole('link', { name: 'Sign in to make a learnsub.' })).toHaveAttribute('href', '/you');
 });

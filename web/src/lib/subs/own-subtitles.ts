@@ -72,18 +72,27 @@ export type TrackOption<T> = {
 	usable: boolean;
 };
 
-/** The tracks a viewer could add to a source: not in a language that can't be a translation, the film's own (a viewer's
- * translation in the film's language isn't one) or one the source has subtitles in. Those left can be used if, on the
- * source's timeline, they have dialogue, are not commentary and cover enough of the source. `offsetSeconds` is what the
- * player adds to a member's time for the source's (open-entry: sourceOffset). */
-export function translationTrackOptions<T extends { language: string; name: string; text: string }>(tracks: readonly T[],
-	{ spoken, viewer, has, sourceCues, offsetSeconds }: { spoken: string; viewer: string; has: readonly string[]; sourceCues: readonly Span[]; offsetSeconds: number }): TrackOption<T>[] {
+export type SubsContext = { spoken: string; viewer: string; has: readonly string[]; sourceCues: readonly Span[]; offsetSeconds: number };
+
+/** The language a track would be added to a source in, or null when it can't be: a commentary, a language that can't be
+ * a translation, the film's own (a viewer's translation in the film's language isn't one) or one the source has subtitles
+ * in. What a track says of itself decides this, with nothing of its text read. */
+export function offerableLanguage(track: { language: string; name: string }, { spoken, viewer, has }: Pick<SubsContext, 'spoken' | 'viewer' | 'has'>) {
+	const tag = trackLanguage(track), untagged = tag === 'und', language = untagged ? viewer : tag;
+	if (isSecondaryTrack(track) || !isTranslationLanguage(language) || normalizeLanguage(language) === normalizeLanguage(spoken) || has.includes(language)) return null;
+	return { language, untagged };
+}
+
+/** The tracks offerable to a source, as read. They can be used if, on the source's timeline, they have dialogue and cover
+ * enough of it. `offsetSeconds` is what the player adds to a member's time for the source's (open-entry: sourceOffset). */
+export function translationTrackOptions<T extends { language: string; name: string; text: string }>(tracks: readonly T[], context: SubsContext): TrackOption<T>[] {
+	const { sourceCues, offsetSeconds } = context;
 	const other = srtOf(sourceCues.map((c) => ({ start: c.start, end: c.end, text: '-' }))); // its times tell typeset dialogue from signs, as the pipeline's does
 	return tracks.flatMap((track) => {
-		const tag = trackLanguage(track), untagged = tag === 'und', language = untagged ? viewer : tag;
-		if (!isTranslationLanguage(language) || normalizeLanguage(language) === normalizeLanguage(spoken) || has.includes(language)) return [];
+		const offerable = offerableLanguage(track, context);
+		if (!offerable) return [];
 		const text = shiftSubtitles(track.text, offsetSeconds), analysis = analyseSubtitles(text, other);
-		const usable = analysis.dialogue > 0 && !isSecondaryTrack(track) && subtitleOverlap(analysis.times, sourceCues) >= MIN_SOURCE_OVERLAP;
-		return [{ track, language, untagged, text, analysis, usable }];
+		const usable = analysis.dialogue > 0 && subtitleOverlap(analysis.times, sourceCues) >= MIN_SOURCE_OVERLAP;
+		return [{ track, ...offerable, text, analysis, usable }];
 	});
 }

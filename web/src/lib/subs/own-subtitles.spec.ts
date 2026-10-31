@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyseSubtitles } from './analyse';
-import { MIN_SOURCE_OVERLAP, shiftSubtitles, subtitleOverlap, translationTrackOptions } from './own-subtitles';
+import { MIN_SOURCE_OVERLAP, offerableLanguage, shiftSubtitles, subtitleOverlap, translationTrackOptions } from './own-subtitles';
 
 const SOURCE = [{ start: 2000, end: 5000 }, { start: 7000, end: 10_000 }];
 const srt = (...spans: [number, number][]) => spans.map(([a, b], i) => `${i + 1}\n${stamp(a)} --> ${stamp(b)}\nLine ${i}\n`).join('\n');
@@ -81,7 +81,13 @@ describe('translationTrackOptions', () => {
 		expect(options([track(1, 'spa', srt([100_000, 200_000]))])[0].usable).toBe(false);
 		expect(options([track(1, 'spa', srt([2000, 5000]))])[0].usable).toBe(true); // exactly half
 	});
-	it('can\'t use a commentary track, however well it covers the film', () => {
-		expect(options([track(1, 'spa', FULL, 'Director\'s commentary')])[0].usable).toBe(false);
+	it('offers no commentary, however well it covers the film', () => {
+		expect(options([track(1, 'spa', FULL, 'Director\'s commentary')])).toEqual([]);
+	});
+	it('decides what\'s offerable from what a track says of itself, as the list does', () => {
+		const say = (language: string, name = '') => offerableLanguage({ language, name }, { spoken: 'fr', viewer: 'de', has: ['en'] });
+		expect(say('spa')).toEqual({ language: 'es', untagged: false });
+		expect(say('und')).toEqual({ language: 'de', untagged: true });
+		for (const refused of [say('fra'), say('eng'), say('tlh'), say('spa', 'Commentary')]) expect(refused).toBeNull();
 	});
 });

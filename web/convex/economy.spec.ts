@@ -460,12 +460,19 @@ describe('what /get and /you show', () => {
 			await who.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs' });
 			return jobId;
 		};
-		it('costs the influences on the track\'s dialogue, one translation, and no gloss', () => {
-			const q = jobQ(ask, DEFAULT_ESTIMATOR.cpm), rates = DEFAULT_ESTIMATOR.rates;
-			expect(q).toMatchObject({ trChars: 1000, translations: 1, mms: false, aids: false, noGloss: true });
-			expect(predict(q, DEFAULT_ESTIMATOR)).toEqual({ transcribe: 0, gloss: 0, align: 0, readings: 0, influence: 1000 * rates.influence });
-			// The length of the track, not the film's: a longer one costs more, whatever the minutes.
-			expect(predict(jobQ({ ...ask, trChars: 2000 }, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR).influence).toBe(2000 * rates.influence);
+		it('costs the influences on the track\'s dialogue or the source\'s, whichever is more, one translation, and no gloss', () => {
+			const rates = DEFAULT_ESTIMATOR.rates, guessed = Math.round(90 * DEFAULT_ESTIMATOR.cpm);
+			const q = jobQ({ ...ask, trChars: guessed + 1000 }, DEFAULT_ESTIMATOR.cpm);
+			expect(q).toMatchObject({ trChars: guessed + 1000, srcChars: guessed, translations: 1, mms: false, aids: false, noGloss: true });
+			expect(predict(q, DEFAULT_ESTIMATOR)).toEqual({ transcribe: 0, gloss: 0, align: 0, readings: 0, influence: (guessed + 1000) * rates.influence });
+		});
+		it('prices a few characters of track, one cue spanning the film, by the source: pairing merges every cue it overlaps', () => {
+			const tiny = jobQ({ ...ask, trChars: 5 }, DEFAULT_ESTIMATOR.cpm), guessed = Math.round(90 * DEFAULT_ESTIMATOR.cpm);
+			expect(tiny.trChars).toBe(5);
+			expect(predict(tiny, DEFAULT_ESTIMATOR).influence).toBe(guessed * DEFAULT_ESTIMATOR.rates.influence);
+			const gloss = range(jobQ({ ...ask, trChars: 0, hasTrSubs: false }, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR, 0.5).high;
+			// As much as the gloss's influences: all that's less is the gloss itself.
+			expect(range(tiny, DEFAULT_ESTIMATOR, 0.5).high).toBeGreaterThan(gloss * 0.98);
 		});
 		it('leaves an ordinary addition\'s price as it was', () => {
 			const q = jobQ({ ...ask, trChars: 0, hasTrSubs: false }, DEFAULT_ESTIMATOR.cpm);

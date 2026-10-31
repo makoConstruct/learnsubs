@@ -25,8 +25,8 @@
 	import SameLanguage from '#lib/SameLanguage.svelte';
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
 	import { defaultAudio, isSecondaryTrack, trackLabel } from '#lib/render/track-choice.ts';
-	import { embeddedSubtitleFiles, embeddedSubtitles, type EmbeddedSubtitle } from '#lib/subs/embedded.ts';
-	import { translationTrackOptions } from '#lib/subs/own-subtitles.ts';
+	import { embeddedSubtitleFiles, embeddedSubtitleTracks, embeddedSubtitles, type EmbeddedSubtitle } from '#lib/subs/embedded.ts';
+	import { offerableLanguage, translationTrackOptions } from '#lib/subs/own-subtitles.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { usd } from '#lib/money.ts';
 	import { goto } from '$app/navigation';
@@ -121,7 +121,7 @@
 	});
 	function closeEntry() {
 		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null; entrySource = null;
-		sources = []; choice++; choosing = null; sourceError = '';
+		sources = []; choice++; choosing = null; sourceError = ''; stopReadingSubs();
 		anotherCopy = false; playerReadyFor = null;
 	}
 	$effect(() => {
@@ -157,7 +157,7 @@
 		const e = entry.data, f = picked.file, fp = picked.fp;
 		if (!e || !f || !fp) return;
 		const turn = ++choice;
-		choosing = id; sourceError = ''; addError = ''; sameAsked = false;
+		choosing = id; sourceError = ''; addError = ''; subsError = ''; sameAsked = false; stopReadingSubs();
 		try {
 			const opened = await openEntry(client, e, f, fp, id);
 			if (turn !== choice) return;
@@ -194,22 +194,44 @@
 	}
 
 	// The video's own text subtitle tracks can be added to the source shown, as translations, once its file has opened the
-	// entry. Read once per file, in the background: which can be used depends on the source, and is worked out for it.
+	// entry. What they say of themselves, from the file's head, decides whether to offer: reading their text means reading
+	// through the file, so it waits for the click, and is kept for the file: what can be used follows the source.
+	let ownHeads = $state.raw<{ file: File; tracks: Awaited<ReturnType<typeof embeddedSubtitleTracks>> } | null>(null);
 	let ownTracks = $state.raw<{ file: File; tracks: Awaited<ReturnType<typeof embeddedSubtitleFiles>> } | null>(null);
+	let subsReading = $state(false), subsProgress = $state(0), subsAbort: AbortController | undefined;
 	const entryOpened = $derived(!!entryKey && !!timings);
 	$effect(() => {
 		const f = picked.file;
-		if (guest || plain || !f || !entryOpened || probed !== f || untrack(() => ownTracks?.file === f)) return;
+		if (guest || plain || !f || !entryOpened || probed !== f || untrack(() => ownHeads?.file === f)) return;
 		let cancelled = false;
-		void embeddedSubtitleFiles(f, () => { if (cancelled) throw new DOMException('Video replaced.', 'AbortError'); })
-			.then((tracks) => { if (!cancelled) ownTracks = { file: f, tracks }; })
+		void embeddedSubtitleTracks(f)
+			.then((tracks) => { if (!cancelled) ownHeads = { file: f, tracks }; })
 			.catch((err: unknown) => { if (!cancelled) record('note', `own subtitles: ${describe(err)}`); });
 		return () => { cancelled = true; };
 	});
-	const subsOptions = $derived(timings && ownTracks?.file === picked.file ? translationTrackOptions(ownTracks?.tracks ?? [], {
+	const subsContext = $derived(timings && {
 		spoken: timings.lang, viewer: nativeLanguage.code, has: timings.translations.filter((tr) => tr.kind === 'subtitles').map((tr) => tr.language),
 		sourceCues: timings.source.cues.map(([start, end]) => ({ start, end })), offsetSeconds: timings.subtitleOffsetSeconds ?? 0
-	}) : []);
+	});
+	const subsOfferable = $derived(!!subsContext && ownHeads?.file === picked.file && ownHeads.tracks.some((track) => offerableLanguage(track, subsContext)));
+	const subsRead = $derived(ownTracks?.file === picked.file);
+	const subsOptions = $derived(subsContext && subsRead ? translationTrackOptions(ownTracks?.tracks ?? [], subsContext) : []);
+	function stopReadingSubs() { subsAbort?.abort(); subsAbort = undefined; subsReading = false; }
+	onDestroy(stopReadingSubs);
+	async function readSubtitles() {
+		const f = picked.file;
+		if (!f) return;
+		const active = (subsAbort = new AbortController());
+		subsReading = true; subsProgress = 0; subsError = '';
+		try {
+			const tracks = await embeddedSubtitleFiles(f, (n) => { active.signal.throwIfAborted(); subsProgress = n; });
+			if (!active.signal.aborted) ownTracks = { file: f, tracks };
+		} catch (err) {
+			if (!active.signal.aborted) subsError = t('watch.fail.embeddedSubtitles', { reason: errorText(err) });
+		} finally {
+			if (subsAbort === active) stopReadingSubs();
+		}
+	}
 	const usableSubs = $derived(subsOptions.filter((o) => o.usable));
 	let subsTrack = $state<number | null>(null); // the viewer's choice; until then the first in their language, or the first
 	const chosenSubs = $derived(usableSubs.find((o) => o.track.number === subsTrack) ?? usableSubs.find((o) => o.language === nativeLanguage.code) ?? usableSubs[0] ?? null);
@@ -483,12 +505,18 @@
 		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}
 	</section>
 {/if}
-{#if ready && chosenSubs && choosing === null}
+{#if ready && choosing === null && (subsRead ? subsOptions.length > 0 : subsOfferable)}
 	<section class="measure add-subs">
-		<p><label>{t('make.get.subsTranslation')} <select value={chosenSubs.track.number} disabled={addingSubs} onchange={(e) => (subsTrack = Number(e.currentTarget.value))}>{#each subsOptions as o (o.track.number)}<option value={o.track.number} disabled={!o.usable}>{subsLabel(o.track)} · {fmtN(o.analysis.dialogue)} {t('make.unit.lines', { n: o.analysis.dialogue })}{o.usable ? '' : t('make.get.notFullDialogue')}</option>{/each}</select></label>
-			<button type="button" class="btn alt small" disabled={addingSubs || !subsOffer.data || subsOffer.data.kind === 'signIn' || subsOffer.data.kind === 'credit'} onclick={addSubtitles}>{t('watch.subs.add')}</button></p>
-		{#if chosenSubs.untagged}<p class="small dim">{t('make.get.readAs', { language: languageName(chosenSubs.language) })}</p>{/if}
-		{#if subsOffer.data}{@render offerLine(subsOffer.data, t('make.get.offerSignIn'))}{/if}
+		{#if subsRead}
+			<p><label>{t('make.get.subsTranslation')} <select value={chosenSubs?.track.number} disabled={addingSubs} onchange={(e) => (subsTrack = Number(e.currentTarget.value))}>{#each subsOptions as o (o.track.number)}<option value={o.track.number} disabled={!o.usable}>{subsLabel(o.track)} · {fmtN(o.analysis.dialogue)} {t('make.unit.lines', { n: o.analysis.dialogue })}{o.usable ? '' : t('make.get.notFullDialogue')}</option>{/each}</select></label>
+				<button type="button" class="btn alt small" disabled={addingSubs || !chosenSubs || !subsOffer.data || subsOffer.data.kind === 'signIn' || subsOffer.data.kind === 'credit'} onclick={addSubtitles}>{t('watch.subs.add')}</button></p>
+			{#if chosenSubs?.untagged}<p class="small dim">{t('make.get.readAs', { language: languageName(chosenSubs.language) })}</p>{/if}
+			{#if chosenSubs && subsOffer.data}{@render offerLine(subsOffer.data, t('make.get.offerSignIn'))}{/if}
+		{:else if subsReading}
+			<p class="dim" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(subsProgress)}</p>
+		{:else}
+			<p><button type="button" class="btn alt small" onclick={readSubtitles}>{t('watch.subs.add')}</button></p>
+		{/if}
 		{#if subsError}<p class="error small" role="alert">{subsError} <ReportButton category="job" detail={subsError} /></p>{/if}
 	</section>
 {/if}
