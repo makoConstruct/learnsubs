@@ -72,7 +72,7 @@ async function layered(source: UpgradeSource, transport: typeof fetch) {
 	if (!source.sealed || !source.key) throw new Error('Only a sealed learnsub with its retained key can become layers.');
 	const t = await upgraded(source, transport), key = source.key;
 	// No layer holds the track: viewers read the entry's.
-	if (t.audioTrack !== undefined && t.audioTrack !== source.audioTrack) throw new Error('The entry and its learnsub disagree on the audio track.');
+	if (t.audioTrack !== undefined && t.audioTrack !== source.audioTrack) throw new Error(`The entry and its learnsub disagree on the audio track (file ${t.audioTrack}, entry ${source.audioTrack ?? 'none'}).`);
 	if (t.subtitleOffsetSeconds) throw new Error('No layer can keep this learnsub\'s subtitle offset.');
 	const split = splitTimings(t);
 	const bodies = await Promise.all([split.source, ...split.translations].map(layer => seal(layer, key)));

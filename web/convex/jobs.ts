@@ -242,7 +242,7 @@ export const start = mutation({
 		const transcribe = !job.inputs.some((i) => i.role === 'src_subs');
 		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
 		const settings = await getSettings(ctx.db);
-		if ((job.formatVersion ?? 1) < (settings.minimumClientVersion ?? 1))
+		if ((job.formatVersion ?? 1) < Math.max(LAYERS_VERSION, settings.minimumClientVersion ?? 1))
 			throw userError('make.reloadFile');
 		// Uploaded subtitles are estimated on the characters claimed for them: a client that didn't count them is too old.
 		const hasTrSubs = job.inputs.some((i) => i.role === 'tr_subs');

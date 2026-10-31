@@ -173,9 +173,11 @@ rule out a passing failure and check `LIBRARY_KEY_SECRET`, then take out one tha
 
 Concurrency defaults to two (`--concurrency 1` through `16`). `--require-current` exits nonzero for pending or
 blocked entries. Rerunning is safe: current entries are skipped. Output reports entry numbers and actionable failures,
-not file keys or signed URLs. Encrypted files keep their original file key and LSE1 envelope. Each upgrade writes a
-new immutable object, validates it, and publishes with a source check; prior objects/revisions remain retained.
-Interrupted uploads may leave unreferenced objects but do not replace the published revision.
+not file keys or signed URLs. An upgrade splits an entry's sealed file into a source layer and one layer per translation,
+sealed with the same key. It opens those sealed bytes and assembles them, and any difference from the original blocks the
+entry. It then inserts the entry's `sources` and `translations` rows in one mutation, if `timingsKey` hasn't changed. The
+old file and `timingsKey` stay until Task 10. An interrupted upload changes nothing: the next run makes a new attempt and
+schedules the old attempt's objects for deletion. An entry with a source is current.
 
 An old sealed entry without a retained key blocks the release. Its original-file owner can open the movie and
 register the entry from the player, which preserves a protected key; then rerun the command. Restore the original
@@ -183,23 +185,25 @@ register the entry from the player, which preserves a protected key; then rerun 
 subtitle text needs recovery from the original subtitles before bulk conversion; the command will not guess.
 
 **Automatic archive upgrades are temporarily disabled by default.** CI and `../deploy` publish only the requested
-targets, without internal queries/actions/mutations, release pauses, archive rewrites, or client-version activation.
+targets, without release pauses, archive rewrites, or client-version activation. Their one internal call reads
+`minimumClientVersion` first: if the archive isn't migrated to layers, or that read fails, the release refuses, naming
+`LEARNSUBS_AUTO_UPGRADE`, because a site on an unmigrated archive opens no entry.
 A web-only release deploys Convex and the website, verifies the served build, and does not need Modal credentials.
 Pipeline deployment runs only for Python source/dependency changes or an explicit `pipeline`/`all` request;
-changes to shared deployment scripts do not trigger it. Existing v1 archives
-continue to load through browser conversion; manual `library:upgrade` commands remain available with a suitable key.
+changes to shared deployment scripts do not trigger it. Manual `library:upgrade` commands remain available with a
+suitable key.
 
 To restore automatic upgrades, grant the deploy key `deployment:functions:runInternalQueries`,
 `deployment:functions:runInternalMutations`, and `deployment:functions:runInternalActions`, then set the GitHub
 repository variable `LEARNSUBS_AUTO_UPGRADE=true` (or that environment variable for a local release).
 
 With upgrades enabled, CI and `../deploy` use the same ordered release runner: deploy additive backend/build, preview, pause job starts,
-drain active generation, apply all free upgrades, deploy pipeline then frontend, verify the served build, and resume.
-Any blocked archive prevents publication. Ordinary releases skip already-current archives. The first versioned
-release deploys both targets even when only one was requested, so all deployment credentials must be configured.
-Old v1 revisions remain available to cached clients. After successful frontend verification, new jobs require a
-current client; old tabs get a reload message. A narrow v1 pipeline writer keeps the old site operational if frontend
-publication fails before activation. The player itself contains no legacy-format rendering branches.
+drain active generation, apply all free upgrades, open the archive again if the pass upgraded anything, deploy pipeline
+then frontend, verify the served build, and resume. Any blocked archive prevents publication. Ordinary releases skip
+already-current archives. The first versioned release deploys both targets even when only one was requested, so all
+deployment credentials must be configured. Old tabs keep viewing through `timingsKey` until Task 10. New jobs need format
+4 as soon as the Convex functions are live, whatever the release has reached, so the old site can view but can't make if a
+release fails. The player itself contains no legacy-format rendering branches.
 
 When upgrades are enabled, the owned release pause is removed in `finally` on ordinary failures and handled termination signals; CI also runs
 an always-run cleanup step. If the runner is killed outright or loses backend
@@ -212,6 +216,98 @@ npm run library:upgrade -- --end-release release-OWNER-FROM-LOG
 This leaves the manual site lock unchanged. Do not use `--activate` for recovery; a normal successful rerun activates
 the new client version after verification. Future format changes must retain earlier migration functions and fixtures,
 add an adjacent free migration (or explicitly mark paid regeneration as blocked), and update both writer and validator.
+
+### The layers release: runbook
+
+For the one release that moves the archive to layers. Delete this section at Task 10. Run the commands from `web/` in a
+checkout with `../env`. Those that need admin access take `set -a; . ../env; set +a` first (`library:precheck` does this
+itself).
+
+**Before pushing**
+
+1. `gh variable set LEARNSUBS_AUTO_UPGRADE --body true`, and check the deploy key has the internal-function permissions
+   above. With upgrades off, the release stops at its first step.
+2. `npm run library:precheck`. It runs the real split and comparison over every entry, using the functions live today,
+   and writes nothing. It prints a count, then a number and reason for each blocked entry, and exits nonzero if any is
+   blocked. Resolve those (below) before pushing. It stops working once this release's Convex functions are live.
+3. `npx convex run --prod settings:set '{"lockAll": true}'`, or the console.
+4. `npm run library:upgrade -- --wait-idle`, to wait until no job is running.
+
+After a successful release, clear the lock: `npx convex run --prod settings:set '{"lockAll": false}'`. Nothing else
+clears it.
+
+**What to expect**
+
+- Viewing has no gap: the old site reads `timingsKey`, which the migration leaves alone, and the new site reads layers,
+  which exist before it goes live.
+- Making is off from the Convex deploy until the pipeline step finishes, because `jobs.create` and `jobs.start` refuse a
+  job below format 4. An open tab on the old site gets a reload message, and can make again once it loads the new site.
+- After a failed release, the old site can view but can't make until a retry succeeds. Rerun from the Actions tab, or
+  with `../deploy all`. Migrated entries are skipped.
+
+**A blocked entry during preflight**
+
+The release has stopped with the new Convex functions live, nothing paused and the old site still up. A rerun picks up
+where it left off. `Entries that can't be opened: N` comes from the `library:retire` list, and the rest come from the
+report, by reason:
+
+| Reason | Meaning | By hand |
+|---|---|---|
+| `Missing retained original file key`; `Only a sealed learnsub ...`; `Missing embedded subtitle text ...` | It can't become sealed layers. | `npm run library:retire`, read the list, then `--apply --entries` the numbers. |
+| `Could not read ...`; `Could not decrypt or decode ...`; `The retained key does not open ...` | A failed read or the wrong secret. May pass. | Run again. Check `LIBRARY_KEY_SECRET`, and never rotate it. If it stays, see `unreadable` above. |
+| `... exceeds the 64 MiB migration limit` | The file is over the limit. | Raise the limit in `upgrade-library.ts` if the size is real. |
+| `Stored version disagrees with file version` | The entry's `formatVersion` isn't the file's. | Correct `formatVersion` on the entry in the dashboard to the file's version. |
+| `The entry and its learnsub disagree on the audio track (file N, entry M)` | No layer stores the track, and viewers would read the entry's. The old client read the file's. | Set `audioTrack` on the entry to the file's value in the dashboard, unless you know the file is wrong. |
+| `No layer can keep this learnsub's subtitle offset` | A non-zero offset in the file would be lost. `openEntry` has always replaced it with the `files` row's value or 0, so viewers don't see it today. | Decide whether to drop it. If so, remove that line from `layered` for this release and push. |
+| `Learnsub doesn't fit layers: ...`; `Invalid learnsub: ...` | The file holds something the split can't give back exactly, such as different times for a word from an old addition. | Teach `splitTimings` and `learnsubs/layers.py` that shape, with a test, and push. Or take the entry out (below). |
+| `Assembled layers differ from the original learnsub` | A bug in split, assemble or sealing. | Fix the code. Never bypass the check. |
+| `Source changed; retry the entry`; `Output was not prepared ...` | Something moved during the pass. | Run again. |
+
+`library:retire` refuses an entry whose old file opens, so such an entry can only come out by
+`npx convex run --prod entries:remove '{"no": 26}'`. Removing it deletes the retained key: its object stays in R2, but
+only someone with the original video can open it again. Regenerating it costs money, so try the other routes first.
+
+**Going back: the Worker only**
+
+Try this first. `npx wrangler rollback --config wrangler.jsonc` returns to the previous Worker version, and Convex and
+the pipeline stay as they are. Not run in this repository, nor has the old client been run end to end against the new
+functions.
+
+- Works: migrated entries open through the old client, since `timingsKey`, its object and `entries.timingsUrl` are
+  untouched until Task 10.
+- Doesn't work:
+  - Entries made since the release: they have no `timingsKey`.
+  - Glosses added since the release: they exist only as layers, so the old file doesn't have them.
+  - Making: `jobs.create` refuses format 3, and `jobs.addTranslation` now takes `sourceId`.
+
+**Going back: a full revert**
+
+A plain `git revert` stops being deployable once anything publishes, because the old schema requires `entries.timingsKey`
+and doesn't know `jobs.sourceId` or `upgradeAttempts.objects`. Either:
+
+- **Clear the data first, while the new functions are live:**
+  - Remove every entry with no `timingsKey` with `entries:remove`. Those entries are lost, and regenerating them costs money.
+  - Clear `sourceId` on every job that has it.
+  - Delete the `upgradeAttempts` rows.
+  - Then deploy the revert.
+- **Or revert while keeping the new optional fields:** keep `sources`, `translations`, `jobs.sourceId`,
+  `upgradeAttempts.objects` and an optional `timingsKey` in the schema, and make the old code typecheck against that.
+  Entries made since still won't open.
+
+Either way, also:
+
+- Set `npx convex env set PIPELINE_FORMAT_VERSION 3 --prod`: the old code reads 4 as 1, and `/get` would say it's updating.
+- Set `minimumClientVersion` back to 3 in the dashboard, if the release activated: format 3 jobs are refused otherwise.
+- Redeploy the old pipeline. It can't report layers, and the new one can't serve old jobs.
+
+Unverified: whether Convex accepts a schema that drops `sources` and `translations` while they hold rows. If the deploy
+refuses, clear those tables in the dashboard first.
+
+**Going forward again after a revert**
+
+Clear `sources` and `translations` first, because `upgrades.ts` treats any source row as migrated, and the old file may
+have changed since. Objects under `learnsubs/layers/` are left unreferenced, and nothing deletes them. Run
+`library:precheck` again, as the live functions are the old ones once more. Then follow the steps above from the start.
 
 ## Cowatch connectivity and diagnostics
 

@@ -264,6 +264,16 @@ describe('versioned generation and independent retained keys',()=>{
   await expect(t.mutation(api.jobs.start,{jobId,key:createInput.key})).rejects.toThrow(/make\.upgrading/);
   expect((await t.query(api.jobs.get,{jobId}))?.status).toBe('uploading');
  });
+ it('refuses to start a job from before layers, a tab mid-upload at the release, and charges nothing',async()=>{
+  const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0});
+  await t.run(ctx=>ctx.db.patch(jobId,{formatVersion:3,inputs:[{role:'audio',key:'audio'}]}));
+  const state=()=>t.run(async ctx=>[await ctx.db.query('counters').collect(),await ctx.db.query('ledger').collect(),await ctx.db.system.query('_scheduled_functions').collect()]);
+  const before=await state();
+  await expect(t.mutation(api.jobs.start,{jobId,key:createInput.key})).rejects.toThrow(/make\.reloadFile/);
+  expect((await t.query(api.jobs.get,{jobId}))?.status).toBe('uploading');
+  expect(await state()).toEqual(before); // no pool slot, no charge, no dispatch
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+ });
  it('retains the protected original key even without fingerprint registration',async()=>{
   const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0});
   await t.run(ctx=>ctx.db.patch(jobId,{status:'queued'}));
