@@ -1,6 +1,6 @@
 import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from 'mediabunny';
 import { chromaprint } from './chromaprint';
-import { decodeEnd, referenceWindows, validReference, type AudioReference, type AudioWindow, type MediaProfile } from './compatibility';
+import { decodeEnd, paddedFrames, referenceWindows, validReference, type AudioReference, type AudioWindow, type MediaProfile } from './compatibility';
 
 const scope = globalThis as unknown as {
 	onmessage: (event: MessageEvent<{ file: Blob; profile: MediaProfile; windows?: AudioWindow[] }>) => void;
@@ -27,7 +27,11 @@ scope.onmessage = async ({ data: { file, profile, windows } }) => {
 			try {
 				for await (const sample of sink.samples(window.start, end)) {
 					try {
-						if (!rate) { rate = sample.sampleRate; printer.start(rate, 1); }
+						if (!rate) {
+							rate = sample.sampleRate; printer.start(rate, 1);
+							frames = paddedFrames(window, profile, rate);
+							if (frames) printer.consume(new Int16Array(frames));
+						}
 						if (sample.sampleRate !== rate) throw new Error('Audio sample rate changes within the selected window.');
 						const from = Math.max(0, Math.ceil((window.start - sample.timestamp) * rate));
 						const to = Math.min(sample.numberOfFrames, Math.ceil((end - sample.timestamp) * rate));

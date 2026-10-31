@@ -46,9 +46,14 @@ export function referenceWindows(p: MediaProfile): AudioWindow[] {
 /** Where reading a window stops in this file. A copy's audio may end up to STREAM_EPSILON before the anchor's windows do. */
 export const decodeEnd = (w: AudioWindow, p: MediaProfile) => Math.min(w.start + w.duration, p.audio.end);
 
+/** Silence to read before a window that starts up to STREAM_EPSILON before this file's audio. It keeps the hashes on the
+ * anchor's timeline, or this window alone would show a lag; the comparison skips a window's first 40 hashes, about 5 s, so
+ * the silence itself isn't compared. */
+export const paddedFrames = (w: AudioWindow, p: MediaProfile, rate: number) => Math.max(0, Math.round((p.audio.start - w.start) * rate));
+
 export function validReference(r: AudioReference, profile: MediaProfile): boolean {
 	return r.version === 1 && r.windows.length > 0 && r.windows.length <= 6 && r.windows.every((w, i) =>
-		Number.isFinite(w.start) && Number.isFinite(w.duration) && w.start >= Math.max(0, profile.audio.start)
+		Number.isFinite(w.start) && Number.isFinite(w.duration) && w.start >= Math.max(0, profile.audio.start - STREAM_EPSILON)
 		&& w.duration > 0 && w.duration <= 30 && w.start + w.duration <= profile.audio.end + STREAM_EPSILON
 		&& (!i || w.start >= r.windows[i - 1].start + r.windows[i - 1].duration - 0.001)
 		&& w.hashes.length <= 256 && w.hashes.every(h => Number.isInteger(h) && h >= 0 && h <= 0xffffffff));

@@ -200,9 +200,9 @@ describe('checkAudio', () => {
 			{ status: 'incompatible', reason: 'The stream timelines differ.' }, { status: 'incompatible', reason: 'The spoken-language tracks differ.' },
 			{ status: 'incompatible', reason: 'The spoken-language tracks differ.' }, { status: 'incompatible', reason: 'The stream timelines differ.' }]);
 	});
-	it('matches a copy 20 ms shorter, on the anchor\'s windows, through the real assessment', async () => {
+	it.each([['ending 20 ms early', { end: 599.98 }], ['starting 20 ms late', { start: 0.02 }]])('matches a copy %s, on the anchor\'s windows, through the real assessment', async (_, audio) => {
 		const anchor = { version: 1 as const, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 1, language: 'ja' } };
-		const copy = { ...anchor, audio: { ...anchor.audio, end: 599.98 } };
+		const copy = { ...anchor, audio: { ...anchor.audio, ...audio } };
 		const hashes = Array.from({ length: 220 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0);
 		const windows = referenceWindows(anchor);
 		const reference = { version: 1 as const, windows: windows.map(w => ({ ...w, hashes })) };

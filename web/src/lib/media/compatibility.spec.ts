@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assessCompatibility, decodeEnd, languagesAgree, mismatch, referenceWindows, validReference, type AudioReference, type MediaProfile } from './compatibility';
+import { assessCompatibility, decodeEnd, languagesAgree, mismatch, paddedFrames, referenceWindows, validReference, type AudioReference, type MediaProfile } from './compatibility';
 
 const profile: MediaProfile = { version: 1, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 2, language: 'ja' } };
 const hashes = Array.from({ length: 220 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0);
@@ -47,6 +47,18 @@ describe('compatible audio timelines', () => {
 		expect(decodeEnd(last, short)).toBe(599.98);
 		expect(decodeEnd(windows[0], short)).toBe(windows[0].start + windows[0].duration);
 		expect(validReference(ref, { ...anchor, audio: { ...anchor.audio, end: 599.7 } })).toBe(false);
+	});
+	it('accepts a copy whose audio starts within the stream tolerance after the anchor\'s, on the anchor\'s windows', () => {
+		const windows = referenceWindows(profile), first = windows[0];
+		expect(first.start).toBe(0);
+		const ref: AudioReference = { version: 1, windows: windows.map(w => ({ ...w, hashes })) };
+		const late = { ...profile, audio: { ...profile.audio, start: 0.02 } };
+		expect(validReference(ref, late)).toBe(true);
+		expect(assessCompatibility(profile, late, ref, ref).status).toBe('compatible');
+		expect(paddedFrames(first, late, 48000)).toBe(960);
+		expect(paddedFrames(windows[1], late, 48000)).toBe(0);
+		expect(paddedFrames(first, profile, 48000)).toBe(0);
+		expect(validReference(ref, { ...profile, audio: { ...profile.audio, start: 0.3 } })).toBe(false);
 	});
 	it('says why two tracks can\'t be one audio, before any fingerprint', () => {
 		expect(mismatch(profile, profile)).toBeNull();

@@ -41,6 +41,35 @@ test('a window ending just past a shorter copy\'s audio reads what there is, and
 	expect(result.far).toMatch(/Invalid audio fingerprint windows/);
 });
 
+test('a copy whose audio starts a little late keeps the anchor\'s timing in every window, and matches it', async ({ page }) => {
+	const sound = 'aevalsrc=0.3*sin(2*PI*(300+200*sin(0.7*t)+120*sin(1.93*t))*t)+0.2*sin(2*PI*(900+300*sin(0.31*t))*t)*(mod(floor(t*3)\\,2)):s=48000:d=100';
+	const film = (name: string, cut: number) => { execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=size=32x32:rate=5:duration=100', '-f', 'lavfi', '-i', sound,
+		'-c:v', 'libx264', '-c:a', 'aac', ...(cut ? ['-af', `atrim=start=${cut}`] : []), '-avoid_negative_ts', 'disabled', join(directory, name)]); return join(directory, name); };
+	await page.route('**/fingerprint-test', route => route.fulfill({ contentType: 'text/html', body: '<input id="a" type="file"><input id="b" type="file"><input id="c" type="file">' }));
+	await page.goto(`${base}fingerprint-test`);
+	await page.locator('#a').setInputFiles(film('anchor.mkv', 0));
+	await page.locator('#b').setInputFiles(film('late.mkv', 0.2));
+	await page.locator('#c').setInputFiles(film('later.mkv', 0.4));
+	const result = await page.evaluate(async () => {
+		const path = '/src/lib/media/fingerprint-audio.ts', probePath = '/src/lib/extract/audio.ts', profilePath = '/src/lib/media/probe.ts', comparePath = '/src/lib/media/compatibility.ts';
+		const { fingerprintAudio } = await import(/* @vite-ignore */ path);
+		const { audioTracks } = await import(/* @vite-ignore */ probePath);
+		const { probeMedia } = await import(/* @vite-ignore */ profilePath);
+		const { assessCompatibility, bestLag, referenceWindows } = await import(/* @vite-ignore */ comparePath);
+		const read = async (id: string) => { const file = (document.querySelector(`#${id}`) as HTMLInputElement).files![0]; return { file, profile: await probeMedia(file, (await audioTracks(file))[0].number) }; };
+		const a = await read('a'), b = await read('b'), c = await read('c'), windows = referenceWindows(a.profile);
+		const ref = await fingerprintAudio(a.file, a.profile, windows), copy = await fingerprintAudio(b.file, b.profile, windows);
+		return { starts: [a.profile.audio.start, b.profile.audio.start], asked: windows, got: copy.windows.map(({ start, duration }: { start: number; duration: number }) => ({ start, duration })),
+			lags: ref.windows.map((r: { hashes: number[] }, i: number) => bestLag(r.hashes, copy.windows[i].hashes)?.offset), verdict: assessCompatibility(a.profile, b.profile, ref, copy).status,
+			far: await fingerprintAudio(c.file, c.profile, windows).then(() => 'read', (e: Error) => e.message) };
+	});
+	expect(result.starts[1] - Math.max(0, result.starts[0])).toBeGreaterThan(0.15);
+	expect(result.got).toEqual(result.asked);
+	expect(result.lags).toEqual(result.asked.map(() => 0));
+	expect(result.verdict).toBe('compatible');
+	expect(result.far).toMatch(/Invalid audio fingerprint windows/);
+});
+
 test('fingerprints selected local audio in a cancellable worker without uploading media', async ({ page }) => {
 	const errors: string[] = [];
 	const uploads: string[] = [];
