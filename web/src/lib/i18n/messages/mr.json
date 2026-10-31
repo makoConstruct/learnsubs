@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "व्हिडिओमध्ये कोणतेही वापरण्यायोग्य कीफ्रेम नाही.",
 	"watch.error.keyframesFar": "निवडलेल्या ऑडिओच्या मर्यादित प्लेबॅकसाठी व्हिडिओ कीफ्रेम एकमेकांपासून खूप दूर आहेत.",
 	"watch.error.unsupportedCodecs": "निवडलेला ऑडिओ प्लेबॅक {video} ला {audio} सोबत त्याची चॅनेल मांडणी न बदलता समर्थन देत नाही.",
-	"watch.error.unknownCodecName": "अज्ञात व्हिडिओ",
+	"watch.error.unsupportedVideo": "हा ब्राउझर {video} व्हिडिओ चालवू शकत नाही.",
 	"watch.error.unknownAudioName": "अज्ञात ऑडिओ",
 	"watch.error.segmentRejected": "ब्राउझरने निवडलेला मीडिया सेगमेंट नाकारला.",
 	"watch.error.segmentTooBig": "निवडलेला मीडिया सेगमेंट 32 MiB प्लेबॅक मर्यादेपेक्षा मोठा आहे.",

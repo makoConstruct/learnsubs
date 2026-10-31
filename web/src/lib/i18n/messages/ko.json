@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "동영상에 사용 가능한 키프레임이 없습니다.",
 	"watch.error.keyframesFar": "동영상 키프레임 간격이 너무 넓어, 범위를 제한한 선택 오디오 재생을 할 수 없습니다.",
 	"watch.error.unsupportedCodecs": "선택한 오디오 재생은 채널 레이아웃을 바꾸지 않고는 {video}와(과) {audio} 조합을 지원하지 않습니다.",
-	"watch.error.unknownCodecName": "알 수 없는 비디오",
+	"watch.error.unsupportedVideo": "이 브라우저에서는 {video} 비디오를 재생할 수 없습니다.",
 	"watch.error.unknownAudioName": "알 수 없는 오디오",
 	"watch.error.segmentRejected": "브라우저에서 선택한 미디어 세그먼트를 거부했습니다.",
 	"watch.error.segmentTooBig": "선택한 미디어 세그먼트가 32MiB 재생 제한을 초과합니다.",

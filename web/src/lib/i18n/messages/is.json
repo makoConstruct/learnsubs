@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Myndbandið hefur engan nothæfan lykilramma.",
 	"watch.error.keyframesFar": "Lykilrammar myndbandsins eru of langt á milli fyrir afmarkaða spilun með völdu hljóði.",
 	"watch.error.unsupportedCodecs": "Spilun með völdu hljóði styður ekki {video} með {audio} án þess að breyta rásaskipan.",
-	"watch.error.unknownCodecName": "óþekkt myndband",
+	"watch.error.unsupportedVideo": "Þessi vafri getur ekki spilað myndband á {video}-sniði.",
 	"watch.error.unknownAudioName": "óþekkt hljóð",
 	"watch.error.segmentRejected": "Vafrinn hafnaði völdum miðilshluta.",
 	"watch.error.segmentTooBig": "Valinn miðilshluti er stærri en spilunarmörkin, 32 MiB.",

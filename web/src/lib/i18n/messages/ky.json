@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Видеодо колдонууга жарактуу негизги кадр жок.",
 	"watch.error.keyframesFar": "Тандалган аудиону чектелген ойнотуу үчүн видеонун негизги кадрлары бири-биринен өтө алыс.",
 	"watch.error.unsupportedCodecs": "Тандалган аудиону ойнотуу канал түзүлүшүн өзгөртпөстөн {video} менен {audio} айкалышын колдобойт.",
-	"watch.error.unknownCodecName": "белгисиз видео",
+	"watch.error.unsupportedVideo": "Бул браузер {video} форматындагы видеону ойното албайт.",
 	"watch.error.unknownAudioName": "белгисиз аудио",
 	"watch.error.segmentRejected": "Браузер тандалган медиа сегментин кабыл алган жок.",
 	"watch.error.segmentTooBig": "Тандалган медиа сегменти 32 MiB ойнотуу чегинен ашат.",

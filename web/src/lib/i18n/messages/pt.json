@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "O vídeo não tem um quadro-chave utilizável.",
 	"watch.error.keyframesFar": "Os quadros-chave do vídeo estão distantes demais para a reprodução limitada do áudio selecionado.",
 	"watch.error.unsupportedCodecs": "A reprodução do áudio selecionado não suporta {video} com {audio} sem alterar a disposição dos canais.",
-	"watch.error.unknownCodecName": "vídeo desconhecido",
+	"watch.error.unsupportedVideo": "Este navegador não consegue reproduzir vídeo no formato {video}.",
 	"watch.error.unknownAudioName": "áudio desconhecido",
 	"watch.error.segmentRejected": "O navegador rejeitou o segmento de mídia selecionado.",
 	"watch.error.segmentTooBig": "O segmento de mídia selecionado excede o limite de reprodução de 32 MiB.",

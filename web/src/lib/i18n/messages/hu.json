@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "A videóban nincs használható kulcskocka.",
 	"watch.error.keyframesFar": "A videó kulcskockái túl messze vannak egymástól a korlátozott kiválasztott hang lejátszásához.",
 	"watch.error.unsupportedCodecs": "A kiválasztott hang lejátszása nem támogatja a {video} és {audio} kombinációt a csatornaelrendezés megváltoztatása nélkül.",
-	"watch.error.unknownCodecName": "ismeretlen videó",
+	"watch.error.unsupportedVideo": "Ez a böngésző nem tudja lejátszani a(z) {video} formátumú videót.",
 	"watch.error.unknownAudioName": "ismeretlen hang",
 	"watch.error.segmentRejected": "A böngésző elutasította a kiválasztott médiaszegmenst.",
 	"watch.error.segmentTooBig": "A kiválasztott médiaszegmens meghaladja a 32 MiB lejátszási korlátot.",

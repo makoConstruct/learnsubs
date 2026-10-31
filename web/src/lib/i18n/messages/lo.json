@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "ວິດີໂອບໍ່ມີຄີເຟຣມທີ່ໃຊ້ໄດ້.",
 	"watch.error.keyframesFar": "ຄີເຟຣມຂອງວິດີໂອຫ່າງກັນເກີນໄປ ສຳລັບການຫຼິ້ນສຽງທີ່ເລືອກແບບມີຂອບເຂດ.",
 	"watch.error.unsupportedCodecs": "ການຫຼິ້ນສຽງທີ່ເລືອກບໍ່ຮອງຮັບ {video} ຮ່ວມກັບ {audio} ຖ້າບໍ່ປ່ຽນການຈັດວາງຊ່ອງສຽງ.",
-	"watch.error.unknownCodecName": "ວິດີໂອທີ່ບໍ່ຮູ້ຈັກ",
+	"watch.error.unsupportedVideo": "ບຣາວເຊີນີ້ຫຼິ້ນວິດີໂອ {video} ບໍ່ໄດ້.",
 	"watch.error.unknownAudioName": "ສຽງທີ່ບໍ່ຮູ້ຈັກ",
 	"watch.error.segmentRejected": "ບຣາວເຊີປະຕິເສດສ່ວນສື່ທີ່ເລືອກ.",
 	"watch.error.segmentTooBig": "ສ່ວນສື່ທີ່ເລືອກເກີນຂີດຈຳກັດການຫຼິ້ນ 32 MiB.",

@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "வீடியோவில் பயன்படுத்தக்கூடிய கீஃப்ரேம் இல்லை.",
 	"watch.error.keyframesFar": "தேர்ந்தெடுக்கப்பட்ட ஆடியோவுடன் வரம்புக்குட்பட்ட இயக்கத்துக்கு, வீடியோ கீஃப்ரேம்கள் ஒன்றுக்கொன்று மிகத் தொலைவில் உள்ளன.",
 	"watch.error.unsupportedCodecs": "தேர்ந்தெடுக்கப்பட்ட ஆடியோ இயக்கம், சேனல் அமைப்பை மாற்றாமல் {video} உடன் {audio} ஐ ஆதரிக்காது.",
-	"watch.error.unknownCodecName": "அறியப்படாத வீடியோ",
+	"watch.error.unsupportedVideo": "இந்த உலாவியால் {video} வீடியோவை இயக்க முடியாது.",
 	"watch.error.unknownAudioName": "அறியப்படாத ஆடியோ",
 	"watch.error.segmentRejected": "தேர்ந்தெடுக்கப்பட்ட ஊடகப் பகுதியை உலாவி நிராகரித்தது.",
 	"watch.error.segmentTooBig": "தேர்ந்தெடுக்கப்பட்ட ஊடகப் பகுதி 32 MiB இயக்க வரம்பை மீறுகிறது.",

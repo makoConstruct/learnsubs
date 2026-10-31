@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "ویدیو هیچ فریم کلیدی قابل استفاده‌ای ندارد.",
 	"watch.error.keyframesFar": "فریم‌های کلیدی ویدیو برای پخش محدود صدای انتخاب‌شده بسیار از هم دور هستند.",
 	"watch.error.unsupportedCodecs": "پخش صدای انتخاب‌شده از {video} با {audio} بدون تغییر چیدمان کانال پشتیبانی نمی‌کند.",
-	"watch.error.unknownCodecName": "ویدیوی ناشناخته",
+	"watch.error.unsupportedVideo": "این مرورگر نمی‌تواند ویدیو با قالب {video} را پخش کند.",
 	"watch.error.unknownAudioName": "صدای ناشناخته",
 	"watch.error.segmentRejected": "مرورگر بخش رسانه انتخاب‌شده را رد کرد.",
 	"watch.error.segmentTooBig": "بخش رسانه انتخاب‌شده از محدودیت پخش ۳۲ مگابایت فراتر می‌رود.",

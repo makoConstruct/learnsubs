@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Videonun kullanılabilir bir ana karesi yok.",
 	"watch.error.keyframesFar": "Video ana kareleri, sınırlı seçili ses oynatımı için çok uzak.",
 	"watch.error.unsupportedCodecs": "Seçili ses ile oynatma, kanal düzenini değiştirmeden {video} ile {audio} birleşimini desteklemiyor.",
-	"watch.error.unknownCodecName": "bilinmeyen video",
+	"watch.error.unsupportedVideo": "Bu tarayıcı {video} biçimindeki videoyu oynatamaz.",
 	"watch.error.unknownAudioName": "bilinmeyen ses",
 	"watch.error.segmentRejected": "Tarayıcı seçilen medya bölümünü reddetti.",
 	"watch.error.segmentTooBig": "Seçilen medya bölümü 32 MiB oynatım sınırını aşıyor.",

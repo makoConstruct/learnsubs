@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "لا يحتوي الفيديو على إطار مفتاحي قابل للاستخدام.",
 	"watch.error.keyframesFar": "الإطارات المفتاحية في الفيديو متباعدة جدًا بحيث لا يمكن تشغيل الصوت المحدد ضمن الحدود المسموح بها.",
 	"watch.error.unsupportedCodecs": "لا يدعم تشغيل الصوت المحدد {video} مع {audio} دون تغيير توزيع القنوات.",
-	"watch.error.unknownCodecName": "فيديو غير معروف",
+	"watch.error.unsupportedVideo": "لا يستطيع هذا المتصفح تشغيل الفيديو بترميز {video}.",
 	"watch.error.unknownAudioName": "صوت غير معروف",
 	"watch.error.segmentRejected": "رفض المتصفح مقطع الوسائط المحدد.",
 	"watch.error.segmentTooBig": "يتجاوز مقطع الوسائط المحدد حد التشغيل البالغ 32 MiB.",

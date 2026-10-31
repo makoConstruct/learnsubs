@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Níl aon eochairfhráma inúsáidte san fhíseán.",
 	"watch.error.keyframesFar": "Tá eochairfhrámaí an fhíseáin rófhada óna chéile le haghaidh seinm teoranta na fuaime roghnaithe.",
 	"watch.error.unsupportedCodecs": "Ní thacaíonn seinm na fuaime roghnaithe le {video} in éineacht le {audio} gan leagan amach a cainéal a athrú.",
-	"watch.error.unknownCodecName": "físeán anaithnid",
+	"watch.error.unsupportedVideo": "Ní féidir leis an mbrabhsálaí seo físeán i bhformáid {video} a sheinm.",
 	"watch.error.unknownAudioName": "fuaim anaithnid",
 	"watch.error.segmentRejected": "Dhiúltaigh an brabhsálaí don deighleog meán roghnaithe.",
 	"watch.error.segmentTooBig": "Sáraíonn an deighleog meán roghnaithe an teorainn seinnte 32 MiB.",

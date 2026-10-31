@@ -22,6 +22,9 @@ const mediaSource = (): typeof MediaSource | undefined =>
 export type MediaInfo = { videoCodec: string | null; audioCodec: string | null; mime: string; plan: string; duration: number; restarts: number };
 type PlaybackOptions = { readonly signal?: AbortSignal; readonly onError?: (error: Error) => void; readonly onInfo?: (info: MediaInfo) => void };
 
+/** The browser can't play the file's video at all, whatever the audio. */
+export class UnsupportedVideo extends Error { override name = 'UnsupportedVideo'; }
+
 class PlaybackRestart extends Error {
 	readonly time: number;
 	readonly rate: number;
@@ -204,7 +207,7 @@ async function attachMedia(
 		active();
 		if (!Number.isFinite(duration) || duration <= 0) throw new Error(t('watch.error.noDuration'));
 		const { mime, plan } = await playbackAudio(audio, codecs[0], codecs[1], duration, active);
-		options.onInfo?.({ videoCodec: codecs[0], audioCodec: codecs[1], mime, plan: plan.kind === 'copy' ? 'copy' : `encode:${plan.config.codec}`, duration, restarts: 0 });
+		options.onInfo?.({ videoCodec: codecs[0], audioCodec: codecs[1], mime, plan: plan.kind === 'copy' ? 'copy' : `encode:${plan.config.codec}${plan.config.transform ? `:${plan.config.transform.numberOfChannels}ch` : ''}`, duration, restarts: 0 });
 		await opened;
 		active();
 		const buffers = [media.addSourceBuffer(`video/mp4; codecs="${codecs[0]}"`), media.addSourceBuffer(mime)];
@@ -372,13 +375,14 @@ async function playbackAudio(
 	audio: InputAudioTrack, videoCodec: string | null, audioCodec: string | null, duration: number, active: () => void
 ): Promise<{ readonly mime: string; readonly plan: AudioPlan }> {
 	const supported = (mime: string) => !!mediaSource()?.isTypeSupported(mime);
-	const videoSupported = videoCodec && supported(`video/mp4; codecs="${videoCodec}"`);
 	const mimeFor = (codec: string | null) => `audio/mp4; codecs="${codec}"`;
+	if (!videoCodec) throw new Error(t('watch.error.unknownCodec'));
+	if (!supported(`video/mp4; codecs="${videoCodec}"`)) throw new UnsupportedVideo(t('watch.error.unsupportedVideo', { video: videoCodec }));
 	// Both SourceBuffers must cover the video timeline. Encode incomplete audio tracks
 	// so missing lead-ins and tails can be represented by actual silent samples.
 	const coversVideo = await audio.getFirstTimestamp() <= 0 && await audio.computeDuration() >= duration;
 	active();
-	if (videoSupported && coversVideo && audioCodec && supported(mimeFor(audioCodec))) {
+	if (coversVideo && audioCodec && supported(mimeFor(audioCodec))) {
 		return { mime: mimeFor(audioCodec), plan: { kind: 'copy' } };
 	}
 	if (audio.codec === 'ac3' || audio.codec === 'eac3') {
@@ -386,20 +390,23 @@ async function playbackAudio(
 		active();
 		registerAc3Decoder();
 	}
-	if (videoSupported && await audio.canDecode()) {
-		// Preserve the source channel count and sample rate; this is playback, not transcription audio.
+	if (await audio.canDecode()) {
+		// Preserve the source channel count and sample rate; this is playback, not transcription audio. Where no encoder
+		// takes that many channels (Chrome on Linux encodes no AAC, and Opus only in stereo), mix down to stereo.
 		const quality = new Quality('high');
-		for (const codec of ['aac', 'opus'] as const) {
-			const mime = mimeFor(codec === 'aac' ? 'mp4a.40.2' : 'opus');
-			if (supported(mime) && await canEncodeAudio(codec, {
-				numberOfChannels: audio.numberOfChannels, sampleRate: audio.sampleRate, quality
-			})) {
-				active();
-				return { mime, plan: { kind: 'encode', config: { codec, quality } } };
+		const layouts = audio.numberOfChannels > 2 ? [audio.numberOfChannels, 2] : [audio.numberOfChannels];
+		for (const numberOfChannels of layouts) {
+			for (const codec of ['aac', 'opus'] as const) {
+				const mime = mimeFor(codec === 'aac' ? 'mp4a.40.2' : 'opus');
+				if (supported(mime) && await canEncodeAudio(codec, { numberOfChannels, sampleRate: audio.sampleRate, quality })) {
+					active();
+					const transform = numberOfChannels !== audio.numberOfChannels ? { transform: { numberOfChannels } } : {};
+					return { mime, plan: { kind: 'encode', config: { codec, quality, ...transform } } };
+				}
 			}
 		}
 	}
-	throw new Error(t('watch.error.unsupportedCodecs', { video: videoCodec ?? t('watch.error.unknownCodecName'), audio: audioCodec ?? audio.codec ?? t('watch.error.unknownAudioName') }));
+	throw new Error(t('watch.error.unsupportedCodecs', { video: videoCodec, audio: audioCodec ?? audio.codec ?? t('watch.error.unknownAudioName') }));
 }
 
 function event(target: EventTarget, name: string, signal: AbortSignal, errorName?: string): Promise<void> {

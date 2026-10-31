@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "La video havas neniun uzeblan ŝlosilan kadron.",
 	"watch.error.keyframesFar": "La ŝlosilaj kadroj de la video estas tro malproksimaj unu de la alia por limigita ludado de la elektita aŭdio.",
 	"watch.error.unsupportedCodecs": "Ludado de la elektita aŭdio ne subtenas {video} kun {audio} sen ŝanĝi ĝian kanalaranĝon.",
-	"watch.error.unknownCodecName": "nekonata video",
+	"watch.error.unsupportedVideo": "Ĉi tiu retumilo ne povas ludi videon en la formato {video}.",
 	"watch.error.unknownAudioName": "nekonata aŭdio",
 	"watch.error.segmentRejected": "La retumilo malakceptis la elektitan aŭdvidaĵan segmenton.",
 	"watch.error.segmentTooBig": "La elektita aŭdvidaĵa segmento superas la ludlimon de 32 MiB.",

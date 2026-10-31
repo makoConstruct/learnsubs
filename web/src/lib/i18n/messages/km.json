@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "វីដេអូគ្មានស៊ុមគន្លឹះដែលអាចប្រើបានទេ។",
 	"watch.error.keyframesFar": "ស៊ុមគន្លឹះរបស់វីដេអូនៅឆ្ងាយពីគ្នាពេក សម្រាប់ការចាក់សំឡេងដែលបានជ្រើសរើសក្នុងដែនកំណត់។",
 	"watch.error.unsupportedCodecs": "ការចាក់សំឡេងដែលបានជ្រើសរើសមិនគាំទ្រ {video} ជាមួយ {audio} ដោយមិនផ្លាស់ប្តូរប្លង់ឆានែលរបស់វាទេ។",
-	"watch.error.unknownCodecName": "វីដេអូមិនស្គាល់",
+	"watch.error.unsupportedVideo": "កម្មវិធីរុករកនេះមិនអាចចាក់វីដេអូ {video} បានទេ។",
 	"watch.error.unknownAudioName": "សំឡេងមិនស្គាល់",
 	"watch.error.segmentRejected": "កម្មវិធីរុករកបានបដិសេធផ្នែកមេឌៀដែលបានជ្រើសរើស។",
 	"watch.error.segmentTooBig": "ផ្នែកមេឌៀដែលបានជ្រើសរើសលើសដែនកំណត់ចាក់ 32 MiB។",

@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "වීඩියෝවේ භාවිත කළ හැකි ප්‍රධාන රාමුවක් නොමැත.",
 	"watch.error.keyframesFar": "තෝරාගත් ශ්‍රව්‍ය පසුධාවනය සඳහා වීඩියෝ ප්‍රධාන රාමු ඉතා දුරින් පිහිටා ඇත.",
 	"watch.error.unsupportedCodecs": "තෝරාගත් ශ්‍රව්‍ය පසුධාවනය එහි නාලිකා පිරිසැලසුම වෙනස් නොකර {video} සමඟ {audio} සඳහා සහාය නොදක්වයි.",
-	"watch.error.unknownCodecName": "නොදන්නා වීඩියෝ",
+	"watch.error.unsupportedVideo": "මෙම බ්‍රවුසරයට {video} වීඩියෝ වාදනය කළ නොහැක.",
 	"watch.error.unknownAudioName": "නොදන්නා ශ්‍රව්‍ය",
 	"watch.error.segmentRejected": "තෝරාගත් මාධ්‍ය කොටස බ්‍රවුසරය ප්‍රතික්ෂේප කළේය.",
 	"watch.error.segmentTooBig": "තෝරාගත් මාධ්‍ය කොටස 32 MiB පසුධාවන සීමාව ඉක්මවා ඇත.",

@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "La vidéo n’a pas d’image clé utilisable.",
 	"watch.error.keyframesFar": "Les images clés de la vidéo sont trop espacées pour une lecture bornée avec l’audio sélectionné.",
 	"watch.error.unsupportedCodecs": "La lecture avec l’audio sélectionné ne prend pas en charge {video} avec {audio} sans modifier la disposition de ses canaux.",
-	"watch.error.unknownCodecName": "vidéo inconnue",
+	"watch.error.unsupportedVideo": "Ce navigateur ne peut pas lire les vidéos au format {video}.",
 	"watch.error.unknownAudioName": "audio inconnu",
 	"watch.error.segmentRejected": "Le navigateur a rejeté le segment média sélectionné.",
 	"watch.error.segmentTooBig": "Le segment média sélectionné dépasse la limite de lecture de 32 Mio.",

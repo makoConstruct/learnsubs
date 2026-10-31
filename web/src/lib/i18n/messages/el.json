@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Το βίντεο δεν έχει χρησιμοποιήσιμο βασικό καρέ.",
 	"watch.error.keyframesFar": "Τα βασικά καρέ του βίντεο είναι πολύ μακριά για περιορισμένη αναπαραγωγή επιλεγμένου ήχου.",
 	"watch.error.unsupportedCodecs": "Η αναπαραγωγή επιλεγμένου ήχου δεν υποστηρίζει {video} με {audio} χωρίς αλλαγή της διάταξης καναλιών.",
-	"watch.error.unknownCodecName": "άγνωστο βίντεο",
+	"watch.error.unsupportedVideo": "Αυτό το πρόγραμμα περιήγησης δεν μπορεί να αναπαράγει βίντεο σε μορφή {video}.",
 	"watch.error.unknownAudioName": "άγνωστος ήχος",
 	"watch.error.segmentRejected": "Το πρόγραμμα περιήγησης απέρριψε το επιλεγμένο τμήμα μέσου.",
 	"watch.error.segmentTooBig": "Το επιλεγμένο τμήμα μέσου υπερβαίνει το όριο αναπαραγωγής των 32 MiB.",

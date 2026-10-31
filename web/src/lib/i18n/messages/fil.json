@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Ang video ay walang magagamit na keyframe.",
 	"watch.error.keyframesFar": "Masyadong magkakalayo ang mga keyframe ng video para sa limitadong playback gamit ang napiling audio.",
 	"watch.error.unsupportedCodecs": "Hindi sinusuportahan ng playback gamit ang napiling audio ang {video} na may {audio} nang hindi binabago ang layout ng channel nito.",
-	"watch.error.unknownCodecName": "hindi kilalang video",
+	"watch.error.unsupportedVideo": "Hindi kayang i-play ng browser na ito ang video na {video}.",
 	"watch.error.unknownAudioName": "hindi kilalang audio",
 	"watch.error.segmentRejected": "Tinanggihan ng browser ang napiling media segment.",
 	"watch.error.segmentTooBig": "Ang napiling media segment ay lumampas sa limitasyon ng pag-playback na 32 MiB.",

@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Das Video hat keinen nutzbaren Keyframe.",
 	"watch.error.keyframesFar": "Die Keyframes des Videos liegen für die begrenzte Wiedergabe mit ausgewählter Audiospur zu weit auseinander.",
 	"watch.error.unsupportedCodecs": "Die Wiedergabe mit ausgewählter Audiospur unterstützt {video} mit {audio} nicht, ohne das Kanallayout zu ändern.",
-	"watch.error.unknownCodecName": "unbekanntes Video",
+	"watch.error.unsupportedVideo": "Dieser Browser kann Videos im Format {video} nicht abspielen.",
 	"watch.error.unknownAudioName": "unbekanntes Audio",
 	"watch.error.segmentRejected": "Der Browser hat das ausgewählte Mediensegment abgelehnt.",
 	"watch.error.segmentTooBig": "Das ausgewählte Mediensegment überschreitet das Wiedergabelimit von 32 MiB.",

@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Бейнеде пайдалануға жарамды кілттік кадр жоқ.",
 	"watch.error.keyframesFar": "Таңдалған аудионы шектеулі ойнату үшін бейненің кілттік кадрлары бір-бірінен тым алыс.",
 	"watch.error.unsupportedCodecs": "Таңдалған аудионы ойнату арна орналасуын өзгертпей {video} мен {audio} үйлесімін қолдамайды.",
-	"watch.error.unknownCodecName": "белгісіз бейне",
+	"watch.error.unsupportedVideo": "Бұл браузер {video} пішіміндегі бейнені ойната алмайды.",
 	"watch.error.unknownAudioName": "белгісіз аудио",
 	"watch.error.segmentRejected": "Браузер таңдалған медиа сегментін қабылдамады.",
 	"watch.error.segmentTooBig": "Таңдалған медиа сегменті 32 МиБ ойнату шегінен асып кетті.",

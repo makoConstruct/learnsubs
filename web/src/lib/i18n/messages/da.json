@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Videoen har ingen brugbar nøgleramme.",
 	"watch.error.keyframesFar": "Videonøglerammer er for langt fra hinanden til afgrænset afspilning af valgt lyd.",
 	"watch.error.unsupportedCodecs": "Afspilning af valgt lyd understøtter ikke {video} med {audio} uden at ændre kanalopsætningen.",
-	"watch.error.unknownCodecName": "ukendt video",
+	"watch.error.unsupportedVideo": "Denne browser kan ikke afspille video i formatet {video}.",
 	"watch.error.unknownAudioName": "ukendt lyd",
 	"watch.error.segmentRejected": "Browseren afviste det valgte mediesegment.",
 	"watch.error.segmentTooBig": "Valgt mediesegment overstiger afspilningsgrænsen på 32 MiB.",

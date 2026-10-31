@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Bideoak ez du erabilgarri den giltza fotogramarik.",
 	"watch.error.keyframesFar": "Bideoaren giltza fotogramak oso urrun daude hautatutako audioaren erreprodukzio mugaturako.",
 	"watch.error.unsupportedCodecs": "Hautatutako audioaren erreprodukzioak ez du onartzen {video} eta {audio} konbinazioa, kanalen antolaketa aldatu gabe.",
-	"watch.error.unknownCodecName": "bideo ezezaguna",
+	"watch.error.unsupportedVideo": "Nabigatzaile honek ezin du {video} formatuko bideorik erreproduzitu.",
 	"watch.error.unknownAudioName": "audio ezezaguna",
 	"watch.error.segmentRejected": "Nabigatzaileak hautatutako media segmentua baztertu du.",
 	"watch.error.segmentTooBig": "Hautatutako media segmentuak 32 MiB-ko erreprodukzio muga gainditzen du.",

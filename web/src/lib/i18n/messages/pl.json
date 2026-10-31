@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Wideo nie ma użytecznej klatki kluczowej.",
 	"watch.error.keyframesFar": "Klatki kluczowe wideo są zbyt odległe dla ograniczonego odtwarzania wybranego dźwięku.",
 	"watch.error.unsupportedCodecs": "Odtwarzanie wybranego dźwięku nie obsługuje {video} z {audio} bez zmiany układu kanałów.",
-	"watch.error.unknownCodecName": "nieznane wideo",
+	"watch.error.unsupportedVideo": "Ta przeglądarka nie może odtworzyć wideo w formacie {video}.",
 	"watch.error.unknownAudioName": "nieznany dźwięk",
 	"watch.error.segmentRejected": "Przeglądarka odrzuciła wybrany segment multimediów.",
 	"watch.error.segmentTooBig": "Wybrany segment multimediów przekracza limit odtwarzania 32 MiB.",

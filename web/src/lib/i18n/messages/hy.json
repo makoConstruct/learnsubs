@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Վիդեոն չունի օգտագործելի հիմնական կադր։",
 	"watch.error.keyframesFar": "Վիդեոյի հիմնական կադրերը չափազանց հեռու են՝ սահմանափակ ընտրված աուդիո նվագարկման համար։",
 	"watch.error.unsupportedCodecs": "Ընտրված աուդիո նվագարկումը չի աջակցում {video} {audio}-ի հետ՝ առանց ալիքների դասավորությունը փոխելու։",
-	"watch.error.unknownCodecName": "անհայտ վիդեո",
+	"watch.error.unsupportedVideo": "Այս զննարկիչը չի կարող նվագարկել {video} ձևաչափի վիդեո։",
 	"watch.error.unknownAudioName": "անհայտ աուդիո",
 	"watch.error.segmentRejected": "Զննարկիչը մերժեց ընտրված մեդիա հատվածը։",
 	"watch.error.segmentTooBig": "Ընտրված մեդիա հատվածը գերազանցում է 32 MiB նվագարկման սահմանը։",

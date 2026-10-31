@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "ویډیو کې د کارونې وړ کیفریم نشته.",
 	"watch.error.keyframesFar": "د ویډیو کیفریمونه د محدود غوره شوي آډیو پلې بیک لپاره ډېر لرې دي.",
 	"watch.error.unsupportedCodecs": "غوره شوی آډیو پلې بیک د {video} سره {audio} د چینل ترتیب بدلولو پرته نه ملاتړ کوي.",
-	"watch.error.unknownCodecName": "نا معلومه ویډیو",
+	"watch.error.unsupportedVideo": "دا براوزر د {video} ویډیو نه شي چلولی.",
 	"watch.error.unknownAudioName": "نا معلوم آډیو",
 	"watch.error.segmentRejected": "براوزر د میډیا غوره شوی برخه رد کړه.",
 	"watch.error.segmentTooBig": "د میډیا غوره شوی برخه د 32 MiB پلې بیک حد څخه زیاته ده.",

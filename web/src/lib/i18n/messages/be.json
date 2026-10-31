@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Відэа не мае прыдатнага ключавога кадра.",
 	"watch.error.keyframesFar": "Ключавыя кадры відэа занадта далёка адзін ад аднаго для абмежаванага прайгравання выбранага аўдыё.",
 	"watch.error.unsupportedCodecs": "Прайграванне выбранага аўдыё не падтрымлівае {video} з {audio} без змены раскладкі каналаў.",
-	"watch.error.unknownCodecName": "невядомае відэа",
+	"watch.error.unsupportedVideo": "Гэты браўзер не можа прайграваць відэа ў фармаце {video}.",
 	"watch.error.unknownAudioName": "невядомае аўдыё",
 	"watch.error.segmentRejected": "Браўзер адхіліў выбраны сегмент медыя.",
 	"watch.error.segmentTooBig": "Выбраны сегмент медыя перавышае ліміт прайгравання 32 МіБ.",

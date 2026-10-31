@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Vaizdo įrašas neturi tinkamo rakto kadro.",
 	"watch.error.keyframesFar": "Vaizdo rakto kadrai per toli vienas nuo kito ribotam pasirinkto garso atkūrimui.",
 	"watch.error.unsupportedCodecs": "Pasirinkto garso atkūrimas nepalaiko {video} su {audio} nekeičiant kanalų išdėstymo.",
-	"watch.error.unknownCodecName": "nežinomas vaizdas",
+	"watch.error.unsupportedVideo": "Ši naršyklė negali paleisti {video} formato vaizdo įrašo.",
 	"watch.error.unknownAudioName": "nežinomas garsas",
 	"watch.error.segmentRejected": "Naršyklė atmetė pasirinktą medijos segmentą.",
 	"watch.error.segmentTooBig": "Pasirinktas medijos segmentas viršija 32 MiB atkūrimo limitą.",

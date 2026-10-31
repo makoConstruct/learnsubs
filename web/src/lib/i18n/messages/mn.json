@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Видеонд ашиглаж болох түлхүүр фрейм алга.",
 	"watch.error.keyframesFar": "Сонгосон аудиог хязгаартайгаар тоглуулахад видеоны түлхүүр фреймүүд хоорондоо хэт хол байна.",
 	"watch.error.unsupportedCodecs": "Сонгосон аудиог тоглуулах горим сувгийн байрлалыг өөрчлөхгүйгээр дараах хослолыг дэмжихгүй: {video} ба {audio}.",
-	"watch.error.unknownCodecName": "үл мэдэгдэх видео",
+	"watch.error.unsupportedVideo": "Энэ хөтөч {video} форматтай видеог тоглуулж чадахгүй.",
 	"watch.error.unknownAudioName": "үл мэдэгдэх аудио",
 	"watch.error.segmentRejected": "Хөтөч сонгосон медиа хэсгийг татгалзсан.",
 	"watch.error.segmentTooBig": "Сонгосон медиа хэсэг тоглуулалтын 32 MiB хязгаараас хэтэрсэн.",

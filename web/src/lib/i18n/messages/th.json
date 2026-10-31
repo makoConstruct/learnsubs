@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "วิดีโอไม่มีคีย์เฟรมที่ใช้งานได้",
 	"watch.error.keyframesFar": "คีย์เฟรมของวิดีโอห่างกันเกินไปสำหรับการเล่นเสียงที่เลือกแบบมีขอบเขต",
 	"watch.error.unsupportedCodecs": "การเล่นเสียงที่เลือกไม่รองรับ {video} ร่วมกับ {audio} หากไม่เปลี่ยนการจัดวางช่องสัญญาณ",
-	"watch.error.unknownCodecName": "วิดีโอไม่ทราบชนิด",
+	"watch.error.unsupportedVideo": "เบราว์เซอร์นี้เล่นวิดีโอ {video} ไม่ได้",
 	"watch.error.unknownAudioName": "เสียงไม่ทราบชนิด",
 	"watch.error.segmentRejected": "เบราว์เซอร์ปฏิเสธส่วนสื่อที่เลือก",
 	"watch.error.segmentTooBig": "ส่วนสื่อที่เลือกเกินขีดจำกัดการเล่น 32 MiB",

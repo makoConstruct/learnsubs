@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Ividiyo ayinayo i-keyframe esebenzisekayo.",
 	"watch.error.keyframesFar": "Ama-keyframe evidiyo akude kakhulu ukuze kudlalwe umsindo okhethiwe ngokulinganiselwe.",
 	"watch.error.unsupportedCodecs": "Ukudlala umsindo okhethiwe akusekeli {video} nge-{audio} ngaphandle kokushintsha ukuhlelwa kwesiteshi.",
-	"watch.error.unknownCodecName": "ividiyo engaziwa",
+	"watch.error.unsupportedVideo": "Lesi siphequluli asikwazi ukudlala ividiyo ye-{video}.",
 	"watch.error.unknownAudioName": "umsindo ongaziwa",
 	"watch.error.segmentRejected": "Isiphequluli senqabe ingxenye yemidiya ekhethiwe.",
 	"watch.error.segmentTooBig": "Ingxenye yemidiya ekhethiwe idlula umkhawulo wokudlala we-32 MiB.",

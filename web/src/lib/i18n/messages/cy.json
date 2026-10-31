@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Nid oes ffrâm allweddol ddefnyddiadwy yn y fideo.",
 	"watch.error.keyframesFar": "Mae fframiau allweddol y fideo yn rhy bell oddi wrth ei gilydd ar gyfer chwarae cyfyngedig y sain a ddewiswyd.",
 	"watch.error.unsupportedCodecs": "Nid yw chwarae’r sain a ddewiswyd yn cefnogi {video} gyda {audio} heb newid ei gynllun sianeli.",
-	"watch.error.unknownCodecName": "fideo anhysbys",
+	"watch.error.unsupportedVideo": "Ni all y porwr hwn chwarae fideo {video}.",
 	"watch.error.unknownAudioName": "sain anhysbys",
 	"watch.error.segmentRejected": "Gwrthododd y porwr y segment cyfrwng a ddewiswyd.",
 	"watch.error.segmentTooBig": "Mae segment y cyfrwng a ddewiswyd yn fwy na’r terfyn chwarae 32 MiB.",

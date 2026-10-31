@@ -186,7 +186,11 @@
 				if (!resume.paused) void video.play().catch((e: unknown) => { if (!abort.signal.aborted) error = t('watch.player.cantResume', { reason: errorText(e) }); });
 			}
 		})
-			.catch((e: unknown) => { if (!abort.signal.aborted) error = t('watch.player.cantPlayAudio', { reason: errorText(e) }); });
+			.catch((e: unknown) => {
+				// selected-media's UnsupportedVideo: the video is what can't play, not the audio.
+				const what = e instanceof Error && e.name === 'UnsupportedVideo' ? 'watch.fail.openVideo' : 'watch.player.cantPlayAudio';
+				if (!abort.signal.aborted) error = t(what, { reason: errorText(e) });
+			});
 		return () => {
 			resumeAudio = { source, time: video.currentTime, paused: video.paused };
 			abort.abort(); dispose?.();

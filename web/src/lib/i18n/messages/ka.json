@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "ვიდეოს გამოსადეგი საკვანძო კადრი არ აქვს.",
 	"watch.error.keyframesFar": "ვიდეოს საკვანძო კადრები ერთმანეთისგან ზედმეტად შორსაა არჩეული აუდიოს შეზღუდული დაკვრისთვის.",
 	"watch.error.unsupportedCodecs": "არჩეული აუდიოს დაკვრა ვერ უჭერს მხარს {video}-ს {audio}-სთან ერთად არხების განლაგების შეცვლის გარეშე.",
-	"watch.error.unknownCodecName": "უცნობი ვიდეო",
+	"watch.error.unsupportedVideo": "ამ ბრაუზერს არ შეუძლია {video} ფორმატის ვიდეოს დაკვრა.",
 	"watch.error.unknownAudioName": "უცნობი აუდიო",
 	"watch.error.segmentRejected": "ბრაუზერმა არჩეული მედიის სეგმენტი უარყო.",
 	"watch.error.segmentTooBig": "არჩეული მედიის სეგმენტი აჭარბებს დაკვრის 32 MiB-იან ლიმიტს.",

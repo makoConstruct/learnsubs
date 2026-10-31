@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "De video heeft geen bruikbaar keyframe.",
 	"watch.error.keyframesFar": "De keyframes van de video liggen te ver uit elkaar voor begrensd afspelen met de geselecteerde audio.",
 	"watch.error.unsupportedCodecs": "Afspelen met de geselecteerde audio ondersteunt {video} met {audio} niet zonder de kanaalindeling te wijzigen.",
-	"watch.error.unknownCodecName": "onbekende video",
+	"watch.error.unsupportedVideo": "Deze browser kan video in het formaat {video} niet afspelen.",
 	"watch.error.unknownAudioName": "onbekende audio",
 	"watch.error.segmentRejected": "De browser heeft het geselecteerde mediasegment geweigerd.",
 	"watch.error.segmentTooBig": "Geselecteerd mediasegment overschrijdt de afspeellimiet van 32 MiB.",

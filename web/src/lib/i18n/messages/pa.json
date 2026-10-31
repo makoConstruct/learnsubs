@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "ਵੀਡੀਓ ਵਿੱਚ ਕੋਈ ਵਰਤੋਂ ਯੋਗ ਕੀ-ਫ੍ਰੇਮ ਨਹੀਂ ਹੈ।",
 	"watch.error.keyframesFar": "ਚੁਣੇ ਆਡੀਓ ਦੇ ਸੀਮਤ ਪਲੇਬੈਕ ਲਈ ਵੀਡੀਓ ਕੀ-ਫ੍ਰੇਮ ਇੱਕ-ਦੂਜੇ ਤੋਂ ਬਹੁਤ ਦੂਰ ਹਨ।",
 	"watch.error.unsupportedCodecs": "ਚੁਣਿਆ ਆਡੀਓ ਪਲੇਬੈਕ ਚੈਨਲ ਲੇਆਉਟ ਬਦਲੇ ਬਿਨਾਂ {audio} ਨਾਲ {video} ਦਾ ਸਮਰਥਨ ਨਹੀਂ ਕਰਦਾ।",
-	"watch.error.unknownCodecName": "ਅਣਜਾਣ ਵੀਡੀਓ",
+	"watch.error.unsupportedVideo": "ਇਹ ਬ੍ਰਾਊਜ਼ਰ {video} ਵੀਡੀਓ ਨਹੀਂ ਚਲਾ ਸਕਦਾ।",
 	"watch.error.unknownAudioName": "ਅਣਜਾਣ ਆਡੀਓ",
 	"watch.error.segmentRejected": "ਬ੍ਰਾਊਜ਼ਰ ਨੇ ਚੁਣੇ ਮੀਡੀਆ ਸੈਗਮੈਂਟ ਨੂੰ ਰੱਦ ਕਰ ਦਿੱਤਾ।",
 	"watch.error.segmentTooBig": "ਚੁਣਿਆ ਮੀਡੀਆ ਸੈਗਮੈਂਟ 32 MiB ਪਲੇਬੈਕ ਸੀਮਾ ਤੋਂ ਵੱਡਾ ਹੈ।",

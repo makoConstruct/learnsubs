@@ -757,7 +757,7 @@
 	"watch.error.noKeyframe": "Videol pole kasutatavat võtmekaadrit.",
 	"watch.error.keyframesFar": "Video võtmekaadrid on üksteisest liiga kaugel, et valitud heliga piiratud esitus oleks võimalik.",
 	"watch.error.unsupportedCodecs": "Valitud heli esitamine ei toeta {video} koos {audio} ilma kanalite paigutust muutmata.",
-	"watch.error.unknownCodecName": "tundmatu video",
+	"watch.error.unsupportedVideo": "See brauser ei saa esitada {video}-vormingus videot.",
 	"watch.error.unknownAudioName": "tundmatu heli",
 	"watch.error.segmentRejected": "Brauser lükkas valitud meedia segmendi tagasi.",
 	"watch.error.segmentTooBig": "Valitud meedia segment ületab 32 MiB esituspiirangu.",
