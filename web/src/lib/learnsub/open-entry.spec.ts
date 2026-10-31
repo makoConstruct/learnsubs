@@ -1,67 +1,121 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getFunctionName } from 'convex/server';
 import type { ConvexClient } from 'convex/browser';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { fileKey } from '../fingerprint';
 import { wrapKey } from '../media/key-envelope';
-import { loadLearnsub } from '../sealed';
+import { seal } from '../sealed';
 import { t } from '../i18n/index.svelte';
-import { loadWithText, openEntry } from './open-entry';
-import type { Timings } from './versions';
+import { splitTimings } from './layers';
+import { openEntry, openLayers } from './open-entry';
+import type { Timings, Translation } from './versions';
 
-vi.mock('../sealed', () => ({ loadLearnsub: vi.fn() }));
-const load = vi.mocked(loadLearnsub);
-const loaded = { version: 3, lang: 'ja', audioTrack: 0, subtitleOffsetSeconds: 0,
-	source: { cues: [], texts: ['こんにちは'] }, translations: [{ cues: [], texts: ['Hello'] }, { cues: [], texts: ['Bonjour'] }] } as unknown as Timings;
-beforeEach(() => { load.mockReset(); load.mockResolvedValue(loaded); });
+const translation = (kind: Translation['kind'], language: string, text: string): Translation => ({ kind, language, provenance: kind === 'gloss' ? 'generated' : 'provided',
+	cues: [[0, 1000, 'c1']], texts: [text], units: [{ start: 0, end: 1, src: [[0, [0, 5], 0.1, 0.9]], tr: [[0, [0, text.length]]], influence: [[1]], read: [['こ', 'ko']] }] });
+const timings: Timings = { format: 'learnsub-timings', version: 3, lang: 'ja', source: { cues: [[0, 1000, 'c0']], texts: ['こんにちは'] },
+	translations: [translation('subtitles', 'en', 'Hello'), translation('gloss', 'fr', 'Bonjour')] };
+const { source, translations: [english, french] } = splitTimings(timings);
 
-const id = 'entry1' as Id<'entries'>;
-const entry = (sealed: boolean) => ({ _id: id, sealed, generated: ['en' as const], audioTrack: 0 });
+const id = 'entry1' as Id<'entries'>, sourceId = 'source1' as Id<'sources'>;
+const entry = { _id: id, audioTrack: 1 };
+const file = new File([new Uint8Array(4096).fill(7)], 'film.mkv'), fp = 'fp1-abc';
+const urls = { source: 'https://l/source', translations: ['https://l/en', 'https://l/fr'] };
+const row = { _id: sourceId, kind: 'transcript', createdAt: 1, cues: 1, words: 1, translations: [] };
 type Access = { wrappedKey?: string; audioTrack: number; subtitleOffsetSeconds: number; status: 'exact' | 'compatible' } | null;
-// Answers by function name; timingsUrl by version.
-const fake = (access: Access, urls: Record<number, string | null>) => ({
-	query: vi.fn(async (ref: never, args: { version?: number }) => {
+
+/** Answers by function name. */
+const fake = (o: { access?: Access; rows?: object[]; urls?: object | null } = {}) => ({
+	query: vi.fn(async (ref: never, _: unknown) => {
 		const name = getFunctionName(ref);
-		if (name === 'compatibility:fileAccess') return access;
-		if (name === 'entries:timingsUrl') return urls[args.version!] ?? null;
+		if (name === 'compatibility:fileAccess') return o.access ?? { audioTrack: 2, subtitleOffsetSeconds: 1.5, status: 'exact' };
+		if (name === 'entries:layers') return { sources: o.rows ?? [row] };
+		if (name === 'entries:layerUrls') return o.urls === undefined ? urls : o.urls;
 		throw new Error(`unexpected query ${name}`);
 	})
-}) as unknown as ConvexClient;
+}) as unknown as ConvexClient & { query: ReturnType<typeof vi.fn> };
+
+let objects: Record<string, Blob>, key: string;
+/** Seals the layers as the signed URLs serve them. */
+const store = async (with_: string, layers: Record<string, unknown> = {}) => {
+	const all = { 'https://l/source': source, 'https://l/en': english, 'https://l/fr': french, ...layers };
+	objects = Object.fromEntries(await Promise.all(Object.entries(all).map(async ([url, o]) => [url, await seal(o, with_)] as const)));
+};
+beforeEach(async () => {
+	key = await fileKey(file);
+	await store(key);
+	vi.stubGlobal('fetch', vi.fn(async (url: string) => objects[url] ? new Response(objects[url]) : new Response('', { status: 404 })));
+});
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('openEntry', () => {
-	it('opens an unsealed entry without a key', async () => {
-		const opened = await openEntry(fake(null, { 3: 'https://t/3' }), entry(false), null, null);
-		expect(opened).toEqual({ timings: { ...loaded, subtitleOffsetSeconds: 0 }, matchedAudioTrack: undefined, fileMatch: null, key: null });
-		expect(load).toHaveBeenCalledWith('https://t/3', null, { generated: ['en'], audioTrack: 0 });
+	it('assembles a source and its two translations, with the file\'s track and offset', async () => {
+		const opened = await openEntry(fake(), entry, file, fp);
+		expect(opened).toEqual({ timings: { ...timings, audioTrack: 2, subtitleOffsetSeconds: 1.5 }, matchedAudioTrack: 2, fileMatch: 'exact', key, sourceId });
+	});
+	it("has the entry's audio track when the file record has none, and no file match with no record", async () => {
+		const client = fake();
+		client.query.mockImplementationOnce(async () => null); // fileAccess is asked first
+		const opened = await openEntry(client, entry, file, fp);
+		expect(opened).toMatchObject({ timings: { audioTrack: 1, subtitleOffsetSeconds: 0 }, matchedAudioTrack: undefined, fileMatch: null });
+	});
+	it('takes each translation from inside its object, not from its place in the list', async () => {
+		// Published between the two queries: `layers` lists en and fr, the URLs have de first.
+		const german = splitTimings({ ...timings, translations: [translation('gloss', 'de', 'Hallo')] }).translations[0];
+		await store(key, { 'https://l/de': german });
+		const rows = [{ ...row, translations: [{ _id: 't1', kind: 'subtitles', language: 'en', cues: 1, createdAt: 1 }, { _id: 't2', kind: 'gloss', language: 'fr', cues: 1, createdAt: 1 }] }];
+		const { timings: opened } = await openEntry(fake({ rows, urls: { source: urls.source, translations: ['https://l/de', ...urls.translations] } }), entry, file, fp);
+		expect(opened.translations.map((x) => [x.kind, x.language, x.texts![0]])).toEqual([['gloss', 'de', 'Hallo'], ['subtitles', 'en', 'Hello'], ['gloss', 'fr', 'Bonjour']]);
 	});
 	it("unwraps a compatible copy's key", async () => {
-		const file = new File([new Uint8Array(4096).fill(7)], 'film.mkv'), fp = 'fp1-abc';
 		const original = 'ab'.repeat(32);
-		const wrappedKey = await wrapKey(original, await fileKey(file), `file:${id}:${fp}`);
-		const client = fake({ wrappedKey, audioTrack: 2, subtitleOffsetSeconds: 1.5, status: 'compatible' }, { 3: 'https://t/3' });
-		const opened = await openEntry(client, entry(true), file, fp);
+		await store(original);
+		const wrappedKey = await wrapKey(original, key, `file:${id}:${fp}`);
+		const opened = await openEntry(fake({ access: { wrappedKey, audioTrack: 2, subtitleOffsetSeconds: 1.5, status: 'compatible' } }), entry, file, fp);
 		expect(opened.key).toBe(original);
 		expect(opened.matchedAudioTrack).toBe(2);
 		expect(opened.timings).toMatchObject({ audioTrack: 2, subtitleOffsetSeconds: 1.5 });
 		expect(opened.fileMatch).toBe('compatible');
-		expect(load).toHaveBeenCalledWith('https://t/3', original, { generated: ['en'], audioTrack: 0 });
 	});
-	it('falls back to version 1 timings', async () => {
-		await openEntry(fake(null, { 3: null, 1: 'https://t/1' }), entry(false), null, null);
-		expect(load).toHaveBeenCalledWith('https://t/1', null, { generated: ['en'], audioTrack: 0 });
+	it('takes the first source, or the one asked for', async () => {
+		const other = 'source2' as Id<'sources'>, rows = [row, { ...row, _id: other }];
+		const first = fake({ rows });
+		expect((await openEntry(first, entry, file, fp)).sourceId).toBe(sourceId);
+		expect(first.query.mock.calls.find(([ref]) => getFunctionName(ref as never) === 'entries:layerUrls')![1]).toEqual({ sourceId });
+		const chosen = fake({ rows });
+		expect((await openEntry(chosen, entry, file, fp, other)).sourceId).toBe(other);
+		expect(chosen.query.mock.calls.find(([ref]) => getFunctionName(ref as never) === 'entries:layerUrls')![1]).toEqual({ sourceId: other });
 	});
-	it('throws with no timings', async () => {
-		await expect(openEntry(fake(null, {}), entry(false), null, null)).rejects.toThrow(t('watch.error.noTimings'));
-		expect(load).not.toHaveBeenCalled();
+	it('is not available with no source, no URLs, or an object that cannot be fetched', async () => {
+		const none = t('watch.error.noTimings');
+		await expect(openEntry(fake({ rows: [] }), entry, file, fp)).rejects.toThrow(none);
+		await expect(openEntry(fake({ urls: null }), entry, file, fp)).rejects.toThrow(none);
+		await expect(openEntry(fake({ urls: { ...urls, translations: ['https://l/gone'] } }), entry, file, fp)).rejects.toThrow(none);
+		vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network'); }));
+		await expect(openEntry(fake(), entry, file, fp)).rejects.toThrow(none);
+	});
+	it('says the film is another copy when the key opens no layer, or not all of them', async () => {
+		const another = 'it was made from another copy of this film';
+		await store('cd'.repeat(32));
+		await expect(openEntry(fake(), entry, file, fp)).rejects.toThrow(another);
+		await store(key);
+		objects['https://l/fr'] = await seal(french, 'cd'.repeat(32));
+		await expect(openEntry(fake(), entry, file, fp)).rejects.toThrow(another);
 	});
 	it.each([
-		['the source has none', { source: { cues: [] } }],
-		['a translation has none', { translations: [loaded.translations[0], { cues: [] }] }],
-		['a cue of the source has none', { source: { cues: [], texts: ['こんにちは', null] } }],
-		['a cue of a translation has none', { translations: [loaded.translations[0], { cues: [], texts: [null] }] }]
-	])('is not available when %s', async (_, missing) => {
-		load.mockResolvedValue({ ...loaded, ...missing } as unknown as Timings);
-		await expect(openEntry(fake(null, { 3: 'https://t/3' }), entry(false), null, null)).rejects.toThrow(t('watch.error.noTimings'));
-		await expect(loadWithText('https://t/3', null)).rejects.toThrow(t('watch.error.noTimings'));
+		['the source has none', { 'https://l/source': { ...source, texts: undefined } }],
+		['a translation has none', { 'https://l/fr': { ...french, texts: undefined } }],
+		['a cue of the source has none', { 'https://l/source': { ...source, texts: [null] } }],
+		['a cue of a translation has none', { 'https://l/fr': { ...french, texts: [null] } }]
+	])('is not available when %s', async (_, layers) => {
+		await store(key, layers);
+		await expect(openEntry(fake(), entry, file, fp)).rejects.toThrow(t('watch.error.noTimings'));
+	});
+});
+
+describe('openLayers', () => {
+	it('opens with a key this browser already has, and no file', async () => {
+		const client = fake();
+		expect(await openLayers(client, entry, key)).toEqual({ timings: { ...timings, audioTrack: 1 }, sourceId });
+		expect(client.query.mock.calls.map(([ref]) => getFunctionName(ref as never))).toEqual(['entries:layers', 'entries:layerUrls']);
 	});
 });

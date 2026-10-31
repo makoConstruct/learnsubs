@@ -353,6 +353,19 @@ describe('the fit', () => {
 		expect(page.rows[0]).toMatchObject({ jobId: bare, costs: {} });
 		expect(page.rows[0].srcCues).toBeUndefined();
 	});
+	it('calibrationRows reads the counts from the job\'s source row, not another job\'s', async () => {
+		const t = convexTest(schema, modules);
+		const { own, other } = await t.run(async (ctx) => {
+			const entryId = await ctx.db.insert('entries', { no: 1, title: 'E', lang: 'ja', edition: 'e', minutes: 10, srcCues: 1, enCues: 1, words: 2, units: 1, timingsKey: 'k' });
+			const job = (fp: string) => ctx.db.insert('jobs', { fp, size: 1, fileName: 'f.mkv', lang: 'ja', title: 'F', minutes: 10, status: 'done', stages: [], inputs: [], entryId });
+			const own = await job('own'), other = await job('other');
+			await ctx.db.insert('sources', { entryId, kind: 'transcript', object: 'o', engine: {}, anchorOffsetSeconds: 0, cues: 70, words: 700, jobId: own });
+			return { own, other };
+		});
+		const { rows } = await t.query(internal.economy.calibrationRows, {});
+		expect(rows.find((r) => r.jobId === own)).toMatchObject({ srcCues: 70, words: 700 });
+		expect(rows.find((r) => r.jobId === other)).toMatchObject({ srcCues: 1, words: 2 });
+	});
 	it('calibrationRows uses a job\'s own costs instead of its spend rows', async () => {
 		const t = convexTest(schema, modules);
 		const id = await t.run(async (ctx) => {

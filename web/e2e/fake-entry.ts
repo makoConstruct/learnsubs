@@ -1,15 +1,20 @@
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileKey } from '../src/lib/fingerprint';
+import { splitTimings } from '../src/lib/learnsub/layers';
+import { upgradeTimings } from '../src/lib/learnsub/versions';
 import { seal } from '../src/lib/sealed';
 
-/** Makes /watch?entry=1 on the server under test an archive entry holding `timings`, really sealed with `film`'s key.
- * Only the entry's three queries are faked, in the page's Convex client; the rest of the app talks to the backend. */
+/** Makes /watch?entry=1 on the server under test an archive entry holding `timings`, split into layers and really sealed
+ * with `film`'s key. Only the entry's queries are faked, in the page's Convex client; the rest of the app talks to the backend. */
 export async function fakeEntry(page: Page, film: string, timings: unknown, entry: { lang?: string; audioTrack?: number } = {}) {
-	const sealed = await seal(timings, await fileKey(new Blob([readFileSync(film)])));
-	const body = Buffer.from(await sealed.arrayBuffer());
-	await page.route('**/fake-entry-timings', (r) => r.fulfill({ contentType: 'application/octet-stream', body }));
-	const fake = JSON.stringify({ _id: 'entry-1', no: 1, title: 'Fixture', sealed: true, ...entry });
+	const key = await fileKey(new Blob([readFileSync(film)]));
+	const { source, translations, audioTrack } = splitTimings(upgradeTimings(timings));
+	const urls = { source: '/fake-entry-layer/0', translations: translations.map((_, i) => `/fake-entry-layer/${i + 1}`) };
+	const bodies = await Promise.all([source, ...translations].map(async (layer) => Buffer.from(await (await seal(layer, key)).arrayBuffer())));
+	await page.route('**/fake-entry-layer/*', (r) => r.fulfill({ contentType: 'application/octet-stream', body: bodies[Number(r.request().url().split('/').at(-1))] }));
+	const layers = JSON.stringify({ sources: [{ _id: 'source-1', kind: 'transcript', createdAt: 1, cues: source.cues.length, words: source.words.length, translations: [] }] });
+	const fake = JSON.stringify({ _id: 'entry-1', no: 1, title: 'Fixture', ...(audioTrack !== undefined && { audioTrack }), ...entry });
 	await page.route('**/node_modules/.vite/deps/convex-svelte.js*', async (route) => {
 		const response = await route.fetch();
 		await route.fulfill({ response, body: `${await response.text()}
@@ -25,7 +30,8 @@ export async function fakeEntry(page: Page, film: string, timings: unknown, entr
 	};
 	client.query = function (ref, args) {
 		if (named(ref) === 'compatibility:fileAccess') return Promise.resolve({ status: 'exact' });
-		if (named(ref) === 'entries:timingsUrl') return Promise.resolve('/fake-entry-timings');
+		if (named(ref) === 'entries:layers') return Promise.resolve(${layers});
+		if (named(ref) === 'entries:layerUrls') return Promise.resolve(${JSON.stringify(urls)});
 		return query.call(this, ref, args);
 	};
 }` });

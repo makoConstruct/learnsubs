@@ -33,7 +33,7 @@ addEventListener('popstate',sync); export async function goto(href){history.push
 	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 const fixtures=${JSON.stringify(fixtures)};
 export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(reference),a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a});
- if(a==='skip')return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,srcCues:1,enCues:1,words:1}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
+ if(a==='skip')return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,srcCues:1,enCues:1,words:1}; if(name==='entries:layers')return {sources:window.entryLayers??[{_id:'s1',kind:'transcript',createdAt:1,cues:1200,words:7000,translations:[{_id:'t1',kind:'gloss',language:'en',cues:900,createdAt:1},{_id:'t2',kind:'subtitles',language:'fr',cues:800,createdAt:1}]}]}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
  if(name==='library:browse')return a.q==='gap'?{items:[],nextCursor:'film-1'}:a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
  if(name==='library:work')return fixtures.works[a.id]??null;
  if(a==='skip')return undefined;
@@ -210,6 +210,22 @@ test('admin can explicitly use a provider alias as a romanized title', async ({ 
  await expect(page.getByText('Romanized title saved.', { exact: true })).toHaveAttribute('role', 'status');
  await expect.poll(identityReads).toBeGreaterThan(before);
  expect(adminCalls.find(c => c.fn === 'library.setRomanization')?.args).toEqual({ entryId: 'entry-admin', language: 'ja', title: '千と千尋の神隠し', alias: { language: 'en', text: 'Sen to Chihiro no Kamikakushi' } });
+});
+
+test('an entry page counts from its first source, and shows what it can with no layers', async ({ page }) => {
+ await page.goto(`${base}entry/99`);
+ await expect(page.locator('.facts')).toContainText('1,200 spoken · 900 English gloss · 800 French');
+ await expect(page.locator('.facts')).toContainText('7,000');
+ await expect(page.locator('.facts')).toContainText('Transcript');
+ await page.addInitScript(() => { (window as any).entryLayers = [{ _id: 's1', kind: 'subtitles', createdAt: 1, cues: 5, words: 6, translations: [] }]; });
+ await page.reload();
+ await expect(page.locator('.facts')).toContainText('5 spoken');
+ await expect(page.locator('.facts')).not.toContainText('5 spoken ·');
+ await expect(page.locator('.facts')).not.toContainText('Transcript');
+ await page.addInitScript(() => { (window as any).entryLayers = []; });
+ await page.reload();
+ await expect(page.getByRole('heading', { name: '千と千尋の神隠し', exact: true })).toBeVisible();
+ await expect(page.locator('.facts')).not.toContainText('spoken');
 });
 
 test('entry links show the current romanized and translated titles', async ({ page }) => {

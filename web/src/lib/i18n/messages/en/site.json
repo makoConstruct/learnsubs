@@ -147,7 +147,6 @@
 	"site.entry.cues": "Subtitle cues",
 	"site.entry.cuesSpoken": "{n} spoken",
 	"site.entry.cuesTranslation": "{n} {label}",
-	"site.entry.cuesEnglish": "{n} English",
 	"site.entry.words": "Words timed",
 	"site.entry.transcript": "Transcript",
 	"site.entry.recognition": "Speech recognition (the film had no {language} subtitles)",

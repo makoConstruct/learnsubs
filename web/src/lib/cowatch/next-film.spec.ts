@@ -2,9 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getFunctionName } from 'convex/server';
 import type { ConvexClient } from 'convex/browser';
 import type { Id } from '../../../convex/_generated/dataModel';
+import { fileKey } from '../fingerprint';
 import { t } from '../i18n/index.svelte';
+import { splitTimings } from '../learnsub/layers';
 import { openEntry } from '../learnsub/open-entry';
 import type { Timings } from '../learnsub/versions';
+import { seal } from '../sealed';
 import { videoDuration } from '../media/probe';
 import { embeddedAudio, type AudioChoice } from '../render/embedded-audio';
 import { embeddedSubtitles, type EmbeddedSubtitle } from '../subs/embedded';
@@ -14,7 +17,7 @@ import { isVideoFile, learnsubFilm, plainFilm, sameFilm } from './next-film';
 vi.mock('../media/probe', () => ({ videoDuration: vi.fn() }));
 vi.mock('../render/embedded-audio', () => ({ embeddedAudio: vi.fn() }));
 vi.mock('../subs/embedded', () => ({ embeddedSubtitles: vi.fn() }));
-vi.mock('../learnsub/open-entry', () => ({ openEntry: vi.fn() }));
+vi.mock('../learnsub/open-entry', async (original) => ({ ...await original<typeof import('../learnsub/open-entry')>(), openEntry: vi.fn() }));
 
 const audio = (number: number, supported: boolean): AudioChoice =>
 	({ number, language: 'jpn', name: '', isDefault: number === 1, supported, codec: 'aac', channels: 2 });
@@ -77,7 +80,7 @@ describe('the next film', () => {
 		expect(getFunctionName(ref)).toBe('entries:byNo');
 		return args.no === 7 ? entry : null;
 	}) } as unknown as ConvexClient;
-	const opens = (opened: Timings) => vi.mocked(openEntry).mockResolvedValue({ timings: opened, matchedAudioTrack: 2, fileMatch: 'compatible', key: 'k' });
+	const opens = (opened: Timings) => vi.mocked(openEntry).mockResolvedValue({ timings: opened, matchedAudioTrack: 2, fileMatch: 'compatible', key: 'k', sourceId: 's1' as Id<'sources'> });
 
 	it("learnsubFilm picks the viewer's translation", async () => {
 		opens(timings);
@@ -91,6 +94,29 @@ describe('the next film', () => {
 		expect(parseMeta(JSON.parse(JSON.stringify(meta)))).toEqual({ ...meta, learnsub: { ...meta.learnsub, units: meta.learnsub.translations[0].units } });
 
 		await expect(learnsubFilm(client, file, 'fp1', { ...match, no: 8 }, 'fr')).rejects.toThrow(t('watch.error.noTimings'));
+	});
+
+	it('learnsubFilm opens a family with layers, and gives its units', async () => {
+		const { openEntry: real } = await vi.importActual<typeof import('../learnsub/open-entry')>('../learnsub/open-entry');
+		vi.mocked(openEntry).mockImplementation(real);
+		const key = await fileKey(file), layers = splitTimings(timings);
+		const objects: Record<string, Blob> = { '/source': await seal(layers.source, key), '/en': await seal(layers.translations[0], key), '/fr': await seal(layers.translations[1], key) };
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(objects[url])));
+		const family = { query: vi.fn(async (ref: never) => {
+			const name = getFunctionName(ref);
+			if (name === 'entries:byNo') return entry;
+			if (name === 'compatibility:fileAccess') return { audioTrack: 2, subtitleOffsetSeconds: 1.5, status: 'exact' };
+			if (name === 'entries:layers') return { sources: [{ _id: 's1', kind: 'transcript', createdAt: 1, cues: 1, words: 1, translations: [] }] };
+			if (name === 'entries:layerUrls') return { source: '/source', translations: ['/en', '/fr'] };
+			throw new Error(`unexpected query ${name}`);
+		}) } as unknown as ConvexClient;
+		try {
+			const { meta } = await learnsubFilm(family, file, 'fp1', match, 'fr');
+			if ('kind' in meta && meta.kind === 'plain') throw new Error('not a learnsub');
+			expect(meta).toMatchObject({ title: 'Film', lang: 'ja', learnsub: { audioTrack: 2, subtitleOffsetSeconds: 1.5 } });
+			expect(meta.learnsub.units.map((u) => u.tr_words.map((w) => w.surface))).toEqual([['Bonjour']]);
+			expect(meta.learnsub.translations.map((x) => x.language)).toEqual(['en', 'fr']);
+		} finally { vi.unstubAllGlobals(); }
 	});
 
 	it('learnsubFilm rejects a file with no decodable audio', async () => {

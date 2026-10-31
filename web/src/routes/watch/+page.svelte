@@ -9,7 +9,7 @@
 	import { picked } from '#lib/picked.svelte.ts';
 	import { openVideo, recallVideo, rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
-	import { CURRENT_VERSION, defaultTranslation } from '#lib/learnsub/versions.ts';
+	import { defaultTranslation } from '#lib/learnsub/versions.ts';
 	import { languageName } from '#lib/languages.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
@@ -46,7 +46,7 @@
 	// Whether the entry already has its reference (one made with it, or registered from here): a second registration
 	// would be ignored (compatibility.storeEntry), so the offer to register is only for entries without one.
 	const entryReference = useQuery(api.compatibility.candidates, () =>
-		entry.data?.sealed && fileMatch === 'exact' && compatibility.data?.retention ? { entryId: entry.data._id } : 'skip');
+		entry.data && fileMatch === 'exact' && compatibility.data?.retention ? { entryId: entry.data._id } : 'skip');
 	const registered = $derived(entryReference.data?.[0]?.registered ?? true);
 	let accessRevision = $state(0);
 	let registering = $state(false), registrationProgress = $state(0), registrationMessage = $state('');
@@ -102,7 +102,7 @@
 	// them, which unmounts the Player.
 	const timingsSource = $derived.by(() => {
 		const e = entry.data;
-		return e ? JSON.stringify([e._id, e.sealed, e.timingsKey, e.formatVersion, e.generated, e.audioTrack]) : null;
+		return e ? JSON.stringify([e._id, e.audioTrack]) : null;
 	});
 	function closeEntry() {
 		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null;
@@ -116,7 +116,7 @@
 		if (!timingsSource || guest) return;
 		const e = untrack(() => entry.data)!;
 		closeEntry();
-		if (e.sealed && (!f || !fp)) return;
+		if (!f || !fp) return;
 		error = '';
 		let cancelled = false;
 		(async () => {
@@ -131,7 +131,7 @@
 	});
 
 	// An archive entry with no translation in the viewer's language can have a gloss in it added.
-	const missingLanguage = $derived(entry.data?.sealed && entry.data.formatVersion === CURRENT_VERSION && entryKey && timings
+	const missingLanguage = $derived(entryKey && timings
 		&& !timings.translations.some((tr) => tr.language === nativeLanguage.code) ? nativeLanguage.code : null);
 	const offer = useQuery(api.economy.offer, () => (missingLanguage && entry.data
 		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true } : 'skip'));
@@ -220,7 +220,7 @@
 		data: {
 			mode: plain ? 'plain' : 'entry', file: picked.file, fp: picked.fp, probing,
 			audio: audio.map(({ number, codec, channels, supported, language }) => ({ number, codec, channels, supported, language })),
-			selectedAudio, matchedAudioTrack, fileMatch, sealed: entry.data?.sealed,
+			selectedAudio, matchedAudioTrack, fileMatch,
 			timings: timings && { version: timings.version, lang: timings.lang, audioTrack: timings.audioTrack, subtitleOffsetSeconds: timings.subtitleOffsetSeconds,
 				translations: timings.translations.map((x) => ({ language: x.language, kind: x.kind })) },
 			embedded: embedded.map(({ cues, ...track }) => ({ ...track, cues: cues.length })), embeddedReading,
@@ -314,7 +314,7 @@
 			<p>{t('watch.videoLabel')} <span class="mono small">{picked.file.name}</span> · <button class="linkbtn" onclick={changeVideo}>{t('watch.change')}</button></p>
 		{/if}
 
-		{#if !plain && !timings && !error && (picked.file || !entry.data?.sealed)}
+		{#if !plain && !timings && !error && picked.file}
 			<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('watch.loadingTimings')}</p>
 		{/if}
 
@@ -339,7 +339,7 @@
 		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}
 	</section>
 {/if}
-{#if ready && entry.data?.sealed && fileMatch === 'exact' && compatibility.data?.retention && (!registered || registering || registrationMessage)}
+{#if ready && entry.data && fileMatch === 'exact' && compatibility.data?.retention && (!registered || registering || registrationMessage)}
 	<details class="measure" style="margin-top:24px">
 		<summary>{t('watch.register.summary')}</summary>
 		<p class="small dim">{t('watch.register.explain')}</p>

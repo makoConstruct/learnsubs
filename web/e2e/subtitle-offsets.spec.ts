@@ -6,6 +6,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { fileKey } from '../src/lib/fingerprint';
+import { splitTimings } from '../src/lib/learnsub/layers';
+import { upgradeTimings } from '../src/lib/learnsub/versions';
+import { seal } from '../src/lib/sealed';
 
 const timings = {
 	format: 'learnsub-timings', version: 1, lang: 'fr', audioTrack: 1,
@@ -32,16 +36,18 @@ test.beforeAll(async () => {
 	const env = fixture('env.js', `export const PUBLIC_CONVEX_URL='https://fixture.convex.cloud';`);
 	const client = fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
-if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',sealed:true,audioTrack:1,...(window.currentEntry?{formatVersion:3}:{})};
-if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',sealed:!!window.sealedJob,audioTrack:1};
+if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',audioTrack:1};
+if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',audioTrack:1};
 if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.removedEntry?{}:{entryId:'entry-1'}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
 if(name==='economy:offer'){window.offerAsked=a;return window.glossOffer===undefined?{kind:'anon',left:3}:window.glossOffer;}
+if(name==='compatibility:candidates')return window.matchCandidates??null;
 if(name==='compatibility:status')return {retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
 if(name==='compatibility:fileAccess')return {status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
 if(name==='jobs:isFile'){await window.fileCheck;return true;}
-if(name==='entries:timingsUrl'){(window.urlVersions??=[]).push(args.version);return window.legacyRevision&&args.version===3?null:'/offset-timings';}throw new Error('Unexpected query '+name);},
+if(name==='entries:layers')return (await fetch('/offset-layers')).json();
+if(name==='entries:layerUrls'){window.layersOpened=true;return (await fetch('/offset-layer-urls')).json();}throw new Error('Unexpected query '+name);},
 mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:addTranslation'){if(window.addRefused)throw {data:{code:window.addRefused}};return 'job-9';}throw new Error('Unexpected mutation '+name);},
 action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});throw new Error('Unexpected action '+name);}});`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';import Job from '/src/routes/job/[id]/+page.svelte';
@@ -49,6 +55,7 @@ import {rememberKey} from '/src/lib/saveas.ts';
 import Player from '/src/lib/render/Player.svelte';import {picked} from '/src/lib/picked.svelte.ts';import {Session,identity} from '/src/lib/cowatch/session.svelte.ts';
 identity.chosen=true;Session.start=async()=>({token:'test',url:'https://fixture.invalid',leave:async()=>{},putOn:async(file,fp,meta)=>{window.shared=JSON.parse(JSON.stringify(meta));}});
 Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}});
+if(window.jobKey)await rememberKey('job:job-1',window.jobKey);
 let app=mount(location.pathname.includes('job-result')?Job:Watch,{target:document.querySelector('#app')});
 window.openGuest=async(key)=>{const file=picked.file;await unmount(app);app=mount(Player,{target:document.querySelector('#app'),props:{file,learnsub:window.shared.learnsub,lang:window.shared.lang,...(key&&{subtitleKey:key,sync:{bind:()=>()=>{},canControl:true}})}});};`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: config, cacheDir: join(directory, 'vite'),
@@ -60,10 +67,26 @@ window.openGuest=async(key)=>{const file=picked.file;await unmount(app);app=moun
 });
 test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive: true, force: true }); });
 
-async function open(page: Page, source: object = timings, video: string | { name: string; mimeType: string; buffer: Buffer } = videoPath) {
+const keyOf = (video: string | { buffer: Buffer }) => fileKey(new Blob([typeof video === 'string' ? readFileSync(video) : video.buffer]));
+/** Serves `source` as an entry's layers, sealed with `key`. */
+async function serveLayers(page: Page, source: object, key: string) {
+	const { source: spoken, translations } = splitTimings(upgradeTimings(source));
+	const bodies = await Promise.all([spoken, ...translations].map(async (layer) => Buffer.from(await (await seal(layer, key)).arrayBuffer())));
+	await page.route('**/offset-layers', r => r.fulfill({ json: { sources: [{ _id: 'source-1', kind: 'transcript', createdAt: 1, cues: spoken.cues.length, words: spoken.words.length, translations: [] }] } }));
+	await page.route('**/offset-layer-urls', r => r.fulfill({ json: { source: '/offset-layer/0', translations: translations.map((_, i) => `/offset-layer/${i + 1}`) } }));
+	await page.route('**/offset-layer/*', r => r.fulfill({ contentType: 'application/octet-stream', body: bodies[Number(r.request().url().split('/').at(-1))] }));
+}
+/** A key this browser kept when the job started. */
+const JOB_KEY = 'ab'.repeat(32);
+async function serveJob(page: Page, source: object = timings) {
+	await page.addInitScript((key) => { (window as any).jobKey = key; }, JOB_KEY);
+	await serveLayers(page, source, JOB_KEY);
+}
+
+async function open(page: Page, source: object = timings, video: string | { name: string; mimeType: string; buffer: Buffer } = videoPath, sealedWith?: string) {
 	page.on('pageerror', error => { throw error; });
 	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
-	await page.route('**/offset-timings', r => r.fulfill({ json: source }));
+	await serveLayers(page, source, sealedWith ?? await keyOf(video));
 	await page.goto(`${base}offset-test?entry=42`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(video);
 	await expect(page.getByLabel('File sync')).toBeVisible();
@@ -146,6 +169,7 @@ test('a negative manual offset moves rendering and navigation, and stays with it
 	await page.keyboard.press('ArrowRight');
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
 	await page.getByRole('button', { name: 'Change video', exact: true }).click();
+	await serveLayers(page, timings, await keyOf(anotherFile()));
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(anotherFile());
 	await expect(page.getByLabel('File sync')).toHaveValue('1');
 	await expect(page.getByText(/Applied automatically/)).toBeVisible();
@@ -204,7 +228,7 @@ test('completed jobs offer watch first and export readings only through the down
 	await page.addInitScript(() => localStorage.setItem('learning-language', 'ja'));
 	const source = { ...timings, lang: 'ja', units: timings.units.map(u => ({ ...u, read: [['かな', 'kana']] })) };
 	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<main><div id="app"></div></main><script type="module" src="/@fs${directory}/mount.js"></script>` }));
-	await page.route('**/offset-timings', r => r.fulfill({ json: source }));
+	await serveJob(page, source);
 	await page.goto(`${base}job-result`);
 	await expect(page.getByRole('link', { name: 'Watch it' })).toHaveAttribute('href', '/watch?entry=42');
 	await expect(page.getByLabel('Furigana')).toBeHidden();
@@ -227,7 +251,7 @@ test('completed jobs offer watch first and export readings only through the down
 test('reading aids are offered only to viewers learning the spoken language', async ({ page }) => {
 	const source = { ...timings, lang: 'ja', units: timings.units.map(u => ({ ...u, read: [['かな', 'kana']] })) };
 	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<main><div id="app"></div></main><script type="module" src="/@fs${directory}/mount.js"></script>` }));
-	await page.route('**/offset-timings', r => r.fulfill({ json: source }));
+	await serveJob(page, source);
 	await page.goto(`${base}job-result`);
 	await expect(page.getByRole('link', { name: 'Watch it' })).toBeVisible();
 	await page.locator('.downloads > summary').click();
@@ -299,18 +323,17 @@ test('a finished job whose entry was removed says there is no such job, and asks
  page.on('pageerror', error=>{throw error;});
  await page.addInitScript(()=>{(window as any).removedEntry=true;});
  await page.route('**/job-result', r=>r.fulfill({contentType:'text/html',body:`<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>`}));
- await page.route('**/offset-timings',r=>r.fulfill({json:timings}));
  await page.goto(`${base}job-result`);
  await expect(page.getByRole('heading',{name:'No such job'})).toBeVisible();
  await expect(page.getByText('Choose the video',{exact:true})).toHaveCount(0);
 });
 
 
-test('a finished sealed job with no key here asks for the video, and takes the key from it', async ({page})=>{
+test('a finished job with no key here asks for the video, and takes the key from it', async ({page})=>{
  page.on('pageerror', error=>{throw error;});
- await page.addInitScript(()=>{const w=window as any;w.sealedJob=true;w.fileCheck=new Promise(resolve=>{w.passFileCheck=resolve;});});
+ await page.addInitScript(()=>{const w=window as any;w.fileCheck=new Promise(resolve=>{w.passFileCheck=resolve;});});
  await page.route('**/job-result', r=>r.fulfill({contentType:'text/html',body:`<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>`}));
- await page.route('**/offset-timings',r=>r.fulfill({json:timings}));
+ await serveLayers(page,timings,await keyOf(videoPath));
  await page.goto(`${base}job-result`);
  await expect(page.getByText('Choose the video',{exact:true})).toBeVisible();
  await page.locator('input[type=file]').setInputFiles(videoPath);
@@ -319,23 +342,27 @@ test('a finished sealed job with no key here asks for the video, and takes the k
  await page.evaluate(()=>(window as any).passFileCheck());
  await expect(page.getByRole('status',{name:'Loading…'})).toHaveCount(0);
  await expect(page.getByText('Choose the video',{exact:true})).toHaveCount(0);
- await expect.poll(()=>page.evaluate(()=>(window as any).urlVersions?.length)).toBeGreaterThan(0);
+ await expect.poll(()=>page.evaluate(()=>(window as any).layersOpened)).toBe(true);
+ await page.locator('.downloads > summary').click();
+ await expect(page.getByRole('button',{name:'Subtitles for VLC/mpv (.ass)'})).toBeVisible();
  expect(await page.evaluate(async()=>(await import(/* @vite-ignore */ '/src/lib/saveas.ts')).recallKey('job:job-1'))).toMatch(/^[0-9a-f]{64}$/);
 });
 
 
-test('opens and upgrades an archive entry with only a legacy revision', async ({page})=>{
- await page.addInitScript(()=>{(window as any).legacyRevision=true;});
- await open(page);
- expect(await page.evaluate(()=>(window as any).urlVersions)).toEqual([3,1]);
- await seek(page,2);
- await expect(page.locator('.subs-layer')).toContainText('Hello');
- await page.getByRole('button',{name:'Watch together',exact:true}).click();
- await expect.poll(()=>page.evaluate(()=>(window as any).shared?.learnsub?.version)).toBe(3);
+test('a file whose key opens no layer is told so, and can look for a match', async ({page})=>{
+ page.on('pageerror', error=>{throw error;});
+ await page.addInitScript(()=>{(window as any).matchCandidates=[{entryId:'entry-2',no:43,title:'Another copy',edition:'Blu-ray',registered:true}];});
+ await page.route('**/offset-test*', r=>r.fulfill({contentType:'text/html',body:`<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>`}));
+ await serveLayers(page,timings,'cd'.repeat(32));
+ await page.goto(`${base}offset-test?entry=42`);
+ await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+ await expect(page.getByText(/it was made from another copy of this film/)).toBeVisible();
+ await expect(page.getByLabel('File sync')).toHaveCount(0);
+ await expect(page.getByRole('link',{name:'Another copy · Blu-ray'})).toBeVisible();
 });
 
 test('offers a viewer whose language the entry lacks a gloss in it, and starts the job with the video\'s key', async ({ page }) => {
-	await page.addInitScript(() => { localStorage.setItem('native-language', 'de'); (window as unknown as { currentEntry: boolean }).currentEntry = true; });
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'de'); });
 	await open(page);
 	const add = page.getByRole('button', { name: 'Add a German gloss' });
 	await expect(add).toBeVisible();
@@ -348,13 +375,13 @@ test('offers a viewer whose language the entry lacks a gloss in it, and starts t
 });
 
 test('offers no gloss when the entry has the viewer\'s language', async ({ page }) => {
-	await page.addInitScript(() => { localStorage.setItem('native-language', 'en'); (window as unknown as { currentEntry: boolean }).currentEntry = true; });
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'en'); });
 	await open(page);
 	await expect(page.getByRole('button', { name: /Add a .* gloss/ })).toHaveCount(0);
 });
 
 test('asks before adding a gloss in the film\'s own language', async ({ page }) => {
-	await page.addInitScript(() => { localStorage.setItem('native-language', 'fr'); (window as unknown as { currentEntry: boolean }).currentEntry = true; });
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'fr'); });
 	await open(page);
 	await page.getByRole('button', { name: 'Add a French gloss' }).click();
 	await expect(page.getByRole('heading', { name: 'A French gloss of French?' })).toBeVisible();
@@ -365,7 +392,7 @@ test('asks before adding a gloss in the film\'s own language', async ({ page }) 
 
 /** Opens the fixture for a German-speaking viewer, whom the entry lacks a gloss for, with this offer. */
 async function openGloss(page: Page, offer: unknown, refused?: string) {
-	await page.addInitScript(([o, r]) => { localStorage.setItem('native-language', 'de'); Object.assign(window, { currentEntry: true, glossOffer: o, addRefused: r }); }, [offer, refused] as const);
+	await page.addInitScript(([o, r]) => { localStorage.setItem('native-language', 'de'); Object.assign(window, { glossOffer: o, addRefused: r }); }, [offer, refused] as const);
 	await open(page);
 	return page.getByRole('button', { name: 'Add a German gloss' });
 }

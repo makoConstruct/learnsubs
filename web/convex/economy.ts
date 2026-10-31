@@ -209,7 +209,7 @@ export const consoleEconomy = internalQuery({
 });
 
 /** Done jobs for `npm run admin:calibrate`, newest first, 50 a page: what each cost by spend kind (µUSD; the job's own `costs` when it
- * has them, else summed from its spend rows), with the counts from its entry that the estimator is fitted on.
+ * has them, else summed from its spend rows), with the counts from the source it made that the estimator is fitted on (a job with no source row: from its entry).
  * hasTrSubs is best effort: `inputs` is cleared when a job ends, so it is whether a translation language was recorded. */
 export const calibrationRows = internalQuery({
 	args: { cursor: v.optional(v.string()) },
@@ -223,8 +223,9 @@ export const calibrationRows = internalQuery({
 				for (const r of await ctx.db.query('spend').withIndex('by_job', (q) => q.eq('jobId', j._id)).collect()) dollars[r.kind] = (dollars[r.kind] ?? 0) + r.usd;
 				costs = Object.fromEntries(Object.entries(dollars).map(([k, d]) => [k, Math.round(d * 1e6)]));
 			}
+			const source = j.entryId ? (await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', j.entryId!)).collect()).find((s) => s.jobId === j._id) : undefined;
 			return { jobId: j._id, minutes: j.minutes, lang: j.lang, generated: j.generated, trLanguage: j.trLanguage, generateGloss: j.generateGloss,
-				baseEntry: j.baseEntry, formatVersion: j.formatVersion, hasTrSubs: j.trLanguage !== undefined, createdAt: j._creationTime, startedAt: j.startedAt, q: j.q, srcCues: entry?.srcCues, words: entry?.words, costs };
+				baseEntry: j.baseEntry, formatVersion: j.formatVersion, hasTrSubs: j.trLanguage !== undefined, createdAt: j._creationTime, startedAt: j.startedAt, q: j.q, srcCues: source?.cues ?? entry?.srcCues, words: source?.words ?? entry?.words, costs };
 		}));
 		return { rows, nextCursor: page.isDone ? null : page.continueCursor };
 	}

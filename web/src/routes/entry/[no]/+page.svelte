@@ -16,6 +16,8 @@
 	let no = $derived(Number(page.params.no));
 	const entry = useQuery(api.entries.byNo, () => ({ no }));
 	let e = $derived(entry.data);
+	const layers = useQuery(api.entries.layers, () => (entry.data ? { entryId: entry.data._id } : 'skip'));
+	let source = $derived(layers.data?.sources[0]);
 
 	let error = $state('');
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
@@ -61,9 +63,11 @@
 		<dt>{t('site.work.colEdition')}</dt><dd>{e.edition}</dd>
 		<dt>{t('site.entry.running')}</dt><dd>{t('site.entry.minutes', { n: e.minutes })}</dd>
 		<dt>{t('site.entry.spoken')}</dt><dd>{languageName(e.lang)}</dd>
-		<dt>{t('site.entry.cues')}</dt><dd>{t('site.entry.cuesSpoken', { n: fmtN(e.srcCues) })} · {#if e.translations}{e.translations.map(x => t('site.entry.cuesTranslation', { n: fmtN(x.cues), label: t('translation.label', { language: languageName(x.language), kind: x.kind }) })).join(' · ')}{:else}{t('site.entry.cuesEnglish', { n: fmtN(e.enCues) })}{/if}</dd>
-		<dt>{t('site.entry.words')}</dt><dd>{fmtN(e.words)}</dd>
-		{#if e.generated?.includes('src')}<dt>{t('site.entry.transcript')}</dt><dd>{t('site.entry.recognition', { language: languageName(e.lang) })}</dd>{/if}
+		{#if source}
+			<dt>{t('site.entry.cues')}</dt><dd>{[t('site.entry.cuesSpoken', { n: fmtN(source.cues) }), ...source.translations.map(x => t('site.entry.cuesTranslation', { n: fmtN(x.cues), label: t('translation.label', { language: languageName(x.language), kind: x.kind }) }))].join(' · ')}</dd>
+			<dt>{t('site.entry.words')}</dt><dd>{fmtN(source.words)}</dd>
+			{#if source.kind === 'transcript'}<dt>{t('site.entry.transcript')}</dt><dd>{t('site.entry.recognition', { language: languageName(e.lang) })}</dd>{/if}
+		{/if}
 		<dt>{t('site.entry.added')}</dt><dd>{new Date(e._creationTime).toISOString().slice(0, 10)}</dd>
 	</dl>
 

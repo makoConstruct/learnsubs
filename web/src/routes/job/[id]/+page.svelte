@@ -11,10 +11,10 @@
 	import { DEFAULT_THEME } from '#lib/render/learnsub.ts';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
 	import type { Timings } from '#lib/render/timings.ts';
-	import { CURRENT_VERSION, defaultTranslation } from '#lib/learnsub/versions.ts';
+	import { defaultTranslation } from '#lib/learnsub/versions.ts';
 	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
-	import { loadWithText } from '#lib/learnsub/open-entry.ts';
+	import { openLayers } from '#lib/learnsub/open-entry.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { entryNo } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
@@ -73,21 +73,16 @@
 	$effect(() => {
 		if (!key) recallKey(`job:${jobId}`).then((k) => k && !key && (key = k));
 	});
-	let sealed = $derived(!!entry.data?.sealed);
-	let needKey = $derived(sealed && !key);
+	let needKey = $derived(!!entry.data && !key);
 	$effect(() => {
-		const entryId = j?.entryId;
-		if (j?.status !== 'done' || !entryId || !entry.data || needKey) return;
+		const entryId = j?.entryId, e = entry.data, k = key;
+		if (j?.status !== 'done' || !entryId || !e || !k) return;
 		const want = `${jobId}:${entryId}`;
 		if (loadedFor === want) return;
 		loadedFor = want;
 		(async () => {
 			try {
-				// Asked for once, not subscribed to: signed URLs change on every query run.
-				const url = await client.query(api.entries.timingsUrl, { id: entryId, version: CURRENT_VERSION })
-					?? await client.query(api.entries.timingsUrl, { id: entryId, version: 1 });
-				if (!url) throw new Error(t('make.job.noEntryTimings'));
-				timings = await loadWithText(url, key, { generated: entry.data?.generated, audioTrack: j?.audioTrack });
+				({ timings } = await openLayers(client, e, k));
 			} catch (err) {
 				loadError = t('make.job.loadError', { reason: errorText(err) });
 			}
@@ -144,7 +139,7 @@
 		jobId,
 		entryNo: entry.data?.no,
 		data: { status: j.status, error: j.error, stages: j.stages.map(({ id, state, done, total }) => ({ id, state, done, total })),
-			fileName: j.fileName, lang: j.lang, target: j.target, audioTrack: j.audioTrack, hasKey: !!key, fileShown: !!fp, sealed,
+			fileName: j.fileName, lang: j.lang, target: j.target, audioTrack: j.audioTrack, hasKey: !!key, fileShown: !!fp,
 			timings: timings ? { version: timings.version, translations: timings.translations.length } : null, ready: !!built, loadError, saveError }
 	} : undefined);
 	const stamp = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
