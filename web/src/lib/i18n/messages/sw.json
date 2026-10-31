@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Toa uteuzi mmoja wa utambulisho.",
 	"error.make.chooseExisting": "Chagua filamu au kipindi kilichopo.",
 	"error.make.gone": "Learnsub hii haipo tena.",
-	"error.make.needsUpgrade": "Learnsub hii inahitaji kuboreshwa kabla ya tafsiri kuongezwa.",
 	"error.make.glossLanguage": "Gloss haiwezi kuandikwa kwa lugha hiyo.",
 	"error.make.alreadyHasGloss": "Learnsub hii tayari ina gloss katika lugha hiyo.",
 	"error.make.glossInProgress": "Gloss tayari inaongezwa kwenye learnsub hii. Jaribu tena ikishakamilika.",

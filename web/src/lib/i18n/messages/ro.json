@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Furnizează o singură selecție de identitate.",
 	"error.make.chooseExisting": "Alege un film sau un episod existent.",
 	"error.make.gone": "Acest learnsub nu mai există.",
-	"error.make.needsUpgrade": "Acest learnsub trebuie actualizat înainte de a i se adăuga o traducere.",
 	"error.make.glossLanguage": "Nu se pot scrie glose în această limbă.",
 	"error.make.alreadyHasGloss": "Acest learnsub are deja o glosă în această limbă.",
 	"error.make.glossInProgress": "Se adaugă deja o glosă la acest learnsub. Încearcă din nou după ce se termină.",

@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "အမှတ်အသား ရွေးချယ်မှု တစ်ခုတည်းကို ပေးပါ။",
 	"error.make.chooseExisting": "ရှိပြီးသား ရုပ်ရှင် သို့မဟုတ် အပိုင်းကို ရွေးပါ။",
 	"error.make.gone": "ဤ learnsub မရှိတော့ပါ။",
-	"error.make.needsUpgrade": "ဤ learnsub တွင် ဘာသာပြန်ချက် မထည့်မီ ၎င်းကို အဆင့်မြှင့်ရန် လိုအပ်သည်။",
 	"error.make.glossLanguage": "ထိုဘာသာစကားဖြင့် စကားလုံးအလိုက်ဘာသာပြန် မရေးနိုင်ပါ။",
 	"error.make.alreadyHasGloss": "ဤ learnsub တွင် ထိုဘာသာစကားဖြင့် စကားလုံးအလိုက်ဘာသာပြန် ရှိပြီးသား ဖြစ်သည်။",
 	"error.make.glossInProgress": "ဤ learnsub တွင် စကားလုံးအလိုက်ဘာသာပြန် တစ်ခု ထည့်နေဆဲ ဖြစ်သည်။ ပြီးမှ ထပ်ကြိုးစားပါ။",

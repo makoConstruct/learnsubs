@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Anna yksi identiteettivalinta.",
 	"error.make.chooseExisting": "Valitse olemassa oleva elokuva tai jakso.",
 	"error.make.gone": "Tätä learnsubia ei enää ole.",
-	"error.make.needsUpgrade": "Tämä learnsub on päivitettävä ennen kuin siihen voidaan lisätä käännös.",
 	"error.make.glossLanguage": "Glosseja ei voida kirjoittaa tällä kielellä.",
 	"error.make.alreadyHasGloss": "Tällä learnsubilla on jo glossi tällä kielellä.",
 	"error.make.glossInProgress": "Tähän learnsubiin lisätään jo glossia. Yritä uudelleen, kun se on valmis.",

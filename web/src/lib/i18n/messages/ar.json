@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "حدّد هوية واحدة فقط.",
 	"error.make.chooseExisting": "اختر فيلمًا أو حلقة موجودة.",
 	"error.make.gone": "لم يعد هذا الـ learnsub موجودًا.",
-	"error.make.needsUpgrade": "يجب ترقية هذا الـ learnsub قبل إضافة ترجمة إليه.",
 	"error.make.glossLanguage": "لا يمكن كتابة الترجمات الحرفية بهذه اللغة.",
 	"error.make.alreadyHasGloss": "يحتوي هذا الـ learnsub بالفعل على ترجمة حرفية بتلك اللغة.",
 	"error.make.glossInProgress": "تجري حاليًا إضافة ترجمة حرفية إلى هذا الـ learnsub. حاول مرة أخرى عند انتهائها.",

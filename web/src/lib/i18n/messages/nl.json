@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Geef precies één identiteit op.",
 	"error.make.chooseExisting": "Kies een bestaande film of aflevering.",
 	"error.make.gone": "Deze learnsub bestaat niet meer.",
-	"error.make.needsUpgrade": "Deze learnsub moet worden geüpgraded voordat er een vertaling aan kan worden toegevoegd.",
 	"error.make.glossLanguage": "In die taal kunnen geen glossen worden geschreven.",
 	"error.make.alreadyHasGloss": "Deze learnsub heeft al een glosse in die taal.",
 	"error.make.glossInProgress": "Er wordt al een glosse aan deze learnsub toegevoegd. Probeer het opnieuw als dat klaar is.",

@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Տրամադրեք մեկ ինքնության ընտրություն։",
 	"error.make.chooseExisting": "Ընտրեք գոյություն ունեցող ֆիլմ կամ դրվագ։",
 	"error.make.gone": "Այս learnsub-ն այլևս գոյություն չունի։",
-	"error.make.needsUpgrade": "Այս learnsub-ը պետք է թարմացվի՝ նախքան դրան թարգմանություն ավելացնելը։",
 	"error.make.glossLanguage": "Այդ լեզվով բառացի թարգմանություններ գրել հնարավոր չէ։",
 	"error.make.alreadyHasGloss": "Այս learnsub-ն արդեն ունի բառացի թարգմանություն այդ լեզվով։",
 	"error.make.glossInProgress": "Այս learnsub-ին արդեն ավելացվում է բառացի թարգմանություն։ Փորձեք կրկին, երբ այն պատրաստ լինի։",

@@ -4,7 +4,7 @@ import { internal } from './_generated/api';
 import { v } from 'convex/values';
 import { r2 } from './r2';
 import { identitySnapshot } from './identity';
-import { groupKey, syncGroup } from './library';
+import { firstSource, groupKey, syncGroup } from './library';
 
 // The archive totals, kept in two `counters` rows by entryAdded and backfill.
 const counter = (db: DatabaseReader, name: 'entries' | 'entry_words') => db.query('counters').withIndex('by_name', (q) => q.eq('name', name)).unique();
@@ -22,14 +22,16 @@ export const totals = query({
 	}
 });
 
-/** Counts a just-inserted entry into the totals and lists it in the library. Every insert into `entries` calls it. */
+/** Counts a just-inserted entry into the totals and lists it in the library. Every insert into `entries` calls it, once
+ * its source is in. */
 export async function entryAdded(db: DatabaseWriter, entryId: Id<'entries'>) {
 	const entry = await db.get(entryId);
 	if (!entry) return;
 	// Before backfill has run, only the archive's very first entry may start the totals; backfill counts the rest.
 	if (await counter(db, 'entries') || (await db.query('entries').take(2)).length === 1) {
 		await setCounter(db, 'entries', (n) => n + 1);
-		await setCounter(db, 'entry_words', (n) => n + entry.words);
+		const words = (await firstSource(db, entryId))?.words ?? 0;
+		await setCounter(db, 'entry_words', (n) => n + words);
 	}
 	await syncGroup(db, await groupKey(db, entry));
 }
@@ -43,7 +45,8 @@ export const backfill = internalMutation({
 		const keys = new Set<string>();
 		for (const entry of page.page) keys.add(await groupKey(ctx.db, entry));
 		for (const key of keys) await syncGroup(ctx.db, key);
-		const count = (a.count ?? 0) + page.page.length, words = (a.words ?? 0) + page.page.reduce((n, e) => n + e.words, 0);
+		const sources = await Promise.all(page.page.map((e) => firstSource(ctx.db, e._id)));
+		const count = (a.count ?? 0) + page.page.length, words = (a.words ?? 0) + sources.reduce((n, s) => n + (s?.words ?? 0), 0);
 		if (!page.isDone) await ctx.scheduler.runAfter(0, internal.entries.backfill, { cursor: page.continueCursor, count, words });
 		else {
 			// Entries added meanwhile come after the cursor, so this last page has counted them too.
@@ -78,7 +81,7 @@ async function takeOut(db: DatabaseWriter, no: number) {
 	await db.delete(id);
 	if (await counter(db, 'entries')) {
 		await setCounter(db, 'entries', (n) => n - 1);
-		await setCounter(db, 'entry_words', (n) => n - entry.words);
+		await setCounter(db, 'entry_words', (n) => n - (sources[0]?.words ?? 0));
 	}
 	await syncGroup(db, key);
 	return [...new Set([...(entry.timingsKey ? [entry.timingsKey] : []), ...revisions.map((r) => r.timingsKey), ...attempts.flatMap((a) => a.objects ?? [a.outputKey]),
@@ -102,7 +105,7 @@ export const retire = internalMutation({
 export const byNo = query({
 	args: { no: v.number() },
 	handler: async (ctx, { no }) =>
-		withAudioTrack(ctx.db, await ctx.db
+		shown(ctx.db, await ctx.db
 			.query('entries')
 			.withIndex('by_no', (q) => q.eq('no', no))
 			.unique())
@@ -110,7 +113,7 @@ export const byNo = query({
 
 export const byId = query({
 	args: { id: v.id('entries') },
-	handler: async (ctx, { id }) => withAudioTrack(ctx.db, await ctx.db.get(id))
+	handler: async (ctx, { id }) => shown(ctx.db, await ctx.db.get(id))
 });
 
 /** Each entry a video file belongs to, if any copy with this fingerprint was seen before, newest first, with the audio
@@ -126,34 +129,23 @@ export const byFile = query({
 		const seen = files.filter((f) => mine(f) || (!f.wrappedKey && keyId === undefined));
 		const entryRow = (id: Id<'entries'>) => seen.find((f) => f.entryId === id && !f.wrappedKey) ?? seen.find((f) => f.entryId === id);
 		const rows = await Promise.all(seen.filter((f) => f === entryRow(f.entryId)).map(async (f) => {
-			const entry = await withAudioTrack(ctx.db, await ctx.db.get(f.entryId));
+			const entry = await shown(ctx.db, await ctx.db.get(f.entryId));
 			return entry && { entry, audioTrack: f.audioTrack ?? entry.audioTrack ?? null };
 		}));
 		return rows.filter((row) => row !== null);
 	}
 });
 
-// Entries made before audioTrack was stored can recover it from their original job.
-async function withAudioTrack(db: DatabaseReader, entry: Doc<'entries'> | null): Promise<Doc<'entries'> | null> {
-	if (entry?.workId) entry = { ...entry, media: await identitySnapshot(db, entry.workId) ?? entry.media };
-	if (!entry || entry.audioTrack !== undefined) return entry;
-	const job = await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', entry._id)).first();
-	return job?.audioTrack === undefined ? entry : { ...entry, audioTrack: job.audioTrack };
+/** An entry as viewers read it: its words counted from its source. Entries made before audioTrack was stored can recover
+ * it from their original job. */
+async function shown(db: DatabaseReader, entry: Doc<'entries'> | null) {
+	if (!entry) return null;
+	const words = (await firstSource(db, entry._id))?.words ?? 0;
+	if (entry.workId) entry = { ...entry, media: await identitySnapshot(db, entry.workId) ?? entry.media };
+	if (entry.audioTrack !== undefined) return { ...entry, words };
+	const job = await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', entry!._id)).first();
+	return { ...entry, words, ...(job?.audioTrack === undefined ? {} : { audioTrack: job.audioTrack }) };
 }
-
-/** A short-lived signed URL for the entry's learnsub JSON: the `version` file, or the newest older one, which the
- * client upgrades as it loads (versions.ts). */
-export const timingsUrl = query({
-	args: { id: v.id('entries'), version: v.optional(v.number()) },
-	handler: async (ctx, { id, version = 1 }) => {
-		const e = await ctx.db.get(id);
-		if (!e) return null;
-		const revision = await ctx.db.query('entryRevisions').withIndex('by_entry_version', q => q.eq('entryId', id).lte('version', version)).order('desc').first();
-		const own = e.formatVersion ?? 1;
-		const key = (own <= version && own >= (revision?.version ?? 0) ? e.timingsKey : revision?.timingsKey) ?? null;
-		return key ? r2.getUrl(key) : null;
-	}
-});
 
 export const currentTranslations = async (db: DatabaseReader, sourceId: Id<'sources'>) =>
 	(await db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect()).filter((x) => x.current);
@@ -171,7 +163,7 @@ export const layers = query({
 });
 
 /** Short-lived signed URLs for a source's object and its current translations', `translations` in the order `layers`
- * lists them. Ask once rather than subscribing, as for timingsUrl. */
+ * lists them. Ask once rather than subscribing: they expire. */
 export const layerUrls = query({
 	args: { sourceId: v.id('sources') },
 	handler: async (ctx, { sourceId }) => {

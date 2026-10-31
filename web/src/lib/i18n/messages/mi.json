@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Tukuna kia kotahi te kōwhiringa tuakiri.",
 	"error.make.chooseExisting": "Kōwhiria tētahi kiriata, wāhanga rānei kei reira kē.",
 	"error.make.gone": "Kua kore tēnei learnsub.",
-	"error.make.needsUpgrade": "Me whakahou tēnei learnsub i mua i te tāpiri whakawhitinga reo ki a ia.",
 	"error.make.glossLanguage": "Kāore e taea te tuhi whakawhitinga ā-kupu ki taua reo.",
 	"error.make.alreadyHasGloss": "Kua whai kē tēnei learnsub i tētahi whakawhitinga ā-kupu ki taua reo.",
 	"error.make.glossInProgress": "Kei te tāpiritia kētia he whakawhitinga ā-kupu ki tēnei learnsub. Ngana anō ina oti.",

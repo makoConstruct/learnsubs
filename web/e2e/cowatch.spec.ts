@@ -20,10 +20,10 @@ let vbr: string;
 const VBR_S = 3 * (JOIN_LEAD + JOIN_BUFFER), VBR_BUSY_S = JOIN_LEAD + JOIN_BUFFER + 10;
 const FILM_S = JOIN_LEAD + JOIN_BUFFER + 40, JOINED_MS = JOIN_LEAD * 1000 + 30_000, CUE = JOIN_LEAD + 2, SEEK = JOIN_LEAD + JOIN_BUFFER + 5;
 const timings = {
-	format: 'learnsub-timings', version: 1, lang: 'fr',
-	tracks: { src: { cues: [[CUE * 1000, (CUE + 3) * 1000, 'unused']] }, en: { cues: [[CUE * 1000, (CUE + 3) * 1000, 'unused']] } },
-	texts: { src: ['Bonjour'], en: ['Hello'] },
-	units: [{ start: CUE, end: CUE + 3, src: [[0, [0, 7], CUE + 1, CUE + 1.5]], en: [[0, [0, 5]]], influence: [[1]] }]
+	format: 'learnsub-timings', version: 3, lang: 'fr',
+	source: { cues: [[CUE * 1000, (CUE + 3) * 1000, 'unused']], texts: ['Bonjour'] },
+	translations: [{ kind: 'subtitles', language: 'en', provenance: 'unknown', cues: [[CUE * 1000, (CUE + 3) * 1000, 'unused']], texts: ['Hello'],
+		units: [{ start: CUE, end: CUE + 3, src: [[0, [0, 7], CUE + 1, CUE + 1.5]], tr: [[0, [0, 5]]], influence: [[1]] }] }]
 };
 
 test.beforeAll(() => {

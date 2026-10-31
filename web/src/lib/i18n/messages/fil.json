@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Magbigay ng isang pagpili ng pagkakakilanlan.",
 	"error.make.chooseExisting": "Pumili ng umiiral na pelikula o episode.",
 	"error.make.gone": "Wala na ang learnsub na ito.",
-	"error.make.needsUpgrade": "Kailangan munang i-upgrade ang learnsub na ito bago maidagdag ang pagsasalin dito.",
 	"error.make.glossLanguage": "Hindi maaaring isulat ang gloss sa wikang iyon.",
 	"error.make.alreadyHasGloss": "Ang learnsub na ito ay mayroon nang gloss sa wikang iyon.",
 	"error.make.glossInProgress": "May gloss na idinadagdag sa learnsub na ito. Subukan muli kapag tapos na ito.",

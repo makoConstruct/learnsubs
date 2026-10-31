@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Нэг танилтын сонголт өгнө үү.",
 	"error.make.chooseExisting": "Байгаа кино эсвэл анги сонгоно уу.",
 	"error.make.gone": "Энэ лернсаб байхгүй болсон.",
-	"error.make.needsUpgrade": "Орчуулга нэмэхээс өмнө энэ лернсабыг шинэчлэх шаардлагатай.",
 	"error.make.glossLanguage": "Тэр хэлээр глосс бичих боломжгүй.",
 	"error.make.alreadyHasGloss": "Энэ лернсабд тэр хэлний глосс аль хэдийн байна.",
 	"error.make.glossInProgress": "Энэ лернсабд аль хэдийн глосс нэмж байна. Дууссаны дараа дахин оролдоно уу.",

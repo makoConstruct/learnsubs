@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Sediakan satu pilihan identiti.",
 	"error.make.chooseExisting": "Pilih filem atau episod sedia ada.",
 	"error.make.gone": "Learnsub ini sudah tiada lagi.",
-	"error.make.needsUpgrade": "Learnsub ini perlu dinaik taraf sebelum terjemahan boleh ditambah.",
 	"error.make.glossLanguage": "Glos tidak boleh ditulis dalam bahasa itu.",
 	"error.make.alreadyHasGloss": "Learnsub ini sudah mempunyai glos dalam bahasa itu.",
 	"error.make.glossInProgress": "Glos sedang ditambahkan pada learnsub ini. Cuba lagi selepas selesai.",

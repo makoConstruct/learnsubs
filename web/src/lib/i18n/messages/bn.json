@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "একটি পরিচয় নির্বাচন প্রদান করুন।",
 	"error.make.chooseExisting": "একটি বিদ্যমান ফিল্ম বা এপিসোড নির্বাচন করুন।",
 	"error.make.gone": "এই লার্নসাব আর বিদ্যমান নেই।",
-	"error.make.needsUpgrade": "এতে অনুবাদ যোগ করার আগে এই লার্নসাবটি আপগ্রেড করতে হবে।",
 	"error.make.glossLanguage": "সেই ভাষায় গ্লস লেখা যাবে না।",
 	"error.make.alreadyHasGloss": "এই লার্নসাবে ইতিমধ্যে সেই ভাষায় একটি গ্লস আছে।",
 	"error.make.glossInProgress": "এই লার্নসাবের জন্য ইতিমধ্যে একটি গ্লস যুক্ত হচ্ছে। এটি শেষ হলে আবার চেষ্টা করুন।",

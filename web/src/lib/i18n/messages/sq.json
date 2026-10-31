@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Jepni një zgjedhje identiteti.",
 	"error.make.chooseExisting": "Zgjidhni një film ose episod ekzistues.",
 	"error.make.gone": "Ky learnsub nuk ekziston më.",
-	"error.make.needsUpgrade": "Ky learnsub duhet përmirësuar para se t’i shtohet një përkthim.",
 	"error.make.glossLanguage": "Përkthimet fjalë për fjalë nuk mund të shkruhen në atë gjuhë.",
 	"error.make.alreadyHasGloss": "Ky learnsub ka tashmë një përkthim fjalë për fjalë në atë gjuhë.",
 	"error.make.glossInProgress": "Një përkthim fjalë për fjalë po i shtohet tashmë këtij learnsub-i. Provoni përsëri kur të përfundojë.",

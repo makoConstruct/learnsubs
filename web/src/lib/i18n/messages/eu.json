@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Eman identitate-hautaketa bat.",
 	"error.make.chooseExisting": "Aukeratu lehendik dagoen film edo atal bat.",
 	"error.make.gone": "Learnsub hau ez da existitzen jada.",
-	"error.make.needsUpgrade": "Learnsub hau berritu behar da itzulpen bat gehitu ahal izateko.",
 	"error.make.glossLanguage": "Ezin dira glosak idatzi hizkuntza horretan.",
 	"error.make.alreadyHasGloss": "Learnsub honek jada badu glosa bat hizkuntza horretan.",
 	"error.make.glossInProgress": "Glosa bat gehitzen ari zaio learnsub honi dagoeneko. Saiatu berriro amaitutakoan.",

@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Δώστε μία επιλογή ταυτότητας.",
 	"error.make.chooseExisting": "Επιλέξτε μια υπάρχουσα ταινία ή επεισόδιο.",
 	"error.make.gone": "Αυτό το learnsub δεν υπάρχει πλέον.",
-	"error.make.needsUpgrade": "Αυτό το learnsub πρέπει να αναβαθμιστεί πριν προστεθεί μετάφραση σε αυτό.",
 	"error.make.glossLanguage": "Δεν μπορούν να γραφτούν κατά λέξη μεταφράσεις σε αυτή τη γλώσσα.",
 	"error.make.alreadyHasGloss": "Αυτό το learnsub έχει ήδη κατά λέξη μετάφραση σε αυτή τη γλώσσα.",
 	"error.make.glossInProgress": "Προστίθεται ήδη μια κατά λέξη μετάφραση σε αυτό το learnsub. Δοκιμάστε ξανά όταν ολοκληρωθεί.",

@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Наведите један избор идентитета.",
 	"error.make.chooseExisting": "Изаберите постојећи филм или епизоду.",
 	"error.make.gone": "Овај лернсаб више не постоји.",
-	"error.make.needsUpgrade": "Овај лернсаб мора да се надогради пре него што му се дода превод.",
 	"error.make.glossLanguage": "Глосе не могу да се пишу на том језику.",
 	"error.make.alreadyHasGloss": "Овај лернсаб већ има глосу на том језику.",
 	"error.make.glossInProgress": "Овом лернсабу се већ додаје глоса. Покушајте поново кад се то заврши.",

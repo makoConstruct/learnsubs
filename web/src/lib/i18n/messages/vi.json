@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Hãy chỉ cung cấp một lựa chọn danh tính.",
 	"error.make.chooseExisting": "Chọn một bộ phim hoặc tập phim hiện có.",
 	"error.make.gone": "Learnsub này không còn tồn tại.",
-	"error.make.needsUpgrade": "Learnsub này cần được nâng cấp trước khi thêm bản dịch.",
 	"error.make.glossLanguage": "Không thể viết bản dịch sát nghĩa bằng ngôn ngữ đó.",
 	"error.make.alreadyHasGloss": "Learnsub này đã có bản dịch sát nghĩa bằng ngôn ngữ đó.",
 	"error.make.glossInProgress": "Một bản dịch sát nghĩa đang được thêm vào learnsub này. Hãy thử lại khi xong.",

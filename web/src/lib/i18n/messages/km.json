@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "សូមជ្រើសរើសអត្តសញ្ញាណតែមួយ។",
 	"error.make.chooseExisting": "ជ្រើសរើសភាពយន្ត ឬភាគដែលមានស្រាប់។",
 	"error.make.gone": "learnsub នេះលែងមានទៀតហើយ។",
-	"error.make.needsUpgrade": "learnsub នេះត្រូវតែធ្វើបច្ចុប្បន្នភាព មុននឹងអាចបន្ថែមការបកប្រែបាន។",
 	"error.make.glossLanguage": "មិនអាចសរសេរការបកប្រែត្រង់ជាភាសានោះបានទេ។",
 	"error.make.alreadyHasGloss": "learnsub នេះមានការបកប្រែត្រង់ជាភាសានោះរួចហើយ។",
 	"error.make.glossInProgress": "កំពុងបន្ថែមការបកប្រែត្រង់ទៅ learnsub នេះរួចហើយ។ សូមព្យាយាមម្តងទៀតនៅពេលវារួចរាល់។",

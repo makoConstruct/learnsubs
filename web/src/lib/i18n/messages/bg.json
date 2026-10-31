@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Изберете една идентификация.",
 	"error.make.chooseExisting": "Изберете съществуващ филм или епизод.",
 	"error.make.gone": "Този learnsub вече не съществува.",
-	"error.make.needsUpgrade": "Този learnsub трябва да бъде обновен, преди към него да може да се добави превод.",
 	"error.make.glossLanguage": "На този език не могат да се пишат глоси.",
 	"error.make.alreadyHasGloss": "Този learnsub вече има глоса на този език.",
 	"error.make.glossInProgress": "Към този learnsub вече се добавя глоса. Опитайте отново, когато това приключи.",

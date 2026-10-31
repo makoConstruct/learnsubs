@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "请只提供一个身份选择。",
 	"error.make.chooseExisting": "请选择现有的影片或单集。",
 	"error.make.gone": "此学习字幕已不存在。",
-	"error.make.needsUpgrade": "此学习字幕需要升级后才能添加翻译。",
 	"error.make.glossLanguage": "无法用该语言撰写直译。",
 	"error.make.alreadyHasGloss": "此学习字幕已有该语言的直译。",
 	"error.make.glossInProgress": "此学习字幕正在添加直译。请在完成后再试。",

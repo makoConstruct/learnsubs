@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "בחר זהות אחת בלבד.",
 	"error.make.chooseExisting": "בחר סרט או פרק קיים.",
 	"error.make.gone": "ה-learnsub הזה אינו קיים עוד.",
-	"error.make.needsUpgrade": "יש לשדרג את ה-learnsub הזה לפני שניתן להוסיף לו תרגום.",
 	"error.make.glossLanguage": "לא ניתן לכתוב תרגום מילולי בשפה זו.",
 	"error.make.alreadyHasGloss": "ל-learnsub זה כבר יש תרגום מילולי בשפה זו.",
 	"error.make.glossInProgress": "כבר מתווסף תרגום מילולי ל-learnsub הזה. נסה שוב כשזה יסתיים.",

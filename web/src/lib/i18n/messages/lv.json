@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Norādiet vienu identitātes izvēli.",
 	"error.make.chooseExisting": "Izvēlieties esošu filmu vai sēriju.",
 	"error.make.gone": "Šis learnsubs vairs nepastāv.",
-	"error.make.needsUpgrade": "Šis learnsubs ir jājaunina, pirms tam var pievienot tulkojumu.",
 	"error.make.glossLanguage": "Glosas nevar tikt rakstītas šajā valodā.",
 	"error.make.alreadyHasGloss": "Šim learnsubam jau ir glosa šajā valodā.",
 	"error.make.glossInProgress": "Šim learnsubam jau tiek pievienota glosa. Mēģiniet vēlreiz, kad tā būs gatava.",

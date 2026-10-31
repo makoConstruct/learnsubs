@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Выберыце адну картку.",
 	"error.make.chooseExisting": "Выберыце існуючы фільм або эпізод.",
 	"error.make.gone": "Гэтага лёрнсаба больш няма.",
-	"error.make.needsUpgrade": "Гэты лёрнсаб трэба абнавіць, перш чым дадаваць да яго пераклад.",
 	"error.make.glossLanguage": "На гэтай мове глосы пісаць нельга.",
 	"error.make.alreadyHasGloss": "У гэтага лёрнсаба ўжо ёсць глоса на гэтай мове.",
 	"error.make.glossInProgress": "Да гэтага лёрнсаба ўжо дадаецца глоса. Паспрабуйце зноў, калі гэта скончыцца.",

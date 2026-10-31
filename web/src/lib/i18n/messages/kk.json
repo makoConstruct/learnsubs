@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Бір сәйкестендіру таңдауын беріңіз.",
 	"error.make.chooseExisting": "Бар фильмді немесе эпизодты таңдаңыз.",
 	"error.make.gone": "Бұл лернсаб енді жоқ.",
-	"error.make.needsUpgrade": "Аударма қосу үшін бұл лернсабты жаңарту керек.",
 	"error.make.glossLanguage": "Глосстерді ол тілде жазу мүмкін емес.",
 	"error.make.alreadyHasGloss": "Бұл лернсабта ол тілде глосс бар.",
 	"error.make.glossInProgress": "Бұл лернсабқа глосс қосылып жатыр. Ол аяқталғанда қайталап көріңіз.",

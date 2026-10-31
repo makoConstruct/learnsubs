@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Adj meg egy identitásválasztást.",
 	"error.make.chooseExisting": "Válassz egy meglévő filmet vagy epizódot.",
 	"error.make.gone": "Ez a learnsub már nem létezik.",
-	"error.make.needsUpgrade": "Ezt a learnsubot frissíteni kell, mielőtt fordítást lehetne hozzáadni.",
 	"error.make.glossLanguage": "A glosszák nem írhatók ezen a nyelven.",
 	"error.make.alreadyHasGloss": "Ennek a learnsubnak már van glosszája ezen a nyelven.",
 	"error.make.glossInProgress": "Ehhez a learnsubhoz már készül egy glossza. Próbáld újra, ha elkészült.",

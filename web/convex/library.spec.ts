@@ -18,7 +18,8 @@ beforeEach(() => { vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 async function entry(t: TestConvex<typeof schema>, no: number, workId?: Id<'works'>, lang: 'ja' | 'fr' = 'ja') {
 	return t.run(async ctx => {
-		const id = await ctx.db.insert('entries', { no, title: `Legacy ${no}`, lang, edition: 'Blu-ray', minutes: 90, srcCues: 1, enCues: 1, words: 10, units: 1, timingsKey: 'fixture.lse', ...(workId ? { workId } : {}) });
+		const id = await ctx.db.insert('entries', { no, title: `Legacy ${no}`, lang, edition: 'Blu-ray', minutes: 90, ...(workId ? { workId } : {}) });
+		await ctx.db.insert('sources', { entryId: id, kind: 'transcript', object: `layers/${no}/source.lse`, engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 10 });
 		await entryAdded(ctx.db, id);
 		return id;
 	});
@@ -32,7 +33,7 @@ describe('removing an entry', () => {
 		const jobId = await t.run(async (ctx) => {
 			await ctx.db.insert('files', { fp: 'fp1-x', size: 1, entryId: id });
 			await ctx.db.insert('entryRevisions', { entryId: id, version: 1, timingsKey: 'old.lse', sealed: true });
-			const sourceId = await ctx.db.insert('sources', { entryId: id, kind: 'transcript', object: 'layers/source.lse', engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 1 });
+			const sourceId = (await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', id)).first())!._id;
 			await ctx.db.insert('translations', { sourceId, entryId: id, kind: 'gloss', language: 'fr', object: 'layers/fr.lse', engine: {}, cues: 1, units: 1, current: true });
 			return ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, fileName: 'f.mkv', lang: 'fr', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [], entryId: id });
 		});
@@ -41,7 +42,7 @@ describe('removing an entry', () => {
 		expect(await t.query(api.entries.byFile, { fp: 'fp1-x' })).toEqual([]);
 		expect(await t.run(async (ctx) => [(await ctx.db.query('entryRevisions').collect()).length, (await ctx.db.get(jobId))?.entryId ?? null]))
 			.toEqual([0, null]);
-		expect(await t.run(async (ctx) => [await ctx.db.query('sources').collect(), await ctx.db.query('translations').collect()])).toEqual([[], []]);
+		expect(await t.run(async (ctx) => [(await ctx.db.query('sources').collect()).map((s) => s.entryId).includes(id), await ctx.db.query('translations').collect()])).toEqual([false, []]);
 		expect((await t.query(api.library.browse, {})).items).toEqual([expect.objectContaining({ id: workId, entryCount: 1, languages: ['ja'] })]);
 		expect(await t.query(api.entries.totals, {})).toEqual({ count: 1, words: 10 });
 		await expect(t.mutation(internal.entries.remove, { no: 2 })).rejects.toThrow('No entry 2.');

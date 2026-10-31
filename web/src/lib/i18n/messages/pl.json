@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Podaj jeden wybór tożsamości.",
 	"error.make.chooseExisting": "Wybierz istniejący film lub odcinek.",
 	"error.make.gone": "Ten learnsub już nie istnieje.",
-	"error.make.needsUpgrade": "Ten learnsub wymaga aktualizacji, zanim będzie można dodać do niego tłumaczenie.",
 	"error.make.glossLanguage": "Nie można pisać glos w tym języku.",
 	"error.make.alreadyHasGloss": "Ten learnsub ma już glosę w tym języku.",
 	"error.make.glossInProgress": "Do tego learnsuba jest już dodawana glosa. Spróbuj ponownie, gdy będzie gotowa.",

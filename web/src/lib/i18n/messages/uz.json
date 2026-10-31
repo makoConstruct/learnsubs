@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Bitta identifikatsiya tanlovini taqdim eting.",
 	"error.make.chooseExisting": "Mavjud film yoki qismni tanlang.",
 	"error.make.gone": "Bu learnsub endi mavjud emas.",
-	"error.make.needsUpgrade": "Tarjima qoʻshishdan oldin bu learnsubni yangilash kerak.",
 	"error.make.glossLanguage": "Glosslarni bu tilda yozib boʻlmaydi.",
 	"error.make.alreadyHasGloss": "Bu learnsubda shu tildagi gloss allaqachon bor.",
 	"error.make.glossInProgress": "Bu learnsubga allaqachon gloss qoʻshilmoqda. U tugagach, qayta urinib koʻring.",

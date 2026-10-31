@@ -52,7 +52,7 @@ translations: sourceId, entryId, kind: 'gloss' | 'subtitles', language, object (
 ```
 
 `_creationTime` is the generation time shown to viewers. `jobId` is what ties a charge to a layer. `engine` is a small
-object of strings per stage (see Versioning). Migrated layers have `engine: { unknown: true }`.
+object of strings per stage (see Versioning). Migrated layers have `engine: { unknown: 'migrated' }`.
 
 ### Objects
 

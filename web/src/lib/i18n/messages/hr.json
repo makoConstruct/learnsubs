@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Navedite jedan odabir identiteta.",
 	"error.make.chooseExisting": "Odaberite postojeći film ili epizodu.",
 	"error.make.gone": "Ovaj learnsub više ne postoji.",
-	"error.make.needsUpgrade": "Ovaj learnsub treba nadograditi prije nego što mu se doda prijevod.",
 	"error.make.glossLanguage": "Glose se ne mogu pisati na tom jeziku.",
 	"error.make.alreadyHasGloss": "Ovaj learnsub već ima glosu na tom jeziku.",
 	"error.make.glossInProgress": "Ovom se learnsubu već dodaje glosa. Pokušajte ponovno kada to završi.",

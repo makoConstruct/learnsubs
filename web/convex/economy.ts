@@ -212,23 +212,23 @@ export const consoleEconomy = internalQuery({
 });
 
 /** Done jobs for `npm run admin:calibrate`, newest first, 50 a page: what each cost by spend kind (µUSD; the job's own `costs` when it
- * has them, else summed from its spend rows), with the counts from the source it made that the estimator is fitted on (a job with no source row: from its entry).
+ * has them, else summed from its spend rows), with the counts from the source it made that the estimator is fitted on (a job with no source row of its own: its entry's first source).
  * hasTrSubs is best effort: `inputs` is cleared when a job ends, so it is whether a translation language was recorded. */
 export const calibrationRows = internalQuery({
 	args: { cursor: v.optional(v.string()) },
 	handler: async (ctx, { cursor }) => {
 		const page = await ctx.db.query('jobs').withIndex('by_status', (q) => q.eq('status', 'done')).order('desc').paginate({ numItems: 50, cursor: cursor ?? null });
 		const rows = await Promise.all(page.page.map(async (j) => {
-			const entry = j.entryId ? await ctx.db.get(j.entryId) : null;
 			let costs: Record<string, number> | undefined = j.costs;
 			if (!costs) {
 				const dollars: Record<string, number> = {};
 				for (const r of await ctx.db.query('spend').withIndex('by_job', (q) => q.eq('jobId', j._id)).collect()) dollars[r.kind] = (dollars[r.kind] ?? 0) + r.usd;
 				costs = Object.fromEntries(Object.entries(dollars).map(([k, d]) => [k, Math.round(d * 1e6)]));
 			}
-			const source = j.entryId ? (await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', j.entryId!)).collect()).find((s) => s.jobId === j._id) : undefined;
+			const sources = j.entryId ? await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', j.entryId!)).collect() : [];
+			const source = sources.find((s) => s.jobId === j._id) ?? sources[0];
 			return { jobId: j._id, minutes: j.minutes, lang: j.lang, generated: j.generated, trLanguage: j.trLanguage, generateGloss: j.generateGloss,
-				addition: isAddition(j), formatVersion: j.formatVersion, hasTrSubs: j.trLanguage !== undefined, createdAt: j._creationTime, startedAt: j.startedAt, q: j.q, srcCues: source?.cues ?? entry?.srcCues, words: source?.words ?? entry?.words, costs };
+				addition: isAddition(j), formatVersion: j.formatVersion, hasTrSubs: j.trLanguage !== undefined, createdAt: j._creationTime, startedAt: j.startedAt, q: j.q, srcCues: source?.cues, words: source?.words, costs };
 		}));
 		return { rows, nextCursor: page.isDone ? null : page.continueCursor };
 	}

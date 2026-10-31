@@ -122,9 +122,10 @@ async function openLearnsub(page: Page, timings: object): Promise<void> {
 	await open(page, film, '/watch?entry=1');
 	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toHaveCount(0);
 }
-const japanese = { format: 'learnsub-timings', version: 1, lang: 'ja',
-	tracks: { src: { cues: [[2000, 5000, 'unused']] }, en: { cues: [[2000, 5000, 'unused']] } },
-	texts: { src: ['こんにちは'], en: ['Hello'] }, units: [{ start: 2, end: 5, src: [[0, [0, 5], 2, 5]], en: [[0, [0, 5]]], influence: [[1]] }] };
+const japanese = { format: 'learnsub-timings', version: 3, lang: 'ja',
+	source: { cues: [[2000, 5000, 'unused']], texts: ['こんにちは'] },
+	translations: [{ kind: 'subtitles', language: 'en', provenance: 'unknown', cues: [[2000, 5000, 'unused']], texts: ['Hello'],
+		units: [{ start: 2, end: 5, src: [[0, [0, 5], 2, 5]], tr: [[0, [0, 5]]], influence: [[1]] }] }] };
 
 test('normal learnsub playback honors the stored original audio-track number', async ({ page }) => {
 	await openLearnsub(page, { ...japanese, audioTrack: 2 });

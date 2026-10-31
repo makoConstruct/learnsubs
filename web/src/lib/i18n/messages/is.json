@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Veldu eitt auðkenni.",
 	"error.make.chooseExisting": "Veldu kvikmynd eða þátt sem er þegar til.",
 	"error.make.gone": "Þetta learnsub er ekki lengur til.",
-	"error.make.needsUpgrade": "Þetta learnsub þarf að uppfæra áður en hægt er að bæta þýðingu við það.",
 	"error.make.glossLanguage": "Ekki er hægt að skrifa glósur á því tungumáli.",
 	"error.make.alreadyHasGloss": "Þetta learnsub er þegar með glósur á því tungumáli.",
 	"error.make.glossInProgress": "Verið er að bæta glósum við þetta learnsub. Reyndu aftur þegar því er lokið.",

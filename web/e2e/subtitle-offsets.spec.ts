@@ -8,20 +8,19 @@ import { createServer, type ViteDevServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { fileKey } from '../src/lib/fingerprint';
 import { splitTimings } from '../src/lib/learnsub/layers';
-import { upgradeTimings } from '../src/lib/learnsub/versions';
+import type { Timings } from '../src/lib/learnsub/versions';
 import { seal } from '../src/lib/sealed';
 
-const timings = {
-	format: 'learnsub-timings', version: 1, lang: 'fr', audioTrack: 1,
-	tracks: { src: { cues: [[2000, 5000, 'unused'], [7000, 10000, 'unused']] }, en: { cues: [[2000, 5000, 'unused'], [7000, 10000, 'unused']] } },
-	texts: { src: ['Bonjour', 'Merci'], en: ['Hello', 'Thanks'] },
-	units: [
-		{ start: 2, end: 5, src: [[0, [0, 7], 3, 3.5]], en: [[0, [0, 5]]], influence: [[1]] },
-		{ start: 7, end: 10, src: [[1, [0, 5], 8, 8.5]], en: [[1, [0, 6]]], influence: [[1]] }
-	]
-};
-/** v1 units as v3 stores them: the translation side under `tr`. */
-const v3Units = (units: readonly { en: unknown }[]) => units.map(({ en, ...u }) => ({ ...u, tr: en }));
+const cues: Timings['source']['cues'] = [[2000, 5000, 'unused'], [7000, 10000, 'unused']];
+const units: Timings['translations'][number]['units'] = [
+	{ start: 2, end: 5, src: [[0, [0, 7], 3, 3.5]], tr: [[0, [0, 5]]], influence: [[1]] },
+	{ start: 7, end: 10, src: [[1, [0, 5], 8, 8.5]], tr: [[1, [0, 6]]], influence: [[1]] }
+];
+const source: Timings['source'] = { cues, texts: ['Bonjour', 'Merci'] };
+const subtitles: Timings['translations'][number] = { kind: 'subtitles', language: 'en', provenance: 'unknown', cues, texts: ['Hello', 'Thanks'], units };
+const timings: Timings = { format: 'learnsub-timings', version: 3, lang: 'fr', audioTrack: 1, source, translations: [subtitles] };
+/** The same in Japanese, with readings. */
+const japanese: Timings = { ...timings, lang: 'ja', translations: [{ ...subtitles, units: units.map(u => ({ ...u, read: [['かな', 'kana']] })) }] };
 let directory: string, base: string, videoPath: string, server: ViteDevServer;
 test.beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), 'learnsubs-offsets-'));
@@ -69,8 +68,8 @@ test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive
 
 const keyOf = (video: string | { buffer: Buffer }) => fileKey(new Blob([typeof video === 'string' ? readFileSync(video) : video.buffer]));
 /** Serves `source` as an entry's layers, sealed with `key`. */
-async function serveLayers(page: Page, source: object, key: string) {
-	const { source: spoken, translations } = splitTimings(upgradeTimings(source));
+async function serveLayers(page: Page, source: Timings, key: string) {
+	const { source: spoken, translations } = splitTimings(source);
 	const bodies = await Promise.all([spoken, ...translations].map(async (layer) => Buffer.from(await (await seal(layer, key)).arrayBuffer())));
 	await page.route('**/offset-layers', r => r.fulfill({ json: { sources: [{ _id: 'source-1', kind: 'transcript', createdAt: 1, cues: spoken.cues.length, words: spoken.words.length, translations: [] }] } }));
 	await page.route('**/offset-layer-urls', r => r.fulfill({ json: { source: '/offset-layer/0', translations: translations.map((_, i) => `/offset-layer/${i + 1}`) } }));
@@ -78,12 +77,12 @@ async function serveLayers(page: Page, source: object, key: string) {
 }
 /** A key this browser kept when the job started. */
 const JOB_KEY = 'ab'.repeat(32);
-async function serveJob(page: Page, source: object = timings) {
+async function serveJob(page: Page, source: Timings = timings) {
 	await page.addInitScript((key) => { (window as any).jobKey = key; }, JOB_KEY);
 	await serveLayers(page, source, JOB_KEY);
 }
 
-async function open(page: Page, source: object = timings, video: string | { name: string; mimeType: string; buffer: Buffer } = videoPath, sealedWith?: string) {
+async function open(page: Page, source: Timings = timings, video: string | { name: string; mimeType: string; buffer: Buffer } = videoPath, sealedWith?: string) {
 	page.on('pageerror', error => { throw error; });
 	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await serveLayers(page, source, sealedWith ?? await keyOf(video));
@@ -226,9 +225,8 @@ test('completed jobs offer watch first and export readings only through the down
 	page.on('pageerror', error => { throw error; });
 	// Reading aids are for viewers learning the spoken language.
 	await page.addInitScript(() => localStorage.setItem('learning-language', 'ja'));
-	const source = { ...timings, lang: 'ja', units: timings.units.map(u => ({ ...u, read: [['かな', 'kana']] })) };
 	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<main><div id="app"></div></main><script type="module" src="/@fs${directory}/mount.js"></script>` }));
-	await serveJob(page, source);
+	await serveJob(page, japanese);
 	await page.goto(`${base}job-result`);
 	await expect(page.getByRole('link', { name: 'Watch it' })).toHaveAttribute('href', '/watch?entry=42');
 	await expect(page.getByLabel('Furigana')).toBeHidden();
@@ -249,9 +247,8 @@ test('completed jobs offer watch first and export readings only through the down
 
 
 test('reading aids are offered only to viewers learning the spoken language', async ({ page }) => {
-	const source = { ...timings, lang: 'ja', units: timings.units.map(u => ({ ...u, read: [['かな', 'kana']] })) };
 	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<main><div id="app"></div></main><script type="module" src="/@fs${directory}/mount.js"></script>` }));
-	await serveJob(page, source);
+	await serveJob(page, japanese);
 	await page.goto(`${base}job-result`);
 	await expect(page.getByRole('link', { name: 'Watch it' })).toBeVisible();
 	await page.locator('.downloads > summary').click();
@@ -261,11 +258,10 @@ test('reading aids are offered only to viewers learning the spoken language', as
 });
 
 test('dual translations switch without moving playback, export the selected track, and share both', async ({ page }) => {
- const source = {format:'learnsub-timings',version:2,lang:'fr',audioTrack:2,subtitleOffsetSeconds:1,
-  source:{...timings.tracks.src,texts:timings.texts.src},
-  translations:{english:{...timings.tracks.en,texts:timings.texts.en,units:timings.units,provenance:'provided'},
-   gloss:{...timings.tracks.en,texts:['Howdy','Thanks'],units:timings.units,provenance:'generated'}}};
- await open(page,source);
+ const dual:Timings={format:'learnsub-timings',version:3,lang:'fr',audioTrack:2,subtitleOffsetSeconds:1,source,translations:[
+  {...subtitles,provenance:'provided'},
+  {...subtitles,kind:'gloss',provenance:'generated',texts:['Howdy','Thanks']}]};
+ await open(page,dual);
  const translation=page.getByRole('combobox', {name:'Translation',exact:true});
  await expect(translation.locator('option')).toHaveText(['English','English gloss']);
  await expect(translation).toHaveValue('0');
@@ -292,10 +288,10 @@ test('dual translations switch without moving playback, export the selected trac
 
 test('a German-speaking viewer opens on the German gloss, with the supplied subtitles above it when showing both', async ({page})=>{
  await page.addInitScript(()=>localStorage.setItem('native-language','de'));
- const source={format:'learnsub-timings',version:3,lang:'fr',audioTrack:2,source:{...timings.tracks.src,texts:timings.texts.src},translations:[
-  {...timings.tracks.en,kind:'subtitles',language:'en',provenance:'provided',texts:timings.texts.en,units:v3Units(timings.units)},
-  {...timings.tracks.en,kind:'gloss',language:'de',provenance:'generated',texts:['Hallo','Danke!'],units:v3Units(timings.units)}]};
- await open(page,source);
+ const german:Timings={format:'learnsub-timings',version:3,lang:'fr',audioTrack:2,source,translations:[
+  {...subtitles,provenance:'provided'},
+  {...subtitles,kind:'gloss',language:'de',provenance:'generated',texts:['Hallo','Danke!']}]};
+ await open(page,german);
  const translation=page.getByRole('combobox', {name:'Translation',exact:true});
  await expect(translation.locator('option')).toHaveText(['English','German gloss']);
  await expect(translation).toHaveValue('1');
@@ -312,9 +308,9 @@ test('a German-speaking viewer opens on the German gloss, with the supplied subt
 });
 
 test('gloss-only files open directly without an empty English option', async ({page})=>{
- const source={format:'learnsub-timings',version:2,lang:'fr',audioTrack:2,source:{...timings.tracks.src,texts:timings.texts.src},
-  translations:{gloss:{...timings.tracks.en,texts:['Howdy','Thanks'],units:timings.units,provenance:'generated'}}};
- await open(page,source);
+ const glossOnly:Timings={format:'learnsub-timings',version:3,lang:'fr',audioTrack:2,source,translations:[
+  {...subtitles,kind:'gloss',provenance:'generated',texts:['Howdy','Thanks']}]};
+ await open(page,glossOnly);
  await seek(page,2.5); await expect(page.locator('.subs-layer')).toContainText('Howdy');
  await expect(page.getByRole('combobox', {name:'Translation',exact:true})).toHaveCount(0);
 });

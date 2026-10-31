@@ -16,24 +16,25 @@ README.md.
 
 ## The archive keeps learnsubs sealed to the film
 
-An entry is a learnsub: when each spoken word is said, and how strongly each English word draws on each spoken word
-(`learnsubs/timings.py`), plus the text of every subtitle cue it was made from, whether the viewer's own subtitles or
-a Whisper transcript we generated. Words are character spans of their cue.
+An entry is one edition of a film, and its learnsub is held in layers, each its own R2 object. A source (`sources`) has
+the spoken-language text and each word: its character runs, when it's said, its readings. A translation (`translations`)
+is built on one source's words: its text, and how strongly each of its words draws on each spoken word. The text is that
+of the subtitle cues it was made from, whether the viewer's own or a transcript we generated. Layers don't change: a new
+gloss is a new object and row, which becomes the `current` one for its language and kind, and the old one stays stored.
 
-The file is sealed (`learnsubs/sealed.py`, `web/src/lib/sealed.ts`): gzipped JSON under AES-256-GCM, with a key the
-browser makes from the video (`fileKey` in `web/src/lib/fingerprint.ts`): a BLAKE3 hash of the same samples as the
-fingerprint under another salt. The public fingerprint doesn't give the key away. The browser sends the key with
-the job (`jobKeys`), the pipeline seals the result with it, and the plaintext job key is deleted when the job ends.
-New jobs retain a private AES-GCM envelope of that key under `LIBRARY_KEY_SECRET`, independently of optional
-audio fingerprint registration. This enables free archive migrations even without compatible-copy evidence.
-Failed jobs discard their temporary keys and references.
+Each layer is sealed (`learnsubs/sealed.py`, `web/src/lib/sealed.ts`): gzipped JSON under AES-256-GCM, with one key per
+entry, which the browser makes from the video (`fileKey` in `web/src/lib/fingerprint.ts`): a BLAKE3 hash of the same
+samples as the fingerprint under another salt. The public fingerprint doesn't give the key away. The browser sends the key
+with the job (`jobKeys`), the pipeline seals the result with it, and the plaintext job key is deleted when the job ends.
+New jobs retain a private AES-GCM envelope of that key under `LIBRARY_KEY_SECRET` (`entryKeys`), independently of optional
+audio fingerprint registration. Compatible copies open an entry through it, and it lets layers be sealed again later
+without anyone's video. Failed jobs discard their temporary keys and references.
 The viewer's browser also keeps the key, by fingerprint, so the job page opens the result without reading the video again.
 
-This replaced an archive of timings only, where the viewer's browser rebuilt the words from their own subtitle files
-(crc32 of each cue's canonical text, nearest start time). That's why generated text couldn't be archived before:
-generation isn't repeatable, so the next viewer had no text the timings fit. Sealed, the text is kept, so a film
-transcribed once is ready for everyone after, and watching needs only the video. Timings files from disk
-(`out/<name>.timings.json`, written by the CLI) are for its own rendering and don't open on the site.
+Because the text is sealed with the timings, a film transcribed once is ready for everyone after, and watching needs only
+the video. Generated text couldn't be archived when the archive held timings alone: generation isn't repeatable, so the
+next viewer had no text the timings fit. Timings files from disk (`out/<name>.timings.json`, written by the CLI) are for
+its own rendering and don't open on the site.
 
 The subtitles are drawn in the browser over the viewer's own video file (`web/src/lib/render/`, a port of
 `render.py`). Nothing is burned into a video, and the video is never uploaded. The viewer can also save the
@@ -43,20 +44,17 @@ play in mpv or VLC.
 A video file is recognised by a fingerprint of its size and 16 sampled 64 KB chunks (`web/src/lib/fingerprint.ts`).
 It is deliberately not a torrent infohash.
 
-## One current format, permanent migrations
+## One current format
 
-The archive envelope explicitly records `version: 2`. Shared source cues/text and separately named English/Gloss
-translations carry word timings, influences and provenance. Browser/admin loading uses the same permanent adjacent
-migration registry (`web/src/lib/learnsub/versions.ts`); the player sees only the current normalized representation.
-Old downloaded JSON is converted in memory for free. Known generated v1 English becomes gloss, otherwise its
-classification is retained without guessing. Unknown newer versions fail rather than being misread.
+The archive holds layers and nothing else: format 4 (`LAYERS_VERSION`), the only one a job can ask for or the pipeline
+makes. The loader assembles a source and its translations into one in-memory learnsub (`web/src/lib/learnsub/layers.ts`),
+which the player, the `.ass` export and cowatch read. `validateV3` and `learnsubs/timings.py`'s `validate_v3` keep the two
+languages to the same contract.
 
-`entryRevisions` preserves original objects and version-specific URLs; `entryKeys` retains protected keys independent
-of `entryMedia`. Bulk upgrades decrypt with the existing key, validate/migrate, write an immutable revision sealed
-with the same key, and atomically publish only if the source is unchanged. Missing keys/text block free migration.
-CI drains jobs under an owned pause and requires the whole archive to be current before deploying the new pipeline
-and player. Old revisions and a negotiated v1 writer make a failed rollout recoverable. See `web/README.md` for the
-operator commands and interrupted-release recovery. No paid generation occurs in migrations.
+A format change is a hard cutover: bump the version and move the archive in one release. No older readers or writers stay
+behind. Entries from before layers were split in 2026-10 with their retained keys, for free, and their layers say
+`engine: { unknown: 'migrated' }`. Their old files have since been deleted, so that way back is gone. Each web release
+opens every entry from its layers before the site goes live, and any it can't open blocks the release. See `web/README.md`.
 
 ## Library identity and compatible copies
 

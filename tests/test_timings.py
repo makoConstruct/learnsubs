@@ -187,96 +187,22 @@ class V3ValidationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "order"):
             contract.validate_v3(data)
 
-    def test_down_converts_to_the_shared_v2_fixture(self):
+    def test_accepts_missing_text_and_empty_spans(self):
         data = fixture(3)
-        data["translations"].insert(1, {**data["translations"][0], "language": "de"})
-        data["translations"].append({**data["translations"][-1], "language": "ja"})
-        contract.validate_v3(data)
-        self.assertEqual(contract.to_v2(data), fixture(2))
-        self.assertEqual(len(data["translations"]), 4)  # not modified
-        self.assertIn("tr", data["translations"][0]["units"][0])
-
-    def test_down_conversion_keeps_metadata_and_readings(self):
-        data = fixture(3)
-        data["subtitleOffsetSeconds"] = -1.2
-        data["translations"][0]["units"][0]["read"] = [["bonjour", "bonjour"]]
-        old = contract.to_v2(data)
-        self.assertEqual(old["subtitleOffsetSeconds"], -1.2)
-        self.assertEqual(old["translations"]["english"]["units"][0]["read"], [["bonjour", "bonjour"]])
-        self.assertEqual(list(old["translations"]["english"]["units"][0]), ["start", "end", "src", "en", "influence", "read"])
-
-    def test_down_conversion_needs_an_english_translation(self):
-        data = fixture(3)
-        for t in data["translations"]:
-            t["language"] = "de"
-        with self.assertRaisesRegex(ValueError, "English"):
-            contract.to_v2(data)
-
-    def test_legacy_writer_takes_v3(self):
-        data = fixture(3)
-        self.assertEqual(contract.legacy_v1(data), contract.legacy_v1(fixture(2)))
-        data["translations"] = data["translations"][1:]
-        self.assertEqual(contract.legacy_v1(data)["texts"]["en"], ["Good day"])
-
-
-class ValidationTest(unittest.TestCase):
-    def fixture(self):
-        return fixture(2)
-
-    def test_accepts_shared_fixture_and_missing_legacy_text(self):
-        data = self.fixture()
-        contract.validate_v2(data)
         del data["source"]["texts"]
-        data["translations"]["gloss"]["units"][0]["src"][0][1] = []
-        contract.validate_v2(data)
-
-    def test_rejects_malformed_contract(self):
-        cases = [
-            ("translations", {}), ("version", 3), ("audioTrack", -1),
-            ("subtitleOffsetSeconds", float("inf")),
-            ("source.texts", []), ("source.cues", [[1000, float("nan"), "crc"]]),
-            ("translations.gloss.units.0.influence", [[0.5, 0.5], [0.5, 0.5]]),
-            ("translations.gloss.units.0.influence", [[float("nan")], [0.5]]),
-            ("translations.gloss.units.0.influence", [[1.1], [0.5]]),
-            ("translations.gloss.units.0.src.0.0", 1),
-            ("translations.gloss.units.0.src.0.1", [0, 8]),
-            ("translations.gloss.units.0.src.0.2", float("inf")),
-            ("translations.gloss.units.0.read", [["bonjour", "bonjour"], ["extra", "extra"]]),
-        ]
-        for path, invalid in cases:
-            with self.subTest(path=path, invalid=invalid):
-                data = self.fixture()
-                cursor = data
-                parts = path.split(".")
-                for part in parts[:-1]:
-                    cursor = cursor[int(part)] if isinstance(cursor, list) else cursor[part]
-                key = int(parts[-1]) if isinstance(cursor, list) else parts[-1]
-                cursor[key] = invalid
-                with self.assertRaises(ValueError):
-                    contract.validate_v2(data)
-
-    def test_legacy_writer_preserves_metadata_and_readings(self):
-        data = self.fixture()
-        data["subtitleOffsetSeconds"] = -1.2
-        data["translations"]["english"]["units"][0]["read"] = [["bonjour", "bonjour"]]
-        old = contract.legacy_v1(data)
-        self.assertEqual(old["version"], 1)
-        self.assertEqual(old["audioTrack"], 7)
-        self.assertEqual(old["subtitleOffsetSeconds"], -1.2)
-        self.assertEqual(old["units"][0]["read"], [["bonjour", "bonjour"]])
-        self.assertEqual(old["texts"], {"src": ["Bonjour"], "en": ["Hello there"]})
-        self.assertEqual(set(data["translations"]), {"english", "gloss"})
+        data["translations"][1]["units"][0]["src"][0][1] = []
+        contract.validate_v3(data)
 
     def test_astral_unicode_uses_codepoint_spans(self):
-        data = self.fixture()
+        data = fixture(3)
         data["source"]["texts"] = ["😀日本語"]
-        for track in data["translations"].values():
-            track["units"][0]["src"][0][1] = [1, 4]
-        contract.validate_v2(data)
+        for translation in data["translations"]:
+            translation["units"][0]["src"][0][1] = [1, 4]
+        contract.validate_v3(data)
         self.assertEqual(contract.rebuild("😀日本語", [1, 4]), "日本語")
-        data["translations"]["gloss"]["units"][0]["src"][0][1] = [1, 5]
+        data["translations"][1]["units"][0]["src"][0][1] = [1, 5]
         with self.assertRaises(ValueError):
-            contract.validate_v2(data)
+            contract.validate_v3(data)
 
 
 if __name__ == "__main__":

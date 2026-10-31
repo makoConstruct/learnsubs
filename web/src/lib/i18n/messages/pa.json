@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "ਇੱਕ ਪਛਾਣ ਚੋਣ ਪ੍ਰਦਾਨ ਕਰੋ।",
 	"error.make.chooseExisting": "ਕੋਈ ਮੌਜੂਦਾ ਫ਼ਿਲਮ ਜਾਂ ਐਪੀਸੋਡ ਚੁਣੋ।",
 	"error.make.gone": "ਇਹ ਲਰਨਸਬ ਹੁਣ ਮੌਜੂਦ ਨਹੀਂ ਹੈ।",
-	"error.make.needsUpgrade": "ਇਸ ਲਰਨਸਬ ਨੂੰ ਅਨੁਵਾਦ ਜੋੜਨ ਤੋਂ ਪਹਿਲਾਂ ਅੱਪਗਰੇਡ ਕਰਨਾ ਪਵੇਗਾ।",
 	"error.make.glossLanguage": "ਉਸ ਭਾਸ਼ਾ ਵਿੱਚ ਗਲੌਸ ਨਹੀਂ ਲਿਖੇ ਜਾ ਸਕਦੇ।",
 	"error.make.alreadyHasGloss": "ਇਸ ਲਰਨਸਬ ਵਿੱਚ ਪਹਿਲਾਂ ਹੀ ਉਸ ਭਾਸ਼ਾ ਵਿੱਚ ਗਲੌਸ ਹੈ।",
 	"error.make.glossInProgress": "ਇਸ ਲਰਨਸਬ ਵਿੱਚ ਪਹਿਲਾਂ ਹੀ ਇੱਕ ਗਲੌਸ ਜੋੜਿਆ ਜਾ ਰਿਹਾ ਹੈ। ਇਹ ਪੂਰਾ ਹੋਣ 'ਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",

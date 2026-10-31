@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Provizu unu identecan elekton.",
 	"error.make.chooseExisting": "Elektu ekzistantan filmon aŭ epizodon.",
 	"error.make.gone": "Ĉi tiu lernsubo ne plu ekzistas.",
-	"error.make.needsUpgrade": "Ĉi tiu lernsubo devas esti ĝisdatigita, antaŭ ol traduko povas esti aldonita al ĝi.",
 	"error.make.glossLanguage": "Glosoj ne povas esti skribitaj en tiu lingvo.",
 	"error.make.alreadyHasGloss": "Ĉi tiu lernsubo jam havas gloson en tiu lingvo.",
 	"error.make.glossInProgress": "Gloso jam estas aldonata al ĉi tiu lernsubo. Provu denove, kiam tio finiĝos.",

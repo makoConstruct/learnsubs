@@ -51,7 +51,7 @@ export const storeEntry = internalMutation({ args: { entryId: v.id('entries'), .
 	if (!old) await ctx.db.insert('entryMedia', data);
 } });
 
-/** AES-GCM authentication proves the supplied key opens the entry's sealed source layer or old file, without
+/** AES-GCM authentication proves the supplied key opens the entry's sealed source layer, without
  * decompressing or exposing any subtitle text in this service. */
 export async function verifyOriginalKey(url: string, key: string): Promise<void> {
 	const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
@@ -72,11 +72,10 @@ export async function verifyOriginalKey(url: string, key: string): Promise<void>
 }
 export const registerEntry = action({ args: { entryId: v.id('entries'), fp: v.string(), key: v.string(), profile: mediaProfile, reference: audioReference }, handler: async (ctx, a): Promise<void> => {
 	const wrappingKey = secret(), source = await ctx.runQuery(internal.compatibility.entrySource, { entryId: a.entryId });
-	if (!source.entry?.sealed || !source.files.some(f => f.fp === a.fp && !f.wrappedKey)) throw userError('cowatch.compatWrongFile');
+	if (!source.entry || !source.files.some(f => f.fp === a.fp && !f.wrappedKey)) throw userError('cowatch.compatWrongFile');
 	evidence(a.profile, a.reference, source.entry.lang, source.entry.audioTrack);
-	const sealed = source.source?.object ?? source.entry.timingsKey;
-	if (!sealed) throw userError('cowatch.compatUnreadable');
-	await verifyOriginalKey(await r2.getUrl(sealed), a.key);
+	if (!source.source) throw userError('cowatch.compatUnreadable');
+	await verifyOriginalKey(await r2.getUrl(source.source.object), a.key);
 	const context = `entry:${a.entryId}`;
 	await ctx.runMutation(internal.compatibility.storeEntry, { entryId: a.entryId, profile: a.profile, reference: a.reference,
 		context, wrappedKey: await wrapKey(a.key, wrappingKey, context) });

@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Pateikite vieną tapatybės pasirinkimą.",
 	"error.make.chooseExisting": "Pasirinkite esamą filmą ar seriją.",
 	"error.make.gone": "Šio learnsubo nebėra.",
-	"error.make.needsUpgrade": "Šį learnsubą reikia atnaujinti, kad prie jo būtų galima pridėti vertimą.",
 	"error.make.glossLanguage": "Šia kalba glosų rašyti negalima.",
 	"error.make.alreadyHasGloss": "Šis learnsubas jau turi glosą šia kalba.",
 	"error.make.glossInProgress": "Prie šio learnsubo jau pridedama glosa. Bandykite dar kartą, kai ji bus baigta.",

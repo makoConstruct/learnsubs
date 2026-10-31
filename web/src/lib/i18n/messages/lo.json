@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "ເລືອກຕົວຕົນໜຶ່ງອັນ.",
 	"error.make.chooseExisting": "ເລືອກຮູບເງົາ ຫຼື ຕອນທີ່ມີຢູ່ແລ້ວ.",
 	"error.make.gone": "learnsub ນີ້ບໍ່ມີແລ້ວ.",
-	"error.make.needsUpgrade": "learnsub ນີ້ຕ້ອງອັບເກຣດກ່ອນຈຶ່ງຈະເພີ່ມຄຳແປໄດ້.",
 	"error.make.glossLanguage": "ຂຽນຄຳແປຕາມຕົວເປັນພາສານັ້ນບໍ່ໄດ້.",
 	"error.make.alreadyHasGloss": "learnsub ນີ້ມີຄຳແປຕາມຕົວໃນພາສານັ້ນແລ້ວ.",
 	"error.make.glossInProgress": "ກຳລັງເພີ່ມຄຳແປຕາມຕົວໃຫ້ learnsub ນີ້ຢູ່. ກະລຸນາລອງໃໝ່ເມື່ອສຳເລັດ.",

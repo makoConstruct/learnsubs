@@ -44,6 +44,7 @@ async function playbackLookups(t: TestConvex<typeof schema>, entry: Doc<'entries
 async function oldEntry(t: TestConvex<typeof schema>, audioTrack?: number): Promise<Doc<'entries'>> {
 	return t.run(async (ctx) => {
 		const entryId = await ctx.db.insert('entries', { ...entryInput, ...(audioTrack === undefined ? {} : { audioTrack }) });
+		await ctx.db.insert('sources', { entryId, kind: 'subtitles', object: 'learnsubs/layers/source.lse', engine: {}, anchorOffsetSeconds: 0, cues: 2, words: entryInput.words });
 		await ctx.db.insert('files', { fp: jobInput.fp, size: jobInput.size, entryId });
 		return (await ctx.db.get(entryId))!;
 	});
@@ -161,7 +162,7 @@ describe('job audio-selection metadata', () => {
 		const job = await t.query(api.jobs.get, { jobId });
 		expect(job?.status).toBe('done');
 		const entry = await t.run((ctx) => ctx.db.get(job!.entryId!));
-		expect(entry).toMatchObject({ title: jobInput.title, audioTrack, sealed: true });
+		expect(entry).toMatchObject({ title: jobInput.title, audioTrack });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 });
@@ -240,13 +241,6 @@ describe('versioned generation and independent retained keys',()=>{
   await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,target:'xx'})).rejects.toThrow(/make\.reloadLanguage/);
   await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,trLanguage:'xx'})).rejects.toThrow(/make\.badSubtitleLanguage/);
  });
- it('serves an older learnsub to a newer client, and nothing for an entry with no old file',async()=>{
-  const t=convexTest(schema,modules),entryId=await t.run(ctx=>ctx.db.insert('entries',{...entryInput,formatVersion:2}));
-  expect(await t.query(api.entries.timingsUrl,{id:entryId,version:3})).toBe('https://objects/learnsubs/test.lse');
-  expect(await t.query(api.entries.timingsUrl,{id:entryId,version:1})).toBeNull();
-  const layersOnly=await t.run(ctx=>ctx.db.insert('entries',{...entryInput,no:2,timingsKey:undefined,formatVersion:4}));
-  expect(await t.query(api.entries.timingsUrl,{id:layersOnly,version:4})).toBeNull();
- });
  it('fails before contacting paid services when key protection is unavailable',async()=>{
   const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0});
   await t.run(ctx=>ctx.db.patch(jobId,{status:'queued'}));
@@ -283,7 +277,6 @@ describe('versioned generation and independent retained keys',()=>{
   await t.mutation(internal.jobs.protectKey,{jobId,wrappedKey:'wrapped fixture',context:`job:${jobId}`});
   await t.mutation(internal.jobs.report,{jobId,events:[{type:'generated',sides:['gloss']},layersDone(jobId)]});
   const job=await t.query(api.jobs.get,{jobId});
-  expect(await t.run(ctx=>ctx.db.get(job!.entryId!))).toMatchObject({formatVersion:4,generated:['gloss']});
   expect(await t.run(ctx=>ctx.db.query('entryKeys').collect())).toEqual([expect.objectContaining({entryId:job!.entryId!,wrappedKey:'wrapped fixture'})]);
   expect(await t.run(ctx=>ctx.db.query('jobKeys').collect())).toEqual([]);
   expect(await t.run(ctx=>ctx.db.query('jobProtectedKeys').collect())).toEqual([]);
@@ -320,13 +313,12 @@ describe('publishing a new job', () => {
 			{ sourceId: source._id, entryId, jobId, kind: 'gloss', language: 'de', object: objectOf(jobId, 'translation-1'), engine: GLOSS_ENGINE, cues: 2, units: 3, current: true }]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
-	it('keeps the entry\'s summary, and gives it no old file', async () => {
+	it('writes nothing of the old layout on the entry, and counts its source in the totals', async () => {
 		const t = convexTest(schema, modules), jobId = await make(t);
 		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const entry = await t.run(async (ctx) => (await ctx.db.query('entries').first())!);
-		expect(entry).toMatchObject({ edition: 'film.mkv', srcCues: 4, enCues: 2, words: 5, units: 3, formatVersion: 4, sealed: true, audioTrack: 3,
-			translations: [{ kind: 'gloss', language: 'en', cues: 2 }] });
-		expect(entry.timingsKey).toBeUndefined();
+		expect(entry).toMatchObject({ edition: 'film.mkv', audioTrack: 3 });
+		for (const field of ['timingsKey', 'translations', 'srcCues', 'enCues', 'words', 'units', 'formatVersion', 'sealed', 'generated']) expect(entry).not.toHaveProperty(field);
 		expect(await t.query(api.entries.totals, {})).toEqual({ count: 1, words: 5 });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
@@ -355,7 +347,7 @@ describe('adding a translation to a source', () => {
 	/** A sealed entry with a source and a subtitles and gloss translation, both English. */
 	const make = (t: TestConvex<typeof schema>) => t.run(async (ctx) => {
 		const translations = [{ kind: 'subtitles' as const, language: 'en', cues: 2 }, { kind: 'gloss' as const, language: 'en', cues: 2 }];
-		const entryId = await ctx.db.insert('entries', { ...entryInput, timingsKey: undefined, formatVersion: 4, sealed: true, translations });
+		const entryId = await ctx.db.insert('entries', { edition: entryInput.edition, no: 1, title: jobInput.title, lang: jobInput.lang, minutes: jobInput.minutes });
 		const sourceId = await ctx.db.insert('sources', { entryId, kind: 'transcript', object: 'learnsubs/stored/source.lse', engine: { unknown: 'migrated' }, anchorOffsetSeconds: 0, cues: 2, words: 4 });
 		for (const x of translations) await ctx.db.insert('translations', { sourceId, entryId, ...x, object: `learnsubs/stored/${x.kind}.lse`, engine: { unknown: 'migrated' }, units: 2, current: true });
 		return { entryId, sourceId };
@@ -430,7 +422,7 @@ describe('adding a translation to a source', () => {
 		expect(await t.run((ctx) => ctx.db.query('sources').collect())).toHaveLength(1);
 		expect(await t.run((ctx) => ctx.db.query('entries').collect())).toHaveLength(1);
 		expect((await translations(t)).at(-1)).toMatchObject({ sourceId, entryId, jobId, kind: 'gloss', language: 'de', object: objectOf(jobId, 'translation-0'), engine: GLOSS_ENGINE, current: true });
-		expect((await t.run((ctx) => ctx.db.get(entryId)))!.translations!.map((x) => [x.kind, x.language])).toEqual([['subtitles', 'en'], ['gloss', 'en'], ['gloss', 'de']]);
+		expect((await t.query(api.entries.layers, { entryId })).sources[0].translations.map((x) => [x.kind, x.language])).toEqual([['subtitles', 'en'], ['gloss', 'en'], ['gloss', 'de']]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 
@@ -457,7 +449,6 @@ describe('adding a translation to a source', () => {
 		const urls = await t.query(api.entries.layerUrls, { sourceId });
 		expect(urls!.translations).toContain(`https://objects/${objectOf(jobId, 'translation-0')}`);
 		expect(urls!.translations).not.toContain('https://objects/learnsubs/stored/old-de.lse');
-		expect((await t.run((ctx) => ctx.db.get(entryId)))!.translations!.filter((x) => x.language === 'de')).toHaveLength(1);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 
@@ -489,13 +480,12 @@ describe('adding a translation to a source', () => {
 	});
 
 	it('leaves none of a failed addition\'s objects, and still lets a job fail for its own reasons', async () => {
-		const t = convexTest(schema, modules), { entryId, sourceId } = await make(t), jobId = await ask(t, sourceId);
+		const t = convexTest(schema, modules), { sourceId } = await make(t), jobId = await ask(t, sourceId);
 		uploadedObjects.set(objectOf(jobId, 'translation-0'), 'sealed');
 		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error: 'could not be reported' }] });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 		expect(uploadedObjects.size).toBe(0);
 		expect(await translations(t)).toHaveLength(2);
-		expect((await t.run((ctx) => ctx.db.get(entryId)))!.translations).toHaveLength(2);
 	});
 
 	it('still marks jobs from before sources as additions', async () => {

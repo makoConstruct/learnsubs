@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Zadajte jeden výber identity.",
 	"error.make.chooseExisting": "Vyberte existujúci film alebo epizódu.",
 	"error.make.gone": "Tento learnsub už neexistuje.",
-	"error.make.needsUpgrade": "Tento learnsub treba aktualizovať, skôr než sa k nemu dá pridať preklad.",
 	"error.make.glossLanguage": "V tomto jazyku sa glosy písať nedajú.",
 	"error.make.alreadyHasGloss": "Tento learnsub už má glosu v tomto jazyku.",
 	"error.make.glossInProgress": "K tomuto learnsubu sa už pridáva glosa. Skúste to znova, keď to bude hotové.",

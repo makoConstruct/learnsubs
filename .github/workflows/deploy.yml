@@ -1,5 +1,5 @@
 # Keep source filters in sync with ./deploy. Releases are ordered, never parallel:
-# additive backend -> optional archive upgrades -> pipeline -> web -> verification.
+# backend -> opening the archive -> pipeline -> web -> verification.
 # A target's changes count from its last successful deploy (tag deployed/<target>, moved by the record job), not
 # from the previous push: a run still pending when the next push comes is cancelled, and a failed one is retried
 # by the next run.
@@ -88,9 +88,6 @@ jobs:
       PUBLIC_CONVEX_URL: ${{ vars.PUBLIC_CONVEX_URL || 'https://usable-guineapig-437.convex.cloud' }}
       LEARNSUBS_SITE_URL: ${{ vars.LEARNSUBS_SITE_URL }}
       LEARNSUBS_WRANGLER_CONFIG: ${{ vars.LEARNSUBS_WRANGLER_CONFIG }}
-      RELEASE_OWNER: release-${{ github.run_id }}-${{ github.run_attempt }}
-      # Temporarily opt-in until the deploy key has internal function permissions.
-      LEARNSUBS_AUTO_UPGRADE: ${{ vars.LEARNSUBS_AUTO_UPGRADE == 'true' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -121,7 +118,6 @@ jobs:
         working-directory: .
         run: ./deploy --test
       - name: release
-        id: publish
         env:
           WEB_CHANGED: ${{ needs.changes.outputs.web }}
           PIPELINE_CHANGED: ${{ needs.changes.outputs.pipeline }}
@@ -135,11 +131,6 @@ jobs:
           if [[ "$WEB_CHANGED" != true ]]; then target=pipeline; fi
           if [[ "$PIPELINE_CHANGED" != true ]]; then target=web; fi
           npm run deploy -- "$target"
-      - name: restore availability after an interrupted release
-        if: ${{ always() && env.LEARNSUBS_AUTO_UPGRADE == 'true' && steps.publish.outcome != 'skipped' }}
-        env:
-          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-        run: npm run library:upgrade -- --end-release "$RELEASE_OWNER"
 
   record:
     needs: [changes, release]

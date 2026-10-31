@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Tabhair rogha aitheantais amháin.",
 	"error.make.chooseExisting": "Roghnaigh scannán nó eipeasóid atá ann cheana.",
 	"error.make.gone": "Níl an learnsub seo ann a thuilleadh.",
-	"error.make.needsUpgrade": "Caithfear an learnsub seo a uasghrádú sular féidir aistriúchán a chur leis.",
 	"error.make.glossLanguage": "Ní féidir gluaiseanna a scríobh sa teanga sin.",
 	"error.make.alreadyHasGloss": "Tá gluais sa teanga sin ag an learnsub seo cheana.",
 	"error.make.glossInProgress": "Tá gluais á cur leis an learnsub seo cheana. Bain triail eile as nuair a bheidh sí críochnaithe.",

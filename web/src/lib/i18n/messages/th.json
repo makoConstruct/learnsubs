@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "ระบุการเลือกตัวตนหนึ่งรายการ",
 	"error.make.chooseExisting": "เลือกภาพยนตร์หรือตอนที่มีอยู่",
 	"error.make.gone": "learnsub นี้ไม่มีอยู่แล้ว",
-	"error.make.needsUpgrade": "learnsub นี้ต้องได้รับการอัปเกรดก่อนที่จะเพิ่มคำแปลเข้าไป",
 	"error.make.glossLanguage": "ไม่สามารถเขียนคำแปลตรงตัวเป็นภาษานั้น",
 	"error.make.alreadyHasGloss": "learnsub นี้มีคำแปลตรงตัวในภาษานั้นอยู่แล้ว",
 	"error.make.glossInProgress": "กำลังเพิ่มคำแปลตรงตัวให้กับ learnsub นี้อยู่ โปรดลองอีกครั้งเมื่อเสร็จแล้ว",

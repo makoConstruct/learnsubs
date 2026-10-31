@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "එක් අනන්‍යතා තේරීමක් සපයන්න.",
 	"error.make.chooseExisting": "පවතින චිත්‍රපටයක් හෝ කථාංගයක් තෝරන්න.",
 	"error.make.gone": "මෙම learnsub තවදුරටත් නොපවතී.",
-	"error.make.needsUpgrade": "මෙම learnsub එකට පරිවර්තනයක් එක් කිරීමට පෙර එය උත්ශ්‍රේණි කළ යුතුය.",
 	"error.make.glossLanguage": "එම භාෂාවෙන් වචනාර්ථ පරිවර්තන ලිවිය නොහැක.",
 	"error.make.alreadyHasGloss": "මෙම learnsub එකට දැනටමත් එම භාෂාවෙන් වචනාර්ථ පරිවර්තනයක් ඇත.",
 	"error.make.glossInProgress": "මෙම learnsub එකට දැනටමත් වචනාර්ථ පරිවර්තනයක් එකතු කෙරෙමින් පවතී. එය අවසන් වූ පසු නැවත උත්සාහ කරන්න.",

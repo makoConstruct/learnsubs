@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "یوازې یو هویت وټاکئ.",
 	"error.make.chooseExisting": "یو موجود فلم یا قسط غوره کړئ.",
 	"error.make.gone": "دا لرنسب نور شتون نلري.",
-	"error.make.needsUpgrade": "دا لرنسب باید لوړ شي مخکې له دې چې ورته ژباړه اضافه شي.",
 	"error.make.glossLanguage": "په دې ژبه لفظي ژباړه نه شي لیکل کېدای.",
 	"error.make.alreadyHasGloss": "دا لرنسب دمخه په دې ژبه لفظي ژباړه لري.",
 	"error.make.glossInProgress": "دې لرنسب ته لا دمخه یوه لفظي ژباړه اضافه کېږي. کله چې بشپړه شي، بیا هڅه وکړئ.",

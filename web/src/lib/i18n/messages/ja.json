@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "識別情報の選択を 1 つ指定してください。",
 	"error.make.chooseExisting": "既存の映画またはエピソードを選択してください。",
 	"error.make.gone": "このラーンサブはもう存在しません。",
-	"error.make.needsUpgrade": "翻訳を追加するには、先にこのラーンサブをアップグレードする必要があります。",
 	"error.make.glossLanguage": "その言語では逐語訳を作成できません。",
 	"error.make.alreadyHasGloss": "このラーンサブにはその言語の逐語訳がすでにあります。",
 	"error.make.glossInProgress": "このラーンサブには現在逐語訳を追加中です。完了してからもう一度お試しください。",

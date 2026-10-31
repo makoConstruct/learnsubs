@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "請只提供一個身份選擇。",
 	"error.make.chooseExisting": "請揀一套現有嘅戲或者一集現有嘅劇集。",
 	"error.make.gone": "呢個 learnsub 已經唔存在。",
-	"error.make.needsUpgrade": "呢個 learnsub 要先升級，先可以加翻譯。",
 	"error.make.glossLanguage": "唔可以用呢種語言寫直譯。",
 	"error.make.alreadyHasGloss": "呢個 learnsub 已經有呢種語言嘅直譯。",
 	"error.make.glossInProgress": "呢個 learnsub 已經加緊直譯。等佢完成之後再試。",

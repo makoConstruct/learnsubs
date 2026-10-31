@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Angiv præcis én identitet.",
 	"error.make.chooseExisting": "Vælg en eksisterende film eller et eksisterende afsnit.",
 	"error.make.gone": "Denne learnsub findes ikke længere.",
-	"error.make.needsUpgrade": "Denne learnsub skal opgraderes, før der kan tilføjes en oversættelse til den.",
 	"error.make.glossLanguage": "Der kan ikke skrives glosser på det sprog.",
 	"error.make.alreadyHasGloss": "Denne learnsub har allerede en gloss på det sprog.",
 	"error.make.glossInProgress": "Der tilføjes allerede en gloss til denne learnsub. Prøv igen, når den er færdig.",

@@ -7,7 +7,7 @@ comes from the word being spoken at that moment.
 Spoken-language methods live in `learnsubs/langs/`; see
 [Language support](docs/language-support.md) for supported languages and their
 tokenization, readings and transcription choices. Older code uses `en` for the
-translation side; current v3 archives support translations in multiple languages.
+translation side; a learnsub can hold translations in several languages.
 
 ```
 uv sync

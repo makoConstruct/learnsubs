@@ -67,7 +67,7 @@ export const create = mutation({
 	},
 	handler: async (ctx, { key, identity, ...a }) => {
 		const formatVersion = a.formatVersion ?? 1;
-		if (formatVersion < Math.max(LAYERS_VERSION, (await getSettings(ctx.db)).minimumClientVersion ?? 1))
+		if (formatVersion < LAYERS_VERSION)
 			throw userError('make.reloadFormat');
 		if (formatVersion > pipelineFormatVersion())
 			throw userError('make.pipelineBehind');
@@ -242,7 +242,7 @@ export const start = mutation({
 		const transcribe = !job.inputs.some((i) => i.role === 'src_subs');
 		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
 		const settings = await getSettings(ctx.db);
-		if ((job.formatVersion ?? 1) < Math.max(LAYERS_VERSION, settings.minimumClientVersion ?? 1))
+		if ((job.formatVersion ?? 1) < LAYERS_VERSION)
 			throw userError('make.reloadFile');
 		// Uploaded subtitles are estimated on the characters claimed for them: a client that didn't count them is too old.
 		const hasTrSubs = job.inputs.some((i) => i.role === 'tr_subs');
@@ -417,18 +417,12 @@ async function publish(ctx: MutationCtx, job: Doc<'jobs'>, e: Done): Promise<Id<
 	let sourceId = job.sourceId, entryId: Id<'entries'>;
 	if (sourceId) entryId = (await ctx.db.get(sourceId))!.entryId;
 	else {
-		const source = e.source!;
-		entryId = await addEntry(ctx, job, e, source);
-		sourceId = await ctx.db.insert('sources', { entryId, kind: source.kind, object: source.key, engine: source.engine, anchorOffsetSeconds: 0, cues: source.cues, words: source.words, jobId: job._id });
+		({ entryId, sourceId } = await addEntry(ctx, job, e, e.source!));
 	}
 	for (const t of e.translations) {
 		for (const old of await currentTranslations(ctx.db, sourceId))
 			if (old.kind === t.kind && old.language === t.language) await ctx.db.patch(old._id, { current: false });
 		await ctx.db.insert('translations', { sourceId, entryId, kind: t.kind, language: t.language, object: t.key, engine: t.engine, cues: t.cues, units: t.units, current: true, jobId: job._id });
-	}
-	if (job.sourceId) {
-		const current = (await ctx.db.query('translations').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).filter((x) => x.current);
-		await ctx.db.patch(entryId, { translations: current.map(({ kind, language, cues }) => ({ kind, language, cues })) });
 	}
 	return entryId;
 }
@@ -579,7 +573,7 @@ export const outputUploadUrls = internalMutation({
 	}
 });
 
-/** The entry a new job makes, with its summary of the layers. */
+/** The entry a new job makes, with its source. */
 async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Done, source: NonNullable<Done['source']>) {
 	const counter = await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', 'entry_no')).unique();
 	const no = (counter?.value ?? 0) + 1;
@@ -589,12 +583,11 @@ async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Done, 
 	const parent = work?.seriesId ? await ctx.db.get(work.seriesId) : null;
 	const title = work ? identityTitle(work, parent) : job.title, titleSrc = work?.titleSrc ?? e.titleSrc, year = work?.year ?? job.year;
 	const entryId = await ctx.db.insert('entries', {
-		edition: e.edition, srcCues: source.cues, enCues: e.translations[0].cues, words: source.words, units: e.translations[0].units,
-		translations: e.translations.map(({ kind, language, cues }) => ({ kind, language, cues })),
-		no, title, titleSrc, year, workId: job.workId, media: job.media, lang: job.lang, minutes: job.minutes, formatVersion: LAYERS_VERSION, sealed: true, audioTrack: job.audioTrack, generated: job.generated
+		edition: e.edition, no, title, titleSrc, year, workId: job.workId, media: job.media, lang: job.lang, minutes: job.minutes, audioTrack: job.audioTrack
 	});
+	const sourceId = await ctx.db.insert('sources', { entryId, kind: source.kind, object: source.key, engine: source.engine, anchorOffsetSeconds: 0, cues: source.cues, words: source.words, jobId: job._id });
 	const original = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).unique();
 	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId, audioTrack: job.audioTrack, ...(original && { keyId: await keyId(original.key) }) });
 	await entryAdded(ctx.db, entryId);
-	return entryId;
+	return { entryId, sourceId };
 }

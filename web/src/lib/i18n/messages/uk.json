@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Виберіть одну картку.",
 	"error.make.chooseExisting": "Виберіть наявний фільм або епізод.",
 	"error.make.gone": "Цього лернсаба більше не існує.",
-	"error.make.needsUpgrade": "Цей лернсаб потрібно оновити, перш ніж додавати до нього переклад.",
 	"error.make.glossLanguage": "Цією мовою глоси писати не можна.",
 	"error.make.alreadyHasGloss": "У цього лернсаба вже є глоса цією мовою.",
 	"error.make.glossInProgress": "До цього лернсаба вже додається глоса. Спробуйте ще раз, коли це завершиться.",

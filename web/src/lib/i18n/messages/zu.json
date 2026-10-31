@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Nikeza ukukhetha okukodwa kokuzazisa.",
 	"error.make.chooseExisting": "Khetha ifilimu noma isiqephu esivele sikhona.",
 	"error.make.gone": "Le learnsub ayisekho.",
-	"error.make.needsUpgrade": "Le learnsub kufanele ithuthukiswe ngaphambi kokuba kungenezwa ukuhumusha kuyo.",
 	"error.make.glossLanguage": "Ama-gloss awakwazi ukubhalwa ngalolo limi.",
 	"error.make.alreadyHasGloss": "Le learnsub isivele ine-gloss ngalolo limi.",
 	"error.make.glossInProgress": "I-gloss isivele yengezwa kule learnsub. Zama futhi uma isiqediwe.",

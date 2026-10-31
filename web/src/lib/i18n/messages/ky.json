@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Бир идентификация тандоосун бериңиз.",
 	"error.make.chooseExisting": "Бар тасманы же эпизодду тандаңыз.",
 	"error.make.gone": "Бул лернсаб мындан ары жок.",
-	"error.make.needsUpgrade": "Котормо кошуудан мурун бул лернсабды жаңыртуу керек.",
 	"error.make.glossLanguage": "Глосстор бул тилде жазыла албайт.",
 	"error.make.alreadyHasGloss": "Бул лернсабда ал тилдеги глосс мурунтан эле бар.",
 	"error.make.glossInProgress": "Бул лернсабга глосс кошулуп жатат. Ал бүткөндө кайра аракет кылыңыз.",

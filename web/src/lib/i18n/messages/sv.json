@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Ange ett identitetsval.",
 	"error.make.chooseExisting": "Välj en befintlig film eller ett avsnitt.",
 	"error.make.gone": "Denna learnsub finns inte längre.",
-	"error.make.needsUpgrade": "Denna learnsub måste uppgraderas innan en översättning kan läggas till.",
 	"error.make.glossLanguage": "Glossningar kan inte skrivas på det språket.",
 	"error.make.alreadyHasGloss": "Den här learnsuben har redan en glossning på det språket.",
 	"error.make.glossInProgress": "En glossning håller redan på att läggas till i den här learnsuben. Försök igen när den är klar.",

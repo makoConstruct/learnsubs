@@ -114,8 +114,7 @@ export default defineSchema({
 		status: v.union(v.literal('pending'), v.literal('done'), v.literal('failed')),
 		candidates: v.array(v.string()), error: v.optional(v.string()), expiresAt: v.number()
 	}).index('by_key', ['key']).index('by_status', ['status']).index('by_expiry', ['expiresAt']),
-	// One learnsub: the word timings and influences for one edition of a film, with its subtitle text, sealed with
-	// a key only a copy of that file gives (src/lib/sealed.ts).
+	// One learnsub: one edition of a film. Its words, timings and text are in its layers (`sources`, `translations`, below).
 	entries: defineTable({
 		media: v.optional(mediaValue),
 		workId: v.optional(v.id('works')),
@@ -126,16 +125,18 @@ export default defineSchema({
 		lang,
 		edition: v.string(),
 		minutes: v.number(),
-		srcCues: v.number(),
-		enCues: v.number(), // the first translation's cues (entries from before v3 had one, English, translation)
-		translations: v.optional(v.array(translationSummary)), // learnsub v3 and later: every translation, in its language
-		words: v.number(),
-		units: v.number(),
-		formatVersion: v.optional(v.number()),
-		timingsKey: v.optional(v.string()), // R2 object: the sealed learnsub, for entries from before layers (`sources`, below)
-		sealed: v.optional(v.boolean()),
 		audioTrack: v.optional(v.number()), // selected track number in the original video
-		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))), // tracks whose text we generated
+		// The old layout: counts and a single file, now in `sources` and `translations`. Never written or read now. Drop once
+		// cleanup.ts has run.
+		srcCues: v.optional(v.number()),
+		enCues: v.optional(v.number()),
+		translations: v.optional(v.array(translationSummary)),
+		words: v.optional(v.number()),
+		units: v.optional(v.number()),
+		formatVersion: v.optional(v.number()),
+		timingsKey: v.optional(v.string()),
+		sealed: v.optional(v.boolean()),
+		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))),
 		search: v.optional(v.string()) // never written now (it fed an unused search index): drop once cleanup.ts has run
 	})
 		.index('by_no', ['no'])
@@ -143,21 +144,23 @@ export default defineSchema({
 
 	// An entry's immutable layers, each its own R2 object, sealed with the entry's key. `_creationTime` is when it was
 	// generated; `engine` names what made each stage; `jobId` ties a charge to it. No public query returns `object`,
-	// `engine` or `jobId`, but entries.layerUrls signs `object`.
+	// `engine` or `jobId`, but entries.layerUrls signs `object`. `by_object` is cleanup.ts's check that an old object is free:
+	// drop it once cleanup.ts has run.
 	// A source: the spoken-language text and word timings. `words` counts them.
 	sources: defineTable({ entryId: v.id('entries'), kind: v.union(v.literal('transcript'), v.literal('subtitles')), object: v.string(),
 		engine: v.record(v.string(), v.string()), anchorOffsetSeconds: v.number(), cues: v.number(), words: v.number(), jobId: v.optional(v.id('jobs')) })
-		.index('by_entry', ['entryId']),
+		.index('by_entry', ['entryId']).index('by_object', ['object']),
 	// A translation of one source, built on its words. `current`: the one shown for its language and kind.
 	translations: defineTable({ sourceId: v.id('sources'), entryId: v.id('entries'), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(), object: v.string(),
 		engine: v.record(v.string(), v.string()), cues: v.number(), units: v.number(), current: v.boolean(), jobId: v.optional(v.id('jobs')) })
-		.index('by_source', ['sourceId']).index('by_entry', ['entryId']),
+		.index('by_source', ['sourceId']).index('by_entry', ['entryId']).index('by_object', ['object']),
 
+	// The old layout's other versions of an entry's file, and migrations that never finished. Drop once cleanup.ts has run.
 	entryRevisions: defineTable({ entryId: v.id('entries'), version: v.number(), timingsKey: v.string(), sealed: v.boolean(), sha256: v.optional(v.string()) }).index('by_entry_version', ['entryId', 'version']),
-	// A migration in progress: `outputKey` is the prefix its objects share, `objects` each key, source first then translations in file order.
 	upgradeAttempts: defineTable({ entryId: v.id('entries'), version: v.number(), sourceKey: v.string(), sourceVersion: v.number(), outputKey: v.string(), objects: v.optional(v.array(v.string())) }).index('by_output', ['outputKey']).index('by_entry_version', ['entryId', 'version']),
 	entryKeys: defineTable({ entryId: v.id('entries'), wrappedKey: v.string(), context: v.string() }).index('by_entry', ['entryId']),
 	jobProtectedKeys: defineTable({ jobId: v.id('jobs'), wrappedKey: v.string(), context: v.string() }).index('by_job', ['jobId']),
+	// A pause on starting jobs, taken by hand for a release that needs one (scripts/library-release.ts).
 	releaseLocks: defineTable({ owner: v.string(), version: v.number() }),
 
 	// Video files known to match an entry, keyed by the sampled fingerprint (lib/fingerprint.ts). A compatible copy's
@@ -263,7 +266,7 @@ export default defineSchema({
 
 	// Switches set from /console. One row; missing means the defaults (open, notify on use).
 	settings: defineTable({
-		minimumClientVersion: v.optional(v.number()),
+		minimumClientVersion: v.optional(v.number()), // a floor a release used to raise: never written or read now. Drop once cleanup.ts has run.
 		lockAll: v.boolean(), // no new jobs at all
 		lockTranscribe: v.boolean(), // no jobs that need transcription (no spoken-language subtitles)
 		notifyOnUse: v.boolean(), // a push whenever anyone starts a job

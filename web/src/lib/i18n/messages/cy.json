@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "Darparwch un dewis hunaniaeth.",
 	"error.make.chooseExisting": "Dewiswch ffilm neu bennod sy’n bodoli.",
 	"error.make.gone": "Nid yw’r learnsub hwn yn bodoli mwyach.",
-	"error.make.needsUpgrade": "Rhaid uwchraddio’r learnsub hwn cyn y gellir ychwanegu cyfieithiad ato.",
 	"error.make.glossLanguage": "Ni ellir ysgrifennu glosau yn yr iaith honno.",
 	"error.make.alreadyHasGloss": "Mae gan y learnsub hwn glos yn yr iaith honno eisoes.",
 	"error.make.glossInProgress": "Mae glos eisoes yn cael ei ychwanegu at y learnsub hwn. Rhowch gynnig arall arni pan fydd wedi gorffen.",

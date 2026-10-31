@@ -344,7 +344,6 @@
 	"error.make.oneIdentity": "एक पहचान चयन प्रदान करें।",
 	"error.make.chooseExisting": "कोई मौजूदा फ़िल्म या एपिसोड चुनें।",
 	"error.make.gone": "यह लर्नसब अब मौजूद नहीं है।",
-	"error.make.needsUpgrade": "इस लर्नसब में अनुवाद जोड़ने से पहले उसे अपग्रेड करना होगा।",
 	"error.make.glossLanguage": "उस भाषा में ग्लॉस नहीं लिखे जा सकते।",
 	"error.make.alreadyHasGloss": "इस लर्नसब में पहले से ही उस भाषा में ग्लॉस है।",
 	"error.make.glossInProgress": "इस लर्नसब में पहले से ही एक ग्लॉस जोड़ा जा रहा है। पूरा होने पर पुनः प्रयास करें।",
