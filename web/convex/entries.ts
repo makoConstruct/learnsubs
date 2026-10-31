@@ -72,8 +72,9 @@ async function takeOut(db: DatabaseWriter, no: number) {
 		...translations
 	];
 	for (const row of rows) await db.delete(row._id);
+	// One still going keeps it, dangling: it would otherwise pass for a new family's job. Its publishing fails (jobs.ts refusal).
 	for (const job of await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', id)).collect())
-		await db.patch(job._id, { entryId: undefined });
+		if (job.status === 'done' || job.status === 'failed') await db.patch(job._id, { entryId: undefined });
 	await db.delete(id);
 	if (await counter(db, 'entries')) {
 		await setCounter(db, 'entries', (n) => n - 1);

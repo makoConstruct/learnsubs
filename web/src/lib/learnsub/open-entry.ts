@@ -28,8 +28,8 @@ async function fetchLayer(url: string): Promise<ArrayBuffer> {
 }
 
 /** A source's layers as one learnsub, with a key already in hand: the given source, or the entry's first. With the
- * offset of the member opening it, the timings say what to apply to that source; without one (a job's page, which has
- * no member) they say nothing. Each translation says what it is from inside its object: one published since `layers` was asked
+ * offset of the member opening it, the timings say what to apply to that source; without one (a job's whose file has no
+ * row now) they say nothing. Each translation says what it is from inside its object: one published since `layers` was asked
  * would shift a list's places. A learnsub that doesn't carry all its text isn't available, as nothing else can supply it. */
 export async function openLayers(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack'>, key: string,
 	sourceId?: Id<'sources'>, memberOffset?: number): Promise<{ timings: Timings; sourceId: Id<'sources'> }> {
@@ -54,14 +54,19 @@ export async function openLayers(client: ConvexClient, entry: Pick<Doc<'entries'
  * the same one); and the source shown. */
 export type OpenedEntry = { timings: Timings; matchedAudioTrack?: number; fileMatch: 'exact' | 'compatible' | null; key: string; sourceId: Id<'sources'> };
 
+/** What a file holds for a family: the family key (its own, or a compatible copy's unwrapped with it) and its offset. */
+export async function familyAccess(client: ConvexClient, entryId: Id<'entries'>, file: File, fp: string) {
+	const own = await fileKey(file);
+	const access = await client.query(api.compatibility.fileAccess, { entryId, fp, keyId: await keyId(own) });
+	return { key: access?.wrappedKey ? await unwrapKey(access.wrappedKey, own, `file:${entryId}:${fp}`) : own, offset: access?.subtitleOffsetSeconds ?? 0, access };
+}
+
 /** Opens an entry's learnsub as /watch does: with the file's own key, or a compatible copy's key unwrapped with it
  * (compatibility.fileAccess), which also gives that copy's audio track and subtitle offset. */
 export async function openEntry(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack'>,
 	file: File, fp: string, sourceId?: Id<'sources'>): Promise<OpenedEntry> {
-	let key = await fileKey(file);
-	const access = await client.query(api.compatibility.fileAccess, { entryId: entry._id, fp, keyId: await keyId(key) });
-	if (access?.wrappedKey) key = await unwrapKey(access.wrappedKey, key, `file:${entry._id}:${fp}`);
-	const opened = await openLayers(client, entry, key, sourceId, access?.subtitleOffsetSeconds ?? 0);
+	const { key, offset, access } = await familyAccess(client, entry._id, file, fp);
+	const opened = await openLayers(client, entry, key, sourceId, offset);
 	return {
 		timings: { ...opened.timings, ...(access?.audioTrack !== undefined && { audioTrack: access.audioTrack }) },
 		matchedAudioTrack: access?.audioTrack, fileMatch: access?.status ?? null, key, sourceId: opened.sourceId

@@ -16,7 +16,7 @@ test.beforeAll(async () => {
 export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='entries:byFile'?(args()==='skip'?null:window.fileRows??[]):name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??4}:name==='compatibility:status'?{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
-}, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:null; },
+}, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:name==='compatibility:fileAccess'?window.fileAccess??null:null; },
  action:async()=>{throw new Error('Unexpected action');} });`);
 	const audio = fixture('audio.js', `export const audioTracks=async()=>window.audioTracks??[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
 	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const mediaTitles=async()=>window.mediaTitles??[]; export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
@@ -316,7 +316,7 @@ test('Clannad partial English subtitles tagged jpn cannot be used as Japanese di
 
 test.describe('a dual-audio file known for one track', () => {
  type Page = import('@playwright/test').Page;
- const row = (no: number, track: number | null) => ({ entry: { _id: `entry-${no}`, no, title: 'Film', edition: 'Film.2001.mp4', words: 1000 }, audioTrack: track });
+ const row = (no: number, track: number | null) => ({ entry: { _id: `entry-${no}`, no, title: 'Film', edition: 'Film.2001.mp4', words: 1000, lang: 'ja' }, audioTrack: track });
  const known = (track: number | null) => [row(7, track)];
  const tracks = (...languages: string[]) => languages.map((language, i) => ({ number: i + 1, language, channels: 2, seconds: 600 }));
  const dual = (rows: unknown, audioTracks = tracks('jpn', 'fra')) => async ({ page }: { page: Page }) => {
@@ -331,7 +331,7 @@ test.describe('a dual-audio file known for one track', () => {
  const newForm = (page: Page) => page.getByRole('heading', { name: 'Not in the archive yet' });
  const audio = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: 'Audio', exact: true });
  const watch = (page: import('@playwright/test').Page) => page.getByRole('link', { name: 'Watch it' });
- const form = (page: import('@playwright/test').Page) => page.getByRole('button', { name: 'Make the learnsub' });
+ const form = (page: import('@playwright/test').Page) => page.locator('form').getByRole('button', { name: 'Make the learnsub' });
 
  test('shows Found on that track and the Make form on the other, keeping what the form holds', async ({ page }) => {
   await dual(known(1))({ page });
@@ -354,6 +354,85 @@ test.describe('a dual-audio file known for one track', () => {
   await form(page).click();
   await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ audioTrack: 2, lang: 'fr' });
  });
+ const makeAnother = (page: Page) => page.getByRole('button', { name: 'Make the learnsub' });
+ const creates = (page: Page) => page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'jobs:create').map((c: any) => c.args));
+
+ test('Found offers making another from the file, with the language and track locked to the family, and Start sends the entry', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 1.5 } }); });
+  await dual(known(1))({ page });
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  await makeAnother(page).click();
+  await expect(form(page)).toBeEnabled();
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible(); // not "Not in the archive yet"
+  await expect(page.getByRole('link', { name: /Film/ })).toHaveAttribute('href', '/entry/7');
+  await expect(spoken(page)).toBeDisabled();
+  await expect(spoken(page)).toHaveValue('ja');
+  await expect(audio(page)).toBeDisabled();
+  await expect(audio(page)).toHaveValue('1');
+  await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toHaveCount(0);
+  await form(page).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+  const [args] = await creates(page);
+  expect(args).toMatchObject({ entryId: 'entry-7', anchorOffsetSeconds: 1.5, lang: 'ja', audioTrack: 1, title: 'Film', target: 'en' });
+  expect(args).not.toHaveProperty('identity');
+  const calls = await page.evaluate(() => (window as any).calls);
+  expect(calls.some((c: any) => c.name === 'metadata:request')).toBe(false);
+  const access = calls.find((c: any) => c.name === 'compatibility:fileAccess');
+  expect(access.args).toMatchObject({ entryId: 'entry-7' });
+  expect(calls.find((c: any) => c.name === 'jobs:start').args.key).toBe(args.key);
+ });
+
+ test('an exact file with no offset sends 0, and asks for no reference', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 } }); });
+  await dual(known(1))({ page });
+  await makeAnother(page).click();
+  await form(page).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+  expect((await creates(page))[0].anchorOffsetSeconds).toBe(0);
+  expect(await page.evaluate(() => (window as any).referenceStarted)).toBeUndefined();
+ });
+
+ test('making another can be left for Found, and a track with no row offers the ordinary form', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { failReference: true }); }); // the ordinary form's reference, which would take time
+  await dual(known(1))({ page });
+  await makeAnother(page).click();
+  await expect(form(page)).toBeVisible();
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
+  await expect(form(page)).toHaveCount(0);
+  await expect(audio(page)).toBeEnabled();
+  await audio(page).selectOption('2');
+  await expect(page.getByRole('heading', { name: 'Not in the archive yet' })).toBeVisible();
+  await expect(spoken(page)).toBeEnabled();
+  await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toBeVisible();
+  await page.getByRole('radio', { name: 'Film', exact: true }).check();
+  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+  await form(page).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+  const [args] = await creates(page);
+  expect(args).not.toHaveProperty('entryId');
+  expect(args).not.toHaveProperty('anchorOffsetSeconds');
+  expect(args).toHaveProperty('identity');
+ });
+
+ test('what was picked for another track survives a visit to make another', async ({ page }) => {
+  await dual(known(1))({ page });
+  await audio(page).selectOption('2');
+  await page.getByRole('textbox', { name: 'Film title', exact: true }).fill('My own title');
+  await audio(page).selectOption('1');
+  await makeAnother(page).click();
+  await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toBeHidden();
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+  await audio(page).selectOption('2');
+  await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toHaveValue('My own title');
+ });
+
+ test('a file whose audio can\'t be read isn\'t offered making another', async ({ page }) => {
+  await dual(known(1), [])({ page });
+  await expect(watch(page)).toBeVisible();
+  await expect(makeAnother(page)).toHaveCount(0);
+ });
+
  test('opens on a track it is known for rather than the default, with no search for a form it never showed', async ({ page }) => {
   await dual(known(2))({ page });
   await expect(watch(page)).toBeVisible();

@@ -8,7 +8,7 @@ import { seal } from '../sealed';
 import { t } from '../i18n/index.svelte';
 import { clear, entries } from '../report/log';
 import { splitTimings } from './layers';
-import { AnotherCopyError, openEntry, openForViewer, openLayers } from './open-entry';
+import { AnotherCopyError, familyAccess, openEntry, openForViewer, openLayers } from './open-entry';
 import type { Timings, Translation } from './versions';
 
 const translation = (kind: Translation['kind'], language: string, text: string): Translation => ({ kind, language, provenance: kind === 'gloss' ? 'generated' : 'provided',
@@ -196,5 +196,16 @@ describe('openForViewer', () => {
 	});
 	it('is not available for a family with no sources', async () => {
 		await expect(openForViewer(fake({ rows: [] }), entry, file, fp, 'en', [])).rejects.toThrow(t('watch.error.noTimings'));
+	});
+});
+
+describe('familyAccess', () => {
+	it('is the file\'s own key for an exact file, with its offset', async () => {
+		const own = await fileKey(file);
+		expect(await familyAccess(fake({ access: { audioTrack: 2, subtitleOffsetSeconds: 0, status: 'exact' } }), id, file, fp)).toMatchObject({ key: own, offset: 0 });
+	});
+	it('is the family key a compatible copy unwraps, with its offset', async () => {
+		const family = 'cd'.repeat(32), wrappedKey = await wrapKey(family, await fileKey(file), `file:${id}:${fp}`);
+		expect(await familyAccess(fake({ access: { wrappedKey, audioTrack: 2, subtitleOffsetSeconds: 1.5, status: 'compatible' } }), id, file, fp)).toMatchObject({ key: family, offset: 1.5 });
 	});
 });

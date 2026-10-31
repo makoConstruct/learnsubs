@@ -13,7 +13,7 @@ import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 import { checkSpend, economyKnobs, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
 import { admit, costsOf, isAddition, jobQ, settle } from './economy';
 import type { Doc, Id } from './_generated/dataModel';
-import type { DatabaseWriter, MutationCtx } from './_generated/server';
+import type { DatabaseReader, DatabaseWriter, MutationCtx } from './_generated/server';
 
 type Stage = Infer<typeof stage>;
 const STAGES: Stage[] = [
@@ -63,6 +63,10 @@ export const create = mutation({
 		srcChars: v.optional(v.number()),
 		trChars: v.optional(v.number()),
 		streams: v.optional(streamsValue),
+		// A new source in this family, by a member (not a new family). `key` is then the family key the member unwraps, and
+		// anchorOffsetSeconds the member's offset (compatibility.fileAccess).
+		entryId: v.optional(v.id('entries')),
+		anchorOffsetSeconds: v.optional(v.number()),
 		key: v.string() // fileKey of the video, to seal the learnsub with
 	},
 	handler: async (ctx, { key, identity, ...a }) => {
@@ -81,18 +85,31 @@ export const create = mutation({
 			throw userError('make.badLength');
 		if (!a.target || !isTranslationLanguage(a.target)) throw userError('make.reloadLanguage');
 		if (a.trLanguage !== undefined && !isTranslationLanguage(a.trLanguage)) throw userError('make.badSubtitleLanguage');
-		if (identity) {
-			if (a.workId) throw userError('make.oneIdentity');
-			const selected = await resolveIdentity(ctx, identity);
-			a.workId = selected.workId; a.title = selected.title;
+		if (a.anchorOffsetSeconds !== undefined && (!a.entryId || !Number.isFinite(a.anchorOffsetSeconds))) throw new Error('bad offset');
+		let media;
+		if (a.entryId) {
+			if (identity || a.workId) throw userError('make.oneIdentity');
+			const entry = await ctx.db.get(a.entryId);
+			if (!entry) throw userError('make.gone');
+			if (a.lang !== entry.lang) throw userError('make.reloadLanguage'); // a family is one recording
+			const rows = await ctx.db.query('files').withIndex('by_fp_entry', (q) => q.eq('fp', a.fp).eq('entryId', entry._id)).take(20);
+			if (!rows.some((f) => f.audioTrack === undefined || f.audioTrack === a.audioTrack)) throw userError('make.reloadAudio');
+			a.workId = entry.workId; a.title = entry.title; a.year = entry.year;
+			media = entry.media;
+		} else {
+			if (identity) {
+				if (a.workId) throw userError('make.oneIdentity');
+				const selected = await resolveIdentity(ctx, identity);
+				a.workId = selected.workId; a.title = selected.title;
+			}
+			if (a.workId) {
+				const work = await ctx.db.get(a.workId);
+				if (!work || work.kind === 'series') throw userError('make.chooseExisting');
+				const parent = work.seriesId ? await ctx.db.get(work.seriesId) : null;
+				a.title = identityTitle(work, parent); a.year = work.year;
+			}
+			media = a.workId ? await identitySnapshot(ctx.db, a.workId) : undefined;
 		}
-		if (a.workId) {
-			const work = await ctx.db.get(a.workId);
-			if (!work || work.kind === 'series') throw userError('make.chooseExisting');
-			const parent = work.seriesId ? await ctx.db.get(work.seriesId) : null;
-			a.title = identityTitle(work, parent); a.year = work.year;
-		}
-		const media = a.workId ? await identitySnapshot(ctx.db, a.workId) : undefined;
 		const jobId = await ctx.db.insert('jobs', { ...a, ...(media ? { media } : {}), formatVersion, generateGloss: true, status: 'uploading', stages: STAGES, inputs: [] });
 		await ctx.db.insert('jobKeys', { jobId, key });
 		await ctx.scheduler.runAfter(UPLOAD_LIFETIME, internal.jobs.expireUpload, { jobId });
@@ -137,12 +154,13 @@ export const addTranslation = mutation({
 /** Errors and log lines are shown to whoever has the job's ID: no URLs (signed R2 URLs turn up in HTTP client errors). */
 const shown = (text: string) => text.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[url]').slice(0, 2000);
 
-/** A job's end, however it comes: its plaintext key goes, its protected key and media registration pass to its entry
- * (when it made one) or go too, and its uploads are deleted, again after late PUTs, and its log after a month. A job
+/** A job's end, however it comes: its plaintext key goes, its protected key and media registration pass to the entry
+ * it made (when it made one; a family keeps its own) or go too, and its uploads are deleted, again after late PUTs, and
+ * its log after a month. A job
  * that failed after starting keeps its subtitle uploads for RETAIN_FAILED, for problem reports; whatever it put under
  * its output keys goes, as it publishes nothing. */
 async function finish(ctx: MutationCtx, job: Doc<'jobs'>, end: Partial<Doc<'jobs'>> & { status: 'done' | 'failed' }) {
-	const jobId = job._id, entryId = end.status === 'done' ? end.entryId : undefined;
+	const jobId = job._id, entryId = end.status === 'done' && !job.entryId ? end.entryId : undefined;
 	const started = end.status === 'failed' && (job.status === 'queued' || job.status === 'running');
 	const retained = started ? job.inputs.filter((i) => i.role !== 'audio').map((i) => i.key) : [];
 	await ctx.db.patch(jobId, { ...await settle(ctx, job, end.status), ...end, ...(end.error !== undefined && { error: shown(end.error) }), inputs: [],
@@ -178,7 +196,7 @@ async function abandonUpload(ctx: MutationCtx, job: Doc<'jobs'>, error: string) 
 	await ctx.scheduler.runAfter(ABANDONED_LIFETIME, internal.jobs.deleteAbandoned, { jobId: job._id });
 }
 /** A job that ended before it started: nothing was paid for it or made from it. */
-export const abandoned = (job: Doc<'jobs'>) => job.status === 'failed' && job.startedAt === undefined && !job.entryId
+export const abandoned = (job: Doc<'jobs'>) => job.status === 'failed' && job.startedAt === undefined
 	&& job.stages.find((s) => s.id === 'extract')?.state !== 'done';
 
 /** A week after an upload was abandoned, its job goes (abandonUpload). */
@@ -238,6 +256,7 @@ export const start = mutation({
 		if (!job || job.status !== 'uploading') throw new Error('job already started');
 		await requireKey(ctx, jobId, key);
 		if (!job.inputs.some((i) => i.role === 'audio')) throw new Error('no audio uploaded');
+		if (job.entryId && !await ctx.db.get(job.entryId)) throw userError('make.gone');
 		// Without spoken-language subtitles the pipeline transcribes the audio, the expensive case.
 		const transcribe = !job.inputs.some((i) => i.role === 'src_subs');
 		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
@@ -267,14 +286,30 @@ export const start = mutation({
 	}
 });
 
+/** The source a finished job made, which is what its page opens. */
+const madeSource = async (db: DatabaseReader, job: Doc<'jobs'>) => {
+	const entryId = job.entryId;
+	return entryId && (await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).find((s) => s.jobId === job._id)?._id;
+};
+/** The offset of the member a finished job came from, for its page's download: its fingerprint stays here. */
+const memberOffset = async (db: DatabaseReader, job: Doc<'jobs'>) => {
+	const entryId = job.entryId;
+	if (!entryId) return undefined;
+	const rows = await db.query('files').withIndex('by_fp_entry', (q) => q.eq('fp', job.fp).eq('entryId', entryId)).take(20);
+	const row = rows.find((f) => !f.wrappedKey) ?? rows[0];
+	return row && (row.subtitleOffsetSeconds ?? 0);
+};
+
 /** A job, as its page shows it to anyone with the ID: not its fingerprint, storage keys or pipeline bookkeeping. */
 export const get = query({
 	args: { jobId: v.id('jobs') },
 	handler: async (ctx, { jobId }) => {
 		const job = await ctx.db.get(jobId);
 		if (!job) return null;
-		const { _id, _creationTime, status, stages, title, year, fileName, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target, sourceId } = job;
-		return { _id, _creationTime, status, stages, title, year, fileName, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target, sourceId, addition: isAddition(job) };
+		const { _id, _creationTime, status, stages, title, year, fileName, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target } = job;
+		return { _id, _creationTime, status, stages, title, year, fileName, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target,
+			sourceId: job.sourceId ?? (status === 'done' ? await madeSource(ctx.db, job) : undefined), memberOffsetSeconds: status === 'done' ? await memberOffset(ctx.db, job) : undefined,
+			addition: isAddition(job) };
 	}
 });
 
@@ -305,10 +340,12 @@ export const _inputs = internalMutation({
 		const job = await ctx.db.get(jobId);
 		if (!job) throw new Error('no such job');
 		const k = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).unique();
-		const source = job.sourceId && await ctx.db.get(job.sourceId);
+		// An addition's source, or the first of the family a new source joins: `key` must open it, before anything is spent.
+		const entryId = job.entryId, source = job.sourceId ? await ctx.db.get(job.sourceId)
+			: entryId && await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).first();
 		return { lang: job.lang, minutes: job.minutes, inputs: job.inputs, edition: job.fileName, key: k?.key, audioTrack: job.audioTrack,
 			formatVersion: job.formatVersion ?? 1, target: job.target, trLanguage: job.trLanguage,
-			addition: job.sourceId !== undefined, sourceObject: source?.object, srcChars: job.srcChars, trChars: job.trChars };
+			addition: job.sourceId !== undefined, inFamily: job.entryId !== undefined, sourceObject: source?.object, srcChars: job.srcChars, trChars: job.trChars };
 	}
 });
 
@@ -326,14 +363,15 @@ export const protectKey = internalMutation({
 export const dispatch = internalAction({
 	args: { jobId: v.id('jobs') },
 	handler: async (ctx, { jobId }) => {
-		const { lang, minutes, inputs, edition, key, audioTrack, formatVersion, target, trLanguage, addition, sourceObject, srcChars, trChars } = await ctx.runMutation(internal.jobs._inputs, { jobId });
+		const { lang, minutes, inputs, edition, key, audioTrack, formatVersion, target, trLanguage, addition, inFamily, sourceObject, srcChars, trChars } = await ctx.runMutation(internal.jobs._inputs, { jobId });
 		const url = process.env.PIPELINE_URL, secret = process.env.PIPELINE_SECRET;
 		const fail = (error: string) => ctx.runMutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error }] });
 		if (!url || !secret) return void (await fail('PIPELINE_URL / PIPELINE_SECRET are not set on this deployment'));
 		if (!key) return void (await fail('the job has no key to seal its learnsub with'));
 		if (addition && !sourceObject) return void (await fail('The source was taken out of the archive before this translation started.'));
-		// A translation added to a source keeps its entry's protected key (entryKeys); it has nothing new to protect.
-		if (!addition) try {
+		if (inFamily && !sourceObject) return void (await fail('The entry was taken out of the archive before this started.'));
+		// A job in a family keeps its entry's protected key (entryKeys); it has nothing new to protect.
+		if (!inFamily) try {
 			const context = `job:${jobId}`, wrappingKey = process.env.LIBRARY_KEY_SECRET;
 			if (!wrappingKey || !/^[a-f0-9]{64}$/.test(wrappingKey)) throw new Error('Library key protection is not configured.');
 			await ctx.runMutation(internal.jobs.protectKey, { jobId, context, wrappedKey: await wrapKey(key, wrappingKey, context) });
@@ -406,17 +444,22 @@ async function refusal(ctx: MutationCtx, job: Doc<'jobs'>, e: Done): Promise<str
 		return null;
 	}
 	if (!e.source) return 'The pipeline made no source.';
+	if (job.entryId) return await ctx.db.get(job.entryId) ? null : 'The entry was taken out of the archive while this was being made.';
 	if (!await ctx.db.query('jobProtectedKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).first())
 		return 'Cannot publish a learnsub without its protected original file key.';
 	return null;
 }
 
-/** A job's layers, in one mutation: a new job's entry and source, then its translations in order, `_creationTime` being
- * the order they list in. A gloss replaces what's current for its source and language, which stays stored. Returns the entry. */
+/** A job's layers, in one mutation: a new job's entry and source, or a new source in its family, then its translations
+ * in order, `_creationTime` being the order they list in. A gloss replaces what's current for its source and language,
+ * which stays stored. Returns the entry. */
 async function publish(ctx: MutationCtx, job: Doc<'jobs'>, e: Done): Promise<Id<'entries'>> {
 	let sourceId = job.sourceId, entryId: Id<'entries'>;
 	if (sourceId) entryId = (await ctx.db.get(sourceId))!.entryId;
-	else {
+	else if (job.entryId) {
+		entryId = job.entryId;
+		sourceId = await addSource(ctx, job, entryId, e.source!, job.anchorOffsetSeconds ?? 0);
+	} else {
 		({ entryId, sourceId } = await addEntry(ctx, job, e, e.source!));
 	}
 	for (const t of e.translations) {
@@ -573,6 +616,9 @@ export const outputUploadUrls = internalMutation({
 	}
 });
 
+const addSource = (ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, entryId: Id<'entries'>, source: NonNullable<Done['source']>, anchorOffsetSeconds: number) =>
+	ctx.db.insert('sources', { entryId, kind: source.kind, object: source.key, engine: source.engine, anchorOffsetSeconds, cues: source.cues, words: source.words, jobId: job._id });
+
 /** The entry a new job makes, with its source. */
 async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Done, source: NonNullable<Done['source']>) {
 	const counter = await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', 'entry_no')).unique();
@@ -585,7 +631,7 @@ async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Done, 
 	const entryId = await ctx.db.insert('entries', {
 		edition: e.edition, no, title, titleSrc, year, workId: job.workId, media: job.media, lang: job.lang, minutes: job.minutes, audioTrack: job.audioTrack
 	});
-	const sourceId = await ctx.db.insert('sources', { entryId, kind: source.kind, object: source.key, engine: source.engine, anchorOffsetSeconds: 0, cues: source.cues, words: source.words, jobId: job._id });
+	const sourceId = await addSource(ctx, job, entryId, source, 0);
 	const original = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).unique();
 	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId, audioTrack: job.audioTrack, ...(original && { keyId: await keyId(original.key) }) });
 	await entryAdded(ctx.db, entryId);

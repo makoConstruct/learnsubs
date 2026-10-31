@@ -453,6 +453,22 @@ def report_done(rep: Reporter, job: dict, translations: list[dict], source: dict
         raise RuntimeError("the finished learnsub could not be reported")
 
 
+def open_base(job: dict, lang, d: Path) -> dict:
+    """The source layer at `base` (a signed URL), which `key` must open, before anything is paid for: the one an addition
+    builds on, or a family's first, which proves a new source's key is the family's."""
+    from .sealed import unseal
+    fetch(job["base"], d / "base.lse")
+    try:
+        source = unseal((d / "base.lse").read_bytes(), job["key"])
+    except Exception:
+        raise ValueError("this video's key doesn't open the learnsub") from None
+    if source.get("format") != "learnsub-source":
+        raise ValueError("this isn't a source layer")
+    if source["lang"] != lang.code:
+        raise ValueError(f"the learnsub's spoken language is {source['lang']}, not {lang.code}")
+    return source
+
+
 def run_addition(job: dict, rep: Reporter):
     """A gloss in `target` added to the source layer at `base` (a signed URL), which `key` opens: the source is rebuilt
     from it (addition.py), only the gloss, pairing and influences run (and are paid for), and only the new translation's
@@ -463,7 +479,6 @@ def run_addition(job: dict, rep: Reporter):
     from .influence import DEFAULT_MODE, run_section
     from .layers import translation_layer
     from .pair import pair_section
-    from .sealed import unseal
     from .timings import export
 
     check_format(job)
@@ -475,15 +490,7 @@ def run_addition(job: dict, rep: Reporter):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, job_caches(Path(tmp)), \
             contextlib.redirect_stdout(LogLines(rep, stage)):
         d = Path(tmp)
-        fetch(job["base"], d / "base.lse")
-        try:
-            source = unseal((d / "base.lse").read_bytes(), job["key"])
-        except Exception:
-            raise ValueError("this video's key doesn't open the learnsub") from None
-        if source.get("format") != "learnsub-source":
-            raise ValueError("this isn't a source layer")
-        if source["lang"] != lang.code:
-            raise ValueError(f"the learnsub's spoken language is {source['lang']}, not {lang.code}")
+        source = open_base(job, lang, d)
         rebuild_source(source, lang, d)
         rep.send({"type": "generated", "sides": ["gloss"]}, now=True)
 
@@ -521,7 +528,8 @@ def run_addition(job: dict, rep: Reporter):
 
 
 def run(job: dict, rep: Reporter):
-    if job.get("base"):
+    """A job with audio makes a source, a new family's or, with `base`, one more in a family. Without, it's an addition."""
+    if job.get("base") and not job.get("inputs", {}).get("audio"):
         return run_addition(job, rep)
     check_format(job)
     from . import langs
@@ -546,6 +554,8 @@ def run(job: dict, rep: Reporter):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, job_caches(Path(tmp)), \
             contextlib.redirect_stdout(LogLines(rep, stage)):
         d = Path(tmp)
+        if job.get("base"):
+            open_base(job, lang, d)
         inputs = job["inputs"]
         fetch(inputs["audio"], d / "audio")
         src, tr = d / "src.subs", d / "tr.subs"

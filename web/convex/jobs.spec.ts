@@ -7,6 +7,7 @@ import schema from './schema';
 import { unwrapKey } from '../src/lib/media/key-envelope';
 import { seal } from '../src/lib/sealed';
 import { SPOKEN } from '../src/lib/languages';
+import { sourceOffset } from '../src/lib/learnsub/source-choice';
 import { additionDone, asDispatched, GLOSS_ENGINE, gloss, layered, layersDone, objectOf, SOURCE_ENGINE } from './jobs.fixture';
 
 // These tests exercise real Convex validators, transactions and indexes, never storage or the pipeline.
@@ -17,7 +18,8 @@ const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
 	'./jobs.ts': () => import('./jobs'),
 	'./entries.ts': () => import('./entries'),
-	'./settings.ts': () => import('./settings')
+	'./settings.ts': () => import('./settings'),
+	'./compatibility.ts': () => import('./compatibility')
 };
 const jobInput = {
 	fp: 'test-fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const,
@@ -492,5 +494,176 @@ describe('adding a translation to a source', () => {
 		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ addition: true });
 		const made = await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, status: 'done', stages: [], inputs: [] }));
 		expect(await t.query(api.jobs.get, { jobId: made })).toMatchObject({ addition: false });
+	});
+});
+
+describe('making a new source in a family', () => {
+	const key = 'b'.repeat(64), anchorOffsetSeconds = 1.5;
+	/** A family with one source, of which the job's file is a compatible copy on track 3. */
+	const family = (t: TestConvex<typeof schema>) => t.run(async (ctx) => {
+		const entryId = await ctx.db.insert('entries', { edition: 'First.mkv', no: 1, title: 'Family title', year: 1999, lang: 'ja', minutes: 90, audioTrack: 1 });
+		const sourceId = await ctx.db.insert('sources', { entryId, kind: 'transcript', object: 'learnsubs/stored/source.lse', engine: { unknown: 'migrated' }, anchorOffsetSeconds: 0, cues: 2, words: 4 });
+		await ctx.db.insert('files', { fp: jobInput.fp, size: jobInput.size, entryId, audioTrack: 3, subtitleOffsetSeconds: anchorOffsetSeconds, wrappedKey: 'wrapped', keyId: 'k' });
+		await ctx.db.insert('counters', { name: 'entry_no', value: 1 });
+		return { entryId, sourceId };
+	});
+	const ask = (t: TestConvex<typeof schema>, entryId: Id<'entries'>, more = {}) =>
+		t.mutation(api.jobs.create, { ...createInput, key, audioTrack: 3, entryId, anchorOffsetSeconds, ...more });
+	const rows = <T extends 'sources' | 'translations' | 'entries' | 'files' | 'entryKeys' | 'entryMedia'>(t: TestConvex<typeof schema>, table: T) => t.run((ctx) => ctx.db.query(table).collect());
+	const row = (t: TestConvex<typeof schema>, jobId: Id<'jobs'>) => t.run((ctx) => ctx.db.get(jobId));
+	const started = async (t: TestConvex<typeof schema>, jobId: Id<'jobs'>) => {
+		await t.run((ctx) => ctx.db.patch(jobId, { inputs: [{ role: 'audio', key: 'audio' }] }));
+		await t.mutation(api.jobs.start, { jobId, key });
+	};
+
+	it('takes the work, title and year from the entry, whatever the form says', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t);
+		const work = await t.run((ctx) => ctx.db.insert('works', { kind: 'movie', title: 'Family title', search: 'Family title', updatedAt: 1 }));
+		await t.run((ctx) => ctx.db.patch(entryId, { workId: work }));
+		const jobId = await ask(t, entryId, { title: 'Not this', year: 2020 });
+		expect(await row(t, jobId)).toMatchObject({ entryId, workId: work, title: 'Family title', year: 1999, anchorOffsetSeconds, status: 'uploading' });
+		expect((await t.query(api.jobs.get, { jobId }))!.addition).toBe(false);
+	});
+	it('refuses an identity, another language, a track the file has no row for, a file that isn\'t a member, and an entry that\'s gone', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t);
+		await expect(ask(t, entryId, { identity: { title: 'x', kind: 'movie', unverified: true } })).rejects.toThrow(/make\.oneIdentity/);
+		await expect(ask(t, entryId, { lang: 'fr' })).rejects.toThrow(/make\.reloadLanguage/);
+		await expect(ask(t, entryId, { audioTrack: 4 })).rejects.toThrow(/make\.reloadAudio/);
+		await expect(ask(t, entryId, { fp: 'another-file' })).rejects.toThrow(/make\.reloadAudio/);
+		await t.run((ctx) => ctx.db.delete(entryId));
+		await expect(ask(t, entryId)).rejects.toThrow(/make\.gone/);
+		expect(await t.run((ctx) => ctx.db.query('jobs').collect())).toEqual([]);
+	});
+	it('takes a row with no track known for any track', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t);
+		await t.run(async (ctx) => { for (const f of await ctx.db.query('files').collect()) await ctx.db.patch(f._id, { audioTrack: undefined }); });
+		await expect(ask(t, entryId, { audioTrack: 4 })).resolves.toBeDefined();
+	});
+	it('refuses an offset that isn\'t a number, or one with no family', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t);
+		await expect(ask(t, entryId, { anchorOffsetSeconds: Infinity })).rejects.toThrow(/bad offset/);
+		await expect(t.mutation(api.jobs.create, { ...createInput, audioTrack: 3, anchorOffsetSeconds })).rejects.toThrow(/bad offset/);
+	});
+	it('is estimated and admitted as a new family is, for the same inputs', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t);
+		const inFamily = await ask(t, entryId), anew = await t.mutation(api.jobs.create, { ...createInput, key, audioTrack: 3 });
+		await started(t, inFamily); await started(t, anew);
+		const [a, b] = [await row(t, inFamily), await row(t, anew)];
+		expect(a!.q).toEqual(b!.q);
+		expect(a!.estimate).toEqual(b!.estimate);
+		expect(a!.free).toEqual(b!.free);
+		expect(a!.stages).toEqual(b!.stages);
+	});
+	it('sends the pipeline the first source to check the key against, without protecting the key again', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await ask(t, entryId);
+		await started(t, jobId);
+		vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid'); vi.stubEnv('PIPELINE_SECRET', 'fixture');
+		const send = vi.fn(async (_url: unknown, opts: RequestInit) => {
+			expect(JSON.parse(opts.body as string)).toMatchObject({ job_id: jobId, lang: 'ja', key, base: 'https://objects/learnsubs/stored/source.lse',
+				inputs: { audio: 'https://objects/audio' } });
+			return new Response('{}');
+		});
+		vi.stubGlobal('fetch', send);
+		await t.action(internal.jobs.dispatch, { jobId });
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(await rows(t, 'entryKeys')).toEqual([]);
+		expect(await t.run((ctx) => ctx.db.query('jobProtectedKeys').collect())).toEqual([]);
+	});
+	it('publishes a second source with its translations on the entry, with no new number, row or totals', async () => {
+		const t = convexTest(schema, modules), { entryId, sourceId } = await family(t), jobId = await ask(t, entryId);
+		await t.run(async (ctx) => {
+			await ctx.db.insert('counters', { name: 'entries', value: 1 });
+			await ctx.db.insert('counters', { name: 'entry_words', value: 4 });
+		});
+		await started(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'stage', id: 'gloss' }, { ...layersDone(jobId), edition: 'Other.mkv' }] });
+		const job = await t.query(api.jobs.get, { jobId });
+		expect(job).toMatchObject({ status: 'done', entryId, addition: false });
+		const sources = await rows(t, 'sources');
+		expect(sources.map((s) => s._id)[0]).toBe(sourceId);
+		expect(sources[1]).toMatchObject({ entryId, jobId, kind: 'subtitles', object: objectOf(jobId, 'source'), anchorOffsetSeconds });
+		expect(await rows(t, 'translations')).toMatchObject([{ sourceId: sources[1]._id, entryId, jobId, language: 'en', current: true }]);
+		const entries = await rows(t, 'entries');
+		expect(entries).toMatchObject([{ no: 1, edition: 'First.mkv', title: 'Family title' }]);
+		expect(await rows(t, 'files')).toHaveLength(1);
+		expect(await rows(t, 'entryMedia')).toEqual([]);
+		expect(await rows(t, 'entryKeys')).toEqual([]);
+		const count = (name: string) => t.run(async (ctx) => (await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', name)).unique())?.value);
+		expect([await count('entry_no'), await count('entries'), await count('entry_words')]).toEqual([1, 1, 4]);
+		// Its page opens what it made, and the first source still lists first.
+		expect(job!.sourceId).toBe(sources[1]._id);
+		expect((await t.query(api.entries.layers, { entryId })).sources.map((s) => s._id)).toEqual([sourceId, sources[1]._id]);
+		expect((await t.query(api.entries.byFile, { fp: jobInput.fp, keyId: 'k' }))[0].entry.words).toBe(4);
+	});
+	it('gives a viewer on the same file no offset to apply', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await ask(t, entryId);
+		await started(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		const access = (await t.query(api.compatibility.fileAccess, { entryId, fp: jobInput.fp, keyId: 'k' }))!;
+		const { sources } = await t.query(api.entries.layers, { entryId });
+		const made = sources.find((s) => s.anchorOffsetSeconds === anchorOffsetSeconds)!;
+		expect(sourceOffset(access.subtitleOffsetSeconds, made.anchorOffsetSeconds)).toBe(0);
+		expect(sourceOffset(access.subtitleOffsetSeconds, sources[0].anchorOffsetSeconds)).toBe(anchorOffsetSeconds);
+		const job = (await t.query(api.jobs.get, { jobId }))!;
+		expect(job.memberOffsetSeconds).toBe(anchorOffsetSeconds);
+	});
+	it('tells a job\'s page the offset of the member an addition came from', async () => {
+		const t = convexTest(schema, modules), { sourceId } = await family(t);
+		const jobId = await t.mutation(api.jobs.addTranslation, { sourceId, fp: jobInput.fp, size: jobInput.size, key, target: 'de' });
+		expect((await t.query(api.jobs.get, { jobId }))!.memberOffsetSeconds).toBeUndefined(); // not until it's done
+		await t.mutation(internal.jobs.report, { jobId, events: [additionDone(jobId)] });
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ sourceId, memberOffsetSeconds: anchorOffsetSeconds, addition: true });
+	});
+	it('fails without charging when the entry goes before it starts', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await ask(t, entryId);
+		await t.mutation(internal.entries.remove, { no: 1 });
+		await t.run((ctx) => ctx.db.patch(jobId, { inputs: [{ role: 'audio', key: 'audio' }] }));
+		await expect(t.mutation(api.jobs.start, { jobId, key })).rejects.toThrow(/make\.gone/);
+		expect(await row(t, jobId)).toMatchObject({ status: 'uploading' });
+		expect((await row(t, jobId))!.q).toBeUndefined();
+	});
+	it('fails instead of sending, without a charge, when the entry went since it started', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await ask(t, entryId);
+		await started(t, jobId);
+		await t.mutation(internal.entries.remove, { no: 1 });
+		vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid'); vi.stubEnv('PIPELINE_SECRET', 'fixture');
+		const send = vi.fn(); vi.stubGlobal('fetch', send);
+		await t.action(internal.jobs.dispatch, { jobId });
+		expect(send).not.toHaveBeenCalled();
+		const job = await row(t, jobId);
+		expect(job).toMatchObject({ status: 'failed' });
+		expect(job!.charged).toBeUndefined();
+		expect(await t.run((ctx) => ctx.db.query('jobProtectedKeys').collect())).toEqual([]);
+		expect(await rows(t, 'entries')).toEqual([]);
+	});
+	it('fails at publishing, without a charge or a new entry, when the entry went while it ran', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await ask(t, entryId);
+		const { _id: user } = await t.run(async (ctx) => ({ _id: await ctx.db.insert('users', { balance: 1_000_000_000 } as never) }));
+		await started(t, jobId);
+		await t.run((ctx) => ctx.db.patch(jobId, { status: 'running', userId: user, margin: 0.5, free: undefined, estimate: { low: 1, high: 1_000_000 } as never }));
+		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'spend', kind: 'gloss', usd: 1 }] });
+		await t.mutation(internal.entries.remove, { no: 1 });
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		const job = await row(t, jobId);
+		expect(job).toMatchObject({ status: 'failed' });
+		expect(job!.charged).toBeUndefined();
+		expect(await t.run((ctx) => ctx.db.query('ledger').collect())).toEqual([]);
+		expect(await rows(t, 'entries')).toEqual([]);
+		expect(await rows(t, 'sources')).toEqual([]);
+		expect(await t.run(async (ctx) => (await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', 'entry_no')).unique())?.value)).toBe(1);
+	});
+	it('goes like any other abandoned upload, a week after it\'s cancelled', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await ask(t, entryId);
+		await t.mutation(api.jobs.cancelUpload, { jobId, key });
+		await t.mutation(internal.jobs.deleteAbandoned, { jobId });
+		expect(await row(t, jobId)).toBeNull();
+	});
+	it('doesn\'t take a reference it was sent as the anchor\'s', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await ask(t, entryId);
+		await started(t, jobId);
+		await t.run((ctx) => ctx.db.insert('jobMedia', { jobId, wrappedKey: 'w', context: 'c', profile: { version: 1, video: { start: 0, end: 1 }, audio: { start: 0, end: 1, track: 3, language: 'ja' } }, reference: { version: 1, windows: [] } }));
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		expect(await rows(t, 'entryMedia')).toEqual([]);
+		expect(await t.run((ctx) => ctx.db.query('jobMedia').collect())).toEqual([]);
 	});
 });

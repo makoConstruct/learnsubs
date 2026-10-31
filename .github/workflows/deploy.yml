@@ -1,5 +1,5 @@
 # Keep source filters in sync with ./deploy. Releases are ordered, never parallel:
-# functions -> opening the archive -> cleanup, which deletes old files -> pipeline -> web -> verification.
+# functions -> opening the archive -> cleanup -> pipeline -> web -> verification.
 # A target's changes count from its last successful deploy (tag deployed/<target>, moved by the record job), not
 # from the previous push: a run still pending when the next push comes is cancelled, and a failed one is retried
 # by the next run.

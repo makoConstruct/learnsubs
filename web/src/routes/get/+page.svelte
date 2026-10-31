@@ -27,6 +27,7 @@
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
 	import { analyseSubtitles, type SubAnalysis } from '#lib/subs/analyse.ts';
 	import { LAYERS_VERSION } from '#lib/learnsub/versions.ts';
+	import { familyAccess } from '#lib/learnsub/open-entry.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { usd } from '#lib/money.ts';
@@ -81,11 +82,14 @@
 	// The selected track's family; a row with no track known counts for any.
 	const found = $derived(matches.find((m) => m.audioTrack === audioTrack) ?? matches.find((m) => m.audioTrack === null));
 	let trackStartedFor = $state<File | null>(null); // the file a known track has been started on, once it could be
+	// The family a new source is being made in, by this file: it opens the form from Found, for the track and language it's for.
+	let makingFor = $state.raw<NonNullable<typeof found>['entry'] | null>(null);
 	let view = $derived(
-		!picked.file ? 'choose' : making ? 'making' : !picked.fp || match.isLoading || probing || seriesId && seriesResult.isLoading || matches.length && trackStartedFor !== picked.file ? 'lookup' : found ? 'found' : 'new'
+		!picked.file ? 'choose' : making ? 'making' : !picked.fp || match.isLoading || probing || seriesId && seriesResult.isLoading || matches.length && trackStartedFor !== picked.file ? 'lookup' : found && !makingFor ? 'found' : 'new'
 	);
 	const seriesCheck = $derived(series && picked.file && !probing ? prepareSeriesFile(series, { filename: picked.file.name, durationSeconds: measuredDuration, audio }) : null);
 	const seriesReady = $derived(!seriesId || !!(series && seriesCheck && !seriesCheck.blocking && (!seriesCheck.warnings.length || seriesReviewed)));
+	const seriesClear = $derived(!!makingFor || seriesReady);
 	let textTracks = $derived(subTracks.filter((t) => TEXT_CODECS.includes(t.codec)));
 	let minutes = $derived(Math.round((audio.find(t => t.number === audioTrack)?.seconds ?? 0) / 60));
 	// Subtitles are read as soon as they're chosen, so the cost offered is on their length, not guessed from minutes: an
@@ -96,10 +100,18 @@
 	let filesRead = $state.raw(new Map<File, string>());
 	const formShown = $derived(view === 'new' || view === 'making');
 	// Once shown, the form stays mounted (hidden) while making or on a track that's found, so a return to it keeps what
-	// was chosen, the identity included. A file that opens on Found doesn't mount it, or search for its title.
+	// was chosen, the identity included. A file that opens on Found doesn't mount it, or search for its title, and neither
+	// does making a new source from there, which has no identity to choose.
 	let formKeptFor = $state<File | null>(null);
-	$effect(() => { if (formShown) formKeptFor = picked.file; });
+	$effect(() => { if (formShown && !makingFor) formKeptFor = picked.file; });
 	const formMounted = $derived(formShown || view === 'found' && formKeptFor === picked.file);
+	/** A new source in the family this track is found in: one recording, so its track and language are the family's. */
+	function makeInFamily(row: NonNullable<typeof found>) {
+		makingFor = row.entry;
+		audioTrack = row.audioTrack ?? audioTrack;
+		if (lang !== row.entry.lang) { lang = row.entry.lang as SpokenLanguage; pickSubtitles(); }
+		error = '';
+	}
 	$effect(() => {
 		const file = picked.file, numbers = textTracks.map((t) => t.number);
 		if (!file || probing || !formShown || !numbers.length || untrack(() => tracksRead?.file === file)) return;
@@ -175,7 +187,7 @@
 	});
 
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
-		operation?.abort(); defaultsFor = undefined; trackStartedFor = null; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
+		operation?.abort(); defaultsFor = undefined; trackStartedFor = null; makingFor = null; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
 		Object.assign(picked, { file: f, handle, fp: null });
 		rememberVideo(handle);
 		error = '';
@@ -271,7 +283,7 @@
 	provide('get', () => picked.file ? {
 		jobId: madeJob,
 		files: error ? held : undefined, // the subtitles go along when making failed
-		data: { file: picked.file, fp: picked.fp, view, probing, lang, audioTrack, trLanguage, seriesId, streams: streams(picked.file, { src: srcSubs, tr: trSubs }),
+		data: { file: picked.file, fp: picked.fp, view, probing, lang, audioTrack, trLanguage, seriesId, makingFor: makingFor?.no, streams: streams(picked.file, { src: srcSubs, tr: trSubs }),
 			work: selectedWork && { chosen: selectedWork.title, workId: selectedWork.workId, ...selectedWork.draft },
 			offer: offer.data?.kind, open: open.data, extract: making ? { step: extract.step, done: extract.done, total: extract.total } : undefined,
 			match: match.data?.map((m) => ({ no: m.entry.no, edition: m.entry.edition, audioTrack: m.audioTrack })), error, referenceWarning }
@@ -294,16 +306,17 @@
 	}
 
 	async function make() {
-		if (!seriesReady || pipelineFormatVersion < LAYERS_VERSION || noDialogue) return;
+		if (!seriesClear || pipelineFormatVersion < LAYERS_VERSION || noDialogue) return;
 		if (!lang) return void (error = t('make.get.needLanguage'));
-		if (!selectedWork) return void (error = t('make.get.needMatch'));
+		const family = makingFor;
+		if (!family && !selectedWork) return void (error = t('make.get.needMatch'));
 		if (nativeLanguage.code === lang && sameConfirmed !== lang) return void (sameAsked = true);
 		sameAsked = false;
 		const file = picked.file!, fp = picked.fp!;
 		const selectedAudioTrack = audioTrack;
 		const selectedLang = lang;
-		const selectedTitle = selectedWork.title;
-		const identity = structuredClone($state.snapshot(selectedWork.draft)), durationMinutes = minutes;
+		const selectedTitle = family?.title ?? selectedWork!.title;
+		const identity = family ? undefined : structuredClone($state.snapshot(selectedWork!.draft)), durationMinutes = minutes;
 		const sources = { src: srcSubs, tr: trSubs };
 		const shown = offer.data; // what Start was pressed on
 		const target = nativeLanguage.code, translationLanguage = trLanguage;
@@ -322,7 +335,9 @@
 		active.signal.addEventListener('abort', abort, { once: true });
 		const step = (name: string, done: number, total: number, unitKey: string) => { if (!active.signal.aborted) Object.assign(extract, { step: name, done, total, unitKey }); };
 		try {
-			key = await fileKey(file);
+			// A new source is sealed with the family key, which this file opens the family with.
+			const access = family ? await familyAccess(client, family._id, file, fp) : null;
+			key = access?.key ?? await fileKey(file);
 			if (active.signal.aborted) return;
 			// Subtitles: what was read for the offer; tracks it couldn't read, in one pass over the file now.
 			const already = { src: readText(sources.src), tr: readText(sources.tr) };
@@ -360,14 +375,16 @@
 			const s = streams(file, sources), summary = s && { streams: s };
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
-				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss: true, formatVersion: LAYERS_VERSION,
+				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, generateGloss: true, formatVersion: LAYERS_VERSION,
+				...(identity && { identity }), ...(family && access && { entryId: family._id, anchorOffsetSeconds: access.offset }),
 				target, ...(trSubs.kind !== 'none' && { trLanguage: translationLanguage }),
 				...(subs.src && { srcChars: counts.srcChars }), ...(subs.tr && { trChars: counts.trChars }), ...summary
 			});
 			madeJob = jobId;
 			rememberKey(`job:${jobId}`, key); // for the job page, when it's opened again without the video
 			if (active.signal.aborted) return;
-			if (compatibility.data?.retention) {
+			// A family has its reference: the first registration stays.
+			if (compatibility.data?.retention && !family) {
 				try {
 					step('readingReference', 0, 100, 'percent');
 					const profile = await probeMedia(file, selectedAudioTrack);
@@ -413,25 +430,27 @@
 </script>
 
 {#snippet languageSelect(id: string)}
-	<select {id} bind:value={lang} onchange={followLanguage}>
+	<select {id} bind:value={lang} onchange={followLanguage} disabled={!!makingFor}>
 		{#if !lang}<option value={null}>{t('make.get.choose')}</option>{/if}
 		{#each spokenOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}
 	</select>
 {/snippet}
 {#snippet audioSelect(id: string)}
-	<select {id} bind:value={audioTrack} onchange={followTrack}>
+	<select {id} bind:value={audioTrack} onchange={followTrack} disabled={!!makingFor}>
 		{#each audio as a (a.number)}<option value={a.number}>{t('make.get.audioTrack', { number: a.number, language: a.language, channels: a.channels })}</option>{/each}
 	</select>
 {/snippet}
 
 <div class="mast measure">
-	<h1>{t(`make.get.title.${view}`)}</h1>
+	<h1>{t(`make.get.title.${makingFor && view === 'new' ? 'found' : view}`)}</h1>
+	{#if !makingFor || view !== 'new'}
 	<p class="intro">
 		{#if view === 'found'}{t('make.get.intro.found')}
 		{:else if view === 'new'}{t('make.get.intro.new')}
 		{:else if view === 'making'}{t('make.get.intro.making')}
 		{:else}{t('make.get.intro.choose')}{/if}
 	</p>
+	{/if}
 </div>
 
 {#if seriesId && !seriesResult.isLoading}
@@ -464,25 +483,29 @@
 	</dl>
 	<div class="actions section">
 		<a class="btn" href="/watch?entry={found.entry.no}">{t('make.get.watch')} <span class="arr">→</span></a>
+		{#if audio.some((a) => a.number === audioTrack)}<button class="btn alt" type="button" onclick={() => makeInFamily(found)}>{t('make.get.make')}</button>{/if}
 		<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 	</div>
 {/if}
 {#if formMounted}
 	<div hidden={view !== 'new'}>
-	{#if series && seriesCheck}
+	{#if series && seriesCheck && !makingFor}
 		{#if seriesCheck.blocking}<p class="error measure" role="alert">{seriesCheck.blocking}</p>
 		{:else if seriesCheck.warnings.length && !seriesReviewed}
 			<div class="notice measure"><h3>{t('make.get.checkFile')}</h3>{#each seriesCheck.warnings as warning}<p>{warning}</p>{/each}<button type="button" class="btn small" onclick={() => { seriesReviewed = true; }}>{t('make.get.useSeriesAnyway')}</button></div>
 		{:else}<p class="small dim measure">{t('make.get.seriesRead')}</p>{/if}
 	{/if}
-	{#if seriesReady}
+	{#if seriesReady && (!makingFor || formKeptFor === picked.file)}
+	<div hidden={!!makingFor}>
 	{#key picked.file}
 		<IdentityPicker initialKind={series ? 'series' : guessedKind} initialTitle={series?.title ?? guessedTitle} alternateTitles={series ? [] : taggedTitles} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
 	{/key}
+	</div>
 	{/if}
-	{#if view === 'new' && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
+	{#if view === 'new' && !makingFor && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">{t('make.get.yourFile')}</span><span class="dd">{t('make.get.fileMinutes', { name: picked.file?.name ?? '', minutes })}</span>
+		{#if makingFor}<span class="dt">{t('make.get.matchedEntry')}</span><span class="dd"><a href="/entry/{makingFor.no}">{entryNo(makingFor.no)} · {makingFor.title}</a></span>{/if}
 		<label class="dt" for="lang">{t('make.get.spokenLanguage')}</label>
 		<span class="dd">
 			{@render languageSelect('lang')}
@@ -553,7 +576,8 @@
 			{/if}
 			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < LAYERS_VERSION || refused || subsPending || noDialogue || !offer.data}>{t('make.get.make')} <span class="arr">→</span></button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork && !makingFor || !seriesClear || !lang || pipelineFormatVersion < LAYERS_VERSION || refused || subsPending || noDialogue || !offer.data}>{t('make.get.make')} <span class="arr">→</span></button>
+				{#if makingFor}<button class="btn alt" type="button" onclick={() => { makingFor = null; }}>{t('site.picker.cancel')}</button>{/if}
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 			</div>
 		</span>

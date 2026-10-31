@@ -191,7 +191,10 @@ export default defineSchema({
 		retained: v.optional(v.array(v.string())), // R2 keys of a failed job's subtitle uploads, kept for reports (RETAIN_FAILED)
 		// Tracks whose text we generated (a machine transcript, a translation).
 		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))),
+		// What it published to; from the start for an addition, or a job making a new source in a family.
 		entryId: v.optional(v.id('entries')),
+		// A new source's: the offset of the member it's made from, kept on the source (sources.anchorOffsetSeconds).
+		anchorOffsetSeconds: v.optional(v.number()),
 		error: v.optional(v.string()),
 		startedAt: v.optional(v.number()),
 		finishedAt: v.optional(v.number()),

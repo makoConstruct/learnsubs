@@ -14,7 +14,8 @@
 	import { defaultTranslation } from '#lib/learnsub/versions.ts';
 	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
-	import { openLayers } from '#lib/learnsub/open-entry.ts';
+	import { familyAccess, openLayers } from '#lib/learnsub/open-entry.ts';
+	import { rememberSource } from '#lib/learnsub/source-choice.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { entryNo } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
@@ -39,6 +40,7 @@
 	});
 	const entry = useQuery(api.entries.byId, () => (job.data?.entryId ? { id: job.data.entryId } : 'skip'));
 	let j = $derived(job.data);
+	const layers = useQuery(api.entries.layers, () => (job.data?.status === 'done' && job.data.entryId ? { entryId: job.data.entryId } : 'skip'));
 	let now = $state(Date.now());
 	$effect(() => {
 		const t = setInterval(() => (now = Date.now()), 1000);
@@ -61,8 +63,8 @@
 	const save = (url: string, name: string) =>
 		saveAs(url, name, video).then(() => (saveError = ''), (e) => (saveError = t('make.job.saveError', { name, reason: (e as Error).message })));
 
-	// The learnsub itself, made here as soon as the job is done. Its entry is sealed with the video's key, which this
-	// browser kept when the job started, or which is made again from the video.
+	// The learnsub itself, made here as soon as the job is done. Its entry is sealed with the family key, which this
+	// browser kept when the job started, or which comes again from the video.
 	const client = useConvexClient();
 	let timings = $state<Timings | null>(null);
 	let key = $state<string | null>(null);
@@ -82,7 +84,7 @@
 		loadedFor = want;
 		(async () => {
 			try {
-				({ timings } = await openLayers(client, e, k, j.sourceId));
+				({ timings } = await openLayers(client, e, k, j.sourceId, j.memberOffsetSeconds));
 			} catch (err) {
 				loadError = t('make.job.loadError', { reason: errorText(err) });
 			}
@@ -119,7 +121,7 @@
 			const print = await fingerprint(f);
 			if (!(await client.query(api.jobs.isFile, { jobId, fp: print }))) throw new Error(t('make.job.notThisFile'));
 			fp = print;
-			key = await fileKey(f);
+			key = j?.entryId ? (await familyAccess(client, j.entryId, f, print)).key : await fileKey(f);
 			rememberKey(`job:${jobId}`, key);
 		} catch (err) {
 			loadError = t('make.job.useError', { name: f.name, reason: errorText(err) });
@@ -170,7 +172,7 @@
 
 	{#if j.status === 'done'}
 		<div class="actions">
-			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`}>{t('make.job.watch')} <span class="arr">→</span></a>{/if}
+			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`} onclick={() => { if (j.sourceId && (layers.data?.sources.length ?? 0) > 1) rememberSource(j.entryId!, j.sourceId); }}>{t('make.job.watch')} <span class="arr">→</span></a>{/if}
 			<DownloadMenu subtitles={built ? saveLearnsub : undefined}
 				readingsLang={readingAids ? timings!.lang : ''} {hasReadings}>
 				{#snippet exportOptions()}

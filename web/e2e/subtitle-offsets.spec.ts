@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { fileKey } from '../src/lib/fingerprint';
+import { fileKey, fingerprint } from '../src/lib/fingerprint';
+import { wrapKey } from '../src/lib/media/key-envelope';
 import { splitTimings } from '../src/lib/learnsub/layers';
 import type { Timings } from '../src/lib/learnsub/versions';
 import { seal } from '../src/lib/sealed';
@@ -37,13 +38,14 @@ test.beforeAll(async () => {
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
 if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',audioTrack:1};
 if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',audioTrack:1};
-if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.removedEntry?{}:{entryId:'entry-1'}),...(window.jobSource&&{sourceId:window.jobSource}),stages:[],audioTrack:1};
+if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.removedEntry?{}:{entryId:'entry-1'}),...(window.jobSource&&{sourceId:window.jobSource}),...(window.memberOffset!==undefined&&{memberOffsetSeconds:window.memberOffset}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
+if(name==='entries:layers')return window.familySources?{sources:window.familySources}:null;
 if(name==='economy:offer'){window.offerAsked=a;return window.glossOffer===undefined?{kind:'anon',left:3}:window.glossOffer;}
 if(name==='compatibility:candidates')return window.matchCandidates??null;
 if(name==='compatibility:status')return {retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
-if(name==='compatibility:fileAccess')return {status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
+if(name==='compatibility:fileAccess')return window.fileAccess??{status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
 if(name==='jobs:isFile'){await window.fileCheck;return true;}
 if(name==='entries:layers')return (await fetch('/offset-layers')).json();
 if(name==='entries:layerUrls'){window.layersOpened=true;return (await fetch('/offset-layer-urls?source='+args.sourceId)).json();}throw new Error('Unexpected query '+name);},
@@ -580,6 +582,57 @@ test('a job opens its own source, not the default', async ({ page }) => {
 	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await page.goto(`${base}job-result`);
 	await expect.poll(() => asked).toEqual(['source-a']);
+});
+
+test('a job\'s Watch opens the source it made, remembered for a family with several, and nothing is remembered for one with one', async ({ page }) => {
+	page.on('pageerror', error => { throw error; });
+	await serveFamily(page, family(), JOB_KEY);
+	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
+	const clickWatch = async (sources: string[]) => {
+		await page.addInitScript(([key, sources]) => { Object.assign(window, { jobKey: key, jobSource: 'source-a', familySources: (sources as string[]).map((_id) => ({ _id })) }); }, [JOB_KEY, sources] as const);
+		await page.goto(`${base}job-result`);
+		const watch = page.getByRole('link', { name: 'Watch' });
+		await expect(watch).toHaveAttribute('href', '/watch?entry=42');
+		await watch.evaluate((a) => a.addEventListener('click', (e) => e.preventDefault()));
+		await watch.click();
+	};
+	await clickWatch(['source-a']);
+	expect(await remembered(page)).toBeNull();
+	await clickWatch(['source-a', 'source-b']);
+	expect(await remembered(page)).toBe('source-a');
+});
+
+test('a job\'s subtitle download is timed for its member against its source', async ({ page }) => {
+	page.on('pageerror', error => { throw error; });
+	const firstCue = async (memberOffset: number) => {
+		await page.addInitScript(([key, memberOffset]) => { Object.assign(window, { jobKey: key, jobSource: 'source-b', memberOffset }); }, [JOB_KEY, memberOffset] as const);
+		await page.goto(`${base}job-result`);
+		await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
+		await page.locator('.downloads > summary').click();
+		const download = page.waitForEvent('download');
+		await page.getByRole('button', { name: 'Subtitles for VLC/mpv (.ass)' }).click();
+		const [, h, m, sec] = /Dialogue: 0,(\d+):(\d+):([\d.]+),/.exec(readFileSync((await (await download).path())!, 'utf8'))!;
+		return +h * 3600 + +m * 60 + +sec;
+	};
+	await serveFamily(page, family(), JOB_KEY);
+	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
+	const onTheMember = await firstCue(0.5); // the source's own member: as made
+	expect(onTheMember - await firstCue(2)).toBeCloseTo(1.5, 2); // this member's cues come 1.5 s earlier, as /watch's do
+});
+
+test('a video given to a job from a compatible copy opens with the family key it unwraps', async ({ page }) => {
+	page.on('pageerror', error => { throw error; });
+	const bytes = readFileSync(videoPath), own = await keyOf(videoPath), fp = await fingerprint(new File([bytes], 'video.mp4'));
+	const wrappedKey = await wrapKey(JOB_KEY, own, `file:entry-1:${fp}`);
+	await page.addInitScript((wrappedKey) => { Object.assign(window, { fileAccess: { status: 'compatible', wrappedKey, audioTrack: 1, subtitleOffsetSeconds: 0 } }); }, wrappedKey);
+	await serveLayers(page, timings, JOB_KEY);
+	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
+	await page.goto(`${base}job-result`);
+	await page.locator('input[type=file]').setInputFiles(videoPath);
+	await page.locator('.downloads > summary').click();
+	await expect(page.getByRole('button', { name: 'Subtitles for VLC/mpv (.ass)' })).toBeEnabled();
+	await expect(page.locator('p.dim', { hasText: /copy/ })).toHaveCount(0);
+	expect(await page.evaluate(async () => (await import(/* @vite-ignore */ '/src/lib/saveas.ts')).recallKey('job:job-1'))).toBe(JOB_KEY);
 });
 
 test('a remembered source that won\'t open gives way to the default, and is forgotten', async ({ page }) => {

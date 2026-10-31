@@ -150,7 +150,7 @@ CI and `../deploy` use the same ordered release runner (`src/lib/learnsub/releas
 1. **Credentials** for the target.
 2. **Functions**: deploy Convex and the build.
 3. **Opening the archive**: every entry from its layers, with its retained key. An entry that can't be opened stops the
-   release here (below), so nothing is deleted and nothing else is published.
+   release here (below), so nothing else is published.
 4. **Cleanup**: start `entries:backfill` and `cleanup:run` in the background.
 5. **Pipeline**, then **web**, then checking the configured site serves the new build.
 

@@ -66,7 +66,7 @@
 		{#if source}
 			<dt>{t('site.entry.cues')}</dt><dd>{[t('site.entry.cuesSpoken', { n: fmtN(source.cues) }), ...source.translations.map(x => t('site.entry.cuesTranslation', { n: fmtN(x.cues), label: t('translation.label', { language: languageName(x.language), kind: x.kind }) }))].join(' · ')}</dd>
 			<dt>{t('site.entry.words')}</dt><dd>{fmtN(source.words)}</dd>
-			{#if source.kind === 'transcript'}<dt>{t('site.entry.transcript')}</dt><dd>{t('site.entry.recognition', { language: languageName(e.lang) })}</dd>{/if}
+			{#if source.kind === 'transcript' && layers.data?.sources.length === 1}<dt>{t('site.entry.transcript')}</dt><dd>{t('site.entry.recognition', { language: languageName(e.lang) })}</dd>{/if}
 		{/if}
 		<dt>{t('site.entry.added')}</dt><dd>{new Date(e._creationTime).toISOString().slice(0, 10)}</dd>
 	</dl>

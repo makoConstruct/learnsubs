@@ -228,6 +228,16 @@ test('an entry page counts from its first source, and shows what it can with no 
  await expect(page.locator('.facts')).not.toContainText('spoken');
 });
 
+test('an entry says it had no subtitles only when it has one source', async ({ page }) => {
+ const said = page.getByText('Speech recognition (the film had no', { exact: false });
+ await page.goto(`${base}entry/99`);
+ await expect(said).toBeVisible();
+ await page.addInitScript(() => { (window as any).entryLayers = [{ _id: 's1', kind: 'transcript', createdAt: 1, cues: 1200, words: 7000, translations: [] }, { _id: 's2', kind: 'subtitles', createdAt: 2, cues: 900, words: 6000, translations: [] }]; });
+ await page.reload();
+ await expect(page.getByText('7,000', { exact: false })).toBeVisible();
+ await expect(said).toHaveCount(0);
+});
+
 test('entry links show the current romanized and translated titles', async ({ page }) => {
  await page.goto(`${base}entry/99`);
  await expect(page.getByRole('heading', { name: '千と千尋の神隠し', exact: true })).toBeVisible();

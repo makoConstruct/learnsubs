@@ -16,7 +16,7 @@ import httpx
 
 from learnsubs import gloss, influence, langs, readings, serve, transcribe
 from learnsubs.layers import split
-from learnsubs.sealed import unseal
+from learnsubs.sealed import seal, unseal
 from learnsubs.text import Cue, clean_tr
 
 
@@ -87,10 +87,10 @@ class GlossFileTest(unittest.TestCase):
 
 class PipelineTranslationsTest(unittest.TestCase):
     def produce(self, english, invalid_matrix=False, format_version=4,
-                native=True, lang=LANG, said="Bonjour", duration="120", padding=0, gpu_seconds=0.0, **job_fields):
+                native=True, lang=LANG, said="Bonjour", duration="120", padding=0, gpu_seconds=0.0, family=None, **job_fields):
         """The layers uploaded, by role, and the events. job_fields: the job's target, trLanguage or minutes, when given.
         native=False: no source subtitles, so transcription, run for real but for the transcriber's answers (`said`),
-        with alignment and MMS unimportable."""
+        with alignment and MMS unimportable. family: the sealed bytes `base` serves."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         d = Path(self.tmp.name) / "job"
@@ -100,7 +100,13 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.spent = spent = []  # (kind, usd, generated)
         events, uploaded = [], {}
 
+        self.input_fetches = []
+
         def fetch(url, path):
+            if url == "family-source":
+                self.base_fetched = getattr(self, "base_fetched", 0) + 1
+                return path.write_bytes(family)
+            self.input_fetches.append(url)
             path.write_text({"source": SRT.format("Bonjour"), "english": SRT.format("Hello there"), "audio": "audio"}[url]
                             + ("\n2\n00:00:03,000 --> 00:00:04,000\n" + "x" * padding + "\n") * bool(padding) * (url != "audio"))
 
@@ -174,6 +180,37 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertFalse(d.exists())  # the work dir, caches and all
         self.done = next(event for event in events if event["type"] == "done")
         return uploaded, events
+
+    def family_source(self, key, **more):
+        """The first source of a family, as `base` serves it, opened with `key`."""
+        return seal({"format": "learnsub-source", "lang": "fr", "cues": [], "texts": [], "words": [], **more}, key)
+
+    def test_a_new_source_in_a_family_makes_everything_and_doesnt_add_to_the_stored_source(self):
+        self.base_fetched = 0
+        data, events = self.produce(english=True, base="family-source", family=self.family_source("12" * 32))
+        self.assertEqual(self.base_fetched, 1)
+        self.assertEqual(set(data), {"source", "translation-0", "translation-1"})
+        done = next(e for e in events if e["type"] == "done")
+        self.assertEqual((done["source"]["key"], done["source"]["kind"]), ("stored/source", "subtitles"))
+
+    def test_a_new_source_keeps_saying_it_transcribed(self):
+        _, events = self.produce(english=False, native=False, lang=langs.get("fa"), said="سلام",
+                                 base="family-source", family=self.family_source("12" * 32, lang="fa"))
+        self.assertEqual(next(e for e in events if e["type"] == "done")["source"]["kind"], "transcript")
+
+    def test_a_key_that_doesnt_open_the_family_fails_before_anything_is_fetched_or_paid_for(self):
+        with self.assertRaisesRegex(ValueError, "key"):
+            self.produce(english=True, base="family-source", family=self.family_source("34" * 32))
+        self.assertEqual(self.input_fetches, [])
+        self.assertEqual((self.transcribers, self.glossed, self.aligned, self.spent), ([], [], 0, []))
+
+    def test_a_family_in_another_language_or_a_layer_that_is_no_source_fails_before_any_spend(self):
+        with self.assertRaisesRegex(ValueError, "spoken"):
+            self.produce(english=True, base="family-source", family=self.family_source("12" * 32, lang="de"))
+        self.assertEqual((self.input_fetches, self.spent), ([], []))
+        with self.assertRaisesRegex(ValueError, "source"):
+            self.produce(english=True, base="family-source", family=self.family_source("12" * 32, format="learnsub-translation"))
+        self.assertEqual((self.input_fetches, self.spent), ([], []))
 
     def test_transcription_only_job_never_imports_mms_for_any_transcriber(self):
         cases = [(langs.get("fr"), "Bonjour"), (langs.get("fa"), "سلام")]
