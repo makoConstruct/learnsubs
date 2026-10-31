@@ -180,6 +180,31 @@ test('a plain video neither takes nor loses a learnsub\'s kept offset for the fi
 	await expect.poll(stored).toMatchObject({ offset: 0, visible: true, learnsubOffset: 0.5 });
 });
 
+test('a plain video can be looked up in the archive, and a match opens with the same file', async ({ page }) => {
+	await fakeEntry(page, film, japanese);
+	await page.addInitScript(() => { (window as unknown as { fakeEntryMatches: boolean }).fakeEntryMatches = true; });
+	await open(page);
+	await expect(page.locator('.subs-layer')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Search the archive' }).click();
+	await expect(page).toHaveURL(/\/watch\?entry=1$/);
+	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Search the archive' })).toHaveCount(0);
+});
+
+test('a plain video with no match says so, keeps playing, and offers the search again for another file', async ({ page }) => {
+	await fakeEntry(page, film, japanese);
+	await open(page);
+	await page.getByRole('button', { name: 'Search the archive' }).click();
+	await expect(page.getByText('No learnsub in the archive matches this file.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Search the archive' })).toHaveCount(0);
+	await expect(page).toHaveURL(/\/watch$/);
+	await expect(page.getByLabel('Timing offset')).toBeVisible();
+	await page.getByRole('button', { name: 'Change video', exact: false }).click();
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
+	await expect(page.getByRole('button', { name: 'Search the archive' })).toBeVisible();
+	await expect(page.getByText('No learnsub in the archive matches this file.')).toHaveCount(0);
+});
+
 test('the Player link from an entry is really plain, and shares no learnsub; an entry link from there opens the entry', async ({ page }) => {
 	await learning(page, 'ja');
 	await openLearnsub(page, { ...japanese, audioTrack: 2 });

@@ -31,6 +31,27 @@ class AudioTrackTimingsTest(unittest.TestCase):
             "tr_words": [{"cue": 0, "surface": "Hello"}],
         }]
 
+    def test_a_word_holding_a_space_of_any_kind_is_found(self) -> None:
+        for space in (" ", "\u00a0", "\u3000"):
+            with self.subTest(space=space):
+                (self.directory / "src.srt").write_text(
+                    f"1\n00:00:01,000 --> 00:00:02,000\nTu vas{space}? Oui\n", encoding="utf-8"
+                )
+                units = [{**self.units[0], "src_words": [
+                    {"cue": 0, "surface": "Tu", "start": 1, "end": 1.2},
+                    {"cue": 0, "surface": f"vas{space}?", "start": 1.2, "end": 1.5},
+                    {"cue": 0, "surface": "Oui", "start": 1.5, "end": 2},
+                ]}]
+                timings, misses = export(self.directory, self.lang, units, {"0": [[1, 1, 1]]}, with_text=True)
+                self.assertEqual(misses, [])
+                self.assertEqual([word[1] for word in timings["translations"][0]["units"][0]["src"]],
+                                 [[0, 2], [3, 8], [9, 12]])
+
+    def test_a_word_not_in_its_cue_is_still_a_miss(self) -> None:
+        units = [{**self.units[0], "src_words": [{"cue": 0, "surface": "Bonsoir", "start": 1, "end": 2}]}]
+        _, misses = export(self.directory, self.lang, units, {"0": [[1]]}, with_text=True)
+        self.assertEqual(misses, [("src", 0, "Bonsoir")])
+
     def test_original_track_is_not_replaced_by_extracted_audio_track(self) -> None:
         for audio_track in (0, 7):
             for with_text in (False, True):

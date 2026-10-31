@@ -19,6 +19,7 @@
 	import { probeMedia } from '#lib/media/probe.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
+	import { findArchiveMatch } from '#lib/media/archive-match.ts';
 	import SameLanguage from '#lib/SameLanguage.svelte';
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
 	import { defaultAudio, trackLabel } from '#lib/render/track-choice.ts';
@@ -182,6 +183,27 @@
 			else remembered = h;
 		}).catch((err) => fail((reason) => t('watch.fail.openLastVideo', { reason }), err));
 	});
+	// A plain video can be looked up in the archive on request, as a session's next film is (NextFilm.svelte).
+	let search = $state<AbortController | null>(null), searchProgress = $state(0), noMatch = $state(false), searchError = $state('');
+	onDestroy(() => search?.abort());
+	$effect(() => { picked.file; no; untrack(() => { search?.abort(); search = null; noMatch = false; searchError = ''; }); });
+	async function searchArchive() {
+		const f = picked.file;
+		if (!f) return;
+		const c = (search = new AbortController());
+		searchProgress = 0; noMatch = false; searchError = '';
+		try {
+			const match = await findArchiveMatch(client, f, picked.fp ?? await fingerprint(f), { signal: c.signal, onProgress: (n) => { if (!c.signal.aborted) searchProgress = n; } });
+			if (c.signal.aborted) return;
+			if (match) await goto(`/watch?entry=${match.no}`);
+			else noMatch = true;
+		} catch (err) {
+			if (!c.signal.aborted) searchError = errorText(err);
+		} finally {
+			if (search === c) search = null;
+		}
+	}
+
 	function changeVideo() {
 		letGo = true;
 		remembered = null;
@@ -216,7 +238,7 @@
 	const title = $derived(entry.data?.title ?? picked.file?.name ?? t('watch.defaultTitle'));
 
 	// Problem reports (the player adds its own, and a cowatch session its own).
-	watchErrors('watch', () => [error, subtitleError, addError, shareError, registrationMessage]);
+	watchErrors('watch', () => [error, subtitleError, addError, shareError, registrationMessage, searchError]);
 	provide('watch', () => guest ? undefined : {
 		entryNo: entry.data?.no,
 		data: {
@@ -288,7 +310,11 @@
 		{#if audio.length}<label>{t('watch.audio')} <select aria-label={t('watch.audioTrack')} value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{t('watch.audioOption', { label: trackLabel(track), codec: track.codec, channels: track.channels, unsupported: track.supported ? 'no' : 'yes' })}</option>{/each}</select></label>{/if}
 		<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
 		<ReportButton label="tracks" category="tracks" />
+		{#if plain && !noMatch}<button class="btn alt small" type="button" disabled={!!search || shareBusy} onclick={searchArchive}>{t('site.listings.searchLabel')}</button>{/if}
 	</div>
+	{#if search}<p class="status small" role="status">{#if searchProgress > 0}{t('site.match.checking', { progress: searchProgress })}{:else}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}</p>
+	{:else if noMatch}<p class="small">{t('cowatch.view.noMatch')}</p>{/if}
+	{#if searchError}<p class="error small" role="alert">{searchError}</p>{/if}
 	{#if plain && embeddedReading}<p class="small dim" role="status">{t('watch.readingEmbeddedSubtitles', { progress })}</p>{/if}
 	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError} <ReportButton category="tracks" detail={subtitleError} /></p>{/if}
 	{#if shareError}<p class="error">{shareError} <ReportButton category="together" detail={shareError} /></p>{/if}

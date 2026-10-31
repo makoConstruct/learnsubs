@@ -66,7 +66,7 @@ def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = N
         if "runs" in w:  # a stored word (addition.rebuild_source), which is where it is
             return [i, w["runs"]]
         runs, cursor[side, i] = spans(w["surface"], text, cursor.get((side, i), 0))
-        if runs is None or rebuild(text, runs).replace(" ", "") != re.sub(r"\s", "", w["surface"]):
+        if runs is None or re.sub(r"\s", "", rebuild(text, runs)) != re.sub(r"\s", "", w["surface"]):
             misses.append((side, i, w["surface"]))
             runs = []
         return [i, runs]

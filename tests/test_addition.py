@@ -1,6 +1,7 @@
 """Adding a translation to a source layer: the timed source is rebuilt from it, it stays as it is, and only the new gloss
 is paid for (serve.run_addition)."""
 import json
+import re
 import tempfile
 import unittest
 from dataclasses import asdict
@@ -15,7 +16,7 @@ from learnsubs.layers import split, translation_layer
 from learnsubs.pair import pair_section
 from learnsubs.sealed import seal, unseal
 from learnsubs.text import load_cues
-from learnsubs.timings import crc, export
+from learnsubs.timings import crc, export, rebuild
 
 FIXTURES = Path(__file__).parent / "fixtures"
 RENDER = Path(__file__).parent.parent / "web" / "src" / "lib" / "render" / "fixtures"
@@ -132,8 +133,8 @@ class RebuildSourceTest(unittest.TestCase):
         return split(timings)[0], [m for m in misses if m[0] == "src"]
 
     def test_a_film_with_a_word_holding_an_unusual_space_can_have_a_gloss_added(self):
-        # The export takes such a word for a miss, though it found it, and is left past it: finding the next words
-        # again, from where a rebuilt cue's cursor would be, puts them elsewhere.
+        # An export before 2026-10-31 took such a word for a miss, though it found it, and was left past it: finding the
+        # next words again, from where a rebuilt cue's cursor would be, puts them elsewhere. Stored sources still have those.
         cases = {"fr": ["Tu vas\u00a0? avec moi", "Quoi\u00a0! Non, non", "«\u00a0Bonjour\u00a0»", "Il a dit\u00a0: allons-y",
                         "Oui\u00a0? Où es-tu", "Tu vas ? avec moi", "Quoi ! Non, non"],
                  "ja": ["そうか\u3000…\u3000かなり", "何？\u3000お前", "行くぞ\nはい", "そうだ\u3000！だから", "５０％の確率だ"],
@@ -145,7 +146,11 @@ class RebuildSourceTest(unittest.TestCase):
                     self.d = Path(tmp)
                     lang = langs.get(code)
                     source, misses = self.made(lang, [text])
-                    with_miss += bool(misses)
+                    self.assertEqual([m for m in misses if re.search(r"[\u00a0\u3000]", m[2])], [])  # the export finds them now
+                    for w in source["words"]:
+                        if re.search(r"[\u00a0\u3000]", rebuild(source["texts"][w["cue"]], w["runs"])):
+                            w["runs"] = []
+                            with_miss += 1
                     addition.rebuild_source(source, lang, self.d)
                     self.assertEqual(self.add_gloss(source, lang), [i for i, w in enumerate(source["words"]) if w["runs"]])
         self.assertGreaterEqual(with_miss, 4)  # the cases this is about
