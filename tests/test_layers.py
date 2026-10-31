@@ -1,0 +1,119 @@
+"""Splitting a v3 learnsub into its source and translation layers, as web/src/lib/learnsub/layers.ts does."""
+import copy
+import json
+import unittest
+from pathlib import Path
+
+from learnsubs.layers import split
+
+FIXTURES = Path(__file__).parent.parent / "web" / "src" / "lib" / "render" / "fixtures"
+CAT, DESU = [0, [0, 1], 1, 1.5], [0, [1, 3], 1.5, 2]
+TWO = {"read": [["ねこ", "neko"], ["", ""]]}
+
+
+def unit(src, **more):
+    return {"start": 1, "end": 2, "src": src, "tr": [[0, [0, 3]]], "influence": None, **more}
+
+
+def translation(units, **more):
+    return {"kind": "subtitles", "language": "en", "provenance": "provided", "cues": [[1000, 2000, "b"]],
+            "texts": ["Cat"], "units": units, **more}
+
+
+def timings(*translations, **more):
+    return {"format": "learnsub-timings", "version": 3, "lang": "ja",
+            "source": {"cues": [[1000, 2000, "a"], [2000, 3000, "b"]], "texts": ["猫です", "犬"]},
+            "translations": list(translations), **more}
+
+
+class SplitTest(unittest.TestCase):
+    def test_matches_typescript(self):
+        data = json.loads((FIXTURES / "B_kaworu.texts.timings.json").read_text())
+        shared = json.loads((FIXTURES / "B_kaworu.layers.json").read_text())
+        before = copy.deepcopy(data)
+        source, translations = split(data)
+        self.assertEqual({"source": source, "translations": translations}, shared)
+        self.assertEqual(json.loads(json.dumps({"source": source, "translations": translations})), shared)
+        self.assertEqual(data, before)
+
+    def test_shapes(self):
+        source, [tr] = split(timings(translation([unit([CAT, DESU], influence=[[1, 0]], **TWO)])))
+        self.assertEqual(source, {
+            "format": "learnsub-source", "version": 4, "lang": "ja",
+            "cues": [[1000, 2000, "a"], [2000, 3000, "b"]], "texts": ["猫です", "犬"],
+            "words": [{"cue": 0, "runs": [0, 1], "start": 1, "end": 1.5, "read": ["ねこ", "neko"]},
+                      {"cue": 0, "runs": [1, 3], "start": 1.5, "end": 2}]})
+        self.assertEqual(tr, {
+            "format": "learnsub-translation", "version": 4, "kind": "subtitles", "language": "en",
+            "provenance": "provided", "cues": [[1000, 2000, "b"]], "texts": ["Cat"],
+            "units": [{"start": 1, "end": 2, "src": [0, 1], "tr": [[0, [0, 3]]], "influence": [[1, 0]]}]})
+
+    def test_keeps_each_word_once_in_order_of_first_appearance(self):
+        other = [1, [0, 1], 2, 3]
+        source, translations = split(timings(translation([unit([DESU, CAT])]),
+                                             translation([unit([other, CAT, DESU])], kind="gloss")))
+        self.assertEqual([[w["cue"], w["runs"], w["start"], w["end"]] for w in source["words"]], [DESU, CAT, other])
+        self.assertEqual([t["units"][0]["src"] for t in translations], [[0, 1], [2, 1, 0]])
+
+    def test_no_runs_and_no_times(self):
+        source, _ = split(timings(translation([unit([[0, [], None, None]])])))
+        self.assertEqual(source["words"], [{"cue": 0, "runs": [], "start": None, "end": None}])
+
+    def test_words_with_no_runs_stay_apart(self):
+        source, _ = split(timings(translation([unit([[0, [], 1, 2]])]),
+                                  translation([unit([[0, [], 3, 4], [0, [], 1, 2]])], kind="gloss")))
+        self.assertEqual([w["start"] for w in source["words"]], [1, 3])
+
+    def test_two_timings_of_a_place_within_one_translation_stay_apart(self):
+        source, _ = split(timings(translation([unit([[0, [0, 1], 1, 2]]), unit([[0, [0, 1], 3, 4]])])))
+        self.assertEqual([w["start"] for w in source["words"]], [1, 3])
+
+
+class DoesNotFitTest(unittest.TestCase):
+    def fails(self, pattern, data):
+        with self.assertRaisesRegex(ValueError, pattern):
+            split(data)
+
+    def test_different_times(self):
+        self.fails("times", timings(translation([unit([CAT])]), translation([unit([[0, [0, 1], 1, 1.6]])], kind="gloss")))
+        self.fails("times", timings(translation([unit([CAT])]), translation([unit([[0, [0, 1], None, None]])], kind="gloss")))
+
+    def test_different_readings(self):
+        self.fails("reading", timings(translation([unit([CAT], read=[["ねこ", "neko"]])]),
+                                      translation([unit([CAT], read=[["ネコ", "neko"]])], kind="gloss")))
+        self.fails("reading", timings(translation([unit([CAT], read=[["ねこ", "neko"]]), unit([CAT], read=[["ネコ", "neko"]])])))
+
+    def test_reading_against_none(self):
+        read = {"read": [["ねこ", "neko"]]}
+        self.fails("reading", timings(translation([unit([CAT], **read)]), translation([unit([CAT])], kind="gloss")))
+        self.fails("reading", timings(translation([unit([CAT])]), translation([unit([CAT], **read)], kind="gloss")))
+        self.fails("reading", timings(translation([unit([CAT, DESU], **TWO)]),
+                                      translation([unit([DESU], read=[["です", "desu"]])], kind="gloss")))
+
+    def test_all_empty_read(self):
+        self.fails("empty", timings(translation([unit([CAT, DESU], read=[["", ""], ["", ""]])])))
+        self.fails("empty", timings(translation([unit([], read=[])])))
+
+    def test_read_out_of_line(self):
+        self.fails("read", timings(translation([unit([CAT, DESU], read=[["ねこ", "neko"]])])))
+
+    def test_texts(self):
+        one = translation([unit([CAT])])
+        self.fails("texts", timings(one, source={"cues": [[1000, 2000, "a"]]}))
+        self.fails("texts", timings(one, source={"cues": [[1000, 2000, "a"]], "texts": [None]}))
+        self.fails("texts", timings(one, source={"cues": [[1000, 2000, "a"], [3000, 4000, "b"]], "texts": ["猫"]}))
+        self.fails("texts", timings(translation([unit([CAT])], texts=[None])))
+        no_texts = translation([unit([CAT])])
+        del no_texts["texts"]
+        self.fails("texts", timings(no_texts))
+
+    def test_field_with_no_place(self):
+        one = translation([unit([CAT])])
+        self.fails("extra", timings(one, extra=1))
+        self.fails("extra", timings(translation([unit([CAT])], extra=1)))
+        self.fails("extra", timings(one, source={"cues": [[1000, 2000, "a"]], "texts": ["猫"], "extra": 1}))
+        self.fails("version", timings(one, version=2))
+
+
+if __name__ == "__main__":
+    unittest.main()

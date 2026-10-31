@@ -1,0 +1,149 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { assembleTimings, splitTimings } from './layers';
+import { validateV3, type TimingUnit, type Timings, type Translation } from './v3';
+import fixture from '../render/fixtures/B_kaworu.texts.timings.json';
+
+const kaworu = () => structuredClone(fixture) as unknown as Timings;
+const unit = (src: TimingUnit['src'], more: Partial<TimingUnit> = {}): TimingUnit =>
+	({ start: 1, end: 2, src, tr: src.length ? [[0, [0, 3]]] : [], influence: null, ...more });
+const translation = (units: TimingUnit[], more: Partial<Translation> = {}): Translation =>
+	({ kind: 'subtitles', language: 'en', provenance: 'provided', cues: [[1000, 2000, 'b']], texts: ['Cat'], units, ...more });
+const timings = (translations: Translation[], more: Partial<Timings> = {}): Timings => ({
+	format: 'learnsub-timings', version: 3, lang: 'ja', source: { cues: [[1000, 2000, 'a'], [2000, 3000, 'b']], texts: ['猫です', '犬'] },
+	translations, ...more,
+});
+const roundTrips = (t: Timings) => {
+	const before = structuredClone(t);
+	validateV3(t);
+	expect(assembleTimings(splitTimings(t))).toStrictEqual(before);
+	// Layers are stored as JSON.
+	expect(assembleTimings(JSON.parse(JSON.stringify(splitTimings(t))))).toStrictEqual(before);
+	expect(t).toStrictEqual(before);
+};
+const cat: TimingUnit['src'][number] = [0, [0, 1], 1, 1.5], desu: TimingUnit['src'][number] = [0, [1, 3], 1.5, 2];
+
+/** The fixture with a gloss over the same words, each in a unit of its own. */
+const twoTranslations = () => {
+	const t = kaworu(), [first] = t.translations;
+	t.translations.push({
+		...structuredClone(first), kind: 'gloss', language: 'en', provenance: 'generated',
+		units: first.units.flatMap(u => u.src.map(w => unit([w], { start: u.start, end: u.end }))),
+	});
+	return t;
+};
+
+describe('round trip', () => {
+	it('round-trips exactly', () => {
+		roundTrips(kaworu());
+		roundTrips(twoTranslations());
+		// a word with no runs and no times
+		roundTrips(timings([translation([unit([[0, [], null, null]], { influence: [[0.5]] })])]));
+		// one word with a reading, another without
+		roundTrips(timings([translation([unit([cat, desu], { read: [['ねこ', 'neko'], ['', '']] })])]));
+		// half a reading is a reading
+		roundTrips(timings([translation([unit([cat, desu], { read: [['', 'neko'], ['です', '']] })])]));
+		roundTrips(timings([translation([unit([cat])], { provenance: 'unknown' })]));
+	});
+	it('keeps the top-level optional fields, zero included', () => {
+		roundTrips(timings([translation([unit([cat])])], { audioTrack: 2, subtitleOffsetSeconds: -0.124 }));
+		roundTrips(timings([translation([unit([cat])])], { audioTrack: 0, subtitleOffsetSeconds: 0 }));
+	});
+	it('keeps a unit with no words, and each translation in its place with its own cues', () => {
+		roundTrips(timings([
+			translation([unit([]), unit([cat])]),
+			translation([unit([desu]), unit([cat], { start: 5, end: 6, influence: [[1]] })],
+				{ kind: 'gloss', provenance: 'generated', cues: [[1, 2, 'x'], [3, 4, 'y']], texts: ['Cat', 'Dog'] }),
+			translation([unit([cat, desu])], { kind: 'gloss', language: 'fr', provenance: 'unknown' }),
+		]));
+	});
+	it('keeps readings that two translations agree on', () => {
+		const read = { read: [['ねこ', 'neko']] as [string, string][] };
+		roundTrips(timings([translation([unit([cat], read)]), translation([unit([cat, desu], { read: [['ねこ', 'neko'], ['', '']] })], { kind: 'gloss' })]));
+	});
+	it('takes the two optional fields out of the layers and returns them beside', () => {
+		const s = splitTimings(timings([translation([unit([cat])])], { audioTrack: 0, subtitleOffsetSeconds: 1.5 }));
+		expect(s).toMatchObject({ lang: 'ja', audioTrack: 0, subtitleOffsetSeconds: 1.5 });
+		expect(JSON.stringify([s.source, s.translations])).not.toMatch(/audioTrack|subtitleOffsetSeconds/);
+		expect(Object.keys(splitTimings(timings([translation([unit([cat])])]))).sort()).toEqual(['lang', 'source', 'translations']);
+	});
+});
+
+describe('layers', () => {
+	it('keeps each word once', () => {
+		const t = twoTranslations(), count = new Set(t.translations[0].units.flatMap(u => u.src.map(w => JSON.stringify(w)))).size;
+		const { source, translations } = splitTimings(t);
+		expect(source.words).toHaveLength(count);
+		for (const u of translations[1].units) expect(u.src.every(i => Number.isInteger(i) && i >= 0 && i < count)).toBe(true);
+	});
+	it('orders words by first appearance across translations', () => {
+		const a: TimingUnit['src'][number] = [1, [0, 1], 2, 3];
+		const { source, translations } = splitTimings(timings([translation([unit([desu, cat])]), translation([unit([a, cat, desu])], { kind: 'gloss' })]));
+		expect(source.words.map(w => [w.cue, w.runs, w.start, w.end])).toEqual([desu, cat, a]);
+		expect(translations.map(t => t.units[0].src)).toEqual([[0, 1], [2, 1, 0]]);
+	});
+	it('writes the shapes the layers are stored in', () => {
+		const { source, translations: [tr] } = splitTimings(timings([translation([unit([cat, desu], { read: [['ねこ', 'neko'], ['', '']], influence: [[1, 0]] })])]));
+		expect(source).toStrictEqual({
+			format: 'learnsub-source', version: 4, lang: 'ja', cues: [[1000, 2000, 'a'], [2000, 3000, 'b']], texts: ['猫です', '犬'],
+			words: [{ cue: 0, runs: [0, 1], start: 1, end: 1.5, read: ['ねこ', 'neko'] }, { cue: 0, runs: [1, 3], start: 1.5, end: 2 }],
+		});
+		expect(tr).toStrictEqual({
+			format: 'learnsub-translation', version: 4, kind: 'subtitles', language: 'en', provenance: 'provided', cues: [[1000, 2000, 'b']], texts: ['Cat'],
+			units: [{ start: 1, end: 2, src: [0, 1], tr: [[0, [0, 3]]], influence: [[1, 0]] }],
+		});
+	});
+	it('matches the fixture Python is held to', () => {
+		const shared = JSON.parse(readFileSync(new URL('../render/fixtures/B_kaworu.layers.json', import.meta.url), 'utf8'));
+		const { source, translations } = splitTimings(kaworu());
+		expect({ source, translations }).toStrictEqual(shared);
+	});
+});
+
+describe('a learnsub that does not fit', () => {
+	const gloss = { kind: 'gloss' } as const;
+	it('throws when two translations time a word differently', () => {
+		expect(() => splitTimings(timings([translation([unit([cat])]), translation([unit([[0, [0, 1], 1, 1.6]])], gloss)]))).toThrow(/times/);
+		expect(() => splitTimings(timings([translation([unit([cat])]), translation([unit([[0, [0, 1], null, null]])], gloss)]))).toThrow(/times/);
+	});
+	it('keeps apart words with no runs, which nothing says are the same', () => {
+		roundTrips(timings([translation([unit([[0, [], 1, 2]])]), translation([unit([[0, [], 3, 4], [0, [], 1, 2]])], gloss)]));
+	});
+	it('keeps two timings of a place within one translation, which lose nothing', () => {
+		roundTrips(timings([translation([unit([[0, [0, 1], 1, 2]]), unit([[0, [0, 1], 3, 4]])])]));
+	});
+	it('throws on a word given different readings', () => {
+		const read = (r: [string, string]) => ({ read: [r] });
+		expect(() => splitTimings(timings([translation([unit([cat], read(['ねこ', 'neko']))]), translation([unit([cat], read(['ネコ', 'neko']))], gloss)]))).toThrow(/reading/);
+		// within one translation too
+		expect(() => splitTimings(timings([translation([unit([cat], read(['ねこ', 'neko'])), unit([cat], read(['ネコ', 'neko']))])]))).toThrow(/reading/);
+	});
+	it('throws when one translation has a reading for a word and another has none', () => {
+		const read = { read: [['ねこ', 'neko']] as [string, string][] };
+		expect(() => splitTimings(timings([translation([unit([cat], read)]), translation([unit([cat])], gloss)]))).toThrow(/reading/);
+		expect(() => splitTimings(timings([translation([unit([cat])]), translation([unit([cat], read)], gloss)]))).toThrow(/reading/);
+		expect(() => splitTimings(timings([translation([unit([cat, desu], { read: [['ねこ', 'neko'], ['', '']] })]), translation([unit([desu], { read: [['です', 'desu']] })], gloss)]))).toThrow(/reading/);
+	});
+	it('throws on a unit whose read is all empty', () => {
+		expect(() => splitTimings(timings([translation([unit([cat, desu], { read: [['', ''], ['', '']] })])]))).toThrow(/empty/);
+		expect(() => splitTimings(timings([translation([unit([], { read: [] })])]))).toThrow(/empty/);
+	});
+	it('throws on a read that does not line up with its words', () => {
+		expect(() => splitTimings(timings([translation([unit([cat, desu], { read: [['ねこ', 'neko']] })])]))).toThrow(/read/);
+	});
+	it('throws on null or missing texts', () => {
+		const t = (source: Timings['source']) => timings([translation([unit([cat])])], { source });
+		expect(() => splitTimings(t({ cues: [[1000, 2000, 'a']] }))).toThrow(/texts/);
+		expect(() => splitTimings(t({ cues: [[1000, 2000, 'a']], texts: [null] }))).toThrow(/texts/);
+		expect(() => splitTimings(timings([translation([unit([cat])], { texts: undefined })]))).toThrow(/texts/);
+		expect(() => splitTimings(timings([translation([unit([cat])], { texts: [null] })]))).toThrow(/texts/);
+		expect(() => splitTimings(t({ cues: [[1000, 2000, 'a'], [3000, 4000, 'b']], texts: ['猫'] }))).toThrow(/texts/);
+	});
+	it('throws on a field the layers have no place for', () => {
+		const t = timings([translation([unit([cat])])]);
+		expect(() => splitTimings({ ...t, extra: 1 } as Timings)).toThrow(/extra/);
+		expect(() => splitTimings({ ...t, source: { ...t.source, extra: 1 } } as Timings)).toThrow(/extra/);
+		expect(() => splitTimings({ ...t, translations: [{ ...t.translations[0], extra: 1 }] } as unknown as Timings)).toThrow(/extra/);
+		expect(() => splitTimings({ ...t, version: 2 } as unknown as Timings)).toThrow(/version/);
+	});
+});
