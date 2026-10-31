@@ -6,6 +6,7 @@ import { fileKey } from '../fingerprint';
 import { wrapKey } from '../media/key-envelope';
 import { seal } from '../sealed';
 import { t } from '../i18n/index.svelte';
+import { clear, entries } from '../report/log';
 import { splitTimings } from './layers';
 import { openEntry, openLayers } from './open-entry';
 import type { Timings, Translation } from './versions';
@@ -85,13 +86,18 @@ describe('openEntry', () => {
 		expect((await openEntry(chosen, entry, file, fp, other)).sourceId).toBe(other);
 		expect(chosen.query.mock.calls.find(([ref]) => getFunctionName(ref as never) === 'entries:layerUrls')![1]).toEqual({ sourceId: other });
 	});
-	it('is not available with no source, no URLs, or an object that cannot be fetched', async () => {
-		const none = t('watch.error.noTimings');
-		await expect(openEntry(fake({ rows: [] }), entry, file, fp)).rejects.toThrow(none);
-		await expect(openEntry(fake({ urls: null }), entry, file, fp)).rejects.toThrow(none);
-		await expect(openEntry(fake({ urls: { ...urls, translations: ['https://l/gone'] } }), entry, file, fp)).rejects.toThrow(none);
+	it('is not available with no source or no URLs', async () => {
+		await expect(openEntry(fake({ rows: [] }), entry, file, fp)).rejects.toThrow(t('watch.error.noTimings'));
+		await expect(openEntry(fake({ urls: null }), entry, file, fp)).rejects.toThrow(t('watch.error.noTimings'));
+	});
+	it("asks to try again when an object can't be fetched, and notes why for a problem report, without its URL", async () => {
+		clear();
+		await expect(openEntry(fake({ urls: { ...urls, translations: ['https://l/gone?signature=secret'] } }), entry, file, fp)).rejects.toThrow(t('error.common.retry'));
+		expect(entries().map((e) => [e.kind, e.text])).toEqual([['note', 'layer fetch: HTTP 404']]);
+		clear();
 		vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network'); }));
-		await expect(openEntry(fake(), entry, file, fp)).rejects.toThrow(none);
+		await expect(openEntry(fake(), entry, file, fp)).rejects.toThrow(t('error.common.retry'));
+		expect(entries()[0].text).toMatch(/^layer fetch: TypeError: network/);
 	});
 	it('says the film is another copy when the key opens no layer, or not all of them', async () => {
 		const another = 'it was made from another copy of this film';

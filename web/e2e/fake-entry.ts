@@ -5,11 +5,16 @@ import { splitTimings } from '../src/lib/learnsub/layers';
 import { upgradeTimings } from '../src/lib/learnsub/versions';
 import { seal } from '../src/lib/sealed';
 
+/** Translations in the order entries.layerUrls gives them: by language, a language's rows keeping their order. */
+export const inServerOrder = <T extends { language: string }>(translations: readonly T[]) =>
+	[...translations].sort((a, b) => a.language < b.language ? -1 : a.language > b.language ? 1 : 0);
+
 /** Makes /watch?entry=1 on the server under test an archive entry holding `timings`, split into layers and really sealed
  * with `film`'s key. Only the entry's queries are faked, in the page's Convex client; the rest of the app talks to the backend. */
 export async function fakeEntry(page: Page, film: string, timings: unknown, entry: { lang?: string; audioTrack?: number } = {}) {
 	const key = await fileKey(new Blob([readFileSync(film)]));
-	const { source, translations, audioTrack } = splitTimings(upgradeTimings(timings));
+	const { source, translations: filed, audioTrack } = splitTimings(upgradeTimings(timings));
+	const translations = inServerOrder(filed);
 	const urls = { source: '/fake-entry-layer/0', translations: translations.map((_, i) => `/fake-entry-layer/${i + 1}`) };
 	const bodies = await Promise.all([source, ...translations].map(async (layer) => Buffer.from(await (await seal(layer, key)).arrayBuffer())));
 	await page.route('**/fake-entry-layer/*', (r) => r.fulfill({ contentType: 'application/octet-stream', body: bodies[Number(r.request().url().split('/').at(-1))] }));

@@ -4,18 +4,21 @@ import type { Doc, Id } from '../../../convex/_generated/dataModel';
 import { fileKey } from '../fingerprint';
 import { t } from '../i18n/index.svelte';
 import { keyId, unwrapKey } from '../media/key-envelope';
+import { note, record } from '../report/log';
 import { unsealLayer } from '../sealed';
 import { assembleTimings, type SourceLayer, type TranslationLayer } from './layers';
 import { validateTimings, type Timings } from './versions';
 
 const unavailable = () => new Error(t('watch.error.noTimings'));
 
+/** A failure here is usually passing (an outage, an expired URL), not a missing learnsub. Reports get why, never the signed URL. */
 async function fetchLayer(url: string): Promise<ArrayBuffer> {
 	try {
 		const response = await fetch(url);
-		if (!response.ok) throw new Error(`${response.status}`);
-		return await response.arrayBuffer();
-	} catch { throw unavailable(); }
+		if (response.ok) return await response.arrayBuffer();
+		record('note', `layer fetch: HTTP ${response.status}`);
+	} catch (err) { note('layer fetch', err); }
+	throw new Error(t('error.common.retry'));
 }
 
 /** A source's layers as one learnsub, with a key already in hand: the given source, or the entry's first. Each translation
