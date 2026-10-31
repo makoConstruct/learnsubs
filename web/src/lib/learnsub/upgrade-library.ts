@@ -42,9 +42,9 @@ async function upgraded(source: UpgradeSource, transport: typeof fetch) {
 	} catch { throw new Error('Could not decrypt or decode archived learnsub.'); }
 	if (raw === null) throw new Error('The retained key does not open this learnsub.');
 	if (((raw as { version?: number }).version ?? 1) !== source.sourceVersion) throw new Error('Stored version disagrees with file version.');
-	// A v2 or v3 track's `texts: null` doesn't validate, so look before upgrading.
-	const { source: track, translations } = raw as { source?: { texts?: unknown }; translations?: object };
-	if ([track, ...Object.values(translations ?? {})].some(t => t?.texts === null)) throw new MissingText();
+	// A v2 or v3 track's `texts: null` doesn't validate, so look before upgrading. Anything else fails in upgradeTimings.
+	const { format, version = 1, source: track, translations } = raw as { format?: unknown; version?: number; source?: { texts?: unknown }; translations?: object };
+	if (format === 'learnsub-timings' && version <= CURRENT_VERSION && [track, ...Object.values(translations ?? {})].some(t => t?.texts === null)) throw new MissingText();
 	const t = upgradeTimings(raw, source);
 	if (!t.source.texts || t.source.texts.some(s => s === null) || Object.values(t.translations).some(v => !v.texts || v.texts.some(s => s === null)))
 		throw new MissingText();

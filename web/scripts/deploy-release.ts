@@ -54,8 +54,10 @@ async function main() {
 	const owner = process.env.RELEASE_OWNER ?? `release-local-${randomUUID()}`;
 	for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => termination.abort(new Error(`Release interrupted by ${signal}.`)));
 	const migrate = async (apply: boolean) => {
-		const unopenable = await findUnopenable(backend);
-		if (unopenable.length) throw new Error(`Entries that can't be opened: ${unopenable.length}; release blocked. See npm run library:retire.`);
+		if (!apply) {
+			const unopenable = await findUnopenable(backend);
+			if (unopenable.length) throw new Error(`Entries that can't be opened: ${unopenable.length}; release blocked. See npm run library:retire.`);
+		}
 		const report = await runLibraryUpgrade(backend, { apply, requireCurrent: apply });
 		console.log(JSON.stringify(report, null, 2));
 		if (!report.ok) throw new Error('Library upgrade incomplete; release blocked. Recover the reported entries and rerun.');

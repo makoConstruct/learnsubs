@@ -168,7 +168,9 @@ npm run library:retire -- --apply --entries 12,26    # retire those numbers: row
 
 `library:retire` lists entries by number and reason: `unsealed`, `noKey`, `noText` or `unreadable`. Any listed entry
 blocks a release with upgrades enabled. `--apply --entries` retires only the numbers named, and refuses, retiring nothing,
-if one is off the fresh list or `unreadable`. A failed read can be transient, so `unreadable` entries are resolved by hand.
+if one is off the fresh list or `unreadable`. A failed read can be transient, so `unreadable` entries are resolved by hand: list again to
+rule out a passing failure and check `LIBRARY_KEY_SECRET`, then take out one that stays unreadable with
+`npx convex run --prod entries:remove '{"no": 26}'`, which leaves that entry's objects in R2.
 
 Concurrency defaults to two (`--concurrency 1` through `16`). `--require-current` exits nonzero for pending or
 blocked entries. Rerunning is safe: current entries are skipped. Output reports entry numbers and actionable failures,

@@ -111,6 +111,13 @@ describe('finding unopenable entries', () => {
 			{ 2: new Blob(['LSE1bad']), 3: await seal({ format: 'nonsense' }, key), 4: await seal(legacy, key) }, [4]);
 		expect(await findUnopenable(a.backend, a.transport)).toEqual([1, 2, 3, 4].map(no => ({ no, reason: 'unreadable' })));
 	});
+	it('calls another format or a newer version unreadable, even with null texts', async () => {
+		const a = archive([entries({ no: 1, version: 3 }, { no: 2, version: 4 })], {
+			1: await current(t => { t.format = 'something-else'; t.source.texts = null; }),
+			2: await current(t => { t.version = 4; t.source.texts = null; })
+		});
+		expect(await findUnopenable(a.backend, a.transport)).toEqual([{ no: 1, reason: 'unreadable' }, { no: 2, reason: 'unreadable' }]);
+	});
 	it('calls an inspect failure unreadable', async () => {
 		const a = archive([entries({ no: 1 })], { 1: await seal(legacy, key) });
 		a.backend.inspect = async () => { throw new Error('Library key secret is not configured.'); };
