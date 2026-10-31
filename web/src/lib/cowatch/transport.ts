@@ -7,7 +7,7 @@ import { STUN_SERVERS } from '../../../convex/cowatchIce';
 // The mesh's peer connections and their data channels; webrtc.ts has what they share with the tree's (tree/transport.ts).
 
 /** The data channel's label: peers running another version of the protocol don't get as far as a welcome. */
-export const CHANNEL = 'film/5';
+export const CHANNEL = 'film/6';
 /** How long a peer connection may take to open its channel once dialled: signalled through the mesh (a further lane
  * over its neighbour's first, or relayed hop by hop), or through Convex (a bootstrap). */
 export const DIAL_MS = { mesh: 10_000, convex: 15_000 } as const;
@@ -208,7 +208,8 @@ export class Link {
 		dc.onopen = () => { this.setStage('welcome'); void this.stats(); for (const ready of [...this.opened]) ready(); };
 		dc.onclose = () => this.close();
 		dc.addEventListener('bufferedamountlow', () => this.onlow());
-		dc.onerror = () => this.fail(failure('channel', t('cowatch.failure.channelError')));
+		// Open, and the other end let go before the welcome: the path worked, so it isn't a pair that can't connect.
+		dc.onerror = () => this.fail(failure(this.stage === 'welcome' ? 'welcome' : 'channel', t('cowatch.failure.channelError')));
 		dc.onmessage = (e) => {
 			try {
 				if (typeof e.data !== 'string') {

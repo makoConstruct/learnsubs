@@ -5,7 +5,6 @@ SvelteKit 3 single-page app (static files, `build/`) with Convex as the backend 
 ```
 npm install
 npx convex dev        # keep running: pushes convex/ and writes PUBLIC_CONVEX_URL to .env.local
-npx convex run seed   # once: puts prod's Tange Sazen entry in the local archive (convex/seed.ts)
 npm run dev
 npm test              # the renderer port against render.py's output, and the fingerprint
 ```
@@ -15,9 +14,9 @@ npm test              # the renderer port against render.py's output, and the fi
   After changing `render.py`, regenerate `fixtures/B_kaworu.ref.{json,ass}` (`learnsubs.render.reference`, from the repo
   root: `uv run python -c 'from learnsubs.render import reference; reference("web/src/lib/render/fixtures/B_kaworu.learnsub.json",
   "web/src/lib/render/fixtures")'`) and run the tests. Lines wrap by display width (`width.ts`, CJK two columns).
-- `src/lib/render/timings.ts`: rebuilds a learnsub from the archive's timings file (`learnsubs/timings.py`) and the
-  viewer's subtitle files, finding each cue by crc32 of its text. `src/lib/subs/parse.ts` reads SRT, WebVTT and ASS
-  into the same canonical text as pysubs2.
+- `src/lib/render/timings.ts`: builds what the player draws from a learnsub (`learnsubs/timings.py`), which the loader
+  assembles from an entry's layers (`src/lib/learnsub/`), using the text it carries. `src/lib/subs/parse.ts` reads the
+  SRT, WebVTT and ASS a viewer gives a new job, or a video embeds, into the same canonical text as pysubs2.
 - `src/lib/i18n/`: the site's words. `t('area.key', params)` in components; English in `messages/en/<area>.json`
   (ICU MessageFormat subset, `format.ts`); `catalogue.spec.ts` fails on a key used but not written, written but not
   used, or written twice. After changing English, update every other language by hand (CLAUDE.md, "Translating the
@@ -98,8 +97,8 @@ npx convex env set --prod LIBRARY_KEY_SECRET
 
 Use a random 32-byte value for `LIBRARY_KEY_SECRET` (for example generate one with `openssl rand -hex 32`), store it
 securely, and keep it stable: replacing it makes existing retained key envelopes unreadable. The command prompts for
-the value. Use a separate stable key on the development backend. `LIBRARY_KEY_SECRET` enables private reference/key registration and is required for new v2 jobs.
-The protected file key is retained independently of audio fingerprint registration, so every new archive can be migrated.
+the value. Use a separate stable key on the development backend. `LIBRARY_KEY_SECRET` enables private reference/key registration and is required for new jobs.
+The protected file key is retained independently of audio fingerprint registration, so every entry can be sealed again.
 
 The GitHub web deployment initializes `LIBRARY_KEY_SECRET` with a random 32-byte key if it is absent, and preserves
 an existing valid key. Invalid existing values stop deployment rather than being replaced. The key is never printed
@@ -117,8 +116,8 @@ for the real-media results. Registration failure is nonfatal: a new learnsub can
 
 The matcher accepts a constant audio shift within ±40 fingerprint steps (~4.95 seconds), at ~124 ms granularity,
 only when all sampled windows agree. It retains the file's selected audio track and playback correction. The player
-applies that correction automatically and allows manual adjustment; timings downloads and co-watch metadata carry
-the active correction without changing canonical timestamps. Other tracks do not inherit the correction. Larger
+applies that correction automatically and allows manual adjustment, kept in the browser for that file; co-watch
+metadata carries the active correction without changing canonical timestamps. Other tracks do not inherit the correction. Larger
 stream-duration differences and drift remain incompatible. Legacy mappings and timings default to zero offset.
 ASS exports from the player bake in the active file correction (including manual adjustments) for external
 playback. Word animations shift with their cues; cues crossing video start are clipped and rebased.
@@ -139,72 +138,80 @@ The offline Wikidata corpus covers 18 works, 49 title variants, and eight additi
 hydrated-candidate benchmark produces 41 supported suggestions with zero incorrect suggestions; eight variants need review.
 This measures ranking over recorded candidates, not end-to-end search recall. See `src/lib/library/fixtures/README.md`.
 
-## Learnsub versions and library upgrades
+## Learnsub format and releases
 
-New jobs use the deployed pipeline's advertised format (`PIPELINE_FORMAT_VERSION` in Convex, default **v1**).
-A successful pipeline deployment sets this to **v2**; web-only deployments leave it unchanged. The creation page
-requests that format and offers an additional gloss alongside supplied English only when the service supports it.
-The viewer can load both formats. In v2, ordinary English and generated gloss are separate translations, each with its own word
-pairing and influence data against shared source cues. Gloss remains optional. When both exist, the player defaults
-to English and offers an English/Gloss selector. ASS exports use the selected translation and current timing offset;
-JSON backups preserve both translations.
+New jobs use the deployed pipeline's advertised format (`PIPELINE_FORMAT_VERSION` in Convex). A successful pipeline
+deployment sets it to `LAYERS_VERSION`, 4. A job's format below that is refused, one above what the pipeline advertises
+too. A job makes an entry's layers: a source and its translations, or one more translation on a stored source. Each is its
+own sealed object, and word spans use Unicode codepoints in both Python and JavaScript.
 
-Browser load boundaries automatically run permanent, free adjacent migrations before the player sees a file.
-Old JSON backups still open; unknown future versions fail clearly. A v1 archive whose job records generated English
-is migrated to Gloss. Without that provenance, it stays English with unknown origin. Migration never calls a model,
-aligns audio, or invents missing subtitle text. Word spans use Unicode codepoints in both Python and JavaScript.
+CI and `../deploy` use the same ordered release runner (`src/lib/learnsub/release.ts`):
 
-Run maintenance from `web/` with `PUBLIC_CONVEX_URL` and that deployment's `CONVEX_DEPLOY_KEY` in the environment
-(never browser variables or command-line keys):
+1. **Credentials** for the target.
+2. **Functions**: deploy Convex and the build.
+3. **Opening the archive**: every entry from its layers, with its retained key. An entry that can't be opened stops the
+   release here (below), so nothing else is published.
+4. **Cleanup**: start `entries:backfill` and `cleanup:run` in the background.
+5. **Pipeline**, then **web**, then checking the configured site serves the new build.
 
-```sh
-npm run library:upgrade -- --help
-npm run library:upgrade                         # read-only inventory and validation
-npm run library:upgrade -- --apply --require-current
-npm run library:upgrade -- --apply --entry 42    # retry one entry
-```
+A pipeline-only release runs only 1 and the pipeline: Convex and the archive stay as they are.
 
-Concurrency defaults to two (`--concurrency 1` through `16`). `--require-current` exits nonzero for pending or
-blocked entries. Rerunning is safe: current entries are skipped. Output reports entry numbers and actionable failures,
-not file keys or signed URLs. Encrypted files keep their original file key and LSE1 envelope. Each upgrade writes a
-new immutable object, validates it, and publishes with a source check; prior objects/revisions remain retained.
-Interrupted uploads may leave unreferenced objects but do not replace the published revision.
+A web-only release doesn't need Modal credentials. Pipeline deployment runs only for Python source or dependency changes,
+or an explicit `pipeline` or `all` request. The deploy key needs `deployment:functions:runInternalQueries`,
+`deployment:functions:runInternalMutations` and `deployment:functions:runInternalActions`. A new deployment needs the
+same, and an empty archive passes. An archive still on the old layout has no way forward from here: move it with the release
+before old files were removed (`d4409bf`, with `LEARNSUBS_AUTO_UPGRADE=true`) first.
 
-An old sealed entry without a retained key blocks the release. Its original-file owner can open the movie and
-register the entry from the player, which preserves a protected key; then rerun the command. Restore the original
-`LIBRARY_KEY_SECRET` from backup if existing envelopes cannot be opened. Never rotate it as a repair. Missing embedded
-subtitle text needs recovery from the original subtitles before bulk conversion; the command will not guess.
+### The old layout
 
-**Automatic archive upgrades are temporarily disabled by default.** CI and `../deploy` publish only the requested
-targets, without internal queries/actions/mutations, release pauses, archive rewrites, or client-version activation.
-A web-only release deploys Convex and the website, verifies the served build, and does not need Modal credentials.
-Pipeline deployment runs only for Python source/dependency changes or an explicit `pipeline`/`all` request;
-changes to shared deployment scripts do not trigger it. Existing v1 archives
-continue to load through browser conversion; manual `library:upgrade` commands remain available with a suitable key.
+The schema no longer has the old fields, so pushing to a deployment with rows that still hold them fails, changing nothing.
+Only prod cleared them: on an older local backend, whose data is disposable, stop it, delete `convex_local_backend.sqlite3`
+and `convex_local_storage` from `.convex/local/default/`, and set its environment variables again.
 
-To restore automatic upgrades, grant the deploy key `deployment:functions:runInternalQueries`,
-`deployment:functions:runInternalMutations`, and `deployment:functions:runInternalActions`, then set the GitHub
-repository variable `LEARNSUBS_AUTO_UPGRADE=true` (or that environment variable for a local release).
+There is no way back to the old layout: its files are gone, and old code can't read an entry without them. A Worker rollback
+(`npx wrangler rollback --config wrangler.jsonc`, with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`) returns to the
+previous site, which reads layers too. Anything else is a fix forward.
 
-With upgrades enabled, CI and `../deploy` use the same ordered release runner: deploy additive backend/build, preview, pause job starts,
-drain active generation, apply all free upgrades, deploy pipeline then frontend, verify the served build, and resume.
-Any blocked archive prevents publication. Ordinary releases skip already-current archives. The first versioned
-release deploys both targets even when only one was requested, so all deployment credentials must be configured.
-Old v1 revisions remain available to cached clients. After successful frontend verification, new jobs require a
-current client; old tabs get a reload message. A narrow v1 pipeline writer keeps the old site operational if frontend
-publication fails before activation. The player itself contains no legacy-format rendering branches.
+### Entries that can't be opened
 
-When upgrades are enabled, the owned release pause is removed in `finally` on ordinary failures and handled termination signals; CI also runs
-an always-run cleanup step. If the runner is killed outright or loses backend
-access, check that the old release is no longer running and remove only its printed pause owner:
+Run these from `web/` with `PUBLIC_CONVEX_URL` and that deployment's `CONVEX_DEPLOY_KEY` in the environment (never browser
+variables or command-line keys). `env` holds the key but not the URL:
 
 ```sh
-npm run library:upgrade -- --end-release release-OWNER-FROM-LOG
+set -a; . ../env; set +a
+export PUBLIC_CONVEX_URL=https://usable-guineapig-437.convex.cloud
+npm run library:retire                          # read-only list of entries that can't be opened, with reasons
+npm run library:retire -- --apply --entries 12,26    # retire those numbers: rows and objects, for good
 ```
 
-This leaves the manual site lock unchanged. Do not use `--activate` for recovery; a normal successful rerun activates
-the new client version after verification. Future format changes must retain earlier migration functions and fixtures,
-add an adjacent free migration (or explicitly mark paid regeneration as blocked), and update both writer and validator.
+`library:retire` lists entries by number and reason: `noLayers`, `noKey`, `noText` or `unreadable`. Output never includes
+file keys or signed URLs. `--apply --entries` retires only the numbers named, and refuses, retiring nothing, if one is off
+the fresh list or `unreadable`. A failed read can be transient, so `unreadable` entries are resolved by hand: list again to
+rule out a passing failure and check `LIBRARY_KEY_SECRET`, then take out one that stays unreadable with
+`npx convex run --prod entries:remove '{"no": 26}'`, which leaves that entry's objects in R2. Regenerating an entry costs
+money, so try the other routes first.
+
+An entry with no retained key is registered, in the background, when its original file next opens it in the player, which
+preserves a protected key. If its audio can't serve as a reference (under 90 s, or a near-silent window), the key is still
+kept and the reference refused. Restore the original `LIBRARY_KEY_SECRET` from backup if existing envelopes can't be opened.
+Never rotate it as a repair.
+
+A reference or a compatible match that turned out wrong (a "Wrong match?" report) is taken back by hand:
+`npx convex run --prod compatibility:clearReference '{"no": 26}'` removes an entry's reference, so the next open of its
+exact file registers another (its retained key stays, wherever it was held), and `npx convex run --prod compatibility:removeCopy '{"no": 26, "fp": "..."}'` removes that
+fingerprint's compatible records on the entry, never an exact one.
+
+### Pausing jobs
+
+A release doesn't stop jobs. One that must have none running, a format change say, takes a pause by hand:
+
+```sh
+npm run library:release -- --begin-release me    # starting a job says the site is updating
+npm run library:release -- --wait-idle           # waits for running jobs, 900 seconds by default
+npm run library:release -- --end-release me      # afterwards, by the same owner
+```
+
+This leaves the manual site lock (`settings:set '{"lockAll": true}'`, or the console) unchanged.
 
 ## Cowatch connectivity and diagnostics
 
@@ -227,12 +234,9 @@ track number use the saved job/entry selection, or otherwise prefer the learnsub
 browser's default dub. The local watch page offers an audio override for learnsubs too; changing it preserves the
 playback position and play/pause state, and starting a shared session fixes that choice for all viewers.
 
-Both `/watch` and completed `/job/<id>` pages offer a **Download** menu: **Subtitles for VLC/mpv (.ass)**
-and **Backup for Learnsubs (.json)**. Completed jobs lead with **Watch it**; Japanese reading choices for the ASS
-export are inside the download menu. The JSON saves the actual timings and subtitle text locally, not the rendered
-ASS or encrypted archive wrapper. Watch backups include the current audio override and file correction as metadata.
-The JSON can be reopened on `/watch` without rerunning the pipeline;
-archive downloads still require the matching movie/key, and no plaintext copy is published to the server.
+Both `/watch` and completed `/job/<id>` pages offer a **Download** menu: **Subtitles for VLC/mpv (.ass)**.
+Completed jobs lead with **Watch it**; Japanese reading choices for the ASS export are inside the download menu.
+Archive downloads require the matching movie/key, and no plaintext copy is published to the server.
 
 Learnsubs with multiple translations default to supplied subtitles when showing one track.
 Enabling **Show both** selects gloss as the lower translation; disabling it selects supplied subtitles again.

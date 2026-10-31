@@ -3,12 +3,13 @@ import type { FunctionReturnType } from 'convex/server';
 import { PUBLIC_CONVEX_URL } from '$app/env/public';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { CHAT_SHOWN, filmType, follow, JOIN_LEAD, joinTarget, lag, MAX_LEAD, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
+import { CHAT_SHOWN, filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, lag, MAX_LEAD, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
 import { isMediaRecovering } from '../render/media-recovery';
 import { recallFilm, rememberFilm } from '../saveas';
 import { parseMeta, type Meta } from './meta';
 import { indexedMeta } from './film-index';
 import { META } from './swarm';
+import { Stall } from './stall';
 import { streamUrl } from './stream';
 import { SignalInbox } from './signals';
 import { ConnectionError, failure, probe, type Diagnostic, type Failure, type Mapping, type Reach, type Signal } from './webrtc';
@@ -132,6 +133,8 @@ export class Session {
 	/** The film this peer is putting on, until the room shows it and it becomes `local`. */
 	private next: { id: string; file: File; meta: Meta } | null = null;
 	private stopStream: (() => void) | null = null;
+	private streamState: (() => unknown) | null = null;
+	private mediaEvents: [string, number][] = []; // the video's last events about its data, for the log of a stuck video
 	private offset = 0; // server clock minus ours
 	private optimistic: { state: State; ts: number } | null = null; // our input, until the server has it
 	private stops: (() => void)[] = [];
@@ -373,6 +376,7 @@ export class Session {
 		previous?.close(); // Detach first: old close callbacks must not mutate the new film’s presence.
 		this.stopStream?.();
 		this.stopStream = null;
+		this.streamState = null;
 		this.meta = null;
 		this.src = null;
 		this.link = 'none';
@@ -437,6 +441,7 @@ export class Session {
 		if (this.net !== net) return s.stop();
 		this.meta = meta;
 		this.stopStream = s.stop;
+		this.streamState = s.state;
 		this.src = s.url;
 	}
 
@@ -526,6 +531,7 @@ export class Session {
 	private joinAt: number | null = null;
 	private aimedAt: number | null = null; // when it aimed at joinAt, until the video could play there
 	private stopTimer: ReturnType<typeof setTimeout> | undefined;
+	private stall = new Stall();
 	private sent: { lag: number; joining: boolean; at: number; readyAt?: number | null } = { lag: -1, joining: false, at: 0 };
 
 	/** Make `video` follow the session. Returns the cleanup. */
@@ -539,6 +545,7 @@ export class Session {
 			on('seeking', () => { if (Math.abs(v.currentTime - o.seekTo) < 0.01) o.seekTo = NaN; else this.input('seek'); }),
 			on('ratechange', () => { if (v.playbackRate !== o.rate) this.input('rate'); }),
 			on('loadedmetadata', () => this.timed()),
+			...['stalled', 'suspend', 'abort', 'error', 'emptied', 'waiting', 'playing', 'seeked'].map((type) => on(type, () => { this.mediaEvents = [...this.mediaEvents, [type, performance.now()] as [string, number]].slice(-12); })),
 			...['timeupdate', 'seeking', 'seeked', 'playing', 'pause', 'waiting', 'canplay'].map((type) => on(type, () => this.tell()))
 		];
 		this.timed();
@@ -674,6 +681,16 @@ export class Session {
 		}
 		const f = follow(r, now, v.currentTime);
 		this.setPlaying(f.play);
+		// Stopped with the film's next seconds held here, so not for want of them: what "Catch up" does gets it going.
+		const moving = f.play && !r.paused && r.rate > 0 && !v.paused && !v.seeking && !v.ended && !!this.net?.swarm.covers(v.currentTime, Math.min(JOIN_BUFFER, dur - v.currentTime - 0.1));
+		if (this.stall.stuck(v.currentTime, moving, performance.now())) {
+			const state = () => JSON.stringify({ at: v.currentTime, readyState: v.readyState, networkState: v.networkState, buffered: this.bufferedFrom(v.currentTime), error: v.error?.message,
+				source: this.isSource, selectedAudio: v.currentSrc.startsWith('blob:'), piece: this.net?.swarm.pieceAt(v.currentTime), stream: this.streamState?.(),
+				events: this.mediaEvents.map(([type, at]) => [type, Math.round(performance.now() - at)]) });
+			console.warn('cowatch: video stuck with its data here', state());
+			setTimeout(() => { if (this.video === v) console.warn('cowatch: 5 s after catching up', state()); }, 5000);
+			return this.startJoin();
+		}
 		clearTimeout(this.stopTimer);
 		if (f.stopAt !== undefined) {
 			// Stop at the pause point exactly, not at the next tick.

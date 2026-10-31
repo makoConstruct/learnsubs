@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assessCompatibility, referenceWindows, type AudioReference, type MediaProfile } from './compatibility';
+import { assessCompatibility, decodeEnd, languagesAgree, mismatch, paddedFrames, referenceWindows, validReference, type AudioReference, type MediaProfile } from './compatibility';
 
 const profile: MediaProfile = { version: 1, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 2, language: 'ja' } };
 const hashes = Array.from({ length: 220 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0);
@@ -19,6 +19,53 @@ describe('compatible audio timelines', () => {
 		expect(assessCompatibility(profile, { ...profile, audio: { ...profile.audio, language: 'en' } }, reference, reference).status).toBe('incompatible');
 		const wrong = { ...reference, windows: reference.windows.map(w => ({ ...w, hashes: w.hashes.map(h => (~h) >>> 0) })) };
 		expect(assessCompatibility(profile, profile, reference, wrong).status).toBe('incompatible');
+	});
+	it('refuses two tagged tracks that differ, before any fingerprint', () => {
+		const result = assessCompatibility(profile, { ...profile, audio: { ...profile.audio, language: 'eng' } }, reference, reference);
+		expect(result).toEqual({ status: 'incompatible', reason: 'The spoken-language tracks differ.' });
+	});
+	it.each(['und', 'mul', '', 'UND'])('leaves a track tagged "%s" to the fingerprint, on either side', language => {
+		const untagged = { ...profile, audio: { ...profile.audio, language } };
+		const wrong = { ...reference, windows: reference.windows.map(w => ({ ...w, hashes: w.hashes.map(h => (~h) >>> 0) })) };
+		expect(assessCompatibility(profile, untagged, reference, reference).status).toBe('compatible');
+		expect(assessCompatibility(untagged, profile, reference, reference).status).toBe('compatible');
+		expect(assessCompatibility(untagged, untagged, reference, reference).status).toBe('compatible');
+		expect(assessCompatibility(profile, untagged, reference, wrong)).toEqual({ status: 'incompatible', reason: 'The selected audio does not match throughout the film.' });
+	});
+	it('holds a track to the language the viewer selected only where it says one', () => {
+		for (const [track, language, agrees] of [['jpn', 'ja', true], ['eng', 'ja', false], ['und', 'ja', true], ['mul', 'ja', true], ['', 'ja', true]] as const)
+			expect(languagesAgree(track, language)).toBe(agrees);
+	});
+	it('accepts a copy whose audio ends within the stream tolerance of the anchor\'s, on the anchor\'s windows', () => {
+		const anchor: MediaProfile = { ...profile, video: { start: 0, end: 600 }, audio: { ...profile.audio, end: 600 } };
+		const windows = referenceWindows(anchor), last = windows.at(-1)!;
+		expect(last.start + last.duration).toBe(600);
+		const ref: AudioReference = { version: 1, windows: windows.map(w => ({ ...w, hashes })) };
+		const short = { ...anchor, audio: { ...anchor.audio, end: 599.98 } };
+		expect(validReference(ref, short)).toBe(true);
+		expect(assessCompatibility(anchor, short, ref, ref).status).toBe('compatible');
+		expect(decodeEnd(last, short)).toBe(599.98);
+		expect(decodeEnd(windows[0], short)).toBe(windows[0].start + windows[0].duration);
+		expect(validReference(ref, { ...anchor, audio: { ...anchor.audio, end: 599.7 } })).toBe(false);
+	});
+	it('accepts a copy whose audio starts within the stream tolerance after the anchor\'s, on the anchor\'s windows', () => {
+		const windows = referenceWindows(profile), first = windows[0];
+		expect(first.start).toBe(0);
+		const ref: AudioReference = { version: 1, windows: windows.map(w => ({ ...w, hashes })) };
+		const late = { ...profile, audio: { ...profile.audio, start: 0.02 } };
+		expect(validReference(ref, late)).toBe(true);
+		expect(assessCompatibility(profile, late, ref, ref).status).toBe('compatible');
+		expect(paddedFrames(first, late, 48000)).toBe(960);
+		expect(paddedFrames(windows[1], late, 48000)).toBe(0);
+		expect(paddedFrames(first, profile, 48000)).toBe(0);
+		expect(validReference(ref, { ...profile, audio: { ...profile.audio, start: 0.3 } })).toBe(false);
+	});
+	it('says why two tracks can\'t be one audio, before any fingerprint', () => {
+		expect(mismatch(profile, profile)).toBeNull();
+		expect(mismatch(profile, { ...profile, audio: { ...profile.audio, end: 599.8, language: 'und' } })).toBeNull();
+		expect(mismatch(profile, { ...profile, audio: { ...profile.audio, end: 599.7 } })).toBe('The stream timelines differ.');
+		expect(mismatch(profile, { ...profile, video: { start: 0, end: 601 } })).toBe('The stream timelines differ.');
+		expect(mismatch(profile, { ...profile, audio: { ...profile.audio, language: 'en' } })).toBe('The spoken-language tracks differ.');
 	});
 	it.each([-40, -1, 0, 1, 40])('compensates a consistent %i-step lag, including the search boundaries', lag => {
 		const result = assessCompatibility(profile, profile, reference, shifted(lag));

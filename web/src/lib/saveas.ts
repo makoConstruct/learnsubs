@@ -2,7 +2,6 @@
  * File System Access API hands out a handle that a save dialog can be opened beside (`startIn`). Elsewhere the
  * save falls back to a download named after the video, which players like mpv and VLC pick up once it's moved
  * next to it. */
-import type { SubCue } from './subs/parse';
 
 type PickerType = { description?: string; accept: Record<string, string[]> };
 declare global {
@@ -47,9 +46,9 @@ const idb = <T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest |
 		t.onerror = t.onabort = () => reject(t.error);
 	}));
 
-// Keys, subtitles and films are kept for the last few (by when each was last kept) and not past an age; `used` has
-// when each was kept. Ones kept before there was `used` stay until forgetData.
-const KEEP: Record<string, { n: number; days: number }> = { 'key:': { n: 200, days: 365 }, 'subs:': { n: 50, days: 180 }, 'film:': { n: 20, days: 30 } };
+// Keys and films are kept for the last few (by when each was last kept) and not past an age; `used` has when each was
+// kept. Ones kept before there was `used` stay until forgetData, as do the `subs:` keys of subtitles once kept here.
+const KEEP: Record<string, { n: number; days: number }> = { 'key:': { n: 200, days: 365 }, 'film:': { n: 20, days: 30 } };
 const remember = (key: string, value: unknown) => idb('readwrite', (s) => {
 	s.put(value, key);
 	const prefix = Object.keys(KEEP).find((p) => key.startsWith(p))!, { n, days } = KEEP[prefix];
@@ -64,12 +63,20 @@ const remember = (key: string, value: unknown) => idb('readwrite', (s) => {
 	};
 }).catch(() => {});
 
+/** The server has refused this file's audio as an entry's reference, as nothing could match it: no need to read it again. */
+export function referenceRefused(entryId: string, fp: string): boolean {
+	try { return localStorage.getItem(`no-reference:${entryId}:${fp}`) !== null; } catch { return false; /* private window */ }
+}
+export function rememberReferenceRefused(entryId: string, fp: string) {
+	try { localStorage.setItem(`no-reference:${entryId}:${fp}`, '1'); } catch { /* private window */ }
+}
+
 /** Forget what this browser kept for learnsubs and cowatching: videos' handles, keys and subtitles, films put on,
  * sessions joined and their cached pieces, and subtitle choices. Settings (languages, readings, name) stay. */
 export async function forgetData() {
 	await idb('readwrite', (s) => s.clear()).catch(() => {});
 	try {
-		for (const k of Object.keys(localStorage)) if (k === 'cowatch-peers' || k.startsWith('plain-subs:')) localStorage.removeItem(k);
+		for (const k of Object.keys(localStorage)) if (k === 'cowatch-peers' || k.startsWith('plain-subs:') || k.startsWith('no-reference:')) localStorage.removeItem(k);
 	} catch { /* private window */ }
 	try {
 		const root = await navigator.storage.getDirectory();
@@ -94,12 +101,6 @@ export async function openVideo(h: FileSystemFileHandle, ask = false): Promise<F
 	if (p !== 'granted' && ask) p = (await h.requestPermission?.(mode)) ?? 'denied';
 	return p === 'granted' ? h.getFile() : null;
 }
-
-/** The subtitle text a learnsub was made from, kept by video fingerprint so the player can find it again after
- * the visitor has closed the tab. Pass plain objects: a $state proxy can't be stored. */
-export type KeptSubs = { name: string; cues: SubCue[] }[];
-export const rememberSubs = (fp: string, subs: KeptSubs) => remember(`subs:${fp}`, subs);
-export const recallSubs = (fp: string) => idb<KeptSubs | undefined>('readonly', (s) => s.get(`subs:${fp}`)).then((s) => s ?? null, () => null);
 
 /** The key of a video a job was started from (fingerprint.ts `fileKey`), so its job page can open the sealed learnsub
  * without reading the video again. */

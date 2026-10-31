@@ -1,7 +1,7 @@
 import type { ConvexClient } from 'convex/browser';
 import { api } from '../../../convex/_generated/api';
 import { t } from '../i18n/index.svelte';
-import { openEntry } from '../learnsub/open-entry';
+import { openForViewer } from '../learnsub/open-entry';
 import { defaultTranslation } from '../learnsub/versions';
 import type { ArchiveMatch } from '../media/archive-match';
 import { videoDuration } from '../media/probe';
@@ -41,15 +41,15 @@ export async function plainFilm(file: File): Promise<NextFilm> {
 	return { meta: { kind: 'plain', title: file.name, ...(audioTrack !== null && { audioTrack }), subtitles }, duration: seconds };
 }
 
-/** The matched entry's learnsub, opened with this file, in the viewer's translation. */
+/** The matched entry's learnsub, opened with this file, from the viewer's default source, in the viewer's translation. */
 export async function learnsubFilm(client: ConvexClient, file: File, fp: string, match: ArchiveMatch, native: string): Promise<NextFilm> {
 	const entry = await client.query(api.entries.byNo, { no: match.no });
 	if (!entry) throw new Error(t('watch.error.noTimings'));
 	const seconds = await duration(file), choices = await audio(file);
-	const { timings, matchedAudioTrack } = await openEntry(client, entry, file, fp);
-	const built = rebuild(timings, [], defaultTranslation(timings, native));
-	if (!built.match.src.found && !built.match.tr.found) throw new Error(t('watch.error.noTimings'));
+	const { sources } = await client.query(api.entries.layers, { entryId: entry._id });
+	const { timings, matchedAudioTrack } = await openForViewer(client, entry, file, fp, native, sources);
+	const { learnsub } = rebuild(timings, defaultTranslation(timings, native));
 	const audioTrack = matchedAudioTrack ?? timings.audioTrack ?? defaultAudio(choices, timings.lang);
-	return { meta: { learnsub: { ...built.learnsub, ...(audioTrack !== null && { audioTrack }),
+	return { meta: { learnsub: { ...learnsub, ...(audioTrack !== null && { audioTrack }),
 		subtitleOffsetSeconds: timings.subtitleOffsetSeconds ?? 0 }, lang: timings.lang, title: entry.title }, duration: seconds };
 }

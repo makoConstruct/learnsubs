@@ -31,6 +31,16 @@ describe('WebRTC transport', () => {
 		expect(link.closed).toBe(true);
 		expect(link.problem?.stage).toBe('welcome');
 	});
+	it('takes a channel error before the welcome as the other end letting go, not as a path that failed', () => {
+		const open = peers();
+		open.link.setStage('welcome');
+		(open.dc as unknown as { onerror(): void }).onerror();
+		expect(open.link.problem?.stage).toBe('welcome');
+		const unopened = peers();
+		unopened.link.setStage('ice');
+		(unopened.dc as unknown as { onerror(): void }).onerror();
+		expect(unopened.link.problem?.stage).toBe('channel');
+	});
 	it('sends a block in frames that start at multiples of FRAME, offset into its piece', async () => {
 		const { link, dc } = peers(), bytes = new Uint8Array(180000).map((_, i) => i % 251), off = 1 << 18;
 		await link.sendBlock(1, 3, off, bytes);

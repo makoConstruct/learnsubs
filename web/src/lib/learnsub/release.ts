@@ -1,44 +1,29 @@
-/** Deployment ordering, shared by local and CI releases. No paid migration steps. */
+/** Deployment ordering, shared by local and CI releases. */
 export type ReleaseTarget = 'web' | 'pipeline' | 'all';
 export interface ReleaseSteps {
-	backend(): Promise<void>;
-	current(): Promise<boolean>;
 	credentials(target: ReleaseTarget): Promise<void>;
+	functions(): Promise<void>;
 	preflight(): Promise<void>;
-	pause(): Promise<void>;
-	drain(): Promise<void>;
-	upgrade(): Promise<void>;
+	cleanup(): Promise<void>;
 	pipeline(): Promise<void>;
 	web(): Promise<void>;
 	verify(): Promise<void>;
-	resume(activate: boolean): Promise<void>;
 }
-export async function release(steps: ReleaseSteps, requested: ReleaseTarget, signal?: AbortSignal, automaticUpgrades = true) {
+/** `preflight` opens every entry's layers, which needs the new `functions` live, and `cleanup` comes only after it. A pipeline release leaves Convex, and the archive, as they are. */
+export async function release(steps: ReleaseSteps, target: ReleaseTarget, signal?: AbortSignal) {
 	signal?.throwIfAborted();
-	// Additive backend goes first: old clients keep reading preserved v1 revisions.
-	await steps.backend();
-	// Only an explicitly enabled migration needs a coordinated first versioned release.
-	const target = automaticUpgrades && !await steps.current() ? 'all' : requested;
 	await steps.credentials(target);
-	if (automaticUpgrades) await steps.preflight();
+	if (target !== 'pipeline') {
+		await steps.functions();
+		await steps.preflight();
+		signal?.throwIfAborted();
+		await steps.cleanup();
+	}
 	signal?.throwIfAborted();
-	if (automaticUpgrades) await steps.pause(); // A failure here must never release somebody else's lock.
-	let activate = false;
-	try {
-		signal?.throwIfAborted();
-		if (automaticUpgrades) await steps.drain();
-		signal?.throwIfAborted();
-		if (automaticUpgrades) await steps.upgrade();
-		signal?.throwIfAborted();
-		if (target !== 'web') await steps.pipeline();
-		signal?.throwIfAborted();
-		if (target !== 'pipeline') {
-			await steps.web();
-			await steps.verify();
-			signal?.throwIfAborted();
-			activate = true;
-		}
-	} finally {
-		if (automaticUpgrades) await steps.resume(activate);
+	if (target !== 'web') await steps.pipeline();
+	signal?.throwIfAborted();
+	if (target !== 'pipeline') {
+		await steps.web();
+		await steps.verify();
 	}
 }

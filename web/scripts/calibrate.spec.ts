@@ -14,7 +14,7 @@ describe('inferQ', () => {
 		expect(inferQ({ ...t, createdAt: WHISPER_UNTIL - 1 })!.transcriber).toBe('whisper');
 		expect(inferQ({ ...t, createdAt: WHISPER_UNTIL - 1, startedAt: WHISPER_UNTIL + 1 })!.transcriber).toBe('microsoft/mai-transcribe-2');
 		expect(inferQ({ ...t, createdAt: WHISPER_UNTIL })!.transcriber).toBe('microsoft/mai-transcribe-2');
-		expect(inferQ({ ...t, createdAt: WHISPER_UNTIL - 1, baseEntry: 'e' })!.transcriber).toBeUndefined();
+		expect(inferQ({ ...t, createdAt: WHISPER_UNTIL - 1, addition: true })!.transcriber).toBeUndefined();
 	});
 	it('chars per word: fitted per language from counted rows, else 6; v1 jobs without translation subtitles have a gloss', () => {
 		const own: Q = { minutes: 3, srcChars: 2000 + 100 * 40, srcGuessed: false, trChars: 0, mms: true, aids: false, translations: 1 };
@@ -31,7 +31,7 @@ describe('inferQ', () => {
 		expect(inferQ({ ...base, trLanguage: 'en' })!.translations).toBe(1);
 	});
 	it('an addition runs gloss and influence only', () => {
-		const q = inferQ({ ...base, baseEntry: 'e', generated: ['gloss'], trLanguage: 'en' })!;
+		const q = inferQ({ ...base, addition: true, generated: ['gloss'], trLanguage: 'en' })!;
 		expect(q).toMatchObject({ transcriber: undefined, mms: false, aids: false, translations: 1 });
 	});
 	it('uses the row\'s own q, and gives up without counts', () => {

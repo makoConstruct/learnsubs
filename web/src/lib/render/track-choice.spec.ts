@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, isPartialSubtitle, trackLanguage, type TrackChoice } from './track-choice';
+import { defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, isPartialSubtitle, trackLanguage, type TrackChoice, isSecondaryTrack } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -76,4 +76,15 @@ describe('conservative spoken-language subtitle defaults', () => {
   expect(defaultSpokenSubtitles([track(1,'fra','Français')], 'fr')).toBe(1);
   expect(defaultSpokenSubtitles([track(1,'fr','French SDH')], 'fr')).toBeNull();
  });
+});
+
+describe('isSecondaryTrack', () => {
+	it('marks commentary and description, by name or disposition', () => {
+		expect(isSecondaryTrack({ name: "Director's Commentary" })).toBe(true);
+		expect(isSecondaryTrack({ name: 'Audio Description' })).toBe(true);
+		expect(isSecondaryTrack({ name: '', commentary: true })).toBe(true);
+		expect(isSecondaryTrack({ name: '', description: true })).toBe(true);
+		expect(isSecondaryTrack({ name: 'Japanese 5.1' })).toBe(false);
+		expect(isSecondaryTrack({})).toBe(false);
+	});
 });

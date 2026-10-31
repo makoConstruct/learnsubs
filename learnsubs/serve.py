@@ -1,23 +1,21 @@
 """The pipeline as a service, for the web site: a Modal web endpoint takes a job from Convex and runs it.
 
-POST {job_id, lang, key, audioTrack?, generateGloss?, formatVersion?, target?, trLanguage?, minutes?,
-      inputs: {audio, src_subs?, tr_subs? (legacy name en_subs): signed URLs}, callback}
+POST {job_id, lang, key, audioTrack?, formatVersion, target?, trLanguage?, minutes?,
+      inputs: {audio, src_subs?, tr_subs?: signed URLs}, callback}
 with the shared secret (PIPELINE_SECRET). `lang` is the spoken language (langs/), `target` the viewer's language
 (a langs.TRANSLATION_NAMES code, default "en"), `trLanguage` that of tr_subs (default "en"; "und" if unknown),
 `minutes` the audio's duration as the browser claimed it: audio much longer fails the job before any paid work.
 The job prepares word timing, then pair and influence for each translation (and a transcription first when there are no subtitles in the
-spoken language; a gloss in `target`, gloss.py, for formatVersion 2 and 3 always, for 1 when asked or when there
-are no tr_subs), reporting stages, log lines and spend (as it is paid) to <callback> (web/convex/http.ts) in
-batches {job_id, run, seq, events} (Reporter). At the end it asks <callback>/upload for a signed URL and uploads the learnsub, timings and text sealed with `key` (sealed.py), which
-the browser derived from the video. Archive key retention permits later free format upgrades.
+spoken language; always a gloss in `target`, gloss.py), reporting stages, log lines and spend (as it is paid) to <callback> (web/convex/http.ts) in
+batches {job_id, run, seq, events} (Reporter). At the end it asks <callback>/upload for signed URLs and uploads a source
+layer and its translation layers (layers.py), each sealed with `key` (sealed.py), which the browser derived from the video.
 Generated transcripts retain ASR word timestamps. Supplied native subtitles use MMS acoustic alignment.
 
-formatVersion 3 is the current learnsub (timings.py); 2 and 1 (the default) are written for older clients, which
-only ever ask for English (target and trLanguage "en").
+formatVersion 4 is the only one made: the layers, which `done` names with what made them (ENGINES).
 
-A job with `base` (a signed URL of an archive entry's sealed learnsub, formatVersion 3, no inputs) adds a gloss in
-`target` to it instead (run_addition): `key` opens the file, the timed source is rebuilt from it (addition.py), and
-the learnsub is uploaded again with the new gloss after its other translations.
+A job with `base` (a signed URL of a stored source layer, no inputs) adds a gloss in `target` to that source instead
+(run_addition): `key` opens the layer, the timed source is rebuilt from it (addition.py), and only the new translation's
+layer is uploaded: the source is immutable.
 
 Deploy:  by CI, or ./deploy pipeline, with the MMS app (mms.py) the alignment calls
 Secrets: the Modal secret "learnsubs" holds OPENROUTER_API_KEY and PIPELINE_SECRET.
@@ -42,8 +40,21 @@ import modal
 APP_NAME = "learnsubs-pipeline"
 T4_USD_PER_S = 0.59 / 3600  # Modal's T4 price, for the alignment's spend record
 MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs spends at a time; more wait their turn
-ATTEMPTS = 4  # per callback request, 1, 2 and 4 s apart, on transport errors, 408, 429 and 5xx
+ATTEMPTS = 4  # per callback request and upload, 1, 2 and 4 s apart, on transport errors, 408, 429 and 5xx
 URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"<>]+", re.I)
+FORMAT_VERSION = 4
+# What made each stage's output, written to its layer once. Update by hand when a stage's model, prompt or parameters
+# change; nothing regenerates because of it. The language's transcriber and gloss.MODEL join these as a job reports
+# (source_engine, translation_engine): `modal deploy` loads this file without the packages gloss.py imports.
+ENGINES = {
+    "transcribe": "speech-filter-2",  # after the language's transcriber
+    "align": "mms-300m-1130-forced-aligner",  # subtitles the viewer supplied
+    "align-transcript": "transcriber-timestamps",  # a transcript keeps the times its words came with
+    "readings": "prompt-1",  # after gloss.MODEL: langs.Aids, written during alignment
+    "gloss": "prompt-1",  # after gloss.MODEL
+    "pair": "overlap-1",
+    "influence": "jev-latest ctx_srconly_aligned",
+}
 
 # uv.lock's versions (tests/test_pins.py); fastapi isn't in the lock: only the endpoint uses it. certifi is pinned so
 # the image is rebuilt when its CA bundle changes.
@@ -73,6 +84,22 @@ secret = modal.Secret.from_name("learnsubs")
 def error_text(e: BaseException) -> str:
     """An exception as the job reports it, without URLs: httpx errors quote the inputs' signed URLs."""
     return URL.sub("<url>", f"{type(e).__name__}: {e}")
+
+
+def retrying(request):
+    """request()'s response, retrying transport errors, 408, 429 and 5xx (ATTEMPTS); raises if there is none."""
+    import httpx
+    for attempt in range(ATTEMPTS):
+        if attempt:
+            time.sleep(2 ** (attempt - 1))
+        try:
+            r = request()
+        except httpx.TransportError:
+            if attempt == ATTEMPTS - 1:
+                raise
+            continue
+        if not (r.status_code in (408, 429) or r.status_code >= 500) or attempt == ATTEMPTS - 1:
+            return r.raise_for_status()
 
 
 class Reporter:
@@ -128,18 +155,7 @@ class Reporter:
 
     def _post(self, path, body):
         """The response to `body` at the callback + path, retrying transient failures; raises if there is none."""
-        import httpx
-        for attempt in range(ATTEMPTS):
-            if attempt:
-                time.sleep(2 ** (attempt - 1))
-            try:
-                r = self.http.post(self.url + path, json=body)
-            except httpx.TransportError:
-                if attempt == ATTEMPTS - 1:
-                    raise
-                continue
-            if not (r.status_code in (408, 429) or r.status_code >= 500) or attempt == ATTEMPTS - 1:
-                return r.raise_for_status()
+        return retrying(lambda: self.http.post(self.url + path, json=body))
 
     def stage(self, id, state="active", **counts):
         self.send({"type": "stage", "id": id, "state": state, **counts}, now=True)
@@ -380,30 +396,92 @@ def join_fragments(subs, styles: set[str], tolerance: float):
     subs.events = joined
 
 
-def job_languages(job: dict, output_version: int) -> tuple[str, str]:
-    """(target, trLanguage) of a job, checked: both default to "en"; v1/v2 files only hold English."""
+def job_languages(job: dict) -> tuple[str, str]:
+    """(target, trLanguage) of a job, checked: both default to "en"."""
     from . import langs
     target, tr_language = job.get("target", "en"), job.get("trLanguage", "en")
     langs.translation(target)
     langs.translation(tr_language, allow_und=True)
-    if output_version < 3 and (target, tr_language) != ("en", "en"):
-        raise ValueError(f"learnsub format version {output_version} only holds English translations")
     return target, tr_language
 
 
+def check_format(job: dict):
+    if type(job.get("formatVersion")) is not int or job["formatVersion"] != FORMAT_VERSION:
+        raise ValueError("unsupported learnsub output version")
+
+
+def source_engine(lang, transcribed: bool) -> dict:
+    """What made a source layer, by stage."""
+    from .gloss import MODEL
+    align = ENGINES["align-transcript" if transcribed else "align"]
+    return {**({"transcribe": f"{lang.transcriber} {ENGINES['transcribe']}"} if transcribed else {}),
+            "align": f"{align}; {MODEL} {ENGINES['readings']}" if lang.aids else align}
+
+
+def translation_engine(kind: str) -> dict:
+    """What made a translation layer, by stage: supplied subtitles have no gloss stage."""
+    from .gloss import MODEL
+    return {**({"gloss": f"{MODEL} {ENGINES['gloss']}"} if kind == "gloss" else {}),
+            "pair": ENGINES["pair"], "influence": ENGINES["influence"]}
+
+
+def upload_layers(rep: Reporter, key: str, layers: dict) -> dict:
+    """Seals each of {role: layer} and uploads it, retrying as callbacks do. Returns their stored keys, by role. Each asks
+    for its URL as it starts: retries over three uploads could outlast one asked for at the start (15 minutes)."""
+    import httpx
+    from .sealed import seal
+    keys = {}
+    for role, layer in layers.items():
+        target, body = rep.upload_urls([role])[role], seal(layer, key)
+        retrying(lambda: httpx.put(target["url"], content=body, headers={"content-type": "application/octet-stream"},
+                                   timeout=120))
+        keys[role] = target["key"]
+    return keys
+
+
+def translations_done(layers: list[dict], keys: dict) -> list[dict]:
+    """`done`'s translations, for layers uploaded as translation-0, translation-1, ..."""
+    return [{"key": keys[f"translation-{n}"], "kind": t["kind"], "language": t["language"], "provenance": t["provenance"],
+             "engine": translation_engine(t["kind"]), "cues": len(t["cues"]), "units": len(t["units"])}
+            for n, t in enumerate(layers)]
+
+
+def report_done(rep: Reporter, job: dict, translations: list[dict], source: dict | None = None):
+    done = {"type": "done", "formatVersion": FORMAT_VERSION, **({"source": source} if source else {}),
+            "translations": translations, "edition": job.get("edition") or ""}
+    if not rep.send(done, alone=True):
+        raise RuntimeError("the finished learnsub could not be reported")
+
+
+def open_base(job: dict, lang, d: Path) -> dict:
+    """The source layer at `base` (a signed URL), which `key` must open, before anything is paid for: the one an addition
+    builds on, or a family's first, which proves a new source's key is the family's."""
+    from .sealed import unseal
+    fetch(job["base"], d / "base.lse")
+    try:
+        source = unseal((d / "base.lse").read_bytes(), job["key"])
+    except Exception:
+        raise ValueError("this video's key doesn't open the learnsub") from None
+    if source.get("format") != "learnsub-source":
+        raise ValueError("this isn't a source layer")
+    if source["lang"] != lang.code:
+        raise ValueError(f"the learnsub's spoken language is {source['lang']}, not {lang.code}")
+    return source
+
+
 def run_addition(job: dict, rep: Reporter):
-    """A gloss in `target` added to the sealed learnsub at `base` (a signed URL), which `key` opens: the source is
-    rebuilt from the file (addition.py), and only the gloss, pairing and influences run (and are paid for)."""
+    """A gloss in `target` added to the source layer at `base` (a signed URL), which `key` opens: the source is rebuilt
+    from it (addition.py), only the gloss, pairing and influences run (and are paid for), and only the new translation's
+    layer is uploaded, referring to the stored source's words."""
     from . import langs
-    from .addition import append, rebuild_source
+    from .addition import rebuild_source
     from .gloss import gloss_srt
     from .influence import DEFAULT_MODE, run_section
+    from .layers import translation_layer
     from .pair import pair_section
-    from .sealed import seal, unseal
-    from .timings import export, validate_v3
+    from .timings import export
 
-    if job.get("formatVersion") != 3:
-        raise ValueError("translations are added to version 3 learnsubs only")
+    check_format(job)
     lang, target = langs.get(job["lang"]), job.get("target")
     tr = langs.translation(target)
     if len(bytes.fromhex(job.get("key") or "")) != 32:
@@ -412,17 +490,8 @@ def run_addition(job: dict, rep: Reporter):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, job_caches(Path(tmp)), \
             contextlib.redirect_stdout(LogLines(rep, stage)):
         d = Path(tmp)
-        fetch(job["base"], d / "base.lse")
-        try:
-            timings = unseal((d / "base.lse").read_bytes(), job["key"])
-        except Exception:
-            raise ValueError("this video's key doesn't open the learnsub") from None
-        validate_v3(timings)
-        if timings["lang"] != lang.code:
-            raise ValueError(f"the learnsub's spoken language is {timings['lang']}, not {lang.code}")
-        if any((t["kind"], t["language"]) == ("gloss", target) for t in timings["translations"]):
-            raise ValueError(f"the learnsub already has a {tr.name} gloss")
-        rebuild_source(timings, lang, d)
+        source = open_base(job, lang, d)
+        rebuild_source(source, lang, d)
         rep.send({"type": "generated", "sides": ["gloss"]}, now=True)
 
         stage[0] = "gloss"
@@ -439,7 +508,7 @@ def run_addition(job: dict, rep: Reporter):
         stage[0] = "pair"
         rep.stage("pair")
         pair_section(td, lang, tr=tr)
-        rep.stage("pair", "done", done=len(timings["source"]["cues"]), total=len(timings["source"]["cues"]))
+        rep.stage("pair", "done", done=len(source["cues"]), total=len(source["cues"]))
 
         stage[0] = "influence"
         rep.stage("influence")
@@ -449,42 +518,30 @@ def run_addition(job: dict, rep: Reporter):
         exported, misses = export(td, lang, units, infl, with_text=True, kind="gloss", language=target)
         if misses:
             rep.log("influence", f"gloss ({target}): {len(misses)} words not found in their cue's text", "warn")
-        out = append(timings, exported)
+        layer = translation_layer(source, exported)
         questions = sum(len(u["src_words"]) * len(u["tr_words"]) for u in units if str(u["id"]) in infl)
         rep.stage("influence", "done", done=questions, total=questions)
 
-        urls = rep.upload_urls(["learnsub"])
-        import httpx
-        httpx.put(urls["learnsub"]["url"], content=seal(out, job["key"]),
-                  headers={"content-type": "application/octet-stream"}, timeout=120).raise_for_status()
-        first = out["translations"][0]
-        words = sum(len(u["src"]) for u in first["units"])
-        rep.log("influence", f"{tr.name} gloss added ({len(out['translations'])} translations)", "ok")
-        entry = {"edition": job.get("edition") or "", "srcCues": len(out["source"]["cues"]), "enCues": len(first["cues"]),
-                 "words": words, "units": len(first["units"]),
-                 "translations": [{"kind": t["kind"], "language": t["language"], "cues": len(t["cues"])}
-                                  for t in out["translations"]]}
-        if not rep.send({"type": "done", "formatVersion": 3, "timingsKey": urls["learnsub"]["key"], "entry": entry},
-                        alone=True):
-            raise RuntimeError("the finished learnsub could not be reported")
+        keys = upload_layers(rep, job["key"], {"translation-0": layer})
+        rep.log("influence", f"{tr.name} gloss added", "ok")
+        report_done(rep, job, translations_done([layer], keys))
 
 
 def run(job: dict, rep: Reporter):
-    if job.get("base"):
+    """A job with audio makes a source, a new family's or, with `base`, one more in a family. Without, it's an addition."""
+    if job.get("base") and not job.get("inputs", {}).get("audio"):
         return run_addition(job, rep)
-    output_version = job.get("formatVersion", 1)
-    if type(output_version) is not int or output_version not in (1, 2, 3):
-        raise ValueError("unsupported learnsub output version")
+    check_format(job)
     from . import langs
     from .influence import DEFAULT_MODE, run_section
+    from .layers import split
     from .pair import pair_section
-    from .sealed import seal
-    from .timings import export, legacy_v1, to_v2, validate_v3
+    from .timings import export
     from .transcribe import transcript_srt
     from .gloss import gloss_srt
 
     lang = langs.get(job["lang"])
-    target, tr_language = job_languages(job, output_version)
+    target, tr_language = job_languages(job)
     if len(bytes.fromhex(job.get("key") or "")) != 32:
         raise ValueError("the job has no key to seal its learnsub with")
     claimed = job.get("minutes")
@@ -497,12 +554,14 @@ def run(job: dict, rep: Reporter):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, job_caches(Path(tmp)), \
             contextlib.redirect_stdout(LogLines(rep, stage)):
         d = Path(tmp)
+        if job.get("base"):
+            open_base(job, lang, d)
         inputs = job["inputs"]
         fetch(inputs["audio"], d / "audio")
         src, tr = d / "src.subs", d / "tr.subs"
         if inputs.get("src_subs"):
             fetch(inputs["src_subs"], src)
-        if tr_subs := inputs.get("tr_subs") or inputs.get("en_subs"):
+        if tr_subs := inputs.get("tr_subs"):
             # tr.srt: the supplied translation in any language (internal name, as in the local work dirs)
             fetch(tr_subs, tr)
         songs = []  # where the lyrics taken out of either side are sung: not transcribed (transcribe.sound_chunks)
@@ -523,17 +582,9 @@ def run(job: dict, rep: Reporter):
                              "started for")
 
         stage[0] = "transcribe"
-        generate_gloss = output_version >= 2 or bool(job.get("generateGloss")) or not (d / "tr.srt").exists()
-        generated = ([] if (d / "src.srt").exists() else ["src"]) + (["gloss"] if generate_gloss else [])
-        if output_version == 1:
-            # Legacy files have one English slot; only label that selected slot as
-            # generated when gloss is its content, never for discarded extra gloss.
-            generated = [side for side in generated if side != "gloss"]
-            if not (d / "tr.srt").exists():
-                generated.append("en")
-        if generated:
-            rep.send({"type": "generated", "sides": generated}, now=True)
-        if not (d / "src.srt").exists():
+        transcribed = not (d / "src.srt").exists()
+        rep.send({"type": "generated", "sides": (["src"] if transcribed else []) + ["gloss"]}, now=True)
+        if transcribed:
             rep.stage("transcribe", total=round(minutes))
             transcript_srt(d, lang, songs=songs, spend=lambda usd: rep.spend("transcribe", usd, generated=True))
             rep.stage("transcribe", "done", done=round(minutes), total=round(minutes))
@@ -541,13 +592,10 @@ def run(job: dict, rep: Reporter):
             rep.stage("transcribe", "done", done=0, total=0)  # the viewer's subtitles have the text
 
         stage[0] = "gloss"
-        if generate_gloss:
-            rep.stage("gloss")
-            asyncio.run(gloss_srt(d, lang, lambda done, total: rep.stage("gloss", done=done, total=total),
-                                  target=target, spend=lambda usd: rep.spend("gloss", usd, generated=True)))
-            rep.stage("gloss", "done")
-        else:
-            rep.stage("gloss", "done", done=0, total=0)
+        rep.stage("gloss")
+        asyncio.run(gloss_srt(d, lang, lambda done, total: rep.stage("gloss", done=done, total=total),
+                              target=target, spend=lambda usd: rep.spend("gloss", usd, generated=True)))
+        rep.stage("gloss", "done")
 
         stage[0] = "align"
         rep.stage("align")
@@ -570,7 +618,7 @@ def run(job: dict, rep: Reporter):
 
         # Pairing and influence merging differ by translation. Each directory shares the
         # same immutable aligned source, but owns all translation-dependent artifacts.
-        # Subtitles come before the gloss, as the v3 file lists them.
+        # Subtitles come before the gloss, as a source's translations list.
         translations = [(kind, language, filename) for kind, language, filename in
                         (("subtitles", tr_language, "tr.srt"), ("gloss", target, "gloss.srt"))
                         if (d / filename).exists()]
@@ -601,8 +649,7 @@ def run(job: dict, rep: Reporter):
             units = json.loads((td / "units_merged.json").read_text())
             infl = json.loads((td / f"influence_jev_{DEFAULT_MODE}.json").read_text())
             questions += sum(len(u["src_words"]) * len(u["tr_words"]) for u in units if str(u["id"]) in infl)
-            exported, misses = export(td, lang, units, infl, with_text=True,
-                                      audio_track=job.get("audioTrack"), kind=kind, language=language)
+            exported, misses = export(td, lang, units, infl, with_text=True, kind=kind, language=language)
             if timings is None:
                 timings = exported
             else:
@@ -611,23 +658,13 @@ def run(job: dict, rep: Reporter):
                 rep.log("influence", f"{kind} ({language}): {len(misses)} words not found in their cue's text", "warn")
         rep.stage("influence", "done", done=questions, total=questions)
 
-        validate_v3(timings)
-        output = {3: lambda t: t, 2: to_v2, 1: legacy_v1}[output_version](timings)
-        urls = rep.upload_urls(["learnsub"])
-        import httpx
-        httpx.put(urls["learnsub"]["url"], content=seal(output, job["key"]),
-                  headers={"content-type": "application/octet-stream"}, timeout=120).raise_for_status()
-        primary = timings["translations"][0]
-        n_en, n_units = len(primary["cues"]), len(primary["units"])
-        rep.log("influence", f"{words} words timed in {n_units} units ({len(translations)} translations)", "ok")
-        entry = {"edition": job.get("edition") or "", "srcCues": len(aligned), "enCues": n_en,
-                 "words": words, "units": n_units}
-        if output_version == 3:  # older Convex validates the entry strictly
-            entry["translations"] = [{"kind": t["kind"], "language": t["language"], "cues": len(t["cues"])}
-                                     for t in timings["translations"]]
-        if not rep.send({"type": "done", "formatVersion": output_version, "timingsKey": urls["learnsub"]["key"],
-                         "entry": entry}, alone=True):
-            raise RuntimeError("the finished learnsub could not be reported")
+        # Once, for the whole job: all its translations index this one source.
+        source, layers = split(timings)
+        keys = upload_layers(rep, job["key"], {"source": source, **{f"translation-{n}": t for n, t in enumerate(layers)}})
+        rep.log("influence", f"{words} words timed in {len(layers[0]['units'])} units ({len(layers)} translations)", "ok")
+        report_done(rep, job, translations_done(layers, keys), source={
+            "key": keys["source"], "kind": "transcript" if transcribed else "subtitles",
+            "engine": source_engine(lang, transcribed), "cues": len(source["cues"]), "words": len(source["words"])})
 
 
 @app.function(image=image, secrets=[secret], timeout=6 * 3600, cpu=4, memory=8192, max_containers=MAX_JOBS)

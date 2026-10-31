@@ -173,11 +173,11 @@ describe('display pagination', () => {
 		};
 		const snapshot = structuredClone(t);
 		for (const selection of [0, 1]) {
-			const { learnsub } = rebuild(t, [], selection);
+			const { learnsub } = rebuild(t, selection);
 			expect(learnsub.units[0].src_words.map(w => w.cue)).toEqual([0, 0, 0, 0]);
 			const blocks = displayPlan(learnsub.units, theme);
 			expect(blocks.length).toBeGreaterThan(1);
-			expect(learnsubAss(t, [], theme, selection).ass).toBe(toAss(blocks, theme, 'ja', 1, t.translations[selection].language));
+			expect(learnsubAss(t, theme, selection).ass).toBe(toAss(blocks, theme, 'ja', 1, t.translations[selection].language));
 		}
 		expect(t).toEqual(snapshot);
 	});

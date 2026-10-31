@@ -3,20 +3,21 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { upgradeTimings, type Timings } from '../src/lib/learnsub/versions';
+import type { Timings } from '../src/lib/learnsub/versions';
+import { fakeEntry } from './fake-entry';
 
-// Run against a development or preview server with PLAYWRIGHT_TEST_BASE_URL set.
+// Run against a development server with PLAYWRIGHT_TEST_BASE_URL set (fake-entry.ts patches what it serves).
 // Generate media instead of depending on a developer's movie or a network fixture.
 let directory: string;
 let videoPath: string;
-const timings = {
-	format: 'learnsub-timings', version: 1, lang: 'fr',
-	tracks: { src: { cues: [[2000, 5000, 'unused'], [7000, 10000, 'unused']] }, en: { cues: [[2000, 5000, 'unused'], [7000, 10000, 'unused']] } },
-	texts: { src: ['Bonjour', 'Merci'], en: ['Hello', 'Thanks'] },
-	units: [
-		{ start: 2, end: 5, src: [[0, [0, 7], 3, 3.5]], en: [[0, [0, 5]]], influence: [[1]] },
-		{ start: 7, end: 10, src: [[1, [0, 5], 8, 8.5]], en: [[1, [0, 6]]], influence: [[1]] }
-	]
+const cues: Timings['source']['cues'] = [[2000, 5000, 'unused'], [7000, 10000, 'unused']];
+const timings: Timings = {
+	format: 'learnsub-timings', version: 3, lang: 'fr',
+	source: { cues, texts: ['Bonjour', 'Merci'] },
+	translations: [{ kind: 'subtitles', language: 'en', provenance: 'unknown', cues, texts: ['Hello', 'Thanks'], units: [
+		{ start: 2, end: 5, src: [[0, [0, 7], 3, 3.5]], tr: [[0, [0, 5]]], influence: [[1]] },
+		{ start: 7, end: 10, src: [[1, [0, 5], 8, 8.5]], tr: [[1, [0, 6]]], influence: [[1]] }
+	] }]
 };
 
 test.beforeAll(() => {
@@ -26,12 +27,12 @@ test.beforeAll(() => {
 });
 test.afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-async function openPlayer(page: Page, subtitles: typeof timings | Timings = timings) {
+async function openPlayer(page: Page, subtitles: Timings = timings) {
 	const base = process.env.PLAYWRIGHT_TEST_BASE_URL;
 	if (!base) throw new Error('Set PLAYWRIGHT_TEST_BASE_URL to the server under test');
-	await page.goto(`${base}/watch`);
+	await fakeEntry(page, videoPath, subtitles);
+	await page.goto(`${base}/watch?entry=1`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
-	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'test.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(subtitles)) });
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 }
 
@@ -41,7 +42,7 @@ async function seek(page: Page, time: number) {
 }
 
 function dualTimings(): Timings {
-	const t = upgradeTimings(structuredClone(timings));
+	const t = structuredClone(timings);
 	t.translations.push({
 		kind: 'gloss', language: 'en', provenance: 'generated',
 		cues: [[1000, 6000, 'unused']], texts: ['Good day'],
@@ -125,6 +126,7 @@ test('opens each film with the translations the viewer last chose, where it has 
 
 test('keeps the settings bar steady and places equally tall download and watch-together buttons side by side', async ({ page }, testInfo) => {
 	await openPlayer(page, dualTimings());
+	await page.evaluate(() => document.fonts.ready);
 	for (const width of [1440, 390]) {
 		await page.setViewportSize({ width, height: 900 });
 		await page.getByLabel('Show both').scrollIntoViewIfNeeded();
@@ -197,10 +199,10 @@ test('enables repeat without seeking, starts playback, and repeats the entire di
 
 test('paginates a long semantic group and navigates and repeats the displayed page', async ({ page }) => {
 	const subtitles = structuredClone(timings);
-	subtitles.units = [{
+	subtitles.translations[0].units = [{
 		start: 2, end: 11,
 		src: [[0, [0, 7], 2, 4], [1, [0, 5], 7, 9]],
-		en: [[0, [0, 5]], [1, [0, 6]]], influence: [[1, 0], [0, 1]]
+		tr: [[0, [0, 5]], [1, [0, 6]]], influence: [[1, 0], [0, 1]]
 	}];
 	await openPlayer(page, subtitles);
 	await seek(page, 3);
@@ -272,7 +274,7 @@ test('navigates frame starts in both directions, with the two-second restart rul
 
 test('repeats a frame clipped by the end of the video and clears repeat when timing changes', async ({ page }) => {
 	const subtitles = structuredClone(timings);
-	subtitles.units[1].end = 14;
+	subtitles.translations[0].units[1].end = 14;
 	await openPlayer(page, subtitles);
 	await seek(page, 11.8);
 	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
@@ -415,7 +417,7 @@ test('Space, K and F work from anywhere on the page except text fields', async (
 	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
 	const expanded = page.locator('media-container.expanded');
 	const paused = () => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused);
-	await page.locator('h1, .kicker').first().click(); // focus outside the player
+	await page.locator('.site-foot').click({ position: { x: 1, y: 1 } }); // focus outside the player
 	await page.keyboard.press('Space');
 	await expect.poll(paused).toBe(false);
 	await page.keyboard.press('k');
@@ -424,7 +426,7 @@ test('Space, K and F work from anywhere on the page except text fields', async (
 	await expect(expanded).toHaveCount(1);
 	await page.keyboard.press('f');
 	await expect(expanded).toHaveCount(0);
-	await page.locator('h1, .kicker').first().click();
+	await page.locator('.site-foot').click({ position: { x: 1, y: 1 } });
 	await page.evaluate(() => document.body.append(Object.assign(document.createElement('input'), { id: 'typing' })));
 	await page.locator('#typing').focus();
 	await page.keyboard.press('Space');

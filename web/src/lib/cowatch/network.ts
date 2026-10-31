@@ -40,6 +40,8 @@ export interface FilmSwarm {
 	index(index: Index | null): void;
 	/** Whether this peer has the film's `span` seconds from `from`. */
 	covers(from: number, span: number): boolean;
+	/** The piece the video needs at `from`, as this peer has it: for the log of a stuck video. */
+	pieceAt(from: number): unknown;
 	/** Seconds until this peer could play from `pos` to the end without running out: 0 once it can, Infinity never
 	 * (without disk), null while it can't tell. */
 	wait(pos: number, duration: number, speed: number): number | null;

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { withMedia } from '#lib/library/metadata.ts';
 	// A job, live: its stages and log as the pipeline reports them, then the result.
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
@@ -8,21 +7,21 @@
 	import type { Id } from '../../../../convex/_generated/dataModel';
 	import DropZone from '#lib/DropZone.svelte';
 	import Stages from '#lib/Stages.svelte';
-	import { learnsubAss, videoSubs } from '#lib/render/build.ts';
+	import { learnsubAss } from '#lib/render/build.ts';
 	import { DEFAULT_THEME } from '#lib/render/learnsub.ts';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
-	import { hasTexts, withTexts, type Timings } from '#lib/render/timings.ts';
-	import { CURRENT_VERSION, defaultTranslation } from '#lib/learnsub/versions.ts';
+	import type { Timings } from '#lib/render/timings.ts';
+	import { defaultTranslation } from '#lib/learnsub/versions.ts';
 	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
-	import { loadLearnsub } from '#lib/sealed.ts';
+	import { familyAccess, openLayers } from '#lib/learnsub/open-entry.ts';
+	import { rememberSource } from '#lib/learnsub/source-choice.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
-	import { parseSubtitles } from '#lib/subs/parse.ts';
 	import { entryNo } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { picked, readings } from '#lib/picked.svelte.ts';
-	import { baseName, openVideo, recallKey, recallSubs, recallVideo, rememberKey, saveAs, VIDEO_TYPES, type KeptSubs } from '#lib/saveas.ts';
+	import { baseName, openVideo, recallKey, recallVideo, rememberKey, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
 	import { record } from '#lib/report/log.ts';
@@ -41,6 +40,7 @@
 	});
 	const entry = useQuery(api.entries.byId, () => (job.data?.entryId ? { id: job.data.entryId } : 'skip'));
 	let j = $derived(job.data);
+	const layers = useQuery(api.entries.layers, () => (job.data?.status === 'done' && job.data.entryId ? { entryId: job.data.entryId } : 'skip'));
 	let now = $state(Date.now());
 	$effect(() => {
 		const t = setInterval(() => (now = Date.now()), 1000);
@@ -63,12 +63,10 @@
 	const save = (url: string, name: string) =>
 		saveAs(url, name, video).then(() => (saveError = ''), (e) => (saveError = t('make.job.saveError', { name, reason: (e as Error).message })));
 
-	// The learnsub itself, made here as soon as the job is done. Its entry is sealed with the video's key, which this
-	// browser kept when the job started, or which is made again from the video. An entry from before sealing is plain,
-	// and its text comes from the viewer's subtitles (kept here, or read again from the video).
+	// The learnsub itself, made here as soon as the job is done. Its entry is sealed with the family key, which this
+	// browser kept when the job started, or which comes again from the video.
 	const client = useConvexClient();
 	let timings = $state<Timings | null>(null);
-	let subs: KeptSubs = $state([]);
 	let key = $state<string | null>(null);
 	let fp = $state<string | null>(null); // the video's, once it's been shown to be this job's
 	let reading = $state(false);
@@ -77,29 +75,20 @@
 	$effect(() => {
 		if (!key) recallKey(`job:${jobId}`).then((k) => k && !key && (key = k));
 	});
-	let sealed = $derived(!!entry.data?.sealed);
-	let needKey = $derived(sealed && !key);
+	let needKey = $derived(!!entry.data && !key);
 	$effect(() => {
-		const entryId = j?.entryId;
-		if (j?.status !== 'done' || !entryId || !entry.data || needKey) return;
+		const entryId = j?.entryId, e = entry.data, k = key;
+		if (j?.status !== 'done' || !entryId || !e || !k) return;
 		const want = `${jobId}:${entryId}`;
 		if (loadedFor === want) return;
 		loadedFor = want;
 		(async () => {
 			try {
-				// Asked for once, not subscribed to: signed URLs change on every query run.
-				const url = await client.query(api.entries.timingsUrl, { id: entryId, version: CURRENT_VERSION })
-					?? await client.query(api.entries.timingsUrl, { id: entryId, version: 1 });
-				if (!url) throw new Error(t('make.job.noEntryTimings'));
-				timings = await loadLearnsub(url, key, { generated: entry.data?.generated, audioTrack: j?.audioTrack });
+				({ timings } = await openLayers(client, e, k, j.sourceId, j.memberOffsetSeconds));
 			} catch (err) {
 				loadError = t('make.job.loadError', { reason: errorText(err) });
 			}
 		})();
-	});
-	$effect(() => {
-		if (!fp || subs.length) return;
-		recallSubs(fp).then((kept) => kept?.length && !subs.length && (subs = kept));
 	});
 	let selection = $state(0);
 	$effect(() => { if (timings) selection = defaultTranslation(timings, nativeLanguage.code); });
@@ -107,20 +96,17 @@
 	// Reading aids are offered for the language the viewer is learning (set on /you).
 	const readingAids = $derived(!!timings && timings.lang === learningLanguage.code && !!aidsOf(timings.lang));
 	const built = $derived(
-		timings ? learnsubAss(timings, subs, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readings : null) }, exportSelection) : null
+		timings ? learnsubAss(timings, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readings : null) }, exportSelection) : null
 	);
 	const hasReadings = $derived.by(() => {
 		const read = timings?.translations[exportSelection]?.units.flatMap((u) => u.read ?? []) ?? [];
 		return { above: read.some((r) => r?.[0]), line: read.some((r) => r?.[1]) };
 	});
-	const ready = $derived(built && built.match.src.found > 0 && built.match.tr.found > 0 ? built : null);
-	const complete = $derived(timings && withTexts(timings, subs.map(s => s.cues)));
-	const missingTexts = $derived(!!complete && !hasTexts(complete));
 
-	// What's missing from this browser (the key, or the subtitles) is read from the video when it's still open to us.
+	// A key missing from this browser is read from the video when it's still open to us.
 	let scannedFor: File | FileSystemFileHandle | null = null;
 	$effect(() => {
-		if (!(needKey || (timings && (!ready || missingTexts))) || reading) return;
+		if (!needKey || reading) return;
 		const from = picked.file && picked.file.name === j?.fileName ? picked.file : video;
 		if (!from || scannedFor === from) return;
 		scannedFor = from;
@@ -135,30 +121,18 @@
 			const print = await fingerprint(f);
 			if (!(await client.query(api.jobs.isFile, { jobId, fp: print }))) throw new Error(t('make.job.notThisFile'));
 			fp = print;
-			key = await fileKey(f);
+			key = j?.entryId ? (await familyAccess(client, j.entryId, f, print)).key : await fileKey(f);
 			rememberKey(`job:${jobId}`, key);
-			if (!sealed) subs = [...subs, ...(await videoSubs(f))];
 		} catch (err) {
 			loadError = t('make.job.useError', { name: f.name, reason: errorText(err) });
 		} finally {
 			reading = false;
 		}
 	}
-	async function chooseFiles(fs: File[]) {
-		const isSubs = (f: File) => /\.(srt|ass|ssa|vtt)$/i.test(f.name);
-		subs = [...subs, ...(await Promise.all(fs.filter(isSubs).map(async (f) => ({ name: f.name, cues: parseSubtitles(await f.text(), f.name) }))))];
-		for (const f of fs.filter((f) => !isSubs(f))) await addVideo(f);
-	}
 
 	function saveLearnsub() {
-		const url = URL.createObjectURL(new Blob([ready!.ass], { type: 'text/x-ssa' }));
+		const url = URL.createObjectURL(new Blob([built!.ass], { type: 'text/x-ssa' }));
 		save(url, `${baseName(j!.fileName)}.ass`).finally(() => URL.revokeObjectURL(url));
-	}
-	function saveTimings() {
-		if (!timings || !j) return;
-		const data = { ...withTexts(timings, subs.map(s => s.cues)), ...(timings.audioTrack === undefined && j.audioTrack !== undefined && { audioTrack: j.audioTrack }) };
-		const url = URL.createObjectURL(new Blob([JSON.stringify(withMedia(data, entry.data?.media ?? j?.media), null, 2)], { type: 'application/json' }));
-		save(url, `${baseName(j.fileName)}.timings.json`).finally(() => URL.revokeObjectURL(url));
 	}
 	// Problem reports: the server adds the job's log and its kept subtitles (convex/reports.ts).
 	$effect(() => { if (j) record('note', `job: ${j.status}`); });
@@ -167,8 +141,8 @@
 		jobId,
 		entryNo: entry.data?.no,
 		data: { status: j.status, error: j.error, stages: j.stages.map(({ id, state, done, total }) => ({ id, state, done, total })),
-			fileName: j.fileName, lang: j.lang, target: j.target, audioTrack: j.audioTrack, hasKey: !!key, fileShown: !!fp, sealed,
-			timings: timings ? { version: timings.version, translations: timings.translations.length } : null, ready: !!ready, missingTexts, loadError, saveError }
+			fileName: j.fileName, lang: j.lang, target: j.target, audioTrack: j.audioTrack, hasKey: !!key, fileShown: !!fp,
+			timings: timings ? { version: timings.version, translations: timings.translations.length } : null, ready: !!built, loadError, saveError }
 	} : undefined);
 	const stamp = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 </script>
@@ -183,23 +157,23 @@
 	<div class="mast measure">
 		<div class="kicker">{t('make.job.kicker', { file: j.fileName })}</div>
 		<h1>
-			{#if j.baseEntry && j.target}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target) })}{/if}
+			{#if j.addition && j.target}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target) })}{/if}
 			{:else if j.status === 'done'}{t('make.job.ready')}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.making')}{/if}
 		</h1>
 		<p class="intro">
-			{#if j.status === 'done' && entry.data && j.baseEntry}{t('make.job.addedGloss', { no: entryNo(entry.data.no) })}
+			{#if j.status === 'done' && entry.data && j.addition}{t('make.job.addedGloss', { no: entryNo(entry.data.no) })}
 			{:else if j.status === 'done' && entry.data}{t('make.job.added', { no: entryNo(entry.data.no) })}
 			{:else if j.status === 'done'}<!-- its entry is loading -->
 			{:else if j.status === 'failed'}{j.error} <ReportButton category="job" detail={j.error} />
-			{:else if j.baseEntry}{t('make.job.progressGloss')}
+			{:else if j.addition}{t('make.job.progressGloss')}
 			{:else}{t('make.job.progress')}{/if}
 		</p>
 	</div>
 
 	{#if j.status === 'done'}
 		<div class="actions">
-			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`}>{t('make.job.watch')} <span class="arr">→</span></a>{/if}
-			<DownloadMenu subtitles={ready ? saveLearnsub : undefined} backup={timings ? saveTimings : undefined}
+			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`} onclick={() => { if (j.sourceId && (layers.data?.sources.length ?? 0) > 1) rememberSource(j.entryId!, j.sourceId); }}>{t('make.job.watch')} <span class="arr">→</span></a>{/if}
+			<DownloadMenu subtitles={built ? saveLearnsub : undefined}
 				readingsLang={readingAids ? timings!.lang : ''} {hasReadings}>
 				{#snippet exportOptions()}
 					{#if timings && timings.translations.length > 1}
@@ -209,19 +183,12 @@
 			</DownloadMenu>
 		</div>
 		{#if reading}
-			<p class="status measure"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('make.job.readingSubs')}</p>
+			<p class="status measure" role="status" aria-label={t('make.job.loading')}><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></p>
 		{:else if needKey}
 			<section class="measure" style="margin-top:20px">
 				<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs) => addVideo(fs[0])}>
 					<b>{t('make.job.chooseVideo')}</b>
 					<span>{t('make.job.locked', { file: j.fileName })}</span>
-				</DropZone>
-			</section>
-		{:else if timings && (!ready || missingTexts)}
-			<section class="measure" style="margin-top:20px">
-				<DropZone accept="video/*,.mkv,.mp4,.webm,.srt,.ass,.ssa,.vtt" multiple onfiles={chooseFiles}>
-					<b>{t('make.job.chooseVideoOrSubs')}</b>
-					<span>{t('make.job.orBothSubs', { file: j.fileName })}</span>
 				</DropZone>
 			</section>
 		{/if}

@@ -146,9 +146,3 @@ export function readMedia(value: unknown): MediaIdentity | undefined {
 		...(m.qid ? { qid: m.qid } : {}), ...(m.seriesQid ? { seriesQid: m.seriesQid } : {}),
 		...(m.kind === 'episode' ? { seasonNumber: m.seasonNumber, episodeNumber: m.episodeNumber } : {}) };
 }
-
-export function withMedia<T extends object>(value: T, current?: unknown): Omit<T, 'media'> & { media?: MediaIdentity } {
-	const { media: embedded, ...core } = value as T & { media?: unknown };
-	const media = readMedia(current) ?? readMedia(embedded);
-	return { ...core, ...(media ? { media } : {}) };
-}

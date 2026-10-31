@@ -1,83 +1,66 @@
 import { describe, expect, it } from 'vitest';
 import { release, type ReleaseSteps } from './release';
+import { requireOpenable } from './unopenable';
 
-function setup(fail?: string, current = true) {
+function setup(fail?: string) {
 	const calls: string[] = [];
 	const step = (name: string) => async () => { calls.push(name); if (fail === name) throw new Error(name); };
 	const steps: ReleaseSteps = {
-		backend: step('backend'), preflight: step('preflight'),
-		current: async () => current, credentials: async target => { calls.push(`credentials:${target}`); },
-		pause: step('pause'), drain: step('drain'), upgrade: step('upgrade'),
-		pipeline: step('pipeline'), web: step('web'), verify: step('verify'),
-		resume: async activate => { calls.push(`resume:${activate}`); }
+		credentials: async target => { calls.push(`credentials:${target}`); },
+		functions: step('functions'), preflight: step('preflight'), cleanup: step('cleanup'),
+		pipeline: step('pipeline'), web: step('web'), verify: step('verify')
 	};
 	return { calls, steps };
 }
 describe('ordered deployment', () => {
-	it.each(['web', 'pipeline', 'all'] as const)('deploys only requested %s targets without admin calls while upgrades are disabled', async requested => {
+	it.each(['web', 'pipeline', 'all'] as const)('deploys only the requested %s target, in order', async requested => {
 		const { calls, steps } = setup();
-		for (const name of ['current', 'preflight', 'pause', 'drain', 'upgrade', 'resume'] as const)
-			steps[name] = async () => { throw new Error(`Unexpected privileged call: ${name}`); };
-		await release(steps, requested, undefined, false);
+		await release(steps, requested);
 		const expected = {
-			web: ['backend', 'credentials:web', 'web', 'verify'],
-			pipeline: ['backend', 'credentials:pipeline', 'pipeline'],
-			all: ['backend', 'credentials:all', 'pipeline', 'web', 'verify']
+			web: ['credentials:web', 'functions', 'preflight', 'cleanup', 'web', 'verify'],
+			pipeline: ['credentials:pipeline', 'pipeline'],
+			all: ['credentials:all', 'functions', 'preflight', 'cleanup', 'pipeline', 'web', 'verify']
 		};
 		expect(calls).toEqual(expected[requested]);
 	});
-	it('does not attempt privileged cleanup when publication fails with upgrades disabled', async () => {
-		const { calls, steps } = setup('pipeline');
-		await expect(release(steps, 'all', undefined, false)).rejects.toThrow('pipeline');
-		expect(calls).toEqual(['backend', 'credentials:all', 'pipeline']);
+	it('deletes nothing and publishes nothing if the archive can\'t be opened', async () => {
+		const { calls, steps } = setup('preflight');
+		await expect(release(steps, 'all')).rejects.toThrow('preflight');
+		expect(calls).toEqual(['credentials:all', 'functions', 'preflight']);
 	});
-	it('honors cancellation before publication with upgrades disabled', async () => {
+	it('never starts cleanup when an entry really can\'t be opened', async () => {
+		const { calls, steps } = setup();
+		steps.preflight = () => requireOpenable({
+			inventory: async () => ({ entries: [{ id: 'e', no: 1, layers: true, retainedKey: true }], cursor: null }),
+			layers: async () => ({ key: '12'.repeat(32), sources: [{ source: 'https://objects/gone', translations: [] }] })
+		}, async () => new Response('', { status: 404 }));
+		await expect(release(steps, 'web')).rejects.toThrow(/can't be opened: 1/);
+		expect(calls).not.toContain('cleanup');
+		expect(calls).not.toContain('web');
+	});
+	it('can\'t open anything before the functions are deployed, so a failed deploy stops there', async () => {
+		const { calls, steps } = setup('functions');
+		await expect(release(steps, 'all')).rejects.toThrow('functions');
+		expect(calls).toEqual(['credentials:all', 'functions']);
+	});
+	it('touches nothing if credentials are missing', async () => {
+		const { calls, steps } = setup();
+		steps.credentials = async () => { calls.push('credentials'); throw new Error('Missing'); };
+		await expect(release(steps, 'all')).rejects.toThrow('Missing');
+		expect(calls).toEqual(['credentials']);
+	});
+	it('stops at a failed publication', async () => {
+		const { calls, steps } = setup('pipeline');
+		await expect(release(steps, 'all')).rejects.toThrow('pipeline');
+		expect(calls).not.toContain('web');
+	});
+	it('honors cancellation before cleanup and publication', async () => {
 		const { calls, steps } = setup();
 		const controller = new AbortController();
-		steps.backend = async () => { calls.push('backend'); controller.abort(new Error('Terminated')); };
-		await expect(release(steps, 'web', controller.signal, false)).rejects.toThrow('Terminated');
+		steps.preflight = async () => { calls.push('preflight'); controller.abort(new Error('Terminated')); };
+		await expect(release(steps, 'all', controller.signal)).rejects.toThrow('Terminated');
+		expect(calls).not.toContain('cleanup');
 		expect(calls).not.toContain('pipeline');
 		expect(calls).not.toContain('web');
 	});
-	it('blocks publication until free upgrades finish and activates only after verification', async () => {
-		const { calls, steps } = setup();
-		await release(steps, 'all');
-		expect(calls).toEqual(['backend', 'credentials:all', 'preflight', 'pause', 'drain', 'upgrade', 'pipeline', 'web', 'verify', 'resume:true']);
-	});
-	it.each(['drain', 'upgrade', 'pipeline', 'web', 'verify'])('restores availability without activating on %s failure', async fail => {
-		const { calls, steps } = setup(fail);
-		await expect(release(steps, 'all')).rejects.toThrow(fail);
-		expect(calls.at(-1)).toBe('resume:false');
-		expect(calls).not.toContain('resume:true');
-		if (fail === 'upgrade') expect(calls).not.toContain('pipeline');
-	});
-	it('does not release another deployment pause or pause after failed preflight', async () => {
-		for (const fail of ['preflight', 'pause']) {
-			const { calls, steps } = setup(fail);
-			await expect(release(steps, 'all')).rejects.toThrow(fail);
-			expect(calls.some(c => c.startsWith('resume:'))).toBe(false);
-		}
-	});
-	it('forces both targets for the first versioned release', async () => {
-		const { calls, steps } = setup(undefined, false);
-		await release(steps, 'web');
-		expect(calls).toContain('credentials:all');
-		expect(calls.indexOf('pipeline')).toBeLessThan(calls.indexOf('web'));
-	});
-	it('does not activate a new client requirement for an ordinary pipeline-only release', async () => {
-		const { calls, steps } = setup();
-		await release(steps, 'pipeline');
-		expect(calls).not.toContain('web');
-		expect(calls).not.toContain('verify');
-		expect(calls.at(-1)).toBe('resume:false');
-	});
-	it('resumes without publishing when termination is requested while work drains', async () => {
-		const { calls, steps } = setup();
-		const controller = new AbortController();
-		steps.drain = async () => { calls.push('drain'); controller.abort(new Error('Terminated')); };
-		await expect(release(steps, 'all', controller.signal)).rejects.toThrow('Terminated');
-		expect(calls).not.toContain('upgrade');
-		expect(calls.at(-1)).toBe('resume:false');
-	});
-
 });

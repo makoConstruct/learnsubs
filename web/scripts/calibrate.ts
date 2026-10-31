@@ -8,7 +8,7 @@ import { fit, KINDS, rateKey, variable, type Estimator, type Kind, type Q, type 
 /** One finished job as `economy.calibrationRows` returns it: costs in µUSD by raw spend kind. hasTrSubs is best effort (a
  * translation language was recorded: the job's inputs are gone once it is finished). */
 export type CalRow = { jobId: string; minutes: number; lang: string; generated?: string[]; trLanguage?: string; generateGloss?: boolean;
-	hasTrSubs?: boolean; baseEntry?: string; formatVersion?: number; q?: Q; srcCues?: number; words?: number; createdAt?: number; startedAt?: number;
+	hasTrSubs?: boolean; addition?: boolean; formatVersion?: number; q?: Q; srcCues?: number; words?: number; createdAt?: number; startedAt?: number;
 	costs: Record<string, number | undefined> };
 
 /** Best-effort cutoff: the pipeline transcribed with Whisper until commit babd923 (2026-10-20 16:51:40 +1300) and uses
@@ -35,7 +35,7 @@ export function charsPerWord(rows: CalRow[]): Record<string, number> {
 export function inferQ(r: CalRow, cpw: Record<string, number> = {}): Q | null {
 	if (r.q) return r.q;
 	if (r.words === undefined || r.srcCues === undefined) return null;
-	const addition = !!r.baseEntry, transcribed = !addition && !!r.generated?.includes('src');
+	const addition = !!r.addition, transcribed = !addition && !!r.generated?.includes('src');
 	// jobs.ts glosses(): v2+, an explicit flag, or no supplied translation subtitles
 	const hasTr = r.hasTrSubs ?? !!r.trLanguage;
 	const gloss = addition || !!r.generateGloss || (r.formatVersion ?? 0) >= 2 || !hasTr;

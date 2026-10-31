@@ -178,7 +178,8 @@ export class Link {
 		dc.bufferedAmountLowThreshold = MIN_BUFFERED >> 1;
 		dc.onopen = () => { this.setStage('welcome'); void this.stats(); for (const ready of [...this.opened]) ready(); };
 		dc.onclose = () => this.close();
-		dc.onerror = () => this.fail(failure('channel', t('cowatch.failure.channelError')));
+		// Open, and the other end let go before the welcome: the path worked, so it isn't a pair that can't connect.
+		dc.onerror = () => this.fail(failure(this.stage === 'welcome' ? 'welcome' : 'channel', t('cowatch.failure.channelError')));
 		dc.onmessage = (e) => {
 			try {
 				if (typeof e.data !== 'string') { this.bytesIn += e.data.byteLength; return this.onbinary(e.data); }

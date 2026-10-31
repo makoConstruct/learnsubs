@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JOIN_BUFFER, JOIN_LEAD } from '../convex/cowatchRules';
+import { fakeEntry } from './fake-entry';
 
-// Run against a development or preview server with PLAYWRIGHT_TEST_BASE_URL set, and a Convex backend with the
+// Run against a development server with PLAYWRIGHT_TEST_BASE_URL set (fake-entry.ts patches what it serves), and a Convex backend with the
 // cowatch functions. Each person is a browser context; WebRTC connects them over loopback.
 let directory: string;
 let films: [string, string];
@@ -19,10 +20,10 @@ let vbr: string;
 const VBR_S = 3 * (JOIN_LEAD + JOIN_BUFFER), VBR_BUSY_S = JOIN_LEAD + JOIN_BUFFER + 10;
 const FILM_S = JOIN_LEAD + JOIN_BUFFER + 40, JOINED_MS = JOIN_LEAD * 1000 + 30_000, CUE = JOIN_LEAD + 2, SEEK = JOIN_LEAD + JOIN_BUFFER + 5;
 const timings = {
-	format: 'learnsub-timings', version: 1, lang: 'fr',
-	tracks: { src: { cues: [[CUE * 1000, (CUE + 3) * 1000, 'unused']] }, en: { cues: [[CUE * 1000, (CUE + 3) * 1000, 'unused']] } },
-	texts: { src: ['Bonjour'], en: ['Hello'] },
-	units: [{ start: CUE, end: CUE + 3, src: [[0, [0, 7], CUE + 1, CUE + 1.5]], en: [[0, [0, 5]]], influence: [[1]] }]
+	format: 'learnsub-timings', version: 3, lang: 'fr',
+	source: { cues: [[CUE * 1000, (CUE + 3) * 1000, 'unused']], texts: ['Bonjour'] },
+	translations: [{ kind: 'subtitles', language: 'en', provenance: 'unknown', cues: [[CUE * 1000, (CUE + 3) * 1000, 'unused']], texts: ['Hello'],
+		units: [{ start: CUE, end: CUE + 3, src: [[0, [0, 7], CUE + 1, CUE + 1.5]], tr: [[0, [0, 5]]], influence: [[1]] }] }]
 };
 
 test.beforeAll(() => {
@@ -53,9 +54,9 @@ const paused = (page: Page) => video(page).evaluate((v: HTMLVideoElement) => v.p
 const apart = async (a: Page, b: Page) => Math.abs((await time(a)) - (await time(b)));
 
 async function openFilm(page: Page, film: string) {
-	await page.goto(`${base()}/watch`);
+	await fakeEntry(page, film, timings);
+	await page.goto(`${base()}/watch?entry=1`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
-	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'film.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
 	await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 }
 /** A new person opens a film and starts a session with it on, its film going down a tree ("Watch together") or
@@ -104,7 +105,7 @@ for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest gets 
 	const bo = await joinAs(browser, link, 'Bo', recordChannels);
 	await filmArrives(bo);
 	const films = [...await channels(ana), ...await channels(bo)].filter((l) => l.startsWith('film/')); // not the mesh's NAT probe
-	expect(new Set(films)).toEqual(new Set([m === 'tree' ? 'film/2' : 'film/5']));
+	expect(new Set(films)).toEqual(new Set([m === 'tree' ? 'film/2' : 'film/6']));
 	await expect(rosterRow(ana, 'Bo')).toContainText('full seed', { timeout: 60_000 });
 	await expect(rosterRow(bo, 'Bo')).toContainText('full seed');
 	await expect(rosterRow(bo, 'Ana')).toContainText('has the film');

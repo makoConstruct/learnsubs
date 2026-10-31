@@ -5,7 +5,7 @@ import type { Nat, PeerInfo } from './overlay';
 import type { Priority } from './picker';
 import { failure, signalBody, signalObject, type Signal, type SignalBody } from './webrtc';
 
-/** What peers say to each other over a link (film/5), each message checked on arrival. `blocks`: blocks completed
+/** What peers say to each other over a link (film/6), each message checked on arrival. `blocks`: blocks completed
  * since the last of them, of pieces not yet whole, so each can be asked for as soon as it has come. */
 export const PIECE = 1 << 20;
 export const BLOCK = 1 << 18; // what a peer asks for at once: a quarter piece, so an urgent piece comes over several lanes
@@ -30,7 +30,9 @@ export type Hello = {
 	/** It paces what it sends by `got` reports, and sends them (pace.ts): absent on a peer that doesn't. */
 	got?: true;
 	/** It takes telemetry cards (cards.ts): absent on a peer that doesn't. */
-	cards?: true
+	cards?: true;
+	/** This link is to replace the relayed one between the two (swarm.ts toDirect): both ends keep it. */
+	direct?: true
 };
 /** A film's sizes and video, as a hello carries them and the piece cache keeps them. */
 export type Details = Pick<Hello, 'sizes' | 'video'>;
@@ -222,7 +224,7 @@ export function message(value: unknown): Msg {
 				v.capacity >= 0 && Number.isFinite(v.capacity) && flag(v.spare) && flag(v.source) && lanes(v.lanes) && Array.isArray(have) && have.length === 2 &&
 				typeof have[0] === 'string' && typeof have[1] === 'string' && have[0].length <= MAX_HAVE && have[1].length <= MAX_HAVE)
 				return { t: 'hello', id: v.id, film: v.film, ...d, nat: v.nat as Nat, capacity: v.capacity, ...min, spare: v.spare, source: v.source, lanes: v.lanes, have: [have[0], have[1]],
-					...(v.got === true && { got: true as const }), ...(v.cards === true && { cards: true as const }) };
+					...(v.got === true && { got: true as const }), ...(v.cards === true && { cards: true as const }), ...(v.direct === true && { direct: true as const }) };
 		} else if (v.t === 'have' || v.t === 'fetching') {
 			const p = pieces(v.pieces);
 			if (p) return { t: v.t, pieces: p };

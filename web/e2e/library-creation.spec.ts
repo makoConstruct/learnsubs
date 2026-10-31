@@ -11,26 +11,30 @@ test.beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), 'learnsubs-creation-'));
 	const fixture = (name: string, source: string) => { const path = join(directory, name); writeFileSync(path, source); return path; };
 	const tsconfig = fixture('tsconfig.json', '{}');
-	const responses = fixture('responses.svelte.js', `export const response=$state({series:window.delaySeries?null:window.series,loading:!!window.delaySeries});window.releaseSeries=()=>{response.series=window.series;response.loading=false;};`);
+	const responses = fixture('responses.svelte.js', `export const response=$state({series:window.delaySeries?null:window.series,loading:!!window.delaySeries,fileRows:null});window.releaseSeries=()=>{response.series=window.series;response.loading=false;};`);
 	const client = fixture('client.js', `import {response} from '${responses}'; import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
-export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??3}:name==='compatibility:status'?{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
+export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??4}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
-}, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:null; },
- action:async()=>{throw new Error('Unexpected action');} });`);
+}, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:name==='compatibility:fileAccess'?window.fileAccess??null:null; },
+ action:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); const verdict=window.verdicts?.[args.entryId]; if(name!=='compatibility:assess'||!verdict)throw new Error('Unexpected action'); if(verdict.throws)throw new Error(verdict.throws); if(verdict.rows)response.fileRows=verdict.rows; return verdict; } });`);
 	const audio = fixture('audio.js', `export const audioTracks=async()=>window.audioTracks??[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
-	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const mediaTitles=async()=>window.mediaTitles??[]; export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
-	const fingerprint = fixture('fingerprint.js', `export function fingerprintAudio(file,track,windows,progress,signal) {window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
+	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const mediaTitles=async()=>window.mediaTitles??[]; export const probeMedia=async(file,track)=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track,language:'ja'}});`);
+	const fingerprint = fixture('fingerprint.js', `export function fingerprintAudio(file,profile,windows,progress,signal) {
+if(windows){const check={track:profile.audio.track,entry:windows[0].start,aborted:false};(window.checks??=[]).push(check);signal.addEventListener('abort',()=>{check.aborted=true;},{once:true});
+ if(!window.holdChecks)return Promise.resolve({version:1,windows:[]});return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}
+window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
 return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}`);
 	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>window.subtitleTracks??[];export const mkvSubtitles=async(file,numbers)=>new Map(numbers.map(n=>[n,{file:window.subtitleTexts?.[n]??'1\\n00:00:01,000 --> 00:00:02,000\\nHallo 👋\\n'}]));`);
 	const state = fixture('state.js', `export const page={url:new URL(location.href)};`);
 	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte'; import Get from '/src/routes/get/+page.svelte'; import {picked} from '/src/lib/picked.svelte.ts';
-window.calls=[];picked.file=new File(['fixture movie'],window.filename??'Film.2001.mp4',{type:'video/mp4'});const component=mount(Get,{target:document.querySelector('#app')});window.leave=()=>unmount(component);`);
+window.calls=[];window.picked=picked;picked.file=new File(['fixture movie'],window.filename??'Film.2001.mp4',{type:'video/mp4'});const component=mount(Get,{target:document.querySelector('#app')});window.leave=()=>unmount(component);`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig, cacheDir: join(directory, 'vite'),
 		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
 			'convex-svelte': client, '$app/state': state, '$app/navigation': navigation, '#lib/extract/audio.ts': audio,
-			'#lib/subs/mkv.ts': mkv, '#lib/media/probe.ts': probe, '#lib/media/fingerprint-audio.ts': fingerprint
+			'#lib/subs/mkv.ts': mkv, '#lib/media/probe.ts': probe, '#lib/media/fingerprint-audio.ts': fingerprint,
+			'./probe': probe, './fingerprint-audio': fingerprint // as MatchCandidates and archive-match.ts ask for them
 		} }, server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, fs: { allow: [resolve('..'), directory] } } });
 	await server.listen(); base = server.resolvedUrls!.local[0];
 });
@@ -184,7 +188,7 @@ test('mandatory gloss keeps supplied translation subtitles and cannot be disable
  await page.getByRole('button',{name:'Make the learnsub'}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).destination)).toBe('/job/fixture-job');
  const calls=await page.evaluate(()=>(window as any).calls);
- expect(calls.find((c:any)=>c.name==='jobs:create').args).toMatchObject({generateGloss:true,formatVersion:3,target:'en',trLanguage:'en'});
+ expect(calls.find((c:any)=>c.name==='jobs:create').args).toMatchObject({generateGloss:true,formatVersion:4,target:'en',trLanguage:'en'});
  expect(calls.some((c:any)=>c.name==='jobs:uploadUrl' && c.args.role==='tr_subs')).toBe(true);
 });
 
@@ -314,6 +318,295 @@ test('Clannad partial English subtitles tagged jpn cannot be used as Japanese di
  await expect(page.getByText(/No spoken-language track was selected automatically/)).toBeVisible();
 });
 
+test.describe('a dual-audio file known for one track', () => {
+ type Page = import('@playwright/test').Page;
+ const row = (no: number, track: number | null) => ({ entry: { _id: `entry-${no}`, no, title: 'Film', edition: 'Film.2001.mp4', words: 1000, lang: 'ja' }, audioTrack: track });
+ const known = (track: number | null) => [row(7, track)];
+ const tracks = (...languages: string[]) => languages.map((language, i) => ({ number: i + 1, language, channels: 2, seconds: 600 }));
+ const dual = (rows: unknown, audioTracks = tracks('jpn', 'fra')) => async ({ page }: { page: Page }) => {
+  await page.addInitScript(([rows, audioTracks]) => { Object.assign(window, { fileRows: rows, audioTracks }); }, [rows, audioTracks]);
+  await page.reload();
+ };
+ const withSubtitles = (page: Page) => page.addInitScript(() => { Object.assign(window, { filename: 'Film.2001.mkv', subtitleTracks: [
+  { number: 4, codec: 'S_TEXT/ASS', language: 'jpn', name: 'Japanese', isDefault: true, isForced: false },
+  { number: 5, codec: 'S_TEXT/ASS', language: 'fra', name: 'Français', isDefault: false, isForced: false }
+ ] }); });
+ const spoken = (page: Page) => page.getByRole('combobox', { name: 'Spoken language', exact: true });
+ const newForm = (page: Page) => page.getByRole('heading', { name: 'Not in the archive yet' });
+ const audio = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: 'Audio', exact: true });
+ const watch = (page: import('@playwright/test').Page) => page.getByRole('link', { name: 'Watch it' });
+ const form = (page: import('@playwright/test').Page) => page.locator('form').getByRole('button', { name: 'Make the learnsub' });
+
+ test('shows Found on that track and the Make form on the other, keeping what the form holds', async ({ page }) => {
+  await dual(known(1))({ page });
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  await expect(audio(page)).toHaveValue('1');
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
+  await expect(form(page)).toHaveCount(0);
+  await audio(page).selectOption('2');
+  await expect(page.getByRole('heading', { name: 'Not in the archive yet' })).toBeVisible();
+  await expect(watch(page)).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Film title', exact: true }).fill('My own title');
+  await audio(page).selectOption('1');
+  await expect(watch(page)).toBeVisible();
+  await expect(form(page)).toHaveCount(0);
+  await audio(page).selectOption('2');
+  await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toHaveValue('My own title');
+  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+  await expect(form(page)).toBeEnabled();
+  await page.evaluate(() => { (window as any).failReference = true; });
+  await form(page).click();
+  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ audioTrack: 2, lang: 'fr' });
+ });
+ const makeAnother = (page: Page) => page.getByRole('button', { name: 'Make another version' });
+ const creates = (page: Page) => page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'jobs:create').map((c: any) => c.args));
+
+ test('Found offers making another from the file, with the language and track locked to the family, and Start sends the entry', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 1.5 } }); });
+  await dual(known(1))({ page });
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  await makeAnother(page).click();
+  await expect(form(page)).toBeEnabled();
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible(); // not "Not in the archive yet"
+  await expect(page.getByRole('link', { name: /Film/ })).toHaveAttribute('href', '/entry/7');
+  await expect(spoken(page)).toBeDisabled();
+  await expect(spoken(page)).toHaveValue('ja');
+  await expect(audio(page)).toBeDisabled();
+  await expect(audio(page)).toHaveValue('1');
+  await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toHaveCount(0);
+  await form(page).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+  const [args] = await creates(page);
+  expect(args).toMatchObject({ entryId: 'entry-7', anchorOffsetSeconds: 1.5, lang: 'ja', audioTrack: 1, title: 'Film', target: 'en' });
+  expect(args).not.toHaveProperty('identity');
+  const calls = await page.evaluate(() => (window as any).calls);
+  expect(calls.some((c: any) => c.name === 'metadata:request')).toBe(false);
+  const access = calls.find((c: any) => c.name === 'compatibility:fileAccess');
+  expect(access.args).toMatchObject({ entryId: 'entry-7' });
+  expect(calls.find((c: any) => c.name === 'jobs:start').args.key).toBe(args.key);
+ });
+
+ test('an exact file with no offset sends 0, and asks for no reference', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 } }); });
+  await dual(known(1))({ page });
+  await makeAnother(page).click();
+  await form(page).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+  expect((await creates(page))[0].anchorOffsetSeconds).toBe(0);
+  expect(await page.evaluate(() => (window as any).referenceStarted)).toBeUndefined();
+ });
+
+ test('making another can be left for Found, and a track with no row offers the ordinary form', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { failReference: true }); }); // the ordinary form's reference, which would take time
+  await dual(known(1))({ page });
+  await makeAnother(page).click();
+  await expect(form(page)).toBeVisible();
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
+  await expect(form(page)).toHaveCount(0);
+  await expect(audio(page)).toBeEnabled();
+  await audio(page).selectOption('2');
+  await expect(page.getByRole('heading', { name: 'Not in the archive yet' })).toBeVisible();
+  await expect(spoken(page)).toBeEnabled();
+  await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toBeVisible();
+  await page.getByRole('radio', { name: 'Film', exact: true }).check();
+  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+  await form(page).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+  const [args] = await creates(page);
+  expect(args).not.toHaveProperty('entryId');
+  expect(args).not.toHaveProperty('anchorOffsetSeconds');
+  expect(args).toHaveProperty('identity');
+ });
+
+ test('what was picked for another track survives a visit to make another', async ({ page }) => {
+  await dual(known(1))({ page });
+  await audio(page).selectOption('2');
+  await page.getByRole('textbox', { name: 'Film title', exact: true }).fill('My own title');
+  await audio(page).selectOption('1');
+  await makeAnother(page).click();
+  await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toBeHidden();
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+  await audio(page).selectOption('2');
+  await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toHaveValue('My own title');
+ });
+
+ const notMine = (page: Page) => page.getByRole('button', { name: 'This doesn\'t match my video: make a separate learnsub' });
+ const copyRow = (no: number, track: number) => ({ ...row(no, track), compatible: true });
+
+ test('Found\'s button says another version, and an exact file can\'t say it isn\'t its video', async ({ page }) => {
+  await dual(known(1))({ page });
+  await expect(makeAnother(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Make the learnsub' })).toHaveCount(0);
+  await expect(notMine(page)).toHaveCount(0);
+ });
+
+ test('a compatible copy\'s Found leads to an ordinary new family, with no check and no way back to the match', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { filename: 'Film.2001.mp4', playable: 'work-1', compatStatus: { retention: true, automaticReuse: true },
+   matchCandidates: [{ entryId: 'entry-7', no: 7, title: 'Film', edition: 'Copy', lang: 'ja', registered: true, windows: [{ start: 0, duration: 30 }] }], failReference: true }); });
+  await dual([copyRow(7, 1)])({ page });
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  await expect(makeAnother(page)).toBeVisible();
+  await notMine(page).click();
+  await expect(newForm(page)).toBeVisible();
+  await expect(watch(page)).toHaveCount(0);
+  // The identity picker a new file has, the track unchanged and open to change.
+  await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toHaveValue('Film');
+  await expect(audio(page)).toHaveValue('1');
+  await expect(audio(page)).toBeEnabled();
+  await expect(spoken(page)).toBeEnabled();
+  await audio(page).selectOption('2');
+  await audio(page).selectOption('1');
+  await expect(newForm(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+  await expect(form(page)).toBeEnabled();
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => (window as any).checks ?? [])).toEqual([]);
+  expect(await page.evaluate(() => (window as any).destination)).toBeUndefined();
+  await form(page).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+  const [args] = await creates(page);
+  expect(args).not.toHaveProperty('entryId');
+  expect(args).toMatchObject({ audioTrack: 1, lang: 'ja', identity: { title: 'Film', unverified: true } });
+ });
+
+ test('that choice can be cancelled, and is only for this file', async ({ page }) => {
+  await dual([copyRow(7, 1)])({ page });
+  await notMine(page).click();
+  await expect(newForm(page)).toBeVisible();
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+  await expect(makeAnother(page)).toBeVisible();
+  await notMine(page).click();
+  await expect(newForm(page)).toBeVisible();
+  await page.evaluate(() => { const { picked } = window as any; picked.file = new File(['fixture movie'], 'Film.2001.mp4', { type: 'video/mp4' }); });
+  await expect(makeAnother(page)).toBeVisible();
+  await expect(page.locator('form').getByRole('button', { name: 'Make the learnsub' })).toHaveCount(0);
+ });
+
+ test('an exact row for the track still shows Found after the compatible ones are set aside', async ({ page }) => {
+  await dual([copyRow(8, 1), row(7, 1)])({ page });
+  await expect(page.getByRole('link', { name: /Film/ }).first()).toHaveAttribute('href', '/entry/8');
+  await notMine(page).click();
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
+  await expect(notMine(page)).toHaveCount(0);
+ });
+
+ test('after its own job, the file\'s Found opens the new entry, not the old copy\'s', async ({ page }) => {
+  await dual([row(9, 1), copyRow(7, 1)])({ page });
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=9');
+  await expect(notMine(page)).toHaveCount(0);
+ });
+
+ test('a file whose audio can\'t be read isn\'t offered making another', async ({ page }) => {
+  await dual(known(1), [])({ page });
+  await expect(watch(page)).toBeVisible();
+  await expect(makeAnother(page)).toHaveCount(0);
+ });
+
+ test('opens on a track it is known for rather than the default, with no search for a form it never showed', async ({ page }) => {
+  await dual(known(2))({ page });
+  await expect(watch(page)).toBeVisible();
+  await expect(audio(page)).toHaveValue('2');
+  await expect(spoken(page)).toHaveValue('fr');
+  expect(await page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'metadata:request'))).toEqual([]);
+ });
+ test('a track chosen on Found moves the language and the subtitles, and Found returns with its own', async ({ page }) => {
+  await withSubtitles(page);
+  await dual(known(1))({ page });
+  await expect(spoken(page)).toHaveValue('ja');
+  await audio(page).selectOption('2');
+  await expect(newForm(page)).toBeVisible();
+  await expect(spoken(page)).toHaveValue('fr');
+  await expect(page.getByRole('combobox', { name: 'French subtitles', exact: true })).toHaveValue('t5');
+  await audio(page).selectOption('1');
+  await expect(watch(page)).toBeVisible();
+  await expect(spoken(page)).toHaveValue('ja');
+ });
+ test('a track chosen on the form moves the language and the subtitles', async ({ page }) => {
+  await withSubtitles(page);
+  await dual([])({ page });
+  await expect(audio(page)).toHaveValue('1');
+  await expect(page.getByRole('combobox', { name: 'Japanese subtitles', exact: true })).toHaveValue('t4');
+  await audio(page).selectOption('2');
+  await expect(spoken(page)).toHaveValue('fr');
+  await expect(page.getByRole('combobox', { name: 'French subtitles', exact: true })).toHaveValue('t5');
+ });
+ test('a language chosen on Found moves to its track and the form, and back to Found', async ({ page }) => {
+  await dual(known(1))({ page });
+  await spoken(page).selectOption('fr');
+  await expect(newForm(page)).toBeVisible();
+  await expect(audio(page)).toHaveValue('2');
+  await spoken(page).selectOption('ja');
+  await expect(watch(page)).toBeVisible();
+  await expect(audio(page)).toHaveValue('1');
+ });
+ test('a language chosen on the form moves to its track', async ({ page }) => {
+  await dual([])({ page });
+  await spoken(page).selectOption('fr');
+  await expect(audio(page)).toHaveValue('2');
+ });
+ test('a language with no track of its own keeps the track, on Found and on the form', async ({ page }) => {
+  await dual(known(2))({ page });
+  await spoken(page).selectOption('de');
+  await expect(audio(page)).toHaveValue('2');
+  await expect(watch(page)).toBeVisible();
+  await dual([])({ page });
+  await audio(page).selectOption('2');
+  await spoken(page).selectOption('de');
+  await expect(audio(page)).toHaveValue('2');
+  await expect(page.getByRole('combobox', { name: 'German subtitles', exact: true })).toBeVisible();
+ });
+ test('a track untagged, or tagged with a language that isn\'t spoken here, leaves the language', async ({ page }) => {
+  await dual([], tracks('jpn', 'und', 'OUTSIDE'))({ page });
+  await expect(spoken(page)).toHaveValue('ja');
+  await audio(page).selectOption('2');
+  await expect(spoken(page)).toHaveValue('ja');
+  await audio(page).selectOption('3');
+  await expect(spoken(page)).toHaveValue('ja');
+  await expect(audio(page)).toHaveValue('3');
+ });
+ test('a viewer learning English with a file known for Japanese opens with language and track agreeing', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('learning-language', 'en'));
+  await dual(known(1), tracks('jpn', 'eng'))({ page });
+  await expect(watch(page)).toBeVisible();
+  await expect(audio(page)).toHaveValue('1');
+  await expect(spoken(page)).toHaveValue('ja');
+ });
+ test('a file known for both tracks shows each track\'s own entry', async ({ page }) => {
+  await dual([row(8, 2), row(7, 1)])({ page });
+  await expect(audio(page)).toHaveValue('1');
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
+  await audio(page).selectOption('2');
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=8');
+  await expect(spoken(page)).toHaveValue('fr');
+  await spoken(page).selectOption('ja');
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
+ });
+ test('a series file known for another track than the series\' language opens on that track', async ({ page }) => {
+  await page.addInitScript(series => { Object.assign(window, { series, delaySeries: true, filename: 'S01E05.mkv', duration: 1380 }); }, seriesContext);
+  await page.addInitScript(rows => { Object.assign(window, { fileRows: rows, audioTracks: [{ number: 1, language: 'jpn', channels: 2, seconds: 1380 }, { number: 2, language: 'eng', channels: 2, seconds: 1380 }] }); }, known(2));
+  await page.goto(`${base}creation-test?series=series-context`);
+  await expect.poll(() => page.evaluate(async () => (await import('/src/lib/picked.svelte.ts')).picked.fp)).toBeTruthy();
+  await page.evaluate(() => (window as any).releaseSeries());
+  await expect(watch(page)).toBeVisible();
+  await expect(audio(page)).toHaveValue('2');
+ });
+ test('a row with no track counts for every track', async ({ page }) => {
+  await dual(known(null))({ page });
+  await expect(watch(page)).toBeVisible();
+  await audio(page).selectOption('2');
+  await expect(watch(page)).toBeVisible();
+  await expect(form(page)).toHaveCount(0);
+ });
+ test('a file whose audio can\'t be read still opens on Found, with no track to choose', async ({ page }) => {
+  await page.addInitScript(rows => { Object.assign(window, { fileRows: rows, audioTracks: [] }); }, known(1));
+  await page.reload();
+  await expect(watch(page)).toBeVisible();
+  await expect(audio(page)).toHaveCount(0);
+  await expect(page.getByText("This browser can't read the audio in this file.")).toHaveCount(0);
+ });
+});
+
 test('untagged audio leaves the spoken language to the viewer unless they say what they are learning', async ({ page }) => {
  await page.addInitScript(() => { (window as any).audioTracks = [{ number: 2, language: 'und', channels: 2, seconds: 600 }]; });
  await page.reload();
@@ -345,7 +638,7 @@ test.describe('a German-speaking viewer', () => {
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'de', trLanguage: 'de', formatVersion: 3, trChars: 7 }); // code points of the dialogue ("Hallo 👋"), not UTF-16 units or the file's
+  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'de', trLanguage: 'de', formatVersion: 4, trChars: 7 }); // code points of the dialogue ("Hallo 👋"), not UTF-16 units or the file's
   expect(await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create').args)).not.toHaveProperty('srcChars');
  });
  test('an English track chosen as the translation is read as English while the gloss stays German', async ({ page }) => {
@@ -374,6 +667,153 @@ test('asks, with a smile, before glossing a film into its own language', async (
  expect(await page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:create'))).toBe(false);
  await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'ja' });
+});
+
+test.describe('a copy of a film the archive has', () => {
+ type Page = import('@playwright/test').Page;
+ const candidate = (no: number, windows = true) => ({ entryId: `entry-${no}`, no, title: 'Film', edition: `Copy ${no}`, lang: 'ja', registered: windows, ...(windows && { windows: [{ start: no, duration: 30 }] }) });
+ const no = { status: 'incompatible', reason: 'The selected audio does not match throughout the film.' };
+ const yes = (n: number) => ({ status: 'compatible', reason: 'The sampled audio and stream timelines match.', subtitleOffsetSeconds: 0, entryNo: n });
+ const tracks = (...languages: string[]) => languages.map((language, i) => ({ number: i + 1, language, channels: 2, seconds: 1380 }));
+ async function arrive(page: Page, o: { candidates?: unknown[]; verdicts?: Record<string, unknown>; hold?: boolean; audio?: unknown[]; rows?: unknown[]; automaticReuse?: boolean } = {}) {
+  await page.addInitScript(([series, o]: any) => { Object.assign(window, { series, filename: 'S01E05-Film.mkv', duration: 1380, playable: 'work-1', fileRows: o.rows,
+   compatStatus: { retention: true, automaticReuse: o.automaticReuse ?? true }, matchCandidates: o.candidates ?? [], verdicts: o.verdicts ?? {}, holdChecks: !!o.hold, audioTracks: o.audio }); }, [seriesContext, o]);
+  await page.goto(`${base}creation-test?series=series-context`);
+ }
+ const assessed = (page: Page) => page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'compatibility:assess').map((c: any) => c.args.entryId));
+ const checks = (page: Page) => page.evaluate(() => (window as any).checks ?? []);
+ const destination = (page: Page) => page.evaluate(() => (window as any).destination);
+ const make = (page: Page) => page.locator('form').getByRole('button', { name: 'Make the learnsub' });
+ const audio = (page: Page) => page.getByRole('combobox', { name: 'Audio', exact: true });
+ const settle = (page: Page) => page.waitForTimeout(150); // for a check that would have started
+
+ test('a match needs no click, and goes to the entry', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], verdicts: { 'entry-1': yes(1) } });
+  await expect.poll(() => destination(page)).toBe('/watch?entry=1');
+  const call = await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'compatibility:assess').args);
+  expect(call).toMatchObject({ entryId: 'entry-1', fp: expect.any(String), size: expect.any(Number), key: expect.stringMatching(/^[a-f0-9]{64}$/), profile: { audio: { track: 2 } } });
+ });
+
+ test('a match goes to the entry even when the file\'s new row reaches the page first', async ({ page }) => {
+  const rows = [{ entry: { _id: 'entry-1', no: 1, title: 'Film', edition: 'Copy 1', words: 1000, lang: 'ja' }, audioTrack: 2 }];
+  await arrive(page, { candidates: [candidate(1)], verdicts: { 'entry-1': { ...yes(1), rows } } });
+  await expect.poll(() => destination(page)).toBe('/watch?entry=1');
+ });
+
+ test('audio that doesn\'t match leaves the form usable, with nothing in the way', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], verdicts: { 'entry-1': no } });
+  await expect(page.getByRole('status').filter({ hasText: no.reason })).toBeVisible();
+  await expect(make(page)).toBeEnabled();
+  await expect(page.locator('.notice').getByRole('button', { name: 'Wrong match?' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();
+  await expect(page.locator('.notice button.alt', { hasText: 'copy' })).toHaveCount(0);
+  expect(await destination(page)).toBeUndefined();
+  expect(await assessed(page)).toEqual(['entry-1']);
+ });
+
+ test('checks in order, moves on from a failure, skips an entry with no reference, and stops at three', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1, false), candidate(2), candidate(3), candidate(4), candidate(5)], verdicts: { 'entry-2': { throws: 'refused' }, 'entry-3': no, 'entry-4': no, 'entry-5': yes(5) } });
+  await expect.poll(() => assessed(page)).toEqual(['entry-2', 'entry-3', 'entry-4']);
+  await settle(page);
+  expect(await assessed(page)).toEqual(['entry-2', 'entry-3', 'entry-4']);
+  expect(await destination(page)).toBeUndefined();
+  await expect(make(page)).toBeEnabled();
+ });
+
+ test('moving on from a failure can still find the match', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1), candidate(2)], verdicts: { 'entry-1': { throws: 'refused' }, 'entry-2': yes(2) } });
+  await expect.poll(() => destination(page)).toBe('/watch?entry=2');
+ });
+
+ test('changing the track aborts a running check, and checks that track instead', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], hold: true, audio: tracks('jpn', 'und') });
+  await expect.poll(() => checks(page)).toEqual([{ track: 1, entry: 1, aborted: false }]);
+  await expect(page.getByRole('status').filter({ hasText: 'Checking' })).toBeVisible();
+  await audio(page).selectOption('2');
+  await expect.poll(() => checks(page)).toEqual([{ track: 1, entry: 1, aborted: true }, { track: 2, entry: 1, aborted: false }]);
+ });
+
+ test('changing the language or the file aborts a running check', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], hold: true, audio: tracks('jpn', 'und') });
+  await expect.poll(() => checks(page)).toHaveLength(1);
+  await page.getByRole('combobox', { name: 'Spoken language', exact: true }).selectOption('fr');
+  await expect.poll(() => checks(page)).toEqual([{ track: 1, entry: 1, aborted: true }, { track: 1, entry: 1, aborted: false }]);
+  await page.evaluate(() => { const { picked } = window as any; picked.file = new File(['another'], 'other.mkv', { type: 'video/mp4' }); });
+  await expect.poll(async () => (await checks(page))[1].aborted).toBe(true);
+ });
+
+ test('a result that comes after the track changed is ignored', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], hold: true, audio: tracks('jpn', 'und'), verdicts: { 'entry-1': no } });
+  await expect.poll(() => checks(page)).toHaveLength(1);
+  await audio(page).selectOption('2');
+  await expect.poll(() => checks(page)).toHaveLength(2);
+  expect(await assessed(page)).toEqual([]);
+  await expect(page.getByRole('status').filter({ hasText: no.reason })).toHaveCount(0);
+ });
+
+ test('Starting a job aborts a running check', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], hold: true });
+  await expect.poll(() => checks(page)).toHaveLength(1);
+  await make(page).click();
+  await expect.poll(async () => (await checks(page))[0].aborted).toBe(true);
+  await settle(page);
+  expect(await checks(page)).toHaveLength(1);
+ });
+
+ test('no check runs on Found, or while making another source from there', async ({ page }) => {
+  const row = { entry: { _id: 'entry-1', no: 1, title: 'Film', edition: 'Copy 1', words: 1000, lang: 'ja' }, audioTrack: 1 };
+  await arrive(page, { candidates: [candidate(1)], hold: true, audio: tracks('jpn', 'und'), rows: [row] });
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  await settle(page);
+  expect(await checks(page)).toEqual([]);
+  // The track with no row shows the form, and is checked; back on Found, the check stops, and none starts.
+  await audio(page).selectOption('2');
+  await expect.poll(() => checks(page)).toEqual([{ track: 2, entry: 1, aborted: false }]);
+  await audio(page).selectOption('1');
+  await expect.poll(() => checks(page)).toEqual([{ track: 2, entry: 1, aborted: true }]);
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  await page.getByRole('button', { name: 'Make another version' }).click();
+  await expect(make(page)).toBeVisible();
+  await settle(page);
+  expect(await checks(page)).toHaveLength(1);
+ });
+
+ test('a viewer who says it isn\'t their video gets no check and isn\'t sent back, with the work\'s families still listed', async ({ page }) => {
+  const row = { entry: { _id: 'entry-1', no: 1, title: 'Film', edition: 'Copy 1', words: 1000, lang: 'ja' }, audioTrack: 2, compatible: true };
+  await arrive(page, { candidates: [candidate(1)], verdicts: { 'entry-1': yes(1) }, rows: [row] });
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  await page.getByRole('button', { name: 'This doesn\'t match my video: make a separate learnsub' }).click();
+  await expect(make(page)).toBeEnabled();
+  await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();
+  await settle(page);
+  expect(await checks(page)).toEqual([]);
+  expect(await assessed(page)).toEqual([]);
+  expect(await destination(page)).toBeUndefined();
+  await page.evaluate(() => { (window as any).failReference = true; });
+  await make(page).click();
+  await expect.poll(() => destination(page)).toBe('/job/fixture-job');
+  const create = await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create').args);
+  expect(create).not.toHaveProperty('entryId');
+  expect(create.identity).toMatchObject({ existingId: 'series-context' });
+ });
+
+ test('no check runs on a track its name marks secondary, and one runs on the main track', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], hold: true, audio: [{ ...tracks('jpn')[0], name: 'Commentary' }, { ...tracks('jpn')[0], number: 2, name: 'Main' }] });
+  await expect(audio(page)).toHaveValue('1');
+  await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();
+  await settle(page);
+  expect(await checks(page)).toEqual([]);
+  await audio(page).selectOption('2');
+  await expect.poll(() => checks(page)).toEqual([{ track: 2, entry: 1, aborted: false }]);
+ });
+
+ test('no check runs where automatic reuse is off, and it says these need their originals', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], automaticReuse: false });
+  await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();
+  await expect(page.getByText('These versions need their original files', { exact: false })).toBeVisible();
+  await settle(page);
+  expect(await checks(page)).toEqual([]);
+ });
 });
 
 test.beforeEach(({ page }) => englishUi(page));

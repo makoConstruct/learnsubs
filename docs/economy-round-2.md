@@ -27,8 +27,8 @@ line by the Start button, and /you gains sign-in, a balance, a statement and a h
     free slot gone), start refuses with "This would now cost more than you were shown…": nothing is charged, the upload
     is cancelled, the offer line shows the new figure, and pressing Start again accepts it. A client's `upTo` can only
     refuse a job, never lower its price.
-  - **Adding a gloss on /watch is free-only for now.** /watch shows no price, so it sends `upTo: 0`: once the pools
-    are empty, an addition is refused rather than charged.
+  - **Adding a gloss on /watch shows its price too.** The offer is decided as addTranslation would (`addition: true`),
+    and the button sends the high it shows as `upTo`.
 - **Credit comes in only through console grants.** There's no Stripe yet. Money is whole millionths of a dollar.
 - **On the site:** /get shows one offer line by the Start button (free generations left, sign in, the estimated range
   and your balance, or not enough credit). The balance it shows is what's available: the balance less the tops of

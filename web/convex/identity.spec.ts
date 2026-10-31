@@ -10,7 +10,7 @@ const modules = { './_generated/server.js': () => import('./_generated/server'),
 let no = 0;
 /** A learnsub of the work, which puts it in the library (and its suggestions). */
 const learnsub = (t: TestConvex<typeof schema>, workId: Id<'works'>, edition = 'Edition') => t.run(async ctx => {
-	const id = await ctx.db.insert('entries', { workId, no: ++no, title: 'Fixture', lang: 'ja', edition, minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture' });
+	const id = await ctx.db.insert('entries', { workId, no: ++no, title: 'Fixture', lang: 'ja', edition, minutes: 90 });
 	await entryAdded(ctx.db, id);
 	return id;
 });
@@ -85,7 +85,7 @@ describe('user-confirmed library identity', () => {
 		const t = convexTest(schema, modules);
 		const [one, two] = await t.run(async ctx => [await ctx.db.insert('works', legacy('movie', 1, 'Same')), await ctx.db.insert('works', legacy('movie', 2, 'Same'))]);
 		await t.run(async ctx => {
-			for (const [i, workId] of [one, two].entries()) await entryAdded(ctx.db, await ctx.db.insert('entries', { workId, no: i + 1, title: 'Same', lang: 'ja', edition: `Edition ${i + 1}`, minutes: 90, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'fixture' }));
+			for (const [i, workId] of [one, two].entries()) await entryAdded(ctx.db, await ctx.db.insert('entries', { workId, no: i + 1, title: 'Same', lang: 'ja', edition: `Edition ${i + 1}`, minutes: 90 }));
 		});
 		expect(await t.query(api.identity.suggest, { kind: 'movie', title: 'Same' })).toEqual([
 			{ id: one, title: 'Same', kind: 'movie', examples: [{ no: 1, edition: 'Edition 1' }] },

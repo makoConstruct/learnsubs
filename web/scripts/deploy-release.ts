@@ -6,11 +6,11 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { admin, waitIdle } from './admin';
+import { admin } from './admin';
 import { deploymentConfig } from './deployment-config';
 import { internal } from '../convex/_generated/api';
-import { CURRENT_VERSION } from '../src/lib/learnsub/versions';
-import { runLibraryUpgrade, safeError } from '../src/lib/learnsub/upgrade-library';
+import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
+import { requireOpenable, safeError } from '../src/lib/learnsub/unopenable';
 import { release, type ReleaseTarget } from '../src/lib/learnsub/release';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
@@ -39,37 +39,18 @@ async function verifySite(site: string) {
 		} catch { /* Retry propagation and transient network failures. */ }
 		if (attempt < 5) await sleep(10_000, undefined, { signal: termination.signal });
 	}
-	throw new Error('Configured site does not serve the new build; client version has not been activated.');
+	throw new Error('Configured site does not serve the new build.');
 }
 async function main() {
 	const args = process.argv.slice(2);
-	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nAutomatic archive upgrades are temporarily off. Set LEARNSUBS_AUTO_UPGRADE=true to enable them. Otherwise, only the requested target deploys.'); return; }
+	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nOnly the requested target deploys. A web release opens every entry before the site goes live, and any that can\'t be opened stops it.'); return; }
 	const target = args[0] ?? 'web';
 	if (args.length > 1 || !['web', 'pipeline', 'all'].includes(target)) throw new Error('Expected web, pipeline or all.');
 	const deployment = deploymentConfig(process.env);
 	await readFile(resolve(web, deployment.wranglerConfig)); // Fail before contacting a deployment if the config is missing.
 	const { client, backend } = admin();
-	const automaticUpgrades = process.env.LEARNSUBS_AUTO_UPGRADE === 'true';
-	if (!automaticUpgrades) console.log(`Automatic archive upgrades disabled; deploying ${target} without archive migration or client-version activation.`);
-	const owner = process.env.RELEASE_OWNER ?? `release-local-${randomUUID()}`;
 	for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => termination.abort(new Error(`Release interrupted by ${signal}.`)));
-	const migrate = async (apply: boolean) => {
-		const report = await runLibraryUpgrade(backend, { apply, requireCurrent: apply });
-		console.log(JSON.stringify(report, null, 2));
-		if (!report.ok) throw new Error('Library upgrade incomplete; release blocked. Recover the reported entries and rerun.');
-	};
 	await release({
-		backend: async () => {
-			// A pipeline release leaves Convex as deployed, unless an archive upgrade may need it (release.ts).
-			if (target === 'pipeline' && !automaticUpgrades) { console.log('Pipeline only: Convex functions left as deployed.'); return; }
-			await ensureLibraryKey();
-			await command('npx', ['convex', 'deploy', '-y', '--cmd', 'vite build', '--cmd-url-env-var-name', 'PUBLIC_CONVEX_URL']);
-			// Rebuild the library rows and totals (idempotent; it pages through the entries in the background).
-			await client.mutation(internal.entries.backfill, {});
-			// And clear out what the database kept before 2026-10-25 (cleanup.ts; also in the background).
-			await client.mutation(internal.cleanup.run, {});
-		},
-		current: async () => (await client.query(internal.upgrades.releaseStatus, {})).minimumClientVersion >= CURRENT_VERSION,
 		credentials: async selected => {
 			const required = [
 				...(selected !== 'pipeline' ? ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'] : []),
@@ -77,13 +58,17 @@ async function main() {
 			];
 			for (const name of required) if (!process.env[name]) throw new Error(`Missing ${name}.`);
 		},
-		preflight: () => migrate(false),
-		pause: async () => {
-			await client.mutation(internal.upgrades.beginRelease, { owner, version: CURRENT_VERSION });
-			console.log(`Release pause owner: ${owner}`);
+		functions: async () => {
+			await ensureLibraryKey();
+			await command('npx', ['convex', 'deploy', '-y', '--cmd', 'vite build', '--cmd-url-env-var-name', 'PUBLIC_CONVEX_URL']);
 		},
-		drain: () => waitIdle(client, 900, termination.signal),
-		upgrade: () => migrate(true),
+		preflight: () => requireOpenable(backend),
+		cleanup: async () => {
+			// Rebuild the library rows and totals (idempotent; it pages through the entries in the background).
+			await client.mutation(internal.entries.backfill, {});
+			// And clear out what the database kept from before (cleanup.ts; also in the background).
+			await client.mutation(internal.cleanup.run, {});
+		},
 		pipeline: async () => {
 			const { stdout } = await capture('uv', ['export', '--frozen', '--format', 'requirements-txt', '--no-hashes'], { cwd: root });
 			const modal = stdout.match(/^modal==[^\s;]+/m)?.[0];
@@ -93,18 +78,10 @@ async function main() {
 				await command('uv', ['run', '--no-project', '--python', '3.12', '--with', modal, 'modal', 'deploy', '-m', app], root);
 			}
 			// Advertise new job formats only after their processing code is live.
-			await command('npx', ['convex', 'env', 'set', 'PIPELINE_FORMAT_VERSION', String(CURRENT_VERSION), '--prod']);
+			await command('npx', ['convex', 'env', 'set', 'PIPELINE_FORMAT_VERSION', String(LAYERS_VERSION), '--prod']);
 		},
 		web: () => command('npx', ['wrangler', 'deploy', '--config', deployment.wranglerConfig]),
-		verify: () => verifySite(deployment.siteUrl),
-		resume: async activate => {
-			try {
-				await client.mutation(internal.upgrades.endRelease, { owner, activate });
-				console.log('Release pause removed.');
-			} catch {
-				throw new Error(`Could not remove release pause. Recover with: npm run library:upgrade -- --end-release ${owner}`);
-			}
-		}
-	}, target as ReleaseTarget, termination.signal, automaticUpgrades);
+		verify: () => verifySite(deployment.siteUrl)
+	}, target as ReleaseTarget, termination.signal);
 }
 main().catch(error => { console.error(safeError(error)); process.exitCode = 1; });

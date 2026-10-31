@@ -7,7 +7,7 @@ comes from the word being spoken at that moment.
 Spoken-language methods live in `learnsubs/langs/`; see
 [Language support](docs/language-support.md) for supported languages and their
 tokenization, readings and transcription choices. Older code uses `en` for the
-translation side; current v3 archives support translations in multiple languages.
+translation side; a learnsub can hold translations in several languages.
 
 ```
 uv sync
@@ -86,5 +86,5 @@ are halved compared with the ease curve alone.
 
 ## Web site
 
-`web/`: the Learnsubs Archive, a SvelteKit app on Convex and Cloudflare. It rebuilds a learnsub in the browser
-from a `.timings.json` file and the viewer's own subtitles. See `web/README.md`.
+`web/`: the Learnsubs Archive, a SvelteKit app on Convex and Cloudflare. It opens a learnsub in the browser with the
+viewer's copy of the video; a `.timings.json` file from the CLI doesn't open on the site. See `web/README.md`.

@@ -19,6 +19,14 @@ export const HASH_SECONDS = 1365 / 11025; // Chromaprint preset_test2 cadence
 const MAX_LAG = Math.floor(5 / HASH_SECONDS);
 
 export const audioLanguage = normalizeLanguage;
+export const LANGUAGES_DIFFER = 'The spoken-language tracks differ.';
+const UNTAGGED = ['und', 'mul', ''];
+/** Whether two languages can be the same audio's. A track that says none (`und`, `mul`, empty) agrees with any: the
+ * fingerprint decides, and the language is the one the viewer selected, which the entry compared with is in. */
+export function languagesAgree(a: string, b: string): boolean {
+	const [x, y] = [audioLanguage(a), audioLanguage(b)];
+	return x === y || UNTAGGED.includes(x) || UNTAGGED.includes(y);
+}
 
 export function validProfile(p: MediaProfile): boolean {
 	return p.version === 1 && [p.video, p.audio].every(s => Number.isFinite(s.start) && Number.isFinite(s.end)
@@ -35,10 +43,18 @@ export function referenceWindows(p: MediaProfile): AudioWindow[] {
 	return Array.from({ length: count }, (_, i) => ({ start: start + (count === 1 ? 0 : i * (end - start - duration) / (count - 1)), duration }));
 }
 
+/** Where reading a window stops in this file. A copy's audio may end up to STREAM_EPSILON before the anchor's windows do. */
+export const decodeEnd = (w: AudioWindow, p: MediaProfile) => Math.min(w.start + w.duration, p.audio.end);
+
+/** Silence to read before a window that starts up to STREAM_EPSILON before this file's audio. It keeps the hashes on the
+ * anchor's timeline, or this window alone would show a lag; the comparison skips a window's first 40 hashes, about 5 s, so
+ * the silence itself isn't compared. */
+export const paddedFrames = (w: AudioWindow, p: MediaProfile, rate: number) => Math.max(0, Math.round((p.audio.start - w.start) * rate));
+
 export function validReference(r: AudioReference, profile: MediaProfile): boolean {
 	return r.version === 1 && r.windows.length > 0 && r.windows.length <= 6 && r.windows.every((w, i) =>
-		Number.isFinite(w.start) && Number.isFinite(w.duration) && w.start >= Math.max(0, profile.audio.start)
-		&& w.duration > 0 && w.duration <= 30 && w.start + w.duration <= profile.audio.end + 0.001
+		Number.isFinite(w.start) && Number.isFinite(w.duration) && w.start >= Math.max(0, profile.audio.start - STREAM_EPSILON)
+		&& w.duration > 0 && w.duration <= 30 && w.start + w.duration <= profile.audio.end + STREAM_EPSILON
 		&& (!i || w.start >= r.windows[i - 1].start + r.windows[i - 1].duration - 0.001)
 		&& w.hashes.length <= 256 && w.hashes.every(h => Number.isInteger(h) && h >= 0 && h <= 0xffffffff));
 }
@@ -49,17 +65,41 @@ function bitCount(x: number): number {
 	return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
 }
 
+/** The lag at which two windows' hashes differ least: mean differing bits per hash on the same interior at every lag
+ * (`score`), and whether another lag scores the same (`tied`). Null without enough overlap. */
+export function bestLag(r: number[], c: number[]): { score: number; offset: number; tied: boolean } | null {
+	const end = Math.min(r.length, c.length) - MAX_LAG, n = end - MAX_LAG;
+	if (n < 120) return null;
+	let score = Infinity, best = 0, tied = false;
+	for (let offset = -MAX_LAG; offset <= MAX_LAG; offset++) {
+		let error = 0;
+		for (let j = MAX_LAG; j < end; j++) {
+			error += bitCount(r[j] ^ c[j + offset]);
+		}
+		const mean = error / n;
+		if (mean < score) { score = mean; best = offset; tied = false; }
+		else if (mean === score) tied = true;
+	}
+	return { score, offset: best, tied };
+}
+
+/** Why two tracks can't be one audio whatever they sound like: their tags disagree, or their timelines do. */
+export function mismatch(a: MediaProfile, b: MediaProfile): string | null {
+	if (!languagesAgree(a.audio.language, b.audio.language)) return LANGUAGES_DIFFER;
+	return ['video', 'audio'].some(kind => {
+		const k = kind as 'video' | 'audio';
+		return Math.abs(a[k].start - b[k].start) > STREAM_EPSILON || Math.abs(a[k].end - b[k].end) > STREAM_EPSILON;
+	}) ? 'The stream timelines differ.' : null;
+}
+
 /** Compare equal absolute windows, accepting only one unique lag shared by every window.
  * The returned correction follows subtitleTime = mediaTime + subtitleOffsetSeconds. */
 export function assessCompatibility(a: MediaProfile, b: MediaProfile, ref: AudioReference, candidate: AudioReference): Compatibility {
 	const result = (status: 'incompatible' | 'unverified', reason: string): Compatibility => ({ status, reason });
 	if (!validProfile(a) || !validProfile(b) || !validReference(ref, a) || !validReference(candidate, b))
 		return result('unverified', 'The file has incomplete timing or audio evidence.');
-	if (audioLanguage(a.audio.language) !== audioLanguage(b.audio.language)) return result('incompatible', 'The spoken-language tracks differ.');
-	if (['video', 'audio'].some(kind => {
-		const k = kind as 'video' | 'audio';
-		return Math.abs(a[k].start - b[k].start) > STREAM_EPSILON || Math.abs(a[k].end - b[k].end) > STREAM_EPSILON;
-	})) return result('incompatible', 'The stream timelines differ.');
+	const differs = mismatch(a, b);
+	if (differs) return result('incompatible', differs);
 	if (ref.windows.length < 3 || ref.windows.length !== candidate.windows.length)
 		return result('unverified', 'Not enough distributed audio evidence.');
 	const span = Math.min(a.video.end, a.audio.end) - Math.max(0, a.video.start, a.audio.start);
@@ -71,18 +111,9 @@ export function assessCompatibility(a: MediaProfile, b: MediaProfile, ref: Audio
 			return result('unverified', 'The requested audio windows differ.');
 		if ([r, c].some(w => w.duration < 20 || w.hashes.length < 120 || new Set(w.hashes).size < 16))
 			return result('unverified', 'Some audio windows contain too little distinctive sound.');
-		const end = Math.min(r.hashes.length, c.hashes.length) - MAX_LAG, n = end - MAX_LAG;
-		if (n < 120) return result('unverified', 'Not enough overlapping audio evidence.');
-		let best = Infinity, bestOffset = 0, tied = false;
-		for (let offset = -MAX_LAG; offset <= MAX_LAG; offset++) {
-			let error = 0;
-			for (let j = MAX_LAG; j < end; j++) {
-				error += bitCount(r.hashes[j] ^ c.hashes[j + offset]);
-			}
-			const score = error / n;
-			if (score < best) { best = score; bestOffset = offset; tied = false; }
-			else if (score === best) tied = true;
-		}
+		const lag = bestLag(r.hashes, c.hashes);
+		if (!lag) return result('unverified', 'Not enough overlapping audio evidence.');
+		const { score: best, offset: bestOffset, tied } = lag;
 		if (best > 2.5) return result('incompatible', 'The selected audio does not match throughout the film.');
 		if (tied) return result('unverified', 'The audio timing is ambiguous.');
 		if (commonLag !== undefined && bestOffset !== commonLag) return result('incompatible', 'The audio shift changes throughout the film.');

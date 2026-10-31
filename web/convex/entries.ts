@@ -4,7 +4,7 @@ import { internal } from './_generated/api';
 import { v } from 'convex/values';
 import { r2 } from './r2';
 import { identitySnapshot } from './identity';
-import { groupKey, syncGroup } from './library';
+import { firstSource, groupKey, syncGroup } from './library';
 
 // The archive totals, kept in two `counters` rows by entryAdded and backfill.
 const counter = (db: DatabaseReader, name: 'entries' | 'entry_words') => db.query('counters').withIndex('by_name', (q) => q.eq('name', name)).unique();
@@ -22,14 +22,16 @@ export const totals = query({
 	}
 });
 
-/** Counts a just-inserted entry into the totals and lists it in the library. Every insert into `entries` calls it. */
+/** Counts a just-inserted entry into the totals and lists it in the library. Every insert into `entries` calls it, once
+ * its source is in. */
 export async function entryAdded(db: DatabaseWriter, entryId: Id<'entries'>) {
 	const entry = await db.get(entryId);
 	if (!entry) return;
 	// Before backfill has run, only the archive's very first entry may start the totals; backfill counts the rest.
 	if (await counter(db, 'entries') || (await db.query('entries').take(2)).length === 1) {
 		await setCounter(db, 'entries', (n) => n + 1);
-		await setCounter(db, 'entry_words', (n) => n + entry.words);
+		const words = (await firstSource(db, entryId))?.words ?? 0;
+		await setCounter(db, 'entry_words', (n) => n + words);
 	}
 	await syncGroup(db, await groupKey(db, entry));
 }
@@ -43,7 +45,8 @@ export const backfill = internalMutation({
 		const keys = new Set<string>();
 		for (const entry of page.page) keys.add(await groupKey(ctx.db, entry));
 		for (const key of keys) await syncGroup(ctx.db, key);
-		const count = (a.count ?? 0) + page.page.length, words = (a.words ?? 0) + page.page.reduce((n, e) => n + e.words, 0);
+		const sources = await Promise.all(page.page.map((e) => firstSource(ctx.db, e._id)));
+		const count = (a.count ?? 0) + page.page.length, words = (a.words ?? 0) + sources.reduce((n, s) => n + (s?.words ?? 0), 0);
 		if (!page.isDone) await ctx.scheduler.runAfter(0, internal.entries.backfill, { cursor: page.continueCursor, count, words });
 		else {
 			// Entries added meanwhile come after the cursor, so this last page has counted them too.
@@ -53,38 +56,52 @@ export const backfill = internalMutation({
 	}
 });
 
-/** Takes an entry out of the archive, by hand (`npx convex run --prod entries:remove '{"no": 26}'`): the entry, the
- * rows that point at it, its jobs' links to it, its part of the totals and of its library row. Its learnsub objects stay
- * in R2, and its number isn't given out again. */
+/** Takes an entry out of the archive: the entry, the rows that point at it, its jobs' links to it, its part of the
+ * totals and of its library row. Its number isn't given out again. Returns the learnsub objects it named. */
+async function takeOut(db: DatabaseWriter, no: number) {
+	const entry = await db.query('entries').withIndex('by_no', (q) => q.eq('no', no)).unique();
+	if (!entry) throw new Error(`No entry ${no}.`);
+	const key = await groupKey(db, entry), id = entry._id;
+	const sources = await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', id)).collect();
+	const translations = await db.query('translations').withIndex('by_entry', (q) => q.eq('entryId', id)).collect();
+	const rows = [
+		...await db.query('files').withIndex('by_entry', (q) => q.eq('entryId', id)).collect(),
+		...await db.query('entryMedia').withIndex('by_entry', (q) => q.eq('entryId', id)).collect(),
+		...await db.query('entryKeys').withIndex('by_entry', (q) => q.eq('entryId', id)).collect(),
+		...sources,
+		...translations
+	];
+	for (const row of rows) await db.delete(row._id);
+	// One still going keeps it, dangling: it would otherwise pass for a new family's job. Its publishing fails (jobs.ts refusal).
+	for (const job of await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', id)).collect())
+		if (job.status === 'done' || job.status === 'failed') await db.patch(job._id, { entryId: undefined });
+	await db.delete(id);
+	if (await counter(db, 'entries')) {
+		await setCounter(db, 'entries', (n) => n - 1);
+		await setCounter(db, 'entry_words', (n) => n - (sources[0]?.words ?? 0));
+	}
+	await syncGroup(db, key);
+	return [...new Set([...sources.map((s) => s.object), ...translations.map((x) => x.object)])];
+}
+
+/** By hand (`npx convex run --prod entries:remove '{"no": 26}'`). Its learnsub objects stay in R2. */
 export const remove = internalMutation({
 	args: { no: v.number() },
+	handler: async (ctx, { no }) => { await takeOut(ctx.db, no); }
+});
+
+/** An entry that can't be opened (`npm run library:retire`), objects and all. */
+export const retire = internalMutation({
+	args: { no: v.number() },
 	handler: async (ctx, { no }) => {
-		const entry = await ctx.db.query('entries').withIndex('by_no', (q) => q.eq('no', no)).unique();
-		if (!entry) throw new Error(`No entry ${no}.`);
-		const key = await groupKey(ctx.db, entry), id = entry._id;
-		const rows = [
-			...await ctx.db.query('files').withIndex('by_entry', (q) => q.eq('entryId', id)).collect(),
-			...await ctx.db.query('entryMedia').withIndex('by_entry', (q) => q.eq('entryId', id)).collect(),
-			...await ctx.db.query('entryKeys').withIndex('by_entry', (q) => q.eq('entryId', id)).collect(),
-			...await ctx.db.query('entryRevisions').withIndex('by_entry_version', (q) => q.eq('entryId', id)).collect(),
-			...await ctx.db.query('upgradeAttempts').withIndex('by_entry_version', (q) => q.eq('entryId', id)).collect()
-		];
-		for (const row of rows) await ctx.db.delete(row._id);
-		for (const job of await ctx.db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', id)).collect())
-			await ctx.db.patch(job._id, { entryId: undefined });
-		await ctx.db.delete(id);
-		if (await counter(ctx.db, 'entries')) {
-			await setCounter(ctx.db, 'entries', (n) => n - 1);
-			await setCounter(ctx.db, 'entry_words', (n) => n - entry.words);
-		}
-		await syncGroup(ctx.db, key);
+		await ctx.scheduler.runAfter(0, internal.upgrades.deleteObjects, { keys: await takeOut(ctx.db, no) });
 	}
 });
 
 export const byNo = query({
 	args: { no: v.number() },
 	handler: async (ctx, { no }) =>
-		withAudioTrack(ctx.db, await ctx.db
+		shown(ctx.db, await ctx.db
 			.query('entries')
 			.withIndex('by_no', (q) => q.eq('no', no))
 			.unique())
@@ -92,41 +109,64 @@ export const byNo = query({
 
 export const byId = query({
 	args: { id: v.id('entries') },
-	handler: async (ctx, { id }) => withAudioTrack(ctx.db, await ctx.db.get(id))
+	handler: async (ctx, { id }) => shown(ctx.db, await ctx.db.get(id))
 });
 
-/** The entry a video file belongs to, if any copy with this fingerprint was seen before: the newest entry made from
- * this very file, else the newest a compatible copy was matched to. A compatible copy's match counts only for the file
- * key it was made with (`keyId`, key-envelope.ts), or when it is from before those were recorded. */
+/** Each entry a video file belongs to, if any copy with this fingerprint was seen before, newest first, with the audio
+ * track it belongs by: a dual-audio file can have one per track. A file's own row outranks a compatible copy's for the
+ * same entry. A compatible copy's match counts only for the file key it was made with (`keyId`, key-envelope.ts), or
+ * when it is from before those were recorded. A row from before tracks were recorded has its entry's, if known. */
 export const byFile = query({
 	args: { fp: v.string(), keyId: v.optional(v.string()) },
 	handler: async (ctx, { fp, keyId }) => {
 		const files = await ctx.db.query('files').withIndex('by_fp', (q) => q.eq('fp', fp)).order('desc').take(20);
 		// The exact file's row, which clients from before keyId can still find; a compatible copy's only with its key.
 		const mine = (f: Doc<'files'>) => f.keyId === undefined || f.keyId === keyId;
-		const f = files.find((f) => !f.wrappedKey && (keyId === undefined || mine(f))) ?? files.find(mine);
-		return withAudioTrack(ctx.db, f ? await ctx.db.get(f.entryId) : null);
+		const seen = files.filter((f) => mine(f) || (!f.wrappedKey && keyId === undefined));
+		const entryRow = (id: Id<'entries'>) => seen.find((f) => f.entryId === id && !f.wrappedKey) ?? seen.find((f) => f.entryId === id);
+		const rows = await Promise.all(seen.filter((f) => f === entryRow(f.entryId)).map(async (f) => {
+			const entry = await shown(ctx.db, await ctx.db.get(f.entryId));
+			return entry && { entry, audioTrack: f.audioTrack ?? entry.audioTrack ?? null, compatible: !!f.wrappedKey };
+		}));
+		return rows.filter((row) => row !== null);
 	}
 });
 
-// Entries made before audioTrack was stored can recover it from their original job.
-async function withAudioTrack(db: DatabaseReader, entry: Doc<'entries'> | null): Promise<Doc<'entries'> | null> {
-	if (entry?.workId) entry = { ...entry, media: await identitySnapshot(db, entry.workId) ?? entry.media };
-	if (!entry || entry.audioTrack !== undefined) return entry;
-	const job = await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', entry._id)).first();
-	return job?.audioTrack === undefined ? entry : { ...entry, audioTrack: job.audioTrack };
+/** An entry as viewers read it: its words counted from its source. Entries made before audioTrack was stored can recover
+ * it from the job that made them: finished, and neither adding a translation nor a source to a family that existed. */
+async function shown(db: DatabaseReader, entry: Doc<'entries'> | null) {
+	if (!entry) return null;
+	const words = (await firstSource(db, entry._id))?.words ?? 0;
+	if (entry.workId) entry = { ...entry, media: await identitySnapshot(db, entry.workId) ?? entry.media };
+	if (entry.audioTrack !== undefined) return { ...entry, words };
+	const job = (await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', entry!._id)).collect())
+		.find((j) => j.status === 'done' && j.sourceId === undefined && j.baseEntry === undefined && j.anchorOffsetSeconds === undefined);
+	return { ...entry, words, ...(job?.audioTrack === undefined ? {} : { audioTrack: job.audioTrack }) };
 }
 
-/** A short-lived signed URL for the entry's learnsub JSON: the `version` file, or the newest older one, which the
- * client upgrades as it loads (versions.ts). */
-export const timingsUrl = query({
-	args: { id: v.id('entries'), version: v.optional(v.number()) },
-	handler: async (ctx, { id, version = 1 }) => {
-		const e = await ctx.db.get(id);
-		if (!e) return null;
-		const revision = await ctx.db.query('entryRevisions').withIndex('by_entry_version', q => q.eq('entryId', id).lte('version', version)).order('desc').first();
-		const own = e.formatVersion ?? 1;
-		const key = own <= version && own >= (revision?.version ?? 0) ? e.timingsKey : revision?.timingsKey ?? null;
-		return key ? r2.getUrl(key) : null;
+export const currentTranslations = async (db: DatabaseReader, sourceId: Id<'sources'>) =>
+	(await db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect()).filter((x) => x.current);
+
+/** An entry's layers, oldest source first: public kinds, dates, counts and alignment offsets, with no object keys, engines or jobs. */
+export const layers = query({
+	args: { entryId: v.id('entries') },
+	handler: async (ctx, { entryId }) => {
+		const sources = await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect();
+		return { sources: await Promise.all(sources.map(async (s) => ({
+			_id: s._id, kind: s.kind, createdAt: s._creationTime, anchorOffsetSeconds: s.anchorOffsetSeconds, cues: s.cues, words: s.words,
+			translations: (await currentTranslations(ctx.db, s._id)).map((x) => ({ _id: x._id, kind: x.kind, language: x.language, cues: x.cues, createdAt: x._creationTime }))
+		}))) };
+	}
+});
+
+/** Short-lived signed URLs for a source's object and its current translations', `translations` in the order `layers`
+ * lists them. Ask once rather than subscribing: they expire. */
+export const layerUrls = query({
+	args: { sourceId: v.id('sources') },
+	handler: async (ctx, { sourceId }) => {
+		const source = await ctx.db.get(sourceId);
+		if (!source) return null;
+		const [url, translations] = await Promise.all([r2.getUrl(source.object), currentTranslations(ctx.db, sourceId)]);
+		return { source: url, translations: await Promise.all(translations.map((x) => r2.getUrl(x.object))) };
 	}
 });

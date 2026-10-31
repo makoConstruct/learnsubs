@@ -47,7 +47,7 @@ http.route({
 	})
 });
 
-// Signed upload URLs for the pipeline's results: {job_id, roles: ["learnsub"]} -> {role: {key, url}}.
+// Signed upload URLs for the pipeline's results: {job_id, roles: ["source", "translation-0"]} -> {role: {key, url}}.
 http.route({
 	path: '/pipeline/upload',
 	method: 'POST',

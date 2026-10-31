@@ -51,7 +51,8 @@ const CAPACITY_S = 10; // upload averaged over this, for capacity
 const SPARE_TICKS = 10; // ... and send queues sampled this many ticks back, for spare
 const WANT_MS = 5000; // upload under 90% of capacity this long, while others lack pieces this peer has: it wants neighbours
 const MAX_BACK = 64; // peers remembered with the neighbour their relayed signals came through
-const REST_MS = 10_000; // a peer that was full, or was dropped to make room, isn't dialled through the mesh again for this long
+const DIRECT_MS = 30_000, DIRECT_MAX_MS = 5 * 60_000; // a relayed neighbour is tried directly after this, doubling up to the max
+const REST_MS = 10_000; // a peer that was full, or was dropped to make room, isn't dialled through the mesh again for this long; one dropped isn't taken back either
 // Failures that mean a pair can't connect. Not `answer`: a relayed offer that got none may only have been lost on the way.
 const UNREACHABLE: readonly Stage[] = ['ice', 'channel'];
 const ENTRY_STALE_MS = 60_000; // a peer's entry not heard of for this long is forgotten: it left, or nobody reaches it
@@ -118,7 +119,8 @@ export class Swarm {
 	private earlyIce = new Map<string, { from: string; candidates: (RTCIceCandidateInit | null)[]; timer: ReturnType<typeof setTimeout> }>();
 	private back = new Map<string, string>(); // the neighbour each peer's relayed signals last came through
 	private dialling = new Map<string, number>(); // dials under way, through Convex or the mesh, to each peer
-	private rests = new Map<string, number>(); // until when each peer isn't dialled through the mesh
+	private directs = new Map<string, { at: number; wait: number; busy: boolean; tries: number }>(); // relayed neighbours' next try at a direct link
+	private rests = new Map<string, { until: number; letGo: boolean }>(); // until when each peer isn't dialled through the mesh
 	private leaving = new Set<string>(); // complete neighbours being let go (leaveSeeds)
 	private incoming = new Map<string, Promise<Neighbour>>(); // handshakes with peers that dialled this one
 	private accepting = 0; // ... that count towards the neighbour limit
@@ -447,8 +449,8 @@ export class Swarm {
 		return false;
 	}
 
-	/** A neighbour: the direction of offer that worked before with this peer, else either; the second try with the
-	 * session's relays. */
+	/** A neighbour: the direction of offer that worked before with this peer, else either; the second try the other way,
+	 * with the session's relays only if the first found no path (they would open an allocation). */
 	private async dial(remote: string, via: Via, group?: Group): Promise<Neighbour> {
 		const known = this.peers.get(remote);
 		if (known) return known;
@@ -458,7 +460,7 @@ export class Swarm {
 			try { const n = await this.attempt(remote, via, reverse, false, group); this.preferred.set(remote, reverse); return n; }
 			catch (e) {
 				if (group?.done || this.closed || (e instanceof ConnectionError && e.failure.stage === 'welcome')) throw e;
-				const n = await this.attempt(remote, via, !reverse, true, group);
+				const n = await this.attempt(remote, via, !reverse, e instanceof ConnectionError && e.failure.stage === 'ice', group);
 				this.preferred.set(remote, !reverse);
 				return n;
 			}
@@ -474,7 +476,7 @@ export class Swarm {
 		}
 	}
 
-	private async attempt(remote: string, via: Via, reverse: boolean, relay: boolean, group?: Group): Promise<Neighbour> {
+	private async attempt(remote: string, via: Via, reverse: boolean, relay: boolean, group?: Group, direct = false): Promise<Neighbour> {
 		const link = await this.connect(remote, rid(), reverse ? 'answerer' : 'offerer', via, relay), pc = link.pc;
 		try {
 			if (group?.done) throw failure('setup', t('cowatch.failure.anotherSelected'));
@@ -488,7 +490,7 @@ export class Swarm {
 				link.channel(pc.createDataChannel(CHANNEL, { ordered: true }));
 				await link.describe('offer');
 			}
-			return await this.handshake(link, true, via);
+			return await this.handshake(link, true, via, direct);
 		} catch (e) {
 			const error = e instanceof ConnectionError ? e : failure(link.stage, t('cowatch.failure.attemptFailed'), e);
 			link.fail(error);
@@ -499,13 +501,17 @@ export class Swarm {
 
 	/** Both ends say hello once the channel opens: who they are, the film, and what they have. One without the film's
 	 * details yet says it once the other's hello has brought them. The end that was dialled, at its limit, says it is
-	 * full instead. */
-	private async handshake(link: Link, dialled: boolean, via: Via): Promise<Neighbour> {
+	 * full instead. `direct`: it is to replace a relayed link to this neighbour, so it goes no further if relayed too. */
+	private async handshake(link: Link, dialled: boolean, via: Via, direct = false): Promise<Neighbour> {
 		await link.ready(DIAL_MS[via]);
 		await this.ready;
 		link.setStage('welcome');
+		if (direct) {
+			await link.refreshRtt();
+			if (link.relayed()) throw failure('welcome', t('cowatch.failure.attemptFailed'));
+		}
 		// At its limit it still takes a bootstrap: a joiner turned away would wait out its backoff. A neighbour goes instead.
-		if (!dialled && via === 'mesh' && (this.peers.size + this.accepting >= this.limit() || this.overlay.failed(this.me, link.remote) || this.resting(link.remote))) {
+		if (!dialled && via === 'mesh' && !this.peers.has(link.remote) && (this.peers.size + this.accepting >= this.limit() || this.overlay.failed(this.me, link.remote) || this.letGo(link.remote))) {
 			try { link.send({ t: 'full' }); } catch { /* it learns from the close */ }
 			await new Promise((res) => setTimeout(res, 500)); // before the close overtakes it
 			throw failure('welcome', t('cowatch.failure.noRoom'));
@@ -518,7 +524,7 @@ export class Swarm {
 			sent = true;
 			mark = this.done.length;
 			this.greeting.delete(greet);
-			const h = this.hello(link.remote);
+			const h = { ...this.hello(link.remote), ...(direct && { direct: true as const }) };
 			lanes = h.lanes;
 			try { link.send(h); } catch (e) { link.fail(e instanceof ConnectionError ? e : failure('welcome', t('cowatch.failure.sendMessageFail'), e)); }
 		};
@@ -537,7 +543,7 @@ export class Swarm {
 			if (!same(this.welcome!, m)) throw failure('welcome', t('cowatch.failure.descriptorMismatch'));
 			if (link.closed) throw failure('welcome', t('cowatch.failure.leftEarly'));
 			greet();
-			const n = this.adopt(link, m, dialled, lanes);
+			const n = this.adopt(link, m, dialled, lanes, direct);
 			if (n.link !== link) return n;
 			if (!dialled && via === 'convex') this.makeRoom();
 			const since = this.done.slice(mark).slice(-MAX_PIECES);
@@ -577,11 +583,11 @@ export class Swarm {
 
 	/** A link whose hello checked out becomes a neighbour. Of two links to one peer, both ends keep the one the smaller
 	 * id dialled; of two the same end dialled, the one with the smaller link id. `told`: the lanes this peer's hello to it
-	 * allowed. */
-	private adopt(link: Link, hello: Hello, dialled: boolean, told?: number): Neighbour {
+	 * allowed. One to replace a relayed link (`direct`, or its hello says so) is kept whichever it is. */
+	private adopt(link: Link, hello: Hello, dialled: boolean, told?: number, direct = false): Neighbour {
 		const old = this.peers.get(link.remote), first = this.me < link.remote ? this.me : link.remote;
 		const rank = (mine: boolean, id: string) => `${(mine ? this.me : link.remote) === first ? 0 : 1}${id}`;
-		if (old && rank(old.dialled, old.link.id) < rank(dialled, link.id)) {
+		if (old && !direct && !hello.direct && rank(old.dialled, old.link.id) < rank(dialled, link.id)) {
 			setTimeout(() => link.close(), DUPLICATE_MS);
 			return old;
 		}
@@ -606,6 +612,7 @@ export class Swarm {
 	private left(n: Neighbour) {
 		if (this.peers.get(n.id) !== n) return;
 		this.peers.delete(n.id);
+		this.directs.delete(n.id);
 		this.relane();
 		this.lateChanged = true;
 		for (const [key, to] of this.gives) if (to.delete(n.id) && !to.size) this.gives.delete(key);
@@ -1208,7 +1215,27 @@ export class Swarm {
 			});
 		}
 		this.backToSource(now);
+		this.toDirect(now);
 		this.leaveSeeds();
+	}
+
+	/** A neighbour on a relay after a blip would otherwise stay there, and its lanes with it: the end with the smaller id
+	 * (one end, or both would replace the link at once) tries a link without relays now and then, signalled over the one
+	 * it has, which goes on carrying the film until the new one takes over. Not with a symmetric NAT at either end: there
+	 * the relay is the path, and the try would open an allocation. */
+	private toDirect(now: number) {
+		for (const n of this.peers.values()) {
+			if (this.me > n.id || this.natNow() === 'symmetric' || n.info.nat === 'symmetric' || !n.lanes.some((l) => l.link.relayed())) { this.directs.delete(n.id); continue; }
+			const r = this.directs.get(n.id);
+			if (!r) { this.directs.set(n.id, { at: now + DIRECT_MS, wait: DIRECT_MS, busy: false, tries: 0 }); continue; }
+			if (r.busy || now < r.at) continue;
+			r.busy = true;
+			this.attempt(n.id, 'mesh', r.tries++ % 2 === 1, false, undefined, true).catch(() => {}).finally(() => {
+				r.busy = false;
+				r.wait = Math.min(DIRECT_MAX_MS, r.wait * 2);
+				r.at = performance.now() + r.wait;
+			});
+		}
 	}
 
 	/** The source, online and not a neighbour, while no neighbour says it is one of its own (their entries are fresh;
@@ -1263,12 +1290,15 @@ export class Swarm {
 		return this.overlay.candidates(this.people, ids, { nat: this.natNow(), share: this.progress(), lag, relay: this.relayBrought })
 			.find((c) => !this.dialling.has(c) && !this.resting(c) && !(complete && this.overlay.get(c)?.share === 1) && this.hop(c) !== null);
 	}
-	private rest(id: string) {
+	/** `letGo`: this peer dropped it, so it is turned away too. Not one merely found full: that peer, turned away in turn
+	 * when its own rest ends, would rest and turn this one away, and so on for good. */
+	private rest(id: string, letGo = false) {
 		const now = performance.now();
-		for (const [k, until] of this.rests) if (until <= now) this.rests.delete(k);
-		this.rests.set(id, now + REST_MS);
+		for (const [k, r] of this.rests) if (r.until <= now) this.rests.delete(k);
+		this.rests.set(id, { until: now + REST_MS, letGo });
 	}
-	private resting(id: string): boolean { return (this.rests.get(id) ?? 0) > performance.now(); }
+	private resting(id: string): boolean { return (this.rests.get(id)?.until ?? 0) > performance.now(); }
+	private letGo(id: string): boolean { return this.resting(id) && !!this.rests.get(id)?.letGo; }
 
 	/** Every CARD beats: this peer's card written afresh (once it knows who it is to the room), cards not refreshed lately
 	 * forgotten, and those new since, to each neighbour that takes cards. */
@@ -1322,7 +1352,7 @@ export class Swarm {
 		if (this.peers.size < this.limit() || (this.peers.size === this.limit() && !this.next())) return;
 		const worst = this.leastUseful(given, sent);
 		if (!worst) return;
-		this.rest(worst.id); // not dialled back at once, either way
+		this.rest(worst.id, true); // not dialled back at once, either way
 		worst.close();
 	}
 	/** Bytes sent to each neighbour since the last refresh. */
@@ -1344,7 +1374,7 @@ export class Swarm {
 		if (this.peers.size <= this.limit()) return;
 		const worst = this.leastUseful(this.given, this.sentSince());
 		if (!worst) return;
-		this.rest(worst.id);
+		this.rest(worst.id, true);
 		worst.close();
 	}
 
@@ -1358,6 +1388,13 @@ export class Swarm {
 		const last = Math.min(size - 1, byte + this.head.bytes(this.seconds, size, span, from)!);
 		for (let i = Math.floor(byte / PIECE); i <= Math.floor(last / PIECE); i++) if (!this.store.has(`${VIDEO}:${i}`)) return false;
 		return true;
+	}
+
+	pieceAt(from: number): unknown {
+		const byte = this.head.byte(this.seconds, this.welcome?.sizes[VIDEO] ?? 0, from);
+		if (byte === null) return null;
+		const i = Math.floor(byte / PIECE), key = `${VIDEO}:${i}`, p = this.pending.get(key);
+		return { i, held: !!this.source || this.store.has(key), saved: this.store.retained(key), pending: p ? { left: p.left, urgent: p.urgent, asked: p.asked.flat().length } : null, starved: this.starved };
 	}
 
 	/** How much of the film this peer has, from 0 to 1. */

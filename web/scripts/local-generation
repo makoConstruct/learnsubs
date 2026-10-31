@@ -25,7 +25,7 @@ convex env set LIBRARY_KEY_SECRET "$(secret LIBRARY_KEY_SECRET)" >/dev/null
 convex env set PIPELINE_SECRET "$pipeline_secret" >/dev/null
 convex env set PIPELINE_URL "http://127.0.0.1:$port" >/dev/null
 convex env set LOCAL_FILES_URL "http://127.0.0.1:$port" >/dev/null
-convex env set PIPELINE_FORMAT_VERSION "$(sed -n 's/^export const CURRENT_VERSION = \([0-9]*\);.*/\1/p' src/lib/learnsub/versions.ts)" >/dev/null
+convex env set PIPELINE_FORMAT_VERSION "$(sed -n 's/^export const LAYERS_VERSION = \([0-9]*\);.*/\1/p' src/lib/learnsub/versions.ts)" >/dev/null
 
 cd ..
 PIPELINE_SECRET=$pipeline_secret exec uv run --env-file .env python -m learnsubs.local_runner --port "$port"

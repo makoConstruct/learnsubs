@@ -8,7 +8,7 @@ export type AdminClient = {
 };
 import { internal } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
-import type { UpgradeBackend } from '../src/lib/learnsub/upgrade-library';
+import type { ArchiveBackend } from '../src/lib/learnsub/unopenable';
 
 export function admin() {
 	const url = process.env.PUBLIC_CONVEX_URL, key = process.env.CONVEX_DEPLOY_KEY;
@@ -17,11 +17,9 @@ export function admin() {
 	// Internal functions are accessible only with deployment admin credentials.
 	(http as unknown as { setAdminAuth(key: string): void }).setAdminAuth(key);
 	const client = http as unknown as AdminClient;
-	const backend: UpgradeBackend = {
+	const backend: ArchiveBackend = {
 		inventory: args => client.query(internal.upgrades.inventory, args),
-		inspect: args => client.action(internal.upgrades.inspect, { ...args, entryId: args.entryId as Id<'entries'> }),
-		prepare: args => client.action(internal.upgrades.prepare, { ...args, entryId: args.entryId as Id<'entries'> }),
-		commit: args => client.mutation(internal.upgrades.commit, { ...args, entryId: args.entryId as Id<'entries'> })
+		layers: args => client.action(internal.upgrades.layers, { entryId: args.entryId as Id<'entries'> })
 	};
 	return { client, backend };
 }

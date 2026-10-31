@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, openAsBlob, readFileSync, rmSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkvSubtitles, mkvSubtitleTracks } from './mkv';
-import { parseSubtitles, type SubCue } from './parse';
+import { assText, parseTimed, type SubCue } from './parse';
 
 const CLIP = '../work/B_kaworu/clip.mkv';
 const FIX = 'src/lib/render/fixtures/B_kaworu';
@@ -21,11 +21,32 @@ function mux(name: string, en: 'srt' | 'ass') {
 		'-disposition:s:0', '0', '-disposition:s:1', 'default', at(name));
 }
 
-/** What ffmpeg extracts for subtitle stream n, read by parse.ts. */
+/** The Dialogue lines of an .ass file, as the fields of its Format line name them. */
+function assCues(src: string): SubCue[] {
+	const time = (s: string) => {
+		const [h, m, sec] = s.trim().split(':').map(Number);
+		return Math.round(((h * 60 + m) * 60 + sec) * 1000);
+	};
+	let fields: string[] = [];
+	const cues: SubCue[] = [];
+	for (const line of src.replace(/\r/g, '').split('\n')) {
+		if (line.startsWith('Format:')) fields = line.slice(7).split(',').map((f) => f.trim().toLowerCase());
+		else if (line.startsWith('Dialogue:')) {
+			const parts = line.slice(9).split(',');
+			const v = [...parts.slice(0, fields.length - 1), parts.slice(fields.length - 1).join(',')];
+			const get = (k: string) => v[fields.indexOf(k)];
+			cues.push({ start: time(get('start')), end: time(get('end')), text: assText(get('text')) });
+		}
+	}
+	return cues;
+}
+const read = (src: string, ext: string) => (ext === 'ass' ? assCues(src) : parseTimed(src));
+
+/** What ffmpeg extracts for subtitle stream n. */
 function extracted(mkv: string, n: number, ext: string): SubCue[] {
 	const out = at(`${mkv}.${n}.${ext}`);
 	ff('-i', at(mkv), '-map', `0:s:${n}`, out);
-	return parseSubtitles(readFileSync(out, 'utf8'), out);
+	return read(readFileSync(out, 'utf8'), ext);
 }
 
 function same(a: SubCue[], b: SubCue[], tol: number) {
@@ -69,7 +90,7 @@ describe('mkvSubtitles', () => {
 					expect(sub.ext).toBe(ext);
 					expect(sub.cues.length).toBeGreaterThan(20);
 					same(sub.cues, extracted(mkv, n, ext), tol);
-					same(parseSubtitles(sub.file, 'x.' + sub.ext), sub.cues, tol);
+					same(read(sub.file, sub.ext), sub.cues, tol);
 				}
 			}, 60_000);
 
@@ -89,7 +110,7 @@ describe('mkvSubtitles', () => {
 				{ start: 3000, end: 4900, text: 'World\nagain' },
 				{ start: 4900, end: 6900, text: 'Last' }
 			]);
-			expect(parseSubtitles(got.file, 'x.srt')).toEqual(got.cues);
+			expect(parseTimed(got.file)).toEqual(got.cues);
 		}
 	});
 

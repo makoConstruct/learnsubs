@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { convexTest, type TestConvex } from 'convex-test';
 import { api, internal } from './_generated/api';
 import schema from './schema';
+import { layered } from './jobs.fixture';
 
 // Problem reports, against real validators, transactions and indexes; R2 is a map.
 const objects = vi.hoisted(() => new Map<string, string>());
@@ -21,7 +22,7 @@ const key = 'a'.repeat(64);
 const report = { category: 'job' as const, message: 'It stopped', page: '/job/x', client: 'browser-one', context: '{"a":1}', files: [] };
 const subs = (name: string, text: string) => ({ name, text, source: 'client' as const, truncated: false });
 
-beforeEach(() => { vi.useFakeTimers(); objects.clear(); vi.stubEnv('PIPELINE_FORMAT_VERSION', '2'); });
+beforeEach(() => { vi.useFakeTimers(); objects.clear(); vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 type T = TestConvex<typeof schema>;
@@ -31,7 +32,7 @@ const settle = async (t: T) => { await vi.advanceTimersByTimeAsync(0); await t.f
 
 /** A job that failed after starting, with subtitle uploads kept and a log. */
 async function failedJob(t: T) {
-	const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key });
+	const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key, ...layered });
 	await t.run((ctx) => ctx.db.patch(jobId, { status: 'running', startedAt: Date.now(),
 		inputs: [{ role: 'audio', key: `jobs/${jobId}/audio` }, { role: 'src_subs', key: `jobs/${jobId}/src_subs` }] }));
 	objects.set(`jobs/${jobId}/src_subs`, '1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n');

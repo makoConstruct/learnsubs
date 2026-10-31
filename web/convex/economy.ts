@@ -117,15 +117,16 @@ export const me = query({
 	}
 });
 
-/** What /get says making a learnsub with these selections would cost, decided as start would decide it. Before the
- * subtitles are read their characters are 0, and guessed from minutes. A signed-out visitor refused for signing in is
- * told how many generations an account would make free (`account`, 0 when none). */
+/** What /get says making a learnsub with these selections would cost, decided as start would decide it, or with
+ * `addition` what /watch says adding a gloss to an entry would, decided as addTranslation would. Before the subtitles
+ * are read their characters are 0, and guessed from minutes. A signed-out visitor refused for signing in is told how
+ * many generations an account would make free (`account`, 0 when none). */
 export const offer = query({
-	args: { lang, minutes: v.number(), srcChars: v.number(), trChars: v.number(), hasSrcSubs: v.boolean(), hasTrSubs: v.boolean() },
+	args: { lang, minutes: v.number(), srcChars: v.number(), trChars: v.number(), hasSrcSubs: v.boolean(), hasTrSubs: v.boolean(), addition: v.optional(v.boolean()) },
 	handler: async (ctx, a) => {
 		const k = economyKnobs(await getSettings(ctx.db)), pools = await freePools(ctx.db);
 		const counted = a.hasSrcSubs && a.srcChars > 0;
-		const { low, high } = range(jobQ({ ...a, srcChars: counted ? a.srcChars : undefined, addition: false }, k.estimator.cpm), k.estimator, k.margin);
+		const { low, high } = range(jobQ({ ...a, srcChars: counted ? a.srcChars : undefined, addition: a.addition ?? false }, k.estimator.cpm), k.estimator, k.margin);
 		const d = await decide(ctx, await getAuthUserId(ctx), high);
 		if ('free' in d) return d.free === 'anon' ? { kind: 'anon' as const, left: pools.freeAnon } : { kind: 'account' as const, left: d.left };
 		// The balance shown is what's available: the balance less the highs of the caller's paid jobs still running.
@@ -134,7 +135,10 @@ export const offer = query({
 	}
 });
 
-/** The caller's ledger, newest first; a job's line names its film. */
+/** Whether a job added a translation: to a source, or before sources to an entry. */
+export const isAddition = (job: Pick<Doc<'jobs'>, 'sourceId' | 'baseEntry'>) => job.sourceId !== undefined || job.baseEntry !== undefined;
+
+/** The caller's ledger, newest first; a job's line names its film, and a gloss added to an entry its language. */
 export const statement = query({
 	args: {},
 	handler: async (ctx) => {
@@ -142,8 +146,8 @@ export const statement = query({
 		if (!userId) return [];
 		const lines = await ctx.db.query('ledger').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(50);
 		return Promise.all(lines.map(async ({ _id, _creationTime, delta, kind, jobId }) => {
-			const title = jobId && (await ctx.db.get(jobId))?.title;
-			return { _id, _creationTime, delta, kind, jobId, ...(title !== undefined && { title }) };
+			const job = jobId && await ctx.db.get(jobId);
+			return { _id, _creationTime, delta, kind, jobId, ...(job && { title: job.title }), ...(job && isAddition(job) && job.target !== undefined && { target: job.target }) };
 		}));
 	}
 });
@@ -208,22 +212,23 @@ export const consoleEconomy = internalQuery({
 });
 
 /** Done jobs for `npm run admin:calibrate`, newest first, 50 a page: what each cost by spend kind (µUSD; the job's own `costs` when it
- * has them, else summed from its spend rows), with the counts from its entry that the estimator is fitted on.
+ * has them, else summed from its spend rows), with the counts from the source it made that the estimator is fitted on (a job with no source row of its own: its entry's first source).
  * hasTrSubs is best effort: `inputs` is cleared when a job ends, so it is whether a translation language was recorded. */
 export const calibrationRows = internalQuery({
 	args: { cursor: v.optional(v.string()) },
 	handler: async (ctx, { cursor }) => {
 		const page = await ctx.db.query('jobs').withIndex('by_status', (q) => q.eq('status', 'done')).order('desc').paginate({ numItems: 50, cursor: cursor ?? null });
 		const rows = await Promise.all(page.page.map(async (j) => {
-			const entry = j.entryId ? await ctx.db.get(j.entryId) : null;
 			let costs: Record<string, number> | undefined = j.costs;
 			if (!costs) {
 				const dollars: Record<string, number> = {};
 				for (const r of await ctx.db.query('spend').withIndex('by_job', (q) => q.eq('jobId', j._id)).collect()) dollars[r.kind] = (dollars[r.kind] ?? 0) + r.usd;
 				costs = Object.fromEntries(Object.entries(dollars).map(([k, d]) => [k, Math.round(d * 1e6)]));
 			}
+			const sources = j.entryId ? await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', j.entryId!)).collect() : [];
+			const source = sources.find((s) => s._id === j.sourceId || s.jobId === j._id) ?? sources[0];
 			return { jobId: j._id, minutes: j.minutes, lang: j.lang, generated: j.generated, trLanguage: j.trLanguage, generateGloss: j.generateGloss,
-				baseEntry: j.baseEntry, formatVersion: j.formatVersion, hasTrSubs: j.trLanguage !== undefined, createdAt: j._creationTime, startedAt: j.startedAt, q: j.q, srcCues: entry?.srcCues, words: entry?.words, costs };
+				addition: isAddition(j), formatVersion: j.formatVersion, hasTrSubs: j.trLanguage !== undefined, createdAt: j._creationTime, startedAt: j.startedAt, q: j.q, srcCues: source?.cues, words: source?.words, costs };
 		}));
 		return { rows, nextCursor: page.isDone ? null : page.continueCursor };
 	}

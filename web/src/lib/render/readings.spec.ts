@@ -1,16 +1,11 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_THEME } from './learnsub';
 import { plan, romajiText } from './plan';
 import { rubySegments } from './furigana';
 import { toAss } from './ass';
-import { rebuild as rebuildCurrent } from './timings';
-import { upgradeTimings, type LegacyTimings as Timings } from '../learnsub/versions';
-const rebuild = (t: Timings, subs: Parameters<typeof rebuildCurrent>[1] = []) => rebuildCurrent(upgradeTimings(t), subs);
-import { parseSubtitles } from '../subs/parse';
-import timings from './fixtures/B_kaworu.timings.json';
-
-const read = (f: string) => parseSubtitles(readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'), f);
+import { rebuild } from './timings';
+import type { Timings } from '../learnsub/versions';
+import timings from './fixtures/B_kaworu.texts.timings.json';
 
 // The archive's copy carries readings for Japanese (learnsubs/timings.py "read"); the fixture's first unit gets some.
 const READ: [string, string][] = [
@@ -19,15 +14,13 @@ const READ: [string, string][] = [
 ];
 const withReadings = (): Timings => {
 	const t = structuredClone(timings) as Timings;
-	t.units[0].read = READ;
+	t.translations[0].units[0].read = READ;
 	return t;
 };
 
 describe('learner readings', () => {
-	const subs = ['B_kaworu.src.srt', 'B_kaworu.en.srt'].map(read);
-
 	it('come back with the src words', () => {
-		const { learnsub } = rebuild(withReadings(), subs);
+		const { learnsub } = rebuild(withReadings());
 		const u = learnsub.units[0];
 		expect(u.src_words.map((w) => w.kana)).toEqual(READ.map((r) => r[0]));
 		expect(romajiText(u.src_words[7])).toMatch(/^ka[?!.]?$/);
@@ -48,7 +41,7 @@ describe('learner readings', () => {
 	});
 
 	it('are drawn only when asked for, placed over their kanji and animated with them', () => {
-		const { learnsub } = rebuild(withReadings(), subs);
+		const { learnsub } = rebuild(withReadings());
 		const th = { ...DEFAULT_THEME, show_furigana: true, show_romaji: true };
 		const dialogue = (s: string) => s.split('\n').filter((l) => l.startsWith('Dialogue:'));
 		const off = plan(learnsub.units, DEFAULT_THEME), on = plan(learnsub.units, th);

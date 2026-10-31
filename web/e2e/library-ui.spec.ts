@@ -14,7 +14,7 @@ const genre = { id: 'Q130232', labels: [{ language: 'en', text: 'Drama' }] };
 const metadata = { qid: 'Q155653', kind: 'movie', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true, romanizations: [{ text: 'Sen to Chihiro no Kamikakushi', language: 'ja', source: 'wikidata', property: 'P2125', scheme: 'Revised Hepburn' }] }, { language: 'en', text: 'Spirited Away' }], aliases: [{ language: 'en', text: 'Sen to Chihiro no Kamikakushi' }], descriptions: [{ language: 'en', text: '2001 animated film' }], years: [2001], genres: [genre], countries: [{ id: 'Q17', labels: [{ language: 'en', text: 'Japan' }] }], creators: [], runtimes: [], animated: true, fetchedAt: 1 };
 const nativeFilm = { ...film, id: 'film-native', title: '千と千尋の神隠し', metadata, href: '/library/film-native', entries: [], seasons: [] };
 const adminEntry = { _id: 'entry-admin', no: 99, title: 'Spirited Away', year: 2001, lang: 'ja', edition: 'DVD' };
-const edition = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', edition: 'Blu-ray', minutes: 25, lang: 'ja', srcCues: 100, enCues: 102, words: 1200, workId: 'episode-1', search: 'Voyagers Blu-ray' };
+const edition = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', edition: 'Blu-ray', minutes: 25, lang: 'ja', words: 1200, workId: 'episode-1' };
 const episode = { id: 'episode-1', kind: 'episode', title: 'Voyagers', entryCount: 2, languages: ['fr', 'ja'], href: '/library/episode-1', seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1, entries: [edition, { ...edition, _id: 'entry-2', no: 43, edition: 'DVD', lang: 'fr', minutes: 24, words: 900 }], seasons: [] };
 const special = { ...episode, id: 'special-1', seasonNumber: 0, entryCount: 1, languages: ['ja'], href: '/library/special-1', entries: [edition] };
 const series = { id: 'series-1', kind: 'series', title: 'Voyagers', entryCount: 3, languages: ['fr', 'ja'], href: '/library/series-1', entries: [], seasons: [{ seasonNumber: 0, episodes: [special] }, { seasonNumber: 1, episodes: [episode] }] };
@@ -33,7 +33,7 @@ addEventListener('popstate',sync); export async function goto(href){history.push
 	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 const fixtures=${JSON.stringify(fixtures)};
 export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(reference),a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a});
- if(a==='skip')return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,srcCues:1,enCues:1,words:1}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
+ if(a==='skip')return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,words:1}; if(name==='entries:layers')return {sources:window.entryLayers??[{_id:'s1',kind:'transcript',createdAt:1,cues:1200,words:7000,translations:[{_id:'t1',kind:'gloss',language:'en',cues:900,createdAt:1},{_id:'t2',kind:'subtitles',language:'fr',cues:800,createdAt:1}]}]}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
  if(name==='library:browse')return a.q==='gap'?{items:[],nextCursor:'film-1'}:a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
  if(name==='library:work')return fixtures.works[a.id]??null;
  if(a==='skip')return undefined;
@@ -210,6 +210,48 @@ test('admin can explicitly use a provider alias as a romanized title', async ({ 
  await expect(page.getByText('Romanized title saved.', { exact: true })).toHaveAttribute('role', 'status');
  await expect.poll(identityReads).toBeGreaterThan(before);
  expect(adminCalls.find(c => c.fn === 'library.setRomanization')?.args).toEqual({ entryId: 'entry-admin', language: 'ja', title: '千と千尋の神隠し', alias: { language: 'en', text: 'Sen to Chihiro no Kamikakushi' } });
+});
+
+test('an entry page counts from its first source, and shows what it can with no layers', async ({ page }) => {
+ await page.goto(`${base}entry/99`);
+ await expect(page.locator('.facts')).toContainText('1,200 spoken · 900 English gloss · 800 French');
+ await expect(page.locator('.facts')).toContainText('7,000');
+ await expect(page.locator('.facts')).toContainText('Transcript');
+ await page.addInitScript(() => { (window as any).entryLayers = [{ _id: 's1', kind: 'subtitles', createdAt: 1, cues: 5, words: 6, translations: [] }]; });
+ await page.reload();
+ await expect(page.locator('.facts')).toContainText('5 spoken');
+ await expect(page.locator('.facts')).not.toContainText('5 spoken ·');
+ await expect(page.locator('.facts')).not.toContainText('Transcript');
+ await page.addInitScript(() => { (window as any).entryLayers = []; });
+ await page.reload();
+ await expect(page.getByRole('heading', { name: '千と千尋の神隠し', exact: true })).toBeVisible();
+ await expect(page.locator('.facts')).not.toContainText('spoken');
+});
+
+test('an entry says it had no subtitles only when it has one source', async ({ page }) => {
+ const said = page.getByText('Speech recognition (the film had no', { exact: false });
+ await page.goto(`${base}entry/99`);
+ await expect(said).toBeVisible();
+ await page.addInitScript(() => { (window as any).entryLayers = [{ _id: 's1', kind: 'transcript', createdAt: 1, cues: 1200, words: 7000, translations: [] }, { _id: 's2', kind: 'subtitles', createdAt: 2, cues: 900, words: 6000, translations: [] }]; });
+ await page.reload();
+ await expect(page.getByText('7,000', { exact: false })).toBeVisible();
+ await expect(said).toHaveCount(0);
+});
+
+test('an entry with several sources lists each with its kind, date, translations and words', async ({ page }) => {
+ await page.addInitScript(() => { (window as any).entryLayers = [
+  { _id: 's1', kind: 'transcript', createdAt: new Date(2026, 2, 15, 12).getTime(), cues: 1200, words: 7000, translations: [{ _id: 't1', kind: 'gloss', language: 'en', cues: 900, createdAt: 1 }] },
+  { _id: 's2', kind: 'subtitles', createdAt: new Date(2026, 3, 20, 12).getTime(), cues: 300, words: 2500, translations: [{ _id: 't2', kind: 'gloss', language: 'fr', cues: 290, createdAt: 2 }] }]; });
+ await page.goto(`${base}entry/99`);
+ const facts = page.locator('.facts');
+ await expect(facts).toContainText('Transcribed Mar 15, 2026');
+ await expect(facts).toContainText('1,200 spoken · 900 English gloss');
+ await expect(facts).toContainText('7,000');
+ await expect(facts).toContainText('Supplied subtitles Apr 20, 2026');
+ await expect(facts).toContainText('300 spoken · 290 French gloss');
+ await expect(facts).toContainText('2,500');
+ await expect(facts).not.toContainText('Subtitle cues');
+ await expect(facts).not.toContainText('Transcript');
 });
 
 test('entry links show the current romanized and translated titles', async ({ page }) => {

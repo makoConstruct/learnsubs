@@ -38,6 +38,7 @@ const NEAR = 32; // pieces past the one the video reads that are asked for befor
 const AHEAD_IN_MEMORY = 96; // without disk to keep pieces on, how far ahead of its video a peer fetches
 const LANE_S = 1; // a lane is kept this many seconds of what it delivers asked for
 const MIN_ASKED = 2, MAX_ASKED = 64; // ... in blocks
+const DIRECT_MS = 30_000, DIRECT_MAX_MS = 5 * 60_000; // a relayed parent is tried directly after this, doubling up to the max
 const HEDGE_MS = 600; // an urgent block on a lane that has delivered nothing for this long is asked for on another too
 const FLOWING_MS = 500; // a link that has sent nothing for this long, while sending, doesn't hold back the others' blocks
 const STUCK_MS = 2500; // a lane that delivered nothing for this long while owing blocks hands them to the others
@@ -127,6 +128,7 @@ export class Swarm {
 	private described = false;
 	readonly ready: Promise<void>;
 	private lanes: Lane[] = []; // to the parent; the first is the parent link's own
+	private direct = { at: 0, wait: DIRECT_MS, busy: false, tries: 0 }; // the relayed parent's next try at a direct link
 	private opening = new Map<string, Link>(); // lanes to the parent being connected
 	private reopened = 0; // lanes opened again to this parent after one closed: it stops, in case the path refuses them
 	private kidLanes = new Map<Link, Map<string, Link>>(); // each child's lanes besides its first
@@ -247,8 +249,8 @@ export class Swarm {
 		this.earlyIce.delete(id);
 	}
 
-	/** Connect to the first of these peers that answers and has room for a child; the second try at each with the
-	 * session's relays. */
+	/** Connect to the first of these peers that answers and has room for a child; the second try at each the
+	 * other way, with the session's relays only if the first found no path. */
 	async attach(candidates: string[]): Promise<Link | null> {
 		await this.ready;
 		this.lastFailure = null;
@@ -259,7 +261,7 @@ export class Swarm {
 				try { const link = await this.dial(c, reverse, false, group); this.preferred.set(c, reverse); return link; }
 				catch (e) {
 					if (group.done || this.closed || (e instanceof ConnectionError && e.failure.stage === 'welcome')) throw e;
-					const link = await this.dial(c, !reverse, true, group);
+					const link = await this.dial(c, !reverse, e instanceof ConnectionError && e.failure.stage === 'ice', group);
 					this.preferred.set(c, !reverse);
 					return link;
 				}
@@ -351,6 +353,36 @@ export class Swarm {
 		this.onchange();
 		this.pump();
 		this.onpiece(); // it may have the film already
+	}
+
+	/** A parent on a relay after a blip would otherwise stay there, its lanes with it, and this peer would take no children:
+	 * it tries a link without relays now and then, and keeps it if that isn't relayed either. The relayed one goes on
+	 * carrying the film meanwhile. */
+	private toDirect(now: number) {
+		const parent = this.parent, r = this.direct;
+		if (!parent || !(parent.relayed() || this.lanes.some((l) => l.link.relayed()))) { r.at = 0; r.wait = DIRECT_MS; return; }
+		if (!r.at) r.at = now + DIRECT_MS;
+		if (r.busy || now < r.at) return;
+		r.busy = true;
+		this.dial(parent.remote, r.tries++ % 2 === 1, false, { done: false, links: new Set() }).then(async (link) => {
+			await link.measure();
+			if (this.closed || this.parent !== parent || link.relayed()) return link.close();
+			this.replaceParent(link);
+		}).catch(() => {}).finally(() => {
+			r.busy = false;
+			r.wait = Math.min(DIRECT_MAX_MS, r.wait * 2);
+			r.at = performance.now() + r.wait;
+		});
+	}
+	/** The same parent over `link`: what was asked of the old lanes is asked again on the new. Not a parent lost. */
+	private replaceParent(link: Link) {
+		const old = [...this.opening.values(), ...this.lanes.map((l) => l.link)];
+		this.parent = link; // the old link's close finds it isn't the parent
+		this.lanes = [];
+		for (const p of this.pending.values()) p.asked = p.asked.map(() => []);
+		clearInterval(this.tick);
+		for (const l of old) l.close();
+		this.adopt(link);
 	}
 
 	private addLane(link: Link) {
@@ -762,6 +794,7 @@ export class Swarm {
 	/** Every TICK_MS while there is a parent: measure the lanes, hedge late urgent blocks, move blocks off stuck lanes. */
 	private check() {
 		const now = performance.now();
+		this.toDirect(now);
 		for (const lane of this.lanes) {
 			if (now - lane.mark.at >= 1000) {
 				const rate = (lane.got - lane.mark.got) / (now - lane.mark.at) * 1000;
@@ -800,6 +833,13 @@ export class Swarm {
 		const last = Math.min(size - 1, byte + this.head.bytes(this.seconds, size, span, from)!);
 		for (let i = Math.floor(byte / PIECE); i <= Math.floor(last / PIECE); i++) if (!this.store.has(`${VIDEO}:${i}`)) return false;
 		return true;
+	}
+
+	pieceAt(from: number): unknown {
+		const byte = this.head.byte(this.seconds, this.welcome?.sizes[VIDEO] ?? 0, from);
+		if (byte === null) return null;
+		const i = Math.floor(byte / PIECE), key = `${VIDEO}:${i}`, p = this.pending.get(key);
+		return { i, held: !!this.source || this.store.has(key), saved: this.store.retained(key), pending: p ? { left: p.left, urgent: p.urgent, asked: p.asked.flat().length } : null, starved: this.starved };
 	}
 
 	/** How much of the film this peer has, from 0 to 1. */

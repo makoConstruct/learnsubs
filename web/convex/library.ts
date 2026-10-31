@@ -29,6 +29,9 @@ function pageSize(limit = 24, cursor?: string) {
 }
 const changed = () => userError('site.libraryChanged');
 
+/** An entry's oldest source: its counts are the entry's. */
+export const firstSource = (db: DatabaseReader, entryId: Id<'entries'>) => db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).first();
+
 /** The library row an entry is listed under: its film, series or other video, or itself while it has no identity. */
 export async function groupKey(db: DatabaseReader, entry: Doc<'entries'>): Promise<string> {
 	const work = entry.workId && await db.get(entry.workId);
@@ -141,7 +144,7 @@ export const work = query({ args: { id: v.id('works'), display }, handler: async
 	}
 	if (!entries.length && !seasons.length) return null;
 	const parent = metadata.seriesId ? await ctx.db.get(metadata.seriesId) : null;
-	return { ...item(metadata, entries.length ? entries : seasons.flatMap((s) => s.episodes.flatMap((e) => e.entries)), shown, parent), seriesId: metadata.seriesId, seasonNumber: metadata.seasonNumber, episodeNumber: metadata.episodeNumber, entries: entries.sort((a, b) => a.no - b.no), seasons };
+	return { ...item(metadata, entries.length ? entries : seasons.flatMap((s) => s.episodes.flatMap((e) => e.entries)), shown, parent), seriesId: metadata.seriesId, seasonNumber: metadata.seasonNumber, episodeNumber: metadata.episodeNumber, entries: await Promise.all(entries.sort((a, b) => a.no - b.no).map(async (e) => ({ ...e, words: (await firstSource(ctx.db, e._id))?.words ?? 0 }))), seasons };
 } });
 function item(work: Doc<'works'>, entries: Doc<'entries'>[], shown: (m: WorkMetadata) => WorkMetadata, parent?: Doc<'works'> | null): LibraryItem {
 	const whole = parent?.metadata ?? work.metadata, metadata = whole && shown(whole);

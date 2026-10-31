@@ -5,8 +5,9 @@ import { api, internal } from './_generated/api';
 import { seal } from '../src/lib/sealed';
 import { keyId } from '../src/lib/media/key-envelope';
 import type { Id } from './_generated/dataModel';
+import { layered, layersDone, asDispatched } from './jobs.fixture';
 
-vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn(), getUrl: () => 'https://fixtures.invalid/entry.lse' } }));
+vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn(), getUrl: (key: string) => `https://fixtures.invalid/${key}` } }));
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
 	'./jobs.ts': () => import('./jobs'), './entries.ts': () => import('./entries'),
@@ -15,9 +16,8 @@ const modules = {
 const key = 'ab'.repeat(32);
 const profile = { version: 1 as const, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 2, language: 'ja' } };
 const reference = { version: 1 as const, windows: [0, 114, 228, 342, 456, 570].map(start => ({ start, duration: 30, hashes: Array.from({ length: 220 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0) })) };
-const input = { fp: 'fp1-fixture', size: 100, fileName: 'test.mkv', lang: 'ja' as const, title: 'Test', minutes: 10, audioTrack: 2, key };
-const meta = { edition: 'Test', srcCues: 1, enCues: 1, words: 1, units: 1 };
-beforeEach(() => { vi.useFakeTimers(); vi.stubEnv('LIBRARY_KEY_SECRET', 'cd'.repeat(32)); });
+const input = { fp: 'fp1-fixture', size: 100, fileName: 'test.mkv', lang: 'ja' as const, title: 'Test', minutes: 10, audioTrack: 2, key, ...layered };
+beforeEach(() => { vi.useFakeTimers(); vi.stubEnv('LIBRARY_KEY_SECRET', 'cd'.repeat(32)); vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe('private compatibility registration', () => {
@@ -25,8 +25,8 @@ describe('private compatibility registration', () => {
 		const t = convexTest(schema, modules);
 		const jobId = await t.mutation(api.jobs.create, input);
 		await t.action(api.compatibility.registerJob, { jobId, key, profile, reference });
-		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: meta }] });
+		await asDispatched(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const job = await t.query(api.jobs.get, { jobId });
 		const kept = await t.run(ctx => ctx.db.query('entryMedia').collect());
 		expect(kept).toHaveLength(1);
@@ -55,7 +55,7 @@ describe('private compatibility registration', () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		await expect(t.action(api.compatibility.registerJob, { jobId, key: 'ef'.repeat(32), profile, reference })).rejects.toThrow();
 		await t.action(api.compatibility.registerJob, { jobId, key, profile, reference });
-		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
+		await asDispatched(t, jobId);
 		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error: 'Fixture failure' }] });
 		expect(await t.run(ctx => ctx.db.query('jobMedia').collect())).toEqual([]);
 		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toEqual([]);
@@ -65,15 +65,15 @@ describe('private compatibility registration', () => {
 		vi.stubEnv('LIBRARY_KEY_SECRET', '');
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		expect(await t.query(api.compatibility.status, {})).toEqual({ retention: false, automaticReuse: false });
-		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: meta }] });
+		await asDispatched(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		expect((await t.query(api.jobs.get, { jobId }))?.status).toBe('done');
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
-	it('requires the original decryption key to register a legacy entry before allowing reuse', async () => {
+	it('requires the original decryption key to register an entry before allowing reuse', async () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
-		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: meta }] });
+		await asDispatched(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
 		const encrypted = await seal({ format: 'learnsub-timings', texts: { src: ['test'] } }, key);
 		vi.stubGlobal('fetch', async () => new Response(encrypted));
@@ -82,16 +82,40 @@ describe('private compatibility registration', () => {
 		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toHaveLength(1);
 		const result = await t.action(api.compatibility.assess, { entryId, fp: 'different-copy', size: 90, key: 'ef'.repeat(32), profile, reference });
 		expect(result.status).toBe('compatible');
-		expect((await t.query(api.entries.byFile, { fp: 'different-copy', keyId: await keyId('ef'.repeat(32)) }))?._id).toBe(entryId);
+		expect((await t.query(api.entries.byFile, { fp: 'different-copy', keyId: await keyId('ef'.repeat(32)) }))[0].entry._id).toBe(entryId);
 		// Without its key, a compatible copy's match isn't anyone's to see.
-		expect(await t.query(api.entries.byFile, { fp: 'different-copy' })).toBeNull();
+		expect(await t.query(api.entries.byFile, { fp: 'different-copy' })).toEqual([]);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('won\'t register an entry with no source: there\'s nothing to check the key against', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
+		await asDispatched(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
+		await t.run(async ctx => { for (const row of await ctx.db.query('sources').collect()) await ctx.db.delete(row._id); });
+		vi.stubGlobal('fetch', async () => { throw new Error('nothing to fetch'); });
+		await expect(t.action(api.compatibility.registerEntry, { entryId, fp: input.fp, key, profile, reference })).rejects.toThrow(/compatUnreadable/);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('checks the key against the source layer', async () => {
+		const asked: string[] = [];
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
+		await asDispatched(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
+		const encrypted = await seal({ format: 'learnsub-source' }, key);
+		vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return new Response(encrypted); });
+		await expect(t.action(api.compatibility.registerEntry, { entryId, fp: input.fp, key: 'ef'.repeat(32), profile, reference })).rejects.toThrow();
+		await t.action(api.compatibility.registerEntry, { entryId, fp: input.fp, key, profile, reference });
+		expect(new Set(asked)).toEqual(new Set([`https://fixtures.invalid/learnsubs/jobs/${jobId}/source.lse`]));
+		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toHaveLength(1);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('lists every language\'s entries when no language is given', async () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		await t.action(api.compatibility.registerJob, { jobId, key, profile, reference });
-		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: meta }] });
+		await asDispatched(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
 		const any = await t.query(api.compatibility.candidates, { entryId });
 		expect(any).toHaveLength(1);
@@ -103,20 +127,20 @@ describe('private compatibility registration', () => {
 });
 
 describe('files with several entries', () => {
-	it('matches a fingerprint to its newest entry made from that very file, whatever was matched to it since', async () => {
+	it('a compatible-copy record on an entry with its own exact row doesn’t move that entry up', async () => {
 		const t = convexTest(schema, modules), entries: Id<'entries'>[] = [];
 		for (let i = 0; i < 2; i++) {
 			const jobId = await t.mutation(api.jobs.create, input);
-			await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
-			await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: meta }] });
+			await asDispatched(t, jobId);
+			await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 			entries.push((await t.query(api.jobs.get, { jobId }))!.entryId!);
 		}
 		const mine = await keyId(key);
 		const fileAccess = (entryId: Id<'entries'>) => t.query(api.compatibility.fileAccess, { entryId, fp: input.fp, keyId: mine });
-		expect((await t.query(api.entries.byFile, { fp: input.fp }))?._id).toBe(entries[1]);
-		// A compatible-copy record under the same fingerprint, newer still, doesn't displace the exact one.
+		expect((await t.query(api.entries.byFile, { fp: input.fp }))[0].entry._id).toBe(entries[1]);
+		// On the older entry, newer than either exact row: that entry keeps its exact row's place.
 		await t.run(ctx => ctx.db.insert('files', { fp: input.fp, size: 90, entryId: entries[0], wrappedKey: 'wrapper', keyId: mine }));
-		expect((await t.query(api.entries.byFile, { fp: input.fp, keyId: mine }))?._id).toBe(entries[1]);
+		expect((await t.query(api.entries.byFile, { fp: input.fp, keyId: mine }))[0].entry._id).toBe(entries[1]);
 		expect(await fileAccess(entries[0])).toMatchObject({ status: 'exact' });
 		expect(await fileAccess(entries[1])).toMatchObject({ status: 'exact' });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);

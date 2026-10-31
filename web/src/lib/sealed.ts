@@ -1,8 +1,7 @@
-/** The archive's sealed learnsub (learnsubs/sealed.py): the timings file with its subtitle text, gzipped and
- * encrypted with the key of the video it was made from (fingerprint.ts `fileKey`).
+/** The archive's sealed learnsub layers (learnsubs/sealed.py): a layer's JSON, gzipped and encrypted with the key of the
+ * video it was made from (fingerprint.ts `fileKey`).
  *
  *   "LSE1" + 12-byte nonce + AES-256-GCM(gzip(JSON)) */
-import { upgradeTimings, type Timings, type MigrationContext } from './learnsub/versions';
 
 const MAGIC = 'LSE1';
 
@@ -34,15 +33,5 @@ export async function unseal(data: ArrayBuffer, keyHex: string): Promise<unknown
 	return JSON.parse(new TextDecoder().decode(await pipe(plain, new DecompressionStream('gzip'))));
 }
 
-/** An entry's learnsub from its signed URL: sealed ones need the key of the viewer's video, older ones are plain
- * timings. Throws when the key is another file's. */
-export async function loadLearnsub(url: string, keyHex: string | null, context: MigrationContext = {}): Promise<Timings> {
-	const response = await fetch(url);
-	if (!response.ok) throw new Error(`Couldn't load the learnsub (${response.status}).`);
-	const data = await response.arrayBuffer();
-	const sealed = new TextDecoder().decode(data.slice(0, 4)) === MAGIC;
-	if (sealed && !keyHex) throw new Error('the video it was made from is needed to open it');
-	const t = sealed ? await unseal(data, keyHex!) : JSON.parse(new TextDecoder().decode(data));
-	if (t === null) throw new Error('it was made from another copy of this film');
-	return upgradeTimings(t, context);
-}
+/** A layer as it was stored, or null when `keyHex` isn't its key. Layers aren't versions of `Timings`: nothing upgrades them. */
+export const unsealLayer = unseal;

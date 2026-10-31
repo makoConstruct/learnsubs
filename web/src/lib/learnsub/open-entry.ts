@@ -1,30 +1,90 @@
 import type { ConvexClient } from 'convex/browser';
 import { api } from '../../../convex/_generated/api';
-import type { Doc } from '../../../convex/_generated/dataModel';
+import type { Doc, Id } from '../../../convex/_generated/dataModel';
 import { fileKey } from '../fingerprint';
 import { t } from '../i18n/index.svelte';
 import { keyId, unwrapKey } from '../media/key-envelope';
-import { loadLearnsub } from '../sealed';
-import { CURRENT_VERSION, type Timings } from './versions';
+import { note, record } from '../report/log';
+import { unsealLayer } from '../sealed';
+import { assembleTimings, type SourceLayer, type TranslationLayer } from './layers';
+import { defaultSource, forgetSource, rememberedSource, sourceOffset } from './source-choice';
+import { validateTimings, type Timings } from './versions';
 
-/** An archive entry's learnsub, opened with the viewer's file, and the key that opened it (a gloss added to it is
- * sealed with the same one). */
-export type OpenedEntry = { timings: Timings; matchedAudioTrack?: number; fileMatch: 'exact' | 'compatible' | null; key: string | null };
+const unavailable = () => new Error(t('watch.error.noTimings'));
 
-/** Opens an entry's learnsub as /watch does: a sealed entry with the file's own key, or a compatible copy's key
- * unwrapped with it (compatibility.fileAccess), which also gives that copy's audio track and subtitle offset. */
-export async function openEntry(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'sealed' | 'generated' | 'audioTrack'>,
-	file: File | null, fp: string | null): Promise<OpenedEntry> {
-	let key = entry.sealed ? await fileKey(file!) : null;
-	const access = fp ? await client.query(api.compatibility.fileAccess, { entryId: entry._id, fp, ...(key && { keyId: await keyId(key) }) }) : null;
-	if (access?.wrappedKey && key) key = await unwrapKey(access.wrappedKey, key, `file:${entry._id}:${fp}`);
-	// Asked for once, not subscribed to: the signed URL changes on every query run.
-	const url = await client.query(api.entries.timingsUrl, { id: entry._id, version: CURRENT_VERSION })
-		?? await client.query(api.entries.timingsUrl, { id: entry._id, version: 1 });
-	if (!url) throw new Error(t('watch.error.noTimings'));
-	const loaded = await loadLearnsub(url, key, { generated: entry.generated, audioTrack: entry.audioTrack });
+/** The key opens no layer: this file is another copy, so it would fail on every source. */
+export class AnotherCopyError extends Error {
+	constructor() { super('it was made from another copy of this film'); }
+}
+
+/** A failure here is usually passing (an outage, an expired URL), not a missing learnsub. Reports get why, never the signed URL. */
+async function fetchLayer(url: string): Promise<ArrayBuffer> {
+	try {
+		const response = await fetch(url);
+		if (response.ok) return await response.arrayBuffer();
+		record('note', `layer fetch: HTTP ${response.status}`);
+	} catch (err) { note('layer fetch', err); }
+	throw new Error(t('error.common.retry'));
+}
+
+/** A source's layers as one learnsub, with a key already in hand: the given source, or the entry's first. With the
+ * offset of the member opening it, the timings say what to apply to that source; without one (a job's whose file has no
+ * row now) they say nothing. Each translation says what it is from inside its object: one published since `layers` was asked
+ * would shift a list's places. A learnsub that doesn't carry all its text isn't available, as nothing else can supply it. */
+export async function openLayers(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack'>, key: string,
+	sourceId?: Id<'sources'>, memberOffset?: number): Promise<{ timings: Timings; sourceId: Id<'sources'> }> {
+	const { sources } = await client.query(api.entries.layers, { entryId: entry._id });
+	const row = sourceId ? sources.find((s) => s._id === sourceId) : sources[0];
+	if (!row) throw unavailable();
+	const id = row._id;
+	// Asked for once, not subscribed to: the signed URLs change on every query run.
+	const urls = await client.query(api.entries.layerUrls, { sourceId: id });
+	if (!urls) throw unavailable();
+	const [source, ...translations] = await Promise.all([urls.source, ...urls.translations].map(async (url) => unsealLayer(await fetchLayer(url), key)));
+	if (source === null || translations.includes(null)) throw new AnotherCopyError();
+	const timings = assembleTimings({ lang: (source as SourceLayer).lang, audioTrack: entry.audioTrack,
+		...(memberOffset !== undefined && { subtitleOffsetSeconds: sourceOffset(memberOffset, row.anchorOffsetSeconds) }),
+		source: source as SourceLayer, translations: translations as TranslationLayer[] });
+	if (![timings.source, ...timings.translations].every((track) => track.texts?.every((text) => text !== null))) throw unavailable();
+	validateTimings(timings);
+	return { timings, sourceId: id };
+}
+
+/** An archive entry's learnsub, opened with the viewer's file; the key that opened it (a gloss added to it is sealed with
+ * the same one); and the source shown. */
+export type OpenedEntry = { timings: Timings; matchedAudioTrack?: number; fileMatch: 'exact' | 'compatible' | null; key: string; sourceId: Id<'sources'> };
+
+/** What a file holds for a family: the family key (its own, or a compatible copy's unwrapped with it) and its offset. */
+export async function familyAccess(client: ConvexClient, entryId: Id<'entries'>, file: File, fp: string) {
+	const own = await fileKey(file);
+	const access = await client.query(api.compatibility.fileAccess, { entryId, fp, keyId: await keyId(own) });
+	return { key: access?.wrappedKey ? await unwrapKey(access.wrappedKey, own, `file:${entryId}:${fp}`) : own, offset: access?.subtitleOffsetSeconds ?? 0, access };
+}
+
+/** Opens an entry's learnsub as /watch does: with the file's own key, or a compatible copy's key unwrapped with it
+ * (compatibility.fileAccess), which also gives that copy's audio track and subtitle offset. */
+export async function openEntry(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack'>,
+	file: File, fp: string, sourceId?: Id<'sources'>): Promise<OpenedEntry> {
+	const { key, offset, access } = await familyAccess(client, entry._id, file, fp);
+	const opened = await openLayers(client, entry, key, sourceId, offset);
 	return {
-		timings: { ...loaded, ...(access?.audioTrack !== undefined && { audioTrack: access.audioTrack }), subtitleOffsetSeconds: access?.subtitleOffsetSeconds ?? 0 },
-		matchedAudioTrack: access?.audioTrack, fileMatch: access?.status ?? null, key
+		timings: { ...opened.timings, ...(access?.audioTrack !== undefined && { audioTrack: access.audioTrack }) },
+		matchedAudioTrack: access?.audioTrack, fileMatch: access?.status ?? null, key, sourceId: opened.sourceId
 	};
+}
+
+/** Opens the source this viewer should see, from the family's list. A remembered source that won't open gives way, once,
+ * to the default, and is forgotten if that opens. A key that fits nothing is said at once: no source would open. */
+export async function openForViewer(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack'>, file: File, fp: string, viewer: string,
+	sources: Parameters<typeof defaultSource>[0]): Promise<OpenedEntry> {
+	if (!sources.length) return openEntry(client, entry, file, fp);
+	const first = defaultSource(sources, viewer, rememberedSource(entry._id)), fallback = defaultSource(sources, viewer, null);
+	try {
+		return await openEntry(client, entry, file, fp, first as Id<'sources'>);
+	} catch (err) {
+		if (err instanceof AnotherCopyError || first === fallback) throw err;
+	}
+	const opened = await openEntry(client, entry, file, fp, fallback as Id<'sources'>);
+	forgetSource(entry._id);
+	return opened;
 }

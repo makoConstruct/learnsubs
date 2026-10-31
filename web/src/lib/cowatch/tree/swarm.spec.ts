@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { failure } from '../webrtc';
 import type { Card } from '../cards';
 import { matches, message, META, PIECE, Swarm, VIDEO, type Welcome } from './swarm';
 import { MAX_FILM, MAX_META } from '../../../../convex/cowatchRules';
@@ -186,6 +187,49 @@ const fake = (remote: string, relay = false, relayed = false): Fake => {
 	return l;
 };
 
+describe('a relayed parent', () => {
+	beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] }); });
+	afterEach(() => { vi.useRealTimers(); });
+	type Inside = { adopt(link: Fake): void; toDirect(now: number): void; parent: Fake | null; lanes: { link: Fake }[]; dial: unknown };
+	async function child(next: Fake) {
+		const lost = vi.fn(), sw = new Swarm('film-1', async () => {}, null, async () => ({}));
+		await sw.ready;
+		sw.onparentlost = lost;
+		const inside = sw as unknown as Inside, old = fake('p', true, true);
+		old.close = () => { if (old.closed) return; old.closed = true; old.onclose(); };
+		inside.adopt(old);
+		const dial = vi.fn(async (..._a: unknown[]) => next);
+		inside.dial = dial;
+		const go = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); inside.toDirect(performance.now()); await vi.advanceTimersByTimeAsync(0); };
+		return { sw, inside, old, dial, lost, go };
+	}
+	it('is dialled again without relays after 30 s, and a direct link takes over without the parent counting as lost', async () => {
+		const next = fake('p');
+		const { sw, inside, old, dial, lost, go } = await child(next);
+		await go(0);
+		await go(29_000);
+		expect(dial).toHaveBeenCalledTimes(0);
+		await go(2000);
+		expect(dial.mock.calls[0].slice(0, 3)).toEqual(['p', false, false]);
+		expect(inside.parent).toBe(next);
+		expect(old.closed).toBe(true);
+		expect(inside.lanes[0].link).toBe(next);
+		expect(lost).not.toHaveBeenCalled();
+		sw.close();
+	});
+	it('stays if the new link is relayed too, and tries again later, the other way', async () => {
+		const next = fake('p', false, true);
+		const { sw, inside, old, dial, go } = await child(next);
+		await go(0);
+		await go(31_000);
+		expect(next.closed).toBe(true);
+		expect(inside.parent).toBe(old);
+		await go(62_000);
+		expect(dial.mock.calls[1].slice(0, 3)).toEqual(['p', true, false]);
+		sw.close();
+	});
+});
+
 describe('which links ask for relays', () => {
 	type Inside = { adopt(link: Fake): void; kidLane(kid: Fake, id: string, s: unknown): Promise<void>; fromKid(kid: Fake, link: Fake, m: unknown): void; kids: Set<Fake>; parent: Fake | null };
 	/** A viewer whose ice records whether each connection asked for relays, and gives none: each fails at setup. */
@@ -198,11 +242,15 @@ describe('which links ask for relays', () => {
 	}
 	const settle = () => new Promise((res) => setTimeout(res));
 
-	it('asks for relays on the second attempt of a dial, not the first', async () => {
-		const { sw, asked } = await asking();
-		expect(await sw.attach(['x'])).toBe(null);
-		expect(asked).toEqual([false, true]);
-		sw.close();
+	it('asks for relays on the second attempt of a dial only if the first found no path', async () => {
+		for (const [stage, relay] of [['ice', true], ['channel', false], ['answer', false], ['setup', false]] as const) {
+			const { sw } = await asking();
+			const dial = vi.fn(async (..._a: unknown[]) => { throw failure(stage, 'no'); });
+			Object.assign(sw, { dial });
+			expect(await sw.attach(['x'])).toBe(null);
+			expect(dial.mock.calls.map((c) => c[2])).toEqual([false, relay]);
+			sw.close();
+		}
 	});
 	it('takes an incoming link without relays', async () => {
 		const { sw, asked } = await asking();

@@ -4,18 +4,22 @@ import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import schema from './schema';
 import { entryAdded } from './entries';
+import { r2 } from './r2';
+import { layered, layersDone, asDispatched, objectOf } from './jobs.fixture';
 
 vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn() } }));
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
 	'./identity.ts': () => import('./identity'), './library.ts': () => import('./library'),
-	'./entries.ts': () => import('./entries'), './jobs.ts': () => import('./jobs'),
+	'./entries.ts': () => import('./entries'), './jobs.ts': () => import('./jobs'), './upgrades.ts': () => import('./upgrades'),
 	'./compatibility.ts': () => import('./compatibility')
 };
+beforeEach(() => { vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 async function entry(t: TestConvex<typeof schema>, no: number, workId?: Id<'works'>, lang: 'ja' | 'fr' = 'ja') {
 	return t.run(async ctx => {
-		const id = await ctx.db.insert('entries', { no, title: `Legacy ${no}`, lang, edition: 'Blu-ray', minutes: 90, srcCues: 1, enCues: 1, words: 10, units: 1, timingsKey: 'fixture.lse', ...(workId ? { workId } : {}) });
+		const id = await ctx.db.insert('entries', { no, title: `Legacy ${no}`, lang, edition: 'Blu-ray', minutes: 90, ...(workId ? { workId } : {}) });
+		await ctx.db.insert('sources', { entryId: id, kind: 'transcript', object: `layers/${no}/source.lse`, engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 10 });
 		await entryAdded(ctx.db, id);
 		return id;
 	});
@@ -28,17 +32,59 @@ describe('removing an entry', () => {
 		await entry(t, 1, workId); const id = await entry(t, 2, workId, 'fr');
 		const jobId = await t.run(async (ctx) => {
 			await ctx.db.insert('files', { fp: 'fp1-x', size: 1, entryId: id });
-			await ctx.db.insert('entryRevisions', { entryId: id, version: 1, timingsKey: 'old.lse', sealed: true });
+			const sourceId = (await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', id)).first())!._id;
+			await ctx.db.insert('translations', { sourceId, entryId: id, kind: 'gloss', language: 'fr', object: 'layers/fr.lse', engine: {}, cues: 1, units: 1, current: true });
 			return ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, fileName: 'f.mkv', lang: 'fr', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [], entryId: id });
 		});
 		await t.mutation(internal.entries.remove, { no: 2 });
 		expect(await t.query(api.entries.byNo, { no: 2 })).toBeNull();
-		expect(await t.query(api.entries.byFile, { fp: 'fp1-x' })).toBeNull();
-		expect(await t.run(async (ctx) => [(await ctx.db.query('entryRevisions').collect()).length, (await ctx.db.get(jobId))?.entryId ?? null]))
-			.toEqual([0, null]);
+		expect(await t.query(api.entries.byFile, { fp: 'fp1-x' })).toEqual([]);
+		expect(await t.run(async (ctx) => (await ctx.db.get(jobId))?.entryId ?? null)).toBeNull();
+		expect(await t.run(async (ctx) => [(await ctx.db.query('sources').collect()).map((s) => s.entryId).includes(id), await ctx.db.query('translations').collect()])).toEqual([false, []]);
 		expect((await t.query(api.library.browse, {})).items).toEqual([expect.objectContaining({ id: workId, entryCount: 1, languages: ['ja'] })]);
 		expect(await t.query(api.entries.totals, {})).toEqual({ count: 1, words: 10 });
 		await expect(t.mutation(internal.entries.remove, { no: 2 })).rejects.toThrow('No entry 2.');
+		expect(await t.run(ctx => ctx.db.system.query('_scheduled_functions').collect())).toEqual([]); // its objects stay
+	});
+	it('retires an entry, its rows and its objects', async () => {
+		vi.useFakeTimers(); vi.mocked(r2.deleteObject).mockClear();
+		const t = convexTest(schema, modules);
+		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Archive film' });
+		const made = async (fp: string) => {
+			const jobId = await t.mutation(api.jobs.create, { fp, size: 1, fileName: 'f.mkv', lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
+			await asDispatched(t, jobId);
+			await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+			return jobId;
+		};
+		const first = await made('fp1-a'), kept = await made('fp1-b');
+		const id = (await t.query(api.jobs.get, { jobId: first }))!.entryId!;
+		await t.run(async ctx => {
+			await ctx.db.insert('entryKeys', { entryId: id, wrappedKey: 'wrapped', context: `entry:${id}` });
+			await ctx.db.insert('entryMedia', { entryId: id, wrappedKey: 'wrapped', context: `entry:${id}`, profile: { version: 1, video: { start: 0, end: 1 }, audio: { start: 0, end: 1, track: 0, language: 'ja' } }, reference: { version: 1, windows: [] } });
+			const sourceId = await ctx.db.insert('sources', { entryId: id, kind: 'transcript', object: 'layers/source.lse', engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 1 });
+			await ctx.db.insert('translations', { sourceId, entryId: id, kind: 'gloss', language: 'fr', object: 'layers/fr.lse', engine: {}, cues: 1, units: 1, current: true });
+			await ctx.db.insert('translations', { sourceId, entryId: id, kind: 'gloss', language: 'fr', object: 'layers/fr-replaced.lse', engine: {}, cues: 1, units: 1, current: false });
+		});
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		vi.mocked(r2.deleteObject).mockClear();
+		await t.mutation(internal.entries.retire, { no: 1 });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect(await t.query(api.entries.byNo, { no: 1 })).toBeNull();
+		expect(await t.run(async ctx => [
+			await ctx.db.query('files').withIndex('by_entry', q => q.eq('entryId', id)).collect(),
+			await ctx.db.query('entryKeys').withIndex('by_entry', q => q.eq('entryId', id)).collect(),
+			await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', id)).collect(),
+			await ctx.db.query('sources').withIndex('by_entry', q => q.eq('entryId', id)).collect(),
+			await ctx.db.query('translations').withIndex('by_entry', q => q.eq('entryId', id)).collect()
+		])).toEqual([[], [], [], [], []]);
+		expect((await t.query(api.jobs.get, { jobId: first }))!.entryId).toBeUndefined();
+		expect((await t.query(api.library.browse, {})).items).toEqual([expect.objectContaining({ id: workId, entryCount: 1 })]);
+		expect(vi.mocked(r2.deleteObject).mock.calls.map(c => c[1]).sort()).toEqual([objectOf(first, 'source'), objectOf(first, 'translation-0'), 'layers/source.lse', 'layers/fr.lse', 'layers/fr-replaced.lse'].sort());
+		await made('fp1-c');
+		expect(await t.query(api.entries.byNo, { no: 3 })).not.toBeNull();
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect((await t.query(api.jobs.get, { jobId: kept }))!.entryId).toBeDefined();
+		await expect(t.mutation(internal.entries.retire, { no: 1 })).rejects.toThrow('No entry 1.');
 	});
 });
 
@@ -111,19 +157,30 @@ describe('simple archive library', () => {
 	it('propagates the confirmed episode identity through job completion', async () => {
 		vi.useFakeTimers(); const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'series', title: 'Confirmed show', seasonNumber: 1, episodeNumber: 2 });
-		const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, fileName: 'a.mkv', lang: 'ja', title: 'Untrusted title', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId });
-		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: { edition: 'a.mkv', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
+		const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, fileName: 'a.mkv', lang: 'ja', title: 'Untrusted title', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
+		await asDispatched(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const job = await t.query(api.jobs.get, { jobId });
 		expect(await t.query(api.entries.byId, { id: job!.entryId! })).toMatchObject({ workId, title: 'Confirmed show · S01E02' });
 		// jobs.addEntry counts and lists it (entryAdded).
-		expect(await t.query(api.entries.totals, {})).toEqual({ count: 1, words: 1 });
+		expect(await t.query(api.entries.totals, {})).toEqual({ count: 1, words: 5 });
 		expect((await t.query(api.library.browse, { kind: 'series' })).items).toMatchObject([{ title: 'Confirmed show', entryCount: 1 }]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 });
 
 describe('library rows and totals', () => {
+	it('gives viewers the word count of an entry\'s first source', async () => {
+		const t = convexTest(schema, modules);
+		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Archive film' });
+		const id = await entry(t, 1, workId);
+		await t.run(async (ctx) => {
+			await ctx.db.insert('sources', { entryId: id, kind: 'subtitles', object: 'layers/1/later.lse', engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 7 }); // a later source isn't the count
+			await ctx.db.insert('files', { fp: 'fp1-x', size: 1, entryId: id });
+		});
+		expect([(await t.query(api.entries.byNo, { no: 1 }))!.words, (await t.query(api.entries.byId, { id }))!.words,
+			(await t.query(api.entries.byFile, { fp: 'fp1-x' }))[0].entry.words, (await t.query(api.library.work, { id: workId }))!.entries[0].words]).toEqual([10, 10, 10, 10]);
+	});
 	it('keeps the totals as entries are added and rebuilds rows and totals from the entries', async () => {
 		const t = convexTest(schema, modules);
 		expect(await t.query(api.entries.totals, {})).toBeNull();

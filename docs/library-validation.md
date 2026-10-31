@@ -91,6 +91,32 @@ without rewriting canonical timestamps. Browser regression tests exercise this e
 generated media and stubbed server boundaries. Unit tests cover both ±40-step boundaries, inconsistent/tied lags,
 insufficient overlap, persistence and legacy data. Reuse still requires the library key and registered reference evidence.
 
+## Matcher on dual-audio pairs (2026-11-01)
+
+`web/e2e/match-real-media.spec.ts`, real files in Chrome, nothing uploaded. Scores are mean differing bits per hash at the
+best lag, limit 2.5, and every one of the windows must pass at one shared lag. Two tracks of a dual-audio film are treated
+as one language, since the fingerprint ignores the tag.
+
+| Pair | Result | Scores across six windows |
+| --- | --- | --- |
+| Chainsmoker Cat JPN, against SUBFRENCH track 1 (re-encode) | Compatible, +0.124 s | 1.14, 1.42, 1.43, 1.80, 1.72, 1.39 |
+| Chainsmoker Cat JPN, against SUBFRENCH track 2 | Compatible, 0 s | 0.00, 0.05, 0.00, 0.09, 0.01, 0.00 |
+| Student Council, against its REPACK | Compatible, 0 s | all 0.00 |
+| Chainsmoker Cat DUAL, Japanese against English | Incompatible | 0.45, 13.81, 14.41, 10.57, 10.89, 0.31 |
+| SUBFRENCH track 1, against DUAL English | Incompatible | 1.06, 12.37, 14.71, 13.94, 12.91, 1.43 |
+| Clannad, Japanese against English | Incompatible | 8.98, 13.53, 13.59, 14.53, 14.17, 11.36 |
+| Link Click, English against Japanese | Incompatible | 8.75, 10.03, 13.21, 4.59, 7.33, 14.74 |
+| Link Click, Chinese against Japanese | Incompatible | 7.76, 9.01, 13.32, 4.09, 7.07, 0.18 |
+| Link Click, English against Chinese | Incompatible | 7.79, 10.18, 12.13, 4.44, 7.06, 14.77 |
+
+True copies stayed at or under 1.80 and windows with different dialogue at or over 4.09, so the limit sits in the gap.
+Shared opening and ending music matches closely (0.18 to 1.43), so rejection rests on windows with dialogue, and on every
+window having to pass. A film whose six windows all fall on shared music or silence would not be told apart, though
+near-silent windows come out `unverified`. Four dual-audio films and one re-encode are few samples.
+
+Not measured: a commentary track, as none was to hand, and Ghost in the Shell's E-AC3 tracks, where the page failed
+twice loading a module before any result.
+
 ## Provider title romanizations
 
 Native titles can carry optional `romanizations` in work metadata and portable `media.titles`.
