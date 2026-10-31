@@ -10,8 +10,9 @@
 </svg>
 
 <script module lang="ts">
-	/** A hue at the saturation and lightness everyone's colour has. */
-	export const hueColor = (hue: number) => `hsl(${hue} 70% 62%)`;
+	/** A hue at the lightness and chroma everyone's colour has: OKLCH, so every hue looks equally light and strong. 0.12 is
+	 *  about the most chroma that stays inside sRGB at every hue at this lightness. */
+	export const hueColor = (hue: number) => `oklch(0.72 0.12 ${hue})`;
 </script>
 
 <style>

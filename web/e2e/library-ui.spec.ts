@@ -24,15 +24,17 @@ test.beforeAll(async () => {
 	writeFileSync(join(directory, 'tsconfig.json'), '{}');
 	const fake = join(directory, 'convex-client.js');
 	const router = join(directory, 'router.svelte.js');
+	const env = join(directory, 'env.js');
+	writeFileSync(env, `export const PUBLIC_CONVEX_URL='http://127.0.0.1:3210';`);
 	writeFileSync(router, `export const page = $state({url:new URL(location.href),params:{id:location.pathname.split('/').at(-1),no:location.pathname.split('/').at(-1)}});
 const sync = () => {page.url=new URL(location.href);page.params={id:location.pathname.split('/').at(-1)};};
 addEventListener('popstate',sync); export async function goto(href){history.pushState({},'',href);sync();}`);
-	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; import Admin from '/src/lib/library/LibraryAdmin.svelte'; import Entry from '/src/routes/entry/[no]/+page.svelte'; window.queries=[];mount(location.pathname.startsWith('/listings')?Browse:location.pathname==='/admin-test'?Admin:location.pathname.startsWith('/entry/')?Entry:Work,{target:document.querySelector('#app')});`);
+	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; import Admin from '/src/lib/library/LibraryAdmin.svelte'; import Entry from '/src/routes/entry/[no]/+page.svelte'; import Watch from '/src/routes/watch/+page.svelte'; window.queries=[];mount(location.pathname.startsWith('/listings')?Browse:location.pathname==='/admin-test'?Admin:location.pathname.startsWith('/entry/')?Entry:location.pathname==='/watch'?Watch:Work,{target:document.querySelector('#app')});`);
 	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 const fixtures=${JSON.stringify(fixtures)};
 export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(reference),a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a});
- if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,srcCues:1,enCues:1,words:1}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
- if(name==='library:browse')return a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
+ if(a==='skip')return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,srcCues:1,enCues:1,words:1}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
+ if(name==='library:browse')return a.q==='gap'?{items:[],nextCursor:'film-1'}:a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
  if(name==='library:work')return fixtures.works[a.id]??null;
  if(a==='skip')return undefined;
  if(name==='identity:suggest')return [];
@@ -43,7 +45,7 @@ export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=g
 `);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: join(directory, 'tsconfig.json'),
 		cacheDir: join(directory, 'vite'), plugins: [svelte({ configFile: false })],
-		resolve: { dedupe: ['svelte', 'convex'], alias: { 'convex-svelte': fake, '$app/state': router, '$app/navigation': router }, conditions: ['browser'] },
+		resolve: { dedupe: ['svelte', 'convex'], alias: { 'convex-svelte': fake, '$app/state': router, '$app/navigation': router, '$app/env/public': env }, conditions: ['browser'] },
 		server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, fs: { allow: [resolve('..'), directory] } } });
 	await server.listen(); base = server.resolvedUrls!.local[0];
 });
@@ -62,7 +64,7 @@ test.beforeEach(async ({ page }) => {
 			: fn === 'library.applyIdentity' || fn === 'library.setRomanization' ? null : undefined;
 		return route.fulfill({ json: value === undefined ? { ok: false, error: `unexpected ${fn}` } : { ok: true, value } });
 	});
-	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$|\/admin-test$|\/entry\/\d+$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
+	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$|\/admin-test$|\/entry\/\d+$|\/watch\?.*$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
 });
 test.afterEach(() => { expect(pageErrors).toEqual([]); });
 
@@ -99,7 +101,7 @@ test('restores browse filters from the URL, keeps them through pagination, and l
 	await expect(page.getByRole('combobox', { name: 'Genre', exact: true })).toHaveValue('');
 	await expect(page.getByRole('combobox', { name: 'Kind', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('combobox', { name: 'Learnsub language' })).toHaveValue('ja');
-	expect(await page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args)).toEqual({q:'Moon',kind:'movie',lang:'ja',limit:24});
+	expect(await page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args)).toEqual({q:'Moon',kind:'movie',lang:'ja',limit:24,display:'en'});
 	await expect(page.getByRole('link', { name: 'Moon', exact: true })).toHaveCount(1);
 	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) }).getByRole('cell').last()).toHaveText('2');
 	await expect(page.getByRole('link', { name: 'Legacy title' })).toHaveAttribute('href', '/entry/99');
@@ -135,21 +137,38 @@ test('filter submission resets pagination and browser back and forward restore t
 	await expect(page.getByText('No titles match these filters.')).toBeVisible();
 });
 
+test('an empty page with more to read offers Next, not "no titles"', async ({ page }) => {
+	await page.goto(`${base}listings?q=gap`);
+	await expect(page.getByRole('link', { name: 'Next →' })).toBeVisible();
+	await expect(page.getByText('No titles match these filters.')).toHaveCount(0);
+});
+test('Clear filters clears a learning-language default too', async ({ page }) => {
+	await page.goto(`${base}listings?q=Moon`);
+	await expect(page.getByRole('link', { name: 'Clear filters' })).toHaveAttribute('href', '/listings');
+	await page.addInitScript(() => localStorage.setItem('learning-language', 'ja'));
+	await page.goto(`${base}listings?q=Moon`);
+	await expect(page.getByRole('link', { name: 'Clear filters' })).toHaveAttribute('href', '/listings?lang=all');
+});
+test('/watch says so when its entry does not exist', async ({ page }) => {
+	await page.goto(`${base}watch?entry=404`);
+	await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Search the listings' })).toHaveAttribute('href', '/listings');
+});
 test('listings default to the language the viewer is learning, and lang=all lists every language', async ({ page }) => {
 	const browse = () => page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args);
 	const language = page.getByRole('combobox', { name: 'Learnsub language' });
 	await page.goto(`${base}listings`);
 	await expect(language).toHaveValue('');
-	expect(await browse()).toEqual({ limit: 24 });
+	expect(await browse()).toEqual({ limit: 24, display: 'en' });
 	await page.addInitScript(() => localStorage.setItem('learning-language', 'ja'));
 	await page.goto(`${base}listings`);
 	await expect(language).toHaveValue('ja');
-	expect(await browse()).toEqual({ lang: 'ja', limit: 24 });
+	expect(await browse()).toEqual({ lang: 'ja', limit: 24, display: 'en' });
 	await language.selectOption('');
 	await page.getByRole('button', { name: 'Apply filters' }).click();
 	await expect(page).toHaveURL(`${base}listings?lang=all`);
 	await expect(language).toHaveValue('');
-	expect(await browse()).toEqual({ limit: 24 });
+	expect(await browse()).toEqual({ limit: 24, display: 'en' });
 	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) })).toContainText('French, Japanese');
 });
 

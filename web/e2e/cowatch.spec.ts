@@ -10,8 +10,8 @@ import { JOIN_BUFFER, JOIN_LEAD } from '../convex/cowatchRules';
 let directory: string;
 let films: [string, string];
 let vbr: string;
-// Someone joining a film that plays aims JOIN_LEAD s past the room, buffers JOIN_BUFFER s there and comes in when the
-// room gets there (cowatchRules joinTarget). So the films run that long and 40 s more; a wait for a joiner to play
+// Someone joining a film that plays aims JOIN_LEAD s past the room (then as far as it took to be able to play there)
+// and comes in when the room gets there (cowatchRules joinTarget). So the films run that long and 40 s more; a wait for a joiner to play
 // allows the room JOIN_LEAD s to get there besides the 30 s a transfer may take; the learnsub's line comes 2 s after a
 // guest who joined at the start comes in; and a seek lands past where joiners aim.
 // The VBR film: VBR_S long, nearly all its bytes in the first VBR_BUSY_S, where a guest joins: the average bitrate
@@ -199,38 +199,25 @@ test('a controller lets everyone control playback, people joining later too, and
 	await expect(ana.getByRole('button', { name: 'Bo can control playback' })).toBeEnabled();
 });
 
-test('theater is local to each viewer, keeps chat beside the picture, and still follows playback', async ({ browser }, testInfo) => {
+test('the chat runs beside the picture and its controls, and the page keeps to a phone\'s width', async ({ browser }, testInfo) => {
 	const { page: ana, link } = await start(browser, 'Ana');
 	const bo = await joinAs(browser, link, 'Bo');
 	await filmArrives(bo);
 	await bo.setViewportSize({ width: 1600, height: 1000 });
 	await bo.emulateMedia({ colorScheme: 'dark' });
-	const toggle = bo.getByRole('button', { name: 'Theater mode', exact: true });
-	// A viewer without playback control can choose their own layout.
-	await expect(bo.getByRole('button', { name: 'Play', exact: true })).toHaveAttribute('inert');
-	await toggle.click();
-	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-	await expect(ana.getByRole('button', { name: 'Theater mode', exact: true })).toHaveAttribute('aria-pressed', 'false');
 	const picture = (await bo.locator('.viewport').boundingBox())!;
+	const controls = (await bo.locator('.controls').boundingBox())!;
 	const chat = (await bo.locator('.side').boundingBox())!;
 	expect(chat.x).toBeGreaterThanOrEqual(picture.x + picture.width);
+	expect(controls.x + controls.width).toBeLessThanOrEqual(chat.x);
 	expect(chat.y).toBe(picture.y);
+	expect(chat.y + chat.height).toBeCloseTo(controls.y + controls.height, 0);
 	await bo.getByLabel('Message', { exact: true }).fill('Wide enough now');
 	await bo.getByLabel('Message', { exact: true }).press('Enter');
 	await expect(ana.locator('.chat')).toContainText('Wide enough now');
-	await ana.getByRole('button', { name: 'Play', exact: true }).click();
-	await expect.poll(() => time(bo)).toBeGreaterThan(1);
-	await bo.screenshot({ path: testInfo.outputPath('theater-chat.png') });
+	await bo.screenshot({ path: testInfo.outputPath('chat-beside.png') });
 	await bo.setViewportSize({ width: 320, height: 720 });
-	await bo.getByLabel('Message', { exact: true }).press('t');
-	await expect(bo.getByLabel('Message', { exact: true })).toHaveValue('t');
-	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 	expect(await bo.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-	await bo.reload();
-	await filmArrives(bo);
-	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-	await toggle.click();
-	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('a guest gets the whole film while nobody plays it, and keeps it on disk for a day', async ({ browser }) => {
@@ -499,7 +486,7 @@ test('a name and mark chosen once are kept in the browser and used in the next s
 	await bo.getByRole('radio', { name: 'leftwards' }).click();
 	await bo.getByRole('button', { name: 'Join' }).click();
 	const boRow = rosterRow(ana, 'Bo');
-	await expect(boRow.locator('.who path')).toHaveAttribute('fill', 'hsl(200 70% 62%)');
+	await expect(boRow.locator('.who path')).toHaveAttribute('fill', 'oklch(0.72 0.12 200)');
 	await expect(boRow.locator('.who path')).toHaveAttribute('transform', 'rotate(-180)');
 	// A second session, in a new tab of the same browser: straight in, as Bo, with the same mark.
 	const { page: cy, link: other } = await start(browser, 'Cy');

@@ -12,7 +12,7 @@
 	import { DEFAULT_THEME } from '#lib/render/learnsub.ts';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
 	import { hasTexts, withTexts, type Timings } from '#lib/render/timings.ts';
-	import { CURRENT_VERSION, defaultTranslation, upgradeTimings } from '#lib/learnsub/versions.ts';
+	import { CURRENT_VERSION, defaultTranslation } from '#lib/learnsub/versions.ts';
 	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { loadLearnsub } from '#lib/sealed.ts';
@@ -64,12 +64,10 @@
 		saveAs(url, name, video).then(() => (saveError = ''), (e) => (saveError = t('make.job.saveError', { name, reason: (e as Error).message })));
 
 	// The learnsub itself, made here as soon as the job is done. Its entry is sealed with the video's key, which this
-	// browser kept when the job started, or which is made again from the video. Jobs from before sealing whose text
-	// was generated have unsealed timings and our transcript instead, given to whoever has the video (its fingerprint
-	// shows it), plus the viewer's translation subtitles (kept here, or read again from the video).
+	// browser kept when the job started, or which is made again from the video. An entry from before sealing is plain,
+	// and its text comes from the viewer's subtitles (kept here, or read again from the video).
 	const client = useConvexClient();
 	let timings = $state<Timings | null>(null);
-	let transcript: KeptSubs = $state([]);
 	let subs: KeptSubs = $state([]);
 	let key = $state<string | null>(null);
 	let fp = $state<string | null>(null); // the video's, once it's been shown to be this job's
@@ -80,30 +78,20 @@
 		if (!key) recallKey(`job:${jobId}`).then((k) => k && !key && (key = k));
 	});
 	let sealed = $derived(!!entry.data?.sealed);
-	let unarchived = $derived(j?.status === 'done' && !j.entryId);
-	let needKey = $derived((sealed && !key) || (unarchived && !fp));
+	let needKey = $derived(sealed && !key);
 	$effect(() => {
-		if (j?.status !== 'done' || (j.entryId && !entry.data) || (sealed && !key) || (unarchived && !fp)) return;
-		const want = `${jobId}:${j.entryId ?? ''}`;
+		const entryId = j?.entryId;
+		if (j?.status !== 'done' || !entryId || !entry.data || needKey) return;
+		const want = `${jobId}:${entryId}`;
 		if (loadedFor === want) return;
 		loadedFor = want;
-		const entryId = j.entryId;
 		(async () => {
 			try {
 				// Asked for once, not subscribed to: signed URLs change on every query run.
-				if (entryId) {
-					const url = await client.query(api.entries.timingsUrl, { id: entryId, version: CURRENT_VERSION })
-						?? await client.query(api.entries.timingsUrl, { id: entryId, version: 1 });
-					if (!url) throw new Error(t('make.job.noEntryTimings'));
-					timings = await loadLearnsub(url, key, { generated: entry.data?.generated, audioTrack: j?.audioTrack });
-					return;
-				}
-				const urls = await client.query(api.jobs.outputUrls, { jobId, fp: fp! });
-				if (!urls?.timings) throw new Error(t('make.job.noJobTimings'));
-				const upgraded = upgradeTimings(await (await fetch(urls.timings)).json(), { generated: j?.generated, audioTrack: j?.audioTrack });
-				if (urls.src_srt)
-					transcript = [{ name: 'transcript.srt', cues: parseSubtitles(await (await fetch(urls.src_srt)).text(), 'transcript.srt') }];
-				timings = upgraded;
+				const url = await client.query(api.entries.timingsUrl, { id: entryId, version: CURRENT_VERSION })
+					?? await client.query(api.entries.timingsUrl, { id: entryId, version: 1 });
+				if (!url) throw new Error(t('make.job.noEntryTimings'));
+				timings = await loadLearnsub(url, key, { generated: entry.data?.generated, audioTrack: j?.audioTrack });
 			} catch (err) {
 				loadError = t('make.job.loadError', { reason: errorText(err) });
 			}
@@ -119,14 +107,14 @@
 	// Reading aids are offered for the language the viewer is learning (set on /you).
 	const readingAids = $derived(!!timings && timings.lang === learningLanguage.code && !!aidsOf(timings.lang));
 	const built = $derived(
-		timings ? learnsubAss(timings, [...subs, ...transcript], { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readings : null) }, exportSelection) : null
+		timings ? learnsubAss(timings, subs, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readings : null) }, exportSelection) : null
 	);
 	const hasReadings = $derived.by(() => {
 		const read = timings?.translations[exportSelection]?.units.flatMap((u) => u.read ?? []) ?? [];
 		return { above: read.some((r) => r?.[0]), line: read.some((r) => r?.[1]) };
 	});
 	const ready = $derived(built && built.match.src.found > 0 && built.match.tr.found > 0 ? built : null);
-	const complete = $derived(timings && withTexts(timings, [...subs, ...transcript].map(s => s.cues)));
+	const complete = $derived(timings && withTexts(timings, subs.map(s => s.cues)));
 	const missingTexts = $derived(!!complete && !hasTexts(complete));
 
 	// What's missing from this browser (the key, or the subtitles) is read from the video when it's still open to us.
@@ -168,7 +156,7 @@
 	}
 	function saveTimings() {
 		if (!timings || !j) return;
-		const data = { ...withTexts(timings, [...subs, ...transcript].map(s => s.cues)), ...(timings.audioTrack === undefined && j.audioTrack !== undefined && { audioTrack: j.audioTrack }) };
+		const data = { ...withTexts(timings, subs.map(s => s.cues)), ...(timings.audioTrack === undefined && j.audioTrack !== undefined && { audioTrack: j.audioTrack }) };
 		const url = URL.createObjectURL(new Blob([JSON.stringify(withMedia(data, entry.data?.media ?? j?.media), null, 2)], { type: 'application/json' }));
 		save(url, `${baseName(j.fileName)}.timings.json`).finally(() => URL.revokeObjectURL(url));
 	}
@@ -189,7 +177,7 @@
 
 {#if job.isLoading}
 	<div class="mast measure"><p class="dim">{t('make.job.loading')}</p></div>
-{:else if !j}
+{:else if !j || (j.status === 'done' && !j.entryId)}<!-- done without an entry: it was taken out of the archive -->
 	<div class="mast measure"><h1>{t('make.job.none')}</h1></div>
 {:else}
 	<div class="mast measure">
@@ -201,7 +189,7 @@
 		<p class="intro">
 			{#if j.status === 'done' && entry.data && j.baseEntry}{t('make.job.addedGloss', { no: entryNo(entry.data.no) })}
 			{:else if j.status === 'done' && entry.data}{t('make.job.added', { no: entryNo(entry.data.no) })}
-			{:else if j.status === 'done'}{t('make.job.old')}
+			{:else if j.status === 'done'}<!-- its entry is loading -->
 			{:else if j.status === 'failed'}{j.error} <ReportButton category="job" detail={j.error} />
 			{:else if j.baseEntry}{t('make.job.progressGloss')}
 			{:else}{t('make.job.progress')}{/if}
@@ -210,7 +198,7 @@
 
 	{#if j.status === 'done'}
 		<div class="actions">
-			<a class="btn" href={entry.data ? `/watch?entry=${entry.data.no}` : `/watch?job=${jobId}`}>{t('make.job.watch')} <span class="arr">→</span></a>
+			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`}>{t('make.job.watch')} <span class="arr">→</span></a>{/if}
 			<DownloadMenu subtitles={ready ? saveLearnsub : undefined} backup={timings ? saveTimings : undefined}
 				readingsLang={readingAids ? timings!.lang : ''} {hasReadings}>
 				{#snippet exportOptions()}
@@ -233,7 +221,7 @@
 			<section class="measure" style="margin-top:20px">
 				<DropZone accept="video/*,.mkv,.mp4,.webm,.srt,.ass,.ssa,.vtt" multiple onfiles={chooseFiles}>
 					<b>{t('make.job.chooseVideoOrSubs')}</b>
-					<span>{transcript.length ? t('make.job.orTranslationSubs', { file: j.fileName }) : t('make.job.orBothSubs', { file: j.fileName })}</span>
+					<span>{t('make.job.orBothSubs', { file: j.fileName })}</span>
 				</DropZone>
 			</section>
 		{/if}

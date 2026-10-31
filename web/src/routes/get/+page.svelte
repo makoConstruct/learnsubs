@@ -54,7 +54,7 @@
 	const compatibility = useQuery(api.compatibility.status, {});
 	let selectedWork = $state<{ draft: IdentityDraft; workId?: Id<'works'>; title: string } | null>(null);
 	let guessedYear = $state<number | undefined>(), measuredDuration = $state<number | undefined>();
-	let guessedTitle = $state(''), taggedTitles = $state<string[]>([]), referenceWarning = $state('');
+	let guessedTitle = $state(''), guessedKind = $state<'movie' | 'series'>('movie'), taggedTitles = $state<string[]>([]), referenceWarning = $state('');
 	let guessedSeason = $state<number | undefined>(), guessedEpisode = $state<number | undefined>();
 	let operation: AbortController | undefined;
 	$effect(() => { seriesId; seriesReviewed = false; selectedWork = null; });
@@ -161,7 +161,7 @@
 		probing = true;
 		try {
 			const g = guessTitle(f.name);
-			guessedTitle = g.found ? g.title : ''; taggedTitles = [];
+			guessedTitle = g.found ? g.title : ''; guessedKind = g.kind; taggedTitles = [];
 			guessedYear = g.year;
 			guessedSeason = g.seasonNumber; guessedEpisode = g.episodeNumber;
 			const [fp, id, foundAudio, foundSubs, duration, tags] = await Promise.all([
@@ -427,7 +427,7 @@
 	{/if}
 	{#if seriesReady}
 	{#key picked.file}
-		<IdentityPicker initialTitle={series?.title ?? guessedTitle} alternateTitles={series ? [] : taggedTitles} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
+		<IdentityPicker initialKind={series ? 'series' : guessedKind} initialTitle={series?.title ?? guessedTitle} alternateTitles={series ? [] : taggedTitles} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
 	{/key}
 	{/if}
 	{#if view === 'new' && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}

@@ -105,8 +105,6 @@ test('watch needs only a movie, defaults to the learning language\'s audio and n
 	await modal.getByRole('radio', { name: 'Off', exact: true }).check();
 	await page.keyboard.press('Escape');
 	await expect(page.locator('.plain-subtitles')).toBeEmpty();
-	await page.getByRole('button', { name: 'Theater mode' }).click();
-	await page.screenshot({ path: testInfo.outputPath('plain-theater.png') });
 	await open(page);
 	await seek(page, 3);
 	await expect(page.locator('.plain-subtitles')).toBeEmpty();

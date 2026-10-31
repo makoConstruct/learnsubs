@@ -34,17 +34,16 @@ test.beforeAll(async () => {
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
 if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',sealed:true,audioTrack:1,...(window.currentEntry?{formatVersion:3}:{})};
 if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',sealed:false,audioTrack:1};
-if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.legacyJob?{generated:['en']}:{entryId:'entry-1'}),stages:[],audioTrack:1};
+if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.removedEntry?{}:{entryId:'entry-1'}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
 if(name==='compatibility:status')return {retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
 if(name==='compatibility:fileAccess')return {status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
-if(name==='entries:timingsUrl'){(window.urlVersions??=[]).push(args.version);return window.legacyRevision&&args.version===3?null:'/offset-timings';}if(name==='jobs:outputUrls')return {timings:'/offset-timings'};throw new Error('Unexpected query '+name);},
-mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:archiveUploadUrl')return {url:'/legacy-upload'};if(name==='jobs:addTranslation')return 'job-9';throw new Error('Unexpected mutation '+name);},
-action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:archiveProtected')return 'entry-legacy';throw new Error('Unexpected action '+name);}});`);
+if(name==='entries:timingsUrl'){(window.urlVersions??=[]).push(args.version);return window.legacyRevision&&args.version===3?null:'/offset-timings';}throw new Error('Unexpected query '+name);},
+mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:addTranslation')return 'job-9';throw new Error('Unexpected mutation '+name);},
+action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});throw new Error('Unexpected action '+name);}});`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';import Job from '/src/routes/job/[id]/+page.svelte';
 import {rememberKey} from '/src/lib/saveas.ts';
-if(window.legacyJob)await rememberKey('legacy-fp','11'.repeat(32));
 import Player from '/src/lib/render/Player.svelte';import {picked} from '/src/lib/picked.svelte.ts';import {Session,identity} from '/src/lib/cowatch/session.svelte.ts';
 identity.chosen=true;Session.start=async()=>({token:'test',url:'https://fixture.invalid',leave:async()=>{},putOn:async(file,fp,meta)=>{window.shared=JSON.parse(JSON.stringify(meta));}});
 Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}});
@@ -280,16 +279,14 @@ test('gloss-only files open directly without an empty English option', async ({p
 });
 
 
-test('a historical job asks for its video and is never archived from the browser', async ({page})=>{
+test('a finished job whose entry was removed says there is no such job, and asks for nothing', async ({page})=>{
  page.on('pageerror', error=>{throw error;});
- await page.addInitScript(()=>{(window as any).legacyJob=true;});
+ await page.addInitScript(()=>{(window as any).removedEntry=true;});
  await page.route('**/job-result', r=>r.fulfill({contentType:'text/html',body:`<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>`}));
  await page.route('**/offset-timings',r=>r.fulfill({json:timings}));
  await page.goto(`${base}job-result`);
- await expect(page.getByText(/made before transcripts were kept in the archive/)).toBeVisible();
- // jobs.get no longer gives out the fingerprint, so only the video itself unlocks the job's outputs (jobs.outputUrls).
- await expect(page.getByText('Choose the video',{exact:true})).toBeVisible();
- expect(await page.evaluate(()=>(window as any).archiveCalls??[])).toEqual([]);
+ await expect(page.getByRole('heading',{name:'No such job'})).toBeVisible();
+ await expect(page.getByText('Choose the video',{exact:true})).toHaveCount(0);
 });
 
 
