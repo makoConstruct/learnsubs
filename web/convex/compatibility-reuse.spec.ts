@@ -3,20 +3,22 @@ import { convexTest } from 'convex-test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import { keyId, unwrapKey } from '../src/lib/media/key-envelope';
+import { seal } from '../src/lib/sealed';
+import { findUnopenable } from '../src/lib/learnsub/unopenable';
 import { layered, layersDone, asDispatched } from './jobs.fixture';
 
-vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn(), getUrl: vi.fn(async () => 'https://fixtures.invalid/source') } }));
+vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn(), getUrl: vi.fn(async (object: string) => `https://fixtures.invalid/${object}`) } }));
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
 	'./jobs.ts': () => import('./jobs'), './entries.ts': () => import('./entries'),
 	'./identity.ts': () => import('./identity'),
-	'./compatibility.ts': () => import('./compatibility')
+	'./compatibility.ts': () => import('./compatibility'), './upgrades.ts': () => import('./upgrades')
 };
 const originalKey = 'ab'.repeat(32), candidateKey = 'ef'.repeat(32);
 const profile = { version: 1 as const, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 2, language: 'ja' } };
 const reference = { version: 1 as const, windows: [0, 114, 228, 342, 456, 570].map(start => ({ start, duration: 30, hashes: Array.from({ length: 220 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0) })) };
 beforeEach(() => { vi.useFakeTimers(); vi.stubEnv('LIBRARY_KEY_SECRET', 'cd'.repeat(32)); vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 async function archive() {
 	const t = convexTest(schema, modules);
@@ -175,6 +177,26 @@ describe('an untagged track', () => {
 	});
 });
 
+/** Every object fetched is a source layer sealed with the original key. */
+const sealedSource = async () => {
+	const sealed = await seal(sourceLayer, originalKey);
+	vi.stubGlobal('fetch', async () => new Response(sealed));
+};
+const sourceLayer = { format: 'learnsub-source', version: 4, lang: 'ja', cues: [[0, 1000, 's']], texts: ['猫'], words: [{ cue: 0, runs: [0, 1], start: 0, end: 1 }] };
+const translationLayer = { format: 'learnsub-translation', version: 4, kind: 'gloss', language: 'en', provenance: 'generated', cues: [[0, 1000, 'e']], texts: ['Cat'], units: [{ start: 0, end: 1, src: [0], tr: [[0, [0, 3]]], influence: [[1]] }] };
+type T = Awaited<ReturnType<typeof archive>>['t'];
+/** What the release's check finds, reading the entry's layers with its retained key. */
+async function unopenable(t: T) {
+	const rows = await t.run(async ctx => ({ sources: await ctx.db.query('sources').collect(), translations: await ctx.db.query('translations').collect() }));
+	const bodies = new Map<string, Blob>();
+	for (const s of rows.sources) bodies.set(s.object, await seal(sourceLayer, originalKey));
+	for (const x of rows.translations) bodies.set(x.object, await seal(translationLayer, originalKey));
+	return findUnopenable({ inventory: args => t.query(internal.upgrades.inventory, args),
+		layers: args => t.action(internal.upgrades.layers, { entryId: args.entryId as never }) },
+	(async (url: string) => new Response(bodies.get(String(url).replace('https://fixtures.invalid/', '')))) as typeof fetch);
+}
+const noRetainedKey = (t: T) => t.run(async ctx => { for (const row of [...await ctx.db.query('entryKeys').collect(), ...await ctx.db.query('entryMedia').collect()]) await ctx.db.delete(row._id); });
+
 describe('a reference no copy could ever match', () => {
 	// 60 s gives two windows; a silent last window has one hash.
 	const short = { version: 1 as const, video: { start: 0, end: 60 }, audio: { start: 0, end: 60, track: 2, language: 'ja' } };
@@ -194,8 +216,39 @@ describe('a reference no copy could ever match', () => {
 	it.each([['a 60 s file', short, twoWindows], ['a silent final window', profile, silentEnd]])('%s is refused from an entry', async (_, p, r) => {
 		const { t, entryId } = await archive();
 		await t.run(async ctx => { const row = await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', entryId)).unique(); await ctx.db.delete(row!._id); });
+		await sealedSource();
 		await expect(t.action(api.compatibility.registerEntry, { entryId, fp: 'original', key: originalKey, profile: p, reference: r })).rejects.toThrow(/cowatch\.compatBadAudio/);
 		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toEqual([]);
+	});
+});
+
+describe('the key that comes with a refused reference', () => {
+	const unmatchable = { ...reference, windows: reference.windows.map((w, i) => i === 5 ? { ...w, hashes: Array(220).fill(0) } : w) };
+
+	it('is kept for an entry with no retained key, with the same refusal and no reference', async () => {
+		const { t, entryId } = await archive();
+		await noRetainedKey(t);
+		await sealedSource();
+		await expect(t.action(api.compatibility.registerEntry, { entryId, fp: 'original', key: originalKey, profile, reference: unmatchable })).rejects.toThrow(/cowatch\.compatBadAudio/);
+		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toEqual([]);
+		const [row] = await t.run(ctx => ctx.db.query('entryKeys').collect());
+		expect(await unwrapKey(row.wrappedKey, 'cd'.repeat(32), row.context)).toBe(originalKey);
+		expect(await unopenable(t)).toEqual([]);
+	});
+	it('leaves a retained key as it is', async () => {
+		const { t, entryId } = await archive();
+		const before = await t.run(ctx => ctx.db.query('entryKeys').collect());
+		await t.run(async ctx => { for (const row of await ctx.db.query('entryMedia').collect()) await ctx.db.delete(row._id); });
+		await sealedSource();
+		await expect(t.action(api.compatibility.registerEntry, { entryId, fp: 'original', key: originalKey, profile, reference: unmatchable })).rejects.toThrow(/cowatch\.compatBadAudio/);
+		expect(await t.run(ctx => ctx.db.query('entryKeys').collect())).toEqual(before);
+	});
+	it('isn\'t kept unless it opens the entry', async () => {
+		const { t, entryId } = await archive();
+		await noRetainedKey(t);
+		await sealedSource();
+		await expect(t.action(api.compatibility.registerEntry, { entryId, fp: 'original', key: candidateKey, profile, reference: unmatchable })).rejects.toThrow(/cowatch\.compatKeyRequired/);
+		expect(await t.run(ctx => ctx.db.query('entryKeys').collect())).toEqual([]);
 	});
 });
 
@@ -209,6 +262,24 @@ describe('operator tools', () => {
 		expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'original' })).toMatchObject({ status: 'exact' });
 		expect(await t.mutation(internal.compatibility.clearReference, { no: await no(t, entryId) })).toBe(false);
 		await expect(t.mutation(internal.compatibility.clearReference, { no: 99999 })).rejects.toThrow(/cowatch\.compatNoEntry/);
+	});
+
+	it('clearReference keeps an entry\'s only retained key, and the entry still opens', async () => {
+		const { t, entryId } = await archive();
+		await t.run(async ctx => { for (const row of await ctx.db.query('entryKeys').collect()) await ctx.db.delete(row._id); });
+		const [media] = await t.run(ctx => ctx.db.query('entryMedia').collect());
+		expect(await t.mutation(internal.compatibility.clearReference, { no: await no(t, entryId) })).toBe(true);
+		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toEqual([]);
+		expect(await t.run(ctx => ctx.db.query('entryKeys').collect())).toMatchObject([{ entryId, wrappedKey: media.wrappedKey, context: media.context }]);
+		expect(await unopenable(t)).toEqual([]);
+	});
+
+	it('clearReference leaves a separate retained key as it is', async () => {
+		const { t, entryId } = await archive();
+		const before = await t.run(ctx => ctx.db.query('entryKeys').collect());
+		expect(before).toHaveLength(1);
+		await t.mutation(internal.compatibility.clearReference, { no: await no(t, entryId) });
+		expect(await t.run(ctx => ctx.db.query('entryKeys').collect())).toEqual(before);
 	});
 
 	it('removeCopy removes a fingerprint\'s compatible rows on that entry, and never an exact one', async () => {

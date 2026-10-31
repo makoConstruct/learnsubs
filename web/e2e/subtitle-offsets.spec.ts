@@ -509,6 +509,41 @@ test('a registration that fails is noted for reports, and playback carries on', 
 	expect(await registrations(page)).toHaveLength(1);
 });
 
+const countReadings = (page: Page) => page.addInitScript(() => {
+	const w = window as any, Real = Worker;
+	w.readings = 0;
+	w.Worker = class extends Real { postMessage(message: any) { if (message?.profile) w.readings++; super.postMessage(message); } };
+});
+
+test('a reference the server refuses as unusable isn\'t read again for this file in this browser', async ({ page }) => {
+	await countReadings(page);
+	await withRegistration(page, { registerRefused: 'cowatch.compatBadAudio' });
+	await open(page);
+	await expect.poll(() => registrations(page).then((r) => r.length)).toBe(1);
+	await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('no-reference:')).length)).toBe(1);
+	expect(await page.evaluate(() => (window as any).readings)).toBe(1);
+	await visit(page);
+	await page.waitForTimeout(500);
+	expect(await registrations(page)).toEqual([]);
+	expect(await page.evaluate(() => (window as any).readings)).toBe(0);
+	// The file's own record goes with what this browser forgets; then it's asked again.
+	await page.evaluate(async () => (await import(/* @vite-ignore */ '/src/lib/saveas.ts')).forgetData());
+	expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('no-reference:')))).toEqual([]);
+	await visit(page);
+	await expect.poll(() => registrations(page).then((r) => r.length)).toBe(1);
+});
+
+test('a registration that failed for a passing reason is tried again on the next visit', async ({ page }) => {
+	await countReadings(page);
+	await withRegistration(page, { registerRefused: 'cowatch.compatUnreadable' });
+	await open(page);
+	await expect.poll(() => registrations(page).then((r) => r.length)).toBe(1);
+	await page.waitForTimeout(200);
+	expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('no-reference:')))).toEqual([]);
+	await visit(page);
+	await expect.poll(() => registrations(page).then((r) => r.length)).toBe(1);
+});
+
 test('reading the reference starts once the video is ready, and stops on another file', async ({ page }) => {
 	await holdReading(page);
 	await withRegistration(page);

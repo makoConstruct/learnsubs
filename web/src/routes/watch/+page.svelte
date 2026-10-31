@@ -9,7 +9,7 @@
 	import Player from '#lib/render/Player.svelte';
 	import { rebuild, type Timings } from '#lib/render/timings.ts';
 	import { picked } from '#lib/picked.svelte.ts';
-	import { openVideo, recallVideo, rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { openVideo, recallVideo, referenceRefused, rememberKey, rememberReferenceRefused, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { defaultTranslation } from '#lib/learnsub/versions.ts';
 	import { displayLocaleNow, languageName } from '#lib/languages.ts';
@@ -201,7 +201,7 @@
 	$effect(() => {
 		if (!referenceWanted) return;
 		const entryId = untrack(() => entry.data!._id), f = untrack(() => picked.file!), fp = untrack(() => picked.fp!), track = untrack(() => referenceTrack!);
-		if (referenceAsked.has(entryId)) return;
+		if (referenceAsked.has(entryId) || referenceRefused(entryId, fp)) return;
 		referenceAsked.add(entryId);
 		const active = new AbortController();
 		void (async () => {
@@ -213,7 +213,10 @@
 				await client.action(api.compatibility.registerEntry, { entryId, fp, key, profile, reference });
 			} catch (err) {
 				if (active.signal.aborted) referenceAsked.delete(entryId);
-				else record('note', `reference: ${describe(err)}`);
+				else {
+					record('note', `reference: ${describe(err)}`);
+					if ((err as { data?: { code?: string } } | null)?.data?.code === 'cowatch.compatBadAudio') rememberReferenceRefused(entryId, fp);
+				}
 			}
 		})();
 		return () => active.abort();

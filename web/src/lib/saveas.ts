@@ -63,12 +63,20 @@ const remember = (key: string, value: unknown) => idb('readwrite', (s) => {
 	};
 }).catch(() => {});
 
+/** The server has refused this file's audio as an entry's reference, as nothing could match it: no need to read it again. */
+export function referenceRefused(entryId: string, fp: string): boolean {
+	try { return localStorage.getItem(`no-reference:${entryId}:${fp}`) !== null; } catch { return false; /* private window */ }
+}
+export function rememberReferenceRefused(entryId: string, fp: string) {
+	try { localStorage.setItem(`no-reference:${entryId}:${fp}`, '1'); } catch { /* private window */ }
+}
+
 /** Forget what this browser kept for learnsubs and cowatching: videos' handles, keys and subtitles, films put on,
  * sessions joined and their cached pieces, and subtitle choices. Settings (languages, readings, name) stay. */
 export async function forgetData() {
 	await idb('readwrite', (s) => s.clear()).catch(() => {});
 	try {
-		for (const k of Object.keys(localStorage)) if (k === 'cowatch-peers' || k.startsWith('plain-subs:')) localStorage.removeItem(k);
+		for (const k of Object.keys(localStorage)) if (k === 'cowatch-peers' || k.startsWith('plain-subs:') || k.startsWith('no-reference:')) localStorage.removeItem(k);
 	} catch { /* private window */ }
 	try {
 		const root = await navigator.storage.getDirectory();

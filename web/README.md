@@ -192,12 +192,13 @@ rule out a passing failure and check `LIBRARY_KEY_SECRET`, then take out one tha
 money, so try the other routes first.
 
 An entry with no retained key is registered, in the background, when its original file next opens it in the player, which
-preserves a protected key. Restore the original `LIBRARY_KEY_SECRET` from backup if existing envelopes can't be opened.
+preserves a protected key. If its audio can't serve as a reference (under 90 s, or a near-silent window), the key is still
+kept and the reference refused. Restore the original `LIBRARY_KEY_SECRET` from backup if existing envelopes can't be opened.
 Never rotate it as a repair.
 
 A reference or a compatible match that turned out wrong (a "Wrong match?" report) is taken back by hand:
 `npx convex run --prod compatibility:clearReference '{"no": 26}'` removes an entry's reference, so the next open of its
-exact file registers another, and `npx convex run --prod compatibility:removeCopy '{"no": 26, "fp": "..."}'` removes that
+exact file registers another (its retained key stays, wherever it was held), and `npx convex run --prod compatibility:removeCopy '{"no": 26, "fp": "..."}'` removes that
 fingerprint's compatible records on the entry, never an exact one.
 
 ### Pausing jobs

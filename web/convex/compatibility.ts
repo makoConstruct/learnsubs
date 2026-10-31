@@ -20,10 +20,7 @@ function evidence(profile: MediaProfile, reference: AudioReference, language: st
 		|| track !== undefined && profile.audio.track !== track) throw userError('cowatch.compatBadAudio');
 }
 /** A reference is kept for good, so it must be one a copy could match: it has to match itself, by the same rules. */
-function anchorEvidence(profile: MediaProfile, reference: AudioReference, language: string, track?: number) {
-	evidence(profile, reference, language, track);
-	if (assessCompatibility(profile, profile, reference, reference).status !== 'compatible') throw userError('cowatch.compatBadAudio');
-}
+const matchesItself = (profile: MediaProfile, reference: AudioReference) => assessCompatibility(profile, profile, reference, reference).status === 'compatible';
 export const status = query({ args: {}, handler: () => ({ retention: configured(), automaticReuse: configured() && AUTOMATIC_REUSE_VALIDATED }) });
 
 export const jobSource = internalQuery({ args: { jobId: v.id('jobs') }, handler: async (ctx, { jobId }) => ({
@@ -39,7 +36,8 @@ export const registerJob = action({ args: { jobId: v.id('jobs'), key: v.string()
 	const wrappingKey = secret();
 	const source = await ctx.runQuery(internal.compatibility.jobSource, { jobId: a.jobId });
 	if (!source.job || source.job.status !== 'uploading' || source.key !== a.key) throw userError('cowatch.compatKeyRequired');
-	anchorEvidence(a.profile, a.reference, source.job.lang, source.job.audioTrack);
+	evidence(a.profile, a.reference, source.job.lang, source.job.audioTrack);
+	if (!matchesItself(a.profile, a.reference)) throw userError('cowatch.compatBadAudio');
 	const context = `job:${a.jobId}`;
 	await ctx.runMutation(internal.compatibility.storeJob, { jobId: a.jobId, profile: a.profile, reference: a.reference,
 		context, wrappedKey: await wrapKey(a.key, wrappingKey, context) });
@@ -54,6 +52,14 @@ export const storeEntry = internalMutation({ args: { entryId: v.id('entries'), .
 	const old = await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', data.entryId)).unique();
 	// A first valid registration owns the reference; subsequent viewers cannot replace it.
 	if (!old) await ctx.db.insert('entryMedia', data);
+} });
+
+/** Retains a proved key for an entry with none, without a reference. */
+export const keepKey = internalMutation({ args: { entryId: v.id('entries'), wrappedKey: v.string(), context: v.string() }, handler: async (ctx, data) => {
+	if (!await ctx.db.get(data.entryId)) throw userError('cowatch.compatNoEntry');
+	const held = await ctx.db.query('entryKeys').withIndex('by_entry', q => q.eq('entryId', data.entryId)).first()
+		?? await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', data.entryId)).first();
+	if (!held) await ctx.db.insert('entryKeys', data);
 } });
 
 /** AES-GCM authentication proves the supplied key opens the entry's sealed source layer, without
@@ -78,12 +84,16 @@ export async function verifyOriginalKey(url: string, key: string): Promise<void>
 export const registerEntry = action({ args: { entryId: v.id('entries'), fp: v.string(), key: v.string(), profile: mediaProfile, reference: audioReference }, handler: async (ctx, a): Promise<void> => {
 	const wrappingKey = secret(), source = await ctx.runQuery(internal.compatibility.entrySource, { entryId: a.entryId });
 	if (!source.entry || !source.files.some(f => f.fp === a.fp && !f.wrappedKey)) throw userError('cowatch.compatWrongFile');
-	anchorEvidence(a.profile, a.reference, source.entry.lang, source.entry.audioTrack);
+	evidence(a.profile, a.reference, source.entry.lang, source.entry.audioTrack);
 	if (!source.source) throw userError('cowatch.compatUnreadable');
 	await verifyOriginalKey(await r2.getUrl(source.source.object), a.key);
-	const context = `entry:${a.entryId}`;
-	await ctx.runMutation(internal.compatibility.storeEntry, { entryId: a.entryId, profile: a.profile, reference: a.reference,
-		context, wrappedKey: await wrapKey(a.key, wrappingKey, context) });
+	const context = `entry:${a.entryId}`, wrappedKey = await wrapKey(a.key, wrappingKey, context);
+	if (!matchesItself(a.profile, a.reference)) {
+		// The key is proved, and this may be the only way an entry gets one back (web/README.md).
+		await ctx.runMutation(internal.compatibility.keepKey, { entryId: a.entryId, wrappedKey, context });
+		throw userError('cowatch.compatBadAudio');
+	}
+	await ctx.runMutation(internal.compatibility.storeEntry, { entryId: a.entryId, profile: a.profile, reference: a.reference, context, wrappedKey });
 } });
 
 export const candidates = query({ args: { workId: v.optional(v.id('works')), entryId: v.optional(v.id('entries')), lang: v.optional(lang) }, handler: async (ctx, a) => {
@@ -101,12 +111,16 @@ async function entryByNo(ctx: MutationCtx, no: number): Promise<Doc<'entries'>> 
 	if (!entry) throw userError('cowatch.compatNoEntry');
 	return entry;
 }
-/** Takes back a bad reference, by hand (web/README.md); the entry's exact file gives it another when it next opens. */
+/** Takes back a bad reference, by hand (web/README.md); the entry's exact file gives it another when it next opens. Where
+ * the reference holds the entry's only retained key, the key stays, as an `entryKeys` row. */
 export const clearReference = internalMutation({ args: { no: v.number() }, handler: async (ctx, { no }): Promise<boolean> => {
 	const entry = await entryByNo(ctx, no);
 	const media = await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', entry._id)).unique();
-	if (media) await ctx.db.delete(media._id);
-	return !!media;
+	if (!media) return false;
+	if (!await ctx.db.query('entryKeys').withIndex('by_entry', q => q.eq('entryId', entry._id)).first())
+		await ctx.db.insert('entryKeys', { entryId: entry._id, wrappedKey: media.wrappedKey, context: media.context });
+	await ctx.db.delete(media._id);
+	return true;
 } });
 /** Takes back a false match, by hand (web/README.md): that fingerprint's compatible rows on this entry, never an exact one. */
 export const removeCopy = internalMutation({ args: { no: v.number(), fp: v.string() }, handler: async (ctx, { no, fp }): Promise<number> => {
