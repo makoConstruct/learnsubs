@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { upgradeTimings, type Timings } from '../src/lib/learnsub/versions';
+import { fakeEntry } from './fake-entry';
 
-// Run against a development or preview server with PLAYWRIGHT_TEST_BASE_URL set.
+// Run against a development server with PLAYWRIGHT_TEST_BASE_URL set (fake-entry.ts patches what it serves).
 // Generate media instead of depending on a developer's movie or a network fixture.
 let directory: string;
 let videoPath: string;
@@ -29,9 +30,9 @@ test.afterAll(() => rmSync(directory, { recursive: true, force: true }));
 async function openPlayer(page: Page, subtitles: typeof timings | Timings = timings) {
 	const base = process.env.PLAYWRIGHT_TEST_BASE_URL;
 	if (!base) throw new Error('Set PLAYWRIGHT_TEST_BASE_URL to the server under test');
-	await page.goto(`${base}/watch`);
+	await fakeEntry(page, videoPath, subtitles);
+	await page.goto(`${base}/watch?entry=1`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
-	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'test.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(subtitles)) });
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 }
 
@@ -415,7 +416,7 @@ test('Space, K and F work from anywhere on the page except text fields', async (
 	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
 	const expanded = page.locator('media-container.expanded');
 	const paused = () => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused);
-	await page.locator('h1, .kicker').first().click(); // focus outside the player
+	await page.getByText(/spoken cues/).click(); // focus outside the player
 	await page.keyboard.press('Space');
 	await expect.poll(paused).toBe(false);
 	await page.keyboard.press('k');
@@ -424,7 +425,7 @@ test('Space, K and F work from anywhere on the page except text fields', async (
 	await expect(expanded).toHaveCount(1);
 	await page.keyboard.press('f');
 	await expect(expanded).toHaveCount(0);
-	await page.locator('h1, .kicker').first().click();
+	await page.getByText(/spoken cues/).click();
 	await page.evaluate(() => document.body.append(Object.assign(document.createElement('input'), { id: 'typing' })));
 	await page.locator('#typing').focus();
 	await page.keyboard.press('Space');

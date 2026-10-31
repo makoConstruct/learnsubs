@@ -86,5 +86,5 @@ are halved compared with the ease curve alone.
 
 ## Web site
 
-`web/`: the Learnsubs Archive, a SvelteKit app on Convex and Cloudflare. It rebuilds a learnsub in the browser
-from a `.timings.json` file and the viewer's own subtitles. See `web/README.md`.
+`web/`: the Learnsubs Archive, a SvelteKit app on Convex and Cloudflare. It opens a learnsub in the browser with the
+viewer's copy of the video; a `.timings.json` file from the CLI doesn't open on the site. See `web/README.md`.

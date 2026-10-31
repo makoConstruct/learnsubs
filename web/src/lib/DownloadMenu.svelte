@@ -3,8 +3,8 @@
 	import Readings from './Readings.svelte';
 	import { t } from './i18n/index.svelte.ts';
 
-	let { subtitles, backup, readingsLang = '', hasReadings, exportOptions }: {
-		subtitles?: () => void; backup?: () => void;
+	let { subtitles, readingsLang = '', hasReadings, exportOptions }: {
+		subtitles?: () => void;
 		/** the spoken language, when its reading aids are offered */
 		readingsLang?: string; hasReadings?: { above: boolean; line: boolean };
 		exportOptions?: Snippet;
@@ -33,7 +33,6 @@
 			{/if}
 			<button type="button" class="linkbtn" disabled={!subtitles} onclick={() => { subtitles?.(); open = false; }}>{t('site.downloadSubs')}</button>
 		</div>
-		<button type="button" class="linkbtn" disabled={!backup} onclick={() => { backup?.(); open = false; }}>{t('site.downloadBackup')}</button>
 	</div>
 </details>
 

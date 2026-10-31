@@ -117,8 +117,8 @@ for the real-media results. Registration failure is nonfatal: a new learnsub can
 
 The matcher accepts a constant audio shift within ±40 fingerprint steps (~4.95 seconds), at ~124 ms granularity,
 only when all sampled windows agree. It retains the file's selected audio track and playback correction. The player
-applies that correction automatically and allows manual adjustment; timings downloads and co-watch metadata carry
-the active correction without changing canonical timestamps. Other tracks do not inherit the correction. Larger
+applies that correction automatically and allows manual adjustment, kept in the browser for that file; co-watch
+metadata carries the active correction without changing canonical timestamps. Other tracks do not inherit the correction. Larger
 stream-duration differences and drift remain incompatible. Legacy mappings and timings default to zero offset.
 ASS exports from the player bake in the active file correction (including manual adjustments) for external
 playback. Word animations shift with their cues; cues crossing video start are clipped and rebased.
@@ -146,11 +146,10 @@ A successful pipeline deployment sets this to **v2**; web-only deployments leave
 requests that format and offers an additional gloss alongside supplied English only when the service supports it.
 The viewer can load both formats. In v2, ordinary English and generated gloss are separate translations, each with its own word
 pairing and influence data against shared source cues. Gloss remains optional. When both exist, the player defaults
-to English and offers an English/Gloss selector. ASS exports use the selected translation and current timing offset;
-JSON backups preserve both translations.
+to English and offers an English/Gloss selector. ASS exports use the selected translation and current timing offset.
 
 Browser load boundaries automatically run permanent, free adjacent migrations before the player sees a file.
-Old JSON backups still open; unknown future versions fail clearly. A v1 archive whose job records generated English
+Older archive entries still open; unknown future versions fail clearly. A v1 archive whose job records generated English
 is migrated to Gloss. Without that provenance, it stays English with unknown origin. Migration never calls a model,
 aligns audio, or invents missing subtitle text. Word spans use Unicode codepoints in both Python and JavaScript.
 
@@ -235,12 +234,9 @@ track number use the saved job/entry selection, or otherwise prefer the learnsub
 browser's default dub. The local watch page offers an audio override for learnsubs too; changing it preserves the
 playback position and play/pause state, and starting a shared session fixes that choice for all viewers.
 
-Both `/watch` and completed `/job/<id>` pages offer a **Download** menu: **Subtitles for VLC/mpv (.ass)**
-and **Backup for Learnsubs (.json)**. Completed jobs lead with **Watch it**; Japanese reading choices for the ASS
-export are inside the download menu. The JSON saves the actual timings and subtitle text locally, not the rendered
-ASS or encrypted archive wrapper. Watch backups include the current audio override and file correction as metadata.
-The JSON can be reopened on `/watch` without rerunning the pipeline;
-archive downloads still require the matching movie/key, and no plaintext copy is published to the server.
+Both `/watch` and completed `/job/<id>` pages offer a **Download** menu: **Subtitles for VLC/mpv (.ass)**.
+Completed jobs lead with **Watch it**; Japanese reading choices for the ASS export are inside the download menu.
+Archive downloads require the matching movie/key, and no plaintext copy is published to the server.
 
 Learnsubs with multiple translations default to supplied subtitles when showing one track.
 Enabling **Show both** selects gloss as the lower translation; disabling it selects supplied subtitles again.

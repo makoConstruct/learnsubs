@@ -178,7 +178,6 @@
 	"site.download": "Download",
 	"site.downloadAss": "Include in .ass:",
 	"site.downloadSubs": "Subtitles for VLC/mpv (.ass)",
-	"site.downloadBackup": "Backup for Learnsubs (.json)",
 	"site.series.noVideo": "This file does not contain readable video. Choose another file.",
 	"site.series.noAudio": "This browser cannot read an audio track in this file. Choose another file.",
 	"site.series.runtime": "The video runtime differs substantially from the available episodes in this season. Check that this is the intended episode.",

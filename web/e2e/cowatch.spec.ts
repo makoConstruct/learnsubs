@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JOIN_BUFFER, JOIN_LEAD } from '../convex/cowatchRules';
+import { fakeEntry } from './fake-entry';
 
-// Run against a development or preview server with PLAYWRIGHT_TEST_BASE_URL set, and a Convex backend with the
+// Run against a development server with PLAYWRIGHT_TEST_BASE_URL set (fake-entry.ts patches what it serves), and a Convex backend with the
 // cowatch functions. Each person is a browser context; WebRTC connects them over loopback.
 let directory: string;
 let films: [string, string];
@@ -53,9 +54,9 @@ const paused = (page: Page) => video(page).evaluate((v: HTMLVideoElement) => v.p
 const apart = async (a: Page, b: Page) => Math.abs((await time(a)) - (await time(b)));
 
 async function openFilm(page: Page, film: string) {
-	await page.goto(`${base()}/watch`);
+	await fakeEntry(page, film, timings);
+	await page.goto(`${base()}/watch?entry=1`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
-	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'film.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
 	await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 }
 /** A new person opens a film and starts a session with it on, its film going down a tree ("Watch together") or

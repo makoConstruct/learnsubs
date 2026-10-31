@@ -45,12 +45,11 @@
 
 	// `src` plays a URL instead of a local file (a cowatching guest's stream); `sync` makes the video follow a cowatching
 	// session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in fullscreen, over it.
-	let { file, src, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, actions, subtitles = [], subtitleKey = '', audioTrack, downloadBackup }: {
+	let { file, src, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, actions, subtitles = [], subtitleKey = '', audioTrack }: {
 		file: File | null; src?: string; learnsub: Learnsub | null; lang?: string; handle?: FileSystemFileHandle | null; theme?: Theme;
 		subtitles?: readonly EmbeddedSubtitle[]; subtitleKey?: string; audioTrack?: number;
 		sync?: { bind(video: HTMLVideoElement): () => void; canControl: boolean } | null;
 		side?: Snippet<[boolean]>; overlay?: Snippet; actions?: Snippet;
-		downloadBackup?: () => void;
 	} = $props();
 	const name = $derived(file?.name ?? src?.split('/').pop()?.split('?')[0] ?? 'video');
 
@@ -70,10 +69,33 @@
 	const selectedAudio = $derived(audioTrack ?? learnsub?.audioTrack);
 	const fileOffset = $derived(selectedAudio === learnsub?.audioTrack && Number.isFinite(learnsub?.subtitleOffsetSeconds)
 		? learnsub!.subtitleOffsetSeconds! : 0);
+	// What this browser keeps per file: a plain video's subtitle choice and offset, and a learnsub's manual offset. They
+	// are separate because a learnsub's and the video's own subtitles are timed separately.
+	function keptFor(key: string): { track?: number; visible?: boolean; offset?: number; learnsubOffset?: number } {
+		try { const raw: unknown = JSON.parse(localStorage.getItem(`plain-subs:${key}`) ?? '{}'); if (raw && typeof raw === 'object') return raw; } catch { /* no saved preference */ }
+		return {};
+	}
+	const keep = (key: string, value: object) => { try { localStorage.setItem(`plain-subs:${key}`, JSON.stringify(value)); } catch { /* private window */ } };
+	// A manual offset replaces the file's automatic one, as it does on screen, on the track the learnsub opened with:
+	// leaving that track drops it. A cowatch session's learnsub carries its own offset, so nothing is kept for it.
+	const adjustmentKey = $derived(plain || sync ? '' : subtitleKey);
+	let openedAudio: number | undefined | null = null;
 	$effect(() => {
 		if (plain) return;
-		void file; void src; void selectedAudio; void learnsub;
-		offset = fileOffset;
+		void file; void src; void learnsub;
+		const audio = selectedAudio, key = adjustmentKey, automatic = fileOffset;
+		untrack(() => {
+			if (openedAudio === null) openedAudio = audio;
+			const adjusted = key && audio === openedAudio ? keptFor(key).learnsubOffset : undefined;
+			offset = typeof adjusted === 'number' && Number.isFinite(adjusted) ? adjusted : automatic;
+		});
+	});
+	$effect(() => {
+		const key = adjustmentKey;
+		if (!key) return;
+		const adjusted = selectedAudio === openedAudio && safeOffset !== fileOffset ? safeOffset : undefined;
+		const { learnsubOffset, ...others } = keptFor(key);
+		if (learnsubOffset !== adjusted) keep(key, { ...others, ...(adjusted !== undefined && { learnsubOffset: adjusted }) });
 	});
 	let subtitleDialog = $state<SubtitleDialog>();
 	let subtitleMenuOpen = $state(false);
@@ -83,8 +105,7 @@
 		if (!plain) return;
 		const tracks = subtitles, key = subtitleKey;
 		untrack(() => {
-			let kept: { track?: number; visible?: boolean; offset?: number } = {};
-			try { const raw: unknown = JSON.parse(localStorage.getItem(`plain-subs:${key}`) ?? '{}'); if (raw && typeof raw === 'object') kept = raw; } catch { /* no saved preference */ }
+			const kept = keptFor(key);
 			selectedSubtitle = tracks.some((t) => t.number === kept.track && t.supported) ? kept.track! : defaultSubtitles(tracks, nativeLanguage.code);
 			subtitlesVisible = typeof kept.visible === 'boolean' ? kept.visible : true;
 			offset = typeof kept.offset === 'number' && Number.isFinite(kept.offset) ? kept.offset : 0;
@@ -92,7 +113,7 @@
 	});
 	$effect(() => {
 		if (!plain || !subtitleKey || !subtitles.length) return;
-		try { localStorage.setItem(`plain-subs:${subtitleKey}`, JSON.stringify({ track: selectedSubtitle, visible: subtitlesVisible, offset: safeOffset })); } catch { /* private window */ }
+		keep(subtitleKey, { ...keptFor(subtitleKey), track: selectedSubtitle, visible: subtitlesVisible, offset: safeOffset });
 	});
 	const safeOffset = $derived(Number.isFinite(offset) ? offset! : 0);
 	// Reading aids are offered for the language the viewer is learning (set on /you).
@@ -256,7 +277,7 @@
 	export function playback() {
 		return { duration: Number.isFinite(video.duration) ? video.duration : 0, paused: video.paused, pos: video.currentTime, rate: video.playbackRate };
 	}
-	/** Copy-specific metadata for downloads and co-watching, including manual adjustment. */
+	/** Copy-specific metadata for co-watching, including manual adjustment. */
 	export function subtitleTiming() {
 		return { ...(selectedAudio !== undefined && { audioTrack: selectedAudio }), subtitleOffsetSeconds: safeOffset };
 	}
@@ -487,7 +508,7 @@
 </div>
 {#if !plain || actions}
 	<div class="actions player-actions">
-		{#if !plain}<DownloadMenu subtitles={saveSubs} backup={downloadBackup} />{/if}
+		{#if !plain}<DownloadMenu subtitles={saveSubs} />{/if}
 		{@render actions?.()}
 	</div>
 {/if}

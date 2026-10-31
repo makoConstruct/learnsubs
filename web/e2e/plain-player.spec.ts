@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fakeEntry } from './fake-entry';
 
 let directory: string, film: string, silent: string;
 const base = () => { if (!process.env.PLAYWRIGHT_TEST_BASE_URL) throw new Error('Set PLAYWRIGHT_TEST_BASE_URL'); return process.env.PLAYWRIGHT_TEST_BASE_URL; };
@@ -25,8 +26,8 @@ test.beforeAll(() => {
 });
 test.afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-async function open(page: Page, path = film): Promise<void> {
-	await page.goto(`${base()}/watch`);
+async function open(page: Page, path = film, url = '/watch'): Promise<void> {
+	await page.goto(`${base()}${url}`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(path);
 	await ready(page);
 	await expect(page.getByRole('button', { name: 'Watch together', exact: true })).toBeEnabled();
@@ -115,28 +116,24 @@ test('watch needs only a movie, defaults to the learning language\'s audio and n
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('normal learnsub playback honors the stored original audio-track number', async ({ page }) => {
-	await open(page);
-	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toBeVisible();
-	const timings = { format: 'learnsub-timings', version: 1, lang: 'ja', audioTrack: 2,
-		tracks: { src: { cues: [[2000, 5000, 'unused']] }, en: { cues: [[2000, 5000, 'unused']] } },
-		texts: { src: ['こんにちは'], en: ['Hello'] }, units: [{ start: 2, end: 5, src: [[0, [0, 5], 2, 5]], en: [[0, [0, 5]]], influence: [[1]] }] };
-	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'selected.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
-	await ready(page);
+/** A learnsub for the dual-audio film, in the archive. */
+async function openLearnsub(page: Page, timings: object): Promise<void> {
+	await fakeEntry(page, film, timings);
+	await open(page, film, '/watch?entry=1');
 	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toHaveCount(0);
+}
+const japanese = { format: 'learnsub-timings', version: 1, lang: 'ja',
+	tracks: { src: { cues: [[2000, 5000, 'unused']] }, en: { cues: [[2000, 5000, 'unused']] } },
+	texts: { src: ['こんにちは'], en: ['Hello'] }, units: [{ start: 2, end: 5, src: [[0, [0, 5], 2, 5]], en: [[0, [0, 5]]], influence: [[1]] }] };
+
+test('normal learnsub playback honors the stored original audio-track number', async ({ page }) => {
+	await openLearnsub(page, { ...japanese, audioTrack: 2 });
 	await expect(page.getByLabel('Audio track')).toHaveValue('2');
 	expect(await tone(page)).toBeGreaterThan(850);
 });
 
-test('legacy learnsubs use their spoken language and allow manual audio correction and timings download', async ({ page }) => {
-	await open(page);
-	const media = { version: 1, kind: 'movie', verification: 'provider-linked', qid: 'Q155653', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true }] };
-	const timings = { media, format: 'learnsub-timings', version: 1, lang: 'ja',
-		tracks: { src: { cues: [[2000, 5000, 'unused']] }, en: { cues: [[2000, 5000, 'unused']] } },
-		texts: { src: ['こんにちは'], en: ['Hello'] }, units: [{ start: 2, end: 5, src: [[0, [0, 5], 2, 5]], en: [[0, [0, 5]]], influence: [[1]] }] };
-	const input = page.locator('input[type=file][accept^=".json"]');
-	await input.setInputFiles({ name: 'old.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
-	await ready(page);
+test('legacy learnsubs use their spoken language and allow manual audio correction', async ({ page }) => {
+	await openLearnsub(page, japanese);
 	await expect(page.getByLabel('Audio track')).toHaveValue('2');
 	expect(await tone(page)).toBeGreaterThan(850);
 	await seek(page, 3);
@@ -151,51 +148,36 @@ test('legacy learnsubs use their spoken language and allow manual audio correcti
 	await ready(page);
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
 	expect(await tone(page, false)).toBeGreaterThan(850);
-	await page.getByRole('button', { name: 'Pause', exact: true }).click();
-	await page.evaluate(() => Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }));
-	const pending = page.waitForEvent('download');
-	await page.locator('.downloads > summary').click();
-	await page.getByRole('button', { name: 'Backup for Learnsubs (.json)', exact: true }).click();
-	const download = await pending;
-	expect(download.suggestedFilename()).toBe('dual.timings.json');
-	const path = await download.path();
-	const exported = JSON.parse(readFileSync(path!, 'utf8'));
-	expect(exported.media).toEqual(media);
-	expect(exported).toMatchObject({ version: 3, audioTrack: 2, subtitleOffsetSeconds: 0, source: { texts: timings.texts.src },
-		translations: [{ kind: 'subtitles', language: 'en', texts: timings.texts.en, units: timings.units.map(({ en, ...u }) => ({ ...u, tr: en })) }] });
-	expect(exported.translations).toHaveLength(1);
-	// The saved portable JSON can be opened again without processing the film.
-	// Wait for the opened video's controls first: a file input replaced mid-choice would drop the learnsub.
-	await open(page);
-	await page.locator('input[type=file][accept^=".json"]').setInputFiles(path!);
-	await expect(page.getByText(/spoken cues 1 of 1 · translation cues 1 of 1/)).toBeVisible();
-	await expect(page.getByLabel('Audio track')).toHaveValue('2');
 });
 
 test('an explicit creation-time track wins over language heuristics', async ({ page }) => {
-	await open(page);
-	const timings = { format: 'learnsub-timings', version: 1, lang: 'ja', audioTrack: 1,
-		tracks: { src: { cues: [[2000, 5000, 'unused']] }, en: { cues: [[2000, 5000, 'unused']] } },
-		texts: { src: ['こんにちは'], en: ['Hello'] }, units: [{ start: 2, end: 5, src: [[0, [0, 5], 2, 5]], en: [[0, [0, 5]]], influence: [[1]] }] };
-	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'english.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
-	await ready(page);
+	await openLearnsub(page, { ...japanese, audioTrack: 1 });
 	await expect(page.getByLabel('Audio track')).toHaveValue('1');
 	const english = await tone(page);
 	expect(english).toBeGreaterThan(400); expect(english).toBeLessThan(480);
 });
 
-test('watch explains that learnsubs are optional and also accepts the learnsub before the video', async ({ page }, testInfo) => {
+test('watch explains that learnsubs are optional, and asks only for a video', async ({ page }, testInfo) => {
 	await page.goto(`${base()}/watch`);
 	await expect(page.getByText('A learnsub is optional—choose just a video to watch or share.')).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath('watch-picker.png') });
-	const timings = { format: 'learnsub-timings', version: 1, lang: 'ja',
-		tracks: { src: { cues: [[2000, 5000, 'unused']] }, en: { cues: [[2000, 5000, 'unused']] } },
-		texts: { src: ['こんにちは'], en: ['Hello'] }, units: [{ start: 2, end: 5, src: [[0, [0, 5], 2, 5]], en: [[0, [0, 5]]], influence: [[1]] }] };
-	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'film.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timings)) });
+	await expect(page.locator('input[type=file]')).toHaveCount(1);
+	await expect(page.locator('.status')).toHaveCount(0);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(silent);
 	await ready(page);
-	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Watch together', exact: true })).toBeEnabled();
+	await expect(page.locator('input[type=file]')).toHaveCount(0);
+});
+
+test('a plain video neither takes nor loses a learnsub\'s kept offset for the file', async ({ page }) => {
+	await open(page);
+	const key = () => page.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith('plain-subs:'))!);
+	const stored = async () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), await key());
+	await expect.poll(stored).toMatchObject({ offset: 0, visible: true });
+	await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ learnsubOffset: 0.5 })), await key());
+	await open(page);
+	await expect(page.getByLabel('Timing offset')).toHaveValue('0');
+	await expect.poll(stored).toMatchObject({ offset: 0, visible: true, learnsubOffset: 0.5 });
 });
 
 test('Change video leaves a remembered plain video closed and allows a replacement', async ({ page }) => {

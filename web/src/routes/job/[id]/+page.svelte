@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { withMedia } from '#lib/library/metadata.ts';
 	// A job, live: its stages and log as the pipeline reports them, then the result.
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
@@ -154,12 +153,6 @@
 		const url = URL.createObjectURL(new Blob([ready!.ass], { type: 'text/x-ssa' }));
 		save(url, `${baseName(j!.fileName)}.ass`).finally(() => URL.revokeObjectURL(url));
 	}
-	function saveTimings() {
-		if (!timings || !j) return;
-		const data = { ...withTexts(timings, subs.map(s => s.cues)), ...(timings.audioTrack === undefined && j.audioTrack !== undefined && { audioTrack: j.audioTrack }) };
-		const url = URL.createObjectURL(new Blob([JSON.stringify(withMedia(data, entry.data?.media ?? j?.media), null, 2)], { type: 'application/json' }));
-		save(url, `${baseName(j.fileName)}.timings.json`).finally(() => URL.revokeObjectURL(url));
-	}
 	// Problem reports: the server adds the job's log and its kept subtitles (convex/reports.ts).
 	$effect(() => { if (j) record('note', `job: ${j.status}`); });
 	watchErrors('job', () => [j?.error, loadError, saveError]);
@@ -199,7 +192,7 @@
 	{#if j.status === 'done'}
 		<div class="actions">
 			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`}>{t('make.job.watch')} <span class="arr">→</span></a>{/if}
-			<DownloadMenu subtitles={ready ? saveLearnsub : undefined} backup={timings ? saveTimings : undefined}
+			<DownloadMenu subtitles={ready ? saveLearnsub : undefined}
 				readingsLang={readingAids ? timings!.lang : ''} {hasReadings}>
 				{#snippet exportOptions()}
 					{#if timings && timings.translations.length > 1}

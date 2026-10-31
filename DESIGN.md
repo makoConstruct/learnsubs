@@ -33,7 +33,7 @@ This replaced an archive of timings only, where the viewer's browser rebuilt the
 (crc32 of each cue's canonical text, nearest start time). That's why generated text couldn't be archived before:
 generation isn't repeatable, so the next viewer had no text the timings fit. Sealed, the text is kept, so a film
 transcribed once is ready for everyone after, and watching needs only the video. Timings files from disk
-(`out/<name>.timings.json`, written by the CLI) still carry no text and are rebuilt the old way.
+(`out/<name>.timings.json`, written by the CLI) are for its own rendering and don't open on the site.
 
 The subtitles are drawn in the browser over the viewer's own video file (`web/src/lib/render/`, a port of
 `render.py`). Nothing is burned into a video, and the video is never uploaded. The viewer can also save the

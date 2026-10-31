@@ -49,7 +49,7 @@ import Player from '/src/lib/render/Player.svelte';import {picked} from '/src/li
 identity.chosen=true;Session.start=async()=>({token:'test',url:'https://fixture.invalid',leave:async()=>{},putOn:async(file,fp,meta)=>{window.shared=JSON.parse(JSON.stringify(meta));}});
 Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}});
 let app=mount(location.pathname.includes('job-result')?Job:Watch,{target:document.querySelector('#app')});
-window.openGuest=async()=>{const file=picked.file;await unmount(app);app=mount(Player,{target:document.querySelector('#app'),props:{file,learnsub:window.shared.learnsub,lang:window.shared.lang}});};`);
+window.openGuest=async(key)=>{const file=picked.file;await unmount(app);app=mount(Player,{target:document.querySelector('#app'),props:{file,learnsub:window.shared.learnsub,lang:window.shared.lang,...(key&&{subtitleKey:key,sync:{bind:()=>()=>{},canControl:true}})}});};`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: config, cacheDir: join(directory, 'vite'),
 		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
 			'convex-svelte': client, '$app/state': router, '$app/navigation': router, '$app/env/public': env,
@@ -59,22 +59,26 @@ window.openGuest=async()=>{const file=picked.file;await unmount(app);app=mount(P
 });
 test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive: true, force: true }); });
 
-async function open(page: Page, archive = true, withVideo = true) {
+async function open(page: Page, source: object = timings, video: string | { name: string; mimeType: string; buffer: Buffer } = videoPath) {
 	page.on('pageerror', error => { throw error; });
 	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
-	await page.route('**/offset-timings', r => r.fulfill({ json: timings }));
-	await page.goto(`${base}offset-test${archive ? '?entry=42' : ''}`);
-	if (!withVideo) return;
-	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
-	await expect(page.getByLabel(archive ? 'File sync' : 'Timing offset')).toBeVisible();
+	await page.route('**/offset-timings', r => r.fulfill({ json: source }));
+	await page.goto(`${base}offset-test?entry=42`);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(video);
+	await expect(page.getByLabel('File sync')).toBeVisible();
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 }
+/** Same picture and sound, another fingerprint. */
+const anotherFile = () => ({ name: 'another.mp4', mimeType: 'video/mp4', buffer: Buffer.concat([readFileSync(videoPath), Buffer.alloc(16)]) });
+/** What this browser keeps for the film it has opened. */
+const keptKey = (page: Page) => page.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith('plain-subs:')) ?? '');
+const kept = (page: Page) => page.evaluate(() => { const k = Object.keys(localStorage).find((k) => k.startsWith('plain-subs:')); return k ? JSON.parse(localStorage.getItem(k)!) : {}; });
 async function seek(page: Page, time: number) {
 	await page.locator('video').evaluate((v: HTMLVideoElement, t) => { v.currentTime = t; }, time);
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.seeking)).toBe(false);
 }
 
-test('applies the stored correction to rendering, navigation and loops, then exports and shares manual adjustments', async ({ page }) => {
+test('applies the stored correction to rendering, navigation and loops, then shares manual adjustments', async ({ page }) => {
 	await open(page);
 	await expect(page.getByLabel('Audio track')).toHaveValue('2');
 	await expect(page.getByLabel('File sync')).toHaveValue('1');
@@ -94,12 +98,6 @@ test('applies the stored correction to rendering, navigation and loops, then exp
 	await page.getByLabel('File sync').fill('0.5');
 	await expect(page.getByText('Manually adjusted.', { exact: true })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
-	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
-	const pending = page.waitForEvent('download');
-	await page.locator('.downloads > summary').click();
-	await page.getByRole('button', { name: 'Backup for Learnsubs (.json)' }).click();
-	const downloaded = JSON.parse(readFileSync((await (await pending).path())!, 'utf8'));
-	expect(downloaded).toMatchObject({ version: 3, audioTrack: 2, subtitleOffsetSeconds: 0.5, translations: [{ kind: 'subtitles', language: 'en', units: v3Units(timings.units) }] });
 	await page.getByRole('button', { name: 'Watch together', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => (window as any).shared?.learnsub?.subtitleOffsetSeconds)).toBe(0.5);
 	expect(await page.evaluate(() => (window as any).shared.learnsub.audioTrack)).toBe(2);
@@ -138,32 +136,65 @@ test('exports ASS with the active file correction and manual adjustments', async
 	}
 });
 
-test('reopens a downloaded negative offset and clears it when choosing a different file', async ({ page }) => {
-	await open(page, false);
-	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'shifted.timings.json', mimeType: 'application/json',
-		buffer: Buffer.from(JSON.stringify({ ...timings, audioTrack: 2, subtitleOffsetSeconds: -1 })) });
-	await expect(page.getByLabel('File sync')).toHaveValue('-1');
+test('a negative manual offset moves rendering and navigation, and stays with its file', async ({ page }) => {
+	await open(page);
+	await page.getByLabel('File sync').fill('-1');
 	await seek(page, 2.5);
 	await expect(page.locator('.subs-layer')).not.toContainText('Hello');
 	await page.locator('media-container').focus();
 	await page.keyboard.press('ArrowRight');
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
 	await page.getByRole('button', { name: 'Change video', exact: true }).click();
-	await page.locator('input[type=file][accept^="video/"]').setInputFiles({ name: 'another.mp4', mimeType: 'video/mp4', buffer: readFileSync(videoPath) });
-	await expect(page.getByLabel('File sync')).toHaveValue('0');
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(anotherFile());
+	await expect(page.getByLabel('File sync')).toHaveValue('1');
+	await expect(page.getByText(/Applied automatically/)).toBeVisible();
 });
 
-test('preserves downloaded timing metadata when saving before opening a video', async ({ page }) => {
-	await open(page, false, false);
-	const source = { ...timings, audioTrack: 2, subtitleOffsetSeconds: -1 };
-	await page.locator('input[type=file][accept^=".json"]').setInputFiles({ name: 'shifted.timings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(source)) });
-	await expect(page.locator('video')).toHaveCount(0);
-	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
-	const pending = page.waitForEvent('download');
-	await page.locator('.downloads > summary').click();
-	await page.getByRole('button', { name: 'Backup for Learnsubs (.json)' }).click();
-	const downloaded = JSON.parse(readFileSync((await (await pending).path())!, 'utf8'));
-	expect(downloaded).toMatchObject({ version: 3, audioTrack: source.audioTrack, subtitleOffsetSeconds: source.subtitleOffsetSeconds, translations: [{ kind: 'subtitles', language: 'en', units: v3Units(source.units) }] });
+test('keeps a manual subtitle offset for this file across a reload', async ({ page }) => {
+	await open(page);
+	await expect(page.getByLabel('File sync')).toHaveValue('1');
+	await page.getByLabel('File sync').fill('0.5');
+	await open(page);
+	await expect(page.getByLabel('File sync')).toHaveValue('0.5');
+	await expect(page.getByText('Manually adjusted.', { exact: true })).toBeVisible();
+	await seek(page, 1.75);
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	// Back to the automatic correction, nothing is kept: a later one for this file would apply.
+	await page.getByLabel('File sync').fill('1');
+	await open(page);
+	await expect(page.getByLabel('File sync')).toHaveValue('1');
+	await expect(page.getByText(/Applied automatically/)).toBeVisible();
+	expect(await kept(page)).toEqual({});
+	// Leaving the track it was timed to drops an adjustment; one made on another track isn't kept.
+	await page.getByLabel('File sync').fill('0.5');
+	await page.getByLabel('Audio track').selectOption('1');
+	await page.getByLabel('File sync').fill('0.25');
+	await open(page);
+	await expect(page.getByLabel('File sync')).toHaveValue('1');
+});
+
+test('a kept learnsub adjustment leaves what a plain video keeps for the file alone', async ({ page }) => {
+	await open(page);
+	await page.getByLabel('File sync').fill('0.5');
+	await expect.poll(() => kept(page)).toEqual({ learnsubOffset: 0.5 });
+	const key = await keptKey(page);
+	await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ track: 3, visible: false, offset: 2, learnsubOffset: 0.5 })), key);
+	await page.getByLabel('File sync').fill('0.75');
+	await expect.poll(() => kept(page)).toEqual({ track: 3, visible: false, offset: 2, learnsubOffset: 0.75 });
+});
+
+test('a cowatch session\'s learnsub keeps the offset it was passed, not one kept here', async ({ page }) => {
+	await open(page);
+	await page.getByLabel('File sync').fill('0.5');
+	await expect.poll(() => kept(page)).toEqual({ learnsubOffset: 0.5 });
+	await page.getByRole('button', { name: 'Watch together', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => (window as any).shared?.learnsub?.subtitleOffsetSeconds)).toBe(0.5);
+	const key = (await keptKey(page)).replace('plain-subs:', '');
+	await page.evaluate((k) => { (window as any).shared.learnsub.subtitleOffsetSeconds = 0.25; return (window as any).openGuest(k); }, key);
+	await expect(page.getByLabel('File sync')).toHaveValue('0.25');
+	await page.getByLabel('File sync').fill('0.75');
+	await expect(page.getByLabel('File sync')).toHaveValue('0.75');
+	expect(await kept(page)).toEqual({ learnsubOffset: 0.5 });
 });
 
 test('completed jobs offer watch first and export readings only through the download menu', async ({ page }, testInfo) => {
@@ -189,12 +220,6 @@ test('completed jobs offer watch first and export readings only through the down
 	const assDownload = await assPending;
 	expect(assDownload.suggestedFilename()).toBe('episode.ass');
 	expect(readFileSync((await assDownload.path())!, 'utf8')).toContain('kana');
-	await page.locator('.downloads > summary').click();
-	const jsonPending = page.waitForEvent('download');
-	await page.getByRole('button', { name: 'Backup for Learnsubs (.json)' }).click();
-	const jsonDownload = await jsonPending;
-	expect(jsonDownload.suggestedFilename()).toBe('episode.timings.json');
-	expect(JSON.parse(readFileSync((await jsonDownload.path())!, 'utf8'))).toMatchObject({ version: 3, translations: [{ kind: 'subtitles', language: 'en', units: v3Units(source.units) }] });
 });
 
 
@@ -211,12 +236,11 @@ test('reading aids are offered only to viewers learning the spoken language', as
 });
 
 test('dual translations switch without moving playback, export the selected track, and share both', async ({ page }) => {
- await open(page, false);
  const source = {format:'learnsub-timings',version:2,lang:'fr',audioTrack:2,subtitleOffsetSeconds:1,
   source:{...timings.tracks.src,texts:timings.texts.src},
   translations:{english:{...timings.tracks.en,texts:timings.texts.en,units:timings.units,provenance:'provided'},
    gloss:{...timings.tracks.en,texts:['Howdy','Thanks'],units:timings.units,provenance:'generated'}}};
- await page.locator('input[type=file][accept^=".json"]').setInputFiles({name:'dual.timings.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(source))});
+ await open(page,source);
  const translation=page.getByRole('combobox', {name:'Translation',exact:true});
  await expect(translation.locator('option')).toHaveText(['English','English gloss']);
  await expect(translation).toHaveValue('0');
@@ -233,13 +257,6 @@ test('dual translations switch without moving playback, export the selected trac
  await page.getByRole('button',{name:'Subtitles for VLC/mpv (.ass)'}).click();
  const ass=readFileSync((await (await download).path())!,'utf8');
  expect(ass).toContain('Howdy'); expect(ass).not.toContain('Hello'); expect(ass).toContain('Dialogue: 0,0:00:01.00,0:00:04.00,');
- const backup=page.waitForEvent('download');
- await page.locator('.downloads > summary').click();
- await page.getByRole('button',{name:'Backup for Learnsubs (.json)'}).click();
- const saved=JSON.parse(readFileSync((await (await backup).path())!,'utf8'));
- expect(saved.translations).toEqual([
-  {...source.translations.english,kind:'subtitles',language:'en',units:v3Units(timings.units)},
-  {...source.translations.gloss,kind:'gloss',language:'en',units:v3Units(timings.units)}]);
  await page.getByRole('button',{name:'Watch together',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).shared?.learnsub?.translations?.map((t:any)=>`${t.kind}:${t.language}:${t.units.length}`))).toEqual(['subtitles:en:2','gloss:en:2']);
  await page.evaluate(()=>(window as any).openGuest());
@@ -249,11 +266,10 @@ test('dual translations switch without moving playback, export the selected trac
 
 test('a German-speaking viewer defaults to supplied subtitles alone and German gloss below when showing both', async ({page})=>{
  await page.addInitScript(()=>localStorage.setItem('native-language','de'));
- await open(page,false);
  const source={format:'learnsub-timings',version:3,lang:'fr',audioTrack:2,source:{...timings.tracks.src,texts:timings.texts.src},translations:[
   {...timings.tracks.en,kind:'subtitles',language:'en',provenance:'provided',texts:timings.texts.en,units:v3Units(timings.units)},
   {...timings.tracks.en,kind:'gloss',language:'de',provenance:'generated',texts:['Hallo','Danke!'],units:v3Units(timings.units)}]};
- await page.locator('input[type=file][accept^=".json"]').setInputFiles({name:'de.timings.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(source))});
+ await open(page,source);
  const translation=page.getByRole('combobox', {name:'Translation',exact:true});
  await expect(translation.locator('option')).toHaveText(['English','German gloss']);
  await expect(translation).toHaveValue('0');
@@ -270,11 +286,9 @@ test('a German-speaking viewer defaults to supplied subtitles alone and German g
 });
 
 test('gloss-only files open directly without an empty English option', async ({page})=>{
- await open(page,false);
  const source={format:'learnsub-timings',version:2,lang:'fr',audioTrack:2,source:{...timings.tracks.src,texts:timings.texts.src},
   translations:{gloss:{...timings.tracks.en,texts:['Howdy','Thanks'],units:timings.units,provenance:'generated'}}};
- await page.locator('input[type=file][accept^=".json"]').setInputFiles({name:'gloss.timings.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(source))});
- await expect(page.getByLabel('File sync')).toBeVisible();
+ await open(page,source);
  await seek(page,2.5); await expect(page.locator('.subs-layer')).toContainText('Howdy');
  await expect(page.getByRole('combobox', {name:'Translation',exact:true})).toHaveCount(0);
 });

@@ -1,19 +1,17 @@
 <script lang="ts">
-	import { withMedia } from '#lib/library/metadata.ts';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
 	import { api } from '../../../convex/_generated/api';
 	import DropZone from '#lib/DropZone.svelte';
 	import Player from '#lib/render/Player.svelte';
-	import DownloadMenu from '#lib/DownloadMenu.svelte';
-	import { hasTexts, withTexts, rebuild, type Timings } from '#lib/render/timings.ts';
+	import { hasTexts, rebuild, type Timings } from '#lib/render/timings.ts';
 	import { parseSubtitles, type SubCue } from '#lib/subs/parse.ts';
 	import { videoSubs } from '#lib/render/build.ts';
 	import { picked } from '#lib/picked.svelte.ts';
-	import { baseName, openVideo, recallSubs, recallVideo, rememberKey, rememberSubs, rememberVideo, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { openVideo, recallSubs, recallVideo, rememberKey, rememberSubs, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
-	import { CURRENT_VERSION, defaultTranslation, upgradeTimings } from '#lib/learnsub/versions.ts';
+	import { CURRENT_VERSION, defaultTranslation } from '#lib/learnsub/versions.ts';
 	import { languageName } from '#lib/languages.ts';
 	import { displayLocaleNow } from '#lib/languages.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
@@ -38,8 +36,7 @@
 	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
 
 	// ?entry=N plays an archive entry, sealed with the key of the video it was made from: it opens with the viewer's
-	// copy and carries its own text. Without it, a timings file from disk (out/<name>.timings.json), whose text comes
-	// from the viewer's own subtitle files.
+	// copy and carries its own text. Without it, a plain video.
 	let no = $derived(page.url.searchParams.has('entry') ? Number(page.url.searchParams.get('entry')) : null);
 	// ?cowatch=TOKEN is a watching-together session's page (src/lib/cowatch/).
 	const guest = $derived(page.url.searchParams.get('cowatch'));
@@ -67,7 +64,7 @@
 	const built = $derived(timings && (hasTexts(timings) || subs.length) ? rebuild(timings, subs.map((s) => s.cues), defaultTranslation(timings, nativeLanguage.code)) : null);
 	const ready = $derived(built && (built.match.src.found > 0 || built.match.tr.found > 0) ? built : null);
 	const fail = (message: (reason: string) => string, err: unknown) => (error = message(errorText(err)));
-	const plain = $derived(no === null && !timings);
+	const plain = $derived(no === null);
 	let probed = $state<File | null>(null), probing = $state(false);
 	let audio = $state<readonly AudioChoice[]>([]), audioTrack = $state<number | null>(null);
 	let embedded = $state<readonly EmbeddedSubtitle[]>([]), embeddedReading = $state(false), progress = $state(0);
@@ -185,8 +182,6 @@
 	function changeVideo() {
 		letGo = true;
 		remembered = null;
-		// A downloaded correction belongs to the file it was opened with.
-		if (timings) timings = { ...timings, subtitleOffsetSeconds: 0 };
 		Object.assign(picked, { file: null, handle: null, fp: null });
 	}
 	async function reopen() {
@@ -240,14 +235,6 @@
 			if (picked.file === f) picked.fp = fp;
 		} catch (err) { if (picked.file === f) fail((reason) => t('watch.fail.readFile', { reason, name: f.name }), err); }
 	}
-	async function chooseTimings(f: File) {
-		try {
-			timings = upgradeTimings(JSON.parse(await f.text()));
-			error = '';
-		} catch (err) {
-			fail((reason) => t('watch.fail.fileProblem', { reason, name: f.name }), err);
-		}
-	}
 	async function chooseSubs(fs: File[]) {
 		const chosen = await Promise.all(fs.slice(0, 3).map(async (f) => ({ name: f.name, cues: parseSubtitles(await f.text(), f.name) })));
 		chosenSubs = true;
@@ -256,18 +243,6 @@
 	}
 	const pct = (m: { found: number; total: number }) => t('watch.cueCount', { found: fmtN(m.found), total: fmtN(m.total) });
 	const names = (files: { name: string }[]) => new Intl.ListFormat(displayLocaleNow(), { style: 'long', type: 'conjunction' }).format(files.map((s) => s.name));
-	async function downloadTimings(): Promise<void> {
-		if (!timings) return;
-		const savedOffset = (selectedAudio ?? undefined) === timings.audioTrack && Number.isFinite(timings.subtitleOffsetSeconds)
-			? timings.subtitleOffsetSeconds : 0;
-		const data = { ...withTexts(timings, subs.map(s => s.cues)), ...(player ? player.subtitleTiming() :
-			{ ...(selectedAudio !== null && selectedAudio !== undefined && { audioTrack: selectedAudio }), subtitleOffsetSeconds: savedOffset }) };
-		const url = URL.createObjectURL(new Blob([JSON.stringify(withMedia(data, entry.data?.media), null, 2)], { type: 'application/json' }));
-		try { await saveAs(url, `${baseName(picked.file?.name ?? 'learnsub')}.timings.json`, picked.handle); }
-		catch (err) { fail((reason) => t('watch.fail.saveTimings', { reason }), err); }
-		finally { URL.revokeObjectURL(url); }
-	}
-
 	// Watching together: start a new session with this film on. A session this tab was already in is left first.
 	// `sharing`: which of the two buttons was pressed (the film goes down a tree, or through a mesh), while the visitor
 	// chooses a name first.
@@ -280,7 +255,7 @@
 	provide('watch', () => guest ? undefined : {
 		entryNo: entry.data?.no,
 		data: {
-			mode: no !== null ? 'entry' : timings ? 'timings file' : 'plain', file: picked.file, fp: picked.fp, probing,
+			mode: plain ? 'plain' : 'entry', file: picked.file, fp: picked.fp, probing,
 			audio: audio.map(({ number, codec, channels, supported, language }) => ({ number, codec, channels, supported, language })),
 			selectedAudio, matchedAudioTrack, fileMatch, sealed: entry.data?.sealed,
 			timings: timings && { version: timings.version, lang: timings.lang, audioTrack: timings.audioTrack, subtitleOffsetSeconds: timings.subtitleOffsetSeconds,
@@ -337,7 +312,7 @@
 
 {#if picked.file && probed === picked.file && (ready || plain)}
 	<Player bind:this={player} file={picked.file} learnsub={ready?.learnsub ?? null} lang={timings?.lang ?? ''} handle={picked.handle}
-		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} downloadBackup={downloadTimings}>
+		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined}>
 		{#snippet actions()}
 			{#if !sharing}
 				<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share('tree') : (sharing = 'tree'))}>{t('watch.watchTogether')}</button>
@@ -365,9 +340,6 @@
 			<Identity action={t('watch.together.start')} busy={shareBusy || (plain && embeddedReading)} onsubmit={() => share(mode)} />
 		</section>
 	{/if}
-	{#if plain}
-		<div class="measure optional-learnsub"><DropZone accept=".json,application/json" onfiles={(fs) => chooseTimings(fs[0])}><b>{t('watch.learnsub.choose')}</b><span>{t('watch.learnsub.chooseHint')}</span></DropZone></div>
-	{/if}
 {:else}
 	<section class="measure" style="display:grid;gap:20px">
 		{#if !picked.file && remembered}
@@ -383,11 +355,7 @@
 			<p>{t('watch.videoLabel')} <span class="mono small">{picked.file.name}</span> · <button class="linkbtn" onclick={changeVideo}>{t('watch.change')}</button></p>
 		{/if}
 
-		{#if no === null && !timings}
-			<DropZone accept=".json,application/json" onfiles={(fs) => chooseTimings(fs[0])}>
-				<b>{t('watch.learnsub.choose')}</b><span>{t('watch.learnsub.chooseHint')}</span>
-			</DropZone>
-		{:else if !timings && !error && (picked.file || !entry.data?.sealed)}
+		{#if !plain && !timings && !error && (picked.file || !entry.data?.sealed)}
 			<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('watch.loadingTimings')}</p>
 		{/if}
 
@@ -406,9 +374,6 @@
 		{/if}
 		{#if probing}<p class="small dim" role="status">{t('watch.readingEmbeddedTracks')}</p>{/if}
 	</section>
-{/if}
-{#if timings && !(picked.file && probed === picked.file && ready)}
-	<div style="margin-top:20px"><DownloadMenu backup={downloadTimings} /></div>
 {/if}
 {#if ready && missingLanguage}
 	<section class="measure add-gloss">
@@ -442,6 +407,5 @@
 	.source-options { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 16px; }
 	.source-options label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 	select { max-width: min(600px, calc(100vw - 48px)); }
-	.optional-learnsub { margin-top: 20px; }
 	.add-gloss { margin-top: 24px; }
 </style>
