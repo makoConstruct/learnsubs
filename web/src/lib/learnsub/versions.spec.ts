@@ -86,6 +86,9 @@ describe('v3 translations in any language', () => {
 		expect(defaultTranslation(t, 'fr')).toBe(0);
 		expect(defaultTranslation({ translations: [{ kind: 'gloss', language: 'en' }, { kind: 'subtitles', language: 'en' }] }, 'en')).toBe(1);
 	});
+	it('with nothing in the viewer\'s language, takes the translation made first, not the lowest language code', () => {
+		expect(defaultTranslation({ translations: [{ kind: 'gloss', language: 'en' }, { kind: 'gloss', language: 'ar' }] }, 'de')).toBe(0);
+	});
 	it("takes the kind the viewer prefers where it's in their language", () => {
 		const both = { translations: [{ kind: 'subtitles', language: 'en' }, { kind: 'gloss', language: 'en' }] } as const;
 		expect(defaultTranslation(both, 'en', 'gloss')).toBe(1);

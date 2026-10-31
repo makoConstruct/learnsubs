@@ -144,10 +144,8 @@ export const timingsUrl = query({
 	}
 });
 
-// A source's current translations, by language. Rows of one language stay oldest first, so both queries below agree.
 const currentTranslations = async (db: DatabaseReader, sourceId: Id<'sources'>) =>
-	(await db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect())
-		.filter((x) => x.current).sort((a, b) => a.language < b.language ? -1 : a.language > b.language ? 1 : 0);
+	(await db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect()).filter((x) => x.current);
 
 /** An entry's layers, oldest source first: public kinds, dates and counts, with no object keys, engines or jobs. */
 export const layers = query({

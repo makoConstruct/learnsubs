@@ -20,21 +20,22 @@ async function family(t: TestConvex<typeof schema>) {
 		const b = await ctx.db.insert('sources', { entryId, kind: 'subtitles', object: 'sources/b.lse', engine: {}, anchorOffsetSeconds: 0, cues: 90, words: 450 });
 		const layer = (language: string, object: string, current: boolean) => ctx.db.insert('translations', { sourceId: a, entryId, kind: 'gloss', language, object, engine: { gloss: 'engine-t' }, cues: object.length, units: 7, current, jobId });
 		await layer('fr', 'translations/fr-old.lse', false);
-		const de = await layer('de', 'translations/de.lse', true);
+		// Made in this order, which isn't language order.
 		const fr = await layer('fr', 'translations/fr.lse', true);
+		const de = await layer('de', 'translations/de.lse', true);
 		return { entryId, a, b, de, fr };
 	});
 }
 const created = (t: TestConvex<typeof schema>, id: Id<'sources'> | Id<'translations'>) => t.run(async ctx => (await ctx.db.get(id))!._creationTime);
 
 describe('entries.layers', () => {
-	it('gives kinds, dates and counts, with current translations by language under their source, sources oldest first', async () => {
+	it('gives kinds, dates and counts, with current translations in the order they were made under their source, sources oldest first', async () => {
 		const t = convexTest(schema, modules);
 		const { entryId, a, b, de, fr } = await family(t);
 		expect(await t.query(api.entries.layers, { entryId })).toEqual({ sources: [
 			{ _id: a, kind: 'transcript', createdAt: await created(t, a), cues: 100, words: 500, translations: [
-				{ _id: de, kind: 'gloss', language: 'de', cues: 'translations/de.lse'.length, createdAt: await created(t, de) },
-				{ _id: fr, kind: 'gloss', language: 'fr', cues: 'translations/fr.lse'.length, createdAt: await created(t, fr) }
+				{ _id: fr, kind: 'gloss', language: 'fr', cues: 'translations/fr.lse'.length, createdAt: await created(t, fr) },
+				{ _id: de, kind: 'gloss', language: 'de', cues: 'translations/de.lse'.length, createdAt: await created(t, de) }
 			] },
 			{ _id: b, kind: 'subtitles', createdAt: await created(t, b), cues: 90, words: 450, translations: [] }
 		] });
@@ -64,7 +65,7 @@ describe('entries.layerUrls', () => {
 		const t = convexTest(schema, modules);
 		const { entryId, a } = await family(t);
 		const urls = await t.query(api.entries.layerUrls, { sourceId: a });
-		expect(urls).toEqual({ source: 'https://signed.test/sources/a.lse', translations: ['https://signed.test/translations/de.lse', 'https://signed.test/translations/fr.lse'] });
+		expect(urls).toEqual({ source: 'https://signed.test/sources/a.lse', translations: ['https://signed.test/translations/fr.lse', 'https://signed.test/translations/de.lse'] });
 		const listed = (await t.query(api.entries.layers, { entryId })).sources[0].translations.map(x => x.language);
 		expect(urls!.translations.map(u => u.match(/translations\/(\w+)/)![1])).toEqual(listed);
 	});

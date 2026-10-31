@@ -1,6 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
 import { englishUi } from './english-ui';
-import { inServerOrder } from './fake-entry';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -71,8 +70,7 @@ test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive
 const keyOf = (video: string | { buffer: Buffer }) => fileKey(new Blob([typeof video === 'string' ? readFileSync(video) : video.buffer]));
 /** Serves `source` as an entry's layers, sealed with `key`. */
 async function serveLayers(page: Page, source: object, key: string) {
-	const { source: spoken, translations: filed } = splitTimings(upgradeTimings(source));
-	const translations = inServerOrder(filed);
+	const { source: spoken, translations } = splitTimings(upgradeTimings(source));
 	const bodies = await Promise.all([spoken, ...translations].map(async (layer) => Buffer.from(await (await seal(layer, key)).arrayBuffer())));
 	await page.route('**/offset-layers', r => r.fulfill({ json: { sources: [{ _id: 'source-1', kind: 'transcript', createdAt: 1, cues: spoken.cues.length, words: spoken.words.length, translations: [] }] } }));
 	await page.route('**/offset-layer-urls', r => r.fulfill({ json: { source: '/offset-layer/0', translations: translations.map((_, i) => `/offset-layer/${i + 1}`) } }));
@@ -299,18 +297,18 @@ test('a German-speaking viewer opens on the German gloss, with the supplied subt
   {...timings.tracks.en,kind:'gloss',language:'de',provenance:'generated',texts:['Hallo','Danke!'],units:v3Units(timings.units)}]};
  await open(page,source);
  const translation=page.getByRole('combobox', {name:'Translation',exact:true});
- await expect(translation.locator('option')).toHaveText(['German gloss','English']);
- await expect(translation).toHaveValue('0');
+ await expect(translation.locator('option')).toHaveText(['English','German gloss']);
+ await expect(translation).toHaveValue('1');
  await seek(page,2.5);
  await expect(page.locator('.subs-layer')).toContainText('Hallo');
  await page.getByLabel('Show both').check();
- await expect(page.getByRole('combobox',{name:'Lower translation',exact:true})).toHaveValue('0');
+ await expect(page.getByRole('combobox',{name:'Lower translation',exact:true})).toHaveValue('1');
  await expect(page.locator('.subs-layer[data-position="bottom"]')).toContainText('Hallo');
  await expect(page.locator('.subs-layer[data-position="top"]')).toContainText('Hello');
  await page.getByRole('button',{name:'Watch together',exact:true}).click();
- await expect.poll(()=>page.evaluate(()=>(window as any).shared?.learnsub?.translations?.map((t:any)=>`${t.kind}:${t.language}`))).toEqual(['gloss:de','subtitles:en']);
+ await expect.poll(()=>page.evaluate(()=>(window as any).shared?.learnsub?.translations?.map((t:any)=>`${t.kind}:${t.language}`))).toEqual(['subtitles:en','gloss:de']);
  await page.evaluate(()=>(window as any).openGuest());
- await expect(page.getByRole('combobox', {name:'Lower translation',exact:true})).toHaveValue('0');
+ await expect(page.getByRole('combobox', {name:'Lower translation',exact:true})).toHaveValue('1');
 });
 
 test('gloss-only files open directly without an empty English option', async ({page})=>{
