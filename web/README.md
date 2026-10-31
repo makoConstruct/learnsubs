@@ -219,9 +219,13 @@ add an adjacent free migration (or explicitly mark paid regeneration as blocked)
 
 ### The layers release: runbook
 
-For the one release that moves the archive to layers. Delete this section at Task 10. Run the commands from `web/` in a
-checkout with `../env`. Those that need admin access take `set -a; . ../env; set +a` first (`library:precheck` does this
-itself).
+For the one release that moves the archive to layers. Delete this section at Task 10. Every command below runs from `web/`,
+in a shell prepared with this. `env` holds `CONVEX_DEPLOY_KEY` but not the URL, as `../deploy` also assumes:
+
+```sh
+set -a; . ../env; set +a
+export PUBLIC_CONVEX_URL=https://usable-guineapig-437.convex.cloud
+```
 
 **Before pushing**
 
@@ -229,7 +233,10 @@ itself).
    above. With upgrades off, the release stops at its first step.
 2. `npm run library:precheck`. It runs the real split and comparison over every entry, using the functions live today,
    and writes nothing. It prints a count, then a number and reason for each blocked entry, and exits nonzero if any is
-   blocked. Resolve those (below) before pushing. It stops working once this release's Convex functions are live.
+   blocked. It stops working once this release's Convex functions are live. Resolve blocked entries (below) before
+   pushing. For `library:retire`, use a checkout at `origin/main` with this release not yet in it, prepared the same way:
+   that one asks for version 3, while this commit's asks for 4, which the live functions refuse with `Unsupported target
+   learnsub version`. After a push, during preflight, use this release's `library:retire`.
 3. `npx convex run --prod settings:set '{"lockAll": true}'`, or the console.
 4. `npm run library:upgrade -- --wait-idle`, to wait until no job is running.
 
@@ -243,7 +250,8 @@ clears it.
 - Making is off from the Convex deploy until the pipeline step finishes, because `jobs.create` and `jobs.start` refuse a
   job below format 4. An open tab on the old site gets a reload message, and can make again once it loads the new site.
 - After a failed release, the old site can view but can't make until a retry succeeds. Rerun from the Actions tab, or
-  with `../deploy all`. Migrated entries are skipped.
+  with `../deploy all`. Migrated entries are skipped. A local `../deploy all` also needs `LEARNSUBS_AUTO_UPGRADE=true`,
+  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` exported first: none are in `env`.
 
 **A blocked entry during preflight**
 
@@ -270,7 +278,8 @@ only someone with the original video can open it again. Regenerating it costs mo
 **Going back: the Worker only**
 
 Try this first. `npx wrangler rollback --config wrangler.jsonc` returns to the previous Worker version, and Convex and
-the pipeline stay as they are. Not run in this repository, nor has the old client been run end to end against the new
+the pipeline stay as they are. It needs Cloudflare auth (`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`), which isn't in
+`env`. Not run in this repository, nor has the old client been run end to end against the new
 functions.
 
 - Works: migrated entries open through the old client, since `timingsKey`, its object and `entries.timingsUrl` are
