@@ -30,6 +30,11 @@ async function clean(ctx: MutationCtx, table: Table, row: Doc<Table>) {
 		// Uploads abandoned before deleteAbandoned was scheduled for them.
 		if (abandoned(job) && (job.finishedAt ?? job._creationTime) < Date.now() - ABANDONED_LIFETIME) return void await db.delete(job._id);
 		if (job.run !== undefined || job.seq !== undefined) await db.patch(job._id, { run: undefined, seq: undefined }); // now in jobRuns
+		// Unsealed results from before sealing: nothing reads them now.
+		if (job.outputs) {
+			await ctx.scheduler.runAfter(0, internal.jobs.deleteInputs, { keys: job.outputs.map((o) => o.key) });
+			await db.patch(job._id, { outputs: undefined });
+		}
 	} else if (table === 'entries') {
 		const entry = row as Doc<'entries'>;
 		if (entry.search !== undefined) await db.patch(entry._id, { search: undefined }); // its search index is gone

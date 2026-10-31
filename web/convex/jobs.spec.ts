@@ -235,10 +235,8 @@ describe('versioned generation and independent retained keys',()=>{
   const jobId=await t.run(ctx=>ctx.db.insert('jobs',{...jobInput,...(formatVersion===undefined?{}:{formatVersion}),...(generateGloss===undefined?{}:{generateGloss}),status:'queued',stages:[],inputs}));
   expect(await t.mutation(internal.jobs._inputs,{jobId})).toMatchObject({formatVersion:formatVersion??1,generateGloss:expected,inputs});
  });
- it('gives a legacy job\'s unsealed outputs only to whoever has its video, and never archives them',async()=>{
-  const t=convexTest(schema,modules),jobId=await t.run(ctx=>ctx.db.insert('jobs',{...jobInput,status:'done',stages:[],inputs:[],outputs:[{role:'timings',key:'old.json'}]}));
-  expect(await t.query(api.jobs.outputUrls,{jobId,fp:'another-file'})).toBeNull();
-  expect(await t.query(api.jobs.outputUrls,{jobId,fp:jobInput.fp})).toEqual({timings:'https://objects/old.json'});
+ it('tells only whoever has the video that a file is the job\'s',async()=>{
+  const t=convexTest(schema,modules),jobId=await t.run(ctx=>ctx.db.insert('jobs',{...jobInput,status:'done',stages:[],inputs:[]}));
   expect(await t.query(api.jobs.isFile,{jobId,fp:'another-file'})).toBe(false);
   expect(await t.query(api.jobs.isFile,{jobId,fp:jobInput.fp})).toBe(true);
  });

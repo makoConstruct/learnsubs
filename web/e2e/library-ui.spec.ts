@@ -33,7 +33,7 @@ addEventListener('popstate',sync); export async function goto(href){history.push
 	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 const fixtures=${JSON.stringify(fixtures)};
 export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(reference),a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a});
- if(a==='skip')return undefined; if(name==='jobs:get'||name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,srcCues:1,enCues:1,words:1}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
+ if(a==='skip')return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,srcCues:1,enCues:1,words:1}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
  if(name==='library:browse')return a.q==='gap'?{items:[],nextCursor:'film-1'}:a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
  if(name==='library:work')return fixtures.works[a.id]??null;
  if(a==='skip')return undefined;
@@ -149,12 +149,10 @@ test('Clear filters clears a learning-language default too', async ({ page }) =>
 	await page.goto(`${base}listings?q=Moon`);
 	await expect(page.getByRole('link', { name: 'Clear filters' })).toHaveAttribute('href', '/listings?lang=all');
 });
-test('/watch says so when its entry or job does not exist', async ({ page }) => {
+test('/watch says so when its entry does not exist', async ({ page }) => {
 	await page.goto(`${base}watch?entry=404`);
 	await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Search the listings' })).toHaveAttribute('href', '/listings');
-	await page.goto(`${base}watch?job=gone`);
-	await expect(page.getByRole('heading', { name: 'No such job' })).toBeVisible();
 });
 test('listings default to the language the viewer is learning, and lang=all lists every language', async ({ page }) => {
 	const browse = () => page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args);

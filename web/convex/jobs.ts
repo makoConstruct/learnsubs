@@ -582,18 +582,6 @@ export const outputUploadUrls = internalMutation({
 	}
 });
 
-/** Download URLs for the unsealed results of a job from before sealing (see `outputs` in the schema), for whoever has
- * its video: its fingerprint stands in for the file key these jobs never had. They stay out of the archive: their
- * text can't be checked against what the pipeline made without reading the viewer's subtitles. */
-export const outputUrls = query({
-	args: { jobId: v.id('jobs'), fp: v.string() },
-	handler: async (ctx, { jobId, fp }) => {
-		const job = await ctx.db.get(jobId);
-		if (!job?.outputs || !sameSecret(fp, job.fp)) return null;
-		return Object.fromEntries(await Promise.all(job.outputs.map(async (o) => [o.role, await r2.getUrl(o.key, { expiresIn: 3600 })])));
-	}
-});
-
 async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Infer<typeof entryMeta>, timingsKey: string, formatVersion = 1) {
 	const counter = await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', 'entry_no')).unique();
 	const no = (counter?.value ?? 0) + 1;

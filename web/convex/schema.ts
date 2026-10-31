@@ -191,8 +191,7 @@ export default defineSchema({
 		retained: v.optional(v.array(v.string())), // R2 keys of a failed job's subtitle uploads, kept for reports (RETAIN_FAILED)
 		// Tracks whose text we generated (a machine transcript, a translation).
 		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))),
-		// Unsealed results of a job with generated text from before sealing (timings, src_srt), for whoever has its
-		// video (jobs.outputUrls).
+		// Unsealed results of a job from before sealing: never written or read now. Drop once cleanup.ts has run.
 		outputs: v.optional(v.array(v.object({ role: v.string(), key: v.string() }))),
 		entryId: v.optional(v.id('entries')),
 		error: v.optional(v.string()),
