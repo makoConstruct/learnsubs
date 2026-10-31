@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { seal, unseal } from '../sealed';
 import { assembleTimings, type Layers, type SourceLayer, type TranslationLayer } from './layers';
-import { findUnopenable, retirable, retireArgs, runLibraryUpgrade, type UpgradeBackend, type InventoryEntry, type Unopenable } from './upgrade-library';
+import { findUnopenable, migrateForRelease, retirable, retireArgs, runLibraryUpgrade, type UpgradeBackend, type InventoryEntry, type Unopenable } from './upgrade-library';
 import { upgradeTimings, type Timings } from './versions';
 import fixtureTimings from '../render/fixtures/B_kaworu.texts.timings.json';
 
@@ -145,6 +145,13 @@ describe('free bulk library migration', () => {
 		f.inspected.audioTrack = 2;
 		expect(await runLibraryUpgrade(f.backend, { apply: true }, f.transport)).toMatchObject({ upgraded: 1, ok: true });
 	});
+	it('blocks a non-zero subtitle offset, which no layer keeps', async () => {
+		for (const [subtitleOffsetSeconds, status] of [[1.5, { blocked: 1 }], [-0.5, { blocked: 1 }], [0, { upgraded: 1 }]] as const) {
+			const f = await fixture({ ...current(), subtitleOffsetSeconds }, 3);
+			expect(await runLibraryUpgrade(f.backend, { apply: true }, f.transport)).toMatchObject(status);
+			expect(f.commits).toHaveLength('upgraded' in status ? 1 : 0);
+		}
+	});
 	it('writes only sealed objects: an entry unsealed or without a key is blocked', async () => {
 		const f = await fixture();
 		f.entry.sealed = false;
@@ -193,6 +200,64 @@ describe('free bulk library migration', () => {
 	it('require-current fails a preview with upgradeable entries', async () => {
 		const f = await fixture();
 		expect(await runLibraryUpgrade(f.backend, { requireCurrent: true }, f.transport)).toMatchObject({ pending: 1, ok: false });
+	});
+});
+
+describe('the release\'s migration passes', () => {
+	/** The fixture, with `layers` serving what commit recorded, and counting how often anything is opened again. */
+	async function released(raw: unknown = current(), version = 3) {
+		const f = await fixture(raw, version);
+		let opened = 0;
+		f.backend.layers = async () => {
+			opened++;
+			const [c] = f.commits;
+			return { key, sources: [{ source: `https://objects/${c.source.object}`, translations: c.translations.map(t => `https://objects/${t.object}`) }] };
+		};
+		return { ...f, opened: () => opened };
+	}
+	const log = () => {};
+	it('opens the uploaded layers after a pass that upgraded something', async () => {
+		const f = await released();
+		await migrateForRelease(f.backend, true, log, f.transport);
+		expect(f.commits).toHaveLength(1);
+		expect(f.opened()).toBe(1);
+	});
+	it('stops the release if an uploaded layer can\'t be opened', async () => {
+		const f = await released();
+		const put = f.transport;
+		// R2 stores something other than what was sent.
+		const damaging: typeof fetch = (input, options) => put(input, options?.method === 'PUT' ? { ...options, body: new Blob(['LSE1bad']) } : options);
+		await expect(migrateForRelease(f.backend, true, log, damaging)).rejects.toThrow(/can't be opened after upgrading: 1/);
+	});
+	it('reads nothing again when the pass upgraded nothing', async () => {
+		const f = await released();
+		await migrateForRelease(f.backend, true, log, f.transport);
+		const reads = vi.fn(f.transport);
+		await migrateForRelease(f.backend, true, log, reads);
+		expect(f.opened()).toBe(1);
+		expect(reads).not.toHaveBeenCalled();
+	});
+	it('blocks on an incomplete pass, before opening anything', async () => {
+		const f = await released(); f.fail();
+		await expect(migrateForRelease(f.backend, true, log, f.transport)).rejects.toThrow(/incomplete/);
+		expect(f.opened()).toBe(0);
+	});
+	it('reports the pass', async () => {
+		const f = await released(), lines: string[] = [];
+		await migrateForRelease(f.backend, true, l => lines.push(l), f.transport);
+		expect(JSON.parse(lines[0])).toMatchObject({ upgraded: 1, ok: true });
+	});
+	it('in the preview, refuses unopenable entries first and writes nothing', async () => {
+		const f = await released();
+		f.objects.set('source', new Blob(['LSE1bad']));
+		await expect(migrateForRelease(f.backend, false, log, f.transport)).rejects.toThrow(/can't be opened: 1.*library:retire/);
+		expect(f.prepares).toEqual([]);
+	});
+	it('in the preview, passes pending entries without writing or reopening', async () => {
+		const f = await released();
+		await migrateForRelease(f.backend, false, log, f.transport);
+		expect(f.prepares).toEqual([]);
+		expect(f.opened()).toBe(0);
 	});
 });
 

@@ -73,6 +73,7 @@ async function layered(source: UpgradeSource, transport: typeof fetch) {
 	const t = await upgraded(source, transport), key = source.key;
 	// No layer holds the track: viewers read the entry's.
 	if (t.audioTrack !== undefined && t.audioTrack !== source.audioTrack) throw new Error('The entry and its learnsub disagree on the audio track.');
+	if (t.subtitleOffsetSeconds) throw new Error('No layer can keep this learnsub\'s subtitle offset.');
 	const split = splitTimings(t);
 	const bodies = await Promise.all([split.source, ...split.translations].map(layer => seal(layer, key)));
 	const [stored, ...translations] = await Promise.all(bodies.map(async body => unsealLayer(await body.arrayBuffer(), key)));
@@ -189,4 +190,20 @@ export async function runLibraryUpgrade(backend: UpgradeBackend, options: Upgrad
 	const current = count('current'), pending = count('pending'), migrated = count('upgraded'), blocked = count('blocked');
 	return { version: LAYERS_VERSION, current, pending, upgraded: migrated, blocked,
 		ok: blocked === 0 && (!options.requireCurrent || pending === 0), entries: results };
+}
+
+/** A release's pass over the archive: the preview, refusing what can't be opened, then the upgrade. A bad layer can't be
+ * migrated again, so a pass that wrote any opens the archive again, before the site that reads them goes live. */
+export async function migrateForRelease(backend: UpgradeBackend, apply: boolean, log: (line: string) => void = console.log, transport: typeof fetch = fetch) {
+	if (!apply) {
+		const unopenable = await findUnopenable(backend, transport);
+		if (unopenable.length) throw new Error(`Entries that can't be opened: ${unopenable.length}; release blocked. See npm run library:retire.`);
+	}
+	const report = await runLibraryUpgrade(backend, { apply, requireCurrent: apply }, transport);
+	log(JSON.stringify(report, null, 2));
+	if (!report.ok) throw new Error('Library upgrade incomplete; release blocked. Recover the reported entries and rerun.');
+	if (report.upgraded) {
+		const unopenable = await findUnopenable(backend, transport);
+		if (unopenable.length) throw new Error(`Entries that can't be opened after upgrading: ${unopenable.length}; release blocked.`);
+	}
 }

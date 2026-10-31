@@ -10,8 +10,8 @@ import { admin, waitIdle } from './admin';
 import { deploymentConfig } from './deployment-config';
 import { internal } from '../convex/_generated/api';
 import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
-import { findUnopenable, runLibraryUpgrade, safeError } from '../src/lib/learnsub/upgrade-library';
-import { release, type ReleaseTarget } from '../src/lib/learnsub/release';
+import { migrateForRelease, safeError } from '../src/lib/learnsub/upgrade-library';
+import { release, requireMigrated, type ReleaseTarget } from '../src/lib/learnsub/release';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -43,7 +43,7 @@ async function verifySite(site: string) {
 }
 async function main() {
 	const args = process.argv.slice(2);
-	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nAutomatic archive upgrades are temporarily off. Set LEARNSUBS_AUTO_UPGRADE=true to enable them. Otherwise, only the requested target deploys.'); return; }
+	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nAutomatic archive upgrades are temporarily off. Set LEARNSUBS_AUTO_UPGRADE=true to enable them. Otherwise, only the requested target deploys, and only onto an archive already migrated.'); return; }
 	const target = args[0] ?? 'web';
 	if (args.length > 1 || !['web', 'pipeline', 'all'].includes(target)) throw new Error('Expected web, pipeline or all.');
 	const deployment = deploymentConfig(process.env);
@@ -53,16 +53,8 @@ async function main() {
 	if (!automaticUpgrades) console.log(`Automatic archive upgrades disabled; deploying ${target} without archive migration or client-version activation.`);
 	const owner = process.env.RELEASE_OWNER ?? `release-local-${randomUUID()}`;
 	for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => termination.abort(new Error(`Release interrupted by ${signal}.`)));
-	const migrate = async (apply: boolean) => {
-		if (!apply) {
-			const unopenable = await findUnopenable(backend);
-			if (unopenable.length) throw new Error(`Entries that can't be opened: ${unopenable.length}; release blocked. See npm run library:retire.`);
-		}
-		const report = await runLibraryUpgrade(backend, { apply, requireCurrent: apply });
-		console.log(JSON.stringify(report, null, 2));
-		if (!report.ok) throw new Error('Library upgrade incomplete; release blocked. Recover the reported entries and rerun.');
-	};
 	await release({
+		guard: () => requireMigrated(automaticUpgrades, async () => (await client.query(internal.upgrades.releaseStatus, {})).minimumClientVersion, LAYERS_VERSION),
 		backend: async () => {
 			// A pipeline release leaves Convex as deployed, unless an archive upgrade may need it (release.ts).
 			if (target === 'pipeline' && !automaticUpgrades) { console.log('Pipeline only: Convex functions left as deployed.'); return; }
@@ -81,13 +73,13 @@ async function main() {
 			];
 			for (const name of required) if (!process.env[name]) throw new Error(`Missing ${name}.`);
 		},
-		preflight: () => migrate(false),
+		preflight: () => migrateForRelease(backend, false),
 		pause: async () => {
 			await client.mutation(internal.upgrades.beginRelease, { owner, version: LAYERS_VERSION });
 			console.log(`Release pause owner: ${owner}`);
 		},
 		drain: () => waitIdle(client, 900, termination.signal),
-		upgrade: () => migrate(true),
+		upgrade: () => migrateForRelease(backend, true),
 		pipeline: async () => {
 			const { stdout } = await capture('uv', ['export', '--frozen', '--format', 'requirements-txt', '--no-hashes'], { cwd: root });
 			const modal = stdout.match(/^modal==[^\s;]+/m)?.[0];
