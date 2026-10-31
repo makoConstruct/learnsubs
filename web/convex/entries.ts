@@ -143,3 +143,32 @@ export const timingsUrl = query({
 		return key ? r2.getUrl(key) : null;
 	}
 });
+
+// A source's current translations, by language. Rows of one language stay oldest first, so both queries below agree.
+const currentTranslations = async (db: DatabaseReader, sourceId: Id<'sources'>) =>
+	(await db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect())
+		.filter((x) => x.current).sort((a, b) => a.language < b.language ? -1 : a.language > b.language ? 1 : 0);
+
+/** An entry's layers, oldest source first: public kinds, dates and counts, with no object keys, engines or jobs. */
+export const layers = query({
+	args: { entryId: v.id('entries') },
+	handler: async (ctx, { entryId }) => {
+		const sources = await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect();
+		return { sources: await Promise.all(sources.map(async (s) => ({
+			_id: s._id, kind: s.kind, createdAt: s._creationTime, cues: s.cues, words: s.words,
+			translations: (await currentTranslations(ctx.db, s._id)).map((x) => ({ _id: x._id, kind: x.kind, language: x.language, cues: x.cues, createdAt: x._creationTime }))
+		}))) };
+	}
+});
+
+/** Short-lived signed URLs for a source's object and its current translations', `translations` in the order `layers`
+ * lists them. Ask once rather than subscribing, as for timingsUrl. */
+export const layerUrls = query({
+	args: { sourceId: v.id('sources') },
+	handler: async (ctx, { sourceId }) => {
+		const source = await ctx.db.get(sourceId);
+		if (!source) return null;
+		const [url, translations] = await Promise.all([r2.getUrl(source.object), currentTranslations(ctx.db, sourceId)]);
+		return { source: url, translations: await Promise.all(translations.map((x) => r2.getUrl(x.object))) };
+	}
+});

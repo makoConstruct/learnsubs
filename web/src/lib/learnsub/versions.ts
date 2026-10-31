@@ -6,6 +6,8 @@ export type { Timings };
 export type { LegacyTimings, MigrationContext } from './v1-to-v2';
 export type { TranslationKind, Translation, TimingUnit, CueTrack } from './v3';
 export const CURRENT_VERSION = 3;
+/** The job and pipeline format: separate source and translation layers. `Timings` stays CURRENT_VERSION in memory. */
+export const LAYERS_VERSION = 4;
 export interface Migration {
 	from: number; to: number; kind: 'free' | 'regenerate';
 	run: (raw: unknown, context: MigrationContext) => unknown;

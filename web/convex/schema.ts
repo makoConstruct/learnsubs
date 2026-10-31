@@ -141,6 +141,18 @@ export default defineSchema({
 		.index('by_no', ['no'])
 		.index('by_work', ['workId']),
 
+	// An entry's immutable layers, each its own R2 object, sealed with the entry's key. `_creationTime` is when it was
+	// generated; `engine` names what made each stage; `jobId` ties a charge to it. No public query returns `object`,
+	// `engine` or `jobId`, but entries.layerUrls signs `object`.
+	// A source: the spoken-language text and word timings. `words` counts them.
+	sources: defineTable({ entryId: v.id('entries'), kind: v.union(v.literal('transcript'), v.literal('subtitles')), object: v.string(),
+		engine: v.record(v.string(), v.string()), anchorOffsetSeconds: v.number(), cues: v.number(), words: v.number(), jobId: v.optional(v.id('jobs')) })
+		.index('by_entry', ['entryId']),
+	// A translation of one source, built on its words. `current`: the one shown for its language and kind.
+	translations: defineTable({ sourceId: v.id('sources'), entryId: v.id('entries'), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(), object: v.string(),
+		engine: v.record(v.string(), v.string()), cues: v.number(), units: v.number(), current: v.boolean(), jobId: v.optional(v.id('jobs')) })
+		.index('by_source', ['sourceId']).index('by_entry', ['entryId']),
+
 	entryRevisions: defineTable({ entryId: v.id('entries'), version: v.number(), timingsKey: v.string(), sealed: v.boolean(), sha256: v.optional(v.string()) }).index('by_entry_version', ['entryId', 'version']),
 	upgradeAttempts: defineTable({ entryId: v.id('entries'), version: v.number(), sourceKey: v.string(), sourceVersion: v.number(), outputKey: v.string() }).index('by_output', ['outputKey']).index('by_entry_version', ['entryId', 'version']),
 	entryKeys: defineTable({ entryId: v.id('entries'), wrappedKey: v.string(), context: v.string() }).index('by_entry', ['entryId']),
