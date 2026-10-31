@@ -315,11 +315,20 @@ test('Clannad partial English subtitles tagged jpn cannot be used as Japanese di
 });
 
 test.describe('a dual-audio file known for one track', () => {
- const known = (track: number | null) => [{ entry: { _id: 'entry-7', no: 7, title: 'Film', edition: 'Film.2001.mp4', words: 1000 }, audioTrack: track }];
- const dual = (rows: unknown) => async ({ page }: { page: import('@playwright/test').Page }) => {
-  await page.addInitScript(rows => { Object.assign(window, { fileRows: rows, audioTracks: [{ number: 1, language: 'jpn', channels: 2, seconds: 600 }, { number: 2, language: 'eng', channels: 2, seconds: 600 }] }); }, rows);
+ type Page = import('@playwright/test').Page;
+ const row = (no: number, track: number | null) => ({ entry: { _id: `entry-${no}`, no, title: 'Film', edition: 'Film.2001.mp4', words: 1000 }, audioTrack: track });
+ const known = (track: number | null) => [row(7, track)];
+ const tracks = (...languages: string[]) => languages.map((language, i) => ({ number: i + 1, language, channels: 2, seconds: 600 }));
+ const dual = (rows: unknown, audioTracks = tracks('jpn', 'fra')) => async ({ page }: { page: Page }) => {
+  await page.addInitScript(([rows, audioTracks]) => { Object.assign(window, { fileRows: rows, audioTracks }); }, [rows, audioTracks]);
   await page.reload();
  };
+ const withSubtitles = (page: Page) => page.addInitScript(() => { Object.assign(window, { filename: 'Film.2001.mkv', subtitleTracks: [
+  { number: 4, codec: 'S_TEXT/ASS', language: 'jpn', name: 'Japanese', isDefault: true, isForced: false },
+  { number: 5, codec: 'S_TEXT/ASS', language: 'fra', name: 'Français', isDefault: false, isForced: false }
+ ] }); });
+ const spoken = (page: Page) => page.getByRole('combobox', { name: 'Spoken language', exact: true });
+ const newForm = (page: Page) => page.getByRole('heading', { name: 'Not in the archive yet' });
  const audio = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: 'Audio', exact: true });
  const watch = (page: import('@playwright/test').Page) => page.getByRole('link', { name: 'Watch it' });
  const form = (page: import('@playwright/test').Page) => page.getByRole('button', { name: 'Make the learnsub' });
@@ -343,25 +352,86 @@ test.describe('a dual-audio file known for one track', () => {
   await expect(form(page)).toBeEnabled();
   await page.evaluate(() => { (window as any).failReference = true; });
   await form(page).click();
-  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ audioTrack: 2 });
+  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ audioTrack: 2, lang: 'fr' });
  });
  test('opens on a track it is known for rather than the default, with no search for a form it never showed', async ({ page }) => {
   await dual(known(2))({ page });
   await expect(watch(page)).toBeVisible();
   await expect(audio(page)).toHaveValue('2');
+  await expect(spoken(page)).toHaveValue('fr');
   expect(await page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'metadata:request'))).toEqual([]);
  });
- test('a language chosen on Found keeps the track and resets the subtitles as the form would', async ({ page }) => {
-  await page.addInitScript(() => { Object.assign(window, { filename: 'Film.2001.mkv', subtitleTracks: [
-   { number: 4, codec: 'S_TEXT/ASS', language: 'jpn', name: 'Japanese', isDefault: true, isForced: false },
-   { number: 5, codec: 'S_TEXT/ASS', language: 'fra', name: 'Français', isDefault: false, isForced: false }
-  ] }); });
+ test('a track chosen on Found moves the language and the subtitles, and Found returns with its own', async ({ page }) => {
+  await withSubtitles(page);
   await dual(known(1))({ page });
-  await page.getByRole('combobox', { name: 'Spoken language', exact: true }).selectOption('fr');
-  await expect(audio(page)).toHaveValue('1');
-  await expect(watch(page)).toBeVisible();
+  await expect(spoken(page)).toHaveValue('ja');
   await audio(page).selectOption('2');
+  await expect(newForm(page)).toBeVisible();
+  await expect(spoken(page)).toHaveValue('fr');
   await expect(page.getByRole('combobox', { name: 'French subtitles', exact: true })).toHaveValue('t5');
+  await audio(page).selectOption('1');
+  await expect(watch(page)).toBeVisible();
+  await expect(spoken(page)).toHaveValue('ja');
+ });
+ test('a track chosen on the form moves the language and the subtitles', async ({ page }) => {
+  await withSubtitles(page);
+  await dual([])({ page });
+  await expect(audio(page)).toHaveValue('1');
+  await expect(page.getByRole('combobox', { name: 'Japanese subtitles', exact: true })).toHaveValue('t4');
+  await audio(page).selectOption('2');
+  await expect(spoken(page)).toHaveValue('fr');
+  await expect(page.getByRole('combobox', { name: 'French subtitles', exact: true })).toHaveValue('t5');
+ });
+ test('a language chosen on Found moves to its track and the form, and back to Found', async ({ page }) => {
+  await dual(known(1))({ page });
+  await spoken(page).selectOption('fr');
+  await expect(newForm(page)).toBeVisible();
+  await expect(audio(page)).toHaveValue('2');
+  await spoken(page).selectOption('ja');
+  await expect(watch(page)).toBeVisible();
+  await expect(audio(page)).toHaveValue('1');
+ });
+ test('a language chosen on the form moves to its track', async ({ page }) => {
+  await dual([])({ page });
+  await spoken(page).selectOption('fr');
+  await expect(audio(page)).toHaveValue('2');
+ });
+ test('a language with no track of its own keeps the track, on Found and on the form', async ({ page }) => {
+  await dual(known(2))({ page });
+  await spoken(page).selectOption('de');
+  await expect(audio(page)).toHaveValue('2');
+  await expect(watch(page)).toBeVisible();
+  await dual([])({ page });
+  await audio(page).selectOption('2');
+  await spoken(page).selectOption('de');
+  await expect(audio(page)).toHaveValue('2');
+  await expect(page.getByRole('combobox', { name: 'German subtitles', exact: true })).toBeVisible();
+ });
+ test('a track untagged, or tagged with a language that isn\'t spoken here, leaves the language', async ({ page }) => {
+  await dual([], tracks('jpn', 'und', 'OUTSIDE'))({ page });
+  await expect(spoken(page)).toHaveValue('ja');
+  await audio(page).selectOption('2');
+  await expect(spoken(page)).toHaveValue('ja');
+  await audio(page).selectOption('3');
+  await expect(spoken(page)).toHaveValue('ja');
+  await expect(audio(page)).toHaveValue('3');
+ });
+ test('a viewer learning English with a file known for Japanese opens with language and track agreeing', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('learning-language', 'en'));
+  await dual(known(1), tracks('jpn', 'eng'))({ page });
+  await expect(watch(page)).toBeVisible();
+  await expect(audio(page)).toHaveValue('1');
+  await expect(spoken(page)).toHaveValue('ja');
+ });
+ test('a file known for both tracks shows each track\'s own entry', async ({ page }) => {
+  await dual([row(8, 2), row(7, 1)])({ page });
+  await expect(audio(page)).toHaveValue('1');
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
+  await audio(page).selectOption('2');
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=8');
+  await expect(spoken(page)).toHaveValue('fr');
+  await spoken(page).selectOption('ja');
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
  });
  test('a series file known for another track than the series\' language opens on that track', async ({ page }) => {
   await page.addInitScript(series => { Object.assign(window, { series, delaySeries: true, filename: 'S01E05.mkv', duration: 1380 }); }, seriesContext);

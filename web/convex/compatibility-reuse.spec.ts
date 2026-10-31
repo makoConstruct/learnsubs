@@ -121,6 +121,17 @@ describe('looking up a file with several tracks', () => {
 		expect(found(await t.query(api.entries.byFile, { fp: 'original', keyId: mine }))).toEqual([[second, 3], [entryId, 2]]);
 	});
 
+	it('puts a viewer’s newer compatible copy on another entry ahead of their exact row, as exactCopy’s first', async () => {
+		const { t, entryId } = await archive();
+		const other = await secondTrack(t), mine = await keyId(originalKey);
+		await t.run(async ctx => {
+			const [own] = await ctx.db.query('files').withIndex('by_fp_entry', q => q.eq('fp', 'original').eq('entryId', other)).collect();
+			await ctx.db.delete(own._id);
+			await ctx.db.insert('files', { fp: 'original', size: 90, entryId: other, audioTrack: 3, wrappedKey: 'wrapper', keyId: mine });
+		});
+		expect(found(await t.query(api.entries.byFile, { fp: 'original', keyId: mine }))).toEqual([[other, 3], [entryId, 2]]);
+	});
+
 	it('takes the track of an older row with none from its entry', async () => {
 		const { t, entryId } = await archive();
 		await t.run(ctx => ctx.db.insert('files', { fp: 'older', size: 90, entryId }));

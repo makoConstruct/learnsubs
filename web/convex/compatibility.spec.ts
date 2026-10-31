@@ -122,7 +122,7 @@ describe('private compatibility registration', () => {
 });
 
 describe('files with several entries', () => {
-	it('matches a fingerprint to its newest entry made from that very file, whatever was matched to it since', async () => {
+	it('a compatible-copy record on an entry with its own exact row doesn’t move that entry up', async () => {
 		const t = convexTest(schema, modules), entries: Id<'entries'>[] = [];
 		for (let i = 0; i < 2; i++) {
 			const jobId = await t.mutation(api.jobs.create, input);
@@ -133,7 +133,7 @@ describe('files with several entries', () => {
 		const mine = await keyId(key);
 		const fileAccess = (entryId: Id<'entries'>) => t.query(api.compatibility.fileAccess, { entryId, fp: input.fp, keyId: mine });
 		expect((await t.query(api.entries.byFile, { fp: input.fp }))[0].entry._id).toBe(entries[1]);
-		// A compatible-copy record under the same fingerprint, newer still, doesn't displace the exact one.
+		// On the older entry, newer than either exact row: that entry keeps its exact row's place.
 		await t.run(ctx => ctx.db.insert('files', { fp: input.fp, size: 90, entryId: entries[0], wrappedKey: 'wrapper', keyId: mine }));
 		expect((await t.query(api.entries.byFile, { fp: input.fp, keyId: mine }))[0].entry._id).toBe(entries[1]);
 		expect(await fileAccess(entries[0])).toMatchObject({ status: 'exact' });

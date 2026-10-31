@@ -170,6 +170,7 @@
 		untrack(() => {
 			if (!rows.length || rows.some((m) => m.audioTrack === audioTrack || m.audioTrack === null)) return;
 			audioTrack = (rows.find((m) => audio.some((a) => a.number === m.audioTrack)) ?? rows[0]).audioTrack!;
+			followTrack();
 		});
 	});
 
@@ -225,6 +226,18 @@
 		const src = lang ? defaultSpokenSubtitles(tracks, lang) : null, tr = defaultSubtitles(tracks, nativeLanguage.code);
 		srcSubs = src != null ? { kind: 'track', number: src } : { kind: 'none' };
 		trSubs = tr !== null ? { kind: 'track', number: tr } : { kind: 'none' };
+	}
+	/** The track chosen: its tag, if it names a spoken language, is what's spoken. An untagged track leaves the language. */
+	function followTrack() {
+		const tag = normalizeLanguage(audio.find((a) => a.number === audioTrack)?.language ?? '');
+		if (isSpoken(tag) && tag !== lang) { lang = tag; pickSubtitles(); }
+	}
+	/** The language chosen: a track in it, if the file has one and this isn't one. Otherwise the track stays, as when the
+	 * viewer is correcting a mis-tagged one. */
+	function followLanguage() {
+		const inLang = (a: AudioTrack) => isLang(a.language, lang!), current = audio.find((a) => a.number === audioTrack);
+		if (lang && !(current && inLang(current))) audioTrack = audio.find(inLang)?.number ?? audioTrack;
+		pickSubtitles();
 	}
 	/** The translation subtitles' language: the track's tag where it names one we can gloss in, else the viewer's. */
 	const trLanguage = $derived.by(() => {
@@ -399,14 +412,14 @@
 	}
 </script>
 
-{#snippet languageSelect(id: string, onchange: () => void)}
-	<select {id} bind:value={lang} {onchange}>
+{#snippet languageSelect(id: string)}
+	<select {id} bind:value={lang} onchange={followLanguage}>
 		{#if !lang}<option value={null}>{t('make.get.choose')}</option>{/if}
 		{#each spokenOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}
 	</select>
 {/snippet}
 {#snippet audioSelect(id: string)}
-	<select {id} bind:value={audioTrack}>
+	<select {id} bind:value={audioTrack} onchange={followTrack}>
 		{#each audio as a (a.number)}<option value={a.number}>{t('make.get.audioTrack', { number: a.number, language: a.language, channels: a.channels })}</option>{/each}
 	</select>
 {/snippet}
@@ -443,7 +456,7 @@
 {:else if view === 'found' && found}
 	<dl class="facts">
 		<dt>{t('make.get.yourFile')}</dt><dd>{picked.file?.name}</dd>
-		<dt><label for="found-lang">{t('make.get.spokenLanguage')}</label></dt><dd>{@render languageSelect('found-lang', pickSubtitles)}</dd>
+		<dt><label for="found-lang">{t('make.get.spokenLanguage')}</label></dt><dd>{@render languageSelect('found-lang')}</dd>
 		{#if audio.length}<dt><label for="found-audio">{t('make.get.audio')}</label></dt><dd>{@render audioSelect('found-audio')}</dd>{/if}
 		<dt>{t('make.get.matchedEntry')}</dt><dd><a href="/entry/{found.entry.no}">{entryNo(found.entry.no)} · {found.entry.title}</a></dd>
 		<dt>{t('make.get.edition')}</dt><dd>{found.entry.edition}</dd>
@@ -472,7 +485,7 @@
 		<span class="dt">{t('make.get.yourFile')}</span><span class="dd">{t('make.get.fileMinutes', { name: picked.file?.name ?? '', minutes })}</span>
 		<label class="dt" for="lang">{t('make.get.spokenLanguage')}</label>
 		<span class="dd">
-			{@render languageSelect('lang', pickDefaults)}
+			{@render languageSelect('lang')}
 			{#if !lang}<span class="caution small" style="display:block"><i aria-hidden="true">!</i> {t('make.get.languageUnknown')}</span>{/if}
 		</span>
 		<label class="dt" for="audio">{t('make.get.audio')}</label>
