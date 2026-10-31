@@ -28,6 +28,7 @@
 	import { defaultAudio, trackLabel } from '#lib/render/track-choice.ts';
 	import { embeddedSubtitles, type EmbeddedSubtitle } from '#lib/subs/embedded.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
+	import { usd } from '#lib/money.ts';
 	import { goto } from '$app/navigation';
 	import CowatchView from '#lib/cowatch/CowatchView.svelte';
 	import About from '#lib/cowatch/About.svelte';
@@ -134,14 +135,15 @@
 	// An archive entry with no translation in the viewer's language can have a gloss in it added.
 	const missingLanguage = $derived(entry.data?.sealed && entry.data.formatVersion === CURRENT_VERSION && entryKey && timings
 		&& !timings.translations.some((tr) => tr.language === nativeLanguage.code) ? nativeLanguage.code : null);
+	const offer = useQuery(api.economy.offer, () => (missingLanguage && entry.data
+		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true } : 'skip'));
 	let adding = $state(false), addError = $state(''), sameAsked = $state(false);
 	async function addGloss() {
 		const e = entry.data, fp = picked.fp, f = picked.file;
 		if (!e || !fp || !f || !entryKey || !missingLanguage) return;
 		adding = true; addError = '';
 		try {
-			// No price is shown here yet, so an addition is free-only (upTo 0): a paid one is refused (make.costChanged).
-			const jobId = await client.mutation(api.jobs.addTranslation, { entryId: e._id, fp, size: f.size, key: entryKey, target: missingLanguage, upTo: 0 });
+			const jobId = await client.mutation(api.jobs.addTranslation, { entryId: e._id, fp, size: f.size, key: entryKey, target: missingLanguage, upTo: offer.data?.kind === 'paid' ? offer.data.high : 0 });
 			await rememberKey(`job:${jobId}`, entryKey); // the job page opens the result without asking for the video
 			await goto(`/job/${jobId}`);
 		} catch (err) {
@@ -411,7 +413,16 @@
 {#if ready && missingLanguage}
 	<section class="measure add-gloss">
 		<p>{t('watch.gloss.missing', { language: languageName(missingLanguage) })}
-			<button type="button" class="btn alt small" disabled={adding} onclick={() => (missingLanguage === entry.data?.lang ? (sameAsked = true) : addGloss())}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
+			<button type="button" class="btn alt small" disabled={adding || !offer.data || offer.data.kind === 'signIn' || offer.data.kind === 'credit'} onclick={() => (missingLanguage === entry.data?.lang ? (sameAsked = true) : addGloss())}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
+		{#if offer.data}{@const o = offer.data}
+			<p class:error={o.kind === 'credit'}>
+				{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}
+				{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
+				{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })} {/if}<a href="/you">{t('watch.gloss.signIn', { language: languageName(missingLanguage) })}</a>
+				{:else if o.kind === 'paid'}{t('make.get.offerPaid', { low: usd(o.low), high: usd(o.high), balance: usd(o.balance) })}
+				{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
+			</p>
+		{/if}
 		<p class="small dim">{t('watch.gloss.explain')}</p>
 		{#if sameAsked}<SameLanguage language={missingLanguage} onconfirm={addGloss} />{/if}
 		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}

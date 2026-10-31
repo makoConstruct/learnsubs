@@ -419,6 +419,33 @@ describe('what /get and /you show', () => {
 		expect(counted).toMatchObject({ kind: 'credit' });
 		expect('high' in counted && counted.high).toBeLessThan(high(0.5));
 	});
+	it('prices an addition as start would decide it', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });
+		const ask = { lang: 'ja' as const, minutes: 90, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false };
+		const addHigh = range(jobQ({ ...ask, addition: true }, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR, 0.5).high;
+		const ana = as(t, await user(t, addHigh));
+		const offered = await ana.query(api.economy.offer, { ...ask, addition: true });
+		expect(offered).toMatchObject({ kind: 'paid', high: addHigh });
+		expect(addHigh).toBeLessThan(high(0.5)); // not priced as making the film
+		const entryId = await t.run((ctx) => ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, timingsKey: 'learnsubs/x.lse',
+			formatVersion: 3, sealed: true }));
+		const jobId = await ana.mutation(api.jobs.addTranslation, { entryId, fp: 'fingerprint', size: 100, key, target: 'en', upTo: 'high' in offered ? offered.high : 0 });
+		expect(await job(t, jobId)).toMatchObject({ status: 'queued', margin: 0.5, estimate: { high: addHigh } });
+	});
+	it('a statement line says which language a gloss added to an entry was in', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });
+		const id = await user(t, 100 * USD), ana = as(t, id);
+		const entryId = await t.run((ctx) => ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, timingsKey: 'learnsubs/x.lse',
+			formatVersion: 3, sealed: true }));
+		const added = await ana.mutation(api.jobs.addTranslation, { entryId, fp: 'fingerprint', size: 100, key, target: 'de' });
+		const made = await started(ana);
+		await t.run((ctx) => Promise.all([added, made].map((jobId) => post(ctx, { userId: id, delta: -1, kind: 'job', key: `job:${jobId}`, jobId }))));
+		const lines = await ana.query(api.economy.statement, {});
+		expect(lines.find((l) => l.jobId === added)).toMatchObject({ title: 'Film', target: 'de' });
+		expect(lines.find((l) => l.jobId === made)).not.toHaveProperty('target');
+	});
 	it('an account\'s free generations left are capped by what the pool has left', async () => {
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 0, freeAccount: 2, freePerAccount: 5 });

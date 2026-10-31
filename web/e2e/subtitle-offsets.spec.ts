@@ -36,11 +36,12 @@ if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang
 if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',sealed:false,audioTrack:1};
 if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.removedEntry?{}:{entryId:'entry-1'}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
+if(name==='economy:offer'){window.offerAsked=a;return window.glossOffer===undefined?{kind:'anon',left:3}:window.glossOffer;}
 if(name==='compatibility:status')return {retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
 if(name==='compatibility:fileAccess')return {status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
 if(name==='entries:timingsUrl'){(window.urlVersions??=[]).push(args.version);return window.legacyRevision&&args.version===3?null:'/offset-timings';}throw new Error('Unexpected query '+name);},
-mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:addTranslation')return 'job-9';throw new Error('Unexpected mutation '+name);},
+mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:addTranslation'){if(window.addRefused)throw {data:{code:window.addRefused}};return 'job-9';}throw new Error('Unexpected mutation '+name);},
 action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});throw new Error('Unexpected action '+name);}});`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';import Job from '/src/routes/job/[id]/+page.svelte';
 import {rememberKey} from '/src/lib/saveas.ts';
@@ -327,6 +328,47 @@ test('asks before adding a gloss in the film\'s own language', async ({ page }) 
 	expect(await page.evaluate(() => (window as unknown as { archiveCalls?: { name: string }[] }).archiveCalls?.some((c) => c.name === 'jobs:addTranslation') ?? false)).toBe(false);
 	await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
 	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
+});
+
+/** Opens the fixture for a German-speaking viewer, whom the entry lacks a gloss for, with this offer. */
+async function openGloss(page: Page, offer: unknown, refused?: string) {
+	await page.addInitScript(([o, r]) => { localStorage.setItem('native-language', 'de'); Object.assign(window, { currentEntry: true, glossOffer: o, addRefused: r }); }, [offer, refused] as const);
+	await open(page);
+	return page.getByRole('button', { name: 'Add a German gloss' });
+}
+const addCalls = (page: Page) => page.evaluate(() => ((window as unknown as { archiveCalls?: { name: string; args: Record<string, unknown> }[] }).archiveCalls ?? []).filter((c) => c.name === 'jobs:addTranslation'));
+
+test('a paid gloss shows its price beside the button, and accepts that high', async ({ page }) => {
+	const add = await openGloss(page, { kind: 'paid', low: 10000, high: 20000, balance: 500000 });
+	await expect(page.locator('.add-gloss')).toContainText('Estimated cost $0.01–$0.02. You have $0.50.');
+	expect(await page.evaluate(() => (window as unknown as { offerAsked: unknown }).offerAsked)).toMatchObject({ lang: 'fr', addition: true });
+	await add.click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
+	expect((await addCalls(page))[0].args).toMatchObject({ target: 'de', upTo: 20000 });
+});
+
+test('a signed-out viewer who would have to pay for a gloss is sent to sign in, and can\'t add', async ({ page }) => {
+	const add = await openGloss(page, { kind: 'signIn', account: 0 });
+	await expect(add).toBeDisabled();
+	await expect(page.getByRole('link', { name: 'Sign in to add this German gloss translation.' })).toHaveAttribute('href', '/you');
+});
+
+test('a viewer whose balance doesn\'t cover the gloss sees why, and can\'t add', async ({ page }) => {
+	const add = await openGloss(page, { kind: 'credit', high: 20000, balance: 10000 });
+	await expect(add).toBeDisabled();
+	await expect(page.locator('.add-gloss .error')).toHaveText('This could cost up to $0.02, and you have $0.01.');
+});
+
+test('the gloss button waits for the offer', async ({ page }) => {
+	await expect(await openGloss(page, null)).toBeDisabled();
+});
+
+test('a gloss whose price changed before the click says so and stays on the page', async ({ page }) => {
+	const add = await openGloss(page, { kind: 'paid', low: 10000, high: 20000, balance: 500000 }, 'make.costChanged');
+	await add.click();
+	await expect(page.locator('.add-gloss [role=alert]')).toContainText('This would now cost more than you were shown');
+	await expect(add).toBeEnabled();
+	expect(await page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBeUndefined();
 });
 
 test.beforeEach(({ page }) => englishUi(page));

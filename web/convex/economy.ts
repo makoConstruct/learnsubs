@@ -117,15 +117,16 @@ export const me = query({
 	}
 });
 
-/** What /get says making a learnsub with these selections would cost, decided as start would decide it. Before the
- * subtitles are read their characters are 0, and guessed from minutes. A signed-out visitor refused for signing in is
- * told how many generations an account would make free (`account`, 0 when none). */
+/** What /get says making a learnsub with these selections would cost, decided as start would decide it, or with
+ * `addition` what /watch says adding a gloss to an entry would, decided as addTranslation would. Before the subtitles
+ * are read their characters are 0, and guessed from minutes. A signed-out visitor refused for signing in is told how
+ * many generations an account would make free (`account`, 0 when none). */
 export const offer = query({
-	args: { lang, minutes: v.number(), srcChars: v.number(), trChars: v.number(), hasSrcSubs: v.boolean(), hasTrSubs: v.boolean() },
+	args: { lang, minutes: v.number(), srcChars: v.number(), trChars: v.number(), hasSrcSubs: v.boolean(), hasTrSubs: v.boolean(), addition: v.optional(v.boolean()) },
 	handler: async (ctx, a) => {
 		const k = economyKnobs(await getSettings(ctx.db)), pools = await freePools(ctx.db);
 		const counted = a.hasSrcSubs && a.srcChars > 0;
-		const { low, high } = range(jobQ({ ...a, srcChars: counted ? a.srcChars : undefined, addition: false }, k.estimator.cpm), k.estimator, k.margin);
+		const { low, high } = range(jobQ({ ...a, srcChars: counted ? a.srcChars : undefined, addition: a.addition ?? false }, k.estimator.cpm), k.estimator, k.margin);
 		const d = await decide(ctx, await getAuthUserId(ctx), high);
 		if ('free' in d) return d.free === 'anon' ? { kind: 'anon' as const, left: pools.freeAnon } : { kind: 'account' as const, left: d.left };
 		// The balance shown is what's available: the balance less the highs of the caller's paid jobs still running.
@@ -134,7 +135,7 @@ export const offer = query({
 	}
 });
 
-/** The caller's ledger, newest first; a job's line names its film. */
+/** The caller's ledger, newest first; a job's line names its film, and a gloss added to an entry its language. */
 export const statement = query({
 	args: {},
 	handler: async (ctx) => {
@@ -142,8 +143,8 @@ export const statement = query({
 		if (!userId) return [];
 		const lines = await ctx.db.query('ledger').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(50);
 		return Promise.all(lines.map(async ({ _id, _creationTime, delta, kind, jobId }) => {
-			const title = jobId && (await ctx.db.get(jobId))?.title;
-			return { _id, _creationTime, delta, kind, jobId, ...(title !== undefined && { title }) };
+			const job = jobId && await ctx.db.get(jobId);
+			return { _id, _creationTime, delta, kind, jobId, ...(job && { title: job.title }), ...(job?.baseEntry !== undefined && job.target !== undefined && { target: job.target }) };
 		}));
 	}
 });
