@@ -56,7 +56,7 @@
 	.mark { display: flex; align-items: center; gap: 16px; }
 	.controls { display: grid; gap: 8px; }
 	.hue input { width: min(22em, 60vw); height: 12px; appearance: none; border-radius: 6px; cursor: pointer;
-		background: linear-gradient(to right, hsl(0 70% 62%), hsl(60 70% 62%), hsl(120 70% 62%), hsl(180 70% 62%), hsl(240 70% 62%), hsl(300 70% 62%), hsl(359 70% 62%)); }
+		background: linear-gradient(to right in oklch, oklch(0.72 0.12 0), oklch(0.72 0.12 60), oklch(0.72 0.12 120), oklch(0.72 0.12 180), oklch(0.72 0.12 240), oklch(0.72 0.12 300), oklch(0.72 0.12 359)); }
 	.hue input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--bg); border: var(--line) solid var(--ink); }
 	.hue input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: var(--line) solid var(--ink); }
 	.dirs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

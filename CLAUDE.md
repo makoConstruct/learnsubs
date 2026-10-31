@@ -44,6 +44,19 @@ any translatable message, show the user the exact English and ask; don't add it 
 general terms. Prefer no text: a label the layout already explains, an existing message, or an untranslated technical
 term (TURN, NAT, kb/s). Hints, notes and explanations especially need the user's yes.
 
+## Tests
+
+Run the narrowest check that proves the change. Before starting anything that will take more than about 2 minutes, say
+how long it will take and ask.
+
+- In `web/`: `npm run check` and `npm test` (vitest) are quick. For a layout or styling change, a screenshot of the
+  affected state is the test.
+- e2e runs against a running dev server and the Convex backend in `web/.env.local`:
+  `PLAYWRIGHT_TEST_BASE_URL=http://127.0.0.1:5173 npx playwright test e2e/<file>:<line>`. Most specs take seconds a test.
+- `cowatch.spec`, `peer-relay.spec` and `peer-relay-tree.spec` pass films between browsers over WebRTC, 30 s or more a
+  test (all of cowatch.spec is about half an hour). `playwright.config.ts` skips them unless `E2E_SLOW=1`; run them one
+  test at a time (`file:line` or `-g`), and the whole set only when the user asks.
+
 ## Shipping to prod
 
 GitHub CI (`.github/workflows/deploy.yml`) deploys prod on every push to `main`, for each target whose sources changed:

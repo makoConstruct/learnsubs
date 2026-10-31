@@ -378,6 +378,7 @@
 <video-player bind:this={player}>
 	<media-container bind:this={box} class="learn-player" class:expanded class:controls-hidden={fullscreenActive && !subtitleMenuOpen && !fullscreenUi.visible} class:cursor-hidden={fullscreenActive && !subtitleMenuOpen && fullscreenUi.cursorHidden} role="group" aria-label={t('watch.player.label')} style="--ar:{ar}">
 		<div class="stage" class:with-side={side && chatOn} class:side-over={chatOverlay}>
+		<div class="main">
 		<div class="viewport">
 			<div class="picture">
 				<!-- svelte-ignore a11y_media_has_caption: the animated captions are the overlay -->
@@ -392,14 +393,6 @@
 				{/if}
 			</div>
 			{@render overlay?.()}
-		</div>
-		{#if side && chatOn}
-			<div class="side" class:over={chatOverlay} style:--chat-w="{chatWidth}px">
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions: a splitter, moved with the arrow keys -->
-				<div class="grip" role="separator" aria-orientation="vertical" aria-label={t('watch.player.chatWidth')} aria-valuenow={chatWidth} tabindex="0" onpointerdown={dragChat} onkeydown={chatKey}></div>
-				{@render side(chatOverlay)}
-			</div>
-		{/if}
 		</div>
 		<div class="controls" dir="ltr" bind:this={controls}>
 			<media-time-slider aria-label={t('watch.player.seek')} class="seek-slider" inert={locked}>
@@ -460,6 +453,15 @@
 				</button>
 			</div>
 		</div>
+		</div>
+		{#if side && chatOn}
+			<div class="side" class:over={chatOverlay} style:--chat-w="{chatWidth}px">
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions: a splitter, moved with the arrow keys -->
+				<div class="grip" role="separator" aria-orientation="vertical" aria-label={t('watch.player.chatWidth')} aria-valuenow={chatWidth} tabindex="0" onpointerdown={dragChat} onkeydown={chatKey}></div>
+				{@render side(chatOverlay)}
+			</div>
+		{/if}
+		</div>
 		{#if plain}<SubtitleDialog bind:this={subtitleDialog} tracks={subtitles} selected={selectedSubtitle} visible={subtitlesVisible} onopen={(open) => subtitleMenuOpen = open} onreport={() => report({ category: 'tracks', about: 'tracks' })} onselect={(track) => { if (track === null) subtitlesVisible = false; else { selectedSubtitle = track; subtitlesVisible = true; } }} />{/if}
 		<span class="sr-only" role="status">{#if loopRange}{t('watch.player.repeating', { start: loopRange.start.toFixed(2), end: loopRange.end.toFixed(2) })}{/if}</span>
 		{#if !locked}
@@ -495,12 +497,13 @@
 	.translation-label { min-width: 8.5em; }
 	.player-bar select { color: var(--ink); }
 	.player-actions { margin-top: 20px; }
-	/* Windowed, the film takes the page's width and the window's height under the header. */
+	/* Windowed, the film takes the page's width and the window's height under the header and the controls. */
 	video-player { display: block; margin-top: 8px; }
-	.learn-player:not(:fullscreen):not(.expanded) .stage { height: max(180px, calc(100dvh - var(--player-head) - 88px)); }
-	.learn-player:not(:fullscreen):not(.expanded) .viewport { aspect-ratio: auto; }
+	.learn-player:not(:fullscreen):not(.expanded) .viewport { flex: none; height: max(180px, calc(100dvh - var(--player-head) - 88px)); aspect-ratio: auto; }
 	.learn-player { --hl: #ececea; display: flex; flex-direction: column; background: #101317; color: #f5f5f5; width: 100%; border-radius: 8px; overflow: hidden; }
+	/* The chat, when there is one, runs the stage's full height beside the picture and its controls. */
 	.stage { display: flex; min-height: 0; }
+	.main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 	.viewport { position: relative; flex: 1; min-width: 0; aspect-ratio: var(--ar); container-type: size; background: #000; min-height: 0; }
 	.side { position: relative; flex: 0 0 var(--chat-w); max-width: 60%; display: flex; min-height: 0; contain: size; background: #0b0d10; }
 	.side.over { position: absolute; right: 0; top: 0; bottom: 0; z-index: 1; max-width: 60%; width: var(--chat-w); background: transparent; pointer-events: none; }
@@ -514,8 +517,7 @@
 		.stage.with-side:not(.side-over) { flex-direction: column; }
 		.stage.with-side:not(.side-over) .side { flex-basis: 260px; max-width: none; }
 		.stage.with-side:not(.side-over) .grip { display: none; }
-		.learn-player:not(:fullscreen):not(.expanded) .stage { height: auto; }
-		.learn-player:not(:fullscreen):not(.expanded) .viewport { aspect-ratio: var(--ar); }
+		.learn-player:not(:fullscreen):not(.expanded) .viewport { height: auto; aspect-ratio: var(--ar); }
 	}
 	.picture { position: absolute; width: min(100cqw, calc(100cqh * var(--ar))); height: min(100cqh, calc(100cqw / var(--ar))); left: 50%; top: 50%; transform: translate(-50%, -50%); container-type: size; }
 	video { display: block; width: 100%; height: 100%; }
