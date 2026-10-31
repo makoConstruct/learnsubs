@@ -140,7 +140,7 @@ the layers design and `docs/library-validation.md`.
 
 A reference's six windows are spread across the film. When a new reference finds a window that's mostly repeats, such as a
 silent ending, it moves that window to the nearest place with sound (`otherStarts`). Copies read the windows the reference
-lists.
+lists. A browser remembers a refused reference only under the rules that refused it, so raise `REFERENCE_RULES` when these change.
 
 ## Known limits
 

@@ -34,6 +34,10 @@ export function validProfile(p: MediaProfile): boolean {
 		&& Number.isSafeInteger(p.audio.track) && p.audio.track >= 0 && p.audio.language.length <= 32;
 }
 
+/** Which audio a new reference reads and what the server takes. Raise it when either changes: a browser's memory that a
+ * file was refused (saveas.ts) holds only for the rules that refused it. */
+export const REFERENCE_RULES = 2;
+
 export function referenceWindows(p: MediaProfile): AudioWindow[] {
 	if (!validProfile(p)) throw new Error('Cannot fingerprint unknown stream timing.');
 	const start = Math.max(0, p.video.start, p.audio.start), end = Math.min(p.video.end, p.audio.end);
