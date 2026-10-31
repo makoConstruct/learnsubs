@@ -370,7 +370,7 @@ test('offers a viewer whose language the entry lacks a gloss in it, and starts t
 	await add.click();
 	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
 	const call = await page.evaluate(() => (window as unknown as { archiveCalls: { name: string; args: Record<string, unknown> }[] }).archiveCalls.find((c) => c.name === 'jobs:addTranslation'));
-	expect(call?.args).toMatchObject({ entryId: 'entry-1', target: 'de', key: expect.stringMatching(/^[0-9a-f]{64}$/), fp: expect.any(String), size: expect.any(Number), upTo: 0 });
+	expect(call?.args).toMatchObject({ sourceId: 'source-1', target: 'de', key: expect.stringMatching(/^[0-9a-f]{64}$/), fp: expect.any(String), size: expect.any(Number), upTo: 0 });
 	// The job page opens the result without asking for the video again.
 	expect(await page.evaluate(async () => (await import(/* @vite-ignore */ '/src/lib/saveas.ts')).recallKey('job:job-9'))).toBe(call?.args.key);
 });

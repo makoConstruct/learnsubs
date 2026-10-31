@@ -26,7 +26,7 @@
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
 	import { analyseSubtitles, type SubAnalysis } from '#lib/subs/analyse.ts';
-	import { CURRENT_VERSION } from '#lib/learnsub/versions.ts';
+	import { LAYERS_VERSION } from '#lib/learnsub/versions.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { usd } from '#lib/money.ts';
@@ -258,7 +258,7 @@
 	}
 
 	async function make() {
-		if (!seriesReady || pipelineFormatVersion < CURRENT_VERSION || noDialogue) return;
+		if (!seriesReady || pipelineFormatVersion < LAYERS_VERSION || noDialogue) return;
 		if (!lang) return void (error = t('make.get.needLanguage'));
 		if (!selectedWork) return void (error = t('make.get.needMatch'));
 		if (nativeLanguage.code === lang && sameConfirmed !== lang) return void (sameAsked = true);
@@ -324,7 +324,7 @@
 			const s = streams(file, sources), summary = s && { streams: s };
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
-				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss: true, formatVersion: CURRENT_VERSION,
+				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, identity, generateGloss: true, formatVersion: LAYERS_VERSION,
 				target, ...(trSubs.kind !== 'none' && { trLanguage: translationLanguage }),
 				...(subs.src && { srcChars: counts.srcChars }), ...(subs.tr && { trChars: counts.trChars }), ...summary
 			});
@@ -493,7 +493,7 @@
 		<span class="dt"></span><span class="dd"><ReportButton label="tracks" category="tracks" /></span>
 		<span class="dt"></span>
 		<span class="dd">
-			{#if pipelineFormatVersion < CURRENT_VERSION}<p class="error" style="margin-top:12px">{t('make.get.processingUpdating')}</p>{/if}
+			{#if pipelineFormatVersion < LAYERS_VERSION}<p class="error" style="margin-top:12px">{t('make.get.processingUpdating')}</p>{/if}
 			{#if open.data?.jobs === false}<p class="error" style="margin-top:12px">{t('error.make.off')}</p>{/if}
 			{#if subsPending && lang}
 				<p class="dim" style="margin-top:12px" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(tracksProgress)}</p>
@@ -508,7 +508,7 @@
 			{/if}
 			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < CURRENT_VERSION || refused || subsPending || noDialogue || !offer.data}>{t('make.get.make')} <span class="arr">→</span></button>
+				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork || !seriesReady || !lang || pipelineFormatVersion < LAYERS_VERSION || refused || subsPending || noDialogue || !offer.data}>{t('make.get.make')} <span class="arr">→</span></button>
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 			</div>
 		</span>

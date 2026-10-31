@@ -135,6 +135,9 @@ export const offer = query({
 	}
 });
 
+/** Whether a job added a translation: to a source, or before sources to an entry. */
+export const isAddition = (job: Pick<Doc<'jobs'>, 'sourceId' | 'baseEntry'>) => job.sourceId !== undefined || job.baseEntry !== undefined;
+
 /** The caller's ledger, newest first; a job's line names its film, and a gloss added to an entry its language. */
 export const statement = query({
 	args: {},
@@ -144,7 +147,7 @@ export const statement = query({
 		const lines = await ctx.db.query('ledger').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(50);
 		return Promise.all(lines.map(async ({ _id, _creationTime, delta, kind, jobId }) => {
 			const job = jobId && await ctx.db.get(jobId);
-			return { _id, _creationTime, delta, kind, jobId, ...(job && { title: job.title }), ...(job?.baseEntry !== undefined && job.target !== undefined && { target: job.target }) };
+			return { _id, _creationTime, delta, kind, jobId, ...(job && { title: job.title }), ...(job && isAddition(job) && job.target !== undefined && { target: job.target }) };
 		}));
 	}
 });
@@ -225,7 +228,7 @@ export const calibrationRows = internalQuery({
 			}
 			const source = j.entryId ? (await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', j.entryId!)).collect()).find((s) => s.jobId === j._id) : undefined;
 			return { jobId: j._id, minutes: j.minutes, lang: j.lang, generated: j.generated, trLanguage: j.trLanguage, generateGloss: j.generateGloss,
-				baseEntry: j.baseEntry, formatVersion: j.formatVersion, hasTrSubs: j.trLanguage !== undefined, createdAt: j._creationTime, startedAt: j.startedAt, q: j.q, srcCues: source?.cues ?? entry?.srcCues, words: source?.words ?? entry?.words, costs };
+				addition: isAddition(j), formatVersion: j.formatVersion, hasTrSubs: j.trLanguage !== undefined, createdAt: j._creationTime, startedAt: j.startedAt, q: j.q, srcCues: source?.cues ?? entry?.srcCues, words: source?.words ?? entry?.words, costs };
 		}));
 		return { rows, nextCursor: page.isDone ? null : page.continueCursor };
 	}

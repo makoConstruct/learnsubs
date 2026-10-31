@@ -3,6 +3,7 @@
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
 	import { api } from '../../../convex/_generated/api';
+	import type { Id } from '../../../convex/_generated/dataModel';
 	import DropZone from '#lib/DropZone.svelte';
 	import Player from '#lib/render/Player.svelte';
 	import { rebuild, type Timings } from '#lib/render/timings.ts';
@@ -56,6 +57,7 @@
 	let timings = $state<Timings | null>(null);
 	// The key that opened the entry's learnsub: a gloss added to it (jobs.addTranslation) is sealed with the same one.
 	let entryKey = $state<string | null>(null);
+	let entrySource = $state<Id<'sources'> | null>(null); // the source shown, which that gloss would be added to
 	let error = $state('');
 	const learnsub = $derived(timings && rebuild(timings, defaultTranslation(timings, nativeLanguage.code)).learnsub);
 	const ready = $derived(timings !== null);
@@ -105,7 +107,7 @@
 		return e ? JSON.stringify([e._id, e.audioTrack]) : null;
 	});
 	function closeEntry() {
-		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null;
+		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null; entrySource = null;
 		registration?.abort(); registering = false; registrationMessage = '';
 	}
 	$effect(() => {
@@ -122,7 +124,7 @@
 		(async () => {
 			try {
 				const opened = await openEntry(client, e, f, fp);
-				if (!cancelled) ({ timings, matchedAudioTrack, fileMatch, key: entryKey } = opened);
+				if (!cancelled) ({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
 			} catch (err) {
 				if (!cancelled) fail((reason) => t('watch.fail.openLearnsub', { reason }), err);
 			}
@@ -137,11 +139,11 @@
 		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true } : 'skip'));
 	let adding = $state(false), addError = $state(''), sameAsked = $state(false);
 	async function addGloss() {
-		const e = entry.data, fp = picked.fp, f = picked.file;
-		if (!e || !fp || !f || !entryKey || !missingLanguage) return;
+		const fp = picked.fp, f = picked.file;
+		if (!entrySource || !fp || !f || !entryKey || !missingLanguage) return;
 		adding = true; addError = '';
 		try {
-			const jobId = await client.mutation(api.jobs.addTranslation, { entryId: e._id, fp, size: f.size, key: entryKey, target: missingLanguage, upTo: offer.data?.kind === 'paid' ? offer.data.high : 0 });
+			const jobId = await client.mutation(api.jobs.addTranslation, { sourceId: entrySource, fp, size: f.size, key: entryKey, target: missingLanguage, upTo: offer.data?.kind === 'paid' ? offer.data.high : 0 });
 			await rememberKey(`job:${jobId}`, entryKey); // the job page opens the result without asking for the video
 			await goto(`/job/${jobId}`);
 		} catch (err) {

@@ -75,6 +75,8 @@ type Inspected = {sourceKey:string;sourceVersion:number;sourceUrl:string;sealed:
 export const inspect = internalAction({args:targetArgs,handler:async(ctx,a):Promise<Inspected>=>{
  target(a.version);
  const s=await ctx.runQuery(internal.upgrades.source,a);
+ // An entry a job made from layers has no old file, and needs no inspecting: it's `ready`.
+ if(!s.entry.timingsKey) throw new Error('This entry has no old file.');
  let key:string|undefined;
  if(s.entry.sealed){
   if(!s.protectedKey) throw new Error(NO_KEY);

@@ -5,6 +5,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import schema from './schema';
 import { jobQ, post, settle } from './economy';
 import { DEFAULT_ESTIMATOR, KINDS, predict, range } from './estimator';
+import { asDispatched, layered, layersDone } from './jobs.fixture';
 
 vi.mock('./r2', () => ({ r2: {
 	getUrl: async (key: string) => `https://objects/${key}`,
@@ -18,7 +19,7 @@ const modules = {
 };
 const USD = 1_000_000;
 // Scheduled functions (dispatch, upload expiry) wait on fake timers that never run here.
-beforeEach(() => { vi.useFakeTimers(); });
+beforeEach(() => { vi.useFakeTimers(); vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 type T = TestConvex<typeof schema>;
@@ -47,8 +48,13 @@ const ledger = (t: T) => t.run((ctx) => ctx.db.query('ledger').collect());
 
 const key = 'a'.repeat(64);
 // A 90-minute Japanese film without subtitles: transcribed, glossed, and nowhere near cheap.
-const input = { fp: 'fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key };
+const input = { fp: 'fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key, ...layered };
 const entry = { edition: 'film.mkv', srcCues: 1, enCues: 1, words: 1, units: 1 };
+/** A sealed entry with its source, to add a translation to. */
+const sourced = (t: T) => t.run(async (ctx) => {
+	const entryId = await ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, formatVersion: 4, sealed: true });
+	return ctx.db.insert('sources', { entryId, kind: 'subtitles', object: 'learnsubs/x/source.lse', engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 1 });
+});
 
 /** create → uploadUrl → start, as `who`, accepting a high of `upTo` when given. */
 async function started(who: Who, upTo?: number) {
@@ -64,9 +70,9 @@ async function uploaded(who: Who, extra: Partial<{ srcChars: number; trChars: nu
 }
 const spend = (usd: number, kind = 'transcribe') => ({ type: 'spend' as const, kind, usd });
 const doneBatch = (jobId: Id<'jobs'>, usd = 0) =>
-	({ jobId, run: 'run1', seq: 1, events: [...(usd ? [spend(usd)] : []), { type: 'done' as const, timingsKey: `learnsubs/${jobId}.lse`, entry }] });
-const end = (t: T, jobId: Id<'jobs'>, how: 'done' | 'failed', usd = 0) => t.mutation(internal.jobs.report,
-	how === 'done' ? doneBatch(jobId, usd) : { jobId, events: [...(usd ? [spend(usd)] : []), { type: 'failed' as const, error: 'boom' }] });
+	({ jobId, run: 'run1', seq: 1, events: [...(usd ? [spend(usd)] : []), layersDone(jobId)] });
+const end = async (t: T, jobId: Id<'jobs'>, how: 'done' | 'failed', usd = 0) => t.mutation(internal.jobs.report,
+	how === 'done' ? (await asDispatched(t, jobId), doneBatch(jobId, usd)) : { jobId, events: [...(usd ? [spend(usd)] : []), { type: 'failed' as const, error: 'boom' }] });
 // The high a job like `input` is capped at.
 const high = (margin: number) => range(jobQ({ lang: 'ja', minutes: 90, hasSrcSubs: false, hasTrSubs: false, addition: false }, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR, margin).high;
 
@@ -189,9 +195,8 @@ describe('admission', () => {
 		});
 		it('applies to an added translation the same way', async () => {
 			const t = convexTest(schema, modules), { id, ana } = await paid(t);
-			const entryId = await t.run((ctx) => ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, timingsKey: 'learnsubs/x.lse',
-				formatVersion: 3, sealed: true }));
-			const add = { entryId, fp: 'fingerprint', size: 100, key, target: 'en' };
+			const sourceId = await sourced(t);
+			const add = { sourceId, fp: 'fingerprint', size: 100, key, target: 'en' };
 			const addHigh = range(jobQ({ lang: 'ja', minutes: 90, hasSrcSubs: false, hasTrSubs: false, addition: true }, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR, 0.5).high;
 			await expect(ana.mutation(api.jobs.addTranslation, { ...add, upTo: 0 })).rejects.toMatchObject({ data: { code: 'make.costChanged' } });
 			await expect(ana.mutation(api.jobs.addTranslation, { ...add, upTo: addHigh - 1 })).rejects.toMatchObject({ data: { code: 'make.costChanged' } });
@@ -199,7 +204,7 @@ describe('admission', () => {
 			await untouched(t, id);
 			const jobId = await ana.mutation(api.jobs.addTranslation, { ...add, upTo: addHigh });
 			expect(await job(t, jobId)).toMatchObject({ status: 'queued', margin: 0.5, estimate: { high: addHigh } });
-			// Without upTo (an older client), as before; one at a time per entry, so after that one ends.
+			// Without upTo, as before; one at a time per source and language, so after that one ends.
 			await end(t, jobId, 'failed');
 			expect(await job(t, await ana.mutation(api.jobs.addTranslation, add))).toMatchObject({ status: 'queued', margin: 0.5 });
 		});
@@ -219,9 +224,8 @@ describe('admission', () => {
 	it('an added translation is admitted like any other job', async () => {
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 0 });
-		const entryId = await t.run((ctx) => ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, timingsKey: 'learnsubs/x.lse',
-			formatVersion: 3, sealed: true }));
-		const add = { entryId, fp: 'fingerprint', size: 100, key, target: 'en' };
+		const sourceId = await sourced(t);
+		const add = { sourceId, fp: 'fingerprint', size: 100, key, target: 'en' };
 		await expect(t.mutation(api.jobs.addTranslation, add)).rejects.toMatchObject({ data: { code: 'make.signIn' } });
 		await pool(t, 'freeAnon', 1);
 		const jobId = await t.mutation(api.jobs.addTranslation, add);
@@ -239,6 +243,7 @@ describe('settlement', () => {
 	it('a done paid job is debited cost × (1 + margin), capped at its high, once', async () => {
 		const t = convexTest(schema, modules), { id, jobId } = await paidSetup(t);
 		expect(high(0.5)).toBeGreaterThan(150_000);
+		await asDispatched(t, jobId);
 		await t.mutation(internal.jobs.report, doneBatch(jobId, 0.1));
 		expect(await job(t, jobId)).toMatchObject({ status: 'done', cost: 100_000, charged: 150_000 });
 		await t.mutation(internal.jobs.report, doneBatch(jobId, 0.1)); // its retry
@@ -441,18 +446,25 @@ describe('what /get and /you show', () => {
 		const offered = await ana.query(api.economy.offer, { ...ask, addition: true });
 		expect(offered).toMatchObject({ kind: 'paid', high: addHigh });
 		expect(addHigh).toBeLessThan(high(0.5)); // not priced as making the film
-		const entryId = await t.run((ctx) => ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, timingsKey: 'learnsubs/x.lse',
-			formatVersion: 3, sealed: true }));
-		const jobId = await ana.mutation(api.jobs.addTranslation, { entryId, fp: 'fingerprint', size: 100, key, target: 'en', upTo: 'high' in offered ? offered.high : 0 });
+		const sourceId = await sourced(t);
+		const jobId = await ana.mutation(api.jobs.addTranslation, { sourceId, fp: 'fingerprint', size: 100, key, target: 'en', upTo: 'high' in offered ? offered.high : 0 });
 		expect(await job(t, jobId)).toMatchObject({ status: 'queued', margin: 0.5, estimate: { high: addHigh } });
+	});
+	it('calibration marks an addition, from its source or, from before sources, its entry', async () => {
+		const t = convexTest(schema, modules);
+		const sourceId = await sourced(t), entryId = (await t.run((ctx) => ctx.db.get(sourceId)))!.entryId;
+		const row = { fp: 'f', size: 1, fileName: 'f', lang: 'ja' as const, title: 'F', minutes: 1, status: 'done' as const, stages: [], inputs: [], entryId };
+		const added = await t.run((ctx) => ctx.db.insert('jobs', { ...row, sourceId })), older = await t.run((ctx) => ctx.db.insert('jobs', { ...row, baseEntry: entryId }));
+		const made = await t.run((ctx) => ctx.db.insert('jobs', row));
+		const { rows } = await t.query(internal.economy.calibrationRows, {});
+		expect(Object.fromEntries(rows.map((r) => [r.jobId, r.addition]))).toEqual({ [added]: true, [older]: true, [made]: false });
 	});
 	it('a statement line says which language a gloss added to an entry was in', async () => {
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });
 		const id = await user(t, 100 * USD), ana = as(t, id);
-		const entryId = await t.run((ctx) => ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, timingsKey: 'learnsubs/x.lse',
-			formatVersion: 3, sealed: true }));
-		const added = await ana.mutation(api.jobs.addTranslation, { entryId, fp: 'fingerprint', size: 100, key, target: 'de' });
+		const sourceId = await sourced(t);
+		const added = await ana.mutation(api.jobs.addTranslation, { sourceId, fp: 'fingerprint', size: 100, key, target: 'de' });
 		const made = await started(ana);
 		await t.run((ctx) => Promise.all([added, made].map((jobId) => post(ctx, { userId: id, delta: -1, kind: 'job', key: `job:${jobId}`, jobId }))));
 		const lines = await ana.query(api.economy.statement, {});

@@ -3,6 +3,7 @@ import { convexTest } from 'convex-test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import { keyId, unwrapKey } from '../src/lib/media/key-envelope';
+import { layered, layersDone, asDispatched } from './jobs.fixture';
 
 vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn() } }));
 const modules = {
@@ -14,16 +15,16 @@ const modules = {
 const originalKey = 'ab'.repeat(32), candidateKey = 'ef'.repeat(32);
 const profile = { version: 1 as const, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 2, language: 'ja' } };
 const reference = { version: 1 as const, windows: [0, 114, 228, 342, 456, 570].map(start => ({ start, duration: 30, hashes: Array.from({ length: 220 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0) })) };
-beforeEach(() => { vi.useFakeTimers(); vi.stubEnv('LIBRARY_KEY_SECRET', 'cd'.repeat(32)); });
+beforeEach(() => { vi.useFakeTimers(); vi.stubEnv('LIBRARY_KEY_SECRET', 'cd'.repeat(32)); vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 async function archive() {
 	const t = convexTest(schema, modules);
 	const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
-	const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, workId });
+	const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, workId, ...layered });
 	await t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile, reference });
-	await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
-	await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: { edition: 'Original', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
+	await asDispatched(t, jobId);
+	await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 	await t.finishAllScheduledFunctions(vi.runAllTimers);
 	return { t, entryId: (await t.query(api.jobs.get, { jobId }))!.entryId! };
 }

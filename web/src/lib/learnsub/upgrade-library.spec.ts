@@ -34,7 +34,7 @@ async function fixture(raw: unknown = legacy, sourceVersion = 1) {
 	const entry: InventoryEntry = { id: 'one', no: 1, version: sourceVersion, timingsKey: 'source', sealed: true, ready: false };
 	const commits: Parameters<UpgradeBackend['commit']>[0][] = [], prepares: Parameters<UpgradeBackend['prepare']>[0][] = [];
 	const inspected = { generated: ['en'] as string[], audioTrack: undefined as number | undefined };
-	const source = () => ({ sourceKey: entry.timingsKey, sourceVersion: entry.version, sourceUrl: `https://objects/${entry.timingsKey}`, sealed: entry.sealed, ...(entry.sealed && { key }), ...inspected });
+	const source = () => ({ sourceKey: entry.timingsKey!, sourceVersion: entry.version, sourceUrl: `https://objects/${entry.timingsKey}`, sealed: entry.sealed, ...(entry.sealed && { key }), ...inspected });
 	let failUpload = false, failCommit = false;
 	const backend: UpgradeBackend = {
 		inventory: async () => ({ entries: [entry], cursor: null }),
@@ -273,7 +273,7 @@ describe('finding unopenable entries', () => {
 			inspect: async ({ entryId }) => {
 				inspected.push(entryId);
 				const e = all.find(e => e.id === entryId)!;
-				return { sourceKey: e.timingsKey, sourceVersion: e.version, sourceUrl: `https://objects/${e.no}`, sealed: true, key: wrong.includes(e.no) ? '34'.repeat(32) : key };
+				return { sourceKey: e.timingsKey!, sourceVersion: e.version, sourceUrl: `https://objects/${e.no}`, sealed: true, key: wrong.includes(e.no) ? '34'.repeat(32) : key };
 			},
 				layers: async ({ entryId }) => {
 				const e = all.find(e => e.id === entryId)!;

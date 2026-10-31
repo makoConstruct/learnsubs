@@ -14,12 +14,19 @@ it.each([['', 1], ['2', 2], ['3', 3], ['4', 4], ['5', 1]] as const)('advertises 
 	const t = convexTest(schema, modules);
 	expect(await t.query(api.settings.open, {})).toMatchObject({ pipelineFormatVersion: expected });
 });
-it('rejects jobs requiring a newer pipeline before creating upload state', async () => {
-	vi.stubEnv('PIPELINE_FORMAT_VERSION', '1');
+const job = { fp: 'fixture', size: 10, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 1, audioTrack: 0, key: 'a'.repeat(64), target: 'en' };
+it.each(['', '1', '3'])('rejects a layers job while the pipeline deployed is %s, before creating upload state', async (configured) => {
+	vi.stubEnv('PIPELINE_FORMAT_VERSION', configured);
 	const t = convexTest(schema, modules);
-	await expect(t.mutation(api.jobs.create, {
-		fp: 'fixture', size: 10, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 1,
-		audioTrack: 0, key: 'a'.repeat(64), formatVersion: 2
-	})).rejects.toThrow(/make\.pipelineBehind/);
+	await expect(t.mutation(api.jobs.create, { ...job, formatVersion: 4 })).rejects.toThrow(/make\.pipelineBehind/);
 	expect(await t.run(ctx => ctx.db.query('jobs').collect())).toEqual([]);
+});
+it('makes only layers: a client from before them is told to reload, one from after them that the pipeline is behind', async () => {
+	vi.stubEnv('PIPELINE_FORMAT_VERSION', '4');
+	const t = convexTest(schema, modules);
+	for (const formatVersion of [undefined, 1, 2, 3]) await expect(t.mutation(api.jobs.create, { ...job, ...(formatVersion && { formatVersion }) })).rejects.toThrow(/make\.reloadFormat/);
+	await expect(t.mutation(api.jobs.create, { ...job, formatVersion: 5 })).rejects.toThrow(/make\.pipelineBehind/);
+	expect(await t.run(ctx => ctx.db.query('jobs').collect())).toEqual([]);
+	const made = await t.mutation(api.jobs.create, { ...job, formatVersion: 4 });
+	expect(await t.run(ctx => ctx.db.get(made))).toMatchObject({ formatVersion: 4, generateGloss: true });
 });

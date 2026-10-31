@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { convexTest } from 'convex-test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
@@ -6,6 +6,7 @@ import { manualMetadata } from '../src/lib/library/metadata';
 import { entryAdded } from './entries';
 import type { DatabaseWriter } from './_generated/server';
 import type { Doc } from './_generated/dataModel';
+import { layered, layersDone, asDispatched } from './jobs.fixture';
 vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn() } }));
 /** Inserts an entry and lists it, as jobs do. */
 async function add(db: DatabaseWriter, fields: Omit<Doc<'entries'>, '_id' | '_creationTime'>) {
@@ -15,7 +16,8 @@ async function add(db: DatabaseWriter, fields: Omit<Doc<'entries'>, '_id' | '_cr
 }
 const modules = { './_generated/server.js': () => import('./_generated/server'), './identity.ts': () => import('./identity'), './jobs.ts': () => import('./jobs'), './settings.ts': () => import('./settings'), './library.ts': () => import('./library') };
 const draft = { kind: 'movie' as const, title: 'Same title', qid: 'Q1' };
-const job = { fp: 'fp', size: 1, fileName: 'file.mkv', lang: 'ja' as const, title: 'Untrusted browser title', minutes: 90, audioTrack: 1, key: 'a'.repeat(64) };
+const job = { fp: 'fp', size: 1, fileName: 'file.mkv', lang: 'ja' as const, title: 'Untrusted browser title', minutes: 90, audioTrack: 1, key: 'a'.repeat(64), ...layered };
+beforeEach(() => { vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
 afterEach(() => vi.unstubAllEnvs());
 it('commits provider identity with the job and concurrent requests converge by QID', async () => {
 	const t = convexTest(schema, modules);
@@ -80,8 +82,8 @@ it('uses the enriched series title for every existing episode and newly created 
 	for (const selection of [{ workId: second.workId }, { identity: { title: 'Native', kind: 'series' as const, qid: 'Q1', seasonNumber: 1, episodeNumber: 2 } }]) {
 		const jobId = await t.mutation(api.jobs.create, { ...job, ...selection });
 		expect((await t.run(ctx => ctx.db.get(jobId)))?.title).toBe('原題 · S01E02');
-		await t.run(ctx => ctx.db.patch(jobId, { status: 'running' })); // as the pipeline found it
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'done', timingsKey: `learnsubs/${jobId}.lse`, entry: { edition: 'DVD', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
+		await asDispatched(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const archived = (await t.run(ctx => ctx.db.get(jobId)))!.entryId!;
 		expect(await t.run(ctx => ctx.db.get(archived))).toMatchObject({ title: '原題 · S01E02', workId: second.workId, media: { seriesQid: 'Q1', seasonNumber: 1, episodeNumber: 2 } });
 	}
@@ -125,8 +127,8 @@ it('preserves other video through provider selection, job completion and library
  const id = await t.mutation(api.jobs.create, { ...job, identity: { ...draft, kind: 'other' } });
  const record = (await t.run(ctx => ctx.db.get(id)))!;
  expect(record.media).toMatchObject({ kind: 'other', qid: 'Q1' });
- await t.run(ctx => ctx.db.patch(id, { status: 'running' })); // as the pipeline found it
- await t.mutation(internal.jobs.report, { jobId: id, events: [{ type: 'done', timingsKey: `learnsubs/${id}.lse`, entry: { edition: 'Video', srcCues: 1, enCues: 1, words: 1, units: 1 } }] });
+ await asDispatched(t, id);
+ await t.mutation(internal.jobs.report, { jobId: id, events: [layersDone(id)] });
  expect((await t.query(api.library.browse, { kind: 'other' })).items).toMatchObject([{ id: record.workId, kind: 'other', title: 'Concert video' }]);
  expect((await t.query(api.library.work, { id: record.workId! }))?.seasons).toEqual([]);
 });

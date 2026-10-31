@@ -81,7 +81,7 @@ async function takeOut(db: DatabaseWriter, no: number) {
 		await setCounter(db, 'entry_words', (n) => n - entry.words);
 	}
 	await syncGroup(db, key);
-	return [...new Set([entry.timingsKey, ...revisions.map((r) => r.timingsKey), ...attempts.flatMap((a) => a.objects ?? [a.outputKey]),
+	return [...new Set([...(entry.timingsKey ? [entry.timingsKey] : []), ...revisions.map((r) => r.timingsKey), ...attempts.flatMap((a) => a.objects ?? [a.outputKey]),
 		...sources.map((s) => s.object), ...translations.map((x) => x.object)])];
 }
 
@@ -144,12 +144,12 @@ export const timingsUrl = query({
 		if (!e) return null;
 		const revision = await ctx.db.query('entryRevisions').withIndex('by_entry_version', q => q.eq('entryId', id).lte('version', version)).order('desc').first();
 		const own = e.formatVersion ?? 1;
-		const key = own <= version && own >= (revision?.version ?? 0) ? e.timingsKey : revision?.timingsKey ?? null;
+		const key = (own <= version && own >= (revision?.version ?? 0) ? e.timingsKey : revision?.timingsKey) ?? null;
 		return key ? r2.getUrl(key) : null;
 	}
 });
 
-const currentTranslations = async (db: DatabaseReader, sourceId: Id<'sources'>) =>
+export const currentTranslations = async (db: DatabaseReader, sourceId: Id<'sources'>) =>
 	(await db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect()).filter((x) => x.current);
 
 /** An entry's layers, oldest source first: public kinds, dates and counts, with no object keys, engines or jobs. */

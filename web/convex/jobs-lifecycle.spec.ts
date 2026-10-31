@@ -3,6 +3,7 @@ import { convexTest, type TestConvex } from 'convex-test';
 import { api, internal } from './_generated/api';
 import type { Doc, Id, TableNames } from './_generated/dataModel';
 import schema from './schema';
+import { layered, layersDone, gloss, objectOf } from './jobs.fixture';
 
 // Pipeline reports, job endings and the spend cap, against real validators, transactions and indexes.
 const deleted = vi.hoisted(() => [] as string[]);
@@ -18,26 +19,26 @@ const modules = {
 	'./console.ts': () => import('./console'), './http.ts': () => import('./http')
 };
 const key = 'a'.repeat(64);
-const input = { fp: 'private-fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key };
-const entry = { edition: 'film.mkv', srcCues: 1, enCues: 1, words: 1, units: 1 };
+const input = { fp: 'private-fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key, ...layered };
 const HOUR = 3_600_000;
+const outputs = (jobId: Id<'jobs'>) => ['source', 'translation-0', 'translation-1'].map((role) => objectOf(jobId, role));
 const streams = { type: 'video/x-matroska', seconds: 5400, audio: [{ number: 1, codec: 'A_AAC', language: 'jpn', channels: 2 }],
 	subtitles: [{ number: 2, codec: 'S_TEXT/UTF8', language: 'jpn', name: 'Full', default: true, forced: false }],
 	subtitlesProbed: true, spoken: { track: 2 }, translation: { file: 'en.srt' } };
 
-beforeEach(() => { vi.useFakeTimers(); deleted.length = 0; vi.stubEnv('PIPELINE_FORMAT_VERSION', '2'); });
+beforeEach(() => { vi.useFakeTimers(); deleted.length = 0; vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 /** A job the pipeline is working on, with an upload, a protected key and a media registration to clean up. */
-async function running(t: TestConvex<typeof schema>, formatVersion?: 1 | 2) {
-	const jobId = await t.mutation(api.jobs.create, { ...input, ...(formatVersion && { formatVersion }) });
+async function running(t: TestConvex<typeof schema>) {
+	const jobId = await t.mutation(api.jobs.create, input);
 	await t.run(async (ctx) => {
 		await ctx.db.patch(jobId, { status: 'running', startedAt: Date.now(), inputs: [{ role: 'audio', key: `jobs/${jobId}/audio` }] });
 		await ctx.db.insert('jobProtectedKeys', { jobId, wrappedKey: 'wrapped', context: `job:${jobId}` });
 	});
 	return jobId;
 }
-const done = (jobId: Id<'jobs'>, formatVersion?: 1 | 2) => ({ type: 'done' as const, timingsKey: `learnsubs/${jobId}.lse`, entry, ...(formatVersion && { formatVersion }) });
+const done = layersDone;
 const spend = (usd: number) => ({ type: 'spend' as const, kind: 'transcribe', usd });
 const rows = <T extends TableNames>(t: TestConvex<typeof schema>, table: T) =>
 	t.run((ctx) => ctx.db.query(table).collect() as Promise<Doc<T>[]>);
@@ -73,25 +74,40 @@ describe('report batches', () => {
 		expect((await rows(t, 'spend')).map((r) => r.usd)).toEqual([0.01, 0.02, 0.03, 0.03]);
 	});
 	it('fails the job, keeping the batch\'s spend, when a done can\'t make an entry', async () => {
-		const t = convexTest(schema, modules), jobId = await running(t, 2);
-		await t.mutation(internal.jobs.report, { jobId, run: 'abc', seq: 1, events: [spend(0.5), done(jobId, 1)] });
-		expect(await job(t, jobId)).toMatchObject({ status: 'failed', error: expect.stringMatching(/version 1 learnsub instead of version 2/), inputs: [] });
+		const t = convexTest(schema, modules), jobId = await running(t);
+		await t.run((ctx) => ctx.db.patch(jobId, { formatVersion: 3 }));
+		await t.mutation(internal.jobs.report, { jobId, run: 'abc', seq: 1, events: [spend(0.5), done(jobId)] });
+		expect(await job(t, jobId)).toMatchObject({ status: 'failed', error: expect.stringMatching(/version 4 learnsub instead of version 3/), inputs: [] });
 		expect((await rows(t, 'spend')).map((r) => r.usd)).toEqual([0.5]);
 		expect(await rows(t, 'entries')).toEqual([]);
 		expect(await rows(t, 'jobKeys')).toEqual([]);
 		expect(await rows(t, 'jobProtectedKeys')).toEqual([]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
-	it('fails a done whose learnsub is stored under another job\'s key', async () => {
+	it.each([
+		['the source', (d: ReturnType<typeof done>) => ({ ...d, source: { ...d.source, key: 'learnsubs/jobs/someone-else/source.lse' } })],
+		['a translation', (d: ReturnType<typeof done>) => ({ ...d, translations: [{ ...d.translations[0], key: 'learnsubs/jobs/someone-else/translation-0.lse' }] })],
+		['a translation out of its place', (d: ReturnType<typeof done>) => ({ ...d, translations: [{ ...d.translations[0], key: d.translations[0].key.replace('-0', '-1') }] })]
+	])('fails a done with %s stored under another name', async (_, wrong) => {
 		const t = convexTest(schema, modules), jobId = await running(t);
-		await t.mutation(internal.jobs.report, { jobId, events: [{ ...done(jobId), timingsKey: 'learnsubs/someone-else.lse' }] });
+		await t.mutation(internal.jobs.report, { jobId, events: [wrong(done(jobId))] });
 		expect(await job(t, jobId)).toMatchObject({ status: 'failed', error: expect.stringMatching(/another name/) });
 		expect(await rows(t, 'entries')).toEqual([]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
+	it('fails a new job\'s done with no source, or no translation', async () => {
+		const t = convexTest(schema, modules), bare = await running(t), silent = await running(t), three = await running(t);
+		const { source: _, ...sourceless } = done(bare);
+		await t.mutation(internal.jobs.report, { jobId: bare, events: [sourceless] });
+		await t.mutation(internal.jobs.report, { jobId: silent, events: [{ ...done(silent), translations: [] }] });
+		await t.mutation(internal.jobs.report, { jobId: three, events: [{ ...done(three), translations: [gloss(three, 'en', 0), gloss(three, 'de', 1), gloss(three, 'fr', 2)] }] });
+		for (const id of [bare, silent, three]) expect((await job(t, id))?.status).toBe('failed');
+		expect(await rows(t, 'entries')).toEqual([]);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
 	it('lets the first ending of a batch win', async () => {
-		const t = convexTest(schema, modules), jobId = await running(t, 2);
-		await t.mutation(internal.jobs.report, { jobId, events: [done(jobId, 2), done(jobId, 2), { type: 'failed', error: 'late' }, { type: 'stage', id: 'gloss' }, spend(0.1)] });
+		const t = convexTest(schema, modules), jobId = await running(t);
+		await t.mutation(internal.jobs.report, { jobId, events: [done(jobId), done(jobId), { type: 'failed', error: 'late' }, { type: 'stage', id: 'gloss' }, spend(0.1)] });
 		const ended = await job(t, jobId);
 		expect(ended).toMatchObject({ status: 'done', entryId: expect.any(String) });
 		expect(ended?.error).toBeUndefined();
@@ -164,9 +180,9 @@ describe('job endings', () => {
 		expect((await rows(t, 'jobKeys')).map((r) => r.jobId).sort()).toEqual([fresh, uploading].sort());
 		expect((await rows(t, 'jobProtectedKeys')).map((r) => r.jobId)).toEqual([fresh]);
 		await vi.advanceTimersByTimeAsync(0); await t.finishInProgressScheduledFunctions();
-		expect(deleted).toEqual([`jobs/${stuck}/audio`]);
+		expect(deleted).toEqual([`jobs/${stuck}/audio`, ...outputs(stuck)]);
 		await vi.advanceTimersByTimeAsync(HOUR); await t.finishInProgressScheduledFunctions();
-		expect(deleted).toEqual([`jobs/${stuck}/audio`, `jobs/${stuck}/audio`]); // again, after late PUTs
+		expect(deleted).toEqual([`jobs/${stuck}/audio`, ...outputs(stuck), `jobs/${stuck}/audio`, ...outputs(stuck)]); // again, after late PUTs
 	});
 	it('keeps a failed job\'s subtitle uploads for reports, and deletes them two weeks later', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t);
@@ -176,13 +192,35 @@ describe('job endings', () => {
 		expect(await job(t, jobId)).toMatchObject({ status: 'failed', inputs: [], retained: subs });
 		await vi.advanceTimersByTimeAsync(0); await t.finishInProgressScheduledFunctions();
 		await vi.advanceTimersByTimeAsync(HOUR); await t.finishInProgressScheduledFunctions();
-		expect(deleted).toEqual([`jobs/${jobId}/audio`, `jobs/${jobId}/audio`]);
+		expect(deleted).toEqual([`jobs/${jobId}/audio`, ...outputs(jobId), `jobs/${jobId}/audio`, ...outputs(jobId)]);
 		const scheduled = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
 		expect(scheduled.filter((f) => f.name.includes('dropRetained'))).toEqual([expect.objectContaining({ args: [{ jobId }], scheduledTime: expect.any(Number) })]);
 		await t.mutation(internal.jobs.dropRetained, { jobId });
 		await vi.advanceTimersByTimeAsync(0); await t.finishInProgressScheduledFunctions();
-		expect(deleted.slice(2)).toEqual(subs);
+		expect(deleted.slice(8)).toEqual(subs);
 		expect(await job(t, jobId)).not.toHaveProperty('retained');
+	});
+	it('leaves none of a failed job\'s output objects: nothing it uploaded publishes', async () => {
+		const t = convexTest(schema, modules), failed = await running(t), refused = await running(t), late = await running(t), ok = await running(t);
+		await t.mutation(internal.jobs.report, { jobId: failed, events: [{ type: 'failed', error: 'could not be reported' }] });
+		await t.mutation(internal.jobs.report, { jobId: refused, events: [{ ...done(refused), source: { ...done(refused).source, key: 'elsewhere' } }] });
+		await t.mutation(internal.jobs.report, { jobId: late, events: [{ type: 'failed', error: 'boom' }, done(late)] });
+		await t.mutation(internal.jobs.report, { jobId: ok, events: [done(ok)] });
+		await vi.advanceTimersByTimeAsync(0); await t.finishInProgressScheduledFunctions();
+		for (const id of [failed, refused, late]) expect(deleted).toEqual(expect.arrayContaining(outputs(id)));
+		expect(deleted.filter((k) => k.includes(ok) && k.startsWith('learnsubs/'))).toEqual([]);
+		expect(await rows(t, 'entries')).toHaveLength(1);
+		expect(await rows(t, 'sources')).toHaveLength(1);
+		deleted.length = 0; // and again, after a late upload through a URL already issued
+		await vi.advanceTimersByTimeAsync(HOUR); await t.finishInProgressScheduledFunctions();
+		for (const id of [failed, refused, late]) expect(deleted).toEqual(expect.arrayContaining(outputs(id)));
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('names a job\'s output objects by role, and no others', async () => {
+		const t = convexTest(schema, modules), jobId = await running(t);
+		const urls = await t.mutation(internal.jobs.outputUploadUrls, { jobId, roles: ['source', 'translation-0', 'translation-1', 'translation-2', 'learnsub'] });
+		expect(Object.fromEntries(Object.entries(urls).map(([role, u]) => [role, (u as { key: string }).key]))).toEqual({
+			source: objectOf(jobId, 'source'), 'translation-0': objectOf(jobId, 'translation-0'), 'translation-1': objectOf(jobId, 'translation-1') });
 	});
 	it('keeps nothing from a cancelled upload or a finished job', async () => {
 		const t = convexTest(schema, modules);

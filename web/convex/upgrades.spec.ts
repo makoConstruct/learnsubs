@@ -176,7 +176,7 @@ describe('migrating the archive to layers', () => {
  });
  it('activates the client gate only after a successful release and rejects old uploads',async()=>{
   vi.stubEnv('PIPELINE_FORMAT_VERSION', '4');
-  const t=convexTest(schema,modules),input={fp:'fp',size:10,fileName:'a.mkv',lang:'ja' as const,title:'Film',minutes:1,audioTrack:0,key:'a'.repeat(64)};
+  const t=convexTest(schema,modules),input={fp:'fp',size:10,fileName:'a.mkv',lang:'ja' as const,title:'Film',minutes:1,audioTrack:0,key:'a'.repeat(64),formatVersion:4,target:'en'};
   const old=await t.mutation(api.jobs.create,input);
   await t.run(ctx=>ctx.db.patch(old,{inputs:[{role:'audio',key:'audio'}]}));
   await t.mutation(internal.upgrades.beginRelease,{version,owner:'failed'});
@@ -185,9 +185,22 @@ describe('migrating the archive to layers', () => {
   await t.mutation(internal.upgrades.beginRelease,{version,owner:'success'});
   await t.mutation(internal.upgrades.endRelease,{owner:'success',activate:true});
   expect((await t.query(internal.upgrades.releaseStatus,{})).minimumClientVersion).toBe(4);
-  await expect(t.mutation(api.jobs.create,input)).rejects.toThrow(/make\.reload/);
-  await expect(t.mutation(api.jobs.create,{...input,formatVersion:3,target:'en'})).rejects.toThrow(/make\.reload/);
+  // The last release's clients go, and a job from a client now behind the gate can't start.
+  await t.run(ctx=>ctx.db.patch(old,{formatVersion:3}));
+  await expect(t.mutation(api.jobs.create,{...input,formatVersion:3})).rejects.toThrow(/make\.reload/);
   await expect(t.mutation(api.jobs.start,{jobId:old,key:input.key})).rejects.toThrow(/make\.reload/);
+  const current=await t.mutation(api.jobs.create,input);
+  expect(await t.run(ctx=>ctx.db.get(current))).toMatchObject({formatVersion:4});
+ });
+ it('copes with an entry a job made from layers, which has no old file',async()=>{
+  const t=convexTest(schema,modules),entryId=await sealedEntry(t);
+  await t.run(async ctx=>{
+   await ctx.db.patch(entryId,{timingsKey:undefined,formatVersion:4});
+   await ctx.db.insert('sources',{entryId,kind:'subtitles',object:'learnsubs/jobs/j/source.lse',engine:{},anchorOffsetSeconds:0,cues:1,words:1});
+  });
+  expect((await t.query(internal.upgrades.inventory,{version})).entries).toMatchObject([{id:entryId,ready:true,sealed:true}]);
+  await expect(t.action(internal.upgrades.inspect,{entryId,version})).rejects.toThrow(/no old file/);
+  await expect(t.mutation(internal.upgrades.reserve,{entryId,version,sourceKey:'learnsubs/x.lse',outputKey:`learnsubs/layers/${entryId}/a/`,objects:[]})).rejects.toThrow();
  });
  it('cleans up attempts that prepared without committing, and all their objects',async()=>{
   vi.useFakeTimers();

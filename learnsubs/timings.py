@@ -3,8 +3,8 @@ subtitle track or our gloss, in any language.
 
 Word references retain cue indices and Unicode character spans; every translation owns
 its paired units and influence matrices. Sealed archive exports embed subtitle text.
-The browser/admin migration registry retains older file contracts permanently; the pipeline
-still writes them for older clients (to_v2, legacy_v1).
+The browser/admin migration registry retains older file contracts permanently. The pipeline splits this into
+layers before storing it (layers.py).
 """
 import math
 import re

@@ -132,7 +132,7 @@ export default defineSchema({
 		words: v.number(),
 		units: v.number(),
 		formatVersion: v.optional(v.number()),
-		timingsKey: v.string(), // R2 object: the learnsub, sealed (or plain timings JSON in entries from before sealing)
+		timingsKey: v.optional(v.string()), // R2 object: the sealed learnsub, for entries from before layers (`sources`, below)
 		sealed: v.optional(v.boolean()),
 		audioTrack: v.optional(v.number()), // selected track number in the original video
 		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))), // tracks whose text we generated
@@ -184,8 +184,9 @@ export default defineSchema({
 		lang,
 		target: v.optional(v.string()), // the viewer's native language, which the gloss is written in (v3; before, English)
 		trLanguage: v.optional(v.string()), // the language of the translation subtitles they supplied (tr_subs)
-		// A job that adds a gloss in `target` to an archive entry (jobs.addTranslation): the entry, and its learnsub
-		// object when the job was made, which it publishes over only if that is still current.
+		// A job that adds a gloss in `target` to a source (jobs.addTranslation); `entryId` is the source's entry from the start.
+		sourceId: v.optional(v.id('sources')),
+		// What such a job kept before sources, on jobs from then: never written now. `baseEntry` still marks them as additions.
 		baseEntry: v.optional(v.id('entries')),
 		baseKey: v.optional(v.string()),
 		title: v.string(),
@@ -199,7 +200,7 @@ export default defineSchema({
 			v.literal('failed')
 		),
 		stages: v.array(stage),
-		inputs: v.array(v.object({ role: v.string(), key: v.string() })), // R2 keys: audio, src_subs, tr_subs (en_subs before v3)
+		inputs: v.array(v.object({ role: v.string(), key: v.string() })), // R2 keys: audio, src_subs, tr_subs
 		streams: v.optional(streamsValue), // for problem reports; never shown by jobs.get
 		retained: v.optional(v.array(v.string())), // R2 keys of a failed job's subtitle uploads, kept for reports (RETAIN_FAILED)
 		// Tracks whose text we generated (a machine transcript, a translation).
@@ -230,7 +231,7 @@ export default defineSchema({
 	})
 		.index('by_status', ['status'])
 		.index('by_entry', ['entryId'])
-		.index('by_base', ['baseEntry'])
+		.index('by_source', ['sourceId'])
 		.index('by_user', ['userId']),
 
 	// The pipeline invocation reporting a job (random per run) and its last batch applied: retried batches repeat a seq.

@@ -4,7 +4,7 @@ import { assembleTimings, splitTimings, type SourceLayer, type TranslationLayer 
 import { CURRENT_VERSION, LAYERS_VERSION, upgradeTimings, validateTimings, type MigrationContext } from './versions';
 
 export interface InventoryEntry {
-	id: string; no: number; version: number; timingsKey: string; sealed: boolean; ready: boolean; blocked?: string;
+	id: string; no: number; version: number; timingsKey?: string; sealed: boolean; ready: boolean; blocked?: string;
 }
 export interface UpgradeSource extends MigrationContext {
 	sourceKey: string; sourceVersion: number; sourceUrl: string; sealed: boolean; key?: string;
