@@ -13,6 +13,7 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { defaultTranslation } from '#lib/learnsub/versions.ts';
 	import { displayLocaleNow, languageName } from '#lib/languages.ts';
+	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
@@ -426,6 +427,7 @@
 <div class="mast measure">
 	<div class="kicker">{t('watch.player')}{#if entry.data} / <a href="/entry/{entry.data.no}">{t('watch.entry', { no: entryNo(entry.data.no) })}</a>{/if}</div>
 	<h1>{entry.data?.title ?? t('watch.watchAVideo')}</h1>
+	{#if entry.data?.media}<OtherTitles block metadata={entry.data.media} shown={entry.data.title} />{/if}
 	<p class="intro">{no !== null ? t('watch.intro.opening') : t('watch.intro.plain')}</p>
 </div>
 

@@ -67,9 +67,10 @@ export const trimMetadata = (m: WorkMetadata): WorkMetadata =>
 const only = <T>(texts: readonly T[], ...pick: (T | undefined)[]) => texts.filter((t, i) => i === 0 || pick.includes(t));
 /** Metadata as a viewer in `language` sees it (displayTitles, entityLabel, inLanguage with that language give what
  * they would with all of it). `whole`: keep every title and alias too, for rankCandidates. */
+export const titlesIn = (titles: readonly LocalizedText[], language: string) => only(titles, inLanguage(titles, language), titles.find((t) => t.native));
 export function metadataIn(m: WorkMetadata, language: string, whole = false): WorkMetadata {
 	const named = (list: NamedEntity[]) => list.map((e) => ({ ...e, labels: only(e.labels, inLanguage(e.labels, language)) }));
-	return { ...m, ...(!whole && { titles: only(m.titles, inLanguage(m.titles, language), m.titles.find((t) => t.native)), aliases: [] }),
+	return { ...m, ...(!whole && { titles: titlesIn(m.titles, language), aliases: [] }),
 		descriptions: only(m.descriptions, inLanguage(m.descriptions, language)), genres: named(m.genres), countries: named(m.countries), creators: named(m.creators) };
 }
 /** The title in the language the work was made in (and its romanization), and beside it the one in the viewer's. */
@@ -78,6 +79,11 @@ export function displayTitles(metadata: Pick<WorkMetadata, 'titles'>, language =
 	const primary = metadata.titles.find(t => t.native) ?? local ?? metadata.titles[0];
 	const title = primary?.text ?? 'Untitled', romanized = primary?.romanizations?.[0]?.text;
 	return { title, ...(romanized && romanized !== title ? { romanized } : {}), ...(local && local.text !== title && local.text !== romanized ? { localized: local.text } : {}) };
+}
+/** What goes beside a title already shown as `shown` (which may carry an episode's numbers): its romanization and the viewer's translation. */
+export function otherTitles(metadata: Pick<WorkMetadata, 'titles'>, language = 'en', shown?: string) {
+	const { romanized, localized } = displayTitles(metadata, language);
+	return [romanized, localized].filter((text): text is string => !!text && text !== shown && !shown?.startsWith(`${text} · `));
 }
 export interface LookupEvidence { title: string; /** Other titles the file gives, e.g. its metadata title tags. */ alternateTitles?: string[]; year?: number; durationSeconds?: number; episodic?: boolean; kind?: 'movie' | 'series' | 'other' }
 function isEpisodeRuntime(runtime: RuntimeClaim): boolean {

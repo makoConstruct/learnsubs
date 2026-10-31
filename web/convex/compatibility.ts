@@ -5,6 +5,8 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { audioReference, mediaProfile, privateMediaFields } from './compatibilityModel';
 import { lang } from './schema';
+import { identitySnapshot } from './identity';
+import { titlesIn } from '../src/lib/library/metadata';
 import { assessCompatibility, AUTOMATIC_REUSE_VALIDATED, languagesAgree, validProfile, validReference,
 	type MediaProfile, type AudioReference, type Compatibility } from '../src/lib/media/compatibility';
 import { keyBytes, keyId, unwrapKey, wrapKey } from '../src/lib/media/key-envelope';
@@ -96,12 +98,13 @@ export const registerEntry = action({ args: { entryId: v.id('entries'), fp: v.st
 	await ctx.runMutation(internal.compatibility.storeEntry, { entryId: a.entryId, profile: a.profile, reference: a.reference, context, wrappedKey });
 } });
 
-export const candidates = query({ args: { workId: v.optional(v.id('works')), entryId: v.optional(v.id('entries')), lang: v.optional(lang) }, handler: async (ctx, a) => {
+export const candidates = query({ args: { workId: v.optional(v.id('works')), entryId: v.optional(v.id('entries')), lang: v.optional(lang), display: v.optional(v.string()) }, handler: async (ctx, a) => {
 	const rows: Doc<'entries'>[] = a.entryId ? [await ctx.db.get(a.entryId)].filter((e): e is Doc<'entries'> => !!e)
 		: a.workId ? await ctx.db.query('entries').withIndex('by_work', q => q.eq('workId', a.workId)).take(30) : [];
 	return Promise.all(rows.filter(e => !a.lang || e.lang === a.lang).map(async entry => {
 		const media = await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', entry._id)).unique();
-		return { entryId: entry._id, no: entry.no, title: entry.title, edition: entry.edition, lang: entry.lang, registered: !!media,
+		const identity = entry.workId ? await identitySnapshot(ctx.db, entry.workId) ?? entry.media : entry.media;
+		return { entryId: entry._id, no: entry.no, title: entry.title, ...(identity ? { titles: titlesIn(identity.titles, a.display ?? 'en') } : {}), edition: entry.edition, lang: entry.lang, registered: !!media,
 			profile: media?.profile, windows: media?.reference.windows.map(({ start, duration }) => ({ start, duration })) };
 	}));
 } });

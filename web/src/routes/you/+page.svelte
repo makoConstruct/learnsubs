@@ -5,6 +5,8 @@
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api';
 	import { checkRelay } from '../../../convex/cowatchIce';
+	import OtherTitles from '#lib/library/OtherTitles.svelte';
+	import { otherTitles, type LocalizedText } from '#lib/library/metadata.ts';
 	import { LANGUAGES, SPOKEN, displayLocaleNow, languageList, languageName } from '#lib/languages.ts';
 	import { browserLanguages, languageNames, learningLanguage, nativeLanguage, resetNativeLanguage, setLearningLanguage, setNativeLanguage } from '#lib/native-language.svelte.ts';
 	import { forgetData } from '#lib/saveas.ts';
@@ -15,8 +17,9 @@
 
 	// Your account (economy.ts), then the settings kept in this browser.
 	const me = useQuery(api.economy.me, () => (account.signedIn ? {} : 'skip'));
-	const statement = useQuery(api.economy.statement, () => (account.signedIn ? {} : 'skip'));
-	const history = useQuery(api.economy.history, () => (account.signedIn ? {} : 'skip'));
+	const statement = useQuery(api.economy.statement, () => (account.signedIn ? { display: nativeLanguage.code } : 'skip'));
+	const history = useQuery(api.economy.history, () => (account.signedIn ? { display: nativeLanguage.code } : 'skip'))
+	const lineTitle = (line: { title?: string; titles?: LocalizedText[] }) => [line.title, ...(line.titles ? otherTitles({ titles: line.titles }, nativeLanguage.code, line.title) : [])].join(' · ');;
 	// A token whose account is gone (me is null) is as good as signed out: offer the sign-in form again.
 	const signedIn = $derived(account.signedIn && me.data !== null);
 	let email = $state(''), entering = $state(false), enterError = $state('');
@@ -104,7 +107,7 @@
 				<thead><tr><th>{t('site.you.when')}</th><th>{t('site.you.what')}</th><th class="num">{t('site.you.amount')}</th></tr></thead>
 				<tbody>{#each statement.data as line (line._id)}
 					<tr><td>{day(line._creationTime)}</td>
-						<td>{#if line.kind === 'job' && line.jobId}<a href="/job/{line.jobId}">{line.title ? (line.target ? t('site.you.lineGloss', { language: languageName(line.target), title: line.title }) : t('site.you.lineJob', { title: line.title })) : t('site.you.lineJobGone')}</a>{:else}{t('site.you.lineGrant')}{/if}</td>
+						<td>{#if line.kind === 'job' && line.jobId}<a href="/job/{line.jobId}">{line.title ? (line.target ? t('site.you.lineGloss', { language: languageName(line.target), title: lineTitle(line) }) : t('site.you.lineJob', { title: lineTitle(line) })) : t('site.you.lineJobGone')}</a>{:else}{t('site.you.lineGrant')}{/if}</td>
 						<td class="num">{line.delta > 0 ? '+' : ''}{usd(line.delta)}</td></tr>
 				{/each}</tbody>
 			</table></div>
@@ -114,7 +117,7 @@
 			<div class="tablewrap"><table class="list">
 				<thead><tr><th>{t('site.you.when')}</th><th>{t('site.you.film')}</th><th>{t('site.you.status')}</th><th class="num">{t('site.you.charged')}</th></tr></thead>
 				<tbody>{#each history.data as job (job._id)}
-					<tr><td>{day(job._creationTime)}</td><td><a href="/job/{job._id}">{job.title}</a></td><td>{t(`make.job.status.${job.status}`)}</td>
+					<tr><td>{day(job._creationTime)}</td><td><a href="/job/{job._id}">{job.title}</a>{#if job.titles}<OtherTitles metadata={{ titles: job.titles }} shown={job.title} />{/if}</td><td>{t(`make.job.status.${job.status}`)}</td>
 						<td class="num">{#if job.charged !== undefined}{usd(job.charged)}{:else if job.free}{t('site.you.free')}{:else if job.estimate && (job.status === 'queued' || job.status === 'running')}<span class="dim">{usd(job.estimate.low)}–{usd(job.estimate.high)}</span>{/if}</td></tr>
 				{/each}</tbody>
 			</table></div>

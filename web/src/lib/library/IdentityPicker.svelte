@@ -6,6 +6,7 @@
  import { api } from '../../../convex/_generated/api';
  import type { Id } from '../../../convex/_generated/dataModel';
  import { createRequestGate } from './library';
+ import OtherTitles from './OtherTitles.svelte';
  import { displayTitles, entityLabel, rankCandidates, type IdentityDraft, type WorkMetadata } from './metadata';
  import ReportButton from '../report/ReportButton.svelte';
  import { provide, watchErrors } from '../report/context.svelte';
@@ -39,6 +40,7 @@
  const ranked = $derived(rankCandidates((result.data?.candidates ?? []).filter(c => c.kind !== 'unknown'), { title, alternateTitles: searchTitles.slice(1), year, durationSeconds, episodic: initialEpisodeNumber !== undefined, ...(explicitKind ? { kind } : {}) }));
  const valid = $derived(!!title.trim() && title.trim().length <= 200 && (kind !== 'series' || Number.isSafeInteger(seasonNumber) && seasonNumber! >= 0 && Number.isSafeInteger(episodeNumber) && episodeNumber! >= 1));
  const selectedTitle = $derived(chosen ? displayTitles(chosen, locale).title : existingTitle || title.trim());
+ const selectedMetadata = $derived(chosen ?? suggestions.data?.find((s) => s.id === existingId)?.metadata);
  const ready = $derived(valid && !!(chosen || existingId || manual));
  const searching = $derived(busy || result.data?.status === 'pending');
  const searched = $derived(result.data?.status === 'done' && !chosen && !existingId && !manual);
@@ -156,10 +158,10 @@
    {#if searched}<button class="btn alt small" type="button" onclick={useManual}>{t('site.picker.none')}</button>{/if}
   {/if}
   {#if existingId || chosen}
-   <p><strong>{existingId ? t('site.picker.using', { kind }) : t('site.picker.selected')}</strong> {selectedTitle}</p>
+   <p><strong>{existingId ? t('site.picker.using', { kind }) : t('site.picker.selected')}</strong> {selectedTitle}{#if selectedMetadata}<OtherTitles metadata={selectedMetadata} language={locale} shown={selectedTitle} />{/if}</p>
    {#if !valid}<p class="small dim">{t('site.picker.missing')}</p>{/if}
   {/if}
-  {#if ready}<p role="status"><strong>{t('site.picker.ready')}</strong> {selectedTitle}{kind === 'series' ? ` · S${seasonNumber}E${episodeNumber}` : ''}{#if manual}<span class="small dim"> · <span>{t('site.unverified')}</span></span>{/if} <ReportButton label="wrongMatch" category="match" /></p>{:else if manual}<p class="small dim">{t('site.picker.unverifiedMissing')}</p>{/if}
+  {#if ready}<p role="status"><strong>{t('site.picker.ready')}</strong> {selectedTitle}{kind === 'series' ? ` · S${seasonNumber}E${episodeNumber}` : ''}{#if selectedMetadata}<OtherTitles metadata={selectedMetadata} language={locale} shown={selectedTitle} />{/if}{#if manual}<span class="small dim"> · <span>{t('site.unverified')}</span></span>{/if} <ReportButton label="wrongMatch" category="match" /></p>{:else if manual}<p class="small dim">{t('site.picker.unverifiedMissing')}</p>{/if}
  </div>
  {#if existingId || chosen || manual}<button class="linkbtn small" type="button" onclick={() => { rerank(); consumed = lookupKey; }}>{t('site.picker.change')}</button>
  {:else if !searched}<button class="btn alt small" type="button" onclick={useManual}>{t('site.picker.continue')}</button><p class="small dim">{t('site.picker.continueHelp')}</p>{/if}

@@ -10,6 +10,7 @@
 	import { mediaTitles, probeMedia, videoDuration } from '#lib/media/probe.ts';
 	import type { IdentityDraft } from '#lib/library/metadata.ts';
 	import { prepareSeriesFile } from '#lib/library/series-creation.ts';
+	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import DropZone from '#lib/DropZone.svelte';
 	import Stages, { type StageRow } from '#lib/Stages.svelte';
@@ -459,7 +460,7 @@
 </div>
 
 {#if seriesId && !seriesResult.isLoading}
-	{#if series}<p class="measure"><strong>{t('make.get.addingToSeries')}</strong> <a href={`/library/${series.id}`}>{series.title}</a> · <a href="/get">{t('make.get.chooseDifferent')}</a></p>
+	{#if series}<p class="measure"><strong>{t('make.get.addingToSeries')}</strong> <a href={`/library/${series.id}`}>{series.title}</a>{#if series.metadata}<OtherTitles metadata={series.metadata} shown={series.title} />{/if} · <a href="/get">{t('make.get.chooseDifferent')}</a></p>
 	{:else}<p class="error measure" role="alert">{#each t('make.get.seriesFailed', { library: '\u0001', different: '\u0002' }).split(/([\u0001\u0002])/) as part}{#if part === '\u0001'}<a href="/listings">{t('make.get.chooseSeries')}</a>{:else if part === '\u0002'}<a href="/get">{t('make.get.chooseDifferentLower')}</a>{:else}{part}{/if}{/each}</p>{/if}
 {/if}
 
@@ -482,7 +483,7 @@
 		<dt>{t('make.get.yourFile')}</dt><dd>{picked.file?.name}</dd>
 		<dt><label for="found-lang">{t('make.get.spokenLanguage')}</label></dt><dd>{@render languageSelect('found-lang')}</dd>
 		{#if audio.length}<dt><label for="found-audio">{t('make.get.audio')}</label></dt><dd>{@render audioSelect('found-audio')}</dd>{/if}
-		<dt>{t('make.get.matchedEntry')}</dt><dd><a href="/entry/{found.entry.no}">{entryNo(found.entry.no)} · {found.entry.title}</a></dd>
+		<dt>{t('make.get.matchedEntry')}</dt><dd><a href="/entry/{found.entry.no}">{entryNo(found.entry.no)} · {found.entry.title}</a>{#if found.entry.media}<OtherTitles metadata={found.entry.media} shown={found.entry.title} />{/if}</dd>
 		<dt>{t('make.get.edition')}</dt><dd>{found.entry.edition}</dd>
 		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(found.entry.words)}</dd>
 	</dl>
@@ -511,7 +512,7 @@
 	{#if (view === 'new' || view === 'found' && matchAssessing) && !makingFor && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} check={separateFor !== picked.file && !isSecondaryTrack(audio.find((a) => a.number === audioTrack) ?? {})} bind:assessing={matchAssessing} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">{t('make.get.yourFile')}</span><span class="dd">{t('make.get.fileMinutes', { name: picked.file?.name ?? '', minutes })}</span>
-		{#if makingFor}<span class="dt">{t('make.get.matchedEntry')}</span><span class="dd"><a href="/entry/{makingFor.no}">{entryNo(makingFor.no)} · {makingFor.title}</a></span>{/if}
+		{#if makingFor}<span class="dt">{t('make.get.matchedEntry')}</span><span class="dd"><a href="/entry/{makingFor.no}">{entryNo(makingFor.no)} · {makingFor.title}</a>{#if makingFor.media}<OtherTitles metadata={makingFor.media} shown={makingFor.title} />{/if}</span>{/if}
 		<label class="dt" for="lang">{t('make.get.spokenLanguage')}</label>
 		<span class="dd">
 			{@render languageSelect('lang')}

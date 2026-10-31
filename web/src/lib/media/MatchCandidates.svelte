@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import OtherTitles from '#lib/library/OtherTitles.svelte';
+	import { nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { api } from '../../../convex/_generated/api';
 	import type { Id } from '../../../convex/_generated/dataModel';
@@ -16,7 +18,7 @@
 		file: File; fp: string; lang: SpokenLanguage; track: number; workId?: Id<'works'>; entryId?: Id<'entries'>; check?: boolean; assessing?: boolean; onmatch: (no: number) => void;
 	} = $props();
 	const client = useConvexClient();
-	const candidates = useQuery(api.compatibility.candidates, () => ({ workId, entryId, lang }));
+	const candidates = useQuery(api.compatibility.candidates, () => ({ workId, entryId, lang, display: nativeLanguage.code }));
 	const status = useQuery(api.compatibility.status, {});
 	let busy = $state(false), progress = $state(0), message = $state('');
 	const checks = $derived(check && status.data?.automaticReuse ? (candidates.data ?? []).filter((c) => c.windows?.length) : []);
@@ -52,7 +54,7 @@
 	<div class="notice measure" style="margin:20px 0">
 		<h3>{t('site.match.heading')}</h3>
 		{#each candidates.data as candidate (candidate.entryId)}
-			<p class="small"><a href="/entry/{candidate.no}">{candidate.title} · {candidate.edition}</a></p>
+			<p class="small"><a href="/entry/{candidate.no}">{candidate.title} · {candidate.edition}</a>{#if candidate.titles}<OtherTitles metadata={{ titles: candidate.titles }} shown={candidate.title} />{/if}</p>
 		{/each}
 		{#if !status.data?.automaticReuse}<p class="small dim">{t('site.match.needOriginals')}</p>{/if}
 		{#if busy}<p class="small" role="status">{t('site.match.checking', { progress })}</p>{/if}

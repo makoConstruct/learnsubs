@@ -16,6 +16,7 @@
 	import { mapView } from './map-open.svelte';
 	import { cowatch, Session } from './session.svelte';
 	import SwarmMap from './SwarmMap.svelte';
+	import OtherTitles from '../library/OtherTitles.svelte';
 	import ReportButton from '../report/ReportButton.svelte';
 	import { provide, watchErrors } from '../report/context.svelte';
 	import { record } from '../report/log';
@@ -26,6 +27,10 @@
 	const client = useConvexClient();
 	const preview = useQuery(api.cowatch.room, () => ({ token }));
 	const session = $derived(cowatch.session?.token === token ? cowatch.session : null);
+	// The film's other titles are looked up here, not sent, so each viewer reads their own language's.
+	const shownFilm = $derived(session?.film ?? preview.data?.film);
+	const filmFiles = useQuery(api.entries.byFile, () => (session?.film?.fp ? { fp: session.film.fp } : 'skip'));
+	const filmMedia = $derived(filmFiles.data?.find((row) => row.entry.title === shownFilm?.title)?.entry.media);
 	let asking = $state(false), busy = $state(false), error = $state('');
 	const fail = (e: unknown) => (error = errorText(e));
 
@@ -91,7 +96,8 @@
 
 <div class="mast measure">
 	<div class="kicker">{t('cowatch.view.kicker')}</div>
-	<h1>{(session?.film ?? preview.data?.film)?.title ?? t('cowatch.title')}</h1>
+	<h1>{shownFilm?.title ?? t('cowatch.title')}</h1>
+	{#if filmMedia}<OtherTitles block metadata={filmMedia} shown={shownFilm?.title} />{/if}
 </div>
 
 {#if error}<p class="error">{error} <ReportButton category="together" detail={error} /></p>{/if}

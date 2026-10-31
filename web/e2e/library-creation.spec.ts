@@ -249,6 +249,15 @@ test('a track with no dialogue once signs and furigana are out can\'t be chosen,
 });
 
 const seriesContext = { id: 'series-context', kind: 'series', title: '薬屋のひとりごと', languages: ['ja'], seasons: [{ seasonNumber: 1, episodes: [{ entries: [{ minutes: 24 }] }] }] };
+test('the series being added to shows its romanization and the viewer\'s translation beside its title', async ({ page }, testInfo) => {
+ const metadata = { titles: [{ language: 'ja', native: true, text: 'コウペンちゃん', romanizations: [{ text: 'Kōpen-chan', language: 'ja-Latn', source: 'wikidata' }] }, { language: 'en', text: 'Koupen-chan English' }] };
+ await page.addInitScript(series => { Object.assign(window, { series }); }, { ...seriesContext, title: 'コウペンちゃん', metadata });
+ await page.goto(`${base}creation-test?series=series-context`);
+ const line = page.locator('p').filter({ hasText: 'Adding to series:' });
+ await expect(line).toContainText('コウペンちゃん · Kōpen-chan · Koupen-chan English');
+ await expect(line.getByRole('link', { name: 'コウペンちゃん', exact: true })).toBeVisible();
+ if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/adding-to-series.png` });
+});
 test('series entry point waits for file checks then selects the library series and parses only episode numbers', async ({ page }) => {
  await page.addInitScript(series => { Object.assign(window, { series, filename: 'S01E05-Covert Operations [DF40B67D].mkv', duration: 1380, delayProbe: true }); }, seriesContext);
  await page.goto(`${base}creation-test?series=series-context`);

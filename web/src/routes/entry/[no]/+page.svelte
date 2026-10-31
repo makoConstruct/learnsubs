@@ -8,9 +8,8 @@
 	import { rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fingerprint } from '#lib/fingerprint.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
-	import { displayTitles } from '#lib/library/metadata.ts';
+	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { displayLocaleNow, languageName } from '#lib/languages.ts';
-	import { nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 
 	let no = $derived(Number(page.params.no));
@@ -53,10 +52,7 @@
 	<div class="mast measure">
 		<div class="kicker"><a href="/listings">{t('nav.listings')}</a> / {t('site.entry.kickerNo', { no: entryNo(e.no) })}</div>
 		<h1 dir="auto">{e.title}</h1>
-		{#if e.media}{@const names = displayTitles(e.media, nativeLanguage.code)}
-			{#if names.romanized}<p class="sub">{names.romanized}</p>{/if}
-			{#if names.localized}<p class="sub" dir="auto">{names.localized}</p>{/if}
-		{/if}
+		{#if e.media}<OtherTitles block metadata={e.media} shown={e.title} />{/if}
 		{#if e.titleSrc || e.year}<p class="sub" lang={e.lang} dir="auto">{[e.titleSrc, e.year].filter(Boolean).join(' · ')}</p>{/if}
 	</div>
 

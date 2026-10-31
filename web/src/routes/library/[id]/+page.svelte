@@ -4,7 +4,8 @@
 	import { api } from '../../../../convex/_generated/api';
 	import type { Id } from '../../../../convex/_generated/dataModel';
 	import { entryNo, fmtN } from '#lib/format.ts';
-	import { displayTitles, entityLabel, inLanguage } from '#lib/library/metadata.ts';
+	import { entityLabel, inLanguage } from '#lib/library/metadata.ts';
+	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { languageName } from '#lib/languages.ts';
 	import { nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
@@ -24,7 +25,7 @@
 	<div class="mast measure">
 		<div class="kicker"><a href="/listings">{t('site.work.library')}</a> / {t(`site.work.kind.${work.kind}`)}</div>
 		<h1 dir="auto">{work.title}</h1>
-		{#if work.metadata}{@const titles = displayTitles(work.metadata, nativeLanguage.code)}{#if titles.romanized}<p class="sub">{titles.romanized}</p>{/if}{#if titles.localized}<p class="sub" dir="auto">{titles.localized}</p>{/if}{:else}<p class="small dim">{t('site.unverified')}</p>{/if}
+		{#if work.metadata}<OtherTitles block metadata={work.metadata} shown={work.title} />{:else}<p class="small dim">{t('site.unverified')}</p>{/if}
 	</div>
 	<div class="row">
 		<div class="measure">
@@ -47,7 +48,7 @@
 			<section class="section">
 				<h3>{season.seasonNumber === 0 ? t('site.work.specials') : t('site.work.season', { n: season.seasonNumber })}</h3>
 				<div class="tablewrap"><table class="list"><thead><tr><th>{t('site.work.colEpisode')}</th><th>{t('site.listings.colTitle')}</th><th>{t('site.listings.colLangs')}</th><th class="num">{t('site.listings.colVersions')}</th></tr></thead>
-					<tbody>{#each season.episodes as episode (episode.id)}<tr><td class="mono">{episode.episodeNumber}</td><td><a href={episode.href}>{episode.title}</a></td><td>{names(episode.languages)}</td><td class="num">{episode.entryCount}</td></tr>{/each}</tbody>
+					<tbody>{#each season.episodes as episode (episode.id)}<tr><td class="mono">{episode.episodeNumber}</td><td><a href={episode.href}>{episode.title}</a>{#if episode.metadata}<OtherTitles metadata={episode.metadata} shown={episode.title} />{/if}</td><td>{names(episode.languages)}</td><td class="num">{episode.entryCount}</td></tr>{/each}</tbody>
 				</table></div>
 			</section>
 		{/each}

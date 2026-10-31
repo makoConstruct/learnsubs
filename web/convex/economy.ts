@@ -9,6 +9,7 @@ import { userError } from './errors';
 import { lang } from './schema';
 import { hasLlmAids, transcriberOf } from '../src/lib/languages';
 import { usd } from '../src/lib/money';
+import { titlesIn, type LocalizedText } from '../src/lib/library/metadata';
 
 // Accounts' money: a pre-economic placeholder (CLAUDE.md). Best effort; rows may be wiped between rounds. Every amount
 // is integer µUSD ($1 = 1,000,000).
@@ -143,28 +144,30 @@ export const isAddition = (job: Pick<Doc<'jobs'>, 'sourceId' | 'baseEntry'>) => 
 /** Whether a job adds subtitles it uploaded to a source, rather than a gloss. */
 export const addsSubtitles = (job: Pick<Doc<'jobs'>, 'sourceId' | 'generateGloss'>) => job.sourceId !== undefined && !job.generateGloss;
 
+const jobTitles = (job: Doc<'jobs'>, display?: string): { titles?: LocalizedText[] } => (job.media ? { titles: titlesIn(job.media.titles, display ?? 'en') } : {});
+
 /** The caller's ledger, newest first; a job's line names its film, and a gloss added to an entry its language. */
 export const statement = query({
-	args: {},
-	handler: async (ctx) => {
+	args: { display: v.optional(v.string()) },
+	handler: async (ctx, { display }) => {
 		const userId = await getAuthUserId(ctx);
 		if (!userId) return [];
 		const lines = await ctx.db.query('ledger').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(50);
 		return Promise.all(lines.map(async ({ _id, _creationTime, delta, kind, jobId }) => {
 			const job = jobId && await ctx.db.get(jobId);
-			return { _id, _creationTime, delta, kind, jobId, ...(job && { title: job.title }), ...(job && isAddition(job) && !addsSubtitles(job) && job.target !== undefined && { target: job.target }) };
+			return { _id, _creationTime, delta, kind, jobId, ...(job && { title: job.title, ...jobTitles(job, display) }), ...(job && isAddition(job) && !addsSubtitles(job) && job.target !== undefined && { target: job.target }) };
 		}));
 	}
 });
 
 /** The caller's last 50 generations, for /you. */
 export const history = query({
-	args: {},
-	handler: async (ctx) => {
+	args: { display: v.optional(v.string()) },
+	handler: async (ctx, { display }) => {
 		const userId = await getAuthUserId(ctx);
 		if (!userId) return [];
 		const jobs = await ctx.db.query('jobs').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(50);
-		return jobs.map(({ _id, _creationTime, title, status, estimate, charged, free }) => ({ _id, _creationTime, title, status, estimate, charged, free }));
+		return jobs.map((job) => { const { _id, _creationTime, title, status, estimate, charged, free } = job; return { _id, _creationTime, title, ...jobTitles(job, display), status, estimate, charged, free }; });
 	}
 });
 

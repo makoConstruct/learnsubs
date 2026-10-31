@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayTitles, entityLabel, inLanguage, metadataIn, rankCandidates, portableMedia, readMedia, preserveRomanizationChoices, trimMetadata, type WorkMetadata } from './metadata';
+import { displayTitles, otherTitles, titlesIn, entityLabel, inLanguage, metadataIn, rankCandidates, portableMedia, readMedia, preserveRomanizationChoices, trimMetadata, type WorkMetadata } from './metadata';
 
 const film: WorkMetadata = { qid: 'Q1', kind: 'movie', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true }, { language: 'en', text: 'Spirited Away' }], aliases: [], descriptions: [], years: [2001], genres: [], countries: [], creators: [], runtimes: [{ amount: 125, unit: 'Q7727', seconds: 7500 }], fetchedAt: 1 };
 describe('media identity evidence', () => {
@@ -112,4 +112,27 @@ it('keeps names only in languages a viewer can have, and gives each viewer just 
 	}
 	expect(metadataIn(kept, 'fr').aliases).toEqual([]);
 	expect(metadataIn(kept, 'fr', true)).toMatchObject({ titles: work.titles, aliases: work.aliases });
+});
+
+describe('otherTitles', () => {
+	const titles = [{ language: 'ja', native: true, text: 'コウペンちゃん', romanizations: [{ text: 'Kōpen-chan', language: 'ja-Latn', source: 'wikidata' as const }] },
+		{ language: 'en', text: 'Koupen-chan' }, { language: 'fr', text: 'Petit Koupen' }];
+	it('gives the romanization and then the viewer\'s translation', () => {
+		expect(otherTitles({ titles }, 'fr', 'コウペンちゃん')).toEqual(['Kōpen-chan', 'Petit Koupen']);
+	});
+	it('falls back to English for a language with no title of its own', () => {
+		expect(otherTitles({ titles }, 'de', 'コウペンちゃん')).toEqual(['Kōpen-chan', 'Koupen-chan']);
+	});
+	it('gives nothing for a title with no others, such as an unverified one', () => {
+		expect(otherTitles({ titles: [{ language: 'und', text: 'Home video' }] }, 'en', 'Home video')).toEqual([]);
+	});
+	it('repeats no text, whether the shown title is that text or that text with an episode\'s numbers', () => {
+		expect(otherTitles({ titles }, 'en', 'Koupen-chan')).toEqual(['Kōpen-chan']);
+		expect(otherTitles({ titles: [{ language: 'en', text: 'Film' }, { language: 'ja', native: true, text: 'フィルム' }] }, 'en', 'Film · S01E02')).toEqual([]);
+		expect(otherTitles({ titles: [{ language: 'en', text: 'Same' }, { language: 'ja', native: true, text: 'Same' }] }, 'en', 'Same')).toEqual([]);
+	});
+	it('titlesIn keeps what displayTitles needs for that language', () => {
+		expect(displayTitles({ titles: titlesIn(titles, 'fr') }, 'fr')).toEqual(displayTitles({ titles }, 'fr'));
+		expect(titlesIn(titles, 'fr')).toHaveLength(2);
+	});
 });
