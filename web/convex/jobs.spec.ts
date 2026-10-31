@@ -539,9 +539,10 @@ describe('making a new source in a family', () => {
 		await t.run(async (ctx) => { for (const f of await ctx.db.query('files').collect()) await ctx.db.patch(f._id, { audioTrack: undefined }); });
 		await expect(ask(t, entryId, { audioTrack: 4 })).resolves.toBeDefined();
 	});
-	it('refuses an offset that isn\'t a number, or one with no family', async () => {
+	it('refuses an offset that isn\'t a number, one past what copies can differ by, or one with no family', async () => {
 		const t = convexTest(schema, modules), { entryId } = await family(t);
-		await expect(ask(t, entryId, { anchorOffsetSeconds: Infinity })).rejects.toThrow(/bad offset/);
+		for (const anchorOffsetSeconds of [Infinity, NaN, 1e300, 6.001, -6.001]) await expect(ask(t, entryId, { anchorOffsetSeconds })).rejects.toThrow(/make\.reloadFile/);
+		for (const anchorOffsetSeconds of [6, -6]) await expect(ask(t, entryId, { anchorOffsetSeconds })).resolves.toBeDefined();
 		await expect(t.mutation(api.jobs.create, { ...createInput, audioTrack: 3, anchorOffsetSeconds })).rejects.toThrow(/bad offset/);
 	});
 	it('is estimated and admitted as a new family is, for the same inputs', async () => {
@@ -606,6 +607,17 @@ describe('making a new source in a family', () => {
 		expect(sourceOffset(access.subtitleOffsetSeconds, sources[0].anchorOffsetSeconds)).toBe(anchorOffsetSeconds);
 		const job = (await t.query(api.jobs.get, { jobId }))!;
 		expect(job.memberOffsetSeconds).toBe(anchorOffsetSeconds);
+	});
+	it('tells a new source\'s page its own member\'s offset, when the fingerprint has another copy\'s row too', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t);
+		await t.run(async (ctx) => {
+			for (const f of await ctx.db.query('files').collect()) await ctx.db.patch(f._id, { subtitleOffsetSeconds: -3 }); // the oldest row is another copy's
+			await ctx.db.insert('files', { fp: jobInput.fp, size: jobInput.size, entryId, audioTrack: 3, subtitleOffsetSeconds: anchorOffsetSeconds, wrappedKey: 'mine', keyId: 'mine' });
+		});
+		const jobId = await ask(t, entryId);
+		await started(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		expect((await t.query(api.jobs.get, { jobId }))!.memberOffsetSeconds).toBe(anchorOffsetSeconds);
 	});
 	it('tells a job\'s page the offset of the member an addition came from', async () => {
 		const t = convexTest(schema, modules), { sourceId } = await family(t);

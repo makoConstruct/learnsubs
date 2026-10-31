@@ -27,6 +27,7 @@ const STAGES: Stage[] = [
 // A gloss added to an archive entry (addTranslation) runs only these: the source is already timed.
 const ADD_STAGES = STAGES.filter((s) => s.id === 'gloss' || s.id === 'pair' || s.id === 'influence');
 const ROLES = ['audio', 'src_subs', 'tr_subs'] as const;
+const MAX_ANCHOR_OFFSET = 6;
 const UPLOAD_LIFETIME = 24 * 3600_000;
 const LATE_UPLOAD_CLEANUP = 3600_000;
 // Modal stops run_job after 6 hours (serve.py): a job still active this long after it started has died silently.
@@ -85,7 +86,9 @@ export const create = mutation({
 			throw userError('make.badLength');
 		if (!a.target || !isTranslationLanguage(a.target)) throw userError('make.reloadLanguage');
 		if (a.trLanguage !== undefined && !isTranslationLanguage(a.trLanguage)) throw userError('make.badSubtitleLanguage');
-		if (a.anchorOffsetSeconds !== undefined && (!a.entryId || !Number.isFinite(a.anchorOffsetSeconds))) throw new Error('bad offset');
+		if (a.anchorOffsetSeconds !== undefined && !a.entryId) throw new Error('bad offset');
+		// Compatible copies match within a lag of 5 s. Beyond this, the source's subtitles would show for nobody.
+		if (a.anchorOffsetSeconds !== undefined && !(Math.abs(a.anchorOffsetSeconds) <= MAX_ANCHOR_OFFSET)) throw userError('make.reloadFile');
 		let media;
 		if (a.entryId) {
 			if (identity || a.workId) throw userError('make.oneIdentity');
@@ -291,9 +294,11 @@ const madeSource = async (db: DatabaseReader, job: Doc<'jobs'>) => {
 	const entryId = job.entryId;
 	return entryId && (await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).find((s) => s.jobId === job._id)?._id;
 };
-/** The offset of the member a finished job came from, for its page's download: its fingerprint stays here. */
+/** The offset of the member a finished job came from, for its page's download: its fingerprint stays here. A new source
+ * kept it. An addition didn't, and a fingerprint can have several copies' rows: best effort, the exact file's or the oldest. */
 const memberOffset = async (db: DatabaseReader, job: Doc<'jobs'>) => {
 	const entryId = job.entryId;
+	if (job.anchorOffsetSeconds !== undefined) return job.anchorOffsetSeconds;
 	if (!entryId) return undefined;
 	const rows = await db.query('files').withIndex('by_fp_entry', (q) => q.eq('fp', job.fp).eq('entryId', entryId)).take(20);
 	const row = rows.find((f) => !f.wrappedKey) ?? rows[0];
