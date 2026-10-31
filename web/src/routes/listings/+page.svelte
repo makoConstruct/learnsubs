@@ -37,7 +37,7 @@
 			<label>{t('site.listings.lang')}<select name="lang" value={args.lang ?? ''}><option value="">{t('site.listings.allLangs')}</option>{#each facets.data?.languages ?? [] as lang}<option value={lang}>{languageName(lang)}</option>{/each}</select></label>
 			<label>{t('site.listings.genre')}<select name="genre" value={args.genre ?? ''}><option value="">{t('site.listings.allGenres')}</option>{#each facets.data?.genres ?? [] as genre}<option value={genre.id}>{entityLabel(genre, nativeLanguage.code)}</option>{/each}</select></label>
 		</div>
-		<div class="actions"><button class="btn small" type="submit">{t('site.listings.apply')}</button><a class="small" href="/listings">{t('site.listings.clear')}</a></div>
+		<div class="actions"><button class="btn small" type="submit">{t('site.listings.apply')}</button><a class="small" href={learningLanguage.code ? '/listings?lang=all' : '/listings'}>{t('site.listings.clear')}</a></div>
 	</form>
 	<p class="aside">{t('site.listings.aside')}</p>
 </div>
@@ -59,7 +59,7 @@
 				<td>{item.languages.map(languageName).join(', ')}</td><td class="num">{item.entryCount}</td>
 			</tr>{/each}</tbody>
 		</table></div>
-	{:else}
+	{:else if !results.data?.nextCursor}<!-- An empty page with more to read says nothing: Next is below. -->
 		<p class="intro">{t('site.listings.none')}</p>
 		<p class="dim">{t('site.listings.noneHelp')}</p>
 		<a class="btn" href="/get">{t('site.listings.make')} <span class="arr">→</span></a>

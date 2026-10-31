@@ -68,7 +68,7 @@ test('prefills editable anime hints with an unknown season and submits the confi
 test('a filename without a title falls back to the container title tag and searches it straight away', async ({ page }) => {
 	await page.addInitScript(() => { (window as any).filename = 'VID_20240101_123456.mp4'; (window as any).mediaTitles = ['Spirited Away (2001) 1080p']; });
 	await page.reload();
-	await expect(page.getByRole('textbox', { name: 'Series title', exact: true })).toHaveValue('Spirited Away');
+	await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toHaveValue('Spirited Away');
 	await expect.poll(() => page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'metadata:request').map((c: any) => c.args.title))).toEqual(['Spirited Away']);
 });
 
@@ -76,13 +76,12 @@ test('a filename and tags without a title leave the title field required and uns
 	await page.addInitScript(() => { (window as any).filename = 'video.mp4'; });
 	await page.reload();
 	await expect(page.getByText('No title could be read from the file.', { exact: false })).toBeVisible();
-	await expect(page.getByRole('textbox', { name: 'Series title', exact: true })).toHaveValue('');
+	await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toHaveValue('');
 	expect(await page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'metadata:request'))).toEqual([]);
 });
 
 test('requires an explicit manual fallback and cancels the private job when leaving reference extraction', async ({ page }) => {
- await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
- await page.getByRole('radio', { name: 'Film', exact: true }).check();
+ await expect(page.getByRole('radio', { name: 'Film', exact: true })).toBeChecked();
 	const make = page.getByRole('button', { name: 'Make the learnsub' });
 	await expect(make).toBeDisabled();
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
@@ -159,8 +158,7 @@ test('Start stops before creating a job when the counted subtitles cost more tha
 });
 
 test('failed optional reference extraction still creates the exact-file learnsub', async ({ page }) => {
- await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
- await page.getByRole('radio', { name: 'Film', exact: true }).check();
+ await expect(page.getByRole('radio', { name: 'Film', exact: true })).toBeChecked();
 	await page.evaluate(() => { (window as any).failReference = true; });
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
 	await page.getByRole('button', { name: 'Make the learnsub' }).click();
@@ -174,8 +172,7 @@ test('failed optional reference extraction still creates the exact-file learnsub
 
 
 test('mandatory gloss keeps supplied translation subtitles and cannot be disabled', async ({ page }) => {
- await expect(page.getByRole('radio', { name: 'TV / anime episode' })).toBeChecked();
- await page.getByRole('radio', { name: 'Film', exact: true }).check();
+ await expect(page.getByRole('radio', { name: 'Film', exact: true })).toBeChecked();
  await page.evaluate(()=>{(window as any).failReference=true;});
  await expect(page.getByText("Since no English subtitles were provided, we'll generate a gloss (a very literal translation) in English.")).toBeVisible();
  await expect(page.getByRole('link',{name:'English',exact:true})).toHaveAttribute('href','/you');

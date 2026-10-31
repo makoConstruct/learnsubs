@@ -18,7 +18,8 @@ type Genre = Infer<typeof named>;
 const GROUP_WORKS = 1000, WORK_ENTRIES = 1000, SCAN = 500;
 const languages = (entries: Doc<'entries'>[]) => [...new Set(entries.map((e) => e.lang))].sort();
 const fold = (texts: (string | undefined)[]) => [...new Set(texts.flatMap((t) => t ? [searchableTitle(t)] : []))].join(' ').slice(0, 4000);
-const sortKey = (title: string, key: string) => `${searchableTitle(title).slice(0, 100)}\t${key}`;
+/** Rows with a provider-linked identity list first, so unverified guesses don't crowd out the real titles. */
+const sortKey = (title: string, key: string, verified: boolean) => `${verified ? 0 : 1}\t${searchableTitle(title).slice(0, 100)}\t${key}`;
 /** JSON with sorted keys, to compare stored values with recomputed ones. */
 const stable = (value: unknown) => JSON.stringify(value, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x);
 function pageSize(limit = 24, cursor?: string) {
@@ -55,12 +56,12 @@ async function buildRow(db: DatabaseWriter, key: string): Promise<{ row: Row; ge
 		}
 		if (!entries.length) return null;
 		const title = identityTitle(root), genres = root.metadata?.genres ?? [];
-		return { row: { key, workId, kind: root.kind, title, sort: sortKey(title, key), href: `/library/${key}`, languages: languages(entries),
+		return { row: { key, workId, kind: root.kind, title, sort: sortKey(title, key, !!root.wikidataId), href: `/library/${key}`, languages: languages(entries),
 			genres: genres.map((g) => g.id), entryCount: entries.length, search: fold(texts) }, genres };
 	}
 	const entryId = db.normalizeId('entries', key), entry = entryId && await db.get(entryId);
 	if (!entry || await groupKey(db, entry) !== key) return null;
-	return { row: { key, kind: 'unresolved', title: entry.title, sort: sortKey(entry.title, key), href: `/entry/${entry.no}`, languages: [entry.lang],
+	return { row: { key, kind: 'unresolved', title: entry.title, sort: sortKey(entry.title, key, false), href: `/entry/${entry.no}`, languages: [entry.lang],
 		genres: [], entryCount: 1, search: fold([entry.title, entry.titleSrc]) }, genres: [] };
 }
 

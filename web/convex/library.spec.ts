@@ -65,6 +65,15 @@ describe('simple archive library', () => {
 		expect((await t.query(api.library.browse, { lang: 'fr' })).items).toEqual([]);
 		expect(await t.query(api.library.facets, {})).toEqual({ kinds: ['movie', 'unresolved'], languages: ['ja'], genres: [] });
 	});
+	it('lists provider-linked titles before unverified ones and unidentified entries, and pages across them', async () => {
+		const t = convexTest(schema, modules);
+		const { workId: unverified } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Aardvark guess' });
+		const linked = await t.run((ctx) => ctx.db.insert('works', { kind: 'movie', title: 'Zebra film', search: 'zebra film', wikidataId: 'Q1', updatedAt: 1 }));
+		await entry(t, 1, unverified); await entry(t, 2, linked); const none = await entry(t, 3);
+		const first = await t.query(api.library.browse, { limit: 2 });
+		expect(first.items.map(i => i.id)).toEqual([linked, unverified]);
+		expect((await t.query(api.library.browse, { limit: 2, cursor: first.nextCursor! })).items.map(i => i.id)).toEqual([none]);
+	});
 	it('keeps admin correction authenticated and preserves entry numbers and editions', async () => {
 		const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Corrected title' });
