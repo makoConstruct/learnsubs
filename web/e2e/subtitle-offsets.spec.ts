@@ -38,10 +38,10 @@ test.beforeAll(async () => {
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
 if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',...(window.entryNoTrack?{}:{audioTrack:1})};
 if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',audioTrack:1};
-if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.removedEntry?{}:{entryId:'entry-1'}),...(window.jobSource&&{sourceId:window.jobSource}),...(window.memberOffset!==undefined&&{memberOffsetSeconds:window.memberOffset}),stages:[],audioTrack:1};
+if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...window.jobFields,...(window.removedEntry?{}:{entryId:'entry-1'}),...(window.jobSource&&{sourceId:window.jobSource}),...(window.memberOffset!==undefined&&{memberOffsetSeconds:window.memberOffset}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
 if(name==='entries:layers')return window.familySources?{sources:window.familySources}:null;
-if(name==='economy:offer'){window.offerAsked=a;return window.glossOffer===undefined?{kind:'anon',left:3}:window.glossOffer;}
+if(name==='economy:offer'){window.offerAsked=a;(window.offersAsked??=[]).push(a);return window.glossOffer===undefined?{kind:'anon',left:3}:window.glossOffer;}
 if(name==='compatibility:candidates')return window.matchCandidates??null;
 if(name==='compatibility:status')return window.compatStatus??{retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
@@ -49,11 +49,15 @@ if(name==='compatibility:fileAccess')return window.fileAccess??{status:'compatib
 if(name==='jobs:isFile'){await window.fileCheck;return true;}
 if(name==='entries:layers')return (await fetch('/offset-layers')).json();
 if(name==='entries:layerUrls'){window.layersOpened=true;return (await fetch('/offset-layer-urls?source='+args.sourceId)).json();}throw new Error('Unexpected query '+name);},
-mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:addTranslation'){if(window.addRefused)throw {data:{code:window.addRefused}};return 'job-9';}throw new Error('Unexpected mutation '+name);},
+mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:addTranslation'){if(window.addRefused)throw {data:{code:window.addRefused}};return 'job-9';}
+if(name==='jobs:uploadUrl')return {key:'k',url:location.origin+'/subs-upload'};if(name==='jobs:start'){if(window.startRefused)throw {data:{code:window.startRefused}};return null;}if(name==='jobs:cancelUpload')return true;throw new Error('Unexpected mutation '+name);},
 action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});
 if(name==='compatibility:registerEntry'&&window.registerAnswers){if(window.registerRefused)throw {data:{code:window.registerRefused}};return null;}
 if(name==='compatibility:assess'&&window.verdict){if(window.accessAfterMatch)window.fileAccess=window.accessAfterMatch;return window.verdict;}
 throw new Error('Unexpected action '+name);}});`);
+	// The read through the file, counted and, with window.scanGate, held.
+	const embedded = fixture('embedded.js', `import * as real from '/src/lib/subs/embedded.ts';export * from '/src/lib/subs/embedded.ts';
+export const embeddedSubtitleFiles=async(file,progress)=>{window.subsScans=(window.subsScans??0)+1;await window.scanGate;return real.embeddedSubtitleFiles(file,progress);};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';import Job from '/src/routes/job/[id]/+page.svelte';
 import {rememberKey} from '/src/lib/saveas.ts';
 import Player from '/src/lib/render/Player.svelte';import {picked} from '/src/lib/picked.svelte.ts';import {Session,identity} from '/src/lib/cowatch/session.svelte.ts';
@@ -64,7 +68,7 @@ let app=mount(location.pathname.includes('job-result')?Job:Watch,{target:documen
 window.openGuest=async(key)=>{const file=picked.file;await unmount(app);app=mount(Player,{target:document.querySelector('#app'),props:{file,learnsub:window.shared.learnsub,lang:window.shared.lang,...(key&&{subtitleKey:key,sync:{bind:()=>()=>{},canControl:true}})}});};`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: config, cacheDir: join(directory, 'vite'),
 		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
-			'convex-svelte': client, '$app/state': router, '$app/navigation': router, '$app/env/public': env,
+			'#lib/subs/embedded.ts': embedded, 'convex-svelte': client, '$app/state': router, '$app/navigation': router, '$app/env/public': env,
 			'#lib': resolve('src/lib')
 		} }, server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, fs: { allow: [resolve('..'), directory] } } });
 	await server.listen(); base = server.resolvedUrls!.local[0];
@@ -447,6 +451,166 @@ test('a gloss whose price changed before the click says so and stays on the page
 	await expect(page.locator('.add-gloss [role=alert]')).toContainText('This would now cost more than you were shown');
 	await expect(add).toBeEnabled();
 	expect(await page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBeUndefined();
+});
+
+/** The fixture with `tracks` of subtitles: [language, title, SRT of the copy's own times]. Its offset of 1 s puts the source's 2-5 s and 7-10 s at the copy's 1-4 s and 6-9 s. */
+function withSubtitles(name: string, tracks: [string, string, string][]) {
+	const path = join(directory, name);
+	const inputs = tracks.flatMap(([, , srt], i) => { const file = join(directory, `${name}-${i}.srt`); writeFileSync(file, srt); return ['-i', file]; });
+	execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', videoPath, ...inputs, '-map', '0', ...tracks.flatMap((_, i) => ['-map', `${i + 1}:s`]), '-c', 'copy', '-c:s', 'srt',
+		...tracks.flatMap(([language, title], i) => [`-metadata:s:s:${i}`, `language=${language}`, `-metadata:s:s:${i}`, `title=${title}`]), path]);
+	return path;
+}
+const FULL_TRACK = '1\n00:00:01,000 --> 00:00:04,000\nHallo\n\n2\n00:00:06,000 --> 00:00:09,000\nDanke\n';
+const SIGNS_TRACK = '1\n00:00:01,000 --> 00:00:01,500\nEin Schild\n';
+const openSubs = async (page: Page, video: string, o: Record<string, unknown> = {}) => {
+	await page.addInitScript((o) => { localStorage.setItem('native-language', 'de'); Object.assign(window, o); }, o);
+	await open(page, timings, video);
+};
+const calls = (page: Page, name: string) => page.evaluate((name) => ((window as unknown as { archiveCalls?: { name: string; args: Record<string, unknown> }[] }).archiveCalls ?? []).filter((c) => c.name === name).map((c) => c.args), name);
+const addSubs = (page: Page) => page.getByRole('button', { name: 'Add translation subtitles from this video' });
+const scans = (page: Page) => page.evaluate(() => (window as unknown as { subsScans?: number }).subsScans ?? 0);
+/** The offer's first click, which reads the tracks. */
+const readTracks = async (page: Page) => {
+	await addSubs(page).click();
+	await expect(page.locator('.add-subs select')).toBeVisible();
+};
+
+test('adds a track of the video: its text on the source\'s timeline, at the price shown, with the key that opened the entry', async ({ page }) => {
+	const film = withSubtitles('subs.mkv', [['spa', 'Signs', SIGNS_TRACK], ['deu', 'Full', FULL_TRACK], ['fra', 'Film', FULL_TRACK], ['eng', 'Has', FULL_TRACK]]);
+	let uploaded = '', type = '';
+	await page.route('**/subs-upload', (r) => { uploaded = r.request().postData() ?? ''; type = r.request().headers()['content-type']; return r.fulfill({ status: 200 }); });
+	await openSubs(page, film, { glossOffer: { kind: 'paid', low: 10000, high: 20000, balance: 500000 } });
+	await expect(addSubs(page)).toBeVisible();
+	await expect(page.locator('.add-subs select')).toHaveCount(0);
+	expect(await scans(page)).toBe(0); // nothing is read through the file before the click
+	await readTracks(page);
+	expect(await scans(page)).toBe(1);
+	const options = page.locator('.add-subs option');
+	// Not the film's language, nor one the source has subtitles in.
+	await expect(options).toHaveText([/spa · Signs · 1 lines · not a full dialogue track$/, /deu · Full · 2 lines$/]);
+	expect(await options.evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).disabled))).toEqual([true, false]);
+	await expect(page.locator('.add-subs select')).toHaveValue(/\d+/);
+	await expect(page.locator('.add-subs')).toContainText('Estimated cost $0.01–$0.02. You have $0.50.');
+	await expect(page.locator('.add-subs')).not.toContainText('Read as');
+	expect(await page.evaluate(() => (window as unknown as { offersAsked: Record<string, unknown>[] }).offersAsked.at(-1)))
+		.toMatchObject({ lang: 'fr', addition: true, hasTrSubs: true, hasSrcSubs: false, trChars: 'HalloDanke'.length });
+	await addSubs(page).click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
+	const [added] = await calls(page, 'jobs:addTranslation');
+	expect(added).toMatchObject({ sourceId: 'source-1', target: 'de', kind: 'subtitles', trChars: 'HalloDanke'.length, key: expect.stringMatching(/^[0-9a-f]{64}$/), fp: expect.any(String), size: expect.any(Number) });
+	expect(added).not.toHaveProperty('upTo');
+	expect(await calls(page, 'jobs:uploadUrl')).toEqual([{ jobId: 'job-9', key: added.key, role: 'tr_subs' }]);
+	expect(uploaded).toContain('00:00:02,000 --> 00:00:05,000\nHallo');
+	expect(uploaded).toContain('00:00:07,000 --> 00:00:10,000\nDanke');
+	expect(type).toContain('text/plain');
+	expect(await calls(page, 'jobs:start')).toEqual([{ jobId: 'job-9', key: added.key, upTo: 20000 }]);
+	expect(await calls(page, 'jobs:cancelUpload')).toEqual([]);
+	expect(await page.evaluate(async () => (await import(/* @vite-ignore */ '/src/lib/saveas.ts')).recallKey('job:job-9'))).toBe(added.key);
+});
+
+test('an untagged track is read as the viewer\'s language, and says so', async ({ page }) => {
+	await openSubs(page, withSubtitles('untagged.mkv', [['und', '', FULL_TRACK]]));
+	await readTracks(page);
+	await expect(addSubs(page)).toBeEnabled();
+	await expect(page.locator('.add-subs')).toContainText('Read as German.');
+	await page.route('**/subs-upload', (r) => r.fulfill({ status: 200 }));
+	await addSubs(page).click();
+	await expect.poll(async () => (await calls(page, 'jobs:start')).length).toBe(1);
+	expect((await calls(page, 'jobs:addTranslation'))[0]).toMatchObject({ target: 'de', kind: 'subtitles' });
+});
+
+test('a track that could be offered but turns out unusable shows why, and can\'t start', async ({ page }) => {
+	// Another cut's track and one only a sign's length: their tags can't tell, their text does.
+	await openSubs(page, withSubtitles('unusable.mkv', [['spa', 'Signs', SIGNS_TRACK], ['ita', 'Another cut', '1\n00:01:00,000 --> 00:02:00,000\nAltro\n']]));
+	await readTracks(page);
+	await expect(page.locator('.add-subs option')).toHaveText([/not a full dialogue track$/, /not a full dialogue track$/]);
+	await expect(addSubs(page)).toBeDisabled();
+});
+
+test('no button when no track could be offered, and nothing is read', async ({ page }) => {
+	// The commonest case: the file that made the entry, its track already on the source.
+	await openSubs(page, withSubtitles('made.mkv', [['fra', 'Film', FULL_TRACK], ['eng', 'Has', FULL_TRACK], ['spa', 'Commentary', FULL_TRACK]]));
+	await page.waitForTimeout(500);
+	await expect(addSubs(page)).toHaveCount(0);
+	expect(await scans(page)).toBe(0);
+});
+
+test('shows the read\'s progress, and leaving for another source stops it; what was read isn\'t read again', async ({ page }) => {
+	const film = withSubtitles('family.mkv', [['deu', 'Full', FULL_TRACK]]), es = { ...subtitles, language: 'es' }, de = { ...subtitles, language: 'de' };
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'pt'); const w = window as any; w.scanGate = new Promise((go) => { w.openGate = go; }); });
+	page.on('pageerror', error => { throw error; });
+	await serveFamily(page, [{ _id: 'a', kind: 'subtitles', createdAt: 2, timings: { ...timings, translations: [es] } }, { _id: 'b', kind: 'transcript', createdAt: 1, timings: { ...timings, translations: [de] } }], await keyOf(film));
+	await visit(page, film);
+	const choose = chooser(page);
+	await expect(addSubs(page)).toBeVisible(); // a has no German subtitles
+	await addSubs(page).click();
+	await expect(page.locator('.add-subs [role=status]')).toContainText('Reading the subtitles in your video…');
+	await choose.selectOption('b');
+	await expect(choose).toHaveValue('b');
+	await expect(addSubs(page)).toHaveCount(0); // b has German subtitles: the header check, again
+	await page.evaluate(() => (window as any).openGate());
+	await choose.selectOption('a');
+	await expect(addSubs(page)).toBeVisible();
+	await expect(page.locator('.add-subs select')).toHaveCount(0); // that read stopped
+	await readTracks(page);
+	expect(await scans(page)).toBe(2);
+	await choose.selectOption('b');
+	await expect(choose).toHaveValue('b');
+	await expect(page.locator('.add-subs')).toHaveCount(0);
+	await choose.selectOption('a');
+	await expect(page.locator('.add-subs select')).toBeVisible();
+	expect(await scans(page)).toBe(2);
+});
+
+test('choosing another source clears a refusal', async ({ page }) => {
+	await page.route('**/subs-upload', (r) => r.fulfill({ status: 200 }));
+	const film = withSubtitles('cleared.mkv', [['deu', 'Full', FULL_TRACK]]);
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'pt'); (window as any).startRefused = 'make.costChanged'; });
+	await serveFamily(page, [{ _id: 'a', kind: 'subtitles', createdAt: 2, timings }, { _id: 'b', kind: 'transcript', createdAt: 1, timings }], await keyOf(film));
+	await visit(page, film);
+	await readTracks(page);
+	await addSubs(page).click();
+	await expect(page.locator('.add-subs [role=alert]')).toBeVisible();
+	await chooser(page).selectOption('b');
+	await expect(page.locator('.add-subs select')).toBeVisible();
+	await expect(page.locator('.add-subs [role=alert]')).toHaveCount(0);
+});
+
+test('no button without embedded tracks', async ({ page }) => {
+	await openSubs(page, videoPath);
+	await expect(page.getByRole('button', { name: 'Add a German gloss' })).toBeVisible();
+	await page.waitForTimeout(500);
+	await expect(addSubs(page)).toHaveCount(0);
+});
+
+test('a refused start says why and cancels the upload', async ({ page }) => {
+	await page.route('**/subs-upload', (r) => r.fulfill({ status: 200 }));
+	await openSubs(page, withSubtitles('refused.mkv', [['deu', 'Full', FULL_TRACK]]), { startRefused: 'make.costChanged' });
+	await readTracks(page);
+	await addSubs(page).click();
+	await expect(page.locator('.add-subs [role=alert]')).toContainText('This would now cost more than you were shown');
+	await expect.poll(async () => (await calls(page, 'jobs:cancelUpload')).length).toBe(1);
+	expect(await page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBeUndefined();
+	await expect(addSubs(page)).toBeEnabled();
+});
+
+test('a viewer who must pay and hasn\'t signed in can\'t add', async ({ page }) => {
+	await openSubs(page, withSubtitles('signin.mkv', [['deu', 'Full', FULL_TRACK]]), { glossOffer: { kind: 'signIn', account: 0 } });
+	await readTracks(page);
+	await expect(addSubs(page)).toBeDisabled();
+	await expect(page.locator('.add-subs').getByRole('link', { name: 'Sign in to make a learnsub.' })).toHaveAttribute('href', '/you');
+});
+
+test('a job adding subtitles doesn\'t call itself a gloss', async ({ page }) => {
+	page.on('pageerror', error => { throw error; });
+	const fields = { addition: true, addsSubtitles: true, target: 'de', entryId: 'entry-1', sourceId: 'source-1' };
+	await serveJob(page);
+	await page.addInitScript((f) => { Object.assign(window, { jobFields: f }); }, { ...fields, status: 'running' });
+	await page.route('**/job-result*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
+	await page.goto(`${base}job-result`);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Making your learnsub');
+	await expect(page.locator('.mast')).not.toContainText(/gloss/i);
 });
 
 const registrations = (page: Page) => page.evaluate(() => ((window as any).archiveCalls ?? []).filter((c: any) => c.name === 'compatibility:registerEntry').map((c: any) => c.args));

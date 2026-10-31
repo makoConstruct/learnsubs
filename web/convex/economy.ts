@@ -30,16 +30,18 @@ export async function post(ctx: MutationCtx, line: Line, opts: { allowNegative?:
 }
 
 /** What a job is estimated on. Without counted source text (transcribing, or adding to an entry) its characters are
- * guessed from its minutes, at `cpm`. An addition is only a gloss of the entry's source, which is already timed. */
+ * guessed from its minutes, at `cpm`. An addition is only a translation of the entry's source, which is already timed: a
+ * gloss, or with subtitles supplied (hasTrSubs) only their pairing and influences. */
 export function jobQ(a: { lang: string; minutes: number; srcChars?: number; trChars?: number; hasSrcSubs: boolean; hasTrSubs: boolean; addition: boolean },
 	cpm: number): Q {
 	const counted = a.hasSrcSubs && !a.addition && a.srcChars !== undefined;
 	return {
 		minutes: a.minutes, ...(!a.hasSrcSubs && !a.addition && { transcriber: transcriberOf(a.lang) }),
 		srcChars: counted ? a.srcChars! : Math.round(a.minutes * cpm), srcGuessed: !counted,
-		trChars: a.hasTrSubs && !a.addition ? a.trChars ?? 0 : 0,
+		trChars: a.hasTrSubs ? a.trChars ?? 0 : 0,
 		mms: a.hasSrcSubs && !a.addition, aids: hasLlmAids(a.lang) && !a.addition,
-		translations: a.addition ? 1 : (a.hasTrSubs ? 1 : 0) + 1 // + the gloss
+		translations: a.addition ? 1 : (a.hasTrSubs ? 1 : 0) + 1, // + the gloss
+		...(a.addition && a.hasTrSubs && { noGloss: true })
 	};
 }
 
@@ -118,7 +120,8 @@ export const me = query({
 });
 
 /** What /get says making a learnsub with these selections would cost, decided as start would decide it, or with
- * `addition` what /watch says adding a gloss to an entry would, decided as addTranslation would. Before the subtitles
+ * `addition` what /watch says adding a translation to a source would, decided as addTranslation or, for subtitles, start
+ * would. Before the subtitles
  * are read their characters are 0, and guessed from minutes. A signed-out visitor refused for signing in is told how
  * many generations an account would make free (`account`, 0 when none). */
 export const offer = query({
@@ -137,6 +140,8 @@ export const offer = query({
 
 /** Whether a job added a translation: to a source, or before sources to an entry. */
 export const isAddition = (job: Pick<Doc<'jobs'>, 'sourceId' | 'baseEntry'>) => job.sourceId !== undefined || job.baseEntry !== undefined;
+/** Whether a job adds subtitles it uploaded to a source, rather than a gloss. */
+export const addsSubtitles = (job: Pick<Doc<'jobs'>, 'sourceId' | 'generateGloss'>) => job.sourceId !== undefined && !job.generateGloss;
 
 /** The caller's ledger, newest first; a job's line names its film, and a gloss added to an entry its language. */
 export const statement = query({
@@ -147,7 +152,7 @@ export const statement = query({
 		const lines = await ctx.db.query('ledger').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(50);
 		return Promise.all(lines.map(async ({ _id, _creationTime, delta, kind, jobId }) => {
 			const job = jobId && await ctx.db.get(jobId);
-			return { _id, _creationTime, delta, kind, jobId, ...(job && { title: job.title }), ...(job && isAddition(job) && job.target !== undefined && { target: job.target }) };
+			return { _id, _creationTime, delta, kind, jobId, ...(job && { title: job.title }), ...(job && isAddition(job) && !addsSubtitles(job) && job.target !== undefined && { target: job.target }) };
 		}));
 	}
 });

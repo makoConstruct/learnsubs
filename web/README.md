@@ -201,6 +201,21 @@ A reference or a compatible match that turned out wrong (a "Wrong match?" report
 exact file registers another (its retained key stays, wherever it was held), and `npx convex run --prod compatibility:removeCopy '{"no": 26, "fp": "..."}'` removes that
 fingerprint's compatible records on the entry, never an exact one.
 
+A bad layer is taken out by hand, leaving the rest of its entry. Find the IDs with `npx convex data sources --prod` and
+`npx convex data translations --prod` (the latest 100 rows, more with `--limit`), by `entryId`; `npx convex data entries --prod`
+gives an entry's `_id` for its `no`.
+
+```sh
+npx convex run --prod entries:removeTranslation '{"no": 26, "translationId": "..."}'
+npx convex run --prod entries:removeSource '{"no": 26, "sourceId": "..."}'
+```
+
+Each deletes the rows and their objects, for good, and refuses if the ID isn't in that entry or a job is queued or running on
+that source (or, for an entry's oldest source, is making a new source in the family). `removeTranslation` makes the latest
+translation it replaced current again, if there is one; it refuses a source's last current translation, as a source with none
+blocks releases: use `removeSource`. `removeSource` takes all the source's translations, current or not, and refuses a family's
+last source: use `entries:remove` or `entries:retire`. The jobs that made them stay, as history.
+
 ### Pausing jobs
 
 A release doesn't stop jobs. One that must have none running, a format change say, takes a pause by hand:

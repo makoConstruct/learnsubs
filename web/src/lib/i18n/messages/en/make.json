@@ -135,6 +135,7 @@
 	"error.make.gone": "This learnsub no longer exists.",
 	"error.make.glossLanguage": "Glosses can’t be written in that language.",
 	"error.make.alreadyHasGloss": "This learnsub already has a gloss in that language.",
+	"error.make.alreadyHasSubtitles": "This learnsub already has {language} subtitles.",
 	"error.make.glossInProgress": "A gloss is already being added to this learnsub. Try again when it’s done.",
 	"error.make.upgrading": "Learnsubs is being upgraded. Please try again shortly.",
 	"error.make.off": "Making learnsubs is switched off for now.",

@@ -103,7 +103,8 @@ def validate_v3(data):
 
     Cue spans count Unicode codepoints (Python string indexing), not UTF-16 units.
     Empty spans and missing embedded text remain valid for legacy reconstruction.
-    translations: a non-empty list, (kind, language) pairs unique, every subtitles before any gloss.
+    translations: a non-empty list, (kind, language) pairs unique, every subtitles before any gloss: the order of a new
+    job's own list. Subtitles added to a source later list after its gloss, by when they were made, and aren't checked here.
     """
     def require(ok, label):
         if not ok:

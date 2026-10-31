@@ -20,6 +20,7 @@ export interface SubAnalysis {
 	chars: number; // code points of their text, tags aside: what a job's estimate counts (serve.dialogue_chars)
 	start: number; // ms: the first dialogue line's start, the last one's end (0 without dialogue)
 	end: number;
+	times: { start: number; end: number }[]; // ms: when each dialogue line shows, in the file's order
 	styles: StyleCount[]; // in order of their first line
 }
 
@@ -176,6 +177,7 @@ export function analyseSubtitles(text: string, other?: string): SubAnalysis {
 		chars,
 		start,
 		end,
+		times: dialogue.map(({ start, end }) => ({ start, end })),
 		styles: [...styles.values()]
 	};
 }

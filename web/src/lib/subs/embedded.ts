@@ -1,6 +1,6 @@
 /** Original-file subtitle extraction. No media decode, subtitle uploads, or full-file buffers. */
 import { mkvSubtitleTracks, mkvSubtitles, type MkvSubTrack } from './mkv';
-import { canon, type SubCue } from './parse';
+import { canon, srtOf, type SubCue } from './parse';
 
 export type EmbeddedSubtitle = Readonly<MkvSubTrack> & {
 	readonly cues: readonly SubCue[];
@@ -219,8 +219,9 @@ function timedText(v: DataView): string {
 	const encoding = size >= 2 && b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : size >= 2 && b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : 'utf-8';
 	return canon(new TextDecoder(encoding, { fatal: true }).decode(b));
 }
-async function mp4Subtitles(file: Blob, progress?: (n: number) => void): Promise<readonly EmbeddedSubtitle[]> {
-	const r = mp4Reader(file), top = await r.atoms(0, file.size);
+/** An MP4's subtitle tracks from its metadata: no sample is read. */
+async function mp4Tracks(r: Reader, size: number) {
+	const top = await r.atoms(0, size);
 	const moov = await r.children(one(top, 'moov')), mvhd = await r.body(one(moov, 'mvhd'));
 	const movieScale = timescale(mvhd), fragmented = new Set<number>();
 	const mvex = optional(moov, 'mvex');
@@ -242,9 +243,14 @@ async function mp4Subtitles(file: Blob, progress?: (n: number) => void): Promise
 	}
 	for (const a of traks) { const track = await trackInfo(r, a, movieScale); if (track && !chapterTracks.has(track.meta.number)) tracks.push(track); }
 	if (new Set(tracks.map((t) => t.meta.number)).size !== tracks.length) invalid('duplicate subtitle track IDs');
+	const reasonOf = (track: Mp4Track) => track.reason ?? (fragmented.has(track.meta.number) ? 'Fragmented MP4 subtitles are unsupported' : undefined) ?? (typeof track.edit === 'string' ? track.edit : undefined);
+	return { top, tracks, reasonOf };
+}
+async function mp4Subtitles(file: Blob, progress?: (n: number) => void): Promise<readonly EmbeddedSubtitle[]> {
+	const r = mp4Reader(file), { top, tracks, reasonOf } = await mp4Tracks(r, file.size);
 	const out: EmbeddedSubtitle[] = [], media = top.filter((a) => a.type === 'mdat');
 	for (const [index, track] of tracks.entries()) {
-		const reason = track.reason ?? (fragmented.has(track.meta.number) ? 'Fragmented MP4 subtitles are unsupported' : undefined) ?? (typeof track.edit === 'string' ? track.edit : undefined);
+		const reason = reasonOf(track);
 		if (reason) { out.push(unavailable(track.meta, reason)); continue; }
 		const samples = await sampleTables(r, track.tables);
 		if (typeof samples === 'string') { out.push(unavailable(track.meta, samples)); continue; }
@@ -339,8 +345,29 @@ async function matroskaMetadata(file: Blob): Promise<ReadonlyMap<number, string>
 /** MKV/WebM UTF8/ASS/SSA and non-fragmented MP4/M4V/MOV tx3g (mov_text), rendered text-only.
  * Other embedded subtitle codecs remain in the inventory with an explicit reason. */
 export async function embeddedSubtitles(file: File, onProgress?: (n: number) => void): Promise<readonly EmbeddedSubtitle[]> {
+	return (await readEmbedded(file, onProgress)).map(({ file: _, ...track }) => track);
+}
+
+/** The text tracks that can be read, as they describe themselves, from the file's head and metadata alone. */
+export async function embeddedSubtitleTracks(file: File): Promise<readonly Readonly<MkvSubTrack>[]> {
+	if (/\.(mkv|webm)$/i.test(file.name)) {
+		const reasons = await matroskaMetadata(file);
+		return (await mkvSubtitleTracks(file)).filter((t) => /^S_TEXT\/(UTF8|ASS|SSA)$/.test(t.codec) && !reasons.has(t.number));
+	}
+	if (!/\.(mp4|m4v|mov)$/i.test(file.name)) return [];
+	const { tracks, reasonOf } = await mp4Tracks(mp4Reader(file), file.size);
+	return tracks.filter((t) => !reasonOf(t)).map((t) => t.meta);
+}
+
+/** The text tracks that can be read, each with its file as the pipeline takes one: Matroska's own SRT or ASS, with its
+ * styles, or the cues of MP4's tx3g as SRT. A Matroska file is read through. */
+export async function embeddedSubtitleFiles(file: File, onProgress?: (n: number) => void): Promise<readonly (EmbeddedSubtitle & { readonly text: string })[]> {
+	return (await readEmbedded(file, onProgress)).flatMap(({ file: text, ...track }) => (track.supported ? [{ ...track, text: text ?? srtOf(track.cues) }] : []));
+}
+
+async function readEmbedded(file: File, onProgress?: (n: number) => void): Promise<readonly (EmbeddedSubtitle & { readonly file?: string })[]> {
 	onProgress?.(0);
-	let result: readonly EmbeddedSubtitle[];
+	let result: readonly (EmbeddedSubtitle & { readonly file?: string })[];
 	if (/\.(mkv|webm)$/i.test(file.name)) {
 		const reasons = await matroskaMetadata(file);
 		const tracks = await mkvSubtitleTracks(file);
@@ -348,7 +375,7 @@ export async function embeddedSubtitles(file: File, onProgress?: (n: number) => 
 		const supported = tracks.filter((t) => /^S_TEXT\/(UTF8|ASS|SSA)$/.test(t.codec) && !reasons.has(t.number));
 		const extracted = await mkvSubtitles(file, supported.map((t) => t.number), onProgress);
 		result = tracks.map((t) => reasons.has(t.number) ? unavailable(t, reasons.get(t.number)!) : /^S_TEXT\/(UTF8|ASS|SSA)$/.test(t.codec)
-			? { ...t, cues: extracted.get(t.number)?.cues ?? [], supported: true }
+			? { ...t, cues: extracted.get(t.number)?.cues ?? [], file: extracted.get(t.number)?.file, supported: true }
 			: unavailable(t, `Unsupported subtitle codec (${t.codec})${/^S_(HDMV\/PGS|VOBSUB|IMAGE\/|DVBSUB)/.test(t.codec) ? '; image subtitles require OCR' : ''}`));
 	} else if (/\.(mp4|m4v|mov)$/i.test(file.name)) result = await mp4Subtitles(file, onProgress);
 	else result = [];

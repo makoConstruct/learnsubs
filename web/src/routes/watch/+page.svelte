@@ -25,8 +25,9 @@
 	import SameLanguage from '#lib/SameLanguage.svelte';
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
 	import { defaultAudio, isSecondaryTrack, trackLabel } from '#lib/render/track-choice.ts';
-	import { embeddedSubtitles, type EmbeddedSubtitle } from '#lib/subs/embedded.ts';
-	import { entryNo } from '#lib/format.ts';
+	import { embeddedSubtitleFiles, embeddedSubtitleTracks, embeddedSubtitles, type EmbeddedSubtitle } from '#lib/subs/embedded.ts';
+	import { offerableLanguage, translationTrackOptions } from '#lib/subs/own-subtitles.ts';
+	import { entryNo, fmtN } from '#lib/format.ts';
 	import { usd } from '#lib/money.ts';
 	import { goto } from '$app/navigation';
 	import CowatchView from '#lib/cowatch/CowatchView.svelte';
@@ -120,7 +121,7 @@
 	});
 	function closeEntry() {
 		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null; entrySource = null;
-		sources = []; choice++; choosing = null; sourceError = '';
+		sources = []; choice++; choosing = null; sourceError = ''; stopReadingSubs();
 		anotherCopy = false; playerReadyFor = null;
 	}
 	$effect(() => {
@@ -156,7 +157,7 @@
 		const e = entry.data, f = picked.file, fp = picked.fp;
 		if (!e || !f || !fp) return;
 		const turn = ++choice;
-		choosing = id; sourceError = ''; addError = ''; sameAsked = false;
+		choosing = id; sourceError = ''; addError = ''; subsError = ''; sameAsked = false; stopReadingSubs();
 		try {
 			const opened = await openEntry(client, e, f, fp, id);
 			if (turn !== choice) return;
@@ -189,6 +190,78 @@
 			addError = errorText(err);
 		} finally {
 			adding = false;
+		}
+	}
+
+	// The video's own text subtitle tracks can be added to the source shown, as translations, once its file has opened the
+	// entry. What they say of themselves, from the file's head, decides whether to offer: reading their text means reading
+	// through the file, so it waits for the click, and is kept for the file: what can be used follows the source.
+	let ownHeads = $state.raw<{ file: File; tracks: Awaited<ReturnType<typeof embeddedSubtitleTracks>> } | null>(null);
+	let ownTracks = $state.raw<{ file: File; tracks: Awaited<ReturnType<typeof embeddedSubtitleFiles>> } | null>(null);
+	let subsReading = $state(false), subsProgress = $state(0), subsAbort: AbortController | undefined;
+	const entryOpened = $derived(!!entryKey && !!timings);
+	$effect(() => {
+		const f = picked.file;
+		if (guest || plain || !f || !entryOpened || probed !== f || untrack(() => ownHeads?.file === f)) return;
+		let cancelled = false;
+		void embeddedSubtitleTracks(f)
+			.then((tracks) => { if (!cancelled) ownHeads = { file: f, tracks }; })
+			.catch((err: unknown) => { if (!cancelled) record('note', `own subtitles: ${describe(err)}`); });
+		return () => { cancelled = true; };
+	});
+	const subsContext = $derived(timings && {
+		spoken: timings.lang, viewer: nativeLanguage.code, has: timings.translations.filter((tr) => tr.kind === 'subtitles').map((tr) => tr.language),
+		sourceCues: timings.source.cues.map(([start, end]) => ({ start, end })), offsetSeconds: timings.subtitleOffsetSeconds ?? 0
+	});
+	const subsOfferable = $derived(!!subsContext && ownHeads?.file === picked.file && ownHeads.tracks.some((track) => offerableLanguage(track, subsContext)));
+	const subsRead = $derived(ownTracks?.file === picked.file);
+	const subsOptions = $derived(subsContext && subsRead ? translationTrackOptions(ownTracks?.tracks ?? [], subsContext) : []);
+	function stopReadingSubs() { subsAbort?.abort(); subsAbort = undefined; subsReading = false; }
+	onDestroy(stopReadingSubs);
+	async function readSubtitles() {
+		const f = picked.file;
+		if (!f) return;
+		const active = (subsAbort = new AbortController());
+		subsReading = true; subsProgress = 0; subsError = '';
+		try {
+			const tracks = await embeddedSubtitleFiles(f, (n) => { active.signal.throwIfAborted(); subsProgress = n; });
+			if (!active.signal.aborted) ownTracks = { file: f, tracks };
+		} catch (err) {
+			if (!active.signal.aborted) subsError = t('watch.fail.embeddedSubtitles', { reason: errorText(err) });
+		} finally {
+			if (subsAbort === active) stopReadingSubs();
+		}
+	}
+	const usableSubs = $derived(subsOptions.filter((o) => o.usable));
+	let subsTrack = $state<number | null>(null); // the viewer's choice; until then the first in their language, or the first
+	const chosenSubs = $derived(usableSubs.find((o) => o.track.number === subsTrack) ?? usableSubs.find((o) => o.language === nativeLanguage.code) ?? usableSubs[0] ?? null);
+	const subsOffer = useQuery(api.economy.offer, () => (chosenSubs && entry.data
+		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars: 0, trChars: chosenSubs.analysis.chars, hasSrcSubs: false, hasTrSubs: true, addition: true } : 'skip'));
+	const subsLabel = (track: EmbeddedSubtitle) => t('make.get.track', { number: track.number, language: track.language, name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
+	let addingSubs = $state(false), subsError = $state(''), subsUpload: AbortController | undefined;
+	onDestroy(() => subsUpload?.abort());
+	/** As /get makes a job: it's made, its text is uploaded, and start admits it at the high shown. A job that doesn't start
+	 * is cancelled here, or expires if the connection went too. */
+	async function addSubtitles() {
+		const fp = picked.fp, f = picked.file, key = entryKey, sourceId = entrySource, option = chosenSubs, shown = subsOffer.data;
+		if (!fp || !f || !key || !sourceId || !option || !shown || choosing) return;
+		const active = (subsUpload = new AbortController());
+		addingSubs = true; subsError = '';
+		let jobId: Id<'jobs'> | undefined, started = false;
+		try {
+			jobId = await client.mutation(api.jobs.addTranslation, { sourceId, fp, size: f.size, key, target: option.language, kind: 'subtitles', trChars: option.analysis.chars });
+			await rememberKey(`job:${jobId}`, key); // the job page opens the result without asking for the video
+			const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs' });
+			const put = await fetch(url, { method: 'PUT', body: new Blob([option.text], { type: 'text/plain' }), signal: active.signal });
+			if (!put.ok) throw new Error(t('make.get.uploadFailedStatus', { status: put.status }));
+			await client.mutation(api.jobs.start, { jobId, key, upTo: shown.kind === 'paid' ? shown.high : 0 });
+			started = true;
+			await goto(`/job/${jobId}`);
+		} catch (err) {
+			if (!active.signal.aborted) subsError = errorText(err);
+		} finally {
+			if (jobId && !started) await client.mutation(api.jobs.cancelUpload, { jobId, key }).catch(() => {});
+			addingSubs = false;
 		}
 	}
 
@@ -290,7 +363,7 @@
 	const title = $derived(entry.data?.title ?? picked.file?.name ?? t('watch.defaultTitle'));
 
 	// Problem reports (the player adds its own, and a cowatch session its own).
-	watchErrors('watch', () => [error, sourceError, subtitleError, addError, shareError, searchError]);
+	watchErrors('watch', () => [error, sourceError, subtitleError, addError, subsError, shareError, searchError]);
 	provide('watch', () => guest ? undefined : {
 		entryNo: entry.data?.no,
 		data: {
@@ -300,7 +373,7 @@
 			timings: timings && { version: timings.version, lang: timings.lang, audioTrack: timings.audioTrack, subtitleOffsetSeconds: timings.subtitleOffsetSeconds,
 				translations: timings.translations.map((x) => ({ language: x.language, kind: x.kind })) },
 			embedded: embedded.map(({ cues, ...track }) => ({ ...track, cues: cues.length })), embeddedReading,
-			error, sourceError, subtitleError, addError, shareError
+			error, sourceError, subtitleError, addError, subsError, shareError
 		}
 	});
 	async function share(mode: 'tree' | 'mesh') {
@@ -326,6 +399,15 @@
 	}
 </script>
 
+{#snippet offerLine(o: NonNullable<typeof offer.data>, signIn: string)}
+	<p class:error={o.kind === 'credit'}>
+		{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}
+		{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
+		{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })} {/if}<a href="/you">{signIn}</a>
+		{:else if o.kind === 'paid'}{t('make.get.offerPaid', { low: usd(o.low), high: usd(o.high), balance: usd(o.balance) })}
+		{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
+	</p>
+{/snippet}
 {#snippet sourceChooser()}
 	<label>{t('make.get.subsSpoken')} <select value={choosing ?? entrySource} onchange={(e) => chooseSource(e.currentTarget.value as Id<'sources'>)} disabled={shareBusy}>{#each sources as source (source._id)}<option value={source._id}>{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</option>{/each}</select></label>
 {/snippet}
@@ -417,18 +499,25 @@
 	<section class="measure add-gloss">
 		<p>{t('watch.gloss.missing', { language: languageName(missingLanguage) })}
 			<button type="button" class="btn alt small" disabled={adding || choosing !== null || !offer.data || offer.data.kind === 'signIn' || offer.data.kind === 'credit'} onclick={() => (missingLanguage === entry.data?.lang ? (sameAsked = true) : addGloss())}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
-		{#if offer.data}{@const o = offer.data}
-			<p class:error={o.kind === 'credit'}>
-				{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}
-				{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
-				{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })} {/if}<a href="/you">{t('watch.gloss.signIn', { language: languageName(missingLanguage) })}</a>
-				{:else if o.kind === 'paid'}{t('make.get.offerPaid', { low: usd(o.low), high: usd(o.high), balance: usd(o.balance) })}
-				{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
-			</p>
-		{/if}
+		{#if offer.data}{@render offerLine(offer.data, t('watch.gloss.signIn', { language: languageName(missingLanguage) }))}{/if}
 		<p class="small dim">{t('watch.gloss.explain')}</p>
 		{#if sameAsked}<SameLanguage language={missingLanguage} onconfirm={addGloss} />{/if}
 		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}
+	</section>
+{/if}
+{#if ready && choosing === null && (subsRead ? subsOptions.length > 0 : subsOfferable)}
+	<section class="measure add-subs">
+		{#if subsRead}
+			<p><label>{t('make.get.subsTranslation')} <select value={chosenSubs?.track.number} disabled={addingSubs} onchange={(e) => (subsTrack = Number(e.currentTarget.value))}>{#each subsOptions as o (o.track.number)}<option value={o.track.number} disabled={!o.usable}>{subsLabel(o.track)} · {fmtN(o.analysis.dialogue)} {t('make.unit.lines', { n: o.analysis.dialogue })}{o.usable ? '' : t('make.get.notFullDialogue')}</option>{/each}</select></label>
+				<button type="button" class="btn alt small" disabled={addingSubs || !chosenSubs || !subsOffer.data || subsOffer.data.kind === 'signIn' || subsOffer.data.kind === 'credit'} onclick={addSubtitles}>{t('watch.subs.add')}</button></p>
+			{#if chosenSubs?.untagged}<p class="small dim">{t('make.get.readAs', { language: languageName(chosenSubs.language) })}</p>{/if}
+			{#if chosenSubs && subsOffer.data}{@render offerLine(subsOffer.data, t('make.get.offerSignIn'))}{/if}
+		{:else if subsReading}
+			<p class="dim" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(subsProgress)}</p>
+		{:else}
+			<p><button type="button" class="btn alt small" onclick={readSubtitles}>{t('watch.subs.add')}</button></p>
+		{/if}
+		{#if subsError}<p class="error small" role="alert">{subsError} <ReportButton category="job" detail={subsError} /></p>{/if}
 	</section>
 {/if}
 {/if}
@@ -437,5 +526,5 @@
 	.source-options { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 16px; }
 	.source-options label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 	select { max-width: min(600px, calc(100vw - 48px)); }
-	.add-gloss { margin-top: 24px; }
+	.add-gloss, .add-subs { margin-top: 24px; }
 </style>

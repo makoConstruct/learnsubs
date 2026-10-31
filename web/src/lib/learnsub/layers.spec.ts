@@ -100,6 +100,13 @@ describe('layers', () => {
 		const mixed = shared('layers-mixed.json'), split = splitTimings(mixed.timings);
 		expect({ source: split.source, translations: split.translations }).toStrictEqual(mixed.layers);
 	});
+	it('assembles subtitles added to a stored source, as the pipeline wrote them (test_addition.py)', () => {
+		const { source, translation } = JSON.parse(readFileSync(new URL('../render/fixtures/layers-added-subtitles.json', import.meta.url), 'utf8'));
+		const t = assembleTimings({ lang: source.lang, source, translations: [translation] });
+		expect(t.translations[0]).toMatchObject({ kind: 'subtitles', language: 'de', provenance: 'provided', texts: ['Guten Tag'] });
+		expect(t.translations[0].units[0].src.map((w) => w[0])).toEqual(source.words.map((w: { cue: number }) => w.cue));
+		roundTrips(t);
+	});
 	it('reaches dedupe, readings and words without runs in the mixed fixture', () => {
 		const { timings: t, layers } = JSON.parse(readFileSync(new URL('../render/fixtures/layers-mixed.json', import.meta.url), 'utf8'));
 		roundTrips(t);

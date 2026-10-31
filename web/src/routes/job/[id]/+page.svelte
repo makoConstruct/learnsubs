@@ -157,7 +157,7 @@
 	<div class="mast measure">
 		<div class="kicker">{t('make.job.kicker', { file: j.fileName })}</div>
 		<h1>
-			{#if j.addition && j.target}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target) })}{/if}
+			{#if j.addition && j.target && !j.addsSubtitles}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target) })}{/if}
 			{:else if j.status === 'done'}{t('make.job.ready')}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.making')}{/if}
 		</h1>
 		<p class="intro">
@@ -165,6 +165,7 @@
 			{:else if j.status === 'done' && entry.data}{t('make.job.added', { no: entryNo(entry.data.no) })}
 			{:else if j.status === 'done'}<!-- its entry is loading -->
 			{:else if j.status === 'failed'}{j.error} <ReportButton category="job" detail={j.error} />
+			{:else if j.addsSubtitles}<!-- no existing message says what it does: paired and scored, not timed against the audio -->
 			{:else if j.addition}{t('make.job.progressGloss')}
 			{:else}{t('make.job.progress')}{/if}
 		</p>
