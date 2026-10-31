@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Card, CardLink } from './cards';
 import type { PeerRow } from './session.svelte';
-import { HALO, MAP_W, MARGIN, PILL_H, easeOut, glide, labelBox, laneSpeed, lanesOf, laneWidth, mapHeight, meshLayout, nameWidth, nodeBox, pillWidth, pointOn, rateText, rttColour, rttText, shifted, SPOTS, spotsOf, swarmGraph, treeLayout, treeRows, type MapEdge, type MapGraph, type MapNode, type Placed } from './swarm-map';
+import { HALO, MAP_W, MARGIN, captionBox, cardLineY, cardOf, easeOut, glide, laneSpeed, lanesOf, laneWidth, mapHeight, meshLayout, nameWidth, pointOn, rateText, ringBox, rttColour, shifted, sidesOf, SPOTS, spotsOf, swarmGraph, treeLayout, treeRows, type MapEdge, type MapGraph, type MapNode, type Placed } from './swarm-map';
 import type { LinkTelemetry, Rate, Telemetry } from './telemetry';
 
 const peer = (id: string) => ({ _id: id, name: id.toUpperCase(), hue: id.charCodeAt(0), angle: 30 }) as unknown as PeerRow;
@@ -78,12 +78,12 @@ const inside = (placed: Placed, h: number) => {
 
 describe('mapHeight', () => {
 	it('grows by 60 per 8 people past 8 in a mesh, up to 640', () => {
-		expect(mapHeight(mapOf(ids(8)))).toBe(340);
-		expect(mapHeight(mapOf(ids(9)))).toBe(400);
+		expect(mapHeight(mapOf(ids(8)))).toBe(355);
+		expect(mapHeight(mapOf(ids(9)))).toBe(415);
 		expect(mapHeight(mapOf(ids(100)))).toBe(640);
 	});
-	it('gives a tree 110 between rows inside the margins, from 340 up to 640', () => {
-		expect([1, 2, 3, 4, 5, 6, 8].map((rows) => mapHeight(mapOf(ids(8)), rows))).toEqual([340, 340, 340, 450, 560, 640, 640]);
+	it('gives a tree 110 between rows inside the margins, from 355 up to 640', () => {
+		expect([1, 2, 3, 4, 5, 6, 8].map((rows) => mapHeight(mapOf(ids(8)), rows))).toEqual([355, 355, 355, 465, 575, 640, 640]);
 		expect(mapHeight(mapOf(ids(8)), 4)).toBe(MARGIN.top + 3 * 110 + MARGIN.bottom);
 	});
 });
@@ -133,6 +133,35 @@ describe('meshLayout', () => {
 		expect(after.has('gone')).toBe(false);
 		for (const [id, p] of before) expect(Math.hypot(after.get(id)!.x - p.x, after.get(id)!.y - p.y)).toBeLessThanOrEqual(150);
 	});
+	it('spreads a small mesh across the width of its box', () => {
+		const four = mapOf(ids(4), ['p0-p1', 'p0-p2', 'p0-p3', 'p1-p2', 'p2-p3']), placed = [...meshLayout(four, mapHeight(four), new Map()).values()];
+		expect(Math.max(...placed.map((p) => p.x)) - Math.min(...placed.map((p) => p.x))).toBeGreaterThan(MAP_W / 2); // it filled about a third
+	});
+	it('swaps people to uncross edges that can be uncrossed, from wherever they were', () => {
+		const g = mapOf(ids(4), ['p0-p1', 'p0-p2', 'p0-p3', 'p1-p2', 'p2-p3']); // a ring p0 p1 p2 p3 with the chord p0-p2
+		const tangled: Placed = new Map([['p0', { x: 500, y: 60 }], ['p1', { x: 500, y: 280 }], ['p2', { x: 200, y: 170 }], ['p3', { x: 800, y: 170 }]]);
+		const at = meshLayout(g, mapHeight(g), tangled), line = (a: string, b: string) => [at.get(a)!, at.get(b)!];
+		const side = (p: { x: number; y: number }, q: typeof p, r: typeof p) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+		const crossing = (e: string[], f: string[]) => { const [p, q] = line(e[0], e[1]), [r, u] = line(f[0], f[1]); return side(p, q, r) * side(p, q, u) < 0 && side(r, u, p) * side(r, u, q) < 0; };
+		expect(crossing(['p0', 'p1'], ['p2', 'p3'])).toBe(false);
+		expect(crossing(['p0', 'p3'], ['p1', 'p2'])).toBe(false);
+		expect(at.get('p0')).toEqual({ x: MAP_W / 2, y: MARGIN.top });
+	});
+	it('holds still from one measure to the next: no one flits, and no caption changes side', () => {
+		for (const g of [mapOf(ids(4), ['p0-p1', 'p0-p2', 'p0-p3', 'p1-p2', 'p2-p3']), mapOf(ids(4), ['p0-p1', 'p0-p2', 'p0-p3', 'p1-p2', 'p1-p3', 'p2-p3']),
+			mapOf(ids(8), ids(8).flatMap((a, i) => ids(8).slice(i + 1).map((b) => `${a}-${b}`)))]) {
+			const h = mapHeight(g);
+			let at = meshLayout(g, h, new Map()), sides = sidesOf(g, at, 15, h);
+			for (let i = 0; i < 10; i++) at = meshLayout(g, h, at); // the first few settle it
+			sides = sidesOf(g, at, 15, h, sides);
+			for (let i = 0; i < 30; i++) {
+				const next = meshLayout(g, h, at), nextSides = sidesOf(g, next, 15, h, sides);
+				for (const [id, p] of at) expect(Math.hypot(next.get(id)!.x - p.x, next.get(id)!.y - p.y)).toBeLessThan(5);
+				expect(nextSides).toEqual(sides);
+				at = next; sides = nextSides;
+			}
+		}
+	});
 	it('keeps someone with no links out towards the edges', () => {
 		const g = mapOf([...ids(7), 'alone'], ['p0-p1', 'p0-p2', 'p1-p3', 'p2-p4', 'p3-p5', 'p4-p6', 'p5-p6']);
 		const h = mapHeight(g), placed = meshLayout(g, h, new Map()), cy = (MARGIN.top + h - MARGIN.bottom) / 2;
@@ -148,7 +177,7 @@ describe('drawing', () => {
 	});
 	it('widens a lane with the log of its rate and speeds it up in proportion to the fastest, which flows on a log10 scale up to 1 Gb/s', () => {
 		expect(laneWidth(0)).toBe(1.5);
-		expect(laneWidth(100_000)).toBeCloseTo(2.6, 10);
+		expect(laneWidth(100_000)).toBeCloseTo(2.05, 10);
 		expect(laneSpeed(1, 0)).toBe(0);
 		expect(laneSpeed(1e9, 1e9)).toBeCloseTo(60, 10);
 		expect(laneSpeed(4e9, 4e9)).toBe(60); // past 1 Gb/s no faster
@@ -178,10 +207,7 @@ describe('drawing', () => {
 		const lanes = lanesOf(edge(), at, 15), ab = lanes.find((l) => l.from === 'a')!, ba = lanes.find((l) => l.from === 'b')!;
 		expect(lanes.length).toBe(2);
 		expect(ab).toMatchObject({ to: 'b', x1: 121, x2: 279, rate: 40_000, width: laneWidth(40_000) });
-		expect(ab.label.text.endsWith(' →')).toBe(true);
-		expect(ab.label).toEqual({ x: 200, y: 119, text: '40 kb/s →', anchor: 'middle' });
 		expect(ba).toMatchObject({ to: 'a', x1: 279, x2: 121 });
-		expect(ba.label).toEqual({ x: 200, y: 81, text: '← 2.1 Mb/s', anchor: 'middle' });
 		expect(Math.abs(ab.y1 - ba.y1)).toBe(8);
 		expect([ab.y1, ab.y2, ba.y1, ba.y2]).toEqual([104, 104, 96, 96]);
 	});
@@ -191,31 +217,29 @@ describe('drawing', () => {
 		expect(lanes[0]).toMatchObject({ from: 'a', to: 'b', y1: 100, y2: 100 });
 		expect(lanesOf(edge({ ab: undefined, ba: undefined }), at, 15)).toEqual([]);
 	});
-	it('points a mostly vertical lane’s arrow up or down', () => {
-		const lanes = lanesOf(edge({ b: 'c' }), at, 15);
-		expect(lanes.find((l) => l.from === 'a')!.label.text).toBe('40 kb/s ↓');
-		expect(lanes.find((l) => l.from === 'c')!.label.text).toBe('↑ 2.1 Mb/s');
+	it('writes a card of the round trip over the rates, upper lane first, its arrows as the lanes run', () => {
+		expect(cardOf(edge({ rtt: 20 }), at, 15)!.lines).toEqual([{ text: '20 ms', rtt: true }, { text: '← 2.1 Mb/s', rtt: false }, { text: '40 kb/s →', rtt: false }]);
+		expect(cardOf(edge({ b: 'c' }), at, 15)!.lines.map((l) => l.text)).toEqual(['40 kb/s ↓', '↑ 2.1 Mb/s']); // left lane first: a→c runs down the left
+		expect(cardOf(edge({ ba: undefined }), at, 15)!.lines.map((l) => l.text)).toEqual(['40 kb/s →']);
+		expect(cardOf(edge({ ab: undefined, ba: undefined, rtt: 20 }), at, 15)!.lines.map((l) => l.text)).toEqual(['20 ms']);
+		expect(cardOf(edge({ ab: undefined, ba: undefined }), at, 15)).toBeUndefined();
 	});
-	it('anchors a label away from the edge on its side: start to the right, end to the left, middle above or below', () => {
-		const down = lanesOf(edge({ b: 'c' }), at, 15), ac = down.find((l) => l.from === 'a')!.label, ca = down.find((l) => l.from === 'c')!.label;
-		expect([ac.x, ac.anchor]).toEqual([81, 'end']);
-		expect([ca.x, ca.anchor]).toEqual([119, 'start']);
-		expect(lanesOf(edge(), at, 15).map((l) => l.label.anchor)).toEqual(['middle', 'middle']);
+	it('sizes a card to its longest line and spaces its lines evenly inside it', () => {
+		const card = cardOf(edge({ rtt: 20 }), at, 15)!;
+		expect(card.w).toBe(10 * 10 * 0.6 + HALO + 8); // '← 2.1 Mb/s'
+		expect(card.h).toBe(3 * 12 + 5);
+		expect(cardLineY(card, 1) - cardLineY(card, 0)).toBe(12);
+		expect(cardLineY(card, 0)).toBeGreaterThan(-card.h / 2 + 8);
+		expect(cardLineY(card, 2)).toBeLessThan(card.h / 2);
 	});
-	it('writes its labels with the formatter it is given', () => {
-		expect(lanesOf(edge(), at, 15, de).map((l) => l.label.text)).toEqual(['40 kb/s →', '← 2,1 Mb/s']);
+	it('writes a card with the formatter it is given', () => {
+		expect(cardOf(edge(), at, 15, de)!.lines.map((l) => l.text)).toEqual(['← 2,1 Mb/s', '40 kb/s →']);
 	});
 	it('draws nothing for an end with no place, or two ends on one spot', () => {
 		expect(lanesOf(edge({ b: 'gone' }), at, 15)).toEqual([]);
 		expect(lanesOf(edge(), new Map([['a', { x: 5, y: 5 }], ['b', { x: 5, y: 5 }]]), 15)).toEqual([]);
 	});
-	it('pushes a label beside an edge running up or down clear of its round-trip pill', () => {
-		const lanes = lanesOf(edge({ b: 'c', rtt: 20 }), at, 15), clear = pillWidth(rttText(20)) / 2 + 3;
-		expect(lanes.map((l) => [l.label.x, l.label.anchor])).toEqual([[100 - clear, 'end'], [100 + clear, 'start']]);
-	});
-	it('puts the labels a fraction of the way along the edge from a to b', () => {
-		const lanes = lanesOf(edge(), at, 15, undefined, 0.3);
-		expect(lanes.map((l) => [l.label.x, l.label.y])).toEqual([[160, 119], [160, 81]]);
+	it('finds a point a fraction of the way along the edge from a to b', () => {
 		expect(pointOn(edge(), at, 0.3)).toEqual({ x: 160, y: 100 });
 	});
 	it('draws nothing between ends too close for a lane to clear both, which would run backwards', () => {
@@ -227,57 +251,58 @@ describe('drawing', () => {
 
 describe('spotsOf', () => {
 	const g = (nodes: string[], edges: MapEdge[]): MapGraph => ({ nodes: nodes.map((id) => ({ id, name: id.toUpperCase(), hue: 0, angle: 0, me: false, known: true })), edges, fastest: 0 });
-	const pill = (e: MapEdge, at: Placed, t: number) => { const p = pointOn(e, at, t)!, w = pillWidth(rttText(e.rtt!)); return { x0: p.x - w / 2, x1: p.x + w / 2, y0: p.y - PILL_H / 2, y1: p.y + PILL_H / 2 }; };
+	const box = (e: MapEdge, at: Placed, t: number) => { const p = pointOn(e, at, t)!, c = cardOf(e, at, 15)!; return { x0: p.x - c.w / 2, x1: p.x + c.w / 2, y0: p.y - c.h / 2, y1: p.y + c.h / 2 }; };
 	const overlap = (p: { x0: number; x1: number; y0: number; y1: number }, q: typeof p) => p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
-	it('moves the pill and labels of an edge crossing another off their shared midpoint', () => {
+	it('moves the cards of two crossing edges off the crossing and off each other', () => {
 		const at: Placed = new Map([['a', { x: 200, y: 60 }], ['b', { x: 800, y: 300 }], ['c', { x: 200, y: 300 }], ['d', { x: 800, y: 60 }]]);
 		const ab: MapEdge = { a: 'a', b: 'b', rtt: 20, relayed: false, ab: { rate: 2_000_000 }, ba: { rate: 40_000 } };
 		const cd: MapEdge = { a: 'c', b: 'd', rtt: 212, relayed: true, ab: { rate: 900_000 } };
 		const spots = spotsOf(g(['a', 'b', 'c', 'd'], [ab, cd]), at, 15);
-		expect(spots.get(ab)).toBe(0.5); // the first in order keeps the middle
+		expect(spots.get(ab)).not.toBe(0.5);
 		expect(spots.get(cd)).not.toBe(0.5);
-		expect(overlap(pill(ab, at, spots.get(ab)!), pill(cd, at, spots.get(cd)!))).toBe(false);
-		const boxes = [ab, cd].flatMap((e) => lanesOf(e, at, 15, undefined, spots.get(e)).map((l) => labelBox(l.label)));
-		expect(overlap(boxes[0], pill(cd, at, spots.get(cd)!)) || overlap(boxes[1], pill(cd, at, spots.get(cd)!))).toBe(false);
+		expect(overlap(box(ab, at, spots.get(ab)!), box(cd, at, spots.get(cd)!))).toBe(false);
+	});
+	it('slides two cards that would touch apart along their edges', () => {
+		const at: Placed = new Map([['a', { x: 300, y: 60 }], ['b', { x: 300, y: 300 }], ['c', { x: 400, y: 60 }], ['d', { x: 400, y: 300 }]]); // side by side, their middles only just clear
+		const edge = (a: string, b: string): MapEdge => ({ a, b, rtt: 20, relayed: false, ab: { rate: 2_000_000 }, ba: { rate: 400_000 } }), ab = edge('a', 'b'), cd = edge('c', 'd');
+		const spots = spotsOf(g(['a', 'b', 'c', 'd'], [ab, cd]), at, 15), p = box(ab, at, spots.get(ab)!), q = box(cd, at, spots.get(cd)!);
+		expect(Math.max(p.x0 - q.x1, q.x0 - p.x1, p.y0 - q.y1, q.y0 - p.y1)).toBeGreaterThanOrEqual(18);
+		expect(spotsOf(g(['a', 'b', 'c', 'd'], [ab, cd]), at, 15, undefined, spots)).toEqual(spots); // and stay there
 	});
 	it('keeps a lone edge’s labels in the middle', () => {
 		const at: Placed = new Map([['a', { x: 200, y: 100 }], ['b', { x: 700, y: 200 }]]);
 		const e: MapEdge = { a: 'a', b: 'b', rtt: 20, relayed: false, ab: { rate: 1_000_000 } };
 		expect(spotsOf(g(['a', 'b'], [e]), at, 15).get(e)).toBe(0.5);
 	});
-	it('measures a lane’s label by its text and halo', () => {
-		const w = 9 * 10 * 0.6 + HALO;
-		expect(labelBox({ x: 100, y: 50, text: '40 kb/s →', anchor: 'start' })).toEqual({ x0: 98, x1: 98 + w, y0: 43, y1: 57 });
-		expect(labelBox({ x: 100, y: 50, text: '← 40 kb/s', anchor: 'end' })).toEqual({ x0: 102 - w, x1: 102, y0: 43, y1: 57 });
-	});
 	it('measures a name wide letters wider', () => {
 		expect(nameWidth('Ann', 12)).toBeCloseTo(3 * 7.2 + HALO, 10);
 		expect(nameWidth('李小龍', 12)).toBe(3 * 12 + HALO);
 	});
-	/** Every placed pill and label against every other edge's and every node's: the pairs that overlap. */
+	const people = (graph: MapGraph, at: Placed) => graph.nodes.flatMap((n) => [ringBox(at.get(n.id)!, 15), captionBox(n, at.get(n.id)!, 'below')]);
+	/** Every placed card against every other edge's and every node's: the pairs that overlap. */
 	const clashes = (graph: MapGraph, at: Placed, spots: Map<MapEdge, number>) => {
-		const nodes = graph.nodes.map((n) => nodeBox(n, at.get(n.id)!, 15));
-		const placed = [...spots].map(([e, t]) => [...(e.rtt === undefined ? [] : [pill(e, at, t)]), ...lanesOf(e, at, 15, undefined, t).map((l) => labelBox(l.label))]);
+		const nodes = people(graph, at);
+		const placed = [...spots].map(([e, t]) => [box(e, at, t)]);
 		return placed.flatMap((bs, i) => bs.flatMap((p) => [...nodes, ...placed.slice(i + 1).flat()].filter((q) => overlap(p, q)))).length;
 	};
 	const lanes = (e: MapEdge): MapEdge => ({ ...e, rtt: 20, ab: { rate: 2_000_000 }, ba: { rate: 40_000 } });
 	const n = 12, ring = ids(n), crowd: MapGraph = { ...mapOf(ring), edges: mapOf(ring, ring.flatMap((id, i) => [1, 2, 3, 4].map((k) => `${id}-p${(i + k) % n}`))).edges.map(lanes) };
-	it('gives an edge with no clear spot none, so it is drawn without its pill and labels, and nothing placed overlaps', () => {
+	it('gives an edge with no clear spot none, so it is drawn without a card, and nothing placed overlaps', () => {
 		const at = meshLayout(crowd, mapHeight(crowd), new Map()), spots = spotsOf(crowd, at, 15);
 		expect(crowd.edges.length).toBe(48); // 12 people, 8 links each
-		expect(spots.size).toBe(8); // first fit in edge order placed 6
+		expect(spots.size).toBe(32); // separate pills and rate labels placed 8
 		expect(clashes(crowd, at, spots)).toBe(0);
 	});
 	it('labels as many edges of a full mesh of four as any choice of spots could, clear of each other and the nodes', () => {
 		const four = ids(4), diamond: MapGraph = { nodes: four.map((id, i): MapNode => ({ id, name: `Person${i}`, hue: 0, angle: 0, me: i === 0, known: true, nat: 'cone', ip: 'v4', share: 0.42, buffer: 30 })),
 			edges: four.flatMap((a, i) => four.slice(i + 1).map((b): MapEdge => ({ a, b, rtt: 23, relayed: false, ab: { rate: 2_000_000 }, ba: { rate: 400_000 } }))), fastest: 2_000_000 };
 		const at = meshLayout(diamond, mapHeight(diamond), new Map()), spots = spotsOf(diamond, at, 15);
-		const nodes = diamond.nodes.map((n) => nodeBox(n, at.get(n.id)!, 15));
-		const choices = diamond.edges.map((e) => SPOTS.map((t) => [pill(e, at, t), ...lanesOf(e, at, 15, undefined, t).map((l) => labelBox(l.label))]).filter((bs) => bs.every((b) => !nodes.some((o) => overlap(b, o)))));
+		const nodes = people(diamond, at);
+		const choices = diamond.edges.map((e) => SPOTS.map((t) => [box(e, at, t)]).filter((bs) => bs.every((b) => !nodes.some((o) => overlap(b, o)))));
 		const most = (i: number, taken: { x0: number; x1: number; y0: number; y1: number }[]): number => i === choices.length ? 0 : // every choice of spots, each edge's or none
 			Math.max(most(i + 1, taken), ...choices[i].filter((bs) => bs.every((b) => !taken.some((o) => overlap(b, o)))).map((bs) => 1 + most(i + 1, [...taken, ...bs])));
-		expect(most(0, [])).toBe(5); // p1–p3 and p2–p3 can't both be labelled: their inner rate labels meet above p3 at every spot
-		expect(spots.size).toBe(5); // first fit in edge order placed 4
+		expect(most(0, [])).toBe(6);
+		expect(spots.size).toBe(6); // every link: separate pills and rate labels fitted 5
 		expect(clashes(diamond, at, spots)).toBe(0);
 	});
 	it('labels a full mesh of eight no fewer edges than first fit on the old spots did', () => {
@@ -302,10 +327,43 @@ describe('spotsOf', () => {
 		const near: Placed = new Map([['a', { x: 200, y: 100 }], ['b', { x: 400, y: 100 }]]); // 0.2 of the way is inside a's labels
 		expect(spotsOf(g(['a', 'b'], [e]), near, 15, undefined, new Map([[e, 0.2]])).get(e)).toBe(0.5);
 	});
-	it('lifts a tree edge’s pill off its parent’s labels', () => {
-		const at: Placed = new Map([['a', { x: 500, y: 45 }], ['b', { x: 500, y: 155 }]]); // one row (110) apart
-		const e: MapEdge = { a: 'a', b: 'b', rtt: 20, relayed: false, ab: { rate: 1_000_000 } };
-		expect(spotsOf(g(['a', 'b'], [e]), at, 15).get(e)).toBeGreaterThan(0.5);
+	it('fits a card between a tree’s rows, its parent’s caption moved aside', () => {
+		const at: Placed = new Map([['a', { x: 500, y: 60 }], ['b', { x: 500, y: 170 }]]); // one row (110) apart
+		const e: MapEdge = { a: 'a', b: 'b', rtt: 20, relayed: false, ab: { rate: 1_000_000 }, ba: { rate: 40_000 } }, graph = g(['a', 'b'], [e]);
+		const sides = sidesOf(graph, at, 15, 355);
+		expect(sides.get('a')).not.toBe('below');
+		expect(spotsOf(graph, at, 15, undefined, undefined, sides).has(e)).toBe(true);
+	});
+});
+
+describe('sidesOf', () => {
+	const g = (nodes: string[], edges: MapEdge[]): MapGraph => ({ nodes: nodes.map((id) => ({ id, name: id.toUpperCase(), hue: 0, angle: 0, me: false, known: true })), edges, fastest: 0 });
+	const down: MapEdge = { a: 'a', b: 'b', relayed: false };
+	const at: Placed = new Map([['a', { x: 500, y: 100 }], ['b', { x: 500, y: 300 }]]);
+	it('keeps a caption below its node while that is clear', () => {
+		expect(sidesOf(g(['a', 'b'], []), at, 15, 400)).toEqual(new Map([['a', 'below'], ['b', 'below']]));
+	});
+	it('moves a caption off an edge leaving its node', () => {
+		const sides = sidesOf(g(['a', 'b'], [down]), at, 15, 400);
+		expect(sides.get('a')).toBe('right');
+		expect(sides.get('b')).toBe('below');
+	});
+	it('stays inside the box', () => {
+		const corner: Placed = new Map([['a', { x: 60, y: 60 }], ['b', { x: 60, y: 300 }]]);
+		expect(sidesOf(g(['a', 'b'], [down]), corner, 15, 400).get('a')).toBe('right');
+		const right: Placed = new Map([['a', { x: 940, y: 60 }], ['b', { x: 940, y: 300 }]]);
+		expect(sidesOf(g(['a', 'b'], [down]), right, 15, 400).get('a')).toBe('left');
+		const low: Placed = new Map([['a', { x: 500, y: 100 }], ['b', { x: 500, y: 370 }]]); // no room below
+		expect(sidesOf(g(['a', 'b'], []), low, 15, 400).get('b')).not.toBe('below');
+	});
+	it('keeps two neighbours’ captions apart', () => {
+		const near: Placed = new Map([['a', { x: 500, y: 100 }], ['b', { x: 560, y: 100 }]]), graph = g(['a', 'b'], []), sides = sidesOf(graph, near, 15, 400);
+		const [p, q] = graph.nodes.map((n) => captionBox(n, near.get(n.id)!, sides.get(n.id)!));
+		expect(p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1).toBe(false);
+	});
+	it('keeps its previous side unless another is plainly better', () => {
+		expect(sidesOf(g(['a', 'b'], []), at, 15, 400, new Map([['a', 'left']])).get('a')).toBe('left');
+		expect(sidesOf(g(['a', 'b'], [down]), at, 15, 400, new Map([['a', 'below']])).get('a')).toBe('right'); // the edge runs through it
 	});
 });
 

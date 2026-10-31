@@ -3,22 +3,22 @@
 	import { hueColor } from './Disc.svelte';
 	import type { PeerRow, Session } from './session.svelte';
 	import { mapView } from './map-open.svelte';
-	import { MAP_W, PILL_H, glide, lanesOf, laneSpeed, mapHeight, meshLayout, natLine, pillWidth, pointOn, rttColour, rttText, shifted, spotsOf, swarmGraph, treeLayout, treeRows,
-		type LaneShape, type MapEdge, type MapGraph, type MapNode, type Placed } from './swarm-map';
+	import { CAPTION, MAP_W, captionBox, cardLineY, cardOf, glide, lanesOf, laneSpeed, mapHeight, meshLayout, natLine, pointOn, rttColour, shifted, sidesOf, spotsOf, swarmGraph, treeLayout, treeRows,
+		type LaneShape, type MapEdge, type MapGraph, type MapNode, type Placed, type Side } from './swarm-map';
 	import { rates, type Telemetry } from './telemetry';
 	import { i18n } from '../i18n/index.svelte';
 
 	// The session's swarm as one picture under the player (swarm-map.ts): each person a disc with a ring filled to their
-	// share of the film, and beneath it their name, NAT class and IP families, share and buffer; each link between two of
-	// them a band coloured by its round trip (in the pill on it), with a lane per direction that carries data,
+	// share of the film, and on its clearest side (sidesOf) their name, NAT class and IP families, share and buffer; each link between two of
+	// them a band coloured by its round trip, with a lane per direction that carries data,
 	// as wide as its rate and moving towards whoever receives it, faster the faster it is; dotted where a relay carries
 	// it. Links come from this browser's own and from the cards it holds of everyone else's. A mesh is laid out by force,
-	// settling from where it was; a tree hangs from the film's source. An edge's pill and rate labels go together where
-	// along it they clear the nodes and other edges' (spotsOf), each keeping its spot from one measure to the next while it
+	// settling from where it was; a tree hangs from the film's source. An edge's round trip and rates share a card on it, where
+	// along it that clears the nodes and other edges' (spotsOf), each keeping its spot from one measure to the next while it
 	// stays clear. Measured every second while open, paths every 2; when the layout moves someone (more than a nudge) the
 	// drawing glides to it, and under reduced motion (followed as it changes) it jumps and the lanes stand still. Where no
-	// spot is clear the edge goes without them. Text is haloed in the ground, so lanes stop short of
-	// it. The drawing is left to right whatever the page's direction, and at least 720 wide, scrolling sideways in its box
+	// spot is clear the edge goes without one. Captions sit on a plate of the ground, so lanes stop short of
+	// them. The drawing is left to right whatever the page's direction, and at least 720 wide, scrolling sideways in its box
 	// on a phone; screen readers skip it for the compact telemetry list.
 	let { session }: { session: Session } = $props();
 
@@ -28,16 +28,17 @@
 	let graph = $state.raw<MapGraph>({ nodes: [], edges: [], fastest: 0 });
 	let h = $state(340);
 	let shown = $state.raw<Placed>(new Map()); // where the template draws everything at each measure; the glide moves on from there
-	let spots = $state.raw(new Map<MapEdge, number>()); // where along each edge its pill and labels go, for the layout; none: not drawn
+	let spots = $state.raw(new Map<MapEdge, number>()); // where along each edge its card goes, for the layout; none: not drawn
+	let sides = $state.raw(new Map<string, Side>()); // which side of each node its caption goes on, for the layout
 	let map: HTMLElement;
-	// What the glide moves, by key: nodes by id, an edge's band and pill by `a|b`, a lane and its label by `from>to`.
-	const nodeEls: Record<string, SVGGElement | null> = {}, bandEls: Record<string, SVGLineElement | null> = {}, pillEls: Record<string, SVGGElement | null> = {};
-	const laneEls: Record<string, SVGLineElement | null> = {}, labelEls: Record<string, SVGTextElement | null> = {};
+	// What the glide moves, by key: nodes by id, an edge's band and card by `a|b`, a lane by `from>to`.
+	const nodeEls: Record<string, SVGGElement | null> = {}, bandEls: Record<string, SVGLineElement | null> = {}, cardEls: Record<string, SVGGElement | null> = {};
+	const laneEls: Record<string, SVGLineElement | null> = {};
 
 	const number = $derived(new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 1 }));
 	const percent = $derived(new Intl.NumberFormat(i18n.locale, { style: 'percent' }));
 	const format = (n: number) => number.format(n);
-	const lanes = $derived(graph.edges.flatMap((e) => lanesOf(e, shown, DISC, format, spots.get(e)).map((l) => ({ ...l, e, labelled: spots.has(e) }))));
+	const lanes = $derived(graph.edges.flatMap((e) => lanesOf(e, shown, DISC).map((l) => ({ ...l, e }))));
 
 	const edgeKey = (e: MapEdge) => `${e.a}|${e.b}`;
 	const laneKey = (l: LaneShape) => `${l.from}>${l.to}`;
@@ -55,17 +56,14 @@
 			const a = at.get(e.a), b = at.get(e.b), p = spot(e, at), k = edgeKey(e);
 			if (!a || !b) continue;
 			line(bandEls[k], a.x, a.y, b.x, b.y);
-			if (p) pillEls[k]?.setAttribute('transform', `translate(${p.x} ${p.y})`);
-			for (const l of lanesOf(e, at, DISC, format, spots.get(e))) {
-				line(laneEls[laneKey(l)], l.x1, l.y1, l.x2, l.y2);
-				labelEls[laneKey(l)]?.setAttribute('transform', `translate(${l.label.x} ${l.label.y})`);
-			}
+			if (p) cardEls[k]?.setAttribute('transform', `translate(${p.x} ${p.y})`);
+			for (const l of lanesOf(e, at, DISC)) line(laneEls[laneKey(l)], l.x1, l.y1, l.x2, l.y2);
 		}
 	}
 
 	$effect(() => {
 		const motion = matchMedia('(prefers-reduced-motion: reduce)'); // matches: no motion
-		let ticks = 0, before: Telemetry | null = null, film: string | undefined, previous: Placed = new Map(), labelled = new Map<MapEdge, number>();
+		let ticks = 0, before: Telemetry | null = null, film: string | undefined, previous: Placed = new Map(), labelled = new Map<MapEdge, number>(), beside = new Map<string, Side>();
 		let from: Placed = new Map(), target: Placed = new Map(), start = 0, raf = 0, last = 0, gliding = false, seen = true;
 		const offsets = new Map<string, number>();
 		const at = (t: number) => glide(from, target, (t - start) / GLIDE); // where each node is drawn at time `t`
@@ -76,7 +74,7 @@
 			const g = swarmGraph({ me: session.me ?? '', peers, snap: next, rates: measured, reach: session.reach, progress: (p) => session.progress(p) });
 			const rows = new Map<string, PeerRow>(peers.map((p) => [p._id, p])), source = room?.film?.source ?? null;
 			const parentOf = (id: string) => { const p = rows.get(id); return p && session.parentOf(p); };
-			if (room?.film?.id !== film) { film = room?.film?.id; previous = new Map(); labelled = new Map(); } // a new film: lay the mesh and labels out afresh
+			if (room?.film?.id !== film) { film = room?.film?.id; previous = new Map(); labelled = new Map(); beside = new Map(); } // a new film: lay the mesh and labels out afresh
 			const tree = room?.mode === 'tree';
 			h = mapHeight(g, tree ? treeRows(g, parentOf, source).length : undefined);
 			const placed = tree ? treeLayout(g, parentOf, source, h) : meshLayout(g, h, previous);
@@ -85,7 +83,8 @@
 			const here = move ? drawn : placed;
 			[from, target, start, gliding] = [here, placed, now, move];
 			graph = g;
-			spots = labelled = spotsOf(g, placed, DISC, format, labelled);
+			sides = beside = sidesOf(g, placed, DISC, h, beside);
+			spots = labelled = spotsOf(g, placed, DISC, format, labelled, sides);
 			shown = new Map([...placed].map(([id, p]) => [id, here.get(id) ?? p]));
 			run();
 		};
@@ -131,31 +130,34 @@
 		{#each graph.edges as e (edgeKey(e))}
 			{@const a = shown.get(e.a)}
 			{@const b = shown.get(e.b)}
-			{#if a && b}<line bind:this={bandEls[edgeKey(e)]} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={rttColour(e.rtt)} stroke-opacity="0.1" stroke-width={e.ab && e.ba ? 18 : 10} stroke-linecap="round" />{/if}
+			{#if a && b}<line bind:this={bandEls[edgeKey(e)]} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={rttColour(e.rtt)} stroke-opacity="0.07" stroke-width={e.ab && e.ba ? 16 : 10} stroke-linecap="round" />{/if}
 		{/each}
 		{#each lanes as l (laneKey(l))}
-			<line bind:this={laneEls[laneKey(l)]} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke={rttColour(l.e.rtt)} stroke-width={l.width}
+			<line bind:this={laneEls[laneKey(l)]} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke={rttColour(l.e.rtt)} stroke-opacity="0.75" stroke-width={l.width}
 				stroke-dasharray={l.e.relayed ? '2 10' : '9 3'} stroke-linecap={l.e.relayed ? 'round' : 'butt'} />
 		{/each}
 		{#each graph.edges as e (edgeKey(e))}
 			{@const p = spot(e, shown)}
-			{#if p && e.rtt !== undefined}
-				{@const text = rttText(e.rtt, format)}
-				{@const w = pillWidth(text)}
-				<g bind:this={pillEls[edgeKey(e)]} transform="translate({p.x} {p.y})">
-					<rect x={-w / 2} y={-PILL_H / 2} width={w} height={PILL_H} rx="8" fill={GROUND} stroke={rttColour(e.rtt)} stroke-opacity="0.5" />
-					<text y="3.5" text-anchor="middle" style:fill={rttColour(e.rtt)}>{text}</text>
+			{@const card = cardOf(e, shown, DISC, format)}
+			{#if p && card}
+				<g bind:this={cardEls[edgeKey(e)]} transform="translate({p.x} {p.y})">
+					<rect x={-card.w / 2} y={-card.h / 2} width={card.w} height={card.h} rx="6" fill={GROUND} stroke={rttColour(e.rtt)} stroke-opacity="0.4" />
+					{#each card.lines as line, i (line.text)}
+						<text class:rate={!line.rtt} y={cardLineY(card, i)} text-anchor="middle" style:fill={rttColour(e.rtt)}>{line.text}</text>
+					{/each}
 				</g>
 			{/if}
-		{/each}
-		{#each lanes as l (laneKey(l))}
-			{#if l.labelled}<text bind:this={labelEls[laneKey(l)]} class="rate" y="4" transform="translate({l.label.x} {l.label.y})" text-anchor={l.label.anchor} style:fill={rttColour(l.e.rtt)}>{l.label.text}</text>{/if}
 		{/each}
 		{#each graph.nodes as n (n.id)}
 			{@const p = shown.get(n.id)}
 			{@const have = haveLine(n)}
+			{@const side = sides.get(n.id) ?? 'below'}
+			{@const caption = CAPTION[side]}
+			{@const nudge = side === 'above' && !have ? 13 : 0}
+			{@const plate = captionBox(n, { x: 0, y: 0 }, side)}
 			{#if p}
 				<g bind:this={nodeEls[n.id]} transform="translate({p.x} {p.y})">
+					<rect x={plate.x0} y={plate.y0 + nudge} width={plate.x1 - plate.x0} height={plate.y1 - plate.y0 - (have ? 0 : 13)} rx="4" fill={GROUND} fill-opacity="0.8" />
 					<circle r={RING} fill={GROUND} stroke="#ffffff12" stroke-width="3" />
 					{#if n.share !== undefined}<circle r={RING} fill="none" stroke={n.known ? '#cfd6dd' : '#6b7178'} stroke-width="3" stroke-dasharray="{AROUND * n.share} {AROUND}" transform="rotate(-90)" />{/if}
 					{#if n.known}
@@ -165,9 +167,9 @@
 						<circle r={DISC} fill="#1a1d22" stroke="#7d858e" stroke-width="1.5" stroke-dasharray="2 3" />
 					{/if}
 					{#if n.me}<circle r={DISC} fill="none" stroke="#fff" stroke-width="1.5" />{/if}
-					<text class="name" y="35" text-anchor="middle">{n.name}</text>
-					<text class="dim" y="48" text-anchor="middle">{natLine(n)}</text>
-					{#if have}<text y="61" text-anchor="middle">{have}</text>{/if}
+					<text class="name" x={caption.x} y={caption.ys[0] + nudge} text-anchor={caption.anchor}>{n.name}</text>
+					<text class="dim" x={caption.x} y={caption.ys[1] + nudge} text-anchor={caption.anchor}>{natLine(n)}</text>
+					{#if have}<text x={caption.x} y={caption.ys[2]} text-anchor={caption.anchor}>{have}</text>{/if}
 				</g>
 			{/if}
 		{/each}
