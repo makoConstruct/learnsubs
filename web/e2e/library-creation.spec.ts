@@ -712,6 +712,16 @@ test.describe('a copy of a film the archive has', () => {
   expect(await checks(page)).toHaveLength(1);
  });
 
+ test('no check runs on a track its name marks secondary, and one runs on the main track', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], hold: true, audio: [{ ...tracks('jpn')[0], name: 'Commentary' }, { ...tracks('jpn')[0], number: 2, name: 'Main' }] });
+  await expect(audio(page)).toHaveValue('1');
+  await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();
+  await settle(page);
+  expect(await checks(page)).toEqual([]);
+  await audio(page).selectOption('2');
+  await expect.poll(() => checks(page)).toEqual([{ track: 2, entry: 1, aborted: false }]);
+ });
+
  test('no check runs where automatic reuse is off, and it says these need their originals', async ({ page }) => {
   await arrive(page, { candidates: [candidate(1)], automaticReuse: false });
   await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();

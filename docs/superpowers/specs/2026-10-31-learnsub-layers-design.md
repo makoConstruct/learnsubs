@@ -103,12 +103,16 @@ it with each family of that work and language. A match goes straight to watching
 available. Checks run in the browser, so they cost no provider spend.
 
 **Language rule.** If both tracks are tagged, the languages must agree, as now. If a track is untagged, the fingerprint
-decides, using the language the viewer selected.
+decides, using the language the viewer selected. Only `/get`, and `/watch` for the entry being opened, have a language to
+use. The search that takes no language (`/watch`'s, and a cowatch session's next film) tries tagged tracks only. No path
+checks a track whose name or disposition marks it commentary or description.
 
-**Gate.** Automatic joining doesn't ship until the matcher has been tested on a real film with two dubs in the same
-language, and on a commentary track. `docs/library-validation.md` measured an English dub against Japanese (9.7–14.7 bits
-per hash against a limit of 2.5, though shared music can match locally), and lists wrong dubs as still to test. If the
-matcher can't separate them, its thresholds change before this ships.
+**Gate.** Automatic joining doesn't ship until the matcher has been tested on a real dual-audio film, with the language
+check bypassed in the test (`web/e2e/match-real-media.spec.ts`). The fingerprint ignores language, so the film's two tracks
+show how two same-language dubs would look. Pairs: the two tracks; a true re-encode as the control; original against
+commentary if the film has one. `docs/library-validation.md` measured an English dub against Japanese (9.7–14.7 bits per
+hash against a limit of 2.5, though shared music can match locally), and lists wrong dubs as still to test. If the matcher
+can't separate them, its thresholds change before this ships.
 
 `entries.byFile` becomes a per-track lookup, returning each family the file belongs to. `/get` can then offer Watch for one
 track and Make for another. That removes the dead end where a known file can't make anything.

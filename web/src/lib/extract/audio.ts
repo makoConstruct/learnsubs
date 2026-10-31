@@ -1,14 +1,22 @@
 /** The spoken-language audio of the viewer's video, re-encoded in the browser to small mono Opus for upload
  * (the aligner and the transcriber use 16 kHz mono, so nothing they need is lost). About 11 MB an hour. */
-import { ALL_FORMATS, AudioSampleSink, AudioSampleSource, BlobSource, BufferTarget, Input, OggOutputFormat, Output } from 'mediabunny';
+import { ALL_FORMATS, AudioSampleSink, AudioSampleSource, BlobSource, BufferTarget, Input, OggOutputFormat, Output, type InputAudioTrack } from 'mediabunny';
 import { addSilence } from './silence';
 
 export interface AudioTrack {
 	number: number;
 	language: string;
+	name?: string;
+	commentary?: boolean;
+	description?: boolean;
 	codec: string;
 	channels: number;
 	seconds: number;
+}
+
+async function describeTrack(t: InputAudioTrack) {
+	const { commentary, visuallyImpaired } = await t.getDisposition();
+	return { name: await t.getName() ?? '', commentary, description: visuallyImpaired };
 }
 
 export async function audioTracks(file: Blob): Promise<AudioTrack[]> {
@@ -17,6 +25,7 @@ export async function audioTracks(file: Blob): Promise<AudioTrack[]> {
 		(await input.getAudioTracks()).map(async (t) => ({
 			number: t.number,
 			language: t.languageCode,
+			...await describeTrack(t),
 			codec: (await t.getCodecParameterString()) ?? t.codec ?? '?',
 			channels: t.numberOfChannels,
 			seconds: (await t.computeDuration()) - Math.max(0, await t.getFirstTimestamp())

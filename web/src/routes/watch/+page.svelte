@@ -24,7 +24,7 @@
 	import { findArchiveMatch } from '#lib/media/archive-match.ts';
 	import SameLanguage from '#lib/SameLanguage.svelte';
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
-	import { defaultAudio, trackLabel } from '#lib/render/track-choice.ts';
+	import { defaultAudio, isSecondaryTrack, trackLabel } from '#lib/render/track-choice.ts';
 	import { embeddedSubtitles, type EmbeddedSubtitle } from '#lib/subs/embedded.ts';
 	import { entryNo } from '#lib/format.ts';
 	import { usd } from '#lib/money.ts';
@@ -78,6 +78,9 @@
 	let subtitleError = $state('');
 	const selectedAudio = $derived(audioTrack ?? matchedAudioTrack ?? timings?.audioTrack ?? entry.data?.audioTrack
 		?? defaultAudio(audio, timings?.lang ?? entry.data?.lang ?? learningLanguage.code));
+	// A copy's own numbering: the track in the entry's language, as the search chooses.
+	const copyTrack = $derived(entry.data ? defaultAudio(audio, entry.data.lang) : null);
+	const copyChecks = $derived(anotherCopy && reopenedFor !== copyKey && copyTrack !== null && !isSecondaryTrack(audio.find((a) => a.number === copyTrack) ?? {}));
 	$effect(() => {
 		const f = picked.file;
 		if (guest || !f) return;
@@ -190,8 +193,8 @@
 	}
 
 	// An entry opened by its exact file with no reference yet gets one, in the background, once the video is ready: the
-	// entry's own track, whatever is being listened to. Asked once per entry per visit; a read stopped by leaving the file doesn't count.
-	const referenceTrack = $derived(entry.data?.audioTrack ?? matchedAudioTrack ?? timings?.audioTrack ?? defaultAudio(audio, timings?.lang ?? entry.data?.lang ?? null));
+	// entry's own track, whatever is being listened to; with none known and several in the file, none. Asked once per entry per visit; a read stopped by leaving the file doesn't count.
+	const referenceTrack = $derived(entry.data?.audioTrack ?? matchedAudioTrack ?? timings?.audioTrack ?? (audio.length === 1 ? audio[0].number : null));
 	const referenceWanted = $derived(entry.data && picked.fp && referenceTrack !== null && fileMatch === 'exact' && compatibility.data?.retention && !registered && playerReadyFor === picked.file
 		? `${entry.data._id}:${picked.fp}:${referenceTrack}` : null);
 	const referenceAsked = new Set<Id<'entries'>>();
@@ -343,7 +346,7 @@
 
 {#if error}<p class="error">{error} <ReportButton category="playback" detail={error} /></p>{/if}
 {#if error && entry.data && picked.file && picked.fp && probed === picked.file}
-	<MatchCandidates file={picked.file} fp={picked.fp} lang={entry.data.lang} track={selectedAudio ?? 0} entryId={entry.data._id} check={anotherCopy && reopenedFor !== copyKey} onmatch={() => { reopenedFor = copyKey; accessRevision++; }} />
+	<MatchCandidates file={picked.file} fp={picked.fp} lang={entry.data.lang} track={copyTrack ?? 0} entryId={entry.data._id} check={copyChecks} onmatch={() => { reopenedFor = copyKey; accessRevision++; }} />
 {/if}
 
 {#if picked.file && probed === picked.file && (ready || plain)}
@@ -361,6 +364,7 @@
 		{#if audio.length}<label>{t('watch.audio')} <select aria-label={t('watch.audioTrack')} value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{t('watch.audioOption', { label: trackLabel(track), codec: track.codec, channels: track.channels, unsupported: track.supported ? 'no' : 'yes' })}</option>{/each}</select></label>{/if}
 		<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
 		<ReportButton label="tracks" category="tracks" />
+		{#if fileMatch === 'compatible'}<ReportButton label="wrongMatch" category="match" />{/if}
 		{#if plain && !noMatch}<button class="btn alt small" type="button" disabled={!!search || shareBusy} onclick={searchArchive}>{t('site.listings.searchLabel')}</button>{/if}
 	</div>
 	{#if sourceError}<p class="error small" role="alert">{sourceError} <ReportButton category="playback" detail={sourceError} /></p>{/if}

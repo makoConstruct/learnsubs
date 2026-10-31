@@ -20,6 +20,27 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive: true, force: true }); });
 
+test('a window ending just past a shorter copy\'s audio reads what there is, and keeps the window it was asked for', async ({ page }) => {
+	await page.route('**/fingerprint-test', route => route.fulfill({ contentType: 'text/html', body: '<input type="file">' }));
+	await page.goto(`${base}fingerprint-test`);
+	await page.locator('input').setInputFiles(join(directory, 'audio.mp4'));
+	const result = await page.evaluate(async () => {
+		const path = '/src/lib/media/fingerprint-audio.ts', probePath = '/src/lib/extract/audio.ts', profilePath = '/src/lib/media/probe.ts';
+		const { fingerprintAudio } = await import(/* @vite-ignore */ path);
+		const { audioTracks } = await import(/* @vite-ignore */ probePath);
+		const { probeMedia } = await import(/* @vite-ignore */ profilePath);
+		const file = document.querySelector('input')!.files![0];
+		const profile = await probeMedia(file, (await audioTracks(file))[0].number);
+		const past = (over: number) => [{ start: 40, duration: profile.audio.end - 40 + over }];
+		const near = await fingerprintAudio(file, profile, past(0.02));
+		const far = await fingerprintAudio(file, profile, past(0.3)).then(() => 'read', (e: Error) => e.message);
+		return { asked: past(0.02)[0].duration, got: near.windows[0].duration, hashes: near.windows[0].hashes.length, far };
+	});
+	expect(result.got).toBe(result.asked);
+	expect(result.hashes).toBeGreaterThan(150);
+	expect(result.far).toMatch(/Invalid audio fingerprint windows/);
+});
+
 test('fingerprints selected local audio in a cancellable worker without uploading media', async ({ page }) => {
 	const errors: string[] = [];
 	const uploads: string[] = [];

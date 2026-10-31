@@ -191,8 +191,14 @@ rule out a passing failure and check `LIBRARY_KEY_SECRET`, then take out one tha
 `npx convex run --prod entries:remove '{"no": 26}'`, which leaves that entry's objects in R2. Regenerating an entry costs
 money, so try the other routes first.
 
-An entry with no retained key can be registered from the player by its original file's owner, which preserves a protected
-key. Restore the original `LIBRARY_KEY_SECRET` from backup if existing envelopes can't be opened. Never rotate it as a repair.
+An entry with no retained key is registered, in the background, when its original file next opens it in the player, which
+preserves a protected key. Restore the original `LIBRARY_KEY_SECRET` from backup if existing envelopes can't be opened.
+Never rotate it as a repair.
+
+A reference or a compatible match that turned out wrong (a "Wrong match?" report) is taken back by hand:
+`npx convex run --prod compatibility:clearReference '{"no": 26}'` removes an entry's reference, so the next open of its
+exact file registers another, and `npx convex run --prod compatibility:removeCopy '{"no": 26, "fp": "..."}'` removes that
+fingerprint's compatible records on the entry, never an exact one.
 
 ### Pausing jobs
 

@@ -1,4 +1,4 @@
-import { action, internalMutation, internalQuery, query } from './_generated/server';
+import { action, internalMutation, internalQuery, query, type MutationCtx } from './_generated/server';
 import { v } from 'convex/values';
 import { userError } from './errors';
 import { internal } from './_generated/api';
@@ -19,6 +19,11 @@ function evidence(profile: MediaProfile, reference: AudioReference, language: st
 	if (!validProfile(profile) || !validReference(reference, profile) || !languagesAgree(profile.audio.language, language)
 		|| track !== undefined && profile.audio.track !== track) throw userError('cowatch.compatBadAudio');
 }
+/** A reference is kept for good, so it must be one a copy could match: it has to match itself, by the same rules. */
+function anchorEvidence(profile: MediaProfile, reference: AudioReference, language: string, track?: number) {
+	evidence(profile, reference, language, track);
+	if (assessCompatibility(profile, profile, reference, reference).status !== 'compatible') throw userError('cowatch.compatBadAudio');
+}
 export const status = query({ args: {}, handler: () => ({ retention: configured(), automaticReuse: configured() && AUTOMATIC_REUSE_VALIDATED }) });
 
 export const jobSource = internalQuery({ args: { jobId: v.id('jobs') }, handler: async (ctx, { jobId }) => ({
@@ -34,7 +39,7 @@ export const registerJob = action({ args: { jobId: v.id('jobs'), key: v.string()
 	const wrappingKey = secret();
 	const source = await ctx.runQuery(internal.compatibility.jobSource, { jobId: a.jobId });
 	if (!source.job || source.job.status !== 'uploading' || source.key !== a.key) throw userError('cowatch.compatKeyRequired');
-	evidence(a.profile, a.reference, source.job.lang, source.job.audioTrack);
+	anchorEvidence(a.profile, a.reference, source.job.lang, source.job.audioTrack);
 	const context = `job:${a.jobId}`;
 	await ctx.runMutation(internal.compatibility.storeJob, { jobId: a.jobId, profile: a.profile, reference: a.reference,
 		context, wrappedKey: await wrapKey(a.key, wrappingKey, context) });
@@ -73,7 +78,7 @@ export async function verifyOriginalKey(url: string, key: string): Promise<void>
 export const registerEntry = action({ args: { entryId: v.id('entries'), fp: v.string(), key: v.string(), profile: mediaProfile, reference: audioReference }, handler: async (ctx, a): Promise<void> => {
 	const wrappingKey = secret(), source = await ctx.runQuery(internal.compatibility.entrySource, { entryId: a.entryId });
 	if (!source.entry || !source.files.some(f => f.fp === a.fp && !f.wrappedKey)) throw userError('cowatch.compatWrongFile');
-	evidence(a.profile, a.reference, source.entry.lang, source.entry.audioTrack);
+	anchorEvidence(a.profile, a.reference, source.entry.lang, source.entry.audioTrack);
 	if (!source.source) throw userError('cowatch.compatUnreadable');
 	await verifyOriginalKey(await r2.getUrl(source.source.object), a.key);
 	const context = `entry:${a.entryId}`;
@@ -89,6 +94,26 @@ export const candidates = query({ args: { workId: v.optional(v.id('works')), ent
 		return { entryId: entry._id, no: entry.no, title: entry.title, edition: entry.edition, lang: entry.lang, registered: !!media,
 			profile: media?.profile, windows: media?.reference.windows.map(({ start, duration }) => ({ start, duration })) };
 	}));
+} });
+
+async function entryByNo(ctx: MutationCtx, no: number): Promise<Doc<'entries'>> {
+	const entry = await ctx.db.query('entries').withIndex('by_no', q => q.eq('no', no)).unique();
+	if (!entry) throw userError('cowatch.compatNoEntry');
+	return entry;
+}
+/** Takes back a bad reference, by hand (web/README.md); the entry's exact file gives it another when it next opens. */
+export const clearReference = internalMutation({ args: { no: v.number() }, handler: async (ctx, { no }): Promise<boolean> => {
+	const entry = await entryByNo(ctx, no);
+	const media = await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', entry._id)).unique();
+	if (media) await ctx.db.delete(media._id);
+	return !!media;
+} });
+/** Takes back a false match, by hand (web/README.md): that fingerprint's compatible rows on this entry, never an exact one. */
+export const removeCopy = internalMutation({ args: { no: v.number(), fp: v.string() }, handler: async (ctx, { no, fp }): Promise<number> => {
+	const entry = await entryByNo(ctx, no);
+	const rows = (await ctx.db.query('files').withIndex('by_fp_entry', q => q.eq('fp', fp).eq('entryId', entry._id)).collect()).filter(f => f.wrappedKey);
+	await Promise.all(rows.map(f => ctx.db.delete(f._id)));
+	return rows.length;
 } });
 
 // Compatible-copy records one fingerprint may have per entry, one per file key that matched it.

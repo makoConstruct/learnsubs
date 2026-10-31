@@ -6,7 +6,7 @@
 	import { t } from '../i18n/index.svelte';
 	import { errorText } from '../errors';
 	import { fileKey } from '../fingerprint';
-	import { checkAudio, MAX_AUDIO_CHECKS } from './archive-match';
+	import { checkAudio } from './archive-match';
  import type { SpokenLanguage } from '../languages';
 	import ReportButton from '../report/ReportButton.svelte';
 	import { provide } from '../report/context.svelte';
@@ -19,7 +19,7 @@
 	const candidates = useQuery(api.compatibility.candidates, () => ({ workId, entryId, lang }));
 	const status = useQuery(api.compatibility.status, {});
 	let busy = $state(false), progress = $state(0), message = $state('');
-	const checks = $derived(check && status.data?.automaticReuse ? (candidates.data ?? []).filter((c) => c.windows?.length).slice(0, MAX_AUDIO_CHECKS) : []);
+	const checks = $derived(check && status.data?.automaticReuse ? (candidates.data ?? []).filter((c) => c.windows?.length) : []);
 	// A live query's new array with the same candidates isn't a reason to read the audio again.
 	const checksKey = $derived(JSON.stringify(checks.map((c) => [c.entryId, c.windows])));
 	$effect(() => {
@@ -35,7 +35,7 @@
 		busy = true; progress = 0;
 		try {
 			const match = await checkAudio({ client, file: source, fp: fingerprint, key: await fileKey(source), signal,
-				onProgress: (p) => { if (!signal.aborted) progress = p; } }, list.map((c) => ({ entryId: c.entryId, no: c.no, windows: c.windows!, track: number })), {
+				onProgress: (p) => { if (!signal.aborted) progress = p; } }, list.map((c) => ({ entryId: c.entryId, no: c.no, lang: c.lang, profile: c.profile, windows: c.windows!, track: number })), {
 				onAsking: () => { assessing = true; },
 				onOutcome: (outcome) => {
 					message = outcome instanceof Error ? errorText(outcome) : outcome.reason;

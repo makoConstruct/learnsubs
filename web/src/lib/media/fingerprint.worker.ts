@@ -1,6 +1,6 @@
 import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from 'mediabunny';
 import { chromaprint } from './chromaprint';
-import { referenceWindows, validReference, type AudioReference, type AudioWindow, type MediaProfile } from './compatibility';
+import { decodeEnd, referenceWindows, validReference, type AudioReference, type AudioWindow, type MediaProfile } from './compatibility';
 
 const scope = globalThis as unknown as {
 	onmessage: (event: MessageEvent<{ file: Blob; profile: MediaProfile; windows?: AudioWindow[] }>) => void;
@@ -22,14 +22,15 @@ scope.onmessage = async ({ data: { file, profile, windows } }) => {
 		const sink = new AudioSampleSink(audio), result: AudioReference = { version: 1, windows: [] };
 		for (const window of requested) {
 			const printer = new Fingerprinter();
+			const end = decodeEnd(window, profile);
 			let rate = 0, frames = 0;
 			try {
-				for await (const sample of sink.samples(window.start, window.start + window.duration)) {
+				for await (const sample of sink.samples(window.start, end)) {
 					try {
 						if (!rate) { rate = sample.sampleRate; printer.start(rate, 1); }
 						if (sample.sampleRate !== rate) throw new Error('Audio sample rate changes within the selected window.');
 						const from = Math.max(0, Math.ceil((window.start - sample.timestamp) * rate));
-						const to = Math.min(sample.numberOfFrames, Math.ceil((window.start + window.duration - sample.timestamp) * rate));
+						const to = Math.min(sample.numberOfFrames, Math.ceil((end - sample.timestamp) * rate));
 						if (to <= from) continue;
 						const expectedStart = window.start + frames / rate;
 						if (Math.abs(sample.timestamp + from / rate - expectedStart) > 0.005) throw new Error('Audio has a gap or overlapping timestamps.');
@@ -46,7 +47,7 @@ scope.onmessage = async ({ data: { file, profile, windows } }) => {
 						printer.consume(mono); frames += mono.length;
 					} finally { sample.close(); }
 				}
-				if (!rate || Math.abs(frames / rate - window.duration) > 0.01) throw new Error('Could not read the complete audio window.');
+				if (!rate || Math.abs(frames / rate - (end - window.start)) > 0.01) throw new Error('Could not read the complete audio window.');
 				printer.finish();
 				result.windows.push({ ...window, hashes: Array.from(printer.getFingerprint()) });
 			} finally { printer.free(); }

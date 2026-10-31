@@ -5,17 +5,19 @@ import { checkAudio, findArchiveMatch, sameTitleSameAudio, type Strategy } from 
 import { mediaTitles, probeMedia, videoDuration } from './probe';
 import { fingerprintAudio } from './fingerprint-audio';
 import { embeddedAudio } from '../render/embedded-audio';
+import { assessCompatibility, referenceWindows, type AudioReference, type MediaProfile } from './compatibility';
 
 vi.mock('../fingerprint', () => ({ fileKey: vi.fn(async () => 'ab'.repeat(32)) }));
 vi.mock('./probe', () => ({ mediaTitles: vi.fn(), probeMedia: vi.fn(), videoDuration: vi.fn() }));
 vi.mock('./fingerprint-audio', () => ({ fingerprintAudio: vi.fn() }));
 vi.mock('../render/embedded-audio', () => ({ embeddedAudio: vi.fn() }));
 
-const profile = (seconds: number) => ({ version: 1, video: { start: 0, end: seconds }, audio: { start: 0, end: seconds, track: 1, language: 'ja' } });
+
+const profile = (seconds: number, language = 'ja') => ({ version: 1, video: { start: 0, end: seconds }, audio: { start: 0, end: seconds, track: 1, language } });
 type Candidate = { entryId: string; no: number; lang: string; profile?: ReturnType<typeof profile>; windows?: { start: number; duration: number }[] };
 const candidate = (n: number, seconds = 600, windows = true, lang = 'ja'): Candidate =>
-	({ entryId: `entry${n}`, no: n, lang, profile: profile(seconds), ...windows ? { windows: [{ start: 10, duration: 20 }] } : {} });
-const track = (number: number, language: string) => ({ number, language, name: '', isDefault: false, supported: true, codec: 'aac', channels: 2 });
+	({ entryId: `entry${n}`, no: n, lang, profile: profile(seconds, lang), ...windows ? { windows: [{ start: 10, duration: 20 }] } : {} });
+const track = (number: number, language: string, name = '') => ({ number, language, name, isDefault: false, supported: true, codec: 'aac', channels: 2 });
 
 beforeEach(() => {
 	vi.mocked(mediaTitles).mockReset().mockResolvedValue([]);
@@ -75,8 +77,7 @@ describe('findArchiveMatch', () => {
 		expect(client.action).toHaveBeenCalledTimes(3);
 	});
 	it('orders candidates by runtime', async () => {
-		// 950 s, not 900 s: 900 s and 300 s would tie, both 300 s from the file.
-		const client = fake({ works, candidates: { work1: [candidate(1, 950), candidate(2, 601), candidate(3, 300)] } });
+		const client = fake({ works, candidates: { work1: [candidate(1, 600.2), candidate(2, 600.01), candidate(3, 600.1)] } });
 		await findArchiveMatch(client, film, 'fp1-x', options());
 		expect(assessed(client)).toEqual(['entry2', 'entry3', 'entry1']);
 	});
@@ -100,21 +101,27 @@ describe('findArchiveMatch', () => {
 	});
 	it('checks only candidates in a language one of the tracks is in, with that track', async () => {
 		vi.mocked(embeddedAudio).mockResolvedValue([track(1, 'jpn'), track(2, 'fre')]);
+		vi.mocked(probeMedia).mockImplementation(async (_file, n) => profile(600, n === 2 ? 'fr' : 'ja') as never);
 		const client = fake({ works, candidates: { work1: [candidate(1, 600, true, 'de'), candidate(2, 600, true, 'fr'), candidate(3), candidate(4), candidate(5)] } });
 		await findArchiveMatch(client, film, 'fp1-x', options());
 		expect(assessed(client)).toEqual(['entry2', 'entry3', 'entry4']);
 		expect(vi.mocked(probeMedia).mock.calls.map(([, track]) => track)).toEqual([2, 1, 1]);
 	});
-	it('leaves an untagged track to the fingerprint, and prefers a track that says the language', async () => {
-		vi.mocked(embeddedAudio).mockResolvedValue([track(1, 'und')]);
+	it('tries no untagged track, with no language chosen on this path', async () => {
+		vi.mocked(embeddedAudio).mockResolvedValue([track(1, 'und'), track(2, ''), track(3, 'mul')]);
+		const client = fake({ works, candidates: { work1: [candidate(1)] }, compatible: ['entry1'] });
+		expect(await findArchiveMatch(client, film, 'fp1-x', options())).toBeNull();
+		expect(probeMedia).not.toHaveBeenCalled();
+	});
+	it('tries no track whose name or disposition marks it secondary', async () => {
+		vi.mocked(embeddedAudio).mockResolvedValue([track(1, 'jpn', 'Director\'s Commentary'), { ...track(2, 'jpn'), description: true }, { ...track(3, 'jpn'), commentary: true }]);
 		let client = fake({ works, candidates: { work1: [candidate(1)] }, compatible: ['entry1'] });
-		expect(await findArchiveMatch(client, film, 'fp1-x', options())).toEqual({ entryId: 'entry1', no: 1 });
-		expect(vi.mocked(probeMedia).mock.calls.map(([, track]) => track)).toEqual([1]);
-		vi.mocked(probeMedia).mockClear();
-		vi.mocked(embeddedAudio).mockResolvedValue([track(1, 'und'), track(2, 'jpn'), track(3, 'eng')]);
-		client = fake({ works, candidates: { work1: [candidate(1)] } });
+		expect(await findArchiveMatch(client, film, 'fp1-x', options())).toBeNull();
+		expect(probeMedia).not.toHaveBeenCalled();
+		vi.mocked(embeddedAudio).mockResolvedValue([track(1, 'jpn', 'Commentary'), track(2, 'jpn', 'Main')]);
+		client = fake({ works, candidates: { work1: [candidate(1)] }, compatible: ['entry1'] });
 		await findArchiveMatch(client, film, 'fp1-x', options());
-		expect(vi.mocked(probeMedia).mock.calls.map(([, track]) => track)).toEqual([2]);
+		expect(vi.mocked(probeMedia).mock.calls.map(([, n]) => n)).toEqual([2]);
 	});
 	it('checks no audio where automatic reuse is off', async () => {
 		const client = fake({ works, candidates: { work1: [candidate(1)] }, compatible: ['entry1'], automaticReuse: false });
@@ -147,7 +154,7 @@ describe('findArchiveMatch', () => {
 });
 
 describe('checkAudio', () => {
-	const check = (n: number, track = 1) => ({ entryId: `entry${n}` as never, no: n, windows: [{ start: 10, duration: 20 }], track });
+	const check = (n: number, track = 1) => ({ entryId: `entry${n}` as never, no: n, lang: 'ja', windows: [{ start: 10, duration: 20 }], track });
 	const ctx = (client: ReturnType<typeof fake>, signal = new AbortController().signal) =>
 		({ client, file: film, fp: 'fp1-x', key: 'ab'.repeat(32), signal, onProgress: vi.fn() });
 
@@ -179,5 +186,31 @@ describe('checkAudio', () => {
 		await expect(checkAudio(ctx(client, controller.signal), [check(1), check(2)], { onOutcome: o => outcomes.push(o) })).rejects.toMatchObject({ name: 'AbortError' });
 		expect(client.action).not.toHaveBeenCalled();
 		expect(outcomes).toEqual([]);
+	});
+	it('decodes nothing for a timeline or tag that can\'t match, and that doesn\'t use up a check', async () => {
+		const client = fake({ compatible: ['entry5'] });
+		const outcomes: unknown[] = [];
+		const match = await checkAudio(ctx(client), [
+			{ ...check(1), profile: profile(700) }, { ...check(2), profile: profile(600, 'en') }, { ...check(3), lang: 'en' }, { ...check(4), profile: profile(599) }, { ...check(5), profile: profile(600.1) }
+		] as never, { onOutcome: o => outcomes.push(o) });
+		expect(match).toEqual({ entryId: 'entry5', no: 5 });
+		expect(fingerprintAudio).toHaveBeenCalledTimes(1);
+		expect(assessed(client)).toEqual(['entry5']);
+		expect(outcomes.slice(0, 4)).toEqual([
+			{ status: 'incompatible', reason: 'The stream timelines differ.' }, { status: 'incompatible', reason: 'The spoken-language tracks differ.' },
+			{ status: 'incompatible', reason: 'The spoken-language tracks differ.' }, { status: 'incompatible', reason: 'The stream timelines differ.' }]);
+	});
+	it('matches a copy 20 ms shorter, on the anchor\'s windows, through the real assessment', async () => {
+		const anchor = { version: 1 as const, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 1, language: 'ja' } };
+		const copy = { ...anchor, audio: { ...anchor.audio, end: 599.98 } };
+		const hashes = Array.from({ length: 220 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0);
+		const windows = referenceWindows(anchor);
+		const reference = { version: 1 as const, windows: windows.map(w => ({ ...w, hashes })) };
+		vi.mocked(probeMedia).mockResolvedValue(copy as never);
+		vi.mocked(fingerprintAudio).mockImplementation(async (_file, _profile, requested) => ({ version: 1, windows: requested!.map(w => ({ ...w, hashes })) }));
+		const client = fake({});
+		client.action.mockImplementation((async (_ref: never, args: { profile: MediaProfile; reference: AudioReference }) =>
+			({ ...assessCompatibility(anchor, args.profile, reference, args.reference), entryNo: 1 })) as never);
+		expect(await checkAudio(ctx(client), [{ ...check(1), profile: anchor, windows }] as never)).toEqual({ entryId: 'entry1', no: 1 });
 	});
 });

@@ -36,7 +36,7 @@ test.beforeAll(async () => {
 	const env = fixture('env.js', `export const PUBLIC_CONVEX_URL='https://fixture.convex.cloud';`);
 	const client = fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
-if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',audioTrack:1};
+if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',...(window.entryNoTrack?{}:{audioTrack:1})};
 if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',audioTrack:1};
 if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.removedEntry?{}:{entryId:'entry-1'}),...(window.jobSource&&{sourceId:window.jobSource}),...(window.memberOffset!==undefined&&{memberOffsetSeconds:window.memberOffset}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
@@ -107,6 +107,12 @@ async function visit(page: Page, video: string | { name: string; mimeType: strin
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 }
 /** Same picture and sound, another fingerprint. */
+/** A film with one audio track, French, named if `title` is given. */
+function oneTrack(name: string, title?: string) {
+	const path = join(directory, name);
+	execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', videoPath, '-map', '0:v', '-map', '0:a:1', '-c', 'copy', ...(title ? ['-metadata:s:a:0', `title=${title}`] : []), path]);
+	return path;
+}
 const anotherFile = () => ({ name: 'another.mp4', mimeType: 'video/mp4', buffer: Buffer.concat([readFileSync(videoPath), Buffer.alloc(16)]) });
 /** What this browser keeps for the film it has opened. */
 const keptKey = (page: Page) => page.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith('plain-subs:')) ?? '');
@@ -516,6 +522,27 @@ test('reading the reference starts once the video is ready, and stops on another
 	expect(await registrations(page)).toEqual([]);
 });
 
+test('an entry with no track of its own and a file with several isn\'t read for a reference; a file with one is', async ({ page }) => {
+	await withRegistration(page, { entryNoTrack: true, fileAccess: { status: 'exact', subtitleOffsetSeconds: 0 } });
+	await open(page);
+	await page.waitForTimeout(500);
+	expect(await registrations(page)).toEqual([]);
+	await page.getByRole('button', { name: 'Change video', exact: true }).click();
+	const one = oneTrack('single.mp4');
+	await serveLayers(page, timings, await keyOf(one));
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(one);
+	await expect.poll(() => registrations(page).then((r) => r.map((c: any) => c.profile.audio.track))).toEqual([1]);
+});
+
+test('a file opened as a compatible copy can say it\'s the wrong match; an exact one has nothing to say', async ({ page }) => {
+	await open(page);
+	await expect(page.getByRole('button', { name: 'Wrong match?' })).toBeVisible();
+	await page.addInitScript(() => { (window as any).fileAccess = { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 }; });
+	await visit(page);
+	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Wrong match?' })).toHaveCount(0);
+});
+
 for (const [why, o] of [
 	['the file is a compatible copy', { fileAccess: { status: 'compatible', audioTrack: 1, subtitleOffsetSeconds: 0 } }],
 	['the entry has a reference', { matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', edition: 'copy', registered: true, windows: [] }] }],
@@ -528,14 +555,14 @@ for (const [why, o] of [
 });
 
 /** A copy whose own key opens nothing, with the family's reference to compare it with. */
-async function anotherCopy(page: Page, o: Record<string, unknown>) {
+async function anotherCopy(page: Page, o: Record<string, unknown>, video = videoPath) {
 	page.on('pageerror', error => { throw error; });
 	await page.addInitScript((o) => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 }, compatStatus: { retention: true, automaticReuse: true },
-		matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', edition: 'copy', registered: true, windows: [{ start: 0, duration: 12 }] }] }, o); }, o);
+		matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', edition: 'copy', lang: 'fr', registered: true, windows: [{ start: 0, duration: 12 }] }] }, o); }, o);
 	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await serveLayers(page, timings, JOB_KEY);
 	await page.goto(`${base}offset-test?entry=42`);
-	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(video);
 }
 const assessments = (page: Page) => page.evaluate(() => ((window as any).archiveCalls ?? []).filter((c: any) => c.name === 'compatibility:assess').map((c: any) => c.args));
 const MATCHED = { status: 'compatible', reason: 'The sampled audio and stream timelines match.', subtitleOffsetSeconds: 0, entryNo: 42 };
@@ -545,8 +572,9 @@ test('a copy that opens nothing is checked with no click, and opens once it matc
 	const wrappedKey = await wrapKey(JOB_KEY, await keyOf(videoPath), `file:entry-1:${fp}`);
 	await anotherCopy(page, { verdict: MATCHED, accessAfterMatch: { status: 'compatible', wrappedKey, audioTrack: 1, subtitleOffsetSeconds: 0 } });
 	await expect(page.getByLabel('File sync')).toBeVisible();
+	// The track in the entry's language (French, the second), not the number the entry's file had it under.
 	const [call] = await assessments(page);
-	expect(call).toMatchObject({ entryId: 'entry-1', profile: { audio: { track: 1 } } });
+	expect(call).toMatchObject({ entryId: 'entry-1', profile: { audio: { track: 2 } } });
 	await expect(page.getByText(/it was made from another copy of this film/)).toHaveCount(0);
 });
 
@@ -557,6 +585,14 @@ test('a match that still won\'t open isn\'t checked again', async ({ page }) => 
 	await expect(page.getByRole('link', { name: 'Offset fixture · copy' })).toBeVisible();
 	await page.waitForTimeout(1000);
 	expect(await assessments(page)).toHaveLength(1);
+});
+
+test('a copy whose only track is a commentary isn\'t checked', async ({ page }) => {
+	await anotherCopy(page, { verdict: MATCHED }, oneTrack('commentary.mkv', 'Commentary'));
+	await expect(page.getByText(/it was made from another copy of this film/)).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Offset fixture · copy' })).toBeVisible();
+	await page.waitForTimeout(500);
+	expect(await assessments(page)).toEqual([]);
 });
 
 test('a copy that doesn\'t match stays told so, with the report at hand', async ({ page }) => {

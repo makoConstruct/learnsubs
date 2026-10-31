@@ -8,8 +8,16 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 // What the matcher makes of a pair of real tracks, with the numbers docs/library-validation.md records. Nothing leaves
 // the machine. A in the anchor's place, B compared with it, on A's windows, as compatibility.assess does:
 //
-//   E2E_SLOW=1 MATCH_A=film.mkv MATCH_TRACK_A=1 MATCH_B=film.mkv MATCH_TRACK_B=2 [MATCH_EXPECT=incompatible,unverified] \
-//     [LEARNSUBS_TEST_BROWSER=chrome] npx playwright test e2e/match-real-media.spec.ts --reporter=line
+// From web/, with absolute paths (a run's working directory is web/). LEARNSUBS_TEST_BROWSER=chrome is Chrome rather than
+// the bundled Chromium, which decodes fewer codecs; a codec the browser can't decode throws, and the run fails with that,
+// which says nothing about the pair. MATCH_EXPECT states what the pair should come to, and fails the run if it doesn't.
+//
+//   # Two tracks of a dual-audio film, or original against commentary: must not match.
+//   E2E_SLOW=1 LEARNSUBS_TEST_BROWSER=chrome MATCH_A=/abs/film.mkv MATCH_TRACK_A=1 MATCH_B=/abs/film.mkv MATCH_TRACK_B=2 \
+//     MATCH_EXPECT=incompatible,unverified npx playwright test e2e/match-real-media.spec.ts --reporter=line
+//   # A true re-encode, as the control: must match.
+//   E2E_SLOW=1 LEARNSUBS_TEST_BROWSER=chrome MATCH_A=/abs/film.mkv MATCH_TRACK_A=1 MATCH_B=/abs/reencode.mkv MATCH_TRACK_B=1 \
+//     MATCH_EXPECT=compatible npx playwright test e2e/match-real-media.spec.ts --reporter=line
 //
 // A track is its number in the player's audio list. The fingerprint ignores language, so both tracks are treated as
 // one language: two dubs of a dual-audio film stand in for two dubs in the same language.

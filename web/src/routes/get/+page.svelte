@@ -19,7 +19,7 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
-	import { defaultSpoken, defaultSpokenSubtitles, defaultSubtitles, isPartialSubtitle, trackLanguage } from '#lib/render/track-choice.ts';
+	import { defaultSpoken, defaultSpokenSubtitles, defaultSubtitles, isPartialSubtitle, isSecondaryTrack, trackLanguage } from '#lib/render/track-choice.ts';
 	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
@@ -504,7 +504,7 @@
 	{/key}
 	</div>
 	{/if}
-	{#if (view === 'new' || view === 'found' && matchAssessing) && !makingFor && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} bind:assessing={matchAssessing} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
+	{#if (view === 'new' || view === 'found' && matchAssessing) && !makingFor && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} check={!isSecondaryTrack(audio.find((a) => a.number === audioTrack) ?? {})} bind:assessing={matchAssessing} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">{t('make.get.yourFile')}</span><span class="dd">{t('make.get.fileMinutes', { name: picked.file?.name ?? '', minutes })}</span>
 		{#if makingFor}<span class="dt">{t('make.get.matchedEntry')}</span><span class="dd"><a href="/entry/{makingFor.no}">{entryNo(makingFor.no)} · {makingFor.title}</a></span>{/if}

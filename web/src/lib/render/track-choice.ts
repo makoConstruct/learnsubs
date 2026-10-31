@@ -18,12 +18,15 @@ function best(tracks: readonly TrackChoice[], score: (t: TrackChoice) => number)
 	return candidates.reduce<TrackChoice | null>((a, b) => !a || score(b) > score(a) ? b : a, null)?.number ?? null;
 }
 
+/** A commentary or description track: never what a film's dialogue is matched by, or played by default. */
+export function isSecondaryTrack(t: { name?: string; commentary?: boolean; description?: boolean }): boolean {
+	return !!(t.commentary || t.description || /\b(commentary|descriptive|audio description|described audio)\b/.test(words(t.name ?? '')));
+}
+
 export function defaultAudio(tracks: readonly TrackChoice[], language: string | null): number | null {
 	const preferred = language && trackLanguage({ language, name: '' });
 	return best(tracks, (t) => {
-		const name = words(t.name);
-		const secondary = t.commentary || t.description || /\b(commentary|descriptive|audio description|described audio)\b/.test(name);
-		return (trackLanguage(t) === preferred ? 100 : 0) - (secondary ? 200 : 0) + (t.isDefault ? 5 : 0) + (t.original ? 3 : 0);
+		return (trackLanguage(t) === preferred ? 100 : 0) - (isSecondaryTrack(t) ? 200 : 0) + (t.isDefault ? 5 : 0) + (t.original ? 3 : 0);
 	});
 }
 

@@ -5,7 +5,7 @@ import { api, internal } from './_generated/api';
 import { keyId, unwrapKey } from '../src/lib/media/key-envelope';
 import { layered, layersDone, asDispatched } from './jobs.fixture';
 
-vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn() } }));
+vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn(), getUrl: vi.fn(async () => 'https://fixtures.invalid/source') } }));
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
 	'./jobs.ts': () => import('./jobs'), './entries.ts': () => import('./entries'),
@@ -172,5 +172,61 @@ describe('an untagged track', () => {
 		const input = { entryId, fp: 'copy', size: 90, key: candidateKey, reference };
 		await expect(t.action(api.compatibility.assess, { ...input, profile: untagged('en') })).rejects.toThrow(/cowatch\.compatBadAudio/);
 		expect((await t.action(api.compatibility.assess, { ...input, profile })).status).toBe('compatible');
+	});
+});
+
+describe('a reference no copy could ever match', () => {
+	// 60 s gives two windows; a silent last window has one hash.
+	const short = { version: 1 as const, video: { start: 0, end: 60 }, audio: { start: 0, end: 60, track: 2, language: 'ja' } };
+	const twoWindows = { version: 1 as const, windows: [0, 30].map(start => ({ start, duration: 30, hashes: reference.windows[0].hashes })) };
+	const silentEnd = { ...reference, windows: reference.windows.map((w, i) => i === 5 ? { ...w, hashes: Array(220).fill(0) } : w) };
+	const made = async () => {
+		const t = convexTest(schema, modules);
+		const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, ...layered });
+		return { t, jobId };
+	};
+
+	it.each([['a 60 s file', short, twoWindows], ['a silent final window', profile, silentEnd]])('%s is refused from a job', async (_, p, r) => {
+		const { t, jobId } = await made();
+		await expect(t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile: p, reference: r })).rejects.toThrow(/cowatch\.compatBadAudio/);
+		expect(await t.run(ctx => ctx.db.query('jobMedia').collect())).toEqual([]);
+	});
+	it.each([['a 60 s file', short, twoWindows], ['a silent final window', profile, silentEnd]])('%s is refused from an entry', async (_, p, r) => {
+		const { t, entryId } = await archive();
+		await t.run(async ctx => { const row = await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', entryId)).unique(); await ctx.db.delete(row!._id); });
+		await expect(t.action(api.compatibility.registerEntry, { entryId, fp: 'original', key: originalKey, profile: p, reference: r })).rejects.toThrow(/cowatch\.compatBadAudio/);
+		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toEqual([]);
+	});
+});
+
+describe('operator tools', () => {
+	const no = async (t: Awaited<ReturnType<typeof archive>>['t'], entryId: Awaited<ReturnType<typeof archive>>['entryId']) => (await t.run(ctx => ctx.db.get(entryId)))!.no;
+
+	it('clearReference removes that entry\'s reference alone, so a later open can give it another', async () => {
+		const { t, entryId } = await archive();
+		expect(await t.mutation(internal.compatibility.clearReference, { no: await no(t, entryId) })).toBe(true);
+		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toEqual([]);
+		expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'original' })).toMatchObject({ status: 'exact' });
+		expect(await t.mutation(internal.compatibility.clearReference, { no: await no(t, entryId) })).toBe(false);
+		await expect(t.mutation(internal.compatibility.clearReference, { no: 99999 })).rejects.toThrow(/cowatch\.compatNoEntry/);
+	});
+
+	it('removeCopy removes a fingerprint\'s compatible rows on that entry, and never an exact one', async () => {
+		const { t, entryId } = await archive();
+		await t.action(api.compatibility.assess, { entryId, fp: 'copy', size: 90, key: candidateKey, profile, reference });
+		await t.action(api.compatibility.assess, { entryId, fp: 'copy', size: 90, key: '12'.repeat(32), profile, reference });
+		await t.action(api.compatibility.assess, { entryId, fp: 'kept', size: 90, key: candidateKey, profile, reference });
+		const n = await no(t, entryId);
+		expect(await t.mutation(internal.compatibility.removeCopy, { no: n, fp: 'copy' })).toBe(2);
+		expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'copy' })).toBeNull();
+		expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'kept' })).toMatchObject({ status: 'compatible' });
+		expect(await t.mutation(internal.compatibility.removeCopy, { no: n, fp: 'original' })).toBe(0);
+		expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'original' })).toMatchObject({ status: 'exact' });
+		await expect(t.mutation(internal.compatibility.removeCopy, { no: 99999, fp: 'copy' })).rejects.toThrow(/cowatch\.compatNoEntry/);
+	});
+
+	it('neither is on the public api', () => {
+		expect(Object.keys(api.compatibility)).not.toContain('clearReference');
+		expect(Object.keys(api.compatibility)).not.toContain('removeCopy');
 	});
 });

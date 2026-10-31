@@ -4,8 +4,8 @@ import type { Id } from '../../../convex/_generated/dataModel';
 import { fileKey } from '../fingerprint';
 import { guessTitle, guessTitleText } from '../guess';
 import { embeddedAudio } from '../render/embedded-audio';
-import { languagesAgree, type AudioWindow, type Compatibility } from './compatibility';
-import { defaultAudio } from '../render/track-choice';
+import { audioLanguage, languagesAgree, LANGUAGES_DIFFER, mismatch, type AudioWindow, type Compatibility, type MediaProfile } from './compatibility';
+import { defaultAudio, isSecondaryTrack } from '../render/track-choice';
 import { fingerprintAudio } from './fingerprint-audio';
 import { keyId } from './key-envelope';
 import { mediaTitles, probeMedia, videoDuration } from './probe';
@@ -17,21 +17,27 @@ export type MatchContext = { client: ConvexClient; file: File; fp: string; key: 
 export type Strategy = (ctx: MatchContext) => Promise<ArchiveMatch | null>;
 export const MAX_AUDIO_CHECKS = 3, MAX_WORKS = 5;
 
-/** An entry to compare this file's audio with, on the entry's windows, reading this track. */
-export type AudioCheck = { entryId: Id<'entries'>; no: number; windows: AudioWindow[]; track: number };
+/** An entry to compare this file's audio with, on the entry's windows, reading this track. `profile`: its anchor's. */
+export type AudioCheck = { entryId: Id<'entries'>; no: number; lang: string; profile?: MediaProfile; windows: AudioWindow[]; track: number };
 export type AudioCheckContext = Pick<MatchContext, 'client' | 'file' | 'fp' | 'key' | 'signal' | 'onProgress'>;
 
-/** The first of `checks`, at most MAX_AUDIO_CHECKS, whose reference audio this file's matches. One's failure (an unreadable
+/** The first of `checks` whose reference audio this file's matches, decoding at most MAX_AUDIO_CHECKS: a track whose tag or
+ * timeline already rules an entry out is passed over without decoding. One's failure (an unreadable
  * track, an assessment refused) leaves the others to try. `onAsking`: the server has the question, and records a match
  * before it answers; `onOutcome`: what each found. Rejects with the signal's reason once it aborts. */
 export async function checkAudio({ client, file, fp, key, signal, onProgress }: AudioCheckContext, checks: readonly AudioCheck[],
 	on: { onAsking?: () => void; onOutcome?: (outcome: Compatibility | Error) => void } = {}): Promise<ArchiveMatch | null> {
-	const bounded = checks.slice(0, MAX_AUDIO_CHECKS);
-	for (const [i, c] of bounded.entries()) {
+	const most = Math.min(checks.length, MAX_AUDIO_CHECKS);
+	let decoded = 0;
+	for (const c of checks) {
+		if (decoded === most) break;
 		signal.throwIfAborted();
 		try {
 			const profile = await probeMedia(file, c.track);
-			const reference = await fingerprintAudio(file, profile, c.windows, p => onProgress(Math.round(((i + p) / bounded.length) * 100)), signal);
+			const differs = (c.profile && mismatch(c.profile, profile)) || (languagesAgree(profile.audio.language, c.lang) ? null : LANGUAGES_DIFFER);
+			if (differs) { on.onOutcome?.({ status: 'incompatible', reason: differs }); continue; }
+			const i = decoded++;
+			const reference = await fingerprintAudio(file, profile, c.windows, p => onProgress(Math.round(((i + p) / most) * 100)), signal);
 			signal.throwIfAborted();
 			on.onAsking?.();
 			const outcome = await client.action(api.compatibility.assess, { entryId: c.entryId, fp, size: file.size, key, profile, reference });
@@ -80,10 +86,10 @@ export const sameTitleSameAudio: Strategy = async ({ client, file, fp, key, sign
 	const runtime = (c: (typeof all)[number]) => Math.abs(c.profile!.video.end - c.profile!.video.start - duration!);
 	if (duration !== undefined) all.sort((a, b) => runtime(a) - runtime(b));
 	const tracks = all.length ? await embeddedAudio(file) : [];
-	// The entry's audio is assessed against a track in its language or saying none, as the server requires.
+	// No language is chosen here, so only a track tagged with the entry's is tried, and never a commentary.
 	const checks = all.flatMap(c => {
-		const track = defaultAudio(tracks.filter(t => languagesAgree(t.language, c.lang)), c.lang);
-		return track === null ? [] : [{ entryId: c.entryId, no: c.no, windows: c.windows!, track }];
+		const track = defaultAudio(tracks.filter(t => audioLanguage(t.language) === c.lang && !isSecondaryTrack(t)), c.lang);
+		return track === null ? [] : [{ entryId: c.entryId, no: c.no, lang: c.lang, profile: c.profile, windows: c.windows!, track }];
 	});
 	return checkAudio({ client, file, fp, key, signal, onProgress }, checks);
 };
