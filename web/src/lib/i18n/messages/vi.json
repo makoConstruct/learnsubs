@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Video không có keyframe sử dụng được.",
 	"watch.error.keyframesFar": "Các keyframe của video cách nhau quá xa để phát âm thanh đã chọn trong phạm vi giới hạn.",
 	"watch.error.unsupportedCodecs": "Phát âm thanh đã chọn không hỗ trợ {video} với {audio} mà không thay đổi bố cục kênh.",
-	"watch.error.unknownCodecName": "video không xác định",
+	"watch.error.unsupportedVideo": "Trình duyệt này không thể phát video {video}.",
 	"watch.error.unknownAudioName": "âm thanh không xác định",
 	"watch.error.segmentRejected": "Trình duyệt đã từ chối phân đoạn phương tiện đã chọn.",
 	"watch.error.segmentTooBig": "Phân đoạn phương tiện đã chọn vượt quá giới hạn phát 32 MiB.",

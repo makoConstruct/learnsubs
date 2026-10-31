@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "O vídeo non ten ningún fotograma clave utilizable.",
 	"watch.error.keyframesFar": "Os fotogramas clave do vídeo están demasiado separados para a reprodución limitada do audio seleccionado.",
 	"watch.error.unsupportedCodecs": "A reprodución do audio seleccionado non admite {video} con {audio} sen cambiar a súa disposición de canles.",
-	"watch.error.unknownCodecName": "vídeo descoñecido",
+	"watch.error.unsupportedVideo": "Este navegador non pode reproducir vídeo en formato {video}.",
 	"watch.error.unknownAudioName": "audio descoñecido",
 	"watch.error.segmentRejected": "O navegador rexeitou o segmento de medio seleccionado.",
 	"watch.error.segmentTooBig": "O segmento de medio seleccionado supera o límite de reprodución de 32 MiB.",

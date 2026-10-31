@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Videoclipul nu are niciun cadru cheie utilizabil.",
 	"watch.error.keyframesFar": "Cadrele cheie ale videoclipului sunt prea distanțate pentru redarea limitată a pistei audio selectate.",
 	"watch.error.unsupportedCodecs": "Redarea pistei audio selectate nu acceptă {video} cu {audio} fără a modifica configurația canalelor.",
-	"watch.error.unknownCodecName": "video necunoscut",
+	"watch.error.unsupportedVideo": "Acest browser nu poate reda video în formatul {video}.",
 	"watch.error.unknownAudioName": "audio necunoscut",
 	"watch.error.segmentRejected": "Browserul a respins segmentul media selectat.",
 	"watch.error.segmentTooBig": "Segmentul media selectat depășește limita de redare de 32 MiB.",

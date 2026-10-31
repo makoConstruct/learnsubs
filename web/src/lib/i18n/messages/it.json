@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Il video non ha un fotogramma chiave utilizzabile.",
 	"watch.error.keyframesFar": "I fotogrammi chiave del video sono troppo distanti per una riproduzione delimitata con l'audio selezionato.",
 	"watch.error.unsupportedCodecs": "La riproduzione con l'audio selezionato non supporta {video} con {audio} senza cambiare la disposizione dei canali.",
-	"watch.error.unknownCodecName": "video sconosciuto",
+	"watch.error.unsupportedVideo": "Questo browser non può riprodurre video in formato {video}.",
 	"watch.error.unknownAudioName": "audio sconosciuto",
 	"watch.error.segmentRejected": "Il browser ha rifiutato il segmento multimediale selezionato.",
 	"watch.error.segmentTooBig": "Il segmento multimediale selezionato supera il limite di riproduzione di 32 MiB.",

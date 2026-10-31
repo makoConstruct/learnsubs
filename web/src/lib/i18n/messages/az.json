@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Videoda istifadə edilə bilən açar kadr yoxdur.",
 	"watch.error.keyframesFar": "Video açar kadrları məhdud seçilmiş audio oxutma üçün çox uzaqdır.",
 	"watch.error.unsupportedCodecs": "Seçilmiş audio ilə oxutma kanal düzülüşünü dəyişmədən {video} və {audio} birləşməsini dəstəkləmir.",
-	"watch.error.unknownCodecName": "naməlum video",
+	"watch.error.unsupportedVideo": "Bu brauzer {video} formatında videonu oynada bilmir.",
 	"watch.error.unknownAudioName": "naməlum audio",
 	"watch.error.segmentRejected": "Brauzer seçilmiş media seqmentini rədd etdi.",
 	"watch.error.segmentTooBig": "Seçilmiş media seqmenti 32 MiB oxutma limitini keçir.",

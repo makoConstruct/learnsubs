@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Video tidak memiliki keyframe yang dapat digunakan.",
 	"watch.error.keyframesFar": "Keyframe video terlalu berjauhan untuk pemutaran terbatas dengan audio pilihan.",
 	"watch.error.unsupportedCodecs": "Pemutaran dengan audio pilihan tidak mendukung {video} dengan {audio} tanpa mengubah tata letak kanalnya.",
-	"watch.error.unknownCodecName": "video tidak dikenal",
+	"watch.error.unsupportedVideo": "Browser ini tidak dapat memutar video {video}.",
 	"watch.error.unknownAudioName": "audio tidak dikenal",
 	"watch.error.segmentRejected": "Browser menolak segmen media yang dipilih.",
 	"watch.error.segmentTooBig": "Segmen media yang dipilih melebihi batas pemutaran 32 MiB.",

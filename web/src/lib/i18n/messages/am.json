@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "ቪዲዮው ጥቅም ላይ ሊውል የሚችል ቁልፍ ፍሬም የለውም።",
 	"watch.error.keyframesFar": "የተመረጠውን ድምጽ በተወሰነ ክፍል ለማጫወት የቪዲዮው ቁልፍ ፍሬሞች በጣም የተራራቁ ናቸው።",
 	"watch.error.unsupportedCodecs": "የተመረጠውን ድምጽ ማጫወት የቻናል አቀማመጡን ሳይቀይር {video}ን ከ{audio} ጋር አይደግፍም።",
-	"watch.error.unknownCodecName": "የማይታወቅ ቪዲዮ",
+	"watch.error.unsupportedVideo": "ይህ አሳሽ {video} ቪዲዮን ማጫወት አይችልም።",
 	"watch.error.unknownAudioName": "የማይታወቅ ኦዲዮ",
 	"watch.error.segmentRejected": "አሳሹ የተመረጠውን የሚዲያ ክፍል ውድቅ አደረገው።",
 	"watch.error.segmentTooBig": "የተመረጠው የሚዲያ ክፍል ከ32 MiB የመልሶ ማጫወት ገደብ ይበልጣል።",

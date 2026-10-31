@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "വീഡിയോയ്ക്ക് ഉപയോഗയോഗ്യമായ കീഫ്രെയിം ഇല്ല.",
 	"watch.error.keyframesFar": "തിരഞ്ഞെടുത്ത ഓഡിയോയോടെയുള്ള പരിമിതമായ പ്ലേബാക്കിന് വീഡിയോ കീഫ്രെയിമുകൾ തമ്മിൽ വളരെ അകലമുണ്ട്.",
 	"watch.error.unsupportedCodecs": "തിരഞ്ഞെടുത്ത ഓഡിയോ പ്ലേബാക്ക്, ചാനൽ ലേഔട്ട് മാറ്റാതെ {video}-നൊപ്പം {audio} പിന്തുണയ്ക്കുന്നില്ല.",
-	"watch.error.unknownCodecName": "അജ്ഞാത വീഡിയോ",
+	"watch.error.unsupportedVideo": "ഈ ബ്രൗസറിന് {video} വീഡിയോ പ്ലേ ചെയ്യാൻ കഴിയില്ല.",
 	"watch.error.unknownAudioName": "അജ്ഞാത ഓഡിയോ",
 	"watch.error.segmentRejected": "തിരഞ്ഞെടുത്ത മീഡിയ സെഗ്മെന്റ് ബ്രൗസർ നിരസിച്ചു.",
 	"watch.error.segmentTooBig": "തിരഞ്ഞെടുത്ത മീഡിയ സെഗ്മെന്റ് 32 MiB പ്ലേബാക്ക് പരിധി കവിയുന്നു.",

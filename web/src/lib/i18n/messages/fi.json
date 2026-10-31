@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Videossa ei ole käyttökelpoista avainkehystä.",
 	"watch.error.keyframesFar": "Videon avainkehykset ovat liian kaukana toisistaan rajatulle valitun äänen toistolle.",
 	"watch.error.unsupportedCodecs": "Valitun äänen toisto ei tue {video} ja {audio} -yhdistelmää muuttamatta kanavajärjestystä.",
-	"watch.error.unknownCodecName": "tuntematon video",
+	"watch.error.unsupportedVideo": "Tämä selain ei pysty toistamaan {video}-muotoista videota.",
 	"watch.error.unknownAudioName": "tuntematon ääni",
 	"watch.error.segmentRejected": "Selain hylkäsi valitun mediasegmentin.",
 	"watch.error.segmentTooBig": "Valittu mediasegmentti ylittää 32 MiB:n toistorajan.",

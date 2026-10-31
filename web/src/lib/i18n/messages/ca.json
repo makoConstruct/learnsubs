@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "El vídeo no té cap fotograma clau utilitzable.",
 	"watch.error.keyframesFar": "Els fotogrames clau del vídeo són massa separats per a una reproducció delimitada amb l'àudio seleccionat.",
 	"watch.error.unsupportedCodecs": "La reproducció amb l'àudio seleccionat no admet {video} amb {audio} sense canviar la disposició de canals.",
-	"watch.error.unknownCodecName": "vídeo desconegut",
+	"watch.error.unsupportedVideo": "Aquest navegador no pot reproduir vídeo en format {video}.",
 	"watch.error.unknownAudioName": "àudio desconegut",
 	"watch.error.segmentRejected": "El navegador ha rebutjat el segment multimèdia seleccionat.",
 	"watch.error.segmentTooBig": "El segment multimèdia seleccionat supera el límit de reproducció de 32 MiB.",

@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Video nemá použitelný klíčový snímek.",
 	"watch.error.keyframesFar": "Klíčové snímky videa jsou příliš daleko od sebe pro omezené přehrávání vybraného zvuku.",
 	"watch.error.unsupportedCodecs": "Přehrávání vybraného zvuku nepodporuje {video} s {audio} bez změny rozložení kanálů.",
-	"watch.error.unknownCodecName": "neznámé video",
+	"watch.error.unsupportedVideo": "Tento prohlížeč neumí přehrát video ve formátu {video}.",
 	"watch.error.unknownAudioName": "neznámý zvuk",
 	"watch.error.segmentRejected": "Prohlížeč odmítl vybraný segment média.",
 	"watch.error.segmentTooBig": "Vybraný segment média překračuje limit přehrávání 32 MiB.",

@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Kāore he anga matua e taea ana te whakamahi i te ataata.",
 	"watch.error.keyframesFar": "He tawhiti rawa ngā anga matua o te ataata tētahi i tētahi mō te pūrei herea o te oro i kōwhiria.",
 	"watch.error.unsupportedCodecs": "Kāore te pūrei oro i kōwhiria e tautoko i te {video} me te {audio} me te kore huri i te whakatakotoranga o ōna hongere.",
-	"watch.error.unknownCodecName": "ataata kāore i te mōhiotia",
+	"watch.error.unsupportedVideo": "Kāore e taea e tēnei pūtirotiro te whakatangi i te ataata {video}.",
 	"watch.error.unknownAudioName": "oro kāore i te mōhiotia",
 	"watch.error.segmentRejected": "I whakakāhoretia e te pūtirotiro te kongakonga pāpāho i kōwhiria.",
 	"watch.error.segmentTooBig": "Kua neke atu te kongakonga pāpāho i kōwhiria i te tepe pūrei 32 MiB.",

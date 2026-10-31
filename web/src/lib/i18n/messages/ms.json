@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Video tidak mempunyai keyframe yang boleh digunakan.",
 	"watch.error.keyframesFar": "Keyframe video terlalu berjauhan untuk main balik terhad dengan audio terpilih.",
 	"watch.error.unsupportedCodecs": "Main balik dengan audio terpilih tidak menyokong {video} dengan {audio} tanpa mengubah susunan salurannya.",
-	"watch.error.unknownCodecName": "video tidak diketahui",
+	"watch.error.unsupportedVideo": "Pelayar ini tidak dapat memainkan video {video}.",
 	"watch.error.unknownAudioName": "audio tidak diketahui",
 	"watch.error.segmentRejected": "Pelayar menolak segmen media yang dipilih.",
 	"watch.error.segmentTooBig": "Segmen media yang dipilih melebihi had main balik 32 MiB.",

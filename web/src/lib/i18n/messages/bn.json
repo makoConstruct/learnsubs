@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "ভিডিওতে কোনো ব্যবহারযোগ্য কীফ্রেম নেই।",
 	"watch.error.keyframesFar": "ভিডিও কীফ্রেমগুলি সীমিত নির্বাচিত-অডিও প্লেব্যাকের জন্য খুব দূরে।",
 	"watch.error.unsupportedCodecs": "নির্বাচিত অডিও প্লেব্যাক চ্যানেল লেআউট পরিবর্তন না করে {audio} সহ {video} সমর্থন করে না।",
-	"watch.error.unknownCodecName": "অজানা ভিডিও",
+	"watch.error.unsupportedVideo": "এই ব্রাউজার {video} ভিডিও চালাতে পারে না।",
 	"watch.error.unknownAudioName": "অজানা অডিও",
 	"watch.error.segmentRejected": "ব্রাউজার নির্বাচিত মিডিয়া সেগমেন্ট প্রত্যাখ্যান করেছে।",
 	"watch.error.segmentTooBig": "নির্বাচিত মিডিয়া সেগমেন্ট 32 MiB প্লেব্যাক সীমা অতিক্রম করেছে।",

@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "भिडियोमा प्रयोगयोग्य किफ्रेम छैन।",
 	"watch.error.keyframesFar": "भिडियो किफ्रेमहरू सीमित चयन-अडियो प्लेब्याकको लागि धेरै टाढा छन्।",
 	"watch.error.unsupportedCodecs": "चयन गरिएको अडियो प्लेब्याकले च्यानल लेआउट नबदली {video}लाई {audio}सँग समर्थन गर्दैन।",
-	"watch.error.unknownCodecName": "अज्ञात भिडियो",
+	"watch.error.unsupportedVideo": "यो ब्राउजरले {video} भिडियो चलाउन सक्दैन।",
 	"watch.error.unknownAudioName": "अज्ञात अडियो",
 	"watch.error.segmentRejected": "ब्राउजरले चयन गरिएको मिडिया खण्ड अस्वीकार गर्‍यो।",
 	"watch.error.segmentTooBig": "चयन गरिएको मिडिया खण्ड ३२ MiB प्लेब्याक सीमा नाघेको छ।",

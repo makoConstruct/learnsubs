@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "影片冇可用嘅關鍵幀。",
 	"watch.error.keyframesFar": "影片關鍵幀相隔太遠，做唔到有限範圍嘅所揀音訊播放。",
 	"watch.error.unsupportedCodecs": "唔改變聲道佈局嘅話，所揀嘅音訊播放唔支援 {video} 配 {audio}。",
-	"watch.error.unknownCodecName": "未知影片",
+	"watch.error.unsupportedVideo": "呢個瀏覽器播唔到 {video} 影片。",
 	"watch.error.unknownAudioName": "未知音訊",
 	"watch.error.segmentRejected": "瀏覽器拒絕咗所揀嘅媒體片段。",
 	"watch.error.segmentTooBig": "所揀嘅媒體片段超過 32 MiB 嘅播放上限。",

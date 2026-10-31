@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Video haina keyframe inayotumika.",
 	"watch.error.keyframesFar": "Keyframes za video ziko mbali mno kwa uchezaji wenye mipaka wa sauti iliyochaguliwa.",
 	"watch.error.unsupportedCodecs": "Uchezaji wa sauti iliyochaguliwa haukubali {video} pamoja na {audio} bila kubadilisha mpangilio wa chaneli zake.",
-	"watch.error.unknownCodecName": "video isiyojulikana",
+	"watch.error.unsupportedVideo": "Kivinjari hiki hakiwezi kucheza video katika muundo wa {video}.",
 	"watch.error.unknownAudioName": "sauti isiyojulikana",
 	"watch.error.segmentRejected": "Kivinjari kilikataa sehemu ya media iliyochaguliwa.",
 	"watch.error.segmentTooBig": "Sehemu ya media iliyochaguliwa inazidi kikomo cha uchezaji cha 32 MiB.",

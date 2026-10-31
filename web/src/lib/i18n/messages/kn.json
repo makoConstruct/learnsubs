@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "ವೀಡಿಯೊದಲ್ಲಿ ಬಳಸಬಹುದಾದ ಕೀಫ್ರೇಮ್ ಇಲ್ಲ.",
 	"watch.error.keyframesFar": "ಆಯ್ಕೆಮಾಡಿದ ಆಡಿಯೊದೊಂದಿಗೆ ಸೀಮಿತ ಪ್ಲೇಬ್ಯಾಕ್‌ಗಾಗಿ ವೀಡಿಯೊ ಕೀಫ್ರೇಮ್‌ಗಳು ಒಂದಕ್ಕೊಂದು ತುಂಬಾ ದೂರದಲ್ಲಿವೆ.",
 	"watch.error.unsupportedCodecs": "ಆಯ್ಕೆಮಾಡಿದ ಆಡಿಯೊ ಪ್ಲೇಬ್ಯಾಕ್, ಚಾನೆಲ್ ವಿನ್ಯಾಸವನ್ನು ಬದಲಾಯಿಸದೆ {video} ಜೊತೆಗೆ {audio} ಅನ್ನು ಬೆಂಬಲಿಸುವುದಿಲ್ಲ.",
-	"watch.error.unknownCodecName": "ಅಜ್ಞಾತ ವೀಡಿಯೊ",
+	"watch.error.unsupportedVideo": "ಈ ಬ್ರೌಸರ್ {video} ವೀಡಿಯೊವನ್ನು ಪ್ಲೇ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ.",
 	"watch.error.unknownAudioName": "ಅಜ್ಞಾತ ಆಡಿಯೊ",
 	"watch.error.segmentRejected": "ಬ್ರೌಸರ್ ಆಯ್ಕೆಮಾಡಿದ ಮಾಧ್ಯಮ ವಿಭಾಗವನ್ನು ತಿರಸ್ಕರಿಸಿದೆ.",
 	"watch.error.segmentTooBig": "ಆಯ್ಕೆಮಾಡಿದ ಮಾಧ್ಯಮ ವಿಭಾಗವು 32 MiB ಪ್ಲೇಬ್ಯಾಕ್ ಮಿತಿಯನ್ನು ಮೀರಿದೆ.",

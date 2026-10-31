@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "వీడియోలో ఉపయోగించదగిన కీఫ్రేమ్ లేదు.",
 	"watch.error.keyframesFar": "ఎంచుకున్న ఆడియోతో పరిమిత ప్లేబ్యాక్ కోసం వీడియో కీఫ్రేమ్‌లు ఒకదానికొకటి చాలా దూరంగా ఉన్నాయి.",
 	"watch.error.unsupportedCodecs": "ఎంచుకున్న ఆడియో ప్లేబ్యాక్, ఛానెల్ లేఅవుట్‌ను మార్చకుండా, {video}తో పాటు {audio}కు మద్దతు ఇవ్వదు.",
-	"watch.error.unknownCodecName": "తెలియని వీడియో",
+	"watch.error.unsupportedVideo": "ఈ బ్రౌజర్ {video} వీడియోను ప్లే చేయలేదు.",
 	"watch.error.unknownAudioName": "తెలియని ఆడియో",
 	"watch.error.segmentRejected": "బ్రౌజర్ ఎంచుకున్న మీడియా సెగ్మెంట్ను తిరస్కరించింది.",
 	"watch.error.segmentTooBig": "ఎంచుకున్న మీడియా సెగ్మెంట్ 32 MiB ప్లేబ్యాక్ పరిమితిని మించింది.",

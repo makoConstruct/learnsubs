@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Video nema upotrebljiv ključni kadar.",
 	"watch.error.keyframesFar": "Ključni kadrovi videa previše su razmaknuti za ograničenu reprodukciju odabranog zvuka.",
 	"watch.error.unsupportedCodecs": "Reprodukcija odabranog zvuka ne podržava {video} s {audio} bez promjene rasporeda kanala.",
-	"watch.error.unknownCodecName": "nepoznati video",
+	"watch.error.unsupportedVideo": "Ovaj preglednik ne može reproducirati videozapis u formatu {video}.",
 	"watch.error.unknownAudioName": "nepoznati zvuk",
 	"watch.error.segmentRejected": "Preglednik je odbio odabrani medijski segment.",
 	"watch.error.segmentTooBig": "Odabrani medijski segment premašuje ograničenje reprodukcije od 32 MiB.",

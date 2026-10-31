@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "视频没有可用的关键帧。",
 	"watch.error.keyframesFar": "视频关键帧间隔过大，无法进行有限范围的所选音频播放。",
 	"watch.error.unsupportedCodecs": "在不改变声道布局的情况下，所选音频播放不支持 {video} 搭配 {audio}。",
-	"watch.error.unknownCodecName": "未知视频",
+	"watch.error.unsupportedVideo": "此浏览器无法播放 {video} 视频。",
 	"watch.error.unknownAudioName": "未知音频",
 	"watch.error.segmentRejected": "浏览器拒绝了所选媒体片段。",
 	"watch.error.segmentTooBig": "所选媒体片段超过 32 MiB 的播放限制。",

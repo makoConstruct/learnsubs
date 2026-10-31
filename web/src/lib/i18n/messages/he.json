@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "לסרטון אין פריים מפתח שמיש.",
 	"watch.error.keyframesFar": "פריימי המפתח בסרטון רחוקים מדי זה מזה להשמעה מוגבלת של השמע שנבחר.",
 	"watch.error.unsupportedCodecs": "השמעת שמע נבחר אינה תומכת ב-{video} עם {audio} מבלי לשנות את פריסת הערוצים.",
-	"watch.error.unknownCodecName": "וידאו לא ידוע",
+	"watch.error.unsupportedVideo": "הדפדפן הזה לא יכול להפעיל וידאו בפורמט {video}.",
 	"watch.error.unknownAudioName": "שמע לא ידוע",
 	"watch.error.segmentRejected": "הדפדפן דחה את קטע המדיה שנבחר.",
 	"watch.error.segmentTooBig": "קטע המדיה שנבחר חורג ממגבלת ההשמעה של 32 MiB.",

@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Video nima uporabne ključne sličice.",
 	"watch.error.keyframesFar": "Ključne sličice videa so preveč narazen za omejeno predvajanje izbranega zvoka.",
 	"watch.error.unsupportedCodecs": "Predvajanje izbranega zvoka ne podpira kombinacije {video} in {audio} brez spremembe razporeditve kanalov.",
-	"watch.error.unknownCodecName": "neznan video",
+	"watch.error.unsupportedVideo": "Ta brskalnik ne more predvajati videa v formatu {video}.",
 	"watch.error.unknownAudioName": "neznan zvok",
 	"watch.error.segmentRejected": "Brskalnik je zavrnil izbrani segment medija.",
 	"watch.error.segmentTooBig": "Izbrani segment medija presega omejitev predvajanja 32 MiB.",

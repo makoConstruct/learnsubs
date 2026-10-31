@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Video nav izmantojama atslēgas kadra.",
 	"watch.error.keyframesFar": "Video atslēgas kadri ir pārāk tālu viens no otra ierobežotai izvēlētā audio atskaņošanai.",
 	"watch.error.unsupportedCodecs": "Izvēlētā audio atskaņošana neatbalsta {video} ar {audio}, nemainot tā kanālu izkārtojumu.",
-	"watch.error.unknownCodecName": "nezināms video",
+	"watch.error.unsupportedVideo": "Šī pārlūkprogramma nevar atskaņot video formātā {video}.",
 	"watch.error.unknownAudioName": "nezināms audio",
 	"watch.error.segmentRejected": "Pārlūkprogramma noraidīja izvēlēto medija segmentu.",
 	"watch.error.segmentTooBig": "Izvēlētais medija segments pārsniedz 32 MiB atskaņošanas ierobežojumu.",

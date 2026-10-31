@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Видеото нема употреблив клучен кадар.",
 	"watch.error.keyframesFar": "Клучните кадри на видеото се премногу оддалечени за ограничена репродукција на избраното аудио.",
 	"watch.error.unsupportedCodecs": "Репродукцијата на избраното аудио не го поддржува {video} со {audio} без промена на распоредот на каналите.",
-	"watch.error.unknownCodecName": "непознато видео",
+	"watch.error.unsupportedVideo": "Овој прелистувач не може да репродуцира видео во формат {video}.",
 	"watch.error.unknownAudioName": "непознато аудио",
 	"watch.error.segmentRejected": "Прелистувачот го одби избраниот медиумски сегмент.",
 	"watch.error.segmentTooBig": "Избраниот медиумски сегмент ја надминува границата за репродукција од 32 MiB.",

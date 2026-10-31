@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Die video het geen bruikbare sleutelraam nie.",
 	"watch.error.keyframesFar": "Die video se sleutelrame is te ver uitmekaar vir begrensde afspeel met die gekose klank.",
 	"watch.error.unsupportedCodecs": "Afspeel met die gekose klank ondersteun nie {video} met {audio} sonder om die kanaaluitleg te verander nie.",
-	"watch.error.unknownCodecName": "onbekende video",
+	"watch.error.unsupportedVideo": "Hierdie blaaier kan nie {video}-video speel nie.",
 	"watch.error.unknownAudioName": "onbekende klank",
 	"watch.error.segmentRejected": "Die blaaier het die geselekteerde mediasegment verwerp.",
 	"watch.error.segmentTooBig": "Die gekose mediasegment oorskry die afspeelperk van 32 MiB.",

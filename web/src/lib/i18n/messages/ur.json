@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "ویڈیو میں کوئی قابلِ استعمال کلیدی فریم نہیں۔",
 	"watch.error.keyframesFar": "ویڈیو کے کلیدی فریم ایک دوسرے سے اتنے دور ہیں کہ منتخب آڈیو کو محدود انداز میں نہیں چلایا جا سکتا۔",
 	"watch.error.unsupportedCodecs": "منتخب آڈیو پلے بیک {video} کو {audio} کے ساتھ اس کے چینل لے آؤٹ کو تبدیل کیے بغیر سپورٹ نہیں کرتا۔",
-	"watch.error.unknownCodecName": "نامعلوم ویڈیو",
+	"watch.error.unsupportedVideo": "یہ براؤزر {video} ویڈیو نہیں چلا سکتا۔",
 	"watch.error.unknownAudioName": "نامعلوم آڈیو",
 	"watch.error.segmentRejected": "براؤزر نے منتخب میڈیا سیگمنٹ کو مسترد کر دیا۔",
 	"watch.error.segmentTooBig": "منتخب میڈیا سیگمنٹ 32 MiB پلے بیک کی حد سے تجاوز کر گیا۔",

@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Videon har ingen användbar nyckelbild.",
 	"watch.error.keyframesFar": "Videonyckelbilder är för långt ifrån varandra för begränsad uppspelning av valt ljud.",
 	"watch.error.unsupportedCodecs": "Uppspelning av valt ljud stöder inte {video} med {audio} utan att ändra dess kanallayout.",
-	"watch.error.unknownCodecName": "okänd video",
+	"watch.error.unsupportedVideo": "Den här webbläsaren kan inte spela upp video i formatet {video}.",
 	"watch.error.unknownAudioName": "okänt ljud",
 	"watch.error.segmentRejected": "Webbläsaren avvisade det valda mediasegmentet.",
 	"watch.error.segmentTooBig": "Valt mediasegment överskrider 32 MiB-uppspelningsgränsen.",

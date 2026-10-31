@@ -119,7 +119,7 @@
 	"watch.error.noKeyframe": "The video has no usable keyframe.",
 	"watch.error.keyframesFar": "Video keyframes are too far apart for bounded selected-audio playback.",
 	"watch.error.unsupportedCodecs": "Selected audio playback does not support {video} with {audio} without changing its channel layout.",
-	"watch.error.unknownCodecName": "unknown video",
+	"watch.error.unsupportedVideo": "This browser can't play {video} video.",
 	"watch.error.unknownAudioName": "unknown audio",
 	"watch.error.segmentRejected": "The browser rejected the selected media segment.",
 	"watch.error.segmentTooBig": "Selected media segment exceeds the 32 MiB playback limit.",

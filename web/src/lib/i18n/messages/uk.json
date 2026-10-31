@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Відео не має придатного ключового кадру.",
 	"watch.error.keyframesFar": "Ключові кадри відео занадто далеко один від одного для обмеженого відтворення вибраного аудіо.",
 	"watch.error.unsupportedCodecs": "Відтворення вибраного аудіо не підтримує {video} з {audio} без зміни розташування каналів.",
-	"watch.error.unknownCodecName": "невідоме відео",
+	"watch.error.unsupportedVideo": "Цей браузер не може відтворити відео у форматі {video}.",
 	"watch.error.unknownAudioName": "невідоме аудіо",
 	"watch.error.segmentRejected": "Браузер відхилив вибраний сегмент медіа.",
 	"watch.error.segmentTooBig": "Вибраний сегмент медіа перевищує ліміт відтворення 32 МіБ.",

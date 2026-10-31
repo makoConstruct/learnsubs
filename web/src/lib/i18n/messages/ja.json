@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "動画に使用可能なキーフレームがありません。",
 	"watch.error.keyframesFar": "動画のキーフレーム間隔が広すぎるため、範囲を限定した選択音声の再生ができません。",
 	"watch.error.unsupportedCodecs": "選択した音声での再生は、チャンネルレイアウトを変えずに {video} と {audio} を組み合わせることには対応していません。",
-	"watch.error.unknownCodecName": "不明な映像",
+	"watch.error.unsupportedVideo": "このブラウザでは {video} の映像を再生できません。",
 	"watch.error.unknownAudioName": "不明な音声",
 	"watch.error.segmentRejected": "ブラウザが選択したメディアセグメントを拒否しました。",
 	"watch.error.segmentTooBig": "選択したメディアセグメントが32 MiBの再生制限を超えています。",

@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Videoda foydalanish mumkin boʻlgan kalit kadr yoʻq.",
 	"watch.error.keyframesFar": "Tanlangan audioni cheklangan ijro qilish uchun videoning kalit kadrlari bir-biridan juda uzoq.",
 	"watch.error.unsupportedCodecs": "Tanlangan audio ijrosi kanal tartibini oʻzgartirmasdan {video} va {audio} birikmasini qoʻllab-quvvatlamaydi.",
-	"watch.error.unknownCodecName": "nomaʼlum video",
+	"watch.error.unsupportedVideo": "Bu brauzer {video} formatidagi videoni ijro eta olmaydi.",
 	"watch.error.unknownAudioName": "nomaʼlum audio",
 	"watch.error.segmentRejected": "Brauzer tanlangan media segmentini rad etdi.",
 	"watch.error.segmentTooBig": "Tanlangan media segmenti 32 MiB ijro chegarasidan oshib ketdi.",

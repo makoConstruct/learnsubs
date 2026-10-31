@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "ဗီဒီယိုတွင် အသုံးပြုနိုင်သော keyframe မရှိပါ။",
 	"watch.error.keyframesFar": "ရွေးထားသော အသံကို ကန့်သတ်ချက်အတွင်း ဖွင့်ရန် ဗီဒီယို keyframe များ အကွာအဝေး ဝေးလွန်းသည်။",
 	"watch.error.unsupportedCodecs": "ရွေးထားသော အသံဖွင့်ခြင်းသည် ချန်နယ်ပုံစံကို မပြောင်းဘဲ {video} နှင့် {audio} ကို တွဲ၍ မပံ့ပိုးပါ။",
-	"watch.error.unknownCodecName": "မသိသော ဗီဒီယို",
+	"watch.error.unsupportedVideo": "ဤဘရောင်ဇာသည် {video} ဗီဒီယိုကို ဖွင့်၍ မရပါ။",
 	"watch.error.unknownAudioName": "မသိသော အသံ",
 	"watch.error.segmentRejected": "ဘရောင်ဇာက ရွေးထားသော မီဒီယာအပိုင်းကို ငြင်းပယ်ခဲ့သည်။",
 	"watch.error.segmentTooBig": "ရွေးထားသော မီဒီယာအပိုင်းသည် 32 MiB ဖွင့်ခြင်းကန့်သတ်ချက်ကို ကျော်လွန်နေသည်။",

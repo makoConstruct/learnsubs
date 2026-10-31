@@ -771,7 +771,7 @@
 	"watch.error.noKeyframe": "Videoja nuk ka asnjë kuadër kyç të përdorshëm.",
 	"watch.error.keyframesFar": "Kuadrot kyç të videos janë shumë larg njëri-tjetrit për luajtje të kufizuar me audion e zgjedhur.",
 	"watch.error.unsupportedCodecs": "Luajtja me audion e zgjedhur nuk e mbështet {video} me {audio} pa ndryshuar paraqitjen e kanaleve.",
-	"watch.error.unknownCodecName": "video e panjohur",
+	"watch.error.unsupportedVideo": "Ky shfletues nuk mund të luajë video në formatin {video}.",
 	"watch.error.unknownAudioName": "audio e panjohur",
 	"watch.error.segmentRejected": "Shfletuesi e refuzoi segmentin e zgjedhur të medias.",
 	"watch.error.segmentTooBig": "Segmenti i zgjedhur i medias e kalon kufirin prej 32 MiB për luajtjen.",
