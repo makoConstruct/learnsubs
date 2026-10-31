@@ -101,7 +101,7 @@ test('restores browse filters from the URL, keeps them through pagination, and l
 	await expect(page.getByRole('combobox', { name: 'Genre', exact: true })).toHaveValue('');
 	await expect(page.getByRole('combobox', { name: 'Kind', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('combobox', { name: 'Learnsub language' })).toHaveValue('ja');
-	expect(await page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args)).toEqual({q:'Moon',kind:'movie',lang:'ja',limit:24});
+	expect(await page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args)).toEqual({q:'Moon',kind:'movie',lang:'ja',limit:24,display:'en'});
 	await expect(page.getByRole('link', { name: 'Moon', exact: true })).toHaveCount(1);
 	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) }).getByRole('cell').last()).toHaveText('2');
 	await expect(page.getByRole('link', { name: 'Legacy title' })).toHaveAttribute('href', '/entry/99');
@@ -161,16 +161,16 @@ test('listings default to the language the viewer is learning, and lang=all list
 	const language = page.getByRole('combobox', { name: 'Learnsub language' });
 	await page.goto(`${base}listings`);
 	await expect(language).toHaveValue('');
-	expect(await browse()).toEqual({ limit: 24 });
+	expect(await browse()).toEqual({ limit: 24, display: 'en' });
 	await page.addInitScript(() => localStorage.setItem('learning-language', 'ja'));
 	await page.goto(`${base}listings`);
 	await expect(language).toHaveValue('ja');
-	expect(await browse()).toEqual({ lang: 'ja', limit: 24 });
+	expect(await browse()).toEqual({ lang: 'ja', limit: 24, display: 'en' });
 	await language.selectOption('');
 	await page.getByRole('button', { name: 'Apply filters' }).click();
 	await expect(page).toHaveURL(`${base}listings?lang=all`);
 	await expect(language).toHaveValue('');
-	expect(await browse()).toEqual({ limit: 24 });
+	expect(await browse()).toEqual({ limit: 24, display: 'en' });
 	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) })).toContainText('French, Japanese');
 });
 
