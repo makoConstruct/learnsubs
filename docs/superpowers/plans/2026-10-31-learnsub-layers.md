@@ -111,7 +111,7 @@ The retirement and the code removal must land in this order: the release refuses
 
 - [ ] **Step 6: Hand over to the user**
 
-Tell the user to push, then run `npm run library:retire` and read the list, then `npm run library:retire -- --apply`. Agents can't read prod. Wait for them to report it empty before starting Task 3.
+Tell the user to push, then run `npm run library:retire` and read the list, then `npm run library:retire -- --apply --entries <numbers>`. `unreadable` entries are resolved by hand (`web/README.md`). Agents can't read prod. Wait for them to report it empty before starting Task 3.
 
 ### Task 3: Remove JSON upload and download
 
