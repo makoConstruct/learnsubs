@@ -35,6 +35,7 @@
 	import { cowatch, identity, loadIdentity, Session } from '#lib/cowatch/session.svelte.ts';
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
+	import { describe, record } from '#lib/report/log.ts';
 
 	// ?entry=N plays an archive entry, sealed with the key of the video it was made from: it opens with the viewer's
 	// copy and carries its own text. Without it, a plain video.
@@ -48,14 +49,16 @@
 	let matchedAudioTrack = $state<number | undefined>(undefined);
 	let fileMatch = $state<'exact' | 'compatible' | null>(null);
 	// Whether the entry already has its reference (one made with it, or registered from here): a second registration
-	// would be ignored (compatibility.storeEntry), so the offer to register is only for entries without one.
+	// would be ignored (compatibility.storeEntry), so only an entry without one is read for it.
 	const entryReference = useQuery(api.compatibility.candidates, () =>
 		entry.data && fileMatch === 'exact' && compatibility.data?.retention ? { entryId: entry.data._id } : 'skip');
 	const registered = $derived(entryReference.data?.[0]?.registered ?? true);
 	let accessRevision = $state(0);
-	let registering = $state(false), registrationProgress = $state(0), registrationMessage = $state('');
-	let registration: AbortController | undefined;
-	onDestroy(() => registration?.abort());
+	// This file's key opens no layer, so it may be a compatible copy: the check (MatchCandidates) is for that. A match
+	// re-opens the entry once; one that still won't open stays told so, with no check to repeat.
+	let anotherCopy = $state(false), reopenedFor = $state<string | null>(null);
+	const copyKey = $derived(`${entry.data?._id}:${picked.fp}`);
+	let playerReadyFor = $state<File | null>(null);
 
 	let timings = $state<Timings | null>(null);
 	// The key that opened the entry's learnsub: a gloss added to it (jobs.addTranslation) is sealed with the same one.
@@ -115,7 +118,7 @@
 	function closeEntry() {
 		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null; entrySource = null;
 		sources = []; choice++; choosing = null; sourceError = '';
-		registration?.abort(); registering = false; registrationMessage = '';
+		anotherCopy = false; playerReadyFor = null;
 	}
 	$effect(() => {
 		const f = picked.file, fp = picked.fp;
@@ -137,7 +140,7 @@
 				if (!cancelled) ({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
 			} catch (err) {
 				if (cancelled) return;
-				if (err instanceof AnotherCopyError) sources = []; // no source would open: other copies are the way on
+				if (err instanceof AnotherCopyError) { sources = []; anotherCopy = true; } // no source would open: other copies are the way on
 				fail((reason) => t('watch.fail.openLearnsub', { reason }), err);
 			}
 		})();
@@ -186,21 +189,32 @@
 		}
 	}
 
-	async function registerOriginal() {
-		const e = entry.data, f = picked.file, fp = picked.fp, track = selectedAudio;
-		if (!e || !f || !fp || track === null) return;
-		registration?.abort(); const active = registration = new AbortController();
-		registering = true; registrationProgress = 0; registrationMessage = '';
-		try {
-			const profile = await probeMedia(f, track);
-			const reference = await fingerprintAudio(f, profile, undefined, p => { if (!active.signal.aborted) registrationProgress = Math.round(p * 100); }, active.signal);
-			const key = await fileKey(f);
-			if (active.signal.aborted) return;
-			await client.action(api.compatibility.registerEntry, { entryId: e._id, fp, key, profile, reference });
-			if (!active.signal.aborted) registrationMessage = t('watch.register.done');
-		} catch (err) { if (!active.signal.aborted) registrationMessage = errorText(err); }
-		finally { if (!active.signal.aborted) registering = false; }
-	}
+	// An entry opened by its exact file with no reference yet gets one, in the background, once the video is ready: the
+	// entry's own track, whatever is being listened to. Asked once per entry per visit; a read stopped by leaving the file doesn't count.
+	const referenceTrack = $derived(entry.data?.audioTrack ?? matchedAudioTrack ?? timings?.audioTrack ?? defaultAudio(audio, timings?.lang ?? entry.data?.lang ?? null));
+	const referenceWanted = $derived(entry.data && picked.fp && referenceTrack !== null && fileMatch === 'exact' && compatibility.data?.retention && !registered && playerReadyFor === picked.file
+		? `${entry.data._id}:${picked.fp}:${referenceTrack}` : null);
+	const referenceAsked = new Set<Id<'entries'>>();
+	$effect(() => {
+		if (!referenceWanted) return;
+		const entryId = untrack(() => entry.data!._id), f = untrack(() => picked.file!), fp = untrack(() => picked.fp!), track = untrack(() => referenceTrack!);
+		if (referenceAsked.has(entryId)) return;
+		referenceAsked.add(entryId);
+		const active = new AbortController();
+		void (async () => {
+			try {
+				const profile = await probeMedia(f, track);
+				const reference = await fingerprintAudio(f, profile, undefined, undefined, active.signal);
+				const key = await fileKey(f);
+				active.signal.throwIfAborted();
+				await client.action(api.compatibility.registerEntry, { entryId, fp, key, profile, reference });
+			} catch (err) {
+				if (active.signal.aborted) referenceAsked.delete(entryId);
+				else record('note', `reference: ${describe(err)}`);
+			}
+		})();
+		return () => active.abort();
+	});
 
 	// Coming back after the tab was closed: the video's handle (Chromium) was kept in this browser. Reading the handle again may need one click to allow it.
 	let remembered: FileSystemFileHandle | null = $state(null);
@@ -270,7 +284,7 @@
 	const title = $derived(entry.data?.title ?? picked.file?.name ?? t('watch.defaultTitle'));
 
 	// Problem reports (the player adds its own, and a cowatch session its own).
-	watchErrors('watch', () => [error, sourceError, subtitleError, addError, shareError, registrationMessage, searchError]);
+	watchErrors('watch', () => [error, sourceError, subtitleError, addError, shareError, searchError]);
 	provide('watch', () => guest ? undefined : {
 		entryNo: entry.data?.no,
 		data: {
@@ -280,7 +294,7 @@
 			timings: timings && { version: timings.version, lang: timings.lang, audioTrack: timings.audioTrack, subtitleOffsetSeconds: timings.subtitleOffsetSeconds,
 				translations: timings.translations.map((x) => ({ language: x.language, kind: x.kind })) },
 			embedded: embedded.map(({ cues, ...track }) => ({ ...track, cues: cues.length })), embeddedReading,
-			error, sourceError, subtitleError, addError, shareError, registrationMessage
+			error, sourceError, subtitleError, addError, shareError
 		}
 	});
 	async function share(mode: 'tree' | 'mesh') {
@@ -329,12 +343,12 @@
 
 {#if error}<p class="error">{error} <ReportButton category="playback" detail={error} /></p>{/if}
 {#if error && entry.data && picked.file && picked.fp && probed === picked.file}
-	<MatchCandidates file={picked.file} fp={picked.fp} lang={entry.data.lang} track={selectedAudio ?? 0} entryId={entry.data._id} onmatch={() => { accessRevision++; }} />
+	<MatchCandidates file={picked.file} fp={picked.fp} lang={entry.data.lang} track={selectedAudio ?? 0} entryId={entry.data._id} check={anotherCopy && reopenedFor !== copyKey} onmatch={() => { reopenedFor = copyKey; accessRevision++; }} />
 {/if}
 
 {#if picked.file && probed === picked.file && (ready || plain)}
 	<Player bind:this={player} file={picked.file} {learnsub} lang={timings?.lang ?? ''} handle={picked.handle}
-		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined}>
+		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} onready={() => { playerReadyFor = picked.file; }}>
 		{#snippet actions()}
 			{#if !sharing}
 				<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share('tree') : (sharing = 'tree'))}>{t('watch.watchTogether')}</button>
@@ -409,14 +423,6 @@
 		{#if sameAsked}<SameLanguage language={missingLanguage} onconfirm={addGloss} />{/if}
 		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}
 	</section>
-{/if}
-{#if ready && entry.data && fileMatch === 'exact' && compatibility.data?.retention && (!registered || registering || registrationMessage)}
-	<details class="measure" style="margin-top:24px">
-		<summary>{t('watch.register.summary')}</summary>
-		<p class="small dim">{t('watch.register.explain')}</p>
-		<button type="button" class="btn alt small" disabled={registering} onclick={registerOriginal}>{registering ? t('watch.register.reading', { progress: registrationProgress }) : t('watch.register.button')}</button>
-		{#if registrationMessage}<p class="small" role="status">{registrationMessage}</p>{/if}
-	</details>
 {/if}
 {/if}
 

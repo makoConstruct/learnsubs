@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assessCompatibility, referenceWindows, type AudioReference, type MediaProfile } from './compatibility';
+import { assessCompatibility, languagesAgree, referenceWindows, type AudioReference, type MediaProfile } from './compatibility';
 
 const profile: MediaProfile = { version: 1, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 2, language: 'ja' } };
 const hashes = Array.from({ length: 220 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0);
@@ -19,6 +19,22 @@ describe('compatible audio timelines', () => {
 		expect(assessCompatibility(profile, { ...profile, audio: { ...profile.audio, language: 'en' } }, reference, reference).status).toBe('incompatible');
 		const wrong = { ...reference, windows: reference.windows.map(w => ({ ...w, hashes: w.hashes.map(h => (~h) >>> 0) })) };
 		expect(assessCompatibility(profile, profile, reference, wrong).status).toBe('incompatible');
+	});
+	it('refuses two tagged tracks that differ, before any fingerprint', () => {
+		const result = assessCompatibility(profile, { ...profile, audio: { ...profile.audio, language: 'eng' } }, reference, reference);
+		expect(result).toEqual({ status: 'incompatible', reason: 'The spoken-language tracks differ.' });
+	});
+	it.each(['und', 'mul', '', 'UND'])('leaves a track tagged "%s" to the fingerprint, on either side', language => {
+		const untagged = { ...profile, audio: { ...profile.audio, language } };
+		const wrong = { ...reference, windows: reference.windows.map(w => ({ ...w, hashes: w.hashes.map(h => (~h) >>> 0) })) };
+		expect(assessCompatibility(profile, untagged, reference, reference).status).toBe('compatible');
+		expect(assessCompatibility(untagged, profile, reference, reference).status).toBe('compatible');
+		expect(assessCompatibility(untagged, untagged, reference, reference).status).toBe('compatible');
+		expect(assessCompatibility(profile, untagged, reference, wrong)).toEqual({ status: 'incompatible', reason: 'The selected audio does not match throughout the film.' });
+	});
+	it('holds a track to the language the viewer selected only where it says one', () => {
+		for (const [track, language, agrees] of [['jpn', 'ja', true], ['eng', 'ja', false], ['und', 'ja', true], ['mul', 'ja', true], ['', 'ja', true]] as const)
+			expect(languagesAgree(track, language)).toBe(agrees);
 	});
 	it.each([-40, -1, 0, 1, 40])('compensates a consistent %i-step lag, including the search boundaries', lag => {
 		const result = assessCompatibility(profile, profile, reference, shifted(lag));

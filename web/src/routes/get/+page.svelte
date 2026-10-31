@@ -84,6 +84,8 @@
 	let trackStartedFor = $state<File | null>(null); // the file a known track has been started on, once it could be
 	// The family a new source is being made in, by this file: it opens the form from Found, for the track and language it's for.
 	let makingFor = $state.raw<NonNullable<typeof found>['entry'] | null>(null);
+	// A match's record can reach `found` before its answer reaches the check, which stays to go to the entry.
+	let matchAssessing = $state(false);
 	let view = $derived(
 		!picked.file ? 'choose' : making ? 'making' : !picked.fp || match.isLoading || probing || seriesId && seriesResult.isLoading || matches.length && trackStartedFor !== picked.file ? 'lookup' : found && !makingFor ? 'found' : 'new'
 	);
@@ -502,7 +504,7 @@
 	{/key}
 	</div>
 	{/if}
-	{#if view === 'new' && !makingFor && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
+	{#if (view === 'new' || view === 'found' && matchAssessing) && !makingFor && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} bind:assessing={matchAssessing} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">{t('make.get.yourFile')}</span><span class="dd">{t('make.get.fileMinutes', { name: picked.file?.name ?? '', minutes })}</span>
 		{#if makingFor}<span class="dt">{t('make.get.matchedEntry')}</span><span class="dd"><a href="/entry/{makingFor.no}">{entryNo(makingFor.no)} · {makingFor.title}</a></span>{/if}

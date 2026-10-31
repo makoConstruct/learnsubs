@@ -147,3 +147,30 @@ it('does not register a different timeline, silent evidence, or invalid selected
 	await expect(t.action(api.compatibility.assess, { ...input, profile: { ...profile, audio: { ...profile.audio, language: 'en' } } })).rejects.toThrow(/cowatch\.compatBadAudio/);
 	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'wrong' })).toBeNull();
 });
+
+describe('an untagged track', () => {
+	const untagged = (language: string) => ({ ...profile, audio: { ...profile.audio, language } });
+	const wrong = { ...reference, windows: reference.windows.map(w => ({ ...w, hashes: w.hashes.map(h => (~h) >>> 0) })) };
+
+	it.each(['und', 'mul', ''])('tagged "%s" reaches the fingerprint on the server', async language => {
+		const { t, entryId } = await archive();
+		const input = { entryId, size: 90, key: candidateKey, profile: untagged(language) };
+		expect((await t.action(api.compatibility.assess, { ...input, fp: 'other', reference: wrong })).status).toBe('incompatible');
+		expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'other' })).toBeNull();
+		expect((await t.action(api.compatibility.assess, { ...input, fp: 'copy', reference })).status).toBe('compatible');
+		expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'copy' })).toMatchObject({ status: 'compatible' });
+	});
+
+	it('can be a reference itself, which a tagged copy in the entry\'s language is compared with', async () => {
+		const t = convexTest(schema, modules);
+		const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, ...layered });
+		await t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile: untagged('und'), reference });
+		await asDispatched(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
+		const input = { entryId, fp: 'copy', size: 90, key: candidateKey, reference };
+		await expect(t.action(api.compatibility.assess, { ...input, profile: untagged('en') })).rejects.toThrow(/cowatch\.compatBadAudio/);
+		expect((await t.action(api.compatibility.assess, { ...input, profile })).status).toBe('compatible');
+	});
+});

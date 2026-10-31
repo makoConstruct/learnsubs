@@ -19,6 +19,13 @@ export const HASH_SECONDS = 1365 / 11025; // Chromaprint preset_test2 cadence
 const MAX_LAG = Math.floor(5 / HASH_SECONDS);
 
 export const audioLanguage = normalizeLanguage;
+const UNTAGGED = ['und', 'mul', ''];
+/** Whether two languages can be the same audio's. A track that says none (`und`, `mul`, empty) agrees with any: the
+ * fingerprint decides, and the language is the one the viewer selected, which the entry compared with is in. */
+export function languagesAgree(a: string, b: string): boolean {
+	const [x, y] = [audioLanguage(a), audioLanguage(b)];
+	return x === y || UNTAGGED.includes(x) || UNTAGGED.includes(y);
+}
 
 export function validProfile(p: MediaProfile): boolean {
 	return p.version === 1 && [p.video, p.audio].every(s => Number.isFinite(s.start) && Number.isFinite(s.end)
@@ -73,7 +80,7 @@ export function assessCompatibility(a: MediaProfile, b: MediaProfile, ref: Audio
 	const result = (status: 'incompatible' | 'unverified', reason: string): Compatibility => ({ status, reason });
 	if (!validProfile(a) || !validProfile(b) || !validReference(ref, a) || !validReference(candidate, b))
 		return result('unverified', 'The file has incomplete timing or audio evidence.');
-	if (audioLanguage(a.audio.language) !== audioLanguage(b.audio.language)) return result('incompatible', 'The spoken-language tracks differ.');
+	if (!languagesAgree(a.audio.language, b.audio.language)) return result('incompatible', 'The spoken-language tracks differ.');
 	if (['video', 'audio'].some(kind => {
 		const k = kind as 'video' | 'audio';
 		return Math.abs(a[k].start - b[k].start) > STREAM_EPSILON || Math.abs(a[k].end - b[k].end) > STREAM_EPSILON;

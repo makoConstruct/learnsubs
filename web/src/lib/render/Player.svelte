@@ -45,11 +45,11 @@
 
 	// `src` plays a URL instead of a local file (a cowatching guest's stream); `sync` makes the video follow a cowatching
 	// session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in fullscreen, over it.
-	let { file, src, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, actions, subtitles = [], subtitleKey = '', audioTrack }: {
+	let { file, src, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, actions, subtitles = [], subtitleKey = '', audioTrack, onready }: {
 		file: File | null; src?: string; learnsub: Learnsub | null; lang?: string; handle?: FileSystemFileHandle | null; theme?: Theme;
 		subtitles?: readonly EmbeddedSubtitle[]; subtitleKey?: string; audioTrack?: number;
 		sync?: { bind(video: HTMLVideoElement): () => void; canControl: boolean } | null;
-		side?: Snippet<[boolean]>; overlay?: Snippet; actions?: Snippet;
+		side?: Snippet<[boolean]>; overlay?: Snippet; actions?: Snippet; onready?: () => void;
 	} = $props();
 	const name = $derived(file?.name ?? src?.split('/').pop()?.split('?')[0] ?? 'video');
 
@@ -406,7 +406,7 @@
 		<div class="viewport">
 			<div class="picture">
 				<!-- svelte-ignore a11y_media_has_caption: the animated captions are the overlay -->
-				<video bind:this={video} src={selectedAudio == null ? url : undefined} playsinline preload="auto" onloadedmetadata={onLoaded} ondurationchange={onLoaded}
+				<video bind:this={video} src={selectedAudio == null ? url : undefined} playsinline preload="auto" onloadedmetadata={onLoaded} ondurationchange={onLoaded} onloadeddata={() => onready?.()}
 					onerror={() => { if (selectedAudio == null) error = t('watch.player.cantPlay', { name }); }}
 					ontimeupdate={updateTime} onseeking={onSeeking} onended={() => loopRange && restartLoop()}></video>
 				{#if plain}

@@ -5,7 +5,7 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { audioReference, mediaProfile, privateMediaFields } from './compatibilityModel';
 import { lang } from './schema';
-import { assessCompatibility, audioLanguage, AUTOMATIC_REUSE_VALIDATED, validProfile, validReference,
+import { assessCompatibility, AUTOMATIC_REUSE_VALIDATED, languagesAgree, validProfile, validReference,
 	type MediaProfile, type AudioReference, type Compatibility } from '../src/lib/media/compatibility';
 import { keyBytes, keyId, unwrapKey, wrapKey } from '../src/lib/media/key-envelope';
 import { r2 } from './r2';
@@ -16,7 +16,7 @@ function secret(): string {
 	return process.env.LIBRARY_KEY_SECRET!;
 }
 function evidence(profile: MediaProfile, reference: AudioReference, language: string, track?: number) {
-	if (!validProfile(profile) || !validReference(reference, profile) || audioLanguage(profile.audio.language) !== language
+	if (!validProfile(profile) || !validReference(reference, profile) || !languagesAgree(profile.audio.language, language)
 		|| track !== undefined && profile.audio.track !== track) throw userError('cowatch.compatBadAudio');
 }
 export const status = query({ args: {}, handler: () => ({ retention: configured(), automaticReuse: configured() && AUTOMATIC_REUSE_VALIDATED }) });

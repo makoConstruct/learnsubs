@@ -11,26 +11,30 @@ test.beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), 'learnsubs-creation-'));
 	const fixture = (name: string, source: string) => { const path = join(directory, name); writeFileSync(path, source); return path; };
 	const tsconfig = fixture('tsconfig.json', '{}');
-	const responses = fixture('responses.svelte.js', `export const response=$state({series:window.delaySeries?null:window.series,loading:!!window.delaySeries});window.releaseSeries=()=>{response.series=window.series;response.loading=false;};`);
+	const responses = fixture('responses.svelte.js', `export const response=$state({series:window.delaySeries?null:window.series,loading:!!window.delaySeries,fileRows:null});window.releaseSeries=()=>{response.series=window.series;response.loading=false;};`);
 	const client = fixture('client.js', `import {response} from '${responses}'; import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
-export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='entries:byFile'?(args()==='skip'?null:window.fileRows??[]):name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??4}:name==='compatibility:status'?{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
+export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??4}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
 }, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:name==='compatibility:fileAccess'?window.fileAccess??null:null; },
- action:async()=>{throw new Error('Unexpected action');} });`);
+ action:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); const verdict=window.verdicts?.[args.entryId]; if(name!=='compatibility:assess'||!verdict)throw new Error('Unexpected action'); if(verdict.throws)throw new Error(verdict.throws); if(verdict.rows)response.fileRows=verdict.rows; return verdict; } });`);
 	const audio = fixture('audio.js', `export const audioTracks=async()=>window.audioTracks??[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
-	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const mediaTitles=async()=>window.mediaTitles??[]; export const probeMedia=async()=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track:2,language:'ja'}});`);
-	const fingerprint = fixture('fingerprint.js', `export function fingerprintAudio(file,track,windows,progress,signal) {window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
+	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const mediaTitles=async()=>window.mediaTitles??[]; export const probeMedia=async(file,track)=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track,language:'ja'}});`);
+	const fingerprint = fixture('fingerprint.js', `export function fingerprintAudio(file,profile,windows,progress,signal) {
+if(windows){const check={track:profile.audio.track,entry:windows[0].start,aborted:false};(window.checks??=[]).push(check);signal.addEventListener('abort',()=>{check.aborted=true;},{once:true});
+ if(!window.holdChecks)return Promise.resolve({version:1,windows:[]});return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}
+window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
 return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}`);
 	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>window.subtitleTracks??[];export const mkvSubtitles=async(file,numbers)=>new Map(numbers.map(n=>[n,{file:window.subtitleTexts?.[n]??'1\\n00:00:01,000 --> 00:00:02,000\\nHallo 👋\\n'}]));`);
 	const state = fixture('state.js', `export const page={url:new URL(location.href)};`);
 	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte'; import Get from '/src/routes/get/+page.svelte'; import {picked} from '/src/lib/picked.svelte.ts';
-window.calls=[];picked.file=new File(['fixture movie'],window.filename??'Film.2001.mp4',{type:'video/mp4'});const component=mount(Get,{target:document.querySelector('#app')});window.leave=()=>unmount(component);`);
+window.calls=[];window.picked=picked;picked.file=new File(['fixture movie'],window.filename??'Film.2001.mp4',{type:'video/mp4'});const component=mount(Get,{target:document.querySelector('#app')});window.leave=()=>unmount(component);`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig, cacheDir: join(directory, 'vite'),
 		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
 			'convex-svelte': client, '$app/state': state, '$app/navigation': navigation, '#lib/extract/audio.ts': audio,
-			'#lib/subs/mkv.ts': mkv, '#lib/media/probe.ts': probe, '#lib/media/fingerprint-audio.ts': fingerprint
+			'#lib/subs/mkv.ts': mkv, '#lib/media/probe.ts': probe, '#lib/media/fingerprint-audio.ts': fingerprint,
+			'./probe': probe, './fingerprint-audio': fingerprint // as MatchCandidates and archive-match.ts ask for them
 		} }, server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, fs: { allow: [resolve('..'), directory] } } });
 	await server.listen(); base = server.resolvedUrls!.local[0];
 });
@@ -597,6 +601,124 @@ test('asks, with a smile, before glossing a film into its own language', async (
  expect(await page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:create'))).toBe(false);
  await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'ja' });
+});
+
+test.describe('a copy of a film the archive has', () => {
+ type Page = import('@playwright/test').Page;
+ const candidate = (no: number, windows = true) => ({ entryId: `entry-${no}`, no, title: 'Film', edition: `Copy ${no}`, lang: 'ja', registered: windows, ...(windows && { windows: [{ start: no, duration: 30 }] }) });
+ const no = { status: 'incompatible', reason: 'The selected audio does not match throughout the film.' };
+ const yes = (n: number) => ({ status: 'compatible', reason: 'The sampled audio and stream timelines match.', subtitleOffsetSeconds: 0, entryNo: n });
+ const tracks = (...languages: string[]) => languages.map((language, i) => ({ number: i + 1, language, channels: 2, seconds: 1380 }));
+ async function arrive(page: Page, o: { candidates?: unknown[]; verdicts?: Record<string, unknown>; hold?: boolean; audio?: unknown[]; rows?: unknown[]; automaticReuse?: boolean } = {}) {
+  await page.addInitScript(([series, o]: any) => { Object.assign(window, { series, filename: 'S01E05-Film.mkv', duration: 1380, playable: 'work-1', fileRows: o.rows,
+   compatStatus: { retention: true, automaticReuse: o.automaticReuse ?? true }, matchCandidates: o.candidates ?? [], verdicts: o.verdicts ?? {}, holdChecks: !!o.hold, audioTracks: o.audio }); }, [seriesContext, o]);
+  await page.goto(`${base}creation-test?series=series-context`);
+ }
+ const assessed = (page: Page) => page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'compatibility:assess').map((c: any) => c.args.entryId));
+ const checks = (page: Page) => page.evaluate(() => (window as any).checks ?? []);
+ const destination = (page: Page) => page.evaluate(() => (window as any).destination);
+ const make = (page: Page) => page.locator('form').getByRole('button', { name: 'Make the learnsub' });
+ const audio = (page: Page) => page.getByRole('combobox', { name: 'Audio', exact: true });
+ const settle = (page: Page) => page.waitForTimeout(150); // for a check that would have started
+
+ test('a match needs no click, and goes to the entry', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], verdicts: { 'entry-1': yes(1) } });
+  await expect.poll(() => destination(page)).toBe('/watch?entry=1');
+  const call = await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'compatibility:assess').args);
+  expect(call).toMatchObject({ entryId: 'entry-1', fp: expect.any(String), size: expect.any(Number), key: expect.stringMatching(/^[a-f0-9]{64}$/), profile: { audio: { track: 2 } } });
+ });
+
+ test('a match goes to the entry even when the file\'s new row reaches the page first', async ({ page }) => {
+  const rows = [{ entry: { _id: 'entry-1', no: 1, title: 'Film', edition: 'Copy 1', words: 1000, lang: 'ja' }, audioTrack: 2 }];
+  await arrive(page, { candidates: [candidate(1)], verdicts: { 'entry-1': { ...yes(1), rows } } });
+  await expect.poll(() => destination(page)).toBe('/watch?entry=1');
+ });
+
+ test('audio that doesn\'t match leaves the form usable, with nothing in the way', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], verdicts: { 'entry-1': no } });
+  await expect(page.getByRole('status').filter({ hasText: no.reason })).toBeVisible();
+  await expect(make(page)).toBeEnabled();
+  await expect(page.locator('.notice').getByRole('button', { name: 'Wrong match?' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();
+  await expect(page.locator('.notice button.alt', { hasText: 'copy' })).toHaveCount(0);
+  expect(await destination(page)).toBeUndefined();
+  expect(await assessed(page)).toEqual(['entry-1']);
+ });
+
+ test('checks in order, moves on from a failure, skips an entry with no reference, and stops at three', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1, false), candidate(2), candidate(3), candidate(4), candidate(5)], verdicts: { 'entry-2': { throws: 'refused' }, 'entry-3': no, 'entry-4': no, 'entry-5': yes(5) } });
+  await expect.poll(() => assessed(page)).toEqual(['entry-2', 'entry-3', 'entry-4']);
+  await settle(page);
+  expect(await assessed(page)).toEqual(['entry-2', 'entry-3', 'entry-4']);
+  expect(await destination(page)).toBeUndefined();
+  await expect(make(page)).toBeEnabled();
+ });
+
+ test('moving on from a failure can still find the match', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1), candidate(2)], verdicts: { 'entry-1': { throws: 'refused' }, 'entry-2': yes(2) } });
+  await expect.poll(() => destination(page)).toBe('/watch?entry=2');
+ });
+
+ test('changing the track aborts a running check, and checks that track instead', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], hold: true, audio: tracks('jpn', 'und') });
+  await expect.poll(() => checks(page)).toEqual([{ track: 1, entry: 1, aborted: false }]);
+  await expect(page.getByRole('status').filter({ hasText: 'Checking' })).toBeVisible();
+  await audio(page).selectOption('2');
+  await expect.poll(() => checks(page)).toEqual([{ track: 1, entry: 1, aborted: true }, { track: 2, entry: 1, aborted: false }]);
+ });
+
+ test('changing the language or the file aborts a running check', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], hold: true, audio: tracks('jpn', 'und') });
+  await expect.poll(() => checks(page)).toHaveLength(1);
+  await page.getByRole('combobox', { name: 'Spoken language', exact: true }).selectOption('fr');
+  await expect.poll(() => checks(page)).toEqual([{ track: 1, entry: 1, aborted: true }, { track: 1, entry: 1, aborted: false }]);
+  await page.evaluate(() => { const { picked } = window as any; picked.file = new File(['another'], 'other.mkv', { type: 'video/mp4' }); });
+  await expect.poll(async () => (await checks(page))[1].aborted).toBe(true);
+ });
+
+ test('a result that comes after the track changed is ignored', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], hold: true, audio: tracks('jpn', 'und'), verdicts: { 'entry-1': no } });
+  await expect.poll(() => checks(page)).toHaveLength(1);
+  await audio(page).selectOption('2');
+  await expect.poll(() => checks(page)).toHaveLength(2);
+  expect(await assessed(page)).toEqual([]);
+  await expect(page.getByRole('status').filter({ hasText: no.reason })).toHaveCount(0);
+ });
+
+ test('Starting a job aborts a running check', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], hold: true });
+  await expect.poll(() => checks(page)).toHaveLength(1);
+  await make(page).click();
+  await expect.poll(async () => (await checks(page))[0].aborted).toBe(true);
+  await settle(page);
+  expect(await checks(page)).toHaveLength(1);
+ });
+
+ test('no check runs on Found, or while making another source from there', async ({ page }) => {
+  const row = { entry: { _id: 'entry-1', no: 1, title: 'Film', edition: 'Copy 1', words: 1000, lang: 'ja' }, audioTrack: 1 };
+  await arrive(page, { candidates: [candidate(1)], hold: true, audio: tracks('jpn', 'und'), rows: [row] });
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  await settle(page);
+  expect(await checks(page)).toEqual([]);
+  // The track with no row shows the form, and is checked; back on Found, the check stops, and none starts.
+  await audio(page).selectOption('2');
+  await expect.poll(() => checks(page)).toEqual([{ track: 2, entry: 1, aborted: false }]);
+  await audio(page).selectOption('1');
+  await expect.poll(() => checks(page)).toEqual([{ track: 2, entry: 1, aborted: true }]);
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  await page.getByRole('button', { name: 'Make the learnsub' }).click();
+  await expect(make(page)).toBeVisible();
+  await settle(page);
+  expect(await checks(page)).toHaveLength(1);
+ });
+
+ test('no check runs where automatic reuse is off, and it says these need their originals', async ({ page }) => {
+  await arrive(page, { candidates: [candidate(1)], automaticReuse: false });
+  await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();
+  await expect(page.getByText('These versions need their original files', { exact: false })).toBeVisible();
+  await settle(page);
+  expect(await checks(page)).toEqual([]);
+ });
 });
 
 test.beforeEach(({ page }) => englishUi(page));

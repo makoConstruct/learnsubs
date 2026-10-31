@@ -43,14 +43,17 @@ if(name==='jobs:log')return [];
 if(name==='entries:layers')return window.familySources?{sources:window.familySources}:null;
 if(name==='economy:offer'){window.offerAsked=a;return window.glossOffer===undefined?{kind:'anon',left:3}:window.glossOffer;}
 if(name==='compatibility:candidates')return window.matchCandidates??null;
-if(name==='compatibility:status')return {retention:false,automaticReuse:false};return null;},isLoading:false});
+if(name==='compatibility:status')return window.compatStatus??{retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
 if(name==='compatibility:fileAccess')return window.fileAccess??{status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
 if(name==='jobs:isFile'){await window.fileCheck;return true;}
 if(name==='entries:layers')return (await fetch('/offset-layers')).json();
 if(name==='entries:layerUrls'){window.layersOpened=true;return (await fetch('/offset-layer-urls?source='+args.sourceId)).json();}throw new Error('Unexpected query '+name);},
 mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:addTranslation'){if(window.addRefused)throw {data:{code:window.addRefused}};return 'job-9';}throw new Error('Unexpected mutation '+name);},
-action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});throw new Error('Unexpected action '+name);}});`);
+action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});
+if(name==='compatibility:registerEntry'&&window.registerAnswers){if(window.registerRefused)throw {data:{code:window.registerRefused}};return null;}
+if(name==='compatibility:assess'&&window.verdict){if(window.accessAfterMatch)window.fileAccess=window.accessAfterMatch;return window.verdict;}
+throw new Error('Unexpected action '+name);}});`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';import Job from '/src/routes/job/[id]/+page.svelte';
 import {rememberKey} from '/src/lib/saveas.ts';
 import Player from '/src/lib/render/Player.svelte';import {picked} from '/src/lib/picked.svelte.ts';import {Session,identity} from '/src/lib/cowatch/session.svelte.ts';
@@ -438,6 +441,130 @@ test('a gloss whose price changed before the click says so and stays on the page
 	await expect(page.locator('.add-gloss [role=alert]')).toContainText('This would now cost more than you were shown');
 	await expect(add).toBeEnabled();
 	expect(await page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBeUndefined();
+});
+
+const registrations = (page: Page) => page.evaluate(() => ((window as any).archiveCalls ?? []).filter((c: any) => c.name === 'compatibility:registerEntry').map((c: any) => c.args));
+async function withRegistration(page: Page, o: Record<string, unknown> = {}) {
+	await page.addInitScript((o) => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 }, matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', edition: 'copy', registered: false }],
+		compatStatus: { retention: true, automaticReuse: true }, registerAnswers: true }, o); }, o);
+}
+/** Holds reference reading at the worker, to see when it starts and that it's stopped. */
+const holdReading = (page: Page) => page.addInitScript(() => {
+	const w = window as any, Real = Worker;
+	w.Worker = class extends Real {
+		postMessage(message: any) { if (message?.windows !== undefined || message?.profile) { w.readingAt = document.querySelector('video')?.readyState; w.readReference = () => super.postMessage(message); } else super.postMessage(message); }
+		terminate() { w.readingStopped = true; super.terminate(); }
+	};
+});
+const leavePlaying = async (page: Page) => {
+	await page.locator('video').evaluate((v: HTMLVideoElement) => v.play());
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.2);
+};
+
+test('opening the exact file of an entry with no reference registers it once, with no button', async ({ page }) => {
+	await withRegistration(page);
+	await open(page);
+	await expect.poll(() => registrations(page).then((r) => r.length)).toBe(1);
+	const [call] = await registrations(page);
+	expect(call).toMatchObject({ entryId: 'entry-1', fp: expect.any(String), key: await keyOf(videoPath), profile: { audio: { track: 1 } }, reference: { version: 1, windows: [expect.objectContaining({ start: expect.any(Number) })] } });
+	await expect(page.getByRole('button', { name: /reference/i })).toHaveCount(0);
+	await expect(page.locator('details', { hasText: 'future reuse' })).toHaveCount(0);
+	// Another track for listening reads nothing more, and the same file opened again in this visit isn't read again.
+	await page.getByLabel('Audio track').selectOption('2');
+	await page.getByRole('button', { name: 'Change video', exact: true }).click();
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+	await page.waitForTimeout(500);
+	expect(await registrations(page)).toHaveLength(1);
+});
+
+test('the reference is the entry\'s own track, not one the viewer is listening to', async ({ page }) => {
+	await holdReading(page);
+	await withRegistration(page);
+	await open(page);
+	await expect.poll(() => page.evaluate(() => typeof (window as any).readReference)).toBe('function');
+	await page.getByLabel('Audio track').selectOption('2');
+	await page.evaluate(() => (window as any).readReference());
+	await expect.poll(() => registrations(page).then((r) => r.map((c: any) => c.profile.audio.track))).toEqual([1]);
+});
+
+test('a registration that fails is noted for reports, and playback carries on', async ({ page }) => {
+	await withRegistration(page, { registerRefused: 'cowatch.compatBadAudio' });
+	await open(page);
+	await leavePlaying(page);
+	await expect.poll(() => registrations(page).then((r) => r.length)).toBe(1);
+	await expect(page.locator('video')).toBeVisible();
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await expect(page.locator('.error')).toHaveCount(0);
+	await expect.poll(() => page.evaluate(async () => (await import(/* @vite-ignore */ '/src/lib/report/log.ts')).entries().map((e: { kind: string; text: string }) => e.text).join())).toContain('cowatch.compatBadAudio');
+	await page.waitForTimeout(300);
+	expect(await registrations(page)).toHaveLength(1);
+});
+
+test('reading the reference starts once the video is ready, and stops on another file', async ({ page }) => {
+	await holdReading(page);
+	await withRegistration(page);
+	await open(page);
+	await expect.poll(() => page.evaluate(() => typeof (window as any).readReference)).toBe('function');
+	expect(await page.evaluate(() => (window as any).readingAt)).toBeGreaterThanOrEqual(2);
+	await page.getByRole('button', { name: 'Change video', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => (window as any).readingStopped)).toBe(true);
+	await page.evaluate(() => (window as any).readReference());
+	await page.waitForTimeout(300);
+	expect(await registrations(page)).toEqual([]);
+});
+
+for (const [why, o] of [
+	['the file is a compatible copy', { fileAccess: { status: 'compatible', audioTrack: 1, subtitleOffsetSeconds: 0 } }],
+	['the entry has a reference', { matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', edition: 'copy', registered: true, windows: [] }] }],
+	['retention is off', { compatStatus: { retention: false, automaticReuse: false } }]
+] as const) test(`nothing is registered when ${why}`, async ({ page }) => {
+	await withRegistration(page, o);
+	await open(page);
+	await page.waitForTimeout(500);
+	expect(await registrations(page)).toEqual([]);
+});
+
+/** A copy whose own key opens nothing, with the family's reference to compare it with. */
+async function anotherCopy(page: Page, o: Record<string, unknown>) {
+	page.on('pageerror', error => { throw error; });
+	await page.addInitScript((o) => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 }, compatStatus: { retention: true, automaticReuse: true },
+		matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', edition: 'copy', registered: true, windows: [{ start: 0, duration: 12 }] }] }, o); }, o);
+	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
+	await serveLayers(page, timings, JOB_KEY);
+	await page.goto(`${base}offset-test?entry=42`);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+}
+const assessments = (page: Page) => page.evaluate(() => ((window as any).archiveCalls ?? []).filter((c: any) => c.name === 'compatibility:assess').map((c: any) => c.args));
+const MATCHED = { status: 'compatible', reason: 'The sampled audio and stream timelines match.', subtitleOffsetSeconds: 0, entryNo: 42 };
+
+test('a copy that opens nothing is checked with no click, and opens once it matches', async ({ page }) => {
+	const fp = await fingerprint(new File([readFileSync(videoPath)], 'video.mp4'));
+	const wrappedKey = await wrapKey(JOB_KEY, await keyOf(videoPath), `file:entry-1:${fp}`);
+	await anotherCopy(page, { verdict: MATCHED, accessAfterMatch: { status: 'compatible', wrappedKey, audioTrack: 1, subtitleOffsetSeconds: 0 } });
+	await expect(page.getByLabel('File sync')).toBeVisible();
+	const [call] = await assessments(page);
+	expect(call).toMatchObject({ entryId: 'entry-1', profile: { audio: { track: 1 } } });
+	await expect(page.getByText(/it was made from another copy of this film/)).toHaveCount(0);
+});
+
+test('a match that still won\'t open isn\'t checked again', async ({ page }) => {
+	await anotherCopy(page, { verdict: MATCHED });
+	await expect.poll(() => assessments(page).then((a) => a.length)).toBe(1);
+	await expect(page.getByText(/it was made from another copy of this film/)).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Offset fixture · copy' })).toBeVisible();
+	await page.waitForTimeout(1000);
+	expect(await assessments(page)).toHaveLength(1);
+});
+
+test('a copy that doesn\'t match stays told so, with the report at hand', async ({ page }) => {
+	await anotherCopy(page, { verdict: { status: 'incompatible', reason: 'The selected audio does not match throughout the film.' } });
+	await expect(page.getByRole('status').filter({ hasText: 'does not match' })).toBeVisible();
+	await expect(page.getByText(/it was made from another copy of this film/)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Wrong match?' })).toBeVisible();
+	expect(await assessments(page)).toHaveLength(1);
 });
 
 test.beforeEach(({ page }) => englishUi(page));

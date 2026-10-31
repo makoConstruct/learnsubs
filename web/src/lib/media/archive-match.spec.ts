@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getFunctionName } from 'convex/server';
 import type { ConvexClient } from 'convex/browser';
-import { findArchiveMatch, sameTitleSameAudio, type Strategy } from './archive-match';
+import { checkAudio, findArchiveMatch, sameTitleSameAudio, type Strategy } from './archive-match';
 import { mediaTitles, probeMedia, videoDuration } from './probe';
 import { fingerprintAudio } from './fingerprint-audio';
 import { embeddedAudio } from '../render/embedded-audio';
@@ -105,6 +105,17 @@ describe('findArchiveMatch', () => {
 		expect(assessed(client)).toEqual(['entry2', 'entry3', 'entry4']);
 		expect(vi.mocked(probeMedia).mock.calls.map(([, track]) => track)).toEqual([2, 1, 1]);
 	});
+	it('leaves an untagged track to the fingerprint, and prefers a track that says the language', async () => {
+		vi.mocked(embeddedAudio).mockResolvedValue([track(1, 'und')]);
+		let client = fake({ works, candidates: { work1: [candidate(1)] }, compatible: ['entry1'] });
+		expect(await findArchiveMatch(client, film, 'fp1-x', options())).toEqual({ entryId: 'entry1', no: 1 });
+		expect(vi.mocked(probeMedia).mock.calls.map(([, track]) => track)).toEqual([1]);
+		vi.mocked(probeMedia).mockClear();
+		vi.mocked(embeddedAudio).mockResolvedValue([track(1, 'und'), track(2, 'jpn'), track(3, 'eng')]);
+		client = fake({ works, candidates: { work1: [candidate(1)] } });
+		await findArchiveMatch(client, film, 'fp1-x', options());
+		expect(vi.mocked(probeMedia).mock.calls.map(([, track]) => track)).toEqual([2]);
+	});
 	it('checks no audio where automatic reuse is off', async () => {
 		const client = fake({ works, candidates: { work1: [candidate(1)] }, compatible: ['entry1'], automaticReuse: false });
 		expect(await findArchiveMatch(client, film, 'fp1-x', options())).toBeNull();
@@ -132,5 +143,41 @@ describe('findArchiveMatch', () => {
 		const o = options();
 		await sameTitleSameAudio({ client, file: film, fp: 'fp1-x', key: 'ab'.repeat(32), keyId: 'id', ...o });
 		expect(o.onProgress.mock.calls.map(([p]) => p)).toEqual([25, 75]);
+	});
+});
+
+describe('checkAudio', () => {
+	const check = (n: number, track = 1) => ({ entryId: `entry${n}` as never, no: n, windows: [{ start: 10, duration: 20 }], track });
+	const ctx = (client: ReturnType<typeof fake>, signal = new AbortController().signal) =>
+		({ client, file: film, fp: 'fp1-x', key: 'ab'.repeat(32), signal, onProgress: vi.fn() });
+
+	it('stops at the first match, and says what each check found, a failure included', async () => {
+		const client = fake({ failing: ['entry1'], compatible: ['entry3', 'entry4'] });
+		const outcomes: unknown[] = [];
+		expect(await checkAudio(ctx(client), [check(1), check(2), check(3), check(4)], { onOutcome: o => outcomes.push(o) })).toEqual({ entryId: 'entry3', no: 3 });
+		expect(assessed(client)).toEqual(['entry1', 'entry2', 'entry3']);
+		expect(outcomes).toEqual([expect.any(Error), { status: 'incompatible', reason: 'no' }, expect.objectContaining({ status: 'compatible' })]);
+	});
+	it('checks each with its own track, and at most three', async () => {
+		const client = fake({});
+		await checkAudio(ctx(client), [check(1, 4), check(2, 5), check(3, 6), check(4, 7)]);
+		expect(vi.mocked(probeMedia).mock.calls.map(([, track]) => track)).toEqual([4, 5, 6]);
+	});
+	it('says when the server is asked, before it answers', async () => {
+		const events: string[] = [];
+		const client = fake({ failing: ['entry1'], compatible: ['entry2'] });
+		const ask = client.action.getMockImplementation()!;
+		client.action.mockImplementation(async (ref, args) => { events.push('asked'); return ask(ref, args); });
+		await checkAudio(ctx(client), [check(1), check(2)], { onAsking: () => events.push('asking'), onOutcome: () => events.push('answered') });
+		expect(events).toEqual(['asking', 'asked', 'answered', 'asking', 'asked', 'answered']);
+	});
+	it('rejects at an abort, with nothing more asked', async () => {
+		const controller = new AbortController();
+		vi.mocked(fingerprintAudio).mockImplementation(async () => { controller.abort(); throw new DOMException('aborted', 'AbortError'); });
+		const client = fake({});
+		const outcomes: unknown[] = [];
+		await expect(checkAudio(ctx(client, controller.signal), [check(1), check(2)], { onOutcome: o => outcomes.push(o) })).rejects.toMatchObject({ name: 'AbortError' });
+		expect(client.action).not.toHaveBeenCalled();
+		expect(outcomes).toEqual([]);
 	});
 });

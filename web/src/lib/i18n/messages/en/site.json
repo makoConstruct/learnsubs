@@ -194,7 +194,6 @@
 	"site.match.seriesRuntimeInfo": "Series runtime is supporting information only",
 	"site.match.typeUnverified": "Screen-media type is unverified",
 	"site.match.heading": "Existing learnsubs for this title",
-	"site.match.check": "Check this copy",
 	"site.match.needOriginals": "These versions need their original files. You can make a new learnsub for your copy.",
 	"site.match.checking": "Checking audio in your browser… {progress}%",
 	"site.picker.langCode": "Enter a language code such as ja, en or fr.",
