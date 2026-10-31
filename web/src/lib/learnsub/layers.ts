@@ -1,7 +1,8 @@
-/** A learnsub as a source layer plus one layer per translation, and back to today's v3 `Timings`. The split throws on
- * anything the layers couldn't give back exactly, so a learnsub that doesn't fit is reported rather than damaged.
- * learnsubs/layers.py split keeps parity. */
-import type { Cue, CueTrack, Timings, TimingUnit, Translation, TranslationKind } from './v3';
+/** A learnsub as a source layer plus one layer per translation, and back to today's v3 `Timings`. The split validates
+ * its input as v3, then either gives layers that assemble back to the same JSON value (key order aside) or throws, so a
+ * learnsub that doesn't fit is reported rather than damaged. That promise is about layers split wrote: assembling checks
+ * only for a blank reading, and otherwise trusts what it's given. learnsubs/layers.py split keeps parity. */
+import { validateV3, type Cue, type CueTrack, type Timings, type TimingUnit, type Translation, type TranslationKind } from './v3';
 
 export type SourceWord = { cue: number; runs: number[]; start: number | null; end: number | null; read?: [string, string] };
 export type SourceLayer = { format: 'learnsub-source'; version: 4; lang: string; cues: Cue[]; texts: string[]; words: SourceWord[] };
@@ -20,13 +21,13 @@ const blank = (r: [string, string]) => r[0] === '' && r[1] === '';
 function known(x: object, fields: string[], what: string) {
 	for (const k of Object.keys(x)) if (!fields.includes(k)) invalid(`${what} field ${k}`);
 }
-function texts({ cues, texts }: CueTrack, what: string): string[] {
-	if (!Array.isArray(texts) || texts.length !== cues.length || texts.some(t => typeof t !== 'string')) invalid(`${what} texts`);
+function texts({ texts }: CueTrack, what: string): string[] {
+	if (!texts || texts.some(t => typeof t !== 'string')) invalid(`${what} texts`);
 	return texts as string[];
 }
 
 export function splitTimings(t: Timings): Layers {
-	if (t.format !== 'learnsub-timings' || t.version !== 3) invalid('format or version');
+	validateV3(t);
 	known(t, ['format', 'version', 'lang', 'audioTrack', 'subtitleOffsetSeconds', 'source', 'translations'], 'learnsub');
 	known(t.source, ['cues', 'texts'], 'source');
 	const words: SourceWord[] = [], index = new Map<string, number>();
@@ -52,7 +53,6 @@ export function splitTimings(t: Timings): Layers {
 			format: 'learnsub-translation', version: 4, kind: tr.kind, language: tr.language, provenance: tr.provenance,
 			cues: tr.cues, texts: texts(tr, 'translation'),
 			units: tr.units.map(({ src, read, ...rest }) => {
-				if (read && read.length !== src.length) invalid('a unit\'s read out of line with its words');
 				if (read?.every(blank)) invalid('a unit\'s read is all empty');
 				return { ...rest, src: src.map((w, k) => word(w, read?.[k] ?? NO_READING, n)) };
 			}),
@@ -69,6 +69,7 @@ export function splitTimings(t: Timings): Layers {
 
 export function assembleTimings({ lang, audioTrack, subtitleOffsetSeconds, source, translations }: Layers): Timings {
 	const { words } = source;
+	if (words.some(w => w.read && blank(w.read))) invalid('a blank reading stored on a word');
 	return {
 		format: 'learnsub-timings', version: 3, lang,
 		...(audioTrack !== undefined && { audioTrack }),

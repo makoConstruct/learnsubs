@@ -93,15 +93,43 @@ describe('layers', () => {
 			units: [{ start: 1, end: 2, src: [0, 1], tr: [[0, [0, 3]]], influence: [[1, 0]] }],
 		});
 	});
-	it('matches the fixture Python is held to', () => {
-		const shared = JSON.parse(readFileSync(new URL('../render/fixtures/B_kaworu.layers.json', import.meta.url), 'utf8'));
+	it('matches the fixtures Python is held to', () => {
+		const shared = (name: string) => JSON.parse(readFileSync(new URL(`../render/fixtures/${name}`, import.meta.url), 'utf8'));
 		const { source, translations } = splitTimings(kaworu());
-		expect({ source, translations }).toStrictEqual(shared);
+		expect({ source, translations }).toStrictEqual(shared('B_kaworu.layers.json'));
+		const mixed = shared('layers-mixed.json'), split = splitTimings(mixed.timings);
+		expect({ source: split.source, translations: split.translations }).toStrictEqual(mixed.layers);
+	});
+	it('reaches dedupe, readings and words without runs in the mixed fixture', () => {
+		const { timings: t, layers } = JSON.parse(readFileSync(new URL('../render/fixtures/layers-mixed.json', import.meta.url), 'utf8'));
+		roundTrips(t);
+		const reads = layers.source.words.map((w: { read?: string[] }) => w.read).filter(Boolean);
+		expect(t.translations).toHaveLength(2);
+		expect(reads).toContainEqual(['', 'inu']);
+		expect(reads).toContainEqual(['とり', '']);
+		expect(layers.source.words.filter((w: { runs: number[] }) => !w.runs.length).length).toBeGreaterThan(1);
+		expect(layers.source.words.length).toBeLessThan(t.translations.flatMap((tr: Translation) => tr.units.flatMap(u => u.src)).length);
+	});
+	it('accepts the language und', () => {
+		roundTrips(timings([translation([unit([cat])], { language: 'und' })]));
+	});
+	it('never writes a blank reading, and refuses one when assembling', () => {
+		const layers = splitTimings(timings([translation([unit([cat, desu], { read: [['ねこ', 'neko'], ['', '']] })])]));
+		expect(layers.source.words.map(w => 'read' in w)).toEqual([true, false]);
+		layers.source.words[1].read = ['', ''];
+		expect(() => assembleTimings(layers)).toThrow(/blank reading/);
 	});
 });
 
 describe('a learnsub that does not fit', () => {
 	const gloss = { kind: 'gloss' } as const;
+	it('refuses what validation refuses, before anything can be dropped', () => {
+		const broken = (u: unknown) => timings([translation([u as TimingUnit])]);
+		expect(() => splitTimings(broken(unit([cat], { read: null as unknown as undefined })))).toThrow(/Invalid learnsub/);
+		expect(() => splitTimings(broken(unit([cat, desu], { read: [['a', 'b'], null] as unknown as [string, string][] })))).toThrow(/Invalid learnsub/);
+		expect(() => splitTimings(broken(unit([[0, [0, 1], 1, 1.5, 9] as unknown as typeof cat])))).toThrow(/Invalid learnsub/);
+		expect(() => splitTimings(broken(unit([[0, [0, 1], 1] as unknown as typeof cat])))).toThrow(/Invalid learnsub/);
+	});
 	it('throws when two translations time a word differently', () => {
 		expect(() => splitTimings(timings([translation([unit([cat])]), translation([unit([[0, [0, 1], 1, 1.6]])], gloss)]))).toThrow(/times/);
 		expect(() => splitTimings(timings([translation([unit([cat])]), translation([unit([[0, [0, 1], null, null]])], gloss)]))).toThrow(/times/);

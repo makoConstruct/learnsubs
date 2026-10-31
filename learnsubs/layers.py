@@ -1,6 +1,8 @@
-"""A learnsub as a source layer plus one layer per translation. The split raises on anything the layers couldn't give
-back exactly, so a learnsub that doesn't fit is reported rather than damaged. web/src/lib/learnsub/layers.ts keeps
-parity, and is where layers are assembled back to v3."""
+"""A learnsub as a source layer plus one layer per translation. The split validates its input as v3, then either gives
+layers that assemble back to the same JSON value (key order aside) or raises, so a learnsub that doesn't fit is reported
+rather than damaged. web/src/lib/learnsub/layers.ts keeps parity, and is where layers are assembled back to v3."""
+from .timings import validate_v3
+
 _NO_READING = ["", ""]
 
 
@@ -16,15 +18,14 @@ def _known(value, fields, what):
 
 def _texts(track, what):
     texts = track.get("texts")
-    if not isinstance(texts, list) or len(texts) != len(track["cues"]) or not all(isinstance(t, str) for t in texts):
+    if texts is None or not all(isinstance(t, str) for t in texts):
         _invalid(f"{what} texts")
     return texts
 
 
 def split(timings: dict) -> tuple[dict, list[dict]]:
     """A v3 learnsub's source layer and translation layers. Its audioTrack and subtitleOffsetSeconds stay out of them."""
-    if timings.get("format") != "learnsub-timings" or timings.get("version") != 3:
-        _invalid("format or version")
+    validate_v3(timings)
     _known(timings, ("format", "version", "lang", "audioTrack", "subtitleOffsetSeconds", "source", "translations"),
            "learnsub")
     _known(timings["source"], ("cues", "texts"), "source")
@@ -50,8 +51,6 @@ def split(timings: dict) -> tuple[dict, list[dict]]:
     def layer_unit(unit, n):
         read = unit.get("read")
         if read is not None:
-            if len(read) != len(unit["src"]):
-                _invalid("a unit's read out of line with its words")
             if all(list(r) == _NO_READING for r in read):
                 _invalid("a unit's read is all empty")
         return {**{k: v for k, v in unit.items() if k not in ("src", "read")},

@@ -27,14 +27,29 @@ def timings(*translations, **more):
 
 
 class SplitTest(unittest.TestCase):
-    def test_matches_typescript(self):
-        data = json.loads((FIXTURES / "B_kaworu.texts.timings.json").read_text())
-        shared = json.loads((FIXTURES / "B_kaworu.layers.json").read_text())
+    def matches(self, data, shared):
         before = copy.deepcopy(data)
         source, translations = split(data)
         self.assertEqual({"source": source, "translations": translations}, shared)
         self.assertEqual(json.loads(json.dumps({"source": source, "translations": translations})), shared)
         self.assertEqual(data, before)
+
+    def test_matches_typescript(self):
+        self.matches(json.loads((FIXTURES / "B_kaworu.texts.timings.json").read_text()),
+                     json.loads((FIXTURES / "B_kaworu.layers.json").read_text()))
+
+    def test_matches_typescript_on_dedupe_readings_and_words_without_runs(self):
+        mixed = json.loads((FIXTURES / "layers-mixed.json").read_text())
+        self.matches(mixed["timings"], mixed["layers"])
+        self.assertEqual(len(mixed["timings"]["translations"]), 2)
+
+    def test_half_readings_are_readings(self):
+        source, _ = split(timings(translation([unit([CAT, DESU], read=[["", "neko"], ["です", ""]])])))
+        self.assertEqual([w["read"] for w in source["words"]], [["", "neko"], ["です", ""]])
+
+    def test_a_blank_reading_is_not_written(self):
+        source, _ = split(timings(translation([unit([CAT, DESU], **TWO)])))
+        self.assertEqual(["read" in w for w in source["words"]], [True, False])
 
     def test_shapes(self):
         source, [tr] = split(timings(translation([unit([CAT, DESU], influence=[[1, 0]], **TWO)])))
@@ -73,6 +88,12 @@ class DoesNotFitTest(unittest.TestCase):
     def fails(self, pattern, data):
         with self.assertRaisesRegex(ValueError, pattern):
             split(data)
+
+    def test_validation_comes_first(self):
+        self.fails("Invalid learnsub", timings(translation([unit([CAT], read=None)])))
+        self.fails("Invalid learnsub", timings(translation([unit([CAT, DESU], read=[["a", "b"], None])])))
+        self.fails("Invalid learnsub", timings(translation([unit([[0, [0, 1], 1, 1.5, 9]])])))
+        self.fails("Invalid learnsub", timings(translation([unit([[0, [0, 1], 1]])])))
 
     def test_different_times(self):
         self.fails("times", timings(translation([unit([CAT])]), translation([unit([[0, [0, 1], 1, 1.6]])], kind="gloss")))
