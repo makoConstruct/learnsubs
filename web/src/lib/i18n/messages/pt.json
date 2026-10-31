@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Aplicado automaticamente; normalmente não é necessário ajuste.",
 	"watch.player.syncManual": "Ajustado manualmente.",
+	"watch.source.transcribed": "Transcrito em {date}",
+	"watch.source.supplied": "Legendas fornecidas em {date}",
 	"watch.subtitles": "Legendas",
 	"watch.subtitles.close": "Fechar legendas",
 	"watch.subtitles.closeButton": "Fechar",

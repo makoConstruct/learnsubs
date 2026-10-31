@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Tillämpas automatiskt; normalt behövs ingen justering.",
 	"watch.player.syncManual": "Manuellt justerad.",
+	"watch.source.transcribed": "Transkriberad den {date}",
+	"watch.source.supplied": "Medföljande undertexter från {date}",
 	"watch.subtitles": "Undertexter",
 	"watch.subtitles.close": "Stäng undertexter",
 	"watch.subtitles.closeButton": "Stäng",

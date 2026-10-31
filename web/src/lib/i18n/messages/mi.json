@@ -730,6 +730,8 @@
 	"watch.player.seconds": "hēkona",
 	"watch.player.syncApplied": "I whakahāngaitia aunoatia; i te nuinga o te wā kāore e hiahiatia he whakatika.",
 	"watch.player.syncManual": "I whakatikaina ā-ringa.",
+	"watch.source.transcribed": "I tuhia ngā kōrero i te {date}",
+	"watch.source.supplied": "Ngā kupu hauraro i tukuna i te {date}",
 	"watch.subtitles": "Kupu hauraro",
 	"watch.subtitles.close": "Katia ngā kupu hauraro",
 	"watch.subtitles.closeButton": "Kati",

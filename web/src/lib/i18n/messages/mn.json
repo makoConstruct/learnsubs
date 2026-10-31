@@ -730,6 +730,8 @@
 	"watch.player.seconds": "с",
 	"watch.player.syncApplied": "Автоматаар тохируулсан; ихэвчлэн засах шаардлагагүй.",
 	"watch.player.syncManual": "Гараар тохируулсан.",
+	"watch.source.transcribed": "Бичвэрлэсэн: {date}",
+	"watch.source.supplied": "Өгсөн хадмал: {date}",
 	"watch.subtitles": "Хадмал",
 	"watch.subtitles.close": "Хадмалыг хаах",
 	"watch.subtitles.closeButton": "Хаах",

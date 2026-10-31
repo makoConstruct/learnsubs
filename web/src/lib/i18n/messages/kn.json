@@ -730,6 +730,8 @@
 	"watch.player.seconds": "ಸೆ",
 	"watch.player.syncApplied": "ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಅನ್ವಯಿಸಲಾಗಿದೆ; ಸಾಮಾನ್ಯವಾಗಿ ಹೊಂದಾಣಿಕೆ ಅಗತ್ಯವಿಲ್ಲ.",
 	"watch.player.syncManual": "ಹಸ್ತಚಾಲಿತವಾಗಿ ಹೊಂದಿಸಲಾಗಿದೆ.",
+	"watch.source.transcribed": "{date} ರಂದು ಪ್ರತಿಲೇಖನ ಮಾಡಲಾಗಿದೆ",
+	"watch.source.supplied": "{date} ರಂದು ಒದಗಿಸಿದ ಉಪಶೀರ್ಷಿಕೆಗಳು",
 	"watch.subtitles": "ಉಪಶೀರ್ಷಿಕೆಗಳು",
 	"watch.subtitles.close": "ಉಪಶೀರ್ಷಿಕೆಗಳನ್ನು ಮುಚ್ಚಿ",
 	"watch.subtitles.closeButton": "ಮುಚ್ಚಿ",

@@ -730,6 +730,8 @@
 	"watch.player.seconds": "ث",
 	"watch.player.syncApplied": "په اتومات ډول تطبیق شو؛ معمولاً سمون ته اړتیا نشته.",
 	"watch.player.syncManual": "په لاسي ډول سم شو.",
+	"watch.source.transcribed": "په {date} لیکل شوی",
+	"watch.source.supplied": "په {date} چمتو شوي فرعي سرلیکونه",
 	"watch.subtitles": "فرعي سرلیکونه",
 	"watch.subtitles.close": "فرعي سرلیکونه وتړئ",
 	"watch.subtitles.closeButton": "وتړئ",

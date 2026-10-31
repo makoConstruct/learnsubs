@@ -730,6 +730,8 @@
 	"watch.player.seconds": "තත්.",
 	"watch.player.syncApplied": "ස්වයංක්‍රීයව යොදන ලදී; සාමාන්‍යයෙන් ගැලපීමක් අවශ්‍ය නොවේ.",
 	"watch.player.syncManual": "අතින් සකස් කරන ලදී.",
+	"watch.source.transcribed": "අක්ෂරගත කරන ලදී: {date}",
+	"watch.source.supplied": "සපයන ලද උපසිරැසි: {date}",
 	"watch.subtitles": "උපසිරැසි",
 	"watch.subtitles.close": "උපසිරැසි වසන්න",
 	"watch.subtitles.closeButton": "වසන්න",

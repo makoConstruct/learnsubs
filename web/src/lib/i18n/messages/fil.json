@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Awtomatikong inilapat; karaniwang hindi kailangan ng pag-aayos.",
 	"watch.player.syncManual": "Manu-manong inayos.",
+	"watch.source.transcribed": "Na-transcribe noong {date}",
+	"watch.source.supplied": "Mga ibinigay na subtitle noong {date}",
 	"watch.subtitles": "Subtitle",
 	"watch.subtitles.close": "Isara ang subtitle",
 	"watch.subtitles.closeButton": "Isara",

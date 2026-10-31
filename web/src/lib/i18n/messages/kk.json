@@ -730,6 +730,8 @@
 	"watch.player.seconds": "с",
 	"watch.player.syncApplied": "Автоматты түрде қолданылды; әдетте түзету қажет емес.",
 	"watch.player.syncManual": "Қолмен түзетілді.",
+	"watch.source.transcribed": "Транскрипцияланды: {date}",
+	"watch.source.supplied": "Берілген субтитрлер: {date}",
 	"watch.subtitles": "Субтитрлер",
 	"watch.subtitles.close": "Субтитрлерді жабу",
 	"watch.subtitles.closeButton": "Жабу",

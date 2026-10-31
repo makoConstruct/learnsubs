@@ -730,6 +730,8 @@
 	"watch.player.seconds": "ວິນາທີ",
 	"watch.player.syncApplied": "ປັບໃຫ້ອັດຕະໂນມັດແລ້ວ; ປົກກະຕິບໍ່ຕ້ອງປັບເພີ່ມ.",
 	"watch.player.syncManual": "ປັບດ້ວຍຕົນເອງແລ້ວ.",
+	"watch.source.transcribed": "ຖອດຄວາມເມື່ອ {date}",
+	"watch.source.supplied": "ຄຳບັນຍາຍທີ່ໃຫ້ມາເມື່ອ {date}",
 	"watch.subtitles": "ຄຳບັນຍາຍ",
 	"watch.subtitles.close": "ປິດຄຳບັນຍາຍ",
 	"watch.subtitles.closeButton": "ປິດ",

@@ -730,6 +730,8 @@
 	"watch.player.seconds": "с",
 	"watch.player.syncApplied": "Примењено аутоматски; подешавање обично није потребно.",
 	"watch.player.syncManual": "Ручно подешено.",
+	"watch.source.transcribed": "Транскрибовано {date}",
+	"watch.source.supplied": "Приложени титлови од {date}",
 	"watch.subtitles": "Титлови",
 	"watch.subtitles.close": "Затвори титлове",
 	"watch.subtitles.closeButton": "Затвори",

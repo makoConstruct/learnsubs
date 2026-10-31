@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Aplicat automat; în mod normal nu necesită ajustare.",
 	"watch.player.syncManual": "Ajustat manual.",
+	"watch.source.transcribed": "Transcris pe {date}",
+	"watch.source.supplied": "Subtitrări furnizate pe {date}",
 	"watch.subtitles": "Subtitrări",
 	"watch.subtitles.close": "Închide subtitrările",
 	"watch.subtitles.closeButton": "Închide",

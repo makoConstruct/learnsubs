@@ -730,6 +730,8 @@
 	"watch.player.seconds": "san",
 	"watch.player.syncApplied": "Avtomatik tətbiq olundu; adətən tənzimləmə lazım deyil.",
 	"watch.player.syncManual": "Əl ilə tənzimləndi.",
+	"watch.source.transcribed": "Transkripsiya edilib: {date}",
+	"watch.source.supplied": "Təqdim edilmiş altyazılar: {date}",
 	"watch.subtitles": "Altyazılar",
 	"watch.subtitles.close": "Altyazıları bağla",
 	"watch.subtitles.closeButton": "Bağla",

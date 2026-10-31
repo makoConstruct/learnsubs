@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Pritaikyta automatiškai; paprastai koreguoti nereikia.",
 	"watch.player.syncManual": "Pakoreguota rankiniu būdu.",
+	"watch.source.transcribed": "Transkribuota {date}",
+	"watch.source.supplied": "Pateikti subtitrai, {date}",
 	"watch.subtitles": "Subtitrai",
 	"watch.subtitles.close": "Uždaryti subtitrus",
 	"watch.subtitles.closeButton": "Uždaryti",

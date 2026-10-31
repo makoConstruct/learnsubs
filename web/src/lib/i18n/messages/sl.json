@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Uporabljeno samodejno; prilagajanje običajno ni potrebno.",
 	"watch.player.syncManual": "Ročno prilagojeno.",
+	"watch.source.transcribed": "Prepisano {date}",
+	"watch.source.supplied": "Priloženi podnapisi z dne {date}",
 	"watch.subtitles": "Podnapisi",
 	"watch.subtitles.close": "Zapri podnapise",
 	"watch.subtitles.closeButton": "Zapri",

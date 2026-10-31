@@ -730,6 +730,8 @@
 	"watch.player.seconds": "စက္ကန့်",
 	"watch.player.syncApplied": "အလိုအလျောက် ချိန်ညှိထားသည်၊ ပုံမှန်အားဖြင့် ထပ်ညှိရန် မလိုပါ။",
 	"watch.player.syncManual": "ကိုယ်တိုင် ညှိထားသည်။",
+	"watch.source.transcribed": "{date} တွင် စာသားပြောင်းထားသည်",
+	"watch.source.supplied": "{date} တွင် ပေးထားသော စာတန်းထိုး",
 	"watch.subtitles": "စာတန်းထိုး",
 	"watch.subtitles.close": "စာတန်းထိုးကို ပိတ်ရန်",
 	"watch.subtitles.closeButton": "ပိတ်ရန်",

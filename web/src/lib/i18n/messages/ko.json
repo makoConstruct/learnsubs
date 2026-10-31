@@ -730,6 +730,8 @@
 	"watch.player.seconds": "초",
 	"watch.player.syncApplied": "자동으로 적용됨. 보통은 조정할 필요가 없습니다.",
 	"watch.player.syncManual": "수동으로 조정됨",
+	"watch.source.transcribed": "받아쓰기 {date}",
+	"watch.source.supplied": "제공된 자막 {date}",
 	"watch.subtitles": "자막",
 	"watch.subtitles.close": "자막 닫기",
 	"watch.subtitles.closeButton": "닫기",

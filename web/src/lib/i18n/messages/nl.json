@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Automatisch toegepast; normaal geen aanpassing nodig.",
 	"watch.player.syncManual": "Handmatig aangepast.",
+	"watch.source.transcribed": "Getranscribeerd op {date}",
+	"watch.source.supplied": "Bijgeleverde ondertitels van {date}",
 	"watch.subtitles": "Ondertiteling",
 	"watch.subtitles.close": "Ondertiteling sluiten",
 	"watch.subtitles.closeButton": "Sluiten",

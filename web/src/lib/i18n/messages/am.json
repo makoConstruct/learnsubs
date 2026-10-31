@@ -730,6 +730,8 @@
 	"watch.player.seconds": "ሰከንድ",
 	"watch.player.syncApplied": "በራስ-ሰር ተተግብሯል፤ ብዙውን ጊዜ ማስተካከያ አያስፈልግም።",
 	"watch.player.syncManual": "በእጅ ተስተካክሏል።",
+	"watch.source.transcribed": "{date} ላይ የተገለበጠ",
+	"watch.source.supplied": "{date} ላይ የቀረቡ ንዑስ ርዕሶች",
 	"watch.subtitles": "ንዑስ ርዕሶች",
 	"watch.subtitles.close": "ንዑስ ርዕሶችን ይዝጉ",
 	"watch.subtitles.closeButton": "ይዝጉ",

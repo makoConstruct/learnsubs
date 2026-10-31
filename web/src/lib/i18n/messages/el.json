@@ -730,6 +730,8 @@
 	"watch.player.seconds": "δευτ.",
 	"watch.player.syncApplied": "Εφαρμόστηκε αυτόματα· κανονικά δεν χρειάζεται ρύθμιση.",
 	"watch.player.syncManual": "Ρυθμίστηκε χειροκίνητα.",
+	"watch.source.transcribed": "Μεταγραφή στις {date}",
+	"watch.source.supplied": "Υπότιτλοι που δόθηκαν στις {date}",
 	"watch.subtitles": "Υπότιτλοι",
 	"watch.subtitles.close": "Κλείσιμο υποτίτλων",
 	"watch.subtitles.closeButton": "Κλείσιμο",

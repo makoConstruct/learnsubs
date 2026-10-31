@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Curtha i bhfeidhm go huathoibríoch; de ghnáth ní gá é a choigeartú.",
 	"watch.player.syncManual": "Coigeartaithe de láimh.",
+	"watch.source.transcribed": "Tras-scríofa ar {date}",
+	"watch.source.supplied": "Fotheidil a soláthraíodh ar {date}",
 	"watch.subtitles": "Fotheidil",
 	"watch.subtitles.close": "Dún na fotheidil",
 	"watch.subtitles.closeButton": "Dún",

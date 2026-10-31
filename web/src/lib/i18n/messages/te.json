@@ -730,6 +730,8 @@
 	"watch.player.seconds": "సె",
 	"watch.player.syncApplied": "స్వయంచాలకంగా వర్తింపజేయబడింది; సాధారణంగా సర్దుబాటు అవసరం లేదు.",
 	"watch.player.syncManual": "మాన్యువల్గా సర్దుబాటు చేయబడింది.",
+	"watch.source.transcribed": "{date}న ట్రాన్స్‌క్రైబ్ చేయబడింది",
+	"watch.source.supplied": "{date}న అందించిన ఉపశీర్షికలు",
 	"watch.subtitles": "ఉపశీర్షికలు",
 	"watch.subtitles.close": "ఉపశీర్షికలను మూసివేయండి",
 	"watch.subtitles.closeButton": "మూసివేయండి",

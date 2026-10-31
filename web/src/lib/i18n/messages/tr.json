@@ -730,6 +730,8 @@
 	"watch.player.seconds": "sn",
 	"watch.player.syncApplied": "Otomatik olarak uygulandı; normalde ayar gerekmez.",
 	"watch.player.syncManual": "Manuel olarak ayarlandı.",
+	"watch.source.transcribed": "{date} tarihinde yazıya döküldü",
+	"watch.source.supplied": "{date} tarihinde sağlanan altyazılar",
 	"watch.subtitles": "Altyazılar",
 	"watch.subtitles.close": "Altyazıları kapat",
 	"watch.subtitles.closeButton": "Kapat",

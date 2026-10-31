@@ -730,6 +730,8 @@
 	"watch.player.seconds": "վ",
 	"watch.player.syncApplied": "Կիրառվել է ավտոմատ կերպով. սովորաբար ճշգրտում չի պահանջվում։",
 	"watch.player.syncManual": "Ձեռքով ճշգրտված։",
+	"watch.source.transcribed": "Սղագրվել է՝ {date}",
+	"watch.source.supplied": "Տրամադրված ենթագրեր՝ {date}",
 	"watch.subtitles": "Ենթագրեր",
 	"watch.subtitles.close": "Փակել ենթագրերը",
 	"watch.subtitles.closeButton": "Փակել",

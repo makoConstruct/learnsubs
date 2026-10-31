@@ -33,11 +33,11 @@ describe('entries.layers', () => {
 		const t = convexTest(schema, modules);
 		const { entryId, a, b, de, fr } = await family(t);
 		expect(await t.query(api.entries.layers, { entryId })).toEqual({ sources: [
-			{ _id: a, kind: 'transcript', createdAt: await created(t, a), cues: 100, words: 500, translations: [
+			{ _id: a, kind: 'transcript', createdAt: await created(t, a), anchorOffsetSeconds: 1.5, cues: 100, words: 500, translations: [
 				{ _id: fr, kind: 'gloss', language: 'fr', cues: 'translations/fr.lse'.length, createdAt: await created(t, fr) },
 				{ _id: de, kind: 'gloss', language: 'de', cues: 'translations/de.lse'.length, createdAt: await created(t, de) }
 			] },
-			{ _id: b, kind: 'subtitles', createdAt: await created(t, b), cues: 90, words: 450, translations: [] }
+			{ _id: b, kind: 'subtitles', createdAt: await created(t, b), anchorOffsetSeconds: 0, cues: 90, words: 450, translations: [] }
 		] });
 	});
 	it('never gives an object key, an engine or a job', async () => {

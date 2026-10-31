@@ -730,6 +730,8 @@
 	"watch.player.seconds": "mp",
 	"watch.player.syncApplied": "Automatikusan alkalmazva; általában nincs szükség beállításra.",
 	"watch.player.syncManual": "Kézzel beállítva.",
+	"watch.source.transcribed": "Átírva: {date}",
+	"watch.source.supplied": "Mellékelt feliratok: {date}",
 	"watch.subtitles": "Feliratok",
 	"watch.subtitles.close": "Feliratok bezárása",
 	"watch.subtitles.closeButton": "Bezárás",

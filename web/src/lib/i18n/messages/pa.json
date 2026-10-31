@@ -730,6 +730,8 @@
 	"watch.player.seconds": "ਸਕਿੰਟ",
 	"watch.player.syncApplied": "ਆਪਣੇ ਆਪ ਲਾਗੂ ਕੀਤਾ ਗਿਆ; ਆਮ ਤੌਰ 'ਤੇ ਕੋਈ ਸਮਾਯੋਜਨ ਦੀ ਲੋੜ ਨਹੀਂ।",
 	"watch.player.syncManual": "ਹੱਥੀਂ ਸਮਾਯੋਜਿਤ ਕੀਤਾ ਗਿਆ।",
+	"watch.source.transcribed": "{date} ਨੂੰ ਟ੍ਰਾਂਸਕ੍ਰਾਈਬ ਕੀਤਾ",
+	"watch.source.supplied": "{date} ਨੂੰ ਦਿੱਤੇ ਗਏ ਸਬਟਾਈਟਲ",
 	"watch.subtitles": "ਸਬਟਾਈਟਲ",
 	"watch.subtitles.close": "ਸਬਟਾਈਟਲ ਬੰਦ ਕਰੋ",
 	"watch.subtitles.closeButton": "ਬੰਦ ਕਰੋ",

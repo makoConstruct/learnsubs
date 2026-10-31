@@ -730,6 +730,8 @@
 	"watch.player.seconds": "e",
 	"watch.player.syncApplied": "Wedi’i gymhwyso’n awtomatig; fel arfer nid oes angen addasiad.",
 	"watch.player.syncManual": "Wedi’i addasu â llaw.",
+	"watch.source.transcribed": "Trawsgrifiwyd ar {date}",
+	"watch.source.supplied": "Is-deitlau a ddarparwyd ar {date}",
 	"watch.subtitles": "Is-deitlau",
 	"watch.subtitles.close": "Cau is-deitlau",
 	"watch.subtitles.closeButton": "Cau",

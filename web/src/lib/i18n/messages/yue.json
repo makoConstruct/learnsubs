@@ -730,6 +730,8 @@
 	"watch.player.seconds": "秒",
 	"watch.player.syncApplied": "已自動套用；通常唔使調整。",
 	"watch.player.syncManual": "已手動調整。",
+	"watch.source.transcribed": "{date}轉錄",
+	"watch.source.supplied": "{date}提供嘅字幕",
 	"watch.subtitles": "字幕",
 	"watch.subtitles.close": "關閉字幕",
 	"watch.subtitles.closeButton": "關閉",

@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Avtomatik qoʻllanildi; odatda sozlash shart emas.",
 	"watch.player.syncManual": "Qoʻlda sozlandi.",
+	"watch.source.transcribed": "Transkripsiya qilingan: {date}",
+	"watch.source.supplied": "Taqdim etilgan subtitrlar: {date}",
 	"watch.subtitles": "Subtitrlar",
 	"watch.subtitles.close": "Subtitrlarni yopish",
 	"watch.subtitles.closeButton": "Yopish",

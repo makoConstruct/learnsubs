@@ -730,6 +730,8 @@
 	"watch.player.seconds": "ث",
 	"watch.player.syncApplied": "تم التطبيق تلقائيًا؛ لا حاجة للتعديل عادةً.",
 	"watch.player.syncManual": "تم التعديل يدويًا.",
+	"watch.source.transcribed": "تفريغ نصي بتاريخ {date}",
+	"watch.source.supplied": "ترجمة مرفقة بتاريخ {date}",
 	"watch.subtitles": "الترجمة",
 	"watch.subtitles.close": "إغلاق الترجمة",
 	"watch.subtitles.closeButton": "إغلاق",

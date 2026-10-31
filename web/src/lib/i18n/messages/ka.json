@@ -730,6 +730,8 @@
 	"watch.player.seconds": "წმ",
 	"watch.player.syncApplied": "გამოყენებულია ავტომატურად; ჩვეულებრივ შესწორება საჭირო არ არის.",
 	"watch.player.syncManual": "შესწორებულია ხელით.",
+	"watch.source.transcribed": "ტრანსკრიფცია: {date}",
+	"watch.source.supplied": "მოწოდებული სუბტიტრები: {date}",
 	"watch.subtitles": "სუბტიტრები",
 	"watch.subtitles.close": "სუბტიტრების დახურვა",
 	"watch.subtitles.closeButton": "დახურვა",

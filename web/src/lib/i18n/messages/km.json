@@ -730,6 +730,8 @@
 	"watch.player.seconds": "វិនាទី",
 	"watch.player.syncApplied": "បានអនុវត្តដោយស្វ័យប្រវត្តិ ជាធម្មតាមិនចាំបាច់កែតម្រូវទេ។",
 	"watch.player.syncManual": "បានកែតម្រូវដោយដៃ។",
+	"watch.source.transcribed": "បានចម្លងជាអក្សរនៅ {date}",
+	"watch.source.supplied": "អក្សររត់ដែលបានផ្តល់នៅ {date}",
 	"watch.subtitles": "អក្សររត់",
 	"watch.subtitles.close": "បិទអក្សររត់",
 	"watch.subtitles.closeButton": "បិទ",

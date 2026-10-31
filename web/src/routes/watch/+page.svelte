@@ -11,11 +11,12 @@
 	import { openVideo, recallVideo, rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { defaultTranslation } from '#lib/learnsub/versions.ts';
-	import { languageName } from '#lib/languages.ts';
-	import { t } from '#lib/i18n/index.svelte.ts';
+	import { displayLocaleNow, languageName } from '#lib/languages.ts';
+	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
-	import { openEntry } from '#lib/learnsub/open-entry.ts';
+	import { openEntry, viewerSources } from '#lib/learnsub/open-entry.ts';
+	import { rememberSource } from '#lib/learnsub/source-choice.ts';
 	import { probeMedia } from '#lib/media/probe.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
@@ -59,6 +60,9 @@
 	// The key that opened the entry's learnsub: a gloss added to it (jobs.addTranslation) is sealed with the same one.
 	let entryKey = $state<string | null>(null);
 	let entrySource = $state<Id<'sources'> | null>(null); // the source shown, which that gloss would be added to
+	let sources = $state<Awaited<ReturnType<typeof viewerSources>>['sources']>([]); // the family's, to choose from
+	let choosing = $state<Id<'sources'> | null>(null), sourceError = $state(''); // a chosen source on its way, or why it didn't come
+	let choice = 0;
 	let error = $state('');
 	const learnsub = $derived(timings && rebuild(timings, defaultTranslation(timings, nativeLanguage.code)).learnsub);
 	const ready = $derived(timings !== null);
@@ -109,6 +113,7 @@
 	});
 	function closeEntry() {
 		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null; entrySource = null;
+		sources = []; choice++; choosing = null; sourceError = '';
 		registration?.abort(); registering = false; registrationMessage = '';
 	}
 	$effect(() => {
@@ -124,14 +129,35 @@
 		let cancelled = false;
 		(async () => {
 			try {
-				const opened = await openEntry(client, e, f, fp);
-				if (!cancelled) ({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
+				const family = await viewerSources(client, e, untrack(() => nativeLanguage.code));
+				const opened = await openEntry(client, e, f, fp, family.sourceId);
+				if (!cancelled) { sources = family.sources; ({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened); }
 			} catch (err) {
 				if (!cancelled) fail((reason) => t('watch.fail.openLearnsub', { reason }), err);
 			}
 		})();
 		return () => { cancelled = true; };
 	});
+
+	// Swaps the shown source's layers in only once they've come, so the Player stays and playback carries on. If they
+	// don't, the current one stays on (`error` is for a film that won't open at all, and offers other copies).
+	async function chooseSource(id: Id<'sources'>) {
+		const e = entry.data, f = picked.file, fp = picked.fp;
+		if (!e || !f || !fp) return;
+		const turn = ++choice;
+		choosing = id; sourceError = '';
+		try {
+			const opened = await openEntry(client, e, f, fp, id);
+			if (turn !== choice) return;
+			({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
+			rememberSource(e._id, id);
+		} catch (err) {
+			if (turn === choice) sourceError = t('watch.fail.openLearnsub', { reason: errorText(err) });
+		} finally {
+			if (turn === choice) choosing = null;
+		}
+	}
+	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 
 	// An archive entry with no translation in the viewer's language can have a gloss in it added.
 	const missingLanguage = $derived(entryKey && timings
@@ -238,7 +264,7 @@
 	const title = $derived(entry.data?.title ?? picked.file?.name ?? t('watch.defaultTitle'));
 
 	// Problem reports (the player adds its own, and a cowatch session its own).
-	watchErrors('watch', () => [error, subtitleError, addError, shareError, registrationMessage, searchError]);
+	watchErrors('watch', () => [error, sourceError, subtitleError, addError, shareError, registrationMessage, searchError]);
 	provide('watch', () => guest ? undefined : {
 		entryNo: entry.data?.no,
 		data: {
@@ -248,7 +274,7 @@
 			timings: timings && { version: timings.version, lang: timings.lang, audioTrack: timings.audioTrack, subtitleOffsetSeconds: timings.subtitleOffsetSeconds,
 				translations: timings.translations.map((x) => ({ language: x.language, kind: x.kind })) },
 			embedded: embedded.map(({ cues, ...track }) => ({ ...track, cues: cues.length })), embeddedReading,
-			error, subtitleError, addError, shareError, registrationMessage
+			error, sourceError, subtitleError, addError, shareError, registrationMessage
 		}
 	});
 	async function share(mode: 'tree' | 'mesh') {
@@ -307,11 +333,13 @@
 		{/snippet}
 	</Player>
 	<div class="source-options">
+		{#if sources.length > 1}<label>{t('make.get.subsSpoken')} <select value={choosing ?? entrySource} onchange={(e) => chooseSource(e.currentTarget.value as Id<'sources'>)} disabled={shareBusy}>{#each sources as source (source._id)}<option value={source._id}>{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</option>{/each}</select></label>{/if}
 		{#if audio.length}<label>{t('watch.audio')} <select aria-label={t('watch.audioTrack')} value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{t('watch.audioOption', { label: trackLabel(track), codec: track.codec, channels: track.channels, unsupported: track.supported ? 'no' : 'yes' })}</option>{/each}</select></label>{/if}
 		<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
 		<ReportButton label="tracks" category="tracks" />
 		{#if plain && !noMatch}<button class="btn alt small" type="button" disabled={!!search || shareBusy} onclick={searchArchive}>{t('site.listings.searchLabel')}</button>{/if}
 	</div>
+	{#if sourceError}<p class="error small" role="alert">{sourceError} <ReportButton category="playback" detail={sourceError} /></p>{/if}
 	{#if search}<p class="status small" role="status">{#if searchProgress > 0}{t('site.match.checking', { progress: searchProgress })}{:else}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}</p>
 	{:else if noMatch}<p class="small">{t('cowatch.view.noMatch')}</p>{/if}
 	{#if searchError}<p class="error small" role="alert">{searchError}</p>{/if}

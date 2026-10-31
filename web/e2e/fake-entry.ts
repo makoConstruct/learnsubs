@@ -13,7 +13,7 @@ export async function fakeEntry(page: Page, film: string, timings: object, entry
 	const urls = { source: '/fake-entry-layer/0', translations: translations.map((_, i) => `/fake-entry-layer/${i + 1}`) };
 	const bodies = await Promise.all([source, ...translations].map(async (layer) => Buffer.from(await (await seal(layer, key)).arrayBuffer())));
 	await page.route('**/fake-entry-layer/*', (r) => r.fulfill({ contentType: 'application/octet-stream', body: bodies[Number(r.request().url().split('/').at(-1))] }));
-	const layers = JSON.stringify({ sources: [{ _id: 'source-1', kind: 'transcript', createdAt: 1, cues: source.cues.length, words: source.words.length, translations: [] }] });
+	const layers = JSON.stringify({ sources: [{ _id: 'source-1', kind: 'transcript', createdAt: 1, anchorOffsetSeconds: 0, cues: source.cues.length, words: source.words.length, translations: [] }] });
 	const fake = JSON.stringify({ _id: 'entry-1', no: 1, title: 'Fixture', ...(audioTrack !== undefined && { audioTrack }), ...entry });
 	await page.route('**/node_modules/.vite/deps/convex-svelte.js*', async (route) => {
 		const response = await route.fetch();

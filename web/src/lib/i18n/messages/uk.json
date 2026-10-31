@@ -730,6 +730,8 @@
 	"watch.player.seconds": "с",
 	"watch.player.syncApplied": "Застосовано автоматично; зазвичай налаштування не потрібне.",
 	"watch.player.syncManual": "Налаштовано вручну.",
+	"watch.source.transcribed": "Розпізнано {date}",
+	"watch.source.supplied": "Надані субтитри від {date}",
 	"watch.subtitles": "Субтитри",
 	"watch.subtitles.close": "Закрити субтитри",
 	"watch.subtitles.closeButton": "Закрити",

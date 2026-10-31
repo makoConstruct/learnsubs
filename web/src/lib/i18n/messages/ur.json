@@ -730,6 +730,8 @@
 	"watch.player.seconds": "سیکنڈ",
 	"watch.player.syncApplied": "خودکار طور پر لاگو کیا گیا؛ عام طور پر ایڈجسٹمنٹ کی ضرورت نہیں۔",
 	"watch.player.syncManual": "دستی طور پر ایڈجسٹ کیا گیا۔",
+	"watch.source.transcribed": "{date} کو ٹرانسکرائب کیا گیا",
+	"watch.source.supplied": "{date} کو فراہم کردہ سب ٹائٹلز",
 	"watch.subtitles": "سب ٹائٹلز",
 	"watch.subtitles.close": "سب ٹائٹلز بند کریں",
 	"watch.subtitles.closeButton": "بند کریں",

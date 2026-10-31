@@ -730,6 +730,8 @@
 	"watch.player.seconds": "से",
 	"watch.player.syncApplied": "आपोआप लागू केले; सामान्यतः समायोजनाची गरज नाही.",
 	"watch.player.syncManual": "स्वतः समायोजित केले.",
+	"watch.source.transcribed": "{date} रोजी ट्रान्सक्राइब केलेले",
+	"watch.source.supplied": "{date} रोजी पुरवलेली उपशीर्षके",
 	"watch.subtitles": "उपशीर्षके",
 	"watch.subtitles.close": "उपशीर्षके बंद करा",
 	"watch.subtitles.closeButton": "बंद करा",

@@ -730,6 +730,8 @@
 	"watch.player.seconds": "giây",
 	"watch.player.syncApplied": "Đã áp dụng tự động; thường không cần điều chỉnh.",
 	"watch.player.syncManual": "Đã điều chỉnh thủ công.",
+	"watch.source.transcribed": "Chép lời ngày {date}",
+	"watch.source.supplied": "Phụ đề được cung cấp ngày {date}",
 	"watch.subtitles": "Phụ đề",
 	"watch.subtitles.close": "Đóng phụ đề",
 	"watch.subtitles.closeButton": "Đóng",

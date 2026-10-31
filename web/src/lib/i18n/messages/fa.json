@@ -730,6 +730,8 @@
 	"watch.player.seconds": "ثانیه",
 	"watch.player.syncApplied": "به‌طور خودکار اعمال شد؛ معمولاً نیازی به تنظیم نیست.",
 	"watch.player.syncManual": "به‌صورت دستی تنظیم شد.",
+	"watch.source.transcribed": "رونویسی‌شده در {date}",
+	"watch.source.supplied": "زیرنویس‌های ارائه‌شده در {date}",
 	"watch.subtitles": "زیرنویس‌ها",
 	"watch.subtitles.close": "بستن زیرنویس‌ها",
 	"watch.subtitles.closeButton": "بستن",

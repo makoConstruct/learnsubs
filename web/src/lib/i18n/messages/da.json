@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Anvendt automatisk; normalt ingen justering nødvendig.",
 	"watch.player.syncManual": "Manuelt justeret.",
+	"watch.source.transcribed": "Transskriberet den {date}",
+	"watch.source.supplied": "Medfølgende undertekster fra {date}",
 	"watch.subtitles": "Undertekster",
 	"watch.subtitles.close": "Luk undertekster",
 	"watch.subtitles.closeButton": "Luk",

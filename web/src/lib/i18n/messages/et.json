@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Rakendatud automaatselt; tavaliselt pole reguleerimist vaja.",
 	"watch.player.syncManual": "Käsitsi reguleeritud.",
+	"watch.source.transcribed": "Transkribeeritud {date}",
+	"watch.source.supplied": "Kaasa antud subtiitrid, {date}",
 	"watch.subtitles": "Subtiitrid",
 	"watch.subtitles.close": "Sulge subtiitrid",
 	"watch.subtitles.closeButton": "Sulge",

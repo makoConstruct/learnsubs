@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Asetettu automaattisesti; yleensä säätöä ei tarvita.",
 	"watch.player.syncManual": "Säädetty manuaalisesti.",
+	"watch.source.transcribed": "Litteroitu {date}",
+	"watch.source.supplied": "Toimitettu tekstitys {date}",
 	"watch.subtitles": "Tekstitys",
 	"watch.subtitles.close": "Sulje tekstitys",
 	"watch.subtitles.closeButton": "Sulje",

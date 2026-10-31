@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Aplikita aŭtomate; kutime neniu ĝustigo necesas.",
 	"watch.player.syncManual": "Ĝustigite mane.",
+	"watch.source.transcribed": "Transskribita je {date}",
+	"watch.source.supplied": "Provizitaj subtekstoj de {date}",
 	"watch.subtitles": "Subtekstoj",
 	"watch.subtitles.close": "Fermi subtekstojn",
 	"watch.subtitles.closeButton": "Fermi",

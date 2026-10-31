@@ -21,7 +21,7 @@ const id = 'entry1' as Id<'entries'>, sourceId = 'source1' as Id<'sources'>;
 const entry = { _id: id, audioTrack: 1 };
 const file = new File([new Uint8Array(4096).fill(7)], 'film.mkv'), fp = 'fp1-abc';
 const urls = { source: 'https://l/source', translations: ['https://l/en', 'https://l/fr'] };
-const row = { _id: sourceId, kind: 'transcript', createdAt: 1, cues: 1, words: 1, translations: [] };
+const row = { _id: sourceId, kind: 'transcript', createdAt: 1, anchorOffsetSeconds: 0, cues: 1, words: 1, translations: [] };
 type Access = { wrappedKey?: string; audioTrack: number; subtitleOffsetSeconds: number; status: 'exact' | 'compatible' } | null;
 
 /** Answers by function name. */
@@ -86,6 +86,14 @@ describe('openEntry', () => {
 		expect((await openEntry(chosen, entry, file, fp, other)).sourceId).toBe(other);
 		expect(chosen.query.mock.calls.find(([ref]) => getFunctionName(ref as never) === 'entries:layerUrls')![1]).toEqual({ sourceId: other });
 	});
+	it("offsets by the member's offset less the source's, whichever source opens", async () => {
+		const other = 'source2' as Id<'sources'>, rows = [row, { ...row, _id: other, anchorOffsetSeconds: 0.5 }];
+		expect((await openEntry(fake({ rows }), entry, file, fp, other)).timings.subtitleOffsetSeconds).toBe(1);
+		expect((await openEntry(fake({ rows }), entry, file, fp)).timings.subtitleOffsetSeconds).toBe(1.5);
+	});
+	it('is not available for a source the family no longer has', async () => {
+		await expect(openEntry(fake(), entry, file, fp, 'gone' as Id<'sources'>)).rejects.toThrow(t('watch.error.noTimings'));
+	});
 	it('is not available with no source or no URLs', async () => {
 		await expect(openEntry(fake({ rows: [] }), entry, file, fp)).rejects.toThrow(t('watch.error.noTimings'));
 		await expect(openEntry(fake({ urls: null }), entry, file, fp)).rejects.toThrow(t('watch.error.noTimings'));
@@ -123,5 +131,9 @@ describe('openLayers', () => {
 		const client = fake();
 		expect(await openLayers(client, entry, key)).toEqual({ timings: { ...timings, audioTrack: 1 }, sourceId });
 		expect(client.query.mock.calls.map(([ref]) => getFunctionName(ref as never))).toEqual(['entries:layers', 'entries:layerUrls']);
+	});
+	it('leaves a source made from this file at its own timing, with no member to offset from', async () => {
+		const client = fake({ rows: [{ ...row, anchorOffsetSeconds: 0.5 }] });
+		expect((await openLayers(client, entry, key, sourceId)).timings.subtitleOffsetSeconds).toBeUndefined();
 	});
 });

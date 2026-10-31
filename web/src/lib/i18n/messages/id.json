@@ -730,6 +730,8 @@
 	"watch.player.seconds": "dtk",
 	"watch.player.syncApplied": "Diterapkan otomatis; biasanya tidak perlu penyesuaian.",
 	"watch.player.syncManual": "Disesuaikan secara manual.",
+	"watch.source.transcribed": "Ditranskripsikan pada {date}",
+	"watch.source.supplied": "Subtitle yang disediakan pada {date}",
 	"watch.subtitles": "Subtitle",
 	"watch.subtitles.close": "Tutup subtitle",
 	"watch.subtitles.closeButton": "Tutup",

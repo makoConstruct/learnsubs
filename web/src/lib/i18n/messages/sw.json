@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Imewekwa kiotomatiki; kwa kawaida hakuna haja ya kurekebisha.",
 	"watch.player.syncManual": "Imerekebishwa kwa mikono.",
+	"watch.source.transcribed": "Imenukuliwa tarehe {date}",
+	"watch.source.supplied": "Manukuu yaliyotolewa tarehe {date}",
 	"watch.subtitles": "Manukuu",
 	"watch.subtitles.close": "Funga manukuu",
 	"watch.subtitles.closeButton": "Funga",

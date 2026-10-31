@@ -730,6 +730,8 @@
 	"watch.player.seconds": "秒",
 	"watch.player.syncApplied": "自動で適用済み。通常は調整不要です。",
 	"watch.player.syncManual": "手動で調整しました。",
+	"watch.source.transcribed": "{date}に文字起こし",
+	"watch.source.supplied": "{date}に提供された字幕",
 	"watch.subtitles": "字幕",
 	"watch.subtitles.close": "字幕を閉じる",
 	"watch.subtitles.closeButton": "閉じる",

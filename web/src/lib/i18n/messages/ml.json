@@ -730,6 +730,8 @@
 	"watch.player.seconds": "സെക്കൻഡ്",
 	"watch.player.syncApplied": "സ്വയം പ്രയോഗിച്ചു; സാധാരണയായി ക്രമീകരണം ആവശ്യമില്ല.",
 	"watch.player.syncManual": "സ്വമേധയാ ക്രമീകരിച്ചു.",
+	"watch.source.transcribed": "{date}-ന് ട്രാൻസ്ക്രൈബ് ചെയ്തത്",
+	"watch.source.supplied": "{date}-ന് നൽകിയ സബ്‌ടൈറ്റിലുകൾ",
 	"watch.subtitles": "സബ്‌ടൈറ്റിലുകൾ",
 	"watch.subtitles.close": "സബ്‌ടൈറ്റിലുകൾ അടയ്ക്കുക",
 	"watch.subtitles.closeButton": "അടയ്ക്കുക",

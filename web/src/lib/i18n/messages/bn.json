@@ -730,6 +730,8 @@
 	"watch.player.seconds": "সেকেন্ড",
 	"watch.player.syncApplied": "স্বয়ংক্রিয়ভাবে প্রয়োগ করা হয়েছে; সাধারণত কোনো সমন্বয় প্রয়োজন হয় না।",
 	"watch.player.syncManual": "ম্যানুয়ালি সমন্বয় করা হয়েছে।",
+	"watch.source.transcribed": "{date} তারিখে ট্রান্সক্রাইব করা",
+	"watch.source.supplied": "{date} তারিখে দেওয়া সাবটাইটেল",
 	"watch.subtitles": "সাবটাইটেল",
 	"watch.subtitles.close": "সাবটাইটেল বন্ধ করুন",
 	"watch.subtitles.closeButton": "বন্ধ",

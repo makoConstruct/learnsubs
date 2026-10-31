@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Automatikoki aplikatuta; normalean ez da doikuntzarik behar.",
 	"watch.player.syncManual": "Eskuz doituta.",
+	"watch.source.transcribed": "Transkribatua: {date}",
+	"watch.source.supplied": "Emandako azpitituluak: {date}",
 	"watch.subtitles": "Azpitituluak",
 	"watch.subtitles.close": "Itxi azpitituluak",
 	"watch.subtitles.closeButton": "Itxi",

@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Outomaties toegepas; normaalweg geen aanpassing nodig nie.",
 	"watch.player.syncManual": "Handmatig aangepas.",
+	"watch.source.transcribed": "Getranskribeer op {date}",
+	"watch.source.supplied": "Verskafde onderskrifte van {date}",
 	"watch.subtitles": "Onderskrifte",
 	"watch.subtitles.close": "Maak onderskrifte toe",
 	"watch.subtitles.closeButton": "Maak toe",

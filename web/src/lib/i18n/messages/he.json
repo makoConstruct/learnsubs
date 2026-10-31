@@ -730,6 +730,8 @@
 	"watch.player.seconds": "ש׳",
 	"watch.player.syncApplied": "הוחל אוטומטית; בדרך כלל אין צורך בהתאמה.",
 	"watch.player.syncManual": "הותאם ידנית.",
+	"watch.source.transcribed": "תומלל ב-{date}",
+	"watch.source.supplied": "כתוביות שסופקו ב-{date}",
 	"watch.subtitles": "כתוביות",
 	"watch.subtitles.close": "סגור כתוביות",
 	"watch.subtitles.closeButton": "סגור",

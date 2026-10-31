@@ -77,15 +77,18 @@ describe('the next film', () => {
 	const entry = { _id: 'e1' as Id<'entries'>, no: 7, title: 'Film', sealed: true, generated: [], audioTrack: 0 };
 	const match = { entryId: entry._id, no: 7 };
 	const client = { query: vi.fn(async (ref: never, args: { no: number }) => {
+		if (getFunctionName(ref) === 'entries:layers') return { sources: family };
 		expect(getFunctionName(ref)).toBe('entries:byNo');
 		return args.no === 7 ? entry : null;
 	}) } as unknown as ConvexClient;
+	let family: object[] = [];
+	beforeEach(() => { family = []; });
 	const opens = (opened: Timings) => vi.mocked(openEntry).mockResolvedValue({ timings: opened, matchedAudioTrack: 2, fileMatch: 'compatible', key: 'k', sourceId: 's1' as Id<'sources'> });
 
 	it("learnsubFilm picks the viewer's translation", async () => {
 		opens(timings);
 		const { meta, duration } = await learnsubFilm(client, file, 'fp1', match, 'fr');
-		expect(openEntry).toHaveBeenCalledWith(client, entry, file, 'fp1');
+		expect(openEntry).toHaveBeenCalledWith(client, entry, file, 'fp1', undefined);
 		expect(duration).toBe(5400);
 		expect(meta).toMatchObject({ title: 'Film', lang: 'ja', learnsub: { audioTrack: 2, subtitleOffsetSeconds: 1.5 } });
 		if ('kind' in meta && meta.kind === 'plain') throw new Error('not a learnsub');
@@ -94,6 +97,16 @@ describe('the next film', () => {
 		expect(parseMeta(JSON.parse(JSON.stringify(meta)))).toEqual({ ...meta, learnsub: { ...meta.learnsub, units: meta.learnsub.translations[0].units } });
 
 		await expect(learnsubFilm(client, file, 'fp1', { ...match, no: 8 }, 'fr')).rejects.toThrow(t('watch.error.noTimings'));
+	});
+
+	it("learnsubFilm opens the viewer's default source", async () => {
+		opens(timings);
+		const source = (_id: string, kind: string, createdAt: number, language: string) => ({ _id, kind, createdAt, anchorOffsetSeconds: 0, cues: 1, words: 1, translations: [{ language }] });
+		family = [source('s1', 'subtitles', 2, 'de'), source('s2', 'transcript', 1, 'fr')];
+		await learnsubFilm(client, file, 'fp1', match, 'fr');
+		expect(openEntry).toHaveBeenCalledWith(client, entry, file, 'fp1', 's2');
+		await learnsubFilm(client, file, 'fp1', match, 'en');
+		expect(openEntry).toHaveBeenLastCalledWith(client, entry, file, 'fp1', 's1');
 	});
 
 	it('learnsubFilm opens a family with layers, and gives its units', async () => {
@@ -106,7 +119,7 @@ describe('the next film', () => {
 			const name = getFunctionName(ref);
 			if (name === 'entries:byNo') return entry;
 			if (name === 'compatibility:fileAccess') return { audioTrack: 2, subtitleOffsetSeconds: 1.5, status: 'exact' };
-			if (name === 'entries:layers') return { sources: [{ _id: 's1', kind: 'transcript', createdAt: 1, cues: 1, words: 1, translations: [] }] };
+			if (name === 'entries:layers') return { sources: [{ _id: 's1', kind: 'transcript', createdAt: 1, anchorOffsetSeconds: 0, cues: 1, words: 1, translations: [] }] };
 			if (name === 'entries:layerUrls') return { source: '/source', translations: ['/en', '/fr'] };
 			throw new Error(`unexpected query ${name}`);
 		}) } as unknown as ConvexClient;

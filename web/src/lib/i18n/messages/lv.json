@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Pielāgots automātiski; parasti nav nepieciešama korekcija.",
 	"watch.player.syncManual": "Pielāgots manuāli.",
+	"watch.source.transcribed": "Transkribēts {date}",
+	"watch.source.supplied": "Pievienotie subtitri, {date}",
 	"watch.subtitles": "Subtitri",
 	"watch.subtitles.close": "Aizvērt subtitrus",
 	"watch.subtitles.closeButton": "Aizvērt",

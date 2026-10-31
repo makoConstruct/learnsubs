@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Kulungiswa ngokuzenzakalelayo; ngokuvamile akudingeki ukulungiswa.",
 	"watch.player.syncManual": "Kulungiswa ngesandla.",
+	"watch.source.transcribed": "Kubhalwe ngomhla ka-{date}",
+	"watch.source.supplied": "Imibhalo engezansi enikezwe ngomhla ka-{date}",
 	"watch.subtitles": "Imibhalo engezansi",
 	"watch.subtitles.close": "Vala imibhalo engezansi",
 	"watch.subtitles.closeButton": "Vala",

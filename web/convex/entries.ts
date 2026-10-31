@@ -150,13 +150,13 @@ async function shown(db: DatabaseReader, entry: Doc<'entries'> | null) {
 export const currentTranslations = async (db: DatabaseReader, sourceId: Id<'sources'>) =>
 	(await db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect()).filter((x) => x.current);
 
-/** An entry's layers, oldest source first: public kinds, dates and counts, with no object keys, engines or jobs. */
+/** An entry's layers, oldest source first: public kinds, dates, counts and alignment offsets, with no object keys, engines or jobs. */
 export const layers = query({
 	args: { entryId: v.id('entries') },
 	handler: async (ctx, { entryId }) => {
 		const sources = await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect();
 		return { sources: await Promise.all(sources.map(async (s) => ({
-			_id: s._id, kind: s.kind, createdAt: s._creationTime, cues: s.cues, words: s.words,
+			_id: s._id, kind: s.kind, createdAt: s._creationTime, anchorOffsetSeconds: s.anchorOffsetSeconds, cues: s.cues, words: s.words,
 			translations: (await currentTranslations(ctx.db, s._id)).map((x) => ({ _id: x._id, kind: x.kind, language: x.language, cues: x.cues, createdAt: x._creationTime }))
 		}))) };
 	}

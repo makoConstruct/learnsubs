@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Použité automaticky; úprava zvyčajne nie je potrebná.",
 	"watch.player.syncManual": "Upravené ručne.",
+	"watch.source.transcribed": "Prepísané {date}",
+	"watch.source.supplied": "Dodané titulky z {date}",
 	"watch.subtitles": "Titulky",
 	"watch.subtitles.close": "Zavrieť titulky",
 	"watch.subtitles.closeButton": "Zavrieť",

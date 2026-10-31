@@ -37,7 +37,7 @@ test.beforeAll(async () => {
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
 if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',audioTrack:1};
 if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',audioTrack:1};
-if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.removedEntry?{}:{entryId:'entry-1'}),stages:[],audioTrack:1};
+if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.removedEntry?{}:{entryId:'entry-1'}),...(window.jobSource&&{sourceId:window.jobSource}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
 if(name==='economy:offer'){window.offerAsked=a;return window.glossOffer===undefined?{kind:'anon',left:3}:window.glossOffer;}
 if(name==='compatibility:candidates')return window.matchCandidates??null;
@@ -46,7 +46,7 @@ export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctio
 if(name==='compatibility:fileAccess')return {status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
 if(name==='jobs:isFile'){await window.fileCheck;return true;}
 if(name==='entries:layers')return (await fetch('/offset-layers')).json();
-if(name==='entries:layerUrls'){window.layersOpened=true;return (await fetch('/offset-layer-urls')).json();}throw new Error('Unexpected query '+name);},
+if(name==='entries:layerUrls'){window.layersOpened=true;return (await fetch('/offset-layer-urls?source='+args.sourceId)).json();}throw new Error('Unexpected query '+name);},
 mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:addTranslation'){if(window.addRefused)throw {data:{code:window.addRefused}};return 'job-9';}throw new Error('Unexpected mutation '+name);},
 action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});throw new Error('Unexpected action '+name);}});`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';import Job from '/src/routes/job/[id]/+page.svelte';
@@ -67,14 +67,21 @@ window.openGuest=async(key)=>{const file=picked.file;await unmount(app);app=moun
 test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive: true, force: true }); });
 
 const keyOf = (video: string | { buffer: Buffer }) => fileKey(new Blob([typeof video === 'string' ? readFileSync(video) : video.buffer]));
-/** Serves `source` as an entry's layers, sealed with `key`. */
-async function serveLayers(page: Page, source: Timings, key: string) {
-	const { source: spoken, translations } = splitTimings(source);
-	const bodies = await Promise.all([spoken, ...translations].map(async (layer) => Buffer.from(await (await seal(layer, key)).arrayBuffer())));
-	await page.route('**/offset-layers', r => r.fulfill({ json: { sources: [{ _id: 'source-1', kind: 'transcript', createdAt: 1, cues: spoken.cues.length, words: spoken.words.length, translations: [] }] } }));
-	await page.route('**/offset-layer-urls', r => r.fulfill({ json: { source: '/offset-layer/0', translations: translations.map((_, i) => `/offset-layer/${i + 1}`) } }));
-	await page.route('**/offset-layer/*', r => r.fulfill({ contentType: 'application/octet-stream', body: bodies[Number(r.request().url().split('/').at(-1))] }));
+type Served = { _id: string; kind: 'transcript' | 'subtitles'; createdAt: number; anchorOffsetSeconds?: number; timings: Timings };
+/** Serves `sources` as a family's layers, sealed with `key`. */
+async function serveFamily(page: Page, sources: Served[], key: string) {
+	const split = sources.map((s) => splitTimings(s.timings));
+	const bodies = await Promise.all(split.map(({ source: spoken, translations }) => Promise.all([spoken, ...translations].map(async (layer) => Buffer.from(await (await seal(layer, key)).arrayBuffer())))));
+	await page.route('**/offset-layers', r => r.fulfill({ json: { sources: sources.map(({ _id, kind, createdAt, anchorOffsetSeconds = 0 }, i) => ({ _id, kind, createdAt, anchorOffsetSeconds, cues: split[i].source.cues.length, words: split[i].source.words.length,
+		translations: split[i].translations.map((x, n) => ({ _id: `${_id}-${n}`, kind: x.kind, language: x.language, cues: 1, createdAt })) })) } }));
+	await page.route('**/offset-layer-urls*', r => {
+		const i = sources.findIndex((s) => s._id === new URL(r.request().url()).searchParams.get('source'));
+		return r.fulfill({ json: i < 0 ? null : { source: `/offset-layer/${i}-0`, translations: split[i].translations.map((_, n) => `/offset-layer/${i}-${n + 1}`) } });
+	});
+	await page.route('**/offset-layer/*', r => { const [i, n] = r.request().url().split('/').at(-1)!.split('-').map(Number); return r.fulfill({ contentType: 'application/octet-stream', body: bodies[i][n] }); });
 }
+/** Serves `source` as an entry's layers, sealed with `key`. */
+const serveLayers = (page: Page, source: Timings, key: string) => serveFamily(page, [{ _id: 'source-1', kind: 'transcript', createdAt: 1, timings: source }], key);
 /** A key this browser kept when the job started. */
 const JOB_KEY = 'ab'.repeat(32);
 async function serveJob(page: Page, source: Timings = timings) {
@@ -84,8 +91,11 @@ async function serveJob(page: Page, source: Timings = timings) {
 
 async function open(page: Page, source: Timings = timings, video: string | { name: string; mimeType: string; buffer: Buffer } = videoPath, sealedWith?: string) {
 	page.on('pageerror', error => { throw error; });
-	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await serveLayers(page, source, sealedWith ?? await keyOf(video));
+	await visit(page, video);
+}
+async function visit(page: Page, video: string | { name: string; mimeType: string; buffer: Buffer } = videoPath) {
+	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await page.goto(`${base}offset-test?entry=42`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(video);
 	await expect(page.getByLabel('File sync')).toBeVisible();
@@ -429,3 +439,129 @@ test('a gloss whose price changed before the click says so and stays on the page
 });
 
 test.beforeEach(({ page }) => englishUi(page));
+
+/** A family of a transcript and newer supplied subtitles made from a member 0.5s from the anchor; each has its own translations. */
+const worded = (...tracks: [Timings['translations'][number]['kind'], string, string][]): Timings =>
+	({ ...timings, translations: tracks.map(([kind, language, text]) => ({ ...subtitles, kind, language, provenance: kind === 'gloss' ? 'generated' : 'provided', texts: [text, 'Thanks'] })) });
+const family = (a: Timings = worded(['subtitles', 'en', 'Hello']), b: Timings = worded(['subtitles', 'en', 'Howdy'])): Served[] => [
+	{ _id: 'source-a', kind: 'transcript', createdAt: new Date(2026, 2, 15, 12).getTime(), timings: a },
+	{ _id: 'source-b', kind: 'subtitles', createdAt: new Date(2026, 3, 20, 12).getTime(), anchorOffsetSeconds: 0.5, timings: b }
+];
+const TRANSCRIBED = 'Transcribed Mar 15, 2026', SUPPLIED = 'Supplied subtitles Apr 20, 2026';
+const chooser = (page: Page) => page.getByRole('combobox', { name: 'Spoken-language subtitles', exact: true });
+async function openFamily(page: Page, sources: Served[] = family()) {
+	page.on('pageerror', error => { throw error; });
+	await serveFamily(page, sources, await keyOf(videoPath));
+	await visit(page);
+}
+const remembered = (page: Page) => page.evaluate(() => localStorage.getItem('learnsub-source:entry-1'));
+const playback = (page: Page) => page.locator('video').evaluate((v: HTMLVideoElement & { marked?: boolean }) => ({ time: v.currentTime, paused: v.paused, same: !!v.marked }));
+
+test('one source shows no chooser', async ({ page }) => {
+	await open(page);
+	await expect(chooser(page)).toHaveCount(0);
+});
+
+test('two sources show their kind and date, never a file name, and open on the default without remembering it', async ({ page }) => {
+	await openFamily(page);
+	await expect(chooser(page).locator('option')).toHaveText([TRANSCRIBED, SUPPLIED]);
+	await expect(chooser(page)).toHaveValue('source-b');
+	// Its offset is the file's (1) less the source's (0.5).
+	await expect(page.getByLabel('File sync')).toHaveValue('0.5');
+	await seek(page, 3);
+	await expect(page.locator('.subs-layer')).toContainText('Howdy');
+	expect(await remembered(page)).toBeNull();
+});
+
+test('choosing a source reloads its translations with the player and the time unchanged, and survives a reload', async ({ page }) => {
+	await openFamily(page);
+	await seek(page, 3);
+	await page.locator('video').evaluate((v: HTMLVideoElement & { marked?: boolean }) => { v.marked = true; });
+	await chooser(page).selectOption({ label: TRANSCRIBED });
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await expect(page.locator('.subs-layer')).not.toContainText('Howdy');
+	await expect(page.getByLabel('File sync')).toHaveValue('1');
+	expect(await playback(page)).toEqual({ time: 3, paused: true, same: true });
+	expect(await remembered(page)).toBe('source-a');
+	expect(await kept(page)).toEqual({}); // following the source's offset isn't a manual adjustment
+	await visit(page);
+	await expect(chooser(page)).toHaveValue('source-a');
+	await seek(page, 3);
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+});
+
+test('choosing a source mid-playback keeps playing from where it was', async ({ page }) => {
+	await openFamily(page);
+	await seek(page, 3);
+	await page.locator('video').evaluate((v: HTMLVideoElement & { marked?: boolean }) => { v.marked = true; v.muted = true; return v.play(); });
+	await expect.poll(async () => (await playback(page)).time).toBeGreaterThan(3.1);
+	const before = await playback(page);
+	await chooser(page).selectOption({ label: TRANSCRIBED });
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	const after = await playback(page);
+	expect(after).toMatchObject({ paused: false, same: true });
+	expect(after.time).toBeGreaterThanOrEqual(before.time);
+});
+
+test('a manual offset stays with the file across a change of source', async ({ page }) => {
+	await openFamily(page);
+	await page.getByLabel('File sync').fill('0.25');
+	await chooser(page).selectOption({ label: TRANSCRIBED });
+	await seek(page, 3);
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await expect(page.getByLabel('File sync')).toHaveValue('0.25');
+});
+
+test('a new source opens on the translation a fresh open would, with the kind the viewer last chose', async ({ page }) => {
+	await openFamily(page, family(worded(['subtitles', 'en', 'Hello'], ['gloss', 'en', 'Glosa']), worded(['subtitles', 'en', 'Howdy'], ['gloss', 'en', 'Gloss'])));
+	const translation = page.getByRole('combobox', { name: 'Translation', exact: true });
+	await translation.selectOption({ label: 'English gloss' });
+	await seek(page, 3);
+	await expect(page.locator('.subs-layer')).toContainText('Gloss');
+	await chooser(page).selectOption({ label: TRANSCRIBED });
+	await expect(page.locator('.subs-layer')).toContainText('Glosa');
+	await expect(translation).toHaveValue('1');
+});
+
+test('a source that won\'t load leaves the current one on, says so beside the chooser, and isn\'t remembered', async ({ page }) => {
+	await page.addInitScript(() => { (window as unknown as { matchCandidates: object[] }).matchCandidates = [{ entryId: 'entry-2', no: 43, title: 'Another copy', edition: 'Blu-ray', registered: true }]; });
+	await openFamily(page);
+	await seek(page, 3);
+	await page.route('**/offset-layer/0-*', r => r.abort());
+	await chooser(page).selectOption({ label: TRANSCRIBED });
+	await expect(page.getByRole('alert')).toContainText('try again');
+	await expect(chooser(page)).toHaveValue('source-b');
+	await expect(page.locator('.subs-layer')).toContainText('Howdy');
+	await expect(page.getByRole('link', { name: 'Another copy · Blu-ray' })).toHaveCount(0);
+	expect(await remembered(page)).toBeNull();
+	// Going on clears it.
+	await page.unroute('**/offset-layer/0-*');
+	await chooser(page).selectOption({ label: TRANSCRIBED });
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('the add-gloss offer follows the selected source\'s translations, and adds to it', async ({ page }) => {
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'de'); });
+	await openFamily(page, family(worded(['subtitles', 'en', 'Hello'], ['gloss', 'de', 'Hallo']), worded(['subtitles', 'en', 'Howdy'])));
+	await expect(chooser(page)).toHaveValue('source-a'); // the viewer's language comes before subtitles
+	const add = page.getByRole('button', { name: 'Add a German gloss' });
+	await expect(add).toHaveCount(0);
+	await chooser(page).selectOption({ label: SUPPLIED });
+	await expect(add).toBeVisible();
+	await add.click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
+	const call = await page.evaluate(() => (window as unknown as { archiveCalls: { name: string; args: Record<string, unknown> }[] }).archiveCalls.find((c) => c.name === 'jobs:addTranslation'));
+	expect(call?.args).toMatchObject({ sourceId: 'source-b', target: 'de' });
+});
+
+test('a job opens its own source, not the default', async ({ page }) => {
+	page.on('pageerror', error => { throw error; });
+	await page.addInitScript((key) => { Object.assign(window, { jobKey: key, jobSource: 'source-a' }); }, JOB_KEY);
+	await serveFamily(page, family(), JOB_KEY);
+	const asked: (string | null)[] = [];
+	page.on('request', (r) => { if (r.url().includes('/offset-layer-urls')) asked.push(new URL(r.url()).searchParams.get('source')); });
+	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
+	await page.goto(`${base}job-result`);
+	await expect.poll(() => asked).toEqual(['source-a']);
+});

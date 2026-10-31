@@ -730,6 +730,8 @@
 	"watch.player.seconds": "வி",
 	"watch.player.syncApplied": "தானாகவே பயன்படுத்தப்பட்டது; பொதுவாக சரிசெய்தல் தேவையில்லை.",
 	"watch.player.syncManual": "கைமுறையாக சரிசெய்யப்பட்டது.",
+	"watch.source.transcribed": "{date} அன்று எழுத்தாக்கம்",
+	"watch.source.supplied": "{date} அன்று வழங்கப்பட்ட வசன வரிகள்",
 	"watch.subtitles": "வசன வரிகள்",
 	"watch.subtitles.close": "வசன வரிகளை மூடு",
 	"watch.subtitles.closeButton": "மூடு",

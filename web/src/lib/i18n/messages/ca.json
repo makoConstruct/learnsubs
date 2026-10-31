@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Aplicat automàticament; normalment no cal ajustar.",
 	"watch.player.syncManual": "Ajustat manualment.",
+	"watch.source.transcribed": "Transcrit el {date}",
+	"watch.source.supplied": "Subtítols proporcionats el {date}",
 	"watch.subtitles": "Subtítols",
 	"watch.subtitles.close": "Tanca els subtítols",
 	"watch.subtitles.closeButton": "Tanca",

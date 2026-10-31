@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Digunakan secara automatik; biasanya tiada pelarasan diperlukan.",
 	"watch.player.syncManual": "Dilaraskan secara manual.",
+	"watch.source.transcribed": "Ditranskripsikan pada {date}",
+	"watch.source.supplied": "Sari kata yang dibekalkan pada {date}",
 	"watch.subtitles": "Sari kata",
 	"watch.subtitles.close": "Tutup sari kata",
 	"watch.subtitles.closeButton": "Tutup",

@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "U zbatua automatikisht; zakonisht nuk nevojitet rregullim.",
 	"watch.player.syncManual": "Rregulluar me dorë.",
+	"watch.source.transcribed": "Transkriptuar më {date}",
+	"watch.source.supplied": "Titra të dhëna më {date}",
 	"watch.subtitles": "Titrat",
 	"watch.subtitles.close": "Mbyll titrat",
 	"watch.subtitles.closeButton": "Mbyll",

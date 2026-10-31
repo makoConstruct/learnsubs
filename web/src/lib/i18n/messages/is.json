@@ -730,6 +730,8 @@
 	"watch.player.seconds": "s",
 	"watch.player.syncApplied": "Beitt sjálfkrafa; venjulega þarf enga leiðréttingu.",
 	"watch.player.syncManual": "Leiðrétt handvirkt.",
+	"watch.source.transcribed": "Skrifað upp {date}",
+	"watch.source.supplied": "Meðfylgjandi textar frá {date}",
 	"watch.subtitles": "Textar",
 	"watch.subtitles.close": "Loka textum",
 	"watch.subtitles.closeButton": "Loka",

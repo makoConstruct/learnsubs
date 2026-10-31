@@ -730,6 +730,8 @@
 	"watch.player.seconds": "วินาที",
 	"watch.player.syncApplied": "ปรับให้อัตโนมัติแล้ว โดยปกติไม่ต้องปรับเพิ่ม",
 	"watch.player.syncManual": "ปรับด้วยตนเองแล้ว",
+	"watch.source.transcribed": "ถอดเสียงเมื่อ {date}",
+	"watch.source.supplied": "คำบรรยายที่ให้มาเมื่อ {date}",
 	"watch.subtitles": "คำบรรยาย",
 	"watch.subtitles.close": "ปิดคำบรรยาย",
 	"watch.subtitles.closeButton": "ปิด",

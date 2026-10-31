@@ -730,6 +730,8 @@
 	"watch.player.seconds": "с",
 	"watch.player.syncApplied": "Применено автоматически; обычно настройка не требуется.",
 	"watch.player.syncManual": "Настроено вручную.",
+	"watch.source.transcribed": "Расшифровано {date}",
+	"watch.source.supplied": "Предоставленные субтитры от {date}",
 	"watch.subtitles": "Субтитры",
 	"watch.subtitles.close": "Закрыть субтитры",
 	"watch.subtitles.closeButton": "Закрыть",
