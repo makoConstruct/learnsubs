@@ -25,8 +25,7 @@ const jobInput = {
 };
 const createInput = { ...jobInput, key: 'a'.repeat(64), ...layered }; // synthetic file-key fixture
 const entryInput = {
-	edition: 'Test edition', srcCues: 2, enCues: 2, words: 4, units: 2, no: 1, title: jobInput.title, lang: jobInput.lang, minutes: jobInput.minutes,
-	timingsKey: 'learnsubs/test.lse'
+	edition: 'Test edition', no: 1, title: jobInput.title, lang: jobInput.lang, minutes: jobInput.minutes
 };
 const reloadMessage = /make\.reloadAudio/;
 
@@ -44,7 +43,7 @@ async function playbackLookups(t: TestConvex<typeof schema>, entry: Doc<'entries
 async function oldEntry(t: TestConvex<typeof schema>, audioTrack?: number): Promise<Doc<'entries'>> {
 	return t.run(async (ctx) => {
 		const entryId = await ctx.db.insert('entries', { ...entryInput, ...(audioTrack === undefined ? {} : { audioTrack }) });
-		await ctx.db.insert('sources', { entryId, kind: 'subtitles', object: 'learnsubs/layers/source.lse', engine: {}, anchorOffsetSeconds: 0, cues: 2, words: entryInput.words });
+		await ctx.db.insert('sources', { entryId, kind: 'subtitles', object: 'learnsubs/layers/source.lse', engine: {}, anchorOffsetSeconds: 0, cues: 2, words: 4 });
 		await ctx.db.insert('files', { fp: jobInput.fp, size: jobInput.size, entryId });
 		return (await ctx.db.get(entryId))!;
 	});
@@ -175,7 +174,7 @@ describe('entry playback audio-selection lookup', () => {
 		await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, audioTrack: 3, status: 'done', stages: [], inputs: [] }));
 		await oldJob(t, entry._id, audioTrack);
 		for (const result of await playbackLookups(t, entry)) {
-			expect(result).toEqual({ ...entry, audioTrack }); // no private job fields
+			expect(result).toEqual({ ...entry, audioTrack, words: 4 }); // no private job fields
 		}
 		expect((await t.query(api.entries.byFile, { fp: jobInput.fp }))[0].audioTrack).toBe(audioTrack);
 		expect(await t.run((ctx) => ctx.db.get(entry._id))).toEqual(entry); // read-only fallback, no migration
@@ -185,7 +184,7 @@ describe('entry playback audio-selection lookup', () => {
 		const t = convexTest(schema, modules);
 		const entry = await oldEntry(t, audioTrack);
 		await oldJob(t, entry._id, audioTrack === 0 ? 7 : 0);
-		for (const result of await playbackLookups(t, entry)) expect(result).toEqual(entry);
+		for (const result of await playbackLookups(t, entry)) expect(result).toEqual({ ...entry, words: 4 });
 		expect((await t.query(api.entries.byFile, { fp: jobInput.fp }))[0].audioTrack).toBe(audioTrack);
 	});
 
@@ -193,7 +192,7 @@ describe('entry playback audio-selection lookup', () => {
 		const t = convexTest(schema, modules);
 		const entry = await oldEntry(t);
 		if (hasJob) await oldJob(t, entry._id);
-		for (const result of await playbackLookups(t, entry)) expect(result).toEqual(entry);
+		for (const result of await playbackLookups(t, entry)) expect(result).toEqual({ ...entry, words: 4 });
 		expect((await t.query(api.entries.byFile, { fp: jobInput.fp }))[0].audioTrack).toBeNull();
 	});
 });
@@ -313,12 +312,11 @@ describe('publishing a new job', () => {
 			{ sourceId: source._id, entryId, jobId, kind: 'gloss', language: 'de', object: objectOf(jobId, 'translation-1'), engine: GLOSS_ENGINE, cues: 2, units: 3, current: true }]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
-	it('writes nothing of the old layout on the entry, and counts its source in the totals', async () => {
+	it('counts its source in the totals', async () => {
 		const t = convexTest(schema, modules), jobId = await make(t);
 		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const entry = await t.run(async (ctx) => (await ctx.db.query('entries').first())!);
 		expect(entry).toMatchObject({ edition: 'film.mkv', audioTrack: 3 });
-		for (const field of ['timingsKey', 'translations', 'srcCues', 'enCues', 'words', 'units', 'formatVersion', 'sealed', 'generated']) expect(entry).not.toHaveProperty(field);
 		expect(await t.query(api.entries.totals, {})).toEqual({ count: 1, words: 5 });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});

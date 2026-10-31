@@ -129,7 +129,7 @@ or a file name. Default, first that applies:
 - **Engine version:** what produced the content. Changing it means paid generation, so migration never does it.
 
 Each stage keeps a hand-updated version string beside its code (model, prompt revision, parameters). The pipeline
-reports them with `done`, and they're written to the layer once.
+reports them with `done`, and they're written once, to the layer's row.
 
 Nothing regenerates automatically, so an engine change can't cause spend. An improved engine applies to new layers; old
 ones keep working. Regenerating an existing layer is internal-only at first, from the console.
@@ -173,7 +173,7 @@ the same treatment, per fingerprint.
 
 ## Migration
 
-Hard cutover, in the release flow that already drains jobs and requires the archive to be current.
+Hard cutover, in a release that paused and drained jobs and required the archive to be current. Later releases do neither.
 
 For each entry: unseal with the retained key, split into a source and translations, seal each with the same key, and
 publish. Kind comes from `generated`: `src` there means a transcript, otherwise provided subtitles. No paid generation.
@@ -190,8 +190,8 @@ that made one then says "No such job", as a removed entry's job does now.
 Before anything is deleted, the migration tool prints a dry-run list of what it would retire, and the release stops for a
 go-ahead. Everything else must migrate, or the release is blocked, as now.
 
-`versions.ts` and the v1, v2 and v3 migrations are needed only by this migration. They go with `entryRevisions` afterwards,
-along with `learnsubs/timings.py`'s `to_v2` and `legacy_v1` writers.
+The v1, v2 and v3 migrations were needed only by this migration. They went afterwards, with `entryRevisions` and
+`learnsubs/timings.py`'s `to_v2` and `legacy_v1` writers. `versions.ts` keeps the current format's version and checks.
 
 ## Public data
 

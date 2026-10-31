@@ -62,16 +62,12 @@ async function takeOut(db: DatabaseWriter, no: number) {
 	const entry = await db.query('entries').withIndex('by_no', (q) => q.eq('no', no)).unique();
 	if (!entry) throw new Error(`No entry ${no}.`);
 	const key = await groupKey(db, entry), id = entry._id;
-	const revisions = await db.query('entryRevisions').withIndex('by_entry_version', (q) => q.eq('entryId', id)).collect();
-	const attempts = await db.query('upgradeAttempts').withIndex('by_entry_version', (q) => q.eq('entryId', id)).collect();
 	const sources = await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', id)).collect();
 	const translations = await db.query('translations').withIndex('by_entry', (q) => q.eq('entryId', id)).collect();
 	const rows = [
 		...await db.query('files').withIndex('by_entry', (q) => q.eq('entryId', id)).collect(),
 		...await db.query('entryMedia').withIndex('by_entry', (q) => q.eq('entryId', id)).collect(),
 		...await db.query('entryKeys').withIndex('by_entry', (q) => q.eq('entryId', id)).collect(),
-		...revisions,
-		...attempts,
 		...sources,
 		...translations
 	];
@@ -84,8 +80,7 @@ async function takeOut(db: DatabaseWriter, no: number) {
 		await setCounter(db, 'entry_words', (n) => n - (sources[0]?.words ?? 0));
 	}
 	await syncGroup(db, key);
-	return [...new Set([...(entry.timingsKey ? [entry.timingsKey] : []), ...revisions.map((r) => r.timingsKey), ...attempts.flatMap((a) => a.objects ?? [a.outputKey]),
-		...sources.map((s) => s.object), ...translations.map((x) => x.object)])];
+	return [...new Set([...sources.map((s) => s.object), ...translations.map((x) => x.object)])];
 }
 
 /** By hand (`npx convex run --prod entries:remove '{"no": 26}'`). Its learnsub objects stay in R2. */

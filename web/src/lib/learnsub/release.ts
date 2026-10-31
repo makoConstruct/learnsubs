@@ -9,8 +9,7 @@ export interface ReleaseSteps {
 	web(): Promise<void>;
 	verify(): Promise<void>;
 }
-/** `cleanup` deletes old files for good, so it comes only after `preflight` has opened every entry's layers, which needs the
- * new `functions` live. A pipeline release leaves Convex, and the archive, as they are. */
+/** `preflight` opens every entry's layers, which needs the new `functions` live, and `cleanup` comes only after it. A pipeline release leaves Convex, and the archive, as they are. */
 export async function release(steps: ReleaseSteps, target: ReleaseTarget, signal?: AbortSignal) {
 	signal?.throwIfAborted();
 	await steps.credentials(target);

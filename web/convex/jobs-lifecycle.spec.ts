@@ -275,11 +275,11 @@ describe('the browser that made a job', () => {
 	});
 	it('is shown the job without its fingerprint, storage keys or pipeline bookkeeping', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t);
-		await t.run((ctx) => ctx.db.patch(jobId, { run: 'abc', seq: 3, dispatch: 'sent', outputs: [{ role: 'timings', key: 'old.json' }],
+		await t.run((ctx) => ctx.db.patch(jobId, { run: 'abc', seq: 3, dispatch: 'sent',
 			streams, retained: ['jobs/x/src_subs'] }));
 		const shown = await t.query(api.jobs.get, { jobId });
 		expect(shown).toMatchObject({ status: 'running', fileName: 'film.mkv', audioTrack: 0 });
-		for (const field of ['fp', 'inputs', 'outputs', 'size', 'run', 'seq', 'dispatch', 'streams', 'retained']) expect(shown).not.toHaveProperty(field);
+		for (const field of ['fp', 'inputs', 'size', 'run', 'seq', 'dispatch', 'streams', 'retained']) expect(shown).not.toHaveProperty(field);
 		expect(JSON.stringify(shown)).not.toContain(input.fp);
 	});
 });

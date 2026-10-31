@@ -66,7 +66,7 @@ async function main() {
 		cleanup: async () => {
 			// Rebuild the library rows and totals (idempotent; it pages through the entries in the background).
 			await client.mutation(internal.entries.backfill, {});
-			// And clear out what the database kept from before (cleanup.ts; also in the background): this deletes old objects.
+			// And clear out what the database kept from before (cleanup.ts; also in the background).
 			await client.mutation(internal.cleanup.run, {});
 		},
 		pipeline: async () => {

@@ -32,7 +32,6 @@ describe('removing an entry', () => {
 		await entry(t, 1, workId); const id = await entry(t, 2, workId, 'fr');
 		const jobId = await t.run(async (ctx) => {
 			await ctx.db.insert('files', { fp: 'fp1-x', size: 1, entryId: id });
-			await ctx.db.insert('entryRevisions', { entryId: id, version: 1, timingsKey: 'old.lse', sealed: true });
 			const sourceId = (await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', id)).first())!._id;
 			await ctx.db.insert('translations', { sourceId, entryId: id, kind: 'gloss', language: 'fr', object: 'layers/fr.lse', engine: {}, cues: 1, units: 1, current: true });
 			return ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, fileName: 'f.mkv', lang: 'fr', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [], entryId: id });
@@ -40,8 +39,7 @@ describe('removing an entry', () => {
 		await t.mutation(internal.entries.remove, { no: 2 });
 		expect(await t.query(api.entries.byNo, { no: 2 })).toBeNull();
 		expect(await t.query(api.entries.byFile, { fp: 'fp1-x' })).toEqual([]);
-		expect(await t.run(async (ctx) => [(await ctx.db.query('entryRevisions').collect()).length, (await ctx.db.get(jobId))?.entryId ?? null]))
-			.toEqual([0, null]);
+		expect(await t.run(async (ctx) => (await ctx.db.get(jobId))?.entryId ?? null)).toBeNull();
 		expect(await t.run(async (ctx) => [(await ctx.db.query('sources').collect()).map((s) => s.entryId).includes(id), await ctx.db.query('translations').collect()])).toEqual([false, []]);
 		expect((await t.query(api.library.browse, {})).items).toEqual([expect.objectContaining({ id: workId, entryCount: 1, languages: ['ja'] })]);
 		expect(await t.query(api.entries.totals, {})).toEqual({ count: 1, words: 10 });
@@ -59,14 +57,10 @@ describe('removing an entry', () => {
 			return jobId;
 		};
 		const first = await made('fp1-a'), kept = await made('fp1-b');
-		const key = `learnsubs/${first}.lse`, id = (await t.query(api.jobs.get, { jobId: first }))!.entryId!;
+		const id = (await t.query(api.jobs.get, { jobId: first }))!.entryId!;
 		await t.run(async ctx => {
 			await ctx.db.insert('entryKeys', { entryId: id, wrappedKey: 'wrapped', context: `entry:${id}` });
 			await ctx.db.insert('entryMedia', { entryId: id, wrappedKey: 'wrapped', context: `entry:${id}`, profile: { version: 1, video: { start: 0, end: 1 }, audio: { start: 0, end: 1, track: 0, language: 'ja' } }, reference: { version: 1, windows: [] } });
-			await ctx.db.insert('entryRevisions', { entryId: id, version: 1, timingsKey: 'old.lse', sealed: true });
-			await ctx.db.insert('entryRevisions', { entryId: id, version: 3, timingsKey: key, sealed: true });
-			await ctx.db.insert('upgradeAttempts', { entryId: id, version: 3, sourceKey: key, sourceVersion: 3, outputKey: 'attempt.lse' });
-			await ctx.db.insert('upgradeAttempts', { entryId: id, version: 4, sourceKey: key, sourceVersion: 3, outputKey: 'layers/attempt/', objects: ['layers/attempt/source.lse', 'layers/attempt/translation-0.lse'] });
 			const sourceId = await ctx.db.insert('sources', { entryId: id, kind: 'transcript', object: 'layers/source.lse', engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 1 });
 			await ctx.db.insert('translations', { sourceId, entryId: id, kind: 'gloss', language: 'fr', object: 'layers/fr.lse', engine: {}, cues: 1, units: 1, current: true });
 			await ctx.db.insert('translations', { sourceId, entryId: id, kind: 'gloss', language: 'fr', object: 'layers/fr-replaced.lse', engine: {}, cues: 1, units: 1, current: false });
@@ -80,13 +74,12 @@ describe('removing an entry', () => {
 			await ctx.db.query('files').withIndex('by_entry', q => q.eq('entryId', id)).collect(),
 			await ctx.db.query('entryKeys').withIndex('by_entry', q => q.eq('entryId', id)).collect(),
 			await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', id)).collect(),
-			await ctx.db.query('entryRevisions').withIndex('by_entry_version', q => q.eq('entryId', id)).collect(),
 			await ctx.db.query('sources').withIndex('by_entry', q => q.eq('entryId', id)).collect(),
 			await ctx.db.query('translations').withIndex('by_entry', q => q.eq('entryId', id)).collect()
-		])).toEqual([[], [], [], [], [], []]);
+		])).toEqual([[], [], [], [], []]);
 		expect((await t.query(api.jobs.get, { jobId: first }))!.entryId).toBeUndefined();
 		expect((await t.query(api.library.browse, {})).items).toEqual([expect.objectContaining({ id: workId, entryCount: 1 })]);
-		expect(vi.mocked(r2.deleteObject).mock.calls.map(c => c[1]).sort()).toEqual([objectOf(first, 'source'), objectOf(first, 'translation-0'), key, 'old.lse', 'attempt.lse', 'layers/attempt/source.lse', 'layers/attempt/translation-0.lse', 'layers/source.lse', 'layers/fr.lse', 'layers/fr-replaced.lse'].sort());
+		expect(vi.mocked(r2.deleteObject).mock.calls.map(c => c[1]).sort()).toEqual([objectOf(first, 'source'), objectOf(first, 'translation-0'), 'layers/source.lse', 'layers/fr.lse', 'layers/fr-replaced.lse'].sort());
 		await made('fp1-c');
 		expect(await t.query(api.entries.byNo, { no: 3 })).not.toBeNull();
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -177,6 +170,17 @@ describe('simple archive library', () => {
 });
 
 describe('library rows and totals', () => {
+	it('gives viewers the word count of an entry\'s first source', async () => {
+		const t = convexTest(schema, modules);
+		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Archive film' });
+		const id = await entry(t, 1, workId);
+		await t.run(async (ctx) => {
+			await ctx.db.insert('sources', { entryId: id, kind: 'subtitles', object: 'layers/1/later.lse', engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 7 }); // a later source isn't the count
+			await ctx.db.insert('files', { fp: 'fp1-x', size: 1, entryId: id });
+		});
+		expect([(await t.query(api.entries.byNo, { no: 1 }))!.words, (await t.query(api.entries.byId, { id }))!.words,
+			(await t.query(api.entries.byFile, { fp: 'fp1-x' }))[0].entry.words, (await t.query(api.library.work, { id: workId }))!.entries[0].words]).toEqual([10, 10, 10, 10]);
+	});
 	it('keeps the totals as entries are added and rebuilds rows and totals from the entries', async () => {
 		const t = convexTest(schema, modules);
 		expect(await t.query(api.entries.totals, {})).toBeNull();

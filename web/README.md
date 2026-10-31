@@ -162,25 +162,11 @@ or an explicit `pipeline` or `all` request. The deploy key needs `deployment:fun
 same, and an empty archive passes. An archive still on the old layout has no way forward from here: move it with the release
 before old files were removed (`d4409bf`, with `LEARNSUBS_AUTO_UPGRADE=true`) first.
 
-### Removing the old layout
+### The old layout
 
-`cleanup.ts` deletes what entries kept from before layers, on every web release until its branches are removed, after the
-archive has opened: the old file
-(`timingsKey`), `entryRevisions` and `upgradeAttempts` rows and their objects, and the old fields. It does this only for an
-entry with a `sources` row and at least one current translation, and it never deletes an object any `sources` or
-`translations` row uses. Any other entry is left as it is, and logged by number in that deployment's logs. The site can't
-open such an entry, so it also blocks the release until someone looks at it. `entryKeys`, `entryMedia` and `files` stay.
-
-**`cleanup:run` by hand skips the check that protects it.** `npx convex run --prod cleanup:run` deletes old files whether
-or not their layers open, because only a release opens them. Run `npm run library:retire` first, and don't go on unless
-it lists nothing. A file it deletes can't be recovered.
-
-**Only prod deletes.** `cleanup.ts` compares `CONVEX_CLOUD_URL` with prod's. Any other deployment, including a local
-backend, deletes no objects, keeps its old layout, and logs that it isn't prod. A deployment's R2 settings are its own
-environment variables, and nothing stops them naming prod's bucket: a local backend's objects are normally the local
-runner's folder (`LOCAL_FILES_URL`, `convex/localFiles.ts`), but given `R2_*` settings it would be deleting from that bucket.
-An independent deployment that wants its old files gone has to change `PROD` in `cleanup.ts`. After a release, prod's logs
-should show no `This isn't prod` line. If they do, nothing was deleted or cleared: find out why `CONVEX_CLOUD_URL` differs.
+The schema no longer has the old fields, so pushing to a deployment with rows that still hold them fails, changing nothing.
+Only prod cleared them: on an older local backend, whose data is disposable, stop it, delete `convex_local_backend.sqlite3`
+and `convex_local_storage` from `.convex/local/default/`, and set its environment variables again.
 
 There is no way back to the old layout: its files are gone, and old code can't read an entry without them. A Worker rollback
 (`npx wrangler rollback --config wrangler.jsonc`, with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`) returns to the

@@ -14,7 +14,7 @@ const modules = {
 /** An entry with two sources: `a` holding a replaced French gloss, its replacement and a German gloss, `b` nothing. */
 async function family(t: TestConvex<typeof schema>) {
 	return t.run(async ctx => {
-		const entryId = await ctx.db.insert('entries', { no: 1, title: 'Film', lang: 'ja', edition: 'film.mkv', minutes: 90, srcCues: 1, enCues: 1, words: 10, units: 1, timingsKey: 'old.lse' });
+		const entryId = await ctx.db.insert('entries', { no: 1, title: 'Film', lang: 'ja', edition: 'film.mkv', minutes: 90 });
 		const jobId = await ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, fileName: 'secret-name.mkv', lang: 'ja', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [] });
 		const a = await ctx.db.insert('sources', { entryId, kind: 'transcript', object: 'sources/a.lse', engine: { transcribe: 'engine-a' }, anchorOffsetSeconds: 1.5, cues: 100, words: 500, jobId });
 		const b = await ctx.db.insert('sources', { entryId, kind: 'subtitles', object: 'sources/b.lse', engine: {}, anchorOffsetSeconds: 0, cues: 90, words: 450 });
@@ -51,7 +51,7 @@ describe('entries.layers', () => {
 		const t = convexTest(schema, modules);
 		const { entryId } = await family(t);
 		const other = await t.run(async ctx => {
-			const id = await ctx.db.insert('entries', { no: 2, title: 'Gone', lang: 'ja', edition: 'g.mkv', minutes: 1, srcCues: 1, enCues: 1, words: 1, units: 1, timingsKey: 'g.lse' });
+			const id = await ctx.db.insert('entries', { no: 2, title: 'Gone', lang: 'ja', edition: 'g.mkv', minutes: 1 });
 			await ctx.db.delete(id);
 			return id;
 		});

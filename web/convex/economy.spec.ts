@@ -49,10 +49,10 @@ const ledger = (t: T) => t.run((ctx) => ctx.db.query('ledger').collect());
 const key = 'a'.repeat(64);
 // A 90-minute Japanese film without subtitles: transcribed, glossed, and nowhere near cheap.
 const input = { fp: 'fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key, ...layered };
-const entry = { edition: 'film.mkv', srcCues: 1, enCues: 1, words: 1, units: 1 };
+const entry = { edition: 'film.mkv' };
 /** A sealed entry with its source, to add a translation to. */
 const sourced = (t: T) => t.run(async (ctx) => {
-	const entryId = await ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90, formatVersion: 4, sealed: true });
+	const entryId = await ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90 });
 	return ctx.db.insert('sources', { entryId, kind: 'subtitles', object: 'learnsubs/x/source.lse', engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 1 });
 });
 

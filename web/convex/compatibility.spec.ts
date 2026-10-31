@@ -87,26 +87,22 @@ describe('private compatibility registration', () => {
 		expect(await t.query(api.entries.byFile, { fp: 'different-copy' })).toEqual([]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
-	it('won\'t register an entry with no source: there\'s nothing to check the key against, whatever old file it names', async () => {
+	it('won\'t register an entry with no source: there\'s nothing to check the key against', async () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		await asDispatched(t, jobId);
 		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
-		await t.run(async ctx => {
-			for (const row of await ctx.db.query('sources').collect()) await ctx.db.delete(row._id);
-			await ctx.db.patch(entryId, { timingsKey: 'learnsubs/old.lse', sealed: true });
-		});
+		await t.run(async ctx => { for (const row of await ctx.db.query('sources').collect()) await ctx.db.delete(row._id); });
 		vi.stubGlobal('fetch', async () => { throw new Error('nothing to fetch'); });
 		await expect(t.action(api.compatibility.registerEntry, { entryId, fp: input.fp, key, profile, reference })).rejects.toThrow(/compatUnreadable/);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
-	it('checks the key against the source layer, whatever the old fields say', async () => {
+	it('checks the key against the source layer', async () => {
 		const asked: string[] = [];
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		await asDispatched(t, jobId);
 		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
-		await t.run(ctx => ctx.db.patch(entryId, { timingsKey: 'learnsubs/old.lse', sealed: false }));
 		const encrypted = await seal({ format: 'learnsub-source' }, key);
 		vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return new Response(encrypted); });
 		await expect(t.action(api.compatibility.registerEntry, { entryId, fp: input.fp, key: 'ef'.repeat(32), profile, reference })).rejects.toThrow();
