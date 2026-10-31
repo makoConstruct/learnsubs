@@ -461,6 +461,14 @@ describe('what /get and /you show', () => {
 		const { rows } = await t.query(internal.economy.calibrationRows, {});
 		expect(Object.fromEntries(rows.map((r) => [r.jobId, r.addition]))).toEqual({ [added]: true, [older]: true, [made]: false });
 	});
+	it('calibration reads an addition\'s words and cues from the source it was added to', async () => {
+		const t = convexTest(schema, modules);
+		const first = await sourced(t), entryId = (await t.run((ctx) => ctx.db.get(first)))!.entryId;
+		const second = await t.run((ctx) => ctx.db.insert('sources', { entryId, kind: 'subtitles', object: 'second.lse', engine: {}, anchorOffsetSeconds: 0, cues: 77, words: 88 }));
+		const jobId = await t.run((ctx) => ctx.db.insert('jobs', { fp: 'f', size: 1, fileName: 'f', lang: 'ja', title: 'F', minutes: 1, status: 'done', stages: [], inputs: [], entryId, sourceId: second }));
+		const { rows } = await t.query(internal.economy.calibrationRows, {});
+		expect(rows.find((r) => r.jobId === jobId)).toMatchObject({ srcCues: 77, words: 88, addition: true });
+	});
 	it('a statement line says which language a gloss added to an entry was in', async () => {
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });

@@ -133,13 +133,14 @@ export const byFile = query({
 });
 
 /** An entry as viewers read it: its words counted from its source. Entries made before audioTrack was stored can recover
- * it from their original job. */
+ * it from the job that made them: finished, and neither adding a translation nor a source to a family that existed. */
 async function shown(db: DatabaseReader, entry: Doc<'entries'> | null) {
 	if (!entry) return null;
 	const words = (await firstSource(db, entry._id))?.words ?? 0;
 	if (entry.workId) entry = { ...entry, media: await identitySnapshot(db, entry.workId) ?? entry.media };
 	if (entry.audioTrack !== undefined) return { ...entry, words };
-	const job = await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', entry!._id)).first();
+	const job = (await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', entry!._id)).collect())
+		.find((j) => j.status === 'done' && j.sourceId === undefined && j.baseEntry === undefined && j.anchorOffsetSeconds === undefined);
 	return { ...entry, words, ...(job?.audioTrack === undefined ? {} : { audioTrack: job.audioTrack }) };
 }
 

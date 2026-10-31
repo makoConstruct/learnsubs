@@ -608,6 +608,51 @@ describe('making a new source in a family', () => {
 		const job = (await t.query(api.jobs.get, { jobId }))!;
 		expect(job.memberOffsetSeconds).toBe(anchorOffsetSeconds);
 	});
+	it('records an offset of 0 when none is sent, which is what marks it as joining the family', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t);
+		const jobId = await t.mutation(api.jobs.create, { ...createInput, key, audioTrack: 3, entryId });
+		expect((await row(t, jobId))!.anchorOffsetSeconds).toBe(0);
+	});
+	describe('an entry with no track recovering it from a job', () => {
+		const trackless = async (t: TestConvex<typeof schema>) => {
+			const { entryId } = await family(t);
+			await t.run(async (ctx) => {
+				await ctx.db.patch(entryId, { audioTrack: undefined });
+				for (const f of await ctx.db.query('files').collect()) await ctx.db.patch(f._id, { audioTrack: undefined });
+			});
+			return entryId;
+		};
+		const track = async (t: TestConvex<typeof schema>, entryId: Id<'entries'>) => (await t.query(api.entries.byId, { id: entryId }))?.audioTrack;
+		const insert = (t: TestConvex<typeof schema>, entryId: Id<'entries'>, audioTrack: number, more: object) => t.run((ctx) =>
+			ctx.db.insert('jobs', { ...jobInput, entryId, audioTrack, status: 'done', stages: [], inputs: [], ...more }));
+
+		it('takes nothing from a stranger\'s new source, started or finished', async () => {
+			const t = convexTest(schema, modules), entryId = await trackless(t), jobId = await ask(t, entryId, { audioTrack: 9 });
+			expect(await track(t, entryId)).toBeUndefined();
+			await started(t, jobId);
+			await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+			expect((await row(t, jobId))!.status).toBe('done');
+			expect(await track(t, entryId)).toBeUndefined();
+		});
+		it('takes nothing from an addition, of now or from before sources', async () => {
+			const t = convexTest(schema, modules), entryId = await trackless(t);
+			const sourceId = (await rows(t, 'sources'))[0]._id;
+			await insert(t, entryId, 9, { sourceId });
+			await insert(t, entryId, 8, { baseEntry: entryId });
+			expect(await track(t, entryId)).toBeUndefined();
+		});
+		it('takes it from the job that made the entry, past those that joined it first', async () => {
+			const t = convexTest(schema, modules), entryId = await trackless(t);
+			await insert(t, entryId, 9, { anchorOffsetSeconds: 0 });
+			await insert(t, entryId, 4, {});
+			expect(await track(t, entryId)).toBe(4);
+		});
+		it('takes nothing from a job that hasn\'t finished', async () => {
+			const t = convexTest(schema, modules), entryId = await trackless(t);
+			await insert(t, entryId, 4, { status: 'running' });
+			expect(await track(t, entryId)).toBeUndefined();
+		});
+	});
 	it('tells a new source\'s page its own member\'s offset, when the fingerprint has another copy\'s row too', async () => {
 		const t = convexTest(schema, modules), { entryId } = await family(t);
 		await t.run(async (ctx) => {

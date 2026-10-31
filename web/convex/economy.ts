@@ -226,7 +226,7 @@ export const calibrationRows = internalQuery({
 				costs = Object.fromEntries(Object.entries(dollars).map(([k, d]) => [k, Math.round(d * 1e6)]));
 			}
 			const sources = j.entryId ? await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', j.entryId!)).collect() : [];
-			const source = sources.find((s) => s.jobId === j._id) ?? sources[0];
+			const source = sources.find((s) => s._id === j.sourceId || s.jobId === j._id) ?? sources[0];
 			return { jobId: j._id, minutes: j.minutes, lang: j.lang, generated: j.generated, trLanguage: j.trLanguage, generateGloss: j.generateGloss,
 				addition: isAddition(j), formatVersion: j.formatVersion, hasTrSubs: j.trLanguage !== undefined, createdAt: j._creationTime, startedAt: j.startedAt, q: j.q, srcCues: source?.cues, words: source?.words, costs };
 		}));

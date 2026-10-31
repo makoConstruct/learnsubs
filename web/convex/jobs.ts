@@ -99,6 +99,7 @@ export const create = mutation({
 			if (!rows.some((f) => f.audioTrack === undefined || f.audioTrack === a.audioTrack)) throw userError('make.reloadAudio');
 			a.workId = entry.workId; a.title = entry.title; a.year = entry.year;
 			media = entry.media;
+			a.anchorOffsetSeconds ??= 0; // always there on such a job: entries.ts shown tells it from the job that made an entry
 		} else {
 			if (identity) {
 				if (a.workId) throw userError('make.oneIdentity');

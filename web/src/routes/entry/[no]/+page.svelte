@@ -9,15 +9,18 @@
 	import { fingerprint } from '#lib/fingerprint.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { displayTitles } from '#lib/library/metadata.ts';
-	import { languageName } from '#lib/languages.ts';
+	import { displayLocaleNow, languageName } from '#lib/languages.ts';
 	import { nativeLanguage } from '#lib/native-language.svelte.ts';
-	import { t, tAround } from '#lib/i18n/index.svelte.ts';
+	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 
 	let no = $derived(Number(page.params.no));
 	const entry = useQuery(api.entries.byNo, () => ({ no }));
 	let e = $derived(entry.data);
 	const layers = useQuery(api.entries.layers, () => (entry.data ? { entryId: entry.data._id } : 'skip'));
-	let source = $derived(layers.data?.sources[0]);
+	let sources = $derived(layers.data?.sources ?? []);
+	type Listed = (typeof sources)[number];
+	const cueCounts = (s: Listed) => [t('site.entry.cuesSpoken', { n: fmtN(s.cues) }), ...s.translations.map(x => t('site.entry.cuesTranslation', { n: fmtN(x.cues), label: t('translation.label', { language: languageName(x.language), kind: x.kind }) }))].join(' · ');
+	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 
 	let error = $state('');
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
@@ -63,10 +66,15 @@
 		<dt>{t('site.work.colEdition')}</dt><dd>{e.edition}</dd>
 		<dt>{t('site.entry.running')}</dt><dd>{t('site.entry.minutes', { n: e.minutes })}</dd>
 		<dt>{t('site.entry.spoken')}</dt><dd>{languageName(e.lang)}</dd>
-		{#if source}
-			<dt>{t('site.entry.cues')}</dt><dd>{[t('site.entry.cuesSpoken', { n: fmtN(source.cues) }), ...source.translations.map(x => t('site.entry.cuesTranslation', { n: fmtN(x.cues), label: t('translation.label', { language: languageName(x.language), kind: x.kind }) }))].join(' · ')}</dd>
+		{#if sources.length > 1}
+			{#each sources as s (s._id)}
+				<dt>{t(s.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(s.createdAt) })}</dt><dd>{cueCounts(s)}</dd>
+				<dt>{t('site.entry.words')}</dt><dd>{fmtN(s.words)}</dd>
+			{/each}
+		{:else if sources[0]}{@const source = sources[0]}
+			<dt>{t('site.entry.cues')}</dt><dd>{cueCounts(source)}</dd>
 			<dt>{t('site.entry.words')}</dt><dd>{fmtN(source.words)}</dd>
-			{#if source.kind === 'transcript' && layers.data?.sources.length === 1}<dt>{t('site.entry.transcript')}</dt><dd>{t('site.entry.recognition', { language: languageName(e.lang) })}</dd>{/if}
+			{#if source.kind === 'transcript'}<dt>{t('site.entry.transcript')}</dt><dd>{t('site.entry.recognition', { language: languageName(e.lang) })}</dd>{/if}
 		{/if}
 		<dt>{t('site.entry.added')}</dt><dd>{new Date(e._creationTime).toISOString().slice(0, 10)}</dd>
 	</dl>

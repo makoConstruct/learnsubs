@@ -193,7 +193,7 @@ export default defineSchema({
 		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))),
 		// What it published to; from the start for an addition, or a job making a new source in a family.
 		entryId: v.optional(v.id('entries')),
-		// A new source's: the offset of the member it's made from, kept on the source (sources.anchorOffsetSeconds).
+		// Set only on a job making a new source in a family: its member's offset, kept on the source (sources.anchorOffsetSeconds).
 		anchorOffsetSeconds: v.optional(v.number()),
 		error: v.optional(v.string()),
 		startedAt: v.optional(v.number()),

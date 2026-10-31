@@ -383,7 +383,7 @@
 			madeJob = jobId;
 			rememberKey(`job:${jobId}`, key); // for the job page, when it's opened again without the video
 			if (active.signal.aborted) return;
-			// A family has its reference: the first registration stays.
+			// A new source registers no reference: a family's comes from a file that opens it (the first registration stays).
 			if (compatibility.data?.retention && !family) {
 				try {
 					step('readingReference', 0, 100, 'percent');

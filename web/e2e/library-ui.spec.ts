@@ -238,6 +238,22 @@ test('an entry says it had no subtitles only when it has one source', async ({ p
  await expect(said).toHaveCount(0);
 });
 
+test('an entry with several sources lists each with its kind, date, translations and words', async ({ page }) => {
+ await page.addInitScript(() => { (window as any).entryLayers = [
+  { _id: 's1', kind: 'transcript', createdAt: new Date(2026, 2, 15, 12).getTime(), cues: 1200, words: 7000, translations: [{ _id: 't1', kind: 'gloss', language: 'en', cues: 900, createdAt: 1 }] },
+  { _id: 's2', kind: 'subtitles', createdAt: new Date(2026, 3, 20, 12).getTime(), cues: 300, words: 2500, translations: [{ _id: 't2', kind: 'gloss', language: 'fr', cues: 290, createdAt: 2 }] }]; });
+ await page.goto(`${base}entry/99`);
+ const facts = page.locator('.facts');
+ await expect(facts).toContainText('Transcribed Mar 15, 2026');
+ await expect(facts).toContainText('1,200 spoken · 900 English gloss');
+ await expect(facts).toContainText('7,000');
+ await expect(facts).toContainText('Supplied subtitles Apr 20, 2026');
+ await expect(facts).toContainText('300 spoken · 290 French gloss');
+ await expect(facts).toContainText('2,500');
+ await expect(facts).not.toContainText('Subtitle cues');
+ await expect(facts).not.toContainText('Transcript');
+});
+
 test('entry links show the current romanized and translated titles', async ({ page }) => {
  await page.goto(`${base}entry/99`);
  await expect(page.getByRole('heading', { name: '千と千尋の神隠し', exact: true })).toBeVisible();
