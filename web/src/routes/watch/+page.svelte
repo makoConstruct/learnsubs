@@ -4,7 +4,6 @@
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
 	import { api } from '../../../convex/_generated/api';
-	import type { Id } from '../../../convex/_generated/dataModel';
 	import DropZone from '#lib/DropZone.svelte';
 	import Player from '#lib/render/Player.svelte';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
@@ -39,13 +38,11 @@
 
 	// ?entry=N plays an archive entry, sealed with the key of the video it was made from: it opens with the viewer's
 	// copy and carries its own text. Without it, a timings file from disk (out/<name>.timings.json), whose text comes
-	// from the viewer's own subtitle files. ?job=ID plays an unsealed job from before sealing, once its video is chosen (jobs.outputUrls).
+	// from the viewer's own subtitle files.
 	let no = $derived(page.url.searchParams.has('entry') ? Number(page.url.searchParams.get('entry')) : null);
-	let jobId = $derived(page.url.searchParams.get('job') as Id<'jobs'> | null);
 	// ?cowatch=TOKEN is a watching-together session's page (src/lib/cowatch/).
 	const guest = $derived(page.url.searchParams.get('cowatch'));
 	const entry = useQuery(api.entries.byNo, () => (no === null ? 'skip' : { no }));
-	const job = useQuery(api.jobs.get, () => (jobId ? { jobId } : 'skip'));
 	const client = useConvexClient();
 	onMount(() => { if (!guest) void loadIdentity(client); }); // for "Watch together": whether to ask how they look
 	const compatibility = useQuery(api.compatibility.status, {});
@@ -69,13 +66,13 @@
 	const built = $derived(timings && (hasTexts(timings) || subs.length) ? rebuild(timings, subs.map((s) => s.cues), defaultTranslation(timings, nativeLanguage.code)) : null);
 	const ready = $derived(built && (built.match.src.found > 0 || built.match.tr.found > 0) ? built : null);
 	const fail = (message: (reason: string) => string, err: unknown) => (error = message(errorText(err)));
-	const plain = $derived(no === null && !jobId && !timings);
+	const plain = $derived(no === null && !timings);
 	let probed = $state<File | null>(null), probing = $state(false);
 	let audio = $state<readonly AudioChoice[]>([]), audioTrack = $state<number | null>(null);
 	let embedded = $state<readonly EmbeddedSubtitle[]>([]), embeddedReading = $state(false), progress = $state(0);
 	let subtitleError = $state('');
-	const selectedAudio = $derived(audioTrack ?? matchedAudioTrack ?? timings?.audioTrack ?? entry.data?.audioTrack ?? job.data?.audioTrack
-		?? defaultAudio(audio, timings?.lang ?? entry.data?.lang ?? job.data?.lang ?? learningLanguage.code));
+	const selectedAudio = $derived(audioTrack ?? matchedAudioTrack ?? timings?.audioTrack ?? entry.data?.audioTrack
+		?? defaultAudio(audio, timings?.lang ?? entry.data?.lang ?? learningLanguage.code));
 	$effect(() => {
 		const f = picked.file;
 		if (guest || !f) return;
@@ -170,39 +167,12 @@
 		finally { if (!active.signal.aborted) registering = false; }
 	}
 
-	$effect(() => {
-		const fp = picked.fp, j = job.data;
-		// Wait for the job itself: its generated tracks and audio track decide how the result is read.
-		if (!jobId || !fp || !j) return;
-		const id = jobId, { generated, audioTrack } = j;
-		let stale = false;
-		(async () => {
-			try {
-				const urls = await client.query(api.jobs.outputUrls, { jobId: id, fp });
-				if (!urls?.timings) throw new Error(t('watch.error.noJobResult'));
-				const upgraded = upgradeTimings(await (await fetch(urls.timings)).json(), { generated, audioTrack });
-				if (stale) return;
-				timings = upgraded;
-				if (urls.src_srt) {
-					const text = await (await fetch(urls.src_srt)).text();
-					if (stale) return;
-					subs = [...subs.filter((s) => s.name !== 'transcript.srt'), { name: 'transcript.srt', cues: parseSubtitles(text, 'transcript.srt') }];
-				}
-			} catch (err) {
-				if (!stale) fail((reason) => t('watch.fail.jobResult', { reason }), err);
-			}
-		})();
-		return () => { stale = true; };
-	});
-
-	// Coming back after the tab was closed: the video's handle (Chromium) and the subtitles the job was made from
-	// were kept in this browser. Reading the handle again may need one click to allow it.
+	// Coming back after the tab was closed: the video's handle (Chromium) and the viewer's subtitles were kept in this browser. Reading the handle again may need one click to allow it.
 	let remembered: FileSystemFileHandle | null = $state(null);
 	let letGo = false; // after "change", the viewer is choosing: don't bring the last video back
 	$effect(() => {
-		if (guest || picked.file || letGo || (jobId && !job.data)) return;
-		const name = job.data?.fileName;
-		recallVideo(name).then(async (h) => {
+		if (guest || picked.file || letGo) return;
+		recallVideo().then(async (h) => {
 			if (!h || picked.file || letGo) return;
 			const f = await openVideo(h).catch(() => null);
 			if (picked.file || letGo) return;
@@ -234,24 +204,21 @@
 		if (guest || !fp || chosenSubs) return;
 		recallSubs(fp).then((kept) => {
 			if (!kept?.length || chosenSubs) return;
-			// Keep the job's transcript, which comes from the server, not from this browser.
-			subs = [...kept, ...subs.filter((s) => s.name === 'transcript.srt')];
+			subs = kept;
 		});
 	});
 
-	// A video with text subtitle tracks inside: read them all, the rebuild takes the ones that match. A job's
-	// transcript doesn't count as subtitles here: it has only the spoken side, the translation is still in the video.
+	// A video with text subtitle tracks inside: read them all, the rebuild takes the ones that match.
 	let scanned: File | null = null;
-	const own = $derived(subs.filter((s) => s.name !== 'transcript.srt'));
 	$effect(() => {
 		const f = picked.file;
-		if (!f || !timings || hasTexts(timings) || own.length || scanned === f || !/\.(mkv|webm)$/i.test(f.name)) return;
+		if (!f || !timings || hasTexts(timings) || subs.length || scanned === f || !/\.(mkv|webm)$/i.test(f.name)) return;
 		scanned = f;
 		reading = true;
 		(async () => {
 			try {
 				const tracks = await videoSubs(f);
-				if (!own.length) subs = [...tracks, ...subs.filter((s) => s.name === 'transcript.srt')];
+				if (!subs.length) subs = tracks;
 			} catch {
 				// not readable: the viewer can still choose subtitle files
 			} finally {
@@ -293,7 +260,7 @@
 			? timings.subtitleOffsetSeconds : 0;
 		const data = { ...withTexts(timings, subs.map(s => s.cues)), ...(player ? player.subtitleTiming() :
 			{ ...(selectedAudio !== null && selectedAudio !== undefined && { audioTrack: selectedAudio }), subtitleOffsetSeconds: savedOffset }) };
-		const url = URL.createObjectURL(new Blob([JSON.stringify(withMedia(data, entry.data?.media ?? job.data?.media), null, 2)], { type: 'application/json' }));
+		const url = URL.createObjectURL(new Blob([JSON.stringify(withMedia(data, entry.data?.media), null, 2)], { type: 'application/json' }));
 		try { await saveAs(url, `${baseName(picked.file?.name ?? 'learnsub')}.timings.json`, picked.handle); }
 		catch (err) { fail((reason) => t('watch.fail.saveTimings', { reason }), err); }
 		finally { URL.revokeObjectURL(url); }
@@ -309,9 +276,9 @@
 	// Problem reports (the player adds its own, and a cowatch session its own).
 	watchErrors('watch', () => [error, subtitleError, addError, shareError, registrationMessage]);
 	provide('watch', () => guest ? undefined : {
-		jobId: jobId ?? undefined, entryNo: entry.data?.no,
+		entryNo: entry.data?.no,
 		data: {
-			mode: no !== null ? 'entry' : jobId ? 'job' : timings ? 'timings file' : 'plain', file: picked.file, fp: picked.fp, probing,
+			mode: no !== null ? 'entry' : timings ? 'timings file' : 'plain', file: picked.file, fp: picked.fp, probing,
 			audio: audio.map(({ number, codec, channels, supported, language }) => ({ number, codec, channels, supported, language })),
 			selectedAudio, matchedAudioTrack, fileMatch, sealed: entry.data?.sealed,
 			timings: timings && { version: timings.version, lang: timings.lang, audioTrack: timings.audioTrack, subtitleOffsetSeconds: timings.subtitleOffsetSeconds,
@@ -353,14 +320,12 @@
 		<p class="intro">{t('site.entry.notFound')}</p>
 		<p><a href="/listings">{t('site.entry.search')}</a></p>
 	</div>
-{:else if no === null && jobId && !job.isLoading && !job.data}
-	<div class="mast measure"><h1>{t('make.job.none')}</h1></div>
 {:else}
 
 <div class="mast measure">
 	<div class="kicker">{t('watch.player')}{#if entry.data} / <a href="/entry/{entry.data.no}">{t('watch.entry', { no: entryNo(entry.data.no) })}</a>{/if}</div>
 	<h1>{entry.data?.title ?? t('watch.watchAVideo')}</h1>
-	<p class="intro">{no !== null || jobId ? t('watch.intro.opening') : t('watch.intro.plain')}</p>
+	<p class="intro">{no !== null ? t('watch.intro.opening') : t('watch.intro.plain')}</p>
 </div>
 
 {#if error}<p class="error">{error} <ReportButton category="playback" detail={error} /></p>{/if}
@@ -410,13 +375,13 @@
 			</div>
 		{:else if !picked.file}
 			<DropZone accept="video/*,.mkv,.mp4,.webm,.m4v,.mov" picker={VIDEO_TYPES} onfiles={(fs, h) => chooseVideo(fs[0], h)}>
-				<b>{t('watch.chooseVideo')}</b><span>{job.data ? job.data.fileName : t('watch.orDrop')}</span>
+				<b>{t('watch.chooseVideo')}</b><span>{t('watch.orDrop')}</span>
 			</DropZone>
 		{:else}
 			<p>{t('watch.videoLabel')} <span class="mono small">{picked.file.name}</span> · <button class="linkbtn" onclick={changeVideo}>{t('watch.change')}</button></p>
 		{/if}
 
-		{#if no === null && !jobId && !timings}
+		{#if no === null && !timings}
 			<DropZone accept=".json,application/json" onfiles={(fs) => chooseTimings(fs[0])}>
 				<b>{t('watch.learnsub.choose')}</b><span>{t('watch.learnsub.chooseHint')}</span>
 			</DropZone>
