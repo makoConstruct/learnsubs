@@ -1,6 +1,6 @@
 import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from 'mediabunny';
 import { chromaprint } from './chromaprint';
-import { decodeEnd, paddedFrames, referenceWindows, validReference, type AudioReference, type AudioWindow, type MediaProfile } from './compatibility';
+import { decodeEnd, distinctive, otherStarts, paddedFrames, referenceWindows, validReference, type AudioReference, type AudioWindow, type MediaProfile } from './compatibility';
 
 const scope = globalThis as unknown as {
 	onmessage: (event: MessageEvent<{ file: Blob; profile: MediaProfile; windows?: AudioWindow[] }>) => void;
@@ -20,7 +20,7 @@ scope.onmessage = async ({ data: { file, profile, windows } }) => {
 		if (!await audio.canDecode()) throw new Error('This browser cannot fingerprint the selected audio codec.');
 		const { Fingerprinter } = await chromaprint();
 		const sink = new AudioSampleSink(audio), result: AudioReference = { version: 1, windows: [] };
-		for (const window of requested) {
+		const read = async (window: AudioWindow) => {
 			const printer = new Fingerprinter();
 			const end = decodeEnd(window, profile);
 			let rate = 0, frames = 0;
@@ -53,8 +53,20 @@ scope.onmessage = async ({ data: { file, profile, windows } }) => {
 				}
 				if (!rate || Math.abs(frames / rate - (end - window.start)) > 0.01) throw new Error('Could not read the complete audio window.');
 				printer.finish();
-				result.windows.push({ ...window, hashes: Array.from(printer.getFingerprint()) });
+				return { ...window, hashes: Array.from(printer.getFingerprint()) };
 			} finally { printer.free(); }
+		};
+		for (let i = 0; i < requested.length; i++) {
+			let best = await read(requested[i]);
+			// A new reference's window of silence is evidence of nothing: it goes where there's sound. Asked for windows, stay on them.
+			if (!windows && !distinctive(best.hashes)) {
+				for (const start of otherStarts([...result.windows, ...requested.slice(i)], i)) {
+					const other = await read({ start, duration: best.duration }).catch(() => null);
+					if (other && new Set(other.hashes).size > new Set(best.hashes).size) best = other;
+					if (distinctive(best.hashes)) break;
+				}
+			}
+			result.windows.push(best);
 			scope.postMessage({ progress: result.windows.length / requested.length });
 		}
 		scope.postMessage({ result });

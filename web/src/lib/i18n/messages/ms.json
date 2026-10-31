@@ -323,6 +323,7 @@
 	"make.get.addFile": "tambah fail atau letak di sini",
 	"make.get.transcribeOffNeedSubs": "Transkripsi audio dimatikan buat masa ini, jadi sari kata dalam bahasa pertuturan diperlukan.",
 	"make.get.noSpokenTrack": "Tiada trek bahasa pertuturan dipilih secara automatik. Masukkan fail sari kata jika ada, atau kami perlu mentranskripsi audio, yang mungkin memperkenalkan ralat.",
+	"make.get.dubSubtitles": "Sari kata ini mungkin terjemahan, bukan apa yang dituturkan dalam alih suara ini. Mentranskripsikan audio akan lebih sepadan.",
 	"make.get.readAs": "Baca sebagai bahasa {language}.",
 	"make.get.gloss": "Glos",
 	"make.get.glossExplain": "Memandangkan tiada sari kata bahasa {language} disediakan, kami akan menjana glos (terjemahan yang sangat literal) dalam bahasa {link}.",

@@ -323,6 +323,7 @@
 	"make.get.addFile": "dodaj plik lub upuść go tutaj",
 	"make.get.transcribeOffNeedSubs": "Transkrypcja audio jest wyłączona, więc potrzebne są napisy w języku mówionym.",
 	"make.get.noSpokenTrack": "Nie wybrano automatycznie ścieżki języka mówionego. Wstaw plik napisów, jeśli jest dostępny, w przeciwnym razie będziemy musieli transkrybować audio, co może wprowadzić błędy.",
+	"make.get.dubSubtitles": "Te napisy to prawdopodobnie tłumaczenie, a nie to, co pada w tym dubbingu. Transkrypcja audio będzie lepiej pasować.",
 	"make.get.readAs": "Odczytano jako: {language}.",
 	"make.get.gloss": "Glosa",
 	"make.get.glossExplain": "Ponieważ nie dodano napisów w twoim języku ({language}), wygenerujemy glosę (bardzo dosłowne tłumaczenie) na {link}.",

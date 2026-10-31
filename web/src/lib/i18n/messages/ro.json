@@ -323,6 +323,7 @@
 	"make.get.addFile": "adaugă un fișier sau trage-l aici",
 	"make.get.transcribeOffNeedSubs": "Transcrierea audio este dezactivată momentan, așa că sunt necesare subtitrări în limba vorbită.",
 	"make.get.noSpokenTrack": "Nicio pistă în limba vorbită nu a fost selectată automat. Adaugă fișierul de subtitrare, dacă îl ai; altfel va trebui să transcriem sunetul, ceea ce poate introduce erori.",
+	"make.get.dubSubtitles": "Aceste subtitrări sunt probabil o traducere, nu ceea ce se spune în acest dublaj. Transcrierea sunetului se va potrivi mai bine.",
 	"make.get.readAs": "Tratate ca fiind în {language}.",
 	"make.get.gloss": "Glosă",
 	"make.get.glossExplain": "Deoarece nu s-au furnizat subtitrări în {language}, vom genera o glosă (o traducere foarte literală) în {link}.",

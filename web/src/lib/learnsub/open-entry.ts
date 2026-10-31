@@ -2,6 +2,7 @@ import type { ConvexClient } from 'convex/browser';
 import { api } from '../../../convex/_generated/api';
 import type { Doc, Id } from '../../../convex/_generated/dataModel';
 import { fileKey } from '../fingerprint';
+import { isOriginalLanguage } from '../languages';
 import { t } from '../i18n/index.svelte';
 import { keyId, unwrapKey } from '../media/key-envelope';
 import { note, record } from '../report/log';
@@ -75,10 +76,11 @@ export async function openEntry(client: ConvexClient, entry: Pick<Doc<'entries'>
 
 /** Opens the source this viewer should see, from the family's list. A remembered source that won't open gives way, once,
  * to the default, and is forgotten if that opens. A key that fits nothing is said at once: no source would open. */
-export async function openForViewer(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack'>, file: File, fp: string, viewer: string,
+export async function openForViewer(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack' | 'lang' | 'media'>, file: File, fp: string, viewer: string,
 	sources: Parameters<typeof defaultSource>[0]): Promise<OpenedEntry> {
 	if (!sources.length) return openEntry(client, entry, file, fp);
-	const first = defaultSource(sources, viewer, rememberedSource(entry._id)), fallback = defaultSource(sources, viewer, null);
+	const original = isOriginalLanguage(entry.lang, (entry.media?.titles ?? []).filter((t) => t.native).map((t) => t.language));
+	const first = defaultSource(sources, viewer, rememberedSource(entry._id), original), fallback = defaultSource(sources, viewer, null, original);
 	try {
 		return await openEntry(client, entry, file, fp, first as Id<'sources'>);
 	} catch (err) {

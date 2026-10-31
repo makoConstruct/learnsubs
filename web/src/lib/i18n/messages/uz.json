@@ -323,6 +323,7 @@
 	"make.get.addFile": "fayl qoʻshing yoki uni shu yerga tashlang",
 	"make.get.transcribeOffNeedSubs": "Audio transkripsiyasi hozircha oʻchirilgan, shuning uchun soʻzlashuv tilidagi subtitrlar kerak.",
 	"make.get.noSpokenTrack": "Avtomatik ravishda hech qanday soʻzlashuv tili treki tanlanmadi. Agar mavjud boʻlsa, subtitr faylini qoʻshing, aks holda audioni transkripsiya qilishga toʻgʻri keladi, bu xatolarga olib kelishi mumkin.",
+	"make.get.dubSubtitles": "Bu subtitrlar, ehtimol, tarjima, bu dublyajda aytilgan gaplar emas. Audioni transkripsiya qilish yaxshiroq mos keladi.",
 	"make.get.readAs": "{language} sifatida oʻqiladi.",
 	"make.get.gloss": "Gloss",
 	"make.get.glossExplain": "{language} subtitrlar berilmagani uchun {link} gloss (juda soʻzma-soʻz tarjima) yaratamiz.",

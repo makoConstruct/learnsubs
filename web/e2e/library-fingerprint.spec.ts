@@ -20,6 +20,37 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive: true, force: true }); });
 
+test('a new reference moves a silent ending\'s window to where there is sound, and a copy reading those windows matches', async ({ page }) => {
+	execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=size=32x32:rate=5:duration=260',
+		'-f', 'lavfi', '-i', 'aevalsrc=if(lt(t\\,228)\\,0.2*sin(2*PI*(220+40*sin(t))*t)\\,0):s=48000:d=260',
+		'-c:v', 'libx264', '-c:a', 'aac', '-metadata:s:a:0', 'language=jpn', join(directory, 'silent-end.mp4')]);
+	await page.route('**/fingerprint-test', route => route.fulfill({ contentType: 'text/html', body: '<input type="file">' }));
+	await page.goto(`${base}fingerprint-test`);
+	await page.locator('input').setInputFiles(join(directory, 'silent-end.mp4'));
+	const result = await page.evaluate(async () => {
+		const path = '/src/lib/media/fingerprint-audio.ts', probePath = '/src/lib/extract/audio.ts', profilePath = '/src/lib/media/probe.ts', comparePath = '/src/lib/media/compatibility.ts';
+		const { fingerprintAudio } = await import(/* @vite-ignore */ path);
+		const { audioTracks } = await import(/* @vite-ignore */ probePath);
+		const { probeMedia } = await import(/* @vite-ignore */ profilePath);
+		const { assessCompatibility, referenceWindows, validReference } = await import(/* @vite-ignore */ comparePath);
+		const file = document.querySelector('input')!.files![0], profile = await probeMedia(file, (await audioTracks(file))[0].number);
+		const asked = referenceWindows(profile), stayed = await fingerprintAudio(file, profile, asked), ref = await fingerprintAudio(file, profile);
+		const copy = await fingerprintAudio(file, profile, ref.windows.map(({ start, duration }: { start: number; duration: number }) => ({ start, duration })));
+		return { asked: asked.map((w: { start: number }) => w.start), starts: ref.windows.map((w: { start: number }) => w.start), valid: validReference(ref, profile),
+			lastStayed: new Set(stayed.windows.at(-1).hashes).size, last: new Set(ref.windows.at(-1).hashes).size, stayed: assessCompatibility(profile, profile, stayed, stayed).status,
+			self: assessCompatibility(profile, profile, ref, ref).status, copy: assessCompatibility(profile, profile, ref, copy).status };
+	});
+	expect(result.stayed).toBe('unverified');
+	expect(result.lastStayed).toBeLessThan(16);
+	expect(result.starts.slice(0, -1)).toEqual(result.asked.slice(0, -1));
+	expect(result.starts.at(-1)).toBeLessThan(result.asked.at(-1));
+	expect(result.starts.at(-1)).toBeGreaterThanOrEqual(result.asked.at(-2) + 30);
+	expect(result.last).toBeGreaterThan(result.lastStayed);
+	expect(result.valid).toBe(true);
+	expect(result.self).toBe('compatible');
+	expect(result.copy).toBe('compatible');
+});
+
 test('a window ending just past a shorter copy\'s audio reads what there is, and keeps the window it was asked for', async ({ page }) => {
 	await page.route('**/fingerprint-test', route => route.fulfill({ contentType: 'text/html', body: '<input type="file">' }));
 	await page.goto(`${base}fingerprint-test`);

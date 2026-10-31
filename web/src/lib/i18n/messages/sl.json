@@ -323,6 +323,7 @@
 	"make.get.addFile": "dodaj datoteko ali jo povleci sem",
 	"make.get.transcribeOffNeedSubs": "Prepisovanje zvoka je trenutno izklopljeno, zato so potrebni podnapisi v govorjenem jeziku.",
 	"make.get.noSpokenTrack": "Nobena sled v govorjenem jeziku ni bila samodejno izbrana. Dodajte datoteko podnapisov, če jo imate; sicer bomo morali zvok prepisati, kar lahko prinese napake.",
+	"make.get.dubSubtitles": "Ti podnapisi so verjetno prevod, ne to, kar je izrečeno v tej sinhronizaciji. Prepis zvoka se bo bolje ujemal.",
 	"make.get.readAs": "Prebrano kot {language}.",
 	"make.get.gloss": "Glosa",
 	"make.get.glossExplain": "Ker podnapisov za ta jezik ({language}) ni, bomo ustvarili gloso (zelo dobeseden prevod) v vašem jeziku: {link}.",

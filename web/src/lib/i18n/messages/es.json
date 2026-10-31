@@ -323,6 +323,7 @@
 	"make.get.addFile": "añade un archivo o suéltalo aquí",
 	"make.get.transcribeOffNeedSubs": "La transcripción de audio está desactivada por ahora, así que se necesitan subtítulos en el idioma hablado.",
 	"make.get.noSpokenTrack": "No se seleccionó automáticamente ninguna pista en el idioma hablado. Inserta el archivo de subtítulos si está disponible; si no, tendremos que transcribir el audio, lo que puede introducir errores.",
+	"make.get.dubSubtitles": "Estos subtítulos probablemente sean una traducción, no lo que se dice en este doblaje. Transcribir el audio coincidirá mejor.",
 	"make.get.readAs": "Se lee como {language}.",
 	"make.get.gloss": "Glosa",
 	"make.get.glossExplain": "Como no se proporcionaron subtítulos en {language}, generaremos una glosa (una traducción muy literal) en {link}.",

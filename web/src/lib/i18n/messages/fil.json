@@ -323,6 +323,7 @@
 	"make.get.addFile": "magdagdag ng file o i-drop ito rito",
 	"make.get.transcribeOffNeedSubs": "Naka-off ang transkripsyon ng audio sa ngayon, kaya kailangan ang subtitle sa wikang sinasalita.",
 	"make.get.noSpokenTrack": "Walang awtomatikong napiling track ng wikang sinasalita. Ilagay ang subtitle file kung mayroon, o kung hindi, kailangan naming i-transcribe ang audio, na maaaring magdulot ng mga pagkakamali.",
+	"make.get.dubSubtitles": "Malamang na salin ang mga subtitle na ito, hindi ang sinasabi sa dub na ito. Mas tutugma kung i-transcribe ang audio.",
 	"make.get.readAs": "Basahin bilang {language}.",
 	"make.get.gloss": "Gloss",
 	"make.get.glossExplain": "Dahil walang ibinigay na subtitle sa {language}, gagawa kami ng gloss (isang napaka-literal na salin) sa {link}.",

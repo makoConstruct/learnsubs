@@ -1,4 +1,4 @@
-import { languageFromName, languageName, normalizeLanguage } from '../languages';
+import { isOriginalLanguage, languageFromName, languageName, normalizeLanguage } from '../languages';
 import { t } from '../i18n/index.svelte';
 /** Embedded metadata wins; names fill missing language tags and distinguish full dialogue from partial tracks. */
 export type TrackChoice = Readonly<{
@@ -54,6 +54,13 @@ export function isPartialSubtitle(track: Pick<TrackChoice, 'name' | 'isForced' |
 	const name = words(track.name ?? '');
 	return !!(track.isForced || track.commentary || track.description ||
 		/\b(signs?|songs?|forced|karaoke|lyrics?|typesetting|partial|foreign|op|ed|opening|ending|commentary|description)\b|\bs s\b|\b(?:no|non) dialogue\b/.test(name));
+}
+
+/** Whether `language` is probably a dub, where subtitles in it are most likely a translation of the original and not
+ * what's said. `originals`: the work's original languages, if known. Otherwise a file with several languages could be either. */
+export function likelyDub(language: string, originals: readonly string[], audio: readonly string[]): boolean {
+	if (originals.length) return !isOriginalLanguage(language, originals);
+	return new Set(audio.map(normalizeLanguage).filter(code => code && !['und', 'mul', 'zxx', 'mis'].includes(code))).size > 1;
 }
 
 /** Conservative spoken-language defaults: plain language labels only, and no guessing between candidates. */

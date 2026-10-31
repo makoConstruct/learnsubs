@@ -323,6 +323,7 @@
 	"make.get.addFile": "afegeix un fitxer o deixa'l anar aquí",
 	"make.get.transcribeOffNeedSubs": "La transcripció d'àudio està desactivada per ara, per tant calen subtítols en la llengua parlada.",
 	"make.get.noSpokenTrack": "No s'ha seleccionat automàticament cap pista de la llengua parlada. Inseriu el fitxer de subtítols si el teniu; si no, haurem de transcriure l'àudio, cosa que pot introduir errors.",
+	"make.get.dubSubtitles": "Aquests subtítols probablement són una traducció, no el que es diu en aquest doblatge. Transcriure l'àudio hi coincidirà millor.",
 	"make.get.readAs": "Llegit com a {language}.",
 	"make.get.gloss": "Glossa",
 	"make.get.glossExplain": "Com que no s'han proporcionat subtítols en {language}, generarem una glossa (una traducció molt literal) en {link}.",

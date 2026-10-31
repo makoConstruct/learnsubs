@@ -323,6 +323,7 @@
 	"make.get.addFile": "adj hozzá egy fájlt, vagy húzd ide",
 	"make.get.transcribeOffNeedSubs": "A hang átírása jelenleg ki van kapcsolva, ezért a beszélt nyelvű feliratokra szükség van.",
 	"make.get.noSpokenTrack": "Nem lett automatikusan kiválasztva beszélt nyelvű sáv. Ha elérhető, illeszd be a feliratfájlt, különben át kell írnunk a hangot, ami hibákat okozhat.",
+	"make.get.dubSubtitles": "Ezek a feliratok valószínűleg fordítások, nem azt tartalmazzák, ami ebben a szinkronban elhangzik. A hang átírása jobban illeszkedik majd.",
 	"make.get.readAs": "Beolvasva {language} nyelvként.",
 	"make.get.gloss": "Glossza",
 	"make.get.glossExplain": "Mivel nem adtál meg {language} feliratokat, glosszát (nagyon szó szerinti fordítást) készítünk {link} nyelven.",

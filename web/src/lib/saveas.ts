@@ -1,3 +1,5 @@
+import { REFERENCE_RULES } from './media/compatibility';
+
 /** Saving outputs next to the visitor's video. Browsers never tell a page where a file lives, but Chromium's
  * File System Access API hands out a handle that a save dialog can be opened beside (`startIn`). Elsewhere the
  * save falls back to a download named after the video, which players like mpv and VLC pick up once it's moved
@@ -63,12 +65,14 @@ const remember = (key: string, value: unknown) => idb('readwrite', (s) => {
 	};
 }).catch(() => {});
 
-/** The server has refused this file's audio as an entry's reference, as nothing could match it: no need to read it again. */
+/** The server has refused this file's audio as an entry's reference, as nothing could match it: under the same rules, no
+ * need to read it again. */
+const refusedKey = (entryId: string, fp: string) => `no-reference:${REFERENCE_RULES}:${entryId}:${fp}`;
 export function referenceRefused(entryId: string, fp: string): boolean {
-	try { return localStorage.getItem(`no-reference:${entryId}:${fp}`) !== null; } catch { return false; /* private window */ }
+	try { return localStorage.getItem(refusedKey(entryId, fp)) !== null; } catch { return false; /* private window */ }
 }
 export function rememberReferenceRefused(entryId: string, fp: string) {
-	try { localStorage.setItem(`no-reference:${entryId}:${fp}`, '1'); } catch { /* private window */ }
+	try { localStorage.setItem(refusedKey(entryId, fp), '1'); } catch { /* private window */ }
 }
 
 /** Forget what this browser kept for learnsubs and cowatching: videos' handles, keys and subtitles, films put on,

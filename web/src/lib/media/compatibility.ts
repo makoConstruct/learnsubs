@@ -34,6 +34,10 @@ export function validProfile(p: MediaProfile): boolean {
 		&& Number.isSafeInteger(p.audio.track) && p.audio.track >= 0 && p.audio.language.length <= 32;
 }
 
+/** Which audio a new reference reads and what the server takes. Raise it when either changes: a browser's memory that a
+ * file was refused (saveas.ts) holds only for the rules that refused it. */
+export const REFERENCE_RULES = 2;
+
 export function referenceWindows(p: MediaProfile): AudioWindow[] {
 	if (!validProfile(p)) throw new Error('Cannot fingerprint unknown stream timing.');
 	const start = Math.max(0, p.video.start, p.audio.start), end = Math.min(p.video.end, p.audio.end);
@@ -50,6 +54,23 @@ export const decodeEnd = (w: AudioWindow, p: MediaProfile) => Math.min(w.start +
  * anchor's timeline, or this window alone would show a lag; the comparison skips a window's first 40 hashes, about 5 s, so
  * the silence itself isn't compared. */
 export const paddedFrames = (w: AudioWindow, p: MediaProfile, rate: number) => Math.max(0, Math.round((p.audio.start - w.start) * rate));
+
+/** Mostly repeats: silence, or sound fading into it. A copy would match these hashes whatever it held. */
+export const distinctive = (hashes: readonly number[]) => new Set(hashes).size * 2 >= hashes.length;
+
+/** Where a reference's window `i` can go instead, nearest first, keeping clear of its neighbours. The first and last
+ * move only inward, and a copy reads whatever windows the reference lists. */
+export function otherStarts(windows: readonly AudioWindow[], i: number): number[] {
+	const { start, duration } = windows[i], previous = windows[i - 1], next = windows[i + 1];
+	const low = previous ? previous.start + previous.duration : start, high = next ? next.start - duration : start;
+	const step = (Math.max(high - start, start - low)) / 8, starts: number[] = [];
+	if (step < 0.5) return starts;
+	for (let n = 1; n <= 8; n++) {
+		if (start - n * step >= low - 0.001) starts.push(Math.max(low, start - n * step));
+		if (start + n * step <= high + 0.001) starts.push(Math.min(high, start + n * step));
+	}
+	return starts;
+}
 
 export function validReference(r: AudioReference, profile: MediaProfile): boolean {
 	return r.version === 1 && r.windows.length > 0 && r.windows.length <= 6 && r.windows.every((w, i) =>

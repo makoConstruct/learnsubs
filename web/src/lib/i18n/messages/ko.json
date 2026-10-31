@@ -323,6 +323,7 @@
 	"make.get.addFile": "파일 추가 또는 여기에 끌어다 놓기",
 	"make.get.transcribeOffNeedSubs": "오디오 받아쓰기가 현재 꺼져 있으므로 음성 언어 자막이 필요합니다.",
 	"make.get.noSpokenTrack": "음성 언어 자막 트랙이 자동으로 선택되지 않았습니다. 자막 파일이 있으면 넣어 주세요. 없으면 오디오를 받아써야 하며, 이 과정에서 오류가 생길 수 있습니다.",
+	"make.get.dubSubtitles": "이 자막은 이 더빙의 대사가 아니라 번역일 가능성이 높습니다. 오디오를 받아쓰면 더 잘 맞습니다.",
 	"make.get.readAs": "{language}로 읽습니다.",
 	"make.get.gloss": "직역",
 	"make.get.glossExplain": "{language} 자막이 제공되지 않았으므로 {link} 직역(아주 글자 그대로의 번역)을 생성합니다.",
