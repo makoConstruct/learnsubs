@@ -323,6 +323,7 @@
 	"make.get.addFile": "lisää tiedosto tai pudota se tähän",
 	"make.get.transcribeOffNeedSubs": "Äänen litterointi on pois päältä, joten puhutun kielen tekstitys tarvitaan.",
 	"make.get.noSpokenTrack": "Puhutun kielen raitaa ei valittu automaattisesti. Lisää tekstitystiedosto, jos se on saatavilla, tai muuten meidän on litteroitava ääni, mikä voi aiheuttaa virheitä.",
+	"make.get.dubSubtitles": "Nämä tekstitykset ovat todennäköisesti käännös, eivät sitä, mitä tässä jälkiäänityksessä sanotaan. Äänen litterointi vastaa paremmin.",
 	"make.get.readAs": "Tulkitaan kieleksi {language}.",
 	"make.get.gloss": "Glossi",
 	"make.get.glossExplain": "Koska tekstitystä kielellä {language} ei annettu, luomme glossin (hyvin kirjaimellisen käännöksen) kielelle {link}.",

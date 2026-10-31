@@ -323,6 +323,7 @@
 	"make.get.addFile": "tāpirihia he kōnae, tukuna mai rānei ki konei",
 	"make.get.transcribeOffNeedSubs": "Kua whakawetohia te tuhi kōrero i te oro i tēnei wā, nō reira me whai kupu hauraro i te reo e kōrerotia ana.",
 	"make.get.noSpokenTrack": "Kāore i kōwhiria aunoatia he ara i te reo e kōrerotia ana. Whakaurua te kōnae kupu hauraro mēnā kei a koe; ki te kore, me tuhi mātou i ngā kōrero o te oro, ā, tērā pea ka puta ētahi hapa.",
+	"make.get.dubSubtitles": "Tērā pea he whakawhitinga reo ēnei kupu hauraro, ehara i ngā kōrero o tēnei reo whakakapi. Ka pai ake te ōrite mēnā ka tuhia ngā kōrero o te oro.",
 	"make.get.readAs": "Ka pānuitia hei reo {language}.",
 	"make.get.gloss": "Whakawhitinga ā-kupu",
 	"make.get.glossExplain": "I te mea kāore i tukuna he kupu hauraro reo {language}, ka waihanga mātou i tētahi whakawhitinga ā-kupu (he whakawhitinga tino ā-kupu tonu) ki te reo {link}.",

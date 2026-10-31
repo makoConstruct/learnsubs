@@ -299,6 +299,28 @@ test('missing episode numbering stays editable while the existing series remains
  await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeEnabled();
 });
 
+test('a work\'s original language takes its subtitles by default, and its dub is transcribed unless the viewer chooses otherwise', async ({ page }) => {
+ const nudge = page.getByText('No spoken-language track was selected automatically');
+ await page.addInitScript(series => { Object.assign(window, { series, filename: 'S01E05.mkv', duration: 1380,
+  audioTracks: [{ number: 2, language: 'jpn', seconds: 1380, channels: 2 }, { number: 3, language: 'fra', seconds: 1380, channels: 2 }],
+  subtitleTracks: [{ number: 4, codec: 'S_TEXT/ASS', language: 'ja' }, { number: 5, codec: 'S_TEXT/ASS', language: 'fr' }]
+ }); }, { ...seriesContext, languages: ['ja'], metadata: { titles: [{ language: 'ja', native: true, text: '薬屋のひとりごと' }] } });
+ await page.goto(`${base}creation-test?series=series-context`);
+ await expect(page.getByLabel('Japanese subtitles', { exact: true })).toHaveValue('t4');
+ const french = page.getByLabel('French subtitles', { exact: true });
+ // The series' defaults come when the file has been read, and take the choice back if they come after it.
+ await expect(async () => { await page.getByLabel('Audio', { exact: true }).selectOption('3'); await expect(french).toHaveValue('none', { timeout: 500 }); }).toPass();
+ await expect(nudge).toHaveCount(0);
+ const warning = page.getByText('These subtitles are probably a translation');
+ await expect(warning).toHaveCount(0);
+ await french.selectOption('t5');
+ await expect(french).toHaveValue('t5');
+ await expect(warning).toBeVisible();
+ await page.getByLabel('Audio', { exact: true }).selectOption('2');
+ await expect(page.getByLabel('Japanese subtitles', { exact: true })).toHaveValue('t4');
+ await expect(warning).toHaveCount(0);
+});
+
 test('series language defaults wait for a slow library query and preserve subsequent edits', async ({ page }) => {
  await page.addInitScript(series => { Object.assign(window, { series: { ...series, languages: ['fr'] }, delaySeries: true, filename: 'S01E05.mkv', duration: 1380,
   audioTracks: [{ number: 2, language: 'jpn', seconds: 1380, channels: 2 }, { number: 3, language: 'fra', seconds: 1380, channels: 2 }],
@@ -308,7 +330,7 @@ test('series language defaults wait for a slow library query and preserve subseq
  await expect.poll(() => page.evaluate(async () => (await import('/src/lib/picked.svelte.ts')).picked.fp)).toBeTruthy();
  await page.evaluate(() => (window as any).releaseSeries());
  await expect(page.getByLabel('Audio', { exact: true })).toHaveValue('3');
- await expect(page.getByLabel('French subtitles', { exact: true })).toHaveValue('t5');
+ await expect(page.getByLabel('French subtitles', { exact: true })).toHaveValue('none');
  await page.getByLabel('Audio', { exact: true }).selectOption('2');
  await page.evaluate(() => (window as any).releaseSeries());
  await expect(page.getByLabel('Audio', { exact: true })).toHaveValue('2');
@@ -519,26 +541,26 @@ test.describe('a dual-audio file known for one track', () => {
   await expect(spoken(page)).toHaveValue('fr');
   expect(await page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'metadata:request'))).toEqual([]);
  });
- test('a track chosen on Found moves the language and the subtitles, and Found returns with its own', async ({ page }) => {
+ test('a track chosen on Found moves the language and leaves a possible dub to be transcribed, and Found returns with its own', async ({ page }) => {
   await withSubtitles(page);
   await dual(known(1))({ page });
   await expect(spoken(page)).toHaveValue('ja');
   await audio(page).selectOption('2');
   await expect(newForm(page)).toBeVisible();
   await expect(spoken(page)).toHaveValue('fr');
-  await expect(page.getByRole('combobox', { name: 'French subtitles', exact: true })).toHaveValue('t5');
+  await expect(page.getByRole('combobox', { name: 'French subtitles', exact: true })).toHaveValue('none');
   await audio(page).selectOption('1');
   await expect(watch(page)).toBeVisible();
   await expect(spoken(page)).toHaveValue('ja');
  });
- test('a track chosen on the form moves the language and the subtitles', async ({ page }) => {
+ test('a track chosen on the form moves the language, with no spoken subtitles chosen while either track could be a dub', async ({ page }) => {
   await withSubtitles(page);
   await dual([])({ page });
   await expect(audio(page)).toHaveValue('1');
-  await expect(page.getByRole('combobox', { name: 'Japanese subtitles', exact: true })).toHaveValue('t4');
+  await expect(page.getByRole('combobox', { name: 'Japanese subtitles', exact: true })).toHaveValue('none');
   await audio(page).selectOption('2');
   await expect(spoken(page)).toHaveValue('fr');
-  await expect(page.getByRole('combobox', { name: 'French subtitles', exact: true })).toHaveValue('t5');
+  await expect(page.getByRole('combobox', { name: 'French subtitles', exact: true })).toHaveValue('none');
  });
  test('a language chosen on Found moves to its track and the form, and back to Found', async ({ page }) => {
   await dual(known(1))({ page });

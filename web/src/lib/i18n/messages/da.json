@@ -323,6 +323,7 @@
 	"make.get.addFile": "tilføj en fil eller slip den her",
 	"make.get.transcribeOffNeedSubs": "Transskribering af lyd er slået fra for nu, så undertekster på talesproget er nødvendige.",
 	"make.get.noSpokenTrack": "Der blev ikke automatisk valgt et undertekstspor på talesproget. Tilføj undertekstfilen, hvis du har den; ellers må vi transskribere lyden, hvilket kan give fejl.",
+	"make.get.dubSubtitles": "Disse undertekster er sandsynligvis en oversættelse, ikke det, der siges i denne eftersynkronisering. Det vil passe bedre at transskribere lyden.",
 	"make.get.readAs": "Læses som {language}.",
 	"make.get.gloss": "Gloss",
 	"make.get.glossExplain": "Da der ikke fulgte undertekster på {language} med, laver vi en gloss (en meget bogstavelig oversættelse) på {link}.",

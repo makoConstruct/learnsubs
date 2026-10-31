@@ -8,7 +8,7 @@
 	import IdentityPicker from '#lib/library/IdentityPicker.svelte';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
 	import { mediaTitles, probeMedia, videoDuration } from '#lib/media/probe.ts';
-	import type { IdentityDraft } from '#lib/library/metadata.ts';
+	import type { IdentityDraft, WorkMetadata } from '#lib/library/metadata.ts';
 	import { prepareSeriesFile } from '#lib/library/series-creation.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
@@ -20,7 +20,7 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
-	import { defaultSpoken, defaultSpokenSubtitles, defaultSubtitles, isPartialSubtitle, isSecondaryTrack, trackLanguage } from '#lib/render/track-choice.ts';
+	import { defaultSpoken, defaultSpokenSubtitles, defaultSubtitles, isPartialSubtitle, isSecondaryTrack, likelyDub, trackLanguage } from '#lib/render/track-choice.ts';
 	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
@@ -54,7 +54,7 @@
 	let fileKeyId = $state<string | null>(null); // which compatible-copy matches are this file's (key-envelope.ts)
 	const match = useQuery(api.entries.byFile, () => (picked.fp ? { fp: picked.fp, ...(fileKeyId && { keyId: fileKeyId }) } : 'skip'));
 	const compatibility = useQuery(api.compatibility.status, {});
-	let selectedWork = $state<{ draft: IdentityDraft; workId?: Id<'works'>; title: string } | null>(null);
+	let selectedWork = $state<{ draft: IdentityDraft; workId?: Id<'works'>; title: string; metadata?: Pick<WorkMetadata, 'titles'> } | null>(null);
 	let guessedYear = $state<number | undefined>(), measuredDuration = $state<number | undefined>();
 	let guessedTitle = $state(''), guessedKind = $state<'movie' | 'series'>('movie'), taggedTitles = $state<string[]>([]), referenceWarning = $state('');
 	let guessedSeason = $state<number | undefined>(), guessedEpisode = $state<number | undefined>();
@@ -241,10 +241,23 @@
 	}
 	function pickSubtitles() {
 		const tracks = textTracks.map(t => ({ ...t, supported: true }));
-		const src = lang ? defaultSpokenSubtitles(tracks, lang) : null, tr = defaultSubtitles(tracks, nativeLanguage.code);
-		srcSubs = src != null ? { kind: 'track', number: src } : { kind: 'none' };
+		const tr = defaultSubtitles(tracks, nativeLanguage.code);
+		pickSpokenSubtitles();
 		trSubs = tr !== null ? { kind: 'track', number: tr } : { kind: 'none' };
 	}
+	/** A dub's subtitles in its language are most likely a translation of the original, so it's transcribed unless the viewer chooses otherwise. */
+	const dub = $derived.by(() => {
+		const titles = makingFor?.media?.titles ?? selectedWork?.metadata?.titles ?? series?.metadata?.titles ?? [];
+		return !!lang && likelyDub(lang, titles.filter(t => t.native).map(t => t.language), audio.map(a => a.language));
+	});
+	let spokenChosen = false;
+	function pickSpokenSubtitles() {
+		spokenChosen = false;
+		const src = lang && !dub ? defaultSpokenSubtitles(textTracks.map(t => ({ ...t, supported: true })), lang) : null;
+		srcSubs = src != null ? { kind: 'track', number: src } : { kind: 'none' };
+	}
+	// Choosing the work can settle whether this is a dub, after the file's defaults were picked.
+	$effect(() => { dub; untrack(() => { if (!spokenChosen) pickSpokenSubtitles(); }); });
 	/** The track chosen: its tag, if it names a spoken language, is what's spoken. An untagged track leaves the language. */
 	function followTrack() {
 		const tag = normalizeLanguage(audio.find((a) => a.number === audioTrack)?.language ?? '');
@@ -270,11 +283,11 @@
 	const setSub = (side: 'src' | 'tr', v: string) => {
 		const s: SubSource = v.startsWith('t') ? { kind: 'track', number: +v.slice(1) } : { kind: 'none' };
 		if (s.kind === 'track' && textTracks.some(t => t.number === s.number && unusable(side, t))) return;
-		if (side === 'src') srcSubs = s;
+		if (side === 'src') { srcSubs = s; spokenChosen = true; }
 		else trSubs = s;
 	};
 	const setSubFile = (side: 'src' | 'tr', file: File) => {
-		if (side === 'src') srcSubs = { kind: 'file', file };
+		if (side === 'src') { srcSubs = { kind: 'file', file }; spokenChosen = true; }
 		else trSubs = { kind: 'file', file };
 	};
 
@@ -549,9 +562,11 @@
 				{/if}
 				{#if side === 'src' && srcSubs.kind === 'none' && open.data && !open.data.transcribe}
 					<span class="error small" style="display:block">{t('make.get.transcribeOffNeedSubs')}</span>
-				{:else if side === 'src' && srcSubs.kind === 'none'}
+				{:else if side === 'src' && srcSubs.kind === 'none' && !dub}
 					<span class="caution small">
 						<i aria-hidden="true">!</i> {t('make.get.noSpokenTrack')}</span>
+				{:else if side === 'src' && dub && srcSubs.kind !== 'none'}
+					<span class="caution small" style="display:block"><i aria-hidden="true">!</i> {t('make.get.dubSubtitles')}</span>
 				{:else if side === 'tr' && trSubs.kind !== 'none'}
 					<span class="dim small" style="display:block">{t('make.get.readAs', { language: languageName(trLanguage) })}</span>
 				{/if}

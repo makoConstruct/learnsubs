@@ -18,7 +18,7 @@ const timings: Timings = { format: 'learnsub-timings', version: 3, lang: 'ja', s
 const { source, translations: [english, french] } = splitTimings(timings);
 
 const id = 'entry1' as Id<'entries'>, sourceId = 'source1' as Id<'sources'>;
-const entry = { _id: id, audioTrack: 1 };
+const entry = { _id: id, audioTrack: 1, lang: 'ja' };
 const file = new File([new Uint8Array(4096).fill(7)], 'film.mkv'), fp = 'fp1-abc';
 const urls = { source: 'https://l/source', translations: ['https://l/en', 'https://l/fr'] };
 const row = { _id: sourceId, kind: 'transcript', createdAt: 1, anchorOffsetSeconds: 0, cues: 1, words: 1, translations: [] };
@@ -161,6 +161,14 @@ describe('openForViewer', () => {
 		expect((await openForViewer(client, entry, file, fp, 'en', family)).sourceId).toBe(good);
 		expect(asked(client)).toEqual([good]);
 		expect(items).toEqual({});
+	});
+	it("prefers supplied subtitles only in the work's original language", async () => {
+		const mixed = [{ ...row, kind: 'subtitles' as const, createdAt: 1 }, { ...row, kind: 'transcript' as const, _id: good, createdAt: 2 }];
+		const media = { version: 1 as const, kind: 'movie' as const, verification: 'unverified' as const, titles: [{ language: 'ja', native: true, text: '映画' }] };
+		const open = (over: object) => openForViewer(fake({ rows: mixed }), { ...entry, ...over }, file, fp, 'en', mixed);
+		expect((await open({ media })).sourceId).toBe(sourceId);
+		expect((await open({ media, lang: 'en' })).sourceId).toBe(good);
+		expect((await open({})).sourceId).toBe(good);
 	});
 	it('opens the remembered source', async () => {
 		items[`learnsub-source:${id}`] = sourceId;

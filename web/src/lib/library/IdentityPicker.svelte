@@ -13,7 +13,7 @@
  let { initialTitle, alternateTitles = [], initialKind = 'series', initialYear, initialSeasonNumber, initialEpisodeNumber, initialExistingId, durationSeconds, searchLanguage, locale = 'en', onselect }: {
   initialTitle: string; alternateTitles?: string[]; initialKind?: 'movie' | 'series' | 'other'; initialYear?: number; initialSeasonNumber?: number; initialEpisodeNumber?: number;
   durationSeconds?: number; searchLanguage?: string; locale?: string; initialExistingId?: Id<'works'>;
-  onselect: (selection: { draft: IdentityDraft; title: string; workId?: Id<'works'> } | null) => void;
+  onselect: (selection: { draft: IdentityDraft; title: string; workId?: Id<'works'>; metadata?: Pick<WorkMetadata, 'titles'> } | null) => void;
  } = $props();
  const client = useConvexClient(), gate = createRequestGate();
  type Candidate = WorkMetadata & { existingId?: Id<'works'> };
@@ -75,7 +75,7 @@
  });
  $effect(() => {
   const draft: IdentityDraft = { title: selectedTitle, kind, ...(chosen?.qid ? { qid: chosen.qid } : {}), ...(existingId ? { existingId } : {}), ...(manual ? { unverified: true } : {}), ...(kind === 'series' ? { seasonNumber, episodeNumber } : {}) };
-  const selection = ready ? { draft, title: kind === 'series' ? `${selectedTitle} · S${String(seasonNumber).padStart(2, '0')}E${String(episodeNumber).padStart(2, '0')}` : selectedTitle, ...(playable.data ? { workId: playable.data } : {}) } : null;
+  const selection = ready ? { draft, title: kind === 'series' ? `${selectedTitle} · S${String(seasonNumber).padStart(2, '0')}E${String(episodeNumber).padStart(2, '0')}` : selectedTitle, ...(playable.data ? { workId: playable.data } : {}), ...(selectedMetadata ? { metadata: selectedMetadata } : {}) } : null;
   untrack(() => onselect(selection));
  });
  function useExisting(id: Id<'works'>, name: string) { invalidate(); existingId = id; existingTitle = name; }

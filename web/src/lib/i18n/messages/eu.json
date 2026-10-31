@@ -323,6 +323,7 @@
 	"make.get.addFile": "gehitu fitxategi bat edo jaregin hemen",
 	"make.get.transcribeOffNeedSubs": "Audioa transkribatzea desaktibatuta dago oraingoz, beraz, hizkuntza mintzatuko azpitituluak behar dira.",
 	"make.get.noSpokenTrack": "Ez da hizkuntza mintzatuko pistarik hautatu automatikoki. Sartu azpitituluen fitxategia eskuragarri badago, bestela audioa transkribatu beharko dugu, eta horrek akatsak sor ditzake.",
+	"make.get.dubSubtitles": "Azpititulu hauek itzulpen bat dira ziurrenik, ez bikoizketa honetan esaten dena. Audioa transkribatzea hobeto egokituko da.",
 	"make.get.readAs": "{language} gisa irakurriko da.",
 	"make.get.gloss": "Glosa",
 	"make.get.glossExplain": "Zure hizkuntzan ({language}) azpititulurik eman ez denez, glosa bat sortuko dugu (itzulpen oso literala) hizkuntza honetan: {link}.",

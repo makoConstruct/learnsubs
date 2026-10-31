@@ -1,0 +1,161 @@
+# Source selection
+
+How learnsubs decides what a learnsub is built from and what a viewer sees: which audio, whose spoken text, which
+translations and which source opens. This is the one place for the goals and the rules. It describes what the code does as of
+2026-11-01. If the two disagree, fix one of them.
+
+Terms come from `docs/superpowers/specs/2026-10-31-learnsub-layers-design.md`:
+
+- **Family:** one audio recording of a work, an `entries` row. Each dub is its own family.
+- **Source:** the spoken-language text and word timings in a family: `transcript` (transcribed) or `subtitles` (supplied).
+- **Translation:** text under one source: `gloss` (very literal, generated) or `subtitles` (supplied).
+
+## What we're trying to do
+
+A learnsub teaches a language by connecting each word heard to the words that translate it. Everything below follows from that.
+
+## Principles
+
+1. **The audio is the truth.** The source must be what is said in this recording, word for word. Polish, grammar and a
+   professional subtitler's skill don't count if the words differ from the audio, because the learner hears one thing and
+   reads another.
+2. **Supplied spoken subtitles are the best source only when they transcribe this audio.** They spell better than speech
+   recognition and carry readings and names. A translation of another recording is worse than a transcript with errors.
+   So a dub's subtitles are a translation until shown otherwise, even when tagged with the dub's language.
+3. **Translations can be free; sources can't.** A translation is allowed to differ from the words, and human translations
+   are welcome. The same subtitles can be wrong as a source and right as a translation.
+4. **Nothing is attached without its video, except a gloss.** Text and timing have to be checked against the recording. A
+   gloss is made from a source already in the archive. Added later, provided subtitles come only from the video being watched.
+   A job can also take a subtitle file, but only alongside its video.
+5. **Defaults are conservative, and don't guess between candidates.** Two plausible tracks means choosing neither. Falling
+   back to transcribing costs some spelling; a wrong source spoils the whole learnsub.
+6. **The viewer decides.** Defaults steer and warnings explain, but an explicit choice stands. We warn rather than block
+   unless the track can't work at all, such as a signs-only track as a source.
+7. **Say what things are.** Sources are labelled by kind and date, never by uploader or file name. Viewers see whether text
+   was transcribed or supplied.
+8. **Layers are immutable, and nothing regenerates by itself.** Money is spent only when someone presses a button. An
+   improved engine applies to new layers. A newer gloss replaces an older one for viewers; the older stays stored.
+
+## The decisions, in order
+
+### 1. Spoken language (`/get`)
+
+`defaultSpoken` in `web/src/lib/render/track-choice.ts`, from the audio tracks' language tags. First that applies:
+
+1. A language the series already has, then the one the viewer is learning, if a track is in it.
+2. The first tagged language other than the viewer's own. A dual-audio release's dub in their language isn't what they came
+   to learn.
+3. Their own language.
+
+Untagged audio leaves the language to the one being learned, or to the viewer. Language and track follow each other when
+either is changed. An untagged track leaves the language alone.
+
+A gloss into the language being spoken gets a confirmation first (`SameLanguage.svelte`), which is rarely what anyone wants.
+
+### 2. Audio track
+
+The first track in the chosen language, or the first track. A known file opens on a track it's known for. Commentary and
+description tracks are never compared with a family or used for automatic joining (`isSecondaryTrack`). In the player,
+`defaultAudio` scores them down as well.
+
+### 3. Spoken text: subtitles or transcribing
+
+This is the decision that matters most. The form's selector defaults as follows (`pickSpokenSubtitles` in
+`web/src/routes/get/+page.svelte`, `likelyDub` and `defaultSpokenSubtitles` in `track-choice.ts`):
+
+| Situation | Default |
+|---|---|
+| The work's original language is known and isn't the one spoken | Transcribe |
+| The work's original language is the one spoken | Its subtitle track, if exactly one plainly labelled full track qualifies |
+| No original language known, and the audio has several languages | Transcribe |
+| No original language known, one audio language | Its subtitle track, on the same condition |
+
+- **Original language** is the language of the work's native titles in its metadata (Wikidata). A work with several counts
+  each as original. Choosing the work re-applies the default, unless the viewer has already chosen.
+- **Plainly labelled** means no name, or a name that's only the language (`jpn`, `Japanese`, `日本語`). `Japanese SDH` and
+  `Japanese 2` don't qualify, and two candidates means neither.
+- **Partial tracks can't be chosen as a source at all** (`isPartialSubtitle`): forced, signs, songs, karaoke, lyrics,
+  typesetting, commentary and description, whatever their language tag. Nor can a track with no dialogue left after analysis.
+- **Choosing subtitles on a likely dub shows a warning** (`make.get.dubSubtitles`), and the choice stands. The prompt to
+  supply a subtitle file is hidden there, because it would push the wrong way.
+
+Why dubs are singled out: on *The Ghost in the Shell* S01E01, the English dub says "Vice Minister Ito will be flying out with
+me." The file's own English subtitle track, tagged `eng` and a full 309 lines, says "The Vice-Minister will be joining me on
+my flight." Timed against that audio, those words would be wrong.
+
+### 4. Cleaning supplied subtitles
+
+Before a job starts, the browser shows what the pipeline will keep (`web/src/lib/subs/analyse.ts`, ported from
+`learnsubs/serve.py`):
+
+- **Songs are dropped from both sides** (`song_styles`), and where they're sung isn't transcribed.
+- **Signs and typesetting are dropped** (`sign_styles`), keeping dialogue that's only typeset. Furigana styles become readings.
+- **The line count and styles are shown under the selector**, and the cost is estimated on the dialogue that will be kept.
+
+### 5. Timing
+
+- A **transcript** keeps the word timestamps that came with it (`learnsubs/source_timing.py`).
+- **Supplied spoken subtitles** are timed against the audio by acoustic alignment (`learnsubs/align.py`, MMS).
+
+Each language's transcriber was chosen by measurement (`docs/language-support.md`). There's no viewer setting for it.
+
+### 6. Translations in a new job
+
+- **Translation subtitles** default to the fullest track in the viewer's language (`defaultSubtitles`): full or dialogue
+  names are preferred, forced and signs tracks avoided, SDH slightly avoided. With none, the choice is None.
+- **A gloss** in the viewer's language is always made (`generateGloss: true`), even when subtitles in that language were
+  supplied. This is deliberate: its literalism is useful beside a human translation, though its influence pass was 45% of
+  one measured job's cost (`docs/local-debugging/2026-10-30-e2e-apothecary-s01e16.md`). The form only mentions it when no such
+  subtitles were supplied.
+- Both can be present, and supplied subtitles list first.
+
+### 7. Adding to a family later
+
+| Addition | Needs | Rules |
+|---|---|---|
+| Gloss | Nothing but a source | One current per source and language; a newer one becomes current |
+| Translation subtitles from the video | The video open on `/watch` | Text tracks from that file. Must cover at least half the source's dialogue time (`MIN_SOURCE_OVERLAP`, checked in the browser and the pipeline). A compatible copy's offset is applied |
+| New source | The file on `/get`, in the same family | Goes through decisions 3 to 6 again, with language and track locked |
+
+A translation belongs to one source, because its pairing is built on that source's words. Adding the same subtitles to
+another source means adding them again.
+
+### 8. Which source opens
+
+`defaultSource` in `web/src/lib/learnsub/source-choice.ts`. First that applies:
+
+1. The viewer's earlier choice for this family, kept in this browser.
+2. Sources with a translation in the viewer's language.
+3. Among those, supplied subtitles over a transcript, only where the family's language is the work's original language.
+   Elsewhere it may be a dub, or the original language isn't known, so supplied subtitles get no preference.
+4. The newest.
+
+The chooser appears only with more than one source, and shows kind and date. Switching keeps the playback position.
+
+## Which file belongs where
+
+The audio fingerprint decides family membership, within the chosen work and language: filenames and tags only narrow what's
+compared. Every copy is compared with the family's first file, never through another member. Rules and measurements are in
+the layers design and `docs/library-validation.md`.
+
+A reference's six windows are spread across the film. When a new reference finds a window that's mostly repeats, such as a
+silent ending, it moves that window to the nearest place with sound (`otherStarts`). Copies read the windows the reference
+lists.
+
+## Known limits
+
+- **A dub-only file with no work chosen looks like an original.** One audio track and no metadata gives nothing to go on. A
+  job can't start without a work, but a work added by hand has no original language.
+- **Wikidata can be wrong or missing.** A native title in the wrong language gives the wrong default, in either direction.
+- **The warning can show on an original.** With several audio languages and no original language known, choosing the true
+  original's subtitles still warns. A work from Wikidata normally settles it.
+- **SDH of a dub's own language is treated like any other track.** It often does follow the dub, but it isn't chosen by
+  default, and choosing it warns.
+- **Original-language subtitles aren't always verbatim.** Some are condensed for reading speed. We can't detect that yet.
+- **Nothing measures a chosen source against the audio.** Alignment times whatever text it's given.
+
+## Changing this
+
+- Any new text the viewer sees needs its exact English approved, then all 77 languages (`CLAUDE.md`).
+- `web/e2e/library-creation.spec.ts` and `track-choice.spec.ts` pin decisions 1 to 3 and 6. `source-choice` has its own spec.
+- `analyse.ts` and `learnsubs/serve.py` must keep agreeing, and so must the two `MIN_SOURCE_OVERLAP` values.

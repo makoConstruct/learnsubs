@@ -323,6 +323,7 @@
 	"make.get.addFile": "dodaj datoteku ili je ispusti ovdje",
 	"make.get.transcribeOffNeedSubs": "Transkripcija zvuka zasad je isključena, pa su potrebni titlovi na govornom jeziku.",
 	"make.get.noSpokenTrack": "Nijedan zapis na govornom jeziku nije automatski odabran. Umetnite datoteku titlova ako je imate; u suprotnom ćemo morati transkribirati zvuk, što može unijeti pogreške.",
+	"make.get.dubSubtitles": "Ovi su titlovi vjerojatno prijevod, a ne ono što se govori u ovoj sinkronizaciji. Transkripcija zvuka bolje će se podudarati.",
 	"make.get.readAs": "Čita se kao {language}.",
 	"make.get.gloss": "Glosa",
 	"make.get.glossExplain": "Budući da nisu priloženi titlovi za {language}, napravit ćemo glosu (vrlo doslovan prijevod) na {link}.",

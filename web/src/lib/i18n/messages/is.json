@@ -323,6 +323,7 @@
 	"make.get.addFile": "bættu við skrá eða slepptu henni hér",
 	"make.get.transcribeOffNeedSubs": "Slökkt er á uppskrift hljóðs í bili, svo textar á talaða tungumálinu eru nauðsynlegir.",
 	"make.get.noSpokenTrack": "Engin rás á talaða tungumálinu var valin sjálfkrafa. Settu inn textaskrána ef hún er til, annars þurfum við að skrifa upp hljóðið, sem getur valdið villum.",
+	"make.get.dubSubtitles": "Þessir textar eru líklega þýðing, ekki það sem sagt er í þessari talsetningu. Betra samræmi fæst með því að skrifa upp hljóðið.",
 	"make.get.readAs": "Lesið sem {language}.",
 	"make.get.gloss": "Glósur",
 	"make.get.glossExplain": "Þar sem engir textar fylgdu á þínu tungumáli ({language}) búum við til glósur (mjög bókstaflega þýðingu). Tungumál: {link}.",

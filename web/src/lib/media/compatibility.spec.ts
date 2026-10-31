@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assessCompatibility, decodeEnd, languagesAgree, mismatch, paddedFrames, referenceWindows, validReference, type AudioReference, type MediaProfile } from './compatibility';
+import { assessCompatibility, distinctive, otherStarts, decodeEnd, languagesAgree, mismatch, paddedFrames, referenceWindows, validReference, type AudioReference, type MediaProfile } from './compatibility';
 
 const profile: MediaProfile = { version: 1, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 2, language: 'ja' } };
 const hashes = Array.from({ length: 220 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0);
@@ -103,5 +103,29 @@ describe('compatible audio timelines', () => {
 	it('schedules bounded windows within the playable range', () => {
 		expect(referenceWindows(profile)).toEqual([0, 114, 228, 342, 456, 570].map(start => ({ start, duration: 30 })));
 		expect(referenceWindows({ ...profile, audio: { ...profile.audio, start: 10, end: 20 } })).toEqual([{ start: 10, duration: 10 }]);
+	});
+});
+
+describe('moving a reference\'s silent window', () => {
+	const windows = [0, 288, 576, 864, 1152, 1440].map(start => ({ start, duration: 30 }));
+	it('calls silence and mostly silence not distinctive', () => {
+		expect(distinctive(Array(221).fill(7))).toBe(false);
+		expect(distinctive([...Array(150).fill(7), ...Array.from({ length: 71 }, (_, i) => i)])).toBe(false);
+		expect(distinctive(Array.from({ length: 221 }, (_, i) => i))).toBe(true);
+	});
+	it('moves the last window only inward and the first only forward, nearest first, clear of their neighbours', () => {
+		expect(otherStarts(windows, 5)).toEqual([1407.75, 1375.5, 1343.25, 1311, 1278.75, 1246.5, 1214.25, 1182]);
+		expect(otherStarts(windows, 0).slice(0, 2)).toEqual([32.25, 64.5]);
+		expect(otherStarts(windows, 0).at(-1)).toBe(258);
+	});
+	it('tries both sides of a window in the middle', () => {
+		const starts = otherStarts(windows, 2);
+		expect(starts.slice(0, 2)).toEqual([576 - 32.25, 576 + 32.25]);
+		expect(Math.min(...starts)).toBe(318);
+		expect(Math.max(...starts)).toBe(834);
+	});
+	it('has nowhere to go with no room between windows', () => {
+		expect(otherStarts([{ start: 0, duration: 30 }, { start: 30, duration: 30 }, { start: 60, duration: 30 }], 2)).toEqual([]);
+		expect(otherStarts([{ start: 0, duration: 30 }], 0)).toEqual([]);
 	});
 });

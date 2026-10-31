@@ -323,6 +323,7 @@
 	"make.get.addFile": "voeg een bestand toe of sleep het hierheen",
 	"make.get.transcribeOffNeedSubs": "Audio transcriberen is voorlopig uitgeschakeld, dus zijn ondertitels in de gesproken taal nodig.",
 	"make.get.noSpokenTrack": "Er is niet automatisch een ondertitelspoor in de gesproken taal geselecteerd. Voeg het ondertitelbestand toe als je het hebt; anders moeten we de audio transcriberen, wat fouten kan opleveren.",
+	"make.get.dubSubtitles": "Deze ondertitels zijn waarschijnlijk een vertaling, niet wat er in deze nasynchronisatie wordt gezegd. De audio transcriberen sluit beter aan.",
 	"make.get.readAs": "Gelezen als {language}.",
 	"make.get.gloss": "Glosse",
 	"make.get.glossExplain": "Omdat er geen ondertitels in het {language} zijn meegeleverd, maken we een glosse (een zeer letterlijke vertaling) in het {link}.",

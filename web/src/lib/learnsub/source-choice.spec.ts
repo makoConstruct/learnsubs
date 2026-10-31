@@ -7,21 +7,28 @@ const source = (_id: string, kind: 'transcript' | 'subtitles', createdAt: number
 describe('defaultSource', () => {
 	it('takes the remembered source, if it still exists', () => {
 		const sources = [source('a', 'transcript', 1), source('b', 'subtitles', 2, 'de')];
-		expect(defaultSource(sources, 'de', 'a')).toBe('a');
-		expect(defaultSource(sources, 'de', 'gone')).toBe('b');
+		expect(defaultSource(sources, 'de', 'a', true)).toBe('a');
+		expect(defaultSource(sources, 'de', 'gone', true)).toBe('b');
 	});
 	it("then a source with the viewer's language", () => {
-		expect(defaultSource([source('a', 'transcript', 1, 'de'), source('b', 'subtitles', 2, 'fr')], 'de', null)).toBe('a');
+		expect(defaultSource([source('a', 'transcript', 1, 'de'), source('b', 'subtitles', 2, 'fr')], 'de', null, true)).toBe('a');
 	});
 	it('then subtitles over a transcript', () => {
-		expect(defaultSource([source('a', 'subtitles', 1, 'fr'), source('b', 'transcript', 2, 'fr')], 'de', null)).toBe('a');
+		expect(defaultSource([source('a', 'subtitles', 1, 'fr'), source('b', 'transcript', 2, 'fr')], 'de', null, true)).toBe('a');
 	});
 	it("prefers subtitles among the sources with the viewer's language", () => {
 		const sources = [source('a', 'subtitles', 1), source('b', 'subtitles', 2, 'de'), source('c', 'transcript', 3, 'de')];
-		expect(defaultSource(sources, 'de', null)).toBe('b');
+		expect(defaultSource(sources, 'de', null, true)).toBe('b');
+	});
+	it('gives subtitles no preference on a family that may be a dub: the newest opens', () => {
+		const older = [source('a', 'subtitles', 1, 'de'), source('b', 'transcript', 2, 'de')];
+		expect(defaultSource(older, 'de', null, false)).toBe('b');
+		expect(defaultSource(older, 'de', 'a', false)).toBe('a');
+		expect(defaultSource([source('a', 'transcript', 1, 'de'), source('b', 'subtitles', 2, 'de')], 'de', null, false)).toBe('b');
+		expect(defaultSource([source('a', 'subtitles', 1), source('b', 'transcript', 2, 'de')], 'de', null, false)).toBe('b');
 	});
 	it('then the newest', () => {
-		expect(defaultSource([source('a', 'transcript', 1), source('b', 'transcript', 3), source('c', 'transcript', 2)], 'de', null)).toBe('b');
+		expect(defaultSource([source('a', 'transcript', 1), source('b', 'transcript', 3), source('c', 'transcript', 2)], 'de', null, true)).toBe('b');
 	});
 });
 

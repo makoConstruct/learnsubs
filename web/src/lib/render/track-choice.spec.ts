@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, isPartialSubtitle, trackLanguage, type TrackChoice, isSecondaryTrack } from './track-choice';
+import { defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, isPartialSubtitle, trackLanguage, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -86,5 +86,21 @@ describe('isSecondaryTrack', () => {
 		expect(isSecondaryTrack({ name: '', description: true })).toBe(true);
 		expect(isSecondaryTrack({ name: 'Japanese 5.1' })).toBe(false);
 		expect(isSecondaryTrack({})).toBe(false);
+	});
+});
+
+describe('likelyDub', () => {
+	it('goes by the work\'s original language where it is known', () => {
+		expect(likelyDub('en', ['ja'], ['jpn', 'eng'])).toBe(true);
+		expect(likelyDub('ja', ['ja'], ['jpn', 'eng'])).toBe(false);
+		expect(likelyDub('fr', ['en'], ['fre'])).toBe(true);
+		expect(likelyDub('pt', ['pt-BR'], ['por'])).toBe(false);
+		expect(likelyDub('en', ['ja', 'en'], ['eng'])).toBe(false);
+	});
+	it('without one, a file with several spoken languages could be either', () => {
+		expect(likelyDub('ja', [], ['jpn', 'eng'])).toBe(true);
+		expect(likelyDub('ja', [], ['jpn', 'jpn'])).toBe(false);
+		expect(likelyDub('ja', [], ['jpn', 'und'])).toBe(false);
+		expect(likelyDub('ja', [], ['jpn'])).toBe(false);
 	});
 });

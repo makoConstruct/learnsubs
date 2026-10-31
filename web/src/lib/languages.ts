@@ -73,6 +73,9 @@ export function normalizeLanguage(tag: string): string {
 	const primary = tag.trim().toLowerCase().replace(/_/g, '-').split('-')[0];
 	return ALIAS.get(primary) ?? primary;
 }
+/** Whether `language` is one a work was made in: `originals`, the languages of its native titles, regional forms aside. */
+export const isOriginalLanguage = (language: string, originals: readonly string[]) =>
+	originals.some((original) => normalizeLanguage(original) === normalizeLanguage(language));
 /** A translation language must be one the pipeline can name in its prompts. */
 export const isTranslationLanguage = (code: string) => !!info(code);
 

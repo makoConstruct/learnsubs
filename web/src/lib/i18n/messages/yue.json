@@ -323,6 +323,7 @@
 	"make.get.addFile": "加檔案，或者拖放到呢度",
 	"make.get.transcribeOffNeedSubs": "轉錄音訊功能暫時關閉咗，所以需要對白語言嘅字幕。",
 	"make.get.noSpokenTrack": "冇自動揀到對白語言嘅字幕軌。如果有字幕檔案請加入，唔係嘅話我哋只可以轉錄音訊，噉可能會有錯。",
+	"make.get.dubSubtitles": "呢啲字幕好可能係譯文，唔係呢個配音講嘅內容。轉錄音訊會更加吻合。",
 	"make.get.readAs": "當做{language}讀取。",
 	"make.get.gloss": "直譯",
 	"make.get.glossExplain": "因為冇提供{language}字幕，我哋會整一份{link}直譯（一種好逐字嘅翻譯）。",

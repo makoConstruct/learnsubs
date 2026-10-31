@@ -323,6 +323,7 @@
 	"make.get.addFile": "pievienojiet failu vai ievelciet to šeit",
 	"make.get.transcribeOffNeedSubs": "Audio transkripcija šobrīd ir izslēgta, tāpēc ir nepieciešami subtitri runātajā valodā.",
 	"make.get.noSpokenTrack": "Runātās valodas celiņš netika izvēlēts automātiski. Ja jums ir subtitru fails, pievienojiet to, citādi mums būs jātranskribē audio, kas var radīt kļūdas.",
+	"make.get.dubSubtitles": "Šie subtitri, visticamāk, ir tulkojums, nevis tas, kas tiek teikts šajā dublējumā. Audio transkribēšana atbildīs labāk.",
 	"make.get.readAs": "Nolasīts kā {language} valoda.",
 	"make.get.gloss": "Glosa",
 	"make.get.glossExplain": "Tā kā {language} subtitri netika pievienoti, mēs izveidosim glosu (ļoti burtisku tulkojumu) {link} valodā.",

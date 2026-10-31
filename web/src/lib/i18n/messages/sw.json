@@ -323,6 +323,7 @@
 	"make.get.addFile": "ongeza faili au iburute hapa",
 	"make.get.transcribeOffNeedSubs": "Kunukuu sauti kumezimwa kwa sasa, kwa hivyo manukuu ya lugha inayozungumzwa yanahitajika.",
 	"make.get.noSpokenTrack": "Hakuna mkondo wa lugha inayozungumzwa uliochaguliwa kiotomatiki. Weka faili la manukuu ikiwa unalo, la sivyo tutalazimika kunukuu sauti, jambo linaloweza kusababisha makosa.",
+	"make.get.dubSubtitles": "Manukuu haya huenda ni tafsiri, si yale yanayosemwa katika uigizaji huu wa sauti. Kunukuu sauti kutalingana vizuri zaidi.",
 	"make.get.readAs": "Soma kama {language}.",
 	"make.get.gloss": "Gloss",
 	"make.get.glossExplain": "Kwa kuwa hakuna manukuu ya {language} yaliyotolewa, tutatengeneza gloss (tafsiri ya neno kwa neno) kwa {link}.",
