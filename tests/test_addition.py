@@ -3,14 +3,18 @@ is paid for (serve.run_addition)."""
 import json
 import tempfile
 import unittest
+from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+
+import pysubs2
 
 from learnsubs import addition, gloss, influence, langs, serve
 from learnsubs.layers import split, translation_layer
 from learnsubs.pair import pair_section
 from learnsubs.sealed import seal, unseal
+from learnsubs.text import load_cues
 from learnsubs.timings import crc, export
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -96,11 +100,83 @@ class RebuildSourceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source"):
             addition.rebuild_source(source, self.fr, self.d)
 
-    def test_a_word_the_export_would_place_elsewhere_is_refused(self):
-        # Bonjour's first o is at 1; a stored word there can't come back from its surface.
+    def add_gloss(self, source, lang):
+        """A gloss paired with the rebuilt source, exported, on the stored source: its units' words, in order."""
+        n = len(source["cues"])
+        (self.d / "tr.srt").write_text("\n".join(
+            f"{i + 1}\n00:00:{1 + i * 3:02},000 --> 00:00:{3 + i * 3:02},000\ngute {i}\n" for i in range(n)))
+        units = pair_section(self.d, lang, tr=langs.translation("de"))
+        out, _ = export(self.d, lang, units, {}, with_text=True, kind="gloss", language="de")
+        return [i for unit in translation_layer(source, out)["units"] for i in unit["src"]]
+
+    def made(self, lang, lines):
+        """The source layer a job would store for these cues, with the real tokenizer and evenly spread word times."""
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            subs = pysubs2.SSAFile()
+            for i, text in enumerate(lines):
+                subs.append(pysubs2.SSAEvent(start=1000 + i * 3000, end=3000 + i * 3000, text=text.replace("\n", "\\N")))
+            subs.save(str(d / "src.srt"), format_="srt")
+            subs.save(str(d / "tr.srt"), format_="srt")
+            cues = []
+            for c in load_cues(d / "src.srt", lang.clean):
+                ws = lang.tokenize(c.text)
+                step = (c.end - c.start) / 1000 / max(1, len(ws))
+                for k, w in enumerate(ws):
+                    w.start, w.end = round(c.start / 1000 + k * step, 3), round(c.start / 1000 + (k + 1) * step, 3)
+                cues.append({"start": c.start / 1000, "end": c.end / 1000, "offset": 0, "text": c.text,
+                             "words": [asdict(w) for w in ws]})
+            (d / "src_aligned.json").write_text(json.dumps({"lang": lang.code, "cues": cues}, ensure_ascii=False))
+            units = pair_section(d, lang, tr=langs.translation("en"))
+            timings, misses = export(d, lang, units, {}, with_text=True, kind="gloss", language="en")
+        return split(timings)[0], [m for m in misses if m[0] == "src"]
+
+    def test_a_film_with_a_word_holding_an_unusual_space_can_have_a_gloss_added(self):
+        # The export takes such a word for a miss, though it found it, and is left past it: finding the next words
+        # again, from where a rebuilt cue's cursor would be, puts them elsewhere.
+        cases = {"fr": ["Tu vas\u00a0? avec moi", "Quoi\u00a0! Non, non", "«\u00a0Bonjour\u00a0»", "Il a dit\u00a0: allons-y",
+                        "Oui\u00a0? Où es-tu", "Tu vas ? avec moi", "Quoi ! Non, non"],
+                 "ja": ["そうか\u3000…\u3000かなり", "何？\u3000お前", "行くぞ\nはい", "そうだ\u3000！だから", "５０％の確率だ"],
+                 "de": ["Was ist das?", "Komm – schnell"], "en": ["I said - wait", "Well... okay", "Hello  there !"]}
+        with_miss = 0
+        for code, lines in cases.items():
+            for text in lines:
+                with self.subTest(text=text), tempfile.TemporaryDirectory() as tmp:
+                    self.d = Path(tmp)
+                    lang = langs.get(code)
+                    source, misses = self.made(lang, [text])
+                    with_miss += bool(misses)
+                    addition.rebuild_source(source, lang, self.d)
+                    self.assertEqual(self.add_gloss(source, lang), [i for i, w in enumerate(source["words"]) if w["runs"]])
+        self.assertGreaterEqual(with_miss, 4)  # the cases this is about
+
+    def test_a_word_is_carried_where_it_is_stored(self):
+        # Bonjour's first o is at 1: a stored word at the second keeps its place, where finding it again wouldn't.
         source = {**base(), "words": [word(0, [4, 5], 1, 2)]}
-        with self.assertRaisesRegex(ValueError, "word in cue 0"):
-            addition.rebuild_source(source, self.fr, self.d)
+        addition.rebuild_source(source, self.fr, self.d)
+        self.assertEqual(self.add_gloss(source, self.fr), [0])
+
+    def test_times_the_export_would_change_are_refused_before_anything_is_paid_for(self):
+        for times in ((1.23456, 2), (1, 2.00001)):
+            with self.subTest(times=times), self.assertRaisesRegex(ValueError, "times"):
+                addition.rebuild_source({**base(), "words": [word(0, [0, 7], *times)]}, self.fr, self.d)
+
+    def test_other_places_an_earlier_addition_found_a_word_are_not_paired_again(self):
+        # A learnsub from before layers: its addition found "o" and "r" at other places, which split keeps after the
+        # cue's words, for that translation to refer to.
+        text = "Bonjour"
+        tr = lambda *src, **more: {"kind": "gloss", "language": "en", "provenance": "generated", "cues": [[1000, 2000, "x"]],
+                                   "texts": ["Hi"], "units": [{"start": 1, "end": 2, "src": list(src), "tr": [[0, [0, 2]]],
+                                                               "influence": None}], **more}
+        b, o, r = [0, [0, 1], 1, 1.2], [0, [4, 5], 1.2, 1.5], [0, [6, 7], 1.5, 2]
+        source, _ = split({"format": "learnsub-timings", "version": 3, "lang": "fr",
+                           "source": {"cues": [[1000, 2000, crc(text)]], "texts": [text]},
+                           "translations": [tr(b, o, r), tr(b, [0, [1, 2], 1.2, 1.5], r, language="de")]})
+        self.assertEqual([w["runs"] for w in source["words"]], [[0, 1], [4, 5], [6, 7], [1, 2]])
+        addition.rebuild_source(source, self.fr, self.d)
+        [cue] = json.loads((self.d / "src_aligned.json").read_text())["cues"]
+        self.assertEqual([w["runs"] for w in cue["words"]], [[0, 1], [4, 5], [6, 7]])
+        self.assertEqual(self.add_gloss(source, self.fr), [0, 1, 2])
 
     def test_a_source_without_its_text_is_refused(self):
         source = base()
@@ -134,7 +210,7 @@ class RunAdditionTest(unittest.TestCase):
 
         def upload(url, *, content, **kwargs):
             uploaded[url] = unseal(content, KEY)
-            return SimpleNamespace(raise_for_status=lambda: None)
+            return SimpleNamespace(status_code=200, raise_for_status=lambda: None)
 
         rep = SimpleNamespace(send=lambda *b, **kw: events.extend(b) or True, stage=lambda *a, **kw: None,
                               spend=lambda *a, **kw: self.spent.append(a), log=lambda *a: None,

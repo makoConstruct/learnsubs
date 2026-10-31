@@ -40,7 +40,7 @@ import modal
 APP_NAME = "learnsubs-pipeline"
 T4_USD_PER_S = 0.59 / 3600  # Modal's T4 price, for the alignment's spend record
 MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs spends at a time; more wait their turn
-ATTEMPTS = 4  # per callback request, 1, 2 and 4 s apart, on transport errors, 408, 429 and 5xx
+ATTEMPTS = 4  # per callback request and upload, 1, 2 and 4 s apart, on transport errors, 408, 429 and 5xx
 URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"<>]+", re.I)
 FORMAT_VERSION = 4
 # What made each stage's output, written to its layer once. Update by hand when a stage's model, prompt or parameters
@@ -84,6 +84,22 @@ secret = modal.Secret.from_name("learnsubs")
 def error_text(e: BaseException) -> str:
     """An exception as the job reports it, without URLs: httpx errors quote the inputs' signed URLs."""
     return URL.sub("<url>", f"{type(e).__name__}: {e}")
+
+
+def retrying(request):
+    """request()'s response, retrying transport errors, 408, 429 and 5xx (ATTEMPTS); raises if there is none."""
+    import httpx
+    for attempt in range(ATTEMPTS):
+        if attempt:
+            time.sleep(2 ** (attempt - 1))
+        try:
+            r = request()
+        except httpx.TransportError:
+            if attempt == ATTEMPTS - 1:
+                raise
+            continue
+        if not (r.status_code in (408, 429) or r.status_code >= 500) or attempt == ATTEMPTS - 1:
+            return r.raise_for_status()
 
 
 class Reporter:
@@ -139,18 +155,7 @@ class Reporter:
 
     def _post(self, path, body):
         """The response to `body` at the callback + path, retrying transient failures; raises if there is none."""
-        import httpx
-        for attempt in range(ATTEMPTS):
-            if attempt:
-                time.sleep(2 ** (attempt - 1))
-            try:
-                r = self.http.post(self.url + path, json=body)
-            except httpx.TransportError:
-                if attempt == ATTEMPTS - 1:
-                    raise
-                continue
-            if not (r.status_code in (408, 429) or r.status_code >= 500) or attempt == ATTEMPTS - 1:
-                return r.raise_for_status()
+        return retrying(lambda: self.http.post(self.url + path, json=body))
 
     def stage(self, id, state="active", **counts):
         self.send({"type": "stage", "id": id, "state": state, **counts}, now=True)
@@ -421,14 +426,17 @@ def translation_engine(kind: str) -> dict:
 
 
 def upload_layers(rep: Reporter, key: str, layers: dict) -> dict:
-    """Seals each of {role: layer} and uploads it. Returns their stored keys, by role."""
+    """Seals each of {role: layer} and uploads it, retrying as callbacks do. Returns their stored keys, by role. Each asks
+    for its URL as it starts: retries over three uploads could outlast one asked for at the start (15 minutes)."""
     import httpx
     from .sealed import seal
-    urls = rep.upload_urls(list(layers))
+    keys = {}
     for role, layer in layers.items():
-        httpx.put(urls[role]["url"], content=seal(layer, key), headers={"content-type": "application/octet-stream"},
-                  timeout=120).raise_for_status()
-    return {role: urls[role]["key"] for role in layers}
+        target, body = rep.upload_urls([role])[role], seal(layer, key)
+        retrying(lambda: httpx.put(target["url"], content=body, headers={"content-type": "application/octet-stream"},
+                                   timeout=120))
+        keys[role] = target["key"]
+    return keys
 
 
 def translations_done(layers: list[dict], keys: dict) -> list[dict]:

@@ -12,6 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import httpx
+
 from learnsubs import gloss, influence, langs, readings, serve, transcribe
 from learnsubs.layers import split
 from learnsubs.sealed import unseal
@@ -143,7 +145,7 @@ class PipelineTranslationsTest(unittest.TestCase):
 
         def upload(url, *, content, **kwargs):
             uploaded[url] = unseal(content, "12" * 32)
-            return SimpleNamespace(raise_for_status=lambda: None)
+            return SimpleNamespace(status_code=200, raise_for_status=lambda: None)
 
         rep = SimpleNamespace(
             send=lambda *batch, **kwargs: events.extend(batch) or True, stage=lambda *args, **kwargs: None,
@@ -311,6 +313,63 @@ class PipelineTranslationsTest(unittest.TestCase):
             with self.subTest(**languages), self.assertRaises(ValueError):
                 self.produce(english=True, **languages)
             self.assertEqual(self.aligned, 0)
+
+
+class UploadLayersTest(unittest.TestCase):
+    LAYERS = {"source": {"a": 1}, "translation-0": {"b": 2}, "translation-1": {"c": 3}}
+
+    def upload(self, answers):
+        """upload_layers against `answers`, each a status or an exception, then 200s. Returns the PUT URLs, the URLs asked
+        for and the waits."""
+        puts, asked, waits, answers = [], [], [], iter(answers)
+
+        def put(url, *, content, **kwargs):
+            puts.append((url, unseal(content, "12" * 32)))
+            answer = next(answers, 200)
+            if isinstance(answer, Exception):
+                raise answer
+            request = httpx.Request("PUT", url)
+            return httpx.Response(answer, request=request)
+
+        def urls(roles):
+            asked.extend(roles)
+            return {r: {"url": f"https://objects/{r}?put", "key": f"stored/{r}"} for r in roles}
+
+        self.keys = None
+        with patch("httpx.put", put), patch.object(serve.time, "sleep", waits.append):
+            try:
+                self.keys = serve.upload_layers(SimpleNamespace(upload_urls=urls), "12" * 32, self.LAYERS)
+            finally:
+                self.puts, self.asked, self.waits = puts, asked, waits
+
+    def test_uploads_each_layer_under_its_own_url_once(self):
+        self.upload([])
+        self.assertEqual(self.keys, {r: f"stored/{r}" for r in self.LAYERS})
+        self.assertEqual(self.puts, [(f"https://objects/{r}?put", layer) for r, layer in self.LAYERS.items()])
+        self.assertEqual(self.asked, list(self.LAYERS))
+        self.assertEqual(self.waits, [])
+
+    def test_retries_transient_failures_of_each_with_the_same_bytes_and_url(self):
+        self.upload([503, httpx.ConnectError("no route"), 429, 200, 500, 200])
+        self.assertEqual(self.keys, {r: f"stored/{r}" for r in self.LAYERS})
+        self.assertEqual([url.split("/")[-1] for url, _ in self.puts],
+                         ["source?put"] * 4 + ["translation-0?put"] * 2 + ["translation-1?put"])
+        self.assertEqual(self.waits, [1, 2, 4, 1])
+        self.assertEqual(self.asked, list(self.LAYERS))  # no URL asked for twice
+
+    def test_gives_up_after_the_attempts_and_uploads_no_more(self):
+        with self.assertRaises(httpx.HTTPStatusError):
+            self.upload([503] * serve.ATTEMPTS)
+        self.assertEqual(len(self.puts), serve.ATTEMPTS)
+        self.assertEqual(self.asked, ["source"])
+        with self.assertRaises(httpx.TransportError):
+            self.upload([httpx.ReadTimeout("slow")] * serve.ATTEMPTS)
+        self.assertEqual(len(self.puts), serve.ATTEMPTS)
+
+    def test_a_refusal_is_not_retried(self):
+        with self.assertRaises(httpx.HTTPStatusError):
+            self.upload([403])
+        self.assertEqual((len(self.puts), self.waits), (1, []))
 
 
 if __name__ == "__main__":

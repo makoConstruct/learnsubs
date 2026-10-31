@@ -14,12 +14,14 @@ from pathlib import Path
 import pysubs2
 
 from .text import Word, _core, canon, load_cues
-from .timings import crc, rebuild, spans
+from .timings import crc, rebuild
 
 
 def rebuild_source(source: dict, lang, d: Path):
-    """d/src.srt and d/src_aligned.json, as the pipeline wrote them before pairing, from a source layer. Raises
-    ValueError if they wouldn't give back the stored cues, or words a translation's units can refer to."""
+    """d/src.srt and d/src_aligned.json, as the pipeline wrote them before pairing, from a source layer. Each word
+    carries its stored `runs`, which timings.export keeps rather than finding the word in its cue again, so a
+    translation's units refer to the stored words. Raises ValueError if they wouldn't give back the stored cues, or a
+    word's stored times."""
     texts = source.get("texts")
     if not texts or any(t is None for t in texts):
         raise ValueError("this learnsub has no source text to translate")
@@ -32,20 +34,25 @@ def rebuild_source(source: dict, lang, d: Path):
         raise ValueError("the source subtitles can't be rebuilt from this learnsub")
 
     words: list[list[dict]] = [[] for _ in cues]
-    cursor = [0] * len(cues)  # where timings.export will have got to in each cue, finding these words again
+    reached = [0] * len(cues)  # the end of the last word kept in each cue
     for w in source["words"]:
         cue, runs = w["cue"], w["runs"]
         if not runs:
             continue  # a word the export couldn't place in its cue's text
+        # A cue's words run forward. Earlier in its cue than that, it's another place an addition from before layers
+        # found a word at: its translation still refers to it, but a new one would pair the word twice.
+        if runs[0] < reached[cue]:
+            continue
+        reached[cue] = runs[-1]
+        if any(t and round(t, 3) != t for t in (w["start"], w["end"])):  # the export rounds times to this
+            raise ValueError(f"a word in cue {cue} has times a new translation couldn't refer to")
         surface = rebuild(texts[cue], runs)
-        found, cursor[cue] = spans(surface, texts[cue], cursor[cue])
-        if found != runs:
-            raise ValueError(f"a word in cue {cue} wouldn't be found again in this learnsub's source")
         kana, romaji = w.get("read", ("", ""))
         # The file keeps no cores. Stripping punctuation gives the tokenizer's, except for a symbol it reads as a
         # word of its own (Japanese ％, パーセント), which is its own core.
         core = _core(surface) or surface.strip()
-        words[cue].append(asdict(Word(surface, core, "", "", "", start=w["start"], end=w["end"], kana=kana, romaji=romaji)))
+        words[cue].append({**asdict(Word(surface, core, "", "", "", start=w["start"], end=w["end"], kana=kana, romaji=romaji)),
+                           "runs": runs})
     out = []
     for c, (start, end, _), ws in zip(cues, source["cues"], words):
         starts = [w["start"] for w in ws if w["start"] is not None]
