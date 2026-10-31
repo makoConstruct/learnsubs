@@ -186,7 +186,7 @@
 			</DownloadMenu>
 		</div>
 		{#if reading}
-			<p class="status measure"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('make.job.readingSubs')}</p>
+			<p class="status measure" role="status" aria-label={t('make.job.loading')}><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></p>
 		{:else if needKey}
 			<section class="measure" style="margin-top:20px">
 				<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs) => addVideo(fs[0])}>

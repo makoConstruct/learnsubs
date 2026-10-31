@@ -33,13 +33,14 @@ test.beforeAll(async () => {
 	const client = fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
 if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',sealed:true,audioTrack:1,...(window.currentEntry?{formatVersion:3}:{})};
-if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',sealed:false,audioTrack:1};
+if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',sealed:!!window.sealedJob,audioTrack:1};
 if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...(window.removedEntry?{}:{entryId:'entry-1'}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
 if(name==='economy:offer'){window.offerAsked=a;return window.glossOffer===undefined?{kind:'anon',left:3}:window.glossOffer;}
 if(name==='compatibility:status')return {retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
 if(name==='compatibility:fileAccess')return {status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
+if(name==='jobs:isFile'){await window.fileCheck;return true;}
 if(name==='entries:timingsUrl'){(window.urlVersions??=[]).push(args.version);return window.legacyRevision&&args.version===3?null:'/offset-timings';}throw new Error('Unexpected query '+name);},
 mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:addTranslation'){if(window.addRefused)throw {data:{code:window.addRefused}};return 'job-9';}throw new Error('Unexpected mutation '+name);},
 action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});throw new Error('Unexpected action '+name);}});`);
@@ -302,6 +303,24 @@ test('a finished job whose entry was removed says there is no such job, and asks
  await page.goto(`${base}job-result`);
  await expect(page.getByRole('heading',{name:'No such job'})).toBeVisible();
  await expect(page.getByText('Choose the video',{exact:true})).toHaveCount(0);
+});
+
+
+test('a finished sealed job with no key here asks for the video, and takes the key from it', async ({page})=>{
+ page.on('pageerror', error=>{throw error;});
+ await page.addInitScript(()=>{const w=window as any;w.sealedJob=true;w.fileCheck=new Promise(resolve=>{w.passFileCheck=resolve;});});
+ await page.route('**/job-result', r=>r.fulfill({contentType:'text/html',body:`<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>`}));
+ await page.route('**/offset-timings',r=>r.fulfill({json:timings}));
+ await page.goto(`${base}job-result`);
+ await expect(page.getByText('Choose the video',{exact:true})).toBeVisible();
+ await page.locator('input[type=file]').setInputFiles(videoPath);
+ await expect(page.getByRole('status',{name:'Loading…'})).toBeVisible();
+ await expect(page.getByText('Reading the subtitles in your video')).toHaveCount(0);
+ await page.evaluate(()=>(window as any).passFileCheck());
+ await expect(page.getByRole('status',{name:'Loading…'})).toHaveCount(0);
+ await expect(page.getByText('Choose the video',{exact:true})).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(()=>(window as any).urlVersions?.length)).toBeGreaterThan(0);
+ expect(await page.evaluate(async()=>(await import(/* @vite-ignore */ '/src/lib/saveas.ts')).recallKey('job:job-1'))).toMatch(/^[0-9a-f]{64}$/);
 });
 
 
