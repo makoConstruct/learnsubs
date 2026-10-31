@@ -180,6 +180,31 @@ test('a plain video neither takes nor loses a learnsub\'s kept offset for the fi
 	await expect.poll(stored).toMatchObject({ offset: 0, visible: true, learnsubOffset: 0.5 });
 });
 
+test('the Player link from an entry is really plain, and shares no learnsub; an entry link from there opens the entry', async ({ page }) => {
+	await learning(page, 'ja');
+	await openLearnsub(page, { ...japanese, audioTrack: 2 });
+	await page.evaluate(() => { (window as unknown as { samePage: boolean }).samePage = true; });
+	await seek(page, 3);
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await page.getByRole('link', { name: 'Player', exact: true }).click();
+	await expect(page).toHaveURL(/\/watch$/);
+	await expect(page.locator('.subs-layer')).toHaveCount(0);
+	await expect(page.getByLabel('Timing offset')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toBeVisible();
+	await expect(page.getByText(/spoken cues/)).toHaveCount(0);
+	await seek(page, 3);
+	await expect(page.locator('.plain-subtitles')).toHaveText('Hello there');
+	// Back: the same page, client-side, opens the entry again with the file it has.
+	await page.evaluate(() => { const a = document.createElement('a'); a.href = '/watch?entry=1'; a.id = 'to-entry'; a.textContent = 'entry'; document.body.append(a); });
+	await page.locator('#to-entry').click();
+	await expect(page).toHaveURL(/\/watch\?entry=1$/);
+	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toHaveCount(0);
+	await seek(page, 3);
+	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	expect(await page.evaluate(() => (window as unknown as { samePage?: boolean }).samePage)).toBe(true);
+});
+
 test('Change video leaves a remembered plain video closed and allows a replacement', async ({ page }) => {
 	await learning(page, 'ja');
 	await page.goto(`${base()}/watch`);

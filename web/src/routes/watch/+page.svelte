@@ -108,13 +108,18 @@
 		const e = entry.data;
 		return e ? JSON.stringify([e._id, e.sealed, e.timingsKey, e.formatVersion, e.generated, e.audioTrack]) : null;
 	});
+	function closeEntry() {
+		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null;
+		registration?.abort(); registering = false; registrationMessage = '';
+	}
 	$effect(() => {
 		const f = picked.file, fp = picked.fp;
 		accessRevision;
+		// The Player link from an entry stays on this component, with the video: nothing of the entry stays.
+		if (no === null) { closeEntry(); subs = []; return; }
 		if (!timingsSource || guest) return;
 		const e = untrack(() => entry.data)!;
-		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null;
-		registration?.abort(); registering = false; registrationMessage = '';
+		closeEntry();
 		if (e.sealed && (!f || !fp)) return;
 		error = '';
 		let cancelled = false;

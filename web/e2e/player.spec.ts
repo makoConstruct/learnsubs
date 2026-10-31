@@ -126,6 +126,7 @@ test('opens each film with the translations the viewer last chose, where it has 
 
 test('keeps the settings bar steady and places equally tall download and watch-together buttons side by side', async ({ page }, testInfo) => {
 	await openPlayer(page, dualTimings());
+	await page.evaluate(() => document.fonts.ready);
 	for (const width of [1440, 390]) {
 		await page.setViewportSize({ width, height: 900 });
 		await page.getByLabel('Show both').scrollIntoViewIfNeeded();
