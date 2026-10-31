@@ -13,9 +13,9 @@ Generated transcripts retain ASR word timestamps. Supplied native subtitles use 
 
 formatVersion 4 is the only one made: the layers, which `done` names with what made them (ENGINES).
 
-A job with `base` (a signed URL of a stored source layer, no inputs) adds a gloss in `target` to that source instead
-(run_addition): `key` opens the layer, the timed source is rebuilt from it (addition.py), and only the new translation's
-layer is uploaded: the source is immutable.
+A job with `base` (a signed URL of a stored source layer, and no audio) adds a translation in `target` to that source
+instead (run_addition): a gloss, or the subtitles in inputs.tr_subs. `key` opens the layer, the timed source is rebuilt
+from it (addition.py), and only the new translation's layer is uploaded: the source is immutable.
 
 Deploy:  by CI, or ./deploy pipeline, with the MMS app (mms.py) the alignment calls
 Secrets: the Modal secret "learnsubs" holds OPENROUTER_API_KEY and PIPELINE_SECRET.
@@ -43,6 +43,9 @@ MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs sp
 ATTEMPTS = 4  # per callback request and upload, 1, 2 and 4 s apart, on transport errors, 408, 429 and 5xx
 URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"<>]+", re.I)
 FORMAT_VERSION = 4
+# How much of a source's dialogue subtitles added to it must cover (web/src/lib/subs/own-subtitles.ts says the same to
+# the viewer, first). Signs-only and partial tracks and tracks for another cut fall below it.
+MIN_SOURCE_OVERLAP = 0.5
 # What made each stage's output, written to its layer once. Update by hand when a stage's model, prompt or parameters
 # change; nothing regenerates because of it. The language's transcriber and gloss.MODEL join these as a job reports
 # (source_engine, translation_engine): `modal deploy` loads this file without the packages gloss.py imports.
@@ -223,6 +226,31 @@ def check_chars(name: str, srt: Path, claimed) -> None:
     if claimed is not None and (n := dialogue_chars(srt)) > claimed * 1.1 + 200:
         raise ValueError(f"the {name} subtitles have {n} characters of dialogue, more than the {claimed} the job was "
                          "started for")
+
+
+def subtitle_overlap(cues, source_cues) -> float:
+    """The fraction of the source's dialogue time (start, end) cues cover, in ms on its timeline (own-subtitles.ts)."""
+    def joined(spans):
+        out = []
+        for start, end in sorted(spans):
+            if out and start <= out[-1][1]:
+                out[-1][1] = max(out[-1][1], end)
+            else:
+                out.append([start, end])
+        return out
+
+    source, track = joined(source_cues), joined(cues)
+    total = sum(end - start for start, end in source)
+    covered = sum(max(0, min(end, t_end) - max(start, t_start)) for start, end in source for t_start, t_end in track)
+    return covered / total if total else 0
+
+
+def check_coverage(srt: Path, source: dict) -> None:
+    """Fail a job whose supplied subtitles (tr.srt, on the source's timeline) cover too little of the source's dialogue."""
+    import pysubs2
+    cues = [(e.start, e.end) for e in pysubs2.load(str(srt)) if e.plaintext.strip()]
+    if (share := subtitle_overlap(cues, [(start, end) for start, end, _ in source["cues"]])) < MIN_SOURCE_OVERLAP:
+        raise ValueError(f"these subtitles cover {share:.0%} of the source's dialogue, less than {MIN_SOURCE_OVERLAP:.0%}")
 
 
 def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> list[list[int]]:
@@ -470,9 +498,10 @@ def open_base(job: dict, lang, d: Path) -> dict:
 
 
 def run_addition(job: dict, rep: Reporter):
-    """A gloss in `target` added to the source layer at `base` (a signed URL), which `key` opens: the source is rebuilt
-    from it (addition.py), only the gloss, pairing and influences run (and are paid for), and only the new translation's
-    layer is uploaded, referring to the stored source's words."""
+    """A translation in `target` added to the source layer at `base` (a signed URL), which `key` opens: the source is
+    rebuilt from it (addition.py), a gloss (none with subtitles in inputs.tr_subs, which `trChars` was the count of),
+    pairing and influences run (and are paid for), and only the new translation's layer is uploaded, referring to the
+    stored source's words."""
     from . import langs
     from .addition import rebuild_source
     from .gloss import gloss_srt
@@ -486,24 +515,34 @@ def run_addition(job: dict, rep: Reporter):
     tr = langs.translation(target)
     if len(bytes.fromhex(job.get("key") or "")) != 32:
         raise ValueError("the job has no key to open its learnsub with")
+    if (claim := job.get("trChars")) is not None and (type(claim) not in (int, float) or not claim >= 0):
+        raise ValueError("the job's trChars is not a count")
+    tr_subs = job.get("inputs", {}).get("tr_subs")
+    kind = "subtitles" if tr_subs else "gloss"
     stage = ["fetch"]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, job_caches(Path(tmp)), \
             contextlib.redirect_stdout(LogLines(rep, stage)):
         d = Path(tmp)
         source = open_base(job, lang, d)
         rebuild_source(source, lang, d)
-        rep.send({"type": "generated", "sides": ["gloss"]}, now=True)
+        if tr_subs:
+            fetch(tr_subs, d / "tr.subs")
+            as_srt(d / "tr.subs", d / "tr.srt", other=d / "src.srt")
+            check_chars("translation", d / "tr.srt", claim)
+            check_coverage(d / "tr.srt", source)
+        else:
+            rep.send({"type": "generated", "sides": ["gloss"]}, now=True)
 
-        stage[0] = "gloss"
-        rep.stage("gloss")
-        asyncio.run(gloss_srt(d, lang, lambda done, total: rep.stage("gloss", done=done, total=total),
-                              target=target, spend=lambda usd: rep.spend("gloss", usd, generated=True)))
-        rep.stage("gloss", "done")
-        td = d / f"gloss-{target}"
+            stage[0] = "gloss"
+            rep.stage("gloss")
+            asyncio.run(gloss_srt(d, lang, lambda done, total: rep.stage("gloss", done=done, total=total),
+                                  target=target, spend=lambda usd: rep.spend("gloss", usd, generated=True)))
+            rep.stage("gloss", "done")
+        td = d / f"{kind}-{target}"
         td.mkdir()
         for name in ("src.srt", "src_aligned.json"):
             (td / name).hardlink_to(d / name)
-        (td / "tr.srt").hardlink_to(d / "gloss.srt")
+        (td / "tr.srt").hardlink_to(d / ("tr.srt" if tr_subs else "gloss.srt"))
 
         stage[0] = "pair"
         rep.stage("pair")
@@ -515,15 +554,15 @@ def run_addition(job: dict, rep: Reporter):
         asyncio.run(run_section(td, lang, tr=tr, spend=lambda usd: rep.spend("influence", usd)))
         units = json.loads((td / "units_merged.json").read_text())
         infl = json.loads((td / f"influence_jev_{DEFAULT_MODE}.json").read_text())
-        exported, misses = export(td, lang, units, infl, with_text=True, kind="gloss", language=target)
+        exported, misses = export(td, lang, units, infl, with_text=True, kind=kind, language=target)
         if misses:
-            rep.log("influence", f"gloss ({target}): {len(misses)} words not found in their cue's text", "warn")
+            rep.log("influence", f"{kind} ({target}): {len(misses)} words not found in their cue's text", "warn")
         layer = translation_layer(source, exported)
         questions = sum(len(u["src_words"]) * len(u["tr_words"]) for u in units if str(u["id"]) in infl)
         rep.stage("influence", "done", done=questions, total=questions)
 
         keys = upload_layers(rep, job["key"], {"translation-0": layer})
-        rep.log("influence", f"{tr.name} gloss added", "ok")
+        rep.log("influence", f"{tr.name} {'subtitles' if tr_subs else 'gloss'} added", "ok")
         report_done(rep, job, translations_done([layer], keys))
 
 

@@ -452,6 +452,72 @@ describe('what /get and /you show', () => {
 		const jobId = await ana.mutation(api.jobs.addTranslation, { sourceId, fp: 'fingerprint', size: 100, key, target: 'en', upTo: 'high' in offered ? offered.high : 0 });
 		expect(await job(t, jobId)).toMatchObject({ status: 'queued', margin: 0.5, estimate: { high: addHigh } });
 	});
+	describe('adding subtitles from the video', () => {
+		const add = (sourceId: Id<'sources'>) => ({ sourceId, fp: 'fingerprint', size: 100, key, target: 'en', kind: 'subtitles' as const, trChars: 1000 });
+		const ask = { lang: 'ja' as const, minutes: 90, srcChars: 0, trChars: 1000, hasSrcSubs: false, hasTrSubs: true, addition: true };
+		const uploadedAddition = async (who: { mutation: TestConvex<typeof schema>['mutation'] }, sourceId: Id<'sources'>) => {
+			const jobId = await who.mutation(api.jobs.addTranslation, add(sourceId));
+			await who.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs' });
+			return jobId;
+		};
+		it('costs the influences on the track\'s dialogue, one translation, and no gloss', () => {
+			const q = jobQ(ask, DEFAULT_ESTIMATOR.cpm), rates = DEFAULT_ESTIMATOR.rates;
+			expect(q).toMatchObject({ trChars: 1000, translations: 1, mms: false, aids: false, noGloss: true });
+			expect(predict(q, DEFAULT_ESTIMATOR)).toEqual({ transcribe: 0, gloss: 0, align: 0, readings: 0, influence: 1000 * rates.influence });
+			// The length of the track, not the film's: a longer one costs more, whatever the minutes.
+			expect(predict(jobQ({ ...ask, trChars: 2000 }, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR).influence).toBe(2000 * rates.influence);
+		});
+		it('leaves an ordinary addition\'s price as it was', () => {
+			const q = jobQ({ ...ask, trChars: 0, hasTrSubs: false }, DEFAULT_ESTIMATOR.cpm);
+			expect(q).not.toHaveProperty('noGloss');
+			expect(predict(q, DEFAULT_ESTIMATOR).gloss).toBeGreaterThan(0);
+		});
+		it('is offered as start decides it, and start holds to the high accepted', async () => {
+			const t = convexTest(schema, modules);
+			await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });
+			const addHigh = range(jobQ(ask, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR, 0.5).high;
+			const id = await user(t, addHigh), ana = as(t, id);
+			expect(await ana.query(api.economy.offer, ask)).toMatchObject({ kind: 'paid', high: addHigh });
+			const sourceId = await sourced(t), jobId = await uploadedAddition(ana, sourceId);
+			expect((await job(t, jobId)).estimate).toBeUndefined(); // nothing is held for it until it starts
+			expect((await t.run((ctx) => ctx.db.get(id)))!.held ?? 0).toBe(0);
+			for (const upTo of [0, addHigh - 1]) await expect(ana.mutation(api.jobs.start, { jobId, key, upTo })).rejects.toMatchObject({ data: { code: 'make.costChanged' } });
+			await ana.mutation(api.jobs.start, { jobId, key, upTo: addHigh });
+			expect(await job(t, jobId)).toMatchObject({ status: 'queued', margin: 0.5, estimate: { high: addHigh } });
+		});
+		it('charges nothing when it fails, as a wrong key does, before anything is spent', async () => {
+			const t = convexTest(schema, modules);
+			await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });
+			const id = await user(t, 100 * USD), ana = as(t, id), sourceId = await sourced(t), jobId = await uploadedAddition(ana, sourceId);
+			await ana.mutation(api.jobs.start, { jobId, key });
+			expect((await t.run((ctx) => ctx.db.get(id)))!.held).toBeGreaterThan(0);
+			await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error: 'ValueError: this video\'s key doesn\'t open the learnsub' }] });
+			expect((await t.run((ctx) => ctx.db.get(id)))).toMatchObject({ balance: 100 * USD, held: 0 });
+			expect(await job(t, jobId)).toMatchObject({ status: 'failed', cost: 0 });
+			expect((await job(t, jobId)).charged).toBeUndefined();
+			expect(await t.run((ctx) => ctx.db.query('ledger').collect())).toEqual([]);
+		});
+		it('takes a free slot only as it starts, and gives it back when it fails', async () => {
+			const t = convexTest(schema, modules);
+			await settings(t, { freeAnon: 2 });
+			const sourceId = await sourced(t), jobId = await uploadedAddition(t, sourceId);
+			expect((await knobs(t)).freeAnon).toBe(2);
+			await t.mutation(api.jobs.start, { jobId, key });
+			expect((await knobs(t)).freeAnon).toBe(1);
+			await end(t, jobId, 'failed');
+			expect((await knobs(t)).freeAnon).toBe(2);
+		});
+		it('a statement line names only its film: it isn\'t a gloss', async () => {
+			const t = convexTest(schema, modules);
+			await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });
+			const id = await user(t, 100 * USD), ana = as(t, id), sourceId = await sourced(t);
+			const jobId = await uploadedAddition(ana, sourceId);
+			await t.run((ctx) => post(ctx, { userId: id, delta: -1, kind: 'job', key: `job:${jobId}`, jobId }));
+			const line = (await ana.query(api.economy.statement, {})).find((l) => l.jobId === jobId);
+			expect(line).toMatchObject({ title: 'Film' });
+			expect(line).not.toHaveProperty('target');
+		});
+	});
 	it('calibration marks an addition, from its source or, from before sources, its entry', async () => {
 		const t = convexTest(schema, modules);
 		const sourceId = await sourced(t), entryId = (await t.run((ctx) => ctx.db.get(sourceId)))!.entryId;

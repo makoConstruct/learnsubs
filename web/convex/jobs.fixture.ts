@@ -14,6 +14,9 @@ export const sourceOf = (jobId: Id<'jobs'>) => ({ key: objectOf(jobId, 'source')
 export const layersDone = (jobId: Id<'jobs'>) => ({ type: 'done' as const, formatVersion: 4 as const, edition: 'film.mkv', source: sourceOf(jobId), translations: [gloss(jobId)] });
 /** An addition's `done`: one translation. */
 export const additionDone = (jobId: Id<'jobs'>, language = 'de') => ({ type: 'done' as const, formatVersion: 4 as const, edition: 'film.mkv', translations: [gloss(jobId, language)] });
+/** What a job adding subtitles from the video reports: one translation, supplied. */
+export const subtitlesDone = (jobId: Id<'jobs'>, language = 'de') => ({ type: 'done' as const, formatVersion: 4 as const, edition: 'film.mkv', translations: [{ key: objectOf(jobId, 'translation-0'), kind: 'subtitles' as const, language,
+	provenance: 'provided' as const, engine: { pair: 'pairer', influence: 'jev' }, cues: 2, units: 3 }] });
 /** A job as the pipeline finds it, with the protected key dispatch made. */
 export const asDispatched = (t: TestConvex<typeof schema>, jobId: Id<'jobs'>) => t.run(async (ctx) => {
 	await ctx.db.patch(jobId, { status: 'running' });

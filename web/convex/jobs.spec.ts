@@ -8,7 +8,7 @@ import { unwrapKey } from '../src/lib/media/key-envelope';
 import { seal } from '../src/lib/sealed';
 import { SPOKEN } from '../src/lib/languages';
 import { sourceOffset } from '../src/lib/learnsub/source-choice';
-import { additionDone, asDispatched, GLOSS_ENGINE, gloss, layered, layersDone, objectOf, SOURCE_ENGINE } from './jobs.fixture';
+import { additionDone, asDispatched, GLOSS_ENGINE, gloss, layered, layersDone, objectOf, SOURCE_ENGINE, subtitlesDone } from './jobs.fixture';
 
 // These tests exercise real Convex validators, transactions and indexes, never storage or the pipeline.
 const uploadedObjects = vi.hoisted(() => new Map<string, string>());
@@ -486,6 +486,138 @@ describe('adding a translation to a source', () => {
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 		expect(uploadedObjects.size).toBe(0);
 		expect(await translations(t)).toHaveLength(2);
+	});
+
+	describe('from the video\'s own subtitle track', () => {
+		const addSubtitles = (t: TestConvex<typeof schema>, sourceId: Id<'sources'>, o: { target?: string; trChars?: number } = {}) =>
+			t.mutation(api.jobs.addTranslation, { sourceId, fp: jobInput.fp, size: jobInput.size, key, target: 'de', kind: 'subtitles', trChars: 1000, ...o });
+		const uploaded = async (t: TestConvex<typeof schema>, sourceId: Id<'sources'>, o: { target?: string; trChars?: number } = {}) => {
+			const jobId = await addSubtitles(t, sourceId, o);
+			await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs' });
+			return jobId;
+		};
+		const started = async (t: TestConvex<typeof schema>, sourceId: Id<'sources'>, o: { target?: string; trChars?: number } = {}) => {
+			const jobId = await uploaded(t, sourceId, o);
+			await t.mutation(api.jobs.start, { jobId, key });
+			return jobId;
+		};
+		const row = (t: TestConvex<typeof schema>, jobId: Id<'jobs'>) => t.run((ctx) => ctx.db.get(jobId));
+
+		it('waits for its upload, having admitted nothing, then starts as an addition with no gloss', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await make(t), jobId = await addSubtitles(t, sourceId);
+			expect(await row(t, jobId)).toMatchObject({ status: 'uploading', sourceId, entryId, target: 'de', trLanguage: 'de', trChars: 1000 });
+			expect((await row(t, jobId))!.generateGloss).toBeUndefined();
+			expect((await row(t, jobId))!.estimate).toBeUndefined();
+			await expect(t.mutation(api.jobs.start, { jobId, key })).rejects.toThrow(/no subtitles uploaded/);
+			await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs' });
+			await t.mutation(api.jobs.start, { jobId, key });
+			expect(await row(t, jobId)).toMatchObject({ status: 'queued', q: { trChars: 1000, noGloss: true, translations: 1, mms: false, aids: false } });
+			expect((await row(t, jobId))!.q!.transcriber).toBeUndefined();
+			expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ addition: true, addsSubtitles: true,
+				stages: [{ id: 'extract', state: 'done' }, { id: 'pair' }, { id: 'influence' }] });
+		});
+
+		it('takes nothing but its subtitles', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t), jobId = await addSubtitles(t, sourceId);
+			for (const role of ['audio', 'src_subs'] as const)
+				await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role })).rejects.toThrow(/subtitles/);
+		});
+
+		it('refuses a source that\'s gone, a second in the language, the spoken language, what isn\'t a translation language and uncounted text', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t);
+			await expect(addSubtitles(t, sourceId, { target: 'en' })).rejects.toMatchObject({ data: { code: 'make.alreadyHasSubtitles', params: { language: 'en' } } });
+			await expect(addSubtitles(t, sourceId, { target: 'ja' })).rejects.toMatchObject({ data: { code: 'make.badSubtitleLanguage' } });
+			await expect(addSubtitles(t, sourceId, { target: 'xx' })).rejects.toMatchObject({ data: { code: 'make.badSubtitleLanguage' } });
+			for (const trChars of [undefined, 0, -1, 1.5]) await expect(addSubtitles(t, sourceId, { trChars })).rejects.toMatchObject({ data: { code: 'make.reloadFile' } });
+			await t.run((ctx) => ctx.db.delete(sourceId));
+			await expect(addSubtitles(t, sourceId)).rejects.toMatchObject({ data: { code: 'make.gone' } });
+		});
+
+		it('is allowed beside a gloss in the language, and a gloss beside it', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t);
+			await t.run(async (ctx) => { for (const x of await ctx.db.query('translations').collect()) if (x.kind === 'subtitles') await ctx.db.patch(x._id, { language: 'fr' }); });
+			expect(await addSubtitles(t, sourceId, { target: 'en' })).toBeDefined();
+			await expect(addSubtitles(t, sourceId, { target: 'fr' })).rejects.toMatchObject({ data: { code: 'make.alreadyHasSubtitles' } });
+		});
+
+		it('waits for a job on the source and language, of either kind', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t), glossing = await ask(t, sourceId);
+			await expect(addSubtitles(t, sourceId)).rejects.toMatchObject({ data: { code: 'make.glossInProgress' } });
+			await t.mutation(internal.jobs.report, { jobId: glossing, events: [{ type: 'failed', error: 'boom' }] });
+			await started(t, sourceId);
+			await expect(addSubtitles(t, sourceId)).rejects.toMatchObject({ data: { code: 'make.glossInProgress' } });
+			await expect(ask(t, sourceId)).rejects.toMatchObject({ data: { code: 'make.glossInProgress' } });
+		});
+
+		it('checks again at start, which comes after the upload', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t);
+			const [first, second] = [await uploaded(t, sourceId), await uploaded(t, sourceId)]; // neither has started
+			await t.mutation(api.jobs.start, { jobId: first, key });
+			await expect(t.mutation(api.jobs.start, { jobId: second, key })).rejects.toMatchObject({ data: { code: 'make.glossInProgress' } });
+			await t.mutation(internal.jobs.report, { jobId: first, events: [subtitlesDone(first)] });
+			await expect(t.mutation(api.jobs.start, { jobId: second, key })).rejects.toMatchObject({ data: { code: 'make.alreadyHasSubtitles', params: { language: 'de' } } });
+			const third = await uploaded(t, sourceId, { target: 'es' });
+			await t.run((ctx) => ctx.db.delete(sourceId));
+			await expect(t.mutation(api.jobs.start, { jobId: third, key })).rejects.toMatchObject({ data: { code: 'make.gone' } });
+		});
+
+		it('sends the pipeline the source\'s object, its upload and the characters it was started for', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t), jobId = await started(t, sourceId);
+			vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid'); vi.stubEnv('PIPELINE_SECRET', 'fixture');
+			const send = vi.fn(async (_url: unknown, opts: RequestInit) => {
+				expect(JSON.parse(opts.body as string)).toMatchObject({ key, target: 'de', trLanguage: 'de', trChars: 1000, base: 'https://objects/learnsubs/stored/source.lse',
+					inputs: { tr_subs: `https://objects/jobs/${jobId}/tr_subs` } });
+				return new Response('{}');
+			});
+			vi.stubGlobal('fetch', send);
+			await t.action(internal.jobs.dispatch, { jobId });
+			expect(send).toHaveBeenCalledTimes(1);
+		});
+
+		it('publishes one current translation of kind subtitles, which leaves the gloss in the language alone', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await make(t), glossed = await ask(t, sourceId);
+			await t.mutation(internal.jobs.report, { jobId: glossed, events: [additionDone(glossed)] });
+			const jobId = await started(t, sourceId), event = subtitlesDone(jobId);
+			expect(event.translations[0].provenance).toBe('provided');
+			await t.mutation(internal.jobs.report, { jobId, events: [event] });
+			expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'done', entryId, sourceId });
+			const added = (await translations(t)).filter((x) => x.language === 'de');
+			expect(added.map((x) => [x.kind, x.current])).toEqual([['gloss', true], ['subtitles', true]]);
+			expect(added[1]).toMatchObject({ sourceId, jobId, object: objectOf(jobId, 'translation-0'), engine: { pair: 'pairer', influence: 'jev' } });
+			expect(added[1].engine).not.toHaveProperty('gloss');
+		});
+
+		it('fails a report of a gloss instead, and an ordinary addition reporting subtitles', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t), jobId = await started(t, sourceId), glossing = await ask(t, sourceId, 'es');
+			await t.mutation(internal.jobs.report, { jobId, events: [additionDone(jobId)] });
+			await t.mutation(internal.jobs.report, { jobId: glossing, events: [subtitlesDone(glossing, 'es')] });
+			for (const id of [jobId, glossing]) expect(await t.query(api.jobs.get, { jobId: id })).toMatchObject({ status: 'failed', error: 'The pipeline made something other than this translation.' });
+			expect(await translations(t)).toHaveLength(2);
+		});
+
+		it('leaves none of a failed job\'s objects: its output at once, its upload after the time reports keep it', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t), jobId = await started(t, sourceId);
+			uploadedObjects.set(objectOf(jobId, 'translation-0'), 'sealed');
+			uploadedObjects.set(`jobs/${jobId}/tr_subs`, 'text');
+			await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error: 'this video\'s key doesn\'t open the learnsub' }] });
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+			expect(uploadedObjects.size).toBe(0);
+			expect(await translations(t)).toHaveLength(2);
+		});
+
+		it('can be cancelled, or expire, as any upload can, costing nothing and blocking nothing', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t), cancelled = await uploaded(t, sourceId);
+			uploadedObjects.set(`jobs/${cancelled}/tr_subs`, 'text');
+			expect(await t.mutation(api.jobs.cancelUpload, { jobId: cancelled, key })).toBe(true);
+			expect(await row(t, cancelled)).toMatchObject({ status: 'failed', inputs: [] });
+			const expired = await uploaded(t, sourceId);
+			await t.mutation(internal.jobs.expireUpload, { jobId: expired });
+			expect(await row(t, expired)).toMatchObject({ status: 'failed', inputs: [] });
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+			expect(uploadedObjects.size).toBe(0);
+			expect(await row(t, cancelled)).toBeNull(); // gone with the week an abandoned upload is kept
+			expect(await addSubtitles(t, sourceId)).toBeDefined();
+		});
 	});
 
 	it('still marks jobs from before sources as additions', async () => {

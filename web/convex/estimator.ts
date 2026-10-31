@@ -2,9 +2,10 @@
 export type Kind = 'transcribe' | 'gloss' | 'align' | 'readings' | 'influence';
 export const KINDS: readonly Kind[] = ['transcribe', 'gloss', 'align', 'readings', 'influence'];
 // What a job is estimated on. srcChars, trChars: code points of the subtitles' dialogue (analyse.ts), or for srcChars,
-// when srcGuessed, minutes × cpm (transcription, additions).
+// when srcGuessed, minutes × cpm (transcription, additions). noGloss: subtitles added from a video, whose influences go by
+// their own dialogue, trChars, and which have no gloss to pay for.
 export type Q = { minutes: number; transcriber?: string; srcChars: number; srcGuessed: boolean; trChars: number;
-                  mms: boolean; aids: boolean; translations: number };
+                  mms: boolean; aids: boolean; translations: number; noGloss?: boolean };
 export type Estimator = { rates: Record<string, number>; low: number; high: number; cpm: number; n: number;
                           r2: Partial<Record<Kind, number>>; fittedAt: number };
 // Gloss, influence and cpm as measured on a 23-minute Japanese episode transcribed and translated twice (2026-10-30:
@@ -19,10 +20,10 @@ const MIN_ROWS = 20;
 export function variable(q: Q, kind: Kind): number {
 	switch (kind) {
 		case 'transcribe': return q.transcriber ? q.minutes : 0;
-		case 'gloss': return q.srcChars;
+		case 'gloss': return q.noGloss ? 0 : q.srcChars;
 		case 'align': return q.mms ? q.minutes : 0;
 		case 'readings': return q.aids ? q.srcChars : 0;
-		case 'influence': return q.srcChars * q.translations;
+		case 'influence': return (q.noGloss ? q.trChars : q.srcChars) * q.translations;
 	}
 }
 /** Which rate a kind uses: one per transcriber, otherwise the kind's name. */

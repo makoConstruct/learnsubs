@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, openAsBlob, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { embeddedSubtitles } from './embedded';
+import { embeddedSubtitleFiles, embeddedSubtitles } from './embedded';
 
 let dir: string;
 const at = (name: string): string => join(dir, name);
@@ -34,6 +34,14 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('embedded subtitles from original media', () => {
+	it('gives a text track\'s file as the pipeline takes one, and only with embeddedSubtitleFiles', async () => {
+		const [mkv] = await embeddedSubtitleFiles(await file('text.mkv')), [mp4] = await embeddedSubtitleFiles(await file('text.mp4')), [ass] = await embeddedSubtitleFiles(await file('ass.mkv'));
+		expect(mkv.text).toContain('00:00:00,500 --> 00:00:01,750\n<i>Hello</i>\n世界');
+		expect(mp4.text).toBe('1\n00:00:00,500 --> 00:00:01,750\nHello\n世界\n\n2\n00:00:03,125 --> 00:00:03,875\nAgain\n');
+		expect(ass.text).toContain('[V4+ Styles]');
+		expect((await embeddedSubtitles(await file('text.mkv')))[0]).not.toHaveProperty('file');
+		expect(await embeddedSubtitleFiles(await file('none.mp4'))).toEqual([]);
+	});
 	for (const ext of ['mkv', 'mp4', 'm4v', 'mov']) it(`extracts every text track with timing and metadata from FFmpeg ${ext}`, async () => {
 		const progress: number[] = [], got = await embeddedSubtitles(await file(`text.${ext}`), (n) => progress.push(n));
 		expect(got).toHaveLength(2);

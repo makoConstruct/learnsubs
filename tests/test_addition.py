@@ -29,8 +29,36 @@ def base():
     return source
 
 
+def full_track():
+    """Subtitles covering all of base()'s dialogue."""
+    start, end, _ = base()["cues"][0]
+    stamp = lambda ms: f"00:00:{ms // 1000:02},{ms % 1000:03}"
+    return f"1\n{stamp(start)} --> {stamp(end)}\nGuten Tag\n"
+
+
+SIGNS = ("[Script Info]\nPlayResY: 360\n\n[V4+ Styles]\nStyle: Signs\n\n[Events]\n"
+         + "".join(f"Dialogue: 0,0:00:0{n}.00,0:00:0{n + 1}.00,Signs,,0,0,0,,{{\\pos(1,{n * 50})}}Sign\n" for n in range(1, 6)))
+
+
 def word(cue, runs, start, end, **more):
     return {"cue": cue, "runs": runs, "start": start, "end": end, **more}
+
+
+class SubtitleOverlapTest(unittest.TestCase):
+    """The same cases as web/src/lib/subs/own-subtitles.spec.ts."""
+    SOURCE = [(2000, 5000), (7000, 10000)]
+
+    def test_full_partial_none(self):
+        self.assertEqual(serve.subtitle_overlap(self.SOURCE, self.SOURCE), 1)
+        self.assertEqual(serve.subtitle_overlap([(0, 20000)], self.SOURCE), 1)
+        self.assertEqual(serve.subtitle_overlap([(2000, 5000)], self.SOURCE), 0.5)
+        self.assertAlmostEqual(serve.subtitle_overlap([(3000, 4000), (3500, 4500)], self.SOURCE), 1.5 / 6)
+        self.assertEqual(serve.subtitle_overlap([(5000, 7000), (11000, 12000)], self.SOURCE), 0)
+        self.assertEqual(serve.subtitle_overlap([], self.SOURCE), 0)
+        self.assertEqual(serve.subtitle_overlap(self.SOURCE, []), 0)
+
+    def test_overlapping_source_cues_count_once_in_any_order(self):
+        self.assertEqual(serve.subtitle_overlap([(0, 3000)], [(2000, 4000), (0, 3000)]), 0.75)
 
 
 class RebuildSourceTest(unittest.TestCase):
@@ -191,10 +219,15 @@ class RebuildSourceTest(unittest.TestCase):
 
 
 class RunAdditionTest(unittest.TestCase):
-    def run_job(self, key=KEY, target="de", stored=None, tamper=None):
+    def run_job(self, key=KEY, target="de", stored=None, tamper=None, tr_subs=None, **more):
         self.glossed, self.scored, self.spent, events, uploaded = [], [], [], [], {}
+        self.fetched = []
 
         def fetch(url, path):
+            self.fetched.append(url)
+            if url == "signed-subtitles":
+                path.write_text(tr_subs)
+                return
             self.assertEqual(url, "signed-source")
             path.write_bytes(seal(stored or base(), KEY))
 
@@ -221,7 +254,7 @@ class RunAdditionTest(unittest.TestCase):
                               spend=lambda *a, **kw: self.spent.append(a), log=lambda *a: None,
                               upload_urls=lambda roles: {r: {"url": r, "key": f"stored/{r}"} for r in roles})
         job = {"job_id": "j", "lang": "fr", "key": key, "formatVersion": 4, "target": target, "base": "signed-source",
-               "edition": "film.mkv"}
+               "edition": "film.mkv", **more, **({"inputs": {"tr_subs": "signed-subtitles"}} if tr_subs else {})}
         with patch.object(serve, "fetch", fetch), patch.object(gloss, "gloss_srt", generate), \
                 patch.object(influence, "run_section", influences), patch("httpx.put", upload):
             serve.run(job, rep)
@@ -242,6 +275,51 @@ class RunAdditionTest(unittest.TestCase):
                               "engine": {"gloss": f"{gloss.MODEL} {serve.ENGINES['gloss']}", "pair": serve.ENGINES["pair"],
                                          "influence": serve.ENGINES["influence"]},
                               "cues": 1, "units": 1}]})
+
+    def test_supplied_subtitles_are_only_paired_and_scored_and_publish_as_provided(self):
+        uploaded, events = self.run_job(tr_subs=full_track(), trChars=9)
+        self.assertEqual((self.glossed, self.scored), ([], ["de"]))
+        self.assertEqual(set(uploaded), {"translation-0"})
+        layer = uploaded["translation-0"]
+        self.assertEqual((layer["format"], layer["kind"], layer["language"], layer["provenance"], layer["texts"]),
+                         ("learnsub-translation", "subtitles", "de", "provided", ["Guten Tag"]))
+        self.assertEqual(layer["units"][0]["src"], list(range(len(base()["words"]))))
+        done = next(e for e in events if e["type"] == "done")
+        self.assertEqual(done["translations"], [{
+            "key": "stored/translation-0", "kind": "subtitles", "language": "de", "provenance": "provided",
+            "engine": {"pair": serve.ENGINES["pair"], "influence": serve.ENGINES["influence"]}, "cues": 1, "units": 1}])
+        self.assertNotIn("generated", [e["type"] for e in events])  # nothing of its text is ours
+
+    def test_supplied_subtitles_assemble_with_their_source_as_the_shared_fixture_does(self):
+        # layers.spec.ts assembles this fixture with assembleTimings.
+        uploaded, _ = self.run_job(tr_subs=full_track(), trChars=9)
+        shared = json.loads((RENDER / "layers-added-subtitles.json").read_text())
+        self.assertEqual({"source": base(), "translation": uploaded["translation-0"]}, shared)
+
+    def test_a_wrong_key_fails_before_anything_is_paid_for_with_supplied_subtitles_too(self):
+        with self.assertRaisesRegex(ValueError, "key"):
+            self.run_job(key="34" * 32, tr_subs=full_track(), trChars=9)
+        self.assertEqual((self.scored, self.spent, self.fetched), ([], [], ["signed-source"]))
+
+    def test_supplied_subtitles_with_more_dialogue_than_claimed_fail_before_anything_is_paid_for(self):
+        with self.assertRaisesRegex(ValueError, "translation subtitles have"):
+            self.run_job(tr_subs=SRT.format("x" * 300), trChars=9)
+        self.assertEqual((self.scored, self.spent), ([], []))
+
+    def test_supplied_subtitles_with_no_dialogue_fail_before_anything_is_paid_for(self):
+        with self.assertRaisesRegex(ValueError, "no dialogue"):
+            self.run_job(tr_subs=SIGNS, trChars=9)
+        self.assertEqual((self.scored, self.spent), ([], []))
+
+    def test_supplied_subtitles_covering_too_little_of_the_source_fail_before_anything_is_paid_for(self):
+        late = "1\n01:00:00,000 --> 01:00:01,000\nGuten Tag\n"
+        with self.assertRaisesRegex(ValueError, "cover"):
+            self.run_job(tr_subs=late, trChars=9)
+        self.assertEqual((self.scored, self.spent), ([], []))
+
+    def test_a_count_that_is_no_count_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "trChars"):
+            self.run_job(tr_subs=full_track(), trChars="many")
 
     def test_a_wrong_key_fails_before_anything_is_paid_for(self):
         with self.assertRaisesRegex(ValueError, "key"):

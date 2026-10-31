@@ -8,10 +8,10 @@ import { r2 } from './r2';
 import { keyId, wrapKey } from '../src/lib/media/key-envelope';
 import { currentTranslations, entryAdded } from './entries';
 import { userError } from './errors';
-import { isTranslationLanguage, languageName } from '../src/lib/languages';
+import { isTranslationLanguage, languageName, normalizeLanguage } from '../src/lib/languages';
 import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 import { checkSpend, economyKnobs, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
-import { admit, costsOf, isAddition, jobQ, settle } from './economy';
+import { addsSubtitles, admit, costsOf, isAddition, jobQ, settle } from './economy';
 import type { Doc, Id } from './_generated/dataModel';
 import type { DatabaseReader, DatabaseWriter, MutationCtx } from './_generated/server';
 
@@ -26,6 +26,8 @@ const STAGES: Stage[] = [
 ];
 // A gloss added to an archive entry (addTranslation) runs only these: the source is already timed.
 const ADD_STAGES = STAGES.filter((s) => s.id === 'gloss' || s.id === 'pair' || s.id === 'influence');
+// Subtitles added from the video: read out of it in the browser, then only paired and scored.
+const ADD_SUBTITLE_STAGES = STAGES.filter((s) => s.id === 'extract' || s.id === 'pair' || s.id === 'influence');
 const ROLES = ['audio', 'src_subs', 'tr_subs'] as const;
 const MAX_ANCHOR_OFFSET = 6;
 const UPLOAD_LIFETIME = 24 * 3600_000;
@@ -121,32 +123,50 @@ export const create = mutation({
 	}
 });
 
-/** A gloss in `target` added to a source, by someone with its video (`key`, which the pipeline opens the source's layer
- * with: a wrong one fails there, before anything is paid for). It publishes as one more translation of the source. */
+/** Why a source can't have this translation now: one of the kind in the language, or a job on the language. */
+async function refuseAddition(db: DatabaseReader, sourceId: Id<'sources'>, kind: 'gloss' | 'subtitles', target: string) {
+	if ((await currentTranslations(db, sourceId)).some((t) => t.kind === kind && t.language === target))
+		throw kind === 'gloss' ? userError('make.alreadyHasGloss') : userError('make.alreadyHasSubtitles', { language: target });
+	// One at a time per source and language: a later gloss would only replace the earlier's paid work.
+	const others = await db.query('jobs').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect();
+	if (others.some((j) => j.target === target && (j.status === 'queued' || j.status === 'running'))) throw userError('make.glossInProgress');
+}
+
+/** A translation in `target` added to a source, by someone with its video (`key`, which the pipeline opens the source's
+ * layer with: a wrong one fails there, before anything is paid for). It publishes as one more translation of the source.
+ * A gloss is admitted and queued now. Subtitles from the video (`kind`, with `trChars` of dialogue) are uploaded first
+ * (uploadUrl, role tr_subs), and start admits them. */
 export const addTranslation = mutation({
-	// upTo: the high (µUSD) the user accepted, 0 when shown a free offer (economy.ts admit).
-	args: { sourceId: v.id('sources'), fp: v.string(), size: v.number(), key: v.string(), target: v.string(), upTo: v.optional(v.number()) },
-	handler: async (ctx, { sourceId, fp, size, key, target, upTo }) => {
+	// upTo: the high (µUSD) the user accepted, 0 when shown a free offer (economy.ts admit). For a gloss: start takes it for subtitles.
+	args: { sourceId: v.id('sources'), fp: v.string(), size: v.number(), key: v.string(), target: v.string(), upTo: v.optional(v.number()),
+		kind: v.optional(v.union(v.literal('gloss'), v.literal('subtitles'))), trChars: v.optional(v.number()) },
+	handler: async (ctx, { sourceId, fp, size, key, target, upTo, kind = 'gloss', trChars }) => {
 		const source = await ctx.db.get(sourceId), entry = source && await ctx.db.get(source.entryId);
 		if (!entry) throw userError('make.gone');
-		if (!isTranslationLanguage(target)) throw userError('make.glossLanguage');
+		const subtitles = kind === 'subtitles';
+		if (!isTranslationLanguage(target)) throw userError(subtitles ? 'make.badSubtitleLanguage' : 'make.glossLanguage');
+		// A viewer's own translation in the film's language isn't a translation.
+		if (subtitles && normalizeLanguage(target) === normalizeLanguage(entry.lang)) throw userError('make.badSubtitleLanguage');
+		if (subtitles && !(Number.isSafeInteger(trChars) && trChars! > 0)) throw userError('make.reloadFile');
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
-		if ((await currentTranslations(ctx.db, sourceId)).some((t) => t.kind === 'gloss' && t.language === target))
-			throw userError('make.alreadyHasGloss');
-		// One at a time per source and language: the later would only replace the earlier's paid work.
-		const others = await ctx.db.query('jobs').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect();
-		if (others.some((j) => j.target === target && (j.status === 'queued' || j.status === 'running'))) throw userError('make.glossInProgress');
+		await refuseAddition(ctx.db, sourceId, kind, target);
 		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
 		const settings = await getSettings(ctx.db);
 		if (settings.lockAll) throw userError('make.off');
-		const admitted = await admit(ctx, jobQ({ lang: entry.lang, minutes: entry.minutes, hasSrcSubs: false, hasTrSubs: false, addition: true },
-			economyKnobs(settings).estimator.cpm), upTo);
-		const jobId = await ctx.db.insert('jobs', {
+		const job = {
 			fp, size, fileName: entry.edition, lang: entry.lang, title: entry.title, year: entry.year, minutes: entry.minutes,
 			workId: entry.workId, ...(entry.media ? { media: entry.media } : {}), audioTrack: entry.audioTrack,
-			formatVersion: LAYERS_VERSION, generateGloss: true, target, entryId: entry._id, sourceId,
-			status: 'queued', stages: ADD_STAGES, inputs: [], startedAt: Date.now(), ...admitted
-		});
+			formatVersion: LAYERS_VERSION, target, entryId: entry._id, sourceId, inputs: []
+		};
+		if (subtitles) {
+			const jobId = await ctx.db.insert('jobs', { ...job, trLanguage: target, trChars, status: 'uploading', stages: ADD_SUBTITLE_STAGES });
+			await ctx.db.insert('jobKeys', { jobId, key });
+			await ctx.scheduler.runAfter(UPLOAD_LIFETIME, internal.jobs.expireUpload, { jobId });
+			return jobId;
+		}
+		const admitted = await admit(ctx, jobQ({ lang: entry.lang, minutes: entry.minutes, hasSrcSubs: false, hasTrSubs: false, addition: true },
+			economyKnobs(settings).estimator.cpm), upTo);
+		const jobId = await ctx.db.insert('jobs', { ...job, generateGloss: true, status: 'queued', stages: ADD_STAGES, startedAt: Date.now(), ...admitted });
 		await ctx.db.insert('jobKeys', { jobId, key });
 		if (settings.notifyOnUse)
 			await notify(ctx, { title: 'Someone is adding a gloss', body: `${entry.title} · ${languageName(target)} gloss`, url: `/job/${jobId}`, tag: `job-${jobId}` });
@@ -246,6 +266,8 @@ export const uploadUrl = mutation({
 		const job = await ctx.db.get(jobId);
 		if (!job || job.status !== 'uploading') throw new Error('job is not accepting uploads');
 		await requireKey(ctx, jobId, fileKey);
+		// Audio would have the pipeline make a source and pay for it, which an addition would then refuse to publish.
+		if (job.sourceId && role !== 'tr_subs') throw new Error('an addition uploads only its subtitles');
 		const key = `jobs/${jobId}/${role}`;
 		await ctx.db.patch(jobId, { inputs: [...job.inputs.filter((i) => i.role !== role), { role, key }] });
 		return r2.generateUploadUrl(key);
@@ -259,25 +281,30 @@ export const start = mutation({
 		const job = await ctx.db.get(jobId);
 		if (!job || job.status !== 'uploading') throw new Error('job already started');
 		await requireKey(ctx, jobId, key);
-		if (!job.inputs.some((i) => i.role === 'audio')) throw new Error('no audio uploaded');
+		const addition = job.sourceId;
+		if (addition) {
+			if (!job.inputs.some((i) => i.role === 'tr_subs')) throw new Error('no subtitles uploaded');
+			if (!await ctx.db.get(addition)) throw userError('make.gone');
+			await refuseAddition(ctx.db, addition, 'subtitles', job.target!); // the upload took a while
+		} else if (!job.inputs.some((i) => i.role === 'audio')) throw new Error('no audio uploaded');
 		if (job.entryId && !await ctx.db.get(job.entryId)) throw userError('make.gone');
 		// Without spoken-language subtitles the pipeline transcribes the audio, the expensive case.
-		const transcribe = !job.inputs.some((i) => i.role === 'src_subs');
+		const hasSrcSubs = job.inputs.some((i) => i.role === 'src_subs'), transcribe = !addition && !hasSrcSubs;
 		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
 		const settings = await getSettings(ctx.db);
 		if ((job.formatVersion ?? 1) < LAYERS_VERSION)
 			throw userError('make.reloadFile');
 		// Uploaded subtitles are estimated on the characters claimed for them: a client that didn't count them is too old.
 		const hasTrSubs = job.inputs.some((i) => i.role === 'tr_subs');
-		if ((!transcribe && job.srcChars === undefined) || (hasTrSubs && job.trChars === undefined))
+		if ((hasSrcSubs && job.srcChars === undefined) || (hasTrSubs && job.trChars === undefined))
 			throw userError('make.reloadFile');
 		if (settings.lockAll) throw userError('make.off');
 		if (transcribe && settings.lockTranscribe)
 			throw userError('make.transcribeOff');
-		const admitted = await admit(ctx, jobQ({ lang: job.lang, minutes: job.minutes, srcChars: job.srcChars, trChars: job.trChars, hasSrcSubs: !transcribe,
-			hasTrSubs, addition: false }, economyKnobs(settings).estimator.cpm), upTo);
+		const admitted = await admit(ctx, jobQ({ lang: job.lang, minutes: job.minutes, srcChars: job.srcChars, trChars: job.trChars, hasSrcSubs,
+			hasTrSubs, addition: !!addition }, economyKnobs(settings).estimator.cpm), upTo);
 		if (settings.notifyOnUse)
-			await notify(ctx, {
+			await notify(ctx, addition ? { title: 'Someone is adding subtitles', body: `${job.title} · ${languageName(job.target!)} subtitles`, url: `/job/${jobId}`, tag: `job-${jobId}` } : {
 				title: `Someone is making a learnsub`,
 				body: `${job.title}${job.year ? ` (${job.year})` : ''} · ${job.minutes} min${transcribe ? ' · transcribing' : ''} · glossing`,
 				url: `/job/${jobId}`,
@@ -315,7 +342,7 @@ export const get = query({
 		const { _id, _creationTime, status, stages, title, year, fileName, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target } = job;
 		return { _id, _creationTime, status, stages, title, year, fileName, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target,
 			sourceId: job.sourceId ?? (status === 'done' ? await madeSource(ctx.db, job) : undefined), memberOffsetSeconds: status === 'done' ? await memberOffset(ctx.db, job) : undefined,
-			addition: isAddition(job) };
+			addition: isAddition(job), addsSubtitles: addsSubtitles(job) };
 	}
 });
 
@@ -445,7 +472,8 @@ async function refusal(ctx: MutationCtx, job: Doc<'jobs'>, e: Done): Promise<str
 	const stored: [string, string][] = [...(e.source ? [['source', e.source.key] as [string, string]] : []), ...e.translations.map((t, i): [string, string] => [`translation-${i}`, t.key])];
 	if (stored.some(([role, key]) => key !== OUTPUT_KEYS[role]?.(job._id))) return 'The pipeline stored a layer under another name.';
 	if (job.sourceId) {
-		if (e.source || e.translations.length !== 1 || e.translations[0].language !== job.target) return 'The pipeline made something other than this translation.';
+		const kind = addsSubtitles(job) ? 'subtitles' : 'gloss';
+		if (e.source || e.translations.length !== 1 || e.translations[0].kind !== kind || e.translations[0].language !== job.target) return 'The pipeline made something other than this translation.';
 		if (!await ctx.db.get(job.sourceId)) return 'The source was taken out of the archive while this translation was being made.';
 		return null;
 	}

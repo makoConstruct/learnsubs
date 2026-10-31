@@ -1,0 +1,78 @@
+{
+ "source": {
+  "format": "learnsub-source",
+  "version": 4,
+  "lang": "fr",
+  "cues": [
+   [
+    1000,
+    2000,
+    "6a0bc954"
+   ]
+  ],
+  "texts": [
+   "Bonjour"
+  ],
+  "words": [
+   {
+    "cue": 0,
+    "runs": [
+     0,
+     7
+    ],
+    "start": 1,
+    "end": 2
+   }
+  ]
+ },
+ "translation": {
+  "format": "learnsub-translation",
+  "version": 4,
+  "kind": "subtitles",
+  "language": "de",
+  "provenance": "provided",
+  "cues": [
+   [
+    1000,
+    2000,
+    "bae1c126"
+   ]
+  ],
+  "texts": [
+   "Guten Tag"
+  ],
+  "units": [
+   {
+    "start": 1.0,
+    "end": 2.0,
+    "tr": [
+     [
+      0,
+      [
+       0,
+       5
+      ]
+     ],
+     [
+      0,
+      [
+       6,
+       9
+      ]
+     ]
+    ],
+    "influence": [
+     [
+      0.9
+     ],
+     [
+      0.9
+     ]
+    ],
+    "src": [
+     0
+    ]
+   }
+  ]
+ }
+}
