@@ -54,7 +54,7 @@ languages to the same contract.
 A format change is a hard cutover: bump the version and move the archive in one release. No older readers or writers stay
 behind. Entries from before layers were split in 2026-10 with their retained keys, for free, and their layers say
 `engine: { unknown: 'migrated' }`. Their old files have since been deleted, so that way back is gone. Each web release
-opens every entry from its layers before the site goes live, and any it can't open blocks the release. See `web/README.md`.
+opens every entry from its layers before it deletes anything or the site goes live, and any it can't open stops the release. See `web/README.md`.
 
 ## Library identity and compatible copies
 

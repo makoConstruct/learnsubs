@@ -147,12 +147,14 @@ own sealed object, and word spans use Unicode codepoints in both Python and Java
 
 CI and `../deploy` use the same ordered release runner (`src/lib/learnsub/release.ts`):
 
-1. **Backend**, except for a pipeline-only release: deploy the Convex functions and the build, then start `entries:backfill`
-   and `cleanup:run` in the background.
-2. **Credentials** for the target.
-3. **Opening the archive**, except for a pipeline-only release: every entry from its layers, with its retained key. An entry
-   that can't be opened blocks the release (below).
-4. **Pipeline**, then **web**, then checking the configured site serves the new build.
+1. **Credentials** for the target.
+2. **Functions**: deploy Convex and the build.
+3. **Opening the archive**: every entry from its layers, with its retained key. An entry that can't be opened stops the
+   release here (below), so nothing is deleted and nothing else is published.
+4. **Cleanup**: start `entries:backfill` and `cleanup:run` in the background.
+5. **Pipeline**, then **web**, then checking the configured site serves the new build.
+
+A pipeline-only release runs only 1 and the pipeline: Convex and the archive stay as they are.
 
 A web-only release doesn't need Modal credentials. Pipeline deployment runs only for Python source or dependency changes,
 or an explicit `pipeline` or `all` request. The deploy key needs `deployment:functions:runInternalQueries`,
@@ -162,11 +164,23 @@ before old files were removed (`d4409bf`, with `LEARNSUBS_AUTO_UPGRADE=true`) fi
 
 ### Removing the old layout
 
-`cleanup.ts` deletes what entries kept from before layers, on every release until its branches are removed: the old file
+`cleanup.ts` deletes what entries kept from before layers, on every web release until its branches are removed, after the
+archive has opened: the old file
 (`timingsKey`), `entryRevisions` and `upgradeAttempts` rows and their objects, and the old fields. It does this only for an
 entry with a `sources` row and at least one current translation, and it never deletes an object any `sources` or
 `translations` row uses. Any other entry is left as it is, and logged by number in that deployment's logs. The site can't
 open such an entry, so it also blocks the release until someone looks at it. `entryKeys`, `entryMedia` and `files` stay.
+
+**`cleanup:run` by hand skips the check that protects it.** `npx convex run --prod cleanup:run` deletes old files whether
+or not their layers open, because only a release opens them. Run `npm run library:retire` first, and don't go on unless
+it lists nothing. A file it deletes can't be recovered.
+
+**Only prod deletes.** `cleanup.ts` compares `CONVEX_CLOUD_URL` with prod's. Any other deployment, including a local
+backend, deletes no objects, keeps its old layout, and logs that it isn't prod. A deployment's R2 settings are its own
+environment variables, and nothing stops them naming prod's bucket: a local backend's objects are normally the local
+runner's folder (`LOCAL_FILES_URL`, `convex/localFiles.ts`), but given `R2_*` settings it would be deleting from that bucket.
+An independent deployment that wants its old files gone has to change `PROD` in `cleanup.ts`. After a release, prod's logs
+should show no `This isn't prod` line. If they do, nothing was deleted or cleared: find out why `CONVEX_CLOUD_URL` differs.
 
 There is no way back to the old layout: its files are gone, and old code can't read an entry without them. A Worker rollback
 (`npx wrangler rollback --config wrangler.jsonc`, with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`) returns to the

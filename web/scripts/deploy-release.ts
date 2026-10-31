@@ -43,7 +43,7 @@ async function verifySite(site: string) {
 }
 async function main() {
 	const args = process.argv.slice(2);
-	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nOnly the requested target deploys. A web release opens every entry before the site goes live, and any that can\'t be opened blocks it.'); return; }
+	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nOnly the requested target deploys. A web release opens every entry before it deletes anything or the site goes live, and any that can\'t be opened stops it.'); return; }
 	const target = args[0] ?? 'web';
 	if (args.length > 1 || !['web', 'pipeline', 'all'].includes(target)) throw new Error('Expected web, pipeline or all.');
 	const deployment = deploymentConfig(process.env);
@@ -51,16 +51,6 @@ async function main() {
 	const { client, backend } = admin();
 	for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => termination.abort(new Error(`Release interrupted by ${signal}.`)));
 	await release({
-		backend: async () => {
-			// A pipeline release leaves Convex as deployed.
-			if (target === 'pipeline') { console.log('Pipeline only: Convex functions left as deployed.'); return; }
-			await ensureLibraryKey();
-			await command('npx', ['convex', 'deploy', '-y', '--cmd', 'vite build', '--cmd-url-env-var-name', 'PUBLIC_CONVEX_URL']);
-			// Rebuild the library rows and totals (idempotent; it pages through the entries in the background).
-			await client.mutation(internal.entries.backfill, {});
-			// And clear out what the database kept from before (cleanup.ts; also in the background): this deletes old objects.
-			await client.mutation(internal.cleanup.run, {});
-		},
 		credentials: async selected => {
 			const required = [
 				...(selected !== 'pipeline' ? ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'] : []),
@@ -68,7 +58,17 @@ async function main() {
 			];
 			for (const name of required) if (!process.env[name]) throw new Error(`Missing ${name}.`);
 		},
+		functions: async () => {
+			await ensureLibraryKey();
+			await command('npx', ['convex', 'deploy', '-y', '--cmd', 'vite build', '--cmd-url-env-var-name', 'PUBLIC_CONVEX_URL']);
+		},
 		preflight: () => requireOpenable(backend),
+		cleanup: async () => {
+			// Rebuild the library rows and totals (idempotent; it pages through the entries in the background).
+			await client.mutation(internal.entries.backfill, {});
+			// And clear out what the database kept from before (cleanup.ts; also in the background): this deletes old objects.
+			await client.mutation(internal.cleanup.run, {});
+		},
 		pipeline: async () => {
 			const { stdout } = await capture('uv', ['export', '--frozen', '--format', 'requirements-txt', '--no-hashes'], { cwd: root });
 			const modal = stdout.match(/^modal==[^\s;]+/m)?.[0];

@@ -9,8 +9,8 @@ import { manualMetadata } from '../src/lib/library/metadata';
 const { deleted } = vi.hoisted(() => ({ deleted: [] as string[] }));
 vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn(async (_: unknown, key: string) => { deleted.push(key); }) } }));
 const modules = { './_generated/server.js': () => import('./_generated/server'), './cleanup.ts': () => import('./cleanup'), './settings.ts': () => import('./settings'), './jobs.ts': () => import('./jobs'), './entries.ts': () => import('./entries'), './library.ts': () => import('./library') };
-beforeEach(() => { vi.useFakeTimers(); deleted.length = 0; });
-afterEach(() => { vi.useRealTimers(); });
+beforeEach(() => { vi.useFakeTimers(); deleted.length = 0; vi.stubEnv('CONVEX_CLOUD_URL', 'https://usable-guineapig-437.convex.cloud'); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 /** A source and a current translation, under `prefix`. */
 async function layers(ctx: { db: DatabaseWriter }, entryId: Id<'entries'>, prefix: string, words = 5) {
@@ -208,5 +208,28 @@ describe('the old layout', () => {
 		expect(await read()).toEqual([120, 120, 120, 120]);
 		await run(t);
 		expect(await read()).toEqual([120, 120, 120, 120]);
+	});
+	it.each(['http://127.0.0.1:3210', 'https://some-other-123.convex.cloud', ''])('deletes nothing and leaves the old layout on a deployment that isn\'t prod (%s)', async (url) => {
+		vi.stubEnv('CONVEX_CLOUD_URL', url);
+		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		const t = test();
+		const { id, job } = await t.run(async (ctx) => {
+			const id = await ctx.db.insert('entries', { ...fields, ...OLD, no: 9, timingsKey: 'learnsubs/shared.lse' });
+			await layers(ctx, id, 'layers/9');
+			await ctx.db.insert('entryRevisions', { entryId: id, version: 1, timingsKey: 'learnsubs/v1.lse', sealed: true });
+			const job = await ctx.db.insert('jobs', { fp: 'f', size: 1, fileName: 'f.mkv', lang: 'ja', title: 'Film', minutes: 1, status: 'done', stages: [], inputs: [], outputs: [{ role: 'old', key: 'old.json' }], run: 'r' });
+			return { id, job };
+		});
+		const before = await t.run((ctx) => ctx.db.get(id));
+		await run(t);
+		expect(deleted).toEqual([]);
+		await t.run(async (ctx) => {
+			expect(await ctx.db.get(id)).toEqual(before);
+			expect(await ctx.db.query('entryRevisions').collect()).toHaveLength(1);
+			expect(await ctx.db.get(job)).toMatchObject({ outputs: [{ role: 'old', key: 'old.json' }] });
+			expect(await ctx.db.get(job)).not.toHaveProperty('run'); // what deletes no object still goes
+		});
+		expect(log.mock.calls.flat().join('\n')).toMatch(/isn't prod/);
+		log.mockRestore();
 	});
 });

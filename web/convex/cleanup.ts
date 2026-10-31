@@ -14,6 +14,10 @@ import { currentTranslations } from './entries';
 const TABLES = ['settings', 'works', 'metadataEntities', 'metadataRequests', 'jobs', 'entries'] as const;
 type Table = (typeof TABLES)[number];
 const trimmed = (m: WorkMetadata) => { const t = trimMetadata(m); return JSON.stringify(t) === JSON.stringify(m) ? null : t; };
+// Old objects are deleted only on prod: a deployment's R2 settings are its own, and may name prod's bucket, so another
+// deployment's keys can't be trusted to be its own to delete. It keeps its old layout, rows and all, to be wiped by hand.
+const PROD = 'https://usable-guineapig-437.convex.cloud';
+const onProd = () => process.env.CONVEX_CLOUD_URL === PROD;
 // An entry's old layout, which its layers replace.
 const OLD_LAYOUT = ['timingsKey', 'translations', 'srcCues', 'enCues', 'words', 'units', 'formatVersion', 'sealed', 'generated', 'search'] as const;
 
@@ -32,6 +36,7 @@ async function deleteOld(ctx: MutationCtx, keys: string[]) {
 /** An entry's old file, revisions, attempts and fields go once it has a current translation to show instead. Without one,
  * they're all it has: left as they are, for a person to look at. */
 async function cleanEntry(ctx: MutationCtx, entry: Doc<'entries'>) {
+	if (!onProd()) return void console.log(`This isn't prod: entry ${entry.no}'s old layout is left as it is.`);
 	const db = ctx.db, sources = await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entry._id)).collect();
 	const current = await Promise.all(sources.map((s) => currentTranslations(db, s._id)));
 	if (!current.some((translations) => translations.length)) return void console.log(`Entry ${entry.no} has no current layers: left as it is.`);
@@ -59,7 +64,7 @@ async function clean(ctx: MutationCtx, table: Table, row: Doc<Table>) {
 		if (abandoned(job) && (job.finishedAt ?? job._creationTime) < Date.now() - ABANDONED_LIFETIME) return void await db.delete(job._id);
 		if (job.run !== undefined || job.seq !== undefined) await db.patch(job._id, { run: undefined, seq: undefined }); // now in jobRuns
 		// Unsealed results from before sealing: nothing reads them now.
-		if (job.outputs) {
+		if (job.outputs && onProd()) {
 			await deleteOld(ctx, job.outputs.map((o) => o.key));
 			await db.patch(job._id, { outputs: undefined });
 		}
