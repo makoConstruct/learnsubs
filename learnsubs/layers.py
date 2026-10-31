@@ -35,7 +35,8 @@ def split(timings: dict) -> tuple[dict, list[dict]]:
 
     def word(ref, reading, n):
         cue, runs, start, end = ref
-        key = (cue, tuple(runs), start, end)
+        # A word's runs identify it. One without them isn't identified by place, so its reading is part of what it is.
+        key = (cue, tuple(runs), start, end) if runs else (cue, (), start, end, tuple(reading))
         if key in index:
             if list(words[index[key]].get("read", _NO_READING)) != list(reading):
                 _invalid(f"different readings for a word in cue {cue}")

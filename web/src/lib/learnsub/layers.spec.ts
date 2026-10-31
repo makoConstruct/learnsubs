@@ -108,6 +108,7 @@ describe('layers', () => {
 		expect(reads).toContainEqual(['', 'inu']);
 		expect(reads).toContainEqual(['とり', '']);
 		expect(layers.source.words.filter((w: { runs: number[] }) => !w.runs.length).length).toBeGreaterThan(1);
+		expect(layers.source.words.filter((w: { cue: number; runs: number[]; start: number | null; read?: string[] }) => w.cue === 1 && !w.runs.length && w.start === null).map((w: { read?: string[] }) => w.read)).toEqual([['か', 'ka'], ['き', 'ki']]);
 		expect(layers.source.words.length).toBeLessThan(t.translations.flatMap((tr: Translation) => tr.units.flatMap(u => u.src)).length);
 	});
 	it('accepts the language und', () => {
@@ -136,6 +137,25 @@ describe('a learnsub that does not fit', () => {
 	});
 	it('keeps apart words with no runs, which nothing says are the same', () => {
 		roundTrips(timings([translation([unit([[0, [], 1, 2]])]), translation([unit([[0, [], 3, 4], [0, [], 1, 2]])], gloss)]));
+	});
+	it('keeps apart unplaced words with different readings', () => {
+		const lost: typeof cat = [0, [], null, null], read = { read: [['か', 'ka'], ['き', 'ki']] as [string, string][] };
+		const t = timings([translation([unit([lost, lost], read)])]);
+		roundTrips(t);
+		expect(splitTimings(t).source.words).toStrictEqual([
+			{ cue: 0, runs: [], start: null, end: null, read: ['か', 'ka'] }, { cue: 0, runs: [], start: null, end: null, read: ['き', 'ki'] }]);
+		const reads = (...units: TimingUnit[]) => splitTimings(timings([translation(units)])).source.words.map(w => w.read);
+		expect(reads(unit([lost], { read: [['か', 'ka']] }), unit([lost]))).toEqual([['か', 'ka'], undefined]);
+		roundTrips(timings([translation([unit([lost], { read: [['か', 'ka']] }), unit([lost])])]));
+	});
+	it('stores an unplaced word once when its reading agrees, a blank reading and none being the same', () => {
+		const lost: typeof cat = [0, [], null, null], read = { read: [['か', 'ka']] as [string, string][] };
+		const same = timings([translation([unit([lost], read)]), translation([unit([lost], read)], gloss)]);
+		roundTrips(same);
+		expect(splitTimings(same).source.words).toHaveLength(1);
+		const blankAndNone = timings([translation([unit([cat, lost], { read: [['ねこ', 'neko'], ['', '']] })]), translation([unit([lost])], gloss)]);
+		roundTrips(blankAndNone);
+		expect(splitTimings(blankAndNone).source.words).toHaveLength(2);
 	});
 	it('keeps two timings of a place within one translation, which lose nothing', () => {
 		roundTrips(timings([translation([unit([[0, [0, 1], 1, 2]]), unit([[0, [0, 1], 3, 4]])])]));

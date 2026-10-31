@@ -33,7 +33,8 @@ export function splitTimings(t: Timings): Layers {
 	const words: SourceWord[] = [], index = new Map<string, number>();
 	const placedBy = new Map<string, number>(); // cue and runs -> the translation that first gave them times
 	const word = ([cue, runs, start, end]: TimingUnit['src'][number], reading: [string, string], n: number) => {
-		const key = JSON.stringify([cue, runs, start, end]), found = index.get(key);
+		// A word's runs identify it. One without them isn't identified by place, so its reading is part of what it is.
+		const key = JSON.stringify(runs.length ? [cue, runs, start, end] : [cue, runs, start, end, reading]), found = index.get(key);
 		if (found !== undefined) {
 			const had = words[found].read ?? NO_READING;
 			if (had[0] !== reading[0] || had[1] !== reading[1]) invalid(`different readings for a word in cue ${cue}`);

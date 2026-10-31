@@ -79,6 +79,26 @@ class SplitTest(unittest.TestCase):
                                   translation([unit([[0, [], 3, 4], [0, [], 1, 2]])], kind="gloss")))
         self.assertEqual([w["start"] for w in source["words"]], [1, 3])
 
+    def test_unplaced_words_with_different_readings_stay_apart(self):
+        lost = [0, [], None, None]
+        source, translations = split(timings(translation([unit([lost, lost], read=[["か", "ka"], ["き", "ki"]])])))
+        self.assertEqual(source["words"], [{"cue": 0, "runs": [], "start": None, "end": None, "read": ["か", "ka"]},
+                                           {"cue": 0, "runs": [], "start": None, "end": None, "read": ["き", "ki"]}])
+        self.assertEqual(translations[0]["units"][0]["src"], [0, 1])
+        source, _ = split(timings(translation([unit([lost], read=[["か", "ka"]]), unit([lost])])))
+        self.assertEqual([w.get("read") for w in source["words"]], [["か", "ka"], None])
+
+    def test_an_unplaced_word_with_one_reading_is_stored_once(self):
+        lost = [0, [], None, None]
+        source, translations = split(timings(translation([unit([lost], read=[["か", "ka"]])]),
+                                             translation([unit([lost], read=[["か", "ka"]])], kind="gloss")))
+        self.assertEqual(len(source["words"]), 1)
+        self.assertEqual([t["units"][0]["src"] for t in translations], [[0], [0]])
+        # a blank reading and no reading are the same
+        source, _ = split(timings(translation([unit([CAT, lost], read=[["ねこ", "neko"], ["", ""]])]),
+                                  translation([unit([lost])], kind="gloss")))
+        self.assertEqual(len(source["words"]), 2)
+
     def test_two_timings_of_a_place_within_one_translation_stay_apart(self):
         source, _ = split(timings(translation([unit([[0, [0, 1], 1, 2]]), unit([[0, [0, 1], 3, 4]])])))
         self.assertEqual([w["start"] for w in source["words"]], [1, 3])
