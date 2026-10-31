@@ -15,12 +15,14 @@ sw.addEventListener('activate', (e) => e.waitUntil(sw.clients.claim()));
 // Which tab streams each nonce: stream.ts posts its nonce at once and with every keepalive (an event keeps a
 // streaming worker running, and a restarted worker learns the nonces again).
 const streams = new Map<string, string>();
+const boot = crypto.randomUUID(); // this life of the worker: told to the streaming tab, for its log of a stuck video
 sw.addEventListener('message', (e) => {
 	const d = e.data, from = e.source;
 	if (typeof d?.stream === 'string' && from && 'id' in from) {
 		streams.delete(d.stream);
 		streams.set(d.stream, from.id);
 		while (streams.size > 64) streams.delete(streams.keys().next().value!);
+		from.postMessage({ boot });
 	} else if (typeof d?.unstream === 'string') streams.delete(d.unstream);
 });
 
@@ -55,13 +57,16 @@ async function serve(e: FetchEvent, url: URL) {
 			new Promise<void>((res) => {
 				port1.onmessage = ({ data }) => {
 					if (data.data) ctrl.enqueue(new Uint8Array(data.data));
-					else if (data.done) ctrl.close();
-					else ctrl.error(new Error(data.error));
+					else {
+						port1.close();
+						if (data.done) ctrl.close();
+						else ctrl.error(new Error(data.error));
+					}
 					res();
 				};
 				port1.postMessage('pull');
 			}),
-		cancel: () => port1.postMessage('cancel')
+		cancel: () => { port1.postMessage('cancel'); port1.close(); }
 	});
 	return new Response(body, { status: range.partial ? 206 : 200, headers: streamHeaders(url.searchParams.get('type'), start, end, size) });
 }

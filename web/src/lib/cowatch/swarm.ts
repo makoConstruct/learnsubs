@@ -1390,6 +1390,13 @@ export class Swarm {
 		return true;
 	}
 
+	pieceAt(from: number): unknown {
+		const byte = this.head.byte(this.seconds, this.welcome?.sizes[VIDEO] ?? 0, from);
+		if (byte === null) return null;
+		const i = Math.floor(byte / PIECE), key = `${VIDEO}:${i}`, p = this.pending.get(key);
+		return { i, held: !!this.source || this.store.has(key), saved: this.store.retained(key), pending: p ? { left: p.left, urgent: p.urgent, asked: p.asked.flat().length } : null, starved: this.starved };
+	}
+
 	/** How much of the film this peer has, from 0 to 1. */
 	progress() {
 		if (this.source) return 1;
