@@ -195,7 +195,7 @@ The v1, v2 and v3 migrations were needed only by this migration. They went after
 
 ## Public data
 
-Kinds, languages, dates and counts are public, as translation summaries are now. Text, timings and influences stay sealed.
+Kinds, languages, dates, counts and alignment offsets are public, as translation summaries are now. Text, timings and influences stay sealed.
 No uploader or file name appears on a layer. The anchor's file name remains the family's `edition`, as now.
 
 ## Messages

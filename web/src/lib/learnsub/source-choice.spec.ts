@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defaultSource, rememberedSource, rememberSource, sourceOffset } from './source-choice';
+import { defaultSource, forgetSource, rememberedSource, rememberSource, sourceOffset } from './source-choice';
 
 const source = (_id: string, kind: 'transcript' | 'subtitles', createdAt: number, ...languages: string[]) =>
 	({ _id, kind, createdAt, translations: languages.map((language) => ({ language })) });
@@ -33,7 +33,7 @@ describe('sourceOffset', () => {
 
 describe('the remembered source', () => {
 	afterEach(() => { vi.unstubAllGlobals(); });
-	const storage = (items: Record<string, string> = {}) => ({ getItem: (k: string) => items[k] ?? null, setItem: (k: string, v: string) => { items[k] = v; } });
+	const storage = (items: Record<string, string> = {}) => ({ getItem: (k: string) => items[k] ?? null, setItem: (k: string, v: string) => { items[k] = v; }, removeItem: (k: string) => { delete items[k]; } });
 
 	it('is kept for its family', () => {
 		const items: Record<string, string> = {};
@@ -42,11 +42,14 @@ describe('the remembered source', () => {
 		expect(items).toEqual({ 'learnsub-source:entry1': 'source2' });
 		expect(rememberedSource('entry1')).toBe('source2');
 		expect(rememberedSource('entry2')).toBeNull();
+		forgetSource('entry1');
+		expect(rememberedSource('entry1')).toBeNull();
 	});
 	it('is nothing in a private window', () => {
 		const refuses = () => { throw new DOMException('denied'); };
-		vi.stubGlobal('localStorage', { getItem: refuses, setItem: refuses });
+		vi.stubGlobal('localStorage', { getItem: refuses, setItem: refuses, removeItem: refuses });
 		expect(() => rememberSource('entry1', 'source2')).not.toThrow();
+		expect(() => forgetSource('entry1')).not.toThrow();
 		expect(rememberedSource('entry1')).toBeNull();
 	});
 });

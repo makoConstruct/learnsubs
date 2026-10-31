@@ -71,13 +71,16 @@
 		? learnsub!.subtitleOffsetSeconds! : 0);
 	// What this browser keeps per file: a plain video's subtitle choice and offset, and a learnsub's manual offset. They
 	// are separate because a learnsub's and the video's own subtitles are timed separately.
-	function keptFor(key: string): { track?: number; visible?: boolean; offset?: number; learnsubOffset?: number } {
+	function keptFor(key: string): { track?: number; visible?: boolean; offset?: number; learnsubNudge?: number; learnsubOffset?: unknown } {
 		try { const raw: unknown = JSON.parse(localStorage.getItem(`plain-subs:${key}`) ?? '{}'); if (raw && typeof raw === 'object') return raw; } catch { /* no saved preference */ }
 		return {};
 	}
 	const keep = (key: string, value: object) => { try { localStorage.setItem(`plain-subs:${key}`, JSON.stringify(value)); } catch { /* private window */ } };
-	// A manual offset replaces the file's automatic one, as it does on screen, on the track the learnsub opened with:
-	// leaving that track drops it. A cowatch session's learnsub carries its own offset, so nothing is kept for it.
+	// A manual offset moves the file's automatic one, on the track the learnsub opened with: leaving that track drops it.
+	// It's kept as the difference, which means the same against any of the family's sources. (`learnsubOffset`, the value
+	// kept before there were several, is ignored and cleared.) A cowatch session's learnsub carries its own offset, so
+	// nothing is kept for it.
+	const toMicroseconds = (seconds: number) => Math.round(seconds * 1e6) / 1e6; // no floating-point residue in the field
 	const adjustmentKey = $derived(plain || sync ? '' : subtitleKey);
 	let openedAudio: number | undefined | null = null;
 	$effect(() => {
@@ -86,16 +89,16 @@
 		const audio = selectedAudio, key = adjustmentKey, automatic = fileOffset;
 		untrack(() => {
 			if (openedAudio === null) openedAudio = audio;
-			const adjusted = key && audio === openedAudio ? keptFor(key).learnsubOffset : undefined;
-			offset = typeof adjusted === 'number' && Number.isFinite(adjusted) ? adjusted : automatic;
+			const nudge = key && audio === openedAudio ? keptFor(key).learnsubNudge : undefined;
+			offset = typeof nudge === 'number' && Number.isFinite(nudge) ? toMicroseconds(automatic + nudge) : automatic;
 		});
 	});
 	$effect(() => {
 		const key = adjustmentKey;
 		if (!key) return;
-		const adjusted = selectedAudio === openedAudio && safeOffset !== fileOffset ? safeOffset : undefined;
-		const { learnsubOffset, ...others } = keptFor(key);
-		if (learnsubOffset !== adjusted) keep(key, { ...others, ...(adjusted !== undefined && { learnsubOffset: adjusted }) });
+		const nudge = selectedAudio === openedAudio && safeOffset !== fileOffset ? toMicroseconds(safeOffset - fileOffset) : undefined;
+		const { learnsubNudge, learnsubOffset, ...others } = keptFor(key);
+		if (learnsubNudge !== nudge || learnsubOffset !== undefined) keep(key, { ...others, ...(nudge !== undefined && { learnsubNudge: nudge }) });
 	});
 	let subtitleDialog = $state<SubtitleDialog>();
 	let subtitleMenuOpen = $state(false);

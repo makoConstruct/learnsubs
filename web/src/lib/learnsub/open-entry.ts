@@ -7,10 +7,15 @@ import { keyId, unwrapKey } from '../media/key-envelope';
 import { note, record } from '../report/log';
 import { unsealLayer } from '../sealed';
 import { assembleTimings, type SourceLayer, type TranslationLayer } from './layers';
-import { defaultSource, rememberedSource, sourceOffset } from './source-choice';
+import { defaultSource, forgetSource, rememberedSource, sourceOffset } from './source-choice';
 import { validateTimings, type Timings } from './versions';
 
 const unavailable = () => new Error(t('watch.error.noTimings'));
+
+/** The key opens no layer: this file is another copy, so it would fail on every source. */
+export class AnotherCopyError extends Error {
+	constructor() { super('it was made from another copy of this film'); }
+}
 
 /** A failure here is usually passing (an outage, an expired URL), not a missing learnsub. Reports get why, never the signed URL. */
 async function fetchLayer(url: string): Promise<ArrayBuffer> {
@@ -23,8 +28,8 @@ async function fetchLayer(url: string): Promise<ArrayBuffer> {
 }
 
 /** A source's layers as one learnsub, with a key already in hand: the given source, or the entry's first. With the
- * offset of the member opening it, the timings say what to apply to that source; without one (a job on its own file)
- * they say nothing. Each translation says what it is from inside its object: one published since `layers` was asked
+ * offset of the member opening it, the timings say what to apply to that source; without one (a job's page, which has
+ * no member) they say nothing. Each translation says what it is from inside its object: one published since `layers` was asked
  * would shift a list's places. A learnsub that doesn't carry all its text isn't available, as nothing else can supply it. */
 export async function openLayers(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack'>, key: string,
 	sourceId?: Id<'sources'>, memberOffset?: number): Promise<{ timings: Timings; sourceId: Id<'sources'> }> {
@@ -36,7 +41,7 @@ export async function openLayers(client: ConvexClient, entry: Pick<Doc<'entries'
 	const urls = await client.query(api.entries.layerUrls, { sourceId: id });
 	if (!urls) throw unavailable();
 	const [source, ...translations] = await Promise.all([urls.source, ...urls.translations].map(async (url) => unsealLayer(await fetchLayer(url), key)));
-	if (source === null || translations.includes(null)) throw new Error('it was made from another copy of this film');
+	if (source === null || translations.includes(null)) throw new AnotherCopyError();
 	const timings = assembleTimings({ lang: (source as SourceLayer).lang, audioTrack: entry.audioTrack,
 		...(memberOffset !== undefined && { subtitleOffsetSeconds: sourceOffset(memberOffset, row.anchorOffsetSeconds) }),
 		source: source as SourceLayer, translations: translations as TranslationLayer[] });
@@ -63,8 +68,18 @@ export async function openEntry(client: ConvexClient, entry: Pick<Doc<'entries'>
 	};
 }
 
-/** A family's sources, and the one this viewer opens on (none if it has none). */
-export async function viewerSources(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id'>, viewer: string) {
-	const { sources } = await client.query(api.entries.layers, { entryId: entry._id });
-	return { sources, sourceId: sources.length ? defaultSource(sources, viewer, rememberedSource(entry._id)) as Id<'sources'> : undefined };
+/** Opens the source this viewer should see, from the family's list. A remembered source that won't open gives way, once,
+ * to the default, and is forgotten if that opens. A key that fits nothing is said at once: no source would open. */
+export async function openForViewer(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack'>, file: File, fp: string, viewer: string,
+	sources: Parameters<typeof defaultSource>[0]): Promise<OpenedEntry> {
+	if (!sources.length) return openEntry(client, entry, file, fp);
+	const first = defaultSource(sources, viewer, rememberedSource(entry._id)), fallback = defaultSource(sources, viewer, null);
+	try {
+		return await openEntry(client, entry, file, fp, first as Id<'sources'>);
+	} catch (err) {
+		if (err instanceof AnotherCopyError || first === fallback) throw err;
+	}
+	const opened = await openEntry(client, entry, file, fp, fallback as Id<'sources'>);
+	forgetSource(entry._id);
+	return opened;
 }

@@ -210,17 +210,17 @@ test('keeps a manual subtitle offset for this file across a reload', async ({ pa
 test('a kept learnsub adjustment leaves what a plain video keeps for the file alone', async ({ page }) => {
 	await open(page);
 	await page.getByLabel('File sync').fill('0.5');
-	await expect.poll(() => kept(page)).toEqual({ learnsubOffset: 0.5 });
+	await expect.poll(() => kept(page)).toEqual({ learnsubNudge: -0.5 });
 	const key = await keptKey(page);
-	await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ track: 3, visible: false, offset: 2, learnsubOffset: 0.5 })), key);
+	await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ track: 3, visible: false, offset: 2, learnsubNudge: -0.5 })), key);
 	await page.getByLabel('File sync').fill('0.75');
-	await expect.poll(() => kept(page)).toEqual({ track: 3, visible: false, offset: 2, learnsubOffset: 0.75 });
+	await expect.poll(() => kept(page)).toEqual({ track: 3, visible: false, offset: 2, learnsubNudge: -0.25 });
 });
 
 test('a cowatch session\'s learnsub keeps the offset it was passed, not one kept here', async ({ page }) => {
 	await open(page);
 	await page.getByLabel('File sync').fill('0.5');
-	await expect.poll(() => kept(page)).toEqual({ learnsubOffset: 0.5 });
+	await expect.poll(() => kept(page)).toEqual({ learnsubNudge: -0.5 });
 	await page.getByRole('button', { name: 'Watch together', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => (window as any).shared?.learnsub?.subtitleOffsetSeconds)).toBe(0.5);
 	const key = (await keptKey(page)).replace('plain-subs:', '');
@@ -228,7 +228,7 @@ test('a cowatch session\'s learnsub keeps the offset it was passed, not one kept
 	await expect(page.getByLabel('File sync')).toHaveValue('0.25');
 	await page.getByLabel('File sync').fill('0.75');
 	await expect(page.getByLabel('File sync')).toHaveValue('0.75');
-	expect(await kept(page)).toEqual({ learnsubOffset: 0.5 });
+	expect(await kept(page)).toEqual({ learnsubNudge: -0.5 });
 });
 
 test('completed jobs offer watch first and export readings only through the download menu', async ({ page }, testInfo) => {
@@ -503,13 +503,29 @@ test('choosing a source mid-playback keeps playing from where it was', async ({ 
 	expect(after.time).toBeGreaterThanOrEqual(before.time);
 });
 
-test('a manual offset stays with the file across a change of source', async ({ page }) => {
+test('a manual offset means the same against any source, and across a reload', async ({ page }) => {
 	await openFamily(page);
+	// The file's automatic offset is 0.5 on this source, 1 on the other: the nudge of -0.25 goes with it.
 	await page.getByLabel('File sync').fill('0.25');
+	await expect.poll(() => kept(page)).toEqual({ learnsubNudge: -0.25 });
 	await chooser(page).selectOption({ label: TRANSCRIBED });
-	await seek(page, 3);
-	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await expect(page.getByLabel('File sync')).toHaveValue('0.75');
+	await expect(page.getByText('Manually adjusted.', { exact: true })).toBeVisible();
+	await expect.poll(() => kept(page)).toEqual({ learnsubNudge: -0.25 });
+	await visit(page);
+	await expect(page.getByLabel('File sync')).toHaveValue('0.75');
+	await chooser(page).selectOption({ label: SUPPLIED });
 	await expect(page.getByLabel('File sync')).toHaveValue('0.25');
+});
+
+test('an offset kept the old way, as a value, is ignored and cleared', async ({ page }) => {
+	await open(page);
+	await page.getByLabel('File sync').fill('0.5');
+	await expect.poll(() => kept(page)).toEqual({ learnsubNudge: -0.5 });
+	await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ learnsubOffset: 0.5 })), await keptKey(page));
+	await visit(page);
+	await expect(page.getByLabel('File sync')).toHaveValue('1');
+	await expect.poll(() => kept(page)).toEqual({});
 });
 
 test('a new source opens on the translation a fresh open would, with the kind the viewer last chose', async ({ page }) => {
@@ -564,4 +580,64 @@ test('a job opens its own source, not the default', async ({ page }) => {
 	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await page.goto(`${base}job-result`);
 	await expect.poll(() => asked).toEqual(['source-a']);
+});
+
+test('a remembered source that won\'t open gives way to the default, and is forgotten', async ({ page }) => {
+	await page.addInitScript(() => { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('learnsub-source:entry-1', 'source-a'); } });
+	await serveFamily(page, family(), await keyOf(videoPath));
+	await page.route('**/offset-layer/0-*', r => r.abort());
+	await visit(page);
+	await expect(chooser(page)).toHaveValue('source-b');
+	await expect(page.locator('p.error')).toHaveCount(0);
+	expect(await remembered(page)).toBeNull();
+});
+
+test('a default source that won\'t open offers the chooser, and another source opens from it', async ({ page }) => {
+	page.on('pageerror', error => { throw error; });
+	await serveFamily(page, family(), await keyOf(videoPath));
+	await page.route('**/offset-layer/1-*', r => r.abort());
+	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
+	await page.goto(`${base}offset-test?entry=42`);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await expect(page.getByText(/Couldn't open the learnsub/)).toBeVisible();
+	await chooser(page).selectOption({ label: TRANSCRIBED });
+	await expect(page.getByLabel('File sync')).toHaveValue('1');
+	await expect(page.getByText(/Couldn't open the learnsub/)).toHaveCount(0);
+	expect(await remembered(page)).toBe('source-a');
+});
+
+test('a key that opens no layer is told at once, with no other source tried or offered', async ({ page }) => {
+	page.on('pageerror', error => { throw error; });
+	await page.addInitScript(() => { localStorage.setItem('learnsub-source:entry-1', 'source-a'); (window as unknown as { matchCandidates: object[] }).matchCandidates = [{ entryId: 'entry-2', no: 43, title: 'Another copy', edition: 'Blu-ray', registered: true }]; });
+	await serveFamily(page, family(), 'cd'.repeat(32));
+	const asked: (string | null)[] = [];
+	page.on('request', (r) => { if (r.url().includes('/offset-layer-urls')) asked.push(new URL(r.url()).searchParams.get('source')); });
+	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
+	await page.goto(`${base}offset-test?entry=42`);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await expect(page.getByText(/it was made from another copy of this film/)).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Another copy · Blu-ray' })).toBeVisible();
+	await expect(chooser(page)).toHaveCount(0);
+	expect(asked).toEqual(['source-a']);
+	expect(await remembered(page)).toBe('source-a');
+});
+
+test('the gloss button waits for a source on its way, and a switch clears what the last one asked', async ({ page }) => {
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'fr'); });
+	await openFamily(page, family(worded(['subtitles', 'en', 'Hello']), worded(['subtitles', 'en', 'Howdy'])));
+	const add = page.getByRole('button', { name: 'Add a French gloss' });
+	await add.click(); // the film's own language: asks first
+	const asks = page.getByRole('alertdialog'), refused = page.locator('.add-gloss [role=alert]');
+	await page.evaluate(() => { (window as unknown as { addRefused: string }).addRefused = 'x'; });
+	await asks.getByRole('button').click();
+	await expect(refused).toBeVisible();
+	let pass = () => {};
+	const held = new Promise<void>((resolve) => { pass = resolve; });
+	await page.route('**/offset-layer/0-*', async (r) => { await held; await r.fallback(); });
+	await chooser(page).selectOption({ label: TRANSCRIBED });
+	await expect(add).toBeDisabled();
+	await expect(asks).toHaveCount(0);
+	await expect(refused).toHaveCount(0);
+	pass();
+	await expect(add).toBeEnabled();
 });

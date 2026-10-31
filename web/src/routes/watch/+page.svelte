@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { api } from '../../../convex/_generated/api';
 	import type { Id } from '../../../convex/_generated/dataModel';
+	import type { FunctionReturnType } from 'convex/server';
 	import DropZone from '#lib/DropZone.svelte';
 	import Player from '#lib/render/Player.svelte';
 	import { rebuild, type Timings } from '#lib/render/timings.ts';
@@ -15,7 +16,7 @@
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
-	import { openEntry, viewerSources } from '#lib/learnsub/open-entry.ts';
+	import { AnotherCopyError, openEntry, openForViewer } from '#lib/learnsub/open-entry.ts';
 	import { rememberSource } from '#lib/learnsub/source-choice.ts';
 	import { probeMedia } from '#lib/media/probe.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
@@ -60,7 +61,7 @@
 	// The key that opened the entry's learnsub: a gloss added to it (jobs.addTranslation) is sealed with the same one.
 	let entryKey = $state<string | null>(null);
 	let entrySource = $state<Id<'sources'> | null>(null); // the source shown, which that gloss would be added to
-	let sources = $state<Awaited<ReturnType<typeof viewerSources>>['sources']>([]); // the family's, to choose from
+	let sources = $state<FunctionReturnType<typeof api.entries.layers>['sources']>([]); // the family's, to choose from
 	let choosing = $state<Id<'sources'> | null>(null), sourceError = $state(''); // a chosen source on its way, or why it didn't come
 	let choice = 0;
 	let error = $state('');
@@ -129,11 +130,15 @@
 		let cancelled = false;
 		(async () => {
 			try {
-				const family = await viewerSources(client, e, untrack(() => nativeLanguage.code));
-				const opened = await openEntry(client, e, f, fp, family.sourceId);
-				if (!cancelled) { sources = family.sources; ({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened); }
+				const viewer = untrack(() => nativeLanguage.code);
+				const family = (await client.query(api.entries.layers, { entryId: e._id })).sources;
+				if (!cancelled) sources = family;
+				const opened = await openForViewer(client, e, f, fp, viewer, family);
+				if (!cancelled) ({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
 			} catch (err) {
-				if (!cancelled) fail((reason) => t('watch.fail.openLearnsub', { reason }), err);
+				if (cancelled) return;
+				if (err instanceof AnotherCopyError) sources = []; // no source would open: other copies are the way on
+				fail((reason) => t('watch.fail.openLearnsub', { reason }), err);
 			}
 		})();
 		return () => { cancelled = true; };
@@ -145,11 +150,12 @@
 		const e = entry.data, f = picked.file, fp = picked.fp;
 		if (!e || !f || !fp) return;
 		const turn = ++choice;
-		choosing = id; sourceError = '';
+		choosing = id; sourceError = ''; addError = ''; sameAsked = false;
 		try {
 			const opened = await openEntry(client, e, f, fp, id);
 			if (turn !== choice) return;
 			({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
+			error = ''; // what stopped the first source opening
 			rememberSource(e._id, id);
 		} catch (err) {
 			if (turn === choice) sourceError = t('watch.fail.openLearnsub', { reason: errorText(err) });
@@ -167,7 +173,7 @@
 	let adding = $state(false), addError = $state(''), sameAsked = $state(false);
 	async function addGloss() {
 		const fp = picked.fp, f = picked.file;
-		if (!entrySource || !fp || !f || !entryKey || !missingLanguage) return;
+		if (!entrySource || !fp || !f || !entryKey || !missingLanguage || choosing) return;
 		adding = true; addError = '';
 		try {
 			const jobId = await client.mutation(api.jobs.addTranslation, { sourceId: entrySource, fp, size: f.size, key: entryKey, target: missingLanguage, upTo: offer.data?.kind === 'paid' ? offer.data.high : 0 });
@@ -300,6 +306,10 @@
 	}
 </script>
 
+{#snippet sourceChooser()}
+	<label>{t('make.get.subsSpoken')} <select value={choosing ?? entrySource} onchange={(e) => chooseSource(e.currentTarget.value as Id<'sources'>)} disabled={shareBusy}>{#each sources as source (source._id)}<option value={source._id}>{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</option>{/each}</select></label>
+{/snippet}
+
 {#if guest}
 	<CowatchView token={guest} />
 {:else if no !== null && !entry.isLoading && !entry.data}
@@ -333,7 +343,7 @@
 		{/snippet}
 	</Player>
 	<div class="source-options">
-		{#if sources.length > 1}<label>{t('make.get.subsSpoken')} <select value={choosing ?? entrySource} onchange={(e) => chooseSource(e.currentTarget.value as Id<'sources'>)} disabled={shareBusy}>{#each sources as source (source._id)}<option value={source._id}>{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</option>{/each}</select></label>{/if}
+		{#if sources.length > 1}{@render sourceChooser()}{/if}
 		{#if audio.length}<label>{t('watch.audio')} <select aria-label={t('watch.audioTrack')} value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{t('watch.audioOption', { label: trackLabel(track), codec: track.codec, channels: track.channels, unsupported: track.supported ? 'no' : 'yes' })}</option>{/each}</select></label>{/if}
 		<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
 		<ReportButton label="tracks" category="tracks" />
@@ -370,6 +380,11 @@
 			<p>{t('watch.videoLabel')} <span class="mono small">{picked.file.name}</span> · <button class="linkbtn" onclick={changeVideo}>{t('watch.change')}</button></p>
 		{/if}
 
+		{#if !plain && !timings && error && sources.length > 1}
+			<div class="source-options">{@render sourceChooser()}</div>
+			{#if sourceError}<p class="error small" role="alert">{sourceError}</p>{/if}
+		{/if}
+
 		{#if !plain && !timings && !error && picked.file}
 			<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('watch.loadingTimings')}</p>
 		{/if}
@@ -380,7 +395,7 @@
 {#if ready && missingLanguage}
 	<section class="measure add-gloss">
 		<p>{t('watch.gloss.missing', { language: languageName(missingLanguage) })}
-			<button type="button" class="btn alt small" disabled={adding || !offer.data || offer.data.kind === 'signIn' || offer.data.kind === 'credit'} onclick={() => (missingLanguage === entry.data?.lang ? (sameAsked = true) : addGloss())}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
+			<button type="button" class="btn alt small" disabled={adding || choosing !== null || !offer.data || offer.data.kind === 'signIn' || offer.data.kind === 'credit'} onclick={() => (missingLanguage === entry.data?.lang ? (sameAsked = true) : addGloss())}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
 		{#if offer.data}{@const o = offer.data}
 			<p class:error={o.kind === 'credit'}>
 				{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}

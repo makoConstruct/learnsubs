@@ -20,3 +20,6 @@ export const rememberedSource = (entryId: string): string | null => {
 export const rememberSource = (entryId: string, sourceId: string) => {
 	try { localStorage.setItem(`learnsub-source:${entryId}`, sourceId); } catch { /* private window */ }
 };
+export const forgetSource = (entryId: string) => {
+	try { localStorage.removeItem(`learnsub-source:${entryId}`); } catch { /* private window */ }
+};

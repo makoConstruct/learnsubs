@@ -175,10 +175,10 @@ test('a plain video neither takes nor loses a learnsub\'s kept offset for the fi
 	const key = () => page.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith('plain-subs:'))!);
 	const stored = async () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), await key());
 	await expect.poll(stored).toMatchObject({ offset: 0, visible: true });
-	await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ learnsubOffset: 0.5 })), await key());
+	await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ learnsubNudge: -0.5 })), await key());
 	await open(page);
 	await expect(page.getByLabel('Timing offset')).toHaveValue('0');
-	await expect.poll(stored).toMatchObject({ offset: 0, visible: true, learnsubOffset: 0.5 });
+	await expect.poll(stored).toMatchObject({ offset: 0, visible: true, learnsubNudge: -0.5 });
 });
 
 test('a plain video can be looked up in the archive, and a match opens with the same file', async ({ page }) => {

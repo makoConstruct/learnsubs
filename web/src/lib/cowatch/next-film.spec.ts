@@ -5,7 +5,7 @@ import type { Id } from '../../../convex/_generated/dataModel';
 import { fileKey } from '../fingerprint';
 import { t } from '../i18n/index.svelte';
 import { splitTimings } from '../learnsub/layers';
-import { openEntry } from '../learnsub/open-entry';
+import { openForViewer } from '../learnsub/open-entry';
 import type { Timings } from '../learnsub/versions';
 import { seal } from '../sealed';
 import { videoDuration } from '../media/probe';
@@ -17,7 +17,7 @@ import { isVideoFile, learnsubFilm, plainFilm, sameFilm } from './next-film';
 vi.mock('../media/probe', () => ({ videoDuration: vi.fn() }));
 vi.mock('../render/embedded-audio', () => ({ embeddedAudio: vi.fn() }));
 vi.mock('../subs/embedded', () => ({ embeddedSubtitles: vi.fn() }));
-vi.mock('../learnsub/open-entry', async (original) => ({ ...await original<typeof import('../learnsub/open-entry')>(), openEntry: vi.fn() }));
+vi.mock('../learnsub/open-entry', async (original) => ({ ...await original<typeof import('../learnsub/open-entry')>(), openForViewer: vi.fn() }));
 
 const audio = (number: number, supported: boolean): AudioChoice =>
 	({ number, language: 'jpn', name: '', isDefault: number === 1, supported, codec: 'aac', channels: 2 });
@@ -29,7 +29,7 @@ beforeEach(() => {
 	vi.mocked(videoDuration).mockReset().mockResolvedValue(5400);
 	vi.mocked(embeddedAudio).mockReset().mockResolvedValue([audio(1, true), audio(2, true)]);
 	vi.mocked(embeddedSubtitles).mockReset().mockResolvedValue([subtitle]);
-	vi.mocked(openEntry).mockReset();
+	vi.mocked(openForViewer).mockReset();
 });
 
 describe('the next film', () => {
@@ -83,12 +83,12 @@ describe('the next film', () => {
 	}) } as unknown as ConvexClient;
 	let family: object[] = [];
 	beforeEach(() => { family = []; });
-	const opens = (opened: Timings) => vi.mocked(openEntry).mockResolvedValue({ timings: opened, matchedAudioTrack: 2, fileMatch: 'compatible', key: 'k', sourceId: 's1' as Id<'sources'> });
+	const opens = (opened: Timings) => vi.mocked(openForViewer).mockResolvedValue({ timings: opened, matchedAudioTrack: 2, fileMatch: 'compatible', key: 'k', sourceId: 's1' as Id<'sources'> });
 
 	it("learnsubFilm picks the viewer's translation", async () => {
 		opens(timings);
 		const { meta, duration } = await learnsubFilm(client, file, 'fp1', match, 'fr');
-		expect(openEntry).toHaveBeenCalledWith(client, entry, file, 'fp1', undefined);
+		expect(openForViewer).toHaveBeenCalledWith(client, entry, file, 'fp1', 'fr', []);
 		expect(duration).toBe(5400);
 		expect(meta).toMatchObject({ title: 'Film', lang: 'ja', learnsub: { audioTrack: 2, subtitleOffsetSeconds: 1.5 } });
 		if ('kind' in meta && meta.kind === 'plain') throw new Error('not a learnsub');
@@ -99,19 +99,16 @@ describe('the next film', () => {
 		await expect(learnsubFilm(client, file, 'fp1', { ...match, no: 8 }, 'fr')).rejects.toThrow(t('watch.error.noTimings'));
 	});
 
-	it("learnsubFilm opens the viewer's default source", async () => {
+	it("learnsubFilm opens the family's sources for the viewer", async () => {
 		opens(timings);
-		const source = (_id: string, kind: string, createdAt: number, language: string) => ({ _id, kind, createdAt, anchorOffsetSeconds: 0, cues: 1, words: 1, translations: [{ language }] });
-		family = [source('s1', 'subtitles', 2, 'de'), source('s2', 'transcript', 1, 'fr')];
-		await learnsubFilm(client, file, 'fp1', match, 'fr');
-		expect(openEntry).toHaveBeenCalledWith(client, entry, file, 'fp1', 's2');
-		await learnsubFilm(client, file, 'fp1', match, 'en');
-		expect(openEntry).toHaveBeenLastCalledWith(client, entry, file, 'fp1', 's1');
+		family = [{ _id: 's1', kind: 'subtitles', createdAt: 2, anchorOffsetSeconds: 0, cues: 1, words: 1, translations: [] }];
+		await learnsubFilm(client, file, 'fp1', match, 'de');
+		expect(openForViewer).toHaveBeenCalledWith(client, entry, file, 'fp1', 'de', family);
 	});
 
 	it('learnsubFilm opens a family with layers, and gives its units', async () => {
-		const { openEntry: real } = await vi.importActual<typeof import('../learnsub/open-entry')>('../learnsub/open-entry');
-		vi.mocked(openEntry).mockImplementation(real);
+		const { openForViewer: real } = await vi.importActual<typeof import('../learnsub/open-entry')>('../learnsub/open-entry');
+		vi.mocked(openForViewer).mockImplementation(real);
 		const key = await fileKey(file), layers = splitTimings(timings);
 		const objects: Record<string, Blob> = { '/source': await seal(layers.source, key), '/en': await seal(layers.translations[0], key), '/fr': await seal(layers.translations[1], key) };
 		vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(objects[url])));
@@ -139,7 +136,7 @@ describe('the next film', () => {
 	});
 
 	it('learnsubFilm passes on an entry that opens without its text', async () => {
-		vi.mocked(openEntry).mockRejectedValue(new Error(t('watch.error.noTimings')));
+		vi.mocked(openForViewer).mockRejectedValue(new Error(t('watch.error.noTimings')));
 		await expect(learnsubFilm(client, file, 'fp1', match, 'fr')).rejects.toThrow(t('watch.error.noTimings'));
 	});
 });

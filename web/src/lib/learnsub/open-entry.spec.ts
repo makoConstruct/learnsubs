@@ -8,7 +8,7 @@ import { seal } from '../sealed';
 import { t } from '../i18n/index.svelte';
 import { clear, entries } from '../report/log';
 import { splitTimings } from './layers';
-import { openEntry, openLayers } from './open-entry';
+import { AnotherCopyError, openEntry, openForViewer, openLayers } from './open-entry';
 import type { Timings, Translation } from './versions';
 
 const translation = (kind: Translation['kind'], language: string, text: string): Translation => ({ kind, language, provenance: kind === 'gloss' ? 'generated' : 'provided',
@@ -25,11 +25,12 @@ const row = { _id: sourceId, kind: 'transcript', createdAt: 1, anchorOffsetSecon
 type Access = { wrappedKey?: string; audioTrack: number; subtitleOffsetSeconds: number; status: 'exact' | 'compatible' } | null;
 
 /** Answers by function name. */
-const fake = (o: { access?: Access; rows?: object[]; urls?: object | null } = {}) => ({
-	query: vi.fn(async (ref: never, _: unknown) => {
+const fake = (o: { access?: Access; rows?: object[]; urls?: object | null; broken?: (sourceId: string) => boolean } = {}) => ({
+	query: vi.fn(async (ref: never, args: { sourceId?: string }) => {
 		const name = getFunctionName(ref);
 		if (name === 'compatibility:fileAccess') return o.access ?? { audioTrack: 2, subtitleOffsetSeconds: 1.5, status: 'exact' };
 		if (name === 'entries:layers') return { sources: o.rows ?? [row] };
+		if (name === 'entries:layerUrls' && o.broken?.(args.sourceId!)) return { source: 'https://l/gone', translations: [] };
 		if (name === 'entries:layerUrls') return o.urls === undefined ? urls : o.urls;
 		throw new Error(`unexpected query ${name}`);
 	})
@@ -132,8 +133,68 @@ describe('openLayers', () => {
 		expect(await openLayers(client, entry, key)).toEqual({ timings: { ...timings, audioTrack: 1 }, sourceId });
 		expect(client.query.mock.calls.map(([ref]) => getFunctionName(ref as never))).toEqual(['entries:layers', 'entries:layerUrls']);
 	});
-	it('leaves a source made from this file at its own timing, with no member to offset from', async () => {
+	it('applies no offset with no member given, as a job\'s page has none', async () => {
 		const client = fake({ rows: [{ ...row, anchorOffsetSeconds: 0.5 }] });
 		expect((await openLayers(client, entry, key, sourceId)).timings.subtitleOffsetSeconds).toBeUndefined();
+	});
+});
+
+describe('openForViewer', () => {
+	const good = 'source2' as Id<'sources'>;
+	const family = [{ ...row, kind: 'transcript' as const, createdAt: 1 }, { ...row, kind: 'transcript' as const, _id: good, createdAt: 2 }]; // the newer is the default
+	let items: Record<string, string>;
+	beforeEach(() => {
+		items = {};
+		vi.stubGlobal('localStorage', { getItem: (k: string) => items[k] ?? null, setItem: (k: string, v: string) => { items[k] = v; }, removeItem: (k: string) => { delete items[k]; } });
+	});
+	const asked = (client: ReturnType<typeof fake>) => client.query.mock.calls.filter(([ref]) => getFunctionName(ref as never) === 'entries:layerUrls').map(([, args]) => (args as { sourceId: string }).sourceId);
+	/** The remembered source's URLs give nothing it can open, or every source's do. */
+	const brokenFirst = (o: { all?: boolean } = {}) => fake({ rows: family, broken: (id) => o.all || id === sourceId });
+
+	it('opens the default, and nothing is remembered by it', async () => {
+		const client = fake({ rows: family });
+		expect((await openForViewer(client, entry, file, fp, 'en', family)).sourceId).toBe(good);
+		expect(asked(client)).toEqual([good]);
+		expect(items).toEqual({});
+	});
+	it('opens the remembered source', async () => {
+		items[`learnsub-source:${id}`] = sourceId;
+		const client = fake({ rows: family });
+		expect((await openForViewer(client, entry, file, fp, 'en', family)).sourceId).toBe(sourceId);
+		expect(items).toEqual({ [`learnsub-source:${id}`]: sourceId });
+	});
+	it('falls back once to the default when the remembered source fails, and forgets it', async () => {
+		items[`learnsub-source:${id}`] = sourceId;
+		const client = brokenFirst();
+		expect((await openForViewer(client, entry, file, fp, 'en', family)).sourceId).toBe(good);
+		expect(asked(client)).toEqual([sourceId, good]);
+		expect(items).toEqual({});
+	});
+	it('keeps the remembered source when the fallback fails too', async () => {
+		items[`learnsub-source:${id}`] = sourceId;
+		const client = brokenFirst({ all: true });
+		await expect(openForViewer(client, entry, file, fp, 'en', family)).rejects.toThrow(t('error.common.retry'));
+		expect(asked(client)).toEqual([sourceId, good]);
+		expect(items).toEqual({ [`learnsub-source:${id}`]: sourceId });
+	});
+	it('does not try again when the default itself fails, or when the remembered source is the default', async () => {
+		const client = brokenFirst({ all: true });
+		await expect(openForViewer(client, entry, file, fp, 'en', family)).rejects.toThrow(t('error.common.retry'));
+		expect(asked(client)).toEqual([good]);
+		items[`learnsub-source:${id}`] = good;
+		const again = brokenFirst({ all: true });
+		await expect(openForViewer(again, entry, file, fp, 'en', family)).rejects.toThrow(t('error.common.retry'));
+		expect(asked(again)).toEqual([good]);
+	});
+	it('says at once that the key is wrong, without trying another source or forgetting', async () => {
+		items[`learnsub-source:${id}`] = sourceId;
+		await store('cd'.repeat(32));
+		const client = fake({ rows: family });
+		await expect(openForViewer(client, entry, file, fp, 'en', family)).rejects.toBeInstanceOf(AnotherCopyError);
+		expect(asked(client)).toEqual([sourceId]);
+		expect(items).toEqual({ [`learnsub-source:${id}`]: sourceId });
+	});
+	it('is not available for a family with no sources', async () => {
+		await expect(openForViewer(fake({ rows: [] }), entry, file, fp, 'en', [])).rejects.toThrow(t('watch.error.noTimings'));
 	});
 });

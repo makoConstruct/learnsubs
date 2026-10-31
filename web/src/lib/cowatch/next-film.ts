@@ -1,7 +1,7 @@
 import type { ConvexClient } from 'convex/browser';
 import { api } from '../../../convex/_generated/api';
 import { t } from '../i18n/index.svelte';
-import { openEntry, viewerSources } from '../learnsub/open-entry';
+import { openForViewer } from '../learnsub/open-entry';
 import { defaultTranslation } from '../learnsub/versions';
 import type { ArchiveMatch } from '../media/archive-match';
 import { videoDuration } from '../media/probe';
@@ -46,8 +46,8 @@ export async function learnsubFilm(client: ConvexClient, file: File, fp: string,
 	const entry = await client.query(api.entries.byNo, { no: match.no });
 	if (!entry) throw new Error(t('watch.error.noTimings'));
 	const seconds = await duration(file), choices = await audio(file);
-	const { sourceId } = await viewerSources(client, entry, native);
-	const { timings, matchedAudioTrack } = await openEntry(client, entry, file, fp, sourceId);
+	const { sources } = await client.query(api.entries.layers, { entryId: entry._id });
+	const { timings, matchedAudioTrack } = await openForViewer(client, entry, file, fp, native, sources);
 	const { learnsub } = rebuild(timings, defaultTranslation(timings, native));
 	const audioTrack = matchedAudioTrack ?? timings.audioTrack ?? defaultAudio(choices, timings.lang);
 	return { meta: { learnsub: { ...learnsub, ...(audioTrack !== null && { audioTrack }),
