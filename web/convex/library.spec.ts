@@ -59,6 +59,7 @@ describe('removing an entry', () => {
 			await ctx.db.insert('entryMedia', { entryId: id, wrappedKey: 'wrapped', context: `entry:${id}`, profile: { version: 1, video: { start: 0, end: 1 }, audio: { start: 0, end: 1, track: 0, language: 'ja' } }, reference: { version: 1, windows: [] } });
 			await ctx.db.insert('entryRevisions', { entryId: id, version: 1, timingsKey: 'old.lse', sealed: true });
 			await ctx.db.insert('entryRevisions', { entryId: id, version: 3, timingsKey: key, sealed: true });
+			await ctx.db.insert('upgradeAttempts', { entryId: id, version: 3, sourceKey: key, sourceVersion: 3, outputKey: 'attempt.lse' });
 		});
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 		vi.mocked(r2.deleteObject).mockClear();
@@ -73,7 +74,7 @@ describe('removing an entry', () => {
 		])).toEqual([[], [], [], []]);
 		expect((await t.query(api.jobs.get, { jobId: first }))!.entryId).toBeUndefined();
 		expect((await t.query(api.library.browse, {})).items).toEqual([expect.objectContaining({ id: workId, entryCount: 1 })]);
-		expect(vi.mocked(r2.deleteObject).mock.calls.map(c => c[1]).sort()).toEqual([key, 'old.lse'].sort());
+		expect(vi.mocked(r2.deleteObject).mock.calls.map(c => c[1]).sort()).toEqual([key, 'old.lse', 'attempt.lse'].sort());
 		await made('fp1-c');
 		expect(await t.query(api.entries.byNo, { no: 3 })).not.toBeNull();
 		await t.finishAllScheduledFunctions(vi.runAllTimers);

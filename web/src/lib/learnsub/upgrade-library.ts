@@ -79,6 +79,32 @@ export async function findUnopenable(backend: UpgradeBackend, transport: typeof 
 	return found.sort((a, b) => a.no - b.no);
 }
 
+/** The `library:retire` options: the numbers `--apply --entries 12,26` names, or undefined to only list. */
+export function retireArgs(args: string[]): number[] | undefined {
+	let apply = false, named: number[] | undefined;
+	for (let i = 0; i < args.length; i++) {
+		if (args[i] === '--apply' && !apply) apply = true;
+		else if (args[i] === '--entries' && !named) {
+			const value = args[++i];
+			if (!value || !/^[1-9]\d*(,[1-9]\d*)*$/.test(value)) throw new Error('--entries takes entry numbers, like 12,26.');
+			named = [...new Set(value.split(',').map(Number))];
+		} else throw new Error(`Unknown or duplicate option: ${args[i]}`);
+	}
+	if (apply && !named) throw new Error('--apply needs --entries, with the numbers you read in the list.');
+	if (named && !apply) throw new Error('--entries needs --apply.');
+	return named;
+}
+/** What may be retired of `named`: all of it, or nothing. A failed read must never lead to deletion, so `unreadable`
+ * entries are only reported, and anything off the fresh list has changed since the operator read it. */
+export function retirable(list: Unopenable[], named: number[]): { numbers: number[] } | { refused: string } {
+	for (const no of named) {
+		const reason = list.find(e => e.no === no)?.reason;
+		if (!reason) return { refused: `Entry ${no} is not on the list; nothing retired.` };
+		if (reason === 'unreadable') return { refused: `Entry ${no} is unreadable and can't be retired here; nothing retired.` };
+	}
+	return { numbers: named };
+}
+
 export async function runLibraryUpgrade(backend: UpgradeBackend, options: UpgradeOptions = {}, transport: typeof fetch = fetch) {
 	const results: UpgradeResult[] = [];
 	const concurrency = options.concurrency ?? 2;

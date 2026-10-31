@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { seal, unseal } from '../sealed';
-import { findUnopenable, runLibraryUpgrade, type UpgradeBackend, type InventoryEntry } from './upgrade-library';
+import { findUnopenable, retirable, retireArgs, runLibraryUpgrade, type UpgradeBackend, type InventoryEntry, type Unopenable } from './upgrade-library';
 import { upgradeTimings } from './versions';
 
 const key = '12'.repeat(32);
@@ -111,6 +111,11 @@ describe('finding unopenable entries', () => {
 			{ 2: new Blob(['LSE1bad']), 3: await seal({ format: 'nonsense' }, key), 4: await seal(legacy, key) }, [4]);
 		expect(await findUnopenable(a.backend, a.transport)).toEqual([1, 2, 3, 4].map(no => ({ no, reason: 'unreadable' })));
 	});
+	it('calls an inspect failure unreadable', async () => {
+		const a = archive([entries({ no: 1 })], { 1: await seal(legacy, key) });
+		a.backend.inspect = async () => { throw new Error('Library key secret is not configured.'); };
+		expect(await findUnopenable(a.backend, a.transport)).toEqual([{ no: 1, reason: 'unreadable' }]);
+	});
 	it('pages through the whole inventory, in number order', async () => {
 		const a = archive([entries({ no: 2, sealed: false }), entries({ no: 1, sealed: false }), entries({ no: 3 })], { 3: await seal(legacy, key) });
 		expect(await findUnopenable(a.backend, a.transport)).toEqual([{ no: 1, reason: 'unsealed' }, { no: 2, reason: 'unsealed' }]);
@@ -122,5 +127,43 @@ describe('finding unopenable entries', () => {
 		const transport: typeof fetch = async (...args) => { most = Math.max(most, ++open); await new Promise(r => setTimeout(r, 1)); open--; return a.transport(...args); };
 		expect(await findUnopenable(a.backend, transport)).toEqual([]);
 		expect(most).toBe(2);
+	});
+});
+
+describe('choosing what to retire', () => {
+	const list: Unopenable[] = [{ no: 12, reason: 'unsealed' }, { no: 13, reason: 'noKey' }, { no: 26, reason: 'noText' }, { no: 30, reason: 'unreadable' }];
+	it('retires exactly the named numbers, and leaves the rest', () => {
+		expect(retirable(list, [12, 26])).toEqual({ numbers: [12, 26] });
+		expect(retirable(list, [13])).toEqual({ numbers: [13] });
+	});
+	it('refuses an unreadable entry, naming it and its state, and retires nothing', () => {
+		const decision = retirable(list, [12, 30]);
+		expect(decision).toEqual({ refused: expect.stringMatching(/\b30\b.*unreadable/) });
+		expect(decision).not.toHaveProperty('numbers');
+	});
+	it('refuses a number not on the list, naming it, and retires nothing', () => {
+		const decision = retirable(list, [12, 99]);
+		expect(decision).toEqual({ refused: expect.stringMatching(/\b99\b.*not on the list/) });
+		expect(decision).not.toHaveProperty('numbers');
+	});
+	it('refuses an entry unreadable from a read failure in the freshly computed list', async () => {
+		const entry: InventoryEntry = { id: 'e', no: 30, version: 1, timingsKey: 'k', sealed: true, ready: false };
+		const write = () => { throw new Error('no writes'); };
+		const backend: UpgradeBackend = { inventory: async () => ({ entries: [entry], cursor: null }),
+			inspect: async () => ({ sourceKey: 'k', sourceVersion: 1, sourceUrl: 'https://objects/k', sealed: true, key }), prepare: write, commit: write };
+		const found = await findUnopenable(backend, async () => new Response('', { status: 503 }));
+		expect(retirable(found, [30])).toEqual({ refused: expect.stringMatching(/\b30\b.*unreadable/) });
+	});
+});
+describe('library:retire options', () => {
+	it('lists by default', () => { expect(retireArgs([])).toBeUndefined(); });
+	it('takes the numbers the operator read', () => {
+		expect(retireArgs(['--apply', '--entries', '12,26'])).toEqual([12, 26]);
+		expect(retireArgs(['--entries', '26,26', '--apply'])).toEqual([26]);
+	});
+	it('errors on --apply with no --entries', () => { expect(() => retireArgs(['--apply'])).toThrow('--apply needs --entries'); });
+	it('errors on --entries with no --apply', () => { expect(() => retireArgs(['--entries', '12'])).toThrow('--entries needs --apply'); });
+	it.each([['--apply', '--entries'], ['--apply', '--entries', '--apply'], ['--apply', '--entries', '12,x'], ['--apply', '--entries', '0'], ['--apply', '--entries', '12,'], ['--apply', '--apply', '--entries', '1'], ['--nope']])('errors on %j', (...args) => {
+		expect(() => retireArgs(args)).toThrow();
 	});
 });

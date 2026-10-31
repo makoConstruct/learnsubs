@@ -162,7 +162,13 @@ npm run library:upgrade -- --help
 npm run library:upgrade                         # read-only inventory and validation
 npm run library:upgrade -- --apply --require-current
 npm run library:upgrade -- --apply --entry 42    # retry one entry
+npm run library:retire                          # read-only list of entries that can't be opened, with reasons
+npm run library:retire -- --apply --entries 12,26    # retire those numbers: rows and objects, for good
 ```
+
+`library:retire` lists entries by number and reason: `unsealed`, `noKey`, `noText` or `unreadable`. Any listed entry
+blocks a release with upgrades enabled. `--apply --entries` retires only the numbers named, and refuses, retiring nothing,
+if one is off the fresh list or `unreadable`. A failed read can be transient, so `unreadable` entries are resolved by hand.
 
 Concurrency defaults to two (`--concurrency 1` through `16`). `--require-current` exits nonzero for pending or
 blocked entries. Rerunning is safe: current entries are skipped. Output reports entry numbers and actionable failures,
