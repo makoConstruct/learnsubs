@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Taksita kosto: {low}–{high}. Vi havas {balance}. Vi pagas tion, kion ĝi vere kostas, neniam pli ol {high}.",
 	"make.get.offerCredit": "Ĉi tio povus kosti ĝis {high}, kaj vi havas {balance}.",
 	"make.get.make": "Fari la lernsubon",
+	"make.get.makeAnother": "Fari alian version",
+	"make.get.notMyVideo": "Ĉi tio ne kongruas kun mia video: fari apartan lernsubon",
 	"make.get.chooseAnother": "Elekti alian dosieron",
 	"error.make.reloadFormat": "Reŝargu ĉi tiun paĝon por uzi la nunan lernsuban formaton.",
 	"error.make.pipelineBehind": "La prilabora sistemo ankoraŭ ne subtenas ĉi tiun formaton. Reŝargu ĉi tiun paĝon kaj provu denove.",

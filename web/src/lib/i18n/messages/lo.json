@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "ຄ່າໃຊ້ຈ່າຍໂດຍປະມານ {low}–{high}. ທ່ານມີເຄຣດິດ {balance}. ລະບົບຈະເກັບເງິນຕາມຄ່າໃຊ້ຈ່າຍຕົວຈິງ ແລະ ບໍ່ເກີນ {high} ແນ່ນອນ.",
 	"make.get.offerCredit": "ຄ່າໃຊ້ຈ່າຍອາດສູງເຖິງ {high}, ແລະ ທ່ານມີເຄຣດິດ {balance}.",
 	"make.get.make": "ສ້າງ learnsub",
+	"make.get.makeAnother": "ສ້າງສະບັບອື່ນ",
+	"make.get.notMyVideo": "ອັນນີ້ບໍ່ກົງກັບວິດີໂອຂອງຂ້ອຍ: ສ້າງ learnsub ແຍກຕ່າງຫາກ",
 	"make.get.chooseAnother": "ເລືອກໄຟລ໌ອື່ນ",
 	"error.make.reloadFormat": "ໂຫຼດໜ້ານີ້ໃໝ່ ເພື່ອໃຊ້ຮູບແບບ learnsub ປັດຈຸບັນ.",
 	"error.make.pipelineBehind": "ລະບົບປະມວນຜົນຍັງບໍ່ຮອງຮັບຮູບແບບນີ້. ໂຫຼດໜ້ານີ້ໃໝ່ ແລ້ວລອງອີກຄັ້ງ.",

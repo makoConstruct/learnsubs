@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Costas measta {low}–{high}. Tá {balance} agat. Gearrtar an costas iarbhír ort, ach ní bhíonn sé riamh níos mó ná {high}.",
 	"make.get.offerCredit": "D’fhéadfadh sé seo suas le {high} a chosaint, agus tá {balance} agat.",
 	"make.get.make": "Déan an learnsub",
+	"make.get.makeAnother": "Déan leagan eile",
+	"make.get.notMyVideo": "Ní hionann é seo agus m’fhíseán: déan learnsub ar leith",
 	"make.get.chooseAnother": "Roghnaigh comhad eile",
 	"error.make.reloadFormat": "Athlódáil an leathanach seo chun formáid reatha an learnsub a úsáid.",
 	"error.make.pipelineBehind": "Ní thacaíonn an córas próiseála leis an bhformáid seo fós. Athlódáil an leathanach seo agus bain triail eile as.",

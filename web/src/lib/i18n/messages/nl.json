@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Geschatte kosten: {low}–{high}. Je tegoed is {balance}. Je betaalt wat het echt kost, nooit meer dan {high}.",
 	"make.get.offerCredit": "Dit kan tot {high} kosten, en je tegoed is {balance}.",
 	"make.get.make": "Maak de learnsub",
+	"make.get.makeAnother": "Maak een andere versie",
+	"make.get.notMyVideo": "Dit past niet bij mijn video: maak een aparte learnsub",
 	"make.get.chooseAnother": "Kies een ander bestand",
 	"error.make.reloadFormat": "Herlaad deze pagina om de huidige learnsub-indeling te gebruiken.",
 	"error.make.pipelineBehind": "De verwerkingspijplijn ondersteunt deze indeling nog niet. Herlaad deze pagina en probeer het opnieuw.",

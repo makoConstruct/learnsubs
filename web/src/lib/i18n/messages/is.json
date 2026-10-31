@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Áætlaður kostnaður: {low}–{high}. Inneign þín er {balance}. Þú greiðir það sem þetta kostar í raun, aldrei meira en {high}.",
 	"make.get.offerCredit": "Þetta gæti kostað allt að {high}, og inneign þín er {balance}.",
 	"make.get.make": "Búa til learnsub",
+	"make.get.makeAnother": "Búa til aðra útgáfu",
+	"make.get.notMyVideo": "Þetta passar ekki við myndbandið mitt: búa til sérstakt learnsub",
 	"make.get.chooseAnother": "Veldu aðra skrá",
 	"error.make.reloadFormat": "Endurhladdu þessa síðu til að nota núverandi learnsub-snið.",
 	"error.make.pipelineBehind": "Vinnslulínan styður ekki þetta snið ennþá. Endurhladdu þessa síðu og reyndu aftur.",

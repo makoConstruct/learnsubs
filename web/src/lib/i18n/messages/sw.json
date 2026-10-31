@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Gharama inakadiriwa kuwa {low}–{high}. Salio lako ni {balance}. Utatozwa gharama halisi tu, kamwe si zaidi ya {high}.",
 	"make.get.offerCredit": "Hii inaweza kugharimu hadi {high}, na salio lako ni {balance}.",
 	"make.get.make": "Tengeneza learnsub",
+	"make.get.makeAnother": "Tengeneza toleo jingine",
+	"make.get.notMyVideo": "Hii hailingani na video yangu: tengeneza learnsub tofauti",
 	"make.get.chooseAnother": "Chagua faili lingine",
 	"error.make.reloadFormat": "Pakia upya ukurasa huu kutumia muundo wa sasa wa learnsub.",
 	"error.make.pipelineBehind": "Mfumo wa usindikaji bado haukubali muundo huu. Pakia upya ukurasa huu na ujaribu tena.",

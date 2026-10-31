@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "ඇස්තමේන්තුගත වියදම {low}–{high}. ඔබ සතුව {balance} ඇත. ඔබෙන් අය කරනු ලබන්නේ සැබෑ වියදම පමණි; එය කිසි විටෙක {high} නොඉක්මවයි.",
 	"make.get.offerCredit": "මෙයට {high} දක්වා වැය විය හැකි අතර, ඔබ සතුව {balance} ඇත.",
 	"make.get.make": "learnsub සාදන්න",
+	"make.get.makeAnother": "වෙනත් අනුවාදයක් සාදන්න",
+	"make.get.notMyVideo": "මෙය මගේ වීඩියෝවට නොගැළපේ: වෙනම learnsub එකක් සාදන්න",
 	"make.get.chooseAnother": "වෙනත් ගොනුවක් තෝරන්න",
 	"error.make.reloadFormat": "වත්මන් learnsub ආකෘතිය භාවිතා කිරීමට මෙම පිටුව නැවත පූරණය කරන්න.",
 	"error.make.pipelineBehind": "සැකසුම් නල මාර්ගය තවම මෙම ආකෘතියට සහාය නොදක්වයි. මෙම පිටුව නැවත පූරණය කර නැවත උත්සාහ කරන්න.",

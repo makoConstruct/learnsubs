@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Izindleko ezilinganiselwe: {low}–{high}. Ikhredithi yakho ingu-{balance}. Ukhokhiswa izindleko zangempela kuphela, futhi azisoze zeqa {high}.",
 	"make.get.offerCredit": "Lokhu kungabiza kuze kube {high}, kanti ikhredithi yakho ingu-{balance}.",
 	"make.get.make": "Yenza i-learnsub",
+	"make.get.makeAnother": "Yenza enye inguqulo",
+	"make.get.notMyVideo": "Lokhu akuhambisani nevidiyo yami: yenza i-learnsub ehlukile",
 	"make.get.chooseAnother": "Khetha elinye ifayela",
 	"error.make.reloadFormat": "Vula kabusha leli khasi ukuze usebenzise ifomethi yamanje ye-learnsub.",
 	"error.make.pipelineBehind": "Uhlelo lokucubungula alukakweseki le fomethi. Vula kabusha leli khasi bese uzama futhi.",

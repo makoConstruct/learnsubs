@@ -252,6 +252,29 @@ describe('the key that comes with a refused reference', () => {
 	});
 });
 
+describe('a file that left a compatible family for its own', () => {
+	it('finds its new entry first, as an exact file, with the old row still there and no key shown', async () => {
+		const { t, entryId } = await archive();
+		const copyId = await keyId(candidateKey);
+		await t.action(api.compatibility.assess, { entryId, fp: 'copy', size: 90, key: candidateKey, profile, reference });
+		expect((await t.query(api.entries.byFile, { fp: 'copy', keyId: copyId })).map(r => [r.entry._id, r.compatible])).toEqual([[entryId, true]]);
+		const jobId = await t.mutation(api.jobs.create, { fp: 'copy', size: 90, fileName: 'copy.mkv', lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: candidateKey, ...layered });
+		await asDispatched(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		const fresh = (await t.query(api.jobs.get, { jobId }))!.entryId!;
+		expect(fresh).not.toBe(entryId);
+		const rows = await t.query(api.entries.byFile, { fp: 'copy', keyId: copyId });
+		// /get's Found, and exactCopy (/watch's search, cowatch), take the first row for the track.
+		expect(rows.map(r => [r.entry._id, r.compatible, r.audioTrack])).toEqual([[fresh, false, 2], [entryId, true, 2]]);
+		expect(JSON.stringify(rows)).not.toContain('wrappedKey');
+		expect(await t.query(api.compatibility.fileAccess, { entryId: fresh, fp: 'copy', keyId: copyId })).toMatchObject({ status: 'exact' });
+		expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'copy', keyId: copyId })).toMatchObject({ status: 'compatible' });
+		// Without the key, only the exact row.
+		expect((await t.query(api.entries.byFile, { fp: 'copy' })).map(r => r.entry._id)).toEqual([fresh]);
+	});
+});
+
 describe('operator tools', () => {
 	const no = async (t: Awaited<ReturnType<typeof archive>>['t'], entryId: Awaited<ReturnType<typeof archive>>['entryId']) => (await t.run(ctx => ctx.db.get(entryId)))!.no;
 

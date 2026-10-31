@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Amcangyfrif o’r gost: {low}–{high}. Mae gennych {balance}. Codir tâl arnoch am y gost wirioneddol, a byth mwy na {high}.",
 	"make.get.offerCredit": "Gallai hyn gostio hyd at {high}, ac mae gennych {balance}.",
 	"make.get.make": "Gwneud y learnsub",
+	"make.get.makeAnother": "Gwneud fersiwn arall",
+	"make.get.notMyVideo": "Nid yw hyn yn cyfateb i’m fideo: gwneud learnsub ar wahân",
 	"make.get.chooseAnother": "Dewis ffeil arall",
 	"error.make.reloadFormat": "Ail-lwythwch y dudalen hon i ddefnyddio’r fformat learnsub cyfredol.",
 	"error.make.pipelineBehind": "Nid yw’r system brosesu yn cefnogi’r fformat hwn eto. Ail-lwythwch y dudalen hon a rhowch gynnig arall arni.",

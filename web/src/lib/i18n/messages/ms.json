@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Anggaran kos {low}–{high}. Kredit anda {balance}. Anda hanya dicaj kos sebenar, tidak sekali-kali lebih daripada {high}.",
 	"make.get.offerCredit": "Kosnya mungkin sehingga {high}, dan kredit anda {balance}.",
 	"make.get.make": "Buat learnsub",
+	"make.get.makeAnother": "Buat versi lain",
+	"make.get.notMyVideo": "Ini tidak sepadan dengan video saya: buat learnsub berasingan",
 	"make.get.chooseAnother": "Pilih fail lain",
 	"error.make.reloadFormat": "Muat semula halaman ini untuk menggunakan format learnsub semasa.",
 	"error.make.pipelineBehind": "Saluran pemprosesan belum menyokong format ini. Muat semula halaman ini dan cuba lagi.",

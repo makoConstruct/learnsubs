@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Numatoma kaina {low}–{high}. Jūs turite {balance}. Nuskaičiuojama tikroji kaina, bet niekada ne daugiau nei {high}.",
 	"make.get.offerCredit": "Tai gali kainuoti iki {high}, o jūs turite {balance}.",
 	"make.get.make": "Sukurti learnsubą",
+	"make.get.makeAnother": "Sukurti kitą versiją",
+	"make.get.notMyVideo": "Tai neatitinka mano vaizdo įrašo: sukurti atskirą learnsubą",
 	"make.get.chooseAnother": "Pasirinkti kitą failą",
 	"error.make.reloadFormat": "Įkelkite šį puslapį iš naujo, kad naudotumėte dabartinį learnsubų formatą.",
 	"error.make.pipelineBehind": "Apdorojimo grandinė dar nepalaiko šio formato. Atnaujinkite puslapį ir bandykite dar kartą.",

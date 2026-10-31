@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "ค่าใช้จ่ายโดยประมาณ {low}–{high} คุณมีเครดิต {balance} ระบบจะเรียกเก็บตามค่าใช้จ่ายจริง และไม่เกิน {high} แน่นอน",
 	"make.get.offerCredit": "ค่าใช้จ่ายอาจสูงถึง {high} และคุณมีเครดิต {balance}",
 	"make.get.make": "สร้าง learnsub",
+	"make.get.makeAnother": "สร้างเวอร์ชันอื่น",
+	"make.get.notMyVideo": "ไม่ตรงกับวิดีโอของฉัน: สร้าง learnsub แยกต่างหาก",
 	"make.get.chooseAnother": "เลือกไฟล์อื่น",
 	"error.make.reloadFormat": "โหลดหน้านี้ใหม่เพื่อใช้รูปแบบ learnsub ปัจจุบัน",
 	"error.make.pipelineBehind": "ไปป์ไลน์ประมวลผลยังไม่รองรับรูปแบบนี้ โหลดหน้านี้ใหม่แล้วลองอีกครั้ง",

@@ -358,7 +358,7 @@ test.describe('a dual-audio file known for one track', () => {
   await form(page).click();
   await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ audioTrack: 2, lang: 'fr' });
  });
- const makeAnother = (page: Page) => page.getByRole('button', { name: 'Make the learnsub' });
+ const makeAnother = (page: Page) => page.getByRole('button', { name: 'Make another version' });
  const creates = (page: Page) => page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'jobs:create').map((c: any) => c.args));
 
  test('Found offers making another from the file, with the language and track locked to the family, and Start sends the entry', async ({ page }) => {
@@ -429,6 +429,72 @@ test.describe('a dual-audio file known for one track', () => {
   await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
   await audio(page).selectOption('2');
   await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toHaveValue('My own title');
+ });
+
+ const notMine = (page: Page) => page.getByRole('button', { name: 'This doesn\'t match my video: make a separate learnsub' });
+ const copyRow = (no: number, track: number) => ({ ...row(no, track), compatible: true });
+
+ test('Found\'s button says another version, and an exact file can\'t say it isn\'t its video', async ({ page }) => {
+  await dual(known(1))({ page });
+  await expect(makeAnother(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Make the learnsub' })).toHaveCount(0);
+  await expect(notMine(page)).toHaveCount(0);
+ });
+
+ test('a compatible copy\'s Found leads to an ordinary new family, with no check and no way back to the match', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { filename: 'Film.2001.mp4', playable: 'work-1', compatStatus: { retention: true, automaticReuse: true },
+   matchCandidates: [{ entryId: 'entry-7', no: 7, title: 'Film', edition: 'Copy', lang: 'ja', registered: true, windows: [{ start: 0, duration: 30 }] }], failReference: true }); });
+  await dual([copyRow(7, 1)])({ page });
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  await expect(makeAnother(page)).toBeVisible();
+  await notMine(page).click();
+  await expect(newForm(page)).toBeVisible();
+  await expect(watch(page)).toHaveCount(0);
+  // The identity picker a new file has, the track unchanged and open to change.
+  await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toHaveValue('Film');
+  await expect(audio(page)).toHaveValue('1');
+  await expect(audio(page)).toBeEnabled();
+  await expect(spoken(page)).toBeEnabled();
+  await audio(page).selectOption('2');
+  await audio(page).selectOption('1');
+  await expect(newForm(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+  await expect(form(page)).toBeEnabled();
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => (window as any).checks ?? [])).toEqual([]);
+  expect(await page.evaluate(() => (window as any).destination)).toBeUndefined();
+  await form(page).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+  const [args] = await creates(page);
+  expect(args).not.toHaveProperty('entryId');
+  expect(args).toMatchObject({ audioTrack: 1, lang: 'ja', identity: { title: 'Film', unverified: true } });
+ });
+
+ test('that choice can be cancelled, and is only for this file', async ({ page }) => {
+  await dual([copyRow(7, 1)])({ page });
+  await notMine(page).click();
+  await expect(newForm(page)).toBeVisible();
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+  await expect(makeAnother(page)).toBeVisible();
+  await notMine(page).click();
+  await expect(newForm(page)).toBeVisible();
+  await page.evaluate(() => { const { picked } = window as any; picked.file = new File(['fixture movie'], 'Film.2001.mp4', { type: 'video/mp4' }); });
+  await expect(makeAnother(page)).toBeVisible();
+  await expect(page.locator('form').getByRole('button', { name: 'Make the learnsub' })).toHaveCount(0);
+ });
+
+ test('an exact row for the track still shows Found after the compatible ones are set aside', async ({ page }) => {
+  await dual([copyRow(8, 1), row(7, 1)])({ page });
+  await expect(page.getByRole('link', { name: /Film/ }).first()).toHaveAttribute('href', '/entry/8');
+  await notMine(page).click();
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
+  await expect(notMine(page)).toHaveCount(0);
+ });
+
+ test('after its own job, the file\'s Found opens the new entry, not the old copy\'s', async ({ page }) => {
+  await dual([row(9, 1), copyRow(7, 1)])({ page });
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=9');
+  await expect(notMine(page)).toHaveCount(0);
  });
 
  test('a file whose audio can\'t be read isn\'t offered making another', async ({ page }) => {
@@ -706,10 +772,29 @@ test.describe('a copy of a film the archive has', () => {
   await audio(page).selectOption('1');
   await expect.poll(() => checks(page)).toEqual([{ track: 2, entry: 1, aborted: true }]);
   await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
-  await page.getByRole('button', { name: 'Make the learnsub' }).click();
+  await page.getByRole('button', { name: 'Make another version' }).click();
   await expect(make(page)).toBeVisible();
   await settle(page);
   expect(await checks(page)).toHaveLength(1);
+ });
+
+ test('a viewer who says it isn\'t their video gets no check and isn\'t sent back, with the work\'s families still listed', async ({ page }) => {
+  const row = { entry: { _id: 'entry-1', no: 1, title: 'Film', edition: 'Copy 1', words: 1000, lang: 'ja' }, audioTrack: 2, compatible: true };
+  await arrive(page, { candidates: [candidate(1)], verdicts: { 'entry-1': yes(1) }, rows: [row] });
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  await page.getByRole('button', { name: 'This doesn\'t match my video: make a separate learnsub' }).click();
+  await expect(make(page)).toBeEnabled();
+  await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();
+  await settle(page);
+  expect(await checks(page)).toEqual([]);
+  expect(await assessed(page)).toEqual([]);
+  expect(await destination(page)).toBeUndefined();
+  await page.evaluate(() => { (window as any).failReference = true; });
+  await make(page).click();
+  await expect.poll(() => destination(page)).toBe('/job/fixture-job');
+  const create = await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create').args);
+  expect(create).not.toHaveProperty('entryId');
+  expect(create.identity).toMatchObject({ existingId: 'series-context' });
  });
 
  test('no check runs on a track its name marks secondary, and one runs on the main track', async ({ page }) => {

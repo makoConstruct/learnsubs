@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "估計費用係 {low}–{high}。你嘅餘額係 {balance}。會按實際成本收費，最多都唔會超過 {high}。",
 	"make.get.offerCredit": "今次最多可能要 {high}，而你嘅餘額係 {balance}。",
 	"make.get.make": "整 learnsub",
+	"make.get.makeAnother": "整另一個版本",
+	"make.get.notMyVideo": "同我條影片對唔上：另外整一個 learnsub",
 	"make.get.chooseAnother": "揀另一個檔案",
 	"error.make.reloadFormat": "請重新載入呢頁，用返最新嘅 learnsub 格式。",
 	"error.make.pipelineBehind": "處理流程仲未支援呢種格式。請重新載入呢頁再試。",

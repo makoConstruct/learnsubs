@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "የሚገመተው ወጪ {low}–{high} ነው። {balance} አለዎት። የሚከፍሉት ትክክለኛውን ወጪ ብቻ ነው፤ ከ{high} በፍጹም አይበልጥም።",
 	"make.get.offerCredit": "ይህ እስከ {high} ሊያስወጣ ይችላል፤ ያለዎት ግን {balance} ነው።",
 	"make.get.make": "ለርንሰቡን ይሥሩ",
+	"make.get.makeAnother": "ሌላ ስሪት ይሥሩ",
+	"make.get.notMyVideo": "ይህ ከእኔ ቪዲዮ ጋር አይዛመድም፤ የተለየ ለርንሰብ ይሥሩ",
 	"make.get.chooseAnother": "ሌላ ፋይል ይምረጡ",
 	"error.make.reloadFormat": "የአሁኑን የለርንሰብ ቅርጸት ለመጠቀም ይህን ገጽ እንደገና ይጫኑ።",
 	"error.make.pipelineBehind": "የሂደት መስመሩ ይህን ቅርጸት ገና አይደግፍም። ይህን ገጽ እንደገና ይጫኑ እና እንደገና ይሞክሩ።",

@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Geskatte koste: {low}–{high}. Jy het {balance}. Jy betaal wat dit werklik kos, nooit meer as {high} nie.",
 	"make.get.offerCredit": "Dit kan tot {high} kos, en jy het {balance}.",
 	"make.get.make": "Maak die learnsub",
+	"make.get.makeAnother": "Maak nog 'n weergawe",
+	"make.get.notMyVideo": "Dit pas nie by my video nie: maak 'n aparte learnsub",
 	"make.get.chooseAnother": "Kies 'n ander lêer",
 	"error.make.reloadFormat": "Herlaai hierdie bladsy om die huidige learnsub-formaat te gebruik.",
 	"error.make.pipelineBehind": "Die verwerkingspyplyn ondersteun nog nie hierdie formaat nie. Herlaai hierdie bladsy en probeer weer.",

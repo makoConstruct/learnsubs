@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Szacowany koszt: {low}–{high}. Na koncie masz {balance}. Zapłacisz tyle, ile to faktycznie kosztuje, nigdy więcej niż {high}.",
 	"make.get.offerCredit": "To może kosztować do {high}, a na koncie masz {balance}.",
 	"make.get.make": "Utwórz learnsub",
+	"make.get.makeAnother": "Utwórz inną wersję",
+	"make.get.notMyVideo": "To nie pasuje do mojego filmu: utwórz osobny learnsub",
 	"make.get.chooseAnother": "Wybierz inny plik",
 	"error.make.reloadFormat": "Odśwież tę stronę, aby użyć bieżącego formatu learnsubów.",
 	"error.make.pipelineBehind": "Potok przetwarzania nie obsługuje jeszcze tego formatu. Odśwież stronę i spróbuj ponownie.",

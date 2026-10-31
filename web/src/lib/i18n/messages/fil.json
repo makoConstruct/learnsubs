@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Tinatayang halaga: {low}–{high}. Mayroon kang {balance}. Sisingilin ka lang sa aktuwal na halaga nito, at hindi kailanman lalampas sa {high}.",
 	"make.get.offerCredit": "Maaaring umabot sa {high} ang halaga nito, at mayroon kang {balance}.",
 	"make.get.make": "Gawin ang learnsub",
+	"make.get.makeAnother": "Gumawa ng ibang bersyon",
+	"make.get.notMyVideo": "Hindi ito tugma sa video ko: gumawa ng hiwalay na learnsub",
 	"make.get.chooseAnother": "Pumili ng ibang file",
 	"error.make.reloadFormat": "I-reload ang pahinang ito para magamit ang kasalukuyang format ng learnsub.",
 	"error.make.pipelineBehind": "Hindi pa sinusuportahan ng processing pipeline ang format na ito. I-reload ang pahinang ito at subukan muli.",

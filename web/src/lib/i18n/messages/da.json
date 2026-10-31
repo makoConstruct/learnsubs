@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Anslået pris: {low}–{high}. Du har {balance}. Du betaler det, det faktisk koster, aldrig mere end {high}.",
 	"make.get.offerCredit": "Det kan koste op til {high}, og du har {balance}.",
 	"make.get.make": "Lav learnsubben",
+	"make.get.makeAnother": "Lav en anden version",
+	"make.get.notMyVideo": "Det passer ikke til min video: lav en separat learnsub",
 	"make.get.chooseAnother": "Vælg en anden fil",
 	"error.make.reloadFormat": "Genindlæs denne side for at bruge det aktuelle learnsub-format.",
 	"error.make.pipelineBehind": "Behandlingspipelinen understøtter endnu ikke dette format. Genindlæs denne side og prøv igen.",

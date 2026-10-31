@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Perkiraan biaya {low}–{high}. Kredit Anda {balance}. Anda hanya ditagih biaya sebenarnya, tidak pernah lebih dari {high}.",
 	"make.get.offerCredit": "Biayanya bisa mencapai {high}, dan kredit Anda {balance}.",
 	"make.get.make": "Buat learnsub",
+	"make.get.makeAnother": "Buat versi lain",
+	"make.get.notMyVideo": "Ini tidak cocok dengan video saya: buat learnsub terpisah",
 	"make.get.chooseAnother": "Pilih file lain",
 	"error.make.reloadFormat": "Muat ulang halaman ini untuk menggunakan format learnsub saat ini.",
 	"error.make.pipelineBehind": "Pipeline pemrosesan belum mendukung format ini. Muat ulang halaman ini dan coba lagi.",

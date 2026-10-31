@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "预计费用为 {low}–{high}。你的余额为 {balance}。按实际费用收取，绝不超过 {high}。",
 	"make.get.offerCredit": "此次最多可能花费 {high}，而你的余额为 {balance}。",
 	"make.get.make": "制作学习字幕",
+	"make.get.makeAnother": "制作其他版本",
+	"make.get.notMyVideo": "这与我的视频不符：另外制作一份学习字幕",
 	"make.get.chooseAnother": "选择其他文件",
 	"error.make.reloadFormat": "请重新加载此页面以使用当前的学习字幕格式。",
 	"error.make.pipelineBehind": "处理流程尚不支持此格式。请重新加载此页面并重试。",

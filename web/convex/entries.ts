@@ -126,7 +126,7 @@ export const byFile = query({
 		const entryRow = (id: Id<'entries'>) => seen.find((f) => f.entryId === id && !f.wrappedKey) ?? seen.find((f) => f.entryId === id);
 		const rows = await Promise.all(seen.filter((f) => f === entryRow(f.entryId)).map(async (f) => {
 			const entry = await shown(ctx.db, await ctx.db.get(f.entryId));
-			return entry && { entry, audioTrack: f.audioTrack ?? entry.audioTrack ?? null };
+			return entry && { entry, audioTrack: f.audioTrack ?? entry.audioTrack ?? null, compatible: !!f.wrappedKey };
 		}));
 		return rows.filter((row) => row !== null);
 	}

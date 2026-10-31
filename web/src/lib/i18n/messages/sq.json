@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Kosto e vlerësuar: {low}–{high}. Keni {balance} kredi. Ju tarifohet kostoja reale, kurrë më shumë se {high}.",
 	"make.get.offerCredit": "Kjo mund të kushtojë deri në {high}, ndërsa ju keni {balance} kredi.",
 	"make.get.make": "Krijo learnsub-in",
+	"make.get.makeAnother": "Krijo një version tjetër",
+	"make.get.notMyVideo": "Kjo nuk përputhet me videon time: krijo një learnsub të veçantë",
 	"make.get.chooseAnother": "Zgjidhni një skedar tjetër",
 	"error.make.reloadFormat": "Ringarkoni këtë faqe për të përdorur formatin aktual të learnsub-eve.",
 	"error.make.pipelineBehind": "Linja e përpunimit nuk e mbështet ende këtë format. Ringarkoni këtë faqe dhe provoni përsëri.",

@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Procijenjeni trošak: {low}–{high}. Na računu imate {balance}. Naplaćuje vam se stvarni trošak, nikada više od {high}.",
 	"make.get.offerCredit": "Ovo bi moglo koštati do {high}, a na računu imate {balance}.",
 	"make.get.make": "Napravi learnsub",
+	"make.get.makeAnother": "Napravi drugu verziju",
+	"make.get.notMyVideo": "Ovo se ne podudara s mojim videom: napravi zaseban learnsub",
 	"make.get.chooseAnother": "Odaberi drugu datoteku",
 	"error.make.reloadFormat": "Ponovo učitajte ovu stranicu da biste koristili trenutni format learnsuba.",
 	"error.make.pipelineBehind": "Sistem za obradu još ne podržava ovaj format. Ponovo učitajte ovu stranicu i pokušajte ponovo.",

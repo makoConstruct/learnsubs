@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Ocenjeni strošek: {low}–{high}. Imate {balance} dobroimetja. Zaračunamo vam dejanski strošek, nikoli več kot {high}.",
 	"make.get.offerCredit": "To lahko stane do {high}, vaše dobroimetje pa je {balance}.",
 	"make.get.make": "Ustvari learnsub",
+	"make.get.makeAnother": "Ustvari drugo različico",
+	"make.get.notMyVideo": "To se ne ujema z mojim videom: ustvari ločen learnsub",
 	"make.get.chooseAnother": "Izberi drugo datoteko",
 	"error.make.reloadFormat": "Znova naložite to stran, da boste uporabljali trenutno obliko learnsubov.",
 	"error.make.pipelineBehind": "Sistem za obdelavo te oblike še ne podpira. Znova naložite to stran in poskusite znova.",

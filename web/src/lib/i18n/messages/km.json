@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "ថ្លៃប៉ាន់ស្មាន {low}–{high}។ អ្នកមានសមតុល្យ {balance}។ យើងគិតថ្លៃតាមចំណាយជាក់ស្តែង ហើយមិនលើសពី {high} ឡើយ។",
 	"make.get.offerCredit": "វាអាចត្រូវចំណាយរហូតដល់ {high} ហើយអ្នកមានសមតុល្យ {balance}។",
 	"make.get.make": "បង្កើត learnsub",
+	"make.get.makeAnother": "បង្កើតកំណែផ្សេង",
+	"make.get.notMyVideo": "នេះមិនត្រូវនឹងវីដេអូរបស់ខ្ញុំទេ៖ បង្កើត learnsub ដាច់ដោយឡែក",
 	"make.get.chooseAnother": "ជ្រើសរើសឯកសារផ្សេង",
 	"error.make.reloadFormat": "សូមផ្ទុកទំព័រនេះឡើងវិញ ដើម្បីប្រើទម្រង់ learnsub បច្ចុប្បន្ន។",
 	"error.make.pipelineBehind": "ប្រព័ន្ធដំណើរការមិនទាន់គាំទ្រទម្រង់នេះទេ។ សូមផ្ទុកទំព័រនេះឡើងវិញ ហើយព្យាយាមម្តងទៀត។",

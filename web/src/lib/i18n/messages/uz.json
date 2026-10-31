@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Taxminiy narx: {low}–{high}. Balansingiz: {balance}. Sizdan faqat haqiqiy narx yechiladi va u hech qachon {high} miqdoridan oshmaydi.",
 	"make.get.offerCredit": "Narxi {high} miqdorigacha yetishi mumkin, balansingizda esa {balance} bor.",
 	"make.get.make": "Learnsub yaratish",
+	"make.get.makeAnother": "Boshqa versiya yaratish",
+	"make.get.notMyVideo": "Bu mening videomga mos kelmaydi: alohida learnsub yaratish",
 	"make.get.chooseAnother": "Boshqa faylni tanlash",
 	"error.make.reloadFormat": "Joriy learnsub formatidan foydalanish uchun ushbu sahifani qayta yuklang.",
 	"error.make.pipelineBehind": "Qayta ishlash quvuri bu formatni hali qoʻllab-quvvatlamaydi. Ushbu sahifani qayta yuklab, qayta urinib koʻring.",

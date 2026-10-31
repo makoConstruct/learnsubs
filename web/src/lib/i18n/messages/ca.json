@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Cost estimat: {low}–{high}. Teniu {balance}. Se us cobra el que costi realment, mai més de {high}.",
 	"make.get.offerCredit": "Això podria costar fins a {high}, i teniu {balance}.",
 	"make.get.make": "Crea el learnsub",
+	"make.get.makeAnother": "Crea una altra versió",
+	"make.get.notMyVideo": "Això no coincideix amb el meu vídeo: crea un learnsub a part",
 	"make.get.chooseAnother": "Tria un altre fitxer",
 	"error.make.reloadFormat": "Recarregueu aquesta pàgina per utilitzar el format de learnsub actual.",
 	"error.make.pipelineBehind": "La cadena de processament encara no admet aquest format. Recarregueu aquesta pàgina i torneu-ho a provar.",

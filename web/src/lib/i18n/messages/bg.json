@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Очаквана цена: {low}–{high}. Имате {balance}. Плащате действителната цена, но никога повече от {high}.",
 	"make.get.offerCredit": "Това може да струва до {high}, а имате {balance}.",
 	"make.get.make": "Създай learnsub",
+	"make.get.makeAnother": "Създай друга версия",
+	"make.get.notMyVideo": "Това не съответства на моя видеоклип: създай отделен learnsub",
 	"make.get.chooseAnother": "Избери друг файл",
 	"error.make.reloadFormat": "Презаредете тази страница, за да използвате текущия формат на learnsub-овете.",
 	"error.make.pipelineBehind": "Конвейерът за обработка все още не поддържа този формат. Презаредете страницата и опитайте отново.",

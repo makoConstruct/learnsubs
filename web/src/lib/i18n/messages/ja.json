@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "見積もり費用は {low}～{high} です。クレジット残高は {balance} です。実際にかかった費用だけが請求され、{high} を超えることはありません。",
 	"make.get.offerCredit": "最大 {high} かかる可能性がありますが、クレジット残高は {balance} です。",
 	"make.get.make": "ラーンサブを作成",
+	"make.get.makeAnother": "別のバージョンを作成",
+	"make.get.notMyVideo": "これは私の動画と一致しません：別のラーンサブを作成",
 	"make.get.chooseAnother": "別のファイルを選択",
 	"error.make.reloadFormat": "現在のラーンサブ形式を使うには、このページを再読み込みしてください。",
 	"error.make.pipelineBehind": "処理パイプラインがこの形式をまだサポートしていません。このページを再読み込みして、もう一度お試しください。",

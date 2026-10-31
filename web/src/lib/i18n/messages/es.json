@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Costo estimado: {low}–{high}. Tienes {balance}. Se te cobra lo que cueste realmente, nunca más de {high}.",
 	"make.get.offerCredit": "Esto podría costar hasta {high}, y tienes {balance}.",
 	"make.get.make": "Crear el learnsub",
+	"make.get.makeAnother": "Crear otra versión",
+	"make.get.notMyVideo": "Esto no coincide con mi video: crear un learnsub aparte",
 	"make.get.chooseAnother": "Elegir otro archivo",
 	"error.make.reloadFormat": "Recarga esta página para usar el formato de learnsub actual.",
 	"error.make.pipelineBehind": "La cadena de procesamiento aún no admite este formato. Recarga esta página e inténtalo de nuevo.",

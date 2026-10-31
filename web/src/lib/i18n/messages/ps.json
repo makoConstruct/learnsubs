@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "اټکلي لګښت {low}–{high}. تاسو {balance} لرئ. یوازې هغومره پیسې درنه اخیستل کېږي چې په رښتیا لګېږي، هېڅکله له {high} څخه زیاتې نه.",
 	"make.get.offerCredit": "دا ښايي تر {high} پورې لګښت ولري، او تاسو {balance} لرئ.",
 	"make.get.make": "لرنسب جوړ کړئ",
+	"make.get.makeAnother": "بله نسخه جوړه کړئ",
+	"make.get.notMyVideo": "دا زما له ویډیو سره برابر نه دی: جلا لرنسب جوړ کړئ",
 	"make.get.chooseAnother": "بل فایل غوره کړئ",
 	"error.make.reloadFormat": "د اوسني لرنسب فارمیټ کارولو لپاره دا پاڼه بیا بار کړئ.",
 	"error.make.pipelineBehind": "د پروسس پایپ لاین لا تر اوسه د دې فارمیټ ملاتړ نه کوي. دا پاڼه بیا بار کړئ او بیا هڅه وکړئ.",

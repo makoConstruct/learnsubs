@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Odhadovaná cena: {low}–{high}. Na účtu máte {balance}. Zaplatíte tolik, kolik to skutečně bude stát, nikdy však více než {high}.",
 	"make.get.offerCredit": "Může to stát až {high} a na účtu máte {balance}.",
 	"make.get.make": "Vytvořit learnsub",
+	"make.get.makeAnother": "Vytvořit další verzi",
+	"make.get.notMyVideo": "Neodpovídá to mému videu: vytvořit samostatný learnsub",
 	"make.get.chooseAnother": "Vybrat jiný soubor",
 	"error.make.reloadFormat": "Načtěte tuto stránku znovu, abyste použili aktuální formát learnsubů.",
 	"error.make.pipelineBehind": "Zpracovatelský kanál tento formát zatím nepodporuje. Načtěte stránku znovu a zkuste to znovu.",

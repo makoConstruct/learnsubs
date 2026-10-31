@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Geschätzte Kosten: {low}–{high}. Dein Guthaben: {balance}. Berechnet werden die tatsächlichen Kosten, nie mehr als {high}.",
 	"make.get.offerCredit": "Das könnte bis zu {high} kosten, und dein Guthaben beträgt {balance}.",
 	"make.get.make": "Learnsub erstellen",
+	"make.get.makeAnother": "Weitere Version erstellen",
+	"make.get.notMyVideo": "Das passt nicht zu meinem Video: eigenen Learnsub erstellen",
 	"make.get.chooseAnother": "Andere Datei auswählen",
 	"error.make.reloadFormat": "Lade diese Seite neu, um das aktuelle Learnsub-Format zu verwenden.",
 	"error.make.pipelineBehind": "Die Verarbeitungspipeline unterstützt dieses Format noch nicht. Lade diese Seite neu und versuche es noch einmal.",

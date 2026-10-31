@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "עלות משוערת: {low}–{high}. יש לך {balance}. תחויב לפי העלות בפועל, ולעולם לא יותר מ-{high}.",
 	"make.get.offerCredit": "זה עלול לעלות עד {high}, ויש לך {balance}.",
 	"make.get.make": "צור את ה-learnsub",
+	"make.get.makeAnother": "צור גרסה אחרת",
+	"make.get.notMyVideo": "זה לא תואם לסרטון שלי: צור learnsub נפרד",
 	"make.get.chooseAnother": "בחר קובץ אחר",
 	"error.make.reloadFormat": "טען מחדש דף זה כדי להשתמש בפורמט ה-learnsub הנוכחי.",
 	"error.make.pipelineBehind": "צינור העיבוד אינו תומך עדיין בפורמט זה. טען מחדש דף זה ונסה שוב.",

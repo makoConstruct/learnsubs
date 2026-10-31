@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Hinnanguline hind {low}–{high}. Sul on {balance}. Sinult võetakse tegelik hind, kuid mitte kunagi rohkem kui {high}.",
 	"make.get.offerCredit": "See võib maksta kuni {high}, sul on aga {balance}.",
 	"make.get.make": "Tee learnsub",
+	"make.get.makeAnother": "Tee teine versioon",
+	"make.get.notMyVideo": "See ei vasta minu videole: tee eraldi learnsub",
 	"make.get.chooseAnother": "Vali teine fail",
 	"error.make.reloadFormat": "Laadi see leht uuesti, et kasutada praegust learnsubi vormingut.",
 	"error.make.pipelineBehind": "Töötlusahel ei toeta seda vormingut veel. Laadi leht uuesti ja proovi uuesti.",

@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "სავარაუდო ღირებულება: {low}–{high}. თქვენი ბალანსი: {balance}. ჩამოიჭრება მხოლოდ რეალური ღირებულება და არასოდეს — {high}-ზე მეტი.",
 	"make.get.offerCredit": "ამის ღირებულება შეიძლება {high}-მდე იყოს, თქვენს ბალანსზე კი {balance} არის.",
 	"make.get.make": "learnsub-ის შექმნა",
+	"make.get.makeAnother": "სხვა ვერსიის შექმნა",
+	"make.get.notMyVideo": "ეს ჩემს ვიდეოს არ ემთხვევა: ცალკე learnsub-ის შექმნა",
 	"make.get.chooseAnother": "სხვა ფაილის არჩევა",
 	"error.make.reloadFormat": "learnsub-ის მიმდინარე ფორმატის გამოსაყენებლად განაახლეთ ეს გვერდი.",
 	"error.make.pipelineBehind": "დამუშავების სისტემა ამ ფორმატს ჯერ არ უჭერს მხარს. განაახლეთ გვერდი და სცადეთ ხელახლა.",

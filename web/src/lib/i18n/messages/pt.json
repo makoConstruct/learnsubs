@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Custo estimado: {low}–{high}. Você tem {balance}. Você paga só o custo real, nunca mais que {high}.",
 	"make.get.offerCredit": "Isso pode custar até {high}, e você tem {balance}.",
 	"make.get.make": "Criar o learnsub",
+	"make.get.makeAnother": "Criar outra versão",
+	"make.get.notMyVideo": "Isso não corresponde ao meu vídeo: criar um learnsub separado",
 	"make.get.chooseAnother": "Escolher outro arquivo",
 	"error.make.reloadFormat": "Recarregue esta página para usar o formato atual de learnsub.",
 	"error.make.pipelineBehind": "O pipeline de processamento ainda não suporta este formato. Recarregue esta página e tente novamente.",

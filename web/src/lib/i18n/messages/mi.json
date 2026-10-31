@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Te utu e whakatau tatahia ana: {low}–{high}. Kei a koe te {balance}. Ko te utu tūturu anake ka utua e koe, kaua rawa e neke ake i te {high}.",
 	"make.get.offerCredit": "Tērā pea ka tae te utu ki te {high}, ā, kei a koe te {balance}.",
 	"make.get.make": "Hangaia te learnsub",
+	"make.get.makeAnother": "Hangaia tētahi atu putanga",
+	"make.get.notMyVideo": "Kāore tēnei e hāngai ana ki taku ataata: hangaia he learnsub motuhake",
 	"make.get.chooseAnother": "Kōwhiria tētahi atu kōnae",
 	"error.make.reloadFormat": "Utaina anō tēnei whārangi kia whakamahia ai te hōputu learnsub o nāianei.",
 	"error.make.pipelineBehind": "Kāore anō te tukanga tukatuka e tautoko i tēnei hōputu. Utaina anō tēnei whārangi, ka ngana anō.",

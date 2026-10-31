@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Cost estimat: {low}–{high}. Ai {balance}. Plătești cât costă de fapt, niciodată mai mult de {high}.",
 	"make.get.offerCredit": "Asta ar putea costa până la {high}, iar tu ai {balance}.",
 	"make.get.make": "Creează learnsub-ul",
+	"make.get.makeAnother": "Creează altă versiune",
+	"make.get.notMyVideo": "Nu se potrivește cu videoclipul meu: creează un learnsub separat",
 	"make.get.chooseAnother": "Alege alt fișier",
 	"error.make.reloadFormat": "Reîncarcă pagina pentru a folosi formatul actual de learnsub.",
 	"error.make.pipelineBehind": "Sistemul de procesare nu acceptă încă acest format. Reîncarcă pagina și încearcă din nou.",

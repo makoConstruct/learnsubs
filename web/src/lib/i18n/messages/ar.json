@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "التكلفة التقديرية {low}–{high}. لديك {balance}. يُخصم منك ما يكلّفه فعلًا، ولن يتجاوز ذلك {high} أبدًا.",
 	"make.get.offerCredit": "قد تصل التكلفة إلى {high}، ولديك {balance}.",
 	"make.get.make": "إنشاء learnsub",
+	"make.get.makeAnother": "إنشاء نسخة أخرى",
+	"make.get.notMyVideo": "هذا لا يطابق الفيديو الخاص بي: إنشاء learnsub منفصل",
 	"make.get.chooseAnother": "اختيار ملف آخر",
 	"error.make.reloadFormat": "أعد تحميل هذه الصفحة لاستخدام تنسيق learnsub الحالي.",
 	"error.make.pipelineBehind": "نظام المعالجة لا يدعم هذا التنسيق بعد. أعد تحميل هذه الصفحة وحاول مرة أخرى.",

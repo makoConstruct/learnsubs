@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Paredzamās izmaksas {low}–{high}. Jums ir {balance}. Tiks iekasētas faktiskās izmaksas, bet nekad ne vairāk par {high}.",
 	"make.get.offerCredit": "Tas var izmaksāt līdz {high}, un jums ir {balance}.",
 	"make.get.make": "Izveidot learnsubu",
+	"make.get.makeAnother": "Izveidot citu versiju",
+	"make.get.notMyVideo": "Tas neatbilst manam video: izveidot atsevišķu learnsubu",
 	"make.get.chooseAnother": "Izvēlēties citu failu",
 	"error.make.reloadFormat": "Pārlādējiet šo lapu, lai izmantotu pašreizējo learnsubu formātu.",
 	"error.make.pipelineBehind": "Apstrādes cauruļvads vēl neatbalsta šo formātu. Pārlādējiet šo lapu un mēģiniet vēlreiz.",

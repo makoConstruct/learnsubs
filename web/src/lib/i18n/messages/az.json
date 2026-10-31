@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Təxmini dəyər: {low}–{high}. Balansınız: {balance}. Yalnız faktiki xərci ödəyirsiniz, bu da heç vaxt {high} məbləğini keçmir.",
 	"make.get.offerCredit": "Bu, {high} məbləğinə qədər başa gələ bilər, balansınız isə {balance}.",
 	"make.get.make": "Learnsub yarat",
+	"make.get.makeAnother": "Başqa versiya yarat",
+	"make.get.notMyVideo": "Bu mənim videoma uyğun gəlmir: ayrıca learnsub yarat",
 	"make.get.chooseAnother": "Başqa fayl seç",
 	"error.make.reloadFormat": "Cari learnsub formatından istifadə etmək üçün bu səhifəni yenidən yükləyin.",
 	"error.make.pipelineBehind": "Emal xətti hələ bu formatı dəstəkləmir. Bu səhifəni yenidən yükləyin və yenidən cəhd edin.",

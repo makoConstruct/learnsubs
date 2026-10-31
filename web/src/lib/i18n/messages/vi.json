@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Chi phí ước tính {low}–{high}. Số dư của bạn là {balance}. Bạn chỉ bị tính đúng chi phí thực tế, không bao giờ quá {high}.",
 	"make.get.offerCredit": "Chi phí có thể lên đến {high}, và số dư của bạn là {balance}.",
 	"make.get.make": "Tạo learnsub",
+	"make.get.makeAnother": "Tạo phiên bản khác",
+	"make.get.notMyVideo": "Không khớp với video của tôi: tạo learnsub riêng",
 	"make.get.chooseAnother": "Chọn tệp khác",
 	"error.make.reloadFormat": "Tải lại trang này để sử dụng định dạng learnsub hiện tại.",
 	"error.make.pipelineBehind": "Hệ thống xử lý chưa hỗ trợ định dạng này. Tải lại trang này và thử lại.",

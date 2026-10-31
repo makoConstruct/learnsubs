@@ -80,7 +80,10 @@
 
 	const matches = $derived(match.data ?? []);
 	// The selected track's family; a row with no track known counts for any.
-	const found = $derived(matches.find((m) => m.audioTrack === audioTrack) ?? matches.find((m) => m.audioTrack === null));
+	// "This doesn't match my video": this file's compatible rows are set aside while it's on this page. An exact row stands.
+	let separateFor = $state.raw<File | null>(null);
+	const standing = $derived(separateFor && separateFor === picked.file ? matches.filter((m) => !m.compatible) : matches);
+	const found = $derived(standing.find((m) => m.audioTrack === audioTrack) ?? standing.find((m) => m.audioTrack === null));
 	let trackStartedFor = $state<File | null>(null); // the file a known track has been started on, once it could be
 	// The family a new source is being made in, by this file: it opens the form from Found, for the track and language it's for.
 	let makingFor = $state.raw<NonNullable<typeof found>['entry'] | null>(null);
@@ -288,7 +291,7 @@
 		data: { file: picked.file, fp: picked.fp, view, probing, lang, audioTrack, trLanguage, seriesId, makingFor: makingFor?.no, streams: streams(picked.file, { src: srcSubs, tr: trSubs }),
 			work: selectedWork && { chosen: selectedWork.title, workId: selectedWork.workId, ...selectedWork.draft },
 			offer: offer.data?.kind, open: open.data, extract: making ? { step: extract.step, done: extract.done, total: extract.total } : undefined,
-			match: match.data?.map((m) => ({ no: m.entry.no, edition: m.entry.edition, audioTrack: m.audioTrack })), error, referenceWarning }
+			separate: separateFor === picked.file, match: match.data?.map((m) => ({ no: m.entry.no, edition: m.entry.edition, audioTrack: m.audioTrack, compatible: m.compatible })), error, referenceWarning }
 	} : undefined);
 
 	function put(url: string, body: Blob, onProgress: (f: number) => void, signal: AbortSignal) {
@@ -485,9 +488,10 @@
 	</dl>
 	<div class="actions section">
 		<a class="btn" href="/watch?entry={found.entry.no}">{t('make.get.watch')} <span class="arr">→</span></a>
-		{#if audio.some((a) => a.number === audioTrack)}<button class="btn alt" type="button" onclick={() => makeInFamily(found)}>{t('make.get.make')}</button>{/if}
+		{#if audio.some((a) => a.number === audioTrack)}<button class="btn alt" type="button" onclick={() => makeInFamily(found)}>{t('make.get.makeAnother')}</button>{/if}
 		<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 	</div>
+	{#if found.compatible && audio.some((a) => a.number === audioTrack)}<p class="small"><button class="linkbtn" type="button" onclick={() => { separateFor = picked.file; }}>{t('make.get.notMyVideo')}</button></p>{/if}
 {/if}
 {#if formMounted}
 	<div hidden={view !== 'new'}>
@@ -504,7 +508,7 @@
 	{/key}
 	</div>
 	{/if}
-	{#if (view === 'new' || view === 'found' && matchAssessing) && !makingFor && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} check={!isSecondaryTrack(audio.find((a) => a.number === audioTrack) ?? {})} bind:assessing={matchAssessing} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
+	{#if (view === 'new' || view === 'found' && matchAssessing) && !makingFor && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} check={separateFor !== picked.file && !isSecondaryTrack(audio.find((a) => a.number === audioTrack) ?? {})} bind:assessing={matchAssessing} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">{t('make.get.yourFile')}</span><span class="dd">{t('make.get.fileMinutes', { name: picked.file?.name ?? '', minutes })}</span>
 		{#if makingFor}<span class="dt">{t('make.get.matchedEntry')}</span><span class="dd"><a href="/entry/{makingFor.no}">{entryNo(makingFor.no)} · {makingFor.title}</a></span>{/if}
@@ -579,7 +583,7 @@
 			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}
 			<div class="actions" style="margin-top:20px">
 				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork && !makingFor || !seriesClear || !lang || pipelineFormatVersion < LAYERS_VERSION || refused || subsPending || noDialogue || !offer.data}>{t('make.get.make')} <span class="arr">→</span></button>
-				{#if makingFor}<button class="btn alt" type="button" onclick={() => { makingFor = null; }}>{t('site.picker.cancel')}</button>{/if}
+				{#if makingFor || separateFor === picked.file}<button class="btn alt" type="button" onclick={() => { makingFor = null; separateFor = null; }}>{t('site.picker.cancel')}</button>{/if}
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 			</div>
 		</span>

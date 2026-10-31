@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Tahmini maliyet: {low}–{high}. Bakiyeniz: {balance}. Yalnızca gerçek maliyeti ödersiniz; bu tutar hiçbir zaman {high} değerini aşmaz.",
 	"make.get.offerCredit": "Bu işlem en fazla {high} tutabilir; bakiyeniz {balance}.",
 	"make.get.make": "Learnsub'ı oluştur",
+	"make.get.makeAnother": "Başka bir sürüm oluştur",
+	"make.get.notMyVideo": "Bu videoma uymuyor: ayrı bir learnsub oluştur",
 	"make.get.chooseAnother": "Başka bir dosya seç",
 	"error.make.reloadFormat": "Geçerli learnsub biçimini kullanmak için bu sayfayı yeniden yükleyin.",
 	"error.make.pipelineBehind": "İşleme hattı bu biçimi henüz desteklemiyor. Bu sayfayı yeniden yükleyip tekrar deneyin.",

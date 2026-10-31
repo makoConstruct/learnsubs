@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Becsült költség: {low}–{high}. Kredited: {balance}. A tényleges költséget számítjuk fel, de soha nem többet, mint {high}.",
 	"make.get.offerCredit": "Ennek költsége akár {high} is lehet, a kredited pedig {balance}.",
 	"make.get.make": "Learnsub készítése",
+	"make.get.makeAnother": "Másik változat készítése",
+	"make.get.notMyVideo": "Ez nem egyezik a videómmal: külön learnsub készítése",
 	"make.get.chooseAnother": "Másik fájl kiválasztása",
 	"error.make.reloadFormat": "Töltsd újra ezt az oldalt a jelenlegi learnsub-formátum használatához.",
 	"error.make.pipelineBehind": "A feldolgozási folyamat még nem támogatja ezt a formátumot. Töltsd újra az oldalt, és próbáld újra.",

@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "예상 비용은 {low}~{high}입니다. 보유 크레딧은 {balance}입니다. 실제로 든 비용만 청구되며, {high}보다 많이 청구되지는 않습니다.",
 	"make.get.offerCredit": "최대 {high}의 비용이 들 수 있는데, 보유 크레딧은 {balance}입니다.",
 	"make.get.make": "학습 자막 만들기",
+	"make.get.makeAnother": "다른 버전 만들기",
+	"make.get.notMyVideo": "제 동영상과 맞지 않습니다: 별도의 학습 자막 만들기",
 	"make.get.chooseAnother": "다른 파일 선택",
 	"error.make.reloadFormat": "현재 학습 자막 형식을 사용하려면 이 페이지를 새로고침하세요.",
 	"error.make.pipelineBehind": "처리 파이프라인이 아직 이 형식을 지원하지 않습니다. 이 페이지를 새로고침하고 다시 시도하세요.",

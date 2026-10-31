@@ -334,6 +334,8 @@
 	"make.get.offerPaid": "Մոտավոր արժեքը՝ {low}–{high}։ Ձեր հաշվեկշիռը՝ {balance}։ Գանձվում է միայն իրական արժեքը՝ երբեք ոչ ավելի, քան {high}։",
 	"make.get.offerCredit": "Սա կարող է արժենալ մինչև {high}, իսկ ձեր հաշվեկշիռը {balance} է։",
 	"make.get.make": "Ստեղծել learnsub-ը",
+	"make.get.makeAnother": "Ստեղծել մեկ այլ տարբերակ",
+	"make.get.notMyVideo": "Սա չի համապատասխանում իմ տեսանյութին. ստեղծել առանձին learnsub",
 	"make.get.chooseAnother": "Ընտրել մեկ այլ ֆայլ",
 	"error.make.reloadFormat": "Վերաբեռնեք այս էջը՝ ընթացիկ learnsub ձևաչափն օգտագործելու համար։",
 	"error.make.pipelineBehind": "Մշակման խողովակաշարը դեռ չի աջակցում այս ձևաչափը։ Վերաբեռնեք այս էջը և փորձեք կրկին։",
