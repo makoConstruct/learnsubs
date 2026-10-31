@@ -87,7 +87,7 @@ export default defineSchema({
 		.index('by_series', ['seriesId']),
 	// The library listing, kept in step with entries and works by syncGroup (library.ts): one row per film, series or
 	// other video with learnsubs (`key` its work), or per unidentified entry (`key` the entry). `search` is folded
-	// (searchableTitle); `sort` is the folded title and key, unique, so pages continue after it.
+	// (searchableTitle); `sort` is verified first, then the folded title and key, unique, so pages continue after it.
 	libraryItems: defineTable({ key: v.string(), workId: v.optional(v.id('works')), kind: v.union(workKind, v.literal('unresolved')),
 		title: v.string(), sort: v.string(), href: v.string(), languages: v.array(v.string()), genres: v.array(v.string()),
 		entryCount: v.number(), search: v.string() })

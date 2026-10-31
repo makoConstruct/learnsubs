@@ -346,6 +346,15 @@
 
 {#if guest}
 	<CowatchView token={guest} />
+{:else if no !== null && !entry.isLoading && !entry.data}
+	<div class="mast measure">
+		<div class="kicker"><a href="/listings">{t('nav.listings')}</a> / {t('site.entry.kicker')}</div>
+		<h1>{t('site.notFound')}</h1>
+		<p class="intro">{t('site.entry.notFound')}</p>
+		<p><a href="/listings">{t('site.entry.search')}</a></p>
+	</div>
+{:else if no === null && jobId && !job.isLoading && !job.data}
+	<div class="mast measure"><h1>{t('make.job.none')}</h1></div>
 {:else}
 
 <div class="mast measure">
