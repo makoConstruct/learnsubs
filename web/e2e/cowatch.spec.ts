@@ -10,8 +10,8 @@ import { JOIN_BUFFER, JOIN_LEAD } from '../convex/cowatchRules';
 let directory: string;
 let films: [string, string];
 let vbr: string;
-// Someone joining a film that plays aims JOIN_LEAD s past the room, buffers JOIN_BUFFER s there and comes in when the
-// room gets there (cowatchRules joinTarget). So the films run that long and 40 s more; a wait for a joiner to play
+// Someone joining a film that plays aims JOIN_LEAD s past the room (then as far as it took to be able to play there)
+// and comes in when the room gets there (cowatchRules joinTarget). So the films run that long and 40 s more; a wait for a joiner to play
 // allows the room JOIN_LEAD s to get there besides the 30 s a transfer may take; the learnsub's line comes 2 s after a
 // guest who joined at the start comes in; and a seek lands past where joiners aim.
 // The VBR film: VBR_S long, nearly all its bytes in the first VBR_BUSY_S, where a guest joins: the average bitrate

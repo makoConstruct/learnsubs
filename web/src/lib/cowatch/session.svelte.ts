@@ -3,7 +3,7 @@ import type { FunctionReturnType } from 'convex/server';
 import { PUBLIC_CONVEX_URL } from '$app/env/public';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { CHAT_SHOWN, filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, lag, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
+import { CHAT_SHOWN, filmType, follow, JOIN_LEAD, joinTarget, lag, MAX_LEAD, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
 import { isMediaRecovering } from '../render/media-recovery';
 import { recallFilm, rememberFilm } from '../saveas';
 import { parseMeta, type Meta } from './meta';
@@ -524,6 +524,7 @@ export class Session {
 	private mySeek = -1; // ctrlTs of this peer's last seek: it stays where it seeked rather than joining ahead
 	private lead = JOIN_LEAD;
 	private joinAt: number | null = null;
+	private aimedAt: number | null = null; // when it aimed at joinAt, until the video could play there
 	private stopTimer: ReturnType<typeof setTimeout> | undefined;
 	private sent: { lag: number; joining: boolean; at: number; readyAt?: number | null } = { lag: -1, joining: false, at: 0 };
 
@@ -558,7 +559,7 @@ export class Session {
 		if (v && v.readyState >= 1 && Number.isFinite(v.duration)) this.net?.swarm.duration(v.duration);
 	}
 
-	/** Come in at the room's position: aim a little ahead, buffer there, start when the room gets there. Also the
+	/** Come in at the room's position: aim a little ahead, start when the room gets there. Also the
 	 * "Catch up" button, for a peer that fell behind. */
 	startJoin() {
 		this.joining = true;
@@ -625,14 +626,6 @@ export class Session {
 		this.needsGesture = false;
 		this.reconcile();
 	}
-	/** Whether the film's `span` seconds from `t` are here to play: buffered in the video, or held by the swarm with the
-	 * video ready to play on from `t`. A video buffers less than JOIN_BUFFER ahead while paused (Chrome's own some 10-17
-	 * s; the plain player's MSE about 12 s), so waiting for it to hold all of it would wait for ever. */
-	private buffered(t: number, span: number) {
-		const v = this.video!;
-		if (this.bufferedFrom(t) >= span) return true;
-		return v.readyState >= v.HAVE_ENOUGH_DATA && this.bufferedFrom(t) > 0 && !!this.net?.swarm.covers(t, span);
-	}
 	/** Seconds buffered from `t` on. */
 	private bufferedFrom(t: number) {
 		const b = this.video!.buffered;
@@ -654,16 +647,23 @@ export class Session {
 		if (this.joining) {
 			if (this.joinAt === null || (r.paused && Math.abs(this.joinAt - r.pos) > 0.05)) {
 				this.joinAt = joinTarget(r, now, this.lead, dur);
+				this.aimedAt = now;
 				this.seekTo(this.joinAt);
 			}
-			const ready = this.buffered(this.joinAt, Math.min(JOIN_BUFFER, dur - this.joinAt - 0.1));
-			const roomAt = position(r, now);
-			if (!ready && !r.paused && roomAt > this.joinAt) {
-				// Missed it: aim further ahead.
-				this.lead = Math.min(30, Math.max(JOIN_LEAD, this.lead * 2));
+			// It comes in as soon as the video can play where it aimed (it may stall later, on a slow link), once the room
+			// is there. The lead is how long that took the last time, with some to spare; if the room gets there first with
+			// nothing to play, it aims further ahead.
+			const playable = this.bufferedFrom(this.joinAt) > 0 && v.readyState >= v.HAVE_FUTURE_DATA;
+			const roomAt = position(r, now), took = this.aimedAt === null ? 0 : (now - this.aimedAt) / 1000;
+			if (playable && this.aimedAt !== null) {
+				this.lead = Math.min(MAX_LEAD, took * 1.5 + 0.5);
+				this.aimedAt = null;
+			}
+			if (!playable && !r.paused && roomAt > this.joinAt) {
+				this.lead = Math.min(MAX_LEAD, Math.max(this.lead, took) * 2);
 				this.joinAt = null;
 			}
-			if (ready && (r.paused || roomAt >= this.joinAt! - 0.05)) {
+			if (playable && (r.paused || roomAt >= this.joinAt! - 0.05)) {
 				this.joining = false;
 				this.tell();
 				if (!r.paused) this.seekTo(Math.min(roomAt, dur));
