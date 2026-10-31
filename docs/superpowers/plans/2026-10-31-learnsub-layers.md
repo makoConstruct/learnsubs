@@ -41,7 +41,7 @@
 **Approved English:**
 
 - `watch.gloss.explain`, reworded: "A gloss is a very literal automated translation of each spoken line, animated word by word like the others. Once added, it can be alongside a human-created translation, or by itself. Its literalism may be beneficial for language learning."
-- `watch.gloss.signIn`, new: "Sign in to add this gloss."
+- `watch.gloss.signIn`, new: "Sign in to add this {language} gloss translation."
 - `site.you.lineGloss`, new: "Added a {language} gloss to “{title}”"
 
 The price lines reuse `make.get.offerPaid`, `offerCredit`, `offerAnon` and `offerAccount`.
