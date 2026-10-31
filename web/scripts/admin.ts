@@ -20,6 +20,7 @@ export function admin() {
 	const backend: UpgradeBackend = {
 		inventory: args => client.query(internal.upgrades.inventory, args),
 		inspect: args => client.action(internal.upgrades.inspect, { ...args, entryId: args.entryId as Id<'entries'> }),
+		layers: args => client.action(internal.upgrades.layers, { ...args, entryId: args.entryId as Id<'entries'> }),
 		prepare: args => client.action(internal.upgrades.prepare, { ...args, entryId: args.entryId as Id<'entries'> }),
 		commit: args => client.mutation(internal.upgrades.commit, { ...args, entryId: args.entryId as Id<'entries'> })
 	};

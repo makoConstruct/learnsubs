@@ -1,6 +1,6 @@
 import { admin, waitIdle } from './admin';
 import { internal } from '../convex/_generated/api';
-import { CURRENT_VERSION } from '../src/lib/learnsub/versions';
+import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 import { runLibraryUpgrade, safeError } from '../src/lib/learnsub/upgrade-library';
 
 const help = `Usage: npm run library:upgrade -- [--apply] [--entry NUMBER] [--require-current] [--concurrency 2]
@@ -28,7 +28,7 @@ async function main() {
 	if (helpers.length > 1 || (helpers.length && ['--apply', '--entry', '--require-current', '--concurrency'].some(flag => parsed.has(flag))))
 		throw new Error('Use one release helper at a time, separately from upgrade options.');
 	if (parsed.has('--begin-release')) {
-		await client.mutation(internal.upgrades.beginRelease, { version: CURRENT_VERSION, owner: String(parsed.get('--begin-release')) });
+		await client.mutation(internal.upgrades.beginRelease, { version: LAYERS_VERSION, owner: String(parsed.get('--begin-release')) });
 		console.log('Release pause acquired.'); return;
 	}
 	if (parsed.has('--end-release')) {

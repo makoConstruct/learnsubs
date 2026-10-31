@@ -12,7 +12,7 @@ export const MILESTONES = [0.2, 0.5, 1, 2, 5, 10];
 const DEFAULTS = { lockAll: false, lockTranscribe: false, notifyOnUse: true, milestoneAt: [] };
 
 /** The newest learnsub version the deployed pipeline writes: set PIPELINE_FORMAT_VERSION once it's deployed. */
-export const pipelineFormatVersion = (): 1 | 2 | 3 => { const v = Number(process.env.PIPELINE_FORMAT_VERSION); return v === 2 || v === 3 ? v : 1; };
+export const pipelineFormatVersion = (): 1 | 2 | 3 | 4 => { const v = Number(process.env.PIPELINE_FORMAT_VERSION); return v === 2 || v === 3 || v === 4 ? v : 1; };
 
 /** `given === secret` in time that depends only on the secret's length. */
 export function sameSecret(given: string, secret: string) {

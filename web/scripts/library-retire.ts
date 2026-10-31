@@ -3,7 +3,7 @@ import { internal } from '../convex/_generated/api';
 import { findUnopenable, retirable, retireArgs, safeError } from '../src/lib/learnsub/upgrade-library';
 
 const help = `Usage: npm run library:retire -- [--apply --entries 12,26]
-Lists the entries that can't be opened from their sealed file with the retained key, by number and reason. Read-only.
+Lists the entries that can't be opened from their layers or sealed file with the retained key, by number and reason. Read-only.
 --apply --entries retires the numbers you read, deleting their rows and objects for good. It refuses, retiring nothing, if
 any is off the fresh list or unreadable: a failed read is never retired here. Requires CONVEX_DEPLOY_KEY and PUBLIC_CONVEX_URL.`;
 async function main() {

@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 import { admin, waitIdle } from './admin';
 import { deploymentConfig } from './deployment-config';
 import { internal } from '../convex/_generated/api';
-import { CURRENT_VERSION } from '../src/lib/learnsub/versions';
+import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 import { findUnopenable, runLibraryUpgrade, safeError } from '../src/lib/learnsub/upgrade-library';
 import { release, type ReleaseTarget } from '../src/lib/learnsub/release';
 
@@ -73,7 +73,7 @@ async function main() {
 			// And clear out what the database kept before 2026-10-25 (cleanup.ts; also in the background).
 			await client.mutation(internal.cleanup.run, {});
 		},
-		current: async () => (await client.query(internal.upgrades.releaseStatus, {})).minimumClientVersion >= CURRENT_VERSION,
+		current: async () => (await client.query(internal.upgrades.releaseStatus, {})).minimumClientVersion >= LAYERS_VERSION,
 		credentials: async selected => {
 			const required = [
 				...(selected !== 'pipeline' ? ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'] : []),
@@ -83,7 +83,7 @@ async function main() {
 		},
 		preflight: () => migrate(false),
 		pause: async () => {
-			await client.mutation(internal.upgrades.beginRelease, { owner, version: CURRENT_VERSION });
+			await client.mutation(internal.upgrades.beginRelease, { owner, version: LAYERS_VERSION });
 			console.log(`Release pause owner: ${owner}`);
 		},
 		drain: () => waitIdle(client, 900, termination.signal),
@@ -97,7 +97,7 @@ async function main() {
 				await command('uv', ['run', '--no-project', '--python', '3.12', '--with', modal, 'modal', 'deploy', '-m', app], root);
 			}
 			// Advertise new job formats only after their processing code is live.
-			await command('npx', ['convex', 'env', 'set', 'PIPELINE_FORMAT_VERSION', String(CURRENT_VERSION), '--prod']);
+			await command('npx', ['convex', 'env', 'set', 'PIPELINE_FORMAT_VERSION', String(LAYERS_VERSION), '--prod']);
 		},
 		web: () => command('npx', ['wrangler', 'deploy', '--config', deployment.wranglerConfig]),
 		verify: () => verifySite(deployment.siteUrl),
