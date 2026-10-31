@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { seal, unseal } from '../sealed';
-import { runLibraryUpgrade, type UpgradeBackend, type InventoryEntry } from './upgrade-library';
+import { findUnopenable, runLibraryUpgrade, type UpgradeBackend, type InventoryEntry } from './upgrade-library';
+import { upgradeTimings } from './versions';
 
 const key = '12'.repeat(32);
 const legacy = { format: 'learnsub-timings', version: 1, lang: 'fr',
@@ -62,5 +63,64 @@ describe('free bulk library migration', () => {
 	it('require-current fails a preview with upgradeable entries', async () => {
 		const f = await fixture();
 		expect(await runLibraryUpgrade(f.backend, { requireCurrent: true }, f.transport)).toMatchObject({ pending: 1, ok: false });
+	});
+});
+
+describe('finding unopenable entries', () => {
+	const entries = (...list: (Partial<InventoryEntry> & { no: number })[]): InventoryEntry[] =>
+		list.map(e => ({ id: `e${e.no}`, version: 1, timingsKey: `${e.no}`, sealed: true, ready: false, ...e }));
+	/** A backend over sealed payloads by entry number; reads nothing but `inventory`, `inspect` and the objects. */
+	function archive(pages: InventoryEntry[][], objects: Record<number, Blob>, wrong: number[] = []) {
+		const inspected: string[] = [], write = () => { throw new Error('findUnopenable must not write.'); };
+		const all = pages.flat();
+		const backend: UpgradeBackend = {
+			inventory: async ({ cursor }) => { const i = Number(cursor ?? 0); return { entries: pages[i], cursor: i + 1 < pages.length ? String(i + 1) : null }; },
+			inspect: async ({ entryId }) => {
+				inspected.push(entryId);
+				const e = all.find(e => e.id === entryId)!;
+				return { sourceKey: e.timingsKey, sourceVersion: e.version, sourceUrl: `https://objects/${e.no}`, sealed: true, key: wrong.includes(e.no) ? '34'.repeat(32) : key };
+			},
+			prepare: write, commit: write
+		};
+		const transport: typeof fetch = async input => {
+			const object = objects[Number(String(input).split('/').at(-1))];
+			return object ? new Response(object) : new Response('', { status: 404 });
+		};
+		return { backend, transport, inspected };
+	}
+	const current = (edit: (t: any) => void = () => {}) => { const t: any = upgradeTimings(legacy); edit(t); return seal(t, key); };
+
+	it('names the unsealed, keyless and textless, and passes the good', async () => {
+		const a = archive([entries({ no: 1 }, { no: 2, sealed: false }, { no: 3, blocked: 'Missing retained original file key.' }, { no: 4 })],
+			{ 1: await seal(legacy, key), 4: await seal({ ...legacy, texts: null }, key) });
+		expect(await findUnopenable(a.backend, a.transport)).toEqual([{ no: 2, reason: 'unsealed' }, { no: 3, reason: 'noKey' }, { no: 4, reason: 'noText' }]);
+		expect(a.inspected).toEqual(['e1', 'e4']);
+	});
+	it('opens entries that are ready at the current version too', async () => {
+		const ready = { version: 3, ready: true };
+		const a = archive([entries({ no: 1, ...ready }, { no: 2, ...ready }, { no: 3, ...ready }, { no: 4, ...ready })], {
+			1: await current(),
+			2: await current(t => { t.source.texts = null; }),
+			3: await current(t => { delete t.translations[0].texts; }),
+			4: await current(t => { t.source.texts = [null]; })
+		});
+		expect(await findUnopenable(a.backend, a.transport)).toEqual([{ no: 2, reason: 'noText' }, { no: 3, reason: 'noText' }, { no: 4, reason: 'noText' }]);
+	});
+	it('calls what it cannot read, decrypt or decode, or the wrong key, unreadable', async () => {
+		const a = archive([entries({ no: 1 }, { no: 2 }, { no: 3 }, { no: 4 })],
+			{ 2: new Blob(['LSE1bad']), 3: await seal({ format: 'nonsense' }, key), 4: await seal(legacy, key) }, [4]);
+		expect(await findUnopenable(a.backend, a.transport)).toEqual([1, 2, 3, 4].map(no => ({ no, reason: 'unreadable' })));
+	});
+	it('pages through the whole inventory, in number order', async () => {
+		const a = archive([entries({ no: 2, sealed: false }), entries({ no: 1, sealed: false }), entries({ no: 3 })], { 3: await seal(legacy, key) });
+		expect(await findUnopenable(a.backend, a.transport)).toEqual([{ no: 1, reason: 'unsealed' }, { no: 2, reason: 'unsealed' }]);
+	});
+	it('opens only two at a time', async () => {
+		const list = entries(...[1, 2, 3, 4, 5, 6].map(no => ({ no })));
+		const blob = await seal(legacy, key), a = archive([list], Object.fromEntries(list.map(e => [e.no, blob])));
+		let open = 0, most = 0;
+		const transport: typeof fetch = async (...args) => { most = Math.max(most, ++open); await new Promise(r => setTimeout(r, 1)); open--; return a.transport(...args); };
+		expect(await findUnopenable(a.backend, transport)).toEqual([]);
+		expect(most).toBe(2);
 	});
 });
