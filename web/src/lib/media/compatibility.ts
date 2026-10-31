@@ -49,6 +49,24 @@ function bitCount(x: number): number {
 	return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
 }
 
+/** The lag at which two windows' hashes differ least: mean differing bits per hash on the same interior at every lag
+ * (`score`), and whether another lag scores the same (`tied`). Null without enough overlap. */
+export function bestLag(r: number[], c: number[]): { score: number; offset: number; tied: boolean } | null {
+	const end = Math.min(r.length, c.length) - MAX_LAG, n = end - MAX_LAG;
+	if (n < 120) return null;
+	let score = Infinity, best = 0, tied = false;
+	for (let offset = -MAX_LAG; offset <= MAX_LAG; offset++) {
+		let error = 0;
+		for (let j = MAX_LAG; j < end; j++) {
+			error += bitCount(r[j] ^ c[j + offset]);
+		}
+		const mean = error / n;
+		if (mean < score) { score = mean; best = offset; tied = false; }
+		else if (mean === score) tied = true;
+	}
+	return { score, offset: best, tied };
+}
+
 /** Compare equal absolute windows, accepting only one unique lag shared by every window.
  * The returned correction follows subtitleTime = mediaTime + subtitleOffsetSeconds. */
 export function assessCompatibility(a: MediaProfile, b: MediaProfile, ref: AudioReference, candidate: AudioReference): Compatibility {
@@ -71,18 +89,9 @@ export function assessCompatibility(a: MediaProfile, b: MediaProfile, ref: Audio
 			return result('unverified', 'The requested audio windows differ.');
 		if ([r, c].some(w => w.duration < 20 || w.hashes.length < 120 || new Set(w.hashes).size < 16))
 			return result('unverified', 'Some audio windows contain too little distinctive sound.');
-		const end = Math.min(r.hashes.length, c.hashes.length) - MAX_LAG, n = end - MAX_LAG;
-		if (n < 120) return result('unverified', 'Not enough overlapping audio evidence.');
-		let best = Infinity, bestOffset = 0, tied = false;
-		for (let offset = -MAX_LAG; offset <= MAX_LAG; offset++) {
-			let error = 0;
-			for (let j = MAX_LAG; j < end; j++) {
-				error += bitCount(r.hashes[j] ^ c.hashes[j + offset]);
-			}
-			const score = error / n;
-			if (score < best) { best = score; bestOffset = offset; tied = false; }
-			else if (score === best) tied = true;
-		}
+		const lag = bestLag(r.hashes, c.hashes);
+		if (!lag) return result('unverified', 'Not enough overlapping audio evidence.');
+		const { score: best, offset: bestOffset, tied } = lag;
 		if (best > 2.5) return result('incompatible', 'The selected audio does not match throughout the film.');
 		if (tied) return result('unverified', 'The audio timing is ambiguous.');
 		if (commonLag !== undefined && bestOffset !== commonLag) return result('incompatible', 'The audio shift changes throughout the film.');
