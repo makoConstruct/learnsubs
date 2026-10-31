@@ -33,7 +33,7 @@ function fake(o: { byFile?: unknown; works?: Record<string, { id: string }[]>; p
 		query: vi.fn(async (ref: never, args: Record<string, unknown>) => {
 			const name = getFunctionName(ref);
 			if (name === 'compatibility:status') return { retention: true, automaticReuse: o.automaticReuse ?? true };
-			if (name === 'entries:byFile') return o.byFile ?? null;
+			if (name === 'entries:byFile') return o.byFile ?? [];
 			if (name === 'identity:suggest') return o.works?.[`${args.kind}:${args.title}`] ?? [];
 			if (name === 'identity:playable') return o.playable ?? null;
 			if (name === 'compatibility:candidates') return o.candidates?.[args.workId as string] ?? [];
@@ -57,7 +57,7 @@ const works = { 'movie:Spirited Away': [{ id: 'work1' }] };
 
 describe('findArchiveMatch', () => {
 	it('tries exact copy first', async () => {
-		const client = fake({ byFile: { _id: 'entry9', no: 9 }, works });
+		const client = fake({ byFile: [{ entry: { _id: 'entry9', no: 9 }, audioTrack: 2 }, { entry: { _id: 'entry8', no: 8 }, audioTrack: 1 }], works });
 		expect(await findArchiveMatch(client, film, 'fp1-x', options())).toEqual({ entryId: 'entry9', no: 9 });
 		expect(called(client, 'entries:byFile')[0]).toMatchObject({ fp: 'fp1-x', keyId: expect.any(String) });
 		expect(called(client, 'identity:suggest')).toEqual([]);

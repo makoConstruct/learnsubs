@@ -38,7 +38,7 @@ describe('removing an entry', () => {
 		});
 		await t.mutation(internal.entries.remove, { no: 2 });
 		expect(await t.query(api.entries.byNo, { no: 2 })).toBeNull();
-		expect(await t.query(api.entries.byFile, { fp: 'fp1-x' })).toBeNull();
+		expect(await t.query(api.entries.byFile, { fp: 'fp1-x' })).toEqual([]);
 		expect(await t.run(async (ctx) => [(await ctx.db.query('entryRevisions').collect()).length, (await ctx.db.get(jobId))?.entryId ?? null]))
 			.toEqual([0, null]);
 		expect(await t.run(async (ctx) => [await ctx.db.query('sources').collect(), await ctx.db.query('translations').collect()])).toEqual([[], []]);

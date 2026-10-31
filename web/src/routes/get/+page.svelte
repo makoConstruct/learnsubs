@@ -77,8 +77,12 @@
 	const extractStart = (): StageRow => ({ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 1, unit: '', step: 'extract', unitKey: '', state: 'active' });
 	let extract: StageRow = $state(extractStart());
 
+	const matches = $derived(match.data ?? []);
+	// The selected track's family; a row with no track known counts for any.
+	const found = $derived(matches.find((m) => m.audioTrack === audioTrack) ?? matches.find((m) => m.audioTrack === null));
+	let trackStartedFor = $state<File | null>(null); // the file a known track has been started on, once it could be
 	let view = $derived(
-		!picked.file ? 'choose' : making ? 'making' : !picked.fp || match.isLoading || probing || seriesId && seriesResult.isLoading ? 'lookup' : match.data ? 'found' : 'new'
+		!picked.file ? 'choose' : making ? 'making' : !picked.fp || match.isLoading || probing || seriesId && seriesResult.isLoading || matches.length && trackStartedFor !== picked.file ? 'lookup' : found ? 'found' : 'new'
 	);
 	const seriesCheck = $derived(series && picked.file && !probing ? prepareSeriesFile(series, { filename: picked.file.name, durationSeconds: measuredDuration, audio }) : null);
 	const seriesReady = $derived(!seriesId || !!(series && seriesCheck && !seriesCheck.blocking && (!seriesCheck.warnings.length || seriesReviewed)));
@@ -91,6 +95,11 @@
 	let tracksProgress = $state(0);
 	let filesRead = $state.raw(new Map<File, string>());
 	const formShown = $derived(view === 'new' || view === 'making');
+	// Once shown, the form stays mounted (hidden) while making or on a track that's found, so a return to it keeps what
+	// was chosen, the identity included. A file that opens on Found doesn't mount it, or search for its title.
+	let formKeptFor = $state<File | null>(null);
+	$effect(() => { if (formShown) formKeptFor = picked.file; });
+	const formMounted = $derived(formShown || view === 'found' && formKeptFor === picked.file);
 	$effect(() => {
 		const file = picked.file, numbers = textTracks.map((t) => t.number);
 		if (!file || probing || !formShown || !numbers.length || untrack(() => tracksRead?.file === file)) return;
@@ -150,11 +159,22 @@
 			defaultsFor = { file, seriesId: context.id };
 			lang = spokenDefault(context.languages.filter(isSpoken));
 			pickDefaults();
+			trackStartedFor = null;
+		});
+	});
+	// A known file starts on a track it's known for, after the defaults above; from then on the track is the viewer's.
+	$effect(() => {
+		const file = picked.file, rows = match.data;
+		if (!file || !picked.fp || !rows || match.isLoading || probing || seriesId && seriesResult.isLoading || trackStartedFor === file) return;
+		trackStartedFor = file;
+		untrack(() => {
+			if (!rows.length || rows.some((m) => m.audioTrack === audioTrack || m.audioTrack === null)) return;
+			audioTrack = (rows.find((m) => audio.some((a) => a.number === m.audioTrack)) ?? rows[0]).audioTrack!;
 		});
 	});
 
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
-		operation?.abort(); defaultsFor = undefined; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
+		operation?.abort(); defaultsFor = undefined; trackStartedFor = null; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
 		Object.assign(picked, { file: f, handle, fp: null });
 		rememberVideo(handle);
 		error = '';
@@ -198,6 +218,9 @@
 	}
 	function pickDefaults() {
 		audioTrack = (lang && audio.find((a) => isLang(a.language, lang!)) || audio[0])?.number ?? 0;
+		pickSubtitles();
+	}
+	function pickSubtitles() {
 		const tracks = textTracks.map(t => ({ ...t, supported: true }));
 		const src = lang ? defaultSpokenSubtitles(tracks, lang) : null, tr = defaultSubtitles(tracks, nativeLanguage.code);
 		srcSubs = src != null ? { kind: 'track', number: src } : { kind: 'none' };
@@ -238,7 +261,7 @@
 		data: { file: picked.file, fp: picked.fp, view, probing, lang, audioTrack, trLanguage, seriesId, streams: streams(picked.file, { src: srcSubs, tr: trSubs }),
 			work: selectedWork && { chosen: selectedWork.title, workId: selectedWork.workId, ...selectedWork.draft },
 			offer: offer.data?.kind, open: open.data, extract: making ? { step: extract.step, done: extract.done, total: extract.total } : undefined,
-			match: match.data && { no: match.data.no, edition: match.data.edition }, error, referenceWarning }
+			match: match.data?.map((m) => ({ no: m.entry.no, edition: m.entry.edition, audioTrack: m.audioTrack })), error, referenceWarning }
 	} : undefined);
 
 	function put(url: string, body: Blob, onProgress: (f: number) => void, signal: AbortSignal) {
@@ -376,6 +399,18 @@
 	}
 </script>
 
+{#snippet languageSelect(id: string, onchange: () => void)}
+	<select {id} bind:value={lang} {onchange}>
+		{#if !lang}<option value={null}>{t('make.get.choose')}</option>{/if}
+		{#each spokenOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}
+	</select>
+{/snippet}
+{#snippet audioSelect(id: string)}
+	<select {id} bind:value={audioTrack}>
+		{#each audio as a (a.number)}<option value={a.number}>{t('make.get.audioTrack', { number: a.number, language: a.language, channels: a.channels })}</option>{/each}
+	</select>
+{/snippet}
+
 <div class="mast measure">
 	<h1>{t(`make.get.title.${view}`)}</h1>
 	<p class="intro">
@@ -405,20 +440,22 @@
 		<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('make.get.reading')}</p>
 		<p class="dim mono small" style="margin-top:8px">{picked.file?.name}</p>
 	</section>
-{:else if view === 'found' && match.data}
+{:else if view === 'found' && found}
 	<dl class="facts">
 		<dt>{t('make.get.yourFile')}</dt><dd>{picked.file?.name}</dd>
-		<dt>{t('make.get.matchedEntry')}</dt><dd><a href="/entry/{match.data.no}">{entryNo(match.data.no)} · {match.data.title}</a></dd>
-		<dt>{t('make.get.edition')}</dt><dd>{match.data.edition}</dd>
-		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(match.data.words)}</dd>
+		<dt><label for="found-lang">{t('make.get.spokenLanguage')}</label></dt><dd>{@render languageSelect('found-lang', pickSubtitles)}</dd>
+		{#if audio.length}<dt><label for="found-audio">{t('make.get.audio')}</label></dt><dd>{@render audioSelect('found-audio')}</dd>{/if}
+		<dt>{t('make.get.matchedEntry')}</dt><dd><a href="/entry/{found.entry.no}">{entryNo(found.entry.no)} · {found.entry.title}</a></dd>
+		<dt>{t('make.get.edition')}</dt><dd>{found.entry.edition}</dd>
+		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(found.entry.words)}</dd>
 	</dl>
 	<div class="actions section">
-		<a class="btn" href="/watch?entry={match.data.no}">{t('make.get.watch')} <span class="arr">→</span></a>
+		<a class="btn" href="/watch?entry={found.entry.no}">{t('make.get.watch')} <span class="arr">→</span></a>
 		<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 	</div>
-{:else if view === 'new' || view === 'making'}
-	<!-- Kept mounted (hidden) while making, so a return to the form keeps what was chosen, the identity included. -->
-	<div hidden={view === 'making'}>
+{/if}
+{#if formMounted}
+	<div hidden={view !== 'new'}>
 	{#if series && seriesCheck}
 		{#if seriesCheck.blocking}<p class="error measure" role="alert">{seriesCheck.blocking}</p>
 		{:else if seriesCheck.warnings.length && !seriesReviewed}
@@ -435,18 +472,13 @@
 		<span class="dt">{t('make.get.yourFile')}</span><span class="dd">{t('make.get.fileMinutes', { name: picked.file?.name ?? '', minutes })}</span>
 		<label class="dt" for="lang">{t('make.get.spokenLanguage')}</label>
 		<span class="dd">
-			<select id="lang" bind:value={lang} onchange={pickDefaults}>
-				{#if !lang}<option value={null}>{t('make.get.choose')}</option>{/if}
-				{#each spokenOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}
-			</select>
+			{@render languageSelect('lang', pickDefaults)}
 			{#if !lang}<span class="caution small" style="display:block"><i aria-hidden="true">!</i> {t('make.get.languageUnknown')}</span>{/if}
 		</span>
 		<label class="dt" for="audio">{t('make.get.audio')}</label>
 		<span class="dd">
 			{#if audio.length}
-				<select id="audio" bind:value={audioTrack}>
-					{#each audio as a (a.number)}<option value={a.number}>{t('make.get.audioTrack', { number: a.number, language: a.language, channels: a.channels })}</option>{/each}
-				</select>
+				{@render audioSelect('audio')}
 			{:else}<span class="error">{t('make.get.noAudio')}</span>{/if}
 		</span>
 		{#each [['src', lang ? t('make.get.subsIn', { language: languageName(lang) }) : t('make.get.subsSpoken')], ['tr', t('make.get.subsTranslation')]] as const as [side, label] (side)}
@@ -532,7 +564,7 @@
 	.form .dd {
 		overflow-wrap: anywhere;
 	}
-	.form select {
+	.facts select {
 		font: inherit;
 		padding: 6px 8px;
 		border: var(--line) solid var(--soft);

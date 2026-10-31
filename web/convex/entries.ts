@@ -113,17 +113,23 @@ export const byId = query({
 	handler: async (ctx, { id }) => withAudioTrack(ctx.db, await ctx.db.get(id))
 });
 
-/** The entry a video file belongs to, if any copy with this fingerprint was seen before: the newest entry made from
- * this very file, else the newest a compatible copy was matched to. A compatible copy's match counts only for the file
- * key it was made with (`keyId`, key-envelope.ts), or when it is from before those were recorded. */
+/** Each entry a video file belongs to, if any copy with this fingerprint was seen before, newest first, with the audio
+ * track it belongs by: a dual-audio file can have one per track. A file's own row outranks a compatible copy's for the
+ * same entry. A compatible copy's match counts only for the file key it was made with (`keyId`, key-envelope.ts), or
+ * when it is from before those were recorded. A row from before tracks were recorded has its entry's, if known. */
 export const byFile = query({
 	args: { fp: v.string(), keyId: v.optional(v.string()) },
 	handler: async (ctx, { fp, keyId }) => {
 		const files = await ctx.db.query('files').withIndex('by_fp', (q) => q.eq('fp', fp)).order('desc').take(20);
 		// The exact file's row, which clients from before keyId can still find; a compatible copy's only with its key.
 		const mine = (f: Doc<'files'>) => f.keyId === undefined || f.keyId === keyId;
-		const f = files.find((f) => !f.wrappedKey && (keyId === undefined || mine(f))) ?? files.find(mine);
-		return withAudioTrack(ctx.db, f ? await ctx.db.get(f.entryId) : null);
+		const seen = files.filter((f) => mine(f) || (!f.wrappedKey && keyId === undefined));
+		const entryRow = (id: Id<'entries'>) => seen.find((f) => f.entryId === id && !f.wrappedKey) ?? seen.find((f) => f.entryId === id);
+		const rows = await Promise.all(seen.filter((f) => f === entryRow(f.entryId)).map(async (f) => {
+			const entry = await withAudioTrack(ctx.db, await ctx.db.get(f.entryId));
+			return entry && { entry, audioTrack: f.audioTrack ?? entry.audioTrack ?? null };
+		}));
+		return rows.filter((row) => row !== null);
 	}
 });
 

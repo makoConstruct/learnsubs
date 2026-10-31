@@ -19,8 +19,8 @@ export const MAX_AUDIO_CHECKS = 3, MAX_WORKS = 5;
 
 /** This file, or a compatible copy already checked with this file's key. */
 export const exactCopy: Strategy = async ({ client, fp, keyId }) => {
-	const entry = await client.query(api.entries.byFile, { fp, keyId });
-	return entry ? { entryId: entry._id, no: entry.no } : null;
+	const [row] = await client.query(api.entries.byFile, { fp, keyId });
+	return row ? { entryId: row.entry._id, no: row.entry.no } : null;
 };
 
 /** Entries of the works the file's titles name, closest runtime first, whose reference audio this file's matches. */

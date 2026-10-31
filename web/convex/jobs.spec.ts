@@ -37,7 +37,7 @@ async function playbackLookups(t: TestConvex<typeof schema>, entry: Doc<'entries
 	return Promise.all([
 		t.query(api.entries.byNo, { no: entry.no }),
 		t.query(api.entries.byId, { id: entry._id }),
-		t.query(api.entries.byFile, { fp: jobInput.fp })
+		t.query(api.entries.byFile, { fp: jobInput.fp }).then((rows) => rows[0].entry)
 	]);
 }
 
@@ -176,6 +176,7 @@ describe('entry playback audio-selection lookup', () => {
 		for (const result of await playbackLookups(t, entry)) {
 			expect(result).toEqual({ ...entry, audioTrack }); // no private job fields
 		}
+		expect((await t.query(api.entries.byFile, { fp: jobInput.fp }))[0].audioTrack).toBe(audioTrack);
 		expect(await t.run((ctx) => ctx.db.get(entry._id))).toEqual(entry); // read-only fallback, no migration
 	});
 
@@ -184,6 +185,7 @@ describe('entry playback audio-selection lookup', () => {
 		const entry = await oldEntry(t, audioTrack);
 		await oldJob(t, entry._id, audioTrack === 0 ? 7 : 0);
 		for (const result of await playbackLookups(t, entry)) expect(result).toEqual(entry);
+		expect((await t.query(api.entries.byFile, { fp: jobInput.fp }))[0].audioTrack).toBe(audioTrack);
 	});
 
 	it.each([false, true])('leaves legacy metadata unchanged (associated legacy job: %s)', async (hasJob) => {
@@ -191,6 +193,7 @@ describe('entry playback audio-selection lookup', () => {
 		const entry = await oldEntry(t);
 		if (hasJob) await oldJob(t, entry._id);
 		for (const result of await playbackLookups(t, entry)) expect(result).toEqual(entry);
+		expect((await t.query(api.entries.byFile, { fp: jobInput.fp }))[0].audioTrack).toBeNull();
 	});
 });
 

@@ -594,7 +594,7 @@ async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Done, 
 		no, title, titleSrc, year, workId: job.workId, media: job.media, lang: job.lang, minutes: job.minutes, formatVersion: LAYERS_VERSION, sealed: true, audioTrack: job.audioTrack, generated: job.generated
 	});
 	const original = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).unique();
-	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId, ...(original && { keyId: await keyId(original.key) }) });
+	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId, audioTrack: job.audioTrack, ...(original && { keyId: await keyId(original.key) }) });
 	await entryAdded(ctx.db, entryId);
 	return entryId;
 }

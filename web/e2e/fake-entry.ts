@@ -29,7 +29,7 @@ export async function fakeEntry(page: Page, film: string, timings: unknown, entr
 		return Object.assign(() => {}, { unsubscribe() {}, getCurrentValue: () => undefined });
 	};
 	client.query = function (ref, args) {
-		if (named(ref) === 'entries:byFile') return Promise.resolve(window.fakeEntryMatches ? ${fake} : null);
+		if (named(ref) === 'entries:byFile') return Promise.resolve(window.fakeEntryMatches ? [{ entry: ${fake}, audioTrack: null }] : []);
 		if (named(ref) === 'compatibility:fileAccess') return Promise.resolve({ status: 'exact' });
 		if (named(ref) === 'entries:layers') return Promise.resolve(${layers});
 		if (named(ref) === 'entries:layerUrls') return Promise.resolve(${JSON.stringify(urls)});

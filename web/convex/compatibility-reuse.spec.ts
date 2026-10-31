@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { convexTest } from 'convex-test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
@@ -43,8 +43,8 @@ it('wraps the original unlock key for a matching copy and retains that copy’s 
 	expect(access).toMatchObject({ status: 'compatible', audioTrack: 7, subtitleOffsetSeconds: 0 });
 	expect(await unwrapKey(access!.wrappedKey!, candidateKey, `file:${entryId}:reencoded`)).toBe(originalKey);
 	await expect(unwrapKey(access!.wrappedKey!, '12'.repeat(32), `file:${entryId}:reencoded`)).rejects.toThrow();
-	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'original' })).toEqual({ status: 'exact', subtitleOffsetSeconds: 0 });
-	expect((await t.query(api.entries.byFile, { fp: 'reencoded', keyId: await keyId(candidateKey) }))?._id).toBe(entryId);
+	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'original' })).toEqual({ status: 'exact', audioTrack: 2, subtitleOffsetSeconds: 0 });
+	expect(await t.query(api.entries.byFile, { fp: 'reencoded', keyId: await keyId(candidateKey) })).toMatchObject([{ entry: { _id: entryId }, audioTrack: 7 }]);
 	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'reencoded', keyId: await keyId(candidateKey) })).toEqual(access);
 	// A duplicate assessment cannot change a known file's key or selected track.
 	await t.action(api.compatibility.assess, { entryId, fp: 'reencoded', size: 90, key: candidateKey, profile, reference });
@@ -58,13 +58,13 @@ it('does not let someone naming another file’s fingerprint claim it', async ()
 	const victimKey = '34'.repeat(32), attackerKey = '56'.repeat(32);
 	// The attacker has a compatible copy of their own, and names the victim's fingerprint.
 	await t.action(api.compatibility.assess, { entryId, fp: 'victim', size: 90, key: attackerKey, profile, reference });
-	expect(await t.query(api.entries.byFile, { fp: 'victim', keyId: await keyId(victimKey) })).toBeNull();
+	expect(await t.query(api.entries.byFile, { fp: 'victim', keyId: await keyId(victimKey) })).toEqual([]);
 	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'victim', keyId: await keyId(victimKey) })).toBeNull();
 	// The victim's own assessment still records their key, beside the attacker's.
 	await t.action(api.compatibility.assess, { entryId, fp: 'victim', size: 90, key: victimKey, profile, reference });
 	const access = await t.query(api.compatibility.fileAccess, { entryId, fp: 'victim', keyId: await keyId(victimKey) });
 	expect(await unwrapKey(access!.wrappedKey!, victimKey, `file:${entryId}:victim`)).toBe(originalKey);
-	expect((await t.query(api.entries.byFile, { fp: 'victim', keyId: await keyId(victimKey) }))?._id).toBe(entryId);
+	expect(await t.query(api.entries.byFile, { fp: 'victim', keyId: await keyId(victimKey) })).toMatchObject([{ entry: { _id: entryId } }]);
 	// And it is never replaced, by a later assessment of the attacker's or anyone else's.
 	await t.action(api.compatibility.assess, { entryId, fp: 'victim', size: 90, key: attackerKey, profile, reference });
 	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'victim', keyId: await keyId(victimKey) })).toEqual(access);
@@ -88,6 +88,44 @@ it('defaults older compatible mappings to zero offset', async () => {
 	const { t, entryId } = await archive();
 	await t.run(ctx => ctx.db.insert('files', { entryId, fp: 'legacy', size: 90, audioTrack: 7, wrappedKey: 'old-wrapper' }));
 	expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'legacy' })).toMatchObject({ subtitleOffsetSeconds: 0, audioTrack: 7 });
+});
+
+describe('looking up a file with several tracks', () => {
+	const found = (rows: { entry: { _id: string }; audioTrack: number | null }[]) => rows.map(r => [r.entry._id, r.audioTrack]);
+	async function secondTrack(t: Awaited<ReturnType<typeof archive>>['t']) {
+		const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, fileName: 'film.mkv', lang: 'en', title: 'Film', minutes: 10, audioTrack: 3, key: originalKey, ...layered });
+		await asDispatched(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		return (await t.query(api.jobs.get, { jobId }))!.entryId!;
+	}
+
+	it('returns each family with its track, newest first, and keeps another key’s row hidden', async () => {
+		const { t, entryId } = await archive();
+		const second = await secondTrack(t), mine = await keyId(originalKey), theirs = await keyId(candidateKey);
+		expect(await t.run(ctx => ctx.db.query('files').withIndex('by_fp', q => q.eq('fp', 'original')).collect())).toMatchObject([{ entryId, audioTrack: 2 }, { entryId: second, audioTrack: 3 }]);
+		const third = await secondTrack(t);
+		await t.run(async ctx => {
+			const rows = await ctx.db.query('files').withIndex('by_fp_entry', q => q.eq('fp', 'original').eq('entryId', third)).collect();
+			await ctx.db.patch(rows[0]._id, { audioTrack: 5, wrappedKey: 'wrapper', keyId: theirs });
+		});
+		expect(found(await t.query(api.entries.byFile, { fp: 'original', keyId: mine }))).toEqual([[second, 3], [entryId, 2]]);
+		expect(found(await t.query(api.entries.byFile, { fp: 'original' }))).toEqual([[second, 3], [entryId, 2]]);
+		expect(found(await t.query(api.entries.byFile, { fp: 'original', keyId: theirs }))).toEqual([[third, 5]]);
+	});
+
+	it('gives one result per entry, the exact row over a newer wrapped one, in the exact row’s place', async () => {
+		const { t, entryId } = await archive();
+		const second = await secondTrack(t), mine = await keyId(originalKey);
+		await t.run(ctx => ctx.db.insert('files', { fp: 'original', size: 90, entryId, audioTrack: 9, wrappedKey: 'wrapper', keyId: mine }));
+		expect(found(await t.query(api.entries.byFile, { fp: 'original', keyId: mine }))).toEqual([[second, 3], [entryId, 2]]);
+	});
+
+	it('takes the track of an older row with none from its entry', async () => {
+		const { t, entryId } = await archive();
+		await t.run(ctx => ctx.db.insert('files', { fp: 'older', size: 90, entryId }));
+		expect(found(await t.query(api.entries.byFile, { fp: 'older' }))).toEqual([[entryId, 2]]);
+	});
 });
 
 it('does not register a different timeline, silent evidence, or invalid selected language', async () => {

@@ -86,9 +86,9 @@ describe('private compatibility registration', () => {
 		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toHaveLength(1);
 		const result = await t.action(api.compatibility.assess, { entryId, fp: 'different-copy', size: 90, key: 'ef'.repeat(32), profile, reference });
 		expect(result.status).toBe('compatible');
-		expect((await t.query(api.entries.byFile, { fp: 'different-copy', keyId: await keyId('ef'.repeat(32)) }))?._id).toBe(entryId);
+		expect((await t.query(api.entries.byFile, { fp: 'different-copy', keyId: await keyId('ef'.repeat(32)) }))[0].entry._id).toBe(entryId);
 		// Without its key, a compatible copy's match isn't anyone's to see.
-		expect(await t.query(api.entries.byFile, { fp: 'different-copy' })).toBeNull();
+		expect(await t.query(api.entries.byFile, { fp: 'different-copy' })).toEqual([]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('checks the key against the source layer of an entry with layers, which has no old file', async () => {
@@ -132,10 +132,10 @@ describe('files with several entries', () => {
 		}
 		const mine = await keyId(key);
 		const fileAccess = (entryId: Id<'entries'>) => t.query(api.compatibility.fileAccess, { entryId, fp: input.fp, keyId: mine });
-		expect((await t.query(api.entries.byFile, { fp: input.fp }))?._id).toBe(entries[1]);
+		expect((await t.query(api.entries.byFile, { fp: input.fp }))[0].entry._id).toBe(entries[1]);
 		// A compatible-copy record under the same fingerprint, newer still, doesn't displace the exact one.
 		await t.run(ctx => ctx.db.insert('files', { fp: input.fp, size: 90, entryId: entries[0], wrappedKey: 'wrapper', keyId: mine }));
-		expect((await t.query(api.entries.byFile, { fp: input.fp, keyId: mine }))?._id).toBe(entries[1]);
+		expect((await t.query(api.entries.byFile, { fp: input.fp, keyId: mine }))[0].entry._id).toBe(entries[1]);
 		expect(await fileAccess(entries[0])).toMatchObject({ status: 'exact' });
 		expect(await fileAccess(entries[1])).toMatchObject({ status: 'exact' });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
