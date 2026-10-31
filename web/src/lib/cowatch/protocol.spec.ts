@@ -9,7 +9,7 @@ const hello: Hello = {
 	t: 'hello', id: 'peer-a', film: 'film-1', sizes: [10, 2 ** 20], video: { type: 'video/mp4', name: 'a.mp4' },
 	nat: 'cone', capacity: 500_000, spare: true, source: false, lanes: 8, have: ['AQ==', 'Ag==']
 };
-const info: PeerInfo = { id: 'peer-b', neighbours: ['peer-c'], share: 0.5, nat: 'open', capacity: 1e6, spare: false, saturated: true, want: false, hops: 1, at: 1234 };
+const info: PeerInfo = { id: 'peer-b', neighbours: ['peer-c'], share: 0.5, ahead: 0.5, nat: 'open', capacity: 1e6, spare: false, saturated: true, want: false, hops: 1, at: 1234 };
 const signal = { film: 'film-1', link: 'link-1', k: 'offer' as const, sdp: 'v=0' };
 const card: Card = { id: 'peer-c', at: 1234, nat: 'cone', mapping: 'stable', ip: 'v4', buffer: 12, links: [{ peer: 'peer-a', relayed: false, rtt: 40, down: 1e6, up: 2e5, lanes: 2 }] };
 
@@ -192,24 +192,25 @@ describe('pack', () => {
 		];
 		const failed: [string, string, number][] = [['peer-b', 'x', 1_761_800_001_000], ['y', 'peer-c', 1_761_799_940_000]];
 		const m = back({ t: 'pex', peers, failed });
-		expect(m).toEqual({ t: 'pex', peers: peers.map((p) => ({ ...p, share: expect.any(Number), capacity: Math.round(p.capacity) })), failed });
+		expect(m).toEqual({ t: 'pex', peers: peers.map((p) => ({ ...p, share: expect.any(Number), ahead: expect.any(Number), capacity: Math.round(p.capacity) })), failed });
 		const shares = m.t === 'pex' ? m.peers.map((p) => p.share) : [];
 		expect(shares[0]).toBe(1);
 		expect(shares[1]).toBeLessThan(1);
 		expect(shares[1]).toBeGreaterThan(1 - 2 / 0xffff);
 		expect(shares[2]).toBe(0);
+		expect(back({ t: 'pex', peers: [{ ...info, ahead: undefined }], failed: [] })).toMatchObject({ peers: [{ ahead: 0 }] }); // none sent: 0
 		expect(back({ t: 'pex', peers: [], failed: [] })).toEqual({ t: 'pex', peers: [], failed: [] });
 	});
 	it('keeps the largest pex pexes makes within what message takes', () => {
 		const peers = many(100, 'p').map((id, i) => ({ ...info, id, neighbours: many(40, 'n'), at: 1_761_800_000_000 + i }));
 		const failed = many(5000, 'f').map((a) => [a, 'b', 1_761_800_000_000] as [string, string, number]);
-		for (const m of pexes({ peers, failed })) expect(back(m)).toEqual(m.t === 'pex' && { ...m, peers: m.peers.map((p) => ({ ...p, share: 32767 / 0xffff })) });
+		for (const m of pexes({ peers, failed })) expect(back(m)).toEqual(m.t === 'pex' && { ...m, peers: m.peers.map((p) => ({ ...p, share: 32767 / 0xffff, ahead: 32767 / 0xffff })) });
 	});
 	it('fits the largest numbers and ids it may be given', () => {
 		const big = Number.MAX_SAFE_INTEGER, wide = 'ü'.repeat(128);
 		const peers = [{ ...info, id: wide, neighbours: many(32, '€'), hops: big, capacity: big, at: big }, { ...info, at: 0 }];
 		const m: Msg = { t: 'pex', peers, failed: [[wide, 'b', big], ['b', wide, 0]] };
-		expect(back(m)).toEqual({ ...m, peers: peers.map((p) => ({ ...p, share: 32767 / 0xffff })) });
+		expect(back(m)).toEqual({ ...m, peers: peers.map((p) => ({ ...p, share: 32767 / 0xffff, ahead: 32767 / 0xffff })) });
 	});
 	it('is told from a frame by its first byte', () => {
 		expect(pack({ peers: [info], failed: [] })[0]).toBe(PACKED);
@@ -226,6 +227,6 @@ describe('pack', () => {
 		unpacked(Uint8Array.from([...head, 1, 1, 0x61, 1, 1])); // its one entry names id 1, of 1
 		unpacked(Uint8Array.from([...head, ...Array(9).fill(0x80), 0])); // a varint past a safe integer
 		unpacked(Uint8Array.from([...head, 1, 200, 0x61])); // an id longer than what is left
-		expect(() => message(unpack(Uint8Array.from([...head, 1, 1, 0x61, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]).buffer))).not.toThrow();
+		expect(() => message(unpack(Uint8Array.from([...head, 1, 1, 0x61, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).buffer))).not.toThrow();
 	});
 });

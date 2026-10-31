@@ -89,6 +89,8 @@ export interface Network {
 	readonly sourceAway: boolean;
 	/** How much of the film peer `p` has, from 0 to 1, as far as this peer knows. */
 	progress(p: PeerRow): number | undefined;
+	/** How much of what's left of the film from its playhead peer `p` has, from 0 to 1, as far as this peer knows. */
+	ahead(p: PeerRow): number | undefined;
 	/** Whether others can get the whole film from peer `p`: a full seed. */
 	seed(p: PeerRow): boolean;
 	/** The peer `p` gets the film from, where the room knows it (a tree's parent). */

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
-	import { fromTail, place, refit, type Cycle } from './cycle';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+	import { fromTail, place, refit, type Cycle, type Placed } from './cycle';
 	import Disc from './Disc.svelte';
 	import { mapView } from './map-open.svelte';
 	import Telemetry from './Telemetry.svelte';
@@ -10,13 +10,14 @@
 	import { t, tAround } from '../i18n/index.svelte';
 	import { errorText } from '../errors';
 
-	// While scrolled to the bottom the log cycles (cycle.ts): new messages are written from the top down over the
-	// oldest, so nothing on screen moves. Scrolling up, when there's anything above to see, turns it into an ordinary
-	// log, newest at the bottom; scrolling back down to the bottom cycles again. The DOM stays in time order for screen
-	// readers either way. Above the log (and hidable), who's here, how far behind the room each is, and who may control
-	// playback. Each message is marked with where in the film its sender was. Beside the telemetry toggle, "network map"
-	// opens the swarm map under the player (map-open.svelte.ts); `map`: there is one to open, so not without a player or
-	// over the picture.
+	// The log is an ordinary one, newest at the bottom, but it fills the view from the top down, like a teletype, so
+	// nothing on screen moves when a message comes in (cycle.ts). Once a message doesn't fit, it wraps: the log is
+	// scrolled up to put it at the top, and under it, instead of blank space, is a still copy of what was on screen
+	// before, written over from the top as more come in. Scrolling up from there moves it all down together, an ordinary
+	// log; the bottom is where it was. Above the log (and hidable), who's here, how far behind the room each is, and who
+	// may control playback. Each message is marked with where in the film its sender was. Beside the telemetry toggle,
+	// "network map" opens the swarm map under the player (map-open.svelte.ts); `map`: there is one to open, so not
+	// without a player or over the picture.
 	let { session, overlay = false, map = false }: { session: Session; overlay?: boolean; map?: boolean } = $props();
 
 	const kept = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -24,13 +25,18 @@
 
 	let log: HTMLElement;
 	let height = $state(0);
-	let cycling = $state(true);
 	let cycle: Cycle = $state({ placed: [], cursor: 0 });
 	let last: string | undefined; // the newest message laid out in the cycle
-	let leftBottom = false;
+	let top: string | undefined = $state(); // the message at the top of the view at the bottom (the latest to wrap)
+	let stuck = true; // scrolled to the bottom: it stays there
+	let cursorEl: HTMLElement | undefined = $state();
+	let rest: HTMLElement | undefined = $state();
+	const leaving = new SvelteMap<string, Placed>(); // copies of covered messages, still showing while they fade out
 	let text = $state('');
-	let showPeople = $state(kept('cowatch-people') !== 'hidden');
-	$effect(() => keep('cowatch-people', showPeople ? 'shown' : 'hidden'));
+	// Who's here: listed in full, as just their discs (compact), or hidden; "N here" steps through them in turn.
+	const PEOPLE = ['shown', 'compact', 'hidden'] as const;
+	let people: (typeof PEOPLE)[number] = $state(PEOPLE.find((v) => v === kept('cowatch-people')) ?? 'shown');
+	$effect(() => keep('cowatch-people', people));
 	let showTelemetry = $state(kept('cowatch-telemetry') === 'shown');
 	$effect(() => keep('cowatch-telemetry', showTelemetry ? 'shown' : 'hidden'));
 	// The server's clock, for counting down to when a slow peer is ready.
@@ -40,81 +46,107 @@
 		return () => clearInterval(timer);
 	});
 
+	type Msg = Session['chat'][number];
 	const msgs = $derived(session.chat);
-	const pos = $derived(new Map(cycle.placed.map((p) => [p.id, p.y])));
-	const heights = () => msgs.map((m) => ({ id: m._id, h: (log.querySelector(`[data-id="${m._id}"]`) as HTMLElement | null)?.offsetHeight ?? 0 }));
+	const byId = $derived(new Map<string, { m: Msg; i: number }>(msgs.map((m, i) => [m._id, { m, i }])));
+	// What's on screen at the bottom from before the latest wrap: the copy under the newest messages.
+	const shot = $derived.by(() => {
+		const from = top === undefined ? 0 : (byId.get(top)?.i ?? 0);
+		return [...cycle.placed.filter((p) => (byId.get(p.id)?.i ?? -1) < from), ...leaving.values()];
+	});
+	// The cursor is a 3px line with as much again clear under it: what it's passed over is hidden down to there.
+	const GAP = 6;
+	const heights = () => msgs.map((m) => ({ id: m._id, h: msgEl(m._id)?.getBoundingClientRect().height ?? 0 })); // not offsetHeight: rounded, it drifts from the log
+	const msgEl = (id: string) => log.querySelector(`[data-id="${id}"]`) as HTMLElement | null;
+	const shotEl = (id: string) => log.querySelector(`[data-shot="${id}"]`) as HTMLElement | null;
+	const atBottom = () => log.scrollTop + log.clientHeight >= log.scrollHeight - 2;
+	/** Once the layout has changed, back to the bottom if it was there. */
+	async function settle() {
+		const was = stuck;
+		await tick();
+		if (was) log.scrollTop = log.scrollHeight;
+	}
 
-	/** Lay out what's on screen as the bottom of an ordinary log, cycling from the next message on. */
-	function restart() {
-		cycle = fromTail(heights(), log.clientHeight);
+	/** Lay out what's on screen as the bottom of an ordinary log, `free` clear below it, cycling from the next message on. */
+	function restart(free = 0) {
+		cycle = fromTail(heights(), log.clientHeight - free);
+		top = cycle.placed[0]?.id;
 		last = msgs.at(-1)?._id;
+		leaving.clear();
+		return settle();
 	}
 	$effect(() => {
 		void msgs;
 		if (!log) return;
-		tick().then(() => {
-			if (!cycling) return fits() && resume();
+		tick().then(async () => {
 			const from = msgs.findIndex((m) => m._id === last) + 1;
-			if (!from && last) return restart();
+			if (!from) return restart();
 			const hs = heights();
-			let c = cycle;
-			for (let i = from; i < hs.length; i++) c = place(c, hs[i].id, hs[i].h, log.clientHeight);
+			const before = cycle;
+			let c = before, wrapped = false;
+			for (let i = from; i < hs.length; i++) {
+				const at = c.cursor;
+				c = place(c, hs[i].id, hs[i].h, log.clientHeight, GAP);
+				if (at > 0 && c.cursor === hs[i].h) { wrapped = true; top = hs[i].id; }
+			}
+			const ids = new Set(c.placed.map((p) => p.id));
+			const covered = wrapped && stuck ? before.placed.filter((p) => !ids.has(p.id)) : [];
+			for (const p of covered) leaving.set(p.id, p);
 			cycle = c;
 			last = msgs.at(-1)?._id;
+			const shown = stuck;
+			await settle();
+			if (wrapped && shown) sweep(covered, before.placed, c.placed, c.cursor);
 		});
 	});
+	// Wrapping back to the top, and only then, is shown: the separator comes down from the top to below the new messages,
+	// uncovering them and covering what was there as it passes (what's covered entirely fading out quickly), and flashes,
+	// settling back over a second. Later messages write over the old quietly.
+	const SWEEP = 200;
+	function sweep(covered: Placed[], was: Placed[], now: Placed[], to: number) {
+		for (const p of covered) {
+			const a = shotEl(p.id)?.animate([{ opacity: 0 }], { duration: SWEEP, fill: 'forwards' });
+			const done = () => { if (leaving.get(p.id) === p) leaving.delete(p.id); };
+			if (a) a.finished.then(done, done); else done();
+		}
+		// Easing out; what it uncovers and covers is keyed to where it is, so as to keep pace with it.
+		const timing = { duration: SWEEP, easing: 'ease-out' };
+		cursorEl?.animate([{ transform: `translateY(${-to}px)` }, { transform: 'none' }], timing);
+		cursorEl?.animate([{ background: '#fff' }, { background: '#ffffff1f' }], { duration: 1000, easing: 'ease-out' });
+		const at = (y: number) => Math.min(1, Math.max(0, y / to)); // how far along the cursor is when it reaches y
+		for (const p of now) {
+			const old = was.find((q) => q.id === p.id);
+			if (!old) msgEl(p.id)?.animate([
+				{ offset: 0, clipPath: 'inset(0 0 100% 0)' }, { offset: at(p.y), clipPath: 'inset(0 0 100% 0)' },
+				{ offset: at(p.y + p.h), clipPath: 'inset(0)' }, { offset: 1, clipPath: 'inset(0)' }], timing);
+			else if ((p.clip ?? 0) > (old.clip ?? 0)) shotEl(p.id)?.animate([
+				{ offset: 0, clipPath: `inset(${old.clip ?? 0}px 0 0 0)` }, { offset: at(p.y + (old.clip ?? 0) - GAP), clipPath: `inset(${old.clip ?? 0}px 0 0 0)` },
+				{ offset: 1, clipPath: `inset(${p.clip}px 0 0 0)` }], timing);
+		}
+	}
+	// Scrolled up past it, the copy of the screen from before the latest wrap goes, and coming back down there's just
+	// some clear space under the newest message (as much as fits, up to 200px), for the next to be written into.
+	function onscroll() {
+		stuck = atBottom();
+		if (!stuck && shot.length && rest && rest.offsetTop >= log.scrollTop + log.clientHeight) restart(Math.min(200, log.clientHeight / 2));
+	}
 	// A change in height leaves what's on screen where it is, unless it no longer fits.
 	$effect(() => {
 		void height;
-		if (cycling && log) tick().then(() => {
+		if (log) tick().then(() => {
 			const c = refit(cycle, new Map(heights().map((m) => [m.id, m.h])), log.clientHeight);
-			if (c) cycle = c;
-			else restart();
+			if (!c) return restart();
+			cycle = c;
+			settle();
 		});
 	});
-
-	/** Is any message out of sight (covered, or cut off at the top)? Only then is there anything to scroll up to. */
-	const hidden = () => cycle.placed.length < msgs.length || cycle.placed.some((p) => p.y < 0);
-	const fits = () => log.scrollHeight <= log.clientHeight + 2;
-	const atBottom = () => log.scrollTop + log.clientHeight >= log.scrollHeight - 2;
-	function resume() {
-		cycling = true;
-		tick().then(restart);
-	}
-	async function linear(dy: number) {
-		cycling = false;
-		leftBottom = false;
-		await tick();
-		log.scrollTop = log.scrollHeight - log.clientHeight + dy;
-		if (fits() || atBottom()) resume(); // nothing to scroll through after all
-	}
-	function onwheel(e: WheelEvent) {
-		if (cycling) {
-			// Otherwise the page scrolls as usual.
-			if (e.deltaY < 0 && hidden()) { e.preventDefault(); linear(e.deltaY); }
-		} else if (e.deltaY > 0 && atBottom()) resume();
-	}
-	let touchY = 0;
-	function ontouchmove(e: TouchEvent) {
-		const y = e.touches[0].clientY;
-		if (cycling && y > touchY + 8 && hidden()) linear(touchY - y);
-		touchY = y;
-	}
-	function onkeydown(e: KeyboardEvent) {
-		if (cycling && hidden() && ['ArrowUp', 'PageUp', 'Home'].includes(e.key)) { e.preventDefault(); linear(e.key === 'ArrowUp' ? -40 : -log.clientHeight); }
-	}
-	function onscroll() {
-		if (cycling) return;
-		if (!atBottom()) leftBottom = true;
-		else if (leftBottom) resume();
-	}
 
 	function send(e: SubmitEvent) {
 		e.preventDefault();
 		const body = text;
 		if (!body.trim()) return;
 		text = '';
-		session.say(body).catch((err) => { text ||= body; session.notice = errorText(err); });
+		session.say(body).catch((err) => { text ||= body; session.flash(errorText(err)); });
 	}
 	// Messages fade to 0.6 over their first two minutes, by the server's clock, so they're as faded after a reload.
 	const fade = (at: number) => (node: HTMLElement) => {
@@ -132,7 +164,7 @@
 	const unnamed = new SvelteSet<string>();
 	function reveal(peer: string) {
 		if (!unnamed.delete(peer)) unnamed.add(peer);
-		if (cycling) tick().then(restart); // names change heights: lay out afresh
+		tick().then(() => restart()); // names change heights: lay out afresh
 	}
 	// How everyone who's said something looks now, here or gone: a message shows its sender as they are, not as they were.
 	const looks = $derived(new Map([...(session.room?.gone ?? []), ...peers].map((p) => [p._id as string, p])));
@@ -168,14 +200,28 @@
 	}
 </script>
 
+{#snippet disc(peer: string, name: string, hue: number, angle: number)}
+	<button class="who" type="button" data-peer={peer} aria-label={name} aria-pressed={!unnamed.has(peer)} onclick={() => reveal(peer)}><Disc {hue} {angle} /></button>
+{/snippet}
 {#snippet who(peer: string, name: string, hue: number, angle: number)}
-	<button class="who" type="button" data-peer={peer} aria-label={name} aria-pressed={!unnamed.has(peer)} onclick={() => reveal(peer)}><Disc {hue} {angle} /></button>{#if !unnamed.has(peer)}<b>{name}</b>{/if}
+	{@render disc(peer, name, hue, angle)}{#if !unnamed.has(peer)}<b>{name}</b>{/if}
+{/snippet}
+<!-- Someone in the list: their disc, ringed by how much of what's left of the film they have; orange while they're behind. -->
+{#snippet ringed(p: PeerRow)}
+	{@const ahead = p.film === session.film?.id ? session.ahead(p) : undefined}
+	<span class="ringed" class:late={p.lag >= 3 && !p.joining}>
+		<svg class="ring" viewBox="-10 -10 20 20" aria-hidden="true">
+			<circle class="track" r="8.5" />
+			{#if ahead}<circle r="8.5" pathLength="100" stroke-dasharray="{ahead * 100} 100" transform="rotate(-90)" />{/if}
+		</svg>
+		{@render disc(p._id, p.name, p.hue, p.angle)}
+	</span>
 {/snippet}
 
 <section class="chat" class:overlay aria-label={t('cowatch.chat.label')} bind:this={section}>
 	<div class="heads">
-		<button class="people" type="button" aria-expanded={showPeople} onclick={() => (showPeople = !showPeople)}>
-			{t('cowatch.chat.here', { count: peers.length })} <span aria-hidden="true">{showPeople ? '▴' : '▾'}</span>
+		<button class="people" type="button" aria-expanded={people !== 'hidden'} onclick={() => (people = PEOPLE[(PEOPLE.indexOf(people) + 1) % PEOPLE.length])}>
+			{t('cowatch.chat.here', { count: peers.length })} <span aria-hidden="true">{people === 'hidden' ? '▾' : '▴'}</span>
 		</button>
 		<button class="people" type="button" aria-expanded={showTelemetry} onclick={() => (showTelemetry = !showTelemetry)}>
 			{t('cowatch.telemetry.open')} <span aria-hidden="true">{showTelemetry ? '▴' : '▾'}</span>
@@ -186,7 +232,13 @@
 			</button>
 		{/if}
 	</div>
-	{#if showPeople}
+	{#if people === 'compact'}
+		<ul class="roster compact" aria-label={t('cowatch.chat.roster')}>
+			{#each peers as p (p._id)}
+				<li title={`${p.name}\n${peerStatus(p, session.film, now, session.progress(p), session.seed(p))}`}>{@render ringed(p)}</li>
+			{/each}
+		</ul>
+	{:else if people === 'shown'}
 		<ul class="roster" aria-label={t('cowatch.chat.roster')}>
 			<li>
 				<span class="all">{t('cowatch.chat.everyone')}</span>
@@ -198,7 +250,7 @@
 			</li>
 			{#each peers as p (p._id)}
 				<li class:behind={p.lag >= 3 && !p.joining} data-seed={p.film === session.film?.id && session.seed(p) ? 'true' : undefined}>
-					{@render who(p._id, p.name, p.hue, p.angle)}{#if p._id === session.me}<span class="t">{t('cowatch.chat.you')}</span>{/if}
+					{@render ringed(p)}{#if !unnamed.has(p._id)}<b>{p.name}</b>{/if}{#if p._id === session.me}<span class="t">{t('cowatch.chat.you')}</span>{/if}
 					<span class="where" title={via(p)}>{peerStatus(p, session.film, now, session.progress(p), session.seed(p))}</span>
 					<button class="ctl" type="button" aria-pressed={p.control} disabled={!session.canControl || everyone || p._id === session.me}
 						aria-label={p.control ? t('cowatch.chat.canAria', { name: p.name }) : t('cowatch.chat.cannotAria', { name: p.name })}
@@ -217,17 +269,27 @@
 		</ul>
 	{/if}
 	{#if showTelemetry}<Telemetry {session} />{/if}
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions: scrollable with the keyboard -->
-	<div class="chatlog" class:cycling bind:this={log} bind:clientHeight={height} role="log" aria-label={t('cowatch.chat.messages')} tabindex="0"
-		{onwheel} {onscroll} {onkeydown} ontouchstart={(e) => (touchY = e.touches[0].clientY)} {ontouchmove}>
+	{#snippet line(m: Msg)}
+		{#if m.t !== undefined}<span class="t" class:other={m.film !== session.film?.id} title={m.film !== session.film?.id ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.t)}</span>{/if}
+		{#if looks.get(m.peer)}{@const look = looks.get(m.peer)!}{@render who(m.peer, look.name, look.hue, look.angle)}{/if} {m.text}
+	{/snippet}
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex: scrollable with the keyboard -->
+	<div class="chatlog" bind:this={log} bind:clientHeight={height} role="log" aria-label={t('cowatch.chat.messages')} tabindex="0" {onscroll}>
 		{#each msgs as m (m._id)}
-			<p class="msg" data-id={m._id} style:top={cycling ? `${pos.get(m._id) ?? 0}px` : undefined} class:off={cycling && !pos.has(m._id)} {@attach fade(m.at)}>
-				{#if m.t !== undefined}<span class="t" class:other={m.film !== session.film?.id} title={m.film !== session.film?.id ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.t)}</span>{/if}
-				{#if looks.get(m.peer)}{@const look = looks.get(m.peer)!}{@render who(m.peer, look.name, look.hue, look.angle)}{/if} {m.text}
-			</p>
+			<p class="msg" data-id={m._id} {@attach fade(m.at)}>{@render line(m)}</p>
 		{/each}
-		{#if cycling && cycle.placed.length && cycle.cursor < height}
-			<i class="cursor" style:top="{cycle.cursor}px" aria-hidden="true"></i>
+		{#if msgs.length}
+			<!-- The view's height, less what's written since the latest wrap, so the bottom is the view laid out as cycle.ts
+				says; in it, the copy of what was on screen before, placed as it was. -->
+			<div class="rest" bind:this={rest} style:height="{Math.max(0, height - cycle.cursor)}px" aria-hidden="true" inert>
+				{#if cycle.placed.length && cycle.cursor < height}<i class="cursor" bind:this={cursorEl}></i>{/if}
+				<div class="shot" style:top="{-cycle.cursor}px" style:height="{height}px">
+					{#each shot as p (p.id)}
+						{@const m = byId.get(p.id)?.m}
+						{#if m}<p class="msg" data-shot={p.id} style:top="{p.y}px" style:clip-path={p.clip ? `inset(${p.clip}px 0 0 0)` : undefined} {@attach fade(m.at)}>{@render line(m)}</p>{/if}
+					{/each}
+				</div>
+			</div>
 		{/if}
 		{#if !msgs.length}<p class="empty">{t('cowatch.chat.empty')}</p>{/if}
 	</div>
@@ -245,23 +307,29 @@
 
 <style>
 	.chat { flex: 1; min-width: 0; display: flex; flex-direction: column; font: 13.5px/1.45 var(--sans); color: #e9ebee; }
-	.chatlog { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px; overscroll-behavior: contain; }
-	.chatlog.cycling { overflow: hidden; }
+	.chatlog { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px; overscroll-behavior: contain; overflow-anchor: none; }
 	.msg { margin: 0; padding: 5px 0; overflow-wrap: anywhere; }
-	.cycling .msg { position: absolute; inset-inline: 12px; }
-	.msg.off { visibility: hidden; }
+	.rest { position: relative; }
+	.shot { position: absolute; inset-inline: 0; overflow: hidden; pointer-events: none; }
+	.shot .msg { position: absolute; inset-inline: 0; }
 	b { font-weight: 600; margin-inline-end: 6px; }
 	.t { font: 11px var(--mono); color: #8c939c; margin-inline-end: 6px; }
 	.t.other { opacity: .5; }
 	.who { display: inline-grid; place-items: center; padding: 2px; margin: -2px 4px -2px -2px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; vertical-align: -0.15em; }
 	.who:hover { background: #ffffff18; }
-	.cursor { position: absolute; inset-inline: 12px; height: 3px; background: #ffffff1f; }
+	.cursor { position: absolute; inset-inline: 0; top: 0; height: 3px; background: #ffffff1f; }
 	.empty { color: #8c939c; margin: 12px 0; }
 	.heads { display: flex; gap: 2px; margin: 6px 8px 0; }
 	.people { align-self: flex-start; margin: 0; padding: 2px 6px; font: 11px var(--mono); color: #8c939c; background: none; border: 0; border-radius: 4px; cursor: pointer; }
 	.people:hover { color: #e9ebee; background: #ffffff10; }
-	.roster { list-style: none; margin: 0; padding: 2px 12px 8px; max-height: 8em; overflow-y: auto; flex: 0 0 auto; font-size: 12.5px; border-bottom: 3px solid #ffffff10; }
+	.roster { list-style: none; margin: 0; padding: 2px 12px 8px; max-height: 50%; overflow-y: auto; flex: 0 0 auto; font-size: 12.5px; border-bottom: 3px solid #ffffff10; }
 	.roster li { display: flex; align-items: center; min-height: 24px; }
+	.roster.compact { display: flex; flex-wrap: wrap; gap: 2px; }
+	.ringed { position: relative; display: inline-grid; place-items: center; margin-inline-end: 4px; }
+	.ringed .who { margin: 0; }
+	.ring { position: absolute; width: 22px; height: 22px; fill: none; stroke-width: 1.5; stroke: #e9ebee; pointer-events: none; }
+	.ring .track { stroke: #ffffff26; }
+	.late .ring { stroke: #f0b26a; }
 	.roster .all { margin-inline-end: auto; font-weight: 600; }
 	.roster .where { margin-inline-start: auto; color: #8c939c; white-space: nowrap; font-variant-numeric: tabular-nums; }
 	.roster .behind .where { color: #f0b26a; }

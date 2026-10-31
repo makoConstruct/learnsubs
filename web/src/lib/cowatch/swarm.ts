@@ -325,6 +325,12 @@ export class Swarm {
 		for (const p of this.overlay.known()) if (p.id !== this.me) out.set(p.id, p.share);
 		return out;
 	}
+	/** The same, of what each has left to play (ahead). */
+	aheads(): Map<string, number> {
+		const out = new Map([[this.me, this.ahead()]]);
+		for (const p of this.overlay.known()) if (p.id !== this.me && p.ahead !== undefined) out.set(p.id, p.ahead);
+		return out;
+	}
 	/** Who is in the room on this film: the peers it may dial through the mesh; `source`, the film's source, if online;
 	 * `relay`, whether someone brought a relay (two symmetric NATs can then connect through it). */
 	roster(peers: { id: string; lag: number }[], source: string | null = null, relay = false): void {
@@ -1279,7 +1285,7 @@ export class Swarm {
 	/** What it can forward, as hellos, its own entry and its rate messages carry it. */
 	private forwarding(): { capacity: number; min?: true } { return { capacity: this.forward.c, ...(this.forward.min && { min: true as const }) }; }
 	private publishSelf() {
-		this.overlay.self({ neighbours: [...this.peers.keys()], share: this.progress(), nat: this.natNow(), ...this.forwarding(),
+		this.overlay.self({ neighbours: [...this.peers.keys()], share: this.progress(), ahead: this.ahead(), nat: this.natNow(), ...this.forwarding(),
 			spare: this.spare, saturated: this.saturated, want: this.want });
 	}
 
@@ -1404,6 +1410,17 @@ export class Swarm {
 		let have = 0;
 		for (let i = 0; i < n; i++) if (this.store.has(`${VIDEO}:${i}`)) have++;
 		return n ? have / n : 0;
+	}
+
+	/** How much of the film from the playhead on this peer has, from 0 to 1, by pieces: what is left to play (all of
+	 * it until the playhead is known). The source has all of it. */
+	ahead() {
+		if (this.source) return 1;
+		const n = this.count(VIDEO), b = this.welcome ? this.head.byte(this.seconds, this.welcome.sizes[VIDEO]) : null;
+		const from = b === null ? 0 : Math.min(n - 1, Math.floor(b / PIECE));
+		let have = 0;
+		for (let i = from; i < n; i++) if (this.store.has(`${VIDEO}:${i}`)) have++;
+		return n ? have / (n - from) : 0;
 	}
 
 	/** Seconds until this peer could play from `pos` (of `duration`, at `speed`) to the end without running out, at the

@@ -64,6 +64,7 @@ export class TreeNetwork implements Network {
 		return p.seed ? 1 : p.have;
 	}
 	seed(p: PeerRow): boolean { return !!p.seed; }
+	ahead(p: PeerRow): number | undefined { return p.seed ? 1 : p.ahead; }
 	parent(p: PeerRow): string | undefined { return p.parent; }
 
 	update(): void {
@@ -93,15 +94,15 @@ export class TreeNetwork implements Network {
 		const swarm = this.swarm, host = this.host;
 		if (this.closed) return;
 		// In whole percent, as it's shown: anything finer would send the room to everyone every second of a download.
-		const have = Math.floor(swarm.progress() * 100) / 100, seed = swarm.complete(), persistent = swarm.persistent;
+		const have = Math.floor(swarm.progress() * 100) / 100, ahead = Math.floor(swarm.ahead() * 100) / 100, seed = swarm.complete(), persistent = swarm.persistent;
 		const mine = host.mine;
-		if (mine?.film === swarm.film && mine.have === have && !!mine.seed === seed && !!mine.persistent === persistent && (!seed || !mine.unreachable)) return;
+		if (mine?.film === swarm.film && mine.have === have && mine.ahead === ahead && !!mine.seed === seed && !!mine.persistent === persistent && (!seed || !mine.unreachable)) return;
 		try {
 			// A recovered complete cache can join the film without attaching to anybody.
 			if (seed && !swarm.parent && host.mine?.film !== swarm.film)
 				await host.client.mutation(api.cowatch.setParent, { ...host.auth(), film: swarm.film });
 			if (this.closed) return;
-			await host.client.mutation(api.cowatch.have, { ...host.auth(), film: swarm.film, have, seed, persistent });
+			await host.client.mutation(api.cowatch.have, { ...host.auth(), film: swarm.film, have, ahead, seed, persistent });
 		} catch (e) {
 			if (!this.closed) host.connectionFailure = failure('signalling', t('cowatch.failure.publishFilm'), e).failure;
 		}

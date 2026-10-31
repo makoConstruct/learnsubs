@@ -851,6 +851,17 @@ export class Swarm {
 		return n ? have / n : 0;
 	}
 
+	/** How much of the film from the playhead on this peer has, from 0 to 1, by pieces: what is left to play (all of
+	 * it until the playhead is known). The source has all of it. */
+	ahead() {
+		if (this.source) return 1;
+		const n = this.count(VIDEO), b = this.welcome ? this.head.byte(this.seconds, this.welcome.sizes[VIDEO]) : null;
+		const from = b === null ? 0 : Math.min(n - 1, Math.floor(b / PIECE));
+		let have = 0;
+		for (let i = from; i < n; i++) if (this.store.has(`${VIDEO}:${i}`)) have++;
+		return n ? have / (n - from) : 0;
+	}
+
 	/** Where the video is, in seconds, whether it is buffering to start (joining), and whether it is starved (waits for
 	 * data while it should play); and the film's duration. Only reads near the playhead are urgent (read), so the
 	 * video's read-ahead doesn't hold up blocks a child's video waits for, or the video is starved. Pieces on their way

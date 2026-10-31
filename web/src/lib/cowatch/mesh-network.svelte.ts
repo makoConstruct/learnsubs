@@ -21,6 +21,7 @@ function shuffle<T>(xs: T[]): T[] {
 export class MeshNetwork implements Network {
 	/** How much of the film each peer has, as far as this one has heard through the mesh (Swarm.shares). */
 	shares = $state<Map<string, number>>(new Map());
+	aheads = $state<Map<string, number>>(new Map()); // ... and of what it has left to play (Swarm.aheads)
 	private closed = false;
 	private bootstrapping = false;
 	private tried = new Set<string>(); // peers dialled to join the mesh since it last worked
@@ -67,6 +68,7 @@ export class MeshNetwork implements Network {
 		return this.shares.get(p._id);
 	}
 	seed(p: PeerRow): boolean { return this.shares.get(p._id) === 1; }
+	ahead(p: PeerRow): number | undefined { return this.aheads.get(p._id); }
 	/** Nobody: a mesh peer gets the film from all its neighbours. */
 	parent(): undefined { return undefined; }
 
@@ -98,8 +100,10 @@ export class MeshNetwork implements Network {
 
 	private share(): void {
 		if (this.closed) return;
-		const next = this.swarm.shares();
-		if (next.size !== this.shares.size || [...next].some(([id, s]) => this.shares.get(id) !== s)) this.shares = next;
+		const same = (a: Map<string, number>, b: Map<string, number>) => a.size === b.size && [...a].every(([id, s]) => b.get(id) === s);
+		const next = this.swarm.shares(), aheads = this.swarm.aheads();
+		if (!same(next, this.shares)) this.shares = next;
+		if (!same(aheads, this.aheads)) this.aheads = aheads;
 	}
 
 	/** Tell the room which film this peer watches: once per film, and again if its row lost it (an in-place rejoin). */

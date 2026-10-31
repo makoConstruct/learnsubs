@@ -218,6 +218,9 @@ export class Session {
 	progress(p: PeerRow): number | undefined {
 		return this.net?.progress(p);
 	}
+	ahead(p: PeerRow): number | undefined {
+		return this.net?.ahead(p);
+	}
 	seed(p: PeerRow): boolean {
 		return !!this.net?.seed(p);
 	}
@@ -515,7 +518,8 @@ export class Session {
 		if (this.me) await this.client.mutation(api.cowatch.leaveNow, this.auth()).catch(() => {});
 	}
 
-	private flash(text: string) {
+	/** Show a notice for a few seconds. */
+	flash(text: string) {
 		this.notice = text;
 		clearTimeout(this.noticeTimer);
 		this.noticeTimer = setTimeout(() => (this.notice = ''), 4000);

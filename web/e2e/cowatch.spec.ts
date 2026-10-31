@@ -105,7 +105,7 @@ for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest gets 
 	const bo = await joinAs(browser, link, 'Bo', recordChannels);
 	await filmArrives(bo);
 	const films = [...await channels(ana), ...await channels(bo)].filter((l) => l.startsWith('film/')); // not the mesh's NAT probe
-	expect(new Set(films)).toEqual(new Set([m === 'tree' ? 'film/2' : 'film/6']));
+	expect(new Set(films)).toEqual(new Set([m === 'tree' ? 'film/2' : 'film/7']));
 	await expect(rosterRow(ana, 'Bo')).toContainText('full seed', { timeout: 60_000 });
 	await expect(rosterRow(bo, 'Bo')).toContainText('full seed');
 	await expect(rosterRow(bo, 'Ana')).toContainText('has the film');
@@ -149,7 +149,7 @@ test('a guest gets the film, follows playback, can be given control, and chats w
 	await bo.getByLabel('Message', { exact: true }).fill('salut');
 	await bo.getByLabel('Message', { exact: true }).press('Enter');
 	// Time, disc, name, text; clicking the disc hides the name.
-	const msg = ana.locator('.chat .msg').last();
+	const msg = ana.locator('.chat .msg[data-id]').last();
 	await expect(msg).toHaveText(/^\s*0:\d\d\s*Bo\s*salut\s*$/);
 	await msg.getByRole('button', { name: 'Bo' }).click();
 	await expect(msg).toHaveText(/^\s*0:\d\d\s*salut\s*$/);
@@ -503,48 +503,66 @@ test('a name and mark chosen once are kept in the browser and used in the next s
 	await expect(rosterRow(cy, 'Bob')).toHaveCount(1);
 });
 
-test('the chat cycles once it fills, scrolling over it with nothing to see scrolls the page, and the people list hides', async ({ browser }) => {
+test('the chat fills from the top and wraps, scrolls up as an ordinary log, scrolling over it with nothing to see scrolls the page, and the people list rings each disc, goes compact and hides', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const { page: ana } = await start(browser, 'Ana');
 	const log = ana.locator('.chatlog');
 	const say = async (t: string) => {
 		await ana.getByLabel('Message', { exact: true }).fill(t);
 		await ana.getByLabel('Message', { exact: true }).press('Enter');
-		await expect(log.locator('.msg', { hasText: t })).toHaveCount(1);
+		await expect(log.locator('.msg[data-id]', { hasText: t })).toHaveCount(1);
+		await ana.waitForTimeout(500); // a peer's messages are at least 500ms apart
 	};
-	// The page scrolled with the pointer over a chat that doesn't fill yet: it stays cycling.
+	/** Where each message is in the view, newest last. */
+	const tops = () => log.evaluate((l) => [...l.querySelectorAll('.msg[data-id]')].map((m) => Math.round(m.getBoundingClientRect().top - l.getBoundingClientRect().top)));
+	const frames = () => ana.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
+	// A chat that doesn't fill yet has nothing to scroll: the page scrolls instead.
 	await say('first');
-	await log.hover();
-	await ana.mouse.wheel(0, -300);
-	await expect(log).toHaveClass(/cycling/);
+	expect(await log.evaluate((l) => l.scrollHeight <= l.clientHeight)).toBe(true);
 	// Until it fills, messages stack from the top like an ordinary log, without wrapping, even once the log is laid
 	// out afresh (here, for a change in its height).
 	await say('second');
-	await ana.getByRole('button', { name: /1 here/ }).click();
-	await ana.getByRole('button', { name: /1 here/ }).click();
-	await log.hover();
+	for (let i = 0; i < 3; i++) await ana.getByRole('button', { name: /1 here/ }).click(); // compact, hidden, listed again
 	await say('third');
-	await ana.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
-	const [a, b, c] = await log.locator('.msg').evaluateAll((es) => es.map((e) => parseFloat((e as HTMLElement).style.top)));
+	await frames();
+	const [a, b, c] = await tops();
 	expect(a).toBe(0);
 	expect(b).toBeGreaterThan(a);
 	expect(c).toBeGreaterThan(b);
-	// Fill it and go on: the newest messages wrap to the top.
-	const tops: number[] = [];
+	// Fill it and go on: the newest messages wrap to the top, and what was on screen doesn't move when one comes in.
+	const newest: number[] = [];
 	for (let i = 1; i <= 30; i++) {
+		const before = await tops();
 		await say(`message ${i}`);
-		// The query update inserts the message before Svelte's post-tick layout places it.
-		await ana.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
-		tops.push(await log.locator('.msg').last().evaluate((e) => parseFloat((e as HTMLElement).style.top)));
+		await frames();
+		const after = await tops();
+		newest.push(after.at(-1)!);
+		if (after.at(-1) !== 0) expect(after.slice(0, -1).slice(-3)).toEqual(before.slice(-3)); // not a wrap
 	}
-	await expect(log).toHaveClass(/cycling/);
-	// Observe a real wrap, not a final layout that may fall exactly at the end of a cycle.
-	expect(tops.some((t, i) => i > 0 && t < tops[i - 1])).toBe(true);
-	// Scrolling up now there's something to see: an ordinary log; back down at the bottom: cycling again.
-	await ana.mouse.wheel(0, -200);
-	await expect(log).not.toHaveClass(/cycling/);
+	expect(newest.some((t, i) => i > 0 && t < newest[i - 1])).toBe(true); // a real wrap, not one at the end of a cycle
+	// Scrolling up moves it all down together from where it is; back down, it's as it was.
+	const bottom = await tops();
+	await log.hover();
+	await ana.mouse.wheel(0, -100);
+	await expect.poll(async () => (await tops()).at(-1)! - bottom.at(-1)!).toBeGreaterThan(0);
+	const moved = (await tops()).map((t, i) => t - bottom[i]);
+	expect(new Set(moved.map(Math.round)).size).toBe(1);
 	await ana.mouse.wheel(0, 5000);
-	await expect(log).toHaveClass(/cycling/);
+	await expect.poll(tops).toEqual(bottom);
+	// Scrolled up past the copy of the screen from before, it goes: back down, there's clear space under the newest.
+	expect(await log.locator('.shot .msg').count()).toBeGreaterThan(0);
+	await ana.mouse.wheel(0, -5000);
+	await expect(log.locator('.shot .msg')).toHaveCount(0);
+	await ana.mouse.wheel(0, 5000);
+	const free = await log.evaluate((l) => Math.min(200, l.clientHeight / 2));
+	await expect.poll(() => log.evaluate((l) => l.getBoundingClientRect().bottom - [...l.querySelectorAll('.msg[data-id]')].at(-1)!.getBoundingClientRect().bottom))
+		.toBeCloseTo(free, -0.5); // within a pixel: the log scrolls by whole pixels
+	// The people list: each disc ringed by how much of what's left of the film they have (the source: all of it); compact,
+	// just the ringed discs; then hidden.
+	await expect(ana.locator('.roster li .ring circle:not(.track)')).toHaveAttribute('stroke-dasharray', '100 100');
+	await ana.getByRole('button', { name: /1 here/ }).click();
+	await expect(ana.locator('.roster.compact li .ring')).toHaveCount(1);
+	await expect(ana.locator('.roster.compact li b')).toHaveCount(0);
 	await ana.getByRole('button', { name: /1 here/ }).click();
 	await expect(ana.locator('.roster')).toHaveCount(0);
 });

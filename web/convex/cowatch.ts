@@ -65,7 +65,7 @@ async function present(ctx: MutationCtx, p: { _id: Id<'cowatchPeers'>; room: Id<
 
 /** A peer's tab closed or went quiet. Its row stays, so it keeps its name and control if it comes back. */
 async function offline(ctx: MutationCtx, p: Doc<'cowatchPeers'>) {
-	await ctx.db.patch(p._id, { online: false, parent: undefined, film: undefined, have: undefined, seed: undefined, persistent: undefined, readyAt: undefined });
+	await ctx.db.patch(p._id, { online: false, parent: undefined, film: undefined, have: undefined, ahead: undefined, seed: undefined, persistent: undefined, readyAt: undefined });
 	const here = await presenceOf(ctx, p._id);
 	if (here) await ctx.db.delete(here._id);
 	for (const s of await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', p._id)).collect()) await ctx.db.delete(s._id);
@@ -139,7 +139,7 @@ export const rejoin = mutation({
 		await ctx.db.patch(peer, {
 			online: true, unreachable: false, joining: false, lag: 0, user: user ?? undefined, control: p.control || (await trusted(ctx, room, user)),
 			...(current && { name: shownName(current.name), hue: cleanHue(current.hue), angle: cleanAngle(current.angle) }),
-			film: undefined, parent: undefined, have: undefined, seed: undefined, persistent: undefined, readyAt: undefined
+			film: undefined, parent: undefined, have: undefined, ahead: undefined, seed: undefined, persistent: undefined, readyAt: undefined
 		});
 		await present(ctx, p, now);
 		return true;
@@ -249,7 +249,7 @@ export const putOn = mutation({
 			film: { id, title: title.slice(0, 200), name: name?.slice(0, 300), size, type: type.toLowerCase(), fp: fp?.slice(0, 200), duration, source: peer },
 			paused, pos, rate, at: now, epoch: room.epoch + 1, ctrlTs: now, acted: { peer, at: now }
 		});
-		await ctx.db.patch(peer, { film: film.id, unreachable: false, readyAt: undefined, ...(modeOf(room) === 'tree' && { parent: undefined, have: 1, seed: true, persistent: false }) });
+		await ctx.db.patch(peer, { film: film.id, unreachable: false, readyAt: undefined, ...(modeOf(room) === 'tree' && { parent: undefined, have: 1, ahead: 1, seed: true, persistent: false }) });
 	}
 });
 
@@ -272,7 +272,7 @@ export const setParent = mutation({
 		}
 		await ctx.db.patch(peer, {
 			film, parent, unreachable: false,
-			...(p.film !== film && { have: 0, seed: undefined, persistent: undefined, readyAt: undefined })
+			...(p.film !== film && { have: 0, ahead: undefined, seed: undefined, persistent: undefined, readyAt: undefined })
 		});
 	}
 });
@@ -297,17 +297,17 @@ export const setUnreachable = mutation({
 	}
 });
 
-/** In a tree session: how much of its film this peer has got. */
+/** In a tree session: how much of its film this peer has got, and of what is left to play from its playhead (`ahead`). */
 export const have = mutation({
-	args: { ...auth, film: v.string(), have: v.number(), seed: v.optional(v.boolean()), persistent: v.optional(v.boolean()) },
-	handler: async (ctx, { peer, secret, film, have, seed, persistent }) => {
+	args: { ...auth, film: v.string(), have: v.number(), ahead: v.optional(v.number()), seed: v.optional(v.boolean()), persistent: v.optional(v.boolean()) },
+	handler: async (ctx, { peer, secret, film, have, ahead, seed, persistent }) => {
 		const { p, room } = await me(ctx, peer, secret);
 		only(room, 'tree');
 		if (!p.online || p.film !== film || room.film?.id !== film) return;
-		if (!Number.isFinite(have)) throw new ConvexError('bad film availability');
+		if (!Number.isFinite(have) || (ahead !== undefined && !Number.isFinite(ahead))) throw new ConvexError('bad film availability');
 		const amount = Math.min(1, Math.max(0, have));
 		const complete = amount === 1 && (seed ?? p.seed ?? false);
-		await ctx.db.patch(peer, { have: amount, seed: complete, persistent: persistent ?? p.persistent, ...(complete && { unreachable: false }) });
+		await ctx.db.patch(peer, { have: amount, ahead: complete ? 1 : ahead === undefined ? undefined : Math.min(1, Math.max(0, ahead)), seed: complete, persistent: persistent ?? p.persistent, ...(complete && { unreachable: false }) });
 	}
 });
 
