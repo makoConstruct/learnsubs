@@ -345,27 +345,25 @@ After cleanup has run, remove them from `schema.ts`, along with `timings.py`'s `
 
 # Part 4: Automatic joining
 
-### Task 11: Test the matcher on same-language dubs
+### Task 11: Test the matcher on real media
+
+The fingerprint ignores language, so two tracks of a dual-audio film with the language check bypassed show how two same-language dubs would look. No same-language pair is needed.
 
 **Files:**
 - Create: `web/e2e/match-real-media.spec.ts`
 - Modify: `docs/library-validation.md`, `web/playwright.config.ts` (its slow list)
 
-- [ ] **Step 1: Ask the user for media**
+- [ ] **Step 1: Write the spec**
 
-A film with two dubs in one language, and a film with a commentary track. Media handling follows the user's notes: copy to jmzmac and drive Chrome there, not on jmzbook. If none is available, stop. Part 4 doesn't ship without this.
+Skipped unless `E2E_SLOW=1` and `MATCH_A`, `MATCH_B`, `MATCH_TRACK_A`, `MATCH_TRACK_B` are set. It runs `probeMedia`, `fingerprintAudio` on `referenceWindows`, then `assessCompatibility`, treating both tracks as one language, and logs status, reason and each window's best score.
 
-- [ ] **Step 2: Write the spec**
+- [ ] **Step 2: Run it**
 
-Skipped unless `E2E_SLOW=1` and `MATCH_A`, `MATCH_B`, `MATCH_TRACK_A`, `MATCH_TRACK_B` are set. It runs `probeMedia`, `fingerprintAudio` on `referenceWindows`, then `assessCompatibility`, and logs status, reason and each window's best score.
+Needs a dual-audio film from the user. Media handling follows the user's notes: copy to jmzmac and drive Chrome there, not on jmzbook. Pairs: the film's two tracks; a true re-encode as a control; original against commentary if a commentary exists. Expected: `incompatible` or `unverified` for different tracks, `compatible` for the control.
 
-- [ ] **Step 3: Run it on each pair**
+- [ ] **Step 3: Record the numbers in `docs/library-validation.md` and report them**
 
-Dub A against dub B, original against commentary, and a true re-encode as a control. Expected: `incompatible` or `unverified` for the first two, `compatible` for the control.
-
-- [ ] **Step 4: Record the numbers in `docs/library-validation.md` and report them**
-
-If a wrong pair is accepted, stop and bring the numbers to the user. Thresholds change before Task 13.
+If a wrong pair is accepted, stop and bring the numbers to the user. Thresholds change before Task 13 ships.
 
 ### Task 12: Per-track lookup
 
