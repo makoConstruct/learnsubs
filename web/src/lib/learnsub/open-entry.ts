@@ -5,7 +5,15 @@ import { fileKey } from '../fingerprint';
 import { t } from '../i18n/index.svelte';
 import { keyId, unwrapKey } from '../media/key-envelope';
 import { loadLearnsub } from '../sealed';
-import { CURRENT_VERSION, type Timings } from './versions';
+import { CURRENT_VERSION, type MigrationContext, type Timings } from './versions';
+
+/** loadLearnsub, for showing to a viewer: a learnsub that doesn't carry all its text isn't available, as nothing else
+ * can supply it. (Not in sealed.ts: the console's scripts and the e2e fixtures import that without the site's messages.) */
+export async function loadWithText(url: string, key: string | null, context?: MigrationContext): Promise<Timings> {
+	const loaded = await loadLearnsub(url, key, context);
+	if (![loaded.source, ...loaded.translations].every((track) => track.texts?.every((text) => text !== null))) throw new Error(t('watch.error.noTimings'));
+	return loaded;
+}
 
 /** An archive entry's learnsub, opened with the viewer's file, and the key that opened it (a gloss added to it is
  * sealed with the same one). */
@@ -22,7 +30,7 @@ export async function openEntry(client: ConvexClient, entry: Pick<Doc<'entries'>
 	const url = await client.query(api.entries.timingsUrl, { id: entry._id, version: CURRENT_VERSION })
 		?? await client.query(api.entries.timingsUrl, { id: entry._id, version: 1 });
 	if (!url) throw new Error(t('watch.error.noTimings'));
-	const loaded = await loadLearnsub(url, key, { generated: entry.generated, audioTrack: entry.audioTrack });
+	const loaded = await loadWithText(url, key, { generated: entry.generated, audioTrack: entry.audioTrack });
 	return {
 		timings: { ...loaded, ...(access?.audioTrack !== undefined && { audioTrack: access.audioTrack }), subtitleOffsetSeconds: access?.subtitleOffsetSeconds ?? 0 },
 		matchedAudioTrack: access?.audioTrack, fileMatch: access?.status ?? null, key

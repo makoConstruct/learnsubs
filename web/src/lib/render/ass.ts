@@ -1,5 +1,5 @@
 /** Port of learnsubs/render.py's ASS writer: the learnsub as an animated .ass file the viewer can save and play in
- * mpv or VLC beside their video. Built in the browser from the viewer's own subtitles, never stored. */
+ * mpv or VLC beside their video. Built in the browser from the opened learnsub, never stored. */
 import type { Theme, Word } from './learnsub';
 import { inlineText, pyRound, romajiText, type Act, type Block } from './plan';
 import { isRtl, scriptFont } from '../languages';

@@ -417,7 +417,7 @@ test('Space, K and F work from anywhere on the page except text fields', async (
 	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
 	const expanded = page.locator('media-container.expanded');
 	const paused = () => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused);
-	await page.getByText(/spoken cues/).click(); // focus outside the player
+	await page.locator('.site-foot').click({ position: { x: 1, y: 1 } }); // focus outside the player
 	await page.keyboard.press('Space');
 	await expect.poll(paused).toBe(false);
 	await page.keyboard.press('k');
@@ -426,7 +426,7 @@ test('Space, K and F work from anywhere on the page except text fields', async (
 	await expect(expanded).toHaveCount(1);
 	await page.keyboard.press('f');
 	await expect(expanded).toHaveCount(0);
-	await page.getByText(/spoken cues/).click();
+	await page.locator('.site-foot').click({ position: { x: 1, y: 1 } });
 	await page.evaluate(() => document.body.append(Object.assign(document.createElement('input'), { id: 'typing' })));
 	await page.locator('#typing').focus();
 	await page.keyboard.press('Space');

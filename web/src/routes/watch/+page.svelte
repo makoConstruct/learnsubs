@@ -5,15 +5,12 @@
 	import { api } from '../../../convex/_generated/api';
 	import DropZone from '#lib/DropZone.svelte';
 	import Player from '#lib/render/Player.svelte';
-	import { hasTexts, rebuild, type Timings } from '#lib/render/timings.ts';
-	import { parseSubtitles, type SubCue } from '#lib/subs/parse.ts';
-	import { videoSubs } from '#lib/render/build.ts';
+	import { rebuild, type Timings } from '#lib/render/timings.ts';
 	import { picked } from '#lib/picked.svelte.ts';
-	import { openVideo, recallSubs, recallVideo, rememberKey, rememberSubs, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { openVideo, recallVideo, rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { CURRENT_VERSION, defaultTranslation } from '#lib/learnsub/versions.ts';
 	import { languageName } from '#lib/languages.ts';
-	import { displayLocaleNow } from '#lib/languages.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
@@ -25,7 +22,7 @@
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
 	import { defaultAudio, trackLabel } from '#lib/render/track-choice.ts';
 	import { embeddedSubtitles, type EmbeddedSubtitle } from '#lib/subs/embedded.ts';
-	import { entryNo, fmtN } from '#lib/format.ts';
+	import { entryNo } from '#lib/format.ts';
 	import { usd } from '#lib/money.ts';
 	import { goto } from '$app/navigation';
 	import CowatchView from '#lib/cowatch/CowatchView.svelte';
@@ -59,10 +56,9 @@
 	let timings = $state<Timings | null>(null);
 	// The key that opened the entry's learnsub: a gloss added to it (jobs.addTranslation) is sealed with the same one.
 	let entryKey = $state<string | null>(null);
-	let subs: { name: string; cues: SubCue[] }[] = $state([]);
 	let error = $state('');
-	const built = $derived(timings && (hasTexts(timings) || subs.length) ? rebuild(timings, subs.map((s) => s.cues), defaultTranslation(timings, nativeLanguage.code)) : null);
-	const ready = $derived(built && (built.match.src.found > 0 || built.match.tr.found > 0) ? built : null);
+	const learnsub = $derived(timings && rebuild(timings, defaultTranslation(timings, nativeLanguage.code)).learnsub);
+	const ready = $derived(timings !== null);
 	const fail = (message: (reason: string) => string, err: unknown) => (error = message(errorText(err)));
 	const plain = $derived(no === null);
 	let probed = $state<File | null>(null), probing = $state(false);
@@ -116,7 +112,7 @@
 		const f = picked.file, fp = picked.fp;
 		accessRevision;
 		// The Player link from an entry stays on this component, with the video: nothing of the entry stays.
-		if (no === null) { closeEntry(); subs = []; return; }
+		if (no === null) { closeEntry(); return; }
 		if (!timingsSource || guest) return;
 		const e = untrack(() => entry.data)!;
 		closeEntry();
@@ -171,7 +167,7 @@
 		finally { if (!active.signal.aborted) registering = false; }
 	}
 
-	// Coming back after the tab was closed: the video's handle (Chromium) and the viewer's subtitles were kept in this browser. Reading the handle again may need one click to allow it.
+	// Coming back after the tab was closed: the video's handle (Chromium) was kept in this browser. Reading the handle again may need one click to allow it.
 	let remembered: FileSystemFileHandle | null = $state(null);
 	let letGo = false; // after "change", the viewer is choosing: don't bring the last video back
 	$effect(() => {
@@ -200,36 +196,6 @@
 		}
 	}
 
-	let chosenSubs = false; // the viewer's own choice wins over kept subtitles
-	$effect(() => {
-		const fp = picked.fp;
-		if (guest || !fp || chosenSubs) return;
-		recallSubs(fp).then((kept) => {
-			if (!kept?.length || chosenSubs) return;
-			subs = kept;
-		});
-	});
-
-	// A video with text subtitle tracks inside: read them all, the rebuild takes the ones that match.
-	let scanned: File | null = null;
-	$effect(() => {
-		const f = picked.file;
-		if (!f || !timings || hasTexts(timings) || subs.length || scanned === f || !/\.(mkv|webm)$/i.test(f.name)) return;
-		scanned = f;
-		reading = true;
-		(async () => {
-			try {
-				const tracks = await videoSubs(f);
-				if (!subs.length) subs = tracks;
-			} catch {
-				// not readable: the viewer can still choose subtitle files
-			} finally {
-				reading = false;
-			}
-		})();
-	});
-	let reading = $state(false);
-
 	async function chooseVideo(f: File, handle: FileSystemFileHandle | null = null) {
 		error = '';
 		Object.assign(picked, { file: f, handle, fp: null });
@@ -240,14 +206,6 @@
 			if (picked.file === f) picked.fp = fp;
 		} catch (err) { if (picked.file === f) fail((reason) => t('watch.fail.readFile', { reason, name: f.name }), err); }
 	}
-	async function chooseSubs(fs: File[]) {
-		const chosen = await Promise.all(fs.slice(0, 3).map(async (f) => ({ name: f.name, cues: parseSubtitles(await f.text(), f.name) })));
-		chosenSubs = true;
-		subs = chosen;
-		if (picked.fp) rememberSubs(picked.fp, chosen);
-	}
-	const pct = (m: { found: number; total: number }) => t('watch.cueCount', { found: fmtN(m.found), total: fmtN(m.total) });
-	const names = (files: { name: string }[]) => new Intl.ListFormat(displayLocaleNow(), { style: 'long', type: 'conjunction' }).format(files.map((s) => s.name));
 	// Watching together: start a new session with this film on. A session this tab was already in is left first.
 	// `sharing`: which of the two buttons was pressed (the film goes down a tree, or through a mesh), while the visitor
 	// chooses a name first.
@@ -264,8 +222,7 @@
 			audio: audio.map(({ number, codec, channels, supported, language }) => ({ number, codec, channels, supported, language })),
 			selectedAudio, matchedAudioTrack, fileMatch, sealed: entry.data?.sealed,
 			timings: timings && { version: timings.version, lang: timings.lang, audioTrack: timings.audioTrack, subtitleOffsetSeconds: timings.subtitleOffsetSeconds,
-				translations: timings.translations.map((x) => ({ language: x.language, kind: x.kind })), hasTexts: hasTexts(timings) },
-			subs: subs.map((x) => ({ name: x.name, cues: x.cues.length })), match: built?.match,
+				translations: timings.translations.map((x) => ({ language: x.language, kind: x.kind })) },
 			embedded: embedded.map(({ cues, ...track }) => ({ ...track, cues: cues.length })), embeddedReading,
 			error, subtitleError, addError, shareError, registrationMessage
 		}
@@ -282,7 +239,7 @@
 			const f = picked.file!;
 			await s.putOn(f, picked.fp ?? (await fingerprint(f)), plain
 				? { kind: 'plain', title, ...(selectedAudio !== null && { audioTrack: selectedAudio }), subtitles: embedded }
-				: { learnsub: { ...ready!.learnsub, ...player.subtitleTiming() }, lang: timings!.lang, title }, at);
+				: { learnsub: { ...learnsub!, ...player.subtitleTiming() }, lang: timings!.lang, title }, at);
 			goto(`/watch?cowatch=${s.token}`);
 			await navigator.clipboard.writeText(s.url).catch(() => {});
 		} catch (err) {
@@ -316,7 +273,7 @@
 {/if}
 
 {#if picked.file && probed === picked.file && (ready || plain)}
-	<Player bind:this={player} file={picked.file} learnsub={ready?.learnsub ?? null} lang={timings?.lang ?? ''} handle={picked.handle}
+	<Player bind:this={player} file={picked.file} {learnsub} lang={timings?.lang ?? ''} handle={picked.handle}
 		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined}>
 		{#snippet actions()}
 			{#if !sharing}
@@ -330,9 +287,6 @@
 		<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
 		<ReportButton label="tracks" category="tracks" />
 	</div>
-	{#if ready}
-		<p class="dim mono small">{t('watch.cueSummary', { name: picked.file.name, spoken: pct(ready.match.src), translation: pct(ready.match.tr) })}</p>
-	{/if}
 	{#if plain && embeddedReading}<p class="small dim" role="status">{t('watch.readingEmbeddedSubtitles', { progress })}</p>{/if}
 	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError} <ReportButton category="tracks" detail={subtitleError} /></p>{/if}
 	{#if shareError}<p class="error">{shareError} <ReportButton category="together" detail={shareError} /></p>{/if}
@@ -364,19 +318,6 @@
 			<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('watch.loadingTimings')}</p>
 		{/if}
 
-		{#if reading}
-			<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('watch.readingVideoSubtitles')}</p>
-		{:else if timings && !hasTexts(timings)}
-			<DropZone accept=".srt,.ass,.ssa,.vtt" multiple onfiles={chooseSubs}>
-				<b>{t('watch.subs.choose')}</b>
-				<span>{t('watch.subs.hint', { language: languageName(timings.lang), mismatch: subs.length ? 'yes' : 'no' })}</span>
-			</DropZone>
-			{#if built && !ready}
-				<p class="error">{t('watch.subs.noMatch', { names: names(subs) })} <ReportButton category="tracks" detail={t('watch.subs.noMatch', { names: names(subs) })} /></p>
-			{:else if subs.length}
-				<p class="dim small">{subs.map((s) => s.name).join(', ')}</p>
-			{/if}
-		{/if}
 		{#if probing}<p class="small dim" role="status">{t('watch.readingEmbeddedTracks')}</p>{/if}
 	</section>
 {/if}

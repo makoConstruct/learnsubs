@@ -6,12 +6,13 @@ import { fileKey } from '../fingerprint';
 import { wrapKey } from '../media/key-envelope';
 import { loadLearnsub } from '../sealed';
 import { t } from '../i18n/index.svelte';
-import { openEntry } from './open-entry';
+import { loadWithText, openEntry } from './open-entry';
 import type { Timings } from './versions';
 
 vi.mock('../sealed', () => ({ loadLearnsub: vi.fn() }));
 const load = vi.mocked(loadLearnsub);
-const loaded = { version: 3, lang: 'ja', audioTrack: 0, subtitleOffsetSeconds: 0 } as unknown as Timings;
+const loaded = { version: 3, lang: 'ja', audioTrack: 0, subtitleOffsetSeconds: 0,
+	source: { cues: [], texts: ['こんにちは'] }, translations: [{ cues: [], texts: ['Hello'] }, { cues: [], texts: ['Bonjour'] }] } as unknown as Timings;
 beforeEach(() => { load.mockReset(); load.mockResolvedValue(loaded); });
 
 const id = 'entry1' as Id<'entries'>;
@@ -52,5 +53,15 @@ describe('openEntry', () => {
 	it('throws with no timings', async () => {
 		await expect(openEntry(fake(null, {}), entry(false), null, null)).rejects.toThrow(t('watch.error.noTimings'));
 		expect(load).not.toHaveBeenCalled();
+	});
+	it.each([
+		['the source has none', { source: { cues: [] } }],
+		['a translation has none', { translations: [loaded.translations[0], { cues: [] }] }],
+		['a cue of the source has none', { source: { cues: [], texts: ['こんにちは', null] } }],
+		['a cue of a translation has none', { translations: [loaded.translations[0], { cues: [], texts: [null] }] }]
+	])('is not available when %s', async (_, missing) => {
+		load.mockResolvedValue({ ...loaded, ...missing } as unknown as Timings);
+		await expect(openEntry(fake(null, { 3: 'https://t/3' }), entry(false), null, null)).rejects.toThrow(t('watch.error.noTimings'));
+		await expect(loadWithText('https://t/3', null)).rejects.toThrow(t('watch.error.noTimings'));
 	});
 });

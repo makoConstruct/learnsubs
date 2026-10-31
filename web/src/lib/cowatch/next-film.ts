@@ -47,9 +47,8 @@ export async function learnsubFilm(client: ConvexClient, file: File, fp: string,
 	if (!entry) throw new Error(t('watch.error.noTimings'));
 	const seconds = await duration(file), choices = await audio(file);
 	const { timings, matchedAudioTrack } = await openEntry(client, entry, file, fp);
-	const built = rebuild(timings, [], defaultTranslation(timings, native));
-	if (!built.match.src.found && !built.match.tr.found) throw new Error(t('watch.error.noTimings'));
+	const { learnsub } = rebuild(timings, defaultTranslation(timings, native));
 	const audioTrack = matchedAudioTrack ?? timings.audioTrack ?? defaultAudio(choices, timings.lang);
-	return { meta: { learnsub: { ...built.learnsub, ...(audioTrack !== null && { audioTrack }),
+	return { meta: { learnsub: { ...learnsub, ...(audioTrack !== null && { audioTrack }),
 		subtitleOffsetSeconds: timings.subtitleOffsetSeconds ?? 0 }, lang: timings.lang, title: entry.title }, duration: seconds };
 }

@@ -191,7 +191,6 @@ test('the Player link from an entry is really plain, and shares no learnsub; an 
 	await expect(page.locator('.subs-layer')).toHaveCount(0);
 	await expect(page.getByLabel('Timing offset')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toBeVisible();
-	await expect(page.getByText(/spoken cues/)).toHaveCount(0);
 	await seek(page, 3);
 	await expect(page.locator('.plain-subtitles')).toHaveText('Hello there');
 	// Back: the same page, client-side, opens the entry again with the file it has.

@@ -45,8 +45,6 @@
 	"make.job.readingSubs": "Reading the subtitles in your video…",
 	"make.job.chooseVideo": "Choose the video",
 	"make.job.locked": "{file}: the learnsub is locked with a key only this file gives",
-	"make.job.chooseVideoOrSubs": "Choose the video, or its subtitle files",
-	"make.job.orBothSubs": "{file}, or its subtitles in both languages",
 	"make.job.elapsed": "Elapsed",
 	"make.job.status": "Status",
 	"make.job.status.uploading": "uploading",

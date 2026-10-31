@@ -99,8 +99,8 @@ describe('the next film', () => {
 		await expect(learnsubFilm(client, file, 'fp1', match, 'fr')).rejects.toThrow(t('watch.error.noDecodableAudio'));
 	});
 
-	it('learnsubFilm rejects timings with no text', async () => {
-		opens({ ...timings, source: { cues: timings.source.cues }, translations: timings.translations.map(({ texts: _, ...x }) => x) });
+	it('learnsubFilm passes on an entry that opens without its text', async () => {
+		vi.mocked(openEntry).mockRejectedValue(new Error(t('watch.error.noTimings')));
 		await expect(learnsubFilm(client, file, 'fp1', match, 'fr')).rejects.toThrow(t('watch.error.noTimings'));
 	});
 });

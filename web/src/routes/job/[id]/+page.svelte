@@ -7,21 +7,20 @@
 	import type { Id } from '../../../../convex/_generated/dataModel';
 	import DropZone from '#lib/DropZone.svelte';
 	import Stages from '#lib/Stages.svelte';
-	import { learnsubAss, videoSubs } from '#lib/render/build.ts';
+	import { learnsubAss } from '#lib/render/build.ts';
 	import { DEFAULT_THEME } from '#lib/render/learnsub.ts';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
-	import { hasTexts, withTexts, type Timings } from '#lib/render/timings.ts';
+	import type { Timings } from '#lib/render/timings.ts';
 	import { CURRENT_VERSION, defaultTranslation } from '#lib/learnsub/versions.ts';
 	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
-	import { loadLearnsub } from '#lib/sealed.ts';
+	import { loadWithText } from '#lib/learnsub/open-entry.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
-	import { parseSubtitles } from '#lib/subs/parse.ts';
 	import { entryNo } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { picked, readings } from '#lib/picked.svelte.ts';
-	import { baseName, openVideo, recallKey, recallSubs, recallVideo, rememberKey, saveAs, VIDEO_TYPES, type KeptSubs } from '#lib/saveas.ts';
+	import { baseName, openVideo, recallKey, recallVideo, rememberKey, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
 	import { record } from '#lib/report/log.ts';
@@ -63,11 +62,9 @@
 		saveAs(url, name, video).then(() => (saveError = ''), (e) => (saveError = t('make.job.saveError', { name, reason: (e as Error).message })));
 
 	// The learnsub itself, made here as soon as the job is done. Its entry is sealed with the video's key, which this
-	// browser kept when the job started, or which is made again from the video. An entry from before sealing is plain,
-	// and its text comes from the viewer's subtitles (kept here, or read again from the video).
+	// browser kept when the job started, or which is made again from the video.
 	const client = useConvexClient();
 	let timings = $state<Timings | null>(null);
-	let subs: KeptSubs = $state([]);
 	let key = $state<string | null>(null);
 	let fp = $state<string | null>(null); // the video's, once it's been shown to be this job's
 	let reading = $state(false);
@@ -90,15 +87,11 @@
 				const url = await client.query(api.entries.timingsUrl, { id: entryId, version: CURRENT_VERSION })
 					?? await client.query(api.entries.timingsUrl, { id: entryId, version: 1 });
 				if (!url) throw new Error(t('make.job.noEntryTimings'));
-				timings = await loadLearnsub(url, key, { generated: entry.data?.generated, audioTrack: j?.audioTrack });
+				timings = await loadWithText(url, key, { generated: entry.data?.generated, audioTrack: j?.audioTrack });
 			} catch (err) {
 				loadError = t('make.job.loadError', { reason: errorText(err) });
 			}
 		})();
-	});
-	$effect(() => {
-		if (!fp || subs.length) return;
-		recallSubs(fp).then((kept) => kept?.length && !subs.length && (subs = kept));
 	});
 	let selection = $state(0);
 	$effect(() => { if (timings) selection = defaultTranslation(timings, nativeLanguage.code); });
@@ -106,20 +99,17 @@
 	// Reading aids are offered for the language the viewer is learning (set on /you).
 	const readingAids = $derived(!!timings && timings.lang === learningLanguage.code && !!aidsOf(timings.lang));
 	const built = $derived(
-		timings ? learnsubAss(timings, subs, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readings : null) }, exportSelection) : null
+		timings ? learnsubAss(timings, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readings : null) }, exportSelection) : null
 	);
 	const hasReadings = $derived.by(() => {
 		const read = timings?.translations[exportSelection]?.units.flatMap((u) => u.read ?? []) ?? [];
 		return { above: read.some((r) => r?.[0]), line: read.some((r) => r?.[1]) };
 	});
-	const ready = $derived(built && built.match.src.found > 0 && built.match.tr.found > 0 ? built : null);
-	const complete = $derived(timings && withTexts(timings, subs.map(s => s.cues)));
-	const missingTexts = $derived(!!complete && !hasTexts(complete));
 
-	// What's missing from this browser (the key, or the subtitles) is read from the video when it's still open to us.
+	// A key missing from this browser is read from the video when it's still open to us.
 	let scannedFor: File | FileSystemFileHandle | null = null;
 	$effect(() => {
-		if (!(needKey || (timings && (!ready || missingTexts))) || reading) return;
+		if (!needKey || reading) return;
 		const from = picked.file && picked.file.name === j?.fileName ? picked.file : video;
 		if (!from || scannedFor === from) return;
 		scannedFor = from;
@@ -136,21 +126,15 @@
 			fp = print;
 			key = await fileKey(f);
 			rememberKey(`job:${jobId}`, key);
-			if (!sealed) subs = [...subs, ...(await videoSubs(f))];
 		} catch (err) {
 			loadError = t('make.job.useError', { name: f.name, reason: errorText(err) });
 		} finally {
 			reading = false;
 		}
 	}
-	async function chooseFiles(fs: File[]) {
-		const isSubs = (f: File) => /\.(srt|ass|ssa|vtt)$/i.test(f.name);
-		subs = [...subs, ...(await Promise.all(fs.filter(isSubs).map(async (f) => ({ name: f.name, cues: parseSubtitles(await f.text(), f.name) }))))];
-		for (const f of fs.filter((f) => !isSubs(f))) await addVideo(f);
-	}
 
 	function saveLearnsub() {
-		const url = URL.createObjectURL(new Blob([ready!.ass], { type: 'text/x-ssa' }));
+		const url = URL.createObjectURL(new Blob([built!.ass], { type: 'text/x-ssa' }));
 		save(url, `${baseName(j!.fileName)}.ass`).finally(() => URL.revokeObjectURL(url));
 	}
 	// Problem reports: the server adds the job's log and its kept subtitles (convex/reports.ts).
@@ -161,7 +145,7 @@
 		entryNo: entry.data?.no,
 		data: { status: j.status, error: j.error, stages: j.stages.map(({ id, state, done, total }) => ({ id, state, done, total })),
 			fileName: j.fileName, lang: j.lang, target: j.target, audioTrack: j.audioTrack, hasKey: !!key, fileShown: !!fp, sealed,
-			timings: timings ? { version: timings.version, translations: timings.translations.length } : null, ready: !!ready, missingTexts, loadError, saveError }
+			timings: timings ? { version: timings.version, translations: timings.translations.length } : null, ready: !!built, loadError, saveError }
 	} : undefined);
 	const stamp = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 </script>
@@ -192,7 +176,7 @@
 	{#if j.status === 'done'}
 		<div class="actions">
 			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`}>{t('make.job.watch')} <span class="arr">→</span></a>{/if}
-			<DownloadMenu subtitles={ready ? saveLearnsub : undefined}
+			<DownloadMenu subtitles={built ? saveLearnsub : undefined}
 				readingsLang={readingAids ? timings!.lang : ''} {hasReadings}>
 				{#snippet exportOptions()}
 					{#if timings && timings.translations.length > 1}
@@ -208,13 +192,6 @@
 				<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs) => addVideo(fs[0])}>
 					<b>{t('make.job.chooseVideo')}</b>
 					<span>{t('make.job.locked', { file: j.fileName })}</span>
-				</DropZone>
-			</section>
-		{:else if timings && (!ready || missingTexts)}
-			<section class="measure" style="margin-top:20px">
-				<DropZone accept="video/*,.mkv,.mp4,.webm,.srt,.ass,.ssa,.vtt" multiple onfiles={chooseFiles}>
-					<b>{t('make.job.chooseVideoOrSubs')}</b>
-					<span>{t('make.job.orBothSubs', { file: j.fileName })}</span>
 				</DropZone>
 			</section>
 		{/if}
