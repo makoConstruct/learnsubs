@@ -1,4 +1,4 @@
-import { internalMutation, query, type DatabaseReader, type DatabaseWriter } from './_generated/server';
+import { internalMutation, query, type DatabaseReader, type DatabaseWriter, type MutationCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { internal } from './_generated/api';
 import { v } from 'convex/values';
@@ -56,11 +56,16 @@ export const backfill = internalMutation({
 	}
 });
 
+async function numbered(db: DatabaseReader, no: number) {
+	const entry = await db.query('entries').withIndex('by_no', (q) => q.eq('no', no)).unique();
+	if (!entry) throw new Error(`No entry ${no}.`);
+	return entry;
+}
+
 /** Takes an entry out of the archive: the entry, the rows that point at it, its jobs' links to it, its part of the
  * totals and of its library row. Its number isn't given out again. Returns the learnsub objects it named. */
 async function takeOut(db: DatabaseWriter, no: number) {
-	const entry = await db.query('entries').withIndex('by_no', (q) => q.eq('no', no)).unique();
-	if (!entry) throw new Error(`No entry ${no}.`);
+	const entry = await numbered(db, no);
 	const key = await groupKey(db, entry), id = entry._id;
 	const sources = await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', id)).collect();
 	const translations = await db.query('translations').withIndex('by_entry', (q) => q.eq('entryId', id)).collect();
@@ -95,6 +100,63 @@ export const retire = internalMutation({
 	args: { no: v.number() },
 	handler: async (ctx, { no }) => {
 		await ctx.scheduler.runAfter(0, internal.upgrades.deleteObjects, { keys: await takeOut(ctx.db, no) });
+	}
+});
+
+/** The jobs still going on an entry, which publish into its layers and read them. */
+const activeJobs = async (db: DatabaseReader, entryId: Id<'entries'>) =>
+	(await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).filter((j) => j.status === 'queued' || j.status === 'running');
+
+/** Deletes the objects of layer rows just removed, but for any a row of the entry still names (each job's are its own, so
+ * no other entry's can: jobs.ts OUTPUT_KEYS). */
+async function deleteLayerObjects(ctx: MutationCtx, entryId: Id<'entries'>, objects: string[]) {
+	const rows = [
+		...await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect(),
+		...await ctx.db.query('translations').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()
+	];
+	const named = new Set(rows.map((row) => row.object));
+	await ctx.scheduler.runAfter(0, internal.upgrades.deleteObjects, { keys: [...new Set(objects)].filter((key) => !named.has(key)) });
+}
+
+/** A bad translation, by hand (web/README.md), object and all. If it was current, the latest it replaced is again. */
+export const removeTranslation = internalMutation({
+	args: { no: v.number(), translationId: v.id('translations') },
+	handler: async (ctx, { no, translationId }) => {
+		const entry = await numbered(ctx.db, no), translation = await ctx.db.get(translationId);
+		if (translation?.entryId !== entry._id) throw new Error(`Translation ${translationId} is not in entry ${no}.`);
+		const rows = await ctx.db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', translation.sourceId)).collect();
+		const replaced = translation.current ? rows.slice(0, rows.findIndex((x) => x._id === translationId))
+			.filter((x) => !x.current && x.kind === translation.kind && x.language === translation.language).at(-1) : undefined;
+		// A source with no translation fails validation, which blocks releases.
+		if (translation.current && !replaced && !rows.some((x) => x.current && x._id !== translationId))
+			throw new Error(`Translation ${translationId} is its source's last current one: remove the source instead, with entries.removeSource.`);
+		const job = (await activeJobs(ctx.db, entry._id)).find((j) => j.sourceId === translation.sourceId);
+		if (job) throw new Error(`Job ${job._id} is ${job.status} on this translation's source: it would publish into it. Try again when it has ended.`);
+		await ctx.db.delete(translationId);
+		if (replaced) await ctx.db.patch(replaced._id, { current: true });
+		await deleteLayerObjects(ctx, entry._id, [translation.object]);
+	}
+});
+
+/** A bad source, by hand (web/README.md): it, its translations and their objects. Its jobs stay, as history. */
+export const removeSource = internalMutation({
+	args: { no: v.number(), sourceId: v.id('sources') },
+	handler: async (ctx, { no, sourceId }) => {
+		const entry = await numbered(ctx.db, no), source = await ctx.db.get(sourceId);
+		if (source?.entryId !== entry._id) throw new Error(`Source ${sourceId} is not in entry ${no}.`);
+		const sources = await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entry._id)).collect();
+		// An entry with no source blocks releases.
+		if (sources.length === 1) throw new Error(`Source ${sourceId} is entry ${no}'s last: remove the entry instead, with entries:remove or entries:retire.`);
+		// One making a new source reads the family's oldest first (jobs.ts _inputs).
+		const oldest = sources[0]._id === sourceId;
+		const job = (await activeJobs(ctx.db, entry._id)).find((j) => j.sourceId === sourceId || (oldest && j.sourceId === undefined));
+		if (job) throw new Error(`Job ${job._id} is ${job.status} and needs this source. Try again when it has ended.`);
+		const translations = await ctx.db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect();
+		for (const row of [...translations, source]) await ctx.db.delete(row._id);
+		// The totals count an entry's oldest source.
+		if (oldest && await counter(ctx.db, 'entries')) await setCounter(ctx.db, 'entry_words', (n) => n - source.words + sources[1].words);
+		await syncGroup(ctx.db, await groupKey(ctx.db, entry));
+		await deleteLayerObjects(ctx, entry._id, [source.object, ...translations.map((x) => x.object)]);
 	}
 });
 

@@ -137,6 +137,11 @@ describe('openLayers', () => {
 		const client = fake({ rows: [{ ...row, anchorOffsetSeconds: 0.5 }] });
 		expect((await openLayers(client, entry, key, sourceId)).timings.subtitleOffsetSeconds).toBeUndefined();
 	});
+	it("says it isn't available for a job's source taken out since, and asks for no URLs", async () => {
+		const client = fake();
+		await expect(openLayers(client, entry, key, 'removed' as Id<'sources'>)).rejects.toThrow(t('watch.error.noTimings'));
+		expect(client.query.mock.calls.map(([ref]) => getFunctionName(ref as never))).toEqual(['entries:layers']);
+	});
 });
 
 describe('openForViewer', () => {

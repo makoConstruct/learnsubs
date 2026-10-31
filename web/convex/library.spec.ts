@@ -88,6 +88,208 @@ describe('removing an entry', () => {
 	});
 });
 
+describe('removing a layer', () => {
+	type T = TestConvex<typeof schema>;
+	const addSource = (t: T, entryId: Id<'entries'>, name: string, words = 7, jobId?: Id<'jobs'>) => t.run(ctx => ctx.db.insert('sources', { entryId, kind: 'subtitles', object: `layers/${name}.lse`, engine: {}, anchorOffsetSeconds: 0, cues: 1, words, ...(jobId ? { jobId } : {}) }));
+	const addTranslation = (t: T, entryId: Id<'entries'>, sourceId: Id<'sources'>, name: string, current = true, language = 'en', kind: 'gloss' | 'subtitles' = 'gloss', object = `layers/${name}.lse`) =>
+		t.run(ctx => ctx.db.insert('translations', { sourceId, entryId, kind, language, object, engine: {}, cues: 1, units: 1, current }));
+	const addJob = (t: T, status: 'uploading' | 'queued' | 'running' | 'done' | 'failed', entryId: Id<'entries'>, sourceId?: Id<'sources'>) =>
+		t.run(ctx => ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, fileName: 'f.mkv', lang: 'ja', title: 'Film', minutes: 90, status, stages: [], inputs: [], entryId, ...(sourceId ? { sourceId } : {}) }));
+	const firstOf = (t: T, entryId: Id<'entries'>) => t.run(async ctx => (await ctx.db.query('sources').withIndex('by_entry', q => q.eq('entryId', entryId)).first())!._id);
+	const translations = (t: T) => t.run(async ctx => (await ctx.db.query('translations').collect()).map(x => [x.object, x.current]));
+	const scheduled = (t: T) => t.run(async ctx => (await ctx.db.system.query('_scheduled_functions').collect()).filter(f => f.name.includes('deleteObjects')).map(f => f.args[0].keys));
+	/** An entry with its oldest source (10 words) and one current gloss on it. */
+	const family = async (t: T, no = 1, workId?: Id<'works'>) => {
+		const entryId = await entry(t, no, workId), sourceId = await firstOf(t, entryId);
+		return { entryId, sourceId, translationId: await addTranslation(t, entryId, sourceId, 'gloss') };
+	};
+
+	describe('removeTranslation', () => {
+		it('takes the row and its object, and gives the current place back to the latest it replaced, of that kind and language', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId, translationId: oldest } = await family(t);
+			await addTranslation(t, entryId, sourceId, 'fr-old', false, 'fr'); await addTranslation(t, entryId, sourceId, 'subs-old', false, 'en', 'subtitles');
+			const previous = await addTranslation(t, entryId, sourceId, 'previous', false);
+			await t.run(ctx => ctx.db.patch(oldest, { current: false }));
+			const newest = await addTranslation(t, entryId, sourceId, 'newest');
+			await t.mutation(internal.entries.removeTranslation, { no: 1, translationId: newest });
+			expect(await t.run(ctx => ctx.db.get(newest))).toBeNull();
+			expect(await translations(t)).toEqual([['layers/gloss.lse', false], ['layers/fr-old.lse', false], ['layers/subs-old.lse', false], ['layers/previous.lse', true]]);
+			expect(await scheduled(t)).toEqual([['layers/newest.lse']]);
+			expect((await t.query(api.entries.layers, { entryId })).sources[0].translations.map(x => x._id)).toEqual([previous]);
+		});
+		it('leaves what is current alone when the one removed was not, or when nothing it replaced remains', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId, translationId } = await family(t);
+			const old = await addTranslation(t, entryId, sourceId, 'old', false);
+			await addTranslation(t, entryId, sourceId, 'german', true, 'de');
+			await t.mutation(internal.entries.removeTranslation, { no: 1, translationId: old });
+			expect(await translations(t)).toEqual([['layers/gloss.lse', true], ['layers/german.lse', true]]);
+			await t.mutation(internal.entries.removeTranslation, { no: 1, translationId });
+			expect(await translations(t)).toEqual([['layers/german.lse', true]]);
+			expect(await scheduled(t)).toEqual([['layers/old.lse'], ['layers/gloss.lse']]);
+		});
+		it("doesn't restore a later row over the current one's place", async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId, translationId } = await family(t);
+			await addTranslation(t, entryId, sourceId, 'german', true, 'de');
+			await addTranslation(t, entryId, sourceId, 'later', false);
+			await t.mutation(internal.entries.removeTranslation, { no: 1, translationId });
+			expect(await translations(t)).toEqual([['layers/german.lse', true], ['layers/later.lse', false]]);
+		});
+		it("refuses a source's last current translation, naming entries.removeSource, and changes nothing", async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId, translationId } = await family(t);
+			await expect(t.mutation(internal.entries.removeTranslation, { no: 1, translationId })).rejects.toThrow('entries.removeSource');
+			// Another source's translation doesn't keep this one's learnsub valid, and a later replaced row isn't older.
+			const other = await addSource(t, entryId, 'other');
+			await addTranslation(t, entryId, other, 'other-gloss');
+			await addTranslation(t, entryId, sourceId, 'later', false);
+			await expect(t.mutation(internal.entries.removeTranslation, { no: 1, translationId })).rejects.toThrow('entries.removeSource');
+			expect(await translations(t)).toEqual([['layers/gloss.lse', true], ['layers/other-gloss.lse', true], ['layers/later.lse', false]]);
+			expect(await scheduled(t)).toEqual([]);
+		});
+		it("refuses one of another entry's, and an entry that doesn't exist", async () => {
+			const t = convexTest(schema, modules), { translationId } = await family(t);
+			await family(t, 2);
+			await expect(t.mutation(internal.entries.removeTranslation, { no: 2, translationId })).rejects.toThrow(/not.*entry 2/);
+			await expect(t.mutation(internal.entries.removeTranslation, { no: 3, translationId })).rejects.toThrow('No entry 3.');
+			expect(await t.run(ctx => ctx.db.get(translationId))).not.toBeNull();
+		});
+		it('refuses while a job is queued or running on its source, not once it has ended, nor for one on another source', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId, translationId } = await family(t);
+			await addTranslation(t, entryId, sourceId, 'german', true, 'de');
+			const other = await addSource(t, entryId, 'other');
+			await addJob(t, 'running', entryId, other); await addJob(t, 'done', entryId, sourceId); await addJob(t, 'failed', entryId, sourceId);
+			// A new source joining the family publishes nothing into this one.
+			await addJob(t, 'running', entryId);
+			for (const status of ['queued', 'running'] as const) {
+				const jobId = await addJob(t, status, entryId, sourceId);
+				await expect(t.mutation(internal.entries.removeTranslation, { no: 1, translationId })).rejects.toThrow(/job/i);
+				await t.run(ctx => ctx.db.patch(jobId, { status: 'done' }));
+			}
+			await t.mutation(internal.entries.removeTranslation, { no: 1, translationId });
+			expect(await t.run(ctx => ctx.db.get(translationId))).toBeNull();
+		});
+		it('keeps an object another row still names', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await family(t);
+			const a = await addTranslation(t, entryId, sourceId, 'a', true, 'de', 'gloss', 'layers/shared.lse');
+			await addTranslation(t, entryId, sourceId, 'b', true, 'fr', 'gloss', 'layers/shared.lse');
+			await t.mutation(internal.entries.removeTranslation, { no: 1, translationId: a });
+			expect(await scheduled(t)).toEqual([[]]);
+		});
+	});
+
+	describe('removeSource', () => {
+		it("takes a later source, all its translations and their objects, and leaves the family's totals", async () => {
+			vi.useFakeTimers(); vi.mocked(r2.deleteObject).mockClear();
+			const t = convexTest(schema, modules), { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Archive film' });
+			const { entryId, sourceId } = await family(t, 1, workId);
+			const later = await addSource(t, entryId, 'later');
+			await addTranslation(t, entryId, later, 'later-gloss'); await addTranslation(t, entryId, later, 'later-old', false);
+			await t.mutation(internal.entries.removeSource, { no: 1, sourceId: later });
+			expect(await t.run(ctx => ctx.db.get(later))).toBeNull();
+			expect((await t.query(api.entries.layers, { entryId })).sources.map(s => s._id)).toEqual([sourceId]);
+			expect(await translations(t)).toEqual([['layers/gloss.lse', true]]);
+			expect(await t.query(api.entries.totals, {})).toEqual({ count: 1, words: 10 });
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+			expect(vi.mocked(r2.deleteObject).mock.calls.map(c => c[1]).sort()).toEqual(['layers/later-gloss.lse', 'layers/later-old.lse', 'layers/later.lse']);
+		});
+		it('counts the next source once the oldest goes, as the totals and a rebuild do, with the library row in step', async () => {
+			const t = convexTest(schema, modules), { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Archive film' });
+			const { entryId, sourceId } = await family(t, 1, workId);
+			await entry(t, 2, workId, 'fr');
+			const next = await addSource(t, entryId, 'next', 7); await addTranslation(t, entryId, next, 'next-gloss');
+			await addSource(t, entryId, 'third', 3);
+			const listed = await t.query(api.library.browse, {});
+			await t.mutation(internal.entries.removeSource, { no: 1, sourceId });
+			expect(await t.query(api.entries.totals, {})).toEqual({ count: 2, words: 17 });
+			expect((await t.query(api.entries.byNo, { no: 1 }))!.words).toBe(7);
+			expect((await t.query(api.library.work, { id: workId }))!.entries.map(e => e.words)).toEqual([7, 10]);
+			expect(await t.query(api.library.browse, {})).toEqual(listed);
+			expect(await scheduled(t)).toEqual([['layers/1/source.lse', 'layers/gloss.lse']]);
+			await t.mutation(internal.entries.backfill, {});
+			await t.finishAllScheduledFunctions(() => {});
+			expect(await t.query(api.entries.totals, {})).toEqual({ count: 2, words: 17 });
+		});
+		it("doesn't start the totals before backfill has counted them", async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await family(t);
+			await addSource(t, entryId, 'next');
+			await t.run(async ctx => { for (const row of await ctx.db.query('counters').collect()) await ctx.db.delete(row._id); });
+			await t.mutation(internal.entries.removeSource, { no: 1, sourceId });
+			expect(await t.query(api.entries.totals, {})).toBeNull();
+		});
+		it("refuses a family's last source, naming entries:remove and entries:retire, and changes nothing", async () => {
+			const t = convexTest(schema, modules), { sourceId } = await family(t);
+			const refused = t.mutation(internal.entries.removeSource, { no: 1, sourceId });
+			await expect(refused).rejects.toThrow('entries:remove');
+			await expect(refused).rejects.toThrow('entries:retire');
+			expect(await t.run(ctx => ctx.db.get(sourceId))).not.toBeNull();
+			expect(await translations(t)).toEqual([['layers/gloss.lse', true]]);
+			expect(await scheduled(t)).toEqual([]);
+		});
+		it("refuses one of another entry's", async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await family(t);
+			await addSource(t, entryId, 'later');
+			const other = await family(t, 2);
+			await addSource(t, other.entryId, 'other-later');
+			await expect(t.mutation(internal.entries.removeSource, { no: 2, sourceId })).rejects.toThrow(/not.*entry 2/);
+			await expect(t.mutation(internal.entries.removeSource, { no: 3, sourceId })).rejects.toThrow('No entry 3.');
+			expect(await t.run(ctx => ctx.db.get(sourceId))).not.toBeNull();
+		});
+		it('refuses while a job is queued or running on it, or a new source would read the oldest, not otherwise', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await family(t);
+			const later = await addSource(t, entryId, 'later'), third = await addSource(t, entryId, 'third');
+			await addJob(t, 'done', entryId, later); await addJob(t, 'failed', entryId, later); await addJob(t, 'running', entryId, third);
+			for (const status of ['queued', 'running'] as const) {
+				const jobId = await addJob(t, status, entryId, later);
+				await expect(t.mutation(internal.entries.removeSource, { no: 1, sourceId: later })).rejects.toThrow(/job/i);
+				await t.run(ctx => ctx.db.patch(jobId, { status: 'done' }));
+			}
+			// Dispatch signs the family's oldest source for a job making a new one, whose key must open it.
+			const joining = await addJob(t, 'running', entryId);
+			await expect(t.mutation(internal.entries.removeSource, { no: 1, sourceId })).rejects.toThrow(/job/i);
+			await t.mutation(internal.entries.removeSource, { no: 1, sourceId: later });
+			await t.run(ctx => ctx.db.patch(joining, { status: 'done' }));
+			await t.mutation(internal.entries.removeSource, { no: 1, sourceId });
+			expect((await t.query(api.entries.layers, { entryId })).sources.map(s => s._id)).toEqual([third]);
+		});
+		it('keeps an object another row still names', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await family(t);
+			const later = await addSource(t, entryId, 'later');
+			await addTranslation(t, entryId, later, 'x', true, 'en', 'gloss', 'layers/gloss.lse');
+			await t.mutation(internal.entries.removeSource, { no: 1, sourceId: later });
+			expect(await scheduled(t)).toEqual([['layers/later.lse']]);
+			expect(await firstOf(t, entryId)).toBe(sourceId);
+		});
+	});
+
+	describe('a job that made a removed layer', () => {
+		it("stays, and its page's query says nothing of the removed source", async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await family(t);
+			const later = await addSource(t, entryId, 'later');
+			await addTranslation(t, entryId, later, 'later-gloss');
+			// One that made the source (madeSource finds it by jobId), one that added a translation to it (sourceId).
+			const made = await addJob(t, 'done', entryId);
+			await t.run(ctx => ctx.db.patch(later, { jobId: made }));
+			const added = await addJob(t, 'done', entryId, later);
+			expect((await t.query(api.jobs.get, { jobId: made }))!.sourceId).toBe(later);
+			await t.mutation(internal.entries.removeSource, { no: 1, sourceId: later });
+			// Its page opens the family's first source (openLayers with no source).
+			expect(await t.query(api.jobs.get, { jobId: made })).toMatchObject({ status: 'done', entryId });
+			expect((await t.query(api.jobs.get, { jobId: made }))!.sourceId).toBeUndefined();
+			// Its page finds no such source in the list and says the learnsub isn't available (open-entry.spec.ts).
+			expect(await t.query(api.jobs.get, { jobId: added })).toMatchObject({ status: 'done', entryId, sourceId: later, addition: true });
+			expect((await t.query(api.entries.layers, { entryId })).sources.map(s => s._id)).toEqual([sourceId]);
+			expect(await t.query(api.entries.byId, { id: entryId })).toMatchObject({ no: 1, words: 10 });
+		});
+		it('stays after its translation goes', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await family(t);
+			const translationId = await addTranslation(t, entryId, sourceId, 'german', true, 'de');
+			const added = await addJob(t, 'done', entryId, sourceId);
+			await t.run(ctx => ctx.db.patch(translationId, { jobId: added }));
+			await t.mutation(internal.entries.removeTranslation, { no: 1, translationId });
+			expect(await t.query(api.jobs.get, { jobId: added })).toMatchObject({ status: 'done', entryId, sourceId });
+		});
+	});
+});
+
 describe('simple archive library', () => {
 	it('groups versions of a confirmed film and hides identities without entries', async () => {
 		const t = convexTest(schema, modules);
