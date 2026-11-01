@@ -20,7 +20,7 @@ export interface FilmSwarm {
 	readonly film: string;
 	readonly welcome: { sizes: [number, number]; video: { type: string; name: string } } | null;
 	readonly diagnostics: Map<string, Diagnostic>;
-	ondiagnostic: (d: Diagnostic) => void;
+	ondiagnostic: (d: Diagnostic, remote: string) => void;
 	/** Who this peer is to the cards it writes and takes (cards.ts); none written while null. */
 	self: CardSelf | null;
 	/** The peers it is linked to, as its links show them (telemetry.ts); `measure`: measure their paths again. */

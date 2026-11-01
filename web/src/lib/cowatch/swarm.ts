@@ -82,7 +82,7 @@ export class Swarm {
 	onchange: () => void = () => {};
 	/** The last neighbour closed. */
 	onisolated: () => void = () => {};
-	ondiagnostic: (d: Diagnostic) => void = () => {};
+	ondiagnostic: (d: Diagnostic, remote: string) => void = () => {};
 	/** Who it is to the room, who the room has, and its STUN probe: while null it writes no card and takes none. */
 	self: CardSelf | null = null;
 	readonly diagnostics = new Map<string, Diagnostic>();
@@ -380,7 +380,7 @@ export class Swarm {
 		const link = new Link(remote, id, pc, role, lane ?? ((s) => this.send(remote, via, { ...s, film: this.film, link: id } as Signal)), lane ? () => {} : (d) => {
 			this.diagnostics.set(d.link, d);
 			while (this.diagnostics.size > 12) this.diagnostics.delete(this.diagnostics.keys().next().value!);
-			this.ondiagnostic(d);
+			this.ondiagnostic(d, remote);
 			if (d.failure?.stage === 'transfer' && !reported) {
 				reported = true;
 				void this.send(remote, via, { k: 'error', film: this.film, link: id, stage: 'transfer' }).catch(() => {});

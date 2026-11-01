@@ -10,6 +10,8 @@ import { parseMeta, type Meta } from './meta';
 import { indexedMeta } from './film-index';
 import { META } from './swarm';
 import { Stall } from './stall';
+import { tapSetting } from './tap-setting';
+import type { Tap, TapSource } from './tap';
 import { streamUrl } from './stream';
 import { SignalInbox } from './signals';
 import { ConnectionError, failure, probe, type Diagnostic, type Failure, type Mapping, type Reach, type Signal } from './webrtc';
@@ -134,6 +136,7 @@ export class Session {
 	private next: { id: string; file: File; meta: Meta } | null = null;
 	private stopStream: (() => void) | null = null;
 	private streamState: (() => unknown) | null = null;
+	private tap: Tap | null = null; // this tab's debugging tap, if someone turned it on here
 	private mediaEvents: [string, number][] = []; // the video's last events about its data, for the log of a stuck video
 	private offset = 0; // server clock minus ours
 	private optimistic: { state: State; ts: number } | null = null; // our input, until the server has it
@@ -241,6 +244,35 @@ export class Session {
 		this.relayList = { until: Date.now() + 30_000, value };
 		return value;
 	}
+	/** What the debugging tap reads (tap.ts). Never the session's token, secret or link, or the chat. */
+	private tapSource(): TapSource {
+		const sample = (measure: boolean) => {
+			const v = this.video, r = this.playback();
+			return { link: this.link, joining: this.joining, mapping: this.mapping, relays: this.relayCount, failure: this.connectionFailure, telemetry: this.telemetry(measure),
+				video: v && { at: v.currentTime, paused: v.paused, seeking: v.seeking, readyState: v.readyState, networkState: v.networkState, rate: v.playbackRate, buffered: this.bufferedFrom(v.currentTime),
+					selectedAudio: v.currentSrc.startsWith('blob:'), error: v.error?.message, visible: document.visibilityState === 'visible' },
+				room: r && { paused: r.paused, pos: r.pos, rate: r.rate, epoch: r.epoch, at: position(r, this.now()) } };
+		};
+		return {
+			hello: () => {
+				const f = this.film;
+				return { me: this.me, mode: this.room?.mode, isSource: this.isSource, browser: navigator.userAgent, film: f && { id: f.id, title: f.title, name: f.name, size: f.size, type: f.type, fp: f.fp, duration: f.duration } };
+			},
+			sample,
+			snapshot: () => {
+				const v = this.video;
+				return { ...sample(true), connections: this.net?.swarm.diagnostics ? [...this.net.swarm.diagnostics.values()] : [], stream: this.streamState?.(), piece: v && this.net?.swarm.pieceAt(v.currentTime),
+					events: this.mediaEvents.map(([type, at]) => [type, Math.round(performance.now() - at)]),
+					peers: this.room?.peers.map(({ _id, online, control, film, unreachable, joining, lag }) => ({ _id, online, control, film, unreachable, joining, lag })) };
+			}
+		};
+	}
+	/** A stuck video or frozen picture, in the console and to the tap. */
+	private stuck(message: string, data: Record<string, unknown>) {
+		console.warn(`cowatch: ${message}`, JSON.stringify(data));
+		this.tap?.emit('stall', { message, ...data });
+	}
+
 	/** A link's ICE servers: STUN, and the relays too when it asks or this peer's mapping varies (a symmetric NAT). */
 	private async getIce(relay: boolean): Promise<RTCConfiguration> {
 		if (!relay && (await this.probe) !== 'varies') return { iceServers: STUN_SERVERS };
@@ -311,6 +343,12 @@ export class Session {
 		keepMine(this.token, { peer, secret: this.secret });
 		store('cowatch-tab', { ...stored('cowatch-tab', {}, () => sessionStorage), [this.token]: peer }, () => sessionStorage);
 		const auth = this.auth();
+		const tap = tapSetting();
+		if (tap) void import('./tap').then(({ Tap }) => {
+			if (this.me !== peer) return;
+			const opened = this.tap = new Tap(tap, this.tapSource());
+			this.stops.push(() => { opened.close(); if (this.tap === opened) this.tap = null; });
+		}).catch((e: unknown) => console.warn('cowatch: tap not loaded', e));
 		// STUN only: a relay here would open an allocation on someone's account.
 		this.probe = probe({ iceServers: STUN_SERVERS }).then((p) => { this.reach = p.reach; return (this.mapping = p.mapping); });
 
@@ -405,9 +443,11 @@ export class Session {
 			source = { meta: new TextEncoder().encode(JSON.stringify(this.local.meta)), file: this.local.file };
 		} else this.local = null;
 		const net = this.net = (this.room!.mode === 'mesh' ? MeshNetwork : TreeNetwork).open(this.host(), f, signal, source, (relay) => this.getIce(relay));
-		net.swarm.ondiagnostic = () => {
+		net.swarm.ondiagnostic = (d, remote) => {
 			if (this.net === net) this.connectionReports = [...net.swarm.diagnostics.values()];
+			this.tap?.emit('diagnostic', { peer: remote, ...d });
 		};
+		this.tap?.emit('hello', this.tapSource().hello());
 		void this.inbox?.drain();
 		if (this.local) {
 			this.meta = this.local.meta;
@@ -553,7 +593,7 @@ export class Session {
 			on('seeking', () => { if (Math.abs(v.currentTime - o.seekTo) < 0.01) o.seekTo = NaN; else this.input('seek'); }),
 			on('ratechange', () => { if (v.playbackRate !== o.rate) this.input('rate'); }),
 			on('loadedmetadata', () => this.timed()),
-			...['stalled', 'suspend', 'abort', 'error', 'emptied', 'waiting', 'playing', 'seeked'].map((type) => on(type, () => { this.mediaEvents = [...this.mediaEvents, [type, performance.now()] as [string, number]].slice(-12); })),
+			...['stalled', 'suspend', 'abort', 'error', 'emptied', 'waiting', 'playing', 'seeked'].map((type) => on(type, () => { this.mediaEvents = [...this.mediaEvents, [type, performance.now()] as [string, number]].slice(-12); this.tap?.emit('media', { type, at: v.currentTime, readyState: v.readyState }); })),
 			...['timeupdate', 'seeking', 'seeked', 'playing', 'pause', 'waiting', 'canplay'].map((type) => on(type, () => this.tell()))
 		];
 		let frame = 0;
@@ -697,16 +737,16 @@ export class Session {
 		// Stopped with the film's next seconds held here, so not for want of them: what "Catch up" does gets it going.
 		const moving = f.play && !r.paused && r.rate > 0 && !v.paused && !v.seeking && !v.ended && !!this.net?.swarm.covers(v.currentTime, Math.min(JOIN_BUFFER, dur - v.currentTime - 0.1));
 		if (this.stall.stuck(v.currentTime, moving, performance.now())) {
-			const state = () => JSON.stringify({ at: v.currentTime, readyState: v.readyState, networkState: v.networkState, buffered: this.bufferedFrom(v.currentTime), error: v.error?.message,
+			const state = () => ({ at: v.currentTime, readyState: v.readyState, networkState: v.networkState, buffered: this.bufferedFrom(v.currentTime), error: v.error?.message,
 				source: this.isSource, selectedAudio: v.currentSrc.startsWith('blob:'), piece: this.net?.swarm.pieceAt(v.currentTime), stream: this.streamState?.(),
 				events: this.mediaEvents.map(([type, at]) => [type, Math.round(performance.now() - at)]) });
-			console.warn('cowatch: video stuck with its data here', state());
-			setTimeout(() => { if (this.video === v) console.warn('cowatch: 5 s after catching up', state()); }, 5000);
+			this.stuck('video stuck with its data here', state());
+			setTimeout(() => { if (this.video === v) this.stuck('5 s after catching up', state()); }, 5000);
 			return this.startJoin();
 		}
 		if (!Number.isNaN(this.frames) && this.frozen.stuck(this.frames, moving && document.visibilityState === 'visible', performance.now())) {
-			console.warn('cowatch: picture frozen while the video plays', JSON.stringify({ at: v.currentTime, readyState: v.readyState, frames: this.frames,
-				quality: v.getVideoPlaybackQuality?.(), events: this.mediaEvents.map(([type, at]) => [type, Math.round(performance.now() - at)]) }));
+			this.stuck('picture frozen while the video plays', { at: v.currentTime, readyState: v.readyState, frames: this.frames,
+				quality: v.getVideoPlaybackQuality?.(), events: this.mediaEvents.map(([type, at]) => [type, Math.round(performance.now() - at)]) });
 			this.ours.seekTo = v.currentTime;
 			v.currentTime = v.currentTime; // a seek where it is sets the picture going again
 		}
