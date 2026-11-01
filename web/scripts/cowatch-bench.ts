@@ -17,7 +17,7 @@
 //                           film's duration the swarms are told. The player starts once it has JOIN_BUFFER seconds.
 //   --meta 2                MiB of meta (the learnsub and details) the source has, besides the film. As the session,
 //                           the player reads the video only once it has every meta piece (`piece(META, i)`, which the
-//                           tree's swarm has too: urgent, as this checkout's session asks it in both modes; not
+//                           tree's swarm has too: extra critical, as this checkout's session asks it in both modes; not
 //                           against c3c7794, as its session didn't); the summary gives that time separately (0: a few
 //                           bytes). The meta is part of the start prefix B the bounds are for.
 //
@@ -67,7 +67,8 @@
 //                           upload, each neighbour's target at each start tier, and the start-tier bytes it achieved
 //                           sending each over the 2 s, Mbit/s; all of them in the JSON's `checks`
 //   --lane-room             (mesh) the baseline of the holder queue bound (neighbour.ts queue): every holder's critical
-//                           and urgent room by its lanes alone, as before it; the code path is otherwise the same
+//                           and extra critical room by its lanes alone, as before it; the code path is otherwise the
+// same
 //   --no-queue-log          (mesh) without the start-block log (its wrappers of the swarm's ask and frame)
 //   --fixed-timers          (mesh) the baseline of the holder timeouts (scheduler.ts timeout): no holder is ever measured
 //                           (Neighbour sample does nothing), so every hedge and unheard move keeps the fixed timers
@@ -486,7 +487,7 @@ type Diagnostic = { link: string; role: string; stage: string; elapsedMs: number
 // marked "mesh" and has the tree's.
 type Swarm = { diagnostics: Map<string, Diagnostic>; downloaded: number; uploaded: number; duplicated: number; ready: Promise<void>;
 	welcome: { sizes: [number, number] } | null; progress(): number; read(r: number, start: number, end: number): Promise<Uint8Array>;
-	piece(r: number, i: number, urgent?: boolean): Promise<Uint8Array>;
+	piece(r: number, i: number, extraCritical?: boolean): Promise<Uint8Array>;
 	onSignal(from: string, s: unknown): Promise<void>; close(): void;
 	// mesh
 	relayed?: number; forceNat?: string; neighbours?: ReadonlyMap<string, { lanes: BenchLane[] }>; dupBy?: Record<string, number>; stalls?: { lanes: number; neighbours: number }; lost?: Record<string, unknown>[]; waits?: { moves: number; hedges: number; quiet?: number }; startFrom?: Record<string, number>;
@@ -565,7 +566,7 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 		const { Swarm } = tree ? await load('/src/lib/cowatch/tree/swarm.ts').catch(() => load('/src/lib/cowatch/swarm.ts')) : await load('/src/lib/cowatch/swarm.ts');
 		const old = typeof Swarm.prototype.join !== 'function';
 		if (laneRoom) {
-			// The same module the swarm imports: every holder's critical and urgent room by its lanes alone.
+			// The same module the swarm imports: every holder's critical and extra critical room by its lanes alone.
 			const path = '/src/lib/cowatch/neighbour.ts';
 			const { Neighbour } = await import(/* @vite-ignore */ path) as { Neighbour: { prototype: Record<string, unknown> } };
 			if (typeof Neighbour.prototype.queue !== 'function') throw new Error('--lane-room: no queue bound in this checkout');
@@ -809,11 +810,11 @@ async function isolated(s: Spec) {
 	} catch { /* the page went */ } finally { rejoining.delete(s.name); }
 }
 /** A simulated <video> reading ahead of where it plays, from whichever swarm the page has now, telling it the playhead.
- * As the session, it reads the video only once it has every meta piece (asked as urgent, as this checkout's session
- * does in both modes; not on c3c7794's tree swarm, which has no playhead, as its session didn't); it starts once it has
- * JOIN_BUFFER seconds, as a joining peer does, and after a stall plays on as soon as it can. On a --vbr film it plays
- * by the film's map, and starts as the session lets a joiner in (Session.buffered): once it has read JOIN_BUFFER s,
- * or once it has read 1 s and the swarm says it covers JOIN_BUFFER s from where it joins. */
+ * As the session, it reads the video only once it has every meta piece (asked as extra critical, as this checkout's
+ * session does in both modes; not on c3c7794's tree swarm, which has no playhead, as its session didn't); it starts
+ * once it has JOIN_BUFFER seconds, as a joining peer does, and after a stall plays on as soon as it can. On a --vbr
+ * film it plays by the film's map, and starts as the session lets a joiner in (Session.buffered): once it has read
+ * JOIN_BUFFER s, or once it has read 1 s and the swarm says it covers JOIN_BUFFER s from where it joins. */
 async function play(s: Spec) {
 	await pages.get(s.name)!.evaluate(({ rate, ahead, size, start, metas, tree, join, lead, vbr, duration }) => {
 		const w = window as unknown as Bench;
@@ -896,7 +897,7 @@ async function check(t: number): Promise<string> {
 	const inputs = (sp.inputs ?? []).map((w) => `${w.id} ${mbit(w.capacity, 1).toFixed(2)}${w.min ? '+' : ''}${w.rx === null ? '' : ` rx ${mbit(w.rx, 1).toFixed(2)}`}`).join(', ');
 	checks.push({ t, inputs, saturated: sp.saturated, U: +mbit(sp.U, 1).toFixed(2), targets: Object.fromEntries(Object.entries(sp.targets).map(([p, ts]) => [p, Object.fromEntries(Object.entries(ts).map(([id, r]) => [id, +mbit(r, 1).toFixed(2)]))])), achieved });
 	const c = checks.at(-1)!, tier = (p: string) => Object.entries(c.targets[Number(p)] ?? {}).map(([id, r]) => `${id} ${r}`).join(' ');
-	return `check ${sp.off ? 'OFF ' : ''}src ${c.saturated ? 'saturated' : 'not saturated'} U ${c.U} Mbit/s; targets critical [${tier('2')}] urgent [${tier('3')}]; start bytes sent over ${dt.toFixed(0)}s [${Object.entries(achieved).map(([id, r]) => `${id} ${r}`).join(' ')}]; from [${inputs}] (capacity, + a lower bound; rx)`;
+	return `check ${sp.off ? 'OFF ' : ''}src ${c.saturated ? 'saturated' : 'not saturated'} U ${c.U} Mbit/s; targets critical [${tier('2')}] extra critical [${tier('3')}]; start bytes sent over ${dt.toFixed(0)}s [${Object.entries(achieved).map(([id, r]) => `${id} ${r}`).join(' ')}]; from [${inputs}] (capacity, + a lower bound; rx)`;
 }
 function trace(name: string): Promise<string> {
 	return pages.get(name)!.evaluate(() => {
@@ -1186,7 +1187,8 @@ async function main() {
 		}).catch(() => ({}));
 		console.log(`  ${sourceName.padEnd(6)} sent: ${Object.entries(by).map(([id, [all, start]]) => `${id} ${(all / 2 ** 20).toFixed(1)}M (start tiers ${(start / 2 ** 20).toFixed(1)}M)`).join(', ')}`);
 	}
-	// Urgent or critical blocks taken off a forwarder still fetching them, and where the start buffer came from (mesh).
+	// Extra critical or critical blocks taken off a forwarder still fetching them, and where the start buffer came from
+	// (mesh).
 	for (const s of viewers) if (!gone.has(s.name)) {
 		const x = await pages.get(s.name)!.evaluate(() => { const sw = (window as unknown as Bench).swarm; return sw.waits ? { waits: sw.waits, from: sw.startFrom ?? {} } : null; }).catch(() => null);
 		if (x) console.log(`  ${s.name.padEnd(6)} moved ${x.waits.moves}, hedged ${x.waits.hedges} off forwarders' own fetches, ${x.waits.quiet ?? 0} unheard; start buffer from ${Object.entries(x.from).map(([k, v]) => `${k} ${(v / 2 ** 20).toFixed(1)}M`).join(', ')}`);

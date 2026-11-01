@@ -29,7 +29,7 @@ describe('remaining', () => {
 	const owed: [string, number][] = [[blockKey(VIDEO, 5, 0), 0], [blockKey(VIDEO, 0, 0), 2], [blockKey(VIDEO, 0, 1), 2], [blockKey(VIDEO, 0, 2), 2], [blockKey(VIDEO, 6, 0), 3]];
 	it('counts what the sender sends first: higher priority, or as high and asked before', () => {
 		const { a, p } = asked(2, 8, { rate: BLOCK, owed });
-		expect(remaining(a, p, 2, 0)).toBeCloseTo(4); // 0:0, 0:1 and the urgent 6:0 ahead, then itself
+		expect(remaining(a, p, 2, 0)).toBeCloseTo(4); // 0:0, 0:1 and the extra critical 6:0 ahead, then itself
 	});
 	it('counts only what is left of a block that has started', () => {
 		const { a, p } = asked(2, 2, { rate: BLOCK, owed });
@@ -169,7 +169,7 @@ describe('hedge on another lane', () => {
 			return got;
 		};
 		expect(run(NOW - 100)).toEqual(['free hedge-lane']); // an association recovering from a loss, the holder sending on its others
-		expect(run(NOW - 1500)).toEqual([]); // nothing on either since: the sender may be holding both for an urgent block
+		expect(run(NOW - 1500)).toEqual([]); // nothing on either since: the sender may be holding both for an extra critical block
 		expect(run(NOW - 850)).toEqual([]); // within this lane's own silence (three frames' time and a round trip) of its last
 	});
 });
@@ -202,6 +202,6 @@ describe('reroute', () => {
 			return [got, dropped];
 		};
 		expect(run(true)).toEqual([['free'], ['locked']]);
-		expect(run(false)).toEqual([[], []]); // quiet for a second, but not stuck: the sender may be holding it for an urgent block
+		expect(run(false)).toEqual([[], []]); // quiet for a second, but not stuck: the sender may be holding it for an extra critical block
 	});
 });

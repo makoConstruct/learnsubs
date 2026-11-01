@@ -8,7 +8,7 @@ import { failure, signalBody, signalObject, type Signal, type SignalBody } from 
 /** What peers say to each other over a link (film/7), each message checked on arrival. `blocks`: blocks completed
  * since the last of them, of pieces not yet whole, so each can be asked for as soon as it has come. */
 export const PIECE = 1 << 20;
-export const BLOCK = 1 << 18; // what a peer asks for at once: a quarter piece, so an urgent piece comes over several lanes
+export const BLOCK = 1 << 18; // what a peer asks for at once: a quarter piece, so an extra critical piece comes over several lanes
 const BLOCKS = PIECE / BLOCK;
 /** Resource 0 is the meta JSON (the learnsub and the film's details), resource 1 the video file. */
 export const META = 0, VIDEO = 1;

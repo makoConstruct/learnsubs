@@ -22,8 +22,8 @@ export class Link {
 	sending: string | null = null;
 	/** The block being sent, when the child said it has it from elsewhere. */
 	dropped: string | null = null;
-	/** When this link started sending an urgent block, while it is. */
-	urgentSince = 0;
+	/** When this link started sending an extra critical block, while it is. */
+	extraCriticalSince = 0;
 	/** When the channel last took a frame: a link stuck longer than that is waiting on a stalled association. */
 	lastSent = 0;
 	sent = new Set<string>();
@@ -225,8 +225,8 @@ export class Link {
 		catch (e) { throw failure(this.stage, t('cowatch.failure.sendMessageFail'), e); }
 	}
 	/** Send `data`, which starts `off` bytes into piece `i` of resource `r`, keeping no more queued than the channel
-	 * sends in BUFFERED_S: enough that it never idles, little enough that something urgent isn't stuck behind a lot.
-	 * `dropped`: stop part way, because the other end no longer needs the rest. */
+	 * sends in BUFFERED_S: enough that it never idles, little enough that something extra critical isn't stuck behind a
+	 * lot. `dropped`: stop part way, because the other end no longer needs the rest. */
 	async sendBlock(r: number, i: number, off: number, data: Bytes, dropped = () => false): Promise<void> {
 		if (this.stage !== 'transfer') this.setStage('transfer');
 		const limit = this.pc.sctp?.maxMessageSize;

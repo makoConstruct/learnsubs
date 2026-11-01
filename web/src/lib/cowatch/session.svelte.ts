@@ -608,7 +608,7 @@ export class Session {
 	}
 
 	/** Where the video is, whether it buffers to start, and whether it is starved (it should play, and has no data to
-	 * go on with), for the swarm's windows ahead of it and what is urgent. */
+	 * go on with), for the swarm's windows ahead of it and what is extra critical. */
 	private tell() {
 		const v = this.video, r = this.playback();
 		if (v) this.net?.swarm.playhead(v.currentTime, this.joining, !this.joining && !!r && !r.paused && !v.ended && v.readyState < v.HAVE_FUTURE_DATA);

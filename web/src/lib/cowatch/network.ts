@@ -27,8 +27,8 @@ export interface FilmSwarm {
 	telemetry(measure?: boolean): Telemetry;
 	/** Pieces of a resource. */
 	count(r: number): number;
-	/** A piece; `urgent`: something waits for it. */
-	piece(r: number, i: number, urgent?: boolean): Promise<Bytes>;
+	/** A piece; `extraCritical`: something waits for it. */
+	piece(r: number, i: number, extraCritical?: boolean): Promise<Bytes>;
 	/** Bytes from `start` up to `end` (inclusive) or the end of their piece: the video's reads (stream.ts). */
 	read(r: number, start: number, end: number): Promise<Bytes>;
 	onSignal(from: string, s: Signal): Promise<void>;

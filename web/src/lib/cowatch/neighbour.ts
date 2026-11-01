@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.svelte';
 import { BLOCK, blockKey, MAX_LANES, message, pack, PIECE, unbitmap, type Hello, type Msg } from './protocol';
-import { CRITICAL, LATER, URGENT, type Priority } from './picker';
+import { CRITICAL, LATER, EXTRA_CRITICAL, type Priority } from './picker';
 import { arrive, measure, meter, young, type Meter } from './rates';
 import { Pacer, PACE_RTT_MS, REPORT_MS, tuning } from './pace';
 import { prior as fallback } from './scheduler';
@@ -29,10 +29,10 @@ const MIN_ASKED = 2, MAX_ASKED = 64; // ... in blocks
 const SLOW = 4; // a lane delivering under 1/SLOW of its siblings' median takes only asks nothing waits for ...
 const PROBE_MS = 1000; // ... and one other, once it has owed nothing for this long (probe)
 export const STUCK_MS = 2500; // a lane that owes and has sent nothing for this long is left out of asks, as is one ...
-const STUCK_BLOCKS = 4; // ... whose oldest owed urgent or critical block has waited this many blocks' time at its rate
-// A further lane silent this long while it owes an urgent or critical block (a sender serves those first; one asked
-// below may wait its turn behind others' for as long as they last), and three frames' time at its share of what the
-// neighbour delivers, while another of its lanes has delivered since: its association is stuck. It is closed and
+const STUCK_BLOCKS = 4; // ... whose oldest owed extra critical or critical block has waited this many blocks' time at its rate
+// A further lane silent this long while it owes an extra critical or critical block (a sender serves those first; one
+// asked below may wait its turn behind others' for as long as they last), and three frames' time at its share of what
+// the neighbour delivers, while another of its lanes has delivered since: its association is stuck. It is closed and
 // opened afresh, one a neighbour at most this often.
 const LANE_STALL_MS = 5000, STALL_FRAMES = 3;
 // Nothing at all from a neighbour, frames or messages, this long while it owes: it is given up on. Quiet PING_QUIET_MS
@@ -47,7 +47,7 @@ const RX_MS = 3000; // what a neighbour said it received is taken as current thi
 const NOTHING = 1e-3; // B/s: what a neighbour whose lanes brought nothing over RECENT_MS is taken to deliver (rate)
 const REOPEN_MS = 1000; // a further lane that closed is opened again after this
 const REFUSED_MS = 10_000; // after the other end refused a lane for want of room, no more are asked for this long
-const WAIT_MS = 100; // a block that can wait looks again this often for urgent ones elsewhere to finish
+const WAIT_MS = 100; // a block that can wait looks again this often for extra critical ones elsewhere to finish
 const RTT_REFRESH_MS = 5000; // one of its lanes' round trips is measured again this often, in turn, from when it was adopted
 
 type Ask = Link['asks'][number];
@@ -62,11 +62,12 @@ export type Owing = { at: number; p: Priority };
  * frame last came; `since`: when it last began to owe. Its meter: what it has delivered here, and how fast. */
 export type Lane = { link: Link; owed: Map<string, Owing>; last: number; since: number; stuck: boolean; window: [number, number][] } & Meter;
 
-/** How long a lane's oldest owed urgent or critical block may wait before the lane counts as stuck: a few blocks' time
- * at what it delivers (its rate, or its share of its holder's prior). */
+/** How long a lane's oldest owed extra critical or critical block may wait before the lane counts as stuck: a few
+ * blocks' time at what it delivers (its rate, or its share of its holder's prior). */
 export const stuckAfter = (rate: number) => rate > 0 ? Math.max(STUCK_MS, STUCK_BLOCKS * BLOCK / rate * 1000) : Infinity;
 
-/** A block owed goes up to priority `p`; one now urgent or critical, which the sender serves first, is timed from now. */
+/** A block owed goes up to priority `p`; one now extra critical or critical, which the sender serves first, is timed from
+ * now. */
 function raise(o: Owing, p: Priority, now: number) {
 	if (o.p < CRITICAL && p >= CRITICAL) o.at = now;
 	o.p = Math.max(o.p, p) as Priority;
@@ -86,7 +87,7 @@ export interface NeighbourHost {
 	/** Block `b` of a piece, for the neighbour `to`, to send frame by frame: at once from what this peer holds, or as
 	 * its frames come on a piece this peer is fetching itself (fetching it again if it no longer holds it). Unavailable
 	 * if nobody can bring it. */
-	view(r: number, i: number, b: number, urgent: boolean, to: Neighbour): Promise<FrameView>;
+	view(r: number, i: number, b: number, extraCritical: boolean, to: Neighbour): Promise<FrameView>;
 	/** Whether frame `f` of block `b` of a piece can go at once, without looking it up. */
 	ready(r: number, i: number, b: number, f: number): boolean;
 	rarity(r: number, i: number): number;
@@ -111,15 +112,15 @@ export interface NeighbourHost {
 	lost(by: 'here' | 'there', state: Record<string, unknown>): void;
 }
 
-/** The ask a lane serves next: the highest priority; then one this peer can send at once; then, below urgent, the
- * piece it has given fewest others (a peer with the whole film gives out what nobody has had from it first) and the
+/** The ask a lane serves next: the highest priority; then one this peer can send at once; then, below extra critical,
+ * the piece it has given fewest others (a peer with the whole film gives out what nobody has had from it first) and the
  * rarest; then the first asked. -1 if there are none. */
 export function nextAsk(asks: readonly Ask[], servable: (r: number, i: number, b: number) => boolean, rarity: (r: number, i: number) => number,
 	given: (r: number, i: number) => number = () => 0): number {
 	let k = -1, ks = false, kg = 0, kr = 0;
 	for (let j = 0; j < asks.length; j++) {
-		// Urgent asks go in the order asked: something waits for each of them.
-		const a = asks[j], s = servable(a.r, a.i, a.b), u = a.p === URGENT, g = u ? 0 : given(a.r, a.i), r = u ? 0 : rarity(a.r, a.i), best = asks[k];
+		// Extra critical asks go in the order asked: something waits for each of them.
+		const a = asks[j], s = servable(a.r, a.i, a.b), u = a.p === EXTRA_CRITICAL, g = u ? 0 : given(a.r, a.i), r = u ? 0 : rarity(a.r, a.i), best = asks[k];
 		if (!best || a.p > best.p || (a.p === best.p && ((s && !ks) || (s === ks && (g < kg || (g === kg && r < kr)))))) { k = j; ks = s; kg = g; kr = r; }
 	}
 	return k;
@@ -263,7 +264,7 @@ export class Neighbour {
 	 * (on loopback, a 4 MiB start took 2.5 s instead of 0.2 s); the deployed tree's 1 s windows grew it that slowly. */
 	private space(l: Lane, p?: Priority): number {
 		const rate = young(l, performance.now()) ? 0 : l.rate;
-		return Math.min(MAX_ASKED, Math.max(MIN_ASKED, Math.ceil(rate * LANE_S / BLOCK))) - (p === URGENT ? this.ahead(l, p) : l.owed.size);
+		return Math.min(MAX_ASKED, Math.max(MIN_ASKED, Math.ceil(rate * LANE_S / BLOCK))) - (p === EXTRA_CRITICAL ? this.ahead(l, p) : l.owed.size);
 	}
 	/** Blocks a lane owes at priority `p` or above: those the sender serves before a block asked at `p`. */
 	private ahead(l: Lane, p: Priority): number {
@@ -291,11 +292,11 @@ export class Neighbour {
 	private probe(l: Lane, now: number): boolean {
 		return l.owed.size === 0 && now - Math.max(l.last, l.since) >= PROBE_MS && this.slow(l, now);
 	}
-	/** Blocks it can be asked for now at priority `p`, over the lanes that take them. An urgent block is served before
-	 * anything else a lane owes, so only the urgent ones count against its room; it goes to a slow lane too when no
-	 * other is left. */
+	/** Blocks it can be asked for now at priority `p`, over the lanes that take them. An extra critical block is served
+	 * before anything else a lane owes, so only the extra critical ones count against its room; it goes to a slow lane too
+	 * when no other is left. */
 	room(p: Priority = CRITICAL): number {
-		const pool = p === URGENT && !this.fit(p).length ? this.usable() : this.fit(p), now = performance.now();
+		const pool = p === EXTRA_CRITICAL && !this.fit(p).length ? this.usable() : this.fit(p), now = performance.now();
 		return pool.reduce((n, l) => n + (p !== LATER && this.slow(l, now) ? 1 : Math.max(0, this.space(l, p))), 0);
 	}
 	/** What a lane delivered over the last RECENT_MS, B/s, once it has owed that long (on a thin lane frames come
@@ -355,10 +356,10 @@ export class Neighbour {
 	 * first ask (or a re-ask), which may go to a slow lane to measure it again. */
 	ask(r: number, i: number, b: number, p: Priority, lane?: Lane, o: { start?: boolean; back?: boolean; probe?: boolean } = {}): Lane | null {
 		if (!lane) {
-			// A slow lane idle PROBE_MS takes one first ask below urgent, to measure it again; reroutes, moves and hedges
-			// (best, by eta) and urgent asks don't go to one.
-			const now = performance.now(), probe = o.probe && p !== LATER && p < URGENT ? this.usable().find((l) => this.probe(l, now)) : undefined;
-			const best = probe ?? this.best(p) ?? this.best(LATER); // an urgent ask goes even if only a slow lane is left
+			// A slow lane idle PROBE_MS takes one first ask below extra critical, to measure it again; reroutes, moves and
+			// hedges (best, by eta) and extra critical asks don't go to one.
+			const now = performance.now(), probe = o.probe && p !== LATER && p < EXTRA_CRITICAL ? this.usable().find((l) => this.probe(l, now)) : undefined;
+			const best = probe ?? this.best(p) ?? this.best(LATER); // an extra critical ask goes even if only a slow lane is left
 			if (!best) return null;
 			lane = best;
 		} else if (lane.link.closed) return null;
@@ -381,7 +382,7 @@ export class Neighbour {
 		}
 	}
 
-	/** A block asked for has become more urgent: tell the lanes that owe it, which raise it if it is still queued. */
+	/** A block asked for is wanted at a higher priority: tell the lanes that owe it, which raise it if it is still queued. */
 	up(r: number, i: number, b: number, p: Priority): void {
 		const key = blockKey(r, i, b);
 		for (const l of this.lanes) {
@@ -437,7 +438,7 @@ export class Neighbour {
 	}
 
 	/** Every TICK while it is open: measure the lanes; leave out those that owe and have sent nothing for STUCK_MS, or
-	 * whose oldest owed urgent or critical block has waited too long (until it comes, or they owe none: the sender
+	 * whose oldest owed extra critical or critical block has waited too long (until it comes, or they owe none: the sender
 	 * serves those first, so what waits behind them doesn't count); close a further lane silent LANE_STALL_MS since it
 	 * owed one, and the neighbour once all its lanes have been NEIGHBOUR_STALL_MS. `prior`: what the neighbour is taken
 	 * to deliver here until its lanes are measured. */
@@ -461,8 +462,8 @@ export class Neighbour {
 		for (const lane of [...this.lanes]) {
 			measure(lane, now, lane.owed.size > 0);
 			const quiet = now - Math.max(lane.last, lane.since);
-			// The oldest urgent or critical block owed; and of those it has (the piece, or the block), since it could send it:
-			// silence while it still fetches one itself means nothing yet (as scheduler.ts clock).
+			// The oldest extra critical or critical block owed; and of those it has (the piece, or the block), since it could
+			// send it: silence while it still fetches one itself means nothing yet (as scheduler.ts clock).
 			let oldest = Infinity, ready = Infinity;
 			for (const [key, o] of lane.owed) if (o.p >= CRITICAL) {
 				oldest = Math.min(oldest, o.at);
@@ -548,7 +549,7 @@ export class Neighbour {
 
 	close(): void { this.link.close(); }
 
-	/** Wake sends waiting for urgent blocks elsewhere to finish. */
+	/** Wake sends waiting for extra critical blocks elsewhere to finish. */
 	nudge(): void { for (const n of this.nudges.splice(0)) n(); }
 	/** A wait for a nudge, or `ms`; its timer goes once it is nudged (a hidden tab would otherwise gather them all to
 	 * its next second). */
@@ -577,7 +578,7 @@ export class Neighbour {
 		else lane.asks.push({ r: m.r, i: m.i, b: m.b, p: m.p, ...(m.s && { s: true }), ...(m.e && { e: true }) });
 		this.host.changed([[m.r, m.i]]);
 		void this.serve(lane);
-		this.host.nudge(); // an urgent ask wakes sends that wait for urgent ones elsewhere
+		this.host.nudge(); // an extra critical ask wakes sends that wait for extra critical ones elsewhere
 	}
 
 	/** An ask on a lane, being sent or not yet, goes up to `p`; one not asked is left as it is (never queued again). */
@@ -598,7 +599,7 @@ export class Neighbour {
 	/** An ask's block looked up; of one nobody can bring, the other end is told `none` and the ask goes. */
 	private load(link: Link, a: Ask): Promise<void> {
 		a.loading = true;
-		return this.host.view(a.r, a.i, a.b, a.p === URGENT, this).then((v) => { a.view = v; }, (e: unknown) => {
+		return this.host.view(a.r, a.i, a.b, a.p === EXTRA_CRITICAL, this).then((v) => { a.view = v; }, (e: unknown) => {
 			if (!(e instanceof Unavailable)) throw e;
 			a.gone = true;
 		}).finally(() => {
@@ -639,7 +640,7 @@ export class Neighbour {
 				const ready = asks.filter((a) => !a.gone && this.servable(a));
 				if (!ready.length) {
 					link.sending = 'waiting';
-					link.urgentSince = 0;
+					link.extraCriticalSince = 0;
 					await Promise.race([this.nudged(WAIT_MS), ...asks.flatMap((a) => (a.view ? [a.view.next().catch(() => { a.gone = true; })] : []))]);
 					continue;
 				}
@@ -684,12 +685,12 @@ export class Neighbour {
 					continue;
 				}
 				const f = nextFrame(a, this.frames(a));
-				// Sending an urgent block: since its first frame (others hold back for the first second of it, outranked).
-				link.urgentSince = a.p !== URGENT ? 0 : link.urgentSince || performance.now();
+				// Sending an extra critical block: since its first frame (others hold back for the first second of it, outranked).
+				link.extraCriticalSince = a.p !== EXTRA_CRITICAL ? 0 : link.extraCriticalSince || performance.now();
 				link.sendFrame(a.r, a.i, a.b * BLOCK + f * FRAME, view.bytes.subarray(f * FRAME, (f + 1) * FRAME));
 				a.sent = (a.sent ?? 0) + 1;
 				if (a.sent >= this.frames(a)) {
-					link.urgentSince = 0;
+					link.extraCriticalSince = 0;
 					h.gave(a.r, a.i, this.id);
 					done(a);
 				}
@@ -699,7 +700,7 @@ export class Neighbour {
 		} finally {
 			link.serving = false;
 			link.sending = link.dropped = null;
-			link.urgentSince = 0;
+			link.extraCriticalSince = 0;
 		}
 	}
 

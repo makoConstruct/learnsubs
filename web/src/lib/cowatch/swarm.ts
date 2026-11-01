@@ -7,7 +7,7 @@ import { leastUseful, limitCapacity, natClass, neighbourLimit, Overlay, type Nat
 import { Head, type Index } from './head';
 import { buffered, linkTelemetry, type Telemetry } from './telemetry';
 import { tuning } from './pace';
-import { choose, CRITICAL, eec, LATER, laterOrder, nearHead, order, SOON, URGENT, urgentRead, weight, windows, type Priority } from './picker';
+import { choose, CRITICAL, eec, LATER, laterOrder, nearHead, order, SOON, EXTRA_CRITICAL, extraCriticalRead, weight, windows, type Priority } from './picker';
 import { bitmap, BLOCK, blockKey, details, matches, MAX_PIECES, MAX_TTL, message, META, pexes, PIECE, VIDEO, type Details, type Expected, type Hello, type Msg } from './protocol';
 import { hedge, MAX_MOVES, prior, reroute, started, type Asked, type Holding, type Pending, type Plan, type Why } from './scheduler';
 import { Drr, targets, type Want } from './share';
@@ -27,7 +27,7 @@ export type { Signal } from './webrtc';
  *
  * Every peer fetches the whole film, from where its video is reading on (then wrapping round to the start): what the
  * video waits for first, then the next seconds, the next minute, and the rest rarest first (picker.ts). It sends, over
- * all its links, urgent blocks before others.
+ * all its links, extra critical blocks before others.
  *
  * Either endpoint may create the WebRTC offer, independently of who dialled. STUN only: pairs that can't connect
  * directly get the film through other peers. */
@@ -36,7 +36,7 @@ export { PIECE, BLOCK, META, VIDEO, message, matches, details, type Details, typ
 const AHEAD_IN_MEMORY = 96; // without disk to keep pieces on, how far ahead of its video a peer fetches
 const DEFER_MS = 1000; // a start block another viewer is fetching is left at least this long for it to bring (defers)
 const FLOWING_MS = 500; // a link waiting for room whose queue hasn't fallen for this long doesn't hold back the others' blocks
-const UNHEARD_MS = 5000; // an urgent or critical ask of which nothing has come is asked elsewhere after at least this
+const UNHEARD_MS = 5000; // an extra critical or critical ask of which nothing has come is asked elsewhere after at least this
 const OUTRANK_MS = 5; // which lane may send is worked out at most this often
 const SPLIT_MS = 250; // ... and the targets its saturated uplink is shared by; a round of them is this long at its upload
 const TICK_MS = 200; // lanes measured, quiet blocks hedged, missing ones asked for
@@ -102,7 +102,7 @@ export class Swarm {
 	readonly stalls = { lanes: 0, neighbours: 0 };
 	/** Neighbours lost to a failure in transfer, with their lanes' state then (the latest 20; a diagnostic). */
 	readonly lost: Record<string, unknown>[] = [];
-	/** Urgent or critical blocks asked again of a holder that has them, instead of waiting on another's own fetch:
+	/** Extra critical or critical blocks asked again of a holder that has them, instead of waiting on another's own fetch:
 	 * moved (nothing of them had come), or hedged once (some had). */
 	readonly waits = { moves: 0, hedges: 0, quiet: 0 };
 	/** Bytes of the film received while buffering to start, by the neighbour that sent them. */
@@ -165,7 +165,7 @@ export class Swarm {
 	private out = new Map<Link, number>(); // bytes each lane had sent at the last refresh
 	private gone = 0; // bytes sent on links since closed
 	// outranked, as last worked out, and the neighbours with frames to send at each start tier (fair)
-	private rank = { at: -Infinity, top: -1, urgent: [] as Link[], wants: new Map<number, Set<string>>() };
+	private rank = { at: -Infinity, top: -1, extraCritical: [] as Link[], wants: new Map<number, Set<string>>() };
 	private tiers = new Map<number, { drr: Drr; key: string; at: number; quanta: Map<string, number>; held: boolean }>(); // by tier
 	private startBytes = 0; // bytes of frames it needed received while buffering to start ...
 	private rxSamples: { at: number; bytes: number }[] = []; // ... at each second, the last 2 s
@@ -203,7 +203,7 @@ export class Swarm {
 			connect: (remote, id, role, publish, relay) => this.connect(remote, id, role, 'convex', relay, publish),
 			frame: (n, lane, b) => this.frame(n, lane, b),
 			message: (n, m) => this.message(n, m),
-			view: (r, i, b, urgent, to) => this.view(r, i, b, urgent, to),
+			view: (r, i, b, extraCritical, to) => this.view(r, i, b, extraCritical, to),
 			ready: (r, i, b, f) => this.frameReady(r, i, b, f),
 			rarity: (r, i) => { let k = 0; for (const n of this.peers.values()) if (n.has(r, i)) k++; return k; },
 			given: (r, i, to) => {
@@ -345,15 +345,15 @@ export class Swarm {
 	index(index: Index | null): void { this.head.index = index; }
 	/** Where the video is, in seconds, whether it is buffering to start (joining; not merely paused), and whether it is
 	 * starved (waits for data while it should play): the windows are measured from it (anchored to the video's reads,
-	 * head.ts), and only reads near it, or a starved video's, are urgent. While it buffers to start, the critical window
-	 * covers the start buffer. */
+	 * head.ts), and only reads near it, or a starved video's, are extra critical. While it buffers to start, the critical
+	 * window covers the start buffer. */
 	playhead(seconds: number, buffering: boolean, starved = false): void {
 		const before = this.from(), was = this.buffering, hungry = this.starved;
 		this.head.move(seconds);
 		this.buffering = buffering;
 		this.starved = starved;
 		if (this.from() === before && buffering === was && starved === hungry) return;
-		// Pieces on their way that are now within the critical window become urgent; those it left stay as they were.
+		// Pieces on their way that are now within the critical window become extra critical; those it left stay as they were.
 		// While it buffers to start, not the start window ahead of the head (asked for whole, as critical: read), only
 		// what is behind it. Starved, the piece it reads.
 		const head = this.headPiece(), video = [...this.pending.values()].filter((p) => p.r === VIDEO);
@@ -722,26 +722,26 @@ export class Swarm {
 	}
 
 	/** Whether another lane should have the upload before `link` sends a frame of priority `p`: it has a frame of higher
-	 * priority it can send now, or (below urgent) has sent an urgent one in the last second. Strict priority across every
-	 * link sharing this uplink, among frames that can go, so one peer's start isn't shared lane by lane with another's
-	 * prefetch. A lane whose association has stalled doesn't count: it can't use the upload, and holding the others back
-	 * for it would stall everything. (One whose queue is full, waiting for it to drain, does: on a full uplink every
-	 * lane's queue is, and leaving those out let soon and later frames share it with the start's critical ones.)
-	 * Worked out at most every OUTRANK_MS, as every frame on every lane asks. */
+	 * priority it can send now, or (below extra critical) has sent an extra critical one in the last second. Strict
+	 * priority across every link sharing this uplink, among frames that can go, so one peer's start isn't shared lane by
+	 * lane with another's prefetch. A lane whose association has stalled doesn't count: it can't use the upload, and
+	 * holding the others back for it would stall everything. (One whose queue is full, waiting for it to drain, does: on a
+	 * full uplink every lane's queue is, and leaving those out let soon and later frames share it with the start's
+	 * critical ones.) Worked out at most every OUTRANK_MS, as every frame on every lane asks. */
 	private outranked(link: Link, p: number): boolean {
 		const c = this.ranks(performance.now());
-		return c.top > p || (p < URGENT && c.urgent.some((l) => l !== link));
+		return c.top > p || (p < EXTRA_CRITICAL && c.extraCritical.some((l) => l !== link));
 	}
 	private ranks(now: number) {
 		const c = this.rank;
 		if (now - c.at < OUTRANK_MS) return c;
 		c.at = now;
 		c.top = -1;
-		c.urgent = [];
+		c.extraCritical = [];
 		c.wants = new Map();
 		for (const n of this.peers.values()) for (const { link: l } of n.lanes) {
 			if (l.closed || this.stalled(l, now)) continue;
-			if (l.urgentSince > 0 && l.urgentSince > now - 1000) c.urgent.push(l);
+			if (l.extraCriticalSince > 0 && l.extraCriticalSince > now - 1000) c.extraCritical.push(l);
 			for (const a of l.asks) {
 				const can = (a.p > c.top || (a.p >= CRITICAL && !this.split.off)) && this.servable(a);
 				if (can && a.p > c.top) c.top = a.p;
@@ -752,8 +752,8 @@ export class Swarm {
 	}
 
 	/** Whether `link` may send a frame of priority `p` now. While its uplink is saturated, the frames of each start tier
-	 * (critical, urgent) are shared among the neighbours with one to send there in proportion to their targets (share.ts
-	 * targets: by what each can forward, at least an even share to one short of it), by deficit round robin; the
+	 * (critical, extra critical) are shared among the neighbours with one to send there in proportion to their targets
+	 * (share.ts targets: by what each can forward, at least an even share to one short of it), by deficit round robin; the
 	 * association of one held back takes less, as SCTP shares what is written to it. Strict priority across tiers stays
 	 * (outranked); below critical, and while its uplink has room, everyone gets what it asks. */
 	private fair(link: Link, p: number): boolean {
@@ -796,37 +796,37 @@ export class Swarm {
 	}
 
 	/** Piece `i` of resource `r`: from the source's file, what this peer has, or its neighbours (waiting for one if need
-	 * be). `urgent`: something is waiting for it, so it is asked for before anything else. */
-	piece(r: number, i: number, urgent = false): Promise<Bytes> {
+	 * be). `extraCritical`: something is waiting for it, so it is asked for before anything else. */
+	piece(r: number, i: number, extraCritical = false): Promise<Bytes> {
 		const s = this.source;
 		if (s) return r === META ? Promise.resolve(s.meta.slice(i * PIECE, (i + 1) * PIECE)) : s.file.slice(i * PIECE, (i + 1) * PIECE).arrayBuffer().then((b) => new Uint8Array(b));
 		const key = `${r}:${i}`;
 		const p = this.pending.get(key);
 		if (p) {
-			if (urgent) this.upgrade(p);
+			if (extraCritical) this.upgrade(p);
 			return p.promise;
 		}
-		if (this.store.has(key)) return this.store.get(key).catch(() => this.piece(r, i, urgent));
+		if (this.store.has(key)) return this.store.get(key).catch(() => this.piece(r, i, extraCritical));
 		if (!this.welcome || i >= this.count(r)) return Promise.reject(new Error('past the end'));
-		const pend = this.expect(r, i, urgent);
+		const pend = this.expect(r, i, extraCritical);
 		this.recheck([[r, i]]);
 		this.pump();
 		return pend.promise;
 	}
 
-	/** A piece on its way becomes urgent: the lanes that owe its blocks are told (`up`), and raise them if they are still
-	 * queued. Never asked again there: a block already sent would come twice. */
+	/** A piece on its way becomes extra critical: the lanes that owe its blocks are told (`up`), and raise them if they
+	 * are still queued. Never asked again there: a block already sent would come twice. */
 	private upgrade(p: Pending) {
-		if (p.urgent) return;
-		p.urgent = true;
-		for (let b = 0; b < p.missing.length; b++) if (p.missing[b]) this.escalate(p, b, URGENT);
+		if (p.extraCritical) return;
+		p.extraCritical = true;
+		for (let b = 0; b < p.missing.length; b++) if (p.missing[b]) this.escalate(p, b, EXTRA_CRITICAL);
 		this.pump();
 	}
 
 	/** Whether a neighbour has block `b` of a piece on its way here: the piece, or the block of it (blocks). */
 	private brings(n: Neighbour, p: Pending, b: number): boolean { return n.has(p.r, p.i) || n.hasBlock(p.r, p.i, b); }
 	/** The holder that would bring block `b` soonest of those that have it and weren't asked for it; null if none has room. */
-	private better(p: Pending, b: number, priority: Priority, hs = this.holders(priority === URGENT)): Holding | null {
+	private better(p: Pending, b: number, priority: Priority, hs = this.holders(priority === EXTRA_CRITICAL)): Holding | null {
 		return choose(p.r, p.i, hs, priority, (h) => !this.brings(h.n, p, b) || p.asked[b].some((x) => x.n === h.n), { b });
 	}
 	/** Block `b`'s ask `a` goes to `to`: dropped where it was, asked there, labelled `why` (dupBy). Every move counts
@@ -837,10 +837,10 @@ export class Swarm {
 		if (capped) p.moved[b]++;
 		this.ask(to.n, p, b, priority, undefined, why);
 	}
-	/** Block `b`, asked when it could wait, is now wanted at `priority`. Of a holder that has it, or (critical or urgent
-	 * only) one whose frames of it have begun to come, it is raised where it is; of one still fetching it, it moves to the
-	 * holder that has it and would bring it soonest (or is raised, if none can): an urgent or critical block isn't left
-	 * waiting on another peer's own fetch (I3). */
+	/** Block `b`, asked when it could wait, is now wanted at `priority`. Of a holder that has it, or (critical or extra
+	 * critical only) one whose frames of it have begun to come, it is raised where it is; of one still fetching it, it
+	 * moves to the holder that has it and would bring it soonest (or is raised, if none can): an extra critical or
+	 * critical block isn't left waiting on another peer's own fetch (I3). */
 	private escalate(p: Pending, b: number, priority: Priority) {
 		for (const a of [...p.asked[b]]) {
 			const o = a.lane.owed.get(blockKey(p.r, p.i, b));
@@ -851,8 +851,8 @@ export class Swarm {
 			this.move(p, b, a, to, priority, 'escalate', false);
 		}
 	}
-	/** Every tick, an urgent or critical ask that isn't coming is asked of the holder that has the block and would bring
-	 * it soonest, without closing its lane:
+	/** Every tick, an extra critical or critical ask that isn't coming is asked of the holder that has the block and would
+	 * bring it soonest, without closing its lane:
 	 * - Owed by a holder that doesn't have the block, with none of it sent for max(DEFER_MS, twice its expected arrival
 	 *   from the source) since it was asked as one (or its last frame came): moved if none of it has come, else hedged
 	 *   there once (one extra copy, I5) (`unwait`; its lane's stall clock leaves such blocks out).
@@ -865,7 +865,7 @@ export class Swarm {
 		for (const p of [...this.pending.values()]) {
 			const priority = this.priority(p, w);
 			if (priority < CRITICAL) continue;
-			const hs = priority === URGENT ? any : all, source = hs.find((h) => h.source);
+			const hs = priority === EXTRA_CRITICAL ? any : all, source = hs.find((h) => h.source);
 			for (let b = 0; b < p.missing.length; b++) if (p.missing[b]) for (const a of [...p.asked[b]]) {
 				const o = a.lane.owed.get(blockKey(p.r, p.i, b)), begun = started(p, b);
 				if (!o || o.p < CRITICAL) continue;
@@ -895,7 +895,7 @@ export class Swarm {
 	 * that asked each other for the same block, each fetching it, would wait for each other: the one with the smaller id
 	 * says it can't send it (Unavailable), and the other asks elsewhere. A piece it no longer holds (memory keeps only
 	 * the latest) is fetched again. */
-	private async view(r: number, i: number, b: number, urgent: boolean, to?: Neighbour): Promise<FrameView> {
+	private async view(r: number, i: number, b: number, extraCritical: boolean, to?: Neighbour): Promise<FrameView> {
 		const start = b * BLOCK, end = Math.min(start + BLOCK, this.length(r, i)), s = this.source, key = `${r}:${i}`;
 		const whole = (bytes: Uint8Array): FrameView => ({ bytes, has: () => true, next: () => new Promise<void>(() => {}) });
 		if (s) return whole(r === META ? s.meta.slice(i * PIECE + start, i * PIECE + end) :
@@ -905,26 +905,26 @@ export class Swarm {
 		}
 		let p = this.pending.get(key);
 		if (!p) {
-			this.piece(r, i, urgent).catch(() => {});
+			this.piece(r, i, extraCritical).catch(() => {});
 			p = this.pending.get(key);
-			if (!p) return whole((await this.piece(r, i, urgent)).slice(start, end));
+			if (!p) return whole((await this.piece(r, i, extraCritical)).slice(start, end));
 		}
 		const q = p;
 		if (q.away || (to && this.me < to.id && q.asked[b].some((a) => a.n === to))) throw new Unavailable();
-		if (urgent) this.upgrade(q);
+		if (extraCritical) this.upgrade(q);
 		const f0 = start / FRAME;
 		return { bytes: q.buf.subarray(start, end), has: (f) => !!q.frames[f0 + f],
 			next: () => new Promise<void>((res, rej) => { q.waiting[b].push({ res, rej }); }) }; // rejected if nobody can bring it (recheck)
 	}
 
-	private expect(r: number, i: number, urgent: boolean): Pending {
+	private expect(r: number, i: number, extraCritical: boolean): Pending {
 		const len = this.length(r, i), frames = Math.ceil(len / FRAME), blocks = Math.ceil(len / BLOCK);
 		let resolve!: (b: Bytes) => void, reject!: (e: Error) => void;
 		const promise = new Promise<Bytes>((res, rej) => { resolve = res; reject = rej; });
 		promise.catch(() => {});
 		const missing = Array.from({ length: blocks }, (_, b) => Math.ceil(Math.min(BLOCK, len - b * BLOCK) / FRAME));
 		const p: Pending = { r, i, buf: new Uint8Array(len), frames: new Uint8Array(frames), left: frames, missing,
-			asked: missing.map(() => []), moved: new Uint8Array(blocks), urgent, waiting: missing.map(() => []), away: false, promise, resolve, reject };
+			asked: missing.map(() => []), moved: new Uint8Array(blocks), extraCritical, waiting: missing.map(() => []), away: false, promise, resolve, reject };
 		this.pending.set(`${r}:${i}`, p);
 		return p;
 	}
@@ -990,8 +990,8 @@ export class Swarm {
 		if (l) p.asked[b].push({ n, lane: l, at: performance.now(), why, eta });
 	}
 
-	/** The neighbours as the picker weighs them: room to take an ask, and how soon each would deliver. For urgent
-	 * blocks, room among the urgent ones; for `later` ones, on slow lanes too. One
+	/** The neighbours as the picker weighs them: room to take an ask, and how soon each would deliver. For extra critical
+	 * blocks, room among the extra critical ones; for `later` ones, on slow lanes too. One
 	 * that has asked this peer for a piece is fetching it from here, or has let it go since it said it had it (memory
 	 * keeps only the latest): asked in turn, the two would wait for each other. */
 	/** The later pieces in order, rebuilt when where they start or the windows change, and at most once a second as what
@@ -1006,7 +1006,7 @@ export class Swarm {
 		this.lateOrder = { key, at: now, pieces };
 		return pieces;
 	}
-	private holders(urgent: boolean, later = false): Holding[] {
+	private holders(extraCritical: boolean, later = false): Holding[] {
 		return [...this.peers.values()].map((n) => {
 			const o = this.overlay.get(n.id), spare = o?.spare ?? n.info.spare, saturated = o?.saturated ?? false;
 			let asking: Set<string> | undefined; // the pieces it is asking for, looked up once
@@ -1018,8 +1018,8 @@ export class Swarm {
 				has: (r: number, i: number, b?: number) => (n.has(r, i) && !asked(r, i)) || (b !== undefined && n.hasBlock(r, i, b)),
 				fetching: (r: number, i: number) => n.fetching(r, i) && !asked(r, i),
 				get weight() {
-					// An urgent block waits for room among the urgent ones a lane owes, not behind the rest (room).
-					return weight(n.room(later ? LATER : urgent ? URGENT : CRITICAL), spare, saturated);
+					// An extra critical block waits for room among the extra critical ones a lane owes, not behind the rest (room).
+					return weight(n.room(later ? LATER : extraCritical ? EXTRA_CRITICAL : CRITICAL), spare, saturated);
 				} };
 		});
 	}
@@ -1028,7 +1028,7 @@ export class Swarm {
 	 * the best rate this peer measures from any neighbour if more (optimism under uncertainty, design note §3): a
 	 * viewer's capacity is its measured upload, 0 until someone asks it, so the floor would keep it from ever being asked,
 	 * and measured. Its first lane measurement replaces this (young-lane rule). A wrong guess costs little: a lane not
-	 * yet measured holds MIN_ASKED (2) blocks, 512 KiB, and an urgent or critical one late on it is hedged (I5). */
+	 * yet measured holds MIN_ASKED (2) blocks, 512 KiB, and an extra critical or critical one late on it is hedged (I5). */
 	private prior(n: Neighbour): number {
 		const o = this.overlay.get(n.id), capacity = o?.capacity ?? n.info.capacity, own = prior(capacity, o ? o.neighbours.filter((id) => id !== this.me).length : 0);
 		if (n.info.source) return own;
@@ -1064,20 +1064,20 @@ export class Swarm {
 		return { ...w, starting: this.buffering && k < Math.min(w.critical, n - at) };
 	}
 	private priority(p: Pending, w: { critical: number; soon: number }): Priority {
-		if (p.urgent) return URGENT;
-		if (p.r === META) return URGENT; // the player is made only once the meta has come: every start waits for it
+		if (p.extraCritical) return EXTRA_CRITICAL;
+		if (p.r === META) return EXTRA_CRITICAL; // the player is made only once the meta has come: every start waits for it
 		const n = this.count(VIDEO), k = (p.i - this.from() + n) % n;
 		return k < w.critical ? CRITICAL : k < w.soon ? SOON : LATER;
 	}
 
 	/** Ask for what's missing: blocks of pieces on their way that nobody is sending, then new pieces in the picker's
 	 * order, each block of the neighbour weighed best, while neighbours have room. While it buffers to start, nothing
-	 * past the start window (but the meta and urgent reads) until the window is whole: what it fetched beyond shared the
-	 * source's link with the start buffer (the tree sent 1.8 times the buffer before its player started). */
+	 * past the start window (but the meta and extra critical reads) until the window is whole: what it fetched beyond
+	 * shared the source's link with the start buffer (the tree sent 1.8 times the buffer before its player started). */
 	private pump() {
 		if (this.source || this.closed || !this.welcome || !this.loaded || !this.peers.size) return;
 		const all = this.holders(false), any = this.holders(true), later = this.holders(false, true), w = this.windows(), n = this.count(VIDEO), at = this.from();
-		const hs = (priority: Priority) => (priority === URGENT ? any : priority === LATER ? later : all);
+		const hs = (priority: Priority) => (priority === EXTRA_CRITICAL ? any : priority === LATER ? later : all);
 		// Only with another viewer to stripe with: alone with the source, the start window comes in film order (I6).
 		const spread = w.starting && all.some((h) => !h.source);
 		const live = (a: Asked) => !a.lane.link.closed && !a.lane.stuck;
@@ -1101,7 +1101,7 @@ export class Swarm {
 		// them in (picker.ts order): what no other viewer has or fetches first, then this peer's own order.
 		const peers = (i: number) => all.reduce((k, h) => k + (!h.source && (h.has(VIDEO, i) || h.fetching(VIDEO, i)) ? 1 : 0), 0);
 		const key = (p: Pending) => (p.r === META ? -1 : spread && from(p) < w.critical ? peers(p.i) * 2 ** 32 + this.tie[p.i] : 2 ** 40 + from(p));
-		for (const p of [...this.pending.values()].sort((a, b) => Number(b.urgent) - Number(a.urgent) || key(a) - key(b))) {
+		for (const p of [...this.pending.values()].sort((a, b) => Number(b.extraCritical) - Number(a.extraCritical) || key(a) - key(b))) {
 			const priority = this.priority(p, w);
 			// Asked when it was further off: raised where it was asked, or moved (escalate; a block owed at critical is
 			// timed from then).
@@ -1113,7 +1113,7 @@ export class Swarm {
 		const lacks = (r: number) => (i: number) => !this.store.has(`${r}:${i}`) && !this.pending.has(`${r}:${i}`);
 		const meta = Array.from({ length: this.count(META) }, (_, i) => i).filter(lacks(META));
 		const reach = this.store.persistent ? n : Math.min(n, AHEAD_IN_MEMORY);
-		for (const x of order({ n, at, ...w, reach, urgent: new Set(), meta, lacks: lacks(VIDEO), holders: all, tie: this.tie, spread: spread,
+		for (const x of order({ n, at, ...w, reach, extraCritical: new Set(), meta, lacks: lacks(VIDEO), holders: all, tie: this.tie, spread: spread,
 			later: this.later(n, at, w.soon, reach, all, now) })) {
 			if (held(x.r, x.p)) return;
 			// Slow lanes take only later asks: with no room above, there may still be room for those.
@@ -1151,7 +1151,7 @@ export class Swarm {
 	/** The pieces on their way, as the scheduler's ticks see them. */
 	private plan(): Plan {
 		const w = this.windows(), size = this.welcome!.sizes[VIDEO], head = this.headByte(), at = this.head.seconds;
-		return { pending: [...this.pending.values()], priority: (p) => this.priority(p, w), holders: (urgent) => this.holders(urgent),
+		return { pending: [...this.pending.values()], priority: (p) => this.priority(p, w), holders: (extraCritical) => this.holders(extraCritical),
 			ask: (n, p, b, priority, lane, why) => this.ask(n, p, b, priority, lane, why),
 			// Once it plays: when the playhead reaches the block, through the film's index (or at its average bitrate) from
 			// the anchored head.
@@ -1400,7 +1400,7 @@ export class Swarm {
 		const byte = this.head.byte(this.seconds, this.welcome?.sizes[VIDEO] ?? 0, from);
 		if (byte === null) return null;
 		const i = Math.floor(byte / PIECE), key = `${VIDEO}:${i}`, p = this.pending.get(key);
-		return { i, held: !!this.source || this.store.has(key), saved: this.store.retained(key), pending: p ? { left: p.left, urgent: p.urgent, asked: p.asked.flat().length } : null, starved: this.starved };
+		return { i, held: !!this.source || this.store.has(key), saved: this.store.retained(key), pending: p ? { left: p.left, extraCritical: p.extraCritical, asked: p.asked.flat().length } : null, starved: this.starved };
 	}
 
 	/** How much of the film this peer has, from 0 to 1. */
@@ -1453,11 +1453,11 @@ export class Swarm {
 		if (r === VIDEO) this.head.read(start, Math.min(end, (i + 1) * PIECE - 1));
 		if (r === VIDEO && i !== this.at) { this.at = i; this.pump(); }
 		// The head is anchored to the video's first read after a jump (head.ts), so the keyframe before where it joins, or
-		// a seek back, is the head, not behind it. Buffering to start, the video waits for the whole start window, which is
-		// asked for as critical: one read inside it made urgent would go before every other start block, its own and other
-		// viewers', at the source. A starved video's reads are urgent wherever they are.
-		const head = this.headPiece(), critical = this.windows().critical, n = this.count(VIDEO), inWindow = head !== null && (i - head + n) % n < critical;
-		const data = await this.piece(r, i, r !== VIDEO || this.starved || (!(this.buffering && inWindow) && urgentRead(i, head, critical)));
+		// a seek back, is the head, not behind it. Buffering to start too, the read the video waits on goes first: it plays as
+		// soon as it has it, not once the start window (asked in this peer's own order, with other viewers) is whole. A
+		// starved video's reads go first wherever they are.
+		const head = this.headPiece(), critical = this.windows().critical;
+		const data = await this.piece(r, i, r !== VIDEO || this.starved || extraCriticalRead(i, head, critical));
 		return data.slice(start - i * PIECE, Math.min(end + 1, (i + 1) * PIECE) - i * PIECE);
 	}
 

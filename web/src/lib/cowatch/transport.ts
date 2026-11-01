@@ -40,8 +40,8 @@ export class Link {
 	serving = false;
 	/** The block being sent, when the child said it has it from elsewhere. */
 	dropped: string | null = null;
-	/** When this link started sending an urgent block, while it is. */
-	urgentSince = 0;
+	/** When this link started sending an extra critical block, while it is. */
+	extraCriticalSince = 0;
 	/** Waiting for the channel's queue to drain: its association sends as fast as it can; since when. */
 	blocked = false;
 	blockedSince = 0;
@@ -265,9 +265,9 @@ export class Link {
 		catch (e) { throw failure(this.stage, t('cowatch.failure.sendMessageFail'), e); }
 	}
 	/** Send `data`, which starts `off` bytes into piece `i` of resource `r`, keeping no more queued than the channel
-	 * sends in BUFFERED_S: enough that it never idles, little enough that something urgent isn't stuck behind a lot.
-	 * `dropped`: stop part way, because the other end no longer needs the rest. `back`: last frame first (a second copy
-	 * of a block already arriving from its start: the two meet, and little comes twice). */
+	 * sends in BUFFERED_S: enough that it never idles, little enough that something extra critical isn't stuck behind a
+	 * lot. `dropped`: stop part way, because the other end no longer needs the rest. `back`: last frame first (a second
+	 * copy of a block already arriving from its start: the two meet, and little comes twice). */
 	async sendBlock(r: number, i: number, off: number, data: Bytes, dropped = () => false, back = false): Promise<void> {
 		const frames = Math.ceil(data.length / FRAME);
 		for (let k = 0; k < frames; k++) {

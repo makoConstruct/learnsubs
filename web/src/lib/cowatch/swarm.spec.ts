@@ -14,7 +14,7 @@ function fakeLink(remote: string, id = `${remote}-first`) {
 		remote, id, closed: false, relay: false, relayed: vi.fn(() => false), stage: 'welcome', transfer: undefined, rtt: undefined as number | undefined,
 		asks: [] as { r: number; i: number; b: number; p: number }[], sending: null as string | null, dropped: null as string | null,
 		path: undefined as unknown, measure: vi.fn(async () => {}),
-		urgentSince: 0, lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
+		extraCriticalSince: 0, lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
 		fallen(now: number): number { return Link.prototype.fallen.call(this as unknown as Link, now); },
 		onjson: (_v: unknown) => {}, onbinary: (_b: ArrayBuffer) => {}, onclose: () => {},
 		setStage: vi.fn(), refreshRtt: vi.fn(async () => {}), send: vi.fn((m: { t: string }) => { sent.push(m); }), sendPacked: vi.fn((b: Uint8Array) => { sent.push(message(unpack(b.slice().buffer))); }),
@@ -261,7 +261,7 @@ describe('Swarm: the start window', () => {
 		expect(first[0]).toBe(0);
 		sw.close();
 	});
-	it('doesn’t make the start window urgent when the playhead moves while buffering', async () => {
+	it('doesn’t make the start window extra critical when the playhead moves while buffering', async () => {
 		const { sw, add } = await viewer();
 		sw.playhead(20, true); // pieces 2 and 3
 		const src = add('source', { source: true });
@@ -314,7 +314,7 @@ describe('Swarm: what holds a send', () => {
 		const { sw, add } = await source();
 		const a = add('a'), b = add('b'), host = (sw as unknown as Inside).host;
 		await vi.advanceTimersByTimeAsync(1000);
-		// Idle, then asked an urgent block: it waits for room on an association that sends nothing.
+		// Idle, then asked an extra critical block: it waits for room on an association that sends nothing.
 		Object.assign(a.link, { sending: null, blocked: true, blockedSince: 100, lastSent: 0, asks: [{ r: VIDEO, i: 2, b: 0, p: 3 }] });
 		expect(host.outranked(b.asLink, 2)).toBe(false);
 		Object.assign(a.link, { blockedSince: performance.now() - 100, lastSent: performance.now() - 100 }); // full, but draining
@@ -371,20 +371,16 @@ describe('Swarm: what holds a send', () => {
 });
 
 describe('Swarm: the video’s reads', () => {
-	it('while buffering to start, asks a read of the start window as critical, like the rest of it; once playing, as urgent', async () => {
+	it('while buffering to start, asks the read the video waits on as extra critical, and the rest of the start window as critical', async () => {
 		const { sw, add } = await viewer();
 		const src = add('source', { source: true });
 		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
 		sw.playhead(0, true);
 		void sw.read(VIDEO, 0, 10).catch(() => {});
 		vi.advanceTimersByTime(200);
-		const asked = (i: number) => src.sent.filter((m) => m.t === 'req' && m.r === VIDEO && m.i === i).map((m) => m.p);
-		expect(new Set(asked(0))).toEqual(new Set([2])); // critical, as piece 1 is
-		expect(src.sent.some((m) => m.t === 'up' && m.i === 0)).toBe(false);
-		sw.playhead(0, false);
-		void sw.read(VIDEO, 0, 10).catch(() => {});
-		vi.advanceTimersByTime(200);
-		expect(src.sent.some((m) => m.t === 'up' && m.i === 0 && m.p === 3)).toBe(true); // the video waits for it now
+		const asked = (i: number) => src.sent.filter((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === i).map((m) => m.p);
+		expect(asked(0)).toContain(3); // the video waits for it: it plays as soon as it has it
+		expect(new Set(asked(1))).toEqual(new Set([2]));
 		sw.close();
 	});
 });
@@ -398,20 +394,19 @@ describe('Swarm: a read behind the head', () => {
 		vi.advanceTimersByTime(200);
 		void sw.read(VIDEO, 3 * PIECE, 3 * PIECE + 10).catch(() => {}); // the keyframe before: the head now
 		vi.advanceTimersByTime(200);
-		const asked = src.sent.filter((m) => m.t === 'req' && m.r === VIDEO && m.i === 3).map((m) => m.p);
-		expect(asked.length).toBeGreaterThan(0);
-		expect(asked.every((p) => p === 2)).toBe(true); // critical, with the rest of the start window
+		const asked = src.sent.filter((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === 3).map((m) => m.p);
+		expect(asked).toContain(3); // the video waits for it
 		expect(sw.covers(40, 20)).toBe(false);
 		sw.close();
 	});
-	it('playing, asks a read behind the head as urgent however far back (a seek back)', async () => {
+	it('playing, asks a read behind the head as extra critical however far back (a seek back)', async () => {
 		const { sw, add } = await viewer();
 		const src = add('source', { source: true });
 		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
 		sw.playhead(70, false); // piece 7 of 8; critical 10 s is two pieces
 		vi.advanceTimersByTime(200);
 		void sw.read(VIDEO, 1 * PIECE, 1 * PIECE + 10).catch(() => {});
-		// Asked already (the film is fetched whole, what is played last) or not: urgent now.
+		// Asked already (the film is fetched whole, what is played last) or not: extra critical now.
 		expect(src.sent.some((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === 1 && m.p === 3)).toBe(true);
 		sw.close();
 	});
@@ -482,7 +477,7 @@ describe('Swarm: two viewers starting together', () => {
 });
 
 describe('Swarm: the meta', () => {
-	it('is asked for as urgent: the player waits for it before anything', async () => {
+	it('is asked for as extra critical: the player waits for it before anything', async () => {
 		const { sw, add } = await viewer();
 		const src = add('source', { source: true });
 		sw.playhead(0, true);
@@ -503,8 +498,8 @@ describe('Swarm: the meta', () => {
 	});
 });
 
-describe('Swarm: urgent and critical blocks don’t wait on a forwarder’s own fetch', () => {
-	type Expecting = { expect(r: number, i: number, urgent: boolean): Pending };
+describe('Swarm: extra critical and critical blocks don’t wait on a forwarder’s own fetch', () => {
+	type Expecting = { expect(r: number, i: number, extraCritical: boolean): Pending };
 	/** Piece 0 asked of the source (room for its four blocks only), piece 1 of `f` at soon, then room at the source. */
 	async function forwarded(o: { has?: boolean; p?: number } = {}) {
 		const { sw, add } = await viewer();
@@ -561,7 +556,7 @@ describe('Swarm: urgent and critical blocks don’t wait on a forwarder’s own 
 	});
 });
 
-describe('Swarm: urgent and critical blocks don’t wait on a forwarder’s own fetch, while playing', () => {
+describe('Swarm: extra critical and critical blocks don’t wait on a forwarder’s own fetch, while playing', () => {
 	it('hedges once, after a second, a block the video soon needs that a forwarder stalls on, part delivered', async () => {
 		const { sw, add } = await viewer();
 		const source = add('source', { source: true }), f = add('f');
@@ -574,7 +569,7 @@ describe('Swarm: urgent and critical blocks don’t wait on a forwarder’s own 
 		f.link.onbinary(frames(1, 3, 0, 1)[0]); // one frame of block 3, then nothing: it waits for the rest itself
 		const run = (ms: number) => { for (let t = 0; t < ms; t += 200) { Object.assign(source.n.lanes[0], { rate: 64 * BLOCK }); vi.advanceTimersByTime(200); } };
 		Object.assign(source.n.lanes[0], { rate: 64 * BLOCK });
-		sw.playhead(10.2, false); // the video is in piece 1 now: urgent; block 3 is 7 s off
+		sw.playhead(10.2, false); // the video is in piece 1 now: extra critical; block 3 is 7 s off
 		expect(sw.waits.moves).toBe(3); // the blocks of which nothing had come go to the source at once
 		run(800);
 		expect(source.sent.filter((m) => m.t === 'req' && m.i === 1 && m.b === 3)).toEqual([]);
@@ -630,8 +625,8 @@ describe('Swarm: a forwarder’s lanes, frame by frame', () => {
 	});
 });
 
-describe('Swarm: an urgent or critical ask that sends nothing', () => {
-	type Unsticking = Inside & { unstick(now: number): void; expect(r: number, i: number, urgent: boolean): Pending };
+describe('Swarm: an extra critical or critical ask that sends nothing', () => {
+	type Unsticking = Inside & { unstick(now: number): void; expect(r: number, i: number, extraCritical: boolean): Pending };
 	/** Piece 0 critical (playing), its block 0 owed by `f`, which has it, asked at `at` and expected in 1 s; `g` has it
 	 * too, with room. The tick's pass is called directly, at the times given: nothing else moves the ask meanwhile. */
 	async function queued(moved = 0) {
@@ -1139,7 +1134,7 @@ describe('Swarm: a saturated uplink shared by forwarding capacity', () => {
 	}
 	it('gives each neighbour wanting start blocks frames in proportion to its target: here 50 to 1', async () => {
 		expect(await share(true)).toBeLessThanOrEqual(256 / 50 + 2);
-		expect(await share(true, 3)).toBeLessThanOrEqual(256 / 50 + 2); // urgent ones too
+		expect(await share(true, 3)).toBeLessThanOrEqual(256 / 50 + 2); // extra critical ones too
 	});
 	it('shares nothing while the uplink isn’t saturated, nor below critical, nor while off: each gets what it asks', async () => {
 		expect(await share(false)).toBeGreaterThan(100);
@@ -1211,7 +1206,7 @@ describe('Swarm: the later order', () => {
 });
 
 describe('Swarm: a film whose bytes aren’t where the average bitrate puts them', () => {
-	it('asks the reads at the real position after a jump as urgent, not those behind it at the estimate', async () => {
+	it('asks the reads at the real position after a jump as extra critical, not those behind it at the estimate', async () => {
 		const { sw, add } = await viewer();
 		const src = add('source', { source: true });
 		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
@@ -1219,12 +1214,12 @@ describe('Swarm: a film whose bytes aren’t where the average bitrate puts them
 		void sw.read(VIDEO, 6 * PIECE, 6 * PIECE + 10).catch(() => {});
 		void sw.read(VIDEO, 4 * PIECE, 4 * PIECE + 10).catch(() => {});
 		vi.advanceTimersByTime(200);
-		const urgent = (i: number) => src.sent.some((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === i && m.p === 3);
-		expect(urgent(6)).toBe(true);
-		expect(urgent(4)).toBe(false);
+		const extraCritical = (i: number) => src.sent.some((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === i && m.p === 3);
+		expect(extraCritical(6)).toBe(true);
+		expect(extraCritical(4)).toBe(false);
 		sw.close();
 	});
-	it('asks a starved video’s reads as urgent', async () => {
+	it('asks a starved video’s reads as extra critical', async () => {
 		const { sw, add } = await viewer();
 		const src = add('source', { source: true });
 		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
@@ -1232,12 +1227,12 @@ describe('Swarm: a film whose bytes aren’t where the average bitrate puts them
 		void sw.read(VIDEO, 1 * PIECE, 1 * PIECE + 10).catch(() => {});
 		void sw.read(VIDEO, 5 * PIECE, 5 * PIECE + 10).catch(() => {}); // read ahead
 		vi.advanceTimersByTime(200);
-		const urgent = (i: number) => src.sent.some((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === i && m.p === 3);
-		expect(urgent(5)).toBe(false);
+		const extraCritical = (i: number) => src.sent.some((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === i && m.p === 3);
+		expect(extraCritical(5)).toBe(false);
 		sw.playhead(10.1, false, true);
 		void sw.read(VIDEO, 5 * PIECE, 5 * PIECE + 10).catch(() => {});
 		vi.advanceTimersByTime(200);
-		expect(urgent(5)).toBe(true);
+		expect(extraCritical(5)).toBe(true);
 		sw.close();
 	});
 	it('counts what it holds from the anchored head', async () => {

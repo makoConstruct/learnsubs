@@ -30,13 +30,13 @@ describe('the video’s reads', () => {
 		const sw = new Swarm('film-1', async () => {}, null);
 		await sw.ready;
 		sw.welcome = { t: 'welcome', sizes: [10, PIECES * PIECE], video: { type: 'video/mp4', name: 'a.mp4' } };
-		const urgent: [number, number, boolean][] = [];
-		sw.piece = async (r, i, u = false) => { urgent.push([r, i, u]); return new Uint8Array(PIECE); };
-		const read = async (r: number, i: number) => { urgent.length = 0; await sw.read(r, i * PIECE, i * PIECE); return urgent[0][2]; };
+		const extraCritical: [number, number, boolean][] = [];
+		sw.piece = async (r, i, u = false) => { extraCritical.push([r, i, u]); return new Uint8Array(PIECE); };
+		const read = async (r: number, i: number) => { extraCritical.length = 0; await sw.read(r, i * PIECE, i * PIECE); return extraCritical[0][2]; };
 		return { sw, read };
 	}
 
-	it('are all urgent until the playhead and the film’s duration are known', async () => {
+	it('are all extra critical until the playhead and the film’s duration are known', async () => {
 		const { sw, read } = await viewer();
 		expect(await read(VIDEO, 5)).toBe(true);
 		sw.playhead(0, true);
@@ -44,7 +44,7 @@ describe('the video’s reads', () => {
 		sw.close();
 	});
 
-	it('are urgent only near the playhead: the start buffer while it buffers to start, then the next seconds', async () => {
+	it('are extra critical only near the playhead: the start buffer while it buffers to start, then the next seconds', async () => {
 		const { sw, read } = await viewer();
 		sw.duration(SECONDS);
 		sw.playhead(0, true);
@@ -59,20 +59,20 @@ describe('the video’s reads', () => {
 		sw.close();
 	});
 
-	it('make a piece on its way urgent once the playhead comes near it', async () => {
+	it('make a piece on its way extra critical once the playhead comes near it', async () => {
 		const sw = new Swarm('film-1', async () => {}, null);
 		await sw.ready;
 		sw.welcome = { t: 'welcome', sizes: [10, PIECES * PIECE], video: { type: 'video/mp4', name: 'a.mp4' } };
 		sw.duration(SECONDS);
 		sw.playhead(0, false);
 		void sw.read(VIDEO, 0, 0).catch(() => {}); // where the video plays
-		void sw.read(VIDEO, 4 * PIECE, 4 * PIECE).catch(() => {}); // read ahead: not urgent, and on its way
-		const pending = (sw as unknown as { pending: Map<string, { urgent: boolean }> }).pending;
-		expect(pending.get(`${VIDEO}:4`)?.urgent).toBe(false);
+		void sw.read(VIDEO, 4 * PIECE, 4 * PIECE).catch(() => {}); // read ahead: not extra critical, and on its way
+		const pending = (sw as unknown as { pending: Map<string, { extraCritical: boolean }> }).pending;
+		expect(pending.get(`${VIDEO}:4`)?.extraCritical).toBe(false);
 		sw.playhead(25, false); // the next 10 s end at 3.5 MiB
-		expect(pending.get(`${VIDEO}:4`)?.urgent).toBe(false);
+		expect(pending.get(`${VIDEO}:4`)?.extraCritical).toBe(false);
 		sw.playhead(31, false); // ... and here at 4.1 MiB
-		expect(pending.get(`${VIDEO}:4`)?.urgent).toBe(true);
+		expect(pending.get(`${VIDEO}:4`)?.extraCritical).toBe(true);
 		sw.close();
 	});
 });
@@ -90,7 +90,7 @@ describe('the video’s reads on a film whose bytes aren’t where the average b
 		return { sw, read };
 	}
 
-	it('are urgent at the real position after a jump, not behind it or at the estimate', async () => {
+	it('are extra critical at the real position after a jump, not behind it or at the estimate', async () => {
 		const { sw, read } = await viewer();
 		sw.playhead(40, false); // a seek (or the join target)
 		expect(await read(6)).toBe(true); // the video's first read after it: where the head is
@@ -101,7 +101,7 @@ describe('the video’s reads on a film whose bytes aren’t where the average b
 		sw.close();
 	});
 
-	it('are urgent, buffering to start, over the bytes the film’s index puts in the start buffer', async () => {
+	it('are extra critical, buffering to start, over the bytes the film’s index puts in the start buffer', async () => {
 		const { sw, read } = await viewer();
 		sw.index([[0, 0], [40, PIECE]]); // the first 40 s in 1 MiB, the other 40 s in 7: 20 s from 40 s are 1 to 4.5 MiB
 		sw.playhead(40, true);
@@ -111,7 +111,7 @@ describe('the video’s reads on a film whose bytes aren’t where the average b
 		sw.close();
 	});
 
-	it('are all urgent while the video is starved', async () => {
+	it('are all extra critical while the video is starved', async () => {
 		const { sw, read } = await viewer();
 		sw.playhead(40, false);
 		expect(await read(6)).toBe(true);

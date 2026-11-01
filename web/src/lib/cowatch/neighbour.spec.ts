@@ -25,7 +25,7 @@ describe('nextAsk', () => {
 	it('keeps ties in the order asked', () => {
 		expect(nextAsk([ask(1, 2), ask(2, 2), ask(3, 2)], () => true, () => 2)).toBe(0);
 	});
-	it('serves urgent asks in the order asked, what it can send at once first', () => {
+	it('serves extra critical asks in the order asked, what it can send at once first', () => {
 		const asks = [ask(1, 3), ask(2, 3)], given = (_r: number, i: number) => (i === 1 ? 1 : 0);
 		expect(nextAsk(asks, () => true, (_r, i) => (i === 2 ? 0 : 5), given)).toBe(0);
 		expect(nextAsk(asks, (_r, i) => i === 2, () => 0, given)).toBe(1);
@@ -44,7 +44,7 @@ function fakeLink(id = 'first') {
 	const link = {
 		remote: 'peer-b', id, closed: false, stage: 'welcome', transfer: undefined,
 		asks: [] as Ask[], sending: null as string | null, dropped: null as string | null,
-		urgentSince: 0, lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
+		extraCriticalSince: 0, lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
 		problem: undefined as { stage: string; message: string } | undefined,
 		fallen(now: number): number { return Link.prototype.fallen.call(this as unknown as Link, now); },
 		onjson: (_v: unknown) => {}, onbinary: (_b: ArrayBuffer) => {}, onclose: () => {},
@@ -489,11 +489,11 @@ describe('Neighbour: lanes', () => {
 		for (let b = 0; b < 8; b++) expect(n.ask(VIDEO, 1 + (b >> 2), b % 4, 2)).not.toBe(n.lanes[0]);
 		n.lanes[1].owed.clear(); n.lanes[2].owed.clear();
 		n.lanes[1].stuck = n.lanes[2].stuck = true;
-		expect(n.ask(VIDEO, 2, 0, 3)).toBe(n.lanes[0]); // an urgent ask with only the slow lane left goes there
+		expect(n.ask(VIDEO, 2, 0, 3)).toBe(n.lanes[0]); // an extra critical ask with only the slow lane left goes there
 		n.lanes[0].first = now - 500; // young again: a first estimate isn't judged
 		expect(n.slow(n.lanes[0])).toBe(false);
 	});
-	it('has room for an urgent block among the urgent ones a lane owes: the rest it owes are sent after', () => {
+	it('has room for an extra critical block among the extra critical ones a lane owes: the rest it owes are sent after', () => {
 		const { n } = twoLanes([0, 2 * BLOCK]);
 		for (const l of n.lanes) for (let b = 0; b < 2; b++) l.owed.set(`1:9:${b}`, { at: 0, p: 2 });
 		expect([n.room(2), n.room(3)]).toEqual([0, 4]);
@@ -524,7 +524,7 @@ describe('Neighbour: lanes', () => {
 			expect(n.slow(slow)).toBe(false);
 		} finally { clock.mockRestore(); }
 	});
-	it('probes a slow lane only with a first ask (or a re-ask) below urgent: best() goes by eta, so a reroute, move or hedge, or an urgent ask, never lands on it', () => {
+	it('probes a slow lane only with a first ask (or a re-ask) below extra critical: best() goes by eta, so a reroute, move or hedge, or an extra critical ask, never lands on it', () => {
 		const clock = vi.spyOn(performance, 'now');
 		try {
 			clock.mockReturnValue(10_000);
@@ -535,7 +535,7 @@ describe('Neighbour: lanes', () => {
 			expect(n.best(2)).not.toBe(slow);
 			expect(n.best(3)).not.toBe(slow);
 			expect(n.best(2, (l) => l === n.lanes[1])).not.toBe(slow);
-			expect(n.ask(VIDEO, 1, 0, 3, undefined, { probe: true })).not.toBe(slow); // urgent: no probe
+			expect(n.ask(VIDEO, 1, 0, 3, undefined, { probe: true })).not.toBe(slow); // extra critical: no probe
 			expect(n.ask(VIDEO, 1, 1, 2, undefined, { back: true })).not.toBe(slow); // critical, default lane, a hedge: no probe
 			expect(n.ask(VIDEO, 1, 2, 2)).not.toBe(slow); // nor anything else not a first ask
 			expect(n.ask(VIDEO, 1, 3, 2, undefined, { probe: true })).toBe(slow); // a first ask: the probe
@@ -588,7 +588,7 @@ describe('Neighbour: lanes', () => {
 		const owe = (k: number, p = 2) => d.n.ask(VIDEO, 1 + k, 0, p as 0 | 1 | 2 | 3, lanes[k]);
 		return { ...d, t0, lanes, deliver, run, owe, closed: () => lanes.map((l, k) => (l.link.closed ? k : -1)).filter((k) => k >= 0) };
 	}
-	it('closes no lane of a sender holding all of them for others’ urgent blocks: every lane owing critical, all silent', async () => {
+	it('closes no lane of a sender holding all of them for others’ extra critical blocks: every lane owing critical, all silent', async () => {
 		vi.useFakeTimers();
 		try {
 			const s = await stalls();
@@ -739,11 +739,11 @@ describe('Neighbour: lanes', () => {
 			return [then, lane.stuck];
 		} finally { clock.mockRestore(); }
 	}
-	it('calls a lane stuck by its oldest owed urgent or critical block, though it trickles frames of others', () => {
+	it('calls a lane stuck by its oldest owed extra critical or critical block, though it trickles frames of others', () => {
 		expect(trickle(4 * BLOCK, [{ at: 0, p: 2 }], 2400, 2600)).toEqual([false, true]);
 		expect(trickle(4 * BLOCK, [{ at: 0, p: 3 }], 2400, 2600)).toEqual([false, true]);
 	});
-	it('doesn’t call a lane stuck by soon or later asks waiting behind newer urgent ones', () => {
+	it('doesn’t call a lane stuck by soon or later asks waiting behind newer extra critical ones', () => {
 		expect(trickle(4 * BLOCK, [{ at: 0, p: 1 }, { at: 0, p: 0 }, { at: 2000, p: 3 }], 2400, 4000)).toEqual([false, false]);
 	});
 	it('measures a lane in 250 ms windows: a young lane at once, a step within 500 ms', () => {
@@ -870,11 +870,11 @@ describe('Neighbour: serving', () => {
 		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 2, b: 0, p: 3 }); // upgraded where it waits
 		n.upload(first.asLink, { t: 'drop', r: VIDEO, i: 3, b: 2 });
 		await vi.waitFor(() => expect(n.idle()).toBe(true));
-		// The urgent block goes as soon as it is looked up; until then the one at hand does (it isn't waited for).
-		const all = frames(first), urgent = all.map((f, k) => (f.startsWith('2:') ? k : -1)).filter((k) => k >= 0);
-		expect(urgent.length).toBe(PER);
-		expect(urgent.at(-1)! - urgent[0]).toBe(PER - 1); // all together
-		expect(all.slice(0, urgent[0]).every((f) => f.startsWith('1:'))).toBe(true);
+		// The extra critical block goes as soon as it is looked up; until then the one at hand does (it isn't waited for).
+		const all = frames(first), extraCritical = all.map((f, k) => (f.startsWith('2:') ? k : -1)).filter((k) => k >= 0);
+		expect(extraCritical.length).toBe(PER);
+		expect(extraCritical.at(-1)! - extraCritical[0]).toBe(PER - 1); // all together
+		expect(all.slice(0, extraCritical[0]).every((f) => f.startsWith('1:'))).toBe(true);
 		expect(all.length).toBe(2 * PER);
 		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 3, b: 2, p: 0 });
 		await vi.waitFor(() => expect(n.idle()).toBe(true));
@@ -914,7 +914,7 @@ describe('Neighbour: serving', () => {
 		const { n, first } = neighbour(), release = hold(first);
 		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 1, b: 0, p: 0 });
 		await vi.waitFor(() => expect(first.link.room).toHaveBeenCalled());
-		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 1, b: 0, p: 3 }); // more urgent, for the one on its way
+		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 1, b: 0, p: 3 }); // more at priority 3, for the one on its way
 		expect(first.link.asks.map((a) => [a.i, a.p])).toEqual([[1, 3]]);
 		release();
 		await vi.waitFor(() => expect(n.idle()).toBe(true));
@@ -932,7 +932,7 @@ describe('Neighbour: serving', () => {
 		expect(first.link.asks.map((a) => [a.i, a.p])).toEqual([[1, 3], [2, 3], [3, 1]]);
 		release();
 		await vi.waitFor(() => expect(n.idle()).toBe(true));
-		expect(blocks(first)).toEqual(['1:0', '2:0', '3:0']); // urgent ones in the order asked
+		expect(blocks(first)).toEqual(['1:0', '2:0', '3:0']); // extra critical ones in the order asked
 	});
 	it('sends a critical block it holds while a soon one asked first waits for its own fetch, then resumes that one as its frames come', async () => {
 		const have = [true, false, false, false, false, false, false, false];
@@ -965,15 +965,15 @@ describe('Neighbour: serving', () => {
 		expect(blocks(first)).toEqual(['1:0', '2:0']);
 		expect(frames(first).slice(0, PER).every((f) => f.startsWith('1:'))).toBe(true);
 	});
-	it('marks a lane as sending an urgent block from its first frame until it is sent, and not after', async () => {
+	it('marks a lane as sending an extra critical block from its first frame until it is sent, and not after', async () => {
 		const { n, first } = neighbour(), at: number[] = [];
-		first.link.sendFrame.mockImplementation((_r, i) => { at.push(i === 1 ? first.link.urgentSince : -first.link.urgentSince); });
+		first.link.sendFrame.mockImplementation((_r, i) => { at.push(i === 1 ? first.link.extraCriticalSince : -first.link.extraCriticalSince); });
 		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 1, b: 0, p: 3 });
 		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 2, b: 0, p: 2 });
 		await vi.waitFor(() => expect(n.idle()).toBe(true));
-		expect(at.slice(0, PER).every((x) => x > 0 && x === at[0])).toBe(true); // the urgent block's frames: one start
-		expect(at.slice(PER).every((x) => x === 0)).toBe(true); // the critical one after it: not urgent
-		expect(first.link.urgentSince).toBe(0);
+		expect(at.slice(0, PER).every((x) => x > 0 && x === at[0])).toBe(true); // the extra critical block's frames: one start
+		expect(at.slice(PER).every((x) => x === 0)).toBe(true); // the critical one after it: not extra critical
+		expect(first.link.extraCriticalSince).toBe(0);
 	});
 	it('looks again as soon as a block it doesn’t hold is looked up: frames already come go at once', async () => {
 		vi.useFakeTimers();
@@ -1002,7 +1002,7 @@ describe('Neighbour: serving', () => {
 		await vi.waitFor(() => expect(n.idle()).toBe(true));
 		expect(blocks(first)).toEqual(['7:0', '5:0']);
 	});
-	it('tells the lanes that owe a block when it becomes urgent', () => {
+	it('tells the lanes that owe a block when it becomes extra critical', () => {
 		const { n, first } = neighbour();
 		n.ask(VIDEO, 4, 1, 1);
 		first.link.send.mockClear();
@@ -1047,12 +1047,12 @@ describe('Neighbour: serving', () => {
 		expect(nudge).toHaveBeenCalled();
 	});
 	it('holds back a frame while another link has one of higher priority', async () => {
-		let urgent = true;
-		const { n, first } = neighbour([], [], { outranked: () => urgent });
+		let extraCritical = true;
+		const { n, first } = neighbour([], [], { outranked: () => extraCritical });
 		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 1, b: 0, p: 2 });
 		await new Promise((r) => setTimeout(r, 150));
 		expect(first.link.sendFrame).not.toHaveBeenCalled();
-		urgent = false;
+		extraCritical = false;
 		n.nudge();
 		await vi.waitFor(() => expect(first.link.sendFrame).toHaveBeenCalledTimes(PER));
 	});
