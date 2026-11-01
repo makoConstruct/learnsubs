@@ -112,6 +112,19 @@ for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest gets 
 	await expect(video(bo)).toHaveJSProperty('duration', await video(ana).evaluate((v: HTMLVideoElement) => v.duration));
 });
 
+// In a mesh session, the least any peer holds shows by the play button, green once it is as much as they should hold.
+test('in a mesh session the least buffer over the peers shows, green once they all hold enough', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const least = (page: Page) => page.locator('.least');
+	const { page: ana, link } = await start(browser, 'Ana');
+	await expect(least(ana)).toHaveClass(/met/);
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await expect(least(ana)).toHaveClass(/met/, { timeout: 60_000 });
+	await expect(least(bo)).toHaveClass(/met/, { timeout: 60_000 });
+	await expect(least(bo)).toHaveText(/^\d+ s$/);
+});
+
 // On a film whose bytes aren't where the average bitrate puts them, a guest joining mid-film comes in on time: its swarm
 // asks for and counts the bytes the video really reads there.
 for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest joining a VBR film mid-film comes in on time`, async ({ browser }) => {

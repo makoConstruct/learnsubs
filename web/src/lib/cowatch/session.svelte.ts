@@ -205,6 +205,12 @@ export class Session {
 	}
 	/** The current film's links as this browser measures them (Telemetry.svelte); `measure`: measure their paths again. */
 	telemetry(measure = false): Telemetry | null { return this.net?.swarm.telemetry(measure) ?? null; }
+	/** The seconds of film each peer should hold from where it plays: JOIN_BUFFER, or what is left of the film from where
+	 * the room is. */
+	get bufferGoal() {
+		const r = this.playback(), duration = this.film?.duration || Infinity;
+		return r ? Math.min(JOIN_BUFFER, duration - position(r, this.now()) - 0.1) : JOIN_BUFFER;
+	}
 	/** Some controller here brings a relay (`cowatch.relays` hands those out). */
 	get relayBrought() {
 		return !!this.room?.peers.some((p) => p.control && p.relay);

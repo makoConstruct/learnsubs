@@ -21,6 +21,22 @@ export function linkTelemetry(peer: string, kind: Peering, lanes: readonly Count
 	return { peer, kind, lanes: lanes.length, bytesIn, bytesOut, ...(path && { path }), ...(ip && { ip }), ...(buffer !== undefined && { buffer }) };
 }
 
+/** Seconds of film peer `id` holds without a gap from where it plays, as far as this peer knows: its own count; a
+ * neighbour's from the pieces it has said it has; anyone else's from their card. */
+export function peerBuffer(t: Telemetry, id: string, me: string | null): number | undefined {
+	return id === me ? t.buffer : (t.links.find((l) => l.peer === id)?.buffer ?? t.cards.find((c) => c.id === id)?.buffer);
+}
+/** The least any of `peers` holds (peerBuffer); undefined with no peers, or while one's isn't known. */
+export function leastBuffer(t: Telemetry, peers: readonly string[], me: string | null): number | undefined {
+	let least: number | undefined;
+	for (const id of peers) {
+		const b = peerBuffer(t, id, me);
+		if (b === undefined) return undefined;
+		if (least === undefined || b < least) least = b;
+	}
+	return least;
+}
+
 export type Rate = { down: number; up: number };
 /** Bits per second each peer sent here (`down`) and was sent (`up`) between two snapshots, and their sums. A lane that
  * closed takes its bytes out of the count: that reads as nothing, not as negative. */
