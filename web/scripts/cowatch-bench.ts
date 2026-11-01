@@ -42,7 +42,7 @@
 //   --join 0.4 --lead 3     the players join this far into the film (its playhead, told to the swarm, at that share
 //                           of it) and read from this many MiB before it, as a <video> starts at the keyframe before
 //                           where it joins; the buffer they wait for is from the playhead
-//   --net "rtt=80,loss=0.5,up=40,down=200,queue=100"   impair every peer's access link, through a UDP proxy here:
+//   --net "rtt=80,loss=0.5,up=40,down=200,queue=100"   impair every peer's access link, through scripts/cowatch-proxy (Rust):
 //                           rtt ms (peer to peer), loss % per packet, up/down Mbit/s (wire rates: each datagram counts
 //                           42 B of headers, as the kernel backend's tbf counts the frame), queue ms before tail drop.
 //                           Per peer: "a@local[up=10,rtt=200]". Unset, and no peer has [..]: browsers connect directly.
@@ -71,6 +71,8 @@
 //   --lane-room             (mesh) the baseline of the holder queue bound (neighbour.ts queue): every holder's critical
 //                           and extra critical room by its lanes alone, as before it; the code path is otherwise the
 //                           same
+//   --state                 (mesh) every second, what each peer waits on, in the JSON's samples: its first missing piece
+//                           and who was asked for it, what it owes and is owed by priority, its lanes' queues
 //   --no-queue-log          (mesh) without the start-block log (its wrappers of the swarm's ask and frame)
 //   --fixed-timers          (mesh) the baseline of the holder timeouts (scheduler.ts timeout): no holder is ever measured
 //                           (Neighbour sample does nothing), so every hedge and unheard move keeps the fixed timers
@@ -134,7 +136,6 @@
 // such isolation, and how long until the viewer had a neighbour again, is in the summary (`isolated`).
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
-import dgram from 'node:dgram';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cpus, getPriority, hostname, loadavg, networkInterfaces } from 'node:os';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
@@ -143,8 +144,9 @@ import { parseArgs } from 'node:util';
 import { registerHooks } from 'node:module';
 import { JOIN_BUFFER, START_DELAY } from '../convex/cowatchRules';
 import { collector } from './cowatch-tap-lib';
+import { LinkProxy, noStats } from './cowatch-proxy';
 import type { Topology } from './fixture-net';
-import { bounds, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, RAW_WINDOW, SAFE_P99_MS, starving, treeCpu, treeParent, vbrByte, vbrIndex, vbrMap, wireBytes, type MachineLoad, type Net, type Quantiles, type Spec, type TreeNode } from './cowatch-bench-lib';
+import { bounds, cpuTime, invalid, parseLoadavg, parsePeers, quantiles, ratio, RAW_WINDOW, SAFE_P99_MS, starving, treeCpu, treeParent, vbrByte, vbrIndex, vbrMap, wireBytes, type MachineLoad, type Net, type Quantiles, type Spec, type TreeNode } from './cowatch-bench-lib';
 
 /** Niceness every process of the bench runs at (design note §5). */
 const NICE = 10;
@@ -188,6 +190,7 @@ const { values: opt } = parseArgs({ options: {
 	'no-tap': { type: 'boolean', default: false },
 	'fixed-timers': { type: 'boolean', default: false },
 	'lane-stats': { type: 'boolean', default: false },
+	state: { type: 'boolean', default: false },
 	hidden: { type: 'string', multiple: true, default: [] },
 	flags: { type: 'string' },
 	vbr: { type: 'string' },
@@ -288,97 +291,32 @@ async function until<T>(what: string, ms: number, f: () => Promise<T>): Promise<
 
 // ---- Impairment: every candidate a peer sends is replaced by a proxy port here, shaped by both ends' links. ----
 
-type Link = Net & { upBusy: number; downBusy: number };
-const links = new Map(specs.map((s) => [s.name, { ...s.net, upBusy: 0, downBusy: 0 } as Link]));
-const stats = { dropped: 0, queued: 0, forwarded: 0, blocked: 0 };
-/** Each delivered packet's delivery time minus the time its delay line scheduled it for, ms. */
-const lateness = new Histogram();
-const pair = (a: string, b: string) => (a < b ? `${a}-${b}` : `${b}-${a}`);
-const symmetric = (name: string) => spec(name).nat === 'symmetric';
-/** Packets the proxy forwarded (it must be none) and dropped between each pair of symmetric peers: the drops are tries. */
-const between = new Map(specs.filter((a) => symmetric(a.name)).flatMap((a, k, all) => all.slice(k + 1).map((b): [string, { forwarded: number; blocked: number }] => [pair(a.name, b.name), { forwarded: 0, blocked: 0 }])));
-/** Whether the packet goes on (else it was dropped). */
-function shape(from: string, to: string, size: number, deliver: () => void): boolean {
-	const x = links.get(from)!, y = links.get(to)!, now = performance.now();
-	const watched = between.get(pair(from, to));
-	if (watched) { watched.blocked++; stats.blocked++; return false; } // two symmetric NATs never meet
-	if (Math.random() * 200 < x.loss + y.loss) { stats.dropped++; return false; }
-	let t = now;
-	if (x.up) {
-		const start = Math.max(t, x.upBusy);
-		if (start - t > x.queue) { stats.queued++; return false; }
-		t = x.upBusy = start + wireBytes(size) * 8 / (x.up * 1000);
-	}
-	t += (x.rtt + y.rtt) / 4;
-	if (y.down) {
-		const start = Math.max(t, y.downBusy);
-		if (start - t > y.queue) { stats.queued++; return false; }
-		t = y.downBusy = start + wireBytes(size) * 8 / (y.down * 1000);
-	}
-	stats.forwarded++;
-	const symmetricPair = between.get(pair(from, to)); // counted where packets go on, so a leak would show
-	if (symmetricPair) symmetricPair.forwarded++;
-	line(`${from}>${to}`, t, deliver);
-	return true;
-}
+/** The link proxy (cowatch-proxy.ts), and its counts as of the last look. */
+let links: LinkProxy | null = null, stats = noStats;
 /** --lane-stats: per proxy socket (by its port, which a peer has as the other end's candidate), whose packets it takes
  * (`from`, going to `to`), and per second of the bench how many it forwarded and dropped. */
-const sockets = new Map<number, { from: string; to: string; fwd: number[]; drop: number[] }>();
-function counting(port: number, from: string, to: string): (ok: boolean) => void {
-	if (!opt['lane-stats']) return () => {};
-	const c = { from, to, fwd: [] as number[], drop: [] as number[] };
-	sockets.set(port, c);
-	return (ok) => { const k = Math.floor(benchT()), xs = ok ? c.fwd : c.drop; while (xs.length <= k) xs.push(0); xs[k]++; };
-}
-/** Packets on one path leave in the order they came: per-packet timers would reorder them, which SCTP takes for loss. */
-const lines = new Map<string, { queue: { at: number; deliver: () => void }[]; timer?: ReturnType<typeof setTimeout> }>();
-function line(path: string, at: number, deliver: () => void) {
-	let l = lines.get(path);
-	if (!l) lines.set(path, l = { queue: [] });
-	const q = l.queue, last = q.at(-1);
-	q.push({ at: Math.max(at, last?.at ?? 0), deliver });
-	const drain = () => {
-		l.timer = undefined;
-		const now = performance.now();
-		while (q.length && q[0].at <= now + 0.5) {
-			const p = q.shift()!;
-			lateness.add(performance.now() - p.at);
-			if (!stopping) try { p.deliver(); } catch { /* closed */ }
+const sockets = new Map<number, { from: string; to: string; fwd: number[]; drop: number[]; was: [number, number] }>();
+/** Its counts now, and each socket's second so far. */
+async function lookAtProxy() {
+	if (!links) return;
+	stats = await links.stats();
+	if (!opt['lane-stats']) return;
+	const k = Math.floor(benchT());
+	for (const [port, from, to, fwd, drop] of stats.sockets) {
+		let c = sockets.get(port);
+		if (!c) sockets.set(port, c = { from, to, fwd: [], drop: [], was: [0, 0] });
+		for (const [xs, now, i] of [[c.fwd, fwd, 0], [c.drop, drop, 1]] as const) {
+			while (xs.length <= k) xs.push(0);
+			xs[k] += now - c.was[i];
+			c.was[i] = now;
 		}
-		if (q.length) l.timer = setTimeout(drain, Math.max(0, q[0].at - now));
-	};
-	if (!l.timer) { if (at <= performance.now()) drain(); else l.timer = setTimeout(drain, Math.max(0, q[0].at - performance.now())); }
+	}
 }
 const ipv4 = (f: (name: string, address: string) => boolean) => Object.entries(networkInterfaces())
 	.flatMap(([name, list]) => (list ?? []).filter((a) => a.family === 'IPv4' && !a.internal && f(name, a.address)).map((a) => a.address))[0];
 // Peers here reach the proxy on the LAN address; the remote one over Tailscale (macOS blocks this process's LAN sends).
 const proxyFor = { local: ipv4(() => true), remote: ipv4((_, a) => a.startsWith('100.')) ?? ipv4(() => true) };
 
-/** "X's candidate as Y sees it": a socket here; what arrives from Y goes on to X from a socket kept per Y address. */
-async function proxied(owner: string, viewer: string, address: string, port: number): Promise<number> {
-	const listen = dgram.createSocket({ type: 'udp4', recvBufferSize: 8 << 20, sendBufferSize: 8 << 20 }), back = new Map<string, dgram.Socket>();
-	listen.on('error', () => {});
-	listen.on('message', (msg, from) => {
-		const key = `${from.address}:${from.port}`;
-		let q = back.get(key);
-		if (!q) {
-			const sock = q = dgram.createSocket({ type: 'udp4', recvBufferSize: 8 << 20, sendBufferSize: 8 << 20 });
-			sock.on('error', () => {});
-			let count: (ok: boolean) => void = () => {};
-			sock.on('message', (reply) => count(shape(owner, viewer, reply.length, () => listen.send(reply, from.port, from.address))));
-			sock.bind(0, () => { count = counting(sock.address().port, owner, viewer); });
-			back.set(key, sock);
-			cleanup.push(() => void sock.close());
-		}
-		const sock = q;
-		mine(shape(viewer, owner, msg.length, () => sock.send(msg, port, address)));
-	});
-	let mine: (ok: boolean) => void = () => {};
-	await new Promise<void>((r) => listen.bind(0, () => r()));
-	mine = counting(listen.address().port, viewer, owner);
-	cleanup.push(() => void listen.close());
-	return listen.address().port;
-}
 /** Which peer gathered each candidate, by address: peers tell the bench theirs as they gather them. */
 const owners = new Map<string, string>();
 const endpoint = (c: string) => { const p = c.split(' '); return `${p[4]}:${p[5]}`; };
@@ -390,7 +328,7 @@ async function proxy(viewer: string, c: string): Promise<string | null> {
 	for (let k = 0; !owner && k < 20; k++) { await sleep(50); owner = owners.get(endpoint(c)); }
 	if (!owner || owner === viewer) return null;
 	if (process.env.BENCH_DEBUG) console.error(`candidate ${owner}→${viewer}: ${parts[4]}:${parts[5]} ${parts[7]}`);
-	const port = await proxied(owner, viewer, parts[4], Number(parts[5]));
+	const port = await links!.proxied(owner, viewer, parts[4], Number(parts[5]));
 	parts[4] = proxyFor[spec(viewer).machine];
 	parts[5] = String(port);
 	return parts.join(' ');
@@ -902,7 +840,7 @@ async function isolated(s: Spec) {
 /** A simulated <video> reading ahead of where it plays, from whichever swarm the page has now, telling it the playhead.
  * As the session, it reads the video only once it has every meta piece (asked as extra critical, as this checkout's session
  * does in both modes; not on c3c7794's tree swarm, which has no playhead, as its session didn't). It tells the swarm it
- * is buffering to start only until it has 1 s to play, as a peer in a paused room stops joining, and that it is starved
+ * is buffering to start until it holds JOIN_BUFFER seconds, as a session in a paused room does, and that it is starved
  * while it stalls. It waits for startTogether, having told it once it holds JOIN_BUFFER seconds (the swarm's `covers`, the
  * `+N s` the session shows), and after a stall plays on as soon as it can. On a --vbr film it plays by the film's map. */
 async function play(s: Spec) {
@@ -941,7 +879,7 @@ async function play(s: Spec) {
 			last = now;
 			if (p.gone) return clearInterval(tick);
 			if (!p.playable) p.playable = p.pos >= (vbr ? byte(t0 + 1) : Math.min(size, play0 + rate));
-			w.swarm.playhead?.(p.time, !p.playable, p.stalling); // c3c7794's tree swarm follows the reads
+			w.swarm.playhead?.(p.time, !p.started && !p.ready, p.stalling); // c3c7794's tree swarm follows the reads
 			if (!p.started) {
 				if (!p.ready && ready()) { p.ready = true; p.startup = (now - p.t0) / 1000; void w.benchReady(); }
 				if (p.goAt !== null && Date.now() >= p.goAt) { p.started = true; media('playing'); }
@@ -956,19 +894,50 @@ async function play(s: Spec) {
 		join: Number(opt.join), lead: LEAD, vbr: VBR, duration: DURATION });
 }
 
-type Sample = { t: number; peers: Record<string, { have: number; in: number; out: number; dup: number; relayed: number; neighbours: number; lanes: number; drops: number; player?: Player;
+type Sample = { t: number; peers: Record<string, { state?: Record<string, unknown>; have: number; in: number; out: number; dup: number; relayed: number; neighbours: number; lanes: number; drops: number; player?: Player;
 	pcs?: Raw['perPc'] }> };
 async function sample(prev?: Sample['peers']): Promise<Sample['peers']> {
 	const out: Sample['peers'] = {};
 	await Promise.all(specs.map(async (s) => {
 		if (gone.has(s.name) && prev) return void (out[s.name] = prev[s.name]);
-		out[s.name] = await pages.get(s.name)!.evaluate(() => {
+		out[s.name] = await pages.get(s.name)!.evaluate((withState) => {
 			const w = window as unknown as Bench, sw = w.swarm, c = w.carry;
-			if (w.raw) return { have: 0, in: w.raw.got, out: w.raw.sent, dup: 0, relayed: 0, neighbours: 0, lanes: 0, drops: 0, pcs: w.raw.perPc };
+			const state = () => {
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any
+				const x = sw as any, now = performance.now(), mb = (v: number) => +(v * 8 / 1e6).toFixed(1);
+				const ns = [...x.peers.values()];
+				const up = [0, 0, 0, 0], begun = [0, 0, 0, 0];
+				let blocked = 0, buffered = 0, waiting = 0, sending = 0;
+				for (const n of ns) for (const { link: l } of n.lanes) {
+					for (const a of l.asks) { up[a.p]++; if (a.sent) begun[a.p]++; }
+					if (l.blocked) blocked++;
+					if (l.sending === 'waiting') waiting++; else if (l.sending) sending++;
+					buffered += l.dc?.bufferedAmount ?? 0;
+				}
+				const o: Record<string, unknown> = { up, begun, blocked, waiting, sending, buffered, ...(x.source && { distinct: x.copies.size, copies: [...x.copies.values()].reduce((k: number, c: Set<string>) => k + c.size, 0) }) };
+				if (x.source || !x.welcome) return o;
+				if (!x.askBy) {
+					const ask = x.ask, by: Record<string, number> = x.askBy = {};
+					x.ask = function (this: unknown, ...a: [{ info: { source: boolean } }, unknown, number, number, unknown, string?]) { const k = `${a[0].info.source ? 'src' : 'peer'}/p${a[3]}/${a[5] ?? 'ask'}`; by[k] = (by[k] ?? 0) + 1; return ask.apply(this, a); };
+				}
+				const w0 = x.windows(), pend = [0, 0, 0, 0];
+				for (const p of x.pending.values()) pend[x.priority(p, w0)]++;
+				const at = x.from(), count = x.count(1);
+				let k = 0;
+				while (at + k < count && x.store.has(`1:${at + k}`)) k++;
+				const h = x.pending.get(`1:${at + k}`);
+				return { ...o, buf: x.telemetry().buffer, starting: w0.starting, crit: w0.critical, soon: w0.soon, k, pend,
+					owed: Object.fromEntries(ns.map((n) => [n.id, [n.owedBytes(3) / 262144, n.owedBytes(2) / 262144, n.owedBytes(1) / 262144, n.owedBytes(0) / 262144, mb(n.rate()), n.lanes.length, n.lanes.filter((l: { stuck: boolean }) => l.stuck).length]])),
+					hole: !h ? null : { i: h.i, left: h.left, hold: ns.filter((n) => n.has(1, h.i)).length, asks: h.asked.flatMap((as: { n: { id: string }; at: number; why: string; got?: number; lane: { owed: Map<string, { p: number }>; stuck: boolean } }[], b: number) =>
+						h.missing[b] ? [as.length ? as.map((a) => `${b}:${a.n.id}/${a.why}/${Math.round((now - a.at) / 100) / 10}s/${a.got ?? 0}f/p${a.lane.owed.get(`1:${h.i}:${b}`)?.p ?? '-'}${a.lane.stuck ? '/stuck' : ''}`).join('+') : `${b}:none`] : []) },
+					dupBy: x.dupBy, askBy: x.askBy };
+			};
+			const raw = w.raw as Raw | undefined;
+			if (raw) return { have: 0, in: raw.got, out: raw.sent, dup: 0, relayed: 0, neighbours: 0, lanes: 0, drops: 0, pcs: raw.perPc };
 			return { have: sw.progress(), in: c.in + sw.downloaded, out: c.out + sw.uploaded, dup: c.dup + sw.duplicated, relayed: c.relayed + (sw.relayed ?? 0),
 				neighbours: sw.neighbours?.size ?? (sw.kids?.size ?? 0) + (sw.parent ? 1 : 0), lanes: c.lanes + (sw.stalls?.lanes ?? 0), drops: c.drops + (sw.stalls?.neighbours ?? 0),
-				...(w.player && { player: { ...w.player } }) };
-		});
+				...(w.player && { player: { ...w.player } }), ...(withState && { state: state() }) };
+		}, opt.state!);
 	}));
 	return out;
 }
@@ -1055,7 +1024,7 @@ type Validity = { valid: boolean; reasons: string[]; proxy: Quantiles | null; be
 const LOOP_MS = 2, loopDelay = monitorEventLoopDelay({ resolution: LOOP_MS });
 /** Empties every page's lag samples and the bench's own: the measured run starts. */
 async function measureFromNow() {
-	lateness.reset();
+	links?.resetLateness();
 	loopDelay.reset();
 	loopDelay.enable();
 	await Promise.all([...pages.values()].map((p) => p.evaluate(() => { (window as unknown as { benchLag: number[] }).benchLag.length = 0; })));
@@ -1063,7 +1032,8 @@ async function measureFromNow() {
 async function validity(): Promise<Validity> {
 	const pagesLag: Record<string, Quantiles> = {};
 	for (const [name, page] of pages) pagesLag[name] = quantiles(await page.evaluate(() => (window as unknown as { benchLag: number[] }).benchLag).catch(() => []));
-	const proxy = impaired ? lateness.summary() : null;
+	await lookAtProxy();
+	const proxy = impaired ? stats.lateness : null;
 	const reasons = invalid({ proxy, pages: kernel ? {} : pagesLag, load });
 	for (const m of Object.values(load)) if (!m.samples.length || !m.cores) reasons.push(`no load samples from ${m.host}`);
 	return { valid: !reasons.length, reasons, proxy, benchLoop: { p99: Math.max(0, loopDelay.percentile(99) / 1e6 - LOOP_MS), max: Math.max(0, loopDelay.max / 1e6 - LOOP_MS) }, pages: pagesLag, load };
@@ -1106,14 +1076,15 @@ async function calibrate() {
 	const steps: Step[] = [];
 	console.log(`calibrating: ${pairs.length} pairs, rtt ${specs[0].net.rtt} ms, ${step} s per rate\n  per pair  asked  carried   lateness p50   p99    max   page lag p99/max   chrome  bench  bench loop p99`);
 	for (const r of rates) {
-		for (const [s] of pairs) links.get(s)!.up = r;
+		for (const [s] of pairs) links!.link(s, { ...spec(s).net, up: r });
 		await sleep(4000);
 		await measureFromNow();
 		const g0 = await got(), c0 = await cpu(), w0 = performance.now();
 		await sleep(step * 1000);
 		const g1 = await got(), c1 = await cpu(), dt = (performance.now() - w0) / 1000;
 		const lag = await Promise.all([...pages.values()].map((p) => p.evaluate(() => (window as unknown as { benchLag: number[] }).benchLag).then(quantiles)));
-		const row: Step = { perPair: r, asked: r * pairs.length, carried: +mbit(g1 - g0, dt).toFixed(1), lateness: lateness.summary(),
+		await lookAtProxy();
+		const row: Step = { perPair: r, asked: r * pairs.length, carried: +mbit(g1 - g0, dt).toFixed(1), lateness: stats.lateness,
 			pageLagP99: Math.max(...lag.map((q) => q.p99)), pageLagMax: Math.max(...lag.map((q) => q.max)),
 			chromeCores: +((c1.chrome - c0.chrome) / dt).toFixed(2), benchCores: +((c1.bench - c0.bench) / dt).toFixed(2),
 			benchLoopP99: Math.max(0, loopDelay.percentile(99) / 1e6 - LOOP_MS) };
@@ -1132,6 +1103,11 @@ async function calibrate() {
 }
 
 async function main() {
+	if (impaired) {
+		links = new LinkProxy();
+		cleanup.push(() => links!.close());
+		for (const s of specs) links.link(s.name, s.net, s.nat === 'symmetric');
+	}
 	console.log(['conditions', ...conditions()].join('\n'));
 	if (!kernel) watchLoad();
 	const browsers = await start();
@@ -1185,6 +1161,7 @@ async function main() {
 	while (now() < seconds + (opt.raw ? 2 : 0)) {
 		await sleep(1000);
 		void startTogether(); // whoever it waited for may have left
+		await lookAtProxy();
 		const at = { t: performance.now(), peers: await sample(prev.peers) }, dt = (at.t - prev.t) / 1000;
 		const t = (at.t - t0) / 1000;
 		samples.push({ t, peers: at.peers });
@@ -1236,7 +1213,7 @@ async function main() {
 		if (finished && (!bitrate || present().every((s) => (at.peers[s.name].player?.play ?? 0) >= SIZE))) break;
 	}
 	const last = samples.at(-1)!, end = last.t, busy = allDone ?? end, b = bound();
-	const startInfo: { began: typeof began; joined: typeof joined; bounds: typeof b; sourceUse?: { until: number; mbit: number; share: number | null } } = { began, joined, bounds: b };
+	const startInfo: { began: typeof began; joined: typeof joined; bounds: typeof b; sourceUse?: { until: number; mbit: number; share: number | null }; endBuffer?: { min: number; each: number[] } } = { began, joined, bounds: b };
 	console.log(['\nsummary', ...conditions()].join('\n'));
 	// Each time a viewer was left with no neighbour (mesh): when (s into the run), and how long until it had one again.
 	const iso: Record<string, { at: number; s: number | null }[]> = {};
@@ -1324,6 +1301,17 @@ async function main() {
 		const cap = spec(sourceName).net.up, up = mbit(at.peers[sourceName].out, at.t);
 		console.log(`  source upload until the first viewer completed (${at.t.toFixed(0)}s): ${up.toFixed(1)} Mbit/s${cap ? ` (${(up / cap * 100).toFixed(0)}% of ${cap})` : ''}`);
 		// And while the start buffers filled: until every viewer's player started.
+		if (!treeMode && !opt.raw) {
+			// How many viewers the source began sending each video block: one copy, passed on by the viewers, is the mesh working.
+			const given = await pages.get(sourceName)!.evaluate(() => [...((window as unknown as Bench).swarm as unknown as { copies: Map<string, Set<string>> }).copies.entries()].filter(([k]) => k.startsWith('1:')).map(([, v]) => v.size)).catch(() => [] as number[]);
+			const copies: Record<number, number> = {};
+			for (const k of given) copies[k] = (copies[k] ?? 0) + 1;
+			console.log(`  source gave ${given.length} video blocks, to this many viewers: ${Object.entries(copies).map(([k, v]) => `${k}: ${v}`).join(', ')} (mean ${(given.reduce((a, k) => a + k, 0) / (given.length || 1)).toFixed(2)})`);
+			// Seconds of film each viewer held without a gap from its playhead when the run ended (can saturate, at what it has asked for).
+			const held = await Promise.all(viewers.filter((v) => !gone.has(v.name)).map((v) => pages.get(v.name)!.evaluate(() => ((window as unknown as Bench).swarm.telemetry?.() as { buffer?: number } | undefined)?.buffer ?? 0).catch(() => 0)));
+			if (held.length) startInfo.endBuffer = { min: +Math.min(...held).toFixed(1), each: held.map((x) => +x.toFixed(1)) };
+			if (held.length) console.log(`  buffer at the end: least ${startInfo.endBuffer!.min} s (${startInfo.endBuffer!.each.join(' ')})`);
+		}
 		if (goAt === null) console.log('  never started together: not every viewer got the start buffer');
 		else console.log(`  started together at ${((goAt - wall0) / 1000).toFixed(1)} s${unreachable.size ? `, without ${viewers.filter((v) => cutOff(v.name)).map((v) => v.name).join(', ')} (unreachable, or fed by one that is)` : ''}`);
 		const all = samples.find((x) => viewers.every((v) => cutOff(v.name) || x.peers[v.name].player?.started));
@@ -1364,12 +1352,12 @@ async function main() {
 		console.log(`  raw pairs: ${Object.entries(associations).map(([id, a]) => `${id} ${a.pair ?? 'none'}`).join(', ')}`);
 	}
 	// The kernel backend has no proxy: its router blocks symmetric pairs (fixture-net.ts), so there is nothing counted here.
-	if (!kernel) for (const [k, v] of between) console.log(`  symmetric pair ${k}: proxy forwarded ${v.forwarded}, blocked ${v.blocked} packets`);
+	for (const [a, b, blocked] of stats.pairs) console.log(`  symmetric pair ${a}-${b}: proxy blocked ${blocked} packets`);
 	const valid = await validity();
 	console.log(report(valid).join('\n'));
 	const lanes = opt['lane-stats'] ? Object.fromEntries(await Promise.all(specs.filter((s) => !gone.has(s.name)).map(async (s) =>
 		[s.name, { t0: pageT0[s.name], links: await pages.get(s.name)!.evaluate(() => (window as unknown as Bench).laneStats ?? {}).catch(() => ({})) }] as const))) : undefined;
-	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, backend: opt.backend, mode: treeMode ? 'tree' : 'mesh', specs, groupStart: goAt === null ? null : +((goAt - wall0) / 1000).toFixed(1), unreachable: [...unreachable], tree: treeMode ? Object.fromEntries(tree) : undefined, summary, start: startInfo, queue, validity: valid, samples, proxy: stats, ...(!kernel && { between: Object.fromEntries(between) }), checks, raw,
+	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, backend: opt.backend, mode: treeMode ? 'tree' : 'mesh', specs, groupStart: goAt === null ? null : +((goAt - wall0) / 1000).toFixed(1), unreachable: [...unreachable], tree: treeMode ? Object.fromEntries(tree) : undefined, summary, start: startInfo, queue, validity: valid, samples, proxy: stats, ...(!kernel && { between: stats.pairs }), checks, raw,
 		...(lanes && { lanes, benchT0: +((t0 - benchStart) / 1000).toFixed(3), sockets: Object.fromEntries(sockets) }) }, null, 1));
 }
 

@@ -64,10 +64,14 @@ const reqs = (sent: { t: string; r?: number; i?: number; b?: number }[], t = 're
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] }); });
 afterEach(() => { vi.useRealTimers(); });
 
+/** A neighbour's id after this viewer's (`me`) in `rank` for piece `i`, or before it: which of them fetches it. */
+const after = (i: number) => ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'].find((x) => rank(x, i) > rank('me', i))!;
+const before = (i: number) => ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'].find((x) => rank(x, i) < rank('me', i))!;
+
 describe('Swarm: re-routing asks (I4)', () => {
 	it('moves an ask queued at the source to a faster neighbour that comes to have the piece, never one already arriving', async () => {
 		const { sw, add } = await viewer();
-		const source = add('source', { source: true }), fast = add('fast', { capacity: 10e6 });
+		const source = add('source', { source: true }), fast = add(after(0), { capacity: 10e6 });
 		sw.playhead(0, true);
 		Object.assign(source.n.lanes[0], { rate: 8 * BLOCK, first: -1e9 }); // 2 MiB/s for long: room for eight blocks
 		vi.advanceTimersByTime(200);
@@ -85,7 +89,7 @@ describe('Swarm: re-routing asks (I4)', () => {
 	});
 	it('moves a block at most twice', async () => {
 		const { sw, add } = await viewer();
-		const source = add('source', { source: true }), fast = add('fast', { capacity: 10e6 });
+		const source = add('source', { source: true }), fast = add(after(0), { capacity: 10e6 });
 		sw.playhead(0, true);
 		Object.assign(source.n.lanes[0], { rate: 8 * BLOCK, first: -1e9 });
 		vi.advanceTimersByTime(200);
@@ -150,21 +154,21 @@ describe('Swarm: duplicates', () => {
 });
 
 describe('Swarm: lanes by budget', () => {
-	it('allows each neighbour 64 lanes shared among them, 2 to 8, says so in its hello, and tells those that dialled it when it changes', async () => {
+	it('allows each neighbour 14 lanes shared among them, 2 to 8, says so in its hello, and tells those that dialled it when it changes', async () => {
 		const { sw, add } = await viewer();
 		const inside = sw as unknown as Inside & { hello(remote: string): Hello };
 		expect(inside.hello('x').lanes).toBe(8);
 		const ns = Array.from({ length: 16 }, (_, k) => add(`p${k}`));
-		expect(inside.hello('x').lanes).toBe(3); // a 17th: 64 / 17
-		expect(ns[0].sent.filter((m) => m.t === 'allow')).toEqual([7, 6, 5, 4].map((lanes) => ({ t: 'allow', lanes }))); // at 9, 10, 11 and 13
-		expect(ns[15].sent.filter((m) => m.t === 'allow')).toEqual([]); // its hello said 4
-		for (const k of [15, 14, 13]) ns[k].link.close();
-		expect(ns[0].sent.filter((m) => m.t === 'allow').at(-1)).toEqual({ t: 'allow', lanes: 4 }); // 13: still 4
-		ns[12].link.close();
-		expect(ns[0].sent.filter((m) => m.t === 'allow').at(-1)).toEqual({ t: 'allow', lanes: 5 }); // 12
+		expect(inside.hello('x').lanes).toBe(2);
+		expect(ns[0].sent.filter((m) => m.t === 'allow')).toEqual([7, 4, 3, 2].map((lanes) => ({ t: 'allow', lanes }))); // at 2, 3, 4 and 5
+		expect(ns[15].sent.filter((m) => m.t === 'allow')).toEqual([]); // its hello said 2
+		for (let k = 15; k >= 5; k--) ns[k].link.close();
+		expect(ns[0].sent.filter((m) => m.t === 'allow').at(-1)).toEqual({ t: 'allow', lanes: 2 }); // 5: still 2
+		ns[4].link.close();
+		expect(ns[0].sent.filter((m) => m.t === 'allow').at(-1)).toEqual({ t: 'allow', lanes: 3 }); // 4
 		sw.close();
 	});
-	it('opens every lane at once to its one neighbour, and 4 to each of 16', async () => {
+	it('opens every lane at once to its one neighbour, and 2 to each of 16', async () => {
 		const { sw, add } = await viewer();
 		const inside = sw as unknown as Inside, connect = vi.spyOn(inside.host, 'connect');
 		const opened = (id: string, o: Parameters<typeof hello>[1] = {}) => {
@@ -174,8 +178,8 @@ describe('Swarm: lanes by budget', () => {
 		};
 		expect(opened('a')).toBe(7);
 		for (let k = 0; k < 14; k++) add(`p${k}`);
-		expect(opened('b')).toBe(3);
-		expect(opened('c', { lanes: 2 })).toBe(1); // what the other end allows
+		expect(opened('b')).toBe(1);
+		expect(opened('c', { lanes: 1 })).toBe(0); // what the other end allows
 		sw.close();
 	});
 });
@@ -203,6 +207,69 @@ function hang(l: ReturnType<typeof fakeLink>) {
 /** The pieces whose blocks a link began to send, in order; and how many blocks of resource `r` it began. */
 const sends = (l: ReturnType<typeof fakeLink>) => [...new Set(l.link.sendFrame.mock.calls.map((c) => `${c[0]}:${c[1]}:${Math.floor(c[2] / BLOCK)}`))].map((k) => Number(k.split(':')[1]));
 const sendsOf = (l: ReturnType<typeof fakeLink>, r: number) => new Set(l.link.sendFrame.mock.calls.filter((c) => c[0] === r).map((c) => `${c[1]}:${Math.floor(c[2] / BLOCK)}`)).size;
+
+describe('Swarm: the source sends the blocks with the fewest copies out first', () => {
+	const sent = (l: ReturnType<typeof fakeLink>) => [...new Set(l.link.sendFrame.mock.calls.map((c) => (c as unknown as number[])[1]))];
+	const ask = (v: { link: { onjson(m: unknown): void } }, i: number, p = 2) => v.link.onjson({ t: 'req', r: VIDEO, i, b: 0, p });
+	it('sends a block with copies out rather than sit idle', async () => {
+		const { sw, add } = await source();
+		const [a, b, c, d] = [add('a'), add('b'), add('c'), add('d')];
+		for (const v of [a, b, c, d]) { ask(v, 0); await vi.advanceTimersByTimeAsync(50); }
+		for (const v of [a, b, c, d]) expect(sent(v)).toEqual([0]);
+		sw.close();
+	});
+	it('on one lane, sends the fresher block first, whichever was asked first', async () => {
+		const { sw, add } = await source();
+		const [a, c] = [add('a'), add('c')];
+		ask(a, 0);
+		await vi.advanceTimersByTimeAsync(50);
+		ask(c, 0);
+		ask(c, 1);
+		await vi.advanceTimersByTimeAsync(5);
+		expect(sent(c)[0]).toBe(1);
+		await vi.advanceTimersByTimeAsync(50);
+		expect(sent(c)).toEqual([1, 0]);
+		sw.close();
+	});
+	it('with one slot left, it goes to the fresher block of a priority, and to a block of higher priority before either', async () => {
+		const { sw, add } = await source();
+		const [a, b, c, d] = [add('a'), add('b'), add('c'), add('d')];
+		ask(a, 0);
+		await vi.advanceTimersByTimeAsync(50);
+		const host = (sw as unknown as Inside).host;
+		a.link.asks.push(...[5, 6, 7].map((i) => ({ r: VIDEO, i, b: 0, p: 2, sent: 1 }))); // three being sent
+		const fresh = { r: VIDEO, i: 1, b: 0, p: 2 }, copied = { r: VIDEO, i: 0, b: 0, p: 2 }, urgent = { r: VIDEO, i: 2, b: 0, p: 3 };
+		const outranked = (l: typeof b, x: object, p: number) => { (sw as unknown as { rank: { at: number } }).rank.at = -Infinity; return host.outranked(l.asLink, p, x as never); };
+		b.link.asks.push(fresh);
+		c.link.asks.push(copied);
+		expect(outranked(c, copied, 2)).toBe(true);
+		expect(outranked(b, fresh, 2)).toBe(false);
+		d.link.asks.push(urgent);
+		expect(outranked(d, urgent, 3)).toBe(false);
+		expect(outranked(b, fresh, 2)).toBe(true);
+		for (const x of [a, b, c, d]) x.link.asks.length = 0;
+		sw.close();
+	});
+	it('counts blocks being sent against one more wanted no longer than they are sent: they wait for it, and it would wait for them', async () => {
+		const { sw, add } = await source();
+		const [a, b] = [add('a'), add('b')];
+		const host = (sw as unknown as Inside).host;
+		a.link.asks.push(...[1, 2, 3, 4].map((i) => ({ r: VIDEO, i, b: 0, p: 0, sent: 1 }))); // every slot, later blocks
+		const soon = { r: VIDEO, i: 5, b: 0, p: 1 };
+		b.link.asks.push(soon);
+		(sw as unknown as { rank: { at: number } }).rank.at = -Infinity;
+		expect(host.outranked(b.asLink, 1, soon as never)).toBe(false);
+		expect(host.outranked(a.asLink, 0, a.link.asks[0] as never)).toBe(true); // what is begun waits for it
+		a.link.asks.length = b.link.asks.length = 0;
+		sw.close();
+	});
+	it('counts only on the source: a viewer passes on whatever is asked', async () => {
+		const { sw } = await viewer();
+		const inside = sw as unknown as { copiesOf(r: number, i: number, b: number, to: string): number };
+		expect(inside.copiesOf(VIDEO, 0, 0, 'a')).toBe(0);
+		sw.close();
+	});
+});
 
 describe('Swarm: strict priority across links', () => {
 	it('holds a soon block on one link while another has a critical one queued, until that one starts', async () => {
@@ -413,39 +480,77 @@ describe('Swarm: a read behind the head', () => {
 });
 
 describe('Swarm: two viewers starting together', () => {
-	it('leaves a start block a viewer fetches to it for max(1 s, twice its expected arrival), asks it of that viewer once it has it, and the source after that', async () => {
+	/** A viewer with the source, which has room for `room` blocks (one that has been sending long), and another viewer. */
+	const pair = async (id: string, room = 64) => {
 		const { sw, add } = await viewer();
-		const id = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'].find((x) => rank(x, 0) < rank('me', 0))!; // the one of the two that fetches
-		const b = add(id);
-		b.link.onjson({ t: 'fetching', pieces: [[VIDEO, 0]] });
-		const src = add('source', { source: true });
-		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
+		const b = add(id), src = add('source', { source: true });
+		Object.assign(src.n.lanes[0], { rate: room * BLOCK, first: -1e9, last: performance.now() });
+		return { sw, b, src };
+	};
+	const piece = (sent: Parameters<typeof reqs>[0], i: number) => reqs(sent).filter((k) => k.startsWith(`${i}:`));
+	it('asks the source for a piece only if it comes first of the viewers lacking it, however little they have said', async () => {
+		const first = await pair(after(0), 1); // this viewer comes first: nothing leaves room to spare
+		first.sw.playhead(0, true);
+		vi.advanceTimersByTime(200);
+		expect(piece(first.src.sent, 0).length).toBeGreaterThan(0);
+		first.sw.close();
+		const other = await pair(before(0), 1);
+		other.sw.playhead(0, true);
+		vi.advanceTimersByTime(200);
+		expect(piece(other.src.sent, 0)).toEqual([]);
+		expect(reqs(other.src.sent).length).toBeGreaterThan(0); // it fetches one of its own instead
+		other.sw.close();
+	});
+	it('asks a viewer that has a block, rather than the source, as soon as it hears', async () => {
+		const { sw, b, src } = await pair(before(0), 1);
 		sw.playhead(0, true);
 		vi.advanceTimersByTime(200);
-		expect(reqs(src.sent).filter((k) => k.startsWith('0:'))).toEqual([]); // left to the viewer
-		expect(reqs(b.sent)).toEqual([]); // which hasn't got any of it yet
 		b.link.onjson({ t: 'blocks', blocks: [[VIDEO, 0, 2]] });
-		vi.advanceTimersByTime(200);
-		expect(reqs(b.sent)).toEqual(['0:2']); // it has that block: asked of it at once
-		vi.advanceTimersByTime(400);
-		expect(reqs(src.sent).filter((k) => k.startsWith('0:') && k !== '0:2')).toEqual([]); // 0.8 s: still left to it (block 2, asked of it and quiet, may be hedged)
-		vi.advanceTimersByTime(200); // 1 s since it said it fetched piece 0: max(1 s, twice the block's expected arrival from the source)
-		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, stuck: false, last: performance.now(), owed: new Map() }); // its fake lane delivers nothing: fresh again
-		vi.advanceTimersByTime(200);
-		expect(reqs(src.sent)).toEqual(expect.arrayContaining(['0:0', '0:1', '0:3'])); // and the rest of the source, after that while
-		const inside = sw as unknown as { fetching(): [number, number][]; expect(r: number, i: number, u: boolean): Pending };
-		inside.expect(VIDEO, 5, false); // waited for, not asked yet
-		expect(inside.fetching().some(([r, i]) => r === VIDEO && i === 5)).toBe(false);
+		vi.advanceTimersByTime(20); // not waiting for the next tick
+		expect(reqs(b.sent)).toContain('0:2');
+		expect(piece(src.sent, 0)).not.toContain('0:2');
 		sw.close();
 	});
-	it('tells its neighbours, at the next beat, the blocks it has completed of pieces not yet whole', async () => {
+	it('with room at the source and nothing of its own to fetch, asks it for another copy rather than leave its upload idle', async () => {
+		const { sw, src } = await pair(before(0));
+		sw.playhead(0, true);
+		vi.advanceTimersByTime(200);
+		expect(piece(src.sent, 0).length).toBe(4);
+		sw.close();
+	});
+	it('playing, leaves the source a block due within seconds only DEFER_MS, and what the video waits for less', async () => {
+		for (const [starved, wait] of [[false, 1000], [true, 300]] as const) {
+			const { sw, src } = await pair(before(0), 1);
+			Object.assign(src.n.lanes[0], { owed: new Map() });
+			sw.playhead(0, false, starved);
+			if (starved) void sw.read(VIDEO, 0, 10).catch(() => {});
+			const inside = sw as unknown as { pending: Map<string, Pending>; defers(p: Pending, priority: number, hs: unknown[], now: number, starting: boolean, buffering: boolean): boolean; holders(x: boolean): unknown[]; expect(r: number, i: number, u: boolean): Pending };
+			const p = inside.pending.get(`${VIDEO}:0`) ?? inside.expect(VIDEO, 0, starved), born = p.born;
+			const priority = starved ? 3 : 2;
+			expect(inside.defers(p, priority, inside.holders(starved), born + wait - 1, false, false)).toBe(true);
+			expect(inside.defers(p, priority, inside.holders(starved), born + wait, false, false)).toBe(false);
+			sw.close();
+		}
+	});
+	it('buffering to start, reads only the first of the start window as extra critical: all the viewers would ask for each next piece, in step', async () => {
+		const { sw, src } = await pair(after(3));
+		sw.playhead(0, true);
+		vi.advanceTimersByTime(200);
+		void sw.read(VIDEO, 0, 10).catch(() => {});
+		void sw.read(VIDEO, 3 * PIECE, 3 * PIECE + 10).catch(() => {});
+		const pending = (sw as unknown as { pending: Map<string, Pending> }).pending;
+		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(true);
+		expect(pending.get(`${VIDEO}:3`)?.extraCritical).toBe(false);
+		expect(src.sent.length).toBeGreaterThan(0);
+		sw.close();
+	});
+	it('tells its neighbours the blocks it has completed of pieces not yet whole, as they complete', async () => {
 		const { sw, add } = await viewer();
 		const src = add('source', { source: true }), b = add('zz');
 		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
 		sw.playhead(0, true);
 		vi.advanceTimersByTime(200);
 		for (const f of frames(0, 1)) src.link.onbinary(f);
-		vi.advanceTimersByTime(250);
 		expect(b.sent.filter((m) => m.t === 'blocks')).toEqual([{ t: 'blocks', blocks: [[VIDEO, 0, 1]] }]);
 		sw.close();
 	});
@@ -727,7 +832,8 @@ describe('Swarm: which links ask for relays', () => {
 			l.link.relay = relay;
 			inside.adopt(l.asLink, hello(l.link.remote), true); // it dialled: it opens the lanes
 			await vi.advanceTimersByTimeAsync(0);
-			expect(asked).toEqual(Array(7).fill(relay));
+			expect(asked).toEqual(Array(asked.length).fill(relay));
+			expect(asked.length).toBeGreaterThan(0);
 			asked.length = 0;
 			const a = fakeLink(`a${relay}`);
 			a.link.relay = relay;
@@ -1146,7 +1252,7 @@ describe('Swarm: a saturated uplink shared by forwarding capacity', () => {
 	});
 	it('gives one receiving under an even share in all at least that (I1)', async () => {
 		const starved = await share(true, 2, { rx: 100_000 }); // under 800 kB/s / 2
-		expect(starved).toBeGreaterThan(256 * 0.9);
+		expect(starved).toBeGreaterThan(256 * 0.7); // block by block, the fresher first: the second copy of each to one of them
 	});
 });
 

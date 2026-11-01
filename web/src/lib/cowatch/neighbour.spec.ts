@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Neighbour, nextAsk, STUCK_MS, stuckAfter, Unavailable, type Lane, type NeighbourHost } from './neighbour';
+import { Neighbour, STUCK_MS, stuckAfter, Unavailable, type Lane, type NeighbourHost } from './neighbour';
 import { bitmap, BLOCK, META, pack, PIECE, VIDEO, type Hello, type Msg } from './protocol';
 import { CRITICAL, eec } from './picker';
 import { tuning } from './pace';
@@ -9,34 +9,6 @@ import { FRAME, type SignalBody } from './webrtc';
 
 type Ask = { r: number; i: number; b: number; p: number };
 const ask = (i: number, p: number, b = 0): Ask => ({ r: VIDEO, i, b, p });
-
-describe('nextAsk', () => {
-	it('serves the highest priority first, servable or not', () => {
-		const asks = [ask(1, 1), ask(2, 3)];
-		expect(nextAsk(asks, (_r, i) => i === 1, () => 0)).toBe(1);
-	});
-	it('serves what it has before what it is still fetching', () => {
-		expect(nextAsk([ask(1, 0), ask(2, 0)], (_r, i) => i === 2, () => 0)).toBe(1);
-	});
-	it('serves the rarer of two servable asks first', () => {
-		const asks = [ask(1, 0), ask(2, 0)];
-		expect(nextAsk(asks, () => true, (_r, i) => (i === 1 ? 3 : 1))).toBe(1);
-	});
-	it('keeps ties in the order asked', () => {
-		expect(nextAsk([ask(1, 2), ask(2, 2), ask(3, 2)], () => true, () => 2)).toBe(0);
-	});
-	it('serves extra critical asks in the order asked, what it can send at once first', () => {
-		const asks = [ask(1, 3), ask(2, 3)], given = (_r: number, i: number) => (i === 1 ? 1 : 0);
-		expect(nextAsk(asks, () => true, (_r, i) => (i === 2 ? 0 : 5), given)).toBe(0);
-		expect(nextAsk(asks, (_r, i) => i === 2, () => 0, given)).toBe(1);
-	});
-	it('serves a piece it has given to nobody before one it has given, before rarity', () => {
-		const asks = [ask(1, 0), ask(2, 0)], given = (_r: number, i: number) => (i === 1 ? 1 : 0);
-		expect(nextAsk(asks, () => true, (_r, i) => (i === 2 ? 3 : 0), given)).toBe(1);
-		expect(nextAsk([ask(1, 1), ask(2, 0)], () => true, () => 0, given)).toBe(0); // priority first
-		expect(nextAsk(asks, (_r, i) => i === 1, () => 0, given)).toBe(0); // then what it can send at once
-	});
-});
 
 /** A Link with only what a Neighbour reads and calls: no WebRTC. */
 function fakeLink(id = 'first') {
@@ -71,7 +43,7 @@ function host(over: Partial<NeighbourHost> = {}) {
 		frame: (_n: Neighbour, _l: unknown, b: ArrayBuffer) => { h.frames.push(b); },
 		message: (_n: Neighbour, m: Msg) => { h.messages.push(m); },
 		view: vi.fn(async (): Promise<FrameView> => ({ bytes: new Uint8Array(BLOCK), has: () => true, next: () => new Promise<void>(() => {}) })),
-		ready: (): boolean => true, rarity: () => 0, given: () => 0, gave: () => {}, none: () => {}, changed: vi.fn(), outranked: () => false, fair: () => true,
+		ready: (): boolean => true, copies: () => 0, giving: () => {}, heard: () => {}, none: () => {}, changed: vi.fn(), outranked: () => false, fair: () => true,
 		nudge: () => h.n?.nudge(),
 		onclose: () => { h.closed++; },
 		stalled: vi.fn(), lost: vi.fn(),
@@ -179,7 +151,9 @@ describe('Neighbour: lanes', () => {
 			first.link.onjson({ t: 'allow', lanes: 4 }); // the other end has more neighbours now
 			expect(links.filter((l) => l.link.closed).length).toBe(1); // the idle one at once
 			expect(n.lanes.length).toBe(7);
-			expect(n.room()).toBe(2 + 3); // the surplus three take no asks: the first lane, and room for one more on three others
+			const surplus = n.lanes.slice(-3); // they take no asks
+			for (let b = 0; b < 4; b++) expect(surplus).not.toContain(n.ask(VIDEO, 20, b, 3));
+			for (let b = 0; b < 4; b++) n.drop(VIDEO, 20, b);
 			n.drop(VIDEO, 7, 0);
 			n.drop(VIDEO, 6, 0);
 			n.tick(performance.now());
@@ -442,18 +416,42 @@ describe('Neighbour: lanes', () => {
 		n.lanes[1].first = performance.now() - 500;
 		expect(n.room()).toBe(2 + 2);
 		n.lanes[1].first = performance.now() - 1500;
-		expect(n.room()).toBe(2 + 10);
+		expect(n.room()).toBe(10); // what the neighbour delivers in a second
 	});
 	it('has room for what each usable lane delivers in a second, at least 2 and at most 64 blocks, less what it owes', () => {
 		const { n } = twoLanes([0, 10 * BLOCK]);
-		expect(n.room()).toBe(2 + 10);
+		expect(n.room()).toBe(10); // the neighbour's second, under its lanes' 2 + 10
 		n.lanes[1].rate = 1000 * BLOCK;
 		expect(n.room()).toBe(2 + 64);
 		n.lanes[1].rate = 2.5 * BLOCK;
-		n.lanes[1].owed.set('1:0:0', { at: 0, p: 0 });
-		expect(n.room()).toBe(2 + 3 - 1);
+		n.ask(VIDEO, 0, 0, 0, n.lanes[1]);
+		expect(n.room(0)).toBe(4 - 1); // the least a neighbour is asked, less what it owes
+		expect(n.room()).toBe(4); // a later block it owes is sent after: it leaves room for a critical one
 		n.lanes[1].stuck = true;
 		expect(n.room()).toBe(2);
+	});
+	it('keeps a neighbour asked what all its lanes deliver in a second, each priority apart: asks past that only hold a block back from whoever gets it first', () => {
+		const { n } = twoLanes([BLOCK, BLOCK]);
+		expect(n.room(1)).toBe(4); // at least 4
+		for (let b = 0; b < 4; b++) n.lanes[b % 2].owed.set(`1:9:${b}`, { at: 0, p: 1 });
+		expect(n.room(1)).toBe(0);
+		expect(n.room(2)).toBe(4); // sent first, so it isn't behind those
+		for (const l of n.lanes) l.rate = 8 * BLOCK;
+		expect(n.room(1)).toBe(12);
+	});
+	it('counts a lane stuck for silence only if it owes what something waits for: asks that can wait wait their turn at the sender', () => {
+		vi.useFakeTimers();
+		try {
+			const { n } = twoLanes([BLOCK, BLOCK]), lane = n.lanes[0];
+			lane.owed.set('1:9:0', { at: performance.now(), p: 0 });
+			lane.since = performance.now();
+			vi.advanceTimersByTime(STUCK_MS + 1);
+			n.tick(performance.now());
+			expect(lane.stuck).toBe(false);
+			lane.owed.set('1:9:1', { at: performance.now(), p: 1 });
+			n.tick(performance.now());
+			expect(lane.stuck).toBe(true);
+		} finally { vi.useRealTimers(); }
 	});
 	it('asks on the lane with most room and drops on the lanes that owe the block', () => {
 		const { n, first, second } = twoLanes([0, 4 * BLOCK]);
@@ -461,7 +459,7 @@ describe('Neighbour: lanes', () => {
 		expect(lane).toBe(n.lanes[1]);
 		expect(second.sent).toEqual([{ t: 'req', r: VIDEO, i: 7, b: 1, p: 2 }]);
 		expect([...lane.owed.keys()]).toEqual(['1:7:1']);
-		expect(n.room()).toBe(2 + 4 - 1);
+		expect(n.room()).toBe(4 - 1);
 		n.ask(VIDEO, 7, 1, 3, n.lanes[0]);
 		n.drop(VIDEO, 7, 1);
 		expect(first.sent.at(-1)).toEqual({ t: 'drop', r: VIDEO, i: 7, b: 1 });
@@ -485,7 +483,7 @@ describe('Neighbour: lanes', () => {
 		expect(n.slow(n.lanes[0])).toBe(true);
 		expect(n.slow(n.lanes[1])).toBe(false);
 		expect(n.room(2)).toBe(4 + 4);
-		expect(n.room(0)).toBe(2 + 4 + 4);
+		expect(n.room(0)).toBe(9); // what the neighbour delivers in a second, under its lanes' 2 + 4 + 4
 		for (let b = 0; b < 8; b++) expect(n.ask(VIDEO, 1 + (b >> 2), b % 4, 2)).not.toBe(n.lanes[0]);
 		n.lanes[1].owed.clear(); n.lanes[2].owed.clear();
 		n.lanes[1].stuck = n.lanes[2].stuck = true;
@@ -883,23 +881,11 @@ describe('Neighbour: serving', () => {
 		await vi.waitFor(() => expect(n.idle()).toBe(true));
 		expect(frames(first).slice(-PER)).toEqual(Array.from({ length: PER }, (_, k) => `4:${BLOCK + (PER - 1 - k) * FRAME}`));
 	});
-	it('serves in the order asked when what it gave went to this same neighbour', async () => {
-		const given = vi.fn((_r: number, _i: number, to: string) => (to === 'peer-b' ? 0 : 1));
-		const { n, first } = neighbour([], [], { given });
-		for (const i of [1, 2, 3]) n.upload(first.asLink, { t: 'req', r: VIDEO, i, b: 0, p: 1 });
-		await vi.waitFor(() => expect(n.idle()).toBe(true));
-		expect(blocks(first)).toEqual(['1:0', '2:0', '3:0']);
-		expect(given.mock.calls.every((c) => c[2] === 'peer-b')).toBe(true);
-	});
-	it('tells the host each block it has sent whole, and not one dropped part way', async () => {
-		const gave = vi.fn();
-		const { n, first } = neighbour([], [], { gave });
+	it('stops a block dropped part way', async () => {
+		const { n, first } = neighbour();
 		first.link.sendFrame.mockImplementationOnce(() => n.upload(first.asLink, { t: 'drop', r: VIDEO, i: 2, b: 0 }));
 		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 2, b: 0, p: 0 });
 		await vi.waitFor(() => expect(n.idle()).toBe(true));
-		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 3, b: 1, p: 0 });
-		await vi.waitFor(() => expect(n.idle()).toBe(true));
-		expect(gave.mock.calls).toEqual([[VIDEO, 3, 'peer-b']]);
 		expect(frames(first).filter((f) => f.startsWith('2:'))).toEqual(['2:0']); // stopped part way
 	});
 	it('sends a block again when it is asked for again after it went', async () => {
@@ -953,8 +939,8 @@ describe('Neighbour: serving', () => {
 		expect(frames(first)).toEqual(['5:0', ...Array.from({ length: PER }, (_, k) => `6:${k * FRAME}`), ...Array.from({ length: PER - 1 }, (_, k) => `5:${(k + 1) * FRAME}`)]);
 	});
 	it('finishes a block it has begun before it begins another of the same priority', async () => {
-		const given = vi.fn((_r: number, i: number) => (i === 1 ? 5 : 0)); // block 1:0 given widely, so 2:0 would go first
-		const { n, first } = neighbour([], [], { given });
+		const copies = vi.fn((_r: number, i: number) => (i === 1 ? 5 : 0)); // block 1:0 given widely, so 2:0 would go first
+		const { n, first } = neighbour([], [], { copies });
 		let release!: () => void;
 		first.link.room.mockImplementationOnce(async () => {}).mockImplementationOnce(() => new Promise<void>((res) => { release = res; }));
 		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 1, b: 0, p: 1 });

@@ -26,7 +26,7 @@ export type Holding = Holder & { n: Neighbour };
  * still to come of each block; `moved`: how often each block's ask moved to another holder. `waiting`: neighbours'
  * asks for its blocks, sent on as they come. `away`: no neighbour has it or is fetching it. */
 export type Pending = {
-	r: number; i: number; buf: Bytes; frames: Uint8Array; left: number; missing: number[]; asked: Asked[][]; moved: Uint8Array;
+	r: number; i: number; buf: Bytes; frames: Uint8Array; left: number; missing: number[]; asked: Asked[][]; moved: Uint8Array; born: number;
 	extraCritical: boolean; waiting: { res: () => void; rej: (e: Error) => void }[][]; away: boolean;
 	promise: Promise<Bytes>; resolve: (b: Bytes) => void; reject: (e: Error) => void
 };
@@ -125,7 +125,7 @@ export function reroute(plan: Plan, now: number): void {
 			const asked = p.asked[b];
 			if (!p.missing[b] || !asked.length || p.moved[b] >= MAX_MOVES || started(p, b)) continue;
 			const current = Math.min(...asked.map((a) => remaining(a, p, b, now)));
-			const best = choose(p.r, p.i, hs, priority, (h) => !h.has(p.r, p.i, b) || asked.some((a) => a.n === h.n), { b });
+			const best = choose(p.r, p.i, hs, priority, (h) => !h.has(p.r, p.i, b) || asked.some((a) => a.n === h.n) || (!!h.source && priority < EXTRA_CRITICAL), { b }); // the source only for what the video waits on: else each viewer's block fetched of another comes to it (swarm.ts defers)
 			if (best && moves(current, cost(best, p.r, p.i, priority, contested(p.r, p.i, hs, priority, { b }), { b }), rtt(asked[0].lane), rttOf(best.n))) {
 				for (const n of new Set(asked.map((a) => a.n))) n.drop(p.r, p.i, b);
 				p.asked[b] = [];
@@ -163,7 +163,7 @@ export function hedge(plan: Plan, now: number): void {
 		const silent = silentFor(a, p, b, now);
 		if (asked.length > 1 && !silent && !a.lane.stuck) continue;
 		const hs = priority === EXTRA_CRITICAL ? any : all;
-		const other = choose(p.r, p.i, hs, priority, (h) => !h.has(p.r, p.i, b) || asked.some((x) => x.n === h.n), { b });
+		const other = choose(p.r, p.i, hs, priority, (h) => !h.has(p.r, p.i, b) || asked.some((x) => x.n === h.n) || (!!h.source && priority < EXTRA_CRITICAL), { b });
 		// Another lane of the same holder shares its uplink: a copy there only helps when this lane has locked up (stuck,
 		// slow against its siblings, or silent while they deliver), not when it is merely quiet: the sender may be holding
 		// it for another's extra critical block.

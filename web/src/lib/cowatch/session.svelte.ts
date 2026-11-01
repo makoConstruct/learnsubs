@@ -611,7 +611,10 @@ export class Session {
 	 * go on with), for the swarm's windows ahead of it and what is extra critical. */
 	private tell() {
 		const v = this.video, r = this.playback();
-		if (v) this.net?.swarm.playhead(v.currentTime, this.joining, !this.joining && !!r && !r.paused && !v.ended && v.readyState < v.HAVE_FUTURE_DATA);
+		if (!v) return;
+		// Buffering to start: joining, or in a paused room without what it takes to start. Someone is about to press play.
+		const waiting = !!r && r.paused && !this.net?.swarm.covers(v.currentTime, Math.min(JOIN_BUFFER, (v.duration || Infinity) - v.currentTime - 0.1));
+		this.net?.swarm.playhead(v.currentTime, this.joining || waiting, !this.joining && !!r && !r.paused && !v.ended && v.readyState < v.HAVE_FUTURE_DATA);
 	}
 	/** The film's duration, for the swarm's windows ahead of the video, once the video knows it. */
 	private timed() {
@@ -767,6 +770,7 @@ export class Session {
 	private report() {
 		const r = this.playback(), v = this.video;
 		if (!r || !v || !this.me) return;
+		this.tell();
 		const dur = v.duration || Infinity;
 		const behind = this.joining ? 0 : Math.round(lag(r, this.now(), v.currentTime, dur) * 2) / 2;
 		const w = this.net?.swarm.wait(v.currentTime, dur, r.rate) ?? 0;

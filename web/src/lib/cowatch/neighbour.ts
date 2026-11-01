@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.svelte';
 import { BLOCK, blockKey, MAX_LANES, message, pack, PIECE, unbitmap, type Hello, type Msg } from './protocol';
-import { CRITICAL, LATER, EXTRA_CRITICAL, type Priority } from './picker';
+import { CRITICAL, LATER, EXTRA_CRITICAL, SOON, type Priority } from './picker';
 import { arrive, measure, meter, young, type Meter } from './rates';
 import { Pacer, PACE_RTT_MS, REPORT_MS, tuning } from './pace';
 import { prior as fallback } from './scheduler';
@@ -18,14 +18,15 @@ import { ConnectionError, failure, FRAME, type SignalBody } from './webrtc';
 
 export { MAX_LANES } from './protocol';
 /** Lanes a peer keeps in all, over every neighbour, both ways: lanes are for loss on one path, and a peer with many
- * neighbours already has many associations. */
-export const LANE_BUDGET = 64;
+ * neighbours already has many associations. Each of them, sending, overflows the queue on the uplink they share: at 56
+ * of them, 5 % of packets were lost, its upload half used. */
+export const LANE_BUDGET = 14;
 const MIN_LANES = 2;
-/** The lanes a peer allows each of its `neighbours`: an even share of LANE_BUDGET, MIN_LANES to MAX_LANES (8 each up to
- * 8 neighbours, 4 each of 16). */
+/** The lanes a peer allows each of its `neighbours`: an even share of LANE_BUDGET, MIN_LANES to MAX_LANES (7 each of 2, 2 each from 5). */
 export const lanesFor = (neighbours: number) => Math.min(MAX_LANES, Math.max(MIN_LANES, Math.floor(LANE_BUDGET / Math.max(1, neighbours))));
 const LANE_S = 1; // a lane is kept this many seconds of what it delivers asked for
-const MIN_ASKED = 2, MAX_ASKED = 64; // ... in blocks
+const MIN_ASKED = Math.max(1, PIECE / BLOCK / 2), MAX_ASKED = 64; // ... in blocks
+const NEIGHBOUR_S = 1, MIN_OWED = Math.max(2, PIECE / BLOCK); // a neighbour is kept this many seconds of what all its lanes deliver asked for, at each priority and above, and at least this many blocks
 const SLOW = 4; // a lane delivering under 1/SLOW of its siblings' median takes only asks nothing waits for ...
 const PROBE_MS = 1000; // ... and one other, once it has owed nothing for this long (probe)
 export const STUCK_MS = 2500; // a lane that owes and has sent nothing for this long is left out of asks, as is one ...
@@ -90,11 +91,12 @@ export interface NeighbourHost {
 	view(r: number, i: number, b: number, extraCritical: boolean, to: Neighbour): Promise<FrameView>;
 	/** Whether frame `f` of block `b` of a piece can go at once, without looking it up. */
 	ready(r: number, i: number, b: number, f: number): boolean;
-	rarity(r: number, i: number): number;
-	/** While this peer holds the whole film, how many neighbours other than `to` it has sent blocks of a piece to (0
-	 * otherwise); `gave` notes one sent to `to`. */
-	given(r: number, i: number, to: string): number;
-	gave(r: number, i: number, to: string): void;
+	/** How many viewers other than `to` this peer has begun sending this block to, if it counts (the source): it serves
+	 * the blocks with the fewest first. `giving` notes one begun. */
+	copies(r: number, i: number, b: number, to: string): number;
+	giving(r: number, i: number, b: number, to: string): void;
+	/** The neighbour has a piece or block it didn't: it can be asked for it now. */
+	heard(): void;
 	/** The neighbour said, on `lane`, it can't send this block: nobody can bring it the piece. */
 	none(n: Neighbour, lane: Lane, r: number, i: number, b: number): void;
 	/** What the neighbour has, fetches, or asks of this peer changed for these pieces. */
@@ -110,20 +112,6 @@ export interface NeighbourHost {
 	/** A neighbour went for a failure in transfer: given up on here as silent (`by`: 'here'), or by the other end, or
 	 * failing otherwise ('there'). `state`: its lanes as they were then (a diagnostic for the bench). */
 	lost(by: 'here' | 'there', state: Record<string, unknown>): void;
-}
-
-/** The ask a lane serves next: the highest priority; then one this peer can send at once; then, below extra critical,
- * the piece it has given fewest others (a peer with the whole film gives out what nobody has had from it first) and the
- * rarest; then the first asked. -1 if there are none. */
-export function nextAsk(asks: readonly Ask[], servable: (r: number, i: number, b: number) => boolean, rarity: (r: number, i: number) => number,
-	given: (r: number, i: number) => number = () => 0): number {
-	let k = -1, ks = false, kg = 0, kr = 0;
-	for (let j = 0; j < asks.length; j++) {
-		// Extra critical asks go in the order asked: something waits for each of them.
-		const a = asks[j], s = servable(a.r, a.i, a.b), u = a.p === EXTRA_CRITICAL, g = u ? 0 : given(a.r, a.i), r = u ? 0 : rarity(a.r, a.i), best = asks[k];
-		if (!best || a.p > best.p || (a.p === best.p && ((s && !ks) || (s === ks && (g < kg || (g === kg && r < kr)))))) { k = j; ks = s; kg = g; kr = r; }
-	}
-	return k;
 }
 
 /** The frame of its block an ask sends next: from the start, or (a second copy) from the end. */
@@ -255,6 +243,7 @@ export class Neighbour {
 			if (this.fetchingNow.delete(`${r}:${i}`) || !was) changed.push([r, i]);
 		}
 		if (changed.length) this.host.changed(changed);
+		if (m.t !== 'fetching') this.host.heard();
 	}
 
 	/** Lanes that can take asks: open and not stuck. */
@@ -264,7 +253,7 @@ export class Neighbour {
 	 * (on loopback, a 4 MiB start took 2.5 s instead of 0.2 s); the deployed tree's 1 s windows grew it that slowly. */
 	private space(l: Lane, p?: Priority): number {
 		const rate = young(l, performance.now()) ? 0 : l.rate;
-		return Math.min(MAX_ASKED, Math.max(MIN_ASKED, Math.ceil(rate * LANE_S / BLOCK))) - (p === EXTRA_CRITICAL ? this.ahead(l, p) : l.owed.size);
+		return Math.min(MAX_ASKED, Math.max(MIN_ASKED, Math.ceil(rate * LANE_S / BLOCK))) - this.ahead(l, p ?? 0);
 	}
 	/** Blocks a lane owes at priority `p` or above: those the sender serves before a block asked at `p`. */
 	private ahead(l: Lane, p: Priority): number {
@@ -297,7 +286,10 @@ export class Neighbour {
 	 * when no other is left. */
 	room(p: Priority = CRITICAL): number {
 		const pool = p === EXTRA_CRITICAL && !this.fit(p).length ? this.usable() : this.fit(p), now = performance.now();
-		return pool.reduce((n, l) => n + (p !== LATER && this.slow(l, now) ? 1 : Math.max(0, this.space(l, p))), 0);
+		const lanes = pool.reduce((n, l) => n + (p !== LATER && this.slow(l, now) ? 1 : Math.max(0, this.space(l, p))), 0);
+		// What is asked of it waits its turn at its sender: past what it delivers in a moment, the ask only holds the block
+		// back from whoever gets it first.
+		return Math.min(lanes, Math.max(MIN_OWED, Math.ceil(this.rate() * NEIGHBOUR_S / BLOCK)) - this.owedBytes(p) / BLOCK);
 	}
 	/** What a lane delivered over the last RECENT_MS, B/s, once it has owed that long (on a thin lane frames come
 	 * seconds apart, and its moving average follows the last of them); null before. */
@@ -472,7 +464,7 @@ export class Neighbour {
 			}
 			if (lane.owed.size) owing = Math.min(owing, lane.since);
 			if (!lane.owed.size) lane.stuck = false; // what it owed came another way: it may be asked again
-			else lane.stuck = quiet > STUCK_MS || now - oldest > stuckAfter(this.laneRate(lane));
+			else lane.stuck = (quiet > STUCK_MS && this.ahead(lane, SOON) > 0) || now - oldest > stuckAfter(this.laneRate(lane)); // only later asks: they wait their turn at the sender
 			if (lane.link !== this.link && ready < Infinity && this.locked(lane, Math.max(lane.last, ready), now)) {
 				this.stallAt = now;
 				this.host.stalled('lane');
@@ -609,14 +601,14 @@ export class Neighbour {
 	}
 
 	/** Send a lane what is asked of it, frame by frame (work-conserving): at each frame, the next of the highest-priority
-	 * ask whose next frame is there (one begun first, else in nextAsk's order), so an ask waiting on this peer's own fetch of its block keeps
+	 * ask whose next frame is there (one begun first, else the fewest copies out, then the nearest in the film), so an ask waiting on this peer's own fetch of its block keeps
 	 * its place and resumes as its frames come, while the others go meanwhile; it idles only while none of them has a
 	 * frame to send. A frame waits while another link has one of higher priority it can send now (`outranked`). A block
 	 * sent whole is told to the host (`gave`). */
 	private async serve(link: Link) {
 		if (link.serving) return;
 		link.serving = true;
-		const h = this.host, rarity = (r: number, i: number) => h.rarity(r, i), given = (r: number, i: number) => h.given(r, i, this.id);
+		const h = this.host;
 		const done = (a: Ask) => {
 			if (link.sending === blockKey(a.r, a.i, a.b)) link.sending = null;
 			link.asks.splice(link.asks.indexOf(a), 1);
@@ -627,8 +619,10 @@ export class Neighbour {
 			const fail = (e: unknown) => link.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.pieceSend'), e));
 			// Of the highest priority, one begun goes on before another begins: a block whole is one that can be sent on.
 			const pick = (xs: Ask[]) => {
-				const top = xs.reduce((m, x) => Math.max(m, x.p), 0), tier = xs.filter((x) => x.p === top);
-				return tier.find((x) => x.sent) ?? tier[nextAsk(tier, () => true, rarity, given)];
+				const top = xs.reduce((m, x) => Math.max(m, x.p), 0), tier = xs.filter((x) => x.p === top), begun = tier.find((x) => x.sent);
+				if (begun) return begun;
+				const copies = (x: Ask) => h.copies(x.r, x.i, x.b, this.id), fewest = tier.reduce((m, x) => Math.min(m, copies(x)), Infinity), few = tier.filter((x) => copies(x) === fewest);
+				return few.reduce((m, x) => (x.i < m.i ? x : m)); // the nearest in the film: it goes soonest
 			};
 			for (;;) {
 				// Shedding, it finishes only what it has begun (reconcile).
@@ -685,13 +679,13 @@ export class Neighbour {
 					continue;
 				}
 				const f = nextFrame(a, this.frames(a));
+				if (!a.sent) h.giving(a.r, a.i, a.b, this.id);
 				// Sending an extra critical block: since its first frame (others hold back for the first second of it, outranked).
 				link.extraCriticalSince = a.p !== EXTRA_CRITICAL ? 0 : link.extraCriticalSince || performance.now();
 				link.sendFrame(a.r, a.i, a.b * BLOCK + f * FRAME, view.bytes.subarray(f * FRAME, (f + 1) * FRAME));
 				a.sent = (a.sent ?? 0) + 1;
 				if (a.sent >= this.frames(a)) {
 					link.extraCriticalSince = 0;
-					h.gave(a.r, a.i, this.id);
 					done(a);
 				}
 			}
