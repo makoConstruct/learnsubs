@@ -15,7 +15,8 @@ type Client = { id: number; socket: WebSocket; connected: number; counts: Record
 export async function startTap(o: { port: number; token: string; out: string }) {
 	mkdirSync(o.out, { recursive: true });
 	const file = createWriteStream(join(o.out, 'tap.jsonl'), { flags: 'a' });
-	const write = (client: number, kind: string, at: number, data: unknown, dropped?: number) => file.write(`${JSON.stringify({ client, kind, at, data, ...(dropped && { dropped }) })}\n`);
+	let ended = false; // a socket's last events can come after the file is closed
+	const write = (client: number, kind: string, at: number, data: unknown, dropped?: number) => { if (!ended) file.write(`${JSON.stringify({ client, kind, at, data, ...(dropped && { dropped }) })}\n`); };
 	const clients = new Map<number, Client>();
 	let next = 1;
 	const send = (res: import('node:http').ServerResponse, status: number, body: unknown) => {
@@ -79,7 +80,7 @@ export async function startTap(o: { port: number; token: string; out: string }) 
 		close: () => new Promise<void>((resolve) => {
 			for (const c of clients.values()) c.socket.terminate();
 			sockets.close();
-			server.close(() => file.end(resolve));
+			server.close(() => { ended = true; file.end(resolve); });
 		})
 	};
 }

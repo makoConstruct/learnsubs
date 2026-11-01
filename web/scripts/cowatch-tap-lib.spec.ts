@@ -35,6 +35,15 @@ describe('the tap collector', () => {
 		const lines = readFileSync(join(out, 'tap.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 		expect(lines.map((l) => l.kind)).toEqual(['connect', 'hello', 'sample', 'disconnect']);
 	});
+	it('closes with a client still connected, whose last events come after the file is closed', async () => {
+		const ws = await connect();
+		ws.send(JSON.stringify({ kind: 'sample', at: 1, data: {} }));
+		await until(async () => (await (await http('/state')).json()).clients[0]?.sampleAt === 1);
+		await tap.close();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(readFileSync(join(out, 'tap.jsonl'), 'utf8')).toContain('"sample"');
+		tap = await startTap({ port: 0, token: 'secret', out });
+	});
 	it('passes on commands from its list only', async () => {
 		const ws = await connect(), got: unknown[] = [];
 		ws.on('message', (m) => got.push(JSON.parse(String(m))));
