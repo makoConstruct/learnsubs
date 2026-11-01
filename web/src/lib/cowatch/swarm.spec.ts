@@ -248,7 +248,7 @@ describe('Swarm: the start window', () => {
 		const { sw, src } = await starting();
 		sw.playhead(0, true);
 		vi.advanceTimersByTime(400);
-		expect(pieces(src.sent)).toEqual([0, 1]); // 20 s at 0.1 MiB/s
+		expect(pieces(src.sent)).toEqual([0, 1, 2]); // 30 s at 0.1 MiB/s
 		expect(src.sent.some((m) => m.t === 'req' && m.r === 0)).toBe(true); // and the meta
 		sw.close();
 	});
@@ -274,28 +274,28 @@ describe('Swarm: the start window', () => {
 	});
 	it('covers every byte the player waits for from a playhead part way into a piece', async () => {
 		const { sw, src } = await starting();
-		sw.playhead(5, true); // half way into piece 0: the 20 s it buffers end half way into piece 2
+		sw.playhead(5, true); // half way into piece 0: the 30 s it buffers end half way into piece 3
 		vi.advanceTimersByTime(400);
-		expect(pieces(src.sent)).toEqual([0, 1, 2]);
+		expect(pieces(src.sent)).toEqual([0, 1, 2, 3]);
 		sw.close();
 	});
 	it('asks the start window the film’s index gives: the bytes its seconds take there', async () => {
 		const { sw, add } = await viewer();
-		sw.index(VBR); // 40 s is at 1 MiB, and 20 s there take 3.5 MiB
+		sw.index(VBR); // 40 s is at 1 MiB, and 30 s there take 5.25 MiB
 		sw.playhead(40, true);
 		const src = add('source', { source: true });
 		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
 		vi.advanceTimersByTime(400);
-		expect(pieces(src.sent)).toEqual([1, 2, 3, 4]); // at the average bitrate: 4 and 5
+		expect(pieces(src.sent)).toEqual([1, 2, 3, 4, 5, 6]); // at the average bitrate: 4, 5 and 6
 		sw.close();
 	});
 	it('asks further once the start window is whole', async () => {
 		const { sw, src } = await starting();
 		sw.playhead(0, true);
 		vi.advanceTimersByTime(400);
-		for (const i of [0, 1]) for (let b = 0; b < 4; b++) for (const f of frames(i, b)) src.link.onbinary(f);
+		for (const i of [0, 1, 2]) for (let b = 0; b < 4; b++) for (const f of frames(i, b)) src.link.onbinary(f);
 		vi.advanceTimersByTime(400);
-		expect(pieces(src.sent).length).toBeGreaterThan(2);
+		expect(pieces(src.sent).length).toBeGreaterThan(3);
 		sw.close();
 	});
 	it('asks further as soon as it plays', async () => {

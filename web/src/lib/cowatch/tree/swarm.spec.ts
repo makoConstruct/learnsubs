@@ -25,7 +25,7 @@ describe('a peer’s welcome', () => {
 });
 
 describe('the video’s reads', () => {
-	const PIECES = 8, SECONDS = 80; // 0.1 MiB a second: the 20 s start buffer is two pieces, 10 s of playback one
+	const PIECES = 8, SECONDS = 80; // 0.1 MiB a second: the 30 s start buffer is three pieces, 10 s of playback one
 	async function viewer() {
 		const sw = new Swarm('film-1', async () => {}, null);
 		await sw.ready;
@@ -50,7 +50,8 @@ describe('the video’s reads', () => {
 		sw.playhead(0, true);
 		expect(await read(VIDEO, 0)).toBe(true);
 		expect(await read(VIDEO, 1)).toBe(true);
-		expect(await read(VIDEO, 2)).toBe(false); // the video's read-ahead
+		expect(await read(VIDEO, 2)).toBe(true);
+		expect(await read(VIDEO, 3)).toBe(false); // the video's read-ahead
 		sw.playhead(30, false); // piece 3
 		expect(await read(VIDEO, 3)).toBe(true);
 		expect(await read(VIDEO, 4)).toBe(false);
@@ -103,11 +104,11 @@ describe('the video’s reads on a film whose bytes aren’t where the average b
 
 	it('are extra critical, buffering to start, over the bytes the film’s index puts in the start buffer', async () => {
 		const { sw, read } = await viewer();
-		sw.index([[0, 0], [40, PIECE]]); // the first 40 s in 1 MiB, the other 40 s in 7: 20 s from 40 s are 1 to 4.5 MiB
+		sw.index([[0, 0], [40, PIECE]]); // the first 40 s in 1 MiB, the other 40 s in 7: 30 s from 40 s are 1 to 6.25 MiB
 		sw.playhead(40, true);
 		expect(await read(1)).toBe(true);
-		expect(await read(4)).toBe(true);
-		expect(await read(5)).toBe(false);
+		expect(await read(6)).toBe(true);
+		expect(await read(7)).toBe(false);
 		sw.close();
 	});
 
@@ -155,6 +156,28 @@ describe('the video’s reads on a film whose bytes aren’t where the average b
 		inside.lanes = [{ link, owed: new Set(), last: now, since: now, got: 0, rate: 0, mark: { at: now, got: 0 }, stuck: false }];
 		inside.pump();
 		expect(sent.filter((m) => m.t === 'req' && m.r === VIDEO).map((m) => m.i)).toEqual([5, 5, 5, 5]);
+		sw.close();
+	});
+});
+
+describe('the meta, asked as a parent is found', () => {
+	it('doesn’t all go on the first lane while the others are opening: one association would burst and collapse', async () => {
+		const sw = new Swarm('film-1', async () => {}, null);
+		await sw.ready;
+		sw.welcome = { t: 'welcome', sizes: [2 * PIECE, 8 * PIECE], video: { type: 'video/mp4', name: 'a.mp4' } };
+		const sent: { t: string; r?: number }[] = [];
+		const link = { closed: false, send: (m: { t: string }) => { sent.push(m); }, close: () => {} }, now = performance.now();
+		const inside = sw as unknown as { parent: unknown; lanes: unknown[]; dialling: number; pump(): void };
+		const meta = () => sent.filter((m) => m.t === 'req' && m.r === META).length;
+		inside.parent = link;
+		inside.lanes = [{ link, owed: new Set(), last: now, since: now, got: 0, rate: 0, mark: { at: now, got: 0 }, stuck: false }];
+		inside.dialling = 7;
+		for (const i of [0, 1]) void sw.piece(META, i, true).catch(() => {});
+		inside.pump();
+		expect(meta()).toBe(2); // what a lane is first kept asked for
+		inside.dialling = 0; // none more to come: what is waited for goes on what there is
+		inside.pump();
+		expect(meta()).toBe(8);
 		sw.close();
 	});
 });

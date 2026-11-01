@@ -37,3 +37,18 @@ The collector adds `connect`, `disconnect` and `command`.
 
 What it doesn't carry: the session's token, secret and link, or the chat. Lanes have no reports of their own: `telemetry`
 counts them per neighbour.
+
+## In either mode, and on the bench
+
+The tap reads the session through what both swarms have (`network.ts`), so a tree session streams the same messages as
+a mesh one, and `hello.mode` says which. Its links' `kind` is `parent` or `child` instead of `neighbour`.
+
+`scripts/cowatch-bench.ts` taps every peer of a run, into `<--json without .json>.tap/tap.jsonl` (or `--tap-out`, or
+`--no-tap`), for comparing with a live session's file. The messages are the same with these differences:
+
+- The tap reaches the bench through the page (CDP), not over a socket, so it doesn't load the shaped links, and there's
+  no `/state`, `/last` or `/cmd`.
+- `video` is the bench's simulated player, `room` is the start it gave, and a sample has its `player` counters. `media`
+  has only `playing` and `waiting`. `hello.bench` is true, and `connect` names the peer.
+- The collector's `room` message says when everyone starts.
+- Every clock is the one machine's, except on a `--remote` peer.

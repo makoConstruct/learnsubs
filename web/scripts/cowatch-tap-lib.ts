@@ -1,24 +1,52 @@
 import { createWriteStream, mkdirSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import { join } from 'node:path';
-import { WebSocketServer, type WebSocket } from 'ws';
+import { WebSocketServer } from 'ws';
 import { parseCommand } from '../src/lib/cowatch/tap';
 
 const MAX_MESSAGE = 8 << 20, MAX_COMMAND = 1 << 16;
 
 export type Tapped = { kind: string; at: number; data: unknown; dropped?: number };
-type Client = { id: number; socket: WebSocket; connected: number; counts: Record<string, number>; last: Record<string, Tapped> };
+type Client = { id: number; send: (text: string) => void; connected: number; counts: Record<string, number>; last: Record<string, Tapped> };
+
+/** What the tabs send, to `<out>/tap.jsonl`, and each one's latest of each kind. A tab comes over a socket (startTap) or
+ * through the bench's pages (cowatch-bench.ts); `client` 0 is the collector's own. */
+export function collector(out: string) {
+	mkdirSync(out, { recursive: true });
+	const file = createWriteStream(join(out, 'tap.jsonl'), { flags: 'a' });
+	let ended = false; // a socket's last events can come after the file is closed
+	const write = (client: number, kind: string, at: number, data: unknown, dropped?: number) => { if (!ended) file.write(`${JSON.stringify({ client, kind, at, data, ...(dropped && { dropped }) })}\n`); };
+	const clients = new Map<number, Client>();
+	let next = 1;
+	return {
+		clients,
+		write,
+		/** A tab has connected: what it sends goes to `message`, and `leave` when it has gone. */
+		add(send: (text: string) => void, about: unknown) {
+			const c: Client = { id: next++, send, connected: Date.now(), counts: {}, last: {} };
+			clients.set(c.id, c);
+			write(c.id, 'connect', c.connected, about);
+			return {
+				message(raw: string) {
+					let m: Tapped;
+					try { m = JSON.parse(raw); } catch { return; }
+					if (typeof m?.kind !== 'string') return;
+					c.counts[m.kind] = (c.counts[m.kind] ?? 0) + 1;
+					c.last[m.kind] = m;
+					write(c.id, m.kind, m.at, m.data, m.dropped);
+				},
+				leave() { clients.delete(c.id); write(c.id, 'disconnect', Date.now(), null); }
+			};
+		},
+		end: () => new Promise<void>((resolve) => { ended = true; file.end(resolve); })
+	};
+}
 
 /** The collector the tap (src/lib/cowatch/tap.ts) connects to: on this machine only, for whoever has its token. Every
  * message goes to `<out>/tap.jsonl`. HTTP: GET /state, GET /last?kind=, POST /cmd (with x-tap-token, which a web page can't
  * send here: nothing answers its preflight). */
 export async function startTap(o: { port: number; token: string; out: string }) {
-	mkdirSync(o.out, { recursive: true });
-	const file = createWriteStream(join(o.out, 'tap.jsonl'), { flags: 'a' });
-	let ended = false; // a socket's last events can come after the file is closed
-	const write = (client: number, kind: string, at: number, data: unknown, dropped?: number) => { if (!ended) file.write(`${JSON.stringify({ client, kind, at, data, ...(dropped && { dropped }) })}\n`); };
-	const clients = new Map<number, Client>();
-	let next = 1;
+	const log = collector(o.out), { clients } = log;
 	const send = (res: import('node:http').ServerResponse, status: number, body: unknown) => {
 		res.writeHead(status, { 'content-type': 'application/json' });
 		res.end(`${JSON.stringify(body)}\n`);
@@ -42,8 +70,8 @@ export async function startTap(o: { port: number; token: string; out: string }) 
 			let command;
 			try { command = parseCommand(JSON.parse(await read(req))); } catch { /* below */ }
 			if (!command) return send(res, 400, { error: 'not a command' });
-			for (const c of clients.values()) c.socket.send(JSON.stringify(command));
-			write(0, 'command', Date.now(), command);
+			for (const c of clients.values()) c.send(JSON.stringify(command));
+			log.write(0, 'command', Date.now(), command);
 			return send(res, 200, { sent: clients.size });
 		}
 		send(res, 404, { error: 'unknown' });
@@ -55,18 +83,9 @@ export async function startTap(o: { port: number; token: string; out: string }) 
 			return socket.destroy();
 		}
 		sockets.handleUpgrade(req, socket, head, (ws) => {
-			const c: Client = { id: next++, socket: ws, connected: Date.now(), counts: {}, last: {} };
-			clients.set(c.id, c);
-			write(c.id, 'connect', c.connected, { origin: req.headers.origin });
-			ws.on('message', (raw) => {
-				let m: Tapped;
-				try { m = JSON.parse(String(raw)); } catch { return; }
-				if (typeof m?.kind !== 'string') return;
-				c.counts[m.kind] = (c.counts[m.kind] ?? 0) + 1;
-				c.last[m.kind] = m;
-				write(c.id, m.kind, m.at, m.data, m.dropped);
-			});
-			ws.on('close', () => { clients.delete(c.id); write(c.id, 'disconnect', Date.now(), null); });
+			const c = log.add((text) => ws.send(text), { origin: req.headers.origin });
+			ws.on('message', (raw) => c.message(String(raw)));
+			ws.on('close', () => c.leave());
 			ws.on('error', () => ws.close());
 		});
 	});
@@ -78,9 +97,9 @@ export async function startTap(o: { port: number; token: string; out: string }) 
 	return {
 		port: typeof address === 'object' && address ? address.port : o.port,
 		close: () => new Promise<void>((resolve) => {
-			for (const c of clients.values()) c.socket.terminate();
+			for (const ws of sockets.clients) ws.terminate();
 			sockets.close();
-			server.close(() => { ended = true; file.end(resolve); });
+			server.close(() => void log.end().then(resolve));
 		})
 	};
 }

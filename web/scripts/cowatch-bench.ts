@@ -14,7 +14,10 @@
 //   --mb 256                film size in MiB
 //   --seconds 90            give up after this long
 //   --bitrate 8             Mbit/s a simulated player plays at on each viewer (0: no player, fetch only); also the
-//                           film's duration the swarms are told. The player starts once it has JOIN_BUFFER seconds.
+//                           film's duration the swarms are told. The players start together, as someone with control
+//                           presses play once everyone shows the buffer: START_DELAY after every viewer has the meta
+//                           and holds JOIN_BUFFER contiguous seconds from the playhead. After that each runs on its
+//                           own clock: a stall holds up only that viewer.
 //   --meta 2                MiB of meta (the learnsub and details) the source has, besides the film. As the session,
 //                           the player reads the video only once it has every meta piece (`piece(META, i)`, which the
 //                           tree's swarm has too: extra critical, as this checkout's session asks it in both modes; not
@@ -26,20 +29,19 @@
 // note §1 for a start prefix of B = bitrate × JOIN_BUFFER + the meta: per viewer T_star = B / min(dᵢ, U/N) (the deployed tree's even
 // fan-out of the source's upload U) and T* = max(B/U, B/d_min, N·B/(U + Σuᵢ)) (the fluid optimum). Assumption: a link
 // with no up= or down= cap is unlimited (∞), so its terms drop out; a bound of 0 (nothing capped) gives no ratio. The
-// summary gives each viewer's startup, from when it began joining (connection setup included) to when its player
-// started, and that as multiples of T_star and T*.
+// summary gives each viewer's startup, from when it began joining (connection setup included) to when it first held
+// that buffer, and that as multiples of T_star and T*; and when they all did, which is when they started playing.
 //   --ahead 30              seconds the player reads ahead of where it plays, like a <video> element
 //   --vbr "20:2,40:0.5"     a VBR film: its bytes over time follow "seconds:multiplier,..." of the average bitrate,
 //                           repeated over the film and scaled to --mb (cowatch-bench-lib vbrMap). The players read and
-//                           play by that map, and start as the session lets a joiner in (Session.buffered): once they
-//                           have read JOIN_BUFFER s, or once they have read 1 s and the swarm `covers` JOIN_BUFFER s from
-//                           where they join (this checkout's swarms; c3c7794's tree, which has no covers: by reads only)
+//                           play by that map. The buffer is what the swarm `covers` (c3c7794's tree, which has no
+//                           covers: what the player has read)
 //   --index                 tell each swarm the film's index (`index`, as the session does from the meta): an entry every
 //                           2 s of the --vbr map (without --vbr, of the even one). Without it the swarms map time to
 //                           bytes at the average bitrate: the baseline of the index (head.ts)
 //   --join 0.4 --lead 3     the players join this far into the film (its playhead, told to the swarm, at that share
 //                           of it) and read from this many MiB before it, as a <video> starts at the keyframe before
-//                           where it joins; each starts once it has JOIN_BUFFER seconds from the playhead
+//                           where it joins; the buffer they wait for is from the playhead
 //   --net "rtt=80,loss=0.5,up=40,down=200,queue=100"   impair every peer's access link, through a UDP proxy here:
 //                           rtt ms (peer to peer), loss % per packet, up/down Mbit/s (wire rates: each datagram counts
 //                           42 B of headers, as the kernel backend's tbf counts the frame), queue ms before tail drop.
@@ -68,7 +70,7 @@
 //                           sending each over the 2 s, Mbit/s; all of them in the JSON's `checks`
 //   --lane-room             (mesh) the baseline of the holder queue bound (neighbour.ts queue): every holder's critical
 //                           and extra critical room by its lanes alone, as before it; the code path is otherwise the
-// same
+//                           same
 //   --no-queue-log          (mesh) without the start-block log (its wrappers of the swarm's ask and frame)
 //   --fixed-timers          (mesh) the baseline of the holder timeouts (scheduler.ts timeout): no holder is ever measured
 //                           (Neighbour sample does nothing), so every hedge and unheard move keeps the fixed timers
@@ -88,6 +90,11 @@
 //                           channel's queue), and per proxy socket the packets it forwarded and dropped each second: in
 //                           the JSON's `lanes` (per page, by link) and `sockets` (by port)
 //   --json out.json         write the samples and summary
+//   --tap-out <dir>         every peer's debugging tap (src/lib/cowatch/tap.ts, docs/cowatch-tap.md) to <dir>/tap.jsonl:
+//                           the same messages as a live session's, its simulated player as the video and the room as
+//                           the start the bench gave. They reach the bench through the page, not over the shaped links.
+//                           Default: <--json without .json>.tap. Pages without the tap (c3c7794) go without
+//   --no-tap                no taps
 //   --base <url>            use a running dev server instead of starting one (remote pages need it on --port, which
 //                           the reverse tunnel carries: give the same port to both)
 //   --tree                  a tree session ("Watch together"): the tree's swarm (src/lib/cowatch/tree/swarm.ts: `new
@@ -97,7 +104,10 @@
 //                           to the source until it has MAX_KIDS (4) children, then to the attached peer with the fewest
 //                           children + depth. The player and its start threshold (JOIN_BUFFER from this checkout's
 //                           cowatchRules) are the same in both modes; this checkout's tree swarm is told the duration
-//                           and playhead, as its session does. No --leave/--rejoin/--trace. The c3c7794 baseline:
+//                           and playhead, as its session does. A viewer that loses its parent attaches again, as its
+//                           session does (tree/network.ts), unless the link failed in transfer: the session then marks it
+//                           unreachable and leaves it, and the start doesn't wait for it or those it feeds. No
+//                           --leave/--rejoin/--trace. The c3c7794 baseline:
 //                           scripts/cowatch-baseline.sh (it prepares a c3c7794 worktree, serves it niced on a free
 //                           port, and runs this bench with --base, --port and --tree):
 //                             scripts/cowatch-baseline.sh --peers "src@local[up=20] a@local b@local" --bitrate 6
@@ -107,8 +117,8 @@
 // drift of a 50 ms interval: p99/max), the bench's own event-loop delay, and both machines' core count and load average,
 // sampled every 5 s (the remote through one SSH process). The run is INVALID, in a loud line, if the proxy's lateness
 // p99 > 5 ms, any page's lag p99 > 50 ms, or a machine's 1-minute load > 0.8 × its cores at any sample. With
-// --backend kernel there is no proxy and no load average (runs share the machine): the bench judges the pages' lag
-// alone, and the fixture's judge adds the rest.
+// --backend kernel there is no proxy and no load average (runs share the machine): the fixture's judge decides, with the
+// pages' lag and each peer's cpu pressure.
 //
 // COWATCH_CHROME=/usr/bin/chromium: the local Chrome's executable (default: Playwright's own, which the VM's image lacks).
 //
@@ -131,7 +141,8 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { registerHooks } from 'node:module';
-import { JOIN_BUFFER } from '../convex/cowatchRules';
+import { JOIN_BUFFER, START_DELAY } from '../convex/cowatchRules';
+import { collector } from './cowatch-tap-lib';
 import type { Topology } from './fixture-net';
 import { bounds, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, RAW_WINDOW, SAFE_P99_MS, starving, treeCpu, treeParent, vbrByte, vbrIndex, vbrMap, wireBytes, type MachineLoad, type Net, type Quantiles, type Spec, type TreeNode } from './cowatch-bench-lib';
 
@@ -173,6 +184,8 @@ const { values: opt } = parseArgs({ options: {
 	split: { type: 'boolean', default: false },
 	'lane-room': { type: 'boolean', default: false },
 	'no-queue-log': { type: 'boolean', default: false },
+	'tap-out': { type: 'string' },
+	'no-tap': { type: 'boolean', default: false },
 	'fixed-timers': { type: 'boolean', default: false },
 	'lane-stats': { type: 'boolean', default: false },
 	hidden: { type: 'string', multiple: true, default: [] },
@@ -241,6 +254,22 @@ if (treeMode && (leaves.size || rejoins.size || opt.trace || opt.check || opt.sp
 
 const children: ChildProcess[] = [];
 const cleanup: (() => Promise<unknown> | void)[] = [];
+/** Every peer's tap, unless there is nothing to watch (--raw, --calibrate) or nowhere to put it. */
+const tapDir = opt['no-tap'] || opt.raw || opt.calibrate ? undefined : opt['tap-out'] ?? opt.json?.replace(/\.json$/, '.tap');
+const tapLog = tapDir ? collector(tapDir) : null;
+if (tapLog) cleanup.push(() => tapLog.end());
+/** The viewers holding the start buffer, and when everyone starts (Date.now()). */
+const readied = new Set<string>();
+let goAt: number | null = null;
+/** Someone with control presses play once everyone still here shows the buffer. */
+async function startTogether() {
+	const here = viewers.filter((s) => !gone.has(s.name) && !cutOff(s.name));
+	if (goAt !== null || !here.length || !here.every((s) => readied.has(s.name))) return;
+	goAt = Date.now() + START_DELAY;
+	tapLog?.write(0, 'room', Date.now(), { paused: false, at: goAt, ready: [...readied] });
+	const at = goAt;
+	await Promise.all(here.map((s) => pages.get(s.name)!.evaluate((t) => { (window as unknown as Bench).player!.goAt = t; }, at).catch(() => {})));
+}
 let stopping = false;
 async function shutdown() {
 	stopping = true;
@@ -477,7 +506,9 @@ async function start(): Promise<Record<'local' | 'remote', Browser | null> & { o
 }
 
 /** `meta`: seconds from `t0` until it had every meta piece (-1 before). */
-type Player = { pos: number; play: number; time: number; started: boolean; startup: number; meta: number; stalls: number; stalled: number; stalling: boolean; t0: number; gone: boolean };
+/** `playable`: it has a little to play where it aims, so the session would no longer call it joining. `ready`: it holds the
+ * start buffer. `goAt`: when everyone starts (Date.now()). */
+type Player = { pos: number; play: number; time: number; t0Pos: number; playable: boolean; ready: boolean; goAt: number | null; started: boolean; startup: number; meta: number; stalls: number; stalled: number; stalling: boolean; t0: number; gone: boolean };
 // What the bench uses of the page's Swarm (src/lib/cowatch/swarm.ts), which it loads from the dev server: importing its
 // types here would typecheck the app's modules under this script's config.
 type BenchLink = { closed: boolean; asks: unknown[]; sending: string | null; dc: RTCDataChannel | null; bytesIn: number; bytesOut: number };
@@ -495,10 +526,12 @@ type Swarm = { diagnostics: Map<string, Diagnostic>; downloaded: number; uploade
 	split?: { off: boolean; saturated: boolean; U: number; targets: Record<number, Record<string, number>>; sent: Record<string, number>; inputs?: { id: string; capacity: number; min?: boolean; rx: number | null }[] };
 	join?(candidates: string[]): Promise<boolean>; roster?(peers: { id: string; lag: number }[], source?: string | null): void;
 	complete?(): boolean; onisolated?: () => void; onchange?: () => void;
-	duration?(seconds: number): void; playhead?(seconds: number, buffering: boolean): void; shares?(): Map<string, number>;
+	duration?(seconds: number): void; playhead?(seconds: number, buffering: boolean, starved?: boolean): void; shares?(): Map<string, number>;
 	index?(index: [number, number][] | null): void; covers?(from: number, span: number): boolean;
+	telemetry?(measure?: boolean): unknown; pieceAt?(from: number): unknown; ondiagnostic?: (d: Diagnostic, remote: string) => void;
+	self?: { me: string; member(id: string): boolean; about(): { mapping: 'unknown' } } | null;
 	// tree
-	attach?(candidates: string[]): Promise<unknown>; parent?: unknown; kids?: Set<unknown> };
+	attach?(candidates: string[]): Promise<unknown>; parent?: unknown; kids?: Set<unknown>; onparentlost?: (problem?: { stage: string }) => void };
 type Source = { meta: Uint8Array; file: File } | null;
 type SwarmClass = { prototype: { join?: unknown } } & (
 	(new (film: string, me: string, signal: (to: string, s: unknown) => Promise<unknown>, source: Source, ice: () => Promise<RTCConfiguration>) => Swarm) &
@@ -513,7 +546,8 @@ type Isolation = { at: number; back: number | null };
  * packets sent, received, bytes sent, received, the pair's rtt s, the channel's bytes sent, received, the remote
  * candidate's port]. */
 type LaneStats = Record<string, { peer: string; lane: number; rows: (number | null)[][] }>;
-type Bench = Window & { swarm: Swarm; player?: Player; queueLog?: QueueLog; raw: Raw; isolations: Isolation[]; laneStats?: LaneStats; benchIsolated: () => Promise<void>; carry: { in: number; out: number; dup: number; relayed: number; lanes: number; drops: number };
+type BenchTap = { emit(kind: string, data: unknown): void };
+type Bench = Window & { swarm: Swarm; player?: Player; tap?: BenchTap; tapSocket?: { onmessage: ((e: { data: string }) => void) | null }; benchTap: (text: string) => Promise<void>; benchReady: () => Promise<void>; benchParentLost: (stage: string) => Promise<void>; videoBuffered?: () => number; queueLog?: QueueLog; raw: Raw; isolations: Isolation[]; laneStats?: LaneStats; benchIsolated: () => Promise<void>; carry: { in: number; out: number; dup: number; relayed: number; lanes: number; drops: number };
 	make: () => Promise<void>; signal: (to: string, s: unknown) => Promise<void>; rawSignal: (to: string, s: unknown) => Promise<void> };
 /** --raw: the page's connections by id (`${viewer}-${k}`), bytes it got and sent in all and per connection. */
 type Raw = { pcs: Map<string, RTCPeerConnection>; got: number; sent: number; perPc: Record<string, { got: number; sent: number }>; onSignal: (from: string, s: RawSignal) => Promise<void>;
@@ -556,10 +590,16 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 		await context.addInitScript(IMPAIR);
 	}
 	await page.exposeBinding('signal', route('swarm'));
+	await page.exposeBinding('benchReady', () => { readied.add(spec.name); void startTogether(); });
+	await page.exposeBinding('benchParentLost', (_: unknown, stage: string) => parentLost(spec, stage));
+	if (tapLog) {
+		const client = tapLog.add((text) => void page.evaluate((t) => (window as unknown as Bench).tapSocket?.onmessage?.({ data: t }), text).catch(() => {}), { peer: spec.name });
+		await page.exposeBinding('benchTap', (_: unknown, text: string) => client.message(text));
+	}
 	await page.exposeBinding('benchIsolated', () => isolated(spec));
 	await page.exposeBinding('rawSignal', route('raw'));
 	await page.goto(`${base}/robots.txt`);
-	await page.evaluate(async ({ me, source, size, metaSize, raw, nat, tree, split, laneRoom, queueLog, fixedTimers, laneStats, flags }) => {
+	await page.evaluate(async ({ me, source, size, metaSize, raw, nat, tree, split, laneRoom, queueLog, fixedTimers, laneStats, flags, tap, duration }) => {
 		const w = window as unknown as Bench;
 		// This checkout's tree swarm, under tree/; c3c7794's, where the mesh's is now.
 		const load = (path: string) => import(/* @vite-ignore */ path) as Promise<{ Swarm: SwarmClass }>;
@@ -635,6 +675,10 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 			const signal = (to: string, s: unknown) => w.signal(to, s), source = file && { meta, file };
 			w.swarm = old ? new Swarm('bench', signal, source, ice, null) : new Swarm('bench', me, signal, source, ice);
 			if (nat) w.swarm.forceNat = nat;
+			// As the networks do (network.ts cardSelf), so the peers' cards go round as in a session.
+			if ('self' in w.swarm) w.swarm.self = { me, member: () => true, about: () => ({ mapping: 'unknown' }) };
+			w.swarm.ondiagnostic = (d, remote) => w.tap?.emit('diagnostic', { peer: remote, ...d });
+			if (old) { const sw = w.swarm; sw.onparentlost = (problem) => void w.benchParentLost(sw.complete?.() ? 'complete' : problem?.stage ?? ''); }
 			if (!old) {
 				// As the session's mesh network: a viewer left with no neighbour joins again (isolated, below).
 				const sw = w.swarm;
@@ -668,6 +712,29 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 			await w.swarm.ready;
 		};
 		await w.make();
+		if (tap) {
+			// The session's tap, reading this page's swarm and simulated player where the session reads its swarm and video
+			// (session.svelte.ts tapSource), through the page instead of a socket.
+			const path = '/src/lib/cowatch/tap.ts';
+			const module = await (import(/* @vite-ignore */ path) as Promise<{ Tap: new (setting: { port: number; token: string }, source: unknown, make: () => unknown) => BenchTap }>).catch(() => null);
+			const sample = (measure: boolean) => {
+				const sw = w.swarm, p = w.player, goAt = p?.goAt ?? null;
+				return { link: sw.neighbours?.size || sw.parent ? 'connected' : source ? 'none' : 'connecting', joining: !!p && !p.playable, telemetry: sw.telemetry?.(measure),
+					video: p && { at: p.time, paused: !p.started, seeking: false, readyState: p.stalling ? 2 : 4, rate: 1, buffered: w.videoBuffered!(), visible: document.visibilityState === 'visible' },
+					room: p && { paused: !p.started, pos: p.t0Pos, rate: 1, epoch: 0, at: goAt === null ? p.t0Pos : p.t0Pos + Math.max(0, Date.now() - goAt) / 1000 },
+					player: p && { ready: p.ready, startup: p.startup, stalls: p.stalls, stalled: +p.stalled.toFixed(1) } };
+			};
+			if (module) w.tap = new module.Tap({ port: 0, token: '' }, {
+				hello: () => ({ me, mode: tree ? 'tree' : 'mesh', isSource: source, bench: true, browser: navigator.userAgent, film: { size, duration } }),
+				sample,
+				snapshot: () => ({ ...sample(true), connections: [...w.swarm.diagnostics.values()], piece: w.player && w.swarm.pieceAt?.(w.player.time) })
+			}, () => {
+				const socket = { readyState: 1, bufferedAmount: 0, send: (text: string) => void w.benchTap(text), close() {}, onopen: null as (() => void) | null, onclose: null, onmessage: null };
+				w.tapSocket = socket;
+				queueMicrotask(() => socket.onopen?.());
+				return socket;
+			});
+		}
 		if (!raw) return;
 		// A bare data channel per connection, kept as full as the swarm's could ever be.
 		const pcs = new Map<string, RTCPeerConnection>();
@@ -706,7 +773,7 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 				}));
 			}
 		};
-	}, { me: spec.name, source: spec.source, size: SIZE, metaSize: META_SIZE, raw: opt.raw, nat: spec.nat, tree: treeMode, split: opt.split!, laneRoom: opt['lane-room']!, queueLog: !opt['no-queue-log'], fixedTimers: opt['fixed-timers']!, laneStats: opt['lane-stats']!, flags: opt.flags ?? null });
+	}, { me: spec.name, source: spec.source, size: SIZE, metaSize: META_SIZE, raw: opt.raw, nat: spec.nat, tree: treeMode, split: opt.split!, laneRoom: opt['lane-room']!, queueLog: !opt['no-queue-log'], fixedTimers: opt['fixed-timers']!, laneStats: opt['lane-stats']!, flags: opt.flags ?? null, tap: !!tapLog, duration: Number(opt.bitrate) ? SIZE / (Number(opt.bitrate) * 125_000) : 0 });
 	return page;
 }
 
@@ -757,10 +824,33 @@ async function tell(name: string) {
 const shuffle = <T>(list: T[]) => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
 /** --tree: who is attached where, the source first. */
 const tree = new Map<string, TreeNode & { parent: string | null }>();
+/** Whether `name` is `above` or gets the film through it. */
+function isUnder(name: string, above: string): boolean {
+	for (let n: string | null | undefined = name; n; n = tree.get(n)?.parent) if (n === above) return true;
+	return false;
+}
+/** --tree: viewers whose link to their parent failed in transfer, which the session marks unreachable and leaves. */
+const unreachable = new Set<string>();
+const cutOff = (name: string) => [...unreachable].some((u) => isUnder(name, u));
+/** --tree: as tree/network.ts onparentlost. */
+async function parentLost(s: Spec, stage: string) {
+	const node = tree.get(s.name), parent = node?.parent && tree.get(node.parent);
+	if (parent) parent.kids--;
+	if (node) node.parent = null;
+	if (stopping || stage === 'complete') return;
+	if (stage === 'transfer') {
+		unreachable.add(s.name);
+		console.log(`        ${s.name} lost its parent in transfer: unreachable, as its session would mark it`);
+		tapLog?.write(0, 'unreachable', Date.now(), { peer: s.name });
+		return void startTogether();
+	}
+	tree.delete(s.name);
+	for (let wait = 2000; !stopping && !await attach(s).catch(() => false); wait = Math.min(10_000, wait * 2)) await sleep(wait);
+}
 /** The deployed session's: a parent for this viewer, as treeParent picks one, attached to; it's in the tree once welcomed. */
 async function attach(s: Spec): Promise<boolean> {
 	if (!tree.size) tree.set(sourceName, { name: sourceName, source: true, kids: 0, depth: 0, parent: null });
-	const parent = treeParent([...tree.values()]);
+	const parent = treeParent([...tree.values()].filter((n) => !isUnder(n.name, s.name)));
 	if (!parent) throw new Error(`no peer has room for ${s.name}`);
 	convex.get(s.name)!.joins++;
 	const page = pages.get(s.name)!, start = performance.now();
@@ -768,7 +858,7 @@ async function attach(s: Spec): Promise<boolean> {
 	if (ok) {
 		const p = tree.get(parent)!;
 		p.kids++;
-		tree.set(s.name, { name: s.name, source: false, kids: 0, depth: p.depth + 1, parent });
+		tree.set(s.name, { name: s.name, source: false, kids: [...tree.values()].filter((n) => n.parent === s.name).length, depth: p.depth + 1, parent });
 	}
 	if (!ok || performance.now() - start > 5000) {
 		const ds = await page.evaluate(() => [...(window as unknown as Bench).swarm.diagnostics.values()]);
@@ -810,11 +900,11 @@ async function isolated(s: Spec) {
 	} catch { /* the page went */ } finally { rejoining.delete(s.name); }
 }
 /** A simulated <video> reading ahead of where it plays, from whichever swarm the page has now, telling it the playhead.
- * As the session, it reads the video only once it has every meta piece (asked as extra critical, as this checkout's
- * session does in both modes; not on c3c7794's tree swarm, which has no playhead, as its session didn't); it starts
- * once it has JOIN_BUFFER seconds, as a joining peer does, and after a stall plays on as soon as it can. On a --vbr
- * film it plays by the film's map, and starts as the session lets a joiner in (Session.buffered): once it has read
- * JOIN_BUFFER s, or once it has read 1 s and the swarm says it covers JOIN_BUFFER s from where it joins. */
+ * As the session, it reads the video only once it has every meta piece (asked as extra critical, as this checkout's session
+ * does in both modes; not on c3c7794's tree swarm, which has no playhead, as its session didn't). It tells the swarm it
+ * is buffering to start only until it has 1 s to play, as a peer in a paused room stops joining, and that it is starved
+ * while it stalls. It waits for startTogether, having told it once it holds JOIN_BUFFER seconds (the swarm's `covers`, the
+ * `+N s` the session shows), and after a stall plays on as soon as it can. On a --vbr film it plays by the film's map. */
 async function play(s: Spec) {
 	await pages.get(s.name)!.evaluate(({ rate, ahead, size, start, metas, tree, join, lead, vbr, duration }) => {
 		const w = window as unknown as Bench;
@@ -828,9 +918,11 @@ async function play(s: Spec) {
 		};
 		const byte = (t: number) => Math.floor(at(t, 0)), time = (b: number) => at(b, 1);
 		const t0 = join * duration, play0 = vbr ? byte(t0) : Math.floor(join * size);
-		const p: Player = w.player = { pos: Math.max(0, play0 - lead), play: play0, time: vbr ? t0 : play0 / rate, started: false, startup: 0, meta: -1, stalls: 0, stalled: 0, stalling: false, t0: performance.now(), gone: false };
-		const ready = () => !vbr ? p.pos >= Math.min(size, play0 + start * rate)
-			: p.pos >= byte(Math.min(duration, t0 + start)) || (p.pos >= byte(t0 + 1) && !!w.swarm.covers?.(t0, start));
+		const p: Player = w.player = { pos: Math.max(0, play0 - lead), play: play0, time: vbr ? t0 : play0 / rate, t0Pos: vbr ? t0 : play0 / rate, playable: false, ready: false, goAt: null, started: false, startup: 0, meta: -1, stalls: 0, stalled: 0, stalling: false, t0: performance.now(), gone: false };
+		const span = Math.min(start, duration - t0 - 0.1);
+		const ready = () => p.meta >= 0 && (w.swarm.covers ? w.swarm.covers(t0, span) : p.pos >= (vbr ? byte(t0 + span) : Math.min(size, play0 + span * rate)));
+		w.videoBuffered = () => (vbr ? time(p.pos) - p.time : (p.pos - p.play) / rate);
+		const media = (type: string) => w.tap?.emit('media', { type, at: p.time, readyState: type === 'waiting' ? 2 : 4 });
 		void (async () => {
 			for (;;) {
 				try { await Promise.all(Array.from({ length: metas }, (_, i) => w.swarm.piece(0, i, !tree || !!w.swarm.playhead))); break; }
@@ -848,12 +940,17 @@ async function play(s: Spec) {
 			const now = performance.now(), dt = (now - last) / 1000;
 			last = now;
 			if (p.gone) return clearInterval(tick);
-			w.swarm.playhead?.(p.time, !p.started); // c3c7794's tree swarm follows the reads
-			if (!p.started) { if (ready()) { p.started = true; p.startup = (now - p.t0) / 1000; } return; }
+			if (!p.playable) p.playable = p.pos >= (vbr ? byte(t0 + 1) : Math.min(size, play0 + rate));
+			w.swarm.playhead?.(p.time, !p.playable, p.stalling); // c3c7794's tree swarm follows the reads
+			if (!p.started) {
+				if (!p.ready && ready()) { p.ready = true; p.startup = (now - p.t0) / 1000; void w.benchReady(); }
+				if (p.goAt !== null && Date.now() >= p.goAt) { p.started = true; media('playing'); }
+				return;
+			}
 			if (p.play >= size) return clearInterval(tick);
 			const t = Math.min(duration, p.time + dt), want = vbr ? (t >= duration ? size : byte(t)) : Math.min(size, p.play + rate * dt);
-			if (want <= p.pos) { p.play = want; p.time = vbr ? t : want / rate; p.stalling = false; }
-			else { p.play = p.pos; p.time = Math.max(p.time, time(p.pos)); if (!p.stalling) p.stalls++; p.stalling = true; p.stalled += dt; }
+			if (want <= p.pos) { if (p.stalling) media('playing'); p.play = want; p.time = vbr ? t : want / rate; p.stalling = false; }
+			else { p.play = p.pos; p.time = Math.max(p.time, time(p.pos)); if (!p.stalling) { p.stalls++; media('waiting'); } p.stalling = true; p.stalled += dt; }
 		}, 100);
 	}, { rate: bitrate * 1e6 / 8, ahead: Number(opt.ahead), size: SIZE, start: JOIN_BUFFER, metas: Math.max(1, Math.ceil(META_SIZE / PIECE)), tree: treeMode,
 		join: Number(opt.join), lead: LEAD, vbr: VBR, duration: DURATION });
@@ -967,7 +1064,7 @@ async function validity(): Promise<Validity> {
 	const pagesLag: Record<string, Quantiles> = {};
 	for (const [name, page] of pages) pagesLag[name] = quantiles(await page.evaluate(() => (window as unknown as { benchLag: number[] }).benchLag).catch(() => []));
 	const proxy = impaired ? lateness.summary() : null;
-	const reasons = invalid({ proxy, pages: pagesLag, load });
+	const reasons = invalid({ proxy, pages: kernel ? {} : pagesLag, load });
 	for (const m of Object.values(load)) if (!m.samples.length || !m.cores) reasons.push(`no load samples from ${m.host}`);
 	return { valid: !reasons.length, reasons, proxy, benchLoop: { p99: Math.max(0, loopDelay.percentile(99) / 1e6 - LOOP_MS), max: Math.max(0, loopDelay.max / 1e6 - LOOP_MS) }, pages: pagesLag, load };
 }
@@ -1051,7 +1148,7 @@ async function main() {
 		console.log(`  timers: ${s.name} ${t.state}, three setTimeout(10) took ${t.ms} ms`);
 	}
 	await measureFromNow();
-	const t0 = performance.now(), now = () => (performance.now() - t0) / 1000;
+	const t0 = performance.now(), now = () => (performance.now() - t0) / 1000, wall0 = Date.now();
 	/** Each page's clock at t0: its isolations' times are on it. */
 	const pageT0: Record<string, number> = Object.fromEntries(await Promise.all(specs.map(async (s) => [s.name, await pages.get(s.name)!.evaluate(() => performance.now())] as const)));
 	/** When each viewer started joining, and finished. */
@@ -1087,6 +1184,7 @@ async function main() {
 	const perSecond: Record<string, { to: string; rates: number[] }> = {};
 	while (now() < seconds + (opt.raw ? 2 : 0)) {
 		await sleep(1000);
+		void startTogether(); // whoever it waited for may have left
 		const at = { t: performance.now(), peers: await sample(prev.peers) }, dt = (at.t - prev.t) / 1000;
 		const t = (at.t - t0) / 1000;
 		samples.push({ t, peers: at.peers });
@@ -1099,7 +1197,7 @@ async function main() {
 			if (gone.has(s.name)) return `${s.name} gone`;
 			const down = mbit(Math.max(0, a.in - b.in), dt), up = mbit(Math.max(0, a.out - b.out), dt);
 			if (!s.source && a.have >= 1 && !(s.name in done)) done[s.name] = t;
-			const player = a.player ? ` ${a.player.started ? '' : 'starting '}${a.player.stalling ? 'STALL ' : ''}buf ${((a.player.pos - a.player.play) / (bitrate * 125_000)).toFixed(0)}s` : '';
+			const player = a.player ? ` ${a.player.started ? '' : a.player.ready ? 'ready ' : 'starting '}${a.player.stalling ? 'STALL ' : ''}buf ${((a.player.pos - a.player.play) / (bitrate * 125_000)).toFixed(0)}s` : '';
 			return `${s.name}${s.source ? '' : ` ↓${down.toFixed(0).padStart(3)}`} ↑${up.toFixed(0).padStart(3)}${opt.raw ? '' : `${s.source ? '' : ` ${(a.have * 100).toFixed(0).padStart(3)}%`} n${a.neighbours}`}${player}`;
 		});
 		console.log(`${t.toFixed(0).padStart(4)}s  ${cells.join(' | ')}${impaired ? `  [proxy fwd ${stats.forwarded} drop ${stats.dropped} queue ${stats.queued}${stats.blocked ? ` blocked ${stats.blocked}` : ''}]` : ''}`);
@@ -1152,7 +1250,7 @@ async function main() {
 		const upSpan = Math.min(busy, left[s.name] ?? busy) - (s.source ? 0 : from);
 		const up = mbit(p.out, upSpan), c = convex.get(s.name)!;
 		const k = viewers.indexOf(s), tStar = k >= 0 && bitrate ? b.star[k] : null, tOpt = k >= 0 && bitrate ? b.opt : null;
-		const startup = p.player?.started && s.name in joined ? joined[s.name] - began[s.name] + p.player.startup : null;
+		const startup = p.player?.ready && s.name in joined ? joined[s.name] - began[s.name] + p.player.startup : null;
 		const row = { peer: s.name, machine: s.machine, source: s.source, nat: s.nat, cap: s.net.up || null,
 			mbit: s.source ? null : +mbit(p.in, span).toFixed(1), complete: done[s.name] ?? null, have: +p.have.toFixed(3),
 			duplicated: p.in ? +(p.dup / p.in * 100).toFixed(1) : 0, upMbit: +up.toFixed(1), upShare: s.net.up ? +(up / s.net.up * 100).toFixed(0) : null,
@@ -1160,14 +1258,14 @@ async function main() {
 			...(iso[s.name] && { isolated: iso[s.name] }),
 			...(p.player && { startup: startup === null ? null : +startup.toFixed(1), joinS: +(joined[s.name] - began[s.name]).toFixed(1),
 				metaS: p.player.meta < 0 ? null : +(joined[s.name] - began[s.name] + p.player.meta).toFixed(1),
-				stalls: p.player.stalls, stalled: +p.player.stalled.toFixed(1), tStar, tOpt,
+				stalls: p.player.stalls, stalled: +p.player.stalled.toFixed(1), played: +(p.player.time - p.player.t0Pos).toFixed(1), tStar, tOpt,
 				vsStar: tStar === null ? null : ratio(startup, tStar), vsOpt: tOpt === null ? null : ratio(startup, tOpt) }) };
 		const x = (r: number | null | undefined) => (r == null ? 'n/a' : `${r.toFixed(2)}×`);
 		const state = s.source ? 'source' : row.complete ? `complete ${row.complete.toFixed(0)}s` : `${(p.have * 100).toFixed(0)}% at end`;
 		console.log(`  ${s.name.padEnd(6)} ${s.source ? ''.padStart(13) : `${String(row.mbit).padStart(6)} Mbit/s`} ${state.padEnd(13)} (${row.duplicated}% twice)` +
 			`  up ${row.upMbit} Mbit/s${row.upShare !== null ? ` (${row.upShare}% of ${s.net.up})` : ''}` +
 			`  convex ${c.sent} sent, ${c.dials} dials (${c.onDials} signals), ${c.joins} joins  relayed ${p.relayed}  stall-closed lanes ${p.lanes}, neighbours dropped ${p.drops}` +
-			(p.player ? `  player: ${row.stalled}s stalled (${row.stalls} stalls), startup ${row.startup === null ? 'never' : `${row.startup}s`} (join ${row.joinS}s, meta ${row.metaS ?? 'never'}${row.metaS === null ? '' : 's'}) = ` +
+			(p.player ? `  player: played ${row.played}s, ${row.stalled}s stalled (${row.stalls} stalls), startup ${row.startup === null ? 'never' : `${row.startup}s`} (join ${row.joinS}s, meta ${row.metaS ?? 'never'}${row.metaS === null ? '' : 's'}) = ` +
 				`${x(row.vsStar)} T_star ${tStar?.toFixed(1)}s, ${x(row.vsOpt)} T* ${tOpt?.toFixed(1)}s` : '') +
 			(row.left !== null ? `  left ${row.left.toFixed(0)}s` : '') +
 			(iso[s.name]?.length ? `  isolated ${iso[s.name].map((x) => `at ${x.at}s, ${x.s === null ? 'no neighbour since' : `a neighbour again after ${x.s}s`}`).join('; ')}` : ''));
@@ -1226,7 +1324,9 @@ async function main() {
 		const cap = spec(sourceName).net.up, up = mbit(at.peers[sourceName].out, at.t);
 		console.log(`  source upload until the first viewer completed (${at.t.toFixed(0)}s): ${up.toFixed(1)} Mbit/s${cap ? ` (${(up / cap * 100).toFixed(0)}% of ${cap})` : ''}`);
 		// And while the start buffers filled: until every viewer's player started.
-		const all = samples.find((x) => viewers.every((v) => x.peers[v.name].player?.started));
+		if (goAt === null) console.log('  never started together: not every viewer got the start buffer');
+		else console.log(`  started together at ${((goAt - wall0) / 1000).toFixed(1)} s${unreachable.size ? `, without ${viewers.filter((v) => cutOff(v.name)).map((v) => v.name).join(', ')} (unreachable, or fed by one that is)` : ''}`);
+		const all = samples.find((x) => viewers.every((v) => cutOff(v.name) || x.peers[v.name].player?.started));
 		if (all && bitrate) {
 			const use = mbit(all.peers[sourceName].out, all.t);
 			startInfo.sourceUse = { until: +all.t.toFixed(1), mbit: +use.toFixed(1), share: cap ? +(use / cap).toFixed(3) : null };
@@ -1269,7 +1369,7 @@ async function main() {
 	console.log(report(valid).join('\n'));
 	const lanes = opt['lane-stats'] ? Object.fromEntries(await Promise.all(specs.filter((s) => !gone.has(s.name)).map(async (s) =>
 		[s.name, { t0: pageT0[s.name], links: await pages.get(s.name)!.evaluate(() => (window as unknown as Bench).laneStats ?? {}).catch(() => ({})) }] as const))) : undefined;
-	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, backend: opt.backend, mode: treeMode ? 'tree' : 'mesh', specs, tree: treeMode ? Object.fromEntries(tree) : undefined, summary, start: startInfo, queue, validity: valid, samples, proxy: stats, ...(!kernel && { between: Object.fromEntries(between) }), checks, raw,
+	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, backend: opt.backend, mode: treeMode ? 'tree' : 'mesh', specs, groupStart: goAt === null ? null : +((goAt - wall0) / 1000).toFixed(1), unreachable: [...unreachable], tree: treeMode ? Object.fromEntries(tree) : undefined, summary, start: startInfo, queue, validity: valid, samples, proxy: stats, ...(!kernel && { between: Object.fromEntries(between) }), checks, raw,
 		...(lanes && { lanes, benchT0: +((t0 - benchStart) / 1000).toFixed(3), sockets: Object.fromEntries(sockets) }) }, null, 1));
 }
 

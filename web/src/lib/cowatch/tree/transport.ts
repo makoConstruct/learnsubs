@@ -7,6 +7,7 @@ import { STUN_SERVERS } from '../../../../convex/cowatchIce';
 
 /** The data channel's label: peers running another version of the protocol don't get as far as a welcome. */
 export const CHANNEL = 'film/2';
+const ROOM_CHECK_MS = 15_000; // a link waiting for room in its queue looks this often for whether the peer is still heard from
 const BUFFERED_S = 0.25; // how much a channel keeps queued, in seconds at the rate it has been sending
 const MIN_BUFFERED = 256 << 10, MAX_BUFFERED = 8 << 20;
 
@@ -237,11 +238,7 @@ export class Link {
 			const high = this.buffered();
 			if (dc.bufferedAmount > high) {
 				dc.bufferedAmountLowThreshold = high >> 1;
-				await this.wait<void>(30_000, 'transfer', t('cowatch.failure.stoppedAccepting'), (resolve) => {
-					const low = () => resolve();
-					dc.addEventListener('bufferedamountlow', low, { once: true });
-					return () => dc.removeEventListener('bufferedamountlow', low);
-				});
+				await this.room(dc);
 			}
 			if (dropped()) return;
 			const part = data.subarray(at, at + FRAME), frame = new Uint8Array(HEADER + part.length), dv = new DataView(frame.buffer);
@@ -250,6 +247,31 @@ export class Link {
 			this.bytesOut += frame.length;
 			this.lastSent = performance.now();
 		}
+	}
+	/** Until the channel's queue falls. An association collapsed after a burst can take over 30 s to come back, sending a
+	 * frame a second, its queue here not falling at all while SCTP works through what it holds: it isn't given up on while
+	 * the peer is heard from. */
+	private async room(dc: RTCDataChannel): Promise<void> {
+		const silent = failure('transfer', t('cowatch.failure.stoppedAccepting'));
+		let heard = -1;
+		for (;;) {
+			try {
+				return await this.wait<void>(ROOM_CHECK_MS, 'transfer', silent.message, (resolve) => {
+					const low = () => resolve();
+					dc.addEventListener('bufferedamountlow', low, { once: true });
+					return () => dc.removeEventListener('bufferedamountlow', low);
+				}, () => silent);
+			} catch (e) { if (e !== silent) throw e; }
+			const now = await this.heard();
+			if (now <= heard) throw silent;
+			heard = now;
+		}
+	}
+	/** Bytes this link's transport has received. */
+	private async heard(): Promise<number> {
+		let bytes = 0;
+		try { (await this.pc.getStats()).forEach((s) => { if (s.type === 'transport') bytes += s.bytesReceived ?? 0; }); } catch { /* as if nothing came */ }
+		return bytes;
 	}
 	/** How much to keep queued: BUFFERED_S of what the channel has been sending. */
 	private buffered(): number {

@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,33 +12,39 @@ const TOKEN = 'e2e-token';
 const timings = { format: 'learnsub-timings', version: 3, lang: 'fr', source: { cues: [[1000, 2000, 'unused']], texts: ['Bonjour'] },
 	translations: [{ kind: 'subtitles', language: 'en', provenance: 'unknown', cues: [[1000, 2000, 'unused']], texts: ['Hello'],
 		units: [{ start: 1, end: 2, src: [[0, [0, 7], 1.2, 1.5]], tr: [[0, [0, 5]]], influence: [[1]] }] }] };
-let directory: string, film: string, tap: Awaited<ReturnType<typeof startTap>>;
+let directory: string, film: string, out: string, tap: Awaited<ReturnType<typeof startTap>>;
+const contexts: BrowserContext[] = [];
 
 test.beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), 'learnsubs-tap-'));
 	film = join(directory, 'film.mp4');
 	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=320x180:r=15', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', '40',
 		'-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', film]);
-	tap = await startTap({ port: 0, token: TOKEN, out: directory });
 });
-test.afterAll(async () => { await tap.close(); rmSync(directory, { recursive: true, force: true }); });
+test.afterAll(() => rmSync(directory, { recursive: true, force: true }));
+test.beforeEach(async () => { out = mkdtempSync(join(directory, 'tap-')); tap = await startTap({ port: 0, token: TOKEN, out }); });
+test.afterEach(async () => {
+	for (const c of contexts.splice(0)) await c.close();
+	await tap.close();
+});
 
 const base = () => process.env.PLAYWRIGHT_TEST_BASE_URL!;
 const tapped = async (browser: Browser): Promise<Page> => {
 	const context = await browser.newContext();
+	contexts.push(context);
 	await context.addInitScript(([key, value]) => localStorage.setItem(key, value), [TAP_KEY, JSON.stringify({ port: tap.port, token: TOKEN })]);
 	return context.newPage();
 };
 const http = (path: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${tap.port}${path}`, { ...init, headers: { 'x-tap-token': TOKEN } }).then((r) => r.json());
-const lines = () => readFileSync(join(directory, 'tap.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+const lines = () => readFileSync(join(out, 'tap.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 
-test('a mesh session, host and guest, streams to the collector, obeys a command, and keeps its secrets', async ({ browser }) => {
+for (const [mode, button] of [['mesh', 'Watch together (P2P mesh)'], ['tree', 'Watch together']]) test(`a ${mode} session, host and guest, streams to the collector, obeys a command, and keeps its secrets`, async ({ browser }) => {
 	test.setTimeout(120_000);
 	const host = await tapped(browser);
 	await fakeEntry(host, film, timings);
 	await host.goto(`${base()}/watch?entry=1`);
 	await host.locator('input[type=file][accept^="video/"]').setInputFiles(film);
-	await host.getByRole('button', { name: 'Watch together (P2P mesh)', exact: true }).click();
+	await host.getByRole('button', { name: button, exact: true }).click();
 	await host.getByLabel('Your name').fill('Ana');
 	await host.getByRole('button', { name: 'Start the session' }).click();
 	await expect(host).toHaveURL(/cowatch=/);
@@ -51,7 +57,7 @@ test('a mesh session, host and guest, streams to the collector, obeys a command,
 
 	await expect.poll(async () => (await http('/state')).clients.length, { timeout: 30_000 }).toBe(2);
 	// Said again when the film opens: the first may come before it.
-	await expect.poll(async () => (await http('/state')).clients.map((c: { hello: { isSource: boolean; mode: string } }) => [c.hello.isSource, c.hello.mode]).sort(), { timeout: 30_000 }).toEqual([[false, 'mesh'], [true, 'mesh']]);
+	await expect.poll(async () => (await http('/state')).clients.map((c: { hello: { isSource: boolean; mode: string } }) => [c.hello.isSource, c.hello.mode]).sort(), { timeout: 30_000 }).toEqual([[false, mode], [true, mode]]);
 
 	// The guest has a neighbour in its samples, and every report on the way, with who it is with.
 	await expect.poll(async () => (await http('/last?kind=sample')).filter((s: { data?: { telemetry?: { links: unknown[] } } }) => s.data?.telemetry?.links.length).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
@@ -66,5 +72,5 @@ test('a mesh session, host and guest, streams to the collector, obeys a command,
 
 	const secret = new URL(link).searchParams.get('cowatch')!;
 	expect(secret.length).toBeGreaterThan(4);
-	expect(readFileSync(join(directory, 'tap.jsonl'), 'utf8')).not.toContain(secret);
+	expect(readFileSync(join(out, 'tap.jsonl'), 'utf8')).not.toContain(secret);
 });

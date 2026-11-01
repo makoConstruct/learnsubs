@@ -6,7 +6,8 @@ describe('the start-speed bounds', () => {
 	// The design note's table: b = 6 Mbit/s, T_j = 20 s (B = 120 Mbit), downlinks unlimited.
 	const at = (U: number, ups: number[]) => bounds({ U, viewers: ups.map((up) => ({ up, down: 0 })), bitrate: 6, buffer: 20 });
 	it('takes the start buffer from JOIN_BUFFER', () => {
-		expect(JOIN_BUFFER).toBe(20);
+		expect(JOIN_BUFFER).toBe(30);
+		expect(bounds({ U: 20, viewers: [{ up: 20, down: 0 }], bitrate: 6, buffer: JOIN_BUFFER }).B).toBe(180);
 		expect(at(20, [20]).B).toBe(120);
 	});
 	it('one viewer: 6 s either way', () => {

@@ -33,7 +33,9 @@
 //   --plan                  renders every scenario × mode into <out>/<scenario>-<mode>/ (scripts/fixture.ts's files) and
 //                           <out>/queue.txt for scripts/fixture/queue.sh; prints each scenario's core budget
 //   --report                reads each run's bench.json into <out>/results.{json,md}
-//   --cores 1-9             kernel: the cores the runs may use (core 0 is the guest's)
+//   --cores 1-11            kernel: the cores the runs may use. Default: all but the guest's core 0, on a machine of more
+//                           than 10; on one of 10, all of them (core 0 then only ever gets a controller), as a 6-peer
+//                           run needs 10
 //
 // The kernel backend (no --remote, --baseline or --calibrate): every peer is a container on the VM, at its scenario's
 // designed rates (factor 1, no calibration; m30 is 30 peers). Each run's cores come from its budget (fixture-validity.ts
@@ -86,7 +88,7 @@ const { values: opt } = parseArgs({ options: {
 	backend: { type: 'string', default: 'proxy' },
 	plan: { type: 'boolean', default: false },
 	report: { type: 'boolean', default: false },
-	cores: { type: 'string', default: '1-9' }
+	cores: { type: 'string', default: cpus().length > 10 ? `1-${cpus().length - 1}` : '0-9' }
 } });
 if (!opt.out) throw new Error('--out <dir>');
 const kernel = opt.backend === 'kernel';
@@ -395,7 +397,7 @@ function isolated(xs: { at: number; s: number | null }[]): string {
 }
 function table(results: Result[]): string {
 	const head = ['scenario', 'mode', 'backend', 'scale', 'startup s (per viewer)', 'T_star s', 'T* s', '×T_star mean / max', '×T* mean / max', 'stalled s', 'dup %', 'stall-closed lanes / neighbours dropped', 'isolated: at s, a neighbour again after s', 'source upload until all started', 'validity'];
-	const lines = ['# Cowatch start-speed matrix', '', `Each scenario in both modes; startup is from when a viewer began joining to when its player started (${JOIN_BUFFER} s buffered).`, '',
+	const lines = ['# Cowatch start-speed matrix', '', `Each scenario in both modes; startup is from when a viewer began joining to when it held ${JOIN_BUFFER} s; every player starts once all of them do.`, '',
 		`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...results.map((r) => `| ${row(r).join(' | ')} |`)];
 	// Per viewer, mesh against tree (acceptance: mesh ≤ tree for every viewer).
 	const by = (s: string, m: string) => results.findLast((r) => r.scenario === s && r.mode === m)?.json;

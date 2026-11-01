@@ -126,6 +126,7 @@ export class Swarm {
 	private earlyIce = new Map<string, { from: string; candidates: (RTCIceCandidateInit | null)[]; timer: ReturnType<typeof setTimeout> }>();
 	private store: Pieces;
 	private loaded = false; // the pieces already on disk are known
+	private dialling = 0; // lanes being opened
 	private described = false;
 	readonly ready: Promise<void>;
 	private lanes: Lane[] = []; // to the parent; the first is the parent link's own
@@ -412,8 +413,14 @@ export class Swarm {
 		}, 3000);
 	}
 
-	/** Another peer connection to the parent, signalled over the first; with relays if that asked for them. */
+	/** Another peer connection to the parent, while it is being opened counted in `dialling`. */
 	private async openLane(parent: Link): Promise<void> {
+		this.dialling++;
+		try { await this.dialLane(parent); }
+		finally { this.dialling--; this.pump(); }
+	}
+	/** Signalled over the first; with relays if that asked for them. */
+	private async dialLane(parent: Link): Promise<void> {
 		const id = rid(), link = await this.connect(parent.remote, id, 'offerer', parent.relay, async (s) => parent.send({ t: 'lane', lane: id, s }));
 		if (this.parent !== parent) return link.close();
 		link.transfer = 'download';
@@ -775,7 +782,9 @@ export class Swarm {
 			for (let b = 0; b < p.missing.length; b++) {
 				if (!p.missing[b] || p.asked[b].some(live)) continue;
 				const lane = best();
-				if (this.room(lane) <= 0 && priority < EXTRA_CRITICAL) return;
+				// What is waited for goes on the lanes there are, past their room, unless more are opening: all of the meta on
+				// the first lane, as a parent is found, is a burst its one association may not recover from for tens of seconds.
+				if (this.room(lane) <= 0 && (priority < EXTRA_CRITICAL || this.dialling)) return;
 				this.ask(lane, p, b, priority);
 			}
 		}

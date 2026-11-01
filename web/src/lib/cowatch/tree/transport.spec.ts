@@ -21,6 +21,36 @@ function peers(maxMessageSize = 65536, channel = true, iceServers?: RTCIceServer
 afterEach(() => vi.useRealTimers());
 
 describe('WebRTC transport', () => {
+	it('waits for room as long as the peer is heard from, and gives up 30 s after it went silent', async () => {
+		vi.useFakeTimers();
+		const { link, dc, pc } = peers();
+		let heard = 0;
+		Object.assign(pc, { getStats: async () => new Map([['t', { type: 'transport', bytesReceived: heard }]]) });
+		dc.bufferedAmount = 1 << 24;
+		let settled = false;
+		const failed = link.sendBlock(1, 0, 0, new Uint8Array(10)).finally(() => { settled = true; });
+		failed.catch(() => {});
+		for (let t = 0; t < 8; t++) { heard += 1000; await vi.advanceTimersByTimeAsync(15_000); } // an association crawling, its SACKs coming back
+		expect(settled).toBe(false);
+		await vi.advanceTimersByTimeAsync(30_000); // nothing more from it
+		expect(settled).toBe(true);
+		await expect(failed).rejects.toMatchObject({ failure: { stage: 'transfer' } });
+		link.close();
+	});
+	it('sends on once the queue falls, however long that took', async () => {
+		vi.useFakeTimers();
+		const { link, dc, pc } = peers();
+		let heard = 0;
+		Object.assign(pc, { getStats: async () => new Map([['t', { type: 'transport', bytesReceived: heard += 1000 }]]) });
+		dc.bufferedAmount = 1 << 24;
+		const sending = link.sendBlock(1, 0, 0, new Uint8Array(10));
+		await vi.advanceTimersByTimeAsync(45_000);
+		dc.bufferedAmount = 0;
+		dc.dispatchEvent(new Event('bufferedamountlow'));
+		await sending;
+		expect(dc.send).toHaveBeenCalledTimes(1);
+		link.close();
+	});
 	it('refuses a negotiated message limit too small for a frame, and peers on another protocol', async () => {
 		const small = peers(16384);
 		await expect(small.link.sendBlock(1, 0, 0, new Uint8Array(1))).rejects.toMatchObject({ failure: { stage: 'transfer' } });
