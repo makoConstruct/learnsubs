@@ -536,6 +536,10 @@ export class Session {
 	private aimedAt: number | null = null; // when it aimed at joinAt, until the video could play there
 	private stopTimer: ReturnType<typeof setTimeout> | undefined;
 	private stall = new Stall();
+	// The picture, by frames presented (requestVideoFrameCallback): WebKit on iOS can stop drawing them while the sound
+	// plays on, its time moving, until it seeks.
+	private frozen = new Stall();
+	private frames = 0;
 	private sent: { lag: number; joining: boolean; at: number; readyAt?: number | null } = { lag: -1, joining: false, at: 0 };
 
 	/** Make `video` follow the session. Returns the cleanup. */
@@ -552,10 +556,15 @@ export class Session {
 			...['stalled', 'suspend', 'abort', 'error', 'emptied', 'waiting', 'playing', 'seeked'].map((type) => on(type, () => { this.mediaEvents = [...this.mediaEvents, [type, performance.now()] as [string, number]].slice(-12); })),
 			...['timeupdate', 'seeking', 'seeked', 'playing', 'pause', 'waiting', 'canplay'].map((type) => on(type, () => this.tell()))
 		];
+		let frame = 0;
+		const counted = typeof v.requestVideoFrameCallback === 'function';
+		const count = () => { this.frames++; frame = v.requestVideoFrameCallback(count); };
+		if (counted) frame = v.requestVideoFrameCallback(count);
+		this.frames = counted ? 0 : NaN;
 		this.timed();
 		this.startJoin();
 		const tick = setInterval(() => this.reconcile(), 250);
-		return () => { offs.forEach((f) => f()); clearInterval(tick); clearTimeout(this.stopTimer); if (this.video === v) this.video = null; };
+		return () => { offs.forEach((f) => f()); clearInterval(tick); if (counted) v.cancelVideoFrameCallback(frame); clearTimeout(this.stopTimer); if (this.video === v) this.video = null; };
 	}
 
 	/** Where the video is, whether it buffers to start, and whether it is starved (it should play, and has no data to
@@ -694,6 +703,12 @@ export class Session {
 			console.warn('cowatch: video stuck with its data here', state());
 			setTimeout(() => { if (this.video === v) console.warn('cowatch: 5 s after catching up', state()); }, 5000);
 			return this.startJoin();
+		}
+		if (!Number.isNaN(this.frames) && this.frozen.stuck(this.frames, moving && document.visibilityState === 'visible', performance.now())) {
+			console.warn('cowatch: picture frozen while the video plays', JSON.stringify({ at: v.currentTime, readyState: v.readyState, frames: this.frames,
+				quality: v.getVideoPlaybackQuality?.(), events: this.mediaEvents.map(([type, at]) => [type, Math.round(performance.now() - at)]) }));
+			this.ours.seekTo = v.currentTime;
+			v.currentTime = v.currentTime; // a seek where it is sets the picture going again
 		}
 		clearTimeout(this.stopTimer);
 		if (f.stopAt !== undefined) {
