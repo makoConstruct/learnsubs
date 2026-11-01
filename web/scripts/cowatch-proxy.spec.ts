@@ -6,7 +6,8 @@ import { WIRE_OVERHEAD, type Net } from './cowatch-bench-lib';
 const net = (o: Partial<Net> = {}): Net => ({ rtt: 0, loss: 0, up: 0, down: 0, queue: 100, ...o });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-describe.skipIf(!cargoFound())('the link proxy, over real sockets', () => {
+// Not on CI: its runners have cargo, and a deploy shouldn't wait to compile a bench's helper.
+describe.skipIf(!cargoFound() || !!process.env.CI)('the link proxy, over real sockets', () => {
 	let proxy: LinkProxy, owner: dgram.Socket, viewer: dgram.Socket, ownerPort: number;
 	const socket = () => new Promise<dgram.Socket>((resolve) => { const s = dgram.createSocket('udp4'); s.bind(0, '127.0.0.1', () => resolve(s)); });
 	beforeEach(async () => {
