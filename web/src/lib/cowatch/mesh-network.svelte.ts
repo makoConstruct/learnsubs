@@ -15,7 +15,7 @@ function shuffle<T>(xs: T[]): T[] {
 	return out;
 }
 
-/** A mesh session's film (network.ts): this peer joins the film's mesh through Convex (its first neighbour; swarm.ts
+/** A session's film (network.ts): this peer joins the film's mesh through Convex (its first neighbour; swarm.ts
  * finds the rest), tells the room only which film it watches (`watching`) and whether it is unreachable, and hears
  * through the mesh how much of the film each peer has. */
 export class MeshNetwork implements Network {
@@ -69,8 +69,6 @@ export class MeshNetwork implements Network {
 	}
 	seed(p: PeerRow): boolean { return this.shares.get(p._id) === 1; }
 	ahead(p: PeerRow): number | undefined { return this.aheads.get(p._id); }
-	/** Nobody: a mesh peer gets the film from all its neighbours. */
-	parent(): undefined { return undefined; }
 
 	update(): void {
 		const r = this.host.room!, swarm = this.swarm, me = this.host.me;
@@ -79,7 +77,6 @@ export class MeshNetwork implements Network {
 		this.announce();
 		void this.attach();
 	}
-	beat(): void {}
 
 	async retry(): Promise<void> {
 		this.tried.clear();

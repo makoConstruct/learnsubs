@@ -1,22 +1,19 @@
-// The watch-together start-speed matrix (design note §6): named scenarios, each run in both modes one after another —
-// mesh and tree (this checkout's swarms; with --baseline, the tree of the deployed c3c7794 instead, through
-// scripts/cowatch-baseline.sh) — with the bench
-// (cowatch-bench.ts), everything under nice -n 10. Writes per run <out>/<scenario>-<mode>.{log,json}, and all runs in
+// The watch-together start-speed matrix (design note §6): named scenarios, each run in each mode one after another with the
+// bench (cowatch-bench.ts), everything under nice -n 10. Writes per run <out>/<scenario>-<mode>.{log,json}, and all runs in
 // <out>/results.json and <out>/results.md.
 //
 //   node --import tsx scripts/cowatch-matrix.ts --out <dir> [options]
 //
 //   --out <dir>             results directory (made if missing)
-//   --baseline <dir>        tree mode on the c3c7794 worktree (BASELINE_DIR of cowatch-baseline.sh; made if missing)
 //   --calibrate             first calibrate the proxy (bench --calibrate: --pairs 4 at rising rates, then 1–12 pairs at
 //                           fixed rates for Chrome's CPU per page); writes <out>/calibration.{json,md}
 //   --calibration <file>    a calibration.json to take the safe rate and page cost from (default: <out>/calibration.json)
 //   --only n1,n2            scenarios to run (default all: n1 n2 share3 n5 uneven home bottleneck loss bdp far join-mid
 //                           join-mid-vbr m30); --none: none
-//   --modes mesh,tree       modes to run, in this order; `lane` is mesh with the bench's --lane-room (the baseline of
+//   --modes mesh            modes to run, in this order; `lane` is mesh with the bench's --lane-room (the baseline of
 //                           the holder queue bound); a `-nolog` suffix (mesh-nolog, lane-nolog) runs it without the
 //                           bench's start-block log (--no-queue-log); `fixed` is mesh with --fixed-timers (the baseline of
-//                           the holder timeouts); an `-index` suffix (mesh-index, tree-index) tells the swarms the
+//                           the holder timeouts); an `-index` suffix (mesh-index) tells the swarms the
 //                           film's index (the bench's --index; without it, the baseline of the index); a `+name` suffix
 //                           (mesh+pace, mesh-pace... repeatable) passes the bench `--flags name` (`+-name`: off), the
 //                           mechanisms under comparison (src/lib/cowatch/pace.ts tuning)
@@ -24,9 +21,8 @@
 //   --m30-remote <n>        m30's peers on the remote; default: as many as its load allows, measured just before
 //                           (none while its 1-minute load is over 0.8 × its cores less what the pages would add)
 //   --mb 640 --seconds 180 --bitrate 6 --meta 2   per run, before scaling (--meta: MiB, scaled as the film is)
-//   --port 5298  --cdp 9397 --tree-port 5299   the dev servers this starts (this checkout's; c3c7794's, with
-//                           --baseline) and Chrome's CDP port
-//   --check  --split  --lane-stats   passed to the bench in mesh mode (cowatch-bench.ts)
+//   --port 5298  --cdp 9397   the dev server this starts and Chrome's CDP port
+//   --check  --split  --lane-stats   passed to the bench (cowatch-bench.ts)
 //   --hidden src,a          passed to the bench as --hidden for each (its pages run as hidden tabs' timers do)
 //   --backend proxy|kernel  proxy (default): everything above, on this machine. kernel: the kernel fixture on the VM
 //                           (design note §3–§4), with one of:
@@ -37,7 +33,7 @@
 //                           than 10; on one of 10, all of them (core 0 then only ever gets a controller), as a 6-peer
 //                           run needs 10
 //
-// The kernel backend (no --remote, --baseline or --calibrate): every peer is a container on the VM, at its scenario's
+// The kernel backend (no --remote or --calibrate): every peer is a container on the VM, at its scenario's
 // designed rates (factor 1, no calibration; m30 is 30 peers). Each run's cores come from its budget (fixture-validity.ts
 // coreBudget, design note §4); runs run in lanes on disjoint cores, several at once (assignLanes), and a run over the
 // usable cores is refused with its budget printed, not run starved. On the VM, as guest root, with F the fixture's
@@ -50,8 +46,8 @@
 // the calibrated safe rate has all its rates (links, bitrate) and the film's size scaled by one factor, so the bounds'
 // ratios and the film's length in seconds stay as they were; the factor is printed and in the table. The calibration's
 // safe rate is for 4 flows; with more flows the proxy's thread falls behind at lower rates, so a scenario whose run is
-// INVALID for the proxy's lateness is run again, both modes, at half the factor (up to MAX_RETRIES times). Every attempt
-// is in the results; the mesh-against-tree table compares the last.
+// INVALID for the proxy's lateness is run again, every mode, at half the factor (up to MAX_RETRIES times). Every attempt
+// is in the results.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
@@ -66,12 +62,11 @@ import { assignLanes, coreBudget } from './fixture-validity';
 
 const { values: opt } = parseArgs({ options: {
 	out: { type: 'string' },
-	baseline: { type: 'string' },
 	calibrate: { type: 'boolean', default: false },
 	calibration: { type: 'string' },
 	only: { type: 'string' },
 	none: { type: 'boolean', default: false },
-	modes: { type: 'string', default: 'mesh,tree' },
+	modes: { type: 'string', default: 'mesh' },
 	remote: { type: 'string' },
 	'm30-remote': { type: 'string' },
 	mb: { type: 'string', default: '640' },
@@ -79,7 +74,6 @@ const { values: opt } = parseArgs({ options: {
 	bitrate: { type: 'string', default: '6' },
 	meta: { type: 'string', default: '2' },
 	port: { type: 'string', default: '5298' },
-	'tree-port': { type: 'string', default: '5299' },
 	cdp: { type: 'string', default: '9397' },
 	check: { type: 'boolean', default: false },
 	split: { type: 'boolean', default: false },
@@ -93,7 +87,7 @@ const { values: opt } = parseArgs({ options: {
 if (!opt.out) throw new Error('--out <dir>');
 const kernel = opt.backend === 'kernel';
 if (!kernel && opt.backend !== 'proxy') throw new Error(`--backend ${opt.backend}: proxy or kernel`);
-if (kernel && (opt.remote || opt.baseline || opt.calibrate)) throw new Error('--backend kernel takes no --remote, --baseline or --calibrate: every peer runs on the VM at its designed rates');
+if (kernel && (opt.remote || opt.calibrate)) throw new Error('--backend kernel takes no --remote or --calibrate: every peer runs on the VM at its designed rates');
 if (kernel && opt.plan === opt.report) throw new Error('--backend kernel: --plan or --report');
 if (!kernel && (opt.plan || opt.report)) throw new Error('--plan and --report are for --backend kernel');
 for (const k of ['bitrate', 'mb', 'meta', 'seconds'] as const) if (opt[k] === '' || !Number.isFinite(Number(opt[k]))) throw new Error(`bad --${k} ${opt[k]}: a number`);
@@ -131,9 +125,8 @@ function scenarios(m30peers: { remote: number; total: number }): Scenario[] {
 			local('a', { up: 10, down: 100, rtt: 250, queue: 300 }), local('b', { up: 30, down: 200, rtt: 150, queue: 100 }), local('c', { up: 15, down: 60, rtt: 200, queue: 200 })] },
 		{ name: 'join-mid', what: 'src up 20, 2 viewers up 20, rtt 40, joining at 40% and reading from 3 MiB before', join: { at: 0.4, lead: 3 },
 			peers: [local('src', { up: 20, rtt: 40 }), local('a', { up: 20, rtt: 40 }), local('b', { up: 20, rtt: 40 })] },
-		// What each viewer gets lies between the film's average bitrate (6) and its heavy stretches' (12), in both modes
-		// (the tree: the source's 14 split between its two children; the mesh: that and what the viewers pass on, up
-		// 4), as a joiner that comes in early stalls only then; joining at 40%, 2 s before a heavy stretch.
+		// What each viewer gets lies between the film's average bitrate (6) and its heavy stretches' (12): the source's
+		// 14 split between its two viewers and what they pass on, up 4, as a joiner that comes in early stalls only then; joining at 40%, 2 s before a heavy stretch.
 		{ name: 'join-mid-vbr', what: 'src up 14, 2 viewers up 4, rtt 40, joining at 40% of a VBR film (20 s at 2× the average bitrate, 40 s at 0.5×, over and over) and reading from 3 MiB before; the players start when the swarm covers the start buffer (Session.buffered)',
 			join: { at: 0.4, lead: 3 }, vbr: '20:2,40:0.5',
 			peers: [local('src', { up: 14, rtt: 40 }), local('a', { up: 4, rtt: 40 }), local('b', { up: 4, rtt: 40 })] },
@@ -143,10 +136,9 @@ function scenarios(m30peers: { remote: number; total: number }): Scenario[] {
 /** A run's bitrate, film and metadata sizes at scale factor f. */
 const sized = (f: number) => ({ bitrate: round(Number(opt.bitrate) * f), mb: Math.max(16, Math.round(Number(opt.mb) * f)), meta: round(Number(opt.meta) * f) });
 /** The bench's arguments for a scenario's run in a mode at factor f, besides where it serves, its peers, its JSON and the
- * remote: the film (--vbr), the mode's options (--tree, or mesh's --check … --flags) and where the players join. */
+ * remote: the film (--vbr), the mode's options (--check … --flags) and where the players join. */
 function modeArgs(s: Scenario, mode: string, f: number): string[] {
-	const tree = mode.startsWith('tree');
-	return [...(s.vbr ? ['--vbr', s.vbr] : []), ...(mode.split('+')[0].endsWith('-index') ? ['--index'] : []), ...(tree ? ['--tree'] : [...(opt.check ? ['--check'] : []), ...(opt.split ? ['--split'] : []), ...(opt['lane-stats'] ? ['--lane-stats'] : []), ...(opt.hidden ? opt.hidden.split(',').flatMap((h) => ['--hidden', h]) : []), ...(mode.startsWith('lane') ? ['--lane-room'] : []), ...(mode.startsWith('fixed') ? ['--fixed-timers'] : []), ...(mode.endsWith('-nolog') ? ['--no-queue-log'] : []), ...(mode.includes('+') ? [`--flags=${mode.split('+').slice(1).join(',')}`] : [])]),
+	return [...(s.vbr ? ['--vbr', s.vbr] : []), ...(mode.split('+')[0].endsWith('-index') ? ['--index'] : []), ...(opt.check ? ['--check'] : []), ...(opt.split ? ['--split'] : []), ...(opt['lane-stats'] ? ['--lane-stats'] : []), ...(opt.hidden ? opt.hidden.split(',').flatMap((h) => ['--hidden', h]) : []), ...(mode.startsWith('lane') ? ['--lane-room'] : []), ...(mode.startsWith('fixed') ? ['--fixed-timers'] : []), ...(mode.endsWith('-nolog') ? ['--no-queue-log'] : []), ...(mode.includes('+') ? [`--flags=${mode.split('+').slice(1).join(',')}`] : []),
 		...(s.join ? ['--join', String(s.join.at), '--lead', String(round(s.join.lead * f))] : [])];
 }
 const aggregate = (s: Scenario) => usefulRate({ U: s.peers[0].link.up ?? 0, viewers: s.peers.slice(1).map((p) => ({ up: p.link.up ?? 0, down: p.link.down ?? 0 })) });
@@ -177,8 +169,8 @@ function run(cmd: string[], log: string, env: NodeJS.ProcessEnv = process.env): 
 		c.on('exit', (code) => { writeFileSync(log, text); res(code ?? 1); });
 	});
 }
-async function serve(cmd: string[], port: number, env: NodeJS.ProcessEnv = process.env): Promise<ChildProcess> {
-	const c = spawn(cmd[0], cmd.slice(1), { cwd: web, env, stdio: ['ignore', 'ignore', 'inherit'] });
+async function serve(cmd: string[], port: number): Promise<ChildProcess> {
+	const c = spawn(cmd[0], cmd.slice(1), { cwd: web, stdio: ['ignore', 'ignore', 'inherit'] });
 	started.push(c);
 	for (let k = 0; k < 240; k++) {
 		if (c.exitCode !== null) throw new Error(`${cmd.join(' ')} exited`);
@@ -240,7 +232,7 @@ const MAX_RETRIES = 2;
 type Row = { peer: string; source: boolean; startup?: number | null; joinS?: number; stalled?: number; duplicated: number; tStar?: number | null; tOpt?: number | null;
 	vsStar?: number | null; vsOpt?: number | null; upMbit: number; upShare: number | null; stallLanes?: number; stallDrops?: number;
 	isolated?: { at: number; s: number | null }[] };
-type BenchJson = { mode: string; backend?: string; summary: Row[]; validity: { valid: boolean; reasons: string[]; proxy?: { p99: number } | null; pages: Record<string, { p99: number }>;
+type BenchJson = { backend?: string; summary: Row[]; validity: { valid: boolean; reasons: string[]; proxy?: { p99: number } | null; pages: Record<string, { p99: number }>;
 	load?: Record<string, { host: string; cores: number; samples: { load1: number }[] }> };
 	start: { sourceUse?: { until: number; mbit: number; share: number | null }; bounds: { star: number[]; opt: number } } };
 /** exit: the bench's (proxy) or run.sh's (kernel); null: the run hasn't run. */
@@ -268,17 +260,8 @@ async function main() {
 	const total = Math.max(2, Math.min(30, remote + localRoom));
 	console.log(`m30: ${total} peers (${remote} remote; this machine has room for ${localRoom} pages at ${perPage} cores each)`);
 	const list = scenarios({ remote, total }).filter((s) => !want || want.includes(s.name));
-	const meshPort = Number(opt.port), treePort = Number(opt['tree-port']);
-	const servers: Record<string, string> = {};
-	const deployed = modes.includes('tree') && !!opt.baseline; // tree mode on c3c7794, not this checkout
-	if (modes.some((m) => m !== 'tree') || (modes.includes('tree') && !deployed)) {
-		await serve([...NICE, process.execPath, 'node_modules/vite/bin/vite.js', 'dev', '--host', '127.0.0.1', '--port', String(meshPort), '--strictPort'], meshPort);
-		for (const m of [...modes, 'mesh', 'tree']) servers[m] = `http://127.0.0.1:${meshPort}`;
-	}
-	if (deployed) {
-		await serve(['scripts/cowatch-baseline.sh', 'serve', String(treePort)], treePort, { ...process.env, BASELINE_DIR: opt.baseline });
-		servers.tree = `http://127.0.0.1:${treePort}`;
-	}
+	const port = Number(opt.port);
+	await serve([...NICE, process.execPath, 'node_modules/vite/bin/vite.js', 'dev', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], port);
 	const results: Result[] = [];
 	for (const s of list) for (let attempt = 0, f = scaleFactor(aggregate(s), cal.safe); ; attempt++, f /= 2) {
 		const { bitrate, mb, meta } = sized(f), peers = peersArg(s, f);
@@ -287,8 +270,7 @@ async function main() {
 		let late = false;
 		for (const mode of modes) {
 			const name = `${s.name}${attempt ? `.${attempt + 1}` : ''}-${mode}`, json = join(out, `${name}.json`), log = join(out, `${name}.log`);
-			const port = mode === 'tree' && deployed ? treePort : meshPort; // as servers[mode]
-			const args = ['--base', servers[mode], '--port', String(port), '--peers', peers, '--bitrate', String(bitrate), '--mb', String(mb), '--meta', String(meta),
+			const args = ['--base', `http://127.0.0.1:${port}`, '--port', String(port), '--peers', peers, '--bitrate', String(bitrate), '--mb', String(mb), '--meta', String(meta),
 				'--seconds', opt.seconds!, '--json', json, ...modeArgs(s, mode, f), ...(s.peers.some((p) => p.machine === 'remote') ? ['--remote', opt.remote!] : [])];
 			const t = Date.now();
 			const exit = await run(bench(args), log);
@@ -397,23 +379,8 @@ function isolated(xs: { at: number; s: number | null }[]): string {
 }
 function table(results: Result[]): string {
 	const head = ['scenario', 'mode', 'backend', 'scale', 'startup s (per viewer)', 'T_star s', 'T* s', '×T_star mean / max', '×T* mean / max', 'stalled s', 'dup %', 'stall-closed lanes / neighbours dropped', 'isolated: at s, a neighbour again after s', 'source upload until all started', 'validity'];
-	const lines = ['# Cowatch start-speed matrix', '', `Each scenario in both modes; startup is from when a viewer began joining to when it held ${JOIN_BUFFER} s; every player starts once all of them do.`, '',
+	const lines = ['# Cowatch start-speed matrix', '', `Each scenario in each mode; startup is from when a viewer began joining to when it held ${JOIN_BUFFER} s; every player starts once all of them do.`, '',
 		`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...results.map((r) => `| ${row(r).join(' | ')} |`)];
-	// Per viewer, mesh against tree (acceptance: mesh ≤ tree for every viewer).
-	const by = (s: string, m: string) => results.findLast((r) => r.scenario === s && r.mode === m)?.json;
-	const pairs = [...new Set(results.map((r) => r.scenario))].map((s) => [s, by(s, 'mesh'), by(s, 'tree')] as const).filter(([, a, b]) => a && b);
-	if (pairs.length) {
-		lines.push('', '## Mesh against tree, per viewer', '', '| scenario | viewers with mesh ≤ tree | worst mesh / tree | mean mesh / tree | both valid |', '|---|---|---|---|---|');
-		for (const [s, a, b] of pairs) {
-			const ratios = a!.summary.filter((v) => !v.source).map((v) => {
-				const t = b!.summary.find((x) => x.peer === v.peer)?.startup;
-				if (v.startup == null) return t ? Infinity : NaN; // neither started: no comparison
-				return t ? v.startup / t : 0;
-			}).filter((x) => !Number.isNaN(x));
-			const worst = Math.max(...ratios);
-			lines.push(`| ${s} | ${ratios.filter((x) => x <= 1).length} of ${ratios.length} | ${!ratios.length ? '–' : Number.isFinite(worst) ? worst.toFixed(2) : 'mesh never started'} | ${n1(mean(ratios.filter(Number.isFinite)), 2)} | ${a!.validity.valid && b!.validity.valid ? 'yes' : 'no'} |`);
-		}
-	}
 	return lines.join('\n') + '\n';
 }
 

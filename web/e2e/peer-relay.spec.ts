@@ -118,8 +118,8 @@ for (const supplier of ['left', 'right']) test(`the ${supplier} file supplier of
 	} finally { await net.close(); }
 });
 
-// The deployed tree, on loopback, has a lone viewer's 20 s start buffer of an 8 MiB film in 0.17-0.19 s, connection
-// included: the mesh with one neighbour must do about as well, whichever end offers.
+// A lone viewer has its 20 s start buffer of an 8 MiB film about as fast as one link can bring it on loopback (0.17-0.19 s,
+// connection included), whichever end offers.
 for (const offerer of ['viewer', 'source']) test(`a lone viewer has its start buffer within 600 ms, the ${offerer} offering, over all 8 lanes`, async ({ browser }) => {
 	test.setTimeout(45_000);
 	const net = network(browser, `start-${crypto.randomUUID()}`), length = 8 << 20;
@@ -415,7 +415,7 @@ async function sessionFixture(page: Page, peers: RoomPeer[]) {
 		w.session = new Constructor({ mutation: async (_ref: unknown, args: Record<string, unknown>) => { w.updates.push({ ...args }); return null; },
 			action: async () => [] }, 'fixture');
 		w.session.me = 'viewer' as NonNullable<SessionType['me']>;
-		const room = (peers: RoomPeer[], mine: string | null = 'film', film = 'film') => ({ mode: 'mesh', film: { id: film, source: 'source', size: LENGTH, type: 'video/mp4' },
+		const room = (peers: RoomPeer[], mine: string | null = 'film', film = 'film') => ({ film: { id: film, source: 'source', size: LENGTH, type: 'video/mp4' },
 			ctrlTs: 0, peers: [{ _id: 'viewer', film: mine ?? undefined }, ...peers].map((p) => ({ unreachable: false, lag: 0, ...p })) }) as unknown as NonNullable<SessionType['room']>;
 		w.session.room = room(peers);
 		const neighbours = new Map<string, unknown>();

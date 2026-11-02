@@ -168,8 +168,6 @@
 	}
 	// How everyone who's said something looks now, here or gone: a message shows its sender as they are, not as they were.
 	const looks = $derived(new Map([...(session.room?.gone ?? []), ...peers].map((p) => [p._id as string, p])));
-	const nameOf = (id: string | undefined) => peers.find((p) => p._id === id)?.name;
-	const via = (p: PeerRow) => { const parent = session.parentOf(p); return parent ? t('cowatch.chat.via', { name: nameOf(parent) ?? '' }) : undefined; };
 
 	// Whoever acts on the room (plays, pauses, seeks, puts a film on, grants control) has their disc bump, wherever it
 	// appears here, so everyone sees who did it: out to 1.2x over 100ms, back over 700ms. Actions from before we arrived don't.
@@ -251,7 +249,7 @@
 			{#each peers as p (p._id)}
 				<li class:behind={p.lag >= 3 && !p.joining} data-seed={p.film === session.film?.id && session.seed(p) ? 'true' : undefined}>
 					{@render ringed(p)}{#if !unnamed.has(p._id)}<b>{p.name}</b>{/if}{#if p._id === session.me}<span class="t">{t('cowatch.chat.you')}</span>{/if}
-					<span class="where" title={via(p)}>{peerStatus(p, session.film, now, session.progress(p), session.seed(p))}</span>
+					<span class="where">{peerStatus(p, session.film, now, session.progress(p), session.seed(p))}</span>
 					<button class="ctl" type="button" aria-pressed={p.control} disabled={!session.canControl || everyone || p._id === session.me}
 						aria-label={p.control ? t('cowatch.chat.canAria', { name: p.name }) : t('cowatch.chat.cannotAria', { name: p.name })}
 						title={session.canControl && !everyone && p._id !== session.me ? (p.control ? t('cowatch.chat.canTake') : t('cowatch.chat.cannotGive')) : p.control ? t('cowatch.chat.can') : t('cowatch.chat.cannot')}

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { hueColor } from './Disc.svelte';
-	import type { PeerRow, Session } from './session.svelte';
+	import type { Session } from './session.svelte';
 	import { mapView } from './map-open.svelte';
-	import { CAPTION, MAP_W, captionBox, cardLineY, cardOf, glide, lanesOf, laneSpeed, mapHeight, meshLayout, natLine, pointOn, rttColour, shifted, sidesOf, spotsOf, swarmGraph, treeLayout, treeRows,
+	import { CAPTION, MAP_W, captionBox, cardLineY, cardOf, glide, lanesOf, laneSpeed, mapHeight, meshLayout, natLine, pointOn, rttColour, shifted, sidesOf, spotsOf, swarmGraph,
 		type LaneShape, type MapEdge, type MapGraph, type MapNode, type Placed, type Side } from './swarm-map';
 	import { rates, type Telemetry } from './telemetry';
 	import { i18n } from '../i18n/index.svelte';
@@ -12,8 +12,8 @@
 	// share of the film, and on its clearest side (sidesOf) their name, NAT class and IP families, share and buffer; each link between two of
 	// them a band coloured by its round trip, with a lane per direction that carries data,
 	// as wide as its rate and moving towards whoever receives it, faster the faster it is; dotted where a relay carries
-	// it. Links come from this browser's own and from the cards it holds of everyone else's. A mesh is laid out by force,
-	// settling from where it was; a tree hangs from the film's source. An edge's round trip and rates share a card on it, where
+	// it. Links come from this browser's own and from the cards it holds of everyone else's. It is laid out by force,
+	// settling from where it was. An edge's round trip and rates share a card on it, where
 	// along it that clears the nodes and other edges' (spotsOf), each keeping its spot from one measure to the next while it
 	// stays clear. Measured every second while open, paths every 2; when the layout moves someone (more than a nudge) the
 	// drawing glides to it, and under reduced motion (followed as it changes) it jumps and the lanes stand still. Where no
@@ -72,12 +72,9 @@
 			const measured = next ? rates(before, next).peers : new Map();
 			before = next;
 			const g = swarmGraph({ me: session.me ?? '', peers, snap: next, rates: measured, reach: session.reach, progress: (p) => session.progress(p) });
-			const rows = new Map<string, PeerRow>(peers.map((p) => [p._id, p])), source = room?.film?.source ?? null;
-			const parentOf = (id: string) => { const p = rows.get(id); return p && session.parentOf(p); };
 			if (room?.film?.id !== film) { film = room?.film?.id; previous = new Map(); labelled = new Map(); beside = new Map(); } // a new film: lay the mesh and labels out afresh
-			const tree = room?.mode === 'tree';
-			h = mapHeight(g, tree ? treeRows(g, parentOf, source).length : undefined);
-			const placed = tree ? treeLayout(g, parentOf, source, h) : meshLayout(g, h, previous);
+			h = mapHeight(g);
+			const placed = meshLayout(g, h, previous);
 			previous = placed;
 			const now = performance.now(), drawn = at(now), move = !motion.matches && shifted(drawn, placed); // the mesh's sub-unit nudges just land
 			const here = move ? drawn : placed;

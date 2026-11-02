@@ -4,7 +4,7 @@ import { sample, type Rate } from './rates';
 import { Candidates, ConnectionError, failure, FRAME, HEADER, ICE_BATCH, ICE_BATCH_MS, pairFamily, STAGES, within, type Diagnostic, type Failure, type Reach, type SignalBody, type Stage } from './webrtc';
 import { STUN_SERVERS } from '../../../convex/cowatchIce';
 
-// The mesh's peer connections and their data channels; webrtc.ts has what they share with the tree's (tree/transport.ts).
+// The mesh's peer connections and their data channels; webrtc.ts has their signalling and diagnostics.
 
 /** The data channel's label: peers running another version of the protocol don't get as far as a welcome. */
 export const CHANNEL = 'film/7';
@@ -74,7 +74,6 @@ export class Link {
 	private drained: Rate = { rate: 0, at: 0, mark: 0 };
 	/** Bytes per second the channel has been sending at, while it had something to send. */
 	get rate(): number { return this.drained.rate; }
-	transfer: Diagnostic['transfer'];
 	/** The connection's round trip, ms, once measured; `refreshRtt` measures it again. */
 	get rtt(): number | undefined { return this.pair?.rttMs; }
 	refreshRtt(): Promise<void> { return this.stats(true); }
@@ -114,7 +113,6 @@ export class Link {
 	}
 	update(): void {
 		this.changed({ link: this.id, role: this.role, stage: this.stage, elapsedMs: Math.round(performance.now() - this.started),
-			...(this.transfer && { transfer: this.transfer }),
 			connection: this.pc.connectionState, ice: this.pc.iceConnectionState, gathering: this.pc.iceGatheringState,
 			signalling: this.pc.signalingState, channel: this.dc?.readyState ?? 'none',
 			...this.candidates.report(this.pc.iceGatheringState), ...(this.problem && { failure: this.problem }),

@@ -250,7 +250,7 @@ export class Neighbour {
 	private usable(): Lane[] { return this.lanes.filter((l) => !l.link.closed && !l.stuck && !this.retiring.has(l.link)); }
 	/** Blocks a lane is kept asked for, what it delivers in LANE_S, less those it owes. A young lane is kept MIN_ASKED:
 	 * a first estimate deepens one association's queue at once, and a single association sending flat out collapses
-	 * (on loopback, a 4 MiB start took 2.5 s instead of 0.2 s); the deployed tree's 1 s windows grew it that slowly. */
+	 * (on loopback, a 4 MiB start took 2.5 s instead of 0.2 s). */
 	private space(l: Lane, p?: Priority): number {
 		const rate = young(l, performance.now()) ? 0 : l.rate;
 		return Math.min(MAX_ASKED, Math.max(MIN_ASKED, Math.ceil(rate * LANE_S / BLOCK))) - this.ahead(l, p ?? 0);

@@ -297,7 +297,7 @@ export class Swarm {
 		const links = [...this.peers.values()].map((n) => {
 			if (measure) void n.link.measure();
 			nats[n.id] = n.info.nat;
-			return linkTelemetry(n.id, 'neighbour', n.lanes.length ? n.lanes.map((l) => l.link) : [n.link],
+			return linkTelemetry(n.id, n.lanes.length ? n.lanes.map((l) => l.link) : [n.link],
 				buffer(at === null ? null : at + lag(this.me) - lag(n.id), (i) => n.has(VIDEO, i)));
 		});
 		const own = buffer(at, (i) => !!this.source || this.store.has(`${VIDEO}:${i}`));
@@ -1117,7 +1117,7 @@ export class Swarm {
 	/** Ask for what's missing: blocks of pieces on their way that nobody is sending, then new pieces in the picker's
 	 * order, each block of the neighbour weighed best, while neighbours have room. While it buffers to start, nothing
 	 * past the start window (but the meta and extra critical reads) until the window is whole: what it fetched beyond
-	 * shared the source's link with the start buffer (the tree sent 1.8 times the buffer before its player started). */
+	 * would share the source's link with the start buffer. */
 	private pump() {
 		if (this.source || this.closed || !this.welcome || !this.loaded || !this.peers.size) return;
 		const all = this.holders(false), any = this.holders(true), soon = this.holders(false, SOON), later = this.holders(false, LATER), w = this.windows(), n = this.count(VIDEO), at = this.from();

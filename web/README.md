@@ -24,8 +24,8 @@ npm test              # the renderer port against render.py's output, and the fi
   errors a person sees: `userError('area.code')` (`convex/errors.ts`), English in `error.area.code`. E2E tests of
   behaviour that set another viewer language use `e2e/english-ui.ts`.
 - `src/lib/fingerprint.ts`: identifies a video file from its size and 16 sampled 64 KB chunks (BLAKE3).
-- `src/lib/cowatch/`: watching together (`../cowatch design.md`). Whoever puts a film on sends it and its learnsub
-  down a tree of WebRTC data channels (`swarm.ts`, `tree.ts`: at most four children per peer, STUN by default,
+- `src/lib/cowatch/`: watching together (`../cowatch design.md`). A film and its learnsub travel through a mesh of
+  WebRTC data channels (`swarm.ts`, `neighbour.ts`: each peer trades pieces with a few neighbours, STUN by default,
   optional TURN); `src/service-worker.ts` turns the arriving bytes into a URL the `<video>` plays.
   Convex (`convex/cowatch.ts`) carries signaling, presence, chat and the playback state. Nobody waits for anyone:
   `convex/cowatchRules.ts` has how peers follow, fall behind, catch up at pauses and join ahead. Putting a film on

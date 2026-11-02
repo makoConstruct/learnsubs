@@ -1,6 +1,5 @@
 import { STUN_SERVERS, type IceServer } from '../../../convex/cowatchIce';
-/** WebRTC signalling and bounded, shareable diagnostics, the same in both swarms' transports (transport.ts, the mesh's;
- * tree/transport.ts, the tree's). Never record SDP, addresses, ports, URLs or credentials; our STUN servers' public host
+/** WebRTC signalling and bounded, shareable diagnostics (transport.ts). Never record SDP, addresses, ports, URLs or credentials; our STUN servers' public host
  * names, which every page has, are the one exception. Relays are named by position, never by host. */
 export type Stage = 'setup' | 'signalling' | 'answer' | 'ice' | 'channel' | 'welcome' | 'transfer';
 export type Failure = Readonly<{ stage: Stage; message: string; error?: string }>;
@@ -33,7 +32,6 @@ export type RelayAnswer = 'answered' | 'auth' | 'unreachable' | 'none';
 const RANK: Record<RelayAnswer, number> = { none: 0, unreachable: 1, auth: 2, answered: 3 };
 export type Diagnostic = Readonly<{
 	link: string; role: 'offerer' | 'answerer'; stage: Stage; elapsedMs: number;
-	transfer?: 'download' | 'upload';
 	connection: RTCPeerConnectionState; ice: RTCIceConnectionState; gathering: RTCIceGatheringState;
 	signalling: RTCSignalingState; channel: RTCDataChannelState | 'none';
 	local: Readonly<Record<CandidateType, number>>; remote: Readonly<Record<CandidateType, number>>;

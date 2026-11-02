@@ -38,10 +38,7 @@ The collector adds `connect`, `disconnect` and `command`.
 What it doesn't carry: the session's token, secret and link, or the chat. Lanes have no reports of their own: `telemetry`
 counts them per neighbour.
 
-## In either mode, and on the bench
-
-The tap reads the session through what both swarms have (`network.ts`), so a tree session streams the same messages as
-a mesh one, and `hello.mode` says which. Its links' `kind` is `parent` or `child` instead of `neighbour`.
+## On the bench
 
 `scripts/cowatch-bench.ts` taps every peer of a run, into `<--json without .json>.tap/tap.jsonl` (or `--tap-out`, or
 `--no-tap`), for comparing with a live session's file. The messages are the same with these differences:

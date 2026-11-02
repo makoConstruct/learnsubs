@@ -262,18 +262,18 @@ describe('lanes (runs at once on disjoint cores, the first of each the controlle
 		});
 	});
 	it('three lanes of 3 for runs of 2 and 3 cores', () => {
-		const runs = ['n1', 'n2', 'share3'].flatMap((s) => ['mesh', 'tree'].map((m) => ({ id: `${s}-${m}`, cores: s === 'share3' ? 3 : 2 })));
+		const runs = ['n1', 'n2', 'share3'].flatMap((s) => ['mesh', 'pace'].map((m) => ({ id: `${s}-${m}`, cores: s === 'share3' ? 3 : 2 })));
 		expect(assignLanes(runs).lanes).toEqual([
-			{ cores: '1-3', ctlCore: '1', runs: ['share3-mesh', 'n1-tree'] },
-			{ cores: '4-6', ctlCore: '4', runs: ['share3-tree', 'n2-mesh'] },
-			{ cores: '7-9', ctlCore: '7', runs: ['n1-mesh', 'n2-tree'] }
+			{ cores: '1-3', ctlCore: '1', runs: ['share3-mesh', 'n1-pace'] },
+			{ cores: '4-6', ctlCore: '4', runs: ['share3-pace', 'n2-mesh'] },
+			{ cores: '7-9', ctlCore: '7', runs: ['n1-mesh', 'n2-pace'] }
 		]);
 	});
 	it('the matrix\'s n1, n2, share3 at their budgets (3, 4, 5): one lane of 5, largest first', () => {
 		const budget = { n1: 3, n2: 4, share3: 5 };
-		const runs = (['n1', 'n2', 'share3'] as const).flatMap((s) => ['mesh', 'tree'].map((m) => ({ id: `${s}-${m}`, cores: budget[s] })));
+		const runs = (['n1', 'n2', 'share3'] as const).flatMap((s) => ['mesh', 'pace'].map((m) => ({ id: `${s}-${m}`, cores: budget[s] })));
 		expect(assignLanes(runs)).toEqual({ lanes: [{ cores: '1-5', ctlCore: '1',
-			runs: ['share3-mesh', 'share3-tree', 'n2-mesh', 'n2-tree', 'n1-mesh', 'n1-tree'] }], refused: [] });
+			runs: ['share3-mesh', 'share3-pace', 'n2-mesh', 'n2-pace', 'n1-mesh', 'n1-pace'] }], refused: [] });
 	});
 	it('Review Focus 5: a run over the usable cores is refused, not run starved in a lane, and doesn\'t set the lane size', () => {
 		const { lanes, refused } = assignLanes([{ id: 'm30', cores: 12 }, { id: 'n1', cores: 2 }]);

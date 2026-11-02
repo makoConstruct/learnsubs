@@ -278,8 +278,7 @@ export default defineSchema({
 	// shared playback state. Every controller is equal: any can play, pause, seek, put a film on or give control.
 	cowatchRooms: defineTable({
 		token: v.string(), // the unguessable part of the session's URL
-		// How its films travel peer to peer: down a tree (`parent`, `have`, `seed` and `persistent` on its peers), or
-		// through a mesh. None: a tree (rooms from before the mesh).
+		// Unused: from when films could also go down a tree. Older rows may hold it.
 		mode: v.optional(v.union(v.literal('tree'), v.literal('mesh'))),
 		film: v.optional(
 			v.object({

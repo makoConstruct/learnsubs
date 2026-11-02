@@ -11,7 +11,7 @@ import { failure, FRAME, HEADER } from './webrtc';
 function fakeLink(remote: string, id = `${remote}-first`) {
 	const sent: { t: string; r?: number; i?: number; b?: number; p?: number }[] = [];
 	const link = {
-		remote, id, closed: false, relay: false, relayed: vi.fn(() => false), stage: 'welcome', transfer: undefined, rtt: undefined as number | undefined,
+		remote, id, closed: false, relay: false, relayed: vi.fn(() => false), stage: 'welcome', rtt: undefined as number | undefined,
 		asks: [] as { r: number; i: number; b: number; p: number }[], sending: null as string | null, dropped: null as string | null,
 		path: undefined as unknown, measure: vi.fn(async () => {}),
 		lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
@@ -996,7 +996,7 @@ describe('Swarm: telemetry', () => {
 		const entry = { id: 'c', neighbours: [], share: 0.3, nat: 'symmetric', capacity: 0, spare: false, saturated: false, want: false, hops: 1, at: Date.now() };
 		(sw as unknown as { overlay: { merge(e: unknown[], f: unknown[]): void } }).overlay.merge([entry], []);
 		const t = sw.telemetry(true);
-		expect(t.links).toEqual([{ peer: 'b', kind: 'neighbour', lanes: 1, bytesIn: 1000, bytesOut: 10, path: { local: 'srflx', remote: 'relay', protocol: 'udp', rttMs: 40 } }]);
+		expect(t.links).toEqual([{ peer: 'b', lanes: 1, bytesIn: 1000, bytesOut: 10, path: { local: 'srflx', remote: 'relay', protocol: 'udp', rttMs: 40 } }]);
 		expect(t.nats).toEqual({ b: 'cone', c: 'symmetric' });
 		expect(b.link.measure).toHaveBeenCalledTimes(1);
 		sw.telemetry();

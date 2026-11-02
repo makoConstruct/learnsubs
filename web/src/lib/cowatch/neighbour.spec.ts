@@ -14,7 +14,7 @@ const ask = (i: number, p: number, b = 0): Ask => ({ r: VIDEO, i, b, p });
 function fakeLink(id = 'first') {
 	const sent: unknown[] = [];
 	const link = {
-		remote: 'peer-b', id, closed: false, stage: 'welcome', transfer: undefined,
+		remote: 'peer-b', id, closed: false, stage: 'welcome',
 		asks: [] as Ask[], sending: null as string | null, dropped: null as string | null,
 		lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
 		problem: undefined as { stage: string; message: string } | undefined,

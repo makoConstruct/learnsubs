@@ -19,7 +19,6 @@ import type { Telemetry } from './telemetry';
 import { STUN_SERVERS, type IceServer } from '../../../convex/cowatchIce';
 import type { Host, LinkState, Network } from './network';
 import { MeshNetwork } from './mesh-network.svelte';
-import { sourceAway as treeSourceAway, TreeNetwork } from './tree/network';
 import { t } from '../i18n/index.svelte';
 import { errorText } from '../errors';
 import { bringerKey } from './bringers';
@@ -130,7 +129,7 @@ export class Session {
 	readonly url: string;
 
 	private secret = secret();
-	/** The current film's network: the tree's or the mesh's, as the room's mode says (network.ts). */
+	/** The current film's network (network.ts). */
 	private net = $state.raw<Network | null>(null);
 	/** The film this peer is putting on, until the room shows it and it becomes `local`. */
 	private next: { id: string; file: File; meta: Meta } | null = null;
@@ -156,12 +155,12 @@ export class Session {
 		this.url = `${location.origin}/watch?cowatch=${token}`;
 	}
 
-	/** Start a session; its starter is its first controller. `mode`: how its films travel (network.ts). */
-	static async start(client: ConvexClient, mode: Room['mode']) {
+	/** Start a session; its starter is its first controller. */
+	static async start(client: ConvexClient) {
 		const token = secret();
 		const s = new Session(client, token);
 		await s.syncClock();
-		await s.begin(await client.mutation(api.cowatch.create, { token, peerSecret: s.secret, ...look(), mode, as: await s.as() }));
+		await s.begin(await client.mutation(api.cowatch.create, { token, peerSecret: s.secret, ...look(), as: await s.as() }));
 		return s;
 	}
 
@@ -216,14 +215,13 @@ export class Session {
 		return !!this.room?.peers.some((p) => p.control && p.relay);
 	}
 	/** Nobody here has the whole film for others to get it from. With no network, this peer is its source, back
-	 * after a reload without the file: in a tree room, a cached seed may be serving (the room says); in a mesh room,
-	 * this peer hasn't heard. */
+	 * after a reload without the file: this peer hasn't heard. */
 	get sourceAway() {
 		if (!this.film) return false;
-		return this.net?.sourceAway ?? (this.room!.mode === 'tree' ? treeSourceAway(this.room!, this.film) : true);
+		return this.net?.sourceAway ?? true;
 	}
-	/** How much of the current film peer `p` has, from 0 to 1, if this peer knows; whether others can get all of it
-	 * there; and who it gets the film from, where the room knows (the tree's parent). */
+	/** How much of the current film peer `p` has, from 0 to 1, if this peer knows; and whether others can get all of
+	 * it there. */
 	progress(p: PeerRow): number | undefined {
 		return this.net?.progress(p);
 	}
@@ -232,9 +230,6 @@ export class Session {
 	}
 	seed(p: PeerRow): boolean {
 		return !!this.net?.seed(p);
-	}
-	parentOf(p: PeerRow): string | undefined {
-		return this.net?.parent(p);
 	}
 
 	private auth() {
@@ -262,7 +257,7 @@ export class Session {
 		return {
 			hello: () => {
 				const f = this.film;
-				return { me: this.me, mode: this.room?.mode, isSource: this.isSource, browser: navigator.userAgent, film: f && { id: f.id, title: f.title, name: f.name, size: f.size, type: f.type, fp: f.fp, duration: f.duration } };
+				return { me: this.me, isSource: this.isSource, browser: navigator.userAgent, film: f && { id: f.id, title: f.title, name: f.name, size: f.size, type: f.type, fp: f.fp, duration: f.duration } };
 			},
 			sample,
 			snapshot: () => {
@@ -373,7 +368,7 @@ export class Session {
 		this.stops.push(this.client.onUpdate(api.cowatch.signals, auth, (list) => inbox.update(list)));
 		this.stops.push(() => inbox.close());
 
-		const beat = setInterval(() => this.client.mutation(api.cowatch.heartbeat, auth).then(() => this.net?.beat()).catch(() => {}), 15_000);
+		const beat = setInterval(() => this.client.mutation(api.cowatch.heartbeat, auth).catch(() => {}), 15_000);
 		const clock = setInterval(() => this.syncClock(2).catch(() => {}), 600_000);
 		const bye = () => navigator.sendBeacon(`${siteUrl}/cowatch/leave`, JSON.stringify(auth));
 		addEventListener('pagehide', bye);
@@ -448,7 +443,7 @@ export class Session {
 			}
 			source = { meta: new TextEncoder().encode(JSON.stringify(this.local.meta)), file: this.local.file };
 		} else this.local = null;
-		const net = this.net = (this.room!.mode === 'mesh' ? MeshNetwork : TreeNetwork).open(this.host(), f, signal, source, (relay) => this.getIce(relay));
+		const net = this.net = MeshNetwork.open(this.host(), f, signal, source, (relay) => this.getIce(relay));
 		net.swarm.ondiagnostic = (d, remote) => {
 			if (this.net === net) this.connectionReports = [...net.swarm.diagnostics.values()];
 			this.tap?.emit('diagnostic', { peer: remote, ...d });

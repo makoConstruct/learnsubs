@@ -15,7 +15,7 @@ describe('roster film availability', () => {
 		expect(peerStatus(peer, film, 0, 0.9999)).toBe('in step · cached 99%');
 		expect(peerStatus(peer, film, 0, 1)).toBe('in step · full seed');
 		expect(peerStatus(peer, film, 0, 0)).toBe('in step · cached 0%');
-		// A tree peer's: the room's have, and its seed flag, which a whole copy only in memory doesn't set.
+		// The caller says whether others can get it there.
 		expect(peerStatus(peer, film, 0, 1, false)).toBe('in step · cached 100%');
 		expect(peerStatus(peer, film, 0, 1, true)).toBe('in step · full seed');
 	});

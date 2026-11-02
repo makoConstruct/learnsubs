@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
-import { bounds, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, scaleFactor, seeded, starving, treeCpu, treeParent, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes } from './cowatch-bench-lib';
+import { bounds, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, scaleFactor, seeded, starving, treeCpu, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes } from './cowatch-bench-lib';
 
 describe('the start-speed bounds', () => {
 	// The design note's table: b = 6 Mbit/s, T_j = 20 s (B = 120 Mbit), downlinks unlimited.
@@ -53,24 +53,6 @@ describe('the start-speed bounds', () => {
 		expect(ratio(3, b.opt)).toBeNull();
 		expect(ratio(9, 6)).toBe(1.5);
 		expect(ratio(null, 6)).toBeNull();
-	});
-});
-
-describe('the deployed tree\'s topology', () => {
-	it('fills the source to four children, then the lowest children + depth', () => {
-		const nodes = [{ name: 'src', source: true, kids: 0, depth: 0 }];
-		const order: string[] = [];
-		for (let k = 0; k < 9; k++) {
-			const parent = treeParent(nodes)!;
-			order.push(parent);
-			const p = nodes.find((n) => n.name === parent)!;
-			p.kids++;
-			nodes.push({ name: `v${k}`, source: false, kids: 0, depth: p.depth + 1 });
-		}
-		expect(order).toEqual(['src', 'src', 'src', 'src', 'v0', 'v1', 'v2', 'v3', 'v0']);
-	});
-	it('nobody with room: null', () => {
-		expect(treeParent([{ name: 's', source: true, kids: 4, depth: 0 }])).toBeNull();
 	});
 });
 

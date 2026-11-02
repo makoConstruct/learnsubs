@@ -59,12 +59,11 @@ async function openFilm(page: Page, film: string) {
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
 	await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 }
-/** A new person opens a film and starts a session with it on, its film going down a tree ("Watch together") or
- * through a mesh. Returns the session's link. */
-async function start(browser: Browser, name: string, mode: 'tree' | 'mesh' = 'mesh', film = films[0]) {
+/** A new person opens a film and starts a session with it on. Returns the session's link. */
+async function start(browser: Browser, name: string, film = films[0]) {
 	const page = await (await browser.newContext()).newPage();
 	await openFilm(page, film);
-	await page.getByRole('button', { name: mode === 'tree' ? 'Watch together' : 'Watch together (P2P mesh)', exact: true }).click();
+	await page.getByRole('button', { name: 'Watch together', exact: true }).click();
 	await page.getByLabel('Your name').fill(name);
 	await page.getByRole('button', { name: 'Start the session' }).click();
 	await expect(page).toHaveURL(/cowatch=/);
@@ -81,7 +80,7 @@ async function joinAs(browser: Browser, link: string, name: string, init?: () =>
 	await page.getByRole('button', { name: 'Join' }).click();
 	return page;
 }
-/** Records the labels of the data channels this page opens: the protocol its swarm speaks (film/2: the tree's). */
+/** Records the labels of the data channels this page opens: the protocol its swarm speaks. */
 function recordChannels() {
 	const w = window as unknown as { channels: string[] }, open = RTCPeerConnection.prototype.createDataChannel;
 	w.channels = [];
@@ -89,23 +88,19 @@ function recordChannels() {
 }
 const channels = (page: Page) => page.evaluate(() => (window as unknown as { channels: string[] }).channels);
 const rosterRow = (page: Page, name: string) => page.locator('.roster li', { has: page.getByRole('button', { name, exact: true }) });
-/** In a tree session, where each person gets the film from, as the roster's tooltips say: [name, source name]. */
-const tree = (page: Page) => page.locator('.roster li .where[title]').evaluateAll((els) => els.map((e) => e.getAttribute('title')!.replace('gets the film from ', '')));
 const giveControl = (page: Page, name: string) => page.getByRole('button', { name: `${name} can’t control playback` }).click();
 const filmArrives = (page: Page) =>
 	expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 45_000 }).toBeGreaterThanOrEqual(1)
 		.catch(async (e: Error) => { throw new Error(`${e.message}\n${await page.locator('.diagnostics pre').textContent()}`); });
 
-// What the two modes differ in: how the film gets to the guest. (Playing it together is the same session code, which the
-// tests below cover in a mesh session.)
-for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest gets the whole film and its details`, async ({ browser }) => {
+test('a guest gets the whole film and its details', async ({ browser }) => {
 	test.setTimeout(120_000);
-	const { page: ana, link } = await start(browser, 'Ana', m);
+	const { page: ana, link } = await start(browser, 'Ana');
 	await ana.evaluate(recordChannels);
 	const bo = await joinAs(browser, link, 'Bo', recordChannels);
 	await filmArrives(bo);
 	const films = [...await channels(ana), ...await channels(bo)].filter((l) => l.startsWith('film/')); // not the mesh's NAT probe
-	expect(new Set(films)).toEqual(new Set([m === 'tree' ? 'film/2' : 'film/7']));
+	expect(new Set(films)).toEqual(new Set(['film/7']));
 	await expect(rosterRow(ana, 'Bo')).toContainText('full seed', { timeout: 60_000 });
 	await expect(rosterRow(bo, 'Bo')).toContainText('full seed');
 	await expect(rosterRow(bo, 'Ana')).toContainText('has the film');
@@ -127,16 +122,16 @@ test('in a mesh session the least buffer over the peers shows, green once they a
 
 // On a film whose bytes aren't where the average bitrate puts them, a guest joining mid-film comes in on time: its swarm
 // asks for and counts the bytes the video really reads there.
-for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest joining a VBR film mid-film comes in on time`, async ({ browser }) => {
+test('a guest joining a VBR film mid-film comes in on time', async ({ browser }) => {
 	test.setTimeout(120_000 + JOINED_MS);
-	const { page: ana, link } = await start(browser, 'Ana', m, vbr);
+	const { page: ana, link } = await start(browser, 'Ana', vbr);
 	await ana.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => time(ana), { timeout: 15_000 }).toBeGreaterThan(5);
 	const joined = Date.now();
 	const bo = await joinAs(browser, link, 'Bo');
 	await filmArrives(bo);
 	await expect.poll(() => paused(bo), { timeout: (JOIN_LEAD + JOIN_BUFFER + 15) * 1000 }).toBe(false);
-	console.log(`${m}: Bo came in ${((Date.now() - joined) / 1000).toFixed(1)} s after joining, at ${(await time(bo)).toFixed(1)} s of the film`);
+	console.log(`Bo came in ${((Date.now() - joined) / 1000).toFixed(1)} s after joining, at ${(await time(bo)).toFixed(1)} s of the film`);
 	await expect.poll(() => apart(ana, bo), { timeout: 15_000 }).toBeLessThan(0.6);
 });
 
@@ -327,24 +322,6 @@ test('a peer behind the room plays on to a pause point and stops there', async (
 	await expect(rosterRow(ana, 'Bo')).toContainText('in step');
 });
 
-test('in a tree session no peer passes a film to more than four others: some guests get it through guests', async ({ browser }) => {
-	test.setTimeout(180_000);
-	const { page: ana, link } = await start(browser, 'Ana', 'tree');
-	const guests: Page[] = [];
-	for (let i = 1; i <= 5; i++) {
-		const g = await joinAs(browser, link, `G${i}`);
-		await filmArrives(g);
-		guests.push(g);
-	}
-	await expect(ana.locator('.roster li')).toHaveCount(7); // and the hint
-	await expect.poll(async () => (await tree(ana)).length).toBe(5);
-	await expect.poll(async () => (await tree(ana)).filter((n) => /^G\d$/.test(n)).length).toBeGreaterThanOrEqual(1);
-	await expect.poll(async () => (await tree(ana)).filter((n) => n === 'Ana').length).toBeLessThanOrEqual(4);
-	await ana.getByRole('button', { name: 'Play', exact: true }).click();
-	for (const g of guests) await expect.poll(() => paused(g), { timeout: 30_000 }).toBe(false);
-	for (const g of guests) await expect.poll(() => apart(ana, g), { timeout: 15_000 }).toBeLessThan(0.8);
-});
-
 test('everyone gets the film when some pairs can’t connect', async ({ browser }) => {
 	test.setTimeout(180_000);
 	const { page: ana, link } = await start(browser, 'Ana');
@@ -373,9 +350,9 @@ test('everyone gets the film when some pairs can’t connect', async ({ browser 
 	for (const g of guests) await expect.poll(() => apart(ana, g), { timeout: 15_000 }).toBeLessThan(0.8);
 });
 
-for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session, after a reload, the film’s source comes back as itself and opens the file again`, async ({ browser }) => {
+test('after a reload, the film’s source comes back as itself and opens the file again', async ({ browser }) => {
 	test.setTimeout(120_000);
-	const { page: ana, link } = await start(browser, 'Ana', m);
+	const { page: ana, link } = await start(browser, 'Ana');
 	const bo = await joinAs(browser, link, 'Bo');
 	await filmArrives(bo);
 	await ana.reload();
@@ -387,9 +364,9 @@ for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session, after a relo
 	await expect.poll(() => paused(bo), { timeout: 30_000 }).toBe(false);
 });
 
-for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest who can only connect through a relay is told why, and can still chat`, async ({ browser }) => {
+test('a guest who can only connect through a relay is told why, and can still chat', async ({ browser }) => {
 	test.setTimeout(120_000);
-	const { page: ana, link } = await start(browser, 'Ana', m);
+	const { page: ana, link } = await start(browser, 'Ana');
 	// Relay candidates only, and there's no relay: as behind a NAT that can't be hole-punched.
 	const nat = await joinAs(browser, link, 'Nat', () => {
 		const Native = RTCPeerConnection;
@@ -416,9 +393,9 @@ for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest who c
 	await expect(ana.locator('.chat')).toContainText('hello?');
 });
 
-for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest reconnects when its parent closes during the learnsub transfer`, async ({ browser }) => {
+test('a guest reconnects when its neighbour closes during the learnsub transfer', async ({ browser }) => {
 	test.setTimeout(90_000);
-	const { page: ana, link } = await start(browser, 'Ana', m);
+	const { page: ana, link } = await start(browser, 'Ana');
 	const guest = await joinAs(browser, link, 'Guest', () => {
 		const Native = RTCPeerConnection;
 		let interrupted = false;
@@ -437,26 +414,24 @@ for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a guest recon
 	});
 	await filmArrives(guest);
 	await expect.poll(async () => JSON.parse((await guest.locator('.diagnostics pre').textContent())!).connections.length).toBeGreaterThanOrEqual(2);
-	if (m === 'tree') await expect.poll(() => tree(ana)).toEqual(['Ana']);
 });
 
-for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a viewer can receive a film as answerer when it cannot create offers`, async ({ browser }) => {
+test('a viewer can receive a film as answerer when it cannot create offers', async ({ browser }) => {
 	test.setTimeout(90_000);
-	const { page: ana, link } = await start(browser, 'Ana', m);
+	const { page: ana, link } = await start(browser, 'Ana');
 	const bo = await joinAs(browser, link, 'Bo', () => {
 		RTCPeerConnection.prototype.createOffer = async () => { throw new DOMException('Injected offer-role failure', 'OperationError'); };
 	});
 	await filmArrives(bo);
 	const report = JSON.parse((await bo.locator('.diagnostics pre').textContent())!);
-	// A tree's links each go one way; a mesh neighbour's both, so it has no direction.
-	expect(report.connections.some((r: { role: string; transfer?: string; stage: string }) => r.role === 'answerer' && r.transfer === (m === 'tree' ? 'download' : undefined) && r.stage === 'transfer')).toBe(true);
+	expect(report.connections.some((r: { role: string; stage: string }) => r.role === 'answerer' && r.stage === 'transfer')).toBe(true);
 	await ana.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => time(bo), { timeout: 15_000 }).toBeGreaterThan(1);
 });
 
-for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a fully cached viewer survives source departure and reload, then supplies a new viewer`, async ({ browser }) => {
+test('a fully cached viewer survives source departure and reload, then supplies a new viewer', async ({ browser }) => {
 	test.setTimeout(120_000);
-	const { page: ana, link } = await start(browser, 'Ana', m);
+	const { page: ana, link } = await start(browser, 'Ana');
 	const bo = await joinAs(browser, link, 'Bo');
 	await filmArrives(bo);
 	await giveControl(ana, 'Bo');
@@ -481,7 +456,6 @@ for (const m of ['tree', 'mesh'] as const) test(`in a ${m} session a fully cache
 	const cy = await joinAs(browser, link, 'Cy');
 	await filmArrives(cy);
 	await expect(rosterRow(cy, 'Bo')).toContainText('full seed');
-	if (m === 'tree') await expect.poll(() => tree(bo)).toEqual(['Bo']);
 	await bo.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => time(cy), { timeout: 15_000 }).toBeGreaterThan(1);
 	await video(cy).evaluate((v: HTMLVideoElement) => { v.currentTime = 30; });

@@ -81,11 +81,9 @@
 			joining: s.joining, sourceAway: s.sourceAway, error: error || s.error, notice: s.notice,
 			room: room && { film: room.film && { id: room.film.id, title: room.film.title, name: room.film.name, size: room.film.size, type: room.film.type,
 				fp: room.film.fp, duration: room.film.duration, source: room.film.source }, paused: room.paused, pos: room.pos, rate: room.rate, epoch: room.epoch,
-				// A tree's rows say where each peer gets the film and how much it has; a mesh peer has heard how much.
-				mode: room.mode, peers: room.peers.map((p) => {
-					const { _id, online, control, film, parent, unreachable, joining, lag, have, seed, persistent } = p;
-					return room.mode === 'tree' ? { _id, online, control, film, parent, unreachable, joining, lag, have, seed, persistent }
-						: { _id, online, control, film, unreachable, joining, lag, progress: s.progress(p) };
+				peers: room.peers.map((p) => {
+					const { _id, online, control, film, unreachable, joining, lag } = p;
+					return { _id, online, control, film, unreachable, joining, lag, progress: s.progress(p) };
 				}) }
 		} };
 	});
@@ -167,7 +165,7 @@
 							subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={film.fp ?? film.id} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
 							{#snippet side(over: boolean)}<Chat session={s} overlay={over} map={!over} />{/snippet}
 							{#snippet overlay()}<Overlay session={s} />{@render prompt()}{/snippet}
-							{#snippet beside()}{#if s.room?.mode === 'mesh'}<LeastBuffer session={s} />{/if}{/snippet}
+							{#snippet beside()}<LeastBuffer session={s} />{/snippet}
 						</Player>
 					{/key}
 				{:else}

@@ -6,8 +6,7 @@ import type { Index } from './head';
 import type { Telemetry } from './telemetry';
 import type { Diagnostic, Failure, Mapping, Reach, Signal } from './webrtc';
 
-// A session (session.svelte.ts) gets each film it puts on through one of two networks, as its room's mode says: the
-// tree's (tree/network.ts, "Watch together") or the mesh's (mesh-network.svelte.ts, "Watch together (P2P mesh)").
+// A session (session.svelte.ts) gets each film it puts on through a network (mesh-network.svelte.ts).
 // The session keeps everything else: room, chat, clock, control, film loading and the player.
 
 /** The current film's transport, as the session shows it: none (no film, or this peer is its source), connecting,
@@ -15,7 +14,7 @@ import type { Diagnostic, Failure, Mapping, Reach, Signal } from './webrtc';
 export type LinkState = 'none' | 'connecting' | 'connected' | 'unreachable';
 type Bytes = Uint8Array<ArrayBuffer>;
 
-/** What the session needs of a film's swarm, in either mode. Resource 0 is the meta, 1 the video (META, VIDEO). */
+/** What the session needs of a film's swarm. Resource 0 is the meta, 1 the video (META, VIDEO). */
 export interface FilmSwarm {
 	readonly film: string;
 	readonly welcome: { sizes: [number, number]; video: { type: string; name: string } } | null;
@@ -81,8 +80,6 @@ export interface Network {
 	readonly swarm: FilmSwarm;
 	/** The room changed, with this film still on. */
 	update(): void;
-	/** After each heartbeat. */
-	beat(): void;
 	/** Try connecting again after being unreachable: this network's part of Session.retry. */
 	retry(): Promise<void>;
 	/** Nobody here has the whole film for others to get it from. */
@@ -93,8 +90,6 @@ export interface Network {
 	ahead(p: PeerRow): number | undefined;
 	/** Whether others can get the whole film from peer `p`: a full seed. */
 	seed(p: PeerRow): boolean;
-	/** The peer `p` gets the film from, where the room knows it (a tree's parent). */
-	parent(p: PeerRow): string | undefined;
 	close(): void;
 }
 

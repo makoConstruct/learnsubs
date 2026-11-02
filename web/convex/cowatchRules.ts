@@ -6,7 +6,6 @@
 // up. A peer joining, or after a seek, aims a little ahead of the room (as far as it took to be able to play the last
 // time) and comes in when the room gets there.
 
-export const MAX_KIDS = 4; // in a tree session, no peer sends the film on to more than this many others
 export const FUTURE_MS = 1000; // control inputs stamped further ahead of the server's clock are refused
 export const STALE_MS = 40_000; // a peer not heard from for this long has left
 export const KEEP_MS = 14 * 86_400_000; // a session nobody has been in for this long is deleted

@@ -1,8 +1,5 @@
 // Pure helpers for the watch-together bench (cowatch-bench.ts) and its matrix (cowatch-matrix.ts): the start-speed
-// bounds of the design note, the validity checks, the deployed tree's topology, and small parsers.
-
-/** The deployed tree's (c3c7794) cap on the peers one peer sends the film on to. */
-export const MAX_KIDS = 4;
+// bounds of the design note, the validity checks, and small parsers.
 
 /** Validity limits (design note §5): a run past any of them is INVALID. */
 export const LIMITS = { proxyP99Ms: 5, lagP99Ms: 50, loadPerCore: 0.8 };
@@ -133,17 +130,6 @@ export function usefulRate(s: Pick<Scenario, 'U' | 'viewers'>): number {
 export function scaleFactor(aggregate: number, safe: number, share = 0.5): number {
 	if (!(safe > 0) || !Number.isFinite(aggregate) || aggregate <= share * safe) return 1;
 	return (share * safe) / aggregate;
-}
-
-export type TreeNode = { name: string; source: boolean; kids: number; depth: number };
-/** The parent the deployed session gives a joining viewer: the source until it has MAX_KIDS children, then the attached
- * peer with room whose children + depth is lowest (the earlier one on a tie). Null: nobody has room. */
-export function treeParent(nodes: TreeNode[]): string | null {
-	const source = nodes.find((n) => n.source);
-	if (source && source.kids < MAX_KIDS) return source.name;
-	let best: TreeNode | null = null;
-	for (const n of nodes) if (!n.source && n.kids < MAX_KIDS && (!best || n.kids + n.depth < best.kids + best.depth)) best = n;
-	return best?.name ?? null;
 }
 
 export type LoadSample = { t: number; load1: number };

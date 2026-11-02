@@ -38,13 +38,13 @@ const tapped = async (browser: Browser): Promise<Page> => {
 const http = (path: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${tap.port}${path}`, { ...init, headers: { 'x-tap-token': TOKEN } }).then((r) => r.json());
 const lines = () => readFileSync(join(out, 'tap.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 
-for (const [mode, button] of [['mesh', 'Watch together (P2P mesh)'], ['tree', 'Watch together']]) test(`a ${mode} session, host and guest, streams to the collector, obeys a command, and keeps its secrets`, async ({ browser }) => {
+test('a session, host and guest, streams to the collector, obeys a command, and keeps its secrets', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const host = await tapped(browser);
 	await fakeEntry(host, film, timings);
 	await host.goto(`${base()}/watch?entry=1`);
 	await host.locator('input[type=file][accept^="video/"]').setInputFiles(film);
-	await host.getByRole('button', { name: button, exact: true }).click();
+	await host.getByRole('button', { name: 'Watch together', exact: true }).click();
 	await host.getByLabel('Your name').fill('Ana');
 	await host.getByRole('button', { name: 'Start the session' }).click();
 	await expect(host).toHaveURL(/cowatch=/);
@@ -57,7 +57,7 @@ for (const [mode, button] of [['mesh', 'Watch together (P2P mesh)'], ['tree', 'W
 
 	await expect.poll(async () => (await http('/state')).clients.length, { timeout: 30_000 }).toBe(2);
 	// Said again when the film opens: the first may come before it.
-	await expect.poll(async () => (await http('/state')).clients.map((c: { hello: { isSource: boolean; mode: string } }) => [c.hello.isSource, c.hello.mode]).sort(), { timeout: 30_000 }).toEqual([[false, mode], [true, mode]]);
+	await expect.poll(async () => (await http('/state')).clients.map((c: { hello: { isSource: boolean } }) => c.hello.isSource).sort(), { timeout: 30_000 }).toEqual([false, true]);
 
 	// The guest has a neighbour in its samples, and every report on the way, with who it is with.
 	await expect.poll(async () => (await http('/last?kind=sample')).filter((s: { data?: { telemetry?: { links: unknown[] } } }) => s.data?.telemetry?.links.length).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
