@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "اپ لوڈ منسوخ کر دیا گیا۔",
 	"make.get.uploadFailed": "اپ لوڈ ناکام",
 	"make.get.uploadFailedStatus": "اپ لوڈ ناکام: {status}",
-	"make.get.needLanguage": "بولی جانے والی زبان منتخب کریں۔",
 	"make.get.needMatch": "لائبریری یا Wikidata سے کوئی مماثلت منتخب کریں، یا «بغیر مماثلت کے جاری رکھیں» منتخب کریں۔",
 	"make.get.referenceWarning": "یہ کاپی دوبارہ استعمال کے لیے رجسٹر نہیں ہو سکی۔ اس کا اپنا لرن سب پھر بھی بنایا جائے گا۔",
 	"make.get.title.choose": "اپنی فلم لائیں",

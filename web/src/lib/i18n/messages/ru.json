@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Загрузка отменена.",
 	"make.get.uploadFailed": "ошибка загрузки",
 	"make.get.uploadFailedStatus": "ошибка загрузки: {status}",
-	"make.get.needLanguage": "Выберите язык речи.",
 	"make.get.needMatch": "Выберите совпадение из библиотеки или Wikidata либо нажмите «Продолжить без совпадения».",
 	"make.get.referenceWarning": "Эту копию не удалось зарегистрировать для повторного использования. Её собственный лёрнсаб всё равно будет создан.",
 	"make.get.title.choose": "Откройте свой фильм",

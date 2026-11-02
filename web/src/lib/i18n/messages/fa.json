@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "آپلود لغو شد.",
 	"make.get.uploadFailed": "آپلود ناموفق بود",
 	"make.get.uploadFailedStatus": "آپلود ناموفق بود: {status}",
-	"make.get.needLanguage": "زبان گفتاری را انتخاب کنید.",
 	"make.get.needMatch": "یک مورد منطبق از کتابخانه یا Wikidata انتخاب کنید، یا «ادامه بدون مطابقت» را بزنید.",
 	"make.get.referenceWarning": "این نسخه برای استفادهٔ مجدد ثبت نشد. با این حال لرن‌ساب خودش ساخته می‌شود.",
 	"make.get.title.choose": "فیلم خود را بیاورید",

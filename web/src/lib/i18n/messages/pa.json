@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "ਅੱਪਲੋਡ ਰੱਦ ਕੀਤਾ ਗਿਆ।",
 	"make.get.uploadFailed": "ਅੱਪਲੋਡ ਅਸਫਲ",
 	"make.get.uploadFailedStatus": "ਅੱਪਲੋਡ ਅਸਫਲ: {status}",
-	"make.get.needLanguage": "ਬੋਲੀ ਜਾਣ ਵਾਲੀ ਭਾਸ਼ਾ ਚੁਣੋ।",
 	"make.get.needMatch": "ਲਾਇਬ੍ਰੇਰੀ ਜਾਂ Wikidata ਵਿੱਚੋਂ ਮੇਲ ਚੁਣੋ, ਜਾਂ “ਬਿਨਾਂ ਮੇਲ ਦੇ ਜਾਰੀ ਰੱਖੋ” ਚੁਣੋ।",
 	"make.get.referenceWarning": "ਇਹ ਕਾਪੀ ਦੁਬਾਰਾ ਵਰਤੋਂ ਲਈ ਰਜਿਸਟਰ ਨਹੀਂ ਹੋ ਸਕੀ। ਇਸਦਾ ਆਪਣਾ ਲਰਨਸਬ ਫਿਰ ਵੀ ਬਣਾਇਆ ਜਾਵੇਗਾ।",
 	"make.get.title.choose": "ਆਪਣੀ ਫ਼ਿਲਮ ਲਿਆਓ",

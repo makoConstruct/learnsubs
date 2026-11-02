@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Cealaíodh an uaslódáil.",
 	"make.get.uploadFailed": "theip ar an uaslódáil",
 	"make.get.uploadFailedStatus": "theip ar an uaslódáil: {status}",
-	"make.get.needLanguage": "Roghnaigh an teanga labhartha.",
 	"make.get.needMatch": "Roghnaigh meaitseáil ón leabharlann nó ó Wikidata, nó roghnaigh “Lean ar aghaidh gan mheaitseáil”.",
 	"make.get.referenceWarning": "Níorbh fhéidir an chóip seo a chlárú le haghaidh athúsáide. Cruthófar a learnsub féin mar sin féin.",
 	"make.get.title.choose": "Tabhair leat do scannán",

@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "تم إلغاء الرفع.",
 	"make.get.uploadFailed": "فشل الرفع",
 	"make.get.uploadFailedStatus": "فشل الرفع: {status}",
-	"make.get.needLanguage": "اختر اللغة المنطوقة.",
 	"make.get.needMatch": "اختر تطابقًا من المكتبة أو من Wikidata، أو اختر «المتابعة دون تطابق».",
 	"make.get.referenceWarning": "تعذّر تسجيل هذه النسخة لإعادة الاستخدام. ومع ذلك سيُنشأ الـ learnsub الخاص بها.",
 	"make.get.title.choose": "أحضر فيلمك",

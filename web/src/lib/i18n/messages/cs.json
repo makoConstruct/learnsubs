@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Nahrávání zrušeno.",
 	"make.get.uploadFailed": "nahrávání selhalo",
 	"make.get.uploadFailedStatus": "nahrávání selhalo: {status}",
-	"make.get.needLanguage": "Vyberte mluvený jazyk.",
 	"make.get.needMatch": "Vyberte shodu z knihovny nebo z Wikidat, nebo zvolte „Pokračovat bez shody“.",
 	"make.get.referenceWarning": "Tuto kopii nebylo možné zaregistrovat pro opětovné použití. Její vlastní learnsub bude přesto vytvořen.",
 	"make.get.title.choose": "Přineste svůj film",

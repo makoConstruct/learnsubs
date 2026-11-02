@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "ატვირთვა გაუქმდა.",
 	"make.get.uploadFailed": "ატვირთვა ვერ მოხერხდა",
 	"make.get.uploadFailedStatus": "ატვირთვა ვერ მოხერხდა: {status}",
-	"make.get.needLanguage": "აირჩიეთ სალაპარაკო ენა.",
 	"make.get.needMatch": "აირჩიეთ შესაბამისი ჩანაწერი ბიბლიოთეკიდან ან Wikidata-დან, ან დააჭირეთ „გაგრძელება შესაბამისობის გარეშე“.",
 	"make.get.referenceWarning": "ამ ასლის რეგისტრაცია ხელახლა გამოსაყენებლად ვერ მოხერხდა. მისი learnsub მაინც შეიქმნება.",
 	"make.get.title.choose": "მოიტანეთ თქვენი ფილმი",

@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Feltöltés megszakítva.",
 	"make.get.uploadFailed": "a feltöltés sikertelen",
 	"make.get.uploadFailedStatus": "a feltöltés sikertelen: {status}",
-	"make.get.needLanguage": "Válaszd ki a beszélt nyelvet.",
 	"make.get.needMatch": "Válassz egy könyvtári vagy Wikidata-egyezést, vagy kattints a „Folytatás egyezés nélkül” gombra.",
 	"make.get.referenceWarning": "Ezt a másolatot nem sikerült regisztrálni újrafelhasználásra. A saját learnsubja így is létrejön.",
 	"make.get.title.choose": "Hozd el a filmedet",

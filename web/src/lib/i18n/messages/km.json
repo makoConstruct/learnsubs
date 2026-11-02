@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "ការផ្ទុកឡើងត្រូវបានបោះបង់។",
 	"make.get.uploadFailed": "ការផ្ទុកឡើងបរាជ័យ",
 	"make.get.uploadFailedStatus": "ការផ្ទុកឡើងបរាជ័យ៖ {status}",
-	"make.get.needLanguage": "ជ្រើសរើសភាសានិយាយ។",
 	"make.get.needMatch": "ជ្រើសរើសធាតុដែលត្រូវគ្នាពីបណ្ណាល័យ ឬ Wikidata ឬជ្រើសរើស «បន្តដោយគ្មានការផ្គូផ្គង»។",
 	"make.get.referenceWarning": "មិនអាចចុះឈ្មោះច្បាប់ចម្លងនេះសម្រាប់ប្រើឡើងវិញបានទេ។ learnsub របស់ច្បាប់ចម្លងនេះនឹងនៅតែត្រូវបានបង្កើត។",
 	"make.get.title.choose": "នាំភាពយន្តរបស់អ្នកមក",

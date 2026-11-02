@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Uppladdning avbruten.",
 	"make.get.uploadFailed": "uppladdning misslyckades",
 	"make.get.uploadFailedStatus": "uppladdning misslyckades: {status}",
-	"make.get.needLanguage": "Välj det talade språket.",
 	"make.get.needMatch": "Välj en träff i biblioteket eller på Wikidata, eller välj Fortsätt utan träff.",
 	"make.get.referenceWarning": "Denna kopia kunde inte registreras för återanvändning. Dess egen learnsub kommer fortfarande att skapas.",
 	"make.get.title.choose": "Ta med din film",

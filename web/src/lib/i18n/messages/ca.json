@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Pujada cancel·lada.",
 	"make.get.uploadFailed": "la pujada ha fallat",
 	"make.get.uploadFailedStatus": "la pujada ha fallat: {status}",
-	"make.get.needLanguage": "Trieu la llengua parlada.",
 	"make.get.needMatch": "Trieu una coincidència de la biblioteca o de Wikidata, o seleccioneu «Continua sense coincidència».",
 	"make.get.referenceWarning": "No s'ha pogut registrar aquesta còpia per a la reutilització. El seu propi learnsub es crearà igualment.",
 	"make.get.title.choose": "Porteu la vostra pel·lícula",

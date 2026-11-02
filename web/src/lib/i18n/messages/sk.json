@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Odosielanie sa zrušilo.",
 	"make.get.uploadFailed": "odosielanie zlyhalo",
 	"make.get.uploadFailedStatus": "odosielanie zlyhalo: {status}",
-	"make.get.needLanguage": "Vyberte hovorený jazyk.",
 	"make.get.needMatch": "Vyberte zhodu z knižnice alebo z Wikidata, prípadne zvoľte „Pokračovať bez zhody“.",
 	"make.get.referenceWarning": "Túto kópiu sa nepodarilo zaregistrovať na opätovné použitie. Jej learnsub sa napriek tomu vytvorí.",
 	"make.get.title.choose": "Prineste svoj film",

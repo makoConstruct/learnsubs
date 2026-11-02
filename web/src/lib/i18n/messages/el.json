@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Η μεταφόρτωση ακυρώθηκε.",
 	"make.get.uploadFailed": "η μεταφόρτωση απέτυχε",
 	"make.get.uploadFailedStatus": "η μεταφόρτωση απέτυχε: {status}",
-	"make.get.needLanguage": "Επιλέξτε την ομιλούμενη γλώσσα.",
 	"make.get.needMatch": "Επιλέξτε μια αντιστοιχία από τη βιβλιοθήκη ή τη Wikidata ή επιλέξτε «Συνέχεια χωρίς αντιστοιχία».",
 	"make.get.referenceWarning": "Αυτό το αντίγραφο δεν μπόρεσε να καταχωριστεί για επαναχρησιμοποίηση. Το δικό του learnsub θα δημιουργηθεί κανονικά.",
 	"make.get.title.choose": "Φέρτε την ταινία σας",

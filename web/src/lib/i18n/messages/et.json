@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Üleslaadimine tühistati.",
 	"make.get.uploadFailed": "üleslaadimine ebaõnnestus",
 	"make.get.uploadFailedStatus": "üleslaadimine ebaõnnestus: {status}",
-	"make.get.needLanguage": "Vali kõneldav keel.",
 	"make.get.needMatch": "Vali vaste filmikogust või Wikidatast või vali Jätka ilma vasteta.",
 	"make.get.referenceWarning": "Seda koopiat ei saanud taaskasutamiseks registreerida. Selle enda learnsub tehakse siiski.",
 	"make.get.title.choose": "Too oma film",

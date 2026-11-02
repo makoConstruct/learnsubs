@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Upload abgebrochen.",
 	"make.get.uploadFailed": "Upload fehlgeschlagen",
 	"make.get.uploadFailedStatus": "Upload fehlgeschlagen: {status}",
-	"make.get.needLanguage": "Wähle die gesprochene Sprache.",
 	"make.get.needMatch": "Wähle einen Treffer aus der Bibliothek oder von Wikidata, oder wähle „Ohne Treffer fortfahren“.",
 	"make.get.referenceWarning": "Diese Kopie konnte nicht zur Wiederverwendung registriert werden. Ihr eigener Learnsub wird trotzdem erstellt.",
 	"make.get.title.choose": "Bring deinen Film",

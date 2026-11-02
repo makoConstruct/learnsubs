@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Отпремање је отказано.",
 	"make.get.uploadFailed": "отпремање није успело",
 	"make.get.uploadFailedStatus": "отпремање није успело: {status}",
-	"make.get.needLanguage": "Изаберите говорни језик.",
 	"make.get.needMatch": "Изаберите подударање из библиотеке или са Wikidata, или изаберите „Настави без подударања“.",
 	"make.get.referenceWarning": "Ова копија није могла да се региструје за поновну употребу. Њен лернсаб ће ипак бити направљен.",
 	"make.get.title.choose": "Донесите свој филм",

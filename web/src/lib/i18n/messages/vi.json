@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Đã hủy tải lên.",
 	"make.get.uploadFailed": "tải lên thất bại",
 	"make.get.uploadFailedStatus": "tải lên thất bại: {status}",
-	"make.get.needLanguage": "Chọn ngôn ngữ nói.",
 	"make.get.needMatch": "Hãy chọn một kết quả khớp từ thư viện hoặc Wikidata, hoặc chọn “Tiếp tục mà không có kết quả khớp”.",
 	"make.get.referenceWarning": "Không thể đăng ký bản sao này để tái sử dụng. Learnsub riêng cho nó vẫn sẽ được tạo.",
 	"make.get.title.choose": "Mang phim của bạn đến",

@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Kua whakakorea te tuku ake.",
 	"make.get.uploadFailed": "i rahua te tuku ake",
 	"make.get.uploadFailedStatus": "i rahua te tuku ake: {status}",
-	"make.get.needLanguage": "Kōwhiria te reo e kōrerotia ana.",
 	"make.get.needMatch": "Kōwhiria tētahi ōritenga o te kohinga, o Wikidata rānei, kōwhiria rānei “Haere tonu me te kore ōritenga”.",
 	"make.get.referenceWarning": "Kāore i taea te rēhita i tēnei kape hei whakamahi anō. Ka hangaia tonutia tōna ake learnsub.",
 	"make.get.title.choose": "Kawea mai tō kiriata",

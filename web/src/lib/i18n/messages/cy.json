@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Canslwyd y llwytho i fyny.",
 	"make.get.uploadFailed": "methodd y llwytho i fyny",
 	"make.get.uploadFailedStatus": "methodd y llwytho i fyny: {status}",
-	"make.get.needLanguage": "Dewiswch yr iaith a siaredir.",
 	"make.get.needMatch": "Dewiswch gyfatebiaeth o’r llyfrgell neu o Wikidata, neu dewiswch “Parhau heb gyfatebiaeth”.",
 	"make.get.referenceWarning": "Ni ellid cofrestru’r copi hwn i’w ailddefnyddio. Bydd ei learnsub ei hun yn cael ei greu o hyd.",
 	"make.get.title.choose": "Dewch â’ch ffilm",

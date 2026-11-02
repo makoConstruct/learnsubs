@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "અપલોડ રદ કરાયું.",
 	"make.get.uploadFailed": "અપલોડ નિષ્ફળ",
 	"make.get.uploadFailedStatus": "અપલોડ નિષ્ફળ: {status}",
-	"make.get.needLanguage": "બોલાતી ભાષા પસંદ કરો.",
 	"make.get.needMatch": "લાઇબ્રેરી અથવા Wikidataમાંથી મેળ પસંદ કરો, અથવા “મેળ વગર ચાલુ રાખો” પસંદ કરો.",
 	"make.get.referenceWarning": "આ નકલ પુનઃઉપયોગ માટે નોંધાઈ શકી નથી. તેનું પોતાનું લર્નસબ હજુ બનાવવામાં આવશે.",
 	"make.get.title.choose": "તમારી ફિલ્મ લાવો",

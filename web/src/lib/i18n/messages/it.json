@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Caricamento annullato.",
 	"make.get.uploadFailed": "caricamento non riuscito",
 	"make.get.uploadFailedStatus": "caricamento non riuscito: {status}",
-	"make.get.needLanguage": "Scegli la lingua parlata.",
 	"make.get.needMatch": "Scegli una corrispondenza dalla libreria o da Wikidata, oppure seleziona “Continua senza corrispondenza”.",
 	"make.get.referenceWarning": "Non è stato possibile registrare questa copia per il riutilizzo. Il suo learnsub verrà comunque creato.",
 	"make.get.title.choose": "Porta il tuo film",

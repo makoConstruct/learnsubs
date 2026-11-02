@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "အပ်လုဒ်ကို ပယ်ဖျက်လိုက်ပါပြီ။",
 	"make.get.uploadFailed": "အပ်လုဒ် မအောင်မြင်ပါ",
 	"make.get.uploadFailedStatus": "အပ်လုဒ် မအောင်မြင်ပါ- {status}",
-	"make.get.needLanguage": "ပြောသော ဘာသာစကားကို ရွေးပါ။",
 	"make.get.needMatch": "စာကြည့်တိုက် သို့မဟုတ် Wikidata မှ ကိုက်ညီသည့်အရာကို ရွေးပါ၊ သို့မဟုတ် “ကိုက်ညီမှု မရွေးဘဲ ဆက်သွားရန်” ကို ရွေးပါ။",
 	"make.get.referenceWarning": "ဤမိတ္တူကို ပြန်လည်အသုံးပြုရန် မှတ်ပုံတင်၍ မရပါ။ ၎င်း၏ကိုယ်ပိုင် learnsub ကိုမူ ဆက်လက် ပြုလုပ်ပါမည်။",
 	"make.get.title.choose": "သင့်ရုပ်ရှင်ကို ယူလာပါ",

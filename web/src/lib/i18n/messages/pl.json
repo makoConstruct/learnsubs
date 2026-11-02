@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Wysyłanie anulowane.",
 	"make.get.uploadFailed": "wysyłanie nie powiodło się",
 	"make.get.uploadFailedStatus": "wysyłanie nie powiodło się: {status}",
-	"make.get.needLanguage": "Wybierz język mówiony.",
 	"make.get.needMatch": "Wybierz dopasowanie z biblioteki lub Wikidanych albo kliknij „Kontynuuj bez dopasowania”.",
 	"make.get.referenceWarning": "Tej kopii nie udało się zarejestrować do ponownego użycia. Jej własny learnsub nadal zostanie utworzony.",
 	"make.get.title.choose": "Przynieś swój film",

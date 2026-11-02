@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Încărcare anulată.",
 	"make.get.uploadFailed": "încărcarea a eșuat",
 	"make.get.uploadFailedStatus": "încărcarea a eșuat: {status}",
-	"make.get.needLanguage": "Alege limba vorbită.",
 	"make.get.needMatch": "Alege o potrivire din bibliotecă sau din Wikidata ori selectează „Continuă fără potrivire”.",
 	"make.get.referenceWarning": "Această copie nu a putut fi înregistrată pentru reutilizare. Learnsub-ul propriu va fi totuși creat.",
 	"make.get.title.choose": "Adu-ți filmul",

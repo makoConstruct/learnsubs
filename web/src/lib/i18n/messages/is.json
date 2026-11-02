@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Hleðslu hætt.",
 	"make.get.uploadFailed": "hleðsla mistókst",
 	"make.get.uploadFailedStatus": "hleðsla mistókst: {status}",
-	"make.get.needLanguage": "Veldu talað tungumál.",
 	"make.get.needMatch": "Veldu samsvörun úr safninu eða af Wikidata, eða veldu Halda áfram án samsvörunar.",
 	"make.get.referenceWarning": "Ekki var hægt að skrá þetta eintak til endurnotkunar. Eigið learnsub þess verður samt búið til.",
 	"make.get.title.choose": "Komdu með myndina þína",

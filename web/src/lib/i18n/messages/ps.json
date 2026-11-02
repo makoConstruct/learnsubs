@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "پورته کول لغوه شو.",
 	"make.get.uploadFailed": "پورته کول ناکام شو",
 	"make.get.uploadFailedStatus": "پورته کول ناکام شو: {status}",
-	"make.get.needLanguage": "د ویلو ژبه غوره کړئ.",
 	"make.get.needMatch": "د کتابتون یا Wikidata یو سمون غوره کړئ، یا «د سمون پرته دوام ورکړئ» وټاکئ.",
 	"make.get.referenceWarning": "دا کاپي د بیا کارونې لپاره ثبت نه شوه. د هغې خپل لرنسب به لاهم جوړ شي.",
 	"make.get.title.choose": "خپل فلم راوړئ",

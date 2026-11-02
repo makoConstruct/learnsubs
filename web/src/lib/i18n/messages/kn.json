@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "ಅಪ್ಲೋಡ್ ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ.",
 	"make.get.uploadFailed": "ಅಪ್ಲೋಡ್ ವಿಫಲವಾಗಿದೆ",
 	"make.get.uploadFailedStatus": "ಅಪ್ಲೋಡ್ ವಿಫಲವಾಗಿದೆ: {status}",
-	"make.get.needLanguage": "ಮಾತನಾಡುವ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
 	"make.get.needMatch": "ಲೈಬ್ರರಿ ಅಥವಾ Wikidata ಹೊಂದಾಣಿಕೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ, ಅಥವಾ “ಹೊಂದಾಣಿಕೆ ಇಲ್ಲದೆ ಮುಂದುವರಿಯಿರಿ” ಆಯ್ಕೆಮಾಡಿ.",
 	"make.get.referenceWarning": "ಈ ಪ್ರತಿಯನ್ನು ಮರುಬಳಕೆಗಾಗಿ ನೋಂದಾಯಿಸಲಾಗಲಿಲ್ಲ. ಅದರ ಸ್ವಂತ ಲರ್ನ್‌ಸಬ್ ಅನ್ನು ಹಾಗಿದ್ದರೂ ರಚಿಸಲಾಗುತ್ತದೆ.",
 	"make.get.title.choose": "ನಿಮ್ಮ ಚಲನಚಿತ್ರವನ್ನು ತನ್ನಿ",

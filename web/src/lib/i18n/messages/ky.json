@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Жүктөп жөнөтүү токтотулду.",
 	"make.get.uploadFailed": "жүктөп жөнөтүү ишке ашкан жок",
 	"make.get.uploadFailedStatus": "жүктөп жөнөтүү ишке ашкан жок: {status}",
-	"make.get.needLanguage": "Сүйлөө тилин тандаңыз.",
 	"make.get.needMatch": "Китепканадан же Wikidata'дан дал келүүнү тандаңыз же «Дал келүүсүз улантуу» баскычын басыңыз.",
 	"make.get.referenceWarning": "Бул көчүрмөнү кайра колдонуу үчүн каттоо мүмкүн болгон жок. Анын өзүнүн лернсабы баары бир түзүлөт.",
 	"make.get.title.choose": "Тасмаңызды алып келиңиз",

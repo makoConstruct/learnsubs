@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Жүктеп салу тоқтатылды.",
 	"make.get.uploadFailed": "жүктеп салу сәтсіз аяқталды",
 	"make.get.uploadFailedStatus": "жүктеп салу сәтсіз аяқталды: {status}",
-	"make.get.needLanguage": "Сөйлеу тілін таңдаңыз.",
 	"make.get.needMatch": "Кітапханадан немесе Wikidata-дан сәйкестік таңдаңыз немесе «Сәйкестіксіз жалғастыру» түймесін басыңыз.",
 	"make.get.referenceWarning": "Бұл көшірмені қайта пайдалану үшін тіркеу мүмкін болмады. Оның өз лернсабы бәрібір жасалады.",
 	"make.get.title.choose": "Фильміңізді әкеліңіз",

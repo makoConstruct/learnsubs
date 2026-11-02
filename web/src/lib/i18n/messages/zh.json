@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "上传已取消。",
 	"make.get.uploadFailed": "上传失败",
 	"make.get.uploadFailedStatus": "上传失败：{status}",
-	"make.get.needLanguage": "请选择对白语言。",
 	"make.get.needMatch": "请选择片库或 Wikidata 中的匹配项，或选择“不匹配，直接继续”。",
 	"make.get.referenceWarning": "此副本无法登记以供复用。仍会为它单独制作学习字幕。",
 	"make.get.title.choose": "带上你的影片",

@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Serverga yuklash bekor qilindi.",
 	"make.get.uploadFailed": "serverga yuklab boʻlmadi",
 	"make.get.uploadFailedStatus": "serverga yuklab boʻlmadi: {status}",
-	"make.get.needLanguage": "Soʻzlashuv tilini tanlang.",
 	"make.get.needMatch": "Kutubxonadan yoki Wikidataʼdan moslikni tanlang yoki «Mosliksiz davom etish» tugmasini bosing.",
 	"make.get.referenceWarning": "Bu nusxani qayta foydalanish uchun roʻyxatdan oʻtkazib boʻlmadi. Uning oʻz learnsubi baribir yaratiladi.",
 	"make.get.title.choose": "Filmingizni olib keling",

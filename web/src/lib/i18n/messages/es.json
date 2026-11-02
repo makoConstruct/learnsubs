@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Subida cancelada.",
 	"make.get.uploadFailed": "falló la subida",
 	"make.get.uploadFailedStatus": "falló la subida: {status}",
-	"make.get.needLanguage": "Elige el idioma hablado.",
 	"make.get.needMatch": "Elige una coincidencia de la biblioteca o de Wikidata, o selecciona “Continuar sin coincidencia”.",
 	"make.get.referenceWarning": "Esta copia no se pudo registrar para reutilización. Su propio learnsub se creará de todos modos.",
 	"make.get.title.choose": "Trae tu película",

@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Unggahan dibatalkan.",
 	"make.get.uploadFailed": "unggahan gagal",
 	"make.get.uploadFailedStatus": "unggahan gagal: {status}",
-	"make.get.needLanguage": "Pilih bahasa yang diucapkan.",
 	"make.get.needMatch": "Pilih kecocokan dari pustaka atau Wikidata, atau pilih Lanjutkan tanpa kecocokan.",
 	"make.get.referenceWarning": "Salinan ini tidak dapat didaftarkan untuk digunakan ulang. Learnsub-nya sendiri akan tetap dibuat.",
 	"make.get.title.choose": "Bawa film Anda",

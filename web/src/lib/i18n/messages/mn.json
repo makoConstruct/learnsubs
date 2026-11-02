@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Байршуулалтыг цуцалсан.",
 	"make.get.uploadFailed": "байршуулалт амжилтгүй",
 	"make.get.uploadFailedStatus": "байршуулалт амжилтгүй: {status}",
-	"make.get.needLanguage": "Ярианы хэлийг сонгоно уу.",
 	"make.get.needMatch": "Номын сан эсвэл Wikidata-аас тохирлыг сонгох, эсвэл «Тохиролгүйгээр үргэлжлүүлэх»-ийг сонгоно уу.",
 	"make.get.referenceWarning": "Энэ хуулбарыг дахин ашиглахаар бүртгэж чадсангүй. Гэхдээ түүний лернсаб үүсгэгдэнэ.",
 	"make.get.title.choose": "Киногоо авчирна уу",

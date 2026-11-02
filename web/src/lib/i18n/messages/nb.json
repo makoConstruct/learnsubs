@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Opplasting avbrutt.",
 	"make.get.uploadFailed": "opplasting mislyktes",
 	"make.get.uploadFailedStatus": "opplasting mislyktes: {status}",
-	"make.get.needLanguage": "Velg talespråket.",
 	"make.get.needMatch": "Velg et bibliotek- eller Wikidata-treff, eller fortsett uten treff.",
 	"make.get.referenceWarning": "Denne kopien kunne ikke registreres for gjenbruk. Dens egen learnsub vil fortsatt bli laget.",
 	"make.get.title.choose": "Ta med filmen din",

@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Kinansela ang pag-upload.",
 	"make.get.uploadFailed": "nabigo ang pag-upload",
 	"make.get.uploadFailedStatus": "nabigo ang pag-upload: {status}",
-	"make.get.needLanguage": "Piliin ang wikang sinasalita.",
 	"make.get.needMatch": "Pumili ng tugma mula sa library o Wikidata, o piliin ang Magpatuloy nang walang tugma.",
 	"make.get.referenceWarning": "Ang kopyang ito ay hindi mairehistro para sa muling paggamit. Ang sarili nitong learnsub ay gagawin pa rin.",
 	"make.get.title.choose": "Dalhin ang iyong pelikula",

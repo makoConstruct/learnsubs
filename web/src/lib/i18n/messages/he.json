@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "ההעלאה בוטלה.",
 	"make.get.uploadFailed": "ההעלאה נכשלה",
 	"make.get.uploadFailedStatus": "ההעלאה נכשלה: {status}",
-	"make.get.needLanguage": "בחר את השפה המדוברת.",
 	"make.get.needMatch": "בחר התאמה מהספרייה או מ-Wikidata, או בחר \"המשך ללא התאמה\".",
 	"make.get.referenceWarning": "לא ניתן היה לרשום עותק זה לשימוש חוזר. ה-learnsub שלו עדיין ייווצר.",
 	"make.get.title.choose": "הבא את הסרט שלך",

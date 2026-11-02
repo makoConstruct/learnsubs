@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "আপলোড বাতিল করা হয়েছে।",
 	"make.get.uploadFailed": "আপলোড ব্যর্থ হয়েছে",
 	"make.get.uploadFailedStatus": "আপলোড ব্যর্থ হয়েছে: {status}",
-	"make.get.needLanguage": "কথ্য ভাষা নির্বাচন করুন।",
 	"make.get.needMatch": "লাইব্রেরি বা Wikidata থেকে একটি মিল নির্বাচন করুন, অথবা “মিল ছাড়া চালিয়ে যান” নির্বাচন করুন।",
 	"make.get.referenceWarning": "এই কপিটি পুনরায় ব্যবহারের জন্য নিবন্ধন করা যায়নি। তবুও এর নিজস্ব লার্নসাব তৈরি হবে।",
 	"make.get.title.choose": "আপনার ফিল্ম আনুন",

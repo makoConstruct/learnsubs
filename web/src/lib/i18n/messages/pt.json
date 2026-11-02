@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Envio cancelado.",
 	"make.get.uploadFailed": "falha no envio",
 	"make.get.uploadFailedStatus": "falha no envio: {status}",
-	"make.get.needLanguage": "Escolha o idioma falado.",
 	"make.get.needMatch": "Escolha uma correspondência da biblioteca ou do Wikidata, ou selecione “Continuar sem correspondência”.",
 	"make.get.referenceWarning": "Esta cópia não pôde ser registrada para reutilização. Seu próprio learnsub ainda será criado.",
 	"make.get.title.choose": "Traga seu filme",

@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "已取消上載。",
 	"make.get.uploadFailed": "上載失敗",
 	"make.get.uploadFailedStatus": "上載失敗：{status}",
-	"make.get.needLanguage": "請揀對白語言。",
 	"make.get.needMatch": "請揀片庫或者 Wikidata 入面嘅配對，或者揀「唔配對，直接繼續」。",
 	"make.get.referenceWarning": "呢個副本登記唔到嚟重用。不過仍然會幫佢整一個專屬嘅 learnsub。",
 	"make.get.title.choose": "帶你套戲嚟",

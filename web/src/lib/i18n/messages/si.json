@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "උඩුගත කිරීම අවලංගු කරන ලදී.",
 	"make.get.uploadFailed": "උඩුගත කිරීම අසාර්ථකයි",
 	"make.get.uploadFailedStatus": "උඩුගත කිරීම අසාර්ථකයි: {status}",
-	"make.get.needLanguage": "කතා කරන භාෂාව තෝරන්න.",
 	"make.get.needMatch": "පුස්තකාලයෙන් හෝ Wikidata වෙතින් ගැළපීමක් තෝරන්න, නැතහොත් “ගැලපීමක් නොමැතිව ඉදිරියට යන්න” තෝරන්න.",
 	"make.get.referenceWarning": "මෙම පිටපත නැවත භාවිතය සඳහා ලියාපදිංචි කළ නොහැකි විය. එහිම learnsub තවමත් සාදනු ලැබේ.",
 	"make.get.title.choose": "ඔබේ චිත්‍රපටය ගෙනෙන්න",

@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Upakiaji umeghairiwa.",
 	"make.get.uploadFailed": "upakiaji umeshindwa",
 	"make.get.uploadFailedStatus": "upakiaji umeshindwa: {status}",
-	"make.get.needLanguage": "Chagua lugha inayozungumzwa.",
 	"make.get.needMatch": "Chagua kinacholingana kutoka maktaba au Wikidata, au chagua Endelea bila kinacholingana.",
 	"make.get.referenceWarning": "Nakala hii haikuweza kusajiliwa kwa matumizi tena. Learnsub yake bado itaundwa.",
 	"make.get.title.choose": "Leta filamu yako",

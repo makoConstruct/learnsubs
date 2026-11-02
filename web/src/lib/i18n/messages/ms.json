@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Muat naik dibatalkan.",
 	"make.get.uploadFailed": "muat naik gagal",
 	"make.get.uploadFailedStatus": "muat naik gagal: {status}",
-	"make.get.needLanguage": "Pilih bahasa pertuturan.",
 	"make.get.needMatch": "Pilih padanan daripada perpustakaan atau Wikidata, atau pilih Teruskan tanpa padanan.",
 	"make.get.referenceWarning": "Salinan ini tidak dapat didaftarkan untuk guna semula. Learnsubnya sendiri masih akan dicipta.",
 	"make.get.title.choose": "Bawa filem anda",

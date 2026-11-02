@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Igoera bertan behera utzi da.",
 	"make.get.uploadFailed": "igoerak huts egin du",
 	"make.get.uploadFailedStatus": "igoerak huts egin du: {status}",
-	"make.get.needLanguage": "Aukeratu hitz egiten den hizkuntza.",
 	"make.get.needMatch": "Aukeratu liburutegiko edo Wikidatako bat-etortze bat, edo hautatu Jarraitu bat-etortzerik gabe.",
 	"make.get.referenceWarning": "Kopia hau ezin izan da berrerabiltzeko erregistratu. Hala ere, bere learnsuba sortuko da.",
 	"make.get.title.choose": "Ekarri zure filma",

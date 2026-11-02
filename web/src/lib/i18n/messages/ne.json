@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "अपलोड रद्द गरियो।",
 	"make.get.uploadFailed": "अपलोड असफल भयो",
 	"make.get.uploadFailedStatus": "अपलोड असफल: {status}",
-	"make.get.needLanguage": "बोलिने भाषा छान्नुहोस्।",
 	"make.get.needMatch": "पुस्तकालय वा Wikidata मिलान छान्नुहोस्, वा “मिलान बिना जारी राख्नुहोस्” चयन गर्नुहोस्।",
 	"make.get.referenceWarning": "यो प्रति पुन: प्रयोगका लागि दर्ता गर्न सकिएन। यसको आफ्नै लर्नसब भने तैपनि बनाइनेछ।",
 	"make.get.title.choose": "आफ्नो फिल्म ल्याउनुहोस्",

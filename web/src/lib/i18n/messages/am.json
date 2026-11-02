@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "መስቀል ተሰርዟል።",
 	"make.get.uploadFailed": "መስቀል አልተሳካም",
 	"make.get.uploadFailedStatus": "መስቀል አልተሳካም፦ {status}",
-	"make.get.needLanguage": "የሚነገረውን ቋንቋ ይምረጡ።",
 	"make.get.needMatch": "የቤተ-መጻሕፍት ወይም የWikidata ተዛማጅ ይምረጡ፣ ወይም «ያለ ተዛማጅ ይቀጥሉ»ን ይምረጡ።",
 	"make.get.referenceWarning": "ይህ ቅጂ ለድጋሚ ጥቅም ሊመዘገብ አልቻለም። የራሱ ለርንሰብ ግን አሁንም ይፈጠራል።",
 	"make.get.title.choose": "ፊልምዎን ያምጡ",

@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Качването е отменено.",
 	"make.get.uploadFailed": "качването не успя",
 	"make.get.uploadFailedStatus": "качването не успя: {status}",
-	"make.get.needLanguage": "Изберете говоримия език.",
 	"make.get.needMatch": "Изберете съвпадение от библиотеката или Wikidata, или натиснете „Продължете без съвпадение“.",
 	"make.get.referenceWarning": "Това копие не можа да бъде регистрирано за повторна употреба. Неговият собствен learnsub все пак ще бъде създаден.",
 	"make.get.title.choose": "Отворете своя филм",

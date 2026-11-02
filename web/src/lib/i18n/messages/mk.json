@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Прикачувањето е откажано.",
 	"make.get.uploadFailed": "прикачувањето не успеа",
 	"make.get.uploadFailedStatus": "прикачувањето не успеа: {status}",
-	"make.get.needLanguage": "Изберете го говорниот јазик.",
 	"make.get.needMatch": "Изберете совпаѓање од библиотеката или Wikidata, или кликнете „Продолжете без совпаѓање“.",
 	"make.get.referenceWarning": "Оваа копија не можеше да се регистрира за повторна употреба. Нејзиниот сопствен лернсаб сепак ќе биде создаден.",
 	"make.get.title.choose": "Отворете го вашиот филм",

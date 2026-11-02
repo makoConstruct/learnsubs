@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Yükleme iptal edildi.",
 	"make.get.uploadFailed": "yükleme başarısız",
 	"make.get.uploadFailedStatus": "yükleme başarısız: {status}",
-	"make.get.needLanguage": "Konuşulan dili seçin.",
 	"make.get.needMatch": "Bir kütüphane veya Wikidata eşleşmesi seçin ya da “Eşleşme olmadan devam et” seçeneğini seçin.",
 	"make.get.referenceWarning": "Bu kopya yeniden kullanım için kaydedilemedi. Kendi learnsub'ı yine de oluşturulacak.",
 	"make.get.title.choose": "Filminizi getirin",

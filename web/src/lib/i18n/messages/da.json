@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Upload annulleret.",
 	"make.get.uploadFailed": "upload mislykkedes",
 	"make.get.uploadFailedStatus": "upload mislykkedes: {status}",
-	"make.get.needLanguage": "Vælg det talte sprog.",
 	"make.get.needMatch": "Vælg et match fra biblioteket eller Wikidata, eller vælg “Fortsæt uden match”.",
 	"make.get.referenceWarning": "Denne kopi kunne ikke registreres til genbrug. Dens egen learnsub vil stadig blive oprettet.",
 	"make.get.title.choose": "Bring din film",

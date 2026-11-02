@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Ngarkimi u anulua.",
 	"make.get.uploadFailed": "ngarkimi dështoi",
 	"make.get.uploadFailedStatus": "ngarkimi dështoi: {status}",
-	"make.get.needLanguage": "Zgjidhni gjuhën e folur.",
 	"make.get.needMatch": "Zgjidhni një përputhje nga biblioteka ose nga Wikidata, ose zgjidhni «Vazhdoni pa përputhje».",
 	"make.get.referenceWarning": "Kjo kopje nuk mund të regjistrohej për ripërdorim. Learnsub-i i saj do të krijohet gjithsesi.",
 	"make.get.title.choose": "Sillni filmin tuaj",

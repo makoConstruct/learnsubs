@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "ยกเลิกการอัปโหลด",
 	"make.get.uploadFailed": "อัปโหลดล้มเหลว",
 	"make.get.uploadFailedStatus": "อัปโหลดล้มเหลว: {status}",
-	"make.get.needLanguage": "เลือกภาษาที่พูด",
 	"make.get.needMatch": "เลือกรายการที่ตรงกันจากห้องสมุดหรือ Wikidata หรือเลือก “ดำเนินต่อโดยไม่จับคู่”",
 	"make.get.referenceWarning": "ไม่สามารถลงทะเบียนสำเนานี้เพื่อนำกลับมาใช้ใหม่ได้ แต่ learnsub ของสำเนานี้จะยังถูกสร้างตามปกติ",
 	"make.get.title.choose": "นำภาพยนตร์ของคุณมา",

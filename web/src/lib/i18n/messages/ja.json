@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "アップロードがキャンセルされました。",
 	"make.get.uploadFailed": "アップロードに失敗しました",
 	"make.get.uploadFailedStatus": "アップロードに失敗しました：{status}",
-	"make.get.needLanguage": "音声言語を選択してください。",
 	"make.get.needMatch": "ライブラリまたは Wikidata の候補を選ぶか、「一致なしで続行」を選択してください。",
 	"make.get.referenceWarning": "このコピーは再利用のために登録できませんでした。このコピー用のラーンサブは引き続き作成されます。",
 	"make.get.title.choose": "映画を持ち込む",

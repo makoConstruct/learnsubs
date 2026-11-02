@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Įkėlimas atšauktas.",
 	"make.get.uploadFailed": "įkėlimas nepavyko",
 	"make.get.uploadFailedStatus": "įkėlimas nepavyko: {status}",
-	"make.get.needLanguage": "Pasirinkite kalbą, kuria kalbama.",
 	"make.get.needMatch": "Pasirinkite atitikmenį iš bibliotekos arba Wikidata arba spustelėkite „Tęsti be atitikmens“.",
 	"make.get.referenceWarning": "Šios kopijos nepavyko užregistruoti pakartotiniam naudojimui. Jos learnsubas vis tiek bus sukurtas.",
 	"make.get.title.choose": "Pateikite savo filmą",

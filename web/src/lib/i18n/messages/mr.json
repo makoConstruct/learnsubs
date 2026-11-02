@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "अपलोड रद्द केला.",
 	"make.get.uploadFailed": "अपलोड अयशस्वी",
 	"make.get.uploadFailedStatus": "अपलोड अयशस्वी: {status}",
-	"make.get.needLanguage": "बोलली जाणारी भाषा निवडा.",
 	"make.get.needMatch": "लायब्ररीतील किंवा Wikidata मधील जुळणी निवडा, किंवा “जुळणीशिवाय पुढे जा” निवडा.",
 	"make.get.referenceWarning": "ही प्रत पुनर्वापरासाठी नोंदवता आली नाही. तिचा स्वतःचा लर्नसब तरीही तयार केला जाईल.",
 	"make.get.title.choose": "तुमचा चित्रपट आणा",

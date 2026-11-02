@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Alŝuto nuligita.",
 	"make.get.uploadFailed": "alŝuto malsukcesis",
 	"make.get.uploadFailedStatus": "alŝuto malsukcesis: {status}",
-	"make.get.needLanguage": "Elektu la parolatan lingvon.",
 	"make.get.needMatch": "Elektu kongruon el la biblioteko aŭ el Wikidata, aŭ elektu „Daŭrigi sen kongruo“.",
 	"make.get.referenceWarning": "Ĉi tiu kopio ne povis esti registrita por reuzo. Ĝia propra lernsubo tamen estos kreita.",
 	"make.get.title.choose": "Alportu vian filmon",

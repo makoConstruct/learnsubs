@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Oplaai gekanselleer.",
 	"make.get.uploadFailed": "oplaai misluk",
 	"make.get.uploadFailedStatus": "oplaai misluk: {status}",
-	"make.get.needLanguage": "Kies die gesproke taal.",
 	"make.get.needMatch": "Kies 'n ooreenstemming uit die biblioteek of Wikidata, of kies “Gaan voort sonder 'n ooreenstemming”.",
 	"make.get.referenceWarning": "Hierdie kopie kon nie vir hergebruik geregistreer word nie. Sy eie learnsub sal steeds geskep word.",
 	"make.get.title.choose": "Bring jou film",

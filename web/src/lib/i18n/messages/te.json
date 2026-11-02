@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "అప్లోడ్ రద్దు చేయబడింది.",
 	"make.get.uploadFailed": "అప్లోడ్ విఫలమైంది",
 	"make.get.uploadFailedStatus": "అప్లోడ్ విఫలమైంది: {status}",
-	"make.get.needLanguage": "మాట్లాడే భాషను ఎంచుకోండి.",
 	"make.get.needMatch": "లైబ్రరీ లేదా Wikidata సరిపోలికను ఎంచుకోండి, లేదా “సరిపోలిక లేకుండా కొనసాగించండి”ని ఎంచుకోండి.",
 	"make.get.referenceWarning": "ఈ కాపీని తిరిగి ఉపయోగం కోసం నమోదు చేయలేకపోయాము. దాని స్వంత లెర్న్‌సబ్ అయినా సృష్టించబడుతుంది.",
 	"make.get.title.choose": "మీ సినిమాను తీసుకురండి",

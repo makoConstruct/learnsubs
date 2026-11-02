@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Augšupielāde atcelta.",
 	"make.get.uploadFailed": "augšupielāde neizdevās",
 	"make.get.uploadFailedStatus": "augšupielāde neizdevās: {status}",
-	"make.get.needLanguage": "Izvēlieties runāto valodu.",
 	"make.get.needMatch": "Izvēlieties atbilstību no bibliotēkas vai Wikidata, vai noklikšķiniet uz „Turpināt bez atbilstības”.",
 	"make.get.referenceWarning": "Šo kopiju nevarēja reģistrēt atkārtotai lietošanai. Tās learnsubs tik un tā tiks izveidots.",
 	"make.get.title.choose": "Atnesiet savu filmu",

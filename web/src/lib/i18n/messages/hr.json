@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Slanje je otkazano.",
 	"make.get.uploadFailed": "slanje nije uspjelo",
 	"make.get.uploadFailedStatus": "slanje nije uspjelo: {status}",
-	"make.get.needLanguage": "Odaberite govorni jezik.",
 	"make.get.needMatch": "Odaberite podudaranje iz knjižnice ili s Wikidate ili odaberite „Nastavi bez podudaranja”.",
 	"make.get.referenceWarning": "Ova kopija nije se mogla registrirati za ponovnu upotrebu. Njezin learnsub ipak će biti napravljen.",
 	"make.get.title.choose": "Donesite svoj film",

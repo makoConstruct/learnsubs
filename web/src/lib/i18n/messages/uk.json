@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Вивантаження скасовано.",
 	"make.get.uploadFailed": "помилка вивантаження",
 	"make.get.uploadFailedStatus": "помилка вивантаження: {status}",
-	"make.get.needLanguage": "Виберіть мову, якою говорять у фільмі.",
 	"make.get.needMatch": "Виберіть збіг у бібліотеці або Wikidata чи натисніть «Продовжити без збігу».",
 	"make.get.referenceWarning": "Цю копію не вдалося зареєструвати для повторного використання. Її власний лернсаб усе одно буде створено.",
 	"make.get.title.choose": "Відкрийте свій фільм",

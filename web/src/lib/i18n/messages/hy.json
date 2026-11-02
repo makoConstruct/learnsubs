@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Վերբեռնումը չեղարկվեց։",
 	"make.get.uploadFailed": "վերբեռնումը ձախողվեց",
 	"make.get.uploadFailedStatus": "վերբեռնումը ձախողվեց՝ {status}",
-	"make.get.needLanguage": "Ընտրեք խոսակցական լեզուն։",
 	"make.get.needMatch": "Ընտրեք համընկնում գրադարանից կամ Wikidata-ից, կամ ընտրեք «Շարունակել առանց համընկնման»։",
 	"make.get.referenceWarning": "Այս պատճենը չհաջողվեց գրանցել կրկնակի օգտագործման համար։ Դրա սեփական learnsub-ը այնուամենայնիվ կստեղծվի։",
 	"make.get.title.choose": "Բերեք ձեր ֆիլմը",

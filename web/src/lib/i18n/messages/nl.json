@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Upload geannuleerd.",
 	"make.get.uploadFailed": "upload mislukt",
 	"make.get.uploadFailedStatus": "upload mislukt: {status}",
-	"make.get.needLanguage": "Kies de gesproken taal.",
 	"make.get.needMatch": "Kies een overeenkomst uit de bibliotheek of van Wikidata, of kies ‘Doorgaan zonder overeenkomst’.",
 	"make.get.referenceWarning": "Deze kopie kon niet worden geregistreerd voor hergebruik. Er wordt wel een eigen learnsub voor gemaakt.",
 	"make.get.title.choose": "Breng je film",

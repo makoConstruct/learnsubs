@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Ukulayisha kukhanseliwe.",
 	"make.get.uploadFailed": "ukulayisha kwehlulekile",
 	"make.get.uploadFailedStatus": "ukulayisha kwehlulekile: {status}",
-	"make.get.needLanguage": "Khetha ulimi olukhulunywayo.",
 	"make.get.needMatch": "Khetha okufanayo emtatsheni wezincwadi noma ku-Wikidata, noma ukhethe Qhubeka ngaphandle kokufana.",
 	"make.get.referenceWarning": "Leli khophi alikwazanga ukubhaliswa ukuze liphinde lisetshenziswe. I-learnsub yalo izokwenziwa noma kunjalo.",
 	"make.get.title.choose": "Letha ifilimu yakho",

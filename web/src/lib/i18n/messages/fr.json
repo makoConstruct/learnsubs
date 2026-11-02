@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Téléversement annulé.",
 	"make.get.uploadFailed": "échec du téléversement",
 	"make.get.uploadFailedStatus": "échec du téléversement : {status}",
-	"make.get.needLanguage": "Choisissez la langue parlée.",
 	"make.get.needMatch": "Choisissez une correspondance dans la bibliothèque ou sur Wikidata, ou sélectionnez « Continuer sans correspondance ».",
 	"make.get.referenceWarning": "Cette copie n’a pas pu être enregistrée pour réutilisation. Son propre learnsub sera tout de même créé.",
 	"make.get.title.choose": "Apportez votre film",

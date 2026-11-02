@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Upload cancelled.",
 	"make.get.uploadFailed": "upload failed",
 	"make.get.uploadFailedStatus": "upload failed: {status}",
-	"make.get.needLanguage": "Choose the spoken language.",
 	"make.get.needMatch": "Choose a library or Wikidata match, or select Continue without a match.",
 	"make.get.referenceWarning": "This copy could not be registered for reuse. Its own learnsub will still be created.",
 	"make.get.title.choose": "Bring your film",

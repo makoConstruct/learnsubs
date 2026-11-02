@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Lähetys peruutettu.",
 	"make.get.uploadFailed": "lähetys epäonnistui",
 	"make.get.uploadFailedStatus": "lähetys epäonnistui: {status}",
-	"make.get.needLanguage": "Valitse puhuttu kieli.",
 	"make.get.needMatch": "Valitse osuma kirjastosta tai Wikidatasta, tai valitse Jatka ilman osumaa.",
 	"make.get.referenceWarning": "Tätä kopiota ei voitu rekisteröidä uudelleenkäyttöä varten. Sen oma learnsub luodaan silti.",
 	"make.get.title.choose": "Tuo elokuvasi",

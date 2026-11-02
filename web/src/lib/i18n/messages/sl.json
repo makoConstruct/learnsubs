@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Pošiljanje je preklicano.",
 	"make.get.uploadFailed": "pošiljanje ni uspelo",
 	"make.get.uploadFailedStatus": "pošiljanje ni uspelo: {status}",
-	"make.get.needLanguage": "Izberite govorjeni jezik.",
 	"make.get.needMatch": "Izberite ujemanje iz knjižnice ali Wikidate ali izberite »Nadaljuj brez ujemanja«.",
 	"make.get.referenceWarning": "Te kopije ni bilo mogoče registrirati za ponovno uporabo. Njen learnsub bo vseeno ustvarjen.",
 	"make.get.title.choose": "Prinesite svoj film",

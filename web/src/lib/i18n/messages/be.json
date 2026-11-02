@@ -278,7 +278,6 @@
 	"make.get.uploadCancelled": "Запампоўванне скасавана.",
 	"make.get.uploadFailed": "памылка запампоўвання",
 	"make.get.uploadFailedStatus": "памылка запампоўвання: {status}",
-	"make.get.needLanguage": "Выберыце мову, на якой гавораць.",
 	"make.get.needMatch": "Выберыце супадзенне з бібліятэкі або Wikidata ці націсніце «Працягнуць без супадзення».",
 	"make.get.referenceWarning": "Гэтую копію не ўдалося зарэгістраваць для паўторнага выкарыстання. Яе ўласны лёрнсаб усё роўна будзе створаны.",
 	"make.get.title.choose": "Адкрыйце свой фільм",
