@@ -1,12 +1,24 @@
-// Seeded chaos for the watch-together bench (scripts/cowatch-bench.ts), and a scorecard of its runs.
+// Seeded chaos for the watch-together bench (scripts/cowatch-bench.ts), and what to make of its runs. In web/, each as
+// node --import tsx scripts/cowatch-chaos.ts <command>. What has been learnt with it: docs/cowatch-robustness.md.
 //
-//   node --import tsx scripts/cowatch-chaos.ts args <scenario> [seed]    the bench's arguments, one per line
-//   node --import tsx scripts/cowatch-chaos.ts card <run.json>...        one line per run: start, sync times, stalled
-//                                                                        seconds, lag, least buffer, isolations, drops
+//   args <scenario> [seed]              the bench's arguments, one per line
+//   run <dir> <label> <seed> <scenario>... [--frames]
+//                                       each scenario in turn, once the machine has settled, on this checkout: to
+//                                       <dir>/<label>.<scenario>.<seed>.json and .log (--frames: every frame and ask too,
+//                                       for `waits`). BENCH_OPT reaches the pages as window.benchOpt, for a temporary switch
+//   card <run.json>...                  one line per run: start, sync times, stalled and frozen seconds, lag, least buffer,
+//                                       isolations, drops
+//   compare <dir> <label>...            each case, run by run, label under label, of what `run` wrote
+//   waits <run.json> <frames.json> <at s> [window s]
+//                                       where the wait for each block goes after a seek at this time on the bench's clock
 //
 // Every scenario stays solvable: the room's upload is above the film's demand and someone reachable holds each piece.
-// Start and end buffers only compare between runs of one length, and "least buffer" only over the same playing time.
-import { readFileSync } from 'node:fs';
+// Compare builds by running them in turn on the same bench (`git worktree`, with that checkout's scripts/cowatch-bench.ts
+// replaced by this one's), several times: one run of the same code varies by a third. Start and end buffers only compare
+// between runs of one length, and "least buffer" only over the same playing time.
+import { spawnSync } from 'node:child_process';
+import { closeSync, openSync, readdirSync, readFileSync } from 'node:fs';
+import { loadavg } from 'node:os';
 
 const NAMES = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 const BASE = 'up=50,down=50,rtt=40';
@@ -17,6 +29,15 @@ const PROFILES = {
 	wifi: 'up=30,down=30,rtt=60,loss=0.5',
 	lte: 'up=10,down=30,rtt=90,loss=1',
 	far: 'up=50,down=50,rtt=250'
+};
+/** The conventional cases, for regression: no disturbance. */
+const PLAIN: Record<string, { peers: number; link: string }> = {
+	e50: { peers: 8, link: BASE },
+	f100: { peers: 4, link: 'up=100,down=100,rtt=40' },
+	c20: { peers: 8, link: 'up=20,down=20,rtt=40' },
+	tight: { peers: 8, link: 'up=10,down=20,rtt=40' },
+	asym: { peers: 8, link: 'up=8,down=50,rtt=40' },
+	loss: { peers: 8, link: 'up=20,down=20,rtt=40,loss=1' }
 };
 type Plan = { peers: Record<string, string>; arrive: string[]; swing: string[]; leave: string[]; rejoin: string[]; seek: string[]; seconds: number };
 
@@ -106,7 +127,12 @@ function plan(name: string, seed: number): Plan {
 			}
 		}
 	};
-	if (!scenarios[name]) throw new Error(`scenarios: ${Object.keys(scenarios).join(' ')}`);
+	if (PLAIN[name]) {
+		p.seconds = 90;
+		for (const n of ['src', ...NAMES.slice(0, PLAIN[name].peers - 1)]) p.peers[n] = PLAIN[name].link;
+		return p;
+	}
+	if (!scenarios[name]) throw new Error(`scenarios: ${[...Object.keys(PLAIN), ...Object.keys(scenarios)].join(' ')}`);
 	scenarios[name]();
 	return p;
 }
@@ -123,13 +149,14 @@ type Run = {
 	validity?: { valid: boolean };
 	proxy?: { queued: number; forwarded: number };
 	summary: { peer: string; source: boolean; syncs?: number[]; stalled?: number; stalls?: number; lag?: number; left: number | null; isolated?: unknown[] }[];
-	samples: { t: number; peers: Record<string, { player?: { started: boolean; joining: boolean; gone: boolean }; state?: { buf?: number } }> }[];
+	samples: { t: number; peers: Record<string, { player?: { started: boolean; joining: boolean; stalling: boolean; gone: boolean; lag?: number }; state?: { buf?: number } }> }[];
 };
+const median = (a: number[]) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[(b.length - 1) >> 1] : null; };
 
-function card(file: string): string {
-	const j = JSON.parse(readFileSync(file, 'utf8')) as Run, viewers = j.summary.filter((x) => !x.source);
-	const syncs = viewers.flatMap((x) => x.syncs ?? []).sort((a, b) => a - b);
-	const sum = (k: 'stalled' | 'stalls') => viewers.reduce((n, x) => n + (x[k] ?? 0), 0);
+/** What a run comes to. `frozen`: viewer-seconds since the room started with the picture not moving, joining or stalled.
+ * `lagging`: seconds behind the room on average, while playing. */
+function digest(j: Run) {
+	const viewers = j.summary.filter((x) => !x.source), syncs = viewers.flatMap((x) => x.syncs ?? []);
 	const lags = viewers.filter((x) => x.left === null).map((x) => x.lag ?? 0);
 	const least: number[] = [];
 	for (const { peer } of viewers) {
@@ -140,14 +167,114 @@ function card(file: string): string {
 		}
 		if (m < Infinity) least.push(m);
 	}
-	least.sort((a, b) => a - b);
-	const drop = 100 * (j.proxy?.queued ?? 0) / Math.max(1, (j.proxy?.forwarded ?? 0) + (j.proxy?.queued ?? 0));
-	return [file.replace(/^.*\//, '').replace(/\.json$/, '').padEnd(24), `start ${String(j.groupStart ?? 'none').padEnd(5)}${j.validity?.valid ? ' ' : '*'}`,
-		`sync ${syncs.map((s) => s.toFixed(1)).join(',') || '-'}`, `stalled ${sum('stalled').toFixed(1)} s, ${sum('stalls')} stalls`, `lag max ${(lags.length ? Math.max(...lags) : 0).toFixed(1)}`,
-		`least buffer ${least.length ? `${least[0].toFixed(0)}, median ${least[least.length >> 1].toFixed(0)}` : '-'}`, `isolated ${viewers.reduce((n, x) => n + (x.isolated?.length ?? 0), 0)}`, `drop ${drop.toFixed(2)} %`].join(' | ');
+	let frozen = 0, lag = 0, playing = 0;
+	for (const s of j.samples) {
+		if (s.t < (j.groupStart ?? Infinity)) continue;
+		for (const { peer } of viewers) {
+			const p = s.peers[peer]?.player;
+			if (!p || p.gone) continue;
+			if (p.joining || p.stalling) frozen++;
+			if (!p.joining) { lag += p.lag ?? 0; playing++; }
+		}
+	}
+	return {
+		start: j.groupStart, valid: !!j.validity?.valid, syncs, syncMedian: median(syncs), syncMost: syncs.length ? Math.max(...syncs) : null,
+		stalled: viewers.reduce((n, x) => n + (x.stalled ?? 0), 0), stalls: viewers.reduce((n, x) => n + (x.stalls ?? 0), 0), frozen, lagging: lag / Math.max(1, playing),
+		lag: lags.length ? Math.max(...lags) : 0, least: least.length ? Math.min(...least) : null, leastMedian: median(least),
+		isolated: viewers.reduce((n, x) => n + (x.isolated?.length ?? 0), 0), drop: 100 * (j.proxy?.queued ?? 0) / Math.max(1, (j.proxy?.forwarded ?? 0) + (j.proxy?.queued ?? 0))
+	};
+}
+const load = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as Run;
+
+function card(file: string): string {
+	const d = digest(load(file));
+	return [file.replace(/^.*\//, '').replace(/\.json$/, '').padEnd(24), `start ${String(d.start ?? 'none').padEnd(5)}${d.valid ? ' ' : '*'}`,
+		`sync ${[...d.syncs].sort((a, b) => a - b).map((s) => s.toFixed(1)).join(',') || '-'}`, `stalled ${d.stalled.toFixed(1)} s, ${d.stalls} stalls`, `frozen ${d.frozen} s`, `lag ${d.lagging.toFixed(1)} on average, ${d.lag.toFixed(1)} at most`,
+		`least buffer ${d.least === null ? '-' : `${d.least.toFixed(0)}, median ${d.leastMedian!.toFixed(0)}`}`, `isolated ${d.isolated}`, `drop ${d.drop.toFixed(2)} %`].join(' | ');
+}
+
+function compare(dir: string, labels: string[]) {
+	const runs = new Map<string, Map<string, { seed: number; d: ReturnType<typeof digest> }[]>>();
+	for (const f of readdirSync(dir).sort()) {
+		const m = /^(.+)\.(\w+)\.(\d+)\.json$/.exec(f);
+		if (!m || !labels.includes(m[1])) continue;
+		let d;
+		try { d = digest(load(`${dir}/${f}`)); } catch { continue; } // another kind of file, or one still being written
+		const of = runs.get(m[2]) ?? runs.set(m[2], new Map()).get(m[2])!;
+		(of.get(m[1]) ?? of.set(m[1], []).get(m[1])!).push({ seed: +m[3], d });
+	}
+	const list = (a: { seed: number; d: ReturnType<typeof digest> }[], f: (d: ReturnType<typeof digest>) => number | null, k = 1, mark = false) =>
+		[...a].sort((x, y) => x.seed - y.seed).map(({ d }) => (f(d)?.toFixed(k) ?? '-') + (mark && !d.valid ? '*' : '')).join(' ').padEnd(18);
+	for (const [name, of] of [...runs].sort()) for (const label of labels) {
+		const a = of.get(label);
+		if (a) console.log(name.padEnd(11), label.padEnd(10), 'start', list(a, (d) => d.start, 1, true), '| stalled', list(a, (d) => d.stalled), '| frozen', list(a, (d) => d.frozen, 0), '| sync median', list(a, (d) => d.syncMedian), 'most', list(a, (d) => d.syncMost), '| least buffer', list(a, (d) => d.least, 0), '| lag', list(a, (d) => d.lag));
+	}
+}
+
+/** Each block a viewer got whole in the window, from its first ask there: until the holder that brought it had it (lacks),
+ * until that holder's first frame of it (queued), until whole (transfer). */
+function waits(runFile: string, framesFile: string, at: number, windowS: number) {
+	type Ask = [number, string, string, number, number, number, number, string];
+	type Frame = [number, string, string, number, number, number, number];
+	const j = load(runFile), f = JSON.parse(readFileSync(framesFile, 'utf8')) as { goAt: number; logs: Record<string, { ask: Ask[]; in: Frame[] }> };
+	const BLOCK = 262144, from = f.goAt - j.groupStart! * 1000 + at * 1000, to = from + windowS * 1000;
+	const viewers = Object.keys(f.logs).filter((k) => k !== 'src'), key = (i: number, off: number) => `${i}:${Math.floor(off / BLOCK)}`;
+	const whole = new Map<string, Map<string, number>>();
+	for (const p of viewers) {
+		const got = new Map<string, number>(), w = new Map<string, number>();
+		for (const [t, , , r, i, off, len] of f.logs[p].in) {
+			if (r !== 1) continue;
+			const k = key(i, off), n = (got.get(k) ?? 0) + len - 12;
+			got.set(k, n);
+			if (n >= BLOCK - 97 && !w.has(k)) w.set(k, t);
+		}
+		whole.set(p, w);
+	}
+	const tiers = new Map<number, { lacks: number[]; queued: number[]; transfer: number[]; all: number[]; source: number; again: number }>();
+	for (const p of viewers) {
+		const asks = new Map<string, { t: number; holder: string; p: number }[]>(), first = new Map<string, number>(), sender = new Map<string, string>();
+		for (const [t, holder, , r, i, b, q] of f.logs[p].ask) {
+			if (r !== 1 || t < from || t > to) continue;
+			const k = `${i}:${b}`;
+			(asks.get(k) ?? asks.set(k, []).get(k)!).push({ t, holder, p: q });
+		}
+		for (const [t, by, , r, i, off] of f.logs[p].in) {
+			if (r !== 1) continue;
+			const k = key(i, off);
+			if (!first.has(`${k}|${by}`)) first.set(`${k}|${by}`, t);
+			sender.set(k, by);
+		}
+		for (const [k, list] of asks) {
+			const done = whole.get(p)!.get(k);
+			if (!done || done < from || done > to) continue;
+			const by = sender.get(k)!, mine = list.filter((a) => a.holder === by).at(-1) ?? list.at(-1)!, start = list[0].t, began = first.get(`${k}|${by}`) ?? done;
+			const had = by === 'src' ? -Infinity : whole.get(by)?.get(k) ?? Infinity, has = Math.max(mine.t, Math.min(had, began));
+			const tier = Math.max(...list.map((a) => a.p)), x = tiers.get(tier) ?? tiers.set(tier, { lacks: [], queued: [], transfer: [], all: [], source: 0, again: 0 }).get(tier)!;
+			x.lacks.push(Math.max(0, has - start)); x.queued.push(Math.max(0, began - has)); x.transfer.push(Math.max(0, done - began)); x.all.push(done - start);
+			if (by === 'src') x.source++;
+			if (list.length > 1) x.again++;
+		}
+	}
+	const mean = (a: number[]) => (a.reduce((p, q) => p + q, 0) / Math.max(1, a.length) / 1000).toFixed(2);
+	for (const [tier, x] of [...tiers].sort((a, b) => b[0] - a[0]))
+		console.log(`priority ${tier}: ${x.all.length} blocks, ${x.source} from the source, ${x.again} asked more than once; mean s: lacks ${mean(x.lacks)}, queued ${mean(x.queued)}, transfer ${mean(x.transfer)}; all ${mean(x.all)}`);
+}
+
+function run(dir: string, label: string, seed: number, scenarios: string[], frames: boolean) {
+	for (const name of scenarios) {
+		const a = args(name, seed), base = `${dir}/${label}.${name}.${seed}`; // bad names stop here, before any wait
+		while (loadavg()[0] >= 5) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000); // a loaded machine makes a run invalid
+		const log = openSync(`${base}.log`, 'w');
+		const r = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/cowatch-bench.ts', ...a, '--state', '--no-tap', '--json', `${base}.json`, ...(frames ? ['--frames', `${base}.frames.json`] : [])], { stdio: ['ignore', log, log] });
+		closeSync(log);
+		console.log(`${base}: exit ${r.status}`);
+	}
 }
 
 const [what, ...rest] = process.argv.slice(2);
 if (what === 'args') console.log(args(rest[0], Number(rest[1]) || 1).join('\n'));
 else if (what === 'card') for (const f of rest) console.log(card(f));
-else throw new Error('usage: args <scenario> [seed] | card <run.json>...');
+else if (what === 'compare') compare(rest[0], rest.slice(1));
+else if (what === 'waits') waits(rest[0], rest[1], Number(rest[2]), Number(rest[3]) || 25);
+else if (what === 'run') run(rest[0], rest[1], Number(rest[2]), rest.slice(3).filter((x) => x !== '--frames'), rest.includes('--frames'));
+else throw new Error('usage: args <scenario> [seed] | run <dir> <label> <seed> <scenario>... [--frames] | card <run.json>... | compare <dir> <label>... | waits <run.json> <frames.json> <at s> [window s]');
