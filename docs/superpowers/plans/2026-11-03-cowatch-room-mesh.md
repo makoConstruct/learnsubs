@@ -31,6 +31,12 @@
 4. **A forged, malformed or oversized record from a neighbour**: dropped, never shown, the session and link unharmed. Tests in Tasks 1, 2 and 4, end to end in Task 10.
 5. **A chat-only room**: someone joins a room with no film on and can talk and see who's here. Test in Task 8.
 
+**Convex assumptions, checked 2026-11-03 against the local backend (convex 1.46.0):**
+
+- **An action can sign with Ed25519 in the default runtime; no `"use node"`.** An action generated a key, exported and re-imported it as a JWK and signed: 64-byte signature, verifies. `wire.ts` itself also loads and signs, packs, unpacks and verifies in an action. Task 6 stands.
+- **An idle subscription costs no function calls.** One subscription open for 120 s with `npx convex logs --success` watching: 1 execution at the start, none in the idle time. A write to another `to` on the same index didn't rerun it either; a write to its own `to` did, once, so the log would have shown any. This is the local backend's log; that cloud bills the same is from Convex's stated model (a call is a function execution), not measured. A dropped websocket or a deploy reruns subscriptions. Task 7 stands: every peer keeps its inbox.
+- **Removing a field while a row holds it is refused.** `Schema validation failed ... Object contains extra field`, and nothing is pushed. Removing only an index with the row present passes; removing the field once no row holds it passes; dropping a whole table with a row in it passes. So `wipe` goes first, in its own deploy: Task 11 says how.
+
 ---
 
 ### Task 1: Branch, Convex assumptions, record format
@@ -410,15 +416,16 @@ Additive: the old functions stay until Task 11.
 - [ ] **Step 3: Remove and reshape.**
   - Remove `room`, `chat`, `say`, `heartbeat`, `status`, `control`, `putOn`, `watching`, `setUnreachable`, `rename`, `trimChat`, `sweep`, `grant`, `everyone`, and their crons.
   - Tables as the spec says; `key` and `seen` stop being optional; `cowatchChat` and `cowatchPresence` go.
-  - `wipe`: an internal mutation deleting all cowatch rows a batch at a time, rescheduling itself.
+  - First, on its own commit with the schema unchanged: `wipe`, an internal mutation deleting all cowatch rows a batch at a time, rescheduling itself. `git commit -m "Cowatch: a way to wipe its rows"`. Then `scripts/convex-local up` and `scripts/convex-local run cowatch:wipe`, as the local backend refuses the new schema over its old rows too.
   - `people.ts` keeps following `starter`, `user` and `cowatchTrusted`. The README's cowatch paragraph follows.
   - Remove newly unused messages from every catalogue by script, and run `check-catalogue` on all languages.
 
 - [ ] **Step 4: Run it all.** `npm run check && npm test`, then `for c in $(ls src/lib/i18n/messages/*.json | xargs -n1 basename | sed s/.json//); do node --import tsx scripts/check-catalogue.ts $c; done | grep -v " 0 problems"`, then `scripts/convex-local up`, which must push cleanly, and `e2e/cowatch.spec.ts:138`. Expected: PASS, 0 errors, no catalogue lines printed.
 
-- [ ] **Step 5: Commit, and state the deploy steps.** `git add web && git commit -m "Cowatch: Convex keeps only what it takes to get connected"`. Write these into the final report for the user, in the order Task 1's answer requires:
+- [ ] **Step 5: Commit, and state the deploy steps.** `git add web && git commit -m "Cowatch: Convex keeps only what it takes to get connected"`. Write these into the final report for the user, in this order, as a schema change is refused while rows hold removed fields (Review Focus):
   1. Generate the key with the Task 6 command; `npx convex env set --prod COWATCH_SIGNING_JWK '<JSON>'`.
-  2. If the schema change would be refused with rows present: deploy a version with `wipe` and the old schema first, then `npx convex run --prod cowatch:wipe`, then the rest. Otherwise push, and wipe after.
+  2. Push up to the `wipe` commit only (it has the old schema); when it has deployed, `npx convex run --prod cowatch:wipe`.
+  3. Push the rest. If the deploy is refused because a session wrote rows in between, run the wipe again and rerun the deploy from the Actions tab.
 
 ### Task 12: Measure it
 
