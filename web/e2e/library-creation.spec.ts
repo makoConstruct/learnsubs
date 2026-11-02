@@ -45,6 +45,15 @@ test.beforeEach(async ({ page }) => {
 	await page.goto(`${base}creation-test`);
 });
 
+/** Make is never greyed out: pressed while something still needs input, it starts nothing and brings what does into view. */
+async function refusesMake(page: Page) {
+	const button = page.locator('form').getByRole('button', { name: 'Make the learnsub' });
+	await expect(button).toBeEnabled();
+	await button.click();
+	await expect(page.locator('.needs:visible').first()).toBeInViewport();
+	expect(await page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:create'))).toBe(false);
+}
+
 test('prefills editable anime hints with an unknown season and submits the confirmed identity', async ({ page }) => {
 	await page.addInitScript(() => { (window as any).filename = '[SubsPlease] Tenmaku no Jaadugar - 02 (1080p) [3DA1FD4D].mkv'; });
 	await page.reload();
@@ -53,13 +62,13 @@ test('prefills editable anime hints with an unknown season and submits the confi
 	await expect(page.getByText('[SubsPlease] Tenmaku no Jaadugar - 02 (1080p) [3DA1FD4D].mkv', { exact: false })).toBeVisible();
 	await expect(page.getByLabel('Season', { exact: true })).toHaveValue('');
 	await expect(page.getByLabel('Episode', { exact: true })).toHaveValue('2');
-	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+	await refusesMake(page);
 	await page.getByLabel('Season', { exact: true }).fill('3');
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeEnabled();
 	await expect(page.getByText('Video runtime: 10.0 min')).toBeVisible();
 	await page.getByLabel('Episode', { exact: true }).fill('0');
-	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+	await refusesMake(page);
 	await page.getByLabel('Episode', { exact: true }).fill('2');
 	await page.getByRole('button', { name: 'Make the learnsub' }).click();
 	await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ identity: { title: 'Tenmaku no Jaadugar', kind: 'series', seasonNumber: 3, episodeNumber: 2, unverified: true }, title: 'Tenmaku no Jaadugar · S03E02' });
@@ -87,7 +96,7 @@ test('a filename and tags without a title leave the title field required and uns
 test('requires an explicit manual fallback and cancels the private job when leaving reference extraction', async ({ page }) => {
  await expect(page.getByRole('radio', { name: 'Film', exact: true })).toBeChecked();
 	const make = page.getByRole('button', { name: 'Make the learnsub' });
-	await expect(make).toBeDisabled();
+	await refusesMake(page);
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
 	await expect(make).toBeEnabled();
 	await make.click();
@@ -110,7 +119,7 @@ test('shows what making it costs, and needs signing in once the free pool is emp
 	await page.getByRole('radio', { name: 'Film', exact: true }).check();
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
 	await expect(page.getByRole('link', { name: 'Sign in to make a learnsub.' })).toHaveAttribute('href', '/you');
-	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+	await refusesMake(page);
 	await expect(page.getByText(/Free with your account/)).toHaveCount(0);
 	// With signed-in generations still free, the visitor learns signing in makes it free.
 	await page.addInitScript(() => { (window as any).offer = { kind: 'signIn', account: 5 }; });
@@ -197,7 +206,7 @@ test('creation waits for a processing service that can write glosses in the view
  await page.reload();
  await page.getByRole('radio',{name:'Film',exact:true}).check();
  await page.getByRole('button',{name:'Continue without a match',exact:true}).click();
- await expect(page.getByRole('button',{name:'Make the learnsub'})).toBeDisabled();
+ await refusesMake(page);
  await expect(page.getByText(/being updated to write glosses in your language/)).toBeVisible();
  expect(await page.evaluate(()=>(window as any).calls.filter((c:any)=>c.name!=='metadata:request'))).toEqual([]);
 });
@@ -242,7 +251,7 @@ test('a track with no dialogue once signs and furigana are out can\'t be chosen,
 	await held.locator('summary').click();
 	await expect(held.locator('li')).toHaveText(['credits · 2 · signs or karaoke', 'credits-furigana · 1 · readings']);
 	const make = page.getByRole('button', { name: 'Make the learnsub' });
-	await expect(make).toBeDisabled();
+	await refusesMake(page);
 	await spoken.selectOption('none');
 	await expect(make).toBeEnabled();
 	await expect(page.locator('details.analysis summary')).toHaveText(['1 lines · 0:01–0:02']);
@@ -278,14 +287,14 @@ test('series entry point waits for file checks then selects the library series a
 test('suspicious runtimes require review before applying the series and unreadable video cannot bypass checks', async ({ page }) => {
  await page.addInitScript(series => { Object.assign(window, { series, filename: 'S01E05.mkv', duration: 7200 }); }, seriesContext);
  await page.goto(`${base}creation-test?series=series-context`);
- await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+ await refusesMake(page);
  await expect(page.getByText('Using existing library series:', { exact: true })).toHaveCount(0);
  await page.getByRole('button', { name: 'Use this series anyway' }).click();
  await expect(page.getByText('Using existing library series:', { exact: true })).toBeVisible();
  await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeEnabled();
  await page.addInitScript(() => { (window as any).noVideo = true; });
  await page.reload();
- await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+ await refusesMake(page);
  await expect(page.getByRole('button', { name: 'Use this series anyway' })).toHaveCount(0);
  await expect(page.getByText('Using existing library series:', { exact: true })).toHaveCount(0);
 });
@@ -294,7 +303,7 @@ test('missing episode numbering stays editable while the existing series remains
  await page.goto(`${base}creation-test?series=series-context`);
  await expect(page.getByText('Using existing library series:', { exact: true })).toBeVisible();
  await expect(page.getByLabel('Episode', { exact: true })).toHaveValue('');
- await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+ await refusesMake(page);
  await page.getByLabel('Episode', { exact: true }).fill('6');
  await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeEnabled();
 });
@@ -646,7 +655,7 @@ test('untagged audio leaves the spoken language to the viewer unless they say wh
  const spoken = page.getByLabel('Spoken language', { exact: true });
  await expect(spoken.locator('option:checked')).toHaveText('Choose…');
  await expect(page.getByText(/The audio doesn't say which language is spoken/)).toBeVisible();
- await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeDisabled();
+ await refusesMake(page);
  await spoken.selectOption('fr');
  await expect(page.getByLabel('French subtitles', { exact: true })).toBeVisible();
  await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeEnabled();

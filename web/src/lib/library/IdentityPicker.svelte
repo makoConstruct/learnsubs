@@ -10,9 +10,10 @@
  import { displayTitles, entityLabel, rankCandidates, type IdentityDraft, type WorkMetadata } from './metadata';
  import ReportButton from '../report/ReportButton.svelte';
  import { provide, watchErrors } from '../report/context.svelte';
- let { initialTitle, alternateTitles = [], initialKind = 'series', initialYear, initialSeasonNumber, initialEpisodeNumber, initialExistingId, durationSeconds, searchLanguage, locale = 'en', onselect }: {
+ let { initialTitle, alternateTitles = [], initialKind = 'series', initialYear, initialSeasonNumber, initialEpisodeNumber, initialExistingId, attention = false, durationSeconds, searchLanguage, locale = 'en', onselect }: {
   initialTitle: string; alternateTitles?: string[]; initialKind?: 'movie' | 'series' | 'other'; initialYear?: number; initialSeasonNumber?: number; initialEpisodeNumber?: number;
   durationSeconds?: number; searchLanguage?: string; locale?: string; initialExistingId?: Id<'works'>;
+  /** Something was attempted that needs an identity: outline the picker while none is chosen. */ attention?: boolean;
   onselect: (selection: { draft: IdentityDraft; title: string; workId?: Id<'works'>; metadata?: Pick<WorkMetadata, 'titles'> } | null) => void;
  } = $props();
  const client = useConvexClient(), gate = createRequestGate();
@@ -101,7 +102,7 @@
 
 <svelte:window onpointerup={release} onpointercancel={release} />
 <!-- svelte-ignore a11y_no_static_element_interactions (only observes presses on the controls inside) -->
-<div class="identity measure" onpointerdown={() => { pressing = true; }}>
+<div class="identity measure" class:needs={attention && !ready} onpointerdown={() => { pressing = true; }}>
  <h3>{t('site.picker.heading')}</h3>
  <p class="small dim">{t('site.picker.help')}</p>
  <div class="actions small">
@@ -137,8 +138,8 @@
  <div aria-live="polite">
   {#if error || result.data?.error}<p class="error small" role="alert">{error || result.data?.error} <ReportButton category="match" detail={error || result.data?.error} /></p><button class="linkbtn" type="button" onclick={search}>{t('site.picker.retry')}</button>
   {:else if searching}<p class="searching" role="status"><i aria-hidden="true"></i> {t('site.picker.searchingFor', { titles: searchTitles.join('”, “') })}</p>
-  {:else if searched && ranked.candidates.length}<div class="notice ask" role="alert"><strong>{t('site.picker.oneOf')}</strong> <span class="small dim">{t('site.picker.results', { titles: searchTitles.join('”, “') })}</span></div>
-  {:else if searched}<div class="notice ask" role="alert"><strong>{t('site.picker.nothing', { titles: searchTitles.join('”, “') })}</strong> <span class="small dim">{t('site.picker.nothingHelp')}</span>
+  {:else if searched && ranked.candidates.length}<div class="notice ask needs" role="alert"><strong>{t('site.picker.oneOf')}</strong> <span class="small dim">{t('site.picker.results', { titles: searchTitles.join('”, “') })}</span></div>
+  {:else if searched}<div class="notice ask needs" role="alert"><strong>{t('site.picker.nothing', { titles: searchTitles.join('”, “') })}</strong> <span class="small dim">{t('site.picker.nothingHelp')}</span>
    <div class="actions"><button class="btn alt small" type="button" onclick={useManual}>{t('site.picker.continue')}</button></div></div>
   {:else if !chosen && !existingId && !manual && !lookupIds.length}<p class="small dim">{t('site.picker.notSearched')}</p>{/if}
   {#if ranked.candidates.length && !manual}
@@ -177,7 +178,7 @@
 <style>
  dialog { width:min(420px, calc(100vw - 32px)); box-sizing:border-box; padding:24px; border:var(--line, 1px) solid var(--rule, currentColor); background:var(--bg, white); color:var(--ink, black); }
  dialog::backdrop { background:rgb(0 0 0 / .65); }
- .identity { margin-bottom:24px; } .field { display:grid; gap:4px; margin:12px 0; }
+ .identity { margin-bottom:24px; } .identity.needs { border:var(--line) solid var(--caution); border-inline-start-width:4px; padding:12px 16px; } .field { display:grid; gap:4px; margin:12px 0; }
  input[type=text],input[type=number] { font:inherit; color:var(--ink); background:var(--bg); padding:6px 8px; border:var(--line) solid var(--rule); max-width:100%; }
  input[type=number] { width:8em; } .candidates { list-style:none; padding:0; margin:16px 0; display:grid; gap:12px; }
  .candidates li { overflow-wrap:anywhere; border:var(--line) solid var(--rule); padding:12px; } .candidates li.selected { border-color:var(--ink); }
