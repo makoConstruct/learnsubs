@@ -56,7 +56,7 @@ export type Body =
 	| { kind: 'film'; id: string; title: string; name?: string; size: number; type: string; fp?: string; duration: number; source: Key; paused: boolean; pos: number; rate: number }
 	| { kind: 'playback'; paused: boolean; pos: number; rate: number; seek: boolean; start: number }
 	| { kind: 'grant'; subject: Key | null; on: boolean } // subject null: `everyone`
-	| { kind: 'signal'; to: Key; ttl: number; signal: string }; // JSON of a Signal (webrtc.ts)
+	| { kind: 'signal'; to: Key; signal: string }; // JSON of a Signal (webrtc.ts)
 export type Rec = { author: Key; seq: number; at: number; body: Body; sig: Uint8Array };
 export type Sync = { kind: 'sync'; chat: [Key, number][] };
 export const filmRef: (id: string) => string; // first 8 characters
@@ -221,7 +221,7 @@ export class RoomLinks {
   - `a record with a bad signature isn't applied or forwarded, and the link stays open`.
   - `malformed bytes are dropped and the link stays open` (Review Focus 4).
   - `a neighbour over its byte budget, three times in a minute, is disconnected and not redialled for 10 minutes`. Budget: a bucket of 256 KiB refilling at 32 KiB/s.
-  - `a relayed signal reaches a non-neighbour along the graph, with ttl falling, and isn't flooded`; `an unsigned or wrongly signed offer is dropped`.
+  - `a relayed signal reaches a non-neighbour along the graph and isn't flooded; a second sight of it, or one over 30 s old by its signed at, is dropped`; `an unsigned or wrongly signed offer is dropped`.
   - `a door holder refreshes every 5 minutes with jitter and dials an unknown peer it returns; others don't refresh`.
   - `a peer with no neighbours, or with suspicious silence, refreshes at once with backoff, even if not a holder`.
   - `repair dials what graph.ts says; surplus drops what graph.ts says`.
@@ -229,7 +229,7 @@ export class RoomLinks {
 
 - [ ] **Step 2: Run them to see them fail.** `npx vitest run src/lib/cowatch/room/links.spec.ts`. Expected: FAIL, module not found.
 
-- [ ] **Step 3: Implement `RoomLinks`.** One `Packer` per link. Verify with `verify` before `state.apply`; forward on true, and forward `state.released()` after each. Flood queue is per-link and in order, because verifying is async and a link's keys must stay in sequence. Routes use `Graph` from status records, shortest path, ttl from `MAX_TTL`.
+- [ ] **Step 3: Implement `RoomLinks`.** One `Packer` per link. Verify with `verify` before `state.apply`; forward on true, and forward `state.released()` after each. Flood queue is per-link and in order, because verifying is async and a link's keys must stay in sequence. Routes use `Graph` from status records, shortest path. Pack at the point of send, in order, and close the link if a send fails, as a packed frame not delivered puts the key tables out of step. Close a link whose key table passes 1,024 entries. Dedupe by author and sequence, never raw bytes.
 
 - [ ] **Step 4: Run them to see them pass.** Same command, then `npx vitest run src/lib/cowatch/transport` for the label change. Expected: PASS.
 
@@ -328,7 +328,7 @@ Additive: the old functions stay until Task 11.
 
 **Interfaces:**
 - Consumes: `RoomLinks.publish`, `RoomState.chat`, `filmRef`.
-- Produces: `Session.say` publishes a `chat` record and throws the `error.cowatch.tooQuick` error locally when under 500 ms. `Session.chat` comes from `state.chat()`. `Chat.svelte:273` compares `m.film` with `filmRef(session.film.id)`.
+- Produces: `Session.say` publishes a `chat` record and throws the `error.cowatch.tooQuick` error locally when under 500 ms. `Session.chat` comes from `state.chat()`. Text is clipped to 500 characters, then `toWellFormed()`, before signing. `Chat.svelte:273` compares `m.film` with `filmRef(session.film.id)`.
 
 - [ ] **Step 1: Write the failing e2e tests.**
   - `people can chat with no film on` (Review Focus 5): two peers, no film; a message from each shows on both.

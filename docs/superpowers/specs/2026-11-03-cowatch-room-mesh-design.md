@@ -138,7 +138,7 @@ Room links carry binary only. Each record is:
 | Look | name, hue, angle | ~100 B |
 | Film | id, title, name, size, type, `fp`, duration, source | ~200 B and the file name |
 | Grant | subject or `everyone`, on or off | ~75 B |
-| Signal | recipient, TTL, offer, answer or ICE | ~1-2 KB, relayed |
+| Signal | recipient, offer, answer or ICE | ~1-2 KB, relayed; dropped on second sight or past 30 s old |
 | Sync | highest chat sequence per author | once per link opened |
 
 Telemetry cards, pex and everything else on film links are unsigned and don't change.
