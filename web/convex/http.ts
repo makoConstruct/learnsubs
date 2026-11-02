@@ -21,7 +21,7 @@ http.route({
 		if (!secret || !sameSecret(req.headers.get('authorization') ?? '', `Bearer ${secret}`)) return new Response('unauthorized', { status: 401 });
 		const { email: given, ip, locale, wait } = await req.json().catch(() => ({}));
 		const email = normal(given);
-		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || typeof ip !== 'string' || !ip || typeof locale !== 'string'
+		if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || typeof ip !== 'string' || !ip || typeof locale !== 'string' || locale.length > 35
 			|| (wait !== undefined && !(typeof wait === 'string' && /^[0-9a-f]{64}$/.test(wait))))
 			return new Response('bad request', { status: 400 });
 		if (!(await ctx.runMutation(internal.signins.ask, { email, ip, locale, wait }))) return new Response('too many', { status: 429 });

@@ -433,7 +433,7 @@
 			const total = uploads.reduce((a, [, b]) => a + b.size, 0) / 1e6;
 			let sent = 0;
 			for (const [role, blob] of uploads) {
-				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: role as 'audio' | 'src_subs' | 'tr_subs' });
+				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: role as 'audio' | 'src_subs' | 'tr_subs', bytes: blob.size });
 				await put(url, blob, (f) => step('uploading', +(sent + (f * blob.size) / 1e6).toFixed(1), +total.toFixed(1), 'mb'), active.signal);
 				sent += blob.size / 1e6;
 			}

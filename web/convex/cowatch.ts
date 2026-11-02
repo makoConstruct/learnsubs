@@ -35,6 +35,7 @@ function only(room: Doc<'cowatchRooms'>, mode: 'tree' | 'mesh') {
 }
 const SAY_MS = 500; // a peer's chat messages are at least this far apart
 const MAX_PEERS = 500; // rows in a session, including people who left (rejoin takes theirs back)
+const MAX_WAITING = 200; // signals waiting for a peer: it takes them as they come, and more would be too much to read
 
 async function me(ctx: QueryCtx, peer: Id<'cowatchPeers'>, s: string) {
 	const p = await ctx.db.get(peer);
@@ -423,6 +424,7 @@ export const signal = mutation({
 		const t = await ctx.db.get(to);
 		if (!t || t.room !== p.room || !t.online) return;
 		if (data.length > 64_000) throw new ConvexError('signal too large');
+		if ((await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', to)).take(MAX_WAITING)).length >= MAX_WAITING) return;
 		await ctx.db.insert('cowatchSignals', { to, from: peer, data });
 	}
 });
@@ -432,7 +434,7 @@ export const signals = query({
 	handler: async (ctx, { peer, secret }) => {
 		const p = await ctx.db.get(peer);
 		if (!p || !sameSecret(p.secret, secret)) return [];
-		return (await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', peer)).collect())
+		return (await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', peer)).take(MAX_WAITING))
 			.map((s) => ({ _id: s._id, from: s.from, data: s.data }));
 	}
 });

@@ -46,21 +46,26 @@ export function jobQ(a: { lang: string; minutes: number; srcChars?: number; trCh
 	};
 }
 
+// Dialogue past this, on either side (code points), gets no free slot: such a job goes by what it would cost, like any
+// paid one. Far above a six-hour film's (a talky two hours is under 40,000).
+export const FREE_MAX_CHARS = 200_000;
+const tooLongForFree = (q: Q) => (!q.srcGuessed && q.srcChars > FREE_MAX_CHARS) || q.trChars > FREE_MAX_CHARS;
+
 type Decision = { free: 'daily' | 'anon' } | { free: 'account'; left: number } | { paid: true; available: number }
 	| { refuse: 'signIn'; account: number } | { refuse: 'credit'; available: number };
 
 /** Who pays for a generation whose estimate tops out at `high`: the day's allowance, then the anonymous pool, then the signed-in one (up to
  * freePerAccount of the caller's generations that didn't fail), then the caller, if their balance covers this high and
  * those of their other paid jobs still running. `available` is the balance less those highs; a signed-out caller is told
- * how many free generations an account would get (`account`). Writes nothing, and reads no jobs (the user's freeUsed and
+ * how many free generations an account would get (`account`). `paidOnly` skips the free ones. Writes nothing, and reads no jobs (the user's freeUsed and
  * held), so a running job's progress doesn't make an open offer run again. */
-export async function decide(ctx: QueryCtx, userId: Id<'users'> | null, high: number): Promise<Decision> {
+export async function decide(ctx: QueryCtx, userId: Id<'users'> | null, high: number, paidOnly = false): Promise<Decision> {
 	const k = { ...economyKnobs(await getSettings(ctx.db)), ...await freePools(ctx.db) };
-	if (k.freeDaily > 0) return { free: 'daily' };
-	if (k.freeAnon > 0) return { free: 'anon' };
-	if (!userId) return { refuse: 'signIn', account: Math.max(0, Math.min(k.freeAccount, k.freePerAccount)) };
+	if (!paidOnly && k.freeDaily > 0) return { free: 'daily' };
+	if (!paidOnly && k.freeAnon > 0) return { free: 'anon' };
+	if (!userId) return { refuse: 'signIn', account: paidOnly ? 0 : Math.max(0, Math.min(k.freeAccount, k.freePerAccount)) };
 	const user = await ctx.db.get(userId), used = user?.freeUsed ?? 0;
-	if (k.freeAccount > 0 && used < k.freePerAccount) return { free: 'account', left: Math.min(k.freeAccount, k.freePerAccount - used) };
+	if (!paidOnly && k.freeAccount > 0 && used < k.freePerAccount) return { free: 'account', left: Math.min(k.freeAccount, k.freePerAccount - used) };
 	const available = (user?.balance ?? 0) - (user?.held ?? 0);
 	return available >= high ? { paid: true, available } : { refuse: 'credit', available };
 }
@@ -71,7 +76,7 @@ export async function decide(ctx: QueryCtx, userId: Id<'users'> | null, high: nu
  * Returns the job's patch: its estimate, and who pays. */
 export async function admit(ctx: MutationCtx, q: Q, upTo?: number): Promise<Partial<Doc<'jobs'>>> {
 	const k = economyKnobs(await getSettings(ctx.db)), userId = await getAuthUserId(ctx);
-	const estimate = range(q, k.estimator, k.margin), d = await decide(ctx, userId, estimate.high);
+	const estimate = range(q, k.estimator, k.margin), d = await decide(ctx, userId, estimate.high, tooLongForFree(q));
 	if ('refuse' in d) throw d.refuse === 'signIn' ? userError('make.signIn') : userError('make.noCredit', { amount: usd(estimate.high) });
 	if ('paid' in d && upTo !== undefined && !(estimate.high <= upTo)) throw userError('make.costChanged');
 	if ('free' in d) await takeFree(ctx, d.free, 1);
@@ -131,8 +136,9 @@ export const offer = query({
 	handler: async (ctx, a) => {
 		const k = economyKnobs(await getSettings(ctx.db)), pools = await freePools(ctx.db);
 		const counted = a.hasSrcSubs && a.srcChars > 0;
-		const { low, high } = range(jobQ({ ...a, srcChars: counted ? a.srcChars : undefined, addition: a.addition ?? false }, k.estimator.cpm), k.estimator, k.margin);
-		const d = await decide(ctx, await getAuthUserId(ctx), high);
+		const q = jobQ({ ...a, srcChars: counted ? a.srcChars : undefined, addition: a.addition ?? false }, k.estimator.cpm);
+		const { low, high } = range(q, k.estimator, k.margin);
+		const d = await decide(ctx, await getAuthUserId(ctx), high, tooLongForFree(q));
 		// The day's allowance and the anonymous pool show as one number.
 		if ('free' in d) return d.free === 'account' ? { kind: 'account' as const, left: d.left } : { kind: 'anon' as const, left: pools.freeDaily + pools.freeAnon };
 		// The balance shown is what's available: the balance less the highs of the caller's paid jobs still running.

@@ -223,7 +223,7 @@ class RunAdditionTest(unittest.TestCase):
         self.glossed, self.scored, self.spent, events, uploaded = [], [], [], [], {}
         self.fetched = []
 
-        def fetch(url, path):
+        def fetch(url, path, limit=None):
             self.fetched.append(url)
             if url == "signed-subtitles":
                 path.write_text(tr_subs)
@@ -237,7 +237,7 @@ class RunAdditionTest(unittest.TestCase):
             (directory / "gloss.srt").write_text(SRT.format("Guten Tag"))
             return 0.01
 
-        async def influences(directory, lang, tr=None, spend=None):
+        async def influences(directory, lang, tr=None, spend=None, max_questions=None):
             self.scored.append(tr.code)
             units = json.loads((directory / "units.json").read_text())
             if tamper:

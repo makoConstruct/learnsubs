@@ -493,7 +493,7 @@ describe('adding a translation to a source', () => {
 			t.mutation(api.jobs.addTranslation, { sourceId, fp: jobInput.fp, size: jobInput.size, key, target: 'de', kind: 'subtitles', trChars: 1000, ...o });
 		const uploaded = async (t: TestConvex<typeof schema>, sourceId: Id<'sources'>, o: { target?: string; trChars?: number } = {}) => {
 			const jobId = await addSubtitles(t, sourceId, o);
-			await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs' });
+			await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs', bytes: 1 });
 			return jobId;
 		};
 		const started = async (t: TestConvex<typeof schema>, sourceId: Id<'sources'>, o: { target?: string; trChars?: number } = {}) => {
@@ -509,7 +509,7 @@ describe('adding a translation to a source', () => {
 			expect((await row(t, jobId))!.generateGloss).toBeUndefined();
 			expect((await row(t, jobId))!.estimate).toBeUndefined();
 			await expect(t.mutation(api.jobs.start, { jobId, key })).rejects.toThrow(/no subtitles uploaded/);
-			await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs' });
+			await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs', bytes: 1 });
 			await t.mutation(api.jobs.start, { jobId, key });
 			expect(await row(t, jobId)).toMatchObject({ status: 'queued', q: { trChars: 1000, noGloss: true, translations: 1, mms: false, aids: false } });
 			expect((await row(t, jobId))!.q!.transcriber).toBeUndefined();
@@ -520,7 +520,7 @@ describe('adding a translation to a source', () => {
 		it('takes nothing but its subtitles', async () => {
 			const t = convexTest(schema, modules), { sourceId } = await make(t), jobId = await addSubtitles(t, sourceId);
 			for (const role of ['audio', 'src_subs'] as const)
-				await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role })).rejects.toThrow(/subtitles/);
+				await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role, bytes: 1 })).rejects.toThrow(/subtitles/);
 		});
 
 		it('refuses a source that\'s gone, a second in the language, the spoken language, what isn\'t a translation language and uncounted text', async () => {

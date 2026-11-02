@@ -243,11 +243,12 @@ async def score_units(jev: Jev, units, lang, mode, tr=None):
                                   for u in units))
 
 
-async def run_section(d: Path, lang, modes=(DEFAULT_MODE,), tr=None, spend=lambda usd: None):
+async def run_section(d: Path, lang, modes=(DEFAULT_MODE,), tr=None, spend=lambda usd: None, max_questions=None):
     """modes: <ref mode>[_short|_enonly|_srconly]; each writes influence_jev_<mode>.json (and its .cost.json:
     what its answers cost, cached ones included, for comparing modes).
     tr: the language of the translation (tr.srt) as a langs.TrLang; None: English.
-    spend: called with each new request's cost as it is paid, merging included."""
+    spend: called with each new request's cost as it is paid, merging included.
+    max_questions: ValueError before scoring if the units' word pairs are more than this."""
     jev = Jev(spend=spend)
     try:
         units = json.loads((d / "units.json").read_text())
@@ -255,6 +256,10 @@ async def run_section(d: Path, lang, modes=(DEFAULT_MODE,), tr=None, spend=lambd
         merged = [u for u in units if "merged" in u]
         print(f"  merged {len(merged)} unit groups")
         (d / "units_merged.json").write_text(json.dumps(units, ensure_ascii=False, indent=1))
+        questions = sum(len(u["src_words"]) * len(u["tr_words"]) for u in units)
+        if max_questions is not None and questions > max_questions:
+            raise ValueError(f"these subtitles make {questions} word pairs to score, more than the {max_questions} "
+                             "this much dialogue may")
         for mode in modes:
             before = jev.cost_all
             todo = [u for u in units if u["src_words"] and u["tr_words"]]

@@ -270,8 +270,9 @@
 		try {
 			jobId = await client.mutation(api.jobs.addTranslation, { sourceId, fp, size: f.size, key, target: option.language, kind: 'subtitles', trChars: option.analysis.chars });
 			await rememberKey(`job:${jobId}`, key); // the job page opens the result without asking for the video
-			const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs' });
-			const put = await fetch(url, { method: 'PUT', body: new Blob([option.text], { type: 'text/plain' }), signal: active.signal });
+			const body = new Blob([option.text], { type: 'text/plain' });
+			const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs', bytes: body.size });
+			const put = await fetch(url, { method: 'PUT', body, signal: active.signal });
 			if (!put.ok) throw new Error(t('make.get.uploadFailedStatus', { status: put.status }));
 			await client.mutation(api.jobs.start, { jobId, key, upTo: shown.kind === 'paid' ? shown.high : 0 });
 			started = true;

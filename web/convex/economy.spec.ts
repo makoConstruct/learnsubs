@@ -3,7 +3,7 @@ import { convexTest, type TestConvex } from 'convex-test';
 import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import schema from './schema';
-import { jobQ, post, settle } from './economy';
+import { jobQ, post, settle, FREE_MAX_CHARS } from './economy';
 import { DEFAULT_ESTIMATOR, KINDS, predict, range } from './estimator';
 import { nzDay } from './settings';
 import { asDispatched, layered, layersDone } from './jobs.fixture';
@@ -66,7 +66,7 @@ async function started(who: Who, upTo?: number) {
 /** create → uploadUrl, as `who`: a job waiting to start. */
 async function uploaded(who: Who, extra: Partial<{ srcChars: number; trChars: number }> = {}, roles: ('audio' | 'src_subs' | 'tr_subs')[] = ['audio']) {
 	const jobId = await who.mutation(api.jobs.create, { ...input, ...extra });
-	for (const role of roles) await who.mutation(api.jobs.uploadUrl, { jobId, key, role });
+	for (const role of roles) await who.mutation(api.jobs.uploadUrl, { jobId, key, role, bytes: 1 });
 	return jobId;
 }
 const spend = (usd: number, kind = 'transcribe') => ({ type: 'spend' as const, kind, usd });
@@ -232,6 +232,29 @@ describe('admission', () => {
 		const jobId = await t.mutation(api.jobs.addTranslation, add);
 		expect(await job(t, jobId)).toMatchObject({ free: 'anon', q: { srcGuessed: true, mms: false, translations: 1 } });
 		expect((await job(t, jobId)).q?.transcriber).toBeUndefined();
+	});
+});
+
+describe('a job too long to be free', () => {
+	const long = { lang: 'ja' as const, minutes: 90, srcChars: FREE_MAX_CHARS + 1, trChars: 0, hasSrcSubs: true, hasTrSubs: false };
+	it('gets no free slot, and is offered at its price', async () => {
+		const t = convexTest(schema, modules), id = await user(t, 1000 * USD);
+		await settings(t, { freeAnon: 5, freeAccount: 5, freePerAccount: 5 });
+		expect(await t.query(api.economy.offer, { ...long, srcChars: FREE_MAX_CHARS })).toMatchObject({ kind: 'anon' });
+		expect(await t.query(api.economy.offer, long)).toMatchObject({ kind: 'signIn', account: 0 });
+		expect(await as(t, id).query(api.economy.offer, long)).toMatchObject({ kind: 'paid' });
+		const who = as(t, id), jobId = await uploaded(who, { srcChars: FREE_MAX_CHARS + 1 }, ['audio', 'src_subs']);
+		await who.mutation(api.jobs.start, { jobId, key });
+		expect(await job(t, jobId)).toMatchObject({ status: 'queued', margin: expect.any(Number) });
+		expect((await job(t, jobId)).free).toBeUndefined();
+		expect((await knobs(t)).freeAnon).toBe(5);
+	});
+	it('is refused without the credit', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 5 });
+		const jobId = await uploaded(t, { trChars: FREE_MAX_CHARS + 1 }, ['audio', 'tr_subs']);
+		await expect(t.mutation(api.jobs.start, { jobId, key })).rejects.toThrow();
+		expect((await knobs(t)).freeAnon).toBe(5);
 	});
 });
 
@@ -508,7 +531,7 @@ describe('what /get and /you show', () => {
 		const ask = { lang: 'ja' as const, minutes: 90, srcChars: 0, trChars: 1000, hasSrcSubs: false, hasTrSubs: true, addition: true };
 		const uploadedAddition = async (who: { mutation: TestConvex<typeof schema>['mutation'] }, sourceId: Id<'sources'>) => {
 			const jobId = await who.mutation(api.jobs.addTranslation, add(sourceId));
-			await who.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs' });
+			await who.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs', bytes: 1 });
 			return jobId;
 		};
 		it('costs the influences on the track\'s dialogue or the source\'s, whichever is more, one translation, and no gloss', () => {
