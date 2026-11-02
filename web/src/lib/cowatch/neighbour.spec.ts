@@ -16,7 +16,7 @@ function fakeLink(id = 'first') {
 	const link = {
 		remote: 'peer-b', id, closed: false, stage: 'welcome', transfer: undefined,
 		asks: [] as Ask[], sending: null as string | null, dropped: null as string | null,
-		extraCriticalSince: 0, lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
+		lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
 		problem: undefined as { stage: string; message: string } | undefined,
 		fallen(now: number): number { return Link.prototype.fallen.call(this as unknown as Link, now); },
 		onjson: (_v: unknown) => {}, onbinary: (_b: ArrayBuffer) => {}, onclose: () => {},
@@ -950,16 +950,6 @@ describe('Neighbour: serving', () => {
 		await vi.waitFor(() => expect(n.idle()).toBe(true));
 		expect(blocks(first)).toEqual(['1:0', '2:0']);
 		expect(frames(first).slice(0, PER).every((f) => f.startsWith('1:'))).toBe(true);
-	});
-	it('marks a lane as sending an extra critical block from its first frame until it is sent, and not after', async () => {
-		const { n, first } = neighbour(), at: number[] = [];
-		first.link.sendFrame.mockImplementation((_r, i) => { at.push(i === 1 ? first.link.extraCriticalSince : -first.link.extraCriticalSince); });
-		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 1, b: 0, p: 3 });
-		n.upload(first.asLink, { t: 'req', r: VIDEO, i: 2, b: 0, p: 2 });
-		await vi.waitFor(() => expect(n.idle()).toBe(true));
-		expect(at.slice(0, PER).every((x) => x > 0 && x === at[0])).toBe(true); // the extra critical block's frames: one start
-		expect(at.slice(PER).every((x) => x === 0)).toBe(true); // the critical one after it: not extra critical
-		expect(first.link.extraCriticalSince).toBe(0);
 	});
 	it('looks again as soon as a block it doesn’t hold is looked up: frames already come go at once', async () => {
 		vi.useFakeTimers();

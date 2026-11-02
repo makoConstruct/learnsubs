@@ -603,7 +603,7 @@ export class Neighbour {
 	/** Send a lane what is asked of it, frame by frame (work-conserving): at each frame, the next of the highest-priority
 	 * ask whose next frame is there (one begun first, else the fewest copies out, then the nearest in the film), so an ask waiting on this peer's own fetch of its block keeps
 	 * its place and resumes as its frames come, while the others go meanwhile; it idles only while none of them has a
-	 * frame to send. A frame waits while another link has one of higher priority it can send now (`outranked`). A block
+	 * frame to send. A frame waits while another link has one of higher priority going well (`outranked`). A block
 	 * sent whole is told to the host (`gave`). */
 	private async serve(link: Link) {
 		if (link.serving) return;
@@ -634,7 +634,6 @@ export class Neighbour {
 				const ready = asks.filter((a) => !a.gone && this.servable(a));
 				if (!ready.length) {
 					link.sending = 'waiting';
-					link.extraCriticalSince = 0;
 					await Promise.race([this.nudged(WAIT_MS), ...asks.flatMap((a) => (a.view ? [a.view.next().catch(() => { a.gone = true; })] : []))]);
 					continue;
 				}
@@ -679,22 +678,16 @@ export class Neighbour {
 					continue;
 				}
 				const f = nextFrame(a, this.frames(a));
-				if (!a.sent) h.giving(a.r, a.i, a.b, this.id);
-				// Sending an extra critical block: since its first frame (others hold back for the first second of it, outranked).
-				link.extraCriticalSince = a.p !== EXTRA_CRITICAL ? 0 : link.extraCriticalSince || performance.now();
+				if (!a.sent) { h.giving(a.r, a.i, a.b, this.id); a.began = performance.now(); }
 				link.sendFrame(a.r, a.i, a.b * BLOCK + f * FRAME, view.bytes.subarray(f * FRAME, (f + 1) * FRAME));
 				a.sent = (a.sent ?? 0) + 1;
-				if (a.sent >= this.frames(a)) {
-					link.extraCriticalSince = 0;
-					done(a);
-				}
+				if (a.sent >= this.frames(a)) done(a);
 			}
 		} catch (e) {
 			link.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.pieceSend'), e));
 		} finally {
 			link.serving = false;
 			link.sending = link.dropped = null;
-			link.extraCriticalSince = 0;
 		}
 	}
 

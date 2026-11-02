@@ -155,8 +155,9 @@ export function eec(h: Pick<Holder, 'owed' | 'rate' | 'prior' | 'lane'>, p: Prio
 }
 
 /** How a block is chosen for: `b`, the block (a holder that has it, of a piece it is still fetching, counts as having
- * it); `start`, it is of a start window wanted whole, while buffering. */
-export type For = { b?: number; start?: boolean };
+ * it); `start`, it is of a start window wanted whole, while buffering; `held`, only one that has it will do: asked of
+ * one fetching it, it brought nothing (see `request` in swarm.ts). */
+export type For = { b?: number; start?: boolean; held?: boolean };
 /** Whether another holder than the source has or fetches the piece: then, for a block that can wait (`p` soon or
  * later), the source counts as KAPPA times as slow, so its upload goes to what only it has. */
 export const KAPPA = 2;
@@ -172,7 +173,7 @@ export function contested(r: number, i: number, holders: readonly Holder[], p: P
  * block isn't left waiting on another peer's fetch. */
 export function cost(h: Holder, r: number, i: number, p: Priority, biased: boolean, o: For = {}): number {
 	const has = h.has(r, i, o.b);
-	if (!has && (p >= CRITICAL || !h.fetching(r, i))) return Infinity;
+	if (!has && (p >= CRITICAL || o.held || !h.fetching(r, i))) return Infinity;
 	return eec(h, p, !has) * (biased && h.source ? (o.start && p === CRITICAL ? KAPPA_START : KAPPA) : 1);
 }
 

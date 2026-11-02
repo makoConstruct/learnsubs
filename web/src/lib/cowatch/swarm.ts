@@ -39,6 +39,7 @@ const DEFER_MS = 1000, DEFER_EXTRA_MS = 300; // how long a block another viewer 
 const FLOWING_MS = 500; // a link waiting for room whose queue hasn't fallen for this long doesn't hold back the others' blocks
 const UNHEARD_MS = 5000; // an extra critical or critical ask of which nothing has come is asked elsewhere after at least this
 const START_READ = 2; // pieces from the head the video's reads are extra critical while it buffers to start: its first frame
+const FIRST_HOLD_MS = 1000; // how long a block holds back what is less wanted, before the uplink's rate is known
 const SEND_SLOTS = 4; // blocks an uplink sends at once: past a few, its associations only overflow its queue and back off together
 const PUMP_MS = 10;
 const OUTRANK_MS = 5; // which lane may send is worked out at most this often
@@ -169,7 +170,9 @@ export class Swarm {
 	private gone = 0; // bytes sent on links since closed
 	// outranked, as last worked out, and the neighbours with frames to send at each start tier (fair)
 	private pumping: ReturnType<typeof setTimeout> | undefined;
-	private rank = { at: -Infinity, top: -1, extraCritical: [] as Link[], wants: new Map<number, Set<string>>(), next: new Set<Link['asks'][number]>() };
+	private upMark = { at: 0, bytes: 0 }; // its lanes' bytes sent, when last looked at
+	private upBest = 0; // B/ms: the most its uplink has sent over a second
+	private rank = { at: -Infinity, top: -1, wants: new Map<number, Set<string>>(), next: new Set<Link['asks'][number]>() };
 	private tiers = new Map<number, { drr: Drr; key: string; at: number; quanta: Map<string, number>; held: boolean }>(); // by tier
 	private startBytes = 0; // bytes of frames it needed received while buffering to start ...
 	private rxSamples: { at: number; bytes: number }[] = []; // ... at each second, the last 2 s
@@ -736,7 +739,7 @@ export class Swarm {
 	 * critical ones.) Worked out at most every OUTRANK_MS, as every frame on every lane asks. */
 	private outranked(link: Link, p: number, ask?: Link['asks'][number]): boolean {
 		const c = this.ranks(performance.now());
-		if (c.top > p || (p < EXTRA_CRITICAL && c.extraCritical.some((l) => l !== link))) return true;
+		if (c.top > p) return true;
 		// The source, among blocks of a priority: the one with the fewest copies out goes first. Viewers at about the same
 		// place want the same blocks, and a block sent to one can be passed on: its upload goes to what fewest have, and it
 		// sends more copies only with upload left over, so it never idles, however much it has.
@@ -748,16 +751,24 @@ export class Swarm {
 		if (now - c.at < OUTRANK_MS) return c;
 		c.at = now;
 		c.top = -1;
-		c.extraCritical = [];
 		c.wants = new Map();
 		const begun = [0, 0, 0, 0];
 		const waiting: { a: Link['asks'][number]; copies: number }[] = [];
+		if (now - this.upMark.at >= 1000) {
+			let out = 0;
+			for (const n of this.peers.values()) for (const { link: l } of n.lanes) out += l.bytesOut;
+			if (this.upMark.at > 0) this.upBest = Math.max(this.upBest, (out - this.upMark.bytes) / (now - this.upMark.at));
+			this.upMark = { at: now, bytes: out };
+		}
+		// A block holds back what is less wanted for twice what its share of this uplink's best would take: one crawling on a
+		// lossy association leaves the rest of the uplink to them. Held for as long as it took, a viewer's buffer drained
+		// in a room with five times the upload it needed.
+		const holdMs = this.upBest > 0 ? (2 * BLOCK * SEND_SLOTS) / this.upBest : FIRST_HOLD_MS;
 		for (const n of this.peers.values()) for (const { link: l } of n.lanes) {
 			if (l.closed || this.stalled(l, now)) continue;
 			for (const a of l.asks) if (a.sent) begun[a.p]++; else if (!l.blocked && this.servable(a)) waiting.push({ a, copies: this.copiesOf(a.r, a.i, a.b, l.remote) });
-			if (l.extraCriticalSince > 0 && l.extraCriticalSince > now - 1000) c.extraCritical.push(l);
 			for (const a of l.asks) {
-				if (a.p > c.top && this.servable(a)) c.top = a.p;
+				if (a.p > c.top && this.servable(a) && !(a.sent && now - (a.began ?? now) > holdMs)) c.top = a.p;
 			}
 		}
 		// Most wanted first; the source, the fewest copies out first; then the nearest in the film, which goes soonest.
@@ -877,12 +888,13 @@ export class Swarm {
 			this.move(p, b, a, to, priority, 'escalate', false);
 		}
 	}
-	/** Every tick, an extra critical or critical ask that isn't coming is asked of the holder that has the block and would
-	 * bring it soonest, without closing its lane:
-	 * - Owed by a holder that doesn't have the block, with none of it sent for max(DEFER_MS, twice its expected arrival
+	/** Every tick, an ask that isn't coming is asked of the holder that has the block and would bring it soonest, without
+	 * closing its lane:
+	 * - Owed by a holder that doesn't have the block (soon ones too: viewers each waiting on another's fetch of a block only
+	 *   the source has wait in a circle, and the buffer drains until the block is critical), with none of it sent for max(DEFER_MS, twice its expected arrival
 	 *   from the source) since it was asked as one (or its last frame came): moved if none of it has come, else hedged
 	 *   there once (one extra copy, I5) (`unwait`; its lane's stall clock leaves such blocks out).
-	 * - Owed by one that has it, with nothing of it come max(UNHEARD_MS, twice the time it was expected to take) since it
+	 * - Extra critical or critical, owed by one that has it, with nothing of it come max(UNHEARD_MS, twice the time it was expected to take) since it
 	 *   was asked as one, whatever its lane delivers of others meanwhile: on a thin uplink a queued ask waits behind what
 	 *   is ahead of it there, and the lane neither stalls nor looks slow (`quiet`).
 	 * Moves count toward MAX_MOVES. */
@@ -890,11 +902,11 @@ export class Swarm {
 		const w = this.windows(), all = this.holders(false), any = this.holders(true);
 		for (const p of [...this.pending.values()]) {
 			const priority = this.priority(p, w);
-			if (priority < CRITICAL) continue;
+			if (priority < SOON) continue;
 			const hs = priority === EXTRA_CRITICAL ? any : all, source = hs.find((h) => h.source);
 			for (let b = 0; b < p.missing.length; b++) if (p.missing[b]) for (const a of [...p.asked[b]]) {
 				const o = a.lane.owed.get(blockKey(p.r, p.i, b)), begun = started(p, b);
-				if (!o || o.p < CRITICAL) continue;
+				if (!o || o.p < SOON) continue;
 				if (!this.brings(a.n, p, b)) {
 					const to = this.better(p, b, priority, hs);
 					if (!to || now - Math.max(o.at, a.last ?? 0) < Math.max(DEFER_MS, 2 * eec(source ?? to, priority) * 1000)) continue;
@@ -905,7 +917,7 @@ export class Swarm {
 						this.waits.hedges++;
 						this.ask(to.n, p, b, priority, undefined, 'unwait', true);
 					}
-				} else if (!begun && !a.got && p.moved[b] < MAX_MOVES && now - Math.max(a.at, o.at) >= Math.max(UNHEARD_MS, 2 * (a.eta ?? 0) * 1000)) {
+				} else if (priority >= CRITICAL && o.p >= CRITICAL && !begun && !a.got && p.moved[b] < MAX_MOVES && now - Math.max(a.at, o.at) >= Math.max(UNHEARD_MS, 2 * (a.eta ?? 0) * 1000)) {
 					const to = this.better(p, b, priority, hs);
 					if (!to) continue;
 					this.waits.quiet++;
@@ -1115,13 +1127,14 @@ export class Swarm {
 		const live = (a: Asked) => !a.lane.link.closed && !a.lane.stuck;
 		const now = performance.now();
 		const request = (p: Pending, b: number, priority: Priority, spare = false) => {
-			const o = { b, start: w.starting };
+			// Asked again: of one that has it. Viewers each waiting on another's fetch of a block only the source has wait in a
+			// circle until it comes within the critical window, however much upload is free.
+			const stale = p.asked[b].length > 0, o = { b, start: w.starting, held: stale };
 			let h = choose(p.r, p.i, hs(priority), priority, undefined, o);
 			if (h?.source && !spare && this.defers(p, priority, hs(priority), now, w.starting, this.buffering)) h = choose(p.r, p.i, hs(priority), priority, (x) => !!x.source, o); // a viewer that has it, then, if one has room
 			if (!h) return;
 			// Asked again, its asks on lanes gone stuck having brought none of it: dropped there, or they would send it too
 			// once they move (a lane is stuck as often waiting its turn at the sender as locked up).
-			const stale = p.asked[b].length > 0;
 			if (stale && !started(p, b)) {
 				for (const a of p.asked[b]) a.n.drop(p.r, p.i, b, a.lane);
 				p.asked[b] = [];

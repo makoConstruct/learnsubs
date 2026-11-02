@@ -186,6 +186,12 @@ describe('choose', () => {
 		expect(choose(1, 3, [fetching, holder('h', 1, [3], [], { rate: mbit(8), owed: [0, BLOCK / 2] })], SOON)?.id).toBe('h');
 		expect(choose(1, 3, [fetching, holder('h', 1, [3], [], { rate: mbit(8), owed: [0, 1.5 * BLOCK] })], SOON)?.id).toBe('f');
 	});
+	it('asked again, leaves a viewer only fetching the block for one that has it', () => {
+		const source = holder('src', 1, [3], [], { source: true, rate: mbit(1) }), fetching = holder('f', 1, [], [3], { rate: mbit(100) });
+		expect(choose(1, 3, [source, fetching], SOON)?.id).toBe('f');
+		expect(choose(1, 3, [source, fetching], SOON, undefined, { held: true })?.id).toBe('src');
+		expect(choose(1, 3, [fetching], SOON, undefined, { held: true })).toBeNull();
+	});
 	it('asks only holders that have the piece for an extra critical or critical block, the source over a fetching viewer', () => {
 		const source = holder('src', 1, [3], [], { source: true, rate: mbit(1) }), fetching = holder('f', 1, [], [3], { rate: mbit(100) });
 		for (const p of [CRITICAL, EXTRA_CRITICAL] as const) expect(choose(1, 3, [source, fetching], p)?.id).toBe('src');

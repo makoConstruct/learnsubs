@@ -14,7 +14,7 @@ function fakeLink(remote: string, id = `${remote}-first`) {
 		remote, id, closed: false, relay: false, relayed: vi.fn(() => false), stage: 'welcome', transfer: undefined, rtt: undefined as number | undefined,
 		asks: [] as { r: number; i: number; b: number; p: number }[], sending: null as string | null, dropped: null as string | null,
 		path: undefined as unknown, measure: vi.fn(async () => {}),
-		extraCriticalSince: 0, lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
+		lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
 		fallen(now: number): number { return Link.prototype.fallen.call(this as unknown as Link, now); },
 		onjson: (_v: unknown) => {}, onbinary: (_b: ArrayBuffer) => {}, onclose: () => {},
 		setStage: vi.fn(), refreshRtt: vi.fn(async () => {}), send: vi.fn((m: { t: string }) => { sent.push(m); }), sendPacked: vi.fn((b: Uint8Array) => { sent.push(message(unpack(b.slice().buffer))); }),
@@ -248,6 +248,22 @@ describe('Swarm: the source sends the blocks with the fewest copies out first', 
 		expect(outranked(d, urgent, 3)).toBe(false);
 		expect(outranked(b, fresh, 2)).toBe(true);
 		for (const x of [a, b, c, d]) x.link.asks.length = 0;
+		sw.close();
+	});
+	it('holds back what is less wanted for a block going well, not one that has crawled past its time', async () => {
+		const { sw, add } = await source();
+		const [a, b] = [add('a'), add('b')];
+		const host = (sw as unknown as Inside).host, rank = sw as unknown as { rank: { at: number } };
+		await vi.advanceTimersByTimeAsync(10);
+		const urgent = { r: VIDEO, i: 1, b: 0, p: 3, sent: 1, began: performance.now() };
+		a.link.asks.push(urgent);
+		rank.rank.at = -Infinity;
+		expect(host.outranked(b.asLink, 1)).toBe(true);
+		await vi.advanceTimersByTimeAsync(1001); // no rate yet: a second
+		rank.rank.at = -Infinity;
+		expect(host.outranked(b.asLink, 1)).toBe(false);
+		expect(host.outranked(a.asLink, 3, urgent as never)).toBe(false);
+		a.link.asks.length = 0;
 		sw.close();
 	});
 	it('counts blocks being sent against one more wanted no longer than they are sent: they wait for it, and it would wait for them', async () => {
@@ -632,6 +648,18 @@ describe('Swarm: extra critical and critical blocks donâ€™t wait on a forwarderâ
 		const p = (sw as unknown as Inside).pending.get(`${VIDEO}:1`)!;
 		expect(p.asked.map((x) => x.map((a) => a.why))).toEqual([['escalate'], ['escalate'], ['escalate'], ['escalate']]); // its own label
 		expect([...p.moved]).toEqual([0, 0, 0, 0]); // escalate's one raise-or-move isn't counted toward the cap
+		sw.close();
+	});
+	it('moves a soon ask at a forwarder that brings nothing to one that has it, before it is critical', async () => {
+		const { sw, source, f } = await forwarded();
+		expect(reqs(f.sent).filter((k) => k.startsWith('1:'))).toEqual(['1:0', '1:1', '1:2', '1:3']);
+		const before = source.sent.filter((m) => m.t === 'req' && m.i === 1).length;
+		vi.advanceTimersByTime(1500); // past DEFER_MS, before its lane would count as stuck
+		source.n.lanes[0].owed.clear(); // what it was asked has come: it has room
+		vi.advanceTimersByTime(300);
+		const moved = source.sent.filter((m) => m.t === 'req' && m.i === 1).slice(before);
+		expect(moved[0]).toMatchObject({ b: 0, p: 1 }); // still soon; as many as it has room for
+		expect(sw.waits.moves).toBe(moved.length);
 		sw.close();
 	});
 	it('raises it in place at a holder that has the block', async () => {

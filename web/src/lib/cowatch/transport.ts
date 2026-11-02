@@ -33,15 +33,13 @@ export class Link {
 	/** Blocks the other end asked for on this link and not yet sent whole. `p`: 3 its video waits for it, 2 soon will,
 	 * 1 in a minute, 0 later; `s`: asked while it buffers to start; `e`: a second copy, sent from its end. `sent`: frames
 	 * of it sent; `view`: its bytes, once looked up (loading meanwhile); `gone`: it can't come here. */
-	asks: { r: number; i: number; b: number; p: number; s?: boolean; e?: boolean; sent?: number; view?: FrameView; loading?: boolean; gone?: boolean }[] = [];
+	asks: { r: number; i: number; b: number; p: number; s?: boolean; e?: boolean; sent?: number; began?: number; view?: FrameView; loading?: boolean; gone?: boolean }[] = [];
 	/** The block of the frame last sent; 'waiting' while no ask has a frame it may send. */
 	sending: string | null = null;
 	/** Its asks are being served. */
 	serving = false;
 	/** The block being sent, when the child said it has it from elsewhere. */
 	dropped: string | null = null;
-	/** When this link started sending an extra critical block, while it is. */
-	extraCriticalSince = 0;
 	/** Waiting for the channel's queue to drain: its association sends as fast as it can; since when. */
 	blocked = false;
 	blockedSince = 0;
