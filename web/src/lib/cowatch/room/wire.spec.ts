@@ -21,7 +21,7 @@ const bodies: Body[] = [
 	{ kind: 'playback', paused: true, pos: 0, rate: 1, seek: false, start: AT + 0.1 },
 	{ kind: 'grant', subject: other.key, on: true },
 	{ kind: 'grant', subject: null, on: false },
-	{ kind: 'signal', to: third.key, ttl: 8, signal: '{"t":"offer","sdp":"v=0"}' }
+	{ kind: 'signal', to: third.key, signal: '{"t":"offer","sdp":"v=0"}' }
 ];
 const buffer = (b: ArrayLike<number>) => new Uint8Array(b).buffer;
 /** The same bytes, with `remove` bytes at `at` replaced by `add`. */
@@ -105,8 +105,7 @@ describe('Packer', () => {
 			{ kind: 'film', id: 'x', title: 'x', size: -1, type: 'video/mp4', duration: 1, source: other.key, paused: false, pos: 0, rate: 1 },
 			{ kind: 'status', lag: 0, joining: false, unreachable: false, relay: false, leaving: false, neighbours: Array(65).fill(other.key) },
 			{ kind: 'grant', subject: 'not a key', on: true },
-			{ kind: 'signal', to: third.key, ttl: 1.5, signal: '' },
-			{ kind: 'signal', to: third.key, ttl: 1, signal: 'x'.repeat(64_001) }
+			{ kind: 'signal', to: third.key, signal: 'x'.repeat(64_001) }
 		];
 		for (const body of refused) {
 			await expect(signed(body)).rejects.toThrow();
@@ -179,7 +178,7 @@ describe('sign and verify', () => {
 		expect(await verify(room, { ...r, body: chat('x'.repeat(501)) })).toBe(false);
 	});
 
-	it('no changed byte of a packed record gets through', async () => {
+	it('flipping the lowest or the top bit of any byte of a packed record never gives a record that verifies', async () => {
 		const bytes = new Packer().pack(await signed({ kind: 'chat', film: 'abcdefgh', t: 1, text: 'hi' }, 300));
 		for (let i = 0; i < bytes.length; i++) for (const bit of [1, 0x80]) {
 			const changed = bytes.slice();
@@ -187,6 +186,31 @@ describe('sign and verify', () => {
 			const got = new Packer().unpack(changed.buffer);
 			if (got && 'author' in got) expect(await verify(room, got), `byte ${i}`).toBe(false);
 		}
+	});
+
+	it('a key has one spelling: spare bits, padding, whitespace or the standard alphabet are not it', async () => {
+		const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+		const spellings = async () => {
+			for (;;) { // one with a character the standard alphabet spells differently
+				const { key } = await newKeys(), last = ALPHABET.indexOf(key[42]);
+				if (/[-_]/.test(key))
+					return [key.slice(0, 42) + ALPHABET[last + 1], `${key}=`, ` ${key}`, `${key} `, key.replace(/-/g, '+').replace(/_/g, '/')];
+			}
+		};
+		const nobody = new Uint8Array(64);
+		for (const k of await spellings()) {
+			const asAuthor = { author: k, seq: 1, at: AT, body: chat('hello') }, grant: Body = { kind: 'grant', subject: k, on: true };
+			await expect(sign(room, keys.pair.privateKey, asAuthor)).rejects.toThrow();
+			await expect(signed(grant)).rejects.toThrow();
+			expect(() => new Packer().pack({ ...asAuthor, sig: nobody })).toThrow();
+			expect(() => new Packer().pack({ author: keys.key, seq: 1, at: AT, body: grant, sig: nobody })).toThrow();
+			expect(await verify(room, { ...asAuthor, sig: nobody })).toBe(false);
+			const good = await signed({ kind: 'grant', subject: other.key, on: true });
+			expect(await verify(room, { ...good, body: grant })).toBe(false);
+		}
+		const a = keys.key, r = await signed(chat('hello')); // the same signature, under another spelling of its author
+		for (const k of [a.slice(0, 42) + ALPHABET[ALPHABET.indexOf(a[42]) + 1], `${a}=`, ` ${a}`, `${a} `])
+			expect(await verify(room, { ...r, author: k })).toBe(false);
 	});
 
 	it('a key is the raw public key, as base64url, and roomHash is SHA-256 of the label and the token', async () => {
@@ -297,6 +321,14 @@ describe('unpack returns null, never throws', () => {
 		new DataView(inf.buffer).setFloat64(0, Infinity);
 		expect(new Packer().unpack(splice(bytes, PAST_KEY + 1, 8, ...inf))).toBeNull();
 		expect(new Packer().unpack(splice(bytes, PAST_AT + 2, 2, 0xc3, 0x28))).toBeNull();
+	});
+
+	it('but not on a sequence number written longer than it need be: it is the same record', async () => {
+		const r = await signed(chat('hello')), bytes = new Packer().pack(r);
+		expect(bytes[PAST_KEY]).toBe(1);
+		const got = new Packer().unpack(splice(bytes, PAST_KEY, 1, 0x81, 0x00)) as Rec;
+		expect(got).toEqual(r);
+		expect(await verify(room, got)).toBe(true);
 	});
 
 	it('and a bad record leaves the keys as they were', async () => {

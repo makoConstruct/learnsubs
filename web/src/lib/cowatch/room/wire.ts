@@ -9,7 +9,7 @@ export type Body =
 	| { kind: 'film'; id: string; title: string; name?: string; size: number; type: string; fp?: string; duration: number; source: Key; paused: boolean; pos: number; rate: number }
 	| { kind: 'playback'; paused: boolean; pos: number; rate: number; seek: boolean; start: number }
 	| { kind: 'grant'; subject: Key | null; on: boolean } // subject null: `everyone`
-	| { kind: 'signal'; to: Key; ttl: number; signal: string }; // JSON of a Signal (webrtc.ts)
+	| { kind: 'signal'; to: Key; signal: string }; // JSON of a Signal (webrtc.ts)
 export type Rec = { author: Key; seq: number; at: number; body: Body; sig: Uint8Array };
 export type Sync = { kind: 'sync'; chat: [Key, number][] };
 
@@ -23,12 +23,13 @@ const NEIGHBOURS = 64, DEGREES = 360;
 
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
+const bytesKey = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** Each key has one spelling: `atob` alone also takes spare bits, `=`, whitespace and the standard alphabet. */
 function keyBytes(k: Key) {
 	const b = Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-	if (b.length !== KEY_BYTES) throw new RangeError('not a key');
+	if (b.length !== KEY_BYTES || bytesKey(b) !== k) throw new RangeError('not a key');
 	return b;
 }
-const bytesKey = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 class Writer {
 	private out: number[] = [];
@@ -159,7 +160,6 @@ function writeBody(w: Writer, body: Body, at: number, key: (k: Key) => void) {
 			break;
 		case 'signal':
 			key(body.to);
-			w.uint(body.ttl);
 			w.str(body.signal, SIGNAL);
 			break;
 	}
@@ -198,7 +198,7 @@ function readBody(r: Reader, kind: Body['kind'], at: number, key: () => Key): Bo
 			return { kind, subject: f & 2 ? null : key(), on: !!(f & 1) };
 		}
 		case 'signal':
-			return { kind, to: key(), ttl: r.uint(), signal: r.str(SIGNAL) };
+			return { kind, to: key(), signal: r.str(SIGNAL) };
 	}
 }
 
