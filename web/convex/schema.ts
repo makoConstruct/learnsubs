@@ -209,7 +209,7 @@ export default defineSchema({
 		trChars: v.optional(v.number()),
 		// Economy (economy.ts admit and settle), in µUSD. Paid iff `margin` is set: jobs from before have neither it nor `free`.
 		userId: v.optional(v.id('users')), // who started it, when signed in
-		free: v.optional(v.union(v.literal('anon'), v.literal('account'))), // the pool that paid for it
+		free: v.optional(v.union(v.literal('daily'), v.literal('anon'), v.literal('account'))), // the pool that paid for it
 		q: v.optional(qValue), // what it was estimated on
 		estimate: v.optional(v.object({ low: v.number(), high: v.number() })), // as shown, margin included
 		margin: v.optional(v.number()),
@@ -261,7 +261,10 @@ export default defineSchema({
 		// Drop once cleanup.ts has run.
 		freeAnon: v.optional(v.number()),
 		freeAccount: v.optional(v.number()),
-		// Economy knobs (economyKnobs has the defaults): how many free generations an account gets, and the margin on paid ones.
+		// Economy knobs (economyKnobs has the defaults): how many free generations anyone gets a day, how many an account
+		// gets, and the margin on paid ones.
+		dailyAllowance: v.optional(v.number()),
+		freeDailyDay: v.optional(v.string()), // the New Zealand date the daily allowance was last restored (settings.ts resetDaily)
 		freePerAccount: v.optional(v.number()),
 		margin: v.optional(v.number()),
 		estimator: v.optional(estimatorValue) // the latest fit (estimator.ts)

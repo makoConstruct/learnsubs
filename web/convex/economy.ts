@@ -3,7 +3,7 @@ import { ConvexError, v } from 'convex/values';
 import { internalMutation, internalQuery, mutation, query } from './_generated/server';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
-import { economyKnobs, freePools, getSettings, patchSettings, setPool } from './settings';
+import { economyKnobs, freePools, getSettings, patchSettings, takeFree } from './settings';
 import { KINDS, fit, predict, range, type Kind, type Q, type Row } from './estimator';
 import { userError } from './errors';
 import { lang } from './schema';
@@ -46,16 +46,17 @@ export function jobQ(a: { lang: string; minutes: number; srcChars?: number; trCh
 	};
 }
 
-type Decision = { free: 'anon' } | { free: 'account'; left: number } | { paid: true; available: number }
+type Decision = { free: 'daily' | 'anon' } | { free: 'account'; left: number } | { paid: true; available: number }
 	| { refuse: 'signIn'; account: number } | { refuse: 'credit'; available: number };
 
-/** Who pays for a generation whose estimate tops out at `high`: the anonymous pool, then the signed-in one (up to
+/** Who pays for a generation whose estimate tops out at `high`: the day's allowance, then the anonymous pool, then the signed-in one (up to
  * freePerAccount of the caller's generations that didn't fail), then the caller, if their balance covers this high and
  * those of their other paid jobs still running. `available` is the balance less those highs; a signed-out caller is told
  * how many free generations an account would get (`account`). Writes nothing, and reads no jobs (the user's freeUsed and
  * held), so a running job's progress doesn't make an open offer run again. */
 export async function decide(ctx: QueryCtx, userId: Id<'users'> | null, high: number): Promise<Decision> {
 	const k = { ...economyKnobs(await getSettings(ctx.db)), ...await freePools(ctx.db) };
+	if (k.freeDaily > 0) return { free: 'daily' };
 	if (k.freeAnon > 0) return { free: 'anon' };
 	if (!userId) return { refuse: 'signIn', account: Math.max(0, Math.min(k.freeAccount, k.freePerAccount)) };
 	const user = await ctx.db.get(userId), used = user?.freeUsed ?? 0;
@@ -73,7 +74,7 @@ export async function admit(ctx: MutationCtx, q: Q, upTo?: number): Promise<Part
 	const estimate = range(q, k.estimator, k.margin), d = await decide(ctx, userId, estimate.high);
 	if ('refuse' in d) throw d.refuse === 'signIn' ? userError('make.signIn') : userError('make.noCredit', { amount: usd(estimate.high) });
 	if ('paid' in d && upTo !== undefined && !(estimate.high <= upTo)) throw userError('make.costChanged');
-	if ('free' in d) await setPool(ctx, d.free === 'anon' ? 'freeAnon' : 'freeAccount', (n) => n - 1);
+	if ('free' in d) await takeFree(ctx, d.free, 1);
 	const user = userId && await ctx.db.get(userId);
 	if (user && 'free' in d && d.free === 'account') await ctx.db.patch(user._id, { freeUsed: (user.freeUsed ?? 0) + 1 });
 	if (user && 'paid' in d) await ctx.db.patch(user._id, { held: (user.held ?? 0) + estimate.high });
@@ -97,7 +98,7 @@ export async function costsOf(ctx: QueryCtx, jobId: Id<'jobs'>): Promise<{ costs
  * Returns the job's patch. */
 export async function settle(ctx: MutationCtx, job: Doc<'jobs'>, status: 'done' | 'failed'): Promise<Partial<Doc<'jobs'>>> {
 	const { costs, cost } = await costsOf(ctx, job._id);
-	if (status === 'failed' && job.free) await setPool(ctx, job.free === 'anon' ? 'freeAnon' : 'freeAccount', (n) => n + 1);
+	if (status === 'failed' && job.free) await takeFree(ctx, job.free, -1);
 	// A wiped account has nothing to adjust or debit; throwing here would roll back the report batch's spend rows.
 	const user = job.userId && await ctx.db.get(job.userId);
 	if (!user) return { costs, cost };
@@ -132,7 +133,8 @@ export const offer = query({
 		const counted = a.hasSrcSubs && a.srcChars > 0;
 		const { low, high } = range(jobQ({ ...a, srcChars: counted ? a.srcChars : undefined, addition: a.addition ?? false }, k.estimator.cpm), k.estimator, k.margin);
 		const d = await decide(ctx, await getAuthUserId(ctx), high);
-		if ('free' in d) return d.free === 'anon' ? { kind: 'anon' as const, left: pools.freeAnon } : { kind: 'account' as const, left: d.left };
+		// The day's allowance and the anonymous pool show as one number.
+		if ('free' in d) return d.free === 'account' ? { kind: 'account' as const, left: d.left } : { kind: 'anon' as const, left: pools.freeDaily + pools.freeAnon };
 		// The balance shown is what's available: the balance less the highs of the caller's paid jobs still running.
 		if ('paid' in d) return { kind: 'paid' as const, low, high, balance: d.available };
 		return d.refuse === 'signIn' ? { kind: 'signIn' as const, account: d.account } : { kind: 'credit' as const, high, balance: d.available };
@@ -167,7 +169,7 @@ export const history = query({
 		const userId = await getAuthUserId(ctx);
 		if (!userId) return [];
 		const jobs = await ctx.db.query('jobs').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(50);
-		return jobs.map((job) => { const { _id, _creationTime, title, status, estimate, charged, free } = job; return { _id, _creationTime, title, ...jobTitles(job, display), status, estimate, charged, free }; });
+		return jobs.map((job) => { const { _id, _creationTime, title, status, estimate, charged, free } = job; return { _id, _creationTime, title, ...jobTitles(job, display), status, estimate, charged, free: !!free }; });
 	}
 });
 
@@ -206,7 +208,7 @@ export const refitNow = internalMutation({ args: {}, handler: refitEstimator });
 export const consoleEconomy = internalQuery({
 	args: {},
 	handler: async (ctx) => {
-		const { estimator, margin, freePerAccount } = economyKnobs(await getSettings(ctx.db)), pools = { ...await freePools(ctx.db), freePerAccount };
+		const { estimator, margin, freePerAccount, dailyAllowance } = economyKnobs(await getSettings(ctx.db)), pools = { ...await freePools(ctx.db), freePerAccount, dailyAllowance };
 		const total = (stages: Doc<'jobs'>['stages'], id: string) => stages.find((s) => s.id === id)?.total ?? 0;
 		// Bounded read: the newest 400 jobs, of which those with a q (up to 200) are listed.
 		const recent = await ctx.db.query('jobs').order('desc').take(400);
