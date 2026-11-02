@@ -179,6 +179,24 @@
 	const offer = useQuery(api.economy.offer, () => (missingLanguage && entry.data
 		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true } : 'skip'));
 	let adding = $state(false), addError = $state(''), sameAsked = $state(false);
+	// Add gloss is never greyed out: a press while the offer or a chosen source is on its way waits for them, and one
+	// the offer refuses brings the line that says why into view.
+	let glossWanted = $state(false);
+	const glossRefused = $derived(offer.data?.kind === 'signIn' || offer.data?.kind === 'credit');
+	let glossSection = $state<HTMLElement>();
+	function pressGloss() {
+		if (!offer.data || choosing !== null) return void (glossWanted = true);
+		glossWanted = false;
+		if (glossRefused) {
+			const line = glossSection?.querySelector<HTMLElement>('.needs');
+			line?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+			line?.querySelector('a')?.focus({ preventScroll: true });
+			return;
+		}
+		if (missingLanguage === entry.data?.lang) sameAsked = true;
+		else void addGloss();
+	}
+	$effect(() => { if (glossWanted && offer.data && choosing === null) untrack(pressGloss); });
 	async function addGloss() {
 		const fp = picked.fp, f = picked.file;
 		if (!entrySource || !fp || !f || !entryKey || !missingLanguage || choosing) return;
@@ -400,8 +418,8 @@
 	}
 </script>
 
-{#snippet offerLine(o: NonNullable<typeof offer.data>, signIn: string)}
-	<p class:error={o.kind === 'credit'}>
+{#snippet offerLine(o: NonNullable<typeof offer.data>, signIn: string, marked = false)}
+	<p class:error={o.kind === 'credit'} class:needs={marked && (o.kind === 'signIn' || o.kind === 'credit')}>
 		{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}
 		{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
 		{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })} {/if}<a href="/you">{signIn}</a>
@@ -498,10 +516,10 @@
 	</section>
 {/if}
 {#if ready && missingLanguage}
-	<section class="measure add-gloss">
+	<section class="measure add-gloss" bind:this={glossSection}>
 		<p>{t('watch.gloss.missing', { language: languageName(missingLanguage) })}
-			<button type="button" class="btn alt small" disabled={adding || choosing !== null || !offer.data || offer.data.kind === 'signIn' || offer.data.kind === 'credit'} onclick={() => (missingLanguage === entry.data?.lang ? (sameAsked = true) : addGloss())}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
-		{#if offer.data}{@render offerLine(offer.data, t('watch.gloss.signIn', { language: languageName(missingLanguage) }))}{/if}
+			<button type="button" class="btn alt small" disabled={adding} aria-busy={glossWanted} onclick={pressGloss}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
+		{#if offer.data}{@render offerLine(offer.data, t('watch.gloss.signIn', { language: languageName(missingLanguage) }), true)}{/if}
 		<p class="small dim">{t('watch.gloss.explain')}</p>
 		{#if sameAsked}<SameLanguage language={missingLanguage} onconfirm={addGloss} />{/if}
 		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}

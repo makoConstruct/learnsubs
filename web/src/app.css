@@ -128,7 +128,8 @@ p{margin:0 0 14px}
 .notice p:last-child{margin-bottom:0}
 /* needs the visitor's input before the form can go on */
 .notice.needs{border-color:var(--caution);border-inline-start-width:4px}
-select.needs,input.needs{border-color:var(--caution);outline:1px solid var(--caution)}
+p.needs{border-inline-start:4px solid var(--caution);padding-inline-start:10px}
+select.needs,input.needs,.btn.needs{border-color:var(--caution);outline:1px solid var(--caution)}
 
 /* subtitle screen */
 /* full-bleed: the black extends to both edges of the viewport (via shadow + clip, so no horizontal scroll) */

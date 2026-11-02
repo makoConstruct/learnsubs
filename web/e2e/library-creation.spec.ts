@@ -62,9 +62,15 @@ test('prefills editable anime hints with an unknown season and submits the confi
 	await expect(page.getByText('[SubsPlease] Tenmaku no Jaadugar - 02 (1080p) [3DA1FD4D].mkv', { exact: false })).toBeVisible();
 	await expect(page.getByLabel('Season', { exact: true })).toHaveValue('');
 	await expect(page.getByLabel('Episode', { exact: true })).toHaveValue('2');
-	await refusesMake(page);
-	await page.getByLabel('Season', { exact: true }).fill('3');
+	// Continued without a match but with no season: the season is what's marked, and what Make says is missing.
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	await refusesMake(page);
+	await expect(page.locator('.needs:visible')).toHaveCount(1);
+	await expect(page.locator('.needs:visible')).toHaveAccessibleName('Season');
+	await expect(page.locator('form').getByText('Enter the missing title or episode details to continue.')).toBeVisible();
+	await expect(page.getByText('Choose a library or Wikidata match', { exact: false })).toHaveCount(0);
+	await page.getByLabel('Season', { exact: true }).fill('3');
+	await expect(page.locator('form').getByText('Enter the missing title or episode details to continue.')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeEnabled();
 	await expect(page.getByText('Video runtime: 10.0 min')).toBeVisible();
 	await page.getByLabel('Episode', { exact: true }).fill('0');

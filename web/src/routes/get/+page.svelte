@@ -73,7 +73,7 @@
 	let srcSubs: SubSource = $state({ kind: 'none' });
 	let trSubs: SubSource = $state({ kind: 'none' }); // a translation, usually in the viewer's own language
 	let error = $state('');
-	let tried = $state(false); // Make was pressed while something still needed input: point at it
+	let tried = $state(false), identityMissing = $state<'details' | 'choice' | null>(null); // Make was pressed while something still needed input: point at it
 	let making = $state(false);
 	// For problem reports: the subtitles a Start read, and the job it made, until the next Start.
 	let held = $state.raw<HeldFile[]>([]), madeJob = $state<string | undefined>();
@@ -525,7 +525,7 @@
 	{#if seriesReady && (!makingFor || formKeptFor === picked.file)}
 	<div hidden={!!makingFor}>
 	{#key picked.file}
-		<IdentityPicker initialKind={series ? 'series' : guessedKind} initialTitle={series?.title ?? guessedTitle} alternateTitles={series ? [] : taggedTitles} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} attention={tried} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
+		<IdentityPicker initialKind={series ? 'series' : guessedKind} initialTitle={series?.title ?? guessedTitle} alternateTitles={series ? [] : taggedTitles} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} attention={tried} bind:missing={identityMissing} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
 	{/key}
 	</div>
 	{/if}
@@ -603,7 +603,7 @@
 					{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
 				</p>
 			{/if}
-			{#if tried && needsIdentity}<p class="caution needs" role="alert" style="margin-top:12px"><i aria-hidden="true">!</i> {t('make.get.needMatch')}</p>{/if}
+			{#if tried && needsIdentity && identityMissing}<p class="caution" role="alert" style="margin-top:12px"><i aria-hidden="true">!</i> {identityMissing === 'details' ? t('site.picker.missing') : t('make.get.needMatch')}</p>{/if}
 			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}
 			<div class="actions" style="margin-top:20px">
 				<button class="btn" type="submit">{t('make.get.make')} <span class="arr">→</span></button>
