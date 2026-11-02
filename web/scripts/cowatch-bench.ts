@@ -71,6 +71,9 @@
 //   --lane-room             (mesh) the baseline of the holder queue bound (neighbour.ts queue): every holder's critical
 //                           and extra critical room by its lanes alone, as before it; the code path is otherwise the
 //                           same
+//   --shared-browser        every local peer in one browser (the default gives each its own: all its packets otherwise go
+//                           through that browser's one network service, as no real peer's do)
+//   --frames <file>         (mesh) write every frame written and received, and every ask, by lane, in wall ms
 //   --state                 (mesh) every second, what each peer waits on, in the JSON's samples: its first missing piece
 //                           and who was asked for it, what it owes and is owed by priority, its lanes' queues
 //   --no-queue-log          (mesh) without the start-block log (its wrappers of the swarm's ask and frame)
@@ -191,6 +194,9 @@ const { values: opt } = parseArgs({ options: {
 	'fixed-timers': { type: 'boolean', default: false },
 	'lane-stats': { type: 'boolean', default: false },
 	state: { type: 'boolean', default: false },
+	frames: { type: 'string' },
+	'raw-burst': { type: 'string' },
+	'shared-browser': { type: 'boolean', default: false },
 	hidden: { type: 'string', multiple: true, default: [] },
 	flags: { type: 'string' },
 	vbr: { type: 'string' },
@@ -358,6 +364,7 @@ const IMPAIR = `(() => {
 
 /** In each page: the drift of a 50 ms interval, ms, from when the run starts (benchLag is emptied then). */
 const LAG = `(() => {
+	window.rawTimes = []; window.rawWrites = [];
 	window.benchLag = [];
 	let last = performance.now();
 	setInterval(() => { const now = performance.now(); window.benchLag.push(Math.max(0, now - last - 50)); last = now; }, 50);
@@ -426,7 +433,14 @@ async function start(): Promise<Record<'local' | 'remote', Browser | null> & { o
 		cleanup.push(() => b.close());
 	}
 	const exe = process.env.COWATCH_CHROME;
-	const local = !kernel && specs.some((s) => s.machine === 'local') ? await chromium.launch({ args, ...(exe ? { executablePath: exe } : {}) }) : null;
+	// --shared-browser: every peer in one browser, whose one network service then carries all their packets.
+	const launch = () => chromium.launch({ args, ...(exe ? { executablePath: exe } : {}) });
+	if (!kernel && !opt['shared-browser']) for (const s of specs) if (s.machine === 'local') {
+		const b = await launch();
+		own.set(s.name, b);
+		cleanup.push(() => b.close());
+	}
+	const local = !kernel && opt['shared-browser'] && specs.some((s) => s.machine === 'local') ? await launch() : null;
 	if (local) cleanup.push(() => local.close());
 	let remote: Browser | null = null;
 	if (specs.some((s) => s.machine === 'remote')) {
@@ -537,7 +551,7 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 	await page.exposeBinding('benchIsolated', () => isolated(spec));
 	await page.exposeBinding('rawSignal', route('raw'));
 	await page.goto(`${base}/robots.txt`);
-	await page.evaluate(async ({ me, source, size, metaSize, raw, nat, tree, split, laneRoom, queueLog, fixedTimers, laneStats, flags, tap, duration }) => {
+	await page.evaluate(async ({ me, source, size, metaSize, raw, nat, tree, split, laneRoom, queueLog, frames, burst, fixedTimers, laneStats, flags, tap, duration }) => {
 		const w = window as unknown as Bench;
 		// This checkout's tree swarm, under tree/; c3c7794's, where the mesh's is now.
 		const load = (path: string) => import(/* @vite-ignore */ path) as Promise<{ Swarm: SwarmClass }>;
@@ -624,6 +638,37 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 				sw.onchange = () => { const x = w.isolations.at(-1); if (x && x.back === null && sw.neighbours?.size) x.back = performance.now(); };
 			}
 			if (split && w.swarm.split) w.swarm.split.off = false;
+			if (!old && frames) {
+				// --frames: every frame written and received, ask made and ask received, by lane, in wall ms.
+				const T = () => performance.timeOrigin + performance.now();
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any
+				const sw = w.swarm as any, log: { ask: unknown[][]; req: unknown[][]; out: unknown[][]; in: unknown[][] } = (w as any).traceLog = { ask: [], req: [], out: [], in: [] };
+				const ask = sw.ask, frame = sw.frame, connect = sw.connect;
+				sw.ask = function (...a: any[]) { // eslint-disable-line @typescript-eslint/no-explicit-any
+					const r = ask.apply(this, a), [n, p, b, priority, , why] = a, l = p.asked[b].at(-1)?.lane?.link?.id ?? null;
+					log.ask.push([T(), n.id, l, p.r, p.i, b, priority, why ?? 'ask']);
+					return r;
+				};
+				sw.frame = function (n: { id: string }, lane: { link: { id: string } }, b: ArrayBuffer) {
+					const v = new DataView(b);
+					log.in.push([T(), n.id, lane.link.id, v.getUint32(0), v.getUint32(4), v.getUint32(8), b.byteLength]);
+					return frame.call(this, n, lane, b);
+				};
+				const seen = new Set<unknown>();
+				sw.connect = async function (...a: unknown[]) {
+					const link = await connect.apply(this, a);
+					if (!seen.has(link)) {
+						seen.add(link);
+						const send = link.sendFrame;
+						link.sendFrame = function (r: number, i: number, off: number, part: Uint8Array) {
+							log.out.push([T(), link.remote, link.id, r, i, off, part.length, link.dc?.bufferedAmount ?? 0]);
+							return send.call(this, r, i, off, part);
+						};
+						(w as any).traceLinks = (w as any).traceLinks ?? []; (w as any).traceLinks.push(link); // eslint-disable-line @typescript-eslint/no-explicit-any
+					}
+					return link;
+				};
+			}
 			if (!old && queueLog) {
 				// Each video block asked while buffering to start: every ask of it (when, of whom, why), each holder's first
 				// frame of it, and when it was whole (queueLog).
@@ -688,7 +733,7 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 				if (s.k === 'offer') {
 					pc = open(from, s.id);
 					const c = w.raw.perPc[s.id] = { got: 0, sent: 0 };
-					pc.ondatachannel = (e) => { e.channel.binaryType = 'arraybuffer'; e.channel.onmessage = (m) => { const n = (m.data as ArrayBuffer).byteLength; w.raw.got += n; c.got += n; }; };
+					pc.ondatachannel = (e) => { e.channel.binaryType = 'arraybuffer'; e.channel.onmessage = (m) => { const n = (m.data as ArrayBuffer).byteLength; w.raw.got += n; c.got += n; if (burst && n > 64) { const b = burst.kib << 10, x = c as unknown as { b?: number; t0?: number }; if ((x.b ?? 0) % b === 0) x.t0 = new DataView(m.data as ArrayBuffer).getFloat64(0); x.b = (x.b ?? 0) + n; if (x.b % b === 0) (w as unknown as { rawTimes: number[][] }).rawTimes.push([x.t0!, Date.now()]); } }; };
 					await pc.setRemoteDescription({ type: 'offer', sdp: s.sdp! });
 					await pc.setLocalDescription(await pc.createAnswer());
 					await w.rawSignal(from, { id: s.id, k: 'answer', sdp: pc.localDescription!.sdp });
@@ -704,6 +749,22 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 					await w.rawSignal(to, { id, k: 'offer', sdp: pc.localDescription!.sdp });
 					await new Promise((r) => { dc.onopen = r; });
 					const end = performance.now() + seconds * 1000;
+					if (burst) { // --raw-burst: a block of `kib` written as a swarm writes one, every `gap` ms
+						const frame = new Uint8Array(burst.frame << 10), tiny = new Uint8Array(8);
+						await new Promise((r) => setTimeout(r, 1500 + k * 137));
+						dc.bufferedAmountLowThreshold = burst.high >> 1;
+						while (performance.now() < end) {
+							for (let i = 0; i < burst.kib / burst.frame; i++) {
+								if (i === 0) new DataView(frame.buffer).setFloat64(0, Date.now());
+								if (dc.bufferedAmount > burst.high) await new Promise((r) => dc.addEventListener('bufferedamountlow', r, { once: true }));
+								dc.send(frame); c.sent += frame.length; w.raw.sent += frame.length;
+								for (let j = 0; j < burst.kicks; j++) dc.send(tiny);
+							}
+							(w as unknown as { rawWrites: number[] }).rawWrites.push(Date.now());
+							await new Promise((r) => setTimeout(r, burst.gap));
+						}
+						return;
+					}
 					while (performance.now() < end) {
 						while (dc.bufferedAmount < 8 << 20) { dc.send(chunk); w.raw.sent += chunk.length; c.sent += chunk.length; }
 						await new Promise((r) => dc.addEventListener('bufferedamountlow', r, { once: true }));
@@ -711,7 +772,7 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 				}));
 			}
 		};
-	}, { me: spec.name, source: spec.source, size: SIZE, metaSize: META_SIZE, raw: opt.raw, nat: spec.nat, tree: treeMode, split: opt.split!, laneRoom: opt['lane-room']!, queueLog: !opt['no-queue-log'], fixedTimers: opt['fixed-timers']!, laneStats: opt['lane-stats']!, flags: opt.flags ?? null, tap: !!tapLog, duration: Number(opt.bitrate) ? SIZE / (Number(opt.bitrate) * 125_000) : 0 });
+	}, { me: spec.name, source: spec.source, size: SIZE, metaSize: META_SIZE, raw: opt.raw, nat: spec.nat, tree: treeMode, split: opt.split!, laneRoom: opt['lane-room']!, queueLog: !opt['no-queue-log'], frames: !!opt.frames, burst: opt['raw-burst'] ? (([kib, gap, frame = 32, high = 64, kicks = 0]) => ({ kib, gap, frame, high: high << 10, kicks }))(opt['raw-burst'].split(':').map(Number)) : null, fixedTimers: opt['fixed-timers']!, laneStats: opt['lane-stats']!, flags: opt.flags ?? null, tap: !!tapLog, duration: Number(opt.bitrate) ? SIZE / (Number(opt.bitrate) * 125_000) : 0 });
 	return page;
 }
 
@@ -914,7 +975,21 @@ async function sample(prev?: Sample['peers']): Promise<Sample['peers']> {
 					if (l.sending === 'waiting') waiting++; else if (l.sending) sending++;
 					buffered += l.dc?.bufferedAmount ?? 0;
 				}
-				const o: Record<string, unknown> = { up, begun, blocked, waiting, sending, buffered, ...(x.source && { distinct: x.copies.size, copies: [...x.copies.values()].reduce((k: number, c: Set<string>) => k + c.size, 0) }) };
+				// Every 20 ms, why this uplink isn't sending more: a backlog in SCTP; asks but little queued (the scheduler);
+				// nothing asked. Counts since the last sample.
+				if (!x.why) {
+					const why: Record<string, number> = x.why = { backlog: 0, sched: 0, none: 0 };
+					setInterval(() => {
+						let q = 0, asks = 0;
+						for (const n of x.peers.values()) for (const { link: l } of n.lanes) { q += l.dc?.bufferedAmount ?? 0; asks += l.asks.length; }
+						if (q >= 64 << 10) why.backlog++; else if (asks) why.sched++; else why.none++;
+						for (const n of x.peers.values()) for (const { link: l } of n.lanes) if (l.sending && l.sending !== 'waiting') { why.lanesSending = (why.lanesSending ?? 0) + 1; if ((l.dc?.bufferedAmount ?? 0) >= 32 << 10) why.lanesQueued = (why.lanesQueued ?? 0) + 1; }
+						for (const n of x.peers.values()) for (const { link: l } of n.lanes) if (l.sending === 'waiting') why.lanesWaiting = (why.lanesWaiting ?? 0) + 1;
+					}, 20);
+				}
+				const seen = { ...x.why };
+				x.why = Object.assign(x.why, { backlog: 0, sched: 0, none: 0, lanesSending: 0, lanesQueued: 0, lanesWaiting: 0 });
+				const o: Record<string, unknown> = { why: seen, up, begun, blocked, waiting, sending, buffered, ...(x.source && { distinct: x.copies.size, copies: [...x.copies.values()].reduce((k: number, c: Set<string>) => k + c.size, 0) }) };
 				if (x.source || !x.welcome) return o;
 				if (!x.askBy) {
 					const ask = x.ask, by: Record<string, number> = x.askBy = {};
@@ -1097,6 +1172,27 @@ async function calibrate() {
 	const safe = ok.length ? Math.max(...ok.map((x) => x.carried)) : 0;
 	console.log(`  safe rate: ${safe ? `${safe} Mbit/s aggregate carried with lateness p99 < ${SAFE_P99_MS} ms` : `none: lateness p99 ≥ ${SAFE_P99_MS} ms at every rate`}` +
 		`; scenarios should stay under ${(safe / 2).toFixed(0)} Mbit/s`);
+	if (opt['raw-burst']) {
+		const ts = await pages.get(viewers[0].name)!.evaluate(() => (window as unknown as { rawTimes: number[][] }).rawTimes);
+		if (opt.json) writeFileSync(`${opt.json}.burst`, JSON.stringify(ts));
+		const d = ts.map(([a, b]) => b - a).sort((a, b) => a - b);
+		const ws = await pages.get(sourceName)!.evaluate(() => (window as unknown as { rawWrites: number[] }).rawWrites);
+		const wr = ts.slice(0, ws.length).map(([a], k) => ws[k] - a).sort((a, b) => a - b);
+		console.log(`  JS finished writing each block after p50 ${wr[wr.length >> 1]} ms (min ${wr[0]}, max ${wr.at(-1)})`);
+		console.log(`  burst ${opt['raw-burst']}: n=${d.length} p10 ${d[Math.floor(d.length * .1)]} p50 ${d[d.length >> 1]} p90 ${d[Math.floor(d.length * .9)]} ms`);
+	}
+	if (opt.frames) {
+		const logs = Object.fromEntries(await Promise.all(specs.map(async (x) => [x.name, await pages.get(x.name)!.evaluate(async () => {
+			const W = window as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+			const links = await Promise.all((W.traceLinks ?? []).map(async (l: { id: string; remote: string; pc: RTCPeerConnection }) => {
+				let port: number | null = null, local: number | null = null;
+				try { (await l.pc.getStats()).forEach((r: any, _k: unknown, m: any) => { if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') { port = m.get(r.remoteCandidateId)?.port ?? port; local = m.get(r.localCandidateId)?.port ?? local; } }); } catch { /* closed */ } // eslint-disable-line @typescript-eslint/no-explicit-any
+				return { id: l.id, remote: l.remote, port, local };
+			}));
+			return { ...W.traceLog, links };
+		}).catch(() => null)] as const)));
+		writeFileSync(opt.frames, JSON.stringify({ goAt, logs }));
+	}
 	const valid = await validity();
 	console.log(report(valid).join('\n'));
 	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, backend: opt.backend, calibrate: { pairs: pairs.length, rtt: specs[0].net.rtt, step, steps, safe }, validity: valid }, null, 1));
@@ -1353,6 +1449,27 @@ async function main() {
 	}
 	// The kernel backend has no proxy: its router blocks symmetric pairs (fixture-net.ts), so there is nothing counted here.
 	for (const [a, b, blocked] of stats.pairs) console.log(`  symmetric pair ${a}-${b}: proxy blocked ${blocked} packets`);
+	if (opt['raw-burst']) {
+		const ts = await pages.get(viewers[0].name)!.evaluate(() => (window as unknown as { rawTimes: number[][] }).rawTimes);
+		if (opt.json) writeFileSync(`${opt.json}.burst`, JSON.stringify(ts));
+		const d = ts.map(([a, b]) => b - a).sort((a, b) => a - b);
+		const ws = await pages.get(sourceName)!.evaluate(() => (window as unknown as { rawWrites: number[] }).rawWrites);
+		const wr = ts.slice(0, ws.length).map(([a], k) => ws[k] - a).sort((a, b) => a - b);
+		console.log(`  JS finished writing each block after p50 ${wr[wr.length >> 1]} ms (min ${wr[0]}, max ${wr.at(-1)})`);
+		console.log(`  burst ${opt['raw-burst']}: n=${d.length} p10 ${d[Math.floor(d.length * .1)]} p50 ${d[d.length >> 1]} p90 ${d[Math.floor(d.length * .9)]} ms`);
+	}
+	if (opt.frames) {
+		const logs = Object.fromEntries(await Promise.all(specs.map(async (x) => [x.name, await pages.get(x.name)!.evaluate(async () => {
+			const W = window as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+			const links = await Promise.all((W.traceLinks ?? []).map(async (l: { id: string; remote: string; pc: RTCPeerConnection }) => {
+				let port: number | null = null, local: number | null = null;
+				try { (await l.pc.getStats()).forEach((r: any, _k: unknown, m: any) => { if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') { port = m.get(r.remoteCandidateId)?.port ?? port; local = m.get(r.localCandidateId)?.port ?? local; } }); } catch { /* closed */ } // eslint-disable-line @typescript-eslint/no-explicit-any
+				return { id: l.id, remote: l.remote, port, local };
+			}));
+			return { ...W.traceLog, links };
+		}).catch(() => null)] as const)));
+		writeFileSync(opt.frames, JSON.stringify({ goAt, logs }));
+	}
 	const valid = await validity();
 	console.log(report(valid).join('\n'));
 	const lanes = opt['lane-stats'] ? Object.fromEntries(await Promise.all(specs.filter((s) => !gone.has(s.name)).map(async (s) =>

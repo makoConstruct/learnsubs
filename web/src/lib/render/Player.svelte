@@ -44,12 +44,12 @@
 	import { openReport, provide, type Request } from '../report/context.svelte';
 
 	// `src` plays a URL instead of a local file (a cowatching guest's stream); `sync` makes the video follow a cowatching
-	// session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in fullscreen, over it.
-	let { file, src, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, actions, subtitles = [], subtitleKey = '', audioTrack, onready }: {
+	// session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in fullscreen, over it; `beside`, next to the play button.
+	let { file, src, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, beside, actions, subtitles = [], subtitleKey = '', audioTrack, onready }: {
 		file: File | null; src?: string; learnsub: Learnsub | null; lang?: string; handle?: FileSystemFileHandle | null; theme?: Theme;
 		subtitles?: readonly EmbeddedSubtitle[]; subtitleKey?: string; audioTrack?: number;
 		sync?: { bind(video: HTMLVideoElement): () => void; canControl: boolean } | null;
-		side?: Snippet<[boolean]>; overlay?: Snippet; actions?: Snippet; onready?: () => void;
+		side?: Snippet<[boolean]>; overlay?: Snippet; beside?: Snippet; actions?: Snippet; onready?: () => void;
 	} = $props();
 	const name = $derived(file?.name ?? src?.split('/').pop()?.split('?')[0] ?? 'video');
 
@@ -436,6 +436,7 @@
 				<media-play-button class="icon-button play" inert={locked} title={paused ? t('watch.player.play') : t('watch.player.pause')}>
 					<PlayerIcon name={paused ? 'play' : 'pause'} />
 				</media-play-button>
+				{@render beside?.()}
 				<button class="icon-button" type="button" inert={locked} onclick={back} disabled={!duration || !frames.length} aria-label={t('watch.player.back')} title={t('watch.player.backTitle')} aria-keyshortcuts="ArrowLeft">
 					<PlayerIcon name="back" />
 				</button>

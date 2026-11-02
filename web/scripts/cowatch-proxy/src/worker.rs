@@ -98,6 +98,40 @@ pub struct Worker {
 	spare: Vec<Vec<u8>>,
 	start: Instant,
 	rng: u64,
+	/// COWATCH_PROXY_TRACE: every packet, 24 B: when it came and is delivered (wall ms), the association's port, from, to, size, verdict.
+	trace: Option<std::io::BufWriter<std::fs::File>>,
+	wall: f64,
+	kernel: f64,
+}
+
+/// A datagram and when the kernel took it in (wall ms), as SO_TIMESTAMP says: the thread may read it much later.
+fn recv_stamped(udp: &UdpSocket, buf: &mut [u8]) -> std::io::Result<(usize, SocketAddr, f64)> {
+	use std::os::fd::AsRawFd;
+	unsafe {
+		let mut addr: libc::sockaddr_in = std::mem::zeroed();
+		let mut iov = libc::iovec { iov_base: buf.as_mut_ptr() as *mut _, iov_len: buf.len() };
+		let mut control = [0u8; 64];
+		let mut m: libc::msghdr = std::mem::zeroed();
+		m.msg_name = &mut addr as *mut _ as *mut _;
+		m.msg_namelen = std::mem::size_of::<libc::sockaddr_in>() as _;
+		m.msg_iov = &mut iov;
+		m.msg_iovlen = 1;
+		m.msg_control = control.as_mut_ptr() as *mut _;
+		m.msg_controllen = control.len() as _;
+		let n = libc::recvmsg(udp.as_raw_fd(), &mut m, 0);
+		if n < 0 { return Err(std::io::Error::last_os_error()); }
+		let mut kernel = 0.0;
+		let mut c = libc::CMSG_FIRSTHDR(&m);
+		while !c.is_null() {
+			if (*c).cmsg_level == libc::SOL_SOCKET && (*c).cmsg_type == libc::SCM_TIMESTAMP {
+				let tv = std::ptr::read_unaligned(libc::CMSG_DATA(c) as *const libc::timeval);
+				kernel = tv.tv_sec as f64 * 1000.0 + tv.tv_usec as f64 / 1000.0;
+			}
+			c = libc::CMSG_NXTHDR(&m, c);
+		}
+		let from = SocketAddr::from((std::net::Ipv4Addr::from(u32::from_be(addr.sin_addr.s_addr)), u16::from_be(addr.sin_port)));
+		Ok((n as usize, from, kernel))
+	}
 }
 
 fn bound() -> std::io::Result<UdpSocket> {
@@ -105,6 +139,11 @@ fn bound() -> std::io::Result<UdpSocket> {
 	let _ = s.set_recv_buffer_size(BUFFER);
 	let _ = s.set_send_buffer_size(BUFFER);
 	s.set_nonblocking(true)?;
+	{
+		use std::os::fd::AsRawFd;
+		let on: libc::c_int = 1;
+		unsafe { libc::setsockopt(s.as_raw_fd(), libc::SOL_SOCKET, libc::SO_TIMESTAMP, &on as *const _ as *const _, std::mem::size_of::<libc::c_int>() as _); }
+	}
 	s.bind(&SocketAddr::from(([0, 0, 0, 0], 0)).into())?;
 	Ok(UdpSocket::from_std(s.into()))
 }
@@ -114,7 +153,7 @@ impl Worker {
 		let poll = Poll::new()?;
 		let waker = Arc::new(Waker::new(poll.registry(), WAKE)?);
 		let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
-		Ok(Worker { shared, adds, poll, waker, socks: Vec::new(), line: BinaryHeap::new(), seq: 0, spare: Vec::new(), start: Instant::now(), rng: (time ^ (seed + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)) | 1 })
+		Ok(Worker { shared, adds, poll, waker, socks: Vec::new(), line: BinaryHeap::new(), seq: 0, spare: Vec::new(), start: Instant::now(), rng: (time ^ (seed + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)) | 1 , trace: std::env::var("COWATCH_PROXY_TRACE").ok().and_then(|p| std::fs::File::create(format!("{p}.{seed}")).ok()).map(|f| std::io::BufWriter::with_capacity(1 << 12, f)), wall: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() * 1000.0, kernel: 0.0 })
 	}
 	pub fn waker(&self) -> Arc<Waker> { self.waker.clone() }
 	fn now(&self) -> f64 { self.start.elapsed().as_secs_f64() * 1000.0 }
@@ -178,8 +217,32 @@ impl Worker {
 			}
 			Kind::Back { client, listen } => (owner, viewer, *listen, *client),
 		};
-		let (now, chance) = (self.now(), self.chance());
-		let verdict = self.shared.links.lock().unwrap().shape(src, dst, data.len(), now, chance);
+		// When it came, as the kernel says: this thread may have been kept from reading it, and to the link's model that
+		// would look like a burst (p99 17 ms late at 8 × 50, max 85).
+		let read = self.now();
+		let now = if self.kernel > 0.0 { (self.kernel - self.wall).min(read) } else { read };
+		let chance = self.chance();
+		let (verdict, at_down) = {
+			let mut l = self.shared.links.lock().unwrap();
+			let before = l.down_drops;
+			let v = l.shape(src, dst, data.len(), now, chance);
+			let d = l.down_drops != before;
+			(v, d)
+		};
+		if self.trace.is_some() {
+			let port = match &self.socks[k].kind { Kind::Listen { .. } => self.socks[k].count.port, Kind::Back { listen, .. } => self.socks[*listen].count.port };
+			let (at, code) = match verdict { Verdict::Deliver(a) => (a, 0u8), Verdict::Lost => (0.0, 1), Verdict::Queued => (0.0, if at_down { 3 } else { 2 }), Verdict::Blocked => (0.0, 4) };
+			let wall = self.wall;
+			let mut r = [0u8; 32];
+			r[0..8].copy_from_slice(&(wall + now).to_le_bytes());
+			r[8..16].copy_from_slice(&(if at > 0.0 { wall + at } else { 0.0 }).to_le_bytes());
+			r[16..18].copy_from_slice(&port.to_le_bytes());
+			r[18] = src as u8; r[19] = dst as u8;
+			r[20..22].copy_from_slice(&(data.len() as u16).to_le_bytes());
+			r[22] = code;
+			r[24..32].copy_from_slice(&self.kernel.to_le_bytes());
+			if let Some(t) = &mut self.trace { let _ = t.write_all(&r); }
+		}
 		let c = &self.shared.counts;
 		match verdict {
 			Verdict::Deliver(at) => {
@@ -203,11 +266,12 @@ impl Worker {
 		let mut buf = [0u8; 65536];
 		let mut since = 0;
 		loop {
-			match self.socks[k].udp.recv_from(&mut buf) {
-				Ok((n, from)) => {
+			match recv_stamped(&self.socks[k].udp, &mut buf) {
+				Ok((n, from, kernel)) => {
 					let mut data = self.spare.pop().unwrap_or_default();
 					data.clear();
 					data.extend_from_slice(&buf[..n]);
+					self.kernel = kernel;
 					self.packet(k, from, data);
 					since += 1;
 					if since % DRAIN_EVERY == 0 { self.drain(); }

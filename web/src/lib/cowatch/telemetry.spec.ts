@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buffered, linkTelemetry, rates, type Telemetry } from './telemetry';
+import { buffered, leastBuffer, linkTelemetry, peerBuffer, rates, type Telemetry } from './telemetry';
 
 const link = (bytesIn: number, bytesOut: number, pair?: { local: string; remote: string; protocol: string; rttMs?: number }, ip?: string) =>
 	({ bytesIn, bytesOut, path: pair, ip }) as never;
@@ -51,5 +51,26 @@ describe('buffered', () => {
 	});
 	it('knows nothing without a playhead position', () => {
 		expect(buffered({ from: 10, duration: 100, count: 10, piece: 100, has: () => true, byteAt: () => null, timeAt: (b) => b })).toBe(undefined);
+	});
+});
+
+describe('leastBuffer', () => {
+	const neighbour = (peer: string, buffer?: number) => ({ peer, kind: 'neighbour', lanes: 1, bytesIn: 0, bytesOut: 0, ...(buffer !== undefined && { buffer }) }) as const;
+	const card = (id: string, buffer?: number) => ({ id, at: 0, links: [], ...(buffer !== undefined && { buffer }) });
+	const snap: Telemetry = { at: 0, buffer: 40, nats: {}, links: [neighbour('ana', 20), neighbour('bo')], cards: [card('ana', 99), card('bo', 12), card('cy', 7), card('di')] };
+
+	it('takes a peer’s own count, then what its link shows, then its card', () => {
+		expect(peerBuffer(snap, 'me', 'me')).toBe(40);
+		expect(peerBuffer(snap, 'ana', 'me')).toBe(20);
+		expect(peerBuffer(snap, 'bo', 'me')).toBe(12);
+	});
+	it('is the least over the peers asked about', () => {
+		expect(leastBuffer(snap, ['me', 'ana', 'bo'], 'me')).toBe(12);
+		expect(leastBuffer(snap, ['me', 'ana', 'bo', 'cy'], 'me')).toBe(7);
+	});
+	it('is unknown with no peers or while one’s isn’t known', () => {
+		expect(leastBuffer(snap, [], 'me')).toBeUndefined();
+		expect(leastBuffer(snap, ['me', 'di'], 'me')).toBeUndefined();
+		expect(leastBuffer(snap, ['me', 'nobody'], 'me')).toBeUndefined();
 	});
 });

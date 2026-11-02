@@ -10,6 +10,7 @@
 	import { errorText } from '../errors';
 	import Chat from './Chat.svelte';
 	import Identity from './Identity.svelte';
+	import LeastBuffer from './LeastBuffer.svelte';
 	import NextFilm from './NextFilm.svelte';
 	import Overlay from './Overlay.svelte';
 	import SessionBar from './SessionBar.svelte';
@@ -166,6 +167,7 @@
 							subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={film.fp ?? film.id} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
 							{#snippet side(over: boolean)}<Chat session={s} overlay={over} map={!over} />{/snippet}
 							{#snippet overlay()}<Overlay session={s} />{@render prompt()}{/snippet}
+							{#snippet beside()}{#if s.room?.mode === 'mesh'}<LeastBuffer session={s} />{/if}{/snippet}
 						</Player>
 					{/key}
 				{:else}

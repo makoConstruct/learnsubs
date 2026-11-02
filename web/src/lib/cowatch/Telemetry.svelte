@@ -2,7 +2,7 @@
 	import Disc from './Disc.svelte';
 	import { otherLinks } from './cards';
 	import type { Session } from './session.svelte';
-	import { rates, type Rate, type Telemetry } from './telemetry';
+	import { peerBuffer, rates, type Rate, type Telemetry } from './telemetry';
 	import { i18n, t } from '../i18n/index.svelte';
 
 	// Each person here as this browser sees them: how it is linked to them (neighbour, parent, child), the path of that
@@ -58,7 +58,7 @@
 					{#if link?.path}{@const relayed = link.path.local === 'relay' || link.path.remote === 'relay'}<span><span class:turn={relayed}>{relayed ? 'TURN' : 'P2P'}</span> {link.path.local} → {link.path.remote} · {link.path.protocol}{link.path.family ? `/${link.path.family}` : ''}</span>{/if}
 					{#if link?.path?.rttMs !== undefined}<span>{number.format(link.path.rttMs)} ms</span>{/if}
 					{#if me || link}<span>↓ {rate(r?.down)}</span><span>↑ {rate(r?.up)}</span>{/if}
-					{#if has !== undefined}{@const buffer = me ? snap?.buffer : (link?.buffer ?? card?.buffer)}<span>{t('cowatch.telemetry.has', { percent: percent.format(has) })} · +{buffer === undefined ? '—' : number.format(Math.floor(buffer))} s</span>{/if}
+					{#if has !== undefined}{@const buffer = snap ? peerBuffer(snap, p._id, session.me) : undefined}<span>{t('cowatch.telemetry.has', { percent: percent.format(has) })} · +{buffer === undefined ? '—' : number.format(Math.floor(buffer))} s</span>{/if}
 				</div>
 				{#if others.length}
 					<div class="line dim"><span>{#each others as l, i}{i ? ' · ' : ''}{names.get(l.peer)} <span class:turn={l.relayed}>{l.relayed ? 'TURN' : 'P2P'}</span>{l.rtt === undefined ? '' : ` ${number.format(l.rtt)} ms`} ↓ {rate(l.down)} ↑ {rate(l.up)}{/each}</span></div>
