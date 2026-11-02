@@ -16,8 +16,11 @@ already removed; this design covers the mesh only.
   and see the room.
 - Two halves of a split mesh can disagree until it heals, then merge by the rules below.
 - A newcomer sees only the chat its neighbours still hold, and nobody new arriving at an empty room finds anything on.
-- A revoked controller on a modified client can backdate a statement and have it accepted. Closing that would need a
-  hash-chained log, which is left out.
+- A revoked controller on a modified client can backdate a statement and have it accepted, even revoking whoever revoked
+  them. So can anyone who had control while `everyone` was on, once it's off. Closing that would need a hash-chained log,
+  which is left out.
+- A modified client can make browsers keep different chat by sending messages under the limit. The limit needs one browser's
+  arrival order to apply, and removing a shown message to fix that isn't worth it.
 - Peers refuse to pass floods on, but can't stop a peer sending them. Names stay free text, and anyone with the link can
   still join.
 
@@ -40,11 +43,12 @@ trusted before (`trusted()`, as now). Mutations can't sign (the runtime refuses 
 deployment key, for that peer's key and that room. Nobody else makes this call.
 
 Everything else about control is a signed statement in the grant log: a controller grants or revokes control, or turns
-`everyone` on or off. Each browser keeps the whole log (at most 256 entries) and replays it in a fixed order, by timestamp,
+`everyone` on or off. Each browser keeps the whole log (see State for its limits) and replays it in a fixed order, by timestamp,
 then signer key, then sequence, so all reach the same answer:
 
 - A deployment-signed grant always counts.
 - Any other statement counts only if its signer had control at that point in the replay, or `everyone` was on.
+- A statement under 1 s after its author's previous counted one doesn't count.
 - A revocation that would leave nobody with control is ignored. This no longer looks at who is online.
 - `everyone` turned off leaves its signer with control, as now.
 
@@ -100,19 +104,19 @@ Records flood over room links, skipping the link they came on, with duplicates d
 
 | State | Merge | Kept |
 |---|---|---|
-| Chat | author and per-author sequence | latest 300 |
+| Chat | author and per-author sequence | latest 300, and at most 150 from one author |
 | Status (every 15 s, and on change, at most 1 per s) | newest per author | gone after 40 s of silence (`STALE_MS`); a goodbye removes it at once |
 | Look | newest per author | while any message shown by them is kept |
-| Grant log | replay, above | all, up to 256 |
-| Film, playback | latest timestamp, then signer | latest only |
+| Grant log | replay, above | all root grants; the latest 64 per author and 256 others |
+| Film, playback | latest timestamp, then signer, whose author had control at its timestamp | the last 8 of each, re-picked as the log grows |
 
 When a link opens, each side sends what it holds of status, look, film, playback and the grant log, and a vector of the
 highest chat sequence per author; the other side then sends the chat that's missing.
 
 - **Time:** all timestamps are on the Convex clock. `clock` is sampled 4 times at join, with no periodic resync; drift is
   accepted for now.
-- **Playback:** the author sets `at`, `START_DELAY` ahead on a play, as Convex does now. A statement stamped further than
-  `FUTURE_MS` ahead of the receiver's clock is dropped. `epoch` becomes the timestamp of the latest seek or film change.
+- **Playback:** the author sets `at`, `START_DELAY` ahead on a play, as Convex does now. A film, playback or grant stamped further than
+  `FUTURE_MS` ahead of the receiver's clock is held until its time. Any record over 30 s ahead is dropped. `epoch` becomes the timestamp of the latest seek or film change.
 - **Chat order:** messages show in arrival order, because `cycle.ts` assumes new ones append. Only a sync sorts older ones
   into place.
 - **In the browser:** each browser saves room state and chat in IndexedDB, for the last `KEEP_SESSIONS` sessions, and merges
@@ -146,8 +150,8 @@ Telemetry cards, pex and everything else on film links are unsigned and don't ch
 ### Bad input
 
 A bad signature, unknown type or broken record is dropped, without closing the link. Each author's records are limited
-before they're applied or forwarded: chat at least 500 ms apart, status 1 per second, playback 4 per second, grants and
-films 1 per second. Each link also has a byte budget; a neighbour that keeps going over it is disconnected and not redialled
+before they're applied or forwarded: chat at least 500 ms apart, status 1 per second. Grants are limited inside the replay.
+Film and playback keep only their last 8, and their rates are limited on the link. Each link also has a byte budget; a neighbour that keeps going over it is disconnected and not redialled
 for 10 minutes. These limits are checks every browser applies, so a modified client can ignore them for itself but not for
 others.
 

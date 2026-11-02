@@ -15,7 +15,7 @@
 - Mesh only; the tree is already gone. Hard cutover: no compatibility flags, the film protocol becomes `film/8`.
 - Never push to main or run `./deploy`. Commit on the branch; the user pushes. Env var and secret changes are the user's commands, stated exactly.
 - New rooms keep existing constants: `STALE_MS` 40 s, `START_DELAY` 250 ms, `FUTURE_MS` 1 s, `KEEP_MS`, `KEEP_SESSIONS`, `CHAT_SHOWN` 300, chat text at most 500 characters.
-- Peer limits: chat at least 500 ms apart, status 1/s, playback 4/s, grants and films 1/s each; grant log at most 256 entries.
+- Peer limits: chat at least 500 ms apart, status 1/s; a grant under 1 s after its author's previous counted one doesn't count; grant log keeps all root grants, the latest 64 per author and 256 others; film and playback keep their last 8; chat at most 150 per author. Film and playback rates (4/s and 1/s) are limited per link in `links.ts`.
 - Door list: 3 holders (lowest keys), refresh every 5 min with 30 s jitter, rows seen in the last 12.5 min, at most 16 returned.
 - About 3 room neighbours; status every 15 s and on change.
 - No new translatable text without showing the user the exact English first. Removed messages are removed from all 77 catalogues and `messages/sources/`; `node --import tsx scripts/check-catalogue.ts <code>` stays at 0 problems.
