@@ -1,7 +1,11 @@
 // Which links keep the room mesh whole, decided from the neighbours in status records. Pure: every browser with the same
 // records gets the same answers, so at most one peer in a connected part of the graph acts at a time: both sides of a weak
-// spot can't dial at once, and drops can't add up to a split. Surplus answers only when no weak spot is left, before or
-// after the drop, so it can't undo what repair added and repair has nothing to do after it.
+// spot can't dial at once, and drops can't add up to a split. Views differ for a moment as records flood, so two peers can
+// still dial each other, which costs a link surplus trims later.
+//
+// Repair only dials between blocks (the 2-connected pieces cut vertices join), which merges them. Surplus only drops a link
+// whose ends stay in one block, and taking a link out of a 2-connected block leaves one block only if it leaves its ends
+// together, so no block changes. It can't undo a mend, and repair never dials what surplus dropped.
 //
 // A weak spot is always a cut vertex: with 3 or more peers, one end of any bridge is one, and a graph with none has no
 // bridge. Two peers alone have a bridge and no third to dial, which is fine. A part the graph has already split from is
@@ -36,13 +40,14 @@ function reach(links: Links, from: Key, without?: Key) {
 	return seen;
 }
 
-/** Tarjan's articulation points of what `root` reaches, and how many peers that is. */
-function cutVertices(links: Links, root: Key) {
-	const order = new Map<Key, number>(), cuts = new Set<Key>();
+/** Tarjan's articulation points and blocks of what `root` reaches. */
+function blocks(links: Links, root: Key) {
+	const order = new Map<Key, number>(), cuts = new Set<Key>(), found: Set<Key>[] = [], path: Key[] = [];
 	const walk = (v: Key, parent: Key | null) => {
 		const mine = order.size;
 		let low = mine, children = 0;
 		order.set(v, mine);
+		path.push(v);
 		for (const w of links.get(v)!) {
 			if (w === parent) continue;
 			const seen = order.get(w);
@@ -50,13 +55,15 @@ function cutVertices(links: Links, root: Key) {
 			children++;
 			const below = walk(w, v);
 			low = Math.min(low, below);
-			if (parent !== null && below >= mine) cuts.add(v);
+			if (below < mine) continue;
+			if (parent !== null) cuts.add(v);
+			found.push(new Set([v, ...path.splice(path.lastIndexOf(w))]));
 		}
 		if (parent === null && children > 1) cuts.add(v);
 		return low;
 	};
 	walk(root, null);
-	return { cuts, size: order.size };
+	return { cuts, found };
 }
 
 /** What losing `cut` would leave apart, smallest first, then lowest key first, each in key order. */
@@ -75,7 +82,7 @@ function sides(links: Links, cut: Key) {
 export function repair(g: Graph, me: Key, failed: (a: Key, b: Key) => boolean): Key | null {
 	const links = read(g);
 	if (!links.has(me)) return null;
-	for (const cut of [...cutVertices(links, me).cuts].sort(compareKeys)) {
+	for (const cut of [...blocks(links, me).cuts].sort(compareKeys)) {
 		const all = sides(links, cut);
 		for (const side of all) {
 			const others = all.filter((s) => s !== side).flat().sort(compareKeys);
@@ -85,20 +92,17 @@ export function repair(g: Graph, me: Key, failed: (a: Key, b: Key) => boolean): 
 	return null;
 }
 
-/** A neighbour this one should drop: it has more than NEIGHBOURS, and the graph stays whole without that link. */
+/** A neighbour this one should drop: it has more than NEIGHBOURS, and the graph is as whole without that link. */
 export function surplus(g: Graph, me: Key): Key | null {
 	const links = read(g);
 	if (!links.has(me)) return null;
-	const { cuts, size } = cutVertices(links, me);
-	if (cuts.size) return null;
 	// The end with more neighbours chooses, then the higher key: the door holders, the lowest keys, are the ones with extra.
 	const busier = (a: Key, b: Key) => links.get(b)!.size - links.get(a)!.size || compareKeys(b, a);
-	const whole = () => { const after = cutVertices(links, me); return after.size === size && !after.cuts.size; };
 	for (const a of [...reach(links, me)].filter((k) => links.get(k)!.size > NEIGHBOURS).sort(busier)) {
 		for (const b of [...links.get(a)!].filter((k) => busier(a, k) < 0).sort(busier)) {
 			links.get(a)!.delete(b);
 			links.get(b)!.delete(a);
-			const stays = whole();
+			const stays = blocks(links, a).found.some((block) => block.has(a) && block.has(b));
 			links.get(a)!.add(b);
 			links.get(b)!.add(a);
 			if (stays) return a === me ? b : null;

@@ -95,6 +95,10 @@ describe('repair', () => {
 		// Were `ghost` counted, this ring would have no weak spot.
 		expect(repairs(new Map([['a', ['b', 'ghost']], ['b', ['c']], ['c', ['ghost']]]))).toEqual({ a: 'c' });
 	});
+	it('two views can dial each other: expected, and it costs a link', () => {
+		expect(repair(graph('a-c c-b'), 'a', never)).toBe('b'); // a hasn't heard of e yet
+		expect(repair(graph('a-c c-b a-e e-c'), 'b', never)).toBe('a'); // b has
+	});
 	it('is null for a peer not in the graph', () => expect(repair(graph('a-b b-c'), 'z', never)).toBe(null));
 });
 
@@ -111,8 +115,28 @@ describe('surplus', () => {
 	});
 	it("doesn't take a link whose loss leaves a cut vertex or bridge", () => {
 		expect(drops(graph('h-a h-b h-c h-d i-a i-b i-c i-d'))).toEqual({}); // each of a..d has only 2
-		expect(drops(graph(`${K5} a-z`))).toEqual({}); // z hangs off a: it isn't whole to begin with
 		expect(drops(graph('a-b a-c a-d a-e'))).toEqual({});
+	});
+	it('trims far from a weak spot nobody can mend', () => {
+		const g = graph(`${K5} a-z`), hopeless = (a: Key, b: Key) => a === 'z' || b === 'z';
+		expect(repairs(g, hopeless)).toEqual({});
+		expect(drops(g)).toEqual({ a: 'e' });
+		unlink(g, 'a', 'e');
+		expect(drops(g)).toEqual({ d: 'c' });
+		unlink(g, 'd', 'c');
+		expect(drops(g)).toEqual({ b: 'a' });
+		unlink(g, 'b', 'a');
+		expect(drops(g)).toEqual({}); // nobody has more than 3 now, and z never lost its link
+		expect(plain(g).get('z')).toEqual(new Set(['a']));
+	});
+	it("doesn't undo a mend that leaves the weak spot's cut vertex a cut vertex", () => {
+		// m has three sides: z, a's and e's. z can't reach anyone, so repair joins the other two, and m is still a cut vertex.
+		const g = graph('a-b a-c a-d m-b m-c m-d e-f e-g e-h m-f m-g m-h m-z'), hopeless = (a: Key, b: Key) => a === 'z' || b === 'z';
+		expect(repairs(g, hopeless)).toEqual({ a: 'e' });
+		link(g, 'a', 'e');
+		expect(repairs(g, hopeless)).toEqual({});
+		expect(plain(g).get('a')!.size).toBeGreaterThan(NEIGHBOURS); // a and e could drop it, if it weren't a mend
+		expect(drops(g)).toEqual({});
 	});
 	it('picks a removable link past those that are not', () => {
 		// Two K4s joined by h-i and c-f: i and h rank first, but h-i is one of the two links holding it together.
@@ -178,6 +202,11 @@ function weakSpots(p: Plain) {
 	}
 	return spots;
 }
+/** How many pieces losing each peer leaves, and which links can't be lost: the same shape, the same weak spots and sides. */
+const shape = (p: Plain) => ({
+	sides: Object.fromEntries([...p.keys()].sort().map((v) => [v, groups(p, v).length])),
+	spots: weakSpots(p).map((s) => s.name).sort()
+});
 /** Small and repeatable: the same graphs on every run. */
 function random(seed: number) {
 	let s = seed >>> 0;
@@ -235,7 +264,7 @@ describe('every peer acting on the same graph', () => {
 		expect(stuck).toBeGreaterThan(0);
 	});
 
-	it('never has repair and surplus both answering, so the two cannot undo each other', () => {
+	it('repair and surplus never undo each other, and every drop leaves the graph as whole', () => {
 		let added = 0, dropped = 0;
 		for (let seed = 1; seed <= GRAPHS; seed++) {
 			const rand = random(seed + 1000), g = randomGraph(rand, 9), keys = peers(g);
@@ -245,7 +274,7 @@ describe('every peer acting on the same graph', () => {
 			for (let rounds = 0; ; rounds++) {
 				expect(rounds, `seed ${seed} doesn't settle`).toBeLessThanOrEqual(keys.length ** 2);
 				const dialling = Object.entries(repairs(g, failed)), dropping = Object.entries(drops(g));
-				if (dialling.length) expect(dropping, `seed ${seed}: both at once`).toEqual([]);
+				for (const group of groups(plain(g))) expect(dropping.filter(([me]) => group.includes(me)).length, `seed ${seed}`).toBeLessThanOrEqual(1);
 				if (!dialling.length && !dropping.length) break;
 				for (const [me, to] of dialling) {
 					link(g, me, to);
@@ -257,12 +286,11 @@ describe('every peer acting on the same graph', () => {
 					addedHere.add(pair(me, to));
 				}
 				for (const [me, to] of dropping) {
-					const before = weakSpots(plain(g));
-					expect(before, `seed ${seed}`).toEqual([]);
+					const before = shape(plain(g));
 					unlink(g, me, to);
 					dropped++;
 					expect(plain(g).get(me)!.size, `seed ${seed}`).toBeGreaterThanOrEqual(NEIGHBOURS);
-					expect(weakSpots(plain(g)), `seed ${seed}: ${me} dropped ${to}`).toEqual([]);
+					expect(shape(plain(g)), `seed ${seed}: ${me} dropped ${to}`).toEqual(before);
 					droppedHere.add(pair(me, to));
 				}
 			}
@@ -275,7 +303,7 @@ describe('every peer acting on the same graph', () => {
 		let chosen = 0;
 		for (let seed = 1; seed <= GRAPHS; seed++) {
 			const g = randomGraph(random(seed + 2000), 9), answers = Object.entries(drops(g));
-			expect(answers.length, `seed ${seed}`).toBeLessThanOrEqual(1);
+			for (const group of groups(plain(g))) expect(answers.filter(([me]) => group.includes(me)).length, `seed ${seed}`).toBeLessThanOrEqual(1);
 			for (const [me, to] of answers) {
 				chosen++;
 				expect(surplus(g, to), `seed ${seed}`).not.toBe(me);
