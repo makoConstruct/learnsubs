@@ -5,10 +5,10 @@ import type { Nat, PeerInfo } from './overlay';
 import type { Priority } from './picker';
 import { failure, signalBody, signalObject, type Signal, type SignalBody } from './webrtc';
 
-/** What peers say to each other over a link (film/6), each message checked on arrival. `blocks`: blocks completed
+/** What peers say to each other over a link (film/8), each message checked on arrival. `blocks`: blocks completed
  * since the last of them, of pieces not yet whole, so each can be asked for as soon as it has come. */
 export const PIECE = 1 << 20;
-export const BLOCK = 1 << 18; // what a peer asks for at once: a quarter piece, so an urgent piece comes over several lanes
+export const BLOCK = 1 << 18; // what a peer asks for at once: a quarter piece, so an extra critical piece comes over several lanes
 const BLOCKS = PIECE / BLOCK;
 /** Resource 0 is the meta JSON (the learnsub and the film's details), resource 1 the video file. */
 export const META = 0, VIDEO = 1;
@@ -95,12 +95,12 @@ function blocks(v: unknown): [number, number, number][] | undefined {
 }
 function peer(v: unknown): PeerInfo | undefined {
 	if (!record(v) || !id(v.id) || !Array.isArray(v.neighbours) || v.neighbours.length > MAX_NEIGHBOURS || !v.neighbours.every(id) ||
-		typeof v.share !== 'number' || !(v.share >= 0 && v.share <= 1) || typeof v.nat !== 'string' || !NATS.includes(v.nat) ||
+		typeof v.share !== 'number' || !(v.share >= 0 && v.share <= 1) || (v.ahead !== undefined && !(typeof v.ahead === 'number' && v.ahead >= 0 && v.ahead <= 1)) || typeof v.nat !== 'string' || !NATS.includes(v.nat) ||
 		typeof v.capacity !== 'number' || !(v.capacity >= 0 && Number.isFinite(v.capacity)) ||
 		!flag(v.spare) || !flag(v.saturated) || !flag(v.want) || !count(v.hops) || !count(v.at)) return;
 	const min = lower(v.min);
 	if (!min) return;
-	return { id: v.id, neighbours: v.neighbours, share: v.share, nat: v.nat as Nat, capacity: v.capacity, ...min, spare: v.spare,
+	return { id: v.id, neighbours: v.neighbours, share: v.share, ...(v.ahead !== undefined && { ahead: v.ahead as number }), nat: v.nat as Nat, capacity: v.capacity, ...min, spare: v.spare,
 		saturated: v.saturated, want: v.want, hops: v.hops, at: v.at };
 }
 
@@ -121,14 +121,15 @@ export const PACKED = 0x70;
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 
 /** A pex as bytes, as it goes on the wire: each id written once, and pointed at by its index. Counts
- * and indexes are varints (7 bits a byte, least significant first); `at`, ms after the earliest in it; share, in 65535ths
- * rounded down (so only a whole film reads 1); capacity, whole B/s. PACKED, base `at` (f64), ids (count; each length,
- * UTF-8), peers (count; each id, nat | min << 2 | spare << 3 | saturated << 4 | want << 5, hops, share (u16), capacity,
+ * and indexes are varints (7 bits a byte, least significant first); `at`, ms after the earliest in it; share and ahead,
+ * in 65535ths rounded down (so only a whole film reads 1; no ahead, 0); capacity, whole B/s. PACKED, base `at` (f64), ids
+ * (count; each length, UTF-8), peers (count; each id, nat | min << 2 | spare << 3 | saturated << 4 | want << 5, hops,
+ * share (u16), ahead (u16), capacity,
  * at, neighbours (count; each id)), failed (count; each a, b, at). */
 export function pack(m: { peers: PeerInfo[]; failed: [string, string, number][] }): Uint8Array<ArrayBuffer> {
 	const ids = new Map<string, number>(), add = (s: string) => { if (!ids.has(s)) ids.set(s, ids.size); };
 	let base = Number.MAX_SAFE_INTEGER, most = 33; // a varint is at most 8 bytes; a character at most 3 in UTF-8
-	for (const p of m.peers) { add(p.id); for (const n of p.neighbours) add(n); base = Math.min(base, p.at); most += 51 + 8 * p.neighbours.length; }
+	for (const p of m.peers) { add(p.id); for (const n of p.neighbours) add(n); base = Math.min(base, p.at); most += 53 + 8 * p.neighbours.length; }
 	for (const [a, b, at] of m.failed) { add(a); add(b); base = Math.min(base, at); most += 24; }
 	for (const s of ids.keys()) most += 8 + 3 * s.length;
 	const out = new Uint8Array(most);
@@ -147,9 +148,11 @@ export function pack(m: { peers: PeerInfo[]; failed: [string, string, number][] 
 		uint(ids.get(p.id)!);
 		out[k++] = NATS.indexOf(p.nat) | (p.min ? 4 : 0) | (p.spare ? 8 : 0) | (p.saturated ? 16 : 0) | (p.want ? 32 : 0);
 		uint(p.hops);
-		const share = Math.floor(p.share * 0xffff);
-		out[k++] = share >> 8;
-		out[k++] = share & 0xff;
+		for (const f of [p.share, p.ahead ?? 0]) {
+			const v = Math.floor(f * 0xffff);
+			out[k++] = v >> 8;
+			out[k++] = v & 0xff;
+		}
 		uint(Math.min(Math.round(p.capacity), Number.MAX_SAFE_INTEGER));
 		uint(p.at - base);
 		uint(p.neighbours.length);
@@ -186,10 +189,10 @@ export function unpack(b: ArrayBuffer): unknown {
 	const ref = () => { const i = uint(); if (i >= ids.length) throw invalid(); return ids[i]; };
 	const peers: PeerInfo[] = [], failed: [string, string, number][] = [];
 	for (let n = uint(); n > 0; n--) {
-		const p = ref(), f = byte(), hops = uint(), share = (byte() << 8 | byte()) / 0xffff, capacity = uint(), at = base + uint();
+		const p = ref(), f = byte(), hops = uint(), share = (byte() << 8 | byte()) / 0xffff, ahead = (byte() << 8 | byte()) / 0xffff, capacity = uint(), at = base + uint();
 		const neighbours: string[] = [];
 		for (let c = uint(); c > 0; c--) neighbours.push(ref());
-		peers.push({ id: p, neighbours, share, nat: NATS[f & 3] as Nat, capacity, ...((f & 4) !== 0 && { min: true as const }), spare: !!(f & 8),
+		peers.push({ id: p, neighbours, share, ahead, nat: NATS[f & 3] as Nat, capacity, ...((f & 4) !== 0 && { min: true as const }), spare: !!(f & 8),
 			saturated: !!(f & 16), want: !!(f & 32), hops, at });
 	}
 	for (let n = uint(); n > 0; n--) failed.push([ref(), ref(), base + uint()]);

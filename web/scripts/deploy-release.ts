@@ -9,6 +9,7 @@ import { resolve } from 'node:path';
 import { admin } from './admin';
 import { deploymentConfig } from './deployment-config';
 import { internal } from '../convex/_generated/api';
+import { isPair, newSigningKey, signingKeyOf } from '../convex/cowatchKey';
 import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 import { requireOpenable, safeError } from '../src/lib/learnsub/unopenable';
 import { release, type ReleaseTarget } from '../src/lib/learnsub/release';
@@ -29,6 +30,20 @@ async function ensureLibraryKey() {
 			console.log('Created the production library key.');
 		} else console.log('Preserved the production library key.');
 	} catch { throw new Error('Could not read, validate or initialize LIBRARY_KEY_SECRET; release blocked.'); }
+}
+/** Cowatch's signing key (convex/cowatchKey.ts): made if there's none, else checked to be a key whose halves match. */
+async function ensureCowatchKey() {
+	// As ensureLibraryKey: never stream this command's output or include its arguments in an exception.
+	let made = false;
+	try {
+		const { stdout } = await capture('npx', ['convex', 'env', 'get', 'COWATCH_SIGNING_JWK', '--prod'], { cwd: web });
+		const raw = stdout.trim();
+		if (!raw) {
+			await capture('npx', ['convex', 'env', 'set', 'COWATCH_SIGNING_JWK', await newSigningKey(), '--prod'], { cwd: web });
+			made = true;
+		} else if (!(await isPair(signingKeyOf(raw)))) throw new Error('invalid');
+	} catch { throw new Error('Could not read, validate or initialize COWATCH_SIGNING_JWK; release blocked.'); }
+	console.log(made ? 'Created the production cowatch signing key.' : 'Preserved the production cowatch signing key.');
 }
 async function verifySite(site: string) {
 	const expected = await readFile(new URL('../build/index.html', import.meta.url), 'utf8');
@@ -60,6 +75,7 @@ async function main() {
 		},
 		functions: async () => {
 			await ensureLibraryKey();
+			await ensureCowatchKey();
 			await command('npx', ['convex', 'deploy', '-y', '--cmd', 'vite build', '--cmd-url-env-var-name', 'PUBLIC_CONVEX_URL']);
 		},
 		preflight: () => requireOpenable(backend),

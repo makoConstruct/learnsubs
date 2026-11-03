@@ -80,7 +80,7 @@ describe('cards on the wire', () => {
 
 describe('cardOf', () => {
 	it('builds a card from two telemetry snapshots: rates to 2 significant figures, buffer to 0.1 s, TURN where either end is a relay', () => {
-		const link = (bytesIn: number, remote = 'srflx') => ({ peer: 'b', kind: 'neighbour' as const, lanes: 2, bytesIn, bytesOut: 0,
+		const link = (bytesIn: number, remote = 'srflx') => ({ peer: 'b', lanes: 2, bytesIn, bytesOut: 0,
 			path: { local: 'host', remote, protocol: 'udp', rttMs: 41 } });
 		const before = { at: 0, links: [link(0)], nats: {}, cards: [] }, after = { at: 1000, links: [link(15_432, 'relay')], nats: {}, buffer: 12.4567, cards: [] };
 		const c = cardOf('me', before as Telemetry, after as Telemetry, { nat: 'cone', mapping: 'stable', ip: 'v4' });
@@ -88,11 +88,11 @@ describe('cardOf', () => {
 			links: [{ peer: 'b', relayed: true, rtt: 41, down: 120_000, up: 0, lanes: 2 }] });
 		expect(cardOf('me', null, after as Telemetry, {}).links[0].down).toBe(0);
 	});
-	it('carries a tree link’s 12 lanes through the parser, and drops a card with 13', () => {
-		const link = { peer: 'b', kind: 'child' as const, lanes: 12, bytesIn: 0, bytesOut: 0 };
+	it('carries a link’s 8 lanes through the parser, and drops a card with 9', () => {
+		const link = { peer: 'b', lanes: 8, bytesIn: 0, bytesOut: 0 };
 		const c = cardOf('me', null, { at: 0, links: [link], nats: {}, cards: [] }, {});
 		expect(parseCards([c])).toEqual([c]);
-		expect(parseCards([card('c', 1, [{ lanes: 13 }])])).toEqual([]);
+		expect(parseCards([card('c', 1, [{ lanes: 9 }])])).toEqual([]);
 	});
 	it('leaves this peer and peers not in the room out of a card’s other links', () => {
 		const c = card('c', 1, [{ peer: 'me' }, { peer: 'b' }, { peer: 'gone' }]);

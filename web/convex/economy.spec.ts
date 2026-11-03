@@ -3,8 +3,9 @@ import { convexTest, type TestConvex } from 'convex-test';
 import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import schema from './schema';
-import { jobQ, post, settle } from './economy';
+import { jobQ, post, settle, FREE_MAX_CHARS } from './economy';
 import { DEFAULT_ESTIMATOR, KINDS, predict, range } from './estimator';
+import { nzDay } from './settings';
 import { asDispatched, layered, layersDone } from './jobs.fixture';
 
 vi.mock('./r2', () => ({ r2: {
@@ -36,7 +37,7 @@ const pool = (t: T, name: keyof Pools, value: number) => t.run(async (ctx) => {
 });
 const settings = async (t: T, { freeAnon, freeAccount, ...s }: Partial<Doc<'settings'>> & Pools) => {
 	for (const [name, value] of Object.entries({ freeAnon, freeAccount })) if (value !== undefined) await pool(t, name as keyof Pools, value);
-	return t.run((ctx) => ctx.db.insert('settings', { lockAll: false, lockTranscribe: false, notifyOnUse: false, milestoneAt: [], ...s }));
+	return t.run((ctx) => ctx.db.insert('settings', { lockAll: false, lockTranscribe: false, notifyOnUse: false, milestoneAt: [], dailyAllowance: 0, ...s }));
 };
 /** The settings, with the free pools' counts (missing: unset). */
 const knobs = (t: T) => t.run(async (ctx) => {
@@ -65,7 +66,7 @@ async function started(who: Who, upTo?: number) {
 /** create → uploadUrl, as `who`: a job waiting to start. */
 async function uploaded(who: Who, extra: Partial<{ srcChars: number; trChars: number }> = {}, roles: ('audio' | 'src_subs' | 'tr_subs')[] = ['audio']) {
 	const jobId = await who.mutation(api.jobs.create, { ...input, ...extra });
-	for (const role of roles) await who.mutation(api.jobs.uploadUrl, { jobId, key, role });
+	for (const role of roles) await who.mutation(api.jobs.uploadUrl, { jobId, key, role, bytes: 1 });
 	return jobId;
 }
 const spend = (usd: number, kind = 'transcribe') => ({ type: 'spend' as const, kind, usd });
@@ -231,6 +232,29 @@ describe('admission', () => {
 		const jobId = await t.mutation(api.jobs.addTranslation, add);
 		expect(await job(t, jobId)).toMatchObject({ free: 'anon', q: { srcGuessed: true, mms: false, translations: 1 } });
 		expect((await job(t, jobId)).q?.transcriber).toBeUndefined();
+	});
+});
+
+describe('a job too long to be free', () => {
+	const long = { lang: 'ja' as const, minutes: 90, srcChars: FREE_MAX_CHARS + 1, trChars: 0, hasSrcSubs: true, hasTrSubs: false };
+	it('gets no free slot, and is offered at its price', async () => {
+		const t = convexTest(schema, modules), id = await user(t, 1000 * USD);
+		await settings(t, { freeAnon: 5, freeAccount: 5, freePerAccount: 5 });
+		expect(await t.query(api.economy.offer, { ...long, srcChars: FREE_MAX_CHARS })).toMatchObject({ kind: 'anon' });
+		expect(await t.query(api.economy.offer, long)).toMatchObject({ kind: 'signIn', account: 0 });
+		expect(await as(t, id).query(api.economy.offer, long)).toMatchObject({ kind: 'paid' });
+		const who = as(t, id), jobId = await uploaded(who, { srcChars: FREE_MAX_CHARS + 1 }, ['audio', 'src_subs']);
+		await who.mutation(api.jobs.start, { jobId, key });
+		expect(await job(t, jobId)).toMatchObject({ status: 'queued', margin: expect.any(Number) });
+		expect((await job(t, jobId)).free).toBeUndefined();
+		expect((await knobs(t)).freeAnon).toBe(5);
+	});
+	it('is refused without the credit', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 5 });
+		const jobId = await uploaded(t, { trChars: FREE_MAX_CHARS + 1 }, ['audio', 'tr_subs']);
+		await expect(t.mutation(api.jobs.start, { jobId, key })).rejects.toThrow();
+		expect((await knobs(t)).freeAnon).toBe(5);
 	});
 });
 
@@ -413,6 +437,56 @@ describe('the fit', () => {
 	});
 });
 
+describe('the daily allowance', () => {
+	const used = (t: T) => t.run(async (ctx) => (await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', 'freeDailyUsed')).unique())?.value);
+	const offer = (t: T) => t.query(api.economy.offer, { lang: 'ja', minutes: 90, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false });
+
+	it('is used before the anonymous pool, and /get shows their sum', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { dailyAllowance: 1, freeAnon: 1 });
+		expect(await offer(t)).toEqual({ kind: 'anon', left: 2 });
+		expect(await job(t, await started(t))).toMatchObject({ free: 'daily' });
+		expect(await used(t)).toBe(1);
+		expect((await knobs(t)).freeAnon).toBe(1);
+		expect(await offer(t)).toEqual({ kind: 'anon', left: 1 });
+		expect(await job(t, await started(t))).toMatchObject({ free: 'anon' });
+		expect((await knobs(t)).freeAnon).toBe(0);
+		await expect(started(t)).rejects.toMatchObject({ data: { code: 'make.signIn' } });
+	});
+	it('starts at 20 and shows in the console', async () => {
+		const t = convexTest(schema, modules);
+		expect((await t.query(internal.economy.consoleEconomy, {})).pools).toMatchObject({ dailyAllowance: 20, freeDaily: 20 });
+		await t.mutation(internal.settings.set, { dailyAllowance: 3 });
+		expect((await t.query(internal.economy.consoleEconomy, {})).pools).toMatchObject({ dailyAllowance: 3, freeDaily: 3 });
+		await expect(t.mutation(internal.settings.set, { dailyAllowance: -1 })).rejects.toThrow();
+	});
+	it('a failed job gives its slot back', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { dailyAllowance: 1 });
+		const jobId = await started(t);
+		await t.run(async (ctx) => { await settle(ctx, (await ctx.db.get(jobId))!, 'failed'); });
+		expect(await used(t)).toBe(0);
+	});
+	it('comes back when the day changes in New Zealand, and only then', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { dailyAllowance: 2 });
+		vi.setSystemTime(Date.UTC(2026, 10, 2, 10, 59)); // NZDT: 23:59 on the 2nd
+		await t.mutation(internal.settings.resetDaily, {});
+		await started(t);
+		await t.mutation(internal.settings.resetDaily, {});
+		expect(await used(t)).toBe(1);
+		vi.setSystemTime(Date.UTC(2026, 10, 2, 11, 0)); // 00:00 on the 3rd
+		await t.mutation(internal.settings.resetDaily, {});
+		expect(await used(t)).toBe(0);
+	});
+	it('its day is the date in New Zealand, summer and winter', () => {
+		expect(nzDay(Date.UTC(2026, 11, 31, 10, 59))).toBe('2026-12-31');
+		expect(nzDay(Date.UTC(2026, 11, 31, 11, 0))).toBe('2027-01-01');
+		expect(nzDay(Date.UTC(2026, 5, 30, 11, 59))).toBe('2026-06-30');
+		expect(nzDay(Date.UTC(2026, 5, 30, 12, 0))).toBe('2026-07-01');
+	});
+});
+
 describe('what /get and /you show', () => {
 	const ask = { lang: 'ja' as const, minutes: 90, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false };
 	it('offer says anon, then account, then signIn or paid, as start would decide', async () => {
@@ -457,7 +531,7 @@ describe('what /get and /you show', () => {
 		const ask = { lang: 'ja' as const, minutes: 90, srcChars: 0, trChars: 1000, hasSrcSubs: false, hasTrSubs: true, addition: true };
 		const uploadedAddition = async (who: { mutation: TestConvex<typeof schema>['mutation'] }, sourceId: Id<'sources'>) => {
 			const jobId = await who.mutation(api.jobs.addTranslation, add(sourceId));
-			await who.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs' });
+			await who.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs', bytes: 1 });
 			return jobId;
 		};
 		it('costs the influences on the track\'s dialogue or the source\'s, whichever is more, one translation, and no gloss', () => {
@@ -588,7 +662,7 @@ describe('what /get and /you show', () => {
 		await started(bo);
 		expect(await t.query(api.economy.history, {})).toEqual([]);
 		const rows = await ana.query(api.economy.history, {});
-		expect(rows).toEqual([{ _id: mine, _creationTime: expect.any(Number), title: 'Film', status: 'done', estimate: expect.any(Object), free: 'account' }]);
+		expect(rows).toEqual([{ _id: mine, _creationTime: expect.any(Number), title: 'Film', status: 'done', estimate: expect.any(Object), free: true }]);
 	});
 	it('statement lines name their job\'s film', async () => {
 		const t = convexTest(schema, modules);

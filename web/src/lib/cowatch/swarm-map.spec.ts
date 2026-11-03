@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Card, CardLink } from './cards';
 import type { PeerRow } from './session.svelte';
-import { HALO, MAP_W, MARGIN, captionBox, cardLineY, cardOf, easeOut, glide, laneSpeed, lanesOf, laneWidth, mapHeight, meshLayout, nameWidth, pointOn, rateText, ringBox, rttColour, shifted, sidesOf, SPOTS, spotsOf, swarmGraph, treeLayout, treeRows, type MapEdge, type MapGraph, type MapNode, type Placed } from './swarm-map';
+import { HALO, MAP_W, MARGIN, captionBox, cardLineY, cardOf, easeOut, glide, laneSpeed, lanesOf, laneWidth, mapHeight, meshLayout, nameWidth, pointOn, rateText, ringBox, rttColour, shifted, sidesOf, SPOTS, spotsOf, swarmGraph, type MapEdge, type MapGraph, type MapNode, type Placed } from './swarm-map';
 import type { LinkTelemetry, Rate, Telemetry } from './telemetry';
 
 const peer = (id: string) => ({ _id: id, name: id.toUpperCase(), hue: id.charCodeAt(0), angle: 30 }) as unknown as PeerRow;
 const card = (id: string, at: number, links: Partial<CardLink>[] = [], about: Partial<Card> = {}): Card =>
 	({ id, at, ...about, links: links.map((l) => ({ peer: 'x', relayed: false, down: 0, up: 0, lanes: 1, ...l })) });
-const link = (p: string, path?: LinkTelemetry['path']): LinkTelemetry => ({ peer: p, kind: 'neighbour', lanes: 1, bytesIn: 0, bytesOut: 0, ...(path && { path }) });
+const link = (p: string, path?: LinkTelemetry['path']): LinkTelemetry => ({ peer: p, lanes: 1, bytesIn: 0, bytesOut: 0, ...(path && { path }) });
 const snap = (o: Partial<Telemetry> = {}): Telemetry => ({ at: 0, links: [], nats: {}, cards: [], ...o });
 const room = ['a', 'b', 'c'].map(peer);
 const graph = (o: { snap: Telemetry | null; rates?: Map<string, Rate>; peers?: PeerRow[] }) =>
@@ -77,35 +77,10 @@ const inside = (placed: Placed, h: number) => {
 };
 
 describe('mapHeight', () => {
-	it('grows by 60 per 8 people past 8 in a mesh, up to 640', () => {
+	it('grows by 60 per 8 people past 8, up to 640', () => {
 		expect(mapHeight(mapOf(ids(8)))).toBe(355);
 		expect(mapHeight(mapOf(ids(9)))).toBe(415);
 		expect(mapHeight(mapOf(ids(100)))).toBe(640);
-	});
-	it('gives a tree 110 between rows inside the margins, from 355 up to 640', () => {
-		expect([1, 2, 3, 4, 5, 6, 8].map((rows) => mapHeight(mapOf(ids(8)), rows))).toEqual([355, 355, 355, 465, 575, 640, 640]);
-		expect(mapHeight(mapOf(ids(8)), 4)).toBe(MARGIN.top + 3 * 110 + MARGIN.bottom);
-	});
-});
-
-describe('tree layout', () => {
-	const g = mapOf(['c', 'x', 'a', 's', 'b']), parents: Record<string, string> = { a: 's', b: 's', c: 'a' };
-	const parentOf = (id: string) => parents[id];
-	it('rows by depth from the source in room order, with those it never reaches on the last row', () => {
-		expect(treeRows(mapOf(['s', 'a', 'b', 'c', 'x']), parentOf, 's')).toEqual([['s'], ['a', 'b'], ['c'], ['x']]);
-		expect(treeRows(g, parentOf, 's')).toEqual([['s'], ['a', 'b'], ['c'], ['x']]);
-		const loop: Record<string, string> = { p: 'q', q: 'p', a: 's' };
-		expect(treeRows(mapOf(['p', 's', 'q', 'a']), (id) => loop[id], 's')).toEqual([['s'], ['a'], ['p', 'q']]);
-		expect(treeRows(g, parentOf, null)).toEqual([['c', 'x', 'a', 's', 'b']]);
-		expect(treeRows(g, parentOf, 'gone')).toEqual([['c', 'x', 'a', 's', 'b']]);
-	});
-	it('puts children below their parent, a lone child under it, and everyone inside the margins', () => {
-		const h = mapHeight(g, 4), placed = treeLayout(g, parentOf, 's', h);
-		expect([...placed.keys()].sort()).toEqual(['a', 'b', 'c', 's', 'x']);
-		for (const [child, parent] of Object.entries(parents)) expect(placed.get(child)!.y).toBeGreaterThan(placed.get(parent)!.y);
-		expect(placed.get('c')!.x).toBe(placed.get('a')!.x);
-		inside(placed, h);
-		inside(treeLayout(g, parentOf, null, h), h);
 	});
 });
 
@@ -327,8 +302,8 @@ describe('spotsOf', () => {
 		const near: Placed = new Map([['a', { x: 200, y: 100 }], ['b', { x: 400, y: 100 }]]); // 0.2 of the way is inside a's labels
 		expect(spotsOf(g(['a', 'b'], [e]), near, 15, undefined, new Map([[e, 0.2]])).get(e)).toBe(0.5);
 	});
-	it('fits a card between a tree’s rows, its parent’s caption moved aside', () => {
-		const at: Placed = new Map([['a', { x: 500, y: 60 }], ['b', { x: 500, y: 170 }]]); // one row (110) apart
+	it('fits a card between two nodes one above the other, the upper’s caption moved aside', () => {
+		const at: Placed = new Map([['a', { x: 500, y: 60 }], ['b', { x: 500, y: 170 }]]); // 110 apart
 		const e: MapEdge = { a: 'a', b: 'b', rtt: 20, relayed: false, ab: { rate: 1_000_000 }, ba: { rate: 40_000 } }, graph = g(['a', 'b'], [e]);
 		const sides = sidesOf(graph, at, 15, 355);
 		expect(sides.get('a')).not.toBe('below');

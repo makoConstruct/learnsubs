@@ -102,7 +102,7 @@ class PipelineTranslationsTest(unittest.TestCase):
 
         self.input_fetches = []
 
-        def fetch(url, path):
+        def fetch(url, path, limit=None):
             if url == "family-source":
                 self.base_fetched = getattr(self, "base_fetched", 0) + 1
                 return path.write_bytes(family)
@@ -138,7 +138,7 @@ class PipelineTranslationsTest(unittest.TestCase):
             (directory / "gloss.srt").write_text(SRT.format("Good day"))
             return 0.01
 
-        async def influences(directory, lang, tr=None, spend=None):
+        async def influences(directory, lang, tr=None, spend=None, max_questions=None):
             self.scored.append((directory.name, tr.code, tr.name))
             spend(0.02)
             units = json.loads((directory / "units.json").read_text())
@@ -350,6 +350,71 @@ class PipelineTranslationsTest(unittest.TestCase):
             with self.subTest(**languages), self.assertRaises(ValueError):
                 self.produce(english=True, **languages)
             self.assertEqual(self.aligned, 0)
+
+
+class LimitsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.d = Path(self.tmp.name)
+
+    def test_a_download_stops_at_its_limit(self):
+        import httpx
+        client = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, content=b"x" * 2000)))
+        with patch("httpx.stream", client.stream):
+            serve.fetch("https://files.test/a", self.d / "a", 2000)
+            self.assertEqual((self.d / "a").stat().st_size, 2000)
+            with self.assertRaisesRegex(ValueError, "larger than"):
+                serve.fetch("https://files.test/a", self.d / "b", 1999)
+
+    def lines(self, name, n, text="hello"):
+        (self.d / name).write_text("".join(f"{i + 1}\n00:00:01,000 --> 00:00:02,000\n{text}\n\n" for i in range(n)))
+        return self.d / name
+
+    def test_a_free_job_has_a_limit_on_lines_and_a_paid_one_doesnt(self):
+        srt = self.lines("tr.srt", 3)
+        with patch.object(serve, "FREE_MAX_CUES", 2):
+            serve.check_chars("translation", srt, None)
+            with self.assertRaisesRegex(ValueError, "free job"):
+                serve.check_chars("translation", srt, None, free=True)
+
+    def test_dialogue_past_what_can_be_processed_fails_any_job(self):
+        with patch.object(serve, "MAX_CHARS", 10), self.assertRaisesRegex(ValueError, "can be processed"):
+            serve.check_chars("translation", self.lines("tr.srt", 3), None)
+
+    def test_too_many_styles_fail_before_the_sign_detection(self):
+        events = "".join(f"Dialogue: 0,0:00:01.00,0:00:02.00,s{i},,0,0,0,,hi\n" for i in range(4))
+        path = self.d / "a.ass"
+        path.write_text("[Script Info]\n[V4+ Styles]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+                        + events)
+        with patch.object(serve, "MAX_STYLES", 3), self.assertRaisesRegex(ValueError, "styles"):
+            serve.as_srt(path, self.d / "tr.srt")
+
+    def test_word_pairs_go_by_dialogue_and_a_free_job_has_a_ceiling(self):
+        self.lines("src.srt", 1), self.lines("tr.srt", 1)
+        self.assertEqual(serve.question_limit(self.d), serve.MIN_QUESTIONS)
+        self.lines("src.srt", 1000)
+        self.assertEqual(serve.question_limit(self.d), 10 * 5005)
+        with patch.object(serve, "FREE_MAX_QUESTIONS", 40_000):
+            self.assertEqual(serve.question_limit(self.d), 50_050)
+            self.assertEqual(serve.question_limit(self.d, True), 40_000)
+
+    def test_influence_stops_before_scoring_too_many_word_pairs(self):
+        unit = {"id": 0, "src_words": ["a"] * 30, "tr_words": ["b"] * 30}
+        (self.d / "units.json").write_text(json.dumps([unit]))
+
+        async def merged(_, units, *args, **kwargs):
+            return units
+
+        def jev(**kwargs):
+            async def close():
+                pass
+            return SimpleNamespace(close=close)
+
+        with patch.object(influence, "merge_crossed", merged), patch.object(influence, "Jev", jev), \
+                patch.object(influence, "score_units", side_effect=AssertionError("scored")), \
+                self.assertRaisesRegex(ValueError, "word pairs"):
+            asyncio.run(influence.run_section(self.d, LANG, max_questions=899))
 
 
 class UploadLayersTest(unittest.TestCase):

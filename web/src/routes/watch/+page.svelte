@@ -179,6 +179,24 @@
 	const offer = useQuery(api.economy.offer, () => (missingLanguage && entry.data
 		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true } : 'skip'));
 	let adding = $state(false), addError = $state(''), sameAsked = $state(false);
+	// Add gloss is never greyed out: a press while the offer or a chosen source is on its way waits for them, and one
+	// the offer refuses brings the line that says why into view.
+	let glossWanted = $state(false);
+	const glossRefused = $derived(offer.data?.kind === 'signIn' || offer.data?.kind === 'credit');
+	let glossSection = $state<HTMLElement>();
+	function pressGloss() {
+		if (!offer.data || choosing !== null) return void (glossWanted = true);
+		glossWanted = false;
+		if (glossRefused) {
+			const line = glossSection?.querySelector<HTMLElement>('.needs');
+			line?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+			line?.querySelector('a')?.focus({ preventScroll: true });
+			return;
+		}
+		if (missingLanguage === entry.data?.lang) sameAsked = true;
+		else void addGloss();
+	}
+	$effect(() => { if (glossWanted && offer.data && choosing === null) untrack(pressGloss); });
 	async function addGloss() {
 		const fp = picked.fp, f = picked.file;
 		if (!entrySource || !fp || !f || !entryKey || !missingLanguage || choosing) return;
@@ -252,8 +270,9 @@
 		try {
 			jobId = await client.mutation(api.jobs.addTranslation, { sourceId, fp, size: f.size, key, target: option.language, kind: 'subtitles', trChars: option.analysis.chars });
 			await rememberKey(`job:${jobId}`, key); // the job page opens the result without asking for the video
-			const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs' });
-			const put = await fetch(url, { method: 'PUT', body: new Blob([option.text], { type: 'text/plain' }), signal: active.signal });
+			const body = new Blob([option.text], { type: 'text/plain' });
+			const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs', bytes: body.size });
+			const put = await fetch(url, { method: 'PUT', body, signal: active.signal });
 			if (!put.ok) throw new Error(t('make.get.uploadFailedStatus', { status: put.status }));
 			await client.mutation(api.jobs.start, { jobId, key, upTo: shown.kind === 'paid' ? shown.high : 0 });
 			started = true;
@@ -357,10 +376,9 @@
 		} catch (err) { if (picked.file === f) fail((reason) => t('watch.fail.readFile', { reason, name: f.name }), err); }
 	}
 	// Watching together: start a new session with this film on. A session this tab was already in is left first.
-	// `sharing`: which of the two buttons was pressed (the film goes down a tree, or through a mesh), while the visitor
-	// chooses a name first.
+	// `sharing`: while the visitor chooses a name first.
 	let player: Player | undefined = $state();
-	let sharing = $state<'tree' | 'mesh' | null>(null), shareBusy = $state(false), shareError = $state('');
+	let sharing = $state(false), shareBusy = $state(false), shareError = $state('');
 	const title = $derived(entry.data?.title ?? picked.file?.name ?? t('watch.defaultTitle'));
 
 	// Problem reports (the player adds its own, and a cowatch session its own).
@@ -377,7 +395,7 @@
 			error, sourceError, subtitleError, addError, subsError, shareError
 		}
 	});
-	async function share(mode: 'tree' | 'mesh') {
+	async function share() {
 		if (!player || (plain && embeddedReading)) return;
 		shareBusy = true;
 		shareError = '';
@@ -385,7 +403,7 @@
 			const at = player.playback();
 			if (!at.duration) throw new Error(t('watch.error.waitForVideo'));
 			await cowatch.session?.leave();
-			const s = (cowatch.session = await Session.start(client, mode));
+			const s = (cowatch.session = await Session.start(client));
 			const f = picked.file!;
 			await s.putOn(f, picked.fp ?? (await fingerprint(f)), plain
 				? { kind: 'plain', title, ...(selectedAudio !== null && { audioTrack: selectedAudio }), subtitles: embedded }
@@ -400,8 +418,8 @@
 	}
 </script>
 
-{#snippet offerLine(o: NonNullable<typeof offer.data>, signIn: string)}
-	<p class:error={o.kind === 'credit'}>
+{#snippet offerLine(o: NonNullable<typeof offer.data>, signIn: string, marked = false)}
+	<p class:error={o.kind === 'credit'} class:needs={marked && (o.kind === 'signIn' || o.kind === 'credit')}>
 		{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}
 		{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
 		{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })} {/if}<a href="/you">{signIn}</a>
@@ -441,8 +459,7 @@
 		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} onready={() => { playerReadyFor = picked.file; }}>
 		{#snippet actions()}
 			{#if !sharing}
-				<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share('tree') : (sharing = 'tree'))}>{t('watch.watchTogether')}</button>
-				<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share('mesh') : (sharing = 'mesh'))}>{t('watch.watchTogetherMesh')}</button>
+				<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share() : (sharing = true))}>{t('watch.watchTogether')}</button>
 			{/if}
 		{/snippet}
 	</Player>
@@ -462,12 +479,11 @@
 	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError} <ReportButton category="tracks" detail={subtitleError} /></p>{/if}
 	{#if shareError}<p class="error">{shareError} <ReportButton category="together" detail={shareError} /></p>{/if}
 	{#if sharing}
-		{@const mode = sharing}
 		<section class="measure" style="margin-top:28px">
-			<h3>{mode === 'mesh' ? t('watch.watchTogetherMesh') : t('watch.watchTogether')}</h3>
-			<p class="small dim">{mode === 'mesh' ? t('watch.together.explainMesh') : t('watch.together.explain')}</p>
+			<h3>{t('watch.watchTogether')}</h3>
+			<p class="small dim">{t('watch.together.explainMesh')}</p>
 			<About />
-			<Identity action={t('watch.together.start')} busy={shareBusy || (plain && embeddedReading)} onsubmit={() => share(mode)} />
+			<Identity action={t('watch.together.start')} busy={shareBusy || (plain && embeddedReading)} onsubmit={share} />
 		</section>
 	{/if}
 {:else}
@@ -498,10 +514,10 @@
 	</section>
 {/if}
 {#if ready && missingLanguage}
-	<section class="measure add-gloss">
+	<section class="measure add-gloss" bind:this={glossSection}>
 		<p>{t('watch.gloss.missing', { language: languageName(missingLanguage) })}
-			<button type="button" class="btn alt small" disabled={adding || choosing !== null || !offer.data || offer.data.kind === 'signIn' || offer.data.kind === 'credit'} onclick={() => (missingLanguage === entry.data?.lang ? (sameAsked = true) : addGloss())}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
-		{#if offer.data}{@render offerLine(offer.data, t('watch.gloss.signIn', { language: languageName(missingLanguage) }))}{/if}
+			<button type="button" class="btn alt small" disabled={adding} aria-busy={glossWanted} onclick={pressGloss}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
+		{#if offer.data}{@render offerLine(offer.data, t('watch.gloss.signIn', { language: languageName(missingLanguage) }), true)}{/if}
 		<p class="small dim">{t('watch.gloss.explain')}</p>
 		{#if sameAsked}<SameLanguage language={missingLanguage} onconfirm={addGloss} />{/if}
 		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}

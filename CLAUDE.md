@@ -53,7 +53,7 @@ how long it will take and ask.
   affected state is the test.
 - e2e runs against a running dev server and the Convex backend in `web/.env.local`:
   `PLAYWRIGHT_TEST_BASE_URL=http://127.0.0.1:5173 npx playwright test e2e/<file>:<line>`. Most specs take seconds a test.
-- `cowatch.spec`, `peer-relay.spec` and `peer-relay-tree.spec` pass films between browsers over WebRTC, 30 s or more a
+- `cowatch.spec` and `peer-relay.spec` pass films between browsers over WebRTC, 30 s or more a
   test (all of cowatch.spec is about half an hour). `playwright.config.ts` skips them unless `E2E_SLOW=1`; run them one
   test at a time (`file:line` or `-g`), and the whole set only when the user asks.
 

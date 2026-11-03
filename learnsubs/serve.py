@@ -43,6 +43,18 @@ MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs sp
 ATTEMPTS = 4  # per callback request and upload, 1, 2 and 4 s apart, on transport errors, 408, 429 and 5xx
 URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"<>]+", re.I)
 FORMAT_VERSION = 4
+# What can be processed at all, paid or not (web/convex/jobs.ts checks the same, before the job starts): bytes of the
+# uploads, the minutes and dialogue (code points, per side), and ASS styles, which the sign detection goes over in turn.
+MAX_AUDIO_BYTES = 256 << 20
+MAX_SUBS_BYTES = 64 << 20
+MAX_MINUTES = 360
+MAX_CHARS = 5_000_000
+MAX_STYLES = 5000
+# Word pairs a job may ask about, per character of dialogue on both sides and at least: real jobs ask 1 to 5 (and one
+# cue of thousands of words would ask millions), and a job's charge stops at its estimate, which goes by characters.
+QUESTIONS_PER_CHAR, MIN_QUESTIONS = 10, 20_000
+# A free job's limits (web/convex/economy.ts FREE_MAX_CHARS is how much dialogue is free): a paid one pays by its size.
+FREE_MAX_CHARS, FREE_MAX_CUES, FREE_MAX_QUESTIONS = 200_000, 50_000, 2_000_000
 # How much of a source's dialogue subtitles added to it must cover (web/src/lib/subs/own-subtitles.ts says the same to
 # the viewer, first). Signs-only and partial tracks and tracks for another cut fall below it.
 MIN_SOURCE_OVERLAP = 0.5
@@ -205,12 +217,18 @@ def job_caches(d: Path):
             m.CACHE = cache
 
 
-def fetch(url: str, path: Path):
+def fetch(url: str, path: Path, limit: int | None = None):
+    """The file at url, or ValueError once it passes `limit` bytes: uploads are signed for their size, but this runs
+    whatever is there."""
     import httpx
     with httpx.stream("GET", url, timeout=600, follow_redirects=True) as r:
         r.raise_for_status()
+        got = 0
         with path.open("wb") as f:
             for chunk in r.iter_bytes(1 << 20):
+                got += len(chunk)
+                if limit is not None and got > limit:
+                    raise ValueError(f"{path.stem} is larger than the {limit >> 20} MB that can be processed")
                 f.write(chunk)
 
 
@@ -221,11 +239,26 @@ def dialogue_chars(srt: Path) -> int:
     return sum(len(e.plaintext.strip()) for e in pysubs2.load(str(srt)))
 
 
-def check_chars(name: str, srt: Path, claimed) -> None:
-    """Fail a job whose subtitles have much more dialogue than the estimate was made for."""
-    if claimed is not None and (n := dialogue_chars(srt)) > claimed * 1.1 + 200:
+def check_chars(name: str, srt: Path, claimed, free=False) -> None:
+    """Fail a job whose subtitles have much more dialogue than the estimate was made for, than can be processed, or, if
+    it's free, more lines than a free job gets (its characters went by the claim)."""
+    import pysubs2
+    lines = [e.plaintext.strip() for e in pysubs2.load(str(srt))]
+    n = sum(map(len, lines))
+    if n > MAX_CHARS:
+        raise ValueError(f"the {name} subtitles have {n} characters of dialogue, more than the {MAX_CHARS} that can be "
+                         "processed")
+    if claimed is not None and n > claimed * 1.1 + 200:
         raise ValueError(f"the {name} subtitles have {n} characters of dialogue, more than the {claimed} the job was "
                          "started for")
+    if free and len(lines) > FREE_MAX_CUES:
+        raise ValueError(f"the {name} subtitles have {len(lines)} lines, more than the {FREE_MAX_CUES} of a free job")
+
+
+def question_limit(td: Path, free=False) -> int:
+    """The word pairs influence may ask about for a translation's directory, by its dialogue (QUESTIONS_PER_CHAR)."""
+    limit = max(MIN_QUESTIONS, QUESTIONS_PER_CHAR * (dialogue_chars(td / "src.srt") + dialogue_chars(td / "tr.srt")))
+    return min(limit, FREE_MAX_QUESTIONS) if free else limit
 
 
 def subtitle_overlap(cues, source_cues) -> float:
@@ -259,6 +292,8 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
     typeset dialogue from signs. Returns where the songs whose lyrics were taken out play (song_windows)."""
     import pysubs2
     subs = pysubs2.SSAFile.from_string(path.read_text(encoding="utf-8"))
+    if (styles := len(set(subs.styles) | {e.style for e in subs})) > MAX_STYLES:
+        raise ValueError(f"these subtitles have {styles} styles, more than the {MAX_STYLES} that can be processed")
     count = lambda: sum(not e.is_comment for e in subs)
     total, tally = count(), []  # what was taken out or joined, with counts: the log's summary and the error's
     ruby = ruby_styles(subs)
@@ -525,10 +560,13 @@ def run_addition(job: dict, rep: Reporter):
         d = Path(tmp)
         source = open_base(job, lang, d)
         rebuild_source(source, lang, d)
+        # A free gloss goes by the entry's minutes, not its text, which a paid job may have made long.
+        if job.get("free") and (n := dialogue_chars(d / "src.srt")) > FREE_MAX_CHARS:
+            raise ValueError(f"this source has {n} characters of dialogue, more than the {FREE_MAX_CHARS} of a free job")
         if tr_subs:
-            fetch(tr_subs, d / "tr.subs")
+            fetch(tr_subs, d / "tr.subs", MAX_SUBS_BYTES)
             as_srt(d / "tr.subs", d / "tr.srt", other=d / "src.srt")
-            check_chars("translation", d / "tr.srt", claim)
+            check_chars("translation", d / "tr.srt", claim, free=job.get("free"))
             check_coverage(d / "tr.srt", source)
         else:
             rep.send({"type": "generated", "sides": ["gloss"]}, now=True)
@@ -551,7 +589,8 @@ def run_addition(job: dict, rep: Reporter):
 
         stage[0] = "influence"
         rep.stage("influence")
-        asyncio.run(run_section(td, lang, tr=tr, spend=lambda usd: rep.spend("influence", usd)))
+        asyncio.run(run_section(td, lang, tr=tr, spend=lambda usd: rep.spend("influence", usd),
+                                max_questions=question_limit(td, job.get("free"))))
         units = json.loads((td / "units_merged.json").read_text())
         infl = json.loads((td / f"influence_jev_{DEFAULT_MODE}.json").read_text())
         exported, misses = export(td, lang, units, infl, with_text=True, kind=kind, language=target)
@@ -596,21 +635,23 @@ def run(job: dict, rep: Reporter):
         if job.get("base"):
             open_base(job, lang, d)
         inputs = job["inputs"]
-        fetch(inputs["audio"], d / "audio")
+        fetch(inputs["audio"], d / "audio", MAX_AUDIO_BYTES)
         src, tr = d / "src.subs", d / "tr.subs"
         if inputs.get("src_subs"):
-            fetch(inputs["src_subs"], src)
+            fetch(inputs["src_subs"], src, MAX_SUBS_BYTES)
         if tr_subs := inputs.get("tr_subs"):
             # tr.srt: the supplied translation in any language (internal name, as in the local work dirs)
-            fetch(tr_subs, tr)
+            fetch(tr_subs, tr, MAX_SUBS_BYTES)
         songs = []  # where the lyrics taken out of either side are sung: not transcribed (transcribe.sound_chunks)
         if src.exists():
             songs += as_srt(src, d / "src.srt", lang=lang, other=tr if tr.exists() else None)
-            check_chars("source", d / "src.srt", job.get("srcChars"))
+            check_chars("source", d / "src.srt", job.get("srcChars"), free=job.get("free"))
         if tr.exists():
             songs += as_srt(tr, d / "tr.srt", other=src if src.exists() else None)
-            check_chars("translation", d / "tr.srt", job.get("trChars"))
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / "audio"), "-ac", "1", "-ar", "16000",
+            check_chars("translation", d / "tr.srt", job.get("trChars"), free=job.get("free"))
+        # Decoded no further than the check below needs: a small file can hold days of silence.
+        longest = ((MAX_MINUTES if claimed is None else claimed) * 1.1 + 3) * 60
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / "audio"), "-ac", "1", "-ar", "16000", "-t", str(longest),
                         str(d / "src_full.wav")], check=True)
         (d / "src_mono16k.wav").hardlink_to(d / "src_full.wav")
         minutes = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
@@ -684,7 +725,8 @@ def run(job: dict, rep: Reporter):
         for kind, language, td in directories:
             print(f"influences for {kind} ({language})")
             asyncio.run(run_section(td, lang, tr=langs.translation(language, allow_und=True),
-                                    spend=lambda usd: rep.spend("influence", usd)))
+                                    spend=lambda usd: rep.spend("influence", usd),
+                                    max_questions=question_limit(td, job.get("free"))))
             units = json.loads((td / "units_merged.json").read_text())
             infl = json.loads((td / f"influence_jev_{DEFAULT_MODE}.json").read_text())
             questions += sum(len(u["src_words"]) * len(u["tr_words"]) for u in units if str(u["id"]) in infl)

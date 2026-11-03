@@ -1,13 +1,11 @@
-import type { ConvexClient } from 'convex/browser';
-import type { Id } from '../../../convex/_generated/dataModel';
 import type { CardSelf } from './cards';
+import type { Key } from './room/wire';
 import type { Film, PeerRow, Room } from './session.svelte';
 import type { Index } from './head';
 import type { Telemetry } from './telemetry';
 import type { Diagnostic, Failure, Mapping, Reach, Signal } from './webrtc';
 
-// A session (session.svelte.ts) gets each film it puts on through one of two networks, as its room's mode says: the
-// tree's (tree/network.ts, "Watch together") or the mesh's (mesh-network.svelte.ts, "Watch together (P2P mesh)").
+// A session (session.svelte.ts) gets each film it puts on through a network (mesh-network.svelte.ts).
 // The session keeps everything else: room, chat, clock, control, film loading and the player.
 
 /** The current film's transport, as the session shows it: none (no film, or this peer is its source), connecting,
@@ -15,20 +13,20 @@ import type { Diagnostic, Failure, Mapping, Reach, Signal } from './webrtc';
 export type LinkState = 'none' | 'connecting' | 'connected' | 'unreachable';
 type Bytes = Uint8Array<ArrayBuffer>;
 
-/** What the session needs of a film's swarm, in either mode. Resource 0 is the meta, 1 the video (META, VIDEO). */
+/** What the session needs of a film's swarm. Resource 0 is the meta, 1 the video (META, VIDEO). */
 export interface FilmSwarm {
 	readonly film: string;
 	readonly welcome: { sizes: [number, number]; video: { type: string; name: string } } | null;
 	readonly diagnostics: Map<string, Diagnostic>;
-	ondiagnostic: (d: Diagnostic) => void;
+	ondiagnostic: (d: Diagnostic, remote: string) => void;
 	/** Who this peer is to the cards it writes and takes (cards.ts); none written while null. */
 	self: CardSelf | null;
 	/** The peers it is linked to, as its links show them (telemetry.ts); `measure`: measure their paths again. */
 	telemetry(measure?: boolean): Telemetry;
 	/** Pieces of a resource. */
 	count(r: number): number;
-	/** A piece; `urgent`: something waits for it. */
-	piece(r: number, i: number, urgent?: boolean): Promise<Bytes>;
+	/** A piece; `extraCritical`: something waits for it. */
+	piece(r: number, i: number, extraCritical?: boolean): Promise<Bytes>;
 	/** Bytes from `start` up to `end` (inclusive) or the end of their piece: the video's reads (stream.ts). */
 	read(r: number, start: number, end: number): Promise<Bytes>;
 	onSignal(from: string, s: Signal): Promise<void>;
@@ -49,10 +47,9 @@ export interface FilmSwarm {
 
 /** The session, as a film's network sees it. */
 export interface Host {
-	readonly client: ConvexClient;
 	readonly room: Room | null;
 	readonly film: Film | null;
-	readonly me: Id<'cowatchPeers'> | null;
+	readonly me: Key | null;
 	/** This peer's row in the room. */
 	readonly mine: PeerRow | undefined;
 	readonly isSource: boolean;
@@ -61,7 +58,8 @@ export interface Host {
 	readonly reach: Reach | undefined;
 	link: LinkState;
 	connectionFailure: Failure | null;
-	auth(): { peer: Id<'cowatchPeers'>; secret: string };
+	/** What this peer's status says of it: the film it's on, and whether it can reach anyone there. */
+	describe(change: { film?: string; unreachable?: boolean }): void;
 	/** The film can come (or is here whole): show it connected, and load its details and stream. */
 	connected(): void;
 }
@@ -81,22 +79,20 @@ export interface Network {
 	readonly swarm: FilmSwarm;
 	/** The room changed, with this film still on. */
 	update(): void;
-	/** After each heartbeat. */
-	beat(): void;
 	/** Try connecting again after being unreachable: this network's part of Session.retry. */
 	retry(): Promise<void>;
 	/** Nobody here has the whole film for others to get it from. */
 	readonly sourceAway: boolean;
 	/** How much of the film peer `p` has, from 0 to 1, as far as this peer knows. */
 	progress(p: PeerRow): number | undefined;
+	/** How much of what's left of the film from its playhead peer `p` has, from 0 to 1, as far as this peer knows. */
+	ahead(p: PeerRow): number | undefined;
 	/** Whether others can get the whole film from peer `p`: a full seed. */
 	seed(p: PeerRow): boolean;
-	/** The peer `p` gets the film from, where the room knows it (a tree's parent). */
-	parent(p: PeerRow): string | undefined;
 	close(): void;
 }
 
 /** What a film's source sends: the meta, and the file. */
 export type Source = { meta: Bytes; file: File };
-/** How a network sends a signal to peer `to` through Convex. */
-export type SignalFn = (to: string, s: Signal) => Promise<unknown>;
+/** How a network sends a signal to peer `to`: over the room's links if there's a way, else through Convex. */
+export type SignalFn = (to: string, s: Signal, sure?: boolean) => Promise<unknown>;

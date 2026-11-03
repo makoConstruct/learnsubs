@@ -2,7 +2,7 @@
  * (design-start-speed.md §2–§3). Pure, no connections: the swarm and its neighbours feed it what they measure. */
 
 import type { Lane, Neighbour } from './neighbour';
-import { choose, contested, cost, CRITICAL, RATE_FLOOR, SOON, URGENT, type Holder, type Priority } from './picker';
+import { choose, contested, cost, CRITICAL, RATE_FLOOR, SOON, EXTRA_CRITICAL, type Holder, type Priority } from './picker';
 import { BLOCK, blockKey } from './protocol';
 import { FRAME } from './webrtc';
 
@@ -14,9 +14,9 @@ export function prior(capacity: number, others: number): number {
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** Why a block was asked: first; again, its asks having gone stuck or closed; moved to another holder or lane
- * (reroute, move); hedged on another holder or lane; moved off a holder still fetching it as it became urgent or
- * critical (escalate), or as it waited on that fetch (unwait, which also hedges); moved as nothing of it came (quiet).
- * A block that comes twice is put down to the later ask's reason. */
+ * (reroute, move); hedged on another holder or lane; moved off a holder still fetching it as it became extra critical
+ * or critical (escalate), or as it waited on that fetch (unwait, which also hedges); moved as nothing of it came
+ * (quiet). A block that comes twice is put down to the later ask's reason. */
 export type Why = 'ask' | 'reask' | 'reroute' | 'move' | 'hedge' | 'hedge-lane' | 'escalate' | 'unwait' | 'quiet';
 /** Of whom a block was asked, on which of its lanes, when, and why; `got`: frames of it that lane has brought, the
  * last `last`; `eta`: when it was expected to come, seconds after it was asked (its holder's EEC then). */
@@ -26,13 +26,13 @@ export type Holding = Holder & { n: Neighbour };
  * still to come of each block; `moved`: how often each block's ask moved to another holder. `waiting`: neighbours'
  * asks for its blocks, sent on as they come. `away`: no neighbour has it or is fetching it. */
 export type Pending = {
-	r: number; i: number; buf: Bytes; frames: Uint8Array; left: number; missing: number[]; asked: Asked[][]; moved: Uint8Array;
-	urgent: boolean; waiting: { res: () => void; rej: (e: Error) => void }[][]; away: boolean;
+	r: number; i: number; buf: Bytes; frames: Uint8Array; left: number; missing: number[]; asked: Asked[][]; moved: Uint8Array; born: number;
+	extraCritical: boolean; waiting: { res: () => void; rej: (e: Error) => void }[][]; away: boolean;
 	promise: Promise<Bytes>; resolve: (b: Bytes) => void; reject: (e: Error) => void
 };
 
 const RTT_GUESS_MS = 100; // a lane's round trip, until measured
-export const HEDGE_MS = 600; // an urgent or critical block on a lane that has sent nothing for this long is asked elsewhere too
+export const HEDGE_MS = 600; // an extra critical or critical block on a lane that has sent nothing for this long is asked elsewhere too
 const SILENT_FRAMES = 3; // a lane that has sent nothing for this many frames' time at its rate, and a round trip, has stalled
 const MOVE = 0.7; // an ask not yet arriving moves to a holder that would bring it in under this share of the time ...
 export const MAX_MOVES = 2; // ... at most this many times
@@ -74,7 +74,7 @@ const silence = (n: Neighbour, l: Lane) => SILENT_FRAMES * FRAME / n.laneRate(l)
 /** Whether a lane that owes has locked up while its holder still sends: nothing from it for its `silence`, and a needed
  * frame on another of the holder's lanes after that. An association recovering from a loss (a burst into a full queue
  * at the start, then retransmission timeouts) sends nothing for seconds; a sender holding every lane for another's
- * urgent block leaves them all quiet. */
+ * extra critical block leaves them all quiet. */
 export function locked(n: Neighbour, l: Lane, now: number): boolean {
 	if (!l.owed.size) return false;
 	const quiet = Math.max(l.last, l.since) + silence(n, l) * 1000;
@@ -100,7 +100,7 @@ export const hedges = (silent: boolean, remaining: number, slack: number, other:
 export interface Plan {
 	pending: readonly Pending[];
 	priority(p: Pending): Priority;
-	holders(urgent: boolean): Holding[];
+	holders(extraCritical: boolean): Holding[];
 	ask(n: Neighbour, p: Pending, b: number, priority: Priority, lane?: Lane, why?: Why): void;
 	due(p: Pending, b: number): number | null;
 }
@@ -111,21 +111,21 @@ const silentFor = (a: Asked, p: Pending, b: number, now: number) => {
 	return from !== null && now - Math.max(from, a.lane.last) >= HEDGE_MS;
 };
 
-/** Soon, critical and urgent asks that haven't started arriving move to a holder that has the piece and would bring
- * them sooner (`moves`): dropped where they were, asked there. Else, off a lane that has locked up (stuck, or slow
- * against its siblings), to the holder's lane that would bring them soonest, if that is clearly sooner: what waits behind a send that
- * can't go would wait as long. (Not between lanes that deliver: a block not yet arriving may be wholly in flight, and
- * would come twice.) A block moves at most MAX_MOVES times. */
+/** Soon, critical and extra critical asks that haven't started arriving move to a holder that has the piece and would
+ * bring them sooner (`moves`): dropped where they were, asked there. Else, off a lane that has locked up (stuck, or
+ * slow against its siblings), to the holder's lane that would bring them soonest, if that is clearly sooner: what waits
+ * behind a send that can't go would wait as long. (Not between lanes that deliver: a block not yet arriving may be
+ * wholly in flight, and would come twice.) A block moves at most MAX_MOVES times. */
 export function reroute(plan: Plan, now: number): void {
 	const all = plan.holders(false), any = plan.holders(true);
 	for (const p of plan.pending) {
-		const priority = plan.priority(p), hs = priority === URGENT ? any : all;
+		const priority = plan.priority(p), hs = priority === EXTRA_CRITICAL ? any : all;
 		if (priority < SOON) continue;
 		for (let b = 0; b < p.missing.length; b++) {
 			const asked = p.asked[b];
 			if (!p.missing[b] || !asked.length || p.moved[b] >= MAX_MOVES || started(p, b)) continue;
 			const current = Math.min(...asked.map((a) => remaining(a, p, b, now)));
-			const best = choose(p.r, p.i, hs, priority, (h) => !h.has(p.r, p.i, b) || asked.some((a) => a.n === h.n), { b });
+			const best = choose(p.r, p.i, hs, priority, (h) => !h.has(p.r, p.i, b) || asked.some((a) => a.n === h.n) || (!!h.source && priority < EXTRA_CRITICAL), { b }); // the source only for what the video waits on: else each viewer's block fetched of another comes to it (swarm.ts defers)
 			if (best && moves(current, cost(best, p.r, p.i, priority, contested(p.r, p.i, hs, priority, { b }), { b }), rtt(asked[0].lane), rttOf(best.n))) {
 				for (const n of new Set(asked.map((a) => a.n))) n.drop(p.r, p.i, b);
 				p.asked[b] = [];
@@ -145,7 +145,7 @@ export function reroute(plan: Plan, now: number): void {
 	}
 }
 
-/** An urgent or critical block is asked of one more holder that has the piece (else on another of its lane's
+/** An extra critical or critical block is asked of one more holder that has the piece (else on another of its lane's
  * neighbour's lanes) when its lane has sent nothing for HEDGE_MS since it could (`clock`), or by `hedges` against its
  * deadline; while buffering to start, when the other would bring it clearly sooner (`moves`).
  * Only one more, unless that one's lane goes silent or stuck too. */
@@ -162,11 +162,11 @@ export function hedge(plan: Plan, now: number): void {
 		const { p, b, priority } = d, asked = p.asked[b], a = asked.at(-1)!;
 		const silent = silentFor(a, p, b, now);
 		if (asked.length > 1 && !silent && !a.lane.stuck) continue;
-		const hs = priority === URGENT ? any : all;
-		const other = choose(p.r, p.i, hs, priority, (h) => !h.has(p.r, p.i, b) || asked.some((x) => x.n === h.n), { b });
+		const hs = priority === EXTRA_CRITICAL ? any : all;
+		const other = choose(p.r, p.i, hs, priority, (h) => !h.has(p.r, p.i, b) || asked.some((x) => x.n === h.n) || (!!h.source && priority < EXTRA_CRITICAL), { b });
 		// Another lane of the same holder shares its uplink: a copy there only helps when this lane has locked up (stuck,
 		// slow against its siblings, or silent while they deliver), not when it is merely quiet: the sender may be holding
-		// it for another's urgent block.
+		// it for another's extra critical block.
 		const lane = other || !(a.lane.stuck || a.n.slow(a.lane) || (silent && locked(a.n, a.lane, now))) ? undefined :
 			a.n.best(priority, (l) => asked.some((x) => x.lane === l) || quiet(a.n, l, now)) ?? undefined;
 		const eta = other ? cost(other, p.r, p.i, priority, contested(p.r, p.i, hs, priority, { b }), { b }) : lane ? a.n.eta(lane, priority) : Infinity;

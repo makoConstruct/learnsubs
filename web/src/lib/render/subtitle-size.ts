@@ -1,0 +1,39 @@
+/** How large the player draws subtitles, in percent, kept in this browser. Only what's on screen: saved files keep the
+ * theme's sizes. */
+import type { Theme } from './learnsub';
+import { DEFAULT_LIMITS, type PageLimits } from './pagination';
+
+export const SUBTITLE_SIZES = [75, 100, 125, 150, 200];
+export type SubtitleSizes = { spoken: number; translation: number; plain: number };
+const KEY = 'subtitle-sizes';
+
+export function parseSubtitleSizes(raw: string | null): SubtitleSizes {
+	let x: unknown;
+	try { x = JSON.parse(raw ?? '{}'); } catch { x = null; }
+	const o = x && typeof x === 'object' ? x as Record<string, unknown> : {};
+	const size = (v: unknown) => SUBTITLE_SIZES.includes(v as number) ? v as number : 100;
+	return { spoken: size(o.spoken), translation: size(o.translation), plain: size(o.plain) };
+}
+export function loadSubtitleSizes(): SubtitleSizes {
+	try { return parseSubtitleSizes(localStorage.getItem(KEY)); } catch { return parseSubtitleSizes(null); }
+}
+export function saveSubtitleSizes(s: SubtitleSizes) {
+	try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private window */ }
+}
+
+/** `th` at these sizes. Lines don't wrap on screen, so their column limits shrink as their text grows. Romaji is drawn at
+ * the spoken size. */
+export function sizedTheme(th: Theme, { spoken, translation }: SubtitleSizes): Theme {
+	const s = spoken / 100, t = translation / 100;
+	return {
+		...th,
+		src_size: th.src_size * s, furigana_size: th.furigana_size * s, tr_size: th.tr_size * t,
+		max_src_cols: th.max_src_cols / s, max_tr_cols: th.max_tr_cols / t, max_romaji_cols: th.max_tr_cols / s
+	};
+}
+
+/** Page limits at these sizes. They assume 100% text: left alone, larger text would split into pages of a word or two. */
+export function sizedLimits({ spoken, translation }: SubtitleSizes): PageLimits {
+	const scale = Math.max(spoken, translation) / 100;
+	return { ...DEFAULT_LIMITS, maxHeight: DEFAULT_LIMITS.maxHeight * scale, maxLines: Math.ceil(DEFAULT_LIMITS.maxLines * scale) };
+}

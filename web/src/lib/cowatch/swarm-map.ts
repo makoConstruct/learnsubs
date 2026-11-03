@@ -61,55 +61,9 @@ export type Placed = Map<string, Point>;
 export const MAP_W = 1000;
 export const MARGIN = { x: 60, top: 60, bottom: 75 }; // room for a node's caption above or below it
 
-export const ROW = 110; // between a tree's rows: a node's labels reach 64 below it, the next ring 22 above the next
-
-/** The map's height, from 355 up to 640: for a tree of `rows`, `ROW` between each two inside the margins; for a mesh,
- * 355 plus 60 per 8 people past 8. */
-export function mapHeight(graph: MapGraph, rows?: number): number {
-	const h = rows !== undefined ? MARGIN.top + Math.max(0, rows - 1) * ROW + MARGIN.bottom : 355 + 60 * Math.max(0, Math.ceil((graph.nodes.length - 8) / 8));
-	return Math.min(640, Math.max(355, h));
-}
-
-/** The rows of the tree hanging from `source` (none if it isn't in the graph), each in room order. */
-function depths(graph: MapGraph, parentOf: (id: string) => string | undefined, source: string | null): string[][] {
-	const ids = graph.nodes.map((n) => n.id), seen = new Set<string>(), rows: string[][] = [];
-	for (let row = source !== null && ids.includes(source) ? [source] : []; row.length; ) {
-		rows.push(row);
-		for (const id of row) seen.add(id);
-		const above = new Set(row);
-		row = ids.filter((id) => !seen.has(id) && above.has(parentOf(id) ?? '')); // `seen`: a loop can't reach back
-	}
-	return rows;
-}
-
-/** The tree's rows by depth from `source`, each in room order; those it never reaches (no parent, a parent loop, no
- * source) go on a last row of their own. */
-export function treeRows(graph: MapGraph, parentOf: (id: string) => string | undefined, source: string | null): string[][] {
-	const rows = depths(graph, parentOf, source), seen = new Set(rows.flat()), rest = graph.nodes.map((n) => n.id).filter((id) => !seen.has(id));
-	return rest.length ? [...rows, rest] : rows;
-}
-
-/** The tree drawn top down from `source`, its rows evenly spaced: leaves spread across the width in order, each parent
- * centred over its children, and those it never reaches after the leaves on the last row. */
-export function treeLayout(graph: MapGraph, parentOf: (id: string) => string | undefined, source: string | null, h: number): Placed {
-	const tree = depths(graph, parentOf, source), rows = treeRows(graph, parentOf, source);
-	const row = new Map<string, number>(rows.flatMap((r, d) => r.map((id): [string, number] => [id, d])));
-	const children = new Map<string, string[]>(tree.flat().map((id) => [id, []]));
-	for (const r of tree.slice(1)) for (const id of r) children.get(parentOf(id)!)!.push(id); // rows are in room order
-	const order: string[] = [], x = new Map<string, number>();
-	const leaves = (id: string): void => { const cs = children.get(id)!; if (!cs.length) order.push(id); cs.forEach(leaves); };
-	if (tree.length) leaves(tree[0][0]);
-	order.push(...rows.slice(tree.length).flat());
-	const slot = (MAP_W - 2 * MARGIN.x) / order.length;
-	order.forEach((id, i) => x.set(id, MARGIN.x + (i + 0.5) * slot));
-	const centre = (id: string): number => {
-		const cs = children.get(id)!.map(centre);
-		if (cs.length) x.set(id, (cs[0] + cs[cs.length - 1]) / 2);
-		return x.get(id)!;
-	};
-	if (tree.length) centre(tree[0][0]);
-	const gap = rows.length > 1 ? (h - MARGIN.top - MARGIN.bottom) / (rows.length - 1) : 0;
-	return new Map(graph.nodes.map((n) => [n.id, { x: x.get(n.id)!, y: MARGIN.top + gap * row.get(n.id)! }]));
+/** The map's height, from 355 up to 640: 355 plus 60 per 8 people past 8. */
+export function mapHeight(graph: MapGraph): number {
+	return Math.min(640, 355 + 60 * Math.max(0, Math.ceil((graph.nodes.length - 8) / 8)));
 }
 
 const ITERATIONS = 200; // steps of the mesh's force layout, each time it is laid out

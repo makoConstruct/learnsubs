@@ -431,18 +431,28 @@ test('a paid gloss shows its price beside the button, and accepts that high', as
 
 test('a signed-out viewer who would have to pay for a gloss is sent to sign in, and can\'t add', async ({ page }) => {
 	const add = await openGloss(page, { kind: 'signIn', account: 0 });
-	await expect(add).toBeDisabled();
-	await expect(page.getByRole('link', { name: 'Sign in to add this German gloss translation.' })).toHaveAttribute('href', '/you');
+	const signIn = page.getByRole('link', { name: 'Sign in to add this German gloss translation.' });
+	await expect(signIn).toHaveAttribute('href', '/you');
+	await expect(page.locator('.add-gloss p.needs')).toContainText('Sign in to add this German gloss translation.');
+	// The button isn't greyed out: pressing it points at signing in, and adds nothing.
+	await add.click();
+	await expect(signIn).toBeFocused();
+	expect(await addCalls(page)).toEqual([]);
 });
 
 test('a viewer whose balance doesn\'t cover the gloss sees why, and can\'t add', async ({ page }) => {
 	const add = await openGloss(page, { kind: 'credit', high: 20000, balance: 10000 });
-	await expect(add).toBeDisabled();
-	await expect(page.locator('.add-gloss .error')).toHaveText('This could cost up to $0.02, and you have $0.01.');
+	await expect(page.locator('.add-gloss p.needs.error')).toHaveText('This could cost up to $0.02, and you have $0.01.');
+	await add.click();
+	await expect(page.locator('.add-gloss p.needs')).toBeInViewport();
+	expect(await addCalls(page)).toEqual([]);
 });
 
 test('the gloss button waits for the offer', async ({ page }) => {
-	await expect(await openGloss(page, null)).toBeDisabled();
+	const add = await openGloss(page, null);
+	await add.click();
+	await expect(add).toHaveAttribute('aria-busy', 'true');
+	expect(await addCalls(page)).toEqual([]);
 });
 
 test('a gloss whose price changed before the click says so and stays on the page', async ({ page }) => {
@@ -1050,9 +1060,13 @@ test('the gloss button waits for a source on its way, and a switch clears what t
 	const held = new Promise<void>((resolve) => { pass = resolve; });
 	await page.route('**/offset-layer/0-*', async (r) => { await held; await r.fallback(); });
 	await chooser(page).selectOption({ label: TRANSCRIBED });
-	await expect(add).toBeDisabled();
 	await expect(asks).toHaveCount(0);
 	await expect(refused).toHaveCount(0);
+	// A press while the source is on its way waits for it, then goes on as any press would.
+	await add.click();
+	await expect(add).toHaveAttribute('aria-busy', 'true');
+	await expect(asks).toHaveCount(0);
 	pass();
-	await expect(add).toBeEnabled();
+	await expect(asks).toBeVisible();
+	await expect(add).toHaveAttribute('aria-busy', 'false');
 });

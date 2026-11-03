@@ -6,12 +6,12 @@
 // up. A peer joining, or after a seek, aims a little ahead of the room (as far as it took to be able to play the last
 // time) and comes in when the room gets there.
 
-export const MAX_KIDS = 4; // in a tree session, no peer sends the film on to more than this many others
-export const FUTURE_MS = 1000; // control inputs stamped further ahead of the server's clock are refused
+export const FUTURE_MS = 1000; // a film, playback or grant stamped further ahead of the server's clock is held (room/state.ts)
 export const STALE_MS = 40_000; // a peer not heard from for this long has left
+export const KEY_TAKEN = 'that key is in this session'; // what join refuses a key with: the browser takes another
 export const KEEP_MS = 14 * 86_400_000; // a session nobody has been in for this long is deleted
 export const CHAT_SHOWN = 300; // the latest messages a session shows and keeps
-export const JOIN_BUFFER = 20; // seconds of film a joining peer's swarm asks for first, from where it aims
+export const JOIN_BUFFER = 30; // seconds of film a joining peer's swarm asks for first, from where it aims
 export const JOIN_LEAD = 2; // how far ahead of the room a joining peer first aims, before it knows how long it takes
 export const MAX_LEAD = 60; // ... and the furthest
 export const START_DELAY = 250; // ms: a play is scheduled this far ahead, so every peer starts together

@@ -3,22 +3,36 @@ import type { Nat } from './overlay';
 import type { Diagnostic, Reach } from './webrtc';
 
 /** What this browser's links show of the peers it is connected to (Telemetry.svelte). Rates are measured here, from
- * the bytes each link has carried; nothing is asked of other peers. */
-export type Peering = 'neighbour' | 'parent' | 'child';
-/** `ip`: the families the peer reaches the internet in, as its candidates show; `buffer`: seconds of film it holds without
+ * the bytes each link has carried; nothing is asked of other peers. `ip`: the families the peer reaches the internet in, as its candidates show; `buffer`: seconds of film it holds without
  * a gap from where it plays, where this peer knows its pieces (a mesh neighbour). */
-export type LinkTelemetry = Readonly<{ peer: string; kind: Peering; lanes: number; bytesIn: number; bytesOut: number; path?: Diagnostic['pair']; ip?: Reach; buffer?: number }>;
+export type LinkTelemetry = Readonly<{ peer: string; lanes: number; bytesIn: number; bytesOut: number; path?: Diagnostic['pair']; ip?: Reach; buffer?: number }>;
 /** `nats`: each peer's NAT class, where this peer has been told it (the mesh's hellos and gossip); `nat` and `buffer`,
  * its own; `cards`: the other peers' cards it holds (cards.ts). */
 export type Telemetry = Readonly<{ at: number; links: readonly LinkTelemetry[]; nats: Readonly<Record<string, Nat>>; nat?: Nat; buffer?: number; cards: readonly Card[] }>;
 type Counted = { bytesIn: number; bytesOut: number; path?: Diagnostic['pair']; ip?: Reach };
 
 /** A peer's links (its lanes; the first carries the path and what its candidates showed) as one entry. */
-export function linkTelemetry(peer: string, kind: Peering, lanes: readonly Counted[], buffer?: number): LinkTelemetry {
+export function linkTelemetry(peer: string, lanes: readonly Counted[], buffer?: number): LinkTelemetry {
 	let bytesIn = 0, bytesOut = 0;
 	for (const l of lanes) { bytesIn += l.bytesIn; bytesOut += l.bytesOut; }
 	const path = lanes[0]?.path, ip = lanes[0]?.ip;
-	return { peer, kind, lanes: lanes.length, bytesIn, bytesOut, ...(path && { path }), ...(ip && { ip }), ...(buffer !== undefined && { buffer }) };
+	return { peer, lanes: lanes.length, bytesIn, bytesOut, ...(path && { path }), ...(ip && { ip }), ...(buffer !== undefined && { buffer }) };
+}
+
+/** Seconds of film peer `id` holds without a gap from where it plays, as far as this peer knows: its own count; a
+ * neighbour's from the pieces it has said it has; anyone else's from their card. */
+export function peerBuffer(t: Telemetry, id: string, me: string | null): number | undefined {
+	return id === me ? t.buffer : (t.links.find((l) => l.peer === id)?.buffer ?? t.cards.find((c) => c.id === id)?.buffer);
+}
+/** The least any of `peers` holds (peerBuffer); undefined with no peers, or while one's isn't known. */
+export function leastBuffer(t: Telemetry, peers: readonly string[], me: string | null): number | undefined {
+	let least: number | undefined;
+	for (const id of peers) {
+		const b = peerBuffer(t, id, me);
+		if (b === undefined) return undefined;
+		if (least === undefined || b < least) least = b;
+	}
+	return least;
 }
 
 export type Rate = { down: number; up: number };

@@ -225,7 +225,7 @@ describe('job endings', () => {
 	it('keeps nothing from a cancelled upload or a finished job', async () => {
 		const t = convexTest(schema, modules);
 		const uploading = await t.mutation(api.jobs.create, input);
-		await t.mutation(api.jobs.uploadUrl, { jobId: uploading, key, role: 'src_subs' });
+		await t.mutation(api.jobs.uploadUrl, { jobId: uploading, key, role: 'src_subs', bytes: 1 });
 		await t.mutation(api.jobs.cancelUpload, { jobId: uploading, key });
 		const ok = await running(t);
 		await t.run((ctx) => ctx.db.patch(ok, { inputs: [{ role: 'src_subs', key: `jobs/${ok}/src_subs` }] }));
@@ -247,14 +247,32 @@ describe('job endings', () => {
 	});
 });
 
+describe('how much a job can bring', () => {
+	it('uploads are of a stated size, within what can be processed', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
+		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio' })).rejects.toThrow(/make.reloadFile/);
+		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio', bytes: 2 ** 28 + 1 })).rejects.toThrow(/too large/);
+		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'src_subs', bytes: 2 ** 26 + 1 })).rejects.toThrow(/too large/);
+		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio', bytes: -1 })).rejects.toThrow(/bad size/);
+		expect(await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio', bytes: 2 ** 28 })).toMatchObject({ key: `jobs/${jobId}/audio` });
+	});
+	it('text no file has, and more dialogue than can be processed, are refused', async () => {
+		const t = convexTest(schema, modules);
+		for (const bad of [{ fp: 'x'.repeat(201) }, { fileName: 'x'.repeat(301) }, { title: 'x'.repeat(301) }, { size: -1 }])
+			await expect(t.mutation(api.jobs.create, { ...input, ...bad })).rejects.toThrow(/bad file/);
+		await expect(t.mutation(api.jobs.create, { ...input, trChars: 5_000_001 })).rejects.toThrow(/too long/);
+		await t.mutation(api.jobs.create, { ...input, trChars: 5_000_000 });
+	});
+});
+
 describe('the browser that made a job', () => {
 	it('needs the original file key to upload or start', async () => {
 		vi.stubEnv('PIPELINE_URL', ''); // dispatch then fails the job without leaving the test
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		await t.run((ctx) => ctx.db.insert('settings', { lockAll: false, lockTranscribe: false, notifyOnUse: false, milestoneAt: [] }));
 		const wrong = 'b'.repeat(64);
-		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key: wrong, role: 'audio' })).rejects.toThrow(/original file key/);
-		expect(await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio' })).toMatchObject({ key: `jobs/${jobId}/audio` });
+		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key: wrong, role: 'audio', bytes: 1 })).rejects.toThrow(/original file key/);
+		expect(await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio', bytes: 1 })).toMatchObject({ key: `jobs/${jobId}/audio` });
 		await expect(t.mutation(api.jobs.start, { jobId, key: wrong })).rejects.toThrow(/original file key/);
 		expect((await job(t, jobId))?.status).toBe('uploading');
 		await t.mutation(api.jobs.start, { jobId, key });

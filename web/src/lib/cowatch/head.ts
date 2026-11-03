@@ -1,4 +1,4 @@
-/** Where the video's playhead is in the film's bytes, for both swarms' windows and urgency. Pure, no connections.
+/** Where the video's playhead is in the film's bytes, for the swarm's windows and urgency. Pure, no connections.
  *
  * Time maps to bytes through the film's own index when its source could read one (`index`: its video keyframes' times
  * and byte offsets, film-index.ts, carried in the meta), piecewise linear between entries; without one, at the film's

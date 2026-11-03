@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -73,6 +73,7 @@
 	let srcSubs: SubSource = $state({ kind: 'none' });
 	let trSubs: SubSource = $state({ kind: 'none' }); // a translation, usually in the viewer's own language
 	let error = $state('');
+	let tried = $state(false), identityMissing = $state<'details' | 'choice' | null>(null); // Make was pressed while something still needed input: point at it
 	let making = $state(false);
 	// For problem reports: the subtitles a Start read, and the job it made, until the next Start.
 	let held = $state.raw<HeldFile[]>([]), madeJob = $state<string | undefined>();
@@ -166,6 +167,9 @@
 	const offer = useQuery(api.economy.offer, () => (lang && !subsPending ? { lang, minutes, ...counted,
 		hasSrcSubs: srcSubs.kind !== 'none', hasTrSubs: trSubs.kind !== 'none' } : 'skip'));
 	const refused = $derived(offer.data?.kind === 'signIn' || offer.data?.kind === 'credit');
+	const needsIdentity = $derived(!selectedWork && !makingFor);
+	// Make stays pressable while any of these hold; each shows on its own field, orange where the visitor has to act.
+	const blocked = $derived(!audio.length || open.data?.jobs === false || needsIdentity || !seriesClear || !lang || pipelineFormatVersion < LAYERS_VERSION || refused || subsPending || noDialogue || !offer.data);
 
 	// Apply the context once both asynchronous reads are ready, then preserve user choices.
 	let defaultsFor: { file: File; seriesId: string } | undefined;
@@ -193,7 +197,7 @@
 	});
 
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
-		operation?.abort(); defaultsFor = undefined; trackStartedFor = null; makingFor = null; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
+		operation?.abort(); tried = false; defaultsFor = undefined; trackStartedFor = null; makingFor = null; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
 		Object.assign(picked, { file: f, handle, fp: null });
 		rememberVideo(handle);
 		error = '';
@@ -325,10 +329,13 @@
 	}
 
 	async function make() {
-		if (!seriesClear || pipelineFormatVersion < LAYERS_VERSION || noDialogue) return;
-		if (!lang) return void (error = t('make.get.needLanguage'));
+		if (blocked || !lang) {
+			tried = true;
+			await tick();
+			[...document.querySelectorAll<HTMLElement>('.needs')].find((e) => e.offsetParent)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+			return;
+		}
 		const family = makingFor;
-		if (!family && !selectedWork) return void (error = t('make.get.needMatch'));
 		if (nativeLanguage.code === lang && sameConfirmed !== lang) return void (sameAsked = true);
 		sameAsked = false;
 		const file = picked.file!, fp = picked.fp!;
@@ -426,7 +433,7 @@
 			const total = uploads.reduce((a, [, b]) => a + b.size, 0) / 1e6;
 			let sent = 0;
 			for (const [role, blob] of uploads) {
-				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: role as 'audio' | 'src_subs' | 'tr_subs' });
+				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: role as 'audio' | 'src_subs' | 'tr_subs', bytes: blob.size });
 				await put(url, blob, (f) => step('uploading', +(sent + (f * blob.size) / 1e6).toFixed(1), +total.toFixed(1), 'mb'), active.signal);
 				sent += blob.size / 1e6;
 			}
@@ -449,7 +456,7 @@
 </script>
 
 {#snippet languageSelect(id: string)}
-	<select {id} bind:value={lang} onchange={followLanguage} disabled={!!makingFor}>
+	<select {id} bind:value={lang} onchange={followLanguage} disabled={!!makingFor} class:needs={!lang} aria-invalid={!lang}>
 		{#if !lang}<option value={null}>{t('make.get.choose')}</option>{/if}
 		{#each spokenOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}
 	</select>
@@ -510,15 +517,15 @@
 {#if formMounted}
 	<div hidden={view !== 'new'}>
 	{#if series && seriesCheck && !makingFor}
-		{#if seriesCheck.blocking}<p class="error measure" role="alert">{seriesCheck.blocking}</p>
+		{#if seriesCheck.blocking}<p class="error measure needs" role="alert">{seriesCheck.blocking}</p>
 		{:else if seriesCheck.warnings.length && !seriesReviewed}
-			<div class="notice measure"><h3>{t('make.get.checkFile')}</h3>{#each seriesCheck.warnings as warning}<p>{warning}</p>{/each}<button type="button" class="btn small" onclick={() => { seriesReviewed = true; }}>{t('make.get.useSeriesAnyway')}</button></div>
+			<div class="notice measure needs"><h3>{t('make.get.checkFile')}</h3>{#each seriesCheck.warnings as warning}<p>{warning}</p>{/each}<button type="button" class="btn small" onclick={() => { seriesReviewed = true; }}>{t('make.get.useSeriesAnyway')}</button></div>
 		{:else}<p class="small dim measure">{t('make.get.seriesRead')}</p>{/if}
 	{/if}
 	{#if seriesReady && (!makingFor || formKeptFor === picked.file)}
 	<div hidden={!!makingFor}>
 	{#key picked.file}
-		<IdentityPicker initialKind={series ? 'series' : guessedKind} initialTitle={series?.title ?? guessedTitle} alternateTitles={series ? [] : taggedTitles} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
+		<IdentityPicker initialKind={series ? 'series' : guessedKind} initialTitle={series?.title ?? guessedTitle} alternateTitles={series ? [] : taggedTitles} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} attention={tried} bind:missing={identityMissing} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
 	{/key}
 	</div>
 	{/if}
@@ -535,7 +542,7 @@
 		<span class="dd">
 			{#if audio.length}
 				{@render audioSelect('audio')}
-			{:else}<span class="error">{t('make.get.noAudio')}</span>{/if}
+			{:else}<span class="error needs">{t('make.get.noAudio')}</span>{/if}
 		</span>
 		{#each [['src', lang ? t('make.get.subsIn', { language: languageName(lang) }) : t('make.get.subsSpoken')], ['tr', t('make.get.subsTranslation')]] as const as [side, label] (side)}
 			{@const cur = side === 'src' ? srcSubs : trSubs}
@@ -551,7 +558,7 @@
 					<DropZone inline accept=".srt,.ass,.ssa,.vtt" onfiles={(fs) => setSubFile(side, fs[0])}>{t('make.get.addFile')}</DropZone>
 				{/if}
 				{#if chosen[side]}{@const a = chosen[side]}
-					<details class="analysis small" class:dim={a.dialogue} class:error={!a.dialogue}>
+					<details class="analysis small" class:dim={a.dialogue} class:error={!a.dialogue} class:needs={!a.dialogue}>
 						<summary>{fmtN(a.dialogue)} {t('make.unit.lines', { n: a.dialogue })}{a.dialogue ? ` · ${clock(a.start / 1000)}–${clock(a.end / 1000)}` : t('make.get.notFullDialogue')}</summary>
 						<ul>
 							{#each a.styles as s (s.name)}
@@ -561,7 +568,7 @@
 					</details>
 				{/if}
 				{#if side === 'src' && srcSubs.kind === 'none' && open.data && !open.data.transcribe}
-					<span class="error small" style="display:block">{t('make.get.transcribeOffNeedSubs')}</span>
+					<span class="error small needs" style="display:block">{t('make.get.transcribeOffNeedSubs')}</span>
 				{:else if side === 'src' && srcSubs.kind === 'none' && !dub}
 					<span class="caution small">
 						<i aria-hidden="true">!</i> {t('make.get.noSpokenTrack')}</span>
@@ -583,12 +590,12 @@
 		<span class="dt"></span><span class="dd"><ReportButton label="tracks" category="tracks" /></span>
 		<span class="dt"></span>
 		<span class="dd">
-			{#if pipelineFormatVersion < LAYERS_VERSION}<p class="error" style="margin-top:12px">{t('make.get.processingUpdating')}</p>{/if}
-			{#if open.data?.jobs === false}<p class="error" style="margin-top:12px">{t('error.make.off')}</p>{/if}
+			{#if pipelineFormatVersion < LAYERS_VERSION}<p class="error needs" style="margin-top:12px">{t('make.get.processingUpdating')}</p>{/if}
+			{#if open.data?.jobs === false}<p class="error needs" style="margin-top:12px">{t('error.make.off')}</p>{/if}
 			{#if subsPending && lang}
 				<p class="dim" style="margin-top:12px" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(tracksProgress)}</p>
 			{:else if offer.data}{@const o = offer.data}
-				<p class:error={o.kind === 'credit'} style="margin-top:12px">
+				<p class:error={o.kind === 'credit'} class:needs={refused} style="margin-top:12px">
 					{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}
 					{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
 					{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })} {/if}<a href="/you">{t('make.get.offerSignIn')}</a>
@@ -596,9 +603,10 @@
 					{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
 				</p>
 			{/if}
+			{#if tried && needsIdentity && identityMissing}<p class="caution" role="alert" style="margin-top:12px"><i aria-hidden="true">!</i> {identityMissing === 'details' ? t('site.picker.missing') : t('make.get.needMatch')}</p>{/if}
 			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit" disabled={!audio.length || open.data?.jobs === false || !selectedWork && !makingFor || !seriesClear || !lang || pipelineFormatVersion < LAYERS_VERSION || refused || subsPending || noDialogue || !offer.data}>{t('make.get.make')} <span class="arr">→</span></button>
+				<button class="btn" type="submit">{t('make.get.make')} <span class="arr">→</span></button>
 				{#if makingFor || separateFor === picked.file}<button class="btn alt" type="button" onclick={() => { makingFor = null; separateFor = null; }}>{t('site.picker.cancel')}</button>{/if}
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 			</div>

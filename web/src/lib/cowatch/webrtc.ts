@@ -1,11 +1,10 @@
 import { STUN_SERVERS, type IceServer } from '../../../convex/cowatchIce';
-/** WebRTC signalling and bounded, shareable diagnostics, the same in both swarms' transports (transport.ts, the mesh's;
- * tree/transport.ts, the tree's). Never record SDP, addresses, ports, URLs or credentials; our STUN servers' public host
+/** WebRTC signalling and bounded, shareable diagnostics (transport.ts). Never record SDP, addresses, ports, URLs or credentials; our STUN servers' public host
  * names, which every page has, are the one exception. Relays are named by position, never by host. */
 export type Stage = 'setup' | 'signalling' | 'answer' | 'ice' | 'channel' | 'welcome' | 'transfer';
 export type Failure = Readonly<{ stage: Stage; message: string; error?: string }>;
 export type SignalBody =
-	{ k: 'offer' | 'answer'; sdp: string } |
+	{ k: 'offer' | 'answer'; sdp: string; whole?: true } | // whole: its candidates are in it, and none follow
 	{ k: 'ice'; candidates: (RTCIceCandidateInit | null)[] } |
 	{ k: 'reverse' } | { k: 'cancel' } |
 	{ k: 'error'; stage: Stage };
@@ -33,7 +32,6 @@ export type RelayAnswer = 'answered' | 'auth' | 'unreachable' | 'none';
 const RANK: Record<RelayAnswer, number> = { none: 0, unreachable: 1, auth: 2, answered: 3 };
 export type Diagnostic = Readonly<{
 	link: string; role: 'offerer' | 'answerer'; stage: Stage; elapsedMs: number;
-	transfer?: 'download' | 'upload';
 	connection: RTCPeerConnectionState; ice: RTCIceConnectionState; gathering: RTCIceGatheringState;
 	signalling: RTCSignalingState; channel: RTCDataChannelState | 'none';
 	local: Readonly<Record<CandidateType, number>>; remote: Readonly<Record<CandidateType, number>>;
@@ -136,6 +134,8 @@ export class Candidates {
 			if (keys.size) this.relays.push({ keys, answer: 'none' });
 		}
 	}
+	/** Whether this end has gathered a candidate of `type` in `family`. */
+	has(type: CandidateType, family: Family): boolean { return !!this.localFamilies.get(type)?.[family]; }
 	/** What the relay at `url` did, unless it already did more. */
 	private relayed(url: string | null | undefined, answer: RelayAnswer): void {
 		const key = /^turns?:/i.test(url ?? '') ? serverKey(url) : undefined;
@@ -268,7 +268,7 @@ export function signalBody(s: unknown): SignalBody {
 	if (!s || typeof s !== 'object' || !('k' in s)) throw new Error('Invalid signal');
 	if (s.k === 'reverse' || s.k === 'cancel') return { k: s.k };
 	if ((s.k === 'offer' || s.k === 'answer') && 'sdp' in s && typeof s.sdp === 'string' && s.sdp.length <= 64_000)
-		return { k: s.k, sdp: s.sdp };
+		return { k: s.k, sdp: s.sdp, ...('whole' in s && s.whole === true && { whole: true as const }) };
 	if (s.k === 'error' && 'stage' in s && typeof s.stage === 'string' && STAGES.includes(s.stage))
 		return { k: 'error', stage: s.stage as Stage };
 	if (s.k === 'ice') {

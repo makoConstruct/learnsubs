@@ -212,7 +212,7 @@ export default defineSchema({
 		trChars: v.optional(v.number()),
 		// Economy (economy.ts admit and settle), in µUSD. Paid iff `margin` is set: jobs from before have neither it nor `free`.
 		userId: v.optional(v.id('users')), // who started it, when signed in
-		free: v.optional(v.union(v.literal('anon'), v.literal('account'))), // the pool that paid for it
+		free: v.optional(v.union(v.literal('daily'), v.literal('anon'), v.literal('account'))), // the pool that paid for it
 		q: v.optional(qValue), // what it was estimated on
 		estimate: v.optional(v.object({ low: v.number(), high: v.number() })), // as shown, margin included
 		margin: v.optional(v.number()),
@@ -264,7 +264,10 @@ export default defineSchema({
 		// Drop once cleanup.ts has run.
 		freeAnon: v.optional(v.number()),
 		freeAccount: v.optional(v.number()),
-		// Economy knobs (economyKnobs has the defaults): how many free generations an account gets, and the margin on paid ones.
+		// Economy knobs (economyKnobs has the defaults): how many free generations anyone gets a day, how many an account
+		// gets, and the margin on paid ones.
+		dailyAllowance: v.optional(v.number()),
+		freeDailyDay: v.optional(v.string()), // the New Zealand date the daily allowance was last restored (settings.ts resetDaily)
 		freePerAccount: v.optional(v.number()),
 		margin: v.optional(v.number()),
 		estimator: v.optional(estimatorValue) // the latest fit (estimator.ts)
@@ -273,92 +276,34 @@ export default defineSchema({
 	// Browsers that get the console's push notifications (Web Push subscriptions).
 	pushSubs: defineTable({ endpoint: v.string(), p256dh: v.string(), auth: v.string() }).index('by_endpoint', ['endpoint']),
 
-	// Cowatching (src/lib/cowatch/): a session where people watch a film together. Whoever puts a film on sends it to
-	// the others over WebRTC, along with its learnsub; Convex carries only the signaling, presence, chat and the
-	// shared playback state. Every controller is equal: any can play, pause, seek, put a film on or give control.
+	// Cowatching (src/lib/cowatch/): a session where people watch a film together. Everything they share goes between
+	// their browsers (room/links.ts); Convex keeps only what it takes to get connected (each browser's row, the door list,
+	// and signals for links the room's links can't carry) and what outlives a session: whom its starter trusted.
 	cowatchRooms: defineTable({
 		token: v.string(), // the unguessable part of the session's URL
-		// How its films travel peer to peer: down a tree (`parent`, `have`, `seed` and `persistent` on its peers), or
-		// through a mesh. None: a tree (rooms from before the mesh).
-		mode: v.optional(v.union(v.literal('tree'), v.literal('mesh'))),
-		film: v.optional(
-			v.object({
-				id: v.string(), // new each time a film is put on
-				title: v.string(),
-				name: v.optional(v.string()), // file name (missing in rooms from 21 Oct 2026, when it was kept from the room)
-				size: v.number(),
-				type: v.string(),
-				fp: v.optional(v.string()), // fingerprint.ts, so its source can open the same file again after a reload
-				duration: v.number(),
-				source: v.id('cowatchPeers') // who has the file
-			})
-		),
-		// Playback: at server time `at` the film was at `pos`, moving at `rate` unless paused.
-		paused: v.boolean(),
-		pos: v.number(),
-		at: v.number(),
-		rate: v.number(),
-		epoch: v.number(), // bumped by each seek: peers join afresh at the new position
-		ctrlTs: v.number(), // timestamp of the control input in force; older ones lose
-		acted: v.optional(v.object({ peer: v.id('cowatchPeers'), at: v.number() })), // the latest controller action, and whose: everyone sees who did it
-		left: v.number(), // when someone last left (or it was made): a session idle for KEEP_MS is deleted
 		starter: v.optional(v.string()), // who started it (a person, people.ts), if known: whom they gave control before gets it here
-		everyone: v.optional(v.boolean()) // everyone here, and whoever joins, may control playback, whatever their own `control`
-	}).index('by_token', ['token']).index('by_left', ['left']).index('by_starter', ['starter']),
+		used: v.number() // when someone last came or went (or it was made): a session idle for KEEP_MS is deleted
+	}).index('by_token', ['token']).index('by_used', ['used']).index('by_starter', ['starter']),
 
-	// A person in a session, as everyone in it sees them. Rows outlive their tab (`online` false), so someone who reloads
-	// keeps their name and control. What changes on every heartbeat is in cowatchPresence, so it doesn't send the room again.
+	// A browser in a session. Rows outlive their tab, so someone who reloads comes back as the same person.
 	cowatchPeers: defineTable({
 		room: v.id('cowatchRooms'),
+		key: v.string(), // the peer's public key (room/wire.ts): who it is to the others
 		secret: v.string(),
-		name: v.string(),
-		hue: v.number(), // their colour, at fixed saturation and lightness
-		angle: v.number(), // degrees, a multiple of 45: where the coloured half of their disc points
-		control: v.boolean(), // may control the player, put films on, and give others control
-		online: v.boolean(),
-		film: v.optional(v.string()), // the film this peer serves or receives
-		parent: v.optional(v.id('cowatchPeers')), // unset while (re)connecting
-		unreachable: v.boolean(), // no direct connection to anyone worked
-		joining: v.boolean(), // buffering to come in at the room's position
-		lag: v.number(), // seconds behind the room
-		readyAt: v.optional(v.union(v.number(), v.null())), // too slow to play to the end yet: when it will be (server ms), null if never
-		have: v.optional(v.number()), // how much of `film` this peer has, from 0 to 1
-		seed: v.optional(v.boolean()), // a complete film + metadata available without a parent
-		persistent: v.optional(v.boolean()), // its local copy survives a reload
-		relay: v.optional(v.id('users')), // brings this account's relay (users.relay) while a controller; never shown to the room
-		user: v.optional(v.string()) // who they are (a person, people.ts), when they last joined, if known; never shown to the room
-	}).index('by_room_online', ['room', 'online']).index('by_user', ['user']),
+		relay: v.optional(v.id('users')), // brings this account's relay (users.relay); never shown to the room
+		user: v.optional(v.string()), // who they are (a person, people.ts), when they last joined, if known; never shown to the room
+		started: v.optional(v.boolean()), // this row made the room: a controller even if nobody knows who they are (`user`)
+		seen: v.number(), // when it came, or last refreshed its place on the door list; 0 once it leaves
+		joined: v.number() // when its page joined or rejoined: a page before a reload can't say it left (leaveBeacon)
+	}).index('by_user', ['user']).index('by_room_key', ['room', 'key']).index('by_room_seen', ['room', 'seen']),
 
 	// Someone a session's starter gave control to and hasn't taken it back from: they have it in the starter's sessions.
 	// Each is a person (people.ts): an account, or a local identity (merging one into an account rewrites it).
 	cowatchTrusted: defineTable({ by: v.string(), of: v.string() }).index('by_pair', ['by', 'of']).index('by_of', ['of']),
 
-	// A row for each online peer, deleted when it goes offline. Only the server reads these.
-	cowatchPresence: defineTable({
-		room: v.id('cowatchRooms'),
-		peer: v.id('cowatchPeers'),
-		seen: v.number(), // its latest heartbeat
-		said: v.optional(v.number()) // when it last sent a chat message
-	}).index('by_peer', ['peer']).index('by_room_seen', ['room', 'seen']).index('by_seen', ['seen']),
-
-	// WebRTC offers, answers and ICE candidates, deleted once read.
-	cowatchSignals: defineTable({ to: v.id('cowatchPeers'), from: v.id('cowatchPeers'), data: v.string() }).index('by_to', ['to']),
-
-	// `t`: where in the film (`film`) the sender was, so replies read in context when peers aren't in step. Found by the
-	// room's token rather than its id, so the chat query doesn't read the room (and run again on every play or pause).
-	// Who sent it is `peer`: how they look is on their row, which the room lists (cowatch.ts room, `gone` once they've
-	// left). `name`, `hue` and `angle` are where messages copied it before 2026-10-30: never written now; drop them once
-	// the sessions from before then are gone (KEEP_MS).
-	cowatchChat: defineTable({
-		token: v.string(),
-		peer: v.id('cowatchPeers'),
-		name: v.optional(v.string()),
-		hue: v.optional(v.number()),
-		angle: v.optional(v.number()),
-		text: v.string(),
-		film: v.optional(v.string()),
-		t: v.optional(v.number())
-	}).index('by_token', ['token']),
+	// WebRTC offers and answers, each a record signed by its sender (`from`, its key): deleted a minute after it came
+	// (cowatch.ts expireSignal), never on the recipient's word, or when the recipient leaves.
+	cowatchSignals: defineTable({ to: v.id('cowatchPeers'), from: v.string(), data: v.string() }).index('by_to', ['to', 'from']),
 
 	// Problem reports from the site (reports.ts), read in /console. The heavy parts are in reportDetails, so listing and
 	// rate-limiting read only these. `client` is a random id the browser keeps; `files` are in R2 under reports/<id>/.

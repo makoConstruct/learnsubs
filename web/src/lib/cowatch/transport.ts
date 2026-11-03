@@ -4,19 +4,25 @@ import { sample, type Rate } from './rates';
 import { Candidates, ConnectionError, failure, FRAME, HEADER, ICE_BATCH, ICE_BATCH_MS, pairFamily, STAGES, within, type Diagnostic, type Failure, type Reach, type SignalBody, type Stage } from './webrtc';
 import { STUN_SERVERS } from '../../../convex/cowatchIce';
 
-// The mesh's peer connections and their data channels; webrtc.ts has what they share with the tree's (tree/transport.ts).
+// The mesh's peer connections and their data channels; webrtc.ts has their signalling and diagnostics.
 
 /** The data channel's label: peers running another version of the protocol don't get as far as a welcome. */
-export const CHANNEL = 'film/6';
+export const CHANNEL = 'film/8';
 /** How long a peer connection may take to open its channel once dialled: signalled through the mesh (a further lane
- * over its neighbour's first, or relayed hop by hop), or through Convex (a bootstrap). */
-export const DIAL_MS = { mesh: 10_000, convex: 15_000 } as const;
+ * over its neighbour's first, or relayed hop by hop), or as a bootstrap is: over room links or Convex, or `sure`, through Convex. */
+export const DIAL_MS = { mesh: 10_000, convex: 15_000, sure: 15_000 } as const;
 const BUFFERED_S = 0.25; // how much a channel keeps queued, in seconds at the rate it has been sending
 // At least two frames: the floor applies to any channel sending under 256 KiB/s. One of 256 KiB, on a source sharing its
 // uplink over 16 lanes (1.25 Mbit/s each), held 1.6 s of sends ahead of whatever was asked next on every lane, the meta
 // and the start's last blocks among them.
 const MIN_BUFFERED = 64 << 10, MAX_BUFFERED = 8 << 20;
 const IDLE_MS = 2000; // a channel that has sent nothing for this long measures its rate afresh when it sends again
+// A whole description goes once it has a public IPv4 address (a srflx: the family nearly every peer can reach the other
+// in), or a relay's when it has relays, and no candidate has come for SETTLE_MS; or when gathering ends; GATHER_MS at
+// most, RELAY_GATHER_MS with relays (a relay over TCP can take over 2 s). Gathering ends only once every server has
+// answered: on the dev Mac, against STUN_SERVERS, the srflx came 2-8 ms after the offer, the end 120-200 ms, with nothing
+// more.
+const GATHER_MS = 2000, RELAY_GATHER_MS = 5000, SETTLE_MS = 10;
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** A block a link sends, frame by frame: its bytes (filling as they come, on a peer still fetching it), whether frame
@@ -33,15 +39,13 @@ export class Link {
 	/** Blocks the other end asked for on this link and not yet sent whole. `p`: 3 its video waits for it, 2 soon will,
 	 * 1 in a minute, 0 later; `s`: asked while it buffers to start; `e`: a second copy, sent from its end. `sent`: frames
 	 * of it sent; `view`: its bytes, once looked up (loading meanwhile); `gone`: it can't come here. */
-	asks: { r: number; i: number; b: number; p: number; s?: boolean; e?: boolean; sent?: number; view?: FrameView; loading?: boolean; gone?: boolean }[] = [];
+	asks: { r: number; i: number; b: number; p: number; s?: boolean; e?: boolean; sent?: number; began?: number; view?: FrameView; loading?: boolean; gone?: boolean }[] = [];
 	/** The block of the frame last sent; 'waiting' while no ask has a frame it may send. */
 	sending: string | null = null;
 	/** Its asks are being served. */
 	serving = false;
 	/** The block being sent, when the child said it has it from elsewhere. */
 	dropped: string | null = null;
-	/** When this link started sending an urgent block, while it is. */
-	urgentSince = 0;
 	/** Waiting for the channel's queue to drain: its association sends as fast as it can; since when. */
 	blocked = false;
 	blockedSince = 0;
@@ -58,12 +62,17 @@ export class Link {
 	bytesOut = 0;
 	stage: Stage = 'setup';
 	problem: Failure | undefined;
+	/** Asked as it describes: its description goes whole, its candidates in it (gathered for GATHER_MS at most), and none
+	 * trickle after. For a link signalled through Convex, where each signal is a call. */
+	whole: () => boolean = () => false;
 	private started = performance.now();
 	private candidates: Candidates;
 	private pair: Diagnostic['pair'];
 	private iceSeen: RTCIceConnectionState[] = [];
 	private dtlsAtFailure: Diagnostic['dtlsAtFailure'];
 	private localSent = false;
+	private sealed = false; // its description went whole: no candidates go after it
+	private gathered = new Set<() => void>(); // told of each candidate, and of the end of them
 	private localCandidates: (RTCIceCandidateInit | null)[] = [];
 	private remoteCandidates: (RTCIceCandidateInit | null)[] = [];
 	private batch: (RTCIceCandidateInit | null)[] = [];
@@ -76,7 +85,6 @@ export class Link {
 	private drained: Rate = { rate: 0, at: 0, mark: 0 };
 	/** Bytes per second the channel has been sending at, while it had something to send. */
 	get rate(): number { return this.drained.rate; }
-	transfer: Diagnostic['transfer'];
 	/** The connection's round trip, ms, once measured; `refreshRtt` measures it again. */
 	get rtt(): number | undefined { return this.pair?.rttMs; }
 	refreshRtt(): Promise<void> { return this.stats(true); }
@@ -85,19 +93,26 @@ export class Link {
 		readonly role: Diagnostic['role'], private publish: (s: SignalBody) => Promise<unknown>,
 		private changed: (d: Diagnostic) => void,
 		/** It asked for the session's relays. */
-		readonly relay = false) {
+		readonly relay = false,
+		/** Its channel's label: a film link's, or a room link's (room/links.ts), which carries binary records and nothing else. */
+		readonly label = CHANNEL) {
 		this.candidates = new Candidates(pc.getConfiguration().iceServers ?? STUN_SERVERS);
 		pc.onicecandidate = (e) => {
 			const c = e.candidate;
 			const candidate = c ? c.toJSON() : null;
 			// The server a srflx came from: the candidate's url (Chrome), or the event's (older browsers).
 			if (c) this.candidates.gathered(c.type, candidate?.candidate, (c as { url?: string | null }).url || (e as { url?: string | null }).url);
-			if (!this.localSent) this.localCandidates.push(candidate);
+			if (this.sealed) { /* in the description, or too late for it */ }
+			else if (!this.localSent) this.localCandidates.push(candidate);
 			else this.sendCandidate(candidate);
+			for (const heard of [...this.gathered]) heard();
 			this.update();
 		};
 		pc.onicecandidateerror = (e) => { this.candidates.error(e.errorCode, e.url, e.address); this.update(); };
-		pc.onicegatheringstatechange = () => this.update();
+		pc.onicegatheringstatechange = () => {
+			for (const heard of [...this.gathered]) heard();
+			this.update();
+		};
 		pc.onsignalingstatechange = () => this.update();
 		pc.oniceconnectionstatechange = () => {
 			if (this.iceSeen.at(-1) !== pc.iceConnectionState && this.iceSeen.length < 12) this.iceSeen.push(pc.iceConnectionState);
@@ -116,7 +131,6 @@ export class Link {
 	}
 	update(): void {
 		this.changed({ link: this.id, role: this.role, stage: this.stage, elapsedMs: Math.round(performance.now() - this.started),
-			...(this.transfer && { transfer: this.transfer }),
 			connection: this.pc.connectionState, ice: this.pc.iceConnectionState, gathering: this.pc.iceGatheringState,
 			signalling: this.pc.signalingState, channel: this.dc?.readyState ?? 'none',
 			...this.candidates.report(this.pc.iceGatheringState), ...(this.problem && { failure: this.problem }),
@@ -168,21 +182,54 @@ export class Link {
 			await this.pc.setLocalDescription(type === 'offer' ? await this.pc.createOffer() : await this.pc.createAnswer());
 		} catch (e) { throw failure(this.stage, t('cowatch.failure.createDescription', { type }), e); }
 		this.setStage('signalling');
+		const whole = this.whole();
+		if (whole) await this.gathering();
 		if (this.closed) throw failure('signalling', t('cowatch.failure.closedBeforeSend'));
-		try { await within(this.publish({ k: type, sdp: this.pc.localDescription!.sdp }), 10_000, () => failure('signalling', t('cowatch.failure.deliverTimeout', { type }))); }
+		try { await within(this.publish({ k: type, sdp: this.pc.localDescription!.sdp, ...(whole && { whole: true as const }) }), 10_000, () => failure('signalling', t('cowatch.failure.deliverTimeout', { type }))); }
 		catch (e) { throw failure('signalling', t('cowatch.failure.deliverFail', { type }), e); }
 		this.localSent = true;
-		for (const c of this.localCandidates.splice(0)) this.sendCandidate(c);
-		this.flushCandidates();
+		if (whole) {
+			this.sealed = true;
+			this.localCandidates = [];
+		} else {
+			for (const c of this.localCandidates.splice(0)) this.sendCandidate(c);
+			this.flushCandidates();
+		}
 		this.setStage(type === 'offer' ? 'answer' : 'ice');
 	}
-	async description(type: 'offer' | 'answer', sdp: string): Promise<void> {
+	/** Until it has the candidates that matter (GATHER_MS), or it closes. */
+	private gathering(): Promise<void> {
+		if (this.pc.iceGatheringState === 'complete' || this.closed) return Promise.resolve();
+		const relays = (this.pc.getConfiguration().iceServers ?? []).some((s) => [s.urls].flat().some((u) => /^turns?:/i.test(u)));
+		const ms = relays ? RELAY_GATHER_MS : GATHER_MS;
+		return new Promise((resolve) => {
+			let quiet: ReturnType<typeof setTimeout> | undefined;
+			const done = () => {
+				clearTimeout(timer); clearTimeout(quiet);
+				this.gathered.delete(heard); this.abort.signal.removeEventListener('abort', done);
+				resolve();
+			};
+			const heard = () => {
+				if (this.pc.iceGatheringState === 'complete') return done();
+				if (!(relays ? this.candidates.local.relay : this.candidates.has('srflx', 'v4'))) return;
+				clearTimeout(quiet);
+				quiet = setTimeout(done, SETTLE_MS);
+			};
+			const timer = setTimeout(done, ms);
+			this.gathered.add(heard);
+			this.abort.signal.addEventListener('abort', done, { once: true });
+			heard();
+		});
+	}
+	/** `whole`: its candidates are all in it, and none follow. */
+	async description(type: 'offer' | 'answer', sdp: string, whole = false): Promise<void> {
 		try { await this.pc.setRemoteDescription({ type, sdp }); }
 		catch (e) { throw failure('answer', t('cowatch.failure.rejectedRemote', { type }), e); }
-		// Non-trickling peers may still include candidates in SDP.
+		// A trickling end's may hold those gathered before it went too.
 		for (const line of sdp.split(/\r?\n/)) if (line.startsWith('a=candidate:')) this.candidates.received(line.slice(2));
 		this.setStage('ice');
 		for (const c of this.remoteCandidates.splice(0)) await this.candidate(c);
+		if (whole) await this.candidate(null);
 	}
 	async candidate(candidate: RTCIceCandidateInit | null): Promise<void> {
 		if (this.closed) return;
@@ -202,7 +249,7 @@ export class Link {
 	channel(dc: RTCDataChannel): void {
 		if (this.closed || this.dc) { dc.close(); return; }
 		this.dc = dc;
-		if (dc.label !== CHANNEL) return this.fail(failure('welcome', t('cowatch.failure.invalidApp')));
+		if (dc.label !== this.label) return this.fail(failure('welcome', t('cowatch.failure.invalidApp')));
 		dc.binaryType = 'arraybuffer';
 		dc.bufferedAmountLowThreshold = MIN_BUFFERED >> 1;
 		dc.onopen = () => { this.setStage('welcome'); void this.stats(); for (const ready of [...this.opened]) ready(); };
@@ -212,6 +259,10 @@ export class Link {
 		dc.onerror = () => this.fail(failure(this.stage === 'welcome' ? 'welcome' : 'channel', t('cowatch.failure.channelError')));
 		dc.onmessage = (e) => {
 			try {
+				if (this.label !== CHANNEL) {
+					if (typeof e.data !== 'string') this.onbinary(e.data);
+					return;
+				}
 				if (typeof e.data !== 'string') {
 					if (e.data.byteLength && new Uint8Array(e.data, 0, 1)[0] === PACKED) return this.onjson(unpack(e.data));
 					this.bytesIn += e.data.byteLength;
@@ -265,9 +316,9 @@ export class Link {
 		catch (e) { throw failure(this.stage, t('cowatch.failure.sendMessageFail'), e); }
 	}
 	/** Send `data`, which starts `off` bytes into piece `i` of resource `r`, keeping no more queued than the channel
-	 * sends in BUFFERED_S: enough that it never idles, little enough that something urgent isn't stuck behind a lot.
-	 * `dropped`: stop part way, because the other end no longer needs the rest. `back`: last frame first (a second copy
-	 * of a block already arriving from its start: the two meet, and little comes twice). */
+	 * sends in BUFFERED_S: enough that it never idles, little enough that something extra critical isn't stuck behind a
+	 * lot. `dropped`: stop part way, because the other end no longer needs the rest. `back`: last frame first (a second
+	 * copy of a block already arriving from its start: the two meet, and little comes twice). */
 	async sendBlock(r: number, i: number, off: number, data: Bytes, dropped = () => false, back = false): Promise<void> {
 		const frames = Math.ceil(data.length / FRAME);
 		for (let k = 0; k < frames; k++) {

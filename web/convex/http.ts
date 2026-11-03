@@ -21,7 +21,7 @@ http.route({
 		if (!secret || !sameSecret(req.headers.get('authorization') ?? '', `Bearer ${secret}`)) return new Response('unauthorized', { status: 401 });
 		const { email: given, ip, locale, wait } = await req.json().catch(() => ({}));
 		const email = normal(given);
-		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || typeof ip !== 'string' || !ip || typeof locale !== 'string'
+		if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || typeof ip !== 'string' || !ip || typeof locale !== 'string' || locale.length > 35
 			|| (wait !== undefined && !(typeof wait === 'string' && /^[0-9a-f]{64}$/.test(wait))))
 			return new Response('bad request', { status: 400 });
 		if (!(await ctx.runMutation(internal.signins.ask, { email, ip, locale, wait }))) return new Response('too many', { status: 429 });
@@ -59,14 +59,14 @@ http.route({
 	})
 });
 
-// A cowatching peer closing its tab: navigator.sendBeacon('/cowatch/leave', JSON {peer, secret}).
+// A cowatching peer closing its tab: navigator.sendBeacon('/cowatch/leave', JSON {peer, secret, joined}).
 http.route({
 	path: '/cowatch/leave',
 	method: 'POST',
 	handler: httpAction(async (ctx, req) => {
-		const { peer, secret } = JSON.parse(await req.text());
-		if (typeof peer === 'string' && typeof secret === 'string')
-			await ctx.runMutation(internal.cowatch.leaveBeacon, { peer: peer as Id<'cowatchPeers'>, secret }).catch(() => {});
+		const { peer, secret, joined } = JSON.parse(await req.text());
+		if (typeof peer === 'string' && typeof secret === 'string' && typeof joined === 'number')
+			await ctx.runMutation(internal.cowatch.leaveBeacon, { peer: peer as Id<'cowatchPeers'>, secret, joined }).catch(() => {});
 		return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*' } });
 	})
 });

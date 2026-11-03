@@ -14,7 +14,7 @@ export type CardSelf = { me: string; member(id: string): boolean; about(): { map
 export const CARD_MS = 5000; // a peer writes its card this often
 export const CARD_TTL_MS = 30_000; // a card not refreshed for this long, by when it was received here, is forgotten
 export const MAX_CARD_LINKS = 32, MAX_CARDS = 16; // in a card; in a message
-export const MAX_CARD_LANES = 12; // the most lanes either swarm opens between two peers: the mesh 8, the tree 12
+export const MAX_CARD_LANES = 8; // the most lanes the swarm opens between two peers
 const MAX_ID = 128; // characters in a peer id (protocol.ts)
 const NATS = ['open', 'cone', 'symmetric', 'unknown'] as const satisfies readonly Nat[];
 const MAPPINGS = ['stable', 'varies', 'unknown'] as const satisfies readonly Mapping[];

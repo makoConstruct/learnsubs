@@ -3,7 +3,7 @@
 
 import { BLOCK, META, PIECE, VIDEO } from './protocol';
 
-export const URGENT = 3; // a seek landed here or playback is stalled on it
+export const EXTRA_CRITICAL = 3; // a seek landed here or playback is stalled on it
 export const CRITICAL = 2; // the next seconds of playback
 export const SOON = 1; // a minute or so ahead
 export const LATER = 0; // the rest, nearest stretches first, rarest first within each
@@ -46,13 +46,14 @@ export function headByte(seconds: number | null, duration: number, size: number)
 
 /** Whether the video reading piece `i` waits for it: with no playhead yet, always; otherwise only within `critical`
  * pieces of the playhead, either side, as an average bitrate places it only roughly. Reads further ahead are soon. */
-export function urgentRead(i: number, head: number | null, critical: number): boolean {
+export function extraCriticalRead(i: number, head: number | null, critical: number): boolean {
 	return head === null || Math.abs(i - head) < critical;
 }
 
-/** Of `pieces`, those a playhead at `head` makes urgent: within `critical` of it, as urgentRead. None without one. */
+/** Of `pieces`, those a playhead at `head` makes extra critical: within `critical` of it, as extraCriticalRead. None
+ * without one. */
 export function nearHead(pieces: readonly number[], head: number | null, critical: number): number[] {
-	return head === null ? [] : pieces.filter((i) => urgentRead(i, head, critical));
+	return head === null ? [] : pieces.filter((i) => extraCriticalRead(i, head, critical));
 }
 
 export const RATE_FLOOR = 125_000; // B/s: what a holder with no measured rate or capacity is taken to deliver
@@ -92,7 +93,7 @@ export function* order(o: {
 	critical: number;
 	soon: number;
 	reach: number;
-	urgent: ReadonlySet<number>;
+	extraCritical: ReadonlySet<number>;
 	meta: number[];
 	lacks: (i: number) => boolean;
 	holders: readonly Holder[];
@@ -102,10 +103,10 @@ export function* order(o: {
 	/** The later pieces in order (laterOrder), kept from an earlier call: those it no longer lacks are passed over. */
 	later?: readonly number[];
 }): Generator<{ r: number; i: number; p: Priority }> {
-	const { n, at, urgent } = o;
-	// The meta is urgent while it lacks it: the player isn't made until it has come.
-	for (const i of o.meta) yield { r: META, i, p: URGENT };
-	for (const i of urgent) if (o.lacks(i)) yield { r: VIDEO, i, p: URGENT };
+	const { n, at, extraCritical } = o;
+	// The meta is extra critical while it lacks it: the player isn't made until it has come.
+	for (const i of o.meta) yield { r: META, i, p: EXTRA_CRITICAL };
+	for (const i of extraCritical) if (o.lacks(i)) yield { r: VIDEO, i, p: EXTRA_CRITICAL };
 	const near = Math.min(n, o.soon), critical = Math.min(near, o.critical, n - at); // not wrapping into the film's start
 	// While it buffers to start, what no other viewer has or fetches first (only the source can send it), then what fewest
 	// do: the source's upload goes to pieces nobody else is bringing, and the rest come from the viewers that are (I2, I3).
@@ -113,16 +114,16 @@ export function* order(o: {
 	const start: { i: number; k: number; peers: number }[] = [];
 	for (let k = 0; k < critical; k++) {
 		const i = (at + k) % n;
-		if (!urgent.has(i) && o.lacks(i)) start.push({ i, k, peers: o.spread ? peers(i) : 0 });
+		if (!extraCritical.has(i) && o.lacks(i)) start.push({ i, k, peers: o.spread ? peers(i) : 0 });
 	}
 	// ... and among those, in this peer's own order, so two viewers starting together fetch different pieces at once.
 	if (o.spread) start.sort((a, b) => a.peers - b.peers || o.tie[a.i] - o.tie[b.i] || a.k - b.k);
 	for (const { i } of start) yield { r: VIDEO, i, p: CRITICAL };
 	for (let k = critical; k < near; k++) {
 		const i = (at + k) % n;
-		if (!urgent.has(i) && o.lacks(i)) yield { r: VIDEO, i, p: SOON };
+		if (!extraCritical.has(i) && o.lacks(i)) yield { r: VIDEO, i, p: SOON };
 	}
-	for (const i of o.later ?? laterOrder(o)) if (!urgent.has(i) && o.lacks(i)) yield { r: VIDEO, i, p: LATER };
+	for (const i of o.later ?? laterOrder(o)) if (!extraCritical.has(i) && o.lacks(i)) yield { r: VIDEO, i, p: LATER };
 }
 
 /** The pieces past the soon window, up to `reach`, it lacks: by band (doubling stretches past the soon window, the
@@ -154,8 +155,9 @@ export function eec(h: Pick<Holder, 'owed' | 'rate' | 'prior' | 'lane'>, p: Prio
 }
 
 /** How a block is chosen for: `b`, the block (a holder that has it, of a piece it is still fetching, counts as having
- * it); `start`, it is of a start window wanted whole, while buffering. */
-export type For = { b?: number; start?: boolean };
+ * it); `start`, it is of a start window wanted whole, while buffering; `held`, only one that has it will do: asked of
+ * one fetching it, it brought nothing (see `request` in swarm.ts). */
+export type For = { b?: number; start?: boolean; held?: boolean };
 /** Whether another holder than the source has or fetches the piece: then, for a block that can wait (`p` soon or
  * later), the source counts as KAPPA times as slow, so its upload goes to what only it has. */
 export const KAPPA = 2;
@@ -167,18 +169,18 @@ export function contested(r: number, i: number, holders: readonly Holder[], p: P
 	return !!o.start && p === CRITICAL && holders.some((h) => !h.source && h.has(r, i, o.b));
 }
 /** A holder's EEC for a block of piece `i`, the source's biased when the piece is `contested`. Infinity if it doesn't
- * have the block, unless it fetches the piece and the block can wait (soon or later): an urgent or critical block isn't
- * left waiting on another peer's fetch. */
+ * have the block, unless it fetches the piece and the block can wait (soon or later): an extra critical or critical
+ * block isn't left waiting on another peer's fetch. */
 export function cost(h: Holder, r: number, i: number, p: Priority, biased: boolean, o: For = {}): number {
 	const has = h.has(r, i, o.b);
-	if (!has && (p >= CRITICAL || !h.fetching(r, i))) return Infinity;
+	if (!has && (p >= CRITICAL || o.held || !h.fetching(r, i))) return Infinity;
 	return eec(h, p, !has) * (biased && h.source ? (o.start && p === CRITICAL ? KAPPA_START : KAPPA) : 1);
 }
 
 /** The neighbour to ask: of those with room that have the block (or, for one that can wait, fetch the piece), the one
  * with the earliest estimated completion (cost), a complete holder winning ties; none of those `skip` says. Null only
  * when nobody who has or fetches it has room. */
-export function choose<H extends Holder>(r: number, i: number, holders: readonly H[], p: Priority = URGENT, skip?: (h: H) => boolean, o: For = {}): H | null {
+export function choose<H extends Holder>(r: number, i: number, holders: readonly H[], p: Priority = EXTRA_CRITICAL, skip?: (h: H) => boolean, o: For = {}): H | null {
 	const biased = contested(r, i, holders, p, o);
 	let best: H | null = null, soonest = Infinity, complete = false;
 	for (const h of holders) {

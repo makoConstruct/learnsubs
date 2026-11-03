@@ -8,6 +8,7 @@ export type PeerInfo = {
 	id: string;
 	neighbours: string[];
 	share: number; // fraction of the film the peer has
+	ahead?: number; // fraction of what's left of the film from its playhead that it has
 	nat: Nat;
 	capacity: number; // bytes per second it can forward (swarm.ts forwarding) ...
 	min?: true; // ... only a lower bound: its upload not yet seen saturated

@@ -125,6 +125,6 @@ export function paginate(units: Unit[], theme: Theme, limits: PageLimits, source
 }
 
 /** Shared default for playback, navigation and browser ASS exports, translated into `trLang`. */
-export function displayPlan(units: Unit[], theme: Theme, trLang = ''): Block[] {
-	return paginate(units, theme, DEFAULT_LIMITS, [], trLang).map(page => page.block);
+export function displayPlan(units: Unit[], theme: Theme, trLang = '', limits = DEFAULT_LIMITS): Block[] {
+	return paginate(units, theme, limits, [], trLang).map(page => page.block);
 }

@@ -30,7 +30,9 @@ colour meanings
 
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:var(--head-compact,84px)} /* the fixed header's compact height, once measured */
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);display:flex;flex-direction:column;min-height:100dvh} /* main grows, so a short page's footer sits at the bottom of the screen */
+main.wrap{flex:1 0 auto;width:100%}
+main.wrap > :last-child,main.wrap > :last-child > :last-child{margin-bottom:0} /* in a flex column it no longer collapses into the footer's margin */
 a{color:inherit;text-decoration-thickness:var(--line);text-decoration-color:var(--rule);text-underline-offset:5px}
 a:hover{text-decoration-color:var(--ink)}
 img{max-width:100%}
@@ -61,9 +63,9 @@ img{max-width:100%}
 .site-nav a:not(.btn){text-decoration:none}
 .site-nav a:not(.btn):hover,.site-nav a:not(.btn)[aria-current=page]{text-decoration:underline;text-decoration-thickness:var(--line);text-decoration-color:var(--ink)}
 @media (prefers-reduced-motion: reduce){.site-head .bar .wrap,.brand{transition:none}}
-.site-foot{margin-top:112px}
-.site-foot .wrap{padding-block:0 44px;font-size:13.5px;color:var(--dim);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
-.site-foot .wrap::before{content:"";flex-basis:100%;border-top:var(--line) solid var(--soft);margin-bottom:14px}
+.site-foot{margin-top:10px}
+.site-foot .wrap{padding-block:0 10px;font-size:13.5px;color:var(--dim);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
+.site-foot .wrap::before{content:"";flex-basis:100%;border-top:var(--line) solid var(--soft);}
 
 /* With the player: keep navigation, give the film the width and height instead of the masthead. */
 body:has(video-player){--player-head:calc(64px + env(safe-area-inset-top,0px))}
@@ -75,7 +77,7 @@ main:has(video-player) .mast{display:none}
 @media (max-width:700px){body:has(video-player) .site-head .brand{display:none}}
 
 /* type */
-h1{font-size:clamp(34px,5.6vw,58px);line-height:1.02;letter-spacing:-.025em;font-weight:600;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5.6vw,58px);line-height:1.02;letter-spacing:-.025em;font-weight:600;margin:0 0 12px;text-wrap:balance}
 h2{font-size:clamp(21px,2.4vw,26px);line-height:1.2;letter-spacing:-.015em;font-weight:600;margin:0 0 12px;text-wrap:balance}
 h3{font:600 12px/1.2 var(--sans);letter-spacing:.07em;text-transform:uppercase;margin:0 0 12px;display:flex;align-items:center;gap:12px}
 p{margin:0 0 14px}
@@ -124,6 +126,10 @@ p{margin:0 0 14px}
 
 .notice{border:var(--line) solid var(--ink);padding:20px 22px}
 .notice p:last-child{margin-bottom:0}
+/* needs the visitor's input before the form can go on */
+.notice.needs{border-color:var(--caution);border-inline-start-width:4px}
+p.needs{border-inline-start:4px solid var(--caution);padding-inline-start:10px}
+select.needs,input.needs,.btn.needs{border-color:var(--caution);outline:1px solid var(--caution)}
 
 /* subtitle screen */
 /* full-bleed: the black extends to both edges of the viewport (via shadow + clip, so no horizontal scroll) */

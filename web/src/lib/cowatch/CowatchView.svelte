@@ -10,6 +10,7 @@
 	import { errorText } from '../errors';
 	import Chat from './Chat.svelte';
 	import Identity from './Identity.svelte';
+	import LeastBuffer from './LeastBuffer.svelte';
 	import NextFilm from './NextFilm.svelte';
 	import Overlay from './Overlay.svelte';
 	import SessionBar from './SessionBar.svelte';
@@ -25,11 +26,13 @@
 	// name; someone coming back (after a reload) is let straight in as themselves.
 	let { token }: { token: string } = $props();
 	const client = useConvexClient();
-	const preview = useQuery(api.cowatch.room, () => ({ token }));
 	const session = $derived(cowatch.session?.token === token ? cowatch.session : null);
+	const exists = useQuery(api.cowatch.exists, () => (session ? 'skip' : { token }));
 	// The film's other titles are looked up here, not sent, so each viewer reads their own language's.
-	const shownFilm = $derived(session?.film ?? preview.data?.film);
-	const filmFiles = useQuery(api.entries.byFile, () => (session?.film?.fp ? { fp: session.film.fp } : 'skip'));
+	const shownFilm = $derived(session?.film);
+	// By the string: the room's film is a new object at each change of the room (every status), and new args subscribe again.
+	const filmFp = $derived(session?.film?.fp);
+	const filmFiles = useQuery(api.entries.byFile, () => (filmFp ? { fp: filmFp } : 'skip'));
 	const filmMedia = $derived(filmFiles.data?.find((row) => row.entry.title === shownFilm?.title)?.entry.media);
 	let asking = $state(false), busy = $state(false), error = $state('');
 	const fail = (e: unknown) => (error = errorText(e));
@@ -56,7 +59,7 @@
 	// Whoever put the film on, back after a reload, opens the same file again (in one click, where the browser kept it).
 	let remembered: FileSystemFileHandle | null = $state(null);
 	const reopening = $derived(!!session?.isSource && !session.local);
-	const filmName = $derived(session?.film?.name ?? (session?.film && session.keptFile?.id === session.film.id ? session.keptFile.name : null));
+	const filmName = $derived(session?.film?.name ?? null);
 	$effect(() => {
 		if (!reopening || !filmName) return;
 		recallVideo(filmName).then(async (h) => {
@@ -72,7 +75,7 @@
 	watchErrors('cowatch', () => [error, session?.error, session?.connectionFailure?.message]);
 	provide('cowatch', () => {
 		const s = session;
-		if (!s) return { data: { joined: false, asking, busy, error, found: !!preview.data } };
+		if (!s) return { data: { joined: false, asking, busy, error, found: !!exists.data } };
 		const room = s.room;
 		return { data: {
 			joined: true, me: s.me, isSource: s.isSource, link: s.link, connectionFailure: s.connectionFailure, relays: s.relayCount, mapping: s.mapping,
@@ -80,11 +83,9 @@
 			joining: s.joining, sourceAway: s.sourceAway, error: error || s.error, notice: s.notice,
 			room: room && { film: room.film && { id: room.film.id, title: room.film.title, name: room.film.name, size: room.film.size, type: room.film.type,
 				fp: room.film.fp, duration: room.film.duration, source: room.film.source }, paused: room.paused, pos: room.pos, rate: room.rate, epoch: room.epoch,
-				// A tree's rows say where each peer gets the film and how much it has; a mesh peer has heard how much.
-				mode: room.mode, peers: room.peers.map((p) => {
-					const { _id, online, control, film, parent, unreachable, joining, lag, have, seed, persistent } = p;
-					return room.mode === 'tree' ? { _id, online, control, film, parent, unreachable, joining, lag, have, seed, persistent }
-						: { _id, online, control, film, unreachable, joining, lag, progress: s.progress(p) };
+				peers: room.peers.map((p) => {
+					const { _id, control, film, unreachable, joining, lag } = p;
+					return { _id, control, film, unreachable, joining, lag, progress: s.progress(p) };
 				}) }
 		} };
 	});
@@ -103,18 +104,17 @@
 {#if error}<p class="error">{error} <ReportButton category="together" detail={error} /></p>{/if}
 
 {#if !session}
-	{#if !preview.isLoading && !preview.data}
+	{#if exists.data === false}
 		<p>{t('cowatch.view.noSession')}</p>
 	{:else if asking}
-		{@const here = preview.data?.peers ?? []}
-		<p class="intro measure">{#if here.length}{@const [before, after] = tAround('cowatch.view.introHere', 'names', { count: here.length })}{before}<b>{here.map((p) => p.name).join(', ')}</b>{after}{:else}{t('cowatch.view.introInvited')}{/if}</p>
+		<p class="intro measure">{t('cowatch.view.introInvited')}</p>
 		<Identity action={t('cowatch.view.join')} {busy} onsubmit={join} />
 	{:else}
 		<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('cowatch.view.joining')}</p>
 	{/if}
 {:else}
 	{@const s = session}
-	{#if !s.film}
+	{#if !s.film && s.link === 'none'}
 		<p class="measure">{t('cowatch.view.nothing')}</p>
 	{:else if reopening}
 		<section class="measure" style="display:grid;gap:16px">
@@ -142,7 +142,6 @@
 			{:else}
 				<p>{t('cowatch.view.stageChannel')}</p>
 			{/if}
-			<p>{t('cowatch.view.stillChat')}</p>
 			<div class="actions"><button class="btn" type="button" onclick={() => s.retry()}>{t('cowatch.view.retry')} <span class="arr">→</span></button>
 				<ReportButton category="together" detail={s.connectionFailure?.message} /></div>
 		</div>
@@ -163,9 +162,10 @@
 					{#key film.id}
 						{@const meta = s.local?.meta ?? s.meta!}
 						<Player file={s.local?.file ?? null} src={s.local ? undefined : s.src!} learnsub={meta.kind === 'plain' ? null : meta.learnsub} lang={meta.kind === 'plain' ? '' : meta.lang}
-							subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={film.fp ?? film.id} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
+							subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={film.fp} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
 							{#snippet side(over: boolean)}<Chat session={s} overlay={over} map={!over} />{/snippet}
 							{#snippet overlay()}<Overlay session={s} />{@render prompt()}{/snippet}
+							{#snippet beside()}<LeastBuffer session={s} />{/snippet}
 						</Player>
 					{/key}
 				{:else}

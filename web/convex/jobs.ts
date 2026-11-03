@@ -41,6 +41,18 @@ export const ABANDONED_LIFETIME = 7 * 86_400_000;
 // A job that fails after starting keeps its subtitle uploads this long, for a problem report to copy (reports.ts).
 export const RETAIN_FAILED = 14 * 86_400_000;
 
+// What can be processed at all, paid or not (serve.py checks the same). Six hours of the browser's 24 kb/s Opus is 65 MB;
+// a heavily typeset .ass runs to several MB. How much dialogue is free is economy.ts FREE_MAX_CHARS.
+const UPLOAD_BYTES = { audio: 256 * 2 ** 20, src_subs: 64 * 2 ** 20, tr_subs: 64 * 2 ** 20 };
+const MAX_CHARS = 5_000_000;
+const MAX_FP = 200, MAX_FILE_NAME = 300, MAX_TITLE = 300;
+/** Refuses a job with more dialogue than can be processed, or with text no file or page has. */
+function checkSizes(a: { fp: string; size: number; srcChars?: number; trChars?: number; fileName?: string; title?: string }) {
+	if (a.fp.length > MAX_FP || !Number.isSafeInteger(a.size) || a.size < 0 || (a.fileName?.length ?? 0) > MAX_FILE_NAME || (a.title?.length ?? 0) > MAX_TITLE)
+		throw new Error('bad file');
+	if ([a.srcChars, a.trChars].some((n) => (n ?? 0) > MAX_CHARS)) throw new ConvexError('These subtitles are too long to process.');
+}
+
 /** Whether a stream summary is small enough to keep on a job. */
 const fits = (s: Infer<typeof streamsValue>) => s.audio.length <= 32 && s.subtitles.length <= 32 &&
 	[s.type, ...s.audio.flatMap((a) => [a.codec, a.language]), ...s.subtitles.flatMap((t) => [t.codec, t.language, t.name]),
@@ -84,6 +96,7 @@ export const create = mutation({
 		if ([a.srcChars, a.trChars].some((n) => n !== undefined && !(Number.isSafeInteger(n) && n >= 0))) throw userError('make.reloadFile');
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
 		if (a.streams && !fits(a.streams)) throw new Error('bad streams');
+		checkSizes(a);
 		// The use notification goes by this claim, and the pipeline refuses audio much longer than it (dispatch).
 		if (!Number.isFinite(a.minutes) || a.minutes <= 0 || a.minutes > 360)
 			throw userError('make.badLength');
@@ -149,6 +162,7 @@ export const addTranslation = mutation({
 		// A viewer's own translation in the film's language isn't a translation.
 		if (subtitles && normalizeLanguage(target) === normalizeLanguage(entry.lang)) throw userError('make.badSubtitleLanguage');
 		if (subtitles && !(Number.isSafeInteger(trChars) && trChars! > 0)) throw userError('make.reloadFile');
+		checkSizes({ fp, size, trChars });
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
 		await refuseAddition(ctx.db, sourceId, kind, target);
 		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
@@ -260,18 +274,21 @@ export const expireUpload = internalMutation({
 	}
 });
 
-/** A signed URL the browser PUTs one extracted input to. */
+/** A signed URL the browser PUTs one extracted input to, of exactly `bytes` (r2.ts). */
 export const uploadUrl = mutation({
-	args: { jobId: v.id('jobs'), key: v.string(), role: v.union(...ROLES.map((r) => v.literal(r))) },
-	handler: async (ctx, { jobId, key: fileKey, role }) => {
+	args: { jobId: v.id('jobs'), key: v.string(), role: v.union(...ROLES.map((r) => v.literal(r))), bytes: v.optional(v.number()) },
+	handler: async (ctx, { jobId, key: fileKey, role, bytes }) => {
 		const job = await ctx.db.get(jobId);
 		if (!job || job.status !== 'uploading') throw new Error('job is not accepting uploads');
 		await requireKey(ctx, jobId, fileKey);
 		// Audio would have the pipeline make a source and pay for it, which an addition would then refuse to publish.
 		if (job.sourceId && role !== 'tr_subs') throw new Error('an addition uploads only its subtitles');
+		if (bytes === undefined) throw userError('make.reloadFile'); // a tab from before uploads were sized
+		if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error('bad size');
+		if (bytes > UPLOAD_BYTES[role]) throw new ConvexError('This file is too large to process.');
 		const key = `jobs/${jobId}/${role}`;
 		await ctx.db.patch(jobId, { inputs: [...job.inputs.filter((i) => i.role !== role), { role, key }] });
-		return r2.generateUploadUrl(key);
+		return r2.generateUploadUrl(key, bytes);
 	}
 });
 
@@ -379,7 +396,7 @@ export const _inputs = internalMutation({
 			: entryId && await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).first();
 		return { lang: job.lang, minutes: job.minutes, inputs: job.inputs, edition: job.fileName, key: k?.key, audioTrack: job.audioTrack,
 			formatVersion: job.formatVersion ?? 1, target: job.target, trLanguage: job.trLanguage,
-			addition: job.sourceId !== undefined, inFamily: job.entryId !== undefined, sourceObject: source?.object, srcChars: job.srcChars, trChars: job.trChars };
+			addition: job.sourceId !== undefined, inFamily: job.entryId !== undefined, sourceObject: source?.object, srcChars: job.srcChars, trChars: job.trChars, free: !!job.free };
 	}
 });
 
@@ -397,7 +414,7 @@ export const protectKey = internalMutation({
 export const dispatch = internalAction({
 	args: { jobId: v.id('jobs') },
 	handler: async (ctx, { jobId }) => {
-		const { lang, minutes, inputs, edition, key, audioTrack, formatVersion, target, trLanguage, addition, inFamily, sourceObject, srcChars, trChars } = await ctx.runMutation(internal.jobs._inputs, { jobId });
+		const { lang, minutes, inputs, edition, key, audioTrack, formatVersion, target, trLanguage, addition, inFamily, sourceObject, srcChars, trChars, free } = await ctx.runMutation(internal.jobs._inputs, { jobId });
 		const url = process.env.PIPELINE_URL, secret = process.env.PIPELINE_SECRET;
 		const fail = (error: string) => ctx.runMutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error }] });
 		if (!url || !secret) return void (await fail('PIPELINE_URL / PIPELINE_SECRET are not set on this deployment'));
@@ -428,6 +445,7 @@ export const dispatch = internalAction({
 					...(trLanguage !== undefined && { trLanguage }),
 					...(srcChars !== undefined && { srcChars }),
 					...(trChars !== undefined && { trChars }),
+					...(free && { free }),
 					...(sourceObject && { base: signed.base }),
 					inputs: Object.fromEntries(Object.entries(signed).filter(([role]) => role !== 'base')),
 					callback: `${process.env.CONVEX_SITE_URL}/pipeline`

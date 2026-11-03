@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BLOCK, PIECE } from './protocol';
-import { CRITICAL, LATER, RATE_FLOOR, SOON, URGENT, band, choose, eec, headByte, headPiece, nearHead, order, urgentRead, weight, windows, type Holder, type Priority } from './picker';
+import { CRITICAL, LATER, RATE_FLOOR, SOON, EXTRA_CRITICAL, band, choose, eec, headByte, headPiece, nearHead, order, extraCriticalRead, weight, windows, type Holder, type Priority } from './picker';
 
 /** `owed`: bytes owed at each priority, LATER first; a number is owed at LATER. */
 const holder = (id: string, w: number, has: number[] = [], fetching: number[] = [], o: Partial<Omit<Holder, 'owed'>> & { owed?: number | number[] } = {}): Holder => {
@@ -60,27 +60,27 @@ describe('order', () => {
 		critical: 2,
 		soon: 4,
 		reach: 50,
-		urgent: new Set<number>(),
+		extraCritical: new Set<number>(),
 		meta: [] as number[],
 		lacks: () => true,
 		holders: [] as Holder[],
 		tie: new Uint32Array(1000)
 	};
-	it('yields urgent, then critical, then soon', () => {
-		const got = [...order({ ...base, urgent: new Set([40]) })].slice(0, 5);
+	it('yields extra critical, then critical, then soon', () => {
+		const got = [...order({ ...base, extraCritical: new Set([40]) })].slice(0, 5);
 		expect(got).toEqual([
-			{ r: 1, i: 40, p: URGENT },
+			{ r: 1, i: 40, p: EXTRA_CRITICAL },
 			{ r: 1, i: 5, p: CRITICAL },
 			{ r: 1, i: 6, p: CRITICAL },
 			{ r: 1, i: 7, p: SOON },
 			{ r: 1, i: 8, p: SOON }
 		]);
 	});
-	it('yields meta first, urgent, and never repeats a piece', () => {
-		const got = [...order({ ...base, meta: [40, 1], urgent: new Set([40]) })];
+	it('yields meta first, extra critical, and never repeats a piece', () => {
+		const got = [...order({ ...base, meta: [40, 1], extraCritical: new Set([40]) })];
 		expect(got.slice(0, 2)).toEqual([
-			{ r: 0, i: 40, p: URGENT },
-			{ r: 0, i: 1, p: URGENT } // the meta is urgent while it lacks it
+			{ r: 0, i: 40, p: EXTRA_CRITICAL },
+			{ r: 0, i: 1, p: EXTRA_CRITICAL } // the meta is extra critical while it lacks it
 		]);
 		const video = got.filter((x) => x.r === 1).map((x) => x.i);
 		expect(new Set(video).size).toBe(video.length);
@@ -142,9 +142,9 @@ describe('order', () => {
 		const got = [...order({ ...base, at: 900, lacks, tie: new Uint32Array(1000) })].slice(0, 3);
 		expect(got.map((x) => x.i)).toEqual([900, 901, 902]);
 	});
-	it('yields urgent pieces past reach', () => {
-		const got = [...order({ ...base, reach: 10, urgent: new Set([500]) })];
-		expect(got[0]).toEqual({ r: 1, i: 500, p: URGENT });
+	it('yields extra critical pieces past reach', () => {
+		const got = [...order({ ...base, reach: 10, extraCritical: new Set([500]) })];
+		expect(got[0]).toEqual({ r: 1, i: 500, p: EXTRA_CRITICAL });
 		expect(got.filter((x) => x.i === 500).length).toBe(1);
 	});
 	it('is lazy', () => {
@@ -173,11 +173,11 @@ describe('choose', () => {
 	});
 	it('counts only what is owed at the block’s priority or above, as the holder sends those first', () => {
 		const h = holder('a', 1, [], [], { rate: mbit(8), owed: [8 * BLOCK, 0, 2 * BLOCK, 0] });
-		expect(eec(h, URGENT)).toBeCloseTo(BLOCK / mbit(8));
+		expect(eec(h, EXTRA_CRITICAL)).toBeCloseTo(BLOCK / mbit(8));
 		expect(eec(h, CRITICAL)).toBeCloseTo(3 * BLOCK / mbit(8));
 		expect(eec(h, LATER)).toBeCloseTo(11 * BLOCK / mbit(8));
 		const source = holder('src', 1, [3], [], { source: true, rate: mbit(10), owed: [20 * BLOCK] }), other = holder('a', 1, [3], [], { rate: mbit(8) });
-		expect(choose(1, 3, [source, other], URGENT)?.id).toBe('src');
+		expect(choose(1, 3, [source, other], EXTRA_CRITICAL)?.id).toBe('src');
 		expect(choose(1, 3, [source, other], LATER)?.id).toBe('a');
 	});
 	it('adds one block’s time for a holder still fetching the piece', () => {
@@ -186,9 +186,15 @@ describe('choose', () => {
 		expect(choose(1, 3, [fetching, holder('h', 1, [3], [], { rate: mbit(8), owed: [0, BLOCK / 2] })], SOON)?.id).toBe('h');
 		expect(choose(1, 3, [fetching, holder('h', 1, [3], [], { rate: mbit(8), owed: [0, 1.5 * BLOCK] })], SOON)?.id).toBe('f');
 	});
-	it('asks only holders that have the piece for an urgent or critical block, the source over a fetching viewer', () => {
+	it('asked again, leaves a viewer only fetching the block for one that has it', () => {
 		const source = holder('src', 1, [3], [], { source: true, rate: mbit(1) }), fetching = holder('f', 1, [], [3], { rate: mbit(100) });
-		for (const p of [CRITICAL, URGENT] as const) expect(choose(1, 3, [source, fetching], p)?.id).toBe('src');
+		expect(choose(1, 3, [source, fetching], SOON)?.id).toBe('f');
+		expect(choose(1, 3, [source, fetching], SOON, undefined, { held: true })?.id).toBe('src');
+		expect(choose(1, 3, [fetching], SOON, undefined, { held: true })).toBeNull();
+	});
+	it('asks only holders that have the piece for an extra critical or critical block, the source over a fetching viewer', () => {
+		const source = holder('src', 1, [3], [], { source: true, rate: mbit(1) }), fetching = holder('f', 1, [], [3], { rate: mbit(100) });
+		for (const p of [CRITICAL, EXTRA_CRITICAL] as const) expect(choose(1, 3, [source, fetching], p)?.id).toBe('src');
 		expect(choose(1, 3, [fetching], CRITICAL)).toBeNull();
 		expect(choose(1, 3, [source, fetching], SOON)?.id).toBe('f'); // cut-through for what can wait
 	});
@@ -203,7 +209,7 @@ describe('choose', () => {
 	});
 	it('asks the source alone when it is the only neighbour, whatever it owes', () => {
 		const source = holder('src', 1, [3], [], { source: true, owed: [64 * BLOCK, 0, 0, 8 * BLOCK] });
-		for (const p of [LATER, SOON, CRITICAL, URGENT] as const) expect(choose(1, 3, [source], p)?.id).toBe('src');
+		for (const p of [LATER, SOON, CRITICAL, EXTRA_CRITICAL] as const) expect(choose(1, 3, [source], p)?.id).toBe('src');
 	});
 	it('asks a viewer faster than the source’s share of its upload, and the source over a slow viewer for a critical block', () => {
 		// The source's 20 Mbit/s shared by two viewers: 10 each.
@@ -225,10 +231,10 @@ describe('choose', () => {
 		expect(choose(1, 3, [source, holder('a', 1, [], [3], { rate: mbit(25) })], LATER)?.id).toBe('a'); // cut-through: a block's time more
 		expect(choose(1, 3, [source, holder('a', 0, [3], [], { rate: mbit(20) })], SOON)?.id).toBe('src'); // a has no room: never wait
 	});
-	it('asks the soonest for urgent and critical blocks, the source included', () => {
+	it('asks the soonest for extra critical and critical blocks, the source included', () => {
 		const source = holder('src', 1, [3], [], { source: true, rate: mbit(20) }), a = holder('a', 1, [3], [], { rate: mbit(15) });
 		expect(choose(1, 3, [source, a], CRITICAL)?.id).toBe('src');
-		expect(choose(1, 3, [source, a], URGENT)?.id).toBe('src');
+		expect(choose(1, 3, [source, a], EXTRA_CRITICAL)?.id).toBe('src');
 	});
 	it('weighs room for spare above saturated', () => {
 		expect(weight(2, true, false)).toBe(3);
@@ -251,12 +257,12 @@ describe('the playhead', () => {
 		expect(headByte(10.5, 100, 100 * PIECE)).toBe(10.5 * PIECE);
 		expect(headByte(1e9, 100, 100 * PIECE)).toBe(100 * PIECE - 1);
 	});
-	it('makes a read urgent only within the critical window of it, either side, or with no playhead yet', () => {
-		expect(urgentRead(40, null, 4)).toBe(true);
-		expect(urgentRead(10, 10, 4)).toBe(true);
-		expect(urgentRead(13, 10, 4)).toBe(true);
-		expect(urgentRead(14, 10, 4)).toBe(false); // read ahead: soon
-		expect(urgentRead(7, 10, 4)).toBe(true); // just behind: an average bitrate places the playhead roughly
-		expect(urgentRead(6, 10, 4)).toBe(false);
+	it('makes a read extra critical only within the critical window of it, either side, or with no playhead yet', () => {
+		expect(extraCriticalRead(40, null, 4)).toBe(true);
+		expect(extraCriticalRead(10, 10, 4)).toBe(true);
+		expect(extraCriticalRead(13, 10, 4)).toBe(true);
+		expect(extraCriticalRead(14, 10, 4)).toBe(false); // read ahead: soon
+		expect(extraCriticalRead(7, 10, 4)).toBe(true); // just behind: an average bitrate places the playhead roughly
+		expect(extraCriticalRead(6, 10, 4)).toBe(false);
 	});
 });

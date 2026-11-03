@@ -40,7 +40,7 @@
 	}
 	// A pool or the margin (shown as a percent), saved when its field changes.
 	// An empty field is not saved; after a rejected save the field goes back to the server's value.
-	async function setEco(input: HTMLInputElement, was: number, patch: { freeAnon?: number; freeAccount?: number; freePerAccount?: number; margin?: number }) {
+	async function setEco(input: HTMLInputElement, was: number, patch: { dailyAllowance?: number; freeAnon?: number; freeAccount?: number; freePerAccount?: number; margin?: number }) {
 		ecoNote = '';
 		if (!input.value.trim()) return void (input.value = String(was));
 		try { await adminCall('settings.set', patch); } catch (e) { ecoNote = fail(e); input.value = String(was); }
@@ -176,8 +176,9 @@
 			<h3>Economy</h3>
 			{#if eco.data}
 				{@const e = eco.data}
-				<p class="dim small measure">Free generations left in each pool, the free ones one account may use, and the margin added to paid generations.</p>
+				<p class="dim small measure">Free generations anyone gets a day (reset at 00:00 New Zealand time, used before the pools; /get shows them added to Anonymous left), those left in each pool, the free ones one account may use, and the margin added to paid generations.</p>
 				<div class="switches">
+					<label>Daily allowance <input type="number" min="0" step="1" style="width:6em" value={e.pools.dailyAllowance} onchange={(ev) => setEco(ev.currentTarget, e.pools.dailyAllowance, { dailyAllowance: Number(ev.currentTarget.value) })} /> <span class="dim">{e.pools.freeDaily} left today</span></label>
 					<label>Anonymous left <input type="number" min="0" step="1" style="width:6em" value={e.pools.freeAnon} onchange={(ev) => setEco(ev.currentTarget, e.pools.freeAnon, { freeAnon: Number(ev.currentTarget.value) })} /></label>
 					<label>Signed-in left <input type="number" min="0" step="1" style="width:6em" value={e.pools.freeAccount} onchange={(ev) => setEco(ev.currentTarget, e.pools.freeAccount, { freeAccount: Number(ev.currentTarget.value) })} /></label>
 					<label>Per account <input type="number" min="0" step="1" style="width:6em" value={e.pools.freePerAccount} onchange={(ev) => setEco(ev.currentTarget, e.pools.freePerAccount, { freePerAccount: Number(ev.currentTarget.value) })} /></label>

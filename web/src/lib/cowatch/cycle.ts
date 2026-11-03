@@ -1,12 +1,15 @@
 /** The chat's cycling layout. New messages are written from the top down, over the oldest, so messages already on
  * screen never move: like a teletype that wraps back to the top when it reaches the bottom. */
-export type Placed = { id: string; y: number; h: number };
+export type Placed = { id: string; y: number; h: number; clip?: number }; // clip: how much of its top is covered
 export type Cycle = { placed: Placed[]; cursor: number };
 
-/** Write a message of height `h` at the cursor, wrapping to the top if it doesn't fit, covering what it overlaps. */
-export function place({ placed, cursor }: Cycle, id: string, h: number, height: number): Cycle {
+/** Write a message of height `h` at the cursor, wrapping to the top if it doesn't fit, covering what it overlaps and
+ * the `gap` below it (under the cursor). What's covered entirely goes; what reaches below that is cut off above it. */
+export function place({ placed, cursor }: Cycle, id: string, h: number, height: number, gap = 0): Cycle {
 	const y = cursor > 0 && cursor + h > height ? 0 : cursor;
-	const kept = placed.filter((p) => p.y + p.h <= y || p.y >= y + h);
+	const end = y + h + gap;
+	const kept = placed.flatMap((p) =>
+		p.y + p.h <= y || p.y >= end ? [p] : p.y + p.h <= end ? [] : [{ ...p, clip: Math.max(p.clip ?? 0, end - p.y) }]);
 	return { placed: [...kept, { id, y, h }], cursor: y + h };
 }
 

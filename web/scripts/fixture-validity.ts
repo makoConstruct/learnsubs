@@ -11,8 +11,10 @@ import { cpus, cpuset, PROBE, qdiscMismatches, qdiscs, type Topology } from './f
  * selftest, on an idle pair, still holds A1's p99 to it); probeMinShare: of the packets the probe sends, fewer arrived;
  * softirq on any of the run's cores in any second (%); ksoftirqd on the run's cores in any second
  * (cores). psiSomeShare, rcvbufShare: lines (%) for a peer's cpu pressure and socket overflows; null: reported, not judged
- * (set from the starving-association batch, plan Task 6). */
-export const KERNEL_LIMITS = { probeOverMs: 2, probeMinShare: 0.9, softirqCorePct: 50, ksoftirqdCores: 0.05,
+ * (set from the starving-association batch, plan Task 6). lagPressurePct: a page's lag past LIMITS.lagP99Ms counts only
+ * above this cpu pressure (%): below it the lag is the page's own long tasks, part of what's measured (2026-11-01: starved,
+ * 83–102 ms at 27–30 %; a 10-core mesh run, 52–78 ms at 5.7 %). */
+export const KERNEL_LIMITS = { probeOverMs: 2, probeMinShare: 0.9, softirqCorePct: 50, ksoftirqdCores: 0.05, lagPressurePct: 15,
 	psiSomeShare: null as number | null, rcvbufShare: null as number | null };
 export type KernelLimits = typeof KERNEL_LIMITS;
 
@@ -127,7 +129,8 @@ export function kernelValidity(i: { topology: Topology; pages: Record<string, Qu
 
 	// The pages, as the bench judges them.
 	const pages = isObj(i.pages) ? i.pages : {};
-	reasons.push(...invalid({ proxy: null, pages, load: {} }), ...pressureReasons, ...overflowReasons);
+	const starved = Object.fromEntries(Object.entries(pages).filter(([n]) => !perPeer[n] || perPeer[n].psiShare * 100 > L.lagPressurePct));
+	reasons.push(...invalid({ proxy: null, pages: starved, load: {} }), ...pressureReasons, ...overflowReasons);
 	const ms = (x: number) => fix(x, x < 10 ? 1 : 0);
 	report.push(`  page event-loop lag p99/max ms: ${Object.entries(pages).map(([n, q]) => `${n} ${ms(q.p99)}/${ms(q.max)}`).join('  ') || 'none'}`);
 	return { valid: !reasons.length, reasons, report, perPeer };
@@ -175,8 +178,10 @@ export function selftestVerdict(t: Topology, a1: unknown, r1: unknown, limits: K
 /** What a kernel run costs in cores (design note §4 and §7; Ruling R14): a page with the simulated player and its swarm
  * (Task 7's VM run, 2026-10-27: 0.4–0.6 cores per page at 6 Mbit/s, under pressure; the first plan's 0.15 starved the
  * mesh runs); each Mbit/s a page sends or receives (3 cores per 100 Mbit/s across sender and receivers); the controller
- * (bench, Playwright, Vite) on a core of its own. */
-export const CORE_COST = { page: 0.5, perMbit: 0.015, ctl: 1 };
+ * (bench, Playwright, Vite) on a core of its own. A page's 1.2 is the 0.5 measured with room for the tap and to spare: a
+ * 6-peer run at 6 Mbit/s, with 5 viewers, is 10 cores (2026-11-01: with 8 cores for its pages, a mesh page's lag p99 still
+ * went over 50 ms). */
+export const CORE_COST = { page: 1.2, perMbit: 0.015, ctl: 1 };
 
 /** A run's cores (the controller's included): ctl + Σ peers (page + perMbit × (in + out)), rounded up. `s[0]` is the source,
  * caps in Mbit/s, 0 uncapped. The source sends min(up, bitrate × viewers) and receives nothing; a viewer receives
@@ -194,11 +199,12 @@ export function coreBudget(s: { up: number; down: number }[], bitrate: number): 
  * is refused: it would run starved, so it doesn't run (and with fewer than 2 usable cores, a lane's least, every run is). The lane size L is the largest accepted budget (at least 2): ⌊usable
  * ÷ L⌋ lanes of consecutive usable cores, the first of each the controller's and the rest the peers', no more lanes than
  * runs; the runs are dealt round-robin by descending budget, and a lane runs its own one after another. `usable`: the cores
- * the runs may use (default 1–9; core 0 is the guest's). */
+ * the runs may use (default 1–9). Core 0 is the guest's, so a list with it gives it to a controller, the lowest core being
+ * the first lane's controller's, never to pages: a run of 10 cores (a lane of all of them) has the guest's core for its
+ * controller and pages on 1–9. */
 export function assignLanes(runs: { id: string; cores: number }[], usable: number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9]): {
 	lanes: { cores: string; ctlCore: string; runs: string[] }[]; refused: { id: string; cores: number }[] } {
 	usable = [...new Set(usable)].sort((a, b) => a - b);
-	if (usable.includes(0)) throw new Error('core 0 is the guest\'s: runs use cores 1–9');
 	const room = usable.length >= 2 ? usable.length : 0;
 	const placed = (r: { cores: number }) => Number.isFinite(r.cores) && r.cores <= room; // a NaN budget is refused, not lost
 	const fit = runs.filter(placed), refused = runs.filter((r) => !placed(r));

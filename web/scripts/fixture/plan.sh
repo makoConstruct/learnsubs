@@ -6,7 +6,7 @@
 #     -- --seconds 30 --mb 32 --bitrate 4
 # `plan.sh matrix …` runs scripts/cowatch-matrix.ts --backend kernel in the same way instead (its --plan, which writes
 # every run's directory and queue.txt for queue.sh, or its --report), e.g.
-#   plan.sh matrix --plan --out /work/out/m --only n1,n2,share3 --modes mesh,tree --seconds 120
+#   plan.sh matrix --plan --out /work/out/m --only n1,n2,share3 --modes mesh --seconds 120
 set -euo pipefail
 F=/var/lib/hermes-swarm/workspace/learnsubs-fixture
 # The container is lbfx-plan, outside every run's lbfx{r}- names, which run.sh clears.

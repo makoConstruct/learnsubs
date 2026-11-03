@@ -329,3 +329,16 @@ test('plain shared sessions use watch links and retain local subtitle choices an
 });
 
 test.beforeEach(({ page }) => englishUi(page));
+
+test('the subtitle size scales plain subtitles', async ({ page }, testInfo) => {
+	await learning(page, 'ja');
+	await open(page);
+	await seek(page, 3);
+	const subtitles = page.locator('.plain-subtitles');
+	await expect(subtitles).toHaveText('Hello there');
+	const size = () => subtitles.evaluate((s) => parseFloat(getComputedStyle(s).fontSize));
+	const before = await size();
+	await page.getByLabel('Subtitle size').selectOption('200');
+	await expect.poll(size).toBeCloseTo(before * 2, 1);
+	await page.locator('.learn-player').screenshot({ path: testInfo.outputPath('plain-200.png') });
+});

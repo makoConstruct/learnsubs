@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pack } from './protocol';
+import { pack, PACKED } from './protocol';
 import { CHANNEL, Link } from './transport';
 import { ConnectionError, failure, FRAME, HEADER, parseSignal, type Diagnostic, type SignalBody } from './webrtc';
 
@@ -11,7 +11,8 @@ function peers(maxMessageSize = 65536, channel = true, iceServers?: RTCIceServer
 		setLocalDescription: vi.fn(async () => {}),
 		setRemoteDescription: vi.fn(async (s: RTCSessionDescriptionInit) => { pc.remoteDescription = s as never; }),
 		addIceCandidate: vi.fn(async () => {}), close: vi.fn(() => {}), getConfiguration: () => ({ ...(iceServers && { iceServers }) }),
-		onicecandidate: null as ((e: { candidate: { type: 'srflx'; toJSON: () => RTCIceCandidateInit } | null }) => void) | null };
+		onicecandidate: null as ((e: { candidate: { type: 'host' | 'srflx' | 'relay'; toJSON: () => RTCIceCandidateInit } | null }) => void) | null,
+		onicegatheringstatechange: null as (() => void) | null };
 	const dc = Object.assign(new EventTarget(), { label: CHANNEL, readyState: 'open', bufferedAmount: 0, bufferedAmountLowThreshold: 0, binaryType: 'arraybuffer',
 		send: vi.fn((_data: unknown) => {}), close: vi.fn(() => {}) });
 	const reports: Diagnostic[] = [], sent: SignalBody[] = [];
@@ -30,6 +31,22 @@ describe('WebRTC transport', () => {
 		link.channel(Object.assign(dc, { label: 'film' }) as unknown as RTCDataChannel);
 		expect(link.closed).toBe(true);
 		expect(link.problem?.stage).toBe('welcome');
+	});
+	it('checks a channel against its own label; one that isn\'t a film link\'s takes binary alone', () => {
+		const { pc, dc } = peers(65536, false), got: ArrayBuffer[] = [];
+		const room = new Link('peer', 'fixture', pc as unknown as RTCPeerConnection, 'offerer', async () => {}, () => {}, false, 'room/1');
+		room.channel(Object.assign(dc, { label: CHANNEL }) as unknown as RTCDataChannel);
+		expect(room.closed).toBe(true);
+		const other = peers(65536, false), link = new Link('peer', 'fixture', other.pc as unknown as RTCPeerConnection, 'offerer', async () => {}, () => {}, false, 'room/1');
+		link.onbinary = (b) => got.push(b);
+		link.channel(Object.assign(other.dc, { label: 'room/1' }) as unknown as RTCDataChannel);
+		expect(link.closed).toBe(false);
+		const message = (data: unknown) => (other.dc as unknown as { onmessage(e: { data: unknown }): void }).onmessage({ data });
+		message(new Uint8Array([PACKED, 1]).buffer);
+		message('not json');
+		message(JSON.stringify({ t: 'error', stage: 'transfer' }));
+		expect(link.closed).toBe(false);
+		expect(got.length).toBe(1);
 	});
 	it('takes a channel error before the welcome as the other end letting go, not as a path that failed', () => {
 		const open = peers();
@@ -168,6 +185,93 @@ describe('WebRTC transport', () => {
 		expect(sent.slice(1)).toEqual([{ k: 'ice', candidates: [candidate] }, { k: 'ice', candidates: [candidate, null] }]);
 		link.close();
 	});
+	describe('a whole description, for a link signalled through Convex', () => {
+		const line = (type: string, v6: boolean) => ({ candidate: `candidate:1 1 udp 1 ${v6 ? '2001:db8::1' : '192.0.2.1'} 1234 typ ${type}`, sdpMid: '0', sdpMLineIndex: 0 });
+		const gather = (pc: ReturnType<typeof peers>['pc'], type: 'host' | 'srflx' | 'relay', v6 = false) => pc.onicecandidate?.({ candidate: { type, toJSON: () => line(type, v6) } });
+		const whole = (iceServers?: RTCIceServer[]) => {
+			const p = peers(65536, true, iceServers);
+			p.link.whole = () => true;
+			const described = p.link.describe('offer');
+			return { ...p, described };
+		};
+		it('goes once it has a public IPv4 address and candidates have stopped coming, before gathering ends; none go after', async () => {
+			vi.useFakeTimers();
+			const { pc, link, sent, described } = whole();
+			gather(pc, 'host');
+			await vi.advanceTimersByTimeAsync(500);
+			expect(sent).toEqual([]); // a host's address crosses no NAT
+			gather(pc, 'srflx');
+			await vi.advanceTimersByTimeAsync(5);
+			gather(pc, 'srflx', true); // IPv6's
+			await vi.advanceTimersByTimeAsync(5);
+			expect(sent).toEqual([]);
+			await vi.advanceTimersByTimeAsync(5);
+			await described;
+			expect(sent).toEqual([{ k: 'offer', sdp: 'fixture SDP', whole: true }]);
+			gather(pc, 'srflx');
+			pc.onicecandidate?.({ candidate: null });
+			await vi.advanceTimersByTimeAsync(500);
+			expect(sent).toHaveLength(1);
+			link.close();
+		});
+		// An IPv4-only peer behind a NAT that filters by address needs the IPv4 one.
+		it('an IPv6 address first doesn\'t send it: it waits for the IPv4 one', async () => {
+			vi.useFakeTimers();
+			const { pc, link, sent, described } = whole();
+			gather(pc, 'srflx', true);
+			await vi.advanceTimersByTimeAsync(50);
+			expect(sent).toEqual([]);
+			gather(pc, 'srflx');
+			await vi.advanceTimersByTimeAsync(5);
+			expect(sent).toEqual([]);
+			await vi.advanceTimersByTimeAsync(5);
+			await described;
+			expect(sent.map((s) => s.k)).toEqual(['offer']);
+			link.close();
+		});
+		it('with relays, waits for a relay\'s address, 5 s at most', async () => {
+			vi.useFakeTimers();
+			const { pc, link, sent, described } = whole([{ urls: 'stun:stun.example:3478' }, { urls: 'turn:relay.example:3478', username: 'u', credential: 'p' }]);
+			gather(pc, 'srflx');
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(sent).toEqual([]);
+			gather(pc, 'relay');
+			await vi.advanceTimersByTimeAsync(30);
+			await described;
+			expect(sent.map((s) => s.k)).toEqual(['offer']);
+			link.close();
+			const slow = whole([{ urls: 'turn:relay.example:443?transport=tcp', username: 'u', credential: 'p' }]);
+			gather(slow.pc, 'srflx');
+			await vi.advanceTimersByTimeAsync(4990);
+			expect(slow.sent).toEqual([]);
+			await vi.advanceTimersByTimeAsync(10);
+			await slow.described;
+			expect(slow.sent.map((s) => s.k)).toEqual(['offer']);
+			slow.link.close();
+		});
+		it('goes as gathering ends, or after 2 s with what it has', async () => {
+			vi.useFakeTimers();
+			const ended = whole();
+			ended.pc.iceGatheringState = 'complete';
+			ended.pc.onicegatheringstatechange?.();
+			await ended.described;
+			expect(ended.sent.map((s) => s.k)).toEqual(['offer']);
+			const slow = whole();
+			gather(slow.pc, 'srflx', true); // IPv6 alone: it may yet have an IPv4 one
+			await vi.advanceTimersByTimeAsync(1990);
+			expect(slow.sent).toEqual([]);
+			await vi.advanceTimersByTimeAsync(10);
+			await slow.described;
+			expect(slow.sent.map((s) => s.k)).toEqual(['offer']);
+			ended.link.close(); slow.link.close();
+		});
+		it('taken whole, it ends the remote\'s candidates', async () => {
+			const { pc, link } = peers();
+			await link.description('answer', 'fixture SDP', true);
+			expect(pc.addIceCandidate.mock.calls).toEqual([[undefined]]);
+			link.close();
+		});
+	});
 	it('reports candidates by family, the mappings, each STUN server’s answer and the pair’s family, with no address', async () => {
 		const { link, pc, reports } = peers();
 		const rtc = pc as unknown as RTCPeerConnection & { iceGatheringState: string; connectionState: string; getStats: () => Promise<Map<string, unknown>> };
@@ -216,6 +320,8 @@ describe('WebRTC transport', () => {
 		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidate: c }))).toEqual({ film: 'f', link: 'l', k: 'ice', candidates: [c] });
 		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'error', stage: 'ice', credential: 'do not retain' }))).toEqual({ film: 'f', link: 'l', k: 'error', stage: 'ice' });
 		for (const k of ['reverse', 'cancel']) expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k, extra: 'ignored' }))).toEqual({ film: 'f', link: 'l', k });
+		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'offer', sdp: 'v=0', whole: true }))).toEqual({ film: 'f', link: 'l', k: 'offer', sdp: 'v=0', whole: true });
+		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'answer', sdp: 'v=0', whole: 'yes' }))).toEqual({ film: 'f', link: 'l', k: 'answer', sdp: 'v=0' });
 	});
 	it('waits for a remotely created channel and cleans up if closed before it arrives', async () => {
 		vi.useFakeTimers();

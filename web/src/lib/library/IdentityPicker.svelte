@@ -10,9 +10,11 @@
  import { displayTitles, entityLabel, rankCandidates, type IdentityDraft, type WorkMetadata } from './metadata';
  import ReportButton from '../report/ReportButton.svelte';
  import { provide, watchErrors } from '../report/context.svelte';
- let { initialTitle, alternateTitles = [], initialKind = 'series', initialYear, initialSeasonNumber, initialEpisodeNumber, initialExistingId, durationSeconds, searchLanguage, locale = 'en', onselect }: {
+ let { initialTitle, alternateTitles = [], initialKind = 'series', initialYear, initialSeasonNumber, initialEpisodeNumber, initialExistingId, attention = false, missing = $bindable(null), durationSeconds, searchLanguage, locale = 'en', onselect }: {
   initialTitle: string; alternateTitles?: string[]; initialKind?: 'movie' | 'series' | 'other'; initialYear?: number; initialSeasonNumber?: number; initialEpisodeNumber?: number;
   durationSeconds?: number; searchLanguage?: string; locale?: string; initialExistingId?: Id<'works'>;
+  /** Something was attempted that needs an identity: mark what is still missing for one. */ attention?: boolean;
+  /** What the identity still lacks: details to fill in, or a match (or Continue without a match) to choose. */ missing?: 'details' | 'choice' | null;
   onselect: (selection: { draft: IdentityDraft; title: string; workId?: Id<'works'>; metadata?: Pick<WorkMetadata, 'titles'> } | null) => void;
  } = $props();
  const client = useConvexClient(), gate = createRequestGate();
@@ -42,6 +44,11 @@
  const selectedTitle = $derived(chosen ? displayTitles(chosen, locale).title : existingTitle || title.trim());
  const selectedMetadata = $derived(chosen ?? suggestions.data?.find((s) => s.id === existingId)?.metadata);
  const ready = $derived(valid && !!(chosen || existingId || manual));
+ const titleMissing = $derived(!title.trim() || title.trim().length > 200);
+ const seasonMissing = $derived(kind === 'series' && !(Number.isSafeInteger(seasonNumber) && seasonNumber! >= 0));
+ const episodeMissing = $derived(kind === 'series' && !(Number.isSafeInteger(episodeNumber) && episodeNumber! >= 1));
+ const choiceMissing = $derived(!chosen && !existingId && !manual);
+ $effect(() => { missing = !valid ? 'details' : choiceMissing ? 'choice' : null; });
  const searching = $derived(busy || result.data?.status === 'pending');
  const searched = $derived(result.data?.status === 'done' && !chosen && !existingId && !manual);
  function invalidate() { gate.invalidate(); chosen = null; existingId = undefined; existingTitle = ''; manual = false; lookupIds = []; consumed = ''; searchedTitle = ''; busy = false; error = ''; onselect(null); }
@@ -109,7 +116,7 @@
   <label><input type="radio" name="identity-kind" checked={kind === 'series'} onchange={() => { kind = 'series'; explicitKind = true; rerank(); }} /> {t('site.picker.episode')}</label>
   <label><input type="radio" name="identity-kind" checked={kind === 'other'} onchange={() => { kind = 'other'; explicitKind = true; rerank(); }} /> {t('site.work.kind.other')}</label>
  </div>
- <label class="field small" class:required={!title.trim()}>{kind === 'movie' ? t('site.picker.titleFilm') : kind === 'series' ? t('site.picker.titleSeries') : t('site.picker.titleVideo')}<input type="text" maxlength="200" required aria-invalid={!title.trim()} bind:value={title} oninput={edit} onblur={leaveTitle} onkeydown={(e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); search(); } }} /></label>
+ <label class="field small">{kind === 'movie' ? t('site.picker.titleFilm') : kind === 'series' ? t('site.picker.titleSeries') : t('site.picker.titleVideo')}<input type="text" maxlength="200" required class:needs={titleMissing} aria-invalid={titleMissing} bind:value={title} oninput={edit} onblur={leaveTitle} onkeydown={(e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); search(); } }} /></label>
  {#if !title.trim()}<p class="caution small"><i aria-hidden="true">!</i> {initialTitle.trim() ? t('site.picker.enterTitle') : t('site.picker.noTitle')}</p>{/if}
  <div class="actions">
   <button class="linkbtn small" type="button" onclick={openLanguage}>{t('site.picker.language', { language: language || t('site.listings.allLangs') })}</button>
@@ -119,8 +126,8 @@
  {#if durationSeconds}<p class="small dim">{t('site.picker.runtime', { n: (durationSeconds / 60).toFixed(1) })}</p>{/if}
  {#if kind === 'series'}
   <div class="actions">
-   <label class="field small">{t('site.picker.season')} <input type="number" min="0" step="1" bind:value={seasonNumber} /></label>
-   <label class="field small">{t('site.picker.episodeNo')} <input type="number" min="1" step="1" bind:value={episodeNumber} /></label>
+   <label class="field small">{t('site.picker.season')} <input type="number" min="0" step="1" bind:value={seasonNumber} class:needs={seasonMissing} aria-invalid={seasonMissing} /></label>
+   <label class="field small">{t('site.picker.episodeNo')} <input type="number" min="1" step="1" bind:value={episodeNumber} class:needs={episodeMissing} aria-invalid={episodeMissing} /></label>
   </div>
   <p class="small dim">{t('site.picker.numbers')}</p>
  {/if}
@@ -137,8 +144,8 @@
  <div aria-live="polite">
   {#if error || result.data?.error}<p class="error small" role="alert">{error || result.data?.error} <ReportButton category="match" detail={error || result.data?.error} /></p><button class="linkbtn" type="button" onclick={search}>{t('site.picker.retry')}</button>
   {:else if searching}<p class="searching" role="status"><i aria-hidden="true"></i> {t('site.picker.searchingFor', { titles: searchTitles.join('”, “') })}</p>
-  {:else if searched && ranked.candidates.length}<div class="notice ask" role="alert"><strong>{t('site.picker.oneOf')}</strong> <span class="small dim">{t('site.picker.results', { titles: searchTitles.join('”, “') })}</span></div>
-  {:else if searched}<div class="notice ask" role="alert"><strong>{t('site.picker.nothing', { titles: searchTitles.join('”, “') })}</strong> <span class="small dim">{t('site.picker.nothingHelp')}</span>
+  {:else if searched && ranked.candidates.length}<div class="notice ask needs" role="alert"><strong>{t('site.picker.oneOf')}</strong> <span class="small dim">{t('site.picker.results', { titles: searchTitles.join('”, “') })}</span></div>
+  {:else if searched}<div class="notice ask needs" role="alert"><strong>{t('site.picker.nothing', { titles: searchTitles.join('”, “') })}</strong> <span class="small dim">{t('site.picker.nothingHelp')}</span>
    <div class="actions"><button class="btn alt small" type="button" onclick={useManual}>{t('site.picker.continue')}</button></div></div>
   {:else if !chosen && !existingId && !manual && !lookupIds.length}<p class="small dim">{t('site.picker.notSearched')}</p>{/if}
   {#if ranked.candidates.length && !manual}
@@ -159,12 +166,12 @@
   {/if}
   {#if existingId || chosen}
    <p><strong>{existingId ? t('site.picker.using', { kind }) : t('site.picker.selected')}</strong> {selectedTitle}{#if selectedMetadata}<OtherTitles metadata={selectedMetadata} language={locale} shown={selectedTitle} />{/if}</p>
-   {#if !valid}<p class="small dim">{t('site.picker.missing')}</p>{/if}
+   {#if !valid}<p class="caution small"><i aria-hidden="true">!</i> {t('site.picker.missing')}</p>{/if}
   {/if}
-  {#if ready}<p role="status"><strong>{t('site.picker.ready')}</strong> {selectedTitle}{kind === 'series' ? ` · S${seasonNumber}E${episodeNumber}` : ''}{#if selectedMetadata}<OtherTitles metadata={selectedMetadata} language={locale} shown={selectedTitle} />{/if}{#if manual}<span class="small dim"> · <span>{t('site.unverified')}</span></span>{/if} <ReportButton label="wrongMatch" category="match" /></p>{:else if manual}<p class="small dim">{t('site.picker.unverifiedMissing')}</p>{/if}
+  {#if ready}<p role="status"><strong>{t('site.picker.ready')}</strong> {selectedTitle}{kind === 'series' ? ` · S${seasonNumber}E${episodeNumber}` : ''}{#if selectedMetadata}<OtherTitles metadata={selectedMetadata} language={locale} shown={selectedTitle} />{/if}{#if manual}<span class="small dim"> · <span>{t('site.unverified')}</span></span>{/if} <ReportButton label="wrongMatch" category="match" /></p>{:else if manual}<p class="caution small"><i aria-hidden="true">!</i> {t('site.picker.unverifiedMissing')}</p>{/if}
  </div>
  {#if existingId || chosen || manual}<button class="linkbtn small" type="button" onclick={() => { rerank(); consumed = lookupKey; }}>{t('site.picker.change')}</button>
- {:else if !searched}<button class="btn alt small" type="button" onclick={useManual}>{t('site.picker.continue')}</button><p class="small dim">{t('site.picker.continueHelp')}</p>{/if}
+ {:else if !searched}<button class="btn alt small" class:needs={attention && choiceMissing && !searching} type="button" onclick={useManual}>{t('site.picker.continue')}</button><p class="small dim">{t('site.picker.continueHelp')}</p>{/if}
 </div>
 <dialog bind:this={languageDialog} aria-label={t('site.picker.langTitle')}>
  <h3>{t('site.picker.langTitle')}</h3>
@@ -179,11 +186,11 @@
  dialog::backdrop { background:rgb(0 0 0 / .65); }
  .identity { margin-bottom:24px; } .field { display:grid; gap:4px; margin:12px 0; }
  input[type=text],input[type=number] { font:inherit; color:var(--ink); background:var(--bg); padding:6px 8px; border:var(--line) solid var(--rule); max-width:100%; }
+ input.needs { border-color:var(--caution); outline:1px solid var(--caution); }
  input[type=number] { width:8em; } .candidates { list-style:none; padding:0; margin:16px 0; display:grid; gap:12px; }
  .candidates li { overflow-wrap:anywhere; border:var(--line) solid var(--rule); padding:12px; } .candidates li.selected { border-color:var(--ink); }
  .candidates p { margin:6px 0; } .linkbtn[aria-pressed=true] { font-weight:600; }
  .candidates li:has(> .linkbtn), .candidates li.pickable { cursor:pointer; } .candidates li.pickable:hover, .candidates li:has(> .linkbtn):hover { border-color:var(--ink); }
- .required input { border-color:var(--caution); outline:1px solid var(--caution); }
  .caution { color:var(--dim); } .caution i { display:inline-grid; place-items:center; width:1.35em; height:1.35em; margin-inline-end:4px; border-radius:50%; background:var(--caution); color:#fff; font:700 .85em/1 var(--sans); font-style:normal; }
  .searching { margin:16px 0; padding:10px 14px; border:var(--line) solid var(--caution); border-inline-start-width:4px; color:var(--ink); font-weight:500; }
  .searching i { display:inline-block; width:.6em; height:.6em; margin-inline-end:6px; border-radius:50%; background:var(--caution); animation:pulse 1s ease-in-out infinite alternate; }
