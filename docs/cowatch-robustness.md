@@ -94,7 +94,16 @@ loss 30.0, 30.3, 29.0 s (29.8, 33.0). All within what was seen before: room link
 first 90 s, the length of those runs: tight 7, 6, 6 s (7, 8), asymmetric 9, 6, 4 s (14, 13), loss 12, 16, 7 s (24, 21). Lower on
 asymmetric and loss, but against two runs each and under load, so not told apart from noise. Past 90 s, where those runs didn't
 go: every asymmetric run stalled from 124-132 s on (184-193 viewer-seconds, lag up to 27 s), tight two of three (45 and 88
-viewer-seconds, from 130-140 s), loss none. There is no 180 s run without room links to compare that with.
+viewer-seconds, from 130-140 s), loss none.
+
+**The same 180 s without room links:** main at `314e2ef` (its own bench and chaos scripts), the same scenarios and seeds,
+2026-11-03, load 3.1-7.7 over the valid runs (tight seed 1 was INVALID once, load 15.3, and rerun). The stalls past 90 s
+happen there too: asymmetric 3 of 3 (158, 211 and 146 viewer-seconds frozen, from 130, 106 and 138 s, against the
+branch's 187, 182 and 184 from 128, 132 and 124 s), tight 1 of 3 (104 from 143 s, against the branch's 48 and 88 from
+140 and 130 s). Room links aren't measurably worse. Starts match (tight 52.8, 51.4, 51.7 s; asymmetric 63.2, 59.9,
+60.7 s). Least buffer over the first 90 s, main against the branch: tight 8, 11, 7 s against 7, 6, 6; asymmetric 9, 4,
+9 s against 9, 6, 4. Lower with room links on every tight seed (by 1-5 s) and on one asymmetric seed (by 5 s; one the
+same, one 2 s higher): a hint, not a difference these runs can show.
 
 **A newcomer's chat sync:** 7 peers hold 300 messages (112 KiB of text, every fifth 500 CJK characters), then the eighth opens
 its room links, before the film starts. From its first room link to holding all 300, and the app-level frames it received over
@@ -116,6 +125,24 @@ The backend's log gives more executions than the clients send (`signal` 118 agai
 concurrency attempts that are retried. Of the 118, 91 succeeded (91 request ids, as many as were sent) and 27 conflicted on
 `cowatchSignals` and ran again (`willRetry`), with `ack`'s deletes (12) or another `signal`'s insert (15). The earlier smoke's 21
 against 16 fits the same.
+
+**Joining with fewer calls,** at `042b3df`, the same harness, 2026-11-03, load 3.2-3.9: a dial through Convex sends one
+offer and one answer, each with its ICE candidates in its SDP, and no `ice` signals; signals aren't acknowledged (Convex keeps
+each a minute, deleted with its sender's next to the same peer); `signal` reads only its own pair's rows; the clock is
+sampled twice, and a first-time joiner no longer samples it before giving a name too. 126 calls in 10 minutes, 120 of them
+while people joined (15 a person, against 54): `signals` results 44, `signal` 36, `clock` 16, `entries:byFile` results 8,
+`exists` results 7, `join` 7, `door` 6, `create` 1, `attest` 1. Projected to 2 hours: about 194, against 506. The backend ran
+`signal` 36 times, no retries; `signals` 50, the 6 more matching the 6 door refreshes, which patch the refresher's row and so
+run its query again without changing the result.
+
+Joining isn't slower to the first room link from the Join click: 250-257 ms (medians, two 1-minute runs and this one)
+against 248 (two 1-minute runs at `de03923`), where the clock samples saved count. From the `join` call it is 199-208 against
+193-200 ms (four runs before): each whole description waits for its srflx, then 10 ms with no new candidate (on this Mac the
+srflx came 2-8 ms after the description was made, while gathering ended only at 120-200 ms, the slower STUN server answering
+with nothing new); with room links left trickling the first opened at a median 187 ms. Against the cloud each saved clock
+sample is a round trip to Convex, and a trickled candidate there waited out a 100 ms batch before its own Convex call. The
+first film link came 30-40 ms later than before (medians 335-347 against 290-316 ms), though every film link here trickled
+over room links as before (36 of 36 checked, and the same with room links trickling): not traced.
 
 ## What is established
 

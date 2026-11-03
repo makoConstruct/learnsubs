@@ -112,8 +112,8 @@ Records flood over room links, skipping the link they came on, with duplicates d
 When a link opens, each side sends what it holds of status, look, film, playback and the grant log, and a vector of the
 highest chat sequence per author; the other side then sends the chat that's missing.
 
-- **Time:** all timestamps are on the Convex clock. `clock` is sampled 4 times at join, with no periodic resync; drift is
-  accepted for now.
+- **Time:** all timestamps are on the Convex clock. `clock` is sampled twice at join (the lower round trip's counts), with
+  no periodic resync; drift is accepted for now.
 - **Playback:** the author sets `at`, `START_DELAY` ahead on a play, as Convex does now. A film, playback or grant stamped further than
   `FUTURE_MS` ahead of the receiver's clock is held until its time. Any record over 30 s ahead is dropped. `epoch` becomes the timestamp of the latest seek or film change.
 - **Chat order:** messages show in arrival order, because `cycle.ts` assumes new ones append. Only a sync sorts older ones
@@ -158,13 +158,17 @@ others.
 
 **Tables:**
 - `cowatchRooms`: the token, `starter` and when last used.
-- `cowatchPeers`: room, key, secret, user, relay, seen; it replaces `cowatchPresence`.
-- `cowatchSignals` and `cowatchTrusted`: as they are.
+- `cowatchPeers`: room, key, secret, user, relay, seen, and when its page joined (a leave beacon from the page before a
+  reload doesn't count); it replaces `cowatchPresence`.
+- `cowatchSignals`: offers and answers only, each whole (its ICE candidates in its SDP; links over the mesh still
+  trickle). Never acknowledged: a signal is kept a minute and deleted with its sender's next to the same peer, at most 32
+  waiting per pair.
+- `cowatchTrusted`: as it is.
 - `cowatchChat` and `cowatchPresence`: gone.
 
 **Functions:**
-- Kept: `create`, `join`, `rejoin`, `leaveBeacon`, `signal`, `signals`, `ack`, `clock`, `bring`, `relays`, and the writes
-  saving trust and `cowatchEveryone`. `tidy` and `dropRoom` stay, simpler.
+- Kept: `create`, `join`, `rejoin`, `leaveBeacon`, `signal`, `signals`, `clock`, `bring`, `relays`, and the writes
+  saving trust and `cowatchEveryone`. `tidy` and `dropRoom` stay, simpler. `ack` went later (2026-11-03): the join cost.
 - Added: the door-list refresh, `attest`, and a small query for whether a room exists.
 - Removed: `room`, `chat`, `say`, `heartbeat`, `status`, `control`, `putOn`, `watching`, `setUnreachable`, `rename`,
   `trimChat`, `sweep`.
