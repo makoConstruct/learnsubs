@@ -43,6 +43,26 @@ export function parsePeers(peers: string, netText?: string): Spec[] {
 	return specs;
 }
 
+/** The links of cowatch-chaos.ts's scenarios (and cowatch-live.ts's --link), as --net gives them. The usual one. */
+export const BASE = 'up=50,down=50,rtt=40';
+/** Access links of kinds people have. */
+export const PROFILES = {
+	fibre: 'up=100,down=100,rtt=20',
+	cable: 'up=20,down=100,rtt=40',
+	dsl: 'up=8,down=40,rtt=50',
+	wifi: 'up=30,down=30,rtt=60,loss=0.5',
+	lte: 'up=10,down=30,rtt=90,loss=1',
+	far: 'up=50,down=50,rtt=250'
+};
+/** The conventional cases, for regression: no disturbance. */
+export const PLAIN: Record<string, { peers: number; link: string }> = {
+	e50: { peers: 8, link: BASE },
+	f100: { peers: 4, link: 'up=100,down=100,rtt=40' },
+	c20: { peers: 8, link: 'up=20,down=20,rtt=40' },
+	tight: { peers: 8, link: 'up=10,down=20,rtt=40' },
+	asym: { peers: 8, link: 'up=8,down=50,rtt=40' },
+	loss: { peers: 8, link: 'up=20,down=20,rtt=40,loss=1' }
+};
 /** --raw: the seconds of the run each association's rate is averaged over (design note §7), clipped to the run. */
 export const RAW_WINDOW = [10, 30] as const;
 /** --raw: the associations (by id) whose rate is under `share` of the fastest other's. A lone association never starves. */

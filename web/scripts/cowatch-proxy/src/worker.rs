@@ -60,8 +60,8 @@ impl Lateness {
 #[derive(Default)]
 pub struct Counts { pub forwarded: AtomicU64, pub dropped: AtomicU64, pub queued: AtomicU64, pub blocked: AtomicU64, pub failed: AtomicU64, pub lateness: Lateness }
 
-/// A socket's packets: it takes those of `from`, going to `to`.
-pub struct SocketCount { pub port: u16, pub from: usize, pub to: usize, pub fwd: AtomicU64, pub drop: AtomicU64 }
+/// A socket's packets: it takes those of `from`, going to `to`; `bytes`: the UDP payload of those it forwarded.
+pub struct SocketCount { pub port: u16, pub from: usize, pub to: usize, pub fwd: AtomicU64, pub drop: AtomicU64, pub bytes: AtomicU64 }
 
 pub struct Shared {
 	pub links: Mutex<Links>,
@@ -169,7 +169,7 @@ impl Worker {
 		let k = self.socks.len();
 		self.poll.registry().register(&mut udp, Token(k), Interest::READABLE)?;
 		let port = udp.local_addr()?.port();
-		let count = Arc::new(SocketCount { port, from, to, fwd: AtomicU64::new(0), drop: AtomicU64::new(0) });
+		let count = Arc::new(SocketCount { port, from, to, fwd: AtomicU64::new(0), drop: AtomicU64::new(0), bytes: AtomicU64::new(0) });
 		self.shared.sockets.lock().unwrap().push(count.clone());
 		self.socks.push(Sock { udp, kind, viewer, owner, last: 0.0, count });
 		Ok((k, port))
@@ -248,6 +248,7 @@ impl Worker {
 			Verdict::Deliver(at) => {
 				c.forwarded.fetch_add(1, Relaxed);
 				self.socks[k].count.fwd.fetch_add(1, Relaxed);
+				self.socks[k].count.bytes.fetch_add(data.len() as u64, Relaxed);
 				let at = at.max(self.socks[k].last);
 				self.socks[k].last = at;
 				self.seq += 1;
