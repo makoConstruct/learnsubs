@@ -1,9 +1,10 @@
 import type { ConvexClient } from 'convex/browser';
 import type { FunctionReturnType } from 'convex/server';
+import { ConvexError } from 'convex/values';
 import { PUBLIC_CONVEX_URL } from '$app/env/public';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { CHAT_SHOWN, filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, lag, MAX_LEAD, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
+import { CHAT_SHOWN, filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, KEY_TAKEN, lag, MAX_LEAD, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
 import { isMediaRecovering } from '../render/media-recovery';
 import { recallFilm, rememberFilm } from '../saveas';
 import { parseMeta, type Meta } from './meta';
@@ -25,6 +26,8 @@ import { bringerKey } from './bringers';
 import { account } from '../auth.svelte';
 import { actAs, localIdentity } from '../local-identity';
 import { ANGLES, generatedLook, keepLook, keptLook, randomHue, type KeptLook, type Look } from './look';
+import { holdTab, keysFor } from './room/store';
+import type { Key } from './room/wire';
 
 export type Room = NonNullable<FunctionReturnType<typeof api.cowatch.room>>;
 export type PeerRow = Room['peers'][number];
@@ -34,7 +37,7 @@ export { parseMeta, type Meta };
 /** What the source keeps of a film it put on (saveas.ts rememberFilm), to send it again after a reload. The room has
  * the file's name and fingerprint too, except rooms from when it didn't (21 Oct 2026). */
 type Kept = { meta: Meta; name?: string; fp?: string };
-type PeerId = Id<'cowatchPeers'>;
+type Row = Id<'cowatchPeers'>; // only for `auth()`: to the room, a peer is its key
 type State = Playback & { epoch: number; ctrlTs: number };
 
 const secret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_');
@@ -52,7 +55,7 @@ function store(key: string, value: unknown, where: () => Storage = () => localSt
 }
 /** Who this browser has been in a session: a row per tab that was in it at once, the latest first. Kept for the
  * last KEEP_SESSIONS sessions. */
-type Mine = { peer: PeerId; secret: string };
+type Mine = { peer: Row; secret: string; key?: Key };
 const KEEP_SESSIONS = 50, KEEP_ROWS = 8;
 const minesIn = (all: Record<string, Mine | Mine[]>, token: string): Mine[] => { const m = all[token]; return Array.isArray(m) ? m : m ? [m] : []; };
 function keepMine(token: string, mine: Mine) {
@@ -105,7 +108,7 @@ export const cowatch: { session: Session | null } = $state({ session: null });
 export class Session {
 	room = $state<Room | null>(null);
 	chat = $state<ChatMsg[]>([]);
-	me = $state<PeerId | null>(null);
+	me = $state<Key | null>(null);
 	/** The current film's transport: none (no film, or this peer is its source), connecting, connected, unreachable. */
 	link = $state<LinkState>('none');
 	connectionFailure = $state<Failure | null>(null);
@@ -129,6 +132,8 @@ export class Session {
 	readonly url: string;
 
 	private secret = secret();
+	private row: Row | null = null;
+	private key = ''; // this tab's key for the session, once `claim` has it; `me` once the session has it too
 	/** The current film's network (network.ts). */
 	private net = $state.raw<Network | null>(null);
 	/** The film this peer is putting on, until the room shows it and it becomes `local`. */
@@ -159,9 +164,12 @@ export class Session {
 	static async start(client: ConvexClient) {
 		const token = secret();
 		const s = new Session(client, token);
-		await s.syncClock();
-		await s.begin(await client.mutation(api.cowatch.create, { token, peerSecret: s.secret, ...look(), as: await s.as() }));
-		return s;
+		try {
+			await s.syncClock();
+			await s.claim();
+			await s.begin((await client.mutation(api.cowatch.create, { token, key: s.key, peerSecret: s.secret, ...look(), as: await s.as() })).peer);
+			return s;
+		} catch (e) { s.stop(); throw e; }
 	}
 
 	/** Open a session's link. Someone who was in it before comes back as themselves; someone new, with a name
@@ -169,25 +177,59 @@ export class Session {
 	static async open(client: ConvexClient, token: string) {
 		const s = new Session(client, token);
 		await loadIdentity(client);
-		await s.syncClock();
-		const tab = stored<Record<string, string>>('cowatch-tab', {}, () => sessionStorage)[token];
-		// This tab's row first; any other this browser has that none of its tabs is using is taken back.
-		const mine = minesIn(stored('cowatch-peers', {}), token).sort((a, b) => Number(b.peer === tab) - Number(a.peer === tab));
-		for (const m of mine) {
-			if (!(await client.mutation(api.cowatch.rejoin, { ...m, token, sameTab: m.peer === tab, as: await s.as(), look: look() }))) continue;
-			s.secret = m.secret;
-			await s.begin(m.peer);
+		try {
+			await s.syncClock();
+			await s.claim();
+			// This key's row first; any other this browser has that none of its tabs is using is taken back.
+			const mine = minesIn(stored('cowatch-peers', {}), token).sort((a, b) => Number(b.key === s.key) - Number(a.key === s.key));
+			for (const { peer, secret, key } of mine) {
+				if (!(await client.mutation(api.cowatch.rejoin, { peer, secret, key: s.key, token, sameTab: key === s.key, as: await s.as(), look: look() }))) continue;
+				s.secret = secret;
+				await s.begin(peer);
+				return s;
+			}
+			if (!identity.chosen && !mine.length) { s.stop(); return null; }
+			await s.enter();
 			return s;
-		}
-		if (!identity.chosen && !mine.length) return null;
-		return Session.join(client, token);
+		} catch (e) { s.stop(); throw e; }
 	}
 
 	static async join(client: ConvexClient, token: string) {
 		const s = new Session(client, token);
-		await s.syncClock();
-		await s.begin(await client.mutation(api.cowatch.join, { token, peerSecret: s.secret, ...look(), as: await s.as() }));
-		return s;
+		try {
+			await s.syncClock();
+			await s.claim();
+			await s.enter();
+			return s;
+		} catch (e) { s.stop(); throw e; }
+	}
+
+	/** Takes this tab's key for the session and holds it until the session ends: the one its name in this tab's storage
+	 * gives, unless `again` or another tab holds that, when it goes under a new name. */
+	private async claim(again = false) {
+		const tabs = () => stored<Record<string, string>>('cowatch-tab', {}, () => sessionStorage);
+		for (let tab = (!again && tabs()[this.token]) || secret(); ; tab = secret()) {
+			const { key } = await keysFor(this.token, tab), held = await holdTab(this.token, key);
+			if (!held) continue;
+			this.stops.push(held);
+			this.key = key;
+			store('cowatch-tab', { ...tabs(), [this.token]: tab }, () => sessionStorage);
+			return;
+		}
+	}
+	/** Joins as someone new. A key already in the session has a row whose secret this browser lost (they're kept
+	 * apart): the lock on it stays held, so another key comes next. */
+	private async enter() {
+		for (;;) {
+			try { return await this.begin((await this.client.mutation(api.cowatch.join, { token: this.token, key: this.key, peerSecret: this.secret, ...look(), as: await this.as() })).peer); }
+			catch (e) {
+				if (!(e instanceof ConvexError) || e.data !== KEY_TAKEN) throw e;
+				await this.claim(true);
+			}
+		}
+	}
+	private stop() {
+		for (const s of this.stops.splice(0)) s();
 	}
 
 	get mine() {
@@ -233,7 +275,7 @@ export class Session {
 	}
 
 	private auth() {
-		return { peer: this.me!, secret: this.secret };
+		return { peer: this.row!, secret: this.secret };
 	}
 	/** The relays controllers here bring, kept 30 s or until who brings one changes; none if they can't be had. */
 	private relays(): Promise<IceServer[]> {
@@ -339,14 +381,14 @@ export class Session {
 		}
 	}
 
-	private async begin(peer: PeerId) {
-		this.me = peer;
-		keepMine(this.token, { peer, secret: this.secret });
-		store('cowatch-tab', { ...stored('cowatch-tab', {}, () => sessionStorage), [this.token]: peer }, () => sessionStorage);
+	private async begin(peer: Row) {
+		this.row = peer;
+		this.me = this.key;
+		keepMine(this.token, { peer, secret: this.secret, key: this.key });
 		const auth = this.auth();
 		const tap = tapSetting();
 		if (tap) void import('./tap').then(({ Tap }) => {
-			if (this.me !== peer) return;
+			if (this.row !== peer) return;
 			const opened = this.tap = new Tap(tap, this.tapSource());
 			this.stops.push(() => { opened.close(); if (this.tap === opened) this.tap = null; });
 		}).catch((e: unknown) => console.warn('cowatch: tap not loaded', e));
@@ -384,7 +426,7 @@ export class Session {
 		if (this.optimistic && r.ctrlTs >= this.optimistic.ts) this.optimistic = null;
 		if (!r.peers.some((p) => p._id === this.me)) {
 			// Marked gone (this tab was asleep): come back.
-			this.as().then((as) => this.client.mutation(api.cowatch.rejoin, { ...this.auth(), token: this.token, sameTab: true, as, look: look() })).catch(() => {});
+			this.as().then((as) => this.client.mutation(api.cowatch.rejoin, { ...this.auth(), key: this.key, token: this.token, sameTab: true, as, look: look() })).catch(() => {});
 			return;
 		}
 		if ((r.film?.id ?? null) !== (this.net?.swarm.film ?? null)) this.changeFilm();
@@ -433,7 +475,7 @@ export class Session {
 		const f = this.film;
 		if (!f) return;
 		this.retiredFilms.delete(f.id);
-		const signal = (to: string, s: Signal) => this.client.mutation(api.cowatch.signal, { ...this.auth(), to: to as PeerId, data: JSON.stringify(s) });
+		const signal = (to: string, s: Signal) => this.client.mutation(api.cowatch.signal, { ...this.auth(), to, data: JSON.stringify(s) });
 		let source = null;
 		if (f.source === this.me) {
 			if (this.next?.id === f.id) { this.local = this.next; this.next = null; }
@@ -535,7 +577,7 @@ export class Session {
 		const v = this.video;
 		return this.client.mutation(api.cowatch.say, { ...this.auth(), text, film: this.film?.id, t: v && v.readyState >= 1 ? v.currentTime : undefined });
 	}
-	grant(target: PeerId, control: boolean) {
+	grant(target: Key, control: boolean) {
 		return this.as().then((as) => this.client.mutation(api.cowatch.grant, { ...this.auth(), target, control, as })).catch((e) => this.flash(errorText(e)));
 	}
 	/** Let everyone here, and whoever joins, control playback, or go back to those given it one by one. */
@@ -554,7 +596,7 @@ export class Session {
 	}
 
 	async leave() {
-		for (const s of this.stops.splice(0)) s();
+		this.stop();
 		if (cowatch.session === this) cowatch.session = null;
 		if (this.me) await this.client.mutation(api.cowatch.leaveNow, this.auth()).catch(() => {});
 	}

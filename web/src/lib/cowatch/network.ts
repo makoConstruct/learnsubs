@@ -1,6 +1,7 @@
 import type { ConvexClient } from 'convex/browser';
 import type { Id } from '../../../convex/_generated/dataModel';
 import type { CardSelf } from './cards';
+import type { Key } from './room/wire';
 import type { Film, PeerRow, Room } from './session.svelte';
 import type { Index } from './head';
 import type { Telemetry } from './telemetry';
@@ -51,7 +52,7 @@ export interface Host {
 	readonly client: ConvexClient;
 	readonly room: Room | null;
 	readonly film: Film | null;
-	readonly me: Id<'cowatchPeers'> | null;
+	readonly me: Key | null;
 	/** This peer's row in the room. */
 	readonly mine: PeerRow | undefined;
 	readonly isSource: boolean;

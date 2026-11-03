@@ -18,7 +18,9 @@ const join = handler(mutations.join);
 const say = handler(mutations.say);
 const roomQuery = (mutations.room as unknown as { _handler: (ctx: MutationCtx, a: { token: string }) => Promise<(Record<string, unknown> & { peers: Record<string, unknown>[] }) | null> })._handler;
 
+process.env.COWATCH_SIGNING_JWK = JSON.stringify({ x: 'A'.repeat(43) }); // cowatch.ts returns its `x`
 const FILM = 'current-film-1234567890';
+const KEY = 'B'.repeat(43).replace(/B$/, 'A'); // 32 bytes, canonically spelled
 const ROOM = 'room' as Id<'cowatchRooms'>;
 const id = (value: string) => value as Id<'cowatchPeers'>;
 const auth = { peer: id('me'), secret: 'peer-secret-1234567890' };
@@ -26,7 +28,7 @@ const film = { id: FILM, title: 'Film', name: 'film.mp4', size: 100, type: 'vide
 /** A peer, and (`seen`) when it last sent a heartbeat if it's online. */
 type Peer = Doc<'cowatchPeers'> & { seen?: number };
 const peer = (value: string, extra: Partial<Peer> = {}): Peer => ({
-	_id: id(value), _creationTime: 0, room: ROOM, secret: auth.secret, name: value, hue: 0, angle: 0, control: true,
+	_id: id(value), _creationTime: 0, room: ROOM, key: value, secret: auth.secret, name: value, hue: 0, angle: 0, control: true,
 	online: true, film: FILM, unreachable: false, joining: false,
 	lag: 0, ...extra
 });
@@ -120,11 +122,11 @@ describe('cowatch film mutations', () => {
 	});
 
 	it('going offline and rejoining leave no film', async () => {
-		const { ctx, get } = database([peer('me'), peer('other')]);
+		const { ctx, get } = database([peer('me', { key: KEY }), peer('other')]);
 		await leaveNow(ctx, auth);
 		expect(get('me')).toMatchObject({ online: false });
 		expect(get('me').film).toBeUndefined();
-		await rejoin(ctx, { ...auth, token: 'token', sameTab: true });
+		await rejoin(ctx, { ...auth, key: KEY, token: 'token', sameTab: true });
 		expect(get('me').film).toBeUndefined();
 		expect(get('me').online).toBe(true);
 	});
@@ -136,7 +138,7 @@ describe('cowatch rooms from before there was only the mesh', () => {
 	it('stores no mode in a new room', async () => {
 		const { ctx } = database([]);
 		const token = 'new-token-1234567890';
-		await create(ctx, { token, peerSecret: auth.secret, ...look });
+		await create(ctx, { token, key: KEY, peerSecret: auth.secret, ...look });
 		const row = await ctx.db.query('cowatchRooms').withIndex('by_token', (q) => q.eq('token', token)).unique();
 		expect(row).not.toHaveProperty('mode');
 	});
@@ -169,8 +171,8 @@ describe('cowatch sessions and their members', () => {
 	it('refuses a second session with a room’s token, which would make the room unfindable', async () => {
 		const { ctx, room } = database([peer('me')]);
 		room.token = 'room-token-1234567890';
-		await expect(create(ctx, { token: room.token, peerSecret: auth.secret, ...look })).rejects.toThrow(/cowatch\.sessionExists/);
-		await expect(create(ctx, { token: 'another-token-1234567890', peerSecret: auth.secret, ...look })).resolves.toBeDefined();
+		await expect(create(ctx, { token: room.token, key: KEY, peerSecret: auth.secret, ...look })).rejects.toThrow(/cowatch\.sessionExists/);
+		await expect(create(ctx, { token: 'another-token-1234567890', key: KEY, peerSecret: auth.secret, ...look })).resolves.toBeDefined();
 	});
 
 	it('checks secrets whole, and checks a film’s type and size', async () => {
@@ -193,8 +195,8 @@ describe('cowatch sessions and their members', () => {
 
 	it('lets people join until the session is full', async () => {
 		const { ctx } = database([peer('me')]);
-		await expect(join(ctx, { token: 'token', peerSecret: auth.secret, ...look })).resolves.toBeDefined();
+		await expect(join(ctx, { token: 'token', key: KEY, peerSecret: auth.secret, ...look })).resolves.toBeDefined();
 		const full = database(Array.from({ length: 500 }, (_, n) => peer(`p${n}`, { online: false })));
-		await expect(join(full.ctx, { token: 'token', peerSecret: auth.secret, ...look })).rejects.toThrow(/cowatch\.sessionFull/);
+		await expect(join(full.ctx, { token: 'token', key: KEY, peerSecret: auth.secret, ...look })).rejects.toThrow(/cowatch\.sessionFull/);
 	});
 });

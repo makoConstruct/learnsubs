@@ -10,6 +10,7 @@ const modules = {
 	'./cowatch.ts': () => import('./cowatch'), './relays.ts': () => import('./relays')
 };
 type T = TestConvex<typeof schema>;
+process.env.COWATCH_SIGNING_JWK = JSON.stringify({ x: 'A'.repeat(43) }); // cowatch.ts returns its `x`
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -85,21 +86,26 @@ describe('local identities in sessions', () => {
 	const look = { name: 'Ana', hue: 0, angle: 0 };
 	let n = 0;
 	const fresh = () => `-${++n}`.padEnd(24, 'x');
+	/** 32 bytes, canonically spelled: a peer's key, as far as Convex can tell. */
+	const newKey = () => btoa(String.fromCharCode(...Uint8Array.from({ length: 32 }, (_, i) => (i < 4 ? (++n >> (8 * i)) & 255 : 7)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+	const keyOf = async (t: T, peer: Id<'cowatchPeers'>) => (await t.run((ctx) => ctx.db.get(peer)))!.key!;
 	type Who = Id<'users'> | LocalKey;
 	const call = (t: T, who: Who) => (typeof who === 'string' ? as(t, who) : t);
 	const by = (who: Who, token: string) => (typeof who === 'string' ? Promise.resolve(undefined) : proof(who, token));
 	async function start(t: T, starter: Who) {
 		const token = `room-token${fresh()}`, secret = `peer-secret${fresh()}`;
-		return { token, ana: { peer: await call(t, starter).mutation(api.cowatch.create, { token, peerSecret: secret, ...look, as: await by(starter, token) }), secret } };
+		return { token, ana: { peer: (await call(t, starter).mutation(api.cowatch.create, { key: newKey(), token, peerSecret: secret, ...look, as: await by(starter, token) })).peer, secret } };
 	}
 	async function join(t: T, token: string, who: Who) {
 		const secret = `peer-secret${fresh()}`;
-		return { peer: await call(t, who).mutation(api.cowatch.join, { token, peerSecret: secret, ...look, name: 'Bo', as: await by(who, token) }), secret };
+		return { peer: (await call(t, who).mutation(api.cowatch.join, { key: newKey(), token, peerSecret: secret, ...look, name: 'Bo', as: await by(who, token) })).peer, secret };
 	}
 	const grant = async (t: T, who: Who, token: string, a: { peer: Id<'cowatchPeers'>; secret: string }, target: Id<'cowatchPeers'>, control: boolean) =>
-		call(t, who).mutation(api.cowatch.grant, { ...a, target, control, as: await by(who, token) });
-	const control = async (t: T, token: string, peer: Id<'cowatchPeers'>) =>
-		(await t.query(api.cowatch.room, { token }))!.peers.find((p) => p._id === peer)!.control;
+		call(t, who).mutation(api.cowatch.grant, { ...a, target: await keyOf(t, target), control, as: await by(who, token) });
+	const control = async (t: T, token: string, peer: Id<'cowatchPeers'>) => {
+		const key = await keyOf(t, peer);
+		return (await t.query(api.cowatch.room, { token }))!.peers.find((p) => p._id === key)!.control;
+	};
 	const users = (t: T) => t.run((ctx) => ctx.db.query('users').collect());
 
 	it('are recorded by their key, with no row of their own, and keep the control a starter gave', async () => {
@@ -119,7 +125,7 @@ describe('local identities in sessions', () => {
 		const stale = await proof(ana, one.token, Date.now() - ACT_WINDOW_MS - 1000);
 		const elsewhere = await proof(ana, 'another-room-token-123456');
 		for (const as of [wrong, stale, elsewhere]) {
-			const peer = await t.mutation(api.cowatch.join, { token: one.token, peerSecret: `peer-secret${fresh()}`, ...look, as });
+			const peer = (await t.mutation(api.cowatch.join, { key: newKey(), token: one.token, peerSecret: `peer-secret${fresh()}`, ...look, as })).peer;
 			expect(await t.run((ctx) => ctx.db.get(peer))).not.toHaveProperty('user');
 			expect(await control(t, one.token, peer)).toBe(false);
 		}

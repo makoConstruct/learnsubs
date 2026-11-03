@@ -8,6 +8,7 @@
 
 export const FUTURE_MS = 1000; // control inputs stamped further ahead of the server's clock are refused
 export const STALE_MS = 40_000; // a peer not heard from for this long has left
+export const KEY_TAKEN = 'that key is in this session'; // what join refuses a key with: the browser takes another
 export const KEEP_MS = 14 * 86_400_000; // a session nobody has been in for this long is deleted
 export const CHAT_SHOWN = 300; // the latest messages a session shows and keeps
 export const JOIN_BUFFER = 30; // seconds of film a joining peer's swarm asks for first, from where it aims

@@ -309,6 +309,7 @@ export default defineSchema({
 	// keeps their name and control. What changes on every heartbeat is in cowatchPresence, so it doesn't send the room again.
 	cowatchPeers: defineTable({
 		room: v.id('cowatchRooms'),
+		key: v.optional(v.string()), // the peer's public key (room/wire.ts), as the room knows it; a row without one isn't shown
 		secret: v.string(),
 		name: v.string(),
 		hue: v.number(), // their colour, at fixed saturation and lightness
@@ -326,8 +327,10 @@ export default defineSchema({
 		seed: v.optional(v.boolean()), // a complete film + metadata available without a parent
 		persistent: v.optional(v.boolean()), // its local copy survives a reload
 		relay: v.optional(v.id('users')), // brings this account's relay (users.relay) while a controller; never shown to the room
-		user: v.optional(v.string()) // who they are (a person, people.ts), when they last joined, if known; never shown to the room
-	}).index('by_room_online', ['room', 'online']).index('by_user', ['user']),
+		user: v.optional(v.string()), // who they are (a person, people.ts), when they last joined, if known; never shown to the room
+		started: v.optional(v.boolean()), // this row made the room: a controller even if nobody knows who they are (`user`)
+		seen: v.optional(v.number()) // when it last refreshed its place on the door list; unset once it leaves
+	}).index('by_room_online', ['room', 'online']).index('by_user', ['user']).index('by_room_key', ['room', 'key']).index('by_room_seen', ['room', 'seen']),
 
 	// Someone a session's starter gave control to and hasn't taken it back from: they have it in the starter's sessions.
 	// Each is a person (people.ts): an account, or a local identity (merging one into an account rewrites it).
@@ -352,6 +355,7 @@ export default defineSchema({
 	cowatchChat: defineTable({
 		token: v.string(),
 		peer: v.id('cowatchPeers'),
+		key: v.optional(v.string()), // the peer's key when it said this: the query shows it without reading the peer's row
 		name: v.optional(v.string()),
 		hue: v.optional(v.number()),
 		angle: v.optional(v.number()),

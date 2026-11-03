@@ -31,6 +31,12 @@ function keyBytes(k: Key) {
 	return b;
 }
 
+/** A key, spelled the one way it can be. */
+export function isKey(k: string) {
+	try { keyBytes(k); return true; }
+	catch { return false; }
+}
+
 class Writer {
 	private out: number[] = [];
 	byte(v: number) { this.out.push(v); }
