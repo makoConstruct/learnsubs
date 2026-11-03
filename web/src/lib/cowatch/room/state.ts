@@ -21,6 +21,7 @@ const LIVE_MS = 5000; // a message this much older than the last shown came by a
 const FILM_ID = /^[A-Za-z0-9_-]{20,64}$/;
 const SECOND = 1000;
 export const CHAT_GAP = 500;
+export const STATEMENT_GAP = SECOND; // a statement this soon after its author's last that counted doesn't count
 const NO_LOOK = { name: '', hue: cleanHue(NaN), angle: 0 };
 
 const is = <K extends Body['kind']>(r: Rec, kind: K): r is Of<K> => r.body.kind === kind;
@@ -66,6 +67,7 @@ export class RoomState {
 	private log: Of<'grant'>[] = []; // in replay order
 	private steps: Step[] | null = [];
 	private counted = new Set<Rec>();
+	private stated = new Map<Key, number>(); // each author's latest statement that counted
 	private lastGrant?: Of<'grant'>;
 	private films: Of<'film'>[] = []; // in order, each: the winner is the latest whose author had control at its `at`
 	private plays: Of<'playback'>[] = [];
@@ -129,6 +131,19 @@ export class RoomState {
 		const steps = this.replay();
 		for (let i = steps.length - 1; i >= 0; i--) if (steps[i].at <= at) return steps[i].everyone || steps[i].controllers.has(key);
 		return false;
+	}
+
+	/** The earliest time from `from` at which `key` has control, or `from` if none is. A grant stamped ahead of this clock
+	 * (its author's runs ahead) allows only what comes after it. */
+	controlFrom(key: Key, from: number): number {
+		const after = this.replay().flatMap((s) => (s.at >= from ? [s.at + 1] : []));
+		return [from, ...after].find((at) => this.hasControl(key, at)) ?? from;
+	}
+
+	/** When `key`'s latest statement that counted was made: its next counts only a second after that. */
+	lastStatement(key: Key): number | undefined {
+		this.replay();
+		return this.stated.get(key);
 	}
 
 	/** Peers silent for STALE_MS go; returns those that went without a goodbye. Time also frees held records: see `released`. */
@@ -292,6 +307,7 @@ export class RoomState {
 		const steps: Step[] = [], controllers = new Set<Key>(), counted = new Map<Key, number>();
 		let everyone = false;
 		this.counted = new Set();
+		this.stated = counted;
 		this.lastGrant = undefined;
 		for (const r of this.log) {
 			const { subject, on } = r.body, root = r.author === this.o.root, prior = counted.get(r.author);

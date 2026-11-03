@@ -443,6 +443,35 @@ describe('grant replay', () => {
 		expect(s.hasControl(D), 'it\'s over').toBe(false);
 	});
 
+	// The session stamps what it sends with this (session.svelte.ts stamp): a pause made just after control came from a
+	// peer whose clock runs ahead would otherwise be stamped before the grant, and held, then dropped.
+	it('controlFrom gives the first time from now that a grant stamped ahead allows, and that time counts', () => {
+		const s = room();
+		s.apply(rootGrant(A));
+		const ahead = grant(A, AT + 800, ME);
+		expect(s.apply(ahead)).toBe(true);
+		expect(s.hasControl(ME, AT)).toBe(false);
+		const at = s.controlFrom(ME, AT);
+		expect(at).toBe(AT + 801);
+		expect(s.apply(pause(ME, at))).toBe(true);
+		expect(s.view()).toMatchObject({ paused: true, ctrlTs: at });
+		expect(s.controlFrom(ME, AT + 2000)).toBe(AT + 2000); // had control by then
+		expect(s.controlFrom(B, AT)).toBe(AT); // never: as asked
+	});
+
+	it('lastStatement is when an author\'s latest statement that counted was made', () => {
+		const s = room();
+		s.apply(rootGrant(A));
+		expect(s.lastStatement(A)).toBeUndefined();
+		s.apply(grant(A, AT, B));
+		s.apply(grant(A, AT + 500, C)); // too soon: doesn't count
+		expect(s.lastStatement(A)).toBe(AT);
+		expect(s.hasControl(C)).toBe(false);
+		s.apply(grant(A, AT + 1000, C));
+		expect(s.lastStatement(A)).toBe(AT + 1000);
+		expect(s.hasControl(C)).toBe(true);
+	});
+
 	it('a duplicate doesn\'t count twice', () => {
 		const s = room(), r = rootGrant(A);
 		expect(s.apply(r)).toBe(true);

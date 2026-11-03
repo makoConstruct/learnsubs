@@ -28,7 +28,7 @@ import { account } from '../auth.svelte';
 import { actAs, localIdentity } from '../local-identity';
 import { ANGLES, generatedLook, keepLook, keptLook, randomHue, type KeptLook, type Look } from './look';
 import { ROOM_CHANNEL, RoomLinks, type RoomLinksHost } from './room/links';
-import { CHAT_GAP, RoomState, type ChatMsg, type RoomView } from './room/state';
+import { CHAT_GAP, RoomState, STATEMENT_GAP, type ChatMsg, type RoomView } from './room/state';
 import { holdTab, keyFree, KEEP_ROWS, KEEP_SESSIONS, keysFor, loadState, nextSeq, saveState } from './room/store';
 import { filmRef, Packer, roomHash, sign, verify, type Body, type Key, type Rec } from './room/wire';
 
@@ -46,7 +46,8 @@ type Row = Id<'cowatchPeers'>; // only for `auth()`: to the room, a peer is its 
 type Joined = { peer: Row; root: Key; door: Key[]; control: boolean; everyone: boolean; starter: boolean; relay?: boolean };
 
 const secret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_');
-const SAVE_MS = 5000;
+const SAVE_MS = 5000, SAVE_SOON_MS = 300; // and this soon after the film, playback or who has control changes
+const ATTEST_MS = 10_000;
 const TAB_WAIT_MS = 2000; // for the lock on this tab's key, which the page before a reload may not have let go of yet
 const HELD_SIGNAL_MS = 15_000; // a dial is over by then (DIAL_MS)
 const HELD_SIGNALS = 64;
@@ -164,6 +165,9 @@ export class Session {
 	private ruled = false; // it had control when the room last changed
 	private starter = false; // the room's starter, as Convex knows people: what it gives control to is kept for their later sessions
 	private roomReports = new Map<string, Diagnostic>(); // the room links', the latest last
+	private stating: Promise<void> = Promise.resolve(); // this peer's grants, one at a time
+	private controlSaid = ''; // the film, playback and who has control, as when it last saved soon
+	private saveSoon = () => {};
 	private showing = false; // `show` is due, once the records that came at once are in
 	private rejoining = false;
 	private over = false;
@@ -462,19 +466,33 @@ export class Session {
 	 * state ahead of anything it allows. A starter whose account lets everyone control playback then says so. */
 	private async vouch({ control, everyone }: Joined, created: boolean) {
 		if (!control) return;
-		const packed = await this.as().then((as) => this.client.action(api.cowatch.attest, { ...this.auth(), token: this.token, as })).catch(() => null);
+		const attest = () => within(this.as().then((as) => this.client.action(api.cowatch.attest, { ...this.auth(), token: this.token, as })), ATTEST_MS,
+			() => failure('setup', t('error.common.retry')));
+		let packed: string | null;
+		try { packed = await attest().catch(attest); }
+		catch (e) { return this.flash(errorText(e)); }
 		const r = packed ? new Packer().unpack(Uint8Array.from(atob(packed), (c) => c.charCodeAt(0)).buffer) : null;
 		if (!r || !('body' in r) || !(await verify(this.roomId, r)) || this.over) return;
 		this.links!.restore([r]);
-		if (created && everyone) await this.links!.publish({ kind: 'grant', subject: null, on: true }, this.stamp());
+		if (created && everyone) await this.statement({ kind: 'grant', subject: null, on: true });
 	}
 
 	/** When this peer's next statement or command is stamped, in whole ms: now, after the room's latest command, and no
 	 * earlier than the grant that lets it make it, or the room holds it a while, then drops it (state.ts). */
 	private stamp() {
-		const s = this.state!, floor = Math.max(Math.round(this.now()), s.view().ctrlTs + 1);
-		const after = s.records().flatMap((r) => (r.body.kind === 'grant' && r.at >= floor ? [r.at + 1] : [])).sort((a, b) => a - b);
-		return [floor, ...after].find((at) => s.hasControl(this.key, at)) ?? floor;
+		const s = this.state!;
+		return s.controlFrom(this.key, Math.max(Math.round(this.now()), s.view().ctrlTs + 1));
+	}
+
+	/** A grant of this peer's, once the last went: a second after its last that counted, or it wouldn't count (state.ts). */
+	private statement(body: Extract<Body, { kind: 'grant' }>) {
+		const turn = this.stating.then(async () => {
+			const after = (this.state!.lastStatement(this.key) ?? -Infinity) + STATEMENT_GAP;
+			if (after > this.now()) await new Promise((resolve) => setTimeout(resolve, after - this.now()));
+			await this.links!.publish(body, Math.max(this.stamp(), after));
+		});
+		this.stating = turn.catch(() => {});
+		return turn;
 	}
 
 	/** No room link could be made to anyone the door list named: the can't-connect screen, with the room links'
@@ -519,10 +537,13 @@ export class Session {
 			loaded = true;
 		});
 		// Not on pagehide: a transaction begun then doesn't finish. What's newer than this comes back from a neighbour.
-		const saving = setInterval(() => { if (loaded) void saveState(token, state.records()); }, SAVE_MS);
+		const save = () => { if (loaded) void saveState(token, state.records()); };
+		const saving = setInterval(save, SAVE_MS);
+		let soon: ReturnType<typeof setTimeout> | undefined;
+		this.saveSoon = () => { clearTimeout(soon); soon = setTimeout(save, SAVE_SOON_MS); };
 		const going = (e: PageTransitionEvent) => { if (!e.persisted) links.close(); };
 		addEventListener('pagehide', going);
-		this.stops.push(() => { clearInterval(saving); removeEventListener('pagehide', going); links.close(); });
+		this.stops.push(() => { clearInterval(saving); clearTimeout(soon); removeEventListener('pagehide', going); links.close(); });
 		return links;
 	}
 	/** The chat only when what it shows differs: each new list lays the log out again, and most changes aren't chat. The
@@ -607,6 +628,9 @@ export class Session {
 		const ruling = this.canControl;
 		if (this.ruled && !ruling && this.bringing) void this.bring(false); // losing control stops bringing
 		this.ruled = ruling;
+		// A peer alone that reloads just after has only what the browser saved.
+		const said = JSON.stringify([r.film?.id, r.ctrlTs, r.epoch, r.everyone, r.acted?.at, r.peers.filter((p) => p.control).map((p) => p._id)]);
+		if (said !== this.controlSaid) { this.controlSaid = said; this.saveSoon(); }
 		const bringers = bringerKey(r.peers);
 		if (bringers !== this.bringers) { this.bringers = bringers; this.relayList = null; }
 		if ((r.film?.id ?? null) !== (this.net?.swarm.film ?? null)) this.changeFilm();
@@ -764,16 +788,16 @@ export class Session {
 	async grant(target: Key, control: boolean) {
 		if (!control && !this.room?.peers.some((p) => p.control && p._id !== target)) return this.flash(t('error.cowatch.keepControl'));
 		try {
-			await this.links!.publish({ kind: 'grant', subject: target, on: control }, this.stamp());
-			if (this.starter) await this.client.mutation(api.cowatch.saveTrust, { ...this.auth(), target, control, as: await this.as() });
+			await this.statement({ kind: 'grant', subject: target, on: control });
+			if (this.starter && this.state!.hasControl(target) === control) await this.client.mutation(api.cowatch.saveTrust, { ...this.auth(), target, control, as: await this.as() });
 		} catch (e) { this.flash(errorText(e)); }
 	}
 	/** Let everyone here, and whoever joins, control playback, or go back to those given it one by one. The starter's
 	 * account keeps the choice for their later sessions. */
 	async everyone(on: boolean) {
 		try {
-			await this.links!.publish({ kind: 'grant', subject: null, on }, this.stamp());
-			if (this.starter && account.signedIn) await this.client.mutation(api.cowatch.saveEveryone, { ...this.auth(), on });
+			await this.statement({ kind: 'grant', subject: null, on });
+			if (this.starter && account.signedIn && !!this.state!.view().everyone === on) await this.client.mutation(api.cowatch.saveEveryone, { ...this.auth(), on });
 		} catch (e) { this.flash(errorText(e)); }
 	}
 	/** Bring this account's relay to the session, or stop; the next link reads the relays again. */

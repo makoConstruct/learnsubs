@@ -775,7 +775,6 @@ test('control given to someone works at once, without waiting for a heartbeat, a
 	await bo.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => paused(ana), { timeout: 3000 }).toBe(false);
 	expect(Date.now() - given).toBeLessThan(5000); // a heartbeat was 15 s
-	await ana.waitForTimeout(1000); // a controller's statements count a second apart
 	await ana.getByRole('button', { name: 'Bo can control playback' }).click();
 	await expect(playButton(bo)).toHaveAttribute('inert', { timeout: 2000 });
 	await video(bo).evaluate((v: HTMLVideoElement) => v.pause());
@@ -784,6 +783,48 @@ test('control given to someone works at once, without waiting for a heartbeat, a
 	await ana.waitForTimeout(1000);
 	expect(await paused(ana)).toBe(false);
 	await Promise.all([ana, bo].map(noControlCalls));
+});
+
+// A controller's statements count a second apart (state.ts): the second waits its turn rather than not counting, and the
+// starter's Convex keeps what the room has.
+test('control given to two people back to back reaches both, here and in what the starter keeps; so does taking it back', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await startEmpty(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo'), cy = await joinAs(browser, link, 'Cy');
+	for (const name of ['Bo', 'Cy']) await expect(rosterRow(ana, name)).toBeVisible();
+	// Whether Convex would vouch for them as a controller in Ana's later sessions: what she gave them is kept.
+	const vouched = (page: Page) => inSession(page, async (s) => {
+		const { api } = await import(/* @vite-ignore */ '/convex/_generated/api.js') as typeof import('../convex/_generated/api');
+		const inside = s as unknown as { auth(): { peer: import('../convex/_generated/dataModel').Id<'cowatchPeers'>; secret: string }; as(): Promise<undefined> };
+		return (await s.client.action(api.cowatch.attest, { ...inside.auth(), token: s.token, as: await inside.as() })) !== null;
+	});
+	const can = (name: string, on: boolean) => expect(ana.getByRole('button', { name: on ? `${name} can control playback` : `${name} can’t control playback` }))
+		.toHaveAttribute('aria-pressed', String(on), { timeout: 3000 });
+	expect([await vouched(bo), await vouched(cy)]).toEqual([false, false]);
+	await giveControl(ana, 'Bo');
+	await giveControl(ana, 'Cy');
+	for (const name of ['Bo', 'Cy']) await can(name, true);
+	for (const page of [bo, cy]) await expect.poll(() => inSession(page, (s) => s.canControl)).toBe(true);
+	for (const page of [bo, cy]) await expect.poll(() => vouched(page)).toBe(true);
+	await ana.getByRole('button', { name: 'Bo can control playback' }).click();
+	await ana.getByRole('button', { name: 'Cy can control playback' }).click();
+	for (const name of ['Bo', 'Cy']) await can(name, false);
+	for (const page of [bo, cy]) await expect.poll(() => inSession(page, (s) => s.canControl)).toBe(false);
+	for (const page of [bo, cy]) await expect.poll(() => vouched(page)).toBe(false);
+	await Promise.all([ana, bo, cy].map(noControlCalls));
+});
+
+test('a grant Convex fails to give is asked for once more, then its error is shown', async ({ browser }) => {
+	test.setTimeout(60_000);
+	const { page: ana } = await startEmpty(browser, 'Ana');
+	const [tries, notice] = await inSession(ana, async (s) => {
+		const inside = s as unknown as { vouch(j: { control: boolean; everyone: boolean }, created: boolean): Promise<void> };
+		let tries = 0;
+		s.client.action = (async () => { tries++; throw Object.assign(new Error('refused'), { data: { code: 'cowatch.notInSession', params: {} } }); }) as typeof s.client.action;
+		await inside.vouch({ control: true, everyone: false }, false);
+		return [tries, s.notice];
+	});
+	expect([tries, notice]).toEqual([2, 'You are no longer in this session.']);
 });
 
 // Signed by its author, who has no control: held a while for a grant that never comes, then dropped. With it, a frame that
@@ -1121,8 +1162,7 @@ test('a fully cached viewer survives source departure and reload, then supplies 
 	await expect(rosterRow(bo, 'Bo')).toHaveAttribute('data-seed', 'true', { timeout: 30_000 });
 	await ana.close();
 	await expect(rosterRow(bo, 'Ana')).toHaveCount(0);
-	await bo.waitForTimeout(6000); // alone, it has the film from what the browser saved, 5 s apart
-	await bo.reload();
+	await bo.reload(); // alone: it has the film and its control from what the browser saved
 	await filmArrives(bo);
 	await expect(rosterRow(bo, 'Bo')).toHaveAttribute('data-seed', 'true', { timeout: 15_000 });
 	// Expire just this peer's presence while keeping its browser/swarm alive, as after a sleeping tab resumes.
