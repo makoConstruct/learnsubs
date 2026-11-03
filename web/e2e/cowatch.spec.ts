@@ -194,7 +194,6 @@ test('statuses coming in subscribe nothing again: the film\'s archive lookup is 
 	await expect.poll(() => inSession(ana, (s) => s.state!.view().peers.find((p: { _id: string; unreachable: boolean }) => p._id !== s.me)?.unreachable)).toBe(true);
 	expect(await lookups(ana)).toBe(1);
 	expect(await lookups(bo)).toBe(1);
-	await toggle();
 });
 
 test('room links connect before any film, and a film dial sends no Convex signal', async ({ browser }) => {

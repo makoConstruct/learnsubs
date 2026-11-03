@@ -62,7 +62,8 @@
 //                           chat messages between them (at most CHAT_SHOWN; chatTexts: mixed lengths, every fifth 500 CJK
 //                           characters), and then b opens its room links, before the run starts, or as it arrives
 //                           (--arrive). The summary and the JSON's `chatSync` give the time from its first room link
-//                           opening to its holding all of them, and the record bytes it received over room links by then
+//                           opening to its holding all of them, and the app-level frame bytes it received over room links
+//                           by then (every record kind, not SCTP, DTLS, UDP or IP overhead)
 //   --raw                   instead of the swarm, blast a bare data channel from the source to each viewer: the ceiling.
 //                           The summary gives each association's rate over 10–30 s of the run (RAW_WINDOW), the ICE pair
 //                           its viewer selected, and those starving (under a fifth of the fastest other's)
@@ -141,8 +142,11 @@
 // closes them. A root grant signed here lets everyone control playback. Every CONTROL_MS (2 s) while the room plays, one
 // peer in turn publishes a `playback` over them, stamped `at`, and every peer notes when it applies it (Date.now(), the
 // clock this machine's pages share: a remote page's figures include the two clocks' offset). Per peer, the p95 of applied
-// − at is `controlP95` in the JSON's summary (`control`: with how many and how many it never applied), and the summary
-// gives the worst against the limit, START_DELAY + CONTROL_MARGIN_MS (500 ms).
+// − at is `controlP95` in the JSON's summary (`control`: with how many, delivered and never applied; a peer whose room
+// links never opened is still in the room and misses them all). The summary gives each p95 with its n, the worst, and
+// the verdict (controlVerdict): FAIL past START_DELAY + CONTROL_MARGIN_MS (500 ms), and on missing data: nothing
+// published, or a peer present with nothing delivered. With few samples a p95 is near the run's max: pool runs
+// (cowatch-chaos.ts pool).
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -156,7 +160,7 @@ import { collector } from './cowatch-tap-lib';
 import { CHAT_GAP, CHAT_PER_AUTHOR } from '../src/lib/cowatch/room/state';
 import { LinkProxy, noStats } from './cowatch-proxy';
 import type { Topology } from './fixture-net';
-import { net, bounds, chatTexts, CONTROL_MARGIN_MS, controlLatency, cpuTime, invalid, parseLoadavg, parsePeers, quantiles, ratio, RAW_WINDOW, SAFE_P99_MS, starving, treeCpu, vbrByte, vbrIndex, vbrMap, wireBytes, type ControlPublish, type MachineLoad, type Net, type Quantiles, type Spec } from './cowatch-bench-lib';
+import { net, bounds, chatTexts, CONTROL_MARGIN_MS, controlLatency, controlVerdict, cpuTime, invalid, parseLoadavg, parsePeers, quantiles, ratio, RAW_WINDOW, SAFE_P99_MS, starving, treeCpu, vbrByte, vbrIndex, vbrMap, wireBytes, type ControlPublish, type MachineLoad, type Net, type Quantiles, type Spec } from './cowatch-bench-lib';
 
 /** Niceness every process of the bench runs at (design note §5). */
 const NICE = 10;
@@ -565,8 +569,9 @@ const rootGrant: WireRec = await (async () => {
 	const r = await sign(await roomHash(ROOM_TOKEN), root.pair.privateKey, { author: root.key, seq: 1, at: Date.now(), body: { kind: 'grant', subject: null, on: true } });
 	return { ...r, sig: [...r.sig] };
 })();
-/** Each peer's room key, both ways; the peers whose room links are up (their bootstrap done), by name. */
-const roomKeys = new Map<string, string>(), roomNames = new Map<string, string>(), roomIn = new Set<string>();
+/** Each peer's room key, both ways; the peers whose room links are up (their bootstrap done), and those that have tried
+ * (up or not: one that failed is still in the room, and misses every playback), by name. */
+const roomKeys = new Map<string, string>(), roomNames = new Map<string, string>(), roomIn = new Set<string>(), roomTried = new Set<string>();
 /** Through this script, as through Convex: false if the peer has no room links yet. */
 async function roomSignal(from: string, to: string, r: WireRec): Promise<boolean> {
 	const name = roomNames.get(to), page = name && !gone.has(name) ? pages.get(name) : undefined;
@@ -628,6 +633,7 @@ async function openRoom(s: Spec, want = 0): Promise<boolean> {
 	const ok = !list.length || await page.evaluate((d) => (window as unknown as Bench).room!.links.bootstrap(d), list);
 	if (ok) roomIn.add(s.name);
 	else console.log(`        ${s.name}: no room link opened`);
+	roomTried.add(s.name);
 	return ok;
 }
 /** --chat: the room's peers write its messages between them, each CHAT_GAP and more apart by their `at`s, all in the past. */
@@ -647,7 +653,8 @@ async function chatSync(name: string, textBytes: number) {
 	return { peer: name, messages: chat!.n, textBytes, ms: x?.t0 != null && x.done !== null ? Math.round(x.done - x.t0) : null, bytes: x?.bytes ?? null };
 }
 const syncLine = (x: Awaited<ReturnType<typeof chatSync>>) => `chat sync: ${x.peer} held ${x.messages} messages (${(x.textBytes / 1024).toFixed(0)} KiB of text) ` +
-	(x.ms === null ? 'never' : `${(x.ms / 1000).toFixed(2)} s after its first room link opened, having received ${((x.bytes ?? 0) / 1024).toFixed(0)} KiB over room links`);
+	(x.ms === null ? 'never' : `${(x.ms / 1000).toFixed(2)} s after its first room link opened; ${((x.bytes ?? 0) / 1024).toFixed(0)} KiB of app-level frames ` +
+		'received over room links by then (every record kind; no SCTP, DTLS, UDP or IP overhead)');
 /** Every CONTROL_MS while the room plays, a peer in turn publishes a playback over its room links. */
 const published: ControlPublish[] = [];
 let controlling = true;
@@ -655,9 +662,9 @@ async function controlLoop() {
 	for (let k = 0; controlling && !stopping; ) {
 		await sleep(CONTROL_MS);
 		if (goAt === null || Date.now() < goAt || !controlling) continue;
-		const here = specs.filter((s) => roomIn.has(s.name) && !gone.has(s.name)).map((s) => s.name), by = here[k++ % here.length];
+		const to = specs.filter((s) => roomTried.has(s.name) && !gone.has(s.name)).map((s) => s.name), up = to.filter((n) => roomIn.has(n)), by = up[k++ % up.length];
 		if (!by) continue;
-		void pages.get(by)!.evaluate((k) => (window as unknown as Bench).room!.control(k), k).then((at) => { published.push({ by, at, to: here }); }, () => {});
+		void pages.get(by)!.evaluate((k) => (window as unknown as Bench).room!.control(k), k).then((at) => { published.push({ by, at, to }); }, () => {});
 	}
 }
 /** Ends the publishing, gives the last one time to arrive: each peer's latency, and what it applied when. */
@@ -1579,10 +1586,10 @@ async function main() {
 		}
 		if (goAt === null) console.log('  never started together: not every viewer got the start buffer');
 		else console.log(`  started together at ${((goAt - wall0) / 1000).toFixed(1)} s`);
-		const ps = Object.entries(control), worst = ps.reduce<[string, number | null] | null>((w, [n, x]) => (!w || x.p95 === null || (w[1] !== null && x.p95 > w[1]) ? [n, x.p95] : w), null);
+		const v = controlVerdict(control, specs.filter((s) => !gone.has(s.name) && !waiting.has(s.name)).map((s) => s.name), START_DELAY + CONTROL_MARGIN_MS);
 		console.log(`  control over room links: ${published.length} playbacks, one every ${CONTROL_MS / 1000} s while playing; p95 ms ` +
-			`${ps.map(([n, x]) => `${n} ${x.p95 ?? 'missed'}${x.missed ? ` (${x.missed} of ${x.n} never applied)` : ''}`).join(', ') || 'none'}` +
-			(worst ? `; worst ${worst[0]} ${worst[1] ?? 'missed'} against ${START_DELAY + CONTROL_MARGIN_MS}: ${worst[1] !== null && worst[1] <= START_DELAY + CONTROL_MARGIN_MS ? 'pass' : 'FAIL'}` : ''));
+			`${Object.entries(control).map(([n, x]) => `${n} ${x.p95 ?? 'missed'} (n ${x.n}${x.missed ? `, ${x.missed} never applied` : ''})`).join(', ') || 'none'}` +
+			`${v.worst ? `; worst ${v.worst.peer} ${v.worst.p95 ?? 'missed'} (n ${v.worst.n})` : ''} against ${START_DELAY + CONTROL_MARGIN_MS}: ${v.pass ? 'pass' : `FAIL (${v.reasons.join('; ')})`}`);
 		if (sync) console.log(`  ${syncLine(sync)}`);
 		const all = samples.find((x) => viewers.every((v) => x.peers[v.name].player?.started));
 		if (all && bitrate) {

@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,10 +15,19 @@ import { fakeEntry } from './fake-entry';
 // CALLS_PEERS (8): people in the session, the first starting it with a film on, the rest joining one after another, each
 // once the one before has the film; the first then presses play. CALLS_OUT: a file for the counts as JSON.
 //
-// Counted: each Mutation and Action sent, each query subscribed (ModifyQuerySet Add), and each result a subscription
-// gets (Transition QueryUpdated: the first is its first run, the rest re-runs on a change). A session's calls are the
-// mutations, the actions and the query results. The leave beacon on closing a page is an HTTP action, not counted.
-// The projection: every call until all had joined and play was pressed, plus the rest at its rate over the 2 hours left.
+// What it counts is what the clients observe, not what the backend executes: each Mutation and Action sent, each query
+// subscribed (ModifyQuerySet Add), and each result a subscription gets (Transition QueryUpdated: the first is its first
+// run, the rest come when its result changes). Calls are the mutations, the actions and the query results. A result may
+// have come from the backend's cache, and a query run again whose result didn't change sends none. The leave beacon on
+// closing a page is an HTTP action, not counted. The session's calls are given apart from the watch page's own
+// (PAGE_CALLS: the archive entry and file checks every /watch page makes, session or not), and the projection, from the
+// session's alone: every call until all had joined and play was pressed, plus the rest at its rate over the 2 hours left.
+// It fails if it saw no cowatch:join, as a WebSocket the init script missed would count nothing.
+//
+// CALLS_BACKEND_LOG=1: the cross-check against what the backend executed. The run also streams the local backend's
+// function log (`scripts/convex-local logs --success --jsonl`) and prints, per function, its completions over the same
+// minutes: executed, and served from the cache (`cachedResult`). The backend is shared: anything else using it then is
+// counted too.
 const MINUTES = Number(process.env.CALLS_MINUTES), PEERS = Number(process.env.CALLS_PEERS ?? 8), NAMES = ['Ana', 'Bo', 'Cy', 'Di', 'Ed', 'Flo', 'Gus', 'Hal', 'Ivy', 'Jo', 'Kit', 'Lu'];
 const FILM_S = Math.ceil(MINUTES * 60) + 60;
 const timings = {
@@ -27,8 +36,13 @@ const timings = {
 	translations: [{ kind: 'subtitles', language: 'en', provenance: 'unknown', cues: [[2000, 5000, 'unused']], texts: ['Hello'],
 		units: [{ start: 2, end: 5, src: [[0, [0, 7], 3, 3.5]], tr: [[0, [0, 5]]], influence: [[1]] }] }]
 };
+/** What every /watch page asks of Convex, in a session or not. */
+const PAGE_CALLS = /^(compatibility:|entries:byNo$)/;
 let directory: string;
 let film: string;
+/** CALLS_BACKEND_LOG: the backend's log stream, in its own process group, ended with the run or after it, if it failed. */
+let tail: ChildProcess | null = null;
+const stopTail = () => { try { if (tail?.pid) process.kill(-tail.pid); } catch { /* gone */ } tail = null; };
 
 test.skip(!(MINUTES > 0), 'a measurement: set CALLS_MINUTES');
 test.skip(!(PEERS >= 2 && PEERS <= NAMES.length), `CALLS_PEERS: 2 to ${NAMES.length}`);
@@ -38,7 +52,7 @@ test.beforeAll(() => {
 	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=15', '-t', String(FILM_S), '-c:v', 'libx264', '-preset', 'ultrafast',
 		'-b:v', '500k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', film]);
 });
-test.afterAll(() => rmSync(directory, { recursive: true, force: true }));
+test.afterAll(() => { stopTail(); rmSync(directory, { recursive: true, force: true }); });
 
 type Call = [at: number, kind: 'mutation' | 'action' | 'query' | 'result', name: string];
 /** Before the page's code: every function call it sends to Convex, and every result its subscriptions get. */
@@ -82,6 +96,13 @@ async function person(browser: Browser) {
 
 test('the Convex calls of one session', async ({ browser }) => {
 	test.setTimeout((MINUTES * 60 + 120 + PEERS * 60) * 1000);
+	// The backend's own record of what it ran, from now (CALLS_BACKEND_LOG).
+	const log: string[] = [];
+	tail = process.env.CALLS_BACKEND_LOG ? spawn(join(process.cwd(), 'scripts/convex-local'), ['logs', '--success', '--jsonl'], { stdio: ['ignore', 'pipe', 'ignore'], detached: true }) : null;
+	const logging = !!tail;
+	let rest = '';
+	tail?.stdout!.on('data', (d: Buffer) => { const lines = (rest + d).split('\n'); rest = lines.pop()!; log.push(...lines); });
+	if (logging) await new Promise((r) => setTimeout(r, 3000));
 	const t0 = Date.now(), first = await person(browser);
 	await fakeEntry(first, film, timings);
 	await first.goto(`${base()}/watch?entry=1`);
@@ -107,12 +128,32 @@ test('the Convex calls of one session', async ({ browser }) => {
 	if (end > Date.now()) await new Promise((r) => setTimeout(r, end - Date.now()));
 
 	const calls = (await Promise.all(pages.map((p) => p.evaluate(() => (window as unknown as { calls: Call[] }).calls)))).flat().filter(([at]) => at <= end);
-	const counted = calls.filter(([, kind]) => kind !== 'query'), during = (from: number, to: number) => counted.filter(([at]) => at > from && at <= to).length;
+	stopTail();
 	const byName: Record<string, Record<string, number>> = {};
 	for (const [, kind, name] of calls) (byName[name] ??= {})[kind] = (byName[name]?.[kind] ?? 0) + 1;
-	const joining = during(-Infinity, joined), after = during(joined, end), rest = (end - joined) / 60_000;
-	const projected = joining + (rest > 0 ? after / rest * (120 - (joined - t0) / 60_000) : NaN);
-	console.log(`calls over ${MINUTES} min: ${counted.length} (${joining} until all had joined, ${after} in the ${rest.toFixed(1)} min after); 2 hours: about ${Math.round(projected)}`);
-	for (const [name, kinds] of Object.entries(byName).sort()) console.log(`  ${name.padEnd(22)} ${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(', ')}`);
-	if (process.env.CALLS_OUT) writeFileSync(process.env.CALLS_OUT, JSON.stringify({ peers: PEERS, minutes: MINUTES, joinedS: (joined - t0) / 1000, total: counted.length, joining, after, projected, byName, calls }, null, 1));
+	expect(byName['cowatch:join']?.mutation ?? 0, 'no cowatch:join seen: the WebSocket wasn\'t counted').toBeGreaterThanOrEqual(PEERS - 1);
+	const left = (end - joined) / 60_000, summary = (of: Call[]) => {
+		const counted = of.filter(([, kind]) => kind !== 'query'), during = (from: number, to: number) => counted.filter(([at]) => at > from && at <= to).length;
+		const joining = during(-Infinity, joined), after = during(joined, end);
+		return { total: counted.length, joining, after, projected: Math.round(joining + (left > 0 ? after / left * (120 - (joined - t0) / 60_000) : NaN)) };
+	};
+	const session = summary(calls.filter(([, , name]) => !PAGE_CALLS.test(name))), page = summary(calls.filter(([, , name]) => PAGE_CALLS.test(name)));
+	console.log(`session calls over ${MINUTES} min: ${session.total} (${session.joining} until all had joined, ${session.after} in the ${left.toFixed(1)} min after); 2 hours: about ${session.projected}`);
+	for (const [name, kinds] of Object.entries(byName).sort()) if (!PAGE_CALLS.test(name)) console.log(`  ${name.padEnd(22)} ${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+	console.log(`the watch page's own calls: ${page.total} (${page.joining} until all had joined, ${page.after} after)`);
+	for (const [name, kinds] of Object.entries(byName).sort()) if (PAGE_CALLS.test(name)) console.log(`  ${name.padEnd(22)} ${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+	let backend: Record<string, { executed: number; cached: number }> | undefined;
+	if (logging) {
+		backend = {};
+		for (const line of log) {
+			let e: { kind?: string; identifier?: string; timestamp?: number; cachedResult?: boolean };
+			try { e = JSON.parse(line); } catch { continue; }
+			if (e.kind !== 'Completion' || !e.identifier || !e.timestamp || e.timestamp * 1000 < t0 || e.timestamp * 1000 > end) continue;
+			const x = backend[e.identifier] ??= { executed: 0, cached: 0 };
+			if (e.cachedResult) x.cached++; else x.executed++;
+		}
+		console.log(`the backend's completions over the same ${MINUTES} min (everything using it then):`);
+		for (const [name, x] of Object.entries(backend).sort()) console.log(`  ${name.padEnd(22)} executed ${x.executed}, cached ${x.cached}`);
+	}
+	if (process.env.CALLS_OUT) writeFileSync(process.env.CALLS_OUT, JSON.stringify({ peers: PEERS, minutes: MINUTES, joinedS: (joined - t0) / 1000, session, page, byName, backend, calls }, null, 1));
 });

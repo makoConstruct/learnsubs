@@ -28,9 +28,11 @@ $C waits <run>.json <run>.frames.json 60.5         # where each block's wait goe
 - **Bench options:** the head of `cowatch-bench.ts`. `--arrive`, `--swing` and `--seek` are the disturbances. The player in it
   follows the session's reconcile (`session.svelte.ts`): change one and the other.
 - **Room links** (the room mesh, 2026-11): bench pages open them beside the swarm, and every 2 s while the room plays one peer
-  in turn publishes a `playback` over them. `card` gives the worst peer's p95 from publish to applied (`control p95`, `!` past
-  500 ms: `START_DELAY` and 250 ms of margin; the bench has no Convex, so this is an absolute limit, not a comparison).
-  `$C run <dir> rooms <seed> tight asym loss` for seeds 1-3 is the budgeted check. `-- --chat g:300` after a run's scenarios
+  in turn publishes a `playback` over them. `card` gives the worst peer's p95 from publish to applied and its n (`control
+  p95`, `!` a FAIL: past 500 ms, `START_DELAY` and 250 ms of margin, or missing data; the bench has no Convex, so this is an
+  absolute limit, not a comparison).
+  `$C run <dir> rooms <seed> tight asym loss -- --seconds 180` for seeds 1-3, judged by `$C pool <dir> rooms` (each peer's
+  samples pooled over the seeds; it fails on missing data too), is the budgeted check. `-- --chat g:300` after a run's scenarios
   times a newcomer's sync of 300 chat messages (`--chat`, the head of `cowatch-bench.ts`). A session's Convex calls are
   counted by `web/e2e/cowatch-calls.spec.ts` (its head). Timings for each: the local `docs/local-debugging/cowatch-bench.md`.
 

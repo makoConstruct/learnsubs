@@ -1,5 +1,6 @@
 // Pure helpers for the watch-together bench (cowatch-bench.ts) and its matrix (cowatch-matrix.ts): the start-speed
 // bounds of the design note, the validity checks, and small parsers.
+import { TEXT } from '../src/lib/cowatch/room/wire';
 
 /** Validity limits (design note §5): a run past any of them is INVALID. */
 export const LIMITS = { proxyP99Ms: 5, lagP99Ms: 50, loadPerCore: 0.8 };
@@ -224,32 +225,55 @@ export function vbrIndex(map: readonly (readonly [number, number])[], every = 2)
 /** Control over room links passes if every peer's p95 is at most START_DELAY + this, ms (the room mesh's design, Testing). */
 export const CONTROL_MARGIN_MS = 250;
 /** A `playback` a peer published over its room links (the bench, every 2 s while playing): who, its `at` (ms, the clock the
- * pages share), and the peers in the room then, that should apply it. */
+ * pages share), and the peers in the room then, that should apply it (one whose room links never opened among them). */
 export type ControlPublish = { by: string; at: number; to: string[] };
-/** Per peer, over the others' publishes it should have applied (n): those it never applied as the winner (missed: a
- * later one overtook it, or it never came), and the nearest-rank p95 of applied − at, ms (null: a missed one is at the
- * p95). `applied`: per peer, when (ms) it first applied the playback stamped `at`, by `at`. */
-export function controlLatency(published: ControlPublish[], applied: Record<string, Record<string, number>>): Record<string, { n: number; missed: number; p95: number | null }> {
+/** Of the others' publishes a peer should have applied: how many (n), how many it did (delivered) and didn't (missed: a
+ * later one overtook it, or it never came), and the nearest-rank p95 of applied − at, ms (null: a missed one is at it). */
+export type ControlStats = { n: number; delivered: number; missed: number; p95: number | null };
+/** Per peer, applied − at of each of the others' publishes it should have applied, ms (Infinity: it never did).
+ * `applied`: per peer, when (ms) it first applied the playback stamped `at`, by `at`. */
+export function controlWaits(published: ControlPublish[], applied: Record<string, Record<string, number>>): Record<string, number[]> {
 	const waits: Record<string, number[]> = {};
 	for (const { by, at, to } of published) for (const peer of to) {
 		if (peer === by) continue;
 		const t = applied[peer]?.[String(at)];
 		(waits[peer] ??= []).push(t === undefined ? Infinity : t - at);
 	}
-	return Object.fromEntries(Object.entries(waits).map(([peer, w]) => {
-		const s = [...w].sort((a, b) => a - b), p95 = s[Math.max(0, Math.ceil(0.95 * s.length) - 1)];
-		return [peer, { n: s.length, missed: s.filter((x) => x === Infinity).length, p95: Number.isFinite(p95) ? p95 : null }];
-	}));
+	return waits;
+}
+export function controlStats(waits: number[]): ControlStats {
+	const s = [...waits].sort((a, b) => a - b), p95 = s[Math.max(0, Math.ceil(0.95 * s.length) - 1)], missed = s.filter((x) => x === Infinity).length;
+	return { n: s.length, delivered: s.length - missed, missed, p95: Number.isFinite(p95) ? p95 : null };
+}
+/** controlStats per peer of controlWaits. */
+export function controlLatency(published: ControlPublish[], applied: Record<string, Record<string, number>>): Record<string, ControlStats> {
+	return Object.fromEntries(Object.entries(controlWaits(published, applied)).map(([peer, w]) => [peer, controlStats(w)]));
+}
+/** Whether control over room links passed: never on missing data. It fails if any peer present has no sample delivered
+ * (nothing published counts), or a p95 over `limit` ms or missed. `missing`: the reasons that are missing data. `worst`:
+ * the present peer with the highest p95 (missed highest of all). */
+export function controlVerdict(latency: Record<string, ControlStats>, present: string[], limit: number) {
+	const missing: string[] = [], over: string[] = [];
+	if (!present.some((p) => latency[p]?.n)) missing.push('nothing published');
+	let worst: { peer: string; p95: number | null; n: number } | null = null;
+	for (const peer of present) {
+		const x = latency[peer];
+		if (!x?.delivered) { missing.push(`${peer}: no sample delivered`); continue; }
+		if (x.p95 === null || x.p95 > limit) over.push(`${peer}: p95 ${x.p95 ?? 'missed'} (n ${x.n}) over ${limit} ms`);
+		if (!worst || x.p95 === null || (worst.p95 !== null && x.p95 > worst.p95)) worst = { peer, p95: x.p95, n: x.n };
+	}
+	const reasons = [...missing, ...over];
+	return { pass: !reasons.length, worst, reasons, missing };
 }
 
 const KANA_KANJI = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん日本語字幕映画学習友達一緒見';
-/** The chat a room holds for --chat: `n` messages, every fifth 500 CJK characters (1500 bytes of UTF-8, the most a message
- * holds), the rest 1–200 characters of words, from `seed`. */
+/** The chat a room holds for --chat: `n` messages, every fifth TEXT (500) CJK characters (1500 bytes of UTF-8, the most a
+ * message holds), the rest 1–200 characters of words, from `seed`. */
 export function chatTexts(n: number, seed: number): string[] {
 	const random = seeded(seed), pick = (s: string) => s[Math.floor(random() * s.length)];
 	const words = ['the', 'film', 'wait', 'pause', 'here', 'again', 'what', 'did', 'she', 'say', 'subtitles', 'ok', 'lol', 'back', 'in', 'a', 'minute'];
 	return Array.from({ length: n }, (_, i) => {
-		if (i % 5 === 0) return Array.from({ length: 500 }, () => pick(KANA_KANJI)).join('');
+		if (i % 5 === 0) return Array.from({ length: TEXT }, () => pick(KANA_KANJI)).join('');
 		const length = 1 + Math.floor(random() * 200);
 		let text = '';
 		while (text.length < length) text += `${words[Math.floor(random() * words.length)]} `;

@@ -8,8 +8,11 @@
 //                                       for `waits`; after --, more of the bench's options, as --chat g:300). BENCH_OPT
 //                                       reaches the pages as window.benchOpt, for a temporary switch
 //   card <run.json>...                  one line per run: start, sync times, stalled and frozen seconds, lag, least buffer,
-//                                       isolations, drops, the worst peer's control p95 over room links (! over the limit),
-//                                       and with --chat the newcomer's chat sync
+//                                       isolations, drops, the worst peer's control p95 over room links with its n (! a
+//                                       FAIL: over the limit, or missing data), and with --chat the newcomer's chat sync
+//   pool <dir> <label>                  control over room links per scenario, every seed's samples pooled per peer: each
+//                                       p95 (nearest rank) with its n, and the verdict. A run's p95 of 40-90 samples is
+//                                       near its max; this is the one to judge by. A run missing data fails the pool
 //   compare <dir> <label>...            each case, run by run, label under label, of what `run` wrote
 //   waits <run.json> <frames.json> <at s> [window s]
 //                                       where the wait for each block goes after a seek at this time on the bench's clock
@@ -22,7 +25,7 @@ import { spawnSync } from 'node:child_process';
 import { closeSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { START_DELAY } from '../convex/cowatchRules';
-import { CONTROL_MARGIN_MS } from './cowatch-bench-lib';
+import { CONTROL_MARGIN_MS, controlStats, controlVerdict, controlWaits, type ControlPublish, type ControlStats } from './cowatch-bench-lib';
 
 /** A run passes on control if its worst peer's p95 over room links is at most this, ms. */
 const CONTROL_LIMIT = START_DELAY + CONTROL_MARGIN_MS;
@@ -154,7 +157,9 @@ type Run = {
 	groupStart: number | null;
 	validity?: { valid: boolean };
 	proxy?: { queued: number; forwarded: number };
-	summary: { peer: string; source: boolean; syncs?: number[]; stalled?: number; stalls?: number; lag?: number; left: number | null; isolated?: unknown[]; control?: { n: number; missed: number; p95: number | null } | null }[];
+	summary: { peer: string; source: boolean; syncs?: number[]; stalled?: number; stalls?: number; lag?: number; left: number | null; isolated?: unknown[]; control?: { n: number; delivered?: number; missed: number; p95: number | null } | null }[];
+	published?: ControlPublish[];
+	applied?: Record<string, Record<string, number>>;
 	chatSync?: { peer: string; messages: number; ms: number | null; bytes: number | null };
 	samples: { t: number; peers: Record<string, { player?: { started: boolean; joining: boolean; stalling: boolean; gone: boolean; lag?: number }; state?: { buf?: number } }> }[];
 };
@@ -185,7 +190,7 @@ function digest(j: Run) {
 		}
 	}
 	// The worst peer's p95 over room links: one that never applied what was at its p95 is worst of all (Infinity).
-	const control = j.summary.flatMap((x) => (x.control?.n ? [{ peer: x.peer, p95: x.control.p95 ?? Infinity }] : [])).sort((a, b) => b.p95 - a.p95)[0] ?? null;
+	const control = controlVerdict(latencyOf(j), present(j), CONTROL_LIMIT);
 	return {
 		control, chatSync: j.chatSync ?? null,
 		start: j.groupStart, valid: !!j.validity?.valid, syncs, syncMedian: median(syncs), syncMost: syncs.length ? Math.max(...syncs) : null,
@@ -195,14 +200,18 @@ function digest(j: Run) {
 	};
 }
 const load = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as Run;
+/** The peers in the room at the end of a run, and each one's control over room links. */
+const present = (j: Run) => j.summary.filter((x) => x.left === null).map((x) => x.peer);
+const latencyOf = (j: Run): Record<string, ControlStats> =>
+	Object.fromEntries(j.summary.flatMap((x) => (x.control ? [[x.peer, { ...x.control, delivered: x.control.delivered ?? x.control.n - x.control.missed }]] : [])));
 
 function card(file: string): string {
 	const d = digest(load(file));
 	return [file.replace(/^.*\//, '').replace(/\.json$/, '').padEnd(24), `start ${String(d.start ?? 'none').padEnd(5)}${d.valid ? ' ' : '*'}`,
 		`sync ${[...d.syncs].sort((a, b) => a - b).map((s) => s.toFixed(1)).join(',') || '-'}`, `stalled ${d.stalled.toFixed(1)} s, ${d.stalls} stalls`, `frozen ${d.frozen} s`, `lag ${d.lagging.toFixed(1)} on average, ${d.lag.toFixed(1)} at most`,
 		`least buffer ${d.least === null ? '-' : `${d.least.toFixed(0)}, median ${d.leastMedian!.toFixed(0)}`}`, `isolated ${d.isolated}`, `drop ${d.drop.toFixed(2)} %`,
-		`control p95 ${d.control ? `${Number.isFinite(d.control.p95) ? `${d.control.p95} ms` : 'missed'} (${d.control.peer})${d.control.p95 > CONTROL_LIMIT ? '!' : ''}` : '-'}`,
-		...(d.chatSync ? [`chat sync ${d.chatSync.messages} in ${d.chatSync.ms === null ? 'never' : `${(d.chatSync.ms / 1000).toFixed(2)} s, ${((d.chatSync.bytes ?? 0) / 1024).toFixed(0)} KiB`}`] : [])].join(' | ');
+		`control p95 ${d.control.worst ? `${d.control.worst.p95 === null ? 'missed' : `${d.control.worst.p95} ms`} (${d.control.worst.peer}, n ${d.control.worst.n})` : '-'}${d.control.pass ? '' : '!'}`,
+		...(d.chatSync ? [`chat sync ${d.chatSync.messages} in ${d.chatSync.ms === null ? 'never' : `${(d.chatSync.ms / 1000).toFixed(2)} s, ${((d.chatSync.bytes ?? 0) / 1024).toFixed(0)} KiB of frames`}`] : [])].join(' | ');
 }
 
 function compare(dir: string, labels: string[]) {
@@ -219,7 +228,7 @@ function compare(dir: string, labels: string[]) {
 		[...a].sort((x, y) => x.seed - y.seed).map(({ d }) => (f(d)?.toFixed(k) ?? '-') + (mark && !d.valid ? '*' : '')).join(' ').padEnd(18);
 	for (const [name, of] of [...runs].sort()) for (const label of labels) {
 		const a = of.get(label);
-		if (a) console.log(name.padEnd(11), label.padEnd(10), 'start', list(a, (d) => d.start, 1, true), '| stalled', list(a, (d) => d.stalled), '| frozen', list(a, (d) => d.frozen, 0), '| sync median', list(a, (d) => d.syncMedian), 'most', list(a, (d) => d.syncMost), '| least buffer', list(a, (d) => d.least, 0), '| lag', list(a, (d) => d.lag), '| control p95', list(a, (d) => d.control?.p95 ?? null, 0));
+		if (a) console.log(name.padEnd(11), label.padEnd(10), 'start', list(a, (d) => d.start, 1, true), '| stalled', list(a, (d) => d.stalled), '| frozen', list(a, (d) => d.frozen, 0), '| sync median', list(a, (d) => d.syncMedian), 'most', list(a, (d) => d.syncMost), '| least buffer', list(a, (d) => d.least, 0), '| lag', list(a, (d) => d.lag), '| control p95', list(a, (d) => d.control.worst?.p95 ?? null, 0));
 	}
 }
 
@@ -272,6 +281,30 @@ function waits(runFile: string, framesFile: string, at: number, windowS: number)
 		console.log(`priority ${tier}: ${x.all.length} blocks, ${x.source} from the source, ${x.again} asked more than once; mean s: lacks ${mean(x.lacks)}, queued ${mean(x.queued)}, transfer ${mean(x.transfer)}; all ${mean(x.all)}`);
 }
 
+/** Per scenario of `label`'s runs, every seed's control samples pooled per peer, and the verdict on them. */
+function pool(dir: string, label: string) {
+	const runs = new Map<string, { seed: number; j: Run }[]>();
+	for (const f of readdirSync(dir).sort()) {
+		const m = /^(.+)\.(\w+)\.(\d+)\.json$/.exec(f);
+		if (!m || m[1] !== label) continue;
+		let j;
+		try { j = load(`${dir}/${f}`); } catch { continue; }
+		(runs.get(m[2]) ?? runs.set(m[2], []).get(m[2])!).push({ seed: +m[3], j });
+	}
+	for (const [name, list] of [...runs].sort()) {
+		const waits: Record<string, number[]> = {}, here = new Set<string>(), missing: string[] = [];
+		for (const { seed, j } of list.sort((a, b) => a.seed - b.seed)) {
+			for (const [peer, w] of Object.entries(controlWaits(j.published ?? [], j.applied ?? {}))) (waits[peer] ??= []).push(...w);
+			for (const peer of present(j)) here.add(peer);
+			missing.push(...controlVerdict(latencyOf(j), present(j), CONTROL_LIMIT).missing.map((r) => `seed ${seed} ${r}`));
+		}
+		const stats = Object.fromEntries(Object.entries(waits).map(([peer, w]) => [peer, controlStats(w)]));
+		const v = controlVerdict(stats, [...here], CONTROL_LIMIT), reasons = [...missing, ...v.reasons];
+		console.log(`${name.padEnd(11)} seeds ${list.map((x) => x.seed).join(',')}: p95 ms ${Object.entries(stats).map(([p, x]) => `${p} ${x.p95 ?? 'missed'} (n ${x.n})`).join(', ')}` +
+			`${v.worst ? `; worst ${v.worst.peer} ${v.worst.p95 ?? 'missed'} (n ${v.worst.n})` : ''} against ${CONTROL_LIMIT}: ${reasons.length ? `FAIL (${reasons.join('; ')})` : 'pass'}`);
+	}
+}
+
 function run(dir: string, label: string, seed: number, scenarios: string[], frames: boolean, more: string[]) {
 	for (const name of scenarios) {
 		const a = args(name, seed), base = `${dir}/${label}.${name}.${seed}`; // bad names stop here, before any wait
@@ -287,9 +320,10 @@ const [what, ...rest] = process.argv.slice(2);
 if (what === 'args') console.log(args(rest[0], Number(rest[1]) || 1).join('\n'));
 else if (what === 'card') for (const f of rest) console.log(card(f));
 else if (what === 'compare') compare(rest[0], rest.slice(1));
+else if (what === 'pool') pool(rest[0], rest[1]);
 else if (what === 'waits') waits(rest[0], rest[1], Number(rest[2]), Number(rest[3]) || 25);
 else if (what === 'run') {
 	const cut = rest.includes('--') ? rest.indexOf('--') : rest.length, own = rest.slice(3, cut);
 	run(rest[0], rest[1], Number(rest[2]), own.filter((x) => x !== '--frames'), own.includes('--frames'), rest.slice(cut + 1));
 }
-else throw new Error('usage: args <scenario> [seed] | run <dir> <label> <seed> <scenario>... [--frames] [-- <bench options>] | card <run.json>... | compare <dir> <label>... | waits <run.json> <frames.json> <at s> [window s]');
+else throw new Error('usage: args <scenario> [seed] | run <dir> <label> <seed> <scenario>... [--frames] [-- <bench options>] | card <run.json>... | pool <dir> <label> | compare <dir> <label>... | waits <run.json> <frames.json> <at s> [window s]');

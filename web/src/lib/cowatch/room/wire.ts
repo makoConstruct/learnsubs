@@ -18,7 +18,8 @@ const KINDS = ['chat', 'status', 'look', 'film', 'playback', 'grant', 'signal'] 
 const SYNC = KINDS.length + 1;
 const FULL = 0x80; // on the type byte: the author's full key follows, and takes the next index
 // In characters, as Convex cut them (cowatch.ts, cowatchRules.ts). Pack refuses more; unpack drops it.
-const TEXT = 500, NAME = 40, TITLE = 200, FILE_NAME = 300, FILM_ID = 64, FILM_TYPE = 140, FP = 200, SIGNAL = 64_000;
+export const TEXT = 500;
+const NAME = 40, TITLE = 200, FILE_NAME = 300, FILM_ID = 64, FILM_TYPE = 140, FP = 200, SIGNAL = 64_000;
 const NEIGHBOURS = 64, DEGREES = 360;
 
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });

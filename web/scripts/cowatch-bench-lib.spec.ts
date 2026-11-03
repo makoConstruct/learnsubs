@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
-import { bounds, chatTexts, controlLatency, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, scaleFactor, seeded, starving, treeCpu, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes } from './cowatch-bench-lib';
+import { TEXT } from '../src/lib/cowatch/room/wire';
+import { bounds, chatTexts, controlLatency, controlStats, controlVerdict, controlWaits, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, scaleFactor, seeded, starving, treeCpu, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes } from './cowatch-bench-lib';
 
 describe('the start-speed bounds', () => {
 	// The design note's table: b = 6 Mbit/s, T_j = 20 s (B = 120 Mbit), downlinks unlimited.
@@ -207,19 +208,51 @@ describe('control latency over room links', () => {
 			d: { 5000: 5600 }
 		};
 		expect(controlLatency(published, applied)).toEqual({
-			a: { n: 2, missed: 0, p95: 120 },
-			b: { n: 3, missed: 0, p95: 450 },
-			c: { n: 2, missed: 1, p95: null },
-			d: { n: 1, missed: 0, p95: 600 }
+			a: { n: 2, delivered: 2, missed: 0, p95: 120 },
+			b: { n: 3, delivered: 3, missed: 0, p95: 450 },
+			c: { n: 2, delivered: 1, missed: 1, p95: null },
+			d: { n: 1, delivered: 1, missed: 0, p95: 600 }
 		});
 	});
 	it('nearest rank over many: the 19th of 20', () => {
 		const published = Array.from({ length: 20 }, (_, k) => ({ by: 'a', at: k * 2000, to: ['a', 'b'] }));
 		const applied = { b: Object.fromEntries(published.map((p, k) => [p.at, p.at + (k + 1) * 10])) };
-		expect(controlLatency(published, applied)).toEqual({ b: { n: 20, missed: 0, p95: 190 } });
+		expect(controlLatency(published, applied)).toEqual({ b: { n: 20, delivered: 20, missed: 0, p95: 190 } });
 	});
 	it('a peer with nothing to apply has no entry', () => {
 		expect(controlLatency([{ by: 'a', at: 1, to: ['a'] }], {})).toEqual({});
+	});
+	it('a peer whose room links never opened misses every publish it was in the room for', () => {
+		const published = [{ by: 'a', at: 1000, to: ['a', 'b', 'x'] }, { by: 'b', at: 3000, to: ['a', 'b', 'x'] }];
+		expect(controlLatency(published, { a: { 3000: 3050 }, b: { 1000: 1040 } }).x).toEqual({ n: 2, delivered: 0, missed: 2, p95: null });
+	});
+	it('runs pool by joining each peer\'s waits', () => {
+		const one = controlWaits([{ by: 'a', at: 0, to: ['a', 'b'] }], { b: { 0: 100 } });
+		const two = controlWaits([{ by: 'a', at: 0, to: ['a', 'b'] }, { by: 'a', at: 2000, to: ['a', 'b'] }], { b: { 0: 300, 2000: 2200 } });
+		expect(controlStats([...one.b, ...two.b])).toEqual({ n: 3, delivered: 3, missed: 0, p95: 300 });
+	});
+});
+
+describe('the control verdict: never a pass on missing data', () => {
+	const ok = (p95: number, n = 10) => ({ n, delivered: n, missed: 0, p95 });
+	it('passes when every peer present is at or under the limit, and names the worst', () => {
+		expect(controlVerdict({ a: ok(120), b: ok(500, 12), src: ok(30) }, ['src', 'a', 'b'], 500)).toEqual({ pass: true, worst: { peer: 'b', p95: 500, n: 12 }, reasons: [], missing: [] });
+	});
+	it('fails over the limit, and on a missed p95', () => {
+		const v = controlVerdict({ a: ok(501), b: { n: 10, delivered: 9, missed: 1, p95: null } }, ['a', 'b'], 500);
+		expect(v.pass).toBe(false);
+		expect(v.worst).toEqual({ peer: 'b', p95: null, n: 10 });
+		expect(v.reasons).toEqual(['a: p95 501 (n 10) over 500 ms', 'b: p95 missed (n 10) over 500 ms']);
+		expect(v.missing).toEqual([]);
+	});
+	it('fails when nothing was published', () => {
+		expect(controlVerdict({}, ['src', 'a'], 500)).toEqual({ pass: false, worst: null, reasons: ['nothing published', 'src: no sample delivered', 'a: no sample delivered'], missing: ['nothing published', 'src: no sample delivered', 'a: no sample delivered'] });
+	});
+	it('fails when a peer present has no sample delivered: none at all, or all missed', () => {
+		const v = controlVerdict({ a: ok(100), x: { n: 4, delivered: 0, missed: 4, p95: null } }, ['a', 'b', 'x'], 500);
+		expect(v.pass).toBe(false);
+		expect(v.reasons).toEqual(['b: no sample delivered', 'x: no sample delivered']);
+		expect(v.missing).toEqual(v.reasons);
 	});
 });
 
@@ -228,9 +261,10 @@ describe('the chat a newcomer syncs (--chat)', () => {
 		const texts = chatTexts(300, 1);
 		expect(texts).toHaveLength(300);
 		expect(texts).toEqual(chatTexts(300, 1));
-		const long = texts.filter((t) => t.length === 500 && /^[\u4e00-\u9fff\u3040-\u30ff]+$/.test(t));
+		expect(TEXT).toBe(500);
+		const long = texts.filter((t) => t.length === TEXT && /^[\u4e00-\u9fff\u3040-\u30ff]+$/.test(t));
 		expect(long).toHaveLength(60);
-		expect(texts.every((t) => t.length >= 1 && t.length <= 500 && t.trim() === t)).toBe(true);
-		expect(new Set(texts.filter((t) => t.length < 500).map((t) => t.length)).size).toBeGreaterThan(50);
+		expect(texts.every((t) => t.length >= 1 && t.length <= TEXT && t.trim() === t)).toBe(true);
+		expect(new Set(texts.filter((t) => t.length < TEXT).map((t) => t.length)).size).toBeGreaterThan(50);
 	});
 });
