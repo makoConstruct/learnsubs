@@ -37,6 +37,7 @@ describe('the next film', () => {
 		expect(isVideoFile(new File([], 'a', { type: 'video/mp4' }))).toBe(true);
 		expect(isVideoFile(new File([], 'a.mkv'))).toBe(true);
 		expect(isVideoFile(new File([], 'a.srt'))).toBe(false);
+		expect(isVideoFile(new File([], 'a.avi'))).toBe(false); // offered nowhere; one typed video/ is refused when read
 		expect(isVideoFile(new File([], 'a.timings.json'))).toBe(false);
 	});
 

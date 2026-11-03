@@ -293,6 +293,24 @@ test('silent files without subtitles still play, with unavailable cue controls',
 	await expect.poll(() => current(page)).toBeGreaterThan(0.5);
 });
 
+// AVI is offered nowhere; one chosen anyway, as a video/* file, is refused as any file the browser can't open is.
+test('an AVI is refused like any other file the player can\'t open', async ({ page }) => {
+	const avi = join(directory, 'film.avi'), junk = join(directory, 'junk.mp4');
+	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '6', '-c:v', 'mpeg4', '-c:a', 'libmp3lame', avi]);
+	writeFileSync(junk, 'not a video '.repeat(1000));
+	const input = page.locator('input[type=file][accept^="video/"]'), shown: string[] = [];
+	for (const file of [junk, avi]) {
+		await page.goto(`${base()}/watch`);
+		expect(await input.getAttribute('accept')).not.toMatch(/avi/i);
+		await input.setInputFiles(file);
+		await expect(page.locator('p.error')).toHaveText(/^Couldn't open the video: /);
+		shown.push((await page.locator('p.error').textContent())!);
+		await page.waitForTimeout(1000);
+		expect(await page.evaluate(() => document.querySelector('video')?.readyState ?? 0)).toBe(0); // nothing plays
+	}
+	expect(shown[1]).toBe(shown[0]);
+});
+
 test('plain shared sessions use watch links and retain local subtitle choices and cached metadata after the source leaves', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const ana = await (await browser.newContext()).newPage();
