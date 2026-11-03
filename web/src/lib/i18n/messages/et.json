@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC-d või selle serveri konfiguratsiooni ei õnnestunud lähtestada. Kontrolli brauseri ja juurutuse konfiguratsiooni.",
 	"cowatch.view.stageTransfer": "Ühendus loodi, kuid filmi laadimine või edastamine ebaõnnestus. Proovi uuesti või palu hostil film uuesti avada.",
 	"cowatch.view.stageWelcome": "Andmekanal avanes, kuid filmi kätlemine ei lõppenud. Kaasvaataja võib olla täis või alles avab oma filmi.",
-	"cowatch.view.stillChat": "Sa saad ikka vestelda.",
 	"cowatch.view.transferStopped": "Filmi edastus peatus",
 	"cowatch.view.unfinished": "Ühendus ei lõppenud. Ava allpool Ühenduse diagnostika üksikasjade jaoks.",
 	"error.cowatch.compatBadAudio": "Valitud heliraja andmed on vigased.",

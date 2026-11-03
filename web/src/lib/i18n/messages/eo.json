@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC aŭ ĝia servila agordo ne povis esti pravalorizita. Kontrolu la retumilon kaj la agordon de la instalaĵo.",
 	"cowatch.view.stageTransfer": "La konekto estis establita, sed ŝargi aŭ transdoni la filmon malsukcesis. Reprovu, aŭ petu la gastiganton remalfermi la filmon.",
 	"cowatch.view.stageWelcome": "La datumkanalo malfermiĝis, sed la filma manpremo ne finiĝis. La kunulo eble estas plena aŭ ankoraŭ malfermas sian filmon.",
-	"cowatch.view.stillChat": "Vi ankoraŭ povas babili.",
 	"cowatch.view.transferStopped": "Filma transdono haltis",
 	"cowatch.view.unfinished": "La konekto ne finiĝis. Malfermu „Konekta diagnozo“ sube por detaloj.",
 	"error.cowatch.compatBadAudio": "Nevalida pruvo pri la elektita aŭdio.",

@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC atau konfigurasi servernya tidak dapat diinisialisasi. Periksa browser dan konfigurasi penerapan.",
 	"cowatch.view.stageTransfer": "Koneksi berhasil, tetapi memuat atau mentransfer film gagal. Coba lagi, atau minta tuan rumah membuka ulang film.",
 	"cowatch.view.stageWelcome": "Saluran data terbuka, tetapi jabat tangan film tidak selesai. Rekan mungkin penuh atau masih membuka filmnya.",
-	"cowatch.view.stillChat": "Anda masih bisa mengobrol.",
 	"cowatch.view.transferStopped": "Transfer film berhenti",
 	"cowatch.view.unfinished": "Koneksi tidak selesai. Buka Diagnostik Koneksi di bawah untuk detailnya.",
 	"error.cowatch.compatBadAudio": "Bukti audio yang dipilih tidak valid.",

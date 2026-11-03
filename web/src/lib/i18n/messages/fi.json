@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC:tä tai sen palvelinkonfiguraatiota ei voitu alustaa. Tarkista selain ja käyttöönoton konfiguraatio.",
 	"cowatch.view.stageTransfer": "Yhteys muodostettiin, mutta elokuvan lataus tai siirto epäonnistui. Yritä uudelleen tai pyydä isäntää avaamaan elokuva uudelleen.",
 	"cowatch.view.stageWelcome": "Tietokanava avautui, mutta elokuvan kättely ei valmistunut. Vertainen voi olla täynnä tai vielä avaamassa elokuvaansa.",
-	"cowatch.view.stillChat": "Voit edelleen chattailla.",
 	"cowatch.view.transferStopped": "Elokuvan siirto pysähtyi",
 	"cowatch.view.unfinished": "Yhteys ei valmistunut. Avaa Yhteysdiagnostiikka alta saadaksesi lisätietoja.",
 	"error.cowatch.compatBadAudio": "Virheelliset tiedot valitusta ääniraidasta.",

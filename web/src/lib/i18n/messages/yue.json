@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "初始化唔到 WebRTC 或者佢嘅伺服器設定。請檢查瀏覽器同部署設定。",
 	"cowatch.view.stageTransfer": "連線已經建立，但載入或者傳送套戲失敗。請再試，或者叫主持人重新打開套戲。",
 	"cowatch.view.stageWelcome": "數據通道已經打開，但套戲嘅握手未完成。對等端可能已經滿咗，或者仲打開緊佢套戲。",
-	"cowatch.view.stillChat": "你仲可以傾偈。",
 	"cowatch.view.transferStopped": "套戲傳送停咗",
 	"cowatch.view.unfinished": "連線未完成。打開下面嘅「連線診斷」睇詳情。",
 	"error.cowatch.compatBadAudio": "所揀音訊嘅證據無效。",

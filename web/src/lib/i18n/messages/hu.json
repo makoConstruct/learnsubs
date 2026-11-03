@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "A WebRTC vagy annak szerverkonfigurációja nem inicializálható. Ellenőrizd a böngészőt és a telepítési konfigurációt.",
 	"cowatch.view.stageTransfer": "A kapcsolat létrejött, de a film betöltése vagy átvitele sikertelen volt. Próbáld újra, vagy kérd meg a házigazdát, hogy nyissa meg újra a filmet.",
 	"cowatch.view.stageWelcome": "Az adatcsatorna megnyílt, de a film kézfogása (handshake) nem fejeződött be. Lehet, hogy a társnál már nincs hely, vagy még nyitja a filmjét.",
-	"cowatch.view.stillChat": "Továbbra is cseveghetsz.",
 	"cowatch.view.transferStopped": "Filmátvitel leállt",
 	"cowatch.view.unfinished": "A kapcsolat nem jött létre. A részletekért nyisd meg lent a Kapcsolati diagnosztikát.",
 	"error.cowatch.compatBadAudio": "Érvénytelen adatok a kiválasztott hangról.",

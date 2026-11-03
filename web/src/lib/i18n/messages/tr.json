@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC veya sunucu yapılandırması başlatılamadı. Tarayıcıyı ve dağıtım yapılandırmasını kontrol edin.",
 	"cowatch.view.stageTransfer": "Bağlantı kuruldu, ancak filmin yüklenmesi veya aktarılması başarısız oldu. Tekrar deneyin veya ev sahibinden filmi yeniden açmasını isteyin.",
 	"cowatch.view.stageWelcome": "Veri kanalı açıldı, ancak film el sıkışması tamamlanmadı. Eş dolu olabilir veya filmini hâlâ açıyor olabilir.",
-	"cowatch.view.stillChat": "Hâlâ sohbet edebilirsiniz.",
 	"cowatch.view.transferStopped": "Film aktarımı durdu",
 	"cowatch.view.unfinished": "Bağlantı tamamlanmadı. Ayrıntılar için aşağıdaki “Bağlantı tanılaması” bölümünü açın.",
 	"error.cowatch.compatBadAudio": "Geçersiz seçili ses kanıtı.",

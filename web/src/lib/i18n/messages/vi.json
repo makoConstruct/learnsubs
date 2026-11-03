@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "Không thể khởi tạo WebRTC hoặc cấu hình máy chủ của nó. Kiểm tra trình duyệt và cấu hình triển khai.",
 	"cowatch.view.stageTransfer": "Kết nối đã được thiết lập, nhưng tải hoặc truyền phim thất bại. Thử lại hoặc yêu cầu người chủ trì mở lại phim.",
 	"cowatch.view.stageWelcome": "Kênh dữ liệu đã mở, nhưng quá trình bắt tay phim chưa hoàn tất. Máy ngang hàng có thể đã đầy hoặc vẫn đang mở phim.",
-	"cowatch.view.stillChat": "Bạn vẫn có thể trò chuyện.",
 	"cowatch.view.transferStopped": "Truyền phim đã dừng",
 	"cowatch.view.unfinished": "Kết nối chưa hoàn tất. Mở “Chẩn đoán kết nối” bên dưới để xem chi tiết.",
 	"error.cowatch.compatBadAudio": "Dữ liệu đối chiếu âm thanh đã chọn không hợp lệ.",

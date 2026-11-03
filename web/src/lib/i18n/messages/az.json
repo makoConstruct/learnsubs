@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC və ya onun server konfiqurasiyası işə salına bilmədi. Brauzer və quraşdırma konfiqurasiyasını yoxlayın.",
 	"cowatch.view.stageTransfer": "Əlaqə quruldu, lakin filmin yüklənməsi və ya ötürülməsi uğursuz oldu. Yenidən cəhd edin və ya ev sahibindən filmi yenidən açmasını istəyin.",
 	"cowatch.view.stageWelcome": "Məlumat kanalı açıldı, lakin film üçün ilkin razılaşma tamamlanmadı. İştirakçının yeri dolu ola bilər və ya o, hələ də filmini açır.",
-	"cowatch.view.stillChat": "Siz hələ də söhbət edə bilərsiniz.",
 	"cowatch.view.transferStopped": "Film ötürülməsi dayandı",
 	"cowatch.view.unfinished": "Əlaqə tamamlanmadı. Ətraflı məlumat üçün aşağıdakı “Əlaqə diaqnostikası” bölməsini açın.",
 	"error.cowatch.compatBadAudio": "Seçilmiş audio üçün etibarsız sübut.",

@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "Níorbh fhéidir WebRTC ná cumraíocht a fhreastalaí a thúsú. Seiceáil an brabhsálaí agus cumraíocht an imlonnaithe.",
 	"cowatch.view.stageTransfer": "Bunaíodh an nasc, ach theip ar lódáil nó ar aistriú an scannáin. Bain triail eile as, nó iarr ar an óstach an scannán a athoscailt.",
 	"cowatch.view.stageWelcome": "Osclaíodh an cainéal sonraí, ach níor críochnaíodh croitheadh láimhe an scannáin. B’fhéidir go bhfuil an piara lán nó go bhfuil sé fós ag oscailt a scannáin.",
-	"cowatch.view.stillChat": "Is féidir leat comhrá a dhéanamh fós.",
 	"cowatch.view.transferStopped": "Stopadh aistriú an scannáin",
 	"cowatch.view.unfinished": "Níor críochnaíodh an nasc. Oscail “Diagnóisic an naisc” thíos le haghaidh sonraí.",
 	"error.cowatch.compatBadAudio": "Fianaise neamhbhailí don fhuaim roghnaithe.",

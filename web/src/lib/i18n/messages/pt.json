@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "O WebRTC ou sua configuração de servidor não pôde ser inicializado. Verifique o navegador e a configuração de implantação.",
 	"cowatch.view.stageTransfer": "A conexão foi estabelecida, mas o carregamento ou transferência do filme falhou. Tente novamente ou peça ao anfitrião para reabrir o filme.",
 	"cowatch.view.stageWelcome": "O canal de dados abriu, mas a negociação inicial do filme não terminou. O par pode estar cheio ou ainda abrindo o filme.",
-	"cowatch.view.stillChat": "Você ainda pode conversar.",
 	"cowatch.view.transferStopped": "Transferência do filme interrompida",
 	"cowatch.view.unfinished": "A conexão não terminou. Abra Diagnóstico de conexão abaixo para detalhes.",
 	"error.cowatch.compatBadAudio": "Dados do áudio selecionado inválidos.",

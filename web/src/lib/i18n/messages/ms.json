@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC atau konfigurasi pelayannya tidak dapat dimulakan. Periksa pelayar dan konfigurasi pelaksanaan.",
 	"cowatch.view.stageTransfer": "Sambungan telah diwujudkan, tetapi memuatkan atau memindahkan filem gagal. Cuba semula, atau minta hos membuka semula filem.",
 	"cowatch.view.stageWelcome": "Saluran data dibuka, tetapi jabat tangan filem tidak selesai. Rakan sebaya mungkin penuh atau masih membuka filemnya.",
-	"cowatch.view.stillChat": "Anda masih boleh berbual.",
 	"cowatch.view.transferStopped": "Pemindahan filem berhenti",
 	"cowatch.view.unfinished": "Sambungan tidak selesai. Buka Diagnostik Sambungan di bawah untuk butiran.",
 	"error.cowatch.compatBadAudio": "Bukti audio terpilih tidak sah.",

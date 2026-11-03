@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "לא ניתן היה לאתחל את WebRTC או את תצורת השרת שלו. בדוק את תצורת הדפדפן והפריסה.",
 	"cowatch.view.stageTransfer": "החיבור נוצר, אך טעינת או העברת הסרט נכשלה. נסה שוב, או בקש מהמארח לפתוח מחדש את הסרט.",
 	"cowatch.view.stageWelcome": "ערוץ הנתונים נפתח, אך לחיצת היד של הסרט לא הסתיימה. ייתכן שהעמית מלא או שעדיין פותח את הסרט שלו.",
-	"cowatch.view.stillChat": "אתה עדיין יכול לשוחח בצ'אט.",
 	"cowatch.view.transferStopped": "העברת הסרט הופסקה",
 	"cowatch.view.unfinished": "החיבור לא הסתיים. פתח את אבחון החיבור למטה לפרטים.",
 	"error.cowatch.compatBadAudio": "נתוני האודיו שנבחר אינם תקינים.",

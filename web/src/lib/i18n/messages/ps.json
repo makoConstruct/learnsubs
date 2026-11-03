@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC یا د هغې د سرور ترتیب پیل نه شو. براوزر او د ځای پر ځای کولو ترتیب وګورئ.",
 	"cowatch.view.stageTransfer": "اړیکه جوړه شوه، مګر د فلم بارول یا لیږد ناکام شو. بیا هڅه وکړئ، یا له کوربه څخه وغواړئ چې فلم بیا خلاص کړي.",
 	"cowatch.view.stageWelcome": "د ډیټا چینل خلاص شو، مګر د فلم لاس‌ورکونه (handshake) بشپړه نه شوه. کېدای شي ملګری ډک وي یا لا خپل فلم خلاصوي.",
-	"cowatch.view.stillChat": "تاسو لاهم خبرې کولی شئ.",
 	"cowatch.view.transferStopped": "د فلم لیږد ودرېد",
 	"cowatch.view.unfinished": "اړیکه بشپړه نه شوه. د توضیحاتو لپاره لاندې د اړیکې تشخیص خلاص کړئ.",
 	"error.cowatch.compatBadAudio": "د غوره شوي آډیو ناسم ثبوت.",

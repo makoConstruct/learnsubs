@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "Ekki tókst að frumstilla WebRTC eða þjónastillingar þess. Athugaðu vafrann og stillingar uppsetningarinnar.",
 	"cowatch.view.stageTransfer": "Tengingin komst á, en hleðsla eða flutningur myndarinnar mistókst. Reyndu aftur, eða biddu gestgjafann að opna myndina aftur.",
 	"cowatch.view.stageWelcome": "Gagnarásin opnaðist, en handabandi myndarinnar lauk ekki. Jafninginn gæti verið fullur eða enn að opna myndina sína.",
-	"cowatch.view.stillChat": "Þú getur samt spjallað.",
 	"cowatch.view.transferStopped": "Flutningi myndar hætt",
 	"cowatch.view.unfinished": "Tengingin kláraðist ekki. Opnaðu tengingargreiningu hér að neðan fyrir nánari upplýsingar.",
 	"error.cowatch.compatBadAudio": "Ógild gögn um valda hljóðrás.",

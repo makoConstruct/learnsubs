@@ -141,7 +141,6 @@
 			{:else}
 				<p>{t('cowatch.view.stageChannel')}</p>
 			{/if}
-			<p>{t('cowatch.view.stillChat')}</p>
 			<div class="actions"><button class="btn" type="button" onclick={() => s.retry()}>{t('cowatch.view.retry')} <span class="arr">→</span></button>
 				<ReportButton category="together" detail={s.connectionFailure?.message} /></div>
 		</div>

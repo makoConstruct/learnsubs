@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC eller dens serverkonfiguration kunne ikke initialiseres. Tjek browseren og implementeringskonfigurationen.",
 	"cowatch.view.stageTransfer": "Forbindelsen blev etableret, men indlæsning eller overførsel af filmen mislykkedes. Prøv igen, eller bed værten om at genåbne filmen.",
 	"cowatch.view.stageWelcome": "Datakanalen åbnede, men filmens håndtryk blev ikke fuldført. Peeren er måske fuld eller er stadig ved at åbne sin film.",
-	"cowatch.view.stillChat": "Du kan stadig chatte.",
 	"cowatch.view.transferStopped": "Filmoverførsel stoppet",
 	"cowatch.view.unfinished": "Forbindelsen blev ikke fuldført. Åbn Forbindelsesdiagnostik nedenfor for detaljer.",
 	"error.cowatch.compatBadAudio": "Ugyldigt bevis for den valgte lyd.",

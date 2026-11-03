@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC sau configurația serverului său nu a putut fi inițializată. Verifică browserul și configurația de implementare.",
 	"cowatch.view.stageTransfer": "Conexiunea a fost stabilită, dar încărcarea sau transferul filmului a eșuat. Încearcă din nou sau cere gazdei să redeschidă filmul.",
 	"cowatch.view.stageWelcome": "Canalul de date s-a deschis, dar inițializarea filmului (handshake) nu s-a încheiat. Partenerul poate fi plin sau încă își deschide filmul.",
-	"cowatch.view.stillChat": "Poți în continuare să scrii în chat.",
 	"cowatch.view.transferStopped": "Transferul filmului s-a oprit",
 	"cowatch.view.unfinished": "Conexiunea nu s-a finalizat. Deschide „Diagnosticarea conexiunii” mai jos pentru detalii.",
 	"error.cowatch.compatBadAudio": "Dovadă invalidă pentru pista audio selectată.",

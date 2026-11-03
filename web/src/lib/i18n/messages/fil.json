@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "Hindi ma-initialize ang WebRTC o ang configuration ng server nito. Suriin ang browser at ang deployment configuration.",
 	"cowatch.view.stageTransfer": "Naitatag ang koneksyon, ngunit nabigo ang pag-load o pag-transfer ng pelikula. Subukan muli, o hilingin sa host na buksan muli ang pelikula.",
 	"cowatch.view.stageWelcome": "Bumukas ang data channel, pero hindi natapos ang film handshake. Maaaring puno na ang peer o binubuksan pa nito ang pelikula.",
-	"cowatch.view.stillChat": "Maaari ka pa ring mag-chat.",
 	"cowatch.view.transferStopped": "Tumigil ang pag-transfer ng pelikula",
 	"cowatch.view.unfinished": "Hindi natapos ang koneksyon. Buksan ang Diagnostics ng koneksyon sa ibaba para sa mga detalye.",
 	"error.cowatch.compatBadAudio": "Hindi wastong ebidensya ng napiling audio.",

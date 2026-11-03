@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC au usanidi wake wa seva haukuweza kuanzishwa. Angalia kivinjari na usanidi wa usambazaji.",
 	"cowatch.view.stageTransfer": "Muunganisho ulianzishwa, lakini kupakia au kuhamisha filamu kulishindikana. Jaribu tena, au mwombe mwenyeji afungue filamu tena.",
 	"cowatch.view.stageWelcome": "Kituo cha data kilifunguliwa, lakini mchakato wa kukubaliana kuhusu filamu haukukamilika. Mwenzako anaweza kuwa amejaa au bado anafungua filamu yake.",
-	"cowatch.view.stillChat": "Bado unaweza kuongea.",
 	"cowatch.view.transferStopped": "Uhamisho wa filamu umesimamishwa",
 	"cowatch.view.unfinished": "Muunganisho haukukamilika. Fungua Uchunguzi wa muunganisho hapa chini kwa maelezo.",
 	"error.cowatch.compatBadAudio": "Ushahidi wa sauti uliochaguliwa si sahihi.",

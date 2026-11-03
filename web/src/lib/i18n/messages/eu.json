@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC edo bere zerbitzariaren konfigurazioa ezin izan da hasieratu. Egiaztatu nabigatzailea eta hedapen-konfigurazioa.",
 	"cowatch.view.stageTransfer": "Konexioa ezarri da, baina filma kargatzeak edo transferitzeak huts egin du. Saiatu berriro, edo eskatu ostalariari filma berriro irekitzeko.",
 	"cowatch.view.stageWelcome": "Datu-kanala ireki da, baina filmaren esku-ematea ez da amaitu. Parekoa beteta egon daiteke, edo oraindik bere filma irekitzen ari izan daiteke.",
-	"cowatch.view.stillChat": "Oraindik txateatu dezakezu.",
 	"cowatch.view.transferStopped": "Filmaren transferentzia gelditu da",
 	"cowatch.view.unfinished": "Konexioa ez da amaitu. Ireki Konexio-diagnostikoak behean xehetasunetarako.",
 	"error.cowatch.compatBadAudio": "Hautatutako audio-pistari buruzko datu baliogabeak.",

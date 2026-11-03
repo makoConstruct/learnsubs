@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "Nepavyko inicijuoti WebRTC arba jo serverio konfigūracijos. Patikrinkite naršyklę ir diegimo konfigūraciją.",
 	"cowatch.view.stageTransfer": "Ryšys užmegztas, bet įkelti ar perduoti filmo nepavyko. Bandykite dar kartą arba paprašykite šeimininko iš naujo atidaryti filmą.",
 	"cowatch.view.stageWelcome": "Duomenų kanalas atidarytas, bet filmo pasisveikinimo procedūra nebaigta. Kitas žiūrovas gali nebeturėti vietos arba dar atidaro savo filmą.",
-	"cowatch.view.stillChat": "Vis tiek galite rašyti žinutes.",
 	"cowatch.view.transferStopped": "Filmo perdavimas sustabdytas",
 	"cowatch.view.unfinished": "Ryšys nebuvo užbaigtas. Daugiau informacijos rasite „Ryšio diagnostikoje“ žemiau.",
 	"error.cowatch.compatBadAudio": "Neteisingi pasirinkto garso duomenys.",

@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC vai tā servera konfigurāciju nevarēja inicializēt. Pārbaudiet pārlūkprogrammas un izvietošanas konfigurāciju.",
 	"cowatch.view.stageTransfer": "Savienojums tika izveidots, bet filmas ielāde vai pārsūtīšana neizdevās. Mēģiniet vēlreiz vai lūdziet saimniekam atkārtoti atvērt filmu.",
 	"cowatch.view.stageWelcome": "Datu kanāls tika atvērts, bet filmas rokasspiediens netika pabeigts. Partnerim, iespējams, vairs nav vietas, vai arī tas vēl atver savu filmu.",
-	"cowatch.view.stillChat": "Jūs joprojām varat tērzēt.",
 	"cowatch.view.transferStopped": "Filmas pārsūtīšana apturēta",
 	"cowatch.view.unfinished": "Savienojums netika pabeigts. Sīkāku informāciju skatiet sadaļā Savienojuma diagnostika zemāk.",
 	"error.cowatch.compatBadAudio": "Nederīgi izvēlētā audio dati.",

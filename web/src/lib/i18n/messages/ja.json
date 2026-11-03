@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC またはそのサーバー設定を初期化できませんでした。ブラウザとデプロイの設定を確認してください。",
 	"cowatch.view.stageTransfer": "接続は確立されましたが、映画の読み込みまたは転送に失敗しました。再試行するか、ホストに映画を開き直してもらってください。",
 	"cowatch.view.stageWelcome": "データチャネルは開きましたが、映画のハンドシェイクが完了しませんでした。ピアが満員か、まだ映画を開いている途中の可能性があります。",
-	"cowatch.view.stillChat": "チャットは引き続き利用できます。",
 	"cowatch.view.transferStopped": "映画の転送が停止しました",
 	"cowatch.view.unfinished": "接続が完了しませんでした。詳しくは下の「接続診断」を開いてください。",
 	"error.cowatch.compatBadAudio": "選択された音声の照合データが無効です。",

@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC ani jeho serverovou konfiguraci se nepodařilo inicializovat. Zkontrolujte prohlížeč a konfiguraci nasazení.",
 	"cowatch.view.stageTransfer": "Připojení bylo navázáno, ale načtení nebo přenos filmu selhalo. Zkuste to znovu nebo požádejte hostitele o znovuotevření filmu.",
 	"cowatch.view.stageWelcome": "Datový kanál se otevřel, ale úvodní výměna (handshake) filmu se nedokončila. Protějšek může být plný nebo svůj film teprve otevírá.",
-	"cowatch.view.stillChat": "Stále můžete chatovat.",
 	"cowatch.view.transferStopped": "Přenos filmu zastaven",
 	"cowatch.view.unfinished": "Připojení se nedokončilo. Podrobnosti najdete níže v Diagnostice připojení.",
 	"error.cowatch.compatBadAudio": "Neplatné údaje o vybraném zvuku.",

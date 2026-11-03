@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC ili njegova konfiguracija servera nije se mogla pokrenuti. Provjerite preglednik i konfiguraciju servera.",
 	"cowatch.view.stageTransfer": "Veza je uspostavljena, ali učitavanje ili prijenos filma nije uspio. Pokušajte ponovo ili zamolite domaćina da ponovo otvori film.",
 	"cowatch.view.stageWelcome": "Kanal podataka se otvorio, ali početna razmjena za film nije dovršena. Drugi učesnik je možda pun ili još otvara svoj film.",
-	"cowatch.view.stillChat": "I dalje možete chatati.",
 	"cowatch.view.transferStopped": "Prijenos filma je zaustavljen",
 	"cowatch.view.unfinished": "Povezivanje nije dovršeno. Za detalje otvorite „Dijagnostika veze“ ispod.",
 	"error.cowatch.compatBadAudio": "Nevažeći podaci o odabranom zvuku.",

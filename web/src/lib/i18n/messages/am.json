@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC ወይም የአገልጋይ ውቅሩ ሊጀመር አልቻለም። የአሳሹን እና የማሰማሪያ ውቅር ያረጋግጡ።",
 	"cowatch.view.stageTransfer": "ግንኙነቱ ተመሠረተ፣ ግን ፊልሙን መጫን ወይም ማስተላለፍ አልተሳካም። እንደገና ይሞክሩ፣ ወይም አስተናጋጁ ፊልሙን እንደገና እንዲከፍት ይጠይቁ።",
 	"cowatch.view.stageWelcome": "የውሂብ ቻናሉ ተከፍቷል፣ ግን የፊልሙ የመጀመሪያ ልውውጥ (handshake) አልተጠናቀቀም። ባልደረባው ሞልቶ ሊሆን ወይም አሁንም ፊልሙን እየከፈተ ሊሆን ይችላል።",
-	"cowatch.view.stillChat": "አሁንም መወያየት ይችላሉ።",
 	"cowatch.view.transferStopped": "የፊልም ማስተላለፍ ቆሟል",
 	"cowatch.view.unfinished": "ግንኙነቱ አልተጠናቀቀም። ለዝርዝሮች ከታች ያለውን «የግንኙነት ምርመራ» ይክፈቱ።",
 	"error.cowatch.compatBadAudio": "ልክ ያልሆነ የተመረጠ ኦዲዮ ማስረጃ።",

@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC of de serverconfiguratie ervan kon niet worden geïnitialiseerd. Controleer de browser en de configuratie van de installatie.",
 	"cowatch.view.stageTransfer": "De verbinding is tot stand gebracht, maar het laden of overdragen van de film is mislukt. Probeer het opnieuw of vraag de host de film opnieuw te openen.",
 	"cowatch.view.stageWelcome": "Het datakanaal is geopend, maar de film-handshake is niet voltooid. De peer zit misschien vol of is zijn film nog aan het openen.",
-	"cowatch.view.stillChat": "Je kunt nog steeds chatten.",
 	"cowatch.view.transferStopped": "Filmoverdracht gestopt",
 	"cowatch.view.unfinished": "De verbinding is niet voltooid. Open hieronder Verbindingsdiagnostiek voor details.",
 	"error.cowatch.compatBadAudio": "Ongeldig bewijs voor de geselecteerde audio.",

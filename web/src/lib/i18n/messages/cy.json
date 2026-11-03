@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "Ni ellid cychwyn WebRTC na ffurfweddiad ei weinydd. Gwiriwch y porwr a ffurfweddiad y gosodiad.",
 	"cowatch.view.stageTransfer": "Sefydlwyd y cysylltiad, ond methodd llwytho neu drosglwyddo’r ffilm. Rhowch gynnig arall arni, neu gofynnwch i’r gwesteiwr ailagor y ffilm.",
 	"cowatch.view.stageWelcome": "Agorodd y sianel ddata, ond ni orffennodd y broses ysgwyd llaw ar gyfer y ffilm. Efallai bod y cyfoed yn llawn neu’n dal i agor ei ffilm.",
-	"cowatch.view.stillChat": "Gallwch sgwrsio o hyd.",
 	"cowatch.view.transferStopped": "Stopiwyd trosglwyddo’r ffilm",
 	"cowatch.view.unfinished": "Ni orffennodd y cysylltiad. Agorwch “Diagnosteg cysylltiad” isod am fanylion.",
 	"error.cowatch.compatBadAudio": "Tystiolaeth annilys ar gyfer y sain a ddewiswyd.",

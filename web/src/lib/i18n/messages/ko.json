@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC 또는 서버 구성을 초기화할 수 없습니다. 브라우저 및 배포 구성을 확인하세요.",
 	"cowatch.view.stageTransfer": "연결은 설정되었지만 영화 로드 또는 전송에 실패했습니다. 다시 시도하거나 호스트에게 영화를 다시 열어 달라고 요청하세요.",
 	"cowatch.view.stageWelcome": "데이터 채널이 열렸지만 영화 핸드셰이크가 완료되지 않았습니다. 피어가 가득 찼거나 아직 영화를 열고 있을 수 있습니다.",
-	"cowatch.view.stillChat": "채팅은 계속 사용할 수 있습니다.",
 	"cowatch.view.transferStopped": "영화 전송이 중단됨",
 	"cowatch.view.unfinished": "연결이 완료되지 않았습니다. 자세한 내용은 아래의 ‘연결 진단’을 여세요.",
 	"error.cowatch.compatBadAudio": "선택한 오디오의 근거 데이터가 유효하지 않습니다.",

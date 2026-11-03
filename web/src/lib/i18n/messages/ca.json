@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "No s'ha pogut inicialitzar WebRTC o la seva configuració de servidor. Comproveu el navegador i la configuració del desplegament.",
 	"cowatch.view.stageTransfer": "La connexió s'ha establert, però la càrrega o la transferència de la pel·lícula ha fallat. Torneu-ho a provar o demaneu a l'amfitrió que torni a obrir la pel·lícula.",
 	"cowatch.view.stageWelcome": "El canal de dades s'ha obert, però la negociació inicial de la pel·lícula no s'ha completat. Potser el parell és ple o encara està obrint la seva pel·lícula.",
-	"cowatch.view.stillChat": "Encara podeu xatejar.",
 	"cowatch.view.transferStopped": "S'ha aturat la transferència de la pel·lícula",
 	"cowatch.view.unfinished": "La connexió no s'ha completat. Obriu el diagnòstic de connexió a sota per a més detalls.",
 	"error.cowatch.compatBadAudio": "Dades de l'àudio seleccionat no vàlides.",

@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC ose konfigurimi i serverit të tij nuk mund të nisej. Kontrolloni shfletuesin dhe konfigurimin e vendosjes.",
 	"cowatch.view.stageTransfer": "Lidhja u vendos, por ngarkimi ose transferimi i filmit dështoi. Provoni përsëri ose kërkojini organizatorit ta rihapë filmin.",
 	"cowatch.view.stageWelcome": "Kanali i të dhënave u hap, por shkëmbimi fillestar për filmin nuk përfundoi. Pjesëmarrësi mund të jetë plot ose po e hap ende filmin e tij.",
-	"cowatch.view.stillChat": "Mund të bisedoni ende.",
 	"cowatch.view.transferStopped": "Transferimi i filmit ndaloi",
 	"cowatch.view.unfinished": "Lidhja nuk përfundoi. Hapni «Diagnostikimi i lidhjes» më poshtë për hollësi.",
 	"error.cowatch.compatBadAudio": "Dëshmi e pavlefshme për audion e zgjedhur.",

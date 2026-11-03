@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC yoki uning server konfiguratsiyasini ishga tushirib boʻlmadi. Brauzer va joylashtirish konfiguratsiyasini tekshiring.",
 	"cowatch.view.stageTransfer": "Ulanish oʻrnatildi, ammo filmni yuklash yoki uzatish muvaffaqiyatsiz tugadi. Qayta urinib koʻring yoki xostdan filmni qayta ochishini soʻrang.",
 	"cowatch.view.stageWelcome": "Maʼlumot kanali ochildi, ammo film boʻyicha qoʻl berib koʻrishish (handshake) yakunlanmadi. Ishtirokchi toʻlib qolgan yoki filmini hali ochayotgan boʻlishi mumkin.",
-	"cowatch.view.stillChat": "Siz hali ham suhbatlashishingiz mumkin.",
 	"cowatch.view.transferStopped": "Film uzatilishi toʻxtatildi",
 	"cowatch.view.unfinished": "Ulanish yakunlanmadi. Tafsilotlar uchun quyidagi «Ulanish diagnostikasi» boʻlimini oching.",
 	"error.cowatch.compatBadAudio": "Tanlangan audio boʻyicha dalil notoʻgʻri.",

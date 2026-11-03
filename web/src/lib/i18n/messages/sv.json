@@ -174,7 +174,6 @@
 	"cowatch.view.stageSetup": "WebRTC eller dess serverkonfiguration kunde inte initieras. Kontrollera webbläsaren och distributionskonfigurationen.",
 	"cowatch.view.stageTransfer": "Anslutningen upprättades, men inläsningen eller överföringen av filmen misslyckades. Försök igen, eller be värden att öppna filmen på nytt.",
 	"cowatch.view.stageWelcome": "Datakanalen öppnades, men filmens handskakning slutfördes inte. Motparten kan vara full eller fortfarande hålla på att öppna sin film.",
-	"cowatch.view.stillChat": "Du kan fortfarande chatta.",
 	"cowatch.view.transferStopped": "Filmöverföring stoppad",
 	"cowatch.view.unfinished": "Anslutningen slutfördes inte. Öppna Anslutningsdiagnostik nedan för detaljer.",
 	"error.cowatch.compatBadAudio": "Ogiltiga uppgifter om det valda ljudspåret.",
