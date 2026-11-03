@@ -1,5 +1,5 @@
 import type { Index } from './head';
-import { MAX_INDEX, parseMeta, type Meta } from './meta';
+import { MAX_INDEX, parseMeta, type Meta, type Range } from './meta';
 
 /** A film's own index of its video, for the swarms to map time to bytes (head.ts): keyframe times and byte offsets from
  * MP4's sample tables (stts, stss, stsc, stsz, stco/co64 in `moov`), cluster times and offsets from Matroska's and
@@ -8,8 +8,16 @@ import { MAX_INDEX, parseMeta, type Meta } from './meta';
  * read (a fragmented MP4, a WebM without Cues, any other container) or reading it takes over `ms`: past that, no read
  * starts and the sample tables' walk stops. */
 export async function filmIndex(file: Blob, ms = 5000): Promise<Index | null> {
+	return (await filmTables(file, ms)).index;
+}
+
+/** The film's index (filmIndex) and, of a Matroska or WebM film, where its Cues are: the bytes [start, end) a player
+ * reads at its first seek (Swarm.holdsCues), wherever the SeekHead puts them; null where it has none (an MP4, or past
+ * `ms`). */
+export async function filmTables(file: Blob, ms = 5000): Promise<{ index: Index | null; cues: Range | null }> {
+	const none = { index: null, cues: null };
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const late = new Promise<null>((r) => { timer = setTimeout(() => r(null), ms); }), deadline = performance.now() + ms;
+	const late = new Promise<typeof none>((r) => { timer = setTimeout(() => r(none), ms); }), deadline = performance.now() + ms;
 	const read: Read = async (a, z) => {
 		if (performance.now() > deadline) throw new Error('late');
 		return new DataView(await file.slice(a, Math.min(z, file.size)).arrayBuffer());
@@ -17,22 +25,25 @@ export async function filmIndex(file: Blob, ms = 5000): Promise<Index | null> {
 	try {
 		return await Promise.race([late, (async () => {
 			const head = await read(0, 12);
-			if (head.byteLength < 12) return null;
-			if (head.getUint32(0) === EBML) return decimate(await matroska(read, file.size));
-			return MP4_FIRST.has(fourcc(head, 4)) ? decimate(await mp4(read, file.size, deadline)) : null;
+			if (head.byteLength < 12) return none;
+			if (head.getUint32(0) === EBML) {
+				const { entries, cues } = await matroska(read, file.size);
+				return { index: decimate(entries), cues };
+			}
+			return { index: MP4_FIRST.has(fourcc(head, 4)) ? decimate(await mp4(read, file.size, deadline)) : null, cues: null };
 		})()]);
 	} catch {
-		return null;
+		return none;
 	} finally {
 		clearTimeout(timer);
 	}
 }
 
-/** The meta a source sends with `file`: `meta` and the film's index, when it has one (filmIndex), checked as a peer
- * checks it (parseMeta). */
+/** The meta a source sends with `file`: `meta`, the film's index and where its Cues are, when it has them
+ * (filmTables), checked as a peer checks it (parseMeta). */
 export async function indexedMeta(file: Blob, meta: Meta, ms?: number): Promise<Meta> {
-	const index = await filmIndex(file, ms);
-	return parseMeta(JSON.parse(JSON.stringify({ ...meta, ...(index && { index }) })));
+	const { index, cues } = await filmTables(file, ms);
+	return parseMeta(JSON.parse(JSON.stringify({ ...meta, ...(index && { index }), ...(cues && { cues }) })));
 }
 
 /** Of [seconds, byte] in time order, at most one a second, both increasing, and at most MAX_INDEX (every k-th); null
@@ -162,19 +173,21 @@ function* elements(v: DataView, start: number, end: number) {
 }
 const uint = (v: DataView, e: { start: number; end: number }) => { let x = 0; for (let k = e.start; k < e.end; k++) x = x * 256 + v.getUint8(k); return x; };
 
-async function matroska(read: Read, size: number): Promise<[number, number][]> {
+/** The Cues' cluster times and offsets, and the bytes [start, end) the Cues take (null if it found none). */
+async function matroska(read: Read, size: number): Promise<{ entries: [number, number][]; cues: Range | null }> {
+	const none = { entries: [], cues: null };
 	const head = await read(0, 64), ebml = vint(head, 4, false);
-	if (!ebml || ebml.value === null) return [];
+	if (!ebml || ebml.value === null) return none;
 	let p = 4 + ebml.len + ebml.value;
 	const seg = await read(p, p + 16), id = vint(seg, 0, true), len = id && vint(seg, id.len, false);
-	if (id?.value !== SEGMENT || !len) return [];
+	if (id?.value !== SEGMENT || !len) return none;
 	const base = p + id.len + len.len; // positions in the SeekHead and Cues are from here
 	/** An element's content at `at` in the file, read whole (at most MAX_TABLE), with its ID. */
 	const element = async (at: number) => {
 		const h = await read(at, at + 16), i = vint(h, 0, true), s = i && vint(h, i.len, false);
 		if (!i || !s || s.value === null || s.value > MAX_TABLE) return null;
 		const from = at + i.len + s.len;
-		return { id: i.value!, at: from, v: await read(from, from + s.value) };
+		return { id: i.value!, at: from, end: from + s.value, v: await read(from, from + s.value) };
 	};
 	const found = new Map<number, number>(); // top-level element → its position in the file
 	// The Segment's elements up to its first Cluster; then those the SeekHeads (one may point to another) say are later.
@@ -205,7 +218,7 @@ async function matroska(read: Read, size: number): Promise<[number, number][]> {
 		at = further;
 	}
 	const cuesAt = found.get(CUES);
-	if (cuesAt === undefined) return [];
+	if (cuesAt === undefined) return none;
 	let scale = 1_000_000, video: number | null = null;
 	const info = found.has(INFO) ? await element(found.get(INFO)!) : null;
 	if (info) for (const e of elements(info.v, 0, info.v.byteLength)) if (e.id === 0x2ad7b1) scale = uint(info.v, e);
@@ -220,7 +233,7 @@ async function matroska(read: Read, size: number): Promise<[number, number][]> {
 		if (type === 1) { video = number; break; }
 	}
 	const cues = await element(cuesAt);
-	if (cues?.id !== CUES) return [];
+	if (cues?.id !== CUES || cues.end > size) return none;
 	const out: [number, number][] = [];
 	for (const point of elements(cues.v, 0, cues.v.byteLength)) {
 		if (point.id !== 0xbb) continue;
@@ -237,5 +250,5 @@ async function matroska(read: Read, size: number): Promise<[number, number][]> {
 		}
 		if (time >= 0 && pos >= 0) out.push([(time * scale) / 1e9, pos]);
 	}
-	return out.sort((a, b) => a[0] - b[0]);
+	return { entries: out.sort((a, b) => a[0] - b[0]), cues: [cuesAt, cues.end] };
 }

@@ -3,9 +3,12 @@ import type { EmbeddedSubtitle } from '../subs/embedded';
 import { t } from '../i18n/index.svelte';
 import type { Index } from './head';
 
+/** Bytes [start, end) of the film. */
+export type Range = readonly [number, number];
 /** What the film's source sends each peer besides the film. `index`: its video's keyframe times and byte offsets, when
- * the source could read them (film-index.ts), for the swarms to map time to bytes (head.ts). */
-export type Meta = { title: string; index?: Index } & (
+ * the source could read them (film-index.ts), for the swarms to map time to bytes (head.ts). `cues`: where a Matroska
+ * or WebM film's Cues are, which its player reads at its first seek (Swarm.holdsCues). */
+export type Meta = { title: string; index?: Index; cues?: Range } & (
 	| { kind?: 'learnsub'; learnsub: Learnsub; lang: string }
 	| { kind: 'plain'; audioTrack?: number; subtitles: readonly EmbeddedSubtitle[] }
 );
@@ -46,10 +49,19 @@ function index(raw: unknown): Index | undefined {
 	return raw as Index;
 }
 
+/** Where the Cues are if that is bytes [start, end) of a film, at most MAX_TABLE long; else undefined (dropped). */
+function cues(raw: unknown): Range | undefined {
+	if (!Array.isArray(raw) || raw.length !== 2 || !raw.every((b) => Number.isSafeInteger(b) && b >= 0)) return;
+	const [a, z] = raw as [number, number];
+	return a < z && z - a <= MAX_CUES ? [a, z] : undefined;
+}
+const MAX_CUES = 64 << 20;
+
 /** Meta as a peer sent it, checked before it reaches the Player. Throws when it isn't. */
 export function parseMeta(raw: unknown): Meta {
 	if (!raw || typeof raw !== 'object') return bad('notObject');
-	const m = raw as Record<string, unknown>, title = text(m.title, 1000, 'title'), x = index(m.index), more = x && { index: x };
+	const m = raw as Record<string, unknown>, title = text(m.title, 1000, 'title'), x = index(m.index), c = cues(m.cues);
+	const more = { ...(x && { index: x }), ...(c && { cues: c }) };
 	if (m.kind === 'plain')
 		return { kind: 'plain', title, ...more, ...(m.audioTrack !== undefined && { audioTrack: track(m.audioTrack) }), subtitles: subtitles(m.subtitles) };
 	if (m.kind !== undefined && m.kind !== 'learnsub') return bad('kind');

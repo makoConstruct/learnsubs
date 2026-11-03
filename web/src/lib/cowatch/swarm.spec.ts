@@ -486,33 +486,69 @@ describe('Swarm: a read the video starts a request with', () => {
 	});
 });
 
-describe('Swarm: a Matroska film’s tail', () => {
+describe('Swarm: a Matroska film’s Cues', () => {
 	const asked = (sent: { t: string; r?: number; i?: number; p?: number }[], i: number) => sent.some((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === i && m.p === 3);
-	it('past its index’s last keyframe (its Cues), is asked as extra critical as soon as its details and index are known, and said when held', async () => {
+	const store = (sw: Swarm) => (sw as unknown as { store: { mem: Map<string, Uint8Array> } }).store;
+	const pending = (sw: Swarm) => (sw as unknown as { pending: Map<string, Pending> }).pending;
+	/** A viewer of a film whose Cues are in pieces 6 and 7 (its meta says so, whatever its MIME type), with the source. */
+	async function cued(cues: [number, number] | null = [6 * PIECE + 10, 7 * PIECE + 20]) {
 		const { sw, add } = await viewer();
-		sw.welcome = { sizes: [10, SIZE], video: { type: 'video/x-matroska', name: 'a.mkv' } };
-		sw.index([[0, 100], [70, 6 * PIECE + 10]]); // the last cluster starts in piece 6
-		expect(sw.holdsTail()).toBe(true); // nothing asked yet: no neighbour
+		sw.index([[0, 100], [70, 7 * PIECE + 5]], cues);
+		expect(sw.holdsCues()).toBe(true); // nothing to ask with no neighbour, nor any to ask it of
 		const src = add('source', { source: true });
 		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
 		sw.playhead(0, true);
 		vi.advanceTimersByTime(200);
-		expect([asked(src.sent, 6), asked(src.sent, 7), asked(src.sent, 5)]).toEqual([true, true, false]);
-		expect(sw.holdsTail()).toBe(false);
-		for (const i of [6, 7]) for (let b = 0; b < 4; b++) for (const f of frames(i, b)) src.link.onbinary(f);
-		vi.advanceTimersByTime(200);
-		expect(sw.holdsTail()).toBe(true);
+		const bring = (i: number) => { for (let b = 0; b < 4; b++) for (const f of frames(i, b)) src.link.onbinary(f); vi.advanceTimersByTime(200); };
+		return { sw, src, bring };
+	}
+	it('are asked for as extra critical as soon as the film’s details and meta are known, only the pieces they are in, and the video may seek once they are held', async () => {
+		const { sw, src, bring } = await cued();
+		expect([5, 6, 7].map((i) => asked(src.sent, i))).toEqual([false, true, true]);
+		expect(sw.holdsCues()).toBe(false);
+		bring(6);
+		expect(sw.holdsCues()).toBe(false);
+		bring(7);
+		expect(sw.holdsCues()).toBe(true);
 		sw.close();
 	});
-	it('isn’t asked for an MP4: its index is read before anything plays', async () => {
-		const { sw, add } = await viewer();
-		sw.index([[0, 100], [70, 6 * PIECE + 10]]);
-		const src = add('source', { source: true });
-		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
-		sw.playhead(0, true);
-		vi.advanceTimersByTime(200);
+	it('without a Cues range in the meta (an MP4), nothing is asked and nothing waits', async () => {
+		const { sw, src } = await cued(null);
 		expect(asked(src.sent, 7)).toBe(false);
-		expect(sw.holdsTail()).toBe(true);
+		expect(sw.holdsCues()).toBe(true);
+		sw.close();
+	});
+	it('held once and let go from memory, aren’t asked again, and the video doesn’t wait for them', async () => {
+		const { sw, src, bring } = await cued([7 * PIECE + 10, 7 * PIECE + 20]);
+		bring(7);
+		store(sw).mem.delete(`${VIDEO}:7`);
+		src.sent.length = 0;
+		vi.advanceTimersByTime(400);
+		expect(pending(sw).has(`${VIDEO}:7`)).toBe(false);
+		expect(asked(src.sent, 7)).toBe(false);
+		expect(sw.holdsCues()).toBe(true);
+		sw.close();
+	});
+	it('once the video has read them, aren’t asked for, and nothing waits', async () => {
+		const { sw, src, bring } = await cued([6 * PIECE + 10, 7 * PIECE + 20]);
+		bring(6);
+		bring(7);
+		void sw.read(VIDEO, 6 * PIECE + 10, 7 * PIECE + 19, true).catch(() => {});
+		await vi.advanceTimersByTimeAsync(10);
+		for (const i of [6, 7]) store(sw).mem.delete(`${VIDEO}:${i}`);
+		(sw as unknown as { cues: { held: Set<number> } }).cues.held.clear(); // not even held once: read is enough
+		src.sent.length = 0;
+		vi.advanceTimersByTime(400);
+		expect(asked(src.sent, 6) || asked(src.sent, 7)).toBe(false);
+		expect(sw.holdsCues()).toBe(true);
+		sw.close();
+	});
+	it('that nobody can bring don’t hold the video’s seek', async () => {
+		const { sw, src } = await cued([7 * PIECE + 10, 7 * PIECE + 20]);
+		expect(sw.holdsCues()).toBe(false);
+		src.link.close(); // the source goes: nobody has them
+		vi.advanceTimersByTime(200);
+		expect(sw.holdsCues()).toBe(true);
 		sw.close();
 	});
 });

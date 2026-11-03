@@ -2,6 +2,7 @@ import type { CardSelf } from './cards';
 import type { Key } from './room/wire';
 import type { Film, PeerRow, Room } from './session.svelte';
 import type { Index } from './head';
+import type { Range } from './meta';
 import type { Telemetry } from './telemetry';
 import type { Diagnostic, Failure, Mapping, Reach, Signal } from './webrtc';
 
@@ -35,10 +36,10 @@ export interface FilmSwarm {
 	 * should play); and the film's duration. */
 	playhead(seconds: number, buffering: boolean, starved: boolean): void;
 	duration(seconds: number): void;
-	/** The film's index from its meta, or null (head.ts). */
-	index(index: Index | null): void;
-	/** Whether it holds what the video's first seek reads besides where it lands: a Matroska film's Cues. */
-	holdsTail(): boolean;
+	/** The film's index from its meta, or null (head.ts), and where a Matroska film's Cues are, or null. */
+	index(index: Index | null, cues: Range | null): void;
+	/** Whether the video may make its first seek: it holds what that reads besides where it lands, a Matroska film's Cues. */
+	holdsCues(): boolean;
 	/** Whether this peer has the film's `span` seconds from `from`. */
 	covers(from: number, span: number): boolean;
 	/** The piece the video needs at `from`, as this peer has it: for the log of a stuck video. */

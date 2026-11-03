@@ -29,6 +29,16 @@ describe('the film details a peer sends', () => {
 		for (const m of bad) expect(() => parseMeta(m), JSON.stringify(m)).toThrow();
 	});
 
+	it('keeps where the film’s Cues are when that is a range of its bytes, and drops it otherwise, keeping the rest', () => {
+		const film = { title: 'Film', lang: 'ja', learnsub: learnsub([]) };
+		expect(parseMeta({ ...film, cues: [1000, 3000] }).cues).toEqual([1000, 3000]);
+		for (const x of [[3000, 1000], [0, 1 << 30], [-1, 5], [1.5, 4], [1, 2, 3], 'x', null]) {
+			const m = parseMeta({ ...film, cues: x });
+			expect('cues' in m, JSON.stringify(x)).toBe(false);
+			expect(m.title).toBe('Film');
+		}
+	});
+
 	it('keeps the film’s index when it is sound, and drops it otherwise, keeping the rest', () => {
 		const film = { title: 'Film', lang: 'ja', learnsub: learnsub([]) };
 		const index = [[0, 4000], [1.5, 90_000], [3, 200_000]];

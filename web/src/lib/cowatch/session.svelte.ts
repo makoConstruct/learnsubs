@@ -3,7 +3,7 @@ import { ConvexError } from 'convex/values';
 import { PUBLIC_CONVEX_URL } from '$app/env/public';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { cleanAngle, cleanHue, cleanName, filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, KEY_TAKEN, lag, MAX_FILM, MAX_LEAD, position, START_DELAY } from '../../../convex/cowatchRules';
+import { cleanAngle, cleanHue, cleanName, filmType, follow, JOIN_BUFFER, KEY_TAKEN, lag, MAX_FILM, position, START_DELAY } from '../../../convex/cowatchRules';
 import { isMediaRecovering } from '../render/media-recovery';
 import { recallFilm, rememberFilm } from '../saveas';
 import { parseMeta, type Meta } from './meta';
@@ -13,6 +13,7 @@ import { Stall } from './stall';
 import { tapSetting } from './tap-setting';
 import type { Tap, TapSource } from './tap';
 import { streamUrl } from './stream';
+import { Aim } from './aim';
 import { sealSignal, SignalInbox } from './signals';
 import { Link } from './transport';
 import { ConnectionError, failure, probe, within, type Diagnostic, type Failure, type Mapping, type Reach, type Signal } from './webrtc';
@@ -696,7 +697,7 @@ export class Session {
 		void this.releaseSignals();
 		if (this.local) {
 			this.meta = this.local.meta;
-			net.swarm.index(this.local.meta.index ?? null);
+			net.swarm.index(this.local.meta.index ?? null, this.local.meta.cues ?? null);
 		} else this.link = 'connecting';
 	}
 
@@ -733,7 +734,7 @@ export class Session {
 		let meta: Meta;
 		try { meta = parseMeta(JSON.parse(new TextDecoder().decode(bytes))); }
 		catch (e) { throw failure('transfer', e instanceof SyntaxError ? t('cowatch.failure.metaInvalid') : (e as Error).message, e); }
-		swarm.index(meta.index ?? null); // before the video reads
+		swarm.index(meta.index ?? null, meta.cues ?? null); // before the video reads
 		const s = await streamUrl(swarm);
 		if (this.net !== net) return s.stop();
 		this.meta = meta;
@@ -837,9 +838,7 @@ export class Session {
 	private ours = { play: false, pause: false, seekTo: NaN, rate: NaN };
 	private epoch = -1; // the room epoch this peer last joined in: its own seek's, it stays where it seeked
 	private acting = 0; // its own commands being signed: the video stays as they left it until the room has them
-	private lead = JOIN_LEAD;
-	private joinAt: number | null = null;
-	private aimedAt: number | null = null; // when it aimed at joinAt, until the video could play there
+	private aim = new Aim(); // where a join aims, and when it seeks there
 	private stopTimer: ReturnType<typeof setTimeout> | undefined;
 	private stall = new Stall();
 	// The picture, by frames presented (requestVideoFrameCallback): WebKit on iOS can stop drawing them while the sound
@@ -879,8 +878,10 @@ export class Session {
 		const v = this.video, r = this.playback();
 		if (!v) return;
 		// Buffering to start: joining, or in a paused room without what it takes to start. Someone is about to press play.
-		const waiting = !!r && r.paused && !this.net?.swarm.covers(v.currentTime, Math.min(JOIN_BUFFER, (v.duration || Infinity) - v.currentTime - 0.1));
-		this.net?.swarm.playhead(v.currentTime, this.joining || waiting, !this.joining && !!r && !r.paused && !v.ended && v.readyState < v.HAVE_FUTURE_DATA);
+		// Joining, the playhead is where it waits to seek to, if it waits (Aim).
+		const at = this.joining ? this.aim.waiting ?? v.currentTime : v.currentTime;
+		const waiting = !!r && r.paused && !this.net?.swarm.covers(at, Math.min(JOIN_BUFFER, (v.duration || Infinity) - at - 0.1));
+		this.net?.swarm.playhead(at, this.joining || waiting, !this.joining && !!r && !r.paused && !v.ended && v.readyState < v.HAVE_FUTURE_DATA);
 	}
 	/** The film's duration, for the swarm's windows ahead of the video, once the video knows it. */
 	private timed() {
@@ -893,8 +894,8 @@ export class Session {
 	startJoin() {
 		this.joining = true;
 		this.tell();
-		this.joinAt = null;
-		if (this.isSource) this.lead = 0;
+		this.aim.reset();
+		if (this.isSource) this.aim.lead = 0;
 		this.reconcile();
 	}
 
@@ -973,29 +974,17 @@ export class Session {
 		}
 		if (refused && !this.joining && Math.abs(v.currentTime - position(r, now)) > 0.5) return this.startJoin();
 		if (this.joining) {
-			if (this.joinAt === null || (r.paused && Math.abs(this.joinAt - r.pos) > 0.05)) {
-				this.joinAt = joinTarget(r, now, this.lead, dur);
-				this.aimedAt = now;
-			}
-			// Once it holds a Matroska film's Cues: the first seek reads them, and a seek meanwhile would cut that short.
-			if (this.net?.swarm.holdsTail() ?? true) this.seekTo(this.joinAt);
-			// It comes in as soon as the video can play where it aimed (it may stall later, on a slow link), once the room
-			// is there. The lead is how long that took the last time, with some to spare; if the room gets there first with
-			// nothing to play, it aims further ahead.
-			const playable = this.bufferedFrom(this.joinAt) > 0 && v.readyState >= v.HAVE_FUTURE_DATA;
-			const roomAt = position(r, now), took = this.aimedAt === null ? 0 : (now - this.aimedAt) / 1000;
-			if (playable && this.aimedAt !== null) {
-				this.lead = Math.min(MAX_LEAD, took * 1.5 + 0.5);
-				this.aimedAt = null;
-			}
-			if (!playable && !r.paused && roomAt > this.joinAt) {
-				this.lead = Math.min(MAX_LEAD, Math.max(this.lead, took) * 2);
-				this.joinAt = null;
-			}
-			if (playable && (r.paused || roomAt >= this.joinAt! - 0.05)) {
+			// The video seeks where it aims once the swarm holds a Matroska film's Cues (the first seek reads them, and a seek
+			// meanwhile would cut that short), the swarm buffering there while it waits (tell). A seek of its own, given
+			// control, isn't held back.
+			const waited = this.aim.waiting;
+			const step = this.aim.step(r, now, dur, this.net?.swarm.holdsCues() ?? true, (at) => this.bufferedFrom(at) > 0 && v.readyState >= v.HAVE_FUTURE_DATA);
+			if (step.seek !== undefined) this.seekTo(step.seek);
+			if (this.aim.waiting !== waited) this.tell();
+			if (step.in) {
 				this.joining = false;
 				this.tell();
-				if (!r.paused) this.seekTo(Math.min(roomAt, dur));
+				if (!r.paused) this.seekTo(Math.min(position(r, now), dur));
 			} else {
 				this.setPlaying(false);
 				return this.report();

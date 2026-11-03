@@ -775,15 +775,18 @@ test('a room seek while a guest\'s Matroska Cues are on their way leaves it seek
 		const w = window as unknown as { reads: [number, number][]; delayed: boolean }, frame = Swarm.prototype.frame, read = Swarm.prototype.read;
 		w.reads = [];
 		w.delayed = false;
+		let end = -2;
 		Swarm.prototype.frame = function (n: unknown, lane: unknown, b: ArrayBuffer) {
 			const dv = new DataView(b), r = dv.getUint32(0), i = dv.getUint32(4), p = this.pending.get(`${r}:${i}`);
 			const wait = p && r === 1 && i === this.count(1) - 1 ? p.born + CUES_MS - performance.now() : 0;
 			if (wait > 0) { w.delayed = true; setTimeout(() => frame.call(this, n, lane, b), wait); return true; }
 			return frame.call(this, n, lane, b);
 		};
-		Swarm.prototype.read = function (r: number, start: number, ...rest: unknown[]) {
-			if (r === 1) w.reads.push([Math.floor(start / 2 ** 20), performance.now()]);
-			return read.call(this, r, start, ...rest);
+		// The reads that start a request of their own: not the paused player's read-ahead going on.
+		Swarm.prototype.read = function (r: number, start: number, to: number, first: boolean) {
+			if (r === 1 && first && start !== end + 1) w.reads.push([Math.floor(start / 2 ** 20), performance.now()]);
+			if (r === 1) end = Math.min(to, (Math.floor(start / 2 ** 20) + 1) * 2 ** 20 - 1);
+			return read.call(this, r, start, to, first);
 		};
 	}, CUES_MS);
 	await bo.getByLabel('Your name').fill('Bo');
@@ -793,7 +796,8 @@ test('a room seek while a guest\'s Matroska Cues are on their way leaves it seek
 	const seekAt = await bo.evaluate(() => performance.now());
 	await video(ana).evaluate((v: HTMLVideoElement, at) => { v.currentTime = at; }, TO);
 	await expect.poll(() => playable(bo, TO), { timeout: CUES_MS + 15_000 }).toBe(true);
-	// The pieces the video read after the room's seek, short of the one the film's index puts the keyframe before TO in.
+	// The requests the video opened after the room's seek short of the piece the film's index puts the keyframe before
+	// TO in: the scan through the clusters up to there opens several.
 	const [reads, delayed, target] = await inSession(bo, (s) => {
 		const x = (s as unknown as { net: { swarm: { head: { index: [number, number][] } } } }).net.swarm.head.index, w = window as unknown as { reads: [number, number][]; delayed: boolean };
 		return [w.reads, w.delayed, Math.floor(x.findLast(([t]) => t <= 100)![1] / 2 ** 20)] as const;
@@ -801,7 +805,48 @@ test('a room seek while a guest\'s Matroska Cues are on their way leaves it seek
 	expect(delayed).toBe(true);
 	expect(reads.some(([i, at]) => at > seekAt && i === target)).toBe(true);
 	const early = [...new Set(reads.filter(([i, at]) => at > seekAt && i < target).map(([i]) => i))];
-	expect(early, `pieces read up to the seek's: ${reads.map(([i]) => i).join(' ')}`).toEqual([]);
+	expect(early, `requests opened at pieces: ${reads.map(([i]) => i).join(' ')}`).toEqual([]);
+});
+
+// The guest's seek waits for a Matroska film's Cues, buffering where it aims meanwhile: joining one mid-play takes no
+// longer than joining the same film as an MP4, but for the Cues' pieces.
+test('a guest joining a Matroska film mid-play comes in as soon as one joining it as an MP4, but for its Cues', async ({ browser }) => {
+	test.setTimeout(240_000);
+	const encode = ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30', '-t', '150', '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '2M', '-g', '60', '-pix_fmt', 'yuv420p'];
+	const mkv = join(directory, 'film.mkv'), mp4 = join(directory, 'film.mp4');
+	execFileSync('ffmpeg', [...encode, mkv]);
+	execFileSync('ffmpeg', [...encode, '-movflags', '+faststart', mp4]);
+	/** Ms from a guest's join to it playing in step with the room, and from its swarm having the meta to holding the Cues. */
+	const comeIn = async (film: string) => {
+		const { page: ana, link } = await start(browser, 'Ana', film);
+		await ana.getByRole('button', { name: 'Play', exact: true }).click();
+		await expect.poll(() => time(ana), { timeout: 15_000 }).toBeGreaterThan(5);
+		const bo = await (await browser.newContext()).newPage();
+		await bo.goto(link);
+		await bo.getByLabel('Your name').waitFor();
+		await bo.evaluate(async () => {
+			const path = performance.getEntriesByType('resource').filter((e) => new URL(e.name).pathname.endsWith('/swarm.ts')).at(-1)!.name;
+			const { Swarm } = await import(/* @vite-ignore */ path);
+			const w = window as unknown as { cuesMs: number | null }, index = Swarm.prototype.index;
+			w.cuesMs = null;
+			Swarm.prototype.index = function (...a: unknown[]) {
+				index.apply(this, a);
+				const t = performance.now(), poll = setInterval(() => { if (this.holdsCues()) { w.cuesMs = performance.now() - t; clearInterval(poll); } }, 10);
+			};
+		});
+		const joined = Date.now();
+		await bo.getByLabel('Your name').fill('Bo');
+		await bo.getByRole('button', { name: 'Join' }).click();
+		await expect.poll(async () => !(await paused(bo)) && (await apart(ana, bo)) < 0.6, { timeout: JOINED_MS + 15_000 }).toBe(true);
+		const took = Date.now() - joined, cues = await bo.evaluate(() => (window as unknown as { cuesMs: number | null }).cuesMs);
+		await Promise.all([ana.context().close(), bo.context().close()]);
+		return { took, cues: cues ?? 0 };
+	};
+	const m = await comeIn(mp4), k = await comeIn(mkv);
+	console.log(`came in: MP4 ${m.took} ms; Matroska ${k.took} ms, its Cues held ${Math.round(k.cues)} ms after its meta`);
+	// Runs of either film come in about 2.7 s or 3.7 s after joining, the second run of a test more often the later: the
+	// Matroska film goes second, and may land a second later.
+	expect(k.took).toBeLessThanOrEqual(m.took + k.cues + 1500);
 });
 
 // On a film whose bytes aren't where the average bitrate puts them, a guest joining mid-film comes in on time: its swarm

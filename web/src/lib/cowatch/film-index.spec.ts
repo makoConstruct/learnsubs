@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { decimate, filmIndex, indexedMeta } from './film-index';
+import { decimate, filmIndex, filmTables, indexedMeta } from './film-index';
 import { MAX_INDEX } from './meta';
 
 // VBR films made by ffmpeg: 8 s of busy test pattern, 8 s of still grey, 8 s busy again, a keyframe every 2 s, with
@@ -110,6 +110,19 @@ describe('a film’s index from its container', () => {
 		const blob = new Blob([readFileSync(films.faststart)]);
 		expect(await indexedMeta(blob, meta)).toEqual({ ...meta, index: await filmIndex(blob) });
 		expect(await indexedMeta(new Blob([new Uint8Array(4096)]), meta)).toEqual(meta);
+		const mkv = new Blob([readFileSync(films.mkv)]);
+		expect(await indexedMeta(mkv, meta)).toEqual({ ...meta, ...(await filmTables(mkv)) });
+	});
+
+	it.each(['mkv', 'webm'])('%s: says where its Cues are, the whole element, as the SeekHead has them', async (name) => {
+		const bytes = readFileSync(films[name]), { cues } = await filmTables(new Blob([bytes]));
+		expect(cues).not.toBeNull();
+		const [a, z] = cues!;
+		expect(bytes.readUInt32BE(a)).toBe(0x1c53bb6b); // the Cues element's ID
+		expect(z).toBeLessThanOrEqual(bytes.length);
+		expect(bytes.lastIndexOf(Buffer.from([0x1c, 0x53, 0xbb, 0x6b]))).toBe(a); // after the clusters, as ffmpeg writes them
+		expect(z - a).toBeLessThan(64 << 10); // a few CuePoints: a piece holds them
+		for (const film of ['faststart', 'moovLast']) expect((await filmTables(new Blob([readFileSync(films[film])]))).cues).toBeNull();
 	});
 
 	it('keeps at most one entry a second and MAX_INDEX in all', () => {
