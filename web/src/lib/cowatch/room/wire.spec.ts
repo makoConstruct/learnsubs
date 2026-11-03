@@ -30,6 +30,15 @@ const PAST_KEY = 33; // type, then a full key: where seq is in a first record
 const PAST_AT = PAST_KEY + 1 + 8; // and the body, when seq takes one byte
 
 describe('Packer', () => {
+	it('says how big the larger of its key tables is', async () => {
+		const a = new Packer(), b = new Packer();
+		expect(a.size).toBe(0);
+		b.unpack(a.pack(await signed({ kind: 'grant', subject: other.key, on: true })).buffer);
+		expect(a.size).toBe(2);
+		expect(b.size).toBe(2);
+		expect(a.pack(await signed(chat('hello'), 2)).length).toBeGreaterThan(0);
+		expect(a.size).toBe(2);
+	});
 	it('every kind round-trips through a Packer pair', async () => {
 		const a = new Packer(), b = new Packer();
 		for (const body of bodies) {

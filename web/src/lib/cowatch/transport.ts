@@ -82,7 +82,9 @@ export class Link {
 		readonly role: Diagnostic['role'], private publish: (s: SignalBody) => Promise<unknown>,
 		private changed: (d: Diagnostic) => void,
 		/** It asked for the session's relays. */
-		readonly relay = false) {
+		readonly relay = false,
+		/** Its channel's label: a film link's, or a room link's (room/links.ts), which carries binary records and nothing else. */
+		readonly label = CHANNEL) {
 		this.candidates = new Candidates(pc.getConfiguration().iceServers ?? STUN_SERVERS);
 		pc.onicecandidate = (e) => {
 			const c = e.candidate;
@@ -198,7 +200,7 @@ export class Link {
 	channel(dc: RTCDataChannel): void {
 		if (this.closed || this.dc) { dc.close(); return; }
 		this.dc = dc;
-		if (dc.label !== CHANNEL) return this.fail(failure('welcome', t('cowatch.failure.invalidApp')));
+		if (dc.label !== this.label) return this.fail(failure('welcome', t('cowatch.failure.invalidApp')));
 		dc.binaryType = 'arraybuffer';
 		dc.bufferedAmountLowThreshold = MIN_BUFFERED >> 1;
 		dc.onopen = () => { this.setStage('welcome'); void this.stats(); for (const ready of [...this.opened]) ready(); };
@@ -208,6 +210,10 @@ export class Link {
 		dc.onerror = () => this.fail(failure(this.stage === 'welcome' ? 'welcome' : 'channel', t('cowatch.failure.channelError')));
 		dc.onmessage = (e) => {
 			try {
+				if (this.label !== CHANNEL) {
+					if (typeof e.data !== 'string') this.onbinary(e.data);
+					return;
+				}
 				if (typeof e.data !== 'string') {
 					if (e.data.byteLength && new Uint8Array(e.data, 0, 1)[0] === PACKED) return this.onjson(unpack(e.data));
 					this.bytesIn += e.data.byteLength;

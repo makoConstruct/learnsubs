@@ -248,6 +248,9 @@ export class Packer {
 	private sent = new Map<Key, number>();
 	private got: Key[] = [];
 
+	/** Entries in the larger of its two key tables. */
+	get size() { return Math.max(this.sent.size, this.got.length); }
+
 	/** Throws on a record over a limit, as this end's own mistake; anything that came through `unpack` passes. */
 	pack(m: Rec | Sync): Uint8Array<ArrayBuffer> {
 		const w = new Writer(), before = this.sent.size;

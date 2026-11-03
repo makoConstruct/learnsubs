@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pack } from './protocol';
+import { pack, PACKED } from './protocol';
 import { CHANNEL, Link } from './transport';
 import { ConnectionError, failure, FRAME, HEADER, parseSignal, type Diagnostic, type SignalBody } from './webrtc';
 
@@ -30,6 +30,22 @@ describe('WebRTC transport', () => {
 		link.channel(Object.assign(dc, { label: 'film' }) as unknown as RTCDataChannel);
 		expect(link.closed).toBe(true);
 		expect(link.problem?.stage).toBe('welcome');
+	});
+	it('checks a channel against its own label; one that isn\'t a film link\'s takes binary alone', () => {
+		const { pc, dc } = peers(65536, false), got: ArrayBuffer[] = [];
+		const room = new Link('peer', 'fixture', pc as unknown as RTCPeerConnection, 'offerer', async () => {}, () => {}, false, 'room/1');
+		room.channel(Object.assign(dc, { label: CHANNEL }) as unknown as RTCDataChannel);
+		expect(room.closed).toBe(true);
+		const other = peers(65536, false), link = new Link('peer', 'fixture', other.pc as unknown as RTCPeerConnection, 'offerer', async () => {}, () => {}, false, 'room/1');
+		link.onbinary = (b) => got.push(b);
+		link.channel(Object.assign(other.dc, { label: 'room/1' }) as unknown as RTCDataChannel);
+		expect(link.closed).toBe(false);
+		const message = (data: unknown) => (other.dc as unknown as { onmessage(e: { data: unknown }): void }).onmessage({ data });
+		message(new Uint8Array([PACKED, 1]).buffer);
+		message('not json');
+		message(JSON.stringify({ t: 'error', stage: 'transfer' }));
+		expect(link.closed).toBe(false);
+		expect(got.length).toBe(1);
 	});
 	it('takes a channel error before the welcome as the other end letting go, not as a path that failed', () => {
 		const open = peers();
