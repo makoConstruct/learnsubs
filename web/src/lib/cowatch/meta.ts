@@ -49,7 +49,7 @@ function index(raw: unknown): Index | undefined {
 	return raw as Index;
 }
 
-/** Where the Cues are if that is bytes [start, end) of a film, at most MAX_TABLE long; else undefined (dropped). */
+/** Where the Cues are if that is bytes [start, end) of a film, at most MAX_CUES long; else undefined (dropped). */
 function cues(raw: unknown): Range | undefined {
 	if (!Array.isArray(raw) || raw.length !== 2 || !raw.every((b) => Number.isSafeInteger(b) && b >= 0)) return;
 	const [a, z] = raw as [number, number];

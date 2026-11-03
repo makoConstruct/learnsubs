@@ -772,7 +772,7 @@ test('a room seek while a guest\'s Matroska Cues are on their way leaves it seek
 	await bo.evaluate(async (CUES_MS) => {
 		const path = performance.getEntriesByType('resource').filter((e) => new URL(e.name).pathname.endsWith('/swarm.ts')).at(-1)!.name;
 		const { Swarm } = await import(/* @vite-ignore */ path);
-		const w = window as unknown as { reads: [number, number][]; delayed: boolean }, frame = Swarm.prototype.frame, read = Swarm.prototype.read;
+		const w = window as unknown as { reads: [number, number, boolean][]; delayed: boolean }, frame = Swarm.prototype.frame, read = Swarm.prototype.read;
 		w.reads = [];
 		w.delayed = false;
 		let end = -2;
@@ -782,9 +782,10 @@ test('a room seek while a guest\'s Matroska Cues are on their way leaves it seek
 			if (wait > 0) { w.delayed = true; setTimeout(() => frame.call(this, n, lane, b), wait); return true; }
 			return frame.call(this, n, lane, b);
 		};
-		// The reads that start a request of their own: not the paused player's read-ahead going on.
-		Swarm.prototype.read = function (r: number, start: number, to: number, first: boolean) {
-			if (r === 1 && first && start !== end + 1) w.reads.push([Math.floor(start / 2 ** 20), performance.now()]);
+		// The reads that start a request of their own: not the paused player's read-ahead going on. (Before the swarm was
+		// told which read is a request's first, any that doesn't follow the last.)
+		Swarm.prototype.read = function (r: number, start: number, to: number, first?: boolean) {
+			if (r === 1) w.reads.push([Math.floor(start / 2 ** 20), performance.now(), (first ?? true) && start !== end + 1]);
 			if (r === 1) end = Math.min(to, (Math.floor(start / 2 ** 20) + 1) * 2 ** 20 - 1);
 			return read.call(this, r, start, to, first);
 		};
@@ -799,13 +800,13 @@ test('a room seek while a guest\'s Matroska Cues are on their way leaves it seek
 	// The requests the video opened after the room's seek short of the piece the film's index puts the keyframe before
 	// TO in: the scan through the clusters up to there opens several.
 	const [reads, delayed, target] = await inSession(bo, (s) => {
-		const x = (s as unknown as { net: { swarm: { head: { index: [number, number][] } } } }).net.swarm.head.index, w = window as unknown as { reads: [number, number][]; delayed: boolean };
+		const x = (s as unknown as { net: { swarm: { head: { index: [number, number][] } } } }).net.swarm.head.index, w = window as unknown as { reads: [number, number, boolean][]; delayed: boolean };
 		return [w.reads, w.delayed, Math.floor(x.findLast(([t]) => t <= 100)![1] / 2 ** 20)] as const;
 	});
 	expect(delayed).toBe(true);
 	expect(reads.some(([i, at]) => at > seekAt && i === target)).toBe(true);
-	const early = [...new Set(reads.filter(([i, at]) => at > seekAt && i < target).map(([i]) => i))];
-	expect(early, `requests opened at pieces: ${reads.map(([i]) => i).join(' ')}`).toEqual([]);
+	const early = [...new Set(reads.filter(([i, at, own]) => own && at > seekAt && i < target).map(([i]) => i))];
+	expect(early, `requests opened at pieces: ${reads.filter(([, , own]) => own).map(([i]) => i).join(' ')}`).toEqual([]);
 });
 
 // The guest's seek waits for a Matroska film's Cues, buffering where it aims meanwhile: joining one mid-play takes no

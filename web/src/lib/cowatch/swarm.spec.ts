@@ -533,7 +533,8 @@ describe('Swarm: a Matroska film’s Cues', () => {
 		const { sw, src, bring } = await cued([6 * PIECE + 10, 7 * PIECE + 20]);
 		bring(6);
 		bring(7);
-		void sw.read(VIDEO, 6 * PIECE + 10, 7 * PIECE + 19, true).catch(() => {});
+		void sw.read(VIDEO, 6 * PIECE + 10, 7 * PIECE + 19, true).catch(() => {}); // to the end of piece 6, then on
+		void sw.read(VIDEO, 7 * PIECE, 7 * PIECE + 19, false).catch(() => {});
 		await vi.advanceTimersByTimeAsync(10);
 		for (const i of [6, 7]) store(sw).mem.delete(`${VIDEO}:${i}`);
 		(sw as unknown as { cues: { held: Set<number> } }).cues.held.clear(); // not even held once: read is enough
@@ -541,6 +542,18 @@ describe('Swarm: a Matroska film’s Cues', () => {
 		vi.advanceTimersByTime(400);
 		expect(asked(src.sent, 6) || asked(src.sent, 7)).toBe(false);
 		expect(sw.holdsCues()).toBe(true);
+		sw.close();
+	});
+	it('count as read only by a read that reaches their end', async () => {
+		const { sw, bring } = await cued([7 * PIECE + 10, 7 * PIECE + 20]);
+		bring(7);
+		const cues = (sw as unknown as { cues: { read: boolean } }).cues;
+		void sw.read(VIDEO, 7 * PIECE, 7 * PIECE + 15, true).catch(() => {}); // into them, not through
+		await vi.advanceTimersByTimeAsync(10);
+		expect(cues.read).toBe(false);
+		void sw.read(VIDEO, 7 * PIECE + 10, 7 * PIECE + 19, true).catch(() => {});
+		await vi.advanceTimersByTimeAsync(10);
+		expect(cues.read).toBe(true);
 		sw.close();
 	});
 	it('that nobody can bring don’t hold the video’s seek', async () => {

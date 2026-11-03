@@ -1572,7 +1572,7 @@ export class Swarm {
 		const head = this.headPiece(), critical = this.buffering ? START_READ : this.windows().critical;
 		const data = await this.piece(r, i, r !== VIDEO || this.starved || own || extraCriticalRead(i, head, critical));
 		const c = this.cues, last = Math.min(end, (i + 1) * PIECE - 1);
-		if (r === VIDEO && c && start < c.range[1] && last >= c.range[0]) c.read = true; // the player has them now
+		if (r === VIDEO && c && start < c.range[1] && last >= c.range[1] - 1) c.read = true; // the player has read them through
 		return data.slice(start - i * PIECE, last + 1 - i * PIECE);
 	}
 
