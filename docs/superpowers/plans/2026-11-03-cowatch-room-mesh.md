@@ -245,15 +245,18 @@ export class RoomLinks {
 
 ```ts
 /** The key this browser holds for a session, made if new. Memory-only without IndexedDB. */
-export function keysFor(token: string, tab: string): Promise<{ pair: CryptoKeyPair; key: Key; seq: Record<string, number> }>;
-export function saveState(token: string, records: Rec[], seq: Record<string, number>): Promise<void>;
-export function loadState(token: string): Promise<{ records: Rec[]; seq: Record<string, number> }>;
+export function keysFor(token: string, tab: string): Promise<{ pair: CryptoKeyPair; key: Key }>;
+/** A sequence number: above the last and at least Date.now(), so a reload or lost storage can't reuse one. */
+export function nextSeq(): number;
+export function saveState(token: string, records: Rec[]): Promise<void>;
+export function loadState(token: string): Promise<Rec[]>;
 /** Holds a Web Lock on this session's key until released; false if another tab has it. */
 export function holdTab(token: string, key: Key): Promise<(() => void) | false>;
 ```
 
 - [ ] **Step 1: Write the failing tests** with `fake-indexeddb` if already a dev dependency; otherwise an injected store interface, as a new dependency isn't warranted.
-  - `the same token gets the same key, with sequence numbers carrying on`.
+  - `the same token gets the same key`.
+  - `nextSeq rises every call, and is at least Date.now()`.
   - `a key isn't extractable`.
   - `records saved are loaded and still verify`.
   - `only the last KEEP_SESSIONS sessions are kept`.
