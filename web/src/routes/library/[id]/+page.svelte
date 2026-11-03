@@ -5,14 +5,18 @@
 	import type { Id } from '../../../../convex/_generated/dataModel';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { entityLabel, inLanguage } from '#lib/library/metadata.ts';
+	import TranslationCell from '#lib/library/TranslationCell.svelte';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
-	import { languageName } from '#lib/languages.ts';
+	import { displayLocaleNow, languageName } from '#lib/languages.ts';
 	import { nativeLanguage } from '#lib/native-language.svelte.ts';
-	import { t } from '#lib/i18n/index.svelte.ts';
+	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	const names = (langs: string[]) => langs.map(languageName).join(', ');
+	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	import { picked } from '#lib/picked.svelte.ts';
 	const result = useQuery(api.library.work, () => ({ id: page.params.id as Id<'works'>, display: nativeLanguage.code }));
 	let work = $derived(result.data);
+	// A recording's versions together, then in the order they were made.
+	const recordings = $derived([...(work?.entries ?? [])].sort((a, b) => a.lang.localeCompare(b.lang) || a.no - b.no));
 </script>
 <svelte:head><title>{t('site.work.pageTitle', { title: work?.title ?? t('site.work.titleFallback') })}</title></svelte:head>
 {#if result.error}
@@ -47,8 +51,8 @@
 		{#each work.seasons as season (season.seasonNumber)}
 			<section class="section">
 				<h3>{season.seasonNumber === 0 ? t('site.work.specials') : t('site.work.season', { n: season.seasonNumber })}</h3>
-				<div class="tablewrap"><table class="list"><thead><tr><th>{t('site.work.colEpisode')}</th><th>{t('site.listings.colTitle')}</th><th>{t('site.listings.colLangs')}</th><th class="num">{t('site.listings.colVersions')}</th></tr></thead>
-					<tbody>{#each season.episodes as episode (episode.id)}<tr><td class="mono">{episode.episodeNumber}</td><td><a href={episode.href}>{episode.title}</a>{#if episode.metadata}<OtherTitles metadata={episode.metadata} shown={episode.title} />{/if}</td><td>{names(episode.languages)}</td><td class="num">{episode.entryCount}</td></tr>{/each}</tbody>
+				<div class="tablewrap"><table class="list"><thead><tr><th>{t('site.work.colEpisode')}</th><th>{t('site.listings.colTitle')}</th><th>{t('site.entry.spoken')}</th><th>{languageName(nativeLanguage.code)}</th><th class="num">{t('site.listings.colVersions')}</th></tr></thead>
+					<tbody>{#each season.episodes as episode (episode.id)}<tr><td class="mono">{episode.episodeNumber}</td><td><a href={episode.href}>{episode.title}</a>{#if episode.metadata}<OtherTitles metadata={episode.metadata} shown={episode.title} />{/if}</td><td>{names(episode.languages)}</td><td><TranslationCell pairs={episode.pairs} language={nativeLanguage.code} /></td><td class="num">{episode.entryCount}</td></tr>{/each}</tbody>
 				</table></div>
 			</section>
 		{/each}
@@ -56,9 +60,12 @@
 		<section class="section">
 			<h3>{t('site.work.available')}</h3>
 			<p class="dim small">{t('site.work.availableHelp')}</p>
-			<div class="tablewrap"><table class="list"><thead><tr><th>{t('site.work.colNo')}</th><th>{t('site.work.colEdition')}</th><th>{t('site.work.colLang')}</th><th class="num">{t('site.work.colMinutes')}</th><th class="num">{t('site.work.colWords')}</th></tr></thead>
-				<tbody>{#each work.entries as entry (entry._id)}<tr><td class="n">{entryNo(entry.no)}</td><td><a href="/entry/{entry.no}">{entry.edition}</a></td><td>{languageName(entry.lang)}</td><td class="num">{entry.minutes}</td><td class="num">{fmtN(entry.words)}</td></tr>{/each}</tbody>
+			<div class="tablewrap"><table class="list"><thead><tr><th>{t('site.work.colNo')}</th><th>{t('site.work.colLang')}</th><th>{t('make.job.translation')}</th><th>{t('site.work.colEdition')}</th><th class="num">{t('site.work.colMinutes')}</th><th class="num">{t('site.work.colWords')}</th></tr></thead>
+				<tbody>{#each recordings as entry (entry._id)}<tr><td class="n">{entryNo(entry.no)}</td><td>{languageName(entry.lang)}{#each entry.sources as source (source._id)}<div class="small dim">{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</div>{/each}</td><td>{#each entry.sources as source (source._id)}<div>{source.translations.map((x) => t('translation.label', { kind: x.kind, language: languageName(x.language) })).join(', ')}</div>{/each}</td><td class="small edition"><a href="/entry/{entry.no}">{entry.edition}</a></td><td class="num">{entry.minutes}</td><td class="num">{fmtN(entry.words)}</td></tr>{/each}</tbody>
 			</table></div>
 		</section>
 	{/if}
 {/if}
+<style>
+	.edition { overflow-wrap:anywhere; }
+</style>

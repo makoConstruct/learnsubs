@@ -2,15 +2,17 @@ import { internalMutation, internalQuery, mutation, query, type DatabaseReader, 
 import { ConvexError, v, type Infer } from 'convex/values';
 import { workKind } from './schema';
 import { userError } from './errors';
+import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { draftValue, type named } from './metadataModel';
 import { display, identitySnapshot, identityTitle, resolveIdentity, shownIn } from './identity';
-import { isLatinReading, searchableTitle, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
+import { isLatinReading, searchableTitle, titlesIn, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
+import type { Pairs } from '../src/lib/library/library';
 
 export type LibraryItem = {
 	id: Id<'works'> | Id<'entries'>; kind: 'movie' | 'other' | 'series' | 'episode' | 'unresolved';
 	title: string; entryCount: number; languages: string[]; href: string;
-	metadata?: WorkMetadata;
+	metadata?: WorkMetadata; pairs?: Pairs;
 };
 type Row = Omit<Doc<'libraryItems'>, '_id' | '_creationTime'>;
 type Genre = Infer<typeof named>;
@@ -31,6 +33,35 @@ const changed = () => userError('site.libraryChanged');
 
 /** An entry's oldest source: its counts are the entry's. */
 export const firstSource = (db: DatabaseReader, entryId: Id<'entries'>) => db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).first();
+
+const current = async (db: DatabaseReader, entryId: Id<'entries'>) =>
+	(await db.query('translations').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).filter((x) => x.current);
+
+/** For each spoken language in these entries, how many films or episodes have it, and how many of those have each translation. */
+async function translationPairs(db: DatabaseReader, entries: Doc<'entries'>[]): Promise<Pairs> {
+	const spoken = new Map<string, { works: Set<string>; languages: Map<string, { subtitles: Set<string>; gloss: Set<string> }> }>();
+	for (const entry of entries) {
+		const work = entry.workId ?? entry._id;
+		const pair = spoken.get(entry.lang) ?? { works: new Set(), languages: new Map() };
+		spoken.set(entry.lang, pair);
+		pair.works.add(work);
+		for (const { language, kind } of await current(db, entry._id)) {
+			const counted = pair.languages.get(language) ?? { subtitles: new Set(), gloss: new Set() };
+			pair.languages.set(language, counted);
+			counted[kind].add(work);
+		}
+	}
+	return [...spoken].sort(([a], [b]) => a < b ? -1 : 1).map(([lang, { works, languages }]) => ({ spoken: lang, works: works.size,
+		translations: [...languages].sort(([a], [b]) => a < b ? -1 : 1).map(([language, { subtitles, gloss }]) =>
+			({ language, subtitles: subtitles.size, gloss: gloss.size, any: new Set([...subtitles, ...gloss]).size })) }));
+}
+
+/** An entry's sources, oldest first, and their current translations, as the title page lists them: public kinds, dates and languages. */
+async function entrySources(db: DatabaseReader, entryId: Id<'entries'>) {
+	const translations = await current(db, entryId);
+	return (await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).map((s) => ({ _id: s._id, kind: s.kind, createdAt: s._creationTime,
+		translations: translations.filter((x) => x.sourceId === s._id).map(({ kind, language }) => ({ kind, language })) }));
+}
 
 /** The library row an entry is listed under: its film, series or other video, or itself while it has no identity. */
 export async function groupKey(db: DatabaseReader, entry: Doc<'entries'>): Promise<string> {
@@ -60,12 +91,12 @@ async function buildRow(db: DatabaseWriter, key: string): Promise<{ row: Row; ge
 		if (!entries.length) return null;
 		const title = identityTitle(root), genres = root.metadata?.genres ?? [];
 		return { row: { key, workId, kind: root.kind, title, sort: sortKey(title, key, !!root.wikidataId), href: `/library/${key}`, languages: languages(entries),
-			genres: genres.map((g) => g.id), entryCount: entries.length, search: fold(texts) }, genres };
+			genres: genres.map((g) => g.id), entryCount: entries.length, search: fold(texts), pairs: await translationPairs(db, entries) }, genres };
 	}
 	const entryId = db.normalizeId('entries', key), entry = entryId && await db.get(entryId);
 	if (!entry || await groupKey(db, entry) !== key) return null;
 	return { row: { key, kind: 'unresolved', title: entry.title, sort: sortKey(entry.title, key, false), href: `/entry/${entry.no}`, languages: [entry.lang],
-		genres: [], entryCount: 1, search: fold([entry.title, entry.titleSrc]) }, genres: [] };
+		genres: [], entryCount: 1, search: fold([entry.title, entry.titleSrc]), pairs: await translationPairs(db, [entry]) }, genres: [] };
 }
 
 async function countFacets(db: DatabaseWriter, old: Row | null, next: { row: Row; genres: Genre[] } | null) {
@@ -98,7 +129,7 @@ export async function syncGroup(db: DatabaseWriter, key: string) {
  * short (even empty) with a cursor to read on from. */
 export const browse = query({ args: {
 	q: v.optional(v.string()), kind: v.optional(v.union(workKind, v.literal('unresolved'))), lang: v.optional(v.string()), genre: v.optional(v.string()), cursor: v.optional(v.string()), limit: v.optional(v.number()),
-	display
+	translated: v.optional(v.string()), display
 }, handler: async (ctx, a) => {
 	if ((a.q?.length ?? 0) > 200) throw userError('site.queryLength');
 	const shown = shownIn(a.display);
@@ -112,12 +143,13 @@ export const browse = query({ args: {
 	let more = false;
 	for (const row of rows) {
 		if (q && !row.search.includes(q) || a.lang && !row.languages.includes(a.lang) || a.genre && !row.genres.includes(a.genre)) continue;
+		if (a.translated && !row.pairs?.some((p) => (!a.lang || p.spoken === a.lang) && p.translations.some((x) => x.language === a.translated))) continue;
 		if (page.length === limit) { more = true; break; }
 		page.push(row);
 	}
 	const items = await Promise.all(page.map(async (row): Promise<LibraryItem> => {
 		const whole = row.workId ? (await ctx.db.get(row.workId))?.metadata : undefined, metadata = whole && shown(whole);
-		return { id: (row.workId ?? row.key) as LibraryItem['id'], kind: row.kind, title: row.title, entryCount: row.entryCount, languages: row.languages, href: row.href, ...(metadata ? { metadata } : {}) };
+		return { id: (row.workId ?? row.key) as LibraryItem['id'], kind: row.kind, title: row.title, entryCount: row.entryCount, languages: row.languages, href: row.href, ...(metadata ? { metadata } : {}), ...(row.pairs ? { pairs: row.pairs } : {}) };
 	}));
 	return { items, nextCursor: more ? page.at(-1)!.key : rows.length === SCAN ? rows.at(-1)!.key : null };
 } });
@@ -139,17 +171,31 @@ export const work = query({ args: { id: v.id('works'), display }, handler: async
 			const seasonNumber = episode.seasonNumber ?? 0;
 			let season = seasons.find((s) => s.seasonNumber === seasonNumber);
 			if (!season) { season = { seasonNumber, episodes: [] }; seasons.push(season); }
-			season.episodes.push({ ...item(episode, versions, shown, metadata), seasonNumber, episodeNumber: episode.episodeNumber, entries: versions.sort((a, b) => a.no - b.no) });
+			season.episodes.push({ ...await item(ctx.db, episode, versions, shown, metadata), seasonNumber, episodeNumber: episode.episodeNumber, entries: versions.sort((a, b) => a.no - b.no) });
 		}
 	}
 	if (!entries.length && !seasons.length) return null;
 	const parent = metadata.seriesId ? await ctx.db.get(metadata.seriesId) : null;
-	return { ...item(metadata, entries.length ? entries : seasons.flatMap((s) => s.episodes.flatMap((e) => e.entries)), shown, parent), seriesId: metadata.seriesId, seasonNumber: metadata.seasonNumber, episodeNumber: metadata.episodeNumber, entries: await Promise.all(entries.sort((a, b) => a.no - b.no).map(async (e) => ({ ...e, words: (await firstSource(ctx.db, e._id))?.words ?? 0 }))), seasons };
+	return { ...await item(ctx.db, metadata, entries.length ? entries : seasons.flatMap((s) => s.episodes.flatMap((e) => e.entries)), shown, parent), seriesId: metadata.seriesId, seasonNumber: metadata.seasonNumber, episodeNumber: metadata.episodeNumber, entries: await Promise.all(entries.sort((a, b) => a.no - b.no).map(async (e) => ({ ...e, words: (await firstSource(ctx.db, e._id))?.words ?? 0, sources: await entrySources(ctx.db, e._id) }))), seasons };
 } });
-function item(work: Doc<'works'>, entries: Doc<'entries'>[], shown: (m: WorkMetadata) => WorkMetadata, parent?: Doc<'works'> | null): LibraryItem {
+async function item(db: DatabaseReader, work: Doc<'works'>, entries: Doc<'entries'>[], shown: (m: WorkMetadata) => WorkMetadata, parent?: Doc<'works'> | null): Promise<LibraryItem> {
 	const whole = parent?.metadata ?? work.metadata, metadata = whole && shown(whole);
-	return { id: work._id, kind: work.kind, title: identityTitle(work, parent), entryCount: entries.length, languages: languages(entries), href: `/library/${work._id}`, ...(metadata ? { metadata } : {}) };
+	return { id: work._id, kind: work.kind, title: identityTitle(work, parent), entryCount: entries.length, languages: languages(entries), href: `/library/${work._id}`, ...(metadata ? { metadata } : {}), pairs: await translationPairs(db, entries) };
 }
+
+/** The newest entries, for the home page: in the language being learned, if any. */
+export const recent = query({ args: { lang: v.optional(v.string()), display }, handler: async (ctx, a) => {
+	const rows = await ctx.db.query('entries').order('desc').take(SCAN);
+	return rows.filter((e) => !a.lang || e.lang === a.lang).slice(0, 6).map((e) => ({ _id: e._id, no: e.no, title: e.title, lang: e.lang, addedAt: e._creationTime,
+		...(e.media ? { titles: titlesIn(e.media.titles, a.display ?? 'en') } : {}) }));
+} });
+
+/** Brings every library row up to date, a page at a time, for a release that changes what a row holds. Idempotent. */
+export const rebuild = internalMutation({ args: { cursor: v.optional(v.string()) }, handler: async (ctx, { cursor }) => {
+	const page = await ctx.db.query('libraryItems').paginate({ cursor: cursor ?? null, numItems: 50 });
+	for (const row of page.page) await syncGroup(ctx.db, row.key);
+	if (!page.isDone) await ctx.scheduler.runAfter(0, internal.library.rebuild, { cursor: page.continueCursor });
+} });
 /** Entries without a provider-linked identity, by number. Like browse, each page reads at most SCAN entries. */
 export const unresolved = internalQuery({ args: { cursor: v.optional(v.string()), limit: v.optional(v.number()) }, handler: async (ctx, { cursor, limit }) => {
 	const size = pageSize(limit, cursor), fromId = cursor ? ctx.db.normalizeId('entries', cursor) : null, from = fromId && await ctx.db.get(fromId);
