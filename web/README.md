@@ -27,7 +27,10 @@ npm test              # the renderer port against render.py's output, and the fi
 - `src/lib/cowatch/`: watching together (`../cowatch design.md`). A film and its learnsub travel through a mesh of
   WebRTC data channels (`swarm.ts`, `neighbour.ts`: each peer trades pieces with a few neighbours, STUN by default,
   optional TURN); `src/service-worker.ts` turns the arriving bytes into a URL the `<video>` plays.
-  Convex (`convex/cowatch.ts`) carries signaling, presence, chat and the playback state. Nobody waits for anyone:
+  Chat, presence, the film on, playback and control go between the browsers too, signed by their authors, over a few
+  room links each (`room/`). Convex (`convex/cowatch.ts`) keeps only what it takes to get connected: each browser's
+  row, a short list of whom a newcomer can dial (the door list), signals the room links can't carry and grants of
+  control it signs. Nobody waits for anyone:
   `convex/cowatchRules.ts` has how peers follow, fall behind, catch up at pauses and join ahead. Putting a film on
   starts a new session, leaving any session the tab was in. `e2e/cowatch.spec.ts` covers it
   with real browsers.
@@ -333,10 +336,12 @@ Without a relay, some network pairs still cannot connect, and our server runs no
 TURN relay on their account at `/you`: one to four `turn:`/`turns:` URLs with a host and port (optionally
 `?transport=udp` or `?transport=tcp`), a username and a password (where UDP is blocked, a `turns:` URL on port 443
 helps). The password never goes back to a page. In a session, a controller with one saved can switch on "Bring my
-relay" in the session bar; while they bring it, `cowatch:relays` hands it to the session's online members, read
-from the bringer's account each time it's asked, so switching it off, leaving, losing control or clearing it on
-`/you` stops new handouts at once. Keeping the password safe is a matter of trust between the bringer and whoever
-they give the session link to.
+relay" in the session bar; while they bring it, `cowatch:relays` hands it to the session's members, read from the
+bringer's account each time it's asked, so switching it off, leaving, losing control or clearing it on `/you` stops
+new handouts at once. Convex doesn't know who has control: the page stops bringing when its person loses it, and a
+modified page can only bring its own account's relay. A bringer refreshes its row every 5 minutes, and a relay is
+handed out while its bringer's row is under 12.5 minutes old. Keeping the password safe is a matter of trust between
+the bringer and whoever they give the session link to.
 
 Each browser probes its NAT mapping against STUN when it joins. A link asks for relays when that mapping varies per
 destination (a symmetric NAT), and on the second attempt of any dial and that attempt's lanes; otherwise it uses

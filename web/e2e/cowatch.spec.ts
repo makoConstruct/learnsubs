@@ -494,7 +494,7 @@ test('a new tab doesn\'t take the row of a tab that holds its key, however quiet
 	const token = new URL(link).searchParams.get('cowatch')!;
 	const { context, page: one } = await joinedTab(browser, link);
 	const key = (await inSession(one, (s) => s.me))!, { peer } = await row(one);
-	await one.close(); // its row free in Convex, as a quiet tab's was after STALE_MS
+	await one.close(); // Convex would give its row to another tab, as it would a quiet tab's: only the lock says no
 	const sleeper = await context.newPage();
 	await sleeper.goto(`${base()}/watch`);
 	expect(await sleeper.evaluate(async ([token, key]) => {
@@ -508,24 +508,23 @@ test('a new tab doesn\'t take the row of a tab that holds its key, however quiet
 	expect((await row(two)).peer).not.toBe(peer);
 });
 
-// Without locks to say a tab is live, another of the browser's tabs can take its row once Convex last heard of it STALE_MS ago.
+// Without locks to say a tab is live, another of the browser's tabs can take its row.
 test('a tab whose row another has taken stops, rather than asking again', async ({ browser }) => {
-	test.setTimeout(STALE_MS + 60_000);
+	test.setTimeout(60_000);
 	const { page: ana, link } = await startEmpty(browser, 'Ana');
 	const token = new URL(link).searchParams.get('cowatch')!;
 	const { page: bo } = await joinedTab(browser, link);
 	await expect.poll(() => neighbours(bo), { timeout: 20_000 }).toBe(1);
 	const auth = await row(bo), c = new ConvexClient(process.env.PUBLIC_CONVEX_URL!);
-	await bo.waitForTimeout(STALE_MS + 1000);
 	try {
 		const other = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-		expect(await c.mutation(anyApi.cowatch.rejoin, { ...auth, key: other, token, sameTab: false })).toBeTruthy();
+		expect(await c.mutation(anyApi.cowatch.rejoin, { ...auth, key: other, token })).toBeTruthy();
 	} finally { await c.close(); }
 	await expect.poll(() => inSession(bo, (s) => s.error)).toBe('You are no longer in this session.');
 	expect(await neighbours(bo)).toBe(0);
 	await expect(rosterRow(ana, 'Bo')).toHaveCount(0);
 	await bo.waitForTimeout(2000);
-	expect((await bo.evaluate(() => (window as unknown as { calls: string[] }).calls)).filter((c) => c === 'cowatch:rejoin')).toHaveLength(1);
+	expect((await bo.evaluate(() => (window as unknown as { calls: string[] }).calls)).filter((c) => c === 'cowatch:rejoin')).toEqual([]);
 });
 
 test('a session deleted under a tab closes its room links and its film, and says so', async ({ browser }) => {
@@ -534,13 +533,12 @@ test('a session deleted under a tab closes its room links and its film, and says
 	const bo = await joinAs(browser, link, 'Bo');
 	await filmArrives(bo);
 	await expect.poll(() => neighbours(bo), { timeout: 20_000 }).toBe(1);
-	// As Convex answers once the room is gone: its signals null, no row to rejoin, no room.
+	// As Convex answers once the room is gone: its signals null, no room.
 	await inSession(bo, async (s) => {
 		const c = s.client, functionName = (f: unknown) => (f as Record<symbol, string>)[Symbol.for('functionName')];
-		const { mutation, query } = c;
-		c.mutation = ((f: unknown, ...a: unknown[]) => (functionName(f) === 'cowatch:rejoin' ? Promise.resolve(false) : (mutation as (...a: unknown[]) => unknown).call(c, f, ...a))) as typeof mutation;
+		const { query } = c;
 		c.query = ((f: unknown, ...a: unknown[]) => (functionName(f) === 'cowatch:exists' ? Promise.resolve(false) : (query as (...a: unknown[]) => unknown).call(c, f, ...a))) as typeof query;
-		await (s as unknown as Inside).comeBack();
+		await (s as unknown as Inside).shutOut();
 	});
 	expect(await inSession(bo, (s) => [s.error, s.link, s.room, !!(s as unknown as Inside).net])).toEqual(['This session no longer exists.', 'none', null, false]);
 	await expect.poll(() => neighbours(bo)).toBe(0);
@@ -576,7 +574,7 @@ test('in a private context with IndexedDB blocked, a peer joins, chats and is li
 	await Promise.all([ana, bo].map(noPresenceCalls));
 });
 
-type Inside = { comeBack(): Promise<void>; show(): void; toSwarm(from: string, s: unknown): Promise<boolean>; heldSignals: unknown[]; filmSignal(from: string, s: unknown, at?: number): Promise<void>; releaseSignals(): Promise<void>; net: { swarm: { dial(to: string, via: string): Promise<unknown> } } };
+type Inside = { shutOut(): Promise<void>; show(): void; toSwarm(from: string, s: unknown): Promise<boolean>; heldSignals: unknown[]; filmSignal(from: string, s: unknown, at?: number): Promise<void>; releaseSignals(): Promise<void>; net: { swarm: { dial(to: string, via: string): Promise<unknown> } } };
 
 test('a film\'s signals that come ahead of its swarm are held for it; one after goes straight to it', async ({ browser }) => {
 	test.setTimeout(90_000);

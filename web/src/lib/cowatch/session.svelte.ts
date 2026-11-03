@@ -42,8 +42,8 @@ export { parseMeta, type Meta, type ChatMsg };
 type Kept = { meta: Meta; name?: string; fp?: string };
 type Row = Id<'cowatchPeers'>; // only for `auth()`: to the room, a peer is its key
 /** What `create`, `join` and `rejoin` give: whether Convex vouches for this peer as a controller, whether its account
- * lets everyone control playback (for `create`), whether it's the room's starter, and whether it brings a relay. */
-type Joined = { peer: Row; root: Key; door: Key[]; control: boolean; everyone: boolean; starter: boolean; relay?: boolean };
+ * lets everyone control playback (`create`), whether it's the room's starter, and whether it brings a relay (`rejoin`). */
+type Joined = { peer: Row; root: Key; door: Key[]; control: boolean; everyone?: boolean; starter: boolean; relay?: boolean };
 
 const secret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_');
 const SAVE_MS = 5000, SAVE_SOON_MS = 300; // and this soon after the film, playback or who has control changes
@@ -169,7 +169,7 @@ export class Session {
 	private controlSaid = ''; // the film, playback and who has control, as when it last saved soon
 	private saveSoon = () => {};
 	private showing = false; // `show` is due, once the records that came at once are in
-	private rejoining = false;
+	private checking = false; // shutOut is asking whether the room is there
 	private over = false;
 	/** The film this peer is putting on, until the room shows it and it becomes `local`. */
 	private next: { id: string; file: File; meta: Meta } | null = null;
@@ -203,7 +203,7 @@ export class Session {
 		try {
 			await s.syncClock();
 			await s.claim();
-			await s.begin(await client.mutation(api.cowatch.create, { token, key: s.key, peerSecret: s.secret, ...look(), as: await s.as() }), true);
+			await s.begin(await client.mutation(api.cowatch.create, { token, key: s.key, peerSecret: s.secret, as: await s.as() }), true);
 			return s;
 		} catch (e) { s.stop(); throw e; }
 	}
@@ -223,7 +223,7 @@ export class Session {
 			const mine = minesIn(stored('cowatch-peers', {}), token).sort((a, b) => rank(b) - rank(a));
 			for (const { peer, secret, key } of mine) {
 				if (key && key !== s.key && !(await keyFree(token, key, key === before ? TAB_WAIT_MS : 0))) continue;
-				const joined = await client.mutation(api.cowatch.rejoin, { peer, secret, key: s.key, token, sameTab: key === s.key, as: await s.as(), look: look() });
+				const joined = await client.mutation(api.cowatch.rejoin, { peer, secret, key: s.key, token, as: await s.as() });
 				if (!joined) continue;
 				s.secret = secret;
 				await s.begin(joined);
@@ -265,7 +265,7 @@ export class Session {
 	 * apart): the lock on it stays held, so another key comes next. */
 	private async enter() {
 		for (;;) {
-			try { return await this.begin(await this.client.mutation(api.cowatch.join, { token: this.token, key: this.key, peerSecret: this.secret, ...look(), as: await this.as() })); }
+			try { return await this.begin(await this.client.mutation(api.cowatch.join, { token: this.token, key: this.key, peerSecret: this.secret, as: await this.as() })); }
 			catch (e) {
 				if (!(e instanceof ConvexError) || e.data !== KEY_TAKEN) throw e;
 				await this.claim(true);
@@ -451,7 +451,7 @@ export class Session {
 		const inbox = this.inbox = new SignalInbox({ room: this.roomId, me: this.key }, (from, sig) => { this.convexFilmLinks.add(sig.link); return this.toSwarm(from, sig); }, (from, r) => links.onConvexSignal(from, r), (ids) => this.client.mutation(api.cowatch.ack, { ...auth, ids: ids as Id<'cowatchSignals'>[] }),
 		() => { this.connectionFailure = failure('signalling', t('cowatch.failure.signalInvalid')).failure; });
 		// Null once Convex no longer has this tab in the room.
-		this.stops.push(this.client.onUpdate(api.cowatch.signals, { ...auth, key: this.key }, (list) => (list ? inbox.update(list) : void this.comeBack())));
+		this.stops.push(this.client.onUpdate(api.cowatch.signals, { ...auth, key: this.key }, (list) => (list ? inbox.update(list) : void this.shutOut())));
 		this.stops.push(() => inbox.close());
 		void links.bootstrap(joined.door).then((linked) => { if (!linked && joined.door.length) this.unreached(); });
 
@@ -603,20 +603,19 @@ export class Session {
 		for (const { from, s, at } of this.heldSignals.splice(0)) if (this.now() - at < HELD_SIGNAL_MS) await this.filmSignal(from, s, at);
 	}
 
-	/** Convex has this tab's row offline (its hourly sweep, as nothing keeps it fresh), another tab of this browser has
-	 * taken it, when locks didn't say this one held it, or the room is gone. Asked once: if it's another's, this tab is out. */
-	private async comeBack() {
-		if (this.rejoining || this.over) return;
-		this.rejoining = true;
+	/** Another tab of this browser has taken this tab's row, when locks didn't say this one held it, or the room is gone:
+	 * this tab is out. */
+	private async shutOut() {
+		if (this.checking || this.over) return;
+		this.checking = true;
 		try {
-			if (await this.client.mutation(api.cowatch.rejoin, { ...this.auth(), key: this.key, token: this.token, sameTab: true, as: await this.as(), look: look() })) return;
 			const gone = !(await this.client.query(api.cowatch.exists, { token: this.token }));
 			this.stop();
 			this.room = null;
 			this.error = gone ? t('cowatch.sessionGone') : t('error.cowatch.notInSession');
 		}
 		catch { /* the next time Convex says so, it asks again */ }
-		finally { this.rejoining = false; }
+		finally { this.checking = false; }
 	}
 	/** The room as its state has it. */
 	private show() {
