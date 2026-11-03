@@ -106,9 +106,9 @@ Records flood over room links, skipping the link they came on, with duplicates d
 |---|---|---|
 | Chat | author and per-author sequence | latest 300, and at most 150 from one author |
 | Status (every 15 s, and on change, at most 1 per s) | newest per author | gone after 40 s of silence (`STALE_MS`); a goodbye removes it at once |
-| Look | newest per author | while any message shown by them is kept |
-| Grant log | replay, above | all root grants; the latest 64 per author and 256 others |
-| Film, playback | latest timestamp, then signer, whose author had control at its timestamp | the last 8 of each, re-picked as the log grows |
+| Look | newest per author | while any message shown by them is kept, and for 3 x `STALE_MS` after they go |
+| Grant log | replay, above | everything that counted in the replay, up to the latest 256 beside root grants; and the latest 64 that didn't |
+| Film, playback | latest timestamp, then signer, whose author had control at its timestamp | the last 2 per author and 8 overall of each, re-picked as the log grows |
 
 When a link opens, each side sends what it holds of status, look, film, playback and the grant log, and a vector of the
 highest chat sequence per author; the other side then sends the chat that's missing.
