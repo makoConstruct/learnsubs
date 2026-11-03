@@ -1,6 +1,6 @@
 // What this browser keeps of a session: its keys and saved room state. Failing to save costs only the history, and a key
 // that lasts as long as the page: nothing thrown by IndexedDB or locks leaves here.
-import { newKeys, type Key, type Rec } from './wire';
+import { newKeys, Packer, type Key, type Rec } from './wire';
 
 export const KEEP_SESSIONS = 50, KEEP_ROWS = 8, WAIT_MS = 2000;
 
@@ -102,6 +102,28 @@ export async function saveState(token: string, records: Rec[]) { await write(tok
 export async function loadState(token: string): Promise<Rec[] | null> {
 	const read = await bounded(rows.get(token).then((row) => ({ row })));
 	return read ? read.row?.records ?? [] : null;
+}
+
+const stashName = (token: string) => `cowatch-state:${token}`;
+/** On pagehide, where an IndexedDB transaction wouldn't finish: what has come since the last save would be lost to a
+ * reload with no neighbour to bring it back. sessionStorage writes at once, and this tab keeps it. Lost if it can't. */
+export function stashState(token: string, records: Rec[]) {
+	const packed = records.flatMap((r) => {
+		try { return [btoa(String.fromCharCode(...new Packer().pack(r)))]; } catch { return []; }
+	});
+	try { sessionStorage.setItem(stashName(token), JSON.stringify(packed)); } catch { /* full, or no storage */ }
+}
+/** What this tab's last page stashed, once. Its signatures aren't checked. */
+export function takeStash(token: string): Rec[] {
+	try {
+		const packed: unknown = JSON.parse(sessionStorage.getItem(stashName(token)) ?? '[]');
+		sessionStorage.removeItem(stashName(token));
+		return (Array.isArray(packed) ? packed : []).flatMap((s) => {
+			const r = typeof s === 'string' ? new Packer().unpack(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer) : null;
+			return r && 'body' in r ? [r] : [];
+		});
+	}
+	catch { return []; }
 }
 
 /** Whether no tab of this browser holds `key`'s lock, once one holding it has had up to `wait` ms to let go; true if that

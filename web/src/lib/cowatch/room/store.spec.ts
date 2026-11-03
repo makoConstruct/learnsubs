@@ -184,6 +184,19 @@ describe('saved state', () => {
 		expect(await store.loadState('s2')).toEqual([]);
 	});
 
+	it('what a page stashes as it goes comes back once, to the next page in the tab, and still verifies', async () => {
+		const store = await page(disk()), { pair, key } = await store.keysFor(TOKEN, 'tab'), room = await roomHash(TOKEN);
+		const pause = await sign(room, pair.privateKey, { author: key, seq: 3, at: 1_790_000_000_500, body: { kind: 'playback', paused: true, pos: 3, rate: 1, seek: true, start: 1_790_000_000_500 } });
+		const records = [await signed(TOKEN, pair.privateKey, key, 1), pause];
+		store.stashState(TOKEN, records);
+		const next = await page(disk()); // a reload: IndexedDB's transaction begun on pagehide didn't finish
+		const back = next.takeStash(TOKEN);
+		expect(back).toEqual(records);
+		for (const r of back) expect(await verify(room, r)).toBe(true);
+		expect(next.takeStash(TOKEN)).toEqual([]);
+		expect(next.takeStash('other')).toEqual([]);
+	});
+
 	it('with nothing to forget, a save opens no transaction to drop', async () => {
 		const rows = disk(), drop = vi.spyOn(rows, 'drop'), store = await page(rows);
 		await store.saveState(TOKEN, []);

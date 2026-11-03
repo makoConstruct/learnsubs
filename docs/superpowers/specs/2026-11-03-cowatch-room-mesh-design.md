@@ -119,7 +119,8 @@ highest chat sequence per author; the other side then sends the chat that's miss
 - **Chat order:** messages show in arrival order, because `cycle.ts` assumes new ones append. Only a sync sorts older ones
   into place.
 - **In the browser:** every 5 s, each browser saves room state and chat in IndexedDB, for the last `KEEP_SESSIONS` sessions, and merges
-  them when it returns. Failing to save costs only the history.
+  them when it returns. Failing to save costs only the history. On `pagehide`, where an IndexedDB transaction wouldn't
+  finish, it stashes them in `sessionStorage` too, so a reload alone in the room keeps what came since the last save.
 
 ## Wire format
 

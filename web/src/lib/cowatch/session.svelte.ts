@@ -29,7 +29,7 @@ import { actAs, localIdentity } from '../local-identity';
 import { ANGLES, generatedLook, keepLook, keptLook, randomHue, type KeptLook, type Look } from './look';
 import { ROOM_CHANNEL, RoomLinks, type RoomLinksHost } from './room/links';
 import { CHAT_GAP, RoomState, STATEMENT_GAP, type ChatMsg, type RoomView } from './room/state';
-import { holdTab, keyFree, KEEP_ROWS, KEEP_SESSIONS, keysFor, loadState, nextSeq, saveState } from './room/store';
+import { holdTab, keyFree, KEEP_ROWS, KEEP_SESSIONS, keysFor, loadState, nextSeq, saveState, stashState, takeStash } from './room/store';
 import { filmRef, Packer, roomHash, sign, verify, type Body, type Key, type Rec } from './room/wire';
 
 /** The room as its state has it: who's here, the film, its playback, and who may control it. */
@@ -532,20 +532,25 @@ export class Session {
 		this.statusChanged();
 		void links.publish(lookRecord()).catch(() => {});
 		let loaded = false;
-		void loadState(token).then(async (records) => {
-			if (!records) return;
+		const stashed = takeStash(token);
+		void loadState(token).then(async (saved) => {
+			const records = [...saved ?? [], ...stashed];
 			// Not this peer's status: it may be its goodbye, and says who its neighbours were.
 			const mine = (r: Rec) => r.author === me && r.body.kind === 'status';
 			const good = await Promise.all(records.map(async (r) => !mine(r) && (await verify(room, r)) ? r : null));
 			links.restore(good.filter((r) => r !== null));
-			loaded = true;
+			loaded = saved !== null;
 		});
-		// Not on pagehide: a transaction begun then doesn't finish. What's newer than this comes back from a neighbour.
+		// Not to IndexedDB on pagehide: a transaction begun then doesn't finish. A reload has the stash; a page closed, a neighbour.
 		const save = () => { if (loaded) void saveState(token, state.records()); };
 		const saving = setInterval(save, SAVE_MS);
 		let soon: ReturnType<typeof setTimeout> | undefined;
 		this.saveSoon = () => { clearTimeout(soon); soon = setTimeout(save, SAVE_SOON_MS); };
-		const going = (e: PageTransitionEvent) => { if (!e.persisted) links.close(); };
+		const going = (e: PageTransitionEvent) => {
+			if (e.persisted) return;
+			stashState(token, state.records());
+			links.close();
+		};
 		addEventListener('pagehide', going);
 		this.stops.push(() => { clearInterval(saving); clearTimeout(soon); removeEventListener('pagehide', going); links.close(); });
 		return links;
