@@ -115,14 +115,20 @@ function countCalls() {
 }
 async function noChatCalls(page: Page) {
 	const calls = await page.evaluate(() => (window as unknown as { calls: string[] }).calls);
-	expect(calls).toContain('cowatch:room');
+	expect(calls).toContain('cowatch:signals');
 	expect(calls.filter((c) => c === 'cowatch:say' || c === 'cowatch:chat')).toEqual([]);
 }
 const PRESENCE_CALLS = ['cowatch:heartbeat', 'cowatch:status', 'cowatch:watching', 'cowatch:setUnreachable', 'cowatch:rename'];
 async function noPresenceCalls(page: Page) {
 	const calls = await page.evaluate(() => (window as unknown as { calls: string[] }).calls);
-	expect(calls).toContain('cowatch:room');
+	expect(calls).toContain('cowatch:signals');
 	expect(calls.filter((c) => PRESENCE_CALLS.includes(c))).toEqual([]);
+}
+const CONTROL_CALLS = ['cowatch:room', 'cowatch:putOn', 'cowatch:control', 'cowatch:grant', 'cowatch:everyone'];
+async function noControlCalls(page: Page) {
+	const calls = await page.evaluate(() => (window as unknown as { calls: string[] }).calls);
+	expect(calls).toContain('cowatch:signals');
+	expect(calls.filter((c) => CONTROL_CALLS.includes(c))).toEqual([]);
 }
 /** Records the labels of the data channels this page opens: the protocol its swarm speaks. */
 function recordChannels() {
@@ -528,7 +534,14 @@ test('a session deleted under a tab closes its room links and its film, and says
 	const bo = await joinAs(browser, link, 'Bo');
 	await filmArrives(bo);
 	await expect.poll(() => neighbours(bo), { timeout: 20_000 }).toBe(1);
-	await inSession(bo, (s) => (s as unknown as Inside).update(null)); // as the room query says once it's gone
+	// As Convex answers once the room is gone: its signals null, no row to rejoin, no room.
+	await inSession(bo, async (s) => {
+		const c = s.client, functionName = (f: unknown) => (f as Record<symbol, string>)[Symbol.for('functionName')];
+		const { mutation, query } = c;
+		c.mutation = ((f: unknown, ...a: unknown[]) => (functionName(f) === 'cowatch:rejoin' ? Promise.resolve(false) : (mutation as (...a: unknown[]) => unknown).call(c, f, ...a))) as typeof mutation;
+		c.query = ((f: unknown, ...a: unknown[]) => (functionName(f) === 'cowatch:exists' ? Promise.resolve(false) : (query as (...a: unknown[]) => unknown).call(c, f, ...a))) as typeof query;
+		await (s as unknown as Inside).comeBack();
+	});
 	expect(await inSession(bo, (s) => [s.error, s.link, s.room, !!(s as unknown as Inside).net])).toEqual(['This session no longer exists.', 'none', null, false]);
 	await expect.poll(() => neighbours(bo)).toBe(0);
 	await expect(rosterRow(ana, 'Bo')).toHaveCount(0, { timeout: 3000 }); // its goodbye
@@ -563,7 +576,7 @@ test('in a private context with IndexedDB blocked, a peer joins, chats and is li
 	await Promise.all([ana, bo].map(noPresenceCalls));
 });
 
-type Inside = { update(r: unknown): void; toSwarm(from: string, s: unknown): Promise<boolean>; heldSignals: unknown[]; filmSignal(from: string, s: unknown, at?: number): Promise<void>; releaseSignals(): Promise<void>; net: { swarm: { dial(to: string, via: string): Promise<unknown> } } };
+type Inside = { comeBack(): Promise<void>; show(): void; toSwarm(from: string, s: unknown): Promise<boolean>; heldSignals: unknown[]; filmSignal(from: string, s: unknown, at?: number): Promise<void>; releaseSignals(): Promise<void>; net: { swarm: { dial(to: string, via: string): Promise<unknown> } } };
 
 test('a film\'s signals that come ahead of its swarm are held for it; one after goes straight to it', async ({ browser }) => {
 	test.setTimeout(90_000);
@@ -571,10 +584,9 @@ test('a film\'s signals that come ahead of its swarm are held for it; one after 
 	const boKey = await inSession(bo, (s) => s.me!);
 	// Bo hears of the film late, and whatever gets to its swarm is noted.
 	await inSession(bo, (s) => {
-		const inside = s as unknown as Inside, w = window as unknown as { rooms: unknown[]; reached: string[] }, toSwarm = inside.toSwarm;
-		w.rooms = [];
+		const inside = s as unknown as Inside, w = window as unknown as { reached: string[] }, toSwarm = inside.toSwarm;
 		w.reached = [];
-		inside.update = (r) => void w.rooms.push(r);
+		inside.show = () => {};
 		inside.toSwarm = async function (from, sig) {
 			const took = await toSwarm.call(this, from, sig);
 			if (took) w.reached.push((sig as { k: string }).k);
@@ -592,9 +604,9 @@ test('a film\'s signals that come ahead of its swarm are held for it; one after 
 	expect(await bo.evaluate(() => (window as unknown as { reached: string[] }).reached)).toEqual([]);
 	// The room's news comes: they go to the swarm, and its film comes in time for what's held to matter.
 	await inSession(bo, (s) => {
-		const inside = s as unknown as Inside, w = window as unknown as { rooms: unknown[] };
-		delete (inside as { update?: unknown }).update;
-		inside.update(w.rooms.at(-1));
+		const inside = s as unknown as Inside;
+		delete (inside as { show?: unknown }).show;
+		inside.show();
 	});
 	await expect.poll(() => bo.evaluate(() => (window as unknown as { reached: string[] }).reached)).toContain('offer');
 	expect(await inSession(bo, (s) => (s as unknown as Inside).heldSignals.length)).toBe(0);
@@ -746,6 +758,138 @@ test('a controller lets everyone control playback, people joining later too, and
 	await expect(play(cy)).toHaveAttribute('inert');
 	await expect(play(bo)).not.toHaveAttribute('inert');
 	await expect(ana.getByRole('button', { name: 'Bo can control playback' })).toBeEnabled();
+});
+
+const playButton = (page: Page) => page.locator('media-play-button');
+
+test('control given to someone works at once, without waiting for a heartbeat, and taking it back stops them', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await expect.poll(() => neighbours(bo), { timeout: 20_000 }).toBe(1);
+	await expect(playButton(bo)).toHaveAttribute('inert');
+	await giveControl(ana, 'Bo');
+	const given = Date.now();
+	await expect(playButton(bo)).not.toHaveAttribute('inert', { timeout: 2000 });
+	await bo.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => paused(ana), { timeout: 3000 }).toBe(false);
+	expect(Date.now() - given).toBeLessThan(5000); // a heartbeat was 15 s
+	await ana.waitForTimeout(1000); // a controller's statements count a second apart
+	await ana.getByRole('button', { name: 'Bo can control playback' }).click();
+	await expect(playButton(bo)).toHaveAttribute('inert', { timeout: 2000 });
+	await video(bo).evaluate((v: HTMLVideoElement) => v.pause());
+	await expect(bo.locator('.chat')).toContainText('given control');
+	await expect.poll(() => paused(bo)).toBe(false);
+	await ana.waitForTimeout(1000);
+	expect(await paused(ana)).toBe(false);
+	await Promise.all([ana, bo].map(noControlCalls));
+});
+
+// Signed by its author, who has no control: held a while for a grant that never comes, then dropped. With it, a frame that
+// isn't a record and a record whose signature is another's.
+test('a forged pause from a peer without control is ignored, and the session and link carry on', async ({ browser }) => {
+	test.setTimeout(120_000 + JOINED_MS);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await expect.poll(() => neighbours(bo), { timeout: 20_000 }).toBe(1);
+	await ana.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => paused(bo), { timeout: JOINED_MS }).toBe(false);
+	const anaKey = await inSession(ana, (s) => s.me!);
+	await inSession(bo, async (s, to) => {
+		const { sign } = await import(/* @vite-ignore */ '/src/lib/cowatch/room/wire.ts') as typeof import('../src/lib/cowatch/room/wire');
+		type Packed = { link: { sendPacked(b: Uint8Array): void } };
+		const inside = s as unknown as { roomId: Uint8Array; signer: CryptoKey; links: { peers: Map<string, Packed>; send(p: Packed, r: unknown): boolean } };
+		const p = inside.links.peers.get(to)!, at = Math.round(s.now());
+		const pause = await sign(inside.roomId, inside.signer, { author: s.me!, seq: at, at, body: { kind: 'playback', paused: true, pos: 1, rate: 1, seek: true, start: at } });
+		inside.links.send(p, pause);
+		p.link.sendPacked(new Uint8Array([3, 0xff, 1, 2]));
+		inside.links.send(p, { ...pause, seq: at + 1, body: { ...pause.body, pos: 2 } });
+	}, anaKey);
+	await ana.waitForTimeout(2000);
+	expect(await inSession(ana, (s) => [s.room!.paused, s.room!.acted?.peer])).toEqual([false, anaKey]);
+	expect(await paused(ana)).toBe(false);
+	expect(await neighbours(ana)).toBe(1);
+	await say(bo, 'still here');
+	await said(ana, 'still here');
+	await ana.getByRole('button', { name: 'Pause', exact: true }).click();
+	await expect.poll(() => paused(bo)).toBe(true);
+	await Promise.all([ana, bo].map(noControlCalls));
+});
+
+test('the source leaves and comes back while the film\'s on: others keep the film and room state, and it opens the file again', async ({ browser }) => {
+	test.setTimeout(180_000 + JOINED_MS);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const guests = [await joinAs(browser, link, 'Bo'), await joinAs(browser, link, 'Cy')];
+	for (const page of guests) await filmArrives(page);
+	await ana.getByRole('button', { name: 'Play', exact: true }).click();
+	for (const page of guests) await expect.poll(() => paused(page), { timeout: JOINED_MS }).toBe(false);
+	const [key, film] = await inSession(ana, (s) => [s.me, s.film!.id]);
+	await ana.goto(`${base()}/watch`); // leaving, with a goodbye
+	for (const page of guests) await expect(rosterRow(page, 'Ana')).toHaveCount(0, { timeout: 5000 });
+	await ana.waitForTimeout(3000);
+	for (const page of guests) {
+		expect(await inSession(page, (s) => [s.film?.id, s.room?.paused, s.room?.peers.length])).toEqual([film, false, 2]);
+		expect(await neighbours(page)).toBe(1); // each other
+		expect(await paused(page)).toBe(false);
+	}
+	await ana.goto(link);
+	await expect(ana.getByText('You put this film on.')).toBeVisible({ timeout: 15_000 });
+	expect(await inSession(ana, (s) => [s.me, s.film?.id, s.room?.paused])).toEqual([key, film, false]);
+	await ana.locator('input[type=file][accept^="video/"]').setInputFiles(films[0]);
+	await expect.poll(() => video(ana).evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+	for (const page of guests) await expect(rosterRow(page, 'Ana')).toContainText('has the film', { timeout: 10_000 });
+	await expect.poll(() => apart(ana, guests[0]), { timeout: 30_000 }).toBeLessThan(0.6);
+	await ana.getByRole('button', { name: 'Pause', exact: true }).click(); // still a controller
+	for (const page of guests) await expect.poll(() => paused(page), { timeout: 10_000 }).toBe(true);
+	await Promise.all([ana, ...guests].map(noControlCalls));
+});
+
+test('a film changes while someone is joining: they end on the new film', async ({ browser }) => {
+	test.setTimeout(150_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const first = await inSession(ana, (s) => s.film!.id);
+	await ana.getByText('Choose the video').locator('input[type=file]').setInputFiles(films[1]);
+	await expect(ana.getByRole('button', { name: 'Play the file' })).toBeVisible();
+	const cy = await joinAs(browser, link, 'Cy');
+	await expect.poll(() => inSession(cy, (s) => s?.film?.id ?? null), { timeout: 20_000 }).toBe(first);
+	await ana.getByRole('button', { name: 'Play the file' }).click();
+	await expect(cy.locator('h1')).toHaveText('second.mp4', { timeout: 30_000 });
+	const second = await inSession(ana, (s) => s.film!.id);
+	expect(second).not.toBe(first);
+	await expect.poll(() => video(cy).evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 45_000 }).toBeGreaterThanOrEqual(2);
+	expect(await inSession(cy, (s) => [s.film?.id, s.link])).toEqual([second, 'connected']);
+	await Promise.all([ana, cy].map(noControlCalls));
+});
+
+test('a starter returning on another browser gets control from Convex\'s grant', async ({ browser }) => {
+	test.setTimeout(150_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await expect(rosterRow(bo, 'Bo')).toContainText('full seed', { timeout: 60_000 });
+	const identity = await ana.evaluate(() => localStorage.getItem('local-identity'));
+	await ana.close(); // nobody left who could give it
+	await expect(rosterRow(bo, 'Ana')).toHaveCount(0, { timeout: 5000 });
+	const context = await browser.newContext();
+	await context.addInitScript(countCalls);
+	await context.addInitScript((id) => localStorage.setItem('local-identity', id!), identity);
+	const again = await context.newPage();
+	await again.goto(link);
+	await again.getByLabel('Your name').fill('Ana');
+	await again.getByRole('button', { name: 'Join' }).click();
+	await filmArrives(again);
+	await expect.poll(() => inSession(again, (s) => s.canControl), { timeout: 10_000 }).toBe(true);
+	const rooted = (page: Page) => inSession(page, (s) => {
+		const root = (s.state as unknown as { o: { root: string } }).o.root;
+		return s.state!.records().some((r) => r.author === root && r.body.kind === 'grant' && r.body.subject === s.me);
+	});
+	expect(await rooted(again)).toBe(true);
+	expect(await rooted(bo)).toBe(false);
+	await again.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => paused(bo), { timeout: JOINED_MS }).toBe(false);
+	await Promise.all([again, bo].map(noControlCalls));
 });
 
 test('the chat runs beside the picture and its controls, and the page keeps to a phone\'s width', async ({ browser }, testInfo) => {
@@ -904,8 +1048,7 @@ test('after a reload, the film’s source comes back as itself and opens the fil
 	await expect.poll(() => paused(bo), { timeout: 30_000 }).toBe(false);
 });
 
-// It makes no room link either, so nobody hears from it, nor it from them (the spec accepts this): it dials the film's
-// source the room names.
+// It makes no room link either, so nobody hears from it, nor it from them, and it knows of no film (the spec accepts this).
 test('a guest who can only connect through a relay is told why', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const { page: ana, link } = await start(browser, 'Ana');
@@ -978,6 +1121,7 @@ test('a fully cached viewer survives source departure and reload, then supplies 
 	await expect(rosterRow(bo, 'Bo')).toHaveAttribute('data-seed', 'true', { timeout: 30_000 });
 	await ana.close();
 	await expect(rosterRow(bo, 'Ana')).toHaveCount(0);
+	await bo.waitForTimeout(6000); // alone, it has the film from what the browser saved, 5 s apart
 	await bo.reload();
 	await filmArrives(bo);
 	await expect(rosterRow(bo, 'Bo')).toHaveAttribute('data-seed', 'true', { timeout: 15_000 });

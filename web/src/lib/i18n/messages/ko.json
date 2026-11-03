@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "다른 참가자에게 연결 중…",
 	"cowatch.view.drop": "또는 여기에 끌어다 놓기",
 	"cowatch.view.gettingMeta": "영화 메타데이터 가져오는 중…",
-	"cowatch.view.introHere": "{names}{count, plural, other { 님이}} 학습 자막으로 시청 중입니다. 영화는 누군가의 브라우저에서 내 브라우저로 바로 전달되므로, 먼저 다운로드할 필요가 없습니다.",
 	"cowatch.view.introInvited": "학습 자막으로 함께 보도록 초대받았습니다. 영화는 누군가의 브라우저에서 내 브라우저로 바로 전달되므로, 먼저 다운로드할 필요가 없습니다.",
 	"cowatch.view.join": "참여",
 	"cowatch.view.joining": "참여 중…",

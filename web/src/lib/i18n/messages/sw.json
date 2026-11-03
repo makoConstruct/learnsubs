@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Inaunganisha na wengine…",
 	"cowatch.view.drop": "au iburute hapa",
 	"cowatch.view.gettingMeta": "Inapata metadata ya filamu…",
-	"cowatch.view.introHere": "{names} {count, plural, one {anatazama} other {wanatazama}} na learnsub. Filamu inakuja moja kwa moja kutoka kwenye kivinjari cha mtu hadi chako, kwa hivyo hakuna cha kupakua kwanza.",
 	"cowatch.view.introInvited": "Umealikwa kutazama na learnsub. Filamu inakuja moja kwa moja kutoka kwenye kivinjari cha mtu hadi chako, kwa hivyo hakuna cha kupakua kwanza.",
 	"cowatch.view.join": "Jiunge",
 	"cowatch.view.joining": "Inajiunga…",

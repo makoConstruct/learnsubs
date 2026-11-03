@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Diğerlerine bağlanılıyor…",
 	"cowatch.view.drop": "veya buraya bırakın",
 	"cowatch.view.gettingMeta": "Film meta verileri alınıyor…",
-	"cowatch.view.introHere": "{names} {count, plural, one {bir learnsub ile izliyor} other {bir learnsub ile izliyorlar}}. Film doğrudan birinin tarayıcısından sizinkine gelir, bu yüzden önce indirilecek bir şey yok.",
 	"cowatch.view.introInvited": "Bir learnsub ile izlemeye davetlisiniz. Film doğrudan birinin tarayıcısından sizinkine gelir, bu yüzden önce indirilecek bir şey yok.",
 	"cowatch.view.join": "Katıl",
 	"cowatch.view.joining": "Katılınıyor…",

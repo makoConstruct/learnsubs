@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Prisijungiama prie kitų…",
 	"cowatch.view.drop": "arba vilkite jį čia",
 	"cowatch.view.gettingMeta": "Gaunami filmo metaduomenys…",
-	"cowatch.view.introHere": "{names} {count, plural, one {žiūri} other {žiūri}} su learnsubu. Filmas keliauja tiesiai iš kito žiūrovo naršyklės į jūsų, todėl nieko nereikia atsisiųsti iš anksto.",
 	"cowatch.view.introInvited": "Esate kviečiami žiūrėti su learnsubu. Filmas keliauja tiesiai iš kito žiūrovo naršyklės į jūsų, todėl nieko nereikia atsisiųsti iš anksto.",
 	"cowatch.view.join": "Prisijungti",
 	"cowatch.view.joining": "Prisijungiama…",

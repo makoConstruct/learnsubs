@@ -123,13 +123,12 @@ export class MeshNetwork implements Network {
 
 	/** Join the film's mesh, with no neighbour yet or none left: dial the peers watching it, the source
 	 * first, the others in a random order. A complete peer needs nobody; the others dial it. While unreachable, only
-	 * peers not yet tried are, until `retry` or the next try after the mesh was lost (`again`). With no room links, who's
-	 * here isn't known: the film's source, as the room has it, is dialled. */
+	 * peers not yet tried are, until `retry` or the next try after the mesh was lost (`again`). */
 	private async attach(again = false) {
 		const swarm = this.swarm, host = this.host;
 		// A peer that left, or is on another film, is tried afresh when it's back.
-		const ref = filmRef(swarm.film), source = host.film?.id === swarm.film ? host.film.source : null;
-		const here = (id: string) => (host.alone && id === source) || !!host.room?.peers.some((p) => p._id === id && p.film === ref);
+		const ref = filmRef(swarm.film);
+		const here = (id: string) => !!host.room?.peers.some((p) => p._id === id && p.film === ref);
 		for (const id of this.tried) if (!here(id)) this.tried.delete(id);
 		if (this.closed || host.isSource || this.bootstrapping || swarm.neighbours.size || (this.again && !again)) return;
 		this.bootstrapping = true;
@@ -141,7 +140,6 @@ export class MeshNetwork implements Network {
 			if (!r || f?.id !== swarm.film) return;
 			const untried = (id: string) => again || host.link !== 'unreachable' || !this.tried.has(id);
 			const others = r.peers.filter((p) => p._id !== host.me && p.film === ref && !p.unreachable && untried(p._id)).map((p) => p._id);
-			if (host.alone && f.source && !r.peers.some((p) => p._id === f.source) && untried(f.source)) others.push(f.source);
 			if (!others.length) {
 				if (again) this.later(); // nobody to ask yet: the backoff goes on
 				return;

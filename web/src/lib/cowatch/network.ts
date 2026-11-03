@@ -53,8 +53,6 @@ export interface Host {
 	/** This peer's row in the room. */
 	readonly mine: PeerRow | undefined;
 	readonly isSource: boolean;
-	/** No room links: who's here isn't known. */
-	readonly alone: boolean;
 	/** This peer's NAT mapping and the address families it reaches the internet in, from its STUN probe. */
 	readonly mapping: Mapping;
 	readonly reach: Reach | undefined;

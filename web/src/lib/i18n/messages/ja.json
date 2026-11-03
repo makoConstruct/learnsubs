@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "他の参加者に接続中…",
 	"cowatch.view.drop": "またはここにドロップ",
 	"cowatch.view.gettingMeta": "映画のメタデータを取得中…",
-	"cowatch.view.introHere": "{names}{count, plural, other {が}}ラーンサブで視聴中です。映画は誰かのブラウザから直接あなたのブラウザに届くので、先にダウンロードする必要はありません。",
 	"cowatch.view.introInvited": "ラーンサブでの視聴に招待されています。映画は誰かのブラウザから直接あなたのブラウザに届くので、先にダウンロードする必要はありません。",
 	"cowatch.view.join": "参加",
 	"cowatch.view.joining": "参加中…",

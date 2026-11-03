@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Povezovanje z drugimi …",
 	"cowatch.view.drop": "ali ga povlecite sem",
 	"cowatch.view.gettingMeta": "Pridobivanje metapodatkov filma …",
-	"cowatch.view.introHere": "{names} {count, plural, one {gleda} two {gledata} few {gledajo} other {gledajo}} z learnsubom. Film prihaja naravnost iz brskalnika nekoga drugega v vašega, zato vam ni treba ničesar prej prenesti.",
 	"cowatch.view.introInvited": "Povabljeni ste k gledanju z learnsubom. Film prihaja naravnost iz brskalnika nekoga drugega v vašega, zato vam ni treba ničesar prej prenesti.",
 	"cowatch.view.join": "Pridruži se",
 	"cowatch.view.joining": "Pridruževanje …",

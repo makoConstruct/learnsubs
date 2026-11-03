@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Свързване с останалите…",
 	"cowatch.view.drop": "или го пуснете тук",
 	"cowatch.view.gettingMeta": "Получаване на метаданните на филма…",
-	"cowatch.view.introHere": "{names} {count, plural, one {гледа} other {гледат}} с learnsub. Филмът идва директно от нечий браузър към вашия, така че няма нищо за изтегляне предварително.",
 	"cowatch.view.introInvited": "Поканени сте да гледате с learnsub. Филмът идва директно от нечий браузър към вашия, така че няма нищо за изтегляне предварително.",
 	"cowatch.view.join": "Присъедини се",
 	"cowatch.view.joining": "Присъединяване…",

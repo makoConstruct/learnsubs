@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Tengist hinum…",
 	"cowatch.view.drop": "eða slepptu því hér",
 	"cowatch.view.gettingMeta": "Sæki lýsigögn myndar…",
-	"cowatch.view.introHere": "{names} {count, plural, one {horfir} other {horfa}} með learnsub. Myndin kemur beint úr vafra einhvers í þinn, svo ekkert þarf að sækja fyrst.",
 	"cowatch.view.introInvited": "Þér er boðið að horfa með learnsub. Myndin kemur beint úr vafra einhvers í þinn, svo ekkert þarf að sækja fyrst.",
 	"cowatch.view.join": "Taka þátt",
 	"cowatch.view.joining": "Tengist…",

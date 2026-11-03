@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Ühendamine teistega…",
 	"cowatch.view.drop": "või lohista see siia",
 	"cowatch.view.gettingMeta": "Filmi metaandmete hankimine…",
-	"cowatch.view.introHere": "{names} {count, plural, one {vaatab} other {vaatavad}} koos learnsubiga. Film tuleb otse kellegi brauserist sinu omasse, nii et midagi pole vaja enne alla laadida.",
 	"cowatch.view.introInvited": "Sind on kutsutud vaatama koos learnsubiga. Film tuleb otse kellegi brauserist sinu omasse, nii et midagi pole vaja enne alla laadida.",
 	"cowatch.view.join": "Liitu",
 	"cowatch.view.joining": "Liitumine…",

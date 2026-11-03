@@ -311,6 +311,28 @@ describe('people a session’s starter gave control before', () => {
 		expect(await control(t, anon.token, (await join(t, anon.token, cyUser)).peer)).toBe(false);
 	});
 
+	it('saveTrust keeps whom the starter gave control to, for her later sessions, and forgets whom she took it from; nobody else’s', async () => {
+		const t = convexTest(schema, modules);
+		const anaUser = await user(t), boUser = await user(t), cyUser = await user(t);
+		const one = await start(t, anaUser);
+		const bo = await join(t, one.token, boUser), cy = await join(t, one.token, cyUser);
+		const trusted = () => t.run(async (ctx) => (await ctx.db.query('cowatchTrusted').collect()).map(({ by, of }) => ({ by, of })));
+		const save = (who: Id<'users'> | null, auth: Auth, target: Id<'cowatchPeers'>, control: boolean) =>
+			keyOf(t, target).then((k) => (who ? as(t, who) : t).mutation(api.cowatch.saveTrust, { ...auth, target: k, control }));
+		await save(cyUser, cy, bo.peer, true); // not the starter
+		await save(null, one.ana, bo.peer, true); // the starter, signed out
+		await save(anaUser, one.ana, (await join(t, one.token)).peer, true); // someone signed out
+		await save(anaUser, one.ana, one.ana.peer, true); // herself
+		expect(await trusted()).toEqual([]);
+		await save(anaUser, one.ana, bo.peer, true);
+		await save(anaUser, one.ana, bo.peer, true);
+		expect(await trusted()).toEqual([{ by: anaUser, of: boUser }]);
+		const two = await start(t, anaUser);
+		expect(await control(t, two.token, (await join(t, two.token, boUser)).peer)).toBe(true);
+		await save(anaUser, one.ana, bo.peer, false);
+		expect(await trusted()).toEqual([]);
+	});
+
 	it('gives the starter control from another browser', async () => {
 		const t = convexTest(schema, modules);
 		const anaUser = await user(t);
@@ -376,6 +398,22 @@ describe('everyone controls', () => {
 		expect(await control(t, three.token, (await join(t, three.token)).peer)).toBe(false);
 	});
 
+	it('saveEveryone keeps the starter’s choice for her later sessions; nobody else’s', async () => {
+		const t = convexTest(schema, modules);
+		const anaUser = await user(t), boUser = await user(t);
+		const one = await start(t, anaUser);
+		const bo = await join(t, one.token, boUser);
+		const setting = (who: Id<'users'>) => t.run(async (ctx) => !!(await ctx.db.get(who))!.cowatchEveryone);
+		await as(t, boUser).mutation(api.cowatch.saveEveryone, { ...bo, on: true });
+		await t.mutation(api.cowatch.saveEveryone, { ...one.ana, on: true }); // signed out
+		expect([await setting(anaUser), await setting(boUser)]).toEqual([false, false]);
+		await as(t, anaUser).mutation(api.cowatch.saveEveryone, { ...one.ana, on: true });
+		expect(await setting(anaUser)).toBe(true);
+		expect(await as(t, anaUser).mutation(api.cowatch.create, { key: newKey(), token: `room-token${fresh()}`, peerSecret: `peer-secret${fresh()}`, ...look })).toMatchObject({ everyone: true });
+		await as(t, anaUser).mutation(api.cowatch.saveEveryone, { ...one.ana, on: false });
+		expect(await setting(anaUser)).toBe(false);
+	});
+
 	it('saves nothing for someone who didn’t start the session', async () => {
 		const t = convexTest(schema, modules);
 		const boUser = await user(t);
@@ -404,12 +442,12 @@ describe('the door', () => {
 	it('join returns root, and door lists peers seen recently, newest first, at most 16', async () => {
 		const t = convexTest(schema, modules);
 		const ana = await entering(t, token, true);
-		expect(ana.r).toEqual({ peer: ana.auth.peer, root: jwk.x, control: true, everyone: false, door: [] });
+		expect(ana.r).toEqual({ peer: ana.auth.peer, root: jwk.x, control: true, everyone: false, starter: false, door: [] }); // signed out: nobody to remember
 		const joined: string[] = [ana.key];
 		for (let i = 0; i < 19; i++) {
 			vi.setSystemTime(Date.now() + 1000);
 			const p = await entering(t);
-			expect(p.r).toMatchObject({ root: jwk.x, control: false, everyone: false });
+			expect(p.r).toMatchObject({ root: jwk.x, control: false, everyone: false, starter: false });
 			expect(p.r.door).toEqual(joined.slice(-16).reverse());
 			joined.push(p.key);
 		}
@@ -462,7 +500,7 @@ describe('the door', () => {
 		await t.run((ctx) => ctx.db.patch(room!.room, { film: { id: 'film-id-1234567890abc', title: 'Film', size: 10, type: 'video/mp4', duration: 1, source: ana.auth.peer } }));
 		expect(await t.mutation(api.cowatch.rejoin, { ...ana.auth, key, token, sameTab: false })).toBe(false); // her tab may still be there
 		vi.setSystemTime(Date.now() + STALE_MS + 1000);
-		expect(await t.mutation(api.cowatch.rejoin, { ...ana.auth, key, token, sameTab: false })).toEqual({ peer: ana.auth.peer, root: jwk.x, control: true, everyone: false, door: [] });
+		expect(await t.mutation(api.cowatch.rejoin, { ...ana.auth, key, token, sameTab: false })).toEqual({ peer: ana.auth.peer, root: jwk.x, control: true, everyone: false, starter: false, relay: false, door: [] });
 		const shown = (await t.query(api.cowatch.room, { token }))!;
 		expect(shown.peers.map((p) => p._id)).toEqual([key]);
 		expect(shown.film!.source).toBe(key);
@@ -542,17 +580,18 @@ describe('the door', () => {
 		const anaUser = await t.run((ctx) => ctx.db.insert('users', {})), boUser = await t.run((ctx) => ctx.db.insert('users', {}));
 		const anaAs = t.withIdentity({ subject: `${anaUser}|session` }), boAs = t.withIdentity({ subject: `${boUser}|session` });
 		await t.run((ctx) => ctx.db.insert('cowatchTrusted', { by: anaUser, of: boUser }));
-		await anaAs.mutation(api.cowatch.create, { token, key: newKey(), peerSecret: 'peer-secret-ana-1234567890', ...look });
+		expect(await anaAs.mutation(api.cowatch.create, { token, key: newKey(), peerSecret: 'peer-secret-ana-1234567890', ...look })).toMatchObject({ control: true, starter: true });
 		const key = newKey(), bo = await boAs.mutation(api.cowatch.join, { token, key, peerSecret: 'peer-secret-bo-12345678901', ...look });
-		expect(bo.control).toBe(true);
+		expect(bo).toMatchObject({ control: true, starter: false });
 		const rec = new Packer().unpack(Uint8Array.from(atob((await boAs.action(api.cowatch.attest, { peer: bo.peer, secret: 'peer-secret-bo-12345678901', token }))!), (c) => c.charCodeAt(0)).buffer) as Rec;
 		expect(rec.body).toEqual({ kind: 'grant', subject: key, on: true });
 		const again = await anaAs.mutation(api.cowatch.join, { token, key: newKey(), peerSecret: 'peer-secret-ana-0987654321', ...look });
-		expect(again.control).toBe(true);
+		expect(again).toMatchObject({ control: true, starter: true });
 		expect(await anaAs.action(api.cowatch.attest, { peer: again.peer, secret: 'peer-secret-ana-0987654321', token })).not.toBeNull();
 		await t.run(async (ctx) => { for (const r of await ctx.db.query('cowatchTrusted').collect()) await ctx.db.delete(r._id); });
 		expect(await boAs.action(api.cowatch.attest, { peer: bo.peer, secret: 'peer-secret-bo-12345678901', token })).toBeNull();
-		expect(await boAs.mutation(api.cowatch.rejoin, { peer: bo.peer, secret: 'peer-secret-bo-12345678901', key, token, sameTab: true })).toMatchObject({ control: false });
+		expect(await boAs.mutation(api.cowatch.rejoin, { peer: bo.peer, secret: 'peer-secret-bo-12345678901', key, token, sameTab: true })).toMatchObject({ control: false, starter: false });
+		expect(await anaAs.mutation(api.cowatch.rejoin, { peer: again.peer, secret: 'peer-secret-ana-0987654321', key: await keyOf(t, again.peer), token, sameTab: true })).toMatchObject({ control: true, starter: true });
 	});
 
 	it('create says whether everyone controls, from the account’s setting', async () => {
@@ -570,12 +609,12 @@ describe('the door', () => {
 		expect(await t.mutation(api.cowatch.signal, { ...ana.auth, to: bo.key, data: 'offer' })).toBe(true);
 		expect(await t.mutation(api.cowatch.signal, { ...ana.auth, to: cy.key, data: 'lost' })).toBe(false);
 		expect(await t.mutation(api.cowatch.signal, { ...ana.auth, to: newKey(), data: 'lost' })).toBe(false);
-		const got = await t.query(api.cowatch.signals, bo.auth);
+		const got = (await t.query(api.cowatch.signals, { ...bo.auth, key: bo.key }))!;
 		expect(got).toEqual([{ _id: expect.any(String), from: ana.key, data: 'offer' }]);
-		expect(await t.query(api.cowatch.signals, cy.auth)).toEqual([]);
-		expect(await t.query(api.cowatch.signals, ana.auth)).toEqual([]);
+		expect(await t.query(api.cowatch.signals, { ...cy.auth, key: cy.key })).toEqual([]);
+		expect(await t.query(api.cowatch.signals, { ...ana.auth, key: ana.key })).toEqual([]);
 		await t.mutation(api.cowatch.ack, { ...bo.auth, ids: [got[0]._id] });
-		expect(await t.query(api.cowatch.signals, bo.auth)).toEqual([]);
+		expect(await t.query(api.cowatch.signals, { ...bo.auth, key: bo.key })).toEqual([]);
 	});
 
 	// A dial it isn't waiting for would hold a pair's tie-break until it timed out: the sender gives it up at once instead.
@@ -584,7 +623,27 @@ describe('the door', () => {
 		const ana = await entering(t, token, true), bo = await entering(t);
 		await t.mutation(api.cowatch.leaveNow, bo.auth);
 		expect(await t.mutation(api.cowatch.signal, { ...ana.auth, to: bo.key, data: 'offer' })).toBe(false);
-		expect(await t.query(api.cowatch.signals, bo.auth)).toEqual([]);
+		await t.mutation(api.cowatch.rejoin, { ...bo.auth, key: bo.key, token, sameTab: true });
+		expect(await t.query(api.cowatch.signals, { ...bo.auth, key: bo.key })).toEqual([]);
+	});
+
+	// The tab then asks to come back once (session.svelte.ts comeBack): Convex has no room subscription to tell it.
+	it('signals is null once the row isn\'t the tab\'s: offline, on another key, a wrong secret, or gone with the room', async () => {
+		const t = convexTest(schema, modules);
+		const ana = await entering(t, token, true), bo = await entering(t);
+		const signals = (auth = bo.auth, key = bo.key) => t.query(api.cowatch.signals, { ...auth, key });
+		expect(await signals()).toEqual([]);
+		expect(await signals(bo.auth, ana.key)).toBeNull();
+		expect(await signals({ ...bo.auth, secret: 'peer-secret-wrong-12345678' })).toBeNull();
+		await t.run((ctx) => ctx.db.patch(bo.auth.peer, { online: false })); // as the hourly sweep leaves it
+		expect(await signals()).toBeNull();
+		vi.setSystemTime(Date.now() + STALE_MS + 1000);
+		const other = newKey();
+		await t.mutation(api.cowatch.rejoin, { ...bo.auth, key: other, token, sameTab: false }); // another tab takes the row
+		expect(await signals()).toBeNull();
+		expect(await signals(bo.auth, other)).toEqual([]);
+		await t.mutation(internal.cowatch.dropRoom, { room: (await t.run((ctx) => ctx.db.get(ana.auth.peer)))!.room });
+		expect(await signals(bo.auth, other)).toBeNull();
 	});
 
 	it('exists is true for a room, false otherwise', async () => {

@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Verbinden met de anderen…",
 	"cowatch.view.drop": "of sleep hem hierheen",
 	"cowatch.view.gettingMeta": "Filmmetadata ophalen…",
-	"cowatch.view.introHere": "{names} {count, plural, one {kijkt} other {kijken}} met een learnsub. De film komt rechtstreeks van iemands browser naar de jouwe, dus je hoeft eerst niets te downloaden.",
 	"cowatch.view.introInvited": "Je bent uitgenodigd om met een learnsub mee te kijken. De film komt rechtstreeks van iemands browser naar de jouwe, dus je hoeft eerst niets te downloaden.",
 	"cowatch.view.join": "Deelnemen",
 	"cowatch.view.joining": "Deelnemen…",

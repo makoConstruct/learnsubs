@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Connessione agli altri in corso…",
 	"cowatch.view.drop": "o trascinalo qui",
 	"cowatch.view.gettingMeta": "Recupero metadati del film…",
-	"cowatch.view.introHere": "{names} {count, plural, one {sta} other {stanno}} guardando con un learnsub. Il film arriva direttamente dal browser di qualcuno al tuo, quindi non c'è niente da scaricare prima.",
 	"cowatch.view.introInvited": "Hai ricevuto un invito a guardare con un learnsub. Il film arriva direttamente dal browser di qualcuno al tuo, quindi non c'è niente da scaricare prima.",
 	"cowatch.view.join": "Partecipa",
 	"cowatch.view.joining": "Partecipazione in corso…",

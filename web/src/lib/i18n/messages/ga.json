@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Ag nascadh leis na daoine eile…",
 	"cowatch.view.drop": "nó scaoil anseo é",
 	"cowatch.view.gettingMeta": "Ag fáil mheiteashonraí an scannáin…",
-	"cowatch.view.introHere": "{count, plural, other {Tá}} {names} ag féachaint le learnsub. Tagann an scannán díreach ó bhrabhsálaí duine éigin go dtí do cheannsa, mar sin níl aon rud le híoslódáil ar dtús.",
 	"cowatch.view.introInvited": "Tugadh cuireadh duit féachaint le learnsub. Tagann an scannán díreach ó bhrabhsálaí duine éigin go dtí do cheannsa, mar sin níl aon rud le híoslódáil ar dtús.",
 	"cowatch.view.join": "Téigh isteach",
 	"cowatch.view.joining": "Ag dul isteach…",

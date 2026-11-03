@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "სხვებთან დაკავშირება…",
 	"cowatch.view.drop": "ან ჩააგდეთ აქ",
 	"cowatch.view.gettingMeta": "ფილმის მეტამონაცემების მიღება…",
-	"cowatch.view.introHere": "{names} {count, plural, one {უყურებს} other {უყურებენ}} learnsub-ით. ფილმი პირდაპირ ვიღაცის ბრაუზერიდან მოდის თქვენსაში, ამიტომ წინასწარ ჩამოსატვირთი არაფერია.",
 	"cowatch.view.introInvited": "მოწვეული ხართ learnsub-ით საყურებლად. ფილმი პირდაპირ ვიღაცის ბრაუზერიდან მოდის თქვენსაში, ამიტომ წინასწარ ჩამოსატვირთი არაფერია.",
 	"cowatch.view.join": "შეერთება",
 	"cowatch.view.joining": "უერთდებით…",

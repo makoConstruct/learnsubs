@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Kumokonekta sa iba…",
 	"cowatch.view.drop": "o i-drop ito rito",
 	"cowatch.view.gettingMeta": "Kumukuha ng metadata ng pelikula…",
-	"cowatch.view.introHere": "{names} {count, plural, one {ay nanonood} other {ay nanonood}} gamit ang isang learnsub. Ang pelikula ay diretso mula sa browser ng isang tao patungo sa iyo, kaya walang kailangang i-download muna.",
 	"cowatch.view.introInvited": "Inanyayahan kang manood gamit ang isang learnsub. Ang pelikula ay diretso mula sa browser ng isang tao patungo sa iyo, kaya walang kailangang i-download muna.",
 	"cowatch.view.join": "Sumali",
 	"cowatch.view.joining": "Sumasali…",

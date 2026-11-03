@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Besteekin konektatzen…",
 	"cowatch.view.drop": "edo jaregin hemen",
 	"cowatch.view.gettingMeta": "Filmaren metadatuak eskuratzen…",
-	"cowatch.view.introHere": "{names} {count, plural, one {ikusten ari da} other {ikusten ari dira}} learnsub batekin. Filma norbaiten nabigatzailetik zurenera dator zuzenean, beraz, ez dago ezer deskargatu beharrik.",
 	"cowatch.view.introInvited": "Gonbidatuta zaude learnsub batekin ikustera. Filma norbaiten nabigatzailetik zurenera dator zuzenean, beraz, ez dago ezer deskargatu beharrik.",
 	"cowatch.view.join": "Batu",
 	"cowatch.view.joining": "Batzean…",

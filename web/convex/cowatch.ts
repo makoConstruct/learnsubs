@@ -121,7 +121,7 @@ export const create = mutation({
 		});
 		const peer = await ctx.db.insert('cowatchPeers', { ...newPeer(room, a, true, user, now), started: true });
 		await present(ctx, { _id: peer, room }, now);
-		return { peer, root, control: true, everyone, door: [] as Key[] };
+		return { peer, root, control: true, everyone, starter: !!user, door: [] as Key[] };
 	}
 });
 
@@ -140,13 +140,13 @@ export const join = mutation({
 		const now = Date.now(), user = await caller(ctx, a.token, a.as), control = await trusted(ctx, room, user);
 		const peer = await ctx.db.insert('cowatchPeers', newPeer(room._id, a, control, user, now));
 		await present(ctx, { _id: peer, room: room._id }, now);
-		return { peer, root, control, everyone: !!room.everyone, door: await doorList(ctx, room._id, a.key, now) };
+		return { peer, root, control, everyone: !!room.everyone, starter: !!user && user === room.starter, door: await doorList(ctx, room._id, a.key, now) };
 	}
 });
 
 /** Back after a reload, as the same person, on `key` (a browser that lost its old one has a new one), looking as they
- * do now (`look`; older pages leave it out). False if this browser's row is gone, in use by another of its tabs, or if
- * another row has the key. */
+ * do now (`look`; older pages leave it out), and still bringing a relay if they were (`relay`). False if this browser's
+ * row is gone, in use by another of its tabs, or if another row has the key. */
 export const rejoin = mutation({
 	args: { ...auth, key: v.string(), token: v.string(), sameTab: v.boolean(), as: proof, look: v.optional(v.object(look)) },
 	handler: async (ctx, { peer, secret, key, token, sameTab, as, look: current }) => {
@@ -167,7 +167,8 @@ export const rejoin = mutation({
 			film: undefined, readyAt: undefined
 		});
 		await present(ctx, p, now);
-		return { peer, root, control: await vouched(ctx, room, p, user), everyone: !!room.everyone, door: await doorList(ctx, room._id, key, now) };
+		return { peer, root, control: await vouched(ctx, room, p, user), everyone: !!room.everyone, starter: !!user && user === room.starter, relay: !!p.relay,
+			door: await doorList(ctx, room._id, key, now) };
 	}
 });
 
@@ -417,6 +418,30 @@ export const everyone = mutation({
 	}
 });
 
+/** The room's starter keeps whom they gave control to, or took it from, for their later sessions (`trusted`). Anyone
+ * else's say isn't kept. Control itself is the room's state (src/lib/cowatch/room/state.ts). */
+export const saveTrust = mutation({
+	args: { ...auth, target: v.string(), control: v.boolean(), as: proof },
+	handler: async (ctx, { peer, secret, target, control, as }) => {
+		const { p, room } = await me(ctx, peer, secret);
+		const by = room.starter, of = (await rowWithKey(ctx, p.room, target))?.user;
+		if (!by || !of || of === by || (await caller(ctx, room.token, as)) !== by) return;
+		const had = await trust(ctx, by, of);
+		if (control && !had) await ctx.db.insert('cowatchTrusted', { by, of });
+		if (!control && had) await ctx.db.delete(had._id);
+	}
+});
+
+/** The room's starter, signed in, starts their later sessions with everyone in control, or not, as they last left it. */
+export const saveEveryone = mutation({
+	args: { ...auth, on: v.boolean() },
+	handler: async (ctx, { peer, secret, on }) => {
+		const { room } = await me(ctx, peer, secret);
+		const user = await getAuthUserId(ctx);
+		if (user && user === room.starter) await ctx.db.patch(user, { cowatchEveryone: on || undefined });
+	}
+});
+
 /** A controller signed in with a relay saved on their account brings it to the session, or stops; anyone may stop. */
 export const bring = mutation({
 	args: { ...auth, on: v.boolean() },
@@ -468,11 +493,13 @@ export const signal = mutation({
 	}
 });
 
+/** The signals waiting for the peer with `key`; null once its row isn't theirs or isn't in the room: gone offline (the
+ * hourly sweep), taken by another of its browser's tabs, or deleted with the room. */
 export const signals = query({
-	args: auth,
-	handler: async (ctx, { peer, secret }) => {
+	args: { ...auth, key: v.string() },
+	handler: async (ctx, { peer, secret, key }) => {
 		const p = await ctx.db.get(peer);
-		if (!p || !sameSecret(p.secret, secret)) return [];
+		if (!p || !sameSecret(p.secret, secret) || p.key !== key || !p.online) return null;
 		const waiting = await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', peer)).take(MAX_WAITING);
 		const from = await Promise.all(waiting.map((s) => ctx.db.get(s.from)));
 		return waiting.flatMap((s, i) => {

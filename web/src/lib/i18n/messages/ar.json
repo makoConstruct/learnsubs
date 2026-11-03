@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "جارٍ الاتصال بالآخرين…",
 	"cowatch.view.drop": "أو أفلته هنا",
 	"cowatch.view.gettingMeta": "جارٍ الحصول على بيانات الفيلم…",
-	"cowatch.view.introHere": "{names} {count, plural, one {يشاهد} two {يشاهدان} other {يشاهدون}} مع learnsub. يصل الفيلم مباشرة من متصفح أحدهم إلى متصفحك، فلا حاجة إلى تنزيل أي شيء أولًا.",
 	"cowatch.view.introInvited": "أنت مدعو إلى المشاهدة مع learnsub. يصل الفيلم مباشرة من متصفح أحدهم إلى متصفحك، فلا حاجة إلى تنزيل أي شيء أولًا.",
 	"cowatch.view.join": "انضم",
 	"cowatch.view.joining": "جارٍ الانضمام…",

@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Pripája sa k ostatným…",
 	"cowatch.view.drop": "alebo ho sem presuňte",
 	"cowatch.view.gettingMeta": "Získavajú sa metadáta filmu…",
-	"cowatch.view.introHere": "{names} {count, plural, one {pozerá} few {pozerajú} other {pozerajú}} s learnsubom. Film ide priamo z prehliadača niekoho iného do vášho, takže nemusíte nič vopred sťahovať.",
 	"cowatch.view.introInvited": "Ste pozvaní na pozeranie s learnsubom. Film ide priamo z prehliadača niekoho iného do vášho, takže nemusíte nič vopred sťahovať.",
 	"cowatch.view.join": "Pripojiť sa",
 	"cowatch.view.joining": "Pripája sa…",

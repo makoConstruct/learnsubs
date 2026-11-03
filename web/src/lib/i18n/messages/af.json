@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Verbind met die ander…",
 	"cowatch.view.drop": "of los dit hier",
 	"cowatch.view.gettingMeta": "Kry filmmetadata…",
-	"cowatch.view.introHere": "{names} {count, plural, one {is} other {is}} besig om met 'n learnsub te kyk. Die film kom direk van iemand se blaaier na joune, so daar is niks om eers af te laai nie.",
 	"cowatch.view.introInvited": "Jy is genooi om met 'n learnsub saam te kyk. Die film kom direk van iemand se blaaier na joune, so daar is niks om eers af te laai nie.",
 	"cowatch.view.join": "Sluit aan",
 	"cowatch.view.joining": "Sluit aan…",

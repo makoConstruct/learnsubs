@@ -26,10 +26,10 @@
 	// name; someone coming back (after a reload) is let straight in as themselves.
 	let { token }: { token: string } = $props();
 	const client = useConvexClient();
-	const preview = useQuery(api.cowatch.room, () => ({ token }));
 	const session = $derived(cowatch.session?.token === token ? cowatch.session : null);
+	const exists = useQuery(api.cowatch.exists, () => (session ? 'skip' : { token }));
 	// The film's other titles are looked up here, not sent, so each viewer reads their own language's.
-	const shownFilm = $derived(session?.film ?? preview.data?.film);
+	const shownFilm = $derived(session?.film);
 	const filmFiles = useQuery(api.entries.byFile, () => (session?.film?.fp ? { fp: session.film.fp } : 'skip'));
 	const filmMedia = $derived(filmFiles.data?.find((row) => row.entry.title === shownFilm?.title)?.entry.media);
 	let asking = $state(false), busy = $state(false), error = $state('');
@@ -73,7 +73,7 @@
 	watchErrors('cowatch', () => [error, session?.error, session?.connectionFailure?.message]);
 	provide('cowatch', () => {
 		const s = session;
-		if (!s) return { data: { joined: false, asking, busy, error, found: !!preview.data } };
+		if (!s) return { data: { joined: false, asking, busy, error, found: !!exists.data } };
 		const room = s.room;
 		return { data: {
 			joined: true, me: s.me, isSource: s.isSource, link: s.link, connectionFailure: s.connectionFailure, relays: s.relayCount, mapping: s.mapping,
@@ -102,18 +102,17 @@
 {#if error}<p class="error">{error} <ReportButton category="together" detail={error} /></p>{/if}
 
 {#if !session}
-	{#if !preview.isLoading && !preview.data}
+	{#if exists.data === false}
 		<p>{t('cowatch.view.noSession')}</p>
 	{:else if asking}
-		{@const here = preview.data?.peers ?? []}
-		<p class="intro measure">{#if here.length}{@const [before, after] = tAround('cowatch.view.introHere', 'names', { count: here.length })}{before}<b>{here.map((p) => p.name).join(', ')}</b>{after}{:else}{t('cowatch.view.introInvited')}{/if}</p>
+		<p class="intro measure">{t('cowatch.view.introInvited')}</p>
 		<Identity action={t('cowatch.view.join')} {busy} onsubmit={join} />
 	{:else}
 		<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('cowatch.view.joining')}</p>
 	{/if}
 {:else}
 	{@const s = session}
-	{#if !s.film}
+	{#if !s.film && s.link === 'none'}
 		<p class="measure">{t('cowatch.view.nothing')}</p>
 	{:else if reopening}
 		<section class="measure" style="display:grid;gap:16px">

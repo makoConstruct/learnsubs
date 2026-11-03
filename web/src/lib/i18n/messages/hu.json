@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Kapcsolódás a többiekhez…",
 	"cowatch.view.drop": "vagy húzd ide",
 	"cowatch.view.gettingMeta": "Film metaadatainak lekérése…",
-	"cowatch.view.introHere": "{names} {count, plural, one {néz} other {néznek}} egy learnsubbal. A film közvetlenül valaki böngészőjéből érkezik a tiédbe, így nem kell semmit előre letölteni.",
 	"cowatch.view.introInvited": "Meghívást kaptál a nézésre egy learnsubbal. A film közvetlenül valaki böngészőjéből érkezik a tiédbe, így nem kell semmit előre letölteni.",
 	"cowatch.view.join": "Csatlakozás",
 	"cowatch.view.joining": "Csatlakozás…",

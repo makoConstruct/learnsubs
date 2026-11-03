@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "ከሌሎች ጋር በመገናኘት ላይ…",
 	"cowatch.view.drop": "ወይም እዚህ ይጣሉት",
 	"cowatch.view.gettingMeta": "የፊልም ሜታዳታ በማግኘት ላይ…",
-	"cowatch.view.introHere": "{names} በለርንሰብ {count, plural, one {እየተመለከቱ ነው} other {እየተመለከቱ ነው}}። ፊልሙ በቀጥታ ከአንድ ሰው አሳሽ ወደ እርስዎ አሳሽ ይመጣል፤ ስለዚህ አስቀድሞ የሚወርድ ነገር የለም።",
 	"cowatch.view.introInvited": "በለርንሰብ አብረው እንዲመለከቱ ተጋብዘዋል። ፊልሙ በቀጥታ ከአንድ ሰው አሳሽ ወደ እርስዎ አሳሽ ይመጣል፤ ስለዚህ አስቀድሞ የሚወርድ ነገር የለም።",
 	"cowatch.view.join": "ይቀላቀሉ",
 	"cowatch.view.joining": "በመቀላቀል ላይ…",

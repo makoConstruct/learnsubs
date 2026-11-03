@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "ກຳລັງເຊື່ອມຕໍ່ກັບຄົນອື່ນ…",
 	"cowatch.view.drop": "ຫຼື ລາກມາວາງທີ່ນີ້",
 	"cowatch.view.gettingMeta": "ກຳລັງຮັບຂໍ້ມູນເມຕາຂອງຮູບເງົາ…",
-	"cowatch.view.introHere": "{count, plural, other {{names} ກຳລັງເບິ່ງພ້ອມ learnsub.}} ຮູບເງົາຈະສົ່ງກົງຈາກບຣາວເຊີຂອງໃຜຜູ້ໜຶ່ງມາຫາບຣາວເຊີຂອງທ່ານ, ສະນັ້ນບໍ່ຕ້ອງດາວໂຫຼດຫຍັງກ່ອນ.",
 	"cowatch.view.introInvited": "ທ່ານຖືກເຊີນໃຫ້ເບິ່ງພ້ອມ learnsub. ຮູບເງົາຈະສົ່ງກົງຈາກບຣາວເຊີຂອງໃຜຜູ້ໜຶ່ງມາຫາບຣາວເຊີຂອງທ່ານ, ສະນັ້ນບໍ່ຕ້ອງດາວໂຫຼດຫຍັງກ່ອນ.",
 	"cowatch.view.join": "ເຂົ້າຮ່ວມ",
 	"cowatch.view.joining": "ກຳລັງເຂົ້າຮ່ວມ…",

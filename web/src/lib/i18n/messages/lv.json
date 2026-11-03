@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Savienojas ar citiem…",
 	"cowatch.view.drop": "vai velciet to šeit",
 	"cowatch.view.gettingMeta": "Iegūst filmas metadatus…",
-	"cowatch.view.introHere": "{names} {count, plural, zero {skatās} one {skatās} other {skatās}} ar learnsubu. Filma nāk tieši no kāda cita pārlūkprogrammas uz jūsējo, tāpēc iepriekš nekas nav jālejupielādē.",
 	"cowatch.view.introInvited": "Jūs aicina skatīties ar learnsubu. Filma nāk tieši no kāda cita pārlūkprogrammas uz jūsējo, tāpēc iepriekš nekas nav jālejupielādē.",
 	"cowatch.view.join": "Pievienoties",
 	"cowatch.view.joining": "Pievienojas…",

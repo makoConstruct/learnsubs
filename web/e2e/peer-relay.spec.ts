@@ -406,8 +406,8 @@ const unreachable = async (page: Page) => (await statuses(page)).map((s) => s.un
 const settle = (page: Page) => page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
 /** A viewer's session in the room `peers` (the source first), its swarm a stand-in: `join` gets a neighbour or not as
- * `answer` says. Its client records the mutations' arguments; its room links, its status each time it changes. Who's
- * here comes from the room's state, a stand-in too. */
+ * `answer` says. Its client records the mutations' arguments; its room links, its status each time it changes. The room
+ * comes from the room's state, a stand-in too. */
 async function sessionFixture(page: Page, peers: RoomPeer[]) {
 	await page.goto(`${base()}/watch`);
 	await page.evaluate(async ({ peers, LENGTH, FILM }) => {
@@ -424,11 +424,11 @@ async function sessionFixture(page: Page, peers: RoomPeer[]) {
 			action: async () => [] }, 'fixture');
 		w.session.me = 'viewer' as NonNullable<SessionType['me']>;
 		const room = (peers: RoomPeer[], mine: string | null = FILM, film = FILM) => ({ film: { id: film, source: 'source', size: LENGTH, type: 'video/mp4' },
-			ctrlTs: 0, peers: [{ _id: 'viewer', film: mine ?? undefined }, ...peers].map((p) => ({ unreachable: false, lag: 0, ...p, film: p.film && filmRef(p.film) })) }) as unknown as NonNullable<SessionType['room']>;
+			ctrlTs: 0, gone: [], peers: [{ _id: 'viewer', film: mine ?? undefined }, ...peers].map((p) => ({ unreachable: false, lag: 0, ...p, film: p.film && filmRef(p.film) })) }) as unknown as NonNullable<SessionType['room']>;
 		w.session.room = room(peers);
-		const here = { peers: w.session.room.peers };
+		const here = { room: w.session.room };
 		const inside = w.session as unknown as { state: unknown; links: unknown; status: () => { film?: string; unreachable: boolean } };
-		inside.state = { view: () => ({ peers: here.peers, gone: [] }) };
+		inside.state = { view: () => here.room };
 		inside.links = { neighbours: new Set(['someone']), statusChanged: () => { const { film, unreachable } = inside.status(); w.statuses.push({ film, unreachable }); } };
 		const neighbours = new Map<string, unknown>();
 		const swarm = { film: FILM, readyState: true, ready: Promise.resolve(), neighbours, diagnostics: new Map(), lastFailure: null,
@@ -447,15 +447,14 @@ async function sessionFixture(page: Page, peers: RoomPeer[]) {
 		const network = '/src/lib/cowatch/mesh-network.svelte.ts';
 		const { MeshNetwork } = await import(/* @vite-ignore */ network) as typeof import('../src/lib/cowatch/mesh-network.svelte');
 		const internal = w.session as unknown as { net: InstanceType<typeof MeshNetwork>; host: () => ConstructorParameters<typeof MeshNetwork>[0];
-			loadFilm: () => void; update: (r: NonNullable<SessionType['room']>) => void };
+			loadFilm: () => void; show: () => void };
 		internal.loadFilm = () => {}; // These isolate lifecycle decisions, not metadata/service-worker IO.
 		const net = internal.net = new MeshNetwork(internal.host(), swarm);
 		w.attach = () => (net as unknown as { attach: () => Promise<void> }).attach(); // as each room update does
 		w.isolate = () => { neighbours.clear(); swarm.onisolated(); };
 		w.update = (peers, mine, film) => {
-			const r = room(peers, mine, film);
-			here.peers = r.peers;
-			internal.update(r);
+			here.room = room(peers, mine, film);
+			internal.show();
 		};
 	}, { peers, LENGTH, FILM });
 	return {

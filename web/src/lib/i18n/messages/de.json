@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Verbindung zu den anderen wird hergestellt…",
 	"cowatch.view.drop": "oder hier ablegen",
 	"cowatch.view.gettingMeta": "Filmmetadaten werden abgerufen…",
-	"cowatch.view.introHere": "{names} {count, plural, one {sieht} other {sehen}} sich den Film mit einem Learnsub an. Der Film kommt direkt aus dem Browser einer anderen Person in deinen, du musst also vorher nichts herunterladen.",
 	"cowatch.view.introInvited": "Du bist eingeladen, einen Film mit Learnsub gemeinsam anzusehen. Der Film kommt direkt aus dem Browser einer anderen Person in deinen, du musst also vorher nichts herunterladen.",
 	"cowatch.view.join": "Beitreten",
 	"cowatch.view.joining": "Beitritt läuft…",

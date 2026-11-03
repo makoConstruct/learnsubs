@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Connectant amb els altres…",
 	"cowatch.view.drop": "o deixeu-lo anar aquí",
 	"cowatch.view.gettingMeta": "Obtenint metadades de la pel·lícula…",
-	"cowatch.view.introHere": "{names} {count, plural, one {està} other {estan}} mirant amb un learnsub. La pel·lícula va directament del navegador d'algú al vostre, així que no cal baixar res abans.",
 	"cowatch.view.introInvited": "Us han convidat a mirar amb un learnsub. La pel·lícula va directament del navegador d'algú al vostre, així que no cal baixar res abans.",
 	"cowatch.view.join": "Uneix-te",
 	"cowatch.view.joining": "S'està unint…",

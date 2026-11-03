@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "E tūhono ana ki ētahi atu…",
 	"cowatch.view.drop": "tukuna mai rānei ki konei",
 	"cowatch.view.gettingMeta": "E tiki ana i te metararaunga o te kiriata…",
-	"cowatch.view.introHere": "{count, plural, one {Kei te mātakitaki a {names}} other {Kei te mātakitaki tahi a {names}}} me tētahi learnsub. Ka rere tōtika mai te kiriata i te pūtirotiro o tētahi tangata ki tōu, nō reira kāore he mea hei tikiake i te tuatahi.",
 	"cowatch.view.introInvited": "Kua pōwhiritia koe ki te mātakitaki me tētahi learnsub. Ka rere tōtika mai te kiriata i te pūtirotiro o tētahi tangata ki tōu, nō reira kāore he mea hei tikiake i te tuatahi.",
 	"cowatch.view.join": "Uru",
 	"cowatch.view.joining": "E uru ana…",

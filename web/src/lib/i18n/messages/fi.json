@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Yhdistetään muihin…",
 	"cowatch.view.drop": "tai pudota se tähän",
 	"cowatch.view.gettingMeta": "Haetaan elokuvan metadataa…",
-	"cowatch.view.introHere": "{names} {count, plural, one {katsoo} other {katsovat}} learnsubin kanssa. Elokuva tulee suoraan jonkun selaimesta sinun selaimeesi, joten mitään ei tarvitse ladata ensin.",
 	"cowatch.view.introInvited": "Sinut on kutsuttu katsomaan learnsubin kanssa. Elokuva tulee suoraan jonkun selaimesta sinun selaimeesi, joten mitään ei tarvitse ladata ensin.",
 	"cowatch.view.join": "Liity",
 	"cowatch.view.joining": "Liitytään…",

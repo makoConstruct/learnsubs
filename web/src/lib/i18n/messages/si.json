@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "අනෙක් අයට සම්බන්ධ වෙමින්…",
 	"cowatch.view.drop": "හෝ එය මෙතැනට ඇද දමන්න",
 	"cowatch.view.gettingMeta": "චිත්‍රපට පාර-දත්ත ලබා ගනිමින්…",
-	"cowatch.view.introHere": "{count, plural, one {{names} learnsub එකක් සමඟ නරඹමින් සිටී.} other {{names} learnsub එකක් සමඟ නරඹමින් සිටිති.}} චිත්‍රපටය කෙනෙකුගේ බ්‍රවුසරයෙන් ඔබගේ බ්‍රවුසරයට කෙලින්ම පැමිණේ, එබැවින් මුලින් බාගත කිරීමට කිසිවක් නැත.",
 	"cowatch.view.introInvited": "ඔබට learnsub එකක් සමඟ නැරඹීමට ආරාධනා කර ඇත. චිත්‍රපටය කෙනෙකුගේ බ්‍රවුසරයෙන් ඔබගේ බ්‍රවුසරයට කෙලින්ම පැමිණේ, එබැවින් මුලින් බාගත කිරීමට කිසිවක් නැත.",
 	"cowatch.view.join": "සම්බන්ධ වන්න",
 	"cowatch.view.joining": "සම්බන්ධ වෙමින්…",

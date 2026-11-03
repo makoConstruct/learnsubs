@@ -57,7 +57,8 @@ type Group = { done: boolean };
 type Of<K extends Body['kind']> = Rec & { body: Extract<Body, { kind: K }> };
 
 const rid = () => Math.random().toString(36).slice(2, 10);
-const idOf = (r: Rec) => `${r.author} ${r.body.kind} ${r.seq}`;
+/** As state.ts tells records apart: Convex's grants, by their subject too. */
+const idOf = (r: Rec) => `${r.author} ${r.body.kind} ${r.seq}${r.body.kind === 'grant' ? ` ${r.body.subject}` : ''}`;
 const rateKey = (r: Rec) => `${r.body.kind} ${r.author}`;
 const remember = <T>(set: Set<T>, x: T, most: number) => {
 	set.add(x);
@@ -103,12 +104,13 @@ export class RoomLinks {
 		return false;
 	}
 
-	/** Sign and send a new record of this peer's: applied here, then flooded. */
-	async publish(body: Body): Promise<void> {
-		if (!this.closed) await this.emit(body);
+	/** Sign and send a new record of this peer's, stamped `at` (now if not given): applied here, then flooded. */
+	async publish(body: Body, at?: number): Promise<void> {
+		if (!this.closed) await this.emit(body, at);
 	}
 
-	/** What this browser saved, signatures checked: as a link may have opened before it got here, it's sent on too. */
+	/** Records signed elsewhere, signatures checked: what this browser saved, or Convex's grant. As a link may have opened
+	 * before they got here, they're sent on too. */
 	restore(records: Rec[]): void {
 		if (this.closed) return;
 		const taken = records.filter((r) => this.host.state.apply(r));

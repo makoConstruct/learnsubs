@@ -359,6 +359,14 @@ describe('grant replay', () => {
 		expect(controllers(s)).toEqual([A, B, C]);
 	});
 
+	// Convex numbers its grants by the millisecond it signs them (cowatch.ts attest).
+	it('two root grants signed in the same millisecond, for different people, both count; each once', () => {
+		const s = room(), a = grant(ROOT, AT, A, true), b = { ...grant(ROOT, AT, B, true), seq: a.seq };
+		for (const r of [a, b]) expect(s.apply(r)).toBe(true);
+		for (const r of [a, b]) expect(s.apply(r)).toBe(false);
+		expect(controllers(s)).toEqual([A, B]);
+	});
+
 	it('keeps every root grant', () => {
 		const s = room();
 		for (let i = 0; i < 300; i++) expect(s.apply(grant(ROOT, AT - 1_000_000 + i, `k${i}`))).toBe(true);

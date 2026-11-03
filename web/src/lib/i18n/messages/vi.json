@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Đang kết nối với những người khác…",
 	"cowatch.view.drop": "hoặc kéo thả vào đây",
 	"cowatch.view.gettingMeta": "Đang lấy siêu dữ liệu phim…",
-	"cowatch.view.introHere": "{names} {count, plural, other {đang}} xem với learnsub. Phim truyền thẳng từ trình duyệt của một người đến trình duyệt của bạn, nên không cần tải xuống trước.",
 	"cowatch.view.introInvited": "Bạn được mời cùng xem với learnsub. Phim truyền thẳng từ trình duyệt của một người đến trình duyệt của bạn, nên không cần tải xuống trước.",
 	"cowatch.view.join": "Tham gia",
 	"cowatch.view.joining": "Đang tham gia…",

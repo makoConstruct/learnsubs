@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "正在连接其他人…",
 	"cowatch.view.drop": "或拖放到此处",
 	"cowatch.view.gettingMeta": "正在获取影片元数据…",
-	"cowatch.view.introHere": "{names}{count, plural, other {}}正在用学习字幕观看。影片直接从某人的浏览器传到你的浏览器，无需事先下载。",
 	"cowatch.view.introInvited": "有人邀请你用学习字幕一起观看。影片直接从某人的浏览器传到你的浏览器，无需事先下载。",
 	"cowatch.view.join": "加入",
 	"cowatch.view.joining": "正在加入…",

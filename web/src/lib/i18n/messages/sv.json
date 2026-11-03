@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Ansluter till de andra…",
 	"cowatch.view.drop": "eller släpp den här",
 	"cowatch.view.gettingMeta": "Hämtar filmmetadata…",
-	"cowatch.view.introHere": "{names} {count, plural, one {tittar} other {tittar}} med en learnsub. Filmen kommer direkt från någons webbläsare till din, så det finns inget att ladda ner först.",
 	"cowatch.view.introInvited": "Du är inbjuden att titta med en learnsub. Filmen kommer direkt från någons webbläsare till din, så det finns inget att ladda ner först.",
 	"cowatch.view.join": "Gå med",
 	"cowatch.view.joining": "Ansluter…",

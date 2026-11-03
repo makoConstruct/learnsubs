@@ -153,7 +153,6 @@
 	"cowatch.view.connecting": "Yn cysylltu â’r lleill…",
 	"cowatch.view.drop": "neu ei ollwng yma",
 	"cowatch.view.gettingMeta": "Yn cael metadata’r ffilm…",
-	"cowatch.view.introHere": "Mae {names} {count, plural, one {yn gwylio} other {yn gwylio}} gyda learnsub. Daw’r ffilm yn syth o borwr rhywun i’ch un chi, felly does dim byd i’w lawrlwytho gyntaf.",
 	"cowatch.view.introInvited": "Fe’ch gwahoddir i wylio gyda learnsub. Daw’r ffilm yn syth o borwr rhywun i’ch un chi, felly does dim byd i’w lawrlwytho gyntaf.",
 	"cowatch.view.join": "Ymuno",
 	"cowatch.view.joining": "Yn ymuno…",

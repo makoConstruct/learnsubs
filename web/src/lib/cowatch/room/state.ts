@@ -29,7 +29,9 @@ export const compareKeys = (a: Key, b: Key) => (a < b ? -1 : a > b ? 1 : 0);
 /** Time, then key, then sequence: the order of the grant replay and of who wins. */
 const order = (a: Rec, b: Rec) => a.at - b.at || compareKeys(a.author, b.author) || a.seq - b.seq;
 const later = (a: Rec, b: Rec | undefined) => !b || order(a, b) > 0;
-const same = (a: Rec, b: Rec) => a.author === b.author && a.seq === b.seq && a.body.kind === b.body.kind;
+/** Convex numbers its grants by the millisecond it signs them, so two can share a sequence (cowatch.ts attest). */
+const same = (a: Rec, b: Rec) => a.author === b.author && a.seq === b.seq && a.body.kind === b.body.kind &&
+	(a.body.kind !== 'grant' || a.body.subject === (b.body as typeof a.body).subject);
 const oldest = <R extends Rec>(rs: R[]) => rs.reduce((a, b) => (order(b, a) < 0 ? b : a));
 const remove = <T>(xs: T[], x: T) => { xs.splice(xs.indexOf(x), 1); };
 const playable = (b: { pos: number; rate: number }) => b.pos >= 0 && b.rate >= 0.25 && b.rate <= 4;

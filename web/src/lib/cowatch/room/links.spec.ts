@@ -1048,6 +1048,26 @@ describe('status', () => {
 		expect(net.sent('chat').length).toBe(1);
 	});
 
+	// Convex numbers its grants by the millisecond it signs them (cowatch.ts attest).
+	it('two root grants signed in the same millisecond both reach a neighbour', async () => {
+		const [a, b, c, d] = await net.peers(4);
+		await net.link(a, b);
+		const at = Date.now(), grant = (k: Key) => sign(net.room, net.root.pair.privateKey, { author: net.root.key, seq: at, at, body: { kind: 'grant', subject: k, on: true } });
+		a.links.restore(await Promise.all([grant(c.key), grant(d.key)]));
+		await settle();
+		for (const n of [c, d]) expect(b.state.hasControl(n.key)).toBe(true);
+	});
+
+	it('publish stamps a record with the time it\'s given', async () => {
+		const [a, b] = await net.peers(2);
+		await net.link(a, b);
+		a.links.restore([await grantFor(net, a.key)]);
+		const at = Date.now() + 500;
+		await a.links.publish(playback(at, 7), at);
+		await settle();
+		expect(b.state.view()).toMatchObject({ pos: 7, ctrlTs: at });
+	});
+
 	it('tells the host when room state changes', async () => {
 		const [a, b] = await net.peers(2);
 		await net.link(a, b);
