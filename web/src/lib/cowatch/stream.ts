@@ -54,7 +54,7 @@ export async function streamUrl(swarm: Pick<FilmSwarm, 'welcome' | 'read'>): Pro
 			if (pos > end) { reads.delete(read); return port.postMessage({ done: true }); }
 			read.reading = true;
 			try {
-				const bytes = await swarm.read(VIDEO, pos, end);
+				const bytes = await swarm.read(VIDEO, pos, end, pos === read.start);
 				pos += bytes.length;
 				read.pos = pos;
 				port.postMessage({ data: bytes.buffer }, [bytes.buffer]);

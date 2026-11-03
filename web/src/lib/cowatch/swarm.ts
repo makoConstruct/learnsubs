@@ -1519,19 +1519,23 @@ export class Swarm {
 		return indexed ? waitForPieces(pieces, rate, ahead) : waitFor(missing, rate, Math.max(0, duration - pos) / speed, ahead);
 	}
 
-	/** Bytes from `start` up to `end` (inclusive) or the end of their piece. */
-	async read(r: number, start: number, end: number) {
+	/** Bytes from `start` up to `end` (inclusive) or the end of their piece. `first`: the first read of a request of its
+	 * own, not the stream of one reading on. */
+	async read(r: number, start: number, end: number, first: boolean) {
 		const i = Math.floor(start / PIECE);
-		if (r === VIDEO) this.head.read(start, Math.min(end, (i + 1) * PIECE - 1));
+		if (r === VIDEO) this.head.read(start, first, this.seconds, this.welcome?.sizes[VIDEO] ?? 0);
 		if (r === VIDEO && i !== this.at) { this.at = i; this.pump(); }
 		// The head is anchored to the video's first read after a jump (head.ts), so the keyframe before where it joins, or
 		// a seek back, is the head, not behind it. Buffering to start too, the read the video waits on goes first: it plays as
 		// soon as it has it, not once the start window (asked in this peer's own order, with other viewers) is whole. A
-		// starved video's reads go first wherever they are.
+		// starved video's reads go first wherever they are, and so does a read that starts a request of its own, wherever it
+		// is: the player is blocked on it (a seek; Matroska's first reads its Cues at the film's end, and a seek that comes
+		// meanwhile cuts that read short, leaving the player to seek from then on by reading every cluster up to where it
+		// lands).
 		// Buffering to start, only the first of it: nothing waits on the rest until the video plays, and all the viewers would
 		// ask the source for each piece they read, in step, at the top priority.
 		const head = this.headPiece(), critical = this.buffering ? START_READ : this.windows().critical;
-		const data = await this.piece(r, i, r !== VIDEO || this.starved || extraCriticalRead(i, head, critical));
+		const data = await this.piece(r, i, r !== VIDEO || this.starved || first || extraCriticalRead(i, head, critical));
 		return data.slice(start - i * PIECE, Math.min(end + 1, (i + 1) * PIECE) - i * PIECE);
 	}
 

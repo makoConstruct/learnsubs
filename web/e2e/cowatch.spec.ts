@@ -726,6 +726,33 @@ test('in a mesh session the least buffer over the peers shows, green once they a
 	await expect(least(bo)).toHaveText(/^\d+ s$/);
 });
 
+// A Matroska film keeps its Cues, which the player reads to seek, at its end, as encoders write them. A guest joining a
+// paused room mid-film plays where the room is, and again after a seek, and its swarm's head is where its video plays,
+// not at the Cues: the windows ahead of it are fetched from there.
+test('a guest joining a paused Matroska film mid-film plays there and after a seek, its swarm\'s head where its video is', async ({ browser }) => {
+	test.setTimeout(180_000);
+	const mkv = join(directory, 'film.mkv');
+	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30', '-t', '150', '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '2M', '-g', '60', '-pix_fmt', 'yuv420p', mkv]);
+	const playable = (page: Page, at: number) => video(page).evaluate((v: HTMLVideoElement, at) => !v.seeking && v.readyState >= 3 && Math.abs(v.currentTime - at) < 1, at);
+	// The pieces the swarm's head is at, and where the film's index puts the video's time.
+	const head = (page: Page) => inSession(page, (s) => {
+		const swarm = (s as unknown as { net: { swarm: { headByte(): number | null; head: { index: [number, number][] } } } }).net.swarm;
+		const t = s.video!.currentTime, x = swarm.head.index, k = x.findLastIndex(([at]) => at <= t), [t0, b0] = x[k], [t1, b1] = x[k + 1];
+		return [Math.floor(swarm.headByte()! / 2 ** 20), Math.floor((b0 + ((t - t0) / (t1 - t0)) * (b1 - b0)) / 2 ** 20)];
+	});
+	const { page: ana, link } = await start(browser, 'Ana', mkv);
+	await video(ana).evaluate((v: HTMLVideoElement) => { v.currentTime = 40; });
+	await expect.poll(() => playable(ana, 40)).toBe(true);
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	for (const at of [40, 100]) {
+		if (at !== 40) await video(ana).evaluate((v: HTMLVideoElement, at) => { v.currentTime = at; }, at);
+		await expect.poll(() => playable(bo, at), { timeout: 30_000 }).toBe(true);
+		const [piece, indexed] = await head(bo);
+		expect(Math.abs(piece - indexed)).toBeLessThanOrEqual(1);
+	}
+});
+
 // On a film whose bytes aren't where the average bitrate puts them, a guest joining mid-film comes in on time: its swarm
 // asks for and counts the bytes the video really reads there.
 test('a guest joining a VBR film mid-film comes in on time', async ({ browser }) => {

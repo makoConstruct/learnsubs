@@ -27,8 +27,9 @@ export interface FilmSwarm {
 	count(r: number): number;
 	/** A piece; `extraCritical`: something waits for it. */
 	piece(r: number, i: number, extraCritical?: boolean): Promise<Bytes>;
-	/** Bytes from `start` up to `end` (inclusive) or the end of their piece: the video's reads (stream.ts). */
-	read(r: number, start: number, end: number): Promise<Bytes>;
+	/** Bytes from `start` up to `end` (inclusive) or the end of their piece: the video's reads (stream.ts). `first`: the
+	 * first read of a request of its own. */
+	read(r: number, start: number, end: number, first: boolean): Promise<Bytes>;
 	onSignal(from: string, s: Signal): Promise<void>;
 	/** Where the video is, in seconds, whether it buffers to start, and whether it is starved (waits for data while it
 	 * should play); and the film's duration. */

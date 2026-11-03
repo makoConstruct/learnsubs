@@ -9,7 +9,7 @@ describe('the playhead in the film’s bytes', () => {
 		expect(h.byte(DURATION, SIZE)).toBeNull();
 		h.move(40, 0);
 		expect(h.byte(DURATION, SIZE)).toBe(40 * MIB);
-		h.read(70 * MIB, 71 * MIB - 1); // where the video's bytes for 40 s really are
+		h.read(70 * MIB, true, DURATION, SIZE); // where the video's bytes for 40 s really are
 		expect(h.byte(DURATION, SIZE)).toBe(70 * MIB);
 		h.move(42, 2000); // playing on: 2 s later, 2 s further
 		expect(h.byte(DURATION, SIZE)).toBe(72 * MIB);
@@ -19,15 +19,15 @@ describe('the playhead in the film’s bytes', () => {
 	it('takes a new anchor at a jump, from the first read that starts a request of its own', () => {
 		const h = new Head();
 		h.move(40, 0);
-		h.read(70 * MIB, 71 * MIB - 1);
+		h.read(70 * MIB, true, DURATION, SIZE);
 		h.move(10, 500); // a seek back
 		expect(h.byte(DURATION, SIZE)).toBe(10 * MIB);
-		h.read(71 * MIB, 72 * MIB - 1); // the old request reading on
+		h.read(71 * MIB, false, DURATION, SIZE); // the old request reading on
 		expect(h.byte(DURATION, SIZE)).toBe(10 * MIB);
-		h.read(20 * MIB, 21 * MIB - 1);
+		h.read(20 * MIB, true, DURATION, SIZE);
 		expect(h.byte(DURATION, SIZE)).toBe(20 * MIB);
 		h.move(80, 1000); // a seek on, further than playing could take it
-		h.read(95 * MIB, 96 * MIB - 1);
+		h.read(95 * MIB, true, DURATION, SIZE);
 		expect(h.byte(DURATION, SIZE)).toBe(95 * MIB);
 		expect(h.byte(DURATION, SIZE, 200)).toBe(SIZE - 1); // within the film
 	});
@@ -55,10 +55,10 @@ describe('the playhead in the film’s bytes', () => {
 		const h = new Head();
 		h.index = index;
 		h.move(15, 0);
-		h.read(10 * MIB, 11 * MIB - 1); // the keyframe before 15 s, where the index has it
+		h.read(10 * MIB, true, DURATION, SIZE); // the keyframe before 15 s, where the index has it
 		expect(h.byte(DURATION, SIZE)).toBe(20 * MIB);
 		h.move(25, 500);
-		h.read(31 * MIB, 32 * MIB - 1); // between the keyframes at 20 s and 30 s: an index that is right needs no anchor
+		h.read(31 * MIB, true, DURATION, SIZE); // between the keyframes at 20 s and 30 s: an index that is right needs no anchor
 		expect(h.byte(DURATION, SIZE)).toBe(35 * MIB);
 	});
 
@@ -66,21 +66,21 @@ describe('the playhead in the film’s bytes', () => {
 		const h = new Head();
 		h.index = index;
 		h.move(15, 0);
-		h.read(36 * MIB, 37 * MIB - 1); // past the keyframe after 15 s (30 MiB): 16 MiB after where the index puts 15 s
+		h.read(36 * MIB, true, DURATION, SIZE); // past the keyframe after 15 s (30 MiB): 16 MiB after where the index puts 15 s
 		expect(h.byte(DURATION, SIZE)).toBe(36 * MIB);
 		h.move(17, 2000);
 		expect(h.byte(DURATION, SIZE)).toBe(40 * MIB);
 		expect(h.bytes(DURATION, SIZE, 10)).toBe(13 * MIB); // the span doesn't move with the anchor: 17 s to 27 s
 		expect(h.time(DURATION, SIZE, 40 * MIB)).toBe(17);
 		h.move(5, 3000);
-		h.read(MIB, 2 * MIB - 1); // before the first keyframe (5 MiB): outside too
+		h.read(MIB, true, DURATION, SIZE); // before the first keyframe (5 MiB): outside too
 		expect(h.byte(DURATION, SIZE)).toBe(MIB);
 	});
 
 	it('at the average bitrate without an index, spans and times too', () => {
 		const h = new Head();
 		h.move(40, 0);
-		h.read(70 * MIB, 71 * MIB - 1);
+		h.read(70 * MIB, true, DURATION, SIZE);
 		expect(h.bytes(DURATION, SIZE, 20)).toBe(20 * MIB);
 		expect(h.time(DURATION, SIZE, 75 * MIB)).toBe(45);
 		expect(new Head().bytes(DURATION, SIZE, 20)).toBeNull(); // no playhead
@@ -90,14 +90,14 @@ describe('the playhead in the film’s bytes', () => {
 		const h = new Head();
 		h.index = index;
 		h.move(15, 0);
-		h.read(10 * MIB - 4096, 11 * MIB - 1); // within a second (1 MiB) below the keyframe at 10 s
+		h.read(10 * MIB - 4096, true, DURATION, SIZE); // within a second (1 MiB) below the keyframe at 10 s
 		expect(h.byte(DURATION, SIZE)).toBe(20 * MIB);
 		h.move(25, 500);
-		h.read(28 * MIB, 29 * MIB - 1); // 2 MiB below the keyframe at 20 s: more than a second's worth, so the index is off
+		h.read(28 * MIB, true, DURATION, SIZE); // 2 MiB below the keyframe at 20 s: more than a second's worth, so the index is off
 		expect(h.byte(DURATION, SIZE)).toBe(28 * MIB);
 		h.index = [[0, 5 * MIB], [10, 10 * MIB], [10.2, 10.1 * MIB], [30, 40 * MIB]];
 		h.move(11, 1000);
-		h.read(10 * MIB - 4096, 11 * MIB - 1); // below the keyframe at 10.2 s, and below the entry before it: off too
+		h.read(10 * MIB - 4096, true, DURATION, SIZE); // below the keyframe at 10.2 s, and below the entry before it: off too
 		expect(h.byte(DURATION, SIZE)).toBe(10 * MIB - 4096);
 	});
 
@@ -118,5 +118,24 @@ describe('the playhead in the film’s bytes', () => {
 		h.index = [[0, 0], [40, SIZE]];
 		h.move(40, 0);
 		expect(h.byte(DURATION, SIZE)).toBe(40 * MIB);
+	});
+
+	it('isn’t anchored by a read past the index’s last keyframe after a jump before it: Matroska’s Cues, read to seek; the read after is', () => {
+		const h = new Head();
+		h.index = Array.from({ length: 10 }, (_, k) => [k * 10, (k * 10 + 1) * MIB] as const); // a keyframe each 10 s, to 90 s at 91 MiB
+		h.move(0, 0);
+		h.read(0, true, DURATION, SIZE);
+		h.move(42, 500); // the join seek
+		h.read(SIZE - MIB / 2, true, DURATION, SIZE); // the Cues, after the last cluster
+		expect(h.byte(DURATION, SIZE)).toBe(43 * MIB);
+		h.read(41 * MIB, true, DURATION, SIZE); // the keyframe at 40 s: the index is right
+		expect(h.byte(DURATION, SIZE)).toBe(43 * MIB);
+		h.move(20, 1000);
+		h.read(SIZE - MIB / 2, true, DURATION, SIZE);
+		h.read(33 * MIB, true, DURATION, SIZE); // past the keyframe after 20 s: the index is off here, and this read says so
+		expect(h.byte(DURATION, SIZE)).toBe(33 * MIB);
+		h.move(95, 2000); // past the last keyframe, a read there is the video's, and the index right
+		h.read(97 * MIB, true, DURATION, SIZE);
+		expect(h.byte(DURATION, SIZE)).toBe(95.5 * MIB);
 	});
 });

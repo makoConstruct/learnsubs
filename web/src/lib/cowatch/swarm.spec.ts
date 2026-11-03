@@ -459,11 +459,29 @@ describe('Swarm: the video’s reads', () => {
 		const src = add('source', { source: true });
 		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
 		sw.playhead(0, true);
-		void sw.read(VIDEO, 0, 10).catch(() => {});
+		void sw.read(VIDEO, 0, 10, true).catch(() => {});
 		vi.advanceTimersByTime(200);
 		const asked = (i: number) => src.sent.filter((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === i).map((m) => m.p);
 		expect(asked(0)).toContain(3); // the video waits for it: it plays as soon as it has it
 		expect(new Set(asked(1))).toEqual(new Set([2]));
+		sw.close();
+	});
+});
+
+describe('Swarm: a read the video starts a request with', () => {
+	it('while buffering to start, is asked as extra critical wherever it is: Matroska’s Cues, read at the film’s end to seek', async () => {
+		const { sw, add } = await viewer();
+		const src = add('source', { source: true });
+		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
+		sw.playhead(0, true);
+		void sw.read(VIDEO, 0, SIZE - 1, true).catch(() => {}); // the header, and on
+		vi.advanceTimersByTime(200);
+		sw.playhead(1, true); // the join seek, close enough to be the playhead moving on
+		void sw.read(VIDEO, SIZE - 100, SIZE - 1, true).catch(() => {}); // the Cues: the seek waits for them
+		vi.advanceTimersByTime(200);
+		expect(src.sent.some((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === 7 && m.p === 3)).toBe(true);
+		void sw.read(VIDEO, 2 * PIECE, SIZE - 1, false).catch(() => {}); // the stream from the header reading on: not waited for yet
+		expect((sw as unknown as { pending: Map<string, Pending> }).pending.get(`${VIDEO}:2`)?.extraCritical).toBe(false);
 		sw.close();
 	});
 });
@@ -475,7 +493,7 @@ describe('Swarm: a read behind the head', () => {
 		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
 		sw.playhead(40, true); // piece 4 of 8, at the average bitrate
 		vi.advanceTimersByTime(200);
-		void sw.read(VIDEO, 3 * PIECE, 3 * PIECE + 10).catch(() => {}); // the keyframe before: the head now
+		void sw.read(VIDEO, 3 * PIECE, 3 * PIECE + 10, true).catch(() => {}); // the keyframe before: the head now
 		vi.advanceTimersByTime(200);
 		const asked = src.sent.filter((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === 3).map((m) => m.p);
 		expect(asked).toContain(3); // the video waits for it
@@ -488,7 +506,7 @@ describe('Swarm: a read behind the head', () => {
 		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
 		sw.playhead(70, false); // piece 7 of 8; critical 10 s is two pieces
 		vi.advanceTimersByTime(200);
-		void sw.read(VIDEO, 1 * PIECE, 1 * PIECE + 10).catch(() => {});
+		void sw.read(VIDEO, 1 * PIECE, 1 * PIECE + 10, true).catch(() => {});
 		// Asked already (the film is fetched whole, what is played last) or not: extra critical now.
 		expect(src.sent.some((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === 1 && m.p === 3)).toBe(true);
 		sw.close();
@@ -539,7 +557,7 @@ describe('Swarm: two viewers starting together', () => {
 			const { sw, src } = await pair(before(0), 1);
 			Object.assign(src.n.lanes[0], { owed: new Map() });
 			sw.playhead(0, false, starved);
-			if (starved) void sw.read(VIDEO, 0, 10).catch(() => {});
+			if (starved) void sw.read(VIDEO, 0, 10, false).catch(() => {});
 			const inside = sw as unknown as { pending: Map<string, Pending>; defers(p: Pending, priority: number, hs: unknown[], now: number, starting: boolean, buffering: boolean): boolean; holders(x: boolean): unknown[]; expect(r: number, i: number, u: boolean): Pending };
 			const p = inside.pending.get(`${VIDEO}:0`) ?? inside.expect(VIDEO, 0, starved), born = p.born;
 			const priority = starved ? 3 : 2;
@@ -552,8 +570,8 @@ describe('Swarm: two viewers starting together', () => {
 		const { sw, src } = await pair(after(3));
 		sw.playhead(0, true);
 		vi.advanceTimersByTime(200);
-		void sw.read(VIDEO, 0, 10).catch(() => {});
-		void sw.read(VIDEO, 3 * PIECE, 3 * PIECE + 10).catch(() => {});
+		void sw.read(VIDEO, 0, 10, true).catch(() => {});
+		void sw.read(VIDEO, 3 * PIECE, 3 * PIECE + 10, false).catch(() => {});
 		const pending = (sw as unknown as { pending: Map<string, Pending> }).pending;
 		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(true);
 		expect(pending.get(`${VIDEO}:3`)?.extraCritical).toBe(false);
@@ -1378,8 +1396,8 @@ describe('Swarm: a film whose bytes aren’t where the average bitrate puts them
 		const src = add('source', { source: true });
 		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
 		sw.playhead(40, false); // a seek: piece 4 at the average bitrate; the video's bytes are really at 6
-		void sw.read(VIDEO, 6 * PIECE, 6 * PIECE + 10).catch(() => {});
-		void sw.read(VIDEO, 4 * PIECE, 4 * PIECE + 10).catch(() => {});
+		void sw.read(VIDEO, 6 * PIECE, 6 * PIECE + 10, true).catch(() => {});
+		void sw.read(VIDEO, 4 * PIECE, 4 * PIECE + 10, false).catch(() => {});
 		vi.advanceTimersByTime(200);
 		const extraCritical = (i: number) => src.sent.some((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === i && m.p === 3);
 		expect(extraCritical(6)).toBe(true);
@@ -1391,13 +1409,13 @@ describe('Swarm: a film whose bytes aren’t where the average bitrate puts them
 		const src = add('source', { source: true });
 		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
 		sw.playhead(10, false);
-		void sw.read(VIDEO, 1 * PIECE, 1 * PIECE + 10).catch(() => {});
-		void sw.read(VIDEO, 5 * PIECE, 5 * PIECE + 10).catch(() => {}); // read ahead
+		void sw.read(VIDEO, 1 * PIECE, 1 * PIECE + 10, true).catch(() => {});
+		void sw.read(VIDEO, 5 * PIECE, 5 * PIECE + 10, false).catch(() => {}); // read ahead
 		vi.advanceTimersByTime(200);
 		const extraCritical = (i: number) => src.sent.some((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === i && m.p === 3);
 		expect(extraCritical(5)).toBe(false);
 		sw.playhead(10.1, false, true);
-		void sw.read(VIDEO, 5 * PIECE, 5 * PIECE + 10).catch(() => {});
+		void sw.read(VIDEO, 5 * PIECE, 5 * PIECE + 10, false).catch(() => {});
 		vi.advanceTimersByTime(200);
 		expect(extraCritical(5)).toBe(true);
 		sw.close();
@@ -1408,7 +1426,7 @@ describe('Swarm: a film whose bytes aren’t where the average bitrate puts them
 		for (const i of [6, 7]) store.put(`${VIDEO}:${i}`, new Uint8Array(PIECE));
 		sw.playhead(40, true);
 		expect(sw.covers(40, 20)).toBe(false); // the estimate: pieces 4 to 6
-		void sw.read(VIDEO, 6 * PIECE, 6 * PIECE + 10).catch(() => {});
+		void sw.read(VIDEO, 6 * PIECE, 6 * PIECE + 10, true).catch(() => {});
 		expect(sw.covers(40, 20)).toBe(true);
 		sw.close();
 	});
