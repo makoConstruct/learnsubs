@@ -118,7 +118,7 @@ highest chat sequence per author; the other side then sends the chat that's miss
   `FUTURE_MS` ahead of the receiver's clock is held until its time. Any record over 30 s ahead is dropped. `epoch` becomes the timestamp of the latest seek or film change.
 - **Chat order:** messages show in arrival order, because `cycle.ts` assumes new ones append. Only a sync sorts older ones
   into place.
-- **In the browser:** each browser saves room state and chat in IndexedDB, for the last `KEEP_SESSIONS` sessions, and merges
+- **In the browser:** every 5 s, each browser saves room state and chat in IndexedDB, for the last `KEEP_SESSIONS` sessions, and merges
   them when it returns. Failing to save costs only the history.
 
 ## Wire format
