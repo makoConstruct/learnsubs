@@ -73,6 +73,50 @@ Three changes did this:
    block only the source had, each asking another (0 frames, reask after reask), until it came within the critical window: that
    was the buffer's sawtooth, and the block was lost if the source went.
 
+## Room links, measured
+
+At `df9fd2c` (branch `cowatch/room-mesh`), 2026-11-03, on the one Mac (10 cores, so the bench's load limit is 8.0). macOS kept
+it busy (`photolibraryd` at about a core, Spotlight): 1-minute load 2.7-5.0 at the start of each run and 2.6-7.2 during the
+valid ones. One control run (loss, seed 1) was INVALID (load 8.7) and rerun; it is left out below.
+
+**Control over room links:** 8 peers, 180 s runs (not the scenarios' 90, for about 55 samples a peer a run), three seeds a case,
+one `playback` every 2 s while playing, each peer's p95 from publish to applied pooled over the seeds against 500 ms. No
+playback was missed.
+
+| Case | Worst peer's p95, ms (n) | The other peers, ms | Each run's worst, ms | Load during, 1 min | Verdict |
+|---|---|---|---|---|---|
+| Tight | 205 (d, 171) | 180-203 | 214, 218, 251 | 2.6-6.0 | pass |
+| Asymmetric | 207 (b, 155) | 171-205 | 229, 192, 231 | 3.7-5.7 | pass |
+| 8x20, 1 % loss | 72 (a, 196) | 61-70 | 60, 70, 77 | 4.2-7.2 | pass |
+
+Start, against the runs in "What shipped": tight 50.2, 51.0, 50.8 s (52.1, 49.4), asymmetric 60.3, 62.3, 60.1 s (61.4, 61.3),
+loss 30.0, 30.3, 29.0 s (29.8, 33.0). All within what was seen before: room links don't slow the start. Least buffer over the
+first 90 s, the length of those runs: tight 7, 6, 6 s (7, 8), asymmetric 9, 6, 4 s (14, 13), loss 12, 16, 7 s (24, 21). Lower on
+asymmetric and loss, but against two runs each and under load, so not told apart from noise. Past 90 s, where those runs didn't
+go: every asymmetric run stalled from 124-132 s on (184-193 viewer-seconds, lag up to 27 s), tight two of three (45 and 88
+viewer-seconds, from 130-140 s), loss none. There is no 180 s run without room links to compare that with.
+
+**A newcomer's chat sync:** 7 peers hold 300 messages (112 KiB of text, every fifth 500 CJK characters), then the eighth opens
+its room links, before the film starts. From its first room link to holding all 300, and the app-level frames it received over
+room links by then (every record kind, from every neighbour that sent them, so repeats included; no SCTP, DTLS, UDP or IP
+overhead, and no signalling, which goes through the bench):
+
+- Clean links: 0.03 s and 139 KiB, 0.04 s and 141 KiB. Both runs INVALID: page lag p99 75 and 108 ms in the first, load 9.3 in
+  the second, as eight Chromes started in a 7 s run.
+- Tight: 0.66 s and 237 KiB. VALID, load 4.1-5.1.
+
+**Convex calls of one session:** 8 people in real Chrome against the local backend (`cowatch-calls.spec.ts`), 10 minutes, all
+joined and play pressed at 15 s; load 4.9 at the start, 3.1 at the end. The session made 438 calls, 432 of them while people
+joined: `signals` results 178, `signal` 91, `ack` 79, `clock` 60, `entries:byFile` results 8, `exists` results 7, `join` 7,
+`create` 1, `attest` 1. After that only `door`, 6 in 9.7 minutes: the 3 door holders' refresh every 5-5.5 minutes. Projected to
+2 hours: about 506 (the joins, and `door` about 74), against the design's 240 (about 20 per joiner; here about 54 per person)
+and 3,840 for heartbeats alone before. The watch page's own calls, apart: `compatibility:status` 8.
+
+The backend's log gives more executions than the clients send (`signal` 118 against 91): its completions include optimistic
+concurrency attempts that are retried. Of the 118, 91 succeeded (91 request ids, as many as were sent) and 27 conflicted on
+`cowatchSignals` and ran again (`willRetry`), with `ack`'s deletes (12) or another `signal`'s insert (15). The earlier smoke's 21
+against 16 fits the same.
+
 ## What is established
 
 **The transport.** Bare channels flat out, no swarm (`--raw --pcs n`):
