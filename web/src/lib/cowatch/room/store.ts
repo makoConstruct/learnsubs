@@ -1,0 +1,110 @@
+// What this browser keeps of a session: its keys and saved room state. Failing to save costs only the history, and a key
+// that lasts as long as the page: nothing thrown by IndexedDB or locks leaves here.
+import { newKeys, type Key, type Rec } from './wire';
+
+export const KEEP_SESSIONS = 50, KEEP_ROWS = 8;
+
+/** One key per tab that was in the session at once, the latest used first. `at` orders sessions by last use. Stored as is:
+ * IndexedDB keeps a non-extractable CryptoKey, and a record's signature and fields as they were signed. */
+export type Row = { at: number; keys: { tab: string; pair: CryptoKeyPair; key: Key }[]; records: Rec[] };
+/** `change` is one transaction. `tokens` is oldest first. */
+export type Rows = {
+	get(token: string): Promise<Row | undefined>;
+	change(token: string, f: (row: Row | undefined) => Row): Promise<void>;
+	tokens(): Promise<string[]>;
+	drop(tokens: string[]): Promise<void>;
+};
+
+const ROWS = 'sessions';
+let db: Promise<IDBDatabase> | null = null; // as saveas.ts
+const connect = () => (db ??= new Promise<IDBDatabase>((resolve, reject) => {
+	const open = indexedDB.open('learnsubs-cowatch', 1);
+	open.onupgradeneeded = () => open.result.createObjectStore(ROWS).createIndex('at', 'at');
+	open.onerror = () => { db = null; reject(open.error); };
+	open.onsuccess = () => {
+		const d = open.result;
+		d.onversionchange = () => { d.close(); db = null; };
+		d.onclose = () => { db = null; };
+		resolve(d);
+	};
+}));
+/** `f`'s request in one transaction, resolved once that's committed. */
+const idb = <T>(mode: IDBTransactionMode, f: (s: IDBObjectStore, t: IDBTransaction) => IDBRequest | void) =>
+	connect().then((d) => new Promise<T>((resolve, reject) => {
+		const t = d.transaction(ROWS, mode), r = f(t.objectStore(ROWS), t);
+		t.oncomplete = () => resolve(r?.result as T);
+		t.onerror = t.onabort = () => reject(t.error);
+	}));
+let rows: Rows = {
+	get: (token) => idb('readonly', (s) => s.get(token)),
+	change: (token, f) => idb('readwrite', (s, t) => {
+		const r = s.get(token);
+		r.onsuccess = () => {
+			try { s.put(f(r.result), token); }
+			catch { t.abort(); } // can't be stored: a browser that won't clone a CryptoKey
+		};
+	}),
+	tokens: () => idb('readonly', (s) => s.index('at').getAllKeys()),
+	drop: (tokens) => idb('readwrite', (s) => { for (const token of tokens) s.delete(token); })
+};
+/** Instead of IndexedDB, which tests don't have. */
+export const useRows = (r: Rows) => { rows = r; };
+
+let last = 0;
+/** A sequence number: above the last and at least Date.now(), so a reload or lost storage can't reuse one. */
+export function nextSeq() { return (last = Math.max(last + 1, Date.now())); }
+
+/** Changes a session's row, using it as the latest, and forgets the sessions past the last KEEP_SESSIONS. */
+async function write(token: string, f: (row: Row) => Partial<Row>) {
+	try {
+		const at = nextSeq();
+		await rows.change(token, (row = { at, keys: [], records: [] }) => ({ ...row, ...f(row), at }));
+		await rows.drop((await rows.tokens()).slice(0, -KEEP_SESSIONS));
+	}
+	catch { /* costs only what wasn't saved */ }
+}
+
+const lockName = (token: string, key: Key) => `cowatch-key:${token}:${key}`;
+/** The locks held in this browser; null if that can't be known. */
+async function heldLocks() {
+	try { return new Set((await navigator.locks.query()).held?.map((l) => l.name)); }
+	catch { return null; }
+}
+
+async function findKeys(token: string, tab: string) {
+	const keys = (await rows.get(token).catch(() => undefined))?.keys ?? [], held = await heldLocks();
+	// Only with locks to say so is a key known to be free: two tabs on one key would be one person twice.
+	const found = keys.find((k) => k.tab === tab) ?? (held ? keys.find((k) => !held.has(lockName(token, k.key))) : undefined);
+	const { pair, key } = found ?? await newKeys();
+	await write(token, (row) => ({ keys: [{ tab, pair, key }, ...row.keys.filter((k) => k.key !== key)].slice(0, KEEP_ROWS) }));
+	return { pair, key };
+}
+
+const inMemory = new Map<string, Promise<{ pair: CryptoKeyPair; key: Key }>>(); // without IndexedDB, all there is
+/** The key this browser holds for a session, made if new. Memory-only without IndexedDB. `tab` names this tab's key, if
+ * it has one; otherwise it takes the first no tab holds with `holdTab`. If `holdTab` then says no, another tab got there
+ * first, or this one's name was copied with the tab: ask again under a new name. */
+export function keysFor(token: string, tab: string) {
+	const id = `${token}\0${tab}`;
+	let keys = inMemory.get(id);
+	if (!keys) inMemory.set(id, keys = findKeys(token, tab));
+	return keys;
+}
+
+export async function saveState(token: string, records: Rec[]) { await write(token, () => ({ records })); }
+export async function loadState(token: string): Promise<Rec[]> {
+	return (await rows.get(token).catch(() => undefined))?.records ?? [];
+}
+
+/** Holds a Web Lock on this session's key until released; false if another tab has it. */
+export async function holdTab(token: string, key: Key): Promise<(() => void) | false> {
+	try {
+		return await new Promise((resolve, reject) => {
+			navigator.locks.request(lockName(token, key), { ifAvailable: true }, (lock) => {
+				if (!lock) return void resolve(false);
+				return new Promise<void>((release) => resolve(() => release()));
+			}).catch(reject);
+		});
+	}
+	catch { return () => {}; }
+}
