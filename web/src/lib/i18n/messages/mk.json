@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "бавен учесник, целосно подготвен за {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Овој прелистувач повеќе ги нема метаподатоците со кои беше пуштен филмот. Пуштете го филмот повторно од неговиот плеер.",
-	"cowatch.reopen.notSame": "Тоа не е истата датотека како пуштената.",
 	"cowatch.reopen.notSameNamed": "Тоа не е истата датотека како {name}.",
 	"cowatch.sessionGone": "Оваа сесија повеќе не постои.",
 	"cowatch.stream.noServiceWorker": "Овој прелистувач нема service workers, а тие се потребни за заедничко гледање.",

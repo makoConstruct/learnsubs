@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "par lento, listo de todo en {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Este navegador xa non ten os metadatos cos que se puxo este filme. Volve poñer o filme desde o seu reprodutor.",
-	"cowatch.reopen.notSame": "Ese non é o mesmo ficheiro que o que se puxo.",
 	"cowatch.reopen.notSameNamed": "Ese non é o mesmo ficheiro que {name}.",
 	"cowatch.sessionGone": "Esta sesión xa non existe.",
 	"cowatch.stream.noServiceWorker": "Este navegador non ten service workers, que son necesarios para ver xuntos.",

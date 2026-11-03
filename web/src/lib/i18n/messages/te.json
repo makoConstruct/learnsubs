@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "నెమ్మదైన పీర్, {time}లో పూర్తిగా సిద్ధం",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "ఈ బ్రౌజర్లో ఈ సినిమా పెట్టడానికి ఉపయోగించిన మెటాడేటా ఇక లేదు. దాని ప్లేయర్ నుండి సినిమాను మళ్లీ పెట్టండి.",
-	"cowatch.reopen.notSame": "ఇది పెట్టిన ఫైల్ కాదు.",
 	"cowatch.reopen.notSameNamed": "ఇది {name} ఫైల్ కాదు.",
 	"cowatch.sessionGone": "ఈ సెషన్ ఇక లేదు.",
 	"cowatch.stream.noServiceWorker": "ఈ బ్రౌజర్లో సర్వీస్ వర్కర్లు లేవు, ఇవి కలిసి చూడటానికి అవసరం.",

@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "павольны ўдзельнік, будзе цалкам гатовы праз {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Гэты браўзер больш не мае метаданых, з якімі быў уключаны фільм. Уключыце фільм зноў з яго прайгравальніка.",
-	"cowatch.reopen.notSame": "Гэта не той жа файл, што быў уключаны.",
 	"cowatch.reopen.notSameNamed": "Гэта не той жа файл, што {name}.",
 	"cowatch.sessionGone": "Гэтага сеанса больш няма.",
 	"cowatch.stream.noServiceWorker": "У гэтым браўзеры няма service workers, якія патрэбны для сумеснага прагляду.",

@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "aeglane kaasvaataja, täiesti valmis {time} pärast",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Selles brauseris pole enam metaandmeid, millega see film käima pandi. Pane film uuesti käima selle mängijast.",
-	"cowatch.reopen.notSame": "See pole sama fail, mis käima pandi.",
 	"cowatch.reopen.notSameNamed": "See pole sama fail nagu {name}.",
 	"cowatch.sessionGone": "Seda seanssi pole enam olemas.",
 	"cowatch.stream.noServiceWorker": "Sellel brauseril pole teenusetöötajaid, mida koosvaatamine vajab.",

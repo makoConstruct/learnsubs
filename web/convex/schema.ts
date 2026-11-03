@@ -290,7 +290,8 @@ export default defineSchema({
 		relay: v.optional(v.id('users')), // brings this account's relay (users.relay); never shown to the room
 		user: v.optional(v.string()), // who they are (a person, people.ts), when they last joined, if known; never shown to the room
 		started: v.optional(v.boolean()), // this row made the room: a controller even if nobody knows who they are (`user`)
-		seen: v.number() // when it came, or last refreshed its place on the door list; 0 once it leaves
+		seen: v.number(), // when it came, or last refreshed its place on the door list; 0 once it leaves
+		joined: v.number() // when its page joined or rejoined: a page before a reload can't say it left (leaveBeacon)
 	}).index('by_user', ['user']).index('by_room_key', ['room', 'key']).index('by_room_seen', ['room', 'seen']),
 
 	// Someone a session's starter gave control to and hasn't taken it back from: they have it in the starter's sessions.

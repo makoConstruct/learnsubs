@@ -59,14 +59,14 @@ http.route({
 	})
 });
 
-// A cowatching peer closing its tab: navigator.sendBeacon('/cowatch/leave', JSON {peer, secret}).
+// A cowatching peer closing its tab: navigator.sendBeacon('/cowatch/leave', JSON {peer, secret, joined}).
 http.route({
 	path: '/cowatch/leave',
 	method: 'POST',
 	handler: httpAction(async (ctx, req) => {
-		const { peer, secret } = JSON.parse(await req.text());
-		if (typeof peer === 'string' && typeof secret === 'string')
-			await ctx.runMutation(internal.cowatch.leaveBeacon, { peer: peer as Id<'cowatchPeers'>, secret }).catch(() => {});
+		const { peer, secret, joined } = JSON.parse(await req.text());
+		if (typeof peer === 'string' && typeof secret === 'string' && typeof joined === 'number')
+			await ctx.runMutation(internal.cowatch.leaveBeacon, { peer: peer as Id<'cowatchPeers'>, secret, joined }).catch(() => {});
 		return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*' } });
 	})
 });

@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "ቀርፋፋ ባልደረባ፣ ከ{time} በኋላ ሙሉ በሙሉ ዝግጁ",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "ይህ አሳሽ ፊልሙ የተጀመረበትን ሜታዳታ ከእንግዲህ የለውም። ፊልሙን ከማጫወቻው እንደገና ያስጀምሩ።",
-	"cowatch.reopen.notSame": "ይህ ከተጀመረው ፋይል ጋር አንድ አይነት ፋይል አይደለም።",
 	"cowatch.reopen.notSameNamed": "ይህ ከ{name} ጋር ተመሳሳይ ፋይል አይደለም።",
 	"cowatch.sessionGone": "ይህ ክፍለ ጊዜ ከእንግዲህ የለም።",
 	"cowatch.stream.noServiceWorker": "አብሮ መመልከት የሚያስፈልገው የአገልግሎት ሠራተኛ (service worker) በዚህ አሳሽ ውስጥ የለም።",

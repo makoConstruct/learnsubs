@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "hægur jafningi, alveg tilbúinn eftir {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Þessi vafri hefur ekki lengur lýsigögnin sem myndin var sett inn með. Settu myndina aftur inn frá spilaranum hennar.",
-	"cowatch.reopen.notSame": "Þetta er ekki sama skrá og sú sem var sett inn.",
 	"cowatch.reopen.notSameNamed": "Þetta er ekki sama skrá og {name}.",
 	"cowatch.sessionGone": "Þessi lota er ekki lengur til.",
 	"cowatch.stream.noServiceWorker": "Þessi vafri styður ekki þjónustuþræði (service workers), en þeirra er þörf til að horfa saman.",

@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "နှေးသော ပါဝင်သူ၊ {time} အတွင်း အပြည့်အဝ အသင့်ဖြစ်မည်",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "ဤဘရောင်ဇာတွင် ဤရုပ်ရှင်ကို ဖွင့်ရာတွင် သုံးခဲ့သော မက်တာဒေတာ မရှိတော့ပါ။ ရုပ်ရှင်ကို ၎င်း၏ ပလေယာမှ ပြန်ဖွင့်ပါ။",
-	"cowatch.reopen.notSame": "ထိုဖိုင်သည် ဖွင့်ထားသော ဖိုင်နှင့် တူညီသည့်ဖိုင် မဟုတ်ပါ။",
 	"cowatch.reopen.notSameNamed": "ထိုဖိုင်သည် {name} နှင့် တူညီသည့်ဖိုင် မဟုတ်ပါ။",
 	"cowatch.sessionGone": "ဤဆက်ရှင် မရှိတော့ပါ။",
 	"cowatch.stream.noServiceWorker": "ဤဘရောင်ဇာတွင် အတူကြည့်ရန် လိုအပ်သော service worker မရှိပါ။",

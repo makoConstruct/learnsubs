@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "máy ngang hàng chậm, sẵn sàng hoàn toàn sau {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Trình duyệt này không còn giữ siêu dữ liệu đã dùng khi chiếu phim này. Hãy chiếu lại phim từ trình phát của nó.",
-	"cowatch.reopen.notSame": "Đây không phải là tệp đã được chiếu.",
 	"cowatch.reopen.notSameNamed": "Đây không phải cùng tệp với {name}.",
 	"cowatch.sessionGone": "Phiên này không còn tồn tại.",
 	"cowatch.stream.noServiceWorker": "Trình duyệt này không có service worker, thứ cần thiết để xem cùng nhau.",

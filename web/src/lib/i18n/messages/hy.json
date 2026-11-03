@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "դանդաղ մասնակից, լիովին պատրաստ կլինի {time} հետո",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Այս զննարկիչն այլևս չունի այն մետատվյալները, որոնցով ֆիլմը միացվել էր։ Նորից միացրեք ֆիլմը նրա նվագարկչից։",
-	"cowatch.reopen.notSame": "Դա նույն ֆայլը չէ, ինչ միացվածը։",
 	"cowatch.reopen.notSameNamed": "Դա նույն ֆայլը չէ, ինչ {name}։",
 	"cowatch.sessionGone": "Այս նիստն այլևս գոյություն չունի։",
 	"cowatch.stream.noServiceWorker": "Այս զննարկիչը չունի service workers, որոնք անհրաժեշտ են համատեղ դիտման համար։",

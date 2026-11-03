@@ -24,7 +24,7 @@ npm test              # the renderer port against render.py's output, and the fi
   errors a person sees: `userError('area.code')` (`convex/errors.ts`), English in `error.area.code`. E2E tests of
   behaviour that set another viewer language use `e2e/english-ui.ts`.
 - `src/lib/fingerprint.ts`: identifies a video file from its size and 16 sampled 64 KB chunks (BLAKE3).
-- `src/lib/cowatch/`: watching together (`../cowatch design.md`). A film and its learnsub travel through a mesh of
+- `src/lib/cowatch/`: watching together (`../docs/superpowers/specs/2026-11-03-cowatch-room-mesh-design.md`). A film and its learnsub travel through a mesh of
   WebRTC data channels (`swarm.ts`, `neighbour.ts`: each peer trades pieces with a few neighbours, STUN by default,
   optional TURN); `src/service-worker.ts` turns the arriving bytes into a URL the `<video>` plays.
   Chat, presence, the film on, playback and control go between the browsers too, signed by their authors, over a few
@@ -58,7 +58,8 @@ The user ships by pushing to `main`; GitHub CI runs checks and deploys changed t
 The manual `../deploy` fallback is operator-only. Agents do not push or deploy.
 
 Deployment env (`npx convex env set ...`): `R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_TOKEN`,
-`PIPELINE_URL PIPELINE_SECRET`.
+`PIPELINE_URL PIPELINE_SECRET`, and `LIBRARY_KEY_SECRET` and `COWATCH_SIGNING_JWK` (cowatch's Ed25519 private JWK,
+`convex/cowatchKey.ts`), which a release checks and creates if missing.
 
 ## Library identity and reuse configuration
 

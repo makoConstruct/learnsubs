@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "удаан хамтрагч, бүрэн бэлэн болоход {time} үлдлээ",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Энэ кино тавигдсан үеийн мета өгөгдөл энэ хөтөчид байхгүй болжээ. Киног тоглуулагчаас нь дахин тавина уу.",
-	"cowatch.reopen.notSame": "Энэ нь тавьсан файлтай ижил файл биш.",
 	"cowatch.reopen.notSameNamed": "Энэ нь {name} файлтай ижил биш.",
 	"cowatch.sessionGone": "Энэ сешн байхгүй болсон.",
 	"cowatch.stream.noServiceWorker": "Энэ хөтөчид хамтдаа үзэхэд шаардлагатай service worker байхгүй.",

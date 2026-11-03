@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "lėtas žiūrovas, visiškai pasiruošęs po {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Šioje naršyklėje nebėra metaduomenų, su kuriais šis filmas buvo paleistas. Paleiskite filmą iš naujo iš jo grotuvo.",
-	"cowatch.reopen.notSame": "Tai ne tas pats failas, kuris buvo paleistas.",
 	"cowatch.reopen.notSameNamed": "Tai ne tas pats failas kaip {name}.",
 	"cowatch.sessionGone": "Šios sesijos nebėra.",
 	"cowatch.stream.noServiceWorker": "Ši naršyklė nepalaiko „service worker“, o jie būtini bendram žiūrėjimui.",

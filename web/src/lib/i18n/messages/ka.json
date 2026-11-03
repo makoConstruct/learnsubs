@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "ნელი მონაწილე, სრულ მზადყოფნამდე დარჩა {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "ამ ბრაუზერს აღარ აქვს მეტამონაცემები, რომლითაც ეს ფილმი ჩაირთო. ჩართეთ ფილმი ხელახლა მისი ფლეერიდან.",
-	"cowatch.reopen.notSame": "ეს არ არის ის ფაილი, რომელიც ჩაირთო.",
 	"cowatch.reopen.notSameNamed": "ეს არ არის იგივე ფაილი, რაც {name}.",
 	"cowatch.sessionGone": "ეს სესია აღარ არსებობს.",
 	"cowatch.stream.noServiceWorker": "ამ ბრაუზერს არ აქვს service worker-ები, რომლებიც ერთად ყურებას სჭირდება.",

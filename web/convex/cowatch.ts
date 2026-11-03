@@ -6,6 +6,7 @@ import { userError } from './errors';
 import type { Doc, Id } from './_generated/dataModel';
 import { KEEP_MS, KEY_TAKEN } from './cowatchRules';
 import { MAX_RELAYS, type IceServer } from './cowatchIce';
+import { isPair, signingKeyOf, type SigningKey } from './cowatchKey';
 import { caller, proof, type Person } from './people';
 import { isKey, Packer, roomHash, sign, type Key } from '../src/lib/cowatch/room/wire';
 
@@ -46,11 +47,17 @@ const byToken = (ctx: QueryCtx, token: string) =>
 function checkKey(k: string) {
 	if (!isKey(k)) throw new ConvexError('bad key');
 }
-/** The deployment's signing key. */
-function signingKey() {
-	const jwk = process.env.COWATCH_SIGNING_JWK;
-	if (!jwk) throw new ConvexError('COWATCH_SIGNING_JWK is not set');
-	return JSON.parse(jwk) as JsonWebKey & { x: Key };
+let checked: { raw?: string; jwk: SigningKey; pair?: boolean } | null = null;
+/** The deployment's signing key (cowatchKey.ts), its shape checked once; `pair`: that its halves match too, where it
+ * can sign (an action). */
+async function signingKey(pair = false) {
+	const raw = process.env.COWATCH_SIGNING_JWK;
+	if (!checked || checked.raw !== raw) {
+		try { checked = { raw, jwk: signingKeyOf(raw) }; }
+		catch (e) { throw new ConvexError((e as Error).message); }
+	}
+	if (pair && (checked.pair ??= await isPair(checked.jwk)) === false) throw new ConvexError('COWATCH_SIGNING_JWK: x is not the public key of d');
+	return checked.jwk;
 }
 const rowWithKey = (ctx: QueryCtx, room: Id<'cowatchRooms'>, key: Key) =>
 	ctx.db.query('cowatchPeers').withIndex('by_room_key', (q) => q.eq('room', room).eq('key', key)).first();
@@ -79,7 +86,7 @@ const vouched = async (ctx: QueryCtx, room: Doc<'cowatchRooms'>, p: Doc<'cowatch
 export const create = mutation({
 	args: { token: secret, key: v.string(), peerSecret: secret, as: proof },
 	handler: async (ctx, a) => {
-		const { x: root } = signingKey();
+		const { x: root } = await signingKey();
 		checkSecret(a.token);
 		checkSecret(a.peerSecret);
 		checkKey(a.key);
@@ -89,15 +96,15 @@ export const create = mutation({
 		const user = await caller(ctx, a.token, a.as), account = user && ctx.db.normalizeId('users', user);
 		const everyone = !!account && !!(await ctx.db.get(account))?.cowatchEveryone;
 		const room = await ctx.db.insert('cowatchRooms', { token: a.token, used: now, ...(user && { starter: user }) });
-		const peer = await ctx.db.insert('cowatchPeers', { room, key: a.key, secret: a.peerSecret, seen: now, started: true, ...(user && { user }) });
-		return { peer, root, control: true, everyone, starter: !!user, door: [] as Key[] };
+		const peer = await ctx.db.insert('cowatchPeers', { room, key: a.key, secret: a.peerSecret, seen: now, joined: now, started: true, ...(user && { user }) });
+		return { peer, joined: now, root, control: true, everyone, starter: !!user, door: [] as Key[] };
 	}
 });
 
 export const join = mutation({
 	args: { token: v.string(), key: v.string(), peerSecret: secret, as: proof },
 	handler: async (ctx, a) => {
-		const { x: root } = signingKey();
+		const { x: root } = await signingKey();
 		checkSecret(a.peerSecret);
 		checkKey(a.key);
 		const room = await byToken(ctx, a.token);
@@ -107,9 +114,9 @@ export const join = mutation({
 		// Keys are no secret here: taking a row by its key would take its place. Even one that left comes back with its secret.
 		if (await rowWithKey(ctx, room._id, a.key)) throw new ConvexError(KEY_TAKEN);
 		const now = Date.now(), user = await caller(ctx, a.token, a.as);
-		const peer = await ctx.db.insert('cowatchPeers', { room: room._id, key: a.key, secret: a.peerSecret, seen: now, ...(user && { user }) });
+		const peer = await ctx.db.insert('cowatchPeers', { room: room._id, key: a.key, secret: a.peerSecret, seen: now, joined: now, ...(user && { user }) });
 		await ctx.db.patch(room._id, { used: now });
-		return { peer, root, control: await trusted(ctx, room, user), starter: !!user && user === room.starter, door: await doorList(ctx, room._id, a.key, now) };
+		return { peer, joined: now, root, control: await trusted(ctx, room, user), starter: !!user && user === room.starter, door: await doorList(ctx, room._id, a.key, now) };
 	}
 });
 
@@ -119,7 +126,7 @@ export const join = mutation({
 export const rejoin = mutation({
 	args: { ...auth, key: v.string(), token: v.string(), as: proof },
 	handler: async (ctx, { peer, secret, key, token, as }) => {
-		const { x: root } = signingKey();
+		const { x: root } = await signingKey();
 		checkKey(key);
 		const p = await ctx.db.get(peer);
 		const room = await byToken(ctx, token);
@@ -127,9 +134,9 @@ export const rejoin = mutation({
 		const holder = await rowWithKey(ctx, room._id, key);
 		if (holder && holder._id !== peer) return false;
 		const now = Date.now(), user = await caller(ctx, token, as);
-		await ctx.db.patch(peer, { key, seen: now, user: user ?? undefined });
+		await ctx.db.patch(peer, { key, seen: now, joined: now, user: user ?? undefined });
 		await ctx.db.patch(room._id, { used: now });
-		return { peer, root, control: await vouched(ctx, room, p, user), starter: !!user && user === room.starter, relay: !!p.relay,
+		return { peer, joined: now, root, control: await vouched(ctx, room, p, user), starter: !!user && user === room.starter, relay: !!p.relay,
 			door: await doorList(ctx, room._id, key, now) };
 	}
 });
@@ -162,7 +169,7 @@ export const attest = action({
 	handler: async (ctx, { peer, secret, token, as }): Promise<string | null> => {
 		const subject = await ctx.runQuery(internal.cowatch.vouchedKey, { peer, secret, token, as });
 		if (!subject) return null;
-		const jwk = signingKey(), at = Date.now();
+		const jwk = await signingKey(true), at = Date.now();
 		const signer = await crypto.subtle.importKey('jwk', jwk, 'Ed25519', false, ['sign']);
 		const grant = await sign(await roomHash(token), signer, { author: jwk.x, seq: at, at, body: { kind: 'grant', subject, on: true } });
 		return btoa(String.fromCharCode(...new Packer().pack(grant)));
@@ -178,17 +185,18 @@ export const exists = query({
 /** The server's clock, for the browser to estimate its offset from it. */
 export const clock = mutation({ args: {}, handler: () => Date.now() });
 
-/** A peer's tab closed: it's off the door list, and its row stays, so it's the same person if it comes back. */
-async function leave(ctx: MutationCtx, peer: Id<'cowatchPeers'>, secret: string) {
+/** A peer's tab closed: it's off the door list, and its row stays, so it's the same person if it comes back. `joined`:
+ * from the page that joined then, as a beacon may arrive after the reloaded page's rejoin. */
+async function leave(ctx: MutationCtx, peer: Id<'cowatchPeers'>, secret: string, joined?: number) {
 	const p = await ctx.db.get(peer);
-	if (!p || !sameSecret(p.secret, secret)) return;
+	if (!p || !sameSecret(p.secret, secret) || (joined !== undefined && joined !== p.joined)) return;
 	await ctx.db.patch(peer, { seen: 0 });
 	for (const s of await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', peer)).take(MAX_INBOX)) await ctx.db.delete(s._id);
 	if (await ctx.db.get(p.room)) await ctx.db.patch(p.room, { used: Date.now() });
 }
 export const leaveNow = mutation({ args: auth, handler: (ctx, { peer, secret }) => leave(ctx, peer, secret) });
 /** From navigator.sendBeacon as the page closes (http.ts). */
-export const leaveBeacon = internalMutation({ args: auth, handler: (ctx, { peer, secret }) => leave(ctx, peer, secret) });
+export const leaveBeacon = internalMutation({ args: { ...auth, joined: v.number() }, handler: (ctx, { peer, secret, joined }) => leave(ctx, peer, secret, joined) });
 
 /** The room's starter keeps whom they gave control to, or took it from, for their later sessions (`trusted`). Anyone
  * else's say isn't kept. Control itself is the room's state (src/lib/cowatch/room/state.ts). */

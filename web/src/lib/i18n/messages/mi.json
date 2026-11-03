@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "hoa pōturi, ka tino rite i roto i te {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Kua kore i tēnei pūtirotiro te metararaunga i whakaaturia ai tēnei kiriata. Whakaaturia anō te kiriata mai i tōna kaipūrei.",
-	"cowatch.reopen.notSame": "Ehara tērā i te kōnae ōrite ki te mea i whakaaturia.",
 	"cowatch.reopen.notSameNamed": "Ehara tērā i te kōnae ōrite ki {name}.",
 	"cowatch.sessionGone": "Kua kore tēnei wātū.",
 	"cowatch.stream.noServiceWorker": "Kāore he service worker i tēnei pūtirotiro, ā, e hiahiatia ana ērā mō te mātakitaki tahi.",

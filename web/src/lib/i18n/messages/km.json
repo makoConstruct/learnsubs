@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "ភាគីយឺត ត្រៀមរួចរាល់ពេញលេញក្នុងរយៈពេល {time} ទៀត",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "កម្មវិធីរុករកនេះលែងមានទិន្នន័យមេតាដែលបានប្រើដាក់ភាពយន្តនេះទៀតហើយ។ សូមដាក់ភាពយន្តម្តងទៀតពីកម្មវិធីចាក់របស់វា។",
-	"cowatch.reopen.notSame": "នោះមិនមែនជាឯកសារដដែលនឹងឯកសារដែលបានដាក់ទេ។",
 	"cowatch.reopen.notSameNamed": "នោះមិនមែនជាឯកសារដដែលនឹង {name} ទេ។",
 	"cowatch.sessionGone": "វគ្គនេះលែងមានទៀតហើយ។",
 	"cowatch.stream.noServiceWorker": "កម្មវិធីរុករកនេះគ្មាន service worker ដែលការមើលជាមួយគ្នាត្រូវការទេ។",

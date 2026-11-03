@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "langsom peer, helt klar om {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Denne browser har ikke længere de metadata, filmen blev sat på med. Sæt filmen på igen fra dens afspiller.",
-	"cowatch.reopen.notSame": "Det er ikke den samme fil som den, der blev sat på.",
 	"cowatch.reopen.notSameNamed": "Det er ikke den samme fil som {name}.",
 	"cowatch.sessionGone": "Denne session findes ikke længere.",
 	"cowatch.stream.noServiceWorker": "Denne browser har ingen service workers, og dem kræver det at se sammen.",

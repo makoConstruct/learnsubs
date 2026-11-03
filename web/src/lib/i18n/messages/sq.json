@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "pjesëmarrës i ngadaltë, plotësisht gati pas {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Ky shfletues nuk i ka më meta të dhënat me të cilat u vu ky film. Vëreni përsëri filmin nga luajtësi i tij.",
-	"cowatch.reopen.notSame": "Ky nuk është i njëjti skedar me atë që u vu.",
 	"cowatch.reopen.notSameNamed": "Ky nuk është i njëjti skedar me {name}.",
 	"cowatch.sessionGone": "Kjo seancë nuk ekziston më.",
 	"cowatch.stream.noServiceWorker": "Ky shfletues nuk ka service workers, të cilët nevojiten për shikimin së bashku.",

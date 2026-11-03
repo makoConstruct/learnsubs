@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "malrapida kunulo, tute preta post {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Ĉi tiu retumilo ne plu havas la metadatumojn, per kiuj ĉi tiu filmo estis enmetita. Enmetu la filmon denove el ĝia ludilo.",
-	"cowatch.reopen.notSame": "Tio ne estas la sama dosiero kiel tiu enmetita.",
 	"cowatch.reopen.notSameNamed": "Tio ne estas la sama dosiero kiel {name}.",
 	"cowatch.sessionGone": "Ĉi tiu seanco ne plu ekzistas.",
 	"cowatch.stream.noServiceWorker": "Ĉi tiu retumilo ne havas servlaboristojn (service workers), kiujn kuna spektado bezonas.",

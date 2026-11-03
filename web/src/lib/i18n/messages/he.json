@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "עמית איטי, מוכן לגמרי בעוד {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "לדפדפן הזה כבר אין את המטא-דאטה שאיתה הופעל הסרט. הפעל את הסרט שוב מהנגן שלו.",
-	"cowatch.reopen.notSame": "זה לא אותו קובץ כמו זה שהופעל.",
 	"cowatch.reopen.notSameNamed": "זה לא אותו קובץ כמו {name}.",
 	"cowatch.sessionGone": "הסשן הזה כבר לא קיים.",
 	"cowatch.stream.noServiceWorker": "לדפדפן זה אין service workers, דבר הנחוץ לצפייה משותפת.",

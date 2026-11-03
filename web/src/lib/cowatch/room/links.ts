@@ -50,7 +50,7 @@ type Attempt = {
 	relay: boolean; // it asked for the session's relays
 	inbox: Promise<void>; // incoming records, in order, once it's open
 	tokens: number; filled: number; strikes: number[]; rates: Map<string, number[]>; synced: boolean;
-	waiting: Map<string, Rec>; waitTimer?: ReturnType<typeof setTimeout>; // over the rate: the latest per author and kind, for when its window opens
+	waiting: Map<string, Rec>; waitTimer?: ReturnType<typeof setTimeout>; // over the rate: the latest per author, kind and seek (waitKey), for when its window opens
 	done: Promise<void>; settle(outcome?: Promise<void>): void; lost(): void;
 };
 type Group = { done: boolean };
@@ -60,6 +60,8 @@ const rid = () => Math.random().toString(36).slice(2, 10);
 /** As state.ts tells records apart: Convex's grants, by their subject too. */
 const idOf = (r: Rec) => `${r.author} ${r.body.kind} ${r.seq}${r.body.kind === 'grant' ? ` ${r.body.subject}` : ''}`;
 const rateKey = (r: Rec) => `${r.body.kind} ${r.author}`;
+/** A seek and the play after it are both playback: neither waits in the other's place, or the seek is lost on this hop. */
+const waitKey = (r: Rec) => `${rateKey(r)}${r.body.kind === 'playback' && r.body.seek ? ' seek' : ''}`;
 const remember = <T>(set: Set<T>, x: T, most: number) => {
 	set.add(x);
 	if (set.size > most) set.delete(set.values().next().value!);
@@ -273,9 +275,10 @@ export class RoomLinks {
 		return room;
 	}
 
-	/** Dropping what's over would lose the end of a burst, which may be the seek that counts: the latest waits, and what's between goes. */
+	/** Dropping what's over would lose the end of a burst, which may be the seek that counts: the latest waits, and what's
+	 * between goes. A seek and a play wait apart (waitKey). */
 	private defer(p: Attempt, r: Rec) {
-		const key = rateKey(r), was = p.waiting.get(key);
+		const key = waitKey(r), was = p.waiting.get(key);
 		if (!was || r.at > was.at || (r.at === was.at && r.seq > was.seq)) p.waiting.set(key, r);
 		this.wake(p);
 	}
@@ -284,7 +287,7 @@ export class RoomLinks {
 	private wake(p: Attempt) {
 		if (p.waitTimer !== undefined || !p.waiting.size) return;
 		const now = this.host.now();
-		const opens = [...p.waiting.keys()].map((key) => (p.rates.get(key) ?? []).find((t) => now - t < 1000) ?? now - 1000);
+		const opens = [...p.waiting.values()].map((r) => (p.rates.get(rateKey(r)) ?? []).find((t) => now - t < 1000) ?? now - 1000);
 		p.waitTimer = setTimeout(() => {
 			p.waitTimer = undefined;
 			if (p.ended || this.closed) return;

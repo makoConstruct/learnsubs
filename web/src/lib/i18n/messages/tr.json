@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "yavaş eş, {time} içinde tamamen hazır",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Bu tarayıcıda, bu filmin konulduğu meta veriler artık yok. Filmi oynatıcısından yeniden koyun.",
-	"cowatch.reopen.notSame": "Bu, konulan dosyayla aynı dosya değil.",
 	"cowatch.reopen.notSameNamed": "Bu, {name} ile aynı dosya değil.",
 	"cowatch.sessionGone": "Bu oturum artık mevcut değil.",
 	"cowatch.stream.noServiceWorker": "Bu tarayıcıda, birlikte izleme için gereken servis çalışanları yok.",

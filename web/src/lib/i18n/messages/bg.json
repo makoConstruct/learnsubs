@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "бавен участник, напълно готов след {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Този браузър вече няма метаданните, с които е пуснат филмът. Пуснете филма отново от неговия плейър.",
-	"cowatch.reopen.notSame": "Това не е същият файл като пуснатия.",
 	"cowatch.reopen.notSameNamed": "Това не е същият файл като {name}.",
 	"cowatch.sessionGone": "Тази сесия вече не съществува.",
 	"cowatch.stream.noServiceWorker": "Този браузър няма service workers, които са необходими за съвместно гледане.",

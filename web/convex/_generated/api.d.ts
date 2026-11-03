@@ -15,6 +15,7 @@ import type * as compatibilityModel from "../compatibilityModel.js";
 import type * as console from "../console.js";
 import type * as cowatch from "../cowatch.js";
 import type * as cowatchIce from "../cowatchIce.js";
+import type * as cowatchKey from "../cowatchKey.js";
 import type * as cowatchRules from "../cowatchRules.js";
 import type * as crons from "../crons.js";
 import type * as economy from "../economy.js";
@@ -53,6 +54,7 @@ declare const fullApi: ApiFromModules<{
   console: typeof console;
   cowatch: typeof cowatch;
   cowatchIce: typeof cowatchIce;
+  cowatchKey: typeof cowatchKey;
   cowatchRules: typeof cowatchRules;
   crons: typeof crons;
   economy: typeof economy;

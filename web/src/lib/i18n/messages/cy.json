@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "cyfoed araf, yn gwbl barod ymhen {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Nid oes gan y porwr hwn y metadata y rhoddwyd y ffilm ymlaen ag ef mwyach. Rhowch y ffilm ymlaen eto o’i chwaraewr.",
-	"cowatch.reopen.notSame": "Nid yr un ffeil â’r un a roddwyd ymlaen yw honno.",
 	"cowatch.reopen.notSameNamed": "Nid yr un ffeil â {name} yw honno.",
 	"cowatch.sessionGone": "Nid yw’r sesiwn hon yn bodoli mwyach.",
 	"cowatch.stream.noServiceWorker": "Nid oes gan y porwr hwn weithwyr gwasanaeth, sydd eu hangen ar gyfer gwylio gyda’i gilydd.",

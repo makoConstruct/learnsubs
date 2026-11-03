@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "همتای کُند، {time} دیگر کاملاً آماده می‌شود",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "این مرورگر دیگر فراداده‌ای را که فیلم با آن پخش شده بود ندارد. فیلم را دوباره از پخش‌کننده‌اش پخش کنید.",
-	"cowatch.reopen.notSame": "این همان فایلی نیست که پخش شده است.",
 	"cowatch.reopen.notSameNamed": "این همان فایل {name} نیست.",
 	"cowatch.sessionGone": "این جلسه دیگر وجود ندارد.",
 	"cowatch.stream.noServiceWorker": "این مرورگر سرویس‌ورکر ندارد که برای تماشای گروهی لازم است.",

@@ -203,7 +203,7 @@ const say = (text: string): Body => ({ kind: 'chat', text });
 const filmSignal: Signal = { film: FILM_ID, link: 'l1', k: 'cancel' };
 const playback = (at: number, pos = 5): Body => ({ kind: 'playback', paused: true, pos, rate: 1, seek: false, start: at });
 const seek = (at: number, pos: number): Body => ({ kind: 'playback', paused: true, pos, rate: 1, seek: true, start: at });
-const film = (source: Key, id = FILM_ID): Body => ({ kind: 'film', id, title: 'A Film', size: 1000, type: 'video/mp4', duration: 60, source, paused: true, pos: 0, rate: 1 });
+const film = (source: Key, id = FILM_ID): Body => ({ kind: 'film', id, title: 'A Film', name: 'a film.mp4', size: 1000, type: 'video/mp4', fp: 'fingerprint', duration: 60, source, paused: true, pos: 0, rate: 1 });
 const open = (s: Stranger) => s.dc.readyState === 'open';
 const dialsTo = (net: Net, from: Node, to: Key) => net.dials.filter((d) => d.from === from.key && d.to === to && d.role === 'offerer').length;
 /** The controller's grant for `key`. */
@@ -357,6 +357,21 @@ describe('flooding', () => {
 		expect(forwarded('film')).toBe(1);
 		await pass(1000);
 		for (const n of [a, b]) expect(n.state.view().film?.id).toBe(`${FILM_ID}-two`);
+	});
+
+	// Arrow keys five times, or a drag, then play: the play doesn't take the last seek's place.
+	it('a seek waiting over the limit isn\'t replaced by the play after it: a neighbour ends on the last seek', async () => {
+		const [a, b] = await net.peers(2);
+		await net.link(a, b);
+		const s = await net.stranger(a);
+		s.send(await grantFor(net, s.key));
+		await settle();
+		const at = Date.now() - 500;
+		for (let i = 0; i < 5; i++) s.send(await s.rec(seek(at + i, 10 * (i + 1)), at + i));
+		s.send(await s.rec({ kind: 'playback', paused: false, pos: 50, rate: 1, seek: false, start: at + 10 }, at + 10));
+		await settle();
+		await pass(2000);
+		for (const n of [a, b]) expect(n.state.view()).toMatchObject({ epoch: at + 4, ctrlTs: at + 10, paused: false });
 	});
 
 	it('an older record over the limit doesn\'t replace a later one waiting; nothing waits once the link has ended', async () => {

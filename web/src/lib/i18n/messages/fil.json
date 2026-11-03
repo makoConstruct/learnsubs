@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "mabagal na peer, ganap na handa sa loob ng {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Wala na sa browser na ito ang metadata kung saan inilagay ang pelikulang ito. Ilagay muli ang pelikula mula sa player nito.",
-	"cowatch.reopen.notSame": "Hindi ito ang parehong file ng inilagay.",
 	"cowatch.reopen.notSameNamed": "Hindi ito ang parehong file ng {name}.",
 	"cowatch.sessionGone": "Wala na ang session na ito.",
 	"cowatch.stream.noServiceWorker": "Walang service workers ang browser na ito, na kailangan sa sabayang panonood.",

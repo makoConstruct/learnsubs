@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "hidas vertainen, täysin valmis {time} kuluttua",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Tässä selaimessa ei ole enää metatietoja, joilla elokuva laitettiin pyörimään. Laita elokuva uudelleen pyörimään sen soittimesta.",
-	"cowatch.reopen.notSame": "Tämä ei ole sama tiedosto kuin se, joka laitettiin pyörimään.",
 	"cowatch.reopen.notSameNamed": "Tämä ei ole sama tiedosto kuin {name}.",
 	"cowatch.sessionGone": "Tätä istuntoa ei ole enää olemassa.",
 	"cowatch.stream.noServiceWorker": "Tässä selaimessa ei ole service workereita, joita yhteiskatselu tarvitsee.",

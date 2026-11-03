@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "rakan sebaya perlahan, sedia sepenuhnya dalam {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Pelayar ini tidak lagi mempunyai metadata yang digunakan untuk memasang filem ini. Pasang semula filem daripada pemainnya.",
-	"cowatch.reopen.notSame": "Itu bukan fail yang sama dengan yang dipasang.",
 	"cowatch.reopen.notSameNamed": "Itu bukan fail yang sama dengan {name}.",
 	"cowatch.sessionGone": "Sesi ini sudah tidak wujud lagi.",
 	"cowatch.stream.noServiceWorker": "Pelayar ini tidak mempunyai service worker, yang diperlukan untuk menonton bersama.",

@@ -15,7 +15,7 @@ const bodies: Body[] = [
 	{ kind: 'status', lag: 1 / 3, joining: false, unreachable: false, relay: false, leaving: false, wait: AT + 90_000, neighbours: [keys.key, other.key, other.key] },
 	{ kind: 'look', name: 'Quiet Heron', hue: 359, angle: 315 },
 	{ kind: 'film', id: 'film-id', title: 'A Film', name: 'a film.mkv', size: 256 * 2 ** 30, type: 'video/mp4', fp: 'fingerprint', duration: 5400.25, source: other.key, paused: true, pos: 12.5, rate: 1 },
-	{ kind: 'film', id: 'film-id', title: 'A Film', size: 1, type: 'audio/ogg', duration: 1 / 3, source: keys.key, paused: false, pos: 0, rate: 1.25 },
+	{ kind: 'film', id: 'film-id', title: '', name: '', size: 1, type: 'audio/ogg', fp: '', duration: 1 / 3, source: keys.key, paused: false, pos: 0, rate: 1.25 },
 	{ kind: 'playback', paused: false, pos: 3600.125, rate: 1, seek: true, start: AT + 250 },
 	{ kind: 'playback', paused: true, pos: Math.PI, rate: 0.75, seek: false, start: AT - 7_200_000 },
 	{ kind: 'playback', paused: true, pos: 0, rate: 1, seek: false, start: AT + 0.1 },
@@ -111,7 +111,7 @@ describe('Packer', () => {
 			{ kind: 'look', name: 'x', hue: 0.5, angle: 0 },
 			{ kind: 'playback', paused: false, pos: NaN, rate: 1, seek: false, start: AT },
 			{ kind: 'playback', paused: false, pos: 0, rate: Infinity, seek: false, start: AT },
-			{ kind: 'film', id: 'x', title: 'x', size: -1, type: 'video/mp4', duration: 1, source: other.key, paused: false, pos: 0, rate: 1 },
+			{ kind: 'film', id: 'x', title: 'x', name: 'x', size: -1, type: 'video/mp4', fp: 'x', duration: 1, source: other.key, paused: false, pos: 0, rate: 1 },
 			{ kind: 'status', lag: 0, joining: false, unreachable: false, relay: false, leaving: false, neighbours: Array(65).fill(other.key) },
 			{ kind: 'grant', subject: 'not a key', on: true },
 			{ kind: 'signal', to: third.key, signal: 'x'.repeat(64_001) }

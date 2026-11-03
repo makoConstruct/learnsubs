@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "pomalý protějšek, plně připraven za {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Tento prohlížeč už nemá metadata, se kterými byl film spuštěn. Spusťte film znovu z jeho přehrávače.",
-	"cowatch.reopen.notSame": "Toto není stejný soubor jako ten, který byl spuštěn.",
 	"cowatch.reopen.notSameNamed": "Toto není stejný soubor jako {name}.",
 	"cowatch.sessionGone": "Tato relace již neexistuje.",
 	"cowatch.stream.noServiceWorker": "Tento prohlížeč nemá service workery, které jsou pro společné sledování nutné.",

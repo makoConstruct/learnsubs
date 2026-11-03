@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "partener lent, complet pregătit în {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Acest browser nu mai deține metadatele cu care a fost pus filmul. Pune filmul din nou din playerul său.",
-	"cowatch.reopen.notSame": "Acesta nu este același fișier cu cel pus.",
 	"cowatch.reopen.notSameNamed": "Acesta nu este același fișier cu {name}.",
 	"cowatch.sessionGone": "Această sesiune nu mai există.",
 	"cowatch.stream.noServiceWorker": "Acest browser nu are service workers, necesari pentru vizionarea comună.",

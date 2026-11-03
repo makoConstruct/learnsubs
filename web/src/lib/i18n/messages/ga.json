@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "piara mall, réidh go hiomlán i gceann {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Níl na meiteashonraí a úsáideadh chun an scannán seo a chur ar siúl ag an mbrabhsálaí seo a thuilleadh. Cuir an scannán ar siúl arís óna sheinnteoir.",
-	"cowatch.reopen.notSame": "Ní hé sin an comhad céanna leis an gceann a cuireadh ar siúl.",
 	"cowatch.reopen.notSameNamed": "Ní hé sin an comhad céanna le {name}.",
 	"cowatch.sessionGone": "Níl an seisiún seo ann a thuilleadh.",
 	"cowatch.stream.noServiceWorker": "Níl oibrithe seirbhíse (service workers) ag an mbrabhsálaí seo, agus tá siad ag teastáil chun féachaint le chéile.",

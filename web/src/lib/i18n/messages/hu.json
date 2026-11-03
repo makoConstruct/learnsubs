@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "lassú társ, {time} múlva teljesen kész",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Ez a böngésző már nem tárolja a film elindításához használt metaadatokat. Indítsd újra a filmet a lejátszójából.",
-	"cowatch.reopen.notSame": "Ez nem ugyanaz a fájl, mint amit elindítottak.",
 	"cowatch.reopen.notSameNamed": "Ez nem ugyanaz a fájl, mint {name}.",
 	"cowatch.sessionGone": "Ez a munkamenet már nem létezik.",
 	"cowatch.stream.noServiceWorker": "Ez a böngésző nem támogatja a service workereket, pedig a közös nézéshez szükség van rájuk.",

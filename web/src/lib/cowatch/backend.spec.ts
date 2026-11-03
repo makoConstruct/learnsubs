@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as mutations from '../../../convex/cowatch';
+import { newSigningKey } from '../../../convex/cowatchKey';
 import type { RegisteredMutation } from 'convex/server';
 import type { Doc, Id } from '../../../convex/_generated/dataModel';
 import type { MutationCtx } from '../../../convex/_generated/server';
@@ -12,12 +13,12 @@ const create = handler(mutations.create);
 const join = handler(mutations.join);
 const door = handler(mutations.door);
 
-process.env.COWATCH_SIGNING_JWK = JSON.stringify({ x: 'A'.repeat(43) }); // cowatch.ts returns its `x`
+process.env.COWATCH_SIGNING_JWK = await newSigningKey(); // cowatch.ts returns its `x`
 const KEY = 'B'.repeat(43).replace(/B$/, 'A'); // 32 bytes, canonically spelled
 const ROOM = 'room' as Id<'cowatchRooms'>;
 const id = (value: string) => value as Id<'cowatchPeers'>;
 const auth = { peer: id('me'), secret: 'peer-secret-1234567890' };
-const peer = (value: string): Doc<'cowatchPeers'> => ({ _id: id(value), _creationTime: 0, room: ROOM, key: value, secret: auth.secret, seen: 0 });
+const peer = (value: string): Doc<'cowatchPeers'> => ({ _id: id(value), _creationTime: 0, room: ROOM, key: value, secret: auth.secret, seen: 0, joined: 0 });
 
 type Row = { _id: string; _creationTime: number } & Record<string, unknown>;
 type Range = Record<'eq' | 'lt' | 'lte' | 'gt' | 'gte', (field: string, value: unknown) => Range>;

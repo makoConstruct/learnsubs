@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "rekan lambat, siap sepenuhnya dalam {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Browser ini tidak lagi memiliki metadata yang digunakan untuk memutar film ini. Putar ulang film dari pemutarnya.",
-	"cowatch.reopen.notSame": "Itu bukan file yang sama dengan yang diputar.",
 	"cowatch.reopen.notSameNamed": "Itu bukan file yang sama dengan {name}.",
 	"cowatch.sessionGone": "Sesi ini sudah tidak ada lagi.",
 	"cowatch.stream.noServiceWorker": "Browser ini tidak memiliki service worker, yang diperlukan untuk menonton bersama.",

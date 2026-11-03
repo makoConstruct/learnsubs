@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "par lento, totalmente pronto em {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Este navegador não tem mais os metadados com os quais este filme foi colocado. Coloque o filme novamente a partir do player.",
-	"cowatch.reopen.notSame": "Este não é o mesmo arquivo que foi colocado.",
 	"cowatch.reopen.notSameNamed": "Este não é o mesmo arquivo que {name}.",
 	"cowatch.sessionGone": "Esta sessão não existe mais.",
 	"cowatch.stream.noServiceWorker": "Este navegador não oferece suporte a service workers, que são necessários para assistir juntos.",

@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "ধীর পিয়ার, {time} পরে পুরোপুরি প্রস্তুত",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "এই ব্রাউজারে আর সেই মেটাডেটা নেই যার সাথে এই ফিল্ম চালু করা হয়েছিল। দয়া করে প্লেয়ার থেকে আবার ফিল্ম চালু করুন।",
-	"cowatch.reopen.notSame": "এটি চালু করা সেই ফাইলটি নয়।",
 	"cowatch.reopen.notSameNamed": "এটি {name} ফাইলটি নয়।",
 	"cowatch.sessionGone": "এই সেশন আর বিদ্যমান নেই।",
 	"cowatch.stream.noServiceWorker": "এই ব্রাউজারে কোনো সার্ভিস ওয়ার্কার নেই, যা একসাথে দেখার জন্য প্রয়োজন।",

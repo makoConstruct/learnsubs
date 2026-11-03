@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "treg peer, helt klar om {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Denne nettleseren har ikke lenger metadataene filmen ble satt på med. Sett på filmen igjen fra spilleren dens.",
-	"cowatch.reopen.notSame": "Dette er ikke den samme filen som den som ble satt på.",
 	"cowatch.reopen.notSameNamed": "Dette er ikke den samme filen som {name}.",
 	"cowatch.sessionGone": "Denne økten finnes ikke lenger.",
 	"cowatch.stream.noServiceWorker": "Denne nettleseren har ingen service workers, og det trengs for å se sammen.",

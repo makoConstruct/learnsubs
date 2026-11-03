@@ -266,6 +266,19 @@ test('a peer that can\'t make an offer still gets a room link: the other end mak
 	expect(await neighbours(ana)).toBe(1);
 });
 
+// Below Chrome 137, Safari 17 and Firefox 129 there are no Ed25519 keys, which every peer signs with.
+test('a browser that can\'t make the keys peers sign with is told something went wrong, not the browser\'s own error', async ({ browser }) => {
+	test.setTimeout(60_000);
+	const { link } = await start(browser, 'Ana');
+	const old = await joinAs(browser, link, 'Old', () => {
+		const generate = crypto.subtle.generateKey.bind(crypto.subtle);
+		crypto.subtle.generateKey = ((algorithm: AlgorithmIdentifier, ...rest: [boolean, KeyUsage[]]) =>
+			(typeof algorithm === 'string' ? algorithm : algorithm.name) === 'Ed25519' ? Promise.reject(new DOMException('Unrecognized name.', 'NotSupportedError')) : generate(algorithm, ...rest)) as typeof crypto.subtle.generateKey;
+	});
+	await expect(old.locator('p.error')).toContainText('Something went wrong. Please try again.');
+	await expect(old.locator('body')).not.toContainText('Unrecognized');
+});
+
 const say = async (page: Page, text: string) => {
 	const box = page.getByLabel('Message', { exact: true });
 	await box.fill(text);
@@ -304,6 +317,33 @@ test('people can chat with no film on', async ({ browser }) => {
 	const before = await inSession(ana, (s) => s.chat.length);
 	await inSession(ana, (s) => s.say('   '));
 	expect(await inSession(ana, (s) => s.chat.length)).toBe(before);
+});
+
+// A split that heals: every room link of one peer drops and its dials fail a while. Once they can work again, it finds its
+// way back through the door (links.ts rescue, on the next tick past its backoff) and gets what was said meanwhile.
+test('a peer cut off from the room finds its way back, and gets what was said meanwhile', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { ana, bo, link } = await emptyRoom(browser);
+	const cy = await joinAs(browser, link, 'Cy');
+	await expect(cy.getByLabel('Session link')).toBeVisible();
+	await expect.poll(() => neighbours(cy), { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
+	await expect(rosterRow(ana, 'Cy')).toBeVisible();
+	await inSession(cy, (s) => {
+		const links = s.links as unknown as { host: { make: unknown }; peers: Map<string, { link?: { close(): void } }> }, make = links.host.make;
+		(window as unknown as { heal: () => void }).heal = () => { links.host.make = make; };
+		links.host.make = () => Promise.reject(new Error('cut off'));
+		for (const p of [...links.peers.values()]) p.link?.close();
+	});
+	await expect.poll(() => neighbours(cy)).toBe(0);
+	await say(ana, 'said while Cy was cut off');
+	await said(bo, 'said while Cy was cut off');
+	await cy.waitForTimeout(2000);
+	expect(await inSession(cy, (s) => s.chat.length)).toBe(0);
+	await cy.evaluate(() => (window as unknown as { heal: () => void }).heal());
+	await expect.poll(() => neighbours(cy), { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
+	await said(cy, 'said while Cy was cut off');
+	await say(cy, 'back');
+	for (const page of [ana, bo]) await said(page, 'said while Cy was cut off', 'back');
 });
 
 // The saves are 5 s apart (one begun on pagehide doesn't finish), so what's newer than the last comes back from a neighbour.

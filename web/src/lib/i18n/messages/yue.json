@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "慢嘅對等端，{time} 後完全準備好",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "呢個瀏覽器已經冇咗播呢套戲時用嘅元數據。請喺播放器重新播過呢套戲。",
-	"cowatch.reopen.notSame": "呢個同之前播嘅唔係同一個檔案。",
 	"cowatch.reopen.notSameNamed": "呢個同 {name} 唔係同一個檔案。",
 	"cowatch.sessionGone": "呢個 session 已經唔存在。",
 	"cowatch.stream.noServiceWorker": "呢個瀏覽器唔支援 service worker，而一齊睇要用到佢。",

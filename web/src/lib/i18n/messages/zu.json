@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "umlingani ohamba kancane, uzolunga ngokuphelele ngemuva kwe-{time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Lesi siphequluli asisenawo imininingwane eyisisekelo okwafakwa ngayo le filimu. Faka ifilimu futhi kusuka kusidlali sayo.",
-	"cowatch.reopen.notSame": "Leyo ayifani nefayela elalifakiwe.",
 	"cowatch.reopen.notSameNamed": "Leyo ayifani nefayela elithi {name}.",
 	"cowatch.sessionGone": "Le seshini ayisekho.",
 	"cowatch.stream.noServiceWorker": "Lesi siphequluli asinawo ama-service worker, adingekayo ukuze nibuke ndawonye.",

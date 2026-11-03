@@ -5,6 +5,7 @@ import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import * as cowatch from './cowatch';
 import { KEEP_MS, KEY_TAKEN } from './cowatchRules';
+import { isPair, newSigningKey, signingKeyOf } from './cowatchKey';
 import { Packer, roomHash, verify, type Rec } from '../src/lib/cowatch/room/wire';
 
 const modules = {
@@ -269,12 +270,12 @@ describe('the door', () => {
 	it('join returns root, and door lists peers seen recently, newest first, at most 16', async () => {
 		const t = convexTest(schema, modules);
 		const ana = await starting(t);
-		expect(ana.r).toEqual({ peer: ana.auth.peer, root: jwk.x, control: true, everyone: false, starter: false, door: [] }); // signed out: nobody to remember
+		expect(ana.r).toEqual({ peer: ana.auth.peer, joined: Date.now(), root: jwk.x, control: true, everyone: false, starter: false, door: [] }); // signed out: nobody to remember
 		const joined: string[] = [ana.key];
 		for (let i = 0; i < 19; i++) {
 			vi.setSystemTime(Date.now() + 1000);
 			const p = await entering(t, ana.token);
-			expect(p.r).toEqual({ peer: p.auth.peer, root: jwk.x, control: false, starter: false, door: joined.slice(-16).reverse() });
+			expect(p.r).toEqual({ peer: p.auth.peer, joined: Date.now(), root: jwk.x, control: false, starter: false, door: joined.slice(-16).reverse() });
 			joined.push(p.key);
 		}
 		vi.setSystemTime(Date.now() + 1000);
@@ -297,8 +298,22 @@ describe('the door', () => {
 		await t.mutation(api.cowatch.leaveNow, ana.auth);
 		expect(await t.mutation(api.cowatch.door, cy.auth)).toEqual([]);
 		const dee = await entering(t, ana.token);
-		await t.mutation(internal.cowatch.leaveBeacon, dee.auth);
+		await t.mutation(internal.cowatch.leaveBeacon, { ...dee.auth, joined: dee.r.joined });
 		expect(await t.mutation(api.cowatch.door, cy.auth)).toEqual([]);
+	});
+
+	// Its rejoin can come first: the page before goes on closing as the new one loads.
+	it('a reloaded page\'s leave beacon, landing after the new page\'s rejoin, leaves it on the door list', async () => {
+		const t = convexTest(schema, modules);
+		const ana = await starting(t), bo = await entering(t, ana.token);
+		vi.setSystemTime(Date.now() + 1000);
+		const again = await t.mutation(api.cowatch.rejoin, { ...bo.auth, key: bo.key, token: ana.token });
+		if (!again) throw new Error('not rejoined');
+		await t.mutation(internal.cowatch.leaveBeacon, { ...bo.auth, joined: bo.r.joined });
+		expect(await t.mutation(api.cowatch.door, ana.auth)).toEqual([bo.key]);
+		expect(await t.mutation(api.cowatch.signal, { ...ana.auth, to: bo.key, data: 'offer' })).toBe(true);
+		await t.mutation(internal.cowatch.leaveBeacon, { ...bo.auth, joined: again.joined });
+		expect(await t.mutation(api.cowatch.door, ana.auth)).toEqual([]);
 	});
 
 	it('door refuses a wrong secret', async () => {
@@ -322,7 +337,7 @@ describe('the door', () => {
 		const ana = await starting(t), bo = await entering(t, ana.token), key = newKey();
 		expect(await t.mutation(api.cowatch.rejoin, { ...ana.auth, secret: 'peer-secret-wrong-12345678', key, token: ana.token })).toBe(false);
 		expect(await t.mutation(api.cowatch.rejoin, { ...ana.auth, key, token: (await starting(t)).token })).toBe(false);
-		expect(await t.mutation(api.cowatch.rejoin, { ...ana.auth, key, token: ana.token })).toEqual({ peer: ana.auth.peer, root: jwk.x, control: true, starter: false, relay: false, door: [bo.key] });
+		expect(await t.mutation(api.cowatch.rejoin, { ...ana.auth, key, token: ana.token })).toEqual({ peer: ana.auth.peer, joined: Date.now(), root: jwk.x, control: true, starter: false, relay: false, door: [bo.key] });
 		expect(await t.mutation(api.cowatch.door, bo.auth)).toEqual([key]);
 		expect(await t.query(api.cowatch.signals, { ...ana.auth, key: ana.key })).toBeNull(); // the old tab, awake: the row has moved on
 	});
@@ -349,6 +364,39 @@ describe('the door', () => {
 		}
 		finally { process.env.COWATCH_SIGNING_JWK = kept; }
 		expect(await rows(t, 'cowatchRooms')).toHaveLength(1);
+	});
+
+	// Convex's log keeps what a function throws: the key's never in it.
+	it('says plainly what\'s wrong with a malformed signing key, never quoting it; a key whose halves don\'t match stops attest', async () => {
+		const t = convexTest(schema, modules);
+		const kept = process.env.COWATCH_SIGNING_JWK!, other = JSON.parse(await newSigningKey()) as { x: string };
+		const ana = await starting(t);
+		const cases: [string, string][] = [
+			['{"d":"secret-part', 'is not JSON'],
+			[JSON.stringify({ ...jwk, d: undefined }), 'is not an Ed25519 private key'],
+			[JSON.stringify({ ...jwk, x: `${jwk.x}=` }), 'is not an Ed25519 private key'],
+			[JSON.stringify({ ...jwk, crv: 'P-256' }), 'is not an Ed25519 private key']
+		];
+		try {
+			for (const [raw, says] of cases) {
+				process.env.COWATCH_SIGNING_JWK = raw;
+				const error = await t.mutation(api.cowatch.join, { token: ana.token, key: newKey(), peerSecret: 'peer-secret-bo-12345678901' }).catch((e: Error) => e);
+				expect(String(error)).toContain(says);
+				expect(String(error)).not.toContain('secret-part');
+				expect(String(error)).not.toContain(jwk.d!);
+			}
+			process.env.COWATCH_SIGNING_JWK = JSON.stringify({ ...jwk, x: other.x });
+			await expect(t.action(api.cowatch.attest, { ...ana.auth, token: ana.token })).rejects.toThrow('x is not the public key of d');
+		}
+		finally { process.env.COWATCH_SIGNING_JWK = kept; }
+		expect(await t.action(api.cowatch.attest, { ...ana.auth, token: ana.token })).not.toBeNull();
+	});
+
+	it('a new signing key is a pair; one with another\'s x isn\'t', async () => {
+		const key = signingKeyOf(await newSigningKey()), other = signingKeyOf(await newSigningKey());
+		expect(await isPair(key)).toBe(true);
+		expect(await isPair({ ...key, x: other.x })).toBe(false);
+		expect(() => signingKeyOf(undefined)).toThrow('COWATCH_SIGNING_JWK is not set');
 	});
 
 	it('attest gives the starter a grant that verifies against root, for their key and this room; refuses others; refuses a wrong secret', async () => {

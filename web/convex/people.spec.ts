@@ -3,6 +3,7 @@ import { convexTest, type TestConvex } from 'convex-test';
 import { api } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import schema from './schema';
+import { newSigningKey } from './cowatchKey';
 import { actMessage, ACT_WINDOW_MS, makeKey, mergeMessage, MERGE_WINDOW_MS, sign, type LocalKey } from '../src/lib/local-key';
 
 const modules = {
@@ -10,7 +11,7 @@ const modules = {
 	'./cowatch.ts': () => import('./cowatch'), './relays.ts': () => import('./relays')
 };
 type T = TestConvex<typeof schema>;
-process.env.COWATCH_SIGNING_JWK = JSON.stringify({ x: 'A'.repeat(43) }); // cowatch.ts returns its `x`
+process.env.COWATCH_SIGNING_JWK = await newSigningKey(); // cowatch.ts returns its `x`
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 

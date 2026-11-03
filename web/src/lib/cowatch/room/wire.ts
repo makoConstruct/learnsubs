@@ -6,7 +6,7 @@ export type Body =
 	| { kind: 'chat'; film?: string; t?: number; text: string } // film: filmRef(id)
 	| { kind: 'status'; lag: number; joining: boolean; unreachable: boolean; relay: boolean; leaving: boolean; wait?: number | null; film?: string; neighbours: Key[] }
 	| { kind: 'look'; name: string; hue: number; angle: number }
-	| { kind: 'film'; id: string; title: string; name?: string; size: number; type: string; fp?: string; duration: number; source: Key; paused: boolean; pos: number; rate: number }
+	| { kind: 'film'; id: string; title: string; name: string; size: number; type: string; fp: string; duration: number; source: Key; paused: boolean; pos: number; rate: number }
 	| { kind: 'playback'; paused: boolean; pos: number; rate: number; seek: boolean; start: number }
 	| { kind: 'grant'; subject: Key | null; on: boolean } // subject null: `everyone`
 	| { kind: 'signal'; to: Key; signal: string }; // JSON of a Signal (webrtc.ts)
@@ -143,13 +143,13 @@ function writeBody(w: Writer, body: Body, at: number, key: (k: Key) => void) {
 			w.uint(body.angle, DEGREES - 1);
 			break;
 		case 'film':
-			w.byte(bits(body.paused, body.name !== undefined, body.fp !== undefined));
+			w.byte(bits(body.paused));
 			w.str(body.id, FILM_ID);
 			w.str(body.title, TITLE);
-			if (body.name !== undefined) w.str(body.name, FILE_NAME);
+			w.str(body.name, FILE_NAME);
 			w.uint(body.size);
 			w.str(body.type, FILM_TYPE);
-			if (body.fp !== undefined) w.str(body.fp, FP);
+			w.str(body.fp, FP);
 			w.num(body.duration);
 			key(body.source);
 			w.num(body.pos);
@@ -190,10 +190,10 @@ function readBody(r: Reader, kind: Body['kind'], at: number, key: () => Key): Bo
 		case 'look':
 			return { kind, name: r.str(NAME), hue: r.uint(DEGREES - 1), angle: r.uint(DEGREES - 1) };
 		case 'film': {
-			const f = r.flags(7);
-			const id = r.str(FILM_ID), title = r.str(TITLE), name = f & 2 ? r.str(FILE_NAME) : undefined, size = r.uint(), type = r.str(FILM_TYPE), fp = f & 4 ? r.str(FP) : undefined;
+			const f = r.flags(1);
+			const id = r.str(FILM_ID), title = r.str(TITLE), name = r.str(FILE_NAME), size = r.uint(), type = r.str(FILM_TYPE), fp = r.str(FP);
 			const duration = r.num(), source = key(), pos = r.num(), rate = r.num();
-			return { kind, id, title, ...(name !== undefined && { name }), size, type, ...(fp !== undefined && { fp }), duration, source, paused: !!(f & 1), pos, rate };
+			return { kind, id, title, name, size, type, fp, duration, source, paused: !!(f & 1), pos, rate };
 		}
 		case 'playback': {
 			const f = r.flags(3);

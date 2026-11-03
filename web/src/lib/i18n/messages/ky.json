@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "жай катышуучу, толук даяр болушуна {time} калды",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Бул браузерде бул тасма коюлган кездеги метамаалымат мындан ары жок. Тасманы анын ойноткучунан кайра коюңуз.",
-	"cowatch.reopen.notSame": "Бул коюлган файл менен бирдей файл эмес.",
 	"cowatch.reopen.notSameNamed": "Бул {name} менен бирдей эмес.",
 	"cowatch.sessionGone": "Бул сессия мындан ары жок.",
 	"cowatch.stream.noServiceWorker": "Бул браузерде бирге көрүү үчүн керектүү service worker жок.",

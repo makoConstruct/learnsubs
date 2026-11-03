@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "mwenzako wa polepole, atakuwa tayari kabisa baada ya {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Kivinjari hiki hakina tena metadata ambayo filamu hii iliwekwa nayo. Weka filamu tena kutoka kwa kichezaji chake.",
-	"cowatch.reopen.notSame": "Hiyo si faili sawa na ile iliyowekwa.",
 	"cowatch.reopen.notSameNamed": "Hiyo si faili sawa na {name}.",
 	"cowatch.sessionGone": "Kikao hiki hakipo tena.",
 	"cowatch.stream.noServiceWorker": "Kivinjari hiki hakina service workers, ambavyo vinahitajika kwa kutazama pamoja.",

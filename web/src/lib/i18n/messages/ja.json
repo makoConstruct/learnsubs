@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "低速なピア、あと {time} で準備完了",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "このブラウザには、この映画をかけたときのメタデータがもうありません。プレーヤーから映画をもう一度かけてください。",
-	"cowatch.reopen.notSame": "かけたファイルと同じファイルではありません。",
 	"cowatch.reopen.notSameNamed": "{name} と同じファイルではありません。",
 	"cowatch.sessionGone": "このセッションはもう存在しません。",
 	"cowatch.stream.noServiceWorker": "このブラウザには、一緒に見るために必要なサービスワーカーがありません。",

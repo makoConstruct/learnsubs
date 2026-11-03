@@ -38,12 +38,13 @@ export type PeerRow = Room['peers'][number];
 export type Film = NonNullable<Room['film']>;
 export { parseMeta, type Meta, type ChatMsg };
 /** What the source keeps of a film it put on (saveas.ts rememberFilm), to send it again after a reload. The room has
- * the file's name and fingerprint too, except rooms from when it didn't (21 Oct 2026). */
-type Kept = { meta: Meta; name?: string; fp?: string };
+ * the file's name and fingerprint. */
+type Kept = { meta: Meta };
 type Row = Id<'cowatchPeers'>; // only for `auth()`: to the room, a peer is its key
-/** What `create`, `join` and `rejoin` give: whether Convex vouches for this peer as a controller, whether its account
- * lets everyone control playback (`create`), whether it's the room's starter, and whether it brings a relay (`rejoin`). */
-type Joined = { peer: Row; root: Key; door: Key[]; control: boolean; everyone?: boolean; starter: boolean; relay?: boolean };
+/** What `create`, `join` and `rejoin` give: when this page joined, to Convex (its leave beacon says so), whether Convex
+ * vouches for this peer as a controller, whether its account lets everyone control playback (`create`), whether it's
+ * the room's starter, and whether it brings a relay (`rejoin`). */
+type Joined = { peer: Row; joined: number; root: Key; door: Key[]; control: boolean; everyone?: boolean; starter: boolean; relay?: boolean };
 
 const secret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_');
 const SAVE_MS = 5000, SAVE_SOON_MS = 300; // and this soon after the film, playback or who has control changes
@@ -54,6 +55,9 @@ const HELD_SIGNALS = 64;
 const ROOM_REPORTS = 12; // the room links' diagnostics kept, for the can't-connect screen of a peer that made none
 const TITLE = 200, FILE_NAME = 300, FP = 200; // as signed records hold them (room/wire.ts)
 const clip = (s: string, most: number) => s.slice(0, most).toWellFormed();
+/** A browser without Ed25519 keys (before Chrome 137, Safari 17, Firefox 129) can't watch together: the site's general
+ * error, not the browser's own words. */
+const unsupported = (e: unknown): never => { throw e instanceof DOMException && e.name === 'NotSupportedError' ? userError('common.retry') : e; };
 const ms = (seconds: number) => Math.round(seconds * 1000) / 1000;
 const siteUrl = PUBLIC_CONVEX_URL.replace(/\.convex\.cloud\/?$/, '.convex.site').replace(/:3210\/?$/, ':3211');
 
@@ -142,8 +146,6 @@ export class Session {
 	src = $state<string | null>(null);
 	/** The film this peer put on, while it has the file open. */
 	local = $state<{ id: string; file: File; meta: Meta } | null>(null);
-	/** The file the source put on, while it's back after a reload and hasn't opened it again. */
-	keptFile = $state<{ id: string; name: string } | null>(null);
 	needsGesture = $state(false);
 	joining = $state(false);
 	/** Not $state: what they hold goes to IndexedDB, which can't clone a proxy. */
@@ -252,7 +254,7 @@ export class Session {
 	private async claim(again = false) {
 		const tabs = () => stored<Record<string, string>>('cowatch-tab', {}, () => sessionStorage), named = !again && tabs()[this.token];
 		for (let tab = named || secret(); ; tab = secret()) {
-			const { key, pair } = await keysFor(this.token, tab), held = await holdTab(this.token, key, tab === named ? TAB_WAIT_MS : 0);
+			const { key, pair } = await keysFor(this.token, tab).catch(unsupported), held = await holdTab(this.token, key, tab === named ? TAB_WAIT_MS : 0);
 			if (!held) continue;
 			this.stops.push(held);
 			this.key = key;
@@ -356,7 +358,7 @@ export class Session {
 				const v = this.video;
 				return { ...sample(true), connections: this.net?.swarm.diagnostics ? [...this.net.swarm.diagnostics.values()] : [], stream: this.streamState?.(), piece: v && this.net?.swarm.pieceAt(v.currentTime),
 					events: this.mediaEvents.map(([type, at]) => [type, Math.round(performance.now() - at)]),
-					peers: this.room?.peers.map(({ _id, online, control, film, unreachable, joining, lag }) => ({ _id, online, control, film, unreachable, joining, lag })) };
+					peers: this.room?.peers.map(({ _id, control, film, unreachable, joining, lag }) => ({ _id, control, film, unreachable, joining, lag })) };
 			}
 		};
 	}
@@ -457,7 +459,7 @@ export class Session {
 		this.stops.push(() => inbox.close());
 		void links.bootstrap(joined.door).then((linked) => { if (!linked && joined.door.length) this.unreached(); });
 
-		const bye = () => navigator.sendBeacon(`${siteUrl}/cowatch/leave`, JSON.stringify(auth));
+		const bye = () => navigator.sendBeacon(`${siteUrl}/cowatch/leave`, JSON.stringify({ ...auth, joined: joined.joined }));
 		addEventListener('pagehide', bye);
 		this.stops.push(() => { removeEventListener('pagehide', bye); this.dropFilm(); });
 		await this.vouch(joined, created);
@@ -675,10 +677,7 @@ export class Session {
 		let source = null;
 		if (f.source === this.me) {
 			if (this.next?.id === f.id) { this.local = this.next; this.next = null; }
-			if (this.local?.id !== f.id) { // after a reload: waits for `reopen`
-				void this.recall(f.id).then((k) => { const name = f.name ?? k?.name; if (k && name && this.film?.id === f.id) this.keptFile = { id: f.id, name }; });
-				return;
-			}
+			if (this.local?.id !== f.id) return; // after a reload: waits for `reopen`
 			source = { meta: new TextEncoder().encode(JSON.stringify(this.local.meta)), file: this.local.file };
 		} else this.local = null;
 		const net = this.net = MeshNetwork.open(this.host(), f, signal, source, (relay) => this.getIce(relay));
@@ -744,7 +743,7 @@ export class Session {
 		if (file.size <= 0 || file.size > MAX_FILM) throw userError('cowatch.filmTooLarge');
 		const id = secret(), began = performance.now(), plain = await indexedMeta(file, meta);
 		this.next = { id, file, meta: plain }; // the film on stays on until the room has this one
-		rememberFilm(id, JSON.stringify({ meta: plain, name: file.name, fp } satisfies Kept));
+		rememberFilm(id, JSON.stringify({ meta: plain } satisfies Kept));
 		// The film played on while its index was read: the room starts where it is now.
 		const { duration, paused, rate } = at, played = paused ? 0 : ((performance.now() - began) / 1000) * rate;
 		try {
@@ -760,9 +759,7 @@ export class Session {
 	private async recall(id: string): Promise<Kept | null> {
 		try {
 			const k = JSON.parse((await recallFilm(id)) ?? 'null');
-			if (!k) return null;
-			// Before 21 Oct 2026 it kept only the metadata.
-			return 'meta' in k ? { meta: parseMeta(k.meta), name: k.name, fp: k.fp } : { meta: parseMeta(k) };
+			return k && 'meta' in k ? { meta: parseMeta(k.meta) } : null;
 		} catch { return null; }
 	}
 
@@ -772,9 +769,8 @@ export class Session {
 		if (!f || f.source !== this.me) return;
 		const kept = await this.recall(f.id);
 		if (!kept) throw new Error(t('cowatch.reopen.metadataGone'));
-		if (fp !== (f.fp ?? kept.fp)) throw new Error(f.name ?? kept.name ? t('cowatch.reopen.notSameNamed', { name: (f.name ?? kept.name)! }) : t('cowatch.reopen.notSame'));
+		if (fp !== f.fp) throw new Error(t('cowatch.reopen.notSameNamed', { name: f.name }));
 		this.local = { id: f.id, file, meta: kept.meta };
-		this.keptFile = null;
 		this.changeFilm();
 	}
 

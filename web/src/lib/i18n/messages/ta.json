@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "மெதுவான சக பயனர், {time} இல் முழுமையாகத் தயார்",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "இந்தத் திரைப்படம் திரையிடப்பட்டபோது இருந்த மெட்டாடேட்டா இனி இந்த உலாவியில் இல்லை. அதன் பிளேயரிலிருந்து திரைப்படத்தை மீண்டும் திரையிடவும்.",
-	"cowatch.reopen.notSame": "இது திரையிடப்பட்ட அதே கோப்பு அல்ல.",
 	"cowatch.reopen.notSameNamed": "இது {name} கோப்பு அல்ல.",
 	"cowatch.sessionGone": "இந்த அமர்வு இனி இல்லை.",
 	"cowatch.stream.noServiceWorker": "இந்த உலாவியில் service worker வசதி இல்லை; ஒன்றாகப் பார்க்க அது தேவை.",

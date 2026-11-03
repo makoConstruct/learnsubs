@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "ورو ملګری، په {time} کې بشپړ چمتو",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "دا براوزر نور هغه میټاډاټا نه لري چې دا فلم پرې اچول شوی و. فلم د هغه پلیر څخه بیا واچوئ.",
-	"cowatch.reopen.notSame": "دا هغه فایل نه دی چې اچول شوی و.",
 	"cowatch.reopen.notSameNamed": "دا هماغه {name} فایل نه دی.",
 	"cowatch.sessionGone": "دا غونډه نور شتون نه لري.",
 	"cowatch.stream.noServiceWorker": "دا براوزر service worker نه لري، چې یوځای کتلو ته اړین دي.",

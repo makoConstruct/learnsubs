@@ -20,7 +20,7 @@ const pause = (author: Key, at: number, pos = 5) => rec(author, at, { kind: 'pla
 const play = (author: Key, at: number, start: number, pos = 5) => rec(author, at, { kind: 'playback', paused: false, pos, rate: 1, seek: false, start });
 const seek = (author: Key, at: number, pos = 9) => rec(author, at, { kind: 'playback', paused: true, pos, rate: 1, seek: true, start: at });
 const film = (author: Key, at: number, id = 'film-id-long-enough-for-a-film', more: Partial<Extract<Body, { kind: 'film' }>> = {}) =>
-	rec(author, at, { kind: 'film', id, title: 'A Film', size: 1000, type: 'video/mp4', duration: 60, source: author, paused: true, pos: 12, rate: 1, ...more });
+	rec(author, at, { kind: 'film', id, title: 'A Film', name: 'a film.mp4', size: 1000, type: 'video/mp4', fp: 'fingerprint', duration: 60, source: author, paused: true, pos: 12, rate: 1, ...more });
 const texts = (s: RoomState) => s.chat().map((m) => m.text);
 const controllers = (s: RoomState, at?: number) => [A, B, C, D, ME].filter((k) => s.hasControl(k, at));
 function* permutations<T>(xs: T[]): Generator<T[]> {
@@ -144,14 +144,14 @@ describe('status and look', () => {
 		expect(s.apply(status(A, AT, { lag: 2, joining: true, unreachable: true, relay: true, film: 'abcdefgh', wait: AT + 90_000 }))).toBe(true);
 		expect(s.apply(status(A, AT - 1000, { lag: 3 }))).toBe(false);
 		expect(s.view().peers).toEqual([{
-			_id: A, name: 'New', hue: 10, angle: 90, control: true, online: true, film: 'abcdefgh', unreachable: true, joining: true, lag: 2, readyAt: AT + 90_000, relay: true
+			_id: A, name: 'New', hue: 10, angle: 90, control: true, film: 'abcdefgh', unreachable: true, joining: true, lag: 2, readyAt: AT + 90_000, relay: true
 		}]);
 	});
 
 	it('shows a peer whose look hasn\'t come yet', () => {
 		const s = room();
 		s.apply(status(A, AT, { wait: null }));
-		expect(s.view().peers).toEqual([{ _id: A, name: '', hue: 220, angle: 0, control: false, online: true, unreachable: false, joining: false, lag: 0, readyAt: null }]);
+		expect(s.view().peers).toEqual([{ _id: A, name: '', hue: 220, angle: 0, control: false, unreachable: false, joining: false, lag: 0, readyAt: null }]);
 	});
 
 	it('takes at most one status a second from an author', () => {

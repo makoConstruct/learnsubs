@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "เพียร์ที่ช้า พร้อมเต็มที่ในอีก {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "เบราว์เซอร์นี้ไม่มีข้อมูลเมตาที่ใช้เปิดภาพยนตร์อีกต่อไป กรุณาเปิดภาพยนตร์อีกครั้งจากเครื่องเล่น",
-	"cowatch.reopen.notSame": "ไฟล์นั้นไม่ใช่ไฟล์เดียวกับที่ถูกเปิด",
 	"cowatch.reopen.notSameNamed": "ไฟล์นั้นไม่ใช่ไฟล์เดียวกับ {name}",
 	"cowatch.sessionGone": "เซสชันนี้ไม่มีอยู่แล้ว",
 	"cowatch.stream.noServiceWorker": "เบราว์เซอร์นี้ไม่มี service workers ซึ่งจำเป็นสำหรับการรับชมร่วมกัน",

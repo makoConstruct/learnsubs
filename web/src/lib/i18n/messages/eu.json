@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "pareko motela, guztiz prest {time} barru",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Nabigatzaile honek ez dauka film hau jartzeko erabili zen metadaturik. Jarri filma berriro bere erreproduzitzailetik.",
-	"cowatch.reopen.notSame": "Hori ez da jarritako fitxategi bera.",
 	"cowatch.reopen.notSameNamed": "Hori ez da {name} fitxategi bera.",
 	"cowatch.sessionGone": "Saio hau jada ez da existitzen.",
 	"cowatch.stream.noServiceWorker": "Nabigatzaile honek ez dauka zerbitzu-langilerik, eta elkarrekin ikusteko beharrezkoak dira.",

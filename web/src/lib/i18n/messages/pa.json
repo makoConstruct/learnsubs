@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "ਹੌਲੀ ਸਾਥੀ, {time} ਵਿੱਚ ਪੂਰੀ ਤਰ੍ਹਾਂ ਤਿਆਰ",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "ਇਸ ਬ੍ਰਾਊਜ਼ਰ ਕੋਲ ਹੁਣ ਉਹ ਮੈਟਾਡਾਟਾ ਨਹੀਂ ਹੈ ਜਿਸ ਨਾਲ ਇਹ ਫ਼ਿਲਮ ਲਗਾਈ ਗਈ ਸੀ। ਫ਼ਿਲਮ ਨੂੰ ਇਸਦੇ ਪਲੇਅਰ ਤੋਂ ਦੁਬਾਰਾ ਲਗਾਓ।",
-	"cowatch.reopen.notSame": "ਇਹ ਉਹੀ ਫ਼ਾਈਲ ਨਹੀਂ ਹੈ ਜੋ ਲਗਾਈ ਗਈ ਸੀ।",
 	"cowatch.reopen.notSameNamed": "ਇਹ ਫ਼ਾਈਲ {name} ਨਹੀਂ ਹੈ।",
 	"cowatch.sessionGone": "ਇਹ ਸੈਸ਼ਨ ਹੁਣ ਮੌਜੂਦ ਨਹੀਂ ਹੈ।",
 	"cowatch.stream.noServiceWorker": "ਇਸ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ ਸਰਵਿਸ ਵਰਕਰ ਨਹੀਂ ਹਨ, ਜੋ ਇਕੱਠੇ ਦੇਖਣ ਲਈ ਜ਼ਰੂਰੀ ਹਨ।",

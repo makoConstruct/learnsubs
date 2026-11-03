@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "较慢的对等端，{time} 后完全就绪",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "此浏览器已不再保存放映这部影片时所用的元数据。请从播放器重新放映这部影片。",
-	"cowatch.reopen.notSame": "这和之前放映的不是同一个文件。",
 	"cowatch.reopen.notSameNamed": "这和 {name} 不是同一个文件。",
 	"cowatch.sessionGone": "此会话已不存在。",
 	"cowatch.stream.noServiceWorker": "此浏览器不支持 Service Worker，而一起观看需要它。",

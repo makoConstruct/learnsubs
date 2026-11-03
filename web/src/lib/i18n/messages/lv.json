@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "lēns partneris, pilnībā gatavs pēc {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Šajā pārlūkprogrammā vairs nav metadatu, ar kuriem šī filma tika ieslēgta. Ieslēdziet filmu vēlreiz no tās atskaņotāja.",
-	"cowatch.reopen.notSame": "Tas nav tas pats fails, kas tika ieslēgts.",
 	"cowatch.reopen.notSameNamed": "Tas nav tas pats fails kā {name}.",
 	"cowatch.sessionGone": "Šī sesija vairs nepastāv.",
 	"cowatch.stream.noServiceWorker": "Šī pārlūkprogramma neatbalsta „service worker”, kas nepieciešami kopīgai skatīšanai.",

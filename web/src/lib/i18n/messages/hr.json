@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "spor sudionik, potpuno spreman za {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Ovaj preglednik više nema metapodatke s kojima je film pušten. Ponovno pustite film iz njegova playera.",
-	"cowatch.reopen.notSame": "To nije ista datoteka kao ona koja je puštena.",
 	"cowatch.reopen.notSameNamed": "To nije ista datoteka kao {name}.",
 	"cowatch.sessionGone": "Ova sesija više ne postoji.",
 	"cowatch.stream.noServiceWorker": "Ovaj preglednik nema service worker, a on je potreban za zajedničko gledanje.",

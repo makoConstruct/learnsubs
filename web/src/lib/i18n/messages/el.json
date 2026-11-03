@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "αργός χρήστης, πλήρως έτοιμος σε {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Αυτό το πρόγραμμα περιήγησης δεν έχει πια τα μεταδεδομένα με τα οποία μπήκε αυτή η ταινία. Βάλτε ξανά την ταινία από το πρόγραμμα αναπαραγωγής της.",
-	"cowatch.reopen.notSame": "Αυτό δεν είναι το ίδιο αρχείο με αυτό που μπήκε.",
 	"cowatch.reopen.notSameNamed": "Αυτό δεν είναι το ίδιο αρχείο με το {name}.",
 	"cowatch.sessionGone": "Αυτή η συνεδρία δεν υπάρχει πλέον.",
 	"cowatch.stream.noServiceWorker": "Αυτό το πρόγραμμα περιήγησης δεν έχει service workers, που χρειάζονται για κοινή παρακολούθηση.",

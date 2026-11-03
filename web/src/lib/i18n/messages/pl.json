@@ -142,7 +142,6 @@
 	"cowatch.peer.slowReady": "wolny uczestnik, w pełni gotowy za {time}",
 	"cowatch.peer.withCopy": "{playback} · {copy}",
 	"cowatch.reopen.metadataGone": "Ta przeglądarka nie ma już metadanych, z którymi ten film został włączony. Włącz film ponownie z jego odtwarzacza.",
-	"cowatch.reopen.notSame": "To nie jest ten sam plik, który został włączony.",
 	"cowatch.reopen.notSameNamed": "To nie jest ten sam plik co {name}.",
 	"cowatch.sessionGone": "Ta sesja już nie istnieje.",
 	"cowatch.stream.noServiceWorker": "Ta przeglądarka nie obsługuje service workerów, a są one potrzebne do wspólnego oglądania.",
