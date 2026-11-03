@@ -183,6 +183,13 @@ describe('saved state', () => {
 		expect(rows.saved.size).toBe(KEEP_SESSIONS);
 		expect(await store.loadState('s2')).toEqual([]);
 	});
+
+	it('with nothing to forget, a save opens no transaction to drop', async () => {
+		const rows = disk(), drop = vi.spyOn(rows, 'drop'), store = await page(rows);
+		await store.saveState(TOKEN, []);
+		await store.saveState(TOKEN, []);
+		expect(drop).not.toHaveBeenCalled();
+	});
 });
 
 describe('holdTab', () => {
@@ -240,12 +247,82 @@ describe('with IndexedDB unavailable', () => {
 	it('rows that throw at each step leave a working key too', async () => {
 		const fail = async () => { throw new Error('quota'); };
 		for (const part of ['get', 'change', 'tokens', 'drop'] as const) {
-			const store = await page({ ...disk(), [part]: fail });
+			const full = disk(), { KEEP_SESSIONS } = await page();
+			for (let i = 0; i < KEEP_SESSIONS; i++) full.saved.set(`s${i}`, { at: i, keys: [], records: [] }); // so there's one to drop
+			const store = await page({ ...full, [part]: fail });
 			const k = await store.keysFor(TOKEN, 'tab');
 			expect(await works(k)).toBe(true);
 			expect((await store.keysFor(TOKEN, 'tab')).key).toBe(k.key);
 			await expect(store.saveState(TOKEN, [])).resolves.toBeUndefined();
 			await expect(store.loadState(TOKEN)).resolves.toEqual([]);
 		}
+	});
+
+	describe('never answering', () => {
+		const realTimeout = setTimeout;
+		const never = () => new Promise<never>(() => {});
+		beforeEach(() => vi.useFakeTimers({ now: 1_790_000_000_000, toFake: ['setTimeout', 'clearTimeout', 'Date'] }));
+		afterEach(() => vi.useRealTimers());
+		/** How long, on the fake clock, until `p` settles. Key generation runs on the real one, so both move. */
+		const took = async (p: Promise<unknown>) => {
+			const from = Date.now();
+			let settled = false;
+			void p.finally(() => { settled = true; });
+			for (let i = 0; !settled && i < 300; i++) {
+				await vi.advanceTimersByTimeAsync(100);
+				await new Promise((res) => realTimeout(res, 1));
+			}
+			expect(settled).toBe(true);
+			return Date.now() - from;
+		};
+
+		it('a get that never settles waits WAIT_MS, then is no row: a new key, nothing loaded', async () => {
+			const store = await page({ ...disk(), get: never });
+			const keys = store.keysFor(TOKEN, 'tab');
+			expect(await took(keys)).toBeGreaterThanOrEqual(store.WAIT_MS);
+			expect(await works(await keys)).toBe(true);
+			const loaded = store.loadState(TOKEN);
+			expect(await took(loaded)).toBeGreaterThanOrEqual(store.WAIT_MS);
+			expect(await loaded).toEqual([]);
+		});
+
+		it('a change that never settles waits WAIT_MS, and the key still works', async () => {
+			const store = await page({ ...disk(), change: never });
+			const keys = store.keysFor(TOKEN, 'tab');
+			expect(await took(keys)).toBeGreaterThanOrEqual(store.WAIT_MS);
+			expect(await works(await keys)).toBe(true);
+			const saved = store.saveState(TOKEN, []);
+			expect(await took(saved)).toBeGreaterThanOrEqual(store.WAIT_MS);
+			expect(await saved).toBeUndefined();
+		});
+
+		it('with both, the join still goes on', async () => {
+			const store = await page({ ...disk(), get: never, change: never });
+			const keys = store.keysFor(TOKEN, 'tab');
+			await took(keys);
+			expect(await works(await keys)).toBe(true);
+		});
+
+		it('an IndexedDB open that never fires an event does the same', async () => {
+			vi.stubGlobal('indexedDB', { open: () => ({}) });
+			const store = await page();
+			const keys = store.keysFor(TOKEN, 'tab');
+			await took(keys);
+			expect(await works(await keys)).toBe(true);
+			const loaded = store.loadState(TOKEN);
+			await took(loaded);
+			expect(await loaded).toEqual([]);
+		});
+
+		it('an IndexedDB open that is blocked fails at once', async () => {
+			vi.stubGlobal('indexedDB', { open: () => {
+				const open = { onblocked: null as (() => void) | null };
+				queueMicrotask(() => open.onblocked?.());
+				return open;
+			} });
+			const store = await page();
+			expect(await store.loadState(TOKEN)).toEqual([]);
+			expect(Date.now()).toBe(1_790_000_000_000);
+		});
 	});
 });

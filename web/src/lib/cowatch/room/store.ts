@@ -2,7 +2,7 @@
 // that lasts as long as the page: nothing thrown by IndexedDB or locks leaves here.
 import { newKeys, type Key, type Rec } from './wire';
 
-export const KEEP_SESSIONS = 50, KEEP_ROWS = 8;
+export const KEEP_SESSIONS = 50, KEEP_ROWS = 8, WAIT_MS = 2000;
 
 /** One key per tab that was in the session at once, the latest used first. `at` orders sessions by last use. Stored as is:
  * IndexedDB keeps a non-extractable CryptoKey, and a record's signature and fields as they were signed. */
@@ -21,6 +21,7 @@ const connect = () => (db ??= new Promise<IDBDatabase>((resolve, reject) => {
 	const open = indexedDB.open('learnsubs-cowatch', 1);
 	open.onupgradeneeded = () => open.result.createObjectStore(ROWS).createIndex('at', 'at');
 	open.onerror = () => { db = null; reject(open.error); };
+	open.onblocked = () => { db = null; reject(new Error('blocked')); };
 	open.onsuccess = () => {
 		const d = open.result;
 		d.onversionchange = () => { d.close(); db = null; };
@@ -50,19 +51,24 @@ let rows: Rows = {
 /** Instead of IndexedDB, which tests don't have. */
 export const useRows = (r: Rows) => { rows = r; };
 
+/** What `p` gives, or nothing if it fails or takes past WAIT_MS: storage that never answers mustn't hold up the join. */
+const bounded = <T>(p: Promise<T>) => new Promise<T | undefined>((resolve) => {
+	const timer = setTimeout(() => resolve(undefined), WAIT_MS);
+	const done = (v?: T) => { clearTimeout(timer); resolve(v); };
+	p.then(done, () => done());
+});
+
 let last = 0;
 /** A sequence number: above the last and at least Date.now(), so a reload or lost storage can't reuse one. */
 export function nextSeq() { return (last = Math.max(last + 1, Date.now())); }
 
 /** Changes a session's row, using it as the latest, and forgets the sessions past the last KEEP_SESSIONS. */
-async function write(token: string, f: (row: Row) => Partial<Row>) {
-	try {
-		const at = nextSeq();
-		await rows.change(token, (row = { at, keys: [], records: [] }) => ({ ...row, ...f(row), at }));
-		await rows.drop((await rows.tokens()).slice(0, -KEEP_SESSIONS));
-	}
-	catch { /* costs only what wasn't saved */ }
-}
+const write = (token: string, f: (row: Row) => Partial<Row>) => bounded((async () => {
+	const at = nextSeq();
+	await rows.change(token, (row = { at, keys: [], records: [] }) => ({ ...row, ...f(row), at }));
+	const old = (await rows.tokens()).slice(0, -KEEP_SESSIONS);
+	if (old.length) await rows.drop(old);
+})());
 
 const lockName = (token: string, key: Key) => `cowatch-key:${token}:${key}`;
 /** The locks held in this browser; null if that can't be known. */
@@ -72,7 +78,7 @@ async function heldLocks() {
 }
 
 async function findKeys(token: string, tab: string) {
-	const keys = (await rows.get(token).catch(() => undefined))?.keys ?? [], held = await heldLocks();
+	const keys = (await bounded(rows.get(token)))?.keys ?? [], held = await heldLocks();
 	// Only with locks to say so is a key known to be free: two tabs on one key would be one person twice.
 	const found = keys.find((k) => k.tab === tab) ?? (held ? keys.find((k) => !held.has(lockName(token, k.key))) : undefined);
 	const { pair, key } = found ?? await newKeys();
@@ -93,7 +99,7 @@ export function keysFor(token: string, tab: string) {
 
 export async function saveState(token: string, records: Rec[]) { await write(token, () => ({ records })); }
 export async function loadState(token: string): Promise<Rec[]> {
-	return (await rows.get(token).catch(() => undefined))?.records ?? [];
+	return (await bounded(rows.get(token)))?.records ?? [];
 }
 
 /** Holds a Web Lock on this session's key until released; false if another tab has it. */
