@@ -104,20 +104,25 @@ export async function loadState(token: string): Promise<Rec[] | null> {
 	return read ? read.row?.records ?? [] : null;
 }
 
-/** Whether a tab of this browser holds `key`'s lock; false if that can't be known. */
-export async function keyHeld(token: string, key: Key) {
-	return !!(await heldLocks())?.has(lockName(token, key));
+/** Whether no tab of this browser holds `key`'s lock, once one holding it has had up to `wait` ms to let go; true if that
+ * can't be known. */
+export async function keyFree(token: string, key: Key, wait = 0) {
+	if (!wait) return !(await heldLocks())?.has(lockName(token, key));
+	const held = await holdTab(token, key, wait);
+	if (held) held();
+	return !!held;
 }
 
-/** Holds a Web Lock on this session's key until released; false if another tab has it. */
-export async function holdTab(token: string, key: Key): Promise<(() => void) | false> {
+/** Holds a Web Lock on this session's key until released; false if another tab has it, after waiting up to `wait` ms for it
+ * to let go (a page being reloaded may not have yet). */
+export async function holdTab(token: string, key: Key, wait = 0): Promise<(() => void) | false> {
 	try {
 		return await new Promise((resolve, reject) => {
-			navigator.locks.request(lockName(token, key), { ifAvailable: true }, (lock) => {
+			navigator.locks.request(lockName(token, key), wait ? { signal: AbortSignal.timeout(wait) } : { ifAvailable: true }, (lock) => {
 				if (!lock) return void resolve(false);
 				return new Promise<void>((release) => resolve(() => release()));
 			}).catch(reject);
 		});
 	}
-	catch { return () => {}; }
+	catch (e) { return e instanceof DOMException && e.name === 'TimeoutError' ? false : () => {}; }
 }

@@ -30,7 +30,7 @@ import { actAs, localIdentity } from '../local-identity';
 import { ANGLES, generatedLook, keepLook, keptLook, randomHue, type KeptLook, type Look } from './look';
 import { ROOM_CHANNEL, RoomLinks, type RoomLinksHost } from './room/links';
 import { CHAT_GAP, RoomState, type ChatMsg, type RoomView } from './room/state';
-import { holdTab, keyHeld, KEEP_ROWS, KEEP_SESSIONS, keysFor, loadState, nextSeq, saveState } from './room/store';
+import { holdTab, keyFree, KEEP_ROWS, KEEP_SESSIONS, keysFor, loadState, nextSeq, saveState } from './room/store';
 import { filmRef, roomHash, sign, verify, type Key, type Rec } from './room/wire';
 
 type ConvexRoom = NonNullable<FunctionReturnType<typeof api.cowatch.room>>;
@@ -48,6 +48,7 @@ type State = Playback & { epoch: number; ctrlTs: number };
 
 const secret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_');
 const SAVE_MS = 5000;
+const TAB_WAIT_MS = 2000; // for the lock on this tab's key, which the page before a reload may not have let go of yet
 const HELD_SIGNAL_MS = 15_000; // a dial is over by then (DIAL_MS)
 const HELD_SIGNALS = 64;
 const siteUrl = PUBLIC_CONVEX_URL.replace(/\.convex\.cloud\/?$/, '.convex.site').replace(/:3210\/?$/, ':3211');
@@ -59,6 +60,8 @@ function stored<T>(key: string, fallback: T, where: () => Storage = () => localS
 function store(key: string, value: unknown, where: () => Storage = () => localStorage) {
 	try { where().setItem(key, JSON.stringify(value)); } catch { /* private window */ }
 }
+/** The key each session last had in this tab. */
+const tabKeys = () => stored<Record<string, Key>>('cowatch-tab-key', {}, () => sessionStorage);
 /** Who this browser has been in a session: a row per tab that was in it at once, the latest first. Kept for the
  * last KEEP_SESSIONS sessions. */
 type Mine = { peer: Row; secret: string; key?: Key };
@@ -203,12 +206,14 @@ export class Session {
 		await loadIdentity(client);
 		try {
 			await s.syncClock();
+			const before = tabKeys()[token]; // this tab's key before a reload: another, where keys last only the page
 			await s.claim();
-			// This key's row first; any other this browser has that none of its tabs is using is taken back. A tab holds its
-			// key's lock however long it's been quiet.
-			const mine = minesIn(stored('cowatch-peers', {}), token).sort((a, b) => Number(b.key === s.key) - Number(a.key === s.key));
+			// This key's row first, then this tab's before; any other this browser has that none of its tabs is using is
+			// taken back. A tab holds its key's lock however long it's been quiet; the page before a reload, a moment longer.
+			const rank = (m: Mine) => (m.key === s.key ? 2 : m.key === before ? 1 : 0);
+			const mine = minesIn(stored('cowatch-peers', {}), token).sort((a, b) => rank(b) - rank(a));
 			for (const { peer, secret, key } of mine) {
-				if (key && key !== s.key && await keyHeld(token, key)) continue;
+				if (key && key !== s.key && !(await keyFree(token, key, key === before ? TAB_WAIT_MS : 0))) continue;
 				const joined = await client.mutation(api.cowatch.rejoin, { peer, secret, key: s.key, token, sameTab: key === s.key, as: await s.as(), look: look() });
 				if (!joined) continue;
 				s.secret = secret;
@@ -232,16 +237,18 @@ export class Session {
 	}
 
 	/** Takes this tab's key for the session and holds it until the session ends: the one its name in this tab's storage
-	 * gives, unless `again` or another tab holds that, when it goes under a new name. */
+	 * gives, unless `again` or another tab holds that, when it goes under a new name. Reloaded, the page before may hold
+	 * that a moment longer: it's waited for, up to TAB_WAIT_MS. */
 	private async claim(again = false) {
-		const tabs = () => stored<Record<string, string>>('cowatch-tab', {}, () => sessionStorage);
-		for (let tab = (!again && tabs()[this.token]) || secret(); ; tab = secret()) {
-			const { key, pair } = await keysFor(this.token, tab), held = await holdTab(this.token, key);
+		const tabs = () => stored<Record<string, string>>('cowatch-tab', {}, () => sessionStorage), named = !again && tabs()[this.token];
+		for (let tab = named || secret(); ; tab = secret()) {
+			const { key, pair } = await keysFor(this.token, tab), held = await holdTab(this.token, key, tab === named ? TAB_WAIT_MS : 0);
 			if (!held) continue;
 			this.stops.push(held);
 			this.key = key;
 			this.signer = pair.privateKey;
 			store('cowatch-tab', { ...tabs(), [this.token]: tab }, () => sessionStorage);
+			store('cowatch-tab-key', { ...tabKeys(), [this.token]: key }, () => sessionStorage);
 			return;
 		}
 	}
@@ -566,11 +573,11 @@ export class Session {
 		}
 		const { peers, gone } = state.view(), control = new Set(r.peers.filter((p) => p.control).map((p) => p._id));
 		this.room = { ...r, peers: peers.map((p) => ({ ...p, control: control.has(p._id) })), gone };
-		this.statusChanged(); // a relay brought or put away is on the row
 		const bringers = bringerKey(this.room.peers);
 		if (bringers !== this.bringers) { this.bringers = bringers; this.relayList = null; }
 		if (this.optimistic && r.ctrlTs >= this.optimistic.ts) this.optimistic = null;
 		if ((r.film?.id ?? null) !== (this.net?.swarm.film ?? null)) this.changeFilm();
+		this.statusChanged(); // a relay brought or put away is on the row; a film taken off is no longer this peer's
 		this.net?.update();
 		this.reconcile();
 	}

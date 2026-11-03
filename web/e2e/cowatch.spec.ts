@@ -212,6 +212,7 @@ test('what this peer heard comes back after a reload: saved in the browser, or f
 	await cy.reload();
 	await expect(cy.getByLabel('Session link')).toBeVisible();
 	await expect.poll(() => looks(cy, anaKey), { timeout: 20_000 }).toEqual(['Ana']);
+	await expect.poll(() => looks(cy, boKey)).toEqual(['Bo']); // gone: from a neighbour or the browser
 });
 
 test('a goodbye reaches a neighbour, from a session left and from a page closed', async ({ browser }) => {
@@ -364,8 +365,8 @@ test('a tab that closes without saying goodbye leaves the room\'s list after STA
 	const closed = Date.now();
 	await ana.waitForTimeout(5000);
 	await expect(rosterRow(ana, 'Bo')).toBeVisible();
-	// Its last status went out at most a tick (15 s) before it closed; it's gone by the tick after STALE_MS.
-	await expect(rosterRow(ana, 'Bo')).toHaveCount(0, { timeout: STALE_MS + 30_000 });
+	// Its last status went out at most a tick (15 s) before it closed; it's gone at the first tick (15 s apart) after STALE_MS.
+	await expect(rosterRow(ana, 'Bo')).toHaveCount(0, { timeout: closed + STALE_MS + 15_000 + 2000 - Date.now() });
 	expect(Date.now() - closed).toBeGreaterThan(STALE_MS - 15_000);
 	await noPresenceCalls(ana);
 });
@@ -452,6 +453,31 @@ test('a second tab of the same browser joins as a new person, and a reload keeps
 	await expect.poll(() => here(ana), { message: 'lost row: joins on another key' }).toHaveLength(2);
 	expect(await here(ana)).not.toContain(first);
 	await Promise.all([ana, one].map(noPresenceCalls));
+});
+
+// The page before a reload can hold its key's lock a moment after the new one starts: the new one waits for it.
+test('a reload whose page before still holds its key a moment comes back as the same person, with control', async ({ browser }) => {
+	test.setTimeout(60_000);
+	const { page: ana, link } = await startEmpty(browser, 'Ana');
+	const token = new URL(link).searchParams.get('cowatch')!;
+	const { context, page: one } = await joinedTab(browser, link);
+	await expect(rosterRow(ana, 'Bo')).toBeVisible();
+	await giveControl(ana, 'Bo');
+	await expect.poll(() => inSession(one, (s) => s.canControl)).toBe(true);
+	const key = (await inSession(one, (s) => s.me))!, { peer } = await row(one);
+	// Next in line for the key's lock: it holds it for 1 s once the reloading page lets go.
+	const lingering = await context.newPage();
+	await lingering.goto(`${base()}/watch`);
+	await lingering.evaluate(([token, key]) => {
+		void navigator.locks.request(`cowatch-key:${token}:${key}`, () => new Promise((resolve) => setTimeout(resolve, 1000)));
+	}, [token, key]);
+	await one.reload();
+	await expect(one.getByLabel('Session link')).toBeVisible();
+	expect(await inSession(one, (s) => s.me), 'the same key').toBe(key);
+	expect((await row(one)).peer, 'the same row').toBe(peer);
+	await expect.poll(() => inSession(one, (s) => s.canControl)).toBe(true);
+	await expect.poll(() => neighbours(one), { timeout: 20_000 }).toBe(1); // a reload's link can take a second try
+	await expect(rosterRow(ana, 'Bo')).toHaveCount(1);
 });
 
 // A tab asleep in the background says nothing for minutes, but holds its key's lock: a new tab mustn't take its row.

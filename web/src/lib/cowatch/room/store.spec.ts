@@ -203,6 +203,19 @@ describe('holdTab', () => {
 		if (again) again();
 	});
 
+	it('waits up to `wait` ms for the lock to be let go of: a reloaded page may not have yet', async () => {
+		const store = await page(disk()), { key } = await store.keysFor(TOKEN, 'tab');
+		const first = await store.holdTab(TOKEN, key);
+		if (!first) throw new Error('not held');
+		setTimeout(first, 100);
+		const second = await store.holdTab(TOKEN, key, 2000);
+		expect(second).toBeInstanceOf(Function);
+		const started = Date.now();
+		expect(await store.holdTab(TOKEN, key, 200)).toBe(false);
+		expect(Date.now() - started).toBeGreaterThanOrEqual(150);
+		if (second) await released(second);
+	});
+
 	it("a session's lock is only its own", async () => {
 		const store = await page(disk()), { key } = await store.keysFor(TOKEN, 'tab');
 		await holding(store, TOKEN, key);
