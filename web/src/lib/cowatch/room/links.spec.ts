@@ -189,6 +189,7 @@ const texts = (n: Node) => n.state.chat().map((m) => m.text);
 const say = (text: string): Body => ({ kind: 'chat', text });
 const filmSignal: Signal = { film: FILM_ID, link: 'l1', k: 'cancel' };
 const playback = (at: number, pos = 5): Body => ({ kind: 'playback', paused: true, pos, rate: 1, seek: false, start: at });
+const seek = (at: number, pos: number): Body => ({ kind: 'playback', paused: true, pos, rate: 1, seek: true, start: at });
 const film = (source: Key, id = FILM_ID): Body => ({ kind: 'film', id, title: 'A Film', size: 1000, type: 'video/mp4', duration: 60, source, paused: true, pos: 0, rate: 1 });
 const open = (s: Stranger) => s.dc.readyState === 'open';
 const dialsTo = (net: Net, from: Node, to: Key) => net.dials.filter((d) => d.from === from.key && d.to === to && d.role === 'offerer').length;
@@ -317,25 +318,55 @@ describe('flooding', () => {
 		expect((b.host.changed as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(0);
 	});
 
-	it('limits film and playback per link, by author; what\'s over is dropped, not forwarded', async () => {
+	it('over the limit on a link, the latest per author and kind waits for the window: a neighbour ends where the controller did', async () => {
 		const [a, b] = await net.peers(2);
 		await net.link(a, b);
 		const s = await net.stranger(a);
 		s.send(await grantFor(net, s.key));
 		await settle();
 		net.frames = [];
-		const at = Date.now();
-		for (let i = 0; i < 6; i++) s.send(await s.rec(playback(at - 100 + i, i), at - 100 + i));
-		s.send(await s.rec(film(s.key), at - 200));
-		s.send(await s.rec(film(s.key, `${FILM_ID}-two`), at - 199));
-		await settle();
 		const forwarded = (kind: string) => net.sent(kind).filter((f) => f.from === a.key && f.to === b.key).length;
-		expect(forwarded('playback')).toBe(4);
+		for (let i = 0; i < 6; i++) {
+			s.send(await s.rec(seek(Date.now(), i * 10)));
+			await pass(100);
+		}
+		expect(forwarded('playback')).toBe(4); // 4 in a second; what's between them may go
+		await pass(1000);
+		expect(forwarded('playback')).toBe(5);
+		for (const n of [a, b]) expect(n.state.view().pos).toBe(50);
+		await pass(5000);
+		expect(forwarded('playback')).toBe(5);
+
+		const at = Date.now();
+		s.send(await s.rec(film(s.key), at));
+		s.send(await s.rec(film(s.key, `${FILM_ID}-two`), at + 1));
+		await settle();
 		expect(forwarded('film')).toBe(1);
 		await pass(1000);
-		s.send(await s.rec(playback(Date.now(), 9)));
+		for (const n of [a, b]) expect(n.state.view().film?.id).toBe(`${FILM_ID}-two`);
+	});
+
+	it('an older record over the limit doesn\'t replace a later one waiting; nothing waits once the link has ended', async () => {
+		const [a, b] = await net.peers(2);
+		await net.link(a, b);
+		const s = await net.stranger(a);
+		s.send(await grantFor(net, s.key));
 		await settle();
-		expect(forwarded('playback')).toBe(5);
+		const at = Date.now() - 500;
+		for (let i = 0; i < 5; i++) s.send(await s.rec(seek(at + i, i), at + i));
+		s.send(await s.rec(seek(at + 100, 70), at + 100));
+		s.send(await s.rec(seek(at + 50, 60), at + 50));
+		await settle();
+		await pass(1000);
+		for (const n of [a, b]) expect(n.state.view().pos).toBe(70);
+
+		await pass(1100);
+		for (let i = 0; i < 5; i++) s.send(await s.rec(seek(Date.now() + i, 80 + i), Date.now() + i));
+		await settle();
+		s.dc.close();
+		await settle();
+		await pass(2000);
+		expect(a.state.view().pos).toBe(83);
 	});
 });
 
@@ -343,7 +374,7 @@ describe('the byte budget', () => {
 	it('a neighbour over its byte budget, three times in a minute, is disconnected and not redialled for 10 minutes', async () => {
 		const [a] = await net.peers(1);
 		const s = await net.stranger(a);
-		const flood = () => { for (let i = 0; i < 8; i++) if (open(s)) s.raw(new Uint8Array(60 << 10).fill(0xff)); };
+		const flood = () => { for (let i = 0; i < 12; i++) if (open(s)) s.raw(new Uint8Array(60 << 10).fill(0xff)); };
 		for (const stillOpen of [true, true, false]) {
 			flood();
 			await settle();
@@ -372,6 +403,21 @@ describe('the byte budget', () => {
 		await settle();
 		expect(open(s)).toBe(true);
 		expect(texts(a).length).toBe(150); // the author's limit: all were read
+	});
+
+	it('a sync of a full room of the longest multibyte chat reaches the peer intact', async () => {
+		const [a, b] = await net.peers(2), authors = await Promise.all([newKeys(), newKeys()]);
+		const start = Date.now() - 200_000;
+		for (let i = 0; i < 300; i++) {
+			const who = authors[i % 2];
+			expect(a.state.apply(await sign(net.room, who.pair.privateKey, { author: who.key, seq: i + 1, at: start + i * 300, body: say(`${i}`.padEnd(500, '漢')) }))).toBe(true);
+		}
+		net.frames = [];
+		await net.link(a, b);
+		expect(net.sent('chat').reduce((n, f) => n + f.size, 0)).toBeGreaterThan(450_000);
+		expect(texts(b).sort()).toEqual(texts(a).sort());
+		expect(texts(b).length).toBe(300);
+		expect(b.links.neighbours.has(a.key)).toBe(true);
 	});
 
 	it('closes a link whose key table passes 1,024 entries', async () => {
@@ -586,15 +632,17 @@ describe('the door', () => {
 		expect(fourth.doors.mock.calls.length).toBe(1);
 	});
 
-	it('backs off per peer dialling what the door returns', async () => {
+	it('alone, what it dials from the door backs off with its asking', async () => {
 		const [a, b] = await net.peers(2);
 		net.block(a.key, b.key);
 		net.door = [b.key];
-		await pass(TICK + 15_000, 5000);
-		expect(dialsTo(net, a, b.key)).toBe(1);
-		await pass(90_000, 5000); // alone: it keeps asking the door
-		expect(a.doors.mock.calls.length).toBeGreaterThan(2);
-		expect(dialsTo(net, a, b.key)).toBeLessThan(a.doors.mock.calls.length);
+		const times: number[] = [], make = a.host.make;
+		a.host.make = (remote, ...rest) => { times.push(Date.now()); return make(remote, ...rest); };
+		await pass(300_000, 5000);
+		const gaps = times.slice(1).map((t, i) => t - times[i]);
+		expect(gaps.length).toBeGreaterThan(2);
+		expect(gaps.length).toBeLessThan(8);
+		for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThanOrEqual(gaps[i - 1]);
 	});
 
 	it('a peer with no neighbours, or with suspicious silence, refreshes at once with backoff, even if not a holder', async () => {
@@ -614,6 +662,18 @@ describe('the door', () => {
 		const gaps = times.slice(1).map((t, i) => t - times[i]);
 		expect(gaps.length).toBeGreaterThan(1);
 		for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThan(gaps[i - 1]);
+
+		// Alone, it dials from the list as a joiner does, though it still knows them all by their statuses.
+		const [x, y, z] = await net.peers(3);
+		await net.link(x, y); await net.link(y, z); await net.link(z, x);
+		await pass(1100);
+		net.door = [x.key, z.key];
+		net.dials = [];
+		for (const pc of [...net.pcs.values()]) if (pc.me === y.key) pc.close();
+		await settle();
+		expect(y.links.neighbours.size).toBeGreaterThan(0); // not 40 s on, when their statuses have gone
+		expect(net.dials.filter((d) => d.from === y.key && d.role === 'offerer').length).toBeGreaterThan(0);
+		expect(y.doors.mock.calls.length).toBe(1);
 	});
 
 	it('suspicious silence: 2 peers and a quarter of those known gone quiet at once, with neighbours left', async () => {
@@ -679,7 +739,7 @@ describe('keeping the mesh whole', () => {
 		await net.link(a, b);
 		const flooder = await net.stranger(a, 1, a.key); // above a, which is then the one to dial
 		for (let round = 0; round < 3; round++) {
-			for (let i = 0; i < 8; i++) if (open(flooder)) flooder.raw(new Uint8Array(60 << 10).fill(0xff));
+			for (let i = 0; i < 12; i++) if (open(flooder)) flooder.raw(new Uint8Array(60 << 10).fill(0xff));
 			await settle();
 			await pass(1100);
 		}
@@ -754,9 +814,23 @@ describe('status', () => {
 		expect(from()).toBe(1);
 		await pass(999);
 		expect(from()).toBe(1);
-		await pass(1);
+		await pass(20);
 		expect(from()).toBe(2); // the rest, as one
 		await pass(5000);
+		expect(from()).toBe(2);
+	});
+
+	it('a status timer firing a little early by the clock isn\'t refused by this peer\'s own limit', async () => {
+		const [a, b] = await net.peers(2);
+		await net.link(a, b);
+		await pass(1100);
+		const from = () => net.sent('status').filter((f) => f.from === a.key).length;
+		net.frames = [];
+		a.links.statusChanged();
+		await settle();
+		a.links.statusChanged();
+		vi.setSystemTime(Date.now() - 1);
+		await pass(1100);
 		expect(from()).toBe(2);
 	});
 
