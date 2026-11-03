@@ -121,8 +121,7 @@ Each was compared with `cowatch/robust` over seekthin, storm, seek and usually 8
 Eight of these aimed at sync after a seek. On thin links the join rule only decides when the wait comes: sooner in means stalls and lag,
 further ahead means a longer freeze. **Don't try another ask ranking, slot count or lead rule without a new measurement.**
 
-Local branches, not pushed: `research/cowatch-startup` (the research stack, its specs not updated) and `research/cowatch-chaos`
-(coming in behind). The tag `checkpoint/cowatch-robust-ab` is the build the table above measured, before it was squashed.
+The branches and run data behind these numbers have since been deleted: what remains is this table and what is above.
 
 ## Open
 
