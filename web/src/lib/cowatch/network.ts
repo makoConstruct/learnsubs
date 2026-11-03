@@ -96,5 +96,5 @@ export interface Network {
 
 /** What a film's source sends: the meta, and the file. */
 export type Source = { meta: Bytes; file: File };
-/** How a network sends a signal to peer `to` through Convex. */
+/** How a network sends a signal to peer `to`: over the room's links if there's a way, else through Convex. */
 export type SignalFn = (to: string, s: Signal) => Promise<unknown>;

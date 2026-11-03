@@ -5,7 +5,7 @@ import type { Nat, PeerInfo } from './overlay';
 import type { Priority } from './picker';
 import { failure, signalBody, signalObject, type Signal, type SignalBody } from './webrtc';
 
-/** What peers say to each other over a link (film/7), each message checked on arrival. `blocks`: blocks completed
+/** What peers say to each other over a link (film/8), each message checked on arrival. `blocks`: blocks completed
  * since the last of them, of pieces not yet whole, so each can be asked for as soon as it has come. */
 export const PIECE = 1 << 20;
 export const BLOCK = 1 << 18; // what a peer asks for at once: a quarter piece, so an extra critical piece comes over several lanes

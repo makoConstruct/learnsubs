@@ -152,7 +152,7 @@ describe('saved state', () => {
 		const loaded = await (await page(rows)).loadState(TOKEN);
 		expect(loaded).toEqual(records);
 		const room = await roomHash(TOKEN);
-		for (const r of loaded) expect(await verify(room, r)).toBe(true);
+		for (const r of loaded!) expect(await verify(room, r)).toBe(true);
 	});
 
 	it('saving keeps the keys, and a new key keeps the records', async () => {
@@ -241,7 +241,7 @@ describe('with IndexedDB unavailable', () => {
 		expect((await store.keysFor(TOKEN, 'tab')).key).toBe(k.key); // lasts as long as the tab
 		expect((await store.keysFor(TOKEN, 'other')).key).not.toBe(k.key);
 		await expect(store.saveState(TOKEN, [await signed(TOKEN, k.pair.privateKey, k.key, 1)])).resolves.toBeUndefined();
-		expect(await store.loadState(TOKEN)).toEqual([]);
+		expect(await store.loadState(TOKEN)).toBeNull();
 	});
 
 	it('rows that throw at each step leave a working key too', async () => {
@@ -254,7 +254,7 @@ describe('with IndexedDB unavailable', () => {
 			expect(await works(k)).toBe(true);
 			expect((await store.keysFor(TOKEN, 'tab')).key).toBe(k.key);
 			await expect(store.saveState(TOKEN, [])).resolves.toBeUndefined();
-			await expect(store.loadState(TOKEN)).resolves.toEqual([]);
+			await expect(store.loadState(TOKEN)).resolves.toEqual(part === 'get' ? null : []);
 		}
 	});
 
@@ -283,7 +283,7 @@ describe('with IndexedDB unavailable', () => {
 			expect(await works(await keys)).toBe(true);
 			const loaded = store.loadState(TOKEN);
 			expect(await took(loaded)).toBeGreaterThanOrEqual(store.WAIT_MS);
-			expect(await loaded).toEqual([]);
+			expect(await loaded).toBeNull();
 		});
 
 		it('a change that never settles waits WAIT_MS, and the key still works', async () => {
@@ -311,7 +311,7 @@ describe('with IndexedDB unavailable', () => {
 			expect(await works(await keys)).toBe(true);
 			const loaded = store.loadState(TOKEN);
 			await took(loaded);
-			expect(await loaded).toEqual([]);
+			expect(await loaded).toBeNull();
 		});
 
 		it('an IndexedDB open that is blocked fails at once', async () => {
@@ -321,7 +321,7 @@ describe('with IndexedDB unavailable', () => {
 				return open;
 			} });
 			const store = await page();
-			expect(await store.loadState(TOKEN)).toEqual([]);
+			expect(await store.loadState(TOKEN)).toBeNull();
 			expect(Date.now()).toBe(1_790_000_000_000);
 		});
 	});

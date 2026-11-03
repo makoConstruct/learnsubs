@@ -100,11 +100,108 @@ test('a guest gets the whole film and its details', async ({ browser }) => {
 	const bo = await joinAs(browser, link, 'Bo', recordChannels);
 	await filmArrives(bo);
 	const films = [...await channels(ana), ...await channels(bo)].filter((l) => l.startsWith('film/')); // not the mesh's NAT probe
-	expect(new Set(films)).toEqual(new Set(['film/7']));
+	expect(new Set(films)).toEqual(new Set(['film/8']));
 	await expect(rosterRow(ana, 'Bo')).toContainText('full seed', { timeout: 60_000 });
 	await expect(rosterRow(bo, 'Bo')).toContainText('full seed');
 	await expect(rosterRow(bo, 'Ana')).toContainText('has the film');
 	await expect(video(bo)).toHaveJSProperty('duration', await video(ana).evaluate((v: HTMLVideoElement) => v.duration));
+});
+
+/** The session in this page. Vite's actual versioned module, not a second singleton imported without its HMR query. */
+const inSession = <T, A = void>(page: Page, f: (session: SessionInside, arg: A) => T | Promise<T>, arg?: A) => page.evaluate(async ({ f, arg }) => {
+	const path = performance.getEntriesByType('resource').filter((e) => new URL(e.name).pathname.endsWith('/session.svelte.ts')).at(-1)!.name;
+	const { cowatch } = await import(/* @vite-ignore */ path) as typeof import('../src/lib/cowatch/session.svelte');
+	return (0, eval)(`(${f})`)(cowatch.session, arg);
+}, { f: f.toString(), arg }) as Promise<T>;
+type SessionInside = import('../src/lib/cowatch/session.svelte').Session & { client: import('convex/browser').ConvexClient };
+const neighbours = (page: Page) => inSession(page, (s) => s.links?.neighbours.size);
+/** From now on, counts the `cowatch:signal` mutations this page's client sends. */
+const countSignals = (page: Page) => inSession(page, (s) => {
+	const w = window as unknown as { signals: number }, c = s.client, mutation = c.mutation;
+	w.signals = 0;
+	c.mutation = function (this: unknown, ...a: unknown[]) {
+		if ((a[0] as Record<symbol, string>)[Symbol.for('functionName')] === 'cowatch:signal') w.signals++;
+		return (mutation as (...a: unknown[]) => unknown).apply(this, a);
+	} as typeof mutation;
+});
+const signalsSent = (page: Page) => page.evaluate(() => (window as unknown as { signals: number }).signals);
+
+test('room links connect before any film, and a film dial sends no Convex signal', async ({ browser }) => {
+	test.setTimeout(120_000);
+	// A session with no film on: what putting one on does when it starts is left out, this once.
+	const ana = await (await browser.newContext()).newPage();
+	await openFilm(ana, films[0]);
+	await ana.evaluate(async () => {
+		const path = performance.getEntriesByType('resource').filter((e) => new URL(e.name).pathname.endsWith('/session.svelte.ts')).at(-1)!.name;
+		const { Session } = await import(/* @vite-ignore */ path) as typeof import('../src/lib/cowatch/session.svelte');
+		const putOn = Session.prototype.putOn;
+		Session.prototype.putOn = async function () { Session.prototype.putOn = putOn; };
+	});
+	await ana.getByRole('button', { name: 'Watch together', exact: true }).click();
+	await ana.getByLabel('Your name').fill('Ana');
+	await ana.getByRole('button', { name: 'Start the session' }).click();
+	await expect(ana).toHaveURL(/cowatch=/);
+	const link = (await ana.getByLabel('Session link').inputValue()).replace(/^https?:\/\/[^/]+/, base());
+	const bo = await joinAs(browser, link, 'Bo');
+	await expect(bo.getByText('Choose the video')).toHaveCount(0);
+	await expect(rosterRow(ana, 'Bo')).toBeVisible();
+
+	for (const page of [ana, bo]) await expect.poll(() => neighbours(page), { timeout: 20_000 }).toBe(1);
+	expect(await inSession(bo, (s) => s.film)).toBeNull();
+	await Promise.all([ana, bo].map(countSignals));
+
+	await ana.getByText('Choose the video').locator('input[type=file]').setInputFiles(films[1]);
+	await ana.getByRole('button', { name: 'Play the file' }).click();
+	await filmArrives(bo);
+	expect(await signalsSent(ana)).toBe(0);
+	expect(await signalsSent(bo)).toBe(0);
+	for (const page of [ana, bo]) expect(await neighbours(page)).toBe(1); // up across the film's coming
+});
+
+// The saves are 5 s apart (one begun on pagehide doesn't finish), so what's newer than the last comes back from a neighbour.
+test('what this peer said comes back after a reload: saved in the browser, or from a neighbour', async ({ browser }) => {
+	test.setTimeout(60_000);
+	const looks = (page: Page) => inSession(page, (s) => s?.state?.records().filter((r) => r.body.kind === 'look' && r.author === s.me).length);
+	const look = (page: Page) => inSession(page, (s) => s.links!.publish({ kind: 'look', name: 'Kept', hue: 1, angle: 2 }));
+	const { page: ana, link } = await start(browser, 'Ana');
+	await look(ana);
+	await ana.waitForTimeout(6000);
+	await ana.reload();
+	await expect(ana.getByLabel('Session link')).toBeVisible();
+	await expect.poll(() => looks(ana)).toBe(1); // alone: only the browser has it
+	const bo = await joinAs(browser, link, 'Bo');
+	await expect(bo.getByLabel('Session link')).toBeVisible();
+	await expect.poll(() => neighbours(bo), { timeout: 20_000 }).toBe(1);
+	await look(bo);
+	await expect.poll(() => inSession(ana, (s) => s.state!.records().filter((r) => r.body.kind === 'look').length)).toBe(2);
+	await bo.reload();
+	await expect(bo.getByLabel('Session link')).toBeVisible();
+	await expect.poll(() => looks(bo), { timeout: 20_000 }).toBe(1);
+});
+
+test('a goodbye reaches a neighbour, from a session left and from a page closed', async ({ browser }) => {
+	test.setTimeout(60_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	for (const go of [(page: Page) => inSession(page, (s) => void s.leave()), (page: Page) => page.close()]) {
+		const bo = await joinAs(browser, link, 'Bo');
+		await expect(bo.getByLabel('Session link')).toBeVisible();
+		await expect.poll(() => neighbours(bo), { timeout: 20_000 }).toBe(1);
+		const key = await inSession(bo, (s) => s.me);
+		await expect.poll(() => inSession(ana, (s, k) => s.state!.view().peers.some((p) => p._id === k), key)).toBe(true);
+		await go(bo);
+		await expect.poll(() => inSession(ana, (s, k) => s.state!.view().peers.some((p) => p._id === k), key), { timeout: 3000 }).toBe(false); // not 40 s on
+	}
+});
+
+test('a peer that can\'t make an offer still gets a room link: the other end makes it', async ({ browser }) => {
+	test.setTimeout(60_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo', () => {
+		RTCPeerConnection.prototype.createOffer = async () => { throw new DOMException('Injected offer-role failure', 'OperationError'); };
+	});
+	await expect(bo.getByLabel('Session link')).toBeVisible();
+	await expect.poll(() => neighbours(bo), { timeout: 20_000 }).toBe(1);
+	expect(await neighbours(ana)).toBe(1);
 });
 
 // In a mesh session, the least any peer holds shows by the play button, green once it is as much as they should hold.

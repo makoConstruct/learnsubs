@@ -91,7 +91,7 @@ type Stranger = { key: Key; signer: CryptoKey; dc: Channel; packer: Packer; hear
 
 class Net {
 	frames: { from: Key; to: Key; kind: string; size: number }[] = [];
-	dials: { from: Key; to: Key; role: string }[] = [];
+	dials: { from: Key; to: Key; role: string; relay: boolean }[] = [];
 	convex: { from: Key; to: Key }[] = [];
 	blocked = new Set<string>(); // pairs whose channel never opens
 	pcs = new Map<string, FakePc>();
@@ -124,11 +124,11 @@ class Net {
 		const host: RoomLinksHost = {
 			me, room: this.room, state, signer: pair.pair.privateKey, now: () => Date.now(),
 			next: (kind) => seqs[kind] = (seqs[kind] ?? 0) + 1,
-			async make(remote, id, role, send) {
-				net.dials.push({ from: me, to: remote, role });
+			async make(remote, id, role, send, relay) {
+				net.dials.push({ from: me, to: remote, role, relay });
 				const pc = new FakePc(net, me, remote, id);
 				net.pcs.set(`${role} ${id}`, pc);
-				return new Link(remote, id, pc as unknown as RTCPeerConnection, role, send, () => {}, false, ROOM_CHANNEL);
+				return new Link(remote, id, pc as unknown as RTCPeerConnection, role, send, () => {}, relay, ROOM_CHANNEL);
 			},
 			async convexSignal(to, r) {
 				net.convex.push({ from: me, to });
@@ -558,7 +558,7 @@ describe('dials', () => {
 		const [a, b, c, d, e] = await net.peers(5);
 		for (const x of [b, c, d]) net.block(a.key, x.key);
 		const joined = a.links.bootstrap([b.key, c.key, d.key, e.key]);
-		await pass(15_000);
+		await pass(30_000); // a try each way
 		expect(await joined).toBe(true);
 		expect([...a.links.neighbours]).toEqual([e.key]);
 	});
@@ -567,8 +567,78 @@ describe('dials', () => {
 		const [a, b] = await net.peers(2);
 		net.block(a.key, b.key);
 		const joined = a.links.bootstrap([b.key]);
+		await pass(30_000);
+		expect(await joined).toBe(false);
+	});
+
+	it('a dial that finds no path tries the other way, with the relays; only then does it back off', async () => {
+		const [a, b] = await net.peers(2);
+		net.block(a.key, b.key);
+		const joined = a.links.bootstrap([b.key]);
+		await settle();
+		expect(net.dials).toEqual([{ from: a.key, to: b.key, role: 'offerer', relay: false }, { from: b.key, to: a.key, role: 'answerer', relay: false }]);
+		await pass(15_000);
+		expect(net.dials.slice(2)).toEqual(expect.arrayContaining([{ from: a.key, to: b.key, role: 'answerer', relay: true }, { from: b.key, to: a.key, role: 'offerer', relay: false }]));
+		expect(net.dials.length).toBe(4);
 		await pass(15_000);
 		expect(await joined).toBe(false);
+		expect(net.dials.length).toBe(4);
+		void a.links.bootstrap([b.key]); // forced
+		await settle();
+		expect(net.dials.length).toBe(6);
+	});
+
+	it('a first dial that failed some other way tries the other way without the relays, and that link is the dial\'s', async () => {
+		const [a, b] = await net.peers(2);
+		const make = a.host.make;
+		a.host.make = async (...args) => {
+			const link = await make(...args);
+			if (args[2] === 'offerer') link.pc.createOffer = async () => { throw new Error('this browser can\'t offer'); };
+			return link;
+		};
+		expect(await a.links.bootstrap([b.key])).toBe(true);
+		await settle();
+		expect(net.dials.filter((d) => d.from === a.key)).toEqual([{ from: a.key, to: b.key, role: 'offerer', relay: false }, { from: a.key, to: b.key, role: 'answerer', relay: false }]);
+		expect([...a.links.neighbours]).toEqual([b.key]);
+		expect([...b.links.neighbours]).toEqual([a.key]);
+		await a.links.publish(say('the other way'));
+		await settle();
+		expect(texts(b)).toEqual(['the other way']);
+	});
+
+	it('an offer that gets no answer is tried the other way without the relays', async () => {
+		const [a, b] = await net.peers(2);
+		a.host.convexSignal = async () => {}; // never arrives
+		const joined = a.links.bootstrap([b.key]);
+		await pass(15_000);
+		expect(net.dials).toEqual([{ from: a.key, to: b.key, role: 'offerer', relay: false }, { from: a.key, to: b.key, role: 'answerer', relay: false }]);
+		await pass(15_000);
+		expect(await joined).toBe(false);
+	});
+
+	it('the other end giving up on a dial, at a stage it names, counts as the dial failing there', async () => {
+		const [a, b] = await net.peers(2);
+		net.block(a.key, b.key);
+		void a.links.bootstrap([b.key]);
+		await settle();
+		const answerer = [...net.pcs.values()].find((p) => p.me === b.key)!;
+		const id = answerer.id;
+		const given = await sign(net.room, b.host.signer, { author: b.key, seq: Date.now(), at: Date.now(), body: signalTo(a.key, { film: ROOM_CHANNEL, link: id, k: 'error', stage: 'ice' }) });
+		a.links.onConvexSignal(b.key, given);
+		await settle();
+		expect(net.dials.filter((d) => d.from === a.key).at(-1)).toEqual({ from: a.key, to: b.key, role: 'answerer', relay: true });
+	});
+
+	it('a live link\'s late ICE goes over the link, though the offer came through Convex', async () => {
+		const [a, b] = await net.peers(2);
+		await net.link(a, b);
+		const pc = [...net.pcs.values()].find((p) => p.me === b.key)! as unknown as { onicecandidate: (e: { candidate: null }) => void };
+		net.convex = [];
+		net.frames = [];
+		pc.onicecandidate({ candidate: null });
+		await settle();
+		expect(net.convex).toEqual([]);
+		expect(net.sent('signal').map((f) => [f.from, f.to])).toEqual([[b.key, a.key]]);
 	});
 
 	it('Link takes its channel label from its option, and only binary on a room channel', async () => {
@@ -637,12 +707,43 @@ describe('the door', () => {
 		net.block(a.key, b.key);
 		net.door = [b.key];
 		const times: number[] = [], make = a.host.make;
-		a.host.make = (remote, ...rest) => { times.push(Date.now()); return make(remote, ...rest); };
+		a.host.make = (remote, id, role, ...rest) => {
+			if (role === 'offerer') times.push(Date.now()); // not its second try at each
+			return make(remote, id, role, ...rest);
+		};
 		await pass(300_000, 5000);
 		const gaps = times.slice(1).map((t, i) => t - times[i]);
 		expect(gaps.length).toBeGreaterThan(2);
 		expect(gaps.length).toBeLessThan(8);
 		for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThanOrEqual(gaps[i - 1]);
+	});
+
+	it('with a dial under way but no neighbour, it is alone: the door list is dialled as a joiner does', async () => {
+		const [a, b, c] = await net.peers(3);
+		await net.link(a, c);
+		await pass(1100);
+		net.block(a.key, b.key);
+		net.door = [c.key]; // known, by its status
+		void a.links.bootstrap([b.key]);
+		for (const pc of [...net.pcs.values()]) if (pc.me === a.key && pc.remote === c.key) pc.close();
+		await settle();
+		expect(a.links.neighbours.size).toBe(0);
+		const joining = vi.spyOn(a.links, 'bootstrap');
+		await pass(TICK);
+		expect(joining).toHaveBeenCalledWith([c.key]);
+	});
+
+	it('a live neighbour ends the wait for the next door refresh, not just its length', async () => {
+		const [a, b] = await net.peers(2);
+		net.door = [];
+		await pass(TICK * 4, TICK); // alone: asked three times, and it won't ask again for a minute
+		a.doors.mockClear();
+		await net.link(a, b);
+		await pass(TICK); // a tick with a live neighbour
+		a.doors.mockClear();
+		for (const pc of [...net.pcs.values()]) pc.close();
+		await settle();
+		expect(a.doors).toHaveBeenCalledOnce();
 	});
 
 	it('a peer with no neighbours, or with suspicious silence, refreshes at once with backoff, even if not a holder', async () => {

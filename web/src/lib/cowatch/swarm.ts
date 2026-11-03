@@ -21,7 +21,7 @@ export type { Signal } from './webrtc';
  * pieces, and pieces into BLOCKs; a peer asks for each block the neighbour best placed to send it, of those that have
  * the piece or are fetching it (a block of a piece on its way is sent on as soon as it has come).
  *
- * Convex signals a peer's first connection only (`join`). Through it the peer learns the mesh by peer exchange (`pex`),
+ * The session's signals (over room links, else Convex) reach a peer's first connection only (`join`). Through it the peer learns the mesh by peer exchange (`pex`),
  * and dials the rest with signals relayed hop by hop through its neighbours. A neighbour's further lanes are signalled
  * over its first (neighbour.ts).
  *

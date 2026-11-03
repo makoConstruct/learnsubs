@@ -6,7 +6,7 @@ import { Swarm } from './swarm';
 import { bringerKey } from './bringers';
 import { ConnectionError, failure, type Ice } from './webrtc';
 
-// After the last neighbour goes, the mesh is joined again through Convex after BACKOFF_MS, doubling to BACKOFF_MAX_MS.
+// After the last neighbour goes, the mesh is joined again (signalled as `SignalFn` does) after BACKOFF_MS, doubling to BACKOFF_MAX_MS.
 const BACKOFF_MS = 2000, BACKOFF_MAX_MS = 10_000, SHARES_MS = 5000;
 
 function shuffle<T>(xs: T[]): T[] {
@@ -15,8 +15,8 @@ function shuffle<T>(xs: T[]): T[] {
 	return out;
 }
 
-/** A session's film (network.ts): this peer joins the film's mesh through Convex (its first neighbour; swarm.ts
- * finds the rest), tells the room only which film it watches (`watching`) and whether it is unreachable, and hears
+/** A session's film (network.ts): this peer joins the film's mesh with the session's signals (its first neighbour;
+ * swarm.ts finds the rest), tells the room only which film it watches (`watching`) and whether it is unreachable, and hears
  * through the mesh how much of the film each peer has. */
 export class MeshNetwork implements Network {
 	/** How much of the film each peer has, as far as this one has heard through the mesh (Swarm.shares). */
@@ -128,7 +128,7 @@ export class MeshNetwork implements Network {
 		this.host.connected();
 	}
 
-	/** Join the film's mesh through Convex, with no neighbour yet or none left: dial the peers watching it, the source
+	/** Join the film's mesh, with no neighbour yet or none left: dial the peers watching it, the source
 	 * first, the others in a random order. A complete peer needs nobody; the others dial it. While unreachable, only
 	 * peers not yet tried are, until `retry` or the next try after the mesh was lost (`again`). */
 	private async attach(again = false) {

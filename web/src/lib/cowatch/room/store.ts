@@ -98,8 +98,10 @@ export function keysFor(token: string, tab: string) {
 }
 
 export async function saveState(token: string, records: Rec[]) { await write(token, () => ({ records })); }
-export async function loadState(token: string): Promise<Rec[]> {
-	return (await bounded(rows.get(token)))?.records ?? [];
+/** What's saved, or null if that can't be told: a read that fails or takes past WAIT_MS. Saving then could overwrite it. */
+export async function loadState(token: string): Promise<Rec[] | null> {
+	const read = await bounded(rows.get(token).then((row) => ({ row })));
+	return read ? read.row?.records ?? [] : null;
 }
 
 /** Holds a Web Lock on this session's key until released; false if another tab has it. */
