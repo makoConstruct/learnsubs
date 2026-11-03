@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdtempSync, openSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConvexClient } from 'convex/browser';
@@ -849,6 +849,152 @@ test('a guest joining a Matroska film mid-play comes in as soon as one joining i
 	// Matroska film goes second, and may land a second later.
 	expect(k.took).toBeLessThanOrEqual(m.took + k.cues + 1500);
 });
+
+// The containers a film comes in: the same 150 s of H.264 and AAC (VP9 and Opus in WebM), a keyframe every 2 s, as
+// ffmpeg writes each. Where a player finds what it needs to seek differs: MP4's and MOV's sample tables (`moov`) at the
+// start or the end; a fragmented MP4's fragments, indexed by a `sidx` at its start, an `mfra` at its end, or neither;
+// a WebM's Cues at its end, or none, as a live recording leaves it (ffmpeg's `-live`: no Cues, no duration). With its
+// audio, a guest plays the film through mediabunny (selected-media.ts) reading the stream URL, not the browser's own
+// demuxer, which the video-only Matroska films above go through.
+const CONTAINERS: Record<string, { ext: string; args: string[] }> = {
+	'an MP4 with its moov first': { ext: 'mp4', args: ['-movflags', '+faststart'] },
+	'an MP4 with its moov last': { ext: 'mp4', args: [] },
+	'a fragmented MP4 with an mfra': { ext: 'mp4', args: ['-movflags', 'frag_keyframe+empty_moov'] },
+	// Its samples placed from their moof (default_base_moof): ffmpeg 9 places them from the file's start, then moves the
+	// fragments on to put the sidx first, and every player reads the wrong bytes.
+	'a fragmented MP4 with a sidx and an mfra': { ext: 'mp4', args: ['-movflags', 'frag_keyframe+empty_moov+default_base_moof+global_sidx'] },
+	'a fragmented MP4 with neither sidx nor mfra': { ext: 'mp4', args: ['-movflags', 'frag_keyframe+empty_moov+skip_trailer'] },
+	'a MOV with its moov first': { ext: 'mov', args: ['-movflags', '+faststart'] },
+	'a MOV with its moov last': { ext: 'mov', args: [] },
+	'a WebM with Cues': { ext: 'webm', args: [] },
+	'a WebM without Cues': { ext: 'webm', args: ['-live', '1'] }
+};
+/** The film in that container, and the piece a player reads first to play from `at` s (ffprobe's packet positions): the
+ * keyframe before `at` (80 ms before, in a film with Opus, for its preroll); in an MP4 or MOV, the audio at that
+ * keyframe's time if it comes earlier, and in a fragmented one the moof before either, which says where their samples
+ * are. Less 128 KiB: mediabunny reads from up to 2 × 64 KiB before what it needs. */
+function containerFilm(name: string) {
+	const { ext, args } = CONTAINERS[name], path = join(directory, `${name.replaceAll(' ', '-')}.${ext}`);
+	const codecs = ext === 'webm' ? ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-c:a', 'libopus']
+		: ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac'];
+	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
+		'-t', '150', ...codecs, '-b:v', '2M', '-g', '60', '-b:a', '128k', ...args, path]);
+	const packets = (stream: string) => execFileSync('ffprobe', ['-v', 'error', '-select_streams', stream, '-show_entries', 'packet=pts_time,pos,flags', '-of', 'csv=p=0', path], { encoding: 'utf8' })
+		.trim().split('\n').map((l) => l.split(',')).map(([t, pos, flags]) => ({ t: Number(t), pos: Number(pos), key: flags.startsWith('K') }));
+	const v = packets('v'), a = packets('a'), preroll = ext === 'webm' ? 0.08 : 0, moofs: number[] = [];
+	if (ext !== 'webm') {
+		const fd = openSync(path, 'r'), size = statSync(path).size, h = Buffer.alloc(16);
+		for (let p = 0, len = 0; p + 8 <= size; p += len) {
+			readSync(fd, h, 0, 16, p);
+			len = h.readUInt32BE(0) === 1 ? Number(h.readBigUInt64BE(8)) : h.readUInt32BE(0) || size - p;
+			if (len < 8) break;
+			if (h.toString('latin1', 4, 8) === 'moof') moofs.push(p);
+		}
+		closeSync(fd);
+	}
+	const first = (at: number) => {
+		const key = v.findLast((p) => p.key && p.t <= at - preroll + 0.001)!;
+		const pos = ext === 'webm' ? key.pos : Math.min(key.pos, a.findLast((p) => p.t <= key.t + 0.001)!.pos);
+		return (moofs.findLast((m) => m < pos) ?? pos) - 128 * 1024;
+	};
+	return { path, piece: (at: number) => Math.floor(first(at) / 2 ** 20) };
+}
+/** From now on, the video's reads in this page: [piece, when, whether it starts a request of its own, when the request it
+ * is in was opened], and when the video seeks. With `lateMs`, the film's last piece arrives that long after it is first
+ * asked for. */
+const watchReads = (page: Page, lateMs = 0) => page.evaluate(async (lateMs) => {
+	const path = performance.getEntriesByType('resource').filter((e) => new URL(e.name).pathname.endsWith('/swarm.ts')).at(-1)!.name;
+	const { Swarm } = await import(/* @vite-ignore */ path);
+	const w = window as unknown as { reads: [number, number, boolean, number][]; delayed: boolean; seeks: number[] }, frame = Swarm.prototype.frame, read = Swarm.prototype.read;
+	w.reads = [];
+	w.delayed = false;
+	w.seeks = [];
+	document.addEventListener('seeking', () => w.seeks.push(performance.now()), true);
+	if (lateMs) Swarm.prototype.frame = function (n: unknown, lane: unknown, b: ArrayBuffer) {
+		const dv = new DataView(b), r = dv.getUint32(0), i = dv.getUint32(4), p = this.pending.get(`${r}:${i}`);
+		const wait = p && r === 1 && i === this.count(1) - 1 ? p.born + lateMs - performance.now() : 0;
+		if (wait > 0) { w.delayed = true; setTimeout(() => frame.call(this, n, lane, b), wait); return true; }
+		return frame.call(this, n, lane, b);
+	};
+	let end = -2;
+	const requests = new Map<number, number>(); // the byte each open request reads on from → when it was opened
+	Swarm.prototype.read = function (r: number, start: number, to: number, first: boolean) {
+		if (r === 1) {
+			const opened = first ? performance.now() : requests.get(start) ?? -1, next = Math.min(to, (Math.floor(start / 2 ** 20) + 1) * 2 ** 20 - 1) + 1;
+			requests.delete(start);
+			if (next <= to) requests.set(next, opened);
+			w.reads.push([Math.floor(start / 2 ** 20), performance.now(), first && start !== end + 1, opened]);
+			end = next - 1;
+		}
+		return read.call(this, r, start, to, first);
+	};
+}, lateMs);
+const reads = (page: Page) => page.evaluate(() => (window as unknown as { reads: [number, number, boolean, number][] }).reads);
+const seeks = (page: Page) => page.evaluate(() => (window as unknown as { seeks: number[] }).seeks);
+/** The pieces short of `piece` that requests the video opened after `since` read: a scan through the film, in one request
+ * or many, from short of where it lands. (A request opened before, reading on, is the player's read-ahead, which
+ * mediabunny keeps up after a seek; a seek it serves, reading on to where the video lands, isn't counted here.) */
+const readsShort = async (page: Page, since: number, piece: number) =>
+	[...new Set((await reads(page)).filter(([i, , , opened]) => opened > since && i < piece).map(([i]) => i))];
+const playableAt = (page: Page, at: number) => video(page).evaluate((v: HTMLVideoElement, at) => !v.seeking && v.readyState >= 3 && Math.abs(v.currentTime - at) < 1, at);
+const now = (page: Page) => page.evaluate(() => performance.now());
+/** The film's index and Cues as the guest's swarm has them from the meta, and whether its video plays through
+ * MediaSource (a blob: URL). */
+const tables = (page: Page) => inSession(page, (s) => {
+	const swarm = (s as unknown as { net: { swarm: { head: { index: unknown[] | null }; cues: { range: [number, number] } | null } } }).net.swarm;
+	return { index: swarm.head.index?.length ?? 0, cues: swarm.cues?.range ?? null, mse: s.video!.src.startsWith('blob:') };
+});
+/** A room with a film in `name` paused at FROM s, and a guest about to join it, its reads watched. */
+async function pausedRoom(browser: Browser, name: string, FROM: number, lateMs = 0) {
+	const film = containerFilm(name);
+	const { page: ana, link } = await start(browser, 'Ana', film.path);
+	await video(ana).evaluate((v: HTMLVideoElement, at) => { v.currentTime = at; }, FROM);
+	await expect.poll(() => playableAt(ana, FROM)).toBe(true);
+	const bo = await (await browser.newContext()).newPage();
+	await bo.goto(link);
+	await bo.getByLabel('Your name').fill('Bo');
+	await watchReads(bo, lateMs);
+	return { film, ana, bo };
+}
+
+for (const name of Object.keys(CONTAINERS)) {
+	// A guest joining a paused room mid-film plays where it is, and again after the room seeks on, without reading the film
+	// up to either place: a player that can't find where a time is in the file reads it from the start (a scan).
+	test(`a guest joining a paused film in ${name} plays mid-film and after a seek, reading nothing short of where it lands`, async ({ browser }) => {
+		test.setTimeout(150_000);
+		const FROM = 40, TO = 100, { film, ana, bo } = await pausedRoom(browser, name, FROM);
+		const joined = await now(bo);
+		await bo.getByRole('button', { name: 'Join' }).click();
+		await expect.poll(() => playableAt(bo, FROM), { timeout: 30_000, intervals: [100] }).toBe(true);
+		// Once the video seeks to where the room is: what it read of the film's start before, opening it, is left out.
+		const cameIn = await now(bo), joinShort = await readsShort(bo, (await seeks(bo))[0] ?? joined, film.piece(FROM));
+		await video(ana).evaluate((v: HTMLVideoElement, at) => { v.currentTime = at; }, TO);
+		await expect.poll(() => playableAt(bo, TO), { timeout: 20_000, intervals: [100] }).toBe(true);
+		const seeked = await now(bo), seekShort = await readsShort(bo, cameIn, film.piece(TO));
+		console.log(JSON.stringify({ name, ...await tables(bo), joinMs: Math.round(cameIn - joined), seekMs: Math.round(seeked - cameIn), joinShort, seekShort,
+			requests: (await reads(bo)).filter(([, , own]) => own).map(([i]) => i).join(' ') }));
+		expect(joinShort, `pieces read short of ${FROM} s`).toEqual([]);
+		expect(seekShort, `pieces read short of ${TO} s`).toEqual([]);
+	});
+
+	// The race the Matroska Cues had (above): the film's last piece is slow to come while the room seeks. A film whose
+	// player reads its end to open it (a moov last, an mfra, Cues) opens only once it is here.
+	test(`a room seek while the last piece of a film in ${name} is on its way leaves the guest playing there without a scan`, async ({ browser }) => {
+		test.setTimeout(150_000);
+		const LATE_MS = 6000, FROM = 40, TO = 100, { film, ana, bo } = await pausedRoom(browser, name, FROM, LATE_MS);
+		const joined = await now(bo);
+		await bo.getByRole('button', { name: 'Join' }).click();
+		await filmArrives(bo);
+		await bo.waitForTimeout(1000);
+		const seekAt = await now(bo);
+		await video(ana).evaluate((v: HTMLVideoElement, at) => { v.currentTime = at; }, TO);
+		await expect.poll(() => playableAt(bo, TO), { timeout: LATE_MS + 15_000, intervals: [100] }).toBe(true);
+		const done = await now(bo), short = await readsShort(bo, seekAt, film.piece(TO));
+		console.log(JSON.stringify({ name, race: true, ...await tables(bo), delayed: await bo.evaluate(() => (window as unknown as { delayed: boolean }).delayed),
+			arrivedMs: Math.round(seekAt - 1000 - joined), seekMs: Math.round(done - seekAt), short, requests: (await reads(bo)).filter(([, , own]) => own).map(([i]) => i).join(' ') }));
+		expect(short, `pieces read short of ${TO} s`).toEqual([]);
+	});
+}
 
 // On a film whose bytes aren't where the average bitrate puts them, a guest joining mid-film comes in on time: its swarm
 // asks for and counts the bytes the video really reads there.
