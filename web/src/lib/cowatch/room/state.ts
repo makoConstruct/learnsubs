@@ -15,7 +15,7 @@ const CANDIDATES = 8, CANDIDATES_PER_AUTHOR = 2; // film, playback and seek each
 const HOLD_MS = 30_000, HOLD_PER_AUTHOR = 8; // how long and how many records wait to be valid
 const AHEAD_MS = 30_000; // further ahead than this, any record is dropped
 const START_MS = 10_000; // how far past its `at` a play can start
-const CHAT_PER_AUTHOR = 150;
+export const CHAT_PER_AUTHOR = 150;
 const LOOK_MS = STALE_MS * 3; // how long a look outlasts its peer and their messages
 const LIVE_MS = 5000; // a message this much older than the last shown came by a sync, not the flood: it sorts into place
 const FILM_ID = /^[A-Za-z0-9_-]{20,64}$/;

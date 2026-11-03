@@ -58,6 +58,11 @@
 //                           `back`: as given at the start). What their queues hold stays. Repeatable.
 //   --seek 40:120           at 40 s the room jumps to 120 s of the film: every viewer aims afresh, as after a control's
 //                           seek. Repeatable.
+//   --chat b:300            a newcomer's chat sync over room links: once the others' room links are up, they hold 300
+//                           chat messages between them (at most CHAT_SHOWN; chatTexts: mixed lengths, every fifth 500 CJK
+//                           characters), and then b opens its room links, before the run starts, or as it arrives
+//                           (--arrive). The summary and the JSON's `chatSync` give the time from its first room link
+//                           opening to its holding all of them, and the record bytes it received over room links by then
 //   --raw                   instead of the swarm, blast a bare data channel from the source to each viewer: the ceiling.
 //                           The summary gives each association's rate over 10–30 s of the run (RAW_WINDOW), the ICE pair
 //                           its viewer selected, and those starving (under a fifth of the fastest other's)
@@ -129,6 +134,15 @@
 // swarm is told the film's source with the roster, so it dials the source back itself once it is no neighbour
 // (backToSource), and a viewer left with no neighbour joins again after 2 s, doubling to 10 s while that fails; each
 // such isolation, and how long until the viewer had a neighbour again, is in the summary (`isolated`).
+//
+// Room links (room/links.ts), as the session's, beside the swarm, unless --raw: each page opens them with a key of its
+// own before the run, in --peers order, their signals through this script behind `convexSignal` (counted per peer as
+// `room`), the door list the other peers whose room links are up. One arriving opens them as it arrives, one leaving
+// closes them. A root grant signed here lets everyone control playback. Every CONTROL_MS (2 s) while the room plays, one
+// peer in turn publishes a `playback` over them, stamped `at`, and every peer notes when it applies it (Date.now(), the
+// clock this machine's pages share: a remote page's figures include the two clocks' offset). Per peer, the p95 of applied
+// − at is `controlP95` in the JSON's summary (`control`: with how many and how many it never applied), and the summary
+// gives the worst against the limit, START_DELAY + CONTROL_MARGIN_MS (500 ms).
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -137,11 +151,12 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { registerHooks } from 'node:module';
-import { JOIN_BUFFER, START_DELAY } from '../convex/cowatchRules';
+import { CHAT_SHOWN, JOIN_BUFFER, START_DELAY } from '../convex/cowatchRules';
 import { collector } from './cowatch-tap-lib';
+import { CHAT_GAP, CHAT_PER_AUTHOR } from '../src/lib/cowatch/room/state';
 import { LinkProxy, noStats } from './cowatch-proxy';
 import type { Topology } from './fixture-net';
-import { net, bounds, cpuTime, invalid, parseLoadavg, parsePeers, quantiles, ratio, RAW_WINDOW, SAFE_P99_MS, starving, treeCpu, vbrByte, vbrIndex, vbrMap, wireBytes, type MachineLoad, type Net, type Quantiles, type Spec } from './cowatch-bench-lib';
+import { net, bounds, chatTexts, CONTROL_MARGIN_MS, controlLatency, cpuTime, invalid, parseLoadavg, parsePeers, quantiles, ratio, RAW_WINDOW, SAFE_P99_MS, starving, treeCpu, vbrByte, vbrIndex, vbrMap, wireBytes, type ControlPublish, type MachineLoad, type Net, type Quantiles, type Spec } from './cowatch-bench-lib';
 
 /** Niceness every process of the bench runs at (design note §5). */
 const NICE = 10;
@@ -196,6 +211,7 @@ const { values: opt } = parseArgs({ options: {
 	flags: { type: 'string' },
 	vbr: { type: 'string' },
 	index: { type: 'boolean', default: false },
+	chat: { type: 'string' },
 	base: { type: 'string' },
 	port: { type: 'string', default: '5287' },
 	cdp: { type: 'string', default: '9387' },
@@ -259,6 +275,14 @@ const swings = opt.swing!.map((e) => {
 }).sort((a, b) => a.at - b.at);
 const seeks = opt.seek!.map((e) => { const [at, pos] = e.split(':').map(Number); if (!(at >= 0) || !(pos >= 0)) throw new Error(`bad seek ${e}`); return { at, pos, done: false }; }).sort((a, b) => a.at - b.at);
 if (!impaired && swings.length) throw new Error('--swing needs links: --net or [..] on a peer');
+/** --chat: the newcomer, and how many messages the room holds when it opens its room links. */
+const chat = opt.chat ? (() => {
+	const m = /^(\w+):(\d+)$/.exec(opt.chat), n = Number(m?.[2]), authors = specs.filter((s) => s.name !== m?.[1] && !waiting.has(s.name)).length;
+	if (!m || !specs.some((s) => s.name === m[1] && !s.source)) throw new Error(`bad --chat ${opt.chat}: a viewer:messages`);
+	if (!(n >= 1 && n <= CHAT_SHOWN && n <= CHAT_PER_AUTHOR * authors)) throw new Error(`--chat: 1 to ${Math.min(CHAT_SHOWN, CHAT_PER_AUTHOR * authors)} messages from ${authors} peers`);
+	if (opt.raw || opt.calibrate) throw new Error('--chat needs room links: not with --raw or --calibrate');
+	return { peer: m[1], n };
+})() : null;
 /** Where the room is, once it plays: the film's second at Date.now() `at`. */
 let room: { pos: number; at: number } | null = null;
 const SIZE = Number(opt.mb) << 20, META_SIZE = Math.round(Number(opt.meta) * 2 ** 20), LEAD = Math.round(Number(opt.lead) * 2 ** 20), PORT = Number(opt.port), CDP = Number(opt.cdp);
@@ -501,7 +525,16 @@ type Isolation = { at: number; back: number | null };
 type LaneStats = Record<string, { peer: string; lane: number; rows: (number | null)[][] }>;
 type BenchTap = { emit(kind: string, data: unknown): void };
 type Bench = Window & { swarm: Swarm; player?: Player; playerSeek?: (r: { pos: number; at: number }) => void; tap?: BenchTap; tapSocket?: { onmessage: ((e: { data: string }) => void) | null }; benchTap: (text: string) => Promise<void>; benchReady: () => Promise<void>; videoBuffered?: () => number; queueLog?: QueueLog; raw: Raw; isolations: Isolation[]; laneStats?: LaneStats; benchIsolated: () => Promise<void>; carry: { in: number; out: number; dup: number; relayed: number; lanes: number; drops: number };
-	make: () => Promise<void>; signal: (to: string, s: unknown) => Promise<void>; rawSignal: (to: string, s: unknown) => Promise<void> };
+	make: () => Promise<void>; signal: (to: string, s: unknown) => Promise<void>; rawSignal: (to: string, s: unknown) => Promise<void>;
+	room?: BenchRoom; roomSignal: (to: string, r: WireRec) => Promise<boolean>; roomDoor: () => Promise<string[]> };
+/** A record as it crosses the bench: its signature as numbers. */
+type WireRec = { author: string; seq: number; at: number; body: unknown; sig: number[] };
+/** A page's room links (room/links.ts) and what the bench reads of them. `controls`: when (Date.now()) it first applied
+ * the playback stamped `at`, by `at`. `sync` (--chat): when its first room link opened and when it held `want` chat
+ * messages (page ms), and the bytes of the frames it received over room links until then. */
+type BenchRoom = { key: string; controls: Record<string, number>; sync: { want: number; t0: number | null; done: number | null; bytes: number } | null;
+	links: { neighbours: ReadonlySet<string>; bootstrap(peers: string[]): Promise<boolean>; onConvexSignal(from: string, r: unknown): void; close(): void };
+	control(k: number): Promise<number>; say(texts: [string, number][]): Promise<void>; chat(): number };
 /** --raw: the page's connections by id (`${viewer}-${k}`), bytes it got and sent in all and per connection. */
 type Raw = { pcs: Map<string, RTCPeerConnection>; got: number; sent: number; perPc: Record<string, { got: number; sent: number }>; onSignal: (from: string, s: RawSignal) => Promise<void>;
 	blast: (to: string, n: number, seconds: number) => Promise<void> };
@@ -511,7 +544,7 @@ const pages = new Map<string, Page>();
 /** Peers whose swarm has closed for good (--leave). */
 const gone = new Set<string>();
 /** Signals through the bench's stand-in for Convex: sent by each peer, and per link (who dialled it, and how many). */
-const convex = new Map(specs.map((s) => [s.name, { sent: 0, dials: 0, onDials: 0, joins: 0 }]));
+const convex = new Map(specs.map((s) => [s.name, { sent: 0, dials: 0, onDials: 0, joins: 0, room: 0 }]));
 const convexLinks = new Map<string, { dialler: string; to: string; signals: number }>();
 function counted(from: string, to: string, s: unknown) {
 	const id = (s as { link?: string }).link ?? '?';
@@ -520,6 +553,121 @@ function counted(from: string, to: string, s: unknown) {
 	if (!l) { convexLinks.set(id, l = { dialler: from, to, signals: 0 }); convex.get(from)!.dials++; }
 	l.signals++;
 	convex.get(l.dialler)!.onDials++;
+}
+
+// ---- Room links ----
+
+/** The room's token, its root key (Convex's, in a session) and the grant it signs once here: everyone may control playback. */
+const ROOM_TOKEN = 'bench', CONTROL_MS = 2000;
+const { newKeys, roomHash, sign } = await import('../src/lib/cowatch/room/wire');
+const root = await newKeys();
+const rootGrant: WireRec = await (async () => {
+	const r = await sign(await roomHash(ROOM_TOKEN), root.pair.privateKey, { author: root.key, seq: 1, at: Date.now(), body: { kind: 'grant', subject: null, on: true } });
+	return { ...r, sig: [...r.sig] };
+})();
+/** Each peer's room key, both ways; the peers whose room links are up (their bootstrap done), by name. */
+const roomKeys = new Map<string, string>(), roomNames = new Map<string, string>(), roomIn = new Set<string>();
+/** Through this script, as through Convex: false if the peer has no room links yet. */
+async function roomSignal(from: string, to: string, r: WireRec): Promise<boolean> {
+	const name = roomNames.get(to), page = name && !gone.has(name) ? pages.get(name) : undefined;
+	if (!page) return false;
+	convex.get(from)!.room++;
+	return page.evaluate(({ from, r }) => {
+		const room = (window as unknown as Bench).room;
+		room?.links.onConvexSignal(from, { ...r, sig: Uint8Array.from(r.sig) });
+		return !!room;
+	}, { from: roomKeys.get(from)!, r }).catch(() => false);
+}
+/** The door list: the others whose room links are up, by key, as a door's holders come first. */
+const door = (name: string) => [...roomIn].filter((n) => n !== name && !gone.has(n)).map((n) => roomKeys.get(n)!).sort();
+/** Makes a page's room links and bootstraps them through the door list; `want` (--chat): it notes when it holds that
+ * many chat messages. False if no room link opened. */
+async function openRoom(s: Spec, want = 0): Promise<boolean> {
+	const page = pages.get(s.name)!;
+	const key = await page.evaluate(async ({ grant, rootKey, token, want, name }) => {
+		const w = window as unknown as Bench;
+		const load = (path: string) => import(/* @vite-ignore */ path) as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+		const [{ RoomLinks, ROOM_CHANNEL }, { RoomState }, { newKeys, roomHash }, { nextSeq }, { Link }] = await Promise.all(
+			['/src/lib/cowatch/room/links.ts', '/src/lib/cowatch/room/state.ts', '/src/lib/cowatch/room/wire.ts', '/src/lib/cowatch/room/store.ts', '/src/lib/cowatch/transport.ts'].map(load));
+		const { pair, key } = await newKeys(), room = await roomHash(token), now = () => Date.now();
+		const state = new RoomState({ root: rootKey, me: key, now });
+		const r: BenchRoom = { key, controls: {}, sync: want ? { want, t0: null, done: null, bytes: 0 } : null } as BenchRoom;
+		const links = r.links = new RoomLinks({ me: key, room, state, signer: pair.privateKey, now, next: nextSeq,
+			make: async (remote: string, id: string, role: string, send: unknown, relay: boolean) => new Link(remote, id, new RTCPeerConnection({ iceServers: [] }), role, send, () => {}, relay, ROOM_CHANNEL),
+			convexSignal: (to: string, x: { sig: Uint8Array }) => w.roomSignal(to, { ...x, sig: [...x.sig] } as WireRec),
+			door: () => w.roomDoor(),
+			changed: () => {
+				const at = state.view().ctrlTs;
+				if (at && !(at in r.controls)) r.controls[at] = Date.now();
+				if (r.sync && r.sync.done === null && state.chat().length >= r.sync.want) r.sync.done = performance.now();
+			},
+			filmSignal: () => {}, // the swarms' signals go through the bench
+			status: () => ({ kind: 'status', lag: 0, joining: false, unreachable: false, relay: false, leaving: false })
+		});
+		if (r.sync) {
+			// Its first room link opening, and every frame its room links get until it holds the chat.
+			const inner = links as unknown as { opened(p: unknown): void; frame(p: unknown, b: ArrayBuffer): void }, { opened, frame } = inner;
+			inner.opened = function (p) { r.sync!.t0 ??= performance.now(); return opened.call(this, p); };
+			inner.frame = function (p, b) { if (r.sync!.done === null) r.sync!.bytes += b.byteLength; return frame.call(this, p, b); };
+		}
+		r.control = async (k) => {
+			const at = Math.max(Date.now(), state.view().ctrlTs + 1);
+			await links.publish({ kind: 'playback', paused: k % 2 === 0, pos: k, rate: 1, seek: false, start: at }, at);
+			return at;
+		};
+		r.say = async (texts) => { for (const [text, at] of texts) await links.publish({ kind: 'chat', text }, at); };
+		r.chat = () => state.chat().length;
+		links.restore([{ ...grant, sig: Uint8Array.from(grant.sig) }]);
+		void links.publish({ kind: 'look', name, hue: 0, angle: 0 }).catch(() => {});
+		w.room = r;
+		return key;
+	}, { grant: rootGrant, rootKey: root.key, token: ROOM_TOKEN, want, name: s.name });
+	roomKeys.set(s.name, key);
+	roomNames.set(key, s.name);
+	const list = door(s.name);
+	const ok = !list.length || await page.evaluate((d) => (window as unknown as Bench).room!.links.bootstrap(d), list);
+	if (ok) roomIn.add(s.name);
+	else console.log(`        ${s.name}: no room link opened`);
+	return ok;
+}
+/** --chat: the room's peers write its messages between them, each CHAT_GAP and more apart by their `at`s, all in the past. */
+async function writeChat(n: number) {
+	const authors = [...roomIn], texts = chatTexts(n, 1), t0 = Date.now() - n * (CHAT_GAP + 100);
+	await Promise.all(authors.map((name, k) => pages.get(name)!.evaluate((list) => (window as unknown as Bench).room!.say(list),
+		texts.flatMap((text, i) => (i % authors.length === k ? [[text, t0 + i * (CHAT_GAP + 100)] as [string, number]] : [])))));
+	await until(`the room holding ${n} messages`, 60_000, async () => {
+		const held = await Promise.all(authors.map((name) => pages.get(name)!.evaluate(() => (window as unknown as Bench).room!.chat())));
+		if (held.some((h) => h < n)) throw new Error(`held ${held.join(', ')}`);
+	});
+	return new TextEncoder().encode(texts.join('')).length;
+}
+/** --chat: the newcomer's sync, once it has it (or now, if not yet: done null). */
+async function chatSync(name: string, textBytes: number) {
+	const x = await pages.get(name)!.evaluate(() => (window as unknown as Bench).room?.sync ?? null).catch(() => null);
+	return { peer: name, messages: chat!.n, textBytes, ms: x?.t0 != null && x.done !== null ? Math.round(x.done - x.t0) : null, bytes: x?.bytes ?? null };
+}
+const syncLine = (x: Awaited<ReturnType<typeof chatSync>>) => `chat sync: ${x.peer} held ${x.messages} messages (${(x.textBytes / 1024).toFixed(0)} KiB of text) ` +
+	(x.ms === null ? 'never' : `${(x.ms / 1000).toFixed(2)} s after its first room link opened, having received ${((x.bytes ?? 0) / 1024).toFixed(0)} KiB over room links`);
+/** Every CONTROL_MS while the room plays, a peer in turn publishes a playback over its room links. */
+const published: ControlPublish[] = [];
+let controlling = true;
+async function controlLoop() {
+	for (let k = 0; controlling && !stopping; ) {
+		await sleep(CONTROL_MS);
+		if (goAt === null || Date.now() < goAt || !controlling) continue;
+		const here = specs.filter((s) => roomIn.has(s.name) && !gone.has(s.name)).map((s) => s.name), by = here[k++ % here.length];
+		if (!by) continue;
+		void pages.get(by)!.evaluate((k) => (window as unknown as Bench).room!.control(k), k).then((at) => { published.push({ by, at, to: here }); }, () => {});
+	}
+}
+/** Ends the publishing, gives the last one time to arrive: each peer's latency, and what it applied when. */
+async function controlResults() {
+	controlling = false;
+	const last = published.reduce((t, p) => Math.max(t, p.at), 0);
+	await sleep(Math.max(0, last + 3000 - Date.now()));
+	const applied = Object.fromEntries(await Promise.all([...roomKeys.keys()].map(async (name) =>
+		[name, await pages.get(name)!.evaluate(() => (window as unknown as Bench).room?.controls ?? {}).catch(() => ({}))] as const)));
+	return { latency: controlLatency(published, applied), applied };
 }
 
 async function peer(spec: Spec, browser: Browser): Promise<Page> {
@@ -550,6 +698,8 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 	}
 	await page.exposeBinding('benchIsolated', () => isolated(spec));
 	await page.exposeBinding('rawSignal', route('raw'));
+	await page.exposeBinding('roomSignal', (_: unknown, to: string, r: WireRec) => roomSignal(spec.name, to, r));
+	await page.exposeBinding('roomDoor', () => door(spec.name));
 	await page.goto(`${base}/robots.txt`);
 	await page.evaluate(async ({ me, source, size, metaSize, raw, nat, split, laneRoom, queueLog, frames, burst, fixedTimers, laneStats, flags, tap, duration }) => {
 		const w = window as unknown as Bench;
@@ -1176,6 +1326,21 @@ async function main() {
 	for (const s of specs) await peer(s, browsers.own.get(s.name) ?? browsers[s.machine]!);
 	if (opt.calibrate) return calibrate();
 	if (!opt.raw) for (const s of specs) await tell(s.name);
+	/** --chat: the UTF-8 bytes of the messages' text. */
+	let textBytes = 0;
+	if (!opt.raw) {
+		for (const s of specs) if (!waiting.has(s.name) && s.name !== chat?.peer) await openRoom(s);
+		console.log(`  room links up: ${[...roomIn].join(' ')}`);
+		if (chat) {
+			textBytes = await writeChat(chat.n);
+			if (!waiting.has(chat.peer)) {
+				await openRoom(spec(chat.peer), chat.n);
+				await until(`${chat.peer} holding the chat`, 60_000, async () => { if ((await chatSync(chat.peer, textBytes)).ms === null) throw new Error('not yet'); }).catch((e: Error) => console.log(`  ${e.message}`));
+				console.log(`  ${syncLine(await chatSync(chat.peer, textBytes))}`);
+			}
+		}
+		void controlLoop();
+	}
 	// Each page's timers as it has them: three setTimeout(10) in a row, and whether it says it is hidden (--hidden).
 	for (const s of specs) {
 		const t = await pages.get(s.name)!.evaluate(async () => {
@@ -1259,7 +1424,8 @@ async function main() {
 			if (share * 100 < percent) continue;
 			gone.add(name);
 			left[name] = t;
-			await pages.get(name)!.evaluate(() => { const w = window as unknown as Bench; w.swarm.close(); if (w.player) w.player.gone = true; });
+			await pages.get(name)!.evaluate(() => { const w = window as unknown as Bench; w.swarm.close(); w.room?.links.close(); if (w.player) w.player.gone = true; });
+			roomIn.delete(name);
 			for (const s of specs) if (!gone.has(s.name)) await tell(s.name);
 			console.log(`${t.toFixed(1)}s  ${name} left at ${(share * 100).toFixed(0)}%; the others hold ${(await union() * 100).toFixed(0)}% of the film between them`);
 		}
@@ -1271,6 +1437,7 @@ async function main() {
 			began[name] = now();
 			console.log(`${t.toFixed(1)}s  ${name} arrives`);
 			void (async () => {
+				await openRoom(s, chat?.peer === name ? chat.n : 0);
 				for (let wait = 2000; !await join(s, true); wait = Math.min(10_000, wait * 2)) { if (stopping) return; await sleep(wait); }
 				joined[name] = now();
 				bootstrapped.add(name);
@@ -1310,6 +1477,7 @@ async function main() {
 		const finished = present().every((s) => s.name in done);
 		if (finished && (!bitrate || present().every((s) => (at.peers[s.name].player?.play ?? 0) >= SIZE))) break;
 	}
+	const { latency: control, applied } = opt.raw ? { latency: {}, applied: {} } : await controlResults(), sync = chat && await chatSync(chat.peer, textBytes);
 	const last = samples.at(-1)!, end = last.t, busy = allDone ?? end, b = bound();
 	const startInfo: { began: typeof began; joined: typeof joined; bounds: typeof b; sourceUse?: { until: number; mbit: number; share: number | null }; endBuffer?: { min: number; each: number[] } } = { began, joined, bounds: b };
 	console.log(['\nsummary', ...conditions()].join('\n'));
@@ -1329,7 +1497,7 @@ async function main() {
 		const row = { peer: s.name, machine: s.machine, source: s.source, nat: s.nat, cap: s.net.up || null,
 			mbit: s.source ? null : +mbit(p.in, span).toFixed(1), complete: done[s.name] ?? null, have: +p.have.toFixed(3),
 			duplicated: p.in ? +(p.dup / p.in * 100).toFixed(1) : 0, upMbit: +up.toFixed(1), upShare: s.net.up ? +(up / s.net.up * 100).toFixed(0) : null,
-			convex: c, relayed: p.relayed, neighbours: p.neighbours, stallLanes: p.lanes, stallDrops: p.drops, left: left[s.name] ?? null, rejoined: rejoined[s.name] ?? null,
+			convex: c, controlP95: control[s.name]?.p95 ?? null, control: control[s.name] ?? null, relayed: p.relayed, neighbours: p.neighbours, stallLanes: p.lanes, stallDrops: p.drops, left: left[s.name] ?? null, rejoined: rejoined[s.name] ?? null,
 			...(iso[s.name] && { isolated: iso[s.name] }),
 			...(p.player && { startup: startup === null ? null : +startup.toFixed(1), joinS: +(joined[s.name] - began[s.name]).toFixed(1),
 				metaS: p.player.meta < 0 ? null : +(joined[s.name] - began[s.name] + p.player.meta).toFixed(1),
@@ -1339,7 +1507,7 @@ async function main() {
 		const state = s.source ? 'source' : row.complete ? `complete ${row.complete.toFixed(0)}s` : `${(p.have * 100).toFixed(0)}% at end`;
 		console.log(`  ${s.name.padEnd(6)} ${s.source ? ''.padStart(13) : `${String(row.mbit).padStart(6)} Mbit/s`} ${state.padEnd(13)} (${row.duplicated}% twice)` +
 			`  up ${row.upMbit} Mbit/s${row.upShare !== null ? ` (${row.upShare}% of ${s.net.up})` : ''}` +
-			`  convex ${c.sent} sent, ${c.dials} dials (${c.onDials} signals), ${c.joins} joins  relayed ${p.relayed}  stall-closed lanes ${p.lanes}, neighbours dropped ${p.drops}` +
+			`  convex ${c.sent} sent, ${c.dials} dials (${c.onDials} signals), ${c.joins} joins, ${c.room} room signals  relayed ${p.relayed}  stall-closed lanes ${p.lanes}, neighbours dropped ${p.drops}` +
 			(p.player ? `  player: played ${row.played}s, ${row.stalled}s stalled (${row.stalls} stalls), startup ${row.startup === null ? 'never' : `${row.startup}s`} (join ${row.joinS}s, meta ${row.metaS ?? 'never'}${row.metaS === null ? '' : 's'}) = ` +
 				`${x(row.vsStar)} T_star ${tStar?.toFixed(1)}s, ${x(row.vsOpt)} T* ${tOpt?.toFixed(1)}s` : '') +
 			(row.left !== null ? `  left ${row.left.toFixed(0)}s` : '') +
@@ -1411,6 +1579,11 @@ async function main() {
 		}
 		if (goAt === null) console.log('  never started together: not every viewer got the start buffer');
 		else console.log(`  started together at ${((goAt - wall0) / 1000).toFixed(1)} s`);
+		const ps = Object.entries(control), worst = ps.reduce<[string, number | null] | null>((w, [n, x]) => (!w || x.p95 === null || (w[1] !== null && x.p95 > w[1]) ? [n, x.p95] : w), null);
+		console.log(`  control over room links: ${published.length} playbacks, one every ${CONTROL_MS / 1000} s while playing; p95 ms ` +
+			`${ps.map(([n, x]) => `${n} ${x.p95 ?? 'missed'}${x.missed ? ` (${x.missed} of ${x.n} never applied)` : ''}`).join(', ') || 'none'}` +
+			(worst ? `; worst ${worst[0]} ${worst[1] ?? 'missed'} against ${START_DELAY + CONTROL_MARGIN_MS}: ${worst[1] !== null && worst[1] <= START_DELAY + CONTROL_MARGIN_MS ? 'pass' : 'FAIL'}` : ''));
+		if (sync) console.log(`  ${syncLine(sync)}`);
 		const all = samples.find((x) => viewers.every((v) => x.peers[v.name].player?.started));
 		if (all && bitrate) {
 			const use = mbit(all.peers[sourceName].out, all.t);
@@ -1475,9 +1648,10 @@ async function main() {
 	console.log(report(valid).join('\n'));
 	const lanes = opt['lane-stats'] ? Object.fromEntries(await Promise.all(specs.filter((s) => !gone.has(s.name)).map(async (s) =>
 		[s.name, { t0: pageT0[s.name], links: await pages.get(s.name)!.evaluate(() => (window as unknown as Bench).laneStats ?? {}).catch(() => ({})) }] as const))) : undefined;
-	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, backend: opt.backend, specs, groupStart: goAt === null ? null : +((goAt - wall0) / 1000).toFixed(1), summary, start: startInfo, queue, validity: valid, samples, proxy: stats, ...(!kernel && { between: stats.pairs }), checks, raw,
+	if (opt.json) writeFileSync(opt.json, JSON.stringify({ options: opt, backend: opt.backend, specs, groupStart: goAt === null ? null : +((goAt - wall0) / 1000).toFixed(1), summary, start: startInfo, queue, validity: valid,
+		...(!opt.raw && { controlEvery: CONTROL_MS, published, applied }), ...(sync && { chatSync: sync }), samples, proxy: stats, ...(!kernel && { between: stats.pairs }), checks, raw,
 		...(lanes && { lanes, benchT0: +((t0 - benchStart) / 1000).toFixed(3), sockets: Object.fromEntries(sockets) }) }, null, 1));
 }
 
-setTimeout(() => { console.error('bench timed out'); void shutdown().then(() => process.exit(2)); }, (Number(opt.seconds) + 120) * 1000).unref();
+setTimeout(() => { console.error('bench timed out'); void shutdown().then(() => process.exit(2)); }, (Number(opt.seconds) + (chat ? 240 : 120)) * 1000).unref();
 main().then(shutdown, async (e) => { console.error(e); await shutdown(); process.exit(1); });

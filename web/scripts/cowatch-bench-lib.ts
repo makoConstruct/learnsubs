@@ -220,3 +220,39 @@ export function vbrIndex(map: readonly (readonly [number, number])[], every = 2)
 	}
 	return out;
 }
+
+/** Control over room links passes if every peer's p95 is at most START_DELAY + this, ms (the room mesh's design, Testing). */
+export const CONTROL_MARGIN_MS = 250;
+/** A `playback` a peer published over its room links (the bench, every 2 s while playing): who, its `at` (ms, the clock the
+ * pages share), and the peers in the room then, that should apply it. */
+export type ControlPublish = { by: string; at: number; to: string[] };
+/** Per peer, over the others' publishes it should have applied (n): those it never applied as the winner (missed: a
+ * later one overtook it, or it never came), and the nearest-rank p95 of applied − at, ms (null: a missed one is at the
+ * p95). `applied`: per peer, when (ms) it first applied the playback stamped `at`, by `at`. */
+export function controlLatency(published: ControlPublish[], applied: Record<string, Record<string, number>>): Record<string, { n: number; missed: number; p95: number | null }> {
+	const waits: Record<string, number[]> = {};
+	for (const { by, at, to } of published) for (const peer of to) {
+		if (peer === by) continue;
+		const t = applied[peer]?.[String(at)];
+		(waits[peer] ??= []).push(t === undefined ? Infinity : t - at);
+	}
+	return Object.fromEntries(Object.entries(waits).map(([peer, w]) => {
+		const s = [...w].sort((a, b) => a - b), p95 = s[Math.max(0, Math.ceil(0.95 * s.length) - 1)];
+		return [peer, { n: s.length, missed: s.filter((x) => x === Infinity).length, p95: Number.isFinite(p95) ? p95 : null }];
+	}));
+}
+
+const KANA_KANJI = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん日本語字幕映画学習友達一緒見';
+/** The chat a room holds for --chat: `n` messages, every fifth 500 CJK characters (1500 bytes of UTF-8, the most a message
+ * holds), the rest 1–200 characters of words, from `seed`. */
+export function chatTexts(n: number, seed: number): string[] {
+	const random = seeded(seed), pick = (s: string) => s[Math.floor(random() * s.length)];
+	const words = ['the', 'film', 'wait', 'pause', 'here', 'again', 'what', 'did', 'she', 'say', 'subtitles', 'ok', 'lol', 'back', 'in', 'a', 'minute'];
+	return Array.from({ length: n }, (_, i) => {
+		if (i % 5 === 0) return Array.from({ length: 500 }, () => pick(KANA_KANJI)).join('');
+		const length = 1 + Math.floor(random() * 200);
+		let text = '';
+		while (text.length < length) text += `${words[Math.floor(random() * words.length)]} `;
+		return text.slice(0, length).trim() || 'ok';
+	});
+}

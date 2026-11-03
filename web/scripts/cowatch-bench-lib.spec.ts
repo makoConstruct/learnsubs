@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
-import { bounds, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, scaleFactor, seeded, starving, treeCpu, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes } from './cowatch-bench-lib';
+import { bounds, chatTexts, controlLatency, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, scaleFactor, seeded, starving, treeCpu, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes } from './cowatch-bench-lib';
 
 describe('the start-speed bounds', () => {
 	// The design note's table: b = 6 Mbit/s, T_j = 20 s (B = 120 Mbit), downlinks unlimited.
@@ -189,5 +189,48 @@ describe('the peers (--peers, --net)', () => {
 		expect(() => parsePeers('src@local a@mars')).toThrow('bad peer a@mars');
 		expect(() => parsePeers('src@local')).toThrow('a source and at least one viewer');
 		expect(() => parsePeers('src@local src@local')).toThrow('peer names repeat');
+	});
+});
+
+describe('control latency over room links', () => {
+	it('controlLatency gives each viewer\'s p95 from stamped publishes and applies', () => {
+		const published = [
+			{ by: 'a', at: 1000, to: ['a', 'b', 'c'] },
+			{ by: 'b', at: 3000, to: ['a', 'b', 'c'] },
+			{ by: 'c', at: 5000, to: ['a', 'b', 'c', 'd'] }, // d came in: it should have this one
+			{ by: 'a', at: 7000, to: ['a', 'b'] } // c had left
+		];
+		const applied = {
+			a: { 1000: 1000, 3000: 3120, 5000: 5100, 7000: 7000 }, // its own count for nothing
+			b: { 1000: 1200, 3000: 3000, 5000: 5450, 7000: 7090 },
+			c: { 1000: 1080, 7000: 7300 }, // never had 3000; 7000 wasn't for it
+			d: { 5000: 5600 }
+		};
+		expect(controlLatency(published, applied)).toEqual({
+			a: { n: 2, missed: 0, p95: 120 },
+			b: { n: 3, missed: 0, p95: 450 },
+			c: { n: 2, missed: 1, p95: null },
+			d: { n: 1, missed: 0, p95: 600 }
+		});
+	});
+	it('nearest rank over many: the 19th of 20', () => {
+		const published = Array.from({ length: 20 }, (_, k) => ({ by: 'a', at: k * 2000, to: ['a', 'b'] }));
+		const applied = { b: Object.fromEntries(published.map((p, k) => [p.at, p.at + (k + 1) * 10])) };
+		expect(controlLatency(published, applied)).toEqual({ b: { n: 20, missed: 0, p95: 190 } });
+	});
+	it('a peer with nothing to apply has no entry', () => {
+		expect(controlLatency([{ by: 'a', at: 1, to: ['a'] }], {})).toEqual({});
+	});
+});
+
+describe('the chat a newcomer syncs (--chat)', () => {
+	it('mixed lengths, every fifth 500 CJK characters, the same for a seed', () => {
+		const texts = chatTexts(300, 1);
+		expect(texts).toHaveLength(300);
+		expect(texts).toEqual(chatTexts(300, 1));
+		const long = texts.filter((t) => t.length === 500 && /^[\u4e00-\u9fff\u3040-\u30ff]+$/.test(t));
+		expect(long).toHaveLength(60);
+		expect(texts.every((t) => t.length >= 1 && t.length <= 500 && t.trim() === t)).toBe(true);
+		expect(new Set(texts.filter((t) => t.length < 500).map((t) => t.length)).size).toBeGreaterThan(50);
 	});
 });
