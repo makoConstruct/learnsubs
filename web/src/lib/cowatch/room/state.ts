@@ -19,7 +19,8 @@ const CHAT_PER_AUTHOR = 150;
 const LOOK_MS = STALE_MS * 3; // how long a look outlasts its peer and their messages
 const LIVE_MS = 5000; // a message this much older than the last shown came by a sync, not the flood: it sorts into place
 const FILM_ID = /^[A-Za-z0-9_-]{20,64}$/;
-const SECOND = 1000, CHAT_GAP = 500;
+const SECOND = 1000;
+export const CHAT_GAP = 500;
 const NO_LOOK = { name: '', hue: cleanHue(NaN), angle: 0 };
 
 const is = <K extends Body['kind']>(r: Rec, kind: K): r is Of<K> => r.body.kind === kind;

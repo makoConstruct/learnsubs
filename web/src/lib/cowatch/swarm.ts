@@ -64,7 +64,7 @@ const ENTRY_STALE_MS = 60_000; // a peer's entry not heard of for this long is f
 const SOURCE_MS = 2000, SOURCE_MAX_MS = 10_000; // the source dialled back through Convex after this, doubling up to the max
 
 type Bytes = Uint8Array<ArrayBuffer>;
-type Via = 'convex' | 'mesh';
+type Via = 'convex' | 'mesh' | 'sure'; // 'convex': the session's signals, over room links if it can; 'sure': through Convex, a first try lost
 type Group = { done: boolean };
 
 const rid = () => Math.random().toString(36).slice(2, 10);
@@ -195,7 +195,7 @@ export class Swarm {
 	constructor(
 		readonly film: string,
 		readonly me: string,
-		private signal: (to: string, s: Signal) => Promise<unknown>,
+		private signal: (to: string, s: Signal, sure?: boolean) => Promise<unknown>,
 		private source: { meta: Bytes; file: File } | null,
 		private ice: Ice = async () => DEFAULT_ICE,
 		/** On a peer without the file: what the room says the film is. */
@@ -416,7 +416,7 @@ export class Swarm {
 	}
 
 	private send(remote: string, via: Via, s: Signal): Promise<unknown> {
-		return via === 'mesh' ? this.relay(remote, s) : this.signal(remote, s);
+		return via === 'mesh' ? this.relay(remote, s) : this.signal(remote, s, via === 'sure');
 	}
 	/** A signal for a peer that may not be a neighbour, to the neighbour on the way to it; never back to `sender`. */
 	private async relay(to: string, s: Signal, from = this.me, ttl = MAX_TTL, sender?: string): Promise<void> {
@@ -470,7 +470,7 @@ export class Swarm {
 			try { const n = await this.attempt(remote, via, reverse, false, group); this.preferred.set(remote, reverse); return n; }
 			catch (e) {
 				if (group?.done || this.closed || (e instanceof ConnectionError && e.failure.stage === 'welcome')) throw e;
-				const n = await this.attempt(remote, via, !reverse, e instanceof ConnectionError && e.failure.stage === 'ice', group);
+				const n = await this.attempt(remote, via === 'convex' ? 'sure' : via, !reverse, e instanceof ConnectionError && e.failure.stage === 'ice', group);
 				this.preferred.set(remote, !reverse);
 				return n;
 			}

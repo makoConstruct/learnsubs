@@ -483,6 +483,18 @@ describe('signals', () => {
 		expect(c.films.mock.calls.length).toBe(2);
 	});
 
+	it('a film signal the swarm is slow to take holds up its author\'s film signals, not their room signals', async () => {
+		const { a, c } = await chain();
+		a.host.filmSignal = vi.fn(() => new Promise<void>(() => {})); // never taken
+		await c.links.sendFilmSignal(a.key, filmSignal);
+		await c.links.sendFilmSignal(a.key, { ...filmSignal, link: 'l2' });
+		await settle();
+		expect(a.host.filmSignal).toHaveBeenCalledOnce();
+		void c.links.bootstrap([a.key]); // over the mesh, through b
+		await settle();
+		expect(a.links.neighbours.has(c.key)).toBe(true);
+	});
+
 	it('an unsigned or wrongly signed offer is dropped', async () => {
 		const [a] = await net.peers(1);
 		const s = await net.stranger(a), other = await newKeys();
@@ -569,6 +581,30 @@ describe('dials', () => {
 		const joined = a.links.bootstrap([b.key]);
 		await pass(30_000);
 		expect(await joined).toBe(false);
+	});
+
+	it('once one of a bootstrap\'s dials has won, the others that fail aren\'t tried again: the relays would open an allocation', async () => {
+		const [a, b, c] = await net.peers(3);
+		net.block(a.key, b.key);
+		expect(await a.links.bootstrap([b.key, c.key])).toBe(true);
+		await pass(30_000);
+		expect(net.dials.filter((d) => d.from === a.key && d.to === b.key)).toEqual([{ from: a.key, to: b.key, role: 'offerer', relay: false }]);
+		expect([...a.links.neighbours]).toEqual([c.key]);
+	});
+
+	it('a second try under way when another dial wins goes no further', async () => {
+		const [a, b, c] = await net.peers(3);
+		net.block(a.key, b.key);
+		const make = a.host.make, hold = () => { let go!: () => void; return { at: new Promise<void>((res) => { go = res; }), go: () => go() }; };
+		const toC = hold(), relays = hold(); // c's dial, and the relays for b's second try, are slow to come
+		a.host.make = async (...args) => { await (args[0] === c.key ? toC.at : args[4] ? relays.at : null); return make(...args); };
+		const joined = a.links.bootstrap([b.key, c.key]);
+		await pass(15_000); // b's first try fails at ice: its second, with the relays, begins
+		toC.go();
+		expect(await joined).toBe(true);
+		relays.go();
+		await pass(1000);
+		expect(net.dials.filter((d) => d.from === b.key && d.to === a.key && d.role === 'offerer')).toEqual([]); // b wasn't asked to offer
 	});
 
 	it('a dial that finds no path tries the other way, with the relays; only then does it back off', async () => {
@@ -960,6 +996,27 @@ describe('status', () => {
 		await pass(TICK * 2, 5000);
 		expect(net.frames.filter((f) => f.from === a.key)).toEqual([]);
 		expect(vi.getTimerCount()).toBeLessThan(10);
+	});
+
+	it('what was restored is applied and sent on, the host told once', async () => {
+		const [a, b, c] = await net.peers(3);
+		await net.link(a, b);
+		await c.links.publish(say('kept'));
+		await c.links.publish({ kind: 'look', name: 'Cy', hue: 1, angle: 2 });
+		const saved = c.state.records();
+		const changed = a.host.changed as ReturnType<typeof vi.fn>;
+		changed.mockClear();
+		net.frames = [];
+		a.links.restore(saved);
+		await settle();
+		expect(changed).toHaveBeenCalledOnce();
+		expect(texts(a)).toEqual(['kept']);
+		expect(texts(b)).toEqual(['kept']);
+		expect(b.state.records().some((r) => r.body.kind === 'look' && r.author === c.key)).toBe(true);
+		a.links.restore(saved); // again: nothing new
+		await settle();
+		expect(changed).toHaveBeenCalledOnce();
+		expect(net.sent('chat').length).toBe(1);
 	});
 
 	it('tells the host when room state changes', async () => {

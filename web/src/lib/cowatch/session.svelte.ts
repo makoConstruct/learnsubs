@@ -4,7 +4,7 @@ import { ConvexError } from 'convex/values';
 import { PUBLIC_CONVEX_URL } from '$app/env/public';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { CHAT_SHOWN, filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, KEY_TAKEN, lag, MAX_LEAD, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
+import { filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, KEY_TAKEN, lag, MAX_LEAD, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
 import { isMediaRecovering } from '../render/media-recovery';
 import { recallFilm, rememberFilm } from '../saveas';
 import { parseMeta, type Meta } from './meta';
@@ -23,20 +23,20 @@ import type { Host, LinkState, Network } from './network';
 import { MeshNetwork } from './mesh-network.svelte';
 import { t } from '../i18n/index.svelte';
 import { errorText } from '../errors';
+import { userError } from '../../../convex/errors';
 import { bringerKey } from './bringers';
 import { account } from '../auth.svelte';
 import { actAs, localIdentity } from '../local-identity';
 import { ANGLES, generatedLook, keepLook, keptLook, randomHue, type KeptLook, type Look } from './look';
 import { ROOM_CHANNEL, RoomLinks, type RoomLinksHost } from './room/links';
-import { RoomState } from './room/state';
+import { CHAT_GAP, RoomState, type ChatMsg } from './room/state';
 import { holdTab, KEEP_ROWS, KEEP_SESSIONS, keysFor, loadState, nextSeq, saveState } from './room/store';
 import { filmRef, roomHash, sign, verify, type Key, type Rec } from './room/wire';
 
 export type Room = NonNullable<FunctionReturnType<typeof api.cowatch.room>>;
 export type PeerRow = Room['peers'][number];
 export type Film = NonNullable<Room['film']>;
-export type ChatMsg = FunctionReturnType<typeof api.cowatch.chat>[number];
-export { parseMeta, type Meta };
+export { parseMeta, type Meta, type ChatMsg };
 /** What the source keeps of a film it put on (saveas.ts rememberFilm), to send it again after a reload. The room has
  * the file's name and fingerprint too, except rooms from when it didn't (21 Oct 2026). */
 type Kept = { meta: Meta; name?: string; fp?: string };
@@ -45,9 +45,6 @@ type Joined = { peer: Row; root: Key; door: Key[] }; // what `create`, `join` an
 type State = Playback & { epoch: number; ctrlTs: number };
 
 const secret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_');
-// The chat comes in two subscriptions split at a time: the messages before it, and those after it, which is sent again
-// with each new message. Once the second has CHAT_LIVE, the split moves up to leave it CHAT_LIVE_KEPT.
-const CHAT_LIVE = 50, CHAT_LIVE_KEPT = 10;
 const SAVE_MS = 5000;
 const HELD_SIGNAL_MS = 15_000; // a dial is over by then (DIAL_MS)
 const HELD_SIGNALS = 64;
@@ -113,7 +110,7 @@ export const cowatch: { session: Session | null } = $state({ session: null });
 
 export class Session {
 	room = $state<Room | null>(null);
-	chat = $state<ChatMsg[]>([]);
+	chat = $state.raw<ChatMsg[]>([]);
 	me = $state<Key | null>(null);
 	/** The current film's transport: none (no film, or this peer is its source), connecting, connected, unreachable. */
 	link = $state<LinkState>('none');
@@ -166,8 +163,8 @@ export class Session {
 	private bringers = ''; // bringerKey of the room last seen: the relay list is read again when it changes
 	private video: HTMLVideoElement | null = null;
 	private noticeTimer: ReturnType<typeof setTimeout> | undefined;
-	private chatStops: (() => void)[] | null = [];
-	private chatCut = -Infinity;
+	private said = -Infinity; // when this tab's last chat message went
+	private convexFilmLinks = new Set<string>(); // the film's links with signals from Convex: a route the room links show may be gone
 
 	private constructor(private client: ConvexClient, readonly token: string) {
 		this.url = `${location.origin}/watch?cowatch=${token}`;
@@ -413,9 +410,7 @@ export class Session {
 
 		const links = await this.joinRoom(joined);
 		this.stops.push(this.client.onUpdate(api.cowatch.room, { token: this.token }, (r) => this.update(r)));
-		this.followChat(this.now());
-		this.stops.push(() => { this.chatStops?.forEach((stop) => stop()); this.chatStops = null; });
-		const inbox = this.inbox = new SignalInbox({ room: this.roomId, me: this.key }, (from, sig) => this.toSwarm(from, sig), (from, r) => links.onConvexSignal(from, r), (ids) => this.client.mutation(api.cowatch.ack, { ...auth, ids: ids as Id<'cowatchSignals'>[] }),
+		const inbox = this.inbox = new SignalInbox({ room: this.roomId, me: this.key }, (from, sig) => { this.convexFilmLinks.add(sig.link); return this.toSwarm(from, sig); }, (from, r) => links.onConvexSignal(from, r), (ids) => this.client.mutation(api.cowatch.ack, { ...auth, ids: ids as Id<'cowatchSignals'>[] }),
 		() => { this.connectionFailure = failure('signalling', t('cowatch.failure.signalInvalid')).failure; });
 		this.stops.push(this.client.onUpdate(api.cowatch.signals, auth, (list) => inbox.update(list)));
 		this.stops.push(() => inbox.close());
@@ -439,7 +434,7 @@ export class Session {
 			make: async (remote, id, role, send, relay) => new Link(remote, id, new RTCPeerConnection(await within(this.getIce(relay), 10_000, () => failure('setup', t('cowatch.failure.iceConfigTimeout')))), role, send, () => {}, relay, ROOM_CHANNEL),
 			convexSignal: (to, r) => this.convexSignal(to, r),
 			door: () => this.client.mutation(api.cowatch.door, this.auth()),
-			changed: () => {},
+			changed: () => this.stateChanged(),
 			filmSignal: (from, s) => this.filmSignal(from, s),
 			status: () => this.status()
 		});
@@ -449,7 +444,7 @@ export class Session {
 			// Not this peer's status: it may be its goodbye, and says who its neighbours were.
 			const mine = (r: Rec) => r.author === me && r.body.kind === 'status';
 			const good = await Promise.all(records.map(async (r) => !mine(r) && (await verify(room, r)) ? r : null));
-			for (const r of good) if (r) state.apply(r);
+			links.restore(good.filter((r) => r !== null));
 			loaded = true;
 		});
 		// Not on pagehide: a transaction begun then doesn't finish. What's newer than this comes back from a neighbour.
@@ -458,6 +453,11 @@ export class Session {
 		addEventListener('pagehide', going);
 		this.stops.push(() => { clearInterval(saving); removeEventListener('pagehide', going); links.close(); });
 		return links;
+	}
+	/** Only when what it shows differs: each new list lays the log out again, and most changes aren't chat. */
+	private stateChanged() {
+		const chat = this.state!.chat(), was = this.chat;
+		if (chat.length !== was.length || chat.some((m, i) => m._id !== was[i]._id)) this.chat = chat;
 	}
 	/** What this peer's status says. Convex has these for now, so it's what the room shows of it. */
 	private status(): ReturnType<RoomLinksHost['status']> {
@@ -469,10 +469,12 @@ export class Session {
 	private convexSignal(to: Key, r: Rec) {
 		return this.client.mutation(api.cowatch.signal, { ...this.auth(), to, data: sealSignal(r) });
 	}
-	/** Along the room's links if they know a way, else through Convex. */
-	private sendFilmSignal(to: Key, s: Signal) {
-		return this.links!.sendFilmSignal(to, s).catch(async () => this.convexSignal(to,
-			await sign(this.roomId, this.signer!, { author: this.key, seq: nextSeq(), at: this.now(), body: { kind: 'signal', to, signal: JSON.stringify(s) } })));
+	/** Along the room's links if they know a way, else through Convex. `sure`, or an answer to what came by Convex: through
+	 * Convex, as the links may say there's a way through a hop that's gone. */
+	private async sendFilmSignal(to: Key, s: Signal, sure = false) {
+		const convex = async () => this.convexSignal(to,
+			await sign(this.roomId, this.signer!, { author: this.key, seq: nextSeq(), at: this.now(), body: { kind: 'signal', to, signal: JSON.stringify(s) } }));
+		return sure || this.convexFilmLinks.has(s.link) ? convex() : this.links!.sendFilmSignal(to, s).catch(convex);
 	}
 	/** Whether the film's swarm took it, or it's for a film that's over; if not, it's for one not here yet. */
 	private async toSwarm(from: Key, sig: Signal) {
@@ -514,28 +516,12 @@ export class Session {
 		this.reconcile();
 	}
 
-	/** Follow the chat split at server time `cut`, keeping what's shown until each part arrives. */
-	private followChat(cut: number) {
-		if (!this.chatStops || cut <= this.chatCut) return; // left, or split there already
-		this.chatCut = cut;
-		this.chatStops.forEach((stop) => stop());
-		let before = this.chat.filter((m) => m.at <= cut), after = this.chat.filter((m) => m.at > cut);
-		const show = () => (this.chat = [...before, ...after].slice(-CHAT_SHOWN));
-		this.chatStops = [
-			this.client.onUpdate(api.cowatch.chat, { token: this.token, upTo: cut }, (c) => { before = c; show(); }),
-			this.client.onUpdate(api.cowatch.chat, { token: this.token, after: cut }, (c) => {
-				after = c;
-				show();
-				if (c.length > CHAT_LIVE) queueMicrotask(() => this.followChat(c[c.length - CHAT_LIVE_KEPT - 1].at));
-			})
-		];
-	}
-
 	// ---- the film
 
 	private dropFilm() {
 		const previous = this.net;
 		this.net = null;
+		this.convexFilmLinks.clear();
 		if (previous) this.retiredFilms.add(previous.swarm.film);
 		previous?.close(); // Detach first: old close callbacks must not mutate the new film’s presence.
 		this.stopStream?.();
@@ -555,7 +541,7 @@ export class Session {
 		const f = this.film;
 		if (!f) return;
 		this.retiredFilms.delete(f.id);
-		const signal = (to: string, s: Signal) => this.sendFilmSignal(to, s);
+		const signal = (to: string, s: Signal, sure?: boolean) => this.sendFilmSignal(to, s, sure);
 		let source = null;
 		if (f.source === this.me) {
 			if (this.next?.id === f.id) { this.local = this.next; this.next = null; }
@@ -654,9 +640,12 @@ export class Session {
 		this.changeFilm();
 	}
 
-	say(text: string) {
-		const v = this.video;
-		return this.client.mutation(api.cowatch.say, { ...this.auth(), text, film: this.film?.id, t: v && v.readyState >= 1 ? v.currentTime : undefined });
+	async say(text: string) {
+		const body = text.trim().slice(0, 500).toWellFormed(), now = this.now(), v = this.video, film = this.film;
+		if (!body) return;
+		if (now - this.said < CHAT_GAP) throw userError('cowatch.tooQuick');
+		this.said = now;
+		await this.links!.publish({ kind: 'chat', ...(film && { film: filmRef(film.id) }), ...(v && v.readyState >= 1 && { t: Math.round(v.currentTime * 1000) / 1000 }), text: body });
 	}
 	grant(target: Key, control: boolean) {
 		return this.as().then((as) => this.client.mutation(api.cowatch.grant, { ...this.auth(), target, control, as })).catch((e) => this.flash(errorText(e)));

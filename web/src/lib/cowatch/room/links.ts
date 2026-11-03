@@ -46,12 +46,14 @@ type Attempt = {
 	quiet: boolean; // its end isn't a failed dial, and the other end needn't be told
 	told: boolean; // the other end let it go: it needn't be told
 	tries: 0 | 1 | 2; // of this peer's dial, as the film's dial (swarm.ts): the second the other way; 0: the other end's
+	group?: Group; // of the dials it went out with; once one has won, the others aren't tried again
 	relay: boolean; // it asked for the session's relays
 	inbox: Promise<void>; // incoming records, in order, once it's open
 	tokens: number; filled: number; strikes: number[]; rates: Map<string, number[]>; synced: boolean;
 	waiting: Map<string, Rec>; waitTimer?: ReturnType<typeof setTimeout>; // over the rate: the latest per author and kind, for when its window opens
 	done: Promise<void>; settle(outcome?: Promise<void>): void; lost(): void;
 };
+type Group = { done: boolean };
 type Of<K extends Body['kind']> = Rec & { body: Extract<Body, { kind: K }> };
 
 const rid = () => Math.random().toString(36).slice(2, 10);
@@ -90,10 +92,13 @@ export class RoomLinks {
 	/** Dial these through Convex until one answers: joining. */
 	async bootstrap(peers: Key[]): Promise<boolean> {
 		for (let at = 0; at < peers.length && !this.closed; at += NEIGHBOURS) {
+			const group: Group = { done: false };
 			try {
-				await Promise.any(peers.slice(at, at + NEIGHBOURS).map((k) => this.dial(k, true))); // the others go on: neighbours too
+				await Promise.any(peers.slice(at, at + NEIGHBOURS).map((k) => this.dial(k, true, group))); // the others go on: neighbours too
 				return !this.closed;
-			} catch { /* the next few */ }
+			}
+			catch { /* the next few */ }
+			finally { group.done = true; }
 		}
 		return false;
 	}
@@ -101,6 +106,18 @@ export class RoomLinks {
 	/** Sign and send a new record of this peer's: applied here, then flooded. */
 	async publish(body: Body): Promise<void> {
 		if (!this.closed) await this.emit(body);
+	}
+
+	/** What this browser saved, signatures checked: as a link may have opened before it got here, it's sent on too. */
+	restore(records: Rec[]): void {
+		if (this.closed) return;
+		const taken = records.filter((r) => this.host.state.apply(r));
+		for (const r of taken) {
+			remember(this.seen, idOf(r), SEEN);
+			this.flood(r);
+		}
+		if (taken.length) this.host.changed();
+		this.drain();
 	}
 
 	/** A film signal for a peer, along the known graph; throws if there's no route. */
@@ -289,8 +306,16 @@ export class RoomLinks {
 		const id = idOf(r);
 		if (this.seen.has(id) || Math.abs(this.host.now() - r.at) > SIGNAL_MS || !(await verify(this.host.room, r)) || this.seen.has(id) || this.closed) return;
 		remember(this.seen, id, SEEN);
-		if (r.body.to === this.host.me) this.enqueue(r.author, () => this.deliver(r, !from));
-		else if (from) this.forward(r, from.remote);
+		if (r.body.to !== this.host.me) {
+			if (from) this.forward(r, from.remote);
+			return;
+		}
+		let s: Signal;
+		try { s = signalObject(JSON.parse(r.body.signal)); }
+		catch { return; }
+		// Apart: a swarm that's slow to take a film's signal can't hold up this room's.
+		if (s.film !== ROOM_CHANNEL) this.enqueue(`film ${r.author}`, async () => { if (!this.closed) await this.host.filmSignal(r.author, s); });
+		else this.enqueue(r.author, () => this.deliver(r.author, s, r.seq, !from));
 	}
 
 	/** Later work waits for what came earlier from the same place, but never for a channel to open. */
@@ -301,22 +326,17 @@ export class RoomLinks {
 		this.queues.set(key, next);
 	}
 
-	private async deliver(r: Of<'signal'>, convex: boolean) {
-		if (this.closed) return;
-		let s: Signal;
-		try { s = signalObject(JSON.parse(r.body.signal)); }
-		catch { return; }
-		if (s.film !== ROOM_CHANNEL) return this.host.filmSignal(r.author, s);
-		if (this.retired.has(s.link)) return;
-		const from = r.author, p = this.peers.get(from);
-		if (p?.id === s.link) return this.onOwnSignal(p, s, r.seq);
+	private async deliver(from: Key, s: Signal, seq: number, convex: boolean) {
+		if (this.closed || this.retired.has(s.link)) return;
+		const p = this.peers.get(from);
+		if (p?.id === s.link) return this.onOwnSignal(p, s, seq);
 		if (s.k === 'cancel' || s.k === 'error') {
 			remember(this.retired, s.link, RETIRED);
 			const e = this.early.get(s.link);
 			if (e) { clearTimeout(e.timer); this.early.delete(s.link); }
 		}
 		else if (s.k === 'ice') this.holdIce(from, s.link, s.candidates);
-		else if (s.k === 'offer' || s.k === 'reverse') await this.onOffer(from, s.link, s.k === 'offer' ? s.sdp : null, r.seq, convex);
+		else if (s.k === 'offer' || s.k === 'reverse') await this.onOffer(from, s.link, s.k === 'offer' ? s.sdp : null, seq, convex);
 	}
 
 	private async onOwnSignal(p: Attempt, s: Signal, seq: number) {
@@ -454,12 +474,13 @@ export class RoomLinks {
 	}
 
 	/** To a peer, if it's allowed now. `forced`: another try at a peer in backoff, not one disconnected for its budget. */
-	private dial(remote: Key, forced = false): Promise<void> {
+	private dial(remote: Key, forced = false, group?: Group): Promise<void> {
 		const known = this.peers.get(remote);
 		if (known) return known.done;
 		if (this.closed || remote === this.host.me || this.failing(remote, forced)) return Promise.reject(new Error('not now'));
 		const p = this.track(remote, rid(), 'offerer');
 		p.tries = 1;
+		p.group = group;
 		void this.offer(p);
 		return p.done;
 	}
@@ -476,6 +497,7 @@ export class RoomLinks {
 	private tryAgain(first: Attempt) {
 		const p = this.track(first.remote, rid(), 'answerer');
 		p.tries = 2;
+		p.group = first.group;
 		p.relay = first.link?.problem?.stage === 'ice';
 		void this.reverse(p);
 		return p.done;
@@ -484,6 +506,7 @@ export class RoomLinks {
 	private async reverse(p: Attempt) {
 		try {
 			const link = await this.connect(p);
+			if (p.group?.done) throw new Error('another won'); // before it opens an allocation
 			link.pc.ondatachannel = (e) => link.channel(e.channel);
 			await this.signal(p.remote, { film: ROOM_CHANNEL, link: p.id, k: 'reverse' });
 		} catch { this.end(p); }
@@ -504,7 +527,7 @@ export class RoomLinks {
 		p.live = false;
 		if (!was && !p.quiet && !this.closed) {
 			if (!p.told) void this.signal(p.remote, { film: ROOM_CHANNEL, link: p.id, ...(stage ? { k: 'error', stage } : { k: 'cancel' }) }, p.convex).catch(() => {});
-			if (p.tries === 1 && stage !== 'welcome') p.settle(this.tryAgain(p));
+			if (p.tries === 1 && stage !== 'welcome' && !p.group?.done) p.settle(this.tryAgain(p));
 			else if (p.tries) this.backOff(p.remote);
 		}
 		p.lost();

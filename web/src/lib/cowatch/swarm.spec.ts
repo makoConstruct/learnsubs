@@ -5,7 +5,7 @@ import type { Card, CardLink } from './cards';
 import type { Pending } from './scheduler';
 import { rank, Swarm } from './swarm';
 import { Link } from './transport';
-import { failure, FRAME, HEADER } from './webrtc';
+import { failure, FRAME, HEADER, type Signal } from './webrtc';
 
 /** A Link with only what a Neighbour and the swarm read and call: no WebRTC. It keeps what is sent on it. */
 function fakeLink(remote: string, id = `${remote}-first`) {
@@ -844,6 +844,22 @@ describe('Swarm: which links ask for relays', () => {
 			expect(attempt.mock.calls.map((c) => c[3])).toEqual([false, relay]);
 			sw.close();
 		}
+	});
+	it('makes the second attempt of a dial the session signals through Convex, sure: the first may have been lost on the way', async () => {
+		for (const [via, again] of [['convex', 'sure'], ['mesh', 'mesh']]) {
+			const { sw, inside } = await asking();
+			const attempt = vi.fn(async (..._a: unknown[]): Promise<Neighbour> => { throw failure('signalling', 'no'); });
+			Object.assign(inside, { attempt });
+			await expect(inside.dial('x', via)).rejects.toThrow();
+			expect(attempt.mock.calls.map((c) => c[1])).toEqual([via, again]);
+			sw.close();
+		}
+		const sent: unknown[][] = [];
+		const sw = new Swarm('film-1', 'me', async (...a) => { sent.push(a); }, null);
+		const s: Signal = { k: 'cancel', film: 'film-1', link: 'L1' };
+		for (const via of ['convex', 'sure']) await (sw as unknown as { send(to: string, via: string, s: Signal): Promise<unknown> }).send('x', via, s);
+		expect(sent).toEqual([['x', s, false], ['x', s, true]]);
+		sw.close();
 	});
 	it('takes an incoming link without relays', async () => {
 		const { sw, asked } = await asking();

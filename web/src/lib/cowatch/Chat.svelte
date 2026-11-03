@@ -6,6 +6,7 @@
 	import { mapView } from './map-open.svelte';
 	import Telemetry from './Telemetry.svelte';
 	import type { PeerRow, Session } from './session.svelte';
+	import { filmRef } from './room/wire';
 	import { peerStatus } from './peer-status';
 	import { t, tAround } from '../i18n/index.svelte';
 	import { errorText } from '../errors';
@@ -27,6 +28,7 @@
 	let height = $state(0);
 	let cycle: Cycle = $state({ placed: [], cursor: 0 });
 	let last: string | undefined; // the newest message laid out in the cycle
+	let laid = new Set<string>(); // the messages there were then
 	let top: string | undefined = $state(); // the message at the top of the view at the bottom (the latest to wrap)
 	let stuck = true; // scrolled to the bottom: it stays there
 	let cursorEl: HTMLElement | undefined = $state();
@@ -72,6 +74,7 @@
 		cycle = fromTail(heights(), log.clientHeight - free);
 		top = cycle.placed[0]?.id;
 		last = msgs.at(-1)?._id;
+		laid = new Set(msgs.map((m) => m._id));
 		leaving.clear();
 		return settle();
 	}
@@ -80,7 +83,8 @@
 		if (!log) return;
 		tick().then(async () => {
 			const from = msgs.findIndex((m) => m._id === last) + 1;
-			if (!from) return restart();
+			// A sync's older messages go in above the newest laid out, and what's on screen no longer matches the cycle.
+			if (!from || msgs.slice(0, from).some((m) => !laid.has(m._id))) return restart();
 			const hs = heights();
 			const before = cycle;
 			let c = before, wrapped = false;
@@ -94,6 +98,7 @@
 			for (const p of covered) leaving.set(p.id, p);
 			cycle = c;
 			last = msgs.at(-1)?._id;
+			laid = new Set(msgs.map((m) => m._id));
 			const shown = stuck;
 			await settle();
 			if (wrapped && shown) sweep(covered, before.placed, c.placed, c.cursor);
@@ -158,6 +163,7 @@
 		return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
 	};
 
+	const filmOn = $derived(session.film ? filmRef(session.film.id) : undefined);
 	const peers = $derived(session.room?.peers ?? []);
 	// People show as their disc and name; a click on the disc hides their name (wherever they appear here), and another
 	// shows it again.
@@ -268,7 +274,7 @@
 	{/if}
 	{#if showTelemetry}<Telemetry {session} />{/if}
 	{#snippet line(m: Msg)}
-		{#if m.t !== undefined}<span class="t" class:other={m.film !== session.film?.id} title={m.film !== session.film?.id ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.t)}</span>{/if}
+		{#if m.t !== undefined}<span class="t" class:other={m.film !== filmOn} title={m.film !== filmOn ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.t)}</span>{/if}
 		{#if looks.get(m.peer)}{@const look = looks.get(m.peer)!}{@render who(m.peer, look.name, look.hue, look.angle)}{/if} {m.text}
 	{/snippet}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex: scrollable with the keyboard -->

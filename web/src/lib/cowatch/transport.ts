@@ -9,8 +9,8 @@ import { STUN_SERVERS } from '../../../convex/cowatchIce';
 /** The data channel's label: peers running another version of the protocol don't get as far as a welcome. */
 export const CHANNEL = 'film/8';
 /** How long a peer connection may take to open its channel once dialled: signalled through the mesh (a further lane
- * over its neighbour's first, or relayed hop by hop), or through Convex (a bootstrap). */
-export const DIAL_MS = { mesh: 10_000, convex: 15_000 } as const;
+ * over its neighbour's first, or relayed hop by hop), or as a bootstrap is: over room links or Convex, or `sure`, through Convex. */
+export const DIAL_MS = { mesh: 10_000, convex: 15_000, sure: 15_000 } as const;
 const BUFFERED_S = 0.25; // how much a channel keeps queued, in seconds at the rate it has been sending
 // At least two frames: the floor applies to any channel sending under 256 KiB/s. One of 256 KiB, on a source sharing its
 // uplink over 16 lanes (1.25 Mbit/s each), held 1.6 s of sends ahead of whatever was asked next on every lane, the meta
