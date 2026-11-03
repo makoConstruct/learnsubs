@@ -10,8 +10,8 @@ export type ChatMsg = { _id: string; at: number; peer: Key; text: string; film?:
 type Of<K extends Body['kind']> = Rec & { body: Extract<Body, { kind: K }> };
 type Step = { at: number; controllers: Set<Key>; everyone: boolean };
 
-const GRANTS_PER_AUTHOR = 64, GRANTS = 256; // of the log, by replay order; root's are all kept
-const CANDIDATES = 8; // each of film, playback and seek keeps its latest: a revocation can void the winner
+const COUNTED = 256, UNCOUNTED = 64; // the log keeps the latest of each, by the replay, and all of root's
+const CANDIDATES = 8, CANDIDATES_PER_AUTHOR = 2; // film, playback and seek each keep their latest: a revocation can void the winner
 const HOLD_MS = 30_000, HOLD_PER_AUTHOR = 8; // how long and how many records wait to be valid
 const AHEAD_MS = 30_000; // further ahead than this, any record is dropped
 const START_MS = 10_000; // how far past its `at` a play can start
@@ -50,6 +50,8 @@ function admit<R extends Rec>(rs: R[], r: R) {
 	if (rs.some((x) => same(x, r))) return false;
 	rs.push(r);
 	rs.sort(order);
+	const own = rs.filter((x) => x.author === r.author);
+	if (own.length > CANDIDATES_PER_AUTHOR) remove(rs, own[0]);
 	if (rs.length > CANDIDATES) rs.shift();
 	return rs.includes(r);
 }
@@ -60,6 +62,7 @@ export class RoomState {
 	private looks = new Map<Key, { r: Of<'look'>; needed: number }>();
 	private log: Of<'grant'>[] = []; // in replay order
 	private steps: Step[] | null = [];
+	private counted = new Set<Rec>();
 	private lastGrant?: Of<'grant'>;
 	private films: Of<'film'>[] = []; // in order, each: the winner is the latest whose author had control at its `at`
 	private plays: Of<'playback'>[] = [];
@@ -207,21 +210,21 @@ export class RoomState {
 		return true;
 	}
 
-	/** Every grant enters, and the replay decides what counts. What's kept doesn't depend on arrival. */
+	/** Every grant enters, and the replay decides what counts. What doesn't can't push out what does. */
 	private takeGrant(r: Of<'grant'>) {
 		if (this.log.some((x) => same(x, r))) return false;
 		this.log.push(r);
 		this.log.sort(order);
-		const root = this.o.root, others = this.log.filter((x) => x.author !== root);
-		if (r.author !== root) {
-			const own = others.filter((x) => x.author === r.author);
-			if (own.length > GRANTS_PER_AUTHOR) {
-				remove(this.log, own[0]);
-				remove(others, own[0]);
-			}
-			if (others.length > GRANTS) remove(this.log, others[0]);
+		const others = () => this.log.filter((x) => x.author !== this.o.root);
+		for (;;) { // dropping a statement that counted can change what counts after it
+			this.steps = null;
+			this.replay();
+			const counted = others().filter((x) => this.counted.has(x));
+			if (counted.length <= COUNTED) break;
+			remove(this.log, counted[0]);
 		}
-		this.steps = null;
+		// Dropping what didn't count changes nothing.
+		for (const x of others().filter((x) => !this.counted.has(x)).slice(0, -UNCOUNTED)) remove(this.log, x);
 		return this.log.includes(r);
 	}
 
@@ -271,11 +274,12 @@ export class RoomState {
 		for (const r of changed) if (r && !this.freed.includes(r)) this.freed.push(r);
 	}
 
-	/** `playback` is the latest of the winning film and play, as a film sets its playback too. */
+	/** `playback` is the latest of the winning film, play and seek: a film sets its playback too, and void plays can push a seek out of `plays`. */
 	private winners() {
 		const best = <R extends Rec>(rs: R[]) => rs.findLast((r) => this.hasControl(r.author, r.at));
 		const film = best(this.films), play = best(this.plays), seek = best(this.seeks);
-		const playback: Of<'film' | 'playback'> | undefined = play && later(play, film) ? play : film;
+		const lastPlay = seek && later(seek, play) ? seek : play;
+		const playback: Of<'film' | 'playback'> | undefined = lastPlay && later(lastPlay, film) ? lastPlay : film;
 		return { film, seek, playback };
 	}
 
@@ -284,6 +288,7 @@ export class RoomState {
 		if (this.steps) return this.steps;
 		const steps: Step[] = [], controllers = new Set<Key>(), counted = new Map<Key, number>();
 		let everyone = false;
+		this.counted = new Set();
 		this.lastGrant = undefined;
 		for (const r of this.log) {
 			const { subject, on } = r.body, root = r.author === this.o.root, prior = counted.get(r.author);
@@ -300,6 +305,7 @@ export class RoomState {
 			}
 			steps.push({ at: r.at, controllers: new Set(controllers), everyone });
 			counted.set(r.author, r.at);
+			this.counted.add(r);
 			if (!root) this.lastGrant = r;
 		}
 		return this.steps = steps;

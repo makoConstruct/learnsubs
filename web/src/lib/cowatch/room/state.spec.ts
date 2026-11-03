@@ -366,25 +366,56 @@ describe('grant replay', () => {
 		expect(s.hasControl('k299')).toBe(true);
 	});
 
-	it('keeps the latest 64 per author', () => {
-		const s = room(), all = Array.from({ length: 70 }, (_, i) => grant(A, AT - 100_000 + i * 1000, `k${i}`));
-		s.apply(rootGrant(A, AT - 200_000));
-		for (const r of all) s.apply(r);
-		expect(s.hasControl('k5')).toBe(false);
-		expect(s.hasControl('k6')).toBe(true);
-		expect(s.apply(all[0]), 'too old to keep').toBe(false);
-	});
-
-	it('keeps the latest 256 others, the same whatever order they come in', () => {
-		const authors = Array.from({ length: 6 }, (_, i) => `a${i}`);
-		const all = authors.flatMap((a, n) => Array.from({ length: 60 }, (_, i) => grant(a, AT - 1_000_000 + i * 1000 + n, 'x')));
+	it('keeps the latest 256 that counted, the same whatever order they come in', () => {
+		const first = rootGrant(A, AT - 2_000_000);
+		const all = Array.from({ length: 300 }, (_, i) => grant(A, AT - 1_000_000 + i * 1000, 'x'));
 		const kept = orders(all).map((order) => {
 			const s = room();
+			s.apply(first);
 			for (const r of order) s.apply(r);
-			return s.snapshot().map((r) => `${r.author}:${r.seq}`).sort();
+			return s.snapshot().filter((r) => r !== first).map((r) => r.at).sort((x, y) => x - y);
 		});
 		for (const k of kept) expect(k).toEqual(kept[0]);
-		expect(kept[0]).toHaveLength(256);
+		expect(kept[0]).toEqual(all.slice(44).map((r) => r.at));
+	});
+
+	it('dropping an old statement that counted can\'t leave the log over', () => {
+		const s = room();
+		s.apply(rootGrant(A, AT - 2_000_000));
+		s.apply(grant(A, AT - 1_999_000, B));
+		s.apply(grant(B, AT - 1_998_000, C)); // these two rest on what's first to go
+		for (let i = 0; i < 300; i++) s.apply(grant(C, AT - 1_000_000 + i * 1000, 'x'));
+		const grants = s.snapshot().filter((r) => r.body.kind === 'grant' && r.author !== ROOT);
+		expect(grants.length).toBeLessThanOrEqual(256 + 64);
+		expect(s.hasControl(A), 'root\'s stay').toBe(true);
+	});
+
+	it('strangers flooding from 5 keys change nothing, and a new revocation still applies', () => {
+		const s = room(), keys = ['s1', 's2', 's3', 's4', 's5'];
+		for (const r of [rootGrant(A, AT - 400_000), rootGrant(C, AT - 400_000), grant(A, AT - 300_000, C, false), grant(A, AT - 299_000, B)]) s.apply(r);
+		expect(controllers(s)).toEqual([A, B]);
+		for (const k of keys) for (let i = 0; i < 52; i++) s.apply(grant(k, AT - 200_000 + i * 1000, k));
+		expect(controllers(s)).toEqual([A, B]);
+		expect(s.apply(grant(A, AT - 1000, B, false)), 'it counts').toBe(true);
+		expect(controllers(s)).toEqual([A]);
+	});
+
+	it('a flood of 1,000 that doesn\'t count keeps the log to its limits, its latest', () => {
+		const s = room(), roots = [rootGrant(A, AT - 2_000_000), rootGrant(C, AT - 2_000_000)];
+		for (const r of roots) s.apply(r);
+		const flood = Array.from({ length: 1000 }, (_, i) => grant(`k${i % 7}`, AT - 1_000_000 + i, B));
+		for (const r of flood) s.apply(r);
+		expect(s.snapshot().filter((r) => r.body.kind === 'grant')).toEqual([...roots, ...flood.slice(-64)]);
+		expect(s.apply(flood[0]), 'too old to keep').toBe(false);
+		expect(s.hasControl(B)).toBe(false);
+	});
+
+	it('an uncounted statement kept in the log can still come to count', () => {
+		const s = room();
+		s.apply(grant(B, AT - 2000, C));
+		expect(s.hasControl(C)).toBe(false);
+		s.apply(rootGrant(B, AT - 3000));
+		expect(s.hasControl(C)).toBe(true);
 	});
 
 	it('a stranger with everyone on can\'t lock out a root grant or the starter\'s everyone off', () => {
@@ -667,11 +698,61 @@ describe('film and playback', () => {
 		expect(n.view()).toEqual(s.view());
 	});
 
-	it('keeps the last 8 candidates of each; older ones aren\'t kept', () => {
-		const s = controlled(), all = Array.from({ length: 9 }, (_, i) => pause(A, AT - 9000 + i * 100, i));
-		for (const r of all) expect(s.apply(r)).toBe(true);
-		expect(s.apply(all[0])).toBe(false);
-		expect(s.records().filter((r) => r.body.kind === 'playback')).toEqual(all.slice(1));
+	it('keeps the last 2 candidates per author, and 8 overall', () => {
+		const s = room(), authors = Array.from({ length: 5 }, (_, i) => `a${i}`);
+		for (const k of authors) s.apply(rootGrant(k));
+		const own = [pause(A, AT - 9000), pause(A, AT - 8000), pause(A, AT - 7000)];
+		s.apply(rootGrant(A));
+		for (const r of own) s.apply(r);
+		expect(s.apply(own[0]), 'that author\'s oldest').toBe(false);
+		expect(s.records().filter((r) => r.body.kind === 'playback')).toEqual(own.slice(1));
+		const rest = authors.flatMap((k, n) => [pause(k, AT - 6000 + n * 2), pause(k, AT - 5000 + n * 2)]);
+		for (const r of rest) s.apply(r);
+		expect(s.records().filter((r) => r.body.kind === 'playback')).toEqual([...rest].sort((x, y) => x.at - y.at).slice(-8));
+	});
+
+	describe('a controller\'s records at the cap, around its revocation', () => {
+		const R = AT - 20_000;
+		const honest = () => [film(B, R - 2000, 'the-honest-film-that-stays'), pause(B, R - 1000, 7)];
+		const revoke = () => grant(B, R, A, false);
+		const films = () => Array.from({ length: 8 }, (_, i) => film(A, R + 1000 + i * 1000, 'a-revoked-film-on-the-way-'));
+		const pauses = () => Array.from({ length: 8 }, (_, i) => pause(A, R + 1000 + i * 1000, 99));
+		const scrub = () => Array.from({ length: 8 }, (_, i) => rec(A, R + 500 + i * 250, { kind: 'playback', paused: true, pos: 50 + i, rate: 1, seek: true, start: R + 500 + i * 250 }));
+		const run = (...parts: Rec[][]) => {
+			const s = room();
+			for (const k of [A, B]) s.apply(rootGrant(k, R - 100_000));
+			for (const r of parts.flat()) s.apply(r);
+			return s;
+		};
+		const expected = { film: { id: 'the-honest-film-that-stays', source: B }, pos: 7, ctrlTs: R - 1000, epoch: R - 2000 };
+
+		it('its 8 films and 8 pauses after it, either side of it, give the same result with the honest film', () => {
+			const late = [...films(), ...pauses()];
+			const views = [run(honest(), [revoke()], late), run(honest(), late, [revoke()]), run(late, honest(), [revoke()]), run(late, [revoke()], honest())].map((s) => s.view());
+			for (const v of views) expect(v).toEqual(views[0]);
+			expect(views[0]).toMatchObject(expected);
+		});
+
+		it('scrubbing 8 plays over 2 s doesn\'t change that', () => {
+			const views = [run(honest(), [revoke()], scrub()), run(honest(), scrub(), [revoke()]), run(scrub(), honest(), [revoke()])].map((s) => s.view());
+			for (const v of views) expect(v).toEqual(views[0]);
+			expect(views[0]).toMatchObject(expected);
+		});
+	});
+
+	it('a valid seek pushed out of the plays by void plays still wins, as a newcomer sees it', () => {
+		const s = room(), authors = ['a0', 'a1', 'a2', 'a3'];
+		for (const k of [B, ...authors]) s.apply(rootGrant(k, AT - 100_000));
+		const good = seek(B, AT - 20_000, 7);
+		s.apply(good);
+		for (const k of authors) for (const at of [AT - 5000, AT - 4000]) s.apply(pause(k, at, 99));
+		expect(s.view().pos).toBe(99);
+		for (const [i, k] of authors.entries()) s.apply(grant(ROOT, AT - 10_000 + i, k, false));
+		expect(s.records().filter((r) => r.body.kind === 'playback' && r.author === B)).toEqual([good]);
+		expect(s.view()).toMatchObject({ pos: 7, ctrlTs: AT - 20_000, epoch: AT - 20_000 });
+		const n = room();
+		for (const r of s.snapshot()) n.apply(r);
+		expect(n.view()).toEqual(s.view());
 	});
 
 	it('a burst of playback from one author is all taken: the rate is per link', () => {
