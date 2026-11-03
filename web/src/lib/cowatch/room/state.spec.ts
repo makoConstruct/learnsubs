@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CHAT_SHOWN, FUTURE_MS, MAX_FILM, STALE_MS } from '../../../../convex/cowatchRules';
-import { RoomState } from './state';
+import { compareKeys, RoomState } from './state';
 import type { Body, Key, Rec } from './wire';
 
 const AT = 1_790_000_000_000;
@@ -27,6 +27,20 @@ function* permutations<T>(xs: T[]): Generator<T[]> {
 	if (xs.length < 2) return void (yield xs);
 	for (let i = 0; i < xs.length; i++) for (const p of permutations([...xs.slice(0, i), ...xs.slice(i + 1)])) yield [xs[i], ...p];
 }
+
+/** The same order each run. */
+function shuffled<T>(xs: T[], seed: number) {
+	const out = [...xs];
+	for (let i = out.length - 1, x = seed; i > 0; i--) {
+		x = (x * 1103515245 + 12345) % 2147483648;
+		const j = x % (i + 1);
+		[out[i], out[j]] = [out[j], out[i]];
+	}
+	return out;
+}
+const orders = <T>(xs: T[]) => [xs, [...xs].reverse(), ...[1, 2, 3, 4, 5, 6].map((seed) => shuffled(xs, seed))];
+/** `count` messages an author spaced out, ending at `end`. */
+const said = (author: Key, count: number, end = AT) => Array.from({ length: count }, (_, i) => say(author, end - i * 500, `${author}${i}`));
 
 describe('chat', () => {
 	it('dedupes by author and sequence', () => {
@@ -63,11 +77,44 @@ describe('chat', () => {
 	});
 
 	it(`keeps the latest ${CHAT_SHOWN}`, () => {
-		const s = room(), all = Array.from({ length: CHAT_SHOWN + 5 }, (_, i) => say(A, AT - 1_000_000 + i * 500, `${i}`));
+		const s = room(), all = [...said(A, 150), ...said(B, 150, AT - 250), ...said(C, 5, AT - 100)].sort((x, y) => x.at - y.at);
 		for (const r of all) s.apply(r);
-		expect(texts(s)).toEqual(all.slice(5).map((r) => (r.body as { text: string }).text));
+		const kept = all.slice(5);
+		expect(s.chat().map((m) => m._id)).toEqual(kept.map((r) => `${r.author}:${r.seq}`));
 		expect(s.apply(all[0]), 'older than all it keeps').toBe(false);
-		expect(s.records().filter((r) => r.body.kind === 'chat')).toEqual(all.slice(5));
+		expect(s.records().filter((r) => r.body.kind === 'chat')).toEqual(kept);
+	});
+
+	it('evicts the oldest by time, leaving what\'s shown in the order it came', () => {
+		const s = room(), rest = [...said(A, 150, AT - 10_000), ...said(B, 149, AT - 10_000)], latest = say(C, AT, 'latest'), crossed = say(D, AT - 1000, 'crossed');
+		for (const r of rest) s.apply(r);
+		s.apply(latest);
+		s.apply(crossed);
+		const lowest = [...rest].sort((x, y) => x.at - y.at || compareKeys(x.author, y.author))[0];
+		expect(s.chat().some((m) => m._id === `${lowest.author}:${lowest.seq}`)).toBe(false);
+		expect(texts(s).slice(-2)).toEqual(['latest', 'crossed']);
+	});
+
+	it(`keeps at most 150 from one author, their latest`, () => {
+		const s = room(), flood = said(A, 200), other = said(B, 3, AT - 200_000);
+		for (const r of [...other, ...flood]) s.apply(r);
+		expect(s.chat().filter((m) => m.peer === A).map((m) => m.text).sort()).toEqual(flood.slice(0, 150).map((r) => (r.body as { text: string }).text).sort());
+		expect(s.chat().filter((m) => m.peer === B)).toHaveLength(3);
+		expect(s.apply(flood[199]), 'that author\'s oldest').toBe(false);
+	});
+
+	for (const [name, all] of [
+		['301 messages', () => [...said(A, 101), ...said(B, 100, AT - 100), ...said(C, 100, AT - 200)]],
+		['one author flooding', () => [...said(A, 400), ...said(B, 40, AT - 300_000), ...said(C, 2, AT - 5000)]],
+		['two authors flooding past 300', () => [...said(A, 160), ...said(B, 160, AT - 100), ...said(C, 10, AT - 200)]]
+	] as const) it(`keeps the same set in every arrival order: ${name}`, () => {
+		const kept = orders(all()).map((order) => {
+			const s = room();
+			for (const r of order) s.apply(r);
+			return s.chat().map((m) => m._id).sort();
+		});
+		for (const k of kept) expect(k).toEqual(kept[0]);
+		expect(kept[0].length).toBeLessThanOrEqual(CHAT_SHOWN);
 	});
 
 	it('rejects a record under 500 ms after the author\'s previous by at, whatever order they come in', () => {
@@ -136,10 +183,23 @@ describe('status and look', () => {
 		expect(v.peers).toEqual([]);
 		expect(v.gone).toEqual([{ _id: A, name: A, hue: 10, angle: 90 }]);
 		now += 200_000;
-		for (let i = 0; i < CHAT_SHOWN; i++) s.apply(say(B, now - i * 500));
+		for (const r of [...said(B, 150, now), ...said(C, 150, now)]) s.apply(r);
 		expect(s.view().gone).toEqual([]);
+	});
+
+	it('a look outlasts its peer and their messages by STALE_MS x 3', () => {
+		const s = room(), looks = () => s.snapshot().filter((r) => r.body.kind === 'look');
+		s.apply(status(A, AT));
+		s.apply(look(A, AT));
+		now = AT + STALE_MS + 1;
 		s.expire();
-		expect(s.snapshot().filter((r) => r.body.kind === 'look'), 'nothing left needs it').toEqual([]);
+		expect(s.view().peers).toEqual([]);
+		now += STALE_MS * 3;
+		s.expire();
+		expect(looks()).toHaveLength(1);
+		now += 1;
+		s.expire();
+		expect(looks(), 'nothing left needs it').toEqual([]);
 	});
 
 	it('a look waiting for its peer\'s first status survives an expiry', () => {
@@ -214,11 +274,50 @@ describe('grant replay', () => {
 	it('a statement from someone without control at its timestamp doesn\'t count', () => {
 		const s = room();
 		s.apply(rootGrant(A, AT - 5000));
-		expect(s.apply(grant(B, AT - 4000, C)), 'B has none').toBe(false);
+		expect(s.apply(grant(B, AT - 4000, C)), 'it enters the log, and replay decides').toBe(true);
 		s.apply(grant(A, AT - 2000, B));
 		expect(s.hasControl(C)).toBe(false);
-		expect(s.apply(grant(B, AT - 3000, D)), 'B had none then').toBe(false);
+		expect(s.apply(grant(B, AT - 3000, D)), 'B had none then').toBe(true);
 		expect(s.hasControl(D)).toBe(false);
+		expect(s.view().acted).toEqual({ peer: A, at: AT - 2000 });
+	});
+
+	it('a statement later voided or revalidated gives the same controllers in all orders', () => {
+		const statements = [
+			rootGrant(A, AT - 10_000), rootGrant(D, AT - 10_000),
+			grant(A, AT - 9000, B),
+			grant(ROOT, AT - 8800, A, false), // voids the next
+			grant(A, AT - 8000, B, false), // void, so B's next counts
+			grant(B, AT - 7500, C)
+		];
+		for (const order of permutations(statements)) {
+			const s = room();
+			for (const r of order) s.apply(r);
+			expect(controllers(s)).toEqual([B, C, D]);
+		}
+		for (const order of permutations(statements.filter((r) => r.at !== AT - 8800))) {
+			const s = room();
+			for (const r of order) s.apply(r);
+			expect(controllers(s), 'A\'s revocation stands, so B\'s doesn\'t').toEqual([A, D]);
+		}
+	});
+
+	it('a statement under 1 s after its author\'s previous counted one doesn\'t count', () => {
+		const statements = [rootGrant(A), grant(A, AT - 1999, B), grant(A, AT - 1000, C), grant(A, AT - 999, D)];
+		for (const order of permutations(statements)) {
+			const s = room();
+			for (const r of order) expect(s.apply(r)).toBe(true);
+			expect(controllers(s)).toEqual([A, B, D]);
+		}
+	});
+
+	it('an uncounted statement doesn\'t start the 1 s', () => {
+		const s = room();
+		s.apply(rootGrant(A, AT - 2000));
+		s.apply(grant(B, AT - 1500, C)); // no control
+		s.apply(grant(A, AT - 1400, B));
+		s.apply(grant(B, AT - 1000, D));
+		expect(controllers(s)).toEqual([A, B, D]);
 	});
 
 	it('a revocation leaving nobody with control is ignored', () => {
@@ -260,21 +359,49 @@ describe('grant replay', () => {
 		expect(controllers(s)).toEqual([A, B, C]);
 	});
 
-	it('takes at most one grant a second from an author', () => {
+	it('keeps every root grant', () => {
 		const s = room();
-		s.apply(rootGrant(A));
-		expect(s.apply(grant(A, AT, B))).toBe(true);
-		expect(s.apply(grant(A, AT + 999, C))).toBe(false);
-		expect(s.apply(grant(A, AT - 999, C))).toBe(false);
-		expect(s.apply(grant(A, AT + 1000, C))).toBe(true);
+		for (let i = 0; i < 300; i++) expect(s.apply(grant(ROOT, AT - 1_000_000 + i, `k${i}`))).toBe(true);
+		expect(s.hasControl('k0')).toBe(true);
+		expect(s.hasControl('k299')).toBe(true);
 	});
 
-	it('the 257th grant is dropped', () => {
+	it('keeps the latest 64 per author', () => {
+		const s = room(), all = Array.from({ length: 70 }, (_, i) => grant(A, AT - 100_000 + i * 1000, `k${i}`));
+		s.apply(rootGrant(A, AT - 200_000));
+		for (const r of all) s.apply(r);
+		expect(s.hasControl('k5')).toBe(false);
+		expect(s.hasControl('k6')).toBe(true);
+		expect(s.apply(all[0]), 'too old to keep').toBe(false);
+	});
+
+	it('keeps the latest 256 others, the same whatever order they come in', () => {
+		const authors = Array.from({ length: 6 }, (_, i) => `a${i}`);
+		const all = authors.flatMap((a, n) => Array.from({ length: 60 }, (_, i) => grant(a, AT - 1_000_000 + i * 1000 + n, 'x')));
+		const kept = orders(all).map((order) => {
+			const s = room();
+			for (const r of order) s.apply(r);
+			return s.snapshot().map((r) => `${r.author}:${r.seq}`).sort();
+		});
+		for (const k of kept) expect(k).toEqual(kept[0]);
+		expect(kept[0]).toHaveLength(256);
+	});
+
+	it('a stranger with everyone on can\'t lock out a root grant or the starter\'s everyone off', () => {
 		const s = room();
-		for (let i = 0; i < 256; i++) expect(s.apply(grant(ROOT, AT - 1_000_000 + i, `k${i}`))).toBe(true);
-		expect(s.apply(grant(ROOT, AT, 'one-too-many'))).toBe(false);
-		expect(s.hasControl('k255')).toBe(true);
-		expect(s.hasControl('one-too-many')).toBe(false);
+		s.apply(rootGrant(A, AT - 400_000));
+		s.apply(grant(A, AT - 399_000, null));
+		for (let i = 0; i < 500; i++) s.apply(grant(B, AT - 300_000 + i * 100, `k${i}`));
+		expect(s.hasControl(C)).toBe(true);
+		const late = rootGrant(C, AT - 2000), off = grant(A, AT - 1000, null, false);
+		expect(s.apply(late)).toBe(true);
+		expect(s.apply(off)).toBe(true);
+		expect(s.view().everyone).toBeUndefined();
+		expect(s.hasControl(C)).toBe(true);
+		expect(s.hasControl(A)).toBe(true);
+		expect(s.hasControl(D)).toBe(false);
+		s.apply(grant(B, AT, D));
+		expect(s.hasControl(D), 'it\'s over').toBe(false);
 	});
 
 	it('a duplicate doesn\'t count twice', () => {
@@ -298,22 +425,22 @@ describe('held records', () => {
 		expect(s.apply(p), 'it has been applied').toBe(false);
 	});
 
-	it('a chain released by one grant comes out in order', () => {
+	it('grants aren\'t held: what they allow is freed when the first comes', () => {
 		const s = room(), g2 = grant(A, AT - 2000, B), p = pause(B, AT, 42);
 		expect(s.apply(p)).toBe(false);
-		expect(s.apply(g2)).toBe(false);
+		expect(s.apply(g2)).toBe(true);
 		expect(s.apply(rootGrant(A))).toBe(true);
-		expect(s.released()).toEqual([g2, p]);
+		expect(s.released()).toEqual([p]);
 		expect(s.view().pos).toBe(42);
 	});
 
-	it('a record released but already beaten isn\'t released', () => {
+	it('a record freed but already beaten stays a candidate, and doesn\'t win', () => {
 		const s = room(), old = pause(B, AT - 1000, 1);
 		s.apply(rootGrant(A));
 		s.apply(pause(A, AT, 2));
 		expect(s.apply(old)).toBe(false);
 		s.apply(rootGrant(B));
-		expect(s.released()).toEqual([]);
+		expect(s.released()).toEqual([old]);
 		expect(s.view().pos).toBe(2);
 	});
 
@@ -334,12 +461,32 @@ describe('held records', () => {
 		expect(s.view().pos).toBe(42);
 	});
 
-	it('at most 64 are held, the newest', () => {
-		const s = room(), all = Array.from({ length: 65 }, (_, i) => pause(`k${i}`, AT - 100 + i, i));
-		for (const r of all) expect(s.apply(r)).toBe(false);
-		for (let i = 0; i < 65; i++) s.apply(rootGrant(`k${i}`));
-		expect(new Set(s.released()).has(all[0])).toBe(false);
-		expect(s.view().pos).toBe(64);
+	it('a stranger sending 64 can\'t push out an honest pause', () => {
+		const s = room(), honest = pause(B, AT - 200, 42);
+		expect(s.apply(honest)).toBe(false);
+		for (let i = 0; i < 64; i++) s.apply(pause(C, AT - 100 + i, 9));
+		s.apply(rootGrant(B));
+		expect(s.released()).toEqual([honest]);
+		expect(s.view().pos).toBe(42);
+	});
+
+	it('holds 8 from an author, their latest', () => {
+		const s = room(), all = Array.from({ length: 9 }, (_, i) => pause(B, AT - 100 + i, i));
+		for (const r of all) s.apply(r);
+		s.apply(rootGrant(B));
+		expect(s.released()).toEqual(all.slice(1));
+	});
+
+	it('a freed grant frees what an earlier pass went by', () => {
+		const s = room(), g = grant(D, AT + 2000, B), p = pause(B, AT + 2000, 42);
+		expect(compareKeys(B, D), 'the pause sorts first, and needs the grant').toBeLessThan(0);
+		s.apply(rootGrant(D));
+		s.apply(p);
+		s.apply(g);
+		now = AT + 1000;
+		s.expire();
+		expect(s.view().pos).toBe(42);
+		expect(s.released()).toEqual([g, p]);
 	});
 
 	it('holds a record once', () => {
@@ -365,11 +512,11 @@ describe('film and playback', () => {
 	it('latest at wins, then higher key', () => {
 		const s = controlled();
 		expect(s.apply(pause(A, AT, 1))).toBe(true);
-		expect(s.apply(pause(B, AT - 1, 2)), 'older').toBe(false);
+		expect(s.apply(pause(B, AT - 1, 2)), 'older, but in case the later is voided').toBe(true);
 		expect(s.view().pos).toBe(1);
 		const [low, high] = A < B ? [A, B] : [B, A];
 		expect(s.apply(pause(high, AT, 3)), 'the same time, the higher key').toBe(true);
-		expect(s.apply(pause(low, AT, 4)), 'the same time, the lower key').toBe(false);
+		expect(s.apply(pause(low, AT, 4)), 'the same time, the lower key').toBe(true);
 		expect(s.view().pos).toBe(3);
 		expect(s.view().ctrlTs).toBe(AT);
 		expect(s.view().acted).toEqual({ peer: high, at: AT });
@@ -383,13 +530,69 @@ describe('film and playback', () => {
 		expect(one.view()).toEqual(two.view());
 	});
 
-	it('stamped over FUTURE_MS ahead is dropped', () => {
-		const s = controlled();
-		expect(s.apply(pause(A, AT + FUTURE_MS + 1))).toBe(false);
-		expect(s.apply(film(A, AT + FUTURE_MS + 1))).toBe(false);
-		expect(s.apply(grant(A, AT + FUTURE_MS + 1, C))).toBe(false);
+	it('stamped over FUTURE_MS ahead is held until its time', () => {
+		const s = controlled(), p = pause(A, AT + FUTURE_MS + 1, 3), f = film(A, AT + 5000), g = grant(A, AT + 5000, C);
+		expect(s.apply(p)).toBe(false);
+		expect(s.apply(f)).toBe(false);
+		expect(s.apply(g)).toBe(false);
 		expect(s.view().ctrlTs).toBe(0);
+		expect(s.view().film).toBeUndefined();
+		expect(s.hasControl(C)).toBe(false);
+		now += 1;
+		s.apply(say(D, AT));
+		expect(s.view().pos, 'swept in apply').toBe(3);
+		expect(s.released()).toEqual([p]);
+		now = AT + 4000;
+		expect(s.expire()).toEqual([]);
+		expect(s.view().film?.source, 'swept in expire').toBe(A);
+		expect(s.hasControl(C)).toBe(true);
+		expect(s.released()).toEqual(expect.arrayContaining([f, g]));
+	});
+
+	it('takes what\'s exactly FUTURE_MS ahead', () => {
+		const s = controlled();
 		expect(s.apply(pause(A, AT + FUTURE_MS))).toBe(true);
+	});
+
+	it('a clock behind or ahead of the author comes to the same state', () => {
+		const records = [film(A, AT), pause(A, AT + 1000, 3), grant(A, AT + 2000, C), seek(C, AT + 3000, 8)];
+		const views = [-3000, 0, 3000].map((skew) => {
+			const s = controlled();
+			now = AT + skew;
+			for (const r of records) s.apply(r);
+			now = AT + 3000;
+			s.expire();
+			return { view: s.view(), c: s.hasControl(C) };
+		});
+		for (const v of views) expect(v).toEqual(views[0]);
+		expect(views[0]).toMatchObject({ view: { pos: 8, epoch: AT + 3000 }, c: true });
+	});
+
+	it('a record over 30 s ahead is dropped, of any kind', () => {
+		const s = controlled(), at = AT + 30_001;
+		for (const r of [pause(A, at), film(A, at), grant(A, at, C), say(A, at), status(A, at), look(A, at)]) expect(s.apply(r)).toBe(false);
+		now = at;
+		s.expire();
+		expect(s.released()).toEqual([]);
+		expect(s.view().film).toBeUndefined();
+		expect(s.chat()).toEqual([]);
+	});
+
+	it('chat, status and look ahead of this clock apply at once', () => {
+		const s = room(), at = AT + 1500;
+		expect(s.apply(say(A, at))).toBe(true);
+		expect(s.apply(status(A, at))).toBe(true);
+		expect(s.apply(look(A, at))).toBe(true);
+		expect(texts(s)).toEqual(['hi']);
+		expect(s.view().peers).toHaveLength(1);
+	});
+
+	it('what waits for its time gets its 30 s for a grant after that', () => {
+		const s = room(), p = pause(B, AT + 20_000, 42);
+		expect(s.apply(p)).toBe(false);
+		now = AT + 19_000 + 30_000;
+		s.apply(rootGrant(B));
+		expect(s.view().pos).toBe(42);
 	});
 
 	it('a seek or film sets epoch to its at', () => {
@@ -410,7 +613,8 @@ describe('film and playback', () => {
 		expect(s.apply(early)).toBe(true);
 		expect(s.view().pos).toBe(1);
 		expect(s.view().epoch).toBe(AT - 1000);
-		expect(s.apply(seek(A, AT - 2000)), 'older than the latest seek').toBe(false);
+		expect(s.apply(seek(A, AT - 2000)), 'older than the latest seek, but a candidate').toBe(true);
+		expect(s.view().epoch).toBe(AT - 1000);
 		const n = room();
 		for (const r of s.snapshot()) n.apply(r);
 		expect(n.view()).toEqual({ ...s.view() });
@@ -456,25 +660,101 @@ describe('film and playback', () => {
 		s.apply(pause(A, AT, 1));
 		expect(s.apply(film(B, AT - 2000))).toBe(true);
 		expect(s.view()).toMatchObject({ film: { source: B }, pos: 1, ctrlTs: AT, epoch: AT - 2000 });
-		expect(s.apply(film(B, AT - 3000, 'another-film-id-long-enough'))).toBe(false);
+		expect(s.apply(film(B, AT - 3000, 'another-film-id-long-enough')), 'a candidate').toBe(true);
+		expect(s.view().film?.id).toBe('film-id-long-enough-for-a-film');
 		const n = room();
 		for (const r of s.snapshot()) n.apply(r);
 		expect(n.view()).toEqual(s.view());
 	});
 
-	it('takes at most 4 playback records a second from an author', () => {
-		const s = controlled();
-		for (let i = 0; i < 4; i++) expect(s.apply(pause(A, AT - 5000 + i * 100, i))).toBe(true);
-		expect(s.apply(pause(A, AT - 5000 + 400))).toBe(false);
-		expect(s.apply(pause(A, AT - 5000 + 1000))).toBe(true);
+	it('keeps the last 8 candidates of each; older ones aren\'t kept', () => {
+		const s = controlled(), all = Array.from({ length: 9 }, (_, i) => pause(A, AT - 9000 + i * 100, i));
+		for (const r of all) expect(s.apply(r)).toBe(true);
+		expect(s.apply(all[0])).toBe(false);
+		expect(s.records().filter((r) => r.body.kind === 'playback')).toEqual(all.slice(1));
 	});
 
-	it('takes at most one film a second from an author', () => {
+	it('a burst of playback from one author is all taken: the rate is per link', () => {
 		const s = controlled();
-		expect(s.apply(film(A, AT - 5000))).toBe(true);
-		expect(s.apply(film(A, AT - 4001))).toBe(false);
-		expect(s.apply(film(B, AT - 4001)), 'another author').toBe(true);
-		expect(s.apply(film(A, AT - 4000))).toBe(true);
+		for (let i = 0; i < 20; i++) expect(s.apply(pause(A, AT - 1000 + i, i))).toBe(true);
+		expect(s.view().pos).toBe(19);
+	});
+
+	it('a play starts at most 10 s after its at', () => {
+		const s = controlled();
+		expect(s.apply(play(A, AT, AT + 10_001))).toBe(false);
+		expect(s.apply(play(A, AT, AT + 10_000))).toBe(true);
+	});
+
+	it('a revocation brings back the latest film and playback by someone still allowed', () => {
+		const s = controlled();
+		s.apply(film(A, AT - 9000, 'the-film-that-stays-on-here'));
+		s.apply(pause(A, AT - 8000, 1));
+		s.apply(film(B, AT - 5000, 'the-film-of-the-revoked-one'));
+		s.apply(seek(B, AT - 4000, 2));
+		expect(s.view()).toMatchObject({ film: { id: 'the-film-of-the-revoked-one' }, pos: 2, epoch: AT - 4000 });
+		s.released();
+		s.apply(grant(ROOT, AT - 6000, B, false));
+		expect(s.view()).toMatchObject({ film: { id: 'the-film-that-stays-on-here', source: A }, pos: 1, ctrlTs: AT - 8000, epoch: AT - 9000, acted: { peer: A, at: AT - 8000 } });
+		expect(s.released().map((r) => r.body.kind).sort(), 'news to whoever got only the winners').toEqual(['film', 'playback']);
+	});
+
+	describe('with a revocation, in any order', () => {
+		const set = () => [
+			rootGrant(A, AT - 20_000), rootGrant(B, AT - 20_000),
+			film(A, AT - 9000, 'the-film-that-stays-on-here'),
+			pause(A, AT - 8000, 1),
+			film(B, AT - 5000, 'the-film-of-the-revoked-one'),
+			seek(B, AT - 4000, 2),
+			grant(ROOT, AT - 6000, B, false)
+		];
+		const expected = { film: { id: 'the-film-that-stays-on-here' }, pos: 1, ctrlTs: AT - 8000, epoch: AT - 9000, acted: { peer: A, at: AT - 8000 } };
+
+		it('every order gives the same view, and so does a newcomer from any of them', () => {
+			for (const order of permutations(set())) {
+				const s = room();
+				for (const r of order) s.apply(r);
+				expect(s.view()).toMatchObject(expected);
+				const snap = s.snapshot();
+				expect(snap.filter((r) => r.body.kind === 'film'), 'winners only').toHaveLength(1);
+				const n = room();
+				for (const r of snap) expect(n.apply(r)).toBe(true);
+				expect(n.view()).toEqual(s.view());
+			}
+		});
+
+		it('two halves that each saw part of it agree once they swap snapshots', () => {
+			const all = set(), grants = all.filter((r) => r.body.kind === 'grant');
+			for (let mask = 0; mask < 1 << all.length; mask++) {
+				const x = room(), y = room();
+				all.forEach((r, i) => (mask & (1 << i) ? x : y).apply(r));
+				// What a link does: each side's snapshot to the other, then whatever that released, until it's quiet.
+				const toX = y.snapshot(), toY = x.snapshot();
+				for (const r of toX) x.apply(r);
+				for (const r of toY) y.apply(r);
+				for (let more = true; more;) {
+					const fromX = x.released(), fromY = y.released();
+					more = fromX.length + fromY.length > 0;
+					for (const r of fromX) y.apply(r);
+					for (const r of fromY) x.apply(r);
+				}
+				expect(grants.every((g) => x.snapshot().includes(g))).toBe(true);
+				expect(x.view(), `mask ${mask}: ${all.map((r, i) => `${mask & (1 << i) ? 'x' : 'y'}:${r.body.kind}`).join(' ')}`).toEqual(y.view());
+			}
+		});
+
+		it('a neighbour that had only the voided winner gets the one that replaces it', () => {
+			const [ga, gb, f1, p1, f2, s2, revoke] = set();
+			const x = room(), y = room();
+			for (const r of [ga, gb, f1, p1, f2, s2]) x.apply(r);
+			for (const r of [ga, gb, revoke]) y.apply(r);
+			for (const r of x.snapshot()) y.apply(r);
+			expect(y.view().film, 'the only film it was sent is void here').toBeUndefined();
+			for (const r of y.snapshot()) x.apply(r);
+			for (const r of x.released()) y.apply(r);
+			expect(y.view()).toMatchObject(expected);
+			expect(y.view()).toEqual(x.view());
+		});
 	});
 
 	it('acted follows the latest action, including a grant that counts, but not root\'s', () => {
@@ -505,6 +785,7 @@ describe('what no honest peer sends', () => {
 		['a film id unlike one', () => film(A, AT, 'short')],
 		['a film with a negative duration', () => film(A, AT, undefined, { duration: -1 })],
 		['a film with a bad rate', () => film(A, AT, undefined, { rate: 100 })],
+		['a play starting too far ahead', () => play(A, AT, AT + 10_001)],
 		['an empty message', () => say(A, AT, '  ')],
 		['a negative lag', () => status(A, AT, { lag: -1 })],
 		['a signal, which isn\'t state', () => rec(A, AT, { kind: 'signal', to: B, signal: '{}' })]

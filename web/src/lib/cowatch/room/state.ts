@@ -10,65 +10,83 @@ export type ChatMsg = { _id: string; at: number; peer: Key; text: string; film?:
 type Of<K extends Body['kind']> = Rec & { body: Extract<Body, { kind: K }> };
 type Step = { at: number; controllers: Set<Key>; everyone: boolean };
 
-const GRANTS = 256; // the grant log's most entries
-const HOLD_MS = 30_000, HOLD = 64; // how long and how many records wait for the grant that allows them
+const GRANTS_PER_AUTHOR = 64, GRANTS = 256; // of the log, by replay order; root's are all kept
+const CANDIDATES = 8; // each of film, playback and seek keeps its latest: a revocation can void the winner
+const HOLD_MS = 30_000, HOLD_PER_AUTHOR = 8; // how long and how many records wait to be valid
+const AHEAD_MS = 30_000; // further ahead than this, any record is dropped
+const START_MS = 10_000; // how far past its `at` a play can start
+const CHAT_PER_AUTHOR = 150;
+const LOOK_MS = STALE_MS * 3; // how long a look outlasts its peer and their messages
 const LIVE_MS = 5000; // a message this much older than the last shown came by a sync, not the flood: it sorts into place
 const FILM_ID = /^[A-Za-z0-9_-]{20,64}$/;
-const SECOND = 1000, CHAT_GAP = 500, PLAYBACK_PER_SECOND = 4;
+const SECOND = 1000, CHAT_GAP = 500;
 const NO_LOOK = { name: '', hue: cleanHue(NaN), angle: 0 };
 
 const is = <K extends Body['kind']>(r: Rec, kind: K): r is Of<K> => r.body.kind === kind;
-/** Any fixed order does, so long as each key has one spelling (wire.ts). */
-const byKey = (a: Key, b: Key) => (a < b ? -1 : a > b ? 1 : 0);
+/** Any fixed order does, so long as each key has one spelling (wire.ts). Whatever must agree on an order of keys uses this. */
+export const compareKeys = (a: Key, b: Key) => (a < b ? -1 : a > b ? 1 : 0);
 /** Time, then key, then sequence: the order of the grant replay and of who wins. */
-const order = (a: Rec, b: Rec) => a.at - b.at || byKey(a.author, b.author) || a.seq - b.seq;
+const order = (a: Rec, b: Rec) => a.at - b.at || compareKeys(a.author, b.author) || a.seq - b.seq;
 const later = (a: Rec, b: Rec | undefined) => !b || order(a, b) > 0;
-const crowded = (ats: number[], at: number, within: number, most: number) => ats.filter((x) => Math.abs(x - at) < within).length >= most;
+const same = (a: Rec, b: Rec) => a.author === b.author && a.seq === b.seq && a.body.kind === b.body.kind;
+const oldest = <R extends Rec>(rs: R[]) => rs.reduce((a, b) => (order(b, a) < 0 ? b : a));
+const remove = <T>(xs: T[], x: T) => { xs.splice(xs.indexOf(x), 1); };
 const playable = (b: { pos: number; rate: number }) => b.pos >= 0 && b.rate >= 0.25 && b.rate <= 4;
 
 /** What no honest peer sends, beyond what the wire format refuses. */
-function sane(b: Body) {
+function sane({ at, body: b }: Rec) {
 	switch (b.kind) {
 		case 'chat': return b.text.trim() !== '';
 		case 'status': return b.lag >= 0;
 		case 'film': return FILM_ID.test(b.id) && Number.isSafeInteger(b.size) && b.size > 0 && b.size <= MAX_FILM && MEDIA_TYPE.test(b.type) && b.duration >= 0 && playable(b);
-		case 'playback': return playable(b);
+		case 'playback': return playable(b) && b.start <= at + START_MS;
 		case 'signal': return false; // not room state: links.ts routes these
 		default: return true;
 	}
 }
 
+/** Into the sorted `rs`, keeping the latest. False if it's there already, or too old to keep. */
+function admit<R extends Rec>(rs: R[], r: R) {
+	if (rs.some((x) => same(x, r))) return false;
+	rs.push(r);
+	rs.sort(order);
+	if (rs.length > CANDIDATES) rs.shift();
+	return rs.includes(r);
+}
+
 export class RoomState {
 	private messages: Of<'chat'>[] = []; // in the order shown
 	private statuses = new Map<Key, Of<'status'>>(); // a goodbye stays until stale, so nothing older brings its peer back
-	private looks = new Map<Key, { r: Of<'look'>; got: number }>();
-	private log: Of<'grant'>[] = [];
-	private steps: Step[] = [];
-	private stepsOf = 0; // the log's length when `steps` was worked out: it only grows
+	private looks = new Map<Key, { r: Of<'look'>; needed: number }>();
+	private log: Of<'grant'>[] = []; // in replay order
+	private steps: Step[] | null = [];
 	private lastGrant?: Of<'grant'>;
-	private film?: Of<'film'>;
-	private playback?: Of<'film' | 'playback'>;
-	private seek?: Of<'playback'>; // the latest seek, which a later playback record can beat and which still sets `epoch`
-	private spent = new Map<string, number[]>(); // by kind and author: the latest `at`s of films and playback taken
-	private held: { r: Rec; got: number }[] = [];
+	private films: Of<'film'>[] = []; // in order, each: the winner is the latest whose author had control at its `at`
+	private plays: Of<'playback'>[] = [];
+	private seeks: Of<'playback'>[] = []; // apart: a later play can't push out what sets `epoch`
+	private held: { r: Rec; got: number }[] = []; // too far ahead of this clock, or from someone without control (yet)
 	private freed: Rec[] = [];
 
 	constructor(private o: { root: Key; me: Key; now: () => number }) {}
 
-	/** True if it's new and valid: forward it. False: drop. Records waiting on a grant are held and return false until then. */
+	/** True if it's new and valid: forward it. False: drop. Records waiting on their time or a grant are held and return false until then. */
 	apply(r: Rec): boolean {
-		this.dropHeld();
-		if (r.at > this.o.now() + FUTURE_MS || !sane(r.body)) return false;
-		if (this.waiting(r)) {
+		this.sweep();
+		if (r.at > this.o.now() + AHEAD_MS || !sane(r)) return false;
+		if (this.early(r) || this.unallowed(r)) {
 			this.hold(r);
 			return false;
 		}
+		const was = this.winners();
 		if (!this.take(r)) return false;
-		if (is(r, 'grant')) this.free();
+		if (is(r, 'grant')) {
+			this.free();
+			this.announce(was);
+		}
 		return true;
 	}
 
-	/** Held records that a later grant made valid, as applied since the last call: forward these too. */
+	/** Records that became valid since the last call, or the winner again if the log changed it: forward these too, on every link. */
 	released(): Rec[] {
 		const out = this.freed;
 		this.freed = [];
@@ -76,7 +94,7 @@ export class RoomState {
 	}
 
 	view(): RoomView {
-		const f = this.film?.body, p = this.playback, s = p?.body;
+		const { film, playback, seek } = this.winners(), f = film?.body, s = playback?.body;
 		const peers: PeerView[] = [...this.statuses.values()].filter((r) => !r.body.leaving).map(({ author, body: b }) => ({
 			_id: author, ...this.lookOf(author), control: this.hasControl(author), online: true,
 			...(b.film !== undefined && { film: b.film }), unreachable: b.unreachable, joining: b.joining, lag: b.lag,
@@ -84,14 +102,14 @@ export class RoomState {
 		}));
 		const here = new Set(peers.map((x) => x._id));
 		const gone = [...new Set(this.messages.map((m) => m.author))].filter((k) => !here.has(k) && this.looks.has(k)).map((k) => ({ _id: k, ...this.lookOf(k) }));
-		this.replay();
-		const acted = [p, this.film, this.lastGrant].reduce<Rec | undefined>((a, x) => (x && later(x, a) ? x : a), undefined);
+		const steps = this.replay();
+		const acted = [playback, film, this.lastGrant].reduce<Rec | undefined>((a, x) => (x && later(x, a) ? x : a), undefined);
 		return {
 			...(f && { film: { id: f.id, title: f.title, ...(f.name !== undefined && { name: f.name }), size: f.size, type: f.type.toLowerCase(), ...(f.fp !== undefined && { fp: f.fp }), duration: f.duration, source: f.source } }),
-			paused: s?.paused ?? true, pos: s?.pos ?? 0, at: s ? (s.kind === 'playback' ? s.start : p!.at) : 0, rate: s?.rate ?? 1,
-			epoch: Math.max(this.film?.at ?? 0, this.seek?.at ?? 0), ctrlTs: p?.at ?? 0,
+			paused: s?.paused ?? true, pos: s?.pos ?? 0, at: s ? (s.kind === 'playback' ? s.start : playback!.at) : 0, rate: s?.rate ?? 1,
+			epoch: Math.max(film?.at ?? 0, seek?.at ?? 0), ctrlTs: playback?.at ?? 0,
 			...(acted && { acted: { peer: acted.author, at: acted.at } }),
-			...(this.steps.at(-1)?.everyone && { everyone: true }),
+			...(steps.at(-1)?.everyone && { everyone: true }),
 			peers, gone
 		};
 	}
@@ -107,27 +125,27 @@ export class RoomState {
 		return false;
 	}
 
-	/** Peers silent for STALE_MS go; returns those that went without a goodbye. */
+	/** Peers silent for STALE_MS go; returns those that went without a goodbye. Time also frees held records: see `released`. */
 	expire(): Key[] {
-		this.dropHeld();
-		const now = this.o.now(), went: Key[] = [];
+		this.sweep();
+		const now = this.o.now(), went: Key[] = [], said = new Set(this.messages.map((m) => m.author));
+		for (const [k, l] of this.looks) {
+			if (said.has(k) || this.statuses.has(k)) l.needed = now;
+			else if (now - l.needed > LOOK_MS) this.looks.delete(k);
+		}
 		for (const [k, r] of this.statuses) {
 			if (k === this.o.me || now - r.at <= STALE_MS) continue;
 			this.statuses.delete(k);
 			if (!r.body.leaving) went.push(k);
 		}
-		const said = new Set(this.messages.map((m) => m.author));
-		// By when it came: a look can come just before its peer's first status, and needn't be new.
-		for (const [k, { got }] of this.looks) if (!said.has(k) && !this.statuses.has(k) && now - got > STALE_MS) this.looks.delete(k);
 		return went;
 	}
 
-	/** Everything a newly opened link gets, but chat. In an order a new state can apply: grants first. */
+	/** Everything a newly opened link gets, but chat. In an order a new state can apply: grants first. Of film and playback, only the winners. */
 	snapshot(): Rec[] {
-		this.replay();
-		const seek = this.seek && this.seek !== this.playback && later(this.seek, this.film) ? [this.seek] : [];
-		const playback = this.playback && this.playback !== this.film ? [this.playback] : [];
-		return [...this.log, ...(this.film ? [this.film] : []), ...seek, ...playback, ...[...this.looks.values()].map((l) => l.r), ...this.statuses.values()];
+		const { film, seek, playback } = this.winners();
+		const useful = seek && seek !== playback && later(seek, film);
+		return [...this.log, ...(film ? [film] : []), ...(useful ? [seek] : []), ...(playback && playback !== film ? [playback] : []), ...this.heldLooks(), ...this.statuses.values()];
 	}
 
 	vector(): Sync {
@@ -143,7 +161,11 @@ export class RoomState {
 
 	/** For saving and restoring (store.ts): every record held. */
 	records(): Rec[] {
-		return [...this.snapshot(), ...this.messages];
+		return [...this.log, ...this.films, ...new Set([...this.seeks, ...this.plays]), ...this.heldLooks(), ...this.statuses.values(), ...this.messages];
+	}
+
+	private heldLooks() {
+		return [...this.looks.values()].map((l) => l.r);
 	}
 
 	private take(r: Rec) {
@@ -151,20 +173,23 @@ export class RoomState {
 		if (is(r, 'status')) return this.takeStatus(r);
 		if (is(r, 'look')) return this.takeLook(r);
 		if (is(r, 'grant')) return this.takeGrant(r);
-		if (is(r, 'film')) return this.takeFilm(r);
-		if (is(r, 'playback')) return this.takePlayback(r);
+		if (is(r, 'film')) return admit(this.films, r);
+		if (is(r, 'playback')) {
+			const play = admit(this.plays, r), seek = r.body.seek && admit(this.seeks, r);
+			return play || seek;
+		}
 		return false;
 	}
 
+	/** The limit needs arrival order, but what's kept doesn't: the latest per author, then the latest of those. */
 	private takeChat(r: Of<'chat'>) {
 		const m = this.messages, own = m.filter((x) => x.author === r.author);
-		if (own.some((x) => x.seq === r.seq) || crowded(own.map((x) => x.at), r.at, CHAT_GAP, 1)) return false;
+		if (own.some((x) => x.seq === r.seq || Math.abs(x.at - r.at) < CHAT_GAP)) return false;
 		const last = m.at(-1);
-		const i = !last || r.at >= last.at - LIVE_MS ? m.length : m.findLastIndex((x) => x.at <= r.at) + 1;
-		if (i === 0 && m.length >= CHAT_SHOWN) return false;
-		m.splice(i, 0, r);
-		if (m.length > CHAT_SHOWN) m.shift();
-		return true;
+		m.splice(!last || r.at >= last.at - LIVE_MS ? m.length : m.findLastIndex((x) => x.at <= r.at) + 1, 0, r);
+		if (own.length >= CHAT_PER_AUTHOR) remove(m, oldest([...own, r]));
+		if (m.length > CHAT_SHOWN) remove(m, oldest(m));
+		return m.includes(r);
 	}
 
 	private takeStatus(r: Of<'status'>) {
@@ -178,77 +203,91 @@ export class RoomState {
 
 	private takeLook(r: Of<'look'>) {
 		if (!later(r, this.looks.get(r.author)?.r)) return false;
-		this.looks.set(r.author, { r, got: this.o.now() });
+		this.looks.set(r.author, { r, needed: this.o.now() });
 		return true;
 	}
 
+	/** Every grant enters, and the replay decides what counts. What's kept doesn't depend on arrival. */
 	private takeGrant(r: Of<'grant'>) {
-		const own = this.log.filter((x) => x.author === r.author);
-		if (own.some((x) => x.seq === r.seq) || this.log.length >= GRANTS) return false;
-		if (r.author !== this.o.root && crowded(own.map((x) => x.at), r.at, SECOND, 1)) return false;
+		if (this.log.some((x) => same(x, r))) return false;
 		this.log.push(r);
-		return true;
+		this.log.sort(order);
+		const root = this.o.root, others = this.log.filter((x) => x.author !== root);
+		if (r.author !== root) {
+			const own = others.filter((x) => x.author === r.author);
+			if (own.length > GRANTS_PER_AUTHOR) {
+				remove(this.log, own[0]);
+				remove(others, own[0]);
+			}
+			if (others.length > GRANTS) remove(this.log, others[0]);
+		}
+		this.steps = null;
+		return this.log.includes(r);
 	}
 
-	private takeFilm(r: Of<'film'>) {
-		if (!later(r, this.film) || !this.spend(r, 1)) return false;
-		this.film = r;
-		if (later(r, this.playback)) this.playback = r;
-		return true;
+	private early(r: Rec) {
+		return (is(r, 'film') || is(r, 'playback') || is(r, 'grant')) && r.at > this.o.now() + FUTURE_MS;
 	}
 
-	private takePlayback(r: Of<'playback'>) {
-		const newest = later(r, this.playback), newestSeek = r.body.seek && later(r, this.seek);
-		if ((!newest && !newestSeek) || !this.spend(r, PLAYBACK_PER_SECOND)) return false;
-		if (newest) this.playback = r;
-		if (newestSeek) this.seek = r;
-		return true;
-	}
-
-	/** On the record's own `at`, as a sync delivers bursts. */
-	private spend(r: Rec, most: number) {
-		const key = `${r.body.kind} ${r.author}`, ats = this.spent.get(key) ?? [];
-		if (crowded(ats, r.at, SECOND, most)) return false;
-		this.spent.set(key, [...ats, r.at].sort((a, b) => a - b).slice(-most));
-		return true;
-	}
-
-	private waiting(r: Rec) {
-		const needs = is(r, 'film') || is(r, 'playback') || (is(r, 'grant') && r.author !== this.o.root);
-		return needs && !this.hasControl(r.author, r.at);
+	private unallowed(r: Rec) {
+		return (is(r, 'film') || is(r, 'playback')) && !this.hasControl(r.author, r.at);
 	}
 
 	private hold(r: Rec) {
-		if (this.held.some((h) => h.r.author === r.author && h.r.seq === r.seq && h.r.body.kind === r.body.kind)) return;
-		if (this.held.length >= HOLD) this.held.shift();
+		if (this.held.some((h) => same(h.r, r))) return;
 		this.held.push({ r, got: this.o.now() });
+		const own = this.held.filter((h) => h.r.author === r.author);
+		if (r.author !== this.o.root && own.length > HOLD_PER_AUTHOR) remove(this.held, own.reduce((a, b) => (order(b.r, a.r) < 0 ? b : a)));
 	}
 
-	private dropHeld() {
+	/** Time passing can free held records, or let them go. A record's wait for a grant starts once its time has come. */
+	private sweep() {
 		const now = this.o.now();
-		this.held = this.held.filter((h) => now - h.got <= HOLD_MS);
+		this.held = this.held.filter((h) => now - Math.max(h.got, h.r.at - FUTURE_MS) <= HOLD_MS);
+		if (!this.held.length) return;
+		const was = this.winners();
+		this.free();
+		this.announce(was);
 	}
 
-	/** In replay order, so one pass frees a chain: what allows a record comes before it. */
+	/** A freed grant can free what was passed over, so until nothing changes. */
 	private free() {
-		for (const h of [...this.held].sort((a, b) => order(a.r, b.r))) {
-			if (this.waiting(h.r)) continue;
-			this.held.splice(this.held.indexOf(h), 1);
-			if (this.take(h.r)) this.freed.push(h.r);
+		for (let again = true; again;) {
+			again = false;
+			for (const h of [...this.held].sort((a, b) => order(a.r, b.r))) {
+				if (this.early(h.r) || this.unallowed(h.r)) continue;
+				remove(this.held, h);
+				if (!this.take(h.r)) continue;
+				this.freed.push(h.r);
+				again ||= is(h.r, 'grant');
+			}
 		}
+	}
+
+	/** A winner the log brought back may be news to a neighbour, who got only the one it replaced in a snapshot. */
+	private announce(was: ReturnType<RoomState['winners']>) {
+		const now = this.winners();
+		const changed = [now.film !== was.film && now.film, now.playback !== was.playback && now.playback, now.seek !== was.seek && now.seek];
+		for (const r of changed) if (r && !this.freed.includes(r)) this.freed.push(r);
+	}
+
+	/** `playback` is the latest of the winning film and play, as a film sets its playback too. */
+	private winners() {
+		const best = <R extends Rec>(rs: R[]) => rs.findLast((r) => this.hasControl(r.author, r.at));
+		const film = best(this.films), play = best(this.plays), seek = best(this.seeks);
+		const playback: Of<'film' | 'playback'> | undefined = play && later(play, film) ? play : film;
+		return { film, seek, playback };
 	}
 
 	/** Each counted statement's result, in a fixed order, so all browsers reach the same answer. */
 	private replay() {
-		if (this.stepsOf === this.log.length) return this.steps;
-		this.log.sort(order);
-		const controllers = new Set<Key>();
+		if (this.steps) return this.steps;
+		const steps: Step[] = [], controllers = new Set<Key>(), counted = new Map<Key, number>();
 		let everyone = false;
-		this.steps = [];
 		this.lastGrant = undefined;
 		for (const r of this.log) {
-			const { subject, on } = r.body, root = r.author === this.o.root;
-			if (!root && !everyone && !controllers.has(r.author)) continue;
+			const { subject, on } = r.body, root = r.author === this.o.root, prior = counted.get(r.author);
+			if (!root && ((!everyone && !controllers.has(r.author)) || (prior !== undefined && r.at - prior < SECOND))) continue;
 			if (subject === null) {
 				if (!on && !root) controllers.add(r.author);
 				if (!on && !controllers.size) continue;
@@ -259,11 +298,11 @@ export class RoomState {
 				if (!everyone && controllers.size === 1 && controllers.has(subject)) continue;
 				controllers.delete(subject);
 			}
-			this.steps.push({ at: r.at, controllers: new Set(controllers), everyone });
+			steps.push({ at: r.at, controllers: new Set(controllers), everyone });
+			counted.set(r.author, r.at);
 			if (!root) this.lastGrant = r;
 		}
-		this.stepsOf = this.log.length;
-		return this.steps;
+		return this.steps = steps;
 	}
 
 	private lookOf(k: Key) {
