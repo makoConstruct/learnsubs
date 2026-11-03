@@ -176,6 +176,27 @@ const countSignals = (page: Page) => inSession(page, (s) => {
 });
 const signalsSent = (page: Page) => page.evaluate(() => (window as unknown as { signals: number }).signals);
 
+// Every status that comes in changes the room view, and with it the film object: what's keyed on the film's
+// fingerprint subscribes once, not again with each status.
+test('statuses coming in subscribe nothing again: the film\'s archive lookup is made once', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	const lookups = (page: Page) => page.evaluate(() => (window as unknown as { calls: string[] }).calls.filter((c) => c === 'entries:byFile').length);
+	await expect.poll(() => lookups(bo)).toBe(1);
+	// Three statuses of Bo's, each a change, each at least a second apart (state.ts takes no closer one).
+	const toggle = () => inSession(bo, (s) => { const x = s as unknown as { own: { unreachable: boolean }; describe(c: { unreachable: boolean }): void }; x.describe({ unreachable: !x.own.unreachable }); });
+	for (let k = 0; k < 3; k++) {
+		await toggle();
+		await ana.waitForTimeout(1200);
+	}
+	await expect.poll(() => inSession(ana, (s) => s.state!.view().peers.find((p: { _id: string; unreachable: boolean }) => p._id !== s.me)?.unreachable)).toBe(true);
+	expect(await lookups(ana)).toBe(1);
+	expect(await lookups(bo)).toBe(1);
+	await toggle();
+});
+
 test('room links connect before any film, and a film dial sends no Convex signal', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const { page: ana, link } = await startEmpty(browser, 'Ana');
