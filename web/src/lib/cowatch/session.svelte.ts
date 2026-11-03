@@ -4,7 +4,7 @@ import { ConvexError } from 'convex/values';
 import { PUBLIC_CONVEX_URL } from '$app/env/public';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, KEY_TAKEN, lag, MAX_LEAD, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
+import { cleanAngle, cleanHue, cleanName, filmType, follow, JOIN_BUFFER, JOIN_LEAD, joinTarget, KEY_TAKEN, lag, MAX_LEAD, position, START_DELAY, type Playback } from '../../../convex/cowatchRules';
 import { isMediaRecovering } from '../render/media-recovery';
 import { recallFilm, rememberFilm } from '../saveas';
 import { parseMeta, type Meta } from './meta';
@@ -29,11 +29,13 @@ import { account } from '../auth.svelte';
 import { actAs, localIdentity } from '../local-identity';
 import { ANGLES, generatedLook, keepLook, keptLook, randomHue, type KeptLook, type Look } from './look';
 import { ROOM_CHANNEL, RoomLinks, type RoomLinksHost } from './room/links';
-import { CHAT_GAP, RoomState, type ChatMsg } from './room/state';
-import { holdTab, KEEP_ROWS, KEEP_SESSIONS, keysFor, loadState, nextSeq, saveState } from './room/store';
+import { CHAT_GAP, RoomState, type ChatMsg, type RoomView } from './room/state';
+import { holdTab, keyHeld, KEEP_ROWS, KEEP_SESSIONS, keysFor, loadState, nextSeq, saveState } from './room/store';
 import { filmRef, roomHash, sign, verify, type Key, type Rec } from './room/wire';
 
-export type Room = NonNullable<FunctionReturnType<typeof api.cowatch.room>>;
+type ConvexRoom = NonNullable<FunctionReturnType<typeof api.cowatch.room>>;
+/** Who's here, how they look and how they're doing come from the room's state; the film, playback and control, from Convex. */
+export type Room = Omit<ConvexRoom, 'peers' | 'gone'> & Pick<RoomView, 'peers' | 'gone'>;
 export type PeerRow = Room['peers'][number];
 export type Film = NonNullable<Room['film']>;
 export { parseMeta, type Meta, type ChatMsg };
@@ -104,6 +106,11 @@ export async function keepIdentity(client: ConvexClient) {
 		.catch(() => { /* kept for this page */ });
 }
 const look = () => ({ name: identity.name.trim() || identity.generated, hue: identity.hue, angle: identity.angle });
+/** As it's signed: as the room shows it. */
+const lookRecord = () => {
+	const { name, hue, angle } = look();
+	return { kind: 'look' as const, name: cleanName(name), hue: cleanHue(hue), angle: cleanAngle(angle) };
+};
 
 /** The session this tab is in. Starting or opening another one leaves it. */
 export const cowatch: { session: Session | null } = $state({ session: null });
@@ -144,6 +151,13 @@ export class Session {
 	private roomId = new Uint8Array(); // the room's hash, in what's signed
 	/** The current film's network (network.ts). */
 	private net = $state.raw<Network | null>(null);
+	/** The room as Convex has it: until it's had, undefined; null once it's gone. */
+	private convexRoom = $state.raw<ConvexRoom | null | undefined>(undefined);
+	/** What this peer's status says of it, but for its relay (its row's) and its neighbours (links.ts). */
+	private own: { lag: number; joining: boolean; wait?: number | null; unreachable: boolean; film?: string } = { lag: 0, joining: false, unreachable: false };
+	private showing = false; // `show` is due, once the records that came at once are in
+	private rejoining = false;
+	private over = false;
 	/** The film this peer is putting on, until the room shows it and it becomes `local`. */
 	private next: { id: string; file: File; meta: Meta } | null = null;
 	private stopStream: (() => void) | null = null;
@@ -190,9 +204,11 @@ export class Session {
 		try {
 			await s.syncClock();
 			await s.claim();
-			// This key's row first; any other this browser has that none of its tabs is using is taken back.
+			// This key's row first; any other this browser has that none of its tabs is using is taken back. A tab holds its
+			// key's lock however long it's been quiet.
 			const mine = minesIn(stored('cowatch-peers', {}), token).sort((a, b) => Number(b.key === s.key) - Number(a.key === s.key));
 			for (const { peer, secret, key } of mine) {
+				if (key && key !== s.key && await keyHeld(token, key)) continue;
 				const joined = await client.mutation(api.cowatch.rejoin, { peer, secret, key: s.key, token, sameTab: key === s.key, as: await s.as(), look: look() });
 				if (!joined) continue;
 				s.secret = secret;
@@ -241,6 +257,7 @@ export class Session {
 		}
 	}
 	private stop() {
+		this.over = true;
 		for (const s of this.stops.splice(0)) s();
 	}
 
@@ -267,6 +284,10 @@ export class Session {
 	/** Some controller here brings a relay (`cowatch.relays` hands those out). */
 	get relayBrought() {
 		return !!this.room?.peers.some((p) => p.control && p.relay);
+	}
+	/** This peer brings its account's relay: its row says so, as `bring` left it. */
+	get brings() {
+		return !!this.convexRoom?.peers.find((p) => p._id === this.me)?.relay;
 	}
 	/** Nobody here has the whole film for others to get it from. With no network, this peer is its source, back
 	 * after a reload without the file: this peer hasn't heard. */
@@ -339,19 +360,19 @@ export class Session {
 	private host(): Host {
 		const s = this;
 		return {
-			client: this.client,
 			get room() { return s.room; },
 			get film() { return s.film; },
 			get me() { return s.me; },
 			get mine() { return s.mine; },
 			get isSource() { return s.isSource; },
+			get alone() { return !s.links?.neighbours.size; },
 			get mapping() { return s.mapping; },
 			get reach() { return s.reach; },
 			get link() { return s.link; },
 			set link(link) { s.link = link; },
 			get connectionFailure() { return s.connectionFailure; },
 			set connectionFailure(f) { s.connectionFailure = f; },
-			auth: () => this.auth(),
+			describe: (change) => this.describe(change),
 			connected: () => {
 				this.link = 'connected';
 				this.connectionFailure = null;
@@ -416,11 +437,10 @@ export class Session {
 		this.stops.push(() => inbox.close());
 		void links.bootstrap(joined.door);
 
-		const beat = setInterval(() => this.client.mutation(api.cowatch.heartbeat, auth).catch(() => {}), 15_000);
 		const clock = setInterval(() => this.syncClock(2).catch(() => {}), 600_000);
 		const bye = () => navigator.sendBeacon(`${siteUrl}/cowatch/leave`, JSON.stringify(auth));
 		addEventListener('pagehide', bye);
-		this.stops.push(() => { clearInterval(beat); clearInterval(clock); removeEventListener('pagehide', bye); this.dropFilm(); });
+		this.stops.push(() => { clearInterval(clock); removeEventListener('pagehide', bye); this.dropFilm(); });
 	}
 
 	/** The room's neighbours and state, kept in this browser. Getting back what's saved doesn't hold up the join, and
@@ -438,6 +458,8 @@ export class Session {
 			filmSignal: (from, s) => this.filmSignal(from, s),
 			status: () => this.status()
 		});
+		this.statusChanged();
+		void links.publish(lookRecord()).catch(() => {});
 		let loaded = false;
 		void loadState(token).then(async (records) => {
 			if (!records) return;
@@ -454,16 +476,33 @@ export class Session {
 		this.stops.push(() => { clearInterval(saving); removeEventListener('pagehide', going); links.close(); });
 		return links;
 	}
-	/** Only when what it shows differs: each new list lays the log out again, and most changes aren't chat. */
+	/** The chat only when what it shows differs: each new list lays the log out again, and most changes aren't chat. The
+	 * room once, however many records came at once. */
 	private stateChanged() {
 		const chat = this.state!.chat(), was = this.chat;
 		if (chat.length !== was.length || chat.some((m, i) => m._id !== was[i]._id)) this.chat = chat;
+		if (this.showing) return;
+		this.showing = true;
+		queueMicrotask(() => { this.showing = false; this.show(); });
 	}
-	/** What this peer's status says. Convex has these for now, so it's what the room shows of it. */
+	/** What this peer's status says. */
 	private status(): ReturnType<RoomLinksHost['status']> {
-		const m = this.mine;
-		return { kind: 'status', lag: Math.max(0, m?.lag ?? 0), joining: !!m?.joining, unreachable: !!m?.unreachable, relay: !!m?.relay, leaving: false,
-			...(m?.readyAt !== undefined && { wait: m.readyAt }), ...(m?.film && { film: filmRef(m.film) }) };
+		const o = this.own;
+		return { kind: 'status', lag: o.lag, joining: o.joining, unreachable: o.unreachable, relay: this.brings, leaving: false,
+			...(o.wait !== undefined && { wait: o.wait }), ...(o.film && { film: filmRef(o.film) }) };
+	}
+	/** It goes out when it says something new. */
+	private statusChanged() {
+		const said = JSON.stringify(this.status());
+		if (!this.links || said === this.statusSaid) return;
+		this.statusSaid = said;
+		this.links.statusChanged();
+	}
+	/** What the film's network says of this peer: the film it's on, and whether it can reach anyone there. */
+	private describe(change: { film?: string; unreachable?: boolean }) {
+		if (change.film !== undefined && change.film !== this.own.film) this.own.wait = undefined; // known for the film it was on
+		Object.assign(this.own, change);
+		this.statusChanged();
 	}
 	/** Signed, as all signals are. */
 	private convexSignal(to: Key, r: Rec) {
@@ -494,23 +533,43 @@ export class Session {
 		for (const { from, s, at } of this.heldSignals.splice(0)) if (this.now() - at < HELD_SIGNAL_MS) await this.filmSignal(from, s, at);
 	}
 
-	private update(r: Room | null) {
-		if (this.room?.film && this.room.film.id !== r?.film?.id) this.retiredFilms.add(this.room.film.id);
-		this.room = r;
-		if (!r) { this.error = t('cowatch.sessionGone'); return; }
-		const said = JSON.stringify(this.status());
-		if (said !== this.statusSaid) {
-			this.statusSaid = said;
-			this.links?.statusChanged();
+	private update(r: ConvexRoom | null) {
+		this.convexRoom = r;
+		if (r && !r.peers.some((p) => p._id === this.me)) void this.comeBack();
+		this.show();
+	}
+	/** Convex has this tab's row offline (its hourly sweep, as nothing keeps it fresh), or another tab of this browser has
+	 * taken it, when locks didn't say this one held it. Asked once: if it's another's, this tab is out. */
+	private async comeBack() {
+		if (this.rejoining) return;
+		this.rejoining = true;
+		try {
+			if (await this.client.mutation(api.cowatch.rejoin, { ...this.auth(), key: this.key, token: this.token, sameTab: true, as: await this.as(), look: look() })) return;
+			this.stop();
+			this.room = null;
+			this.error = t('error.cowatch.notInSession');
 		}
-		const bringers = bringerKey(r.peers);
-		if (bringers !== this.bringers) { this.bringers = bringers; this.relayList = null; }
-		if (this.optimistic && r.ctrlTs >= this.optimistic.ts) this.optimistic = null;
-		if (!r.peers.some((p) => p._id === this.me)) {
-			// Marked gone (this tab was asleep): come back.
-			this.as().then((as) => this.client.mutation(api.cowatch.rejoin, { ...this.auth(), key: this.key, token: this.token, sameTab: true, as, look: look() })).catch(() => {});
+		catch { /* the next update asks again */ }
+		finally { this.rejoining = false; }
+	}
+	/** The room as Convex and the room's state have it. */
+	private show() {
+		const r = this.convexRoom, state = this.state;
+		if (r === undefined || !state || this.over) return;
+		if (this.room?.film && this.room.film.id !== r?.film?.id) this.retiredFilms.add(this.room.film.id);
+		if (!r) {
+			this.room = null;
+			this.error = t('cowatch.sessionGone');
+			this.links?.close();
+			this.dropFilm();
 			return;
 		}
+		const { peers, gone } = state.view(), control = new Set(r.peers.filter((p) => p.control).map((p) => p._id));
+		this.room = { ...r, peers: peers.map((p) => ({ ...p, control: control.has(p._id) })), gone };
+		this.statusChanged(); // a relay brought or put away is on the row
+		const bringers = bringerKey(this.room.peers);
+		if (bringers !== this.bringers) { this.bringers = bringers; this.relayList = null; }
+		if (this.optimistic && r.ctrlTs >= this.optimistic.ts) this.optimistic = null;
 		if ((r.film?.id ?? null) !== (this.net?.swarm.film ?? null)) this.changeFilm();
 		this.net?.update();
 		this.reconcile();
@@ -521,6 +580,7 @@ export class Session {
 	private dropFilm() {
 		const previous = this.net;
 		this.net = null;
+		Object.assign(this.own, { film: undefined, unreachable: false, wait: undefined });
 		this.convexFilmLinks.clear();
 		if (previous) this.retiredFilms.add(previous.swarm.film);
 		previous?.close(); // Detach first: old close callbacks must not mutate the new film’s presence.
@@ -662,7 +722,7 @@ export class Session {
 	}
 	/** After the visitor changed their name or colour. */
 	rename() {
-		return this.client.mutation(api.cowatch.rename, { ...this.auth(), ...look() });
+		return this.links?.publish(lookRecord()).catch(() => {});
 	}
 
 	async leave() {
@@ -895,6 +955,8 @@ export class Session {
 		if (s.joining === this.joining && !moved && Math.abs(s.lag - behind) < 0.5) return;
 		if (s.joining === this.joining && t - s.at < 1000) return;
 		this.sent = { lag: behind, joining: this.joining, at: t, readyAt };
-		this.client.mutation(api.cowatch.status, { ...this.auth(), lag: behind, joining: this.joining, wait }).catch(() => {});
+		// On the room's clock, as Convex had it.
+		Object.assign(this.own, { lag: behind, joining: this.joining, wait: typeof wait === 'number' ? Math.round(this.now() + wait * 1000) : wait });
+		this.statusChanged();
 	}
 }

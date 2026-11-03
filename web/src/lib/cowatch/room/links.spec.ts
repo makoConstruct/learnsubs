@@ -729,6 +729,21 @@ describe('the door', () => {
 		for (const o of others) expect(o.doors).not.toHaveBeenCalled();
 	});
 
+	it('a peer bringing a relay refreshes on the door holders\' schedule, though not one; and stops when it stops bringing', async () => {
+		const peers = await allKnown(), bringer = peers[4];
+		let relay = true;
+		bringer.host.status = () => ({ ...STATUS, relay });
+		await pass(TICK);
+		expect(bringer.doors.mock.calls.length).toBe(1);
+		await pass(DOOR + JITTER, 5000);
+		expect(bringer.doors.mock.calls.length).toBe(2);
+		relay = false;
+		await pass(TICK);
+		await pass(DOOR + JITTER, 5000);
+		expect(bringer.doors.mock.calls.length).toBe(2);
+		expect(peers[3].doors).not.toHaveBeenCalled();
+	});
+
 	it('a peer becomes a door holder at once when a holder says goodbye', async () => {
 		const peers = await allKnown(), fourth = peers[3];
 		await pass(TICK);

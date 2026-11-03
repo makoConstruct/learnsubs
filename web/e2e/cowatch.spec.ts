@@ -3,7 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { JOIN_BUFFER, JOIN_LEAD } from '../convex/cowatchRules';
+import { ConvexClient } from 'convex/browser';
+import { anyApi } from 'convex/server';
+import { JOIN_BUFFER, JOIN_LEAD, STALE_MS } from '../convex/cowatchRules';
 import { fakeEntry } from './fake-entry';
 
 // Run against a development server with PLAYWRIGHT_TEST_BASE_URL set (fake-entry.ts patches what it serves), and a Convex backend with the
@@ -61,7 +63,9 @@ async function openFilm(page: Page, film: string) {
 }
 /** A new person opens a film and starts a session with it on. Returns the session's link. */
 async function start(browser: Browser, name: string, film = films[0]) {
-	const page = await (await browser.newContext()).newPage();
+	const context = await browser.newContext();
+	await context.addInitScript(countCalls);
+	const page = await context.newPage();
 	await openFilm(page, film);
 	await page.getByRole('button', { name: 'Watch together', exact: true }).click();
 	await page.getByLabel('Your name').fill(name);
@@ -113,6 +117,12 @@ async function noChatCalls(page: Page) {
 	const calls = await page.evaluate(() => (window as unknown as { calls: string[] }).calls);
 	expect(calls).toContain('cowatch:room');
 	expect(calls.filter((c) => c === 'cowatch:say' || c === 'cowatch:chat')).toEqual([]);
+}
+const PRESENCE_CALLS = ['cowatch:heartbeat', 'cowatch:status', 'cowatch:watching', 'cowatch:setUnreachable', 'cowatch:rename'];
+async function noPresenceCalls(page: Page) {
+	const calls = await page.evaluate(() => (window as unknown as { calls: string[] }).calls);
+	expect(calls).toContain('cowatch:room');
+	expect(calls.filter((c) => PRESENCE_CALLS.includes(c))).toEqual([]);
 }
 /** Records the labels of the data channels this page opens: the protocol its swarm speaks. */
 function recordChannels() {
@@ -180,24 +190,28 @@ test('room links connect before any film, and a film dial sends no Convex signal
 });
 
 // The saves are 5 s apart (one begun on pagehide doesn't finish), so what's newer than the last comes back from a neighbour.
-test('what this peer said comes back after a reload: saved in the browser, or from a neighbour', async ({ browser }) => {
+// A peer's own look is published again as it joins: what comes back is someone else's.
+test('what this peer heard comes back after a reload: saved in the browser, or from a neighbour', async ({ browser }) => {
 	test.setTimeout(60_000);
-	const looks = (page: Page) => inSession(page, (s) => s?.state?.records().filter((r) => r.body.kind === 'look' && r.author === s.me).length);
-	const look = (page: Page) => inSession(page, (s) => s.links!.publish({ kind: 'look', name: 'Kept', hue: 1, angle: 2 }));
+	const looks = (page: Page, key: string) => inSession(page, (s, k) => s?.state?.records().flatMap((r) => (r.body.kind === 'look' && r.author === k ? [r.body.name] : [])), key);
 	const { page: ana, link } = await start(browser, 'Ana');
-	await look(ana);
-	await ana.waitForTimeout(6000);
-	await ana.reload();
-	await expect(ana.getByLabel('Session link')).toBeVisible();
-	await expect.poll(() => looks(ana)).toBe(1); // alone: only the browser has it
 	const bo = await joinAs(browser, link, 'Bo');
 	await expect(bo.getByLabel('Session link')).toBeVisible();
 	await expect.poll(() => neighbours(bo), { timeout: 20_000 }).toBe(1);
-	await look(bo);
-	await expect.poll(() => inSession(ana, (s) => s.state!.records().filter((r) => r.body.kind === 'look').length)).toBe(2);
-	await bo.reload();
-	await expect(bo.getByLabel('Session link')).toBeVisible();
-	await expect.poll(() => looks(bo), { timeout: 20_000 }).toBe(1);
+	const [anaKey, boKey] = await Promise.all([ana, bo].map((page) => inSession(page, (s) => s.me!)));
+	await expect.poll(() => looks(ana, boKey)).toEqual(['Bo']);
+	await bo.close(); // its look is kept a while after it goes
+	await ana.waitForTimeout(6000);
+	await ana.reload();
+	await expect(ana.getByLabel('Session link')).toBeVisible();
+	await expect.poll(() => looks(ana, boKey)).toEqual(['Bo']); // alone: only the browser has it
+	const cy = await joinAs(browser, link, 'Cy');
+	await expect(cy.getByLabel('Session link')).toBeVisible();
+	await expect.poll(() => neighbours(cy), { timeout: 20_000 }).toBe(1);
+	await expect.poll(() => looks(cy, boKey)).toEqual(['Bo']);
+	await cy.reload();
+	await expect(cy.getByLabel('Session link')).toBeVisible();
+	await expect.poll(() => looks(cy, anaKey), { timeout: 20_000 }).toEqual(['Ana']);
 });
 
 test('a goodbye reaches a neighbour, from a session left and from a page closed', async ({ browser }) => {
@@ -335,6 +349,191 @@ test('a sync that brings older messages than one already shown leaves the log in
 	await said(cy, 'old one', 'old two', 'new', 'after');
 	expect((await box(messages(cy).nth(2))).y).toBe(fresh.y); // nothing moves
 	expect((await box(messages(cy).nth(3))).y).toBeCloseTo(fresh.y + fresh.height, 0);
+});
+
+test('a tab that closes without saying goodbye leaves the room\'s list after STALE_MS', async ({ browser }) => {
+	test.setTimeout(STALE_MS + 120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await expect(rosterRow(ana, 'Bo')).toBeVisible();
+	await noPresenceCalls(bo);
+	// As a tab that crashed: no goodbye on its room links, nothing to Convex.
+	await inSession(bo, (s) => { navigator.sendBeacon = () => true; s.links!.close = () => {}; });
+	await bo.close();
+	const closed = Date.now();
+	await ana.waitForTimeout(5000);
+	await expect(rosterRow(ana, 'Bo')).toBeVisible();
+	// Its last status went out at most a tick (15 s) before it closed; it's gone by the tick after STALE_MS.
+	await expect(rosterRow(ana, 'Bo')).toHaveCount(0, { timeout: STALE_MS + 30_000 });
+	expect(Date.now() - closed).toBeGreaterThan(STALE_MS - 15_000);
+	await noPresenceCalls(ana);
+});
+
+test('a tab that closes normally leaves at once', async ({ browser }) => {
+	test.setTimeout(90_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await expect(rosterRow(ana, 'Bo')).toBeVisible();
+	await expect(rosterRow(bo, 'Ana')).toContainText('has the film');
+	await noPresenceCalls(bo);
+	await bo.close();
+	await expect(rosterRow(ana, 'Bo')).toHaveCount(0, { timeout: 3000 });
+	await noPresenceCalls(ana);
+});
+
+test('a rename shows on everyone, and on past messages', async ({ browser }) => {
+	test.setTimeout(60_000);
+	const { ana, bo } = await emptyRoom(browser);
+	await say(bo, 'before');
+	await said(ana, 'before');
+	await bo.getByRole('button', { name: 'Change your name or mark' }).click();
+	await bo.getByLabel('Your name').fill('Bob');
+	await bo.getByRole('button', { name: 'Save' }).click();
+	for (const page of [ana, bo]) {
+		await expect(rosterRow(page, 'Bob')).toHaveCount(1);
+		await expect(messages(page).last()).toHaveText(/^\s*Bob\s*before\s*$/);
+	}
+	await Promise.all([ana, bo].map(noPresenceCalls));
+	await bo.close();
+	await expect(rosterRow(ana, 'Bob')).toHaveCount(0);
+	await expect(messages(ana).last()).toHaveText(/^\s*Bob\s*before\s*$/); // gone, as they were last
+});
+
+/** Bo, in a browser of their own, joined to the room at `link`. */
+async function joinedTab(browser: Browser, link: string, init?: () => void) {
+	const context = await browser.newContext();
+	await context.addInitScript(countCalls);
+	if (init) await context.addInitScript(init);
+	const page = await context.newPage();
+	await page.goto(link);
+	await page.getByLabel('Your name').fill('Bo');
+	await page.getByRole('button', { name: 'Join' }).click();
+	await expect(page.getByLabel('Session link')).toBeVisible();
+	return { context, page };
+}
+const here = (page: Page) => inSession(page, (s) => s.room?.peers.map((p) => p._id) ?? []);
+const row = (page: Page) => inSession(page, (s) => (s as unknown as { auth(): { peer: string; secret: string } }).auth());
+
+test('a second tab of the same browser joins as a new person, and a reload keeps the same person', async ({ browser }) => {
+	test.setTimeout(90_000);
+	const { page: ana, link } = await startEmpty(browser, 'Ana');
+	const { context, page: one } = await joinedTab(browser, link);
+	await expect.poll(() => here(ana)).toHaveLength(2);
+	const first = await inSession(one, (s) => s.me), firstRow = (await row(one)).peer;
+	await one.reload();
+	await expect(one.getByLabel('Session link')).toBeVisible();
+	expect(await inSession(one, (s) => s.me), 'reload: the same key').toBe(first);
+	expect((await row(one)).peer).toBe(firstRow);
+	await expect.poll(() => here(ana)).toEqual(expect.arrayContaining([first]));
+	expect(await here(ana)).toHaveLength(2);
+	const two = await context.newPage();
+	await two.goto(link);
+	await expect(two.getByLabel('Session link')).toBeVisible(); // straight in: the name's chosen
+	await expect.poll(() => here(ana), { message: 'second tab: another key' }).toHaveLength(3);
+	expect(await inSession(two, (s) => s.me)).not.toBe(first);
+	await noPresenceCalls(two);
+	await two.close();
+	await expect.poll(() => here(ana)).toHaveLength(2);
+	// A duplicated tab's name: a copy of sessionStorage.
+	const tabs = await one.evaluate(() => sessionStorage.getItem('cowatch-tab'));
+	const three = await context.newPage();
+	await three.addInitScript((t) => sessionStorage.setItem('cowatch-tab', t!), tabs);
+	await three.goto(link);
+	await expect.poll(() => here(ana), { message: 'copied name: another key' }).toHaveLength(3);
+	expect(await inSession(three, (s) => s.me)).not.toBe(first);
+	await three.close();
+	await expect.poll(() => here(ana)).toHaveLength(2);
+	// Rows forgotten, keys kept: its key is in the room, so it takes another.
+	await one.evaluate(() => localStorage.removeItem('cowatch-peers'));
+	await one.reload();
+	await expect(one.locator('.chat')).toBeVisible();
+	await expect.poll(() => here(ana), { message: 'lost row: joins on another key' }).toHaveLength(2);
+	expect(await here(ana)).not.toContain(first);
+	await Promise.all([ana, one].map(noPresenceCalls));
+});
+
+// A tab asleep in the background says nothing for minutes, but holds its key's lock: a new tab mustn't take its row.
+test('a new tab doesn\'t take the row of a tab that holds its key, however quiet', async ({ browser }) => {
+	test.setTimeout(60_000);
+	const { link } = await startEmpty(browser, 'Ana');
+	const token = new URL(link).searchParams.get('cowatch')!;
+	const { context, page: one } = await joinedTab(browser, link);
+	const key = (await inSession(one, (s) => s.me))!, { peer } = await row(one);
+	await one.close(); // its row free in Convex, as a quiet tab's was after STALE_MS
+	const sleeper = await context.newPage();
+	await sleeper.goto(`${base()}/watch`);
+	expect(await sleeper.evaluate(async ([token, key]) => {
+		const { holdTab } = await import(/* @vite-ignore */ '/src/lib/cowatch/room/store.ts') as typeof import('../src/lib/cowatch/room/store');
+		return !!(await holdTab(token, key));
+	}, [token, key])).toBe(true);
+	const two = await context.newPage();
+	await two.goto(link);
+	await expect(two.getByLabel('Session link')).toBeVisible();
+	expect(await inSession(two, (s) => s.me)).not.toBe(key);
+	expect((await row(two)).peer).not.toBe(peer);
+});
+
+// Without locks to say a tab is live, another of the browser's tabs can take its row once Convex last heard of it STALE_MS ago.
+test('a tab whose row another has taken stops, rather than asking again', async ({ browser }) => {
+	test.setTimeout(STALE_MS + 60_000);
+	const { page: ana, link } = await startEmpty(browser, 'Ana');
+	const token = new URL(link).searchParams.get('cowatch')!;
+	const { page: bo } = await joinedTab(browser, link);
+	await expect.poll(() => neighbours(bo), { timeout: 20_000 }).toBe(1);
+	const auth = await row(bo), c = new ConvexClient(process.env.PUBLIC_CONVEX_URL!);
+	await bo.waitForTimeout(STALE_MS + 1000);
+	try {
+		const other = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+		expect(await c.mutation(anyApi.cowatch.rejoin, { ...auth, key: other, token, sameTab: false })).toBeTruthy();
+	} finally { await c.close(); }
+	await expect.poll(() => inSession(bo, (s) => s.error)).toBe('You are no longer in this session.');
+	expect(await neighbours(bo)).toBe(0);
+	await expect(rosterRow(ana, 'Bo')).toHaveCount(0);
+	await bo.waitForTimeout(2000);
+	expect((await bo.evaluate(() => (window as unknown as { calls: string[] }).calls)).filter((c) => c === 'cowatch:rejoin')).toHaveLength(1);
+});
+
+test('a session deleted under a tab closes its room links and its film, and says so', async ({ browser }) => {
+	test.setTimeout(60_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	await expect.poll(() => neighbours(bo), { timeout: 20_000 }).toBe(1);
+	await inSession(bo, (s) => (s as unknown as Inside).update(null)); // as the room query says once it's gone
+	expect(await inSession(bo, (s) => [s.error, s.link, s.room, !!(s as unknown as Inside).net])).toEqual(['This session no longer exists.', 'none', null, false]);
+	await expect.poll(() => neighbours(bo)).toBe(0);
+	await expect(rosterRow(ana, 'Bo')).toHaveCount(0, { timeout: 3000 }); // its goodbye
+});
+
+/** IndexedDB refuses, as in some private windows. */
+function blockIndexedDB() {
+	Object.defineProperty(window, 'indexedDB', { configurable: true, value: { open() { throw new DOMException('The user denied permission to access the database.', 'SecurityError'); } } });
+}
+
+test('in a private context with IndexedDB blocked, a peer joins, chats and is listed, and after a reload is the same person', async ({ browser }) => {
+	test.setTimeout(90_000);
+	const { page: ana, link } = await startEmpty(browser, 'Ana');
+	const { page: bo } = await joinedTab(browser, link, blockIndexedDB);
+	await expect(rosterRow(ana, 'Bo')).toBeVisible();
+	await expect(rosterRow(bo, 'Ana')).toBeVisible();
+	await say(bo, 'from a private window');
+	await said(ana, 'from a private window');
+	await say(ana, 'hello');
+	await said(bo, 'from a private window', 'hello');
+	const { peer } = await row(bo), key = await inSession(bo, (s) => s.me);
+	await bo.reload();
+	await expect(bo.getByLabel('Session link')).toBeVisible();
+	expect((await row(bo)).peer, 'the same row').toBe(peer);
+	expect(await inSession(bo, (s) => s.me), 'a key that lasted the page').not.toBe(key);
+	await expect.poll(() => here(ana)).toHaveLength(2);
+	await expect(rosterRow(ana, 'Bo')).toHaveCount(1);
+	await expect(rosterRow(bo, 'Ana')).toBeVisible();
+	await bo.waitForTimeout(500);
+	await say(bo, 'back');
+	await said(ana, 'from a private window', 'hello', 'back');
+	await Promise.all([ana, bo].map(noPresenceCalls));
 });
 
 type Inside = { update(r: unknown): void; toSwarm(from: string, s: unknown): Promise<boolean>; heldSignals: unknown[]; filmSignal(from: string, s: unknown, at?: number): Promise<void>; releaseSignals(): Promise<void>; net: { swarm: { dial(to: string, via: string): Promise<unknown> } } };
@@ -678,7 +877,9 @@ test('after a reload, the film’s source comes back as itself and opens the fil
 	await expect.poll(() => paused(bo), { timeout: 30_000 }).toBe(false);
 });
 
-test('a guest who can only connect through a relay is told why, and can still chat', async ({ browser }) => {
+// It makes no room link either, so nobody hears from it, nor it from them (the spec accepts this): it dials the film's
+// source the room names.
+test('a guest who can only connect through a relay is told why', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const { page: ana, link } = await start(browser, 'Ana');
 	// Relay candidates only, and there's no relay: as behind a NAT that can't be hole-punched.
@@ -701,10 +902,8 @@ test('a guest who can only connect through a relay is told why, and can still ch
 	await nat.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 	await nat.getByRole('button', { name: 'Copy diagnostics', exact: true }).click();
 	expect(JSON.parse(await nat.evaluate(() => navigator.clipboard.readText()))).toEqual(report);
-	await expect(rosterRow(ana, 'Nat')).toContainText('connection failed');
-	await nat.getByLabel('Message', { exact: true }).fill('hello?');
-	await nat.getByLabel('Message', { exact: true }).press('Enter');
-	await expect(ana.locator('.chat')).toContainText('hello?');
+	expect(await neighbours(nat)).toBe(0);
+	await expect(rosterRow(ana, 'Nat')).toHaveCount(0);
 });
 
 test('a guest reconnects when its neighbour closes during the learnsub transfer', async ({ browser }) => {

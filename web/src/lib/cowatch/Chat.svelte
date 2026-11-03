@@ -212,7 +212,7 @@
 {/snippet}
 <!-- Someone in the list: their disc, ringed by how much of what's left of the film they have; orange while they're behind. -->
 {#snippet ringed(p: PeerRow)}
-	{@const ahead = p.film === session.film?.id ? session.ahead(p) : undefined}
+	{@const ahead = filmOn && p.film === filmOn ? session.ahead(p) : undefined}
 	<span class="ringed" class:late={p.lag >= 3 && !p.joining}>
 		<svg class="ring" viewBox="-10 -10 20 20" aria-hidden="true">
 			<circle class="track" r="8.5" />
@@ -253,7 +253,7 @@
 				</button>
 			</li>
 			{#each peers as p (p._id)}
-				<li class:behind={p.lag >= 3 && !p.joining} data-seed={p.film === session.film?.id && session.seed(p) ? 'true' : undefined}>
+				<li class:behind={p.lag >= 3 && !p.joining} data-seed={filmOn && p.film === filmOn && session.seed(p) ? 'true' : undefined}>
 					{@render ringed(p)}{#if !unnamed.has(p._id)}<b>{p.name}</b>{/if}{#if p._id === session.me}<span class="t">{t('cowatch.chat.you')}</span>{/if}
 					<span class="where">{peerStatus(p, session.film, now, session.progress(p), session.seed(p))}</span>
 					<button class="ctl" type="button" aria-pressed={p.control} disabled={!session.canControl || everyone || p._id === session.me}

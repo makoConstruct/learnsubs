@@ -1,5 +1,3 @@
-import type { ConvexClient } from 'convex/browser';
-import type { Id } from '../../../convex/_generated/dataModel';
 import type { CardSelf } from './cards';
 import type { Key } from './room/wire';
 import type { Film, PeerRow, Room } from './session.svelte';
@@ -49,19 +47,21 @@ export interface FilmSwarm {
 
 /** The session, as a film's network sees it. */
 export interface Host {
-	readonly client: ConvexClient;
 	readonly room: Room | null;
 	readonly film: Film | null;
 	readonly me: Key | null;
 	/** This peer's row in the room. */
 	readonly mine: PeerRow | undefined;
 	readonly isSource: boolean;
+	/** No room links: who's here isn't known. */
+	readonly alone: boolean;
 	/** This peer's NAT mapping and the address families it reaches the internet in, from its STUN probe. */
 	readonly mapping: Mapping;
 	readonly reach: Reach | undefined;
 	link: LinkState;
 	connectionFailure: Failure | null;
-	auth(): { peer: Id<'cowatchPeers'>; secret: string };
+	/** What this peer's status says of it: the film it's on, and whether it can reach anyone there. */
+	describe(change: { film?: string; unreachable?: boolean }): void;
 	/** The film can come (or is here whole): show it connected, and load its details and stream. */
 	connected(): void;
 }

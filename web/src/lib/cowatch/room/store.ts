@@ -104,6 +104,11 @@ export async function loadState(token: string): Promise<Rec[] | null> {
 	return read ? read.row?.records ?? [] : null;
 }
 
+/** Whether a tab of this browser holds `key`'s lock; false if that can't be known. */
+export async function keyHeld(token: string, key: Key) {
+	return !!(await heldLocks())?.has(lockName(token, key));
+}
+
 /** Holds a Web Lock on this session's key until released; false if another tab has it. */
 export async function holdTab(token: string, key: Key): Promise<(() => void) | false> {
 	try {

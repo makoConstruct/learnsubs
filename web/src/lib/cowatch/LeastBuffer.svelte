@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Session } from './session.svelte';
 	import { leastBuffer, type Telemetry } from './telemetry';
+	import { filmRef } from './room/wire';
 	import { i18n } from '../i18n/index.svelte';
 
 	// By the play button, in a mesh session: the fewest seconds of film any peer on it holds, orange until that's as much as
@@ -14,7 +15,7 @@
 		const timer = setInterval(take, 1000);
 		return () => clearInterval(timer);
 	});
-	const peers = $derived(session.room?.peers.filter((p) => p.film === session.film?.id).map((p) => p._id) ?? []);
+	const peers = $derived(session.room?.peers.filter((p) => session.film && p.film === filmRef(session.film.id)).map((p) => p._id) ?? []);
 	const least = $derived(snap ? leastBuffer(snap, peers, session.me) : undefined);
 	const number = $derived(new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 0 }));
 </script>

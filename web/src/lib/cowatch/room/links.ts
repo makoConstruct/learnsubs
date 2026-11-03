@@ -592,13 +592,14 @@ export class RoomLinks {
 		return [this.host.me, ...this.host.state.view().peers.map((p) => p._id)];
 	}
 
-	private isHolder() {
-		return doorHolders(this.present()).includes(this.host.me);
+	/** A door holder; or a peer bringing a relay, on the same schedule, so that its row is recent enough for Convex to hand it out. */
+	private refreshes() {
+		return doorHolders(this.present()).includes(this.host.me) || this.host.status().relay;
 	}
 
 	/** A door holder keeps refreshing; one that's just become one starts now. */
 	private watchDoor() {
-		if (!this.isHolder()) {
+		if (!this.refreshes()) {
 			clearTimeout(this.doorTimer);
 			this.doorTimer = undefined;
 		}
@@ -618,7 +619,7 @@ export class RoomLinks {
 		if (this.closed || this.refreshing) return;
 		this.refreshing = true;
 		clearTimeout(this.doorTimer);
-		this.doorTimer = this.isHolder() ? setTimeout(() => { this.doorTimer = undefined; void this.refresh(); }, DOOR_MS + Math.random() * DOOR_JITTER_MS) : undefined;
+		this.doorTimer = this.refreshes() ? setTimeout(() => { this.doorTimer = undefined; void this.refresh(); }, DOOR_MS + Math.random() * DOOR_JITTER_MS) : undefined;
 		try {
 			const list = await this.host.door(), known = new Set(this.present());
 			// Alone, all it knows are statuses that last 40 s, of peers it may have just lost: it dials as a joiner does.

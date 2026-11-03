@@ -15,14 +15,14 @@
 	let copied = $state(false), editing = $state(false), bringing = $state(false);
 	// A controller signed in with a relay saved can bring it; whoever brings one can always stop.
 	const saved = useQuery(api.relays.mine, () => (account.signedIn ? {} : 'skip'));
-	const brings = $derived(!!session.mine?.relay);
+	const brings = $derived(session.brings);
 	const canBring = $derived(brings || (account.signedIn && session.canControl && !!saved.data));
 	const bringers = $derived(session.room?.peers.filter((p) => p.control && p.relay) ?? []);
 	async function bring(box: HTMLInputElement) {
 		bringing = true;
 		await session.bring(box.checked);
 		bringing = false;
-		box.checked = !!session.mine?.relay; // as the room has it, if that failed
+		box.checked = session.brings; // as its row has it, if that failed
 	}
 	async function copy() {
 		try { await navigator.clipboard.writeText(session.url); copied = true; setTimeout(() => (copied = false), 2000); } catch { /* select it by hand */ }

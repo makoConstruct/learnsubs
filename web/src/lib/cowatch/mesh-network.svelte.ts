@@ -1,9 +1,9 @@
-import { api } from '../../../convex/_generated/api';
 import { t } from '../i18n/index.svelte';
 import type { Film, PeerRow } from './session.svelte';
 import { cardSelf, type Host, type Network, type SignalFn, type Source } from './network';
 import { Swarm } from './swarm';
 import { bringerKey } from './bringers';
+import { filmRef } from './room/wire';
 import { ConnectionError, failure, type Ice } from './webrtc';
 
 // After the last neighbour goes, the mesh is joined again (signalled as `SignalFn` does) after BACKOFF_MS, doubling to BACKOFF_MAX_MS.
@@ -16,8 +16,8 @@ function shuffle<T>(xs: T[]): T[] {
 }
 
 /** A session's film (network.ts): this peer joins the film's mesh with the session's signals (its first neighbour;
- * swarm.ts finds the rest), tells the room only which film it watches (`watching`) and whether it is unreachable, and hears
- * through the mesh how much of the film each peer has. */
+ * swarm.ts finds the rest), says in its status only which film it watches and whether it is unreachable, and hears
+ * through the mesh how much of the film each peer has. Peers' statuses name a film by its `filmRef`. */
 export class MeshNetwork implements Network {
 	/** How much of the film each peer has, as far as this one has heard through the mesh (Swarm.shares). */
 	shares = $state<Map<string, number>>(new Map());
@@ -27,8 +27,7 @@ export class MeshNetwork implements Network {
 	private tried = new Set<string>(); // peers dialled to join the mesh since it last worked
 	private backoff = BACKOFF_MS;
 	private again: ReturnType<typeof setTimeout> | undefined; // the next bootstrap, after the mesh was lost
-	private telling = false; // `watching` under way
-	private marked = false; // what this peer last told the room of its being unreachable
+	private marked = false; // what this peer's status last said of its being unreachable
 	private sharesTimer: ReturnType<typeof setTimeout> | undefined;
 	private sharesTick: ReturnType<typeof setInterval>;
 
@@ -56,13 +55,13 @@ export class MeshNetwork implements Network {
 			this.later();
 		};
 		this.sharesTick = setInterval(() => this.share(), SHARES_MS);
-		this.announce(); // the source too, after a reload, as rejoining took its film off its row
+		this.announce(); // the source too
 	}
 
 	/** Nobody here has the whole film: its source isn't, and no peer has a share of 1 as far as this one has heard. */
 	get sourceAway(): boolean {
 		const f = this.host.film;
-		return !!f && !this.host.room!.peers.some((p) => p.film === f.id && (p._id === f.source || this.shares.get(p._id) === 1));
+		return !!f && !this.host.room!.peers.some((p) => p.film === filmRef(f.id) && (p._id === f.source || this.shares.get(p._id) === 1));
 	}
 	progress(p: PeerRow): number | undefined {
 		return this.shares.get(p._id);
@@ -71,10 +70,9 @@ export class MeshNetwork implements Network {
 	ahead(p: PeerRow): number | undefined { return this.aheads.get(p._id); }
 
 	update(): void {
-		const r = this.host.room!, swarm = this.swarm, me = this.host.me;
-		swarm.roster(r.peers.filter((p) => p.film === swarm.film || p._id === me).map((p) => ({ id: p._id, lag: p.lag })), r.film?.id === swarm.film ? r.film.source : null,
+		const r = this.host.room!, swarm = this.swarm, me = this.host.me, ref = filmRef(swarm.film);
+		swarm.roster(r.peers.filter((p) => p.film === ref || p._id === me).map((p) => ({ id: p._id, lag: p.lag })), r.film?.id === swarm.film ? r.film.source : null,
 			bringerKey(r.peers) !== '');
-		this.announce();
 		void this.attach();
 	}
 
@@ -82,8 +80,7 @@ export class MeshNetwork implements Network {
 		this.tried.clear();
 		clearTimeout(this.again);
 		this.again = undefined;
-		this.marked = false;
-		await this.host.client.mutation(api.cowatch.setUnreachable, { ...this.host.auth(), unreachable: false });
+		this.mark(false);
 		await this.attach();
 	}
 
@@ -103,38 +100,37 @@ export class MeshNetwork implements Network {
 		if (!same(aheads, this.aheads)) this.aheads = aheads;
 	}
 
-	/** Tell the room which film this peer watches: once per film, and again if its row lost it (an in-place rejoin). */
+	/** This peer's status names this film, reachable until it finds otherwise. */
 	private announce(): void {
-		const mine = this.host.mine;
-		if (this.closed || !mine || mine.film === this.swarm.film || this.telling) return;
-		this.telling = true;
-		this.marked = false; // `watching` clears it
-		this.host.client.mutation(api.cowatch.watching, { ...this.host.auth(), film: this.swarm.film }).catch(() => {})
-			.finally(() => { this.telling = false; });
+		if (this.closed) return;
+		this.marked = false;
+		this.host.describe({ film: this.swarm.film, unreachable: false });
 	}
 
-	/** Tell the room whether this peer is unreachable, once per change. Mutations reach Convex in the order sent, so a
-	 * neighbour arriving while `true` is on its way is followed by `false`. */
-	private mark(unreachable: boolean): Promise<unknown> | undefined {
-		if (this.marked === unreachable) return;
+	/** Whether this peer is unreachable, in its status, once per change. */
+	private mark(unreachable: boolean): void {
+		if (this.closed || this.marked === unreachable) return;
 		this.marked = unreachable;
-		return this.host.client.mutation(api.cowatch.setUnreachable, { ...this.host.auth(), unreachable }).catch(() => {});
+		this.host.describe({ unreachable });
 	}
 
 	/** In the mesh, or with the whole film and no need of it. */
 	private connected(): void {
 		if (this.closed) return;
-		void this.mark(false);
+		this.mark(false);
 		this.host.connected();
 	}
 
 	/** Join the film's mesh, with no neighbour yet or none left: dial the peers watching it, the source
 	 * first, the others in a random order. A complete peer needs nobody; the others dial it. While unreachable, only
-	 * peers not yet tried are, until `retry` or the next try after the mesh was lost (`again`). */
+	 * peers not yet tried are, until `retry` or the next try after the mesh was lost (`again`). With no room links, who's
+	 * here isn't known: the film's source, as the room has it, is dialled. */
 	private async attach(again = false) {
 		const swarm = this.swarm, host = this.host;
 		// A peer that left, or is on another film, is tried afresh when it's back.
-		for (const id of this.tried) if (!host.room?.peers.some((p) => p._id === id && p.film === swarm.film)) this.tried.delete(id);
+		const ref = filmRef(swarm.film), source = host.film?.id === swarm.film ? host.film.source : null;
+		const here = (id: string) => (host.alone && id === source) || !!host.room?.peers.some((p) => p._id === id && p.film === ref);
+		for (const id of this.tried) if (!here(id)) this.tried.delete(id);
 		if (this.closed || host.isSource || this.bootstrapping || swarm.neighbours.size || (this.again && !again)) return;
 		this.bootstrapping = true;
 		try {
@@ -143,8 +139,9 @@ export class MeshNetwork implements Network {
 			if (swarm.complete()) return this.connected();
 			const r = host.room, f = host.film;
 			if (!r || f?.id !== swarm.film) return;
-			const others = r.peers.filter((p) => p._id !== host.me && p.film === f.id && !p.unreachable &&
-				(again || host.link !== 'unreachable' || !this.tried.has(p._id))).map((p) => p._id);
+			const untried = (id: string) => again || host.link !== 'unreachable' || !this.tried.has(id);
+			const others = r.peers.filter((p) => p._id !== host.me && p.film === ref && !p.unreachable && untried(p._id)).map((p) => p._id);
+			if (host.alone && f.source && !r.peers.some((p) => p._id === f.source) && untried(f.source)) others.push(f.source);
 			if (!others.length) {
 				if (again) this.later(); // nobody to ask yet: the backoff goes on
 				return;
@@ -160,7 +157,7 @@ export class MeshNetwork implements Network {
 			host.link = 'unreachable';
 			host.connectionFailure = swarm.lastFailure;
 			if (again) this.later();
-			await this.mark(true);
+			this.mark(true);
 		} catch (e) {
 			if (this.closed) return;
 			if (swarm.complete()) return this.connected();

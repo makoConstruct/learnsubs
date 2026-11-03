@@ -391,17 +391,19 @@ for (const descriptor of ['missing', 'malformed']) test(`a fresh hello revalidat
 type SessionType = import('../src/lib/cowatch/session.svelte').Session;
 /** What the session tests below see of a session driven by a stand-in swarm and Convex client. */
 type RoomPeer = { _id: string; film?: string; unreachable?: boolean; lag?: number };
-type SessionFixture = Window & { session: SessionType; joins: string[][]; updates: Record<string, unknown>[];
+type SessionFixture = Window & { session: SessionType; joins: string[][]; updates: Record<string, unknown>[]; statuses: { film?: string; unreachable: boolean }[];
 	answer: 'joined' | 'failed' | 'throw' | (() => Promise<boolean>); isolate: () => void; attach: () => Promise<void>;
 	/** A room update with these other peers, this peer's row on `mine` (null: on none), and the room on `film`. */
 	update: (peers: RoomPeer[], mine?: string | null, film?: string) => void };
-/** The `watching` mutations the client sent, by their arguments. */
-const watched = (page: Page) => page.evaluate(() => (window as unknown as SessionFixture).updates
-	.filter((u) => Object.keys(u).sort().join() === 'film,peer,secret').map((u) => u.film));
+/** What this peer's status said each time it changed: the film it watches, and whether it's unreachable. */
+const statuses = (page: Page) => page.evaluate(() => (window as unknown as SessionFixture).statuses);
+const watched = async (page: Page) => (await statuses(page)).map((s) => s.film);
+const unreachable = async (page: Page) => (await statuses(page)).map((s) => s.unreachable);
 const settle = (page: Page) => page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
 /** A viewer's session in the room `peers` (the source first), its swarm a stand-in: `join` gets a neighbour or not as
- * `answer` says. Its client records the mutations' arguments. */
+ * `answer` says. Its client records the mutations' arguments; its room links, its status each time it changes. Who's
+ * here comes from the room's state, a stand-in too. */
 async function sessionFixture(page: Page, peers: RoomPeer[]) {
 	await page.goto(`${base()}/watch`);
 	await page.evaluate(async ({ peers, LENGTH }) => {
@@ -411,6 +413,7 @@ async function sessionFixture(page: Page, peers: RoomPeer[]) {
 		const Constructor = Session as unknown as { new(client: unknown, token: string): SessionType };
 		w.joins = [];
 		w.updates = [];
+		w.statuses = [];
 		w.answer = 'joined';
 		w.session = new Constructor({ mutation: async (_ref: unknown, args: Record<string, unknown>) => { w.updates.push({ ...args }); return null; },
 			action: async () => [] }, 'fixture');
@@ -418,9 +421,13 @@ async function sessionFixture(page: Page, peers: RoomPeer[]) {
 		const room = (peers: RoomPeer[], mine: string | null = 'film', film = 'film') => ({ film: { id: film, source: 'source', size: LENGTH, type: 'video/mp4' },
 			ctrlTs: 0, peers: [{ _id: 'viewer', film: mine ?? undefined }, ...peers].map((p) => ({ unreachable: false, lag: 0, ...p })) }) as unknown as NonNullable<SessionType['room']>;
 		w.session.room = room(peers);
+		const here = { peers: w.session.room.peers };
+		const inside = w.session as unknown as { state: unknown; links: unknown; status: () => { film?: string; unreachable: boolean } };
+		inside.state = { view: () => ({ peers: here.peers, gone: [] }) };
+		inside.links = { neighbours: new Set(['someone']), statusChanged: () => { const { film, unreachable } = inside.status(); w.statuses.push({ film, unreachable }); } };
 		const neighbours = new Map<string, unknown>();
 		const swarm = { film: 'film', readyState: true, ready: Promise.resolve(), neighbours, diagnostics: new Map(), lastFailure: null,
-			complete: () => false, shares: () => new Map(), roster: () => {}, duration: () => {}, close: () => {},
+			complete: () => false, shares: () => new Map(), aheads: () => new Map(), roster: () => {}, duration: () => {}, close: () => {},
 			onpiece: () => {}, onchange: () => {}, onisolated: () => {},
 			join: async (candidates: string[]) => {
 				w.joins.push(candidates);
@@ -440,7 +447,11 @@ async function sessionFixture(page: Page, peers: RoomPeer[]) {
 		const net = internal.net = new MeshNetwork(internal.host(), swarm);
 		w.attach = () => (net as unknown as { attach: () => Promise<void> }).attach(); // as each room update does
 		w.isolate = () => { neighbours.clear(); swarm.onisolated(); };
-		w.update = (peers, mine, film) => internal.update(room(peers, mine, film));
+		w.update = (peers, mine, film) => {
+			const r = room(peers, mine, film);
+			here.peers = r.peers;
+			internal.update(r);
+		};
 	}, { peers, LENGTH });
 	return {
 		state: () => page.evaluate(() => { const w = window as unknown as SessionFixture; return { link: w.session.link, joins: w.joins.length }; }),
@@ -466,7 +477,7 @@ test('the session bootstraps a viewer into the mesh, the source first, and again
 	expect((await s.state()).joins).toBe(1);
 	await page.clock.runFor(20);
 	await expect.poll(s.state).toEqual({ link: 'unreachable', joins: 2 });
-	expect(await page.evaluate(() => (window as unknown as SessionFixture).updates.some((u) => u.unreachable === true))).toBe(true);
+	expect(await unreachable(page)).toContain(true);
 	await page.evaluate(() => { const w = window as unknown as SessionFixture; w.answer = 'joined'; return w.attach(); });
 	await page.clock.runFor(3980); // 10 ms short of 4 s after the failed try
 	expect((await s.state()).joins).toBe(2);
@@ -494,7 +505,7 @@ for (const outcome of ['failed', 'throw'] as const) test(`a ${outcome} bootstrap
 		swarm.onpiece();
 		finish();
 		await attaching;
-		return { link: w.session.link, hidden: w.updates.some((u) => u.unreachable === true) };
+		return { link: w.session.link, hidden: w.statuses.some((s) => s.unreachable) };
 	}, outcome);
 	expect(result).toEqual({ link: 'connected', hidden: false });
 });
@@ -511,8 +522,7 @@ test('a viewer that could not reach a peer dials it again once it has left and c
 	await settle(page);
 	await page.evaluate((S) => (window as unknown as SessionFixture).update(S), S);
 	await expect.poll(s.state).toEqual({ link: 'connected', joins: 2 });
-	expect(await page.evaluate(() => (window as unknown as SessionFixture).updates.filter((u) => 'unreachable' in u).map((u) => u.unreachable)))
-		.toEqual([true, false]); // once each way
+	expect(await unreachable(page)).toEqual([false, true, false]); // once each way, after saying which film it watches
 });
 
 test('a backoff try with nobody to ask goes on backing off', async ({ page }) => {
@@ -530,18 +540,12 @@ test('a backoff try with nobody to ask goes on backing off', async ({ page }) =>
 	await expect.poll(s.state).toEqual({ link: 'connected', joins: 2 });
 });
 
-test('a viewer says once which film it watches, again after rejoining took it off its row, and for the next film', async ({ page }) => {
+test('a viewer\'s status says once which film it watches, however many room updates come, and then the next film', async ({ page }) => {
 	await sessionFixture(page, [{ _id: 'source', film: 'film' }]);
 	const S = [{ _id: 'source', film: 'film' }];
-	// Two room updates before the first `watching` is answered, then the room with this peer's row on the film.
-	await page.evaluate((S) => { const w = window as unknown as SessionFixture; w.update(S, null); w.update(S, null); }, S);
-	await settle(page);
-	await page.evaluate((S) => { const w = window as unknown as SessionFixture; w.update(S); w.update(S.map((p) => ({ ...p, lag: 2 }))); }, S);
+	await page.evaluate((S) => { const w = window as unknown as SessionFixture; w.update(S); w.update(S.map((p) => ({ ...p, lag: 2 }))); w.update(S, null); }, S);
 	await settle(page);
 	expect(await watched(page)).toEqual(['film']);
-	await page.evaluate((S) => (window as unknown as SessionFixture).update(S, null), S); // an in-place rejoin cleared it
-	await settle(page);
-	expect(await watched(page)).toEqual(['film', 'film']);
 	await page.evaluate((S) => (window as unknown as SessionFixture).update(S, 'film', 'next'), S); // a new film: a new swarm
-	await expect.poll(() => watched(page)).toEqual(['film', 'film', 'next']);
+	await expect.poll(() => watched(page)).toEqual(['film', 'next']);
 });
