@@ -48,6 +48,21 @@ it('deletes a session nobody has been in for KEEP_MS a bounded batch at a time, 
 	expect(await t.query(api.cowatch.room, { token: 'new-room-token-1234567890' })).not.toBeNull();
 });
 
+it('wipe deletes every session a bounded batch at a time, and keeps whom starters trusted', async () => {
+	const t = convexTest(schema, modules);
+	const token = 'room-token-1234567890';
+	const ana = { peer: (await t.mutation(api.cowatch.create, { key: newKey(), token, peerSecret: 'peer-secret-1234567890', ...look })).peer, secret: 'peer-secret-1234567890' };
+	const bo = await t.mutation(api.cowatch.join, { key: newKey(), token, peerSecret: 'peer-secret-0987654321', ...look });
+	await t.mutation(api.cowatch.signal, { ...ana, to: await keyOf(t, bo.peer), data: 'offer' });
+	await chatter(t, token, ana.peer, 2500); // more than one transaction deletes
+	await t.run((ctx) => ctx.db.insert('cowatchTrusted', { by: 'ana', of: 'bo' }));
+	await t.mutation(internal.cowatch.wipe, {});
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
+	for (const table of ['cowatchChat', 'cowatchPresence', 'cowatchSignals', 'cowatchPeers', 'cowatchRooms'] as const)
+		expect(await t.run((ctx) => ctx.db.query(table).collect())).toEqual([]);
+	expect(await t.run((ctx) => ctx.db.query('cowatchTrusted').collect())).toHaveLength(1);
+});
+
 it('keeps an old session someone is still in', async () => {
 	const t = convexTest(schema, modules);
 	const auth = { peer: (await t.mutation(api.cowatch.create, { key: newKey(), token: 'room-token-1234567890', peerSecret: 'peer-secret-1234567890', ...look })).peer, secret: 'peer-secret-1234567890' };

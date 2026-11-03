@@ -565,6 +565,19 @@ export const trimChat = internalMutation({
 	}
 });
 
+/** Delete every session, DROP_ROWS rows at a time, each batch scheduling the next: for a deploy that reshapes them. Whom
+ * starters trusted (cowatchTrusted) stays. */
+export const wipe = internalMutation({
+	args: {},
+	handler: async (ctx) => {
+		for (const table of ['cowatchChat', 'cowatchPresence', 'cowatchSignals', 'cowatchPeers', 'cowatchRooms'] as const) {
+			const rows = await ctx.db.query(table).take(DROP_ROWS);
+			for (const r of rows) await ctx.db.delete(r._id);
+			if (rows.length) return void (await ctx.scheduler.runAfter(0, internal.cowatch.wipe, {}));
+		}
+	}
+});
+
 /** Delete a session: its chat, presence, signals and peers DROP_ROWS at a time, then the room. */
 export const dropRoom = internalMutation({
 	args: { room: v.id('cowatchRooms') },
