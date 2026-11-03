@@ -22,6 +22,7 @@
 	import { DEFAULT_THEME, type Learnsub, type Theme } from './learnsub';
 	import { defaultTranslation } from '../learnsub/versions';
 	import { loadTranslationPreference, saveTranslationPreference } from './translation-preference';
+	import { loadSubtitleSizes, saveSubtitleSizes, sizedLimits, sizedTheme, SUBTITLE_SIZES, type SubtitleSizes } from './subtitle-size';
 	import { languageName, readingAids as aidsOf, readingTheme } from '../languages';
 	import { learningLanguage, nativeLanguage } from '../native-language.svelte.ts';
 	import { t } from '../i18n/index.svelte';
@@ -122,6 +123,9 @@
 	// Reading aids are offered for the language the viewer is learning (set on /you).
 	const readingAids = $derived(!plain && !!lang && lang === learningLanguage.code && !!aidsOf(lang));
 	let th = $derived({ ...theme, show_src: showSrc, ...readingTheme(lang, readingAids ? readings : null) });
+	const sizes = $state(loadSubtitleSizes());
+	$effect(() => saveSubtitleSizes(sizes));
+	let shownTh = $derived(sizedTheme(th, sizes));
 	let selectedTranslation = $state(0);
 	let showBoth = $state(false);
 	// Not reactive: read when a film opens or "Show both" changes, written when the viewer picks.
@@ -156,8 +160,8 @@
 		above: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.kana)),
 		line: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.romaji))
 	});
-	let blocks = $derived(plan(selectedUnits, th, trLang));
-	let topBlocks = $derived(plan(topUnits, th, topLang));
+	let blocks = $derived(plan(selectedUnits, shownTh, trLang, sizedLimits(sizes)));
+	let topBlocks = $derived(plan(topUnits, shownTh, topLang, sizedLimits(sizes)));
 	// These are the renderer's complete display intervals, not speech/word or raw cue timings.
 	// The bottom translation drives navigation, repeat and the single-track ASS download.
 	let frames = $derived(plain ? (subtitleTrack?.cues ?? []).map((c) => ({ start: c.start / 1000, end: c.end / 1000 })) : blocks.map((b) => ({ start: b.t0, end: b.t1 })));
@@ -396,7 +400,7 @@
 
 	let saveError = $state('');
 	function saveSubs() {
-		const u = URL.createObjectURL(new Blob([toAss(blocks, th, lang, safeOffset, trLang)], { type: 'text/x-ssa' }));
+		const u = URL.createObjectURL(new Blob([toAss(plan(selectedUnits, th, trLang), th, lang, safeOffset, trLang)], { type: 'text/x-ssa' }));
 		saveAs(u, `${baseName(name)}.ass`, handle)
 			.then(() => (saveError = ''), (e) => (saveError = t('watch.player.cantSaveSubs', { reason: errorText(e) })))
 			.finally(() => URL.revokeObjectURL(u));
@@ -414,10 +418,10 @@
 					onerror={() => { if (selectedAudio == null) error = t('watch.player.cantPlay', { name }); }}
 					ontimeupdate={updateTime} onseeking={onSeeking} onended={() => loopRange && restartLoop()}></video>
 				{#if plain}
-					<div class="plain-subtitles">{#if subtitlesVisible}{#each subtitleTrack?.cues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) ?? [] as cue}<div dir="auto">{cue.text}</div>{/each}{/if}</div>
+					<div class="plain-subtitles" style:--size={sizes.plain / 100}>{#if subtitlesVisible}{#each subtitleTrack?.cues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) ?? [] as cue}<div dir="auto">{cue.text}</div>{/each}{/if}</div>
 				{:else}
-					<Subtitles {blocks} {time} theme={th} {lang} {trLang} />
-					{#if dual}<Subtitles blocks={topBlocks} {time} theme={th} {lang} trLang={topLang} position="top" />{/if}
+					<Subtitles {blocks} {time} theme={shownTh} {lang} {trLang} />
+					{#if dual}<Subtitles blocks={topBlocks} {time} theme={shownTh} {lang} trLang={topLang} position="top" />{/if}
 				{/if}
 			</div>
 			{@render overlay?.()}
@@ -501,12 +505,16 @@
 	</media-container>
 </video-player>
 {#if error}<p class="error small" role="alert">{error} <ReportButton category={sync ? 'together' : 'playback'} detail={error} /></p>{/if}
+{#snippet sizeChoice(label: string, key: keyof SubtitleSizes)}
+	<label>{label} <select bind:value={sizes[key]}>{#each SUBTITLE_SIZES as size (size)}<option value={size}>{size}%</option>{/each}</select></label>
+{/snippet}
 <div class="player-bar">
 	{#if learnsub && learnsub.translations.length > 1}
 		<label><input type="checkbox" checked={showBoth} onchange={(e) => setShowBoth(e.currentTarget.checked)} /> {t('watch.player.showBoth')}</label>
 		<label><span class="translation-label">{dual ? t('watch.player.lowerTranslation') : t('watch.player.translation')}</span> <select bind:value={selectedTranslation} onchange={(e) => chooseTranslation(Number(e.currentTarget.value))}>{#each learnsub.translations as x, i (i)}<option value={i}>{t('translation.label', { language: languageName(x.language), kind: x.kind })}</option>{/each}</select></label>
 	{/if}
 	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> {t('watch.player.spokenWords')}</label>{/if}
+	{#if !plain}{@render sizeChoice(t('watch.player.spokenSize'), 'spoken')}{@render sizeChoice(t('watch.player.translationSize'), 'translation')}{:else}{@render sizeChoice(t('watch.player.subtitleSize'), 'plain')}{/if}
 	{#if readingAids}<Readings {lang} has={hasReadings} />{/if}
 	<label>{plain ? t('watch.player.timingOffset') : t('watch.player.fileSync')} <input type="number" step="0.05" bind:value={offset} /> {t('watch.player.seconds')}</label>
 	<ReportButton label="sync" category="playback" onreport={report} />
@@ -550,7 +558,7 @@
 	}
 	.picture { position: absolute; width: min(100cqw, calc(100cqh * var(--ar))); height: min(100cqh, calc(100cqw / var(--ar))); left: 50%; top: 50%; transform: translate(-50%, -50%); container-type: size; }
 	video { display: block; width: 100%; height: 100%; }
-	.plain-subtitles { position: absolute; bottom: 6%; left: 4%; right: 4%; pointer-events: none; text-align: center; white-space: pre-line; font-size: clamp(14px, 4cqh, 42px); line-height: 1.3; color: oklch(.97 0 0); text-shadow: 0 1px 3px oklch(.1 0 0), 1px 0 2px oklch(.1 0 0), -1px 0 2px oklch(.1 0 0); }
+	.plain-subtitles { position: absolute; bottom: 6%; left: 4%; right: 4%; pointer-events: none; text-align: center; white-space: pre-line; font-size: calc(clamp(14px, 4cqh, 42px) * var(--size)); line-height: 1.3; color: oklch(.97 0 0); text-shadow: 0 1px 3px oklch(.1 0 0), 1px 0 2px oklch(.1 0 0), -1px 0 2px oklch(.1 0 0); }
 	.controls { position: relative; flex-shrink: 0; padding: 0 14px 8px; background: #14171b; color-scheme: dark; }
 	.control-row { display: flex; align-items: center; gap: 4px; }
 	.icon-button, select { font: inherit; color: #c9ced5; background: transparent; border: 0; border-radius: 6px; cursor: pointer; transition: background 120ms, color 120ms; }

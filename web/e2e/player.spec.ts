@@ -82,10 +82,10 @@ test('displays both translations with independent timing and matching, and swaps
 	await page.getByRole('combobox', { name: 'Lower translation', exact: true }).selectOption('0');
 	await expect(top).toContainText('Good day');
 	await expect(bottom).toContainText('Hello');
-	await page.getByLabel('Spoken words').uncheck();
+	await page.getByLabel('Spoken words', { exact: true }).uncheck();
 	await expect(top).not.toContainText('Bonjour');
 	await expect(bottom).not.toContainText('Bonjour');
-	await page.getByLabel('Spoken words').check();
+	await page.getByLabel('Spoken words', { exact: true }).check();
 	await seek(page, 5.6);
 	await expect(top).toContainText('Good day');
 	await expect(bottom).not.toContainText('Hello');
@@ -130,11 +130,11 @@ test('keeps the settings bar steady and places equally tall download and watch-t
 	for (const width of [1440, 390]) {
 		await page.setViewportSize({ width, height: 900 });
 		await page.getByLabel('Show both').scrollIntoViewIfNeeded();
-		const spoken = page.getByLabel('Spoken words');
+		const spoken = page.getByLabel('Spoken words', { exact: true });
 		const sync = page.getByLabel('File sync');
 		const before = [await spoken.boundingBox(), await sync.boundingBox()];
 		await page.getByLabel('Show both').check();
-		await expect(page.locator('.player-bar select')).toHaveCount(1);
+		await expect(page.locator('.player-bar select')).toHaveCount(3);
 		await expect(page.getByRole('combobox', { name: 'Lower translation', exact: true })).toBeVisible();
 		expect([await spoken.boundingBox(), await sync.boundingBox()]).toEqual(before);
 		await page.getByLabel('Show both').uncheck();
@@ -435,4 +435,43 @@ test('Space, K and F work from anywhere on the page except text fields', async (
 	await expect(page.locator('#typing')).toHaveValue(' kf');
 	expect(await paused()).toBe(true);
 	await expect(expanded).toHaveCount(0);
+});
+
+test('subtitle sizes scale each kind of line, keep it on screen, and are kept for the next film', async ({ page }, testInfo) => {
+	const spoken = 'Bonjour tout le monde et merci beaucoup pour cette belle soirée que nous passons tous ensemble ici';
+	const shown = 'Hello everyone and thank you very much for this lovely evening that we are all spending together here tonight';
+	const spans = (text: string) => [...text.matchAll(/\S+/g)].map((m) => [0, [m.index, m.index + m[0].length]] as [number, [number, number]]);
+	const srcSpans = spans(spoken);
+	const trSpans = spans(shown);
+	const long: Timings = { ...timings, source: { cues: [[1000, 7000, 'unused']], texts: [spoken] }, translations: [{
+		kind: 'subtitles', language: 'en', provenance: 'unknown', cues: [[1000, 7000, 'unused']], texts: [shown],
+		units: [{ start: 1, end: 7, src: srcSpans.map(([i, r], k) => [i, r, 2 + k * 0.2, 2.15 + k * 0.2]), tr: trSpans,
+			influence: trSpans.map((_, t) => srcSpans.map((_, s) => Number(s === Math.floor(t * srcSpans.length / trSpans.length)))) }] }] };
+	await openPlayer(page, long);
+	await seek(page, 3);
+	const lines = page.locator('.subs-layer .ln');
+	const measure = () => lines.evaluateAll((ls) => {
+		const picture = document.querySelector('.picture')!.getBoundingClientRect();
+		const texts = ls.map((l) => (l as HTMLElement).querySelector('.layer')!);
+		return { count: ls.length, sizes: ls.map((l) => parseFloat(getComputedStyle(l).fontSize)),
+			onScreen: texts.every((l) => { const r = document.createRange(); r.selectNodeContents(l); const b = r.getBoundingClientRect();
+				return b.left >= picture.left && b.right <= picture.right && b.top >= picture.top && b.bottom <= picture.bottom; }) };
+	});
+	await expect(lines.first()).toBeVisible();
+	const before = await measure();
+	await page.locator('.learn-player').screenshot({ path: testInfo.outputPath('learnsub-100.png') });
+	await page.getByLabel('Spoken words size').selectOption('200');
+	await page.getByLabel('Translation size').selectOption('200');
+	await expect.poll(async () => (await measure()).count).toBeGreaterThan(before.count);
+	const after = await measure();
+	expect(Math.max(...after.sizes)).toBeCloseTo(Math.max(...before.sizes) * 2, 1);
+	expect(after.onScreen).toBe(true);
+	// Larger text doesn't scatter the spoken words into scraps.
+	expect((await page.locator('.subs-layer .ln').first().locator('.fill').textContent())!.split(/\s+/).length).toBeGreaterThan(3);
+	await page.locator('.learn-player').screenshot({ path: testInfo.outputPath('learnsub-200.png') });
+	await page.getByLabel('Translation size').selectOption('75');
+	await page.reload();
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await expect(page.getByLabel('Spoken words size')).toHaveValue('200');
+	await expect(page.getByLabel('Translation size')).toHaveValue('75');
 });

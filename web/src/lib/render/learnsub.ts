@@ -45,7 +45,7 @@ export interface Learnsub {
 
 /** `reading_inline`: the spoken language's above-aid (show_furigana) replaces the word instead of riding over it
  * (languages.ts READING_AIDS). */
-export type Theme = typeof defaultTheme & { reading_inline?: boolean };
+export type Theme = typeof defaultTheme & { reading_inline?: boolean; max_romaji_cols?: number };
 export const DEFAULT_THEME: Theme = defaultTheme;
 
 /** Normalize cached/co-watch render data before it reaches the current-only player. Version 2 and older came from

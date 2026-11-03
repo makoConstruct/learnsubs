@@ -168,7 +168,7 @@ export function planUnit(u: Unit, th: Theme, trLang = ''): Omit<Block, 'slot' | 
 	const trLines = tr.length ? breakTr(tr, th.max_tr_cols, joiner) : [];
 	const srcLines = showSrc ? breakLines(src.map((w) => cols(w.surface)), th.max_src_cols) : [];
 	// romaji is Latin, so it breaks like a spaced translation
-	const romajiLines = showRomaji ? breakLines(src.map((w) => cols(romajiText(w)) + 1), th.max_tr_cols) : [];
+	const romajiLines = showRomaji ? breakLines(src.map((w) => cols(romajiText(w)) + 1), th.max_romaji_cols ?? th.max_tr_cols) : [];
 	let height = trLines.length * th.tr_size * th.line_height;
 	if (srcLines.length + romajiLines.length) height += th.src_gap + (srcLines.length + romajiLines.length) * th.src_size * th.line_height;
 	if (furigana) height += srcLines.length * th.furigana_size * th.line_height;
