@@ -185,6 +185,9 @@ export class Swarm {
 	 * tiers held while it drained, and uneven started 4 s later (49.0 s against 44.7 without it, 44.6 at db5c85c). */
 	stallByDrain = false;
 	readonly split = { off: true, saturated: false, U: 0, targets: {} as Record<number, Record<string, number>>, sent: {} as Record<string, number>, inputs: [] as Want[] };
+	/** Whether a dial's signals to a peer go through Convex (`sure`: they're sent so): its descriptions then go whole
+	 * (transport.ts). Lanes' never do. */
+	throughConvex: (to: string, link: string, sure: boolean) => boolean = () => false;
 	private beats = 0;
 	private cards = new Cards(); // its own telemetry card and the newest of each room peer's
 	private cardBefore: Telemetry | null = null; // its telemetry at its previous card
@@ -392,6 +395,7 @@ export class Swarm {
 		}, relay);
 		this.links.set(id, link);
 		if (!lane) {
+			link.whole = () => via !== 'mesh' && this.throughConvex(remote, id, via === 'sure');
 			// Its channel can open, and the other end's hello arrive, before this end is done signalling.
 			const inbox: unknown[] = [];
 			this.inboxes.set(link, inbox);
@@ -660,13 +664,13 @@ export class Swarm {
 		if (s.k === 'answer') {
 			const link = existing;
 			if (link && link.role === 'offerer' && !link.closed && !link.pc.remoteDescription) {
-				try { await link.description('answer', s.sdp); } catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', t('cowatch.failure.answerApply'), e)); }
+				try { await link.description('answer', s.sdp, s.whole); } catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', t('cowatch.failure.answerApply'), e)); }
 			}
 			return;
 		}
 		if (existing) {
 			if (s.k === 'offer' && this.reversed.has(s.link) && !existing.pc.remoteDescription) {
-				try { await existing.description('offer', s.sdp); await existing.describe('answer'); }
+				try { await existing.description('offer', s.sdp, s.whole); await existing.describe('answer'); }
 				catch (e) { existing.fail(e instanceof ConnectionError ? e : failure('answer', t('cowatch.failure.reverseAnswer'), e)); }
 			}
 			return;
@@ -682,7 +686,7 @@ export class Swarm {
 				link.channel(pc.createDataChannel(CHANNEL, { ordered: true }));
 				await link.describe('offer');
 			} else {
-				await link.description('offer', s.sdp);
+				await link.description('offer', s.sdp, s.whole);
 				await link.describe('answer');
 			}
 		} catch (e) {

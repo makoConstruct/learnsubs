@@ -861,6 +861,23 @@ describe('Swarm: which links ask for relays', () => {
 		expect(sent).toEqual([['x', s, false], ['x', s, true]]);
 		sw.close();
 	});
+	// Through Convex each signal is a call: a description goes with its candidates in it, and none after (transport.ts).
+	it('a dial\'s descriptions go whole when its signals go through Convex, as the session says; over the mesh, and lanes\', never', async () => {
+		vi.stubGlobal('RTCPeerConnection', class { getConfiguration() { return {}; } close() {} });
+		try {
+			const sw = new Swarm('film-1', 'me', async () => {}, null), said: unknown[][] = [];
+			sw.throughConvex = (to, link, sure) => { said.push([to, link, sure]); return to === 'far' || sure; };
+			const inside = sw as unknown as { connect(remote: string, id: string, role: string, via: string, relay: boolean, lane?: unknown): Promise<Link> };
+			const whole = async (remote: string, via: string, lane?: unknown) => (await inside.connect(remote, `${remote} ${via}`, 'offerer', via, false, lane)).whole();
+			expect(await whole('far', 'convex')).toBe(true);
+			expect(await whole('near', 'convex')).toBe(false);
+			expect(await whole('near', 'sure')).toBe(true);
+			expect(await whole('far', 'mesh')).toBe(false);
+			expect(await whole('far', 'convex', async () => {})).toBe(false); // a further lane's, over its first
+			expect(said).toEqual([['far', 'far convex', false], ['near', 'near convex', false], ['near', 'near sure', true]]);
+			sw.close();
+		} finally { vi.unstubAllGlobals(); }
+	});
 	it('takes an incoming link without relays', async () => {
 		const { sw, asked } = await asking();
 		asked.length = 0;

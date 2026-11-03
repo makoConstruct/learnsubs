@@ -26,7 +26,10 @@ export function sameSecret(a: string, b: string) {
 	return d === 0;
 }
 const MAX_PEERS = 500; // rows in a session, including people who left (rejoin takes theirs back)
-const MAX_WAITING = 200; // signals waiting for a peer: it takes them as they come, and more would be too much to read
+// Signals waiting for a peer from one other, and how long each is kept: the recipient takes them as they come, and
+// saying so would be a call. Older ones go with the sender's next.
+const MAX_WAITING = 32, WAITING_MS = 60_000;
+const MAX_INBOX = 200; // signals a peer reads at once
 const DOOR_MS = 12.5 * 60_000, DOOR_SIZE = 16; // the door list: rows seen this recently, and how many it gives
 
 async function me(ctx: QueryCtx, peer: Id<'cowatchPeers'>, s: string) {
@@ -180,7 +183,7 @@ async function leave(ctx: MutationCtx, peer: Id<'cowatchPeers'>, secret: string)
 	const p = await ctx.db.get(peer);
 	if (!p || !sameSecret(p.secret, secret)) return;
 	await ctx.db.patch(peer, { seen: 0 });
-	for (const s of await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', peer)).take(MAX_WAITING)) await ctx.db.delete(s._id);
+	for (const s of await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', peer)).take(MAX_INBOX)) await ctx.db.delete(s._id);
 	if (await ctx.db.get(p.room)) await ctx.db.patch(p.room, { used: Date.now() });
 }
 export const leaveNow = mutation({ args: auth, handler: (ctx, { peer, secret }) => leave(ctx, peer, secret) });
@@ -248,7 +251,7 @@ export const relays = query({
 });
 
 /** Whether it's waiting for them now: not for someone who left (a reloading page, until it rejoins) or with too many
- * waiting. */
+ * from this peer waiting. Only this pair's are read, so signals to one peer from others don't conflict. */
 export const signal = mutation({
 	args: { ...auth, to: v.string(), data: v.string() },
 	handler: async (ctx, { peer, secret, to, data }) => {
@@ -256,36 +259,28 @@ export const signal = mutation({
 		const t = await rowWithKey(ctx, p.room, to);
 		if (!t?.seen) return false;
 		if (data.length > 64_000) throw new ConvexError('signal too large');
-		if ((await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', t._id)).take(MAX_WAITING)).length >= MAX_WAITING) return false;
-		await ctx.db.insert('cowatchSignals', { to: t._id, from: peer, data });
+		const now = Date.now();
+		let waiting = 0;
+		for (const s of await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', t._id).eq('from', p.key)).take(MAX_WAITING)) {
+			if (now - s._creationTime > WAITING_MS) await ctx.db.delete(s._id);
+			else waiting++;
+		}
+		if (waiting >= MAX_WAITING) return false;
+		await ctx.db.insert('cowatchSignals', { to: t._id, from: p.key, data });
 		return true;
 	}
 });
 
-/** The signals waiting for the peer with `key`; null once its row isn't theirs: taken by another of its browser's tabs,
- * or deleted with the room. */
+/** The signals waiting for the peer with `key`, each sender's in order, the ones it has handled too; null once its row
+ * isn't theirs: taken by another of its browser's tabs, or deleted with the room. It reads no other row, so others'
+ * changes don't run it again. */
 export const signals = query({
 	args: { ...auth, key: v.string() },
 	handler: async (ctx, { peer, secret, key }) => {
 		const p = await ctx.db.get(peer);
 		if (!p || !sameSecret(p.secret, secret) || p.key !== key) return null;
-		const waiting = await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', peer)).take(MAX_WAITING);
-		const from = await Promise.all(waiting.map((s) => ctx.db.get(s.from)));
-		return waiting.flatMap((s, i) => {
-			const key = from[i]?.key;
-			return key ? [{ _id: s._id, from: key, data: s.data }] : [];
-		});
-	}
-});
-
-export const ack = mutation({
-	args: { ...auth, ids: v.array(v.id('cowatchSignals')) },
-	handler: async (ctx, { peer, secret, ids }) => {
-		await me(ctx, peer, secret);
-		for (const id of ids) {
-			const s = await ctx.db.get(id);
-			if (s?.to === peer) await ctx.db.delete(id);
-		}
+		const waiting = await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', peer)).take(MAX_INBOX);
+		return waiting.map((s) => ({ _id: s._id, from: s.from, data: s.data }));
 	}
 });
 

@@ -12,18 +12,18 @@ function openSignal(data: string): Rec | null {
 }
 
 type Envelope = Readonly<{ _id: string; from: string; data: string }>;
-/** Signals through Convex, each a signed record: one that doesn't verify is acknowledged and dropped. A room link's go to
- * `onRoom` at once; a film's are kept until a matching swarm accepts them. Re-run drain when the film becomes ready. */
+/** Signals through Convex, each a signed record: one that doesn't verify is dropped. A room link's go to `onRoom` at
+ * once; a film's are kept until a matching swarm accepts them. Re-run drain when the film becomes ready. Convex keeps
+ * them a while after (cowatch.ts signal): each is handled once, by its id. */
 export class SignalInbox {
 	private pending = new Map<string, Envelope>();
 	private handled = new Set<string>();
 	private running = false;
 	private again = false;
 	private closed = false;
-	private retry: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(private to: { room: Uint8Array; me: Key }, private deliver: (from: string, signal: Signal) => Promise<boolean>,
-		private onRoom: (from: Key, r: Rec) => void, private ack: (ids: string[]) => Promise<unknown>, private invalid: () => void) {}
+		private onRoom: (from: Key, r: Rec) => void, private invalid: () => void) {}
 
 	update(list: readonly Envelope[]): void {
 		const ids = new Set(list.map((s) => s._id));
@@ -39,35 +39,23 @@ export class SignalInbox {
 		try {
 			for (const [id, row] of this.pending) {
 				if (this.closed) return;
-				if (this.handled.has(id)) continue;
+				const done = () => { this.handled.add(id); this.pending.delete(id); };
 				const r = openSignal(row.data);
-				if (!r || r.author !== row.from || r.body.kind !== 'signal' || r.body.to !== this.to.me || !(await verify(this.to.room, r))) { this.handled.add(id); continue; }
+				if (!r || r.author !== row.from || r.body.kind !== 'signal' || r.body.to !== this.to.me || !(await verify(this.to.room, r))) { done(); continue; }
 				if (this.closed) return;
 				let signal: Signal;
 				try { signal = parseSignal(r.body.signal); }
-				catch { this.invalid(); this.handled.add(id); continue; }
+				catch { this.invalid(); done(); continue; }
 				if (signal.film === ROOM_CHANNEL) {
 					this.onRoom(row.from, r);
-					this.handled.add(id);
+					done();
 				}
-				else if (await this.deliver(row.from, signal)) this.handled.add(id);
-			}
-			const ids = [...this.handled];
-			if (ids.length && !this.closed) {
-				try {
-					await this.ack(ids);
-					clearTimeout(this.retry);
-					for (const id of ids) this.pending.delete(id);
-				} catch {
-					// Already delivered: retry only acknowledgement, never the offer or answer.
-					clearTimeout(this.retry);
-					this.retry = setTimeout(() => { void this.drain(); }, 2000);
-				}
+				else if (await this.deliver(row.from, signal)) done();
 			}
 		} finally {
 			this.running = false;
 			if (this.again) { this.again = false; void this.drain(); }
 		}
 	}
-	close(): void { this.closed = true; clearTimeout(this.retry); this.pending.clear(); this.handled.clear(); }
+	close(): void { this.closed = true; this.pending.clear(); this.handled.clear(); }
 }

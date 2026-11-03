@@ -44,7 +44,7 @@ const rows = <N extends 'cowatchRooms' | 'cowatchPeers' | 'cowatchSignals' | 'co
 it('the public functions are exactly this list', () => {
 	const kind = (f: unknown) => (f as { isPublic?: boolean }).isPublic ? 'public' : (f as { isInternal?: boolean }).isInternal ? 'internal' : null;
 	const named = (k: string) => Object.entries(cowatch).filter(([, f]) => kind(f) === k).map(([name]) => name).sort();
-	expect(named('public')).toEqual(['ack', 'attest', 'bring', 'clock', 'create', 'door', 'exists', 'join', 'leaveNow', 'rejoin', 'relays', 'saveEveryone', 'saveTrust', 'signal', 'signals'].sort());
+	expect(named('public')).toEqual(['attest', 'bring', 'clock', 'create', 'door', 'exists', 'join', 'leaveNow', 'rejoin', 'relays', 'saveEveryone', 'saveTrust', 'signal', 'signals'].sort());
 	expect(named('internal')).toEqual(['dropRoom', 'leaveBeacon', 'tidy', 'vouchedKey', 'wipe']);
 });
 
@@ -52,7 +52,7 @@ describe('tidying', () => {
 	it('tidy deletes a room with no peer seen for KEEP_MS, a bounded batch at a time, and keeps a recent one', async () => {
 		const t = convexTest(schema, modules);
 		const ana = await starting(t), bo = await entering(t, ana.token);
-		await t.run(async (ctx) => { for (let i = 0; i < 2500; i++) await ctx.db.insert('cowatchSignals', { to: ana.auth.peer, from: bo.auth.peer, data: `${i}` }); });
+		await t.run(async (ctx) => { for (let i = 0; i < 2500; i++) await ctx.db.insert('cowatchSignals', { to: ana.auth.peer, from: bo.key, data: `${i}` }); });
 		await t.mutation(api.cowatch.leaveNow, bo.auth);
 		vi.setSystemTime(Date.now() + KEEP_MS + MIN);
 		const recent = await starting(t);
@@ -89,7 +89,7 @@ describe('tidying', () => {
 		const t = convexTest(schema, modules);
 		const ana = await starting(t), bo = await entering(t, ana.token);
 		await t.mutation(api.cowatch.signal, { ...ana.auth, to: bo.key, data: 'offer' });
-		await t.run(async (ctx) => { for (let i = 0; i < 2500; i++) await ctx.db.insert('cowatchSignals', { to: ana.auth.peer, from: bo.auth.peer, data: `${i}` }); });
+		await t.run(async (ctx) => { for (let i = 0; i < 2500; i++) await ctx.db.insert('cowatchSignals', { to: ana.auth.peer, from: bo.key, data: `${i}` }); });
 		await t.run((ctx) => ctx.db.insert('cowatchTrusted', { by: 'ana', of: 'bo' }));
 		await t.mutation(internal.cowatch.wipe, {});
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -400,8 +400,23 @@ describe('the door', () => {
 		expect(got).toEqual([{ _id: expect.any(String), from: ana.key, data: 'offer' }]);
 		expect(await t.query(api.cowatch.signals, { ...cy.auth, key: cy.key })).toEqual([]);
 		expect(await t.query(api.cowatch.signals, { ...ana.auth, key: ana.key })).toEqual([]);
-		await t.mutation(api.cowatch.ack, { ...bo.auth, ids: [got[0]._id] });
-		expect(await t.query(api.cowatch.signals, { ...bo.auth, key: bo.key })).toEqual([]);
+	});
+
+	// Nobody says a signal was handled (a call each): they go with their sender's next to the same peer, once a minute old.
+	it('a sender\'s signals stay a minute, go with its next after that, and at most 32 wait for one peer; others\' are apart', async () => {
+		const t = convexTest(schema, modules);
+		const ana = await starting(t), bo = await entering(t, ana.token), cy = await entering(t, ana.token);
+		const send = (who: typeof ana, data: string) => t.mutation(api.cowatch.signal, { ...who.auth, to: bo.key, data });
+		const inbox = async () => (await t.query(api.cowatch.signals, { ...bo.auth, key: bo.key }))!.map((s) => `${s.from === ana.key ? 'ana' : 'cy'} ${s.data}`);
+		for (let i = 0; i < 32; i++) expect(await send(ana, `${i}`)).toBe(true);
+		expect(await send(ana, 'over')).toBe(false);
+		expect(await send(cy, 'offer')).toBe(true); // ana's don't count against cy
+		vi.setSystemTime(Date.now() + 30_000);
+		expect(await send(ana, 'still over')).toBe(false);
+		vi.setSystemTime(Date.now() + 31_000);
+		expect(await inbox()).toHaveLength(33); // handled or not, until ana's next
+		expect(await send(ana, 'next')).toBe(true);
+		expect((await inbox()).sort()).toEqual(['ana next', 'cy offer']);
 	});
 
 	// A dial it isn't waiting for would hold a pair's tie-break until it timed out: the sender gives it up at once instead.

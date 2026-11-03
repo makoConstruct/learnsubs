@@ -4,7 +4,7 @@ import { STUN_SERVERS, type IceServer } from '../../../convex/cowatchIce';
 export type Stage = 'setup' | 'signalling' | 'answer' | 'ice' | 'channel' | 'welcome' | 'transfer';
 export type Failure = Readonly<{ stage: Stage; message: string; error?: string }>;
 export type SignalBody =
-	{ k: 'offer' | 'answer'; sdp: string } |
+	{ k: 'offer' | 'answer'; sdp: string; whole?: true } | // whole: its candidates are in it, and none follow
 	{ k: 'ice'; candidates: (RTCIceCandidateInit | null)[] } |
 	{ k: 'reverse' } | { k: 'cancel' } |
 	{ k: 'error'; stage: Stage };
@@ -266,7 +266,7 @@ export function signalBody(s: unknown): SignalBody {
 	if (!s || typeof s !== 'object' || !('k' in s)) throw new Error('Invalid signal');
 	if (s.k === 'reverse' || s.k === 'cancel') return { k: s.k };
 	if ((s.k === 'offer' || s.k === 'answer') && 'sdp' in s && typeof s.sdp === 'string' && s.sdp.length <= 64_000)
-		return { k: s.k, sdp: s.sdp };
+		return { k: s.k, sdp: s.sdp, ...('whole' in s && s.whole === true && { whole: true as const }) };
 	if (s.k === 'error' && 'stage' in s && typeof s.stage === 'string' && STAGES.includes(s.stage))
 		return { k: 'error', stage: s.stage as Stage };
 	if (s.k === 'ice') {

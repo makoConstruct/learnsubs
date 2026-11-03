@@ -22,7 +22,9 @@ import { fakeEntry } from './fake-entry';
 // closing a page is an HTTP action, not counted. The session's calls are given apart from the watch page's own
 // (PAGE_CALLS: the archive entry and file checks every /watch page makes, session or not), and the projection, from the
 // session's alone: every call until all had joined and play was pressed, plus the rest at its rate over the 2 hours left.
-// It fails if it saw no cowatch:join, as a WebSocket the init script missed would count nothing.
+// It fails if it saw no cowatch:join, as a WebSocket the init script missed would count nothing. It also gives, for each
+// joiner, the ms from its join call to its first room link and its first film link opening, and from its Join click (the
+// clock read before the join too) to its first room link.
 //
 // CALLS_BACKEND_LOG=1: the cross-check against what the backend executed. The run also streams the local backend's
 // function log (`scripts/convex-local logs --success --jsonl`) and prints, per function, its completions over the same
@@ -55,10 +57,25 @@ test.beforeAll(() => {
 test.afterAll(() => { stopTail(); rmSync(directory, { recursive: true, force: true }); });
 
 type Call = [at: number, kind: 'mutation' | 'action' | 'query' | 'result', name: string];
-/** Before the page's code: every function call it sends to Convex, and every result its subscriptions get. */
+/** Before the page's code: every function call it sends to Convex, and every result its subscriptions get; and when
+ * its first data channel of each label opened (`opened`: a room link's, `room/1`, a film's, `film/8`). */
 function countCalls() {
-	const w = window as unknown as { calls: Call[] }, send = WebSocket.prototype.send, queries = new WeakMap<WebSocket, Map<number, string>>();
+	const w = window as unknown as { calls: Call[]; opened: Record<string, number> }, send = WebSocket.prototype.send, queries = new WeakMap<WebSocket, Map<number, string>>();
 	w.calls = [];
+	w.opened = {};
+	const watch = (dc: RTCDataChannel) => dc.addEventListener('open', () => { w.opened[dc.label] ??= Date.now(); });
+	const Pc = RTCPeerConnection;
+	window.RTCPeerConnection = class extends Pc {
+		constructor(c?: RTCConfiguration) {
+			super(c);
+			this.addEventListener('datachannel', (e) => watch(e.channel));
+		}
+		createDataChannel(label: string, init?: RTCDataChannelInit) {
+			const dc = super.createDataChannel(label, init);
+			watch(dc);
+			return dc;
+		}
+	};
 	WebSocket.prototype.send = function (d) {
 		let ids = queries.get(this);
 		if (!ids) {
@@ -113,18 +130,28 @@ test('the Convex calls of one session', async ({ browser }) => {
 	await first.getByRole('button', { name: 'Start the session' }).click();
 	await expect(first).toHaveURL(/cowatch=/);
 	const link = (await first.getByLabel('Session link').inputValue()).replace(/^https?:\/\/[^/]+/, base());
-	const pages = [first];
+	const pages = [first], linked: { room?: number; film?: number; click?: number }[] = [];
 	for (const name of NAMES.slice(1, PEERS)) {
 		const page = await person(browser);
 		await page.goto(link);
 		await page.getByLabel('Your name').fill(name);
+		const clicked = Date.now();
 		await page.getByRole('button', { name: 'Join' }).click();
 		await hasFilm(page);
 		pages.push(page);
+		// From its join going to Convex to its first room link, and its first film link, open; and from the click (the
+		// clock read before the join too) to its first room link.
+		linked.push(await page.evaluate((clicked) => {
+			const w = window as unknown as { calls: Call[]; opened: Record<string, number> }, at = w.calls.find(([, , name]) => name === 'cowatch:join')?.[0];
+			const since = (t?: number, from = at) => (from && t ? t - from : undefined);
+			return { room: since(w.opened['room/1']), film: since(w.opened['film/8']), click: since(w.opened['room/1'], clicked) };
+		}, clicked));
 	}
 	await first.getByRole('button', { name: 'Play', exact: true }).click();
 	const joined = Date.now(), end = t0 + MINUTES * 60_000;
 	console.log(`calls: ${PEERS} joined and play pressed after ${((joined - t0) / 1000).toFixed(0)} s; counting until ${MINUTES} min`);
+	const ms = (of: (number | undefined)[]) => of.map((t) => t ?? '-').join(', ');
+	console.log(`join to first room link, ms: ${ms(linked.map((l) => l.room))}; to first film link: ${ms(linked.map((l) => l.film))}; click to first room link: ${ms(linked.map((l) => l.click))}`);
 	if (end > Date.now()) await new Promise((r) => setTimeout(r, end - Date.now()));
 
 	const calls = (await Promise.all(pages.map((p) => p.evaluate(() => (window as unknown as { calls: Call[] }).calls)))).flat().filter(([at]) => at <= end);
@@ -155,5 +182,5 @@ test('the Convex calls of one session', async ({ browser }) => {
 		console.log(`the backend's completions over the same ${MINUTES} min (everything using it then):`);
 		for (const [name, x] of Object.entries(backend).sort()) console.log(`  ${name.padEnd(22)} executed ${x.executed}, cached ${x.cached}`);
 	}
-	if (process.env.CALLS_OUT) writeFileSync(process.env.CALLS_OUT, JSON.stringify({ peers: PEERS, minutes: MINUTES, joinedS: (joined - t0) / 1000, session, page, byName, backend, calls }, null, 1));
+	if (process.env.CALLS_OUT) writeFileSync(process.env.CALLS_OUT, JSON.stringify({ peers: PEERS, minutes: MINUTES, joinedS: (joined - t0) / 1000, linked, session, page, byName, backend, calls }, null, 1));
 });

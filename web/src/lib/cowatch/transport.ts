@@ -17,6 +17,10 @@ const BUFFERED_S = 0.25; // how much a channel keeps queued, in seconds at the r
 // and the start's last blocks among them.
 const MIN_BUFFERED = 64 << 10, MAX_BUFFERED = 8 << 20;
 const IDLE_MS = 2000; // a channel that has sent nothing for this long measures its rate afresh when it sends again
+// A whole description goes once it has a public address (a srflx), or a relay's when it has relays, and no candidate has
+// come for SETTLE_MS; or when gathering ends; GATHER_MS at most. Gathering ends only once every server has answered: on the
+// dev Mac, against STUN_SERVERS, the srflx came 2-8 ms after the offer, the end 120-200 ms, with nothing more.
+const GATHER_MS = 2000, SETTLE_MS = 10;
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** A block a link sends, frame by frame: its bytes (filling as they come, on a peer still fetching it), whether frame
@@ -56,12 +60,17 @@ export class Link {
 	bytesOut = 0;
 	stage: Stage = 'setup';
 	problem: Failure | undefined;
+	/** Asked as it describes: its description goes whole, its candidates in it (gathered for GATHER_MS at most), and none
+	 * trickle after. For a link signalled through Convex, where each signal is a call. */
+	whole: () => boolean = () => false;
 	private started = performance.now();
 	private candidates: Candidates;
 	private pair: Diagnostic['pair'];
 	private iceSeen: RTCIceConnectionState[] = [];
 	private dtlsAtFailure: Diagnostic['dtlsAtFailure'];
 	private localSent = false;
+	private sealed = false; // its description went whole: no candidates go after it
+	private gathered = new Set<() => void>(); // told of each candidate, and of the end of them
 	private localCandidates: (RTCIceCandidateInit | null)[] = [];
 	private remoteCandidates: (RTCIceCandidateInit | null)[] = [];
 	private batch: (RTCIceCandidateInit | null)[] = [];
@@ -91,12 +100,17 @@ export class Link {
 			const candidate = c ? c.toJSON() : null;
 			// The server a srflx came from: the candidate's url (Chrome), or the event's (older browsers).
 			if (c) this.candidates.gathered(c.type, candidate?.candidate, (c as { url?: string | null }).url || (e as { url?: string | null }).url);
-			if (!this.localSent) this.localCandidates.push(candidate);
+			if (this.sealed) { /* in the description, or too late for it */ }
+			else if (!this.localSent) this.localCandidates.push(candidate);
 			else this.sendCandidate(candidate);
+			for (const heard of [...this.gathered]) heard();
 			this.update();
 		};
 		pc.onicecandidateerror = (e) => { this.candidates.error(e.errorCode, e.url, e.address); this.update(); };
-		pc.onicegatheringstatechange = () => this.update();
+		pc.onicegatheringstatechange = () => {
+			for (const heard of [...this.gathered]) heard();
+			this.update();
+		};
 		pc.onsignalingstatechange = () => this.update();
 		pc.oniceconnectionstatechange = () => {
 			if (this.iceSeen.at(-1) !== pc.iceConnectionState && this.iceSeen.length < 12) this.iceSeen.push(pc.iceConnectionState);
@@ -166,21 +180,54 @@ export class Link {
 			await this.pc.setLocalDescription(type === 'offer' ? await this.pc.createOffer() : await this.pc.createAnswer());
 		} catch (e) { throw failure(this.stage, t('cowatch.failure.createDescription', { type }), e); }
 		this.setStage('signalling');
+		const whole = this.whole();
+		if (whole) await this.gathering(GATHER_MS);
 		if (this.closed) throw failure('signalling', t('cowatch.failure.closedBeforeSend'));
-		try { await within(this.publish({ k: type, sdp: this.pc.localDescription!.sdp }), 10_000, () => failure('signalling', t('cowatch.failure.deliverTimeout', { type }))); }
+		try { await within(this.publish({ k: type, sdp: this.pc.localDescription!.sdp, ...(whole && { whole: true as const }) }), 10_000, () => failure('signalling', t('cowatch.failure.deliverTimeout', { type }))); }
 		catch (e) { throw failure('signalling', t('cowatch.failure.deliverFail', { type }), e); }
 		this.localSent = true;
-		for (const c of this.localCandidates.splice(0)) this.sendCandidate(c);
-		this.flushCandidates();
+		if (whole) {
+			this.sealed = true;
+			this.localCandidates = [];
+		} else {
+			for (const c of this.localCandidates.splice(0)) this.sendCandidate(c);
+			this.flushCandidates();
+		}
 		this.setStage(type === 'offer' ? 'answer' : 'ice');
 	}
-	async description(type: 'offer' | 'answer', sdp: string): Promise<void> {
+	/** Until it has the candidates that matter (SETTLE_MS), `ms` at most, or it closes. */
+	private gathering(ms: number): Promise<void> {
+		if (this.pc.iceGatheringState === 'complete' || this.closed) return Promise.resolve();
+		const relays = (this.pc.getConfiguration().iceServers ?? []).some((s) => [s.urls].flat().some((u) => /^turns?:/i.test(u)));
+		return new Promise((resolve) => {
+			let quiet: ReturnType<typeof setTimeout> | undefined;
+			const done = () => {
+				clearTimeout(timer); clearTimeout(quiet);
+				this.gathered.delete(heard); this.abort.signal.removeEventListener('abort', done);
+				resolve();
+			};
+			const heard = () => {
+				if (this.pc.iceGatheringState === 'complete') return done();
+				const { srflx, relay } = this.candidates.local;
+				if (!(relays ? relay : srflx || relay)) return;
+				clearTimeout(quiet);
+				quiet = setTimeout(done, SETTLE_MS);
+			};
+			const timer = setTimeout(done, ms);
+			this.gathered.add(heard);
+			this.abort.signal.addEventListener('abort', done, { once: true });
+			heard();
+		});
+	}
+	/** `whole`: its candidates are all in it, and none follow. */
+	async description(type: 'offer' | 'answer', sdp: string, whole = false): Promise<void> {
 		try { await this.pc.setRemoteDescription({ type, sdp }); }
 		catch (e) { throw failure('answer', t('cowatch.failure.rejectedRemote', { type }), e); }
-		// Non-trickling peers may still include candidates in SDP.
+		// A trickling end's may hold those gathered before it went too.
 		for (const line of sdp.split(/\r?\n/)) if (line.startsWith('a=candidate:')) this.candidates.received(line.slice(2));
 		this.setStage('ice');
 		for (const c of this.remoteCandidates.splice(0)) await this.candidate(c);
+		if (whole) await this.candidate(null);
 	}
 	async candidate(candidate: RTCIceCandidateInit | null): Promise<void> {
 		if (this.closed) return;

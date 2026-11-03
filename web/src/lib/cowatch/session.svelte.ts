@@ -214,13 +214,15 @@ export class Session {
 		const s = new Session(client, token);
 		await loadIdentity(client);
 		try {
-			await s.syncClock();
 			const before = tabKeys()[token]; // this tab's key before a reload: another, where keys last only the page
+			const mine = minesIn(stored('cowatch-peers', {}), token);
+			if (!identity.chosen && !mine.length) { s.stop(); return null; } // `join` reads the clock
+			await s.syncClock();
 			await s.claim();
 			// This key's row first, then this tab's before; any other this browser has that none of its tabs is using is
 			// taken back. A tab holds its key's lock however long it's been quiet; the page before a reload, a moment longer.
 			const rank = (m: Mine) => (m.key === s.key ? 2 : m.key === before ? 1 : 0);
-			const mine = minesIn(stored('cowatch-peers', {}), token).sort((a, b) => rank(b) - rank(a));
+			mine.sort((a, b) => rank(b) - rank(a));
 			for (const { peer, secret, key } of mine) {
 				if (key && key !== s.key && !(await keyFree(token, key, key === before ? TAB_WAIT_MS : 0))) continue;
 				const joined = await client.mutation(api.cowatch.rejoin, { peer, secret, key: s.key, token, as: await s.as() });
@@ -229,7 +231,6 @@ export class Session {
 				await s.begin(joined);
 				return s;
 			}
-			if (!identity.chosen && !mine.length) { s.stop(); return null; }
 			await s.enter();
 			return s;
 		} catch (e) { s.stop(); throw e; }
@@ -419,7 +420,8 @@ export class Session {
 		return this.room;
 	}
 
-	private async syncClock(samples = 4) {
+	/** The lower round trip's of two samples. */
+	private async syncClock(samples = 2) {
 		let best = Infinity;
 		for (let i = 0; i < samples; i++) {
 			const t0 = performance.now(), d0 = Date.now();
@@ -448,7 +450,7 @@ export class Session {
 		this.probe = probe({ iceServers: STUN_SERVERS }).then((p) => { this.reach = p.reach; return (this.mapping = p.mapping); });
 
 		const links = await this.joinRoom(joined);
-		const inbox = this.inbox = new SignalInbox({ room: this.roomId, me: this.key }, (from, sig) => { this.convexFilmLinks.add(sig.link); return this.toSwarm(from, sig); }, (from, r) => links.onConvexSignal(from, r), (ids) => this.client.mutation(api.cowatch.ack, { ...auth, ids: ids as Id<'cowatchSignals'>[] }),
+		const inbox = this.inbox = new SignalInbox({ room: this.roomId, me: this.key }, (from, sig) => { this.convexFilmLinks.add(sig.link); return this.toSwarm(from, sig); }, (from, r) => links.onConvexSignal(from, r),
 		() => { this.connectionFailure = failure('signalling', t('cowatch.failure.signalInvalid')).failure; });
 		// Null once Convex no longer has this tab in the room.
 		this.stops.push(this.client.onUpdate(api.cowatch.signals, { ...auth, key: this.key }, (list) => (list ? inbox.update(list) : void this.shutOut())));
@@ -680,6 +682,7 @@ export class Session {
 			source = { meta: new TextEncoder().encode(JSON.stringify(this.local.meta)), file: this.local.file };
 		} else this.local = null;
 		const net = this.net = MeshNetwork.open(this.host(), f, signal, source, (relay) => this.getIce(relay));
+		net.swarm.throughConvex = (to, link, sure) => sure || this.convexFilmLinks.has(link) || !this.links?.reaches(to); // as sendFilmSignal sends
 		net.swarm.ondiagnostic = (d, remote) => {
 			if (this.net === net) this.connectionReports = [...net.swarm.diagnostics.values()];
 			this.tap?.emit('diagnostic', { peer: remote, ...d });

@@ -67,14 +67,21 @@ class FakePc {
 	remoteDescription: RTCSessionDescriptionInit | null = null;
 	localDescription: RTCSessionDescriptionInit | null = null;
 	ondatachannel: ((e: { channel: Channel }) => void) | null = null;
+	onicegatheringstatechange: (() => void) | null = null;
 	dc?: Channel;
 	constructor(private net: Net, readonly me: Key, readonly remote: Key, readonly id: string) {}
 	getConfiguration = () => ({});
 	getStats = async () => new Map();
-	addIceCandidate = async () => {};
+	added: (RTCIceCandidateInit | undefined)[] = [];
+	addIceCandidate = async (c?: RTCIceCandidateInit) => { this.added.push(c); };
 	createOffer = async () => ({ type: 'offer' as const, sdp: `offer ${this.id}` });
 	createAnswer = async () => ({ type: 'answer' as const, sdp: `answer ${this.id}` });
-	setLocalDescription = async (d: RTCSessionDescriptionInit) => { this.localDescription = d; };
+	setLocalDescription = async (d: RTCSessionDescriptionInit) => {
+		this.localDescription = d;
+		if (this.net.gathering) return;
+		this.iceGatheringState = 'complete';
+		this.onicegatheringstatechange?.();
+	};
 	setRemoteDescription = async (d: RTCSessionDescriptionInit) => {
 		this.remoteDescription = d;
 		if (d.type === 'answer') this.net.join(this);
@@ -94,6 +101,8 @@ class Net {
 	dials: { from: Key; to: Key; role: string; relay: boolean }[] = [];
 	convex: { from: Key; to: Key }[] = [];
 	blocked = new Set<string>(); // pairs whose channel never opens
+	gathering = false; // candidates are never all gathered
+	described: { from: Key; k: string; whole?: true }[] = []; // offers, answers and candidates sent
 	pcs = new Map<string, FakePc>();
 	nodes = new Map<Key, Node>();
 	listeners = new Map<Key, (r: Rec) => void>();
@@ -128,7 +137,11 @@ class Net {
 				net.dials.push({ from: me, to: remote, role, relay });
 				const pc = new FakePc(net, me, remote, id);
 				net.pcs.set(`${role} ${id}`, pc);
-				return new Link(remote, id, pc as unknown as RTCPeerConnection, role, send, () => {}, relay, ROOM_CHANNEL);
+				const sent: typeof send = (s) => {
+					if (s.k === 'offer' || s.k === 'answer' || s.k === 'ice') net.described.push({ from: me, k: s.k, ...('whole' in s && s.whole && { whole: s.whole }) });
+					return send(s);
+				};
+				return new Link(remote, id, pc as unknown as RTCPeerConnection, role, sent, () => {}, relay, ROOM_CHANNEL);
 			},
 			async convexSignal(to, r) {
 				net.convex.push({ from: me, to });
@@ -522,12 +535,19 @@ describe('signals', () => {
 		expect(b.films).toHaveBeenCalledOnce();
 	});
 
-	it('further neighbours are dialled over the mesh, not Convex', async () => {
+	it('further neighbours are dialled over the mesh, not Convex, their candidates trickling', async () => {
 		const { a, c } = await chain();
 		net.convex = [];
+		net.described = [];
 		await a.links.bootstrap([c.key]);
 		await settle();
 		expect(a.links.neighbours.has(c.key)).toBe(true);
+		expect(net.convex).toEqual([]);
+		expect(net.described).toEqual([{ from: a.key, k: 'offer' }, { from: c.key, k: 'answer' }]);
+		const pc = [...net.pcs.values()].find((p) => p.me === a.key && p.remote === c.key)! as unknown as { onicecandidate: (e: { candidate: null }) => void };
+		pc.onicecandidate({ candidate: null });
+		await pass(200);
+		expect(net.described.at(-1)).toEqual({ from: a.key, k: 'ice' });
 		expect(net.convex).toEqual([]);
 	});
 });
@@ -679,7 +699,28 @@ describe('dials', () => {
 		expect(net.dials.filter((d) => d.from === a.key).at(-1)).toEqual({ from: a.key, to: b.key, role: 'answerer', relay: true });
 	});
 
-	it('a live link\'s late ICE goes over the link, though the offer came through Convex', async () => {
+	// Through Convex each signal is a call.
+	it('a dial through Convex sends one offer and one answer, each with its candidates and their end', async () => {
+		const [a, b] = await net.peers(2);
+		await net.link(a, b);
+		expect(a.links.neighbours.has(b.key)).toBe(true);
+		expect(net.described).toEqual([{ from: a.key, k: 'offer', whole: true }, { from: b.key, k: 'answer', whole: true }]);
+		expect(net.convex).toEqual([{ from: a.key, to: b.key }, { from: b.key, to: a.key }]);
+		for (const pc of net.pcs.values()) expect(pc.added).toEqual([undefined]); // the end of the other's candidates
+	});
+
+	it('a whole description waits for its candidates, 2 s at most', async () => {
+		const [a, b] = await net.peers(2);
+		net.gathering = true;
+		void a.links.bootstrap([b.key]);
+		await pass(1900, 100);
+		expect(net.described).toEqual([]);
+		await pass(200, 100);
+		expect(net.described[0]).toEqual({ from: a.key, k: 'offer', whole: true });
+	});
+
+	// Its answer went whole, through Convex: the other end has had the end of its candidates.
+	it('a link signalled through Convex sends no ICE after its description, over the link or Convex', async () => {
 		const [a, b] = await net.peers(2);
 		await net.link(a, b);
 		const pc = [...net.pcs.values()].find((p) => p.me === b.key)! as unknown as { onicecandidate: (e: { candidate: null }) => void };
@@ -688,7 +729,7 @@ describe('dials', () => {
 		pc.onicecandidate({ candidate: null });
 		await settle();
 		expect(net.convex).toEqual([]);
-		expect(net.sent('signal').map((f) => [f.from, f.to])).toEqual([[b.key, a.key]]);
+		expect(net.sent('signal')).toEqual([]);
 	});
 
 	it('Link takes its channel label from its option, and only binary on a room channel', async () => {

@@ -130,6 +130,9 @@ export class RoomLinks {
 		if (!this.forward(r)) throw new Error('no route');
 	}
 
+	/** Whether a film signal for `to` goes along the known graph (`sendFilmSignal`), not through Convex. */
+	reaches(to: Key): boolean { return !this.closed && !!this.hop(to); }
+
 	/** A signed signal from Convex's inbox. */
 	onConvexSignal(from: Key, r: Rec): void {
 		if (this.closed || r.author !== from || r.body.kind !== 'signal' || r.body.to !== this.host.me) return;
@@ -338,7 +341,7 @@ export class RoomLinks {
 			if (e) { clearTimeout(e.timer); this.early.delete(s.link); }
 		}
 		else if (s.k === 'ice') this.holdIce(from, s.link, s.candidates);
-		else if (s.k === 'offer' || s.k === 'reverse') await this.onOffer(from, s.link, s.k === 'offer' ? s.sdp : null, seq, convex);
+		else if (s.k === 'offer' || s.k === 'reverse') await this.onOffer(from, s.link, s.k === 'offer' ? s : null, seq, convex);
 	}
 
 	private async onOwnSignal(p: Attempt, s: Signal, seq: number) {
@@ -346,11 +349,11 @@ export class RoomLinks {
 		try {
 			if (s.k === 'answer' && p.role === 'offerer' && link && !link.pc.remoteDescription) {
 				p.seq = seq;
-				await link.description('answer', s.sdp);
+				await link.description('answer', s.sdp, s.whole);
 			}
 			else if (s.k === 'offer' && p.tries === 2 && link && !link.pc.remoteDescription) {
 				p.seq = seq;
-				await link.description('offer', s.sdp);
+				await link.description('offer', s.sdp, s.whole);
 				await link.describe('answer');
 			}
 			else if (s.k === 'ice' && link) for (const c of s.candidates) await link.candidate(c);
@@ -362,16 +365,16 @@ export class RoomLinks {
 		} catch { this.end(p); }
 	}
 
-	/** An offer under a new id, or with no `sdp` a request to make one (the second try of the other's dial). Two peers
+	/** An offer under a new id, or with none a request to make one (the second try of the other's dial). Two peers
 	 * dialling each other at once end with one link: the lower key's offer wins. An offer older than what made the present link theirs is a dial they've since dropped; a newer one, they've let the link go, or reloaded. */
-	private async onOffer(from: Key, id: string, sdp: string | null, seq: number, convex: boolean) {
+	private async onOffer(from: Key, id: string, offer: { sdp: string; whole?: true } | null, seq: number, convex: boolean) {
 		const p = this.peers.get(from), barred = this.failed.get(from);
 		if (barred?.banned && this.host.now() < barred.until) return;
 		if (p) {
 			const dialling = p.role === 'offerer' && p.seq < 0;
 			if (seq < p.seq || (dialling && compareKeys(this.host.me, from) < 0)) return void remember(this.retired, id, RETIRED);
 		}
-		const next = this.track(from, id, sdp === null ? 'offerer' : 'answerer');
+		const next = this.track(from, id, offer === null ? 'offerer' : 'answerer');
 		next.seq = seq;
 		next.convex = convex;
 		if (p) {
@@ -379,7 +382,7 @@ export class RoomLinks {
 			p.quiet = true;
 			this.end(p);
 		}
-		if (sdp === null) return this.offer(next);
+		if (offer === null) return this.offer(next);
 		try {
 			const link = await this.connect(next);
 			link.pc.ondatachannel = (e) => link.channel(e.channel);
@@ -389,7 +392,7 @@ export class RoomLinks {
 				this.early.delete(id);
 				if (early.from === from) for (const c of early.candidates) await link.candidate(c);
 			}
-			await link.description('offer', sdp);
+			await link.description('offer', offer.sdp, offer.whole);
 			await link.describe('answer');
 		} catch { this.end(next); }
 	}
@@ -456,6 +459,7 @@ export class RoomLinks {
 			throw new Error('over');
 		}
 		p.link = link;
+		link.whole = () => (p.convex && !this.live.has(p.remote)) || !this.hop(p.remote); // as `signal` sends it
 		link.onbinary = (b) => this.frame(p, b);
 		link.onclose = () => this.gone(p);
 		p.inbox = link.ready(DIAL_MS.convex).then(() => this.opened(p), (e: unknown) => {

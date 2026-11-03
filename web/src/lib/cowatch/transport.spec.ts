@@ -11,7 +11,8 @@ function peers(maxMessageSize = 65536, channel = true, iceServers?: RTCIceServer
 		setLocalDescription: vi.fn(async () => {}),
 		setRemoteDescription: vi.fn(async (s: RTCSessionDescriptionInit) => { pc.remoteDescription = s as never; }),
 		addIceCandidate: vi.fn(async () => {}), close: vi.fn(() => {}), getConfiguration: () => ({ ...(iceServers && { iceServers }) }),
-		onicecandidate: null as ((e: { candidate: { type: 'srflx'; toJSON: () => RTCIceCandidateInit } | null }) => void) | null };
+		onicecandidate: null as ((e: { candidate: { type: 'host' | 'srflx' | 'relay'; toJSON: () => RTCIceCandidateInit } | null }) => void) | null,
+		onicegatheringstatechange: null as (() => void) | null };
 	const dc = Object.assign(new EventTarget(), { label: CHANNEL, readyState: 'open', bufferedAmount: 0, bufferedAmountLowThreshold: 0, binaryType: 'arraybuffer',
 		send: vi.fn((_data: unknown) => {}), close: vi.fn(() => {}) });
 	const reports: Diagnostic[] = [], sent: SignalBody[] = [];
@@ -184,6 +185,70 @@ describe('WebRTC transport', () => {
 		expect(sent.slice(1)).toEqual([{ k: 'ice', candidates: [candidate] }, { k: 'ice', candidates: [candidate, null] }]);
 		link.close();
 	});
+	describe('a whole description, for a link signalled through Convex', () => {
+		const line = (type: string) => ({ candidate: `candidate:1 1 udp 1 192.0.2.1 1234 typ ${type}`, sdpMid: '0', sdpMLineIndex: 0 });
+		const gather = (pc: ReturnType<typeof peers>['pc'], type: 'host' | 'srflx' | 'relay') => pc.onicecandidate?.({ candidate: { type, toJSON: () => line(type) } });
+		const whole = (iceServers?: RTCIceServer[]) => {
+			const p = peers(65536, true, iceServers);
+			p.link.whole = () => true;
+			const described = p.link.describe('offer');
+			return { ...p, described };
+		};
+		it('goes once it has a public address and candidates have stopped coming, before gathering ends; none go after', async () => {
+			vi.useFakeTimers();
+			const { pc, link, sent, described } = whole();
+			gather(pc, 'host');
+			await vi.advanceTimersByTimeAsync(500);
+			expect(sent).toEqual([]); // a host's address crosses no NAT
+			gather(pc, 'srflx');
+			await vi.advanceTimersByTimeAsync(5);
+			gather(pc, 'srflx'); // another family's
+			await vi.advanceTimersByTimeAsync(5);
+			expect(sent).toEqual([]);
+			await vi.advanceTimersByTimeAsync(5);
+			await described;
+			expect(sent).toEqual([{ k: 'offer', sdp: 'fixture SDP', whole: true }]);
+			gather(pc, 'srflx');
+			pc.onicecandidate?.({ candidate: null });
+			await vi.advanceTimersByTimeAsync(500);
+			expect(sent).toHaveLength(1);
+			link.close();
+		});
+		it('with relays, waits for a relay\'s address', async () => {
+			vi.useFakeTimers();
+			const { pc, link, sent, described } = whole([{ urls: 'stun:stun.example:3478' }, { urls: 'turn:relay.example:3478', username: 'u', credential: 'p' }]);
+			gather(pc, 'srflx');
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(sent).toEqual([]);
+			gather(pc, 'relay');
+			await vi.advanceTimersByTimeAsync(30);
+			await described;
+			expect(sent.map((s) => s.k)).toEqual(['offer']);
+			link.close();
+		});
+		it('goes as gathering ends, or after 2 s with what it has', async () => {
+			vi.useFakeTimers();
+			const ended = whole();
+			ended.pc.iceGatheringState = 'complete';
+			ended.pc.onicegatheringstatechange?.();
+			await ended.described;
+			expect(ended.sent.map((s) => s.k)).toEqual(['offer']);
+			const slow = whole();
+			gather(slow.pc, 'host');
+			await vi.advanceTimersByTimeAsync(1990);
+			expect(slow.sent).toEqual([]);
+			await vi.advanceTimersByTimeAsync(10);
+			await slow.described;
+			expect(slow.sent.map((s) => s.k)).toEqual(['offer']);
+			ended.link.close(); slow.link.close();
+		});
+		it('taken whole, it ends the remote\'s candidates', async () => {
+			const { pc, link } = peers();
+			await link.description('answer', 'fixture SDP', true);
+			expect(pc.addIceCandidate.mock.calls).toEqual([[undefined]]);
+			link.close();
+		});
+	});
 	it('reports candidates by family, the mappings, each STUN server’s answer and the pair’s family, with no address', async () => {
 		const { link, pc, reports } = peers();
 		const rtc = pc as unknown as RTCPeerConnection & { iceGatheringState: string; connectionState: string; getStats: () => Promise<Map<string, unknown>> };
@@ -232,6 +297,8 @@ describe('WebRTC transport', () => {
 		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'ice', candidate: c }))).toEqual({ film: 'f', link: 'l', k: 'ice', candidates: [c] });
 		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'error', stage: 'ice', credential: 'do not retain' }))).toEqual({ film: 'f', link: 'l', k: 'error', stage: 'ice' });
 		for (const k of ['reverse', 'cancel']) expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k, extra: 'ignored' }))).toEqual({ film: 'f', link: 'l', k });
+		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'offer', sdp: 'v=0', whole: true }))).toEqual({ film: 'f', link: 'l', k: 'offer', sdp: 'v=0', whole: true });
+		expect(parseSignal(JSON.stringify({ film: 'f', link: 'l', k: 'answer', sdp: 'v=0', whole: 'yes' }))).toEqual({ film: 'f', link: 'l', k: 'answer', sdp: 'v=0' });
 	});
 	it('waits for a remotely created channel and cleans up if closed before it arrives', async () => {
 		vi.useFakeTimers();
