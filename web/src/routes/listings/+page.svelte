@@ -4,22 +4,26 @@
 	import { goto } from '$app/navigation';
 	import { api } from '../../../convex/_generated/api';
 	import { fmtN } from '#lib/format.ts';
-	import { browseArgs, pageHref } from '#lib/library/library.ts';
+	import { browseArgs, pageHref, translationFilter } from '#lib/library/library.ts';
+	import TranslationCell from '#lib/library/TranslationCell.svelte';
 	import { displayTitles, entityLabel } from '#lib/library/metadata.ts';
-	import { languageName } from '#lib/languages.ts';
+	import { LANGUAGES, languageName } from '#lib/languages.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 
 	const totals = useQuery(api.entries.totals, {});
 	const facets = useQuery(api.library.facets, {});
-	let args = $derived(browseArgs(page.url.searchParams, learningLanguage.code));
+	let args = $derived(browseArgs(page.url.searchParams, learningLanguage.code, nativeLanguage.code));
+	let tr = $derived(translationFilter(page.url.searchParams, nativeLanguage.code));
+	const translationOptions = $derived([...LANGUAGES].sort((a, b) => languageName(a).localeCompare(languageName(b))));
 	const results = useQuery(api.library.browse, () => ({ ...args, display: nativeLanguage.code }));
 	function filter(event: SubmitEvent) {
 		event.preventDefault();
 		const params = new URLSearchParams();
 		for (const [key, value] of new FormData(event.currentTarget as HTMLFormElement)) if (typeof value === 'string' && value.trim()) params.set(key, value.trim());
 		if (!params.has('lang') && learningLanguage.code) params.set('lang', 'all'); // not the default: all of them
+		if (params.get('tr') === nativeLanguage.code) params.delete('tr'); // the default, which the URL needn't fix
 		goto(`/listings${params.size ? `?${params}` : ''}`, { reset: false });
 	}
 </script>
@@ -34,8 +38,12 @@
 	<form role="search" onsubmit={filter}>
 		<div class="search"><input name="q" type="search" value={args.q ?? ''} placeholder={t('site.listings.searchPlaceholder')} autocomplete="off" maxlength="200" aria-label={t('site.listings.searchLabel')} /><button class="btn small" type="submit">{t('site.listings.search')}</button></div>
 		<div class="filters">
-			<label>{t('site.listings.lang')}<select name="lang" value={args.lang ?? ''}><option value="">{t('site.listings.allLangs')}</option>{#each facets.data?.languages ?? [] as lang}<option value={lang}>{languageName(lang)}</option>{/each}</select></label>
+			<label>{t('site.entry.spoken')}<select name="lang" value={args.lang ?? ''}><option value="">{t('site.listings.allLangs')}</option>{#each facets.data?.languages ?? [] as lang}<option value={lang}>{languageName(lang)}</option>{/each}</select></label>
 			<label>{t('site.listings.genre')}<select name="genre" value={args.genre ?? ''}><option value="">{t('site.listings.allGenres')}</option>{#each facets.data?.genres ?? [] as genre}<option value={genre.id}>{entityLabel(genre, nativeLanguage.code)}</option>{/each}</select></label>
+		</div>
+		<div class="filters">
+			<label>{t('site.listings.translatedInto')}<select name="tr" value={tr}>{#each translationOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></label>
+			<label class="check"><input type="checkbox" name="translated" value="1" checked={!!args.translated} /> {t('site.listings.alreadyTranslated')}</label>
 		</div>
 		<div class="actions"><button class="btn small" type="submit">{t('site.listings.apply')}</button><a class="small" href={learningLanguage.code ? '/listings?lang=all' : '/listings'}>{t('site.listings.clear')}</a></div>
 	</form>
@@ -49,14 +57,14 @@
 	{:else if results.isLoading}<p class="dim">{t('site.listings.loading')}</p>
 	{:else if results.data?.items.length}
 		<div class="tablewrap"><table class="list">
-			<thead><tr><th>{t('site.listings.colTitle')}</th><th>{t('site.listings.colKind')}</th><th>{t('site.listings.colLangs')}</th><th class="num">{t('site.listings.colVersions')}</th></tr></thead>
+			<thead><tr><th>{t('site.listings.colTitle')}</th><th>{t('site.listings.colKind')}</th><th>{t('site.entry.spoken')}</th><th>{languageName(tr)}</th><th class="num">{t('site.listings.colVersions')}</th></tr></thead>
 			<tbody>{#each results.data.items as item (item.id)}<tr>
 				<td><a href={item.href} dir="auto">{item.title}</a>
 					{#if item.metadata}{@const names = displayTitles(item.metadata, nativeLanguage.code)}{#if names.romanized}<div class="small">{names.romanized}</div>{/if}<div class="small dim"><span dir="auto">{names.localized ?? ''}</span>{item.metadata.years.length ? ` · ${item.metadata.years[0]}` : ''}{item.metadata.countries.length ? ` · ${item.metadata.countries.map(c => entityLabel(c, nativeLanguage.code)).join(', ')}` : ''}{item.metadata.animated ? ` · ${t('site.animation')}` : ''}</div>
 					{:else}<div class="small dim">{t('site.unverified')}</div>{/if}
 				</td>
 				<td class="dim">{t(`site.listings.kind.${item.kind}`)}</td>
-				<td>{item.languages.map(languageName).join(', ')}</td><td class="num">{item.entryCount}</td>
+				<td>{item.languages.map(languageName).join(', ')}</td><td><TranslationCell pairs={item.pairs} language={tr} spoken={args.lang} /></td><td class="num">{item.entryCount}</td>
 			</tr>{/each}</tbody>
 		</table></div>
 	{:else if !results.data?.nextCursor}<!-- An empty page with more to read says nothing: Next is below. -->
@@ -72,6 +80,7 @@
 <style>
 	.filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:20px 0; }
 	.filters label { font-size:13px; color:var(--dim); }
+	.filters .check { align-self:end; padding-bottom:8px; }
 	select { display:block; width:100%; margin-top:4px; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
 	.pagination { margin-top:24px; }
 	@media(max-width:550px) { .filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }

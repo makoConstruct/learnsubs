@@ -89,7 +89,10 @@ export default defineSchema({
 	// (searchableTitle); `sort` is verified first, then the folded title and key, unique, so pages continue after it.
 	libraryItems: defineTable({ key: v.string(), workId: v.optional(v.id('works')), kind: v.union(workKind, v.literal('unresolved')),
 		title: v.string(), sort: v.string(), href: v.string(), languages: v.array(v.string()), genres: v.array(v.string()),
-		entryCount: v.number(), search: v.string() })
+		entryCount: v.number(), search: v.string(),
+		// For each spoken language, how many of this row's films or episodes have it and how many have each translation.
+		pairs: v.optional(v.array(v.object({ spoken: v.string(), works: v.number(),
+			translations: v.array(v.object({ language: v.string(), subtitles: v.number(), gloss: v.number(), any: v.number() })) }))) })
 		.index('by_key', ['key']).index('by_sort', ['sort']).index('by_kind_sort', ['kind', 'sort'])
 		.searchIndex('search', { searchField: 'search', filterFields: ['kind'] }),
 	// How many libraryItems have each kind, language and genre, for the listing's filters.

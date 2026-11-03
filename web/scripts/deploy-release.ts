@@ -84,6 +84,7 @@ async function main() {
 			await client.mutation(internal.entries.backfill, {});
 			// And clear out what the database kept from before (cleanup.ts; also in the background).
 			await client.mutation(internal.cleanup.run, {});
+			await client.mutation(internal.library.rebuild, {});
 		},
 		pipeline: async () => {
 			const { stdout } = await capture('uv', ['export', '--frozen', '--format', 'requirements-txt', '--no-hashes'], { cwd: root });

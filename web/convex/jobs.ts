@@ -7,6 +7,7 @@ import { resolveIdentity, identitySnapshot, identityTitle } from './identity';
 import { r2 } from './r2';
 import { keyId, wrapKey } from '../src/lib/media/key-envelope';
 import { currentTranslations, entryAdded } from './entries';
+import { groupKey, syncGroup } from './library';
 import { userError } from './errors';
 import { isTranslationLanguage, languageName, normalizeLanguage } from '../src/lib/languages';
 import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
@@ -519,6 +520,8 @@ async function publish(ctx: MutationCtx, job: Doc<'jobs'>, e: Done): Promise<Id<
 			if (old.kind === t.kind && old.language === t.language) await ctx.db.patch(old._id, { current: false });
 		await ctx.db.insert('translations', { sourceId, entryId, kind: t.kind, language: t.language, object: t.key, engine: t.engine, cues: t.cues, units: t.units, current: true, jobId: job._id });
 	}
+	const entry = await ctx.db.get(entryId);
+	if (entry) await syncGroup(ctx.db, await groupKey(ctx.db, entry));
 	return entryId;
 }
 

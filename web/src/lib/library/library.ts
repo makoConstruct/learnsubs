@@ -1,7 +1,7 @@
-import { isSpoken } from '../languages';
+import { isSpoken, isTranslationLanguage } from '../languages';
 
 /** The listing's filters from its URL. Without a language there, it's the one the viewer is learning; `lang=all` is all. */
-export function browseArgs(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toString'>, learning: string | null = null) {
+export function browseArgs(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toString'>, learning: string | null = null, native = 'en') {
 	const q = params.get('q')?.trim().slice(0, 200);
 	const kind = params.get('kind');
 	const lang = params.get('lang') ?? learning;
@@ -12,6 +12,7 @@ export function browseArgs(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toS
 		...(['other', 'movie', 'series', 'episode', 'unresolved'].includes(kind ?? '') ? { kind: kind as 'movie' | 'other' | 'series' | 'episode' | 'unresolved' } : {}),
 		...(isSpoken(lang) ? { lang } : {}),
 		...(genre && /^Q[1-9]\d*$/.test(genre) ? { genre } : {}),
+		...(params.get('translated') ? { translated: translationFilter(params, native) } : {}),
 		...(cursor ? { cursor } : {}), limit: 24
 	};
 }
@@ -37,4 +38,23 @@ export function createRequestGate() {
 			finally { if (request === generation) settled(); }
 		}
 	};
+}
+
+/** The language the listing shows translations in: the URL's, else the viewer's own. */
+export const translationFilter = (params: Pick<URLSearchParams, 'get'>, native: string) => {
+	const tr = params.get('tr');
+	return tr && isTranslationLanguage(tr) ? tr : native;
+};
+
+export type Pairs = { spoken: string; works: number; translations: { language: string; subtitles: number; gloss: number; any: number }[] }[];
+export type TranslationState = { spoken: string } & ({ state: 'same' | 'add' } | { state: 'some'; n: number; total: number } | { state: 'all'; kinds: ('subtitles' | 'gloss')[] });
+/** What a library row has in `language`, per recording: only the one in `spoken`, if it's given and the row has it. */
+export function translationStates(pairs: Pairs, language: string, spoken?: string | null): TranslationState[] {
+	return pairs.filter((p) => !spoken || p.spoken === spoken).map((pair): TranslationState => {
+		if (pair.spoken === language) return { spoken: pair.spoken, state: 'same' };
+		const found = pair.translations.find((x) => x.language === language);
+		if (!found) return { spoken: pair.spoken, state: 'add' };
+		if (found.any < pair.works) return { spoken: pair.spoken, state: 'some', n: found.any, total: pair.works };
+		return { spoken: pair.spoken, state: 'all', kinds: [...(found.subtitles ? ['subtitles' as const] : []), ...(found.gloss ? ['gloss' as const] : [])] };
+	});
 }

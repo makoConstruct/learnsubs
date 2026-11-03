@@ -4,10 +4,14 @@
 	import Demo from '#lib/render/Demo.svelte';
 	import SpokenLanguages from '#lib/SpokenLanguages.svelte';
 	import { fmtN } from '#lib/format.ts';
-	import { LANGUAGES, SPOKEN } from '#lib/languages.ts';
-	import { t, tAround } from '#lib/i18n/index.svelte.ts';
+	import { LANGUAGES, SPOKEN, displayLocaleNow, languageName } from '#lib/languages.ts';
+	import OtherTitles from '#lib/library/OtherTitles.svelte';
+	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
+	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 
 	const totals = useQuery(api.entries.totals, {});
+	const recent = useQuery(api.library.recent, () => ({ ...(learningLanguage.code ? { lang: learningLanguage.code } : {}), display: nativeLanguage.code }));
+	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 </script>
 
 <div class="screen">
@@ -35,6 +39,15 @@
 		<dt>Cost per hour of footage</dt><dd>Currently free</dd>
 	</dl> -->
 </div>
+
+{#if recent.data?.length}
+	<section class="section">
+		<h3>{t('site.entry.added')}</h3>
+		<div class="tablewrap"><table class="list"><tbody>{#each recent.data as entry (entry._id)}
+			<tr><td class="dim">{day(entry.addedAt)}</td><td><a href="/entry/{entry.no}" dir="auto">{entry.title}</a>{#if entry.titles}<OtherTitles metadata={{ titles: entry.titles }} shown={entry.title} />{/if}</td><td>{languageName(entry.lang)}</td></tr>
+		{/each}</tbody></table></div>
+	</section>
+{/if}
 
 <section class="section">
 	<SpokenLanguages />

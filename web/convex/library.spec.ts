@@ -297,7 +297,8 @@ describe('simple archive library', () => {
 		expect((await t.query(api.library.browse, {})).items).toEqual([]);
 		await entry(t, 1, workId); await entry(t, 2, workId, 'fr');
 		const page = await t.query(api.library.browse, {});
-		expect(page.items).toEqual([{ id: workId, kind: 'movie', title: 'Archive film', entryCount: 2, languages: ['fr', 'ja'], href: `/library/${workId}` }]);
+		expect(page.items).toEqual([{ id: workId, kind: 'movie', title: 'Archive film', entryCount: 2, languages: ['fr', 'ja'], href: `/library/${workId}`,
+			pairs: [{ spoken: 'fr', works: 1, translations: [] }, { spoken: 'ja', works: 1, translations: [] }] }]);
 		expect((await t.query(api.library.work, { id: workId }))?.entries.map(e => e.no)).toEqual([1, 2]);
 	});
 	it('keeps unidentified entry links and filters and paginates by title, kind, and language', async () => {
@@ -356,6 +357,15 @@ describe('simple archive library', () => {
 		expect((await t.query(api.compatibility.candidates, { workId: main.workId, lang: 'ja' })).map(c => c.no)).toEqual([1, 2]);
 		await expect(t.mutation(internal.library.linkEntry, { entryId: one, workId: series[0].id as Id<'works'> })).rejects.toThrow(/film, episode or other video/i);
 	});
+	it('lists what a job publishes', async () => {
+		vi.useFakeTimers(); const t = convexTest(schema, modules);
+		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
+		const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, fileName: 'a.mkv', lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
+		await asDispatched(t, jobId);
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		const pairs = async () => (await t.query(api.library.browse, {})).items[0].pairs;
+		expect(await pairs()).toEqual([{ spoken: 'ja', works: 1, translations: [{ language: 'en', subtitles: 0, gloss: 1, any: 1 }] }]);
+	});
 	it('propagates the confirmed episode identity through job completion', async () => {
 		vi.useFakeTimers(); const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'series', title: 'Confirmed show', seasonNumber: 1, episodeNumber: 2 });
@@ -408,5 +418,68 @@ describe('library rows and totals', () => {
 		const second = await t.query(api.library.browse, { lang: 'ja', limit: 2, cursor: first.nextCursor! });
 		expect(second).toMatchObject({ items: [{ href: '/entry/5' }], nextCursor: null });
 		await expect(t.query(api.library.browse, { cursor: 'gone' })).rejects.toThrow(/site\.libraryChanged/);
+	});
+});
+
+describe('what a library row says about translations', () => {
+	const translate = (t: TestConvex<typeof schema>, entryId: Id<'entries'>, kind: 'gloss' | 'subtitles', language: string, current = true) => t.run(async (ctx) => {
+		const sourceId = (await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).first())!._id;
+		return ctx.db.insert('translations', { sourceId, entryId, kind, language, object: `layers/${language}`, engine: {}, cues: 1, units: 1, current });
+	});
+	const row = (t: TestConvex<typeof schema>) => t.query(api.library.browse, {}).then((r) => r.items[0]);
+
+	it('counts per recording, so one dub\'s translation is not credited to another; only current ones count', async () => {
+		const t = convexTest(schema, modules);
+		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
+		const ja = await entry(t, 1, workId), fr = await entry(t, 2, workId, 'fr');
+		await translate(t, ja, 'gloss', 'en'); await translate(t, fr, 'subtitles', 'de'); await translate(t, ja, 'gloss', 'it', false);
+		await t.mutation(internal.library.rebuild, {});
+		expect((await row(t)).pairs).toEqual([
+			{ spoken: 'fr', works: 1, translations: [{ language: 'de', subtitles: 1, gloss: 0, any: 1 }] },
+			{ spoken: 'ja', works: 1, translations: [{ language: 'en', subtitles: 0, gloss: 1, any: 1 }] }]);
+	});
+	it('counts a series by episode, an episode with both kinds once', async () => {
+		const t = convexTest(schema, modules);
+		const { workId: first } = await t.mutation(internal.identity.confirm, { kind: 'series', title: 'Show', seasonNumber: 1, episodeNumber: 1 });
+		const { workId: second } = await t.mutation(internal.identity.confirm, { kind: 'series', title: 'Show', seasonNumber: 1, episodeNumber: 2, existingId: await t.run(async (ctx) => (await ctx.db.get(first))!.seriesId!) });
+		const a = await entry(t, 1, first), b = await entry(t, 2, second);
+		await translate(t, a, 'gloss', 'de'); await translate(t, a, 'subtitles', 'de');
+		await t.mutation(internal.library.rebuild, {});
+		expect((await row(t)).pairs).toEqual([{ spoken: 'ja', works: 2, translations: [{ language: 'de', subtitles: 1, gloss: 1, any: 1 }] }]);
+		expect(b).toBeDefined();
+	});
+	it('filters to titles with the language, in the spoken language if given', async () => {
+		const t = convexTest(schema, modules);
+		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
+		await translate(t, await entry(t, 1, workId, 'fr'), 'gloss', 'de');
+		await t.mutation(internal.library.rebuild, {});
+		const count = (args: { translated?: string; lang?: string }) => t.query(api.library.browse, args).then((r) => r.items.length);
+		expect(await count({ translated: 'de' })).toBe(1);
+		expect(await count({ translated: 'de', lang: 'fr' })).toBe(1);
+		expect(await count({ translated: 'de', lang: 'ja' })).toBe(0);
+		expect(await count({ translated: 'it' })).toBe(0);
+	});
+	it('takes a translation out of the row when an operator removes it', async () => {
+		const t = convexTest(schema, modules);
+		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
+		const id = await entry(t, 1, workId);
+		await translate(t, id, 'gloss', 'en'); const de = await translate(t, id, 'gloss', 'de');
+		await t.mutation(internal.library.rebuild, {});
+		await t.mutation(internal.entries.removeTranslation, { no: 1, translationId: de });
+		expect((await row(t)).pairs?.[0].translations.map((x) => x.language)).toEqual(['en']);
+	});
+	it('lists a title page\'s sources and their translations, with no objects or engines', async () => {
+		const t = convexTest(schema, modules);
+		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
+		await translate(t, await entry(t, 1, workId), 'gloss', 'de');
+		const work = await t.query(api.library.work, { id: workId });
+		expect(work!.entries[0].sources).toEqual([{ _id: expect.anything(), kind: 'transcript', createdAt: expect.any(Number), translations: [{ kind: 'gloss', language: 'de' }] }]);
+	});
+	it('offers the newest entries for the home page, in the language being learned', async () => {
+		const t = convexTest(schema, modules);
+		await entry(t, 1, undefined, 'fr'); await entry(t, 2);
+		const list = (lang?: string) => t.query(api.library.recent, lang ? { lang } : {}).then((r) => r.map((e) => e.no));
+		expect(await list()).toEqual([2, 1]);
+		expect(await list('fr')).toEqual([1]);
 	});
 });

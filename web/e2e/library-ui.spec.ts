@@ -8,13 +8,15 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 let directory: string, base: string, server: ViteDevServer;
 let pageErrors: string[];
 let adminCalls: { fn: string; args: Record<string, unknown> }[];
-const film = { id: 'film-1', kind: 'movie', title: 'Moon', entryCount: 2, languages: ['fr', 'ja'], href: '/library/film-1' };
+const film = { id: 'film-1', kind: 'movie', title: 'Moon', entryCount: 2, languages: ['fr', 'ja'], href: '/library/film-1',
+	pairs: [{ spoken: 'fr', works: 1, translations: [{ language: 'de', subtitles: 1, gloss: 1, any: 1 }] }, { spoken: 'ja', works: 1, translations: [{ language: 'en', subtitles: 0, gloss: 1, any: 1 }] }] };
 const legacy = { id: 'legacy-1', kind: 'unresolved', title: 'Legacy title', entryCount: 1, languages: ['ja'], href: '/entry/99' };
 const genre = { id: 'Q130232', labels: [{ language: 'en', text: 'Drama' }] };
 const metadata = { qid: 'Q155653', kind: 'movie', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true, romanizations: [{ text: 'Sen to Chihiro no Kamikakushi', language: 'ja', source: 'wikidata', property: 'P2125', scheme: 'Revised Hepburn' }] }, { language: 'en', text: 'Spirited Away' }], aliases: [{ language: 'en', text: 'Sen to Chihiro no Kamikakushi' }], descriptions: [{ language: 'en', text: '2001 animated film' }], years: [2001], genres: [genre], countries: [{ id: 'Q17', labels: [{ language: 'en', text: 'Japan' }] }], creators: [], runtimes: [], animated: true, fetchedAt: 1 };
 const nativeFilm = { ...film, id: 'film-native', title: '千と千尋の神隠し', metadata, href: '/library/film-native', entries: [], seasons: [] };
 const adminEntry = { _id: 'entry-admin', no: 99, title: 'Spirited Away', year: 2001, lang: 'ja', edition: 'DVD' };
-const edition = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', edition: 'Blu-ray', minutes: 25, lang: 'ja', words: 1200, workId: 'episode-1' };
+const edition = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', edition: 'Blu-ray', minutes: 25, lang: 'ja', words: 1200, workId: 'episode-1',
+	sources: [{ _id: 'source-1', kind: 'transcript', createdAt: 1793500000000, translations: [{ kind: 'gloss', language: 'en' }, { kind: 'subtitles', language: 'de' }] }] };
 const episode = { id: 'episode-1', kind: 'episode', title: 'Voyagers', entryCount: 2, languages: ['fr', 'ja'], href: '/library/episode-1', seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1, entries: [edition, { ...edition, _id: 'entry-2', no: 43, edition: 'DVD', lang: 'fr', minutes: 24, words: 900 }], seasons: [] };
 const special = { ...episode, id: 'special-1', seasonNumber: 0, entryCount: 1, languages: ['ja'], href: '/library/special-1', entries: [edition] };
 const series = { id: 'series-1', kind: 'series', title: 'Voyagers', entryCount: 3, languages: ['fr', 'ja'], href: '/library/series-1', entries: [], seasons: [{ seasonNumber: 0, episodes: [special] }, { seasonNumber: 1, episodes: [episode] }] };
@@ -29,13 +31,14 @@ test.beforeAll(async () => {
 	writeFileSync(router, `export const page = $state({url:new URL(location.href),params:{id:location.pathname.split('/').at(-1),no:location.pathname.split('/').at(-1)}});
 const sync = () => {page.url=new URL(location.href);page.params={id:location.pathname.split('/').at(-1)};};
 addEventListener('popstate',sync); export async function goto(href){history.pushState({},'',href);sync();}`);
-	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; import Admin from '/src/lib/library/LibraryAdmin.svelte'; import Entry from '/src/routes/entry/[no]/+page.svelte'; import Watch from '/src/routes/watch/+page.svelte'; window.queries=[];mount(location.pathname.startsWith('/listings')?Browse:location.pathname==='/admin-test'?Admin:location.pathname.startsWith('/entry/')?Entry:location.pathname==='/watch'?Watch:Work,{target:document.querySelector('#app')});`);
+	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; import Admin from '/src/lib/library/LibraryAdmin.svelte'; import Entry from '/src/routes/entry/[no]/+page.svelte'; import Watch from '/src/routes/watch/+page.svelte'; import Home from '/src/routes/+page.svelte'; window.queries=[];mount(location.pathname==='/home-test'?Home:location.pathname.startsWith('/listings')?Browse:location.pathname==='/admin-test'?Admin:location.pathname.startsWith('/entry/')?Entry:location.pathname==='/watch'?Watch:Work,{target:document.querySelector('#app')});`);
 	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 const fixtures=${JSON.stringify(fixtures)};
 export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(reference),a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a});
  if(a==='skip')return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,words:1}; if(name==='entries:layers')return {sources:window.entryLayers??[{_id:'s1',kind:'transcript',createdAt:1,cues:1200,words:7000,translations:[{_id:'t1',kind:'gloss',language:'en',cues:900,createdAt:1},{_id:'t2',kind:'subtitles',language:'fr',cues:800,createdAt:1}]}]}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
  if(name==='library:browse')return a.q==='gap'?{items:[],nextCursor:'film-1'}:a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
  if(name==='library:work')return fixtures.works[a.id]??null;
+ if(name==='library:recent')return [{_id:'e2',no:31,title:'ヤニねこ · S01E01',lang:'ja',addedAt:1793500000000,titles:[{language:'ja',native:true,text:'ヤニねこ',romanizations:[{text:'Yani Neko',language:'ja',source:'wikidata'}]},{language:'en',text:'Chainsmoker Cat'}]},{_id:'e1',no:30,title:'Plain',lang:'en',addedAt:1793400000000}].filter(e=>!a.lang||e.lang===a.lang);
  if(a==='skip')return undefined;
  if(name==='identity:suggest')return [];
  if(name==='identity:playable')return null;
@@ -64,7 +67,7 @@ test.beforeEach(async ({ page }) => {
 			: fn === 'library.applyIdentity' || fn === 'library.setRomanization' ? null : undefined;
 		return route.fulfill({ json: value === undefined ? { ok: false, error: `unexpected ${fn}` } : { ok: true, value } });
 	});
-	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$|\/admin-test$|\/entry\/\d+$|\/watch\?.*$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
+	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$|\/admin-test$|\/home-test$|\/entry\/\d+$|\/watch\?.*$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
 });
 test.afterEach(() => { expect(pageErrors).toEqual([]); });
 
@@ -100,14 +103,14 @@ test('restores browse filters from the URL, keeps them through pagination, and l
 	await expect(page.getByRole('searchbox', { name: 'Search the archive' })).toHaveValue('Moon');
 	await expect(page.getByRole('combobox', { name: 'Genre', exact: true })).toHaveValue('');
 	await expect(page.getByRole('combobox', { name: 'Kind', exact: true })).toHaveCount(0);
-	await expect(page.getByRole('combobox', { name: 'Learnsub language' })).toHaveValue('ja');
+	await expect(page.getByRole('combobox', { name: 'Spoken language' })).toHaveValue('ja');
 	expect(await page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args)).toEqual({q:'Moon',kind:'movie',lang:'ja',limit:24,display:'en'});
 	await expect(page.getByRole('link', { name: 'Moon', exact: true })).toHaveCount(1);
 	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) }).getByRole('cell').last()).toHaveText('2');
 	await expect(page.getByRole('link', { name: 'Legacy title' })).toHaveAttribute('href', '/entry/99');
 	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Legacy title' }) })).toContainText('Unidentified');
-	await expect(page.getByRole('combobox')).toHaveCount(2);
-	await expect(page.getByRole('columnheader')).toHaveText(['Title', 'Kind', 'Languages', 'Versions']);
+	await expect(page.getByRole('combobox')).toHaveCount(3);
+	await expect(page.getByRole('columnheader')).toHaveText(['Title', 'Kind', 'Spoken language', 'English', 'Versions']);
 	await expect(page.getByRole('link', { name: 'Next →' })).toHaveAttribute('href', `/listings?${query}&after=film-1`);
 	await page.screenshot({ path: testInfo.outputPath('library-browse-desktop.png'), fullPage: true });
 	await page.getByRole('link', { name: 'Next →' }).click();
@@ -122,18 +125,18 @@ test('filter submission resets pagination and browser back and forward restore t
 	await page.goto(`${base}listings?q=Moon&lang=ja&after=film-1`);
 	await expect(page.getByRole('link', { name: 'Moon: second page' })).toBeVisible();
 	await page.getByRole('searchbox', { name: 'Search the archive' }).fill('nothing');
-	await page.getByRole('combobox', { name: 'Learnsub language' }).selectOption('fr');
+	await page.getByRole('combobox', { name: 'Spoken language' }).selectOption('fr');
 	await page.getByRole('button', { name: 'Apply filters' }).click();
 	await expect(page).toHaveURL(`${base}listings?q=nothing&lang=fr`);
 	await expect(page.getByText('No titles match these filters.')).toBeVisible();
 	await expect(page.getByRole('link', { name: '← Previous' })).toHaveCount(0);
 	await page.goBack();
 	await expect(page.getByRole('searchbox', { name: 'Search the archive' })).toHaveValue('Moon');
-	await expect(page.getByRole('combobox', { name: 'Learnsub language' })).toHaveValue('ja');
+	await expect(page.getByRole('combobox', { name: 'Spoken language' })).toHaveValue('ja');
 	await expect(page.getByRole('link', { name: 'Moon: second page' })).toBeVisible();
 	await page.goForward();
 	await expect(page.getByRole('searchbox', { name: 'Search the archive' })).toHaveValue('nothing');
-	await expect(page.getByRole('combobox', { name: 'Learnsub language' })).toHaveValue('fr');
+	await expect(page.getByRole('combobox', { name: 'Spoken language' })).toHaveValue('fr');
 	await expect(page.getByText('No titles match these filters.')).toBeVisible();
 });
 
@@ -156,7 +159,7 @@ test('/watch says so when its entry does not exist', async ({ page }) => {
 });
 test('listings default to the language the viewer is learning, and lang=all lists every language', async ({ page }) => {
 	const browse = () => page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args);
-	const language = page.getByRole('combobox', { name: 'Learnsub language' });
+	const language = page.getByRole('combobox', { name: 'Spoken language' });
 	await page.goto(`${base}listings`);
 	await expect(language).toHaveValue('');
 	expect(await browse()).toEqual({ limit: 24, display: 'en' });
@@ -170,6 +173,48 @@ test('listings default to the language the viewer is learning, and lang=all list
 	await expect(language).toHaveValue('');
 	expect(await browse()).toEqual({ limit: 24, display: 'en' });
 	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) })).toContainText('French, Japanese');
+});
+
+test('a row says what each recording has in the chosen language, and the choice filters only when asked', async ({ page }) => {
+	const moon = () => page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) }).getByRole('cell').nth(3);
+	const browse = () => page.evaluate(() => (window as any).queries.filter((q: any) => q.name === 'library:browse').at(-1).args);
+	await page.goto(`${base}listings?lang=all`);
+	await expect(moon()).toHaveText('French: Can be added · Japanese: Gloss');
+	await page.getByRole('combobox', { name: 'Translated into' }).selectOption('de');
+	await page.getByRole('button', { name: 'Apply filters' }).click();
+	await expect(page).toHaveURL(/tr=de/);
+	await expect(page.getByRole('columnheader').nth(3)).toHaveText('German');
+	await expect(moon()).toHaveText('French: Subtitles · Gloss · Japanese: Can be added');
+	expect(await browse()).not.toHaveProperty('translated');
+	await page.getByRole('combobox', { name: 'Spoken language' }).selectOption('ja');
+	await page.getByLabel('Already translated').check();
+	await page.getByRole('button', { name: 'Apply filters' }).click();
+	await expect(page).toHaveURL(/translated=1/);
+	expect(await browse()).toMatchObject({ lang: 'ja', translated: 'de' });
+	await page.goto(`${base}listings?lang=ja&tr=fr`);
+	await expect(moon()).toHaveText('Can be added');
+	await page.goto(`${base}listings?lang=ja&tr=ja`);
+	await expect(moon()).toHaveText('—');
+	await page.screenshot({ path: `${process.env.SHOT_DIR ?? '/tmp'}/listings.png`, fullPage: true });
+});
+
+test('the home page lists what was added last, in the language being learned', async ({ page }) => {
+	await page.goto(`${base}home-test`);
+	const added = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Added', exact: true }) });
+	await expect(added.getByRole('link')).toHaveText(['ヤニねこ · S01E01', 'Plain']);
+	await expect(added.getByRole('link').first()).toHaveAttribute('href', '/entry/31');
+	await expect(added).toContainText('Yani Neko');
+	await expect(added).toContainText('Chainsmoker Cat');
+	if (process.env.SHOT_DIR) await added.screenshot({ path: `${process.env.SHOT_DIR}/home.png` });
+});
+
+test('a title page lists each recording with its sources and translations', async ({ page }) => {
+	await page.goto(`${base}library/episode-1`);
+	const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Blu-ray' }) }).first();
+	await expect(row).toContainText('Japanese');
+	await expect(row).toContainText('Transcribed');
+	await expect(row).toContainText('English gloss, German');
+	if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/title.png`, fullPage: true });
 });
 
 test('series pages show available seasons and episodes, leading to each preserved version link', async ({ page }, testInfo) => {

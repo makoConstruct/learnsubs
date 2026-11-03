@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browseArgs, pageHref, createRequestGate } from './library';
+import { browseArgs, pageHref, createRequestGate, translationFilter, translationStates, type Pairs } from './library';
 
 describe('library navigation', () => {
 	it('reads supported filters and ignores retired metadata filters from a restored URL', () => {
@@ -50,5 +50,34 @@ describe('identity request lifecycle', () => {
 		let failure = '';
 		await gate.run(async () => { throw new Error('Identity unavailable'); }, () => {}, (error) => { failure = String(error); });
 		expect(failure).toBe('Error: Identity unavailable');
+	});
+});
+
+describe('translationStates', () => {
+	const pairs: Pairs = [{ spoken: 'en', works: 1, translations: [{ language: 'de', subtitles: 0, gloss: 1, any: 1 }] },
+		{ spoken: 'ja', works: 12, translations: [{ language: 'en', subtitles: 12, gloss: 3, any: 12 }, { language: 'de', subtitles: 1, gloss: 3, any: 3 }] }];
+	it('says what each recording has in the language', () => {
+		expect(translationStates(pairs, 'de')).toEqual([{ spoken: 'en', state: 'all', kinds: ['gloss'] }, { spoken: 'ja', state: 'some', n: 3, total: 12 }]);
+		expect(translationStates(pairs, 'en', 'ja')).toEqual([{ spoken: 'ja', state: 'all', kinds: ['subtitles', 'gloss'] }]);
+	});
+	it('offers a language nothing has yet, and has nothing to add to the language spoken', () => {
+		expect(translationStates(pairs, 'fr', 'en')).toEqual([{ spoken: 'en', state: 'add' }]);
+		expect(translationStates(pairs, 'en', 'en')).toEqual([{ spoken: 'en', state: 'same' }]);
+	});
+	it("doesn't credit a language to a recording that lacks it", () => {
+		expect(translationStates([{ spoken: 'ja', works: 1, translations: [] }, pairs[0]], 'de', 'ja')).toEqual([{ spoken: 'ja', state: 'add' }]);
+	});
+});
+
+describe('the listing\'s translation filter', () => {
+	it('is the URL\'s language, else the viewer\'s own', () => {
+		expect(translationFilter(new URLSearchParams('tr=de'), 'en')).toBe('de');
+		expect(translationFilter(new URLSearchParams('tr=nonsense'), 'en')).toBe('en');
+		expect(translationFilter(new URLSearchParams(''), 'fr')).toBe('fr');
+	});
+	it('filters only when asked', () => {
+		expect(browseArgs(new URLSearchParams('tr=de'), null, 'en')).toEqual({ limit: 24 });
+		expect(browseArgs(new URLSearchParams('tr=de&translated=1'), null, 'en')).toEqual({ limit: 24, translated: 'de' });
+		expect(browseArgs(new URLSearchParams('translated=1'), null, 'fr')).toEqual({ limit: 24, translated: 'fr' });
 	});
 });

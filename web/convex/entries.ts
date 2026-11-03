@@ -134,6 +134,7 @@ export const removeTranslation = internalMutation({
 		if (job) throw new Error(`Job ${job._id} is ${job.status} on this translation's source: it would publish into it. Try again when it has ended.`);
 		await ctx.db.delete(translationId);
 		if (replaced) await ctx.db.patch(replaced._id, { current: true });
+		await syncGroup(ctx.db, await groupKey(ctx.db, entry));
 		await deleteLayerObjects(ctx, entry._id, [translation.object]);
 	}
 });
