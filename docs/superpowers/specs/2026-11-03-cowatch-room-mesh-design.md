@@ -96,7 +96,7 @@ Each status record lists its author's room neighbours, so every browser knows th
 - **After one:** a peer with no neighbours left, or that sees at least 2 and at least a quarter of the peers it knows go
   silent within 40 s, without saying goodbye, refreshes the door list at once, with backoff. It may refresh even if it isn't
   a door holder. Otherwise a split heals at the next door-holder refresh, within about 5 minutes.
-- Neighbours beyond about 3 are dropped by the peer with more of them, once the graph stays whole without that link.
+- Neighbours beyond about 3 are dropped by the peer with more of them, when both ends stay in one 2-connected block without that link.
 
 ## State
 
