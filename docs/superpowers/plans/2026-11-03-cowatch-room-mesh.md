@@ -15,7 +15,7 @@
 - Mesh only; the tree is already gone. Hard cutover: no compatibility flags, the film protocol becomes `film/8`.
 - Never push to main or run `./deploy`. Commit on the branch; the user pushes. Env var and secret changes are the user's commands, stated exactly.
 - New rooms keep existing constants: `STALE_MS` 40 s, `START_DELAY` 250 ms, `FUTURE_MS` 1 s, `KEEP_MS`, `KEEP_SESSIONS`, `CHAT_SHOWN` 300, chat text at most 500 characters.
-- Peer limits: chat at least 500 ms apart, status 1/s; a grant under 1 s after its author's previous counted one doesn't count; grant log keeps all root grants, the latest 64 per author and 256 others; film and playback keep their last 8; chat at most 150 per author. Film and playback rates (4/s and 1/s) are limited per link in `links.ts`.
+- Peer limits: chat at least 500 ms apart, status 1/s; a grant under 1 s after its author's previous counted one does not count; grant log keeps root grants, the latest 256 that count, and the latest 64 that do not; film and playback keep their last 2 per author and 8 overall; chat at most 150 per author. Film and playback rates (1/s and 4/s) are limited per link in links.ts.
 - Door list: 3 holders (lowest keys), refresh every 5 min with 30 s jitter, rows seen in the last 12.5 min, at most 16 returned.
 - About 3 room neighbours; status every 15 s and on change.
 - No new translatable text without showing the user the exact English first. Removed messages are removed from all 77 catalogues and `messages/sources/`; `node --import tsx scripts/check-catalogue.ts <code>` stays at 0 problems.
@@ -130,7 +130,7 @@ export class RoomState {
   - `chat`: dedupes by author and sequence, keeps arrival order but sorts older records when given a batch through `missing`, keeps the latest 300, rejects a record under 500 ms after the author's previous by `at`.
   - `status and look`: newest per author wins; a peer silent past `STALE_MS` leaves `peers` and shows in `gone` while a kept message of theirs needs its look; a `leaving` status removes it at once.
   - `grant replay gives the same controllers in every arrival order`: permute a log of root grant, grant, revoke, `everyone` on and off, and assert equal `hasControl` for all.
-  - `a statement from someone without control at its timestamp doesn't count`; `a revocation leaving nobody with control is ignored`; `turning everyone off leaves its signer with control`; `the 257th grant is dropped`.
+  - `a statement from someone without control at its timestamp doesn't count`; `a revocation leaving nobody with control is ignored`; `turning everyone off leaves its signer with control`.
   - `a pause signed by a new controller, arriving before its grant, is held and applies once the grant comes` (Review Focus 1), and shows in `released()`. `a held record is dropped after 30 s; at most 64 are held`.
   - `film and playback: latest at wins, then higher key; stamped over FUTURE_MS ahead is dropped; a seek or film sets epoch to its at; playback from a non-controller is dropped; a play starts at start`.
   - `missing returns only chat past their vector`.
