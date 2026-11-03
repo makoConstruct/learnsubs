@@ -127,8 +127,8 @@ concurrency attempts that are retried. Of the 118, 91 succeeded (91 request ids,
 against 16 fits the same.
 
 **Joining with fewer calls,** at `042b3df`, the same harness, 2026-11-03, load 3.2-3.9: a dial through Convex sends one
-offer and one answer, each with its ICE candidates in its SDP, and no `ice` signals; signals aren't acknowledged (Convex keeps
-each a minute, deleted with its sender's next to the same peer); `signal` reads only its own pair's rows; the clock is
+offer and one answer, each with its ICE candidates in its SDP, and no `ice` signals; signals aren't acknowledged (Convex kept
+each until its sender's next to the same peer after a minute; since, each is deleted a minute after it came, below); `signal` reads only its own pair's rows; the clock is
 sampled twice, and a first-time joiner no longer samples it before giving a name too. 126 calls in 10 minutes, 120 of them
 while people joined (15 a person, against 54): `signals` results 44, `signal` 36, `clock` 16, `entries:byFile` results 8,
 `exists` results 7, `join` 7, `door` 6, `create` 1, `attest` 1. Projected to 2 hours: about 194, against 506. The backend ran
@@ -137,12 +137,22 @@ run its query again without changing the result.
 
 Joining isn't slower to the first room link from the Join click: 250-257 ms (medians, two 1-minute runs and this one)
 against 248 (two 1-minute runs at `de03923`), where the clock samples saved count. From the `join` call it is 199-208 against
-193-200 ms (four runs before): each whole description waits for its srflx, then 10 ms with no new candidate (on this Mac the
+193-200 ms (four runs before): each whole description waited for its srflx, then 10 ms with no new candidate (on this Mac the
 srflx came 2-8 ms after the description was made, while gathering ended only at 120-200 ms, the slower STUN server answering
 with nothing new); with room links left trickling the first opened at a median 187 ms. Against the cloud each saved clock
 sample is a round trip to Convex, and a trickled candidate there waited out a 100 ms batch before its own Convex call. The
 first film link came 30-40 ms later than before (medians 335-347 against 290-316 ms), though every film link here trickled
 over room links as before (36 of 36 checked, and the same with room links trickling): not traced.
+
+**Signals that expire,** in the commit after `4c72739`, the same harness, load 3.4-3.5: each signal is now deleted a minute after it
+came by a scheduled `expireSignal` (before, rows waited for their sender's next signal to the same peer, so a peer many dial,
+a door holder, kept every offer and past 200 stopped seeing new ones), and a whole description waits for an IPv4 srflx (with
+relays, a relay's address, 5 s at most). 160 calls in 10 minutes: the 120 while people joined as before, and after them 34
+more `signals` results (78 in all), one as each expiry changes its recipient's inbox, and the 6 `door`. The backend ran
+`expireSignal` 48 times, 36 of them this session's (the rest most likely from two e2e tests run just before), and `signal` 36,
+no retries. The harness projects 610 per 2 hours, counting the expiries after the joins as a steady rate; they come only a
+minute after each join, so 2 hours is about 228 seen by the clients (120 + 34 + about 74 `door`), about 264 with the
+scheduled expiries. First room link from the `join` call 206 ms, from the Join click 261, first film link 346 (medians).
 
 ## What is established
 

@@ -28,7 +28,7 @@ export function sameSecret(a: string, b: string) {
 }
 const MAX_PEERS = 500; // rows in a session, including people who left (rejoin takes theirs back)
 // Signals waiting for a peer from one other, and how long each is kept: the recipient takes them as they come, and
-// saying so would be a call. Older ones go with the sender's next.
+// saying so would be a call. Each is deleted WAITING_MS after it came (expireSignal).
 const MAX_WAITING = 32, WAITING_MS = 60_000;
 const MAX_INBOX = 200; // signals a peer reads at once
 const DOOR_MS = 12.5 * 60_000, DOOR_SIZE = 16; // the door list: rows seen this recently, and how many it gives
@@ -267,16 +267,17 @@ export const signal = mutation({
 		const t = await rowWithKey(ctx, p.room, to);
 		if (!t?.seen) return false;
 		if (data.length > 64_000) throw new ConvexError('signal too large');
-		const now = Date.now();
-		let waiting = 0;
-		for (const s of await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', t._id).eq('from', p.key)).take(MAX_WAITING)) {
-			if (now - s._creationTime > WAITING_MS) await ctx.db.delete(s._id);
-			else waiting++;
-		}
-		if (waiting >= MAX_WAITING) return false;
-		await ctx.db.insert('cowatchSignals', { to: t._id, from: p.key, data });
+		if ((await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', t._id).eq('from', p.key)).take(MAX_WAITING)).length >= MAX_WAITING) return false;
+		const id = await ctx.db.insert('cowatchSignals', { to: t._id, from: p.key, data });
+		await ctx.scheduler.runAfter(WAITING_MS, internal.cowatch.expireSignal, { id });
 		return true;
 	}
+});
+
+/** A signal's minute is up: it's gone, whether or not it was taken. */
+export const expireSignal = internalMutation({
+	args: { id: v.id('cowatchSignals') },
+	handler: async (ctx, { id }) => { if (await ctx.db.get(id)) await ctx.db.delete(id); }
 });
 
 /** The signals waiting for the peer with `key`, each sender's in order, the ones it has handled too; null once its row

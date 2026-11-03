@@ -161,8 +161,8 @@ others.
 - `cowatchPeers`: room, key, secret, user, relay, seen, and when its page joined (a leave beacon from the page before a
   reload doesn't count); it replaces `cowatchPresence`.
 - `cowatchSignals`: offers and answers only, each whole (its ICE candidates in its SDP; links over the mesh still
-  trickle). Never acknowledged: a signal is kept a minute and deleted with its sender's next to the same peer, at most 32
-  waiting per pair.
+  trickle). Never acknowledged: each is deleted a minute after it came (a scheduled `expireSignal`), at most 32 waiting
+  per pair; the recipient drops one over 30 s old by its signed time, a film's as a room link's.
 - `cowatchTrusted`: as it is.
 - `cowatchChat` and `cowatchPresence`: gone.
 

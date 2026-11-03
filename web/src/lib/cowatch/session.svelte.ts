@@ -452,7 +452,7 @@ export class Session {
 		this.probe = probe({ iceServers: STUN_SERVERS }).then((p) => { this.reach = p.reach; return (this.mapping = p.mapping); });
 
 		const links = await this.joinRoom(joined);
-		const inbox = this.inbox = new SignalInbox({ room: this.roomId, me: this.key }, (from, sig) => { this.convexFilmLinks.add(sig.link); return this.toSwarm(from, sig); }, (from, r) => links.onConvexSignal(from, r),
+		const inbox = this.inbox = new SignalInbox({ room: this.roomId, me: this.key, now: () => this.now() }, (from, sig) => { this.convexFilmLinks.add(sig.link); return this.toSwarm(from, sig); }, (from, r) => links.onConvexSignal(from, r),
 		() => { this.connectionFailure = failure('signalling', t('cowatch.failure.signalInvalid')).failure; });
 		// Null once Convex no longer has this tab in the room.
 		this.stops.push(this.client.onUpdate(api.cowatch.signals, { ...auth, key: this.key }, (list) => (list ? inbox.update(list) : void this.shutOut())));

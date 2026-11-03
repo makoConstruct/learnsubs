@@ -46,7 +46,7 @@ it('the public functions are exactly this list', () => {
 	const kind = (f: unknown) => (f as { isPublic?: boolean }).isPublic ? 'public' : (f as { isInternal?: boolean }).isInternal ? 'internal' : null;
 	const named = (k: string) => Object.entries(cowatch).filter(([, f]) => kind(f) === k).map(([name]) => name).sort();
 	expect(named('public')).toEqual(['attest', 'bring', 'clock', 'create', 'door', 'exists', 'join', 'leaveNow', 'rejoin', 'relays', 'saveEveryone', 'saveTrust', 'signal', 'signals'].sort());
-	expect(named('internal')).toEqual(['dropRoom', 'leaveBeacon', 'tidy', 'vouchedKey', 'wipe']);
+	expect(named('internal')).toEqual(['dropRoom', 'expireSignal', 'leaveBeacon', 'tidy', 'vouchedKey', 'wipe']);
 });
 
 describe('tidying', () => {
@@ -450,21 +450,39 @@ describe('the door', () => {
 		expect(await t.query(api.cowatch.signals, { ...ana.auth, key: ana.key })).toEqual([]);
 	});
 
-	// Nobody says a signal was handled (a call each): they go with their sender's next to the same peer, once a minute old.
-	it('a sender\'s signals stay a minute, go with its next after that, and at most 32 wait for one peer; others\' are apart', async () => {
+	// Nobody says a signal was handled (a call each): each goes a minute after it came.
+	it('a signal is gone a minute after it came, handled or not; at most 32 wait from one peer for another, others\' apart', async () => {
 		const t = convexTest(schema, modules);
 		const ana = await starting(t), bo = await entering(t, ana.token), cy = await entering(t, ana.token);
 		const send = (who: typeof ana, data: string) => t.mutation(api.cowatch.signal, { ...who.auth, to: bo.key, data });
-		const inbox = async () => (await t.query(api.cowatch.signals, { ...bo.auth, key: bo.key }))!.map((s) => `${s.from === ana.key ? 'ana' : 'cy'} ${s.data}`);
+		const inbox = async () => (await t.query(api.cowatch.signals, { ...bo.auth, key: bo.key }))!.map((s) => `${s.from === ana.key ? 'ana' : 'cy'} ${s.data}`).sort();
 		for (let i = 0; i < 32; i++) expect(await send(ana, `${i}`)).toBe(true);
 		expect(await send(ana, 'over')).toBe(false);
+		vi.advanceTimersByTime(30_000);
 		expect(await send(cy, 'offer')).toBe(true); // ana's don't count against cy
-		vi.setSystemTime(Date.now() + 30_000);
-		expect(await send(ana, 'still over')).toBe(false);
-		vi.setSystemTime(Date.now() + 31_000);
-		expect(await inbox()).toHaveLength(33); // handled or not, until ana's next
+		expect(await inbox()).toHaveLength(33);
+		vi.advanceTimersByTime(30_000);
+		await t.finishInProgressScheduledFunctions();
+		expect(await inbox()).toEqual(['cy offer']);
 		expect(await send(ana, 'next')).toBe(true);
-		expect((await inbox()).sort()).toEqual(['ana next', 'cy offer']);
+		vi.advanceTimersByTime(30_000);
+		await t.finishInProgressScheduledFunctions();
+		expect(await inbox()).toEqual(['ana next']);
+	});
+
+	// The door list sends every joiner to the same few: past 200 waiting, later senders' would go unread.
+	it('a peer many dial keeps seeing new signals: what came over a minute ago doesn\'t pile up', async () => {
+		const t = convexTest(schema, modules);
+		const ana = await starting(t), seen: number[] = [];
+		for (let i = 0; i < 300; i++) {
+			const joiner = await entering(t, ana.token);
+			expect(await t.mutation(api.cowatch.signal, { ...joiner.auth, to: ana.key, data: `offer ${i}` })).toBe(true);
+			if (i % 50 === 49) seen.push((await t.query(api.cowatch.signals, { ...ana.auth, key: ana.key }))!.length);
+			if ((await t.query(api.cowatch.signals, { ...ana.auth, key: ana.key }))!.every((s) => s.data !== `offer ${i}`)) throw new Error(`offer ${i} unseen`);
+			vi.advanceTimersByTime(1000);
+			await t.finishInProgressScheduledFunctions();
+		}
+		expect(Math.max(...seen)).toBeLessThanOrEqual(61);
 	});
 
 	// A dial it isn't waiting for would hold a pair's tie-break until it timed out: the sender gives it up at once instead.

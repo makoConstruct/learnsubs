@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROOM_CHANNEL } from './room/links';
 import { newKeys, roomHash, sign, type Key, type Rec } from './room/wire';
 import { sealSignal, SignalInbox } from './signals';
@@ -8,8 +8,9 @@ const FILM = { film: 'film', link: 'link', k: 'offer', sdp: 'fixture' } as Signa
 let room: Uint8Array, host: Awaited<ReturnType<typeof newKeys>>, me: Key;
 const rec = (signal: string, { to = me, author = host, on = room } = {}) => sign(on, author.pair.privateKey, { author: author.key, seq: 1, at: 1000, body: { kind: 'signal', to, signal } });
 const row = async (_id: string, signal: Signal | string = FILM, o = {}) => ({ _id, from: host.key, data: sealSignal(await rec(typeof signal === 'string' ? signal : JSON.stringify(signal), o)) });
+let now = 1000; // the signals' `at`
 const inbox = (deliver: (from: string, s: Signal) => Promise<boolean>, { onRoom = vi.fn(), invalid = vi.fn() } = {}) =>
-	new SignalInbox({ room, me }, deliver, onRoom, invalid);
+	new SignalInbox({ room, me, now: () => now }, deliver, onRoom, invalid);
 
 beforeAll(async () => {
 	room = await roomHash('token');
@@ -18,6 +19,24 @@ beforeAll(async () => {
 });
 
 describe('signal delivery', () => {
+	beforeEach(() => { now = 1000; });
+	// A reloaded page sees what Convex still keeps for its row: the page before's film offers aren't for it.
+	it('drops a signal over 30 s old by its signed time, or as far ahead, and one held for its film once it gets that old', async () => {
+		const delivered = vi.fn(async () => false), onRoom = vi.fn();
+		const box = inbox(delivered, { onRoom });
+		now = 1000 + 30_001;
+		box.update([await row('stale film'), await row('stale room', { film: ROOM_CHANNEL, link: 'l', k: 'cancel' })]);
+		now = 1000 - 30_001;
+		box.update([await row('early')]);
+		now = 1000 + 20_000;
+		box.update([await row('held'), await row('good')]); // after them, so it shows they're done with
+		await vi.waitFor(() => expect(delivered).toHaveBeenCalledTimes(2));
+		expect(onRoom).not.toHaveBeenCalled();
+		now = 1000 + 30_001;
+		await box.drain();
+		expect(delivered).toHaveBeenCalledTimes(2); // neither offered again
+		box.close();
+	});
 	it('retains an offer until its film is ready, including room updates during delivery', async () => {
 		let ready = false;
 		const delivered = vi.fn(async () => ready);

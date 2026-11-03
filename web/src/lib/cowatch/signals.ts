@@ -1,4 +1,4 @@
-import { ROOM_CHANNEL } from './room/links';
+import { ROOM_CHANNEL, SIGNAL_MS } from './room/links';
 import { Packer, verify, type Key, type Rec } from './room/wire';
 import { parseSignal, type Signal } from './webrtc';
 
@@ -12,9 +12,10 @@ function openSignal(data: string): Rec | null {
 }
 
 type Envelope = Readonly<{ _id: string; from: string; data: string }>;
-/** Signals through Convex, each a signed record: one that doesn't verify is dropped. A room link's go to `onRoom` at
- * once; a film's are kept until a matching swarm accepts them. Re-run drain when the film becomes ready. Convex keeps
- * them a while after (cowatch.ts signal): each is handled once, by its id. */
+/** Signals through Convex, each a signed record: one that doesn't verify, or is over SIGNAL_MS old by its signed `at`
+ * (as room links take them: a reloaded page mustn't answer the page before's dials), is dropped. A room link's go to
+ * `onRoom` at once; a film's are kept until a matching swarm accepts them, or they're too old. Re-run drain when the film
+ * becomes ready. Convex keeps them a minute (cowatch.ts expireSignal): each is handled once, by its id. */
 export class SignalInbox {
 	private pending = new Map<string, Envelope>();
 	private handled = new Set<string>();
@@ -22,7 +23,7 @@ export class SignalInbox {
 	private again = false;
 	private closed = false;
 
-	constructor(private to: { room: Uint8Array; me: Key }, private deliver: (from: string, signal: Signal) => Promise<boolean>,
+	constructor(private to: { room: Uint8Array; me: Key; now(): number }, private deliver: (from: string, signal: Signal) => Promise<boolean>,
 		private onRoom: (from: Key, r: Rec) => void, private invalid: () => void) {}
 
 	update(list: readonly Envelope[]): void {
@@ -41,7 +42,7 @@ export class SignalInbox {
 				if (this.closed) return;
 				const done = () => { this.handled.add(id); this.pending.delete(id); };
 				const r = openSignal(row.data);
-				if (!r || r.author !== row.from || r.body.kind !== 'signal' || r.body.to !== this.to.me || !(await verify(this.to.room, r))) { done(); continue; }
+				if (!r || r.author !== row.from || r.body.kind !== 'signal' || r.body.to !== this.to.me || Math.abs(this.to.now() - r.at) > SIGNAL_MS || !(await verify(this.to.room, r))) { done(); continue; }
 				if (this.closed) return;
 				let signal: Signal;
 				try { signal = parseSignal(r.body.signal); }

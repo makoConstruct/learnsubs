@@ -186,15 +186,15 @@ describe('WebRTC transport', () => {
 		link.close();
 	});
 	describe('a whole description, for a link signalled through Convex', () => {
-		const line = (type: string) => ({ candidate: `candidate:1 1 udp 1 192.0.2.1 1234 typ ${type}`, sdpMid: '0', sdpMLineIndex: 0 });
-		const gather = (pc: ReturnType<typeof peers>['pc'], type: 'host' | 'srflx' | 'relay') => pc.onicecandidate?.({ candidate: { type, toJSON: () => line(type) } });
+		const line = (type: string, v6: boolean) => ({ candidate: `candidate:1 1 udp 1 ${v6 ? '2001:db8::1' : '192.0.2.1'} 1234 typ ${type}`, sdpMid: '0', sdpMLineIndex: 0 });
+		const gather = (pc: ReturnType<typeof peers>['pc'], type: 'host' | 'srflx' | 'relay', v6 = false) => pc.onicecandidate?.({ candidate: { type, toJSON: () => line(type, v6) } });
 		const whole = (iceServers?: RTCIceServer[]) => {
 			const p = peers(65536, true, iceServers);
 			p.link.whole = () => true;
 			const described = p.link.describe('offer');
 			return { ...p, described };
 		};
-		it('goes once it has a public address and candidates have stopped coming, before gathering ends; none go after', async () => {
+		it('goes once it has a public IPv4 address and candidates have stopped coming, before gathering ends; none go after', async () => {
 			vi.useFakeTimers();
 			const { pc, link, sent, described } = whole();
 			gather(pc, 'host');
@@ -202,7 +202,7 @@ describe('WebRTC transport', () => {
 			expect(sent).toEqual([]); // a host's address crosses no NAT
 			gather(pc, 'srflx');
 			await vi.advanceTimersByTimeAsync(5);
-			gather(pc, 'srflx'); // another family's
+			gather(pc, 'srflx', true); // IPv6's
 			await vi.advanceTimersByTimeAsync(5);
 			expect(sent).toEqual([]);
 			await vi.advanceTimersByTimeAsync(5);
@@ -214,7 +214,22 @@ describe('WebRTC transport', () => {
 			expect(sent).toHaveLength(1);
 			link.close();
 		});
-		it('with relays, waits for a relay\'s address', async () => {
+		// An IPv4-only peer behind a NAT that filters by address needs the IPv4 one.
+		it('an IPv6 address first doesn\'t send it: it waits for the IPv4 one', async () => {
+			vi.useFakeTimers();
+			const { pc, link, sent, described } = whole();
+			gather(pc, 'srflx', true);
+			await vi.advanceTimersByTimeAsync(50);
+			expect(sent).toEqual([]);
+			gather(pc, 'srflx');
+			await vi.advanceTimersByTimeAsync(5);
+			expect(sent).toEqual([]);
+			await vi.advanceTimersByTimeAsync(5);
+			await described;
+			expect(sent.map((s) => s.k)).toEqual(['offer']);
+			link.close();
+		});
+		it('with relays, waits for a relay\'s address, 5 s at most', async () => {
 			vi.useFakeTimers();
 			const { pc, link, sent, described } = whole([{ urls: 'stun:stun.example:3478' }, { urls: 'turn:relay.example:3478', username: 'u', credential: 'p' }]);
 			gather(pc, 'srflx');
@@ -225,6 +240,14 @@ describe('WebRTC transport', () => {
 			await described;
 			expect(sent.map((s) => s.k)).toEqual(['offer']);
 			link.close();
+			const slow = whole([{ urls: 'turn:relay.example:443?transport=tcp', username: 'u', credential: 'p' }]);
+			gather(slow.pc, 'srflx');
+			await vi.advanceTimersByTimeAsync(4990);
+			expect(slow.sent).toEqual([]);
+			await vi.advanceTimersByTimeAsync(10);
+			await slow.described;
+			expect(slow.sent.map((s) => s.k)).toEqual(['offer']);
+			slow.link.close();
 		});
 		it('goes as gathering ends, or after 2 s with what it has', async () => {
 			vi.useFakeTimers();
@@ -234,7 +257,7 @@ describe('WebRTC transport', () => {
 			await ended.described;
 			expect(ended.sent.map((s) => s.k)).toEqual(['offer']);
 			const slow = whole();
-			gather(slow.pc, 'host');
+			gather(slow.pc, 'srflx', true); // IPv6 alone: it may yet have an IPv4 one
 			await vi.advanceTimersByTimeAsync(1990);
 			expect(slow.sent).toEqual([]);
 			await vi.advanceTimersByTimeAsync(10);

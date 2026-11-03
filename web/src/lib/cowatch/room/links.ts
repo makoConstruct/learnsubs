@@ -28,7 +28,7 @@ export type RoomLinksHost = {
 };
 
 const TICK_MS = 15_000, STATUS_GAP_MS = 1000, STATUS_MARGIN_MS = 10; // a timer can fire early by the clock; a status under the gap is refused
-const SIGNAL_MS = 30_000; // a signal older than this by its signed `at`, or as far ahead, is dropped
+export const SIGNAL_MS = 30_000; // a signal older than this by its signed `at`, or as far ahead, is dropped
 const DOOR_MS = 300_000, DOOR_JITTER_MS = 30_000;
 const BACKOFF_MS = 15_000; // first wait after a failed dial or a door refresh for help; doubles up to DOOR_MS
 const BAN_MS = 600_000, BUDGET = 512 << 10, REFILL = 32 << 10, STRIKES = 3, STRIKE_MS = 60_000, STRIKE_GAP_MS = 1000;

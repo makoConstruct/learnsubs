@@ -134,6 +134,8 @@ export class Candidates {
 			if (keys.size) this.relays.push({ keys, answer: 'none' });
 		}
 	}
+	/** Whether this end has gathered a candidate of `type` in `family`. */
+	has(type: CandidateType, family: Family): boolean { return !!this.localFamilies.get(type)?.[family]; }
 	/** What the relay at `url` did, unless it already did more. */
 	private relayed(url: string | null | undefined, answer: RelayAnswer): void {
 		const key = /^turns?:/i.test(url ?? '') ? serverKey(url) : undefined;

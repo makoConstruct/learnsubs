@@ -17,10 +17,12 @@ const BUFFERED_S = 0.25; // how much a channel keeps queued, in seconds at the r
 // and the start's last blocks among them.
 const MIN_BUFFERED = 64 << 10, MAX_BUFFERED = 8 << 20;
 const IDLE_MS = 2000; // a channel that has sent nothing for this long measures its rate afresh when it sends again
-// A whole description goes once it has a public address (a srflx), or a relay's when it has relays, and no candidate has
-// come for SETTLE_MS; or when gathering ends; GATHER_MS at most. Gathering ends only once every server has answered: on the
-// dev Mac, against STUN_SERVERS, the srflx came 2-8 ms after the offer, the end 120-200 ms, with nothing more.
-const GATHER_MS = 2000, SETTLE_MS = 10;
+// A whole description goes once it has a public IPv4 address (a srflx: the family nearly every peer can reach the other
+// in), or a relay's when it has relays, and no candidate has come for SETTLE_MS; or when gathering ends; GATHER_MS at
+// most, RELAY_GATHER_MS with relays (a relay over TCP can take over 2 s). Gathering ends only once every server has
+// answered: on the dev Mac, against STUN_SERVERS, the srflx came 2-8 ms after the offer, the end 120-200 ms, with nothing
+// more.
+const GATHER_MS = 2000, RELAY_GATHER_MS = 5000, SETTLE_MS = 10;
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** A block a link sends, frame by frame: its bytes (filling as they come, on a peer still fetching it), whether frame
@@ -181,7 +183,7 @@ export class Link {
 		} catch (e) { throw failure(this.stage, t('cowatch.failure.createDescription', { type }), e); }
 		this.setStage('signalling');
 		const whole = this.whole();
-		if (whole) await this.gathering(GATHER_MS);
+		if (whole) await this.gathering();
 		if (this.closed) throw failure('signalling', t('cowatch.failure.closedBeforeSend'));
 		try { await within(this.publish({ k: type, sdp: this.pc.localDescription!.sdp, ...(whole && { whole: true as const }) }), 10_000, () => failure('signalling', t('cowatch.failure.deliverTimeout', { type }))); }
 		catch (e) { throw failure('signalling', t('cowatch.failure.deliverFail', { type }), e); }
@@ -195,10 +197,11 @@ export class Link {
 		}
 		this.setStage(type === 'offer' ? 'answer' : 'ice');
 	}
-	/** Until it has the candidates that matter (SETTLE_MS), `ms` at most, or it closes. */
-	private gathering(ms: number): Promise<void> {
+	/** Until it has the candidates that matter (GATHER_MS), or it closes. */
+	private gathering(): Promise<void> {
 		if (this.pc.iceGatheringState === 'complete' || this.closed) return Promise.resolve();
 		const relays = (this.pc.getConfiguration().iceServers ?? []).some((s) => [s.urls].flat().some((u) => /^turns?:/i.test(u)));
+		const ms = relays ? RELAY_GATHER_MS : GATHER_MS;
 		return new Promise((resolve) => {
 			let quiet: ReturnType<typeof setTimeout> | undefined;
 			const done = () => {
@@ -208,8 +211,7 @@ export class Link {
 			};
 			const heard = () => {
 				if (this.pc.iceGatheringState === 'complete') return done();
-				const { srflx, relay } = this.candidates.local;
-				if (!(relays ? relay : srflx || relay)) return;
+				if (!(relays ? this.candidates.local.relay : this.candidates.has('srflx', 'v4'))) return;
 				clearTimeout(quiet);
 				quiet = setTimeout(done, SETTLE_MS);
 			};

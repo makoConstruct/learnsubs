@@ -298,8 +298,8 @@ export default defineSchema({
 	// Each is a person (people.ts): an account, or a local identity (merging one into an account rewrites it).
 	cowatchTrusted: defineTable({ by: v.string(), of: v.string() }).index('by_pair', ['by', 'of']).index('by_of', ['of']),
 
-	// WebRTC offers and answers, each a record signed by its sender (`from`, its key): deleted by age with the sender's next
-	// one to the same peer (cowatch.ts signal), never on the recipient's word, or when the recipient leaves.
+	// WebRTC offers and answers, each a record signed by its sender (`from`, its key): deleted a minute after it came
+	// (cowatch.ts expireSignal), never on the recipient's word, or when the recipient leaves.
 	cowatchSignals: defineTable({ to: v.id('cowatchPeers'), from: v.string(), data: v.string() }).index('by_to', ['to', 'from']),
 
 	// Problem reports from the site (reports.ts), read in /console. The heavy parts are in reportDetails, so listing and
