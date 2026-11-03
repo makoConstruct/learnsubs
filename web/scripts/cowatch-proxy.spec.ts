@@ -37,6 +37,9 @@ describe.skipIf(!cargoFound() || !!process.env.CI)('the link proxy, over real so
 		const s = await proxy.stats();
 		expect(s.forwarded).toBe(100);
 		expect(s.lateness.n).toBe(100);
+		// Each way: 50 one-byte payloads, counted on the socket that took them.
+		const bytes = (from: string) => s.sockets.filter((k) => k[1] === from).reduce((n, k) => n + k[5], 0);
+		expect([bytes('viewer'), bytes('owner')]).toEqual([50, 50]);
 	});
 	it('holds a sender to its uplink\'s wire rate, tail-dropping past its queue', async () => {
 		const port = await through({}, { up: 8, queue: 50 }), size = 1158; // 1200 B on the wire: 1.2 ms each at 8 Mbit/s

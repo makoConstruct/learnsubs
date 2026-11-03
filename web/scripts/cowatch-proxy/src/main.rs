@@ -64,7 +64,7 @@ fn stats(s: &Shared, id: &str) -> String {
 	let l = c.lateness.summary();
 	let links = s.links.lock().unwrap();
 	let pairs: Vec<String> = links.pairs().into_iter().map(|(a, b, blocked)| format!("[\"{a}\",\"{b}\",{blocked}]")).collect();
-	let sockets: Vec<String> = s.sockets.lock().unwrap().iter().map(|k| format!("[{},\"{}\",\"{}\",{},{}]", k.port, links.name(k.from), links.name(k.to), k.fwd.load(Relaxed), k.drop.load(Relaxed))).collect();
+	let sockets: Vec<String> = s.sockets.lock().unwrap().iter().map(|k| format!("[{},\"{}\",\"{}\",{},{},{}]", k.port, links.name(k.from), links.name(k.to), k.fwd.load(Relaxed), k.drop.load(Relaxed), k.bytes.load(Relaxed))).collect();
 	format!(
 		"{{\"id\":\"{id}\",\"forwarded\":{},\"dropped\":{},\"queued\":{},\"downDrops\":{},\"blocked\":{},\"failed\":{},\"lateness\":{{\"n\":{},\"p50\":{},\"p99\":{},\"max\":{}}},\"pairs\":[{}],\"sockets\":[{}]}}",
 		c.forwarded.load(Relaxed), c.dropped.load(Relaxed), c.queued.load(Relaxed), links.down_drops, c.blocked.load(Relaxed), c.failed.load(Relaxed), l.0, l.1, l.2, l.3, pairs.join(","), sockets.join(",")

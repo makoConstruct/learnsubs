@@ -14,8 +14,9 @@ const WORKERS = 4;
 export type ProxyStats = { forwarded: number; dropped: number; queued: number; downDrops?: number; blocked: number; failed: number; lateness: Quantiles;
 	/** Each pair of symmetric peers, and the packets dropped between them. */
 	pairs: [string, string, number][];
-	/** Each socket: its port, whose packets it takes and who to, and how many it forwarded and dropped. */
-	sockets: [number, string, string, number, number][] };
+	/** Each socket: its port, whose packets it takes and who to, how many it forwarded and dropped, and the UDP payload
+	 * bytes it forwarded. */
+	sockets: [number, string, string, number, number, number][] };
 export const noStats: ProxyStats = { forwarded: 0, dropped: 0, queued: 0, blocked: 0, failed: 0, lateness: { n: 0, p50: 0, p99: 0, max: 0 }, pairs: [], sockets: [] };
 
 /** Cargo is on PATH or where rustup puts it. */

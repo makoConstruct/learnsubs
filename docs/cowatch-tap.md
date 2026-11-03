@@ -38,6 +38,11 @@ The collector adds `connect`, `disconnect` and `command`.
 What it doesn't carry: the session's token, secret and link, or the chat. Lanes have no reports of their own: `telemetry`
 counts them per neighbour.
 
+## Simulated peers in a live session
+
+`web/scripts/cowatch-live.ts` joins a real session with simulated peers, all tapped into the collector it runs, over shaped
+links: see `docs/cowatch-live.md`.
+
 ## On the bench
 
 `scripts/cowatch-bench.ts` taps every peer of a run, into `<--json without .json>.tap/tap.jsonl` (or `--tap-out`, or

@@ -25,29 +25,11 @@ import { spawnSync } from 'node:child_process';
 import { closeSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { START_DELAY } from '../convex/cowatchRules';
-import { CONTROL_MARGIN_MS, controlStats, controlVerdict, controlWaits, type ControlPublish, type ControlStats } from './cowatch-bench-lib';
+import { BASE, CONTROL_MARGIN_MS, controlStats, controlVerdict, controlWaits, PLAIN, PROFILES, type ControlPublish, type ControlStats } from './cowatch-bench-lib';
 
 /** A run passes on control if its worst peer's p95 over room links is at most this, ms. */
 const CONTROL_LIMIT = START_DELAY + CONTROL_MARGIN_MS;
 const NAMES = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-const BASE = 'up=50,down=50,rtt=40';
-const PROFILES = {
-	fibre: 'up=100,down=100,rtt=20',
-	cable: 'up=20,down=100,rtt=40',
-	dsl: 'up=8,down=40,rtt=50',
-	wifi: 'up=30,down=30,rtt=60,loss=0.5',
-	lte: 'up=10,down=30,rtt=90,loss=1',
-	far: 'up=50,down=50,rtt=250'
-};
-/** The conventional cases, for regression: no disturbance. */
-const PLAIN: Record<string, { peers: number; link: string }> = {
-	e50: { peers: 8, link: BASE },
-	f100: { peers: 4, link: 'up=100,down=100,rtt=40' },
-	c20: { peers: 8, link: 'up=20,down=20,rtt=40' },
-	tight: { peers: 8, link: 'up=10,down=20,rtt=40' },
-	asym: { peers: 8, link: 'up=8,down=50,rtt=40' },
-	loss: { peers: 8, link: 'up=20,down=20,rtt=40,loss=1' }
-};
 type Plan = { peers: Record<string, string>; arrive: string[]; swing: string[]; leave: string[]; rejoin: string[]; seek: string[]; seconds: number };
 
 function plan(name: string, seed: number): Plan {
