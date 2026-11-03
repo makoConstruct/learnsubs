@@ -91,8 +91,7 @@ the list.
 Each status record lists its author's room neighbours, so every browser knows the graph.
 
 - **Before a split:** each browser looks for any single peer or link whose loss would split the graph. If there is one, the
-  lowest key on the smaller side of it dials the lowest key on the other side that it isn't known to have failed with, using
-  the failed-pair list the mesh gossips. Others stay out, so both sides don't dial at once.
+  lowest key on the smaller side of it dials the lowest key on the other side that it hasn't itself failed with. Others stay out, so both sides don't dial at once.
 - **After one:** a peer with no neighbours left, or that sees at least 2 and at least a quarter of the peers it knows go
   silent within 40 s, without saying goodbye, refreshes the door list at once, with backoff. It may refresh even if it isn't
   a door holder. Otherwise a split heals at the next door-holder refresh, within about 5 minutes.
