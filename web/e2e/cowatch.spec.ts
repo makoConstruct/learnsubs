@@ -298,7 +298,7 @@ test('chat survives a reload: saved in the browser, or from a neighbour, and lat
 	await said(bo, 'saved alone', 'saved with Bo', 'too new to be saved');
 	await ana.reload();
 	await said(ana, 'saved alone', 'saved with Bo', 'too new to be saved');
-	await expect.poll(() => neighbours(ana), { timeout: 20_000 }).toBe(1);
+	await expect.poll(() => neighbours(ana), { timeout: 5000 }).toBe(1);
 	await say(bo, 'later');
 	await said(ana, 'saved alone', 'saved with Bo', 'too new to be saved', 'later');
 	await Promise.all([ana, bo].map(noChatCalls));
@@ -426,6 +426,7 @@ test('a second tab of the same browser joins as a new person, and a reload keeps
 	await one.reload();
 	await expect(one.getByLabel('Session link')).toBeVisible();
 	expect(await inSession(one, (s) => s.me), 'reload: the same key').toBe(first);
+	await expect.poll(() => neighbours(one), { timeout: 5000 }).toBe(1); // its neighbour back at once
 	expect((await row(one)).peer).toBe(firstRow);
 	await expect.poll(() => here(ana)).toEqual(expect.arrayContaining([first]));
 	expect(await here(ana)).toHaveLength(2);
@@ -476,7 +477,7 @@ test('a reload whose page before still holds its key a moment comes back as the 
 	expect(await inSession(one, (s) => s.me), 'the same key').toBe(key);
 	expect((await row(one)).peer, 'the same row').toBe(peer);
 	await expect.poll(() => inSession(one, (s) => s.canControl)).toBe(true);
-	await expect.poll(() => neighbours(one), { timeout: 20_000 }).toBe(1); // a reload's link can take a second try
+	await expect.poll(() => neighbours(one), { timeout: 5000 }).toBe(1); // back at once, not after a dial times out
 	await expect(rosterRow(ana, 'Bo')).toHaveCount(1);
 });
 

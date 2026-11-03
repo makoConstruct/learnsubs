@@ -454,15 +454,17 @@ export const relays = query({
 	}
 });
 
+/** Whether it's waiting for them now: not for someone offline (a reloading page, until it rejoins) or with too many waiting. */
 export const signal = mutation({
 	args: { ...auth, to: v.string(), data: v.string() },
 	handler: async (ctx, { peer, secret, to, data }) => {
 		const { p } = await me(ctx, peer, secret);
 		const t = await rowWithKey(ctx, p.room, to);
-		if (!p.key || !t?.online) return;
+		if (!p.key || !t?.online) return false;
 		if (data.length > 64_000) throw new ConvexError('signal too large');
-		if ((await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', t._id)).take(MAX_WAITING)).length >= MAX_WAITING) return;
+		if ((await ctx.db.query('cowatchSignals').withIndex('by_to', (q) => q.eq('to', t._id)).take(MAX_WAITING)).length >= MAX_WAITING) return false;
 		await ctx.db.insert('cowatchSignals', { to: t._id, from: peer, data });
+		return true;
 	}
 });
 

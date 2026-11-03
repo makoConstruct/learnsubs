@@ -567,14 +567,23 @@ describe('the door', () => {
 		const t = convexTest(schema, modules);
 		const ana = await entering(t, token, true), bo = await entering(t);
 		const cy = await entering(t, 'other-room-token-1234567890', true);
-		await t.mutation(api.cowatch.signal, { ...ana.auth, to: bo.key, data: 'offer' });
-		await t.mutation(api.cowatch.signal, { ...ana.auth, to: cy.key, data: 'lost' });
-		await t.mutation(api.cowatch.signal, { ...ana.auth, to: newKey(), data: 'lost' });
+		expect(await t.mutation(api.cowatch.signal, { ...ana.auth, to: bo.key, data: 'offer' })).toBe(true);
+		expect(await t.mutation(api.cowatch.signal, { ...ana.auth, to: cy.key, data: 'lost' })).toBe(false);
+		expect(await t.mutation(api.cowatch.signal, { ...ana.auth, to: newKey(), data: 'lost' })).toBe(false);
 		const got = await t.query(api.cowatch.signals, bo.auth);
 		expect(got).toEqual([{ _id: expect.any(String), from: ana.key, data: 'offer' }]);
 		expect(await t.query(api.cowatch.signals, cy.auth)).toEqual([]);
 		expect(await t.query(api.cowatch.signals, ana.auth)).toEqual([]);
 		await t.mutation(api.cowatch.ack, { ...bo.auth, ids: [got[0]._id] });
+		expect(await t.query(api.cowatch.signals, bo.auth)).toEqual([]);
+	});
+
+	// A dial it isn't waiting for would hold a pair's tie-break until it timed out: the sender gives it up at once instead.
+	it('signal says it wasn\'t taken for someone offline, as a reloading page is until it rejoins', async () => {
+		const t = convexTest(schema, modules);
+		const ana = await entering(t, token, true), bo = await entering(t);
+		await t.mutation(api.cowatch.leaveNow, bo.auth);
+		expect(await t.mutation(api.cowatch.signal, { ...ana.auth, to: bo.key, data: 'offer' })).toBe(false);
 		expect(await t.query(api.cowatch.signals, bo.auth)).toEqual([]);
 	});
 

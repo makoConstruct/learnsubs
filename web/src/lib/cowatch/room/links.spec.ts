@@ -550,6 +550,20 @@ describe('dials', () => {
 		expect(net.sent('chat').length).toBe(1);
 	});
 
+	// As after a reload: the lower key dials the page that went before Convex has the new one, then the new page dials it.
+	it('a dial Convex didn\'t take ends at once, so the other end\'s offer gets through, not after the dial times out', async () => {
+		const [a, b] = await net.peers(2);
+		const real = a.host.convexSignal.bind(a.host);
+		let taken = false;
+		a.host.convexSignal = async (to, r) => (taken ? real(to, r) : false);
+		expect(await a.links.bootstrap([b.key])).toBe(false);
+		taken = true;
+		expect(await b.links.bootstrap([a.key])).toBe(true);
+		await settle();
+		expect([...a.links.neighbours]).toEqual([b.key]);
+		expect([...b.links.neighbours]).toEqual([a.key]);
+	});
+
 	it('an offer older than the link\'s own signals is dropped; a newer one, a peer that reloaded, replaces the link', async () => {
 		const [a] = await net.peers(1);
 		const s = await net.stranger(a, 5);

@@ -16,7 +16,7 @@ export type RoomLinksHost = {
 	next(kind: Body['kind']): number;
 	/** A new Link to `remote`, with signals going through `send`; `relay`: with the session's relays. Injected so tests use fakes. */
 	make(remote: Key, id: string, role: 'offerer' | 'answerer', send: (s: SignalBody) => Promise<unknown>, relay: boolean): Promise<Link>;
-	/** Through Convex, for a peer with no path over the mesh; signed by the caller. */
+	/** Through Convex, for a peer with no path over the mesh; signed by the caller. False if Convex didn't take it for them. */
 	convexSignal(to: Key, signal: Rec): Promise<unknown>;
 	/** Refresh this peer's row; returns the door list. */
 	door(): Promise<Key[]>;
@@ -401,11 +401,12 @@ export class RoomLinks {
 		if (e?.from === from) e.candidates.push(...candidates.slice(0, EARLY_ICE - e.candidates.length));
 	}
 
-	/** One of this peer's room signals, over the mesh if there's a way, else through Convex. */
+	/** One of this peer's room signals, over the mesh if there's a way, else through Convex. Throws if Convex didn't take it:
+	 * a dial nobody will hear of would hold the pair's tie-break (`onOffer`) until it timed out, as a page that reloaded dials. */
 	private async signal(to: Key, s: Signal, convex = false) {
 		const r = await this.signed({ kind: 'signal', to, signal: JSON.stringify(s) });
 		remember(this.seen, idOf(r), SEEN);
-		if ((convex && !this.live.has(to)) || !this.forward(r)) await this.host.convexSignal(to, r);
+		if (((convex && !this.live.has(to)) || !this.forward(r)) && (await this.host.convexSignal(to, r)) === false) throw new Error('not taken');
 	}
 
 	private forward(r: Rec, avoid?: Key) {
