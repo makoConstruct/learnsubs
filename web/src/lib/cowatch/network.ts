@@ -28,7 +28,7 @@ export interface FilmSwarm {
 	/** A piece; `extraCritical`: something waits for it. */
 	piece(r: number, i: number, extraCritical?: boolean): Promise<Bytes>;
 	/** Bytes from `start` up to `end` (inclusive) or the end of their piece: the video's reads (stream.ts). `first`: the
-	 * first read of a request of its own. */
+	 * first read of a request. */
 	read(r: number, start: number, end: number, first: boolean): Promise<Bytes>;
 	onSignal(from: string, s: Signal): Promise<void>;
 	/** Where the video is, in seconds, whether it buffers to start, and whether it is starved (waits for data while it
@@ -37,6 +37,8 @@ export interface FilmSwarm {
 	duration(seconds: number): void;
 	/** The film's index from its meta, or null (head.ts). */
 	index(index: Index | null): void;
+	/** Whether it holds what the video's first seek reads besides where it lands: a Matroska film's Cues. */
+	holdsTail(): boolean;
 	/** Whether this peer has the film's `span` seconds from `from`. */
 	covers(from: number, span: number): boolean;
 	/** The piece the video needs at `from`, as this peer has it: for the log of a stuck video. */

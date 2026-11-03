@@ -753,6 +753,57 @@ test('a guest joining a paused Matroska film mid-film plays there and after a se
 	}
 });
 
+// A guest's player reads a Matroska film's Cues at its first seek. On a slow link, a seek coming while it does (the room's,
+// or its own aim moving on) would cut that read short, and the player would never read them again: it would seek from
+// then on by reading every cluster up to where it lands, minutes of a big film through the swarm. Here the Cues come 6 s
+// after they are asked for, and the room seeks meanwhile: the guest plays at the new position without that scan.
+test('a room seek while a guest\'s Matroska Cues are on their way leaves it seeking by them, not reading the film up to there', async ({ browser }) => {
+	test.setTimeout(180_000);
+	const mkv = join(directory, 'film.mkv'), CUES_MS = 6000, TO = 100;
+	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30', '-t', '150', '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '2M', '-g', '60', '-pix_fmt', 'yuv420p', mkv]);
+	const playable = (page: Page, at: number) => video(page).evaluate((v: HTMLVideoElement, at) => !v.seeking && v.readyState >= 3 && Math.abs(v.currentTime - at) < 1, at);
+	const { page: ana, link } = await start(browser, 'Ana', mkv);
+	await video(ana).evaluate((v: HTMLVideoElement) => { v.currentTime = 40; });
+	await expect.poll(() => playable(ana, 40)).toBe(true);
+	const bo = await (await browser.newContext()).newPage();
+	await bo.goto(link);
+	await bo.getByLabel('Your name').waitFor();
+	// The film's last piece (its Cues) arrives CUES_MS after it is first asked for; the video's reads are kept.
+	await bo.evaluate(async (CUES_MS) => {
+		const path = performance.getEntriesByType('resource').filter((e) => new URL(e.name).pathname.endsWith('/swarm.ts')).at(-1)!.name;
+		const { Swarm } = await import(/* @vite-ignore */ path);
+		const w = window as unknown as { reads: [number, number][]; delayed: boolean }, frame = Swarm.prototype.frame, read = Swarm.prototype.read;
+		w.reads = [];
+		w.delayed = false;
+		Swarm.prototype.frame = function (n: unknown, lane: unknown, b: ArrayBuffer) {
+			const dv = new DataView(b), r = dv.getUint32(0), i = dv.getUint32(4), p = this.pending.get(`${r}:${i}`);
+			const wait = p && r === 1 && i === this.count(1) - 1 ? p.born + CUES_MS - performance.now() : 0;
+			if (wait > 0) { w.delayed = true; setTimeout(() => frame.call(this, n, lane, b), wait); return true; }
+			return frame.call(this, n, lane, b);
+		};
+		Swarm.prototype.read = function (r: number, start: number, ...rest: unknown[]) {
+			if (r === 1) w.reads.push([Math.floor(start / 2 ** 20), performance.now()]);
+			return read.call(this, r, start, ...rest);
+		};
+	}, CUES_MS);
+	await bo.getByLabel('Your name').fill('Bo');
+	await bo.getByRole('button', { name: 'Join' }).click();
+	await filmArrives(bo);
+	await bo.waitForTimeout(1000); // the join's seek under way, its Cues not yet here
+	const seekAt = await bo.evaluate(() => performance.now());
+	await video(ana).evaluate((v: HTMLVideoElement, at) => { v.currentTime = at; }, TO);
+	await expect.poll(() => playable(bo, TO), { timeout: CUES_MS + 15_000 }).toBe(true);
+	// The pieces the video read after the room's seek, short of the one the film's index puts the keyframe before TO in.
+	const [reads, delayed, target] = await inSession(bo, (s) => {
+		const x = (s as unknown as { net: { swarm: { head: { index: [number, number][] } } } }).net.swarm.head.index, w = window as unknown as { reads: [number, number][]; delayed: boolean };
+		return [w.reads, w.delayed, Math.floor(x.findLast(([t]) => t <= 100)![1] / 2 ** 20)] as const;
+	});
+	expect(delayed).toBe(true);
+	expect(reads.some(([i, at]) => at > seekAt && i === target)).toBe(true);
+	const early = [...new Set(reads.filter(([i, at]) => at > seekAt && i < target).map(([i]) => i))];
+	expect(early, `pieces read up to the seek's: ${reads.map(([i]) => i).join(' ')}`).toEqual([]);
+});
+
 // On a film whose bytes aren't where the average bitrate puts them, a guest joining mid-film comes in on time: its swarm
 // asks for and counts the bytes the video really reads there.
 test('a guest joining a VBR film mid-film comes in on time', async ({ browser }) => {

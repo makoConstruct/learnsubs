@@ -5,7 +5,8 @@
  * average bitrate, `t / duration × size`, which can be minutes of film out on a real file (a faststart header, VBR,
  * low-bitrate credits). Either way the head is anchored at the latest jump (a seek, the join target, any playhead not
  * continuous with the last) to the byte the video first reads after it, in a request of its own and not in the
- * container's index it reads to seek (read): the map is shifted to put the jump's time at
+ * container's index it reads to seek (read; without the film's index that can't be told, and Matroska's Cues, read at
+ * the film's end, anchor the head there until the next jump): the map is shifted to put the jump's time at
  * that byte. Until that read, the map stands as it is. With an index, a read between the keyframes around the jump's
  * time is the index being right (the video reads from the keyframe before where it lands) and shifts nothing; only one
  * outside them does. A span of seconds ahead is the bytes the map puts between its ends, which the anchor doesn't
@@ -28,6 +29,7 @@ export class Head {
 	private told = 0; // when it was last told (performance.now())
 	private t0 = 0; // the latest jump's playhead ...
 	private byte0: number | null = null; // ... and the byte the video read first after it, once it has
+	private last: number | null = null; // the end of the video's latest read
 
 	/** The playhead is at `seconds`. */
 	move(seconds: number, now = performance.now()): void {
@@ -39,15 +41,20 @@ export class Head {
 		this.byte0 = null;
 	}
 
-	/** The video read from byte `start`, the first read of a request of its own (`first`) or the stream of one reading
-	 * on, of a film of `duration` s and `size` bytes. The first read of a request after a jump anchors the head: a read
-	 * that follows on is a stream from before the jump. With the film's index, one past its last keyframe after a jump to
-	 * before it doesn't: that is the container's own index (Matroska's Cues, after the last cluster), which the player
-	 * reads to seek before it reads where it lands. */
-	read(start: number, first: boolean, duration: number, size: number): void {
-		if (!first || this.byte0 !== null || this.seconds === null) return;
+	/** The video read bytes `start` to `end` (inclusive), the first read of a request (`first`) or the stream of one
+	 * reading on, of a film of `duration` s and `size` bytes. Whether it starts a request of its own, which the player
+	 * waits for: the first of a request, unless it starts where the video's last read ended (a player reopens a request
+	 * there when it reads on past what it read ahead, a seek within what it holds or not: the stream going on). The first
+	 * such read after a jump anchors the head: a read that follows on is a stream from before the jump. With the film's
+	 * index, one past its last keyframe after a jump to before it doesn't: that is the container's own index (Matroska's
+	 * Cues, after the last cluster), which the player reads to seek before it reads where it lands. */
+	read(start: number, end: number, first: boolean, duration: number, size: number): boolean {
+		const own = first && (this.last === null || start !== this.last + 1);
+		this.last = end;
+		if (!own || this.byte0 !== null || this.seconds === null) return own;
 		const last = this.indexed(duration, size) ? this.index!.at(-1)! : null;
 		if (!(last && start > last[1] && this.t0 < last[0])) this.byte0 = start;
+		return own;
 	}
 
 	/** The video byte at `seconds` (the playhead if not given), within the film. Null until there is a playhead and a

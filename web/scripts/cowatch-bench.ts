@@ -503,7 +503,7 @@ type BenchLane = { link: BenchLink; owed: Map<string, { at: number; p: number }>
 type Diagnostic = { link: string; role: string; stage: string; elapsedMs: number; failure?: { stage: string; message: string } };
 // The swarm (this checkout's), with what the bench reads of it.
 type Swarm = { diagnostics: Map<string, Diagnostic>; downloaded: number; uploaded: number; duplicated: number; ready: Promise<void>;
-	welcome: { sizes: [number, number] } | null; progress(): number; read(r: number, start: number, end: number): Promise<Uint8Array>;
+	welcome: { sizes: [number, number] } | null; progress(): number; read(r: number, start: number, end: number, first: boolean): Promise<Uint8Array>;
 	piece(r: number, i: number, extraCritical?: boolean): Promise<Uint8Array>;
 	onSignal(from: string, s: unknown): Promise<void>; close(): void;
 	relayed?: number; forceNat?: string; neighbours?: ReadonlyMap<string, { lanes: BenchLane[] }>; dupBy?: Record<string, number>; stalls?: { lanes: number; neighbours: number }; lost?: Record<string, unknown>[]; waits?: { moves: number; hedges: number; quiet?: number }; startFrom?: Record<string, number>;
@@ -1028,7 +1028,8 @@ async function play(s: Spec) {
 		const media = (type: string) => w.tap?.emit('media', { type, at: p.time, readyState: type === 'waiting' ? 2 : 4 });
 		// As the session's reconcile: where it aims, how far past the room, since when.
 		let sought = () => {}, playRoom = late, joinAt: number | null = null, aimedAt: number | null = null, leadS = 2, joinFrom = performance.now();
-		const seek = (x: number) => { const b = byte(x); if (b < p.play - lead || b > p.pos) { p.pos = Math.max(0, b - lead); sought(); } p.play = b; p.time = x; };
+		let first = true; // the next read starts a request of its own, as the player's first and its first after a seek out of what it has
+		const seek = (x: number) => { const b = byte(x); if (b < p.play - lead || b > p.pos) { p.pos = Math.max(0, b - lead); first = true; sought(); } p.play = b; p.time = x; };
 		w.playerSeek = (r: { pos: number; at: number }) => { playRoom = r; p.joining = true; p.started = true; joinAt = null; joinFrom = performance.now(); p.stalling = false; };
 		void (async () => {
 			for (;;) {
@@ -1039,8 +1040,10 @@ async function play(s: Spec) {
 			while (!p.gone) {
 				if (p.pos >= size || (vbr ? p.pos > byte(p.time + ahead) : p.pos - p.play > ahead * rate)) { await new Promise((r) => setTimeout(r, 50)); continue; }
 				const from = p.pos, moved = new Promise<null>((r) => { sought = () => r(null); }); // a seek leaves this read behind
-				try { const d = await Promise.race([w.swarm.read(1, from, size - 1), moved]); if (d && p.pos === from) p.pos = from + d.length; }
-				catch { await new Promise((r) => setTimeout(r, 200)); } // its swarm was closed: the next one is asked
+				const opens = first;
+				first = false;
+				try { const d = await Promise.race([w.swarm.read(1, from, size - 1, opens), moved]); if (d && p.pos === from) p.pos = from + d.length; }
+				catch { first = true; await new Promise((r) => setTimeout(r, 200)); } // its swarm was closed: the next one is asked, afresh
 			}
 		})();
 		let last = performance.now();

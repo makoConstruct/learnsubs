@@ -486,6 +486,37 @@ describe('Swarm: a read the video starts a request with', () => {
 	});
 });
 
+describe('Swarm: a Matroska film’s tail', () => {
+	const asked = (sent: { t: string; r?: number; i?: number; p?: number }[], i: number) => sent.some((m) => (m.t === 'req' || m.t === 'up') && m.r === VIDEO && m.i === i && m.p === 3);
+	it('past its index’s last keyframe (its Cues), is asked as extra critical as soon as its details and index are known, and said when held', async () => {
+		const { sw, add } = await viewer();
+		sw.welcome = { sizes: [10, SIZE], video: { type: 'video/x-matroska', name: 'a.mkv' } };
+		sw.index([[0, 100], [70, 6 * PIECE + 10]]); // the last cluster starts in piece 6
+		expect(sw.holdsTail()).toBe(true); // nothing asked yet: no neighbour
+		const src = add('source', { source: true });
+		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
+		sw.playhead(0, true);
+		vi.advanceTimersByTime(200);
+		expect([asked(src.sent, 6), asked(src.sent, 7), asked(src.sent, 5)]).toEqual([true, true, false]);
+		expect(sw.holdsTail()).toBe(false);
+		for (const i of [6, 7]) for (let b = 0; b < 4; b++) for (const f of frames(i, b)) src.link.onbinary(f);
+		vi.advanceTimersByTime(200);
+		expect(sw.holdsTail()).toBe(true);
+		sw.close();
+	});
+	it('isn’t asked for an MP4: its index is read before anything plays', async () => {
+		const { sw, add } = await viewer();
+		sw.index([[0, 100], [70, 6 * PIECE + 10]]);
+		const src = add('source', { source: true });
+		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
+		sw.playhead(0, true);
+		vi.advanceTimersByTime(200);
+		expect(asked(src.sent, 7)).toBe(false);
+		expect(sw.holdsTail()).toBe(true);
+		sw.close();
+	});
+});
+
 describe('Swarm: a read behind the head', () => {
 	it('while buffering to start, starts the window at the keyframe the video reads first, before the estimate', async () => {
 		const { sw, add } = await viewer();

@@ -976,8 +976,9 @@ export class Session {
 			if (this.joinAt === null || (r.paused && Math.abs(this.joinAt - r.pos) > 0.05)) {
 				this.joinAt = joinTarget(r, now, this.lead, dur);
 				this.aimedAt = now;
-				this.seekTo(this.joinAt);
 			}
+			// Once it holds a Matroska film's Cues: the first seek reads them, and a seek meanwhile would cut that short.
+			if (this.net?.swarm.holdsTail() ?? true) this.seekTo(this.joinAt);
 			// It comes in as soon as the video can play where it aimed (it may stall later, on a slow link), once the room
 			// is there. The lead is how long that took the last time, with some to spare; if the room gets there first with
 			// nothing to play, it aims further ahead.

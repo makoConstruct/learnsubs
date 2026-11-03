@@ -38,6 +38,7 @@ const DEFER_START_MS = 3000; // nothing plays yet: a first piece another viewer 
 const DEFER_MS = 1000, DEFER_EXTRA_MS = 300; // how long a block another viewer should bring is left to it, once it is due within seconds, and once the video waits for it (defers)
 const FLOWING_MS = 500; // a link waiting for room whose queue hasn't fallen for this long doesn't hold back the others' blocks
 const UNHEARD_MS = 5000; // an extra critical or critical ask of which nothing has come is asked elsewhere after at least this
+const TAIL = 8; // pieces at most of a Matroska film's tail fetched from the start (askTail)
 const START_READ = 2; // pieces from the head the video's reads are extra critical while it buffers to start: its first frame
 const FIRST_HOLD_MS = 1000; // how long a block holds back what is less wanted, before the uplink's rate is known
 const SEND_SLOTS = 4; // blocks an uplink sends at once: past a few, its associations only overflow its queue and back off together
@@ -142,6 +143,7 @@ export class Swarm {
 	private told = ''; // the fetching list last sent
 	private at = 0; // the piece of the film this peer's video last read
 	private head = new Head(); // the video's playhead, in seconds and in the film's bytes (anchored to its reads)
+	private tail: Set<number> | null = null; // a Matroska film's pieces past its index's last keyframe, once known (askTail)
 	private starved = false; // the video waits for data while it should play
 	private buffering = true; // ... and whether it is buffering to start (joining), not yet playing
 	private seconds = 0; // the film's duration
@@ -349,7 +351,35 @@ export class Swarm {
 	/** The film's duration in seconds: with its size, the bitrate the windows ahead of the video are measured in. */
 	duration(seconds: number): void { this.seconds = seconds; }
 	/** The film's index from its meta (meta.ts), or null: the windows ahead of the video are measured through it. */
-	index(index: Index | null): void { this.head.index = index; }
+	index(index: Index | null): void {
+		this.head.index = index;
+		this.tail = null;
+		this.pump();
+	}
+	/** Whether this peer holds what the video's first seek reads besides where it lands: a Matroska or WebM film's Cues,
+	 * the pieces past its index's last keyframe (askTail). A seek that comes while the player reads them cuts that read
+	 * short, and the player never reads them again: it seeks from then on by reading every cluster up to where it lands.
+	 * So the session seeks once they are here (Session.reconcile); true too where nobody has them to bring. */
+	holdsTail(): boolean {
+		if (this.source || !this.tail) return true;
+		for (const i of this.tail) if (!this.store.has(`${VIDEO}:${i}`) && !this.pending.get(`${VIDEO}:${i}`)?.away) return false;
+		return true;
+	}
+	/** A Matroska or WebM film's pieces past its index's last keyframe, at most TAIL: the last cluster, then its Cues.
+	 * Asked for as extra critical as soon as its details and index are known, and again if they go (memory keeps only the
+	 * latest): the video's first seek waits for them. */
+	private askTail() {
+		const x = this.head.index, d = this.welcome!;
+		if (!this.tail && x?.length) {
+			this.tail = new Set();
+			const size = d.sizes[VIDEO], n = this.count(VIDEO), last = x[x.length - 1][1];
+			if (/matroska|webm/i.test(d.video.type) && last < size) for (let i = Math.max(Math.floor(last / PIECE), n - TAIL); i < n; i++) this.tail.add(i);
+		}
+		for (const i of this.tail ?? []) if (!this.store.has(`${VIDEO}:${i}`) && !this.pending.has(`${VIDEO}:${i}`)) {
+			this.expect(VIDEO, i, true);
+			this.recheck([[VIDEO, i]]);
+		}
+	}
 	/** Where the video is, in seconds, whether it is buffering to start (joining; not merely paused), and whether it is
 	 * starved (waits for data while it should play): the windows are measured from it (anchored to the video's reads,
 	 * head.ts), and only reads near it, or a starved video's, are extra critical. While it buffers to start, the critical
@@ -1124,6 +1154,7 @@ export class Swarm {
 	 * would share the source's link with the start buffer. */
 	private pump() {
 		if (this.source || this.closed || !this.welcome || !this.loaded || !this.peers.size) return;
+		this.askTail();
 		const all = this.holders(false), any = this.holders(true), soon = this.holders(false, SOON), later = this.holders(false, LATER), w = this.windows(), n = this.count(VIDEO), at = this.from();
 		const hs = (priority: Priority) => (priority === EXTRA_CRITICAL ? any : priority === LATER ? later : priority === SOON ? soon : all);
 		// Only with another viewer to stripe with: alone with the source, the start window comes in film order (I6).
@@ -1519,23 +1550,21 @@ export class Swarm {
 		return indexed ? waitForPieces(pieces, rate, ahead) : waitFor(missing, rate, Math.max(0, duration - pos) / speed, ahead);
 	}
 
-	/** Bytes from `start` up to `end` (inclusive) or the end of their piece. `first`: the first read of a request of its
-	 * own, not the stream of one reading on. */
+	/** Bytes from `start` up to `end` (inclusive) or the end of their piece. `first`: the first read of a request, not
+	 * the stream of one reading on. */
 	async read(r: number, start: number, end: number, first: boolean) {
 		const i = Math.floor(start / PIECE);
-		if (r === VIDEO) this.head.read(start, first, this.seconds, this.welcome?.sizes[VIDEO] ?? 0);
+		const own = r === VIDEO && this.head.read(start, Math.min(end, (i + 1) * PIECE - 1), first, this.seconds, this.welcome?.sizes[VIDEO] ?? 0);
 		if (r === VIDEO && i !== this.at) { this.at = i; this.pump(); }
 		// The head is anchored to the video's first read after a jump (head.ts), so the keyframe before where it joins, or
 		// a seek back, is the head, not behind it. Buffering to start too, the read the video waits on goes first: it plays as
 		// soon as it has it, not once the start window (asked in this peer's own order, with other viewers) is whole. A
-		// starved video's reads go first wherever they are, and so does a read that starts a request of its own, wherever it
-		// is: the player is blocked on it (a seek; Matroska's first reads its Cues at the film's end, and a seek that comes
-		// meanwhile cuts that read short, leaving the player to seek from then on by reading every cluster up to where it
-		// lands).
+		// starved video's reads go first wherever they are, and so does a read that starts a request of its own (head.ts),
+		// wherever it is: the player is blocked on it (a seek; Matroska's first reads its Cues at the film's end, holdsTail).
 		// Buffering to start, only the first of it: nothing waits on the rest until the video plays, and all the viewers would
 		// ask the source for each piece they read, in step, at the top priority.
 		const head = this.headPiece(), critical = this.buffering ? START_READ : this.windows().critical;
-		const data = await this.piece(r, i, r !== VIDEO || this.starved || first || extraCriticalRead(i, head, critical));
+		const data = await this.piece(r, i, r !== VIDEO || this.starved || own || extraCriticalRead(i, head, critical));
 		return data.slice(start - i * PIECE, Math.min(end + 1, (i + 1) * PIECE) - i * PIECE);
 	}
 
