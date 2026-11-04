@@ -55,9 +55,8 @@ function dualTimings(): Timings {
 test('displays both translations with independent timing and matching, and swaps their positions', async ({ page }, testInfo) => {
 	await openPlayer(page, dualTimings());
 	await seek(page, 3.2);
-	await expect(page.locator('.subs-layer')).toHaveCount(1);
-	await expect(page.locator('.subs-layer')).toContainText('Hello');
-	await page.getByLabel('Show both').check();
+	// A gloss and subtitles both in the viewer's language open together.
+	await expect(page.getByLabel('Show both')).toBeChecked();
 	const top = page.locator('.subs-layer[data-position="top"]');
 	const bottom = page.locator('.subs-layer[data-position="bottom"]');
 	await expect(top).toContainText('Hello');
@@ -111,6 +110,16 @@ test('opens each film with the translations the viewer last chose, where it has 
 	await expect(page.getByLabel('Show both')).toBeChecked();
 	await expect(bottom).toContainText('Hello');
 	await expect(top).toContainText('Good day');
+	// A film without both kinds in the viewer's language opens with one, and showing both there isn't kept.
+	const french = dualTimings();
+	french.translations[0].language = 'fr';
+	await openPlayer(page, french);
+	await expect(page.getByLabel('Show both')).not.toBeChecked();
+	await expect(page.locator('.subs-layer')).toHaveCount(1);
+	await page.getByLabel('Show both').check();
+	await page.getByLabel('Show both').uncheck();
+	await openPlayer(page, dualTimings());
+	await expect(page.getByLabel('Show both')).toBeChecked();
 	await page.getByLabel('Show both').uncheck();
 	await page.getByRole('combobox', { name: 'Translation', exact: true }).selectOption('1');
 	await openPlayer(page, dualTimings());

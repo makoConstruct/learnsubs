@@ -11,3 +11,8 @@ export function defaultTranslation(t: { translations: readonly Pick<Translation,
 	const rank = (x: Pick<Translation, 'kind' | 'language'>) => (x.language === viewer ? 0 : 2) + (x.kind === kind ? 0 : 1);
 	return t.translations.reduce((best, x, i) => rank(x) < rank(t.translations[best]) ? i : best, 0);
 }
+/** Whether the viewer has both kinds in their language: our gloss and the maker's subtitles. Only then are two shown by default. */
+export function hasBothKinds(t: { translations: readonly Pick<Translation, 'kind' | 'language'>[] }, viewer: string): boolean {
+	const has = (kind: Translation['kind']) => t.translations.some((x) => x.kind === kind && x.language === viewer);
+	return has('gloss') && has('subtitles');
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateTimings, defaultTranslation, type Timings } from './versions';
+import { validateTimings, defaultTranslation, hasBothKinds, type Timings } from './versions';
 
 const current = (): Timings => ({ format: 'learnsub-timings', version: 3, lang: 'ja', audioTrack: 2, subtitleOffsetSeconds: -0.124,
 	source: { cues: [[1000, 3000, 'src']], texts: ['猫'] },
@@ -56,5 +56,14 @@ describe('v3 translations in any language', () => {
 		expect(defaultTranslation(both, 'en', 'gloss')).toBe(1);
 		expect(defaultTranslation(both, 'en', 'subtitles')).toBe(0);
 		expect(defaultTranslation({ translations: [{ kind: 'subtitles', language: 'en' }, { kind: 'gloss', language: 'de' }] }, 'en', 'gloss')).toBe(0);
+	});
+});
+describe('hasBothKinds', () => {
+	it('needs a gloss and subtitles, both in the viewer\'s language', () => {
+		const en = { translations: [{ kind: 'subtitles', language: 'en' }, { kind: 'gloss', language: 'en' }] } as const;
+		expect(hasBothKinds(en, 'en')).toBe(true);
+		expect(hasBothKinds(en, 'de')).toBe(false);
+		expect(hasBothKinds({ translations: [{ kind: 'gloss', language: 'de' }, { kind: 'gloss', language: 'zh' }] }, 'zh')).toBe(false);
+		expect(hasBothKinds({ translations: [{ kind: 'subtitles', language: 'en' }, { kind: 'gloss', language: 'de' }] }, 'en')).toBe(false);
 	});
 });

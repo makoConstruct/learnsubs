@@ -20,7 +20,7 @@
 	import '@videojs/html/ui/hotkey';
 	import type { VideoPlayerElement } from '@videojs/html/video';
 	import { DEFAULT_THEME, type Learnsub, type Theme } from './learnsub';
-	import { defaultTranslation } from '../learnsub/versions';
+	import { defaultTranslation, hasBothKinds } from '../learnsub/versions';
 	import { loadTranslationPreference, saveTranslationPreference } from './translation-preference';
 	import { loadSubtitleSizes, saveSubtitleSizes, sizedLimits, sizedTheme, SUBTITLE_SIZES, type SubtitleSizes } from './subtitle-size';
 	import { languageName, readingAids as aidsOf, readingTheme } from '../languages';
@@ -130,19 +130,20 @@
 	let showBoth = $state(false);
 	// Not reactive: read when a film opens or "Show both" changes, written when the viewer picks.
 	const preference = loadTranslationPreference();
+	const bothKinds = $derived(!!learnsub && hasBothKinds(learnsub, nativeLanguage.code));
 	function showTranslations(both: boolean) {
 		selectedTranslation = learnsub ? defaultTranslation(learnsub, nativeLanguage.code, both ? preference.lower : preference.alone) : 0;
 		showBoth = both;
 	}
 	function setShowBoth(both: boolean) {
 		showTranslations(both);
-		saveTranslationPreference(Object.assign(preference, { both }));
+		if (bothKinds) saveTranslationPreference(Object.assign(preference, { both }));
 	}
 	function chooseTranslation(index: number) {
 		const kind = learnsub?.translations[index]?.kind;
 		if (kind) saveTranslationPreference(Object.assign(preference, showBoth ? { lower: kind } : { alone: kind }));
 	}
-	$effect(() => { showTranslations(preference.both); });
+	$effect(() => { showTranslations(preference.both && bothKinds); });
 	const topTranslation = $derived.by(() => {
 		const tracks = learnsub?.translations ?? [];
 		const bottom = selectedTranslation;

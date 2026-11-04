@@ -1,10 +1,12 @@
 /** Which kind of translation the player shows, kept in this browser: alone, and on the lower line when both are shown.
- * Each film opens this way where it has that kind; the choice changes only when the viewer changes it in the player. */
+ * Each film opens this way where it has that kind; the choice changes only when the viewer changes it in the player.
+ * `both` applies only to films with a gloss and subtitles in the viewer's language (versions.ts `hasBothKinds`): others
+ * open with one, and showing both there doesn't change it. */
 import type { TranslationKind } from '../learnsub/versions';
 
 export type TranslationPreference = { both: boolean; alone: TranslationKind; lower: TranslationKind };
 const KEY = 'translation-preference';
-const DEFAULT: TranslationPreference = { both: false, alone: 'subtitles', lower: 'gloss' };
+const DEFAULT: TranslationPreference = { both: true, alone: 'subtitles', lower: 'gloss' };
 const isKind = (x: unknown): x is TranslationKind => x === 'subtitles' || x === 'gloss';
 
 export function parseTranslationPreference(raw: string | null): TranslationPreference {

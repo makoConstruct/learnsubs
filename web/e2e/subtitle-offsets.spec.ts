@@ -286,6 +286,8 @@ test('dual translations switch without moving playback, export the selected trac
  const dual:Timings={format:'learnsub-timings',version:3,lang:'fr',audioTrack:2,subtitleOffsetSeconds:1,source,translations:[
   {...subtitles,provenance:'provided'},
   {...subtitles,kind:'gloss',provenance:'generated',texts:['Howdy','Thanks']}]};
+ // One at a time: an English gloss and subtitles would otherwise open together.
+ await page.addInitScript(()=>localStorage.setItem('translation-preference',JSON.stringify({both:false})));
  await open(page,dual);
  const translation=page.getByRole('combobox', {name:'Translation',exact:true});
  await expect(translation.locator('option')).toHaveText(['English','English gloss']);
@@ -311,7 +313,7 @@ test('dual translations switch without moving playback, export the selected trac
  await expect(page.getByLabel('File sync')).toHaveValue('1');
 });
 
-test('a German-speaking viewer opens on the German gloss, with the supplied subtitles above it when showing both', async ({page})=>{
+test('a German-speaking viewer opens on the German gloss alone, with the supplied subtitles above it when showing both', async ({page})=>{
  await page.addInitScript(()=>localStorage.setItem('native-language','de'));
  const german:Timings={format:'learnsub-timings',version:3,lang:'fr',audioTrack:2,source,translations:[
   {...subtitles,provenance:'provided'},
@@ -329,7 +331,8 @@ test('a German-speaking viewer opens on the German gloss, with the supplied subt
  await page.getByRole('button',{name:'Watch together',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).shared?.learnsub?.translations?.map((t:any)=>`${t.kind}:${t.language}`))).toEqual(['subtitles:en','gloss:de']);
  await page.evaluate(()=>(window as any).openGuest());
- await expect(page.getByRole('combobox', {name:'Lower translation',exact:true})).toHaveValue('1');
+ // Without German subtitles too, showing both isn't kept: the guest's player opens on the gloss alone.
+ await expect(page.getByRole('combobox', {name:'Translation',exact:true})).toHaveValue('1');
 });
 
 test('gloss-only files open directly without an empty English option', async ({page})=>{
@@ -903,6 +906,7 @@ test('an offset kept the old way, as a value, is ignored and cleared', async ({ 
 });
 
 test('a new source opens on the translation a fresh open would, with the kind the viewer last chose', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('translation-preference', JSON.stringify({ both: false })));
 	await openFamily(page, family(worded(['subtitles', 'en', 'Hello'], ['gloss', 'en', 'Glosa']), worded(['subtitles', 'en', 'Howdy'], ['gloss', 'en', 'Gloss'])));
 	const translation = page.getByRole('combobox', { name: 'Translation', exact: true });
 	await translation.selectOption({ label: 'English gloss' });
