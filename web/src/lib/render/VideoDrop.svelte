@@ -1,0 +1,141 @@
+<script lang="ts" module>
+	export type Dropped = { file: File; fp: string; handle: FileSystemFileHandle | null };
+</script>
+
+<script lang="ts">
+	import { useConvexClient } from 'convex-svelte';
+	import { untrack, type Snippet } from 'svelte';
+	import { errorText } from '../errors';
+	import { fingerprint } from '../fingerprint';
+	import { t } from '../i18n/index.svelte';
+	import { findArchiveMatch, type ArchiveMatch } from '../media/archive-match';
+	import { isVideoFile } from '../cowatch/next-film';
+
+	// The video area takes another film, dropped on it or given to `choose`'s pick: played as it is, or with the learnsub
+	// in the archive that matches it. The film that's on plays on until `onplay` or `onmatch` has put the new one on;
+	// `signal` aborts once this is gone. `children` is the video area, given what to show over it (the player's overlay).
+	let { enabled = true, same = () => false, onplay, onmatch, choose, children }: {
+		enabled?: boolean; same?: (fp: string) => boolean;
+		onplay: (p: Dropped, signal: AbortSignal) => Promise<void>;
+		onmatch: (p: Dropped, match: ArchiveMatch, signal: AbortSignal) => Promise<void>;
+		choose?: Snippet<[(file: File | undefined, handle?: FileSystemFileHandle | null) => void]>;
+		children: Snippet<[Snippet]>;
+	} = $props();
+	const client = useConvexClient();
+	let picked = $state<Dropped | null>(null), over = $state(false), error = $state('');
+	let search = $state<AbortController | null>(null), progress = $state(0), noMatch = $state(false), busy = $state(false);
+	let picks = 0;
+	const gone = new AbortController();
+	// Gone with the view: nothing it started goes on.
+	$effect(() => () => { gone.abort(); search?.abort(); });
+
+	function close() {
+		search?.abort();
+		search = null;
+		picked = null;
+		error = '';
+		over = false;
+	}
+	$effect(() => { if (!enabled) untrack(close); });
+
+	async function pick(file: File | undefined, handle: FileSystemFileHandle | null = null) {
+		if (!file || !isVideoFile(file) || busy) return; // one film goes on at a time
+		search?.abort();
+		const n = ++picks;
+		let fp: string;
+		try { fp = await fingerprint(file); }
+		catch (e) {
+			if (n === picks && !busy && enabled) { close(); error = t('watch.fail.putOn', { reason: errorText(e) }); }
+			return;
+		}
+		if (n !== picks || busy || !enabled) return;
+		close();
+		if (!same(fp)) { picked = { file, fp, handle }; noMatch = false; }
+	}
+	// The tab keeps a file dropped on the video area from opening in it, enabled or not.
+	const files = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+	function dragover(e: DragEvent) {
+		if (!files(e)) return;
+		e.preventDefault();
+		over = enabled;
+	}
+	function drop(e: DragEvent) {
+		if (!files(e)) return;
+		e.preventDefault();
+		over = false;
+		if (!enabled) return;
+		const file = e.dataTransfer?.files[0], item = e.dataTransfer?.items[0];
+		// Must be asked for during the drop event, before awaiting anything (as DropZone does).
+		const h = item?.kind === 'file' ? item.getAsFileSystemHandle?.() : undefined;
+		if (!h) return void pick(file);
+		h.then((h) => (h?.kind === 'file' ? h as FileSystemFileHandle : null), () => null).then((h) => pick(file, h));
+	}
+
+	async function putOn(p: Dropped, go: () => Promise<void>) {
+		busy = true;
+		error = '';
+		try {
+			await go();
+			if (picked?.file === p.file) close();
+		} catch (e) {
+			if (picked?.file === p.file) error = t('watch.fail.putOn', { reason: errorText(e) });
+		} finally { busy = false; }
+	}
+	async function find(p: Dropped) {
+		const c = (search = new AbortController());
+		progress = 0;
+		error = '';
+		try {
+			const match = await findArchiveMatch(client, p.file, p.fp, { signal: c.signal, onProgress: (n) => (progress = n) });
+			if (c.signal.aborted) return;
+			search = null;
+			if (match) await putOn(p, () => onmatch(p, match, gone.signal));
+			else noMatch = true;
+		} catch (e) {
+			if (!c.signal.aborted) error = t('watch.fail.putOn', { reason: errorText(e) });
+		} finally { if (search === c) search = null; }
+	}
+	function play(p: Dropped) {
+		search?.abort();
+		search = null;
+		putOn(p, () => onplay(p, gone.signal));
+	}
+</script>
+
+{#snippet prompt()}
+	{#if over}<div class="dragging" aria-hidden="true"></div>{/if}
+	{#if picked}
+		{@const p = picked}
+		<div class="prompt notice" aria-busy={busy}>
+			<p class="status mono small name">{#if busy}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}{p.file.name}</p>
+			<!-- No audio is checked until the exact-copy and title lookups are done. -->
+			{#if search}<p class="status small" role="status">{#if progress > 0}{t('site.match.checking', { progress })}{:else}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}</p>
+			{:else if noMatch}<p class="small">{t('cowatch.view.noMatch')}</p>{/if}
+			{#if error}<p class="error small">{error}</p>{/if}
+			<div class="actions">
+				<button class="btn small" type="button" disabled={busy} onclick={() => play(p)}>{t('cowatch.view.playFile')} <span class="arr">→</span></button>
+				{#if !noMatch}<button class="btn alt small" type="button" disabled={busy || !!search} onclick={() => find(p)}>{t('site.listings.searchLabel')}</button>{/if}
+				<button class="linkbtn small" type="button" disabled={busy} onclick={close}>{t('site.picker.cancel')}</button>
+			</div>
+		</div>
+	{/if}
+{/snippet}
+
+<!-- The same element whether it's enabled or not, so a change of control doesn't rebuild the player. -->
+<!-- svelte-ignore a11y_no_static_element_interactions: a drop target; the page's own file choosers do the same -->
+<div ondragover={dragover} ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) over = false; }} ondrop={drop}>
+	{@render children(prompt)}
+</div>
+{#if enabled}
+	{#if error && !picked}<p class="error">{error}</p>{/if}
+	{@render choose?.(pick)}
+{/if}
+
+<style>
+	.dragging { position: absolute; inset: 0; z-index: 2; border: var(--line) dashed #f5f5f5; background: #ffffff1f; pointer-events: none; }
+	.prompt { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; box-sizing: border-box; width: max-content;
+		max-width: calc(100% - 24px); max-height: calc(100% - 16px); overflow: auto; padding: 14px 16px; background: var(--bg); color: var(--ink); display: grid; gap: 10px; }
+	.prompt p { margin: 0; }
+	.prompt .linkbtn:disabled { color: var(--dim); cursor: not-allowed; }
+	.name { overflow-wrap: anywhere; gap: 10px; font-weight: normal; }
+</style>

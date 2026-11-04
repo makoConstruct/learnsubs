@@ -206,6 +206,51 @@ test('a plain video with no match says so, keeps playing, and offers the search 
 	await expect(page.getByText('No learnsub in the archive matches this file.')).toHaveCount(0);
 });
 
+/** Drops `path` on the player's video, as a file dragged from the desktop. */
+async function drop(page: Page, path: string): Promise<void> {
+	const name = path.split('/').at(-1)!, data = readFileSync(path).toString('base64');
+	const dataTransfer = await page.evaluateHandle(([name, data]) => {
+		const d = new DataTransfer();
+		d.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type: name.endsWith('.mp4') ? 'video/mp4' : 'video/x-matroska' }));
+		return d;
+	}, [name, data]);
+	await page.locator('video').dispatchEvent('dragover', { dataTransfer });
+	await page.locator('video').dispatchEvent('drop', { dataTransfer });
+}
+const duration = (page: Page) => page.locator('video').evaluate((v: HTMLVideoElement) => Math.round(v.duration));
+
+test('a video dropped on the player plays as it is, or with its learnsub from the archive', async ({ page }) => {
+	await fakeEntry(page, film, japanese);
+	await page.addInitScript(() => { (window as unknown as { fakeEntryMatches: boolean }).fakeEntryMatches = true; });
+	await open(page, silent);
+	const prompt = page.locator('.prompt');
+	// The one that's playing changes nothing; Cancel keeps it on.
+	await drop(page, silent);
+	await page.waitForTimeout(1000); // its fingerprint, which would bring the prompt
+	await expect(prompt).toHaveCount(0);
+	await drop(page, film);
+	await expect(prompt.getByText('dual.mkv', { exact: true })).toBeVisible();
+	await prompt.getByRole('button', { name: 'Cancel' }).click();
+	await expect(prompt).toHaveCount(0);
+	expect(await duration(page)).toBe(6);
+
+	await drop(page, film);
+	await prompt.getByRole('button', { name: 'Search the archive' }).click();
+	await expect(page).toHaveURL(/\/watch\?entry=1$/);
+	await expect(page.getByLabel('File sync')).toBeVisible();
+	await ready(page);
+	expect(await duration(page)).toBe(24);
+
+	// From the entry, a plain video: the entry is left.
+	await drop(page, silent);
+	await prompt.getByRole('button', { name: 'Play the file' }).click();
+	await expect(page).toHaveURL(/\/watch$/);
+	await expect(page.getByLabel('Timing offset')).toBeVisible();
+	await ready(page);
+	expect(await duration(page)).toBe(6);
+	await expect(prompt).toHaveCount(0);
+});
+
 test('the Player link from an entry is really plain, and shares no learnsub; an entry link from there opens the entry', async ({ page }) => {
 	await learning(page, 'ja');
 	await openLearnsub(page, { ...japanese, audioTrack: 2 });

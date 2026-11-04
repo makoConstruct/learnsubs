@@ -7,6 +7,7 @@
 	import type { FunctionReturnType } from 'convex/server';
 	import DropZone from '#lib/DropZone.svelte';
 	import Player from '#lib/render/Player.svelte';
+	import VideoDrop, { type Dropped } from '#lib/render/VideoDrop.svelte';
 	import { rebuild, type Timings } from '#lib/render/timings.ts';
 	import { picked } from '#lib/picked.svelte.ts';
 	import { openVideo, recallVideo, referenceRefused, rememberKey, rememberReferenceRefused, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
@@ -365,15 +366,22 @@
 		}
 	}
 
-	async function chooseVideo(f: File, handle: FileSystemFileHandle | null = null) {
+	async function chooseVideo(f: File, handle: FileSystemFileHandle | null = null, known: string | null = null) {
 		error = '';
-		Object.assign(picked, { file: f, handle, fp: null });
+		Object.assign(picked, { file: f, handle, fp: known });
 		remembered = null;
 		rememberVideo(handle);
+		if (known) return;
 		try {
 			const fp = await fingerprint(f);
 			if (picked.file === f) picked.fp = fp;
 		} catch (err) { if (picked.file === f) fail((reason) => t('watch.fail.readFile', { reason, name: f.name }), err); }
+	}
+	// Another video dropped on the player (VideoDrop): played as it is, or with its learnsub from the archive. The page
+	// goes there before the file changes, so the entry that's open isn't opened again with the new file.
+	async function dropped({ file, fp, handle }: Dropped, to: string | null) {
+		if (to && page.url.pathname + page.url.search !== to) await goto(to);
+		void chooseVideo(file, handle, fp);
 	}
 	// Watching together: start a new session with this film on. A session this tab was already in is left first.
 	// `sharing`: while the visitor chooses a name first.
@@ -455,14 +463,19 @@
 {/if}
 
 {#if picked.file && probed === picked.file && (ready || plain)}
-	<Player bind:this={player} file={picked.file} {learnsub} lang={timings?.lang ?? ''} handle={picked.handle}
-		subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} onready={() => { playerReadyFor = picked.file; }}>
-		{#snippet actions()}
-			{#if !sharing}
-				<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share() : (sharing = true))}>{t('watch.watchTogether')}</button>
-			{/if}
+	<VideoDrop enabled={!shareBusy} same={(fp) => fp === picked.fp} onplay={(p) => dropped(p, plain ? null : '/watch')} onmatch={(p, match) => dropped(p, `/watch?entry=${match.no}`)}>
+		{#snippet children(prompt)}
+			<Player bind:this={player} file={picked.file} {learnsub} lang={timings?.lang ?? ''} handle={picked.handle}
+				subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} onready={() => { playerReadyFor = picked.file; }}>
+				{#snippet overlay()}{@render prompt()}{/snippet}
+				{#snippet actions()}
+					{#if !sharing}
+						<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share() : (sharing = true))}>{t('watch.watchTogether')}</button>
+					{/if}
+				{/snippet}
+			</Player>
 		{/snippet}
-	</Player>
+	</VideoDrop>
 	<div class="source-options">
 		{#if sources.length > 1}{@render sourceChooser()}{/if}
 		{#if audio.length}<label>{t('watch.audio')} <select aria-label={t('watch.audioTrack')} value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{t('watch.audioOption', { label: trackLabel(track), codec: track.codec, channels: track.channels, unsupported: track.supported ? 'no' : 'yes' })}</option>{/each}</select></label>{/if}
