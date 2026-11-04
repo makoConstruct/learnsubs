@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { natClass } from '../src/lib/cowatch/overlay';
-import { cachedPercent, classify, gateCandidates, isStandIn, linkSpec, localSdp, parseCandidate, playbackChanges, seekTarget, standIn, stunMapped, stunRequest, summarize,
+import { APPLY_MS, cachedPercent, classify, gateCandidates, isStandIn, linkSpec, localSdp, parseCandidate, playbackChanges, seekTarget, standIn, stunMapped, stunRequest, summarize,
 	summaryText, through, withAddress, type RoomSeen, type Sample, type SummaryInput } from './cowatch-live-lib';
 import fixture from './cowatch-live-lib.fixture.json';
+import { MAX_SEGMENT_SECONDS, READ_AHEAD_SECONDS } from '../src/lib/render/read-ahead';
 
 const host = 'candidate:1 1 udp 2113937151 10.1.50.42 54539 typ host generation 0';
 const srflx = 'candidate:2 1 udp 1677729535 114.23.157.133 54539 typ srflx raddr 10.1.50.42 rport 54539 generation 0';
@@ -160,14 +161,28 @@ describe('playback changes', () => {
 		expect(classify(o({ paused: false }), o({ pos: 3 }))).toBe('pause');
 		expect(classify(o({}), o({ rate: 1.5 }))).toBe('rate');
 		expect(classify(o({}), o({ ctrlTs: 9 }))).toBeNull();
-		expect(classify(o({ via: 'sample', film: undefined }), o({}))).toBeNull(); // a sample doesn't say which film
+		expect(classify(o({ via: 'sample', film: undefined }), o({}))).toBeNull(); // a sample from before the tap said which film
+		expect(classify(o({ film: null, epoch: 0 }), o({ epoch: 5 }))).toBe('film'); // one put on
+	});
+	it('takes a film change a sample caught as a film, not a seek', () => {
+		const o = (t: number, x: Partial<RoomSeen>): RoomSeen => ({ t, via: 'sample', film: 'f', paused: true, pos: 0, rate: 1, epoch: 1000, ctrlTs: 1000, ...x });
+		const c = playbackChanges({ 'Sim 1': { began: 0, room: [o(1500, {}), o(9000, { film: 'g', epoch: 8000, ctrlTs: 8000 })], media: [] } });
+		expect(c).toMatchObject([{ type: 'film', at: 8000, applied: [], notApplied: [], superseded: [] }]);
+	});
+	it('counts only plays, pauses and seeks as applied or not, and none known too near the run\'s end to apply', () => {
+		const o = (t: number, x: Partial<RoomSeen>): RoomSeen => ({ t, via: 'playback', film: 'f', paused: true, pos: 0, rate: 1, epoch: 1000, ctrlTs: 1000, now: t, ...x });
+		const seen = { 'Sim 1': { began: 0, room: [o(1500, {}), o(5000, { rate: 2, ctrlTs: 5000 }), o(10_000, { epoch: 10_000, ctrlTs: 10_000, pos: 40 })], media: [] } };
+		const [rate, seek] = playbackChanges(seen, 30_000);
+		expect(rate).toMatchObject({ type: 'rate', applied: [], notApplied: [], superseded: [], tooLate: [] });
+		expect(seek).toMatchObject({ type: 'seek', applied: [], notApplied: [], tooLate: ['Sim 1'] }); // 20 s left of the run
+		expect(playbackChanges(seen, 10_000 + APPLY_MS)[1]).toMatchObject({ notApplied: ['Sim 1'], tooLate: [] });
 		expect(playbackChanges({})).toEqual([]);
 	});
 	it('goes in the summary, with its time in the run and whether a sim\'s own seek was in what it held', () => {
 		const sims = Object.fromEntries(Object.entries(local).map(([n, x]) => [n, x.began!]));
 		const s = summarize({ names: ['Sim 1', 'Sim 2'], began: sims, leaves: [], cores: 16, link: linkSpec('e50'), linkName: 'e50', shaped: true,
 			cachedTemplate: 'cached {percent}%', pageErrors: {}, started: sims['Sim 1'], ended: sims['Sim 1'] + 150_000, endedBy: 'time', proxy: null,
-			seeks: [{ t: local['Sim 1'].began! + 21_000, by: 'Sim 1', from: 0, to: 2.2, fetched: 'inside', heldS: 8.3 }],
+			seeks: [{ t: local['Sim 1'].began! + 21_000, by: 'Sim 1', from: 0, to: 2.2, fetched: 'inside', heldTo: 8.3, heldAgeS: 0.4 }],
 			samples: Object.entries(local).map(([peer, x]) => ({ peer, s: 150, at: 0, load: 1, calls: {}, opened: {}, roster: [], video: null, pcs: [], totals: { in: 0, out: 0 },
 				notice: [], errors: [], room: x.room, media: x.media })) });
 		expect(s.playback[0]).toMatchObject({ runS: 21, type: 'seek', fetched: 'inside' });
@@ -179,11 +194,20 @@ describe('playback changes', () => {
 });
 
 describe('a sim\'s seeks', () => {
-	it('go inside what it holds, past it, or anywhere once it holds the film', () => {
-		expect(seekTarget(40, 150, 20, false, true, 0.5)).toEqual({ to: 50, fetched: 'inside' });
-		expect(seekTarget(40, 150, 20, false, false, 0)).toEqual({ to: 70, fetched: 'outside' }); // past it, by more than the player reads ahead
-		expect(seekTarget(40, 150, 20, false, false, 1)).toEqual({ to: 145, fetched: 'outside' }); // short of the end
-		expect(seekTarget(40, 150, 200, false, false, 0.5)).toEqual({ to: 92.5, fetched: 'inside' }); // it holds to the end
-		expect(seekTarget(40, 150, null, true, false, 0.2)).toEqual({ to: 29, fetched: 'all' });
+	const READ_AHEAD = READ_AHEAD_SECONDS + MAX_SEGMENT_SECONDS; // what the player can have read past where it plays
+	it('go inside what it holds, past it and what the player reads ahead of it, or anywhere once it holds the film', () => {
+		expect(seekTarget(40, 300, { heldTo: 60, ageS: 0 }, false, true, 0.5, READ_AHEAD)).toEqual({ to: 50, fetched: 'inside' });
+		expect(seekTarget(40, 300, { heldTo: 60, ageS: 0 }, false, false, 0, READ_AHEAD)).toEqual({ to: 60 + READ_AHEAD, fetched: 'outside' });
+		expect(seekTarget(40, 300, { heldTo: 60, ageS: 0 }, false, false, 1, READ_AHEAD)).toEqual({ to: 295, fetched: 'outside' }); // short of the end
+		expect(seekTarget(40, 150, { heldTo: 120, ageS: 0 }, false, false, 0.5, READ_AHEAD)).toEqual({ to: 80, fetched: 'inside' }); // nothing past it but the end
+		expect(seekTarget(40, 150, null, true, false, 0.2, READ_AHEAD)).toEqual({ to: 29, fetched: 'all' });
+	});
+	it('allow for how old what the tap said is: what came since, at up to the film\'s pace', () => {
+		expect(seekTarget(40, 300, { heldTo: 60, ageS: 2 }, false, false, 0, READ_AHEAD)).toEqual({ to: 62 + READ_AHEAD, fetched: 'outside' });
+		expect(seekTarget(70, 300, { heldTo: 60, ageS: 12 }, false, true, 0.5, READ_AHEAD)).toEqual({ to: 60, fetched: 'inside' }); // played past it: its end
+	});
+	it('don\'t seek when what it holds isn\'t known yet', () => {
+		expect(seekTarget(40, 300, null, false, true, 0.5, READ_AHEAD)).toBeNull();
+		expect(seekTarget(40, 300, null, false, false, 0.5, READ_AHEAD)).toBeNull();
 	});
 });

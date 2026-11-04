@@ -5,13 +5,12 @@ import {
 import { AudioRun, remux, type AudioPlan } from './media-segment';
 import { beginMediaRecovery } from './media-recovery';
 import { t } from '../i18n/index.svelte';
+import { MAX_SEGMENT_SECONDS, READ_AHEAD_SECONDS } from './read-ahead';
 
 const SEGMENT_SECONDS = 4;
-const READ_AHEAD_SECONDS = 12;
 const LOCAL_READ_AHEAD_SECONDS = 60;
 const KEEP_BEHIND_SECONDS = 8;
 const LOCAL_KEEP_BEHIND_SECONDS = 30;
-const MAX_SEGMENT_SECONDS = 30;
 const attachments = new WeakMap<HTMLVideoElement, () => void>();
 /** MediaSource, or where only Apple's ManagedMediaSource exists (iPhone Safari), that: the same API for what this does.
  * Undefined where neither does. */

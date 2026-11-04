@@ -348,7 +348,7 @@ export class Session {
 			return { link: this.link, joining: this.joining, mapping: this.mapping, relays: this.relayCount, failure: this.connectionFailure, telemetry: this.telemetry(measure),
 				video: v && { at: v.currentTime, paused: v.paused, seeking: v.seeking, readyState: v.readyState, networkState: v.networkState, rate: v.playbackRate, buffered: this.bufferedFrom(v.currentTime),
 					selectedAudio: v.currentSrc.startsWith('blob:'), error: v.error?.message, visible: document.visibilityState === 'visible' },
-				room: r && { paused: r.paused, pos: r.pos, rate: r.rate, epoch: r.epoch, ctrlTs: r.ctrlTs, at: position(r, this.now()) } };
+				room: r && { film: r.film?.id ?? null, paused: r.paused, pos: r.pos, rate: r.rate, epoch: r.epoch, ctrlTs: r.ctrlTs, at: position(r, this.now()) } };
 		};
 		return {
 			hello: () => {
@@ -642,8 +642,8 @@ export class Session {
 		const said = JSON.stringify([r.film?.id, r.ctrlTs, r.epoch, r.everyone, r.acted?.at, r.peers.filter((p) => p.control).map((p) => p._id)]);
 		if (said !== this.controlSaid) { this.controlSaid = said; this.saveSoon(); }
 		// Each play, pause, seek, speed or film as this peer comes to know it, to the tap: when, on the room's clock too.
-		const played = JSON.stringify([r.film?.id, r.ctrlTs, r.epoch, r.paused, r.pos, r.rate]);
-		if (played !== this.played && this.tap) {
+		const played = this.tap ? JSON.stringify([r.film?.id, r.ctrlTs, r.epoch, r.paused, r.pos, r.rate]) : this.played;
+		if (this.tap && played !== this.played) {
 			this.played = played;
 			const by = r.acted && [...r.peers, ...r.gone].find((p) => p._id === r.acted!.peer);
 			this.tap.emit('playback', { film: r.film?.id ?? null, paused: r.paused, pos: r.pos, at: r.at, rate: r.rate, epoch: r.epoch, ctrlTs: r.ctrlTs,

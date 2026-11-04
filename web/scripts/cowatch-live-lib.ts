@@ -46,14 +46,19 @@ export function gateCandidates(g: { id: number; v4: { ip: string; port: number }
 	return out;
 }
 
-/** Where a sim seeks (--seeks), from `from` s in a film of `duration` s, holding `held` s from there without a gap (the
- * tap's telemetry; null: unknown), the whole film if `seed`: in what it holds (`inside`), or past it by more than its
- * player reads ahead (10 s), at `rnd` (0 to 1) of the way, short of the last 5 s. Past what it holds is inside too when
- * it holds to there. */
-export function seekTarget(from: number, duration: number, held: number | null, seed: boolean, inside: boolean, rnd: number): { to: number; fetched: 'inside' | 'outside' | 'all' } {
-	const end = Math.max(0, duration - 5), past = Math.min(end, from + (held ?? 0) + 10);
-	const fetched = seed ? 'all' : inside || past >= end ? 'inside' : 'outside';
-	const to = fetched === 'all' ? rnd * end : fetched === 'inside' ? from + rnd * Math.max(0, Math.min(held ?? 0, end - from)) : past + rnd * (end - past);
+/** Where a sim seeks (--seeks), from `from` s in a film of `duration` s, short of its last 5 s, at `rnd` (0 to 1) of
+ * the way: anywhere once it holds the film (`seed`); else, by what the tap's last telemetry said it held without a gap
+ * from where it played (`held`: until `heldTo` s of the film, `ageS` ago; null: unknown, and it doesn't seek), in that
+ * (`inside`), or past it by more than the player can have read since (`readAhead` s of it, and as many seconds again as
+ * the telemetry's age: what came meanwhile, at up to the film's own pace). Past it is inside too when it holds to there. */
+export function seekTarget(from: number, duration: number, held: { heldTo: number; ageS: number } | null, seed: boolean, inside: boolean, rnd: number,
+	readAhead: number): { to: number; fetched: 'inside' | 'outside' | 'all' } | null {
+	const end = Math.max(0, duration - 5);
+	if (seed) return { to: Math.round(rnd * end * 10) / 10, fetched: 'all' };
+	if (!held) return null;
+	const top = Math.min(end, held.heldTo), past = Math.min(end, held.heldTo + readAhead + held.ageS);
+	const fetched = inside || past >= end ? 'inside' : 'outside', lo = Math.min(from, top);
+	const to = fetched === 'inside' ? lo + rnd * Math.max(0, top - lo) : past + rnd * (end - past);
 	return { to: Math.round(to * 10) / 10, fetched };
 }
 
@@ -139,7 +144,7 @@ export const APPLY_MS = 60_000; // a sim's video applies a change this soon afte
 
 /** What changed from `a` to `b`, or null: nothing that counts (a film put on, a seek and so on, by the room's state). */
 export function classify(a: RoomSeen, b: RoomSeen): PlaybackType | null {
-	if (a.film != null && b.film != null && a.film !== b.film) return 'film';
+	if (a.film !== undefined && b.film !== undefined && a.film !== b.film) return 'film'; // a sample from before the tap said, none
 	if (a.epoch !== b.epoch) return 'seek';
 	if (a.paused !== b.paused) return b.paused ? 'pause' : 'play';
 	if (a.rate !== b.rate) return 'rate';
@@ -194,7 +199,7 @@ export function applied(type: PlaybackType, o: RoomSeen, media: MediaEvent[], un
  * who made it (`acted`, when it is this change), what and where to, and per sim when it knew it and applied it
  * (applied), in ms from the change on the room's clock (`from: 'change'`), or, for a change no page timed, from the first
  * sim to know it (`from: 'first sim'`). A change from before a sim joined (`began`) is what it found, not one it saw. */
-export function playbackChanges(seen: Record<string, { began?: number; room: RoomSeen[]; media: MediaEvent[] }>) {
+export function playbackChanges(seen: Record<string, { began?: number; room: RoomSeen[]; media: MediaEvent[] }>, ended = Infinity) {
 	type Seen = { sim: string; type: PlaybackType; o: RoomSeen; made: number | null; until: number };
 	const all: Seen[] = [];
 	for (const [sim, x] of Object.entries(seen)) {
@@ -222,11 +227,15 @@ export function playbackChanges(seen: Record<string, { began?: number; room: Roo
 			const ms = (t: number) => Math.round(made != null ? t + clock - made : t - firstT);
 			sims[s.sim] = applied(s.type, s.o, seen[s.sim].media, s.until, clock, ms);
 		}
+		// Only a play, pause or seek is applied by a video; one a sim knew too near the end of the run to apply isn't counted.
+		const counted = ['play', 'pause', 'seek'].includes(g[0].type);
+		const late = new Set(g.filter((s) => s.until === Infinity && s.o.t + APPLY_MS > ended && sims[s.sim].appliedMs == null).map((s) => s.sim));
 		const done = Object.values(sims).map((x) => x.appliedMs).filter((x): x is number => x != null);
+		const which = (f: (x: Applied) => boolean) => (counted ? Object.entries(sims).filter(([n, x]) => !late.has(n) && f(x)).map(([n]) => n) : []);
 		return { at: made ?? firstT, from: made != null ? 'change' as const : 'first sim' as const, who: acted?.name ?? null, type: g[0].type,
 			pos: o.pos, paused: o.paused, worstAppliedMs: done.length ? Math.max(...done) : null,
-			notApplied: Object.entries(sims).filter(([, x]) => x.appliedMs == null && !x.alreadyPaused && x.supersededMs == null).map(([n]) => n),
-			superseded: Object.entries(sims).filter(([, x]) => x.supersededMs != null).map(([n]) => n), sims };
+			applied: which((x) => x.appliedMs != null || !!x.alreadyPaused), notApplied: which((x) => x.appliedMs == null && !x.alreadyPaused && x.supersededMs == null),
+			superseded: which((x) => x.supersededMs != null), tooLate: [...late], sims };
 	});
 }
 
@@ -244,8 +253,9 @@ export type SummaryInput = {
 	pageErrors: Record<string, string[]>; started: number; ended: number; endedBy: string; seeks?: SimSeek[];
 };
 /** A seek a sim made (--seeks): who, from and to where, and whether `to` was in what it held without a gap from where
- * it played (`inside`), past that (`outside`), or anywhere, as it held the whole film (`all`). */
-export type SimSeek = { t: number; by: string; from: number; to: number; fetched: 'inside' | 'outside' | 'all'; heldS: number | null };
+ * it played (`inside`; until `heldTo`, as the tap said `heldAgeS` before), past that and what its player reads ahead
+ * (`outside`), or anywhere, as it held the whole film (`all`). */
+export type SimSeek = { t: number; by: string; from: number; to: number; fetched: 'inside' | 'outside' | 'all'; heldTo: number | null; heldAgeS: number | null };
 
 const p95 = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.ceil(0.95 * xs.length) - 1] : null);
 /** The run: per simulated peer, when it had a room link, a film link, a playable video and the whole film (or how much
@@ -275,7 +285,7 @@ export function summarize(i: SummaryInput) {
 	const loads = i.samples.map((s) => ({ t: s.at, load1: s.load }));
 	const why = invalid({ proxy: i.proxy?.lateness ?? null, pages: {}, load: { local: { cores: i.cores, samples: loads } } });
 	const seeks = i.seeks ?? [];
-	const playback = playbackChanges(Object.fromEntries(i.names.map((n) => { const l = by.get(n)!.at(-1); return [n, { began: i.began[n], room: l?.room ?? [], media: l?.media ?? [] }]; })))
+	const playback = playbackChanges(Object.fromEntries(i.names.map((n) => { const l = by.get(n)!.at(-1); return [n, { began: i.began[n], room: l?.room ?? [], media: l?.media ?? [] }]; })), i.ended)
 		.map((c) => {
 			const mine = c.type === 'seek' ? seeks.find((x) => x.by === c.who && Math.abs(x.to - c.pos) < 0.5) : undefined; // one of --seeks
 			return { ...c, at: new Date(c.at).toISOString(), runS: Math.round((c.at - i.started) / 1000), ...(mine && { fetched: mine.fetched }) };
@@ -307,8 +317,9 @@ export function summaryText(s: Summary): string {
 			`${v(p.rttMs.p95)}/${v(p.rttMs.worst)}`.padStart(14), ` ${Object.values(p.calls).reduce((a, b) => a + b, 0)}`
 		].join(' ')),
 		...s.playback.map((c) => `${c.runS} s: ${c.who ?? 'someone'} ${c.type}${c.type === 'seek' ? ` to ${+c.pos.toFixed(1)} s` : c.type === 'pause' ? ` at ${+c.pos.toFixed(1)} s` : ''}${'fetched' in c && c.fetched ? ` (${c.fetched} what it held)` : ''}; `
-			+ `applied by ${Object.values(c.sims).filter((x) => x.appliedMs != null || x.alreadyPaused).length}/${Object.keys(c.sims).length} sims${c.superseded.length ? ` (${c.superseded.length} superseded first)` : ''}, `
-			+ `the last ${c.worstAppliedMs ?? '-'} ms after ${c.from === 'change' ? 'it was made' : 'the first knew it'}`),
+			+ (c.type === 'film' || c.type === 'rate' ? `known to ${Object.keys(c.sims).length} sims` : `applied by ${c.applied.length}/${c.applied.length + c.notApplied.length + c.superseded.length} sims`
+				+ `${c.superseded.length ? ` (${c.superseded.length} superseded first)` : ''}${c.tooLate.length ? `, ${c.tooLate.length} too near the end to count` : ''}, `
+				+ `the last ${c.worstAppliedMs ?? '-'} ms after ${c.from === 'change' ? 'it was made' : 'the first knew it'}`)),
 		...s.leaves.map((l) => `${l.left} left: gone from ${Object.keys(l.droppedMs).length} rosters, worst ${l.worstMs} ms${l.notDropped.length ? `; still shown by ${l.notDropped.join(', ')}` : ''}`)
 	];
 	const notes = Object.entries(s.peers).flatMap(([n, p]) => [...p.notices, ...p.errors].map((x) => `${n}: ${x}`));

@@ -24,8 +24,10 @@ In `web/`:
 - `--chat`: Sim 1 says once in the chat that it is one of n simulated test peers. Without it the sims say nothing.
 - `--seeks 0`: seeks the sims make, spread evenly over `--minutes`, each by the first sim that has control (the
   session's owner must grant it, or turn on "everyone"; without it a seek is skipped and `events.jsonl` says why). They
-  go in turn to a random place in what that sim holds from where it plays (its tap's telemetry), and past that by more
-  than its player reads ahead; once it holds the whole film, anywhere. A run with seeks doesn't end before they're made.
+  go in turn to a random place in what that sim holds from where it plays (its tap's latest telemetry), and past that
+  by more than its player reads ahead and what can have come since that telemetry; once it holds the whole film,
+  anywhere. Until the tap has said what it holds, it doesn't seek. A run with seeks doesn't end before they're made.
+  Speed and film changes, and changes a sim knew too near the run's end to apply, aren't counted as applied or not.
 - `--out dir`: where the data goes. The default is `work/cowatch-live/<time>/` at the repo's root.
 - `--unshaped`: no proxy. Use `--force` to run even when the machine is already loaded past the bench's limit (it
   refuses otherwise).

@@ -387,9 +387,9 @@ export class Swarm {
 		}
 	}
 	/** Where the video is, in seconds, whether it is buffering to start (joining; not merely paused), and whether it is
-	 * starved (waits for data while it should play): the windows are measured from it (anchored to the video's reads,
-	 * head.ts), and only reads near it, or a starved video's, are extra critical. While it buffers to start, the critical
-	 * window covers the start buffer. */
+	 * starved (waits for data while it should play, or seeks: the session counts a seeking video as starved, joining or
+	 * not): the windows are measured from it (anchored to the video's reads, head.ts), and only reads near it, or a
+	 * starved video's, are extra critical. While it buffers to start, the critical window covers the start buffer. */
 	playhead(seconds: number, buffering: boolean, starved = false): void {
 		const before = this.from(), was = this.buffering, hungry = this.starved;
 		this.head.move(seconds);
@@ -1566,9 +1566,12 @@ export class Swarm {
 		// a seek back, is the head, not behind it. Buffering to start too, the read the video waits on goes first: it plays as
 		// soon as it has it, not once the start window (asked in this peer's own order, with other viewers) is whole. A
 		// starved video's reads go first wherever they are, and so does a read that starts a request of its own (head.ts),
-		// wherever it is: the player is blocked on it (a seek; Matroska's first reads its Cues, holdsCues).
-		// Buffering to start, only the first of it: nothing waits on the rest until the video plays, and all the viewers would
-		// ask the source for each piece they read, in step, at the top priority.
+		// wherever it is: the player is blocked on it (a seek; Matroska's first reads its Cues, holdsCues). A seeking video
+		// counts as starved, buffering to start or not: mediabunny's reads for a seek join its read-ahead's request, so they
+		// aren't a request's first, and the video waits on each until it lands. So a room seek has every guest's reads,
+		// while their videos seek, asked extra critical at once, of the source too, in step. Buffering to start otherwise,
+		// only the first of it: nothing waits on the rest until the video plays, and all the viewers would ask the source
+		// for each piece they read, in step, at the top priority.
 		const head = this.headPiece(), critical = this.buffering ? START_READ : this.windows().critical;
 		const data = await this.piece(r, i, r !== VIDEO || this.starved || own || extraCriticalRead(i, head, critical));
 		const c = this.cues, last = Math.min(end, (i + 1) * PIECE - 1);

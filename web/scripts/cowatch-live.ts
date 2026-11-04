@@ -50,6 +50,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { STUN_SERVERS } from '../convex/cowatchIce';
 import { LIMITS } from './cowatch-bench-lib';
+import { MAX_SEGMENT_SECONDS, READ_AHEAD_SECONDS } from '../src/lib/render/read-ahead';
 import { gateCandidates, isStandIn, isV4, linkSpec, localSdp, parseCandidate, proxyName, seekTarget, standIn, stunMapped, stunRequest, summarize,
 	summaryText, through, withAddress, type Leave, type MediaEvent, type RoomSeen, type Sample, type SimSeek } from './cowatch-live-lib';
 import { LinkProxy, type ProxyStats } from './cowatch-proxy';
@@ -309,11 +310,11 @@ const PAGE = (sim: number, shaped: boolean, proxyIp: string | null, tap: string,
 	const tapUrl = 'ws://127.0.0.1:${tapPort}/';
 	const tapped = (j) => {
 		const d = j.data, r = j.kind === 'playback' ? d : (j.kind === 'sample' || j.kind === 'snapshot') && d && d.room;
-		if (d && d.telemetry && d.telemetry.buffer !== undefined) w.probe.held = d.telemetry.buffer;
+		if (d && d.telemetry && d.telemetry.buffer !== undefined && d.video) w.probe.held = { heldTo: d.video.at + d.telemetry.buffer, t: j.at };
 		if (!r || w.probe.room.length >= 2000) return;
 		const last = w.probe.room[w.probe.room.length - 1];
-		if (j.kind !== 'playback' && last && ['paused', 'pos', 'rate', 'epoch'].every((k) => last[k] === r[k])) return;
-		w.probe.room.push(j.kind === 'playback' ? { t: j.at, via: 'playback', ...r } : { t: j.at, via: 'sample', paused: r.paused, pos: r.pos, rate: r.rate, epoch: r.epoch, ctrlTs: r.ctrlTs });
+		if (j.kind !== 'playback' && last && ['paused', 'pos', 'rate', 'epoch'].every((k) => last[k] === r[k]) && (r.film === undefined || last.film === r.film)) return;
+		w.probe.room.push(j.kind === 'playback' ? { t: j.at, via: 'playback', ...r } : { t: j.at, via: 'sample', ...(r.film !== undefined && { film: r.film }), paused: r.paused, pos: r.pos, rate: r.rate, epoch: r.epoch, ctrlTs: r.ctrlTs });
 	};
 	const send = WebSocket.prototype.send, ids = new WeakMap();
 	WebSocket.prototype.send = function (d) {
@@ -341,7 +342,8 @@ const PAGE = (sim: number, shaped: boolean, proxyIp: string | null, tap: string,
 })()`;
 
 type Rec = { at: number; labels: string[]; pc: RTCPeerConnection; last: { in: number; out: number; rttMs?: number } | null; reported?: boolean };
-type Probe = { calls: Record<string, number>; pcs: Rec[]; opened: Record<string, number>; errors: string[]; turnStripped: number; room: RoomSeen[]; media: MediaEvent[]; held: number | null };
+type Probe = { calls: Record<string, number>; pcs: Rec[]; opened: Record<string, number>; errors: string[]; turnStripped: number; room: RoomSeen[]; media: MediaEvent[];
+	held: { heldTo: number; t: number } | null };
 /** In the page: what `Sample` holds, but its peer, times and load. */
 async function look() {
 	const w = window as unknown as { probe: Probe }, pcs = [];
@@ -459,17 +461,21 @@ async function sampleAll() {
 }
 const seeded = () => sims.length === N && sims.every((x) => samples.some((s) => s.peer === x.name && s.roster.some((r) => r.you && r.seed)));
 
-/** In a sim's page: a seek to a random place (`rnd`) in what it holds from where it plays (`inside`), or past that, if
- * it has control (the roster's "everyone" button is enabled) and a film. */
-function seekIn({ inside, rnd, everyone }: { inside: boolean; rnd: number; everyone: string }): { why: string } | Omit<SimSeek, 't' | 'by'> {
-	const v = document.querySelector('video'), held = (window as unknown as { probe: Probe }).probe.held;
+/** In a sim's page: a seek to a random place (`rnd`) in what it holds from where it plays (`inside`), or past that
+ * (seekTarget), if it has control (the roster's "everyone" button is enabled), a film, and the tap has said what it
+ * holds. Past it means past what the player reads ahead (`readAhead`). */
+async function seekIn({ inside, rnd, everyone, readAhead }: { inside: boolean; rnd: number; everyone: string; readAhead: number }): Promise<{ why: string } | Omit<SimSeek, 't' | 'by'>> {
+	const probe = (window as unknown as { probe: Probe }).probe, asked = Date.now();
+	for (let k = 0; k < 30 && !(probe.held && probe.held.t >= asked); k++) await new Promise((r) => setTimeout(r, 100)); // the next sample's, if it comes soon
+	const v = document.querySelector('video'), h = probe.held, held = h && { heldTo: h.heldTo, ageS: (Date.now() - h.t) / 1000 };
 	const ctl = [...document.querySelectorAll('.roster button.ctl')].find((b) => b.getAttribute('aria-label') === everyone) as HTMLButtonElement | undefined;
 	if (!ctl || ctl.disabled) return { why: 'no control' };
 	if (!v || v.readyState < 1 || !Number.isFinite(v.duration)) return { why: 'no film' };
 	const seed = !!document.querySelector('.roster li[data-seed="true"] .t'), from = v.currentTime;
-	const { to, fetched } = (window as unknown as { liveSeekTarget: typeof seekTarget }).liveSeekTarget(from, v.duration, held, seed, inside, rnd);
-	v.currentTime = to;
-	return { from: Math.round(from * 10) / 10, to, fetched, heldS: held };
+	const target = (window as unknown as { liveSeekTarget: typeof seekTarget }).liveSeekTarget(from, v.duration, held, seed, inside, rnd, readAhead);
+	if (!target) return { why: 'what it holds not yet known' };
+	v.currentTime = target.to;
+	return { from: Math.round(from * 10) / 10, ...target, heldTo: held && Math.round(held.heldTo * 10) / 10, heldAgeS: held && +held.ageS.toFixed(1) };
 }
 const simSeeks: SimSeek[] = [];
 let seeksLeft = SEEKS;
@@ -490,7 +496,8 @@ const seeking = (async () => {
 		if (stopping) break;
 		const why: string[] = [];
 		for (const x of sims.filter((y) => !y.closed)) {
-			const r = await x.page.evaluate(seekIn, { inside: k % 2 === 0, rnd: Math.random(), everyone: EN['cowatch.chat.everyone'] }).catch((e: unknown) => ({ why: String(e).slice(0, 100) }));
+			const r = await x.page.evaluate(seekIn, { inside: k % 2 === 0, rnd: Math.random(), everyone: EN['cowatch.chat.everyone'], readAhead: READ_AHEAD_SECONDS + MAX_SEGMENT_SECONDS })
+				.catch((e: unknown) => ({ why: String(e).slice(0, 100) }));
 			if ('to' in r) { simSeeks.push({ t: Date.now(), by: x.name, ...r }); event({ peer: x.name, seek: k + 1, ...r }); break; }
 			why.push(`${x.name}: ${r.why}`);
 		}
