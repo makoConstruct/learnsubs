@@ -175,7 +175,12 @@ export const history = query({
 		const userId = await getAuthUserId(ctx);
 		if (!userId) return [];
 		const jobs = await ctx.db.query('jobs').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(50);
-		return jobs.map((job) => { const { _id, _creationTime, title, status, estimate, charged, free } = job; return { _id, _creationTime, title, ...jobTitles(job, display), status, estimate, charged, free: !!free }; });
+		return Promise.all(jobs.map(async (job) => {
+			const { _id, _creationTime, title, status, estimate, charged, free } = job;
+			// The learnsub a finished job made or added to, if it's still in the archive.
+			const entryNo = status === 'done' && job.entryId ? (await ctx.db.get(job.entryId))?.no : undefined;
+			return { _id, _creationTime, title, ...jobTitles(job, display), status, estimate, charged, free: !!free, entryNo };
+		}));
 	}
 });
 

@@ -662,7 +662,20 @@ describe('what /get and /you show', () => {
 		await started(bo);
 		expect(await t.query(api.economy.history, {})).toEqual([]);
 		const rows = await ana.query(api.economy.history, {});
-		expect(rows).toEqual([{ _id: mine, _creationTime: expect.any(Number), title: 'Film', status: 'done', estimate: expect.any(Object), free: true }]);
+		expect(rows).toEqual([{ _id: mine, _creationTime: expect.any(Number), title: 'Film', status: 'done', estimate: expect.any(Object), free: true, entryNo: expect.any(Number) }]);
+	});
+	it('history gives a done job\'s entry number, and none for a failed one', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 10 });
+		const ana = as(t, await user(t));
+		const done = await started(ana), failed = await started(ana);
+		await end(t, done, 'done');
+		const entryId = (await t.run((ctx) => ctx.db.get(done)))!.entryId!;
+		await t.run((ctx) => ctx.db.patch(failed, { entryId }));
+		await end(t, failed, 'failed');
+		const rows = await ana.query(api.economy.history, {});
+		expect(rows.find((r) => r._id === done)?.entryNo).toBe((await t.run((ctx) => ctx.db.get(entryId)))!.no);
+		expect(rows.find((r) => r._id === failed)?.entryNo).toBeUndefined();
 	});
 	it('statement lines name their job\'s film', async () => {
 		const t = convexTest(schema, modules);
