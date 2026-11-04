@@ -873,7 +873,9 @@ export class Session {
 	}
 
 	/** Where the video is, whether it buffers to start, and whether it is starved (it should play, and has no data to
-	 * go on with), for the swarm's windows ahead of it and what is extra critical. */
+	 * go on with; or it seeks, whatever the room does: mediabunny's reads for a seek join its read-ahead's request, so
+	 * they aren't a request's first, which goes first anyway), for the swarm's windows ahead of it and what is extra
+	 * critical. */
 	private tell() {
 		const v = this.video, r = this.playback();
 		if (!v) return;
@@ -881,7 +883,7 @@ export class Session {
 		// Joining, the playhead is where it waits to seek to, if it waits (Aim).
 		const at = this.joining ? this.aim.waiting ?? v.currentTime : v.currentTime;
 		const waiting = !!r && r.paused && !this.net?.swarm.covers(at, Math.min(JOIN_BUFFER, (v.duration || Infinity) - at - 0.1));
-		this.net?.swarm.playhead(at, this.joining || waiting, !this.joining && !!r && !r.paused && !v.ended && v.readyState < v.HAVE_FUTURE_DATA);
+		this.net?.swarm.playhead(at, this.joining || waiting, v.seeking || (!this.joining && !!r && !r.paused && !v.ended && v.readyState < v.HAVE_FUTURE_DATA));
 	}
 	/** The film's duration, for the swarm's windows ahead of the video, once the video knows it. */
 	private timed() {

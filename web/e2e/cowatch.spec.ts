@@ -809,6 +809,47 @@ test('a room seek while a guest\'s Matroska Cues are on their way leaves it seek
 	expect(early, `requests opened at pieces: ${reads.filter(([, , own]) => own).map(([i]) => i).join(' ')}`).toEqual([]);
 });
 
+// A film with audio plays through mediabunny (selected-media.ts), whose reads for a seek join its read-ahead's request
+// where they can, reading on to where the video lands, rather than open one of their own: they aren't a request's first
+// read, which goes first. A guest's video seeking with the room counts as starved, so what it reads meanwhile is asked
+// extra critical wherever it is, short of the swarm's head too.
+test('a guest seeking with the room asks every piece its video reads meanwhile as extra critical, its player\'s read-ahead\'s too', async ({ browser }) => {
+	test.setTimeout(180_000);
+	const mp4 = join(directory, 'audio.mp4'), FROM = 30, TO = 120;
+	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '150',
+		'-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-b:v', '2M', '-g', '60', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', mp4]);
+	const playable = (page: Page, at: number) => video(page).evaluate((v: HTMLVideoElement, at) => !v.seeking && v.readyState >= 3 && Math.abs(v.currentTime - at) < 1, at);
+	const { page: ana, link } = await start(browser, 'Ana', mp4);
+	await video(ana).evaluate((v: HTMLVideoElement, at) => { v.currentTime = at; }, FROM);
+	await expect.poll(() => playable(ana, FROM)).toBe(true);
+	const bo = await joinAs(browser, link, 'Bo');
+	await expect.poll(() => playable(bo, FROM), { timeout: 30_000 }).toBe(true);
+	expect(await video(bo).evaluate((v: HTMLVideoElement) => v.src.startsWith('blob:'))).toBe(true); // through mediabunny
+	// From here, each piece the video reads, whether it was asked extra critical, and whether the video was seeking then.
+	await bo.evaluate(async () => {
+		const path = performance.getEntriesByType('resource').filter((e) => new URL(e.name).pathname.endsWith('/swarm.ts')).at(-1)!.name;
+		const { Swarm } = await import(/* @vite-ignore */ path);
+		const w = window as unknown as { reads: [number, boolean, boolean][] }, read = Swarm.prototype.read, piece = Swarm.prototype.piece;
+		const v = document.querySelector('video')!;
+		let reading = false;
+		w.reads = [];
+		Swarm.prototype.read = function (r: number, start: number, end: number, first: boolean) {
+			reading = r === 1;
+			try { return read.call(this, r, start, end, first); } finally { reading = false; } // it asks for the piece before it awaits it
+		};
+		Swarm.prototype.piece = function (r: number, i: number, extraCritical?: boolean) {
+			if (reading) w.reads.push([i, !!extraCritical, v.seeking]);
+			reading = false;
+			return piece.call(this, r, i, extraCritical);
+		};
+	});
+	await video(ana).evaluate((v: HTMLVideoElement, at) => { v.currentTime = at; }, TO);
+	await expect.poll(() => playable(bo, TO), { timeout: 30_000 }).toBe(true);
+	const seeking = (await bo.evaluate(() => (window as unknown as { reads: [number, boolean, boolean][] }).reads)).filter(([, , s]) => s);
+	expect(seeking.length).toBeGreaterThan(0);
+	expect(seeking.filter(([, x]) => !x).map(([i]) => i), `pieces read while seeking: ${seeking.map(([i, x]) => `${i}${x ? '*' : ''}`).join(' ')}`).toEqual([]);
+});
+
 // The guest's seek waits for a Matroska film's Cues, buffering where it aims meanwhile: joining one mid-play takes no
 // longer than joining the same film as an MP4, but for the Cues' pieces.
 test('a guest joining a Matroska film mid-play comes in as soon as one joining it as an MP4, but for its Cues', async ({ browser }) => {
