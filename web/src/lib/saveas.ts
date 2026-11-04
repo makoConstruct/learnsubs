@@ -141,4 +141,4 @@ export async function saveAs(url: string, name: string, video: FileSystemFileHan
 }
 
 /** Picker types for the video drop zones. */
-export const VIDEO_TYPES: PickerType[] = [{ description: 'Video', accept: { 'video/*': ['.mkv', '.mp4', '.webm', '.m4v', '.mov', '.avi'] } }];
+export const VIDEO_TYPES: PickerType[] = [{ description: 'Video', accept: { 'video/*': ['.mkv', '.mp4', '.webm', '.m4v', '.mov'] } }];
