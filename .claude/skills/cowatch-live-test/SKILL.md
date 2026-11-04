@@ -25,7 +25,8 @@ In `web/`, in the background (`run_in_background`), with the defaults unless ask
 - Defaults: 4 sims, 4 s apart; the e50 link (50/50 Mbit/s, rtt 40); at most 5 minutes, or until every sim is a full
   seed and 2 minutes more; no chat.
 - Options: `--n`, `--minutes`, `--link` (e50, c20, tight, ..., or `up=…,down=…,rtt=…`), `--chat` (one line from
-  Sim 1), `--out`.
+  Sim 1), `--seeks N` (N seeks over the run by a sim with control, inside and past what it holds in turn: only when
+  asked, and the owner must grant a sim control or turn on "everyone"), `--out`.
 - Output goes to `work/cowatch-live/<time>/` by default.
 - To stop early, send SIGINT to the script: `kill -INT` with the pid from `pgrep -f scripts/cowatch-live.ts`
   (TaskStop may kill it outright). That ends the run softly, so the sims leave and the data is kept. Never kill its
@@ -42,7 +43,8 @@ Report from `summary.json` (the script also prints it), in a few lines:
 - Per sim: first room link, film link, video ready, full seed (or the % reached), bytes in/out at the proxy, and rtt
   p95 and worst.
 - Convex calls per sim, by name.
-- The playback changes (who, what, where) and how long the sims took to apply them.
+- The playback changes (who, what, where; for a sim's seek, inside or past what it held) and how long the sims took to
+  know and apply each, from when it was made; which were superseded or never applied.
 - How fast each leaver dropped from the others' rosters.
 - Who else was in the session.
 - Any notices or errors, with the evidence.

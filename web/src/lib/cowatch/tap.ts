@@ -4,7 +4,7 @@ import type { TapSetting } from './tap-setting';
  * commands back. Only loaded where someone turned it on (tap-setting.ts). It never queues and catches all it calls: it
  * can't disturb the session. See docs/cowatch-tap.md. */
 
-export const TAP_KINDS = ['hello', 'sample', 'snapshot', 'diagnostic', 'stall', 'media', 'log', 'ack'] as const;
+export const TAP_KINDS = ['hello', 'sample', 'snapshot', 'playback', 'diagnostic', 'stall', 'media', 'log', 'ack'] as const;
 export type TapKind = (typeof TAP_KINDS)[number];
 export type TapCommand = { cmd: 'interval'; ms: number } | { cmd: 'kinds'; off: TapKind[] } | { cmd: 'snapshot' } | { cmd: 'measure' };
 

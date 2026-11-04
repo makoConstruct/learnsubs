@@ -32,7 +32,9 @@ Follow the file (one JSON message a line: `client`, `kind`, `at`, `data`), with 
   - `{"cmd":"kinds","off":["media"]}`: the kinds to leave out; `[]` for none
   - `{"cmd":"measure"}`: measure every link's path again
 
-Kinds: `hello`, `sample`, `snapshot`, `diagnostic` (`data.peer` is who the link was with), `stall`, `media`, `log`, `ack`.
+Kinds: `hello`, `sample`, `snapshot`, `playback` (the room's film and playback each time this tab comes to know a change:
+`acted` is who last acted, `now` the room's clock), `diagnostic` (`data.peer` is who the link was with), `stall`,
+`media`, `log`, `ack`.
 The collector adds `connect`, `disconnect` and `command`.
 
 What it doesn't carry: the session's token, secret and link, or the chat. Lanes have no reports of their own: `telemetry`

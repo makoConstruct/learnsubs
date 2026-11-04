@@ -9,6 +9,9 @@
 //   --minutes 5          at most this long; it ends sooner once every sim is a full seed and --after minutes (2) passed
 //   --link e50           each sim's link: a scenario of cowatch-chaos.ts (e50, c20, tight, ...) or "up=20,down=20,rtt=40"
 //   --chat               Sim 1 says once that it is one of n simulated peers, when it first has a room link
+//   --seeks 0            seeks made over the run, evenly spread, each by the first sim that has control (the session's
+//                        owner grants it, or turns on "everyone"): to a random place in what it holds from where it
+//                        plays, then past that, in turn
 //   --out <dir>          default: work/cowatch-live/<time>/ at the repo's root
 //   --unshaped           no proxy: the sims' traffic goes as it would
 //   --force              run even when the machine is already loaded past the bench's limit
@@ -27,11 +30,14 @@
 // from every peer connection: no relay is ever used.
 //
 // Every 10 s it samples each sim: roster, chat, video, live connections and their round trips, Convex calls by name;
-// and the proxy's counts. Each page also notes the room's playback changes as it sees them: who acted (the disc the
-// roster bumps for whoever plays, pauses or seeks) and when its own video then played, paused or seeked, and where. It ends softly, also on Ctrl-C or SIGTERM (a second one stops at once): a last sample, the
+// and the proxy's counts. Each page also keeps the room's film and playback as its session told the tap (each change:
+// who made it, on the room's clock) and what its video did (play, pause, seeking, seeked, playing, waiting, canplay, with
+// its readyState): the summary has each play, pause and seek, and how long each sim took to apply it. It ends softly,
+// also on Ctrl-C or SIGTERM (a second one stops at once): a last sample, the
 // sims leave one by one (their pages close, so goodbyes go) while the rest are watched for how soon each drops from
 // their roster; then the proxy, the tap's collector and the browsers stop. Into --out: samples.jsonl, events.jsonl,
-// proxy.jsonl, candidates.jsonl (types and owners only: no outside peer's addresses), tap/tap.jsonl, summary.json.
+// proxy.jsonl, candidates.jsonl (types and owners only: no outside peer's addresses), tap/tap.jsonl, playback.json,
+// summary.json.
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -44,8 +50,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { STUN_SERVERS } from '../convex/cowatchIce';
 import { LIMITS } from './cowatch-bench-lib';
-import { gateCandidates, isStandIn, isV4, linkSpec, localSdp, parseCandidate, proxyName, standIn, stunMapped, stunRequest, summarize,
-	summaryText, through, withAddress, type Act, type Leave, type MediaEvent, type Sample } from './cowatch-live-lib';
+import { gateCandidates, isStandIn, isV4, linkSpec, localSdp, parseCandidate, proxyName, seekTarget, standIn, stunMapped, stunRequest, summarize,
+	summaryText, through, withAddress, type Leave, type MediaEvent, type RoomSeen, type Sample, type SimSeek } from './cowatch-live-lib';
 import { LinkProxy, type ProxyStats } from './cowatch-proxy';
 import { startTap } from './cowatch-tap-lib';
 
@@ -56,6 +62,7 @@ const { values: opt, positionals } = parseArgs({ allowPositionals: true, options
 	stagger: { type: 'string', default: '4' },
 	link: { type: 'string', default: 'e50' },
 	chat: { type: 'boolean', default: false },
+	seeks: { type: 'string', default: '0' },
 	out: { type: 'string' },
 	unshaped: { type: 'boolean', default: false },
 	force: { type: 'boolean', default: false },
@@ -66,7 +73,7 @@ const { values: opt, positionals } = parseArgs({ allowPositionals: true, options
 } });
 const url = positionals[0];
 if (!url || !/^https?:\/\/[^/]+\/watch\?cowatch=/.test(url)) throw new Error('usage: cowatch-live.ts <session url (…/watch?cowatch=…)> [options]: see the head of this file');
-const N = Number(opt.n), MINUTES = Number(opt.minutes), AFTER = Number(opt.after), STAGGER = Number(opt.stagger);
+const N = Number(opt.n), MINUTES = Number(opt.minutes), AFTER = Number(opt.after), STAGGER = Number(opt.stagger), SEEKS = Number(opt.seeks);
 const link = linkSpec(opt.link!);
 const names = Array.from({ length: N }, (_, i) => `Sim ${i + 1}`);
 const cores = cpus().length, limit = LIMITS.loadPerCore * cores;
@@ -211,9 +218,10 @@ async function proxy(viewer: string, line: string, gate?: number): Promise<strin
 // ---- in each page ----
 /** Counts Convex calls by name, keeps every peer connection for sampling, strips TURN; and when shaped, sends stand-ins
  * and a gate's candidates and has every candidate it receives replaced by the proxy's. */
-const PAGE = (sim: number, shaped: boolean, proxyIp: string | null, tap: string) => `(() => {
+const PAGE = (sim: number, shaped: boolean, proxyIp: string | null, tap: string, tapPort: number) => `(() => {
 	globalThis.__name ??= (f) => f;
 	const standIn = ${standIn.toString()}, localSdp = ${localSdp.toString()}, gateCandidates = ${gateCandidates.toString()};
+	window.liveSeekTarget = ${seekTarget.toString()};
 	const sim = ${sim}, shaped = ${shaped}, proxyIp = ${JSON.stringify(proxyIp)};
 	try { localStorage.setItem('cowatch-tap', ${JSON.stringify(tap)}); } catch { /* none */ }
 	const w = window;
@@ -295,8 +303,21 @@ const PAGE = (sim: number, shaped: boolean, proxyIp: string | null, tap: string)
 			return super.setRemoteDescription(d);
 		}
 	};
+	// The room as the session tells the tap (playback: each change; sample and snapshot: every 2 s, kept when it moved),
+	// and what it holds from where it plays.
+	w.probe.room = []; w.probe.media = []; w.probe.held = null;
+	const tapUrl = 'ws://127.0.0.1:${tapPort}/';
+	const tapped = (j) => {
+		const d = j.data, r = j.kind === 'playback' ? d : (j.kind === 'sample' || j.kind === 'snapshot') && d && d.room;
+		if (d && d.telemetry && d.telemetry.buffer !== undefined) w.probe.held = d.telemetry.buffer;
+		if (!r || w.probe.room.length >= 2000) return;
+		const last = w.probe.room[w.probe.room.length - 1];
+		if (j.kind !== 'playback' && last && ['paused', 'pos', 'rate', 'epoch'].every((k) => last[k] === r[k])) return;
+		w.probe.room.push(j.kind === 'playback' ? { t: j.at, via: 'playback', ...r } : { t: j.at, via: 'sample', paused: r.paused, pos: r.pos, rate: r.rate, epoch: r.epoch, ctrlTs: r.ctrlTs });
+	};
 	const send = WebSocket.prototype.send, ids = new WeakMap();
 	WebSocket.prototype.send = function (d) {
+		if (typeof d === 'string' && this.url.startsWith(tapUrl)) { try { tapped(JSON.parse(d)); } catch { /* not ours to break */ } return send.call(this, d); }
 		let m = ids.get(this);
 		if (!m) {
 			ids.set(this, m = new Map());
@@ -313,24 +334,14 @@ const PAGE = (sim: number, shaped: boolean, proxyIp: string | null, tap: string)
 		return send.call(this, d);
 	};
 	addEventListener('error', (e) => w.probe.errors.push(String(e.message)));
-	// Who acted on the room, as this page shows it: the roster bumps the actor's disc for 800 ms (Chat.svelte).
-	w.probe.acts = []; w.probe.media = [];
-	const animate = Element.prototype.animate;
-	Element.prototype.animate = function (frames, o) {
-		try {
-			const who = this.closest && this.closest('.who[data-peer]'), last = w.probe.acts[w.probe.acts.length - 1], now = Date.now();
-			if (who && (o === 800 || o?.duration === 800) && !(last && last.peer === who.dataset.peer && now - last.t < 200) && w.probe.acts.length < 1000)
-				w.probe.acts.push({ peer: who.dataset.peer, name: who.getAttribute('aria-label'), t: now });
-		} catch { /* not ours to break */ }
-		return animate.call(this, frames, o);
-	};
-	// ... and what its video did.
-	for (const type of ['play', 'pause', 'seeking', 'seeked'])
-		document.addEventListener(type, (e) => { const v = e.target; if (v instanceof HTMLVideoElement && w.probe.media.length < 5000) w.probe.media.push({ type, t: Date.now(), pos: Math.round(v.currentTime * 10) / 10 }); }, true);
+	// What its video did.
+	for (const type of ['play', 'pause', 'seeking', 'seeked', 'playing', 'waiting', 'canplay'])
+		document.addEventListener(type, (e) => { const v = e.target; if (v instanceof HTMLVideoElement && w.probe.media.length < 5000)
+			w.probe.media.push({ type, t: Date.now(), pos: Math.round(v.currentTime * 10) / 10, ready: v.readyState, seeking: v.seeking, paused: v.paused }); }, true);
 })()`;
 
 type Rec = { at: number; labels: string[]; pc: RTCPeerConnection; last: { in: number; out: number; rttMs?: number } | null; reported?: boolean };
-type Probe = { calls: Record<string, number>; pcs: Rec[]; opened: Record<string, number>; errors: string[]; turnStripped: number; acts: Act[]; media: MediaEvent[] };
+type Probe = { calls: Record<string, number>; pcs: Rec[]; opened: Record<string, number>; errors: string[]; turnStripped: number; room: RoomSeen[]; media: MediaEvent[]; held: number | null };
 /** In the page: what `Sample` holds, but its peer, times and load. */
 async function look() {
 	const w = window as unknown as { probe: Probe }, pcs = [];
@@ -353,7 +364,7 @@ async function look() {
 	const totals = w.probe.pcs.reduce((a, r) => ({ in: a.in + (r.last?.in ?? 0), out: a.out + (r.last?.out ?? 0) }), { in: 0, out: 0 });
 	const v = document.querySelector('video'), text = (e: Element | null) => e?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 	return {
-		calls: w.probe.calls, opened: w.probe.opened, errors: w.probe.errors.slice(-5), turnStripped: w.probe.turnStripped, totals, pcs, acts: w.probe.acts, media: w.probe.media,
+		calls: w.probe.calls, opened: w.probe.opened, errors: w.probe.errors.slice(-5), turnStripped: w.probe.turnStripped, totals, pcs, room: w.probe.room, media: w.probe.media,
 		roster: [...document.querySelectorAll('.roster li')].filter((li) => li.querySelector('b')).map((li) => ({
 			name: text(li.querySelector('b')), you: !!li.querySelector('.t'), seed: (li as HTMLElement).dataset.seed === 'true', where: text(li.querySelector('.where')) })),
 		chat: [...document.querySelectorAll('.msg')].map(text).slice(-3),
@@ -409,7 +420,7 @@ async function launch(k: number) {
 		await context.exposeBinding('liveProxy', (_, line: string, gate?: number) => proxy(name, line, gate).catch(() => null));
 	}
 	await context.addInitScript('globalThis.__name = (f) => f'); // tsx names the functions this script hands the page
-	await context.addInitScript(PAGE(k + 1, shaped, netInfo.ip, JSON.stringify({ port: tap.port, token: readFileSync(tokenFile, 'utf8').trim() })));
+	await context.addInitScript(PAGE(k + 1, shaped, netInfo.ip, JSON.stringify({ port: tap.port, token: readFileSync(tokenFile, 'utf8').trim() }), tap.port));
 	const page = await context.newPage();
 	const sim: Sim = { name, browser, page, began: Date.now(), closed: false, errors: [] };
 	sims.push(sim);
@@ -436,8 +447,8 @@ async function sampleAll() {
 		if ('failed' in r) return write('events.jsonl', { peer: x.name, sampleFailed: r.failed });
 		const s: Sample = { peer: x.name, s: Math.round((Date.now() - x.began) / 1000), at: Date.now(), load, ...r, video: r.video ?? null };
 		samples.push(s);
-		const { acts, media, ...kept } = s;
-		write('samples.jsonl', { ...kept, acts: acts?.length, media: media?.length, chat: r.chat, turnStripped: r.turnStripped });
+		const { room, media, ...kept } = s;
+		write('samples.jsonl', { ...kept, room: room?.length, media: media?.length, chat: r.chat, turnStripped: r.turnStripped });
 		if (!chatted && x.name === names[0] && r.pcs.some((p) => p.labels.includes('room/1') && p.state === 'connected')) {
 			chatted = true;
 			await x.page.getByLabel(EN['cowatch.chat.message'], { exact: true }).fill(`${x.name}: one of ${N} simulated test peers`).catch(() => {});
@@ -448,6 +459,21 @@ async function sampleAll() {
 }
 const seeded = () => sims.length === N && sims.every((x) => samples.some((s) => s.peer === x.name && s.roster.some((r) => r.you && r.seed)));
 
+/** In a sim's page: a seek to a random place (`rnd`) in what it holds from where it plays (`inside`), or past that, if
+ * it has control (the roster's "everyone" button is enabled) and a film. */
+function seekIn({ inside, rnd, everyone }: { inside: boolean; rnd: number; everyone: string }): { why: string } | Omit<SimSeek, 't' | 'by'> {
+	const v = document.querySelector('video'), held = (window as unknown as { probe: Probe }).probe.held;
+	const ctl = [...document.querySelectorAll('.roster button.ctl')].find((b) => b.getAttribute('aria-label') === everyone) as HTMLButtonElement | undefined;
+	if (!ctl || ctl.disabled) return { why: 'no control' };
+	if (!v || v.readyState < 1 || !Number.isFinite(v.duration)) return { why: 'no film' };
+	const seed = !!document.querySelector('.roster li[data-seed="true"] .t'), from = v.currentTime;
+	const { to, fetched } = (window as unknown as { liveSeekTarget: typeof seekTarget }).liveSeekTarget(from, v.duration, held, seed, inside, rnd);
+	v.currentTime = to;
+	return { from: Math.round(from * 10) / 10, to, fetched, heldS: held };
+}
+const simSeeks: SimSeek[] = [];
+let seeksLeft = SEEKS;
+
 const started = Date.now();
 let endedBy = 'time', allSeedAt: number | null = null;
 const launching = (async () => {
@@ -456,15 +482,32 @@ const launching = (async () => {
 		if (k < N - 1) await sleep(STAGGER * 1000);
 	}
 })();
+// --seeks: evenly over the run, each by the first sim that can.
+const seeking = (async () => {
+	for (let k = 0; k < SEEKS && !stopping; k++, seeksLeft--) {
+		const due = started + ((k + 1) * MINUTES * 60_000) / (SEEKS + 1);
+		while (Date.now() < due && !stopping) await sleep(Math.min(500, due - Date.now()));
+		if (stopping) break;
+		const why: string[] = [];
+		for (const x of sims.filter((y) => !y.closed)) {
+			const r = await x.page.evaluate(seekIn, { inside: k % 2 === 0, rnd: Math.random(), everyone: EN['cowatch.chat.everyone'] }).catch((e: unknown) => ({ why: String(e).slice(0, 100) }));
+			if ('to' in r) { simSeeks.push({ t: Date.now(), by: x.name, ...r }); event({ peer: x.name, seek: k + 1, ...r }); break; }
+			why.push(`${x.name}: ${r.why}`);
+		}
+		if (why.length === sims.filter((y) => !y.closed).length) event({ seek: k + 1, skipped: why.join('; ') });
+	}
+	seeksLeft = 0;
+})();
 while (Date.now() - started < MINUTES * 60_000 && !stopping) {
 	await nap(10_000);
 	await sampleAll();
 	if (!allSeedAt && seeded()) { allSeedAt = Date.now(); event({ allFullSeed: Math.round((allSeedAt - started) / 1000) }); }
-	if (allSeedAt && Date.now() - allSeedAt >= AFTER * 60_000) { endedBy = `every sim a full seed, then ${AFTER} min`; break; }
+	if (allSeedAt && Date.now() - allSeedAt >= AFTER * 60_000 && seeksLeft <= 0) { endedBy = `every sim a full seed, then ${AFTER} min`; break; }
 }
 if (stopping) endedBy = 'signal';
 stopping = true;
 await launching;
+await seeking;
 await sampleAll();
 const ended = Date.now();
 
@@ -500,8 +543,13 @@ const summary = summarize({
 	names: sims.map((x) => x.name), began: Object.fromEntries(sims.map((x) => [x.name, x.began])), samples, leaves,
 	proxy: proxyStats.last && { lateness: proxyStats.last.lateness, through: through(proxyStats.last.sockets) },
 	cores, link, linkName: opt.link!, shaped, unshapedWhy, cachedTemplate: EN['cowatch.peer.cached'],
-	pageErrors: Object.fromEntries(sims.map((x) => [x.name, x.errors])), started, ended, endedBy
+	pageErrors: Object.fromEntries(sims.map((x) => [x.name, x.errors])), started, ended, endedBy, seeks: simSeeks
 });
+// What each page knew of the room and what its video did, as the summary's playback was worked out from.
+writeFileSync(join(out, 'playback.json'), `${JSON.stringify(Object.fromEntries(sims.map((x) => {
+	const l = samples.filter((s) => s.peer === x.name).at(-1);
+	return [x.name, { began: x.began, room: l?.room ?? [], media: l?.media ?? [] }];
+})))}\n`);
 writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 1)}\n`);
 console.log(`\n${summaryText(summary)}\n\n${out}`);
 process.exit(0);

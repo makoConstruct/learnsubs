@@ -46,6 +46,17 @@ export function gateCandidates(g: { id: number; v4: { ip: string; port: number }
 	return out;
 }
 
+/** Where a sim seeks (--seeks), from `from` s in a film of `duration` s, holding `held` s from there without a gap (the
+ * tap's telemetry; null: unknown), the whole film if `seed`: in what it holds (`inside`), or past it by more than its
+ * player reads ahead (10 s), at `rnd` (0 to 1) of the way, short of the last 5 s. Past what it holds is inside too when
+ * it holds to there. */
+export function seekTarget(from: number, duration: number, held: number | null, seed: boolean, inside: boolean, rnd: number): { to: number; fetched: 'inside' | 'outside' | 'all' } {
+	const end = Math.max(0, duration - 5), past = Math.min(end, from + (held ?? 0) + 10);
+	const fetched = seed ? 'all' : inside || past >= end ? 'inside' : 'outside';
+	const to = fetched === 'all' ? rnd * end : fetched === 'inside' ? from + rnd * Math.max(0, Math.min(held ?? 0, end - from)) : past + rnd * (end - past);
+	return { to: Math.round(to * 10) / 10, fetched };
+}
+
 // ---- in the script ----
 
 export type Candidate = { protocol: string; address: string; port: number; type: string };
@@ -116,40 +127,106 @@ export function cachedPercent(where: string, template: string): number | null {
 	return m ? Number(m[1]) : null;
 }
 
-/** A disc the page bumped: whoever acted on the room (played, paused, seeked, put a film on, gave control), when the
- * page showed it. */
-export type Act = { peer: string; name: string | null; t: number };
-/** What a page's video did. */
-export type MediaEvent = { type: 'play' | 'pause' | 'seeking' | 'seeked'; t: number; pos: number };
-const SAME_ACT_MS = 3000; // one act, as the pages see it: within this of the first page to show it
-const APPLY_MS = 10_000; // what a page's video does this soon after it showed an act applies it, unless a later act came
-/** The room's playback changes, as each sim saw and applied them: one per act (bumps of one peer's disc in several
- * pages within SAME_ACT_MS), with each sim's lag from the first page to show it: to show it (`seenMs`), to apply it
- * (`appliedMs`), and between the two (`applyMs`). A sim's video playing makes it a play, pausing a pause, else a
- * completed seek a seek (where it went: `pos`); none: something else (a film put on, control given) or not applied. */
-export function playbackChanges(seen: Record<string, { acts: Act[]; media: MediaEvent[] }>) {
-	const all = Object.entries(seen).flatMap(([sim, x]) => x.acts.map((a) => ({ sim, ...a }))).sort((a, b) => a.t - b.t);
-	const changes: { peer: string; who: string | null; first: number; seen: Record<string, number> }[] = [];
-	for (const a of all) {
-		let c = changes.find((x) => x.peer === a.peer && a.t - x.first < SAME_ACT_MS && x.seen[a.sim] == null);
-		if (!c) changes.push(c = { peer: a.peer, who: a.name, first: a.t, seen: {} });
-		c.seen[a.sim] = a.t;
-		c.who ??= a.name;
+/** The room's film and playback as a sim's page knew it, at `t` (its own clock, ms): what its tap sent, a `playback`
+ * message (each change: `acted`, who last acted, and `now`, the room's clock then) or the room of a `sample` or
+ * `snapshot` (every 2 s; no film, who or clock). */
+export type RoomSeen = { t: number; via: 'playback' | 'sample'; film?: string | null; paused: boolean; pos: number; rate: number; epoch: number;
+	ctrlTs?: number; at?: number; acted?: { peer: string; at: number; name: string | null } | null; now?: number };
+/** What a page's video did (`t` its clock), where it was, and its readyState, seeking and paused then. */
+export type MediaEvent = { type: string; t: number; pos: number; ready?: number; seeking?: boolean; paused?: boolean };
+export type PlaybackType = 'play' | 'pause' | 'seek' | 'rate' | 'film';
+export const APPLY_MS = 60_000; // a sim's video applies a change this soon after it knew it, or before the next one, or not at all
+
+/** What changed from `a` to `b`, or null: nothing that counts (a film put on, a seek and so on, by the room's state). */
+export function classify(a: RoomSeen, b: RoomSeen): PlaybackType | null {
+	if (a.film != null && b.film != null && a.film !== b.film) return 'film';
+	if (a.epoch !== b.epoch) return 'seek';
+	if (a.paused !== b.paused) return b.paused ? 'pause' : 'play';
+	if (a.rate !== b.rate) return 'rate';
+	return null;
+}
+/** When a change was made, on the room's clock: its statement's time (a seek's is the room's epoch); null if the page
+ * didn't say (a sample's play or pause). */
+const madeAt = (type: PlaybackType, b: RoomSeen) => type === 'film' ? b.epoch : b.ctrlTs ?? (type === 'seek' ? b.epoch : null);
+
+type Applied = { seenMs: number; appliedMs: number | null; applyMs: number | null; seekedMs?: number | null; playableMs?: number | null; playingMs?: number | null;
+	pausedMs?: number | null; pos: number | null; alreadyPaused?: true; supersededMs?: number };
+const NEAR_S = 1.5; // a video this near where the room is plays in step with it
+/** Where the room is at the page's time `t` as `o` has it (`clock`: the room's clock less the page's); null: playing,
+ * from a sample, which doesn't say since when. */
+function roomAt(o: RoomSeen, t: number, clock: number): number | null {
+	if (o.paused) return o.pos;
+	return o.at == null ? null : o.pos + (Math.max(0, t + clock - o.at) / 1000) * o.rate;
+}
+/** How a sim applied a change it knew at `o.t`, from what its video did by `until` (the next change it knew), at most
+ * APPLY_MS on: a seek, its video's `seeked` there (in a playing room, at or past where the room is: it aims ahead and
+ * comes in as the room gets there), when it could play there (readyState 3 or more, not seeking), and then `playing` in
+ * step with the room if the room plays; a play, `playing` in step with the room; a pause, `pause` at the pause point
+ * (none, as its video was paused already: `alreadyPaused`). Not applied before the next change: `supersededMs`, when it
+ * knew that. `ms` puts a time of the page's on the change's. */
+export function applied(type: PlaybackType, o: RoomSeen, media: MediaEvent[], until: number, clock: number, ms: (t: number) => number): Applied {
+	const end = Math.min(until, o.t + APPLY_MS), xs = media.filter((m) => m.t >= o.t - 100 && m.t < end); // its own seek's events come just before it knows it
+	const first = (f: (m: MediaEvent) => boolean, after = -Infinity) => xs.find((m) => m.t >= after && f(m)) ?? null;
+	const near = (m: MediaEvent) => { const p = roomAt(o, m.t, clock); return p == null || Math.abs(m.pos - p) <= NEAR_S; };
+	const at = (m: MediaEvent | null) => (m ? ms(m.t) : null);
+	let e: MediaEvent | null = null, out: Partial<Applied> = {};
+	if (type === 'seek') {
+		const seeked = first((m) => m.type === 'seeked' && (o.paused ? Math.abs(m.pos - o.pos) <= NEAR_S : m.pos >= (roomAt(o, m.t, clock) ?? -Infinity) - NEAR_S));
+		const playable = seeked && first((m) => (m.ready ?? 0) >= 3 && !m.seeking && Math.abs(m.pos - seeked.pos) <= NEAR_S, seeked.t);
+		const playing = !o.paused && seeked ? first((m) => m.type === 'playing' && near(m), seeked.t) : null;
+		out = { seekedMs: at(seeked), playableMs: at(playable), ...(!o.paused && { playingMs: at(playing) }) };
+		e = playable && { ...playable, pos: seeked!.pos };
+	} else if (type === 'play') {
+		e = first((m) => m.type === 'playing' && near(m));
+		out = { playingMs: at(e) };
+	} else if (type === 'pause') {
+		e = first((m) => m.type === 'pause' && near(m));
+		const before = media.filter((m) => m.t < o.t).at(-1);
+		out = { pausedMs: at(e), ...(!e && before?.paused && { alreadyPaused: true as const }) };
 	}
-	return changes.map((c, k) => {
-		const sims: Record<string, { seenMs: number; appliedMs: number | null; applyMs: number | null; type: string | null; pos: number | null }> = {};
-		for (const [sim, at] of Object.entries(c.seen)) {
-			const later = changes.slice(k + 1).find((x) => x.seen[sim] != null)?.seen[sim] ?? Infinity;
-			const ms = seen[sim].media.filter((m) => m.t >= at - 500 && m.t < Math.min(at + APPLY_MS, later));
-			const e = ms.find((m) => m.type === 'play') ?? ms.find((m) => m.type === 'pause') ?? ms.find((m) => m.type === 'seeked');
-			sims[sim] = { seenMs: at - c.first, appliedMs: e ? e.t - c.first : null, applyMs: e ? Math.max(0, e.t - at) : null,
-				type: e ? (e.type === 'seeked' ? 'seek' : e.type) : null, pos: e?.pos ?? null };
+	const seenMs = ms(o.t), appliedMs = at(e);
+	return { seenMs, appliedMs, applyMs: appliedMs == null ? null : Math.max(0, appliedMs - seenMs), ...out, pos: e?.pos ?? null,
+		...(appliedMs == null && !out.alreadyPaused && until < o.t + APPLY_MS && { supersededMs: ms(until) }) };
+}
+
+/** The room's playback changes, as each sim came to know and applied them: per sim, its room as its page knew it in
+ * turn (the first, what it found) and what its video did. One per change (its statement's time, else its state), with
+ * who made it (`acted`, when it is this change), what and where to, and per sim when it knew it and applied it
+ * (applied), in ms from the change on the room's clock (`from: 'change'`), or, for a change no page timed, from the first
+ * sim to know it (`from: 'first sim'`). A change from before a sim joined (`began`) is what it found, not one it saw. */
+export function playbackChanges(seen: Record<string, { began?: number; room: RoomSeen[]; media: MediaEvent[] }>) {
+	type Seen = { sim: string; type: PlaybackType; o: RoomSeen; made: number | null; until: number };
+	const all: Seen[] = [];
+	for (const [sim, x] of Object.entries(seen)) {
+		const os = [...x.room].sort((a, b) => a.t - b.t), mine: Seen[] = [];
+		let prev: RoomSeen | null = null;
+		for (const o of os) {
+			const type = prev && classify(prev, o), made = type ? madeAt(type, o) : null;
+			if (o.via === 'sample' && prev && o.film === undefined) o.film = prev.film; // a sample doesn't say
+			prev = o;
+			if (!type || (made != null && x.began != null && made < x.began)) continue;
+			mine.push({ sim, type, o, made, until: Infinity });
 		}
-		const types = Object.values(sims).map((x) => x.type).filter((x): x is string => !!x);
-		const type = types.sort((a, b) => types.filter((x) => x === b).length - types.filter((x) => x === a).length)[0] ?? 'other';
-		const applied = Object.values(sims).map((x) => x.appliedMs).filter((x): x is number => x != null);
-		return { at: c.first, who: c.who, type, pos: Object.values(sims).find((x) => x.type === type)?.pos ?? null,
-			worstAppliedMs: applied.length ? Math.max(...applied) : null, sims };
+		mine.forEach((m, k) => { m.until = mine[k + 1]?.o.t ?? Infinity; });
+		all.push(...mine);
+	}
+	const key = (s: Seen) => (s.made != null ? `${s.type}@${s.made}` : `${s.type}@${s.o.epoch}:${s.o.pos}:${s.o.paused}`);
+	const groups = new Map<string, Seen[]>();
+	for (const s of all.sort((a, b) => a.o.t - b.o.t)) groups.get(key(s))?.push(s) ?? groups.set(key(s), [s]);
+	return [...groups.values()].map((g) => {
+		const made = g[0].made, firstT = g[0].o.t, o = g.find((s) => s.o.via === 'playback')?.o ?? g[0].o;
+		const acted = g.map((s) => s.o.acted).find((a) => a && made != null && a.at === made);
+		const sims: Record<string, Applied> = {};
+		for (const s of g) {
+			const clock = s.o.now != null ? s.o.now - s.o.t : 0; // the room's clock less the page's
+			const ms = (t: number) => Math.round(made != null ? t + clock - made : t - firstT);
+			sims[s.sim] = applied(s.type, s.o, seen[s.sim].media, s.until, clock, ms);
+		}
+		const done = Object.values(sims).map((x) => x.appliedMs).filter((x): x is number => x != null);
+		return { at: made ?? firstT, from: made != null ? 'change' as const : 'first sim' as const, who: acted?.name ?? null, type: g[0].type,
+			pos: o.pos, paused: o.paused, worstAppliedMs: done.length ? Math.max(...done) : null,
+			notApplied: Object.entries(sims).filter(([, x]) => x.appliedMs == null && !x.alreadyPaused && x.supersededMs == null).map(([n]) => n),
+			superseded: Object.entries(sims).filter(([, x]) => x.supersededMs != null).map(([n]) => n), sims };
 	});
 }
 
@@ -158,14 +235,17 @@ export type Pc = { labels: string; state: string; rttMs?: number; in?: number; o
 /** One look at a simulated peer's page. `s`: seconds since it started loading; `at`: wall ms. */
 export type Sample = { peer: string; s: number; at: number; load: number; calls: Record<string, number>; opened: Record<string, number>;
 	roster: RosterEntry[]; video: { t: number; paused: boolean; ready: number; buffered: number } | null; pcs: Pc[];
-	totals: { in: number; out: number }; notice: string[]; errors: string[]; acts?: Act[]; media?: MediaEvent[] };
+	totals: { in: number; out: number }; notice: string[]; errors: string[]; room?: RoomSeen[]; media?: MediaEvent[] };
 export type Leave = { left: string; droppedMs: Record<string, number>; notDropped: string[] };
 export type SummaryInput = {
 	names: string[]; began: Record<string, number>; samples: Sample[]; leaves: Leave[];
 	proxy: { lateness: Quantiles; through: Record<string, Through> } | null;
 	cores: number; link: Net; linkName: string; shaped: boolean; unshapedWhy?: string; cachedTemplate: string;
-	pageErrors: Record<string, string[]>; started: number; ended: number; endedBy: string;
+	pageErrors: Record<string, string[]>; started: number; ended: number; endedBy: string; seeks?: SimSeek[];
 };
+/** A seek a sim made (--seeks): who, from and to where, and whether `to` was in what it held without a gap from where
+ * it played (`inside`), past that (`outside`), or anywhere, as it held the whole film (`all`). */
+export type SimSeek = { t: number; by: string; from: number; to: number; fetched: 'inside' | 'outside' | 'all'; heldS: number | null };
 
 const p95 = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.ceil(0.95 * xs.length) - 1] : null);
 /** The run: per simulated peer, when it had a room link, a film link, a playable video and the whole film (or how much
@@ -194,14 +274,18 @@ export function summarize(i: SummaryInput) {
 	}));
 	const loads = i.samples.map((s) => ({ t: s.at, load1: s.load }));
 	const why = invalid({ proxy: i.proxy?.lateness ?? null, pages: {}, load: { local: { cores: i.cores, samples: loads } } });
-	const playback = playbackChanges(Object.fromEntries(i.names.map((n) => { const l = by.get(n)!.at(-1); return [n, { acts: l?.acts ?? [], media: l?.media ?? [] }]; })))
-		.map((c) => ({ ...c, at: new Date(c.at).toISOString(), runS: Math.round((c.at - i.started) / 1000) }));
+	const seeks = i.seeks ?? [];
+	const playback = playbackChanges(Object.fromEntries(i.names.map((n) => { const l = by.get(n)!.at(-1); return [n, { began: i.began[n], room: l?.room ?? [], media: l?.media ?? [] }]; })))
+		.map((c) => {
+			const mine = c.type === 'seek' ? seeks.find((x) => x.by === c.who && Math.abs(x.to - c.pos) < 0.5) : undefined; // one of --seeks
+			return { ...c, at: new Date(c.at).toISOString(), runS: Math.round((c.at - i.started) / 1000), ...(mine && { fetched: mine.fetched }) };
+		});
 	const others = [...new Set(i.samples.flatMap((s) => s.roster.map((r) => r.name)).filter((n) => !i.names.includes(n)))];
 	return {
 		shaped: i.shaped, ...(i.unshapedWhy && { unshapedWhy: i.unshapedWhy }), link: i.linkName, net: i.link,
 		minutes: +((i.ended - i.started) / 60_000).toFixed(1), endedBy: i.endedBy, valid: why.length === 0, invalid: why,
 		load: { ...quantiles(loads.map((l) => l.load1)), cores: i.cores }, proxyLateness: i.proxy?.lateness ?? null,
-		others, peers, playback,
+		others, peers, playback, seeks: seeks.map((x) => ({ ...x, runS: Math.round((x.t - i.started) / 1000) })),
 		leaves: i.leaves.map((l) => ({ ...l, worstMs: Math.max(0, ...Object.values(l.droppedMs)) }))
 	};
 }
@@ -222,7 +306,9 @@ export function summaryText(s: Summary): string {
 			`${mb(p.proxyBytes?.in)}/${mb(p.proxyBytes?.out)}`.padStart(19), `${mb(p.pageBytes?.in)}/${mb(p.pageBytes?.out)}`.padStart(18),
 			`${v(p.rttMs.p95)}/${v(p.rttMs.worst)}`.padStart(14), ` ${Object.values(p.calls).reduce((a, b) => a + b, 0)}`
 		].join(' ')),
-		...s.playback.map((c) => `${c.runS} s: ${c.who ?? 'someone'} ${c.type}${c.pos != null ? ` at ${c.pos} s` : ''}; applied by ${Object.values(c.sims).filter((x) => x.appliedMs != null).length}/${Object.keys(c.sims).length} sims, the last ${c.worstAppliedMs ?? '-'} ms after the first saw it`),
+		...s.playback.map((c) => `${c.runS} s: ${c.who ?? 'someone'} ${c.type}${c.type === 'seek' ? ` to ${+c.pos.toFixed(1)} s` : c.type === 'pause' ? ` at ${+c.pos.toFixed(1)} s` : ''}${'fetched' in c && c.fetched ? ` (${c.fetched} what it held)` : ''}; `
+			+ `applied by ${Object.values(c.sims).filter((x) => x.appliedMs != null || x.alreadyPaused).length}/${Object.keys(c.sims).length} sims${c.superseded.length ? ` (${c.superseded.length} superseded first)` : ''}, `
+			+ `the last ${c.worstAppliedMs ?? '-'} ms after ${c.from === 'change' ? 'it was made' : 'the first knew it'}`),
 		...s.leaves.map((l) => `${l.left} left: gone from ${Object.keys(l.droppedMs).length} rosters, worst ${l.worstMs} ms${l.notDropped.length ? `; still shown by ${l.notDropped.join(', ')}` : ''}`)
 	];
 	const notes = Object.entries(s.peers).flatMap(([n, p]) => [...p.notices, ...p.errors].map((x) => `${n}: ${x}`));

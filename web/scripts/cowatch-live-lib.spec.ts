@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { natClass } from '../src/lib/cowatch/overlay';
-import { cachedPercent, gateCandidates, isStandIn, linkSpec, localSdp, parseCandidate, playbackChanges, standIn, stunMapped, stunRequest, summarize, summaryText,
-	through, withAddress, type Sample, type SummaryInput } from './cowatch-live-lib';
+import { cachedPercent, classify, gateCandidates, isStandIn, linkSpec, localSdp, parseCandidate, playbackChanges, seekTarget, standIn, stunMapped, stunRequest, summarize,
+	summaryText, through, withAddress, type RoomSeen, type Sample, type SummaryInput } from './cowatch-live-lib';
+import fixture from './cowatch-live-lib.fixture.json';
 
 const host = 'candidate:1 1 udp 2113937151 10.1.50.42 54539 typ host generation 0';
 const srflx = 'candidate:2 1 udp 1677729535 114.23.157.133 54539 typ srflx raddr 10.1.50.42 rport 54539 generation 0';
@@ -115,30 +116,74 @@ describe('the summary', () => {
 });
 
 describe('playback changes', () => {
-	const act = (t: number, peer = 'K', name = 'jmz') => ({ peer, name, t });
-	it('groups one act across pages, and times each page seeing and applying it', () => {
-		const c = playbackChanges({
-			'Sim 1': { acts: [act(1000), act(9000)], media: [{ type: 'play', t: 1150, pos: 12 }, { type: 'seeking', t: 9010, pos: 40 }, { type: 'seeked', t: 9400, pos: 40 }] },
-			'Sim 2': { acts: [act(1080), act(9050)], media: [{ type: 'seeked', t: 1100, pos: 12 }, { type: 'play', t: 1300, pos: 12 }, { type: 'pause', t: 9100, pos: 40 }] }
-		});
-		expect(c).toHaveLength(2);
-		expect(c[0]).toMatchObject({ at: 1000, who: 'jmz', type: 'play', pos: 12, worstAppliedMs: 300,
-			sims: { 'Sim 1': { seenMs: 0, appliedMs: 150, applyMs: 150, type: 'play' }, 'Sim 2': { seenMs: 80, appliedMs: 300, applyMs: 220, type: 'play' } } });
-		// pages that disagree: the type most of them applied, and each its own
-		expect(c[1].sims['Sim 1'].type).toBe('seek');
-		expect(c[1].sims['Sim 2']).toMatchObject({ type: 'pause', appliedMs: 100 });
+	// Recorded: the prod run of 2026-11-03 (4 sims, 15 plays, pauses and seeks by the session's owner; its sims never got
+	// a playable video), as its tap's samples had the room every 2 s; and a local shaped run of 2026-11-04 (2 sims at
+	// 20 Mbit/s, a host's plays, pauses and seeks, and Sim 1's --seeks 6), as its pages kept the session's playback
+	// messages and their videos' events (playback.json).
+	type Seen = Parameters<typeof playbackChanges>[0];
+	const { 'prod-2026-11-03': prod, 'local-2026-11-04': local } = fixture as unknown as Record<string, Seen>;
+	it('reads each play, pause and seek from the room as the session had it, what a sim found on joining left out', () => {
+		const c = playbackChanges(prod);
+		expect(c.map((x) => x.type)).toEqual(['play', 'seek', 'seek', 'seek', 'seek', 'seek', 'pause', 'play', 'seek', 'seek', 'seek', 'seek', 'seek', 'seek', 'seek']);
+		expect(c.map((x) => +x.pos.toFixed(1))).toEqual([33, 120.2, 169.3, 212.6, 259.2, 298.5, 314.2, 314.2, 339.3, 371.6, 402.4, 433.6, 466.6, 502.2, 491]);
+		expect(c.every((x) => Object.keys(x.sims).sort().join() === 'Sim 1,Sim 2')).toBe(true); // one change, as each sim saw it
+		// A seek is timed from when it was made (the room's epoch); a sample's play or pause, from the first sim to know it.
+		expect(c[1]).toMatchObject({ from: 'change', at: 1793740959295, sims: { 'Sim 1': { seenMs: 1492 }, 'Sim 2': { seenMs: 332 } } });
+		expect(c[0]).toMatchObject({ from: 'first sim', at: 1793740909627, who: null, sims: { 'Sim 2': { seenMs: 0 }, 'Sim 1': { seenMs: 1159 } } });
+		// Stuck seeking, they applied none: the next change came first, but for the last, which they never applied.
+		expect(c.every((x) => x.worstAppliedMs === null)).toBe(true);
+		expect(c.slice(0, -1).every((x) => x.superseded.length === 2 && x.notApplied.length === 0)).toBe(true);
+		expect(c.at(-1)).toMatchObject({ notApplied: ['Sim 2', 'Sim 1'], superseded: [] }); // in the order they knew it
 	});
-	it('leaves an act with nothing applied (a film, control given) as other', () => {
-		const c = playbackChanges({ 'Sim 1': { acts: [act(1000, 'A', 'Sim 1')], media: [{ type: 'play', t: 20_000, pos: 0 }] } });
-		expect(c[0]).toMatchObject({ who: 'Sim 1', type: 'other', worstAppliedMs: null, sims: { 'Sim 1': { appliedMs: null } } });
+	it('times each sim knowing a change and applying it there: a seek seeked and playable, a play playing, a pause paused', () => {
+		const c = playbackChanges(local);
+		expect(c.map((x) => `${x.who} ${x.type}`)).toEqual(['Sim 1 seek', 'Host play', 'Host seek', 'Sim 1 seek', 'Host pause', 'Sim 1 seek', 'Host play', 'Host seek',
+			'Sim 1 seek', 'Host pause', 'Sim 1 seek', 'Host seek', 'Sim 1 seek']);
+		expect(c.every((x) => x.from === 'change')).toBe(true);
+		// Sim 1's own seek, inside what it held, in a paused room: both there within 120 ms.
+		expect(c[0]).toMatchObject({ pos: 2.2, paused: true, worstAppliedMs: 120, sims: {
+			'Sim 1': { seenMs: 0, seekedMs: 11, playableMs: 11, appliedMs: 11, pos: 2.2 }, 'Sim 2': { seenMs: 110, appliedMs: 120, applyMs: 10 } } });
+		// A play: each plays with the room; one joining it came in 12.5 s on, as the room got where it aimed.
+		expect(c[6].sims).toMatchObject({ 'Sim 1': { playingMs: 398, pos: 137.9 }, 'Sim 2': { playingMs: 12536, pos: 150.2 } });
+		// A seek in a playing room: seeked a little ahead, then playing in step; the other sim had the next change first.
+		expect(c[7]).toMatchObject({ pos: 20, paused: false, superseded: ['Sim 1'], sims: { 'Sim 2': { seekedMs: 118, playableMs: 118, playingMs: 1041, pos: 20.9 },
+			'Sim 1': { appliedMs: null, supersededMs: 4885 } } });
+		// A pause where a sim's video was paused already (seeking still) needs nothing of it.
+		expect(c[4].sims['Sim 2']).toMatchObject({ alreadyPaused: true, appliedMs: null });
+		expect(c[11]).toMatchObject({ pos: 150, worstAppliedMs: 12341, notApplied: [] });
+	});
+	it('classifies by what changed, and takes no state as a change', () => {
+		const o = (x: Partial<RoomSeen>): RoomSeen => ({ t: 0, via: 'playback', film: 'f', paused: true, pos: 0, rate: 1, epoch: 1, ...x });
+		expect(classify(o({}), o({ film: 'g', epoch: 2 }))).toBe('film');
+		expect(classify(o({}), o({ epoch: 2, paused: false }))).toBe('seek');
+		expect(classify(o({}), o({ paused: false }))).toBe('play');
+		expect(classify(o({ paused: false }), o({ pos: 3 }))).toBe('pause');
+		expect(classify(o({}), o({ rate: 1.5 }))).toBe('rate');
+		expect(classify(o({}), o({ ctrlTs: 9 }))).toBeNull();
+		expect(classify(o({ via: 'sample', film: undefined }), o({}))).toBeNull(); // a sample doesn't say which film
 		expect(playbackChanges({})).toEqual([]);
 	});
-	it('goes in the summary, with its time in the run', () => {
-		const s = summarize({ names: ['Sim 1'], began: { 'Sim 1': 0 }, leaves: [], cores: 16, link: linkSpec('e50'), linkName: 'e50', shaped: true,
-			cachedTemplate: 'cached {percent}%', pageErrors: {}, started: 0, ended: 60_000, endedBy: 'time', proxy: null,
-			samples: [{ peer: 'Sim 1', s: 10, at: 10_000, load: 1, calls: {}, opened: {}, roster: [], video: null, pcs: [], totals: { in: 0, out: 0 }, notice: [], errors: [],
-				acts: [act(5000)], media: [{ type: 'pause', t: 5100, pos: 3 }] }] });
-		expect(s.playback).toEqual([expect.objectContaining({ runS: 5, type: 'pause', pos: 3, at: new Date(5000).toISOString() })]);
-		expect(summaryText(s)).toMatch(/5 s: jmz pause at 3 s; applied by 1\/1 sims, the last 100 ms after the first saw it/);
+	it('goes in the summary, with its time in the run and whether a sim\'s own seek was in what it held', () => {
+		const sims = Object.fromEntries(Object.entries(local).map(([n, x]) => [n, x.began!]));
+		const s = summarize({ names: ['Sim 1', 'Sim 2'], began: sims, leaves: [], cores: 16, link: linkSpec('e50'), linkName: 'e50', shaped: true,
+			cachedTemplate: 'cached {percent}%', pageErrors: {}, started: sims['Sim 1'], ended: sims['Sim 1'] + 150_000, endedBy: 'time', proxy: null,
+			seeks: [{ t: local['Sim 1'].began! + 21_000, by: 'Sim 1', from: 0, to: 2.2, fetched: 'inside', heldS: 8.3 }],
+			samples: Object.entries(local).map(([peer, x]) => ({ peer, s: 150, at: 0, load: 1, calls: {}, opened: {}, roster: [], video: null, pcs: [], totals: { in: 0, out: 0 },
+				notice: [], errors: [], room: x.room, media: x.media })) });
+		expect(s.playback[0]).toMatchObject({ runS: 21, type: 'seek', fetched: 'inside' });
+		expect(s.seeks).toEqual([expect.objectContaining({ runS: 21, by: 'Sim 1', fetched: 'inside' })]);
+		const text = summaryText(s);
+		expect(text).toMatch(/21 s: Sim 1 seek to 2\.2 s \(inside what it held\); applied by 2\/2 sims, the last 120 ms after it was made/);
+		expect(text).toMatch(/51 s: Host pause at 143\.4 s; applied by 1\/2 sims \(1 superseded first\)/);
+	});
+});
+
+describe('a sim\'s seeks', () => {
+	it('go inside what it holds, past it, or anywhere once it holds the film', () => {
+		expect(seekTarget(40, 150, 20, false, true, 0.5)).toEqual({ to: 50, fetched: 'inside' });
+		expect(seekTarget(40, 150, 20, false, false, 0)).toEqual({ to: 70, fetched: 'outside' }); // past it, by more than the player reads ahead
+		expect(seekTarget(40, 150, 20, false, false, 1)).toEqual({ to: 145, fetched: 'outside' }); // short of the end
+		expect(seekTarget(40, 150, 200, false, false, 0.5)).toEqual({ to: 92.5, fetched: 'inside' }); // it holds to the end
+		expect(seekTarget(40, 150, null, true, false, 0.2)).toEqual({ to: 29, fetched: 'all' });
 	});
 });

@@ -170,6 +170,7 @@ export class Session {
 	private roomReports = new Map<string, Diagnostic>(); // the room links', the latest last
 	private stating: Promise<void> = Promise.resolve(); // this peer's grants, one at a time
 	private controlSaid = ''; // the film, playback and who has control, as when it last saved soon
+	private played = ''; // the film and playback last told to the tap
 	private saveSoon = () => {};
 	private showing = false; // `show` is due, once the records that came at once are in
 	private checking = false; // shutOut is asking whether the room is there
@@ -347,7 +348,7 @@ export class Session {
 			return { link: this.link, joining: this.joining, mapping: this.mapping, relays: this.relayCount, failure: this.connectionFailure, telemetry: this.telemetry(measure),
 				video: v && { at: v.currentTime, paused: v.paused, seeking: v.seeking, readyState: v.readyState, networkState: v.networkState, rate: v.playbackRate, buffered: this.bufferedFrom(v.currentTime),
 					selectedAudio: v.currentSrc.startsWith('blob:'), error: v.error?.message, visible: document.visibilityState === 'visible' },
-				room: r && { paused: r.paused, pos: r.pos, rate: r.rate, epoch: r.epoch, at: position(r, this.now()) } };
+				room: r && { paused: r.paused, pos: r.pos, rate: r.rate, epoch: r.epoch, ctrlTs: r.ctrlTs, at: position(r, this.now()) } };
 		};
 		return {
 			hello: () => {
@@ -640,6 +641,14 @@ export class Session {
 		// A peer alone that reloads just after has only what the browser saved.
 		const said = JSON.stringify([r.film?.id, r.ctrlTs, r.epoch, r.everyone, r.acted?.at, r.peers.filter((p) => p.control).map((p) => p._id)]);
 		if (said !== this.controlSaid) { this.controlSaid = said; this.saveSoon(); }
+		// Each play, pause, seek, speed or film as this peer comes to know it, to the tap: when, on the room's clock too.
+		const played = JSON.stringify([r.film?.id, r.ctrlTs, r.epoch, r.paused, r.pos, r.rate]);
+		if (played !== this.played && this.tap) {
+			this.played = played;
+			const by = r.acted && [...r.peers, ...r.gone].find((p) => p._id === r.acted!.peer);
+			this.tap.emit('playback', { film: r.film?.id ?? null, paused: r.paused, pos: r.pos, at: r.at, rate: r.rate, epoch: r.epoch, ctrlTs: r.ctrlTs,
+				acted: r.acted && { ...r.acted, name: by?.name ?? null }, now: this.now() });
+		}
 		const bringers = bringerKey(r.peers);
 		if (bringers !== this.bringers) { this.bringers = bringers; this.relayList = null; }
 		if ((r.film?.id ?? null) !== (this.net?.swarm.film ?? null)) this.changeFilm();
