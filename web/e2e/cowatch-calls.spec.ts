@@ -9,8 +9,8 @@ import { fakeEntry } from './fake-entry';
 // WebSocket, over CALLS_MINUTES (from the first page opening), projected to 2 hours. It runs only with CALLS_MINUTES set.
 // From web/, with the local backend and a dev server up (CLAUDE.md, e2e):
 //
-//   env $(scripts/convex-local urls) CALLS_MINUTES=10 PLAYWRIGHT_TEST_BASE_URL=http://127.0.0.1:5173 \
-//     npx playwright test -c e2e/.mdns-off.config.ts cowatch-calls
+//   env $(scripts/convex-local urls) CALLS_MINUTES=10 E2E_SLOW=1 PLAYWRIGHT_TEST_BASE_URL=http://127.0.0.1:5173 \
+//     npx playwright test cowatch-calls
 //
 // CALLS_PEERS (8): people in the session, the first starting it with a film on, the rest joining one after another, each
 // once the one before has the film; the first then presses play. CALLS_OUT: a file for the counts as JSON.

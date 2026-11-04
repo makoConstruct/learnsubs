@@ -86,12 +86,13 @@ test('a failed binary send reports a transfer failure to both ends instead of st
 			original.call(this, data as never);
 		};
 		try {
+			// The first binary send can come as the link opens, before the join returns: listen from the start.
+			const stopped = new Promise<void>((resolve) => { guest.onisolated = resolve; });
 			await guest.join(['host']);
-			const link = guest.neighbours.get('host')!.link;
-			const stopped = new Promise<string>((resolve) => { guest.onisolated = () => resolve(link.problem?.stage ?? 'closed'); });
 			void guest.piece(META, 0).catch(() => {});
-			const stage = await stopped;
-			return { stage, hostFailure: [...host.diagnostics.values()].at(-1)?.failure?.stage };
+			await stopped;
+			const failure = (s: InstanceType<typeof Swarm>) => [...s.diagnostics.values()].at(-1)?.failure?.stage;
+			return { stage: failure(guest), hostFailure: failure(host) };
 		} finally { RTCDataChannel.prototype.send = original; guest.close(); host.close(); }
 	});
 	expect(result).toEqual({ stage: 'transfer', hostFailure: 'transfer' });

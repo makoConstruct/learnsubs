@@ -513,7 +513,7 @@ test('adds a track of the video: its text on the source\'s timeline, at the pric
 	const [added] = await calls(page, 'jobs:addTranslation');
 	expect(added).toMatchObject({ sourceId: 'source-1', target: 'de', kind: 'subtitles', trChars: 'HalloDanke'.length, key: expect.stringMatching(/^[0-9a-f]{64}$/), fp: expect.any(String), size: expect.any(Number) });
 	expect(added).not.toHaveProperty('upTo');
-	expect(await calls(page, 'jobs:uploadUrl')).toEqual([{ jobId: 'job-9', key: added.key, role: 'tr_subs' }]);
+	expect(await calls(page, 'jobs:uploadUrl')).toEqual([{ jobId: 'job-9', key: added.key, role: 'tr_subs', bytes: new TextEncoder().encode(uploaded).length }]);
 	expect(uploaded).toContain('00:00:02,000 --> 00:00:05,000\nHallo');
 	expect(uploaded).toContain('00:00:07,000 --> 00:00:10,000\nDanke');
 	expect(type).toContain('text/plain');

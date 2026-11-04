@@ -292,6 +292,8 @@ local problem file with Japanese audio using installed Chrome's HEVC decoder:
 LEARNSUBS_TEST_BROWSER=chrome LEARNSUBS_TEST_MEDIA=/path/to/episode.mkv npx playwright test e2e/selected-media.spec.ts --workers=1
 ```
 
+These variables can be kept in `web/.env.e2e` (gitignored), which `playwright.config.ts` loads when it's there.
+
 For a remote Chromium browser, set `LEARNSUBS_TEST_CDP` to its forwarded CDP HTTP endpoint and
 `LEARNSUBS_TEST_PORT` to the Vite port forwarded back to that machine. The optional media path must exist
 on both machines. `LEARNSUBS_TEST_SEEKS=996.38` replaces the seeded 150-seek stress test with a six-second
@@ -354,8 +356,12 @@ relay; then it dials such pairs last. Diagnostics name relays by position, never
 cleanup, relay checks and handouts, and the mapping probe. Against a local development server and backend:
 
 ```sh
-PLAYWRIGHT_TEST_BASE_URL=http://127.0.0.1:5173 npx playwright test e2e/cowatch.spec.ts e2e/transport.spec.ts e2e/peer-relay.spec.ts --workers=1
+E2E_SLOW=1 PLAYWRIGHT_TEST_BASE_URL=http://127.0.0.1:5173 npx playwright test e2e/cowatch.spec.ts e2e/transport.spec.ts e2e/peer-relay.spec.ts --workers=1
 ```
+
+`E2E_SLOW=1` lets in `cowatch.spec` and `peer-relay.spec`, half an hour or more; `transport.spec` runs
+without it, in seconds. `playwright.config.ts` turns off Chromium's mDNS names for host candidates, so peers in one
+browser reach each other where mDNS doesn't resolve (a sandbox, or macOS without local network access).
 
 The transport tests import development source modules (use Vite, not the static preview). They exercise real
 data channels in both directions with a 64 KiB negotiated message limit, exact byte reconstruction, delayed

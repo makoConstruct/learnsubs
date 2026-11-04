@@ -65,7 +65,7 @@ test('shows a provider reading separately from the native and translated title',
  const candidate = { ...moon, titles: [{ language: 'ja', text: '原題', native: true, romanizations: [{ text: 'Gendai', language: 'ja', source: 'wikidata', property: 'P2125' }] }, { language: 'en', text: 'Moon' }] };
  await page.addInitScript(m => { (window as any).result = { status: 'done', candidates: [m] }; }, candidate);
  await page.goto(`${base}identity-test`);
- await expect(page.getByText('Gendai', { exact: true })).toBeVisible();
+ await expect(page.getByRole('listitem').getByText('Gendai', { exact: true })).toBeVisible();
  await expect(page.getByRole('button', { name: 'Choose 原題' })).toBeVisible();
 });
 
