@@ -43,37 +43,6 @@ it('clears out what the database kept before 2026-10-25, and leaves clean rows a
 	});
 });
 
-it('clears uploaders\' file names from jobs and entries', async () => {
-	const t = test();
-	const ids = await t.run(async (ctx) => ({
-		jobId: await ctx.db.insert('jobs', { ...job, fileName: 'x.mkv' }),
-		entryId: await ctx.db.insert('entries', { no: 1, title: 'Film', lang: 'ja', edition: 'x.mkv', minutes: 1 })
-	}));
-	await run(t);
-	await t.run(async (ctx) => {
-		const [j, e] = [(await ctx.db.get(ids.jobId))!, (await ctx.db.get(ids.entryId))!];
-		expect([j.fileName, e.edition]).toEqual([undefined, undefined]);
-		expect([j.title, e.title]).toEqual(['Film', 'Film']);
-	});
-});
-
-it('keeps only the extension of a subtitle file a job was made with', async () => {
-	const t = test();
-	const streams = { type: 'video/mp4', audio: [], subtitles: [], subtitlesProbed: true };
-	const ids = await t.run(async (ctx) => ({
-		named: await ctx.db.insert('jobs', { ...job, streams: { ...streams, spoken: { file: 'Film.2001.JA.SRT' }, translation: { track: 3 } } }),
-		clean: await ctx.db.insert('jobs', { ...job, streams: { ...streams, spoken: null, translation: { file: 'ass' } } }),
-		bare: await ctx.db.insert('jobs', { ...job, streams: { ...streams, spoken: { file: 'subtitles' }, translation: null } })
-	}));
-	await run(t);
-	await t.run(async (ctx) => {
-		const streamsOf = async (id: typeof ids.named) => (await ctx.db.get(id))!.streams!;
-		expect(await streamsOf(ids.named)).toMatchObject({ spoken: { file: 'srt' }, translation: { track: 3 } });
-		expect(await streamsOf(ids.clean)).toMatchObject({ spoken: null, translation: { file: 'ass' } });
-		expect(await streamsOf(ids.bare)).toMatchObject({ spoken: { file: '' }, translation: null });
-	});
-});
-
 it('does nothing the second time, and pages through more than one transaction holds', async () => {
 	const t = test();
 	await t.run(async (ctx) => { for (let i = 0; i < 120; i++) await ctx.db.insert('jobs', { ...job, run: 'abc', seq: i }); });

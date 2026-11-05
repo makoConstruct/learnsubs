@@ -314,18 +314,14 @@ describe('publishing a new job', () => {
 			{ sourceId: source._id, entryId, jobId, kind: 'gloss', language: 'de', object: objectOf(jobId, 'translation-1'), engine: GLOSS_ENGINE, cues: 2, units: 3, current: true }]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
-	it('keeps no file name: an old pipeline\'s edition is ignored, and the job shows none', async () => {
+	it('keeps no file name: the job and its entry show none', async () => {
 		const t = convexTest(schema, modules), jobId = await make(t);
-		await t.mutation(internal.jobs.report, { jobId, events: [{ ...layersDone(jobId), edition: 'old.mkv' }] });
+		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const job = (await t.query(api.jobs.get, { jobId }))!;
 		expect(job.status).toBe('done');
 		expect(job).not.toHaveProperty('fileName');
 		expect(await t.run((ctx) => ctx.db.get(job.entryId!))).not.toHaveProperty('edition');
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
-	});
-	it('accepts the file name an old tab still sends, and keeps none', async () => {
-		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0, fileName: 'old.mkv' });
-		expect(await t.run((ctx) => ctx.db.get(jobId))).not.toHaveProperty('fileName');
 	});
 	it('counts its source in the totals', async () => {
 		const t = convexTest(schema, modules), jobId = await make(t);

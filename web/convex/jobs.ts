@@ -64,7 +64,6 @@ export const create = mutation({
 		size: v.number(),
 		lang,
 		title: v.string(),
-		fileName: v.optional(v.string()), // never read or kept: the Worker serving before this release still sends it; goes with the optional fields
 		year: v.optional(v.number()),
 		minutes: v.number(),
 		workId: v.optional(v.id('works')),
@@ -85,7 +84,7 @@ export const create = mutation({
 		anchorOffsetSeconds: v.optional(v.number()),
 		key: v.string() // fileKey of the video, to seal the learnsub with
 	},
-	handler: async (ctx, { key, identity, fileName: _, ...a }) => {
+	handler: async (ctx, { key, identity, ...a }) => {
 		const formatVersion = a.formatVersion ?? 1;
 		if (formatVersion < LAYERS_VERSION)
 			throw userError('make.reloadFormat');
@@ -469,8 +468,7 @@ export const event = v.union(
 	v.object({ type: v.literal('stage'), id: v.string(), done: v.optional(v.number()), total: v.optional(v.number()), state: v.optional(stage.fields.state) }),
 	v.object({ type: v.literal('log'), stage: v.string(), text: v.string(), kind: v.optional(v.union(v.literal(''), v.literal('ok'), v.literal('warn'))) }),
 	// The layers a job uploaded: an addition's `source` is the one it was added to, so isn't here.
-	// `edition`: the file name a pipeline from before 2026-11-05 still sends, ignored. It goes once that pipeline has.
-	v.object({ type: v.literal('done'), formatVersion: v.number(), edition: v.optional(v.string()), titleSrc: v.optional(v.string()),
+	v.object({ type: v.literal('done'), formatVersion: v.number(), titleSrc: v.optional(v.string()),
 		source: v.optional(v.object({ key: v.string(), kind: v.union(v.literal('transcript'), v.literal('subtitles')), engine: v.record(v.string(), v.string()), cues: v.number(), words: v.number() })),
 		translations: v.array(v.object({ key: v.string(), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(),
 			provenance: v.union(v.literal('generated'), v.literal('provided')), engine: v.record(v.string(), v.string()), cues: v.number(), units: v.number() })) }),
