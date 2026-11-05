@@ -58,7 +58,7 @@
 
 	<dl class="facts">
 		<dt>{t('site.entry.kicker')}</dt><dd>{entryNo(e.no)}</dd>
-		<dt>{t('site.work.library')}</dt><dd>{#if e.workId}<a href="/library/{e.workId}">{t('site.entry.viewTitle')}</a>{:else}<span class="dim">{t('site.entry.unresolved')}</span>{/if}</dd>
+		<dt>{t('site.work.library')}</dt><dd>{#if e.workId}<a href="/library/{e.workId}">{t('site.entry.viewTitle')}</a>{#if e.seriesId} · <a href="/library/{e.seriesId}">{t('site.work.viewSeries')}</a>{/if}{:else}<span class="dim">{t('site.entry.unresolved')}</span>{/if}</dd>
 		<dt>{t('site.entry.running')}</dt><dd>{t('site.entry.minutes', { n: e.minutes })}</dd>
 		<dt>{t('site.entry.spoken')}</dt><dd>{languageName(e.lang)}</dd>
 		{#if sources.length > 1}
