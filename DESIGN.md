@@ -98,8 +98,7 @@ and kept as a separate v2 translation, never replacing supplied English. Gloss r
 source alignment but retain independent pairing/influence data. Jobs record their `generated` tracks, and Whisper
 and gloss spend is flagged `generated`.
 
-- The console (`/console`) shows spend by kind and lists the generations. It alerts when generated text is 25% or more
-  of spend (`GENERATED_ALERT` in `web/convex/console.ts`). It runs only locally
+- The console (`/console`) shows spend by kind and lists the generations. It runs only locally
   (`npm run console` in `web/`, using `../env`); the admin functions it calls are internal-only.
 - The console lists every job (unfinished first) and holds the switches (`web/convex/settings.ts`): lock
   transcription (jobs without spoken-language subtitles are refused, so Whisper never runs), lock everything, and

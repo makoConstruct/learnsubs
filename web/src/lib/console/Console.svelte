@@ -126,12 +126,6 @@
 	{@const s = spend.data}
 	<ReportsAdmin />
 	<LibraryAdmin />
-	{#if s.alert}
-		<div class="notice measure" style="border-color:var(--warn)">
-			<h2 style="color:var(--warn)">Generating subtitles is {Math.round(s.share * 100)}% of spend</h2>
-			<p>Over the last {days} days, {usd(s.generated)} of {usd(s.total)} went on transcripts and translations we made ourselves. Those can't be archived, so every viewer of such a film pays again. The alert shows above {Math.round(s.threshold * 100)}%.</p>
-		</div>
-	{/if}
 
 	<p class="small" style="margin-top:24px">
 		Last
@@ -265,7 +259,7 @@
 
 	<section class="section">
 		<h3>Generations</h3>
-		<p class="dim small measure">Jobs whose text we generated. Their timings fit only that copy of the text, so nothing from them is archived.</p>
+		<p class="dim small measure">Jobs whose text we generated.</p>
 		<div class="tablewrap"><table class="list">
 			<thead><tr><th>When</th><th>Film</th><th>Generated</th><th class="num">Spend</th></tr></thead>
 			<tbody>

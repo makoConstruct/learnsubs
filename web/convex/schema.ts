@@ -246,7 +246,7 @@ export default defineSchema({
 		jobId: v.optional(v.id('jobs')),
 		kind: v.string(), // transcribe | gloss | align | readings | influence
 		usd: v.number(),
-		generated: v.boolean() // spent generating text that can't be archived
+		generated: v.boolean() // spent generating text
 	}).index('by_job', ['jobId']),
 	// Spend per minute (`minute`: ms since 1970 / 60,000), for the spend cap and alerts (settings.ts checkSpend), which
 	// add up the last hour of these rather than every spend row in it. Minutes past the hour are deleted.

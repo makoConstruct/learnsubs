@@ -3,8 +3,6 @@ import { v } from 'convex/values';
 
 const DAY = 86_400_000;
 const MAX_DAYS = 90;
-// Alert when generating text (which can't be archived, so every viewer pays again) is this share of spend.
-export const GENERATED_ALERT = 0.25;
 
 /** Spend over the last `days` (at most 90), for the local console (deploy key only). */
 export const spend = internalQuery({
@@ -65,8 +63,6 @@ export const spend = internalQuery({
 			total,
 			generated,
 			share: total ? generated / total : 0,
-			alert: total > 0 && generated / total >= GENERATED_ALERT,
-			threshold: GENERATED_ALERT,
 			byKind,
 			jobs: jobs.length,
 			films,
