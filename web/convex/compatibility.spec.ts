@@ -16,7 +16,7 @@ const modules = {
 const key = 'ab'.repeat(32);
 const profile = { version: 1 as const, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 2, language: 'ja' } };
 const reference = { version: 1 as const, windows: [0, 114, 228, 342, 456, 570].map(start => ({ start, duration: 30, hashes: Array.from({ length: 220 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0) })) };
-const input = { fp: 'fp1-fixture', size: 100, fileName: 'test.mkv', lang: 'ja' as const, title: 'Test', minutes: 10, audioTrack: 2, key, ...layered };
+const input = { fp: 'fp1-fixture', size: 100, lang: 'ja' as const, title: 'Test', minutes: 10, audioTrack: 2, key, ...layered };
 beforeEach(() => { vi.useFakeTimers(); vi.stubEnv('LIBRARY_KEY_SECRET', 'cd'.repeat(32)); vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
@@ -120,6 +120,7 @@ describe('private compatibility registration', () => {
 		const any = await t.query(api.compatibility.candidates, { entryId });
 		expect(any).toHaveLength(1);
 		expect(any[0]).toMatchObject({ entryId, lang: 'ja' });
+		expect(any[0]).not.toHaveProperty('edition');
 		expect(await t.query(api.compatibility.candidates, { entryId, lang: 'ja' })).toHaveLength(1);
 		expect(await t.query(api.compatibility.candidates, { entryId, lang: 'fr' })).toEqual([]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);

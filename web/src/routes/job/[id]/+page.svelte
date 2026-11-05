@@ -21,7 +21,8 @@
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { picked, readings } from '#lib/picked.svelte.ts';
-	import { baseName, openVideo, recallKey, recallVideo, rememberKey, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { openVideo, recallJobVideo, recallKey, rememberJobVideo, rememberKey, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { downloadName, jobKicker } from '#lib/job-labels.ts';
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
 	import { record } from '#lib/report/log.ts';
@@ -50,14 +51,13 @@
 		const s = Math.max(0, Math.round((b - a) / 1000));
 		return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 	};
-	// Outputs are named after the video and, in Chromium, saved beside it: from this visit's pick, or the one kept
-	// from before a reload.
+	// Outputs are named after the video the job was started from and, in Chromium, saved beside it, when this browser
+	// kept its handle (saveas.ts rememberJobVideo); else after the job's title.
 	let video: FileSystemFileHandle | null = $state(null);
 	$effect(() => {
-		const name = j?.fileName;
-		if (!name) return;
-		if (picked.handle && picked.file?.name === name) video = picked.handle;
-		else recallVideo(name).then((h) => (video = h));
+		const id = jobId;
+		video = null;
+		recallJobVideo(id).then((h) => { if (id === jobId) video = h; });
 	});
 	let saveError = $state('');
 	const save = (url: string, name: string) =>
@@ -103,24 +103,32 @@
 		return { above: read.some((r) => r?.[0]), line: read.some((r) => r?.[1]) };
 	});
 
-	// A key missing from this browser is read from the video when it's still open to us.
-	let scannedFor: File | FileSystemFileHandle | null = null;
+	// A key missing from this browser is read from the video when it's still open to us: the one kept for this job, else
+	// this visit's pick once its fingerprint is shown to be the job's.
+	const scanned = new Set<File | FileSystemFileHandle>();
 	$effect(() => {
 		if (!needKey || reading) return;
-		const from = picked.file && picked.file.name === j?.fileName ? picked.file : video;
-		if (!from || scannedFor === from) return;
-		scannedFor = from;
+		const v = video, f = picked.file, print = picked.fp;
 		(async () => {
-			const f = from instanceof File ? from : await openVideo(from).catch(() => null);
-			if (f) await addVideo(f);
+			if (v && !scanned.has(v)) {
+				scanned.add(v);
+				const file = await openVideo(v).catch(() => null);
+				if (file) return addVideo(file);
+			}
+			if (f && print && !scanned.has(f)) {
+				scanned.add(f);
+				if (await client.query(api.jobs.isFile, { jobId, fp: print }).catch(() => false)) await addVideo(f);
+			}
 		})();
 	});
-	async function addVideo(f: File) {
+	// A video dropped or picked with its handle: once shown to be the job's, outputs are named after it and saved beside it.
+	async function addVideo(f: File, h?: FileSystemFileHandle | null) {
 		reading = true;
 		try {
 			const print = await fingerprint(f);
 			if (!(await client.query(api.jobs.isFile, { jobId, fp: print }))) throw new Error(t('make.job.notThisFile'));
 			fp = print;
+			if (h) { scanned.add(h); video = h; rememberJobVideo(jobId, h).catch(() => {}); }
 			key = j?.entryId ? (await familyAccess(client, j.entryId, f, print)).key : await fileKey(f);
 			rememberKey(`job:${jobId}`, key);
 		} catch (err) {
@@ -132,7 +140,7 @@
 
 	function saveLearnsub() {
 		const url = URL.createObjectURL(new Blob([built!.ass], { type: 'text/x-ssa' }));
-		save(url, `${baseName(j!.fileName)}.ass`).finally(() => URL.revokeObjectURL(url));
+		save(url, downloadName(video?.name ?? null, j!.title)).finally(() => URL.revokeObjectURL(url));
 	}
 	// Problem reports: the server adds the job's log and its kept subtitles (convex/reports.ts).
 	$effect(() => { if (j) record('note', `job: ${j.status}`); });
@@ -141,7 +149,7 @@
 		jobId,
 		entryNo: entry.data?.no,
 		data: { status: j.status, error: j.error, stages: j.stages.map(({ id, state, done, total }) => ({ id, state, done, total })),
-			fileName: j.fileName, lang: j.lang, target: j.target, audioTrack: j.audioTrack, hasKey: !!key, fileShown: !!fp,
+			lang: j.lang, target: j.target, audioTrack: j.audioTrack, hasKey: !!key, fileShown: !!fp,
 			timings: timings ? { version: timings.version, translations: timings.translations.length } : null, ready: !!built, loadError, saveError }
 	} : undefined);
 	const stamp = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -155,7 +163,7 @@
 	<div class="mast measure"><h1>{t('make.job.none')}</h1></div>
 {:else}
 	<div class="mast measure">
-		<div class="kicker">{t('make.job.kicker', { file: j.fileName })}</div>
+		<div class="kicker">{jobKicker(j, (season, episode) => t('site.work.seasonEpisode', { season, episode }))}</div>
 		<h1>
 			{#if j.addition && j.target && !j.addsSubtitles}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target) })}{/if}
 			{:else if j.status === 'done'}{t('make.job.ready')}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.making')}{/if}
@@ -187,9 +195,9 @@
 			<p class="status measure" role="status" aria-label={t('make.job.loading')}><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></p>
 		{:else if needKey}
 			<section class="measure" style="margin-top:20px">
-				<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs) => addVideo(fs[0])}>
+				<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs, h) => addVideo(fs[0], h)}>
 					<b>{t('make.job.chooseVideo')}</b>
-					<span>{t('make.job.locked', { file: j.fileName })}</span>
+					<span>{t('make.job.locked')}</span>
 				</DropZone>
 			</section>
 		{/if}

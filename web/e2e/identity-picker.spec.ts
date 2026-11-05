@@ -136,10 +136,11 @@ test('choosing the library while Wikidata is searching clears busy state and ign
  await page.addInitScript(m => {
   (window as any).delay = true;
   (window as any).result = { status: 'done', candidates: [m] };
-  (window as any).suggestions = [{ id: 'local-moon', title: 'Moon', kind: 'movie' }];
+  (window as any).suggestions = [{ id: 'local-moon', title: 'Moon', kind: 'movie', examples: [{ no: 5, minutes: 97 }] }];
  }, moon);
  await page.goto(`${base}identity-test`);
  await expect(page.getByRole('button', { name: 'Searching Wikidata…', exact: true })).toBeDisabled();
+ await expect(page.getByText('#5 · 97 min', { exact: true })).toBeVisible();
  await page.getByRole('button', { name: 'Moon — use existing', exact: true }).click();
  await page.evaluate(() => (window as any).release());
  await expect(page.getByText('Using existing library film:', { exact: true })).toBeVisible();

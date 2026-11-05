@@ -203,7 +203,7 @@ const say = (text: string): Body => ({ kind: 'chat', text });
 const filmSignal: Signal = { film: FILM_ID, link: 'l1', k: 'cancel' };
 const playback = (at: number, pos = 5): Body => ({ kind: 'playback', paused: true, pos, rate: 1, seek: false, start: at });
 const seek = (at: number, pos: number): Body => ({ kind: 'playback', paused: true, pos, rate: 1, seek: true, start: at });
-const film = (source: Key, id = FILM_ID): Body => ({ kind: 'film', id, title: 'A Film', name: 'a film.mp4', size: 1000, type: 'video/mp4', fp: 'fingerprint', duration: 60, source, paused: true, pos: 0, rate: 1 });
+const film = (source: Key, id = FILM_ID): Body => ({ kind: 'film', id, title: 'A Film', size: 1000, type: 'video/mp4', fp: 'fingerprint', duration: 60, source, paused: true, pos: 0, rate: 1 });
 const open = (s: Stranger) => s.dc.readyState === 'open';
 const dialsTo = (net: Net, from: Node, to: Key) => net.dials.filter((d) => d.from === from.key && d.to === to && d.role === 'offerer').length;
 /** The controller's grant for `key`. */

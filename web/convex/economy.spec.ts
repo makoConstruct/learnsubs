@@ -49,11 +49,10 @@ const ledger = (t: T) => t.run((ctx) => ctx.db.query('ledger').collect());
 
 const key = 'a'.repeat(64);
 // A 90-minute Japanese film without subtitles: transcribed, glossed, and nowhere near cheap.
-const input = { fp: 'fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key, ...layered };
-const entry = { edition: 'film.mkv' };
+const input = { fp: 'fingerprint', size: 100, lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key, ...layered };
 /** A sealed entry with its source, to add a translation to. */
 const sourced = (t: T) => t.run(async (ctx) => {
-	const entryId = await ctx.db.insert('entries', { ...entry, no: 1, title: 'Film', lang: 'ja', minutes: 90 });
+	const entryId = await ctx.db.insert('entries', { no: 1, title: 'Film', lang: 'ja', minutes: 90 });
 	return ctx.db.insert('sources', { entryId, kind: 'subtitles', object: 'learnsubs/x/source.lse', engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 1 });
 });
 
@@ -341,7 +340,7 @@ describe('settlement', () => {
 
 describe('the fit', () => {
 	/** A done job with a q and costs, transcribed over `minutes` at 3000 µUSD a minute. */
-	const doneJob = (t: T, i: number) => t.run((ctx) => ctx.db.insert('jobs', { fp: `f${i}`, size: 1, fileName: 'f.mkv', lang: 'ja', title: `Film ${i}`, minutes: 10 + i, status: 'done',
+	const doneJob = (t: T, i: number) => t.run((ctx) => ctx.db.insert('jobs', { fp: `f${i}`, size: 1, lang: 'ja', title: `Film ${i}`, minutes: 10 + i, status: 'done',
 		stages: [{ id: 'transcribe', name: 'Transcribe', where: 'archive', done: 10 + i, total: 10 + i, unit: 'min', state: 'done' }], inputs: [],
 		q: { minutes: 10 + i, transcriber: 'microsoft/mai-transcribe-2', srcChars: 6000, srcGuessed: true, trChars: 0, mms: false, aids: false, translations: 1 },
 		costs: { transcribe: (10 + i) * 3000, gloss: 0, align: 0, readings: 0, influence: 0 }, cost: (10 + i) * 3000 }));
@@ -366,15 +365,15 @@ describe('the fit', () => {
 	it('calibrationRows lists done jobs newest first with summed costs and their source\'s counts, a page at a time', async () => {
 		const t = convexTest(schema, modules);
 		const make = (i: number, status: 'done' | 'running' = 'done') => t.run(async (ctx) => {
-			const entryId = await ctx.db.insert('entries', { no: i, title: `E${i}`, lang: 'ja', edition: 'e', minutes: 10 });
+			const entryId = await ctx.db.insert('entries', { no: i, title: `E${i}`, lang: 'ja', minutes: 10 });
 			await ctx.db.insert('sources', { entryId, kind: 'transcript', object: `o${i}`, engine: { unknown: 'migrated' }, anchorOffsetSeconds: 0, cues: 100 + i, words: 1000 + i }); // migrated: no jobId
-			const jobId = await ctx.db.insert('jobs', { fp: `c${i}`, size: 1, fileName: 'f.mkv', lang: 'ja', title: `Film ${i}`, minutes: 10 + i, status, stages: [], inputs: [], entryId, generated: ['src'] });
+			const jobId = await ctx.db.insert('jobs', { fp: `c${i}`, size: 1, lang: 'ja', title: `Film ${i}`, minutes: 10 + i, status, stages: [], inputs: [], entryId, generated: ['src'] });
 			for (const [kind, usd] of [['transcribe', 0.01], ['transcribe', 0.0025], ['align', 0.5]] as const) await ctx.db.insert('spend', { jobId, kind, usd, generated: false });
 			return jobId;
 		});
 		const first = await make(1), second = await make(2);
 		await make(3, 'running');
-		const bare = await t.run((ctx) => ctx.db.insert('jobs', { fp: 'bare', size: 1, fileName: 'f.mkv', lang: 'ja', title: 'Bare', minutes: 5, status: 'done', stages: [], inputs: [] }));
+		const bare = await t.run((ctx) => ctx.db.insert('jobs', { fp: 'bare', size: 1, lang: 'ja', title: 'Bare', minutes: 5, status: 'done', stages: [], inputs: [] }));
 		const page = await t.query(internal.economy.calibrationRows, {});
 		expect(page.nextCursor).toBeNull();
 		expect(page.rows.map((r) => r.jobId)).toEqual([bare, second, first]);
@@ -386,9 +385,9 @@ describe('the fit', () => {
 	it('calibrationRows reads the counts from the job\'s source row, or else the entry\'s first source', async () => {
 		const t = convexTest(schema, modules);
 		const { own, other } = await t.run(async (ctx) => {
-			const entryId = await ctx.db.insert('entries', { no: 1, title: 'E', lang: 'ja', edition: 'e', minutes: 10 });
+			const entryId = await ctx.db.insert('entries', { no: 1, title: 'E', lang: 'ja', minutes: 10 });
 			await ctx.db.insert('sources', { entryId, kind: 'transcript', object: 'first', engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 2 });
-			const job = (fp: string) => ctx.db.insert('jobs', { fp, size: 1, fileName: 'f.mkv', lang: 'ja', title: 'F', minutes: 10, status: 'done', stages: [], inputs: [], entryId });
+			const job = (fp: string) => ctx.db.insert('jobs', { fp, size: 1, lang: 'ja', title: 'F', minutes: 10, status: 'done', stages: [], inputs: [], entryId });
 			const own = await job('own'), other = await job('other');
 			await ctx.db.insert('sources', { entryId, kind: 'transcript', object: 'o', engine: {}, anchorOffsetSeconds: 0, cues: 70, words: 700, jobId: own });
 			return { own, other };
@@ -400,7 +399,7 @@ describe('the fit', () => {
 	it('calibrationRows uses a job\'s own costs instead of its spend rows', async () => {
 		const t = convexTest(schema, modules);
 		const id = await t.run(async (ctx) => {
-			const jobId = await ctx.db.insert('jobs', { fp: 'k', size: 1, fileName: 'f.mkv', lang: 'ja', title: 'K', minutes: 5, status: 'done', stages: [], inputs: [], trLanguage: 'en', startedAt: 7, costs: { align: 123, gloss: 45 } });
+			const jobId = await ctx.db.insert('jobs', { fp: 'k', size: 1, lang: 'ja', title: 'K', minutes: 5, status: 'done', stages: [], inputs: [], trLanguage: 'en', startedAt: 7, costs: { align: 123, gloss: 45 } });
 			await ctx.db.insert('spend', { jobId, kind: 'align', usd: 9, generated: false });
 			return jobId;
 		});
@@ -409,7 +408,7 @@ describe('the fit', () => {
 	});
 	it('calibrationRows pages 50 jobs at a time', async () => {
 		const t = convexTest(schema, modules);
-		await t.run(async (ctx) => { for (let i = 0; i < 51; i++) await ctx.db.insert('jobs', { fp: `p${i}`, size: 1, fileName: 'f.mkv', lang: 'ja', title: `P${i}`, minutes: i, status: 'done', stages: [], inputs: [] }); });
+		await t.run(async (ctx) => { for (let i = 0; i < 51; i++) await ctx.db.insert('jobs', { fp: `p${i}`, size: 1, lang: 'ja', title: `P${i}`, minutes: i, status: 'done', stages: [], inputs: [] }); });
 		const one = await t.query(internal.economy.calibrationRows, {});
 		expect(one.rows).toHaveLength(50);
 		expect(one.nextCursor).toEqual(expect.any(String));
@@ -421,7 +420,7 @@ describe('the fit', () => {
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 7, margin: 0.25 });
 		const id = await doneJob(t, 0);
-		const old = await t.run((ctx) => ctx.db.insert('jobs', { fp: 'old', size: 1, fileName: 'o.mkv', lang: 'ja', title: 'Old', minutes: 5, status: 'done', stages: [], inputs: [] }));
+		const old = await t.run((ctx) => ctx.db.insert('jobs', { fp: 'old', size: 1, lang: 'ja', title: 'Old', minutes: 5, status: 'done', stages: [], inputs: [] }));
 		const q0 = (await job(t, id)).q!;
 		const view = (await t.query(internal.economy.consoleEconomy, {}))!;
 		expect(view).toMatchObject({ pools: { freeAnon: 7, freeAccount: 400, freePerAccount: 5 }, margin: 0.25, estimator: { n: 0 } });
@@ -602,7 +601,7 @@ describe('what /get and /you show', () => {
 	it('calibration marks an addition, from its source or, from before sources, its entry', async () => {
 		const t = convexTest(schema, modules);
 		const sourceId = await sourced(t), entryId = (await t.run((ctx) => ctx.db.get(sourceId)))!.entryId;
-		const row = { fp: 'f', size: 1, fileName: 'f', lang: 'ja' as const, title: 'F', minutes: 1, status: 'done' as const, stages: [], inputs: [], entryId };
+		const row = { fp: 'f', size: 1, lang: 'ja' as const, title: 'F', minutes: 1, status: 'done' as const, stages: [], inputs: [], entryId };
 		const added = await t.run((ctx) => ctx.db.insert('jobs', { ...row, sourceId })), older = await t.run((ctx) => ctx.db.insert('jobs', { ...row, baseEntry: entryId }));
 		const made = await t.run((ctx) => ctx.db.insert('jobs', row));
 		const { rows } = await t.query(internal.economy.calibrationRows, {});
@@ -612,7 +611,7 @@ describe('what /get and /you show', () => {
 		const t = convexTest(schema, modules);
 		const first = await sourced(t), entryId = (await t.run((ctx) => ctx.db.get(first)))!.entryId;
 		const second = await t.run((ctx) => ctx.db.insert('sources', { entryId, kind: 'subtitles', object: 'second.lse', engine: {}, anchorOffsetSeconds: 0, cues: 77, words: 88 }));
-		const jobId = await t.run((ctx) => ctx.db.insert('jobs', { fp: 'f', size: 1, fileName: 'f', lang: 'ja', title: 'F', minutes: 1, status: 'done', stages: [], inputs: [], entryId, sourceId: second }));
+		const jobId = await t.run((ctx) => ctx.db.insert('jobs', { fp: 'f', size: 1, lang: 'ja', title: 'F', minutes: 1, status: 'done', stages: [], inputs: [], entryId, sourceId: second }));
 		const { rows } = await t.query(internal.economy.calibrationRows, {});
 		expect(rows.find((r) => r.jobId === jobId)).toMatchObject({ srcCues: 77, words: 88, addition: true });
 	});

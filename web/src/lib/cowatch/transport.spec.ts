@@ -34,12 +34,12 @@ describe('WebRTC transport', () => {
 	});
 	it('checks a channel against its own label; one that isn\'t a film link\'s takes binary alone', () => {
 		const { pc, dc } = peers(65536, false), got: ArrayBuffer[] = [];
-		const room = new Link('peer', 'fixture', pc as unknown as RTCPeerConnection, 'offerer', async () => {}, () => {}, false, 'room/1');
+		const room = new Link('peer', 'fixture', pc as unknown as RTCPeerConnection, 'offerer', async () => {}, () => {}, false, 'room/2');
 		room.channel(Object.assign(dc, { label: CHANNEL }) as unknown as RTCDataChannel);
 		expect(room.closed).toBe(true);
-		const other = peers(65536, false), link = new Link('peer', 'fixture', other.pc as unknown as RTCPeerConnection, 'offerer', async () => {}, () => {}, false, 'room/1');
+		const other = peers(65536, false), link = new Link('peer', 'fixture', other.pc as unknown as RTCPeerConnection, 'offerer', async () => {}, () => {}, false, 'room/2');
 		link.onbinary = (b) => got.push(b);
-		link.channel(Object.assign(other.dc, { label: 'room/1' }) as unknown as RTCDataChannel);
+		link.channel(Object.assign(other.dc, { label: 'room/2' }) as unknown as RTCDataChannel);
 		expect(link.closed).toBe(false);
 		const message = (data: unknown) => (other.dc as unknown as { onmessage(e: { data: unknown }): void }).onmessage({ data });
 		message(new Uint8Array([PACKED, 1]).buffer);

@@ -4,7 +4,7 @@
 /// <reference lib="webworker" />
 import { byteRange, streamHeaders } from './lib/cowatch/streaming';
 
-// Cowatching: serves /cowatch-stream/<nonce>/<name> to the <video> of the page that made it, with bytes the page
+// Cowatching: serves /cowatch-stream/<nonce> to the <video> of the page that made it, with bytes the page
 // gets from other peers (src/lib/cowatch/stream.ts). The console's push notifications (convex/push.ts) arrive here
 // too: /console subscribes this worker's registration. Everything else goes to the network untouched.
 const sw = self as unknown as ServiceWorkerGlobalScope;

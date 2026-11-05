@@ -7,6 +7,7 @@
 	import type { Id } from '../../../convex/_generated/dataModel';
 	import { t } from '../i18n/index.svelte';
 	import { errorText } from '../errors';
+	import { entryNo } from '../format';
 	import { fileKey } from '../fingerprint';
 	import { checkAudio } from './archive-match';
  import type { SpokenLanguage } from '../languages';
@@ -32,7 +33,7 @@
 		return () => { operation.abort(); assessing = false; };
 	});
 	provide('match', () => candidates.data?.length ? { data: { workId, entryId, lang, track, automaticReuse: status.data?.automaticReuse, busy, message,
-		candidates: candidates.data.map((c) => ({ entryId: c.entryId, no: c.no, title: c.title, edition: c.edition, windows: c.windows?.length ?? 0 })) } } : undefined);
+		candidates: candidates.data.map((c) => ({ entryId: c.entryId, no: c.no, title: c.title, windows: c.windows?.length ?? 0 })) } } : undefined);
 	async function run(source: File, fingerprint: string, number: number, list: typeof checks, signal: AbortSignal) {
 		busy = true; progress = 0;
 		try {
@@ -54,7 +55,7 @@
 	<div class="notice measure" style="margin:20px 0">
 		<h3>{t('site.match.heading')}</h3>
 		{#each candidates.data as candidate (candidate.entryId)}
-			<p class="small"><a href="/entry/{candidate.no}">{candidate.title} · {candidate.edition}</a>{#if candidate.titles}<OtherTitles metadata={{ titles: candidate.titles }} shown={candidate.title} />{/if}</p>
+			<p class="small"><a href="/entry/{candidate.no}">{candidate.title} · {entryNo(candidate.no)}</a>{#if candidate.titles}<OtherTitles metadata={{ titles: candidate.titles }} shown={candidate.title} />{/if}</p>
 		{/each}
 		{#if !status.data?.automaticReuse}<p class="small dim">{t('site.match.needOriginals')}</p>{/if}
 		{#if busy}<p class="small" role="status">{t('site.match.checking', { progress })}</p>{/if}

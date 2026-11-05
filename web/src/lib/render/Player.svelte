@@ -31,7 +31,8 @@
 	import { currentCue, mediaRange, backwardTime, forwardTime, type CueRange } from './playback';
 	import { fullscreenActivity } from './fullscreenActivity';
 	import { toAss } from './ass';
-	import { baseName, saveAs } from '../saveas';
+	import { downloadName } from '../job-labels';
+	import { saveAs } from '../saveas';
 	import Subtitles from './Subtitles.svelte';
 	import PlayerIcon from './PlayerIcon.svelte';
 	import Readings from '../Readings.svelte';
@@ -44,15 +45,16 @@
 	import ReportButton from '../report/ReportButton.svelte';
 	import { openReport, provide, type Request } from '../report/context.svelte';
 
-	// `src` plays a URL instead of a local file (a cowatching guest's stream); `sync` makes the video follow a cowatching
-	// session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in fullscreen, over it; `beside`, next to the play button.
-	let { file, src, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, beside, actions, subtitles = [], subtitleKey = '', audioTrack, onready }: {
-		file: File | null; src?: string; learnsub: Learnsub | null; lang?: string; handle?: FileSystemFileHandle | null; theme?: Theme;
+	// `src` plays a URL instead of a local file (a cowatching guest's stream), called `name` (the film's title); `sync`
+	// makes the video follow a cowatching session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in
+	// fullscreen, over it; `beside`, next to the play button.
+	let { file, src, name: given, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, beside, actions, subtitles = [], subtitleKey = '', audioTrack, onready }: {
+		file: File | null; src?: string; name?: string; learnsub: Learnsub | null; lang?: string; handle?: FileSystemFileHandle | null; theme?: Theme;
 		subtitles?: readonly EmbeddedSubtitle[]; subtitleKey?: string; audioTrack?: number;
 		sync?: { bind(video: HTMLVideoElement): () => void; canControl: boolean } | null;
 		side?: Snippet<[boolean]>; overlay?: Snippet; beside?: Snippet; actions?: Snippet; onready?: () => void;
 	} = $props();
-	const name = $derived(file?.name ?? src?.split('/').pop()?.split('?')[0] ?? 'video');
+	const name = $derived(file?.name ?? given ?? 'video');
 
 	let player: VideoPlayerElement;
 	let video: HTMLVideoElement;
@@ -402,7 +404,7 @@
 	let saveError = $state('');
 	function saveSubs() {
 		const u = URL.createObjectURL(new Blob([toAss(plan(selectedUnits, th, trLang), th, lang, safeOffset, trLang)], { type: 'text/x-ssa' }));
-		saveAs(u, `${baseName(name)}.ass`, handle)
+		saveAs(u, downloadName(file?.name ?? null, name), handle)
 			.then(() => (saveError = ''), (e) => (saveError = t('watch.player.cantSaveSubs', { reason: errorText(e) })))
 			.finally(() => URL.revokeObjectURL(u));
 	}

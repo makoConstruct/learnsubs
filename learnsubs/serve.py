@@ -509,9 +509,9 @@ def translations_done(layers: list[dict], keys: dict) -> list[dict]:
             for n, t in enumerate(layers)]
 
 
-def report_done(rep: Reporter, job: dict, translations: list[dict], source: dict | None = None):
+def report_done(rep: Reporter, translations: list[dict], source: dict | None = None):
     done = {"type": "done", "formatVersion": FORMAT_VERSION, **({"source": source} if source else {}),
-            "translations": translations, "edition": job.get("edition") or ""}
+            "translations": translations}
     if not rep.send(done, alone=True):
         raise RuntimeError("the finished learnsub could not be reported")
 
@@ -602,7 +602,7 @@ def run_addition(job: dict, rep: Reporter):
 
         keys = upload_layers(rep, job["key"], {"translation-0": layer})
         rep.log("influence", f"{tr.name} {'subtitles' if tr_subs else 'gloss'} added", "ok")
-        report_done(rep, job, translations_done([layer], keys))
+        report_done(rep, translations_done([layer], keys))
 
 
 def run(job: dict, rep: Reporter):
@@ -743,7 +743,7 @@ def run(job: dict, rep: Reporter):
         source, layers = split(timings)
         keys = upload_layers(rep, job["key"], {"source": source, **{f"translation-{n}": t for n, t in enumerate(layers)}})
         rep.log("influence", f"{words} words timed in {len(layers[0]['units'])} units ({len(layers)} translations)", "ok")
-        report_done(rep, job, translations_done(layers, keys), source={
+        report_done(rep, translations_done(layers, keys), source={
             "key": keys["source"], "kind": "transcript" if transcribed else "subtitles",
             "engine": source_engine(lang, transcribed), "cues": len(source["cues"]), "words": len(source["words"])})
 

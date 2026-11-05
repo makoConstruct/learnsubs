@@ -173,7 +173,7 @@ class PipelineTranslationsTest(unittest.TestCase):
                 patch.object(gloss, "gloss_srt", generate), patch.object(influence, "run_section", influences), \
                 patch("httpx.put", upload):
             job = {"lang": "fr", "key": "12" * 32, "audioTrack": 7, "inputs": inputs, "formatVersion": format_version,
-                   "edition": "film.mkv", **job_fields}
+                   **job_fields}
             serve.run(job, rep)
         self.assertEqual(self.aligned, int(native))
         self.assertEqual(len(self.transcribers), int(not native))
@@ -298,7 +298,7 @@ class PipelineTranslationsTest(unittest.TestCase):
     def test_done_names_each_layer_with_its_engine_and_counts(self):
         layers, _ = self.produce(english=True, target="de", trLanguage="es")
         self.assertEqual(self.done, {
-            "type": "done", "formatVersion": 4, "edition": "film.mkv",
+            "type": "done", "formatVersion": 4,
             "source": {"key": "stored/source", "kind": "subtitles", "engine": {"align": serve.ENGINES["align"]},
                        "cues": 1, "words": 1},
             "translations": [

@@ -104,7 +104,7 @@ export const candidates = query({ args: { workId: v.optional(v.id('works')), ent
 	return Promise.all(rows.filter(e => !a.lang || e.lang === a.lang).map(async entry => {
 		const media = await ctx.db.query('entryMedia').withIndex('by_entry', q => q.eq('entryId', entry._id)).unique();
 		const identity = entry.workId ? await identitySnapshot(ctx.db, entry.workId) ?? entry.media : entry.media;
-		return { entryId: entry._id, no: entry.no, title: entry.title, ...(identity ? { titles: titlesIn(identity.titles, a.display ?? 'en') } : {}), edition: entry.edition, lang: entry.lang, registered: !!media,
+		return { entryId: entry._id, no: entry.no, title: entry.title, ...(identity ? { titles: titlesIn(identity.titles, a.display ?? 'en') } : {}), lang: entry.lang, registered: !!media,
 			profile: media?.profile, windows: media?.reference.windows.map(({ start, duration }) => ({ start, duration })) };
 	}));
 } });

@@ -57,16 +57,19 @@
 	}
 
 	// Whoever put the film on, back after a reload, opens the same file again (in one click, where the browser kept it).
+	// Its name is what this browser kept when it put the film on: the room doesn't have it.
 	let remembered: FileSystemFileHandle | null = $state(null);
+	let filmName: string | null = $state(null);
 	const reopening = $derived(!!session?.isSource && !session.local);
-	const filmName = $derived(session?.film?.name ?? null);
 	$effect(() => {
-		if (!reopening || !filmName) return;
-		recallVideo(filmName).then(async (h) => {
+		if (!reopening) return;
+		const kept = session!.keptName();
+		kept.then((n) => { filmName = n; });
+		recallVideo().then(async (h) => {
 			if (!h) return;
 			const f = await openVideo(h).catch(() => null);
-			if (f) reopen(f);
-			else remembered = h;
+			if (!f) { if (h.name === (await kept)) remembered = h; } // offered by name only when it's the film's
+			else if ((await fingerprint(f).catch(() => null)) === session?.film?.fp) reopen(f); // the last video may be another film
 		});
 	});
 	// Problem reports: this peer's side of the session. Never the session's token or link, and not who else is in it
@@ -81,7 +84,7 @@
 			joined: true, me: s.me, isSource: s.isSource, link: s.link, connectionFailure: s.connectionFailure, relays: s.relayCount, mapping: s.mapping,
 			connections: s.connectionReports.slice(-8), meta: s.meta?.kind ?? null, hasSrc: !!s.src, hasLocal: !!s.local, needsGesture: s.needsGesture,
 			joining: s.joining, sourceAway: s.sourceAway, error: error || s.error, notice: s.notice,
-			room: room && { film: room.film && { id: room.film.id, title: room.film.title, name: room.film.name, size: room.film.size, type: room.film.type,
+			room: room && { film: room.film && { id: room.film.id, title: room.film.title, size: room.film.size, type: room.film.type,
 				fp: room.film.fp, duration: room.film.duration, source: room.film.source }, paused: room.paused, pos: room.pos, rate: room.rate, epoch: room.epoch,
 				peers: room.peers.map((p) => {
 					const { _id, control, film, unreachable, joining, lag } = p;
@@ -161,7 +164,7 @@
 					{@const film = s.film!}
 					{#key film.id}
 						{@const meta = s.local?.meta ?? s.meta!}
-						<Player file={s.local?.file ?? null} src={s.local ? undefined : s.src!} learnsub={meta.kind === 'plain' ? null : meta.learnsub} lang={meta.kind === 'plain' ? '' : meta.lang}
+						<Player file={s.local?.file ?? null} src={s.local ? undefined : s.src!} name={film.title} learnsub={meta.kind === 'plain' ? null : meta.learnsub} lang={meta.kind === 'plain' ? '' : meta.lang}
 							subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={film.fp} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s}>
 							{#snippet side(over: boolean)}<Chat session={s} overlay={over} map={!over} />{/snippet}
 							{#snippet overlay()}<Overlay session={s} />{@render prompt()}{/snippet}

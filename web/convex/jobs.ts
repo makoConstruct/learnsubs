@@ -45,10 +45,10 @@ export const RETAIN_FAILED = 14 * 86_400_000;
 // a heavily typeset .ass runs to several MB. How much dialogue is free is economy.ts FREE_MAX_CHARS.
 const UPLOAD_BYTES = { audio: 256 * 2 ** 20, src_subs: 64 * 2 ** 20, tr_subs: 64 * 2 ** 20 };
 const MAX_CHARS = 5_000_000;
-const MAX_FP = 200, MAX_FILE_NAME = 300, MAX_TITLE = 300;
+const MAX_FP = 200, MAX_TITLE = 300;
 /** Refuses a job with more dialogue than can be processed, or with text no file or page has. */
-function checkSizes(a: { fp: string; size: number; srcChars?: number; trChars?: number; fileName?: string; title?: string }) {
-	if (a.fp.length > MAX_FP || !Number.isSafeInteger(a.size) || a.size < 0 || (a.fileName?.length ?? 0) > MAX_FILE_NAME || (a.title?.length ?? 0) > MAX_TITLE)
+function checkSizes(a: { fp: string; size: number; srcChars?: number; trChars?: number; title?: string }) {
+	if (a.fp.length > MAX_FP || !Number.isSafeInteger(a.size) || a.size < 0 || (a.title?.length ?? 0) > MAX_TITLE)
 		throw new Error('bad file');
 	if ([a.srcChars, a.trChars].some((n) => (n ?? 0) > MAX_CHARS)) throw new ConvexError('These subtitles are too long to process.');
 }
@@ -62,9 +62,9 @@ export const create = mutation({
 	args: {
 		fp: v.string(),
 		size: v.number(),
-		fileName: v.string(),
 		lang,
 		title: v.string(),
+		fileName: v.optional(v.string()), // never read or kept: the Worker serving before this release still sends it; goes with the optional fields
 		year: v.optional(v.number()),
 		minutes: v.number(),
 		workId: v.optional(v.id('works')),
@@ -85,7 +85,7 @@ export const create = mutation({
 		anchorOffsetSeconds: v.optional(v.number()),
 		key: v.string() // fileKey of the video, to seal the learnsub with
 	},
-	handler: async (ctx, { key, identity, ...a }) => {
+	handler: async (ctx, { key, identity, fileName: _, ...a }) => {
 		const formatVersion = a.formatVersion ?? 1;
 		if (formatVersion < LAYERS_VERSION)
 			throw userError('make.reloadFormat');
@@ -169,7 +169,7 @@ export const addTranslation = mutation({
 		const settings = await getSettings(ctx.db);
 		if (settings.lockAll) throw userError('make.off');
 		const job = {
-			fp, size, fileName: entry.edition, lang: entry.lang, title: entry.title, year: entry.year, minutes: entry.minutes,
+			fp, size, lang: entry.lang, title: entry.title, year: entry.year, minutes: entry.minutes,
 			workId: entry.workId, ...(entry.media ? { media: entry.media } : {}), audioTrack: entry.audioTrack,
 			formatVersion: LAYERS_VERSION, target, entryId: entry._id, sourceId, inputs: []
 		};
@@ -357,8 +357,8 @@ export const get = query({
 	handler: async (ctx, { jobId }) => {
 		const job = await ctx.db.get(jobId);
 		if (!job) return null;
-		const { _id, _creationTime, status, stages, title, year, fileName, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target } = job;
-		return { _id, _creationTime, status, stages, title, year, fileName, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target,
+		const { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target } = job;
+		return { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target,
 			sourceId: job.sourceId ?? (status === 'done' ? await madeSource(ctx.db, job) : undefined), memberOffsetSeconds: status === 'done' ? await memberOffset(ctx.db, job) : undefined,
 			addition: isAddition(job), addsSubtitles: addsSubtitles(job) };
 	}
@@ -394,7 +394,7 @@ export const _inputs = internalMutation({
 		// An addition's source, or the first of the family a new source joins: `key` must open it, before anything is spent.
 		const entryId = job.entryId, source = job.sourceId ? await ctx.db.get(job.sourceId)
 			: entryId && await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).first();
-		return { lang: job.lang, minutes: job.minutes, inputs: job.inputs, edition: job.fileName, key: k?.key, audioTrack: job.audioTrack,
+		return { lang: job.lang, minutes: job.minutes, inputs: job.inputs, key: k?.key, audioTrack: job.audioTrack,
 			formatVersion: job.formatVersion ?? 1, target: job.target, trLanguage: job.trLanguage,
 			addition: job.sourceId !== undefined, inFamily: job.entryId !== undefined, sourceObject: source?.object, srcChars: job.srcChars, trChars: job.trChars, free: !!job.free };
 	}
@@ -414,7 +414,7 @@ export const protectKey = internalMutation({
 export const dispatch = internalAction({
 	args: { jobId: v.id('jobs') },
 	handler: async (ctx, { jobId }) => {
-		const { lang, minutes, inputs, edition, key, audioTrack, formatVersion, target, trLanguage, addition, inFamily, sourceObject, srcChars, trChars, free } = await ctx.runMutation(internal.jobs._inputs, { jobId });
+		const { lang, minutes, inputs, key, audioTrack, formatVersion, target, trLanguage, addition, inFamily, sourceObject, srcChars, trChars, free } = await ctx.runMutation(internal.jobs._inputs, { jobId });
 		const url = process.env.PIPELINE_URL, secret = process.env.PIPELINE_SECRET;
 		const fail = (error: string) => ctx.runMutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error }] });
 		if (!url || !secret) return void (await fail('PIPELINE_URL / PIPELINE_SECRET are not set on this deployment'));
@@ -440,7 +440,7 @@ export const dispatch = internalAction({
 				method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000),
 				headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` },
 				body: JSON.stringify({
-					job_id: jobId, lang, minutes, edition, key, audioTrack, formatVersion,
+					job_id: jobId, lang, minutes, key, audioTrack, formatVersion,
 					...(target !== undefined && { target }),
 					...(trLanguage !== undefined && { trLanguage }),
 					...(srcChars !== undefined && { srcChars }),
@@ -469,7 +469,8 @@ export const event = v.union(
 	v.object({ type: v.literal('stage'), id: v.string(), done: v.optional(v.number()), total: v.optional(v.number()), state: v.optional(stage.fields.state) }),
 	v.object({ type: v.literal('log'), stage: v.string(), text: v.string(), kind: v.optional(v.union(v.literal(''), v.literal('ok'), v.literal('warn'))) }),
 	// The layers a job uploaded: an addition's `source` is the one it was added to, so isn't here.
-	v.object({ type: v.literal('done'), formatVersion: v.number(), edition: v.string(), titleSrc: v.optional(v.string()),
+	// `edition`: the file name a pipeline from before 2026-11-05 still sends, ignored. It goes once that pipeline has.
+	v.object({ type: v.literal('done'), formatVersion: v.number(), edition: v.optional(v.string()), titleSrc: v.optional(v.string()),
 		source: v.optional(v.object({ key: v.string(), kind: v.union(v.literal('transcript'), v.literal('subtitles')), engine: v.record(v.string(), v.string()), cues: v.number(), words: v.number() })),
 		translations: v.array(v.object({ key: v.string(), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(),
 			provenance: v.union(v.literal('generated'), v.literal('provided')), engine: v.record(v.string(), v.string()), cues: v.number(), units: v.number() })) }),
@@ -684,7 +685,7 @@ async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Done, 
 	const parent = work?.seriesId ? await ctx.db.get(work.seriesId) : null;
 	const title = work ? identityTitle(work, parent) : job.title, titleSrc = work?.titleSrc ?? e.titleSrc, year = work?.year ?? job.year;
 	const entryId = await ctx.db.insert('entries', {
-		edition: e.edition, no, title, titleSrc, year, workId: job.workId, media: job.media, lang: job.lang, minutes: job.minutes, audioTrack: job.audioTrack
+		no, title, titleSrc, year, workId: job.workId, media: job.media, lang: job.lang, minutes: job.minutes, audioTrack: job.audioTrack
 	});
 	const sourceId = await addSource(ctx, job, entryId, source, 0);
 	const original = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).unique();

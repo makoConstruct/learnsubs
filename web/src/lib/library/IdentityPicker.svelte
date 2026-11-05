@@ -137,7 +137,7 @@
   <li class:selected={existingId === suggestion.id} onclick={(e) => { if (!(e.target as Element).closest('a')) useExisting(suggestion.id, suggestion.title); }}>
    <button class="linkbtn" type="button" aria-pressed={existingId === suggestion.id}>{t('site.picker.existing', { title: suggestion.title, state: existingId === suggestion.id ? 'selected' : 'use' })}</button>
    {#if suggestion.metadata}{@const names = displayTitles(suggestion.metadata, locale)}{#if names.romanized}<div class="small">{names.romanized}</div>{/if}{#if names.localized}<div class="small dim">{names.localized}</div>{/if}<span class="small dim">{suggestion.metadata.years.join(', ')}</span>{/if}
-   {#each suggestion.examples ?? [] as example (example.no)}<div class="small dim">#{example.no} · {example.edition}</div>{/each}
+   {#each suggestion.examples ?? [] as example (example.no)}<div class="small dim">#{example.no} · {t('site.entry.minutes', { n: example.minutes })}</div>{/each}
    <a class="small" href={`/library/${suggestion.id}`} target="_blank" rel="noopener">{t('site.picker.versions')}</a>
   </li>{/each}</ul>
  {/if}

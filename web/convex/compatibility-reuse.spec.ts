@@ -23,7 +23,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals();
 async function archive() {
 	const t = convexTest(schema, modules);
 	const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
-	const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, workId, ...layered });
+	const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, workId, ...layered });
 	await t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile, reference });
 	await asDispatched(t, jobId);
 	await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
@@ -95,7 +95,7 @@ it('defaults older compatible mappings to zero offset', async () => {
 describe('looking up a file with several tracks', () => {
 	const found = (rows: { entry: { _id: string }; audioTrack: number | null }[]) => rows.map(r => [r.entry._id, r.audioTrack]);
 	async function secondTrack(t: Awaited<ReturnType<typeof archive>>['t']) {
-		const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, fileName: 'film.mkv', lang: 'en', title: 'Film', minutes: 10, audioTrack: 3, key: originalKey, ...layered });
+		const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, lang: 'en', title: 'Film', minutes: 10, audioTrack: 3, key: originalKey, ...layered });
 		await asDispatched(t, jobId);
 		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -165,7 +165,7 @@ describe('an untagged track', () => {
 
 	it('can be a reference itself, which a tagged copy in the entry\'s language is compared with', async () => {
 		const t = convexTest(schema, modules);
-		const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, ...layered });
+		const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, ...layered });
 		await t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile: untagged('und'), reference });
 		await asDispatched(t, jobId);
 		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
@@ -204,7 +204,7 @@ describe('a reference no copy could ever match', () => {
 	const silentEnd = { ...reference, windows: reference.windows.map((w, i) => i === 5 ? { ...w, hashes: Array(220).fill(0) } : w) };
 	const made = async () => {
 		const t = convexTest(schema, modules);
-		const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, ...layered });
+		const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, ...layered });
 		return { t, jobId };
 	};
 
@@ -258,7 +258,7 @@ describe('a file that left a compatible family for its own', () => {
 		const copyId = await keyId(candidateKey);
 		await t.action(api.compatibility.assess, { entryId, fp: 'copy', size: 90, key: candidateKey, profile, reference });
 		expect((await t.query(api.entries.byFile, { fp: 'copy', keyId: copyId })).map(r => [r.entry._id, r.compatible])).toEqual([[entryId, true]]);
-		const jobId = await t.mutation(api.jobs.create, { fp: 'copy', size: 90, fileName: 'copy.mkv', lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: candidateKey, ...layered });
+		const jobId = await t.mutation(api.jobs.create, { fp: 'copy', size: 90, lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: candidateKey, ...layered });
 		await asDispatched(t, jobId);
 		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);

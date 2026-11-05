@@ -16,7 +16,7 @@
 	import Stages, { type StageRow } from '#lib/Stages.svelte';
 	import SameLanguage from '#lib/SameLanguage.svelte';
 	import { picked } from '#lib/picked.svelte.ts';
-	import { rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { rememberJobVideo, rememberKey, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
@@ -309,7 +309,7 @@
 		data: { file: picked.file, fp: picked.fp, view, probing, lang, audioTrack, trLanguage, seriesId, makingFor: makingFor?.no, streams: streams(picked.file, { src: srcSubs, tr: trSubs }),
 			work: selectedWork && { chosen: selectedWork.title, workId: selectedWork.workId, ...selectedWork.draft },
 			offer: offer.data?.kind, open: open.data, extract: making ? { step: extract.step, done: extract.done, total: extract.total } : undefined,
-			separate: separateFor === picked.file, match: match.data?.map((m) => ({ no: m.entry.no, edition: m.entry.edition, audioTrack: m.audioTrack, compatible: m.compatible })), error, referenceWarning }
+			separate: separateFor === picked.file, match: match.data?.map((m) => ({ no: m.entry.no, audioTrack: m.audioTrack, compatible: m.compatible })), error, referenceWarning }
 	} : undefined);
 
 	function put(url: string, body: Blob, onProgress: (f: number) => void, signal: AbortSignal) {
@@ -338,7 +338,7 @@
 		const family = makingFor;
 		if (nativeLanguage.code === lang && sameConfirmed !== lang) return void (sameAsked = true);
 		sameAsked = false;
-		const file = picked.file!, fp = picked.fp!;
+		const file = picked.file!, fp = picked.fp!, handle = picked.handle;
 		const selectedAudioTrack = audioTrack;
 		const selectedLang = lang;
 		const selectedTitle = family?.title ?? selectedWork!.title;
@@ -400,7 +400,7 @@
 				return void (making = false);
 			const s = streams(file, sources), summary = s && { streams: s };
 			jobId = await client.mutation(api.jobs.create, {
-				fp, size: file.size, fileName: file.name, lang: selectedLang, title: selectedTitle,
+				fp, size: file.size, lang: selectedLang, title: selectedTitle,
 				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, generateGloss: true, formatVersion: LAYERS_VERSION,
 				...(identity && { identity }), ...(family && access && { entryId: family._id, anchorOffsetSeconds: access.offset }),
 				target, ...(trSubs.kind !== 'none' && { trLanguage: translationLanguage }),
@@ -408,6 +408,7 @@
 			});
 			madeJob = jobId;
 			rememberKey(`job:${jobId}`, key); // for the job page, when it's opened again without the video
+			await rememberJobVideo(jobId, handle);
 			if (active.signal.aborted) return;
 			// A new source registers no reference: a family's comes from a file that opens it (the first registration stays).
 			if (compatibility.data?.retention && !family) {
@@ -504,7 +505,6 @@
 		<dt><label for="found-lang">{t('make.get.spokenLanguage')}</label></dt><dd>{@render languageSelect('found-lang')}</dd>
 		{#if audio.length}<dt><label for="found-audio">{t('make.get.audio')}</label></dt><dd>{@render audioSelect('found-audio')}</dd>{/if}
 		<dt>{t('make.get.matchedEntry')}</dt><dd><a href="/entry/{found.entry.no}">{entryNo(found.entry.no)} · {found.entry.title}</a>{#if found.entry.media}<OtherTitles metadata={found.entry.media} shown={found.entry.title} />{/if}</dd>
-		<dt>{t('make.get.edition')}</dt><dd>{found.entry.edition}</dd>
 		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(found.entry.words)}</dd>
 	</dl>
 	<div class="actions section">

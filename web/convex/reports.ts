@@ -72,9 +72,9 @@ async function addBytes(ctx: MutationCtx, n: number) {
 /** The job a report is about, as it is now: what the job page showed, its streams and the end of its log. */
 async function jobSnapshot(ctx: MutationCtx, job: Doc<'jobs'>) {
 	const log = (await ctx.db.query('jobLog').withIndex('by_job', (q) => q.eq('jobId', job._id)).order('desc').take(LOG_ROWS)).reverse();
-	const { title, fileName, status, error, stages, lang, target, trLanguage, minutes, audioTrack, formatVersion, dispatch,
+	const { title, status, error, stages, lang, target, trLanguage, minutes, audioTrack, formatVersion, dispatch,
 		generated, streams, startedAt, finishedAt, entryId, sourceId, workId, media, srcChars, trChars } = job;
-	return { title, fileName, status, error, stages, lang, target, trLanguage, minutes, audioTrack, formatVersion, dispatch, generated,
+	return { title, status, error, stages, lang, target, trLanguage, minutes, audioTrack, formatVersion, dispatch, generated,
 		streams, startedAt, finishedAt, entryId, sourceId, addition: isAddition(job), workId, media, srcChars, trChars, createdAt: job._creationTime,
 		log: log.map((l) => ({ t: l.t, stage: l.stage, kind: l.kind, text: l.text.slice(0, LOG_TEXT) })) };
 }

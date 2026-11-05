@@ -38,9 +38,9 @@ export type Room = RoomView;
 export type PeerRow = Room['peers'][number];
 export type Film = NonNullable<Room['film']>;
 export { parseMeta, type Meta, type ChatMsg };
-/** What the source keeps of a film it put on (saveas.ts rememberFilm), to send it again after a reload. The room has
- * the file's name and fingerprint. */
-type Kept = { meta: Meta };
+/** What the source keeps of a film it put on (saveas.ts rememberFilm), to send it again after a reload: its learnsub,
+ * and the file's name, which stays in this browser. The room has its fingerprint. */
+type Kept = { meta: Meta; name: string };
 type Row = Id<'cowatchPeers'>; // only for `auth()`: to the room, a peer is its key
 /** What `create`, `join` and `rejoin` give: when this page joined, to Convex (its leave beacon says so), whether Convex
  * vouches for this peer as a controller, whether its account lets everyone control playback (`create`), whether it's
@@ -54,7 +54,7 @@ const TAB_WAIT_MS = 2000; // for the lock on this tab's key, which the page befo
 const HELD_SIGNAL_MS = 15_000; // a dial is over by then (DIAL_MS)
 const HELD_SIGNALS = 64;
 const ROOM_REPORTS = 12; // the room links' diagnostics kept, for the can't-connect screen of a peer that made none
-const TITLE = 200, FILE_NAME = 300, FP = 200; // as signed records hold them (room/wire.ts)
+const TITLE = 200, FP = 200; // as signed records hold them (room/wire.ts)
 const clip = (s: string, most: number) => s.slice(0, most).toWellFormed();
 /** A browser without Ed25519 keys (before Chrome 137, Safari 17, Firefox 129) can't watch together: the site's general
  * error, not the browser's own words. */
@@ -353,7 +353,7 @@ export class Session {
 		return {
 			hello: () => {
 				const f = this.film;
-				return { me: this.me, isSource: this.isSource, browser: navigator.userAgent, film: f && { id: f.id, title: f.title, name: f.name, size: f.size, type: f.type, fp: f.fp, duration: f.duration } };
+				return { me: this.me, isSource: this.isSource, browser: navigator.userAgent, film: f && { id: f.id, title: f.title, size: f.size, type: f.type, fp: f.fp, duration: f.duration } };
 			},
 			sample,
 			snapshot: () => {
@@ -758,11 +758,11 @@ export class Session {
 		if (file.size <= 0 || file.size > MAX_FILM) throw userError('cowatch.filmTooLarge');
 		const id = secret(), began = performance.now(), plain = await indexedMeta(file, meta);
 		this.next = { id, file, meta: plain }; // the film on stays on until the room has this one
-		rememberFilm(id, JSON.stringify({ meta: plain } satisfies Kept));
+		rememberFilm(id, JSON.stringify({ meta: plain, name: file.name } satisfies Kept));
 		// The film played on while its index was read: the room starts where it is now.
 		const { duration, paused, rate } = at, played = paused ? 0 : ((performance.now() - began) / 1000) * rate;
 		try {
-			await this.links!.publish({ kind: 'film', id, title: clip(meta.title, TITLE), name: clip(file.name, FILE_NAME), size: file.size, type: filmType(file.type),
+			await this.links!.publish({ kind: 'film', id, title: clip(meta.title, TITLE), size: file.size, type: filmType(file.type),
 				fp: clip(fp, FP), duration, source: this.key, paused, pos: ms(Math.min(duration, at.pos + played)), rate }, this.stamp());
 			if (this.state!.view().film?.id !== id) throw userError('cowatch.noControl');
 		} catch (e) {
@@ -774,7 +774,7 @@ export class Session {
 	private async recall(id: string): Promise<Kept | null> {
 		try {
 			const k = JSON.parse((await recallFilm(id)) ?? 'null');
-			return k && 'meta' in k ? { meta: parseMeta(k.meta) } : null;
+			return k && 'meta' in k ? { meta: parseMeta(k.meta), name: typeof k.name === 'string' ? k.name : '' } : null;
 		} catch { return null; }
 	}
 
@@ -784,9 +784,14 @@ export class Session {
 		if (!f || f.source !== this.me) return;
 		const kept = await this.recall(f.id);
 		if (!kept) throw new Error(t('cowatch.reopen.metadataGone'));
-		if (fp !== f.fp) throw new Error(t('cowatch.reopen.notSameNamed', { name: f.name }));
+		if (fp !== f.fp) throw new Error(t('cowatch.reopen.notSameNamed', { name: kept.name }));
 		this.local = { id: f.id, file, meta: kept.meta };
 		this.changeFilm();
+	}
+	/** The name of the file this browser put the film on from, when it's the film's source: kept here, never sent. */
+	async keptName(): Promise<string | null> {
+		const f = this.film;
+		return f && f.source === this.me ? (await this.recall(f.id))?.name || null : null;
 	}
 
 	async say(text: string) {

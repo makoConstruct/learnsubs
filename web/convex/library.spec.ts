@@ -18,7 +18,7 @@ beforeEach(() => { vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 async function entry(t: TestConvex<typeof schema>, no: number, workId?: Id<'works'>, lang: 'ja' | 'fr' = 'ja') {
 	return t.run(async ctx => {
-		const id = await ctx.db.insert('entries', { no, title: `Legacy ${no}`, lang, edition: 'Blu-ray', minutes: 90, ...(workId ? { workId } : {}) });
+		const id = await ctx.db.insert('entries', { no, title: `Legacy ${no}`, lang, minutes: 90, ...(workId ? { workId } : {}) });
 		await ctx.db.insert('sources', { entryId: id, kind: 'transcript', object: `layers/${no}/source.lse`, engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 10 });
 		await entryAdded(ctx.db, id);
 		return id;
@@ -34,7 +34,7 @@ describe('removing an entry', () => {
 			await ctx.db.insert('files', { fp: 'fp1-x', size: 1, entryId: id });
 			const sourceId = (await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', id)).first())!._id;
 			await ctx.db.insert('translations', { sourceId, entryId: id, kind: 'gloss', language: 'fr', object: 'layers/fr.lse', engine: {}, cues: 1, units: 1, current: true });
-			return ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, fileName: 'f.mkv', lang: 'fr', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [], entryId: id });
+			return ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, lang: 'fr', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [], entryId: id });
 		});
 		await t.mutation(internal.entries.remove, { no: 2 });
 		expect(await t.query(api.entries.byNo, { no: 2 })).toBeNull();
@@ -51,7 +51,7 @@ describe('removing an entry', () => {
 		const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Archive film' });
 		const made = async (fp: string) => {
-			const jobId = await t.mutation(api.jobs.create, { fp, size: 1, fileName: 'f.mkv', lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
+			const jobId = await t.mutation(api.jobs.create, { fp, size: 1, lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
 			await asDispatched(t, jobId);
 			await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 			return jobId;
@@ -94,7 +94,7 @@ describe('removing a layer', () => {
 	const addTranslation = (t: T, entryId: Id<'entries'>, sourceId: Id<'sources'>, name: string, current = true, language = 'en', kind: 'gloss' | 'subtitles' = 'gloss', object = `layers/${name}.lse`) =>
 		t.run(ctx => ctx.db.insert('translations', { sourceId, entryId, kind, language, object, engine: {}, cues: 1, units: 1, current }));
 	const addJob = (t: T, status: 'uploading' | 'queued' | 'running' | 'done' | 'failed', entryId: Id<'entries'>, sourceId?: Id<'sources'>) =>
-		t.run(ctx => ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, fileName: 'f.mkv', lang: 'ja', title: 'Film', minutes: 90, status, stages: [], inputs: [], entryId, ...(sourceId ? { sourceId } : {}) }));
+		t.run(ctx => ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, lang: 'ja', title: 'Film', minutes: 90, status, stages: [], inputs: [], entryId, ...(sourceId ? { sourceId } : {}) }));
 	const firstOf = (t: T, entryId: Id<'entries'>) => t.run(async ctx => (await ctx.db.query('sources').withIndex('by_entry', q => q.eq('entryId', entryId)).first())!._id);
 	const translations = (t: T) => t.run(async ctx => (await ctx.db.query('translations').collect()).map(x => [x.object, x.current]));
 	const scheduled = (t: T) => t.run(async ctx => (await ctx.db.system.query('_scheduled_functions').collect()).filter(f => f.name.includes('deleteObjects')).map(f => f.args[0].keys));
@@ -338,7 +338,7 @@ describe('simple archive library', () => {
 		expect(await t.run(ctx => ctx.db.get(b))).toMatchObject({ title: 'Corrected title' });
 		expect((await t.query(internal.library.unresolved, {})).items.map(e => e.no)).toEqual([1, 2]);
 		expect((await t.query(api.library.work, { id: workId }))?.entries).toHaveLength(2);
-		expect(await t.query(api.entries.byNo, { no: 1 })).toMatchObject({ _id: a, title: 'Corrected title', edition: 'Blu-ray' });
+		expect(await t.query(api.entries.byNo, { no: 1 })).toMatchObject({ _id: a, title: 'Corrected title' });
 	});
 	it('groups series by confirmed season and episode, including specials, and separates reuse candidates', async () => {
 		const t = convexTest(schema, modules);
@@ -360,7 +360,7 @@ describe('simple archive library', () => {
 	it('lists what a job publishes', async () => {
 		vi.useFakeTimers(); const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
-		const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, fileName: 'a.mkv', lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
+		const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
 		await asDispatched(t, jobId);
 		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const pairs = async () => (await t.query(api.library.browse, {})).items[0].pairs;
@@ -369,7 +369,7 @@ describe('simple archive library', () => {
 	it('propagates the confirmed episode identity through job completion', async () => {
 		vi.useFakeTimers(); const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'series', title: 'Confirmed show', seasonNumber: 1, episodeNumber: 2 });
-		const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, fileName: 'a.mkv', lang: 'ja', title: 'Untrusted title', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
+		const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, lang: 'ja', title: 'Untrusted title', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
 		await asDispatched(t, jobId);
 		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const job = await t.query(api.jobs.get, { jobId });

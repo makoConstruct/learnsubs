@@ -38,7 +38,7 @@ test.beforeAll(async () => {
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
 if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',...(window.entryNoTrack?{}:{audioTrack:1})};
 if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',audioTrack:1};
-if(name==='jobs:get')return {_id:'job-1',status:'done',fileName:'episode.mkv',...window.jobFields,...(window.removedEntry?{}:{entryId:'entry-1'}),...(window.jobSource&&{sourceId:window.jobSource}),...(window.memberOffset!==undefined&&{memberOffsetSeconds:window.memberOffset}),stages:[],audioTrack:1};
+if(name==='jobs:get')return {_id:'job-1',status:'done',title:'episode',...window.jobFields,...(window.removedEntry?{}:{entryId:'entry-1'}),...(window.jobSource&&{sourceId:window.jobSource}),...(window.memberOffset!==undefined&&{memberOffsetSeconds:window.memberOffset}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
 if(name==='entries:layers')return window.familySources?{sources:window.familySources}:null;
 if(name==='economy:offer'){window.offerAsked=a;(window.offersAsked??=[]).push(a);return window.glossOffer===undefined?{kind:'anon',left:3}:window.glossOffer;}
@@ -376,14 +376,14 @@ test('a finished job with no key here asks for the video, and takes the key from
 
 test('a file whose key opens no layer is told so, and can look for a match', async ({page})=>{
  page.on('pageerror', error=>{throw error;});
- await page.addInitScript(()=>{(window as any).matchCandidates=[{entryId:'entry-2',no:43,title:'Another copy',edition:'Blu-ray',registered:true}];});
+ await page.addInitScript(()=>{(window as any).matchCandidates=[{entryId:'entry-2',no:43,title:'Another copy',registered:true}];});
  await page.route('**/offset-test*', r=>r.fulfill({contentType:'text/html',body:`<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>`}));
  await serveLayers(page,timings,'cd'.repeat(32));
  await page.goto(`${base}offset-test?entry=42`);
  await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
  await expect(page.getByText(/it was made from another copy of this film/)).toBeVisible();
  await expect(page.getByLabel('File sync')).toHaveCount(0);
- await expect(page.getByRole('link',{name:'Another copy · Blu-ray'})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Another copy · 0043'})).toBeVisible();
 });
 
 test('offers a viewer whose language the entry lacks a gloss in it, and starts the job with the video\'s key', async ({ page }) => {
@@ -628,7 +628,7 @@ test('a job adding subtitles doesn\'t call itself a gloss', async ({ page }) => 
 
 const registrations = (page: Page) => page.evaluate(() => ((window as any).archiveCalls ?? []).filter((c: any) => c.name === 'compatibility:registerEntry').map((c: any) => c.args));
 async function withRegistration(page: Page, o: Record<string, unknown> = {}) {
-	await page.addInitScript((o) => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 }, matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', edition: 'copy', registered: false }],
+	await page.addInitScript((o) => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 }, matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', registered: false }],
 		compatStatus: { retention: true, automaticReuse: true }, registerAnswers: true }, o); }, o);
 }
 /** Holds reference reading at the worker, to see when it starts and that it's stopped. */
@@ -757,7 +757,7 @@ test('a file opened as a compatible copy can say it\'s the wrong match; an exact
 
 for (const [why, o] of [
 	['the file is a compatible copy', { fileAccess: { status: 'compatible', audioTrack: 1, subtitleOffsetSeconds: 0 } }],
-	['the entry has a reference', { matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', edition: 'copy', registered: true, windows: [] }] }],
+	['the entry has a reference', { matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', registered: true, windows: [] }] }],
 	['retention is off', { compatStatus: { retention: false, automaticReuse: false } }]
 ] as const) test(`nothing is registered when ${why}`, async ({ page }) => {
 	await withRegistration(page, o);
@@ -770,7 +770,7 @@ for (const [why, o] of [
 async function anotherCopy(page: Page, o: Record<string, unknown>, video = videoPath) {
 	page.on('pageerror', error => { throw error; });
 	await page.addInitScript((o) => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 }, compatStatus: { retention: true, automaticReuse: true },
-		matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', edition: 'copy', lang: 'fr', registered: true, windows: [{ start: 0, duration: 12 }] }] }, o); }, o);
+		matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', lang: 'fr', registered: true, windows: [{ start: 0, duration: 12 }] }] }, o); }, o);
 	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await serveLayers(page, timings, JOB_KEY);
 	await page.goto(`${base}offset-test?entry=42`);
@@ -918,7 +918,7 @@ test('a new source opens on the translation a fresh open would, with the kind th
 });
 
 test('a source that won\'t load leaves the current one on, says so beside the chooser, and isn\'t remembered', async ({ page }) => {
-	await page.addInitScript(() => { (window as unknown as { matchCandidates: object[] }).matchCandidates = [{ entryId: 'entry-2', no: 43, title: 'Another copy', edition: 'Blu-ray', registered: true }]; });
+	await page.addInitScript(() => { (window as unknown as { matchCandidates: object[] }).matchCandidates = [{ entryId: 'entry-2', no: 43, title: 'Another copy', registered: true }]; });
 	await openFamily(page);
 	await seek(page, 3);
 	await page.route('**/offset-layer/0-*', r => r.abort());
@@ -926,7 +926,7 @@ test('a source that won\'t load leaves the current one on, says so beside the ch
 	await expect(page.getByRole('alert')).toContainText('try again');
 	await expect(chooser(page)).toHaveValue('source-b');
 	await expect(page.locator('.subs-layer')).toContainText('Howdy');
-	await expect(page.getByRole('link', { name: 'Another copy · Blu-ray' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Another copy · 0043' })).toHaveCount(0);
 	expect(await remembered(page)).toBeNull();
 	// Going on clears it.
 	await page.unroute('**/offset-layer/0-*');
@@ -1037,7 +1037,7 @@ test('a default source that won\'t open offers the chooser, and another source o
 
 test('a key that opens no layer is told at once, with no other source tried or offered', async ({ page }) => {
 	page.on('pageerror', error => { throw error; });
-	await page.addInitScript(() => { localStorage.setItem('learnsub-source:entry-1', 'source-a'); (window as unknown as { matchCandidates: object[] }).matchCandidates = [{ entryId: 'entry-2', no: 43, title: 'Another copy', edition: 'Blu-ray', registered: true }]; });
+	await page.addInitScript(() => { localStorage.setItem('learnsub-source:entry-1', 'source-a'); (window as unknown as { matchCandidates: object[] }).matchCandidates = [{ entryId: 'entry-2', no: 43, title: 'Another copy', registered: true }]; });
 	await serveFamily(page, family(), 'cd'.repeat(32));
 	const asked: (string | null)[] = [];
 	page.on('request', (r) => { if (r.url().includes('/offset-layer-urls')) asked.push(new URL(r.url()).searchParams.get('source')); });
@@ -1045,7 +1045,7 @@ test('a key that opens no layer is told at once, with no other source tried or o
 	await page.goto(`${base}offset-test?entry=42`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
 	await expect(page.getByText(/it was made from another copy of this film/)).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Another copy · Blu-ray' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Another copy · 0043' })).toBeVisible();
 	await expect(chooser(page)).toHaveCount(0);
 	expect(asked).toEqual(['source-a']);
 	expect(await remembered(page)).toBe('source-a');

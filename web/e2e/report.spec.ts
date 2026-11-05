@@ -13,7 +13,7 @@ test.beforeAll(async () => {
  const tsconfig = fixture('tsconfig.json', '{}');
  const client = fixture('client.svelte.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 window.sent=[];
-export const useQuery=reference=>({get data(){const name=getFunctionName(reference);return name==='jobs:get'?{status:'failed',error:'The pipeline stopped without reporting.',fileName:'Episode.mkv',lang:'ja',stages:[{id:'transcribe',name:'Transcribe',where:'archive',done:3,total:10,unit:'minutes',state:'active'}],startedAt:Date.now()-60000,finishedAt:Date.now()}:name==='jobs:log'?[]:null;},isLoading:false});
+export const useQuery=reference=>({get data(){const name=getFunctionName(reference);return name==='jobs:get'?{status:'failed',error:'The pipeline stopped without reporting.',title:'Episode',lang:'ja',stages:[{id:'transcribe',name:'Transcribe',where:'archive',done:3,total:10,unit:'minutes',state:'active'}],startedAt:Date.now()-60000,finishedAt:Date.now()}:name==='jobs:log'?[]:null;},isLoading:false});
 export const useConvexClient=()=>({action:async(reference,args)=>{window.sent.push({name:getFunctionName(reference),args});},query:async()=>null});`);
  const state = fixture('state.js', `export const page={params:{id:'test-job'},url:new URL(location.href)};`);
  fixture('mount.js', `import {mount} from 'svelte';import '/src/app.css';import Job from '/src/routes/job/[id]/+page.svelte';import ReportDialog from '/src/lib/report/ReportDialog.svelte';import {install,note} from '/src/lib/report/log.ts';
@@ -56,7 +56,7 @@ test('a failed job is reported with what the page knows, and nothing that opens 
  expect(sent.args).toMatchObject({ category:'job', about:'error', jobId:'test-job', contact:'me@example.com', page:'/report-test?entry=4&cowatch=', files:[] });
  expect(sent.args.client).toMatch(/^[\w-]{8,64}$/);
  const context=JSON.parse(sent.args.context);
- expect(context.job).toMatchObject({ status:'failed', fileName:'Episode.mkv', stages:[{ id:'transcribe', state:'active', done:3, total:10 }] });
+ expect(context.job).toMatchObject({ status:'failed', lang:'ja', stages:[{ id:'transcribe', state:'active', done:3, total:10 }] });
  expect(context.shown).toBe('The pipeline stopped without reporting.');
  expect(context.env.learnsubVersion).toBeGreaterThan(0);
  expect(sent.args.context).not.toContain('SECRET-TOKEN');

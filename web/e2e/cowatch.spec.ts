@@ -150,7 +150,7 @@ test('a guest gets the whole film and its details', async ({ browser }) => {
 	const bo = await joinAs(browser, link, 'Bo', recordChannels);
 	await filmArrives(bo);
 	const films = [...await channels(ana), ...await channels(bo)].filter((l) => l.startsWith('film/')); // not the mesh's NAT probe
-	expect(new Set(films)).toEqual(new Set(['film/8']));
+	expect(new Set(films)).toEqual(new Set(['film/9']));
 	await expect(rosterRow(ana, 'Bo')).toContainText('full seed', { timeout: 60_000 });
 	await expect(rosterRow(bo, 'Bo')).toContainText('full seed');
 	await expect(rosterRow(bo, 'Ana')).toContainText('has the film');

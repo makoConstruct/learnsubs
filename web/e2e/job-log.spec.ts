@@ -13,7 +13,7 @@ test.beforeAll(async () => {
  const client = fixture('client.svelte.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 const lines=$state(Array.from({length:24},(_,i)=>({_id:String(i),t:i,kind:'info',text:'Line '+i+' '+('long output '.repeat(20))})));
 let next=24;window.appendLog=()=>{const id=next++;lines.push({_id:String(id),t:id,kind:'info',text:'New output '+id});lines.shift();};
-export const useQuery=reference=>({get data(){const name=getFunctionName(reference);return name==='jobs:log'?lines:name==='jobs:get'?{status:'running',fileName:'Episode.mkv',stages:[],startedAt:Date.now()}:null;},isLoading:false});
+export const useQuery=reference=>({get data(){const name=getFunctionName(reference);return name==='jobs:log'?lines:name==='jobs:get'?{status:'running',title:'Episode',stages:[],startedAt:Date.now()}:null;},isLoading:false});
 export const useConvexClient=()=>({});`);
  const state = fixture('state.js', `export const page={params:{id:'test-job'}};`);
  fixture('mount.js', `import {mount} from 'svelte';import '/src/app.css';import Job from '/src/routes/job/[id]/+page.svelte';mount(Job,{target:document.querySelector('#app')});`);

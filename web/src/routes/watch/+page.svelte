@@ -10,7 +10,7 @@
 	import VideoDrop, { type Dropped } from '#lib/render/VideoDrop.svelte';
 	import { rebuild, type Timings } from '#lib/render/timings.ts';
 	import { picked } from '#lib/picked.svelte.ts';
-	import { openVideo, recallVideo, referenceRefused, rememberKey, rememberReferenceRefused, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { openVideo, recallVideo, referenceRefused, rememberJobVideo, rememberKey, rememberReferenceRefused, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { defaultTranslation } from '#lib/learnsub/versions.ts';
 	import { displayLocaleNow, languageName } from '#lib/languages.ts';
@@ -199,12 +199,13 @@
 	}
 	$effect(() => { if (glossWanted && offer.data && choosing === null) untrack(pressGloss); });
 	async function addGloss() {
-		const fp = picked.fp, f = picked.file;
+		const fp = picked.fp, f = picked.file, handle = picked.handle;
 		if (!entrySource || !fp || !f || !entryKey || !missingLanguage || choosing) return;
 		adding = true; addError = '';
 		try {
 			const jobId = await client.mutation(api.jobs.addTranslation, { sourceId: entrySource, fp, size: f.size, key: entryKey, target: missingLanguage, upTo: offer.data?.kind === 'paid' ? offer.data.high : 0 });
 			await rememberKey(`job:${jobId}`, entryKey); // the job page opens the result without asking for the video
+			await rememberJobVideo(jobId, handle);
 			await goto(`/job/${jobId}`);
 		} catch (err) {
 			addError = errorText(err);
@@ -263,7 +264,7 @@
 	/** As /get makes a job: it's made, its text is uploaded, and start admits it at the high shown. A job that doesn't start
 	 * is cancelled here, or expires if the connection went too. */
 	async function addSubtitles() {
-		const fp = picked.fp, f = picked.file, key = entryKey, sourceId = entrySource, option = chosenSubs, shown = subsOffer.data;
+		const fp = picked.fp, f = picked.file, handle = picked.handle, key = entryKey, sourceId = entrySource, option = chosenSubs, shown = subsOffer.data;
 		if (!fp || !f || !key || !sourceId || !option || !shown || choosing) return;
 		const active = (subsUpload = new AbortController());
 		addingSubs = true; subsError = '';
@@ -271,6 +272,7 @@
 		try {
 			jobId = await client.mutation(api.jobs.addTranslation, { sourceId, fp, size: f.size, key, target: option.language, kind: 'subtitles', trChars: option.analysis.chars });
 			await rememberKey(`job:${jobId}`, key); // the job page opens the result without asking for the video
+			await rememberJobVideo(jobId, handle);
 			const body = new Blob([option.text], { type: 'text/plain' });
 			const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs', bytes: body.size });
 			const put = await fetch(url, { method: 'PUT', body, signal: active.signal });

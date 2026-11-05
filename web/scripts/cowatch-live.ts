@@ -451,7 +451,7 @@ async function sampleAll() {
 		samples.push(s);
 		const { room, media, ...kept } = s;
 		write('samples.jsonl', { ...kept, room: room?.length, media: media?.length, chat: r.chat, turnStripped: r.turnStripped });
-		if (!chatted && x.name === names[0] && r.pcs.some((p) => p.labels.includes('room/1') && p.state === 'connected')) {
+		if (!chatted && x.name === names[0] && r.pcs.some((p) => p.labels.includes('room/2') && p.state === 'connected')) {
 			chatted = true;
 			await x.page.getByLabel(EN['cowatch.chat.message'], { exact: true }).fill(`${x.name}: one of ${N} simulated test peers`).catch(() => {});
 			await x.page.keyboard.press('Enter').catch(() => {});

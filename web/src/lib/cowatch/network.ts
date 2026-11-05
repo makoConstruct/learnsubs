@@ -17,7 +17,7 @@ type Bytes = Uint8Array<ArrayBuffer>;
 /** What the session needs of a film's swarm. Resource 0 is the meta, 1 the video (META, VIDEO). */
 export interface FilmSwarm {
 	readonly film: string;
-	readonly welcome: { sizes: [number, number]; video: { type: string; name: string } } | null;
+	readonly welcome: { sizes: [number, number]; video: { type: string } } | null;
 	readonly diagnostics: Map<string, Diagnostic>;
 	ondiagnostic: (d: Diagnostic, remote: string) => void;
 	/** Who this peer is to the cards it writes and takes (cards.ts); none written while null. */

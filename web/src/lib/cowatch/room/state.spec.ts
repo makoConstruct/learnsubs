@@ -20,7 +20,7 @@ const pause = (author: Key, at: number, pos = 5) => rec(author, at, { kind: 'pla
 const play = (author: Key, at: number, start: number, pos = 5) => rec(author, at, { kind: 'playback', paused: false, pos, rate: 1, seek: false, start });
 const seek = (author: Key, at: number, pos = 9) => rec(author, at, { kind: 'playback', paused: true, pos, rate: 1, seek: true, start: at });
 const film = (author: Key, at: number, id = 'film-id-long-enough-for-a-film', more: Partial<Extract<Body, { kind: 'film' }>> = {}) =>
-	rec(author, at, { kind: 'film', id, title: 'A Film', name: 'a film.mp4', size: 1000, type: 'video/mp4', fp: 'fingerprint', duration: 60, source: author, paused: true, pos: 12, rate: 1, ...more });
+	rec(author, at, { kind: 'film', id, title: 'A Film', size: 1000, type: 'video/mp4', fp: 'fingerprint', duration: 60, source: author, paused: true, pos: 12, rate: 1, ...more });
 const texts = (s: RoomState) => s.chat().map((m) => m.text);
 const controllers = (s: RoomState, at?: number) => [A, B, C, D, ME].filter((k) => s.hasControl(k, at));
 function* permutations<T>(xs: T[]): Generator<T[]> {
@@ -716,11 +716,12 @@ describe('film and playback', () => {
 
 	it('a film sets the film and its playback together', () => {
 		const s = controlled();
-		s.apply(film(A, AT, 'film-id-long-enough-for-a-film', { name: 'a.mkv', fp: 'fp', paused: false, pos: 12, rate: 1.5, type: 'VIDEO/MP4' }));
+		s.apply(film(A, AT, 'film-id-long-enough-for-a-film', { fp: 'fp', paused: false, pos: 12, rate: 1.5, type: 'VIDEO/MP4' }));
 		expect(s.view()).toMatchObject({
-			film: { id: 'film-id-long-enough-for-a-film', title: 'A Film', name: 'a.mkv', size: 1000, type: 'video/mp4', fp: 'fp', duration: 60, source: A },
+			film: { id: 'film-id-long-enough-for-a-film', title: 'A Film', size: 1000, type: 'video/mp4', fp: 'fp', duration: 60, source: A },
 			paused: false, pos: 12, at: AT, rate: 1.5, epoch: AT, ctrlTs: AT, acted: { peer: A, at: AT }
 		});
+		expect(s.view().film).not.toHaveProperty('name');
 	});
 
 	it('film and playback merge apart: later playback outlives an older film, and an older film still goes on', () => {

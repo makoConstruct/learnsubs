@@ -6,7 +6,7 @@ import type { PeerInfo } from './overlay';
 import type { Card } from './cards';
 
 const hello: Hello = {
-	t: 'hello', id: 'peer-a', film: 'film-1', sizes: [10, 2 ** 20], video: { type: 'video/mp4', name: 'a.mp4' },
+	t: 'hello', id: 'peer-a', film: 'film-1', sizes: [10, 2 ** 20], video: { type: 'video/mp4' },
 	nat: 'cone', capacity: 500_000, spare: true, source: false, lanes: 8, have: ['AQ==', 'Ag==']
 };
 const info: PeerInfo = { id: 'peer-b', neighbours: ['peer-c'], share: 0.5, ahead: 0.5, nat: 'open', capacity: 1e6, spare: false, saturated: true, want: false, hops: 1, at: 1234 };
@@ -44,14 +44,18 @@ describe('message', () => {
 
 	it('rejects what is not a message', () => { bad(null); bad('hello'); bad({}); bad({ t: 'nope' }); });
 
+	it('takes a hello\'s video as its type alone: a file name that comes with it isn\'t kept', () => {
+		expect((message({ ...hello, video: { type: 'video/mp4', name: 'a.mp4' } }) as Hello).video).toEqual({ type: 'video/mp4' });
+	});
+
 	it('bounds hello', () => {
 		bad({ ...hello, sizes: [MAX_META + 1, 10] });
 		bad({ ...hello, sizes: [10, MAX_FILM + 1] });
 		bad({ ...hello, sizes: [0, 10] });
 		bad({ ...hello, id: ids });
 		bad({ ...hello, film: ids });
-		bad({ ...hello, video: { type: 'text/html', name: 'a' } });
-		bad({ ...hello, video: { type: 'video/mp4', name: 'x'.repeat(301) } });
+		bad({ ...hello, video: { type: 'text/html' } });
+		bad({ ...hello, video: {} });
 		bad({ ...hello, nat: 'weird' });
 		bad({ ...hello, capacity: -1 });
 		bad({ ...hello, spare: 1 });

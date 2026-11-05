@@ -11,11 +11,11 @@ export const gloss = (jobId: Id<'jobs'>, language = 'en', n = 0, cues = 2) => ({
 	provenance: 'generated' as const, engine: GLOSS_ENGINE, cues, units: 3 });
 export const sourceOf = (jobId: Id<'jobs'>) => ({ key: objectOf(jobId, 'source'), kind: 'subtitles' as const, engine: SOURCE_ENGINE, cues: 4, words: 5 });
 /** A new job's `done`: a source and its gloss. */
-export const layersDone = (jobId: Id<'jobs'>) => ({ type: 'done' as const, formatVersion: 4 as const, edition: 'film.mkv', source: sourceOf(jobId), translations: [gloss(jobId)] });
+export const layersDone = (jobId: Id<'jobs'>) => ({ type: 'done' as const, formatVersion: 4 as const, source: sourceOf(jobId), translations: [gloss(jobId)] });
 /** An addition's `done`: one translation. */
-export const additionDone = (jobId: Id<'jobs'>, language = 'de') => ({ type: 'done' as const, formatVersion: 4 as const, edition: 'film.mkv', translations: [gloss(jobId, language)] });
+export const additionDone = (jobId: Id<'jobs'>, language = 'de') => ({ type: 'done' as const, formatVersion: 4 as const, translations: [gloss(jobId, language)] });
 /** What a job adding subtitles from the video reports: one translation, supplied. */
-export const subtitlesDone = (jobId: Id<'jobs'>, language = 'de') => ({ type: 'done' as const, formatVersion: 4 as const, edition: 'film.mkv', translations: [{ key: objectOf(jobId, 'translation-0'), kind: 'subtitles' as const, language,
+export const subtitlesDone = (jobId: Id<'jobs'>, language = 'de') => ({ type: 'done' as const, formatVersion: 4 as const, translations: [{ key: objectOf(jobId, 'translation-0'), kind: 'subtitles' as const, language,
 	provenance: 'provided' as const, engine: { pair: 'pairer', influence: 'jev' }, cues: 2, units: 3 }] });
 /** A job as the pipeline finds it, with the protected key dispatch made. */
 export const asDispatched = (t: TestConvex<typeof schema>, jobId: Id<'jobs'>) => t.run(async (ctx) => {

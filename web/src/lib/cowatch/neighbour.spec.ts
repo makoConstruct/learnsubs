@@ -31,7 +31,7 @@ function fakeLink(id = 'first') {
 
 const sizes: [number, number] = [10, 20 * PIECE];
 const hello = (meta: number[], video: number[], lanes = 8): Hello => ({
-	t: 'hello', id: 'peer-b', film: 'film-1', sizes, video: { type: 'video/mp4', name: 'a.mp4' }, nat: 'cone', capacity: 1e6, spare: true, source: false, lanes,
+	t: 'hello', id: 'peer-b', film: 'film-1', sizes, video: { type: 'video/mp4' }, nat: 'cone', capacity: 1e6, spare: true, source: false, lanes,
 	have: [bitmap(1, (i) => meta.includes(i)), bitmap(20, (i) => video.includes(i))]
 });
 

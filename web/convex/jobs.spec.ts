@@ -22,12 +22,12 @@ const modules = {
 	'./compatibility.ts': () => import('./compatibility')
 };
 const jobInput = {
-	fp: 'test-fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const,
+	fp: 'test-fingerprint', size: 100, lang: 'ja' as const,
 	title: 'Test film', minutes: 90
 };
 const createInput = { ...jobInput, key: 'a'.repeat(64), ...layered }; // synthetic file-key fixture
 const entryInput = {
-	edition: 'Test edition', no: 1, title: jobInput.title, lang: jobInput.lang, minutes: jobInput.minutes
+	no: 1, title: jobInput.title, lang: jobInput.lang, minutes: jobInput.minutes
 };
 const reloadMessage = /make\.reloadAudio/;
 
@@ -314,11 +314,24 @@ describe('publishing a new job', () => {
 			{ sourceId: source._id, entryId, jobId, kind: 'gloss', language: 'de', object: objectOf(jobId, 'translation-1'), engine: GLOSS_ENGINE, cues: 2, units: 3, current: true }]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
+	it('keeps no file name: an old pipeline\'s edition is ignored, and the job shows none', async () => {
+		const t = convexTest(schema, modules), jobId = await make(t);
+		await t.mutation(internal.jobs.report, { jobId, events: [{ ...layersDone(jobId), edition: 'old.mkv' }] });
+		const job = (await t.query(api.jobs.get, { jobId }))!;
+		expect(job.status).toBe('done');
+		expect(job).not.toHaveProperty('fileName');
+		expect(await t.run((ctx) => ctx.db.get(job.entryId!))).not.toHaveProperty('edition');
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('accepts the file name an old tab still sends, and keeps none', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0, fileName: 'old.mkv' });
+		expect(await t.run((ctx) => ctx.db.get(jobId))).not.toHaveProperty('fileName');
+	});
 	it('counts its source in the totals', async () => {
 		const t = convexTest(schema, modules), jobId = await make(t);
 		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		const entry = await t.run(async (ctx) => (await ctx.db.query('entries').first())!);
-		expect(entry).toMatchObject({ edition: 'film.mkv', audioTrack: 3 });
+		expect(entry).toMatchObject({ audioTrack: 3 });
 		expect(await t.query(api.entries.totals, {})).toEqual({ count: 1, words: 5 });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
@@ -347,7 +360,7 @@ describe('adding a translation to a source', () => {
 	/** A sealed entry with a source and a subtitles and gloss translation, both English. */
 	const make = (t: TestConvex<typeof schema>) => t.run(async (ctx) => {
 		const translations = [{ kind: 'subtitles' as const, language: 'en', cues: 2 }, { kind: 'gloss' as const, language: 'en', cues: 2 }];
-		const entryId = await ctx.db.insert('entries', { edition: entryInput.edition, no: 1, title: jobInput.title, lang: jobInput.lang, minutes: jobInput.minutes });
+		const entryId = await ctx.db.insert('entries', { no: 1, title: jobInput.title, lang: jobInput.lang, minutes: jobInput.minutes });
 		const sourceId = await ctx.db.insert('sources', { entryId, kind: 'transcript', object: 'learnsubs/stored/source.lse', engine: { unknown: 'migrated' }, anchorOffsetSeconds: 0, cues: 2, words: 4 });
 		for (const x of translations) await ctx.db.insert('translations', { sourceId, entryId, ...x, object: `learnsubs/stored/${x.kind}.lse`, engine: { unknown: 'migrated' }, units: 2, current: true });
 		return { entryId, sourceId };
@@ -633,7 +646,7 @@ describe('making a new source in a family', () => {
 	const key = 'b'.repeat(64), anchorOffsetSeconds = 1.5;
 	/** A family with one source, of which the job's file is a compatible copy on track 3. */
 	const family = (t: TestConvex<typeof schema>) => t.run(async (ctx) => {
-		const entryId = await ctx.db.insert('entries', { edition: 'First.mkv', no: 1, title: 'Family title', year: 1999, lang: 'ja', minutes: 90, audioTrack: 1 });
+		const entryId = await ctx.db.insert('entries', { no: 1, title: 'Family title', year: 1999, lang: 'ja', minutes: 90, audioTrack: 1 });
 		const sourceId = await ctx.db.insert('sources', { entryId, kind: 'transcript', object: 'learnsubs/stored/source.lse', engine: { unknown: 'migrated' }, anchorOffsetSeconds: 0, cues: 2, words: 4 });
 		await ctx.db.insert('files', { fp: jobInput.fp, size: jobInput.size, entryId, audioTrack: 3, subtitleOffsetSeconds: anchorOffsetSeconds, wrappedKey: 'wrapped', keyId: 'k' });
 		await ctx.db.insert('counters', { name: 'entry_no', value: 1 });
@@ -709,7 +722,7 @@ describe('making a new source in a family', () => {
 			await ctx.db.insert('counters', { name: 'entry_words', value: 4 });
 		});
 		await started(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'stage', id: 'gloss' }, { ...layersDone(jobId), edition: 'Other.mkv' }] });
+		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'stage', id: 'gloss' }, layersDone(jobId)] });
 		const job = await t.query(api.jobs.get, { jobId });
 		expect(job).toMatchObject({ status: 'done', entryId, addition: false });
 		const sources = await rows(t, 'sources');
@@ -717,7 +730,7 @@ describe('making a new source in a family', () => {
 		expect(sources[1]).toMatchObject({ entryId, jobId, kind: 'subtitles', object: objectOf(jobId, 'source'), anchorOffsetSeconds });
 		expect(await rows(t, 'translations')).toMatchObject([{ sourceId: sources[1]._id, entryId, jobId, language: 'en', current: true }]);
 		const entries = await rows(t, 'entries');
-		expect(entries).toMatchObject([{ no: 1, edition: 'First.mkv', title: 'Family title' }]);
+		expect(entries).toMatchObject([{ no: 1, title: 'Family title' }]);
 		expect(await rows(t, 'files')).toHaveLength(1);
 		expect(await rows(t, 'entryMedia')).toEqual([]);
 		expect(await rows(t, 'entryKeys')).toEqual([]);

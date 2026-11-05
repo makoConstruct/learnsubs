@@ -125,7 +125,7 @@ export default defineSchema({
 		titleSrc: v.optional(v.string()), // the title in the spoken language
 		year: v.optional(v.number()),
 		lang,
-		edition: v.string(),
+		edition: v.optional(v.string()), // legacy: the uploader's file name, which cleanup.ts clears; it goes next
 		minutes: v.number(),
 		audioTrack: v.optional(v.number()) // selected track number in the original video
 	})
@@ -168,7 +168,7 @@ export default defineSchema({
 		workId: v.optional(v.id('works')),
 		fp: v.string(),
 		size: v.number(),
-		fileName: v.string(),
+		fileName: v.optional(v.string()), // legacy: the uploader's file name, which cleanup.ts clears; it goes next
 		audioTrack: v.optional(v.number()), // selected track number in the original video
 		lang,
 		target: v.optional(v.string()), // the viewer's native language, which the gloss is written in (v3; before, English)

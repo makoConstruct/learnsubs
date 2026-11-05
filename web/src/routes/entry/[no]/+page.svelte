@@ -10,7 +10,7 @@
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { displayLocaleNow, languageName } from '#lib/languages.ts';
-	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
+	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 
 	let no = $derived(Number(page.params.no));
 	const entry = useQuery(api.entries.byNo, () => ({ no }));
@@ -59,7 +59,6 @@
 	<dl class="facts">
 		<dt>{t('site.entry.kicker')}</dt><dd>{entryNo(e.no)}</dd>
 		<dt>{t('site.work.library')}</dt><dd>{#if e.workId}<a href="/library/{e.workId}">{t('site.entry.viewTitle')}</a>{:else}<span class="dim">{t('site.entry.unresolved')}</span>{/if}</dd>
-		<dt>{t('site.work.colEdition')}</dt><dd>{e.edition}</dd>
 		<dt>{t('site.entry.running')}</dt><dd>{t('site.entry.minutes', { n: e.minutes })}</dd>
 		<dt>{t('site.entry.spoken')}</dt><dd>{languageName(e.lang)}</dd>
 		{#if sources.length > 1}
@@ -78,7 +77,6 @@
 	<section class="section row">
 		<div>
 			<h2>{t('site.entry.putHere')}</h2>
-			<p>{tAround('site.entry.edition', 'edition')[0]}<strong>{e.edition}</strong>{tAround('site.entry.edition', 'edition')[1]}</p>
 			<p>{t('site.entry.timingOnly')}</p>
 			<DropZone accept="video/*,.mkv,.mp4" picker={VIDEO_TYPES} onfiles={(fs, h) => choose(fs[0], h)}>
 				<b>{t('site.entry.choose')}</b>

@@ -14,7 +14,7 @@ it.each([['', 1], ['2', 2], ['3', 3], ['4', 4], ['5', 1]] as const)('advertises 
 	const t = convexTest(schema, modules);
 	expect(await t.query(api.settings.open, {})).toMatchObject({ pipelineFormatVersion: expected });
 });
-const job = { fp: 'fixture', size: 10, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 1, audioTrack: 0, key: 'a'.repeat(64), target: 'en' };
+const job = { fp: 'fixture', size: 10, lang: 'ja' as const, title: 'Film', minutes: 1, audioTrack: 0, key: 'a'.repeat(64), target: 'en' };
 it.each(['', '1', '3'])('rejects a layers job while the pipeline deployed is %s, before creating upload state', async (configured) => {
 	vi.stubEnv('PIPELINE_FORMAT_VERSION', configured);
 	const t = convexTest(schema, modules);

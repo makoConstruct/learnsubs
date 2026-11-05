@@ -4,7 +4,7 @@ import { CHAT_SHOWN, cleanAngle, cleanHue, cleanName, FUTURE_MS, MAX_FILM, MEDIA
 import type { Body, Key, Rec, Sync } from './wire';
 
 export type PeerView = { _id: Key; name: string; hue: number; angle: number; control: boolean; film?: string; unreachable: boolean; joining: boolean; lag: number; readyAt?: number | null; relay?: true };
-export type RoomView = { film?: { id: string; title: string; name: string; size: number; type: string; fp: string; duration: number; source: Key }; paused: boolean; pos: number; at: number; rate: number; epoch: number; ctrlTs: number; acted?: { peer: Key; at: number }; everyone?: boolean; peers: PeerView[]; gone: { _id: Key; name: string; hue: number; angle: number }[] };
+export type RoomView = { film?: { id: string; title: string; size: number; type: string; fp: string; duration: number; source: Key }; paused: boolean; pos: number; at: number; rate: number; epoch: number; ctrlTs: number; acted?: { peer: Key; at: number }; everyone?: boolean; peers: PeerView[]; gone: { _id: Key; name: string; hue: number; angle: number }[] };
 export type ChatMsg = { _id: string; at: number; peer: Key; text: string; film?: string; t?: number };
 
 type Of<K extends Body['kind']> = Rec & { body: Extract<Body, { kind: K }> };
@@ -113,7 +113,7 @@ export class RoomState {
 		const steps = this.replay();
 		const acted = [playback, film, this.lastGrant].reduce<Rec | undefined>((a, x) => (x && later(x, a) ? x : a), undefined);
 		return {
-			...(f && { film: { id: f.id, title: f.title, name: f.name, size: f.size, type: f.type.toLowerCase(), fp: f.fp, duration: f.duration, source: f.source } }),
+			...(f && { film: { id: f.id, title: f.title, size: f.size, type: f.type.toLowerCase(), fp: f.fp, duration: f.duration, source: f.source } }),
 			paused: s?.paused ?? true, pos: s?.pos ?? 0, at: s ? (s.kind === 'playback' ? s.start : playback!.at) : 0, rate: s?.rate ?? 1,
 			epoch: Math.max(film?.at ?? 0, seek?.at ?? 0), ctrlTs: playback?.at ?? 0,
 			...(acted && { acted: { peer: acted.author, at: acted.at } }),

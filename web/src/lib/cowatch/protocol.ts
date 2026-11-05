@@ -5,7 +5,7 @@ import type { Nat, PeerInfo } from './overlay';
 import type { Priority } from './picker';
 import { failure, signalBody, signalObject, type Signal, type SignalBody } from './webrtc';
 
-/** What peers say to each other over a link (film/8), each message checked on arrival. `blocks`: blocks completed
+/** What peers say to each other over a link (film/9), each message checked on arrival. `blocks`: blocks completed
  * since the last of them, of pieces not yet whole, so each can be asked for as soon as it has come. */
 export const PIECE = 1 << 20;
 export const BLOCK = 1 << 18; // what a peer asks for at once: a quarter piece, so an extra critical piece comes over several lanes
@@ -25,7 +25,7 @@ const NATS: readonly string[] = ['open', 'cone', 'symmetric', 'unknown'];
  * from a neighbour that dialled it (an `allow` says so again when that changes). `have`: base64 bitmaps of the pieces of
  * META and VIDEO, bit i of byte i >> 3 (LSB first). */
 export type Hello = {
-	t: 'hello'; id: string; film: string; sizes: [number, number]; video: { type: string; name: string };
+	t: 'hello'; id: string; film: string; sizes: [number, number]; video: { type: string };
 	nat: Nat; capacity: number; min?: true; spare: boolean; source: boolean; lanes: number; have: [string, string];
 	/** It paces what it sends by `got` reports, and sends them (pace.ts): absent on a peer that doesn't. */
 	got?: true;
@@ -71,9 +71,8 @@ export function details(v: unknown): Details | undefined {
 	if (!record(v)) return;
 	const { sizes, video } = v;
 	if (Array.isArray(sizes) && sizes.length === 2 && sizes.every((s: unknown) => Number.isSafeInteger(s) && Number(s) > 0) &&
-		sizes[META] <= MAX_META && sizes[VIDEO] <= MAX_FILM && record(video) && typeof video.type === 'string' && MEDIA_TYPE.test(video.type) &&
-		typeof video.name === 'string' && video.name.length <= 300)
-		return { sizes: [sizes[0], sizes[1]], video: { type: video.type, name: video.name } };
+		sizes[META] <= MAX_META && sizes[VIDEO] <= MAX_FILM && record(video) && typeof video.type === 'string' && MEDIA_TYPE.test(video.type))
+		return { sizes: [sizes[0], sizes[1]], video: { type: video.type } };
 }
 function pieces(v: unknown): [number, number][] | undefined {
 	if (!Array.isArray(v) || v.length > MAX_PIECES) return;

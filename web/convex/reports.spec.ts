@@ -32,7 +32,7 @@ const settle = async (t: T) => { await vi.advanceTimersByTimeAsync(0); await t.f
 
 /** A job that failed after starting, with subtitle uploads kept and a log. */
 async function failedJob(t: T) {
-	const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, fileName: 'film.mkv', lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key, ...layered });
+	const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key, ...layered });
 	await t.run((ctx) => ctx.db.patch(jobId, { status: 'running', startedAt: Date.now(),
 		inputs: [{ role: 'audio', key: `jobs/${jobId}/audio` }, { role: 'src_subs', key: `jobs/${jobId}/src_subs` }] }));
 	objects.set(`jobs/${jobId}/src_subs`, '1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n');
@@ -124,7 +124,7 @@ describe('reports about a job', () => {
 		expect(objects.get(first.files[0].key)).toContain('こんにちは');
 		expect(second.files).toEqual([]);
 		const [d] = await details(t);
-		expect(d.job).toMatchObject({ status: 'failed', error: 'boom', fileName: 'film.mkv', log: [{ stage: 'transcribe', text: 'starting' }] });
+		expect(d.job).toMatchObject({ status: 'failed', error: 'boom', log: [{ stage: 'transcribe', text: 'starting' }] });
 	});
 	it('copy nothing once the subtitles are past keeping, and ignore a malformed job id', async () => {
 		const t = convexTest(schema, modules), jobId = await failedJob(t);

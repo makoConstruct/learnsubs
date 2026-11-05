@@ -33,12 +33,12 @@ export const suggest = query({ args: { title: v.string(), kind, display }, handl
 	const matches = works.filter(w => [w.title, ...titleSearchTexts(w.metadata)].some(t => searchableTitle(t).includes(title)));
 	return Promise.all(matches.sort((a, b) => a.title.localeCompare(b.title)).slice(0, 20).map(async work => {
 		const duplicate = matches.filter(w => normalizedTitle(w.title) === normalizedTitle(work.title)).length > 1;
-		const examples: { no: number; edition: string }[] = [];
+		const examples: { no: number; minutes: number }[] = [];
 		if (duplicate) {
 			const ids = [work._id, ...work.kind === 'series' ? (await ctx.db.query('works').withIndex('by_series', q => q.eq('seriesId', work._id)).take(50)).map(e => e._id) : []];
 			for (const id of ids) {
 				if (examples.length >= 3) break;
-				for (const { no, edition } of await ctx.db.query('entries').withIndex('by_work', q => q.eq('workId', id)).take(3 - examples.length)) examples.push({ no, edition });
+				for (const { no, minutes } of await ctx.db.query('entries').withIndex('by_work', q => q.eq('workId', id)).take(3 - examples.length)) examples.push({ no, minutes });
 			}
 		}
 		return { id: work._id, title: work.title, kind: work.kind as 'movie' | 'series' | 'other',

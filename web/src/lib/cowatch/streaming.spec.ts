@@ -28,7 +28,7 @@ describe('the cowatch stream the service worker serves', () => {
 
 describe('the film’s details a peer sends', () => {
 	const hello = (sizes: unknown[], type: unknown = 'video/mp4') => ({
-		t: 'hello', id: 'peer', film: 'film', sizes, video: { type, name: 'film.mp4' }, nat: 'unknown', capacity: 0, spare: false, source: false, lanes: 8, have: ['', '']
+		t: 'hello', id: 'peer', film: 'film', sizes, video: { type }, nat: 'unknown', capacity: 0, spare: false, source: false, lanes: 8, have: ['', '']
 	});
 
 	it('are capped and typed, so a peer can’t make this one loop or allocate without bound', () => {
@@ -41,7 +41,7 @@ describe('the film’s details a peer sends', () => {
 
 	it('must be the film the room has on', () => {
 		const d = details(hello([10, 1000]))!;
-		expect(d).toEqual({ sizes: [10, 1000], video: { type: 'video/mp4', name: 'film.mp4' } });
+		expect(d).toEqual({ sizes: [10, 1000], video: { type: 'video/mp4' } });
 		expect(d.sizes[META]).toBe(10);
 		expect(matches(d, null)).toBe(true);
 		expect(matches(d, { size: 1000, type: 'video/mp4' })).toBe(true);

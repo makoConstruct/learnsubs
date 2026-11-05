@@ -29,7 +29,7 @@ const SIZE = 8 * PIECE, SECONDS = 80; // 0.1 MiB a second: the 20 s start buffer
 /** A VBR film's index: its first 40 s in 1 MiB, the other 40 s in 7 (to the film's end). */
 const VBR = [[0, 0], [40, PIECE]] as const;
 const hello = (id: string, o: { source?: boolean; have?: number[]; capacity?: number; lanes?: number; cards?: boolean } = {}): Hello => ({
-	t: 'hello', id, film: 'film-1', sizes: [10, SIZE], video: { type: 'video/mp4', name: 'a.mp4' }, nat: 'cone', capacity: o.capacity ?? 0,
+	t: 'hello', id, film: 'film-1', sizes: [10, SIZE], video: { type: 'video/mp4' }, nat: 'cone', capacity: o.capacity ?? 0,
 	spare: false, source: !!o.source, lanes: o.lanes ?? 8, have: [bitmap(1, () => !!o.source), bitmap(8, (i) => !!o.source || !!o.have?.includes(i))],
 	...(o.cards && { cards: true as const })
 });
@@ -39,7 +39,7 @@ type Inside = { adopt(link: Link, hello: Hello, dialled: boolean, bootstrap?: bo
 async function viewer() {
 	const sw = new Swarm('film-1', 'me', async () => {}, null);
 	await sw.ready;
-	sw.welcome = { sizes: [10, SIZE], video: { type: 'video/mp4', name: 'a.mp4' } };
+	sw.welcome = { sizes: [10, SIZE], video: { type: 'video/mp4' } };
 	sw.duration(SECONDS);
 	(sw as unknown as { tie: Uint32Array }).tie = Uint32Array.from({ length: 8 }, (_, i) => i); // its own order: film order
 	const add = (id: string, o: Parameters<typeof hello>[1] = {}) => {
@@ -925,7 +925,7 @@ describe('Swarm: which links ask for relays', () => {
 		const asked: boolean[] = [];
 		const sw = new Swarm('film-1', 'me', async () => {}, null, async (relay: boolean) => { asked.push(relay); throw new Error('no config'); });
 		await sw.ready;
-		sw.welcome = { sizes: [10, SIZE], video: { type: 'video/mp4', name: 'a.mp4' } };
+		sw.welcome = { sizes: [10, SIZE], video: { type: 'video/mp4' } };
 		return { sw, asked, inside: sw as unknown as Inside & { dial(remote: string, via: string): Promise<Neighbour> } };
 	}
 	it('gathers its NAT class without asking for ICE servers', async () => {
@@ -1548,7 +1548,7 @@ describe('Swarm: what it holds of the film', () => {
 		const sw = new Swarm('film-1', 'me', async () => {}, null);
 		await sw.ready;
 		sw.index(VBR);
-		sw.welcome = { sizes: [10, SIZE], video: { type: 'video/mp4', name: 'a.mp4' } };
+		sw.welcome = { sizes: [10, SIZE], video: { type: 'video/mp4' } };
 		sw.duration(SECONDS);
 		const store = (sw as unknown as { store: { put(k: string, b: Uint8Array): void } }).store;
 		store.put(`${VIDEO}:0`, new Uint8Array(PIECE));

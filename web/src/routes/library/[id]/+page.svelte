@@ -59,13 +59,9 @@
 	{:else}
 		<section class="section">
 			<h3>{t('site.work.available')}</h3>
-			<p class="dim small">{t('site.work.availableHelp')}</p>
-			<div class="tablewrap"><table class="list"><thead><tr><th>{t('site.work.colNo')}</th><th>{t('site.work.colLang')}</th><th>{t('make.job.translation')}</th><th>{t('site.work.colEdition')}</th><th class="num">{t('site.work.colMinutes')}</th><th class="num">{t('site.work.colWords')}</th></tr></thead>
-				<tbody>{#each recordings as entry (entry._id)}<tr><td class="n">{entryNo(entry.no)}</td><td>{languageName(entry.lang)}{#each entry.sources as source (source._id)}<div class="small dim">{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</div>{/each}</td><td>{#each entry.sources as source (source._id)}<div>{source.translations.map((x) => t('translation.label', { kind: x.kind, language: languageName(x.language) })).join(', ')}</div>{/each}</td><td class="small edition"><a href="/entry/{entry.no}">{entry.edition}</a></td><td class="num">{entry.minutes}</td><td class="num">{fmtN(entry.words)}</td></tr>{/each}</tbody>
+			<div class="tablewrap"><table class="list"><thead><tr><th>{t('site.work.colNo')}</th><th>{t('site.work.colLang')}</th><th>{t('make.job.translation')}</th><th class="num">{t('site.work.colMinutes')}</th><th class="num">{t('site.work.colWords')}</th></tr></thead>
+				<tbody>{#each recordings as entry (entry._id)}<tr><td class="n"><a href="/entry/{entry.no}">{entryNo(entry.no)}</a></td><td>{languageName(entry.lang)}{#each entry.sources as source (source._id)}<div class="small dim">{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</div>{/each}</td><td>{#each entry.sources as source (source._id)}<div>{source.translations.map((x) => t('translation.label', { kind: x.kind, language: languageName(x.language) })).join(', ')}</div>{/each}</td><td class="num">{entry.minutes}</td><td class="num">{fmtN(entry.words)}</td></tr>{/each}</tbody>
 			</table></div>
 		</section>
 	{/if}
 {/if}
-<style>
-	.edition { overflow-wrap:anywhere; }
-</style>

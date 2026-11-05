@@ -7,7 +7,7 @@ import { doorHolders, NEIGHBOURS, repair, surplus, suspicious, type Graph } from
 import { compareKeys, type RoomState } from './state';
 import { Packer, sign, verify, type Body, type Key, type Rec, type Sync } from './wire';
 
-export const ROOM_CHANNEL = 'room/1';
+export const ROOM_CHANNEL = 'room/2';
 export type RoomLinksHost = {
 	me: Key; room: Uint8Array; state: RoomState; signer: CryptoKey;
 	/** The Convex clock, as the state's. */

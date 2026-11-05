@@ -254,7 +254,7 @@ class RunAdditionTest(unittest.TestCase):
                               spend=lambda *a, **kw: self.spent.append(a), log=lambda *a: None,
                               upload_urls=lambda roles: {r: {"url": r, "key": f"stored/{r}"} for r in roles})
         job = {"job_id": "j", "lang": "fr", "key": key, "formatVersion": 4, "target": target, "base": "signed-source",
-               "edition": "film.mkv", **more, **({"inputs": {"tr_subs": "signed-subtitles"}} if tr_subs else {})}
+               **more, **({"inputs": {"tr_subs": "signed-subtitles"}} if tr_subs else {})}
         with patch.object(serve, "fetch", fetch), patch.object(gloss, "gloss_srt", generate), \
                 patch.object(influence, "run_section", influences), patch("httpx.put", upload):
             serve.run(job, rep)
@@ -270,7 +270,7 @@ class RunAdditionTest(unittest.TestCase):
         self.assertEqual(layer["units"][0]["src"], list(range(len(base()["words"]))))
         done = next(e for e in events if e["type"] == "done")
         self.assertEqual(done, {
-            "type": "done", "formatVersion": 4, "edition": "film.mkv",
+            "type": "done", "formatVersion": 4,
             "translations": [{"key": "stored/translation-0", "kind": "gloss", "language": "de", "provenance": "generated",
                               "engine": {"gloss": f"{gloss.MODEL} {serve.ENGINES['gloss']}", "pair": serve.ENGINES["pair"],
                                          "influence": serve.ENGINES["influence"]},

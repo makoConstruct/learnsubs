@@ -20,7 +20,7 @@ best-effort basis. Don't hold this work to the strictness real money will need l
 
 Still real now: provider spend (keep the console locks and spend alerts working), secrets and file keys, and what the
 public archive and job pages give away about people (fingerprints, filenames, logs). The people in a cowatch session
-are watching together and may see the film's details (title, file name, fingerprint): don't hide them from each other.
+are watching together and may see the film's details (title, fingerprint): don't hide them from each other.
 
 ## Admin
 

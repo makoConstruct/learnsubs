@@ -9,8 +9,8 @@ vi.mock('./r2', () => ({ r2: {} }));
 const modules = { './_generated/server.js': () => import('./_generated/server'), './identity.ts': () => import('./identity') };
 let no = 0;
 /** A learnsub of the work, which puts it in the library (and its suggestions). */
-const learnsub = (t: TestConvex<typeof schema>, workId: Id<'works'>, edition = 'Edition') => t.run(async ctx => {
-	const id = await ctx.db.insert('entries', { workId, no: ++no, title: 'Fixture', lang: 'ja', edition, minutes: 90 });
+const learnsub = (t: TestConvex<typeof schema>, workId: Id<'works'>) => t.run(async ctx => {
+	const id = await ctx.db.insert('entries', { workId, no: ++no, title: 'Fixture', lang: 'ja', minutes: 90 });
 	await entryAdded(ctx.db, id);
 	return id;
 });
@@ -85,11 +85,11 @@ describe('user-confirmed library identity', () => {
 		const t = convexTest(schema, modules);
 		const [one, two] = await t.run(async ctx => [await ctx.db.insert('works', legacy('movie', 1, 'Same')), await ctx.db.insert('works', legacy('movie', 2, 'Same'))]);
 		await t.run(async ctx => {
-			for (const [i, workId] of [one, two].entries()) await entryAdded(ctx.db, await ctx.db.insert('entries', { workId, no: i + 1, title: 'Same', lang: 'ja', edition: `Edition ${i + 1}`, minutes: 90 }));
+			for (const [i, workId] of [one, two].entries()) await entryAdded(ctx.db, await ctx.db.insert('entries', { workId, no: i + 1, title: 'Same', lang: 'ja', minutes: 90 }));
 		});
 		expect(await t.query(api.identity.suggest, { kind: 'movie', title: 'Same' })).toEqual([
-			{ id: one, title: 'Same', kind: 'movie', examples: [{ no: 1, edition: 'Edition 1' }] },
-			{ id: two, title: 'Same', kind: 'movie', examples: [{ no: 2, edition: 'Edition 2' }] }
+			{ id: one, title: 'Same', kind: 'movie', examples: [{ no: 1, minutes: 90 }] },
+			{ id: two, title: 'Same', kind: 'movie', examples: [{ no: 2, minutes: 90 }] }
 		]);
 		const separate = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Same' });
 		expect([one, two]).not.toContain(separate.workId);

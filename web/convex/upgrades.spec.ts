@@ -7,7 +7,7 @@ import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 const deleted = vi.hoisted(() => [] as string[]);
 vi.mock('./r2', () => ({ r2: { getUrl: async (key:string) => `https://objects/${key}`, generateUploadUrl: async (key:string) => ({ key, url:`https://upload/${key}` }), deleteObject: async (_:unknown, key:string) => { deleted.push(key); } } }));
 const modules = { './_generated/server.js': () => import('./_generated/server'), './upgrades.ts': () => import('./upgrades'), './entries.ts': () => import('./entries'), './settings.ts': () => import('./settings'), './jobs.ts': () => import('./jobs') };
-const entry = { no:1, title:'Film', lang:'ja' as const, edition:'copy', minutes:1 };
+const entry = { no:1, title:'Film', lang:'ja' as const, minutes:1 };
 const fileKey='b'.repeat(64), secret='c'.repeat(64);
 const version=LAYERS_VERSION;
 beforeEach(() => { deleted.length = 0; vi.stubEnv('LIBRARY_KEY_SECRET',secret); });
@@ -57,7 +57,7 @@ describe('a pause on starting jobs', () => {
  });
  it('counts the jobs a pause waits for',async()=>{
   const t=convexTest(schema,modules);
-  const job={fp:'f',size:1,fileName:'f.mkv',lang:'ja' as const,title:'F',minutes:1,stages:[],inputs:[]};
+  const job={fp:'f',size:1,lang:'ja' as const,title:'F',minutes:1,stages:[],inputs:[]};
   await t.run(async ctx=>{ await ctx.db.insert('jobs',{...job,status:'running'}); await ctx.db.insert('jobs',{...job,status:'done'}); });
   expect(await t.query(internal.upgrades.releaseStatus,{})).toMatchObject({active:1,lock:null});
  });

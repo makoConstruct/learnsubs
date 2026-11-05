@@ -8,7 +8,7 @@ const modules = { './_generated/server.js': () => import('./_generated/server'),
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
-const job = { fp: 'f', size: 1, fileName: 'f.mkv', lang: 'ja' as const, title: 'Film', minutes: 1, status: 'done' as const, stages: [], inputs: [] };
+const job = { fp: 'f', size: 1, lang: 'ja' as const, title: 'Film', minutes: 1, status: 'done' as const, stages: [], inputs: [] };
 const test = () => convexTest(schema, modules);
 const run = async (t: ReturnType<typeof test>) => {
 	await t.mutation(internal.cleanup.run, {});
@@ -40,6 +40,37 @@ it('clears out what the database kept before 2026-10-25, and leaves clean rows a
 		expect((await ctx.db.query('jobs').collect()).map((j) => j.title)).toEqual(['Film']); // the abandoned upload went
 		expect(await ctx.db.query('settings').first()).not.toHaveProperty('freeAnon');
 		expect(Object.fromEntries((await ctx.db.query('counters').collect()).map((c) => [c.name, c.value]))).toEqual({ freeAnon: 7, freeAccount: 8 });
+	});
+});
+
+it('clears uploaders\' file names from jobs and entries', async () => {
+	const t = test();
+	const ids = await t.run(async (ctx) => ({
+		jobId: await ctx.db.insert('jobs', { ...job, fileName: 'x.mkv' }),
+		entryId: await ctx.db.insert('entries', { no: 1, title: 'Film', lang: 'ja', edition: 'x.mkv', minutes: 1 })
+	}));
+	await run(t);
+	await t.run(async (ctx) => {
+		const [j, e] = [(await ctx.db.get(ids.jobId))!, (await ctx.db.get(ids.entryId))!];
+		expect([j.fileName, e.edition]).toEqual([undefined, undefined]);
+		expect([j.title, e.title]).toEqual(['Film', 'Film']);
+	});
+});
+
+it('keeps only the extension of a subtitle file a job was made with', async () => {
+	const t = test();
+	const streams = { type: 'video/mp4', audio: [], subtitles: [], subtitlesProbed: true };
+	const ids = await t.run(async (ctx) => ({
+		named: await ctx.db.insert('jobs', { ...job, streams: { ...streams, spoken: { file: 'Film.2001.JA.SRT' }, translation: { track: 3 } } }),
+		clean: await ctx.db.insert('jobs', { ...job, streams: { ...streams, spoken: null, translation: { file: 'ass' } } }),
+		bare: await ctx.db.insert('jobs', { ...job, streams: { ...streams, spoken: { file: 'subtitles' }, translation: null } })
+	}));
+	await run(t);
+	await t.run(async (ctx) => {
+		const streamsOf = async (id: typeof ids.named) => (await ctx.db.get(id))!.streams!;
+		expect(await streamsOf(ids.named)).toMatchObject({ spoken: { file: 'srt' }, translation: { track: 3 } });
+		expect(await streamsOf(ids.clean)).toMatchObject({ spoken: null, translation: { file: 'ass' } });
+		expect(await streamsOf(ids.bare)).toMatchObject({ spoken: { file: '' }, translation: null });
 	});
 });
 

@@ -76,7 +76,7 @@ export const rank = (id: string, i: number) => {
 	for (let k = 0; k < id.length; k++) x = Math.imul(x ^ id.charCodeAt(k), 16777619);
 	return (x ^ (x >>> 15)) >>> 0;
 };
-const same = (a: Details, b: Details) => JSON.stringify([a.sizes, a.video.type, a.video.name]) === JSON.stringify([b.sizes, b.video.type, b.video.name]);
+const same = (a: Details, b: Details) => JSON.stringify([a.sizes, a.video.type]) === JSON.stringify([b.sizes, b.video.type]);
 
 export class Swarm {
 	/** The film's details: the source's, the piece cache's, or the first neighbour's. */
@@ -210,7 +210,7 @@ export class Swarm {
 		this.overlay = new Overlay(me);
 		this.store = new Pieces(source ? null : film);
 		this.store.onchange = () => { if (!this.closed) this.onpiece(); };
-		this.welcome = source && { sizes: [source.meta.length, source.file.size], video: { type: filmType(source.file.type), name: source.file.name.slice(0, 300) } };
+		this.welcome = source && { sizes: [source.meta.length, source.file.size], video: { type: filmType(source.file.type) } };
 		this.host = {
 			connect: (remote, id, role, publish, relay) => this.connect(remote, id, role, 'convex', relay, publish),
 			frame: (n, lane, b) => this.frame(n, lane, b),

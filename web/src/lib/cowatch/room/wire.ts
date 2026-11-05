@@ -6,7 +6,7 @@ export type Body =
 	| { kind: 'chat'; film?: string; t?: number; text: string } // film: filmRef(id)
 	| { kind: 'status'; lag: number; joining: boolean; unreachable: boolean; relay: boolean; leaving: boolean; wait?: number | null; film?: string; neighbours: Key[] }
 	| { kind: 'look'; name: string; hue: number; angle: number }
-	| { kind: 'film'; id: string; title: string; name: string; size: number; type: string; fp: string; duration: number; source: Key; paused: boolean; pos: number; rate: number }
+	| { kind: 'film'; id: string; title: string; size: number; type: string; fp: string; duration: number; source: Key; paused: boolean; pos: number; rate: number }
 	| { kind: 'playback'; paused: boolean; pos: number; rate: number; seek: boolean; start: number }
 	| { kind: 'grant'; subject: Key | null; on: boolean } // subject null: `everyone`
 	| { kind: 'signal'; to: Key; signal: string }; // JSON of a Signal (webrtc.ts)
@@ -19,7 +19,7 @@ const SYNC = KINDS.length + 1;
 const FULL = 0x80; // on the type byte: the author's full key follows, and takes the next index
 // In characters, as Convex cut them (cowatch.ts, cowatchRules.ts). Pack refuses more; unpack drops it.
 export const TEXT = 500;
-const NAME = 40, TITLE = 200, FILE_NAME = 300, FILM_ID = 64, FILM_TYPE = 140, FP = 200, SIGNAL = 64_000;
+const NAME = 40, TITLE = 200, FILM_ID = 64, FILM_TYPE = 140, FP = 200, SIGNAL = 64_000;
 const NEIGHBOURS = 64, DEGREES = 360;
 
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -146,7 +146,6 @@ function writeBody(w: Writer, body: Body, at: number, key: (k: Key) => void) {
 			w.byte(bits(body.paused));
 			w.str(body.id, FILM_ID);
 			w.str(body.title, TITLE);
-			w.str(body.name, FILE_NAME);
 			w.uint(body.size);
 			w.str(body.type, FILM_TYPE);
 			w.str(body.fp, FP);
@@ -191,9 +190,9 @@ function readBody(r: Reader, kind: Body['kind'], at: number, key: () => Key): Bo
 			return { kind, name: r.str(NAME), hue: r.uint(DEGREES - 1), angle: r.uint(DEGREES - 1) };
 		case 'film': {
 			const f = r.flags(1);
-			const id = r.str(FILM_ID), title = r.str(TITLE), name = r.str(FILE_NAME), size = r.uint(), type = r.str(FILM_TYPE), fp = r.str(FP);
+			const id = r.str(FILM_ID), title = r.str(TITLE), size = r.uint(), type = r.str(FILM_TYPE), fp = r.str(FP);
 			const duration = r.num(), source = key(), pos = r.num(), rate = r.num();
-			return { kind, id, title, name, size, type, fp, duration, source, paused: !!(f & 1), pos, rate };
+			return { kind, id, title, size, type, fp, duration, source, paused: !!(f & 1), pos, rate };
 		}
 		case 'playback': {
 			const f = r.flags(3);

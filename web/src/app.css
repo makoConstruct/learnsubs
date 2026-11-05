@@ -194,6 +194,7 @@ table.list{width:100%;border-collapse:collapse;min-width:640px;font-size:15px}
 .list th{font:500 11px var(--mono);color:var(--dim);text-align:start;padding-block:8px;padding-inline:0 12px;border-bottom:var(--line) solid var(--ink);letter-spacing:.03em}
 .list td{padding:12px 12px 12px 0;border-bottom:var(--line) solid var(--soft);vertical-align:baseline}
 .list td.n{font:500 12px var(--mono);color:var(--dim);width:4.5em}
+.list td.n a{color:var(--ink)}
 .list .num{font-variant-numeric:tabular-nums;text-align:end}
 .list a{text-decoration:none;font-weight:500}
 .list tr:hover a{text-decoration:underline;text-decoration-color:var(--ink)}

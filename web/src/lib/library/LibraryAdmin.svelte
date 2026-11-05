@@ -50,7 +50,7 @@
 	{#if message}<p class="small" role="status">{message}</p>{/if}
 	{#if target}
 		<div class="notice measure" style="margin-top:24px">
-			<p>Entry <a href="/entry/{target.no}">{entryNo(target.no)}</a> · <strong>{target.title}</strong> · {target.edition}</p>
+			<p>Entry <a href="/entry/{target.no}">{entryNo(target.no)}</a> · <strong>{target.title}</strong></p>
 			{#key target._id}{#each current.data?.metadata?.titles.filter(t => t.native && !isLatinReading(t.text)) ?? [] as title}
 				<ProviderRomanization onsaved={current.refresh} entryId={target._id} {title} aliases={current.data?.metadata?.aliases ?? []} />
 			{/each}{/key}
@@ -65,8 +65,8 @@
 	{#if unresolved.error}<p class="error small" role="alert">{unresolved.error.message}</p>
 	{:else if !unresolved.data}<p class="dim small">Loading unresolved entries…</p>
 	{:else if unresolved.data?.items.length}
-		<div class="tablewrap"><table class="list"><thead><tr><th>No.</th><th>Title</th><th>Edition</th><th>Identity</th></tr></thead>
-			<tbody>{#each unresolved.data.items as entry (entry.id)}<tr><td class="n">{entryNo(entry.no)}</td><td><a href="/entry/{entry.no}">{entry.title}</a></td><td class="dim">{entry.edition}</td><td><button type="button" class="linkbtn" onclick={() => choose(entry)}>Identify</button></td></tr>{/each}</tbody>
+		<div class="tablewrap"><table class="list"><thead><tr><th>No.</th><th>Title</th><th>Identity</th></tr></thead>
+			<tbody>{#each unresolved.data.items as entry (entry.id)}<tr><td class="n">{entryNo(entry.no)}</td><td><a href="/entry/{entry.no}">{entry.title}</a></td><td><button type="button" class="linkbtn" onclick={() => choose(entry)}>Identify</button></td></tr>{/each}</tbody>
 		</table></div>
 	{:else}<p class="dim small">No unresolved entries on this page.</p>{/if}
 	<nav class="actions" style="margin-top:20px" aria-label="Unresolved entry pages">

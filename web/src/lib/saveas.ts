@@ -26,7 +26,7 @@ export const canPick = () => typeof window !== 'undefined' && !!window.showOpenF
 /** "Some Film (2023) - 1080p.mkv" → "Some Film (2023) - 1080p" */
 export const baseName = (fileName: string) => fileName.replace(/\.[^.]+$/, '');
 
-// The last video's handle, kept in IndexedDB so a job page reloaded later can still save beside it.
+// The last video's handle, kept in IndexedDB so /watch, or a cowatch film's source after a reload, can open it again.
 // Handles are structured-cloneable; anything failing here just means the save dialog opens somewhere else.
 let db: Promise<IDBDatabase> | null = null; // one connection for the page, opened again if the browser closes it
 const connect = () => (db ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -48,9 +48,9 @@ const idb = <T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest |
 		t.onerror = t.onabort = () => reject(t.error);
 	}));
 
-// Keys and films are kept for the last few (by when each was last kept) and not past an age; `used` has when each was
+// Keys, films and jobs' videos are kept for the last few (by when each was last kept) and not past an age; `used` has when each was
 // kept. Ones kept before there was `used` stay until forgetData, as do the `subs:` keys of subtitles once kept here.
-const KEEP: Record<string, { n: number; days: number }> = { 'key:': { n: 200, days: 365 }, 'film:': { n: 20, days: 30 } };
+const KEEP: Record<string, { n: number; days: number }> = { 'key:': { n: 200, days: 365 }, 'film:': { n: 20, days: 30 }, 'video:': { n: 50, days: 365 } };
 const remember = (key: string, value: unknown) => idb('readwrite', (s) => {
 	s.put(value, key);
 	const prefix = Object.keys(KEEP).find((p) => key.startsWith(p))!, { n, days } = KEEP[prefix];
@@ -91,11 +91,9 @@ export async function forgetData() {
 }
 export const rememberVideo = (h: FileSystemFileHandle | null) =>
 	idb('readwrite', (s) => (h ? s.put(h, 'video') : s.delete('video'))).catch(() => {});
-/** The last video's handle, if it was `fileName` (any name when that's left out). */
-export const recallVideo = (fileName?: string) =>
-	idb<FileSystemFileHandle | undefined>('readonly', (s) => s.get('video'))
-		.then((h) => (h && (fileName === undefined || h.name === fileName) ? h : null))
-		.catch(() => null);
+/** The last video's handle. */
+export const recallVideo = () =>
+	idb<FileSystemFileHandle | undefined>('readonly', (s) => s.get('video')).then((h) => h ?? null, () => null);
 
 /** The file behind a remembered handle, or null while the browser wants the visitor's say-so. With `ask` (only
  * from a click) it asks for it. */
@@ -111,8 +109,14 @@ export async function openVideo(h: FileSystemFileHandle, ask = false): Promise<F
 export const rememberKey = (fp: string, key: string) => remember(`key:${fp}`, key);
 export const recallKey = (fp: string) => idb<string | undefined>('readonly', (s) => s.get(`key:${fp}`)).then((k) => k ?? null, () => null);
 
-/** What a cowatching film was put on with (its learnsub, and its file's name and fingerprint, as JSON), by film id,
- * so whoever put it on can carry on sending it after a reload. */
+/** The handle of the video a job was started from, where the browser gave one: its job page saves beside it, names the
+ * learnsub after it and reads the key from it again. */
+export const rememberJobVideo = async (jobId: string, h: FileSystemFileHandle | null) => { if (h) await remember(`video:job:${jobId}`, h); };
+export const recallJobVideo = (jobId: string) =>
+	idb<FileSystemFileHandle | undefined>('readonly', (s) => s.get(`video:job:${jobId}`)).then((h) => h ?? null, () => null);
+
+/** What a cowatching film was put on with (its learnsub and its file's name, as JSON), by film id, so whoever put it on
+ * can carry on sending it after a reload. The name stays here: peers never get it. */
 export const rememberFilm = (id: string, meta: string) => remember(`film:${id}`, meta);
 export const recallFilm = (id: string) => idb<string | undefined>('readonly', (s) => s.get(`film:${id}`)).then((m) => m ?? null, () => null);
 

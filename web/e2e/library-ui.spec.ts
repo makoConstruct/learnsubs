@@ -14,11 +14,11 @@ const legacy = { id: 'legacy-1', kind: 'unresolved', title: 'Legacy title', entr
 const genre = { id: 'Q130232', labels: [{ language: 'en', text: 'Drama' }] };
 const metadata = { qid: 'Q155653', kind: 'movie', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true, romanizations: [{ text: 'Sen to Chihiro no Kamikakushi', language: 'ja', source: 'wikidata', property: 'P2125', scheme: 'Revised Hepburn' }] }, { language: 'en', text: 'Spirited Away' }], aliases: [{ language: 'en', text: 'Sen to Chihiro no Kamikakushi' }], descriptions: [{ language: 'en', text: '2001 animated film' }], years: [2001], genres: [genre], countries: [{ id: 'Q17', labels: [{ language: 'en', text: 'Japan' }] }], creators: [], runtimes: [], animated: true, fetchedAt: 1 };
 const nativeFilm = { ...film, id: 'film-native', title: '千と千尋の神隠し', metadata, href: '/library/film-native', entries: [], seasons: [] };
-const adminEntry = { _id: 'entry-admin', no: 99, title: 'Spirited Away', year: 2001, lang: 'ja', edition: 'DVD' };
-const edition = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', edition: 'Blu-ray', minutes: 25, lang: 'ja', words: 1200, workId: 'episode-1',
+const adminEntry = { _id: 'entry-admin', no: 99, title: 'Spirited Away', year: 2001, lang: 'ja' };
+const recording = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', minutes: 25, lang: 'ja', words: 1200, workId: 'episode-1',
 	sources: [{ _id: 'source-1', kind: 'transcript', createdAt: 1793500000000, translations: [{ kind: 'gloss', language: 'en' }, { kind: 'subtitles', language: 'de' }] }] };
-const episode = { id: 'episode-1', kind: 'episode', title: 'Voyagers', entryCount: 2, languages: ['fr', 'ja'], href: '/library/episode-1', seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1, entries: [edition, { ...edition, _id: 'entry-2', no: 43, edition: 'DVD', lang: 'fr', minutes: 24, words: 900 }], seasons: [] };
-const special = { ...episode, id: 'special-1', seasonNumber: 0, entryCount: 1, languages: ['ja'], href: '/library/special-1', entries: [edition] };
+const episode = { id: 'episode-1', kind: 'episode', title: 'Voyagers', entryCount: 2, languages: ['fr', 'ja'], href: '/library/episode-1', seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1, entries: [recording, { ...recording, _id: 'entry-2', no: 43, lang: 'fr', minutes: 24, words: 900 }], seasons: [] };
+const special = { ...episode, id: 'special-1', seasonNumber: 0, entryCount: 1, languages: ['ja'], href: '/library/special-1', entries: [recording] };
 const series = { id: 'series-1', kind: 'series', title: 'Voyagers', entryCount: 3, languages: ['fr', 'ja'], href: '/library/series-1', entries: [], seasons: [{ seasonNumber: 0, episodes: [special] }, { seasonNumber: 1, episodes: [episode] }] };
 const fixtures = { facets: { kinds: ['movie', 'series', 'episode', 'unresolved'], languages: ['fr', 'ja'], genres: [genre] }, first: { items: [film, legacy], nextCursor: 'film-1' }, second: { items: [{ ...film, id: 'film-2', title: 'Moon: second page', href: '/library/film-2' }], nextCursor: null }, works: { 'series-1': series, 'episode-1': episode, 'film-native': nativeFilm }, nativeFilm, adminEntry, metadata };
 test.beforeAll(async () => {
@@ -210,7 +210,7 @@ test('the home page lists what was added last, in the language being learned', a
 
 test('a title page lists each recording with its sources and translations', async ({ page }) => {
 	await page.goto(`${base}library/episode-1`);
-	const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Blu-ray' }) }).first();
+	const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: '0042' }) }).first();
 	await expect(row).toContainText('Japanese');
 	await expect(row).toContainText('Transcribed');
 	await expect(row).toContainText('English gloss, German');
@@ -237,10 +237,10 @@ test('series pages show available seasons and episodes, leading to each preserve
 	await expect(page.getByRole('heading', { name: 'Voyagers', exact: true })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'View series' })).toHaveAttribute('href', '/library/series-1');
 	await expect(page.getByText('Season 1, episode 1', { exact: false })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Blu-ray', exact: true })).toHaveAttribute('href', '/entry/42');
-	await expect(page.getByRole('link', { name: 'DVD', exact: true })).toHaveAttribute('href', '/entry/43');
-	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Blu-ray', exact: true }) })).toContainText('Japanese');
-	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: 'DVD', exact: true }) })).toContainText('French');
+	await expect(page.getByRole('link', { name: '0042', exact: true })).toHaveAttribute('href', '/entry/42');
+	await expect(page.getByRole('link', { name: '0043', exact: true })).toHaveAttribute('href', '/entry/43');
+	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: '0042', exact: true }) })).toContainText('Japanese');
+	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: '0043', exact: true }) })).toContainText('French');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.screenshot({ path: testInfo.outputPath('library-episode-mobile.png'), fullPage: true });
 });

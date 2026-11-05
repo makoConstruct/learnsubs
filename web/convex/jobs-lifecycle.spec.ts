@@ -19,7 +19,7 @@ const modules = {
 	'./console.ts': () => import('./console'), './http.ts': () => import('./http')
 };
 const key = 'a'.repeat(64);
-const input = { fp: 'private-fingerprint', size: 100, fileName: 'film.mkv', lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key, ...layered };
+const input = { fp: 'private-fingerprint', size: 100, lang: 'ja' as const, title: 'Film', minutes: 90, audioTrack: 0, key, ...layered };
 const HOUR = 3_600_000;
 const outputs = (jobId: Id<'jobs'>) => ['source', 'translation-0', 'translation-1'].map((role) => objectOf(jobId, role));
 const streams = { type: 'video/x-matroska', seconds: 5400, audio: [{ number: 1, codec: 'A_AAC', language: 'jpn', channels: 2 }],
@@ -258,7 +258,7 @@ describe('how much a job can bring', () => {
 	});
 	it('text no file has, and more dialogue than can be processed, are refused', async () => {
 		const t = convexTest(schema, modules);
-		for (const bad of [{ fp: 'x'.repeat(201) }, { fileName: 'x'.repeat(301) }, { title: 'x'.repeat(301) }, { size: -1 }])
+		for (const bad of [{ fp: 'x'.repeat(201) }, { title: 'x'.repeat(301) }, { size: -1 }])
 			await expect(t.mutation(api.jobs.create, { ...input, ...bad })).rejects.toThrow(/bad file/);
 		await expect(t.mutation(api.jobs.create, { ...input, trChars: 5_000_001 })).rejects.toThrow(/too long/);
 		await t.mutation(api.jobs.create, { ...input, trChars: 5_000_000 });
@@ -296,7 +296,7 @@ describe('the browser that made a job', () => {
 		await t.run((ctx) => ctx.db.patch(jobId, { run: 'abc', seq: 3, dispatch: 'sent',
 			streams, retained: ['jobs/x/src_subs'] }));
 		const shown = await t.query(api.jobs.get, { jobId });
-		expect(shown).toMatchObject({ status: 'running', fileName: 'film.mkv', audioTrack: 0 });
+		expect(shown).toMatchObject({ status: 'running', audioTrack: 0 });
 		for (const field of ['fp', 'inputs', 'size', 'run', 'seq', 'dispatch', 'streams', 'retained']) expect(shown).not.toHaveProperty(field);
 		expect(JSON.stringify(shown)).not.toContain(input.fp);
 	});

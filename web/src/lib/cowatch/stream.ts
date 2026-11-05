@@ -70,9 +70,9 @@ export async function streamUrl(swarm: Pick<FilmSwarm, 'welcome' | 'read'>): Pro
 	const announce = () => sw.controller?.postMessage({ stream: nonce });
 	announce();
 	const stopBeat = every(10_000, announce);
-	const { type, name } = swarm.welcome!.video;
+	const { type } = swarm.welcome!.video;
 	return {
-		url: `/cowatch-stream/${nonce}/${encodeURIComponent(name)}?size=${size}&type=${encodeURIComponent(streamType(type))}`,
+		url: `/cowatch-stream/${nonce}?size=${size}&type=${encodeURIComponent(streamType(type))}`,
 		state: () => {
 			const now = performance.now();
 			return { workerBoots: boots.size, controlled: !!sw.controller, reads: [...reads].map((r) => ({ ...r, opened: Math.round(now - r.opened), pulled: r.pulled && Math.round(now - r.pulled) })) };

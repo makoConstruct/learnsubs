@@ -366,7 +366,7 @@ test('Clannad partial English subtitles tagged jpn cannot be used as Japanese di
 
 test.describe('a dual-audio file known for one track', () => {
  type Page = import('@playwright/test').Page;
- const row = (no: number, track: number | null) => ({ entry: { _id: `entry-${no}`, no, title: 'Film', edition: 'Film.2001.mp4', words: 1000, lang: 'ja' }, audioTrack: track });
+ const row = (no: number, track: number | null) => ({ entry: { _id: `entry-${no}`, no, title: 'Film', words: 1000, lang: 'ja' }, audioTrack: track });
  const known = (track: number | null) => [row(7, track)];
  const tracks = (...languages: string[]) => languages.map((language, i) => ({ number: i + 1, language, channels: 2, seconds: 600 }));
  const dual = (rows: unknown, audioTracks = tracks('jpn', 'fra')) => async ({ page }: { page: Page }) => {
@@ -489,7 +489,7 @@ test.describe('a dual-audio file known for one track', () => {
 
  test('a compatible copy\'s Found leads to an ordinary new family, with no check and no way back to the match', async ({ page }) => {
   await page.addInitScript(() => { Object.assign(window, { filename: 'Film.2001.mp4', playable: 'work-1', compatStatus: { retention: true, automaticReuse: true },
-   matchCandidates: [{ entryId: 'entry-7', no: 7, title: 'Film', edition: 'Copy', lang: 'ja', registered: true, windows: [{ start: 0, duration: 30 }] }], failReference: true }); });
+   matchCandidates: [{ entryId: 'entry-7', no: 7, title: 'Film', lang: 'ja', registered: true, windows: [{ start: 0, duration: 30 }] }], failReference: true }); });
   await dual([copyRow(7, 1)])({ page });
   await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
   await expect(makeAnother(page)).toBeVisible();
@@ -717,7 +717,7 @@ test('asks, with a smile, before glossing a film into its own language', async (
 
 test.describe('a copy of a film the archive has', () => {
  type Page = import('@playwright/test').Page;
- const candidate = (no: number, windows = true) => ({ entryId: `entry-${no}`, no, title: 'Film', edition: `Copy ${no}`, lang: 'ja', registered: windows, ...(windows && { windows: [{ start: no, duration: 30 }] }) });
+ const candidate = (no: number, windows = true) => ({ entryId: `entry-${no}`, no, title: 'Film', lang: 'ja', registered: windows, ...(windows && { windows: [{ start: no, duration: 30 }] }) });
  const no = { status: 'incompatible', reason: 'The selected audio does not match throughout the film.' };
  const yes = (n: number) => ({ status: 'compatible', reason: 'The sampled audio and stream timelines match.', subtitleOffsetSeconds: 0, entryNo: n });
  const tracks = (...languages: string[]) => languages.map((language, i) => ({ number: i + 1, language, channels: 2, seconds: 1380 }));
@@ -741,7 +741,7 @@ test.describe('a copy of a film the archive has', () => {
  });
 
  test('a match goes to the entry even when the file\'s new row reaches the page first', async ({ page }) => {
-  const rows = [{ entry: { _id: 'entry-1', no: 1, title: 'Film', edition: 'Copy 1', words: 1000, lang: 'ja' }, audioTrack: 2 }];
+  const rows = [{ entry: { _id: 'entry-1', no: 1, title: 'Film', words: 1000, lang: 'ja' }, audioTrack: 2 }];
   await arrive(page, { candidates: [candidate(1)], verdicts: { 'entry-1': { ...yes(1), rows } } });
   await expect.poll(() => destination(page)).toBe('/watch?entry=1');
  });
@@ -751,7 +751,7 @@ test.describe('a copy of a film the archive has', () => {
   await expect(page.getByRole('status').filter({ hasText: no.reason })).toBeVisible();
   await expect(make(page)).toBeEnabled();
   await expect(page.locator('.notice').getByRole('button', { name: 'Wrong match?' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Film · 0001' })).toBeVisible();
   await expect(page.locator('.notice button.alt', { hasText: 'copy' })).toHaveCount(0);
   expect(await destination(page)).toBeUndefined();
   expect(await assessed(page)).toEqual(['entry-1']);
@@ -807,7 +807,7 @@ test.describe('a copy of a film the archive has', () => {
  });
 
  test('no check runs on Found, or while making another source from there', async ({ page }) => {
-  const row = { entry: { _id: 'entry-1', no: 1, title: 'Film', edition: 'Copy 1', words: 1000, lang: 'ja' }, audioTrack: 1 };
+  const row = { entry: { _id: 'entry-1', no: 1, title: 'Film', words: 1000, lang: 'ja' }, audioTrack: 1 };
   await arrive(page, { candidates: [candidate(1)], hold: true, audio: tracks('jpn', 'und'), rows: [row] });
   await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
   await settle(page);
@@ -825,12 +825,12 @@ test.describe('a copy of a film the archive has', () => {
  });
 
  test('a viewer who says it isn\'t their video gets no check and isn\'t sent back, with the work\'s families still listed', async ({ page }) => {
-  const row = { entry: { _id: 'entry-1', no: 1, title: 'Film', edition: 'Copy 1', words: 1000, lang: 'ja' }, audioTrack: 2, compatible: true };
+  const row = { entry: { _id: 'entry-1', no: 1, title: 'Film', words: 1000, lang: 'ja' }, audioTrack: 2, compatible: true };
   await arrive(page, { candidates: [candidate(1)], verdicts: { 'entry-1': yes(1) }, rows: [row] });
   await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
   await page.getByRole('button', { name: 'This doesn\'t match my video: make a separate learnsub' }).click();
   await expect(make(page)).toBeEnabled();
-  await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Film · 0001' })).toBeVisible();
   await settle(page);
   expect(await checks(page)).toEqual([]);
   expect(await assessed(page)).toEqual([]);
@@ -846,7 +846,7 @@ test.describe('a copy of a film the archive has', () => {
  test('no check runs on a track its name marks secondary, and one runs on the main track', async ({ page }) => {
   await arrive(page, { candidates: [candidate(1)], hold: true, audio: [{ ...tracks('jpn')[0], name: 'Commentary' }, { ...tracks('jpn')[0], number: 2, name: 'Main' }] });
   await expect(audio(page)).toHaveValue('1');
-  await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Film · 0001' })).toBeVisible();
   await settle(page);
   expect(await checks(page)).toEqual([]);
   await audio(page).selectOption('2');
@@ -855,7 +855,7 @@ test.describe('a copy of a film the archive has', () => {
 
  test('no check runs where automatic reuse is off, and it says these need their originals', async ({ page }) => {
   await arrive(page, { candidates: [candidate(1)], automaticReuse: false });
-  await expect(page.getByRole('link', { name: 'Film · Copy 1' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Film · 0001' })).toBeVisible();
   await expect(page.getByText('These versions need their original files', { exact: false })).toBeVisible();
   await settle(page);
   expect(await checks(page)).toEqual([]);
