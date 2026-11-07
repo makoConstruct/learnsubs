@@ -47,6 +47,18 @@ class AudioTrackTimingsTest(unittest.TestCase):
                 self.assertEqual([word[1] for word in timings["translations"][0]["units"][0]["src"]],
                                  [[0, 2], [3, 8], [9, 12]])
 
+    def test_a_word_carrying_a_bom_is_found(self) -> None:
+        (self.directory / "src.srt").write_text(
+            "1\n00:00:01,000 --> 00:00:02,000\n您要不还是早点回家吧\n", encoding="utf-8"
+        )
+        units = [{**self.units[0], "src_words": [
+            {"cue": 0, "surface": "\ufeff您", "start": 1, "end": 1.2},
+            {"cue": 0, "surface": "要", "start": 1.2, "end": 1.4},
+        ]}]
+        timings, misses = export(self.directory, self.lang, units, {"0": [[1, 1]]}, with_text=True)
+        self.assertEqual(misses, [])
+        self.assertEqual([word[1] for word in timings["translations"][0]["units"][0]["src"]], [[0, 1], [1, 2]])
+
     def test_a_word_not_in_its_cue_is_still_a_miss(self) -> None:
         units = [{**self.units[0], "src_words": [{"cue": 0, "surface": "Bonsoir", "start": 1, "end": 2}]}]
         _, misses = export(self.directory, self.lang, units, {"0": [[1]]}, with_text=True)

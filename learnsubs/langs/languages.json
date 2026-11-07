@@ -82,7 +82,7 @@
     "uz": {"name": "Uzbek", "aliases": ["uzb"], "script": "Latn"},
     "vi": {"name": "Vietnamese", "aliases": ["vie"], "script": "Latn"},
     "yue": {"name": "Cantonese", "aliases": ["yue"], "script": "Hant", "segmenter": "han"},
-    "zh": {"name": "Chinese", "aliases": ["zho", "chi", "cmn"], "names": ["Mandarin"], "script": "Hans", "segmenter": "jieba"},
+    "zh": {"name": "Chinese", "aliases": ["zho", "chi", "cmn"], "names": ["Mandarin", "简中", "簡中", "繁中", "国语", "國語", "普通话", "普通話", "华语", "華語", "chs", "cht"], "script": "Hans", "segmenter": "jieba"},
     "zu": {"name": "Zulu", "aliases": ["zul"], "script": "Latn"}
   }
 }

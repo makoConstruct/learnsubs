@@ -49,6 +49,11 @@ def rebuild(text: str, runs) -> str:
     return "".join(text[a:b] for a, b in zip(runs[::2], runs[1::2])).replace("\n", " ")
 
 
+def bare(s: str) -> str:
+    """A word as compared with its runs: without spaces or the other characters spans() skips (a BOM)."""
+    return "".join(c for c in s if not c.isspace() and c not in _STRIP)
+
+
 def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = None, kind="subtitles",
            language="en"):
     """The timings file (v3) for a section's units (units_merged.json) and influences, with the cues' text for
@@ -66,7 +71,7 @@ def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = N
         if "runs" in w:  # a stored word (addition.rebuild_source), which is where it is
             return [i, w["runs"]]
         runs, cursor[side, i] = spans(w["surface"], text, cursor.get((side, i), 0))
-        if runs is None or re.sub(r"\s", "", rebuild(text, runs)) != re.sub(r"\s", "", w["surface"]):
+        if runs is None or bare(rebuild(text, runs)) != bare(w["surface"]):
             misses.append((side, i, w["surface"]))
             runs = []
         return [i, runs]

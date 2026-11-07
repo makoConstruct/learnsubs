@@ -70,6 +70,11 @@ class TokenizeTest(unittest.TestCase):
             ("我爱你，", "我爱你", True), ("北京。", "北京", False), ("（音乐）", "", True), ("你好", "你好", False),
             ("ABC", "ABC", False), ("123！", "123", False)])
 
+    def test_traditional_chinese_is_split_through_its_simplified_form(self):
+        self.assertEqual(words("你快跟著我兩年了\n（音樂）乾淨衛生。", "zh"), [
+            ("你", "你", True), ("快", "快", False), ("跟著", "跟著", False), ("我", "我", False), ("兩年", "兩年", False),
+            ("了", "了", False), ("（音樂）", "", True), ("乾淨", "乾淨", False), ("衛生。", "衛生", False)])
+
     def test_cantonese_is_one_word_per_character(self):
         self.assertEqual(words("「走吧」", "yue"), [("「走", "走", True), ("吧」", "吧", False)])
 

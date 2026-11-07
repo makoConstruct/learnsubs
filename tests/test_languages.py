@@ -1,10 +1,14 @@
 """Spoken languages: every one loads, splits into words and gives the aligner a-z; reading-aid answers are checked."""
 import re
+import tempfile
 import unittest
+import unittest.mock
+from pathlib import Path
 from types import SimpleNamespace
 
 from learnsubs import langs, readings, transcribe
-from learnsubs.langs import Aids, spaced
+from learnsubs.langs import Aids, spaced, zh
+from learnsubs.text import load_cues
 
 SPOKEN = "zh ru ar en hi ur fa es ko tr he uk id pt fr de sw mi".split()  # and ja, which needs MeCab
 SAMPLES = {
@@ -66,6 +70,192 @@ class SpokenLanguagesTest(unittest.TestCase):
 
     def test_urdu_takes_the_urdu_letter_forms(self):
         self.assertEqual(langs.get("ur").clean("آپ كيسے ہيں"), "آپ کیسے ہیں")
+
+
+class ChineseScriptsTest(unittest.TestCase):
+    """Traditional text is segmented and read through its simplified form; surfaces stay as written."""
+
+    def words(self, text):
+        return [(w.surface, w.kana) for w in langs.get("zh").tokenize(text)]
+
+    def test_traditional_is_segmented_and_read_like_simplified(self):
+        self.assertEqual(self.words("你快跟著我兩年了"), [
+            ("你", "nǐ"), ("快", "kuài"), ("跟著", "gēnzhe"), ("我", "wǒ"), ("兩年", "liǎngnián"), ("了", "le")])
+        self.assertEqual(self.words("跟著我說"), [("跟著", "gēnzhe"), ("我", "wǒ"), ("說", "shuō")])
+        self.assertEqual(self.words("我可是在幫你還債")[-1], ("還債", "huánzhài"))
+        self.assertEqual(self.words("乾淨衛生"), [("乾淨", "gānjìng"), ("衛生", "wèishēng")])
+        self.assertEqual(self.words("可惡"), [("可惡", "kěwù")])
+        self.assertEqual(self.words("突然犯噁心")[-1], ("噁心", "ěxīn"))
+
+    def test_zhu_words_keep_zhu(self):
+        for text, kana in (("著名", "zhùmíng"), ("顯著", "xiǎnzhù"), ("土著", "tǔzhù")):
+            self.assertEqual(self.words(text), [(text, kana)])
+        self.assertEqual(self.words("見微知著"), [("見微知著", "jiànwēizhīzhù")])
+        self.assertIn(("著書立說", "zhùshūlìshuō"), self.words("他著書立說"))
+        self.assertIn(("著作權", "zhùzuòquán"), self.words("這是著作權的問題"))
+        self.assertIn(("著作权", "zhùzuòquán"), self.words("这是著作权的问题"))
+
+    def test_zhu_in_traditional_dialogue_is_the_verb_suffix(self):
+        for text, word in (("這樣看著有點怪", ("看著", "kànzhe")), ("聽著有道理", ("著", "zhe")), ("拿著有什麼用", ("著", "zhe")),
+                           ("他大著膽子說", ("著", "zhe")), ("他看著書睡著了", ("看著", "kànzhe")),
+                           ("拿著文件過來", ("著", "zhe")), ("他合著眼睛說話", ("著", "zhe")),
+                           ("他不知著急什麼", ("著急", "zháojí")), ("重新著手調查", ("著手", "zhuóshǒu")),
+                           ("看著譯文", ("看著", "kànzhe")), ("對著譯者說", ("著", "zhe")), ("討論著呢", ("著", "zhe")),
+                           ("夾雜著哭聲", ("夾雜著", "jiāzázhe")), ("他編著謊話", ("編著", "biānzhe")),
+                           ("他正翻譯著一本書", ("著", "zhe")), ("你們聽著錄音", ("著", "zhe")),
+                           ("你們看著作品", ("看著", "kànzhe")), ("他寫著作業呢", ("著", "zhe")),
+                           ("他著有三本書", ("著", "zhe"))):  # the last should be zhù: a known limit
+            self.assertIn(word, self.words(text), text)
+
+    def test_zhu_in_simplified_text_is_read_as_before(self):
+        for text, kana in (("合著", ["hézhù"]), ("译著", ["yìzhù"]), ("著书", ["zhùshū"]),
+                           ("他著有三本书", ["tā", "zhù", "yǒu", "sān", "běnshū"]), ("见微知著", ["jiànwēizhīzhù"]),
+                           ("著书立说", ["zhùshūlìshuō"]), ("鲁迅著", ["lǔxùn", "zhù"]),
+                           ("这本书是他著的", ["zhè", "běnshū", "shì", "tā", "zhù", "de"]), ("著名", ["zhùmíng"]),
+                           ("显著", ["xiǎnzhù"]), ("看着我", ["kànzhe", "wǒ"])):
+            self.assertEqual([k for _, k in self.words(text)], kana, text)
+        self.assertEqual(zh.roman("这本书是他著的"), "zhebenshushitazhude")
+
+    def test_traditional_segments_at_the_simplified_boundaries(self):
+        cut = lambda t: [len(w.surface) for w in langs.get("zh").tokenize(t)]
+        self.assertEqual(cut("希望我們能在雀德遊戲後天公布第三季財報之前"), cut("希望我们能在雀德游戏后天公布第三季财报之前"))
+
+    def test_latin_in_traditional_has_no_pinyin(self):
+        words = self.words("這張是EMMA前天晚上十點")
+        self.assertIn(("EMMA", ""), words)
+        self.assertEqual(words[-1], ("十點", "shídiǎn"))
+
+    def test_mei_guo_duo_jiu_in_both_scripts(self):
+        self.assertEqual(self.words("没过多久"), [("没过多久", "méiguòduōjiǔ")])
+        self.assertEqual(self.words("沒過多久"), [("沒過多久", "méiguòduōjiǔ")])
+
+    def test_roman_folds_scripts(self):
+        self.assertEqual(zh.roman("乾淨衛生"), "ganjingweisheng")
+        self.assertEqual(zh.roman("干净卫生"), "ganjingweisheng")
+
+    def test_simplified_is_unchanged(self):
+        words = langs.get("zh").tokenize("看你爸还怎么找新租户")
+        self.assertEqual([(w.surface, w.core, w.kana, w.roman) for w in words], [
+            ("看", "看", "kàn", "kan"), ("你", "你", "nǐ", "ni"), ("爸", "爸", "bà", "ba"), ("还", "还", "hái", "hai"),
+            ("怎么", "怎么", "zěnme", "zenme"), ("找", "找", "zhǎo", "zhao"), ("新", "新", "xīn", "xin"),
+            ("租户", "租户", "zūhù", "zuhu")])
+        self.assertEqual(self.words("你快跟着我两年了"), [
+            ("你", "nǐ"), ("快", "kuài"), ("跟着", "gēnzhe"), ("我", "wǒ"), ("两年", "liǎngnián"), ("了", "le")])
+        self.assertEqual(self.words("干净卫生"), [("干净", "gānjìng"), ("卫生", "wèishēng")])
+        self.assertEqual(self.words("你干嘛"), [("你", "nǐ"), ("干嘛", "gànmá")])
+        self.assertEqual(self.words("我很着急"), [("我", "wǒ"), ("很着急", "hěnzháojí")])
+        self.assertEqual(self.words("他著名的作品"), [("他", "tā"), ("著名", "zhùmíng"), ("的", "de"), ("作品", "zuòpǐn")])
+        self.assertEqual(zh.roman("看你爸还怎么找新租户"), "kannibahaizenmezhaoxinzuhu")
+
+    def test_punctuation_and_latin_stay_as_written(self):
+        tokenize = langs.get("zh").tokenize
+        self.assertEqual(tokenize(""), [])
+        self.assertEqual(tokenize("！？"), [])
+        self.assertEqual([(w.surface, w.core, w.kana) for w in tokenize("OK, fine!")], [("OK,", "OK", ""), ("fine!", "fine", "")])
+        self.assertEqual([(w.surface, w.core, w.kana) for w in tokenize("“你好！”他說。")], [
+            ("“你好！”", "你好", "nǐhǎo"), ("他", "他", "tā"), ("說。", "說", "shuō")])
+        words = tokenize("（音乐）你好，ＡＩ １２個小時！")
+        self.assertEqual([(w.surface, w.core) for w in words], [
+            ("（音乐）", "音乐"), ("你好，", "你好"), ("ＡＩ", "ＡＩ"), ("１２", "１２"), ("個", "個"), ("小時！", "小時")])
+        self.assertEqual(words[3].kana, "shíèr")
+
+    def test_years_are_read_digit_by_digit(self):
+        readings = lambda t: [k for _, k in self.words(t)]
+        self.assertEqual(readings("2023年"), ["èrlíngèrsān", "nián"])
+        self.assertEqual(readings("1998年"), ["yījiǔjiǔbā", "nián"])
+        self.assertEqual(readings("2023年12月"), ["èrlíngèrsān", "nián", "shíèr", "yuè"])
+        self.assertEqual(readings("在2023 年的时候")[:3], ["zài", "èrlíngèrsān", "nián"])
+        self.assertEqual(zh.roman("2023年"), "erlingersannian")
+        self.assertEqual(zh.roman("2023年12月"), "erlingersannianshieryue")
+        self.assertEqual(zh.roman("1980年代"), "yijiubalingniandai")
+        # A duration, or a number we can't tell from one, stays a number: two-digit years (98年) are left too.
+        for text, reading in (("3年", "sān"), ("过了3年", "sān"), ("10年前", "shí"), ("98年", "jiǔshíbā"),
+                              ("80年代", "bāshí"), ("999年", "jiǔbǎijiǔshíjiǔ"), ("3000年", "sānqiān"),
+                              ("12023年", "yīwànèrqiānlíngèrshísān")):
+            self.assertIn(reading, readings(text), text)
+        self.assertEqual(readings("三年"), ["sānnián"])
+        self.assertEqual(zh.roman("3年"), "sannian")
+
+    def test_percentages_are_read_as_bai_fen_zhi(self):
+        words = langs.get("zh").tokenize("10%的人")
+        self.assertEqual([(w.surface, w.core, w.kana, w.roman) for w in words][0], ("10%", "10", "bǎifēnzhīshí", "baifenzhishi"))
+        for text, word in (("100%", ("100%", "bǎifēnzhīyìbǎi")), ("0.5%", ("0.5%", "bǎifēnzhīlíngdiǎnwǔ")),
+                           ("3.5%", ("3.5%", "bǎifēnzhīsāndiǎnwǔ")), ("15％", ("15％", "bǎifēnzhīshíwǔ")),
+                           ("增長10%", ("10%", "bǎifēnzhīshí")), ("10%的人們", ("10%", "bǎifēnzhīshí")),
+                           ("10 %", ("10 %", "bǎifēnzhīshí"))):
+            self.assertIn(word, self.words(text), text)
+        self.assertEqual(zh.roman("增長10%"), "zengzhangbaifenzhishi")
+        self.assertEqual(zh.roman("１５％的人"), "baifenzhishiwuderen")
+
+    def test_other_numbers_read_as_before(self):
+        tokenize = langs.get("zh").tokenize
+        self.assertEqual(tokenize("3")[0].roman, "san")
+        self.assertEqual(zh.roman("3.5元"), "sandianwuyuan")
+        words = tokenize("１２個小時")
+        self.assertEqual((words[0].surface, words[0].core, words[0].kana), ("１２", "１２", "shíèr"))
+        self.assertEqual([(w.surface, w.kana) for w in tokenize("Wi-Fi 6")], [("Wi-", ""), ("Fi", ""), ("6", "liù")])
+
+    def test_analysis_keeps_positions(self):
+        for text in ("你快跟著我兩年了", "跟著我說", "我可是在幫你還債", "乾淨衛生", "可惡", "著名", "顯著", "土著", "沒過多久",
+                     "希望我們能在雀德遊戲後天公布第三季財報之前", "這張是EMMA前天晚上十點", "看你爸还怎么找新租户", ""):
+            self.assertEqual(len(zh._analysis(text)), len(text), text)
+        self.assertEqual(zh._analysis("看你爸还怎么找新租户"), "看你爸还怎么找新租户")
+        self.assertEqual(zh._analysis("１２ＡＩｂ，（好）"), "12AIb，（好）")
+        self.assertEqual(zh._analysis("跟著他，顯著，著急"), "跟着他，显著，着急")
+        self.assertEqual(zh._analysis("跟著我"), "跟著我")  # nothing else traditional: read as simplified
+        with unittest.mock.patch.object(zh._T2S, "convert", lambda t: t + "x"):
+            self.assertEqual(zh._analysis("跟著他說１２"), "跟著他說12")
+
+
+class ChineseCleanTest(unittest.TestCase):
+    """Lyric lines (♪…♪) leave Chinese cues, and so do speaker dashes inside a line."""
+
+    def test_a_line_wrapped_in_notes_is_a_lyric_and_is_dropped(self):
+        self.assertEqual(zh.clean("♪I got lost in the history that I'm living in♪"), "")
+        self.assertEqual(zh.clean("♪無意識看了看我的右手♪"), "")
+        self.assertEqual(zh.clean(" ♫ 无意识看了看我的右手 ♪ "), "")
+        self.assertEqual(zh.clean("♪無意識看了看我的右手♪\\N你來了"), "你來了")
+        self.assertEqual(zh.clean("你來了\n♪無意識看了看我的右手♪"), "你來了")
+
+    def test_a_line_with_a_note_inside_keeps_its_words(self):
+        self.assertEqual(zh.clean("星空下才能看清你的臉 yay♪"), "星空下才能看清你的臉 yay")
+        self.assertEqual(zh.clean("♪星空下才能看清你的臉"), "星空下才能看清你的臉")
+
+    def test_a_speaker_dash_inside_a_line_is_dropped(self):
+        self.assertEqual(zh.clean("昨晚在城郊河內發現一具女屍 - 陸光呢"), "昨晚在城郊河內發現一具女屍 陸光呢")
+        self.assertEqual(zh.clean("我... -听我的"), "我... 听我的")
+        self.assertEqual(zh.clean("好 —走吧"), "好 走吧")
+        self.assertEqual(zh.clean("-听我的"), "听我的")
+        self.assertEqual(zh.clean("- 你好\\N- 再见"), "你好 再见")
+
+    def test_a_minus_sign_keeps_its_dash(self):
+        for text in ("气温 -5度", "零下 -5 度", "比分 3 -2", "相差 2 - 3 天", "气温 －5度", "相差 2 – 3 天"):
+            self.assertEqual(zh.clean(text), text)
+        # A speaker dash before a line that starts with a digit still goes when the words before it aren't a number.
+        self.assertEqual(zh.clean("女屍 - 3個人"), "女屍 3個人")
+        self.assertEqual(zh.clean("第2 - 你來"), "第2 你來")
+
+    def test_a_lyric_line_behind_a_speaker_dash_is_dropped(self):
+        self.assertEqual(zh.clean("- ♪無意識看了看我的右手♪"), "")
+        self.assertEqual(zh.clean("-♪無意識看了看我的右手♪"), "")
+        self.assertEqual(zh.clean("-♪無意識看了看我的右手♪\\N-你來了"), "你來了")
+        self.assertEqual(zh.clean("♪-你好"), "你好")
+        self.assertEqual(zh.clean("-♪你好"), "你好")
+
+    def test_hyphens_inside_words_stay(self):
+        for text in ("這張是EMMA前天晚上十點", "連上Wi-Fi了", "我看K-ON", "2023-12-03那天", "一個e-mail", "他說 ——我不去"):
+            self.assertEqual(zh.clean(text), text)
+
+    def test_lyric_only_cues_leave_the_source(self):
+        srt = ("1\n00:00:01,000 --> 00:00:02,000\n♪無意識看了看我的右手♪\n\n"
+               "2\n00:00:03,000 --> 00:00:04,000\n♪無意識看了看我的右手♪\n你來了\n\n"
+               "3\n00:00:05,000 --> 00:00:06,000\n星空下才能看清你的臉 yay♪\n\n"
+               "4\n00:00:07,000 --> 00:00:08,000\n{\\an8}♪I got lost in the history♪\n\n")
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "src.srt"
+            path.write_text(srt, encoding="utf-8")
+            cues = load_cues(path, zh.clean)
+        self.assertEqual([(c.start, c.text) for c in cues], [(3000, "你來了"), (5000, "星空下才能看清你的臉 yay")])
 
 
 class ReadingAidsTest(unittest.TestCase):
