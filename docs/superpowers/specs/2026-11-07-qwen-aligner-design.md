@@ -1,5 +1,7 @@
 # Qwen3-ForcedAligner for supplied subtitles: design
 
+> **On hold (2026-11-07).** Per-cue Qwen was worse than MMS on ja/en in the spike (`work/qwen-aligner/spike/spike.md`). The CTC handler in `2026-11-07-ctc-handler-design.md` replaces it for now; Qwen stays here for the Chinese comparison.
+
 ## Why
 
 `learnsubs/mms.py` aligns supplied subtitles with `MahmoudAshraf/mms-300m-1130-forced-aligner`, which is CC-BY-NC-4.0
