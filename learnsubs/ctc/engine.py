@@ -4,6 +4,7 @@ Emissions are kept only for the columns a film's targets use (the blank first), 
 last that absorbs neighbouring speech at cue edges. Alignment runs per cue inside the cue's time window plus padding.
 torch is imported inside the methods so that column planning runs where only the standard library and numpy are.
 """
+import math
 import time
 from typing import TYPE_CHECKING
 
@@ -18,11 +19,37 @@ if TYPE_CHECKING:
 
 PAD_S = 0.6
 BATCH = 20  # pieces per remote call (~10 min of audio)
+# Specs whose model has exactly one output per vocab.json entry, so a full table's columns are the vocab's ids and the
+# <star> goes after them. MMS: 31 and 31. reazon-ja: 3,003 outputs for 3,000 entries (<s>, </s>, <pad> are added).
+FULL_TABLE = {"mms"}
 
 
 def load_model(spec: ModelSpec, device="cpu"):
     from transformers import Wav2Vec2ForCTC
     return Wav2Vec2ForCTC.from_pretrained(spec.hf_id, revision=spec.revision, use_safetensors=True).eval().to(device)
+
+
+def _table(parts, ps, star_lp: float) -> "torch.Tensor":
+    """The emission table, float32 T x (C+1) with the <star> column last, filled as the pieces' kept log-probs (`parts`,
+    one T_i x C tensor per piece of `ps`, in order) arrive, so a film's table is in memory once (a Japanese film keeps
+    about 1,000 columns). A piece's frame count is the model's and only known once it has run: the length is estimated
+    from the first piece's frame rate with two frames of slack per piece, and the table grows if that falls short."""
+    import torch
+    em, t = None, 0
+    for (*_, keep), lp in zip(ps, parts):
+        n = lp.shape[0]
+        if em is None:
+            em = torch.empty(math.ceil(sum(k for *_, k in ps) * n / keep) + 2 * len(ps), lp.shape[1] + 1)
+        elif t + n > em.shape[0]:
+            em = torch.cat([em[:t], torch.empty(n + 2 * len(ps), em.shape[1])])
+        em[t:t + n, :-1] = lp
+        t += n
+    if em is None:
+        raise ValueError("no audio")
+    em = em[:t]
+    # <star>: a flat mildly-penalised "anything" token that soaks up neighbouring speech at cue edges.
+    em[:, -1] = star_lp
+    return em
 
 
 class CtcAligner:
@@ -31,10 +58,16 @@ class CtcAligner:
         self.usd_per_s = spec.usd_per_s
         self.gpu_seconds = 0.0  # wall-clock seconds of remote calls, for the spend record
         self.model = None if remote else model if model is not None else load_model(spec)
-        self.set_columns(None)
+        self.columns, self.local, self.blank, self.star = None, {}, None, None  # until planned
+        if spec.key in FULL_TABLE:
+            self.set_columns(None)
 
     def set_columns(self, columns: list[int] | None):
-        """The model's token ids the emission table holds, in column order; None for the full vocabulary."""
+        """The model's token ids the emission table holds, in column order; None for the full vocabulary, which only
+        FULL_TABLE specs allow."""
+        if columns is None and self.spec.key not in FULL_TABLE:
+            raise ValueError(f"{self.spec.key}: the model has outputs beyond vocab.json, so the full table's column "
+                             f"{len(self.vocab)} is not free for the <star>; pass planned columns")
         self.columns = columns
         self.local = {c: i for i, c in enumerate(range(len(self.vocab)) if columns is None else columns)}
         self.blank = self.local[self.spec.blank]
@@ -49,24 +82,26 @@ class CtcAligner:
         """Log-probs for the whole file over `columns` (on Modal unless remote=False), which become this aligner's
         columns. Returns (T x len(columns)+1, frame seconds)."""
         import torch
+        self.set_columns(columns)
         t = time.time()
         ps = pieces(len(audio), self.spec.chunk_s, self.spec.context_s)
         if self.remote:
             from learnsubs.ctc.remote import _remote_fn
             batches = [[(flac(audio[a:b]), pre, keep) for a, b, pre, keep in ps[i:i + BATCH]]
                        for i in range(0, len(ps), BATCH)]
-            em = torch.cat([decode(r) for res in _remote_fn(self.spec).map(batches, [columns] * len(batches))
-                            for r in res])
+            em = _table((decode(r) for res in _remote_fn(self.spec).map(batches, [columns] * len(batches))
+                         for r in res), ps, self.spec.star_lp)
             self.gpu_seconds += time.time() - t
         else:
-            with torch.inference_mode():
-                em = torch.cat([piece_logprobs(self.model, audio[a:b], pre, keep, columns) for a, b, pre, keep in ps])
+            def local():
+                for a, b, pre, keep in ps:
+                    with torch.inference_mode():
+                        lp = piece_logprobs(self.model, audio[a:b], pre, keep, columns)
+                    yield lp
+            em = _table(local(), ps, self.spec.star_lp)
         print(f"  {self.spec.key} on {'Modal' if self.remote else 'CPU'}: {len(audio) / SR:.0f} s of audio in "
               f"{time.time() - t:.1f} s", flush=True)
-        self.set_columns(columns)
         frame_s = len(audio) / SR / em.shape[0]
-        # <star>: a flat mildly-penalised "anything" token that soaks up neighbouring speech at cue edges.
-        em = torch.cat([em, torch.full((em.shape[0], 1), self.spec.star_lp)], dim=1)
         return em, frame_s
 
     def targets(self, words) -> tuple[list[int], list[int], dict[int, int]]:

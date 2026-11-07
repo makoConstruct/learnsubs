@@ -95,7 +95,7 @@ Before a job starts, the browser shows what the pipeline will keep (`web/src/lib
 ### 5. Timing
 
 - A **transcript** keeps the word timestamps that came with it (`learnsubs/source_timing.py`).
-- **Supplied spoken subtitles** are timed against the audio by acoustic alignment (`learnsubs/align.py`, MMS).
+- **Supplied spoken subtitles** are timed against the audio by acoustic alignment (`learnsubs/align.py`, the language's CTC model in `learnsubs/ctc/models.py`; `reazon-ja` for Japanese, MMS for every other language).
 
 Each language's transcriber was chosen by measurement (`docs/language-support.md`). There's no viewer setting for it.
 

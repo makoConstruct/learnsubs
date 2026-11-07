@@ -30,12 +30,12 @@ class ModelSpec:
 REGISTRY: dict[str, ModelSpec] = {s.key: s for s in (
     ModelSpec("mms", "MahmoudAshraf/mms-300m-1130-forced-aligner", "49402e9577b1158620820667c218cd494cc44486",
               "cc-by-nc-4.0", commercial=False, blank=0, stream="mms_roman", min_tokens=8, low_conf=0.15),
-    # low_conf is MMS's 0.15 scaled by this model's mean token probability (0.20 against MMS's 0.43)
+    # low_conf: held out, 0.01 retries 6.4% of cues (MMS 4.5% at 0.15); 0.003 would match but is in a fragile cluster
     ModelSpec("reazon-ja", "reazon-research/japanese-wav2vec2-large-rs35kh", "2162c9edb97f362f7623d6b3a2e417458e879bca",
-              "apache-2.0", commercial=True, blank=0, stream="ja_reazon", min_tokens=8, low_conf=0.07),
+              "apache-2.0", commercial=True, blank=0, stream="ja_reazon", min_tokens=8, low_conf=0.01),
 )}
 
-DEFAULT: dict[str, str] = {}  # language code -> key; languages not listed use "mms"
+DEFAULT: dict[str, str] = {"ja": "reazon-ja"}  # language code -> key; languages not listed use "mms"
 
 
 def for_language(code: str, force: str | None = None) -> ModelSpec:
@@ -46,4 +46,5 @@ def for_language(code: str, force: str | None = None) -> ModelSpec:
 
 
 def non_commercial_languages(spoken: list[str]) -> list[str]:
-    return [code for code in spoken if not for_language(code).commercial]
+    """The spoken languages whose default spec is not for commercial use, whatever the caller's environment says."""
+    return [code for code in spoken if not REGISTRY[DEFAULT.get(code, "mms")].commercial]

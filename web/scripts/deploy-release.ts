@@ -90,8 +90,8 @@ async function main() {
 			const { stdout } = await capture('uv', ['export', '--frozen', '--format', 'requirements-txt', '--no-hashes'], { cwd: root });
 			const modal = stdout.match(/^modal==[^\s;]+/m)?.[0];
 			if (!modal) throw new Error('The lockfile has no Modal version.');
-			// The MMS GPU app first: the pipeline's alignment calls it by name.
-			for (const app of ['learnsubs.mms', 'learnsubs.serve']) {
+			// The CTC GPU app first: the pipeline's alignment calls it by name.
+			for (const app of ['learnsubs.ctc.remote', 'learnsubs.serve']) {
 				await command('uv', ['run', '--no-project', '--python', '3.12', '--with', modal, 'modal', 'deploy', '-m', app], root);
 			}
 			// Advertise new job formats only after their processing code is live.

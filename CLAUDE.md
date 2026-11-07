@@ -62,7 +62,7 @@ how long it will take and ask.
 GitHub CI (`.github/workflows/deploy.yml`) deploys prod on every push to `main`, for each target whose sources changed:
 
 - `web`: tests, then Convex functions (prod `usable-guineapig-437`) and the Worker at learnsubs.dreamshrine.org
-- `pipeline`: the Modal apps `learnsubs-mms` and `learnsubs-pipeline` (`learnsubs/serve.py` ships the whole `learnsubs`
+- `pipeline`: the Modal apps `learnsubs-ctc` and `learnsubs-pipeline` (`learnsubs/serve.py` ships the whole `learnsubs`
   package); `./deploy --test` runs the offline Python tests CI runs
 
 The user pushes, Claude doesn't: never push to main or run `./deploy`. When a change to `web/` or `learnsubs/` is finished and

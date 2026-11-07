@@ -166,9 +166,9 @@ class JevTest(unittest.TestCase):
 class AlignOffsetTest(unittest.TestCase):
     def test_without_cues_long_enough_to_judge_offsets_are_zero(self):
         import torch
-        from learnsubs.align import Aligner
-        aligner = object.__new__(Aligner)
-        aligner.vocab, aligner.blank, aligner.star = {"<blank>": 0, "a": 1}, 0, 2
+        from learnsubs.ctc.engine import CtcAligner
+        from learnsubs.ctc.models import REGISTRY
+        aligner = CtcAligner(REGISTRY["mms"], {"<blank>": 0, "a": 1}, remote=True)
         words = [SimpleNamespace(roman="a")]
         offsets, stats = aligner.estimate_offsets(torch.zeros(100, 3), 0.02, [((0.1, 0.5), words), ((1.0, 1.4), words)])
         self.assertEqual((offsets, stats), ([0.0, 0.0], {"cues_used": 0}))

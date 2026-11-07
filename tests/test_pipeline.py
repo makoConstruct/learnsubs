@@ -4,6 +4,7 @@ uv run --no-project --with pysubs2 --with cryptography --with httpx --with numpy
 """
 import asyncio
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -163,8 +164,11 @@ class PipelineTranslationsTest(unittest.TestCase):
             del inputs["src_subs"]
         if english:
             inputs["tr_subs"] = "english"
-        aligner = SimpleNamespace(Aligner=lambda **kwargs: SimpleNamespace(gpu_seconds=gpu_seconds), align_section=align)
-        with patch.dict("sys.modules", {"learnsubs.align": aligner} if native else {"learnsubs.align": None, "learnsubs.mms": None}), \
+        aligner = SimpleNamespace(
+            make_aligner=lambda lang, remote=True, force=None: SimpleNamespace(gpu_seconds=gpu_seconds, usd_per_s=0.59 / 3600),
+            align_section=align)
+        blocked = {"learnsubs.align": None, "learnsubs.ctc.engine": None}  # a transcript never loads the aligner
+        with patch.dict("sys.modules", {"learnsubs.align": aligner} if native else blocked), \
                 patch.object(langs, "get", return_value=lang), patch.object(serve, "fetch", fetch), \
                 patch.object(transcribe, "transcribe_clip", clip), \
                 patch.object(transcribe, "sound_chunks", return_value=([(0.0, 3.0)], [{"start": 0.0, "end": 3.0}])), \
@@ -212,7 +216,7 @@ class PipelineTranslationsTest(unittest.TestCase):
             self.produce(english=True, base="family-source", family=self.family_source("12" * 32, format="learnsub-translation"))
         self.assertEqual((self.input_fetches, self.spent), ([], []))
 
-    def test_transcription_only_job_never_imports_mms_for_any_transcriber(self):
+    def test_transcription_only_job_never_imports_the_aligner_for_any_transcriber(self):
         cases = [(langs.get("fr"), "Bonjour"), (langs.get("fa"), "سلام")]
         self.assertEqual({lang.transcriber for lang, _ in cases}, {langs.MAI, "elevenlabs/scribe-v2"})
         for lang, said in cases:
@@ -226,7 +230,7 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.produce(english=True, native=False, lang=langs.get("fa"), said="سلام")
         self.assertEqual(self.spent, [("transcribe", 0.03, True), ("gloss", 0.01, True), ("readings", 0.004, False),
                                       ("influence", 0.02, False), ("influence", 0.02, False)])
-        self.produce(english=True)  # supplied subtitles: MMS alignment, on Modal's GPU
+        self.produce(english=True)  # supplied subtitles: CTC alignment, on Modal's GPU
         self.assertEqual([kind for kind, *_ in self.spent], ["gloss", "readings", "align", "influence", "influence"])
 
     def test_reading_aids_and_gpu_time_are_separate_kinds(self):
@@ -299,7 +303,7 @@ class PipelineTranslationsTest(unittest.TestCase):
         layers, _ = self.produce(english=True, target="de", trLanguage="es")
         self.assertEqual(self.done, {
             "type": "done", "formatVersion": 4,
-            "source": {"key": "stored/source", "kind": "subtitles", "engine": {"align": serve.ENGINES["align"]},
+            "source": {"key": "stored/source", "kind": "subtitles", "engine": {"align": serve.align_engine(LANG)},
                        "cues": 1, "words": 1},
             "translations": [
                 {"key": "stored/translation-0", "kind": "subtitles", "language": "es", "provenance": "provided",
@@ -307,6 +311,16 @@ class PipelineTranslationsTest(unittest.TestCase):
                 {"key": "stored/translation-1", "kind": "gloss", "language": "de", "provenance": "generated",
                  "engine": {"gloss": f"{gloss.MODEL} {serve.ENGINES['gloss']}", "pair": serve.ENGINES["pair"],
                             "influence": serve.ENGINES["influence"]}, "cues": 1, "units": 1}]})
+
+    def test_the_environment_switch_names_the_forced_model(self):
+        with patch.dict("os.environ"):
+            os.environ.pop("LEARNSUBS_ALIGNER", None)
+            self.assertEqual(serve.source_engine(LANG, False), {"align": "mms"})
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": "reazon-ja"})
+            os.environ["LEARNSUBS_ALIGNER"] = "reazon-ja"
+            self.assertEqual(serve.source_engine(LANG, False), {"align": "reazon-ja"})
+            os.environ["LEARNSUBS_ALIGNER"] = "mms"
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": "mms"})
 
     def test_a_job_that_transcribed_makes_a_transcript(self):
         self.produce(english=False, native=False, lang=langs.get("fr"))

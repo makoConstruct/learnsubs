@@ -1,5 +1,7 @@
 """ASR timestamps are inherited, never acoustically refined or interpolated."""
 import json
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from learnsubs import langs, source_timing
+from learnsubs.ctc import models
 from learnsubs.text import Cue, Word
 
 
@@ -24,12 +27,31 @@ class SourceTimingTests(unittest.TestCase):
                 patch("sys.argv", ["learnsubs", "--only=align"]), \
                 patch.object(source_timing, "asr_section") as asr, \
                 patch.dict("sys.modules", {"learnsubs.align": SimpleNamespace(
-                    Aligner=lambda **kwargs: "mms", align_section=lambda *args: native.append(args))}):
+                    make_aligner=lambda lang, remote=True, force=None: "mms",
+                    align_section=lambda *args: native.append(args))}):
             native = []
             runner.main()
         self.assertEqual(asr.call_args.args[0], Path("work/generated"))
         self.assertEqual(len(native), 1)
         self.assertEqual(native[0][1], Path("work/provided"))
+
+    def test_model_flag_sets_the_environment_switch(self):
+        from learnsubs import __main__ as runner
+        seen = []
+        with patch("sys.argv", ["learnsubs", "--only=align", "--model=reazon-ja"]), patch.dict("os.environ"), \
+                patch.object(source_timing, "main", lambda: seen.append(os.environ.get(models.ENV))):
+            runner.main()
+        self.assertEqual(seen, ["reazon-ja"])
+
+    def test_a_model_flag_without_equals_exits_instead_of_naming_a_section(self):
+        from learnsubs import __main__ as runner
+        seen = []
+        with patch("sys.argv", ["learnsubs", "--only=align", "--model", "reazon-ja"]), patch.dict("os.environ"), \
+                patch.object(source_timing, "main", lambda: seen.append(sys.argv)), \
+                self.assertRaises(SystemExit) as exit:
+            runner.main()
+        self.assertEqual(exit.exception.code, "use --model=KEY")
+        self.assertEqual(seen, [])
 
     def test_split_and_joined_learner_words_inherit_complete_provider_intervals(self):
         units = [(Cue(1000, 4000, "ありがとうございます"), [word("ありがとう"), word("ございます")]),
@@ -110,7 +132,7 @@ class SourceTimingTests(unittest.TestCase):
             self.assertIsNone(units[0][1][0].start)
             self.assertEqual(stats["timed_words"], 0)
 
-    def test_file_output_preserves_cues_readings_and_provenance_without_mms(self):
+    def test_file_output_preserves_cues_readings_and_provenance_without_the_aligner(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             (d / "src.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n", encoding="utf-8")
@@ -118,7 +140,7 @@ class SourceTimingTests(unittest.TestCase):
                 "model": "elevenlabs/scribe-v2", "words": [{"word": "Bonjour", "start": 1.12, "end": 1.83}],
                 "segments": [{"text": "Bonjour", "start": 1, "end": 2}],
             }))
-            with patch.dict("sys.modules", {"learnsubs.align": None, "learnsubs.mms": None}):
+            with patch.dict("sys.modules", {"learnsubs.align": None, "learnsubs.ctc.engine": None}):
                 source_timing.asr_section(d, langs.get("fr"))
             result = json.loads((d / "src_aligned.json").read_text())
             self.assertEqual(result["timing"]["method"], "asr")

@@ -5,7 +5,7 @@
 #   ./deploy --status   list targets with changes not yet on origin/main and exit 1 if any (used by the Claude Stop hook)
 #   ./deploy --test     the offline Python tests, with uv.lock's versions (CI runs them this way too)
 #   ./deploy web        the site: Convex functions + the Worker at learnsubs.dreamshrine.org
-#   ./deploy pipeline   the Modal apps learnsubs-mms and learnsubs-pipeline (learnsubs/serve.py and the package it ships)
+#   ./deploy pipeline   the Modal apps learnsubs-ctc and learnsubs-pipeline (learnsubs/serve.py and the package it ships)
 #   ./deploy all        both
 #
 # Hand deploys ship the working tree, which CI will overwrite with main on its next deploy of that target.

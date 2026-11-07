@@ -229,5 +229,91 @@ class EngineTest(unittest.TestCase):
         self.assertTrue(torch.equal(em[1500:3000, :-1], full[:, cols]))
 
 
+def wav2vec2_like(n_out):
+    """A stand-in model with wav2vec2's frame count ((L - 400) // 320 + 1, so pieces of different lengths have slightly
+    different frame rates); its logits depend only on the input's length."""
+    import torch
+
+    def model(x):
+        gen = torch.Generator().manual_seed(x.shape[1])
+        return SimpleNamespace(logits=torch.randn(1, (x.shape[1] - 400) // 320 + 1, n_out, generator=gen))
+    return model
+
+
+def concatenated(parts, star_lp):
+    """The table as Task 3 built it: the pieces concatenated, then a second concatenation for the <star> column."""
+    import torch
+    em = torch.cat(list(parts))
+    return torch.cat([em, torch.full((em.shape[0], 1), star_lp)], dim=1)
+
+
+@unittest.skipUnless(HAS_TORCH, "needs torch")
+class EmissionTableTest(unittest.TestCase):
+    def audio(self):
+        import numpy as np
+        return np.random.default_rng(0).standard_normal(95 * pieces.SR + 1234).astype(np.float32)
+
+    def assert_identical(self, em, old):
+        import torch
+        self.assertEqual((tuple(em.shape), em.dtype), (tuple(old.shape), old.dtype))
+        self.assertTrue(torch.equal(em, old))
+
+    def test_local_emissions_equal_the_concatenated_pieces(self):
+        import torch
+        model, audio = wav2vec2_like(len(VOCAB)), self.audio()
+        ps = pieces.pieces(len(audio), SPEC.chunk_s, SPEC.context_s)
+        for cols in ([0, 1, 11, 15], None):
+            with self.subTest(columns=cols):
+                em, frame_s = engine.CtcAligner(SPEC, VOCAB, remote=False, model=model).emissions(audio, cols)
+                with torch.inference_mode():
+                    old = concatenated([pieces.piece_logprobs(model, audio[a:b], pre, keep, cols)
+                                        for a, b, pre, keep in ps], SPEC.star_lp)
+                self.assert_identical(em, old)
+                self.assertEqual(frame_s, len(audio) / pieces.SR / old.shape[0])
+                self.assertFalse(em.is_inference())
+
+    def test_remote_emissions_equal_the_concatenated_pieces(self):
+        from learnsubs.ctc import remote
+        model, audio, cols = wav2vec2_like(len(VOCAB)), self.audio(), [0, 1, 11, 15]
+        calls = []
+
+        class Fn:
+            """The deployed method's stand-in: the container's own code, fp16 bytes back, one list per batch."""
+            def map(self, batches, columns):
+                calls.append(len(batches))
+                return [remote._logprobs(model, "cpu", b, c) for b, c in zip(batches, columns)]
+
+        with patch.object(remote, "_remote_fn", lambda spec: Fn()):
+            a = engine.CtcAligner(SPEC, VOCAB, remote=True)
+            em, _ = a.emissions(audio, cols)
+            ps = pieces.pieces(len(audio), SPEC.chunk_s, SPEC.context_s)
+            batches = [[(pieces.flac(audio[a:b]), pre, keep) for a, b, pre, keep in ps[i:i + engine.BATCH]]
+                       for i in range(0, len(ps), engine.BATCH)]
+            old = concatenated([pieces.decode(r) for res in Fn().map(batches, [cols] * len(batches)) for r in res],
+                               SPEC.star_lp)
+        self.assert_identical(em, old)
+        self.assertGreater(a.gpu_seconds, 0.0)
+
+    def test_the_table_grows_when_the_first_piece_underestimates_the_rest(self):
+        import torch
+        gen = torch.Generator().manual_seed(1)
+        parts = [torch.randn(n, 3, generator=gen) for n in (1, 50, 50, 7)]
+        ps = [(0, 0, 0, 100)] * 4
+        self.assert_identical(engine._table(iter(parts), ps, -2.0), concatenated(parts, -2.0))
+
+    def test_the_full_table_is_refused_when_the_model_has_outputs_beyond_the_vocab(self):
+        def model(x):
+            raise AssertionError("the model ran")
+
+        a = engine.CtcAligner(REGISTRY["reazon-ja"], VOCAB, remote=False, model=model)
+        with self.assertRaisesRegex(ValueError, "planned columns"):
+            a.set_columns(None)
+        with self.assertRaisesRegex(ValueError, "planned columns"):
+            a.emissions(self.audio(), None)
+        a.set_columns([0, 11, 15])
+        self.assertEqual(a.targets(cue("ko"))[0], [3, 1, 2, 3])
+        self.assertEqual(engine.CtcAligner(SPEC, VOCAB).targets(cue("ko"))[0], [len(VOCAB), 11, 15, len(VOCAB)])
+
+
 if __name__ == "__main__":
     unittest.main()

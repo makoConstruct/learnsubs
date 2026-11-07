@@ -9,7 +9,7 @@ The job prepares word timing, then pair and influence for each translation (and 
 spoken language; always a gloss in `target`, gloss.py), reporting stages, log lines and spend (as it is paid) to <callback> (web/convex/http.ts) in
 batches {job_id, run, seq, events} (Reporter). At the end it asks <callback>/upload for signed URLs and uploads a source
 layer and its translation layers (layers.py), each sealed with `key` (sealed.py), which the browser derived from the video.
-Generated transcripts retain ASR word timestamps. Supplied native subtitles use MMS acoustic alignment.
+Generated transcripts retain ASR word timestamps. Supplied native subtitles use CTC acoustic alignment (ctc/).
 
 formatVersion 4 is the only one made: the layers, which `done` names with what made them (ENGINES).
 
@@ -17,7 +17,7 @@ A job with `base` (a signed URL of a stored source layer, and no audio) adds a t
 instead (run_addition): a gloss, or the subtitles in inputs.tr_subs. `key` opens the layer, the timed source is rebuilt
 from it (addition.py), and only the new translation's layer is uploaded: the source is immutable.
 
-Deploy:  by CI, or ./deploy pipeline, with the MMS app (mms.py) the alignment calls
+Deploy:  by CI, or ./deploy pipeline, with the CTC app (ctc/remote.py) the alignment calls
 Secrets: the Modal secret "learnsubs" holds OPENROUTER_API_KEY and PIPELINE_SECRET.
 """
 import asyncio
@@ -37,8 +37,9 @@ from pathlib import Path
 
 import modal
 
+from .ctc import models
+
 APP_NAME = "learnsubs-pipeline"
-T4_USD_PER_S = 0.59 / 3600  # Modal's T4 price, for the alignment's spend record
 MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs spends at a time; more wait their turn
 ATTEMPTS = 4  # per callback request and upload, 1, 2 and 4 s apart, on transport errors, 408, 429 and 5xx
 URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\"<>]+", re.I)
@@ -59,11 +60,11 @@ FREE_MAX_CHARS, FREE_MAX_CUES, FREE_MAX_QUESTIONS = 200_000, 50_000, 2_000_000
 # the viewer, first). Signs-only and partial tracks and tracks for another cut fall below it.
 MIN_SOURCE_OVERLAP = 0.5
 # What made each stage's output, written to its layer once. Update by hand when a stage's model, prompt or parameters
-# change; nothing regenerates because of it. The language's transcriber and gloss.MODEL join these as a job reports
-# (source_engine, translation_engine): `modal deploy` loads this file without the packages gloss.py imports.
+# change; nothing regenerates because of it. The language's transcriber, gloss.MODEL and the aligner's model key join
+# these as a job reports (source_engine, translation_engine): `modal deploy` loads this file without the packages
+# gloss.py imports.
 ENGINES = {
     "transcribe": "speech-filter-2",  # after the language's transcriber
-    "align": "mms-300m-1130-forced-aligner",  # subtitles the viewer supplied
     "align-transcript": "transcriber-timestamps",  # a transcript keeps the times its words came with
     "readings": "prompt-1",  # after gloss.MODEL: langs.Aids, written during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
@@ -473,10 +474,15 @@ def check_format(job: dict):
         raise ValueError("unsupported learnsub output version")
 
 
+def align_engine(lang) -> str:
+    """The aligner of subtitles the viewer supplied: the routed model spec's key."""
+    return models.for_language(lang.code).key
+
+
 def source_engine(lang, transcribed: bool) -> dict:
     """What made a source layer, by stage."""
     from .gloss import MODEL
-    align = ENGINES["align-transcript" if transcribed else "align"]
+    align = ENGINES["align-transcript"] if transcribed else align_engine(lang)
     return {**({"transcribe": f"{lang.transcriber} {ENGINES['transcribe']}"} if transcribed else {}),
             "align": f"{align}; {MODEL} {ENGINES['readings']}" if lang.aids else align}
 
@@ -683,12 +689,12 @@ def run(job: dict, rep: Reporter):
             rep.spend("readings", usd)
 
         if inputs.get("src_subs"):
-            from .align import Aligner, align_section
-            aligner = Aligner(remote=True)
+            from .align import align_section, make_aligner
+            aligner = make_aligner(lang, remote=True)
             try:
                 align_section(aligner, d, lang, spend=readings_spend)
             finally:
-                rep.spend("align", aligner.gpu_seconds * T4_USD_PER_S)  # the MMS app's GPU, for the remote calls
+                rep.spend("align", aligner.gpu_seconds * aligner.usd_per_s)  # the CTC app's GPU, for the remote calls
         else:
             from .source_timing import asr_section
             asr_section(d, lang, spend=readings_spend)

@@ -148,7 +148,7 @@ def main():
     from .extract import WORK, load_config, section_lang, source, sub_file
     cfg = load_config()
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
-    aligner = None
+    aligners = {}  # spec key -> aligner, made when a section first needs it
     for sec in cfg["sections"]:
         if names and sec["name"] not in names:
             continue
@@ -156,10 +156,12 @@ def main():
         if sub_file(source(cfg, sec), "src") is None:
             asr_section(d, lang)
         else:
-            from .align import Aligner, align_section
-            if aligner is None:
-                aligner = Aligner(remote="--local" not in sys.argv)
-            align_section(aligner, d, lang, "--separate" in sys.argv)
+            from .align import align_section, make_aligner
+            from .ctc import models
+            key = models.for_language(lang.code).key
+            if key not in aligners:
+                aligners[key] = make_aligner(lang, remote="--local" not in sys.argv)
+            align_section(aligners[key], d, lang, "--separate" in sys.argv)
 
 
 if __name__ == "__main__":

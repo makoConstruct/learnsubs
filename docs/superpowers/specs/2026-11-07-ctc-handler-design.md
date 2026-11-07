@@ -29,7 +29,10 @@ In:
   spec (`mms`, `commercial: False`) with its own class, routable for any language, kept for testing and development
   (comparisons, regressions, languages that have no permissive model yet). This is a deliberate exception to the
   hard-cutover rule: the *model* is not retired. Its tests stay in the suite.
-- Emission column pruning, so a 3,003-column model costs what a 31-column one does.
+- Emission column pruning: a film's table keeps only the blank and the columns its subtitles' targets use. That cuts
+  a 3,003-column model to a few hundred to about 1,000 columns (measured 747-1,043 for Japanese, against 23 for
+  MMS), about 1.5-2 GB in float32 for a 2 h film: within the pipeline container's memory for typical inputs, not
+  for very long Japanese films (the memory limit and `MAX_MINUTES` are in `serve.py`).
 
 Out:
 
@@ -50,9 +53,10 @@ Out:
   `targets(words: list[Word], vocab: Vocab) -> list[list[int]]`, one id list per word (empty when the word is not
   targeted). It gets the whole cue because inline readings need context. `Vocab` is the model's `vocab.json`
   (token -> id) loaded without `transformers`. Streams: `mms_roman` (today's `Word.roman` ids) and `ja_reazon`.
-- `engine.py`: `Emissions` (log-probs over the kept columns, frame seconds, the column map) and `CtcAligner(spec, remote)`:
-  `emissions(audio, columns)`, `targets(words)`, `path_logprob`, `estimate_offsets`, `align_cue`, and the static `finish`,
-  moved from `align.py` unchanged in behaviour.
+- `engine.py`: `CtcAligner(spec, vocab, remote)`: `plan_columns(cues_words)`, `emissions(audio, columns)` (a
+  `(log-probs over the kept columns with the <star> last, frame seconds)` tuple; the aligner keeps the column map,
+  also set with `set_columns` for a cached table), `targets(words)`, `path_logprob`, `estimate_offsets`, `align_cue`,
+  and the static `finish`, moved from `align.py` unchanged in behaviour.
 - `remote.py`: Modal app `learnsubs-ctc`.
 - `align.py` keeps the orchestration (`align_section`, `realign_separated`, `main`) on top of the engine.
 
@@ -105,7 +109,7 @@ harness as the fallback if the held-out excerpt prefers it, not built now.
 ## Output contract
 
 `src_aligned.json` keeps its shape. `score` is the mean token probability as now; the separation retry uses the spec's
-`low_conf`. `offset_stats` is unchanged. The `audio` field and the layers' engine record the spec key.
+`low_conf`. `offset_stats` is unchanged. The layers' engine record names the spec key; the `audio` field stays the audio file's name.
 
 ## Validation gates
 

@@ -21,17 +21,17 @@ class RoutingTest(unittest.TestCase):
                 spec = models.for_language(code)
                 self.assertIs(models.REGISTRY[spec.key], spec)
 
-    def test_default_is_mms_for_every_language_for_now(self):
-        self.assertEqual(models.DEFAULT, {})
-        self.assertEqual({models.for_language(code).key for code in langs.SPOKEN}, {"mms"})
+    def test_japanese_defaults_to_reazon_and_the_rest_to_mms(self):
+        self.assertEqual(models.DEFAULT, {"ja": "reazon-ja"})
+        self.assertEqual(models.for_language("ja").key, "reazon-ja")
+        self.assertEqual({models.for_language(code).key for code in langs.SPOKEN if code != "ja"}, {"mms"})
 
     def test_force_beats_environment_beats_default(self):
-        with patch.dict(models.DEFAULT, {"ja": "reazon-ja"}):
-            self.assertEqual(models.for_language("ja").key, "reazon-ja")
-            with patch.dict(os.environ, {models.ENV: "mms"}):
-                self.assertEqual(models.for_language("ja").key, "mms")
-                self.assertEqual(models.for_language("ja", force="reazon-ja").key, "reazon-ja")
-                self.assertEqual(models.for_language("en", force="reazon-ja").key, "reazon-ja")
+        self.assertEqual(models.for_language("ja").key, "reazon-ja")
+        with patch.dict(os.environ, {models.ENV: "mms"}):
+            self.assertEqual(models.for_language("ja").key, "mms")
+            self.assertEqual(models.for_language("ja", force="reazon-ja").key, "reazon-ja")
+            self.assertEqual(models.for_language("en", force="reazon-ja").key, "reazon-ja")
 
     def test_unknown_key_names_the_known_keys(self):
         with self.assertRaisesRegex(ValueError, "mms"):
@@ -40,9 +40,22 @@ class RoutingTest(unittest.TestCase):
             models.for_language("en")
 
     def test_non_commercial_languages_lists_languages_whose_spec_is_not_commercial(self):
-        self.assertEqual(models.non_commercial_languages(["en", "ja", "ko"]), ["en", "ja", "ko"])
-        with patch.dict(models.DEFAULT, {"ja": "reazon-ja"}):
+        others = [code for code in langs.SPOKEN if code != "ja"]
+        self.assertEqual(len(others), 18)
+        self.assertEqual(models.non_commercial_languages(langs.SPOKEN), others)
+        with patch.dict(models.DEFAULT, clear=True):
+            self.assertEqual(models.non_commercial_languages(["en", "ja", "ko"]), ["en", "ja", "ko"])
+
+    def test_non_commercial_languages_ignore_the_environment(self):
+        with patch.dict(os.environ, {models.ENV: "mms"}):
             self.assertEqual(models.non_commercial_languages(["en", "ja", "ko"]), ["en", "ko"])
+        with patch.dict(os.environ, {models.ENV: "reazon-ja"}), patch.dict(models.DEFAULT, clear=True):
+            self.assertEqual(models.non_commercial_languages(["en", "ja", "ko"]), ["en", "ja", "ko"])
+
+    def test_an_empty_environment_variable_counts_as_unset(self):
+        with patch.dict(os.environ, {models.ENV: ""}):
+            self.assertEqual(models.for_language("en").key, "mms")
+            self.assertEqual(models.for_language("ja").key, "reazon-ja")
 
 
 class RegistryTest(unittest.TestCase):
@@ -61,7 +74,7 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual((ja.hf_id, ja.license, ja.commercial, ja.stream),
                          ("reazon-research/japanese-wav2vec2-large-rs35kh", "apache-2.0", True, "ja_reazon"))
         self.assertEqual((mms.min_tokens, mms.low_conf), (8, 0.15))
-        self.assertEqual((ja.min_tokens, ja.low_conf), (8, 0.07))
+        self.assertEqual((ja.min_tokens, ja.low_conf), (8, 0.01))
         for spec in (mms, ja):
             with self.subTest(spec.key):
                 self.assertEqual((spec.blank, spec.star_lp, spec.chunk_s, spec.context_s, spec.gpu),

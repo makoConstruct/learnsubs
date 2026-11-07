@@ -1,6 +1,7 @@
 """Target streams: per language and model, a cue's words become the model's token ids.
 
-Standard library only at top level, like models.py.
+Needs pysubs2 at top level (through learnsubs.text's Word); nothing that is loaded with only modal installed
+imports it (remote.py and serve.py do not).
 """
 import json
 from collections.abc import Callable

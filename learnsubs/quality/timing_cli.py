@@ -22,16 +22,20 @@ def acoustic_inputs(path, transcript):
     require(path is not None, 'timing.audio', '--audio is required for bounded alignment')
     require(hashlib.sha256(path.read_bytes()).hexdigest() == transcript.get('audio_sha256'),
             'timing.audio', 'audio must match the transcript fingerprint')
+    from types import SimpleNamespace
     import soundfile as sf
-    from ..align import Aligner
-    from .. import mms
+    from ..align import make_aligner
     audio, rate = sf.read(path, dtype='float32')
     require(rate == 16000 and audio.ndim == 1, 'timing.audio', 'expected mono 16 kHz')
     require(abs(len(audio)/rate - transcript['duration']) <= 1/rate, 'timing.duration')
-    aligner = Aligner(remote=False)
-    emissions, frame_s = aligner.emissions(audio)
-    provenance = {'model': mms.MODEL_ID, 'revision': getattr(aligner.model.config, '_commit_hash', None),
-                  'align_code_sha256': hashlib.sha256(Path(__file__).parents[1].joinpath('align.py').read_bytes()).hexdigest()}
+    aligner = make_aligner(SimpleNamespace(code='ja'), remote=False, force='mms')
+    # The units' words are only known later (context.refine), so the table keeps every column.
+    emissions, frame_s = aligner.emissions(audio, None)
+    package = Path(__file__).parents[1]
+    code = hashlib.sha256()
+    for file in ('align.py', 'ctc/engine.py', f'ctc/streams/{aligner.spec.stream}.py'):
+        code.update(package.joinpath(file).read_bytes())
+    provenance = {'model': aligner.spec.hf_id, 'revision': aligner.spec.revision, 'align_code_sha256': code.hexdigest()}
     return aligner, emissions, frame_s, provenance
 
 

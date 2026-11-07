@@ -29,9 +29,17 @@ and ASS downloads now paginate long semantic groups without changing stored
 timings or word associations.
 
 Generated transcripts retain MAI/Scribe word timestamps without acoustic alignment.
-Supplied native subtitles use the MMS aligner on a Modal T4 GPU (about 2 cents per movie): run `uv run modal setup` once, and add a payment
-method on modal.com (needed for GPUs). It deploys with the pipeline (`./deploy pipeline`, or CI). `--local` runs it on the CPU instead
-(about 2x realtime, so ~1 h for a movie).
+Supplied native subtitles are aligned by a CTC model chosen per language in `learnsubs/ctc/models.py`, on a Modal T4 GPU
+(about 2 cents per movie with MMS): run `uv run modal setup` once, and add a payment method on modal.com (needed for GPUs).
+It deploys with the pipeline as the Modal app `learnsubs-ctc` (`./deploy pipeline`, or CI). `--local` runs it in-process
+on the CPU instead (about 2x realtime with MMS, so ~1 h for a movie). Two models are registered: `mms` (MMS-300m) and
+`reazon-ja` (ReazonSpeech wav2vec2, for Japanese). Japanese defaults to `reazon-ja`: its weights are Apache-2.0, and it
+was trained on ReazonSpeech, whose dataset terms are CDLA-Sharing-1.0 with a use clause under Article 30-4 of the
+Japanese Copyright Act. MMS's weights are CC-BY-NC-4.0, so not for commercial use, and the other spoken languages still
+default to it: Arabic, Chinese, English, French, German, Hebrew, Hindi, Indonesian, Korean, Māori, Persian, Portuguese,
+Russian, Spanish, Swahili, Turkish, Ukrainian and Urdu (`models.non_commercial_languages`). `--model=KEY`
+(`python -m learnsubs`) or `LEARNSUBS_ALIGNER=KEY` uses that model for every language. MMS stays registered for testing
+and development whatever the defaults.
 
 ## Sources (`sections.json`)
 
@@ -50,7 +58,7 @@ ASR-first development path described above.
 |---|---|---|
 | extract | cut a 720p clip, the spoken-language audio, and the src and translation subtitles (ASR transcript when there are no src subtitles) | `clip.mkv src_full.wav src.srt tr.srt` |
 | separate | isolate the dialogue with Kim's MelBand RoFormer (best vocal SDR in audio-separator). Slow on CPU, about 10x realtime. Off by default (`--separate`): word timings on the raw mix were as good on our test clips | `vocals.wav` |
-| align | prepare learner-word timing and reading aids. Generated transcripts inherit ASR timestamps directly. Supplied native subtitles use MMS CTC alignment and subtitle offset estimation on the raw mix, on Modal or locally with `--local`; `--separate` optionally uses vocals for that path | `src_aligned.json` |
+| align | prepare learner-word timing and reading aids. Generated transcripts inherit ASR timestamps directly. Supplied native subtitles use CTC alignment (the language's model in `learnsubs/ctc/models.py`) and subtitle offset estimation on the raw mix, on Modal or locally with `--local`; `--separate` optionally uses vocals for that path | `src_aligned.json` |
 | transcribe | MAI-Transcribe-2 via OpenRouter (Scribe v2 for Persian). Reports how much of each cue was heard, to flag subtitle text that doesn't match the speech | transcription cache and `compare.json` |
 | pair | group src and translation cues that overlap in time into units. Translation cues are kept as written, with their line breaks, dialogue dashes and sound cues; what isn't spoken is shown but never asked about | `units.json` |
 | influence | Jev merges neighbouring units whose translations cross, then asks a Score question for every translation×src word pair whose cues overlap in time, asked from the src side only, phrased as word alignment ("in a word-by-word alignment of this translation, is the English word \"Y\" aligned with the Japanese word 「X」?"; as accurate as asking both ways at half the cost, and it tells repeated words apart). Each word is quoted with its neighbours (`ctx` mode) so look-alikes ("1" vs "01") stay apart | `units_merged.json influence_jev_ctx_srconly_aligned.json` |

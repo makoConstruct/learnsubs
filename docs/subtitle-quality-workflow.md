@@ -2,8 +2,8 @@
 
 `learnsubs.quality` is a separate, experimental path. Production creation does not
 import it. Production uses its language-selected transcriber and retains its word
-timestamps for generated transcripts. Supplied native subtitles still use MMS
-alignment. This choice is automatic, with no UI toggle.
+timestamps for generated transcripts. Supplied native subtitles still use CTC
+alignment (the language's model in `learnsubs/ctc/models.py`; `reazon-ja` for Japanese, MMS for every other language). This choice is automatic, with no UI toggle.
 
 The reusable tools support two different tasks:
 
@@ -217,7 +217,7 @@ It does not interpolate, estimate offsets or call MMS. Missing/ambiguous matches
 remain untimed and are counted in the job log; a transcript with no usable
 matching word timestamps fails explicitly. Reading aids remain available.
 
-Both the hosted pipeline and default section runner retain MMS for supplied
-native subtitles. The standalone `python -m learnsubs.align` command still
-explicitly invokes MMS for development use, as does the optional bounded
-experimental tool described above. Existing archived files are not regenerated.
+Both the hosted pipeline and default section runner retain CTC alignment for
+supplied native subtitles, as does the standalone `python -m learnsubs.align`
+command. The optional bounded experimental tool described above always uses
+MMS. Existing archived files are not regenerated.
