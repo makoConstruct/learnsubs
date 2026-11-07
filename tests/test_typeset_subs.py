@@ -144,5 +144,62 @@ class TypesetSubsTests(unittest.TestCase):
                 self.assertEqual(out.getvalue().strip().splitlines()[-1], f"src: {case['summary']}")
 
 
+def srt(*texts):
+    return "".join(f"{i + 1}\n00:00:0{i + 1},000 --> 00:00:0{i + 1},900\n{t}\n\n" for i, t in enumerate(texts))
+
+
+class ByteOrderMarkTests(unittest.TestCase):
+    """Official Bilibili tracks put a U+FEFF before most cue texts; a word carrying one used to get no runs."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+
+    def convert(self, subs, name="src"):
+        path = self.dir / f"{name}.subs"
+        path.write_text(subs, encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            serve.as_srt(path, self.dir / f"{name}.srt")
+        return (self.dir / f"{name}.srt").read_text(encoding="utf-8")
+
+    def misses(self, code, subs):
+        """Words of src.srt that the timings export can't find in their cue, as with the job's own words."""
+        from learnsubs import langs, text, timings
+        lang = langs.get(code)
+        out = self.convert(subs)
+        self.convert(srt("tr"), "tr")
+        cues = text.load_cues(self.dir / "src.srt", lang.clean)
+        units = [{"id": i, "start": c.start / 1000, "end": c.end / 1000, "tr_words": [],
+                  "src_words": [{"cue": i, "surface": w.surface, "start": None, "end": None} for w in lang.tokenize(c.text)]}
+                 for i, c in enumerate(cues)]
+        exported, misses = timings.export(self.dir, lang, units, {}, with_text=True)
+        return out, exported["source"]["texts"], misses
+
+    def test_chinese_words_after_a_bom_are_found(self):
+        lines = ["\ufeff你只有12个小时", "\ufeff\ufeff您要不还是早点回家吧\ufeff", "她现在\ufeff过得好不好"]
+        ass = HEADER + "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,\ufeff这张是EMMA前天晚上十点\n"
+        for kind, subs in (("srt", srt(*lines)), ("ass", ass)):
+            with self.subTest(kind):
+                out, texts, misses = self.misses("zh", subs)
+                self.assertNotIn("\ufeff", out)
+                self.assertEqual(misses, [])
+        self.assertEqual(self.misses("zh", srt(*lines))[1], ["你只有12个小时", "您要不还是早点回家吧", "她现在过得好不好"])
+
+    def test_spaced_words_after_a_bom_are_found_and_a_zwnj_kept(self):
+        for code, line, want in (("en", "\ufeffHello there", "Hello there"),
+                                 ("fa", "\ufeffمی\u200cخواهم بروم", "می\u200cخواهم بروم")):
+            with self.subTest(code):
+                out, texts, misses = self.misses(code, srt(line))
+                self.assertNotIn("\ufeff", out)
+                self.assertEqual(misses, [])
+                self.assertEqual(texts, [want])
+
+    def test_zero_width_characters_that_are_text_go_through_unchanged(self):
+        """Persian ZWNJ, Hindi ZWJ, Thai/Khmer/Lao ZWSP and the word joiner are part of their text."""
+        lines = ["می\u200cخواهم", "क्\u200dष", "สวัสดี\u200bครับ", "ខ្ញុំ\u200bទៅ", "ສະບາຍ\u200bດີ", "a\u2060b"]
+        self.assertEqual([e.text for e in pysubs2.SSAFile.from_string(self.convert(srt(*lines)))], lines)
+
+
 if __name__ == "__main__":
     unittest.main()

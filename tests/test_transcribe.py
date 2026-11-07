@@ -172,5 +172,17 @@ class SpeechTranscriptionTest(unittest.TestCase):
             clip.assert_not_called()
 
 
+class HallucinationTest(unittest.TestCase):
+    """MAI's stock lines from video credits, in either Chinese script, are dropped; dialogue is not."""
+
+    def test_chinese_credit_lines_in_both_scripts(self):
+        from learnsubs.langs.zh import LANG
+        for line in ("請不吝點讚 訂閱", "请不吝点赞", "订阅", "請不吝點贊", "明镜与点点栏目", "明鏡與點點欄目", "感谢观看",
+                     "感謝觀看", "中文字幕", "Amara.org 社区"):
+            self.assertTrue(LANG.hallucinations.search(line), line)
+        for line in ("第一，你只有十二个小时。", "謝謝你來看我", "我订了位子"):
+            self.assertFalse(LANG.hallucinations.search(line), line)
+
+
 if __name__ == "__main__":
     unittest.main()

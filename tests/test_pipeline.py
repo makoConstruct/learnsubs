@@ -14,16 +14,25 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import httpx
+import numpy as np
 
-from learnsubs import gloss, influence, langs, readings, serve, transcribe
+from learnsubs import gloss, influence, langs, readings, serve, sync, transcribe
 from learnsubs.layers import split
 from learnsubs.sealed import seal, unseal
-from learnsubs.text import Cue, clean_tr
+from learnsubs.text import Cue, clean_tr, load_cues
 
 
 SRT = "1\n00:00:01,000 --> 00:00:02,000\n{}\n"
 LANG = SimpleNamespace(code="fr", name="French", clean=clean_tr, cue_sep=" ", aids=None)
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def released(spans, rate=1.0, late=0, step=(float("inf"), 0)):
+    """Spans (ms) as subtitles made for another release time them: from step's t0 (ms) of the audio on, its d ms later
+    (that release has d ms more there), then run `rate` times slower (another frame rate) and `late` ms late."""
+    t0, d = step
+    return [(round((start + d * (start >= t0)) * rate + late), round((end + d * (start >= t0)) * rate + late))
+            for start, end in spans]
 
 # The gloss prompt as it was when glosses were always English: unchanged, so cached glosses stay valid.
 ENGLISH_PROMPT = """You write a gloss of French film subtitles for people learning French: a very direct English translation of each line.
@@ -88,10 +97,15 @@ class GlossFileTest(unittest.TestCase):
 
 class PipelineTranslationsTest(unittest.TestCase):
     def produce(self, english, invalid_matrix=False, format_version=4,
-                native=True, lang=LANG, said="Bonjour", duration="120", padding=0, gpu_seconds=0.0, family=None, **job_fields):
+                native=True, lang=LANG, said="Bonjour", duration="120", padding=0, gpu_seconds=0.0, family=None,
+                source=SRT.format("Bonjour"), translation=SRT.format("Hello there"), activity=None, offset_stats=None,
+                score=None, truth=None, **job_fields):
         """The layers uploaded, by role, and the events. job_fields: the job's target, trLanguage or minutes, when given.
         native=False: no source subtitles, so transcription, run for real but for the transcriber's answers (`said`),
-        with alignment and MMS unimportable. family: the sealed bytes `base` serves."""
+        with alignment and MMS unimportable. family: the sealed bytes `base` serves. source, translation: the subtitle
+        files; activity: the audio's speech activity (sync.activity); offset_stats and score: the alignment's. truth:
+        where the speech is, (start, end) ms: the alignment then finds a cue starting within 0.3 s of a start of it, and
+        recognises its words well (0.6), and no other (0.1). self.sung: the songs transcription was told of (s)."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         d = Path(self.tmp.name) / "job"
@@ -99,6 +113,8 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.aligned = 0
         self.glossed, self.scored, self.transcribers = [], [], []
         self.spent = spent = []  # (kind, usd, generated)
+        self.logs, self.src_at_align, self.sung = [], None, None
+        self.written, self.at_gloss = {}, {}  # file name: (bytes, st_mtime_ns), as as_srt wrote it and as gloss read it
         events, uploaded = [], {}
 
         self.input_fetches = []
@@ -108,7 +124,7 @@ class PipelineTranslationsTest(unittest.TestCase):
                 self.base_fetched = getattr(self, "base_fetched", 0) + 1
                 return path.write_bytes(family)
             self.input_fetches.append(url)
-            path.write_text({"source": SRT.format("Bonjour"), "english": SRT.format("Hello there"), "audio": "audio"}[url]
+            path.write_text({"source": source, "english": translation, "audio": "audio"}[url]
                             + ("\n2\n00:00:03,000 --> 00:00:04,000\n" + "x" * padding + "\n") * bool(padding) * (url != "audio"))
 
         def command(args, **kwargs):
@@ -119,15 +135,26 @@ class PipelineTranslationsTest(unittest.TestCase):
         def align(_, directory, lang, spend):
             self.aligned += 1
             spend(0.004)  # a reading aid
-            (directory / "src_aligned.json").write_text(json.dumps({"cues": [{
-                "start": 1, "end": 2, "offset": 0, "text": "Bonjour",
-                "words": [{"surface": "Bonjour", "start": 1, "end": 2}],
-            }]}))
+            self.src_at_align = (directory / "src.srt").read_bytes()
+            loaded = load_cues(directory / "src.srt", lang.clean)
+            fits = [truth is not None and any(abs(c.start - start) <= 300 for start, _ in truth) for c in loaded]
+            stats = offset_stats if truth is None else {"cues_used": len(loaded), "within_0.3s": sum(fits) / len(loaded)}
+            cues = [{"start": c.start / 1000, "end": c.end / 1000, "offset": 0, "text": c.text,
+                     "words": [{"surface": c.text, "start": c.start / 1000, "end": c.end / 1000,
+                                **({} if truth is None and score is None else
+                                   {"score": score if truth is None else 0.6 if fit else 0.1})}]}
+                    for c, fit in zip(loaded, fits)]
+            (directory / "src_aligned.json").write_text(json.dumps(
+                {"cues": cues, **({} if stats is None else {"offset_stats": stats})}))
 
         def clip(client, wav, a, b, lang, prompt=None):
             self.transcribers.append(lang.transcriber)
             return {"segments": [{"text": said, "start": 1, "end": 2}], "words": [{"word": said, "start": 1, "end": 1.9}],
                     "usage": {"cost": 0.03}}
+
+        def chunks(wav, total, cues=(), songs=()):
+            self.sung = list(songs)
+            return [(0.0, 3.0)], [{"start": 0.0, "end": 3.0}]
 
         async def reading_aids(lang, todo, spend):
             spend(0.004)
@@ -135,6 +162,8 @@ class PipelineTranslationsTest(unittest.TestCase):
 
         async def generate(directory, lang, progress, target="en", spend=None):
             self.glossed.append(target)
+            self.at_gloss = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in map(directory.joinpath, ("src.srt", "tr.srt"))
+                             if p.exists()}
             spend(0.01)
             (directory / "gloss.srt").write_text(SRT.format("Good day"))
             return 0.01
@@ -150,13 +179,22 @@ class PipelineTranslationsTest(unittest.TestCase):
             prefix.with_suffix(".json").write_text(json.dumps({str(u["id"]): [[value] * len(u["src_words"]) for _ in u["tr_words"]] for u in units}))
             Path(str(prefix) + ".cost.json").write_text('{"cost":0.02}')
 
+        def as_srt(path, out, **kwargs):
+            songs = real_as_srt(path, out, **kwargs)
+            os.utime(out, ns=(1_000_000_000, 1_000_000_000))  # long ago: a rewrite, however quick, changes it
+            self.written[out.name] = (out.read_bytes(), out.stat().st_mtime_ns)
+            return songs
+
+        real_as_srt = serve.as_srt
+
         def upload(url, *, content, **kwargs):
             uploaded[url] = unseal(content, "12" * 32)
             return SimpleNamespace(status_code=200, raise_for_status=lambda: None)
 
         rep = SimpleNamespace(
             send=lambda *batch, **kwargs: events.extend(batch) or True, stage=lambda *args, **kwargs: None,
-            spend=lambda kind, usd, generated=False: spent.append((kind, usd, generated)), log=lambda *args: None,
+            spend=lambda kind, usd, generated=False: spent.append((kind, usd, generated)),
+            log=lambda *args: self.logs.append(args),
             upload_urls=lambda roles: {role: {"url": role, "key": f"stored/{role}"} for role in roles},
         )
         inputs = {"audio": "audio", "src_subs": "source"}
@@ -171,11 +209,12 @@ class PipelineTranslationsTest(unittest.TestCase):
         with patch.dict("sys.modules", {"learnsubs.align": aligner} if native else blocked), \
                 patch.object(langs, "get", return_value=lang), patch.object(serve, "fetch", fetch), \
                 patch.object(transcribe, "transcribe_clip", clip), \
-                patch.object(transcribe, "sound_chunks", return_value=([(0.0, 3.0)], [{"start": 0.0, "end": 3.0}])), \
+                patch.object(transcribe, "sound_chunks", chunks), \
                 patch.object(readings, "_annotate", reading_aids), \
                 patch.object(serve.subprocess, "run", command), patch.object(serve.tempfile, "mkdtemp", return_value=str(d)), \
                 patch.object(gloss, "gloss_srt", generate), patch.object(influence, "run_section", influences), \
-                patch("httpx.put", upload):
+                patch("httpx.put", upload), patch.object(serve, "as_srt", as_srt), \
+                patch.object(sync, "activity", lambda wav: np.zeros(1200) if activity is None else activity):
             job = {"lang": "fr", "key": "12" * 32, "audioTrack": 7, "inputs": inputs, "formatVersion": format_version,
                    **job_fields}
             serve.run(job, rep)
@@ -359,11 +398,329 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertIn({"type": "generated", "sides": ["gloss"]}, events)
         self.assertEqual([(t["kind"], t["language"]) for t in self.done["translations"]], [("gloss", "ja")])
 
+    def speech(self, seconds=300):
+        """Speech in 1-4 s bursts over `seconds` (5 minutes), (start, end) in ms, and the audio's activity for it."""
+        rng, t, spans = np.random.default_rng(0), 800, []
+        while t < seconds * 1000:
+            d = int(rng.uniform(1000, 4000))
+            spans.append((t, t + d))
+            t += d + int(rng.uniform(500, 4000))
+        return spans, sync.cue_mask(spans, round(seconds / sync.FRAME_S))
+
+    def subtitles(self, spans, text, late=0):
+        """An SRT of spans `late` ms late, without the lines that would come before the start."""
+        stamp = lambda ms: f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+        return "".join(f"{i}\n{stamp(s + late)} --> {stamp(e + late)}\n{text}\n\n"
+                       for i, (s, e) in enumerate(spans, 1) if s + late >= 0)
+
+    def moved(self):
+        return [line for _, line, *_ in self.logs if " off the " in line]
+
+    def cues_at_gloss(self, name):
+        import pysubs2
+        return [(e.start, e.end) for e in pysubs2.SSAFile.from_string(self.at_gloss[name][0].decode())]
+
+    def pair(self, src_late, tr_late, gapless=False):
+        """A job whose source has a cue per burst of speech and whose translation merges or drops every fourth: each
+        `late` ms late. gapless: each translation line runs until the next one starts. Returns the spans of both."""
+        spans, activity = self.speech()
+        tr_spans = [span for i, span in enumerate(spans) if i % 4]
+        if gapless:
+            tr_spans = [(start, next_start) for (start, _), (next_start, _) in zip(tr_spans, tr_spans[1:])]
+        self.produce(english=True, source=self.subtitles(spans, "Bonjour", late=src_late),
+                     translation=self.subtitles(tr_spans, "Hello there", late=tr_late), activity=activity)
+        return spans, tr_spans
+
+    def test_subtitles_of_one_release_far_off_the_audio_are_both_moved_onto_it_before_anything_reads_them(self):
+        spans, tr_spans = self.pair(35_200, 35_200)
+        src_line, tr_line = self.moved()
+        self.assertRegex(src_line, r"^src: subtitles off the audio \(\+35\.2 s\), moved \(confidence \d+\.\d\)$")
+        self.assertRegex(tr_line, r"^tr: subtitles off the source \(\+35\.2 s\), moved \(confidence \d+\.\d\)$")
+        self.assertEqual((self.cues_at_gloss("src.srt"), self.cues_at_gloss("tr.srt")), (spans, tr_spans))
+        self.assertEqual(self.at_gloss["src.srt"][0], self.src_at_align)
+
+    def test_a_late_source_is_moved_and_a_translation_on_the_audio_left_alone(self):
+        spans, _ = self.pair(35_200, 0)
+        [line] = self.moved()
+        self.assertRegex(line, r"^src: subtitles off the audio \(\+35\.2 s\), moved")
+        self.assertEqual(self.cues_at_gloss("src.srt"), spans)
+        self.assertEqual(self.at_gloss["tr.srt"], self.written["tr.srt"])  # bytes and mtime
+
+    def test_a_late_translation_is_moved_onto_its_source(self):
+        _, tr_spans = self.pair(0, 35_200)
+        [line] = self.moved()
+        self.assertRegex(line, r"^tr: subtitles off the source \(\+35\.2 s\), moved")
+        self.assertEqual(self.cues_at_gloss("tr.srt"), tr_spans)
+        self.assertEqual(self.at_gloss["src.srt"], self.written["src.srt"])
+
+    def test_a_late_translation_is_found_by_its_line_starts_against_the_sources(self):
+        """Lines that run into each other leave no on/off pattern to compare, on the audio or on the source's cues."""
+        _, tr_spans = self.pair(0, 35_200, gapless=True)
+        [line] = self.moved()
+        self.assertRegex(line, r"^tr: subtitles off the source \(\+35\.2 s\), moved")
+        self.assertEqual(self.cues_at_gloss("tr.srt"), tr_spans)
+        self.assertEqual(self.at_gloss["src.srt"], self.written["src.srt"])
+
+    def test_synced_subtitles_reach_the_stages_untouched(self):
+        self.pair(0, 0)
+        self.assertEqual(self.moved(), [])
+        self.assertEqual(self.at_gloss, self.written)  # bytes and mtime, both sides
+        self.assertEqual(self.src_at_align, self.written["src.srt"][0])
+
+    def test_a_transcribed_job_still_moves_its_translation_onto_the_audio(self):
+        spans, activity = self.speech()
+        self.produce(english=True, native=False, lang=langs.get("fr"),
+                     translation=self.subtitles(spans, "Hello there", late=-20_000), activity=activity)
+        [line] = self.moved()
+        self.assertRegex(line, r"^tr: subtitles off the audio \(-20\.0 s\), moved")
+        self.assertEqual(self.cues_at_gloss("tr.srt"), [span for span in spans if span[0] >= 20_000])
+
+    def assertCuesNear(self, got, want, tol_ms=100):
+        """The same number of cues, each within tol_ms of where it should be."""
+        self.assertEqual(len(got), len(want))
+        off = [(g, w) for g, w in zip(got, want) if max(abs(a - b) for a, b in zip(g, w)) > tol_ms]
+        self.assertEqual(off, [])
+
+    FPS_CUT = {"rate": 25 / sync.FILM, "late": 12_000, "step": (600_000, 8_000)}  # 25 fps, 8 s more from 10:00
+
+    def test_a_release_at_another_frame_rate_and_cut_is_mapped_back_on_both_sides(self):
+        """Both sides made for a 25 fps release (4% slower), 12 s late, with 8 s more from 10:00 of the audio: the
+        source is mapped onto the audio and its translation onto the source, each in two parts."""
+        spans, activity = self.speech(1200)
+        tr_spans = [span for i, span in enumerate(spans) if i % 4]  # merged or dropped lines
+        self.produce(english=True, source=self.subtitles(released(spans, **self.FPS_CUT), "Bonjour"),
+                     translation=self.subtitles(released(tr_spans, **self.FPS_CUT), "Hello there"), activity=activity,
+                     truth=spans)
+        src_line, tr_line = self.moved()
+        parts = r"in 2 parts \(x25/23\.976 \+12\.0 s to 10:00, x25/23\.976 \+20\.3 s after\), moved$"
+        self.assertRegex(src_line, r"^src: subtitles off the audio " + parts)
+        self.assertRegex(tr_line, r"^tr: subtitles off the source " + parts)
+        self.assertCuesNear(self.cues_at_gloss("src.srt"), spans)
+        self.assertCuesNear(self.cues_at_gloss("tr.srt"), tr_spans)
+        self.assertEqual(self.at_gloss["src.srt"][0], self.src_at_align)
+
+    def test_a_release_at_another_frame_rate_is_one_part_with_its_rate(self):
+        spans, activity = self.speech(1200)
+        tr_spans = [span for i, span in enumerate(spans) if i % 4]
+        release = {"rate": 25 / sync.FILM, "late": 12_000}
+        self.produce(english=True, source=self.subtitles(released(spans, **release), "Bonjour"),
+                     translation=self.subtitles(released(tr_spans, **release), "Hello there"), activity=activity)
+        src_line, tr_line = self.moved()
+        self.assertRegex(src_line, r"^src: subtitles off the audio \(x25/23\.976, \+12\.0 s\), moved \(confidence \d+\.\d\)$")
+        self.assertRegex(tr_line, r"^tr: subtitles off the source \(x25/23\.976, \+12\.0 s\), moved \(confidence \d+\.\d\)$")
+        self.assertCuesNear(self.cues_at_gloss("src.srt"), spans)
+        self.assertCuesNear(self.cues_at_gloss("tr.srt"), tr_spans)
+
+    def test_a_translation_on_the_audio_stays_when_its_source_is_mapped_back(self):
+        spans, activity = self.speech(1200)
+        tr_spans = [span for i, span in enumerate(spans) if i % 4]
+        self.produce(english=True, source=self.subtitles(released(spans, **self.FPS_CUT), "Bonjour"),
+                     translation=self.subtitles(tr_spans, "Hello there"), activity=activity, truth=spans)
+        [line] = self.moved()
+        self.assertRegex(line, r"^src: subtitles off the audio in 2 parts")
+        self.assertCuesNear(self.cues_at_gloss("src.srt"), spans)
+        self.assertEqual(self.at_gloss["tr.srt"], self.written["tr.srt"])  # bytes and mtime
+
+    def test_a_translation_of_another_cut_is_mapped_onto_its_source_in_two_parts(self):
+        spans, activity = self.speech(1200)
+        tr_spans = [span for i, span in enumerate(spans) if i % 4]
+        self.produce(english=True, source=self.subtitles(spans, "Bonjour"), activity=activity, truth=spans,
+                     translation=self.subtitles(released(tr_spans, step=(600_000, 8_000)), "Hello there"))
+        [line] = self.moved()
+        self.assertRegex(line, r"^tr: subtitles off the source in 2 parts \(\+0\.0 s to 10:00, \+8\.0 s after\), moved$")
+        self.assertEqual(self.cues_at_gloss("tr.srt"), tr_spans)
+        self.assertEqual(self.at_gloss["src.srt"], self.written["src.srt"])  # bytes and mtime
+
+    def test_lines_of_a_stretch_the_audio_lacks_are_dropped_and_counted(self):
+        """The source's release has 90 s more from 10:00, with lines of its own there (a promo)."""
+        spans, activity = self.speech(1200)
+        rng = np.random.default_rng(5)
+        promo = [(t, t + int(rng.uniform(1000, 3000))) for t in np.sort(rng.integers(601_000, 686_000, 20)).tolist()]
+        source = sorted(released(spans, step=(600_000, 90_000)) + promo)
+        self.produce(english=True, source=self.subtitles(source, "Bonjour"), activity=activity, truth=spans,
+                     translation=self.subtitles(spans, "Hello there"))
+        src_line = self.moved()[0]
+        got = self.cues_at_gloss("src.srt")
+        dropped = len(source) - len(got)
+        self.assertGreater(dropped, 0)
+        self.assertRegex(src_line, r"^src: subtitles off the audio in 2 parts \(\+0\.0 s to \d+:\d\d, \+90\.0 s after; "
+                                   rf"{dropped} lines dropped\), moved$")
+        self.assertLessEqual(set(spans), set(got))  # every real line, where it was said
+
+    def test_a_translation_too_loose_for_the_audio_is_moved_by_its_corrected_source(self):
+        """Both sides of one release, 35.2 s late. The translation has a line for every two of the source's, each
+        running into the next and starting up to 0.3 s off the speech: on the audio no clear peak (by its cues or its
+        line starts), and none on the source as it came in either (the two are in step). Only the source, once moved,
+        places it."""
+        spans, activity = self.speech()
+        rng = np.random.default_rng(1)
+        starts = [start + int(rng.integers(-300, 301)) for start, _ in spans[::2]]
+        tr_spans = [(start, next_start) for start, next_start in zip(starts, starts[1:])]
+        late = [(start + 35_200, end + 35_200) for start, end in tr_spans]
+        for onsets in (False, True):
+            self.assertLess(sync.coarse_offset(activity, (sync.onset_mask if onsets else sync.cue_mask)(late, 3000))[1],
+                            sync.MIN_Z)
+            self.assertIsNone(sync.time_map(activity, late, onsets=onsets))
+        self.assertIsNone(sync.time_map(sync.onset_mask(released(spans, late=35_200), 3000), late, onsets=True))
+        self.produce(english=True, source=self.subtitles(spans, "Bonjour", late=35_200),
+                     translation=self.subtitles(tr_spans, "Hello there", late=35_200), activity=activity)
+        src_line, tr_line = self.moved()
+        self.assertRegex(tr_line, r"^tr: subtitles off the source \(\+35\.2 s\), moved")
+        self.assertEqual(self.cues_at_gloss("tr.srt"), tr_spans)
+
+    def test_the_song_windows_of_a_moved_side_are_mapped_with_it(self):
+        """A transcribed job: the translation, 35.2 s late with 8 s more from 10:00, has an OP's lyrics in four songs.
+        The first is all before the audio starts, the second straddles its start, the fourth its cut: each part of it
+        goes as the lines either side of the cut do."""
+        import pysubs2
+        spans, activity = self.speech(1200)
+        release = {"late": 35_200, "step": (600_000, 8_000)}
+        lines = released(spans, **release)
+        subs = pysubs2.SSAFile()
+        subs.styles["OP"] = pysubs2.SSAStyle()
+        for start, end in lines:
+            subs.append(pysubs2.SSAEvent(start=start, end=end, text="Hello there"))
+        songs = [(5_000, 25_000), (30_000, 50_000), (435_200, 465_200), (630_000, 660_000), (943_200, 993_200)]
+        for first, last in songs:
+            for t in range(first, last, 5_000):
+                subs.append(pysubs2.SSAEvent(start=t, end=t + 5_000, style="OP", text="la la"))
+        ass = subs.to_string("ass")  # in hundredths of a second
+        cut = next(e.start for e in pysubs2.SSAFile.from_string(ass) if e.style != "OP" and e.start >= 643_200)
+        self.produce(english=True, native=False, lang=langs.get("fr"), translation=ass, activity=activity)
+        [line] = self.moved()
+        self.assertRegex(line, r"^tr: subtitles off the audio in 2 parts \(\+35\.2 s to 10:00, \+43\.2 s after\), moved$")
+        self.assertEqual(self.sung, [(0.0, 14.8), (400.0, 430.0), ((630_000 - 35_200) / 1000, (cut - 35_200) / 1000),
+                                     ((cut - 43_200) / 1000, (660_000 - 43_200) / 1000), (900.0, 950.0)])
+
+    def test_the_gate_passes_a_stepped_job_mapped_back_and_fails_one_that_doesnt_fit(self):
+        spans, activity = self.speech(1200)
+        stepped = self.subtitles(released(spans, **self.FPS_CUT), "Bonjour")
+        self.produce(english=True, source=stepped, activity=activity, truth=spans)
+        self.assertEqual(len(self.moved()), 1)
+        self.assertEqual(len(self.scored), 2)  # paired and scored: the gate let it through
+        with self.subTest("the same job left where it was"), patch.object(sync, "sync_srt", return_value=None), \
+                self.assertRaisesRegex(ValueError, "these subtitles don't match the audio"):
+            self.produce(english=True, source=stepped, activity=activity, truth=spans)
+        rng = np.random.default_rng(9)
+        unrelated = sorted({(t, t + int(rng.uniform(1000, 4000))) for t in rng.integers(0, 1_190_000, len(spans)).tolist()})
+        with self.subTest("another episode's"), self.assertRaisesRegex(ValueError, "these subtitles don't match the audio"):
+            self.produce(english=True, source=self.subtitles(unrelated, "Bonjour"), activity=activity, truth=spans)
+        self.assertEqual(self.moved(), [])
+        self.assertEqual(self.scored, [])
+
+    def test_subtitles_that_dont_match_the_audio_fail_before_influence_is_paid_for(self):
+        with self.assertRaisesRegex(ValueError, "these subtitles don't match the audio: only 18% of their lines fit"):
+            self.produce(english=True, offset_stats={"cues_used": 138, "within_0.3s": 0.18}, score=0.22)
+        self.assertEqual(self.scored, [])
+        self.assertNotIn("influence", [kind for kind, *_ in self.spent])
+        self.produce(english=True, offset_stats={"cues_used": 138, "within_0.3s": 0.38}, score=0.52)  # an English dub
+
     def test_bad_languages_are_rejected_before_work(self):
         for languages in ({"target": "xx"}, {"target": "und"}, {"target": "EN"}, {"trLanguage": "xx"}):
             with self.subTest(**languages), self.assertRaises(ValueError):
                 self.produce(english=True, **languages)
             self.assertEqual(self.aligned, 0)
+
+
+class MovedSubtitlesTest(unittest.TestCase):
+    """What serve.run does with a time map besides the file sync.sync_srt rewrites: its song windows, its log line."""
+    INF = float("inf")
+
+    def cut(self):
+        """A translation 35.2 s late whose release has 8 s more from 10:00 of the audio (its subtitle time 10:35.2)."""
+        return sync.TimeMap([sync.Segment(-self.INF, 643_200, 1.0, 35_200), sync.Segment(643_200, self.INF, 1.0, 43_200)])
+
+    def test_a_window_across_a_cut_takes_the_union_of_its_parts(self):
+        """Each part as a cue starting there goes: the part before the cut by the earlier lag, the part after by the
+        later. With 8 s more in the subtitles there, the two overlap: together they are the song on the audio."""
+        got = serve.moved_windows(self.cut(), [[630_000, 660_000]])
+        self.assertEqual(got, [[594_800, 608_000], [600_000, 616_800]])
+        self.assertEqual((min(a for a, _ in got), max(b for _, b in got)), (594_800, 616_800))
+
+    def test_a_window_ending_at_or_before_the_audio_starts_is_removed_and_one_straddling_it_clamped(self):
+        m = self.cut()
+        self.assertEqual(serve.moved_windows(m, [[5_000, 25_000], [20_000, 35_200], [30_000, 50_000]]), [[0, 14_800]])
+        self.assertEqual(serve.moved_windows(m, []), [])
+
+    def test_documented_limit_a_window_inside_an_inserted_stretch_is_mapped_onto_real_audio(self):
+        """KNOWN LIMIT. The subtitles' release has 90 s more from 10:00 (an insert song, its lyrics taken out as a song
+        window). time_map's segments cover all subtitle time, one cut between two cues, so nothing marks the inserted
+        stretch: the window goes by the segment holding it, like any other, and lands on 86 s of real audio (44 s of speech
+        in it here), which a transcribed job then leaves untranscribed (as promo lines in such a stretch can survive)."""
+        spans, activity = PipelineTranslationsTest.speech(self, 1200)
+        m = sync.time_map(activity, released(spans, step=(600_000, 90_000)))
+        self.assertEqual([s.lag_ms for s in m.segments], [0.0, 90_000.0])
+        segment = m.segment(602_000)
+        got = serve.moved_windows(m, [[602_000, 688_000]])
+        self.assertEqual(got, [[round(segment.to_audio(602_000)), round(segment.to_audio(688_000))]])  # not removed
+        self.assertTrue(any(a < end and start < b for start, end in spans for a, b in got))  # on real speech
+
+    def test_defensive_a_window_in_no_segment_is_removed(self):
+        """Defensive only: time_map never leaves subtitle time outside its segments, but a TimeMap may, and apply drops
+        a cue starting there; a window's part there goes the same way."""
+        m = sync.TimeMap([sync.Segment(-self.INF, 700_000, 1.0, 0), sync.Segment(800_000, self.INF, 1.0, -10_000)])
+        self.assertEqual(serve.moved_windows(m, [[720_000, 780_000], [690_000, 810_000]]),
+                         [[690_000, 700_000], [810_000, 820_000]])
+
+    def moved(self, segments, dropped=0, z=7.63):
+        return {"segments": segments, "dropped": dropped, "z": z, "lag": 0.0, "rate": segments[0][2] if segments else 1.0}
+
+    def test_the_log_line(self):
+        inf, film = self.INF, 25 / sync.FILM
+        cases = [
+            (self.moved([(-inf, inf, 1.0, 35.2)]), "audio", "subtitles off the audio (+35.2 s), moved (confidence 7.6)"),
+            (self.moved([(-inf, inf, 1.0, -20.0)], dropped=1), "source",
+             "subtitles off the source (-20.0 s; 1 line dropped), moved (confidence 7.6)"),
+            (self.moved([(-inf, inf, film, 12.0 / film)]), "audio",
+             "subtitles off the audio (x25/23.976, +12.0 s), moved (confidence 7.6)"),
+            (self.moved([(-inf, inf, 1.0058, -0.01)]), "audio",  # a drift: no standard ratio
+             "subtitles off the audio (x1.0058, +0.0 s), moved (confidence 7.6)"),
+            (self.moved([(-inf, inf, 1 + 0.1 / 60, 3.0)]), "audio",  # 0.1 s/min: small, but a real drift
+             "subtitles off the audio (x1.0017, +3.0 s), moved (confidence 7.6)"),
+            (self.moved([(-inf, inf, 1.0007, 0.0)]), "audio",  # just past the 0.05% a rate is shown from
+             "subtitles off the audio (x1.0007, +0.0 s), moved (confidence 7.6)"),
+            (self.moved([(-inf, 693.0, 0.9998, 0.0), (693.0, inf, 1.0003, 8.0)]), "audio",  # fitted slopes of noise
+             "subtitles off the audio in 2 parts (+0.0 s to 11:25, +8.0 s after), moved"),
+            (self.moved([(-inf, 600.0, film * 1.00004, 11.5), (600.0, inf, film * 0.99997, 19.5)]), "audio",
+             "subtitles off the audio in 2 parts (x25/23.976 +12.0 s to 9:16, x25/23.976 +20.3 s after), moved"),
+            (self.moved([]), "audio", "subtitles off the audio, moved (confidence 7.6)"),
+            (self.moved([(-inf, 770.1, 1.0, 0.1), (770.1, inf, 1.0, 90.1)], dropped=3), "source",
+             "subtitles off the source in 2 parts (+0.1 s to 11:20, +90.1 s after; 3 lines dropped), moved"),
+            (self.moved([(-inf, 3600.0, 1.0, 0.0), (3600.0, 4000.0, 1.0, -90.0), (4000.0, inf, 1.0, 8.0)]), "audio",
+             "subtitles off the audio in 3 parts (+0.0 s to 1:00:00, -90.0 s to 1:06:32, +8.0 s after), moved"),
+        ]
+        for moved, reference, line in cases:
+            with self.subTest(line):
+                self.assertEqual(serve.moved_note(moved, reference), line)
+
+
+class AlignmentGateTest(unittest.TestCase):
+    def result(self, cues_used, within, score, cues=138):
+        return {"offset_stats": {"cues_used": cues_used, "median": 0.1, "within_0.3s": within},
+                "cues": [{"words": [{"score": score}, {"score": None}]} for _ in range(cues)]}
+
+    def test_subtitles_for_another_cut_fail(self):
+        with self.assertRaisesRegex(ValueError, r"^these subtitles don't match the audio: only 18% of their lines fit "
+                                                r"their speech and its words were recognised with 0\.22 confidence; "
+                                                r"they may be for another cut or episode$"):
+            serve.check_alignment(self.result(138, 0.18, 0.22))
+
+    def test_loosely_matching_subtitles_pass(self):
+        for within, score in ((0.38, 0.52),  # an English dub against subtitles translated from the original
+                              (0.32, 0.242),  # a dub slice whose subtitles mismatch: the AND keeps it
+                              (0.18, 0.31), (0.25, 0.22), (0.66, 0.57), (0.72, 0.62)):
+            with self.subTest(within=within, score=score):
+                serve.check_alignment(self.result(138, within, score))
+
+    def test_too_few_cues_to_tell_pass(self):
+        serve.check_alignment(self.result(10, 0.18, 0.22, cues=10))
+        serve.check_alignment(self.result(19, 0.0, 0.0))
+
+    def test_without_offsets_or_scores_it_passes(self):
+        serve.check_alignment({"offset_stats": {"cues_used": 0}, "cues": [{"words": [{"score": 0.1}]}] * 30})
+        serve.check_alignment({"cues": [{"words": [{"score": 0.1}]}] * 30})
+        serve.check_alignment({"offset_stats": {"cues_used": 138, "within_0.3s": 0.1},
+                               "cues": [{"words": [{"score": None}, {"surface": "x"}]}] * 30})
 
 
 class LimitsTest(unittest.TestCase):

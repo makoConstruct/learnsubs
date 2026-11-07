@@ -29,6 +29,32 @@ class ColsTest(unittest.TestCase):
         self.assertEqual(cols("é"), 1)
         self.assertEqual(cols("नमस्ते"), 4)
 
+    # The same table is in web/src/lib/render/width.spec.ts (ZERO_WIDTH_CASES): keep the two equal.
+    ZERO_WIDTH_CASES = [
+        ("\ufeff你好", 4),  # a BOM before CJK
+        ("می\u200cخواهم", 7),  # Persian میخواهم with its ZWNJ
+        ("\u0600١٢٣", 4),  # Arabic number sign + digits: drawn, as before
+        ("\u0601\u0602\u0603\u0604\u0605\u06dd", 6),  # the other drawn Arabic format characters
+        ("\u200b\u200c\u200d\u200e\u200f", 0),  # ZWSP ZWNJ ZWJ LRM RLM
+        ("\u2060\u2061\u2062\u2063\u2064", 0),  # WJ and the invisible math operators
+        ("\ufeff", 0),
+        ("你\u200b好\u2060吗", 6),
+        ("a\u200bb", 2),
+        ("\u200a\u00ad\u2065\u2010\u180e\u061c\u206a", 7),  # neighbours outside the set keep one column
+    ]
+
+    def test_invisible_format_characters_take_no_column(self):
+        for text, n in self.ZERO_WIDTH_CASES:
+            with self.subTest(text=text.encode("unicode_escape").decode()):
+                self.assertEqual(cols(text), n)
+
+    def test_a_zero_width_space_does_not_change_line_breaks(self):
+        def words(*surfaces):
+            return [{"surface": s, "core": s} for s in surfaces]
+        plain_lines = render.break_tr(words("你好", "世界"), 8, "")
+        self.assertEqual(plain_lines, [[0, 1]])
+        self.assertEqual(render.break_tr(words("你\u200b好", "世\u200b界"), 8, ""), plain_lines)
+
 
 class TranslationLinesTest(unittest.TestCase):
     def test_unspaced_translations_are_drawn_without_spaces(self):

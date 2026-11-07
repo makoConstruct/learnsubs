@@ -78,7 +78,7 @@ TORCH = ("torch==2.14.1", "torchaudio==2.11.0")
 PACKAGES = ("transformers==5.18.0", "huggingface-hub==1.33.0", "fugashi==1.5.2", "unidic-lite==1.0.8", "pykakasi==2.3.0",
             "pysubs2==1.9.0", "numpy==2.5.3", "soundfile==0.14.0", "httpx==0.28.1", "certifi==2026.10.19",
             "num2words==0.5.14", "uroman==1.3.1.1", "jieba==0.42.1", "icu4py==1.1.0", "pypinyin==0.55.0", "cn2an==0.5.24",
-            "cryptography==50.0.2", "fastapi[standard]==0.142.2")
+            "opencc-python-reimplemented==0.1.7", "cryptography==50.0.2", "fastapi[standard]==0.142.2")
 
 app = modal.App(APP_NAME)
 
@@ -287,12 +287,96 @@ def check_coverage(srt: Path, source: dict) -> None:
         raise ValueError(f"these subtitles cover {share:.0%} of the source's dialogue, less than {MIN_SOURCE_OVERLAP:.0%}")
 
 
+def check_alignment(result: dict) -> None:
+    """Fail a job whose supplied subtitles don't fit the audio (align_section's result): few cues near where their
+    speech was found, and its words poorly recognised. A dub against subtitles translated from the original passes."""
+    stats = result.get("offset_stats") or {}
+    scores = [w["score"] for c in result.get("cues", []) for w in c["words"] if w.get("score") is not None]
+    if not scores or "within_0.3s" not in stats:
+        return
+    fit, confidence = stats["within_0.3s"], sum(scores) / len(scores)
+    if stats.get("cues_used", 0) >= 20 and fit < 0.25 and confidence < 0.30:
+        raise ValueError(f"these subtitles don't match the audio: only {fit:.0%} of their lines fit their speech and "
+                         f"its words were recognised with {confidence:.2f} confidence; they may be for another cut or "
+                         "episode")
+
+
+def _clock(seconds: float) -> str:
+    """m:ss, or h:mm:ss from an hour on."""
+    s = max(0, round(seconds))
+    return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
+def moved_note(moved: dict, reference: str) -> str:
+    """The log's account of subtitles sync.sync_srt moved onto the `reference` ("audio" or "source"): how late they
+    were (the subtitles' time at the reference's start), with the rate when they were made for another frame rate
+    (named, within 1e-4 of a standard ratio) or drift (0.05% or more: 0.1 s/min is 0.17%; less is a fitted slope's
+    noise); in parts where the timing steps, each up to where the next takes over on the reference (the earlier of
+    where it ends and where the next starts: the cut, whichever has the stretch the other lacks); the lines dropped."""
+    from .sync import RATIOS, rate_name
+
+    def part(rate, lag, sep):
+        late = f"{round(rate * lag, 1) + 0.0:+.1f} s"
+        standard = next((r for r in RATIOS[1:] if abs(rate - r) < 1e-4), None)
+        if standard is None and abs(rate - 1) < 5e-4:
+            return late
+        return f"x{rate_name(standard or rate)}{sep}{late}"
+
+    segments, dropped = moved["segments"], moved["dropped"]
+    tail = f"; {dropped} line{'s' * (dropped != 1)} dropped" if dropped else ""
+    if not segments:  # sync_srt always gives one or more
+        return f"subtitles off the {reference}{f' ({tail[2:]})' if tail else ''}, moved (confidence {moved['z']:.1f})"
+    if len(segments) == 1:
+        _, _, rate, lag = segments[0]
+        return f"subtitles off the {reference} ({part(rate, lag, ', ')}{tail}), moved (confidence {moved['z']:.1f})"
+    parts = [f"{part(rate, lag, ' ')} to {_clock(min(end / rate - lag, end / next_rate - next_lag))}"
+             for (_, end, rate, lag), (_, _, next_rate, next_lag) in zip(segments, segments[1:])]
+    parts.append(f"{part(*segments[-1][2:], ' ')} after")
+    return f"subtitles off the {reference} in {len(segments)} parts ({', '.join(parts)}{tail}), moved"
+
+
+def moved_windows(time_map, windows) -> list[list[int]]:
+    """Song windows ([start, end] ms) on the timeline the subtitles were moved to by `time_map` (sync.TimeMap): each
+    part of a window in one segment is mapped as a cue starting there would be (TimeMap.apply: removed when it ends
+    at or before 0, its start clamped at 0), so a window across a cut becomes its parts, whose union is the song on
+    the audio. Known limit: a window inside a stretch the audio lacks (subtitle time inserted at a cut) can't be told
+    from any other, since time_map's segments cover all subtitle time; it is mapped like the rest and may land on
+    real speech, which a transcribed job then leaves untranscribed (as promo lines in such a stretch can survive).
+    Defensively, a part in no segment is removed, as apply drops a cue starting there."""
+    out = []
+    for start, end in windows:
+        for segment in time_map.segments:
+            lo, hi = max(start, segment.sub_from_ms), min(end, segment.sub_to_ms)
+            if lo < hi and (window := time_map.apply(lo, hi)):
+                out.append(list(window))
+    return sorted(out)
+
+
+def coarse_sync(d: Path, sides: dict) -> None:
+    """Subtitles made for another release can be far off this audio (src_mono16k.wav): src.srt and tr.srt (the sides
+    present, by side their song windows) are put on its timeline before anything reads them (gloss.srt, the source
+    layer's cue times and pairing all go by these files), their song windows with them. The source goes by the audio;
+    a translation by the corrected source's line starts (its timing can follow the speech too loosely to be found on
+    the audio), or by the audio when there is none."""
+    from . import sync
+    act = sync.activity(d / "src_mono16k.wav")
+    for side in sides:  # src first
+        onsets = side == "tr" and "src" in sides
+        reference = "source" if onsets else "audio"
+        against = sync.srt_mask(d / "src.srt", len(act), onsets=True) if onsets else act
+        if moved := sync.sync_srt(d / f"{side}.srt", against, onsets=onsets):
+            print(f"{side}: {moved_note(moved, reference)}")
+            sides[side] = moved_windows(moved["map"], sides[side])
+
+
 def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> list[list[int]]:
     """The viewer's subtitles (SRT or ASS, as extracted in the browser) as the src.srt / tr.srt the stages read
     (tr.srt: the translation, whatever its language). `other`: the other side's subtitles, whose timings help tell
     typeset dialogue from signs. Returns where the songs whose lyrics were taken out play (song_windows)."""
     import pysubs2
     subs = pysubs2.SSAFile.from_string(path.read_text(encoding="utf-8"))
+    for e in subs:  # stray BOMs (Bilibili puts one before most lines); zero-width (non-)joiners and spaces are text
+        e.text = e.text.replace("\ufeff", "")
     if (styles := len(set(subs.styles) | {e.style for e in subs})) > MAX_STYLES:
         raise ValueError(f"these subtitles have {styles} styles, more than the {MAX_STYLES} that can be processed")
     count = lambda: sum(not e.is_comment for e in subs)
@@ -648,12 +732,12 @@ def run(job: dict, rep: Reporter):
         if tr_subs := inputs.get("tr_subs"):
             # tr.srt: the supplied translation in any language (internal name, as in the local work dirs)
             fetch(tr_subs, tr, MAX_SUBS_BYTES)
-        songs = []  # where the lyrics taken out of either side are sung: not transcribed (transcribe.sound_chunks)
+        sides = {}  # by side, where the lyrics taken out of it are sung: not transcribed (transcribe.sound_chunks)
         if src.exists():
-            songs += as_srt(src, d / "src.srt", lang=lang, other=tr if tr.exists() else None)
+            sides["src"] = as_srt(src, d / "src.srt", lang=lang, other=tr if tr.exists() else None)
             check_chars("source", d / "src.srt", job.get("srcChars"), free=job.get("free"))
         if tr.exists():
-            songs += as_srt(tr, d / "tr.srt", other=src if src.exists() else None)
+            sides["tr"] = as_srt(tr, d / "tr.srt", other=src if src.exists() else None)
             check_chars("translation", d / "tr.srt", job.get("trChars"), free=job.get("free"))
         # Decoded no further than the check below needs: a small file can hold days of silence.
         longest = ((MAX_MINUTES if claimed is None else claimed) * 1.1 + 3) * 60
@@ -666,6 +750,9 @@ def run(job: dict, rep: Reporter):
         if claimed is not None and minutes > claimed * 1.1 + 2:  # what was paid for, with some slack
             raise ValueError(f"the audio is {minutes:.1f} min long, more than the {claimed:g} min the job was "
                              "started for")
+        if sides:
+            coarse_sync(d, sides)
+        songs = [window for windows in sides.values() for window in windows]
 
         stage[0] = "transcribe"
         transcribed = not (d / "src.srt").exists()
@@ -698,7 +785,10 @@ def run(job: dict, rep: Reporter):
         else:
             from .source_timing import asr_section
             asr_section(d, lang, spend=readings_spend)
-        aligned = json.loads((d / "src_aligned.json").read_text())["cues"]
+        result = json.loads((d / "src_aligned.json").read_text())
+        if inputs.get("src_subs"):
+            check_alignment(result)  # before pairing and influence, most of the cost
+        aligned = result["cues"]
         words = sum(len(c["words"]) for c in aligned)
         rep.stage("align", "done", done=words, total=words)
 
