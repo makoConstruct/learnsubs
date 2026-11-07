@@ -116,12 +116,15 @@ function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
 /** A translated word as drawn: words joined without spaces keep a space they end with (between Thai clauses). */
 export const trText = (b: Pick<Block, 'trJoiner'>) => (w: Word) => (b.trJoiner ? w.surface.trim() : w.surface.trimStart());
 
+/** The script each side's text is written in, where it isn't its language's own (han-script.ts). */
+export type Scripts = { src?: string | null; tr?: string | null };
+
 /** Each style is in its side's language: the font for its script (scriptFont), and for right-to-left languages Encoding -1,
  * which has libass take each line's base direction from its text (it is left to right otherwise). */
-function header(th: Theme, lang: string, trLang: string) {
+function header(th: Theme, lang: string, trLang: string, scripts: Scripts) {
 	const oc = assColor(rgb(th.outline_color)).replace(/&$/, '');
-	const style = (name: string, size: number, lang: string) =>
-		`Style: ${name},${scriptFont(th.font, lang)},${size},&H00FFFFFF,&H00FFFFFF,${oc},&H80000000,0,0,0,0,100,100,0,0,1,${pyFloat(th.outline)},${pyFloat(th.shadow)},2,40,40,0,${isRtl(lang) ? -1 : 1}`;
+	const style = (name: string, size: number, lang: string, script?: string | null) =>
+		`Style: ${name},${scriptFont(th.font, lang, script)},${size},&H00FFFFFF,&H00FFFFFF,${oc},&H80000000,0,0,0,0,100,100,0,0,1,${pyFloat(th.outline)},${pyFloat(th.shadow)},2,40,40,0,${isRtl(lang) ? -1 : 1}`;
 	return `[Script Info]
 ScriptType: v4.00+
 PlayResX: 1280
@@ -131,8 +134,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-${style('SRC', th.src_size, lang)}
-${style('TR', th.tr_size, trLang)}
+${style('SRC', th.src_size, lang, scripts.src)}
+${style('TR', th.tr_size, trLang, scripts.tr)}
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -147,9 +150,9 @@ const RUBY_GAP = `{\\fscx${RUBY_GAP_EM * 100}} {\\fscx100}`;
 /** Spoken-language word gap when the theme leaves it to the language (langs/*.py): a hair space for Japanese. */
 export const langWordGap = (lang: string) => (lang === 'ja' ? ' ' : ' ');
 
-/** The .ass file for blocks planned with `th`, spoken in `lang` and translated into `trLang`. Like the player,
- * subtitleTime = mediaTime + offset. */
-export function toAss(blocks: Block[], th: Theme, lang: string, offset = 0, trLang = 'en') {
+/** The .ass file for blocks planned with `th`, spoken in `lang` and translated into `trLang`, each side written in
+ * `scripts` where given. Like the player, subtitleTime = mediaTime + offset. */
+export function toAss(blocks: Block[], th: Theme, lang: string, offset = 0, trLang = 'en', scripts: Scripts = {}) {
 	const gap = th.src_word_gap ?? langWordGap(lang);
-	return header(th, lang, trLang) + blocks.flatMap((b) => blockEvents(b, th, gap, offset)).join('\n') + '\n';
+	return header(th, lang, trLang, scripts) + blocks.flatMap((b) => blockEvents(b, th, gap, offset)).join('\n') + '\n';
 }

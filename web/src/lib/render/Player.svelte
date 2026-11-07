@@ -31,6 +31,7 @@
 	import { currentCue, mediaRange, backwardTime, forwardTime, type CueRange } from './playback';
 	import { fullscreenActivity } from './fullscreenActivity';
 	import { toAss } from './ass';
+	import { sideScript } from './han-script';
 	import { downloadName } from '../job-labels';
 	import { saveAs } from '../saveas';
 	import Subtitles from './Subtitles.svelte';
@@ -159,6 +160,10 @@
 	const trLang = $derived(learnsub?.translations[selectedTranslation]?.language ?? '');
 	const topUnits = $derived(dual ? learnsub?.translations[topTranslation]?.units ?? [] : []);
 	const topLang = $derived(learnsub?.translations[topTranslation]?.language ?? '');
+	// Chinese text in traditional characters is drawn with traditional glyphs: each side's script, read from its words.
+	const srcScript = $derived(learnsub ? sideScript(selectedUnits, 'src_words', lang) : null);
+	const trScript = $derived(sideScript(selectedUnits, 'tr_words', trLang));
+	const topScript = $derived(dual ? sideScript(topUnits, 'tr_words', topLang) : null);
 	let hasReadings = $derived({
 		above: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.kana)),
 		line: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.romaji))
@@ -403,7 +408,7 @@
 
 	let saveError = $state('');
 	function saveSubs() {
-		const u = URL.createObjectURL(new Blob([toAss(plan(selectedUnits, th, trLang), th, lang, safeOffset, trLang)], { type: 'text/x-ssa' }));
+		const u = URL.createObjectURL(new Blob([toAss(plan(selectedUnits, th, trLang), th, lang, safeOffset, trLang, { src: srcScript, tr: trScript })], { type: 'text/x-ssa' }));
 		saveAs(u, downloadName(file?.name ?? null, name), handle)
 			.then(() => (saveError = ''), (e) => (saveError = t('watch.player.cantSaveSubs', { reason: errorText(e) })))
 			.finally(() => URL.revokeObjectURL(u));
@@ -423,8 +428,8 @@
 				{#if plain}
 					<div class="plain-subtitles" style:--size={sizes.plain / 100}>{#if subtitlesVisible}{#each subtitleTrack?.cues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) ?? [] as cue}<div dir="auto">{cue.text}</div>{/each}{/if}</div>
 				{:else}
-					<Subtitles {blocks} {time} theme={shownTh} {lang} {trLang} />
-					{#if dual}<Subtitles blocks={topBlocks} {time} theme={shownTh} {lang} trLang={topLang} position="top" />{/if}
+					<Subtitles {blocks} {time} theme={shownTh} {lang} {trLang} {srcScript} {trScript} />
+					{#if dual}<Subtitles blocks={topBlocks} {time} theme={shownTh} {lang} trLang={topLang} {srcScript} trScript={topScript} position="top" />{/if}
 				{/if}
 			</div>
 			{@render overlay?.()}

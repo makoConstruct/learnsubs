@@ -113,4 +113,12 @@ describe('on-screen lines', () => {
 		expect(body).toContain('שָׁלוֹם');
 		expect(body).not.toContain('<ruby>');
 	});
+	it('draw traditional Chinese with traditional glyphs', () => {
+		const zh = unit([{ surface: '這裡', core: '這裡' }], ['here']);
+		const lines = (srcScript: string | null) => [...render(Subtitles, { props: { blocks: plan([zh], DEFAULT_THEME), time: 1.2, theme: DEFAULT_THEME, lang: 'zh', trLang: 'en', srcScript } })
+			.body.matchAll(/<div class="ln[^"]*"([^>]*)>/g)].map((m) => m[1]);
+		expect(lines('Hant')[0]).toMatch(/lang="zh-Hant".*font-family:'Noto Sans CJK TC'/);
+		expect(lines(null)[0]).toMatch(/lang="zh".*font-family:'Noto Sans CJK SC'/);
+		expect(lines('Hant')[1]).toMatch(/lang="en"/);
+	});
 });

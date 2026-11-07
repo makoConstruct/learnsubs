@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
-import { LANGUAGES, SPOKEN, isRtl, hasLlmAids, isTranslationLanguage, normalizeLanguage, transcriberOf } from './languages';
+import { LANGUAGES, SPOKEN, isRtl, hasLlmAids, isTranslationLanguage, langTag, normalizeLanguage, scriptFont, transcriberOf } from './languages';
 
 describe('the language registry (learnsubs/langs/languages.json)', () => {
 	it('gives the spoken languages, in order', () => {
@@ -23,6 +23,11 @@ describe('the language registry (learnsubs/langs/languages.json)', () => {
 		expect(normalizeLanguage('pt_BR')).toBe('pt');
 		expect(normalizeLanguage('chi')).toBe('zh');
 	});
+
+	it('reads zh-yue as Cantonese, not Chinese', () => {
+		for (const tag of ['zh-yue', 'ZH-YUE', 'zh_yue', 'zh-yue-HK']) expect(normalizeLanguage(tag)).toBe('yue');
+		for (const tag of ['zh', 'zh-Hant', 'zh-yuex']) expect(normalizeLanguage(tag)).toBe('zh');
+	});
 });
 
 describe('language facts for cost estimates', () => {
@@ -34,5 +39,21 @@ describe('language facts for cost estimates', () => {
 	it('says whether an LLM writes the reading aids', () => {
 		expect(hasLlmAids('ru')).toBe(true);
 		expect(hasLlmAids('ja')).toBe(false);
+	});
+});
+
+describe('fonts and tags for a Chinese script', () => {
+	it('draws traditional Chinese in the traditional CJK variant', () => {
+		expect(scriptFont('Noto Sans CJK JP', 'zh', 'Hant')).toBe('Noto Sans CJK TC');
+		expect(scriptFont('Noto Sans CJK JP', 'zh')).toBe('Noto Sans CJK SC');
+		expect(scriptFont('Noto Sans CJK JP', 'zh', 'Hans')).toBe('Noto Sans CJK SC');
+		expect(scriptFont('Arial', 'zh', 'Hant')).toBe('Arial');
+	});
+	it('tags a script only where it is not the language\'s own', () => {
+		expect(langTag('zh', 'Hant')).toBe('zh-Hant');
+		expect(langTag('zh', 'Hans')).toBe('zh');
+		expect(langTag('ja', undefined)).toBe('ja');
+		expect(langTag('yue', 'Hant')).toBe('yue');
+		expect(langTag('', 'Hant')).toBe('');
 	});
 });

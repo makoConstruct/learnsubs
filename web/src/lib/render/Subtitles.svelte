@@ -4,7 +4,7 @@
 	import { inlineText, romajiText, visible, type Block } from './plan';
 	import { rubySegments } from './furigana';
 	import { langWordGap, trText } from './ass';
-	import { scriptFont, textDir } from '../languages';
+	import { langTag, scriptFont, textDir } from '../languages';
 	import type { Theme, Word } from './learnsub';
 
 	let {
@@ -14,8 +14,14 @@
 		unit = 'calc(100cqh / 720)',
 		lang = '',
 		trLang = '',
+		srcScript = null,
+		trScript = null,
 		position = 'bottom'
-	}: { blocks: Block[]; time: number; theme: Theme; unit?: string; lang?: string; trLang?: string; position?: 'top' | 'bottom' } = $props();
+	}: {
+		blocks: Block[]; time: number; theme: Theme; unit?: string; lang?: string; trLang?: string;
+		/** Each side's script where it isn't its language's own (han-script.ts): traditional Chinese. */
+		srcScript?: string | null; trScript?: string | null; position?: 'top' | 'bottom';
+	} = $props();
 
 	// ASS font sizes cover ascender + descender; CSS sizes cover the em box. 1/1.448 for Noto Sans CJK.
 	const ASS_EM = 0.69;
@@ -26,10 +32,11 @@
 	let wordGap = $derived(
 		theme.src_word_gap ?? (lang ? langWordGap(lang) : blocks.some((b) => /[぀-ヿ一-鿿]/.test(b.unit.src_words[0]?.surface ?? '')) ? ' ' : ' ')
 	);
-	/** Each side's lines in its own language and direction, in the CJK font family's variant for it. */
+	/** Each side's lines in its own language, script and direction, in the CJK font family's variant for it. */
 	type Side = { lang?: string; dir?: 'ltr' | 'rtl'; font: string };
-	const side = (code: string): Side => ({ lang: code || undefined, dir: code ? textDir(code) : undefined, font: scriptFont(theme.font, code) });
-	let srcSide = $derived(side(lang)), trSide = $derived(side(trLang));
+	const side = (code: string, script: string | null): Side =>
+		({ lang: langTag(code, script) || undefined, dir: code ? textDir(code) : undefined, font: scriptFont(theme.font, code, script) });
+	let srcSide = $derived(side(lang, srcScript)), trSide = $derived(side(trLang, trScript));
 
 	/** Styles for the outline layer and the fill layer of one word at activation a (render.py's Look). */
 	function look(a: number, plain: boolean) {

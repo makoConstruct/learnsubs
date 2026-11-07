@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, isPartialSubtitle, trackLanguage, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
+import { defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -53,6 +53,14 @@ describe('embedded track defaults', () => {
 		expect(trackLanguage(track(1, 'chi', ''))).toBe('zh');
 		expect(trackLanguage(track(1, 'und', '한국어'))).toBe('ko');
 	});
+	it("prefers simplified among equally good Chinese tracks in the viewer's own language", () => {
+		expect(defaultSubtitles([track(1, 'und', 'CHT'), track(2, 'und', 'CHS'), track(3, 'eng', '')], 'zh')).toBe(2);
+		expect(defaultSubtitles([track(1, 'zh-Hant', ''), track(2, 'zh-Hans', '')], 'zh')).toBe(2);
+		// Only a tie-break: a default or fuller track still wins, and other languages keep the first of a tie.
+		expect(defaultSubtitles([track(1, 'und', 'CHT', { isDefault: true }), track(2, 'und', 'CHS')], 'zh')).toBe(1);
+		expect(defaultSubtitles([track(1, 'zh-Hant', 'Dialogue'), track(2, 'zh-Hans', 'Signs')], 'zh')).toBe(1);
+		expect(defaultSubtitles([track(1, 'ja-Hant', ''), track(2, 'ja-Hans', '')], 'ja')).toBe(1);
+	});
 });
 
 describe('conservative spoken-language subtitle defaults', () => {
@@ -75,6 +83,75 @@ describe('conservative spoken-language subtitle defaults', () => {
  it('accepts French language-only labels and leaves uncertain French tracks unselected', () => {
   expect(defaultSpokenSubtitles([track(1,'fra','Français')], 'fr')).toBe(1);
   expect(defaultSpokenSubtitles([track(1,'fr','French SDH')], 'fr')).toBeNull();
+ });
+ it('prefers the simplified track of a simplified/traditional Chinese pair', () => {
+  expect(defaultSpokenSubtitles([track(4,'chi','简体中文'), track(5,'chi','繁體中文')], 'zh')).toBe(4);
+  expect(defaultSpokenSubtitles([track(5,'chi','繁體中文'), track(4,'chi','简体中文')], 'zh')).toBe(4);
+  expect(defaultSpokenSubtitles([track(1,'zh-Hant',''), track(2,'zh-Hans','')], 'zh')).toBe(2);
+  expect(defaultSpokenSubtitles([track(1,'und','CHT'), track(2,'und','CHS')], 'zh')).toBe(2);
+  // Link Click: '简体中文 BStation' is not a plain label, so the pair is #4 and #5.
+  const linkClick = [track(3,'eng','Dialogue'), track(4,'chi','简体中文'), track(5,'chi','繁體中文'), track(6,'chi','简体中文 BStation')];
+  expect(defaultSpokenSubtitles(linkClick, 'zh')).toBe(4);
+ });
+ it.each([
+  ['Chinese (Simplified)', 'Chinese (Traditional)', 'chi', 'chi'],
+  ['中文（简体）', '中文（繁體）', 'chi', 'chi'],
+  ['Chinese (Simplified)', 'Chinese (Traditional)', 'zh-Hans', 'zh-Hant'],
+  ['中文（简体）', '中文（繁體）', 'zh-Hans', 'zh-Hant'],
+  ['中文（简体）', '繁體中文', 'chi', 'chi'],
+  ['Chinese (Simplified)', '繁體中文', 'chi', 'chi'],
+ ])('a script qualifier does not make a Chinese label ambiguous: %s + %s (%s, %s)', (hans, hant, hansTag, hantTag) => {
+  expect(defaultSpokenSubtitles([track(1,hansTag,hans), track(2,hantTag,hant)], 'zh')).toBe(1);
+  expect(defaultSpokenSubtitles([track(2,hantTag,hant), track(1,hansTag,hans)], 'zh')).toBe(1);
+ });
+ it('treats only a script as a qualifier, and only for Chinese', () => {
+  for (const name of ['Chinese (Simplified)', '中文（简体）', '中文[繁體]', 'Simplified Chinese', 'Chinese CHT', '中文 (簡體)'])
+   expect(defaultSpokenSubtitles([track(1,'chi',name)], 'zh'), name).toBe(1);
+  // Other qualifiers still make a label not plain, and partial tracks stay out.
+  for (const other of ['Chinese (Signs)', 'Chinese (SDH)', 'Chinese (forced)', '简体中文 BStation'])
+   expect(defaultSpokenSubtitles([track(1,'chi',other), track(2,'chi','繁體中文')], 'zh'), other).toBe(2);
+  expect(defaultSpokenSubtitles([track(1,'chi','Chinese (SDH)')], 'zh')).toBeNull();
+  // Not Chinese: unchanged.
+  expect(defaultSpokenSubtitles([track(1,'jpn','Japanese (Signs)')], 'ja')).toBeNull();
+  expect(defaultSpokenSubtitles([track(1,'jpn','Japanese (Simplified)')], 'ja')).toBeNull();
+  expect(defaultSpokenSubtitles([track(1,'eng','English (Traditional)')], 'en')).toBeNull();
+ });
+ it('still leaves Chinese tracks it cannot tell apart unselected', () => {
+  expect(defaultSpokenSubtitles([track(1,'chi',''), track(2,'chi','')], 'zh')).toBeNull();
+  expect(defaultSpokenSubtitles([track(1,'chi','简体中文'), track(2,'chi','CHS')], 'zh')).toBeNull();
+  expect(defaultSpokenSubtitles([track(1,'zh-Hant',''), track(2,'zh-TW','')], 'zh')).toBeNull();
+  // Only a pair: three plain Chinese tracks, two of them simplified, stay ambiguous.
+  expect(defaultSpokenSubtitles([track(4,'chi','简体中文'), track(5,'chi','繁體中文'), track(6,'chi','CHS')], 'zh')).toBeNull();
+  // Simplified and untitled: the untitled one's script is unknown.
+  expect(defaultSpokenSubtitles([track(1,'chi','简体中文'), track(2,'chi','')], 'zh')).toBeNull();
+  // Two simplified tracks, one with its script in brackets: both plain, so no pick.
+  expect(defaultSpokenSubtitles([track(1,'chi','简体中文'), track(2,'chi','中文（简体）')], 'zh')).toBeNull();
+  // Japanese is not paired by script.
+  expect(defaultSpokenSubtitles([track(1,'ja-Hans',''), track(2,'ja-Hant','')], 'ja')).toBeNull();
+ });
+});
+
+describe('trackScript', () => {
+ it('reads the script from the tag, else from the name', () => {
+  const script = (language: string, name = '') => trackScript({ language, name });
+  expect(['zh-Hans', 'zh-CN', 'zh_SG', 'cmn-Hans', 'zh-Hans-HK'].map((l) => script(l))).toEqual(['Hans', 'Hans', 'Hans', 'Hans', 'Hans']);
+  expect(['zh-Hant', 'zh-TW', 'zh-HK', 'zh-MO', 'cmn-Hant', 'zh-Hant-CN'].map((l) => script(l))).toEqual(['Hant', 'Hant', 'Hant', 'Hant', 'Hant', 'Hant']);
+  expect(script('zh-Hant', '简体中文')).toBe('Hant');
+  for (const name of ['简体中文', '簡体中文', '簡體中文', '简中', '簡中', '中文（简体）', 'CHS', 'chs&eng', 'SC', 'Simplified Chinese', 'Chinese (Simplified)', 'GB', 'GB2312', 'GBK', '简日双语'])
+   expect(script('chi', name), name).toBe('Hans');
+  for (const name of ['繁體中文', '繁体中文', '繁中', '正體中文', '中文(繁體)', 'CHT', 'TC', 'Traditional Chinese', 'BIG5'])
+   expect(script('chi', name), name).toBe('Hant');
+  for (const name of ['', '中文', 'Chinese', 'Mandarin', '國語', '简繁双语', 'chs&cht', 'Description', 'Rugby', 'Dialogue'])
+   expect(script('chi', name), name).toBeUndefined();
+ });
+});
+
+describe('Chinese track tags and names', () => {
+ it('maps zh-yue to Cantonese and common Chinese labels to Chinese', () => {
+  expect(trackLanguage(track(1,'zh-yue',''))).toBe('yue');
+  for (const name of ['CHS', 'CHT', '简中', '簡中', '繁中', '國語', '国语', '普通话', '普通話', '华语', '華語', 'chs&eng'])
+   expect(trackLanguage(track(1,'und',name)), name).toBe('zh');
+  expect(trackLanguage(track(1,'und','粵語'))).toBe('yue');
  });
 });
 

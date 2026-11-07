@@ -52,12 +52,17 @@ export const trJoiner = (code: string | null | undefined) => {
 const FONTS: Record<string, string> = registry.fonts;
 /** The font to draw `code` in: the theme's, or where that is a Noto Sans CJK family (which has only Latin, Greek,
  * Cyrillic and CJK), the language's own or its script's Noto family. CJK variants matter too: Chinese and Korean in the
- * Japanese variant would get Japanese glyph shapes (the metrics are the same). learnsubs/langs `font` does the same. */
-export function scriptFont(font: string, code: string | null | undefined) {
+ * Japanese variant would get Japanese glyph shapes (the metrics are the same). learnsubs/langs `font` does the same.
+ * `script` is the text's own script where it differs from the language's (traditional Chinese: render/han-script.ts). */
+export function scriptFont(font: string, code: string | null | undefined, script?: string | null) {
 	const l = code ? info(code) : undefined;
 	if (!l || !/^Noto Sans CJK (JP|SC|TC|KR)$/.test(font)) return font;
-	return l.font ?? FONTS[l.script] ?? font;
+	return l.font ?? FONTS[script ?? l.script] ?? font;
 }
+/** The lang attribute for text in `code` written in `script`: 'zh-Hant' for traditional Chinese, so the browser falls
+ * back to traditional glyphs too, and the plain code where the script is the language's own or not known. */
+export const langTag = (code: string, script?: string | null) =>
+	code && script && script !== info(code)?.script ? `${code}-${script}` : code;
 
 /** Languages written right to left, spoken or translation. */
 export const isRtl = (lang: string | null | undefined) => !!lang && !!info(lang)?.rtl;
@@ -68,9 +73,12 @@ export const LANGUAGES = Object.keys(INFO);
 /** Other codes for a language (ISO 639-2 terminology and bibliographic, old codes like 'iw') → its primary subtag. */
 const ALIAS = new Map(Object.entries(INFO).flatMap(([code, l]) => l.aliases.map((o) => [o, code])));
 
-/** A language tag of any common form ('jpn', 'ja-JP', 'pt_BR', 'iw') as its primary subtag ('ja', 'pt', 'he'). */
+/** A language tag of any common form ('jpn', 'ja-JP', 'pt_BR', 'iw') as its primary subtag ('ja', 'pt', 'he'), and the
+ * extended 'zh-yue' as Cantonese. */
 export function normalizeLanguage(tag: string): string {
-	const primary = tag.trim().toLowerCase().replace(/_/g, '-').split('-')[0];
+	const lower = tag.trim().toLowerCase().replace(/_/g, '-');
+	if (/^zh-yue(-|$)/.test(lower)) return 'yue';
+	const primary = lower.split('-')[0];
 	return ALIAS.get(primary) ?? primary;
 }
 /** Whether `language` is one a work was made in: `originals`, the languages of its native titles, regional forms aside. */

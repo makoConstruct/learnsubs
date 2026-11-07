@@ -74,4 +74,11 @@ describe('ASS translation lines by language', () => {
 		expect(style(toAss([], th, 'ur', 0, 'th'), 'SRC')[1]).toBe('Noto Nastaliq Urdu');
 		expect(style(toAss([], { ...th, font: 'Arial' }, 'ja', 0, 'ar'), 'TR')[1]).toBe('Arial');
 	});
+	it('draws traditional Chinese in the traditional variant', () => {
+		const ass = toAss([], th, 'zh', 0, 'zh', { src: 'Hant', tr: 'Hans' });
+		expect(style(ass, 'SRC')[1]).toBe('Noto Sans CJK TC');
+		expect(style(ass, 'TR')[1]).toBe('Noto Sans CJK SC');
+		expect(style(toAss([], th, 'zh', 0, 'zh', { tr: 'Hant' }), 'TR')[1]).toBe('Noto Sans CJK TC');
+		expect(style(toAss([], th, 'zh'), 'SRC')[1]).toBe('Noto Sans CJK SC');
+	});
 });
