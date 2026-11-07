@@ -1,0 +1,168 @@
+"""The generic CTC forced aligner, for any registered model spec.
+
+Emissions are kept only for the columns a film's targets use (the blank first), with a free-of-cost <star> column
+last that absorbs neighbouring speech at cue edges. Alignment runs per cue inside the cue's time window plus padding.
+torch is imported inside the methods so that column planning runs where only the standard library and numpy are.
+"""
+import time
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from learnsubs.ctc.models import ModelSpec
+from learnsubs.ctc.pieces import SR, decode, flac, piece_logprobs, pieces
+from learnsubs.ctc.streams import STREAMS
+
+if TYPE_CHECKING:
+    import torch
+
+PAD_S = 0.6
+BATCH = 20  # pieces per remote call (~10 min of audio)
+
+
+def load_model(spec: ModelSpec, device="cpu"):
+    from transformers import Wav2Vec2ForCTC
+    return Wav2Vec2ForCTC.from_pretrained(spec.hf_id, revision=spec.revision, use_safetensors=True).eval().to(device)
+
+
+class CtcAligner:
+    def __init__(self, spec: ModelSpec, vocab: dict[str, int], remote: bool = True, model=None):
+        self.spec, self.vocab, self.remote = spec, vocab, remote
+        self.usd_per_s = spec.usd_per_s
+        self.gpu_seconds = 0.0  # wall-clock seconds of remote calls, for the spend record
+        self.model = None if remote else model if model is not None else load_model(spec)
+        self.set_columns(None)
+
+    def set_columns(self, columns: list[int] | None):
+        """The model's token ids the emission table holds, in column order; None for the full vocabulary."""
+        self.columns = columns
+        self.local = {c: i for i, c in enumerate(range(len(self.vocab)) if columns is None else columns)}
+        self.blank = self.local[self.spec.blank]
+        self.star = len(self.local)
+
+    def plan_columns(self, cues_words) -> list[int]:
+        stream = STREAMS[self.spec.stream]
+        ids = {i for _, words in cues_words for w in stream(words, self.vocab, self.spec.blank).ids for i in w}
+        return [self.spec.blank] + sorted(ids - {self.spec.blank})
+
+    def emissions(self, audio: np.ndarray, columns: list[int] | None) -> tuple["torch.Tensor", float]:
+        """Log-probs for the whole file over `columns` (on Modal unless remote=False), which become this aligner's
+        columns. Returns (T x len(columns)+1, frame seconds)."""
+        import torch
+        t = time.time()
+        ps = pieces(len(audio), self.spec.chunk_s, self.spec.context_s)
+        if self.remote:
+            from learnsubs.ctc.remote import _remote_fn
+            batches = [[(flac(audio[a:b]), pre, keep) for a, b, pre, keep in ps[i:i + BATCH]]
+                       for i in range(0, len(ps), BATCH)]
+            em = torch.cat([decode(r) for res in _remote_fn(self.spec).map(batches, [columns] * len(batches))
+                            for r in res])
+            self.gpu_seconds += time.time() - t
+        else:
+            with torch.inference_mode():
+                em = torch.cat([piece_logprobs(self.model, audio[a:b], pre, keep, columns) for a, b, pre, keep in ps])
+        print(f"  {self.spec.key} on {'Modal' if self.remote else 'CPU'}: {len(audio) / SR:.0f} s of audio in "
+              f"{time.time() - t:.1f} s", flush=True)
+        self.set_columns(columns)
+        frame_s = len(audio) / SR / em.shape[0]
+        # <star>: a flat mildly-penalised "anything" token that soaks up neighbouring speech at cue edges.
+        em = torch.cat([em, torch.full((em.shape[0], 1), self.spec.star_lp)], dim=1)
+        return em, frame_s
+
+    def targets(self, words) -> tuple[list[int], list[int], dict[int, int]]:
+        """Column indices with the <star> at both ends, each token's word (-1 for the stars), and the borrowing words."""
+        t = STREAMS[self.spec.stream](words, self.vocab, self.spec.blank)
+        tokens, owner = [self.star], [-1]
+        for i, ids in enumerate(t.ids):
+            for c in ids:
+                if c not in self.local:
+                    raise ValueError(f"target id {c} is not in the kept columns")
+                tokens.append(self.local[c])
+                owner.append(i)
+        tokens.append(self.star)
+        owner.append(-1)
+        return tokens, owner, t.borrow
+
+    def path_logprob(self, em, frame_s, start_s, end_s, tokens):
+        import torch
+        import torchaudio.functional as AF
+        f0, f1 = max(0, int(start_s / frame_s)), min(em.shape[0], int(end_s / frame_s))
+        if f1 - f0 < 2 * len(tokens):
+            return None
+        _, scores = AF.forced_align(em[None, f0:f1], torch.tensor([tokens], dtype=torch.int32), blank=self.blank)
+        return float(scores.sum())
+
+    def estimate_offsets(self, em, frame_s, cues_words, search=3.0, step=0.05, window=9):
+        """Subtitle tracks ripped from other releases are shifted, and the shift drifts (A: +0.25 s,
+        B: -1.52 s in Eva 3.33). For each cue find the shift that best explains its text, then smooth
+        with a running median over neighbouring cues. Cues too short to judge take their neighbours'."""
+        offsets = np.arange(-search, search + 1e-9, step)
+        best = np.full(len(cues_words), np.nan)
+        for k, ((s, e), words) in enumerate(cues_words):
+            tokens, _, _ = self.targets(words)
+            if len(tokens) < self.spec.min_tokens:
+                continue
+            lps = [self.path_logprob(em, frame_s, s + o - 0.15, e + o + 0.15, tokens) for o in offsets]
+            if any(lp is None for lp in lps):
+                continue
+            best[k] = offsets[int(np.argmax(lps))]
+        known = np.flatnonzero(~np.isnan(best))
+        if not len(known):  # no cue long enough to judge: keep the subtitles' own times
+            return [0.0] * len(best), {"cues_used": 0}
+        smooth = []
+        for k in range(len(best)):
+            near = known[np.argsort(np.abs(known - k))[:window]]
+            smooth.append(round(float(np.median(best[near])), 3))
+        dev = np.abs(best[known] - np.array(smooth)[known])
+        return smooth, {"cues_used": int(len(known)), "median": round(float(np.median(best[known])), 3),
+                        "range": [min(smooth), max(smooth)], "mad_after_smoothing": round(float(np.median(dev)), 3),
+                        "within_0.3s": round(float(np.mean(dev < 0.3)), 2)}
+
+    def align_cue(self, em, frame_s, start_s, end_s, words):
+        import torch
+        import torchaudio.functional as AF
+        tokens, owner, borrow = self.targets(words)
+        if len(tokens) == 2:
+            return
+        f0 = max(0, int((start_s - PAD_S) / frame_s))
+        f1 = min(em.shape[0], int((end_s + PAD_S) / frame_s))
+        # CTC needs >= one frame per token plus blanks between repeats.
+        need = len(tokens) + sum(a == b for a, b in zip(tokens, tokens[1:]))
+        while f1 - f0 < need and (f0 > 0 or f1 < em.shape[0]):
+            f0, f1 = max(0, f0 - 5), min(em.shape[0], f1 + 5)
+        if f1 - f0 < need:
+            return
+        seg = em[f0:f1]
+        path, scores = AF.forced_align(seg[None], torch.tensor([tokens], dtype=torch.int32), blank=self.blank)
+        spans = AF.merge_tokens(path[0], scores[0].exp(), blank=self.blank)
+        assert len(spans) == len(tokens)
+        per_word: dict[int, list] = {}
+        for o, sp in zip(owner, spans):
+            if o < 0:
+                continue
+            w = per_word.setdefault(o, [sp.start, sp.end, []])
+            w[0], w[1] = min(w[0], sp.start), max(w[1], sp.end)
+            w[2].append(sp.score)
+        for i, (a, b, ps) in per_word.items():
+            words[i].start = round((f0 + a) * frame_s, 3)
+            words[i].end = round((f0 + b) * frame_s, 3)
+            words[i].score = round(float(np.mean(ps)), 3)
+        for k, j in borrow.items():
+            if words[j].start is not None:
+                words[k].start, words[k].end, words[k].score = words[j].start, words[j].end, words[j].score
+
+    @staticmethod
+    def finish(words, start_s, end_s):
+        """Interpolate unaligned words; extend each word's end towards the next word's start."""
+        known = [i for i, w in enumerate(words) if w.start is not None]
+        for i, w in enumerate(words):
+            if w.start is None:
+                lo = max((k for k in known if k < i), default=None)
+                hi = min((k for k in known if k > i), default=None)
+                a = words[lo].end if lo is not None else start_s
+                b = words[hi].start if hi is not None else end_s
+                w.start, w.end = round(a, 3), round(max(a, b), 3)
+        for w, nxt in zip(words, words[1:]):
+            gap = nxt.start - w.end
+            if 0 < gap < 0.25:
+                w.end = nxt.start

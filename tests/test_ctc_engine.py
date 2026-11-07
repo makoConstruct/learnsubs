@@ -1,0 +1,233 @@
+"""The generic CTC engine: audio pieces, column planning, emissions and per-cue alignment on synthetic log-probs."""
+import copy
+import importlib.util
+import math
+import string
+import unittest
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from learnsubs.ctc import engine, pieces, streams
+from learnsubs.ctc.models import REGISTRY
+from learnsubs.ctc.streams import Targets
+from learnsubs.text import Word
+
+HAS_TORCH = importlib.util.find_spec("torch") is not None
+
+SPEC = REGISTRY["mms"]
+VOCAB = {"<blank>": 0, **{ch: i + 1 for i, ch in enumerate(string.ascii_lowercase)}}
+BLANK, OTHER = VOCAB["<blank>"], VOCAB["z"]  # no cue below uses z
+FRAME_S = 0.02
+
+
+def word(roman):
+    return Word(roman, roman, "", roman, "")
+
+
+def cue(*romans):
+    return [word(r) for r in romans]
+
+
+def aligner(spec=SPEC, vocab=VOCAB):
+    return engine.CtcAligner(spec, vocab, remote=True)
+
+
+class PiecesTest(unittest.TestCase):
+    def test_pieces_cover_the_audio_with_context_either_side(self):
+        sr = pieces.SR
+        self.assertEqual(pieces.pieces(0, 30.0, 2.0), [])
+        self.assertEqual(pieces.pieces(10 * sr, 30.0, 2.0), [(0, 10 * sr, 0, 10 * sr)])
+        self.assertEqual(pieces.pieces(30 * sr, 30.0, 2.0), [(0, 30 * sr, 0, 30 * sr)])
+        self.assertEqual(pieces.pieces(65 * sr, 30.0, 2.0),
+                         [(0, 32 * sr, 0, 30 * sr), (28 * sr, 62 * sr, 2 * sr, 30 * sr), (58 * sr, 65 * sr, 2 * sr, 5 * sr)])
+        self.assertEqual(pieces.pieces(25 * sr, 10.0, 1.0),
+                         [(0, 11 * sr, 0, 10 * sr), (9 * sr, 21 * sr, sr, 10 * sr), (19 * sr, 25 * sr, sr, 5 * sr)])
+
+
+class PlanColumnsTest(unittest.TestCase):
+    def test_columns_are_the_blank_then_every_target_id_sorted(self):
+        cues_words = [((0.0, 1.0), cue("kob", "a")), ((1.0, 2.0), cue("ba", "'-")), ((2.0, 3.0), cue(""))]
+        self.assertEqual(aligner().plan_columns(cues_words), [0, 1, 2, 11, 15])
+
+    def test_the_blank_comes_first_whatever_its_id(self):
+        vocab = {"a": 0, "b": 1, "<blank>": 2, "c": 3}
+        cols = aligner(replace(SPEC, blank=2), vocab).plan_columns([((0.0, 1.0), cue("cab"))])
+        self.assertEqual(cols, [2, 0, 1, 3])
+
+    def test_planning_needs_no_columns_set(self):
+        a = aligner()
+        a.set_columns([0, 1])
+        self.assertEqual(a.plan_columns([((0.0, 1.0), cue("ko"))]), [0, 11, 15])
+
+
+def film(n_frames, speech, peaks):
+    """Log-probs at 20 ms frames over VOCAB, without the <star> column, shaped like a peaky CTC model's.
+
+    Every frame puts 0.9 of its mass on one column and spreads the rest evenly over the others. That column is the
+    blank inside the `speech` frame ranges, except at `peaks` (frame -> token id), and OTHER outside them: speech the
+    subtitles don't cover, which only the <star> absorbs cheaply. A word's tokens therefore align to exactly their
+    peak frames, one frame each with probability 0.9.
+    """
+    import torch
+    top = torch.full((n_frames,), OTHER)
+    for a, b in speech:
+        top[a:b] = BLANK
+    for f, tok in peaks.items():
+        top[f] = tok
+    em = torch.full((n_frames, len(VOCAB)), math.log(0.1 / (len(VOCAB) - 1)))
+    em[torch.arange(n_frames), top] = math.log(0.9)
+    return em
+
+
+def with_star(em):
+    import torch
+    return torch.cat([em, torch.full((em.shape[0], 1), SPEC.star_lp)], dim=1)
+
+
+def spoken(f0, words, n_frames=40):
+    """Speech of n_frames starting at frame f0, with one peak every 4 frames from f0 + 3 for each letter.
+    Returns (speech span, peaks, each word's first and last peak frame)."""
+    peaks, spans, f = {}, [], f0 + 3
+    for w in words:
+        first = f
+        for ch in w.roman:
+            peaks[f] = VOCAB[ch]
+            f += 4
+        spans.append((first, f - 4))
+    assert f < f0 + n_frames
+    return (f0, f0 + n_frames), peaks, spans
+
+
+@unittest.skipUnless(HAS_TORCH, "needs torch")
+class EngineTest(unittest.TestCase):
+    TEXTS = (("bad", "cog"), ("fish", "hen"), ("jump", "log"), ("map", "nut"))
+    TRUE_F0 = (250, 450, 650, 850)  # 5, 9, 13 and 17 s
+
+    def shifted_film(self):
+        """Four cues of 0.8 s speech, listed 1.0 s early and 0.15 s short at each end, so that the offset search's
+        window (the cue plus 0.15 s either side) matches the speech exactly at a shift of +1.0 s."""
+        speech, peaks, cues_words = [], {}, []
+        for f0, texts in zip(self.TRUE_F0, self.TEXTS):
+            words = cue(*texts)
+            span, p, _ = spoken(f0, words)
+            speech.append(span)
+            peaks.update(p)
+            s, e = span[0] * FRAME_S, span[1] * FRAME_S
+            cues_words.append(((round(s + 0.15 - 1.0, 3), round(e - 0.15 - 1.0, 3)), words))
+        return film(1100, speech, peaks), cues_words
+
+    def test_align_cue_places_words_at_the_frames_their_tokens_peak(self):
+        words = cue("ab", "ko")
+        span, peaks, frames = spoken(50, words, n_frames=30)
+        em = with_star(film(150, [span], peaks))
+        aligner().align_cue(em, FRAME_S, 1.0, 1.6, words)
+        self.assertEqual(frames, [(53, 57), (61, 65)])
+        for w, (first, last) in zip(words, frames):
+            self.assertEqual((w.start, w.end, w.score), (round(first * FRAME_S, 3), round((last + 1) * FRAME_S, 3), 0.9))
+
+    def test_estimate_offsets_recovers_a_one_second_shift(self):
+        em, cues_words = self.shifted_film()
+        offsets, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
+        self.assertEqual(offsets, [1.0] * 4)
+        self.assertEqual(stats["cues_used"], 4)
+
+    def test_pruned_columns_give_the_same_alignment_as_the_full_table(self):
+        import torch
+        em, cues_words = self.shifted_film()
+
+        def run(a, table):
+            cw = copy.deepcopy(cues_words)
+            offsets, _ = a.estimate_offsets(table, FRAME_S, cw)
+            for ((s, e), words), off in zip(cw, offsets):
+                a.align_cue(table, FRAME_S, s + off, e + off, words)
+                engine.CtcAligner.finish(words, s + off, e + off)
+            return offsets, [[(w.start, w.end, w.score) for w in words] for _, words in cw]
+
+        full = run(aligner(), with_star(em))
+        pruned_aligner = aligner()
+        cols = pruned_aligner.plan_columns(cues_words)
+        self.assertLess(len(cols), len(VOCAB))
+        pruned_aligner.set_columns(cols)
+        pruned = run(pruned_aligner, with_star(em[:, cols]))
+        self.assertEqual(pruned, full)
+        self.assertTrue(all(w[0] is not None and w[2] is not None for ws in full[1] for w in ws))
+        self.assertTrue(torch.equal(with_star(em[:, cols])[:, -1], with_star(em)[:, -1]))
+
+    def test_a_target_outside_the_kept_columns_raises(self):
+        a = aligner()
+        a.set_columns([0, 1, 2])
+        self.assertEqual(a.targets(cue("ab", "ba"))[0], [3, 1, 2, 2, 1, 3])
+        with self.assertRaisesRegex(ValueError, r"\b11\b"):
+            a.targets(cue("ab", "k"))
+
+    def test_words_with_no_targets_are_skipped_and_interpolated_by_finish(self):
+        a = aligner()
+        words = cue("", "'-", "")
+        self.assertEqual(len(a.targets(words)[0]), 2)
+        em = with_star(film(150, [(40, 80)], {}))
+        a.align_cue(em, FRAME_S, 1.0, 1.4, words)
+        self.assertTrue(all(w.start is None and w.score is None for w in words))
+        engine.CtcAligner.finish(words, 1.0, 1.4)
+        self.assertEqual([(w.start, w.end) for w in words], [(1.0, 1.4)] * 3)
+
+        words = cue("ab", "", "ko")
+        span, peaks, _ = spoken(50, [words[0], words[2]], n_frames=30)
+        a.align_cue(with_star(film(150, [span], peaks)), FRAME_S, 1.0, 1.6, words)
+        self.assertIsNone(words[1].start)
+        engine.CtcAligner.finish(words, 1.0, 1.6)
+        self.assertEqual((words[1].start, words[1].end), (words[0].end, words[2].start))
+        self.assertIsNone(words[1].score)
+
+    def test_borrow_copies_the_readings_span(self):
+        def reading_borrows(words, vocab, blank):
+            t = streams.STREAMS["mms_roman"](words, vocab, blank)
+            return Targets([t.ids[0], [], t.ids[2]], {1: 0})
+
+        words = cue("ab", "", "ko")
+        span, peaks, _ = spoken(50, [words[0], words[2]], n_frames=30)
+        with patch.dict(streams.STREAMS, {"reading_borrows": reading_borrows}):
+            a = aligner(replace(SPEC, stream="reading_borrows"))
+            self.assertEqual(a.targets(words)[2], {1: 0})
+            a.align_cue(with_star(film(150, [span], peaks)), FRAME_S, 1.0, 1.6, words)
+        self.assertIsNotNone(words[0].start)
+        self.assertEqual((words[1].start, words[1].end, words[1].score),
+                         (words[0].start, words[0].end, words[0].score))
+
+    def test_a_cue_too_short_for_its_tokens_is_left_unaligned(self):
+        words = cue("abcdef")
+        em = with_star(film(6, [(0, 6)], {}))
+        aligner().align_cue(em, FRAME_S, 0.0, 0.12, words)
+        self.assertIsNone(words[0].start)
+        offsets, stats = aligner().estimate_offsets(em, FRAME_S, [((0.0, 0.12), words)])
+        self.assertEqual((offsets, stats), ([0.0], {"cues_used": 0}))
+
+    def test_local_emissions_keep_the_columns_and_append_the_star(self):
+        import numpy as np
+        import torch
+        def model(x):
+            """A stand-in with MMS's 20 ms frames: logits depend only on the input's length."""
+            gen = torch.Generator().manual_seed(x.shape[1])
+            return SimpleNamespace(logits=torch.randn(1, x.shape[1] // 320, len(VOCAB), generator=gen))
+
+        a = engine.CtcAligner(SPEC, VOCAB, remote=False, model=model)
+        cols = [0, 1, 11, 15]
+        sr = pieces.SR
+        audio = np.random.default_rng(0).standard_normal(65 * sr).astype(np.float32)
+        em, frame_s = a.emissions(audio, cols)
+        self.assertEqual(tuple(em.shape), (65 * 50, len(cols) + 1))
+        self.assertEqual(em.dtype, torch.float32)
+        self.assertAlmostEqual(frame_s, 0.02)
+        self.assertTrue(torch.all(em[:, -1] == SPEC.star_lp))
+        self.assertEqual(a.gpu_seconds, 0.0)
+        self.assertEqual(a.targets(cue("ko"))[0], [4, 2, 3, 4])
+
+        # the middle piece, run with its context and trimmed back, normalised over the full vocabulary
+        full = pieces.piece_logprobs(model, audio[28 * sr:62 * sr], 2 * sr, 30 * sr, None)
+        self.assertEqual(tuple(full.shape), (1500, len(VOCAB)))
+        self.assertTrue(torch.allclose(full.exp().sum(1), torch.ones(1500)))
+        self.assertTrue(torch.equal(em[1500:3000, :-1], full[:, cols]))
+
+
+if __name__ == "__main__":
+    unittest.main()

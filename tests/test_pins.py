@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from learnsubs import mms, serve
+from learnsubs.ctc import remote
 
 LOCK = {}  # name: versions, without a local label (torch's "+cpu": the images pick their own build)
 for package in tomllib.loads((Path(__file__).parents[1] / "uv.lock").read_text())["package"]:
@@ -14,7 +15,7 @@ NOT_LOCKED = {"fastapi"}  # only the web endpoint uses it
 
 class ImagePinsTest(unittest.TestCase):
     def test_image_packages_are_pinned_to_the_lockfile(self):
-        for requirement in (*serve.TORCH, *serve.PACKAGES, *mms.PACKAGES):
+        for requirement in (*serve.TORCH, *serve.PACKAGES, *mms.PACKAGES, *remote.PACKAGES):
             with self.subTest(requirement):
                 m = re.fullmatch(r"([A-Za-z0-9_.-]+)(\[[^\]]+\])?==(\S+)", requirement)
                 self.assertIsNotNone(m, "not pinned")

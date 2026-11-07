@@ -1,0 +1,49 @@
+"""Which CTC model aligns which language: the registry of model specs and the routing over it.
+
+Standard library only: serve.py imports this to name the engine, and `modal deploy` loads serve.py without torch.
+"""
+import os
+from dataclasses import dataclass
+
+ENV = "LEARNSUBS_ALIGNER"  # a registry key that forces one spec for every language; "mms" is the safety switch back
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    key: str  # the name recorded in layers
+    hf_id: str
+    revision: str  # a full commit SHA; weights load from safetensors only
+    license: str
+    commercial: bool
+    blank: int
+    stream: str  # the target stream that turns a cue's words into token ids
+    min_tokens: int
+    low_conf: float
+    star_lp: float = -2.0
+    chunk_s: float = 30.0
+    context_s: float = 2.0
+    gpu: str = "T4"
+    usd_per_s: float = 0.59 / 3600
+
+
+# Revisions resolved from the Hub (HfApi().model_info(hf_id).sha) on 2026-11-07.
+REGISTRY: dict[str, ModelSpec] = {s.key: s for s in (
+    ModelSpec("mms", "MahmoudAshraf/mms-300m-1130-forced-aligner", "49402e9577b1158620820667c218cd494cc44486",
+              "cc-by-nc-4.0", commercial=False, blank=0, stream="mms_roman", min_tokens=8, low_conf=0.15),
+    # low_conf is MMS's 0.15 scaled by this model's mean token probability (0.20 against MMS's 0.43)
+    ModelSpec("reazon-ja", "reazon-research/japanese-wav2vec2-large-rs35kh", "2162c9edb97f362f7623d6b3a2e417458e879bca",
+              "apache-2.0", commercial=True, blank=0, stream="ja_reazon", min_tokens=8, low_conf=0.07),
+)}
+
+DEFAULT: dict[str, str] = {}  # language code -> key; languages not listed use "mms"
+
+
+def for_language(code: str, force: str | None = None) -> ModelSpec:
+    key = force or os.environ.get(ENV) or DEFAULT.get(code, "mms")
+    if key not in REGISTRY:
+        raise ValueError(f"unknown aligner {key!r}; known: {', '.join(REGISTRY)}")
+    return REGISTRY[key]
+
+
+def non_commercial_languages(spoken: list[str]) -> list[str]:
+    return [code for code in spoken if not for_language(code).commercial]
