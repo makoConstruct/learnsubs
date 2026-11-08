@@ -639,7 +639,7 @@ describe('adding a translation to a source', () => {
 		const jobId = await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, baseEntry: entryId, baseKey: 'learnsubs/old.lse', status: 'done', stages: [], inputs: [] }));
 		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ addition: true });
 		const made = await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, status: 'done', stages: [], inputs: [] }));
-		expect(await t.query(api.jobs.get, { jobId: made })).toMatchObject({ addition: false });
+		expect(await t.query(api.jobs.get, { jobId: made })).toMatchObject({ addition: false, inFamily: false });
 	});
 });
 
@@ -725,7 +725,7 @@ describe('making a new source in a family', () => {
 		await started(t, jobId);
 		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'stage', id: 'gloss' }, layersDone(jobId)] });
 		const job = await t.query(api.jobs.get, { jobId });
-		expect(job).toMatchObject({ status: 'done', entryId, addition: false });
+		expect(job).toMatchObject({ status: 'done', entryId, addition: false, inFamily: true });
 		const sources = await rows(t, 'sources');
 		expect(sources.map((s) => s._id)[0]).toBe(sourceId);
 		expect(sources[1]).toMatchObject({ entryId, jobId, kind: 'subtitles', object: objectOf(jobId, 'source'), anchorOffsetSeconds });

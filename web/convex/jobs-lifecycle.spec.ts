@@ -174,7 +174,7 @@ describe('job endings', () => {
 		const uploading = await t.mutation(api.jobs.create, { ...input, fp: 'other' });
 		vi.advanceTimersByTime(2.6 * HOUR);
 		await t.mutation(internal.jobs.failStuck, {});
-		expect(await job(t, stuck)).toMatchObject({ status: 'failed', error: 'The pipeline stopped without reporting.', inputs: [] });
+		expect(await job(t, stuck)).toMatchObject({ status: 'failed', error: 'The pipeline stopped without reporting.', errorCode: 'noReport', inputs: [] });
 		expect((await job(t, fresh))?.status).toBe('running');
 		expect((await job(t, uploading))?.status).toBe('uploading');
 		expect((await rows(t, 'jobKeys')).map((r) => r.jobId).sort()).toEqual([fresh, uploading].sort());
@@ -183,6 +183,20 @@ describe('job endings', () => {
 		expect(deleted).toEqual([`jobs/${stuck}/audio`, ...outputs(stuck)]);
 		await vi.advanceTimersByTimeAsync(HOUR); await t.finishInProgressScheduledFunctions();
 		expect(deleted).toEqual([`jobs/${stuck}/audio`, ...outputs(stuck), `jobs/${stuck}/audio`, ...outputs(stuck)]); // again, after late PUTs
+	});
+	it('stores the code of a failure its page says why, beside the English detail, and none for any other', async () => {
+		const t = convexTest(schema, modules), coded = await running(t), plain = await running(t);
+		await t.mutation(internal.jobs.report, { jobId: coded, events: [{ type: 'failed', error: 'Refused: the audio is 10.0 min long', code: 'audioLonger' }] });
+		await t.mutation(internal.jobs.report, { jobId: plain, events: [{ type: 'failed', error: 'RuntimeError: boom' }] });
+		expect(await t.query(api.jobs.get, { jobId: coded })).toMatchObject({ status: 'failed', error: 'Refused: the audio is 10.0 min long', errorCode: 'audioLonger' });
+		expect(await t.query(api.jobs.get, { jobId: plain })).toMatchObject({ status: 'failed', error: 'RuntimeError: boom' });
+		expect(await job(t, plain)).not.toHaveProperty('errorCode');
+		const cancelled = await t.mutation(api.jobs.create, input), expired = await t.mutation(api.jobs.create, { ...input, fp: 'other' });
+		await t.mutation(api.jobs.cancelUpload, { jobId: cancelled, key });
+		await t.mutation(internal.jobs.expireUpload, { jobId: expired });
+		expect(await job(t, cancelled)).toMatchObject({ status: 'failed', error: 'Upload cancelled.', errorCode: 'cancelled' });
+		expect(await job(t, expired)).toMatchObject({ status: 'failed', errorCode: 'expired' });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('keeps a failed job\'s subtitle uploads for reports, and deletes them two weeks later', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t);

@@ -197,7 +197,10 @@ export default defineSchema({
 		entryId: v.optional(v.id('entries')),
 		// Set only on a job making a new source in a family: its member's offset, kept on the source (sources.anchorOffsetSeconds).
 		anchorOffsetSeconds: v.optional(v.number()),
+		// A failure's English detail, for problem reports and the console, and, when its page can say why in the viewer's
+		// language, its code (job-labels.ts FAILURES).
 		error: v.optional(v.string()),
+		errorCode: v.optional(v.string()),
 		startedAt: v.optional(v.number()),
 		finishedAt: v.optional(v.number()),
 		// Whether the pipeline acknowledged the job: 'uncertain' when its answer was an error or never came (it may run anyway).

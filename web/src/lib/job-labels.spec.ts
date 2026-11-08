@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { downloadName, jobKickerTail } from './job-labels';
+import { downloadName, failure, jobKickerTail } from './job-labels';
 
 it('names the download after the video when there is one', () => expect(downloadName('Film (2001).mkv', 'Film')).toBe('Film (2001).ass'));
 it('falls back to the title, made safe for a file system', () => {
@@ -14,4 +14,11 @@ it('follows the title with year and episode', () => {
 	expect(jobKickerTail({ year: 2001 }, se)).toBe(' · 2001');
 	expect(jobKickerTail({ media: { kind: 'episode', seasonNumber: 0, episodeNumber: 2 } }, se)).toBe(' · S0E2');
 	expect(jobKickerTail({ media: { kind: 'episode', seasonNumber: 1 } }, se)).toBe('');
+});
+it('says why a job failed by its code, and anything else as some other failure', () => {
+	expect(failure('subsMismatch')).toBe('subsMismatch');
+	expect(failure('noReport')).toBe('noReport');
+	expect(failure('somethingNew')).toBe('other');
+	expect(failure(undefined)).toBe('other'); // a job from before codes: only its English error
+	expect(failure('constructor')).toBe('other');
 });

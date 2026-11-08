@@ -242,8 +242,9 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertEqual(next(e for e in events if e["type"] == "done")["source"]["kind"], "transcript")
 
     def test_a_key_that_doesnt_open_the_family_fails_before_anything_is_fetched_or_paid_for(self):
-        with self.assertRaisesRegex(ValueError, "key"):
+        with self.assertRaisesRegex(serve.Refused, "key") as caught:
             self.produce(english=True, base="family-source", family=self.family_source("34" * 32))
+        self.assertEqual(caught.exception.code, "keyMismatch")
         self.assertEqual(self.input_fetches, [])
         self.assertEqual((self.transcribers, self.glossed, self.aligned, self.spent), ([], [], 0, []))
 
@@ -305,8 +306,9 @@ class PipelineTranslationsTest(unittest.TestCase):
         return tmp.name
 
     def test_audio_much_longer_than_claimed_fails_before_any_paid_work(self):
-        with self.assertRaisesRegex(ValueError, "the audio is 10.0 min long, more than the 5 min"):
+        with self.assertRaisesRegex(serve.Refused, "the audio is 10.0 min long, more than the 5 min") as caught:
             self.produce(english=True, native=False, duration="600", minutes=5)
+        self.assertEqual(caught.exception.code, "audioLonger")
         self.assertEqual((self.transcribers, self.glossed, self.aligned, self.spent), ([], [], 0, []))
         for claimed in (8, 8.2, 30):  # 10 min fits 8 min * 1.1 + 2
             with self.subTest(minutes=claimed):
@@ -609,8 +611,9 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertEqual(self.scored, [])
 
     def test_subtitles_that_dont_match_the_audio_fail_before_influence_is_paid_for(self):
-        with self.assertRaisesRegex(ValueError, "these subtitles don't match the audio: only 18% of their lines fit"):
+        with self.assertRaisesRegex(serve.Refused, "these subtitles don't match the audio: only 18% of their lines fit") as caught:
             self.produce(english=True, offset_stats={"cues_used": 138, "within_0.3s": 0.18}, score=0.22)
+        self.assertEqual(caught.exception.code, "subsMismatch")
         self.assertEqual(self.scored, [])
         self.assertNotIn("influence", [kind for kind, *_ in self.spent])
         self.produce(english=True, offset_stats={"cues_used": 138, "within_0.3s": 0.38}, score=0.52)  # an English dub
@@ -746,12 +749,14 @@ class LimitsTest(unittest.TestCase):
         srt = self.lines("tr.srt", 3)
         with patch.object(serve, "FREE_MAX_CUES", 2):
             serve.check_chars("translation", srt, None)
-            with self.assertRaisesRegex(ValueError, "free job"):
+            with self.assertRaisesRegex(serve.Refused, "free job") as caught:
                 serve.check_chars("translation", srt, None, free=True)
+            self.assertEqual(caught.exception.code, "freeLimit")
 
     def test_dialogue_past_what_can_be_processed_fails_any_job(self):
-        with patch.object(serve, "MAX_CHARS", 10), self.assertRaisesRegex(ValueError, "can be processed"):
+        with patch.object(serve, "MAX_CHARS", 10), self.assertRaisesRegex(serve.Refused, "can be processed") as caught:
             serve.check_chars("translation", self.lines("tr.srt", 3), None)
+        self.assertEqual(caught.exception.code, "subsTooLong")
 
     def test_too_many_styles_fail_before_the_sign_detection(self):
         events = "".join(f"Dialogue: 0,0:00:01.00,0:00:02.00,s{i},,0,0,0,,hi\n" for i in range(4))

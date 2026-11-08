@@ -231,8 +231,8 @@ async function finish(ctx: MutationCtx, job: Doc<'jobs'>, end: Partial<Doc<'jobs
 	await ctx.scheduler.runAfter(LOG_LIFETIME, internal.jobs.deleteLog, { jobId });
 }
 
-async function abandonUpload(ctx: MutationCtx, job: Doc<'jobs'>, error: string) {
-	await finish(ctx, job, { status: 'failed', error });
+async function abandonUpload(ctx: MutationCtx, job: Doc<'jobs'>, error: string, errorCode: string) {
+	await finish(ctx, job, { status: 'failed', error, errorCode });
 	await ctx.scheduler.runAfter(ABANDONED_LIFETIME, internal.jobs.deleteAbandoned, { jobId: job._id });
 }
 /** A job that ended before it started: nothing was paid for it or made from it. */
@@ -261,7 +261,7 @@ export const cancelUpload = mutation({
 		const job = await ctx.db.get(jobId);
 		if (!job || job.status !== 'uploading') return false;
 		await requireKey(ctx, jobId, key);
-		await abandonUpload(ctx, job, 'Upload cancelled.');
+		await abandonUpload(ctx, job, 'Upload cancelled.', 'cancelled');
 		return true;
 	}
 });
@@ -271,7 +271,7 @@ export const expireUpload = internalMutation({
 	args: { jobId: v.id('jobs') },
 	handler: async (ctx, { jobId }) => {
 		const job = await ctx.db.get(jobId);
-		if (job?.status === 'uploading') await abandonUpload(ctx, job, 'Upload expired. Select your file again to try again.');
+		if (job?.status === 'uploading') await abandonUpload(ctx, job, 'Upload expired. Select your file again to try again.', 'expired');
 	}
 });
 
@@ -358,10 +358,10 @@ export const get = query({
 	handler: async (ctx, { jobId }) => {
 		const job = await ctx.db.get(jobId);
 		if (!job) return null;
-		const { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target } = job;
-		return { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, error, startedAt, finishedAt, target,
+		const { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, error, errorCode, startedAt, finishedAt, target } = job;
+		return { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, error, errorCode, startedAt, finishedAt, target,
 			sourceId: job.sourceId ?? (status === 'done' ? await madeSource(ctx.db, job) : undefined), memberOffsetSeconds: status === 'done' ? await memberOffset(ctx.db, job) : undefined,
-			addition: isAddition(job), addsSubtitles: addsSubtitles(job) };
+			addition: isAddition(job), addsSubtitles: addsSubtitles(job), inFamily: job.anchorOffsetSeconds !== undefined };
 	}
 });
 
@@ -476,7 +476,8 @@ export const event = v.union(
 			provenance: v.union(v.literal('generated'), v.literal('provided')), engine: v.record(v.string(), v.string()), cues: v.number(), units: v.number() })) }),
 	v.object({ type: v.literal('spend'), kind: v.string(), usd: v.number(), generated: v.optional(v.boolean()) }),
 	v.object({ type: v.literal('generated'), sides: v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss'))) }),
-	v.object({ type: v.literal('failed'), error: v.string() })
+	// `code`: when the job's page can say why (serve.py Refused).
+	v.object({ type: v.literal('failed'), error: v.string(), code: v.optional(v.string()) })
 );
 type Done = Extract<Infer<typeof event>, { type: 'done' }>;
 
@@ -569,6 +570,7 @@ export const report = internalMutation({
 				patch.generated = e.sides;
 			} else if (e.type === 'failed') {
 				patch.error = e.error;
+				if (e.code !== undefined) patch.errorCode = e.code;
 				status = 'failed';
 			} else {
 				const problem = await refusal(ctx, job, e);
@@ -602,7 +604,7 @@ export const failStuck = internalMutation({
 			// A job starts after it's made, so only one made before the cutoff can have started before it.
 			const jobs = await ctx.db.query('jobs').withIndex('by_status', (q) => q.eq('status', status).lt('_creationTime', cutoff)).take(page);
 			const stuck = jobs.filter((job) => (job.startedAt ?? job._creationTime) < cutoff);
-			for (const job of stuck) await finish(ctx, job, { status: 'failed', error: 'The pipeline stopped without reporting.' });
+			for (const job of stuck) await finish(ctx, job, { status: 'failed', error: 'The pipeline stopped without reporting.', errorCode: 'noReport' });
 			more ||= jobs.length === page && stuck.length > 0;
 		}
 		if (more) await ctx.scheduler.runAfter(0, internal.jobs.failStuck, {});

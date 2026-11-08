@@ -22,7 +22,7 @@
 	import { errorText } from '#lib/errors.ts';
 	import { picked, readings } from '#lib/picked.svelte.ts';
 	import { openVideo, recallJobVideo, recallKey, rememberJobVideo, rememberKey, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
-	import { downloadName, jobKickerTail } from '#lib/job-labels.ts';
+	import { downloadName, failure, jobKickerTail } from '#lib/job-labels.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
@@ -149,7 +149,7 @@
 	provide('job', () => j ? {
 		jobId,
 		entryNo: entry.data?.no,
-		data: { status: j.status, error: j.error, stages: j.stages.map(({ id, state, done, total }) => ({ id, state, done, total })),
+		data: { status: j.status, error: j.error, errorCode: j.errorCode, stages: j.stages.map(({ id, state, done, total }) => ({ id, state, done, total })),
 			lang: j.lang, target: j.target, audioTrack: j.audioTrack, hasKey: !!key, fileShown: !!fp,
 			timings: timings ? { version: timings.version, translations: timings.translations.length } : null, ready: !!built, loadError, saveError }
 	} : undefined);
@@ -160,26 +160,37 @@
 
 {#if job.isLoading}
 	<div class="mast measure"><p class="dim">{t('make.job.loading')}</p></div>
-{:else if !j || (j.status === 'done' && !j.entryId)}<!-- done without an entry: it was taken out of the archive -->
+{:else if !j}
 	<div class="mast measure"><h1>{t('make.job.none')}</h1></div>
+{:else if j.status === 'done' && (!j.entryId || entry.data === null)}<!-- done without an entry: it was taken out of the archive -->
+	<div class="mast measure"><h1>{t('make.job.removed')}</h1></div>
 {:else}
 	<div class="mast measure">
 		<div class="kicker"><bdi>{j.title}</bdi>{#if j.media}<OtherTitles metadata={j.media} shown={j.title} />{/if}{jobKickerTail(j, (season, episode) => t('site.work.seasonEpisode', { season, episode }))}</div>
 		<h1>
 			{#if j.addition && j.target && !j.addsSubtitles}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target) })}{/if}
+			{:else if j.addsSubtitles && j.target}{#if j.status === 'done'}{t('make.job.subtitlesReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingSubtitles', { language: languageName(j.target) })}{/if}
 			{:else if j.status === 'done'}{t('make.job.ready')}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.making')}{/if}
 		</h1>
 		<p class="intro">
 			{#if j.status === 'done' && entry.data && j.addition}{t('make.job.addedGloss', { no: entryNo(entry.data.no) })}
+			{:else if j.status === 'done' && entry.data && j.inFamily}{t('make.job.addedSource', { no: entryNo(entry.data.no) })}
 			{:else if j.status === 'done' && entry.data}{t('make.job.added', { no: entryNo(entry.data.no) })}
 			{:else if j.status === 'done'}<!-- its entry is loading -->
-			{:else if j.status === 'failed'}{j.error} <ReportButton category="job" detail={j.error} />
-			{:else if j.addsSubtitles}<!-- no existing message says what it does: paired and scored, not timed against the audio -->
+			{:else if j.status === 'failed'}{t(`job.fail.${failure(j.errorCode)}`)} <ReportButton category="job" detail={j.error} /><!-- the English detail goes with a report -->
+			{:else if j.status === 'uploading'}{t('make.job.waitingUpload')}
+			{:else if j.addsSubtitles}{t('make.job.subtitlesProgress')}
 			{:else if j.addition}{t('make.job.progressGloss')}
 			{:else}{t('make.job.progress')}{/if}
 		</p>
 	</div>
 
+	{#if j.status === 'failed'}
+		<div class="actions">
+			{#if entry.data}<a class="btn alt" href={`/entry/${entry.data.no}`}>{t('watch.entry', { no: entryNo(entry.data.no) })}</a>{/if}
+			<a class="btn" href="/get">{t('nav.get')} <span class="arr">→</span></a>
+		</div>
+	{/if}
 	{#if j.status === 'done'}
 		<div class="actions">
 			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`} onclick={() => { if (j.sourceId && (layers.data?.sources.length ?? 0) > 1) rememberSource(j.entryId!, j.sourceId); }}>{t('make.job.watch')} <span class="arr">→</span></a>{/if}

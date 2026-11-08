@@ -7,7 +7,8 @@ with the shared secret (PIPELINE_SECRET). `lang` is the spoken language (langs/)
 `minutes` the audio's duration as the browser claimed it: audio much longer fails the job before any paid work.
 The job prepares word timing, then pair and influence for each translation (and a transcription first when there are no subtitles in the
 spoken language; always a gloss in `target`, gloss.py), reporting stages, log lines and spend (as it is paid) to <callback> (web/convex/http.ts) in
-batches {job_id, run, seq, events} (Reporter). At the end it asks <callback>/upload for signed URLs and uploads a source
+batches {job_id, run, seq, events} (Reporter); `failed` carries the error, and a `code` when it's one the page explains
+(Refused). At the end it asks <callback>/upload for signed URLs and uploads a source
 layer and its translation layers (layers.py), each sealed with `key` (sealed.py), which the browser derived from the video.
 Generated transcripts retain ASR word timestamps. Supplied native subtitles use CTC acoustic alignment (ctc/).
 
@@ -95,6 +96,15 @@ image = (modal.Image.debian_slim(python_version="3.12")
          .pip_install(*PACKAGES)
          .add_local_python_source("learnsubs", ignore=skip_source))
 secret = modal.Secret.from_name("learnsubs")
+
+
+class Refused(ValueError):
+    """A failure the job's page explains to the viewer by its code (web/src/lib/job-labels.ts FAILURES): its message
+    stays the job's English detail, for problem reports and the console."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
 
 
 def error_text(e: BaseException) -> str:
@@ -247,13 +257,13 @@ def check_chars(name: str, srt: Path, claimed, free=False) -> None:
     lines = [e.plaintext.strip() for e in pysubs2.load(str(srt))]
     n = sum(map(len, lines))
     if n > MAX_CHARS:
-        raise ValueError(f"the {name} subtitles have {n} characters of dialogue, more than the {MAX_CHARS} that can be "
-                         "processed")
+        raise Refused("subsTooLong", f"the {name} subtitles have {n} characters of dialogue, more than the {MAX_CHARS} "
+                      "that can be processed")
     if claimed is not None and n > claimed * 1.1 + 200:
         raise ValueError(f"the {name} subtitles have {n} characters of dialogue, more than the {claimed} the job was "
                          "started for")
     if free and len(lines) > FREE_MAX_CUES:
-        raise ValueError(f"the {name} subtitles have {len(lines)} lines, more than the {FREE_MAX_CUES} of a free job")
+        raise Refused("freeLimit", f"the {name} subtitles have {len(lines)} lines, more than the {FREE_MAX_CUES} of a free job")
 
 
 def question_limit(td: Path, free=False) -> int:
@@ -284,7 +294,8 @@ def check_coverage(srt: Path, source: dict) -> None:
     import pysubs2
     cues = [(e.start, e.end) for e in pysubs2.load(str(srt)) if e.plaintext.strip()]
     if (share := subtitle_overlap(cues, [(start, end) for start, end, _ in source["cues"]])) < MIN_SOURCE_OVERLAP:
-        raise ValueError(f"these subtitles cover {share:.0%} of the source's dialogue, less than {MIN_SOURCE_OVERLAP:.0%}")
+        raise Refused("subsCoverage", f"these subtitles cover {share:.0%} of the source's dialogue, less than "
+                      f"{MIN_SOURCE_OVERLAP:.0%}")
 
 
 def check_alignment(result: dict) -> None:
@@ -296,9 +307,9 @@ def check_alignment(result: dict) -> None:
         return
     fit, confidence = stats["within_0.3s"], sum(scores) / len(scores)
     if stats.get("cues_used", 0) >= 20 and fit < 0.25 and confidence < 0.30:
-        raise ValueError(f"these subtitles don't match the audio: only {fit:.0%} of their lines fit their speech and "
-                         f"its words were recognised with {confidence:.2f} confidence; they may be for another cut or "
-                         "episode")
+        raise Refused("subsMismatch", f"these subtitles don't match the audio: only {fit:.0%} of their lines fit their "
+                      f"speech and its words were recognised with {confidence:.2f} confidence; they may be for another "
+                      "cut or episode")
 
 
 def _clock(seconds: float) -> str:
@@ -403,7 +414,8 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
     print(f"{out.stem}: {summary}")
     if not dialogue:
         side = {"src": "source", "tr": "translation"}.get(out.stem, out.stem)
-        raise ValueError(f"the {side} subtitles have no dialogue left once signs and karaoke are taken out: {summary}")
+        raise Refused("noDialogue", f"the {side} subtitles have no dialogue left once signs and karaoke are taken out: "
+                      f"{summary}")
     if lang is not None and lang.code == "ja":
         from .langs.ja import normalize_sdh
         normalize_sdh(subs)
@@ -614,7 +626,7 @@ def open_base(job: dict, lang, d: Path) -> dict:
     try:
         source = unseal((d / "base.lse").read_bytes(), job["key"])
     except Exception:
-        raise ValueError("this video's key doesn't open the learnsub") from None
+        raise Refused("keyMismatch", "this video's key doesn't open the learnsub") from None
     if source.get("format") != "learnsub-source":
         raise ValueError("this isn't a source layer")
     if source["lang"] != lang.code:
@@ -652,7 +664,8 @@ def run_addition(job: dict, rep: Reporter):
         rebuild_source(source, lang, d)
         # A free gloss goes by the entry's minutes, not its text, which a paid job may have made long.
         if job.get("free") and (n := dialogue_chars(d / "src.srt")) > FREE_MAX_CHARS:
-            raise ValueError(f"this source has {n} characters of dialogue, more than the {FREE_MAX_CHARS} of a free job")
+            raise Refused("freeLimit", f"this source has {n} characters of dialogue, more than the {FREE_MAX_CHARS} of a "
+                          "free job")
         if tr_subs:
             fetch(tr_subs, d / "tr.subs", MAX_SUBS_BYTES)
             as_srt(d / "tr.subs", d / "tr.srt", other=d / "src.srt")
@@ -748,8 +761,8 @@ def run(job: dict, rep: Reporter):
                                         str(d / "src_full.wav")], capture_output=True, text=True).stdout) / 60
         print(f"{minutes:.1f} min of audio, {lang.name}")
         if claimed is not None and minutes > claimed * 1.1 + 2:  # what was paid for, with some slack
-            raise ValueError(f"the audio is {minutes:.1f} min long, more than the {claimed:g} min the job was "
-                             "started for")
+            raise Refused("audioLonger", f"the audio is {minutes:.1f} min long, more than the {claimed:g} min the job "
+                          "was started for")
         if sides:
             coarse_sync(d, sides)
         songs = [window for windows in sides.values() for window in windows]
@@ -860,7 +873,8 @@ def report_job(job: dict):
         raise
     except BaseException as e:  # also Modal's InputCancellation, on a timeout or a cancel
         traceback.print_exc()
-        rep.send({"type": "failed", "error": error_text(e)}, alone=True)
+        rep.send({"type": "failed", "error": error_text(e), **({"code": e.code} if isinstance(e, Refused) else {})},
+                 alone=True)
         if not isinstance(e, Exception):
             raise
     finally:

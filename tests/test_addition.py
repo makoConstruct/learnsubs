@@ -307,14 +307,16 @@ class RunAdditionTest(unittest.TestCase):
         self.assertEqual((self.scored, self.spent), ([], []))
 
     def test_supplied_subtitles_with_no_dialogue_fail_before_anything_is_paid_for(self):
-        with self.assertRaisesRegex(ValueError, "no dialogue"):
+        with self.assertRaisesRegex(serve.Refused, "no dialogue") as caught:
             self.run_job(tr_subs=SIGNS, trChars=9)
+        self.assertEqual(caught.exception.code, "noDialogue")
         self.assertEqual((self.scored, self.spent), ([], []))
 
     def test_supplied_subtitles_covering_too_little_of_the_source_fail_before_anything_is_paid_for(self):
         late = "1\n01:00:00,000 --> 01:00:01,000\nGuten Tag\n"
-        with self.assertRaisesRegex(ValueError, "cover"):
+        with self.assertRaisesRegex(serve.Refused, "cover") as caught:
             self.run_job(tr_subs=late, trChars=9)
+        self.assertEqual(caught.exception.code, "subsCoverage")
         self.assertEqual((self.scored, self.spent), ([], []))
 
     def test_a_count_that_is_no_count_is_refused(self):
@@ -322,9 +324,18 @@ class RunAdditionTest(unittest.TestCase):
             self.run_job(tr_subs=full_track(), trChars="many")
 
     def test_a_wrong_key_fails_before_anything_is_paid_for(self):
-        with self.assertRaisesRegex(ValueError, "key"):
+        with self.assertRaisesRegex(serve.Refused, "key") as caught:
             self.run_job(key="34" * 32)
+        self.assertEqual(caught.exception.code, "keyMismatch")
         self.assertEqual((self.glossed, self.spent), ([], []))
+
+    def test_a_free_gloss_on_a_source_past_the_free_dialogue_fails_before_anything_is_paid_for(self):
+        with patch.object(serve, "FREE_MAX_CHARS", 3), self.assertRaisesRegex(serve.Refused, "free job") as caught:
+            self.run_job(free=True)
+        self.assertEqual(caught.exception.code, "freeLimit")
+        self.assertEqual((self.glossed, self.spent), ([], []))
+        with patch.object(serve, "FREE_MAX_CHARS", 3):
+            self.run_job()  # a paid one goes by its size
 
     def test_a_source_in_another_spoken_language_is_refused(self):
         with self.assertRaisesRegex(ValueError, "spoken"):

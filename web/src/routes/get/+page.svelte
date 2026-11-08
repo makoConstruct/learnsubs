@@ -584,7 +584,7 @@
 						</ul>
 					</details>
 				{/if}
-				{#if side === 'src' && srcSubs.kind === 'none' && open.data && !open.data.transcribe}
+				{#if side === 'src' && srcSubs.kind === 'none' && open.data?.jobs && !open.data.transcribe}<!-- when jobs are closed, that notice says why -->
 					<span class="error small needs" style="display:block">{t('make.get.transcribeOffNeedSubs')}</span>
 				{:else if side === 'src' && srcSubs.kind === 'none' && !dub && !spokenChosen}
 					<span class="caution small">

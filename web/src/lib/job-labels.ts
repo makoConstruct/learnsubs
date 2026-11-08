@@ -13,3 +13,9 @@ export function jobKickerTail(job: { year?: number; media?: { kind: string; seas
 	const episode = m?.kind === 'episode' && m.seasonNumber !== undefined && m.episodeNumber !== undefined ? seasonEpisode(m.seasonNumber, m.episodeNumber) : '';
 	return [job.year, episode].filter(Boolean).map((part) => ` · ${part}`).join('');
 }
+
+/** Why a job failed, as its page says it (job.fail.<code>): the codes jobs.ts and the pipeline (serve.py Refused)
+ * store. Any other, and a job from before codes, which has only its English detail, is `other`. */
+const FAILURES = new Set(['cancelled', 'expired', 'noReport', 'subsMismatch', 'subsCoverage', 'subsTooLong', 'noDialogue', 'freeLimit',
+	'audioLonger', 'keyMismatch']);
+export const failure = (code: string | undefined) => (code !== undefined && FAILURES.has(code) ? code : 'other');

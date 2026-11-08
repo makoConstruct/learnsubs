@@ -150,6 +150,16 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual(self.received[-1]["events"], [{"type": "failed", "error": "ValueError: bad audio"}])
         self.assertEqual(len(self.received), 2 * ATTEMPTS)
 
+    def test_a_failure_the_page_explains_is_reported_with_its_code_and_any_other_without(self):
+        for error, failed in ((serve.Refused("audioLonger", "the audio is 10.0 min long"),
+                               {"type": "failed", "error": "Refused: the audio is 10.0 min long", "code": "audioLonger"}),
+                              (ValueError("bad audio"), {"type": "failed", "error": "ValueError: bad audio"})):
+            with self.subTest(error=error):
+                def run(job, rep):
+                    raise error
+
+                self.assertEqual(self.run_job(run)[-1], failed)
+
     def test_queued_spend_is_sent_when_the_job_is_stopped(self):
         class Cancelled(BaseException):  # like modal.exception.InputCancellation, on a timeout
             pass

@@ -246,11 +246,18 @@ test('while a release holds jobs the form says it is being upgraded, not switche
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
 	await expect(page.getByText('Learnsubs is being upgraded. Please try again shortly.')).toBeVisible();
 	await expect(page.getByText('Making learnsubs is switched off for now.')).toHaveCount(0);
+	await expect(page.getByText('Transcribing audio is switched off for now')).toHaveCount(0);
 	await refusesMake(page);
 	await page.addInitScript(() => { (window as any).openSettings = { jobs: false, transcribe: false, upgrading: false, pipelineFormatVersion: 4 }; });
 	await page.reload();
 	await expect(page.getByText('Making learnsubs is switched off for now.')).toBeVisible();
 	await expect(page.getByText('Learnsubs is being upgraded. Please try again shortly.')).toHaveCount(0);
+});
+
+test('with only transcribing switched off, the form asks for spoken-language subtitles', async ({ page }) => {
+	await page.addInitScript(() => { (window as any).openSettings = { jobs: true, transcribe: false, upgrading: false, pipelineFormatVersion: 4 }; });
+	await page.reload();
+	await expect(page.getByText('Transcribing audio is switched off for now, so subtitles in the spoken language are needed.')).toBeVisible();
 });
 
 test('audio under 30 seconds is too short, said on the form before Start', async ({ page }) => {
