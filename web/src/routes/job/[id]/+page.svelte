@@ -22,7 +22,8 @@
 	import { errorText } from '#lib/errors.ts';
 	import { picked, readings } from '#lib/picked.svelte.ts';
 	import { openVideo, recallJobVideo, recallKey, rememberJobVideo, rememberKey, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
-	import { downloadName, jobKicker } from '#lib/job-labels.ts';
+	import { downloadName, jobKickerTail } from '#lib/job-labels.ts';
+	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
 	import { record } from '#lib/report/log.ts';
@@ -163,7 +164,7 @@
 	<div class="mast measure"><h1>{t('make.job.none')}</h1></div>
 {:else}
 	<div class="mast measure">
-		<div class="kicker">{jobKicker(j, (season, episode) => t('site.work.seasonEpisode', { season, episode }))}</div>
+		<div class="kicker"><bdi>{j.title}</bdi>{#if j.media}<OtherTitles metadata={j.media} shown={j.title} />{/if}{jobKickerTail(j, (season, episode) => t('site.work.seasonEpisode', { season, episode }))}</div>
 		<h1>
 			{#if j.addition && j.target && !j.addsSubtitles}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target) })}{/if}
 			{:else if j.status === 'done'}{t('make.job.ready')}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.making')}{/if}

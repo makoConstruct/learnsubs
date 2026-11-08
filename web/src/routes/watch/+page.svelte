@@ -403,7 +403,7 @@
 	let player: Player | undefined = $state();
 	let sharing = $state(false), shareBusy = $state(false), shareError = $state('');
 	const title = $derived(entry.data?.title ?? picked.file?.name ?? t('watch.defaultTitle'));
-	showHeadTitle(() => entry.data?.title);
+	showHeadTitle(() => entry.data && { text: entry.data.title, media: entry.data.media });
 
 	// Problem reports (the player adds its own, and a cowatch session its own).
 	watchErrors('watch', () => [error, sourceError, subtitleError, addError, subsError, shareError, searchError]);

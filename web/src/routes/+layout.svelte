@@ -14,6 +14,7 @@
 	import { install, record } from '#lib/report/log.ts';
 	import { safePage } from '#lib/report/redact.ts';
 	import { headTitle } from '#lib/head-title.svelte.ts';
+	import OtherTitles from '#lib/library/OtherTitles.svelte';
 
 	let { children }: LayoutProps = $props();
 	// No "leave site?" prompt: cowatch always has a heartbeat or signal in flight, and none of it needs keeping.
@@ -29,9 +30,11 @@
 	// Header: tall logotype at the top of the page, compact once scrolled. The spacer keeps the tall height
 	// (measured only when settled and tall), so compacting never shifts the page. The compact height, once settled, is
 	// --head-compact on the root, the page's scroll padding (app.css); a 'head-compact' event on window says it changed.
+	// --head-bar is its height now, which a phone's header beside a player grows to (app.css).
 	let head: HTMLElement, bar: HTMLElement;
 	let compact = $state(false), animating = false, headH = $state(190);
 	const measure = () => {
+		document.documentElement.style.setProperty('--head-bar', `${bar.offsetHeight}px`);
 		if (animating) return;
 		if (!compact) { headH = bar.offsetHeight; return; }
 		const h = `${bar.offsetHeight}px`, root = document.documentElement.style;
@@ -57,7 +60,7 @@
 	<div class="bar" bind:this={bar} ontransitionend={() => { animating = false; measure(); }}>
 		<div class="wrap">
 			<a class="brand" href="/"><span>{t('nav.brand.1')}</span> <span>{t('nav.brand.2')}</span></a>
-			{#if headTitle.text}<span class="head-title" dir="auto">{headTitle.text}</span>{/if}
+			{#if headTitle.shown}{@const { text, media } = headTitle.shown}<span class="head-title"><bdi>{text}</bdi>{#if media}<OtherTitles metadata={media} shown={text} />{/if}</span>{/if}
 			<nav class="site-nav" aria-label={t('nav.site')}>
 				<a href="/listings" aria-current={here('/listings')}>{t('nav.listings')}</a>
 				<a href="/watch" aria-current={here('/watch')}>{t('nav.player')}</a>

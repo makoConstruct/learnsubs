@@ -31,11 +31,11 @@
 	const exists = useQuery(api.cowatch.exists, () => (session ? 'skip' : { token }));
 	// The film's other titles are looked up here, not sent, so each viewer reads their own language's.
 	const shownFilm = $derived(session?.film);
-	showHeadTitle(() => shownFilm?.title);
 	// By the string: the room's film is a new object at each change of the room (every status), and new args subscribe again.
 	const filmFp = $derived(session?.film?.fp);
 	const filmFiles = useQuery(api.entries.byFile, () => (filmFp ? { fp: filmFp } : 'skip'));
 	const filmMedia = $derived(filmFiles.data?.find((row) => row.entry.title === shownFilm?.title)?.entry.media);
+	showHeadTitle(() => shownFilm && { text: shownFilm.title, media: filmMedia });
 	let asking = $state(false), busy = $state(false), error = $state('');
 	const fail = (e: unknown) => (error = errorText(e));
 
