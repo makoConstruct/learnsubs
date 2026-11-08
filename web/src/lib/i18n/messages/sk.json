@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Čítajú sa vložené stopy…",
 	"watch.gloss.missing": "Tento learnsub zatiaľ nemá preklad do tohto jazyka: {language}.",
 	"watch.gloss.add": "Pridať glosu: {language}",
+	"watch.gloss.other": "Pridať glosu v inom jazyku",
 	"watch.gloss.explain": "Glosa je veľmi doslovný automatický preklad každej vyslovenej repliky, animovaný slovo po slove ako ostatné. Po pridaní môže stáť vedľa prekladu od človeka alebo samostatne. Jej doslovnosť môže byť prospešná pri učení sa jazyka.",
 	"watch.gloss.signIn": "Ak chcete pridať túto glosu ({language}), prihláste sa.",
 	"watch.subs.add": "Pridať titulky prekladu z tohto videa",

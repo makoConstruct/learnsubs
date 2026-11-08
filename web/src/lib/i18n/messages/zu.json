@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Kufundwa amathrekhi ashumekiwe…",
 	"watch.gloss.missing": "Le learnsub ayikabi nakho ukuhumusha ({language}).",
 	"watch.gloss.add": "Engeza i-gloss ({language})",
+	"watch.gloss.other": "Engeza i-gloss ngolunye ulimi",
 	"watch.gloss.explain": "I-gloss ukuhumusha okuzenzakalelayo kwezwi nezwi komugqa ngamunye okhulunywayo, okunyakaziswa igama ngegama njengokunye. Uma sekungeziwe, kungaba eduze kokuhumusha okwenziwe ngabantu, noma kube kukodwa. Ukulandela kwayo amagama ngqo kungaba wusizo ekufundeni ulimi.",
 	"watch.gloss.signIn": "Ngena ngemvume ukuze wengeze le-gloss ({language}).",
 	"watch.subs.add": "Engeza imibhalo engezansi yokuhumusha evela kule vidiyo",

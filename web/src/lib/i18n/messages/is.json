@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Les innbyggðar rásir…",
 	"watch.gloss.missing": "Þetta learnsub er ekki enn með þýðingu ({language}).",
 	"watch.gloss.add": "Bæta við glósum ({language})",
+	"watch.gloss.other": "Bæta við glósum á öðru tungumáli",
 	"watch.gloss.explain": "Glósur eru mjög bókstafleg sjálfvirk þýðing á hverri talaðri línu, hreyfð orð fyrir orð eins og hinar. Þegar þeim hefur verið bætt við geta þær verið við hlið þýðingar sem fólk hefur gert, eða einar og sér. Bókstafleiki þeirra getur komið að gagni við tungumálanám.",
 	"watch.gloss.signIn": "Skráðu þig inn til að bæta við þessum glósum ({language}).",
 	"watch.subs.add": "Bæta við þýðingartextum úr þessu myndskeiði",

@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Odczyt wbudowanych ścieżek…",
 	"watch.gloss.missing": "Ten learnsub nie ma jeszcze tłumaczenia na {language}.",
 	"watch.gloss.add": "Dodaj glosę na {language}",
+	"watch.gloss.other": "Dodaj glosę w innym języku",
 	"watch.gloss.explain": "Glosa to bardzo dosłowne automatyczne tłumaczenie każdej wypowiadanej kwestii, animowane słowo po słowie jak pozostałe. Po dodaniu może występować obok tłumaczenia wykonanego przez człowieka albo samodzielnie. Jej dosłowność może sprzyjać nauce języka.",
 	"watch.gloss.signIn": "Zaloguj się, aby dodać tę glosę na {language}.",
 	"watch.subs.add": "Dodaj napisy tłumaczenia z tego wideo",

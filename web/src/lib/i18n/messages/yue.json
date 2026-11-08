@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "讀緊內嵌軌…",
 	"watch.gloss.missing": "呢個 learnsub 仲未有{language}翻譯。",
 	"watch.gloss.add": "加{language}直譯",
+	"watch.gloss.other": "加其他語言嘅直譯",
 	"watch.gloss.explain": "直譯係將每句對白好逐字噉自動譯出嚟嘅翻譯，同其他字幕一樣會逐個詞郁。加咗之後，可以同人手做嘅翻譯並排，亦可以單獨顯示。佢嘅逐字特性對學語言可能有幫助。",
 	"watch.gloss.signIn": "要登入先可以加呢個{language}直譯。",
 	"watch.subs.add": "由呢條片加譯文字幕",

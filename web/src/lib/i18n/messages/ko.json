@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "내장 트랙 읽는 중…",
 	"watch.gloss.missing": "이 학습 자막에는 아직 {language} 번역이 없습니다.",
 	"watch.gloss.add": "{language} 직역 추가",
+	"watch.gloss.other": "다른 언어로 직역 추가",
 	"watch.gloss.explain": "직역은 각 대사를 아주 글자 그대로 옮긴 자동 번역으로, 다른 자막처럼 단어별로 애니메이션됩니다. 추가하면 사람이 만든 번역과 나란히, 또는 단독으로 둘 수 있습니다. 직역의 글자 그대로인 특성은 언어 학습에 도움이 될 수 있습니다.",
 	"watch.gloss.signIn": "이 {language} 직역을 추가하려면 로그인하세요.",
 	"watch.subs.add": "이 영상의 번역 자막 추가",

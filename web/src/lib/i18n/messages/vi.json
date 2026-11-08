@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Đang đọc các rãnh nhúng…",
 	"watch.gloss.missing": "Learnsub này chưa có bản dịch {language}.",
 	"watch.gloss.add": "Thêm bản dịch sát nghĩa {language}",
+	"watch.gloss.other": "Thêm bản dịch sát nghĩa sang ngôn ngữ khác",
 	"watch.gloss.explain": "Bản dịch sát nghĩa là bản dịch tự động rất sát chữ của từng câu thoại, có hiệu ứng động theo từng từ như các bản khác. Sau khi được thêm, nó có thể hiển thị bên cạnh bản dịch do con người làm hoặc một mình. Tính sát chữ của nó có thể có ích cho việc học ngôn ngữ.",
 	"watch.gloss.signIn": "Đăng nhập để thêm bản dịch sát nghĩa {language} này.",
 	"watch.subs.add": "Thêm phụ đề bản dịch từ video này",

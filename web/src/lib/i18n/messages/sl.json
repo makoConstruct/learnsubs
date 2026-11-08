@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Branje vgrajenih sledi …",
 	"watch.gloss.missing": "Ta learnsub še nima prevoda v tem jeziku: {language}.",
 	"watch.gloss.add": "Dodaj gloso: {language}",
+	"watch.gloss.other": "Dodaj gloso v drugem jeziku",
 	"watch.gloss.explain": "Glosa je zelo dobeseden samodejni prevod vsake izgovorjene replike, animiran besedo za besedo kot ostali. Ko je dodana, je lahko ob prevodu, ki ga je ustvaril človek, ali sama. Njena dobesednost je lahko koristna pri učenju jezika.",
 	"watch.gloss.signIn": "Prijavite se, da dodate to gloso ({language}).",
 	"watch.subs.add": "Dodaj podnapise prevoda iz tega videa",

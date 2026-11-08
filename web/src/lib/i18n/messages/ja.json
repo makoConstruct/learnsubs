@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "埋め込みトラックを読み取り中…",
 	"watch.gloss.missing": "このラーンサブにはまだ{language}の翻訳がありません。",
 	"watch.gloss.add": "{language}の逐語訳を追加",
+	"watch.gloss.other": "別の言語の逐語訳を追加",
 	"watch.gloss.explain": "逐語訳とは、話された各セリフをごく直訳的に自動で翻訳したもので、他の字幕と同じように単語ごとにアニメーションします。追加すると、人が作った翻訳と並べて、または単独で表示できます。その直訳性は言語学習に役立つかもしれません。",
 	"watch.gloss.signIn": "この{language}の逐語訳を追加するにはログインしてください。",
 	"watch.subs.add": "この動画の翻訳字幕を追加",

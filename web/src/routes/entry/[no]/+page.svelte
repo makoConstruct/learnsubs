@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
+	import { glossParam, withGloss } from '#lib/library/library.ts';
 	import { goto } from '$app/navigation';
 	import { api } from '../../../../convex/_generated/api';
 	import DropZone from '#lib/DropZone.svelte';
@@ -30,7 +31,7 @@
 			const fp = await fingerprint(f);
 			if (picked.file !== f) return;
 			picked.fp = fp;
-			goto(`/watch?entry=${no}`);
+			goto(withGloss(`/watch?entry=${no}`, glossParam(page.url.searchParams)));
 		} catch (err) {
 			if (picked.file === f) error = t('site.entry.readError', { name: f.name, message: err instanceof Error ? err.message : String(err) });
 		}

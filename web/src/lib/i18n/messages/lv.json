@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Nolasa iebūvētos celiņus…",
 	"watch.gloss.missing": "Šim learnsubam vēl nav {language} tulkojuma.",
 	"watch.gloss.add": "Pievienot {language} glosu",
+	"watch.gloss.other": "Pievienot glosu citā valodā",
 	"watch.gloss.explain": "Glosa ir ļoti burtisks automātisks katras runātās rindas tulkojums, kas tiek animēts vārdu pa vārdam tāpat kā pārējie. Kad tā ir pievienota, tā var būt blakus cilvēka veidotam tulkojumam vai viena pati. Tās burtiskums var nākt par labu valodu apguvē.",
 	"watch.gloss.signIn": "Piesakieties, lai pievienotu šo {language} glosu.",
 	"watch.subs.add": "Pievienot tulkojuma subtitrus no šī video",

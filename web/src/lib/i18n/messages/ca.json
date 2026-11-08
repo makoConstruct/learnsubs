@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Llegint les pistes incrustades…",
 	"watch.gloss.missing": "Aquest learnsub encara no té traducció en {language}.",
 	"watch.gloss.add": "Afegeix una glossa en {language}",
+	"watch.gloss.other": "Afegeix una glossa en una altra llengua",
 	"watch.gloss.explain": "Una glossa és una traducció automàtica molt literal de cada línia parlada, animada paraula per paraula com les altres. Un cop afegida, pot anar al costat d'una traducció feta per persones o tota sola. El seu literalisme pot ser beneficiós per aprendre llengües.",
 	"watch.gloss.signIn": "Inicieu la sessió per afegir aquesta glossa en {language}.",
 	"watch.subs.add": "Afegeix subtítols de traducció d’aquest vídeo",

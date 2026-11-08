@@ -58,3 +58,13 @@ export function translationStates(pairs: Pairs, language: string, spoken?: strin
 		return { spoken: pair.spoken, state: 'all', kinds: [...(found.subtitles ? ['subtitles' as const] : []), ...(found.gloss ? ['gloss' as const] : [])] };
 	});
 }
+
+/** A link that carries the language a gloss is wanted in, through the title and entry pages to /watch (`gloss`). */
+export function withGloss(href: string, language: string | null | undefined): string {
+	if (!language) return href;
+	const url = new URL(href, 'https://x.invalid');
+	url.searchParams.set('gloss', language);
+	return url.pathname + url.search;
+}
+/** The language a page was asked to carry towards a gloss, if it's one a gloss can be made in. */
+export const glossParam = (params: Pick<URLSearchParams, 'get'>) => { const code = params.get('gloss'); return code && isTranslationLanguage(code) ? code : null; };

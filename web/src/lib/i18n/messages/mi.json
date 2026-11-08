@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "E pānui ana i ngā ara kei roto i te kōnae…",
 	"watch.gloss.missing": "Kāore anō he whakawhitinga reo {language} o tēnei learnsub.",
 	"watch.gloss.add": "Tāpirihia he whakawhitinga ā-kupu ki te reo {language}",
+	"watch.gloss.other": "Tāpirihia he whakawhitinga ā-kupu ki tētahi atu reo",
 	"watch.gloss.explain": "Ko te whakawhitinga ā-kupu he whakawhitinga aunoa tino ā-kupu tonu o ia rārangi kōrero, ka nekeneke kupu atu i te kupu, pērā i ērā atu. Ina tāpirihia, ka taea te noho i te taha o tētahi whakawhitinga nā te tangata i hanga, ko ia anake rānei. Tērā pea he painga tōna āhua ā-kupu mō te ako reo.",
 	"watch.gloss.signIn": "Takiuru kia tāpirihia ai tēnei whakawhitinga ā-kupu ki te reo {language}.",
 	"watch.subs.add": "Tāpirihia he kupu hauraro whakawhitinga reo mai i tēnei ataata",

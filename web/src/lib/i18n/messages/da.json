@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Læser indlejrede spor…",
 	"watch.gloss.missing": "Denne learnsub har endnu ingen oversættelse til {language}.",
 	"watch.gloss.add": "Tilføj en gloss på {language}",
+	"watch.gloss.other": "Tilføj en gloss på et andet sprog",
 	"watch.gloss.explain": "En gloss er en meget bogstavelig automatisk oversættelse af hver talt linje, animeret ord for ord som de andre. Når den er tilføjet, kan den stå ved siden af en oversættelse lavet af et menneske eller for sig selv. Dens bogstavelighed kan være en fordel, når man lærer sprog.",
 	"watch.gloss.signIn": "Log ind for at tilføje denne gloss på {language}.",
 	"watch.subs.add": "Tilføj oversættelsesundertekster fra denne video",

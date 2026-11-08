@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Txertatutako pistak irakurtzen…",
 	"watch.gloss.missing": "Learnsub honek ez du oraindik itzulpenik hizkuntza honetara: {language}.",
 	"watch.gloss.add": "Gehitu glosa bat ({language})",
+	"watch.gloss.other": "Gehitu glosa bat beste hizkuntza batean",
 	"watch.gloss.explain": "Glosa ahozko lerro bakoitzaren itzulpen automatiko oso literala da, hitzez hitz animatua, besteak bezala. Gehitu ondoren, gizaki batek egindako itzulpen baten ondoan egon daiteke, edo bakarrik. Bere literaltasuna onuragarria izan daiteke hizkuntzak ikasteko.",
 	"watch.gloss.signIn": "Hasi saioa glosa hau gehitzeko ({language}).",
 	"watch.subs.add": "Gehitu bideo honetako itzulpen-azpitituluak",

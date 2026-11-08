@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Luetaan upotettuja raitoja…",
 	"watch.gloss.missing": "Tällä learnsubilla ei ole vielä käännöstä kielelle {language}.",
 	"watch.gloss.add": "Lisää glossi kielelle {language}",
+	"watch.gloss.other": "Lisää glossi toisella kielellä",
 	"watch.gloss.explain": "Glossi on hyvin kirjaimellinen automaattinen käännös jokaisesta puhutusta rivistä, ja se animoidaan sana sanalta kuten muutkin. Kun se on lisätty, se voi olla ihmisen tekemän käännöksen rinnalla tai yksinään. Sen kirjaimellisuudesta voi olla hyötyä kielenoppimisessa.",
 	"watch.gloss.signIn": "Kirjaudu sisään lisätäksesi tämän glossin kielelle {language}.",
 	"watch.subs.add": "Lisää käännöstekstitys tästä videosta",

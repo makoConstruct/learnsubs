@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Gömülü parçalar okunuyor…",
 	"watch.gloss.missing": "Bu learnsub için henüz {language} çevirisi yok.",
 	"watch.gloss.add": "{language} birebir çeviri ekle",
+	"watch.gloss.other": "Başka bir dilde birebir çeviri ekle",
 	"watch.gloss.explain": "Birebir çeviri, her konuşma satırının çok harfi harfine otomatik bir çevirisidir ve diğerleri gibi kelime kelime canlandırılır. Eklendikten sonra insan yapımı bir çevirinin yanında ya da tek başına bulunabilir. Harfi harfine oluşu dil öğrenimine yararlı olabilir.",
 	"watch.gloss.signIn": "Bu {language} birebir çeviriyi eklemek için giriş yapın.",
 	"watch.subs.add": "Bu videodan çeviri altyazıları ekle",

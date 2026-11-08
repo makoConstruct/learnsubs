@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Lettura delle tracce incorporate…",
 	"watch.gloss.missing": "Questo learnsub non ha ancora una traduzione in {language}.",
 	"watch.gloss.add": "Aggiungi una glossa in {language}",
+	"watch.gloss.other": "Aggiungi una glossa in un'altra lingua",
 	"watch.gloss.explain": "Una glossa è una traduzione automatica molto letterale di ogni battuta parlata, animata parola per parola come le altre. Una volta aggiunta, può stare accanto a una traduzione fatta da persone oppure da sola. Il suo letteralismo può essere utile per imparare le lingue.",
 	"watch.gloss.signIn": "Accedi per aggiungere questa glossa in {language}.",
 	"watch.subs.add": "Aggiungi sottotitoli di traduzione da questo video",

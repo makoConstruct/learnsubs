@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browseArgs, pageHref, createRequestGate, translationFilter, translationStates, type Pairs } from './library';
+import { browseArgs, pageHref, createRequestGate, translationFilter, translationStates, withGloss, glossParam, type Pairs } from './library';
 
 describe('library navigation', () => {
 	it('reads supported filters and ignores retired metadata filters from a restored URL', () => {
@@ -79,5 +79,18 @@ describe('the listing\'s translation filter', () => {
 		expect(browseArgs(new URLSearchParams('tr=de'), null, 'en')).toEqual({ limit: 24 });
 		expect(browseArgs(new URLSearchParams('tr=de&translated=1'), null, 'en')).toEqual({ limit: 24, translated: 'de' });
 		expect(browseArgs(new URLSearchParams('translated=1'), null, 'fr')).toEqual({ limit: 24, translated: 'fr' });
+	});
+});
+
+describe('carrying a gloss language', () => {
+	it('adds it to a link, keeping the link\'s own query', () => {
+		expect(withGloss('/library/film-1', 'ko')).toBe('/library/film-1?gloss=ko');
+		expect(withGloss('/watch?entry=42', 'ko')).toBe('/watch?entry=42&gloss=ko');
+		expect(withGloss('/entry/42', null)).toBe('/entry/42');
+	});
+	it('reads only a language a gloss can be made in', () => {
+		expect(glossParam(new URLSearchParams('gloss=ko'))).toBe('ko');
+		expect(glossParam(new URLSearchParams('gloss=nonsense'))).toBeNull();
+		expect(glossParam(new URLSearchParams(''))).toBeNull();
 	});
 });

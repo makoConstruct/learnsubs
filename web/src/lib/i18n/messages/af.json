@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Lees ingebedde snitte…",
 	"watch.gloss.missing": "Hierdie learnsub het nog geen vertaling in {language} nie.",
 	"watch.gloss.add": "Voeg 'n glos in {language} by",
+	"watch.gloss.other": "Voeg 'n glos in 'n ander taal by",
 	"watch.gloss.explain": "'n Glos is 'n baie letterlike outomatiese vertaling van elke gesproke reël, woord vir woord geanimeer soos die ander. Sodra dit bygevoeg is, kan dit langs 'n vertaling deur mense verskyn, of op sy eie. Die letterlikheid daarvan kan taalleer bevorder.",
 	"watch.gloss.signIn": "Meld aan om hierdie glosvertaling in {language} by te voeg.",
 	"watch.subs.add": "Voeg vertaalde onderskrifte uit hierdie video by",

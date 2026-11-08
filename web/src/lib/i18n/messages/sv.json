@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Läser inbäddade spår…",
 	"watch.gloss.missing": "Den här learnsuben har ingen översättning till {language} än.",
 	"watch.gloss.add": "Lägg till en glossning på {language}",
+	"watch.gloss.other": "Lägg till en glossning på ett annat språk",
 	"watch.gloss.explain": "En glossning är en mycket ordagrann automatisk översättning av varje talad rad, animerad ord för ord precis som de andra. När den väl är tillagd kan den stå bredvid en översättning gjord av människor, eller för sig själv. Dess ordagrannhet kan vara till nytta vid språkinlärning.",
 	"watch.gloss.signIn": "Logga in för att lägga till den här glossningen på {language}.",
 	"watch.subs.add": "Lägg till översättningsundertexter från den här videon",

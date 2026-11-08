@@ -64,7 +64,7 @@
 					{:else}<div class="small dim">{t('site.unverified')}</div>{/if}
 				</td>
 				<td class="dim">{t(`site.listings.kind.${item.kind}`)}</td>
-				<td>{item.languages.map(languageName).join(', ')}</td><td><TranslationCell pairs={item.pairs} language={tr} spoken={args.lang} /></td><td class="num">{item.entryCount}</td>
+				<td>{item.languages.map(languageName).join(', ')}</td><td><TranslationCell pairs={item.pairs} language={tr} spoken={args.lang} href={item.href} /></td><td class="num">{item.entryCount}</td>
 			</tr>{/each}</tbody>
 		</table></div>
 	{:else if !results.data?.nextCursor}<!-- An empty page with more to read says nothing: Next is below. -->

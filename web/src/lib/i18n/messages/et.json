@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Loen manustatud radu…",
 	"watch.gloss.missing": "Sellel learnsubil pole veel tõlget {language} keelde.",
 	"watch.gloss.add": "Lisa {language} keele gloss",
+	"watch.gloss.other": "Lisa gloss mõnes teises keeles",
 	"watch.gloss.explain": "Gloss on iga öeldud rea väga sõnasõnaline automaatne tõlge, mis on animeeritud sõna haaval nagu teisedki. Kui see on lisatud, võib see olla inimese tehtud tõlke kõrval või eraldi. Selle sõnasõnalisus võib keeleõppes kasuks tulla.",
 	"watch.gloss.signIn": "Selle {language} keele glossi lisamiseks logi sisse.",
 	"watch.subs.add": "Lisa sellest videost tõlkesubtiitrid",

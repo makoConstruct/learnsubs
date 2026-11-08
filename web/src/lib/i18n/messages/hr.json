@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Čitanje ugrađenih zapisa…",
 	"watch.gloss.missing": "Ovaj learnsub još nema prijevod na {language}.",
 	"watch.gloss.add": "Dodaj glosu na {language}",
+	"watch.gloss.other": "Dodaj glosu na drugom jeziku",
 	"watch.gloss.explain": "Glosa je vrlo doslovan automatski prijevod svake izgovorene replike, animiran riječ po riječ kao i ostali. Kad se doda, može stajati uz prijevod koji je izradio čovjek ili sama. Njezina doslovnost može biti korisna za učenje jezika.",
 	"watch.gloss.signIn": "Prijavite se kako biste dodali ovu glosu na {language}.",
 	"watch.subs.add": "Dodaj titlove prijevoda iz ovog videozapisa",

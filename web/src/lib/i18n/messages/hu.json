@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Beágyazott sávok olvasása…",
 	"watch.gloss.missing": "Ennek a learnsubnak még nincs {language} fordítása.",
 	"watch.gloss.add": "Glossza hozzáadása {language} nyelven",
+	"watch.gloss.other": "Glossza hozzáadása más nyelven",
 	"watch.gloss.explain": "A glossza minden kimondott sor nagyon szó szerinti automatikus fordítása, amely szóról szóra animálódik, mint a többi. Hozzáadás után megjelenhet egy ember készítette fordítás mellett vagy önmagában. Szó szerintisége hasznos lehet a nyelvtanulásban.",
 	"watch.gloss.signIn": "Ennek a {language} nyelvű glosszának a hozzáadásához jelentkezz be.",
 	"watch.subs.add": "Fordítási feliratok hozzáadása ebből a videóból",

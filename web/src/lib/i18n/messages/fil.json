@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Binabasa ang mga naka-embed na track…",
 	"watch.gloss.missing": "Wala pang salin sa {language} ang learnsub na ito.",
 	"watch.gloss.add": "Magdagdag ng gloss sa {language}",
+	"watch.gloss.other": "Magdagdag ng gloss sa ibang wika",
 	"watch.gloss.explain": "Ang gloss ay napaka-literal na awtomatikong salin ng bawat linyang binibigkas, na naka-animate salita por salita tulad ng iba. Kapag naidagdag na, maaari itong itabi sa saling gawa ng tao, o mag-isa. Maaaring makatulong sa pag-aaral ng wika ang pagiging literal nito.",
 	"watch.gloss.signIn": "Mag-sign in para maidagdag ang gloss na ito sa {language}.",
 	"watch.subs.add": "Magdagdag ng subtitle ng pagsasalin mula sa video na ito",

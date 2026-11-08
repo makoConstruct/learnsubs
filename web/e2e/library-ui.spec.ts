@@ -67,7 +67,7 @@ test.beforeEach(async ({ page }) => {
 			: fn === 'library.applyIdentity' || fn === 'library.setRomanization' ? null : undefined;
 		return route.fulfill({ json: value === undefined ? { ok: false, error: `unexpected ${fn}` } : { ok: true, value } });
 	});
-	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$|\/admin-test$|\/home-test$|\/entry\/\d+$|\/watch\?.*$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
+	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$|\/admin-test$|\/home-test$|\/entry\/\d+(?:\?.*)?$|\/watch\?.*$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
 });
 test.afterEach(() => { expect(pageErrors).toEqual([]); });
 
@@ -206,6 +206,19 @@ test('the home page lists what was added last, in the language being learned', a
 	await expect(added).toContainText('Yani Neko');
 	await expect(added).toContainText('Chainsmoker Cat');
 	if (process.env.SHOT_DIR) await added.screenshot({ path: `${process.env.SHOT_DIR}/home.png` });
+});
+
+test('a language that can be added leads through the title and entry pages to /watch, carried along', async ({ page }) => {
+	await page.goto(`${base}listings?lang=all&tr=ko`);
+	const cell = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) }).getByRole('cell').nth(3);
+	await expect(cell.getByRole('link').first()).toHaveAttribute('href', '/library/film-1?gloss=ko');
+	await page.goto(`${base}library/episode-1?gloss=ko`);
+	await expect(page.getByRole('link', { name: '0042', exact: true }).first()).toHaveAttribute('href', '/entry/42?gloss=ko');
+	await page.goto(`${base}library/series-1?gloss=ko`);
+	await expect(page.getByRole('columnheader', { name: 'Korean' }).first()).toBeVisible();
+	await page.goto(`${base}entry/99?gloss=ko`);
+	await page.locator('input[type=file]').first().setInputFiles({ name: 'film.mkv', mimeType: 'video/x-matroska', buffer: Buffer.alloc(8192, 7) });
+	await expect.poll(() => page.evaluate(() => location.pathname + location.search)).toBe('/watch?entry=99&gloss=ko');
 });
 
 test('a title page lists each recording with its sources and translations', async ({ page }) => {

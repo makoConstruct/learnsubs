@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "የተካተቱ ትራኮችን በማንበብ ላይ…",
 	"watch.gloss.missing": "ይህ ለርንሰብ እስካሁን የ{language} ትርጉም የለውም።",
 	"watch.gloss.add": "የ{language} ግሎስ ያክሉ",
+	"watch.gloss.other": "በሌላ ቋንቋ ግሎስ ያክሉ",
 	"watch.gloss.explain": "ግሎስ የእያንዳንዱ የንግግር መስመር በጣም ቀጥተኛ አውቶማቲክ ትርጉም ነው፤ እንደሌሎቹም ቃል በቃል ይንቀሳቀሳል። አንዴ ከተጨመረ በሰው ከተሠራ ትርጉም ጎን ወይም ብቻውን ሊታይ ይችላል። ቀጥተኛነቱ ቋንቋ ለመማር ጠቃሚ ሊሆን ይችላል።",
 	"watch.gloss.signIn": "ይህን የ{language} ግሎስ ትርጉም ለማከል ወደ መለያዎ ይግቡ።",
 	"watch.subs.add": "ከዚህ ቪዲዮ የትርጉም ንዑስ ርዕሶችን ያክሉ",

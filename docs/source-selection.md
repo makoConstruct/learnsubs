@@ -73,7 +73,9 @@ This is the decision that matters most. The form's selector defaults as follows 
 - **Original language** is the language of the work's native titles in its metadata (Wikidata). A work with several counts
   each as original. Choosing the work re-applies the default, unless the viewer has already chosen.
 - **Plainly labelled** means no name, or a name that's only the language (`jpn`, `Japanese`, `日本語`). `Japanese SDH` and
-  `Japanese 2` don't qualify, and two candidates means neither.
+  `Japanese 2` don't qualify, and two candidates means neither. Chinese is the exception: a script may stand beside the
+  name (`Chinese (Simplified)`, `中文（繁體）`), and of a simplified and a traditional track, the simplified one is the
+  default (`trackScript`).
 - **Partial tracks can't be chosen as a source at all** (`isPartialSubtitle`): forced, signs, songs, karaoke, lyrics,
   typesetting, commentary and description, whatever their language tag. Nor can a track with no dialogue left after analysis.
 - **Choosing subtitles on a likely dub shows a warning** (`make.get.dubSubtitles`), and the choice stands. The prompt to
@@ -96,13 +98,20 @@ Before a job starts, the browser shows what the pipeline will keep (`web/src/lib
 
 - A **transcript** keeps the word timestamps that came with it (`learnsubs/source_timing.py`).
 - **Supplied spoken subtitles** are timed against the audio by acoustic alignment (`learnsubs/align.py`, the language's CTC model in `learnsubs/ctc/models.py`; `reazon-ja` for Japanese, MMS for every other language).
+- **Supplied subtitles that are off the audio are re-timed first** (`learnsubs/sync.py`, `coarse_sync` in `serve.py`): a
+  constant delay, another frame rate, drift, and steps such as a cut or an inserted promo. The spoken side goes by the
+  audio, a translation by the corrected spoken side's lines. The job's log says what was moved.
+- **Supplied spoken subtitles that don't fit the audio fail the job** after alignment, before the costly pairing
+  (`check_alignment`): with at least 20 lines used, under a quarter within 0.3 s of their speech, and low recognition
+  confidence. They may be for another cut or episode.
 
 Each language's transcriber was chosen by measurement (`docs/language-support.md`). There's no viewer setting for it.
 
 ### 6. Translations in a new job
 
 - **Translation subtitles** default to the fullest track in the viewer's language (`defaultSubtitles`): full or dialogue
-  names are preferred, forced and signs tracks avoided, SDH slightly avoided. With none, the choice is None.
+  names are preferred, forced and signs tracks avoided, SDH slightly avoided. Of two otherwise equal Chinese tracks, the
+  simplified one. With none, the choice is None.
 - **A gloss** in the viewer's language is always made (`generateGloss: true`), even when subtitles in that language were
   supplied. This is deliberate: its literalism is useful beside a human translation, though its influence pass was 45% of
   one measured job's cost (`docs/local-debugging/2026-10-30-e2e-apothecary-s01e16.md`). The form only mentions it when no such
@@ -152,7 +161,9 @@ lists. A browser remembers a refused reference only under the rules that refused
 - **SDH of a dub's own language is treated like any other track.** It often does follow the dub, but it isn't chosen by
   default, and choosing it warns.
 - **Original-language subtitles aren't always verbatim.** Some are condensed for reading speed. We can't detect that yet.
-- **Nothing measures a chosen source against the audio.** Alignment times whatever text it's given.
+- **The fit check only catches clear mismatches.** Subtitles that are partly wrong pass, and so does a dub's subtitle
+  track translated from the original, because its lines still sit on the dub's speech. Decision 3's defaults and warning
+  are what stand against that.
 
 ## Changing this
 

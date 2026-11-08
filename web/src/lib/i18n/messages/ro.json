@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Se citesc pistele încorporate…",
 	"watch.gloss.missing": "Acest learnsub nu are încă o traducere în {language}.",
 	"watch.gloss.add": "Adaugă o glosă în {language}",
+	"watch.gloss.other": "Adaugă o glosă în altă limbă",
 	"watch.gloss.explain": "O glosă este o traducere automată foarte literală a fiecărei replici rostite, animată cuvânt cu cuvânt, ca celelalte. Odată adăugată, poate sta alături de o traducere făcută de oameni sau singură. Literalismul ei poate fi benefic pentru învățarea limbilor.",
 	"watch.gloss.signIn": "Conectează-te ca să adaugi această glosă în {language}.",
 	"watch.subs.add": "Adaugă subtitrări de traducere din acest videoclip",

@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Daxili treklər oxunur…",
 	"watch.gloss.missing": "Bu learnsub-un hələ {language} dilində tərcüməsi yoxdur.",
 	"watch.gloss.add": "{language} dilində hərfi tərcümə əlavə et",
+	"watch.gloss.other": "Başqa dildə hərfi tərcümə əlavə et",
 	"watch.gloss.explain": "Hərfi tərcümə hər danışıq sətrinin avtomatik və çox hərfi tərcüməsidir, digərləri kimi söz-söz canlandırılır. Əlavə edildikdən sonra insan tərəfindən hazırlanmış tərcümənin yanında və ya təkbaşına göstərilə bilər. Hərfiliyi dil öyrənməyə faydalı ola bilər.",
 	"watch.gloss.signIn": "{language} dilində bu hərfi tərcüməni əlavə etmək üçün daxil olun.",
 	"watch.subs.add": "Bu videodan tərcümə altyazıları əlavə et",

@@ -25,6 +25,8 @@
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
 	import { findArchiveMatch } from '#lib/media/archive-match.ts';
 	import SameLanguage from '#lib/SameLanguage.svelte';
+	import { glossLanguages } from '#lib/learnsub/gloss-languages.ts';
+	import { glossParam } from '#lib/library/library.ts';
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
 	import { defaultAudio, isSecondaryTrack, trackLabel } from '#lib/render/track-choice.ts';
 	import { embeddedSubtitleFiles, embeddedSubtitleTracks, embeddedSubtitles, type EmbeddedSubtitle } from '#lib/subs/embedded.ts';
@@ -159,7 +161,7 @@
 		const e = entry.data, f = picked.file, fp = picked.fp;
 		if (!e || !f || !fp) return;
 		const turn = ++choice;
-		choosing = id; sourceError = ''; addError = ''; subsError = ''; sameAsked = false; stopReadingSubs();
+		choosing = id; sourceError = ''; addError = ''; subsError = ''; sameAsked = false; glossChoice = ''; glossOther = false; stopReadingSubs();
 		try {
 			const opened = await openEntry(client, e, f, fp, id);
 			if (turn !== choice) return;
@@ -174,9 +176,14 @@
 	}
 	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 
-	// An archive entry with no translation in the viewer's language can have a gloss in it added.
-	const missingLanguage = $derived(entryKey && timings
-		&& !timings.translations.some((tr) => tr.language === nativeLanguage.code) ? nativeLanguage.code : null);
+	// A source can have a gloss added in any language it has no translation in: offered in the viewer's own when it lacks
+	// that, and in another on request.
+	const glossOptions = $derived(entryKey && timings ? glossLanguages(timings.translations.map((tr) => tr.language)) : []);
+	const nativeMissing = $derived(glossOptions.includes(nativeLanguage.code));
+	// A language carried from the listing (`gloss`) starts chosen.
+	const carried = glossParam(page.url.searchParams);
+	let glossOther = $state(!!carried), glossChoice = $state(carried ?? '');
+	const missingLanguage = $derived(glossOptions.includes(glossChoice) ? glossChoice : nativeMissing ? nativeLanguage.code : null);
 	const offer = useQuery(api.economy.offer, () => (missingLanguage && entry.data
 		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true } : 'skip'));
 	let adding = $state(false), addError = $state(''), sameAsked = $state(false);
@@ -528,15 +535,24 @@
 		{#if probing}<p class="small dim" role="status">{t('watch.readingEmbeddedTracks')}</p>{/if}
 	</section>
 {/if}
-{#if ready && missingLanguage}
+{#if ready && glossOptions.length && (nativeMissing || glossOther)}
 	<section class="measure add-gloss" bind:this={glossSection}>
-		<p>{t('watch.gloss.missing', { language: languageName(missingLanguage) })}
-			<button type="button" class="btn alt small" disabled={adding} aria-busy={glossWanted} onclick={pressGloss}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
-		{#if offer.data}{@render offerLine(offer.data, t('watch.gloss.signIn', { language: languageName(missingLanguage) }), true)}{/if}
+		<p><label>{t('site.listings.translatedInto')} <select value={missingLanguage ?? ''} disabled={adding}
+			onchange={(e) => { glossChoice = e.currentTarget.value; sameAsked = false; addError = ''; }}>
+			{#if !missingLanguage}<option value="">—</option>{/if}
+			{#each glossOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}
+		</select></label></p>
+		{#if missingLanguage}
+			<p>{t('watch.gloss.missing', { language: languageName(missingLanguage) })}
+				<button type="button" class="btn alt small" disabled={adding} aria-busy={glossWanted} onclick={pressGloss}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
+			{#if offer.data}{@render offerLine(offer.data, t('watch.gloss.signIn', { language: languageName(missingLanguage) }), true)}{/if}
+		{/if}
 		<p class="small dim">{t('watch.gloss.explain')}</p>
-		{#if sameAsked}<SameLanguage language={missingLanguage} onconfirm={addGloss} />{/if}
+		{#if sameAsked && missingLanguage}<SameLanguage language={missingLanguage} onconfirm={addGloss} />{/if}
 		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}
 	</section>
+{:else if ready && glossOptions.length}
+	<p class="measure"><button type="button" class="linkbtn small" onclick={() => (glossOther = true)}>{t('watch.gloss.other')}</button></p>
 {/if}
 {#if ready && choosing === null && (subsRead ? subsOptions.length > 0 : subsOfferable)}
 	<section class="measure add-subs">

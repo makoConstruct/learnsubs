@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Skaitomi įterpti takeliai…",
 	"watch.gloss.missing": "Šis learnsubas dar neturi {language} vertimo.",
 	"watch.gloss.add": "Pridėti {language} glosą",
+	"watch.gloss.other": "Pridėti glosą kita kalba",
 	"watch.gloss.explain": "Glosa – tai labai pažodinis automatinis kiekvienos ištartos eilutės vertimas, animuojamas žodis po žodžio kaip ir kiti. Pridėta ji gali būti šalia žmogaus sukurto vertimo arba viena. Jos pažodiškumas gali būti naudingas mokantis kalbos.",
 	"watch.gloss.signIn": "Prisijunkite, kad pridėtumėte šią {language} glosą.",
 	"watch.subs.add": "Pridėti vertimo subtitrus iš šio vaizdo įrašo",

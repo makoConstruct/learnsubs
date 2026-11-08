@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Po lexohen pistat e brendshme…",
 	"watch.gloss.missing": "Ky learnsub nuk ka ende përkthim në {language}.",
 	"watch.gloss.add": "Shtoni një përkthim fjalë për fjalë në {language}",
+	"watch.gloss.other": "Shtoni një përkthim fjalë për fjalë në një gjuhë tjetër",
 	"watch.gloss.explain": "Përkthimi fjalë për fjalë është një përkthim automatik i çdo rreshti të folur, shumë afër fjalëve të origjinalit, i animuar fjalë pas fjale si të tjerët. Pasi të shtohet, mund të qëndrojë pranë një përkthimi të bërë nga njeriu ose vetëm. Ndjekja kaq e afërt e fjalëve të origjinalit mund të jetë e dobishme për mësimin e gjuhës.",
 	"watch.gloss.signIn": "Hyni për të shtuar këtë përkthim fjalë për fjalë në {language}.",
 	"watch.subs.add": "Shtoni titra të përkthimit nga kjo video",

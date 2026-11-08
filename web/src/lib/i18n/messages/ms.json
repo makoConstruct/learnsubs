@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Membaca trek terbenam…",
 	"watch.gloss.missing": "Learnsub ini belum ada terjemahan bahasa {language}.",
 	"watch.gloss.add": "Tambah glos bahasa {language}",
+	"watch.gloss.other": "Tambah glos dalam bahasa lain",
 	"watch.gloss.explain": "Glos ialah terjemahan automatik yang sangat literal bagi setiap baris pertuturan, dianimasikan perkataan demi perkataan seperti yang lain. Setelah ditambahkan, ia boleh berada di samping terjemahan buatan manusia atau bersendirian. Sifat literalnya mungkin bermanfaat untuk pembelajaran bahasa.",
 	"watch.gloss.signIn": "Log masuk untuk menambah glos bahasa {language} ini.",
 	"watch.subs.add": "Tambah sari kata terjemahan daripada video ini",

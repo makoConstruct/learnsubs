@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Eingebettete Spuren werden gelesen…",
 	"watch.gloss.missing": "Dieser Learnsub hat noch keine Übersetzung auf {language}.",
 	"watch.gloss.add": "Glosse auf {language} hinzufügen",
+	"watch.gloss.other": "Glosse in einer anderen Sprache hinzufügen",
 	"watch.gloss.explain": "Eine Glosse ist eine sehr wörtliche automatische Übersetzung jeder gesprochenen Zeile, die wie die anderen Wort für Wort animiert wird. Einmal hinzugefügt, kann sie neben einer von Menschen erstellten Übersetzung stehen oder für sich allein. Ihre Wörtlichkeit kann beim Sprachenlernen von Nutzen sein.",
 	"watch.gloss.signIn": "Melde dich an, um diese Glosse auf {language} hinzuzufügen.",
 	"watch.subs.add": "Übersetzungsuntertitel aus diesem Video hinzufügen",

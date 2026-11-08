@@ -399,10 +399,42 @@ test('offers a viewer whose language the entry lacks a gloss in it, and starts t
 	expect(await page.evaluate(async () => (await import(/* @vite-ignore */ '/src/lib/saveas.ts')).recallKey('job:job-9'))).toBe(call?.args.key);
 });
 
-test('offers no gloss when the entry has the viewer\'s language', async ({ page }) => {
+test('offers a gloss in another language, on request, when the entry has the viewer\'s', async ({ page }) => {
 	await page.addInitScript(() => { localStorage.setItem('native-language', 'en'); });
 	await open(page);
 	await expect(page.getByRole('button', { name: /Add a .* gloss/ })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Add a gloss in another language' }).click();
+	const language = page.getByRole('combobox', { name: 'Translated into' });
+	await expect(language).toHaveValue('');
+	await expect(language.locator('option', { hasText: 'English' })).toHaveCount(0); // it has English already
+	await expect(page.getByRole('button', { name: /Add a .* gloss/ })).toHaveCount(0);
+	await language.selectOption('ko');
+	await page.getByRole('button', { name: 'Add a Korean gloss' }).click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
+	expect((await addCalls(page))[0]?.args).toMatchObject({ sourceId: 'source-1', target: 'ko', upTo: 0 });
+	if (process.env.SHOT_DIR) await page.locator('.add-gloss').screenshot({ path: `${process.env.SHOT_DIR}/other-gloss.png` });
+});
+
+test('a gloss language carried from the listing starts chosen', async ({ page }) => {
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'en'); });
+	await serveLayers(page, timings, await keyOf(videoPath));
+	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
+	await page.goto(`${base}offset-test?entry=42&gloss=ko`);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('ko');
+	await expect(page.getByRole('button', { name: 'Add a Korean gloss' })).toBeVisible();
+});
+
+test('the viewer\'s own missing language starts chosen, and can be changed', async ({ page }) => {
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'de'); });
+	await open(page);
+	await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('de');
+	await expect(page.getByRole('button', { name: 'Add a gloss in another language' })).toHaveCount(0);
+	if (process.env.SHOT_DIR) await page.locator('.add-gloss').screenshot({ path: `${process.env.SHOT_DIR}/own-gloss.png` });
+	await page.getByRole('combobox', { name: 'Translated into' }).selectOption('it');
+	await page.getByRole('button', { name: 'Add an Italian gloss' }).or(page.getByRole('button', { name: 'Add a Italian gloss' })).click();
+	await expect.poll(async () => (await addCalls(page))[0]?.args.target).toBe('it');
 });
 
 test('asks before adding a gloss in the film\'s own language', async ({ page }) => {

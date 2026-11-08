@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Inasoma mikondo iliyopachikwa…",
 	"watch.gloss.missing": "Learnsub hii bado haina tafsiri ya {language}.",
 	"watch.gloss.add": "Ongeza gloss ya {language}",
+	"watch.gloss.other": "Ongeza gloss ya lugha nyingine",
 	"watch.gloss.explain": "Gloss ni tafsiri ya kiotomatiki ya neno kwa neno ya kila mstari unaozungumzwa, iliyohuishwa neno kwa neno kama nyingine. Ikishaongezwa, inaweza kuwa kando ya tafsiri iliyotengenezwa na binadamu, au peke yake. Hali yake ya kufuata maneno huenda ikafaa katika kujifunza lugha.",
 	"watch.gloss.signIn": "Ingia ili kuongeza gloss hii ya {language}.",
 	"watch.subs.add": "Ongeza manukuu ya tafsiri kutoka kwenye video hii",

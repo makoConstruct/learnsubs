@@ -665,6 +665,7 @@
 	"watch.readingEmbeddedTracks": "Legas enkorpigitajn trakojn…",
 	"watch.gloss.missing": "Ĉi tiu lernsubo ankoraŭ ne havas tradukon en la {language}.",
 	"watch.gloss.add": "Aldoni gloson en la {language}",
+	"watch.gloss.other": "Aldoni gloson en alia lingvo",
 	"watch.gloss.explain": "Gloso estas tre laŭvorta aŭtomata traduko de ĉiu parolata linio, animita vorton post vorto kiel la aliaj. Post aldono ĝi povas stari apud homfarita traduko, aŭ sola. Ĝia laŭvorteco povas utili por lingvolernado.",
 	"watch.gloss.signIn": "Ensalutu por aldoni ĉi tiun gloson en la {language}.",
 	"watch.subs.add": "Aldoni tradukajn subtekstojn el ĉi tiu video",
