@@ -30,7 +30,15 @@ async function open(page: Page, path = film, url = '/watch'): Promise<void> {
 	await page.goto(`${base()}${url}`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(path);
 	await ready(page);
+	// A video chosen here first asks whether to play it as it is or look it up in the archive.
+	if (url === '/watch') await page.locator('.prompt').getByRole('button', { name: 'Play the file' }).click();
 	await expect(page.getByRole('button', { name: 'Watch together', exact: true })).toBeEnabled();
+}
+/** Chooses `path` on a plain /watch and leaves the prompt it brings up. */
+async function choose(page: Page, path = film): Promise<void> {
+	await page.goto(`${base()}/watch`);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(path);
+	await ready(page);
 }
 /** The viewer's learning language, as set on /you. */
 const learning = (page: Page, code: string) => page.addInitScript(c => localStorage.setItem('learning-language', c), code);
@@ -181,30 +189,32 @@ test('a plain video neither takes nor loses a learnsub\'s kept offset for the fi
 	await expect.poll(stored).toMatchObject({ offset: 0, visible: true, learnsubNudge: -0.5 });
 });
 
-test('a plain video can be looked up in the archive, and a match opens with the same file', async ({ page }) => {
+test('the first video on a plain player asks, as a dropped one does, and a match opens with the same file', async ({ page }) => {
 	await fakeEntry(page, film, japanese);
 	await page.addInitScript(() => { (window as unknown as { fakeEntryMatches: boolean }).fakeEntryMatches = true; });
-	await open(page);
-	await expect(page.locator('.subs-layer')).toHaveCount(0);
-	await page.getByRole('button', { name: 'Search the archive' }).click();
+	await choose(page);
+	const prompt = page.locator('.prompt');
+	await expect(prompt.getByText('dual.mkv', { exact: true })).toBeVisible();
+	await expect(page.locator('.source-options').getByRole('button', { name: 'Search the archive' })).toHaveCount(0); // no button under the player
+	await prompt.getByRole('button', { name: 'Search the archive' }).click();
 	await expect(page).toHaveURL(/\/watch\?entry=1$/);
 	await expect(page.getByLabel('File sync')).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Search the archive' })).toHaveCount(0);
+	await expect(prompt).toHaveCount(0);
 });
 
-test('a plain video with no match says so, keeps playing, and offers the search again for another file', async ({ page }) => {
+test('with no match the prompt says so and links to making one; Play the file keeps it on as it is', async ({ page }) => {
 	await fakeEntry(page, film, japanese);
-	await open(page);
-	await page.getByRole('button', { name: 'Search the archive' }).click();
-	await expect(page.getByText('No learnsub in the archive matches this file.')).toBeVisible();
-	await expect(page.getByText('No learnsub in the archive matches this file.').getByRole('link', { name: 'Get a learnsub' })).toHaveAttribute('href', '/get');
-	await expect(page.getByRole('button', { name: 'Search the archive' })).toHaveCount(0);
+	await choose(page);
+	const prompt = page.locator('.prompt');
+	await prompt.getByRole('button', { name: 'Search the archive' }).click();
+	await expect(prompt.getByText('No learnsub in the archive matches this file.')).toBeVisible();
+	await expect(prompt.getByText('No learnsub in the archive matches this file.').getByRole('link', { name: 'Get a learnsub' })).toHaveAttribute('href', '/get');
+	await expect(prompt.getByRole('button', { name: 'Search the archive' })).toHaveCount(0);
+	await prompt.getByRole('button', { name: 'Play the file' }).click();
+	await expect(prompt).toHaveCount(0);
 	await expect(page).toHaveURL(/\/watch$/);
 	await expect(page.getByLabel('Timing offset')).toBeVisible();
-	await page.getByRole('button', { name: 'Change video', exact: false }).click();
-	await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
-	await expect(page.getByRole('button', { name: 'Search the archive' })).toBeVisible();
-	await expect(page.getByText('No learnsub in the archive matches this file.')).toHaveCount(0);
+	expect(await duration(page)).toBe(24);
 });
 
 /** Drops `path` on the player's video, as a file dragged from the desktop. */

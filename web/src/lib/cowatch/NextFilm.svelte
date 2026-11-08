@@ -9,7 +9,7 @@
 	import { learnsubFilm, plainFilm, sameFilm, type NextFilm } from './next-film';
 	import type { Session } from './session.svelte';
 
-	// For a controller, the video area takes another film (VideoDrop), or one chosen under it. `children` is the video
+	// For a controller, the page takes another film dropped anywhere on it (VideoDrop), or one chosen under the video. `children` is the video
 	// area, given what to show over it (the player's overlay).
 	let { session, children }: { session: Session; children: Snippet<[Snippet]> } = $props();
 	const client = useConvexClient();
@@ -20,7 +20,7 @@
 	}
 </script>
 
-<VideoDrop enabled={session.canControl} same={(fp) => sameFilm(session.film, fp, session.me!)} {children}
+<VideoDrop enabled={session.canControl} page same={(fp) => sameFilm(session.film, fp, session.me!)} {children}
 	onplay={async (p, signal) => putOn(p, await plainFilm(p.file), signal)}
 	onmatch={async (p, match, signal) => putOn(p, await learnsubFilm(client, p.file, p.fp, match, nativeLanguage.code), signal)}>
 	{#snippet choose(pick)}

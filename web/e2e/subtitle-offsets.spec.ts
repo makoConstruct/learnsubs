@@ -423,6 +423,23 @@ test('a file whose key opens no layer is told so, and can look for a match', asy
  await expect(page.getByRole('link',{name:'Another copy · 0043'})).toBeVisible();
 });
 
+test('Tight display shows the film at its own height, with no black bars, is remembered, and isn\'t offered on a phone', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await open(page);
+	const viewport = page.locator('.viewport'), tight = page.getByLabel('Tight display');
+	const ratio = async () => { const b = (await viewport.boundingBox())!; return b.width / b.height; };
+	const film = await page.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth / v.videoHeight);
+	await expect(tight).not.toBeChecked();
+	expect(Math.abs(await ratio() - film)).toBeGreaterThan(0.05); // the window's height: bars beside or under the picture
+	await tight.check();
+	await expect.poll(async () => Math.abs(await ratio() - film)).toBeLessThan(0.02);
+	await page.reload();
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await expect(page.getByLabel('Tight display')).toBeChecked();
+	await page.setViewportSize({ width: 600, height: 900 });
+	await expect(page.getByLabel('Tight display')).toBeHidden();
+});
+
 test('offers a viewer whose language the entry lacks a gloss in it, and starts the job with the video\'s key', async ({ page }) => {
 	await page.addInitScript(() => { localStorage.setItem('native-language', 'de'); });
 	await open(page);

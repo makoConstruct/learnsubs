@@ -14,8 +14,9 @@
 	// The video area takes another film, dropped on it or given to `choose`'s pick: played as it is, or with the learnsub
 	// in the archive that matches it. The film that's on plays on until `onplay` or `onmatch` has put the new one on;
 	// `signal` aborts once this is gone. `children` is the video area, given what to show over it (the player's overlay).
-	let { enabled = true, same = () => false, onplay, onmatch, choose, children }: {
-		enabled?: boolean; same?: (fp: string) => boolean;
+	// `page`: the whole page takes the drop, not only the video area (a session's view, where nothing else does).
+	let { enabled = true, page = false, same = () => false, onplay, onmatch, choose, children }: {
+		enabled?: boolean; page?: boolean; same?: (fp: string) => boolean;
 		onplay: (p: Dropped, signal: AbortSignal) => Promise<void>;
 		onmatch: (p: Dropped, match: ArchiveMatch, signal: AbortSignal) => Promise<void>;
 		choose?: Snippet<[(file: File | undefined, handle?: FileSystemFileHandle | null) => void]>;
@@ -51,6 +52,14 @@
 		if (n !== picks || busy || !enabled) return;
 		close();
 		if (!same(fp)) { picked = { file, fp, handle }; noMatch = false; }
+	}
+	/** The same prompt for a film that's already on, as the first one chosen on a plain player is. */
+	export function offer(p: Dropped) {
+		if (busy || !enabled) return;
+		search?.abort();
+		close();
+		picked = p;
+		noMatch = false;
 	}
 	// The tab keeps a file dropped on the video area from opening in it, enabled or not.
 	const files = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
@@ -110,7 +119,7 @@
 			<p class="status mono small name">{#if busy}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}{p.file.name}</p>
 			<!-- No audio is checked until the exact-copy and title lookups are done. -->
 			{#if search}<p class="status small" role="status">{#if progress > 0}{t('site.match.checking', { progress })}{:else}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}</p>
-			{:else if noMatch}<p class="small">{t('cowatch.view.noMatch')}</p>{/if}
+			{:else if noMatch}<p class="small">{t('cowatch.view.noMatch')}{#if !page} <a href="/get">{t('nav.get')}</a>{/if}</p>{/if}
 			{#if error}<p class="error small">{error}</p>{/if}
 			<div class="actions">
 				<button class="btn small" type="button" disabled={busy} onclick={() => play(p)}>{t('cowatch.view.playFile')} <span class="arr">→</span></button>
@@ -121,9 +130,12 @@
 	{/if}
 {/snippet}
 
+<svelte:window ondragover={(e) => { if (page) dragover(e); }} ondrop={(e) => { if (page) drop(e); }}
+	ondragleave={(e) => { if (page && !e.relatedTarget) over = false; }} />
 <!-- The same element whether it's enabled or not, so a change of control doesn't rebuild the player. -->
 <!-- svelte-ignore a11y_no_static_element_interactions: a drop target; the page's own file choosers do the same -->
-<div ondragover={dragover} ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) over = false; }} ondrop={drop}>
+<div ondragover={(e) => { if (!page) dragover(e); }} ondragleave={(e) => { if (!page && !e.currentTarget.contains(e.relatedTarget as Node | null)) over = false; }}
+	ondrop={(e) => { if (!page) drop(e); }}>
 	{@render children(prompt)}
 </div>
 {#if enabled}

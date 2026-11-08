@@ -23,7 +23,6 @@
 	import { probeMedia } from '#lib/media/probe.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
-	import { findArchiveMatch } from '#lib/media/archive-match.ts';
 	import SameLanguage from '#lib/SameLanguage.svelte';
 	import { glossLanguages } from '#lib/learnsub/gloss-languages.ts';
 	import { glossParam } from '#lib/library/library.ts';
@@ -346,26 +345,14 @@
 			else remembered = h;
 		}).catch((err) => fail((reason) => t('watch.fail.openLastVideo', { reason }), err));
 	});
-	// A plain video can be looked up in the archive on request, as a session's next film is (NextFilm.svelte).
-	let search = $state<AbortController | null>(null), searchProgress = $state(0), noMatch = $state(false), searchError = $state('');
-	onDestroy(() => search?.abort());
-	$effect(() => { picked.file; no; untrack(() => { search?.abort(); search = null; noMatch = false; searchError = ''; }); });
-	async function searchArchive() {
-		const f = picked.file;
-		if (!f) return;
-		const c = (search = new AbortController());
-		searchProgress = 0; noMatch = false; searchError = '';
-		try {
-			const match = await findArchiveMatch(client, f, picked.fp ?? await fingerprint(f), { signal: c.signal, onProgress: (n) => { if (!c.signal.aborted) searchProgress = n; } });
-			if (c.signal.aborted) return;
-			if (match) await goto(`/watch?entry=${match.no}`);
-			else noMatch = true;
-		} catch (err) {
-			if (!c.signal.aborted) searchError = errorText(err);
-		} finally {
-			if (search === c) search = null;
-		}
-	}
+	// The first video chosen on a plain player gets the prompt a dropped one does (VideoDrop): play it as it is, or look
+	// it up in the archive.
+	let drop = $state<VideoDrop>(), offerFor = $state<File | null>(null);
+	$effect(() => {
+		if (!drop || !offerFor || offerFor !== picked.file || !picked.fp || !plain) return;
+		const file = offerFor;
+		untrack(() => { offerFor = null; drop!.offer({ file, fp: picked.fp!, handle: picked.handle }); });
+	});
 
 	function changeVideo() {
 		letGo = true;
@@ -408,7 +395,7 @@
 	showHeadTitle(() => entry.data && { text: entry.data.title, media: entry.data.media });
 
 	// Problem reports (the player adds its own, and a cowatch session its own).
-	watchErrors('watch', () => [error, sourceError, subtitleError, addError, subsError, shareError, searchError]);
+	watchErrors('watch', () => [error, sourceError, subtitleError, addError, subsError, shareError]);
 	provide('watch', () => guest ? undefined : {
 		entryNo: entry.data?.no,
 		data: {
@@ -481,7 +468,7 @@
 {/if}
 
 {#if picked.file && probed === picked.file && (ready || plain)}
-	<VideoDrop enabled={!shareBusy} same={(fp) => fp === picked.fp} onplay={(p) => dropped(p, plain ? null : '/watch')} onmatch={(p, match) => dropped(p, `/watch?entry=${match.no}`)}>
+	<VideoDrop bind:this={drop} enabled={!shareBusy} same={(fp) => fp === picked.fp} onplay={async (p) => { if (p.file !== picked.file) await dropped(p, plain ? null : '/watch'); }} onmatch={(p, match) => dropped(p, `/watch?entry=${match.no}`)}>
 		{#snippet children(prompt)}
 			<Player bind:this={player} file={picked.file} {learnsub} lang={timings?.lang ?? ''} handle={picked.handle}
 				subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} onready={() => { playerReadyFor = picked.file; }}>
@@ -500,12 +487,8 @@
 		<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
 		<ReportButton label="tracks" category="tracks" />
 		{#if fileMatch === 'compatible'}<ReportButton label="wrongMatch" category="match" />{/if}
-		{#if plain && !noMatch}<button class="btn alt small" type="button" disabled={!!search || shareBusy} onclick={searchArchive}>{t('site.listings.searchLabel')}</button>{/if}
 	</div>
 	{#if sourceError}<p class="error small" role="alert">{sourceError} <ReportButton category="playback" detail={sourceError} /></p>{/if}
-	{#if search}<p class="status small" role="status">{#if searchProgress > 0}{t('site.match.checking', { progress: searchProgress })}{:else}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}</p>
-	{:else if noMatch}<p class="small">{t('cowatch.view.noMatch')} <a href="/get">{t('nav.get')}</a></p>{/if}
-	{#if searchError}<p class="error small" role="alert">{searchError}</p>{/if}
 	{#if plain && embeddedReading}<p class="small dim" role="status">{t('watch.readingEmbeddedSubtitles', { progress })}</p>{/if}
 	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError} <ReportButton category="tracks" detail={subtitleError} /></p>{/if}
 	{#if shareError}<p class="error">{shareError} <ReportButton category="together" detail={shareError} /></p>{/if}
@@ -525,7 +508,7 @@
 				<button class="btn alt" type="button" onclick={changeVideo}>{t('watch.chooseAnotherVideo')}</button>
 			</div>
 		{:else if !picked.file}
-			<DropZone accept="video/*,.mkv,.mp4,.webm,.m4v,.mov" picker={VIDEO_TYPES} onfiles={(fs, h) => chooseVideo(fs[0], h)}>
+			<DropZone accept="video/*,.mkv,.mp4,.webm,.m4v,.mov" picker={VIDEO_TYPES} onfiles={(fs, h) => { offerFor = plain ? fs[0] : null; void chooseVideo(fs[0], h); }}>
 				<b>{t('watch.chooseVideo')}</b><span>{t('watch.orDrop')}</span>
 			</DropZone>
 		{:else}

@@ -213,6 +213,9 @@
 
 	// The chat panel: shown or not, and in fullscreen over the picture or beside it (narrowing it), at a width the
 	// viewer drags. Kept in this browser.
+	// Tight display: the film at its own height, with no black bars, so the settings under it stay in view. Kept in this browser.
+	let tight = $state((() => { try { return localStorage.getItem('player-tight') === '1'; } catch { return false; } })());
+	$effect(() => { try { localStorage.setItem('player-tight', tight ? '1' : '0'); } catch { /* private window */ } });
 	const chatPrefs = (() => { try { return JSON.parse(localStorage.getItem('cowatch-chat') ?? '{}'); } catch { return {}; } })();
 	let chatOn = $state(chatPrefs.on ?? true), chatBeside = $state(chatPrefs.beside ?? false), chatWidth = $state(chatPrefs.width ?? 320);
 	$effect(() => { try { localStorage.setItem('cowatch-chat', JSON.stringify({ on: chatOn, beside: chatBeside, width: chatWidth })); } catch { /* private window */ } });
@@ -416,7 +419,7 @@
 </script>
 
 <video-player bind:this={player}>
-	<media-container bind:this={box} class="learn-player" class:expanded class:controls-hidden={fullscreenActive && !subtitleMenuOpen && !fullscreenUi.visible} class:cursor-hidden={fullscreenActive && !subtitleMenuOpen && fullscreenUi.cursorHidden} role="group" aria-label={t('watch.player.label')} style="--ar:{ar}">
+	<media-container bind:this={box} class="learn-player" class:expanded class:tight class:controls-hidden={fullscreenActive && !subtitleMenuOpen && !fullscreenUi.visible} class:cursor-hidden={fullscreenActive && !subtitleMenuOpen && fullscreenUi.cursorHidden} role="group" aria-label={t('watch.player.label')} style="--ar:{ar}">
 		<div class="stage" class:with-side={side && chatOn} class:side-over={chatOverlay}>
 		<div class="main">
 		<div class="viewport">
@@ -522,6 +525,7 @@
 		<label><span class="translation-label">{dual ? t('watch.player.lowerTranslation') : t('watch.player.translation')}</span> <select bind:value={selectedTranslation} onchange={(e) => chooseTranslation(Number(e.currentTarget.value))}>{#each learnsub.translations as x, i (i)}<option value={i}>{t('translation.label', { language: languageName(x.language), kind: x.kind })}</option>{/each}</select></label>
 	{/if}
 	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> {t('watch.player.spokenWords')}</label>{/if}
+	<label class="tight-choice"><input type="checkbox" bind:checked={tight} /> {t('watch.player.tight')}</label>
 	{#if !plain}{@render sizeChoice(t('watch.player.spokenSize'), 'spoken')}{@render sizeChoice(t('watch.player.translationSize'), 'translation')}{:else}{@render sizeChoice(t('watch.player.subtitleSize'), 'plain')}{/if}
 	{#if readingAids}<Readings {lang} has={hasReadings} />{/if}
 	<label>{plain ? t('watch.player.timingOffset') : t('watch.player.fileSync')} <input type="number" step="0.05" bind:value={offset} /> {t('watch.player.seconds')}</label>
@@ -545,6 +549,7 @@
 	/* Windowed, the film takes the page's width and the window's height under the header and the controls. */
 	video-player { display: block; margin-top: 8px; }
 	.learn-player:not(:fullscreen):not(.expanded) .viewport { flex: none; height: max(180px, calc(100dvh - var(--player-head) - 88px)); aspect-ratio: auto; }
+	.learn-player.tight:not(:fullscreen):not(.expanded) .viewport { height: auto; aspect-ratio: var(--ar); }
 	.learn-player { --hl: #ececea; display: flex; flex-direction: column; background: #101317; color: #f5f5f5; width: 100%; border-radius: 8px; overflow: hidden; }
 	/* The chat, when there is one, runs the stage's full height beside the picture and its controls. */
 	.stage { display: flex; min-height: 0; }
@@ -563,6 +568,7 @@
 		.stage.with-side:not(.side-over) .side { flex-basis: 260px; max-width: none; }
 		.stage.with-side:not(.side-over) .grip { display: none; }
 		.learn-player:not(:fullscreen):not(.expanded) .viewport { height: auto; aspect-ratio: var(--ar); }
+		.tight-choice { display: none; } /* narrow, the film is always at its own height */
 	}
 	.picture { position: absolute; width: min(100cqw, calc(100cqh * var(--ar))); height: min(100cqh, calc(100cqw / var(--ar))); left: 50%; top: 50%; transform: translate(-50%, -50%); container-type: size; }
 	video { display: block; width: 100%; height: 100%; }

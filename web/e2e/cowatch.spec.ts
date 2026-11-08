@@ -1647,6 +1647,45 @@ test('the chat fills from the top and wraps, scrolls up as an ordinary log, scro
 	await expect(ana.locator('.roster')).toHaveCount(0);
 });
 
+test('a controller can drop a video anywhere on the page to put it on, and a guest without control can\'t', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await joinAs(browser, link, 'Bo');
+	await filmArrives(bo);
+	const dropOn = async (page: Page) => {
+		const dataTransfer = await page.evaluateHandle(() => {
+			const d = new DataTransfer();
+			d.items.add(new File([new Uint8Array(1 << 16)], 'third.mp4', { type: 'video/mp4' }));
+			return d;
+		});
+		const heading = page.locator('h1'); // outside the player
+		await heading.dispatchEvent('dragover', { dataTransfer });
+		await heading.dispatchEvent('drop', { dataTransfer });
+	};
+	await dropOn(bo);
+	await dropOn(ana);
+	await expect(ana.locator('.prompt').getByText('third.mp4', { exact: true })).toBeVisible();
+	await expect(ana.getByRole('button', { name: 'Play the file' })).toBeVisible();
+	await expect(bo.locator('.prompt')).toHaveCount(0);
+});
+
+test('with nothing on yet, a video dropped on the chat or anywhere on the page goes on as on the player', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana } = await startEmpty(browser, 'Ana');
+	await expect(ana.getByText('Nothing’s on yet.')).toBeVisible();
+	const dataTransfer = await ana.evaluateHandle(() => {
+		const d = new DataTransfer();
+		d.items.add(new File([new Uint8Array(1 << 16)], 'third.mp4', { type: 'video/mp4' }));
+		return d;
+	});
+	const heading = ana.getByText('Nothing’s on yet.'); // outside the chat
+	await heading.dispatchEvent('dragover', { dataTransfer });
+	await expect(ana.locator('.dragging')).toHaveCount(1);
+	await heading.dispatchEvent('drop', { dataTransfer });
+	await expect(ana.locator('.prompt').getByText('third.mp4', { exact: true })).toBeVisible();
+	await expect(ana.getByRole('button', { name: 'Play the file' })).toBeVisible();
+});
+
 test('a controller puts another film on mid-session, and a guest without control can\'t', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const { page: ana, link } = await start(browser, 'Ana');
