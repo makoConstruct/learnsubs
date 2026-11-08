@@ -351,8 +351,22 @@
 	form { padding: 8px 12px 10px; }
 	textarea { display: block; width: 100%; font: inherit; color: inherit; background: #ffffff0d; border: 0; border-radius: 6px; padding: 8px 10px; resize: none; overflow: hidden; white-space: nowrap; }
 	textarea:focus { outline: 2px solid #ffffff40; }
-	/* Over the picture, a hard 1 px outline from eight unblurred shadows: crisp on light, dark and busy frames alike. */
-	.overlay { --rim: oklch(.13 0 0); text-shadow: 1px 0 var(--rim), -1px 0 var(--rim), 0 1px var(--rim), 0 -1px var(--rim), 1px 1px var(--rim), -1px -1px var(--rim), 1px -1px var(--rim), -1px 1px var(--rim); }
+	/* Over the picture: a hard 1 px outline from eight unblurred shadows, keeping letters crisp, and a soft shadow behind
+	   it that gives them weight from across a room. Every fill is light, so the outline is the only dark thing; the text
+	   is a size up from the sidebar's. */
+	.overlay { --rim: oklch(.13 0 0); --dim: #d6dade; --warn: #ffcf94; font-size: 15px;
+		text-shadow: 1px 0 var(--rim), -1px 0 var(--rim), 0 1px var(--rim), 0 -1px var(--rim), 1px 1px var(--rim), -1px -1px var(--rim), 1px -1px var(--rim), -1px 1px var(--rim), 0 0 4px oklch(0 0 0 / .75), 0 0 9px oklch(0 0 0 / .4); }
+	.overlay .roster, .overlay .notice { font-size: 14px; }
+	.overlay .t, .overlay .people, .overlay :global(.telemetry) { font-size: 12.5px; }
+	.overlay :global(.telemetry b) { font-size: 13.5px; }
+	.overlay .t, .overlay .people, .overlay .empty, .overlay .roster .where, .overlay .hint button, .overlay :global(.telemetry .dim) { color: var(--dim); }
+	.overlay .t.other { opacity: .75; }
+	.overlay .notice, .overlay .roster .behind .where, .overlay :global(.telemetry .turn) { color: var(--warn); }
+	.overlay .late .ring { stroke: var(--warn); }
+	.overlay button { text-shadow: inherit; } /* the browser gives buttons none */
+	.overlay .ctl svg { filter: drop-shadow(1px 0 var(--rim)) drop-shadow(-1px 0 var(--rim)) drop-shadow(0 1px var(--rim)) drop-shadow(0 -1px var(--rim)) drop-shadow(0 0 4px oklch(0 0 0 / .75)); }
+	.overlay .people:hover { color: #fff; }
+	.overlay textarea::placeholder { color: var(--dim); }
 	.overlay .roster { border-bottom: 0; }
 	.overlay .hint { background: #00000080; }
 	.overlay textarea { background: #00000059; }
