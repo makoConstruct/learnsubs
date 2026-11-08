@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "आधीच भाषांतरित",
 	"site.listings.canAdd": "जोडता येईल",
 	"site.listings.episodesOf": "{total} पैकी {n}",
+	"site.spoken.dub": "{language} (डबिंग)",
 	"site.listings.colVersions": "आवृत्त्या",
 	"site.listings.kind.movie": "चित्रपट",
 	"site.listings.kind.other": "इतर व्हिडिओ",

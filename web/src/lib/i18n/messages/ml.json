@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "ഇതിനകം വിവർത്തനം ചെയ്തത്",
 	"site.listings.canAdd": "ചേർക്കാം",
 	"site.listings.episodesOf": "{total}-ൽ {n}",
+	"site.spoken.dub": "{language} (ഡബ്ബിംഗ്)",
 	"site.listings.colVersions": "പതിപ്പുകൾ",
 	"site.listings.kind.movie": "സിനിമകൾ",
 	"site.listings.kind.other": "മറ്റ് വീഡിയോ",

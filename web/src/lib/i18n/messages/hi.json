@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "पहले से अनुवादित",
 	"site.listings.canAdd": "जोड़ा जा सकता है",
 	"site.listings.episodesOf": "{total} में से {n}",
+	"site.spoken.dub": "{language} (डबिंग)",
 	"site.listings.colVersions": "संस्करण",
 	"site.listings.kind.movie": "फ़िल्में",
 	"site.listings.kind.other": "अन्य वीडियो",

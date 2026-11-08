@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Aistrithe cheana",
 	"site.listings.canAdd": "Is féidir é a chur leis",
 	"site.listings.episodesOf": "{n} as {total}",
+	"site.spoken.dub": "{language} (leagan fuaimrithe)",
 	"site.listings.colVersions": "Leaganacha",
 	"site.listings.kind.movie": "Scannáin",
 	"site.listings.kind.other": "Físeáin eile",

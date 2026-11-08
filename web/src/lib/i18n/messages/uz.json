@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Allaqachon tarjima qilingan",
 	"site.listings.canAdd": "Qoʻshish mumkin",
 	"site.listings.episodesOf": "{total} tadan {n} ta",
+	"site.spoken.dub": "{language} (dublyaj)",
 	"site.listings.colVersions": "Versiyalar",
 	"site.listings.kind.movie": "Filmlar",
 	"site.listings.kind.other": "Boshqa video",

@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "دمخه ژباړل شوی",
 	"site.listings.canAdd": "زیاتېدای شي",
 	"site.listings.episodesOf": "له {total} څخه {n}",
+	"site.spoken.dub": "{language} (ډوبلاژ)",
 	"site.listings.colVersions": "نسخې",
 	"site.listings.kind.movie": "فلمونه",
 	"site.listings.kind.other": "بله ویډیو",

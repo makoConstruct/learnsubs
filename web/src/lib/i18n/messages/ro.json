@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Deja tradus",
 	"site.listings.canAdd": "Se poate adăuga",
 	"site.listings.episodesOf": "{n} din {total}",
+	"site.spoken.dub": "{language} (dublaj)",
 	"site.listings.colVersions": "Versiuni",
 	"site.listings.kind.movie": "Filme",
 	"site.listings.kind.other": "Alt videoclip",

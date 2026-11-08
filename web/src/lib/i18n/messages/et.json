@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Juba tõlgitud",
 	"site.listings.canAdd": "Saab lisada",
 	"site.listings.episodesOf": "{n}/{total}",
+	"site.spoken.dub": "{language} (dublaaž)",
 	"site.listings.colVersions": "Versioonid",
 	"site.listings.kind.movie": "Filmid",
 	"site.listings.kind.other": "Muu video",

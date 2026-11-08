@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Ya traducido",
 	"site.listings.canAdd": "Se puede añadir",
 	"site.listings.episodesOf": "{n} de {total}",
+	"site.spoken.dub": "{language} (doblaje)",
 	"site.listings.colVersions": "Versiones",
 	"site.listings.kind.movie": "Películas",
 	"site.listings.kind.other": "Otros videos",

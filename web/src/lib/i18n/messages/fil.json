@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Naisalin na",
 	"site.listings.canAdd": "Maaaring idagdag",
 	"site.listings.episodesOf": "{n} sa {total}",
+	"site.spoken.dub": "{language} (dub)",
 	"site.listings.colVersions": "Mga bersyon",
 	"site.listings.kind.movie": "Pelikula",
 	"site.listings.kind.other": "Iba pang video",

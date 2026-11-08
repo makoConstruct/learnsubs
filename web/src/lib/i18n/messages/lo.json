@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "ແປແລ້ວ",
 	"site.listings.canAdd": "ເພີ່ມໄດ້",
 	"site.listings.episodesOf": "{n} ຈາກ {total}",
+	"site.spoken.dub": "{language} (ພາກສຽງ)",
 	"site.listings.colVersions": "ສະບັບ",
 	"site.listings.kind.movie": "ຮູບເງົາ",
 	"site.listings.kind.other": "ວິດີໂອອື່ນ",

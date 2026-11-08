@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "දැනටමත් පරිවර්තනය කර ඇත",
 	"site.listings.canAdd": "එක් කළ හැක",
 	"site.listings.episodesOf": "{total} න් {n}",
+	"site.spoken.dub": "{language} (හඬකැවීම)",
 	"site.listings.colVersions": "අනුවාද",
 	"site.listings.kind.movie": "චිත්‍රපට",
 	"site.listings.kind.other": "වෙනත් වීඩියෝ",

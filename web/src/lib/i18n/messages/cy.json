@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Wedi’i gyfieithu eisoes",
 	"site.listings.canAdd": "Gellir ei ychwanegu",
 	"site.listings.episodesOf": "{n} o {total}",
+	"site.spoken.dub": "{language} (trosleisiad)",
 	"site.listings.colVersions": "Fersiynau",
 	"site.listings.kind.movie": "Ffilmiau",
 	"site.listings.kind.other": "Fideo arall",

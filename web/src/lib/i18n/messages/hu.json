@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Már lefordítva",
 	"site.listings.canAdd": "Hozzáadható",
 	"site.listings.episodesOf": "{n}/{total}",
+	"site.spoken.dub": "{language} (szinkron)",
 	"site.listings.colVersions": "Változatok",
 	"site.listings.kind.movie": "Filmek",
 	"site.listings.kind.other": "Egyéb videó",

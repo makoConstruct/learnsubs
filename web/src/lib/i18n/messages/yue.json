@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "已翻譯",
 	"site.listings.canAdd": "可以加入",
 	"site.listings.episodesOf": "{total} 個入面有 {n} 個",
+	"site.spoken.dub": "{language}（配音）",
 	"site.listings.colVersions": "版本",
 	"site.listings.kind.movie": "電影",
 	"site.listings.kind.other": "其他影片",

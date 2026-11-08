@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "翻訳あり",
 	"site.listings.canAdd": "追加可能",
 	"site.listings.episodesOf": "{total}件中{n}件",
+	"site.spoken.dub": "{language}（吹き替え）",
 	"site.listings.colVersions": "バージョン",
 	"site.listings.kind.movie": "映画",
 	"site.listings.kind.other": "その他の動画",

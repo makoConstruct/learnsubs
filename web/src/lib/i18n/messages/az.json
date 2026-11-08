@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Artıq tərcümə olunub",
 	"site.listings.canAdd": "Əlavə edilə bilər",
 	"site.listings.episodesOf": "{total} içindən {n}",
+	"site.spoken.dub": "{language} (dublyaj)",
 	"site.listings.colVersions": "Versiyalar",
 	"site.listings.kind.movie": "Filmlər",
 	"site.listings.kind.other": "Digər video",

@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Zaten çevrilmiş",
 	"site.listings.canAdd": "Eklenebilir",
 	"site.listings.episodesOf": "{total} içinde {n}",
+	"site.spoken.dub": "{language} (dublaj)",
 	"site.listings.colVersions": "Sürümler",
 	"site.listings.kind.movie": "Filmler",
 	"site.listings.kind.other": "Diğer video",

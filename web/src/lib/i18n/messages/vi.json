@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Đã dịch",
 	"site.listings.canAdd": "Có thể thêm",
 	"site.listings.episodesOf": "{n} trên {total}",
+	"site.spoken.dub": "{language} (lồng tiếng)",
 	"site.listings.colVersions": "Phiên bản",
 	"site.listings.kind.movie": "Phim",
 	"site.listings.kind.other": "Video khác",

@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "ఇప్పటికే అనువదించబడింది",
 	"site.listings.canAdd": "జోడించవచ్చు",
 	"site.listings.episodesOf": "{total}లో {n}",
+	"site.spoken.dub": "{language} (డబ్బింగ్)",
 	"site.listings.colVersions": "వెర్షన్లు",
 	"site.listings.kind.movie": "సినిమాలు",
 	"site.listings.kind.other": "ఇతర వీడియో",

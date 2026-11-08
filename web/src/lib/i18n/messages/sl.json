@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Že prevedeno",
 	"site.listings.canAdd": "Lahko dodate",
 	"site.listings.episodesOf": "{n} od {total}",
+	"site.spoken.dub": "{language} (sinhronizacija)",
 	"site.listings.colVersions": "Različice",
 	"site.listings.kind.movie": "Filmi",
 	"site.listings.kind.other": "Drugi videi",

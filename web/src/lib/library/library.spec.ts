@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browseArgs, pageHref, createRequestGate, translationFilter, translationStates, withGloss, glossParam, type Pairs } from './library';
+import { browseArgs, pageHref, createRequestGate, translationFilter, translationStates, withGloss, glossParam, originalLanguagesOf, originalFirst, type Pairs } from './library';
 
 describe('library navigation', () => {
 	it('reads supported filters and ignores retired metadata filters from a restored URL', () => {
@@ -92,5 +92,23 @@ describe('carrying a gloss language', () => {
 		expect(glossParam(new URLSearchParams('gloss=ko'))).toBe('ko');
 		expect(glossParam(new URLSearchParams('gloss=nonsense'))).toBeNull();
 		expect(glossParam(new URLSearchParams(''))).toBeNull();
+	});
+});
+
+describe('original language first', () => {
+	const pairs: Pairs = [{ spoken: 'en', works: 1, translations: [{ language: 'de', subtitles: 0, gloss: 1, any: 1 }] },
+		{ spoken: 'ja', works: 1, translations: [{ language: 'en', subtitles: 1, gloss: 1, any: 1 }] }];
+	it('reads a work\'s original languages from its native titles', () => {
+		expect(originalLanguagesOf([{ language: 'ja', native: true }, { language: 'en' }, { language: 'ja-JP', native: true }])).toEqual(['ja']);
+		expect(originalLanguagesOf(undefined)).toEqual([]);
+	});
+	it('puts the original first and keeps the rest in order', () => {
+		expect(originalFirst(['de', 'en', 'ja', 'fr'], (c) => c, ['ja'])).toEqual(['ja', 'de', 'en', 'fr']);
+		expect(originalFirst(['de', 'en'], (c) => c, [])).toEqual(['de', 'en']);
+	});
+	it('leaves out a recording in the language being read, unless it\'s all there is, and puts the original first', () => {
+		expect(translationStates(pairs, 'en')).toEqual([{ spoken: 'ja', state: 'all', kinds: ['subtitles', 'gloss'] }]);
+		expect(translationStates(pairs, 'de', null, ['ja']).map((s) => s.spoken)).toEqual(['ja', 'en']);
+		expect(translationStates([pairs[0]], 'en')).toEqual([{ spoken: 'en', state: 'same' }]);
 	});
 });

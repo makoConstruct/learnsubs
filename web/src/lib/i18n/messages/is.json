@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Þegar þýtt",
 	"site.listings.canAdd": "Hægt að bæta við",
 	"site.listings.episodesOf": "{n} af {total}",
+	"site.spoken.dub": "{language} (talsetning)",
 	"site.listings.colVersions": "Útgáfur",
 	"site.listings.kind.movie": "Kvikmyndir",
 	"site.listings.kind.other": "Annað myndband",

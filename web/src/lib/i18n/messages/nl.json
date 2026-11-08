@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Al vertaald",
 	"site.listings.canAdd": "Kan worden toegevoegd",
 	"site.listings.episodesOf": "{n} van {total}",
+	"site.spoken.dub": "{language} (nasynchronisatie)",
 	"site.listings.colVersions": "Versies",
 	"site.listings.kind.movie": "Films",
 	"site.listings.kind.other": "Andere video",

@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Sudah diterjemah",
 	"site.listings.canAdd": "Boleh ditambah",
 	"site.listings.episodesOf": "{n} daripada {total}",
+	"site.spoken.dub": "{language} (alih suara)",
 	"site.listings.colVersions": "Versi",
 	"site.listings.kind.movie": "Filem",
 	"site.listings.kind.other": "Video lain",

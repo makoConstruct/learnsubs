@@ -221,6 +221,20 @@ test('a language that can be added leads through the title and entry pages to /w
 	await expect.poll(() => page.evaluate(() => location.pathname + location.search)).toBe('/watch?entry=99&gloss=ko');
 });
 
+test('the original language is bold and first, and the others are marked dubs, in both language columns', async ({ page }) => {
+	await page.goto(`${base}listings?lang=all&genre=Q130232&tr=de`);
+	const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: '千と千尋の神隠し', exact: true }) });
+	await expect(row.getByRole('cell').nth(2)).toHaveText('Japanese, French (dub)');
+	await expect(row.getByRole('cell').nth(2).locator('strong')).toHaveText('Japanese');
+	await expect(row.getByRole('cell').nth(3)).toHaveText('Japanese: Can be added · French (dub): Subtitles · Gloss');
+	// A film with no known original stays plain.
+	await page.goto(`${base}listings?lang=all&tr=de`);
+	const moon = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) });
+	await expect(moon.getByRole('cell').nth(2)).toHaveText('French, Japanese');
+	await expect(moon.getByRole('cell').nth(2).locator('strong')).toHaveCount(0);
+	if (process.env.SHOT_DIR) await page.goto(`${base}listings?lang=all&genre=Q130232&tr=de`), await page.screenshot({ path: `${process.env.SHOT_DIR}/originals.png` });
+});
+
 test('a title page lists each recording with its sources and translations', async ({ page }) => {
 	await page.goto(`${base}library/episode-1`);
 	const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: '0042' }) }).first();

@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "ترجمه‌شده",
 	"site.listings.canAdd": "می‌توان افزود",
 	"site.listings.episodesOf": "{n} از {total}",
+	"site.spoken.dub": "{language} (دوبله)",
 	"site.listings.colVersions": "نسخه‌ها",
 	"site.listings.kind.movie": "فیلم‌ها",
 	"site.listings.kind.other": "ویدیوی دیگر",

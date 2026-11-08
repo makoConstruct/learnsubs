@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Орчуулагдсан",
 	"site.listings.canAdd": "Нэмж болно",
 	"site.listings.episodesOf": "{total}-с {n}",
+	"site.spoken.dub": "{language} (дубляж)",
 	"site.listings.colVersions": "Хувилбарууд",
 	"site.listings.kind.movie": "Кино",
 	"site.listings.kind.other": "Бусад видео",

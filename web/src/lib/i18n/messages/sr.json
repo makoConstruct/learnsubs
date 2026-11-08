@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Већ преведено",
 	"site.listings.canAdd": "Може се додати",
 	"site.listings.episodesOf": "{n} од {total}",
+	"site.spoken.dub": "{language} (синхронизација)",
 	"site.listings.colVersions": "Верзије",
 	"site.listings.kind.movie": "Филмови",
 	"site.listings.kind.other": "Остали видео-снимци",

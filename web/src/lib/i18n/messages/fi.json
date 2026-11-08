@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Jo käännetty",
 	"site.listings.canAdd": "Voidaan lisätä",
 	"site.listings.episodesOf": "{n}/{total}",
+	"site.spoken.dub": "{language} (jälkiäänitys)",
 	"site.listings.colVersions": "Versiot",
 	"site.listings.kind.movie": "Elokuvat",
 	"site.listings.kind.other": "Muu video",

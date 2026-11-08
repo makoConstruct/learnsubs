@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "כבר מתורגם",
 	"site.listings.canAdd": "אפשר להוסיף",
 	"site.listings.episodesOf": "{n} מתוך {total}",
+	"site.spoken.dub": "{language} (דיבוב)",
 	"site.listings.colVersions": "גרסאות",
 	"site.listings.kind.movie": "סרטים",
 	"site.listings.kind.other": "וידאו אחר",

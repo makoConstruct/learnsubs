@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "已翻译",
 	"site.listings.canAdd": "可添加",
 	"site.listings.episodesOf": "{total} 个中的 {n} 个",
+	"site.spoken.dub": "{language}（配音）",
 	"site.listings.colVersions": "版本",
 	"site.listings.kind.movie": "电影",
 	"site.listings.kind.other": "其他视频",

@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Dagoeneko itzulia",
 	"site.listings.canAdd": "Gehi daiteke",
 	"site.listings.episodesOf": "{total}(e)tik {n}",
+	"site.spoken.dub": "{language} (bikoizketa)",
 	"site.listings.colVersions": "Bertsioak",
 	"site.listings.kind.movie": "Filmak",
 	"site.listings.kind.other": "Beste bideo bat",

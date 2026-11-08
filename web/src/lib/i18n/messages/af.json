@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Reeds vertaal",
 	"site.listings.canAdd": "Kan bygevoeg word",
 	"site.listings.episodesOf": "{n} van {total}",
+	"site.spoken.dub": "{language} (oorklanking)",
 	"site.listings.colVersions": "Weergawes",
 	"site.listings.kind.movie": "Films",
 	"site.listings.kind.other": "Ander video",

@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "ইতিমধ্যে অনূদিত",
 	"site.listings.canAdd": "যোগ করা যাবে",
 	"site.listings.episodesOf": "{total}টির মধ্যে {n}টি",
+	"site.spoken.dub": "{language} (ডাবিং)",
 	"site.listings.colVersions": "সংস্করণ",
 	"site.listings.kind.movie": "ফিল্ম",
 	"site.listings.kind.other": "অন্যান্য ভিডিও",

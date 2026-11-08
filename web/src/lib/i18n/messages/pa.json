@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "ਪਹਿਲਾਂ ਹੀ ਅਨੁਵਾਦਿਤ",
 	"site.listings.canAdd": "ਜੋੜਿਆ ਜਾ ਸਕਦਾ ਹੈ",
 	"site.listings.episodesOf": "{total} ਵਿੱਚੋਂ {n}",
+	"site.spoken.dub": "{language} (ਡਬਿੰਗ)",
 	"site.listings.colVersions": "ਸੰਸਕਰਣ",
 	"site.listings.kind.movie": "ਫ਼ਿਲਮਾਂ",
 	"site.listings.kind.other": "ਹੋਰ ਵੀਡੀਓ",

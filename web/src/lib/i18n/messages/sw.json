@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Tayari imetafsiriwa",
 	"site.listings.canAdd": "Inaweza kuongezwa",
 	"site.listings.episodesOf": "{n} kati ya {total}",
+	"site.spoken.dub": "{language} (uigizaji wa sauti)",
 	"site.listings.colVersions": "Matoleo",
 	"site.listings.kind.movie": "Filamu",
 	"site.listings.kind.other": "Video nyingine",

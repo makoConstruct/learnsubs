@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "번역 있음",
 	"site.listings.canAdd": "추가 가능",
 	"site.listings.episodesOf": "{total}개 중 {n}개",
+	"site.spoken.dub": "{language} (더빙)",
 	"site.listings.colVersions": "버전",
 	"site.listings.kind.movie": "영화",
 	"site.listings.kind.other": "기타 동영상",

@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "បានបកប្រែរួច",
 	"site.listings.canAdd": "អាចបន្ថែមបាន",
 	"site.listings.episodesOf": "{n} ក្នុងចំណោម {total}",
+	"site.spoken.dub": "{language} (បញ្ចូលសំឡេង)",
 	"site.listings.colVersions": "កំណែ",
 	"site.listings.kind.movie": "ភាពយន្ត",
 	"site.listings.kind.other": "វីដេអូផ្សេងៗ",

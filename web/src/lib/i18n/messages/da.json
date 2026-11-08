@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Allerede oversat",
 	"site.listings.canAdd": "Kan tilføjes",
 	"site.listings.episodesOf": "{n} af {total}",
+	"site.spoken.dub": "{language} (eftersynkroniseret)",
 	"site.listings.colVersions": "Versioner",
 	"site.listings.kind.movie": "Film",
 	"site.listings.kind.other": "Anden video",

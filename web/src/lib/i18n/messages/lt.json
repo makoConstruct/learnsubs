@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Jau išversta",
 	"site.listings.canAdd": "Galima pridėti",
 	"site.listings.episodesOf": "{n} iš {total}",
+	"site.spoken.dub": "{language} (dubliažas)",
 	"site.listings.colVersions": "Versijos",
 	"site.listings.kind.movie": "Filmai",
 	"site.listings.kind.other": "Kitas vaizdo įrašas",

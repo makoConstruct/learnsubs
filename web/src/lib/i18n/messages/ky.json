@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Которулган",
 	"site.listings.canAdd": "Кошууга болот",
 	"site.listings.episodesOf": "{total} ичинен {n}",
+	"site.spoken.dub": "{language} (дубляж)",
 	"site.listings.colVersions": "Версиялар",
 	"site.listings.kind.movie": "Тасмалар",
 	"site.listings.kind.other": "Башка видео",

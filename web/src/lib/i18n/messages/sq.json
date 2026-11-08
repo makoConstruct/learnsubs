@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Tashmë i përkthyer",
 	"site.listings.canAdd": "Mund të shtohet",
 	"site.listings.episodesOf": "{n} nga {total}",
+	"site.spoken.dub": "{language} (dublim)",
 	"site.listings.colVersions": "Versionet",
 	"site.listings.kind.movie": "Filma",
 	"site.listings.kind.other": "Video të tjera",

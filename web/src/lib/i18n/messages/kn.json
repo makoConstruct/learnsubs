@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "ಈಗಾಗಲೇ ಅನುವಾದಿತ",
 	"site.listings.canAdd": "ಸೇರಿಸಬಹುದು",
 	"site.listings.episodesOf": "{total} ರಲ್ಲಿ {n}",
+	"site.spoken.dub": "{language} (ಡಬ್ಬಿಂಗ್)",
 	"site.listings.colVersions": "ಆವೃತ್ತಿಗಳು",
 	"site.listings.kind.movie": "ಚಲನಚಿತ್ರಗಳು",
 	"site.listings.kind.other": "ಇತರ ವೀಡಿಯೊ",

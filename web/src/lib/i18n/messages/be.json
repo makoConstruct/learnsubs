@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Ужо перакладзена",
 	"site.listings.canAdd": "Можна дадаць",
 	"site.listings.episodesOf": "{n} з {total}",
+	"site.spoken.dub": "{language} (дубляж)",
 	"site.listings.colVersions": "Версіі",
 	"site.listings.kind.movie": "Фільмы",
 	"site.listings.kind.other": "Іншае відэа",

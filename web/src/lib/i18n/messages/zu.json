@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Sekuhunyushiwe",
 	"site.listings.canAdd": "Kungengezwa",
 	"site.listings.episodesOf": "{n} kokungu-{total}",
+	"site.spoken.dub": "{language} (ukufakwa kwezwi)",
 	"site.listings.colVersions": "Izinguqulo",
 	"site.listings.kind.movie": "Amafilimu",
 	"site.listings.kind.other": "Enye ividiyo",

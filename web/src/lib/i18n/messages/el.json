@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Ήδη μεταφρασμένο",
 	"site.listings.canAdd": "Μπορεί να προστεθεί",
 	"site.listings.episodesOf": "{n} από {total}",
+	"site.spoken.dub": "{language} (μεταγλώττιση)",
 	"site.listings.colVersions": "Εκδόσεις",
 	"site.listings.kind.movie": "Ταινίες",
 	"site.listings.kind.other": "Άλλο βίντεο",

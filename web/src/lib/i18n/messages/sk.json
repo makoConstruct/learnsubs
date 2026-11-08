@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Už preložené",
 	"site.listings.canAdd": "Možno pridať",
 	"site.listings.episodesOf": "{n} z {total}",
+	"site.spoken.dub": "{language} (dabing)",
 	"site.listings.colVersions": "Verzie",
 	"site.listings.kind.movie": "Filmy",
 	"site.listings.kind.other": "Iné videá",

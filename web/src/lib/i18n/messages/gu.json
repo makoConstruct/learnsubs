@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "પહેલેથી અનુવાદિત",
 	"site.listings.canAdd": "ઉમેરી શકાય",
 	"site.listings.episodesOf": "{total}માંથી {n}",
+	"site.spoken.dub": "{language} (ડબિંગ)",
 	"site.listings.colVersions": "સંસ્કરણો",
 	"site.listings.kind.movie": "ફિલ્મો",
 	"site.listings.kind.other": "અન્ય વિડિયો",

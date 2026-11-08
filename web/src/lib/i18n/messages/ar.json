@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "مترجم بالفعل",
 	"site.listings.canAdd": "يمكن إضافتها",
 	"site.listings.episodesOf": "{n} من {total}",
+	"site.spoken.dub": "{language} (مدبلج)",
 	"site.listings.colVersions": "النسخ",
 	"site.listings.kind.movie": "أفلام",
 	"site.listings.kind.other": "فيديو آخر",

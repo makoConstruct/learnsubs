@@ -91,6 +91,7 @@
 	"site.listings.alreadyTranslated": "Already translated",
 	"site.listings.canAdd": "Can be added",
 	"site.listings.episodesOf": "{n} of {total}",
+	"site.spoken.dub": "{language} (dub)",
 	"site.listings.colVersions": "Versions",
 	"site.listings.kind.movie": "Films",
 	"site.listings.kind.other": "Other video",

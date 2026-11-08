@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Redan översatt",
 	"site.listings.canAdd": "Kan läggas till",
 	"site.listings.episodesOf": "{n} av {total}",
+	"site.spoken.dub": "{language} (dubbning)",
 	"site.listings.colVersions": "Versioner",
 	"site.listings.kind.movie": "Filmer",
 	"site.listings.kind.other": "Annan video",

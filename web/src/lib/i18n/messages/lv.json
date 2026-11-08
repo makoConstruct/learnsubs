@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Jau iztulkots",
 	"site.listings.canAdd": "Var pievienot",
 	"site.listings.episodesOf": "{n} no {total}",
+	"site.spoken.dub": "{language} (dublējums)",
 	"site.listings.colVersions": "Versijas",
 	"site.listings.kind.movie": "Filmas",
 	"site.listings.kind.other": "Cits video",

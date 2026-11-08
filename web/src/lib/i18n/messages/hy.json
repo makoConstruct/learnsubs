@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Արդեն թարգմանված է",
 	"site.listings.canAdd": "Կարելի է ավելացնել",
 	"site.listings.episodesOf": "{n}՝ {total}-ից",
+	"site.spoken.dub": "{language} (կրկնօրինակում)",
 	"site.listings.colVersions": "Տարբերակներ",
 	"site.listings.kind.movie": "Ֆիլմեր",
 	"site.listings.kind.other": "Այլ տեսանյութ",

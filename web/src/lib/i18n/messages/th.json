@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "แปลแล้ว",
 	"site.listings.canAdd": "เพิ่มได้",
 	"site.listings.episodesOf": "{n} จาก {total}",
+	"site.spoken.dub": "{language} (พากย์)",
 	"site.listings.colVersions": "เวอร์ชัน",
 	"site.listings.kind.movie": "ภาพยนตร์",
 	"site.listings.kind.other": "วิดีโออื่น",

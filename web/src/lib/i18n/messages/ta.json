@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "ஏற்கனவே மொழிபெயர்க்கப்பட்டது",
 	"site.listings.canAdd": "சேர்க்கலாம்",
 	"site.listings.episodesOf": "{total} இல் {n}",
+	"site.spoken.dub": "{language} (டப்பிங்)",
 	"site.listings.colVersions": "பதிப்புகள்",
 	"site.listings.kind.movie": "திரைப்படங்கள்",
 	"site.listings.kind.other": "மற்ற வீடியோ",

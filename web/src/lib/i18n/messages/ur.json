@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "پہلے سے ترجمہ شدہ",
 	"site.listings.canAdd": "شامل کیا جا سکتا ہے",
 	"site.listings.episodesOf": "{total} میں سے {n}",
+	"site.spoken.dub": "{language} (ڈبنگ)",
 	"site.listings.colVersions": "ورژنز",
 	"site.listings.kind.movie": "فلمیں",
 	"site.listings.kind.other": "دیگر ویڈیو",

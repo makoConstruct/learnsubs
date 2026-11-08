@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "पहिले नै अनूदित",
 	"site.listings.canAdd": "थप्न सकिन्छ",
 	"site.listings.episodesOf": "{total} मध्ये {n}",
+	"site.spoken.dub": "{language} (डबिङ)",
 	"site.listings.colVersions": "संस्करणहरू",
 	"site.listings.kind.movie": "फिल्महरू",
 	"site.listings.kind.other": "अन्य भिडियो",

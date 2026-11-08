@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Jam tradukita",
 	"site.listings.canAdd": "Aldonebla",
 	"site.listings.episodesOf": "{n} el {total}",
+	"site.spoken.dub": "{language} (dublado)",
 	"site.listings.colVersions": "Versioj",
 	"site.listings.kind.movie": "Filmoj",
 	"site.listings.kind.other": "Alia video",

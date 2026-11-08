@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "ဘာသာပြန်ပြီး",
 	"site.listings.canAdd": "ထည့်နိုင်သည်",
 	"site.listings.episodesOf": "{total} အနက် {n}",
+	"site.spoken.dub": "{language} (အသံထပ်)",
 	"site.listings.colVersions": "ဗားရှင်းများ",
 	"site.listings.kind.movie": "ရုပ်ရှင်များ",
 	"site.listings.kind.other": "အခြား ဗီဒီယို",

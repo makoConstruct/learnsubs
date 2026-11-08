@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "Аударылған",
 	"site.listings.canAdd": "Қосуға болады",
 	"site.listings.episodesOf": "{total} ішінен {n}",
+	"site.spoken.dub": "{language} (дубляж)",
 	"site.listings.colVersions": "Нұсқалар",
 	"site.listings.kind.movie": "Фильмдер",
 	"site.listings.kind.other": "Басқа бейне",

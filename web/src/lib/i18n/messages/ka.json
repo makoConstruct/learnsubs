@@ -455,6 +455,7 @@
 	"site.listings.alreadyTranslated": "უკვე ნათარგმნია",
 	"site.listings.canAdd": "შეიძლება დაემატოს",
 	"site.listings.episodesOf": "{n} / {total}",
+	"site.spoken.dub": "{language} (გახმოვანება)",
 	"site.listings.colVersions": "ვერსიები",
 	"site.listings.kind.movie": "ფილმები",
 	"site.listings.kind.other": "სხვა ვიდეო",
