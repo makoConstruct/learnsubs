@@ -21,12 +21,13 @@
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
 	import { defaultSpoken, defaultSpokenSubtitles, defaultSubtitles, isPartialSubtitle, isSecondaryTrack, likelyDub, trackLanguage } from '#lib/render/track-choice.ts';
-	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage } from '#lib/languages.ts';
+	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
 	import { analyseSubtitles, type SubAnalysis } from '#lib/subs/analyse.ts';
+	import { dialogueTexts, subtitleLanguage } from '#lib/subs/text-language.ts';
 	import { LAYERS_VERSION } from '#lib/learnsub/versions.ts';
 	import { familyAccess } from '#lib/learnsub/open-entry.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
@@ -248,6 +249,7 @@
 		const tr = defaultSubtitles(tracks, nativeLanguage.code);
 		pickSpokenSubtitles();
 		trSubs = tr !== null ? { kind: 'track', number: tr } : { kind: 'none' };
+		trLanguagePick = null;
 	}
 	/** A dub's subtitles in its language are most likely a translation of the original, so it's transcribed unless the viewer chooses otherwise. */
 	const dub = $derived.by(() => {
@@ -274,13 +276,18 @@
 		if (lang && !(current && inLang(current))) audioTrack = audio.find(inLang)?.number ?? audioTrack;
 		pickSubtitles();
 	}
-	/** The translation subtitles' language: the track's tag where it names one we can gloss in, else the viewer's. */
+	/** The translation subtitles' language: the viewer's choice, else what the track's tag or name, a file's name or the
+	 * text says (text-language.ts), else the viewer's own. */
+	let trLanguagePick = $state<string | null>(null);
 	const trLanguage = $derived.by(() => {
 		const s = trSubs;
-		const t = s.kind === 'track' ? textTracks.find(t => t.number === s.number) : undefined;
-		const tagged = t && trackLanguage({ language: t.language, name: t.name ?? '' });
-		return tagged && isTranslationLanguage(tagged) ? tagged : nativeLanguage.code;
+		if (trLanguagePick && isTranslationLanguage(trLanguagePick)) return trLanguagePick;
+		if (s.kind === 'none') return nativeLanguage.code;
+		const t = s.kind === 'track' ? textTracks.find(t => t.number === s.number) : undefined, text = subText(s);
+		return subtitleLanguage({ tag: t?.language, name: t?.name, fileName: s.kind === 'file' ? s.file.name : undefined },
+			text ? dialogueTexts(text) : undefined, nativeLanguage.code);
 	});
+	const translationLanguages = $derived(LANGUAGES.filter((code) => code !== lang).sort((a, b) => languageName(a).localeCompare(languageName(b))));
 
 	const trackLabel = (track: MkvSubTrack) => t('make.get.track', { number: track.number, language: track.language, name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
 	const subValue = (s: SubSource) => (s.kind === 'track' ? `t${s.number}` : s.kind === 'file' ? 'file' : 'none');
@@ -288,11 +295,11 @@
 		const s: SubSource = v.startsWith('t') ? { kind: 'track', number: +v.slice(1) } : { kind: 'none' };
 		if (s.kind === 'track' && textTracks.some(t => t.number === s.number && unusable(side, t))) return;
 		if (side === 'src') { srcSubs = s; spokenChosen = true; }
-		else trSubs = s;
+		else { trSubs = s; trLanguagePick = null; }
 	};
 	const setSubFile = (side: 'src' | 'tr', file: File) => {
 		if (side === 'src') { srcSubs = { kind: 'file', file }; spokenChosen = true; }
-		else trSubs = { kind: 'file', file };
+		else { trSubs = { kind: 'file', file }; trLanguagePick = null; }
 	};
 
 	// A summary that can't be made is left out: it's only for problem reports.
@@ -575,7 +582,8 @@
 				{:else if side === 'src' && dub && srcSubs.kind !== 'none'}
 					<span class="caution small" style="display:block"><i aria-hidden="true">!</i> {t('make.get.dubSubtitles')}</span>
 				{:else if side === 'tr' && trSubs.kind !== 'none'}
-					<span class="dim small" style="display:block">{t('make.get.readAs', { language: languageName(trLanguage) })}</span>
+					<span class="small" style="display:block"><label for="tr-language">{t('site.listings.translatedInto')}</label> <select id="tr-language" value={trLanguage} onchange={(e) => (trLanguagePick = e.currentTarget.value)}>
+						{#each translationLanguages as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></span>
 				{/if}
 			</span>
 		{/each}

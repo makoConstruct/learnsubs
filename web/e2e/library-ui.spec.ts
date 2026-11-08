@@ -67,7 +67,7 @@ test.beforeEach(async ({ page }) => {
 			: fn === 'library.applyIdentity' || fn === 'library.setRomanization' ? null : undefined;
 		return route.fulfill({ json: value === undefined ? { ok: false, error: `unexpected ${fn}` } : { ok: true, value } });
 	});
-	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$|\/admin-test$|\/home-test$|\/entry\/\d+$|\/watch\?.*$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
+	await page.route(/\/listings(?:\?.*)?$|\/library\/[^/?]+(?:\?.*)?$|\/admin-test$|\/home-test$|\/entry\/\d+(?:\?.*)?$|\/watch\?.*$/, route => route.request().isNavigationRequest() ? route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/routes.js"></script>` }) : route.continue());
 });
 test.afterEach(() => { expect(pageErrors).toEqual([]); });
 
@@ -206,6 +206,33 @@ test('the home page lists what was added last, in the language being learned', a
 	await expect(added).toContainText('Yani Neko');
 	await expect(added).toContainText('Chainsmoker Cat');
 	if (process.env.SHOT_DIR) await added.screenshot({ path: `${process.env.SHOT_DIR}/home.png` });
+});
+
+test('a language that can be added leads through the title and entry pages to /watch, carried along', async ({ page }) => {
+	await page.goto(`${base}listings?lang=all&tr=ko`);
+	const cell = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) }).getByRole('cell').nth(3);
+	await expect(cell.getByRole('link').first()).toHaveAttribute('href', '/library/film-1?gloss=ko');
+	await page.goto(`${base}library/episode-1?gloss=ko`);
+	await expect(page.getByRole('link', { name: '0042', exact: true }).first()).toHaveAttribute('href', '/entry/42?gloss=ko');
+	await page.goto(`${base}library/series-1?gloss=ko`);
+	await expect(page.getByRole('columnheader', { name: 'Korean' }).first()).toBeVisible();
+	await page.goto(`${base}entry/99?gloss=ko`);
+	await page.locator('input[type=file]').first().setInputFiles({ name: 'film.mkv', mimeType: 'video/x-matroska', buffer: Buffer.alloc(8192, 7) });
+	await expect.poll(() => page.evaluate(() => location.pathname + location.search)).toBe('/watch?entry=99&gloss=ko');
+});
+
+test('the original language is bold and first, and the others are marked dubs, in both language columns', async ({ page }) => {
+	await page.goto(`${base}listings?lang=all&genre=Q130232&tr=de`);
+	const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: '千と千尋の神隠し', exact: true }) });
+	await expect(row.getByRole('cell').nth(2)).toHaveText('Japanese, French (dub)');
+	await expect(row.getByRole('cell').nth(2).locator('strong')).toHaveText('Japanese');
+	await expect(row.getByRole('cell').nth(3)).toHaveText('Japanese: Can be added · French (dub): Subtitles · Gloss');
+	// A film with no known original stays plain.
+	await page.goto(`${base}listings?lang=all&tr=de`);
+	const moon = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) });
+	await expect(moon.getByRole('cell').nth(2)).toHaveText('French, Japanese');
+	await expect(moon.getByRole('cell').nth(2).locator('strong')).toHaveCount(0);
+	if (process.env.SHOT_DIR) await page.goto(`${base}listings?lang=all&genre=Q130232&tr=de`), await page.screenshot({ path: `${process.env.SHOT_DIR}/originals.png` });
 });
 
 test('a title page lists each recording with its sources and translations', async ({ page }) => {

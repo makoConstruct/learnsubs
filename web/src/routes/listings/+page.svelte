@@ -4,8 +4,9 @@
 	import { goto } from '$app/navigation';
 	import { api } from '../../../convex/_generated/api';
 	import { fmtN } from '#lib/format.ts';
-	import { browseArgs, pageHref, translationFilter } from '#lib/library/library.ts';
+	import { browseArgs, originalLanguagesOf, pageHref, translationFilter } from '#lib/library/library.ts';
 	import TranslationCell from '#lib/library/TranslationCell.svelte';
+	import SpokenList from '#lib/library/SpokenList.svelte';
 	import { displayTitles, entityLabel } from '#lib/library/metadata.ts';
 	import { LANGUAGES, languageName } from '#lib/languages.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
@@ -58,13 +59,13 @@
 	{:else if results.data?.items.length}
 		<div class="tablewrap"><table class="list">
 			<thead><tr><th>{t('site.listings.colTitle')}</th><th>{t('site.listings.colKind')}</th><th>{t('site.entry.spoken')}</th><th>{languageName(tr)}</th><th class="num">{t('site.listings.colVersions')}</th></tr></thead>
-			<tbody>{#each results.data.items as item (item.id)}<tr>
+			<tbody>{#each results.data.items as item (item.id)}{@const originals = originalLanguagesOf(item.metadata?.titles)}<tr>
 				<td><a href={item.href} dir="auto">{item.title}</a>
 					{#if item.metadata}{@const names = displayTitles(item.metadata, nativeLanguage.code)}{#if names.romanized}<div class="small">{names.romanized}</div>{/if}<div class="small dim"><span dir="auto">{names.localized ?? ''}</span>{item.metadata.years.length ? ` · ${item.metadata.years[0]}` : ''}{item.metadata.countries.length ? ` · ${item.metadata.countries.map(c => entityLabel(c, nativeLanguage.code)).join(', ')}` : ''}{item.metadata.animated ? ` · ${t('site.animation')}` : ''}</div>
 					{:else}<div class="small dim">{t('site.unverified')}</div>{/if}
 				</td>
 				<td class="dim">{t(`site.listings.kind.${item.kind}`)}</td>
-				<td>{item.languages.map(languageName).join(', ')}</td><td><TranslationCell pairs={item.pairs} language={tr} spoken={args.lang} /></td><td class="num">{item.entryCount}</td>
+				<td><SpokenList codes={item.languages} {originals} /></td><td><TranslationCell pairs={item.pairs} language={tr} spoken={args.lang} href={item.href} {originals} /></td><td class="num">{item.entryCount}</td>
 			</tr>{/each}</tbody>
 		</table></div>
 	{:else if !results.data?.nextCursor}<!-- An empty page with more to read says nothing: Next is below. -->

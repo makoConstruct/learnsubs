@@ -52,11 +52,20 @@ def _table(parts, ps, star_lp: float) -> "torch.Tensor":
     return em
 
 
+def billed(calls: list[dict], scaledown_s: float) -> tuple[float, float, float]:
+    """What Modal bills for remote calls (remote._call's records), in GPU seconds: the calls' runs, the startup of each
+    container they started, and each container's idle wait before it scales down. A container that served an earlier
+    job has no startup here; one that serves the next job within its idle wait is billed for less than this says."""
+    run = sum(c["seconds"] for c in calls)
+    startup = sum(c["startup"] or 0.0 for c in calls)
+    return run, startup, scaledown_s * len({c["container"] for c in calls})
+
+
 class CtcAligner:
     def __init__(self, spec: ModelSpec, vocab: dict[str, int], remote: bool = True, model=None):
         self.spec, self.vocab, self.remote = spec, vocab, remote
         self.usd_per_s = spec.usd_per_s
-        self.gpu_seconds = 0.0  # wall-clock seconds of remote calls, for the spend record
+        self.gpu_seconds = 0.0  # GPU seconds Modal bills for the remote calls (billed), for the spend record
         self.model = None if remote else model if model is not None else load_model(spec)
         self.columns, self.local, self.blank, self.star = None, {}, None, None  # until planned
         if spec.key in FULL_TABLE:
@@ -89,9 +98,18 @@ class CtcAligner:
             from learnsubs.ctc.remote import _remote_fn
             batches = [[(flac(audio[a:b]), pre, keep) for a, b, pre, keep in ps[i:i + BATCH]]
                        for i in range(0, len(ps), BATCH)]
-            em = _table((decode(r) for res in _remote_fn(self.spec).map(batches, [columns] * len(batches))
-                         for r in res), ps, self.spec.star_lp)
-            self.gpu_seconds += time.time() - t
+            calls = []
+
+            def remote():
+                for res in _remote_fn(self.spec).map(batches, [columns] * len(batches)):
+                    calls.append({k: v for k, v in res.items() if k != "pieces"})
+                    yield from map(decode, res["pieces"])
+            em = _table(remote(), ps, self.spec.star_lp)
+            run, startup, idle = billed(calls, self.spec.scaledown_s)
+            gpu = run + startup + idle
+            self.gpu_seconds += gpu
+            cost = (f"; {gpu:.0f} s of GPU billed ({startup:.0f} s startup, {idle:.0f} s idle), "
+                    f"${gpu * self.usd_per_s:.4f}")
         else:
             def local():
                 for a, b, pre, keep in ps:
@@ -99,8 +117,9 @@ class CtcAligner:
                         lp = piece_logprobs(self.model, audio[a:b], pre, keep, columns)
                     yield lp
             em = _table(local(), ps, self.spec.star_lp)
+            cost = ""
         print(f"  {self.spec.key} on {'Modal' if self.remote else 'CPU'}: {len(audio) / SR:.0f} s of audio in "
-              f"{time.time() - t:.1f} s", flush=True)
+              f"{time.time() - t:.1f} s{cost}", flush=True)
         frame_s = len(audio) / SR / em.shape[0]
         return em, frame_s
 

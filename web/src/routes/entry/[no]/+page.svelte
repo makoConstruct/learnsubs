@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
+	import { glossParam, originalLanguagesOf, withGloss } from '#lib/library/library.ts';
+	import LanguageName from '#lib/library/LanguageName.svelte';
 	import { goto } from '$app/navigation';
 	import { api } from '../../../../convex/_generated/api';
 	import DropZone from '#lib/DropZone.svelte';
@@ -30,7 +32,7 @@
 			const fp = await fingerprint(f);
 			if (picked.file !== f) return;
 			picked.fp = fp;
-			goto(`/watch?entry=${no}`);
+			goto(withGloss(`/watch?entry=${no}`, glossParam(page.url.searchParams)));
 		} catch (err) {
 			if (picked.file === f) error = t('site.entry.readError', { name: f.name, message: err instanceof Error ? err.message : String(err) });
 		}
@@ -60,7 +62,7 @@
 		<dt>{t('site.entry.kicker')}</dt><dd>{entryNo(e.no)}</dd>
 		<dt>{t('site.work.library')}</dt><dd>{#if e.workId}<a href="/library/{e.workId}">{t('site.entry.viewTitle')}</a>{#if e.seriesId} · <a href="/library/{e.seriesId}">{t('site.work.viewSeries')}</a>{/if}{:else}<span class="dim">{t('site.entry.unresolved')}</span>{/if}</dd>
 		<dt>{t('site.entry.running')}</dt><dd>{t('site.entry.minutes', { n: e.minutes })}</dd>
-		<dt>{t('site.entry.spoken')}</dt><dd>{languageName(e.lang)}</dd>
+		<dt>{t('site.entry.spoken')}</dt><dd><LanguageName code={e.lang} originals={originalLanguagesOf(e.media?.titles)} /></dd>
 		{#if sources.length > 1}
 			{#each sources as s (s._id)}
 				<dt>{t(s.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(s.createdAt) })}</dt><dd>{cueCounts(s)}</dd>

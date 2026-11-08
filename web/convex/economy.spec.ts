@@ -229,7 +229,7 @@ describe('admission', () => {
 		await expect(t.mutation(api.jobs.addTranslation, add)).rejects.toMatchObject({ data: { code: 'make.signIn' } });
 		await pool(t, 'freeAnon', 1);
 		const jobId = await t.mutation(api.jobs.addTranslation, add);
-		expect(await job(t, jobId)).toMatchObject({ free: 'anon', q: { srcGuessed: true, mms: false, translations: 1 } });
+		expect(await job(t, jobId)).toMatchObject({ free: 'anon', q: { srcGuessed: true, align: false, translations: 1 } });
 		expect((await job(t, jobId)).q?.transcriber).toBeUndefined();
 	});
 });
@@ -342,7 +342,7 @@ describe('the fit', () => {
 	/** A done job with a q and costs, transcribed over `minutes` at 3000 µUSD a minute. */
 	const doneJob = (t: T, i: number) => t.run((ctx) => ctx.db.insert('jobs', { fp: `f${i}`, size: 1, lang: 'ja', title: `Film ${i}`, minutes: 10 + i, status: 'done',
 		stages: [{ id: 'transcribe', name: 'Transcribe', where: 'archive', done: 10 + i, total: 10 + i, unit: 'min', state: 'done' }], inputs: [],
-		q: { minutes: 10 + i, transcriber: 'microsoft/mai-transcribe-2', srcChars: 6000, srcGuessed: true, trChars: 0, mms: false, aids: false, translations: 1 },
+		q: { minutes: 10 + i, transcriber: 'microsoft/mai-transcribe-2', srcChars: 6000, srcGuessed: true, trChars: 0, align: false, aids: false, translations: 1 },
 		costs: { transcribe: (10 + i) * 3000, gloss: 0, align: 0, readings: 0, influence: 0 }, cost: (10 + i) * 3000 }));
 	it('refit stores a fit once 20 done jobs have costs, and leaves the estimator alone before', async () => {
 		const t = convexTest(schema, modules);
@@ -354,7 +354,7 @@ describe('the fit', () => {
 		const e = (await knobs(t)).estimator!;
 		expect(e.n).toBe(20);
 		expect(e.rates['transcribe:microsoft/mai-transcribe-2']).toBeCloseTo(3000);
-		expect(e.rates.align).toBe(DEFAULT_ESTIMATOR.rates.align); // no data (no MMS job): kept
+		expect(e.rates.align).toBe(DEFAULT_ESTIMATOR.rates.align); // no data (no aligned job): kept
 	});
 	it('refitNow fits the estimator now', async () => {
 		const t = convexTest(schema, modules);
@@ -536,7 +536,7 @@ describe('what /get and /you show', () => {
 		it('costs the influences on the track\'s dialogue or the source\'s, whichever is more, one translation, and no gloss', () => {
 			const rates = DEFAULT_ESTIMATOR.rates, guessed = Math.round(90 * DEFAULT_ESTIMATOR.cpm);
 			const q = jobQ({ ...ask, trChars: guessed + 1000 }, DEFAULT_ESTIMATOR.cpm);
-			expect(q).toMatchObject({ trChars: guessed + 1000, srcChars: guessed, translations: 1, mms: false, aids: false, noGloss: true });
+			expect(q).toMatchObject({ trChars: guessed + 1000, srcChars: guessed, translations: 1, align: false, aids: false, noGloss: true });
 			expect(predict(q, DEFAULT_ESTIMATOR)).toEqual({ transcribe: 0, gloss: 0, align: 0, readings: 0, influence: (guessed + 1000) * rates.influence });
 		});
 		it('prices a few characters of track, one cue spanning the film, by the source: pairing merges every cue it overlaps', () => {
@@ -695,10 +695,10 @@ describe('what /get and /you show', () => {
 describe('jobQ', () => {
 	it('guesses source characters from minutes when there are none', () => {
 		expect(jobQ({ lang: 'ja', minutes: 10, hasSrcSubs: false, hasTrSubs: false, addition: false }, 600))
-			.toEqual({ minutes: 10, transcriber: 'microsoft/mai-transcribe-2', srcChars: 6000, srcGuessed: true, trChars: 0, mms: false, aids: false, translations: 1 });
+			.toEqual({ minutes: 10, transcriber: 'microsoft/mai-transcribe-2', srcChars: 6000, srcGuessed: true, trChars: 0, align: false, aids: false, translations: 1 });
 	});
 	it('takes counted characters from supplied subtitles', () => {
 		expect(jobQ({ lang: 'ru', minutes: 10, srcChars: 5000, trChars: 4000, hasSrcSubs: true, hasTrSubs: true, addition: false }, 600))
-			.toEqual({ minutes: 10, srcChars: 5000, srcGuessed: false, trChars: 4000, mms: true, aids: true, translations: 2 });
+			.toEqual({ minutes: 10, srcChars: 5000, srcGuessed: false, trChars: 4000, align: true, aids: true, translations: 2 });
 	});
 });

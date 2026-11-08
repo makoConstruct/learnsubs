@@ -693,12 +693,29 @@ test.describe('a German-speaking viewer', () => {
   ] }); });
   await page.reload();
   await page.getByLabel('Translation subtitles', { exact: true }).selectOption('t4');
-  await expect(page.getByText('Read as English.')).toBeVisible();
+  await expect(page.getByLabel('Translated into', { exact: true })).toHaveValue('en');
   await expect(page.getByText("Since no German subtitles were provided, we'll generate a gloss (a very literal translation) in German.")).toBeVisible();
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ target: 'de', trLanguage: 'en' });
+ });
+ test('a translation file is read as the language its name or text says, and the viewer can say otherwise', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', subtitleTracks: [] }); });
+  await page.reload();
+  const srt = Array.from({ length: 30 }, (_, i) => `${i + 1}\n00:00:${String(i).padStart(2, '0')},000 --> 00:00:${String(i).padStart(2, '0')},900\nJe ne sais pas ce que tu veux, mais ce n’est pas le moment.\n`).join('\n');
+  const drop = page.locator('input[type=file][accept=".srt,.ass,.ssa,.vtt"]').nth(1);
+  await drop.setInputFiles({ name: 'Film.2001.srt', mimeType: 'application/x-subrip', buffer: Buffer.from(srt) });
+  const language = page.getByLabel('Translated into', { exact: true });
+  await expect(language).toHaveValue('fr'); // from its text
+  await page.getByRole('button', { name: "remove", exact: true }).last().click();
+  await drop.setInputFiles({ name: 'Film.2001.es.srt', mimeType: 'application/x-subrip', buffer: Buffer.from(srt) });
+  await expect(language).toHaveValue('es'); // its name, before its text
+  await language.selectOption('it');
+  await page.getByRole('radio', { name: 'Film', exact: true }).check();
+  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+  await page.getByRole('button', { name: 'Make the learnsub' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ target: 'de', trLanguage: 'it' });
  });
 });
 
@@ -709,7 +726,7 @@ test('asks, with a smile, before glossing a film into its own language', async (
  await page.getByRole('radio', { name: 'Film', exact: true }).check();
  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
  await page.getByRole('button', { name: 'Make the learnsub' }).click();
- await expect(page.getByRole('heading', { name: 'A Japanese gloss of Japanese?' })).toBeVisible();
+ await expect(page.getByRole('heading', { name: 'Gloss Japanese into Japanese?' })).toBeVisible();
  expect(await page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:create'))).toBe(false);
  await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'ja' });

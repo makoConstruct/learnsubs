@@ -21,6 +21,7 @@
 	import ReportButton from '../report/ReportButton.svelte';
 	import { provide, watchErrors } from '../report/context.svelte';
 	import { record } from '../report/log';
+	import { showHeadTitle } from '../head-title.svelte';
 
 	// A watching-together session's page (/watch?cowatch=TOKEN), the same for everyone in it. Someone new picks a
 	// name; someone coming back (after a reload) is let straight in as themselves.
@@ -34,6 +35,7 @@
 	const filmFp = $derived(session?.film?.fp);
 	const filmFiles = useQuery(api.entries.byFile, () => (filmFp ? { fp: filmFp } : 'skip'));
 	const filmMedia = $derived(filmFiles.data?.find((row) => row.entry.title === shownFilm?.title)?.entry.media);
+	showHeadTitle(() => shownFilm && { text: shownFilm.title, media: filmMedia });
 	let asking = $state(false), busy = $state(false), error = $state('');
 	const fail = (e: unknown) => (error = errorText(e));
 

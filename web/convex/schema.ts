@@ -12,7 +12,7 @@ export const lang = v.union(spoken0, spoken1, ...spokenRest);
 const perKind = v.object({ transcribe: v.optional(v.number()), gloss: v.optional(v.number()), align: v.optional(v.number()),
 	readings: v.optional(v.number()), influence: v.optional(v.number()) });
 export const qValue = v.object({ minutes: v.number(), transcriber: v.optional(v.string()), srcChars: v.number(), srcGuessed: v.boolean(),
-	trChars: v.number(), mms: v.boolean(), aids: v.boolean(), translations: v.number(), noGloss: v.optional(v.boolean()) });
+	trChars: v.number(), align: v.boolean(), aids: v.boolean(), translations: v.number(), noGloss: v.optional(v.boolean()) });
 export const estimatorValue = v.object({ rates: v.record(v.string(), v.number()), low: v.number(), high: v.number(), cpm: v.number(),
 	n: v.number(), r2: perKind, fittedAt: v.number() });
 export const workKind = v.union(v.literal('movie'), v.literal('other'), v.literal('series'), v.literal('episode'));

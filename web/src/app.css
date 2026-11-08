@@ -75,6 +75,17 @@ body:has(video-player) .site-head .brand{font-size:17px;letter-spacing:-.01em;tr
 main.wrap:has(video-player){max-width:none}
 main:has(video-player) .mast{display:none}
 @media (max-width:700px){body:has(video-player) .site-head .brand{display:none}}
+/* the film's title, in the strip where the masthead was */
+.head-title{display:none}
+body:has(video-player) .head-title{display:block;flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;font-weight:500}
+/* on a phone the nav leaves it a sliver: it takes its own line or two under the nav, and the header grows to fit (as it
+   does when a language's nav wraps), the page keeping clear of it by its measured height */
+@media (max-width:560px){
+  body:has(video-player) .site-head{height:var(--head-bar,var(--player-head))}
+  body:has(video-player) .site-head .bar .wrap{height:auto;min-height:var(--player-head);flex-wrap:wrap;align-content:center;row-gap:6px}
+  body:has(video-player) .head-title{order:1;flex-basis:100%;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+  html:has(video-player){scroll-padding-top:var(--head-bar,var(--player-head))}
+}
 
 /* type */
 h1{font-size:clamp(34px,5.6vw,58px);line-height:1.02;letter-spacing:-.025em;font-weight:600;margin:0 0 12px;text-wrap:balance}

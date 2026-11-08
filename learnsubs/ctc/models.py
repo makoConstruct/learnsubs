@@ -24,6 +24,10 @@ class ModelSpec:
     context_s: float = 2.0
     gpu: str = "T4"
     usd_per_s: float = 0.59 / 3600
+    # The Modal class's containers: at most this many at once, each billed for this long idle before it scales down.
+    # web/convex/estimator.ts's ALIGN_CONTAINERS is max_containers (tests/test_ctc_models.py).
+    max_containers: int = 4
+    scaledown_s: int = 10
 
 
 # Revisions resolved from the Hub (HfApi().model_info(hf_id).sha) on 2026-11-07.

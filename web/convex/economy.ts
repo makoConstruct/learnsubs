@@ -40,7 +40,7 @@ export function jobQ(a: { lang: string; minutes: number; srcChars?: number; trCh
 		minutes: a.minutes, ...(!a.hasSrcSubs && !a.addition && { transcriber: transcriberOf(a.lang) }),
 		srcChars: counted ? a.srcChars! : Math.round(a.minutes * cpm), srcGuessed: !counted,
 		trChars: a.hasTrSubs ? a.trChars ?? 0 : 0,
-		mms: a.hasSrcSubs && !a.addition, aids: hasLlmAids(a.lang) && !a.addition,
+		align: a.hasSrcSubs && !a.addition, aids: hasLlmAids(a.lang) && !a.addition,
 		translations: a.addition ? 1 : (a.hasTrSubs ? 1 : 0) + 1, // + the gloss
 		...(a.addition && a.hasTrSubs && { noGloss: true })
 	};

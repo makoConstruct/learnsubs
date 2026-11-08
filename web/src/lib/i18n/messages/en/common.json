@@ -10,7 +10,7 @@
 	"footer.ai": "AI Statement",
 	"language.unknown": "Unknown language",
 	"error.common.retry": "Something went wrong. Please try again.",
-	"sameLanguage.title": "A {language} gloss of {language}?",
+	"sameLanguage.title": "Gloss {language} into {language}?",
 	"sameLanguage.body": "A gloss translates every line, as literally as it can, into the language you read, and this film is already in it. An AI would carefully turn {language} into very slightly different {language}, rather like hiring an interpreter to repeat everything back to you, more slowly. It works, and it costs what any gloss costs. Are you sure?",
 	"sameLanguage.yes": "Yes, gloss it anyway",
 	"sameLanguage.other": "Choose the language you read",

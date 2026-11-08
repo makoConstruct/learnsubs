@@ -54,9 +54,9 @@
 	const cell = (v: unknown) => { const t = v === undefined || v === null ? '' : String(v); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 	const KINDS = ['transcribe', 'gloss', 'align', 'readings', 'influence'] as const;
 	function downloadCsv(jobs: NonNullable<typeof eco.data>['jobs']) {
-		const head = ['id', 'at', 'title', 'status', 'minutes', 'transcriber', 'srcChars', 'srcGuessed', 'trChars', 'mms', 'aids', 'translations',
+		const head = ['id', 'at', 'title', 'status', 'minutes', 'transcriber', 'srcChars', 'srcGuessed', 'trChars', 'align', 'aids', 'translations',
 			'transcribed', 'words', 'pairs', ...KINDS.map((k) => `cost_${k}`), 'cost', 'pred', 'low', 'high', 'charged', 'free'];
-		const rows = jobs.map((j) => [j.id, new Date(j.at).toISOString(), j.title, j.status, j.q.minutes, j.q.transcriber, j.q.srcChars, j.q.srcGuessed, j.q.trChars, j.q.mms, j.q.aids, j.q.translations,
+		const rows = jobs.map((j) => [j.id, new Date(j.at).toISOString(), j.title, j.status, j.q.minutes, j.q.transcriber, j.q.srcChars, j.q.srcGuessed, j.q.trChars, j.q.align, j.q.aids, j.q.translations,
 			j.measured.transcribed, j.measured.words, j.measured.pairs, ...KINDS.map((k) => j.costs?.[k]), j.cost, j.pred, j.estimate?.low, j.estimate?.high, j.charged, j.free]);
 		const url = URL.createObjectURL(new Blob(['\uFEFF' + [head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' }));
 		const a = document.createElement('a');

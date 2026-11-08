@@ -5,10 +5,11 @@ import { baseName } from './saveas';
 export const downloadName = (handleName: string | null, title: string) =>
 	`${handleName ? baseName(handleName) : title.replace(/\.(mkv|mp4|webm|m4v|mov|avi)$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim() || 'learnsub'}.ass`;
 
-/** "Show · 2024 · Season 1, episode 3", as the entry page's subtitle line: the episode only with both its numbers. */
-export function jobKicker(job: { title: string; year?: number; media?: { kind: string; seasonNumber?: number; episodeNumber?: number } },
+/** " · 2024 · Season 1, episode 3", what follows a job's title (and its other titles) in its kicker: the episode only
+ * with both its numbers. */
+export function jobKickerTail(job: { year?: number; media?: { kind: string; seasonNumber?: number; episodeNumber?: number } },
 	seasonEpisode: (season: number, episode: number) => string) {
 	const m = job.media;
 	const episode = m?.kind === 'episode' && m.seasonNumber !== undefined && m.episodeNumber !== undefined ? seasonEpisode(m.seasonNumber, m.episodeNumber) : '';
-	return [job.title, job.year, episode].filter(Boolean).join(' · ');
+	return [job.year, episode].filter(Boolean).map((part) => ` · ${part}`).join('');
 }

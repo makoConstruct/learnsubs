@@ -1,4 +1,4 @@
-import { isSpoken, isTranslationLanguage } from '../languages';
+import { isSpoken, isTranslationLanguage, normalizeLanguage } from '../languages';
 
 /** The listing's filters from its URL. Without a language there, it's the one the viewer is learning; `lang=all` is all. */
 export function browseArgs(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toString'>, learning: string | null = null, native = 'en') {
@@ -49,12 +49,32 @@ export const translationFilter = (params: Pick<URLSearchParams, 'get'>, native: 
 export type Pairs = { spoken: string; works: number; translations: { language: string; subtitles: number; gloss: number; any: number }[] }[];
 export type TranslationState = { spoken: string } & ({ state: 'same' | 'add' } | { state: 'some'; n: number; total: number } | { state: 'all'; kinds: ('subtitles' | 'gloss')[] });
 /** What a library row has in `language`, per recording: only the one in `spoken`, if it's given and the row has it. */
-export function translationStates(pairs: Pairs, language: string, spoken?: string | null): TranslationState[] {
-	return pairs.filter((p) => !spoken || p.spoken === spoken).map((pair): TranslationState => {
+/** The languages a work was made in: those of its native titles. Empty when its metadata doesn't say. */
+export const originalLanguagesOf = (titles?: readonly { language: string; native?: boolean }[]) =>
+	[...new Set((titles ?? []).filter((t) => t.native).map((t) => normalizeLanguage(t.language)))];
+/** The items in a work's original languages first, the rest in their order. */
+export const originalFirst = <T>(items: readonly T[], code: (item: T) => string, originals: readonly string[]) =>
+	[...items].sort((a, b) => Number(originals.includes(normalizeLanguage(code(b)))) - Number(originals.includes(normalizeLanguage(code(a)))));
+
+export function translationStates(pairs: Pairs, language: string, spoken?: string | null, originals: readonly string[] = []): TranslationState[] {
+	// A recording in the language being read has nothing to translate: it's left out, unless it's all there is.
+	const states = pairs.filter((p) => !spoken || p.spoken === spoken).map((pair): TranslationState => {
 		if (pair.spoken === language) return { spoken: pair.spoken, state: 'same' };
 		const found = pair.translations.find((x) => x.language === language);
 		if (!found) return { spoken: pair.spoken, state: 'add' };
 		if (found.any < pair.works) return { spoken: pair.spoken, state: 'some', n: found.any, total: pair.works };
 		return { spoken: pair.spoken, state: 'all', kinds: [...(found.subtitles ? ['subtitles' as const] : []), ...(found.gloss ? ['gloss' as const] : [])] };
 	});
+	const others = states.filter((s) => s.state !== 'same');
+	return others.length ? originalFirst(others, (s) => s.spoken, originals) : states.slice(0, 1);
 }
+
+/** A link that carries the language a gloss is wanted in, through the title and entry pages to /watch (`gloss`). */
+export function withGloss(href: string, language: string | null | undefined): string {
+	if (!language) return href;
+	const url = new URL(href, 'https://x.invalid');
+	url.searchParams.set('gloss', language);
+	return url.pathname + url.search;
+}
+/** The language a page was asked to carry towards a gloss, if it's one a gloss can be made in. */
+export const glossParam = (params: Pick<URLSearchParams, 'get'>) => { const code = params.get('gloss'); return code && isTranslationLanguage(code) ? code : null; };
