@@ -13,14 +13,14 @@
 	import type { Timings } from '#lib/render/timings.ts';
 	import { defaultTranslation } from '#lib/learnsub/versions.ts';
 	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
-	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
+	import { nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { familyAccess, openLayers } from '#lib/learnsub/open-entry.ts';
 	import { rememberSource } from '#lib/learnsub/source-choice.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { entryNo } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
-	import { picked, readings } from '#lib/picked.svelte.ts';
+	import { picked, readingsFor } from '#lib/picked.svelte.ts';
 	import { openVideo, recallJobVideo, recallKey, rememberJobVideo, rememberKey, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { downloadName, failure, jobKickerTail } from '#lib/job-labels.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
@@ -94,10 +94,10 @@
 	let selection = $state(0);
 	$effect(() => { if (timings) selection = defaultTranslation(timings, nativeLanguage.code); });
 	const exportSelection = $derived(timings && !timings.translations[selection] ? defaultTranslation(timings, nativeLanguage.code) : selection);
-	// Reading aids are offered for the language the viewer is learning (set on /you).
-	const readingAids = $derived(!!timings && timings.lang === learningLanguage.code && !!aidsOf(timings.lang));
+	// Reading aids are offered for any spoken language that has them; they start off for the viewer's own (readingsFor).
+	const readingAids = $derived(!!timings && !!aidsOf(timings.lang));
 	const built = $derived(
-		timings ? learnsubAss(timings, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readings : null) }, exportSelection) : null
+		timings ? learnsubAss(timings, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readingsFor(timings.lang, nativeLanguage.code) : null) }, exportSelection) : null
 	);
 	const hasReadings = $derived.by(() => {
 		const read = timings?.translations[exportSelection]?.units.flatMap((u) => u.read ?? []) ?? [];

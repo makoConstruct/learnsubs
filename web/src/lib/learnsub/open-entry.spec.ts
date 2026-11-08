@@ -109,7 +109,7 @@ describe('openEntry', () => {
 		expect(entries()[0].text).toMatch(/^layer fetch: TypeError: network/);
 	});
 	it('says the film is another copy when the key opens no layer, or not all of them', async () => {
-		const another = 'it was made from another copy of this film';
+		const another = t('compat.otherCopy');
 		await store('cd'.repeat(32));
 		await expect(openEntry(fake(), entry, file, fp)).rejects.toThrow(another);
 		await store(key);

@@ -248,6 +248,24 @@ describe('a job too long to be free', () => {
 		expect((await job(t, jobId)).free).toBeUndefined();
 		expect((await knobs(t)).freeAnon).toBe(5);
 	});
+	it('adding to a source with more dialogue than that, however short its film, is offered and admitted at its price', async () => {
+		const t = convexTest(schema, modules), id = await user(t, 1000 * USD), who = as(t, id);
+		await settings(t, { freeAnon: 5, freeAccount: 5, freePerAccount: 5 });
+		const ask = { lang: 'ja' as const, minutes: 90, srcChars: FREE_MAX_CHARS + 1, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true };
+		expect(await who.query(api.economy.offer, { ...ask, srcChars: FREE_MAX_CHARS })).toMatchObject({ kind: 'anon' });
+		const offered = await who.query(api.economy.offer, ask);
+		expect(offered).toMatchObject({ kind: 'paid' });
+		const sourceId = await sourced(t), add = { sourceId, fp: 'fingerprint', size: 100, key, srcChars: FREE_MAX_CHARS + 1 };
+		const gloss = await who.mutation(api.jobs.addTranslation, { ...add, target: 'en', upTo: 'high' in offered ? offered.high : 0 });
+		expect(await job(t, gloss)).toMatchObject({ status: 'queued', margin: expect.any(Number), q: { srcChars: FREE_MAX_CHARS + 1, srcGuessed: false } });
+		expect((await job(t, gloss)).free).toBeUndefined();
+		const subtitles = await who.mutation(api.jobs.addTranslation, { ...add, target: 'de', kind: 'subtitles', trChars: 1000 });
+		await who.mutation(api.jobs.uploadUrl, { jobId: subtitles, key, role: 'tr_subs', bytes: 1 });
+		await who.mutation(api.jobs.start, { jobId: subtitles, key });
+		expect(await job(t, subtitles)).toMatchObject({ status: 'queued', margin: expect.any(Number), q: { srcGuessed: false } });
+		expect((await job(t, subtitles)).free).toBeUndefined();
+		expect((await knobs(t)).freeAnon).toBe(5);
+	});
 	it('is refused without the credit', async () => {
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 5 });

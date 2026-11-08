@@ -811,8 +811,8 @@ test('asks, with a smile, before glossing a film into its own language', async (
 test.describe('a copy of a film the archive has', () => {
  type Page = import('@playwright/test').Page;
  const candidate = (no: number, windows = true) => ({ entryId: `entry-${no}`, no, title: 'Film', lang: 'ja', registered: windows, ...(windows && { windows: [{ start: no, duration: 30 }] }) });
- const no = { status: 'incompatible', reason: 'The selected audio does not match throughout the film.' };
- const yes = (n: number) => ({ status: 'compatible', reason: 'The sampled audio and stream timelines match.', subtitleOffsetSeconds: 0, entryNo: n });
+ const no = { status: 'incompatible', reason: 'audio' }, told = 'This copy’s audio doesn’t match this learnsub.';
+ const yes = (n: number) => ({ status: 'compatible', reason: 'matches', subtitleOffsetSeconds: 0, entryNo: n });
  const tracks = (...languages: string[]) => languages.map((language, i) => ({ number: i + 1, language, channels: 2, seconds: 1380 }));
  async function arrive(page: Page, o: { candidates?: unknown[]; verdicts?: Record<string, unknown>; hold?: boolean; audio?: unknown[]; rows?: unknown[]; automaticReuse?: boolean } = {}) {
   await page.addInitScript(([series, o]: any) => { Object.assign(window, { series, filename: 'S01E05-Film.mkv', duration: 1380, playable: 'work-1', fileRows: o.rows,
@@ -841,7 +841,7 @@ test.describe('a copy of a film the archive has', () => {
 
  test('audio that doesn\'t match leaves the form usable, with nothing in the way', async ({ page }) => {
   await arrive(page, { candidates: [candidate(1)], verdicts: { 'entry-1': no } });
-  await expect(page.getByRole('status').filter({ hasText: no.reason })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: told })).toBeVisible();
   await expect(make(page)).toBeEnabled();
   await expect(page.locator('.notice').getByRole('button', { name: 'Wrong match?' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Film · 0001' })).toBeVisible();
@@ -887,7 +887,7 @@ test.describe('a copy of a film the archive has', () => {
   await audio(page).selectOption('2');
   await expect.poll(() => checks(page)).toHaveLength(2);
   expect(await assessed(page)).toEqual([]);
-  await expect(page.getByRole('status').filter({ hasText: no.reason })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: told })).toHaveCount(0);
  });
 
  test('Starting a job aborts a running check', async ({ page }) => {
@@ -950,6 +950,8 @@ test.describe('a copy of a film the archive has', () => {
   await arrive(page, { candidates: [candidate(1)], automaticReuse: false });
   await expect(page.getByRole('link', { name: 'Film · 0001' })).toBeVisible();
   await expect(page.getByText('These versions need their original files', { exact: false })).toBeVisible();
+  // This is where one is made: nothing links here.
+  await expect(page.getByText('These versions need their original files', { exact: false }).getByRole('link')).toHaveCount(0);
   await settle(page);
   expect(await checks(page)).toEqual([]);
  });

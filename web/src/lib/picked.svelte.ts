@@ -12,7 +12,14 @@ export const picked: {
 });
 
 /** Which learner readings go with the spoken words (languages.ts READING_AIDS: `furigana` is the aid over or in place of the
- * words, such as furigana or pinyin; `romaji` the romanized line under them), on screen and in saved .ass files. Kept in this browser. */
+ * words, such as furigana or pinyin; `romaji` the romanized line under them), on screen and in saved .ass files. Kept in this
+ * browser; a switch the viewer hasn't touched is unset, and goes by readingsFor's default. */
 const stored = (() => { try { return JSON.parse(localStorage.getItem('readings') ?? '{}'); } catch { return {}; } })();
-export const readings: { furigana: boolean; romaji: boolean } = $state({ furigana: !!stored.furigana, romaji: !!stored.romaji });
+const choice = (value: unknown) => (typeof value === 'boolean' ? value : undefined);
+export const readings: { furigana?: boolean; romaji?: boolean } = $state({ furigana: choice(stored.furigana), romaji: choice(stored.romaji) });
 export const keepReadings = () => { try { localStorage.setItem('readings', JSON.stringify(readings)); } catch { /* private window */ } };
+/** The readings on for words spoken in `lang`: the viewer's choice, or on unless it's their own language (`native`). */
+export function readingsFor(lang: string, native: string): { furigana: boolean; romaji: boolean } {
+	const fallback = lang !== native;
+	return { furigana: readings.furigana ?? fallback, romaji: readings.romaji ?? fallback };
+}

@@ -156,11 +156,11 @@ export const storeFile = internalMutation({ args: { entryId: v.id('entries'), fp
 	await ctx.db.insert('files', data);
 } });
 export const assess = action({ args: { entryId: v.id('entries'), fp: v.string(), size: v.number(), key: v.string(), profile: mediaProfile, reference: audioReference }, handler: async (ctx, a): Promise<Compatibility & { entryNo?: number }> => {
-	if (!AUTOMATIC_REUSE_VALIDATED || !configured()) return { status: 'unverified', reason: 'We cannot yet verify this copy for reuse. You can make a new learnsub.' };
+	if (!AUTOMATIC_REUSE_VALIDATED || !configured()) return { status: 'unverified', reason: 'unavailable' };
 	keyBytes(a.key);
 	if (a.fp.length > 200 || !Number.isSafeInteger(a.size) || a.size <= 0) throw userError('cowatch.compatBadMedia');
 	const source = await ctx.runQuery(internal.compatibility.entrySource, { entryId: a.entryId });
-	if (!source.entry || !source.media) return { status: 'unverified', reason: 'This entry has no reference audio yet.' };
+	if (!source.entry || !source.media) return { status: 'unverified', reason: 'noReference' };
 	evidence(a.profile, a.reference, source.entry.lang);
 	const outcome = assessCompatibility(source.media.profile, a.profile, source.media.reference, a.reference);
 	if (outcome.status !== 'compatible') return outcome;

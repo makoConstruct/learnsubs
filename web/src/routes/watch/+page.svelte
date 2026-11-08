@@ -12,7 +12,7 @@
 	import { picked } from '#lib/picked.svelte.ts';
 	import { openVideo, recallVideo, referenceRefused, rememberJobVideo, rememberKey, rememberReferenceRefused, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
-	import { defaultTranslation } from '#lib/learnsub/versions.ts';
+	import { defaultTranslation, textChars } from '#lib/learnsub/versions.ts';
 	import { LANGUAGES, displayLocaleNow, languageName } from '#lib/languages.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
@@ -185,8 +185,10 @@
 	const carried = glossParam(page.url.searchParams);
 	let glossOther = $state(!!carried), glossChoice = $state(carried ?? '');
 	const missingLanguage = $derived(glossOptions.includes(glossChoice) ? glossChoice : nativeMissing ? nativeLanguage.code : null);
+	// The source shown's dialogue: a free job can't be over so much (economy.ts FREE_MAX_CHARS), however short the film.
+	const srcChars = $derived(timings ? textChars(timings.source) : 0);
 	const offer = useQuery(api.economy.offer, () => (missingLanguage && entry.data
-		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true } : 'skip'));
+		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true } : 'skip'));
 	let adding = $state(false), addError = $state(''), sameAsked = $state(false);
 	// Add gloss is never greyed out: a press while the offer or a chosen source is on its way waits for them, and one
 	// the offer refuses brings the line that says why into view.
@@ -211,7 +213,7 @@
 		if (!entrySource || !fp || !f || !entryKey || !missingLanguage || choosing) return;
 		adding = true; addError = '';
 		try {
-			const jobId = await client.mutation(api.jobs.addTranslation, { sourceId: entrySource, fp, size: f.size, key: entryKey, target: missingLanguage, upTo: offer.data?.kind === 'paid' ? offer.data.high : 0 });
+			const jobId = await client.mutation(api.jobs.addTranslation, { sourceId: entrySource, fp, size: f.size, key: entryKey, target: missingLanguage, srcChars, upTo: offer.data?.kind === 'paid' ? offer.data.high : 0 });
 			await rememberKey(`job:${jobId}`, entryKey); // the job page opens the result without asking for the video
 			await rememberJobVideo(jobId, handle);
 			await goto(`/job/${jobId}`);
@@ -270,7 +272,7 @@
 	const subsLanguages = $derived(subsContext ? LANGUAGES.filter((code) => code !== subsContext.spoken && !subsContext.has.includes(code))
 		.sort((a, b) => languageName(a).localeCompare(languageName(b))) : []);
 	const subsOffer = useQuery(api.economy.offer, () => (chosenSubs && entry.data
-		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars: 0, trChars: chosenSubs.analysis.chars, hasSrcSubs: false, hasTrSubs: true, addition: true } : 'skip'));
+		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars, trChars: chosenSubs.analysis.chars, hasSrcSubs: false, hasTrSubs: true, addition: true } : 'skip'));
 	const subsLabel = (track: EmbeddedSubtitle) => t('make.get.track', { number: track.number, language: track.language, name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
 	let addingSubs = $state(false), subsError = $state(''), subsUpload: AbortController | undefined;
 	onDestroy(() => subsUpload?.abort());
@@ -283,7 +285,7 @@
 		addingSubs = true; subsError = '';
 		let jobId: Id<'jobs'> | undefined, started = false;
 		try {
-			jobId = await client.mutation(api.jobs.addTranslation, { sourceId, fp, size: f.size, key, target: subsLanguage ?? option.language, kind: 'subtitles', trChars: option.analysis.chars });
+			jobId = await client.mutation(api.jobs.addTranslation, { sourceId, fp, size: f.size, key, target: subsLanguage ?? option.language, kind: 'subtitles', trChars: option.analysis.chars, srcChars });
 			await rememberKey(`job:${jobId}`, key); // the job page opens the result without asking for the video
 			await rememberJobVideo(jobId, handle);
 			const body = new Blob([option.text], { type: 'text/plain' });
@@ -452,7 +454,7 @@
 	</p>
 {/snippet}
 {#snippet sourceChooser()}
-	<label>{t('make.get.subsSpoken')} <select value={choosing ?? entrySource} onchange={(e) => chooseSource(e.currentTarget.value as Id<'sources'>)} disabled={shareBusy}>{#each sources as source (source._id)}<option value={source._id}>{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</option>{/each}</select></label>
+	<label>{t('watch.source.label')} <select value={choosing ?? entrySource} onchange={(e) => chooseSource(e.currentTarget.value as Id<'sources'>)} disabled={shareBusy}>{#each sources as source (source._id)}<option value={source._id}>{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</option>{/each}</select></label>
 {/snippet}
 
 {#if guest}
@@ -474,8 +476,8 @@
 </div>
 
 {#if error}<p class="error">{error} <ReportButton category="playback" detail={error} /></p>{/if}
-{#if error && entry.data && picked.file && picked.fp && probed === picked.file}
-	<MatchCandidates file={picked.file} fp={picked.fp} lang={entry.data.lang} track={copyTrack ?? 0} entryId={entry.data._id} check={copyChecks} onmatch={() => { reopenedFor = copyKey; accessRevision++; }} />
+{#if anotherCopy && entry.data && picked.file && picked.fp && probed === picked.file}
+	<MatchCandidates file={picked.file} fp={picked.fp} lang={entry.data.lang} track={copyTrack ?? 0} entryId={entry.data._id} check={copyChecks} getLink onmatch={() => { reopenedFor = copyKey; accessRevision++; }} />
 {/if}
 
 {#if picked.file && probed === picked.file && (ready || plain)}
@@ -502,7 +504,7 @@
 	</div>
 	{#if sourceError}<p class="error small" role="alert">{sourceError} <ReportButton category="playback" detail={sourceError} /></p>{/if}
 	{#if search}<p class="status small" role="status">{#if searchProgress > 0}{t('site.match.checking', { progress: searchProgress })}{:else}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}</p>
-	{:else if noMatch}<p class="small">{t('cowatch.view.noMatch')}</p>{/if}
+	{:else if noMatch}<p class="small">{t('cowatch.view.noMatch')} <a href="/get">{t('nav.get')}</a></p>{/if}
 	{#if searchError}<p class="error small" role="alert">{searchError}</p>{/if}
 	{#if plain && embeddedReading}<p class="small dim" role="status">{t('watch.readingEmbeddedSubtitles', { progress })}</p>{/if}
 	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError} <ReportButton category="tracks" detail={subtitleError} /></p>{/if}
@@ -568,7 +570,7 @@
 				<button type="button" class="btn alt small" disabled={addingSubs || !chosenSubs || !subsOffer.data || subsOffer.data.kind === 'signIn' || subsOffer.data.kind === 'credit'} onclick={addSubtitles}>{t('watch.subs.add')}</button></p>
 			{#if chosenSubs}<p class="small"><label for="subs-language">{t('site.listings.translatedInto')}</label> <select id="subs-language" value={subsLanguage} disabled={addingSubs} onchange={(e) => (subsLanguagePick = e.currentTarget.value)}>
 				{#each subsLanguages as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></p>{/if}
-			{#if chosenSubs && subsOffer.data}{@render offerLine(subsOffer.data, t('make.get.offerSignIn'))}{/if}
+			{#if chosenSubs && subsOffer.data}{@render offerLine(subsOffer.data, t('watch.subs.signIn'))}{/if}
 		{:else if subsReading}
 			<p class="dim" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(subsProgress)}</p>
 		{:else}

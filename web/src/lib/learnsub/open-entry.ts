@@ -15,7 +15,7 @@ const unavailable = () => new Error(t('watch.error.noTimings'));
 
 /** The key opens no layer: this file is another copy, so it would fail on every source. */
 export class AnotherCopyError extends Error {
-	constructor() { super('it was made from another copy of this film'); }
+	constructor() { super(t('compat.otherCopy')); }
 }
 
 /** A failure here is usually passing (an outage, an expired URL), not a missing learnsub. Reports get why, never the signed URL. */

@@ -68,6 +68,9 @@ describe('private compatibility registration', () => {
 		await asDispatched(t, jobId);
 		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
 		expect((await t.query(api.jobs.get, { jobId }))?.status).toBe('done');
+		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
+		// Says why nothing was checked, as a code the page words.
+		expect(await t.action(api.compatibility.assess, { entryId, fp: 'other-copy', size: 90, key: 'ef'.repeat(32), profile, reference })).toEqual({ status: 'unverified', reason: 'unavailable' });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('requires the original decryption key to register an entry before allowing reuse', async () => {
@@ -77,6 +80,7 @@ describe('private compatibility registration', () => {
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
 		const encrypted = await seal({ format: 'learnsub-timings', texts: { src: ['test'] } }, key);
 		vi.stubGlobal('fetch', async () => new Response(encrypted));
+		expect(await t.action(api.compatibility.assess, { entryId, fp: 'different-copy', size: 90, key: 'ef'.repeat(32), profile, reference })).toEqual({ status: 'unverified', reason: 'noReference' });
 		await expect(t.action(api.compatibility.registerEntry, { entryId, fp: input.fp, key: 'ef'.repeat(32), profile, reference })).rejects.toThrow();
 		await t.action(api.compatibility.registerEntry, { entryId, fp: input.fp, key, profile, reference });
 		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toHaveLength(1);

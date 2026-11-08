@@ -197,6 +197,7 @@ test('a plain video with no match says so, keeps playing, and offers the search 
 	await open(page);
 	await page.getByRole('button', { name: 'Search the archive' }).click();
 	await expect(page.getByText('No learnsub in the archive matches this file.')).toBeVisible();
+	await expect(page.getByText('No learnsub in the archive matches this file.').getByRole('link', { name: 'Get a learnsub' })).toHaveAttribute('href', '/get');
 	await expect(page.getByRole('button', { name: 'Search the archive' })).toHaveCount(0);
 	await expect(page).toHaveURL(/\/watch$/);
 	await expect(page.getByLabel('Timing offset')).toBeVisible();

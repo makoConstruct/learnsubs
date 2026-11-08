@@ -149,13 +149,14 @@ async function refuseAddition(db: DatabaseReader, sourceId: Id<'sources'>, kind:
 
 /** A translation in `target` added to a source, by someone with its video (`key`, which the pipeline opens the source's
  * layer with: a wrong one fails there, before anything is paid for). It publishes as one more translation of the source.
+ * `srcChars`: the source's dialogue, counted from its opened text, which a free job may not be over (the pipeline checks).
  * A gloss is admitted and queued now. Subtitles from the video (`kind`, with `trChars` of dialogue) are uploaded first
  * (uploadUrl, role tr_subs), and start admits them. */
 export const addTranslation = mutation({
 	// upTo: the high (µUSD) the user accepted, 0 when shown a free offer (economy.ts admit). For a gloss: start takes it for subtitles.
 	args: { sourceId: v.id('sources'), fp: v.string(), size: v.number(), key: v.string(), target: v.string(), upTo: v.optional(v.number()),
-		kind: v.optional(v.union(v.literal('gloss'), v.literal('subtitles'))), trChars: v.optional(v.number()) },
-	handler: async (ctx, { sourceId, fp, size, key, target, upTo, kind = 'gloss', trChars }) => {
+		kind: v.optional(v.union(v.literal('gloss'), v.literal('subtitles'))), trChars: v.optional(v.number()), srcChars: v.optional(v.number()) },
+	handler: async (ctx, { sourceId, fp, size, key, target, upTo, kind = 'gloss', trChars, srcChars }) => {
 		const source = await ctx.db.get(sourceId), entry = source && await ctx.db.get(source.entryId);
 		if (!entry) throw userError('make.gone');
 		const subtitles = kind === 'subtitles';
@@ -163,7 +164,8 @@ export const addTranslation = mutation({
 		// A viewer's own translation in the film's language isn't a translation.
 		if (subtitles && normalizeLanguage(target) === normalizeLanguage(entry.lang)) throw userError('make.badSubtitleLanguage');
 		if (subtitles && !(Number.isSafeInteger(trChars) && trChars! > 0)) throw userError('make.reloadFile');
-		checkSizes({ fp, size, trChars });
+		if (srcChars !== undefined && !(Number.isSafeInteger(srcChars) && srcChars >= 0)) throw userError('make.reloadFile');
+		checkSizes({ fp, size, srcChars, trChars });
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
 		await refuseAddition(ctx.db, sourceId, kind, target);
 		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
@@ -172,7 +174,7 @@ export const addTranslation = mutation({
 		const job = {
 			fp, size, lang: entry.lang, title: entry.title, year: entry.year, minutes: entry.minutes,
 			workId: entry.workId, ...(entry.media ? { media: entry.media } : {}), audioTrack: entry.audioTrack,
-			formatVersion: LAYERS_VERSION, target, entryId: entry._id, sourceId, inputs: []
+			formatVersion: LAYERS_VERSION, target, entryId: entry._id, sourceId, ...(srcChars !== undefined && { srcChars }), inputs: []
 		};
 		if (subtitles) {
 			const jobId = await ctx.db.insert('jobs', { ...job, trLanguage: target, trChars, status: 'uploading', stages: ADD_SUBTITLE_STAGES });
@@ -180,7 +182,7 @@ export const addTranslation = mutation({
 			await ctx.scheduler.runAfter(UPLOAD_LIFETIME, internal.jobs.expireUpload, { jobId });
 			return jobId;
 		}
-		const admitted = await admit(ctx, jobQ({ lang: entry.lang, minutes: entry.minutes, hasSrcSubs: false, hasTrSubs: false, addition: true },
+		const admitted = await admit(ctx, jobQ({ lang: entry.lang, minutes: entry.minutes, srcChars, hasSrcSubs: false, hasTrSubs: false, addition: true },
 			economyKnobs(settings).estimator.cpm), upTo);
 		const jobId = await ctx.db.insert('jobs', { ...job, generateGloss: true, status: 'queued', stages: ADD_STAGES, startedAt: Date.now(), ...admitted });
 		await ctx.db.insert('jobKeys', { jobId, key });

@@ -30,12 +30,12 @@ export async function post(ctx: MutationCtx, line: Line, opts: { allowNegative?:
 	return true;
 }
 
-/** What a job is estimated on. Without counted source text (transcribing, or adding to an entry) its characters are
- * guessed from its minutes, at `cpm`. An addition is only a translation of the entry's source, which is already timed: a
- * gloss, or with subtitles supplied (hasTrSubs) only their pairing and influences. */
+/** What a job is estimated on. Without counted source text (transcribing, or adding to an entry without the source's text
+ * counted) its characters are guessed from its minutes, at `cpm`. An addition is only a translation of the entry's source,
+ * which is already timed: a gloss, or with subtitles supplied (hasTrSubs) only their pairing and influences. */
 export function jobQ(a: { lang: string; minutes: number; srcChars?: number; trChars?: number; hasSrcSubs: boolean; hasTrSubs: boolean; addition: boolean },
 	cpm: number): Q {
-	const counted = a.hasSrcSubs && !a.addition && a.srcChars !== undefined;
+	const counted = a.srcChars !== undefined && (a.addition ? a.srcChars > 0 : a.hasSrcSubs);
 	return {
 		minutes: a.minutes, ...(!a.hasSrcSubs && !a.addition && { transcriber: transcriberOf(a.lang) }),
 		srcChars: counted ? a.srcChars! : Math.round(a.minutes * cpm), srcGuessed: !counted,
@@ -129,13 +129,14 @@ export const me = query({
 /** What /get says making a learnsub with these selections would cost, decided as start would decide it, or with
  * `addition` what /watch says adding a translation to a source would, decided as addTranslation or, for subtitles, start
  * would. Before the subtitles
- * are read their characters are 0, and guessed from minutes. A signed-out visitor refused for signing in is told how
- * many generations an account would make free (`account`, 0 when none). */
+ * are read their characters are 0, and guessed from minutes; an addition's source characters are counted from its opened
+ * text. A signed-out visitor refused for signing in is told how many generations an account would make free (`account`,
+ * 0 when none). */
 export const offer = query({
 	args: { lang, minutes: v.number(), srcChars: v.number(), trChars: v.number(), hasSrcSubs: v.boolean(), hasTrSubs: v.boolean(), addition: v.optional(v.boolean()) },
 	handler: async (ctx, a) => {
 		const k = economyKnobs(await getSettings(ctx.db)), pools = await freePools(ctx.db);
-		const counted = a.hasSrcSubs && a.srcChars > 0;
+		const counted = (a.hasSrcSubs || !!a.addition) && a.srcChars > 0;
 		const q = jobQ({ ...a, srcChars: counted ? a.srcChars : undefined, addition: a.addition ?? false }, k.estimator.cpm);
 		const { low, high } = range(q, k.estimator, k.margin);
 		const d = await decide(ctx, await getAuthUserId(ctx), high, tooLongForFree(q));

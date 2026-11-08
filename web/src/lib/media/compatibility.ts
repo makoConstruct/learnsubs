@@ -7,9 +7,18 @@ export type MediaProfile = {
 };
 export type AudioWindow = { start: number; duration: number };
 export type AudioReference = { version: 1; windows: (AudioWindow & { hashes: number[] })[] };
+/** Why a copy was found to match or not, kept as said here for reports; the viewer reads compatMessage's. */
+export type CompatReason = 'matches' | 'languages' | 'timelines' | 'audio' | 'shift' | 'evidence' | 'fewWindows' | 'coverage'
+	| 'windows' | 'quiet' | 'overlap' | 'ambiguous' | 'noReference' | 'unavailable';
 export type Compatibility =
-	| { status: 'compatible'; reason: string; subtitleOffsetSeconds: number }
-	| { status: 'incompatible' | 'unverified'; reason: string };
+	| { status: 'compatible'; reason: 'matches'; subtitleOffsetSeconds: number }
+	| { status: 'incompatible' | 'unverified'; reason: CompatReason };
+/** The viewer's message for a reason (compat.<this> in the catalogue): a different copy, one that couldn't be told, or why
+ * nothing was checked. */
+export function compatMessage(reason: CompatReason): 'matches' | 'differs' | 'unchecked' | 'languages' | 'noReference' | 'unavailable' {
+	if (reason === 'matches' || reason === 'languages' || reason === 'noReference' || reason === 'unavailable') return reason;
+	return reason === 'timelines' || reason === 'audio' || reason === 'shift' ? 'differs' : 'unchecked';
+}
 
 // Enabled after the supplied real-media checks and acceptance of ~124 ms timing granularity.
 // Sampling still cannot certify edits between the sampled windows.
@@ -19,7 +28,6 @@ export const HASH_SECONDS = 1365 / 11025; // Chromaprint preset_test2 cadence
 const MAX_LAG = Math.floor(5 / HASH_SECONDS);
 
 export const audioLanguage = normalizeLanguage;
-export const LANGUAGES_DIFFER = 'The spoken-language tracks differ.';
 const UNTAGGED = ['und', 'mul', ''];
 /** Whether two languages can be the same audio's. A track that says none (`und`, `mul`, empty) agrees with any: the
  * fingerprint decides, and the language is the one the viewer selected, which the entry compared with is in. */
@@ -105,41 +113,41 @@ export function bestLag(r: number[], c: number[]): { score: number; offset: numb
 }
 
 /** Why two tracks can't be one audio whatever they sound like: their tags disagree, or their timelines do. */
-export function mismatch(a: MediaProfile, b: MediaProfile): string | null {
-	if (!languagesAgree(a.audio.language, b.audio.language)) return LANGUAGES_DIFFER;
+export function mismatch(a: MediaProfile, b: MediaProfile): 'languages' | 'timelines' | null {
+	if (!languagesAgree(a.audio.language, b.audio.language)) return 'languages';
 	return ['video', 'audio'].some(kind => {
 		const k = kind as 'video' | 'audio';
 		return Math.abs(a[k].start - b[k].start) > STREAM_EPSILON || Math.abs(a[k].end - b[k].end) > STREAM_EPSILON;
-	}) ? 'The stream timelines differ.' : null;
+	}) ? 'timelines' : null;
 }
 
 /** Compare equal absolute windows, accepting only one unique lag shared by every window.
  * The returned correction follows subtitleTime = mediaTime + subtitleOffsetSeconds. */
 export function assessCompatibility(a: MediaProfile, b: MediaProfile, ref: AudioReference, candidate: AudioReference): Compatibility {
-	const result = (status: 'incompatible' | 'unverified', reason: string): Compatibility => ({ status, reason });
+	const result = (status: 'incompatible' | 'unverified', reason: CompatReason): Compatibility => ({ status, reason });
 	if (!validProfile(a) || !validProfile(b) || !validReference(ref, a) || !validReference(candidate, b))
-		return result('unverified', 'The file has incomplete timing or audio evidence.');
+		return result('unverified', 'evidence');
 	const differs = mismatch(a, b);
 	if (differs) return result('incompatible', differs);
 	if (ref.windows.length < 3 || ref.windows.length !== candidate.windows.length)
-		return result('unverified', 'Not enough distributed audio evidence.');
+		return result('unverified', 'fewWindows');
 	const span = Math.min(a.video.end, a.audio.end) - Math.max(0, a.video.start, a.audio.start);
-	if (ref.windows.at(-1)!.start - ref.windows[0].start < span * 0.6) return result('unverified', 'The audio evidence does not cover enough of the film.');
+	if (ref.windows.at(-1)!.start - ref.windows[0].start < span * 0.6) return result('unverified', 'coverage');
 	let commonLag: number | undefined;
 	for (let i = 0; i < ref.windows.length; i++) {
 		const r = ref.windows[i], c = candidate.windows[i];
 		if (Math.abs(r.start - c.start) > 0.001 || Math.abs(r.duration - c.duration) > 0.001)
-			return result('unverified', 'The requested audio windows differ.');
+			return result('unverified', 'windows');
 		if ([r, c].some(w => w.duration < 20 || w.hashes.length < 120 || new Set(w.hashes).size < 16))
-			return result('unverified', 'Some audio windows contain too little distinctive sound.');
+			return result('unverified', 'quiet');
 		const lag = bestLag(r.hashes, c.hashes);
-		if (!lag) return result('unverified', 'Not enough overlapping audio evidence.');
+		if (!lag) return result('unverified', 'overlap');
 		const { score: best, offset: bestOffset, tied } = lag;
-		if (best > 2.5) return result('incompatible', 'The selected audio does not match throughout the film.');
-		if (tied) return result('unverified', 'The audio timing is ambiguous.');
-		if (commonLag !== undefined && bestOffset !== commonLag) return result('incompatible', 'The audio shift changes throughout the film.');
+		if (best > 2.5) return result('incompatible', 'audio');
+		if (tied) return result('unverified', 'ambiguous');
+		if (commonLag !== undefined && bestOffset !== commonLag) return result('incompatible', 'shift');
 		commonLag = bestOffset;
 	}
-	return { status: 'compatible', reason: commonLag ? 'The sampled audio matches with a consistent timing offset.' : 'The sampled audio and stream timelines match.',
+	return { status: 'compatible', reason: 'matches',
 		subtitleOffsetSeconds: commonLag ? -commonLag * HASH_SECONDS : 0 };
 }

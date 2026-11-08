@@ -4,7 +4,7 @@ import type { Id } from '../../../convex/_generated/dataModel';
 import { fileKey } from '../fingerprint';
 import { guessTitle, guessTitleText } from '../guess';
 import { embeddedAudio } from '../render/embedded-audio';
-import { audioLanguage, languagesAgree, LANGUAGES_DIFFER, mismatch, type AudioWindow, type Compatibility, type MediaProfile } from './compatibility';
+import { audioLanguage, languagesAgree, mismatch, type AudioWindow, type Compatibility, type MediaProfile } from './compatibility';
 import { defaultAudio, isSecondaryTrack } from '../render/track-choice';
 import { fingerprintAudio } from './fingerprint-audio';
 import { keyId } from './key-envelope';
@@ -34,7 +34,7 @@ export async function checkAudio({ client, file, fp, key, signal, onProgress }: 
 		signal.throwIfAborted();
 		try {
 			const profile = await probeMedia(file, c.track);
-			const differs = (c.profile && mismatch(c.profile, profile)) || (languagesAgree(profile.audio.language, c.lang) ? null : LANGUAGES_DIFFER);
+			const differs = (c.profile && mismatch(c.profile, profile)) || (languagesAgree(profile.audio.language, c.lang) ? null : 'languages');
 			if (differs) { on.onOutcome?.({ status: 'incompatible', reason: differs }); continue; }
 			const i = decoded++;
 			const reference = await fingerprintAudio(file, profile, c.windows, p => onProgress(Math.round(((i + p) / most) * 100)), signal);

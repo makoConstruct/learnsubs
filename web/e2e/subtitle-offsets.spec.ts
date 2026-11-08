@@ -248,8 +248,6 @@ test('a cowatch session\'s learnsub keeps the offset it was passed, not one kept
 
 test('completed jobs offer watch first and export readings only through the download menu', async ({ page }, testInfo) => {
 	page.on('pageerror', error => { throw error; });
-	// Reading aids are for viewers learning the spoken language.
-	await page.addInitScript(() => localStorage.setItem('learning-language', 'ja'));
 	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<main><div id="app"></div></main><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await serveJob(page, japanese);
 	await page.goto(`${base}job-result`);
@@ -271,15 +269,54 @@ test('completed jobs offer watch first and export readings only through the down
 });
 
 
-test('reading aids are offered only to viewers learning the spoken language', async ({ page }) => {
+test('a job\'s downloads offer reading aids, off, to a viewer whose own language is the spoken one', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('native-language', 'ja'));
 	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<main><div id="app"></div></main><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await serveJob(page, japanese);
 	await page.goto(`${base}job-result`);
 	await expect(page.getByRole('link', { name: 'Watch it' })).toBeVisible();
 	await page.locator('.downloads > summary').click();
 	await expect(page.getByRole('button', { name: 'Subtitles for VLC/mpv (.ass)' })).toBeVisible();
-	await expect(page.getByLabel('Furigana')).toHaveCount(0);
-	await expect(page.getByLabel('Romaji')).toHaveCount(0);
+	await expect(page.getByLabel('Furigana')).not.toBeChecked();
+	await expect(page.getByLabel('Romaji')).not.toBeChecked();
+});
+
+const aids = (page: Page) => Promise.all([page.getByLabel('Furigana').isChecked(), page.getByLabel('Romaji').isChecked()]);
+test('with nothing kept, the player\'s reading aids are on for a spoken language that isn\'t the viewer\'s own', async ({ page }) => {
+	await open(page, japanese);
+	expect(await aids(page)).toEqual([true, true]);
+});
+
+test('with nothing kept, the player\'s reading aids are shown but off when the spoken language is the viewer\'s own', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('native-language', 'ja'));
+	await open(page, japanese);
+	expect(await aids(page)).toEqual([false, false]);
+});
+
+test('learning the spoken language doesn\'t turn the reading aids on for the viewer\'s own', async ({ page }) => {
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'ja'); localStorage.setItem('learning-language', 'ja'); });
+	await open(page, japanese);
+	expect(await aids(page)).toEqual([false, false]);
+});
+
+test('learning another language doesn\'t turn the reading aids off', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('learning-language', 'fr'));
+	await open(page, japanese);
+	expect(await aids(page)).toEqual([true, true]);
+});
+
+test('a viewer\'s reading-aid choice survives a reload, and the untouched switch keeps its default', async ({ page }) => {
+	await open(page, japanese);
+	await page.getByLabel('Furigana').uncheck();
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('readings')!))).toEqual({ furigana: false });
+	await visit(page);
+	expect(await aids(page)).toEqual([false, true]);
+});
+
+test('reading aids kept by the earlier player stay as they were kept', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('readings', JSON.stringify({ furigana: true, romaji: false })));
+	await open(page, japanese);
+	expect(await aids(page)).toEqual([true, false]);
 });
 
 test('dual translations switch without moving playback, export the selected track, and share both', async ({ page }) => {
@@ -344,12 +381,12 @@ test('gloss-only files open directly without an empty English option', async ({p
 });
 
 
-test('a finished job whose entry was removed says there is no such job, and asks for nothing', async ({page})=>{
+test('a finished job whose entry was removed says it was taken out of the archive, and asks for nothing', async ({page})=>{
  page.on('pageerror', error=>{throw error;});
  await page.addInitScript(()=>{(window as any).removedEntry=true;});
  await page.route('**/job-result', r=>r.fulfill({contentType:'text/html',body:`<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>`}));
  await page.goto(`${base}job-result`);
- await expect(page.getByRole('heading',{name:'No such job'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'This learnsub has been taken out of the archive.'})).toBeVisible();
  await expect(page.getByText('Choose the video',{exact:true})).toHaveCount(0);
 });
 
@@ -381,7 +418,7 @@ test('a file whose key opens no layer is told so, and can look for a match', asy
  await serveLayers(page,timings,'cd'.repeat(32));
  await page.goto(`${base}offset-test?entry=42`);
  await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
- await expect(page.getByText(/it was made from another copy of this film/)).toBeVisible();
+ await expect(page.getByText(/this learnsub was made from another copy of this video/)).toBeVisible();
  await expect(page.getByLabel('File sync')).toHaveCount(0);
  await expect(page.getByRole('link',{name:'Another copy · 0043'})).toBeVisible();
 });
@@ -462,6 +499,15 @@ test('a paid gloss shows its price beside the button, and accepts that high', as
 	await add.click();
 	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
 	expect((await addCalls(page))[0].args).toMatchObject({ target: 'de', upTo: 20000 });
+});
+
+test('a gloss is priced on the source\'s own dialogue, which the job is told', async ({ page }) => {
+	const add = await openGloss(page, { kind: 'paid', low: 10000, high: 20000, balance: 500000 });
+	// Bonjour, Merci: 12 characters, whatever the film's minutes.
+	expect(await page.evaluate(() => (window as unknown as { offerAsked: unknown }).offerAsked)).toMatchObject({ srcChars: 12, addition: true });
+	await add.click();
+	await expect.poll(() => addCalls(page).then((c) => c.length)).toBe(1);
+	expect((await addCalls(page))[0].args).toMatchObject({ srcChars: 12, upTo: 20000 });
 });
 
 test('a signed-out viewer who would have to pay for a gloss is sent to sign in, and can\'t add', async ({ page }) => {
@@ -657,7 +703,7 @@ test('a viewer who must pay and hasn\'t signed in can\'t add', async ({ page }) 
 	await openSubs(page, withSubtitles('signin.mkv', [['deu', 'Full', FULL_TRACK]]), { glossOffer: { kind: 'signIn', account: 0 } });
 	await readTracks(page);
 	await expect(addSubs(page)).toBeDisabled();
-	await expect(page.locator('.add-subs').getByRole('link', { name: 'Sign in to make a learnsub.' })).toHaveAttribute('href', '/you');
+	await expect(page.locator('.add-subs').getByRole('link', { name: 'Sign in to add these subtitles.' })).toHaveAttribute('href', '/you');
 });
 
 test('a job adding subtitles doesn\'t call itself a gloss', async ({ page }) => {
@@ -667,7 +713,7 @@ test('a job adding subtitles doesn\'t call itself a gloss', async ({ page }) => 
 	await page.addInitScript((f) => { Object.assign(window, { jobFields: f }); }, { ...fields, status: 'running' });
 	await page.route('**/job-result*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await page.goto(`${base}job-result`);
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Making your learnsub');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Adding subtitles in German');
 	await expect(page.locator('.mast')).not.toContainText(/gloss/i);
 });
 
@@ -822,7 +868,7 @@ async function anotherCopy(page: Page, o: Record<string, unknown>, video = video
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(video);
 }
 const assessments = (page: Page) => page.evaluate(() => ((window as any).archiveCalls ?? []).filter((c: any) => c.name === 'compatibility:assess').map((c: any) => c.args));
-const MATCHED = { status: 'compatible', reason: 'The sampled audio and stream timelines match.', subtitleOffsetSeconds: 0, entryNo: 42 };
+const MATCHED = { status: 'compatible', reason: 'matches', subtitleOffsetSeconds: 0, entryNo: 42 };
 
 test('a copy that opens nothing is checked with no click, and opens once it matches', async ({ page }) => {
 	const fp = await fingerprint(new File([readFileSync(videoPath)], 'video.mp4'));
@@ -832,13 +878,13 @@ test('a copy that opens nothing is checked with no click, and opens once it matc
 	// The track in the entry's language (French, the second), not the number the entry's file had it under.
 	const [call] = await assessments(page);
 	expect(call).toMatchObject({ entryId: 'entry-1', profile: { audio: { track: 2 } } });
-	await expect(page.getByText(/it was made from another copy of this film/)).toHaveCount(0);
+	await expect(page.getByText(/this learnsub was made from another copy of this video/)).toHaveCount(0);
 });
 
 test('a match that still won\'t open isn\'t checked again', async ({ page }) => {
 	await anotherCopy(page, { verdict: MATCHED });
 	await expect.poll(() => assessments(page).then((a) => a.length)).toBe(1);
-	await expect(page.getByText(/it was made from another copy of this film/)).toBeVisible();
+	await expect(page.getByText(/this learnsub was made from another copy of this video/)).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Offset fixture · copy' })).toBeVisible();
 	await page.waitForTimeout(1000);
 	expect(await assessments(page)).toHaveLength(1);
@@ -846,16 +892,38 @@ test('a match that still won\'t open isn\'t checked again', async ({ page }) => 
 
 test('a copy whose only track is a commentary isn\'t checked', async ({ page }) => {
 	await anotherCopy(page, { verdict: MATCHED }, oneTrack('commentary.mkv', 'Commentary'));
-	await expect(page.getByText(/it was made from another copy of this film/)).toBeVisible();
+	await expect(page.getByText(/this learnsub was made from another copy of this video/)).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Offset fixture · copy' })).toBeVisible();
 	await page.waitForTimeout(500);
 	expect(await assessments(page)).toEqual([]);
 });
 
+test('where copies can\'t be checked, the line that says so links to Get a learnsub', async ({ page }) => {
+	await anotherCopy(page, { compatStatus: { retention: true, automaticReuse: false } });
+	const line = page.getByText('These versions need their original files', { exact: false });
+	await expect(line.getByRole('link', { name: 'Get a learnsub' })).toHaveAttribute('href', '/get');
+	expect(await assessments(page)).toEqual([]);
+});
+
+test('a learnsub that fails to open for a passing reason offers no other copies', async ({ page }) => {
+	page.on('pageerror', error => { throw error; });
+	await page.addInitScript(() => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 }, compatStatus: { retention: true, automaticReuse: true },
+		matchCandidates: [{ entryId: 'entry-1', no: 42, title: 'Offset fixture', lang: 'fr', registered: true, windows: [{ start: 0, duration: 12 }] }] }); });
+	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
+	await serveLayers(page, timings, await keyOf(videoPath));
+	await page.route('**/offset-layer/*', r => r.fulfill({ status: 503 }));
+	await page.goto(`${base}offset-test?entry=42`);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await expect(page.getByText('Something went wrong. Please try again.', { exact: false })).toBeVisible();
+	await expect(page.getByText('Existing learnsubs for this title')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Wrong match?' })).toHaveCount(0);
+	expect(await assessments(page)).toEqual([]);
+});
+
 test('a copy that doesn\'t match stays told so, with the report at hand', async ({ page }) => {
-	await anotherCopy(page, { verdict: { status: 'incompatible', reason: 'The selected audio does not match throughout the film.' } });
-	await expect(page.getByRole('status').filter({ hasText: 'does not match' })).toBeVisible();
-	await expect(page.getByText(/it was made from another copy of this film/)).toBeVisible();
+	await anotherCopy(page, { verdict: { status: 'incompatible', reason: 'audio' } });
+	await expect(page.getByRole('status').filter({ hasText: 'This copy’s audio doesn’t match this learnsub.' })).toBeVisible();
+	await expect(page.getByText(/this learnsub was made from another copy of this video/)).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Wrong match?' })).toBeVisible();
 	expect(await assessments(page)).toHaveLength(1);
 });
@@ -870,7 +938,7 @@ const family = (a: Timings = worded(['subtitles', 'en', 'Hello']), b: Timings = 
 	{ _id: 'source-b', kind: 'subtitles', createdAt: new Date(2026, 3, 20, 12).getTime(), anchorOffsetSeconds: 0.5, timings: b }
 ];
 const TRANSCRIBED = 'Transcribed Mar 15, 2026', SUPPLIED = 'Supplied subtitles Apr 20, 2026';
-const chooser = (page: Page) => page.getByRole('combobox', { name: 'Spoken-language subtitles', exact: true });
+const chooser = (page: Page) => page.getByRole('combobox', { name: 'Spoken subtitle source', exact: true });
 async function openFamily(page: Page, sources: Served[] = family()) {
 	page.on('pageerror', error => { throw error; });
 	await serveFamily(page, sources, await keyOf(videoPath));
@@ -1089,7 +1157,7 @@ test('a key that opens no layer is told at once, with no other source tried or o
 	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await page.goto(`${base}offset-test?entry=42`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
-	await expect(page.getByText(/it was made from another copy of this film/)).toBeVisible();
+	await expect(page.getByText(/this learnsub was made from another copy of this video/)).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Another copy · 0043' })).toBeVisible();
 	await expect(chooser(page)).toHaveCount(0);
 	expect(asked).toEqual(['source-a']);

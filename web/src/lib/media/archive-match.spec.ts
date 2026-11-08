@@ -197,8 +197,8 @@ describe('checkAudio', () => {
 		expect(fingerprintAudio).toHaveBeenCalledTimes(1);
 		expect(assessed(client)).toEqual(['entry5']);
 		expect(outcomes.slice(0, 4)).toEqual([
-			{ status: 'incompatible', reason: 'The stream timelines differ.' }, { status: 'incompatible', reason: 'The spoken-language tracks differ.' },
-			{ status: 'incompatible', reason: 'The spoken-language tracks differ.' }, { status: 'incompatible', reason: 'The stream timelines differ.' }]);
+			{ status: 'incompatible', reason: 'timelines' }, { status: 'incompatible', reason: 'languages' },
+			{ status: 'incompatible', reason: 'languages' }, { status: 'incompatible', reason: 'timelines' }]);
 	});
 	it.each([['ending 20 ms early', { end: 599.98 }], ['starting 20 ms late', { start: 0.02 }]])('matches a copy %s, on the anchor\'s windows, through the real assessment', async (_, audio) => {
 		const anchor = { version: 1 as const, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 1, language: 'ja' } };

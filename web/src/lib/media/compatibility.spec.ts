@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assessCompatibility, distinctive, otherStarts, decodeEnd, languagesAgree, mismatch, paddedFrames, referenceWindows, validReference, type AudioReference, type MediaProfile } from './compatibility';
+import { assessCompatibility, compatMessage, distinctive, otherStarts, decodeEnd, languagesAgree, mismatch, paddedFrames, referenceWindows, validReference, type AudioReference, type MediaProfile } from './compatibility';
 
 const profile: MediaProfile = { version: 1, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 2, language: 'ja' } };
 const hashes = Array.from({ length: 220 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0);
@@ -22,7 +22,7 @@ describe('compatible audio timelines', () => {
 	});
 	it('refuses two tagged tracks that differ, before any fingerprint', () => {
 		const result = assessCompatibility(profile, { ...profile, audio: { ...profile.audio, language: 'eng' } }, reference, reference);
-		expect(result).toEqual({ status: 'incompatible', reason: 'The spoken-language tracks differ.' });
+		expect(result).toEqual({ status: 'incompatible', reason: 'languages' });
 	});
 	it.each(['und', 'mul', '', 'UND'])('leaves a track tagged "%s" to the fingerprint, on either side', language => {
 		const untagged = { ...profile, audio: { ...profile.audio, language } };
@@ -30,7 +30,7 @@ describe('compatible audio timelines', () => {
 		expect(assessCompatibility(profile, untagged, reference, reference).status).toBe('compatible');
 		expect(assessCompatibility(untagged, profile, reference, reference).status).toBe('compatible');
 		expect(assessCompatibility(untagged, untagged, reference, reference).status).toBe('compatible');
-		expect(assessCompatibility(profile, untagged, reference, wrong)).toEqual({ status: 'incompatible', reason: 'The selected audio does not match throughout the film.' });
+		expect(assessCompatibility(profile, untagged, reference, wrong)).toEqual({ status: 'incompatible', reason: 'audio' });
 	});
 	it('holds a track to the language the viewer selected only where it says one', () => {
 		for (const [track, language, agrees] of [['jpn', 'ja', true], ['eng', 'ja', false], ['und', 'ja', true], ['mul', 'ja', true], ['', 'ja', true]] as const)
@@ -63,9 +63,9 @@ describe('compatible audio timelines', () => {
 	it('says why two tracks can\'t be one audio, before any fingerprint', () => {
 		expect(mismatch(profile, profile)).toBeNull();
 		expect(mismatch(profile, { ...profile, audio: { ...profile.audio, end: 599.8, language: 'und' } })).toBeNull();
-		expect(mismatch(profile, { ...profile, audio: { ...profile.audio, end: 599.7 } })).toBe('The stream timelines differ.');
-		expect(mismatch(profile, { ...profile, video: { start: 0, end: 601 } })).toBe('The stream timelines differ.');
-		expect(mismatch(profile, { ...profile, audio: { ...profile.audio, language: 'en' } })).toBe('The spoken-language tracks differ.');
+		expect(mismatch(profile, { ...profile, audio: { ...profile.audio, end: 599.7 } })).toBe('timelines');
+		expect(mismatch(profile, { ...profile, video: { start: 0, end: 601 } })).toBe('timelines');
+		expect(mismatch(profile, { ...profile, audio: { ...profile.audio, language: 'en' } })).toBe('languages');
 	});
 	it.each([-40, -1, 0, 1, 40])('compensates a consistent %i-step lag, including the search boundaries', lag => {
 		const result = assessCompatibility(profile, profile, reference, shifted(lag));
@@ -127,5 +127,13 @@ describe('moving a reference\'s silent window', () => {
 	it('has nowhere to go with no room between windows', () => {
 		expect(otherStarts([{ start: 0, duration: 30 }, { start: 30, duration: 30 }, { start: 60, duration: 30 }], 2)).toEqual([]);
 		expect(otherStarts([{ start: 0, duration: 30 }], 0)).toEqual([]);
+	});
+});
+
+describe('what the viewer is told of a check', () => {
+	it('says a copy differs, couldn\'t be told, or why nothing was checked, one message for each', () => {
+		expect((['matches', 'languages', 'noReference', 'unavailable'] as const).map(compatMessage)).toEqual(['matches', 'languages', 'noReference', 'unavailable']);
+		expect((['timelines', 'audio', 'shift'] as const).map(compatMessage)).toEqual(['differs', 'differs', 'differs']);
+		expect((['evidence', 'fewWindows', 'coverage', 'windows', 'quiet', 'overlap', 'ambiguous'] as const).map(compatMessage)).toEqual(Array(7).fill('unchecked'));
 	});
 });

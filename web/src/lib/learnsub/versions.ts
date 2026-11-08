@@ -5,6 +5,8 @@ export const CURRENT_VERSION = 3;
 /** The job and pipeline format: separate source and translation layers. `Timings` stays CURRENT_VERSION in memory. */
 export const LAYERS_VERSION = 4;
 export function validateTimings(raw: unknown): asserts raw is Timings { validateV3(raw); }
+/** Code points of a track's text: what a job's estimate counts of it (subs/analyse.ts `chars`, serve.dialogue_chars). */
+export const textChars = (track: { texts?: readonly (string | null)[] }) => (track.texts ?? []).reduce((n, text) => n + [...(text ?? '')].length, 0);
 /** Which translation a viewer reads: one in their language, of the kind they prefer (the maker's subtitles unless they
  * chose our gloss); else the first. */
 export function defaultTranslation(t: { translations: readonly Pick<Translation, 'kind' | 'language'>[] }, viewer: string, kind: Translation['kind'] = 'subtitles'): number {

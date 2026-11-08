@@ -24,7 +24,7 @@
 	import { loadTranslationPreference, saveTranslationPreference } from './translation-preference';
 	import { loadSubtitleSizes, saveSubtitleSizes, sizedLimits, sizedTheme, SUBTITLE_SIZES, type SubtitleSizes } from './subtitle-size';
 	import { languageName, readingAids as aidsOf, readingTheme } from '../languages';
-	import { learningLanguage, nativeLanguage } from '../native-language.svelte.ts';
+	import { nativeLanguage } from '../native-language.svelte.ts';
 	import { t } from '../i18n/index.svelte';
 	import { errorText } from '../errors';
 
@@ -38,7 +38,7 @@
 	import PlayerIcon from './PlayerIcon.svelte';
 	import Readings from '../Readings.svelte';
 	import DownloadMenu from '../DownloadMenu.svelte';
-	import { readings } from '../picked.svelte.ts';
+	import { readingsFor } from '../picked.svelte.ts';
 	import type { EmbeddedSubtitle } from '../subs/embedded';
 	import { defaultSubtitles } from './track-choice';
 	import SubtitleDialog from './SubtitleDialog.svelte';
@@ -123,9 +123,9 @@
 		keep(subtitleKey, { ...keptFor(subtitleKey), track: selectedSubtitle, visible: subtitlesVisible, offset: safeOffset });
 	});
 	const safeOffset = $derived(Number.isFinite(offset) ? offset! : 0);
-	// Reading aids are offered for the language the viewer is learning (set on /you).
-	const readingAids = $derived(!plain && !!lang && lang === learningLanguage.code && !!aidsOf(lang));
-	let th = $derived({ ...theme, show_src: showSrc, ...readingTheme(lang, readingAids ? readings : null) });
+	// Reading aids are offered for any spoken language that has them; they start off for the viewer's own (readingsFor).
+	const readingAids = $derived(!plain && !!aidsOf(lang));
+	let th = $derived({ ...theme, show_src: showSrc, ...readingTheme(lang, readingAids ? readingsFor(lang, nativeLanguage.code) : null) });
 	const sizes = $state(loadSubtitleSizes());
 	$effect(() => saveSubtitleSizes(sizes));
 	let shownTh = $derived(sizedTheme(th, sizes));
