@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { admin } from './admin';
 import { internal } from '../convex/_generated/api';
 import { hasLlmAids, transcriberOf } from '../src/lib/languages';
-import { fit, KINDS, rateKey, variable, type Estimator, type Kind, type Q, type Row } from '../convex/estimator';
+import { fit, KINDS, terms, type Estimator, type Kind, type Q, type Row } from '../convex/estimator';
 
 /** One finished job as `economy.calibrationRows` returns it: costs in µUSD by raw spend kind. hasTrSubs is best effort (a
  * translation language was recorded: the job's inputs are gone once it is finished). */
@@ -43,7 +43,7 @@ export function inferQ(r: CalRow, cpw: Record<string, number> = {}): Q | null {
 	return {
 		minutes: r.minutes, transcriber,
 		srcChars: Math.round(r.words * (cpw[r.lang] ?? FALLBACK_CHARS_PER_WORD) + r.srcCues * 40), srcGuessed: true, trChars: 0,
-		mms: !transcribed && !addition, aids: !addition && hasLlmAids(r.lang),
+		align: !transcribed && !addition, aids: !addition && hasLlmAids(r.lang),
 		translations: addition ? 1 : (r.trLanguage ? 1 : 0) + (gloss ? 1 : 0)
 	};
 }
@@ -90,7 +90,7 @@ function report(rows: CalRow[], usable: ReturnType<typeof calibrate>) {
 	const other = otherSpend(rows);
 	console.log(`Other spend (kinds the estimator doesn't model): $${(other / 1e6).toFixed(4)}`);
 	if (!e) { console.log('Fewer than 20 usable jobs: nothing to fit.'); return; }
-	const count = (key: string, kind: Kind) => used.filter(({ q, costs }) => variable(q, kind) > 0 && costs[kind] !== undefined && rateKey(q, kind) === key).length;
+	const count = (key: string, kind: Kind) => used.filter(({ q, costs }) => terms(q, kind)[key] > 0 && costs[kind] !== undefined).length;
 	console.log('\nrate key'.padEnd(42) + 'µUSD/unit'.padStart(12) + 'n'.padStart(6) + 'R² (kind)'.padStart(11));
 	for (const [k, v] of Object.entries(e.rates)) {
 		const kind = (k.split(':')[0]) as Kind, r2 = e.r2[kind];

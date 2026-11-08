@@ -520,7 +520,7 @@ describe('adding a translation to a source', () => {
 			await expect(t.mutation(api.jobs.start, { jobId, key })).rejects.toThrow(/no subtitles uploaded/);
 			await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs', bytes: 1 });
 			await t.mutation(api.jobs.start, { jobId, key });
-			expect(await row(t, jobId)).toMatchObject({ status: 'queued', q: { trChars: 1000, noGloss: true, translations: 1, mms: false, aids: false } });
+			expect(await row(t, jobId)).toMatchObject({ status: 'queued', q: { trChars: 1000, noGloss: true, translations: 1, align: false, aids: false } });
 			expect((await row(t, jobId))!.q!.transcriber).toBeUndefined();
 			expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ addition: true, addsSubtitles: true,
 				stages: [{ id: 'extract', state: 'done' }, { id: 'pair' }, { id: 'influence' }] });

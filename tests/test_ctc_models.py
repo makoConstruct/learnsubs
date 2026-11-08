@@ -2,10 +2,11 @@
 import os
 import re
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from learnsubs import langs
-from learnsubs.ctc import models
+from learnsubs.ctc import engine, models
 
 
 class RoutingTest(unittest.TestCase):
@@ -80,6 +81,16 @@ class RegistryTest(unittest.TestCase):
                 self.assertEqual((spec.blank, spec.star_lp, spec.chunk_s, spec.context_s, spec.gpu),
                                  (0, -2.0, 30.0, 2.0, "T4"))
                 self.assertAlmostEqual(spec.usd_per_s * 3600, 0.59)
+                self.assertEqual((spec.max_containers, spec.scaledown_s), (4, 10))
+
+    def test_the_estimator_counts_containers_as_the_engine_starts_them(self):
+        ts = (Path(__file__).parents[1] / "web" / "convex" / "estimator.ts").read_text()
+        m = re.search(r"ALIGN_BATCH_MINUTES = (\d+), ALIGN_CONTAINERS = (\d+)", ts)
+        batch_minutes, containers = float(m[1]), int(m[2])
+        for spec in models.REGISTRY.values():
+            with self.subTest(spec.key):
+                self.assertEqual(batch_minutes, engine.BATCH * spec.chunk_s / 60)
+                self.assertEqual(containers, spec.max_containers)
 
 
 if __name__ == "__main__":

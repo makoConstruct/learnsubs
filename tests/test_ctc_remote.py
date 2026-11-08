@@ -7,9 +7,11 @@ import io
 import subprocess
 import sys
 import textwrap
+import time
 import unittest
 import warnings
 from pathlib import Path
+from types import SimpleNamespace
 
 import modal
 
@@ -127,6 +129,16 @@ class LogprobsTest(unittest.TestCase):
             x, _ = self.sf.read(io.BytesIO(flac), dtype="float32")
             want = self.pieces.piece_logprobs(self.model, x, pre, keep, [0, 3, 5]).numpy().astype(self.np.float16)
             self.np.testing.assert_array_equal(lp, want)
+
+    def test_call_bills_its_seconds_and_the_containers_startup_once(self):
+        ctc = SimpleNamespace(model=self.model, device="cpu", container="c1", started=time.time() - 12)
+        first, second = remote._call(ctc, self.batch, [0, 3, 5]), remote._call(ctc, self.batch, [0, 3, 5])
+        self.assertEqual(first["pieces"], remote._logprobs(self.model, "cpu", self.batch, [0, 3, 5]))
+        self.assertEqual((first["container"], second["container"]), ("c1", "c1"))
+        self.assertGreaterEqual(first["startup"], 12)
+        self.assertLess(first["startup"], 13)
+        self.assertIsNone(second["startup"])
+        self.assertTrue(0 <= second["seconds"] < 1)
 
     def test_logprobs_without_columns_returns_the_full_table(self):
         lp = self.load(remote._logprobs(self.model, "cpu", self.batch[:1], None)[0])

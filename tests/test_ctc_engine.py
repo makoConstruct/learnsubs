@@ -1,9 +1,12 @@
 """The generic CTC engine: audio pieces, column planning, emissions and per-cue alignment on synthetic log-probs."""
 import copy
 import importlib.util
+import io
 import math
 import string
+import time
 import unittest
+from contextlib import redirect_stdout
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -229,6 +232,19 @@ class EngineTest(unittest.TestCase):
         self.assertTrue(torch.equal(em[1500:3000, :-1], full[:, cols]))
 
 
+class BilledTest(unittest.TestCase):
+    def test_runs_startups_and_one_idle_wait_per_container(self):
+        calls = [{"container": "a", "seconds": 2.0, "startup": 15.0}, {"container": "b", "seconds": 3.0, "startup": 14.0},
+                 {"container": "a", "seconds": 1.5, "startup": None}]
+        self.assertEqual(engine.billed(calls, 10), (6.5, 29.0, 20))
+
+    def test_a_warm_container_has_no_startup(self):
+        self.assertEqual(engine.billed([{"container": "a", "seconds": 2.0, "startup": None}], 10), (2.0, 0.0, 10))
+
+    def test_no_calls_bill_nothing(self):
+        self.assertEqual(engine.billed([], 10), (0, 0.0, 0))
+
+
 def wav2vec2_like(n_out):
     """A stand-in model with wav2vec2's frame count ((L - 400) // 320 + 1, so pieces of different lengths have slightly
     different frame rates); its logits depend only on the input's length."""
@@ -278,21 +294,28 @@ class EmissionTableTest(unittest.TestCase):
         calls = []
 
         class Fn:
-            """The deployed method's stand-in: the container's own code, fp16 bytes back, one list per batch."""
+            """The deployed method's stand-in: the container's own code, one record per batch, on a fresh container."""
             def map(self, batches, columns):
                 calls.append(len(batches))
-                return [remote._logprobs(model, "cpu", b, c) for b, c in zip(batches, columns)]
+                ctc = SimpleNamespace(model=model, device="cpu", container="c1", started=time.time() - 20)
+                return [remote._call(ctc, b, c) for b, c in zip(batches, columns)]
 
         with patch.object(remote, "_remote_fn", lambda spec: Fn()):
             a = engine.CtcAligner(SPEC, VOCAB, remote=True)
-            em, _ = a.emissions(audio, cols)
+            out = io.StringIO()
+            with redirect_stdout(out):
+                em, _ = a.emissions(audio, cols)
             ps = pieces.pieces(len(audio), SPEC.chunk_s, SPEC.context_s)
             batches = [[(pieces.flac(audio[a:b]), pre, keep) for a, b, pre, keep in ps[i:i + engine.BATCH]]
                        for i in range(0, len(ps), engine.BATCH)]
-            old = concatenated([pieces.decode(r) for res in Fn().map(batches, [cols] * len(batches)) for r in res],
-                               SPEC.star_lp)
+            old = concatenated([pieces.decode(r) for res in Fn().map(batches, [cols] * len(batches))
+                                for r in res["pieces"]], SPEC.star_lp)
         self.assert_identical(em, old)
-        self.assertGreater(a.gpu_seconds, 0.0)
+        # the container's 20 s startup and its idle wait, once, and the calls' own seconds
+        self.assertGreater(a.gpu_seconds, 20 + SPEC.scaledown_s)
+        self.assertLess(a.gpu_seconds, 30 + SPEC.scaledown_s)
+        self.assertRegex(out.getvalue(), r"mms on Modal: 95 s of audio in \d+\.\d s; 3\d s of GPU billed "
+                                         r"\(20 s startup, 10 s idle\), \$0\.00\d\d\n")
 
     def test_the_table_grows_when_the_first_piece_underestimates_the_rest(self):
         import torch

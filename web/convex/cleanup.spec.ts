@@ -54,3 +54,15 @@ it('does nothing the second time, and pages through more than one transaction ho
 	await run(t);
 	expect(await snapshot()).toEqual(before);
 });
+
+it('moves a job\'s q.mms to q.align', async () => {
+	const t = test();
+	const q = { minutes: 1, srcChars: 10, srcGuessed: false, trChars: 0, aids: false, translations: 1 };
+	const [old, now] = await t.run(async (ctx) => [await ctx.db.insert('jobs', { ...job, q: { ...q, mms: true } }),
+		await ctx.db.insert('jobs', { ...job, fp: 'g', q: { ...q, align: false } })]);
+	await run(t);
+	await t.run(async (ctx) => {
+		expect((await ctx.db.get(old))!.q).toEqual({ ...q, align: true });
+		expect((await ctx.db.get(now))!.q).toEqual({ ...q, align: false });
+	});
+});

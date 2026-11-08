@@ -1,16 +1,22 @@
 """The learnsubs-ctc Modal app: CTC log-probs on a GPU, one class (and image, and scale-to-zero) per registered model.
 
-The pieces arrive as FLAC and go back as fp16 log-probs over the requested columns. Deployed with the pipeline (CI, or
-./deploy pipeline), never from a working tree as a side effect of running alignment. Modal needs a payment method for
-GPUs.
+The pieces arrive as FLAC and go back as fp16 log-probs over the requested columns, with what the call is billed for
+(engine.billed). Deployed with the pipeline (CI, or ./deploy pipeline), never from a working tree as a side effect of
+running alignment. Modal needs a payment method for GPUs.
 
 Standard library and modal only at top level: `modal deploy -m learnsubs.ctc.remote` runs with nothing else installed.
 """
 import io
+import time
+import uuid
 
 import modal
 
 from learnsubs.ctc.models import REGISTRY, ModelSpec
+
+# In a container, about when it started: Modal imports this module before @enter loads the model (the boot before Python
+# runs, a second or two, isn't counted).
+STARTED = time.time()
 
 APP_NAME = "learnsubs-ctc"
 # uv.lock's versions; certifi is pinned so the image is rebuilt when its CA bundle changes, pysubs2 because the engine
@@ -45,6 +51,15 @@ def _logprobs(model, device: str, batch: list[tuple[bytes, int, int]], columns: 
     return out
 
 
+def _call(ctc, batch: list[tuple[bytes, int, int]], columns: list[int] | None) -> dict:
+    """The method: the pieces' log-probs, the call's seconds and its container, and on the container's first call the
+    seconds from its start to the call (the model's load included)."""
+    t = time.time()
+    out = _logprobs(ctc.model, ctc.device, batch, columns)
+    startup, ctc.started = (None if ctc.started is None else t - ctc.started), None
+    return {"pieces": out, "container": ctc.container, "seconds": time.time() - t, "startup": startup}
+
+
 app = modal.App(APP_NAME)
 
 
@@ -62,16 +77,18 @@ def _cls(spec: ModelSpec):
             from learnsubs.ctc import engine
             self.device = "cuda" if torch.cuda.is_available() else "cpu"
             self.model = engine.load_model(spec, self.device)
+            self.container, self.started = uuid.uuid4().hex, STARTED
 
         @modal.method()
-        def logprobs(self, batch: list[tuple[bytes, int, int]], columns: list[int] | None) -> list[bytes]:
-            return _logprobs(self.model, self.device, batch, columns)
+        def logprobs(self, batch: list[tuple[bytes, int, int]], columns: list[int] | None) -> dict:
+            return _call(self, batch, columns)
 
     # Modal finds a class in the container as an attribute of this module named after the class, and refuses classes
     # whose qualname says they were defined inside a function.
     Ctc.__name__ = Ctc.__qualname__ = class_name(spec)
     Ctc.__module__ = __name__
-    return app.cls(image=image, gpu=spec.gpu, scaledown_window=10, timeout=900, max_containers=4)(Ctc)
+    return app.cls(image=image, gpu=spec.gpu, scaledown_window=spec.scaledown_s, timeout=900,
+                   max_containers=spec.max_containers)(Ctc)
 
 
 for _spec in REGISTRY.values():
