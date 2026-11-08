@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browseArgs, pageHref, createRequestGate, translationFilter, translationStates, withGloss, glossParam, originalLanguagesOf, originalFirst, type Pairs } from './library';
+import { browseArgs, firstPageHref, pageHref, createRequestGate, translationFilter, translationStates, withGloss, glossParam, originalLanguagesOf, originalFirst, type Pairs } from './library';
 
 describe('library navigation', () => {
 	it('reads supported filters and ignores retired metadata filters from a restored URL', () => {
@@ -21,6 +21,10 @@ describe('library navigation', () => {
 		expect(next).toBe('/listings?lang=ja&q=Moon&after=work-a');
 		expect(pageHref(new URL(next, 'https://archive.test').searchParams, 'work-b')).toBe('/listings?lang=ja&q=Moon&after=work-a&after=work-b');
 		expect(pageHref(new URLSearchParams('lang=ja&q=Moon&after=work-a&after=work-b'), null)).toBe('/listings?lang=ja&q=Moon&after=work-a');
+	});
+	it('goes back to the first page with the same filters, dropping only the cursors', () => {
+		expect(firstPageHref(new URLSearchParams('q=Moon&lang=ja&genre=Q1&tr=de&translated=1&after=work-a&after=work-b'))).toBe('/listings?q=Moon&lang=ja&genre=Q1&tr=de&translated=1');
+		expect(firstPageHref(new URLSearchParams('after=work-a'))).toBe('/listings');
 	});
 });
 

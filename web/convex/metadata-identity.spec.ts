@@ -60,6 +60,22 @@ it('enriches reviewed records without changing IDs, exposes aliases/genres and r
 	await t.mutation(internal.library.applyIdentity, { entryId, draft, enrich: false });
 	expect((await t.run(ctx => ctx.db.get(entryId)))?.workId).toBe(workId);
 });
+it('an entry linked to another work loses the spoken-language title it had, and one enriched in place keeps it', async () => {
+	const t = convexTest(schema, modules);
+	const { workId } = await t.mutation(internal.identity.confirm, { title: 'Old title', kind: 'movie' });
+	const entryId = await t.run(async ctx => {
+		await ctx.db.insert('metadataEntities', { qid: 'Q1', data: { ...manualMetadata('Native title'), kind: 'movie', qid: 'Q1' } });
+		return add(ctx.db, { no: 1, workId, title: 'Old title', titleSrc: 'Titre ancien', lang: 'fr', minutes: 90 });
+	});
+	await t.mutation(internal.library.applyIdentity, { entryId, draft, enrich: true });
+	expect(await t.run(ctx => ctx.db.get(entryId))).toMatchObject({ workId, titleSrc: 'Titre ancien' });
+	const other = await t.mutation(internal.identity.confirm, { title: 'Another', kind: 'movie' });
+	await t.mutation(internal.library.applyIdentity, { entryId, draft: { title: 'Another', kind: 'movie', existingId: other.workId }, enrich: false });
+	const moved = await t.run(ctx => ctx.db.get(entryId));
+	expect(moved?.workId).toBe(other.workId);
+	expect(moved).not.toHaveProperty('titleSrc');
+	expect((await t.query(api.library.browse, { q: 'ancien' })).items).toEqual([]);
+});
 it('uses the enriched series title for every existing episode and newly created job', async () => {
 	const t = convexTest(schema, modules);
 	const first = await t.mutation(internal.identity.confirm, { title: 'Legacy title', kind: 'series', seasonNumber: 1, episodeNumber: 1 });

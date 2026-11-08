@@ -13,6 +13,7 @@
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { displayLocaleNow, languageName } from '#lib/languages.ts';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
+	import { errorText } from '#lib/errors.ts';
 
 	let no = $derived(Number(page.params.no));
 	const entry = useQuery(api.entries.byNo, () => ({ no }));
@@ -43,6 +44,12 @@
 
 {#if entry.isLoading}
 	<div class="mast measure"><p class="dim">{t('site.entry.loading')}</p></div>
+{:else if entry.error}
+	<div class="mast measure">
+		<div class="kicker"><a href="/listings">{t('nav.listings')}</a> / {t('site.entry.kicker')}</div>
+		<p class="error intro" role="alert">{errorText(entry.error)}</p>
+		<p><a href="/listings">{t('site.entry.search')}</a></p>
+	</div>
 {:else if !e}
 	<div class="mast measure">
 		<div class="kicker"><a href="/listings">{t('nav.listings')}</a> / {t('site.entry.kicker')}</div>
@@ -73,13 +80,14 @@
 			<dt>{t('site.entry.words')}</dt><dd>{fmtN(source.words)}</dd>
 			{#if source.kind === 'transcript'}<dt>{t('site.entry.transcript')}</dt><dd>{t('site.entry.recognition', { language: languageName(e.lang) })}</dd>{/if}
 		{/if}
-		<dt>{t('site.entry.added')}</dt><dd>{new Date(e._creationTime).toISOString().slice(0, 10)}</dd>
+		<dt>{t('site.entry.added')}</dt><dd>{day(e._creationTime)}</dd>
 	</dl>
 
 	<section class="section row">
 		<div>
 			<h2>{t('site.entry.putHere')}</h2>
 			<p>{t('site.entry.timingOnly')}</p>
+			<p>{t('site.entry.whatFits')}</p>
 			<DropZone accept="video/*,.mkv,.mp4" picker={VIDEO_TYPES} onfiles={(fs, h) => choose(fs[0], h)}>
 				<b>{t('site.entry.choose')}</b>
 				<span>{t('site.entry.drop')}</span>

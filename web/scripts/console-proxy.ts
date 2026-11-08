@@ -18,7 +18,6 @@ export const ADMIN_FUNCTIONS = {
 	'economy.consoleEconomy': { kind: 'query', ref: internal.economy.consoleEconomy },
 	'economy.calibrationRows': { kind: 'query', ref: internal.economy.calibrationRows },
 	'library.unresolved': { kind: 'query', ref: internal.library.unresolved },
-	'library.linkEntry': { kind: 'mutation', ref: internal.library.linkEntry },
 	'library.entryIdentity': { kind: 'query', ref: internal.library.entryIdentity },
 	'library.setRomanization': { kind: 'mutation', ref: internal.library.setRomanization },
 	'library.applyIdentity': { kind: 'mutation', ref: internal.library.applyIdentity },

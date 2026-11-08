@@ -158,9 +158,10 @@ export const facets = query({ args: {}, handler: async (ctx) => {
 	const [kinds, langs, genres] = await Promise.all([read('kind'), read('lang'), read('genre')]);
 	return { kinds: kinds.map((f) => f.value as LibraryItem['kind']).sort(), languages: langs.map((f) => f.value).sort(), genres: genres.flatMap((f) => f.genre ? [f.genre] : []) };
 } });
-export const work = query({ args: { id: v.id('works'), display }, handler: async (ctx, { id, display }) => {
+// The id comes from the page's URL: one that isn't a title's id is a title that isn't there.
+export const work = query({ args: { id: v.string(), display }, handler: async (ctx, { id: raw, display }) => {
 	const shown = shownIn(display);
-	const metadata = await ctx.db.get(id); if (!metadata) return null;
+	const id = ctx.db.normalizeId('works', raw), metadata = id && await ctx.db.get(id); if (!id || !metadata) return null;
 	const entries = await ctx.db.query('entries').withIndex('by_work', (q) => q.eq('workId', id)).collect();
 	const seasons: { seasonNumber: number; episodes: (LibraryItem & { seasonNumber?: number; episodeNumber?: number; entries: Doc<'entries'>[] })[] }[] = [];
 	if (metadata.kind === 'series') {
@@ -267,7 +268,9 @@ export const applyIdentity = internalMutation({ args: { entryId: v.id('entries')
   draft = { ...draft, existingId: root._id };
  }
  const selected = await resolveIdentity(ctx, draft, a.enrich);
- // Enrichment rewrites the root's identity, which the sync copies to every entry under it.
- await relink(ctx.db, entry, { workId: selected.workId });
+ // Enrichment rewrites the root's identity, which the sync copies to every entry under it. An entry moved to another
+ // work takes that work's spoken-language title, as linkEntry does, not the one it had.
+ const moved = selected.workId !== entry.workId && await ctx.db.get(selected.workId);
+ await relink(ctx.db, entry, { workId: selected.workId, ...(moved && { titleSrc: moved.titleSrc }) });
  return { ...selected, entryId: entry._id };
 } });

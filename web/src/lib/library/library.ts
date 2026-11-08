@@ -26,6 +26,13 @@ export function pageHref(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toStr
 	return `/listings${result.size ? `?${result}` : ''}`;
 }
 
+/** The first page of the listing with the same filters. */
+export function firstPageHref(params: Pick<URLSearchParams, 'toString'>) {
+	const result = new URLSearchParams(params.toString());
+	result.delete('after');
+	return `/listings${result.size ? `?${result}` : ''}`;
+}
+
 // Convex requests cannot be cancelled through the client. Invalidate their result instead.
 export function createRequestGate() {
 	let generation = 0;

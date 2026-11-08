@@ -35,7 +35,7 @@ addEventListener('popstate',sync); export async function goto(href){history.push
 	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 const fixtures=${JSON.stringify(fixtures)};
 export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(reference),a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a});
- if(a==='skip')return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,words:1}; if(name==='entries:layers')return {sources:window.entryLayers??[{_id:'s1',kind:'transcript',createdAt:1,cues:1200,words:7000,translations:[{_id:'t1',kind:'gloss',language:'en',cues:900,createdAt:1},{_id:'t2',kind:'subtitles',language:'fr',cues:800,createdAt:1}]}]}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
+ if(a==='skip'||window.failing?.includes(name))return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:window.entryCreated??1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,words:1}; if(name==='entries:layers')return {sources:window.entryLayers??[{_id:'s1',kind:'transcript',createdAt:1,cues:1200,words:7000,translations:[{_id:'t1',kind:'gloss',language:'en',cues:900,createdAt:1},{_id:'t2',kind:'subtitles',language:'fr',cues:800,createdAt:1}]}]}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
  if(name==='library:browse')return a.q==='gap'?{items:[],nextCursor:'film-1'}:a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
  if(name==='library:work')return fixtures.works[a.id]??null;
  if(name==='library:recent')return [{_id:'e2',no:31,title:'ヤニねこ · S01E01',lang:'ja',addedAt:1793500000000,titles:[{language:'ja',native:true,text:'ヤニねこ',romanizations:[{text:'Yani Neko',language:'ja',source:'wikidata'}]},{language:'en',text:'Chainsmoker Cat'}]},{_id:'e1',no:30,title:'Plain',lang:'en',addedAt:1793400000000}].filter(e=>!a.lang||e.lang===a.lang);
@@ -43,7 +43,7 @@ export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(
  if(name==='identity:suggest')return [];
  if(name==='identity:playable')return null;
  if(name==='metadata:results')return {status:'done',candidates:[fixtures.metadata]};
- throw new Error('Unexpected query '+name);},isLoading:false,error:undefined});
+ throw new Error('Unexpected query '+name);},isLoading:false,get error(){return window.failing?.includes(getFunctionName(reference))?new Error('The server is down.'):undefined;}});
 export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=getFunctionName(reference);window.mutations??=[];window.mutations.push({name,args});if(name==='metadata:request')return 'lookup';throw new Error('Unexpected mutation '+name);}});
 `);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: join(directory, 'tsconfig.json'),
@@ -152,10 +152,51 @@ test('Clear filters clears a learning-language default too', async ({ page }) =>
 	await page.goto(`${base}listings?q=Moon`);
 	await expect(page.getByRole('link', { name: 'Clear filters' })).toHaveAttribute('href', '/listings?lang=all');
 });
+test('a learning language with no learnsubs yet is still the Spoken language shown', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('learning-language', 'ko'));
+	await page.goto(`${base}listings`);
+	await expect(page.getByRole('combobox', { name: 'Spoken language' })).toHaveValue('ko');
+	await expect(page.getByRole('combobox', { name: 'Spoken language' }).getByRole('option')).toHaveText(['All languages', 'French', 'Japanese', 'Korean']);
+});
+test('Return to the first page after a load error keeps the filters', async ({ page }) => {
+	await page.addInitScript(() => { (window as any).failing = ['library:browse']; });
+	await page.goto(`${base}listings?q=Moon&lang=ja&tr=de&after=film-1&after=film-2`);
+	await expect(page.getByRole('alert')).toHaveText('The library could not be loaded. The server is down.');
+	await expect(page.getByRole('link', { name: 'Return to the first page' })).toHaveAttribute('href', '/listings?q=Moon&lang=ja&tr=de');
+});
+test('Apply filters keeps a kind from the URL', async ({ page }) => {
+	await page.goto(`${base}listings?kind=movie&lang=ja`);
+	await page.getByRole('searchbox', { name: 'Search the archive' }).fill('Moon');
+	await page.getByRole('button', { name: 'Apply filters' }).click();
+	await expect(page).toHaveURL(`${base}listings?q=Moon&lang=ja&kind=movie`);
+	expect(await page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args)).toMatchObject({ q: 'Moon', kind: 'movie', lang: 'ja' });
+});
+test('the library page is called Library, once', async ({ page }) => {
+	await page.goto(`${base}listings`);
+	await expect(page.getByRole('heading', { name: 'Library', exact: true })).toBeVisible();
+	await expect(page.locator('.mast .kicker')).toHaveCount(0);
+});
+test('an entry that fails to load says why, not that there is none', async ({ page }) => {
+	await page.addInitScript(() => { (window as any).failing = ['entries:byNo']; });
+	await page.goto(`${base}entry/99`);
+	await expect(page.getByRole('alert')).toHaveText('The server is down.');
+	await expect(page.getByRole('heading', { name: 'Not found' })).toHaveCount(0);
+	await expect(page.getByText('There is no entry with that number.')).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Search the library' })).toHaveAttribute('href', '/listings');
+});
+test('an entry page dates its entry as the home and title pages do, and says which copy fits', async ({ page }) => {
+	await page.addInitScript(() => { (window as any).entryCreated = new Date(2026, 4, 3, 12).getTime(); });
+	await page.goto(`${base}entry/99`);
+	await expect(page.locator('.facts')).toContainText('AddedMay 3, 2026');
+	await expect(page.getByRole('heading', { name: 'Put your copy of this video here' })).toBeVisible();
+	await expect(page.getByText('Your copy needs the same audio this was made from: the same release, or one made from it. The player checks when you open it.', { exact: true })).toBeVisible();
+	await expect(page.getByText('Choose your copy of the video', { exact: true })).toBeVisible();
+	if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/entry.png`, fullPage: true });
+});
 test('/watch says so when its entry does not exist', async ({ page }) => {
 	await page.goto(`${base}watch?entry=404`);
 	await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Search the listings' })).toHaveAttribute('href', '/listings');
+	await expect(page.getByRole('link', { name: 'Search the library' })).toHaveAttribute('href', '/listings');
 });
 test('listings default to the language the viewer is learning, and lang=all lists every language', async ({ page }) => {
 	const browse = () => page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args);
@@ -206,6 +247,23 @@ test('the home page lists what was added last, in the language being learned', a
 	await expect(added).toContainText('Yani Neko');
 	await expect(added).toContainText('Chainsmoker Cat');
 	if (process.env.SHOT_DIR) await added.screenshot({ path: `${process.env.SHOT_DIR}/home.png` });
+});
+test('the home page filters what was added by the learning language only when learnsubs can be in it', async ({ page }) => {
+	const recent = () => page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:recent').at(-1).args);
+	await page.addInitScript(() => localStorage.setItem('learning-language', 'it'));
+	await page.goto(`${base}home-test`);
+	const added = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Added', exact: true }) });
+	await expect(added.getByRole('link')).toHaveText(['ヤニねこ · S01E01', 'Plain']);
+	expect(await recent()).toEqual({ display: 'en' });
+	await page.addInitScript(() => localStorage.setItem('learning-language', 'ja'));
+	await page.goto(`${base}home-test`);
+	await expect(added.getByRole('link')).toHaveText(['ヤニねこ · S01E01']);
+	expect(await recent()).toEqual({ lang: 'ja', display: 'en' });
+});
+test('the home page does not ask for the archive totals it does not show', async ({ page }) => {
+	await page.goto(`${base}home-test`);
+	await expect(page.getByRole('link', { name: 'Browse the library' })).toHaveAttribute('href', '/listings');
+	expect(await page.evaluate(() => (window as any).queries.map((query: any) => query.name))).not.toContain('entries:totals');
 });
 
 test('a language that can be added leads through the title and entry pages to /watch, carried along', async ({ page }) => {

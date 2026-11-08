@@ -663,6 +663,16 @@ describe('what /get and /you show', () => {
 		const rows = await ana.query(api.economy.history, {});
 		expect(rows).toEqual([{ _id: mine, _creationTime: expect.any(Number), title: 'Film', status: 'done', estimate: expect.any(Object), free: true, entryNo: expect.any(Number) }]);
 	});
+	it('history says which language a gloss added to an entry was in, as the statement does', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 10 });
+		const ana = as(t, await user(t)), sourceId = await sourced(t);
+		const added = await ana.mutation(api.jobs.addTranslation, { sourceId, fp: 'fingerprint', size: 100, key, target: 'de' });
+		const made = await started(ana);
+		const rows = await ana.query(api.economy.history, {});
+		expect(rows.find((r) => r._id === added)).toMatchObject({ title: 'Film', target: 'de' });
+		expect(rows.find((r) => r._id === made)).not.toHaveProperty('target');
+	});
 	it('history gives a done job\'s entry number, and none for a failed one', async () => {
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 0, freeAccount: 10 });

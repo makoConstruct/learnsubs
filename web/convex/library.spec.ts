@@ -301,6 +301,12 @@ describe('simple archive library', () => {
 			pairs: [{ spoken: 'fr', works: 1, translations: [] }, { spoken: 'ja', works: 1, translations: [] }] }]);
 		expect((await t.query(api.library.work, { id: workId }))?.entries.map(e => e.no)).toEqual([1, 2]);
 	});
+	it('finds no title for an id that is not one, as for a title that is gone', async () => {
+		const t = convexTest(schema, modules);
+		const entryId = await entry(t, 1);
+		expect(await t.query(api.library.work, { id: 'not-an-id' })).toBeNull();
+		expect(await t.query(api.library.work, { id: entryId })).toBeNull();
+	});
 	it('keeps unidentified entry links and filters and paginates by title, kind, and language', async () => {
 		const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Archive film' });

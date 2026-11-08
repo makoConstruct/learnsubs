@@ -154,6 +154,9 @@ export const addsSubtitles = (job: Pick<Doc<'jobs'>, 'sourceId' | 'generateGloss
 
 const jobTitles = (job: Doc<'jobs'>, display?: string): { titles?: LocalizedText[] } => (job.media ? { titles: titlesIn(job.media.titles, display ?? 'en') } : {});
 
+/** The language of the gloss a job added to an entry, which /you names it by. */
+const glossTarget = (job: Doc<'jobs'>): { target?: string } => isAddition(job) && !addsSubtitles(job) && job.target !== undefined ? { target: job.target } : {};
+
 /** The caller's ledger, newest first; a job's line names its film, and a gloss added to an entry its language. */
 export const statement = query({
 	args: { display: v.optional(v.string()) },
@@ -163,7 +166,7 @@ export const statement = query({
 		const lines = await ctx.db.query('ledger').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(50);
 		return Promise.all(lines.map(async ({ _id, _creationTime, delta, kind, jobId }) => {
 			const job = jobId && await ctx.db.get(jobId);
-			return { _id, _creationTime, delta, kind, jobId, ...(job && { title: job.title, ...jobTitles(job, display) }), ...(job && isAddition(job) && !addsSubtitles(job) && job.target !== undefined && { target: job.target }) };
+			return { _id, _creationTime, delta, kind, jobId, ...(job && { title: job.title, ...jobTitles(job, display), ...glossTarget(job) }) };
 		}));
 	}
 });
@@ -179,7 +182,7 @@ export const history = query({
 			const { _id, _creationTime, title, status, estimate, charged, free } = job;
 			// The learnsub a finished job made or added to, if it's still in the archive.
 			const entryNo = status === 'done' && job.entryId ? (await ctx.db.get(job.entryId))?.no : undefined;
-			return { _id, _creationTime, title, ...jobTitles(job, display), status, estimate, charged, free: !!free, entryNo };
+			return { _id, _creationTime, title, ...jobTitles(job, display), ...glossTarget(job), status, estimate, charged, free: !!free, entryNo };
 		}));
 	}
 });

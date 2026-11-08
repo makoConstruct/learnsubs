@@ -117,7 +117,7 @@
 			<div class="tablewrap"><table class="list">
 				<thead><tr><th>{t('site.you.when')}</th><th>{t('site.you.film')}</th><th>{t('site.you.status')}</th><th class="num">{t('site.you.charged')}</th></tr></thead>
 				<tbody>{#each history.data as job (job._id)}
-					<tr><td>{day(job._creationTime)}</td><td><a href={job.entryNo === undefined ? `/job/${job._id}` : `/entry/${job.entryNo}`}>{job.title}</a>{#if job.titles}<OtherTitles metadata={{ titles: job.titles }} shown={job.title} />{/if}</td><td><a href="/job/{job._id}">{t(`make.job.status.${job.status}`)}</a></td>
+					<tr><td>{day(job._creationTime)}</td><td><a href={job.entryNo === undefined ? `/job/${job._id}` : `/entry/${job.entryNo}`}>{job.target ? t('site.you.lineGloss', { language: languageName(job.target), title: job.title }) : job.title}</a>{#if job.titles}<OtherTitles metadata={{ titles: job.titles }} shown={job.title} />{/if}</td><td><a href="/job/{job._id}">{t(`make.job.status.${job.status}`)}</a></td>
 						<td class="num">{#if job.charged !== undefined}{usd(job.charged)}{:else if job.free}{t('site.you.free')}{:else if job.estimate && (job.status === 'queued' || job.status === 'running')}<span class="dim">{usd(job.estimate.low)}–{usd(job.estimate.high)}</span>{/if}</td></tr>
 				{/each}</tbody>
 			</table></div>
