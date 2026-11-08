@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Lydtranskribering er slått av for øyeblikket, så det trengs undertekster på talespråket.",
 	"make.get.noSpokenTrack": "Det ble ikke valgt noe undertekstspor på talespråket automatisk. Legg til undertekstfilen hvis du har den; ellers må vi transkribere lyden, noe som kan gi feil.",
 	"make.get.dubSubtitles": "Disse undertekstene er sannsynligvis en oversettelse, ikke det som sies i denne dubbingen. Det vil passe bedre å transkribere lyden.",
-	"make.get.readAs": "Leses som {language}.",
 	"make.get.gloss": "Gloss",
 	"make.get.glossExplain": "Siden det ikke fulgte med undertekster på {language}, lager vi en gloss (en veldig bokstavelig oversettelse) på {link}.",
 	"make.get.imageSubs": "{n} undertekstspor i bildeformat (PGS/VobSub) kan ikke leses.",

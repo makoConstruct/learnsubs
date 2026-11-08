@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "La trascrizione audio è disattivata per ora, quindi sono necessari sottotitoli nella lingua parlata.",
 	"make.get.noSpokenTrack": "Nessuna traccia della lingua parlata è stata selezionata automaticamente. Inserisci il file dei sottotitoli se disponibile, altrimenti dovremo trascrivere l'audio, il che potrebbe introdurre errori.",
 	"make.get.dubSubtitles": "Questi sottotitoli sono probabilmente una traduzione, non ciò che viene detto in questo doppiaggio. Trascrivere l'audio corrisponderà meglio.",
-	"make.get.readAs": "Letto come {language}.",
 	"make.get.gloss": "Glossa",
 	"make.get.glossExplain": "Poiché non sono stati forniti sottotitoli in {language}, genereremo una glossa (una traduzione molto letterale) in {link}.",
 	"make.get.imageSubs": "{n} tracce di sottotitoli immagine (PGS/VobSub) non possono essere lette.",

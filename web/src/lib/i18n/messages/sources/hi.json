@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Transcribing audio is switched off for now, so subtitles in the spoken language are needed.",
 	"make.get.noSpokenTrack": "No spoken-language track was selected automatically. Insert the subtitle file if available, or else we'll have to transcribe the audio, which may introduce errors.",
 	"make.get.dubSubtitles": "These subtitles are probably a translation, not what this dub says. Transcribing the audio will match it better.",
-	"make.get.readAs": "Read as {language}.",
 	"make.get.gloss": "Gloss",
 	"make.get.glossExplain": "Since no {language} subtitles were provided, we'll generate a gloss (a very literal translation) in {link}.",
 	"make.get.imageSubs": "{n} image subtitle track(s) (PGS/VobSub) can't be read.",

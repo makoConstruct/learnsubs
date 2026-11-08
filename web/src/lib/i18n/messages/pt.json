@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "A transcrição de áudio está desativada por enquanto, então são necessárias legendas no idioma falado.",
 	"make.get.noSpokenTrack": "Nenhuma faixa de idioma falado foi selecionada automaticamente. Insira o arquivo de legenda, se disponível, caso contrário teremos que transcrever o áudio, o que pode introduzir erros.",
 	"make.get.dubSubtitles": "Estas legendas são provavelmente uma tradução, não o que é dito nesta dublagem. Transcrever o áudio corresponderá melhor.",
-	"make.get.readAs": "Lido como {language}.",
 	"make.get.gloss": "Glosa",
 	"make.get.glossExplain": "Como não foram fornecidas legendas em {language}, vamos gerar uma glosa (uma tradução bem literal) em {link}.",
 	"make.get.imageSubs": "{n} faixa(s) de legenda de imagem (PGS/VobSub) não podem ser lidas.",

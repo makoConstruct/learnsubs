@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Audio transkripsiyası hazırda söndürülüb, buna görə danışıq dilində altyazılar lazımdır.",
 	"make.get.noSpokenTrack": "Danışıq dili treki avtomatik seçilmədi. Mövcuddursa, altyazı faylını daxil edin, əks halda audionu transkripsiya etməli olacağıq, bu da səhvlərə səbəb ola bilər.",
 	"make.get.dubSubtitles": "Bu altyazılar çox güman ki, tərcümədir, bu dublyajda deyilənlər deyil. Audionu transkripsiya etmək daha yaxşı uyğun gələcək.",
-	"make.get.readAs": "{language} dili kimi oxunacaq.",
 	"make.get.gloss": "Hərfi tərcümə",
 	"make.get.glossExplain": "{language} dilində altyazı verilmədiyi üçün {link} dilində hərfi tərcümə (hər sətrin çox hərfi tərcüməsi) yaradacağıq.",
 	"make.get.imageSubs": "{n} şəkil əsaslı altyazı treki (PGS/VobSub) oxuna bilmir.",

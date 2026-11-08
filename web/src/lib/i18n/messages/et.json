@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Heli transkribeerimine on praegu välja lülitatud, seega on vaja kõneldava keele subtiitreid.",
 	"make.get.noSpokenTrack": "Kõneldava keele rada ei valitud automaatselt. Lisa subtiitrifail, kui see on olemas, muidu peame heli transkribeerima, mis võib tekitada vigu.",
 	"make.get.dubSubtitles": "Need subtiitrid on tõenäoliselt tõlge, mitte see, mida selles dublaažis öeldakse. Heli transkribeerimine sobib paremini.",
-	"make.get.readAs": "Loetakse {language} keelena.",
 	"make.get.gloss": "Gloss",
 	"make.get.glossExplain": "Kuna {language} keeles subtiitreid ei antud, teeme glossi (väga sõnasõnalise tõlke) {link} keelde.",
 	"make.get.imageSubs": "{n} pildipõhist subtiitrirada (PGS/VobSub) ei saa lugeda.",

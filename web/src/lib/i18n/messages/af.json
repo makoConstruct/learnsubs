@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Klanktranskripsie is tans afgeskakel, dus is onderskrifte in die gesproke taal nodig.",
 	"make.get.noSpokenTrack": "Geen onderskrifsnit in die gesproke taal is outomaties gekies nie. Voeg die onderskriflêer by as jy dit het; anders sal ons die klank moet transkribeer, wat foute kan meebring.",
 	"make.get.dubSubtitles": "Hierdie onderskrifte is waarskynlik 'n vertaling, nie wat in hierdie oorklanking gesê word nie. Om die klank te transkribeer sal beter pas.",
-	"make.get.readAs": "Gelees as {language}.",
 	"make.get.gloss": "Glos",
 	"make.get.glossExplain": "Aangesien geen onderskrifte in {language} verskaf is nie, sal ons 'n glos ('n baie letterlike vertaling) in {link} maak.",
 	"make.get.imageSubs": "{n} beeldonderskrifsnit(te) (PGS/VobSub) kan nie gelees word nie.",

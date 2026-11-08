@@ -1,6 +1,7 @@
 /** A video's own subtitle tracks as translations it could add to a source it has opened (/watch): which can be chosen,
  * and what would be uploaded for them. */
 import { analyseSubtitles, type SubAnalysis } from './analyse';
+import { dialogueTexts, subtitleLanguage } from './text-language';
 import { ms, srtOf, srtStamp, STAMP } from './parse';
 import { isSecondaryTrack, trackLanguage } from '../render/track-choice';
 import { isTranslationLanguage, normalizeLanguage } from '../languages';
@@ -77,8 +78,9 @@ export type SubsContext = { spoken: string; viewer: string; has: readonly string
 /** The language a track would be added to a source in, or null when it can't be: a commentary, a language that can't be
  * a translation, the film's own (a viewer's translation in the film's language isn't one) or one the source has subtitles
  * in. What a track says of itself decides this, with nothing of its text read. */
-export function offerableLanguage(track: { language: string; name: string }, { spoken, viewer, has }: Pick<SubsContext, 'spoken' | 'viewer' | 'has'>) {
-	const tag = trackLanguage(track), untagged = tag === 'und', language = untagged ? viewer : tag;
+export function offerableLanguage(track: { language: string; name: string }, { spoken, viewer, has }: Pick<SubsContext, 'spoken' | 'viewer' | 'has'>, lines?: readonly string[]) {
+	// Untagged and unnamed: its text, once read, can say what it's in; else it's taken to be the viewer's.
+	const tag = trackLanguage(track), untagged = tag === 'und', language = untagged ? subtitleLanguage({}, lines, viewer) : tag;
 	if (isSecondaryTrack(track) || !isTranslationLanguage(language) || normalizeLanguage(language) === normalizeLanguage(spoken) || has.includes(language)) return null;
 	return { language, untagged };
 }
@@ -89,7 +91,7 @@ export function translationTrackOptions<T extends { language: string; name: stri
 	const { sourceCues, offsetSeconds } = context;
 	const other = srtOf(sourceCues.map((c) => ({ start: c.start, end: c.end, text: '-' }))); // its times tell typeset dialogue from signs, as the pipeline's does
 	return tracks.flatMap((track) => {
-		const offerable = offerableLanguage(track, context);
+		const offerable = offerableLanguage(track, context, dialogueTexts(track.text));
 		if (!offerable) return [];
 		const text = shiftSubtitles(track.text, offsetSeconds), analysis = analyseSubtitles(text, other);
 		const usable = analysis.dialogue > 0 && subtitleOverlap(analysis.times, sourceCues) >= MIN_SOURCE_OVERLAP;

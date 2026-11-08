@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "音声の文字起こしは現在オフになっているため、音声言語の字幕が必要です。",
 	"make.get.noSpokenTrack": "音声言語の字幕トラックが自動で選択されませんでした。字幕ファイルがあれば追加してください。ない場合は音声を文字起こしすることになり、誤りが入る可能性があります。",
 	"make.get.dubSubtitles": "この字幕はおそらく翻訳で、この吹き替えのせりふとは異なります。音声を文字起こしするほうがよく合います。",
-	"make.get.readAs": "{language}として読み取ります。",
 	"make.get.gloss": "逐語訳",
 	"make.get.glossExplain": "{language}の字幕が提供されていないため、{link}の逐語訳（ごく直訳的な翻訳）を生成します。",
 	"make.get.imageSubs": "{n} 個の画像字幕トラック（PGS/VobSub）は読み取れません。",

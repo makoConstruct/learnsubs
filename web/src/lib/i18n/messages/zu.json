@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Ukubhala umsindo kucishiwe okwamanje, ngakho kudingeka imibhalo engezansi yolimi olukhulunywayo.",
 	"make.get.noSpokenTrack": "Ayikho ithrekhi yolimi olukhulunywayo ekhethwe ngokuzenzakalelayo. Faka ifayela lemibhalo engezansi uma likhona, kungenjalo kuzodingeka sibhale umsindo, okungase kulethe amaphutha.",
 	"make.get.dubSubtitles": "Le mibhalo engezansi cishe iyinhumusho, hhayi lokho okushiwo kulokhu kufakwa kwezwi. Ukubhala umsindo kuzofana kangcono.",
-	"make.get.readAs": "Funda njengolimi: {language}.",
 	"make.get.gloss": "I-gloss",
 	"make.get.glossExplain": "Njengoba ingekho imibhalo engezansi ({language}) enikeziwe, sizokwenza i-gloss (ukuhumusha kwezwi nezwi) ngolimi: {link}.",
 	"make.get.imageSubs": "Amathrekhi emibhalo engezansi ayizithombe angu-{n} (PGS/VobSub) awakwazi ukufundwa.",

@@ -518,7 +518,7 @@ const scans = (page: Page) => page.evaluate(() => (window as unknown as { subsSc
 /** The offer's first click, which reads the tracks. */
 const readTracks = async (page: Page) => {
 	await addSubs(page).click();
-	await expect(page.locator('.add-subs select')).toBeVisible();
+	await expect(page.locator('.add-subs select').first()).toBeVisible();
 };
 
 test('adds a track of the video: its text on the source\'s timeline, at the price shown, with the key that opened the entry', async ({ page }) => {
@@ -531,13 +531,13 @@ test('adds a track of the video: its text on the source\'s timeline, at the pric
 	expect(await scans(page)).toBe(0); // nothing is read through the file before the click
 	await readTracks(page);
 	expect(await scans(page)).toBe(1);
-	const options = page.locator('.add-subs option');
+	const options = page.locator('.add-subs select').first().locator('option');
 	// Not the film's language, nor one the source has subtitles in.
 	await expect(options).toHaveText([/spa · Signs · 1 lines · not a full dialogue track$/, /deu · Full · 2 lines$/]);
 	expect(await options.evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).disabled))).toEqual([true, false]);
-	await expect(page.locator('.add-subs select')).toHaveValue(/\d+/);
+	await expect(page.locator('.add-subs select').first()).toHaveValue(/\d+/);
 	await expect(page.locator('.add-subs')).toContainText('Estimated cost $0.01–$0.02. You have $0.50.');
-	await expect(page.locator('.add-subs')).not.toContainText('Read as');
+	await expect(page.locator('.add-subs').getByLabel('Translated into')).toHaveValue('de');
 	expect(await page.evaluate(() => (window as unknown as { offersAsked: Record<string, unknown>[] }).offersAsked.at(-1)))
 		.toMatchObject({ lang: 'fr', addition: true, hasTrSubs: true, hasSrcSubs: false, trChars: 'HalloDanke'.length });
 	await addSubs(page).click();
@@ -554,22 +554,35 @@ test('adds a track of the video: its text on the source\'s timeline, at the pric
 	expect(await page.evaluate(async () => (await import(/* @vite-ignore */ '/src/lib/saveas.ts')).recallKey('job:job-9'))).toBe(added.key);
 });
 
-test('an untagged track is read as the viewer\'s language, and says so', async ({ page }) => {
+test('an untagged track with nothing to tell its language by is read as the viewer\'s, and can be changed', async ({ page }) => {
 	await openSubs(page, withSubtitles('untagged.mkv', [['und', '', FULL_TRACK]]));
 	await readTracks(page);
 	await expect(addSubs(page)).toBeEnabled();
-	await expect(page.locator('.add-subs')).toContainText('Read as German.');
+	await expect(page.locator('.add-subs').getByLabel('Translated into')).toHaveValue('de');
 	await page.route('**/subs-upload', (r) => r.fulfill({ status: 200 }));
 	await addSubs(page).click();
 	await expect.poll(async () => (await calls(page, 'jobs:start')).length).toBe(1);
 	expect((await calls(page, 'jobs:addTranslation'))[0]).toMatchObject({ target: 'de', kind: 'subtitles' });
 });
 
+test('an untagged track\'s text says its language, and the viewer\'s choice is what is added', async ({ page }) => {
+	const italian = '1\n00:00:01,000 --> 00:00:04,000\nNon so cosa vuoi da me, ma questo non è il momento per parlarne.\n\n2\n00:00:06,000 --> 00:00:09,000\nNon è il momento, ti dico che non lo so.\n';
+	await openSubs(page, withSubtitles('untagged.mkv', [['und', '', italian]]));
+	await readTracks(page);
+	const language = page.locator('.add-subs').getByLabel('Translated into');
+	await expect(language).toHaveValue('it');
+	await language.selectOption('es');
+	await page.route('**/subs-upload', (r) => r.fulfill({ status: 200 }));
+	await addSubs(page).click();
+	await expect.poll(async () => (await calls(page, 'jobs:start')).length).toBe(1);
+	expect((await calls(page, 'jobs:addTranslation'))[0]).toMatchObject({ target: 'es', kind: 'subtitles' });
+});
+
 test('a track that could be offered but turns out unusable shows why, and can\'t start', async ({ page }) => {
 	// Another cut's track and one only a sign's length: their tags can't tell, their text does.
 	await openSubs(page, withSubtitles('unusable.mkv', [['spa', 'Signs', SIGNS_TRACK], ['ita', 'Another cut', '1\n00:01:00,000 --> 00:02:00,000\nAltro\n']]));
 	await readTracks(page);
-	await expect(page.locator('.add-subs option')).toHaveText([/not a full dialogue track$/, /not a full dialogue track$/]);
+	await expect(page.locator('.add-subs select').first().locator('option')).toHaveText([/not a full dialogue track$/, /not a full dialogue track$/]);
 	await expect(addSubs(page)).toBeDisabled();
 });
 
@@ -604,7 +617,7 @@ test('shows the read\'s progress, and leaving for another source stops it; what 
 	await expect(choose).toHaveValue('b');
 	await expect(page.locator('.add-subs')).toHaveCount(0);
 	await choose.selectOption('a');
-	await expect(page.locator('.add-subs select')).toBeVisible();
+	await expect(page.locator('.add-subs select').first()).toBeVisible();
 	expect(await scans(page)).toBe(2);
 });
 
@@ -618,7 +631,7 @@ test('choosing another source clears a refusal', async ({ page }) => {
 	await addSubs(page).click();
 	await expect(page.locator('.add-subs [role=alert]')).toBeVisible();
 	await chooser(page).selectOption('b');
-	await expect(page.locator('.add-subs select')).toBeVisible();
+	await expect(page.locator('.add-subs select').first()).toBeVisible();
 	await expect(page.locator('.add-subs [role=alert]')).toHaveCount(0);
 });
 

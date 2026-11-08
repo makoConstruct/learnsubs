@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Die Audiotranskription ist derzeit abgeschaltet, daher werden Untertitel in der gesprochenen Sprache benötigt.",
 	"make.get.noSpokenTrack": "Es wurde keine Untertitelspur in der gesprochenen Sprache automatisch ausgewählt. Füge die Untertiteldatei hinzu, falls du sie hast; sonst müssen wir das Audio transkribieren, was Fehler mit sich bringen kann.",
 	"make.get.dubSubtitles": "Diese Untertitel sind wahrscheinlich eine Übersetzung und nicht das, was in dieser Synchronfassung gesagt wird. Das Audio zu transkribieren passt besser.",
-	"make.get.readAs": "Wird als {language} gelesen.",
 	"make.get.gloss": "Glosse",
 	"make.get.glossExplain": "Da keine Untertitel auf {language} mitgeliefert wurden, erstellen wir eine Glosse (eine sehr wörtliche Übersetzung) auf {link}.",
 	"make.get.imageSubs": "{n} Bilduntertitelspur(en) (PGS/VobSub) können nicht gelesen werden.",

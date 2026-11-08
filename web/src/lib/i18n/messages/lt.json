@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Garso transkripcija kol kas išjungta, todėl reikalingi kalbamos kalbos subtitrai.",
 	"make.get.noSpokenTrack": "Kalbamos kalbos takelis nebuvo pasirinktas automatiškai. Jei turite subtitrų failą, įkelkite jį, kitaip teks transkribuoti garsą, o tai gali įvesti klaidų.",
 	"make.get.dubSubtitles": "Šie subtitrai greičiausiai yra vertimas, o ne tai, kas sakoma šiame dubliaže. Transkribuotas garsas atitiks geriau.",
-	"make.get.readAs": "Nuskaityta kaip {language} kalba.",
 	"make.get.gloss": "Glosa",
 	"make.get.glossExplain": "Kadangi {language} subtitrai nepateikti, sugeneruosime glosą (labai pažodinį vertimą) {link} kalba.",
 	"make.get.imageSubs": "Vaizdinių subtitrų takelių (PGS/VobSub) perskaityti negalima: {n}.",

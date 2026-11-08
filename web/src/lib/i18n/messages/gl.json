@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "A transcrición do audio está desactivada agora, polo que se precisan subtítulos no idioma falado.",
 	"make.get.noSpokenTrack": "Non se seleccionou automaticamente ningunha pista de idioma falado. Insire o ficheiro de subtítulos se está dispoñible; se non, teremos que transcribir o audio, o que pode introducir erros.",
 	"make.get.dubSubtitles": "Estes subtítulos probablemente sexan unha tradución, non o que se di nesta dobraxe. Transcribir o audio coincidirá mellor.",
-	"make.get.readAs": "Ler como {language}.",
 	"make.get.gloss": "Glosa",
 	"make.get.glossExplain": "Xa que non se forneceron subtítulos en {language}, xeraremos unha glosa (unha tradución moi literal) en {link}.",
 	"make.get.imageSubs": "{n} pista(s) de subtítulos de imaxe (PGS/VobSub) non se poden ler.",

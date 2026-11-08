@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Tính năng chép lời âm thanh hiện đang tắt, nên cần có phụ đề bằng ngôn ngữ nói.",
 	"make.get.noSpokenTrack": "Không có rãnh phụ đề ngôn ngữ nói nào được chọn tự động. Hãy thêm tệp phụ đề nếu có, nếu không chúng tôi sẽ phải chép lời từ âm thanh, điều này có thể gây ra lỗi.",
 	"make.get.dubSubtitles": "Phụ đề này có lẽ là bản dịch, không phải lời nói trong bản lồng tiếng này. Chép lời từ âm thanh sẽ khớp hơn.",
-	"make.get.readAs": "Đọc như {language}.",
 	"make.get.gloss": "Dịch sát nghĩa",
 	"make.get.glossExplain": "Vì không có phụ đề {language} nào được cung cấp, chúng tôi sẽ tạo một bản dịch sát nghĩa (bản dịch rất sát chữ) sang {link}.",
 	"make.get.imageSubs": "Không thể đọc {n} rãnh phụ đề hình ảnh (PGS/VobSub).",

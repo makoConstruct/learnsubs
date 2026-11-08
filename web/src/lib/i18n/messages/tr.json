@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Ses yazıya dökme şu an kapalı, bu yüzden konuşulan dilde altyazı gerekli.",
 	"make.get.noSpokenTrack": "Otomatik olarak konuşulan dil parçası seçilmedi. Varsa altyazı dosyasını ekleyin; yoksa sesi yazıya dökmemiz gerekecek ve bu hatalara yol açabilir.",
 	"make.get.dubSubtitles": "Bu altyazılar büyük olasılıkla bir çeviridir, bu dublajda söylenenler değildir. Sesi yazıya dökmek daha iyi eşleşir.",
-	"make.get.readAs": "{language} olarak okunacak.",
 	"make.get.gloss": "Birebir çeviri",
 	"make.get.glossExplain": "{language} altyazı sağlanmadığı için {link} bir birebir çeviri (her satırın çok harfi harfine bir çevirisi) oluşturacağız.",
 	"make.get.imageSubs": "{n} görüntü tabanlı altyazı parçası (PGS/VobSub) okunamıyor.",

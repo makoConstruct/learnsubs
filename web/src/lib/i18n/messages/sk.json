@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Prepis zvuku je zatiaľ vypnutý, preto sú potrebné titulky v hovorenom jazyku.",
 	"make.get.noSpokenTrack": "Automaticky sa nevybrala žiadna stopa v hovorenom jazyku. Ak máte súbor titulkov, vložte ho; inak budeme musieť zvuk prepísať, čo môže priniesť chyby.",
 	"make.get.dubSubtitles": "Tieto titulky sú pravdepodobne preklad, nie to, čo sa hovorí v tomto dabingu. Prepis zvuku bude zodpovedať lepšie.",
-	"make.get.readAs": "Číta sa ako {language}.",
 	"make.get.gloss": "Glosa",
 	"make.get.glossExplain": "Keďže titulky pre tento jazyk ({language}) neboli dodané, vytvoríme glosu (veľmi doslovný preklad) vo vašom jazyku: {link}.",
 	"make.get.imageSubs": "Stopy obrázkových titulkov (PGS/VobSub), ktoré sa nedajú prečítať: {n}.",

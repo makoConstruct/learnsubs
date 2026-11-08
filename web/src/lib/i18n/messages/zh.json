@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "音频转录功能目前已关闭，因此需要对白语言的字幕。",
 	"make.get.noSpokenTrack": "没有自动选中对白语言字幕轨。如有字幕文件请添加，否则我们只能转录音频，这可能会带来错误。",
 	"make.get.dubSubtitles": "这些字幕很可能是译文，而不是这段配音所说的内容。转录音频会更吻合。",
-	"make.get.readAs": "按{language}读取。",
 	"make.get.gloss": "直译",
 	"make.get.glossExplain": "由于没有提供{language}字幕，我们将生成{link}直译（一种非常直白的翻译）。",
 	"make.get.imageSubs": "有 {n} 条图像字幕轨（PGS/VobSub）无法读取。",

@@ -13,7 +13,7 @@
 	import { openVideo, recallVideo, referenceRefused, rememberJobVideo, rememberKey, rememberReferenceRefused, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { defaultTranslation } from '#lib/learnsub/versions.ts';
-	import { displayLocaleNow, languageName } from '#lib/languages.ts';
+	import { LANGUAGES, displayLocaleNow, languageName } from '#lib/languages.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
@@ -263,6 +263,11 @@
 	const usableSubs = $derived(subsOptions.filter((o) => o.usable));
 	let subsTrack = $state<number | null>(null); // the viewer's choice; until then the first in their language, or the first
 	const chosenSubs = $derived(usableSubs.find((o) => o.track.number === subsTrack) ?? usableSubs.find((o) => o.language === nativeLanguage.code) ?? usableSubs[0] ?? null);
+	// The language they're added in: what the track or its text says, until the viewer says otherwise.
+	let subsLanguagePick = $state<string | null>(null);
+	const subsLanguage = $derived(subsLanguagePick ?? chosenSubs?.language ?? null);
+	const subsLanguages = $derived(subsContext ? LANGUAGES.filter((code) => code !== subsContext.spoken && !subsContext.has.includes(code))
+		.sort((a, b) => languageName(a).localeCompare(languageName(b))) : []);
 	const subsOffer = useQuery(api.economy.offer, () => (chosenSubs && entry.data
 		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars: 0, trChars: chosenSubs.analysis.chars, hasSrcSubs: false, hasTrSubs: true, addition: true } : 'skip'));
 	const subsLabel = (track: EmbeddedSubtitle) => t('make.get.track', { number: track.number, language: track.language, name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
@@ -277,7 +282,7 @@
 		addingSubs = true; subsError = '';
 		let jobId: Id<'jobs'> | undefined, started = false;
 		try {
-			jobId = await client.mutation(api.jobs.addTranslation, { sourceId, fp, size: f.size, key, target: option.language, kind: 'subtitles', trChars: option.analysis.chars });
+			jobId = await client.mutation(api.jobs.addTranslation, { sourceId, fp, size: f.size, key, target: subsLanguage ?? option.language, kind: 'subtitles', trChars: option.analysis.chars });
 			await rememberKey(`job:${jobId}`, key); // the job page opens the result without asking for the video
 			await rememberJobVideo(jobId, handle);
 			const body = new Blob([option.text], { type: 'text/plain' });
@@ -537,11 +542,11 @@
 {/if}
 {#if ready && glossOptions.length && (nativeMissing || glossOther)}
 	<section class="measure add-gloss" bind:this={glossSection}>
-		<p><label>{t('site.listings.translatedInto')} <select value={missingLanguage ?? ''} disabled={adding}
+		<p><label for="gloss-language">{t('site.listings.translatedInto')}</label> <select id="gloss-language" value={missingLanguage ?? ''} disabled={adding}
 			onchange={(e) => { glossChoice = e.currentTarget.value; sameAsked = false; addError = ''; }}>
 			{#if !missingLanguage}<option value="">—</option>{/if}
 			{#each glossOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}
-		</select></label></p>
+		</select></p>
 		{#if missingLanguage}
 			<p>{t('watch.gloss.missing', { language: languageName(missingLanguage) })}
 				<button type="button" class="btn alt small" disabled={adding} aria-busy={glossWanted} onclick={pressGloss}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
@@ -557,9 +562,10 @@
 {#if ready && choosing === null && (subsRead ? subsOptions.length > 0 : subsOfferable)}
 	<section class="measure add-subs">
 		{#if subsRead}
-			<p><label>{t('make.get.subsTranslation')} <select value={chosenSubs?.track.number} disabled={addingSubs} onchange={(e) => (subsTrack = Number(e.currentTarget.value))}>{#each subsOptions as o (o.track.number)}<option value={o.track.number} disabled={!o.usable}>{subsLabel(o.track)} · {fmtN(o.analysis.dialogue)} {t('make.unit.lines', { n: o.analysis.dialogue })}{o.usable ? '' : t('make.get.notFullDialogue')}</option>{/each}</select></label>
+			<p><label>{t('make.get.subsTranslation')} <select value={chosenSubs?.track.number} disabled={addingSubs} onchange={(e) => { subsTrack = Number(e.currentTarget.value); subsLanguagePick = null; }}>{#each subsOptions as o (o.track.number)}<option value={o.track.number} disabled={!o.usable}>{subsLabel(o.track)} · {fmtN(o.analysis.dialogue)} {t('make.unit.lines', { n: o.analysis.dialogue })}{o.usable ? '' : t('make.get.notFullDialogue')}</option>{/each}</select></label>
 				<button type="button" class="btn alt small" disabled={addingSubs || !chosenSubs || !subsOffer.data || subsOffer.data.kind === 'signIn' || subsOffer.data.kind === 'credit'} onclick={addSubtitles}>{t('watch.subs.add')}</button></p>
-			{#if chosenSubs?.untagged}<p class="small dim">{t('make.get.readAs', { language: languageName(chosenSubs.language) })}</p>{/if}
+			{#if chosenSubs}<p class="small"><label for="subs-language">{t('site.listings.translatedInto')}</label> <select id="subs-language" value={subsLanguage} disabled={addingSubs} onchange={(e) => (subsLanguagePick = e.currentTarget.value)}>
+				{#each subsLanguages as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></p>{/if}
 			{#if chosenSubs && subsOffer.data}{@render offerLine(subsOffer.data, t('make.get.offerSignIn'))}{/if}
 		{:else if subsReading}
 			<p class="dim" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(subsProgress)}</p>

@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Mae trawsgrifio sain wedi’i ddiffodd am nawr, felly mae angen is-deitlau yn yr iaith lafar.",
 	"make.get.noSpokenTrack": "Ni ddewiswyd trac iaith lafar yn awtomatig. Mewnosodwch y ffeil is-deitlau os yw ar gael, neu bydd yn rhaid i ni drawsgrifio’r sain, a allai gyflwyno gwallau.",
 	"make.get.dubSubtitles": "Mae’n debyg mai cyfieithiad yw’r is-deitlau hyn, nid yr hyn a ddywedir yn y trosleisiad hwn. Bydd trawsgrifio’r sain yn cyfateb yn well.",
-	"make.get.readAs": "Yn cael eu trin fel {language}.",
 	"make.get.gloss": "Glos",
 	"make.get.glossExplain": "Gan na ddarparwyd is-deitlau {language}, byddwn yn creu glos {link} (cyfieithiad llythrennol iawn).",
 	"make.get.imageSubs": "Ni ellir darllen {n} trac is-deitl delwedd (PGS/VobSub).",

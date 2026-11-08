@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Ljudtranskribering är avstängd för tillfället, så undertexter på det talade språket behövs.",
 	"make.get.noSpokenTrack": "Inget spår på det talade språket valdes automatiskt. Lägg till undertextfilen om den finns, annars måste vi transkribera ljudet, vilket kan ge fel.",
 	"make.get.dubSubtitles": "Dessa undertexter är troligen en översättning, inte det som sägs i den här dubbningen. Att transkribera ljudet passar bättre.",
-	"make.get.readAs": "Läs som {language}.",
 	"make.get.gloss": "Glossning",
 	"make.get.glossExplain": "Eftersom inga undertexter på {language} angavs skapar vi en glossning (en mycket ordagrann översättning) på {link}.",
 	"make.get.imageSubs": "{n} bildundertextspår (PGS/VobSub) kan inte läsas.",

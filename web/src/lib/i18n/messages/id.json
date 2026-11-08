@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Transkripsi audio saat ini dimatikan, sehingga diperlukan subtitle dalam bahasa lisan.",
 	"make.get.noSpokenTrack": "Tidak ada trek bahasa lisan yang dipilih secara otomatis. Sisipkan file subtitle jika ada, atau kami harus mentranskripsikan audio, yang dapat menimbulkan kesalahan.",
 	"make.get.dubSubtitles": "Subtitle ini kemungkinan besar terjemahan, bukan yang diucapkan dalam sulih suara ini. Mentranskripsikan audio akan lebih cocok.",
-	"make.get.readAs": "Baca sebagai bahasa {language}.",
 	"make.get.gloss": "Glos",
 	"make.get.glossExplain": "Karena tidak ada subtitle bahasa {language} yang disediakan, kami akan membuat glos (terjemahan yang sangat harfiah) dalam bahasa {link}.",
 	"make.get.imageSubs": "{n} trek subtitle gambar (PGS/VobSub) tidak dapat dibaca.",

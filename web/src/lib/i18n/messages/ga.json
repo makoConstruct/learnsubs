@@ -307,7 +307,6 @@
 	"make.get.transcribeOffNeedSubs": "Tá tras-scríobh fuaime múchta faoi láthair, mar sin tá fotheidil sa teanga labhartha ag teastáil.",
 	"make.get.noSpokenTrack": "Níor roghnaíodh rian sa teanga labhartha go huathoibríoch. Cuir isteach an comhad fotheideal má tá sé agat; mura bhfuil, beidh orainn an fhuaim a thras-scríobh, rud a d’fhéadfadh botúin a tharraingt isteach.",
 	"make.get.dubSubtitles": "Is dócha gur aistriúchán iad na fotheidil seo, ní an rud a deirtear sa leagan fuaimrithe seo. Beidh tras-scríobh na fuaime níos cruinne.",
-	"make.get.readAs": "Léite mar fhotheidil as {language}.",
 	"make.get.gloss": "Gluais",
 	"make.get.glossExplain": "Ós rud é nár soláthraíodh fotheidil as {language}, ginfimid gluais (aistriúchán an-litriúil) as {link}.",
 	"make.get.imageSubs": "Ní féidir {n} rian fotheideal íomhá (PGS/VobSub) a léamh.",
