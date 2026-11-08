@@ -32,7 +32,7 @@
 	"watch.loadingTimings": "Loading the timings…",
 	"watch.readingEmbeddedTracks": "Reading embedded tracks…",
 	"watch.gloss.missing": "This learnsub has no {language} translation yet.",
-	"watch.gloss.add": "Add a {language} gloss",
+	"watch.gloss.add": "Add a gloss in {language}",
 	"watch.gloss.other": "Add a gloss in another language",
 	"watch.gloss.explain": "A gloss is a very literal automated translation of each spoken line, animated word by word like the others. Once added, it can be alongside a human-created translation, or by itself. Its literalism may be beneficial for language learning.",
 	"watch.gloss.signIn": "Sign in to add this {language} gloss translation.",

@@ -709,7 +709,7 @@ test('asks, with a smile, before glossing a film into its own language', async (
  await page.getByRole('radio', { name: 'Film', exact: true }).check();
  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
  await page.getByRole('button', { name: 'Make the learnsub' }).click();
- await expect(page.getByRole('heading', { name: 'A Japanese gloss of Japanese?' })).toBeVisible();
+ await expect(page.getByRole('heading', { name: 'Gloss Japanese into Japanese?' })).toBeVisible();
  expect(await page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:create'))).toBe(false);
  await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'ja' });

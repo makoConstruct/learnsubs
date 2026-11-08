@@ -389,7 +389,7 @@ test('a file whose key opens no layer is told so, and can look for a match', asy
 test('offers a viewer whose language the entry lacks a gloss in it, and starts the job with the video\'s key', async ({ page }) => {
 	await page.addInitScript(() => { localStorage.setItem('native-language', 'de'); });
 	await open(page);
-	const add = page.getByRole('button', { name: 'Add a German gloss' });
+	const add = page.getByRole('button', { name: 'Add a gloss in German' });
 	await expect(add).toBeVisible();
 	await add.click();
 	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
@@ -402,14 +402,14 @@ test('offers a viewer whose language the entry lacks a gloss in it, and starts t
 test('offers a gloss in another language, on request, when the entry has the viewer\'s', async ({ page }) => {
 	await page.addInitScript(() => { localStorage.setItem('native-language', 'en'); });
 	await open(page);
-	await expect(page.getByRole('button', { name: /Add a .* gloss/ })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^Add a gloss in (?!another)/ })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Add a gloss in another language' }).click();
 	const language = page.getByRole('combobox', { name: 'Translated into' });
 	await expect(language).toHaveValue('');
 	await expect(language.locator('option', { hasText: 'English' })).toHaveCount(0); // it has English already
-	await expect(page.getByRole('button', { name: /Add a .* gloss/ })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^Add a gloss in (?!another)/ })).toHaveCount(0);
 	await language.selectOption('ko');
-	await page.getByRole('button', { name: 'Add a Korean gloss' }).click();
+	await page.getByRole('button', { name: 'Add a gloss in Korean' }).click();
 	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
 	expect((await addCalls(page))[0]?.args).toMatchObject({ sourceId: 'source-1', target: 'ko', upTo: 0 });
 	if (process.env.SHOT_DIR) await page.locator('.add-gloss').screenshot({ path: `${process.env.SHOT_DIR}/other-gloss.png` });
@@ -423,7 +423,7 @@ test('a gloss language carried from the listing starts chosen', async ({ page })
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
 	await expect(page.getByLabel('File sync')).toBeVisible();
 	await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('ko');
-	await expect(page.getByRole('button', { name: 'Add a Korean gloss' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Add a gloss in Korean' })).toBeVisible();
 });
 
 test('the viewer\'s own missing language starts chosen, and can be changed', async ({ page }) => {
@@ -433,15 +433,15 @@ test('the viewer\'s own missing language starts chosen, and can be changed', asy
 	await expect(page.getByRole('button', { name: 'Add a gloss in another language' })).toHaveCount(0);
 	if (process.env.SHOT_DIR) await page.locator('.add-gloss').screenshot({ path: `${process.env.SHOT_DIR}/own-gloss.png` });
 	await page.getByRole('combobox', { name: 'Translated into' }).selectOption('it');
-	await page.getByRole('button', { name: 'Add an Italian gloss' }).or(page.getByRole('button', { name: 'Add a Italian gloss' })).click();
+	await page.getByRole('button', { name: 'Add a gloss in Italian' }).click();
 	await expect.poll(async () => (await addCalls(page))[0]?.args.target).toBe('it');
 });
 
 test('asks before adding a gloss in the film\'s own language', async ({ page }) => {
 	await page.addInitScript(() => { localStorage.setItem('native-language', 'fr'); });
 	await open(page);
-	await page.getByRole('button', { name: 'Add a French gloss' }).click();
-	await expect(page.getByRole('heading', { name: 'A French gloss of French?' })).toBeVisible();
+	await page.getByRole('button', { name: 'Add a gloss in French' }).click();
+	await expect(page.getByRole('heading', { name: 'Gloss French into French?' })).toBeVisible();
 	expect(await page.evaluate(() => (window as unknown as { archiveCalls?: { name: string }[] }).archiveCalls?.some((c) => c.name === 'jobs:addTranslation') ?? false)).toBe(false);
 	await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
 	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
@@ -451,7 +451,7 @@ test('asks before adding a gloss in the film\'s own language', async ({ page }) 
 async function openGloss(page: Page, offer: unknown, refused?: string) {
 	await page.addInitScript(([o, r]) => { localStorage.setItem('native-language', 'de'); Object.assign(window, { glossOffer: o, addRefused: r }); }, [offer, refused] as const);
 	await open(page);
-	return page.getByRole('button', { name: 'Add a German gloss' });
+	return page.getByRole('button', { name: 'Add a gloss in German' });
 }
 const addCalls = (page: Page) => page.evaluate(() => ((window as unknown as { archiveCalls?: { name: string; args: Record<string, unknown> }[] }).archiveCalls ?? []).filter((c) => c.name === 'jobs:addTranslation'));
 
@@ -624,7 +624,7 @@ test('choosing another source clears a refusal', async ({ page }) => {
 
 test('no button without embedded tracks', async ({ page }) => {
 	await openSubs(page, videoPath);
-	await expect(page.getByRole('button', { name: 'Add a German gloss' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Add a gloss in German' })).toBeVisible();
 	await page.waitForTimeout(500);
 	await expect(addSubs(page)).toHaveCount(0);
 });
@@ -971,7 +971,7 @@ test('the add-gloss offer follows the selected source\'s translations, and adds 
 	await page.addInitScript(() => { localStorage.setItem('native-language', 'de'); });
 	await openFamily(page, family(worded(['subtitles', 'en', 'Hello'], ['gloss', 'de', 'Hallo']), worded(['subtitles', 'en', 'Howdy'])));
 	await expect(chooser(page)).toHaveValue('source-a'); // the viewer's language comes before subtitles
-	const add = page.getByRole('button', { name: 'Add a German gloss' });
+	const add = page.getByRole('button', { name: 'Add a gloss in German' });
 	await expect(add).toHaveCount(0);
 	await chooser(page).selectOption({ label: SUPPLIED });
 	await expect(add).toBeVisible();
@@ -1086,7 +1086,7 @@ test('a key that opens no layer is told at once, with no other source tried or o
 test('the gloss button waits for a source on its way, and a switch clears what the last one asked', async ({ page }) => {
 	await page.addInitScript(() => { localStorage.setItem('native-language', 'fr'); });
 	await openFamily(page, family(worded(['subtitles', 'en', 'Hello']), worded(['subtitles', 'en', 'Howdy'])));
-	const add = page.getByRole('button', { name: 'Add a French gloss' });
+	const add = page.getByRole('button', { name: 'Add a gloss in French' });
 	await add.click(); // the film's own language: asks first
 	const asks = page.getByRole('alertdialog'), refused = page.locator('.add-gloss [role=alert]');
 	await page.evaluate(() => { (window as unknown as { addRefused: string }).addRefused = 'x'; });
