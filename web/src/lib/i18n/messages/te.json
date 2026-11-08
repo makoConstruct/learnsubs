@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "ఎవరు మాట్లాడుతున్నారో ఇతరులకు తెలిసేలా ఒక పేరు పెట్టండి. లేకపోతే మీరు {name}గా కనిపిస్తారు.",
 	"cowatch.meta.invalid": "ఇతర పీర్ నుండి వచ్చిన సినిమా వివరాలు చెల్లవు: {what, select, cue {ఒక ఉపశీర్షిక పంక్తి} track {ఒక ఉపశీర్షిక ట్రాక్} trackNumber {ఒక ట్రాక్ సంఖ్య} duplicate {నకిలీ ఉపశీర్షిక ట్రాక్‌లు} kind {దాని రకం} notObject {ఆబ్జెక్ట్ కాదు} tracks {ఉపశీర్షిక ట్రాక్‌లు} title {శీర్షిక} codec {ఒక కోడెక్} language {ఒక భాష} trackName {ఒక ట్రాక్ పేరు} defaultFlag {ఒక డిఫాల్ట్ ఫ్లాగ్} forcedFlag {ఒక ఫోర్స్డ్ ఫ్లాగ్} supportedFlag {ఒక సపోర్టెడ్ ఫ్లాగ్} reason {ఒక కారణం} other {భాష}}.",
 	"cowatch.noControl": "మీకు ప్లేయర్ నియంత్రణ ఇవ్వబడలేదు.",
-	"cowatch.overlay.catchUp": "{seconds, number} సె వెనుకబడి ఉన్నారు · అందుకోండి",
 	"cowatch.overlay.joining": "చేరుతోంది…",
 	"cowatch.overlay.sourceAway": "ఈ సినిమాను పెట్టిన వ్యక్తి వెళ్లిపోయారు: బఫర్ అయినంత వరకు అది ప్లే అవుతుంది",
 	"cowatch.overlay.start": "చూడటం ప్రారంభించండి",

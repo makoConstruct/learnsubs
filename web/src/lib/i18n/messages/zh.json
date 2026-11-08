@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "设置一个名字，让其他人知道是谁在说话。否则你将显示为 {name}。",
 	"cowatch.meta.invalid": "另一个对等端发来的影片信息无效：{what, select, cue {一条字幕} track {一条字幕轨} trackNumber {轨道编号} duplicate {重复的字幕轨} kind {其类型} notObject {不是对象} tracks {字幕轨} title {标题} codec {编解码器} language {语言} trackName {轨道名称} defaultFlag {默认标记} forcedFlag {强制标记} supportedFlag {支持标记} reason {原因} other {语言}}。",
 	"cowatch.noControl": "你未被授予播放器的控制权。",
-	"cowatch.overlay.catchUp": "落后 {seconds, number} 秒 · 追上",
 	"cowatch.overlay.joining": "正在加入…",
 	"cowatch.overlay.sourceAway": "放映这部影片的人已离开：影片会继续播放到已缓冲的位置",
 	"cowatch.overlay.start": "开始观看",

@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "ضع اسمًا ليعرف الآخرون من يتحدث. وإلا فسيكون اسمك {name}.",
 	"cowatch.meta.invalid": "تفاصيل الفيلم الواردة من النظير الآخر غير صالحة: {what, select, cue {مقطع ترجمة} track {مسار ترجمة} trackNumber {رقم مسار} duplicate {مسارات ترجمة مكررة} kind {نوعه} notObject {ليس كائنًا} tracks {مسارات الترجمة} title {العنوان} codec {برنامج ترميز} language {لغة} trackName {اسم مسار} defaultFlag {علامة «افتراضي»} forcedFlag {علامة «إجباري»} supportedFlag {علامة «مدعوم»} reason {سبب} other {اللغة}}.",
 	"cowatch.noControl": "لم تحصل على التحكم في المشغل.",
-	"cowatch.overlay.catchUp": "متأخر {seconds, number} ث · الحاق",
 	"cowatch.overlay.joining": "جارٍ الانضمام…",
 	"cowatch.overlay.sourceAway": "غادر من شغّل هذا الفيلم: يستمر العرض بقدر ما تم تخزينه مؤقتًا",
 	"cowatch.overlay.start": "بدء المشاهدة",

@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Set a name so the others know who’s talking. Otherwise you’ll be {name}.",
 	"cowatch.meta.invalid": "The film’s details from the other peer are invalid: {what, select, cue {a subtitle cue} track {a subtitle track} trackNumber {a track number} duplicate {duplicate subtitle tracks} kind {its kind} notObject {not an object} tracks {the subtitle tracks} title {the title} codec {a codec} language {a language} trackName {a track name} defaultFlag {a default flag} forcedFlag {a forced flag} supportedFlag {a supported flag} reason {a reason} other {the language}}.",
 	"cowatch.noControl": "You haven’t been given control of the player.",
-	"cowatch.overlay.catchUp": "{seconds, number} s behind · catch up",
 	"cowatch.overlay.joining": "Joining in…",
 	"cowatch.overlay.sourceAway": "Whoever put this film on has left: it plays on as far as it’s buffered",
 	"cowatch.overlay.start": "Start watching",

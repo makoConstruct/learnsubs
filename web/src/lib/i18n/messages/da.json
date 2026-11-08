@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Angiv et navn, så de andre ved, hvem der taler. Ellers bliver du {name}.",
 	"cowatch.meta.invalid": "Filmens oplysninger fra den anden peer er ugyldige: {what, select, cue {en undertekstlinje} track {et undertekstspor} trackNumber {et spornummer} duplicate {dobbelte undertekstspor} kind {dens art} notObject {ikke et objekt} tracks {undertekstsporene} title {titlen} codec {et codec} language {et sprog} trackName {et spornavn} defaultFlag {et standardflag} forcedFlag {et tvunget-flag} supportedFlag {et understøttet-flag} reason {en årsag} other {sproget}}.",
 	"cowatch.noControl": "Du har ikke fået kontrol over afspilleren.",
-	"cowatch.overlay.catchUp": "{seconds, number} s bagud · indhent",
 	"cowatch.overlay.joining": "Deltager…",
 	"cowatch.overlay.sourceAway": "Den, der satte denne film på, er gået: den spiller videre, så længe bufferen rækker",
 	"cowatch.overlay.start": "Begynd at se",

@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Setează un nume pentru ca ceilalți să știe cine vorbește. Altfel, vei fi {name}.",
 	"cowatch.meta.invalid": "Detaliile filmului de la celălalt partener sunt invalide: {what, select, cue {un segment de subtitrare} track {o pistă de subtitrare} trackNumber {un număr de pistă} duplicate {piste de subtitrare duplicate} kind {tipul său} notObject {nu este un obiect} tracks {pistele de subtitrare} title {titlul} codec {un codec} language {o limbă} trackName {un nume de pistă} defaultFlag {un indicator implicit} forcedFlag {un indicator de forțare} supportedFlag {un indicator de compatibilitate} reason {un motiv} other {limba}}.",
 	"cowatch.noControl": "Nu ai primit controlul playerului.",
-	"cowatch.overlay.catchUp": "{seconds, number} s în urmă · prinde din urmă",
 	"cowatch.overlay.joining": "Se alătură…",
 	"cowatch.overlay.sourceAway": "Cel care a pus filmul a plecat: se redă în continuare cât s-a încărcat deja",
 	"cowatch.overlay.start": "Începe vizionarea",

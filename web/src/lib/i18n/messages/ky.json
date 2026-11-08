@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Башкалар ким сүйлөп жатканын билиши үчүн атыңызды коюңуз. Болбосо сиз {name} болосуз.",
 	"cowatch.meta.invalid": "Тасманын башка катышуучудан келген маалыматы жараксыз: {what, select, cue {субтитр сабы} track {субтитр треги} trackNumber {трек номери} duplicate {кайталанган субтитр тректери} kind {анын түрү} notObject {объект эмес} tracks {субтитр тректери} title {аталышы} codec {кодек} language {тил} trackName {трек аты} defaultFlag {демейки белги} forcedFlag {мажбурлуу белги} supportedFlag {колдоого алынган белги} reason {себеп} other {тил}}.",
 	"cowatch.noControl": "Сизге ойноткучту башкаруу укугу берилген эмес.",
-	"cowatch.overlay.catchUp": "{seconds, number} с артта · кууп жетүү",
 	"cowatch.overlay.joining": "Кошулууда…",
 	"cowatch.overlay.sourceAway": "Бул тасманы койгон адам кетти: ал буферленгенге чейин ойной берет",
 	"cowatch.overlay.start": "Көрүүнү баштоо",

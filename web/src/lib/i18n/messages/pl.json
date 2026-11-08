@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Ustaw nazwę, aby inni wiedzieli, kto mówi. W przeciwnym razie pozostanie nazwa {name}.",
 	"cowatch.meta.invalid": "Szczegóły filmu od drugiego uczestnika są nieprawidłowe: {what, select, cue {napis} track {ścieżka napisów} trackNumber {numer ścieżki} duplicate {zduplikowane ścieżki napisów} kind {jego rodzaj} notObject {to nie obiekt} tracks {ścieżki napisów} title {tytuł} codec {kodek} language {język} trackName {nazwa ścieżki} defaultFlag {flaga domyślności} forcedFlag {flaga wymuszenia} supportedFlag {flaga obsługi} reason {przyczyna} other {język}}.",
 	"cowatch.noControl": "Nie przyznano ci sterowania odtwarzaczem.",
-	"cowatch.overlay.catchUp": "{seconds, number} s w tyle · nadrób",
 	"cowatch.overlay.joining": "Dołączanie…",
 	"cowatch.overlay.sourceAway": "Osoba, która włączyła ten film, wyszła: film gra dalej, dopóki starczy bufora",
 	"cowatch.overlay.start": "Rozpocznij oglądanie",

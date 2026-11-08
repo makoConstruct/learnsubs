@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Ad təyin edin ki, başqaları kimin danışdığını bilsin. Əks halda siz {name} olacaqsınız.",
 	"cowatch.meta.invalid": "Digər iştirakçıdan alınan film məlumatları etibarsızdır: {what, select, cue {altyazı sətri} track {altyazı treki} trackNumber {trek nömrəsi} duplicate {təkrarlanan altyazı trekləri} kind {növü} notObject {obyekt deyil} tracks {altyazı trekləri} title {başlıq} codec {kodek} language {dil} trackName {trek adı} defaultFlag {standart bayrağı} forcedFlag {məcburi altyazı bayrağı} supportedFlag {dəstək bayrağı} reason {səbəb} other {dil}}.",
 	"cowatch.noControl": "Sizə pleyerin idarəetməsi verilməyib.",
-	"cowatch.overlay.catchUp": "{seconds, number} san geridə · çatın",
 	"cowatch.overlay.joining": "Qoşulur…",
 	"cowatch.overlay.sourceAway": "Bu filmi qoyan şəxs ayrılıb: film buferləndiyi qədər davam edir",
 	"cowatch.overlay.start": "İzləməyə başla",

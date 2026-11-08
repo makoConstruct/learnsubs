@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Басқалар кім сөйлеп тұрғанын білуі үшін атыңызды қойыңыз. Әйтпесе сіз {name} боласыз.",
 	"cowatch.meta.invalid": "Басқа қатысушыдан келген фильм мәліметтері жарамсыз: {what, select, cue {субтитр жолы} track {субтитр трегі} trackNumber {трек нөмірі} duplicate {қайталанған субтитр тректері} kind {оның түрі} notObject {объект емес} tracks {субтитр тректері} title {атауы} codec {кодек} language {тіл} trackName {трек атауы} defaultFlag {әдепкі белгісі} forcedFlag {мәжбүрлі белгісі} supportedFlag {қолдау белгісі} reason {себеп} other {тіл}}.",
 	"cowatch.noControl": "Сізге ойнатқышты басқару құқығы берілмеген.",
-	"cowatch.overlay.catchUp": "{seconds, number} с артта · қуып жету",
 	"cowatch.overlay.joining": "Қосылуда…",
 	"cowatch.overlay.sourceAway": "Фильмді қосқан адам шығып кетті: буферленген жеріне дейін ойнай береді",
 	"cowatch.overlay.start": "Көріп бастау",

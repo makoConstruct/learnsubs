@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "קבע שם כדי שהאחרים ידעו מי מדבר. אחרת תופיע כ-{name}.",
 	"cowatch.meta.invalid": "פרטי הסרט מהעמית האחר אינם תקינים: {what, select, cue {שורת כתובית} track {רצועת כתוביות} trackNumber {מספר רצועה} duplicate {רצועות כתוביות כפולות} kind {סוגו} notObject {לא אובייקט} tracks {רצועות הכתוביות} title {הכותרת} codec {קודק} language {שפה} trackName {שם רצועה} defaultFlag {דגל ברירת מחדל} forcedFlag {דגל כפוי} supportedFlag {דגל נתמך} reason {סיבה} other {השפה}}.",
 	"cowatch.noControl": "לא קיבלת שליטה על הנגן.",
-	"cowatch.overlay.catchUp": "{seconds, number} שנ׳ מאחור · להדביק את הפער",
 	"cowatch.overlay.joining": "מצטרף…",
 	"cowatch.overlay.sourceAway": "מי שהפעיל את הסרט עזב: הסרט ממשיך להתנגן עד היכן שנטען מראש",
 	"cowatch.overlay.start": "להתחיל לצפות",

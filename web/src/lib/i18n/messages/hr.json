@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Unesite ime kako bi ostali znali tko govori. Inače ćete biti {name}.",
 	"cowatch.meta.invalid": "Podaci o filmu koje je poslao drugi sudionik nisu valjani: {what, select, cue {titl} track {zapis titlova} trackNumber {broj zapisa} duplicate {dvostruki zapisi titlova} kind {njegova vrsta} notObject {nije objekt} tracks {zapisi titlova} title {naslov} codec {kodek} language {jezik} trackName {naziv zapisa} defaultFlag {oznaka zadanog zapisa} forcedFlag {oznaka prisilnih titlova} supportedFlag {oznaka podrške} reason {razlog} other {jezik}}.",
 	"cowatch.noControl": "Niste dobili kontrolu nad playerom.",
-	"cowatch.overlay.catchUp": "{seconds, number} s zaostatka · sustigni",
 	"cowatch.overlay.joining": "Pridruživanje…",
 	"cowatch.overlay.sourceAway": "Osoba koja je pustila ovaj film otišla je: reprodukcija se nastavlja dokle je film učitan",
 	"cowatch.overlay.start": "Počni gledati",

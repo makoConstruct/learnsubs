@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Задайте име, за да знаят другите кой говори. Иначе ще ви наричат {name}.",
 	"cowatch.meta.invalid": "Данните за филма от другия участник са невалидни: {what, select, cue {реплика от субтитрите} track {субтитърна писта} trackNumber {номер на писта} duplicate {дублиращи се субтитърни писти} kind {вид} notObject {не е обект} tracks {субтитърни писти} title {заглавие} codec {кодек} language {език} trackName {име на писта} defaultFlag {флаг „по подразбиране“} forcedFlag {флаг „принудителни“} supportedFlag {флаг за поддръжка} reason {причина} other {език}}.",
 	"cowatch.noControl": "Не ви е даден контрол върху плейъра.",
-	"cowatch.overlay.catchUp": "Изоставане {seconds, number} с · наваксване",
 	"cowatch.overlay.joining": "Присъединяване…",
 	"cowatch.overlay.sourceAway": "Този, който е пуснал филма, е напуснал: възпроизвеждането продължава, доколкото е буферирано",
 	"cowatch.overlay.start": "Започни гледане",

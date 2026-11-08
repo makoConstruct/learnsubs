@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "မည်သူ ပြောနေသည်ကို အခြားသူများ သိစေရန် အမည်တစ်ခု သတ်မှတ်ပါ။ မသတ်မှတ်ပါက သင့်ကို {name} ဟု ခေါ်ပါမည်။",
 	"cowatch.meta.invalid": "တစ်ဖက်ပါဝင်သူထံမှ ရုပ်ရှင်အသေးစိတ် မှားယွင်းနေသည်- {what, select, cue {စာတန်းထိုးတစ်ကြောင်း} track {စာတန်းထိုးလမ်းကြောင်း} trackNumber {လမ်းကြောင်းနံပါတ်} duplicate {ထပ်နေသော စာတန်းထိုးလမ်းကြောင်းများ} kind {၎င်း၏ အမျိုးအစား} notObject {object မဟုတ်ပါ} tracks {စာတန်းထိုးလမ်းကြောင်းများ} title {ခေါင်းစဉ်} codec {codec} language {ဘာသာစကား} trackName {လမ်းကြောင်းအမည်} defaultFlag {မူလ flag} forcedFlag {forced flag} supportedFlag {supported flag} reason {အကြောင်းရင်း} other {ဘာသာစကား}}။",
 	"cowatch.noControl": "သင့်ကို ပလေယာ ထိန်းချုပ်ခွင့် မပေးထားပါ။",
-	"cowatch.overlay.catchUp": "{seconds, number} စက္ကန့် နောက်ကျနေသည် · လိုက်မီအောင်",
 	"cowatch.overlay.joining": "ဝင်ရောက်နေသည်…",
 	"cowatch.overlay.sourceAway": "ဤရုပ်ရှင်ကို ဖွင့်ခဲ့သူ ထွက်သွားပါပြီ- ကြိုတင်ဖွင့်ထားသလောက် ဆက်ဖွင့်နေပါမည်",
 	"cowatch.overlay.start": "စကြည့်ရန်",

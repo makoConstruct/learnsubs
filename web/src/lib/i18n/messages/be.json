@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Укажыце імя, каб іншыя ведалі, хто гаворыць. Інакш вас будуць зваць {name}.",
 	"cowatch.meta.invalid": "Звесткі пра фільм ад іншага ўдзельніка несапраўдныя: {what, select, cue {рэпліка субтытраў} track {дарожка субтытраў} trackNumber {нумар дарожкі} duplicate {паўторныя дарожкі субтытраў} kind {тып} notObject {не аб'ект} tracks {дарожкі субтытраў} title {назва} codec {кодэк} language {мова} trackName {назва дарожкі} defaultFlag {пазнака «па змаўчанні»} forcedFlag {пазнака «прымусовыя»} supportedFlag {пазнака падтрымкі} reason {прычына} other {мова}}.",
 	"cowatch.noControl": "Вам не перадалі кіраванне прайгравальнікам.",
-	"cowatch.overlay.catchUp": "Адставанне {seconds, number} с · дагнаць",
 	"cowatch.overlay.joining": "Далучэнне…",
 	"cowatch.overlay.sourceAway": "Той, хто ўключыў гэты фільм, сышоў: фільм ідзе далей, пакуль хапае буфера",
 	"cowatch.overlay.start": "Пачаць прагляд",

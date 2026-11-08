@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "අනෙක් අයට කතා කරන්නේ කවුදැයි දැන ගැනීමට නමක් සකසන්න. එසේ නොමැතිනම් ඔබ {name} වනු ඇත.",
 	"cowatch.meta.invalid": "අනෙක් පීර්ගෙන් ලැබුණු චිත්‍රපටයේ විස්තර වලංගු නැත: {what, select, cue {උපසිරැසි පේළියක්} track {උපසිරැසි ධාවන පථයක්} trackNumber {ධාවන පථ අංකයක්} duplicate {අනුපිටපත් උපසිරැසි ධාවන පථ} kind {එහි වර්ගය} notObject {වස්තුවක් නොවේ} tracks {උපසිරැසි ධාවන පථ} title {මාතෘකාව} codec {කෝඩෙක් එකක්} language {භාෂාවක්} trackName {ධාවන පථ නමක්} defaultFlag {පෙරනිමි ධජයක්} forcedFlag {බලහත්කාර ධජයක්} supportedFlag {සහාය දක්වන ධජයක්} reason {හේතුවක්} other {භාෂාව}}.",
 	"cowatch.noControl": "ඔබට ප්ලේයරයේ පාලනය ලබා දී නැත.",
-	"cowatch.overlay.catchUp": "තත්පර {seconds, number} පසුපසින් · ළඟා වන්න",
 	"cowatch.overlay.joining": "සම්බන්ධ වෙමින්…",
 	"cowatch.overlay.sourceAway": "මෙම චිත්‍රපටය දැමූ තැනැත්තා ඉවත් වී ඇත: එය බෆර් කළ තාක් දුරට වාදනය වේ",
 	"cowatch.overlay.start": "නැරඹීම ආරම්භ කරන්න",

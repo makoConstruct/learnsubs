@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Başkalarının kimin konuştuğunu bilmesi için bir ad belirleyin. Aksi takdirde {name} olacaksınız.",
 	"cowatch.meta.invalid": "Diğer eşten gelen film ayrıntıları geçersiz: {what, select, cue {bir altyazı satırı} track {bir altyazı parçası} trackNumber {bir parça numarası} duplicate {yinelenen altyazı parçaları} kind {türü} notObject {bir nesne değil} tracks {altyazı parçaları} title {başlık} codec {bir codec} language {bir dil} trackName {bir parça adı} defaultFlag {bir varsayılan bayrağı} forcedFlag {bir zorunlu altyazı bayrağı} supportedFlag {bir destek bayrağı} reason {bir neden} other {dil}}.",
 	"cowatch.noControl": "Size oynatıcının kontrolü verilmedi.",
-	"cowatch.overlay.catchUp": "{seconds, number} sn geride · yetiş",
 	"cowatch.overlay.joining": "Katılınıyor…",
 	"cowatch.overlay.sourceAway": "Bu filmi koyan kişi ayrıldı: arabelleğe alındığı kadar oynamaya devam ediyor",
 	"cowatch.overlay.start": "İzlemeye başla",

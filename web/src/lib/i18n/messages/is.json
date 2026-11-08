@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Veldu nafn svo hinir viti hver er að tala. Annars verður þú {name}.",
 	"cowatch.meta.invalid": "Upplýsingar um myndina frá hinum jafningjanum eru ógildar: {what, select, cue {textabútur} track {textarás} trackNumber {rásarnúmer} duplicate {tvíteknar textarásir} kind {tegund hennar} notObject {ekki hlutur} tracks {textarásirnar} title {titillinn} codec {kóðari} language {tungumál} trackName {heiti rásar} defaultFlag {sjálfgefið-merki} forcedFlag {þvingunarmerki} supportedFlag {stuðningsmerki} reason {ástæða} other {tungumálið}}.",
 	"cowatch.noControl": "Þú hefur ekki fengið stjórn á spilaranum.",
-	"cowatch.overlay.catchUp": "{seconds, number} s á eftir · ná upp",
 	"cowatch.overlay.joining": "Tengist…",
 	"cowatch.overlay.sourceAway": "Sá sem setti myndina á er farinn: hún spilast áfram eins langt og hún er komin í biðminni",
 	"cowatch.overlay.start": "Byrja að horfa",

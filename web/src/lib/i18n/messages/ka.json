@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "მიუთითეთ სახელი, რომ სხვებმა იცოდნენ, ვინ ლაპარაკობს. თორემ იქნებით {name}.",
 	"cowatch.meta.invalid": "სხვა მონაწილისგან მიღებული ფილმის დეტალები არასწორია: {what, select, cue {სუბტიტრის ფრაზა} track {სუბტიტრების ტრეკი} trackNumber {ტრეკის ნომერი} duplicate {დუბლირებული სუბტიტრების ტრეკები} kind {მისი სახეობა} notObject {ობიექტი არ არის} tracks {სუბტიტრების ტრეკები} title {სათაური} codec {კოდეკი} language {ენა} trackName {ტრეკის სახელი} defaultFlag {ნაგულისხმევის ნიშანი} forcedFlag {იძულებითის ნიშანი} supportedFlag {მხარდაჭერის ნიშანი} reason {მიზეზი} other {ენა}}.",
 	"cowatch.noControl": "ფლეერის მართვა თქვენთვის არ გადმოუციათ.",
-	"cowatch.overlay.catchUp": "{seconds, number} წმ-ით ჩამორჩენა · დაწევა",
 	"cowatch.overlay.joining": "უერთდებით…",
 	"cowatch.overlay.sourceAway": "ვინც ეს ფილმი ჩართო, წავიდა: ის იქამდე დაიკვრება, რამდენიც ჩატვირთულია",
 	"cowatch.overlay.start": "ყურების დაწყება",

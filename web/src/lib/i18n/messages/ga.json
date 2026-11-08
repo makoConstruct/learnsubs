@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Socraigh ainm ionas go mbeidh a fhios ag na daoine eile cé atá ag caint. Mura ndéanann, is {name} a bheidh ort.",
 	"cowatch.meta.invalid": "Tá sonraí an scannáin ón bpiara eile neamhbhailí: {what, select, cue {leid fotheideal} track {rian fotheideal} trackNumber {uimhir riain} duplicate {rianta fotheideal dúblacha} kind {a chineál} notObject {ní réad é} tracks {na rianta fotheideal} title {an teideal} codec {codec} language {teanga} trackName {ainm riain} defaultFlag {bratach réamhshocraithe} forcedFlag {bratach éigeantaithe} supportedFlag {bratach tacaíochta} reason {cúis} other {an teanga}}.",
 	"cowatch.noControl": "Níor tugadh smacht ar an seinnteoir duit.",
-	"cowatch.overlay.catchUp": "{seconds, number} s taobh thiar · tar suas leo",
 	"cowatch.overlay.joining": "Ag dul isteach…",
 	"cowatch.overlay.sourceAway": "D’imigh an té a chuir an scannán seo ar siúl: leanfaidh sé ar aghaidh chomh fada agus atá sé lódáilte",
 	"cowatch.overlay.start": "Tosaigh ag féachaint",

@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "設定個名，等其他人知道係邊個講嘢。唔係嘅話你會顯示做 {name}。",
 	"cowatch.meta.invalid": "另一個對等端傳嚟嘅影片資料無效：{what, select, cue {一句字幕} track {一條字幕軌} trackNumber {軌道編號} duplicate {重複嘅字幕軌} kind {佢嘅類型} notObject {唔係物件} tracks {字幕軌} title {標題} codec {編解碼器} language {語言} trackName {軌道名稱} defaultFlag {預設標記} forcedFlag {強制標記} supportedFlag {支援標記} reason {原因} other {語言}}。",
 	"cowatch.noControl": "你未有權控制播放器。",
-	"cowatch.overlay.catchUp": "落後 {seconds, number} 秒 · 追返",
 	"cowatch.overlay.joining": "加入緊…",
 	"cowatch.overlay.sourceAway": "播呢套戲嘅人走咗：套戲會繼續播到已緩衝嘅位置",
 	"cowatch.overlay.start": "開始睇",

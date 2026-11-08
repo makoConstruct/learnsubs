@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Adj meg egy nevet, hogy a többiek tudják, ki beszél. Különben {name} leszel.",
 	"cowatch.meta.invalid": "A társtól kapott filmadatok érvénytelenek: {what, select, cue {egy felirat} track {egy feliratsáv} trackNumber {egy sávszám} duplicate {ismétlődő feliratsávok} kind {a típusa} notObject {nem objektum} tracks {a feliratsávok} title {a cím} codec {egy kodek} language {egy nyelv} trackName {egy sávnév} defaultFlag {egy alapértelmezettség-jelző} forcedFlag {egy kényszerítettség-jelző} supportedFlag {egy támogatottság-jelző} reason {egy ok} other {a nyelv}}.",
 	"cowatch.noControl": "Nem kaptál irányítást a lejátszó felett.",
-	"cowatch.overlay.catchUp": "{seconds, number} másodperc lemaradás · felzárkózás",
 	"cowatch.overlay.joining": "Csatlakozás…",
 	"cowatch.overlay.sourceAway": "Aki elindította ezt a filmet, elment: a film addig megy, ameddig a puffer tart",
 	"cowatch.overlay.start": "Nézés indítása",

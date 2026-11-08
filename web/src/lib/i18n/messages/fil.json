@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Magtakda ng pangalan para malaman ng iba kung sino ang nagsasalita. Kung hindi, ikaw ay {name}.",
 	"cowatch.meta.invalid": "Hindi wasto ang mga detalye ng pelikula mula sa ibang peer: {what, select, cue {isang subtitle cue} track {isang subtitle track} trackNumber {isang track number} duplicate {dobleng subtitle track} kind {ang uri nito} notObject {hindi ito object} tracks {ang mga subtitle track} title {ang pamagat} codec {isang codec} language {isang wika} trackName {isang pangalan ng track} defaultFlag {isang default flag} forcedFlag {isang forced flag} supportedFlag {isang supported flag} reason {isang dahilan} other {ang wika}}.",
 	"cowatch.noControl": "Hindi ka binigyan ng kontrol sa player.",
-	"cowatch.overlay.catchUp": "Huli nang {seconds, number} s · humabol",
 	"cowatch.overlay.joining": "Sumasali…",
 	"cowatch.overlay.sourceAway": "Umalis na ang nagpalabas ng pelikulang ito: tuloy ang pag-play hanggang sa naka-buffer",
 	"cowatch.overlay.start": "Simulang manood",

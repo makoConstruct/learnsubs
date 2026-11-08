@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Aseta nimi, jotta muut tietävät, kuka puhuu. Muuten olet {name}.",
 	"cowatch.meta.invalid": "Toiselta vertaiselta saadut elokuvan tiedot ovat virheelliset: {what, select, cue {tekstitysrepliikki} track {tekstitysraita} trackNumber {raidan numero} duplicate {päällekkäiset tekstitysraidat} kind {sen tyyppi} notObject {ei objekti} tracks {tekstitysraidat} title {nimi} codec {koodekki} language {kieli} trackName {raidan nimi} defaultFlag {oletusraidan lippu} forcedFlag {pakotetun raidan lippu} supportedFlag {tuetun raidan lippu} reason {syy} other {kieli}}.",
 	"cowatch.noControl": "Sinulle ei ole annettu soittimen hallintaa.",
-	"cowatch.overlay.catchUp": "{seconds, number} s jäljessä · ota kiinni",
 	"cowatch.overlay.joining": "Liitytään…",
 	"cowatch.overlay.sourceAway": "Elokuvan pyörimään laittanut henkilö on poistunut: toisto jatkuu niin pitkälle kuin elokuvaa on puskuroitu",
 	"cowatch.overlay.start": "Aloita katselu",

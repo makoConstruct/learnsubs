@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Donnez-vous un nom pour que les autres sachent qui parle. Sinon, vous serez {name}.",
 	"cowatch.meta.invalid": "Les détails du film provenant de l’autre pair sont invalides : {what, select, cue {une réplique de sous-titres} track {une piste de sous-titres} trackNumber {un numéro de piste} duplicate {des pistes de sous-titres en double} kind {son type} notObject {pas un objet} tracks {les pistes de sous-titres} title {le titre} codec {un codec} language {une langue} trackName {un nom de piste} defaultFlag {un indicateur « par défaut »} forcedFlag {un indicateur « forcé »} supportedFlag {un indicateur « pris en charge »} reason {une raison} other {la langue}}.",
 	"cowatch.noControl": "Vous n’avez pas reçu le contrôle du lecteur.",
-	"cowatch.overlay.catchUp": "{seconds, number} s de retard · rattraper",
 	"cowatch.overlay.joining": "Connexion en cours…",
 	"cowatch.overlay.sourceAway": "La personne qui a lancé ce film est partie : il continue jusqu’où il a été mis en mémoire tampon",
 	"cowatch.overlay.start": "Commencer à regarder",

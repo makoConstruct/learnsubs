@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Escolle un nome para que os outros saiban quen fala. Se non, serás {name}.",
 	"cowatch.meta.invalid": "Os detalles do filme do outro par son inválidos: {what, select, cue {un subtítulo} track {unha pista de subtítulos} trackNumber {un número de pista} duplicate {pistas de subtítulos duplicadas} kind {o seu tipo} notObject {non é un obxecto} tracks {as pistas de subtítulos} title {o título} codec {un códec} language {un idioma} trackName {un nome de pista} defaultFlag {unha marca predeterminada} forcedFlag {unha marca forzada} supportedFlag {unha marca admitida} reason {un motivo} other {o idioma}}.",
 	"cowatch.noControl": "Non che deron o control do reprodutor.",
-	"cowatch.overlay.catchUp": "{seconds, number} s por detrás · poñerse ao día",
 	"cowatch.overlay.joining": "Uníndose…",
 	"cowatch.overlay.sourceAway": "A persoa que puxo este filme marchou: segue reproducíndose ata onde estea cargado",
 	"cowatch.overlay.start": "Comezar a ver",

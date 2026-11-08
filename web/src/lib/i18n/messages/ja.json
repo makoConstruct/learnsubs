@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "誰が話しているか他の人にわかるよう、名前を設定してください。設定しない場合は「{name}」と表示されます。",
 	"cowatch.meta.invalid": "ピアから届いた映画の情報が無効です：{what, select, cue {字幕行} track {字幕トラック} trackNumber {トラック番号} duplicate {重複した字幕トラック} kind {種類} notObject {オブジェクトではない} tracks {字幕トラック} title {タイトル} codec {コーデック} language {言語} trackName {トラック名} defaultFlag {デフォルトフラグ} forcedFlag {強制フラグ} supportedFlag {対応フラグ} reason {理由} other {言語}}。",
 	"cowatch.noControl": "プレーヤーの操作権限が与えられていません。",
-	"cowatch.overlay.catchUp": "{seconds, number} 秒遅れ · 追いつく",
 	"cowatch.overlay.joining": "参加中…",
 	"cowatch.overlay.sourceAway": "この映画をかけた人が退出しました：バッファ済みの範囲まで再生が続きます",
 	"cowatch.overlay.start": "視聴を開始",

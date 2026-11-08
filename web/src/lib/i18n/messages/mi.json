@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Tautuhia he ingoa kia mōhio ai ētahi atu ko wai e kōrero ana. Ki te kore, ko {name} koe.",
 	"cowatch.meta.invalid": "He hē ngā taipitopito o te kiriata mai i te hoa atu: {what, select, cue {tētahi rārangi kupu hauraro} track {tētahi ara kupu hauraro} trackNumber {tētahi tau ara} duplicate {ngā ara kupu hauraro tārua} kind {tōna momo} notObject {ehara i te ahanoa} tracks {ngā ara kupu hauraro} title {te taitara} codec {tētahi codec} language {tētahi reo} trackName {tētahi ingoa ara} defaultFlag {tētahi haki taunoa} forcedFlag {tētahi haki herea} supportedFlag {tētahi haki tautoko} reason {tētahi take} other {te reo}}.",
 	"cowatch.noControl": "Kāore anō koe kia whakawhiwhia ki te mana whakahaere i te kaipūrei.",
-	"cowatch.overlay.catchUp": "{seconds, number} hēkona kei muri · whaia kia ōrite",
 	"cowatch.overlay.joining": "E uru ana…",
 	"cowatch.overlay.sourceAway": "Kua wehe te tangata nāna tēnei kiriata i whakaatu: ka pūrei tonu tae noa ki te wāhi kua oti te uta",
 	"cowatch.overlay.start": "Tīmata te mātakitaki",

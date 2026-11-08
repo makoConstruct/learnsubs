@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "অন্যরা যাতে বুঝতে পারেন কে কথা বলছে, তাই একটি নাম দিন। না হলে আপনি {name} হবেন।",
 	"cowatch.meta.invalid": "অন্য পিয়ার থেকে পাওয়া ফিল্মের বিবরণ অবৈধ: {what, select, cue {একটি সাবটাইটেল কিউ} track {একটি সাবটাইটেল ট্র্যাক} trackNumber {একটি ট্র্যাক নম্বর} duplicate {ডুপ্লিকেট সাবটাইটেল ট্র্যাক} kind {এর ধরন} notObject {অবজেক্ট নয়} tracks {সাবটাইটেল ট্র্যাকগুলি} title {শিরোনাম} codec {একটি কোডেক} language {একটি ভাষা} trackName {একটি ট্র্যাকের নাম} defaultFlag {একটি ডিফল্ট ফ্ল্যাগ} forcedFlag {একটি ফোর্সড ফ্ল্যাগ} supportedFlag {একটি সমর্থিত ফ্ল্যাগ} reason {একটি কারণ} other {ভাষা}}।",
 	"cowatch.noControl": "আপনাকে প্লেয়ারের নিয়ন্ত্রণ দেওয়া হয়নি।",
-	"cowatch.overlay.catchUp": "{seconds, number} সেকেন্ড পিছনে · সবার সাথে মিলিয়ে নিন",
 	"cowatch.overlay.joining": "যোগদান করা হচ্ছে…",
 	"cowatch.overlay.sourceAway": "যিনি এই ফিল্মটি চালু করেছিলেন তিনি চলে গেছেন: যতটা বাফার হয়েছে ততটা চলতে থাকবে",
 	"cowatch.overlay.start": "দেখা শুরু করুন",

@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Imposta un nome così gli altri sanno chi sta parlando. Altrimenti sarai {name}.",
 	"cowatch.meta.invalid": "I dettagli del film ricevuti dall'altro peer non sono validi: {what, select, cue {un sottotitolo} track {una traccia di sottotitoli} trackNumber {un numero di traccia} duplicate {tracce di sottotitoli duplicate} kind {il suo tipo} notObject {non è un oggetto} tracks {le tracce di sottotitoli} title {il titolo} codec {un codec} language {una lingua} trackName {un nome di traccia} defaultFlag {un indicatore di traccia predefinita} forcedFlag {un indicatore di traccia forzata} supportedFlag {un indicatore di compatibilità} reason {un motivo} other {la lingua}}.",
 	"cowatch.noControl": "Non hai ricevuto il controllo del lettore.",
-	"cowatch.overlay.catchUp": "{seconds, number} s di ritardo · recupera",
 	"cowatch.overlay.joining": "Partecipazione in corso…",
 	"cowatch.overlay.sourceAway": "Chi ha avviato il film è andato via: la riproduzione continua finché il buffer lo consente",
 	"cowatch.overlay.start": "Inizia a guardare",

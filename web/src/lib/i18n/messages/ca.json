@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Poseu-vos un nom perquè els altres sàpiguen qui parla. Si no, sereu {name}.",
 	"cowatch.meta.invalid": "Els detalls de la pel·lícula de l'altre parell no són vàlids: {what, select, cue {un subtítol} track {una pista de subtítols} trackNumber {un número de pista} duplicate {pistes de subtítols duplicades} kind {el seu tipus} notObject {no és un objecte} tracks {les pistes de subtítols} title {el títol} codec {un còdec} language {una llengua} trackName {un nom de pista} defaultFlag {un indicador de pista per defecte} forcedFlag {un indicador de pista forçada} supportedFlag {un indicador de compatibilitat} reason {un motiu} other {la llengua}}.",
 	"cowatch.noControl": "No se us ha donat el control del reproductor.",
-	"cowatch.overlay.catchUp": "{seconds, number} s de retard · posa't al dia",
 	"cowatch.overlay.joining": "S'està unint…",
 	"cowatch.overlay.sourceAway": "La persona que va posar aquesta pel·lícula ha marxat: es continua reproduint fins on s'hagi emmagatzemat a la memòria intermèdia",
 	"cowatch.overlay.start": "Comença a veure",

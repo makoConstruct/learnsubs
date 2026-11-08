@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "ตั้งชื่อเพื่อให้คนอื่นรู้ว่าใครกำลังพูด มิฉะนั้นคุณจะถูกเรียกว่า {name}",
 	"cowatch.meta.invalid": "รายละเอียดภาพยนตร์จากเพียร์อีกฝั่งไม่ถูกต้อง: {what, select, cue {บรรทัดคำบรรยาย} track {แทร็กคำบรรยาย} trackNumber {หมายเลขแทร็ก} duplicate {แทร็กคำบรรยายซ้ำ} kind {ประเภท} notObject {ไม่ใช่ออบเจ็กต์} tracks {แทร็กคำบรรยาย} title {ชื่อเรื่อง} codec {โคเดก} language {ภาษา} trackName {ชื่อแทร็ก} defaultFlag {แฟล็กค่าเริ่มต้น} forcedFlag {แฟล็กบังคับ} supportedFlag {แฟล็กการรองรับ} reason {เหตุผล} other {ภาษา}}",
 	"cowatch.noControl": "คุณยังไม่ได้รับการควบคุมเครื่องเล่น",
-	"cowatch.overlay.catchUp": "ช้ากว่า {seconds, number} วินาที · ตามให้ทัน",
 	"cowatch.overlay.joining": "กำลังเข้าร่วม…",
 	"cowatch.overlay.sourceAway": "คนที่เปิดภาพยนตร์นี้ได้ออกไปแล้ว: ภาพยนตร์จะเล่นต่อไปเท่าที่บัฟเฟอร์ไว้",
 	"cowatch.overlay.start": "เริ่มรับชม",

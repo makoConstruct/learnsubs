@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "ሌሎች ማን እንደሚናገር እንዲያውቁ ስም ያስገቡ። አለበለዚያ {name} ይሆናሉ።",
 	"cowatch.meta.invalid": "ከሌላው ባልደረባ የመጡት የፊልሙ ዝርዝሮች ልክ አይደሉም፦ {what, select, cue {የንዑስ ርዕስ መስመር} track {የንዑስ ርዕስ ትራክ} trackNumber {የትራክ ቁጥር} duplicate {የተደገሙ የንዑስ ርዕስ ትራኮች} kind {ዓይነቱ} notObject {ነገር (object) አይደለም} tracks {የንዑስ ርዕስ ትራኮቹ} title {ርዕሱ} codec {ኮዴክ} language {ቋንቋ} trackName {የትራክ ስም} defaultFlag {የነባሪ ምልክት} forcedFlag {የአስገዳጅ ምልክት} supportedFlag {የተደገፈ ምልክት} reason {ምክንያት} other {ቋንቋው}}።",
 	"cowatch.noControl": "የማጫወቻው ቁጥጥር አልተሰጠዎትም።",
-	"cowatch.overlay.catchUp": "{seconds, number} ሰከንድ ወደ ኋላ · ይድረሱ",
 	"cowatch.overlay.joining": "በመቀላቀል ላይ…",
 	"cowatch.overlay.sourceAway": "ይህን ፊልም ያስጀመረው ሰው ወጥቷል፦ እስከተጫነበት ድረስ መጫወቱን ይቀጥላል",
 	"cowatch.overlay.start": "መመልከት ይጀምሩ",

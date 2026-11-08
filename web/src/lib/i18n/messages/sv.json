@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Ange ett namn så att andra vet vem som pratar. Annars blir du {name}.",
 	"cowatch.meta.invalid": "Filmens uppgifter från den andra motparten är ogiltiga: {what, select, cue {en undertextrad} track {ett undertextspår} trackNumber {ett spårnummer} duplicate {dubblerade undertextspår} kind {dess typ} notObject {inte ett objekt} tracks {undertextspåren} title {titeln} codec {en codec} language {ett språk} trackName {ett spårnamn} defaultFlag {en standardflagga} forcedFlag {en flagga för tvingade undertexter} supportedFlag {en flagga för stöd} reason {en orsak} other {språket}}.",
 	"cowatch.noControl": "Du har inte fått kontroll över spelaren.",
-	"cowatch.overlay.catchUp": "{seconds, number} s efter · kom ikapp",
 	"cowatch.overlay.joining": "Ansluter…",
 	"cowatch.overlay.sourceAway": "Den som satte på filmen har gått: den spelas vidare så långt den är buffrad",
 	"cowatch.overlay.start": "Börja titta",

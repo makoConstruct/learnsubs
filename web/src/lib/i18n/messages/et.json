@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Määra nimi, et teised teaksid, kes räägib. Vastasel juhul oled {name}.",
 	"cowatch.meta.invalid": "Teiselt kaasvaatajalt saadud filmi andmed on vigased: {what, select, cue {subtiitririda} track {subtiitrirada} trackNumber {raja number} duplicate {topelt subtiitrirajad} kind {selle tüüp} notObject {pole objekt} tracks {subtiitrirajad} title {pealkiri} codec {koodek} language {keel} trackName {raja nimi} defaultFlag {vaikeraja lipp} forcedFlag {sunnitud raja lipp} supportedFlag {toetuse lipp} reason {põhjus} other {keel}}.",
 	"cowatch.noControl": "Sulle ei ole antud mängija juhtimist.",
-	"cowatch.overlay.catchUp": "{seconds, number} s maas · jõua järele",
 	"cowatch.overlay.joining": "Liitumine…",
 	"cowatch.overlay.sourceAway": "See, kes selle filmi käima pani, on lahkunud: film mängib edasi nii kaugele, kui see on puhverdatud",
 	"cowatch.overlay.start": "Alusta vaatamist",

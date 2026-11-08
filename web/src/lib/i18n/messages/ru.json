@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Укажите имя, чтобы другие знали, кто говорит. Иначе вас будут звать {name}.",
 	"cowatch.meta.invalid": "Сведения о фильме от другого участника недействительны: {what, select, cue {реплика субтитров} track {дорожка субтитров} trackNumber {номер дорожки} duplicate {повторяющиеся дорожки субтитров} kind {тип} notObject {не объект} tracks {дорожки субтитров} title {название} codec {кодек} language {язык} trackName {название дорожки} defaultFlag {флаг «по умолчанию»} forcedFlag {флаг «принудительные»} supportedFlag {флаг поддержки} reason {причина} other {язык}}.",
 	"cowatch.noControl": "Вам не передали управление плеером.",
-	"cowatch.overlay.catchUp": "Отставание {seconds, number} с · догнать",
 	"cowatch.overlay.joining": "Подключение…",
 	"cowatch.overlay.sourceAway": "Тот, кто включил этот фильм, ушёл: фильм идёт дальше, пока хватает буфера",
 	"cowatch.overlay.start": "Начать просмотр",

@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "다른 사람이 누가 말하는지 알 수 있도록 이름을 설정하세요. 그렇지 않으면 {name}(으)로 표시됩니다.",
 	"cowatch.meta.invalid": "다른 피어가 보낸 영화 정보가 유효하지 않습니다: {what, select, cue {자막 줄} track {자막 트랙} trackNumber {트랙 번호} duplicate {중복된 자막 트랙} kind {종류} notObject {객체가 아님} tracks {자막 트랙} title {제목} codec {코덱} language {언어} trackName {트랙 이름} defaultFlag {기본 플래그} forcedFlag {강제 플래그} supportedFlag {지원 플래그} reason {이유} other {언어}}.",
 	"cowatch.noControl": "플레이어 제어 권한이 없습니다.",
-	"cowatch.overlay.catchUp": "{seconds, number}초 뒤처짐 · 따라잡기",
 	"cowatch.overlay.joining": "참여 중…",
 	"cowatch.overlay.sourceAway": "이 영화를 튼 사람이 나갔습니다: 버퍼링된 부분까지 계속 재생됩니다",
 	"cowatch.overlay.start": "시청 시작",

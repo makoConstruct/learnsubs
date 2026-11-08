@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Սահմանեք անուն, որպեսզի մյուսներն իմանան, թե ով է խոսում։ Հակառակ դեպքում դուք կլինեք {name}։",
 	"cowatch.meta.invalid": "Մյուս մասնակցից ստացված ֆիլմի տվյալներն անվավեր են՝ {what, select, cue {ենթագրի ռեպլիկ} track {ենթագրերի ուղի} trackNumber {ուղու համար} duplicate {կրկնվող ենթագրերի ուղիներ} kind {դրա տեսակը} notObject {օբյեկտ չէ} tracks {ենթագրերի ուղիները} title {վերնագիրը} codec {կոդեկ} language {լեզու} trackName {ուղու անուն} defaultFlag {լռելյայն նշիչ} forcedFlag {պարտադիր ենթագրերի նշիչ} supportedFlag {աջակցման նշիչ} reason {պատճառ} other {լեզուն}}։",
 	"cowatch.noControl": "Ձեզ չի տրվել նվագարկչի կառավարումը։",
-	"cowatch.overlay.catchUp": "{seconds, number} վ հետ մնացած · հասնել",
 	"cowatch.overlay.joining": "Միանում ենք…",
 	"cowatch.overlay.sourceAway": "Ֆիլմը միացրած անձը հեռացել է. այն շարունակում է նվագել այնքան, որքան բուֆերացված է",
 	"cowatch.overlay.start": "Սկսել դիտել",

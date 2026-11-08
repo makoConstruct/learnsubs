@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Gib einen Namen ein, damit die anderen wissen, wer spricht. Sonst heißt du {name}.",
 	"cowatch.meta.invalid": "Die Filmangaben des anderen Peers sind ungültig: {what, select, cue {eine Untertitelzeile} track {eine Untertitelspur} trackNumber {eine Spurnummer} duplicate {doppelte Untertitelspuren} kind {die Art} notObject {kein Objekt} tracks {die Untertitelspuren} title {der Titel} codec {ein Codec} language {eine Sprache} trackName {ein Spurname} defaultFlag {ein Standard-Flag} forcedFlag {ein Erzwungen-Flag} supportedFlag {ein Unterstützt-Flag} reason {ein Grund} other {die Sprache}}.",
 	"cowatch.noControl": "Dir wurde die Steuerung des Players nicht übertragen.",
-	"cowatch.overlay.catchUp": "{seconds, number} s zurück · aufholen",
 	"cowatch.overlay.joining": "Beitritt läuft…",
 	"cowatch.overlay.sourceAway": "Wer diesen Film gestartet hat, ist gegangen: Er läuft weiter, so weit er gepuffert ist",
 	"cowatch.overlay.start": "Ansehen",

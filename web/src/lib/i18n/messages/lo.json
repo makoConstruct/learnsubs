@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "ຕັ້ງຊື່ເພື່ອໃຫ້ຄົນອື່ນຮູ້ວ່າໃຜກຳລັງເວົ້າ. ຖ້າບໍ່ດັ່ງນັ້ນ ທ່ານຈະຖືກເອີ້ນວ່າ {name}.",
 	"cowatch.meta.invalid": "ລາຍລະອຽດຮູບເງົາຈາກຄູ່ຮ່ວມອີກຝ່າຍບໍ່ຖືກຕ້ອງ: {what, select, cue {ແຖວຄຳບັນຍາຍ} track {ແທຣັກຄຳບັນຍາຍ} trackNumber {ເລກແທຣັກ} duplicate {ແທຣັກຄຳບັນຍາຍຊ້ຳກັນ} kind {ປະເພດ} notObject {ບໍ່ແມ່ນອັອບເຈັກ} tracks {ແທຣັກຄຳບັນຍາຍ} title {ຊື່ເລື່ອງ} codec {ໂຄເດັກ} language {ພາສາ} trackName {ຊື່ແທຣັກ} defaultFlag {ທຸງຄ່າເລີ່ມຕົ້ນ} forcedFlag {ທຸງບັງຄັບ} supportedFlag {ທຸງການຮອງຮັບ} reason {ເຫດຜົນ} other {ພາສາ}}.",
 	"cowatch.noControl": "ທ່ານຍັງບໍ່ໄດ້ຮັບສິດຄວບຄຸມເຄື່ອງຫຼິ້ນ.",
-	"cowatch.overlay.catchUp": "ຊ້າກວ່າ {seconds, number} ວິນາທີ · ຕາມໃຫ້ທັນ",
 	"cowatch.overlay.joining": "ກຳລັງເຂົ້າຮ່ວມ…",
 	"cowatch.overlay.sourceAway": "ຄົນທີ່ເປີດຮູບເງົານີ້ອອກໄປແລ້ວ: ມັນຈະຫຼິ້ນຕໍ່ເທົ່າທີ່ບັຟເຟີໄວ້",
 	"cowatch.overlay.start": "ເລີ່ມເບິ່ງ",

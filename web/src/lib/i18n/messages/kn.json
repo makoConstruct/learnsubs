@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "ಯಾರು ಮಾತನಾಡುತ್ತಿದ್ದಾರೆಂದು ಇತರರಿಗೆ ತಿಳಿಯುವಂತೆ ಹೆಸರನ್ನು ಹೊಂದಿಸಿ. ಇಲ್ಲದಿದ್ದರೆ ನೀವು {name} ಎಂದು ಕಾಣಿಸುತ್ತೀರಿ.",
 	"cowatch.meta.invalid": "ಇನ್ನೊಬ್ಬ ಪೀರ್‌ನಿಂದ ಬಂದ ಚಲನಚಿತ್ರದ ವಿವರಗಳು ಅಮಾನ್ಯವಾಗಿವೆ: {what, select, cue {ಒಂದು ಉಪಶೀರ್ಷಿಕೆ ಸಾಲು} track {ಒಂದು ಉಪಶೀರ್ಷಿಕೆ ಟ್ರ್ಯಾಕ್} trackNumber {ಒಂದು ಟ್ರ್ಯಾಕ್ ಸಂಖ್ಯೆ} duplicate {ನಕಲಿ ಉಪಶೀರ್ಷಿಕೆ ಟ್ರ್ಯಾಕ್‌ಗಳು} kind {ಅದರ ಪ್ರಕಾರ} notObject {ಆಬ್ಜೆಕ್ಟ್ ಅಲ್ಲ} tracks {ಉಪಶೀರ್ಷಿಕೆ ಟ್ರ್ಯಾಕ್‌ಗಳು} title {ಶೀರ್ಷಿಕೆ} codec {ಒಂದು ಕೊಡೆಕ್} language {ಒಂದು ಭಾಷೆ} trackName {ಒಂದು ಟ್ರ್ಯಾಕ್ ಹೆಸರು} defaultFlag {ಡೀಫಾಲ್ಟ್ ಫ್ಲ್ಯಾಗ್} forcedFlag {ಫೋರ್ಸ್ಡ್ ಫ್ಲ್ಯಾಗ್} supportedFlag {ಬೆಂಬಲಿತ ಫ್ಲ್ಯಾಗ್} reason {ಒಂದು ಕಾರಣ} other {ಭಾಷೆ}}.",
 	"cowatch.noControl": "ನಿಮಗೆ ಪ್ಲೇಯರ್ ನಿಯಂತ್ರಣ ನೀಡಲಾಗಿಲ್ಲ.",
-	"cowatch.overlay.catchUp": "{seconds, number} ಸೆ ಹಿಂದಿದ್ದೀರಿ · ಸೇರಿಕೊಳ್ಳಿ",
 	"cowatch.overlay.joining": "ಸೇರುತ್ತಿದ್ದೇವೆ…",
 	"cowatch.overlay.sourceAway": "ಈ ಚಲನಚಿತ್ರವನ್ನು ಹಾಕಿದವರು ಹೊರಟುಹೋಗಿದ್ದಾರೆ: ಬಫರ್ ಆದಷ್ಟು ಭಾಗದವರೆಗೆ ಅದು ಪ್ಲೇ ಆಗುತ್ತದೆ",
 	"cowatch.overlay.start": "ವೀಕ್ಷಣೆ ಪ್ರಾರಂಭಿಸಿ",

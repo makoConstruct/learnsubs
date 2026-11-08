@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "नाम सेट गर्नुहोस् ताकि अरूलाई थाहा होस् को बोल्दैछ। अन्यथा तपाईं {name} हुनुहुनेछ।",
 	"cowatch.meta.invalid": "अर्को साथीबाट आएको फिल्मको विवरण अमान्य छ: {what, select, cue {एउटा उपशीर्षक क्यु} track {एउटा उपशीर्षक ट्र्याक} trackNumber {एउटा ट्र्याक नम्बर} duplicate {दोहोरिएका उपशीर्षक ट्र्याकहरू} kind {यसको प्रकार} notObject {वस्तु होइन} tracks {उपशीर्षक ट्र्याकहरू} title {शीर्षक} codec {एउटा कोडेक} language {एउटा भाषा} trackName {एउटा ट्र्याक नाम} defaultFlag {एउटा पूर्वनिर्धारित फ्ल्याग} forcedFlag {एउटा फोर्स्ड फ्ल्याग} supportedFlag {एउटा समर्थित फ्ल्याग} reason {एउटा कारण} other {भाषा}}।",
 	"cowatch.noControl": "तपाईंलाई प्लेयरको नियन्त्रण दिइएको छैन।",
-	"cowatch.overlay.catchUp": "{seconds, number} सेकेन्ड पछाडि · बराबर पुग्नुहोस्",
 	"cowatch.overlay.joining": "सामेल हुँदै…",
 	"cowatch.overlay.sourceAway": "यो फिल्म लगाउने व्यक्ति गइसकेका छन्: यो बफर भएसम्म चलिरहन्छ",
 	"cowatch.overlay.start": "हेर्न सुरु गर्नुहोस्",

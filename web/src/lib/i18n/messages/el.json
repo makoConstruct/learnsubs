@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Ορίστε ένα όνομα για να ξέρουν οι άλλοι ποιος μιλάει. Διαφορετικά θα είστε {name}.",
 	"cowatch.meta.invalid": "Τα στοιχεία της ταινίας από τον άλλο χρήστη δεν είναι έγκυρα: {what, select, cue {μια γραμμή υποτίτλων} track {ένα κομμάτι υποτίτλων} trackNumber {ένας αριθμός κομματιού} duplicate {διπλά κομμάτια υποτίτλων} kind {το είδος της} notObject {δεν είναι αντικείμενο} tracks {τα κομμάτια υποτίτλων} title {ο τίτλος} codec {ένας κωδικοποιητής} language {μια γλώσσα} trackName {ένα όνομα κομματιού} defaultFlag {μια ένδειξη προεπιλογής} forcedFlag {μια ένδειξη υποχρεωτικών υποτίτλων} supportedFlag {μια ένδειξη υποστήριξης} reason {μια αιτία} other {η γλώσσα}}.",
 	"cowatch.noControl": "Δεν σας έχει δοθεί ο έλεγχος του προγράμματος αναπαραγωγής.",
-	"cowatch.overlay.catchUp": "{seconds, number} δευτ. πίσω · συγχρονισμός",
 	"cowatch.overlay.joining": "Σύνδεση…",
 	"cowatch.overlay.sourceAway": "Όποιος έβαλε αυτή την ταινία έχει φύγει: παίζει όσο έχει ήδη φορτωθεί",
 	"cowatch.overlay.start": "Έναρξη παρακολούθησης",

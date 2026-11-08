@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "یک نام تنظیم کنید تا دیگران بدانند چه کسی صحبت می‌کند. وگرنه نام شما {name} خواهد بود.",
 	"cowatch.meta.invalid": "جزئیات فیلم از طرف دیگر نامعتبر است: {what, select, cue {یک سطر زیرنویس} track {یک تراک زیرنویس} trackNumber {یک شماره تراک} duplicate {تراک‌های زیرنویس تکراری} kind {نوع آن} notObject {یک شیء نیست} tracks {تراک‌های زیرنویس} title {عنوان} codec {یک کدک} language {یک زبان} trackName {یک نام تراک} defaultFlag {یک پرچم پیش‌فرض} forcedFlag {یک پرچم اجباری} supportedFlag {یک پرچم پشتیبانی} reason {یک دلیل} other {زبان}}.",
 	"cowatch.noControl": "کنترل پخش‌کننده به شما داده نشده است.",
-	"cowatch.overlay.catchUp": "{seconds, number} ثانیه عقب · رسیدن به بقیه",
 	"cowatch.overlay.joining": "در حال پیوستن…",
 	"cowatch.overlay.sourceAway": "کسی که این فیلم را پخش کرده بود رفته است: تا جایی که بافر شده، پخش ادامه می‌یابد",
 	"cowatch.overlay.start": "شروع تماشا",

@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Weka jina ili wengine wajue nani anazungumza. Vinginevyo utaitwa {name}.",
 	"cowatch.meta.invalid": "Maelezo ya filamu kutoka kwa mwenzako ni batili: {what, select, cue {mstari wa manukuu} track {mkondo wa manukuu} trackNumber {nambari ya mkondo} duplicate {mikondo ya manukuu iliyorudiwa} kind {aina yake} notObject {si object} tracks {mikondo ya manukuu} title {jina} codec {codec} language {lugha} trackName {jina la mkondo} defaultFlag {alama ya chaguo-msingi} forcedFlag {alama ya kulazimishwa} supportedFlag {alama ya kuungwa mkono} reason {sababu} other {lugha yake}}.",
 	"cowatch.noControl": "Hujapewa udhibiti wa kichezaji.",
-	"cowatch.overlay.catchUp": "{seconds, number} s nyuma · fikia wengine",
 	"cowatch.overlay.joining": "Inajiunga…",
 	"cowatch.overlay.sourceAway": "Aliyeweka filamu hii ameondoka: inaendelea kucheza hadi mwisho wa sehemu iliyokwisha pakuliwa",
 	"cowatch.overlay.start": "Anza kutazama",

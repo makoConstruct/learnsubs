@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Agordu nomon por ke la aliaj sciu, kiu parolas. Alie vi estos {name}.",
 	"cowatch.meta.invalid": "La detaloj de la filmo de la alia kunulo estas nevalidaj: {what, select, cue {subtekstero} track {subteksta trako} trackNumber {trakonumero} duplicate {duoblaj subtekstaj trakoj} kind {ĝia speco} notObject {ne objekto} tracks {la subtekstaj trakoj} title {la titolo} codec {kodeko} language {lingvo} trackName {trakonomo} defaultFlag {apriora flago} forcedFlag {deviga flago} supportedFlag {subtenata flago} reason {kialo} other {la lingvo}}.",
 	"cowatch.noControl": "Vi ne ricevis la regadon de la ludilo.",
-	"cowatch.overlay.catchUp": "{seconds, number} s malantaŭe · atingi",
 	"cowatch.overlay.joining": "Aliĝas…",
 	"cowatch.overlay.sourceAway": "Tiu, kiu metis ĉi tiun filmon, foriris: ĝi ludas plu ĝis kie ĝi estas bufrita",
 	"cowatch.overlay.start": "Komenci spektadon",

@@ -55,6 +55,7 @@ const HELD_SIGNAL_MS = 15_000; // a dial is over by then (DIAL_MS)
 const HELD_SIGNALS = 64;
 const ROOM_REPORTS = 12; // the room links' diagnostics kept, for the can't-connect screen of a peer that made none
 const TITLE = 200, FP = 200; // as signed records hold them (room/wire.ts)
+const CATCH_UP = 3; // s: a peer this far behind a playing room comes in again at its position
 const clip = (s: string, most: number) => s.slice(0, most).toWellFormed();
 /** A browser without Ed25519 keys (before Chrome 137, Safari 17, Firefox 129) can't watch together: the site's general
  * error, not the browser's own words. */
@@ -905,8 +906,8 @@ export class Session {
 		if (v && v.readyState >= 1 && Number.isFinite(v.duration)) this.net?.swarm.duration(v.duration);
 	}
 
-	/** Come in at the room's position: aim a little ahead, start when the room gets there. Also the
-	 * "Catch up" button, for a peer that fell behind. */
+	/** Come in at the room's position: aim a little ahead, start when the room gets there. Also how a peer that fell
+	 * behind catches up. */
 	startJoin() {
 		this.joining = true;
 		this.tell();
@@ -1006,9 +1007,11 @@ export class Session {
 				return this.report();
 			}
 		}
+		// Fallen behind a playing room: catch up. Behind a pause point it plays on up to it (follow).
+		if (!r.paused && lag(r, now, v.currentTime, dur) >= CATCH_UP) return this.startJoin();
 		const f = follow(r, now, v.currentTime);
 		this.setPlaying(f.play);
-		// Stopped with the film's next seconds held here, so not for want of them: what "Catch up" does gets it going.
+		// Stopped with the film's next seconds held here, so not for want of them: catching up gets it going.
 		const moving = f.play && !r.paused && r.rate > 0 && !v.paused && !v.seeking && !v.ended && !!this.net?.swarm.covers(v.currentTime, Math.min(JOIN_BUFFER, dur - v.currentTime - 0.1));
 		if (this.stall.stuck(v.currentTime, moving, performance.now())) {
 			const state = () => ({ at: v.currentTime, readyState: v.readyState, networkState: v.networkState, buffered: this.bufferedFrom(v.currentTime), error: v.error?.message,

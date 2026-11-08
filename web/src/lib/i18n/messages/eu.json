@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Jarri izen bat, besteek jakin dezaten nor ari den hitz egiten. Bestela {name} izango zara.",
 	"cowatch.meta.invalid": "Beste parekoarengandik jasotako filmaren xehetasunak baliogabeak dira: {what, select, cue {azpititulu-lerro bat} track {azpititulu-pista bat} trackNumber {pista-zenbaki bat} duplicate {azpititulu-pista bikoiztuak} kind {bere mota} notObject {ez da objektu bat} tracks {azpititulu-pistak} title {izenburua} codec {kodek bat} language {hizkuntza bat} trackName {pista-izen bat} defaultFlag {lehenetsitako bandera bat} forcedFlag {behartutako bandera bat} supportedFlag {onartutako bandera bat} reason {arrazoi bat} other {hizkuntza}}.",
 	"cowatch.noControl": "Ez dizute erreproduzitzailearen kontrolik eman.",
-	"cowatch.overlay.catchUp": "{seconds, number} s atzetik · harrapatu",
 	"cowatch.overlay.joining": "Batzean…",
 	"cowatch.overlay.sourceAway": "Filma jarri duena joan da: bufferrak uzten duen neurrian erreproduzitzen jarraitzen du",
 	"cowatch.overlay.start": "Hasi ikusten",

@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Zadajte meno, aby ostatní vedeli, kto hovorí. Inak budete {name}.",
 	"cowatch.meta.invalid": "Údaje o filme, ktoré poslal druhý účastník, sú neplatné: {what, select, cue {titulok} track {titulková stopa} trackNumber {číslo stopy} duplicate {duplicitné titulkové stopy} kind {jeho druh} notObject {nie je objekt} tracks {titulkové stopy} title {názov} codec {kodek} language {jazyk} trackName {názov stopy} defaultFlag {príznak predvolenej stopy} forcedFlag {príznak vynútených titulkov} supportedFlag {príznak podpory} reason {dôvod} other {jazyk}}.",
 	"cowatch.noControl": "Nedostali ste ovládanie prehrávača.",
-	"cowatch.overlay.catchUp": "oneskorenie {seconds, number} s · dobehnúť",
 	"cowatch.overlay.joining": "Pripája sa…",
 	"cowatch.overlay.sourceAway": "Ten, kto film spustil, odišiel: prehráva sa ďalej, kým stačí načítaná časť",
 	"cowatch.overlay.start": "Začať pozerať",

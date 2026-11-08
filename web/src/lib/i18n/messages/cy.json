@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Gosodwch enw fel bod y lleill yn gwybod pwy sy’n siarad. Fel arall, byddwch yn {name}.",
 	"cowatch.meta.invalid": "Mae manylion y ffilm gan y cyfoed arall yn annilys: {what, select, cue {ciw is-deitl} track {trac is-deitl} trackNumber {rhif trac} duplicate {traciau is-deitl dyblyg} kind {ei fath} notObject {nid gwrthrych} tracks {y traciau is-deitl} title {y teitl} codec {codec} language {iaith} trackName {enw trac} defaultFlag {baner ddiofyn} forcedFlag {baner orfodol} supportedFlag {baner gefnogol} reason {rheswm} other {yr iaith}}.",
 	"cowatch.noControl": "Ni chawsoch reolaeth ar y chwaraewr.",
-	"cowatch.overlay.catchUp": "{seconds, number} e ar ôl · dal i fyny",
 	"cowatch.overlay.joining": "Yn ymuno…",
 	"cowatch.overlay.sourceAway": "Mae’r sawl a roddodd y ffilm ymlaen wedi gadael: mae’n chwarae ymlaen cyn belled ag y mae wedi’i fwffro",
 	"cowatch.overlay.start": "Dechrau gwylio",

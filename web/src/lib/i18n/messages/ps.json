@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "یو نوم وټاکئ ترڅو نور پوه شي چې څوک خبرې کوي. که نه نو تاسو به {name} یئ.",
 	"cowatch.meta.invalid": "له بل ملګري څخه د فلم توضیحات ناسم دي: {what, select, cue {د فرعي سرلیک یوه کرښه} track {د فرعي سرلیک یو ټریک} trackNumber {د ټریک شمېره} duplicate {تکراري فرعي سرلیک ټریکونه} kind {د هغه ډول} notObject {یو شی نه دی} tracks {د فرعي سرلیک ټریکونه} title {سرلیک} codec {یو کوډیک} language {یوه ژبه} trackName {د ټریک نوم} defaultFlag {د ډیفالټ نښه} forcedFlag {د اجباري نښه} supportedFlag {د ملاتړ نښه} reason {یو دلیل} other {ژبه}}.",
 	"cowatch.noControl": "تاسو ته د پلیر کنټرول نه دی ورکړل شوی.",
-	"cowatch.overlay.catchUp": "{seconds, number} ثانیې شاته · ځان ورسوئ",
 	"cowatch.overlay.joining": "یوځای کېدل…",
 	"cowatch.overlay.sourceAway": "چا چې دا فلم چلولی و هغه لاړ: څومره چې بفر شوی، هومره به چلېږي",
 	"cowatch.overlay.start": "کتل پیل کړئ",

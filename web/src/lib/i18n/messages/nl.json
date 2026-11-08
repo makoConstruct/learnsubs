@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Stel een naam in zodat anderen weten wie er praat. Anders heet je {name}.",
 	"cowatch.meta.invalid": "De filmgegevens van de andere peer zijn ongeldig: {what, select, cue {een ondertitelregel} track {een ondertitelspoor} trackNumber {een spoornummer} duplicate {dubbele ondertitelsporen} kind {de soort} notObject {geen object} tracks {de ondertitelsporen} title {de titel} codec {een codec} language {een taal} trackName {een spoornaam} defaultFlag {een standaardvlag} forcedFlag {een geforceerd-vlag} supportedFlag {een ondersteund-vlag} reason {een reden} other {de taal}}.",
 	"cowatch.noControl": "Je hebt de bediening van de speler niet gekregen.",
-	"cowatch.overlay.catchUp": "{seconds, number} s achter · inhalen",
 	"cowatch.overlay.joining": "Deelnemen…",
 	"cowatch.overlay.sourceAway": "Wie deze film heeft opgezet, is weg: hij speelt door zo ver als hij gebufferd is",
 	"cowatch.overlay.start": "Begin met kijken",

@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Defina um nome para que os outros saibam quem está falando. Caso contrário, você será {name}.",
 	"cowatch.meta.invalid": "Os detalhes do filme vindos do outro par são inválidos: {what, select, cue {uma legenda} track {uma faixa de legendas} trackNumber {um número de faixa} duplicate {faixas de legendas duplicadas} kind {seu tipo} notObject {não é um objeto} tracks {as faixas de legendas} title {o título} codec {um codec} language {um idioma} trackName {um nome de faixa} defaultFlag {um indicador de faixa padrão} forcedFlag {um indicador de faixa forçada} supportedFlag {um indicador de compatibilidade} reason {um motivo} other {o idioma}}.",
 	"cowatch.noControl": "Você não recebeu o controle do player.",
-	"cowatch.overlay.catchUp": "{seconds, number} s de atraso · alcançar",
 	"cowatch.overlay.joining": "Entrando…",
 	"cowatch.overlay.sourceAway": "Quem colocou este filme saiu: ele continua tocando até onde foi armazenado em buffer",
 	"cowatch.overlay.start": "Começar a assistir",

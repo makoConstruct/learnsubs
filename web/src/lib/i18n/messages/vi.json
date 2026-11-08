@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Hãy đặt tên để người khác biết ai đang nói. Nếu không, bạn sẽ hiện là {name}.",
 	"cowatch.meta.invalid": "Thông tin phim từ máy ngang hàng kia không hợp lệ: {what, select, cue {một dòng phụ đề} track {một rãnh phụ đề} trackNumber {số rãnh} duplicate {các rãnh phụ đề trùng lặp} kind {loại của nó} notObject {không phải đối tượng} tracks {các rãnh phụ đề} title {tiêu đề} codec {codec} language {ngôn ngữ} trackName {tên rãnh} defaultFlag {cờ mặc định} forcedFlag {cờ bắt buộc} supportedFlag {cờ hỗ trợ} reason {lý do} other {ngôn ngữ}}.",
 	"cowatch.noControl": "Bạn chưa được cấp quyền điều khiển trình phát.",
-	"cowatch.overlay.catchUp": "chậm {seconds, number} giây · bắt kịp",
 	"cowatch.overlay.joining": "Đang tham gia…",
 	"cowatch.overlay.sourceAway": "Người chiếu phim này đã rời đi: phim vẫn phát tiếp đến hết phần đã tải đệm",
 	"cowatch.overlay.start": "Bắt đầu xem",

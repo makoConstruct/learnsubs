@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Beka igama ukuze abanye bazi ukuthi ngubani okhulumayo. Ngaphandle kwalokho uzoba ngu-{name}.",
 	"cowatch.meta.invalid": "Imininingwane yefilimu evela kumlingani ayilungile: {what, select, cue {umugqa wemibhalo engezansi} track {ithrekhi yemibhalo engezansi} trackNumber {inombolo yethrekhi} duplicate {amathrekhi emibhalo engezansi aphindiwe} kind {uhlobo lwayo} notObject {akuyona i-object} tracks {amathrekhi emibhalo engezansi} title {isihloko} codec {ikhodeki} language {ulimi} trackName {igama lethrekhi} defaultFlag {uphawu oluzenzakalelayo} forcedFlag {uphawu oluphoqelelwe} supportedFlag {uphawu olusekelwayo} reason {isizathu} other {ulimi}}.",
 	"cowatch.noControl": "Awunikezwanga ukulawula isidlali.",
-	"cowatch.overlay.catchUp": "{seconds, number} s ngemuva · fica abanye",
 	"cowatch.overlay.joining": "Ujoyina…",
 	"cowatch.overlay.sourceAway": "Lowo owafaka le filimu usehambile: iyaqhubeka nokudlala kuze kufike lapho isilayishwe khona",
 	"cowatch.overlay.start": "Qala ukubuka",

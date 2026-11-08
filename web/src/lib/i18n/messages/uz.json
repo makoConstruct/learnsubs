@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Boshqalar kim gapirayotganini bilishi uchun ismingizni kiriting. Aks holda siz {name} boʻlasiz.",
 	"cowatch.meta.invalid": "Boshqa ishtirokchidan kelgan film tafsilotlari notoʻgʻri: {what, select, cue {subtitr qatori} track {subtitr treki} trackNumber {trek raqami} duplicate {takroriy subtitr treklari} kind {uning turi} notObject {obyekt emas} tracks {subtitr treklari} title {sarlavha} codec {kodek} language {til} trackName {trek nomi} defaultFlag {standart belgisi} forcedFlag {majburiy belgisi} supportedFlag {qoʻllab-quvvatlash belgisi} reason {sabab} other {til}}.",
 	"cowatch.noControl": "Sizga pleyerni boshqarish huquqi berilmagan.",
-	"cowatch.overlay.catchUp": "{seconds, number} s orqada · yetib olish",
 	"cowatch.overlay.joining": "Qoʻshilmoqda…",
 	"cowatch.overlay.sourceAway": "Filmni qoʻygan kishi chiqib ketdi: film buferlangan joyigacha davom etadi",
 	"cowatch.overlay.start": "Tomosha qilishni boshlash",

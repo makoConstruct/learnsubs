@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Tetapkan nama agar yang lain tahu siapa yang bicara. Jika tidak, Anda akan menjadi {name}.",
 	"cowatch.meta.invalid": "Detail film dari rekan lain tidak valid: {what, select, cue {baris subtitle} track {trek subtitle} trackNumber {nomor trek} duplicate {trek subtitle ganda} kind {jenisnya} notObject {bukan objek} tracks {trek subtitle} title {judul} codec {codec} language {bahasa} trackName {nama trek} defaultFlag {penanda default} forcedFlag {penanda paksa} supportedFlag {penanda didukung} reason {alasan} other {bahasanya}}.",
 	"cowatch.noControl": "Anda belum diberi kendali pemutar.",
-	"cowatch.overlay.catchUp": "Tertinggal {seconds, number} dtk · susul",
 	"cowatch.overlay.joining": "Bergabung…",
 	"cowatch.overlay.sourceAway": "Orang yang memutar film ini telah pergi: film tetap berjalan sejauh yang sudah di-buffer",
 	"cowatch.overlay.start": "Mulai menonton",

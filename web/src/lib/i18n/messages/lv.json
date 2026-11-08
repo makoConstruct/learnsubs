@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Iestatiet vārdu, lai citi zinātu, kurš runā. Citādi jūsu vārds būs {name}.",
 	"cowatch.meta.invalid": "Partnera atsūtītie filmas dati nav derīgi: {what, select, cue {subtitrs} track {subtitru celiņš} trackNumber {celiņa numurs} duplicate {dublēti subtitru celiņi} kind {tā veids} notObject {nav objekts} tracks {subtitru celiņi} title {nosaukums} codec {kodeks} language {valoda} trackName {celiņa nosaukums} defaultFlag {noklusējuma karodziņš} forcedFlag {piespiedu karodziņš} supportedFlag {atbalsta karodziņš} reason {iemesls} other {valoda}}.",
 	"cowatch.noControl": "Jums nav piešķirta atskaņotāja vadība.",
-	"cowatch.overlay.catchUp": "Atpalicība: {seconds, number} s · panākt",
 	"cowatch.overlay.joining": "Pievienojas…",
 	"cowatch.overlay.sourceAway": "Tas, kurš ieslēdza šo filmu, ir aizgājis: tā turpina rādīt, kamēr pietiek bufera",
 	"cowatch.overlay.start": "Sākt skatīšanos",

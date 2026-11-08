@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "កំណត់ឈ្មោះ ដើម្បីឱ្យអ្នកដទៃដឹងថាអ្នកណាកំពុងនិយាយ។ បើមិនដូច្នោះទេ អ្នកនឹងត្រូវបានហៅថា {name}។",
 	"cowatch.meta.invalid": "ព័ត៌មានលម្អិតភាពយន្តពីភាគីម្ខាងទៀតមិនត្រឹមត្រូវទេ៖ {what, select, cue {ឃ្លាអក្សររត់} track {បទអក្សររត់} trackNumber {លេខបទ} duplicate {បទអក្សររត់ស្ទួន} kind {ប្រភេទរបស់វា} notObject {មិនមែនជាវត្ថុ} tracks {បទអក្សររត់} title {ចំណងជើង} codec {កូឌិក} language {ភាសា} trackName {ឈ្មោះបទ} defaultFlag {ទង់លំនាំដើម} forcedFlag {ទង់បង្ខំ} supportedFlag {ទង់គាំទ្រ} reason {ហេតុផល} other {ភាសា}}។",
 	"cowatch.noControl": "អ្នកមិនទាន់ត្រូវបានផ្តល់សិទ្ធិគ្រប់គ្រងកម្មវិធីចាក់ទេ។",
-	"cowatch.overlay.catchUp": "យឺត {seconds, number} វិនាទី · តាមឱ្យទាន់",
 	"cowatch.overlay.joining": "កំពុងចូលរួម…",
 	"cowatch.overlay.sourceAway": "អ្នកដែលដាក់ភាពយន្តនេះបានចាកចេញហើយ៖ វានៅតែចាក់បន្តរហូតដល់ផ្នែកដែលបានផ្ទុកទុក",
 	"cowatch.overlay.start": "ចាប់ផ្តើមមើល",

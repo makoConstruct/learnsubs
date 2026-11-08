@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Nustatykite vardą, kad kiti žinotų, kas kalba. Kitaip būsite rodomi kaip {name}.",
 	"cowatch.meta.invalid": "Netinkami kito žiūrovo atsiųsti filmo duomenys: {what, select, cue {subtitras} track {subtitrų takelis} trackNumber {takelio numeris} duplicate {pasikartojantys subtitrų takeliai} kind {jo tipas} notObject {ne objektas} tracks {subtitrų takeliai} title {pavadinimas} codec {kodekas} language {kalba} trackName {takelio pavadinimas} defaultFlag {numatytojo takelio žymė} forcedFlag {priverstinio rodymo žymė} supportedFlag {palaikymo žymė} reason {priežastis} other {kalba}}.",
 	"cowatch.noControl": "Jums nesuteikta grotuvo valdymo teisė.",
-	"cowatch.overlay.catchUp": "Atsilikimas {seconds, number} s · pasivyti",
 	"cowatch.overlay.joining": "Prisijungiama…",
 	"cowatch.overlay.sourceAway": "Šį filmą paleidęs žiūrovas išėjo: filmas rodomas tol, kol užtenka buferio",
 	"cowatch.overlay.start": "Pradėti žiūrėti",

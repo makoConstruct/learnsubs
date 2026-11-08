@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "யார் பேசுகிறார்கள் என்பது மற்றவர்களுக்குத் தெரிய ஒரு பெயரை அமைக்கவும். இல்லையெனில் நீங்கள் {name} எனக் காட்டப்படுவீர்கள்.",
 	"cowatch.meta.invalid": "மற்ற சக பயனரிடமிருந்து வந்த திரைப்பட விவரங்கள் செல்லாதவை: {what, select, cue {ஒரு வசன வரி} track {ஒரு வசன வரி டிராக்} trackNumber {ஒரு டிராக் எண்} duplicate {ஒரே மாதிரியான வசன வரி டிராக்குகள்} kind {அதன் வகை} notObject {ஒரு பொருள் (object) அல்ல} tracks {வசன வரி டிராக்குகள்} title {தலைப்பு} codec {ஒரு கோடெக்} language {ஒரு மொழி} trackName {ஒரு டிராக் பெயர்} defaultFlag {ஒரு இயல்புநிலைக் கொடி} forcedFlag {ஒரு கட்டாயக் கொடி} supportedFlag {ஒரு ஆதரவுக் கொடி} reason {ஒரு காரணம்} other {மொழி}}.",
 	"cowatch.noControl": "உங்களுக்கு பிளேயரின் கட்டுப்பாடு வழங்கப்படவில்லை.",
-	"cowatch.overlay.catchUp": "{seconds, number} வினாடி பின்னால் · ஈடுசெய்யவும்",
 	"cowatch.overlay.joining": "இணைகிறது…",
 	"cowatch.overlay.sourceAway": "இந்தத் திரைப்படத்தைத் திரையிட்டவர் வெளியேறிவிட்டார்: இடையகத்தில் ஏற்றப்பட்ட அளவு வரை அது தொடர்ந்து ஓடும்",
 	"cowatch.overlay.start": "பார்க்கத் தொடங்கு",

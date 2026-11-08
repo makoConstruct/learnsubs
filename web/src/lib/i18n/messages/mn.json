@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Хэн ярьж байгааг бусад мэдэхийн тулд нэрээ оруулна уу. Эс бөгөөс та {name} болно.",
 	"cowatch.meta.invalid": "Нөгөө хамтрагчаас ирсэн киноны мэдээлэл буруу байна: {what, select, cue {хадмалын мөр} track {хадмалын зам} trackNumber {замын дугаар} duplicate {давхардсан хадмалын замууд} kind {төрөл} notObject {объект биш} tracks {хадмалын замууд} title {гарчиг} codec {кодек} language {хэл} trackName {замын нэр} defaultFlag {өгөгдмөл тэмдэглэгээ} forcedFlag {албадмал тэмдэглэгээ} supportedFlag {дэмжлэгийн тэмдэглэгээ} reason {шалтгаан} other {хэл}}.",
 	"cowatch.noControl": "Танд тоглуулагчийг удирдах эрх өгөөгүй байна.",
-	"cowatch.overlay.catchUp": "{seconds, number} с хоцорсон · гүйцэх",
 	"cowatch.overlay.joining": "Нэгдэж байна…",
 	"cowatch.overlay.sourceAway": "Энэ киног тавьсан хүн гарсан: буфер хийгдсэн хэсэг хүртэл үргэлжлэн тоглоно",
 	"cowatch.overlay.start": "Үзэж эхлэх",

@@ -127,7 +127,6 @@
 	"cowatch.identity.nudge": "Vendosni një emër që të tjerët ta dinë kush po flet. Përndryshe do të jeni {name}.",
 	"cowatch.meta.invalid": "Të dhënat e filmit nga pjesëmarrësi tjetër janë të pavlefshme: {what, select, cue {një rresht titrash} track {një pistë titrash} trackNumber {një numër piste} duplicate {pista titrash të dyfishta} kind {lloji i tij} notObject {nuk është objekt} tracks {pistat e titrave} title {titulli} codec {një kodek} language {një gjuhë} trackName {një emër piste} defaultFlag {një shenjë e parazgjedhjes} forcedFlag {një shenjë e titrave të detyruara} supportedFlag {një shenjë e mbështetjes} reason {një arsye} other {gjuha}}.",
 	"cowatch.noControl": "Nuk ju është dhënë kontrolli i luajtësit.",
-	"cowatch.overlay.catchUp": "{seconds, number} s mbrapa · arrini të tjerët",
 	"cowatch.overlay.joining": "Po hyni…",
 	"cowatch.overlay.sourceAway": "Ai që e vuri këtë film është larguar: filmi vazhdon sa është ngarkuar",
 	"cowatch.overlay.start": "Filloni shikimin",
