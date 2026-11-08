@@ -6,7 +6,7 @@ export const KINDS: readonly Kind[] = ['transcribe', 'gloss', 'align', 'readings
 // for. Their influences go by their own dialogue, trChars, or the source's if that's more: a long cue merges every source
 // cue it overlaps (pair.build_units), so few characters of track can still be a whole film of questions.
 export type Q = { minutes: number; transcriber?: string; srcChars: number; srcGuessed: boolean; trChars: number;
-                  align?: boolean; aids: boolean; translations: number; noGloss?: boolean };
+                  align: boolean; aids: boolean; translations: number; noGloss?: boolean };
 export type Estimator = { rates: Record<string, number>; low: number; high: number; cpm: number; n: number;
                           r2: Partial<Record<Kind, number>>; fittedAt: number };
 // Gloss, influence and cpm as measured on a 23-minute Japanese episode transcribed and translated twice (2026-10-30:

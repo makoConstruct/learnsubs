@@ -30,7 +30,6 @@ async function clean(ctx: MutationCtx, table: Table, row: Doc<Table>) {
 		// Uploads abandoned before deleteAbandoned was scheduled for them.
 		if (abandoned(job) && (job.finishedAt ?? job._creationTime) < Date.now() - ABANDONED_LIFETIME) return void await db.delete(job._id);
 		if (job.run !== undefined || job.seq !== undefined) await db.patch(job._id, { run: undefined, seq: undefined }); // now in jobRuns
-		if (job.q?.mms !== undefined) { const { mms, ...q } = job.q; await db.patch(job._id, { q: { ...q, align: mms } }); } // q.align's old name
 	} else {
 		// The free pools' counts move to `counters`, unless a start has made those rows since.
 		const s = row as Doc<'settings'>;
