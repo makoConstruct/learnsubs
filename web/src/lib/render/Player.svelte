@@ -492,6 +492,11 @@
 				<button class="icon-button report-flag" type="button" onclick={() => report({ category: sync ? 'together' : 'playback' })} aria-label={t('report.link')} title={t('report.link')}>
 					<PlayerIcon name="flag" />
 				</button>
+				{#if !fullscreenActive}
+					<button class="icon-button tight-toggle" type="button" onclick={() => (tight = !tight)} aria-label={t('watch.player.tight')} aria-pressed={tight} title={t('watch.player.tight')}>
+						<PlayerIcon name="tight" />
+					</button>
+				{/if}
 				<button class="icon-button" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? t('watch.player.fullscreenExit') : t('watch.player.fullscreen')} title={expanded || isFullscreen ? t('watch.player.fullscreenExitTitle') : t('watch.player.fullscreenTitle')} aria-keyshortcuts="f">
 					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
 				</button>
@@ -525,7 +530,6 @@
 		<label><span class="translation-label">{dual ? t('watch.player.lowerTranslation') : t('watch.player.translation')}</span> <select bind:value={selectedTranslation} onchange={(e) => chooseTranslation(Number(e.currentTarget.value))}>{#each learnsub.translations as x, i (i)}<option value={i}>{t('translation.label', { language: languageName(x.language), kind: x.kind })}</option>{/each}</select></label>
 	{/if}
 	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> {t('watch.player.spokenWords')}</label>{/if}
-	<label class="tight-choice"><input type="checkbox" bind:checked={tight} /> {t('watch.player.tight')}</label>
 	{#if !plain}{@render sizeChoice(t('watch.player.spokenSize'), 'spoken')}{@render sizeChoice(t('watch.player.translationSize'), 'translation')}{:else}{@render sizeChoice(t('watch.player.subtitleSize'), 'plain')}{/if}
 	{#if readingAids}<Readings {lang} has={hasReadings} />{/if}
 	<label>{plain ? t('watch.player.timingOffset') : t('watch.player.fileSync')} <input type="number" step="0.05" bind:value={offset} /> {t('watch.player.seconds')}</label>
@@ -568,7 +572,7 @@
 		.stage.with-side:not(.side-over) .side { flex-basis: 260px; max-width: none; }
 		.stage.with-side:not(.side-over) .grip { display: none; }
 		.learn-player:not(:fullscreen):not(.expanded) .viewport { height: auto; aspect-ratio: var(--ar); }
-		.tight-choice { display: none; } /* narrow, the film is always at its own height */
+		.icon-button.tight-toggle { display: none; } /* narrow, the film is always at its own height */
 	}
 	.picture { position: absolute; width: min(100cqw, calc(100cqh * var(--ar))); height: min(100cqh, calc(100cqw / var(--ar))); left: 50%; top: 50%; transform: translate(-50%, -50%); container-type: size; }
 	video { display: block; width: 100%; height: 100%; }

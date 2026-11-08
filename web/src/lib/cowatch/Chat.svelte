@@ -351,7 +351,8 @@
 	form { padding: 8px 12px 10px; }
 	textarea { display: block; width: 100%; font: inherit; color: inherit; background: #ffffff0d; border: 0; border-radius: 6px; padding: 8px 10px; resize: none; overflow: hidden; white-space: nowrap; }
 	textarea:focus { outline: 2px solid #ffffff40; }
-	.overlay { text-shadow: 0 1px 2px #000, 0 0 6px #000; }
+	/* Over the picture, a hard 1 px outline from eight unblurred shadows: crisp on light, dark and busy frames alike. */
+	.overlay { --rim: oklch(.13 0 0); text-shadow: 1px 0 var(--rim), -1px 0 var(--rim), 0 1px var(--rim), 0 -1px var(--rim), 1px 1px var(--rim), -1px -1px var(--rim), 1px -1px var(--rim), -1px 1px var(--rim); }
 	.overlay .roster { border-bottom: 0; }
 	.overlay .hint { background: #00000080; }
 	.overlay textarea { background: #00000059; }
