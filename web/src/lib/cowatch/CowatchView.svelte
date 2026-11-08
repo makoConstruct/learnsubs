@@ -21,6 +21,7 @@
 	import ReportButton from '../report/ReportButton.svelte';
 	import { provide, watchErrors } from '../report/context.svelte';
 	import { record } from '../report/log';
+	import { showHeadTitle } from '../head-title.svelte';
 
 	// A watching-together session's page (/watch?cowatch=TOKEN), the same for everyone in it. Someone new picks a
 	// name; someone coming back (after a reload) is let straight in as themselves.
@@ -30,6 +31,7 @@
 	const exists = useQuery(api.cowatch.exists, () => (session ? 'skip' : { token }));
 	// The film's other titles are looked up here, not sent, so each viewer reads their own language's.
 	const shownFilm = $derived(session?.film);
+	showHeadTitle(() => shownFilm?.title);
 	// By the string: the room's film is a new object at each change of the room (every status), and new args subscribe again.
 	const filmFp = $derived(session?.film?.fp);
 	const filmFiles = useQuery(api.entries.byFile, () => (filmFp ? { fp: filmFp } : 'skip'));

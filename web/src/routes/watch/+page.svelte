@@ -41,6 +41,7 @@
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
 	import { describe, record } from '#lib/report/log.ts';
+	import { showHeadTitle } from '#lib/head-title.svelte.ts';
 
 	// ?entry=N plays an archive entry, sealed with the key of the video it was made from: it opens with the viewer's
 	// copy and carries its own text. Without it, a plain video.
@@ -402,6 +403,7 @@
 	let player: Player | undefined = $state();
 	let sharing = $state(false), shareBusy = $state(false), shareError = $state('');
 	const title = $derived(entry.data?.title ?? picked.file?.name ?? t('watch.defaultTitle'));
+	showHeadTitle(() => entry.data?.title);
 
 	// Problem reports (the player adds its own, and a cowatch session its own).
 	watchErrors('watch', () => [error, sourceError, subtitleError, addError, subsError, shareError, searchError]);

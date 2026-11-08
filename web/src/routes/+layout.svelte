@@ -13,6 +13,7 @@
 	import { openReport } from '#lib/report/context.svelte.ts';
 	import { install, record } from '#lib/report/log.ts';
 	import { safePage } from '#lib/report/redact.ts';
+	import { headTitle } from '#lib/head-title.svelte.ts';
 
 	let { children }: LayoutProps = $props();
 	// No "leave site?" prompt: cowatch always has a heartbeat or signal in flight, and none of it needs keeping.
@@ -56,6 +57,7 @@
 	<div class="bar" bind:this={bar} ontransitionend={() => { animating = false; measure(); }}>
 		<div class="wrap">
 			<a class="brand" href="/"><span>{t('nav.brand.1')}</span> <span>{t('nav.brand.2')}</span></a>
+			{#if headTitle.text}<span class="head-title" dir="auto">{headTitle.text}</span>{/if}
 			<nav class="site-nav" aria-label={t('nav.site')}>
 				<a href="/listings" aria-current={here('/listings')}>{t('nav.listings')}</a>
 				<a href="/watch" aria-current={here('/watch')}>{t('nav.player')}</a>
