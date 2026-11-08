@@ -259,6 +259,8 @@
 	"error.site.duplicateEpisode": "This episode has duplicate library identities. Ask the archive administrator to correct it.",
 	"error.site.badLookup": "Enter a title and valid search language code.",
 	"error.site.lookupBusy": "Metadata lookup is busy. Retry shortly or create unverified.",
+	"error.metadata.timeout": "The search took too long. Try again, or continue without a match.",
+	"error.metadata.timeoutRetry": "The search took too long. Try again.",
 	"error.site.titleCount": "Search between one and six titles.",
 	"error.site.pageSize": "Page size must be from 1 to 100.",
 	"error.site.badCursor": "Invalid library cursor.",

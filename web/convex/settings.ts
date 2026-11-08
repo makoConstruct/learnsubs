@@ -73,13 +73,13 @@ export async function patchSettings(ctx: MutationCtx, patch: Partial<Doc<'settin
 	else await ctx.db.insert('settings', { ...DEFAULTS, ...patch });
 }
 
-/** What /get needs to know before offering to make a learnsub. */
+/** What /get needs to know before offering to make a learnsub. `upgrading`: jobs are held for a release, not switched off. */
 export const open = query({
 	args: {},
 	handler: async (ctx) => {
 		const s = await getSettings(ctx.db);
 		const paused = !!await ctx.db.query('releaseLocks').first();
-		return { jobs: !s.lockAll && !paused, transcribe: !s.lockAll && !s.lockTranscribe && !paused,
+		return { jobs: !s.lockAll && !paused, transcribe: !s.lockAll && !s.lockTranscribe && !paused, upgrading: paused,
 			pipelineFormatVersion: pipelineFormatVersion() };
 	}
 });

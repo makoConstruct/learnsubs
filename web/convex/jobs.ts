@@ -50,7 +50,7 @@ const MAX_FP = 200, MAX_TITLE = 300;
 function checkSizes(a: { fp: string; size: number; srcChars?: number; trChars?: number; title?: string }) {
 	if (a.fp.length > MAX_FP || !Number.isSafeInteger(a.size) || a.size < 0 || (a.title?.length ?? 0) > MAX_TITLE)
 		throw new Error('bad file');
-	if ([a.srcChars, a.trChars].some((n) => (n ?? 0) > MAX_CHARS)) throw new ConvexError('These subtitles are too long to process.');
+	if ([a.srcChars, a.trChars].some((n) => (n ?? 0) > MAX_CHARS)) throw userError('make.subsTooLong');
 }
 
 /** Whether a stream summary is small enough to keep on a job. */
@@ -100,7 +100,9 @@ export const create = mutation({
 		if (!Number.isFinite(a.minutes) || a.minutes <= 0 || a.minutes > 360)
 			throw userError('make.badLength');
 		if (!a.target || !isTranslationLanguage(a.target)) throw userError('make.reloadLanguage');
-		if (a.trLanguage !== undefined && !isTranslationLanguage(a.trLanguage)) throw userError('make.badSubtitleLanguage');
+		// Translation subtitles in the spoken language aren't a translation (as addTranslation).
+		if (a.trLanguage !== undefined && (!isTranslationLanguage(a.trLanguage) || normalizeLanguage(a.trLanguage) === normalizeLanguage(a.lang)))
+			throw userError('make.badSubtitleLanguage');
 		if (a.anchorOffsetSeconds !== undefined && !a.entryId) throw new Error('bad offset');
 		// Compatible copies match within a lag of 5 s. Beyond this, the source's subtitles would show for nobody.
 		if (a.anchorOffsetSeconds !== undefined && !(Math.abs(a.anchorOffsetSeconds) <= MAX_ANCHOR_OFFSET)) throw userError('make.reloadFile');
@@ -284,7 +286,7 @@ export const uploadUrl = mutation({
 		if (job.sourceId && role !== 'tr_subs') throw new Error('an addition uploads only its subtitles');
 		if (bytes === undefined) throw userError('make.reloadFile'); // a tab from before uploads were sized
 		if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error('bad size');
-		if (bytes > UPLOAD_BYTES[role]) throw new ConvexError('This file is too large to process.');
+		if (bytes > UPLOAD_BYTES[role]) throw userError('make.fileTooLarge');
 		const key = `jobs/${jobId}/${role}`;
 		await ctx.db.patch(jobId, { inputs: [...job.inputs.filter((i) => i.role !== role), { role, key }] });
 		return r2.generateUploadUrl(key, bytes);

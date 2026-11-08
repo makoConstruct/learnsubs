@@ -248,19 +248,19 @@ describe('job endings', () => {
 });
 
 describe('how much a job can bring', () => {
-	it('uploads are of a stated size, within what can be processed', async () => {
+	it('uploads are of a stated size, within what can be processed, and one too large says so in the viewer\'s language', async () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio' })).rejects.toThrow(/make.reloadFile/);
-		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio', bytes: 2 ** 28 + 1 })).rejects.toThrow(/too large/);
-		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'src_subs', bytes: 2 ** 26 + 1 })).rejects.toThrow(/too large/);
+		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio', bytes: 2 ** 28 + 1 })).rejects.toMatchObject({ data: { code: 'make.fileTooLarge' } });
+		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'src_subs', bytes: 2 ** 26 + 1 })).rejects.toMatchObject({ data: { code: 'make.fileTooLarge' } });
 		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio', bytes: -1 })).rejects.toThrow(/bad size/);
 		expect(await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio', bytes: 2 ** 28 })).toMatchObject({ key: `jobs/${jobId}/audio` });
 	});
-	it('text no file has, and more dialogue than can be processed, are refused', async () => {
+	it('text no file has, and more dialogue than can be processed, are refused, the dialogue with a catalogue code', async () => {
 		const t = convexTest(schema, modules);
 		for (const bad of [{ fp: 'x'.repeat(201) }, { title: 'x'.repeat(301) }, { size: -1 }])
 			await expect(t.mutation(api.jobs.create, { ...input, ...bad })).rejects.toThrow(/bad file/);
-		await expect(t.mutation(api.jobs.create, { ...input, trChars: 5_000_001 })).rejects.toThrow(/too long/);
+		await expect(t.mutation(api.jobs.create, { ...input, trChars: 5_000_001 })).rejects.toMatchObject({ data: { code: 'make.subsTooLong' } });
 		await t.mutation(api.jobs.create, { ...input, trChars: 5_000_000 });
 	});
 });

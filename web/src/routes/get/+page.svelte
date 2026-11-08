@@ -87,6 +87,8 @@
 	let separateFor = $state.raw<File | null>(null);
 	const standing = $derived(separateFor && separateFor === picked.file ? matches.filter((m) => !m.compatible) : matches);
 	const found = $derived(standing.find((m) => m.audioTrack === audioTrack) ?? standing.find((m) => m.audioTrack === null));
+	// What the form says the file is: one set aside as not this video, one known for another of its tracks, or new.
+	const unknownAs = $derived(separateFor && separateFor === picked.file ? 'separate' : standing.length ? 'track' : 'new');
 	let trackStartedFor = $state<File | null>(null); // the file a known track has been started on, once it could be
 	// The family a new source is being made in, by this file: it opens the form from Found, for the track and language it's for.
 	let makingFor = $state.raw<NonNullable<typeof found>['entry'] | null>(null);
@@ -100,6 +102,7 @@
 	const seriesClear = $derived(!!makingFor || seriesReady);
 	let textTracks = $derived(subTracks.filter((t) => TEXT_CODECS.includes(t.codec)));
 	let minutes = $derived(Math.round((audio.find(t => t.number === audioTrack)?.seconds ?? 0) / 60));
+	const tooShort = $derived(!!audio.length && minutes === 0); // under 30 s: jobs.create refuses 0 minutes
 	// Subtitles are read as soon as they're chosen, so the cost offered is on their length, not guessed from minutes: an
 	// added file when added, and every text track of the video in one pass over it, once the form shows. Start uploads
 	// what was read here. A pass that fails leaves the tracks to Start, which reads them itself and stops if they cost more.
@@ -170,7 +173,7 @@
 	const refused = $derived(offer.data?.kind === 'signIn' || offer.data?.kind === 'credit');
 	const needsIdentity = $derived(!selectedWork && !makingFor);
 	// Make stays pressable while any of these hold; each shows on its own field, orange where the visitor has to act.
-	const blocked = $derived(!audio.length || open.data?.jobs === false || needsIdentity || !seriesClear || !lang || pipelineFormatVersion < LAYERS_VERSION || refused || subsPending || noDialogue || !offer.data);
+	const blocked = $derived(!audio.length || tooShort || open.data?.jobs === false || needsIdentity || !seriesClear || !lang || pipelineFormatVersion < LAYERS_VERSION || refused || subsPending || noDialogue || !offer.data);
 
 	// Apply the context once both asynchronous reads are ready, then preserve user choices.
 	let defaultsFor: { file: File; seriesId: string } | undefined;
@@ -225,7 +228,12 @@
 			lang = spokenDefault();
 			pickDefaults();
 		} catch (err) {
-			if (picked.file === f) error = err instanceof Error ? err.message : String(err);
+			// A file that can't be read (moved, or no longer readable) goes back to the drop zone, with why.
+			if (picked.file === f) {
+				error = err instanceof Error ? err.message : String(err);
+				Object.assign(picked, { file: null, handle: null, fp: null });
+				probing = false;
+			}
 		} finally {
 			if (picked.file === f) probing = false;
 		}
@@ -246,7 +254,8 @@
 	}
 	function pickSubtitles() {
 		const tracks = textTracks.map(t => ({ ...t, supported: true }));
-		const tr = defaultSubtitles(tracks, nativeLanguage.code);
+		// Translation subtitles are never in the spoken language: when that's the viewer's own, none is chosen for them.
+		const tr = lang === nativeLanguage.code ? null : defaultSubtitles(tracks, nativeLanguage.code);
 		pickSpokenSubtitles();
 		trSubs = tr !== null ? { kind: 'track', number: tr } : { kind: 'none' };
 		trLanguagePick = null;
@@ -256,7 +265,7 @@
 		const titles = makingFor?.media?.titles ?? selectedWork?.metadata?.titles ?? series?.metadata?.titles ?? [];
 		return !!lang && likelyDub(lang, titles.filter(t => t.native).map(t => t.language), audio.map(a => a.language));
 	});
-	let spokenChosen = false;
+	let spokenChosen = $state(false);
 	function pickSpokenSubtitles() {
 		spokenChosen = false;
 		const src = lang && !dub ? defaultSpokenSubtitles(textTracks.map(t => ({ ...t, supported: true })), lang) : null;
@@ -355,7 +364,7 @@
 		const target = nativeLanguage.code, translationLanguage = trLanguage;
 		operation?.abort(); const active = operation = new AbortController();
 		error = '';
-		if (open.data && !open.data.jobs) return void (error = t('error.make.off'));
+		if (open.data && !open.data.jobs) return void (error = t(open.data.upgrading ? 'error.make.upgrading' : 'error.make.off'));
 		if (open.data && !open.data.transcribe && srcSubs.kind === 'none')
 			return void (error = t('error.make.transcribeOff'));
 		making = true; held = []; madeJob = undefined;
@@ -476,11 +485,11 @@
 {/snippet}
 
 <div class="mast measure">
-	<h1>{t(`make.get.title.${makingFor && view === 'new' ? 'found' : view}`)}</h1>
+	<h1>{t(`make.get.title.${makingFor && view === 'new' ? 'found' : view === 'new' && unknownAs === 'track' ? 'track' : view}`)}</h1>
 	{#if !makingFor || view !== 'new'}
 	<p class="intro">
 		{#if view === 'found'}{t('make.get.intro.found')}
-		{:else if view === 'new'}{t('make.get.intro.new')}
+		{:else if view === 'new'}{t(`make.get.intro.${unknownAs}`)}
 		{:else if view === 'making'}{t('make.get.intro.making')}
 		{:else}{t('make.get.intro.choose')}{/if}
 	</p>
@@ -549,6 +558,7 @@
 		<span class="dd">
 			{#if audio.length}
 				{@render audioSelect('audio')}
+				{#if tooShort}<span class="error small needs" style="display:block">{t('error.make.tooShort')}</span>{/if}
 			{:else}<span class="error needs">{t('make.get.noAudio')}</span>{/if}
 		</span>
 		{#each [['src', lang ? t('make.get.subsIn', { language: languageName(lang) }) : t('make.get.subsSpoken')], ['tr', t('make.get.subsTranslation')]] as const as [side, label] (side)}
@@ -576,7 +586,7 @@
 				{/if}
 				{#if side === 'src' && srcSubs.kind === 'none' && open.data && !open.data.transcribe}
 					<span class="error small needs" style="display:block">{t('make.get.transcribeOffNeedSubs')}</span>
-				{:else if side === 'src' && srcSubs.kind === 'none' && !dub}
+				{:else if side === 'src' && srcSubs.kind === 'none' && !dub && !spokenChosen}
 					<span class="caution small">
 						<i aria-hidden="true">!</i> {t('make.get.noSpokenTrack')}</span>
 				{:else if side === 'src' && dub && srcSubs.kind !== 'none'}
@@ -599,7 +609,7 @@
 		<span class="dt"></span>
 		<span class="dd">
 			{#if pipelineFormatVersion < LAYERS_VERSION}<p class="error needs" style="margin-top:12px">{t('make.get.processingUpdating')}</p>{/if}
-			{#if open.data?.jobs === false}<p class="error needs" style="margin-top:12px">{t('error.make.off')}</p>{/if}
+			{#if open.data?.jobs === false}<p class="error needs" style="margin-top:12px">{t(open.data.upgrading ? 'error.make.upgrading' : 'error.make.off')}</p>{/if}
 			{#if subsPending && lang}
 				<p class="dim" style="margin-top:12px" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(tracksProgress)}</p>
 			{:else if offer.data}{@const o = offer.data}

@@ -53,7 +53,7 @@ export const claim = internalMutation({ args: {}, handler: async (ctx): Promise<
 	if (state.active && state.leaseUntil > now) return null;
 	if (state.active) {
 		const lost = await ctx.db.get(state.active);
-		if (lost?.status === 'running') await ctx.db.patch(lost._id, { status: lost.attempts >= 3 ? 'failed' : 'pending', error: 'Lookup timed out. Try again.', expiresAt: now + 15000 });
+		if (lost?.status === 'running') await ctx.db.patch(lost._id, { status: lost.attempts >= 3 ? 'failed' : 'pending', error: 'metadata.timeoutRetry', expiresAt: now + 15000 });
 		await ctx.db.patch(state._id, { active: undefined, leaseUntil: 0 });
 	}
 	if (state.nextAt > now) { await ctx.scheduler.runAt(state.nextAt, internal.metadataBroker.pump, {}); return null; }

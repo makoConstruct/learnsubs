@@ -242,6 +242,11 @@ describe('versioned generation and independent retained keys',()=>{
   await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,target:'xx'})).rejects.toThrow(/make\.reloadLanguage/);
   await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,trLanguage:'xx'})).rejects.toThrow(/make\.badSubtitleLanguage/);
  });
+ it('refuses translation subtitles in the spoken language, as an addition does',async()=>{
+  const t=convexTest(schema,modules);
+  await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,trLanguage:'ja'})).rejects.toMatchObject({data:{code:'make.badSubtitleLanguage'}});
+  await t.mutation(api.jobs.create,{...createInput,audioTrack:0,trLanguage:'en'});
+ });
  it('fails before contacting paid services when key protection is unavailable',async()=>{
   const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0});
   await t.run(ctx=>ctx.db.patch(jobId,{status:'queued'}));

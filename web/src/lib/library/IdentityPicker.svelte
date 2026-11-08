@@ -2,7 +2,7 @@
  import { onDestroy, untrack } from 'svelte';
  import { useConvexClient, useQuery } from 'convex-svelte';
  import { t } from '../i18n/index.svelte';
- import { errorText } from '../errors';
+ import { errorText, storedErrorText } from '../errors';
  import { api } from '../../../convex/_generated/api';
  import type { Id } from '../../../convex/_generated/dataModel';
  import { createRequestGate } from './library';
@@ -142,7 +142,7 @@
   </li>{/each}</ul>
  {/if}
  <div aria-live="polite">
-  {#if error || result.data?.error}<p class="error small" role="alert">{error || result.data?.error} <ReportButton category="match" detail={error || result.data?.error} /></p><button class="linkbtn" type="button" onclick={search}>{t('site.picker.retry')}</button>
+  {#if error || result.data?.error}<p class="error small" role="alert">{error || storedErrorText(result.data?.error ?? '')} <ReportButton category="match" detail={error || result.data?.error} /></p><button class="linkbtn" type="button" onclick={search}>{t('site.picker.retry')}</button>
   {:else if searching}<p class="searching" role="status"><i aria-hidden="true"></i> {t('site.picker.searchingFor', { titles: searchTitles.join('”, “') })}</p>
   {:else if searched && ranked.candidates.length}<div class="notice ask needs" role="alert"><strong>{t('site.picker.oneOf')}</strong> <span class="small dim">{t('site.picker.results', { titles: searchTitles.join('”, “') })}</span></div>
   {:else if searched}<div class="notice ask needs" role="alert"><strong>{t('site.picker.nothing', { titles: searchTitles.join('”, “') })}</strong> <span class="small dim">{t('site.picker.nothingHelp')}</span>

@@ -83,6 +83,14 @@ it('bounds pending work and recovers a lost worker without accepting its late re
 	await t.mutation(internal.metadataBroker.finish, { id: first!.request._id, token: first!.token, data: { stale: true } });
 	expect((await t.query(internal.metadataBroker.poll, { id: first!.request._id }))?.data).toBeUndefined();
 });
+it('a request whose worker was lost is marked timed out with a code the picker translates, and tried again', async () => {
+	const t = convexTest(schema, modules);
+	const id = await t.mutation(internal.metadataBroker.enqueue, { key: 'lost', params: { action: 'wbgetentities' }, ttl: 10000 });
+	await t.mutation(internal.metadataBroker.claim, {});
+	vi.setSystemTime(Date.now() + 31000);
+	await t.mutation(internal.metadataBroker.claim, {});
+	expect(await t.run(ctx => ctx.db.get(id!))).toMatchObject({ status: 'running', attempts: 2, error: 'metadata.timeoutRetry' });
+});
 it('rejects invalid lookup languages and exposes queued state without creating works', async () => {
 	const t = convexTest(schema, modules);
 	await expect(t.mutation(api.metadata.request, { title: 'Film', language: 'bad|language', locale: 'en' })).rejects.toThrow();
@@ -316,7 +324,7 @@ it('times a lookup out at its expiry while its request waits, and expire still c
 	// The broker is cooling down past the lookup's expiry, so its request stays queued.
 	await t.run(ctx => ctx.db.insert('metadataBroker', { nextAt: start + 3600000, leaseUntil: 0, token: 0 }));
 	const id = await t.mutation(api.metadata.request, { title: 'Film', locale: 'en' });
-	expect(await settle(t, id, 700)).toMatchObject({ status: 'failed', error: 'Lookup timed out. Retry or create unverified.' });
+	expect(await settle(t, id, 700)).toMatchObject({ status: 'failed', error: 'metadata.timeout' });
 	expect(Date.now() - start).toBeLessThan(301000);
 	// Waiting 300 s costs at most one status check every 2 s.
 	expect(gets.metadataRequests).toBeLessThanOrEqual(155);
@@ -326,7 +334,7 @@ it('times a lookup out at its expiry while its request waits, and expire still c
 		await ctx.scheduler.runAfter(301000, internal.metadata.expire, { id: orphan });
 		return orphan;
 	});
-	expect(await settle(t, orphan, 700)).toMatchObject({ status: 'failed', error: 'Lookup timed out. Retry or create unverified.' });
+	expect(await settle(t, orphan, 700)).toMatchObject({ status: 'failed', error: 'metadata.timeout' });
 });
 it('labels a work type that is also its genre when the related cap leaves it out', async () => {
 	const t = convexTest(schema, modules), films = Array.from({ length: 12 }, (_, i) => `Q${i + 1}`);

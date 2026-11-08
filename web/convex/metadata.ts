@@ -50,7 +50,7 @@ export const results = query({ args: { ids: v.array(v.id('metadataLookups')), di
 export const source = internalQuery({ args: { id: v.id('metadataLookups') }, handler: (ctx, a) => ctx.db.get(a.id) });
 export const expire = internalMutation({ args: { id: v.id('metadataLookups') }, handler: async (ctx, { id }) => {
 	const lookup = await ctx.db.get(id);
-	if (lookup?.status === 'pending' && lookup.expiresAt <= Date.now()) await ctx.db.patch(id, { status: 'failed', error: 'Lookup timed out. Retry or create unverified.' });
+	if (lookup?.status === 'pending' && lookup.expiresAt <= Date.now()) await ctx.db.patch(id, { status: 'failed', error: 'metadata.timeout' });
 } });
 export const complete = internalMutation({ args: { id: v.id('metadataLookups'), candidates: v.optional(v.array(metadataValue)), error: v.optional(v.string()) }, handler: async (ctx, a) => {
 	const lookup = await ctx.db.get(a.id);

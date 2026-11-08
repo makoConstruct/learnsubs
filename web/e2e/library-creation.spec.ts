@@ -13,7 +13,7 @@ test.beforeAll(async () => {
 	const tsconfig = fixture('tsconfig.json', '{}');
 	const responses = fixture('responses.svelte.js', `export const response=$state({series:window.delaySeries?null:window.series,loading:!!window.delaySeries,fileRows:null});window.releaseSeries=()=>{response.series=window.series;response.loading=false;};`);
 	const client = fixture('client.js', `import {response} from '${responses}'; import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
-export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??4}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
+export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='metadata:results'?(args()==='skip'?null:window.lookupResult??null):name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?window.openSettings??{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??4}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
 }, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:name==='compatibility:fileAccess'?window.fileAccess??null:null; },
@@ -84,11 +84,33 @@ test('prefills editable anime hints with an unknown season and submits the confi
 	await page.evaluate(() => (window as any).leave());
 });
 
+test('a file that can\'t be read goes back to the drop zone, saying why, and another can be chosen', async ({ page }) => {
+	await page.addInitScript(() => {
+		const read = Blob.prototype.arrayBuffer;
+		(window as any).restoreReads = () => { Blob.prototype.arrayBuffer = read; };
+		Blob.prototype.arrayBuffer = () => Promise.reject(new DOMException('The requested file could not be read.', 'NotReadableError'));
+	});
+	await page.reload();
+	await expect(page.getByText('The requested file could not be read.')).toBeVisible();
+	await expect(page.getByText('Reading the file and checking the archive…')).toHaveCount(0);
+	await expect(page.getByText('Choose a film')).toBeVisible();
+	await page.evaluate(() => (window as any).restoreReads());
+	await page.locator('input[type=file][accept="video/*,.mkv,.mp4,.webm"]').setInputFiles({ name: 'Film.2001.mp4', mimeType: 'video/mp4', buffer: Buffer.from('fixture movie') });
+	await expect(page.getByRole('heading', { name: 'Not in the archive yet' })).toBeVisible();
+	await expect(page.getByText('The requested file could not be read.')).toHaveCount(0);
+});
+
 test('a filename without a title falls back to the container title tag and searches it straight away', async ({ page }) => {
 	await page.addInitScript(() => { (window as any).filename = 'VID_20240101_123456.mp4'; (window as any).mediaTitles = ['Spirited Away (2001) 1080p']; });
 	await page.reload();
 	await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toHaveValue('Spirited Away');
 	await expect.poll(() => page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'metadata:request').map((c: any) => c.args.title))).toEqual(['Spirited Away']);
+});
+
+test('a search that timed out says so in the viewer\'s language', async ({ page }) => {
+	await page.addInitScript(() => { (window as any).lookupResult = { status: 'failed', candidates: [], error: 'metadata.timeout' }; });
+	await page.reload();
+	await expect(page.getByRole('alert').filter({ hasText: 'The search took too long. Try again, or continue without a match.' })).toBeVisible();
 });
 
 test('a filename and tags without a title leave the title field required and unsearched', async ({ page }) => {
@@ -215,6 +237,49 @@ test('creation waits for a processing service that can write glosses in the view
  await refusesMake(page);
  await expect(page.getByText(/being updated to write glosses in your language/)).toBeVisible();
  expect(await page.evaluate(()=>(window as any).calls.filter((c:any)=>c.name!=='metadata:request'))).toEqual([]);
+});
+
+test('while a release holds jobs the form says it is being upgraded, not switched off', async ({ page }) => {
+	await page.addInitScript(() => { (window as any).openSettings = { jobs: false, transcribe: false, upgrading: true, pipelineFormatVersion: 4 }; });
+	await page.reload();
+	await page.getByRole('radio', { name: 'Film', exact: true }).check();
+	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	await expect(page.getByText('Learnsubs is being upgraded. Please try again shortly.')).toBeVisible();
+	await expect(page.getByText('Making learnsubs is switched off for now.')).toHaveCount(0);
+	await refusesMake(page);
+	await page.addInitScript(() => { (window as any).openSettings = { jobs: false, transcribe: false, upgrading: false, pipelineFormatVersion: 4 }; });
+	await page.reload();
+	await expect(page.getByText('Making learnsubs is switched off for now.')).toBeVisible();
+	await expect(page.getByText('Learnsubs is being upgraded. Please try again shortly.')).toHaveCount(0);
+});
+
+test('audio under 30 seconds is too short, said on the form before Start', async ({ page }) => {
+	await page.addInitScript(() => { Object.assign(window, { audioTracks: [{ number: 2, language: 'jpn', channels: 2, seconds: 20 }], duration: 20 }); });
+	await page.reload();
+	await page.getByRole('radio', { name: 'Film', exact: true }).check();
+	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	await expect(page.getByText('This video is too short to make a learnsub for.')).toBeVisible();
+	await refusesMake(page);
+	await expect(page.locator('.needs:visible').first()).toHaveText('This video is too short to make a learnsub for.');
+});
+
+test('translation subtitles are never chosen in the spoken language, even when that is the viewer\'s own', async ({ page }) => {
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'ja'); localStorage.setItem('learning-language', 'ja');
+		Object.assign(window, { filename: 'Film.2001.mkv', subtitleTracks: [{ number: 4, codec: 'S_TEXT/ASS', language: 'jpn', name: 'Japanese', isDefault: true, isForced: false }] }); });
+	await page.reload();
+	await expect(page.getByLabel('Japanese subtitles', { exact: true })).toHaveValue('t4');
+	await expect(page.getByLabel('Translation subtitles', { exact: true })).toHaveValue('none');
+});
+
+test('the nudge to add spoken-language subtitles is for a default of none, not for none chosen by hand', async ({ page }) => {
+	const nudge = page.getByText('No spoken-language track was selected automatically');
+	await page.addInitScript(() => { Object.assign(window, { filename: 'Film.2001.mkv', subtitleTracks: [{ number: 4, codec: 'S_TEXT/ASS', language: 'jpn', name: 'Japanese', isDefault: true, isForced: false }] }); });
+	await page.reload();
+	const spoken = page.getByLabel('Japanese subtitles', { exact: true });
+	await expect(spoken).toHaveValue('t4');
+	await spoken.selectOption('none');
+	await expect(spoken).toHaveValue('none');
+	await expect(nudge).toHaveCount(0);
 });
 
 test('creation prefers native-language dialogue over an earlier default signs-and-songs track', async ({ page }) => {
@@ -379,18 +444,20 @@ test.describe('a dual-audio file known for one track', () => {
  ] }); });
  const spoken = (page: Page) => page.getByRole('combobox', { name: 'Spoken language', exact: true });
  const newForm = (page: Page) => page.getByRole('heading', { name: 'Not in the archive yet' });
+ const trackForm = (page: Page) => page.getByRole('heading', { name: 'Not in the archive for this audio track yet' });
  const audio = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: 'Audio', exact: true });
  const watch = (page: import('@playwright/test').Page) => page.getByRole('link', { name: 'Watch it' });
  const form = (page: import('@playwright/test').Page) => page.locator('form').getByRole('button', { name: 'Make the learnsub' });
 
- test('shows Found on that track and the Make form on the other, keeping what the form holds', async ({ page }) => {
+ test('shows Found on that track and the Make form on the other, saying the file is known for another track, and keeps what the form holds', async ({ page }) => {
   await dual(known(1))({ page });
   await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
   await expect(audio(page)).toHaveValue('1');
   await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
   await expect(form(page)).toHaveCount(0);
   await audio(page).selectOption('2');
-  await expect(page.getByRole('heading', { name: 'Not in the archive yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not in the archive for this audio track yet' })).toBeVisible();
+  await expect(page.getByText('This file has a learnsub for another of its audio tracks. We can make one for this one now, and it will be kept for everyone after you.')).toBeVisible();
   await expect(watch(page)).toHaveCount(0);
   await page.getByRole('textbox', { name: 'Film title', exact: true }).fill('My own title');
   await audio(page).selectOption('1');
@@ -452,7 +519,7 @@ test.describe('a dual-audio file known for one track', () => {
   await expect(form(page)).toHaveCount(0);
   await expect(audio(page)).toBeEnabled();
   await audio(page).selectOption('2');
-  await expect(page.getByRole('heading', { name: 'Not in the archive yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not in the archive for this audio track yet' })).toBeVisible();
   await expect(spoken(page)).toBeEnabled();
   await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toBeVisible();
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
@@ -487,7 +554,7 @@ test.describe('a dual-audio file known for one track', () => {
   await expect(notMine(page)).toHaveCount(0);
  });
 
- test('a compatible copy\'s Found leads to an ordinary new family, with no check and no way back to the match', async ({ page }) => {
+ test('a compatible copy\'s Found leads to an ordinary new family, said to be separate, with no check and no way back to the match', async ({ page }) => {
   await page.addInitScript(() => { Object.assign(window, { filename: 'Film.2001.mp4', playable: 'work-1', compatStatus: { retention: true, automaticReuse: true },
    matchCandidates: [{ entryId: 'entry-7', no: 7, title: 'Film', lang: 'ja', registered: true, windows: [{ start: 0, duration: 30 }] }], failReference: true }); });
   await dual([copyRow(7, 1)])({ page });
@@ -495,6 +562,8 @@ test.describe('a dual-audio file known for one track', () => {
   await expect(makeAnother(page)).toBeVisible();
   await notMine(page).click();
   await expect(newForm(page)).toBeVisible();
+  await expect(page.getByText('We can make a separate learnsub for your copy now, and it will be kept for everyone after you.')).toBeVisible();
+  await expect(page.getByText(/Nobody has made a learnsub for this file yet/)).toHaveCount(0);
   await expect(watch(page)).toHaveCount(0);
   // The identity picker a new file has, the track unchanged and open to change.
   await expect(page.getByRole('textbox', { name: 'Film title', exact: true })).toHaveValue('Film');
@@ -561,7 +630,7 @@ test.describe('a dual-audio file known for one track', () => {
   await dual(known(1))({ page });
   await expect(spoken(page)).toHaveValue('ja');
   await audio(page).selectOption('2');
-  await expect(newForm(page)).toBeVisible();
+  await expect(trackForm(page)).toBeVisible();
   await expect(spoken(page)).toHaveValue('fr');
   await expect(page.getByRole('combobox', { name: 'French subtitles', exact: true })).toHaveValue('none');
   await audio(page).selectOption('1');
@@ -580,7 +649,7 @@ test.describe('a dual-audio file known for one track', () => {
  test('a language chosen on Found moves to its track and the form, and back to Found', async ({ page }) => {
   await dual(known(1))({ page });
   await spoken(page).selectOption('fr');
-  await expect(newForm(page)).toBeVisible();
+  await expect(trackForm(page)).toBeVisible();
   await expect(audio(page)).toHaveValue('2');
   await spoken(page).selectOption('ja');
   await expect(watch(page)).toBeVisible();

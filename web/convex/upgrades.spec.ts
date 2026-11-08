@@ -47,13 +47,14 @@ describe('what a release reads of the archive', () => {
 describe('a pause on starting jobs', () => {
  it('owns its release pause without changing manual settings',async()=>{
   const t=convexTest(schema,modules);
+  expect(await t.query(api.settings.open,{})).toMatchObject({jobs:true,upgrading:false});
   await t.mutation(internal.upgrades.beginRelease,{version,owner:'deploy-a'});
-  expect(await t.query(api.settings.open,{})).toMatchObject({jobs:false,transcribe:false});
+  expect(await t.query(api.settings.open,{})).toMatchObject({jobs:false,transcribe:false,upgrading:true}); // /get says it's being upgraded, not switched off
   await expect(t.mutation(internal.upgrades.beginRelease,{version,owner:'deploy-b'})).rejects.toThrow(/another/);
   await expect(t.mutation(internal.upgrades.endRelease,{owner:'deploy-b'})).rejects.toThrow(/another/);
   await t.run(ctx=>ctx.db.insert('settings',{lockAll:true,lockTranscribe:false,notifyOnUse:false,milestoneAt:[]}));
   await t.mutation(internal.upgrades.endRelease,{owner:'deploy-a'});
-  expect(await t.query(api.settings.open,{})).toMatchObject({jobs:false,transcribe:false});
+  expect(await t.query(api.settings.open,{})).toMatchObject({jobs:false,transcribe:false,upgrading:false});
  });
  it('counts the jobs a pause waits for',async()=>{
   const t=convexTest(schema,modules);
