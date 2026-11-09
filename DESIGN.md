@@ -91,12 +91,15 @@ archive will need materialized facet/group indexes; cursor pagination currently 
 
 ## Generated text
 
-When a film has no subtitles in the spoken language, the text is a Whisper transcript we generate. When it has no
-English subtitles, a gloss is generated: a very direct LLM translation of each spoken line on the same timings
-(`learnsubs/gloss.py`). The viewer may also request gloss alongside supplied English. It is written to `gloss.srt`
-and kept as a separate v2 translation, never replacing supplied English. Gloss remains optional; both tracks share
-source alignment but retain independent pairing/influence data. Jobs record their `generated` tracks, and Whisper
-and gloss spend is flagged `generated`.
+When a film has no subtitles in the spoken language, the text is a transcript we generate.
+
+**A gloss is always made** (decided 2026-11-10): every new source gets one in the viewer's language, also when the
+viewer supplied subtitles in that language. A gloss is a very direct LLM translation of each spoken line on the same
+timings (`learnsubs/gloss.py`), and it is the translation that teaches most: it exposes the most literal mapping
+between the words heard and the words read, where a subtitler's translation is free to move away from them. Supplied
+subtitles are kept beside it as their own translation and never replaced; the two share the source's word timing and
+each has its own pairing and influences. This roughly doubles the scoring of a job with supplied subtitles, and that
+cost is accepted. Jobs record their `generated` tracks, and transcription and gloss spend is flagged `generated`.
 
 - The console (`/console`) shows spend by kind and lists the generations. It runs only locally
   (`npm run console` in `web/`, using `../env`); the admin functions it calls are internal-only.
@@ -136,12 +139,34 @@ The site is shown in the viewer's own language, the same one glosses are written
 catalogue for it (`web/src/lib/i18n/`), English underneath. English is written by hand by area
 (`messages/en/*.json`); the other languages are written and reviewed by Claude message by message, never by a
 translation service (CLAUDE.md), and `web/scripts/check-catalogue.ts` checks each parses, takes the same arguments as
-its English, is in its language's script and was written from the current English. Server errors a
+its English, is in its language's script and, for the languages kept in step, was written from the current English. Server errors a
 person sees are codes, shown in their language. Arabic, Hebrew, Persian, Pashto and Urdu readers get the site right to
 left. The console and library admin stay English.
 
+**The catalogues are in two tiers** (decided 2026-11-10). The languages in `EVERY_CHANGE`
+(`web/scripts/catalogue.ts`) are brought up to date in the same change as their English. The others are brought up to
+date a whole catalogue at a time, in batches: until then a new message shows in English and a reworded one keeps its
+older translation, and the checker counts both as behind, not as problems. Keeping 77 catalogues in step with every
+change was 29% of all lines inserted in the repository from 2026-10-25 to 2026-11-10, and a whole-catalogue read keeps a
+language's terms more consistent than message-by-message edits.
+
+**Serbian is written in Latin script** (decided 2026-11-10): it is the more common script for general and web use.
+Not built yet: the registry still says `Cyrl`, the site's Serbian catalogue is in Cyrillic, and glosses already come
+back in Latin. The intended design is a viewer preference between the two scripts, Latin by default, with one stored
+text and the other script made from it by the letter-for-letter mapping: matching and scoring are the same for both.
+Cyrillic to Latin is exact; Latin to Cyrillic has to tell the letters lj, nj and dž from the pairs l+j, n+j and d+ž
+(nadživeti, injekcija), so the stored text should be the Cyrillic. Chinese is not decided: traditional to simplified
+is nearly letter for letter (`langs/zh.py` already reads traditional text that way), but simplified to traditional is
+one to many (发 is 發 or 髮) and the two also differ in vocabulary.
+
 ## Not built yet
 
+- Jobs that make a source first and then add each translation as its own step, as an added gloss is made today
+  (decided 2026-11-10). For that the source layer stores each line's shift: how far the aligner found the line's speech
+  from the line's own time. A new job uses the shift when it pairs a translation (`pair.pair_section`) and then
+  discards it, so a translation added later pairs without it. Storing it is a format change, so a hard cutover;
+  sources of supplied subtitles from before get a shift worked out from their stored word times. The translation half of coarse sync (`sync.py`,
+  against the source's line starts, no audio needed) moves into the add-a-translation step, which today skips it.
 - Accounts (Convex Auth), and per-viewer themes stored in Convex.
 - MP4 subtitle tracks, image subtitles (PGS/VobSub).
 - Backfilling cleanup for uploads abandoned before the 24-hour expiry mechanism was introduced.

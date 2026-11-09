@@ -36,10 +36,16 @@ as "enemy", "could not" as "was able to". Claude writes and reviews translations
 against its English (`messages/en/*.json`) with the language's grammar, register and terminology in mind (how `{language}`
 names fit, plural categories, one term per concept), keeps `messages/sources/<code>.json` equal to the English each
 message was written from, and runs `node --import tsx scripts/check-catalogue.ts <code>` (in `web/`), which must report
-0 problems. When English changes, update every language the same way. Say plainly where your command of a language is
-weak.
+0 problems. Say plainly where your command of a language is weak.
 
-Every new message is written and kept in 77 languages, so the bar for adding text is high. Before adding or rewording
+The catalogues are in two tiers (DESIGN.md, "Languages"). When English changes, update the languages in `EVERY_CHANGE`
+(`web/scripts/catalogue.ts`) the same way, in the same change. Leave the others as they are: a new message shows in
+English and a reworded one keeps its older translation until the user asks for a batch, which brings whole catalogues
+up to date (`check-catalogue.ts --behind` names what each lacks). The checker counts those as behind, not as problems.
+An older translation that no longer takes its English's arguments is a problem: take the message out of that
+catalogue and its `sources` file, so English shows.
+
+Every new message is still written in 77 languages in the end, so the bar for adding text is high. Before adding or rewording
 any translatable message, show the user the exact English and ask; don't add it as part of a change they approved in
 general terms. Prefer no text: a label the layout already explains, an existing message, or an untranslated technical
 term (TURN, NAT, kb/s). Hints, notes and explanations especially need the user's yes.

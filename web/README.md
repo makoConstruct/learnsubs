@@ -19,8 +19,9 @@ npm test              # the renderer port against render.py's output, and the fi
   SRT, WebVTT and ASS a viewer gives a new job, or a video embeds, into the same canonical text as pysubs2.
 - `src/lib/i18n/`: the site's words. `t('area.key', params)` in components; English in `messages/en/<area>.json`
   (ICU MessageFormat subset, `format.ts`); `catalogue.spec.ts` fails on a key used but not written, written but not
-  used, or written twice. After changing English, update every other language by hand (CLAUDE.md, "Translating the
-  site"), then `node --import tsx scripts/check-catalogue.ts` must report 0 problems for each. Server
+  used, or written twice. After changing English, update the languages kept in step with it by hand (`EVERY_CHANGE` in
+  `scripts/catalogue.ts`; the others in batches: CLAUDE.md, "Translating the site"), then
+  `node --import tsx scripts/check-catalogue.ts` must report 0 problems for each. Server
   errors a person sees: `userError('area.code')` (`convex/errors.ts`), English in `error.area.code`. E2E tests of
   behaviour that set another viewer language use `e2e/english-ui.ts`.
 - `src/lib/fingerprint.ts`: identifies a video file from its size and 16 sampled 64 KB chunks (BLAKE3).

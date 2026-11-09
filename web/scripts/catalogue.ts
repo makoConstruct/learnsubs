@@ -5,6 +5,12 @@ import registry from '../../learnsubs/langs/languages.json' with { type: 'json' 
 
 type Catalogue = Record<string, string>;
 
+/** The catalogues brought up to date in the same change as their English (DESIGN.md, "Languages"). The others are
+ * brought up to date a whole catalogue at a time, in batches: until then a new message shows in English and a reworded
+ * one keeps its older translation. */
+export const EVERY_CHANGE: readonly string[] = ['ar', 'de', 'es', 'fa', 'fr', 'he', 'hi', 'id', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru',
+	'th', 'tr', 'uk', 'vi', 'zh'];
+
 /** Why `translated` can't stand in for `english`, or null. */
 export function checkTranslation(english: string, translated: unknown): string | null {
 	if (typeof translated !== 'string' || !translated.trim()) return 'empty';
@@ -37,6 +43,23 @@ export function wrongScript(code: string, text: string): string | null {
 	const own = SCRIPTS[script]?.length ? plain.match(new RegExp(SCRIPTS[script].map((x) => `\\p{Script=${x}}`).join('|'), 'u')) : true;
 	const words = own ? [] : (plain.match(/\p{Script=Latin}+/gu) ?? []).filter((w) => w.length > 3 && !NAMES.has(w.toLowerCase()));
 	return words.length ? words.join('') : null;
+}
+
+/** A catalogue against English. `from`: the English each of its messages was written from (messages/sources).
+ * problems: what must be fixed now. behind: messages a batch language hasn't yet (English shows) or has from older
+ * English (its older translation shows, which must still take the arguments of the English now). same: messages left
+ * identical to English, which may be untranslated. */
+export function review(code: string, english: Catalogue, messages: Catalogue, from: Catalogue) {
+	const batched = !EVERY_CHANGE.includes(code);
+	const problems: string[] = [], behind: string[] = [];
+	for (const key of Object.keys(english)) {
+		if (!(key in messages)) { (batched ? behind : problems).push(batched ? key : `${key}: missing`); continue; }
+		const stray = wrongScript(code, messages[key]);
+		const why = checkTranslation(english[key], messages[key]) ?? (stray ? `letters from another script: ${stray}` : null);
+		if (why) problems.push(`${key}: ${why}`);
+		else if (from[key] !== english[key]) (batched ? behind : problems).push(batched ? key : `${key}: translated from older English`);
+	}
+	return { problems, behind, same: Object.keys(english).filter((key) => messages[key] === english[key]) };
 }
 
 /** Latin words a message in another script may contain on their own: product, format and technical names. */
