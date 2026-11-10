@@ -6,6 +6,9 @@ export const CURRENT_VERSION = 3;
  * `Timings` stays CURRENT_VERSION in memory. */
 export const LAYERS_VERSION = 5;
 export function validateTimings(raw: unknown): asserts raw is Timings { validateV3(raw); }
+/** Whether a learnsub has a translation to read: a source is published before its job's translations, and keeps none if
+ * the job made none. One without is no learnsub to the player (the plain video), so check this before `rebuild`. */
+export const hasTranslation = (t: Pick<Timings, 'translations'>) => t.translations.length > 0;
 /** Code points of a track's text: what a job's estimate counts of it (subs/analyse.ts `chars`, serve.dialogue_chars). */
 export const textChars = (track: { texts?: readonly (string | null)[] }) => (track.texts ?? []).reduce((n, text) => n + [...(text ?? '')].length, 0);
 /** Which translation a viewer reads: one in their language, of the kind they prefer (the maker's subtitles unless they

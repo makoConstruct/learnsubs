@@ -1,6 +1,7 @@
-/** The in-memory learnsub, which layers assemble into (layers.ts): translations in any language, several per learnsub.
- * learnsubs/timings.py validate_v3 keeps parity, but for the `provenance` the pipeline's export gives each translation,
- * which repeats its kind and isn't stored in a layer. */
+/** The in-memory learnsub, which layers assemble into (layers.ts): translations in any language, several per learnsub,
+ * or none, for a source published before its translations (versions.ts hasTranslation). learnsubs/timings.py
+ * validate_v3 keeps parity, but for the `provenance` the pipeline's export gives each translation, which repeats its kind
+ * and isn't stored in a layer, and for a learnsub with no translation, which the pipeline never exports. */
 export type Cue = [number, number, string];
 export interface CueTrack { cues: Cue[]; texts?: (string | null)[] }
 
@@ -70,7 +71,7 @@ export function validateV3(raw: unknown): asserts raw is Timings {
 	if (!object(raw) || raw.version !== 3) invalid('version');
 	validateMetadata(raw);
 	validateTrack(raw.source);
-	if (!Array.isArray(raw.translations) || !raw.translations.length) invalid('missing translation');
+	if (!Array.isArray(raw.translations)) invalid('translations');
 	const seen = new Set<string>();
 	for (const t of raw.translations as Translation[]) {
 		if (!object(t) || (t.kind !== 'subtitles' && t.kind !== 'gloss')) invalid('translation kind');

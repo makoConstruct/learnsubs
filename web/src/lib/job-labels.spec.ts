@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { downloadName, failure, jobKickerTail } from './job-labels';
+import { downloadName, failure, jobKickerTail, skippedReason } from './job-labels';
 
 it('names the download after the video when there is one', () => expect(downloadName('Film (2001).mkv', 'Film')).toBe('Film (2001).ass'));
 it('falls back to the title, made safe for a file system', () => {
@@ -21,4 +21,9 @@ it('says why a job failed by its code, and anything else as some other failure',
 	expect(failure('somethingNew')).toBe('other');
 	expect(failure(undefined)).toBe('other'); // a job from before codes: only its English error
 	expect(failure('constructor')).toBe('other');
+});
+it('a skipped reason is shown only for a code that has its own words', () => {
+	for (const code of ['subsCoverage', 'subsTooLong', 'noDialogue', 'freeLimit']) expect(skippedReason(code)).toBe(code);
+	// A code whose words are about a failed job, an unknown one, or none: the job page says nothing more than that it's ready.
+	for (const code of ['subsMismatch', 'keyMismatch', 'noReport', 'somethingNew', 'constructor', undefined]) expect(skippedReason(code)).toBeNull();
 });

@@ -11,7 +11,7 @@
 	import { DEFAULT_THEME } from '#lib/render/learnsub.ts';
 	import DownloadMenu from '#lib/DownloadMenu.svelte';
 	import type { Timings } from '#lib/render/timings.ts';
-	import { defaultTranslation } from '#lib/learnsub/versions.ts';
+	import { defaultTranslation, hasTranslation } from '#lib/learnsub/versions.ts';
 	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
 	import { nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { familyAccess, openLayers } from '#lib/learnsub/open-entry.ts';
@@ -22,7 +22,7 @@
 	import { errorText } from '#lib/errors.ts';
 	import { picked, readingsFor } from '#lib/picked.svelte.ts';
 	import { openVideo, recallJobVideo, recallKey, rememberJobVideo, rememberKey, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
-	import { downloadName, failure, jobKickerTail } from '#lib/job-labels.ts';
+	import { downloadName, failure, jobKickerTail, skippedReason } from '#lib/job-labels.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
@@ -97,7 +97,7 @@
 	// Reading aids are offered for any spoken language that has them; they start off for the viewer's own (readingsFor).
 	const readingAids = $derived(!!timings && !!aidsOf(timings.lang));
 	const built = $derived(
-		timings ? learnsubAss(timings, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readingsFor(timings.lang, nativeLanguage.code) : null) }, exportSelection) : null
+		timings && hasTranslation(timings) ? learnsubAss(timings, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readingsFor(timings.lang, nativeLanguage.code) : null) }, exportSelection) : null
 	);
 	const hasReadings = $derived.by(() => {
 		const read = timings?.translations[exportSelection]?.units.flatMap((u) => u.read ?? []) ?? [];
@@ -130,7 +130,11 @@
 			if (!(await client.query(api.jobs.isFile, { jobId, fp: print }))) throw new Error(t('make.job.notThisFile'));
 			fp = print;
 			if (h) { scanned.add(h); video = h; rememberJobVideo(jobId, h).catch(() => {}); }
-			key = j?.entryId ? (await familyAccess(client, j.entryId, f, print)).key : await fileKey(f);
+			// A job that adds to an entry seals with the family's key, which a compatible copy holds wrapped (familyAccess). A
+			// new entry's job seals with its video's own key, which becomes its family's: there is nothing to ask while it runs or
+			// once it fails, though it has its entry from when its source is published. A done job opens through its family,
+			// as it always has.
+			key = j?.entryId && (j.kind !== 'entry' || j.status === 'done') ? (await familyAccess(client, j.entryId, f, print)).key : await fileKey(f);
 			rememberKey(`job:${jobId}`, key);
 		} catch (err) {
 			loadError = t('make.job.useError', { name: f.name, reason: errorText(err) });
@@ -153,6 +157,7 @@
 			lang: j.lang, target: j.target, audioTrack: j.audioTrack, hasKey: !!key, fileShown: !!fp,
 			timings: timings ? { version: timings.version, translations: timings.translations.length } : null, ready: !!built, loadError, saveError }
 	} : undefined);
+	const skipped = $derived(skippedReason(j?.skippedCode));
 	const stamp = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 </script>
 
@@ -183,6 +188,7 @@
 			{:else if j.kind === 'gloss'}{t('make.job.progressGloss')}
 			{:else}{t('make.job.progress')}{/if}
 		</p>
+		{#if j.status === 'done' && skipped}<p class="intro">{t(`job.fail.${skipped}`)}</p>{/if}<!-- why the subtitles it was given aren't in it -->
 	</div>
 
 	{#if j.status === 'failed'}

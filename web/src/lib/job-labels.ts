@@ -19,3 +19,9 @@ export function jobKickerTail(job: { year?: number; media?: { kind: string; seas
 const FAILURES = new Set(['cancelled', 'expired', 'noReport', 'subsMismatch', 'subsCoverage', 'subsTooLong', 'noDialogue', 'freeLimit',
 	'audioLonger', 'keyMismatch']);
 export const failure = (code: string | undefined) => (code !== undefined && FAILURES.has(code) ? code : 'other');
+
+/** Why a done job's supplied subtitles weren't added, as its page says it (job.fail.<code>): only the codes a skipped
+ * translation is refused with (learnsubs/job.py check_chars, check_coverage; ingest.py), whose words fit subtitles that
+ * were left out. Any other says nothing. */
+const SKIPPED = new Set(['subsCoverage', 'subsTooLong', 'noDialogue', 'freeLimit']);
+export const skippedReason = (code?: string): string | null => (code !== undefined && SKIPPED.has(code) ? code : null);

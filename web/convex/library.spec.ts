@@ -135,16 +135,12 @@ describe('removing a layer', () => {
 			await t.mutation(internal.entries.removeTranslation, { no: 1, translationId });
 			expect(await translations(t)).toEqual([['layers/german.lse', true], ['layers/later.lse', false]]);
 		});
-		it("refuses a source's last current translation, naming entries.removeSource, and changes nothing", async () => {
+		it("takes a source's last current translation, leaving the source listed with none", async () => {
 			const t = convexTest(schema, modules), { entryId, sourceId, translationId } = await family(t);
-			await expect(t.mutation(internal.entries.removeTranslation, { no: 1, translationId })).rejects.toThrow('entries.removeSource');
-			// Another source's translation doesn't keep this one's learnsub valid, and a later replaced row isn't older.
-			const other = await addSource(t, entryId, 'other');
-			await addTranslation(t, entryId, other, 'other-gloss');
-			await addTranslation(t, entryId, sourceId, 'later', false);
-			await expect(t.mutation(internal.entries.removeTranslation, { no: 1, translationId })).rejects.toThrow('entries.removeSource');
-			expect(await translations(t)).toEqual([['layers/gloss.lse', true], ['layers/other-gloss.lse', true], ['layers/later.lse', false]]);
-			expect(await scheduled(t)).toEqual([]);
+			await t.mutation(internal.entries.removeTranslation, { no: 1, translationId });
+			expect(await translations(t)).toEqual([]);
+			expect(await scheduled(t)).toEqual([['layers/gloss.lse']]);
+			expect((await t.query(api.entries.layers, { entryId })).sources).toEqual([expect.objectContaining({ _id: sourceId, translations: [] })]);
 		});
 		it("refuses one of another entry's, and an entry that doesn't exist", async () => {
 			const t = convexTest(schema, modules), { translationId } = await family(t);

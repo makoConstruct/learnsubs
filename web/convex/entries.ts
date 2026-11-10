@@ -127,9 +127,6 @@ export const removeTranslation = internalMutation({
 		const rows = await ctx.db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', translation.sourceId)).collect();
 		const replaced = translation.current ? rows.slice(0, rows.findIndex((x) => x._id === translationId))
 			.filter((x) => !x.current && x.kind === translation.kind && x.language === translation.language).at(-1) : undefined;
-		// A source with no translation fails validation, which blocks releases.
-		if (translation.current && !replaced && !rows.some((x) => x.current && x._id !== translationId))
-			throw new Error(`Translation ${translationId} is its source's last current one: remove the source instead, with entries.removeSource.`);
 		const job = (await activeJobs(ctx.db, entry._id)).find((j) => j.sourceId === translation.sourceId);
 		if (job) throw new Error(`Job ${job._id} is ${job.status} on this translation's source: it would publish into it. Try again when it has ended.`);
 		await ctx.db.delete(translationId);
@@ -214,13 +211,20 @@ export const currentTranslations = async (db: DatabaseReader, sourceId: Id<'sour
 	subtitlesFirst((await db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect()).filter((x) => x.current));
 
 /** An entry's layers, oldest source first: public kinds, dates, counts and alignment offsets, with no object keys, engines or jobs.
- * A source may have no translation yet: it is published before they are (jobs.ts report). */
+ * A source may have no translation yet: it is published before they are (jobs.ts report). `making`: the job that made it
+ * is still queued or running, so translations may be on their way, and none is offered to be added (the job page says as
+ * much to anyone with the job's ID). */
 export const layers = query({
 	args: { entryId: v.id('entries') },
 	handler: async (ctx, { entryId }) => {
 		const sources = await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect();
+		const going = async (jobId?: Id<'jobs'>) => {
+			const job = jobId && await ctx.db.get(jobId);
+			return !!job && (job.status === 'queued' || job.status === 'running');
+		};
 		return { sources: await Promise.all(sources.map(async (s) => ({
 			_id: s._id, kind: s.kind, createdAt: s._creationTime, anchorOffsetSeconds: s.anchorOffsetSeconds, cues: s.cues, words: s.words,
+			making: await going(s.jobId),
 			translations: (await currentTranslations(ctx.db, s._id)).map((x) => ({ _id: x._id, kind: x.kind, language: x.language, cues: x.cues, createdAt: x._creationTime }))
 		}))) };
 	}

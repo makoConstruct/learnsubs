@@ -217,8 +217,8 @@ npx convex run --prod entries:removeSource '{"no": 26, "sourceId": "..."}'
 
 Each deletes the rows and their objects, for good, and refuses if the ID isn't in that entry or a job is queued or running on
 that source (or, for an entry's oldest source, is making a new source in the family). `removeTranslation` makes the latest
-translation it replaced current again, if there is one; it refuses a source's last current translation, as a source with none
-blocks releases: use `removeSource`. `removeSource` takes all the source's translations, current or not, and refuses a family's
+translation it replaced current again, if there is one; a source left with none plays as its video, with a gloss on
+offer. `removeSource` takes all the source's translations, current or not, and refuses a family's
 last source: use `entries:remove` or `entries:retire`. The jobs that made them stay, as history.
 
 ### Pausing jobs

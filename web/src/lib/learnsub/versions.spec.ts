@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateTimings, defaultTranslation, hasBothKinds, type Timings } from './versions';
+import { validateTimings, defaultTranslation, hasBothKinds, hasTranslation, type Timings } from './versions';
 
 const current = (): Timings => ({ format: 'learnsub-timings', version: 3, lang: 'ja', audioTrack: 2, subtitleOffsetSeconds: -0.124,
 	source: { cues: [[1000, 3000, 'src']], texts: ['猫'] },
@@ -17,9 +17,15 @@ describe('validation', () => {
 		const t = current(); mutate(t);
 		expect(() => validateTimings(t)).toThrow(/invalid/i);
 	});
-	it('refuses another version, and a learnsub with no translation', () => {
+	it('refuses another version', () => {
 		expect(() => validateTimings({ ...current(), version: 2 })).toThrow(/version/);
-		expect(() => validateTimings({ ...current(), translations: [] })).toThrow(/translation/i);
+	});
+	it('accepts a source with no translation, which its job publishes before any', () => {
+		const sourceOnly = { ...current(), translations: [] };
+		expect(() => validateTimings(sourceOnly)).not.toThrow();
+		expect(hasTranslation(sourceOnly)).toBe(false);
+		expect(hasTranslation(current())).toBe(true);
+		expect(() => validateTimings({ ...current(), translations: undefined })).toThrow(/translation/i);
 	});
 	it('accepts a learnsub with no audio track or texts', () => {
 		const { audioTrack, ...t } = current();

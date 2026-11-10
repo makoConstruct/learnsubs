@@ -87,3 +87,23 @@ test('a job whose learnsub was taken out of the archive says so, not that there 
  await open(page, { status: 'done', entryId: 'gone' }, null);
  await expect(page.locator('h1')).toHaveText('This learnsub has been taken out of the archive.');
 });
+
+test('a failed new learnsub whose source was published links to the entry it left', async ({ page }) => {
+ const errors = await open(page, { status: 'failed', errorCode: 'noReport', entryId: 'entry-9' }, { _id: 'entry-9', no: 9 });
+ await expect(page.locator('h1')).toHaveText('The job failed');
+ await expect(page.getByRole('link', { name: 'Entry 0009' })).toHaveAttribute('href', '/entry/9');
+ expect(errors).toEqual([]);
+});
+
+test('a done job whose supplied subtitles were skipped says why under its ready line, only for a reason with its own words', async ({ page }) => {
+ const errors = await open(page, { status: 'done', entryId: 'entry-8', skippedCode: 'subsCoverage' }, { _id: 'entry-8', no: 8 });
+ await expect(page.locator('h1')).toHaveText('Your learnsub is ready');
+ await expect(intro(page)).toHaveText([/^Added to the archive as entry 0008\./, 'These subtitles cover too little of the spoken lines to be added.']);
+ if (process.env.SCREENSHOTS) await page.screenshot({ path: join(process.env.SCREENSHOTS, 'job-skipped-subtitles.png'), fullPage: true });
+ expect(errors).toEqual([]);
+ for (const skippedCode of ['subsMismatch', undefined]) {
+  await open(page, { status: 'done', entryId: 'entry-8', skippedCode }, { _id: 'entry-8', no: 8 });
+  await expect(intro(page)).toContainText('Added to the archive as entry 0008.');
+  await expect(page.locator('.mast p')).toHaveCount(1);
+ }
+});

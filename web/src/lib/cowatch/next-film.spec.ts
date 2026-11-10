@@ -130,6 +130,14 @@ describe('the next film', () => {
 		} finally { vi.unstubAllGlobals(); }
 	});
 
+	it('learnsubFilm puts on a learnsub with no translation yet as a plain film, in its audio track', async () => {
+		opens({ ...timings, translations: [] });
+		const { meta, duration } = await learnsubFilm(client, file, 'fp1', match, 'fr');
+		expect(duration).toBe(5400);
+		expect(meta).toEqual({ kind: 'plain', title: 'Film', audioTrack: 2, subtitles: [] });
+		expect(parseMeta(JSON.parse(JSON.stringify(meta)))).toEqual(meta);
+	});
+
 	it('learnsubFilm rejects a file with no decodable audio', async () => {
 		opens(timings);
 		vi.mocked(embeddedAudio).mockResolvedValue([audio(1, false), audio(2, false)]);

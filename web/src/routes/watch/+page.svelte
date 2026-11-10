@@ -12,7 +12,7 @@
 	import { picked } from '#lib/picked.svelte.ts';
 	import { openVideo, recallVideo, referenceRefused, rememberJobVideo, rememberKey, rememberReferenceRefused, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
-	import { defaultTranslation, textChars } from '#lib/learnsub/versions.ts';
+	import { defaultTranslation, hasTranslation, textChars } from '#lib/learnsub/versions.ts';
 	import { LANGUAGES, displayLocaleNow, languageName } from '#lib/languages.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
@@ -39,7 +39,7 @@
 	import { cowatch, identity, loadIdentity, Session } from '#lib/cowatch/session.svelte.ts';
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
-	import { describe, record } from '#lib/report/log.ts';
+	import { describe, note, record } from '#lib/report/log.ts';
 	import { showHeadTitle } from '#lib/head-title.svelte.ts';
 
 	// ?entry=N plays an archive entry, sealed with the key of the video it was made from: it opens with the viewer's
@@ -73,7 +73,8 @@
 	let choosing = $state<Id<'sources'> | null>(null), sourceError = $state(''); // a chosen source on its way, or why it didn't come
 	let choice = 0;
 	let error = $state('');
-	const learnsub = $derived(timings && rebuild(timings, defaultTranslation(timings, nativeLanguage.code)).learnsub);
+	// A source with no translation yet plays as its video, with a gloss on offer below.
+	const learnsub = $derived(timings && hasTranslation(timings) ? rebuild(timings, defaultTranslation(timings, nativeLanguage.code)).learnsub : null);
 	const ready = $derived(timings !== null);
 	const fail = (message: (reason: string) => string, err: unknown) => (error = message(errorText(err)));
 	const plain = $derived(no === null);
@@ -126,7 +127,7 @@
 	function closeEntry() {
 		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null; entrySource = null;
 		sources = []; choice++; choosing = null; sourceError = ''; stopReadingSubs();
-		anotherCopy = false; playerReadyFor = null;
+		anotherCopy = false; playerReadyFor = null; settled = null;
 	}
 	$effect(() => {
 		const f = picked.file, fp = picked.fp;
@@ -171,7 +172,7 @@
 		} catch (err) {
 			if (turn === choice) sourceError = t('watch.fail.openLearnsub', { reason: errorText(err) });
 		} finally {
-			if (turn === choice) choosing = null;
+			if (turn === choice) { choosing = null; settled = null; } // the source now shown is compared with what is current
 		}
 	}
 	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
@@ -184,6 +185,47 @@
 	const carried = glossParam(page.url.searchParams);
 	let glossOther = $state(!!carried), glossChoice = $state(carried ?? '');
 	const missingLanguage = $derived(glossOptions.includes(glossChoice) ? glossChoice : nativeMissing ? nativeLanguage.code : null);
+	// While the job that made the source shown is queued or running, its translations may be on their way: the missing one
+	// is said, but none is offered to be added (entries.layers `making`). Subscribed, so the offers come once it has ended.
+	const liveLayers = useQuery(api.entries.layers, () => (entry.data && !guest ? { entryId: entry.data._id } : 'skip'));
+	const liveSource = $derived(liveLayers.data?.sources.find((s) => s._id === entrySource));
+	const making = $derived(!!liveSource?.making);
+	// An entry is listed once its source is stored, before its translations are, and the layers shown were opened once.
+	// So when the subscription says the source shown's job has ended, or that its current translations are others than
+	// those opened, the layers are opened again and swapped in as a chosen source's are: the Player stays, and what is
+	// offered goes by what the source really lacks. Once for each thing the subscription says (`live`): `settled` is what
+	// it said when the layers shown were opened, or were last opened again (null: just opened, not yet compared).
+	// `behind`: the layers shown aren't known to be the current ones, and until they are nothing is offered to be added.
+	const live = $derived(liveSource ? JSON.stringify([liveSource._id, liveSource.making, liveSource.translations.map((x) => x._id)]) : null);
+	let settled = $state<string | null>(null), reopening: string | null = null;
+	const behind = $derived(timings !== null && live !== null && live !== settled);
+	const listed = (translations: readonly { kind: string; language: string }[]) => translations.map((x) => `${x.kind} ${x.language}`).sort().join();
+	$effect(() => {
+		const now = live;
+		if (!behind || now === null || choosing !== null) return;
+		untrack(() => {
+			// Just opened, with the translations that are current: each layer says its kind and language from inside.
+			if (settled === null && listed(timings!.translations) === listed(liveSource!.translations)) settled = now;
+			else if (reopening !== now) void reopenSource(now);
+		});
+	});
+	async function reopenSource(now: string) {
+		const e = entry.data, f = picked.file, fp = picked.fp, id = entrySource;
+		if (!e || !f || !fp || !id) return;
+		const turn = ++choice;
+		reopening = now;
+		try {
+			const opened = await openEntry(client, e, f, fp, id);
+			if (turn !== choice) return;
+			({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
+			sameAsked = false; // asked of a language the source may now have
+		} catch (err) {
+			if (turn === choice) note('layers opened again', err); // what is shown stays on
+		} finally {
+			if (turn === choice) settled = now; // also when it failed: once for each change
+			if (reopening === now) reopening = null;
+		}
+	}
 	// The source shown's dialogue: a free job can't be over so much (economy.ts FREE_MAX_CHARS), however short the film.
 	const srcChars = $derived(timings ? textChars(timings.source) : 0);
 	const offer = useQuery(api.economy.offer, () => (missingLanguage && entry.data
@@ -418,9 +460,9 @@
 			await cowatch.session?.leave();
 			const s = (cowatch.session = await Session.start(client));
 			const f = picked.file!;
-			await s.putOn(f, picked.fp ?? (await fingerprint(f)), plain
-				? { kind: 'plain', title, ...(selectedAudio !== null && { audioTrack: selectedAudio }), subtitles: embedded }
-				: { learnsub: { ...learnsub!, ...player.subtitleTiming() }, lang: timings!.lang, title }, at);
+			await s.putOn(f, picked.fp ?? (await fingerprint(f)), learnsub
+				? { learnsub: { ...learnsub, ...player.subtitleTiming() }, lang: timings!.lang, title }
+				: { kind: 'plain', title, ...(selectedAudio !== null && { audioTrack: selectedAudio }), subtitles: plain ? embedded : [] }, at);
 			goto(`/watch?cowatch=${s.token}`);
 			await navigator.clipboard.writeText(s.url).catch(() => {});
 		} catch (err) {
@@ -527,7 +569,9 @@
 		{#if probing}<p class="small dim" role="status">{t('watch.readingEmbeddedTracks')}</p>{/if}
 	</section>
 {/if}
-{#if ready && glossOptions.length && (nativeMissing || glossOther)}
+{#if ready && (making || behind)}
+	{#if missingLanguage}<p class="measure add-gloss">{t('watch.gloss.missing', { language: languageName(missingLanguage) })}</p>{/if}
+{:else if ready && glossOptions.length && (nativeMissing || glossOther)}
 	<section class="measure add-gloss" bind:this={glossSection}>
 		<p><label for="gloss-language">{t('site.listings.translatedInto')}</label> <select id="gloss-language" value={missingLanguage ?? ''} disabled={adding}
 			onchange={(e) => { glossChoice = e.currentTarget.value; sameAsked = false; addError = ''; }}>
@@ -546,7 +590,7 @@
 {:else if ready && glossOptions.length}
 	<p class="measure"><button type="button" class="linkbtn small" onclick={() => (glossOther = true)}>{t('watch.gloss.other')}</button></p>
 {/if}
-{#if ready && choosing === null && (subsRead ? subsOptions.length > 0 : subsOfferable)}
+{#if ready && !making && !behind && choosing === null && (subsRead ? subsOptions.length > 0 : subsOfferable)}
 	<section class="measure add-subs">
 		{#if subsRead}
 			<p><label>{t('make.get.subsTranslation')} <select value={chosenSubs?.track.number} disabled={addingSubs} onchange={(e) => { subsTrack = Number(e.currentTarget.value); subsLanguagePick = null; }}>{#each subsOptions as o (o.track.number)}<option value={o.track.number} disabled={!o.usable}>{subsLabel(o.track)} · {fmtN(o.analysis.dialogue)} {t('make.unit.lines', { n: o.analysis.dialogue })}{o.usable ? '' : t('make.get.notFullDialogue')}</option>{/each}</select></label>
