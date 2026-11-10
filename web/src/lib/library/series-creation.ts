@@ -12,8 +12,12 @@ function episodeNumbers(filename: string): { seasonNumber?: number; episodeNumbe
  const name = filename.replace(/\.[a-z0-9]+$/i, '').replace(/[._]/g, ' ').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ');
  // Multi-episode files require an explicit choice; never silently take the first number.
  if (/\bs\d+e\d+(?:[-+]?e\d+|-\d+)|\b\d+x\d+(?:[-+]?x\d+|-\d+)/i.test(name)) return {};
- const markers = name.match(/\b(?:s\d+\s*e|\d+x|episode\s*|ep\s*|e)\d+/gi) ?? [];
- if (markers.length > 1 || /\b(?:s\d+\s*e|\d+x|episode\s*|ep\s*|e)\d+\s*[-+]\s*\d+/i.test(name)) return {};
+ // An episode named again (S01E02 ... Episode 02, often in its own title) is still one episode. Markers that disagree
+ // on the episode, or on the season, are two.
+ const markers = [...name.matchAll(/\b(?:s(\d+)\s*e|(\d+)x|episode\s*|ep\s*|e)(\d+)/gi)];
+ const distinct = (values: (string | undefined)[]) => new Set(values.filter(v => v !== undefined).map(Number)).size;
+ if (distinct(markers.map(m => m[3])) > 1 || distinct(markers.map(m => m[1] ?? m[2])) > 1
+  || /\b(?:s\d+\s*e|\d+x|episode\s*|ep\s*|e)\d+\s*[-+]\s*\d+/i.test(name)) return {};
  const structured = /(?:^|\s)s(\d{1,2})\s*e(\d{1,3})(?:v\d+)?(?=[\s-]|$)/i.exec(name)
   ?? /(?:^|\s)(\d{1,2})x(\d{1,3})(?:v\d+)?(?=[\s-]|$)/i.exec(name);
  if (structured) return { seasonNumber: Number(structured[1]), episodeNumber: Number(structured[2]) };

@@ -14,7 +14,13 @@ it.each([
  ['Show S01E01E02.mkv', 1, undefined],
  ['Show S01E01 S01E02.mkv', 1, undefined],
  ['Show S01E01 - E02.mkv', 1, undefined],
- ['Show Episode 1-2.mkv', 1, undefined]
+ ['Show Episode 1-2.mkv', 1, undefined],
+ // An episode named again, in words or in its own title, is still one episode.
+ ['THE.GHOST.IN.THE.SHELL.S01E02.EPISODE.02.SUPER.SPARTAN.ii.JUNK.JUNGLE.i.1080p.AMZN.WEB-DL.DUAL.DDP2.0.H.265.MSubs-ToonsHub.mkv', 1, 2],
+ ['Show S02E05 Episode 5.mkv', 2, 5],
+ ['Show 2x05 - E05.mkv', 2, 5],
+ ['Show S01E05 Episode 06.mkv', 1, undefined],
+ ['Show S01E02 S02E02.mkv', 1, undefined]
 ])('uses %s only for numbering within the chosen library series', (filename, seasonNumber, episodeNumber) => {
  expect(prepareSeriesFile(series, { ...media, filename })).toMatchObject({ seasonNumber, episodeNumber });
 });
