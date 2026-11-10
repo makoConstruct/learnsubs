@@ -52,6 +52,8 @@ export function predict(q: Q, e: Estimator): Record<Kind, number> {
 	return out;
 }
 const total = (p: Record<Kind, number>) => KINDS.reduce((s, k) => s + p[k], 0);
+/** What a job is predicted to cost, µUSD: the estimate itself, with no margin and no range around it. */
+export const predicted = (q: Q, e: Estimator) => total(predict(q, e));
 /** The range shown and capped at, margin included, in whole µUSD. */
 export function range(q: Q, e: Estimator, margin: number): { low: number; high: number } {
 	const pred = total(predict(q, e));

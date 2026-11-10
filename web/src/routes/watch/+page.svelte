@@ -226,7 +226,7 @@
 			if (reopening === now) reopening = null;
 		}
 	}
-	// The source shown's dialogue: a free job can't be over so much (economy.ts FREE_MAX_CHARS), however short the film.
+	// The source shown's dialogue: a free job is predicted from it (economy.ts FREE_MAX_USD), however short the film.
 	const srcChars = $derived(timings ? textChars(timings.source) : 0);
 	const offer = useQuery(api.economy.offer, () => (missingLanguage && entry.data
 		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true } : 'skip'));

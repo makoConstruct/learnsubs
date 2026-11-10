@@ -1285,6 +1285,15 @@ class LimitsTest(unittest.TestCase):
             self.assertEqual(job.question_limit(self.d), 50_050)
             self.assertEqual(job.question_limit(self.d, True), 40_000)
 
+    def test_a_free_job_s_ceiling_is_about_five_dollars_of_word_pairs_a_translation(self):
+        # Measured on two production jobs of 2026-11-10: 36,267 word pairs for $0.3013 and 43,610 for $0.3534, so $8.1 to
+        # $8.3 a million. The site lets a job be free up to a predicted $5 (web/convex/economy.ts FREE_MAX_USD).
+        for usd_per_pair in (0.3013 / 36_267, 0.3534 / 43_610):
+            self.assertTrue(4.5 < job.FREE_MAX_QUESTIONS * usd_per_pair < 5.5, job.FREE_MAX_QUESTIONS * usd_per_pair)
+        # A job predicted at that with one translation, at the estimator's 40.5 millionths a character and the pairs
+        # those two jobs asked a character and translation (3.6 to 3.7), still fits.
+        self.assertLess(5 / 40.5e-6 * 3.7, job.FREE_MAX_QUESTIONS)
+
     def test_influence_stops_before_scoring_too_many_word_pairs(self):
         unit = {"id": 0, "src_words": ["a"] * 30, "tr_words": ["b"] * 30}
         (self.d / "units.json").write_text(json.dumps([unit]))

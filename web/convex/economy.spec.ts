@@ -3,7 +3,7 @@ import { convexTest, type TestConvex } from 'convex-test';
 import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import schema from './schema';
-import { jobQ, post, settle, FREE_MAX_CHARS } from './economy';
+import { jobQ, post, settle, FREE_MAX_CHARS, FREE_MAX_USD } from './economy';
 import { DEFAULT_ESTIMATOR, KINDS, predict, range } from './estimator';
 import { nzDay } from './settings';
 import { asDispatched, deliver, DONE, entryEvents, gloss, layered, skipped, source, subtitles } from './jobs.fixture';
@@ -239,7 +239,8 @@ describe('a job too long to be free', () => {
 	it('gets no free slot, and is offered at its price', async () => {
 		const t = convexTest(schema, modules), id = await user(t, 1000 * USD);
 		await settings(t, { freeAnon: 5, freeAccount: 5, freePerAccount: 5 });
-		expect(await t.query(api.economy.offer, { ...long, srcChars: FREE_MAX_CHARS })).toMatchObject({ kind: 'anon' });
+		// Free at a quarter of that. (At the limit itself it is not: such a job is predicted far above FREE_MAX_USD, below.)
+		expect(await t.query(api.economy.offer, { ...long, srcChars: FREE_MAX_CHARS / 4 })).toMatchObject({ kind: 'anon' });
 		expect(await t.query(api.economy.offer, long)).toMatchObject({ kind: 'signIn', account: 0 });
 		expect(await as(t, id).query(api.economy.offer, long)).toMatchObject({ kind: 'paid' });
 		const who = as(t, id), jobId = await uploaded(who, { srcChars: FREE_MAX_CHARS + 1 }, ['audio', 'src_subs']);
@@ -252,7 +253,7 @@ describe('a job too long to be free', () => {
 		const t = convexTest(schema, modules), id = await user(t, 1000 * USD), who = as(t, id);
 		await settings(t, { freeAnon: 5, freeAccount: 5, freePerAccount: 5 });
 		const ask = { lang: 'ja' as const, minutes: 90, srcChars: FREE_MAX_CHARS + 1, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true };
-		expect(await who.query(api.economy.offer, { ...ask, srcChars: FREE_MAX_CHARS })).toMatchObject({ kind: 'anon' });
+		expect(await who.query(api.economy.offer, { ...ask, srcChars: FREE_MAX_CHARS / 4 })).toMatchObject({ kind: 'anon' });
 		const offered = await who.query(api.economy.offer, ask);
 		expect(offered).toMatchObject({ kind: 'paid' });
 		const sourceId = await sourced(t), add = { sourceId, fp: 'fingerprint', size: 100, key, srcChars: FREE_MAX_CHARS + 1 };
@@ -271,6 +272,52 @@ describe('a job too long to be free', () => {
 		await settings(t, { freeAnon: 5 });
 		const jobId = await uploaded(t, { trChars: FREE_MAX_CHARS + 1 }, ['audio', 'tr_subs']);
 		await expect(t.mutation(api.jobs.start, { jobId, key })).rejects.toThrow();
+		expect((await knobs(t)).freeAnon).toBe(5);
+	});
+});
+
+describe('a job predicted to cost more than a free one may', () => {
+	/** What the default estimator predicts such a job costs (USD, before any margin): what economy.ts goes by. */
+	const predicted = (a: Parameters<typeof jobQ>[0]) => { const p = predict(jobQ(a, DEFAULT_ESTIMATOR.cpm), DEFAULT_ESTIMATOR); return KINDS.reduce((sum, k) => sum + p[k], 0) / USD; };
+	// Transcribed, with subtitles supplied in the viewer's language: two translations to score. Its dialogue is guessed
+	// from its minutes, which the limit on counted characters (FREE_MAX_CHARS) never looked at.
+	const film = (minutes: number) => ({ lang: 'ja' as const, minutes, srcChars: 0, trChars: 1000, hasSrcSubs: false, hasTrSubs: true });
+	// Supplied subtitles on both sides, of so many characters of spoken dialogue: under FREE_MAX_CHARS either way.
+	const subtitled = (srcChars: number) => ({ lang: 'ja' as const, minutes: 120, srcChars, trChars: srcChars, hasSrcSubs: true, hasTrSubs: true });
+	it('is measured by the estimator: these sizes are on either side of FREE_MAX_USD', () => {
+		expect(FREE_MAX_USD).toBe(5);
+		const q = (a: ReturnType<typeof film>) => ({ ...a, srcChars: a.hasSrcSubs ? a.srcChars : undefined, addition: false });
+		expect(predicted(q(film(120)))).toBeLessThan(FREE_MAX_USD);
+		expect(predicted(q(film(360)))).toBeGreaterThan(FREE_MAX_USD);
+		expect(predicted(q(subtitled(50_000)))).toBeLessThan(FREE_MAX_USD);
+		expect(predicted(q(subtitled(100_000)))).toBeGreaterThan(FREE_MAX_USD);
+		expect(100_000).toBeLessThan(FREE_MAX_CHARS);
+		// What the limit on characters alone let through: a job at it with two translations.
+		expect(predicted(q(subtitled(FREE_MAX_CHARS)))).toBeGreaterThan(15);
+	});
+	it.each([['a six-hour film to transcribe', film(120), film(360)], ['long subtitles on both sides', subtitled(50_000), subtitled(100_000)]])(
+		'gets no free slot and is offered at its price: %s', async (_, small, large) => {
+			const t = convexTest(schema, modules), id = await user(t, 1000 * USD);
+			await settings(t, { freeAnon: 5, freeAccount: 5, freePerAccount: 5 });
+			expect(await t.query(api.economy.offer, small)).toMatchObject({ kind: 'anon' });
+			expect(await as(t, id).query(api.economy.offer, small)).toMatchObject({ kind: 'anon' });
+			expect(await t.query(api.economy.offer, large)).toMatchObject({ kind: 'signIn', account: 0 });
+			expect(await as(t, id).query(api.economy.offer, large)).toMatchObject({ kind: 'paid' });
+		});
+	it('is started as a paid job, taking no free slot, and refused without the credit', async () => {
+		const t = convexTest(schema, modules), id = await user(t, 1000 * USD), who = as(t, id);
+		await settings(t, { freeAnon: 5, freeAccount: 5, freePerAccount: 5 });
+		const make = async (as: Who) => {
+			const jobId = await as.mutation(api.jobs.create, { ...input, minutes: 360, trLanguage: 'es', trChars: 1000 });
+			for (const role of ['audio', 'tr_subs'] as const) await as.mutation(api.jobs.uploadUrl, { jobId, key, role, bytes: 1 });
+			return jobId;
+		};
+		const jobId = await make(who);
+		await who.mutation(api.jobs.start, { jobId, key });
+		expect(await job(t, jobId)).toMatchObject({ status: 'queued', margin: expect.any(Number), q: { minutes: 360, srcGuessed: true, translations: 2 } });
+		expect((await job(t, jobId)).free).toBeUndefined();
+		const anonymous = await make(t);
+		await expect(t.mutation(api.jobs.start, { jobId: anonymous, key })).rejects.toThrow();
 		expect((await knobs(t)).freeAnon).toBe(5);
 	});
 });

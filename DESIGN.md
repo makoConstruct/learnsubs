@@ -165,8 +165,9 @@ skipped for four refusals only, each by its code: `subsCoverage` (too little of 
 job was started for, a failure while scoring) get no such line: the reason is only in the job's log, as a warning in
 English. A skipped gloss has no words of its own on the job page: the entry's Watch page offers it. A job that
 published its source and at least one translation is done and charged, whichever translation failed, also when it then
-stops with a failure or goes silent and is ended by the hourly stuck-job sweep: what it published is what was paid
-for. The page of a job that ended done this way says its learnsub is ready, and the failure is only in its log, as a
+stops with a failure or goes silent and is ended by the stuck-job sweep: what it published is what was paid
+for. (The sweep runs every ten minutes: it ends a job still going 6.5 hours after it started, and after 20 minutes
+one the pipeline never took: its dispatch never ran or got no answer, and it has reported nothing.) The page of a job that ended done this way says its learnsub is ready, and the failure is only in its log, as a
 warning. A job that published only its source fails and isn't charged; its source stays, and an entry whose source has
 no translation opens on the Watch page as the plain video, with the gloss on offer. A failure of the source itself,
 such as spoken-language subtitles that don't fit the audio (`subsMismatch`), fails the job before any translation is

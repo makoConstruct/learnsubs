@@ -35,6 +35,11 @@ const UPLOAD_LIFETIME = 24 * 3600_000;
 const LATE_UPLOAD_CLEANUP = 3600_000;
 // Modal stops run_job after 6 hours (serve.py): a job still active this long after it started has died silently.
 const STUCK_AFTER = 6.5 * 3600_000;
+// A job the pipeline never took has nothing coming: its dispatch never ran, or got no answer, and it has reported
+// nothing. One the pipeline did take (dispatch 'sent') may be waiting its turn there (serve.py MAX_JOBS) and waits as
+// long as any job. If Modal starts one after all, its first request is refused (http.ts /pipeline/resume), before any
+// paid work.
+const NEVER_TAKEN_AFTER = 20 * 60_000;
 const LOG_LIFETIME = 30 * 86_400_000;
 // An upload abandoned before its job started is kept this long (its page says why it ended), then deleted.
 export const ABANDONED_LIFETIME = 7 * 86_400_000;
@@ -42,7 +47,7 @@ export const ABANDONED_LIFETIME = 7 * 86_400_000;
 export const RETAIN_FAILED = 14 * 86_400_000;
 
 // What can be processed at all, paid or not (learnsubs/job.py checks the same). Six hours of the browser's 24 kb/s Opus is 65 MB;
-// a heavily typeset .ass runs to several MB. How much dialogue is free is economy.ts FREE_MAX_CHARS.
+// a heavily typeset .ass runs to several MB. What is free is economy.ts FREE_MAX_USD and FREE_MAX_CHARS.
 const UPLOAD_BYTES = { audio: 256 * 2 ** 20, src_subs: 64 * 2 ** 20, tr_subs: 64 * 2 ** 20 };
 const MAX_CHARS = 5_000_000;
 const MAX_FP = 200, MAX_TITLE = 300;
@@ -700,13 +705,21 @@ export const report = internalMutation({
 	}
 });
 
-/** Hourly (crons.ts): end jobs Modal must have stopped without them saying so, as a failure the pipeline reports
+/** Every ten minutes (crons.ts): fail queued jobs the pipeline never took (NEVER_TAKEN_AFTER), and end jobs Modal must
+ * have stopped without them saying so, as a failure the pipeline reports
  * ends them: failed, or done for one that had published what makes it a success. */
 export const failStuck = internalMutation({
 	args: {},
 	handler: async (ctx) => {
 		const cutoff = Date.now() - STUCK_AFTER, page = 100;
 		let more = false;
+		// Queued jobs the pipeline never took, oldest first: few, so each is looked at.
+		const lost = Date.now() - NEVER_TAKEN_AFTER;
+		for (const job of await ctx.db.query('jobs').withIndex('by_status', (q) => q.eq('status', 'queued').lt('_creationTime', lost)).take(page)) {
+			if (job.dispatch === 'sent' || (job.startedAt ?? job._creationTime) >= lost) continue;
+			if (await ctx.db.query('jobRuns').withIndex('by_job', (q) => q.eq('jobId', job._id)).unique()) continue;
+			await finish(ctx, job, { status: 'failed', error: 'The pipeline never took the job.', errorCode: 'noReport' });
+		}
 		for (const status of ['queued', 'running'] as const) {
 			// A job starts after it's made, so only one made before the cutoff can have started before it.
 			const jobs = await ctx.db.query('jobs').withIndex('by_status', (q) => q.eq('status', status).lt('_creationTime', cutoff)).take(page);

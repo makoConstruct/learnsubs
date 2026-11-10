@@ -16,6 +16,12 @@ line by the Start button, and /you gains sign-in, a balance, a statement and a h
     it's the pool's total (400) that bounds the free spend, not the per-account limit.
   - **When both are empty,** a generation is paid. The account needs enough credit, and a signed-out visitor is asked
     to sign in.
+  - **A dear job is never free.** One predicted to cost more than $5 (`FREE_MAX_USD` in `web/convex/economy.ts`: the
+    estimator's prediction, before margin) takes no free slot and is offered at its price, as is one with more than
+    200,000 characters of dialogue on either side. A talky two-hour film with two translations is predicted at about
+    $3.30. The pipeline holds a free job to about $5 of word pairs for each translation
+    (`FREE_MAX_QUESTIONS` in `learnsubs/job.py`). Until 2026-11-10 only the characters were looked at, and a free job at
+    their limit with two translations was predicted at $16.
 - **Failed jobs cost nothing.** A free job gives its slot back to its pool. A paid job isn't charged (we absorb that
   provider spend).
 - **The price of a paid generation** is its actual provider cost × (1 + margin), capped at the top of the estimate
@@ -51,7 +57,9 @@ It isn't part of the deployed site.
   on the public site still receive alerts; tapping one there opens the home page, since `/console` exists only locally.
 
 **From a phone, or without the console:** the Convex dashboard (dashboard.convex.dev, the prod deployment, Functions)
-runs any internal function with arguments. For example, `settings.set` with `{ lockAll: true }` is the kill switch, and
+runs any internal function with arguments. An hour's spend is always capped: at the console's "Spend cap", or at $20
+(`DEFAULT_SPEND_CAP_USD` in `web/convex/settings.ts`) where none is set, and reaching it locks everything and sends an
+alert. For example, `settings.set` with `{ lockAll: true }` is the kill switch, and
 `economy.grant` with `{ email, amount }` grants credit; `amount` is whole µUSD, so `5_000_000` is $5.
 
 In the console (English only), under Economy:

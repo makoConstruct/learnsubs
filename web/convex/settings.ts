@@ -9,6 +9,10 @@ import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 const HOUR = 3_600_000, MINUTE = 60_000;
 // Push when spend over the last hour reaches one of these, at most once an hour per milestone.
 export const MILESTONES = [0.2, 0.5, 1, 2, 5, 10];
+// The cap on an hour's spend where the console has set none (settings.spendCapUsd): there is always one. Four jobs run
+// at a time (learnsubs/serve.py MAX_JOBS) and an episode with two translations costs about $0.40, so an ordinary busy
+// hour is a few dollars.
+export const DEFAULT_SPEND_CAP_USD = 20;
 
 const DEFAULTS = { lockAll: false, lockTranscribe: false, notifyOnUse: true, milestoneAt: [] };
 
@@ -91,7 +95,7 @@ export const get = internalQuery({
 	args: {},
 	handler: async (ctx) => {
 		const { lockAll, lockTranscribe, notifyOnUse, notifyOnReport, spendCapUsd } = await getSettings(ctx.db);
-		return { lockAll, lockTranscribe, notifyOnUse, notifyOnReport: notifyOnReport ?? true, spendCapUsd: spendCapUsd ?? null, milestones: MILESTONES, vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? null };
+		return { lockAll, lockTranscribe, notifyOnUse, notifyOnReport: notifyOnReport ?? true, spendCapUsd: spendCapUsd ?? null, defaultSpendCapUsd: DEFAULT_SPEND_CAP_USD, milestones: MILESTONES, vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? null };
 	}
 });
 
@@ -101,7 +105,7 @@ export const set = internalMutation({
 		lockTranscribe: v.optional(v.boolean()),
 		notifyOnUse: v.optional(v.boolean()),
 		notifyOnReport: v.optional(v.boolean()),
-		spendCapUsd: v.optional(v.union(v.number(), v.null())), // null: no cap
+		spendCapUsd: v.optional(v.union(v.number(), v.null())), // null: the default (DEFAULT_SPEND_CAP_USD)
 		freeAnon: v.optional(v.number()), freeAccount: v.optional(v.number()), freePerAccount: v.optional(v.number()), dailyAllowance: v.optional(v.number()),
 		margin: v.optional(v.number())
 	},
@@ -136,11 +140,12 @@ export async function checkSpend(ctx: MutationCtx, usd: number) {
 	const minutes = await ctx.db.query('spendMinutes').withIndex('by_minute', (q) => q.gte('minute', minute - 60)).collect();
 	const hour = minutes.reduce((a, r) => a + r.usd, 0);
 	const s = await getSettings(ctx.db);
-	if (s.spendCapUsd !== undefined && hour >= s.spendCapUsd && !s.lockAll) {
+	const cap = s.spendCapUsd ?? DEFAULT_SPEND_CAP_USD;
+	if (hour >= cap && !s.lockAll) {
 		await patchSettings(ctx, { lockAll: true });
 		await notify(ctx, {
 			title: 'Spend cap reached: new jobs are switched off',
-			body: `$${hour.toFixed(2)} over the last 60 minutes (cap $${s.spendCapUsd.toFixed(2)}). Running jobs finish; unlock in the console.`,
+			body: `$${hour.toFixed(2)} over the last 60 minutes (cap $${cap.toFixed(2)}). Running jobs finish; unlock in the console.`,
 			url: '/console',
 			tag: 'spend-cap'
 		});

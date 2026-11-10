@@ -271,7 +271,7 @@ export default defineSchema({
 		lockTranscribe: v.boolean(), // no jobs that need transcription (no spoken-language subtitles)
 		notifyOnUse: v.boolean(), // a push whenever anyone starts a job
 		notifyOnReport: v.optional(v.boolean()), // a push for each problem report; missing is on
-		spendCapUsd: v.optional(v.number()), // lockAll switches itself on when spend over the last hour reaches this
+		spendCapUsd: v.optional(v.number()), // lockAll switches itself on when spend over the last hour reaches this; unset, settings.ts DEFAULT_SPEND_CAP_USD
 		milestoneAt: v.array(v.object({ usd: v.number(), at: v.number() })), // last push per hourly-spend milestone
 		// Where the free pools were kept before 2026-10-25 (now `counters`, settings.ts freePools): never written now.
 		// Drop once cleanup.ts has run.

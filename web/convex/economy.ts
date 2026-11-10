@@ -4,7 +4,7 @@ import { internalMutation, internalQuery, mutation, query } from './_generated/s
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { economyKnobs, freePools, getSettings, patchSettings, takeFree } from './settings';
-import { KINDS, fit, predict, range, type Kind, type Q, type Row } from './estimator';
+import { KINDS, fit, predict, predicted, range, type Estimator, type Kind, type Q, type Row } from './estimator';
 import { userError } from './errors';
 import { lang, type jobKind } from './schema';
 import { hasLlmAids, transcriberOf } from '../src/lib/languages';
@@ -51,6 +51,14 @@ export function jobQ(a: { lang: string; minutes: number; srcChars?: number; trCh
 // paid one. Far above a six-hour film's (a talky two hours is under 40,000).
 export const FREE_MAX_CHARS = 200_000;
 const tooLongForFree = (q: Q) => (!q.srcGuessed && q.srcChars > FREE_MAX_CHARS) || q.trChars > FREE_MAX_CHARS;
+// Nor does a job predicted to cost more than this (the estimator's prediction, before margin), whatever makes it dear:
+// dialogue guessed from a long film's minutes counts here, which the characters above never did. A talky two-hour film
+// with two translations is predicted at about $3.30 and a 24-minute episode at $0.50; until 2026-11-10 only the
+// characters were looked at, and a job at their limit with two translations was predicted at $16. What a free job can
+// really spend is held by the pipeline too (learnsubs/job.py FREE_MAX_QUESTIONS, for each translation).
+export const FREE_MAX_USD = 5;
+/** Whether a job estimated on `q` gets no free slot, and goes by what it would cost. */
+const notFree = (q: Q, e: Estimator) => tooLongForFree(q) || predicted(q, e) > FREE_MAX_USD * 1e6;
 
 type Decision = { free: 'daily' | 'anon' } | { free: 'account'; left: number } | { paid: true; available: number }
 	| { refuse: 'signIn'; account: number } | { refuse: 'credit'; available: number };
@@ -77,7 +85,7 @@ export async function decide(ctx: QueryCtx, userId: Id<'users'> | null, high: nu
  * Returns the job's patch: its estimate, and who pays. */
 export async function admit(ctx: MutationCtx, q: Q, upTo?: number): Promise<Partial<Doc<'jobs'>>> {
 	const k = economyKnobs(await getSettings(ctx.db)), userId = await getAuthUserId(ctx);
-	const estimate = range(q, k.estimator, k.margin), d = await decide(ctx, userId, estimate.high, tooLongForFree(q));
+	const estimate = range(q, k.estimator, k.margin), d = await decide(ctx, userId, estimate.high, notFree(q, k.estimator));
 	if ('refuse' in d) throw d.refuse === 'signIn' ? userError('make.signIn') : userError('make.noCredit', { amount: usd(estimate.high) });
 	if ('paid' in d && upTo !== undefined && !(estimate.high <= upTo)) throw userError('make.costChanged');
 	if ('free' in d) await takeFree(ctx, d.free, 1);
@@ -140,7 +148,7 @@ export const offer = query({
 		const counted = (a.hasSrcSubs || !!a.addition) && a.srcChars > 0;
 		const q = jobQ({ ...a, srcChars: counted ? a.srcChars : undefined, addition: a.addition ?? false }, k.estimator.cpm);
 		const { low, high } = range(q, k.estimator, k.margin);
-		const d = await decide(ctx, await getAuthUserId(ctx), high, tooLongForFree(q));
+		const d = await decide(ctx, await getAuthUserId(ctx), high, notFree(q, k.estimator));
 		// The day's allowance and the anonymous pool show as one number.
 		if ('free' in d) return d.free === 'account' ? { kind: 'account' as const, left: d.left } : { kind: 'anon' as const, left: pools.freeDaily + pools.freeAnon };
 		// The balance shown is what's available: the balance less the highs of the caller's paid jobs still running.

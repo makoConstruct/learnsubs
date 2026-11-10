@@ -150,8 +150,8 @@
 					Notify when anyone starts a job</label>
 				<label><input type="checkbox" checked={st.notifyOnReport} onchange={(e) => flip(e.currentTarget, { notifyOnReport: e.currentTarget.checked })} />
 					Notify on each problem report</label>
-				<label>Spend cap $<input type="number" min="0" step="any" style="width:6em" value={st.spendCapUsd ?? ''} placeholder="none" onchange={(e) => setCap(e.currentTarget.value)} />
-					an hour <span class="dim small">Locks everything when spend over the last hour reaches it. Empty: no cap.</span></label>
+				<label>Spend cap $<input type="number" min="0" step="any" style="width:6em" value={st.spendCapUsd ?? ''} placeholder={String(st.defaultSpendCapUsd)} onchange={(e) => setCap(e.currentTarget.value)} />
+					an hour <span class="dim small">Locks everything when spend over the last hour reaches it. Empty: the default, ${st.defaultSpendCapUsd}.</span></label>
 			</div>
 			{#if switchNote}<p class="error small" role="status">{switchNote}</p>{/if}
 			<p class="small" style="margin-top:16px">

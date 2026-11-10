@@ -49,8 +49,11 @@ MAX_CHARS = 5_000_000
 # Word pairs a job may ask about, per character of dialogue on both sides and at least: real jobs ask 1 to 5 (and one
 # cue of thousands of words would ask millions), and a job's charge stops at its estimate, which goes by characters.
 QUESTIONS_PER_CHAR, MIN_QUESTIONS = 10, 20_000
-# A free job's limits (web/convex/economy.ts FREE_MAX_CHARS is how much dialogue is free): a paid one pays by its size.
-FREE_MAX_CHARS, FREE_MAX_CUES, FREE_MAX_QUESTIONS = 200_000, 50_000, 2_000_000
+# A free job's limits: a paid one pays by its size. The site decides what is free by what a job is predicted to cost
+# (web/convex/economy.ts FREE_MAX_USD, $5, and FREE_MAX_CHARS) from the sizes it was told; these hold what it finds.
+# FREE_MAX_QUESTIONS is about $5 of word pairs for each translation, at the $8.1 to $8.3 a million two production jobs
+# cost on 2026-11-10: a job predicted at $5 asks about 460,000. It was 2,000,000, about $16.
+FREE_MAX_CHARS, FREE_MAX_CUES, FREE_MAX_QUESTIONS = 200_000, 50_000, 600_000
 # How much of a source's dialogue supplied subtitles must cover, a new job's as those added to a stored source
 # (web/src/lib/subs/own-subtitles.ts says the same to the viewer, first, of those). Signs-only and partial tracks and
 # tracks for another cut fall below it.

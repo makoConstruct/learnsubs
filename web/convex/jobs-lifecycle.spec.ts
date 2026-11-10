@@ -3,6 +3,7 @@ import { convexTest, type TestConvex } from 'convex-test';
 import { api, internal } from './_generated/api';
 import type { Doc, Id, TableNames } from './_generated/dataModel';
 import schema from './schema';
+import { DEFAULT_SPEND_CAP_USD } from './settings';
 import { deliver, DONE, entryEvents, gloss, layered, objectOf, skipped, source, subtitles } from './jobs.fixture';
 
 // Pipeline reports, job endings and the spend cap, against real validators, transactions and indexes.
@@ -409,6 +410,51 @@ describe('job endings', () => {
 		expect(await job(t, nothing)).toMatchObject({ status: 'failed', error: 'boom', errorCode: 'freeLimit' });
 		expect(await t.query(api.jobs.log, { jobId: nothing })).toEqual([]);
 	});
+	describe('a job the pipeline never took', () => {
+		const MINUTE = 60_000;
+		/** A job started so long ago that hasn't reported: `dispatch` as the dispatch left it, unset when it never ran. */
+		const queued = async (t: TestConvex<typeof schema>, dispatch?: 'sent' | 'uncertain', fp = 'queued') => {
+			const jobId = await t.mutation(api.jobs.create, { ...input, fp });
+			await t.run((ctx) => ctx.db.patch(jobId, { status: 'queued', startedAt: Date.now(), inputs: [{ role: 'audio', key: `jobs/${jobId}/audio` }], ...(dispatch && { dispatch }) }));
+			return jobId;
+		};
+		it.each([['whose dispatch never ran', undefined], ['whose dispatch got no answer', 'uncertain' as const]])('fails after 20 minutes, with nothing charged: one %s', async (_, dispatch) => {
+			const t = convexTest(schema, modules), jobId = await queued(t, dispatch);
+			vi.advanceTimersByTime(19 * MINUTE);
+			await t.mutation(internal.jobs.failStuck, {});
+			expect((await job(t, jobId))?.status).toBe('queued');
+			vi.advanceTimersByTime(2 * MINUTE);
+			await t.mutation(internal.jobs.failStuck, {});
+			expect(await job(t, jobId)).toMatchObject({ status: 'failed', error: 'The pipeline never took the job.', errorCode: 'noReport', inputs: [] });
+			expect((await job(t, jobId))?.charged).toBeUndefined();
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+		});
+		it('waits for one the pipeline took, which may be waiting its turn there, as long as for any job', async () => {
+			const t = convexTest(schema, modules), jobId = await queued(t, 'sent');
+			vi.advanceTimersByTime(3 * HOUR);
+			await t.mutation(internal.jobs.failStuck, {});
+			expect((await job(t, jobId))?.status).toBe('queued');
+			vi.advanceTimersByTime(4 * HOUR);
+			await t.mutation(internal.jobs.failStuck, {});
+			expect(await job(t, jobId)).toMatchObject({ status: 'failed', error: 'The pipeline stopped without reporting.', errorCode: 'noReport' });
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+		});
+		it('waits for one that has reported, whatever its dispatch heard', async () => {
+			const t = convexTest(schema, modules), jobId = await queued(t, 'uncertain');
+			await t.mutation(internal.jobs.report, { jobId, run: 'run1', seq: 1, events: [{ type: 'log', stage: 'gloss', text: 'here' }] });
+			vi.advanceTimersByTime(30 * MINUTE);
+			await t.mutation(internal.jobs.failStuck, {});
+			expect((await job(t, jobId))?.status).not.toBe('failed');
+		});
+		it('gives a free job\'s slot back', async () => {
+			const t = convexTest(schema, modules), jobId = await queued(t);
+			await t.run(async (ctx) => { await ctx.db.patch(jobId, { free: 'anon' }); await ctx.db.insert('counters', { name: 'freeAnon', value: 4 }); });
+			vi.advanceTimersByTime(21 * MINUTE);
+			await t.mutation(internal.jobs.failStuck, {});
+			expect((await t.run((ctx) => ctx.db.query('counters').collect())).find((c) => c.name === 'freeAnon')?.value).toBe(5);
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+		});
+	});
 	it('ends a job done and charged when the pipeline stops without reporting after its source and a translation', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t, { trLanguage: 'es' }), userId = await paid(t, jobId);
 		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'stage', id: 'gloss', done: 1, total: 4 }] });
@@ -573,6 +619,27 @@ describe('spend', () => {
 		expect(await t.query(api.settings.open, {})).toMatchObject({ jobs: false });
 		await t.mutation(internal.settings.set, { spendCapUsd: null });
 		expect(await t.query(internal.settings.get, {})).toMatchObject({ spendCapUsd: null });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('has a cap when none is set: the default', async () => {
+		const t = convexTest(schema, modules), jobId = await running(t);
+		expect(await t.query(internal.settings.get, {})).toMatchObject({ spendCapUsd: null, defaultSpendCapUsd: DEFAULT_SPEND_CAP_USD });
+		expect(DEFAULT_SPEND_CAP_USD).toBe(20);
+		await t.mutation(internal.jobs.report, { jobId, events: [spend(DEFAULT_SPEND_CAP_USD - 1)] });
+		expect(await t.query(internal.settings.get, {})).toMatchObject({ lockAll: false });
+		await t.mutation(internal.jobs.report, { jobId, events: [spend(1.5)] });
+		expect(await t.query(internal.settings.get, {})).toMatchObject({ lockAll: true, spendCapUsd: null });
+		expect(await t.query(api.settings.open, {})).toMatchObject({ jobs: false });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('goes by a cap that is set, above the default or below', async () => {
+		const t = convexTest(schema, modules), jobId = await running(t);
+		await t.mutation(internal.settings.set, { spendCapUsd: DEFAULT_SPEND_CAP_USD * 2 });
+		await t.mutation(internal.jobs.report, { jobId, events: [spend(DEFAULT_SPEND_CAP_USD + 5)] });
+		expect(await t.query(internal.settings.get, {})).toMatchObject({ lockAll: false });
+		await t.mutation(internal.settings.set, { spendCapUsd: null }); // back to the default, which the hour is already over
+		await t.mutation(internal.jobs.report, { jobId, events: [spend(0.01)] });
+		expect(await t.query(internal.settings.get, {})).toMatchObject({ lockAll: true });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('counts only the last hour\'s spend towards the cap, and lets older minutes go', async () => {
