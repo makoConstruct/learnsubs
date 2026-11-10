@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deriveShifts, toFormat5Source, toFormat5Translation } from './format5';
+import { deriveShifts, Format5Error, toFormat5Source, toFormat5Translation } from './format5';
 import type { SourceWord } from './layers';
 import type { Cue } from './v3';
 
@@ -88,5 +88,61 @@ describe('format 5', () => {
 	it('drops provenance from a translation', () => {
 		const { provenance, ...rest } = v4Translation();
 		expect(toFormat5Translation(v4Translation())).toStrictEqual({ ...rest, version: 5 });
+	});
+});
+
+describe('a format 4 layer that is not as format 4 was written', () => {
+	const source = (change: (layer: Record<string, unknown>) => void) => { const layer: Record<string, unknown> = v4Source([1, 2]); change(layer); return layer; };
+	const translation = (change: (layer: Record<string, unknown>) => void) => { const layer: Record<string, unknown> = v4Translation(); change(layer); return layer; };
+	it.each([
+		['no words', source(l => { delete l.words; }), /words/],
+		['no cues', source(l => { delete l.cues; }), /cues/],
+		['no texts', source(l => { delete l.texts; }), /texts/],
+		['no language', source(l => { delete l.lang; }), /lang/],
+		['words that are not a list', source(l => { l.words = {}; }), /words/],
+		['a line whose times are not numbers', source(l => { l.cues = [['0', 1000, 'c'], [2000, 3000, 'd']]; }), /cues/],
+		['a text for only some of its lines', source(l => { l.texts = ['猫です']; }), /texts/],
+		['a line with no text', source(l => { l.texts = ['猫です', null]; }), /texts/],
+		['a word in a line it does not have', source(l => { l.words = [{ cue: 2, runs: [], start: 1, end: 2 }]; }), /words/],
+		['a word whose time is not a number', source(l => { l.words = [{ cue: 0, runs: [], start: '1', end: 2 }]; }), /words/],
+		['a word with a field format 5 has no place for', source(l => { l.words = [{ cue: 0, runs: [], start: 1, end: 2, lemma: '猫' }]; }), /words/],
+		['a field format 5 has no place for', source(l => { l.provenance = 'provided'; }), /field/]
+	])('refuses a source with %s', (_, layer, why) => {
+		for (const kind of ['subtitles', 'transcript'] as const) {
+			expect(() => toFormat5Source(layer, kind)).toThrow(Format5Error);
+			expect(() => toFormat5Source(layer, kind)).toThrow(why);
+		}
+	});
+	it.each([
+		['no units', translation(l => { delete l.units; }), /units/],
+		['no cues', translation(l => { delete l.cues; }), /cues/],
+		['no texts', translation(l => { delete l.texts; }), /texts/],
+		['no language', translation(l => { delete l.language; }), /language/],
+		['a kind that is neither', translation(l => { l.kind = 'dub'; }), /kind/],
+		['units that are not a list', translation(l => { l.units = 'none'; }), /units/],
+		['a unit without its source words', translation(l => { l.units = [{ start: 10, end: 13, tr: [], influence: null }]; }), /units/],
+		['a unit whose source words are not numbered', translation(l => { l.units = [{ start: 10, end: 13, src: [[0, [0, 1], 1, 2]], tr: [], influence: null }]; }), /units/],
+		['a field format 5 has no place for', translation(l => { l.words = []; }), /field/]
+	])('refuses a translation with %s', (_, layer, why) => {
+		expect(() => toFormat5Translation(layer)).toThrow(Format5Error);
+		expect(() => toFormat5Translation(layer)).toThrow(why);
+	});
+	it('takes a translation written without provenance, a source with no words and a film with no lines', () => {
+		const { provenance, ...bare } = v4Translation();
+		expect(toFormat5Translation(bare)).toStrictEqual({ ...bare, version: 5 });
+		expect(toFormat5Source({ ...v4Source([1]), words: [] }, 'subtitles').shifts).toStrictEqual([0]);
+		expect(toFormat5Source({ ...v4Source([]) }, 'subtitles')).toMatchObject({ version: 5, cues: [], shifts: [], words: [] });
+	});
+	it('says what is wrong with a layer and nothing of what it holds', () => {
+		const told = (run: () => unknown) => { try { run(); } catch (error) { return (error as Error).message; } throw new Error('took it'); };
+		const secret = 'ひみつのせりふ';
+		for (const message of [
+			told(() => toFormat5Source({ ...v4Source([1]), texts: [secret, secret] }, 'subtitles')),
+			told(() => toFormat5Source({ ...v4Source([1]), version: secret }, 'subtitles')),
+			told(() => toFormat5Source({ ...v4Source([1]), [secret]: 1 }, 'subtitles')),
+			told(() => toFormat5Source({ ...v4Source([1]), format: secret }, 'subtitles')),
+			told(() => toFormat5Translation({ ...v4Translation(), kind: secret })),
+			told(() => toFormat5Translation({ ...v4Translation(), version: secret }))
+		]) expect(message).not.toContain(secret);
 	});
 });

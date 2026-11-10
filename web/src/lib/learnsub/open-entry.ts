@@ -9,7 +9,7 @@ import { note, record } from '../report/log';
 import { unsealLayer } from '../sealed';
 import { assembleTimings, type SourceLayer, type TranslationLayer } from './layers';
 import { defaultSource, forgetSource, rememberedSource, sourceOffset } from './source-choice';
-import { validateTimings, type Timings } from './versions';
+import { LAYERS_VERSION, validateTimings, type Timings } from './versions';
 
 const unavailable = () => new Error(t('watch.error.noTimings'));
 
@@ -31,7 +31,8 @@ async function fetchLayer(url: string): Promise<ArrayBuffer> {
 /** A source's layers as one learnsub, with a key already in hand: the given source, or the entry's first. With the
  * offset of the member opening it, the timings say what to apply to that source; without one (a job's whose file has no
  * row now) they say nothing. Each translation says what it is from inside its object: one published since `layers` was asked
- * would shift a list's places. A learnsub that doesn't carry all its text isn't available, as nothing else can supply it. */
+ * would shift a list's places. A learnsub that doesn't carry all its text isn't available, as nothing else can supply it,
+ * and nor is one with a layer of any format but the current one. */
 export async function openLayers(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack'>, key: string,
 	sourceId?: Id<'sources'>, memberOffset?: number): Promise<{ timings: Timings; sourceId: Id<'sources'> }> {
 	const { sources } = await client.query(api.entries.layers, { entryId: entry._id });
@@ -43,6 +44,8 @@ export async function openLayers(client: ConvexClient, entry: Pick<Doc<'entries'
 	if (!urls) throw unavailable();
 	const [source, ...translations] = await Promise.all([urls.source, ...urls.translations].map(async (url) => unsealLayer(await fetchLayer(url), key)));
 	if (source === null || translations.includes(null)) throw new AnotherCopyError();
+	// Only the current format is read: a layer of any other isn't a learnsub here (one current format, DESIGN.md).
+	if ([source, ...translations].some((layer) => (layer as { version?: unknown } | undefined)?.version !== LAYERS_VERSION)) throw unavailable();
 	const timings = assembleTimings({ lang: (source as SourceLayer).lang, audioTrack: entry.audioTrack,
 		...(memberOffset !== undefined && { subtitleOffsetSeconds: sourceOffset(memberOffset, row.anchorOffsetSeconds) }),
 		source: source as SourceLayer, translations: translations as TranslationLayer[] });

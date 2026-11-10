@@ -125,6 +125,15 @@ describe('openEntry', () => {
 		await store(key, layers);
 		await expect(openEntry(fake(), entry, file, fp)).rejects.toThrow(t('watch.error.noTimings'));
 	});
+	it.each([
+		['the source is format 4', { 'https://l/source': { ...source, version: 4 } }],
+		['a translation is format 4', { 'https://l/fr': { ...french, version: 4, provenance: 'generated' } }],
+		['a layer is of a later format', { 'https://l/en': { ...english, version: 6 } }],
+		['a layer says no version', { 'https://l/source': { ...source, version: undefined } }]
+	])('is not available when %s: only the current format is read', async (_, layers) => {
+		await store(key, layers);
+		await expect(openEntry(fake(), entry, file, fp)).rejects.toThrow(t('watch.error.noTimings'));
+	});
 });
 
 describe('openLayers', () => {

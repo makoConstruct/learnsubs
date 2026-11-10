@@ -64,6 +64,17 @@ describe('finding unopenable entries', () => {
 		a.backend.layers = async () => { throw new Error('Library key secret is not configured.'); };
 		expect(await findUnopenable(a.backend, a.transport)).toEqual([{ no: 1, reason: 'unreadable' }]);
 	});
+	it('calls a layer of any format but the current one oldFormat, whatever else is wrong with the entry', async () => {
+		const a = archive([entries({ no: 1 }, { no: 2 }, { no: 3 }, { no: 4 }, { no: 5 })], {
+			...await layered(1, sourceLayer({ version: 4, shifts: undefined })),
+			...await layered(2, sourceLayer(), translationLayer({ version: 4, provenance: 'generated' })),
+			...await layered(3, sourceLayer({ version: 6 })),
+			...await layered(4, sourceLayer({ version: 4, texts: [null] })),
+			...await layered(5)
+		});
+		expect(await findUnopenable(a.backend, a.transport)).toEqual([1, 2, 3, 4].map(no => ({ no, reason: 'oldFormat' })));
+		await expect(requireOpenable(a.backend, a.transport)).rejects.toThrow(/can't be opened: 4/);
+	});
 	it('pages through the whole inventory, in number order', async () => {
 		const a = archive([entries({ no: 2, layers: false }), entries({ no: 1, layers: false }), entries({ no: 3 })], await layered(3));
 		expect(await findUnopenable(a.backend, a.transport)).toEqual([{ no: 1, reason: 'noLayers' }, { no: 2, reason: 'noLayers' }]);
@@ -97,6 +108,11 @@ describe('choosing what to retire', () => {
 	it('refuses an unreadable entry, naming it and its state, and retires nothing', () => {
 		const decision = retirable(list, [12, 30]);
 		expect(decision).toEqual({ refused: expect.stringMatching(/\b30\b.*unreadable/) });
+		expect(decision).not.toHaveProperty('numbers');
+	});
+	it('refuses an entry in another format, which is whole and only waits to be rewritten, and retires nothing', () => {
+		const decision = retirable([...list, { no: 31, reason: 'oldFormat' }], [12, 31]);
+		expect(decision).toEqual({ refused: expect.stringMatching(/\b31\b.*format/) });
 		expect(decision).not.toHaveProperty('numbers');
 	});
 	it('refuses a number not on the list, naming it, and retires nothing', () => {

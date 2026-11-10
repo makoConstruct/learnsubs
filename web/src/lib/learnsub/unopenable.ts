@@ -1,7 +1,7 @@
 /** Opening the archive as viewers do, to find what can't be: a release's check, and what `library:retire` lists. */
 import { unsealLayer } from '../sealed';
 import { assembleTimings, type SourceLayer, type TranslationLayer } from './layers';
-import { validateTimings } from './versions';
+import { LAYERS_VERSION, validateTimings } from './versions';
 
 export interface InventoryEntry { id: string; no: number; layers: boolean; retainedKey: boolean }
 /** The layers viewers read, signed, with the retained key that opens them. */
@@ -10,7 +10,8 @@ export interface ArchiveBackend {
 	inventory(args: { cursor?: string }): Promise<{ entries: InventoryEntry[]; cursor: string | null }>;
 	layers(args: { entryId: string }): Promise<StoredLayers>;
 }
-export interface Unopenable { no: number; reason: 'noLayers' | 'noKey' | 'noText' | 'unreadable' }
+/** `oldFormat`: a layer the key opens, of any format but the current one. The entry is whole: a release rewrites it. */
+export interface Unopenable { no: number; reason: 'noLayers' | 'noKey' | 'noText' | 'unreadable' | 'oldFormat' }
 
 // Do not let signed URLs, keys, response bodies or transport errors reach CI logs.
 export function safeError(error: unknown): string {
@@ -20,6 +21,7 @@ export function safeError(error: unknown): string {
 		.slice(0, 500);
 }
 class MissingText extends Error {}
+class OldFormat extends Error {}
 async function read(url: string, transport: typeof fetch) {
 	let response: Response;
 	try { response = await transport(url, { signal: AbortSignal.timeout(60_000) }); } catch { throw new Error('Could not read archived learnsub.'); }
@@ -28,12 +30,14 @@ async function read(url: string, transport: typeof fetch) {
 	if (bytes.byteLength > 64 * 1024 * 1024) throw new Error('Archived learnsub exceeds the 64 MiB limit.');
 	return bytes;
 }
-/** Opens the layers viewers read, as openLayers does (open-entry.ts): every source, with its current translations. */
+/** Opens the layers viewers read, as openLayers does (open-entry.ts): every source, with its current translations, each
+ * in the current format and no other. That is what tells a release no layer viewers read is left in an older one. */
 async function openStored({ key, sources }: StoredLayers, transport: typeof fetch) {
 	const open = async (url: string, format: string) => {
-		const layer = await unsealLayer(await read(url, transport), key) as { format?: string } | null;
+		const layer = await unsealLayer(await read(url, transport), key) as { format?: string; version?: unknown } | null;
 		if (layer === null) throw new Error('The retained key does not open this layer.');
 		if (layer.format !== format) throw new Error('Not a learnsub layer.');
+		if (layer.version !== LAYERS_VERSION) throw new OldFormat();
 		return layer;
 	};
 	for (const { source, translations } of sources) {
@@ -58,7 +62,7 @@ export async function findUnopenable(backend: ArchiveBackend, transport: typeof 
 				if (!entry.layers) { found.push({ no: entry.no, reason: 'noLayers' }); continue; }
 				if (!entry.retainedKey) { found.push({ no: entry.no, reason: 'noKey' }); continue; }
 				try { await openStored(await backend.layers({ entryId: entry.id }), transport); }
-				catch (error) { found.push({ no: entry.no, reason: error instanceof MissingText ? 'noText' : 'unreadable' }); }
+				catch (error) { found.push({ no: entry.no, reason: error instanceof MissingText ? 'noText' : error instanceof OldFormat ? 'oldFormat' : 'unreadable' }); }
 			}
 		}));
 		cursor = page.cursor ?? undefined;
@@ -88,12 +92,14 @@ export function retireArgs(args: string[]): number[] | undefined {
 	return named;
 }
 /** What may be retired of `named`: all of it, or nothing. A failed read must never lead to deletion, so `unreadable`
- * entries are only reported, and anything off the fresh list has changed since the operator read it. */
+ * entries are only reported, as are `oldFormat` ones, which have lost nothing; and anything off the fresh list has
+ * changed since the operator read it. */
 export function retirable(list: Unopenable[], named: number[]): { numbers: number[] } | { refused: string } {
 	for (const no of named) {
 		const reason = list.find(e => e.no === no)?.reason;
 		if (!reason) return { refused: `Entry ${no} is not on the list; nothing retired.` };
 		if (reason === 'unreadable') return { refused: `Entry ${no} is unreadable and can't be retired here; nothing retired.` };
+		if (reason === 'oldFormat') return { refused: `Entry ${no} is whole, in another format, which a release rewrites; nothing retired.` };
 	}
 	return { numbers: named };
 }
