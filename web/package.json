@@ -17,7 +17,6 @@
 		"deploy": "node --import tsx scripts/deploy-release.ts",
 		"library:release": "node --import tsx scripts/library-release.ts",
 		"library:retire": "node --import tsx scripts/library-retire.ts",
-		"library:format5": "node --import tsx scripts/library-format5.ts",
 		"console": "sh -c 'set -a; [ -f ../env ] && . ../env; set +a; : ${PUBLIC_CONVEX_URL:=https://usable-guineapig-437.convex.cloud}; export PUBLIC_CONVEX_URL; vite dev --mode admin --host 127.0.0.1 --strictPort --open /console'",
 		"watch-job": "node --import tsx scripts/watch-job.ts",
 		"watch-job:prod": "sh -c 'set -a; [ -f ../env ] && . ../env; set +a; : ${PUBLIC_CONVEX_URL:=https://usable-guineapig-437.convex.cloud}; export PUBLIC_CONVEX_URL; exec node --import tsx scripts/watch-job.ts \"$@\"' --",

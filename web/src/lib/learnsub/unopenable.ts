@@ -10,7 +10,7 @@ export interface ArchiveBackend {
 	inventory(args: { cursor?: string }): Promise<{ entries: InventoryEntry[]; cursor: string | null }>;
 	layers(args: { entryId: string }): Promise<StoredLayers>;
 }
-/** `oldFormat`: a layer the key opens, of any format but the current one. The entry is whole: a release rewrites it. */
+/** `oldFormat`: a layer the key opens, of any format but the current one. The entry is whole, and is never retired. */
 export interface Unopenable { no: number; reason: 'noLayers' | 'noKey' | 'noText' | 'unreadable' | 'oldFormat' }
 
 // Do not let signed URLs, keys, response bodies or transport errors reach CI logs.
@@ -99,7 +99,7 @@ export function retirable(list: Unopenable[], named: number[]): { numbers: numbe
 		const reason = list.find(e => e.no === no)?.reason;
 		if (!reason) return { refused: `Entry ${no} is not on the list; nothing retired.` };
 		if (reason === 'unreadable') return { refused: `Entry ${no} is unreadable and can't be retired here; nothing retired.` };
-		if (reason === 'oldFormat') return { refused: `Entry ${no} is whole, in another format, which a release rewrites; nothing retired.` };
+		if (reason === 'oldFormat') return { refused: `Entry ${no} is whole, in another format; nothing retired.` };
 	}
 	return { numbers: named };
 }

@@ -169,14 +169,10 @@ CI and `../deploy` use the same ordered release runner (`src/lib/learnsub/releas
 
 1. **Credentials** for the target.
 2. **Functions**: deploy Convex and the build.
-3. **The archive's format** (`scripts/library-format5.ts`): old jobs get their kind, and every layer still stored as format 4
-   is rewritten as format 5 (below). Once that has been done there is nothing to rewrite, and this step does nothing.
-4. **Opening the archive**: every entry from its layers, with its retained key, each layer in the current format. An entry
-   that can't be opened stops the release here (below), so nothing is deleted and nothing else is published.
-5. **Cleanup**: start `entries:backfill` and `cleanup:run` in the background.
-6. **Pipeline**, then **web**, then checking the configured site serves the new build.
-7. **Deleting what the archive no longer names**: the format 4 objects of the layers that were rewritten. It is the only
-   step that can't be undone, so it is the last. If it fails the release fails, and the next release deletes what is left.
+3. **Opening the archive**: every entry from its layers, with its retained key, each layer in the current format. An entry
+   that can't be opened stops the release here (below), so nothing else is published.
+4. **Cleanup**: start `entries:backfill` and `cleanup:run` in the background.
+5. **Pipeline**, then **web**, then checking the configured site serves the new build.
 
 A pipeline-only release runs only 1 and the pipeline: Convex and the archive stay as they are.
 
@@ -184,73 +180,8 @@ A web-only release doesn't need Modal credentials. Pipeline deployment runs only
 or an explicit `pipeline` or `all` request. The deploy key needs `deployment:functions:runInternalQueries`,
 `deployment:functions:runInternalMutations` and `deployment:functions:runInternalActions`. A new deployment needs the
 same, and an empty archive passes. An archive still on the old layout has no way forward from here: move it with the release
-before old files were removed (`d4409bf`, with `LEARNSUBS_AUTO_UPGRADE=true`) first.
-
-### The rewrite to format 5
-
-A format 4 layer is rewritten in the release that deploys the code for format 5: a source gains each line's shift (from its
-word times for supplied subtitles, 0 for a transcript) and a translation loses `provenance`. Layers don't change, so the
-format 5 one is a new object beside the old, `<name>.5.lse` for `<name>.lse`, sealed with the same key.
-
-The step reads and converts every layer of every entry first, current or not, and writes nothing if any entry can't be
-rewritten: it names the first such entry by number, and the release stops with the archive as it was. Then, entry by
-entry, it uploads the new objects, reads each back from the store and compares it, and points all the entry's rows at
-them in one transaction. The format 4 objects are deleted by the release's last step, after every entry has opened and
-the new site is live, and only for rows that name their format 5 object. A release that stops anywhere is finished by
-running it again.
-
-That first pass opens translations that have been replaced (rows with `current` false) too, which the release's check
-and `library:retire` never open. An old replaced row whose object is missing or malformed therefore stops the release
-there, for an entry that opens fine for viewers. The step names the entry and the fault, not the row, so whether the
-row is a replaced one has to be found out:
-
-- `npm run library:retire` from this checkout can't say. It reads format 5 only and gives up on an entry at the first
-  layer that isn't, which is the first one it opens, the entry's first source. Before anything is rewritten it lists
-  every entry with layers as `oldFormat`, the refused one too, whatever state its other layers are in (`unreadable`
-  only if that first source is itself the bad object).
-- `npm run library:retire` from a checkout of `deployed/web` (with `npm ci` in its `web/` and the same environment) can.
-  That code reads format 4, and opens every source and current translation of an entry and no replaced one;
-  `upgrades:inventory` and `upgrades:layers`, which it calls, are the same in both versions. Run it with no option.
-- Not listed there, and the step said a layer couldn't be read, isn't opened by the retained key or isn't a sealed
-  learnsub: the bad object is a replaced translation's. Remove that row with `entries:removeTranslation` (finding its ID:
-  "Entries that can't be opened", below, among the entry's `translations` rows with `current` false) and run the release
-  again. With several replaced rows, remove one at a time: while the step refuses, it writes nothing.
-- Listed there (`unreadable`, `noText`): a layer viewers read is bad, the entry can't be rewritten, and "Entries that
-  can't be opened" applies: list again to rule out a passing failure, check `LIBRARY_KEY_SECRET`, then take out the
-  entry (`entries:remove`) or, if it is known which, the one layer. Then run the release again.
-- Not listed there, and the step said a layer can't be rewritten (the conversion's shape check, which is stricter than
-  the reader): its message says whether a source or a translation layer fails. A source is always one viewers read. For
-  a translation, remove the replaced rows one at a time and run the release again; if it still refuses with none left,
-  a current translation fails the check though viewers can open it, and the choice is between changing the conversion
-  (`src/lib/learnsub/format5.ts`) and removing that layer.
-
-**Between the rewrite and the new site going live, the previous site can't open a rewritten entry.** It can't read format
-5, so a viewer who opens one there is told the learnsub isn't available, and one who still has the old site loaded once
-the new one is live is told so until they reload. In a release that goes through, that lasts as long as the pipeline and site deploys take. If the
-pipeline deploy fails, `../deploy web` gets the new site out without it (it finds nothing left to rewrite). Until the last
-step has run, every format 4 object is still stored, so at worst the rows could be pointed back at them by hand. After it
-there is no way back: the previous site and pipeline can't read format 5.
-
-Rewriting needs no job running and none starting: the step checks, and refuses to start otherwise, with counts (the
-layers and entries still to rewrite, the jobs queued or running) and no entry numbers. Take the
-pause and wait for the jobs to end **before pushing**, because the new functions refuse what a job already running reports.
-For this one release the usual command (below) can't take it beforehand: until the release's functions are live,
-production takes a pause only for format 4, and `library:release` from this checkout asks for 5. Take it with either of:
-
-```sh
-npx convex run --prod upgrades:beginRelease '{"version": 4, "owner": "me"}'
-npm run library:release -- --begin-release me    # from a checkout of the deployed commit, the tag deployed/web
-```
-
-`npm run library:release -- --wait-idle` and `-- --end-release me` work from this checkout, before and after. Nobody has
-tried the first command against production: if it is refused, the second is the one the deployed code was written for.
-`deployed/web` is the commit the functions and site were last deployed from (CI moves the tag, so fetch it with
-`git fetch origin --tags --force`); it is `origin/main` only when the last push changed the site and its deploy succeeded.
-
-`npm run library:format5` runs the rewrite by hand, and `npm run library:format5 -- --cleanup` opens every entry and then
-deletes the format 4 objects, with the environment `library:retire` needs (below). Run `--cleanup` only once the new
-site is live: it checks that every entry opens, not that a site which reads format 5 is serving, and until one is the
-format 4 objects are the way back.
+before old files were removed (`d4409bf`, with `LEARNSUBS_AUTO_UPGRADE=true`) first. Nor has one whose layers are format
+4: the release that rewrote them as format 5 is `c956136`, and its rewrite has since been removed.
 
 ### The old layout
 
@@ -276,7 +207,8 @@ npm run library:retire -- --apply --entries 12,26    # retire those numbers: row
 ```
 
 `library:retire` lists entries by number and reason: `noLayers`, `noKey`, `noText`, `unreadable` or `oldFormat` (whole, with
-a layer in a format before the current one: a release rewrites it, and it is never retired). Output never includes
+a layer in a format other than the current one; it is never retired, and none should exist: the release that brought
+format 5 rewrote every stored layer). Output never includes
 file keys or signed URLs. `--apply --entries` retires only the numbers named, and refuses, retiring nothing, if one is off
 the fresh list, `unreadable` or `oldFormat`. A failed read can be transient, so `unreadable` entries are resolved by hand: list again to
 rule out a passing failure and check `LIBRARY_KEY_SECRET`, then take out one that stays unreadable with
@@ -310,14 +242,18 @@ last source: use `entries:remove` or `entries:retire`. The jobs that made them s
 
 ### Pausing jobs
 
-A release doesn't stop jobs. One that must have none running, a format change say, takes a pause by hand (the release that
-moves the archive to format 5 takes it another way: above):
+A release doesn't stop jobs. One that must have none running, a format change say, takes a pause by hand:
 
 ```sh
 npm run library:release -- --begin-release me    # starting a job says the site is updating
 npm run library:release -- --wait-idle           # waits for running jobs, 900 seconds by default
 npm run library:release -- --end-release me      # afterwards, by the same owner
 ```
+
+A pause names the format the deployed functions are on, and they refuse any other. So a release that changes the format
+takes its pause from a checkout of the deployed commit (the tag `deployed/web`; `git fetch origin --tags --force` first,
+because CI moves it), before the change is merged there: with the change, `--begin-release` asks for the new format.
+`--wait-idle` and `--end-release` work from either.
 
 This leaves the manual site lock (`settings:set '{"lockAll": true}'`, or the console) unchanged.
 

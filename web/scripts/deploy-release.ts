@@ -13,7 +13,6 @@ import { isPair, newSigningKey, signingKeyOf } from '../convex/cowatchKey';
 import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 import { requireOpenable, safeError } from '../src/lib/learnsub/unopenable';
 import { release, type ReleaseTarget } from '../src/lib/learnsub/release';
-import { deleteFormat4, format5Backend, migrateToFormat5 } from './library-format5';
 
 const web = fileURLToPath(new URL('../', import.meta.url));
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -59,7 +58,7 @@ async function verifySite(site: string) {
 }
 async function main() {
 	const args = process.argv.slice(2);
-	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nOnly the requested target deploys. A web release rewrites any layer still in an older format, then opens every entry before the site goes live, and any that can\'t be rewritten or opened stops it.'); return; }
+	if (args[0] === '--help') { console.log('Usage: npm run deploy -- [web|pipeline|all]\nOnly the requested target deploys. A web release opens every entry before the site goes live, and any that can\'t be opened stops it.'); return; }
 	const target = args[0] ?? 'web';
 	if (args.length > 1 || !['web', 'pipeline', 'all'].includes(target)) throw new Error('Expected web, pipeline or all.');
 	const deployment = deploymentConfig(process.env);
@@ -79,8 +78,6 @@ async function main() {
 			await ensureCowatchKey();
 			await command('npx', ['convex', 'deploy', '-y', '--cmd', 'vite build', '--cmd-url-env-var-name', 'PUBLIC_CONVEX_URL']);
 		},
-		// The archive's move to format 5 (library-format5.ts): nothing to do, and no pause needed, once it has been made.
-		migrate: async () => { await migrateToFormat5(format5Backend(client), { signal: termination.signal }); },
 		preflight: () => requireOpenable(backend),
 		cleanup: async () => {
 			// Rebuild the library rows and totals (idempotent; it pages through the entries in the background).
@@ -101,10 +98,7 @@ async function main() {
 			await command('npx', ['convex', 'env', 'set', 'PIPELINE_FORMAT_VERSION', String(LAYERS_VERSION), '--prod']);
 		},
 		web: () => command('npx', ['wrangler', 'deploy', '--config', deployment.wranglerConfig]),
-		verify: () => verifySite(deployment.siteUrl),
-		// Every entry has opened from its format 5 layers and the site that reads them is live: only now do the format 4
-		// objects go. A failure here fails the release, and the next one deletes what is left.
-		prune: async () => { await deleteFormat4(format5Backend(client), console.log, termination.signal); }
+		verify: () => verifySite(deployment.siteUrl)
 	}, target as ReleaseTarget, termination.signal);
 }
 main().catch(error => { console.error(safeError(error)); process.exitCode = 1; });

@@ -60,12 +60,13 @@ player, the `.ass` export and cowatch read, and refuses a layer of any other ver
 A format change is a hard cutover: bump the version and move the archive in one release. No older readers or writers stay
 behind. Entries from before layers were split in 2026-10 with their retained keys, for free, and their layers say
 `engine: { unknown: 'migrated' }`. Their old files have since been deleted, so that way back is gone. The release that
-brings format 5 rewrites every stored layer, current or not, with its entry's retained key: a source of supplied
-subtitles gets each line's shift from its stored word times (the median, over the line's nine nearest lines, of how far
-the middle of a line's words is from the middle of the line), a transcript's are 0, and a translation drops
-`provenance`, which repeated its kind. Each web release opens every entry from its layers before the site goes live, and
-any it can't open stops the release; the format 4 objects are deleted as the release's last step, once the new site is
-live, because deleting is the one step that can't be undone. See `web/README.md`.
+brought format 5 (2026-11-10) rewrote every stored layer, current or not, with its entry's retained key: a source of supplied
+subtitles got each line's shift from its stored word times (the median, over the line's nine nearest lines, of how far
+the middle of a line's words is from the middle of the line), a transcript's are 0, and a translation dropped
+`provenance`, which repeated its kind. The format 4 objects were deleted as that release's last step, once the new site
+was live, because deleting is the one step that can't be undone; the code that did the rewrite has since been removed.
+Each web release opens every entry from its layers before the site goes live, and any it can't open stops the release.
+See `web/README.md`.
 
 ## Library identity and compatible copies
 
