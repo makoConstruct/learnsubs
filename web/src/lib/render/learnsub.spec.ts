@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseLearnsub } from './learnsub';
+import { Fault } from '../fault';
 
 const unit = { id: 0, start: 1, end: 2, src_words: [], tr_words: [], influence: null };
 
@@ -54,8 +55,11 @@ describe('current player translations', () => {
 		expect(parseLearnsub({ version: 2, translations: { gloss: [unit] } }).units).toEqual([unit]);
 	});
 	it('rejects unknown versions and invalid current metadata', () => {
-		expect(() => parseLearnsub({ version: 4, units: [unit] })).toThrow(/update/i);
-		expect(() => parseLearnsub({ version: 3, translations: [{ kind: 'english', language: 'en', units: [unit] }] })).toThrow(/translation/i);
-		expect(() => parseLearnsub({ version: 2, units: [unit] })).toThrow(/translation/i);
+		// By a stable code, in no language: these reach a viewer only as a failed transfer when watching together.
+		const code = (raw: unknown) => { try { parseLearnsub(raw); } catch (e) { return e instanceof Fault ? e.code : e; } };
+		expect(code({ version: 4, units: [unit] })).toBe('learnsub.newer');
+		expect(code({ version: 3, translations: [{ kind: 'english', language: 'en', units: [unit] }] })).toBe('learnsub.translation');
+		expect(code({ version: 2, units: [unit] })).toBe('learnsub.noTranslation');
+		expect(code({ version: 3, translations: [{ kind: 'gloss', language: 'de', units: [{ ...unit, end: -1 }] }] })).toBe('learnsub.unitTiming');
 	});
 });

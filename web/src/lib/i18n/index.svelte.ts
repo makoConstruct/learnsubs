@@ -53,9 +53,10 @@ export async function loadLocale(code: string, second = false, catalogues: Loade
 }
 
 export function t(key: string, params?: Params): string {
-	const own = i18n.messages[key];
-	if (own !== undefined) return format(own, params, i18n.locale);
-	const english = ENGLISH[key];
+	const own = i18n.messages[key], english = ENGLISH[key];
+	// A translated message that can't be read (a stray brace) shows its English: one bad message must not take down
+	// every page in that language. The tests hold the catalogues to the format (scripts/catalogue.spec.ts).
+	if (own !== undefined) try { return format(own, params, i18n.locale); } catch (e) { if (english === undefined || own === english) throw e; }
 	return english === undefined ? key : format(english, params, 'en');
 }
 
@@ -76,7 +77,8 @@ export function messagesIn(codes: readonly string[], key: string, params?: Param
 		// The site's own language as the site shows it: in its second script, when the viewer reads that.
 		const message = (code === i18n.locale ? i18n.messages : loaded[code])?.[key];
 		if (message === undefined) continue;
-		const text = format(message, params, code);
+		let text: string;
+		try { text = format(message, params, code); } catch (e) { if (code === 'en') throw e; continue; } // as t(): English stands in
 		if (!out.some((m) => m.lang === code || m.text === text)) out.push({ lang: code, text });
 	}
 	return out;

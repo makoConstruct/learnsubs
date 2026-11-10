@@ -11,11 +11,12 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
 	return statSync(path).isDirectory() ? (name === '_generated' ? [] : files(path)) : /\.(svelte|ts)$/.test(name) && !/\.spec\.ts$/.test(name) ? [path] : [];
 });
 const sources = [...files(join(web, 'src')), ...files(join(web, 'convex'))].map((path) => readFileSync(path, 'utf8'));
-const used = new Set<string>(), prefixes = new Set<string>();
+const used = new Set<string>(), prefixes = new Set<string>(), faults = new Set<string>();
 for (const text of sources) {
 	for (const m of text.matchAll(/\bt(?:Around)?\(\s*(['"`])([\w.-]+)\1/g)) used.add(m[2]);
 	for (const m of text.matchAll(/\bt\(\s*`([\w.-]*)\$\{/g)) prefixes.add(m[1]);
 	for (const m of text.matchAll(/\buserError\(\s*(['"])([\w.-]+)\1/g)) used.add(`error.${m[2]}`);
+	for (const m of text.matchAll(/\bfault\(\s*(['"])([\w.-]+)\1/g)) faults.add(`error.${m[2]}`);
 }
 const dir = join(web, 'src/lib/i18n/messages/en');
 const catalogues = readdirSync(dir).map((name) => [name, JSON.parse(readFileSync(join(dir, name), 'utf8')) as Record<string, string>] as const);
@@ -24,6 +25,11 @@ const english: Record<string, string> = Object.assign({}, ...catalogues.map(([, 
 describe('the English catalogue', () => {
 	it('has every message the code uses', () => {
 		expect([...used].filter((key) => !(key in english))).toEqual([]);
+	});
+	it('has no message for a fault: what the viewer can\'t act on is a code, and nobody translates it', () => {
+		expect(faults.size).toBeGreaterThan(0);
+		expect([...faults].filter((key) => key in english)).toEqual([]);
+		expect(Object.keys(english).filter((key) => key.startsWith('cowatch.failure.'))).toEqual([]);
 	});
 	it('has no message the code doesn\'t use', () => {
 		// A key passed on to something that calls t() (a snippet, messagesIn) counts where it is written as a string.

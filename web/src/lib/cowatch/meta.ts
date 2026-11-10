@@ -1,6 +1,6 @@
 import { parseLearnsub, type Learnsub } from '../render/learnsub';
 import type { EmbeddedSubtitle } from '../subs/embedded';
-import { t } from '../i18n/index.svelte';
+import { Fault } from '../fault';
 import type { Index } from './head';
 
 /** Bytes [start, end) of the film. */
@@ -13,7 +13,8 @@ export type Meta = { title: string; index?: Index; cues?: Range } & (
 	| { kind: 'plain'; audioTrack?: number; subtitles: readonly EmbeddedSubtitle[] }
 );
 
-const bad = (what: string): never => { throw new Error(t('cowatch.meta.invalid', { what })); };
+// What is wrong, as a code (fault.ts): a peer's bad details are a failed transfer to the viewer (Session.load).
+const bad = (what: string): never => { throw new Fault(`meta.${what}`); };
 const text = (v: unknown, max: number, what: string) => (typeof v === 'string' && v.length <= max ? v : bad(what));
 const flag = (v: unknown, what: string) => (typeof v === 'boolean' ? v : bad(what));
 const track = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : bad('trackNumber'));

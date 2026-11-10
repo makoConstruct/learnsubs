@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ENGLISH as en, i18n, loadLocale, t } from './index.svelte';
+import { ENGLISH as en, i18n, loadLocale, messagesIn, t } from './index.svelte';
 
 // One German catalogue for the whole file: a language's catalogue is loaded once and kept.
-const catalogues = { './messages/de.json': async () => ({ 'nav.player': 'Player auf Deutsch', 'language.unknown': 'Unbekannte Sprache' }) };
+const catalogues = { './messages/de.json': async () => ({ 'nav.player': 'Player auf Deutsch', 'language.unknown': 'Unbekannte Sprache' }),
+	// A catalogue with a message that doesn't parse.
+	'./messages/cy.json': async () => ({ 'nav.player': 'Chwaraewr {', 'nav.you': 'Chi' }) };
 
 describe('t', () => {
 	it('gives the English message until another language loads', () => {
@@ -20,6 +22,14 @@ describe('t', () => {
 	it('stays in English for a language with no catalogue', async () => {
 		await loadLocale('xx', false, catalogues);
 		expect(i18n.locale).toBe('en');
+	});
+
+	it('gives the English for a translated message it can\'t read, and the rest of that language as it is', async () => {
+		await loadLocale('cy', false, catalogues);
+		expect(t('nav.player')).toBe(en['nav.player']);
+		expect(t('nav.you')).toBe('Chi');
+		expect(messagesIn(['cy'], 'nav.player')).toEqual([{ lang: 'en', text: en['nav.player'] }]);
+		await loadLocale('en', false, catalogues);
 	});
 
 	it('shows the key itself only for a message nobody wrote', () => {

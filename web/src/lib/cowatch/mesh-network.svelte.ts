@@ -1,4 +1,3 @@
-import { t } from '../i18n/index.svelte';
 import type { Film, PeerRow } from './session.svelte';
 import { cardSelf, type Host, type Network, type SignalFn, type Source } from './network';
 import { Swarm } from './swarm';
@@ -159,7 +158,7 @@ export class MeshNetwork implements Network {
 		} catch (e) {
 			if (this.closed) return;
 			if (swarm.complete()) return this.connected();
-			host.connectionFailure = e instanceof ConnectionError ? e.failure : failure('transfer', t('cowatch.failure.loadFilm'), e).failure;
+			host.connectionFailure = e instanceof ConnectionError ? e.failure : failure('transfer', 'loadFilm', e).failure;
 			host.link = 'unreachable';
 		} finally {
 			this.bootstrapping = false;

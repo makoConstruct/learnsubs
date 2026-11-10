@@ -58,11 +58,25 @@ describe('a catalogue against English', () => {
 	});
 });
 
+const dir = new URL('../src/lib/i18n/messages/', import.meta.url).pathname;
+const read = (path: string): Record<string, string> => JSON.parse(readFileSync(path, 'utf8'));
+const english: Record<string, string> = Object.assign({}, ...readdirSync(join(dir, 'en')).sort().map((name) => read(join(dir, 'en', name))));
+
+describe('the catalogues as they stand', () => {
+	// What check-catalogue.ts reports, held here so that the tests, and so CI, stop a change that breaks a catalogue.
+	const codes = readdirSync(dir).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5));
+	it('are all here', () => expect(codes.length).toBeGreaterThan(70));
+	it.each(codes)('%s has no problems', (code) => {
+		expect(review(code, english, read(join(dir, `${code}.json`)), read(join(dir, 'sources', `${code}.json`))).problems).toEqual([]);
+	});
+	it.each(codes)('%s keeps no message English no longer has', (code) => {
+		for (const path of [join(dir, `${code}.json`), join(dir, 'sources', `${code}.json`)])
+			expect(Object.keys(read(path)).filter((key) => !(key in english)), path).toEqual([]);
+	});
+});
+
 describe('the Serbian catalogue in Latin script', () => {
 	// The site converts it as it loads (src/lib/i18n/index.svelte.ts): every message, whole.
-	const dir = new URL('../src/lib/i18n/messages/', import.meta.url).pathname;
-	const read = (path: string): Record<string, string> => JSON.parse(readFileSync(path, 'utf8'));
-	const english: Record<string, string> = Object.assign({}, ...readdirSync(join(dir, 'en')).sort().map((name) => read(join(dir, 'en', name))));
 	const serbian = read(join(dir, 'sr.json'));
 	it('has no Cyrillic letter left, and every message still takes its English\'s arguments', () => {
 		expect(Object.keys(serbian).length).toBeGreaterThan(500);

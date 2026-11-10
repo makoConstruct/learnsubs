@@ -362,7 +362,7 @@ export class RoomLinks {
 			else if (s.k === 'ice' && link) for (const c of s.candidates) await link.candidate(c);
 			else if (s.k === 'cancel' || s.k === 'error') {
 				p.told = true;
-				if (s.k === 'error') link?.fail(failure(s.stage, s.stage));
+				if (s.k === 'error') link?.fail(failure(s.stage, 'remoteFailed'));
 				this.end(p);
 			}
 		} catch { this.end(p); }

@@ -1,7 +1,6 @@
-import { t } from '../i18n/index.svelte';
 import { PACKED, unpack } from './protocol';
 import { sample, type Rate } from './rates';
-import { Candidates, ConnectionError, failure, FRAME, HEADER, ICE_BATCH, ICE_BATCH_MS, pairFamily, STAGES, within, type Diagnostic, type Failure, type Reach, type SignalBody, type Stage } from './webrtc';
+import { Candidates, ConnectionError, failure, FRAME, HEADER, ICE_BATCH, ICE_BATCH_MS, pairFamily, STAGES, within, type Diagnostic, type Failure, type FailureCode, type Reach, type SignalBody, type Stage } from './webrtc';
 import { STUN_SERVERS } from '../../../convex/cowatchIce';
 
 // The mesh's peer connections and their data channels; webrtc.ts has their signalling and diagnostics.
@@ -116,14 +115,14 @@ export class Link {
 		pc.onsignalingstatechange = () => this.update();
 		pc.oniceconnectionstatechange = () => {
 			if (this.iceSeen.at(-1) !== pc.iceConnectionState && this.iceSeen.length < 12) this.iceSeen.push(pc.iceConnectionState);
-			if (pc.iceConnectionState === 'failed') this.fail(failure('ice', t('cowatch.failure.iceNoPath')));
+			if (pc.iceConnectionState === 'failed') this.fail(failure('ice', 'iceNoPath'));
 			else this.update();
 		};
 		pc.onconnectionstatechange = () => {
 			clearTimeout(this.lost);
-			if (pc.connectionState === 'failed') return this.fail(failure(pc.iceConnectionState === 'failed' ? 'ice' : 'channel', t('cowatch.failure.transportFailed')));
+			if (pc.connectionState === 'failed') return this.fail(failure(pc.iceConnectionState === 'failed' ? 'ice' : 'channel', 'transportFailed'));
 			if (pc.connectionState === 'closed') return this.close();
-			if (pc.connectionState === 'disconnected') this.lost = setTimeout(() => this.fail(failure('ice', t('cowatch.failure.networkLost'))), 6000);
+			if (pc.connectionState === 'disconnected') this.lost = setTimeout(() => this.fail(failure('ice', 'networkLost')), 6000);
 			if (pc.connectionState === 'connected') void this.stats();
 			this.update();
 		};
@@ -174,19 +173,19 @@ export class Link {
 		const candidates = this.batch.splice(0);
 		if (!candidates.length) return;
 		this.outgoing = this.outgoing.then(async () => { if (!this.closed) await this.publish({ k: 'ice', candidates }); })
-			.catch((e: unknown) => this.fail(failure('signalling', t('cowatch.failure.candidateDeliver'), e)));
+			.catch((e: unknown) => this.fail(failure('signalling', 'candidateDeliver', e)));
 	}
 	async describe(type: 'offer' | 'answer'): Promise<void> {
 		this.setStage(type === 'offer' ? 'setup' : 'answer');
 		try {
 			await this.pc.setLocalDescription(type === 'offer' ? await this.pc.createOffer() : await this.pc.createAnswer());
-		} catch (e) { throw failure(this.stage, t('cowatch.failure.createDescription', { type }), e); }
+		} catch (e) { throw failure(this.stage, `createDescription.${type}`, e); }
 		this.setStage('signalling');
 		const whole = this.whole();
 		if (whole) await this.gathering();
-		if (this.closed) throw failure('signalling', t('cowatch.failure.closedBeforeSend'));
-		try { await within(this.publish({ k: type, sdp: this.pc.localDescription!.sdp, ...(whole && { whole: true as const }) }), 10_000, () => failure('signalling', t('cowatch.failure.deliverTimeout', { type }))); }
-		catch (e) { throw failure('signalling', t('cowatch.failure.deliverFail', { type }), e); }
+		if (this.closed) throw failure('signalling', 'closedBeforeSend');
+		try { await within(this.publish({ k: type, sdp: this.pc.localDescription!.sdp, ...(whole && { whole: true as const }) }), 10_000, () => failure('signalling', `deliverTimeout.${type}`)); }
+		catch (e) { throw failure('signalling', `deliverFail.${type}`, e); }
 		this.localSent = true;
 		if (whole) {
 			this.sealed = true;
@@ -224,7 +223,7 @@ export class Link {
 	/** `whole`: its candidates are all in it, and none follow. */
 	async description(type: 'offer' | 'answer', sdp: string, whole = false): Promise<void> {
 		try { await this.pc.setRemoteDescription({ type, sdp }); }
-		catch (e) { throw failure('answer', t('cowatch.failure.rejectedRemote', { type }), e); }
+		catch (e) { throw failure('answer', `rejectedRemote.${type}`, e); }
 		// A trickling end's may hold those gathered before it went too.
 		for (const line of sdp.split(/\r?\n/)) if (line.startsWith('a=candidate:')) this.candidates.received(line.slice(2));
 		this.setStage('ice');
@@ -234,13 +233,13 @@ export class Link {
 	async candidate(candidate: RTCIceCandidateInit | null): Promise<void> {
 		if (this.closed) return;
 		if (!this.pc.remoteDescription) {
-			if (this.remoteCandidates.length >= 128) throw failure('ice', t('cowatch.failure.tooManyCandidates'));
+			if (this.remoteCandidates.length >= 128) throw failure('ice', 'tooManyCandidates');
 			this.remoteCandidates.push(candidate); return;
 		}
 		this.incoming = this.incoming.then(async () => {
 			if (this.closed) return;
 			try { await this.pc.addIceCandidate(candidate ?? undefined); }
-			catch (e) { throw failure('ice', t('cowatch.failure.rejectedCandidate'), e); }
+			catch (e) { throw failure('ice', 'rejectedCandidate', e); }
 			if (candidate?.candidate) this.candidates.received(candidate.candidate);
 			this.update();
 		});
@@ -249,14 +248,14 @@ export class Link {
 	channel(dc: RTCDataChannel): void {
 		if (this.closed || this.dc) { dc.close(); return; }
 		this.dc = dc;
-		if (dc.label !== this.label) return this.fail(failure('welcome', t('cowatch.failure.invalidApp')));
+		if (dc.label !== this.label) return this.fail(failure('welcome', 'invalidApp'));
 		dc.binaryType = 'arraybuffer';
 		dc.bufferedAmountLowThreshold = MIN_BUFFERED >> 1;
 		dc.onopen = () => { this.setStage('welcome'); void this.stats(); for (const ready of [...this.opened]) ready(); };
 		dc.onclose = () => this.close();
 		dc.addEventListener('bufferedamountlow', () => this.onlow());
 		// Open, and the other end let go before the welcome: the path worked, so it isn't a pair that can't connect.
-		dc.onerror = () => this.fail(failure(this.stage === 'welcome' ? 'welcome' : 'channel', t('cowatch.failure.channelError')));
+		dc.onerror = () => this.fail(failure(this.stage === 'welcome' ? 'welcome' : 'channel', 'channelError'));
 		dc.onmessage = (e) => {
 			try {
 				if (this.label !== CHANNEL) {
@@ -271,22 +270,22 @@ export class Link {
 				const value: unknown = JSON.parse(e.data);
 				if (value && typeof value === 'object' && 't' in value && value.t === 'error' && 'stage' in value &&
 					typeof value.stage === 'string' && STAGES.includes(value.stage)) {
-					this.fail(failure(value.stage as Stage, t('cowatch.failure.remoteFailed', { stage: value.stage })));
+					this.fail(failure(value.stage as Stage, 'remoteFailed'));
 					return;
 				}
 				this.onjson(value);
 			}
-			catch (e) { this.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.invalidMessage'), e)); }
+			catch (e) { this.fail(e instanceof ConnectionError ? e : failure('transfer', 'invalidMessage', e)); }
 		};
 		if (dc.readyState === 'open') dc.onopen(new Event('open'));
 	}
 	/** A wait always settles on close and removes its timer/listeners on every exit path. */
-	async wait<T>(ms: number, stage: Stage, message: string, subscribe: (resolve: (value: T) => void) => () => void,
-		timedOut = () => failure(stage, message)): Promise<T> {
+	async wait<T>(ms: number, stage: Stage, code: FailureCode, subscribe: (resolve: (value: T) => void) => () => void,
+		timedOut = () => failure(stage, code)): Promise<T> {
 		return new Promise<T>((resolve, reject) => {
 			let cleanup = () => {}, done = false;
 			const finish = (f: () => void) => { if (done) return; done = true; clearTimeout(timer); cleanup(); this.abort.signal.removeEventListener('abort', closed); f(); };
-			const closed = () => finish(() => reject(new ConnectionError(this.problem ?? { stage, message: t('cowatch.failure.peerClosed') })));
+			const closed = () => finish(() => reject(new ConnectionError(this.problem ?? { stage, code: 'peerClosed' })));
 			const timer = setTimeout(() => finish(() => reject(timedOut())), ms);
 			this.abort.signal.addEventListener('abort', closed, { once: true });
 			try { cleanup = subscribe((value) => finish(() => resolve(value))); }
@@ -297,23 +296,23 @@ export class Link {
 	}
 	async ready(ms: number): Promise<void> {
 		if (this.dc?.readyState === 'open') return;
-		await this.wait<void>(ms, 'channel', t('cowatch.failure.channelNotOpened'), (resolve) => {
+		await this.wait<void>(ms, 'channel', 'channelNotOpened', (resolve) => {
 			const opened = () => resolve();
 			this.opened.add(opened);
 			return () => this.opened.delete(opened);
-		}, () => !this.pc.remoteDescription ? failure('answer', t('cowatch.failure.noAnswer')) :
-			failure(this.pc.iceConnectionState === 'connected' || this.pc.iceConnectionState === 'completed' ? 'channel' : 'ice', t('cowatch.failure.channelNotOpened')));
+		}, () => !this.pc.remoteDescription ? failure('answer', 'noAnswer') :
+			failure(this.pc.iceConnectionState === 'connected' || this.pc.iceConnectionState === 'completed' ? 'channel' : 'ice', 'channelNotOpened'));
 	}
 	send(value: unknown): void {
-		if (this.closed || this.dc?.readyState !== 'open') throw failure('transfer', t('cowatch.failure.channelNotOpen'));
+		if (this.closed || this.dc?.readyState !== 'open') throw failure('transfer', 'channelNotOpen');
 		try { this.dc.send(JSON.stringify(value)); }
-		catch (e) { throw failure(this.stage, t('cowatch.failure.sendMessageFail'), e); }
+		catch (e) { throw failure(this.stage, 'sendMessageFail', e); }
 	}
 	/** A message packed (protocol.ts `pack`). */
 	sendPacked(bytes: Uint8Array<ArrayBuffer>): void {
-		if (this.closed || this.dc?.readyState !== 'open') throw failure('transfer', t('cowatch.failure.channelNotOpen'));
+		if (this.closed || this.dc?.readyState !== 'open') throw failure('transfer', 'channelNotOpen');
 		try { this.dc.send(bytes); }
-		catch (e) { throw failure(this.stage, t('cowatch.failure.sendMessageFail'), e); }
+		catch (e) { throw failure(this.stage, 'sendMessageFail', e); }
 	}
 	/** Send `data`, which starts `off` bytes into piece `i` of resource `r`, keeping no more queued than the channel
 	 * sends in BUFFERED_S: enough that it never idles, little enough that something extra critical isn't stuck behind a
@@ -331,7 +330,7 @@ export class Link {
 	/** Until the channel keeps under BUFFERED_S of what it sends queued: a frame sent then isn't stuck behind much. */
 	async room(): Promise<void> {
 		const dc = this.dc;
-		if (this.closed || !dc || dc.readyState !== 'open') throw failure('transfer', t('cowatch.failure.closedDuringPiece'));
+		if (this.closed || !dc || dc.readyState !== 'open') throw failure('transfer', 'closedDuringPiece');
 		const high = this.buffered();
 		if (dc.bufferedAmount <= high) return;
 		dc.bufferedAmountLowThreshold = high >> 1;
@@ -339,7 +338,7 @@ export class Link {
 		this.blockedSince = this.fell = performance.now();
 		this.queued = dc.bufferedAmount;
 		try {
-			await this.wait<void>(30_000, 'transfer', t('cowatch.failure.stoppedAccepting'), (resolve) => {
+			await this.wait<void>(30_000, 'transfer', 'stoppedAccepting', (resolve) => {
 				const low = () => resolve();
 				dc.addEventListener('bufferedamountlow', low, { once: true });
 				return () => dc.removeEventListener('bufferedamountlow', low);
@@ -358,11 +357,11 @@ export class Link {
 	sendFrame(r: number, i: number, off: number, part: Uint8Array): void {
 		if (this.stage !== 'transfer') this.setStage('transfer');
 		const limit = this.pc.sctp?.maxMessageSize, dc = this.dc;
-		if (limit && limit < FRAME + HEADER) throw failure('transfer', t('cowatch.failure.limitTooSmall'));
-		if (this.closed || !dc || dc.readyState !== 'open') throw failure('transfer', t('cowatch.failure.closedDuringPiece'));
+		if (limit && limit < FRAME + HEADER) throw failure('transfer', 'limitTooSmall');
+		if (this.closed || !dc || dc.readyState !== 'open') throw failure('transfer', 'closedDuringPiece');
 		const frame = new Uint8Array(HEADER + part.length), dv = new DataView(frame.buffer);
 		dv.setUint32(0, r); dv.setUint32(4, i); dv.setUint32(8, off); frame.set(part, HEADER);
-		try { dc.send(frame); } catch (e) { throw failure('transfer', t('cowatch.failure.sendFrameFail'), e); }
+		try { dc.send(frame); } catch (e) { throw failure('transfer', 'sendFrameFail', e); }
 		this.bytesOut += frame.length;
 		this.lastSent = performance.now();
 	}

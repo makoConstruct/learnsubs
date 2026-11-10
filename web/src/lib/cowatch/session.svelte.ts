@@ -16,12 +16,13 @@ import { streamUrl } from './stream';
 import { Aim } from './aim';
 import { sealSignal, SignalInbox } from './signals';
 import { Link } from './transport';
-import { ConnectionError, failure, probe, within, type Diagnostic, type Failure, type Mapping, type Reach, type Signal } from './webrtc';
+import { ConnectionError, failure, probe, within, type Diagnostic, type Failure, type FailureCode, type Mapping, type Reach, type Signal } from './webrtc';
 import type { Telemetry } from './telemetry';
 import { STUN_SERVERS, type IceServer } from '../../../convex/cowatchIce';
 import type { Host, LinkState, Network } from './network';
 import { MeshNetwork } from './mesh-network.svelte';
 import { t } from '../i18n/index.svelte';
+import { Fault } from '../fault';
 import { errorText } from '../errors';
 import { userError } from '../../../convex/errors';
 import { bringerKey } from './bringers';
@@ -408,7 +409,7 @@ export class Session {
 		this.loading = net;
 		void this.load(net).catch((e: unknown) => {
 			if (this.net !== net) return;
-			this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('transfer', t('cowatch.failure.loadMeta'), e).failure;
+			this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('transfer', 'loadMeta', e).failure;
 			this.link = 'unreachable';
 		}).finally(() => { if (this.loading === net) this.loading = null; });
 	}
@@ -456,7 +457,7 @@ export class Session {
 
 		const links = await this.joinRoom(joined);
 		const inbox = this.inbox = new SignalInbox({ room: this.roomId, me: this.key, now: () => this.now() }, (from, sig) => { this.convexFilmLinks.add(sig.link); return this.toSwarm(from, sig); }, (from, r) => links.onConvexSignal(from, r),
-		() => { this.connectionFailure = failure('signalling', t('cowatch.failure.signalInvalid')).failure; });
+		() => { this.connectionFailure = failure('signalling', 'signalInvalid').failure; });
 		// Null once Convex no longer has this tab in the room.
 		this.stops.push(this.client.onUpdate(api.cowatch.signals, { ...auth, key: this.key }, (list) => (list ? inbox.update(list) : void this.shutOut())));
 		this.stops.push(() => inbox.close());
@@ -474,7 +475,7 @@ export class Session {
 	private async vouch({ control, everyone }: Joined, created: boolean) {
 		if (!control) return;
 		const attest = () => within(this.as().then((as) => this.client.action(api.cowatch.attest, { ...this.auth(), token: this.token, as })), ATTEST_MS,
-			() => failure('setup', t('error.common.retry')));
+			() => failure('setup', 'attestTimeout'));
 		let packed: string | null;
 		try { packed = await attest().catch(attest); }
 		catch (e) { return this.flash(errorText(e)); }
@@ -508,7 +509,7 @@ export class Session {
 		if (this.over || this.net || this.links?.neighbours.size) return;
 		const reports = [...this.roomReports.values()];
 		this.connectionReports = reports;
-		this.connectionFailure = reports.findLast((d) => d.failure)?.failure ?? failure('setup', t('cowatch.failure.noPeer')).failure;
+		this.connectionFailure = reports.findLast((d) => d.failure)?.failure ?? failure('setup', 'noPeer').failure;
 		this.link = 'unreachable';
 	}
 	private roomDiagnostic(d: Diagnostic) {
@@ -525,7 +526,7 @@ export class Session {
 		const links = this.links = new RoomLinks({
 			me, room, state, signer: this.signer!, now, next: nextSeq,
 			// A room link's failure shows only when none could be made (`unreached`): a film has its own.
-			make: async (remote, id, role, send, relay) => new Link(remote, id, new RTCPeerConnection(await within(this.getIce(relay), 10_000, () => failure('setup', t('cowatch.failure.iceConfigTimeout')))), role, send, (d) => this.roomDiagnostic(d), relay, ROOM_CHANNEL),
+			make: async (remote, id, role, send, relay) => new Link(remote, id, new RTCPeerConnection(await within(this.getIce(relay), 10_000, () => failure('setup', 'iceConfigTimeout'))), role, send, (d) => this.roomDiagnostic(d), relay, ROOM_CHANNEL),
 			convexSignal: (to, r) => this.convexSignal(to, r),
 			door: () => this.client.mutation(api.cowatch.door, this.auth()),
 			changed: () => this.stateChanged(),
@@ -603,7 +604,7 @@ export class Session {
 		const swarm = this.net?.swarm;
 		if (!swarm || sig.film !== swarm.film) return false;
 		try { await swarm.onSignal(from, sig); }
-		catch (e) { this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('signalling', t('cowatch.failure.signalProcess'), e).failure; }
+		catch (e) { this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('signalling', 'signalProcess', e).failure; }
 		return true;
 	}
 	/** One that came over a room link: as Convex's are kept until the swarm is there, for as long as a dial lasts. */
@@ -731,7 +732,7 @@ export class Session {
 		try {
 			await net?.retry();
 		} catch (e) {
-			this.connectionFailure = failure('signalling', t('cowatch.failure.retryJoin'), e).failure;
+			this.connectionFailure = failure('signalling', 'retryJoin', e).failure;
 			this.link = 'unreachable';
 		}
 	}
@@ -743,7 +744,7 @@ export class Session {
 		parts.reduce((off, p) => (bytes.set(p, off), off + p.length), 0);
 		let meta: Meta;
 		try { meta = parseMeta(JSON.parse(new TextDecoder().decode(bytes))); }
-		catch (e) { throw failure('transfer', e instanceof SyntaxError ? t('cowatch.failure.metaInvalid') : (e as Error).message, e); }
+		catch (e) { throw failure('transfer', e instanceof Fault ? e.code as FailureCode : e instanceof SyntaxError ? 'meta.json' : 'meta.unreadable', e); }
 		swarm.index(meta.index ?? null, meta.cues ?? null); // before the video reads
 		const s = await streamUrl(swarm);
 		if (this.net !== net) return s.stop();

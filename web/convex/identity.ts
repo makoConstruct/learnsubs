@@ -1,5 +1,5 @@
 import { v } from 'convex/values';
-import { userError } from './errors';
+import { fault, userError } from './errors';
 import { internalMutation, query, type MutationCtx, type DatabaseReader } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { displayTitles, manualMetadata, metadataIn, normalizedTitle, searchableTitle, titleSearchTexts, portableMedia, preserveRomanizationChoices, type IdentityDraft, type WorkMetadata } from '../src/lib/library/metadata';
@@ -57,7 +57,7 @@ export async function resolveIdentity(ctx: MutationCtx, a: IdentityDraft, enrich
 	let root = a.existingId ? await ctx.db.get(a.existingId) : null;
 	if (a.existingId && (!root || root.kind !== a.kind)) throw userError('site.sameType');
 	if (a.qid) {
-		if (!/^Q[1-9]\d*$/.test(a.qid) || a.unverified) throw userError('site.badProvider');
+		if (!/^Q[1-9]\d*$/.test(a.qid) || a.unverified) throw fault('site.badProvider');
 		const provider = await ctx.db.query('metadataEntities').withIndex('by_qid', q => q.eq('qid', a.qid!)).unique();
 		if (!provider || provider.data.kind !== a.kind) throw userError('site.lookupFirst');
 		const matches = await ctx.db.query('works').withIndex('by_wikidata', q => q.eq('wikidataId', a.qid)).collect();

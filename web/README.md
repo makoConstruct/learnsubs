@@ -21,8 +21,11 @@ npm test              # the renderer port against render.py's output, and the fi
   (ICU MessageFormat subset, `format.ts`); `catalogue.spec.ts` fails on a key used but not written, written but not
   used, or written twice. After changing English, update the languages kept in step with it by hand (`EVERY_CHANGE` in
   `scripts/catalogue.ts`; the others in batches: CLAUDE.md, "Translating the site"), then
-  `node --import tsx scripts/check-catalogue.ts` must report 0 problems for each. Server
-  errors a person sees: `userError('area.code')` (`convex/errors.ts`), English in `error.area.code`. E2E tests of
+  `node --import tsx scripts/check-catalogue.ts` must report 0 problems for each; `scripts/catalogue.spec.ts` runs
+  the same check in `npm test`. Server
+  errors a person sees: `userError('area.code')` (`convex/errors.ts`), English in `error.area.code`. An error nobody
+  can act on has a code and no message: `fault('area.code')` on the server, `new Fault('area.code')` in the browser
+  (`src/lib/fault.ts`); `errorText` shows the general sentence with the code after it. E2E tests of
   behaviour that set another viewer language use `e2e/english-ui.ts`.
 - `src/lib/fingerprint.ts`: identifies a video file from its size and 16 sampled 64 KB chunks (BLAKE3).
 - `src/lib/cowatch/`: watching together (`../docs/superpowers/specs/2026-11-03-cowatch-room-mesh-design.md`). A film and its learnsub travel through a mesh of
@@ -351,7 +354,8 @@ after last use and remain subject to browser eviction. The file owner remains th
 playback control is unchanged; being an offerer or a seed does not grant control.
 
 The session footer has a collapsed **Connection diagnostics** panel on hosts and viewers. It includes the failed
-stage (setup, signalling, answer, ICE, channel, welcome or transfer), browser, candidate-type counts, numeric STUN
+stage (setup, signalling, answer, ICE, channel, welcome or transfer) and what failed there as a code in no language
+(`FailureCode` in `src/lib/cowatch/webrtc.ts`; the viewer reads the paragraph for the stage), browser, candidate-type counts, numeric STUN
 errors, selected candidate-pair types/protocol/RTT when available, and negotiated message size. Copy it from both
 ends after a failure. Each link also distinguishes negotiation role from upload/download direction. It stays
 in memory, is bounded to the latest twelve links, and omits session tokens, peer

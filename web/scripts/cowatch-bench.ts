@@ -500,7 +500,7 @@ type Player = { pos: number; play: number; time: number; t0Pos: number; playable
 // types here would typecheck the app's modules under this script's config.
 type BenchLink = { closed: boolean; asks: unknown[]; sending: string | null; dc: RTCDataChannel | null; bytesIn: number; bytesOut: number };
 type BenchLane = { link: BenchLink; owed: Map<string, { at: number; p: number }>; last: number; rate: number; stuck: boolean };
-type Diagnostic = { link: string; role: string; stage: string; elapsedMs: number; failure?: { stage: string; message: string } };
+type Diagnostic = { link: string; role: string; stage: string; elapsedMs: number; failure?: { stage: string; code: string } };
 // The swarm (this checkout's), with what the bench reads of it.
 type Swarm = { diagnostics: Map<string, Diagnostic>; downloaded: number; uploaded: number; duplicated: number; ready: Promise<void>;
 	welcome: { sizes: [number, number] } | null; progress(): number; read(r: number, start: number, end: number, first: boolean): Promise<Uint8Array>;
@@ -982,7 +982,7 @@ async function join(s: Spec, rejoin = false): Promise<boolean> {
 	if (!ok || performance.now() - start > 5000) {
 		const ds = await page.evaluate(() => [...(window as unknown as Bench).swarm.diagnostics.values()]);
 		console.log(`        ${s.name} join: ${ds.map((d) => { const l = convexLinks.get(d.link);
-			return `${l ? (l.dialler === s.name ? l.to : l.dialler) : 'mesh'} ${d.role} ${d.stage} ${(d.elapsedMs / 1000).toFixed(1)}s${d.failure ? ` (${d.failure.stage}: ${d.failure.message})` : ''}`; }).join('; ')}`);
+			return `${l ? (l.dialler === s.name ? l.to : l.dialler) : 'mesh'} ${d.role} ${d.stage} ${(d.elapsedMs / 1000).toFixed(1)}s${d.failure ? ` (${d.failure.stage}: ${d.failure.code})` : ''}`; }).join('; ')}`);
 	}
 	return ok;
 }

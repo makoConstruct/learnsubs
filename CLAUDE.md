@@ -48,7 +48,9 @@ catalogue and its `sources` file, so English shows.
 Every new message is still written in 77 languages in the end, so the bar for adding text is high. Before adding or rewording
 any translatable message, show the user the exact English and ask; don't add it as part of a change they approved in
 general terms. Prefer no text: a label the layout already explains, an existing message, or an untranslated technical
-term (TURN, NAT, kb/s). Hints, notes and explanations especially need the user's yes.
+term (TURN, NAT, kb/s). Hints, notes and explanations especially need the user's yes. An error the viewer can't act on
+gets no message at all: it is a code (`fault` in `web/convex/errors.ts`, `Fault` in `web/src/lib/fault.ts`, a
+`FailureCode` when watching together), shown after the general sentence and carried in problem reports.
 
 ## Tests
 

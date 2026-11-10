@@ -936,7 +936,7 @@ describe('Swarm: which links ask for relays', () => {
 	it('asks for relays on the second attempt of a dial only if the first found no path', async () => {
 		for (const [stage, relay] of [['ice', true], ['channel', false], ['answer', false], ['setup', false]] as const) {
 			const { sw, inside } = await asking();
-			const attempt = vi.fn(async (..._a: unknown[]): Promise<Neighbour> => { throw failure(stage, 'no'); });
+			const attempt = vi.fn(async (..._a: unknown[]): Promise<Neighbour> => { throw failure(stage, 'attemptFailed'); });
 			Object.assign(inside, { attempt });
 			await expect(inside.dial('x', 'convex')).rejects.toThrow();
 			expect(attempt.mock.calls.map((c) => c[3])).toEqual([false, relay]);
@@ -946,7 +946,7 @@ describe('Swarm: which links ask for relays', () => {
 	it('makes the second attempt of a dial the session signals through Convex, sure: the first may have been lost on the way', async () => {
 		for (const [via, again] of [['convex', 'sure'], ['mesh', 'mesh']]) {
 			const { sw, inside } = await asking();
-			const attempt = vi.fn(async (..._a: unknown[]): Promise<Neighbour> => { throw failure('signalling', 'no'); });
+			const attempt = vi.fn(async (..._a: unknown[]): Promise<Neighbour> => { throw failure('signalling', 'attemptFailed'); });
 			Object.assign(inside, { attempt });
 			await expect(inside.dial('x', via)).rejects.toThrow();
 			expect(attempt.mock.calls.map((c) => c[1])).toEqual([via, again]);

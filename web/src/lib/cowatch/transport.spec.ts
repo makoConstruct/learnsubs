@@ -25,7 +25,7 @@ afterEach(() => vi.useRealTimers());
 describe('WebRTC transport', () => {
 	it('refuses a negotiated message limit too small for a frame, and peers on another protocol', async () => {
 		const small = peers(16384);
-		await expect(small.link.sendBlock(1, 0, 0, new Uint8Array(1))).rejects.toMatchObject({ failure: { stage: 'transfer' } });
+		await expect(small.link.sendBlock(1, 0, 0, new Uint8Array(1))).rejects.toMatchObject({ failure: { stage: 'transfer', code: 'limitTooSmall' } });
 		small.link.close();
 		const { link, dc } = peers(65536, false);
 		link.channel(Object.assign(dc, { label: 'film' }) as unknown as RTCDataChannel);
@@ -144,8 +144,8 @@ describe('WebRTC transport', () => {
 	it('propagates failed sends without exposing browser exception messages', async () => {
 		const { link, dc } = peers();
 		dc.send.mockImplementation(() => { throw new TypeError('private SDP and credential'); });
-		await expect(link.sendBlock(1, 0, 0, new Uint8Array(1))).rejects.toMatchObject({ failure: { stage: 'transfer', error: 'TypeError' } });
-		expect(JSON.stringify(failure('ice', 'Safe explanation', new Error('private SDP')))).not.toContain('private SDP');
+		await expect(link.sendBlock(1, 0, 0, new Uint8Array(1))).rejects.toMatchObject({ failure: { stage: 'transfer', code: 'sendFrameFail', error: 'TypeError' } });
+		expect(JSON.stringify(failure('ice', 'iceNoPath', new Error('private SDP')))).not.toContain('private SDP');
 		link.close();
 	});
 	it('unblocks backpressure immediately on close and removes the timeout', async () => {
@@ -159,10 +159,10 @@ describe('WebRTC transport', () => {
 	it('reports missing answers separately from ICE timeout after an answer', async () => {
 		vi.useFakeTimers();
 		const { link, dc, pc } = peers(); dc.readyState = 'connecting';
-		const noAnswer = expect(link.ready(100)).rejects.toMatchObject({ failure: { stage: 'answer' } });
+		const noAnswer = expect(link.ready(100)).rejects.toMatchObject({ failure: { stage: 'answer', code: 'noAnswer' } });
 		await vi.advanceTimersByTimeAsync(100); await noAnswer;
 		pc.remoteDescription = {} as never;
-		const noPath = expect(link.ready(100)).rejects.toMatchObject({ failure: { stage: 'ice' } });
+		const noPath = expect(link.ready(100)).rejects.toMatchObject({ failure: { stage: 'ice', code: 'channelNotOpened' } });
 		await vi.advanceTimersByTimeAsync(100); await noPath;
 		expect(vi.getTimerCount()).toBe(0); link.close();
 	});

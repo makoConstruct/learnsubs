@@ -1,8 +1,22 @@
 import { STUN_SERVERS, type IceServer } from '../../../convex/cowatchIce';
+import { Fault } from '../fault';
 /** WebRTC signalling and bounded, shareable diagnostics (transport.ts). Never record SDP, addresses, ports, URLs or credentials; our STUN servers' public host
  * names, which every page has, are the one exception. Relays are named by position, never by host. */
 export type Stage = 'setup' | 'signalling' | 'answer' | 'ice' | 'channel' | 'welcome' | 'transfer';
-export type Failure = Readonly<{ stage: Stage; message: string; error?: string }>;
+/** What stopped a connection, as a stable code in no language (fault.ts): it goes to Connection diagnostics and
+ * problem reports. The viewer reads the paragraph for its stage (CowatchView). `meta.*` and `learnsub.*`: what was
+ * wrong with the film's details a peer sent (meta.ts, render/learnsub.ts). */
+export type FailureCode =
+	| 'anotherSelected' | 'answerApply' | 'attemptFailed' | 'attestTimeout' | 'candidateApply' | 'candidateDeliver' | 'channelError' | 'channelNotOpen'
+	| 'channelNotOpened' | 'closedBeforeSend' | 'closedDuringPiece' | 'connectionsClosed' | 'descriptorMismatch' | 'filmMismatch'
+	| 'frameOffset' | 'iceConfigFail' | 'iceConfigTimeout' | 'iceNoPath' | 'incomingUnfinished' | 'invalidApp' | 'invalidMessage'
+	| 'leftEarly' | 'limitTooSmall' | 'loadFilm' | 'loadMeta' | 'networkLost' | 'noAnswer' | 'noPeer' | 'noRoom' | 'noWelcome'
+	| 'offerAnswer' | 'pastEnd' | 'peerClosed' | 'pieceRequest' | 'pieceSend' | 'pieceStalled' | 'rejectedCandidate' | 'remoteFailed'
+	| 'retryJoin' | 'reverseAnswer' | 'reverseTimeout' | 'sendFrameFail' | 'sendMessageFail' | 'signalInvalid' | 'signalProcess'
+	| 'stoppedAccepting' | 'tooManyCandidates' | 'transportFailed' | 'truncatedFrame' | 'webrtcStart'
+	| `${'createDescription' | 'deliverFail' | 'deliverTimeout' | 'rejectedRemote'}.${'offer' | 'answer'}`
+	| `meta.${string}` | `learnsub.${string}`;
+export type Failure = Readonly<{ stage: Stage; code: FailureCode; error?: string }>;
 export type SignalBody =
 	{ k: 'offer' | 'answer'; sdp: string; whole?: true } | // whole: its candidates are in it, and none follow
 	{ k: 'ice'; candidates: (RTCIceCandidateInit | null)[] } |
@@ -241,13 +255,13 @@ export function compactJson(value: unknown, width = 100, indent = ''): string {
 	return `{\n${entries.map(([k, v]) => `${inner}${JSON.stringify(k)}: ${compactJson(v, width, inner)}`).join(',\n')}\n${indent}}`;
 }
 
-export class ConnectionError extends Error {
-	constructor(readonly failure: Failure) { super(failure.message); }
+export class ConnectionError extends Fault {
+	constructor(readonly failure: Failure) { super(`cowatch.${failure.stage}.${failure.code}`); }
 }
-export function failure(stage: Stage, message: string, cause?: unknown): ConnectionError {
+export function failure(stage: Stage, code: FailureCode, cause?: unknown): ConnectionError {
 	// Browser/Convex exception messages can contain SDP, credentials or URLs. Keep only known error names.
 	const name = cause instanceof Error && /^(?:[A-Za-z]+Error|Error)$/.test(cause.name) ? cause.name : undefined;
-	return new ConnectionError({ stage, message, ...(name && { error: name }) });
+	return new ConnectionError({ stage, code, ...(name && { error: name }) });
 }
 
 export async function within<T>(promise: Promise<T>, ms: number, timedOut: () => ConnectionError): Promise<T> {

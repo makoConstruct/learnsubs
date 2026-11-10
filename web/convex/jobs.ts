@@ -8,7 +8,7 @@ import { r2 } from './r2';
 import { keyId, wrapKey } from '../src/lib/media/key-envelope';
 import { currentTranslations, entryAdded } from './entries';
 import { groupKey, syncGroup } from './library';
-import { userError } from './errors';
+import { fault, userError } from './errors';
 import { isTranslationLanguage, languageName, normalizeLanguage } from '../src/lib/languages';
 import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 import { checkSpend, economyKnobs, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
@@ -112,7 +112,7 @@ export const create = mutation({
 		if (a.anchorOffsetSeconds !== undefined && !(Math.abs(a.anchorOffsetSeconds) <= MAX_ANCHOR_OFFSET)) throw userError('make.reloadFile');
 		let media;
 		if (a.entryId) {
-			if (identity || a.workId) throw userError('make.oneIdentity');
+			if (identity || a.workId) throw fault('make.oneIdentity');
 			const entry = await ctx.db.get(a.entryId);
 			if (!entry) throw userError('make.gone');
 			if (a.lang !== entry.lang) throw userError('make.reloadLanguage'); // a family is one recording
@@ -123,7 +123,7 @@ export const create = mutation({
 			a.anchorOffsetSeconds ??= 0; // always there on a source job: its source keeps it, and its page reads it (memberOffset)
 		} else {
 			if (identity) {
-				if (a.workId) throw userError('make.oneIdentity');
+				if (a.workId) throw fault('make.oneIdentity');
 				const selected = await resolveIdentity(ctx, identity);
 				a.workId = selected.workId; a.title = selected.title;
 			}

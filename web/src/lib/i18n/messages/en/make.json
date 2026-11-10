@@ -150,7 +150,6 @@
 	"error.make.tooShort": "This video is too short to make a learnsub for.",
 	"error.make.reloadLanguage": "Reload this page and choose your language before making a learnsub.",
 	"error.make.badSubtitleLanguage": "Unsupported subtitle language.",
-	"error.make.oneIdentity": "Supply one identity selection.",
 	"error.make.chooseExisting": "Choose an existing film or episode.",
 	"error.make.gone": "This learnsub no longer exists.",
 	"error.make.glossLanguage": "Glosses can’t be written in that language.",

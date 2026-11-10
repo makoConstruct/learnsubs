@@ -1,4 +1,3 @@
-import { t } from '../i18n/index.svelte';
 import { BLOCK, blockKey, MAX_LANES, message, pack, PIECE, unbitmap, type Hello, type Msg } from './protocol';
 import { CRITICAL, LATER, EXTRA_CRITICAL, SOON, type Priority } from './picker';
 import { arrive, measure, meter, young, type Meter } from './rates';
@@ -184,7 +183,7 @@ export class Neighbour {
 		link.onclose = () => {
 			cleanup();
 			clearInterval(this.reports);
-			if (link.problem?.stage === 'transfer' && !this.closed && !this.gaveUp) this.host.lost('there', { ...this.state(performance.now()), problem: link.problem.message });
+			if (link.problem?.stage === 'transfer' && !this.closed && !this.gaveUp) this.host.lost('there', { ...this.state(performance.now()), problem: link.problem.code });
 			this.closed = true;
 			for (const l of [...this.further.values(), ...this.lanes.map((l) => l.link)]) l.close();
 			this.lanes = [];
@@ -361,7 +360,7 @@ export class Neighbour {
 		else lane.owed.set(key, { at: now, p });
 		this.owing = null;
 		try { lane.link.send({ t: 'req', r, i, b, p, ...(o.start && { s: true }), ...(o.back && { e: true }) }); }
-		catch (e) { lane.link.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.pieceRequest'), e)); }
+		catch (e) { lane.link.fail(e instanceof ConnectionError ? e : failure('transfer', 'pieceRequest', e)); }
 		return lane;
 	}
 	/** It needn't send this block: tell the lanes that owe it (`only` that one). */
@@ -389,7 +388,7 @@ export class Neighbour {
 	/** A message on the first lane; a failure there closes the neighbour. */
 	send(m: Msg): void {
 		try { if (m.t === 'pex') this.link.sendPacked(pack(m)); else this.link.send(m); }
-		catch (e) { this.link.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.sendMessageFail'), e)); }
+		catch (e) { this.link.fail(e instanceof ConnectionError ? e : failure('transfer', 'sendMessageFail', e)); }
 	}
 
 	/** The lanes this peer allows a neighbour changed (its neighbours did): one that dialled it is told; to one it
@@ -476,7 +475,7 @@ export class Neighbour {
 			this.host.stalled('neighbour');
 			this.host.lost('here', { ...this.state(now), heard: Math.round(now - this.heard), owing: Math.round(now - owing), pinged: Math.round(now - this.pinged) });
 			this.gaveUp = true;
-			return this.link.fail(failure('transfer', t('cowatch.failure.pieceStalled')));
+			return this.link.fail(failure('transfer', 'pieceStalled'));
 		}
 		if (owing < Infinity && now - this.heard >= PING_QUIET_MS && now - this.pinged >= PING_MS) {
 			this.pinged = now;
@@ -563,7 +562,7 @@ export class Neighbour {
 			this.host.changed([[m.r, m.i]]);
 			return;
 		}
-		if (m.i >= this.count(m.r) || m.i * PIECE + m.b * BLOCK >= this.sizes[m.r]) throw failure('transfer', t('cowatch.failure.pastEnd'));
+		if (m.i >= this.count(m.r) || m.i * PIECE + m.b * BLOCK >= this.sizes[m.r]) throw failure('transfer', 'pastEnd');
 		if (this.retiring.has(lane)) return this.decline(lane, m);
 		const ask = lane.asks.find((a) => a.r === m.r && a.i === m.i && a.b === m.b);
 		if (ask) { ask.p = Math.max(ask.p, m.p); if (m.s) ask.s = true; }
@@ -616,7 +615,7 @@ export class Neighbour {
 			h.nudge();
 		};
 		try {
-			const fail = (e: unknown) => link.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.pieceSend'), e));
+			const fail = (e: unknown) => link.fail(e instanceof ConnectionError ? e : failure('transfer', 'pieceSend', e));
 			// Of the highest priority, one begun goes on before another begins: a block whole is one that can be sent on.
 			const pick = (xs: Ask[]) => {
 				const top = xs.reduce((m, x) => Math.max(m, x.p), 0), tier = xs.filter((x) => x.p === top), begun = tier.find((x) => x.sent);
@@ -684,7 +683,7 @@ export class Neighbour {
 				if (a.sent >= this.frames(a)) done(a);
 			}
 		} catch (e) {
-			link.fail(e instanceof ConnectionError ? e : failure('transfer', t('cowatch.failure.pieceSend'), e));
+			link.fail(e instanceof ConnectionError ? e : failure('transfer', 'pieceSend', e));
 		} finally {
 			link.serving = false;
 			link.sending = link.dropped = null;
@@ -797,7 +796,7 @@ export class Neighbour {
 			link.channel(link.pc.createDataChannel(CHANNEL, { ordered: false }));
 			await link.describe('offer');
 			await this.opened(lane);
-		} catch (e) { link.fail(e instanceof ConnectionError ? e : failure(link.stage, t('cowatch.failure.attemptFailed'), e)); }
+		} catch (e) { link.fail(e instanceof ConnectionError ? e : failure(link.stage, 'attemptFailed', e)); }
 	}
 
 	/** The accepting side: as many lanes in all as this peer allows a neighbour. */
@@ -814,7 +813,7 @@ export class Neighbour {
 			await link.description('offer', sdp);
 			await link.describe('answer');
 			await this.opened(lane);
-		} catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', t('cowatch.failure.offerAnswer'), e)); }
+		} catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', 'offerAnswer', e)); }
 	}
 
 	private async opened(lane: Lane) {
@@ -845,6 +844,6 @@ export class Neighbour {
 				this.dropping.add(id);
 				link.close();
 			}
-		} catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', t('cowatch.failure.answerApply'), e)); }
+		} catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', 'answerApply', e)); }
 	}
 }

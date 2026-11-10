@@ -76,8 +76,8 @@
 	});
 	// Problem reports: this peer's side of the session. Never the session's token or link, and not who else is in it
 	// by name, or what they said.
-	$effect(() => { if (session) record('note', `cowatch: ${session.link}${session.connectionFailure ? ` (${session.connectionFailure.stage})` : ''}`); });
-	watchErrors('cowatch', () => [error, session?.error, session?.connectionFailure?.message]);
+	$effect(() => { if (session) record('note', `cowatch: ${session.link}${session.connectionFailure ? ` (${session.connectionFailure.stage}: ${session.connectionFailure.code})` : ''}`); });
+	watchErrors('cowatch', () => [error, session?.error]);
 	provide('cowatch', () => {
 		const s = session;
 		if (!s) return { data: { joined: false, asking, busy, error, found: !!exists.data } };
@@ -132,23 +132,25 @@
 	{:else if s.link === 'unreachable'}
 		<div class="notice measure">
 			<h2>{s.connectionFailure?.stage === 'transfer' ? t('cowatch.view.transferStopped') : t('cowatch.view.cantConnect')}</h2>
-			<p role="alert">{s.connectionFailure?.message ?? t('cowatch.view.unfinished')}</p>
-			{#if s.connectionFailure?.stage === 'ice'}
-				<p>{t('cowatch.view.stageIce')}</p>
+			<!-- What failed is a code, in Connection diagnostics below and in a report: the viewer reads its stage's paragraph. -->
+			{#if !s.connectionFailure}
+				<p role="alert">{t('cowatch.view.unfinished')}</p>
+			{:else if s.connectionFailure.stage === 'ice'}
+				<p role="alert">{t('cowatch.view.stageIce')}</p>
 				{#if !s.relayBrought}<p>{t('cowatch.view.noRelay')}</p>{/if}
-			{:else if s.connectionFailure?.stage === 'answer' || s.connectionFailure?.stage === 'signalling'}
-				<p>{t('cowatch.view.stageAnswer')}</p>
-			{:else if s.connectionFailure?.stage === 'welcome'}
-				<p>{t('cowatch.view.stageWelcome')}</p>
-			{:else if s.connectionFailure?.stage === 'transfer'}
-				<p>{t('cowatch.view.stageTransfer')}</p>
-			{:else if s.connectionFailure?.stage === 'setup'}
-				<p>{t('cowatch.view.stageSetup')}</p>
+			{:else if s.connectionFailure.stage === 'answer' || s.connectionFailure.stage === 'signalling'}
+				<p role="alert">{t('cowatch.view.stageAnswer')}</p>
+			{:else if s.connectionFailure.stage === 'welcome'}
+				<p role="alert">{t('cowatch.view.stageWelcome')}</p>
+			{:else if s.connectionFailure.stage === 'transfer'}
+				<p role="alert">{t('cowatch.view.stageTransfer')}</p>
+			{:else if s.connectionFailure.stage === 'setup'}
+				<p role="alert">{t('cowatch.view.stageSetup')}</p>
 			{:else}
-				<p>{t('cowatch.view.stageChannel')}</p>
+				<p role="alert">{t('cowatch.view.stageChannel')}</p>
 			{/if}
 			<div class="actions"><button class="btn" type="button" onclick={() => s.retry()}>{t('cowatch.view.retry')} <span class="arr">→</span></button>
-				<ReportButton category="together" detail={s.connectionFailure?.message} /></div>
+				<ReportButton category="together" detail={s.connectionFailure ? `${s.connectionFailure.stage}: ${s.connectionFailure.code}` : undefined} /></div>
 		</div>
 	{:else if !(s.local || (s.meta && s.src))}
 		<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>

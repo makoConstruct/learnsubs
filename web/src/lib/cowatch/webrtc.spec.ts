@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Candidates, compactJson, familyOf, pairFamily, parseCandidateLine, probe, probeMapping } from './webrtc';
+import { Candidates, compactJson, failure, familyOf, pairFamily, parseCandidateLine, probe, probeMapping } from './webrtc';
+import { Fault } from '../fault';
 import { STUN_SERVERS } from '../../../convex/cowatchIce';
 
 // Synthetic candidates (documentation addresses), as Chrome writes them. Chrome hides a srflx candidate's base behind
@@ -255,6 +256,17 @@ describe('mapping probe', () => {
 		expect(await mapping).toBe('unknown');
 		expect(stuck.pc.close).toHaveBeenCalledOnce();
 		expect(await probeMapping({}, () => { throw new Error('no WebRTC'); })).toBe('unknown');
+	});
+});
+
+describe('a connection failure', () => {
+	it('is a stage and a stable code in no language, with the name of what caused it and none of its text', () => {
+		const e = failure('ice', 'iceNoPath');
+		expect(e.failure).toEqual({ stage: 'ice', code: 'iceNoPath' });
+		expect(e).toBeInstanceOf(Fault);
+		expect(e.code).toBe('cowatch.ice.iceNoPath');
+		expect(failure('answer', 'rejectedRemote.offer', new TypeError('a=candidate:1 10.0.0.1')).failure)
+			.toEqual({ stage: 'answer', code: 'rejectedRemote.offer', error: 'TypeError' });
 	});
 });
 

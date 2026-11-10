@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeta } from './meta';
+import { Fault } from '../fault';
 
 const unit = (id: unknown) => ({ id, start: 1, end: 2, src_words: [], tr_words: [], influence: null });
 const learnsub = (units: unknown[]) => ({ version: 3, translations: [{ kind: 'subtitles', language: 'en', units }] });
@@ -27,6 +28,14 @@ describe('the film details a peer sends', () => {
 			{ kind: 'plain', title: 'Film', audioTrack: 1.5, subtitles: [] }
 		];
 		for (const m of bad) expect(() => parseMeta(m), JSON.stringify(m)).toThrow();
+	});
+
+	it('says what was wrong by a stable code, in no language', () => {
+		const code = (m: unknown) => { try { parseMeta(m); } catch (e) { return e instanceof Fault ? e.code : e; } };
+		expect(code(null)).toBe('meta.notObject');
+		expect(code({ kind: 'plain', title: 'Film', subtitles: {} })).toBe('meta.tracks');
+		expect(code({ kind: 'plain', title: 'Film', subtitles: [track(1), track(1)] })).toBe('meta.duplicate');
+		expect(code({ title: 'Film', lang: 'ja', learnsub: learnsub([unit(0), unit(0)]) })).toBe('learnsub.unitId');
 	});
 
 	it('keeps where the film’s Cues are when that is a range of its bytes, and drops it otherwise, keeping the rest', () => {

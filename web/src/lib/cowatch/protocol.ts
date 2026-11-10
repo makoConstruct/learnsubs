@@ -1,5 +1,4 @@
 import { filmType, MAX_FILM, MAX_META, MEDIA_TYPE } from '../../../convex/cowatchRules';
-import { t } from '../i18n/index.svelte';
 import { parseCards, type Card } from './cards';
 import type { Nat, PeerInfo } from './overlay';
 import type { Priority } from './picker';
@@ -55,7 +54,7 @@ export type Msg =
 	/** Peers' telemetry cards, passed on neighbour to neighbour (cards.ts). Only to a neighbour whose hello said `cards`. */
 	| { t: 'cards'; cards: Card[] };
 
-const invalid = () => failure('welcome', t('cowatch.failure.invalidApp'));
+const invalid = () => failure('welcome', 'invalidApp');
 const id = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_ID;
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) >= 0;
 const flag = (v: unknown): v is boolean => typeof v === 'boolean';

@@ -2,7 +2,7 @@
 import defaultTheme from '../../../../themes/default.json';
 import type { TranslationKind } from '../learnsub/versions';
 import { normalizeLanguage } from '../languages';
-import { t } from '../i18n/index.svelte';
+import { Fault } from '../fault';
 
 export interface Word {
 	surface: string;
@@ -64,36 +64,37 @@ export interface Learnsub {
 export type Theme = typeof defaultTheme & { reading_inline?: boolean; max_romaji_cols?: number };
 export const DEFAULT_THEME: Theme = defaultTheme;
 
-/** Normalize cached/co-watch render data before it reaches the current-only player. Version 2 and older came from
+/** Normalize cached/co-watch render data before it reaches the current-only player. What is wrong with it is said as a
+ * code (fault.ts): only a cowatch peer's reaches a viewer, as a failed transfer. Version 2 and older came from
  * players whose translations were all English. */
 export function parseLearnsub(raw: unknown): Learnsub {
 	const d = raw as { version?: number; translations?: unknown; units?: unknown; audioTrack?: number; subtitleOffsetSeconds?: number };
-	if (!d || typeof d !== 'object') throw new Error(t('watch.error.notLearnsub'));
-	if (d.version !== undefined && d.version !== 1 && d.version !== 2 && d.version !== 3) throw new Error(t('watch.error.newerLearnsub'));
+	if (!d || typeof d !== 'object') throw new Fault('learnsub.notObject');
+	if (d.version !== undefined && d.version !== 1 && d.version !== 2 && d.version !== 3) throw new Fault('learnsub.newer');
 	const units = (rawUnits: unknown): Unit[] => {
-		if (!Array.isArray(rawUnits)) throw new Error(t('watch.error.invalidUnits'));
+		if (!Array.isArray(rawUnits)) throw new Fault('learnsub.units');
 		const ids = new Set<number>(); // the player keys units by id
 		return rawUnits.map((u) => {
 			if (!u || !Number.isFinite(u.start) || !Number.isFinite(u.end) || u.end < u.start)
-				throw new Error(t('watch.error.invalidUnitTiming'));
-			if (!Number.isSafeInteger(u.id) || ids.has(u.id)) throw new Error(t('watch.error.invalidUnitId'));
+				throw new Fault('learnsub.unitTiming');
+			if (!Number.isSafeInteger(u.id) || ids.has(u.id)) throw new Fault('learnsub.unitId');
 			ids.add(u.id);
 			const src_words = u.src_words ?? u.ja_words ?? [], tr_words = u.tr_words ?? u.en_words ?? []; // en_words: files and cowatch peers from before the rename
 			const form = (w: unknown): w is { surface: string; core: string } => typeof (w as Word)?.surface === 'string' && typeof (w as Word)?.core === 'string';
 			const forms = (x: unknown) => x === undefined || (!!x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every(form));
 			if (![src_words, tr_words].every(ws => Array.isArray(ws) && ws.every(form)) || !tr_words.every((w: Word) => forms(w.scripts)))
-				throw new Error(t('watch.error.invalidWords'));
+				throw new Fault('learnsub.words');
 			if (u.influence != null && (!Array.isArray(u.influence) || u.influence.length !== tr_words.length ||
 				u.influence.some((row: unknown) => !Array.isArray(row) || row.length !== src_words.length || row.some(n => !Number.isFinite(n)))))
-				throw new Error(t('watch.error.invalidInfluence'));
+				throw new Fault('learnsub.influence');
 			return { id: u.id, start: u.start, end: u.end, src_words, tr_words, influence: u.influence ?? null };
 		});
 	};
 	let translations: RenderTranslation[] = [];
 	if (d.version === 3) {
-		if (!Array.isArray(d.translations)) throw new Error(t('watch.error.noTranslation'));
+		if (!Array.isArray(d.translations)) throw new Fault('learnsub.noTranslation');
 		translations = d.translations.map((tr) => {
-			if (!tr || (tr.kind !== 'subtitles' && tr.kind !== 'gloss') || typeof tr.language !== 'string') throw new Error(t('watch.error.invalidTranslation'));
+			if (!tr || (tr.kind !== 'subtitles' && tr.kind !== 'gloss') || typeof tr.language !== 'string') throw new Fault('learnsub.translation');
 			return { kind: tr.kind, language: normalizeLanguage(tr.language), units: units(tr.units) };
 		});
 	} else if (d.version === 2) {
@@ -101,7 +102,7 @@ export function parseLearnsub(raw: unknown): Learnsub {
 		if (old.english !== undefined) translations.push({ kind: 'subtitles', language: 'en', units: units(old.english) });
 		if (old.gloss !== undefined) translations.push({ kind: 'gloss', language: 'en', units: units(old.gloss) });
 	} else translations = [{ kind: 'subtitles', language: 'en', units: units(d.units) }];
-	if (!translations.length) throw new Error(t('watch.error.noTranslation'));
+	if (!translations.length) throw new Fault('learnsub.noTranslation');
 	return {
 		version: 3, translations, units: translations[0].units,
 		...(d.audioTrack !== undefined && { audioTrack: d.audioTrack }),

@@ -1,7 +1,7 @@
 import { internalMutation, internalQuery, mutation, query, type DatabaseReader, type DatabaseWriter } from './_generated/server';
 import { ConvexError, v, type Infer } from 'convex/values';
 import { workKind } from './schema';
-import { userError } from './errors';
+import { fault, userError } from './errors';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { draftValue, type named } from './metadataModel';
@@ -25,8 +25,8 @@ const sortKey = (title: string, key: string, verified: boolean) => `${verified ?
 /** JSON with sorted keys, to compare stored values with recomputed ones. */
 const stable = (value: unknown) => JSON.stringify(value, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x);
 function pageSize(limit = 24, cursor?: string) {
-	if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw userError('site.pageSize');
-	if (cursor && cursor.length > 300) throw userError('site.badCursor');
+	if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw fault('site.pageSize');
+	if (cursor && cursor.length > 300) throw fault('site.badCursor');
 	return limit;
 }
 const changed = () => userError('site.libraryChanged');
@@ -135,7 +135,7 @@ export const browse = query({ args: {
 	q: v.optional(v.string()), kind: v.optional(v.union(workKind, v.literal('unresolved'))), lang: v.optional(v.string()), genre: v.optional(v.string()), cursor: v.optional(v.string()), limit: v.optional(v.number()),
 	translated: v.optional(v.string()), display
 }, handler: async (ctx, a) => {
-	if ((a.q?.length ?? 0) > 200) throw userError('site.queryLength');
+	if ((a.q?.length ?? 0) > 200) throw fault('site.queryLength');
 	const shown = shownIn(a.display);
 	const limit = pageSize(a.limit, a.cursor), q = a.q ? searchableTitle(a.q) : undefined, kind = a.kind;
 	const after = a.cursor ? (await ctx.db.query('libraryItems').withIndex('by_key', (r) => r.eq('key', a.cursor!)).unique())?.sort : undefined;

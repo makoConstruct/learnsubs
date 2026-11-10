@@ -1,5 +1,5 @@
 import { v } from 'convex/values';
-import { userError } from './errors';
+import { fault, userError } from './errors';
 import { mutation, query, internalQuery, internalMutation, internalAction, type ActionCtx, type QueryCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
 import { internal } from './_generated/api';
@@ -39,7 +39,7 @@ async function lookupResult(ctx: QueryCtx, id: Id<'metadataLookups'>, language: 
 export const result = query({ args: { id: v.id('metadataLookups'), display: v.optional(v.string()) }, handler: (ctx, { id, display = 'en' }) => lookupResult(ctx, id, display.slice(0, 35)) });
 /** Several lookups (a file's title in different languages) as one: pending until all finish, failed only if all fail. */
 export const results = query({ args: { ids: v.array(v.id('metadataLookups')), display: v.optional(v.string()) }, handler: async (ctx, { ids, display = 'en' }) => {
-	if (!ids.length || ids.length > 6) throw userError('site.titleCount');
+	if (!ids.length || ids.length > 6) throw fault('site.titleCount');
 	const all = (await Promise.all(ids.map(id => lookupResult(ctx, id, display.slice(0, 35))))).filter(r => r !== null);
 	if (!all.length) return null;
 	const candidates = [...new Map(all.flatMap(r => r.candidates).map(c => [c.qid, c])).values()];

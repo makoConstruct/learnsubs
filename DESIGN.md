@@ -232,9 +232,20 @@ The site is shown in the viewer's own language, the same one glosses are written
 catalogue for it (`web/src/lib/i18n/`), English underneath. English is written by hand by area
 (`messages/en/*.json`); the other languages are written and reviewed by Claude message by message, never by a
 translation service (CLAUDE.md), and `web/scripts/check-catalogue.ts` checks each parses, takes the same arguments as
-its English, is in its language's script and, for the languages kept in step, was written from the current English. Server errors a
+its English, is in its language's script and, for the languages kept in step, was written from the current English. The
+unit tests run the same check on every catalogue (`web/scripts/catalogue.spec.ts`), so CI stops a change that breaks
+one; a translated message that still can't be read shows its English. Server errors a
 person sees are codes, shown in their language. Arabic, Hebrew, Persian, Pashto and Urdu readers get the site right to
 left. The console and library admin stay English.
+
+**A fault nobody can act on is a code, not a message** (2026-11-11). What stopped a connection when watching
+together, what was wrong with a peer's film details, and a server error the site's own pages can't cause (a bad
+argument, a failed background registration) have a stable code in no language (`web/src/lib/fault.ts`,
+`web/src/lib/cowatch/webrtc.ts` `FailureCode`, `web/convex/errors.ts` `fault`). The viewer reads a sentence the site
+already has: the paragraph for the failed stage when watching together, elsewhere the general "Something went wrong"
+with the code after it. The code goes to Connection diagnostics and problem reports, so a report reads the same
+whatever the viewer's language. This took 81 of 785 messages out of all 77 catalogues. A message is for something
+the viewer can do something about.
 
 **The catalogues are in two tiers** (decided 2026-11-10). The languages in `EVERY_CHANGE`
 (`web/scripts/catalogue.ts`) are brought up to date in the same change as their English. The others are brought up to

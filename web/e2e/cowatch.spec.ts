@@ -1474,6 +1474,10 @@ test('a guest who can only connect through a relay is told why', async ({ browse
 	await nat.getByText('Connection diagnostics', { exact: true }).click();
 	const report = JSON.parse((await nat.locator('.diagnostics pre').textContent())!);
 	expect(report.failure.stage).toBe('ice');
+	// What failed is a code in the diagnostics, in no language; the viewer reads the paragraph for its stage.
+	expect(report.failure.code).toMatch(/^[A-Za-z.]+$/);
+	expect(report.failure).not.toHaveProperty('message');
+	await expect(nat.locator('.notice [role=alert]')).toHaveText(/no working network path was established/);
 	expect(report.connections[0].remote.host + report.connections[0].remote.srflx).toBeGreaterThan(0);
 	expect(report.relays).toBe(0);
 	expect(['stable', 'varies', 'unknown']).toContain(report.mapping);

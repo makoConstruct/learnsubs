@@ -17,13 +17,13 @@ function fakeLink(id = 'first') {
 		remote: 'peer-b', id, closed: false, stage: 'welcome',
 		asks: [] as Ask[], sending: null as string | null, dropped: null as string | null,
 		lastSent: 0, rate: 0, bytesIn: 0, bytesOut: 0, blocked: false, blockedSince: 0, dc: null as { bufferedAmount: number } | null, queued: 0, fell: 0,
-		problem: undefined as { stage: string; message: string } | undefined,
+		problem: undefined as { stage: string; code: string } | undefined,
 		fallen(now: number): number { return Link.prototype.fallen.call(this as unknown as Link, now); },
 		onjson: (_v: unknown) => {}, onbinary: (_b: ArrayBuffer) => {}, onclose: () => {},
 		setStage: vi.fn(), refreshRtt: vi.fn(async () => {}), send: vi.fn((m: unknown) => { sent.push(m); }), sendPacked: vi.fn((b: Uint8Array) => { sent.push(b); }),
 		sendBlock: vi.fn(async (_r: number, _i: number, _off: number, _data: Uint8Array, _dropped?: () => boolean, _back?: boolean) => {}),
 		room: vi.fn(async () => {}), sendFrame: vi.fn((_r: number, _i: number, _off: number, _part: Uint8Array) => {}), serving: false,
-		fail: vi.fn((e?: { failure: { stage: string; message: string } }) => { link.problem ??= e?.failure; link.close(); }), // as Link.fail
+		fail: vi.fn((e?: { failure: { stage: string; code: string } }) => { link.problem ??= e?.failure; link.close(); }), // as Link.fail
 		close: vi.fn(() => { if (link.closed) return; link.closed = true; link.onclose(); })
 	};
 	return { link, sent, asLink: link as unknown as Link };
