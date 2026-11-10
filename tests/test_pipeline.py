@@ -67,7 +67,7 @@ ENGLISH_PROMPT = """You write a gloss of French film subtitles for people learni
 
 Translate as literally as readable English allows. Keep each French word's own meaning rather than an idiomatic
 equivalent, keep the order of ideas where English permits, and don't add, drop or smooth over anything that is
-said. Keep names as they are. Each line is translated on its own; the lines before it are only context.
+said. Write the English in Latin script. Keep names as they are. Each line is translated on its own; the lines before it are only context.
 
 Lines to translate (index: text):
 0: Bonjour

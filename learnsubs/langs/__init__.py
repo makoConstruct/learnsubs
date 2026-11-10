@@ -14,6 +14,7 @@ text splits into words (text.tokenize_tr). They are TrLang, from translation(cod
 import importlib
 import json
 import re
+import unicodedata
 from pathlib import Path
 from dataclasses import dataclass
 from typing import Callable
@@ -28,6 +29,8 @@ REGISTRY: dict[str, dict] = _JSON["languages"]
 SPOKEN: list[str] = _JSON["spoken"]  # in the order the site lists them
 WIDE: list[tuple[int, int]] = [tuple(r) for r in _JSON["wide"]]  # code points drawn two columns wide (width.py)
 CJK_FONT = r"Noto Sans CJK (JP|SC|TC|KR)"
+# Each script a language is written in: its name in prompts and the Unicode scripts its letters are in.
+SCRIPTS: dict[str, dict] = _JSON["scripts"]
 
 
 def font(theme_font: str, code: str) -> str:
@@ -38,6 +41,46 @@ def font(theme_font: str, code: str) -> str:
     if not e or not re.fullmatch(CJK_FONT, theme_font):
         return theme_font
     return e.get("font") or _JSON["fonts"].get(e["script"], theme_font)
+
+
+def script_name(code: str) -> str:
+    """What a prompt calls the script `code` is written in: "Cyrillic script", "simplified Chinese characters"."""
+    return SCRIPTS[REGISTRY[code]["script"]]["name"]
+
+
+# A letter's script is read from the start of its Unicode name ("CYRILLIC SMALL LETTER A"), which is the script's
+# name in capitals but for Han ("CJK UNIFIED IDEOGRAPH-4E00", and "IDEOGRAPHIC ITERATION MARK" for 々).
+_NAMED = {"Han": ("CJK", "IDEOGRAPHIC")}
+JUDGED = 20  # letters: with fewer, a batch that is a name or two in Latin letters says nothing about its script
+
+
+def _letters(line: str) -> list[str]:
+    """The Unicode name of each letter of `line`, fullwidth and halfwidth forms as the letters they stand for."""
+    return [unicodedata.name(c, "") for c in unicodedata.normalize("NFKC", line) if unicodedata.category(c)[0] == "L"]
+
+
+def wrong_script(code: str, lines: list[str]) -> str | None:
+    """Why `lines`, a batch written in language `code`, are not in its script, or None. Counts and script names
+    only, never the text. Latin letters are allowed in any language (names, NASA), so two things fail: a line with
+    most of its letters in another script that isn't Latin (a Georgian gloss in Russian), and, for a language with
+    its own script, a batch of JUDGED letters or more that is mostly Latin (Serbian in Latin letters). Simplified
+    and traditional Chinese characters are one Unicode script and aren't told apart."""
+    script = SCRIPTS[REGISTRY[code]["script"]]
+    own = tuple(p for u in script["unicode"] for p in _NAMED.get(u, (u.upper(),)))
+    named = [_letters(line) for line in lines]
+    other: dict[str, int] = {}
+    for names in named:
+        strange = [n.split(" ")[0] for n in names if not n.startswith(own) and not n.startswith("LATIN")]
+        if len(strange) * 2 > len(names):
+            top = max(set(strange), key=strange.count)
+            other[top] = other.get(top, 0) + 1
+    if other:
+        top = max(other, key=other.get)
+        return f"{sum(other.values())} of {len(lines)} lines are mostly in {top.capitalize()} letters, not {script['name']}"
+    everything = [n for names in named for n in names]
+    if own != ("LATIN",) and len(everything) >= JUDGED and sum(n.startswith(own) for n in everything) * 2 < len(everything):
+        return f"the lines are mostly in Latin letters, not {script['name']}"
+    return None
 
 
 def info(code: str) -> dict:

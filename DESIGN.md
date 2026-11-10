@@ -113,6 +113,15 @@ subtitles are kept beside it as their own translation and never replaced; the tw
 each has its own pairing and influences. This roughly doubles the scoring of a job with supplied subtitles, and that
 cost is accepted. Jobs record their `generated` tracks, and transcription and gloss spend is flagged `generated`.
 
+**A gloss is written in its language's script.** The prompt names it for every language ("Write the Serbian in Cyrillic
+script"; `languages.json`'s `scripts`), and each batch of answers is checked (`langs.wrong_script`): a line mostly in
+another script that isn't Latin, or a batch mostly in Latin letters for a language with its own script, is asked for
+again and never cached, and a batch still wrong after four answers fails the gloss. Latin letters are otherwise
+allowed, for names. Measured on 2026-11-10 with DeepSeek V4 Flash: unasked, Serbian came back in Latin letters 28 lines
+of 28; and one of two identical Georgian requests was answered in Russian, the failure that spoiled the Georgian site
+catalogue. Naming the script doesn't prevent that one, so the check is what catches it. Simplified and traditional
+Chinese characters aren't told apart, and the check says nothing about a wrong language in the right script.
+
 - The console (`/console`) shows spend by kind and lists the generations. It runs only locally
   (`npm run console` in `web/`, using `../env`); the admin functions it calls are internal-only.
 - The console lists every job (unfinished first) and holds the switches (`web/convex/settings.ts`): lock
@@ -233,8 +242,9 @@ change was 29% of all lines inserted in the repository from 2026-10-25 to 2026-1
 language's terms more consistent than message-by-message edits.
 
 **Serbian is written in Latin script** (decided 2026-11-10): it is the more common script for general and web use.
-Not built yet: the registry still says `Cyrl`, the site's Serbian catalogue is in Cyrillic, and glosses already come
-back in Latin. The intended design is a viewer preference between the two scripts, Latin by default, with one stored
+Built so far: the stored text. The registry says `Cyrl`, the site's Serbian catalogue is in Cyrillic, and a Serbian
+gloss is asked for and stored in Cyrillic (until 2026-11-10 the model wrote it in Latin, unasked). Not built yet: showing
+it in Latin. The intended design is a viewer preference between the two scripts, Latin by default, with one stored
 text and the other script made from it by the letter-for-letter mapping: matching and scoring are the same for both.
 Cyrillic to Latin is exact; Latin to Cyrillic has to tell the letters lj, nj and dž from the pairs l+j, n+j and d+ž
 (nadživeti, injekcija), so the stored text should be the Cyrillic. Chinese is not decided: traditional to simplified

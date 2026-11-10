@@ -21,13 +21,10 @@ export function checkTranslation(english: string, translated: unknown): string |
 }
 
 
-/** Unicode scripts each registry script is written in (Latin is always allowed: names, product and format names). */
-const SCRIPTS: Record<string, string[]> = {
-	Latn: [], Cyrl: ['Cyrillic'], Arab: ['Arabic'], Hebr: ['Hebrew'], Deva: ['Devanagari'], Beng: ['Bengali'], Gujr: ['Gujarati'],
-	Guru: ['Gurmukhi'], Knda: ['Kannada'], Mlym: ['Malayalam'], Taml: ['Tamil'], Telu: ['Telugu'], Sinh: ['Sinhala'], Thai: ['Thai'],
-	Laoo: ['Lao'], Khmr: ['Khmer'], Mymr: ['Myanmar'], Ethi: ['Ethiopic'], Geor: ['Georgian'], Armn: ['Armenian'], Grek: ['Greek'],
-	Jpan: ['Han', 'Hiragana', 'Katakana'], Hans: ['Han'], Hant: ['Han'], Kore: ['Hangul']
-};
+/** Unicode scripts each registry script is written in besides Latin, which is always allowed (names, product and
+ * format names): languages.json's `scripts`, which the pipeline checks a gloss against too. */
+const SCRIPTS: Record<string, string[]> = Object.fromEntries(Object.entries(registry.scripts as Record<string, { unicode: string[] }>)
+	.map(([code, script]) => [code, script.unicode.filter((u) => u !== 'Latin')]));
 
 /** Letters in `text` from a script `code` isn't written in (Russian in Georgian, a Cyrillic е in Bosnian), or null.
  * Arguments are left out; shared letters and marks (Common, Inherited) and Latin are allowed. */
