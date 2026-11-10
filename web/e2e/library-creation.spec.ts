@@ -13,7 +13,7 @@ test.beforeAll(async () => {
 	const tsconfig = fixture('tsconfig.json', '{}');
 	const responses = fixture('responses.svelte.js', `export const response=$state({series:window.delaySeries?null:window.series,loading:!!window.delaySeries,fileRows:null});window.releaseSeries=()=>{response.series=window.series;response.loading=false;};`);
 	const client = fixture('client.js', `import {response} from '${responses}'; import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
-export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='metadata:results'?(args()==='skip'?null:window.lookupResult??null):name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?window.openSettings??{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??4}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
+export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='metadata:results'?(args()==='skip'?null:window.lookupResult??null):name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?window.openSettings??{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??5}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
 }, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:name==='compatibility:fileAccess'?window.fileAccess??null:null; },
@@ -225,7 +225,7 @@ test('mandatory gloss keeps supplied translation subtitles and cannot be disable
  await page.getByRole('button',{name:'Make the learnsub'}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).destination)).toBe('/job/fixture-job');
  const calls=await page.evaluate(()=>(window as any).calls);
- expect(calls.find((c:any)=>c.name==='jobs:create').args).toMatchObject({generateGloss:true,formatVersion:4,target:'en',trLanguage:'en'});
+ expect(calls.find((c:any)=>c.name==='jobs:create').args).toMatchObject({generateGloss:true,formatVersion:5,target:'en',trLanguage:'en'});
  expect(calls.some((c:any)=>c.name==='jobs:uploadUrl' && c.args.role==='tr_subs')).toBe(true);
 });
 
@@ -240,7 +240,7 @@ test('creation waits for a processing service that can write glosses in the view
 });
 
 test('while a release holds jobs the form says it is being upgraded, not switched off', async ({ page }) => {
-	await page.addInitScript(() => { (window as any).openSettings = { jobs: false, transcribe: false, upgrading: true, pipelineFormatVersion: 4 }; });
+	await page.addInitScript(() => { (window as any).openSettings = { jobs: false, transcribe: false, upgrading: true, pipelineFormatVersion: 5 }; });
 	await page.reload();
 	await page.getByRole('radio', { name: 'Film', exact: true }).check();
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
@@ -248,14 +248,14 @@ test('while a release holds jobs the form says it is being upgraded, not switche
 	await expect(page.getByText('Making learnsubs is switched off for now.')).toHaveCount(0);
 	await expect(page.getByText('Transcribing audio is switched off for now')).toHaveCount(0);
 	await refusesMake(page);
-	await page.addInitScript(() => { (window as any).openSettings = { jobs: false, transcribe: false, upgrading: false, pipelineFormatVersion: 4 }; });
+	await page.addInitScript(() => { (window as any).openSettings = { jobs: false, transcribe: false, upgrading: false, pipelineFormatVersion: 5 }; });
 	await page.reload();
 	await expect(page.getByText('Making learnsubs is switched off for now.')).toBeVisible();
 	await expect(page.getByText('Learnsubs is being upgraded. Please try again shortly.')).toHaveCount(0);
 });
 
 test('with only transcribing switched off, the form asks for spoken-language subtitles', async ({ page }) => {
-	await page.addInitScript(() => { (window as any).openSettings = { jobs: true, transcribe: false, upgrading: false, pipelineFormatVersion: 4 }; });
+	await page.addInitScript(() => { (window as any).openSettings = { jobs: true, transcribe: false, upgrading: false, pipelineFormatVersion: 5 }; });
 	await page.reload();
 	await expect(page.getByText('Transcribing audio is switched off for now, so subtitles in the spoken language are needed.')).toBeVisible();
 });
@@ -760,7 +760,7 @@ test.describe('a German-speaking viewer', () => {
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'de', trLanguage: 'de', formatVersion: 4, trChars: 7 }); // code points of the dialogue ("Hallo 👋"), not UTF-16 units or the file's
+  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'de', trLanguage: 'de', formatVersion: 5, trChars: 7 }); // code points of the dialogue ("Hallo 👋"), not UTF-16 units or the file's
   expect(await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create').args)).not.toHaveProperty('srcChars');
  });
  test('an English track chosen as the translation is read as English while the gloss stays German', async ({ page }) => {

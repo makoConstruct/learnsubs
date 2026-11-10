@@ -3,7 +3,7 @@ import { validateTimings, defaultTranslation, hasBothKinds, type Timings } from 
 
 const current = (): Timings => ({ format: 'learnsub-timings', version: 3, lang: 'ja', audioTrack: 2, subtitleOffsetSeconds: -0.124,
 	source: { cues: [[1000, 3000, 'src']], texts: ['猫'] },
-	translations: [{ kind: 'subtitles', language: 'en', provenance: 'unknown', cues: [[1000, 3000, 'en']], texts: ['Cat'],
+	translations: [{ kind: 'subtitles', language: 'en', cues: [[1000, 3000, 'en']], texts: ['Cat'],
 		units: [{ start: 1, end: 3, src: [[0, [0, 1], 1.2, 1.8]], tr: [[0, [0, 3]]], influence: [[1]], read: [['ねこ', 'neko']] }] }] });
 
 describe('validation', () => {
@@ -31,7 +31,7 @@ describe('validation', () => {
 describe('v3 translations in any language', () => {
 	const v3 = () => {
 		const t = current();
-		return { ...t, translations: [t.translations[0], { ...t.translations[0], kind: 'gloss' as const, language: 'de', provenance: 'generated' as const }] };
+		return { ...t, translations: [t.translations[0], { ...t.translations[0], kind: 'gloss' as const, language: 'de' }] };
 	};
 	it('validates kinds, languages and duplicates', () => {
 		expect(() => validateTimings(v3())).not.toThrow();

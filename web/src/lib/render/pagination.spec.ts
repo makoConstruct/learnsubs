@@ -164,7 +164,7 @@ describe('display pagination', () => {
 			format: 'learnsub-timings', version: 3, lang: 'ja', subtitleOffsetSeconds: 1,
 			source: { cues: [[0, 8000, '']], texts: ['水水水水'] },
 			translations: ['en', 'fr'].map(language => ({
-				kind: 'subtitles', language, provenance: 'provided', cues: [[0, 8000, '']],
+				kind: 'subtitles', language, cues: [[0, 8000, '']],
 				texts: [language === 'en' ? 'water' : 'eau'],
 				units: [{ start: 0, end: 8, src: [0, 1, 2, 3].map(i => [0, [i, i + 1], i * 2, i * 2 + 1]),
 					tr: [[0, [0, language === 'en' ? 5 : 3]]], influence: [[1, 1, 1, 1]],

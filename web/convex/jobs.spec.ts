@@ -31,7 +31,7 @@ const entryInput = {
 };
 const reloadMessage = /make\.reloadAudio/;
 
-beforeEach(() => { vi.useFakeTimers(); uploadedObjects.clear(); vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
+beforeEach(() => { vi.useFakeTimers(); uploadedObjects.clear(); vi.stubEnv('PIPELINE_FORMAT_VERSION', '5'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 async function playbackLookups(t: TestConvex<typeof schema>, entry: Doc<'entries'>) {
@@ -202,7 +202,7 @@ describe('entry playback audio-selection lookup', () => {
 describe('versioned generation and independent retained keys',()=>{
  it.each([false, undefined])('always glosses, whatever a job asks: request %s',async(generateGloss)=>{
   const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0,...(generateGloss===undefined?{}:{generateGloss})});
-  expect(await t.run(ctx=>ctx.db.get(jobId))).toMatchObject({formatVersion:4,generateGloss:true});
+  expect(await t.run(ctx=>ctx.db.get(jobId))).toMatchObject({formatVersion:5,generateGloss:true});
  });
  it('tells only whoever has the video that a file is the job\'s',async()=>{
   const t=convexTest(schema,modules),jobId=await t.run(ctx=>ctx.db.insert('jobs',{...jobInput,status:'done',stages:[],inputs:[]}));
@@ -227,7 +227,7 @@ describe('versioned generation and independent retained keys',()=>{
    const stored=await t.run(ctx=>ctx.db.query('jobProtectedKeys').unique());
    expect(await unwrapKey(stored!.wrappedKey,secret,stored!.context)).toBe(createInput.key);
    const body=JSON.parse(opts.body as string);
-   expect(body).toMatchObject({formatVersion:4,target:'de',trLanguage:'en',minutes:90,inputs:{audio:'https://objects/audio',tr_subs:'https://objects/subs'}});
+   expect(body).toMatchObject({formatVersion:5,target:'de',trLanguage:'en',minutes:90,inputs:{audio:'https://objects/audio',tr_subs:'https://objects/subs'}});
    expect(body).not.toHaveProperty('base');
    expect(opts).toMatchObject({redirect:'error',signal:expect.any(AbortSignal)});
    return new Response('{}');
@@ -238,7 +238,7 @@ describe('versioned generation and independent retained keys',()=>{
  });
  it('requires a job to say which language to gloss in',async()=>{
   const t=convexTest(schema,modules);
-  await expect(t.mutation(api.jobs.create,{...jobInput,key:createInput.key,audioTrack:0,formatVersion:4})).rejects.toThrow(/make\.reloadLanguage/);
+  await expect(t.mutation(api.jobs.create,{...jobInput,key:createInput.key,audioTrack:0,formatVersion:5})).rejects.toThrow(/make\.reloadLanguage/);
   await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,target:'xx'})).rejects.toThrow(/make\.reloadLanguage/);
   await expect(t.mutation(api.jobs.create,{...createInput,audioTrack:0,trLanguage:'xx'})).rejects.toThrow(/make\.badSubtitleLanguage/);
  });
@@ -407,7 +407,7 @@ describe('adding a translation to a source', () => {
 			stages: [{ id: 'gloss' }, { id: 'pair' }, { id: 'influence' }] });
 		vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid'); vi.stubEnv('PIPELINE_SECRET', 'fixture');
 		const send = vi.fn(async (_url: unknown, opts: RequestInit) => {
-			expect(JSON.parse(opts.body as string)).toMatchObject({ job_id: jobId, lang: 'ja', key, formatVersion: 4, target: 'de',
+			expect(JSON.parse(opts.body as string)).toMatchObject({ job_id: jobId, lang: 'ja', key, formatVersion: 5, target: 'de',
 				base: 'https://objects/learnsubs/stored/source.lse', inputs: {} });
 			return new Response('{}');
 		});

@@ -26,7 +26,7 @@ const streams = { type: 'video/x-matroska', seconds: 5400, audio: [{ number: 1, 
 	subtitles: [{ number: 2, codec: 'S_TEXT/UTF8', language: 'jpn', name: 'Full', default: true, forced: false }],
 	subtitlesProbed: true, spoken: { track: 2 }, translation: { file: 'en.srt' } };
 
-beforeEach(() => { vi.useFakeTimers(); deleted.length = 0; vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
+beforeEach(() => { vi.useFakeTimers(); deleted.length = 0; vi.stubEnv('PIPELINE_FORMAT_VERSION', '5'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 /** A job the pipeline is working on, with an upload, a protected key and a media registration to clean up. */
@@ -77,7 +77,7 @@ describe('report batches', () => {
 		const t = convexTest(schema, modules), jobId = await running(t);
 		await t.run((ctx) => ctx.db.patch(jobId, { formatVersion: 3 }));
 		await t.mutation(internal.jobs.report, { jobId, run: 'abc', seq: 1, events: [spend(0.5), done(jobId)] });
-		expect(await job(t, jobId)).toMatchObject({ status: 'failed', error: expect.stringMatching(/version 4 learnsub instead of version 3/), inputs: [] });
+		expect(await job(t, jobId)).toMatchObject({ status: 'failed', error: expect.stringMatching(/version 5 learnsub instead of version 3/), inputs: [] });
 		expect((await rows(t, 'spend')).map((r) => r.usd)).toEqual([0.5]);
 		expect(await rows(t, 'entries')).toEqual([]);
 		expect(await rows(t, 'jobKeys')).toEqual([]);

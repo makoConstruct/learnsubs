@@ -17,7 +17,7 @@ const modules = {
 const originalKey = 'ab'.repeat(32), candidateKey = 'ef'.repeat(32);
 const profile = { version: 1 as const, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 2, language: 'ja' } };
 const reference = { version: 1 as const, windows: [0, 114, 228, 342, 456, 570].map(start => ({ start, duration: 30, hashes: Array.from({ length: 220 }, (_, i) => Math.imul(i + 1, 2654435761) >>> 0) })) };
-beforeEach(() => { vi.useFakeTimers(); vi.stubEnv('LIBRARY_KEY_SECRET', 'cd'.repeat(32)); vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
+beforeEach(() => { vi.useFakeTimers(); vi.stubEnv('LIBRARY_KEY_SECRET', 'cd'.repeat(32)); vi.stubEnv('PIPELINE_FORMAT_VERSION', '5'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 async function archive() {
@@ -182,8 +182,8 @@ const sealedSource = async () => {
 	const sealed = await seal(sourceLayer, originalKey);
 	vi.stubGlobal('fetch', async () => new Response(sealed));
 };
-const sourceLayer = { format: 'learnsub-source', version: 4, lang: 'ja', cues: [[0, 1000, 's']], texts: ['猫'], words: [{ cue: 0, runs: [0, 1], start: 0, end: 1 }] };
-const translationLayer = { format: 'learnsub-translation', version: 4, kind: 'gloss', language: 'en', provenance: 'generated', cues: [[0, 1000, 'e']], texts: ['Cat'], units: [{ start: 0, end: 1, src: [0], tr: [[0, [0, 3]]], influence: [[1]] }] };
+const sourceLayer = { format: 'learnsub-source', version: 5, lang: 'ja', cues: [[0, 1000, 's']], shifts: [0], texts: ['猫'], words: [{ cue: 0, runs: [0, 1], start: 0, end: 1 }] };
+const translationLayer = { format: 'learnsub-translation', version: 5, kind: 'gloss', language: 'en', cues: [[0, 1000, 'e']], texts: ['Cat'], units: [{ start: 0, end: 1, src: [0], tr: [[0, [0, 3]]], influence: [[1]] }] };
 type T = Awaited<ReturnType<typeof archive>>['t'];
 /** What the release's check finds, reading the entry's layers with its retained key. */
 async function unopenable(t: T) {

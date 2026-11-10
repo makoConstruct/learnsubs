@@ -17,14 +17,36 @@ import httpx
 import numpy as np
 
 from learnsubs import gloss, influence, langs, readings, serve, sync, transcribe
-from learnsubs.layers import split
 from learnsubs.sealed import seal, unseal
-from learnsubs.text import Cue, clean_tr, load_cues
+from learnsubs.text import Cue, _core, clean_tr, load_cues
+from learnsubs.timings import crc
 
 
 SRT = "1\n00:00:01,000 --> 00:00:02,000\n{}\n"
 LANG = SimpleNamespace(code="fr", name="French", clean=clean_tr, cue_sep=" ", aids=None)
 FIXTURES = Path(__file__).parent / "fixtures"
+# The units a job made at ad975da, before a job made its source first (resolved). Written once, with GOLDEN=write in
+# the environment: a later change is held to it, and doesn't write it again.
+UNITS_BEFORE = FIXTURES / "units-before-source-first.json"
+
+
+def lines(*texts):
+    """An SRT of one-second lines, each starting as the one before it ends, from 0:01."""
+    return "".join(f"{i}\n00:00:{i:02},000 --> 00:00:{i + 1:02},000\n{text}\n\n" for i, text in enumerate(texts, 1))
+
+
+def resolved(uploaded):
+    """Each translation's units, by its kind, with the source words they refer to written out as
+    [cue, runs, start, end, read]: the same whatever the layers' roles and the order the source stores its words in."""
+    words = uploaded["source"]["words"]
+
+    def unit(u):
+        return {"start": u["start"], "end": u["end"],
+                "src": [[w["cue"], w["runs"], w["start"], w["end"], w.get("read", ["", ""])] for w in map(words.__getitem__, u["src"])],
+                "tr": u["tr"], "influence": u["influence"]}
+
+    return {layer["kind"]: [unit(u) for u in layer["units"]]
+            for layer in uploaded.values() if layer["format"] == "learnsub-translation"}
 
 
 def released(spans, rate=1.0, late=0, step=(float("inf"), 0)):
@@ -96,16 +118,18 @@ class GlossFileTest(unittest.TestCase):
 
 
 class PipelineTranslationsTest(unittest.TestCase):
-    def produce(self, english, invalid_matrix=False, format_version=4,
+    def produce(self, english, invalid_matrix=False, format_version=5,
                 native=True, lang=LANG, said="Bonjour", duration="120", padding=0, gpu_seconds=0.0, family=None,
                 source=SRT.format("Bonjour"), translation=SRT.format("Hello there"), activity=None, offset_stats=None,
-                score=None, truth=None, **job_fields):
+                score=None, truth=None, offsets=None, gloss_srt=SRT.format("Good day"), **job_fields):
         """The layers uploaded, by role, and the events. job_fields: the job's target, trLanguage or minutes, when given.
         native=False: no source subtitles, so transcription, run for real but for the transcriber's answers (`said`),
         with alignment and MMS unimportable. family: the sealed bytes `base` serves. source, translation: the subtitle
         files; activity: the audio's speech activity (sync.activity); offset_stats and score: the alignment's. truth:
         where the speech is, (start, end) ms: the alignment then finds a cue starting within 0.3 s of a start of it, and
-        recognises its words well (0.6), and no other (0.1). self.sung: the songs transcription was told of (s)."""
+        recognises its words well (0.6), and no other (0.1). offsets: the shift (s) the alignment finds for each line,
+        which it and its word are moved by. gloss_srt: the gloss written. self.sung: the songs transcription was told
+        of (s)."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         d = Path(self.tmp.name) / "job"
@@ -139,11 +163,13 @@ class PipelineTranslationsTest(unittest.TestCase):
             loaded = load_cues(directory / "src.srt", lang.clean)
             fits = [truth is not None and any(abs(c.start - start) <= 300 for start, _ in truth) for c in loaded]
             stats = offset_stats if truth is None else {"cues_used": len(loaded), "within_0.3s": sum(fits) / len(loaded)}
-            cues = [{"start": c.start / 1000, "end": c.end / 1000, "offset": 0, "text": c.text,
-                     "words": [{"surface": c.text, "start": c.start / 1000, "end": c.end / 1000,
+            spans = [(round(c.start / 1000 + shift, 3), round(c.end / 1000 + shift, 3), shift)
+                     for c, shift in zip(loaded, offsets or [0] * len(loaded), strict=True)]
+            cues = [{"start": start, "end": end, "offset": shift, "text": c.text,
+                     "words": [{"surface": c.text, "core": _core(c.text), "start": start, "end": end,
                                 **({} if truth is None and score is None else
                                    {"score": score if truth is None else 0.6 if fit else 0.1})}]}
-                    for c, fit in zip(loaded, fits)]
+                    for c, (start, end, shift), fit in zip(loaded, spans, fits)]
             (directory / "src_aligned.json").write_text(json.dumps(
                 {"cues": cues, **({} if stats is None else {"offset_stats": stats})}))
 
@@ -165,7 +191,7 @@ class PipelineTranslationsTest(unittest.TestCase):
             self.at_gloss = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in map(directory.joinpath, ("src.srt", "tr.srt"))
                              if p.exists()}
             spend(0.01)
-            (directory / "gloss.srt").write_text(SRT.format("Good day"))
+            (directory / "gloss.srt").write_text(gloss_srt)
             return 0.01
 
         async def influences(directory, lang, tr=None, spend=None, max_questions=None):
@@ -226,7 +252,8 @@ class PipelineTranslationsTest(unittest.TestCase):
 
     def family_source(self, key, **more):
         """The first source of a family, as `base` serves it, opened with `key`."""
-        return seal({"format": "learnsub-source", "lang": "fr", "cues": [], "texts": [], "words": [], **more}, key)
+        return seal({"format": "learnsub-source", "version": 5, "lang": "fr", "cues": [], "shifts": [], "texts": [],
+                     "words": [], **more}, key)
 
     def test_a_new_source_in_a_family_makes_everything_and_doesnt_add_to_the_stored_source(self):
         self.base_fetched = 0
@@ -317,8 +344,8 @@ class PipelineTranslationsTest(unittest.TestCase):
             with self.subTest(minutes=claimed), self.assertRaisesRegex(ValueError, "minutes"):
                 self.produce(english=True, minutes=claimed)
 
-    def test_only_format_4_is_made(self):
-        for version in (None, 0, 1, 2, 3, 5, True, "4"):
+    def test_only_format_5_is_made(self):
+        for version in (None, 0, 1, 2, 3, 4, 6, True, "5"):
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, "version"):
                 self.produce(english=True, format_version=version)
             self.assertEqual((self.aligned, self.spent), (0, []))
@@ -332,18 +359,49 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertEqual(self.glossed, ["en"])
         self.assertEqual(self.scored, [("subtitles-en", "en", "English"), ("gloss-en", "en", "English")])
 
-    def test_uploads_the_learnsub_split_once_into_a_source_and_its_translations(self):
+    def test_uploads_a_source_and_a_layer_for_each_of_its_translations(self):
         layers, events = self.produce(english=True, target="en", trLanguage="en")
-        source, translations = split(json.loads((FIXTURES / "learnsub-v3.json").read_text()))
-        for layer in (source, *translations):
-            layer.pop("audioTrack", None)
-        self.assertEqual(layers, {"source": source, "translation-0": translations[0], "translation-1": translations[1]})
+        translation = lambda kind, text, tr, value: {
+            "format": "learnsub-translation", "version": 5, "kind": kind, "language": "en",
+            "cues": [[1000, 2000, crc(text)]], "texts": [text],
+            "units": [{"start": 1, "end": 2, "src": [0], "tr": tr, "influence": [[value], [value]]}]}
+        self.assertEqual(layers, {
+            "source": {"format": "learnsub-source", "version": 5, "lang": "fr", "cues": [[1000, 2000, crc("Bonjour")]],
+                       "shifts": [0], "texts": ["Bonjour"], "words": [{"cue": 0, "runs": [0, 7], "start": 1, "end": 2}]},
+            "translation-0": translation("subtitles", "Hello there", [[0, [0, 5]], [0, [6, 11]]], 0.2),
+            "translation-1": translation("gloss", "Good day", [[0, [0, 4]], [0, [5, 8]]], 0.8)})
         self.assertIn({"type": "generated", "sides": ["gloss"]}, events)
+
+    def test_a_source_keeps_the_shift_alignment_found_for_each_line(self):
+        layers, _ = self.produce(english=False, offsets=[0.2, -1.5], source=lines("Bonjour", "Merci"))
+        self.assertEqual((layers["source"]["cues"], layers["source"]["shifts"]),
+                         ([[1000, 2000, crc("Bonjour")], [2000, 3000, crc("Merci")]], [0.2, -1.5]))
+        self.assertEqual([(w["cue"], w["start"], w["end"]) for w in layers["source"]["words"]], [(0, 1.2, 2.2), (1, 0.5, 1.5)])
+
+    def test_a_transcripts_lines_have_a_shift_of_0(self):
+        layers, _ = self.produce(english=False, native=False, lang=langs.get("fr"))
+        self.assertEqual((layers["source"]["version"], layers["source"]["shifts"]), (5, [0]))
+
+    def test_a_job_makes_the_units_it_made_before_source_first(self):
+        """Three lines each way, each starting as the one before it ends, and found 0.2 s late, 0.2 s late and 0.3 s
+        early: the second and third are then spoken over each other for 0.5 s, so they and their translations are one
+        unit, where their own times would make three. A translation line goes with its nearest source line."""
+        uploaded, _ = self.produce(english=True, offsets=[0.2, 0.2, -0.3],
+                                   source=lines("Bonjour", "Merci beaucoup", "Au revoir"),
+                                   translation=lines("Hello there", "Thanks a lot", "Goodbye"),
+                                   gloss_srt=lines("Good day", "Thanks much", "To the seeing again"))
+        made = json.loads(json.dumps(resolved(uploaded)))
+        if os.environ.get("GOLDEN") == "write":
+            UNITS_BEFORE.write_text("{\n" + ",\n".join(  # a unit to a line
+                f' "{kind}": [\n' + ",\n".join("  " + json.dumps(unit) for unit in units) + "\n ]"
+                for kind, units in made.items()) + "\n}\n")
+        self.assertEqual(made, json.loads(UNITS_BEFORE.read_text()))
+        self.assertEqual([len(units) for units in made.values()], [2, 2])  # by their own times, three each
 
     def test_done_names_each_layer_with_its_engine_and_counts(self):
         layers, _ = self.produce(english=True, target="de", trLanguage="es")
         self.assertEqual(self.done, {
-            "type": "done", "formatVersion": 4,
+            "type": "done", "formatVersion": 5,
             "source": {"key": "stored/source", "kind": "subtitles", "engine": {"align": serve.align_engine(LANG)},
                        "cues": 1, "words": 1},
             "translations": [
@@ -763,7 +821,7 @@ class LimitsTest(unittest.TestCase):
         path = self.d / "a.ass"
         path.write_text("[Script Info]\n[V4+ Styles]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
                         + events)
-        with patch.object(serve, "MAX_STYLES", 3), self.assertRaisesRegex(ValueError, "styles"):
+        with patch("learnsubs.ingest.MAX_STYLES", 3), self.assertRaisesRegex(ValueError, "styles"):
             serve.as_srt(path, self.d / "tr.srt")
 
     def test_word_pairs_go_by_dialogue_and_a_free_job_has_a_ceiling(self):

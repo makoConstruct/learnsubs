@@ -11,7 +11,7 @@ import { splitTimings } from './layers';
 import { AnotherCopyError, familyAccess, openEntry, openForViewer, openLayers } from './open-entry';
 import type { Timings, Translation } from './versions';
 
-const translation = (kind: Translation['kind'], language: string, text: string): Translation => ({ kind, language, provenance: kind === 'gloss' ? 'generated' : 'provided',
+const translation = (kind: Translation['kind'], language: string, text: string): Translation => ({ kind, language,
 	cues: [[0, 1000, 'c1']], texts: [text], units: [{ start: 0, end: 1, src: [[0, [0, 5], 0.1, 0.9]], tr: [[0, [0, text.length]]], influence: [[1]], read: [['こ', 'ko']] }] });
 const timings: Timings = { format: 'learnsub-timings', version: 3, lang: 'ja', source: { cues: [[0, 1000, 'c0']], texts: ['こんにちは'] },
 	translations: [translation('subtitles', 'en', 'Hello'), translation('gloss', 'fr', 'Bonjour')] };

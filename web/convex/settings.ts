@@ -4,6 +4,7 @@ import { ConvexError, v } from 'convex/values';
 import type { Doc } from './_generated/dataModel';
 import type { DatabaseReader, MutationCtx } from './_generated/server';
 import { DEFAULT_ESTIMATOR } from './estimator';
+import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 
 const HOUR = 3_600_000, MINUTE = 60_000;
 // Push when spend over the last hour reaches one of these, at most once an hour per milestone.
@@ -11,8 +12,9 @@ export const MILESTONES = [0.2, 0.5, 1, 2, 5, 10];
 
 const DEFAULTS = { lockAll: false, lockTranscribe: false, notifyOnUse: true, milestoneAt: [] };
 
-/** The newest learnsub version the deployed pipeline writes: set PIPELINE_FORMAT_VERSION once it's deployed. */
-export const pipelineFormatVersion = (): 1 | 2 | 3 | 4 => { const v = Number(process.env.PIPELINE_FORMAT_VERSION); return v === 2 || v === 3 || v === 4 ? v : 1; };
+/** The learnsub version the deployed pipeline writes: LAYERS_VERSION once PIPELINE_FORMAT_VERSION says it's deployed,
+ * else 0, which no job can be made in. */
+export const pipelineFormatVersion = (): number => Number(process.env.PIPELINE_FORMAT_VERSION) === LAYERS_VERSION ? LAYERS_VERSION : 0;
 
 /** `given === secret` in time that depends only on the secret's length. */
 export function sameSecret(given: string, secret: string) {

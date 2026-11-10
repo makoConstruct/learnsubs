@@ -18,7 +18,7 @@ const units: Timings['translations'][number]['units'] = [
 	{ start: 7, end: 10, src: [[1, [0, 5], 8, 8.5]], tr: [[1, [0, 6]]], influence: [[1]] }
 ];
 const source: Timings['source'] = { cues, texts: ['Bonjour', 'Merci'] };
-const subtitles: Timings['translations'][number] = { kind: 'subtitles', language: 'en', provenance: 'unknown', cues, texts: ['Hello', 'Thanks'], units };
+const subtitles: Timings['translations'][number] = { kind: 'subtitles', language: 'en', cues, texts: ['Hello', 'Thanks'], units };
 const timings: Timings = { format: 'learnsub-timings', version: 3, lang: 'fr', audioTrack: 1, source, translations: [subtitles] };
 /** The same in Japanese, with readings. */
 const japanese: Timings = { ...timings, lang: 'ja', translations: [{ ...subtitles, units: units.map(u => ({ ...u, read: [['かな', 'kana']] })) }] };
@@ -321,8 +321,8 @@ test('reading aids kept by the earlier player stay as they were kept', async ({ 
 
 test('dual translations switch without moving playback, export the selected track, and share both', async ({ page }) => {
  const dual:Timings={format:'learnsub-timings',version:3,lang:'fr',audioTrack:2,subtitleOffsetSeconds:1,source,translations:[
-  {...subtitles,provenance:'provided'},
-  {...subtitles,kind:'gloss',provenance:'generated',texts:['Howdy','Thanks']}]};
+  {...subtitles},
+  {...subtitles,kind:'gloss',texts:['Howdy','Thanks']}]};
  // One at a time: an English gloss and subtitles would otherwise open together.
  await page.addInitScript(()=>localStorage.setItem('translation-preference',JSON.stringify({both:false})));
  await open(page,dual);
@@ -353,8 +353,8 @@ test('dual translations switch without moving playback, export the selected trac
 test('a German-speaking viewer opens on the German gloss alone, with the supplied subtitles above it when showing both', async ({page})=>{
  await page.addInitScript(()=>localStorage.setItem('native-language','de'));
  const german:Timings={format:'learnsub-timings',version:3,lang:'fr',audioTrack:2,source,translations:[
-  {...subtitles,provenance:'provided'},
-  {...subtitles,kind:'gloss',language:'de',provenance:'generated',texts:['Hallo','Danke!']}]};
+  {...subtitles},
+  {...subtitles,kind:'gloss',language:'de',texts:['Hallo','Danke!']}]};
  await open(page,german);
  const translation=page.getByRole('combobox', {name:'Translation',exact:true});
  await expect(translation.locator('option')).toHaveText(['English','German gloss']);
@@ -374,7 +374,7 @@ test('a German-speaking viewer opens on the German gloss alone, with the supplie
 
 test('gloss-only files open directly without an empty English option', async ({page})=>{
  const glossOnly:Timings={format:'learnsub-timings',version:3,lang:'fr',audioTrack:2,source,translations:[
-  {...subtitles,kind:'gloss',provenance:'generated',texts:['Howdy','Thanks']}]};
+  {...subtitles,kind:'gloss',texts:['Howdy','Thanks']}]};
  await open(page,glossOnly);
  await seek(page,2.5); await expect(page.locator('.subs-layer')).toContainText('Howdy');
  await expect(page.getByRole('combobox', {name:'Translation',exact:true})).toHaveCount(0);
@@ -951,7 +951,7 @@ test.beforeEach(({ page }) => englishUi(page));
 
 /** A family of a transcript and newer supplied subtitles made from a member 0.5s from the anchor; each has its own translations. */
 const worded = (...tracks: [Timings['translations'][number]['kind'], string, string][]): Timings =>
-	({ ...timings, translations: tracks.map(([kind, language, text]) => ({ ...subtitles, kind, language, provenance: kind === 'gloss' ? 'generated' : 'provided', texts: [text, 'Thanks'] })) });
+	({ ...timings, translations: tracks.map(([kind, language, text]) => ({ ...subtitles, kind, language, texts: [text, 'Thanks'] })) });
 const family = (a: Timings = worded(['subtitles', 'en', 'Hello']), b: Timings = worded(['subtitles', 'en', 'Howdy'])): Served[] => [
 	{ _id: 'source-a', kind: 'transcript', createdAt: new Date(2026, 2, 15, 12).getTime(), timings: a },
 	{ _id: 'source-b', kind: 'subtitles', createdAt: new Date(2026, 3, 20, 12).getTime(), anchorOffsetSeconds: 0.5, timings: b }

@@ -23,8 +23,8 @@ describe('finding unopenable entries', () => {
 		};
 		return { backend, transport };
 	}
-	const sourceLayer = (more: object = {}) => ({ format: 'learnsub-source', version: 4, lang: 'fr', cues: [[0, 1000, 's']], texts: ['Bonjour'], words: [{ cue: 0, runs: [0, 7], start: 0, end: 1 }], ...more });
-	const translationLayer = (more: object = {}) => ({ format: 'learnsub-translation', version: 4, kind: 'gloss', language: 'en', provenance: 'generated', cues: [[0, 1000, 'e']], texts: ['Hello'], units: [{ start: 0, end: 1, src: [0], tr: [[0, [0, 5]]], influence: [[1]] }], ...more });
+	const sourceLayer = (more: object = {}) => ({ format: 'learnsub-source', version: 5, lang: 'fr', cues: [[0, 1000, 's']], shifts: [0], texts: ['Bonjour'], words: [{ cue: 0, runs: [0, 7], start: 0, end: 1 }], ...more });
+	const translationLayer = (more: object = {}) => ({ format: 'learnsub-translation', version: 5, kind: 'gloss', language: 'en', cues: [[0, 1000, 'e']], texts: ['Hello'], units: [{ start: 0, end: 1, src: [0], tr: [[0, [0, 5]]], influence: [[1]] }], ...more });
 	const layered = async (name: number | string, source: object = sourceLayer(), translation: object = translationLayer()) => ({ [name]: await seal(source, key), [`${name}-t`]: await seal(translation, key) });
 
 

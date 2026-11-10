@@ -2,8 +2,9 @@ import { validateV3, type Timings, type Translation } from './v3';
 export type { Timings };
 export type { TranslationKind, Translation, TimingUnit, CueTrack } from './v3';
 export const CURRENT_VERSION = 3;
-/** The job and pipeline format: separate source and translation layers. `Timings` stays CURRENT_VERSION in memory. */
-export const LAYERS_VERSION = 4;
+/** The job and pipeline format: a source layer with each line's shift, and a layer for each translation (layers.ts).
+ * `Timings` stays CURRENT_VERSION in memory. */
+export const LAYERS_VERSION = 5;
 export function validateTimings(raw: unknown): asserts raw is Timings { validateV3(raw); }
 /** Code points of a track's text: what a job's estimate counts of it (subs/analyse.ts `chars`, serve.dialogue_chars). */
 export const textChars = (track: { texts?: readonly (string | null)[] }) => (track.texts ?? []).reduce((n, text) => n + [...(text ?? '')].length, 0);

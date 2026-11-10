@@ -1,15 +1,19 @@
-/** A learnsub as a source layer plus one layer per translation, and back to today's v3 `Timings`. The split validates
- * its input as v3, then either gives layers that assemble back to the same JSON value (key order aside) or throws, so a
- * learnsub that doesn't fit is reported rather than damaged. That promise is about layers split wrote: assembling checks
- * only for a blank reading, and otherwise trusts what it's given. learnsubs/layers.py split keeps parity. */
-import { validateV3, type Cue, type CueTrack, type Timings, type TimingUnit, type Translation, type TranslationKind } from './v3';
+/** A learnsub as stored (format 5): a source layer plus one layer per translation, and back to today's v3 `Timings`.
+ * The pipeline writes the layers (learnsubs/layers.py); assembling reads them, makes no use of a source's `shifts` or a
+ * word's `core` (the player and the .ass export draw from unit and word times), checks only for a blank reading, and
+ * otherwise trusts what it's given. splitTimings is test tooling: it makes the layers of a v3 learnsub, with shifts of 0,
+ * validating its input first, and either gives layers that assemble back to the same JSON value (key order aside) or
+ * throws. The shared fixtures in ../render/fixtures/layers-*.json are what it writes, and tests/test_layers.py holds the
+ * pipeline to them. */
+import { validateV3, type Cue, type CueTrack, type Timings, type TimingUnit, type TranslationKind } from './v3';
 
-export type SourceWord = { cue: number; runs: number[]; start: number | null; end: number | null; read?: [string, string] };
-export type SourceLayer = { format: 'learnsub-source'; version: 4; lang: string; cues: Cue[]; texts: string[]; words: SourceWord[] };
+/** `core`: the word's core, stored only where the pipeline's rebuild would get it wrong from its text. */
+export type SourceWord = { cue: number; runs: number[]; start: number | null; end: number | null; read?: [string, string]; core?: string };
+/** `shifts` (s), one per line: where alignment found its speech, less the line's own time. */
+export type SourceLayer = { format: 'learnsub-source'; version: 5; lang: string; cues: Cue[]; shifts: number[]; texts: string[]; words: SourceWord[] };
 export type TranslationUnit = Omit<TimingUnit, 'src' | 'read'> & { src: number[] };
 export type TranslationLayer = {
-	format: 'learnsub-translation'; version: 4; kind: TranslationKind; language: string;
-	provenance: Translation['provenance']; cues: Cue[]; texts: string[]; units: TranslationUnit[];
+	format: 'learnsub-translation'; version: 5; kind: TranslationKind; language: string; cues: Cue[]; texts: string[]; units: TranslationUnit[];
 };
 /** The layers, and what a learnsub keeps outside them. */
 export type Layers = { lang: string; audioTrack?: number; subtitleOffsetSeconds?: number; source: SourceLayer; translations: TranslationLayer[] };
@@ -49,10 +53,9 @@ export function splitTimings(t: Timings): Layers {
 		return words.push({ cue, runs, start, end, ...(!blank(reading) && { read: reading }) }) - 1;
 	};
 	const translations = t.translations.map((tr, n): TranslationLayer => {
-		known(tr, ['kind', 'language', 'provenance', 'cues', 'texts', 'units'], 'translation');
+		known(tr, ['kind', 'language', 'cues', 'texts', 'units'], 'translation');
 		return {
-			format: 'learnsub-translation', version: 4, kind: tr.kind, language: tr.language, provenance: tr.provenance,
-			cues: tr.cues, texts: texts(tr, 'translation'),
+			format: 'learnsub-translation', version: 5, kind: tr.kind, language: tr.language, cues: tr.cues, texts: texts(tr, 'translation'),
 			units: tr.units.map(({ src, read, ...rest }) => {
 				if (read?.every(blank)) invalid('a unit\'s read is all empty');
 				return { ...rest, src: src.map((w, k) => word(w, read?.[k] ?? NO_READING, n)) };
@@ -63,7 +66,7 @@ export function splitTimings(t: Timings): Layers {
 		lang: t.lang,
 		...(t.audioTrack !== undefined && { audioTrack: t.audioTrack }),
 		...(t.subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds: t.subtitleOffsetSeconds }),
-		source: { format: 'learnsub-source', version: 4, lang: t.lang, cues: t.source.cues, texts: texts(t.source, 'source'), words },
+		source: { format: 'learnsub-source', version: 5, lang: t.lang, cues: t.source.cues, shifts: t.source.cues.map(() => 0), texts: texts(t.source, 'source'), words },
 		translations,
 	};
 }
@@ -76,8 +79,8 @@ export function assembleTimings({ lang, audioTrack, subtitleOffsetSeconds, sourc
 		...(audioTrack !== undefined && { audioTrack }),
 		...(subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds }),
 		source: { cues: source.cues, texts: source.texts },
-		translations: translations.map(({ kind, language, provenance, cues, texts, units }) => ({
-			kind, language, provenance, cues, texts,
+		translations: translations.map(({ kind, language, cues, texts, units }) => ({
+			kind, language, cues, texts,
 			units: units.map(({ src, ...rest }) => ({
 				...rest,
 				src: src.map((i): TimingUnit['src'][number] => [words[i].cue, words[i].runs, words[i].start, words[i].end]),

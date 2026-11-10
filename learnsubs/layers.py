@@ -1,9 +1,15 @@
-"""A learnsub as a source layer plus one layer per translation. The split validates its input as v3, then either gives
-layers that assemble back to the same JSON value (key order aside) or raises, so a learnsub that doesn't fit is reported
-rather than damaged. web/src/lib/learnsub/layers.ts keeps parity, and is where layers are assembled back to v3.
-translation_layer makes one more translation's layer for a source already stored."""
-from .timings import validate_v3
+"""A learnsub as stored (format 5): a source layer, and one layer for each translation of it.
 
+source_layer writes a source from its subtitles and what alignment made of them: each line's own times and text, the
+shift alignment found for it, and every word of it. translation_layer writes one translation's layer on a source
+already written, whose words its units refer to by their place in it. Either gives a layer or raises, so what doesn't
+fit is reported rather than damaged. web/src/lib/learnsub/layers.ts reads them."""
+from pathlib import Path
+
+from .text import _core, canon, load_cues
+from .timings import bare, crc, rebuild, spans, validate_v3
+
+VERSION = 5
 _NO_READING = ["", ""]
 
 
@@ -30,63 +36,45 @@ def _identity(ref, reading):
     return (cue, tuple(runs), start, end) if runs else (cue, (), start, end, tuple(reading))
 
 
-def _translation_layer(tr, word):
-    """A v3 translation as a layer, its units' words as what `word(ref, reading)` makes them."""
-    _known(tr, ("kind", "language", "provenance", "cues", "texts", "units"), "translation")
+def source_layer(d: Path, lang, aligned: dict) -> dict:
+    """The source layer of d/src.srt and its aligned source (the value of src_aligned.json).
 
-    def layer_unit(unit):
-        read = unit.get("read")
-        if read is not None:
-            if all(list(r) == _NO_READING for r in read):
-                _invalid("a unit's read is all empty")
-        return {**{k: v for k, v in unit.items() if k not in ("src", "read")},
-                "src": [word(w, read[k] if read is not None else _NO_READING) for k, w in enumerate(unit["src"])]}
-
-    return {"format": "learnsub-translation", "version": 4, "kind": tr["kind"], "language": tr["language"],
-            "provenance": tr["provenance"], "cues": tr["cues"], "texts": _texts(tr, "translation"),
-            "units": [layer_unit(u) for u in tr["units"]]}
-
-
-def split(timings: dict) -> tuple[dict, list[dict]]:
-    """A v3 learnsub's source layer and translation layers. Its audioTrack and subtitleOffsetSeconds stay out of them."""
-    validate_v3(timings)
-    _known(timings, ("format", "version", "lang", "audioTrack", "subtitleOffsetSeconds", "source", "translations"),
-           "learnsub")
-    _known(timings["source"], ("cues", "texts"), "source")
-    words: list[dict] = []
-    index: dict = {}
-    placed_by: dict = {}  # cue and runs -> the translation that first gave them times
-
-    def word(ref, reading, n):
-        cue, runs, start, end = ref
-        key = _identity(ref, reading)
-        if key in index:
-            if list(words[index[key]].get("read", _NO_READING)) != list(reading):
-                _invalid(f"different readings for a word in cue {cue}")
-            return index[key]
-        if runs:  # words without runs say nothing about which characters they are, so can't be compared
-            if placed_by.setdefault((cue, tuple(runs)), n) != n:
-                _invalid(f"different times for a word in cue {cue}")
-        index[key] = len(words)
-        words.append({"cue": cue, "runs": runs, "start": start, "end": end,
-                      **({"read": reading} if list(reading) != _NO_READING else {})})
-        return index[key]
-
-    translations = [_translation_layer(tr, lambda ref, reading, n=n: word(ref, reading, n))
-                    for n, tr in enumerate(timings["translations"])]
-    source = {"format": "learnsub-source", "version": 4, "lang": timings["lang"], "cues": timings["source"]["cues"],
-              "texts": _texts(timings["source"], "source"), "words": words}
-    return source, translations
+    A line keeps its own times and text, as timings.export writes them, and its shift (`shifts`, s): where alignment
+    found its speech, less its own time. Every word is stored, in line order, placed in its line's text as export
+    places it (the same walk, so a translation exported from this aligned source finds each of its words here), with
+    its times, its reading when it has one, and its core when addition.rebuild_source would get it wrong from the
+    word's text. Raises ValueError when the aligned lines aren't the file's."""
+    cues, lines = load_cues(d / "src.srt", lang.clean), aligned["cues"]
+    if [c.text for c in cues] != [line["text"] for line in lines]:
+        raise ValueError("the aligned source's lines aren't the source subtitles' lines")
+    texts = [canon(c.raw) for c in cues]
+    words = []
+    for i, (text, line) in enumerate(zip(texts, lines)):
+        pos = 0  # the end of the word before, as export's cursor
+        for w in line["words"]:
+            runs, pos = spans(w["surface"], text, pos)
+            if runs is None or bare(rebuild(text, runs)) != bare(w["surface"]):
+                runs = []  # not found in its line, as export's misses
+            surface, reading = rebuild(text, runs), [w.get("kana", ""), w.get("romaji", "")]
+            words.append({"cue": i, "runs": runs, "start": w["start"] and round(w["start"], 3),
+                          "end": w["end"] and round(w["end"], 3),
+                          **({"read": reading} if reading != _NO_READING else {}),
+                          **({"core": w["core"]} if (_core(surface) or surface.strip()) != w["core"] else {})})
+    return {"format": "learnsub-source", "version": VERSION, "lang": lang.code,
+            "cues": [[c.start, c.end, crc(text)] for c, text in zip(cues, texts)],
+            "shifts": [round(line["offset"], 3) for line in lines], "texts": texts, "words": words}
 
 
 def translation_layer(source: dict, exported: dict) -> dict:
-    """The one translation of `exported` (timings.export) as a layer on `source`, a stored source layer, which doesn't
-    change: its units refer to the source's words, found as split finds them. A word it doesn't have raises: exported
-    from that very source, it should have them all."""
+    """The one translation of `exported` (timings.export) as a layer on `source`, a source layer, which doesn't
+    change: its units refer to the source's words by index, each found by its line, runs and times (one without runs,
+    by its reading too). A word the source doesn't have raises: exported from that very source, it should have them
+    all. A word's reading stays with the source."""
     validate_v3(exported)
     if exported["source"]["cues"] != source["cues"] or exported["source"].get("texts") != source["texts"]:
         _invalid("the translation was made from another source")
     [tr] = exported["translations"]
+    _known(tr, ("kind", "language", "provenance", "cues", "texts", "units"), "translation")
     index = {_identity([w["cue"], w["runs"], w["start"], w["end"]], w.get("read", _NO_READING)): i
              for i, w in enumerate(source["words"])}
 
@@ -98,4 +86,13 @@ def translation_layer(source: dict, exported: dict) -> dict:
             _invalid(f"different readings for a word in cue {ref[0]}")
         return at
 
-    return _translation_layer(tr, word)
+    def unit(u):
+        read = u.get("read")
+        if read is not None and all(list(r) == _NO_READING for r in read):
+            _invalid("a unit's read is all empty")
+        return {**{k: v for k, v in u.items() if k not in ("src", "read")},
+                "src": [word(w, read[k] if read is not None else _NO_READING) for k, w in enumerate(u["src"])]}
+
+    # The export's `provenance` repeats `kind`, and isn't stored.
+    return {"format": "learnsub-translation", "version": VERSION, "kind": tr["kind"], "language": tr["language"],
+            "cues": tr["cues"], "texts": _texts(tr, "translation"), "units": [unit(u) for u in tr["units"]]}

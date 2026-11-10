@@ -17,7 +17,7 @@ async function add(db: DatabaseWriter, fields: Omit<Doc<'entries'>, '_id' | '_cr
 const modules = { './_generated/server.js': () => import('./_generated/server'), './identity.ts': () => import('./identity'), './jobs.ts': () => import('./jobs'), './settings.ts': () => import('./settings'), './library.ts': () => import('./library') };
 const draft = { kind: 'movie' as const, title: 'Same title', qid: 'Q1' };
 const job = { fp: 'fp', size: 1, lang: 'ja' as const, title: 'Untrusted browser title', minutes: 90, audioTrack: 1, key: 'a'.repeat(64), ...layered };
-beforeEach(() => { vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
+beforeEach(() => { vi.stubEnv('PIPELINE_FORMAT_VERSION', '5'); });
 afterEach(() => vi.unstubAllEnvs());
 it('commits provider identity with the job and concurrent requests converge by QID', async () => {
 	const t = convexTest(schema, modules);

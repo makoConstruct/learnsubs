@@ -17,7 +17,7 @@ it('accepts the shared Python export and retains both translations through rebui
 it('uses Python codepoint spans when a cue contains supplementary characters', () => {
 	const t: Timings = { format: 'learnsub-timings', version: 3, lang: 'ja',
 		source: { cues: [[0, 1000, 's']], texts: ['🐈猫'] },
-		translations: [{ kind: 'subtitles', language: 'en', provenance: 'unknown', cues: [[0, 1000, 'e']], texts: ['🐈 Cat'],
+		translations: [{ kind: 'subtitles', language: 'en', cues: [[0, 1000, 'e']], texts: ['🐈 Cat'],
 			units: [{ start: 0, end: 1, src: [[0, [1, 2], 0, 1]], tr: [[0, [2, 5]]], influence: [[1]] }] }] };
 	validateTimings(t);
 	const u = rebuild(t).learnsub.units[0];

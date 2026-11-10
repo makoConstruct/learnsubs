@@ -8,7 +8,7 @@ const kaworu = () => structuredClone(fixture) as unknown as Timings;
 const unit = (src: TimingUnit['src'], more: Partial<TimingUnit> = {}): TimingUnit =>
 	({ start: 1, end: 2, src, tr: src.length ? [[0, [0, 3]]] : [], influence: null, ...more });
 const translation = (units: TimingUnit[], more: Partial<Translation> = {}): Translation =>
-	({ kind: 'subtitles', language: 'en', provenance: 'provided', cues: [[1000, 2000, 'b']], texts: ['Cat'], units, ...more });
+	({ kind: 'subtitles', language: 'en', cues: [[1000, 2000, 'b']], texts: ['Cat'], units, ...more });
 const timings = (translations: Translation[], more: Partial<Timings> = {}): Timings => ({
 	format: 'learnsub-timings', version: 3, lang: 'ja', source: { cues: [[1000, 2000, 'a'], [2000, 3000, 'b']], texts: ['猫です', '犬'] },
 	translations, ...more,
@@ -27,7 +27,7 @@ const cat: TimingUnit['src'][number] = [0, [0, 1], 1, 1.5], desu: TimingUnit['sr
 const twoTranslations = () => {
 	const t = kaworu(), [first] = t.translations;
 	t.translations.push({
-		...structuredClone(first), kind: 'gloss', language: 'en', provenance: 'generated',
+		...structuredClone(first), kind: 'gloss', language: 'en',
 		units: first.units.flatMap(u => u.src.map(w => unit([w], { start: u.start, end: u.end }))),
 	});
 	return t;
@@ -43,7 +43,6 @@ describe('round trip', () => {
 		roundTrips(timings([translation([unit([cat, desu], { read: [['ねこ', 'neko'], ['', '']] })])]));
 		// half a reading is a reading
 		roundTrips(timings([translation([unit([cat, desu], { read: [['', 'neko'], ['です', '']] })])]));
-		roundTrips(timings([translation([unit([cat])], { provenance: 'unknown' })]));
 	});
 	it('keeps the top-level optional fields, zero included', () => {
 		roundTrips(timings([translation([unit([cat])])], { audioTrack: 2, subtitleOffsetSeconds: -0.124 }));
@@ -53,8 +52,8 @@ describe('round trip', () => {
 		roundTrips(timings([
 			translation([unit([]), unit([cat])]),
 			translation([unit([desu]), unit([cat], { start: 5, end: 6, influence: [[1]] })],
-				{ kind: 'gloss', provenance: 'generated', cues: [[1, 2, 'x'], [3, 4, 'y']], texts: ['Cat', 'Dog'] }),
-			translation([unit([cat, desu])], { kind: 'gloss', language: 'fr', provenance: 'unknown' }),
+				{ kind: 'gloss', cues: [[1, 2, 'x'], [3, 4, 'y']], texts: ['Cat', 'Dog'] }),
+			translation([unit([cat, desu])], { kind: 'gloss', language: 'fr' }),
 		]));
 	});
 	it('keeps readings that two translations agree on', () => {
@@ -85,11 +84,11 @@ describe('layers', () => {
 	it('writes the shapes the layers are stored in', () => {
 		const { source, translations: [tr] } = splitTimings(timings([translation([unit([cat, desu], { read: [['ねこ', 'neko'], ['', '']], influence: [[1, 0]] })])]));
 		expect(source).toStrictEqual({
-			format: 'learnsub-source', version: 4, lang: 'ja', cues: [[1000, 2000, 'a'], [2000, 3000, 'b']], texts: ['猫です', '犬'],
+			format: 'learnsub-source', version: 5, lang: 'ja', cues: [[1000, 2000, 'a'], [2000, 3000, 'b']], shifts: [0, 0], texts: ['猫です', '犬'],
 			words: [{ cue: 0, runs: [0, 1], start: 1, end: 1.5, read: ['ねこ', 'neko'] }, { cue: 0, runs: [1, 3], start: 1.5, end: 2 }],
 		});
 		expect(tr).toStrictEqual({
-			format: 'learnsub-translation', version: 4, kind: 'subtitles', language: 'en', provenance: 'provided', cues: [[1000, 2000, 'b']], texts: ['Cat'],
+			format: 'learnsub-translation', version: 5, kind: 'subtitles', language: 'en', cues: [[1000, 2000, 'b']], texts: ['Cat'],
 			units: [{ start: 1, end: 2, src: [0, 1], tr: [[0, [0, 3]]], influence: [[1, 0]] }],
 		});
 	});
@@ -103,7 +102,8 @@ describe('layers', () => {
 	it('assembles subtitles added to a stored source, as the pipeline wrote them (test_addition.py)', () => {
 		const { source, translation } = JSON.parse(readFileSync(new URL('../render/fixtures/layers-added-subtitles.json', import.meta.url), 'utf8'));
 		const t = assembleTimings({ lang: source.lang, source, translations: [translation] });
-		expect(t.translations[0]).toMatchObject({ kind: 'subtitles', language: 'de', provenance: 'provided', texts: ['Guten Tag'] });
+		expect(t.translations[0]).toMatchObject({ kind: 'subtitles', language: 'de', texts: ['Guten Tag'] });
+		expect(t.translations[0]).not.toHaveProperty('provenance');
 		expect(t.translations[0].units[0].src.map((w) => w[0])).toEqual(source.words.map((w: { cue: number }) => w.cue));
 		roundTrips(t);
 	});
@@ -117,6 +117,14 @@ describe('layers', () => {
 		expect(layers.source.words.filter((w: { runs: number[] }) => !w.runs.length).length).toBeGreaterThan(1);
 		expect(layers.source.words.filter((w: { cue: number; runs: number[]; start: number | null; read?: string[] }) => w.cue === 1 && !w.runs.length && w.start === null).map((w: { read?: string[] }) => w.read)).toEqual([['か', 'ka'], ['き', 'ki']]);
 		expect(layers.source.words.length).toBeLessThan(t.translations.flatMap((tr: Translation) => tr.units.flatMap(u => u.src)).length);
+	});
+	it('makes no use of a source\'s shifts or a word\'s core', () => {
+		const layers = splitTimings(timings([translation([unit([cat, desu], { read: [['ねこ', 'neko'], ['', '']] }), unit([[1, [], 2, 3]])])]));
+		const before = assembleTimings(layers);
+		// A core may be stored on any word, one without runs included.
+		layers.source = { ...layers.source, shifts: [1.5, -0.25], words: layers.source.words.map((w, i) => ({ ...w, ...(i !== 1 && { core: '猫' }) })) };
+		expect(layers.source.words.filter(w => w.core).map(w => w.runs)).toEqual([[0, 1], []]);
+		expect(assembleTimings(layers)).toStrictEqual(before);
 	});
 	it('accepts the language und', () => {
 		roundTrips(timings([translation([unit([cat])], { language: 'und' })]));
@@ -199,6 +207,8 @@ describe('a learnsub that does not fit', () => {
 		expect(() => splitTimings({ ...t, extra: 1 } as Timings)).toThrow(/extra/);
 		expect(() => splitTimings({ ...t, source: { ...t.source, extra: 1 } } as Timings)).toThrow(/extra/);
 		expect(() => splitTimings({ ...t, translations: [{ ...t.translations[0], extra: 1 }] } as unknown as Timings)).toThrow(/extra/);
+		// The pipeline's export says a translation's provenance, which repeats its kind: a layer has no place for it.
+		expect(() => splitTimings({ ...t, translations: [{ ...t.translations[0], provenance: 'provided' }] } as unknown as Timings)).toThrow(/provenance/);
 		expect(() => splitTimings({ ...t, version: 2 } as unknown as Timings)).toThrow(/version/);
 	});
 });

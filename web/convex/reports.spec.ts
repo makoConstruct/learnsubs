@@ -22,7 +22,7 @@ const key = 'a'.repeat(64);
 const report = { category: 'job' as const, message: 'It stopped', page: '/job/x', client: 'browser-one', context: '{"a":1}', files: [] };
 const subs = (name: string, text: string) => ({ name, text, source: 'client' as const, truncated: false });
 
-beforeEach(() => { vi.useFakeTimers(); objects.clear(); vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
+beforeEach(() => { vi.useFakeTimers(); objects.clear(); vi.stubEnv('PIPELINE_FORMAT_VERSION', '5'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 type T = TestConvex<typeof schema>;

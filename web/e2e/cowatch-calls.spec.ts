@@ -35,7 +35,7 @@ const FILM_S = Math.ceil(MINUTES * 60) + 60;
 const timings = {
 	format: 'learnsub-timings', version: 3, lang: 'fr',
 	source: { cues: [[2000, 5000, 'unused']], texts: ['Bonjour'] },
-	translations: [{ kind: 'subtitles', language: 'en', provenance: 'unknown', cues: [[2000, 5000, 'unused']], texts: ['Hello'],
+	translations: [{ kind: 'subtitles', language: 'en', cues: [[2000, 5000, 'unused']], texts: ['Hello'],
 		units: [{ start: 2, end: 5, src: [[0, [0, 7], 3, 3.5]], tr: [[0, [0, 5]]], influence: [[1]] }] }]
 };
 /** What every /watch page asks of Convex, in a session or not. */

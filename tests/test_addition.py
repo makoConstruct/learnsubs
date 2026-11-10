@@ -12,21 +12,26 @@ from unittest.mock import patch
 import pysubs2
 
 from learnsubs import addition, gloss, influence, langs, serve
-from learnsubs.layers import split, translation_layer
+from learnsubs.layers import source_layer, translation_layer
 from learnsubs.pair import pair_section
 from learnsubs.sealed import seal, unseal
-from learnsubs.text import load_cues
+from learnsubs.text import Word, load_cues
 from learnsubs.timings import crc, export, rebuild
 
-FIXTURES = Path(__file__).parent / "fixtures"
 RENDER = Path(__file__).parent.parent / "web" / "src" / "lib" / "render" / "fixtures"
 SRT = "1\n00:00:01,000 --> 00:00:02,000\n{}\n"
 KEY = "12" * 32
 
 
+def stored(lang, texts, words, shifts=None):
+    """A stored source of these lines, a second each from 0:01, with these words."""
+    return {"format": "learnsub-source", "version": 5, "lang": lang,
+            "cues": [[1000 * (i + 1), 1000 * (i + 2), crc(text)] for i, text in enumerate(texts)],
+            "shifts": shifts or [0] * len(texts), "texts": texts, "words": words}
+
+
 def base():
-    source, _ = split(json.loads((FIXTURES / "learnsub-v3.json").read_text()))
-    return source
+    return stored("fr", ["Bonjour"], [word(0, [0, 7], 1, 2)])
 
 
 def full_track():
@@ -80,8 +85,8 @@ class RebuildSourceTest(unittest.TestCase):
         self.assertEqual(translation_layer(source, out)["units"][0]["src"], list(range(len(source["words"]))))
 
     def test_a_real_film_can_have_a_gloss_added(self):
-        layers = json.loads((RENDER / "B_kaworu.layers.json").read_text())
-        source, ja = layers["source"], langs.get("ja")
+        # The site's fixture, whose shifts are 0, as a transcript's are.
+        source, ja = json.loads((RENDER / "B_kaworu.layers.json").read_text())["source"], langs.get("ja")
         addition.rebuild_source(source, ja, self.d)
         (self.d / "tr.srt").write_text((RENDER / "B_kaworu.en.srt").read_text())
         units = pair_section(self.d, ja)
@@ -89,13 +94,51 @@ class RebuildSourceTest(unittest.TestCase):
         used = {i for unit in translation_layer(source, out)["units"] for i in unit["src"]}
         self.assertEqual(used, {i for i, w in enumerate(source["words"]) if w["runs"]})
 
-    def test_cue_spans_cover_their_words_and_readings_carry_over(self):
-        source = {**base(), "words": [word(0, [0, 7], 0.6, 2.4, read=["bon·jour", "bonjour"])]}
+    def test_a_line_is_at_its_own_time_plus_its_shift_not_widened_to_its_words_and_readings_carry_over(self):
+        # The word starts 0.2 s before its line, moved, and ends 0.6 s after it.
+        source = {**base(), "shifts": [-0.2], "words": [word(0, [0, 7], 0.6, 2.4, read=["bon·jour", "bonjour"])]}
         addition.rebuild_source(source, self.fr, self.d)
         [cue] = json.loads((self.d / "src_aligned.json").read_text())["cues"]
-        self.assertEqual((cue["start"], cue["end"], cue["offset"]), (0.6, 2.4, 0))
-        self.assertEqual([(w["surface"], w["core"], w["kana"], w["romaji"]) for w in cue["words"]],
-                         [("Bonjour", "Bonjour", "bon·jour", "bonjour")])
+        self.assertEqual((cue["start"], cue["end"], cue["offset"]), (0.8, 1.8, -0.2))
+        self.assertEqual([(w["surface"], w["core"], w["kana"], w["romaji"], w["start"], w["end"]) for w in cue["words"]],
+                         [("Bonjour", "Bonjour", "bon·jour", "bonjour", 0.6, 2.4)])
+        self.assertEqual([(c.start, c.end) for c in load_cues(self.d / "src.srt", self.fr.clean)], [(1000, 2000)])
+
+    def test_rebuilding_an_aligned_source_gives_back_what_alignment_wrote(self):
+        # Lines found 0.2 s late and 1.5 s early; the first one's last word ends 0.4 s after its line does (the
+        # aligner's padding), and the second has a core that isn't its text without punctuation.
+        ja = langs.get("ja")
+        aligned_word = lambda surface, core, start, end, **read: asdict(Word(surface, core, "", "", "", start=start, end=end, **read))
+        aligned = {"lang": "ja", "cues": [
+            {"start": 1.2, "end": 2.2, "offset": 0.2, "text": "猫です", "words": [
+                aligned_word("猫", "猫", 1.2, 1.7, kana="ねこ", romaji="neko"), aligned_word("です", "です", 1.7, 2.6)]},
+            {"start": 2.5, "end": 3.5, "offset": -1.5, "text": "確率は５０％、", "words": [
+                aligned_word("確率は", "確率は", 2.5, 3.0, kana="かくりつは"), aligned_word("５０％、", "５０％", 3.0, 3.5)]}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "src.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\n猫です\n\n"
+                                               "2\n00:00:04,000 --> 00:00:05,000\n確率は５０％、\n")
+            source = source_layer(Path(tmp), ja, aligned)
+        self.assertEqual((source["shifts"], [w.get("core") for w in source["words"]]), ([0.2, -1.5], [None, None, None, "５０％"]))
+        addition.rebuild_source(json.loads(json.dumps(source)), ja, self.d)
+        rebuilt = json.loads((self.d / "src_aligned.json").read_text())
+        for key in ("start", "end", "offset", "text"):
+            self.assertEqual([c[key] for c in rebuilt["cues"]], [c[key] for c in aligned["cues"]])
+        for key in ("surface", "core", "start", "end", "kana", "romaji"):
+            self.assertEqual([[w[key] for w in c["words"]] for c in rebuilt["cues"]],
+                             [[w[key] for w in c["words"]] for c in aligned["cues"]])
+        self.assertEqual([(c.start, c.end) for c in load_cues(self.d / "src.srt", ja.clean)], [(1000, 2000), (4000, 5000)])
+
+    def test_a_format_4_source_is_refused(self):
+        for version in ({"version": 4}, {"version": 6}, {}):
+            source = {**{k: v for k, v in base().items() if k != "version"}, **version}
+            with self.subTest(**version), self.assertRaisesRegex(ValueError, "format 5"):
+                addition.rebuild_source(source, self.fr, self.d)
+            self.assertEqual(list(self.d.iterdir()), [])
+
+    def test_a_source_without_a_shift_for_each_line_is_refused(self):
+        for shifts in ([], [0, 0]):
+            with self.subTest(shifts=shifts), self.assertRaisesRegex(ValueError, "shift"):
+                addition.rebuild_source({**base(), "shifts": shifts}, self.fr, self.d)
 
     def test_words_with_readings_export_as_the_stored_words(self):
         source = {**base(), "words": [word(0, [0, 3], 1, 1.4, read=["bon", "bon"]), word(0, [3, 7], 1.4, 2)]}
@@ -116,12 +159,17 @@ class RebuildSourceTest(unittest.TestCase):
     def test_a_symbol_the_tokenizer_reads_as_a_word_keeps_it_as_its_core(self):
         # MeCab makes ％ in ５０％ a word of its own (read パーセント); stripping punctuation would leave it no core,
         # and Jev would be asked about the Japanese word 「」.
-        text = "５０％の確率だ"
-        source = {"cues": [[1000, 2000, crc(text)]], "texts": [text], "words": [
-            word(0, [0, 2], 1.0, 1.2), word(0, [2, 3], 1.2, 1.4), word(0, [3, 4], 1.4, 1.5), word(0, [4, 7], 1.5, 2.0)]}
+        source = stored("ja", ["５０％の確率だ"], [
+            word(0, [0, 2], 1.0, 1.2), word(0, [2, 3], 1.2, 1.4), word(0, [3, 4], 1.4, 1.5), word(0, [4, 7], 1.5, 2.0)])
         addition.rebuild_source(source, langs.get("ja"), self.d)
         [cue] = json.loads((self.d / "src_aligned.json").read_text())["cues"]
         self.assertEqual([w["core"] for w in cue["words"]], ["５０", "％", "の", "確率だ"])
+
+    def test_a_stored_core_is_the_words_core(self):
+        source = stored("ja", ["確率は５０％、"], [word(0, [0, 3], 1.0, 1.5), word(0, [3, 7], 1.5, 2.0, core="５０％")])
+        addition.rebuild_source(source, langs.get("ja"), self.d)
+        [cue] = json.loads((self.d / "src_aligned.json").read_text())["cues"]
+        self.assertEqual([(w["surface"], w["core"]) for w in cue["words"]], [("確率は", "確率は"), ("５０％、", "５０％")])
 
     def test_a_source_the_rebuild_cannot_reproduce_is_refused(self):
         source = base()
@@ -139,14 +187,14 @@ class RebuildSourceTest(unittest.TestCase):
         return [i for unit in translation_layer(source, out)["units"] for i in unit["src"]]
 
     def made(self, lang, lines):
-        """The source layer a job would store for these cues, with the real tokenizer and evenly spread word times."""
+        """The source layer a job would store for these cues, with the real tokenizer and evenly spread word times, the
+        words it couldn't find in their line, and the aligned lines it was made from."""
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
             subs = pysubs2.SSAFile()
             for i, text in enumerate(lines):
                 subs.append(pysubs2.SSAEvent(start=1000 + i * 3000, end=3000 + i * 3000, text=text.replace("\n", "\\N")))
             subs.save(str(d / "src.srt"), format_="srt")
-            subs.save(str(d / "tr.srt"), format_="srt")
             cues = []
             for c in load_cues(d / "src.srt", lang.clean):
                 ws = lang.tokenize(c.text)
@@ -155,10 +203,28 @@ class RebuildSourceTest(unittest.TestCase):
                     w.start, w.end = round(c.start / 1000 + k * step, 3), round(c.start / 1000 + (k + 1) * step, 3)
                 cues.append({"start": c.start / 1000, "end": c.end / 1000, "offset": 0, "text": c.text,
                              "words": [asdict(w) for w in ws]})
-            (d / "src_aligned.json").write_text(json.dumps({"lang": lang.code, "cues": cues}, ensure_ascii=False))
-            units = pair_section(d, lang, tr=langs.translation("en"))
-            timings, misses = export(d, lang, units, {}, with_text=True, kind="gloss", language="en")
-        return split(timings)[0], [m for m in misses if m[0] == "src"]
+            source = source_layer(d, lang, {"lang": lang.code, "cues": cues})
+        surfaces = [w["surface"] for c in cues for w in c["words"]]
+        return source, [surface for surface, w in zip(surfaces, source["words"], strict=True) if not w["runs"]], cues
+
+    def test_every_word_comes_back_with_the_core_its_tokenizer_gave_it(self):
+        # What Jev is asked about. The layer stores the one core here that the word's text doesn't give: MeCab's ％,
+        # with the comma after it.
+        cases = {"ja": ["確率は５０％、高い", "５０％の確率だ", "「はい」と言った", "何？\u3000お前", "3.5秒…"],
+                 "fr": ["Tu vas\u00a0? avec moi", "- Oui... - Non !", "C'est 50 % sûr"],
+                 "en": ["rock 'n' roll", "#1 fan", "50% sure"], "zh": ["你好，世界！", "百分之50%的"]}
+        kept = []
+        for code, lines in cases.items():
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as tmp:
+                lang = langs.get(code)
+                source, misses, aligned = self.made(lang, lines)
+                self.assertEqual(misses, [])
+                kept += [w["core"] for w in source["words"] if "core" in w]
+                addition.rebuild_source(source, lang, Path(tmp))
+                rebuilt = json.loads((Path(tmp) / "src_aligned.json").read_text())["cues"]
+                self.assertEqual([[w["core"] for w in c["words"]] for c in rebuilt],
+                                 [[w["core"] for w in c["words"]] for c in aligned])
+        self.assertEqual(kept, ["％"])
 
     def test_a_film_with_a_word_holding_an_unusual_space_can_have_a_gloss_added(self):
         # An export before 2026-10-31 took such a word for a miss, though it found it, and was left past it: finding the
@@ -173,8 +239,8 @@ class RebuildSourceTest(unittest.TestCase):
                 with self.subTest(text=text), tempfile.TemporaryDirectory() as tmp:
                     self.d = Path(tmp)
                     lang = langs.get(code)
-                    source, misses = self.made(lang, [text])
-                    self.assertEqual([m for m in misses if re.search(r"[\u00a0\u3000]", m[2])], [])  # the export finds them now
+                    source, misses, _ = self.made(lang, [text])
+                    self.assertEqual([m for m in misses if re.search(r"[\u00a0\u3000]", m)], [])  # they are found now
                     for w in source["words"]:
                         if re.search(r"[\u00a0\u3000]", rebuild(source["texts"][w["cue"]], w["runs"])):
                             w["runs"] = []
@@ -195,17 +261,10 @@ class RebuildSourceTest(unittest.TestCase):
                 addition.rebuild_source({**base(), "words": [word(0, [0, 7], *times)]}, self.fr, self.d)
 
     def test_other_places_an_earlier_addition_found_a_word_are_not_paired_again(self):
-        # A learnsub from before layers: its addition found "o" and "r" at other places, which split keeps after the
-        # cue's words, for that translation to refer to.
-        text = "Bonjour"
-        tr = lambda *src, **more: {"kind": "gloss", "language": "en", "provenance": "generated", "cues": [[1000, 2000, "x"]],
-                                   "texts": ["Hi"], "units": [{"start": 1, "end": 2, "src": list(src), "tr": [[0, [0, 2]]],
-                                                               "influence": None}], **more}
-        b, o, r = [0, [0, 1], 1, 1.2], [0, [4, 5], 1.2, 1.5], [0, [6, 7], 1.5, 2]
-        source, _ = split({"format": "learnsub-timings", "version": 3, "lang": "fr",
-                           "source": {"cues": [[1000, 2000, crc(text)]], "texts": [text]},
-                           "translations": [tr(b, o, r), tr(b, [0, [1, 2], 1.2, 1.5], r, language="de")]})
-        self.assertEqual([w["runs"] for w in source["words"]], [[0, 1], [4, 5], [6, 7], [1, 2]])
+        # A learnsub from before layers: its addition found "o" at another place, which its source keeps after the
+        # line's words, for that translation to refer to.
+        source = stored("fr", ["Bonjour"], [word(0, [0, 1], 1, 1.2), word(0, [4, 5], 1.2, 1.5), word(0, [6, 7], 1.5, 2),
+                                            word(0, [1, 2], 1.2, 1.5)])
         addition.rebuild_source(source, self.fr, self.d)
         [cue] = json.loads((self.d / "src_aligned.json").read_text())["cues"]
         self.assertEqual([w["runs"] for w in cue["words"]], [[0, 1], [4, 5], [6, 7]])
@@ -253,7 +312,7 @@ class RunAdditionTest(unittest.TestCase):
         rep = SimpleNamespace(send=lambda *b, **kw: events.extend(b) or True, stage=lambda *a, **kw: None,
                               spend=lambda *a, **kw: self.spent.append(a), log=lambda *a: None,
                               upload_urls=lambda roles: {r: {"url": r, "key": f"stored/{r}"} for r in roles})
-        job = {"job_id": "j", "lang": "fr", "key": key, "formatVersion": 4, "target": target, "base": "signed-source",
+        job = {"job_id": "j", "lang": "fr", "key": key, "formatVersion": 5, "target": target, "base": "signed-source",
                **more, **({"inputs": {"tr_subs": "signed-subtitles"}} if tr_subs else {})}
         with patch.object(serve, "fetch", fetch), patch.object(gloss, "gloss_srt", generate), \
                 patch.object(influence, "run_section", influences), patch("httpx.put", upload):
@@ -265,12 +324,13 @@ class RunAdditionTest(unittest.TestCase):
         self.assertEqual((self.glossed, self.scored), (["de"], ["de"]))
         self.assertEqual(set(uploaded), {"translation-0"})  # the stored source isn't uploaded again
         layer = uploaded["translation-0"]
-        self.assertEqual((layer["format"], layer["kind"], layer["language"], layer["provenance"], layer["texts"]),
-                         ("learnsub-translation", "gloss", "de", "generated", ["Guten Tag"]))
+        self.assertEqual((layer["format"], layer["version"], layer["kind"], layer["language"], layer["texts"]),
+                         ("learnsub-translation", 5, "gloss", "de", ["Guten Tag"]))
+        self.assertNotIn("provenance", layer)
         self.assertEqual(layer["units"][0]["src"], list(range(len(base()["words"]))))
         done = next(e for e in events if e["type"] == "done")
         self.assertEqual(done, {
-            "type": "done", "formatVersion": 4,
+            "type": "done", "formatVersion": 5,
             "translations": [{"key": "stored/translation-0", "kind": "gloss", "language": "de", "provenance": "generated",
                               "engine": {"gloss": f"{gloss.MODEL} {serve.ENGINES['gloss']}", "pair": serve.ENGINES["pair"],
                                          "influence": serve.ENGINES["influence"]},
@@ -281,8 +341,9 @@ class RunAdditionTest(unittest.TestCase):
         self.assertEqual((self.glossed, self.scored), ([], ["de"]))
         self.assertEqual(set(uploaded), {"translation-0"})
         layer = uploaded["translation-0"]
-        self.assertEqual((layer["format"], layer["kind"], layer["language"], layer["provenance"], layer["texts"]),
-                         ("learnsub-translation", "subtitles", "de", "provided", ["Guten Tag"]))
+        self.assertEqual((layer["format"], layer["version"], layer["kind"], layer["language"], layer["texts"]),
+                         ("learnsub-translation", 5, "subtitles", "de", ["Guten Tag"]))
+        self.assertNotIn("provenance", layer)
         self.assertEqual(layer["units"][0]["src"], list(range(len(base()["words"]))))
         done = next(e for e in events if e["type"] == "done")
         self.assertEqual(done["translations"], [{
@@ -347,10 +408,18 @@ class RunAdditionTest(unittest.TestCase):
             self.run_job(stored={**base(), "format": "learnsub-translation"})
         self.assertEqual(self.glossed, [])
 
-    def test_only_format_4_adds(self):
-        with patch.object(serve, "fetch", lambda *a: self.fail("fetched")), self.assertRaisesRegex(ValueError, "version"):
-            serve.run({"job_id": "j", "lang": "fr", "key": KEY, "formatVersion": 3, "target": "de", "base": "x"},
-                      SimpleNamespace())
+    def test_only_format_5_adds(self):
+        for version in (3, 4, None):
+            with self.subTest(version=version), patch.object(serve, "fetch", lambda *a: self.fail("fetched")), \
+                    self.assertRaisesRegex(ValueError, "version"):
+                serve.run({"job_id": "j", "lang": "fr", "key": KEY, "formatVersion": version, "target": "de", "base": "x"},
+                          SimpleNamespace())
+
+    def test_a_stored_source_of_another_format_fails_before_anything_is_paid_for(self):
+        for tr_subs in (None, full_track()):
+            with self.subTest(subtitles=bool(tr_subs)), self.assertRaisesRegex(ValueError, "format 5"):
+                self.run_job(stored={**base(), "version": 4}, tr_subs=tr_subs)
+            self.assertEqual((self.glossed, self.scored, self.spent), ([], [], []))
 
     def test_a_word_the_source_does_not_have_publishes_nothing(self):
         def another_time(units):

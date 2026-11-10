@@ -10,7 +10,7 @@ import { fakeEntry } from './fake-entry';
 // Run against a development server with PLAYWRIGHT_TEST_BASE_URL set, and a Convex backend with the cowatch functions.
 const TOKEN = 'e2e-token';
 const timings = { format: 'learnsub-timings', version: 3, lang: 'fr', source: { cues: [[1000, 2000, 'unused']], texts: ['Bonjour'] },
-	translations: [{ kind: 'subtitles', language: 'en', provenance: 'unknown', cues: [[1000, 2000, 'unused']], texts: ['Hello'],
+	translations: [{ kind: 'subtitles', language: 'en', cues: [[1000, 2000, 'unused']], texts: ['Hello'],
 		units: [{ start: 1, end: 2, src: [[0, [0, 7], 1.2, 1.5]], tr: [[0, [0, 5]]], influence: [[1]] }] }] };
 let directory: string, film: string, out: string, tap: Awaited<ReturnType<typeof startTap>>;
 const contexts: BrowserContext[] = [];

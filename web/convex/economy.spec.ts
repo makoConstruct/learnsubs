@@ -20,7 +20,7 @@ const modules = {
 };
 const USD = 1_000_000;
 // Scheduled functions (dispatch, upload expiry) wait on fake timers that never run here.
-beforeEach(() => { vi.useFakeTimers(); vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
+beforeEach(() => { vi.useFakeTimers(); vi.stubEnv('PIPELINE_FORMAT_VERSION', '5'); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 type T = TestConvex<typeof schema>;

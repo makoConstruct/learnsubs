@@ -14,7 +14,7 @@ const cues: Timings['source']['cues'] = [[2000, 5000, 'unused'], [7000, 10000, '
 const timings: Timings = {
 	format: 'learnsub-timings', version: 3, lang: 'fr',
 	source: { cues, texts: ['Bonjour', 'Merci'] },
-	translations: [{ kind: 'subtitles', language: 'en', provenance: 'unknown', cues, texts: ['Hello', 'Thanks'], units: [
+	translations: [{ kind: 'subtitles', language: 'en', cues, texts: ['Hello', 'Thanks'], units: [
 		{ start: 2, end: 5, src: [[0, [0, 7], 3, 3.5]], tr: [[0, [0, 5]]], influence: [[1]] },
 		{ start: 7, end: 10, src: [[1, [0, 5], 8, 8.5]], tr: [[1, [0, 6]]], influence: [[1]] }
 	] }]
@@ -44,7 +44,7 @@ async function seek(page: Page, time: number) {
 function dualTimings(): Timings {
 	const t = structuredClone(timings);
 	t.translations.push({
-		kind: 'gloss', language: 'en', provenance: 'generated',
+		kind: 'gloss', language: 'en',
 		cues: [[1000, 6000, 'unused']], texts: ['Good day'],
 		units: [{ start: 1, end: 6, src: [[0, [0, 7], 3, 3.5]],
 			tr: [[0, [0, 4]], [0, [5, 8]]], influence: [[0], [1]] }]
@@ -453,7 +453,7 @@ test('subtitle sizes scale each kind of line, keep it on screen, and are kept fo
 	const srcSpans = spans(spoken);
 	const trSpans = spans(shown);
 	const long: Timings = { ...timings, source: { cues: [[1000, 7000, 'unused']], texts: [spoken] }, translations: [{
-		kind: 'subtitles', language: 'en', provenance: 'unknown', cues: [[1000, 7000, 'unused']], texts: [shown],
+		kind: 'subtitles', language: 'en', cues: [[1000, 7000, 'unused']], texts: [shown],
 		units: [{ start: 1, end: 7, src: srcSpans.map(([i, r], k) => [i, r, 2 + k * 0.2, 2.15 + k * 0.2]), tr: trSpans,
 			influence: trSpans.map((_, t) => srcSpans.map((_, s) => Number(s === Math.floor(t * srcSpans.length / trSpans.length)))) }] }] };
 	await openPlayer(page, long);

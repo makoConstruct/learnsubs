@@ -1,11 +1,11 @@
 """Adding a translation to a source layer (serve.run_addition): the stages after alignment run again for the new
 translation only, on the timed source rebuilt from the layer.
 
-The layer keeps each source cue's own times and text, and each source word's aligned times as a span of its cue.
-It doesn't keep the shift the aligner estimated for each cue (align.estimate_offsets), and doesn't need it: a gloss
-is timed on the source cues' own times, so both sides pair on those (offset 0). Each rebuilt cue spans its own
-times and its words'. On badly synced subtitle rips, an added translation's blocks may come early or linger by up to
-that shift.
+The layer (layers.source_layer) keeps each source line's own times and text, the shift the aligner found for it
+(align.estimate_offsets) and each of its words' aligned times as a span of the line. A rebuilt line is at its own
+times plus its shift, with `offset` the shift, which is what alignment wrote: pairing sees the same spans, and moves
+the translation's lines as it did. A line isn't widened to cover its words: the aligner's padding puts many a word
+just outside its line, and widened lines would join their neighbours' units.
 """
 import json
 from dataclasses import asdict
@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pysubs2
 
+from .layers import VERSION
 from .text import Word, _core, canon, load_cues
 from .timings import crc, rebuild
 
@@ -20,11 +21,15 @@ from .timings import crc, rebuild
 def rebuild_source(source: dict, lang, d: Path):
     """d/src.srt and d/src_aligned.json, as the pipeline wrote them before pairing, from a source layer. Each word
     carries its stored `runs`, which timings.export keeps rather than finding the word in its cue again, so a
-    translation's units refer to the stored words. Raises ValueError if they wouldn't give back the stored cues, or a
-    word's stored times."""
-    texts = source.get("texts")
+    translation's units refer to the stored words. Raises ValueError for a source of another format, and if they
+    wouldn't give back the stored cues, or a word's stored times."""
+    if source.get("version") != VERSION:
+        raise ValueError(f"this learnsub's source isn't format {VERSION}")
+    texts, shifts = source.get("texts"), source.get("shifts")
     if not texts or any(t is None for t in texts):
         raise ValueError("this learnsub has no source text to translate")
+    if not isinstance(shifts, list) or len(shifts) != len(source["cues"]):
+        raise ValueError("this learnsub's source doesn't have a shift for each line")
     subs = pysubs2.SSAFile()
     for (start, end, _), text in zip(source["cues"], texts):
         subs.append(pysubs2.SSAEvent(start=start, end=end, text=text.replace("\n", "\\N")))
@@ -48,15 +53,12 @@ def rebuild_source(source: dict, lang, d: Path):
             raise ValueError(f"a word in cue {cue} has times a new translation couldn't refer to")
         surface = rebuild(texts[cue], runs)
         kana, romaji = w.get("read", ("", ""))
-        # The file keeps no cores. Stripping punctuation gives the tokenizer's, except for a symbol it reads as a
-        # word of its own (Japanese ％, パーセント), which is its own core.
-        core = _core(surface) or surface.strip()
+        # Stripping punctuation gives the tokenizer's core, except for a symbol it reads as a word of its own
+        # (Japanese ％, パーセント), which is its own core. The layer has the core of a word that is neither.
+        core = w["core"] if "core" in w else _core(surface) or surface.strip()
         words[cue].append({**asdict(Word(surface, core, "", "", "", start=w["start"], end=w["end"], kana=kana, romaji=romaji)),
                            "runs": runs})
-    out = []
-    for c, (start, end, _), ws in zip(cues, source["cues"], words):
-        starts = [w["start"] for w in ws if w["start"] is not None]
-        ends = [w["end"] for w in ws if w["end"] is not None]
-        out.append({"start": min([start / 1000, *starts]), "end": max([end / 1000, *ends]), "offset": 0,
-                    "text": c.text, "words": ws})
+    out = [{"start": round(start / 1000 + shift, 3), "end": round(end / 1000 + shift, 3), "offset": shift,
+            "text": c.text, "words": ws}
+           for c, (start, end, _), shift, ws in zip(cues, source["cues"], shifts, words)]
     (d / "src_aligned.json").write_text(json.dumps({"lang": lang.code, "cues": out}, ensure_ascii=False))

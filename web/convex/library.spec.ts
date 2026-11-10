@@ -14,7 +14,7 @@ const modules = {
 	'./entries.ts': () => import('./entries'), './jobs.ts': () => import('./jobs'), './upgrades.ts': () => import('./upgrades'),
 	'./compatibility.ts': () => import('./compatibility')
 };
-beforeEach(() => { vi.stubEnv('PIPELINE_FORMAT_VERSION', '4'); });
+beforeEach(() => { vi.stubEnv('PIPELINE_FORMAT_VERSION', '5'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 async function entry(t: TestConvex<typeof schema>, no: number, workId?: Id<'works'>, lang: 'ja' | 'fr' = 'ja') {
 	return t.run(async ctx => {

@@ -132,7 +132,7 @@ async function openLearnsub(page: Page, timings: object): Promise<void> {
 }
 const japanese = { format: 'learnsub-timings', version: 3, lang: 'ja',
 	source: { cues: [[2000, 5000, 'unused']], texts: ['こんにちは'] },
-	translations: [{ kind: 'subtitles', language: 'en', provenance: 'unknown', cues: [[2000, 5000, 'unused']], texts: ['Hello'],
+	translations: [{ kind: 'subtitles', language: 'en', cues: [[2000, 5000, 'unused']], texts: ['Hello'],
 		units: [{ start: 2, end: 5, src: [[0, [0, 5], 2, 5]], tr: [[0, [0, 5]]], influence: [[1]] }] }] };
 
 test('normal learnsub playback honors the stored original audio-track number', async ({ page }) => {

@@ -1,12 +1,23 @@
-"""Splitting a v3 learnsub into its source and translation layers, as web/src/lib/learnsub/layers.ts does."""
-import copy
+"""The layers the pipeline writes (format 5): a source from its aligned subtitles, and a translation on a stored source.
+SharedFixtureTest holds them to the files web/src/lib/learnsub/layers.spec.ts holds the site's to."""
 import json
+import re
+import tempfile
 import unittest
+from dataclasses import asdict
 from pathlib import Path
+from types import SimpleNamespace
 
-from learnsubs.layers import split, translation_layer
+from learnsubs import langs
+from learnsubs.addition import rebuild_source
+from learnsubs.layers import VERSION, source_layer, translation_layer
+from learnsubs.pair import pair_section
+from learnsubs.text import Word, _core, clean_tr
+from learnsubs.timings import crc, export
 
 FIXTURES = Path(__file__).parent.parent / "web" / "src" / "lib" / "render" / "fixtures"
+LANG = SimpleNamespace(code="ja", clean=clean_tr, cue_sep="　")
+UNLABELLED = SimpleNamespace(code="ja", clean=lambda text: re.sub(r"（[^）]*）", "", clean_tr(text)))  # as langs/ja.py
 CAT, DESU = [0, [0, 1], 1, 1.5], [0, [1, 3], 1.5, 2]
 TWO = {"read": [["ねこ", "neko"], ["", ""]]}
 
@@ -26,103 +37,135 @@ def timings(*translations, **more):
             "translations": list(translations), **more}
 
 
-class SplitTest(unittest.TestCase):
-    def matches(self, data, shared):
-        before = copy.deepcopy(data)
-        source, translations = split(data)
-        self.assertEqual({"source": source, "translations": translations}, shared)
-        self.assertEqual(json.loads(json.dumps({"source": source, "translations": translations})), shared)
-        self.assertEqual(data, before)
+def stored(*words):
+    """A stored source of timings()'s two lines, with these words."""
+    return {"format": "learnsub-source", "version": 5, "lang": "ja", "cues": [[1000, 2000, "a"], [2000, 3000, "b"]],
+            "shifts": [0, 0], "texts": ["猫です", "犬"], "words": list(words)}
 
-    def test_matches_typescript(self):
-        self.matches(json.loads((FIXTURES / "B_kaworu.texts.timings.json").read_text()),
-                     json.loads((FIXTURES / "B_kaworu.layers.json").read_text()))
 
-    def test_matches_typescript_on_dedupe_readings_and_words_without_runs(self):
-        mixed = json.loads((FIXTURES / "layers-mixed.json").read_text())
-        self.matches(mixed["timings"], mixed["layers"])
-        self.assertEqual(len(mixed["timings"]["translations"]), 2)
+def placed(ref, read=None):
+    cue, runs, start, end = ref
+    return {"cue": cue, "runs": runs, "start": start, "end": end, **({"read": read} if read else {})}
 
-    def test_half_readings_are_readings(self):
-        source, _ = split(timings(translation([unit([CAT, DESU], read=[["", "neko"], ["です", ""]])])))
-        self.assertEqual([w["read"] for w in source["words"]], [["", "neko"], ["です", ""]])
 
-    def test_a_blank_reading_is_not_written(self):
-        source, _ = split(timings(translation([unit([CAT, DESU], **TWO)])))
-        self.assertEqual(["read" in w for w in source["words"]], [True, False])
+def word(surface, start, end, core=None, kana="", romaji=""):
+    """A word as alignment writes it."""
+    return asdict(Word(surface, _core(surface) if core is None else core, "", "", "", start=start, end=end,
+                       kana=kana, romaji=romaji))
 
-    def test_shapes(self):
-        source, [tr] = split(timings(translation([unit([CAT, DESU], influence=[[1, 0]], **TWO)])))
-        self.assertEqual(source, {
-            "format": "learnsub-source", "version": 4, "lang": "ja",
-            "cues": [[1000, 2000, "a"], [2000, 3000, "b"]], "texts": ["猫です", "犬"],
-            "words": [{"cue": 0, "runs": [0, 1], "start": 1, "end": 1.5, "read": ["ねこ", "neko"]},
-                      {"cue": 0, "runs": [1, 3], "start": 1.5, "end": 2}]})
-        self.assertEqual(tr, {
-            "format": "learnsub-translation", "version": 4, "kind": "subtitles", "language": "en",
-            "provenance": "provided", "cues": [[1000, 2000, "b"]], "texts": ["Cat"],
-            "units": [{"start": 1, "end": 2, "src": [0, 1], "tr": [[0, [0, 3]]], "influence": [[1, 0]]}]})
 
-    def test_keeps_each_word_once_in_order_of_first_appearance(self):
-        other = [1, [0, 1], 2, 3]
-        source, translations = split(timings(translation([unit([DESU, CAT])]),
-                                             translation([unit([other, CAT, DESU])], kind="gloss")))
-        self.assertEqual([[w["cue"], w["runs"], w["start"], w["end"]] for w in source["words"]], [DESU, CAT, other])
-        self.assertEqual([t["units"][0]["src"] for t in translations], [[0, 1], [2, 1, 0]])
+class SourceLayerTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
 
-    def test_no_runs_and_no_times(self):
-        source, _ = split(timings(translation([unit([[0, [], None, None]])])))
-        self.assertEqual(source["words"], [{"cue": 0, "runs": [], "start": None, "end": None}])
+    def aligned(self, lines, offsets=None, lang=LANG):
+        """d/src.srt of lines (text, its words), two seconds each from 0:01 with a second between them, and what
+        alignment writes for it: each line moved by its offset (s)."""
+        stamp = lambda s: f"00:00:{s:02},000"
+        (self.d / "src.srt").write_text("".join(
+            f"{i + 1}\n{stamp(1 + 3 * i)} --> {stamp(3 + 3 * i)}\n{text}\n\n" for i, (text, _) in enumerate(lines)))
+        return {"lang": "ja", "cues": [
+            {"start": round(1 + 3 * i + off, 3), "end": round(3 + 3 * i + off, 3), "offset": off,
+             "text": lang.clean(text), "words": words}
+            for i, ((text, words), off) in enumerate(zip(lines, offsets or [0] * len(lines)))]}
 
-    def test_words_with_no_runs_stay_apart(self):
-        source, _ = split(timings(translation([unit([[0, [], 1, 2]])]),
-                                  translation([unit([[0, [], 3, 4], [0, [], 1, 2]])], kind="gloss")))
-        self.assertEqual([w["start"] for w in source["words"]], [1, 3])
+    def test_a_source_layer_keeps_each_lines_shift_and_every_word_in_line_order(self):
+        aligned = self.aligned([("猫です", [word("猫", 1.2, 1.7, kana="ねこ", romaji="neko"), word("です", 1.7, 2.2)]),
+                                ("犬", [word("犬", 2.6, 3.4)])], offsets=[0.2, -1.5])
+        layer = source_layer(self.d, LANG, aligned)
+        self.assertEqual((layer["version"], layer["shifts"]), (5, [0.2, -1.5]))
+        self.assertEqual([w["cue"] for w in layer["words"]], [0, 0, 1])
+        self.assertEqual(layer, {
+            "format": "learnsub-source", "version": 5, "lang": "ja",
+            "cues": [[1000, 3000, crc("猫です")], [4000, 6000, crc("犬")]],  # their own times
+            "shifts": [0.2, -1.5], "texts": ["猫です", "犬"],
+            "words": [{"cue": 0, "runs": [0, 1], "start": 1.2, "end": 1.7, "read": ["ねこ", "neko"]},
+                      {"cue": 0, "runs": [1, 3], "start": 1.7, "end": 2.2},
+                      {"cue": 1, "runs": [0, 1], "start": 2.6, "end": 3.4}]})
 
-    def test_unplaced_words_with_different_readings_stay_apart(self):
-        lost = [0, [], None, None]
-        source, translations = split(timings(translation([unit([lost, lost], read=[["か", "ka"], ["き", "ki"]])])))
-        self.assertEqual(source["words"], [{"cue": 0, "runs": [], "start": None, "end": None, "read": ["か", "ka"]},
-                                           {"cue": 0, "runs": [], "start": None, "end": None, "read": ["き", "ki"]}])
-        self.assertEqual(translations[0]["units"][0]["src"], [0, 1])
-        source, _ = split(timings(translation([unit([lost], read=[["か", "ka"]]), unit([lost])])))
-        self.assertEqual([w.get("read") for w in source["words"]], [["か", "ka"], None])
+    def test_a_core_is_stored_only_where_the_rebuild_would_get_it_wrong(self):
+        # "５０％、" has the core "５０％": stripping punctuation would give "５０"
+        layer = source_layer(self.d, LANG, self.aligned([("確率は５０％、", [word("確率は", 1, 2), word("５０％、", 2, 3, core="５０％")])]))
+        self.assertEqual([w.get("core") for w in layer["words"]], [None, "５０％"])
+        # As MeCab splits it, ％ is a word of its own: with the comma after it, the rebuild would take "％、" for its core.
+        layer = source_layer(self.d, LANG, self.aligned([("５０％、", [word("５０", 1, 2), word("％、", 2, 3, core="％")])]))
+        self.assertEqual([w.get("core") for w in layer["words"]], [None, "％"])
+        # Bare, it is its own core, as the rebuild takes it.
+        layer = source_layer(self.d, LANG, self.aligned([("５０％", [word("５０", 1, 2), word("％", 2, 3, core="％")])]))
+        self.assertEqual([w.get("core") for w in layer["words"]], [None, None])
 
-    def test_an_unplaced_word_with_one_reading_is_stored_once(self):
-        lost = [0, [], None, None]
-        source, translations = split(timings(translation([unit([lost], read=[["か", "ka"]])]),
-                                             translation([unit([lost], read=[["か", "ka"]])], kind="gloss")))
-        self.assertEqual(len(source["words"]), 1)
-        self.assertEqual([t["units"][0]["src"] for t in translations], [[0], [0]])
-        # a blank reading and no reading are the same
-        source, _ = split(timings(translation([unit([CAT, lost], read=[["ねこ", "neko"], ["", ""]])]),
-                                  translation([unit([lost])], kind="gloss")))
-        self.assertEqual(len(source["words"]), 2)
+    def test_half_readings_are_readings_and_a_blank_one_is_not_written(self):
+        layer = source_layer(self.d, LANG, self.aligned([("猫です犬", [
+            word("猫", 1, 2, romaji="neko"), word("です", 2, 2.5, kana="です"), word("犬", 2.5, 3)])]))
+        self.assertEqual([w.get("read") for w in layer["words"]], [["", "neko"], ["です", ""], None])
 
-    def test_two_timings_of_a_place_within_one_translation_stay_apart(self):
-        source, _ = split(timings(translation([unit([[0, [0, 1], 1, 2]]), unit([[0, [0, 1], 3, 4]])])))
-        self.assertEqual([w["start"] for w in source["words"]], [1, 3])
+    def test_times_are_rounded_as_the_export_rounds_them_and_a_word_without_times_has_none(self):
+        layer = source_layer(self.d, LANG, self.aligned([("猫です", [word("猫", 1.23456, 1.99999), word("です", None, None)])],
+                                                        offsets=[0.30004]))
+        self.assertEqual([(w["start"], w["end"]) for w in layer["words"]], [(1.235, 2.0), (None, None)])
+        self.assertEqual(layer["shifts"], [0.3])
+
+    def test_a_word_is_found_after_the_one_before_it_and_one_not_in_its_line_has_no_runs(self):
+        layer = source_layer(self.d, LANG, self.aligned([("non, non", [
+            word("non, ", 1, 2), word("ah", 2, 2.5), word("non", 2.5, 3)])]))
+        self.assertEqual([w["runs"] for w in layer["words"]], [[0, 4], [], [5, 8]])
+
+    def test_the_text_is_the_files_and_runs_count_in_it(self):
+        # A speaker label is in the file and not in what was aligned.
+        aligned = self.aligned([("（男）猫です", [word("猫", 1, 2), word("です", 2, 3)])], lang=UNLABELLED)
+        self.assertEqual(aligned["cues"][0]["text"], "猫です")
+        layer = source_layer(self.d, UNLABELLED, aligned)
+        self.assertEqual((layer["texts"], layer["cues"], [w["runs"] for w in layer["words"]]),
+                         (["（男）猫です"], [[1000, 3000, crc("（男）猫です")]], [[3, 4], [4, 6]]))
+
+    def test_an_aligned_source_of_other_lines_is_refused(self):
+        aligned = self.aligned([("猫です", [word("猫です", 1, 2)]), ("犬", [word("犬", 4, 5)])])
+        for other in ({**aligned, "cues": aligned["cues"][:1]},
+                      {**aligned, "cues": [aligned["cues"][0], {**aligned["cues"][1], "text": "鳥"}]}):
+            with self.subTest(lines=[c["text"] for c in other["cues"]]), self.assertRaisesRegex(ValueError, "lines"):
+                source_layer(self.d, LANG, other)
+
+    def test_a_translation_exported_from_the_same_aligned_source_finds_every_word_it_refers_to(self):
+        # The export finds each word in its line as the layer did: a repeated word, a word not in its line, and the gap
+        # pairing puts after a line's last word when the next line joins its unit.
+        aligned = self.aligned([("non, non", [word("non, ", 1, 2), word("ah", 2, 2.5), word("non ", 2.5, 3)]),
+                                ("猫です", [word("猫", 3.5, 4, kana="ねこ", romaji="neko"), word("です", 4, 5)])],
+                               offsets=[0, -0.5])
+        (self.d / "src_aligned.json").write_text(json.dumps(aligned))
+        (self.d / "tr.srt").write_text("1\n00:00:01,000 --> 00:00:06,000\nNo, no. It's a cat\n")
+        units = pair_section(self.d, LANG)
+        self.assertEqual(len(units), 1)
+        exported, misses = export(self.d, LANG, units, {}, with_text=True, kind="gloss", language="en")
+        self.assertEqual(misses, [("src", 0, "ah")])
+        source = source_layer(self.d, LANG, aligned)
+        self.assertEqual(translation_layer(source, exported)["units"][0]["src"], [0, 1, 2, 3, 4])
 
 
 class TranslationLayerTest(unittest.TestCase):
-    def layer(self, units, stored=None, **more):
-        stored = stored or split(timings(translation([unit([CAT, DESU], **TWO)])))[0]
-        return translation_layer(stored, timings(translation(units, kind="gloss", language="de", provenance="generated"),
+    def layer(self, units, source=None, **more):
+        source = source or stored(placed(CAT, ["ねこ", "neko"]), placed(DESU))
+        return translation_layer(source, timings(translation(units, kind="gloss", language="de", provenance="generated"),
                                                  **more))
 
     def test_refers_to_the_stored_words_by_index_leaving_readings_with_them(self):
         layer = self.layer([unit([DESU, CAT], read=[["", ""], ["ねこ", "neko"]], influence=[[1, 0]])])
         self.assertEqual(layer, {
-            "format": "learnsub-translation", "version": 4, "kind": "gloss", "language": "de",
-            "provenance": "generated", "cues": [[1000, 2000, "b"]], "texts": ["Cat"],
+            "format": "learnsub-translation", "version": 5, "kind": "gloss", "language": "de",
+            "cues": [[1000, 2000, "b"]], "texts": ["Cat"],
             "units": [{"start": 1, "end": 2, "src": [1, 0], "tr": [[0, [0, 3]]], "influence": [[1, 0]]}]})
 
-    def test_gives_what_splitting_would(self):
-        for data in (json.loads((FIXTURES / "B_kaworu.texts.timings.json").read_text()),
-                     json.loads((FIXTURES / "layers-mixed.json").read_text())["timings"]):
-            source, translations = split(data)
-            for tr, want in zip(data["translations"], translations):
-                self.assertEqual(translation_layer(source, {**data, "translations": [tr]}), want)
+    def test_a_translation_layer_has_no_provenance(self):
+        for provenance in ("generated", "provided"):
+            exported = timings(translation([unit([CAT], read=[["ねこ", "neko"]])], provenance=provenance))
+            self.assertNotIn("provenance", translation_layer(stored(placed(CAT, ["ねこ", "neko"])), exported))
+
+    def test_the_stored_source_is_left_as_it_is(self):
+        source = stored(placed(CAT, ["ねこ", "neko"]), placed(DESU))
+        before = repr(source)
+        self.layer([unit([DESU])], source)
+        self.assertEqual(repr(source), before)
 
     def test_a_word_with_other_times_or_runs_is_not_in_the_source(self):
         for ref in ([0, [0, 1], 1, 1.6], [0, [0, 2], 1, 1.5], [1, [0, 1], 1, 1.5]):
@@ -137,7 +180,7 @@ class TranslationLayerTest(unittest.TestCase):
 
     def test_a_word_without_runs_is_told_by_its_reading(self):
         lost = [0, [], None, None]
-        source, _ = split(timings(translation([unit([lost, lost], read=[["か", "ka"], ["き", "ki"]])])))
+        source = stored(placed(lost, ["か", "ka"]), placed(lost, ["き", "ki"]))
         self.assertEqual(self.layer([unit([lost], read=[["き", "ki"]])], source)["units"][0]["src"], [1])
         with self.assertRaisesRegex(ValueError, "isn't in its source"):
             self.layer([unit([lost], read=[["く", "ku"]])], source)
@@ -151,61 +194,75 @@ class TranslationLayerTest(unittest.TestCase):
                 self.layer([unit([CAT], read=[["ねこ", "neko"]])], source=other)
 
     def test_one_translation_at_a_time(self):
-        source, _ = split(timings(translation([unit([CAT])])))
         with self.assertRaises(ValueError):
-            translation_layer(source, timings(translation([unit([CAT])]), translation([unit([CAT])], kind="gloss")))
+            translation_layer(stored(placed(CAT)),
+                              timings(translation([unit([CAT])]), translation([unit([CAT])], kind="gloss")))
+
+
+def shared(name):
+    return json.loads((FIXTURES / name).read_text())
+
+
+class SharedFixtureTest(unittest.TestCase):
+    """The site's fixtures: B_kaworu.layers.json and layers-mixed.json are what layers.ts splitTimings makes of their
+    learnsubs, which assembleTimings gives back, and layers-added-subtitles.json is what an addition uploads."""
+
+    def test_each_translation_is_the_layer_the_pipeline_writes_on_its_source(self):
+        mixed = shared("layers-mixed.json")
+        self.assertEqual(len(mixed["timings"]["translations"]), 2)
+        for data, layers in ((shared("B_kaworu.texts.timings.json"), shared("B_kaworu.layers.json")),
+                             (mixed["timings"], mixed["layers"])):
+            self.assertEqual((layers["source"]["version"], len(layers["translations"])),
+                             (VERSION, len(data["translations"])))
+            for tr, want in zip(data["translations"], layers["translations"]):
+                # The pipeline's export says each translation's provenance, which the site's learnsub doesn't keep.
+                provenance = "generated" if tr["kind"] == "gloss" else "provided"
+                exported = {**data, "translations": [{**tr, "provenance": provenance}]}
+                with self.subTest(kind=tr["kind"], language=tr["language"]):
+                    self.assertEqual(translation_layer(layers["source"], exported), want)
+
+    def test_the_pipeline_rebuilds_each_source_with_its_words(self):
+        # layers-mixed.json's lines have made-up checksums, so only the two from real lines are rebuilt.
+        for name, lang in (("B_kaworu.layers.json", "ja"), ("layers-added-subtitles.json", "fr")):
+            source = shared(name)["source"]
+            with self.subTest(name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    rebuild_source(source, langs.get(lang), Path(tmp))
+                    cues = json.loads((Path(tmp) / "src_aligned.json").read_text())["cues"]
+                self.assertEqual([[c["start"], c["end"], c["offset"]] for c in cues],
+                                 [[start / 1000, end / 1000, 0] for start, end, _ in source["cues"]])
+                self.assertEqual([[w["runs"], w["start"], w["end"]] for c in cues for w in c["words"]],
+                                 [[w["runs"], w["start"], w["end"]]
+                                  for w in sorted(source["words"], key=lambda w: w["cue"]) if w["runs"]])
 
 
 class DoesNotFitTest(unittest.TestCase):
     def fails(self, pattern, data):
         with self.assertRaisesRegex(ValueError, pattern):
-            split(data)
+            translation_layer(stored(placed(CAT, ["ねこ", "neko"]), placed(DESU)), data)
 
     def test_validation_comes_first(self):
         self.fails("Invalid learnsub", timings(translation([unit([CAT], read=None)])))
         self.fails("Invalid learnsub", timings(translation([unit([CAT, DESU], read=[["a", "b"], None])])))
         self.fails("Invalid learnsub", timings(translation([unit([[0, [0, 1], 1, 1.5, 9]])])))
         self.fails("Invalid learnsub", timings(translation([unit([[0, [0, 1], 1]])])))
-
-    def test_different_times(self):
-        self.fails("times", timings(translation([unit([CAT])]), translation([unit([[0, [0, 1], 1, 1.6]])], kind="gloss")))
-        self.fails("times", timings(translation([unit([CAT])]), translation([unit([[0, [0, 1], None, None]])], kind="gloss")))
-
-    def test_different_readings(self):
-        self.fails("reading", timings(translation([unit([CAT], read=[["ねこ", "neko"]])]),
-                                      translation([unit([CAT], read=[["ネコ", "neko"]])], kind="gloss")))
-        self.fails("reading", timings(translation([unit([CAT], read=[["ねこ", "neko"]]), unit([CAT], read=[["ネコ", "neko"]])])))
-
-    def test_reading_against_none(self):
-        read = {"read": [["ねこ", "neko"]]}
-        self.fails("reading", timings(translation([unit([CAT], **read)]), translation([unit([CAT])], kind="gloss")))
-        self.fails("reading", timings(translation([unit([CAT])]), translation([unit([CAT], **read)], kind="gloss")))
-        self.fails("reading", timings(translation([unit([CAT, DESU], **TWO)]),
-                                      translation([unit([DESU], read=[["です", "desu"]])], kind="gloss")))
+        self.fails("version", timings(translation([unit([DESU])]), version=2))
 
     def test_all_empty_read(self):
-        self.fails("empty", timings(translation([unit([CAT, DESU], read=[["", ""], ["", ""]])])))
+        self.fails("empty", timings(translation([unit([DESU], read=[["", ""]])])))
         self.fails("empty", timings(translation([unit([], read=[])])))
 
     def test_read_out_of_line(self):
         self.fails("read", timings(translation([unit([CAT, DESU], read=[["ねこ", "neko"]])])))
 
     def test_texts(self):
-        one = translation([unit([CAT])])
-        self.fails("texts", timings(one, source={"cues": [[1000, 2000, "a"]]}))
-        self.fails("texts", timings(one, source={"cues": [[1000, 2000, "a"]], "texts": [None]}))
-        self.fails("texts", timings(one, source={"cues": [[1000, 2000, "a"], [3000, 4000, "b"]], "texts": ["猫"]}))
-        self.fails("texts", timings(translation([unit([CAT])], texts=[None])))
-        no_texts = translation([unit([CAT])])
+        self.fails("texts", timings(translation([unit([DESU])], texts=[None])))
+        no_texts = translation([unit([DESU])])
         del no_texts["texts"]
         self.fails("texts", timings(no_texts))
 
     def test_field_with_no_place(self):
-        one = translation([unit([CAT])])
-        self.fails("extra", timings(one, extra=1))
-        self.fails("extra", timings(translation([unit([CAT])], extra=1)))
-        self.fails("extra", timings(one, source={"cues": [[1000, 2000, "a"]], "texts": ["猫"], "extra": 1}))
-        self.fails("version", timings(one, version=2))
+        self.fails("extra", timings(translation([unit([DESU])], extra=1)))
 
 
 if __name__ == "__main__":

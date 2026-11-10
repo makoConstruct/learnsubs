@@ -79,7 +79,7 @@ describe('entries.layerUrls', () => {
 });
 
 describe('the layer tables', () => {
-	it('take an engine of stage names and a LAYERS_VERSION of 4', async () => {
+	it('take an engine of stage names and a LAYERS_VERSION of 5', async () => {
 		const t = convexTest(schema, modules);
 		const { a } = await family(t);
 		const row = await t.run(async ctx => {
@@ -87,6 +87,6 @@ describe('the layer tables', () => {
 			return ctx.db.get(a);
 		});
 		expect(row!.engine.gloss).toBe('y');
-		expect(LAYERS_VERSION).toBe(4);
+		expect(LAYERS_VERSION).toBe(5);
 	});
 });

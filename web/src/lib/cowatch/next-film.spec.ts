@@ -70,7 +70,7 @@ describe('the next film', () => {
 		expect((await plainFilm(file)).meta).toMatchObject({ kind: 'plain', subtitles: [] });
 	});
 
-	const translation = (language: string, text: string) => ({ kind: 'subtitles' as const, language, provenance: 'provided' as const,
+	const translation = (language: string, text: string) => ({ kind: 'subtitles' as const, language,
 		cues: [[0, 1000, 'c1']] as [number, number, string][], texts: [text],
 		units: [{ start: 0, end: 1000, src: [[0, [0, 4], 0, 1000]] as [number, number[], number, number][], tr: [[0, [0, text.length]]] as [number, number[]][], influence: [[1]] }] });
 	const timings: Timings = { format: 'learnsub-timings', version: 3, lang: 'ja', audioTrack: 1, subtitleOffsetSeconds: 1.5,

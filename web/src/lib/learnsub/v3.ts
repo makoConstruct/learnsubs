@@ -1,5 +1,6 @@
 /** The in-memory learnsub, which layers assemble into (layers.ts): translations in any language, several per learnsub.
- * learnsubs/timings.py validate_v3 keeps parity. */
+ * learnsubs/timings.py validate_v3 keeps parity, but for the `provenance` the pipeline's export gives each translation,
+ * which repeats its kind and isn't stored in a layer. */
 export type Cue = [number, number, string];
 export interface CueTrack { cues: Cue[]; texts?: (string | null)[] }
 
@@ -15,7 +16,6 @@ export interface TimingUnit {
 export interface Translation extends CueTrack {
 	kind: TranslationKind;
 	language: string; // BCP 47 primary subtag, or 'und'
-	provenance: 'provided' | 'generated' | 'unknown';
 	units: TimingUnit[];
 }
 export interface Timings {
@@ -78,7 +78,6 @@ export function validateV3(raw: unknown): asserts raw is Timings {
 		if (seen.has(`${t.kind}:${t.language}`)) invalid('duplicate translation');
 		seen.add(`${t.kind}:${t.language}`);
 		validateTrack(t);
-		if (!['provided', 'generated', 'unknown'].includes(t.provenance)) invalid('translation provenance');
 		validateUnits(t.units, raw.source as CueTrack, t);
 	}
 }
