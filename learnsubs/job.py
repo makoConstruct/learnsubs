@@ -1,0 +1,557 @@
+"""A job, as the pipeline's endpoint (serve.py) and the local runner (local_runner.py) run it (run; serve.py's
+docstring says what it is sent). It reports stages, log lines and spend (as it is paid) to its callback (Reporter,
+report.py); `failed` carries the error, and a `code` when it's one the page explains (Refused).
+
+Step 1 makes the source (make_source), in a job of kind `entry` or `source`: it reads the uploads, transcribes or
+aligns, uploads the source layer (layers.py) sealed with `key` (sealed.py), which the browser derived from the video,
+and reports it in a `source` event. The timed source is rebuilt from the layer first (rebuilt): a layer that step 2
+couldn't start from fails the job before it is published. Generated transcripts retain ASR word timestamps; supplied
+native subtitles use CTC acoustic alignment (ctc/). Supplied translation subtitles are only evidence here (their line
+starts tell typeset dialogue from signs, their songs keep lyrics out of the transcription): step 1 never fails
+because of them.
+
+Step 2 makes the translations (add_translations), each from the source layer: the one step 1 just wrote or, in a job of
+kind `gloss` or `subtitles`, the stored one at `base` (a signed URL, which `key` opens), which stays as it is. The timed
+source is rebuilt from the layer (addition.py); the subtitles in inputs.tr_subs are read and put on the source's
+timeline, and a gloss in `target` is written (gloss.py); each is paired and scored, uploaded as its own layer and
+reported in a `translation` event with what made it (serve.ENGINES). One that fails is reported as `skipped`, and the
+others go on. A job that made a translation ends with `done`.
+
+Modal reruns a preempted job from the start, so a job first asks its callback what it has published
+(Reporter.published). A rerun whose source is there skips step 1 and opens that layer (resume), and step 2 makes only
+the translations still missing; a rerun of a `gloss` or `subtitles` job whose translation is there makes nothing.
+
+Standard library and the light local modules only at module level: serve.py imports this, and `modal deploy` loads
+serve.py without the pipeline's packages.
+"""
+import asyncio
+import contextlib
+import json
+import subprocess
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+
+from .ingest import ENOUGH_LINES, as_srt, coarse_sync, subtitle_overlap, sync_translation
+from .report import LogLines, Refused, Reporter, error_text, retrying
+
+FORMAT_VERSION = 5
+# What a job makes, its `kind`: a new entry's source and translations, one more source in an entry's family and its
+# translations, or one translation added to a stored source.
+NEW, ADDED = ("entry", "source"), ("gloss", "subtitles")
+# What can be processed at all, paid or not (web/convex/jobs.ts checks the same, before the job starts): bytes of the
+# uploads, the minutes and dialogue (code points, per side); ingest.MAX_STYLES is the ASS styles'.
+MAX_AUDIO_BYTES = 256 << 20
+MAX_SUBS_BYTES = 64 << 20
+MAX_MINUTES = 360
+MAX_CHARS = 5_000_000
+# Word pairs a job may ask about, per character of dialogue on both sides and at least: real jobs ask 1 to 5 (and one
+# cue of thousands of words would ask millions), and a job's charge stops at its estimate, which goes by characters.
+QUESTIONS_PER_CHAR, MIN_QUESTIONS = 10, 20_000
+# A free job's limits (web/convex/economy.ts FREE_MAX_CHARS is how much dialogue is free): a paid one pays by its size.
+FREE_MAX_CHARS, FREE_MAX_CUES, FREE_MAX_QUESTIONS = 200_000, 50_000, 2_000_000
+# How much of a source's dialogue supplied subtitles must cover, a new job's as those added to a stored source
+# (web/src/lib/subs/own-subtitles.ts says the same to the viewer, first, of those). Signs-only and partial tracks and
+# tracks for another cut fall below it.
+MIN_SOURCE_OVERLAP = 0.5
+
+
+@contextlib.contextmanager
+def job_caches(d: Path):
+    """The LLM answer caches (work/cache/... when run locally) in the job's directory, deleted with it: on a warm
+    container they would otherwise keep every job's answers."""
+    from . import gloss, jev, readings
+    saved = [(m, m.CACHE) for m in (gloss, jev, readings)]
+    try:
+        for m, cache in saved:
+            m.CACHE = d / "cache" / cache.name
+        yield
+    finally:
+        for m, cache in saved:
+            m.CACHE = cache
+
+
+def fetch(url: str, path: Path, limit: int | None = None):
+    """The file at url, or ValueError once it passes `limit` bytes: uploads are signed for their size, but this runs
+    whatever is there."""
+    import httpx
+    with httpx.stream("GET", url, timeout=600, follow_redirects=True) as r:
+        r.raise_for_status()
+        got = 0
+        with path.open("wb") as f:
+            for chunk in r.iter_bytes(1 << 20):
+                got += len(chunk)
+                if limit is not None and got > limit:
+                    raise ValueError(f"{path.stem} is larger than the {limit >> 20} MB that can be processed")
+                f.write(chunk)
+
+
+def dialogue_chars(srt: Path) -> int:
+    """Code points of the dialogue as_srt kept (src.srt / tr.srt), tags aside: what the browser counts for the estimate
+    (web/src/lib/subs/analyse.ts, `chars`), give or take the line breaks of joined typeset pieces."""
+    import pysubs2
+    return sum(len(e.plaintext.strip()) for e in pysubs2.load(str(srt)))
+
+
+def check_chars(name: str, srt: Path, claimed, free=False) -> None:
+    """Raises for subtitles with much more dialogue than the estimate was made for, than can be processed, or, in a free
+    job, more lines than it gets (its characters went by the claim). The source's fail the job; a translation's are
+    skipped."""
+    import pysubs2
+    lines = [e.plaintext.strip() for e in pysubs2.load(str(srt))]
+    n = sum(map(len, lines))
+    if n > MAX_CHARS:
+        raise Refused("subsTooLong", f"the {name} subtitles have {n} characters of dialogue, more than the {MAX_CHARS} "
+                      "that can be processed")
+    if claimed is not None and n > claimed * 1.1 + 200:
+        raise ValueError(f"the {name} subtitles have {n} characters of dialogue, more than the {claimed} the job was "
+                         "started for")
+    if free and len(lines) > FREE_MAX_CUES:
+        raise Refused("freeLimit", f"the {name} subtitles have {len(lines)} lines, more than the {FREE_MAX_CUES} of a free job")
+
+
+def question_limit(td: Path, free=False) -> int:
+    """The word pairs influence may ask about for a translation's directory, by its dialogue (QUESTIONS_PER_CHAR)."""
+    limit = max(MIN_QUESTIONS, QUESTIONS_PER_CHAR * (dialogue_chars(td / "src.srt") + dialogue_chars(td / "tr.srt")))
+    return min(limit, FREE_MAX_QUESTIONS) if free else limit
+
+
+def check_coverage(srt: Path, source: dict) -> None:
+    """Raises for supplied subtitles (tr.srt, on the source's timeline) that cover too little of the source's dialogue."""
+    import pysubs2
+    cues = [(e.start, e.end) for e in pysubs2.load(str(srt)) if e.plaintext.strip()]
+    if (share := subtitle_overlap(cues, [(start, end) for start, end, _ in source["cues"]])) < MIN_SOURCE_OVERLAP:
+        raise Refused("subsCoverage", f"these subtitles cover {share:.0%} of the source's dialogue, less than "
+                      f"{MIN_SOURCE_OVERLAP:.0%}")
+
+
+def check_alignment(result: dict) -> None:
+    """Fail a job whose supplied subtitles don't fit the audio (align_section's result): few cues near where their
+    speech was found, and its words poorly recognised. A dub against subtitles translated from the original passes."""
+    stats = result.get("offset_stats") or {}
+    scores = [w["score"] for c in result.get("cues", []) for w in c["words"] if w.get("score") is not None]
+    if not scores or "within_0.3s" not in stats:
+        return
+    fit, confidence = stats["within_0.3s"], sum(scores) / len(scores)
+    if stats.get("cues_used", 0) >= ENOUGH_LINES and fit < 0.25 and confidence < 0.30:
+        raise Refused("subsMismatch", f"these subtitles don't match the audio: only {fit:.0%} of their lines fit their "
+                      f"speech and its words were recognised with {confidence:.2f} confidence; they may be for another "
+                      "cut or episode")
+
+
+def job_languages(job: dict) -> tuple[str, str]:
+    """(target, trLanguage) of a job, checked: both default to "en", but added subtitles' language to `target`."""
+    from . import langs
+    target = job.get("target", "en")
+    tr_language = job.get("trLanguage", target if job.get("kind") == "subtitles" else "en")
+    langs.translation(target)
+    langs.translation(tr_language, allow_und=True)
+    return target, tr_language
+
+
+def check_format(job: dict):
+    if type(job.get("formatVersion")) is not int or job["formatVersion"] != FORMAT_VERSION:
+        raise ValueError("unsupported learnsub output version")
+
+
+def upload_layers(rep: Reporter, key: str, layers: dict) -> dict:
+    """Seals each of {role: layer} and uploads it, retrying as callbacks do. Returns their stored keys, by role. Each asks
+    for its URL as it starts: retries over three uploads could outlast one asked for at the start (15 minutes)."""
+    import httpx
+    from .sealed import seal
+    keys = {}
+    for role, layer in layers.items():
+        target, body = rep.upload_urls([role])[role], seal(layer, key)
+        retrying(lambda: httpx.put(target["url"], content=body, headers={"content-type": "application/octet-stream"},
+                                   timeout=120))
+        keys[role] = target["key"]
+    return keys
+
+
+def open_source(url: str, key: str, lang, path: Path) -> dict:
+    """The source layer at url (signed), fetched to path, which `key` must open."""
+    from .sealed import unseal
+    fetch(url, path)
+    try:
+        source = unseal(path.read_bytes(), key)
+    except Exception:
+        raise Refused("keyMismatch", "this video's key doesn't open the learnsub") from None
+    if source.get("format") != "learnsub-source":
+        raise ValueError("this isn't a source layer")
+    if source["lang"] != lang.code:
+        raise ValueError(f"the learnsub's spoken language is {source['lang']}, not {lang.code}")
+    return source
+
+
+def open_base(job: dict, lang, d: Path) -> dict:
+    """The source layer at `base`, before anything is paid for: the one a `gloss` or `subtitles` job adds to, or a
+    family's first, which proves the key of a `source` job is the family's."""
+    return open_source(job["base"], job["key"], lang, d / "base.lse")
+
+
+def resume(job: dict, lang, d: Path, url: str) -> dict:
+    """The source a rerun's job published (at url), which a rerun builds on: transcription isn't repeatable, and
+    translations refer to a source's words by index. A `source` job's key is proven the family's first, as on its
+    first run (open_base)."""
+    if job["kind"] == "source":
+        open_base(job, lang, d)
+    return open_source(url, job["key"], lang, d / "published.lse")
+
+
+def rebuilt(source: dict, lang, d: Path) -> Path:
+    """d/translations, with the timed source rebuilt in it from `source`, a source layer (addition.rebuild_source):
+    what every translation is made from. Rebuilt once in a job's directory `d`: by step 1 from the layer it wrote,
+    before it uploads it, or else by step 2 from the stored layer. Raises ValueError for a layer the source can't be
+    rebuilt from exactly, which no translation could be made from."""
+    from .addition import rebuild_source
+    root = d / "translations"
+    if not (root / "src_aligned.json").exists():  # the last file a rebuild writes
+        root.mkdir(exist_ok=True)
+        rebuild_source(source, lang, root)
+    return root
+
+
+def make_source(job: dict, rep: Reporter, d: Path, lang) -> dict:
+    """Step 1: the job's source layer, from its inputs fetched into `d` (in a `source` job, once `key` has opened the
+    family's first source at `base`, before anything is paid for). It is uploaded under role "source" and reported,
+    alone, in a `source` event, before any translation is made, and only once the timed source has been rebuilt from
+    it (rebuilt), as step 2 needs: a layer that can't be fails the job here, with nothing published. Leaves d/tr.subs
+    when the supplied translation subtitles could be fetched, and the rebuilt source in d/translations."""
+    from .layers import source_layer
+    from .serve import source_engine
+    from .transcribe import transcript_srt
+
+    claimed, inputs = job.get("minutes"), job["inputs"]
+    stage = ["fetch"]
+    with contextlib.redirect_stdout(LogLines(rep, stage)):
+        if job["kind"] == "source":
+            open_base(job, lang, d)
+        fetch(inputs["audio"], d / "audio", MAX_AUDIO_BYTES)
+        src, tr = d / "src.subs", d / "tr.subs"
+        if inputs.get("src_subs"):
+            fetch(inputs["src_subs"], src, MAX_SUBS_BYTES)
+
+        # The supplied translation is only evidence for the source. Its line starts tell typeset dialogue from signs
+        # (tr.subs, as the source's `other`); when the source is transcribed, its lines (tr.srt, put on the audio's
+        # timeline) say where speech may be, and its songs keep lyrics out. What it can't give, the source goes without.
+        def evidence():
+            """d/tr.srt, and where its songs play."""
+            try:
+                fetch(inputs["tr_subs"], tr, MAX_SUBS_BYTES)
+            except Exception:
+                tr.unlink(missing_ok=True)  # step 2 fetches them again, and says why it can't
+                raise
+            with contextlib.redirect_stdout(sys.__stdout__):  # the job's log has their reading from step 2
+                songs = as_srt(tr, d / "tr.srt", other=src if src.exists() else None)
+            check_chars("translation", d / "tr.srt", job.get("trChars"), free=job.get("free"))
+            return songs
+
+        def without(e):
+            (d / "tr.srt").unlink(missing_ok=True)
+            rep.log("fetch", f"the translation subtitles were left out of making the source: {error_text(e)}", "warn")
+
+        tr_songs = left_out = None
+        if inputs.get("tr_subs"):
+            try:
+                tr_songs = evidence()
+            except Exception as e:
+                left_out = e
+        if src.exists():
+            as_srt(src, d / "src.srt", lang=lang, other=tr if tr_songs is not None else None)
+            check_chars("source", d / "src.srt", job.get("srcChars"), free=job.get("free"))
+        if left_out:  # said once the source's own file is read: one that can't be fails the reading of both, and the job
+            without(left_out)
+        # Decoded no further than the check below needs: a small file can hold days of silence.
+        longest = ((MAX_MINUTES if claimed is None else claimed) * 1.1 + 3) * 60
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / "audio"), "-ac", "1", "-ar", "16000", "-t", str(longest),
+                        str(d / "src_full.wav")], check=True)
+        (d / "src_mono16k.wav").hardlink_to(d / "src_full.wav")
+        minutes = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                        str(d / "src_full.wav")], capture_output=True, text=True).stdout) / 60
+        print(f"{minutes:.1f} min of audio, {lang.name}")
+        if claimed is not None and minutes > claimed * 1.1 + 2:  # what was paid for, with some slack
+            raise Refused("audioLonger", f"the audio is {minutes:.1f} min long, more than the {claimed:g} min the job "
+                          "was started for")
+        # Subtitles made for another release can be far off this audio: the source's are put on it before anything reads
+        # them, and so are a transcribed source's evidence and its songs. (A translation of supplied source subtitles
+        # is put on the source's timeline in step 2.)
+        songs = []  # where the lyrics taken out of the evidence are sung (ms): not transcribed (transcribe.sound_chunks)
+        if src.exists():
+            coarse_sync(d, {"src": []})
+        elif tr_songs is not None:
+            try:
+                coarse_sync(d, sides := {"tr": tr_songs})
+                songs = sides["tr"]
+            except Exception as e:
+                without(e)
+
+        stage[0] = "transcribe"
+        transcribed = not src.exists()
+        # What the job generates, before the paid work: a new job always makes a gloss.
+        rep.send({"type": "generated", "sides": (["src"] if transcribed else []) + ["gloss"]}, now=True)
+        if transcribed:
+            rep.stage("transcribe", total=round(minutes))
+            transcript_srt(d, lang, songs=songs, spend=lambda usd: rep.spend("transcribe", usd, generated=True))
+            rep.stage("transcribe", "done", done=round(minutes), total=round(minutes))
+        else:
+            rep.stage("transcribe", "done", done=0, total=0)  # the viewer's subtitles have the text
+
+        stage[0] = "align"
+        rep.stage("align")
+        def readings_spend(usd):  # reading aids by an LLM (readings.py)
+            rep.spend("readings", usd)
+
+        if transcribed:
+            from .source_timing import asr_section
+            asr_section(d, lang, spend=readings_spend)
+        else:
+            from .align import align_section, make_aligner
+            aligner = make_aligner(lang, remote=True)
+            try:
+                align_section(aligner, d, lang, spend=readings_spend)
+            finally:
+                rep.spend("align", aligner.gpu_seconds * aligner.usd_per_s)  # the CTC app's GPU, for the remote calls
+        result = json.loads((d / "src_aligned.json").read_text())
+        if not transcribed:
+            check_alignment(result)  # before the translations: pairing and influence are most of the cost
+        source = source_layer(d, lang, result)  # all the job's translations refer to this one source's words
+        # Step 2 makes every translation from this layer, now and whenever one is added. A layer it couldn't start from
+        # would be a published source that can never have a translation, so the job fails here instead.
+        rebuilt(source, lang, d)
+        rep.stage("align", "done", done=len(source["words"]), total=len(source["words"]))
+
+        keys = upload_layers(rep, job["key"], {"source": source})
+        rep.log("align", f"{len(source['words'])} words timed in {len(source['cues'])} lines", "ok")
+        if not rep.send({"type": "source", "formatVersion": FORMAT_VERSION, "key": keys["source"],
+                         "kind": "transcript" if transcribed else "subtitles", "engine": source_engine(lang, transcribed),
+                         "cues": len(source["cues"]), "words": len(source["words"])}, alone=True):
+            raise RuntimeError("the source could not be reported")
+    return source
+
+
+def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, wanted: list[str],
+                     published_before=False) -> None:
+    """Step 2: the `wanted` translations of `source`, a source layer ("subtitles": those in inputs.tr_subs, in
+    `trLanguage`; "gloss": ours, in `target`; in that order), each made from the layer alone, uploaded under its kind as
+    role and reported, alone, in a `translation` event.
+
+    The timed source is rebuilt from the layer in d/translations (rebuilt; in a job whose step 1 just wrote the layer,
+    that is the rebuild step 1 made before uploading it). Then, a stage at a time for all of them, subtitles first: the
+    subtitles (d/tr.subs, fetched if step 1 didn't) are read, synced to the source's line starts
+    (ingest.sync_translation) and checked against the source, and the gloss is written; each is paired with the
+    source, in a directory of its own (the subtitles moved with the source's shifts or left as they are, whichever fits
+    its spoken lines: pair.choose_placement); their influences are scored together; each layer is written, then
+    uploaded and reported.
+
+    A translation that fails at any point is reported, alone, in a `skipped` event (with the `code` of a Refused), and
+    the others go on. When the job published none, in this run or (published_before) an earlier one, the last one's
+    exception is raised, and the job fails with it."""
+    from . import langs
+    from .gloss import gloss_srt
+    from .influence import DEFAULT_MODE, run_section, together
+    from .layers import translation_layer
+    from .pair import pair_section
+    from .serve import translation_engine
+    from .timings import export
+
+    target, tr_language = job_languages(job)
+    language = {"subtitles": tr_language, "gloss": target}
+    name = lambda kind: f"{kind} ({language[kind]})"
+    free, stage = job.get("free"), ["fetch"]
+    going, errors = list(wanted), []  # the translations still on their way, and what stopped the others
+
+    def each(step) -> bool:
+        """step(kind) for each translation still going, in order. One it raises for is skipped; when that leaves none,
+        the job fails with the last one's error, or, published_before, is done. False when none is left."""
+        for kind in list(going):
+            try:
+                step(kind)
+            except Exception as e:
+                going.remove(kind)
+                errors.append(e)
+                # Where it failed goes to the container's log, as a failed job's does (report_job): the job's own log
+                # gets the line below. Not for a Refused, which says all there is to say, nor for the last of a job
+                # left with none, which is raised.
+                if (going or published_before) and not isinstance(e, Refused):
+                    traceback.print_exception(e)
+                rep.log(stage[0], f"{name(kind)} skipped: {error_text(e)}", "warn")
+                rep.send({"type": "skipped", "kind": kind, "language": language[kind], "error": error_text(e),
+                          **({"code": e.code} if isinstance(e, Refused) else {})}, alone=True)
+        if errors and not going and not published_before:
+            raise errors[-1]
+        return bool(going)
+
+    with contextlib.redirect_stdout(LogLines(rep, stage)):
+        root = rebuilt(source, lang, d)
+        # A free translation added to an entry goes by the entry's minutes, not its text, which a paid job may have
+        # made long.
+        if free and job["kind"] in ADDED and (n := dialogue_chars(root / "src.srt")) > FREE_MAX_CHARS:
+            raise Refused("freeLimit", f"this source has {n} characters of dialogue, more than the {FREE_MAX_CHARS} of a "
+                          "free job")
+
+        def text(kind):
+            """The translation's text beside the rebuilt source: tr.srt, the supplied subtitles, or gloss.srt."""
+            if kind == "subtitles":
+                if not (d / "tr.subs").exists():
+                    fetch(job["inputs"]["tr_subs"], d / "tr.subs", MAX_SUBS_BYTES)
+                as_srt(d / "tr.subs", root / "tr.srt", other=root / "src.srt")
+                check_chars("translation", root / "tr.srt", job.get("trChars"), free=free)
+                sync_translation(root / "tr.srt", root / "src.srt")
+                check_coverage(root / "tr.srt", source)
+            else:
+                if job["kind"] == "gloss":  # a new job said what it generates before its source (make_source)
+                    rep.send({"type": "generated", "sides": ["gloss"]}, now=True)
+                stage[0] = "gloss"
+                rep.stage("gloss")
+                asyncio.run(gloss_srt(root, lang, lambda done, total: rep.stage("gloss", done=done, total=total),
+                                      target=target, spend=lambda usd: rep.spend("gloss", usd, generated=True)))
+                rep.stage("gloss", "done")
+
+        if not each(text):  # none left, of a job that had published one before: no further stage runs
+            return
+
+        stage[0] = "pair"
+        rep.stage("pair")
+        dirs = {}
+
+        def pair(kind):
+            """The translation's own directory, for what differs by translation (pairing, the units influence merges):
+            the rebuilt source, which they share, and its text as tr.srt."""
+            dirs[kind] = td = root / f"{kind}-{language[kind]}"
+            td.mkdir()
+            for file in ("src.srt", "src_aligned.json"):
+                (td / file).hardlink_to(root / file)
+            (td / "tr.srt").hardlink_to(root / ("tr.srt" if kind == "subtitles" else "gloss.srt"))
+            print(f"pairing {name(kind)}")
+            pair_section(td, lang, tr=langs.translation(language[kind], allow_und=True), choose=kind == "subtitles")
+
+        if not each(pair):
+            return
+        paired = len(source["cues"]) * len(going)
+        rep.stage("pair", "done", done=paired, total=paired)
+
+        stage[0] = "influence"
+        rep.stage("influence")
+        # Word pairs scored and of how many, by translation. Their sums are reported once every translation has said
+        # its total (or failed), so the total stays put, and at most once a percent: a film has thousands of units.
+        progress, shown = {}, [-1]
+
+        def report(kind, done, total):
+            progress[kind] = (done, total)
+            if len(progress) < len(going):
+                return
+            done, total = map(sum, zip(*progress.values()))
+            if (percent := 100 * done // total if total else 100) > shown[0]:
+                shown[0] = percent
+                rep.stage("influence", done=done, total=total)
+
+        async def score(kind):
+            """None, or the Exception that skips it. Any other error (the job was stopped) is raised, and stops the
+            others' scoring (influence.together)."""
+            try:
+                await run_section(dirs[kind], lang, tr=langs.translation(language[kind], allow_und=True),
+                                  spend=lambda usd: rep.spend("influence", usd),
+                                  max_questions=question_limit(dirs[kind], free),
+                                  progress=lambda done, total: report(kind, done, total))
+            except Exception as e:
+                progress.setdefault(kind, (0, 0))  # the sums stop waiting for its total; what it scored stays counted
+                return e
+
+        print(f"influences for {' and '.join(map(name, going))}")
+        scored = dict(zip(going, asyncio.run(together(map(score, going)))))
+        layers, questions = {}, 0
+
+        def write(kind):
+            nonlocal questions
+            if (e := scored[kind]) is not None:
+                raise e  # skipped
+            td = dirs[kind]
+            units = json.loads((td / "units_merged.json").read_text())
+            infl = json.loads((td / f"influence_jev_{DEFAULT_MODE}.json").read_text())
+            questions += sum(len(u["src_words"]) * len(u["tr_words"]) for u in units if str(u["id"]) in infl)
+            exported, misses = export(td, lang, units, infl, with_text=True, kind=kind, language=language[kind])
+            if misses:
+                rep.log("influence", f"{name(kind)}: {len(misses)} words not found in their cue's text", "warn")
+            layers[kind] = translation_layer(source, exported)
+
+        each(write)
+        rep.stage("influence", "done", done=questions, total=questions)
+
+        def publish(kind):
+            layer = layers[kind]
+            key = upload_layers(rep, job["key"], {kind: layer})[kind]
+            if not rep.send({"type": "translation", "key": key, "kind": kind, "language": language[kind],
+                             "engine": translation_engine(kind), "cues": len(layer["cues"]), "units": len(layer["units"])},
+                            alone=True):
+                raise RuntimeError(f"the {kind} could not be reported")
+            rep.log("influence", f"{name(kind)}: {len(layer['units'])} units made", "ok")
+
+        each(publish)
+
+
+def run(job: dict, rep: Reporter) -> None:
+    """A job, by its `kind`. `entry` (a new entry) and `source` (one more source in an entry's family, which `base` is
+    the first of) make a source (make_source) and then its translations: the subtitles in inputs.tr_subs when there are
+    any, and always a gloss; on a rerun, from the source the job published, only those it hasn't (resume). `gloss` and
+    `subtitles` add that one translation to the stored source at `base` (open_base), unless an earlier run published
+    it. It ends with `done`, alone: add_translations raises when the job, in this run or an earlier one, published no
+    translation."""
+    check_format(job)
+    from . import langs
+
+    kind, inputs = job.get("kind"), job.get("inputs") or {}
+    if kind not in NEW + ADDED:
+        raise ValueError(f"the job's kind is {kind!r}, not one of {', '.join(NEW + ADDED)}")
+    lang = langs.get(job["lang"])
+    job_languages(job)
+    if len(bytes.fromhex(job.get("key") or "")) != 32:
+        raise ValueError("the job has no key for its learnsub")
+    if kind != "entry" and not job.get("base"):
+        raise ValueError("the job has no source to build on")
+    if kind in NEW and not inputs.get("audio"):
+        raise ValueError("the job has no audio")
+    if kind == "subtitles" and not inputs.get("tr_subs"):
+        raise ValueError("the job has no subtitles to add")
+    for field, what in (("minutes", "duration"), ("srcChars", "count"), ("trChars", "count")):
+        if (claim := job.get(field)) is not None and (type(claim) not in (int, float) or not claim >= 0):
+            raise ValueError(f"the job's {field} is not a {what}")
+    published = rep.published()  # a rerun (Modal's, after preemption) builds on what its job published
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, job_caches(Path(tmp)):
+        d = Path(tmp)
+        if kind not in NEW:
+            # Its one translation, unless an earlier run published it: making it again would be paid for and refused.
+            if wanted := [k for k in [kind] if k not in published["translations"]]:
+                source = open_base(job, lang, d)
+        else:
+            wanted = ["subtitles", "gloss"] if inputs.get("tr_subs") else ["gloss"]
+            if not published["source"]:
+                source = make_source(job, rep, d, lang)
+            elif wanted := [k for k in wanted if k not in published["translations"]]:
+                source = resume(job, lang, d, published["source"])
+        if wanted:  # none, for a rerun whose job had published them all
+            # A job that published a translation, in this run or an earlier one, is done: a rerun's last one is skipped.
+            add_translations(job, rep, d, lang, source, wanted,
+                             published_before=kind in NEW and bool(published["translations"]))
+    if not rep.send({"type": "done"}, alone=True):
+        raise RuntimeError("the finished job could not be reported")
+
+
+def report_job(job: dict):
+    """Runs a job, reporting how it went to its callback (also on this machine: local_runner.py)."""
+    rep = Reporter(job["callback"], job["job_id"])
+    try:
+        run(job, rep)
+    except KeyboardInterrupt:
+        # Preemption: Modal sends SIGINT, kills the container 30 s later and reruns the job on another, which
+        # reports under its own run id. What this run had queued (spend) is still sent, below.
+        raise
+    except BaseException as e:  # also Modal's InputCancellation, on a timeout or a cancel
+        traceback.print_exc()
+        rep.send({"type": "failed", "error": error_text(e), **({"code": e.code} if isinstance(e, Refused) else {})},
+                 alone=True)
+        if not isinstance(e, Exception):
+            raise
+    finally:
+        rep.flush()
+        rep.http.close()

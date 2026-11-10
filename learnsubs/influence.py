@@ -117,9 +117,25 @@ def _cores(unit):
     return src, en
 
 
+async def together(aws) -> list:
+    """The awaitables' results, run at once, as gather's. The first one to raise stops the others (cancelled, and
+    awaited), and its error is raised: nothing goes on being paid for once the outcome is decided."""
+    tasks = [asyncio.ensure_future(a) for a in aws]
+    try:
+        return await asyncio.gather(*tasks)
+    finally:
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
 async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=15.0, tr=None):
     """Merge neighbours when a translated line translates content of the other unit's src line.
-    tr: the translation's langs.TrLang (None: English)."""
+    tr: the translation's langs.TrLang (None: English).
+
+    The question about each pair of neighbours the walk could ask goes out at once first, once for each alike pair, and
+    the walk takes the answers from Jev's cache: it only asks again about a pair that follows a merge (whose first unit
+    is then the merged one), so a question asked ahead about the unit after a merged one is paid for and not used."""
     joiner = (tr or langs.translation("en")).joiner  # between the translated texts of merged units
     named, tr = labels(lang, tr)
     L, key, T, tkey = named.name, _key(named.name), tr.name, _key(tr.name)
@@ -135,12 +151,19 @@ async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=
         })
         return max(ans["e1j2"]["noul"], ans["e2j1"]["noul"])
 
+    def askable(p, u):
+        bilingual = p["src_words"] and p["tr_words"] and u["src_words"] and u["tr_words"]
+        return bilingual and u["start"] - p["end"] < max_gap and u["end"] - p["start"] < max_len
+
+    # Alike pairs (a line repeated) make the same request: asked at once, each would be paid for.
+    ahead = {(a["src_text"], a["tr_text"], b["src_text"], b["tr_text"]): (a, b)
+             for a, b in zip(units, units[1:]) if askable(a, b)}
+    await together(crossed(a, b) for a, b in ahead.values())
+
     out = [units[0]]
     for u in units[1:]:
         p = out[-1]
-        bilingual = p["src_words"] and p["tr_words"] and u["src_words"] and u["tr_words"]
-        if bilingual and u["start"] - p["end"] < max_gap and u["end"] - p["start"] < max_len \
-                and await crossed(p, u) > 0.5:
+        if askable(p, u) and await crossed(p, u) > 0.5:
             p["src_words"][-1]["surface"] = p["src_words"][-1]["surface"].rstrip() + lang.cue_sep
             # Crossed translations: every translated word may draw on every src word of the other unit.
             nsrc_p, nsrc_u = len(p["src_words"]), len(u["src_words"])
@@ -233,43 +256,60 @@ DEFAULT_MODE = "ctx_srconly_aligned"
 EXPERIMENTS = ("ctx", "num", "num_nomask", "prefix", "num_short", "num_enonly", "num_srconly")
 
 
-async def score_units(jev: Jev, units, lang, mode, tr=None):
+async def score_units(jev: Jev, units, lang, mode, tr=None, scored=lambda unit: None):
+    """scored: called with each unit as its scores come back."""
     ref_mode, *flags = mode.split("_")
     direction = "en" if "enonly" in flags else "src" if "srconly" in flags else "both"
-    return await asyncio.gather(*(unit_influence(jev, u, lang, ref_mode, tr=tr, short="short" in flags,
-                                                 direction=direction, masked="nomask" not in flags,
-                                                 repeat_note="note" in flags,
-                                                 phrasing=next((f for f in flags if f in PHRASINGS), None))
-                                  for u in units))
+
+    async def one(u):
+        m = await unit_influence(jev, u, lang, ref_mode, tr=tr, short="short" in flags, direction=direction,
+                                 masked="nomask" not in flags, repeat_note="note" in flags,
+                                 phrasing=next((f for f in flags if f in PHRASINGS), None))
+        scored(u)
+        return m
+
+    return await asyncio.gather(*map(one, units))
 
 
-async def run_section(d: Path, lang, modes=(DEFAULT_MODE,), tr=None, spend=lambda usd: None, max_questions=None):
+async def run_section(d: Path, lang, modes=(DEFAULT_MODE,), tr=None, spend=lambda usd: None, max_questions=None,
+                      progress=lambda done, total: None):
     """modes: <ref mode>[_short|_enonly|_srconly]; each writes influence_jev_<mode>.json (and its .cost.json:
     what its answers cost, cached ones included, for comparing modes).
     tr: the language of the translation (tr.srt) as a langs.TrLang; None: English.
     spend: called with each new request's cost as it is paid, merging included.
-    max_questions: ValueError before scoring if the units' word pairs are more than this."""
+    max_questions: ValueError before scoring if the units' word pairs are more than this.
+    progress: called with (word pairs scored, of how many: those of the merged units, in each mode), once before
+    scoring and then as each unit's scores come back.
+    What it prints starts with the directory's name: a job scores its translations together."""
     jev = Jev(spend=spend)
     try:
         units = json.loads((d / "units.json").read_text())
         units = await merge_crossed(jev, units, lang, tr=tr)
         merged = [u for u in units if "merged" in u]
-        print(f"  merged {len(merged)} unit groups")
+        print(f"  {d.name}: merged {len(merged)} unit groups")
         (d / "units_merged.json").write_text(json.dumps(units, ensure_ascii=False, indent=1))
         questions = sum(len(u["src_words"]) * len(u["tr_words"]) for u in units)
         if max_questions is not None and questions > max_questions:
             raise ValueError(f"these subtitles make {questions} word pairs to score, more than the {max_questions} "
                              "this much dialogue may")
+        todo = [u for u in units if u["src_words"] and u["tr_words"]]
+        done, total = 0, questions * len(modes)
+        progress(done, total)
+
+        def scored(u):
+            nonlocal done
+            done += len(u["src_words"]) * len(u["tr_words"])
+            progress(done, total)
+
         for mode in modes:
             before = jev.cost_all
-            todo = [u for u in units if u["src_words"] and u["tr_words"]]
-            mats = await score_units(jev, todo, lang, mode, tr=tr)
+            mats = await score_units(jev, todo, lang, mode, tr=tr, scored=scored)
             out = {u["id"]: m for u, m in zip(todo, mats)}
             (d / f"influence_jev_{mode}.json").write_text(json.dumps(out))
             cost = jev.cost_all - before
             (d / f"influence_jev_{mode}.cost.json").write_text(json.dumps({"cost": cost}))
-            print(f"  jev/{mode}: {len(todo)} units, cost ${cost:.4f}")
-        print(f"  jev total: {jev.calls} calls ({jev.cached} cached), {jev.input_tokens} input tokens, "
+            print(f"  {d.name}: jev/{mode}: {len(todo)} units, cost ${cost:.4f}")
+        print(f"  {d.name}: jev total: {jev.calls} calls ({jev.cached} cached), {jev.input_tokens} input tokens, "
               f"${jev.cost:.4f}")
     finally:
         await jev.close()

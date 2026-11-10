@@ -34,6 +34,10 @@ const changed = () => userError('site.libraryChanged');
 /** An entry's oldest source: its counts are the entry's. */
 export const firstSource = (db: DatabaseReader, entryId: Id<'entries'>) => db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).first();
 
+/** Translations in the order they list: subtitles first, each kind as it was (the order they were made in). */
+export const subtitlesFirst = <T extends { kind: 'gloss' | 'subtitles' }>(translations: T[]) =>
+	[...translations.filter((x) => x.kind === 'subtitles'), ...translations.filter((x) => x.kind === 'gloss')];
+
 const current = async (db: DatabaseReader, entryId: Id<'entries'>) =>
 	(await db.query('translations').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).filter((x) => x.current);
 
@@ -58,7 +62,7 @@ async function translationPairs(db: DatabaseReader, entries: Doc<'entries'>[]): 
 
 /** An entry's sources, oldest first, and their current translations, as the title page lists them: public kinds, dates and languages. */
 async function entrySources(db: DatabaseReader, entryId: Id<'entries'>) {
-	const translations = await current(db, entryId);
+	const translations = subtitlesFirst(await current(db, entryId));
 	return (await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).map((s) => ({ _id: s._id, kind: s.kind, createdAt: s._creationTime,
 		translations: translations.filter((x) => x.sourceId === s._id).map(({ kind, language }) => ({ kind, language })) }));
 }

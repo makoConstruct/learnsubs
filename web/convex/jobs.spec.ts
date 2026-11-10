@@ -4,11 +4,11 @@ import { ConvexError } from 'convex/values';
 import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import schema from './schema';
-import { unwrapKey } from '../src/lib/media/key-envelope';
+import { keyId, unwrapKey } from '../src/lib/media/key-envelope';
 import { seal } from '../src/lib/sealed';
 import { SPOKEN } from '../src/lib/languages';
 import { sourceOffset } from '../src/lib/learnsub/source-choice';
-import { additionDone, asDispatched, GLOSS_ENGINE, gloss, layered, layersDone, objectOf, SOURCE_ENGINE, subtitlesDone } from './jobs.fixture';
+import { asDispatched, deliver, DONE, entryEvents, GLOSS_ENGINE, gloss, layered, objectOf, source, SOURCE_ENGINE, subtitles, SUBTITLES_ENGINE } from './jobs.fixture';
 
 // These tests exercise real Convex validators, transactions and indexes, never storage or the pipeline.
 const uploadedObjects = vi.hoisted(() => new Map<string, string>());
@@ -19,7 +19,8 @@ const modules = {
 	'./jobs.ts': () => import('./jobs'),
 	'./entries.ts': () => import('./entries'),
 	'./settings.ts': () => import('./settings'),
-	'./compatibility.ts': () => import('./compatibility')
+	'./compatibility.ts': () => import('./compatibility'),
+	'./http.ts': () => import('./http')
 };
 const jobInput = {
 	fp: 'test-fingerprint', size: 100, lang: 'ja' as const,
@@ -54,7 +55,7 @@ async function oldEntry(t: TestConvex<typeof schema>, audioTrack?: number): Prom
 async function oldJob(t: TestConvex<typeof schema>, entryId: Id<'entries'>, audioTrack?: number): Promise<void> {
 	await t.run(async (ctx) => {
 		await ctx.db.insert('jobs', {
-			...jobInput, entryId, status: 'done', stages: [],
+			...jobInput, kind: 'entry', entryId, status: 'done', stages: [],
 			inputs: [{ role: 'audio', key: 'private-input-fixture' }],
 			...(audioTrack === undefined ? {} : { audioTrack })
 		});
@@ -106,7 +107,7 @@ describe('abandoned upload cleanup', () => {
 		expect(await t.run((ctx) => ctx.db.get(jobId))).not.toBeNull();
 		await vi.advanceTimersByTimeAsync(1); await t.finishInProgressScheduledFunctions();
 		expect(await t.run((ctx) => ctx.db.get(jobId))).toBeNull();
-		const started = await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, status: 'failed', stages: [], inputs: [], startedAt: 1 }));
+		const started = await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, kind: 'entry', status: 'failed', stages: [], inputs: [], startedAt: 1 }));
 		await t.mutation(internal.jobs.deleteAbandoned, { jobId: started });
 		expect(await t.run((ctx) => ctx.db.get(started))).not.toBeNull();
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -159,7 +160,7 @@ describe('job audio-selection metadata', () => {
 		const t = convexTest(schema, modules);
 		const jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack });
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const job = await t.query(api.jobs.get, { jobId });
 		expect(job?.status).toBe('done');
 		const entry = await t.run((ctx) => ctx.db.get(job!.entryId!));
@@ -173,7 +174,7 @@ describe('entry playback audio-selection lookup', () => {
 		const t = convexTest(schema, modules);
 		const entry = await oldEntry(t);
 		// An unrelated job must not supply the metadata.
-		await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, audioTrack: 3, status: 'done', stages: [], inputs: [] }));
+		await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, kind: 'entry', audioTrack: 3, status: 'done', stages: [], inputs: [] }));
 		await oldJob(t, entry._id, audioTrack);
 		for (const result of await playbackLookups(t, entry)) {
 			expect(result).toEqual({ ...entry, audioTrack, words: 4 }); // no private job fields
@@ -200,19 +201,15 @@ describe('entry playback audio-selection lookup', () => {
 });
 
 describe('versioned generation and independent retained keys',()=>{
- it.each([false, undefined])('always glosses, whatever a job asks: request %s',async(generateGloss)=>{
-  const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0,...(generateGloss===undefined?{}:{generateGloss})});
-  expect(await t.run(ctx=>ctx.db.get(jobId))).toMatchObject({formatVersion:5,generateGloss:true});
- });
  it('tells only whoever has the video that a file is the job\'s',async()=>{
-  const t=convexTest(schema,modules),jobId=await t.run(ctx=>ctx.db.insert('jobs',{...jobInput,status:'done',stages:[],inputs:[]}));
+  const t=convexTest(schema,modules),jobId=await t.run(ctx=>ctx.db.insert('jobs',{...jobInput,kind:'entry',status:'done',stages:[],inputs:[]}));
   expect(await t.query(api.jobs.isFile,{jobId,fp:'another-file'})).toBe(false);
   expect(await t.query(api.jobs.isFile,{jobId,fp:jobInput.fp})).toBe(true);
  });
- it('fails a completion that would discard its original key',async()=>{
+ it('fails a source that would be published without its original key kept',async()=>{
   const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0});
   await t.run(ctx=>ctx.db.patch(jobId,{status:'running'}));
-  await t.mutation(internal.jobs.report,{jobId,events:[layersDone(jobId)]});
+  await deliver(t,jobId,[source(jobId)]);
   expect(await t.query(api.jobs.get,{jobId})).toMatchObject({status:'failed',error:expect.stringMatching(/protected original file key/)});
   expect(await t.run(ctx=>ctx.db.query('entries').collect())).toEqual([]);
   expect(await t.run(ctx=>ctx.db.query('sources').collect())).toEqual([]);
@@ -281,7 +278,7 @@ describe('versioned generation and independent retained keys',()=>{
   const t=convexTest(schema,modules),jobId=await t.mutation(api.jobs.create,{...createInput,audioTrack:0});
   await t.run(ctx=>ctx.db.patch(jobId,{status:'queued'}));
   await t.mutation(internal.jobs.protectKey,{jobId,wrappedKey:'wrapped fixture',context:`job:${jobId}`});
-  await t.mutation(internal.jobs.report,{jobId,events:[{type:'generated',sides:['gloss']},layersDone(jobId)]});
+  await t.mutation(internal.jobs.report,{jobId,events:[{type:'generated',sides:['gloss']},...entryEvents(jobId)]}); // all in one batch: they apply in order
   const job=await t.query(api.jobs.get,{jobId});
   expect(await t.run(ctx=>ctx.db.query('entryKeys').collect())).toEqual([expect.objectContaining({entryId:job!.entryId!,wrappedKey:'wrapped fixture'})]);
   expect(await t.run(ctx=>ctx.db.query('jobKeys').collect())).toEqual([]);
@@ -299,29 +296,101 @@ describe('spoken languages', () => {
 });
 
 describe('publishing a new job', () => {
-	const make = async (t: TestConvex<typeof schema>) => {
-		const jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 3 });
+	const make = async (t: TestConvex<typeof schema>, more: { target?: string; trLanguage?: string } = {}) => {
+		const jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 3, ...more });
 		await asDispatched(t, jobId);
 		return jobId;
 	};
-	const row = <T extends 'sources' | 'translations'>(t: TestConvex<typeof schema>, table: T) => t.run((ctx) => ctx.db.query(table).collect());
+	const row = <T extends 'sources' | 'translations' | 'entryKeys' | 'entryMedia' | 'jobProtectedKeys' | 'jobMedia' | 'jobKeys' | 'files'>(t: TestConvex<typeof schema>, table: T) =>
+		t.run((ctx) => ctx.db.query(table).collect());
 
-	it('creates the entry, one source and its translations in order, each with its job and engine', async () => {
+	it('publishes the entry when the source arrives, before any translation', async () => {
 		const t = convexTest(schema, modules), jobId = await make(t);
-		const subtitles = { ...gloss(jobId, 'es', 0, 7), kind: 'subtitles' as const, provenance: 'provided' as const, engine: { pair: 'pairer', influence: 'jev' } };
-		await t.mutation(internal.jobs.report, { jobId, events: [{ ...layersDone(jobId), translations: [subtitles, gloss(jobId, 'de', 1)] }] });
+		await privateUpload(t, jobId);
+		await deliver(t, jobId, [source(jobId)]);
 		const { status, entryId } = (await t.query(api.jobs.get, { jobId }))!;
-		expect(status).toBe('done');
-		const [source] = await row(t, 'sources');
-		expect(source).toMatchObject({ entryId, jobId, kind: 'subtitles', object: objectOf(jobId, 'source'), engine: SOURCE_ENGINE, anchorOffsetSeconds: 0, cues: 4, words: 5 });
+		expect(status).toBe('running');
+		expect(await t.run((ctx) => ctx.db.get(entryId!))).toMatchObject({ no: 1, title: jobInput.title, lang: 'ja', audioTrack: 3 });
+		const [made] = await row(t, 'sources');
+		expect(made).toMatchObject({ entryId, jobId, kind: 'subtitles', object: objectOf(jobId, 'source'), engine: SOURCE_ENGINE, anchorOffsetSeconds: 0, cues: 4, words: 5 });
+		expect(await row(t, 'translations')).toEqual([]);
+		// It opens from now on: for its own file, and, its key and reference being the entry's already, for compatible
+		// copies and later jobs, whatever becomes of this one.
+		expect(await row(t, 'files')).toMatchObject([{ fp: jobInput.fp, entryId, audioTrack: 3, keyId: await keyId(createInput.key) }]);
+		expect((await t.query(api.entries.byFile, { fp: jobInput.fp }))[0].entry).toMatchObject({ _id: entryId, words: 5 });
+		expect(await row(t, 'entryKeys')).toMatchObject([{ entryId, wrappedKey: 'protected-fixture', context: `job:${jobId}` }]);
+		expect(await row(t, 'entryMedia')).toMatchObject([{ entryId, wrappedKey: 'private encrypted key', context: `job:${jobId}` }]);
+		expect(await row(t, 'jobProtectedKeys')).toEqual([]);
+		expect(await row(t, 'jobMedia')).toEqual([]);
+		expect(await row(t, 'jobKeys')).toHaveLength(1); // the job goes on: its translations are sealed with it
+		// A source with no translation yet lists and opens as one.
+		const layers = await t.query(api.entries.layers, { entryId: entryId! });
+		expect(layers.sources).toMatchObject([{ _id: made._id, kind: 'subtitles', cues: 4, words: 5, translations: [] }]);
+		expect(await t.query(api.entries.layerUrls, { sourceId: made._id })).toEqual({ source: `https://objects/${objectOf(jobId, 'source')}`, translations: [] });
+		expect(await t.query(api.entries.totals, {})).toEqual({ count: 1, words: 5 });
+	});
+	it('adds each translation as it arrives, with its job and engine, and is done when the pipeline says so', async () => {
+		const t = convexTest(schema, modules), jobId = await make(t, { target: 'de', trLanguage: 'es' });
+		await deliver(t, jobId, [source(jobId), subtitles(jobId, 'es', 7)]);
+		const [made] = await row(t, 'sources'), { status, entryId } = (await t.query(api.jobs.get, { jobId }))!;
+		expect(status).toBe('running');
 		expect(await row(t, 'translations')).toMatchObject([
-			{ sourceId: source._id, entryId, jobId, kind: 'subtitles', language: 'es', object: objectOf(jobId, 'translation-0'), engine: subtitles.engine, cues: 7, units: 3, current: true },
-			{ sourceId: source._id, entryId, jobId, kind: 'gloss', language: 'de', object: objectOf(jobId, 'translation-1'), engine: GLOSS_ENGINE, cues: 2, units: 3, current: true }]);
+			{ sourceId: made._id, entryId, jobId, kind: 'subtitles', language: 'es', object: objectOf(jobId, 'subtitles'), engine: SUBTITLES_ENGINE, cues: 7, units: 3, current: true }]);
+		await deliver(t, jobId, [gloss(jobId, 'de'), DONE]);
+		expect((await t.query(api.jobs.get, { jobId }))!.status).toBe('done');
+		expect(await row(t, 'sources')).toEqual([made]);
+		expect(await row(t, 'translations')).toMatchObject([
+			{ sourceId: made._id, entryId, jobId, kind: 'subtitles', language: 'es', object: objectOf(jobId, 'subtitles'), engine: SUBTITLES_ENGINE, cues: 7, units: 3, current: true },
+			{ sourceId: made._id, entryId, jobId, kind: 'gloss', language: 'de', object: objectOf(jobId, 'gloss'), engine: GLOSS_ENGINE, cues: 2, units: 3, current: true }]);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('lists translations subtitles first', async () => {
+		const t = convexTest(schema, modules), jobId = await make(t, { target: 'de', trLanguage: 'es' });
+		// The gloss can come first: a rerun makes the subtitles its first run gave up on after the gloss it published.
+		await deliver(t, jobId, [source(jobId), gloss(jobId, 'de'), subtitles(jobId, 'es'), DONE]);
+		expect((await row(t, 'translations')).map((x) => x.kind)).toEqual(['gloss', 'subtitles']);
+		const { entryId } = (await t.query(api.jobs.get, { jobId }))!, [listed] = (await t.query(api.entries.layers, { entryId: entryId! })).sources;
+		expect(listed.translations.map((x) => [x.kind, x.language])).toEqual([['subtitles', 'es'], ['gloss', 'de']]);
+		// The URLs are matched to that list by place.
+		expect((await t.query(api.entries.layerUrls, { sourceId: listed._id }))!.translations).toEqual(
+			[objectOf(jobId, 'subtitles'), objectOf(jobId, 'gloss')].map((object) => `https://objects/${object}`));
+		// So are translations added later, each kind in the order it was made.
+		const add = async (kind: 'gloss' | 'subtitles', target: string) => {
+			const added = await t.mutation(api.jobs.addTranslation, { sourceId: listed._id, fp: jobInput.fp, size: jobInput.size, key: createInput.key, target, kind, ...(kind === 'subtitles' && { trChars: 10 }) });
+			await t.run((ctx) => ctx.db.patch(added, { status: 'running' }));
+			await deliver(t, added, [kind === 'gloss' ? gloss(added, target) : subtitles(added, target), DONE]);
+		};
+		await add('gloss', 'fr'); await add('subtitles', 'it');
+		const [again] = (await t.query(api.entries.layers, { entryId: entryId! })).sources;
+		expect(again.translations.map((x) => [x.kind, x.language])).toEqual([['subtitles', 'es'], ['subtitles', 'it'], ['gloss', 'de'], ['gloss', 'fr']]);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('refuses a gloss added to a source whose job is still running', async () => {
+		const t = convexTest(schema, modules), jobId = await make(t);
+		await deliver(t, jobId, [source(jobId)]);
+		const [{ _id: sourceId }] = await row(t, 'sources');
+		const add = (target: string, kind: 'gloss' | 'subtitles' = 'gloss') =>
+			t.mutation(api.jobs.addTranslation, { sourceId, fp: jobInput.fp, size: jobInput.size, key: createInput.key, target, kind, ...(kind === 'subtitles' && { trChars: 10 }) });
+		// The Watch page offers a gloss in any language the source lacks, the one on its way included.
+		await expect(add('en')).rejects.toMatchObject({ data: { code: 'make.glossInProgress' } });
+		await expect(add('de')).rejects.toMatchObject({ data: { code: 'make.glossInProgress' } });
+		await expect(add('de', 'subtitles')).rejects.toMatchObject({ data: { code: 'make.glossInProgress' } });
+		await t.run((ctx) => ctx.db.patch(jobId, { status: 'queued' })); // as it is until its first stage reports
+		await expect(add('de')).rejects.toMatchObject({ data: { code: 'make.glossInProgress' } });
+		expect(await t.run((ctx) => ctx.db.query('jobs').collect())).toHaveLength(1);
+		await deliver(t, jobId, [gloss(jobId), DONE]);
+		await expect(add('en')).rejects.toMatchObject({ data: { code: 'make.alreadyHasGloss' } });
+		expect(await add('de')).toBeDefined();
+		// A job that failed after its source leaves it open to additions: that is how it gets its gloss.
+		const failed = await make(t);
+		await deliver(t, failed, [source(failed), { type: 'failed', error: 'boom' }]);
+		const alone = (await row(t, 'sources')).find((s) => s.jobId === failed)!._id;
+		expect(await t.mutation(api.jobs.addTranslation, { sourceId: alone, fp: jobInput.fp, size: jobInput.size, key: createInput.key, target: 'en' })).toBeDefined();
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('keeps no file name: the job and its entry show none', async () => {
 		const t = convexTest(schema, modules), jobId = await make(t);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const job = (await t.query(api.jobs.get, { jobId }))!;
 		expect(job.status).toBe('done');
 		expect(job).not.toHaveProperty('fileName');
@@ -330,7 +399,7 @@ describe('publishing a new job', () => {
 	});
 	it('counts its source in the totals', async () => {
 		const t = convexTest(schema, modules), jobId = await make(t);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const entry = await t.run(async (ctx) => (await ctx.db.query('entries').first())!);
 		expect(entry).toMatchObject({ audioTrack: 3 });
 		expect(await t.query(api.entries.totals, {})).toEqual({ count: 1, words: 5 });
@@ -338,7 +407,7 @@ describe('publishing a new job', () => {
 	});
 	it('shows no job, engine or object through layers', async () => {
 		const t = convexTest(schema, modules), jobId = await make(t);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const { entryId } = (await t.query(api.jobs.get, { jobId }))!;
 		const layers = await t.query(api.entries.layers, { entryId: entryId! });
 		expect(layers.sources[0].translations).toHaveLength(1);
@@ -348,11 +417,11 @@ describe('publishing a new job', () => {
 	});
 	it('takes an entry out with every layer\'s object', async () => {
 		const t = convexTest(schema, modules), jobId = await make(t);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		await t.mutation(internal.entries.retire, { no: 1 });
 		expect(await t.run((ctx) => ctx.db.query('sources').collect())).toEqual([]);
 		const scheduled = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
-		expect(scheduled.find((f) => f.name.includes('deleteObjects'))?.args).toEqual([{ keys: [objectOf(jobId, 'source'), objectOf(jobId, 'translation-0')] }]);
+		expect(scheduled.find((f) => f.name.includes('deleteObjects'))?.args).toEqual([{ keys: [objectOf(jobId, 'source'), objectOf(jobId, 'gloss')] }]);
 	});
 });
 
@@ -403,7 +472,7 @@ describe('adding a translation to a source', () => {
 
 	it('sends the pipeline the source\'s object and the language, without protecting the key again', async () => {
 		const t = convexTest(schema, modules), { entryId, sourceId } = await make(t), jobId = await ask(t, sourceId);
-		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'queued', target: 'de', entryId, sourceId, addition: true,
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'queued', target: 'de', entryId, sourceId, kind: 'gloss',
 			stages: [{ id: 'gloss' }, { id: 'pair' }, { id: 'influence' }] });
 		vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid'); vi.stubEnv('PIPELINE_SECRET', 'fixture');
 		const send = vi.fn(async (_url: unknown, opts: RequestInit) => {
@@ -430,12 +499,12 @@ describe('adding a translation to a source', () => {
 	it('inserts one translation, leaving the source as it was, and keeps the entry\'s list right', async () => {
 		const t = convexTest(schema, modules), { entryId, sourceId } = await make(t), jobId = await ask(t, sourceId);
 		const before = await t.run((ctx) => ctx.db.get(sourceId));
-		await t.mutation(internal.jobs.report, { jobId, events: [additionDone(jobId)] });
+		await deliver(t, jobId, [gloss(jobId, 'de'), DONE]);
 		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'done', entryId });
 		expect(await t.run((ctx) => ctx.db.get(sourceId))).toEqual(before);
 		expect(await t.run((ctx) => ctx.db.query('sources').collect())).toHaveLength(1);
 		expect(await t.run((ctx) => ctx.db.query('entries').collect())).toHaveLength(1);
-		expect((await translations(t)).at(-1)).toMatchObject({ sourceId, entryId, jobId, kind: 'gloss', language: 'de', object: objectOf(jobId, 'translation-0'), engine: GLOSS_ENGINE, current: true });
+		expect((await translations(t)).at(-1)).toMatchObject({ sourceId, entryId, jobId, kind: 'gloss', language: 'de', object: objectOf(jobId, 'gloss'), engine: GLOSS_ENGINE, current: true });
 		expect((await t.query(api.entries.layers, { entryId })).sources[0].translations.map((x) => [x.kind, x.language])).toEqual([['subtitles', 'en'], ['gloss', 'en'], ['gloss', 'de']]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
@@ -443,40 +512,53 @@ describe('adding a translation to a source', () => {
 	it('publishes two additions in different languages, listed in the order they were made', async () => {
 		const t = convexTest(schema, modules), { entryId, sourceId } = await make(t);
 		const de = await ask(t, sourceId, 'de'), es = await ask(t, sourceId, 'es');
-		await t.mutation(internal.jobs.report, { jobId: es, events: [additionDone(es, 'es')] }); // whichever ends first comes first
-		await t.mutation(internal.jobs.report, { jobId: de, events: [additionDone(de, 'de')] });
+		await deliver(t, es, [gloss(es, 'es'), DONE]); // whichever ends first comes first
+		await deliver(t, de, [gloss(de, 'de'), DONE]);
 		expect((await t.query(api.jobs.get, { jobId: de }))?.status).toBe('done');
 		expect((await t.query(api.jobs.get, { jobId: es }))?.status).toBe('done');
 		const listed = (await t.query(api.entries.layers, { entryId })).sources[0].translations;
 		expect(listed.map((x) => x.language)).toEqual(['en', 'en', 'es', 'de']);
 		const urls = await t.query(api.entries.layerUrls, { sourceId });
-		expect(urls!.translations.slice(2)).toEqual([`https://objects/${objectOf(es, 'translation-0')}`, `https://objects/${objectOf(de, 'translation-0')}`]);
+		expect(urls!.translations.slice(2)).toEqual([`https://objects/${objectOf(es, 'gloss')}`, `https://objects/${objectOf(de, 'gloss')}`]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 
 	it('makes a new gloss current, keeping the older one stored but not shown', async () => {
 		const t = convexTest(schema, modules), { entryId, sourceId } = await make(t), jobId = await ask(t, sourceId);
 		const old = await t.run((ctx) => ctx.db.insert('translations', { sourceId, entryId, kind: 'gloss', language: 'de', object: 'learnsubs/stored/old-de.lse', engine: {}, cues: 2, units: 2, current: true }));
-		await t.mutation(internal.jobs.report, { jobId, events: [additionDone(jobId)] });
+		await deliver(t, jobId, [gloss(jobId, 'de'), DONE]);
 		expect(await t.run((ctx) => ctx.db.get(old))).toMatchObject({ current: false, object: 'learnsubs/stored/old-de.lse' });
 		expect((await translations(t)).filter((x) => x.language === 'de' && x.current)).toMatchObject([{ jobId }]);
 		const urls = await t.query(api.entries.layerUrls, { sourceId });
-		expect(urls!.translations).toContain(`https://objects/${objectOf(jobId, 'translation-0')}`);
+		expect(urls!.translations).toContain(`https://objects/${objectOf(jobId, 'gloss')}`);
 		expect(urls!.translations).not.toContain('https://objects/learnsubs/stored/old-de.lse');
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 
 	it.each([
-		['a new source', (d: ReturnType<typeof additionDone>, jobId: Id<'jobs'>) => ({ ...d, source: layersDone(jobId).source })],
-		['another language', (d: ReturnType<typeof additionDone>, jobId: Id<'jobs'>) => ({ ...d, translations: [gloss(jobId, 'fr')] })],
-		['two translations', (d: ReturnType<typeof additionDone>, jobId: Id<'jobs'>) => ({ ...d, translations: [gloss(jobId, 'de'), gloss(jobId, 'es', 1)] })]
+		['a source', (jobId: Id<'jobs'>) => source(jobId)],
+		['another language', (jobId: Id<'jobs'>) => gloss(jobId, 'fr')],
+		['subtitles', (jobId: Id<'jobs'>) => subtitles(jobId, 'de')]
 	])('fails an addition that reports %s, publishing nothing', async (_, wrong) => {
 		const t = convexTest(schema, modules), { sourceId } = await make(t), jobId = await ask(t, sourceId);
-		await t.mutation(internal.jobs.report, { jobId, events: [wrong(additionDone(jobId), jobId)] });
-		expect((await t.query(api.jobs.get, { jobId }))?.status).toBe('failed');
+		await deliver(t, jobId, [wrong(jobId), DONE]);
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: 'The pipeline made something other than this translation.' });
 		expect(await translations(t)).toHaveLength(2);
 		expect(await t.run((ctx) => ctx.db.query('sources').collect())).toHaveLength(1);
+		expect(await t.run((ctx) => ctx.db.query('entries').collect())).toHaveLength(1);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+
+	it('fails an addition that reports a second translation, and one that says done with none: the one it published stays', async () => {
+		const t = convexTest(schema, modules), { sourceId } = await make(t), two = await ask(t, sourceId), none = await ask(t, sourceId, 'es');
+		for (const jobId of [two, none]) uploadedObjects.set(objectOf(jobId, 'gloss'), 'sealed');
+		await deliver(t, two, [gloss(two, 'de'), gloss(two, 'fr'), DONE]);
+		await deliver(t, none, [DONE]);
+		expect(await t.query(api.jobs.get, { jobId: two })).toMatchObject({ status: 'failed', error: 'The pipeline made something other than this translation.' });
+		expect(await t.query(api.jobs.get, { jobId: none })).toMatchObject({ status: 'failed', error: 'The pipeline ended without its translation.' });
+		expect((await translations(t)).slice(2)).toMatchObject([{ jobId: two, language: 'de', current: true }]);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		expect([...uploadedObjects.keys()]).toEqual([objectOf(two, 'gloss')]);
 	});
 
 	it('fails an addition whose source was taken out while it ran, leaving none of its objects', async () => {
@@ -485,8 +567,8 @@ describe('adding a translation to a source', () => {
 			for (const x of await ctx.db.query('translations').collect()) await ctx.db.delete(x._id);
 			await ctx.db.delete(sourceId);
 		});
-		uploadedObjects.set(objectOf(jobId, 'translation-0'), 'sealed');
-		await t.mutation(internal.jobs.report, { jobId, events: [additionDone(jobId)] });
+		uploadedObjects.set(objectOf(jobId, 'gloss'), 'sealed');
+		await deliver(t, jobId, [gloss(jobId, 'de'), DONE]);
 		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: expect.stringMatching(/taken out/) });
 		expect(await translations(t)).toEqual([]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -495,7 +577,7 @@ describe('adding a translation to a source', () => {
 
 	it('leaves none of a failed addition\'s objects, and still lets a job fail for its own reasons', async () => {
 		const t = convexTest(schema, modules), { sourceId } = await make(t), jobId = await ask(t, sourceId);
-		uploadedObjects.set(objectOf(jobId, 'translation-0'), 'sealed');
+		uploadedObjects.set(objectOf(jobId, 'gloss'), 'sealed');
 		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error: 'could not be reported' }] });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 		expect(uploadedObjects.size).toBe(0);
@@ -519,15 +601,14 @@ describe('adding a translation to a source', () => {
 
 		it('waits for its upload, having admitted nothing, then starts as an addition with no gloss', async () => {
 			const t = convexTest(schema, modules), { entryId, sourceId } = await make(t), jobId = await addSubtitles(t, sourceId);
-			expect(await row(t, jobId)).toMatchObject({ status: 'uploading', sourceId, entryId, target: 'de', trLanguage: 'de', trChars: 1000 });
-			expect((await row(t, jobId))!.generateGloss).toBeUndefined();
+			expect(await row(t, jobId)).toMatchObject({ kind: 'subtitles', status: 'uploading', sourceId, entryId, target: 'de', trLanguage: 'de', trChars: 1000 });
 			expect((await row(t, jobId))!.estimate).toBeUndefined();
 			await expect(t.mutation(api.jobs.start, { jobId, key })).rejects.toThrow(/no subtitles uploaded/);
 			await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs', bytes: 1 });
 			await t.mutation(api.jobs.start, { jobId, key });
 			expect(await row(t, jobId)).toMatchObject({ status: 'queued', q: { trChars: 1000, noGloss: true, translations: 1, align: false, aids: false } });
 			expect((await row(t, jobId))!.q!.transcriber).toBeUndefined();
-			expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ addition: true, addsSubtitles: true,
+			expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ kind: 'subtitles',
 				stages: [{ id: 'extract', state: 'done' }, { id: 'pair' }, { id: 'influence' }] });
 		});
 
@@ -568,7 +649,7 @@ describe('adding a translation to a source', () => {
 			const [first, second] = [await uploaded(t, sourceId), await uploaded(t, sourceId)]; // neither has started
 			await t.mutation(api.jobs.start, { jobId: first, key });
 			await expect(t.mutation(api.jobs.start, { jobId: second, key })).rejects.toMatchObject({ data: { code: 'make.glossInProgress' } });
-			await t.mutation(internal.jobs.report, { jobId: first, events: [subtitlesDone(first)] });
+			await deliver(t, first, [subtitles(first), DONE]);
 			await expect(t.mutation(api.jobs.start, { jobId: second, key })).rejects.toMatchObject({ data: { code: 'make.alreadyHasSubtitles', params: { language: 'de' } } });
 			const third = await uploaded(t, sourceId, { target: 'es' });
 			await t.run((ctx) => ctx.db.delete(sourceId));
@@ -590,28 +671,27 @@ describe('adding a translation to a source', () => {
 
 		it('publishes one current translation of kind subtitles, which leaves the gloss in the language alone', async () => {
 			const t = convexTest(schema, modules), { entryId, sourceId } = await make(t), glossed = await ask(t, sourceId);
-			await t.mutation(internal.jobs.report, { jobId: glossed, events: [additionDone(glossed)] });
-			const jobId = await started(t, sourceId), event = subtitlesDone(jobId);
-			expect(event.translations[0].provenance).toBe('provided');
-			await t.mutation(internal.jobs.report, { jobId, events: [event] });
+			await deliver(t, glossed, [gloss(glossed, 'de'), DONE]);
+			const jobId = await started(t, sourceId);
+			await deliver(t, jobId, [subtitles(jobId), DONE]);
 			expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'done', entryId, sourceId });
 			const added = (await translations(t)).filter((x) => x.language === 'de');
 			expect(added.map((x) => [x.kind, x.current])).toEqual([['gloss', true], ['subtitles', true]]);
-			expect(added[1]).toMatchObject({ sourceId, jobId, object: objectOf(jobId, 'translation-0'), engine: { pair: 'pairer', influence: 'jev' } });
+			expect(added[1]).toMatchObject({ sourceId, jobId, object: objectOf(jobId, 'subtitles'), engine: SUBTITLES_ENGINE });
 			expect(added[1].engine).not.toHaveProperty('gloss');
 		});
 
 		it('fails a report of a gloss instead, and an ordinary addition reporting subtitles', async () => {
 			const t = convexTest(schema, modules), { sourceId } = await make(t), jobId = await started(t, sourceId), glossing = await ask(t, sourceId, 'es');
-			await t.mutation(internal.jobs.report, { jobId, events: [additionDone(jobId)] });
-			await t.mutation(internal.jobs.report, { jobId: glossing, events: [subtitlesDone(glossing, 'es')] });
+			await deliver(t, jobId, [gloss(jobId, 'de'), DONE]);
+			await deliver(t, glossing, [subtitles(glossing, 'es'), DONE]);
 			for (const id of [jobId, glossing]) expect(await t.query(api.jobs.get, { jobId: id })).toMatchObject({ status: 'failed', error: 'The pipeline made something other than this translation.' });
 			expect(await translations(t)).toHaveLength(2);
 		});
 
 		it('leaves none of a failed job\'s objects: its output at once, its upload after the time reports keep it', async () => {
 			const t = convexTest(schema, modules), { sourceId } = await make(t), jobId = await started(t, sourceId);
-			uploadedObjects.set(objectOf(jobId, 'translation-0'), 'sealed');
+			uploadedObjects.set(objectOf(jobId, 'subtitles'), 'sealed');
 			uploadedObjects.set(`jobs/${jobId}/tr_subs`, 'text');
 			await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error: 'this video\'s key doesn\'t open the learnsub' }] });
 			await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -632,14 +712,6 @@ describe('adding a translation to a source', () => {
 			expect(await row(t, cancelled)).toBeNull(); // gone with the week an abandoned upload is kept
 			expect(await addSubtitles(t, sourceId)).toBeDefined();
 		});
-	});
-
-	it('still marks jobs from before sources as additions', async () => {
-		const t = convexTest(schema, modules), { entryId } = await make(t);
-		const jobId = await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, baseEntry: entryId, baseKey: 'learnsubs/old.lse', status: 'done', stages: [], inputs: [] }));
-		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ addition: true });
-		const made = await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, status: 'done', stages: [], inputs: [] }));
-		expect(await t.query(api.jobs.get, { jobId: made })).toMatchObject({ addition: false, inFamily: false });
 	});
 });
 
@@ -668,7 +740,7 @@ describe('making a new source in a family', () => {
 		await t.run((ctx) => ctx.db.patch(entryId, { workId: work }));
 		const jobId = await ask(t, entryId, { title: 'Not this', year: 2020 });
 		expect(await row(t, jobId)).toMatchObject({ entryId, workId: work, title: 'Family title', year: 1999, anchorOffsetSeconds, status: 'uploading' });
-		expect((await t.query(api.jobs.get, { jobId }))!.addition).toBe(false);
+		expect((await t.query(api.jobs.get, { jobId }))!.kind).toBe('source');
 	});
 	it('refuses an identity, another language, a track the file has no row for, a file that isn\'t a member, and an entry that\'s gone', async () => {
 		const t = convexTest(schema, modules), { entryId } = await family(t);
@@ -723,9 +795,9 @@ describe('making a new source in a family', () => {
 			await ctx.db.insert('counters', { name: 'entry_words', value: 4 });
 		});
 		await started(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'stage', id: 'gloss' }, layersDone(jobId)] });
+		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'stage', id: 'gloss' }, ...entryEvents(jobId)] });
 		const job = await t.query(api.jobs.get, { jobId });
-		expect(job).toMatchObject({ status: 'done', entryId, addition: false, inFamily: true });
+		expect(job).toMatchObject({ status: 'done', entryId, kind: 'source' });
 		const sources = await rows(t, 'sources');
 		expect(sources.map((s) => s._id)[0]).toBe(sourceId);
 		expect(sources[1]).toMatchObject({ entryId, jobId, kind: 'subtitles', object: objectOf(jobId, 'source'), anchorOffsetSeconds });
@@ -742,10 +814,20 @@ describe('making a new source in a family', () => {
 		expect((await t.query(api.entries.layers, { entryId })).sources.map((s) => s._id)).toEqual([sourceId, sources[1]._id]);
 		expect((await t.query(api.entries.byFile, { fp: jobInput.fp, keyId: 'k' }))[0].entry.words).toBe(4);
 	});
+	it('never publishes a second source for a job in a family either, and keeps the first with what was made of it', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await ask(t, entryId);
+		await started(t, jobId);
+		await deliver(t, jobId, [source(jobId), gloss(jobId)]);
+		const before = [await rows(t, 'sources'), await rows(t, 'translations')];
+		await deliver(t, jobId, [{ ...source(jobId), words: 9 }]);
+		expect(await row(t, jobId)).toMatchObject({ status: 'failed', error: 'The pipeline made a second source for this job.', entryId });
+		expect([await rows(t, 'sources'), await rows(t, 'translations')]).toEqual(before);
+		expect(before[0]).toHaveLength(2);
+	});
 	it('gives a viewer on the same file no offset to apply', async () => {
 		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await ask(t, entryId);
 		await started(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const access = (await t.query(api.compatibility.fileAccess, { entryId, fp: jobInput.fp, keyId: 'k' }))!;
 		const { sources } = await t.query(api.entries.layers, { entryId });
 		const made = sources.find((s) => s.anchorOffsetSeconds === anchorOffsetSeconds)!;
@@ -754,7 +836,7 @@ describe('making a new source in a family', () => {
 		const job = (await t.query(api.jobs.get, { jobId }))!;
 		expect(job.memberOffsetSeconds).toBe(anchorOffsetSeconds);
 	});
-	it('records an offset of 0 when none is sent, which is what marks it as joining the family', async () => {
+	it('records an offset of 0 when none is sent', async () => {
 		const t = convexTest(schema, modules), { entryId } = await family(t);
 		const jobId = await t.mutation(api.jobs.create, { ...createInput, key, audioTrack: 3, entryId });
 		expect((await row(t, jobId))!.anchorOffsetSeconds).toBe(0);
@@ -769,33 +851,33 @@ describe('making a new source in a family', () => {
 			return entryId;
 		};
 		const track = async (t: TestConvex<typeof schema>, entryId: Id<'entries'>) => (await t.query(api.entries.byId, { id: entryId }))?.audioTrack;
-		const insert = (t: TestConvex<typeof schema>, entryId: Id<'entries'>, audioTrack: number, more: object) => t.run((ctx) =>
-			ctx.db.insert('jobs', { ...jobInput, entryId, audioTrack, status: 'done', stages: [], inputs: [], ...more }));
+		const insert = (t: TestConvex<typeof schema>, entryId: Id<'entries'>, audioTrack: number, kind: Doc<'jobs'>['kind'], more: object = {}) => t.run((ctx) =>
+			ctx.db.insert('jobs', { ...jobInput, kind, entryId, audioTrack, status: 'done', stages: [], inputs: [], ...more }));
 
 		it('takes nothing from a stranger\'s new source, started or finished', async () => {
 			const t = convexTest(schema, modules), entryId = await trackless(t), jobId = await ask(t, entryId, { audioTrack: 9 });
 			expect(await track(t, entryId)).toBeUndefined();
 			await started(t, jobId);
-			await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+			await deliver(t, jobId, entryEvents(jobId));
 			expect((await row(t, jobId))!.status).toBe('done');
 			expect(await track(t, entryId)).toBeUndefined();
 		});
-		it('takes nothing from an addition, of now or from before sources', async () => {
+		it('takes nothing from an added gloss or added subtitles', async () => {
 			const t = convexTest(schema, modules), entryId = await trackless(t);
 			const sourceId = (await rows(t, 'sources'))[0]._id;
-			await insert(t, entryId, 9, { sourceId });
-			await insert(t, entryId, 8, { baseEntry: entryId });
+			await insert(t, entryId, 9, 'gloss', { sourceId });
+			await insert(t, entryId, 8, 'subtitles', { sourceId });
 			expect(await track(t, entryId)).toBeUndefined();
 		});
 		it('takes it from the job that made the entry, past those that joined it first', async () => {
 			const t = convexTest(schema, modules), entryId = await trackless(t);
-			await insert(t, entryId, 9, { anchorOffsetSeconds: 0 });
-			await insert(t, entryId, 4, {});
+			await insert(t, entryId, 9, 'source', { anchorOffsetSeconds: 0 });
+			await insert(t, entryId, 4, 'entry');
 			expect(await track(t, entryId)).toBe(4);
 		});
 		it('takes nothing from a job that hasn\'t finished', async () => {
 			const t = convexTest(schema, modules), entryId = await trackless(t);
-			await insert(t, entryId, 4, { status: 'running' });
+			await insert(t, entryId, 4, 'entry', { status: 'running' });
 			expect(await track(t, entryId)).toBeUndefined();
 		});
 	});
@@ -807,15 +889,15 @@ describe('making a new source in a family', () => {
 		});
 		const jobId = await ask(t, entryId);
 		await started(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		expect((await t.query(api.jobs.get, { jobId }))!.memberOffsetSeconds).toBe(anchorOffsetSeconds);
 	});
 	it('tells a job\'s page the offset of the member an addition came from', async () => {
 		const t = convexTest(schema, modules), { sourceId } = await family(t);
 		const jobId = await t.mutation(api.jobs.addTranslation, { sourceId, fp: jobInput.fp, size: jobInput.size, key, target: 'de' });
 		expect((await t.query(api.jobs.get, { jobId }))!.memberOffsetSeconds).toBeUndefined(); // not until it's done
-		await t.mutation(internal.jobs.report, { jobId, events: [additionDone(jobId)] });
-		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ sourceId, memberOffsetSeconds: anchorOffsetSeconds, addition: true });
+		await deliver(t, jobId, [gloss(jobId, 'de'), DONE]);
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ sourceId, memberOffsetSeconds: anchorOffsetSeconds, kind: 'gloss' });
 	});
 	it('fails without charging when the entry goes before it starts', async () => {
 		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await ask(t, entryId);
@@ -846,7 +928,7 @@ describe('making a new source in a family', () => {
 		await t.run((ctx) => ctx.db.patch(jobId, { status: 'running', userId: user, margin: 0.5, free: undefined, estimate: { low: 1, high: 1_000_000 } as never }));
 		await t.mutation(internal.jobs.report, { jobId, events: [{ type: 'spend', kind: 'gloss', usd: 1 }] });
 		await t.mutation(internal.entries.remove, { no: 1 });
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const job = await row(t, jobId);
 		expect(job).toMatchObject({ status: 'failed' });
 		expect(job!.charged).toBeUndefined();
@@ -865,8 +947,172 @@ describe('making a new source in a family', () => {
 		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await ask(t, entryId);
 		await started(t, jobId);
 		await t.run((ctx) => ctx.db.insert('jobMedia', { jobId, wrappedKey: 'w', context: 'c', profile: { version: 1, video: { start: 0, end: 1 }, audio: { start: 0, end: 1, track: 3, language: 'ja' } }, reference: { version: 1, windows: [] } }));
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		expect(await rows(t, 'entryMedia')).toEqual([]);
 		expect(await t.run((ctx) => ctx.db.query('jobMedia').collect())).toEqual([]);
+	});
+});
+
+describe('a job\'s kind', () => {
+	const key = 'b'.repeat(64);
+	/** An entry with one source, of which the job's file is a member on track 3. */
+	const family = (t: TestConvex<typeof schema>) => t.run(async (ctx) => {
+		const entryId = await ctx.db.insert('entries', { no: 1, title: 'Family title', lang: 'ja', minutes: 90, audioTrack: 3 });
+		const sourceId = await ctx.db.insert('sources', { entryId, kind: 'transcript', object: 'learnsubs/stored/source.lse', engine: {}, anchorOffsetSeconds: 0, cues: 2, words: 4 });
+		await ctx.db.insert('files', { fp: jobInput.fp, size: jobInput.size, entryId, audioTrack: 3, subtitleOffsetSeconds: 0 });
+		return { entryId, sourceId };
+	});
+	const made = (t: TestConvex<typeof schema>, more = {}) => t.mutation(api.jobs.create, { ...createInput, key, audioTrack: 3, ...more });
+	const added = (t: TestConvex<typeof schema>, sourceId: Id<'sources'>, kind: 'gloss' | 'subtitles', target: string) =>
+		t.mutation(api.jobs.addTranslation, { sourceId, fp: jobInput.fp, size: jobInput.size, key, target, kind, ...(kind === 'subtitles' && { trChars: 1000 }) });
+	const row = (t: TestConvex<typeof schema>, jobId: Id<'jobs'>) => t.run((ctx) => ctx.db.get(jobId));
+
+	it('a new job is an entry job', async () => {
+		const t = convexTest(schema, modules), jobId = await made(t);
+		expect(await row(t, jobId)).toMatchObject({ kind: 'entry' });
+		expect((await row(t, jobId))!.generateGloss).toBeUndefined();
+		const shown = (await t.query(api.jobs.get, { jobId }))!;
+		expect(shown.kind).toBe('entry');
+		for (const gone of ['addition', 'addsSubtitles', 'inFamily']) expect(shown).not.toHaveProperty(gone);
+	});
+	it('a job in a family is a source job', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await made(t, { entryId });
+		expect(await row(t, jobId)).toMatchObject({ kind: 'source', entryId });
+		expect((await t.query(api.jobs.get, { jobId }))!.kind).toBe('source');
+	});
+	it('an added gloss and added subtitles say so', async () => {
+		const t = convexTest(schema, modules), { sourceId } = await family(t);
+		const gloss = await added(t, sourceId, 'gloss', 'de'), subtitles = await added(t, sourceId, 'subtitles', 'fr');
+		expect(await row(t, gloss)).toMatchObject({ kind: 'gloss', sourceId });
+		expect(await row(t, subtitles)).toMatchObject({ kind: 'subtitles', sourceId, trLanguage: 'fr' });
+		expect((await t.query(api.jobs.get, { jobId: gloss }))!.kind).toBe('gloss');
+		expect((await t.query(api.jobs.get, { jobId: subtitles }))!.kind).toBe('subtitles');
+		for (const jobId of [gloss, subtitles]) expect((await row(t, jobId))!.generateGloss).toBeUndefined();
+	});
+	it('the pipeline is sent the job\'s kind', async () => {
+		const t = convexTest(schema, modules), { entryId, sourceId } = await family(t);
+		vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid'); vi.stubEnv('PIPELINE_SECRET', 'fixture'); vi.stubEnv('LIBRARY_KEY_SECRET', 'c'.repeat(64));
+		const sent: unknown[] = [];
+		vi.stubGlobal('fetch', vi.fn(async (_url: unknown, opts: RequestInit) => { sent.push(JSON.parse(opts.body as string).kind); return new Response('{}'); }));
+		const entry = await made(t), source = await made(t, { entryId });
+		const gloss = await added(t, sourceId, 'gloss', 'de'), subtitles = await added(t, sourceId, 'subtitles', 'fr');
+		for (const jobId of [entry, source]) await t.run((ctx) => ctx.db.patch(jobId, { status: 'queued', inputs: [{ role: 'audio', key: 'audio' }] }));
+		await t.run((ctx) => ctx.db.patch(subtitles, { status: 'queued', inputs: [{ role: 'tr_subs', key: 'subs' }] }));
+		for (const jobId of [entry, source, gloss, subtitles]) await t.action(internal.jobs.dispatch, { jobId });
+		expect(sent).toEqual(['entry', 'source', 'gloss', 'subtitles']);
+	});
+});
+
+describe('what a job has published, for its rerun', () => {
+	const made = async (t: TestConvex<typeof schema>, more: { target?: string; trLanguage?: string } = {}) => {
+		const jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0, ...more });
+		await asDispatched(t, jobId);
+		return jobId;
+	};
+	const published = (t: TestConvex<typeof schema>, jobId: Id<'jobs'>) => t.query(internal.jobs.published, { jobId });
+	const resume = (t: TestConvex<typeof schema>, jobId: Id<'jobs'>, secret = 'pipeline-secret') =>
+		t.fetch('/pipeline/resume', { method: 'POST', headers: { authorization: `Bearer ${secret}` }, body: JSON.stringify({ job_id: jobId }) });
+
+	it('tells a rerun what its job has published', async () => {
+		const t = convexTest(schema, modules), jobId = await made(t, { target: 'de', trLanguage: 'es' });
+		const signed = `https://objects/${objectOf(jobId, 'source')}`;
+		await deliver(t, jobId, [source(jobId)]);
+		expect(await published(t, jobId)).toEqual({ source: signed, translations: [] });
+		await deliver(t, jobId, [subtitles(jobId, 'es')]);
+		// One replaced since is still the job's: a rerun doesn't make it again.
+		await t.run(async (ctx) => { for (const x of await ctx.db.query('translations').collect()) await ctx.db.patch(x._id, { current: false }); });
+		expect(await published(t, jobId)).toEqual({ source: signed, translations: ['subtitles'] });
+		// The pipeline asks over its callback, with its secret.
+		vi.stubEnv('PIPELINE_SECRET', 'pipeline-secret');
+		expect((await resume(t, jobId, 'pipeline-secreT')).status).toBe(401);
+		const answer = await resume(t, jobId);
+		expect(answer.status).toBe(200);
+		expect(await answer.json()).toEqual({ source: signed, translations: ['subtitles'] });
+		// A job that ended has nothing to resume.
+		await deliver(t, jobId, [gloss(jobId, 'de'), DONE]);
+		expect(await published(t, jobId)).toBeNull();
+		// An added translation has no source of its own: only its translation, once published.
+		const [made_] = await t.run((ctx) => ctx.db.query('sources').collect());
+		const added = await t.mutation(api.jobs.addTranslation, { sourceId: made_._id, fp: jobInput.fp, size: jobInput.size, key: createInput.key, target: 'fr' });
+		expect(await published(t, added)).toEqual({ source: null, translations: [] });
+		await deliver(t, added, [gloss(added, 'fr')]);
+		expect(await published(t, added)).toEqual({ source: null, translations: ['gloss'] });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('tells a fresh job nothing is published', async () => {
+		const t = convexTest(schema, modules), jobId = await made(t), other = await made(t, { trLanguage: 'es' });
+		// Another job's source and translation aren't this one's.
+		await deliver(t, other, [source(other), gloss(other)]);
+		expect(await published(t, jobId)).toEqual({ source: null, translations: [] });
+		vi.stubEnv('PIPELINE_SECRET', 'pipeline-secret');
+		expect(await (await resume(t, jobId)).json()).toEqual({ source: null, translations: [] });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('refuses a rerun of a job that has ended or not started, before it does anything', async () => {
+		vi.stubEnv('PIPELINE_SECRET', 'pipeline-secret');
+		const t = convexTest(schema, modules), done = await made(t), failed = await made(t, { trLanguage: 'es' });
+		await deliver(t, done, entryEvents(done));
+		await deliver(t, failed, [source(failed), { type: 'failed', error: 'boom' }]);
+		const uploading = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0 });
+		for (const jobId of [done, failed, uploading]) {
+			expect(await published(t, jobId)).toBeNull();
+			const answer = await resume(t, jobId);
+			expect(answer.status).toBe(409);
+			expect(await answer.text()).toBe('the job is not running');
+		}
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+});
+
+describe('stage times', () => {
+	it('stamps a stage when it starts and when it is done, once', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0 });
+		await asDispatched(t, jobId);
+		const stage = async (id: string) => (await t.query(api.jobs.get, { jobId }))!.stages.find((s) => s.id === id)!;
+		const report = (e: { id: string; state?: 'active' | 'done'; done?: number; total?: number }) =>
+			t.mutation(internal.jobs.report, { jobId, events: [{ type: 'stage', ...e }] });
+		const t0 = Date.now(), at = (s: number) => t0 + s * 1000;
+		await report({ id: 'transcribe', state: 'active', total: 90 });
+		expect(await stage('transcribe')).toMatchObject({ state: 'active', startedAt: at(0) });
+		expect((await stage('transcribe')).finishedAt).toBeUndefined();
+		vi.advanceTimersByTime(1000);
+		await report({ id: 'transcribe', state: 'active', done: 30 });
+		vi.advanceTimersByTime(1000);
+		await report({ id: 'transcribe', state: 'done', done: 90 });
+		expect(await stage('transcribe')).toMatchObject({ state: 'done', startedAt: at(0), finishedAt: at(2) });
+		// Reported again, as a rerun's would be: neither changes.
+		vi.advanceTimersByTime(1000);
+		await report({ id: 'transcribe', state: 'active', done: 0 });
+		await report({ id: 'transcribe', state: 'done', done: 90 });
+		expect(await stage('transcribe')).toMatchObject({ startedAt: at(0), finishedAt: at(2) });
+		// Done without being reported active first: started then too.
+		await report({ id: 'align', done: 5, total: 5 });
+		expect(await stage('align')).toMatchObject({ state: 'done', startedAt: at(3), finishedAt: at(3) });
+		// The job ending done finishes a stage still running; one that never ran gets no times from it.
+		vi.advanceTimersByTime(1000);
+		await report({ id: 'gloss', state: 'active' });
+		vi.advanceTimersByTime(1000);
+		await deliver(t, jobId, entryEvents(jobId));
+		const job = (await t.query(api.jobs.get, { jobId }))!;
+		expect(job.status).toBe('done');
+		expect(await stage('gloss')).toMatchObject({ state: 'done', startedAt: at(4), finishedAt: at(5) });
+		for (const id of ['pair', 'influence']) {
+			expect(await stage(id)).toMatchObject({ state: 'done' });
+			expect(await stage(id)).not.toHaveProperty('startedAt');
+			expect(await stage(id)).not.toHaveProperty('finishedAt');
+		}
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+});
+
+describe('translation subtitles\' language', () => {
+	it('refuses to start a job given translation subtitles without saying their language', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0, trChars: 10 });
+		for (const role of ['audio', 'tr_subs'] as const) await t.mutation(api.jobs.uploadUrl, { jobId, key: createInput.key, role, bytes: 1 });
+		await expect(t.mutation(api.jobs.start, { jobId, key: createInput.key })).rejects.toMatchObject({ data: { code: 'make.badSubtitleLanguage' } });
+		expect((await t.run((ctx) => ctx.db.get(jobId)))!.status).toBe('uploading');
+		await t.run((ctx) => ctx.db.patch(jobId, { trLanguage: 'es' }));
+		await t.mutation(api.jobs.start, { jobId, key: createInput.key });
+		expect((await t.run((ctx) => ctx.db.get(jobId)))!.status).toBe('queued');
 	});
 });

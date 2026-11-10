@@ -124,7 +124,17 @@ describe('reports about a job', () => {
 		expect(objects.get(first.files[0].key)).toContain('こんにちは');
 		expect(second.files).toEqual([]);
 		const [d] = await details(t);
-		expect(d.job).toMatchObject({ status: 'failed', error: 'boom', log: [{ stage: 'transcribe', text: 'starting' }] });
+		expect(d.job).toMatchObject({ status: 'failed', error: 'boom', kind: 'entry', log: [{ stage: 'transcribe', text: 'starting' }] });
+	});
+	it('snapshot a job from before jobs said their kind, without one', async () => {
+		const t = convexTest(schema, modules), jobId = await failedJob(t);
+		await t.run(async (ctx) => { const { _id, _creationTime, kind, ...old } = (await ctx.db.get(jobId))!; await ctx.db.replace(jobId, old); });
+		stubFetch();
+		await t.action(api.reports.submit, { ...report, jobId });
+		await settle(t);
+		const [d] = await details(t);
+		expect(d.job).toMatchObject({ status: 'failed', error: 'boom' });
+		expect(d.job).not.toHaveProperty('kind');
 	});
 	it('copy nothing once the subtitles are past keeping, and ignore a malformed job id', async () => {
 		const t = convexTest(schema, modules), jobId = await failedJob(t);

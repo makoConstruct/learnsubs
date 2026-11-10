@@ -417,7 +417,7 @@
 			const s = streams(file, sources), summary = s && { streams: s };
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, lang: selectedLang, title: selectedTitle,
-				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, generateGloss: true, formatVersion: LAYERS_VERSION,
+				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, formatVersion: LAYERS_VERSION,
 				...(identity && { identity }), ...(family && access && { entryId: family._id, anchorOffsetSeconds: access.offset }),
 				target, ...(trSubs.kind !== 'none' && { trLanguage: translationLanguage }),
 				...(subs.src && { srcChars: counts.srcChars }), ...(subs.tr && { trChars: counts.trChars }), ...summary

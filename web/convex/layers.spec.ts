@@ -15,7 +15,7 @@ const modules = {
 async function family(t: TestConvex<typeof schema>) {
 	return t.run(async ctx => {
 		const entryId = await ctx.db.insert('entries', { no: 1, title: 'Film', lang: 'ja', minutes: 90 });
-		const jobId = await ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, lang: 'ja', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [] });
+		const jobId = await ctx.db.insert('jobs', { kind: 'source', fp: 'fp1-x', size: 1, lang: 'ja', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [], entryId, anchorOffsetSeconds: 1.5 });
 		const a = await ctx.db.insert('sources', { entryId, kind: 'transcript', object: 'sources/a.lse', engine: { transcribe: 'engine-a' }, anchorOffsetSeconds: 1.5, cues: 100, words: 500, jobId });
 		const b = await ctx.db.insert('sources', { entryId, kind: 'subtitles', object: 'sources/b.lse', engine: {}, anchorOffsetSeconds: 0, cues: 90, words: 450 });
 		const layer = (language: string, object: string, current: boolean) => ctx.db.insert('translations', { sourceId: a, entryId, kind: 'gloss', language, object, engine: { gloss: 'engine-t' }, cues: object.length, units: 7, current, jobId });

@@ -4,7 +4,7 @@ import { internal } from './_generated/api';
 import { v } from 'convex/values';
 import { r2 } from './r2';
 import { identitySnapshot } from './identity';
-import { firstSource, groupKey, syncGroup } from './library';
+import { firstSource, groupKey, subtitlesFirst, syncGroup } from './library';
 
 // The archive totals, kept in two `counters` rows by entryAdded and backfill.
 const counter = (db: DatabaseReader, name: 'entries' | 'entry_words') => db.query('counters').withIndex('by_name', (q) => q.eq('name', name)).unique();
@@ -77,7 +77,7 @@ async function takeOut(db: DatabaseWriter, no: number) {
 		...translations
 	];
 	for (const row of rows) await db.delete(row._id);
-	// One still going keeps it, dangling: it would otherwise pass for a new family's job. Its publishing fails (jobs.ts refusal).
+	// One still going keeps it, dangling: it would otherwise pass for a new family's job. Its next layer fails it (jobs.ts report).
 	for (const job of await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', id)).collect())
 		if (job.status === 'done' || job.status === 'failed') await db.patch(job._id, { entryId: undefined });
 	await db.delete(id);
@@ -148,9 +148,10 @@ export const removeSource = internalMutation({
 		const sources = await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entry._id)).collect();
 		// An entry with no source blocks releases.
 		if (sources.length === 1) throw new Error(`Source ${sourceId} is entry ${no}'s last: remove the entry instead, with entries:remove or entries:retire.`);
-		// One making a new source reads the family's oldest first (jobs.ts _inputs).
+		// One making a new source reads the family's oldest first (jobs.ts _inputs), and one that made this source is still
+		// making its translations. (`kind` as the row has it: a job from before jobs said theirs is neither.)
 		const oldest = sources[0]._id === sourceId;
-		const job = (await activeJobs(ctx.db, entry._id)).find((j) => j.sourceId === sourceId || (oldest && j.sourceId === undefined));
+		const job = (await activeJobs(ctx.db, entry._id)).find((j) => j.sourceId === sourceId || j._id === source.jobId || (oldest && j.kind === 'source'));
 		if (job) throw new Error(`Job ${job._id} is ${job.status} and needs this source. Try again when it has ended.`);
 		const translations = await ctx.db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect();
 		for (const row of [...translations, source]) await ctx.db.delete(row._id);
@@ -196,8 +197,7 @@ export const byFile = query({
 });
 
 /** An entry as viewers read it: its words counted from its source, and its series if it is an episode. Entries made
- * before audioTrack was stored can recover it from the job that made them: finished, and neither adding a translation
- * nor a source to a family that existed. */
+ * before audioTrack was stored can recover it from the job that made them: finished, and of kind entry. */
 async function shown(db: DatabaseReader, entry: Doc<'entries'> | null) {
 	if (!entry) return null;
 	const words = (await firstSource(db, entry._id))?.words ?? 0;
@@ -205,14 +205,16 @@ async function shown(db: DatabaseReader, entry: Doc<'entries'> | null) {
 	if (entry.workId) entry = { ...entry, media: await identitySnapshot(db, entry.workId) ?? entry.media };
 	if (entry.audioTrack !== undefined) return { ...entry, words, seriesId };
 	const job = (await db.query('jobs').withIndex('by_entry', (q) => q.eq('entryId', entry!._id)).collect())
-		.find((j) => j.status === 'done' && j.sourceId === undefined && j.baseEntry === undefined && j.anchorOffsetSeconds === undefined);
+		.find((j) => j.status === 'done' && j.kind === 'entry'); // not kindOf: this reads every job, and only the newer have one
 	return { ...entry, words, seriesId, ...(job?.audioTrack === undefined ? {} : { audioTrack: job.audioTrack }) };
 }
 
+/** A source's current translations as they list: subtitles first, each kind in the order it was made. */
 export const currentTranslations = async (db: DatabaseReader, sourceId: Id<'sources'>) =>
-	(await db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect()).filter((x) => x.current);
+	subtitlesFirst((await db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect()).filter((x) => x.current));
 
-/** An entry's layers, oldest source first: public kinds, dates, counts and alignment offsets, with no object keys, engines or jobs. */
+/** An entry's layers, oldest source first: public kinds, dates, counts and alignment offsets, with no object keys, engines or jobs.
+ * A source may have no translation yet: it is published before they are (jobs.ts report). */
 export const layers = query({
 	args: { entryId: v.id('entries') },
 	handler: async (ctx, { entryId }) => {

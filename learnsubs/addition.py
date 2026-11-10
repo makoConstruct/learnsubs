@@ -1,5 +1,5 @@
-"""Adding a translation to a source layer (serve.run_addition): the stages after alignment run again for the new
-translation only, on the timed source rebuilt from the layer.
+"""Making a translation from a source layer (job.add_translations): the stages after alignment run for it on the timed
+source rebuilt from the layer, in the job that just wrote the layer or in one that adds a translation to a stored one.
 
 The layer (layers.source_layer) keeps each source line's own times and text, the shift the aligner found for it
 (align.estimate_offsets) and each of its words' aligned times as a span of the line. A rebuilt line is at its own

@@ -5,7 +5,7 @@ import type { Id } from './_generated/dataModel';
 import schema from './schema';
 import { entryAdded } from './entries';
 import { r2 } from './r2';
-import { layered, layersDone, asDispatched, objectOf } from './jobs.fixture';
+import { layered, deliver, DONE, entryEvents, gloss, asDispatched, objectOf, source, subtitles } from './jobs.fixture';
 
 vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn() } }));
 const modules = {
@@ -34,7 +34,7 @@ describe('removing an entry', () => {
 			await ctx.db.insert('files', { fp: 'fp1-x', size: 1, entryId: id });
 			const sourceId = (await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', id)).first())!._id;
 			await ctx.db.insert('translations', { sourceId, entryId: id, kind: 'gloss', language: 'fr', object: 'layers/fr.lse', engine: {}, cues: 1, units: 1, current: true });
-			return ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, lang: 'fr', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [], entryId: id });
+			return ctx.db.insert('jobs', { kind: 'entry', fp: 'fp1-x', size: 1, lang: 'fr', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [], entryId: id });
 		});
 		await t.mutation(internal.entries.remove, { no: 2 });
 		expect(await t.query(api.entries.byNo, { no: 2 })).toBeNull();
@@ -53,7 +53,7 @@ describe('removing an entry', () => {
 		const made = async (fp: string) => {
 			const jobId = await t.mutation(api.jobs.create, { fp, size: 1, lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
 			await asDispatched(t, jobId);
-			await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+			await deliver(t, jobId, entryEvents(jobId));
 			return jobId;
 		};
 		const first = await made('fp1-a'), kept = await made('fp1-b');
@@ -79,7 +79,7 @@ describe('removing an entry', () => {
 		])).toEqual([[], [], [], [], []]);
 		expect((await t.query(api.jobs.get, { jobId: first }))!.entryId).toBeUndefined();
 		expect((await t.query(api.library.browse, {})).items).toEqual([expect.objectContaining({ id: workId, entryCount: 1 })]);
-		expect(vi.mocked(r2.deleteObject).mock.calls.map(c => c[1]).sort()).toEqual([objectOf(first, 'source'), objectOf(first, 'translation-0'), 'layers/source.lse', 'layers/fr.lse', 'layers/fr-replaced.lse'].sort());
+		expect(vi.mocked(r2.deleteObject).mock.calls.map(c => c[1]).sort()).toEqual([objectOf(first, 'source'), objectOf(first, 'gloss'), 'layers/source.lse', 'layers/fr.lse', 'layers/fr-replaced.lse'].sort());
 		await made('fp1-c');
 		expect(await t.query(api.entries.byNo, { no: 3 })).not.toBeNull();
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -94,7 +94,8 @@ describe('removing a layer', () => {
 	const addTranslation = (t: T, entryId: Id<'entries'>, sourceId: Id<'sources'>, name: string, current = true, language = 'en', kind: 'gloss' | 'subtitles' = 'gloss', object = `layers/${name}.lse`) =>
 		t.run(ctx => ctx.db.insert('translations', { sourceId, entryId, kind, language, object, engine: {}, cues: 1, units: 1, current }));
 	const addJob = (t: T, status: 'uploading' | 'queued' | 'running' | 'done' | 'failed', entryId: Id<'entries'>, sourceId?: Id<'sources'>) =>
-		t.run(ctx => ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, lang: 'ja', title: 'Film', minutes: 90, status, stages: [], inputs: [], entryId, ...(sourceId ? { sourceId } : {}) }));
+		t.run(ctx => ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, lang: 'ja', title: 'Film', minutes: 90, status, stages: [], inputs: [], entryId,
+			...(sourceId ? { kind: 'gloss' as const, sourceId } : { kind: 'source' as const, anchorOffsetSeconds: 0 }) }));
 	const firstOf = (t: T, entryId: Id<'entries'>) => t.run(async ctx => (await ctx.db.query('sources').withIndex('by_entry', q => q.eq('entryId', entryId)).first())!._id);
 	const translations = (t: T) => t.run(async ctx => (await ctx.db.query('translations').collect()).map(x => [x.object, x.current]));
 	const scheduled = (t: T) => t.run(async ctx => (await ctx.db.system.query('_scheduled_functions').collect()).filter(f => f.name.includes('deleteObjects')).map(f => f.args[0].keys));
@@ -245,6 +246,10 @@ describe('removing a layer', () => {
 			// Dispatch signs the family's oldest source for a job making a new one, whose key must open it.
 			const joining = await addJob(t, 'running', entryId);
 			await expect(t.mutation(internal.entries.removeSource, { no: 1, sourceId })).rejects.toThrow(/job/i);
+			// Nor can the source it has made go, while it is still making its translations.
+			const made = await addSource(t, entryId, 'made', 7, joining);
+			await expect(t.mutation(internal.entries.removeSource, { no: 1, sourceId: made })).rejects.toThrow(/job/i);
+			await t.run(ctx => ctx.db.delete(made));
 			await t.mutation(internal.entries.removeSource, { no: 1, sourceId: later });
 			await t.run(ctx => ctx.db.patch(joining, { status: 'done' }));
 			await t.mutation(internal.entries.removeSource, { no: 1, sourceId });
@@ -275,7 +280,7 @@ describe('removing a layer', () => {
 			expect(await t.query(api.jobs.get, { jobId: made })).toMatchObject({ status: 'done', entryId });
 			expect((await t.query(api.jobs.get, { jobId: made }))!.sourceId).toBeUndefined();
 			// Its page finds no such source in the list and says the learnsub isn't available (open-entry.spec.ts).
-			expect(await t.query(api.jobs.get, { jobId: added })).toMatchObject({ status: 'done', entryId, sourceId: later, addition: true });
+			expect(await t.query(api.jobs.get, { jobId: added })).toMatchObject({ status: 'done', entryId, sourceId: later, kind: 'gloss' });
 			expect((await t.query(api.entries.layers, { entryId })).sources.map(s => s._id)).toEqual([sourceId]);
 			expect(await t.query(api.entries.byId, { id: entryId })).toMatchObject({ no: 1, words: 10 });
 		});
@@ -368,16 +373,37 @@ describe('simple archive library', () => {
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
 		const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const pairs = async () => (await t.query(api.library.browse, {})).items[0].pairs;
 		expect(await pairs()).toEqual([{ spoken: 'ja', works: 1, translations: [{ language: 'en', subtitles: 0, gloss: 1, any: 1 }] }]);
+	});
+	it('lists an entry from its source on, with each translation as it comes, subtitles first', async () => {
+		vi.useFakeTimers(); const t = convexTest(schema, modules);
+		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
+		const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered, trLanguage: 'es' });
+		await asDispatched(t, jobId);
+		const listed = async () => (await t.query(api.library.browse, {})).items;
+		const sources = async () => (await t.query(api.library.work, { id: workId }))!.entries.map((e) => e.sources.map((s) => s.translations));
+		await deliver(t, jobId, [source(jobId)]);
+		// A source with no translation yet: the film is there, in its spoken language, with none to filter by.
+		expect(await listed()).toMatchObject([{ id: workId, entryCount: 1, languages: ['ja'], pairs: [{ spoken: 'ja', works: 1, translations: [] }] }]);
+		expect((await t.query(api.library.browse, { translated: 'en' })).items).toEqual([]);
+		expect(await sources()).toEqual([[[]]]);
+		expect((await t.query(api.library.recent, {})).map((e) => e.no)).toEqual([1]);
+		expect(await t.query(api.entries.byNo, { no: 1 })).toMatchObject({ no: 1, words: 5 });
+		await deliver(t, jobId, [gloss(jobId)]);
+		expect((await listed())[0].pairs).toEqual([{ spoken: 'ja', works: 1, translations: [{ language: 'en', subtitles: 0, gloss: 1, any: 1 }] }]);
+		await deliver(t, jobId, [subtitles(jobId, 'es'), DONE]);
+		expect((await listed())[0].pairs![0].translations.map((x) => x.language)).toEqual(['en', 'es']);
+		expect(await sources()).toEqual([[[{ kind: 'subtitles', language: 'es' }, { kind: 'gloss', language: 'en' }]]]);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('propagates the confirmed episode identity through job completion', async () => {
 		vi.useFakeTimers(); const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'series', title: 'Confirmed show', seasonNumber: 1, episodeNumber: 2 });
 		const jobId = await t.mutation(api.jobs.create, { fp: 'fp', size: 1, lang: 'ja', title: 'Untrusted title', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const job = await t.query(api.jobs.get, { jobId });
 		expect(await t.query(api.entries.byId, { id: job!.entryId! })).toMatchObject({ workId, title: 'Confirmed show · S01E02' });
 		// jobs.addEntry counts and lists it (entryAdded).

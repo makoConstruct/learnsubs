@@ -8,7 +8,7 @@ const modules = { './_generated/server.js': () => import('./_generated/server'),
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
-const job = { fp: 'f', size: 1, lang: 'ja' as const, title: 'Film', minutes: 1, status: 'done' as const, stages: [], inputs: [] };
+const job = { kind: 'entry' as const, fp: 'f', size: 1, lang: 'ja' as const, title: 'Film', minutes: 1, status: 'done' as const, stages: [], inputs: [] };
 const test = () => convexTest(schema, modules);
 const run = async (t: ReturnType<typeof test>) => {
 	await t.mutation(internal.cleanup.run, {});

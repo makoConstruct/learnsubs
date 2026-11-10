@@ -1,22 +1,35 @@
 // For specs (a name with two dots isn't a Convex module): a job as /get makes one, and what the pipeline reports for it.
 import type { TestConvex } from 'convex-test';
+import type { FunctionArgs } from 'convex/server';
+import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import type schema from './schema';
 
 export const layered = { formatVersion: 5, target: 'en' } as const;
-export const SOURCE_ENGINE = { align: 'aligner' }, GLOSS_ENGINE = { gloss: 'glosser', pair: 'pairer', influence: 'jev' };
+export const SOURCE_ENGINE = { align: 'aligner' }, GLOSS_ENGINE = { gloss: 'glosser', pair: 'pairer', influence: 'jev' },
+	SUBTITLES_ENGINE = { pair: 'pairer', influence: 'jev' };
 
-export const objectOf = (jobId: Id<'jobs'>, role: string) => `learnsubs/jobs/${jobId}/${role}.lse`;
-export const gloss = (jobId: Id<'jobs'>, language = 'en', n = 0, cues = 2) => ({ key: objectOf(jobId, `translation-${n}`), kind: 'gloss' as const, language,
-	provenance: 'generated' as const, engine: GLOSS_ENGINE, cues, units: 3 });
-export const sourceOf = (jobId: Id<'jobs'>) => ({ key: objectOf(jobId, 'source'), kind: 'subtitles' as const, engine: SOURCE_ENGINE, cues: 4, words: 5 });
-/** A new job's `done`: a source and its gloss. */
-export const layersDone = (jobId: Id<'jobs'>) => ({ type: 'done' as const, formatVersion: 5 as const, source: sourceOf(jobId), translations: [gloss(jobId)] });
-/** An addition's `done`: one translation. */
-export const additionDone = (jobId: Id<'jobs'>, language = 'de') => ({ type: 'done' as const, formatVersion: 5 as const, translations: [gloss(jobId, language)] });
-/** What a job adding subtitles from the video reports: one translation, supplied. */
-export const subtitlesDone = (jobId: Id<'jobs'>, language = 'de') => ({ type: 'done' as const, formatVersion: 5 as const, translations: [{ key: objectOf(jobId, 'translation-0'), kind: 'subtitles' as const, language,
-	provenance: 'provided' as const, engine: { pair: 'pairer', influence: 'jev' }, cues: 2, units: 3 }] });
+export const objectOf = (jobId: Id<'jobs'>, role: 'source' | 'subtitles' | 'gloss') => `learnsubs/jobs/${jobId}/${role}.lse`;
+/** A new job's `source` event. */
+export const source = (jobId: Id<'jobs'>) => ({ type: 'source' as const, formatVersion: 5, key: objectOf(jobId, 'source'), kind: 'subtitles' as const,
+	engine: SOURCE_ENGINE, cues: 4, words: 5 });
+/** The `translation` event of a gloss a job wrote. */
+export const gloss = (jobId: Id<'jobs'>, language = 'en', cues = 2) => ({ type: 'translation' as const, key: objectOf(jobId, 'gloss'), kind: 'gloss' as const, language,
+	engine: GLOSS_ENGINE, cues, units: 3 });
+/** The `translation` event of subtitles a job was given. */
+export const subtitles = (jobId: Id<'jobs'>, language = 'de', cues = 2) => ({ type: 'translation' as const, key: objectOf(jobId, 'subtitles'), kind: 'subtitles' as const, language,
+	engine: SUBTITLES_ENGINE, cues, units: 3 });
+/** A translation the pipeline gave up on, with the code of a refusal. */
+export const skipped = (kind: 'subtitles' | 'gloss', language: string, code?: string) => ({ type: 'skipped' as const, kind, language,
+	error: `${kind} could not be made`, ...(code !== undefined && { code }) });
+export const DONE = { type: 'done' as const };
+/** What a new job reports: its source, its gloss, and that it is done. */
+export const entryEvents = (jobId: Id<'jobs'>) => [source(jobId), gloss(jobId), DONE];
+
+/** Reports events as the pipeline does these (job.py): each in a batch of its own. */
+export async function deliver(t: TestConvex<typeof schema>, jobId: Id<'jobs'>, events: FunctionArgs<typeof internal.jobs.report>['events']) {
+	for (const event of events) await t.mutation(internal.jobs.report, { jobId, events: [event] });
+}
 /** A job as the pipeline finds it, with the protected key dispatch made. */
 export const asDispatched = (t: TestConvex<typeof schema>, jobId: Id<'jobs'>) => t.run(async (ctx) => {
 	await ctx.db.patch(jobId, { status: 'running' });

@@ -727,7 +727,7 @@ test('a viewer who must pay and hasn\'t signed in can\'t add', async ({ page }) 
 
 test('a job adding subtitles doesn\'t call itself a gloss', async ({ page }) => {
 	page.on('pageerror', error => { throw error; });
-	const fields = { addition: true, addsSubtitles: true, target: 'de', entryId: 'entry-1', sourceId: 'source-1' };
+	const fields = { kind: 'subtitles', target: 'de', entryId: 'entry-1', sourceId: 'source-1' };
 	await serveJob(page);
 	await page.addInitScript((f) => { Object.assign(window, { jobFields: f }); }, { ...fields, status: 'running' });
 	await page.route('**/job-result*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));

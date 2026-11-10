@@ -1,13 +1,19 @@
-"""The viewer's subtitles read for a job (serve.py): SRT or ASS as src.srt / tr.srt, with furigana, signs, karaoke and
-songs taken out and typeset pieces joined (as_srt), put on the audio's timeline (coarse_sync), and their overlap
-with a source (subtitle_overlap)."""
+"""The viewer's subtitles read for a job (job.py): SRT or ASS as src.srt / tr.srt, with furigana, signs, karaoke and
+songs taken out and typeset pieces joined (as_srt), put on the audio's timeline (coarse_sync) or a translation on its
+source's (sync_translation), and their overlap with a source (subtitle_overlap)."""
+import math
 import re
 from pathlib import Path
 
 from .report import Refused
 
-# ASS styles that can be processed, which the sign detection goes over in turn (serve.py's limits).
+# ASS styles that can be processed, which the sign detection goes over in turn (job.py's limits).
 MAX_STYLES = 5000
+# Lines enough to tell whether subtitles fit what they are compared with: a translation is synced to its source only
+# when each has this many dialogue lines (a correlation of a handful of line starts has no meaningful peak: a one-line
+# source moved a translation +87.7 s at confidence 6.3, over sync.ONSET_MIN_Z), and alignment judges how subtitles fit
+# the audio only on this many (job.check_alignment).
+ENOUGH_LINES = 20
 
 
 def subtitle_overlap(cues, source_cues) -> float:
@@ -79,20 +85,28 @@ def moved_windows(time_map, windows) -> list[list[int]]:
 
 
 def coarse_sync(d: Path, sides: dict) -> None:
-    """Subtitles made for another release can be far off this audio (src_mono16k.wav): src.srt and tr.srt (the sides
-    present, by side their song windows) are put on its timeline before anything reads them (gloss.srt, the source
-    layer's cue times and pairing all go by these files), their song windows with them. The source goes by the audio;
-    a translation by the corrected source's line starts (its timing can follow the speech too loosely to be found on
-    the audio), or by the audio when there is none."""
+    """Subtitles made for another release can be far off this audio (src_mono16k.wav): src.srt or tr.srt (the sides
+    present, by side their song windows) are put on its timeline before anything reads them, their song windows with
+    them."""
     from . import sync
     act = sync.activity(d / "src_mono16k.wav")
-    for side in sides:  # src first
-        onsets = side == "tr" and "src" in sides
-        reference = "source" if onsets else "audio"
-        against = sync.srt_mask(d / "src.srt", len(act), onsets=True) if onsets else act
-        if moved := sync.sync_srt(d / f"{side}.srt", against, onsets=onsets):
-            print(f"{side}: {moved_note(moved, reference)}")
+    for side in sides:
+        if moved := sync.sync_srt(d / f"{side}.srt", act):
+            print(f"{side}: {moved_note(moved, 'audio')}")
             sides[side] = moved_windows(moved["map"], sides[side])
+
+
+def sync_translation(tr_srt: Path, src_srt: Path) -> None:
+    """A translation (tr_srt) made for another release can be far off its source (src_srt, on the audio's timeline):
+    it is put on the source's by their line starts (its timing can follow the speech too loosely to be found on the
+    audio), when each has ENOUGH_LINES dialogue lines."""
+    from . import sync
+    src, tr = (sync._dialogue(sync._load(path)) for path in (src_srt, tr_srt))
+    if min(len(src), len(tr)) < ENOUGH_LINES:
+        return
+    frames = math.ceil((max(end for _, end in src + tr) + 5000) / (sync.FRAME_S * 1000))  # the later last line, and 5 s
+    if moved := sync.sync_srt(tr_srt, sync.onset_mask(src, frames), onsets=True):
+        print(f"tr: {moved_note(moved, 'source')}")
 
 
 def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> list[list[int]]:

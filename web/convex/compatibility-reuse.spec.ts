@@ -5,7 +5,7 @@ import { api, internal } from './_generated/api';
 import { keyId, unwrapKey } from '../src/lib/media/key-envelope';
 import { seal } from '../src/lib/sealed';
 import { findUnopenable } from '../src/lib/learnsub/unopenable';
-import { layered, layersDone, asDispatched } from './jobs.fixture';
+import { layered, deliver, entryEvents, asDispatched } from './jobs.fixture';
 
 vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn(), getUrl: vi.fn(async (object: string) => `https://fixtures.invalid/${object}`) } }));
 const modules = {
@@ -26,7 +26,7 @@ async function archive() {
 	const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, workId, ...layered });
 	await t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile, reference });
 	await asDispatched(t, jobId);
-	await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+	await deliver(t, jobId, entryEvents(jobId));
 	await t.finishAllScheduledFunctions(vi.runAllTimers);
 	return { t, entryId: (await t.query(api.jobs.get, { jobId }))!.entryId! };
 }
@@ -97,7 +97,7 @@ describe('looking up a file with several tracks', () => {
 	async function secondTrack(t: Awaited<ReturnType<typeof archive>>['t']) {
 		const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, lang: 'en', title: 'Film', minutes: 10, audioTrack: 3, key: originalKey, ...layered });
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 		return (await t.query(api.jobs.get, { jobId }))!.entryId!;
 	}
@@ -168,7 +168,7 @@ describe('an untagged track', () => {
 		const jobId = await t.mutation(api.jobs.create, { fp: 'original', size: 100, lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, ...layered });
 		await t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile: untagged('und'), reference });
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
 		const input = { entryId, fp: 'copy', size: 90, key: candidateKey, reference };
@@ -260,7 +260,7 @@ describe('a file that left a compatible family for its own', () => {
 		expect((await t.query(api.entries.byFile, { fp: 'copy', keyId: copyId })).map(r => [r.entry._id, r.compatible])).toEqual([[entryId, true]]);
 		const jobId = await t.mutation(api.jobs.create, { fp: 'copy', size: 90, lang: 'ja', title: 'Film', minutes: 10, audioTrack: 2, key: candidateKey, ...layered });
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 		const fresh = (await t.query(api.jobs.get, { jobId }))!.entryId!;
 		expect(fresh).not.toBe(entryId);

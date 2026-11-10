@@ -168,19 +168,19 @@
 	<div class="mast measure">
 		<div class="kicker"><bdi>{j.title}</bdi>{#if j.media}<OtherTitles metadata={j.media} shown={j.title} />{/if}{jobKickerTail(j, (season, episode) => t('site.work.seasonEpisode', { season, episode }))}</div>
 		<h1>
-			{#if j.addition && j.target && !j.addsSubtitles}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target) })}{/if}
-			{:else if j.addsSubtitles && j.target}{#if j.status === 'done'}{t('make.job.subtitlesReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingSubtitles', { language: languageName(j.target) })}{/if}
+			{#if j.kind === 'gloss' && j.target}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target) })}{/if}
+			{:else if j.kind === 'subtitles' && j.target}{#if j.status === 'done'}{t('make.job.subtitlesReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingSubtitles', { language: languageName(j.target) })}{/if}
 			{:else if j.status === 'done'}{t('make.job.ready')}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.making')}{/if}
 		</h1>
 		<p class="intro">
-			{#if j.status === 'done' && entry.data && j.addition}{t('make.job.addedGloss', { no: entryNo(entry.data.no) })}
-			{:else if j.status === 'done' && entry.data && j.inFamily}{t('make.job.addedSource', { no: entryNo(entry.data.no) })}
+			{#if j.status === 'done' && entry.data && (j.kind === 'gloss' || j.kind === 'subtitles')}{t('make.job.addedGloss', { no: entryNo(entry.data.no) })}
+			{:else if j.status === 'done' && entry.data && j.kind === 'source'}{t('make.job.addedSource', { no: entryNo(entry.data.no) })}
 			{:else if j.status === 'done' && entry.data}{t('make.job.added', { no: entryNo(entry.data.no) })}
 			{:else if j.status === 'done'}<!-- its entry is loading -->
 			{:else if j.status === 'failed'}{t(`job.fail.${failure(j.errorCode)}`)} <ReportButton category="job" detail={j.error} /><!-- the English detail goes with a report -->
 			{:else if j.status === 'uploading'}{t('make.job.waitingUpload')}
-			{:else if j.addsSubtitles}{t('make.job.subtitlesProgress')}
-			{:else if j.addition}{t('make.job.progressGloss')}
+			{:else if j.kind === 'subtitles'}{t('make.job.subtitlesProgress')}
+			{:else if j.kind === 'gloss'}{t('make.job.progressGloss')}
 			{:else}{t('make.job.progress')}{/if}
 		</p>
 	</div>

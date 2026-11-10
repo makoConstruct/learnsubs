@@ -64,6 +64,7 @@ jobs:
               - 'learnsubs/timings.py'
               - 'learnsubs/langs/languages.json'
               - 'tests/subtitle_cases.json'
+              - 'tests/events.json'
       - uses: dorny/paths-filter@v4
         id: pipeline
         if: github.event_name != 'workflow_dispatch'

@@ -8,7 +8,6 @@ import { reportCategory } from './schema';
 import { userError } from './errors';
 import { getSettings, notify } from './settings';
 import { RETAIN_FAILED } from './jobs';
-import { isAddition } from './economy';
 import { r2 } from './r2';
 import { MAX_CONTEXT, scrub } from '../src/lib/report/redact';
 
@@ -75,7 +74,7 @@ async function jobSnapshot(ctx: MutationCtx, job: Doc<'jobs'>) {
 	const { title, status, error, stages, lang, target, trLanguage, minutes, audioTrack, formatVersion, dispatch,
 		generated, streams, startedAt, finishedAt, entryId, sourceId, workId, media, srcChars, trChars } = job;
 	return { title, status, error, stages, lang, target, trLanguage, minutes, audioTrack, formatVersion, dispatch, generated,
-		streams, startedAt, finishedAt, entryId, sourceId, addition: isAddition(job), workId, media, srcChars, trChars, createdAt: job._creationTime,
+		streams, startedAt, finishedAt, entryId, sourceId, kind: job.kind, skipped: job.skipped, workId, media, srcChars, trChars, createdAt: job._creationTime,
 		log: log.map((l) => ({ t: l.t, stage: l.stage, kind: l.kind, text: l.text.slice(0, LOG_TEXT) })) };
 }
 

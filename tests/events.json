@@ -1,0 +1,255 @@
+{
+ "entry with subtitles": [
+  [
+   {"type": "log", "stage": "fetch", "text": "src: 1 lines in, 1 dialogue lines out", "kind": ""}
+  ],
+  [
+   {"type": "log", "stage": "fetch", "text": "2.0 min of audio, French", "kind": ""},
+   {"type": "generated", "sides": ["gloss"]}
+  ],
+  [
+   {"type": "stage", "id": "transcribe", "state": "done", "done": 0, "total": 0}
+  ],
+  [
+   {"type": "stage", "id": "align", "state": "active"}
+  ],
+  [
+   {"type": "spend", "kind": "readings", "usd": 0.004, "generated": false},
+   {"type": "stage", "id": "align", "state": "done", "done": 1, "total": 1}
+  ],
+  [
+   {"type": "log", "stage": "align", "text": "1 words timed in 1 lines", "kind": "ok"}
+  ],
+  [
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms"}, "cues": 1, "words": 1}
+  ],
+  [
+   {"type": "log", "stage": "fetch", "text": "tr: 1 lines in, 1 dialogue lines out", "kind": ""},
+   {"type": "stage", "id": "gloss", "state": "active"}
+  ],
+  [
+   {"type": "spend", "kind": "gloss", "usd": 0.01, "generated": true},
+   {"type": "stage", "id": "gloss", "state": "done"}
+  ],
+  [
+   {"type": "stage", "id": "pair", "state": "active"}
+  ],
+  [
+   {"type": "log", "stage": "pair", "text": "pairing subtitles (en)", "kind": ""},
+   {"type": "log", "stage": "pair", "text": "1 units (1 bilingual) from 1 fr / 1 en cues", "kind": ""},
+   {"type": "log", "stage": "pair", "text": "pairing gloss (de)", "kind": ""},
+   {"type": "log", "stage": "pair", "text": "1 units (1 bilingual) from 1 fr / 1 de cues", "kind": ""},
+   {"type": "stage", "id": "pair", "state": "done", "done": 2, "total": 2}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active"}
+  ],
+  [
+   {"type": "log", "stage": "influence", "text": "influences for subtitles (en) and gloss (de)", "kind": ""},
+   {"type": "stage", "id": "influence", "state": "active", "done": 0, "total": 4}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active", "done": 1, "total": 4}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active", "done": 2, "total": 4}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active", "done": 3, "total": 4}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active", "done": 4, "total": 4}
+  ],
+  [
+   {"type": "spend", "kind": "influence", "usd": 0.04, "generated": false},
+   {"type": "stage", "id": "influence", "state": "done", "done": 4, "total": 4}
+  ],
+  [
+   {"type": "translation", "key": "stored/subtitles", "kind": "subtitles", "language": "en", "engine": {"pair": "overlap-1", "influence": "jev-latest ctx_srconly_aligned"}, "cues": 1, "units": 1}
+  ],
+  [
+   {"type": "log", "stage": "influence", "text": "subtitles (en): 1 units made", "kind": "ok"}
+  ],
+  [
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-1", "pair": "overlap-1", "influence": "jev-latest ctx_srconly_aligned"}, "cues": 1, "units": 1}
+  ],
+  [
+   {"type": "log", "stage": "influence", "text": "gloss (de): 1 units made", "kind": "ok"}
+  ],
+  [
+   {"type": "done"}
+  ]
+ ],
+ "entry with skipped subtitles": [
+  [
+   {"type": "log", "stage": "fetch", "text": "src: 5 lines in, 5 dialogue lines out", "kind": ""}
+  ],
+  [
+   {"type": "log", "stage": "fetch", "text": "2.0 min of audio, French", "kind": ""},
+   {"type": "generated", "sides": ["gloss"]}
+  ],
+  [
+   {"type": "stage", "id": "transcribe", "state": "done", "done": 0, "total": 0}
+  ],
+  [
+   {"type": "stage", "id": "align", "state": "active"}
+  ],
+  [
+   {"type": "spend", "kind": "readings", "usd": 0.004, "generated": false},
+   {"type": "stage", "id": "align", "state": "done", "done": 5, "total": 5}
+  ],
+  [
+   {"type": "log", "stage": "align", "text": "5 words timed in 5 lines", "kind": "ok"}
+  ],
+  [
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms"}, "cues": 5, "words": 5}
+  ],
+  [
+   {"type": "log", "stage": "fetch", "text": "tr: 2 lines in, 2 dialogue lines out", "kind": ""},
+   {"type": "log", "stage": "fetch", "text": "subtitles (en) skipped: Refused: these subtitles cover 40% of the source's dialogue, less than 50%", "kind": "warn"}
+  ],
+  [
+   {"type": "skipped", "kind": "subtitles", "language": "en", "error": "Refused: these subtitles cover 40% of the source's dialogue, less than 50%", "code": "subsCoverage"}
+  ],
+  [
+   {"type": "stage", "id": "gloss", "state": "active"}
+  ],
+  [
+   {"type": "spend", "kind": "gloss", "usd": 0.01, "generated": true},
+   {"type": "stage", "id": "gloss", "state": "done"}
+  ],
+  [
+   {"type": "stage", "id": "pair", "state": "active"}
+  ],
+  [
+   {"type": "log", "stage": "pair", "text": "pairing gloss (de)", "kind": ""},
+   {"type": "log", "stage": "pair", "text": "5 units (1 bilingual) from 5 fr / 1 de cues", "kind": ""},
+   {"type": "stage", "id": "pair", "state": "done", "done": 5, "total": 5}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active"}
+  ],
+  [
+   {"type": "log", "stage": "influence", "text": "influences for gloss (de)", "kind": ""},
+   {"type": "stage", "id": "influence", "state": "active", "done": 0, "total": 2}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active", "done": 1, "total": 2}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active", "done": 2, "total": 2}
+  ],
+  [
+   {"type": "spend", "kind": "influence", "usd": 0.02, "generated": false},
+   {"type": "stage", "id": "influence", "state": "done", "done": 2, "total": 2}
+  ],
+  [
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-1", "pair": "overlap-1", "influence": "jev-latest ctx_srconly_aligned"}, "cues": 1, "units": 5}
+  ],
+  [
+   {"type": "log", "stage": "influence", "text": "gloss (de): 5 units made", "kind": "ok"}
+  ],
+  [
+   {"type": "done"}
+  ]
+ ],
+ "added gloss": [
+  [
+   {"type": "generated", "sides": ["gloss"]}
+  ],
+  [
+   {"type": "stage", "id": "gloss", "state": "active"}
+  ],
+  [
+   {"type": "spend", "kind": "gloss", "usd": 0.01, "generated": true},
+   {"type": "stage", "id": "gloss", "state": "done"}
+  ],
+  [
+   {"type": "stage", "id": "pair", "state": "active"}
+  ],
+  [
+   {"type": "log", "stage": "pair", "text": "pairing gloss (es)", "kind": ""},
+   {"type": "log", "stage": "pair", "text": "1 units (1 bilingual) from 1 fr / 1 es cues", "kind": ""},
+   {"type": "stage", "id": "pair", "state": "done", "done": 1, "total": 1}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active"}
+  ],
+  [
+   {"type": "log", "stage": "influence", "text": "influences for gloss (es)", "kind": ""},
+   {"type": "stage", "id": "influence", "state": "active", "done": 0, "total": 2}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active", "done": 1, "total": 2}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active", "done": 2, "total": 2}
+  ],
+  [
+   {"type": "spend", "kind": "influence", "usd": 0.02, "generated": false},
+   {"type": "stage", "id": "influence", "state": "done", "done": 2, "total": 2}
+  ],
+  [
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "es", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-1", "pair": "overlap-1", "influence": "jev-latest ctx_srconly_aligned"}, "cues": 1, "units": 1}
+  ],
+  [
+   {"type": "log", "stage": "influence", "text": "gloss (es): 1 units made", "kind": "ok"}
+  ],
+  [
+   {"type": "done"}
+  ]
+ ],
+ "failed after the source": [
+  [
+   {"type": "log", "stage": "fetch", "text": "src: 1 lines in, 1 dialogue lines out", "kind": ""}
+  ],
+  [
+   {"type": "log", "stage": "fetch", "text": "2.0 min of audio, French", "kind": ""},
+   {"type": "generated", "sides": ["gloss"]}
+  ],
+  [
+   {"type": "stage", "id": "transcribe", "state": "done", "done": 0, "total": 0}
+  ],
+  [
+   {"type": "stage", "id": "align", "state": "active"}
+  ],
+  [
+   {"type": "spend", "kind": "readings", "usd": 0.004, "generated": false},
+   {"type": "stage", "id": "align", "state": "done", "done": 1, "total": 1}
+  ],
+  [
+   {"type": "log", "stage": "align", "text": "1 words timed in 1 lines", "kind": "ok"}
+  ],
+  [
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms"}, "cues": 1, "words": 1}
+  ],
+  [
+   {"type": "stage", "id": "gloss", "state": "active"}
+  ],
+  [
+   {"type": "spend", "kind": "gloss", "usd": 0.01, "generated": true},
+   {"type": "stage", "id": "gloss", "state": "done"}
+  ],
+  [
+   {"type": "stage", "id": "pair", "state": "active"}
+  ],
+  [
+   {"type": "log", "stage": "pair", "text": "pairing gloss (de)", "kind": ""},
+   {"type": "log", "stage": "pair", "text": "1 units (1 bilingual) from 1 fr / 1 de cues", "kind": ""},
+   {"type": "stage", "id": "pair", "state": "done", "done": 1, "total": 1}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active"}
+  ],
+  [
+   {"type": "log", "stage": "influence", "text": "influences for gloss (de)", "kind": ""},
+   {"type": "log", "stage": "influence", "text": "gloss (de) skipped: RuntimeError: no answer", "kind": "warn"}
+  ],
+  [
+   {"type": "skipped", "kind": "gloss", "language": "de", "error": "RuntimeError: no answer"}
+  ],
+  [
+   {"type": "failed", "error": "RuntimeError: no answer"}
+  ]
+ ]
+}

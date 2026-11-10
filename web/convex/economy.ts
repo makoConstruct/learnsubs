@@ -1,12 +1,12 @@
 import { getAuthUserId } from '@convex-dev/auth/server';
-import { ConvexError, v } from 'convex/values';
+import { ConvexError, v, type Infer } from 'convex/values';
 import { internalMutation, internalQuery, mutation, query } from './_generated/server';
 import type { MutationCtx, QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { economyKnobs, freePools, getSettings, patchSettings, takeFree } from './settings';
 import { KINDS, fit, predict, range, type Kind, type Q, type Row } from './estimator';
 import { userError } from './errors';
-import { lang } from './schema';
+import { lang, type jobKind } from './schema';
 import { hasLlmAids, transcriberOf } from '../src/lib/languages';
 import { usd } from '../src/lib/money';
 import { titlesIn, type LocalizedText } from '../src/lib/library/metadata';
@@ -14,6 +14,7 @@ import { titlesIn, type LocalizedText } from '../src/lib/library/metadata';
 // Accounts' money: a pre-economic placeholder (CLAUDE.md). Best effort; rows may be wiped between rounds. Every amount
 // is integer µUSD ($1 = 1,000,000).
 
+type JobKind = Infer<typeof jobKind>;
 type Line = { userId: Id<'users'>; delta: number; kind: 'grant' | 'job'; key: string; jobId?: Id<'jobs'> };
 
 /** Post a ledger line once and keep the user's balance in step. False if this key was already posted. A debit that
@@ -148,10 +149,15 @@ export const offer = query({
 	}
 });
 
-/** Whether a job added a translation: to a source, or before sources to an entry. */
-export const isAddition = (job: Pick<Doc<'jobs'>, 'sourceId' | 'baseEntry'>) => job.sourceId !== undefined || job.baseEntry !== undefined;
+/** What a job makes (schema.ts jobKind). Every job is made with one: a job without is from before, unlabelled. */
+export function kindOf(job: Pick<Doc<'jobs'>, '_id' | 'kind'>): JobKind {
+	if (job.kind === undefined) throw new Error(`job ${job._id} has no kind`);
+	return job.kind;
+}
+/** Whether a job adds a translation to a source. */
+export const isAddition = (job: Pick<Doc<'jobs'>, '_id' | 'kind'>) => kindOf(job) === 'gloss' || kindOf(job) === 'subtitles';
 /** Whether a job adds subtitles it uploaded to a source, rather than a gloss. */
-export const addsSubtitles = (job: Pick<Doc<'jobs'>, 'sourceId' | 'generateGloss'>) => job.sourceId !== undefined && !job.generateGloss;
+export const addsSubtitles = (job: Pick<Doc<'jobs'>, '_id' | 'kind'>) => kindOf(job) === 'subtitles';
 
 const jobTitles = (job: Doc<'jobs'>, display?: string): { titles?: LocalizedText[] } => (job.media ? { titles: titlesIn(job.media.titles, display ?? 'en') } : {});
 

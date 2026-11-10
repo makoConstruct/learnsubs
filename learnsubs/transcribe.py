@@ -332,7 +332,7 @@ def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=())
     Non-silent audio and provided dialogue windows are transcribed. The translation's cues (tr.srt, any language:
     only their timing is used) also provide chunk and cue boundary hints, but their presence never bypasses
     silence detection. spend: as transcribe_section. songs: [start, end] ms where the subtitles' song lyrics were
-    (serve.song_windows), left untranscribed."""
+    (ingest.song_windows), left untranscribed."""
     en = d / "tr.srt"
     tr_cues = load_cues(en, clean_tr) if en.exists() else []
     songs = [(a / 1000, b / 1000) for a, b in songs]

@@ -58,7 +58,7 @@ describe('a pause on starting jobs', () => {
  });
  it('counts the jobs a pause waits for',async()=>{
   const t=convexTest(schema,modules);
-  const job={fp:'f',size:1,lang:'ja' as const,title:'F',minutes:1,stages:[],inputs:[]};
+  const job={kind:'entry' as const,fp:'f',size:1,lang:'ja' as const,title:'F',minutes:1,stages:[],inputs:[]};
   await t.run(async ctx=>{ await ctx.db.insert('jobs',{...job,status:'running'}); await ctx.db.insert('jobs',{...job,status:'done'}); });
   expect(await t.query(internal.upgrades.releaseStatus,{})).toMatchObject({active:1,lock:null});
  });

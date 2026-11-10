@@ -29,5 +29,5 @@ it('makes only layers: a client from before them is told to reload, one from aft
 	await expect(t.mutation(api.jobs.create, { ...job, formatVersion: 6 })).rejects.toThrow(/make\.pipelineBehind/);
 	expect(await t.run(ctx => ctx.db.query('jobs').collect())).toEqual([]);
 	const made = await t.mutation(api.jobs.create, { ...job, formatVersion: 5 });
-	expect(await t.run(ctx => ctx.db.get(made))).toMatchObject({ formatVersion: 5, generateGloss: true });
+	expect(await t.run(ctx => ctx.db.get(made))).toMatchObject({ formatVersion: 5, kind: 'entry' });
 });

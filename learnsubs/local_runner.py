@@ -1,7 +1,7 @@
 """Generation on this machine, for debugging against the local Convex backend (web/scripts/local-generation): what the
 pipeline's Modal endpoint does, and a folder in place of R2 (web/convex/localFiles.ts).
 
-    POST /             a job, as serve.py's `submit` takes it; jobs run in turn, as serve.run mustn't overlap in a process
+    POST /             a job, as serve.py's `submit` takes it; jobs run in turn, as job.run mustn't overlap in a process
     PUT, GET /files/*  the objects the backend signs URLs for
 
 Listens on 127.0.0.1 only. The files are unprotected there: anyone on this machine can read them."""
@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from . import serve
+from . import job
 
 PREFIX = "/files/"
 
@@ -35,7 +35,7 @@ def make_server(root: Path, port: int, secret: str, run=None) -> ThreadingHTTPSe
 
     def worker():
         while True:
-            (run or serve.report_job)(jobs.get())
+            (run or job.report_job)(jobs.get())
 
     threading.Thread(target=worker, daemon=True).start()
 

@@ -225,7 +225,7 @@ test('mandatory gloss keeps supplied translation subtitles and cannot be disable
  await page.getByRole('button',{name:'Make the learnsub'}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).destination)).toBe('/job/fixture-job');
  const calls=await page.evaluate(()=>(window as any).calls);
- expect(calls.find((c:any)=>c.name==='jobs:create').args).toMatchObject({generateGloss:true,formatVersion:5,target:'en',trLanguage:'en'});
+ expect(calls.find((c:any)=>c.name==='jobs:create').args).toMatchObject({formatVersion:5,target:'en',trLanguage:'en'});
  expect(calls.some((c:any)=>c.name==='jobs:uploadUrl' && c.args.role==='tr_subs')).toBe(true);
 });
 

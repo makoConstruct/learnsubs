@@ -6,7 +6,7 @@ import { manualMetadata } from '../src/lib/library/metadata';
 import { entryAdded } from './entries';
 import type { DatabaseWriter } from './_generated/server';
 import type { Doc } from './_generated/dataModel';
-import { layered, layersDone, asDispatched } from './jobs.fixture';
+import { layered, deliver, entryEvents, asDispatched } from './jobs.fixture';
 vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn() } }));
 /** Inserts an entry and lists it, as jobs do. */
 async function add(db: DatabaseWriter, fields: Omit<Doc<'entries'>, '_id' | '_creationTime'>) {
@@ -99,7 +99,7 @@ it('uses the enriched series title for every existing episode and newly created 
 		const jobId = await t.mutation(api.jobs.create, { ...job, ...selection });
 		expect((await t.run(ctx => ctx.db.get(jobId)))?.title).toBe('原題 · S01E02');
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const archived = (await t.run(ctx => ctx.db.get(jobId)))!.entryId!;
 		expect(await t.run(ctx => ctx.db.get(archived))).toMatchObject({ title: '原題 · S01E02', workId: second.workId, media: { seriesQid: 'Q1', seasonNumber: 1, episodeNumber: 2 } });
 	}
@@ -144,7 +144,7 @@ it('preserves other video through provider selection, job completion and library
  const record = (await t.run(ctx => ctx.db.get(id)))!;
  expect(record.media).toMatchObject({ kind: 'other', qid: 'Q1' });
  await asDispatched(t, id);
- await t.mutation(internal.jobs.report, { jobId: id, events: [layersDone(id)] });
+ await deliver(t, id, entryEvents(id));
  expect((await t.query(api.library.browse, { kind: 'other' })).items).toMatchObject([{ id: record.workId, kind: 'other', title: 'Concert video' }]);
  expect((await t.query(api.library.work, { id: record.workId! }))?.seasons).toEqual([]);
 });

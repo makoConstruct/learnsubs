@@ -12,7 +12,7 @@ import { userError } from './errors';
 import { isTranslationLanguage, languageName, normalizeLanguage } from '../src/lib/languages';
 import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 import { checkSpend, economyKnobs, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
-import { addsSubtitles, admit, costsOf, isAddition, jobQ, settle } from './economy';
+import { admit, costsOf, isAddition, jobQ, kindOf, settle } from './economy';
 import type { Doc, Id } from './_generated/dataModel';
 import type { DatabaseReader, DatabaseWriter, MutationCtx } from './_generated/server';
 
@@ -20,8 +20,8 @@ type Stage = Infer<typeof stage>;
 const STAGES: Stage[] = [
 	{ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 0, unit: 'MB', state: 'todo' },
 	{ id: 'transcribe', name: 'Transcribe', where: 'archive', done: 0, total: 0, unit: 'minutes', state: 'todo' },
-	{ id: 'gloss', name: 'Gloss', where: 'archive', done: 0, total: 0, unit: 'lines', state: 'todo' },
 	{ id: 'align', name: 'Word timing', where: 'archive', done: 0, total: 0, unit: 'words', state: 'todo' },
+	{ id: 'gloss', name: 'Gloss', where: 'archive', done: 0, total: 0, unit: 'lines', state: 'todo' },
 	{ id: 'pair', name: 'Pair', where: 'archive', done: 0, total: 0, unit: 'cues', state: 'todo' },
 	{ id: 'influence', name: 'Influence', where: 'archive', done: 0, total: 0, unit: 'word pairs', state: 'todo' }
 ];
@@ -68,7 +68,6 @@ export const create = mutation({
 		minutes: v.number(),
 		workId: v.optional(v.id('works')),
 		identity: v.optional(draftValue),
-		generateGloss: v.optional(v.boolean()),
 		formatVersion: v.optional(v.number()),
 		target: v.optional(v.string()),
 		trLanguage: v.optional(v.string()),
@@ -116,7 +115,7 @@ export const create = mutation({
 			if (!rows.some((f) => f.audioTrack === undefined || f.audioTrack === a.audioTrack)) throw userError('make.reloadAudio');
 			a.workId = entry.workId; a.title = entry.title; a.year = entry.year;
 			media = entry.media;
-			a.anchorOffsetSeconds ??= 0; // always there on such a job: entries.ts shown tells it from the job that made an entry
+			a.anchorOffsetSeconds ??= 0; // always there on a source job: its source keeps it, and its page reads it (memberOffset)
 		} else {
 			if (identity) {
 				if (a.workId) throw userError('make.oneIdentity');
@@ -131,17 +130,21 @@ export const create = mutation({
 			}
 			media = a.workId ? await identitySnapshot(ctx.db, a.workId) : undefined;
 		}
-		const jobId = await ctx.db.insert('jobs', { ...a, ...(media ? { media } : {}), formatVersion, generateGloss: true, status: 'uploading', stages: STAGES, inputs: [] });
+		const jobId = await ctx.db.insert('jobs', { ...a, kind: a.entryId ? 'source' : 'entry', ...(media ? { media } : {}), formatVersion, status: 'uploading', stages: STAGES, inputs: [] });
 		await ctx.db.insert('jobKeys', { jobId, key });
 		await ctx.scheduler.runAfter(UPLOAD_LIFETIME, internal.jobs.expireUpload, { jobId });
 		return jobId;
 	}
 });
 
-/** Why a source can't have this translation now: one of the kind in the language, or a job on the language. */
+/** Why a source can't have this translation now: one of the kind in the language, the job that made the source still
+ * making its translations, or a job on the language. */
 async function refuseAddition(db: DatabaseReader, sourceId: Id<'sources'>, kind: 'gloss' | 'subtitles', target: string) {
 	if ((await currentTranslations(db, sourceId)).some((t) => t.kind === kind && t.language === target))
 		throw kind === 'gloss' ? userError('make.alreadyHasGloss') : userError('make.alreadyHasSubtitles', { language: target });
+	// A source is published before its job's translations are: the one being offered may be on its way, and paid for.
+	const source = await db.get(sourceId), maker = source?.jobId && await db.get(source.jobId);
+	if (maker && (maker.status === 'queued' || maker.status === 'running')) throw userError('make.glossInProgress');
 	// One at a time per source and language: a later gloss would only replace the earlier's paid work.
 	const others = await db.query('jobs').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect();
 	if (others.some((j) => j.target === target && (j.status === 'queued' || j.status === 'running'))) throw userError('make.glossInProgress');
@@ -172,7 +175,7 @@ export const addTranslation = mutation({
 		const settings = await getSettings(ctx.db);
 		if (settings.lockAll) throw userError('make.off');
 		const job = {
-			fp, size, lang: entry.lang, title: entry.title, year: entry.year, minutes: entry.minutes,
+			kind, fp, size, lang: entry.lang, title: entry.title, year: entry.year, minutes: entry.minutes,
 			workId: entry.workId, ...(entry.media ? { media: entry.media } : {}), audioTrack: entry.audioTrack,
 			formatVersion: LAYERS_VERSION, target, entryId: entry._id, sourceId, ...(srcChars !== undefined && { srcChars }), inputs: []
 		};
@@ -184,7 +187,7 @@ export const addTranslation = mutation({
 		}
 		const admitted = await admit(ctx, jobQ({ lang: entry.lang, minutes: entry.minutes, srcChars, hasSrcSubs: false, hasTrSubs: false, addition: true },
 			economyKnobs(settings).estimator.cpm), upTo);
-		const jobId = await ctx.db.insert('jobs', { ...job, generateGloss: true, status: 'queued', stages: ADD_STAGES, startedAt: Date.now(), ...admitted });
+		const jobId = await ctx.db.insert('jobs', { ...job, status: 'queued', stages: ADD_STAGES, startedAt: Date.now(), ...admitted });
 		await ctx.db.insert('jobKeys', { jobId, key });
 		if (settings.notifyOnUse)
 			await notify(ctx, { title: 'Someone is adding a gloss', body: `${entry.title} · ${languageName(target)} gloss`, url: `/job/${jobId}`, tag: `job-${jobId}` });
@@ -196,33 +199,21 @@ export const addTranslation = mutation({
 /** Errors and log lines are shown to whoever has the job's ID: no URLs (signed R2 URLs turn up in HTTP client errors). */
 const shown = (text: string) => text.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[url]').slice(0, 2000);
 
-/** A job's end, however it comes: its plaintext key goes, its protected key and media registration pass to the entry
- * it made (when it made one; a family keeps its own) or go too, and its uploads are deleted, again after late PUTs, and
- * its log after a month. A job
- * that failed after starting keeps its subtitle uploads for RETAIN_FAILED, for problem reports; whatever it put under
- * its output keys goes, as it publishes nothing. */
+/** A job's end, however it comes: its plaintext key goes, with the protected key and media registration it still holds
+ * (a new entry's are the entry's from its source on: keepWithEntry), and its uploads are deleted, again after late PUTs,
+ * and its log after a month. A job that failed after starting keeps its subtitle uploads for RETAIN_FAILED, for problem
+ * reports. What it published stays, done or failed: of the objects under its output keys, those no layer names go. */
 async function finish(ctx: MutationCtx, job: Doc<'jobs'>, end: Partial<Doc<'jobs'>> & { status: 'done' | 'failed' }) {
-	const jobId = job._id, entryId = end.status === 'done' && !job.entryId ? end.entryId : undefined;
-	const started = end.status === 'failed' && (job.status === 'queued' || job.status === 'running');
+	const jobId = job._id, active = job.status === 'queued' || job.status === 'running';
+	const started = end.status === 'failed' && active;
 	const retained = started ? job.inputs.filter((i) => i.role !== 'audio').map((i) => i.key) : [];
 	await ctx.db.patch(jobId, { ...await settle(ctx, job, end.status), ...end, ...(end.error !== undefined && { error: shown(end.error) }), inputs: [],
 		...(retained.length && { retained }), finishedAt: Date.now() });
-	for (const row of await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).collect()) await ctx.db.delete(row._id);
-	const protectedKey = await ctx.db.query('jobProtectedKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).first();
-	if (protectedKey) {
-		if (entryId) await ctx.db.insert('entryKeys', { entryId, wrappedKey: protectedKey.wrappedKey, context: protectedKey.context });
-		await ctx.db.delete(protectedKey._id);
-	}
-	const registration = await ctx.db.query('jobMedia').withIndex('by_job', (q) => q.eq('jobId', jobId)).first();
-	if (registration) {
-		if (entryId) {
-			const { _id, _creationTime, jobId: _, ...media } = registration;
-			await ctx.db.insert('entryMedia', { entryId, ...media });
-		}
-		await ctx.db.delete(registration._id);
-	}
+	for (const table of ['jobKeys', 'jobProtectedKeys', 'jobMedia'] as const)
+		for (const row of await ctx.db.query(table).withIndex('by_job', (q) => q.eq('jobId', jobId)).collect()) await ctx.db.delete(row._id);
+	// Only a job the pipeline was given can have stored anything.
 	const keys = [...job.inputs.map((input) => input.key).filter((k) => !retained.includes(k)),
-		...(started ? Object.values(OUTPUT_KEYS).map((output) => output(jobId)) : [])];
+		...(active ? await unpublishedOutputs(ctx.db, jobId, end.entryId ?? job.entryId) : [])];
 	if (retained.length) await ctx.scheduler.runAfter(RETAIN_FAILED, internal.jobs.dropRetained, { jobId });
 	if (keys.length) {
 		await ctx.scheduler.runAfter(0, internal.jobs.deleteInputs, { keys });
@@ -285,7 +276,7 @@ export const uploadUrl = mutation({
 		if (!job || job.status !== 'uploading') throw new Error('job is not accepting uploads');
 		await requireKey(ctx, jobId, fileKey);
 		// Audio would have the pipeline make a source and pay for it, which an addition would then refuse to publish.
-		if (job.sourceId && role !== 'tr_subs') throw new Error('an addition uploads only its subtitles');
+		if (isAddition(job) && role !== 'tr_subs') throw new Error('an addition uploads only its subtitles');
 		if (bytes === undefined) throw userError('make.reloadFile'); // a tab from before uploads were sized
 		if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error('bad size');
 		if (bytes > UPLOAD_BYTES[role]) throw userError('make.fileTooLarge');
@@ -302,11 +293,11 @@ export const start = mutation({
 		const job = await ctx.db.get(jobId);
 		if (!job || job.status !== 'uploading') throw new Error('job already started');
 		await requireKey(ctx, jobId, key);
-		const addition = job.sourceId;
+		const addition = isAddition(job); // of subtitles: an added gloss never waits for an upload
 		if (addition) {
 			if (!job.inputs.some((i) => i.role === 'tr_subs')) throw new Error('no subtitles uploaded');
-			if (!await ctx.db.get(addition)) throw userError('make.gone');
-			await refuseAddition(ctx.db, addition, 'subtitles', job.target!); // the upload took a while
+			if (!await ctx.db.get(job.sourceId!)) throw userError('make.gone');
+			await refuseAddition(ctx.db, job.sourceId!, 'subtitles', job.target!); // the upload took a while
 		} else if (!job.inputs.some((i) => i.role === 'audio')) throw new Error('no audio uploaded');
 		if (job.entryId && !await ctx.db.get(job.entryId)) throw userError('make.gone');
 		// Without spoken-language subtitles the pipeline transcribes the audio, the expensive case.
@@ -319,11 +310,13 @@ export const start = mutation({
 		const hasTrSubs = job.inputs.some((i) => i.role === 'tr_subs');
 		if ((hasSrcSubs && job.srcChars === undefined) || (hasTrSubs && job.trChars === undefined))
 			throw userError('make.reloadFile');
+		// The pipeline would take them for English, and their layer would be refused after the job's paid work.
+		if (hasTrSubs && job.trLanguage === undefined) throw userError('make.badSubtitleLanguage');
 		if (settings.lockAll) throw userError('make.off');
 		if (transcribe && settings.lockTranscribe)
 			throw userError('make.transcribeOff');
 		const admitted = await admit(ctx, jobQ({ lang: job.lang, minutes: job.minutes, srcChars: job.srcChars, trChars: job.trChars, hasSrcSubs,
-			hasTrSubs, addition: !!addition }, economyKnobs(settings).estimator.cpm), upTo);
+			hasTrSubs, addition }, economyKnobs(settings).estimator.cpm), upTo);
 		if (settings.notifyOnUse)
 			await notify(ctx, addition ? { title: 'Someone is adding subtitles', body: `${job.title} · ${languageName(job.target!)} subtitles`, url: `/job/${jobId}`, tag: `job-${jobId}` } : {
 				title: `Someone is making a learnsub`,
@@ -338,16 +331,38 @@ export const start = mutation({
 	}
 });
 
-/** The source a finished job made, which is what its page opens. */
+/** The source a job of kind entry or source made, which is what its page opens once it is done. */
 const madeSource = async (db: DatabaseReader, job: Doc<'jobs'>) => {
 	const entryId = job.entryId;
-	return entryId && (await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).find((s) => s.jobId === job._id)?._id;
+	return entryId ? (await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).find((s) => s.jobId === job._id) ?? null : null;
 };
+/** What a job has published so far: `source`, the one it made, or for an added translation the one it is added to, if
+ * it is in the archive, and the translations of it this job made, replaced since or not. */
+async function publishedBy(db: DatabaseReader, job: Doc<'jobs'>) {
+	const source = isAddition(job) ? await db.get(job.sourceId!) : await madeSource(db, job);
+	const translations = source ? (await db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', source._id)).collect()).filter((x) => x.jobId === job._id) : [];
+	return { source, translations };
+}
+
+/** What a job's rerun (Modal's, after preemption) builds on, asked at its start (POST /pipeline/resume): the signed
+ * URL of the source it made, and the kinds of translation it published. An added translation has no source of its
+ * own. null for a job that isn't queued or running, which has nothing to resume: one that has ended (a late rerun
+ * would pay for work its upload is then refused) or hasn't been started. */
+export const published = internalQuery({
+	args: { jobId: v.id('jobs') },
+	handler: async (ctx, { jobId }): Promise<{ source: string | null; translations: ('subtitles' | 'gloss')[] } | null> => {
+		const job = await ctx.db.get(jobId);
+		if (!job || (job.status !== 'queued' && job.status !== 'running')) return null;
+		const { source, translations } = await publishedBy(ctx.db, job);
+		return { source: source && !isAddition(job) ? await r2.getUrl(source.object) : null, translations: [...new Set(translations.map((x) => x.kind))] };
+	}
+});
+
 /** The offset of the member a finished job came from, for its page's download: its fingerprint stays here. A new source
  * kept it. An addition didn't, and a fingerprint can have several copies' rows: best effort, the exact file's or the oldest. */
 const memberOffset = async (db: DatabaseReader, job: Doc<'jobs'>) => {
 	const entryId = job.entryId;
-	if (job.anchorOffsetSeconds !== undefined) return job.anchorOffsetSeconds;
+	if (kindOf(job) === 'source') return job.anchorOffsetSeconds;
 	if (!entryId) return undefined;
 	const rows = await db.query('files').withIndex('by_fp_entry', (q) => q.eq('fp', job.fp).eq('entryId', entryId)).take(20);
 	const row = rows.find((f) => !f.wrappedKey) ?? rows[0];
@@ -360,10 +375,12 @@ export const get = query({
 	handler: async (ctx, { jobId }) => {
 		const job = await ctx.db.get(jobId);
 		if (!job) return null;
-		const { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, error, errorCode, startedAt, finishedAt, target } = job;
+		const { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, error, errorCode, startedAt, finishedAt, target, skipped } = job;
 		return { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, error, errorCode, startedAt, finishedAt, target,
-			sourceId: job.sourceId ?? (status === 'done' ? await madeSource(ctx.db, job) : undefined), memberOffsetSeconds: status === 'done' ? await memberOffset(ctx.db, job) : undefined,
-			addition: isAddition(job), addsSubtitles: addsSubtitles(job), inFamily: job.anchorOffsetSeconds !== undefined };
+			sourceId: job.sourceId ?? (status === 'done' ? (await madeSource(ctx.db, job))?._id : undefined), memberOffsetSeconds: status === 'done' ? await memberOffset(ctx.db, job) : undefined,
+			kind: kindOf(job),
+			// Why the subtitles it was given aren't in what it made. A skipped gloss has no words here: its entry's page offers it.
+			...(skipped?.kind === 'subtitles' && skipped.code !== undefined && { skippedCode: skipped.code }) };
 	}
 });
 
@@ -395,11 +412,12 @@ export const _inputs = internalMutation({
 		if (!job) throw new Error('no such job');
 		const k = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).unique();
 		// An addition's source, or the first of the family a new source joins: `key` must open it, before anything is spent.
-		const entryId = job.entryId, source = job.sourceId ? await ctx.db.get(job.sourceId)
-			: entryId && await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).first();
-		return { lang: job.lang, minutes: job.minutes, inputs: job.inputs, key: k?.key, audioTrack: job.audioTrack,
+		const kind = kindOf(job), entryId = job.entryId;
+		const source = isAddition(job) ? await ctx.db.get(job.sourceId!)
+			: kind === 'source' ? await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId!)).first() : null;
+		return { kind, lang: job.lang, minutes: job.minutes, inputs: job.inputs, key: k?.key, audioTrack: job.audioTrack,
 			formatVersion: job.formatVersion ?? 1, target: job.target, trLanguage: job.trLanguage,
-			addition: job.sourceId !== undefined, inFamily: job.entryId !== undefined, sourceObject: source?.object, srcChars: job.srcChars, trChars: job.trChars, free: !!job.free };
+			sourceObject: source?.object, srcChars: job.srcChars, trChars: job.trChars, free: !!job.free };
 	}
 });
 
@@ -417,15 +435,15 @@ export const protectKey = internalMutation({
 export const dispatch = internalAction({
 	args: { jobId: v.id('jobs') },
 	handler: async (ctx, { jobId }) => {
-		const { lang, minutes, inputs, key, audioTrack, formatVersion, target, trLanguage, addition, inFamily, sourceObject, srcChars, trChars, free } = await ctx.runMutation(internal.jobs._inputs, { jobId });
+		const { kind, lang, minutes, inputs, key, audioTrack, formatVersion, target, trLanguage, sourceObject, srcChars, trChars, free } = await ctx.runMutation(internal.jobs._inputs, { jobId });
 		const url = process.env.PIPELINE_URL, secret = process.env.PIPELINE_SECRET;
 		const fail = (error: string) => ctx.runMutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error }] });
 		if (!url || !secret) return void (await fail('PIPELINE_URL / PIPELINE_SECRET are not set on this deployment'));
 		if (!key) return void (await fail('the job has no key to seal its learnsub with'));
-		if (addition && !sourceObject) return void (await fail('The source was taken out of the archive before this translation started.'));
-		if (inFamily && !sourceObject) return void (await fail('The entry was taken out of the archive before this started.'));
-		// A job in a family keeps its entry's protected key (entryKeys); it has nothing new to protect.
-		if (!inFamily) try {
+		if ((kind === 'gloss' || kind === 'subtitles') && !sourceObject) return void (await fail('The source was taken out of the archive before this translation started.'));
+		if (kind === 'source' && !sourceObject) return void (await fail('The entry was taken out of the archive before this started.'));
+		// A job on an entry that exists keeps its protected key (entryKeys); only a new entry has one to protect.
+		if (kind === 'entry') try {
 			const context = `job:${jobId}`, wrappingKey = process.env.LIBRARY_KEY_SECRET;
 			if (!wrappingKey || !/^[a-f0-9]{64}$/.test(wrappingKey)) throw new Error('Library key protection is not configured.');
 			await ctx.runMutation(internal.jobs.protectKey, { jobId, context, wrappedKey: await wrapKey(key, wrappingKey, context) });
@@ -443,7 +461,7 @@ export const dispatch = internalAction({
 				method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000),
 				headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` },
 				body: JSON.stringify({
-					job_id: jobId, lang, minutes, key, audioTrack, formatVersion,
+					job_id: jobId, kind, lang, minutes, key, audioTrack, formatVersion,
 					...(target !== undefined && { target }),
 					...(trLanguage !== undefined && { trLanguage }),
 					...(srcChars !== undefined && { srcChars }),
@@ -468,69 +486,138 @@ export const dispatched = internalMutation({
 	handler: async (ctx, { jobId, dispatch }) => { if (await ctx.db.get(jobId)) await ctx.db.patch(jobId, { dispatch }); }
 });
 
+const layerEngine = v.record(v.string(), v.string());
+/** What the pipeline reports (learnsubs/job.py). It sends `source`, `translation`, `skipped` and `done` each in a batch of
+ * its own. */
 export const event = v.union(
 	v.object({ type: v.literal('stage'), id: v.string(), done: v.optional(v.number()), total: v.optional(v.number()), state: v.optional(stage.fields.state) }),
 	v.object({ type: v.literal('log'), stage: v.string(), text: v.string(), kind: v.optional(v.union(v.literal(''), v.literal('ok'), v.literal('warn'))) }),
-	// The layers a job uploaded: an addition's `source` is the one it was added to, so isn't here.
-	v.object({ type: v.literal('done'), formatVersion: v.number(), titleSrc: v.optional(v.string()),
-		source: v.optional(v.object({ key: v.string(), kind: v.union(v.literal('transcript'), v.literal('subtitles')), engine: v.record(v.string(), v.string()), cues: v.number(), words: v.number() })),
-		translations: v.array(v.object({ key: v.string(), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(),
-			provenance: v.union(v.literal('generated'), v.literal('provided')), engine: v.record(v.string(), v.string()), cues: v.number(), units: v.number() })) }),
 	v.object({ type: v.literal('spend'), kind: v.string(), usd: v.number(), generated: v.optional(v.boolean()) }),
-	v.object({ type: v.literal('generated'), sides: v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss'))) }),
-	// `code`: when the job's page can say why (serve.py Refused).
+	v.object({ type: v.literal('generated'), sides: v.array(v.union(v.literal('src'), v.literal('gloss'))) }),
+	// The source layer a job of kind entry or source stored, before it makes any translation of it.
+	v.object({ type: v.literal('source'), formatVersion: v.number(), key: v.string(), kind: v.union(v.literal('transcript'), v.literal('subtitles')),
+		engine: layerEngine, cues: v.number(), words: v.number() }),
+	// One translation layer a job stored, of the source it made or was added to.
+	v.object({ type: v.literal('translation'), key: v.string(), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(),
+		engine: layerEngine, cues: v.number(), units: v.number() }),
+	// A translation the job went on without. `code`: when its page can say why (job.py Refused).
+	v.object({ type: v.literal('skipped'), kind: v.union(v.literal('subtitles'), v.literal('gloss')), language: v.string(), error: v.string(), code: v.optional(v.string()) }),
+	v.object({ type: v.literal('done') }),
+	// `code`: when the job's page can say why (job.py Refused).
 	v.object({ type: v.literal('failed'), error: v.string(), code: v.optional(v.string()) })
 );
-type Done = Extract<Infer<typeof event>, { type: 'done' }>;
+type Event = Infer<typeof event>;
+type SourceEvent = Extract<Event, { type: 'source' }>;
+type TranslationEvent = Extract<Event, { type: 'translation' }>;
 
-const OUTPUT_KEYS: Record<string, (id: string) => string> = Object.fromEntries(['source', 'translation-0', 'translation-1']
-	.map((role) => [role, (id: string) => `learnsubs/jobs/${id}/${role}.lse`]));
+// Where a job stores each layer it makes, by the role the pipeline uploads it under: its own, so no other job's can
+// replace a published one.
+const OUTPUT_KEYS = Object.fromEntries((['source', 'subtitles', 'gloss'] as const).map((role) => [role, (id: Id<'jobs'>) => `learnsubs/jobs/${id}/${role}.lse`])) as
+	Record<'source' | 'subtitles' | 'gloss', (id: Id<'jobs'>) => string>;
 
-/** Why a `done` can't publish. The job fails instead: throwing would undo the batch's spend and have the pipeline retry
- * it forever. */
-async function refusal(ctx: MutationCtx, job: Doc<'jobs'>, e: Done): Promise<string | null> {
-	const asked = job.formatVersion ?? 1;
-	if (e.formatVersion !== asked) return `The pipeline made a version ${e.formatVersion} learnsub instead of version ${asked}.`;
-	if (!e.translations.length) return 'The pipeline made no translation.';
-	const stored: [string, string][] = [...(e.source ? [['source', e.source.key] as [string, string]] : []), ...e.translations.map((t, i): [string, string] => [`translation-${i}`, t.key])];
-	if (stored.some(([role, key]) => key !== OUTPUT_KEYS[role]?.(job._id))) return 'The pipeline stored a layer under another name.';
-	if (job.sourceId) {
-		const kind = addsSubtitles(job) ? 'subtitles' : 'gloss';
-		if (e.source || e.translations.length !== 1 || e.translations[0].kind !== kind || e.translations[0].language !== job.target) return 'The pipeline made something other than this translation.';
-		if (!await ctx.db.get(job.sourceId)) return 'The source was taken out of the archive while this translation was being made.';
-		return null;
+/** The objects under a job's output keys that no layer names: stored, and never published or no longer. Only its
+ * entry's layers can name them. */
+async function unpublishedOutputs(db: DatabaseReader, jobId: Id<'jobs'>, entryId?: Id<'entries'>) {
+	const layers = entryId ? [
+		...await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect(),
+		...await db.query('translations').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()
+	] : [];
+	const named = new Set(layers.map((layer) => layer.object));
+	return Object.values(OUTPUT_KEYS).map((output) => output(jobId)).filter((key) => !named.has(key));
+}
+
+/** A new entry's protected key and media registration become the entry's as its source is published: it then opens for
+ * compatible copies and takes later jobs, whatever becomes of this one. */
+async function keepWithEntry(ctx: MutationCtx, jobId: Id<'jobs'>, entryId: Id<'entries'>) {
+	for (const { _id, wrappedKey, context } of await ctx.db.query('jobProtectedKeys').withIndex('by_job', (q) => q.eq('jobId', jobId)).collect()) {
+		await ctx.db.insert('entryKeys', { entryId, wrappedKey, context });
+		await ctx.db.delete(_id);
 	}
-	if (!e.source) return 'The pipeline made no source.';
-	if (job.entryId) return await ctx.db.get(job.entryId) ? null : 'The entry was taken out of the archive while this was being made.';
+	for (const { _id, _creationTime, jobId: _, ...media } of await ctx.db.query('jobMedia').withIndex('by_job', (q) => q.eq('jobId', jobId)).collect()) {
+		await ctx.db.insert('entryMedia', { entryId, ...media });
+		await ctx.db.delete(_id);
+	}
+}
+
+// A report that can't be published doesn't throw: that would undo its batch's spend and have the pipeline retry it
+// forever. The functions below return why instead, and the job fails with it, keeping what it had published.
+
+/** Publishes the source a job of kind entry or source made, as it arrives: a new entry with it, which from then on has
+ * the job's protected key and media registration, or one more source in the job's family. A job publishes one: its
+ * translations refer to that source's words. Returns the entry, or why it can't be published. */
+async function publishSource(ctx: MutationCtx, job: Doc<'jobs'>, e: SourceEvent): Promise<{ entryId: Id<'entries'> } | { problem: string }> {
+	const kind = kindOf(job), asked = job.formatVersion ?? 1;
+	if (kind === 'gloss' || kind === 'subtitles') return { problem: 'The pipeline made something other than this translation.' };
+	if (e.formatVersion !== asked) return { problem: `The pipeline made a version ${e.formatVersion} learnsub instead of version ${asked}.` };
+	if (e.key !== OUTPUT_KEYS.source(job._id)) return { problem: 'The pipeline stored a layer under another name.' };
+	if (kind === 'source') {
+		const entryId = job.entryId!;
+		if (!await ctx.db.get(entryId)) return { problem: 'The entry was taken out of the archive while this was being made.' };
+		if (await madeSource(ctx.db, job)) return { problem: 'The pipeline made a second source for this job.' };
+		// The library's row doesn't change with it: that lists the family's translations.
+		await addSource(ctx, job, entryId, e, job.anchorOffsetSeconds ?? 0);
+		return { entryId };
+	}
+	if (job.entryId) return { problem: 'The pipeline made a second source for this job.' };
 	if (!await ctx.db.query('jobProtectedKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).first())
-		return 'Cannot publish a learnsub without its protected original file key.';
+		return { problem: 'Cannot publish a learnsub without its protected original file key.' };
+	const entryId = await addEntry(ctx, job, e);
+	await keepWithEntry(ctx, job._id, entryId);
+	return { entryId };
+}
+
+/** Publishes a translation as it arrives, on the source its job made or was added to: of the kind and in the language
+ * the job was started for. It replaces what's current for its source, kind and language, which stays stored. Returns
+ * why it can't be published, if it can't. */
+async function publishTranslation(ctx: MutationCtx, job: Doc<'jobs'>, e: TranslationEvent): Promise<string | null> {
+	const kind = kindOf(job), added = kind === 'gloss' || kind === 'subtitles';
+	if (e.key !== OUTPUT_KEYS[e.kind](job._id)) return 'The pipeline stored a layer under another name.';
+	// A new job glosses in `target`, and was given subtitles, if any, in `trLanguage`; an added translation is in `target`.
+	if (added ? e.kind !== kind || e.language !== job.target : e.language !== (e.kind === 'subtitles' ? job.trLanguage : job.target))
+		return added ? 'The pipeline made something other than this translation.' : 'The pipeline made a translation this job did not ask for.';
+	const { source } = await publishedBy(ctx.db, job), entry = source && await ctx.db.get(source.entryId);
+	if (!source || !entry) {
+		if (added) return 'The source was taken out of the archive while this translation was being made.';
+		return job.entryId && !await ctx.db.get(job.entryId) ? 'The entry was taken out of the archive while this was being made.' : 'The pipeline made a translation before its source.';
+	}
+	for (const old of await currentTranslations(ctx.db, source._id))
+		if (old.kind === e.kind && old.language === e.language) await ctx.db.patch(old._id, { current: false });
+	await ctx.db.insert('translations', { sourceId: source._id, entryId: entry._id, kind: e.kind, language: e.language, object: e.key, engine: e.engine, cues: e.cues, units: e.units,
+		current: true, jobId: job._id });
+	await syncGroup(ctx.db, await groupKey(ctx.db, entry));
 	return null;
 }
 
-/** A job's layers, in one mutation: a new job's entry and source, or a new source in its family, then its translations
- * in order, `_creationTime` being the order they list in. A gloss replaces what's current for its source and language,
- * which stays stored. Returns the entry. */
-async function publish(ctx: MutationCtx, job: Doc<'jobs'>, e: Done): Promise<Id<'entries'>> {
-	let sourceId = job.sourceId, entryId: Id<'entries'>;
-	if (sourceId) entryId = (await ctx.db.get(sourceId))!.entryId;
-	else if (job.entryId) {
-		entryId = job.entryId;
-		sourceId = await addSource(ctx, job, entryId, e.source!, job.anchorOffsetSeconds ?? 0);
-	} else {
-		({ entryId, sourceId } = await addEntry(ctx, job, e, e.source!));
-	}
-	for (const t of e.translations) {
-		for (const old of await currentTranslations(ctx.db, sourceId))
-			if (old.kind === t.kind && old.language === t.language) await ctx.db.patch(old._id, { current: false });
-		await ctx.db.insert('translations', { sourceId, entryId, kind: t.kind, language: t.language, object: t.key, engine: t.engine, cues: t.cues, units: t.units, current: true, jobId: job._id });
-	}
-	const entry = await ctx.db.get(entryId);
-	if (entry) await syncGroup(ctx.db, await groupKey(ctx.db, entry));
-	return entryId;
+/** What a job that says it is done hasn't published: a new entry or source needs its source and at least one
+ * translation of it, of either kind, and an added translation needs itself. */
+async function stillMissing(db: DatabaseReader, job: Doc<'jobs'>): Promise<string | null> {
+	const { source, translations } = await publishedBy(db, job);
+	if (translations.length) return null;
+	return isAddition(job) ? 'its translation' : source ? 'a translation' : 'a source';
 }
 
-/** Apply a batch of progress events from the pipeline (http.ts). Only argument validation throws: anything else wrong
- * fails the job, so the batch's spend is kept. */
+/** A stage as it is now `state`, stamped when it first ran and when it was first done (`now`): neither changes after. */
+function stamped(s: Stage, state: Stage['state'], now: number): Stage {
+	return { ...s, state, ...(state !== 'todo' && s.startedAt === undefined && { startedAt: now }),
+		...(state === 'done' && s.finishedAt === undefined && { finishedAt: now }) };
+}
+/** Every stage of a job that ended done, done: one that ran is finished now, and one that never ran gets no times. */
+const allDone = (stages: Stage[]) => stages.map((s) => s.startedAt === undefined ? { ...s, done: s.total, state: 'done' as const }
+	: stamped({ ...s, done: s.total }, 'done', Date.now()));
+
+/** Whether a job that stopped with a failure (the pipeline's, or its silence) had already published what makes it a
+ * success (stillMissing). It is then done, and charged: the failure's English detail goes to its log as a warning, its
+ * page showing an error only for a failed job. (A job from before jobs said their kind published nothing this way.) */
+async function publishedBeforeStopping(ctx: MutationCtx, job: Doc<'jobs'>, error: string) {
+	if (job.kind === undefined || await stillMissing(ctx.db, job)) return false;
+	const stage = job.stages.find((s) => s.state === 'active')?.id ?? job.stages.at(-1)?.id ?? '';
+	await ctx.db.insert('jobLog', { jobId: job._id, t: (Date.now() - (job.startedAt ?? Date.now())) / 1000, stage, text: shown(error), kind: 'warn' });
+	return true;
+}
+
+/** Apply a batch of progress events from the pipeline (http.ts): a source and each translation are published as they
+ * come, and stay whatever the job does next. Only argument validation throws: anything else wrong fails the job, so
+ * the batch's spend is kept. */
 export const report = internalMutation({
 	args: { jobId: v.id('jobs'), run: v.optional(v.string()), seq: v.optional(v.number()), events: v.array(event) },
 	handler: async (ctx, { jobId, run, seq, events }) => {
@@ -559,30 +646,47 @@ export const report = internalMutation({
 			} else if (status === 'done' || status === 'failed') {
 				continue;
 			} else if (e.type === 'stage') {
-				stages = stages.map((s) => (s.id !== e.id ? s : {
-					...s,
-					total: e.total ?? s.total,
-					done: e.done ?? s.done,
-					state: e.state ?? (e.done !== undefined && e.done >= (e.total ?? s.total) ? 'done' : 'active')
-				}));
+				stages = stages.map((s) => (s.id !== e.id ? s : stamped({ ...s, total: e.total ?? s.total, done: e.done ?? s.done },
+					e.state ?? (e.done !== undefined && e.done >= (e.total ?? s.total) ? 'done' : 'active'), Date.now())));
 				status = 'running';
 			} else if (e.type === 'log') {
 				await ctx.db.insert('jobLog', { jobId, t, stage: e.stage, text: shown(e.text), kind: e.kind ?? '' });
 			} else if (e.type === 'generated') {
 				patch.generated = e.sides;
 			} else if (e.type === 'failed') {
-				patch.error = e.error;
-				if (e.code !== undefined) patch.errorCode = e.code;
-				status = 'failed';
+				if (await publishedBeforeStopping(ctx, { ...job, ...patch, stages }, e.error)) {
+					stages = allDone(stages);
+					status = 'done';
+				} else {
+					patch.error = e.error;
+					if (e.code !== undefined) patch.errorCode = e.code;
+					status = 'failed';
+				}
+			} else if (e.type === 'skipped') {
+				// The pipeline also says so when it couldn't tell that its report of the translation arrived: one that did stands.
+				if (!(await publishedBy(ctx.db, { ...job, ...patch })).translations.some((x) => x.kind === e.kind))
+					patch.skipped = { kind: e.kind, error: shown(e.error), ...(e.code !== undefined && { code: e.code }) };
 			} else {
-				const problem = await refusal(ctx, job, e);
+				let problem: string | null;
+				if (e.type === 'source') {
+					const published = await publishSource(ctx, { ...job, ...patch }, e);
+					problem = 'problem' in published ? published.problem : null;
+					if ('entryId' in published) patch.entryId = published.entryId;
+				} else if (e.type === 'translation') {
+					problem = await publishTranslation(ctx, { ...job, ...patch }, e);
+					// A rerun made what an earlier run went on without.
+					if (!problem && (patch.skipped ?? job.skipped)?.kind === e.kind) patch.skipped = undefined;
+				} else {
+					const missing = await stillMissing(ctx.db, { ...job, ...patch });
+					problem = missing && `The pipeline ended without ${missing}.`;
+					if (!missing) {
+						stages = allDone(stages); // also one a skipped translation left running
+						status = 'done';
+					}
+				}
 				if (problem) {
 					patch.error = problem;
 					status = 'failed';
-				} else {
-					patch.entryId = await publish(ctx, { ...job, ...patch }, e);
-					stages = stages.map((s) => ({ ...s, done: s.total, state: 'done' as const }));
-					status = 'done';
 				}
 			}
 		}
@@ -596,7 +700,8 @@ export const report = internalMutation({
 	}
 });
 
-/** Hourly (crons.ts): fail jobs Modal must have stopped without them saying so, as any other ending. */
+/** Hourly (crons.ts): end jobs Modal must have stopped without them saying so, as a failure the pipeline reports
+ * ends them: failed, or done for one that had published what makes it a success. */
 export const failStuck = internalMutation({
 	args: {},
 	handler: async (ctx) => {
@@ -606,7 +711,9 @@ export const failStuck = internalMutation({
 			// A job starts after it's made, so only one made before the cutoff can have started before it.
 			const jobs = await ctx.db.query('jobs').withIndex('by_status', (q) => q.eq('status', status).lt('_creationTime', cutoff)).take(page);
 			const stuck = jobs.filter((job) => (job.startedAt ?? job._creationTime) < cutoff);
-			for (const job of stuck) await finish(ctx, job, { status: 'failed', error: 'The pipeline stopped without reporting.', errorCode: 'noReport' });
+			const error = 'The pipeline stopped without reporting.';
+			for (const job of stuck)
+				await finish(ctx, job, await publishedBeforeStopping(ctx, job, error) ? { status: 'done', stages: allDone(job.stages) } : { status: 'failed', error, errorCode: 'noReport' });
 			more ||= jobs.length === page && stuck.length > 0;
 		}
 		if (more) await ctx.scheduler.runAfter(0, internal.jobs.failStuck, {});
@@ -642,7 +749,6 @@ export const deleteLog = internalMutation({
 	}
 });
 
-/** Signed upload URLs for the pipeline's results, asked for when it has them (they expire in 15 minutes). */
 /** What a job has written so far, for scripts/watch-job.ts; the newest job's if none is named. Key material and
  * reference hashes only as being there or not. */
 export const watch = internalQuery({
@@ -665,35 +771,40 @@ export const watch = internalQuery({
 	}
 });
 
+/** Signed upload URLs for the pipeline's results, asked for when it has them (they expire in 15 minutes): refused
+ * for a job that isn't running, and for a layer the job has published. */
 export const outputUploadUrls = internalMutation({
 	args: { jobId: v.id('jobs'), roles: v.array(v.string()) },
 	handler: async (ctx, { jobId, roles }) => {
 		const job = await ctx.db.get(jobId);
 		if (!job || (job.status !== 'queued' && job.status !== 'running')) throw new Error('job is not running');
-		return Object.fromEntries(
-			await Promise.all(roles.filter((r) => r in OUTPUT_KEYS).map(async (r) => [r, await r2.generateUploadUrl(OUTPUT_KEYS[r](jobId))]))
-		);
+		const asked = roles.filter((r): r is keyof typeof OUTPUT_KEYS => Object.hasOwn(OUTPUT_KEYS, r));
+		// A layer is immutable once published: nothing is stored over an object one names.
+		const free = new Set(await unpublishedOutputs(ctx.db, jobId, job.entryId));
+		const published = asked.find((r) => !free.has(OUTPUT_KEYS[r](jobId)));
+		if (published) throw new Error(`the job's ${published} is published`);
+		return Object.fromEntries(await Promise.all(asked.map(async (r) => [r, await r2.generateUploadUrl(OUTPUT_KEYS[r](jobId))])));
 	}
 });
 
-const addSource = (ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, entryId: Id<'entries'>, source: NonNullable<Done['source']>, anchorOffsetSeconds: number) =>
+const addSource = (ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, entryId: Id<'entries'>, source: SourceEvent, anchorOffsetSeconds: number) =>
 	ctx.db.insert('sources', { entryId, kind: source.kind, object: source.key, engine: source.engine, anchorOffsetSeconds, cues: source.cues, words: source.words, jobId: job._id });
 
-/** The entry a new job makes, with its source. */
-async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, e: Done, source: NonNullable<Done['source']>) {
+/** The entry a new job makes, with its source, counted and listed, and its file's row. */
+async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, source: SourceEvent) {
 	const counter = await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', 'entry_no')).unique();
 	const no = (counter?.value ?? 0) + 1;
 	if (counter) await ctx.db.patch(counter._id, { value: no });
 	else await ctx.db.insert('counters', { name: 'entry_no', value: no });
 	const work = job.workId ? await ctx.db.get(job.workId) : null;
 	const parent = work?.seriesId ? await ctx.db.get(work.seriesId) : null;
-	const title = work ? identityTitle(work, parent) : job.title, titleSrc = work?.titleSrc ?? e.titleSrc, year = work?.year ?? job.year;
+	const title = work ? identityTitle(work, parent) : job.title, titleSrc = work?.titleSrc, year = work?.year ?? job.year;
 	const entryId = await ctx.db.insert('entries', {
 		no, title, titleSrc, year, workId: job.workId, media: job.media, lang: job.lang, minutes: job.minutes, audioTrack: job.audioTrack
 	});
-	const sourceId = await addSource(ctx, job, entryId, source, 0);
+	await addSource(ctx, job, entryId, source, 0);
 	const original = await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', job._id)).unique();
 	await ctx.db.insert('files', { fp: job.fp, size: job.size, entryId, audioTrack: job.audioTrack, ...(original && { keyId: await keyId(original.key) }) });
 	await entryAdded(ctx.db, entryId);
-	return { entryId, sourceId };
+	return entryId;
 }

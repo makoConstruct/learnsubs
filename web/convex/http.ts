@@ -47,7 +47,7 @@ http.route({
 	})
 });
 
-// Signed upload URLs for the pipeline's results: {job_id, roles: ["source", "translation-0"]} -> {role: {key, url}}.
+// Signed upload URLs for the pipeline's results: {job_id, roles: ["source", "gloss"]} -> {role: {key, url}}.
 http.route({
 	path: '/pipeline/upload',
 	method: 'POST',
@@ -56,6 +56,21 @@ http.route({
 		const { job_id, roles } = await req.json();
 		const urls = await ctx.runMutation(internal.jobs.outputUploadUrls, { jobId: job_id as Id<'jobs'>, roles });
 		return Response.json(urls);
+	})
+});
+
+// What a job has published, which a rerun builds on: {job_id} -> {source: signed URL or null, translations: [kinds]}
+// (jobs.published). 409 for a job that isn't queued or running: the pipeline (report.py) takes it as no answer and
+// stops, before any paid work.
+http.route({
+	path: '/pipeline/resume',
+	method: 'POST',
+	handler: httpAction(async (ctx, req) => {
+		if (!fromPipeline(req)) return new Response('unauthorized', { status: 401 });
+		const { job_id } = await req.json().catch(() => ({}));
+		if (typeof job_id !== 'string') return new Response('bad request', { status: 400 });
+		const published = await ctx.runQuery(internal.jobs.published, { jobId: job_id as Id<'jobs'> });
+		return published ? Response.json(published) : new Response('the job is not running', { status: 409 });
 	})
 });
 

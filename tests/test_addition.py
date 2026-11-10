@@ -1,5 +1,5 @@
-"""Adding a translation to a source layer: the timed source is rebuilt from it, it stays as it is, and only the new gloss
-is paid for (serve.run_addition)."""
+"""Adding a translation to a source layer: the timed source is rebuilt from it, it stays as it is, and only the new
+translation is paid for (job.add_translations, in a job of kind "gloss" or "subtitles")."""
 import json
 import re
 import tempfile
@@ -9,9 +9,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import numpy as np
 import pysubs2
 
-from learnsubs import addition, gloss, influence, langs, serve
+from learnsubs import addition, gloss, influence, ingest, job, langs, report, serve
 from learnsubs.layers import source_layer, translation_layer
 from learnsubs.pair import pair_section
 from learnsubs.sealed import seal, unseal
@@ -54,16 +55,16 @@ class SubtitleOverlapTest(unittest.TestCase):
     SOURCE = [(2000, 5000), (7000, 10000)]
 
     def test_full_partial_none(self):
-        self.assertEqual(serve.subtitle_overlap(self.SOURCE, self.SOURCE), 1)
-        self.assertEqual(serve.subtitle_overlap([(0, 20000)], self.SOURCE), 1)
-        self.assertEqual(serve.subtitle_overlap([(2000, 5000)], self.SOURCE), 0.5)
-        self.assertAlmostEqual(serve.subtitle_overlap([(3000, 4000), (3500, 4500)], self.SOURCE), 1.5 / 6)
-        self.assertEqual(serve.subtitle_overlap([(5000, 7000), (11000, 12000)], self.SOURCE), 0)
-        self.assertEqual(serve.subtitle_overlap([], self.SOURCE), 0)
-        self.assertEqual(serve.subtitle_overlap(self.SOURCE, []), 0)
+        self.assertEqual(ingest.subtitle_overlap(self.SOURCE, self.SOURCE), 1)
+        self.assertEqual(ingest.subtitle_overlap([(0, 20000)], self.SOURCE), 1)
+        self.assertEqual(ingest.subtitle_overlap([(2000, 5000)], self.SOURCE), 0.5)
+        self.assertAlmostEqual(ingest.subtitle_overlap([(3000, 4000), (3500, 4500)], self.SOURCE), 1.5 / 6)
+        self.assertEqual(ingest.subtitle_overlap([(5000, 7000), (11000, 12000)], self.SOURCE), 0)
+        self.assertEqual(ingest.subtitle_overlap([], self.SOURCE), 0)
+        self.assertEqual(ingest.subtitle_overlap(self.SOURCE, []), 0)
 
     def test_overlapping_source_cues_count_once_in_any_order(self):
-        self.assertEqual(serve.subtitle_overlap([(0, 3000)], [(2000, 4000), (0, 3000)]), 0.75)
+        self.assertEqual(ingest.subtitle_overlap([(0, 3000)], [(2000, 4000), (0, 3000)]), 0.75)
 
 
 class RebuildSourceTest(unittest.TestCase):
@@ -277,10 +278,21 @@ class RebuildSourceTest(unittest.TestCase):
             addition.rebuild_source(source, self.fr, self.d)
 
 
-class RunAdditionTest(unittest.TestCase):
-    def run_job(self, key=KEY, target="de", stored=None, tamper=None, tr_subs=None, **more):
+class AddedTranslationTest(unittest.TestCase):
+    def run_job(self, key=KEY, target="de", stored=None, tamper=None, tr_subs=None, scoring=None,
+                published=None, **more):
+        """A job of kind "gloss", or "subtitles" with tr_subs, on base() or `stored`: the layers it uploaded, by role, and
+        its events. tamper: what is done to the units before they are scored; scoring: the exception scoring raises;
+        published: what the callback says the job has published (default: nothing), self.asked the times it was asked.
+        self.uploaded and self.events are there also when the job fails."""
         self.glossed, self.scored, self.spent, events, uploaded = [], [], [], [], {}
-        self.fetched = []
+        self.fetched, self.logs, self.events, self.uploaded, self.stages = [], [], events, uploaded, []
+        self.tracebacks = []  # the exceptions whose traceback went to the container's log
+        self.asked = 0
+
+        def asked():
+            self.asked += 1
+            return published or {"source": None, "translations": []}
 
         def fetch(url, path, limit=None):
             self.fetched.append(url)
@@ -296,8 +308,10 @@ class RunAdditionTest(unittest.TestCase):
             (directory / "gloss.srt").write_text(SRT.format("Guten Tag"))
             return 0.01
 
-        async def influences(directory, lang, tr=None, spend=None, max_questions=None):
+        async def influences(directory, lang, tr=None, spend=None, max_questions=None, progress=None):
             self.scored.append(tr.code)
+            if scoring:
+                raise scoring
             units = json.loads((directory / "units.json").read_text())
             if tamper:
                 tamper(units)
@@ -309,93 +323,183 @@ class RunAdditionTest(unittest.TestCase):
             uploaded[url] = unseal(content, KEY)
             return SimpleNamespace(status_code=200, raise_for_status=lambda: None)
 
-        rep = SimpleNamespace(send=lambda *b, **kw: events.extend(b) or True, stage=lambda *a, **kw: None,
-                              spend=lambda *a, **kw: self.spent.append(a), log=lambda *a: None,
-                              upload_urls=lambda roles: {r: {"url": r, "key": f"stored/{r}"} for r in roles})
-        job = {"job_id": "j", "lang": "fr", "key": key, "formatVersion": 5, "target": target, "base": "signed-source",
-               **more, **({"inputs": {"tr_subs": "signed-subtitles"}} if tr_subs else {})}
-        with patch.object(serve, "fetch", fetch), patch.object(gloss, "gloss_srt", generate), \
-                patch.object(influence, "run_section", influences), patch("httpx.put", upload):
-            serve.run(job, rep)
+        rep = SimpleNamespace(send=lambda *b, **kw: events.extend(b) or True,
+                              stage=lambda id, state="active", **counts: self.stages.append((id, state)),
+                              spend=lambda *a, **kw: self.spent.append(a), log=lambda *a: self.logs.append(a),
+                              upload_urls=lambda roles: {r: {"url": r, "key": f"stored/{r}"} for r in roles},
+                              published=asked)
+        the_job = {"job_id": "j", "lang": "fr", "key": key, "formatVersion": 5, "target": target, "base": "signed-source",
+                   "kind": "gloss"}
+        if tr_subs:  # as Convex sends them: the subtitles' language, trLanguage, is the job's target
+            the_job |= {"kind": "subtitles", "trLanguage": target, "inputs": {"tr_subs": "signed-subtitles"}}
+        the_job = {k: v for k, v in (the_job | more).items() if v is not None}  # None: the job doesn't say it
+        with patch.object(job, "fetch", fetch), patch.object(gloss, "gloss_srt", generate), \
+                patch.object(influence, "run_section", influences), patch("httpx.put", upload), \
+                patch.object(job.traceback, "print_exception", lambda e, *args, **kwargs: self.tracebacks.append(e)):
+            job.run(the_job, rep)
         return uploaded, events
+
+    def reported(self, *types):
+        return [e for e in self.events if e["type"] in types]
 
     def test_builds_from_a_source_object_alone_and_pays_only_for_the_gloss(self):
         uploaded, events = self.run_job()
+        self.assertEqual(self.asked, 1)  # whether a run before this one published it
         self.assertEqual((self.glossed, self.scored), (["de"], ["de"]))
-        self.assertEqual(set(uploaded), {"translation-0"})  # the stored source isn't uploaded again
-        layer = uploaded["translation-0"]
+        self.assertEqual(set(uploaded), {"gloss"})  # the stored source isn't uploaded again
+        layer = uploaded["gloss"]
         self.assertEqual((layer["format"], layer["version"], layer["kind"], layer["language"], layer["texts"]),
                          ("learnsub-translation", 5, "gloss", "de", ["Guten Tag"]))
         self.assertNotIn("provenance", layer)
         self.assertEqual(layer["units"][0]["src"], list(range(len(base()["words"]))))
-        done = next(e for e in events if e["type"] == "done")
-        self.assertEqual(done, {
-            "type": "done", "formatVersion": 5,
-            "translations": [{"key": "stored/translation-0", "kind": "gloss", "language": "de", "provenance": "generated",
-                              "engine": {"gloss": f"{gloss.MODEL} {serve.ENGINES['gloss']}", "pair": serve.ENGINES["pair"],
-                                         "influence": serve.ENGINES["influence"]},
-                              "cues": 1, "units": 1}]})
+        self.assertEqual(events, [
+            {"type": "generated", "sides": ["gloss"]},
+            {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de",
+             "engine": {"gloss": f"{gloss.MODEL} {serve.ENGINES['gloss']}", "pair": serve.ENGINES["pair"],
+                        "influence": serve.ENGINES["influence"]},
+             "cues": 1, "units": 1},
+            {"type": "done"}])
 
-    def test_supplied_subtitles_are_only_paired_and_scored_and_publish_as_provided(self):
+    def test_supplied_subtitles_are_only_paired_and_scored_and_publish_as_subtitles(self):
         uploaded, events = self.run_job(tr_subs=full_track(), trChars=9)
         self.assertEqual((self.glossed, self.scored), ([], ["de"]))
-        self.assertEqual(set(uploaded), {"translation-0"})
-        layer = uploaded["translation-0"]
+        self.assertEqual(set(uploaded), {"subtitles"})
+        layer = uploaded["subtitles"]
         self.assertEqual((layer["format"], layer["version"], layer["kind"], layer["language"], layer["texts"]),
                          ("learnsub-translation", 5, "subtitles", "de", ["Guten Tag"]))
         self.assertNotIn("provenance", layer)
         self.assertEqual(layer["units"][0]["src"], list(range(len(base()["words"]))))
-        done = next(e for e in events if e["type"] == "done")
-        self.assertEqual(done["translations"], [{
-            "key": "stored/translation-0", "kind": "subtitles", "language": "de", "provenance": "provided",
-            "engine": {"pair": serve.ENGINES["pair"], "influence": serve.ENGINES["influence"]}, "cues": 1, "units": 1}])
-        self.assertNotIn("generated", [e["type"] for e in events])  # nothing of its text is ours
+        self.assertEqual(events, [  # no `generated`: nothing of its text is ours
+            {"type": "translation", "key": "stored/subtitles", "kind": "subtitles", "language": "de",
+             "engine": {"pair": serve.ENGINES["pair"], "influence": serve.ENGINES["influence"]}, "cues": 1, "units": 1},
+            {"type": "done"}])
+
+    def test_an_added_translation_reports_only_the_stages_it_runs(self):
+        self.run_job()
+        self.assertEqual(self.stages, [("gloss", "active"), ("gloss", "done"), ("pair", "active"), ("pair", "done"),
+                                       ("influence", "active"), ("influence", "done")])
+        self.run_job(tr_subs=full_track())
+        self.assertEqual(self.stages, [("pair", "active"), ("pair", "done"), ("influence", "active"), ("influence", "done")])
+
+    def test_added_subtitles_are_in_the_language_the_job_says_they_are(self):
+        uploaded, _ = self.run_job(tr_subs=full_track(), trLanguage="und")
+        self.assertEqual((uploaded["subtitles"]["language"], self.reported("translation")[0]["language"]), ("und", "und"))
+
+    def test_added_subtitles_without_a_language_are_in_the_jobs_target(self):
+        uploaded, _ = self.run_job(tr_subs=full_track(), target="es", trLanguage=None)
+        self.assertEqual((uploaded["subtitles"]["language"], self.reported("translation")[0]["language"]), ("es", "es"))
+
+    def test_added_subtitles_35_s_late_are_moved_onto_their_source(self):
+        """The lines of test_pipeline's test_a_late_translation_is_found_by_its_line_starts_against_the_sources: a
+        source line per burst of speech, and a translation that merges or drops every fourth, each running until the
+        next starts, 35.2 s late."""
+        rng, t, spans = np.random.default_rng(0), 800, []
+        while t < 300_000:
+            d = int(rng.uniform(1000, 4000))
+            spans.append((t, t + d))
+            t += d + int(rng.uniform(500, 4000))
+        tr_spans = [span for i, span in enumerate(spans) if i % 4]
+        tr_spans = [(start, next_start) for (start, _), (next_start, _) in zip(tr_spans, tr_spans[1:])]
+        texts = [f"Ligne {i}" for i in range(len(spans))]
+        source = {"format": "learnsub-source", "version": 5, "lang": "fr", "texts": texts, "shifts": [0] * len(spans),
+                  "cues": [[start, end, crc(text)] for (start, end), text in zip(spans, texts)],
+                  "words": [word(i, [0, len(text)], start / 1000, end / 1000)
+                            for i, ((start, end), text) in enumerate(zip(spans, texts))]}
+        stamp = lambda ms: f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+        late = "".join(f"{i}\n{stamp(s + 35_200)} --> {stamp(e + 35_200)}\nLine {i}\n\n" for i, (s, e) in enumerate(tr_spans, 1))
+        uploaded, _ = self.run_job(stored=source, tr_subs=late)
+        [line] = [text for _, text, *_ in self.logs if " off the " in text]
+        self.assertRegex(line, r"^tr: subtitles off the source \(\+35\.2 s\), moved \(confidence \d+\.\d\)$")
+        self.assertEqual([cue[:2] for cue in uploaded["subtitles"]["cues"]], [list(span) for span in tr_spans])
 
     def test_supplied_subtitles_assemble_with_their_source_as_the_shared_fixture_does(self):
         # layers.spec.ts assembles this fixture with assembleTimings.
         uploaded, _ = self.run_job(tr_subs=full_track(), trChars=9)
         shared = json.loads((RENDER / "layers-added-subtitles.json").read_text())
-        self.assertEqual({"source": base(), "translation": uploaded["translation-0"]}, shared)
+        self.assertEqual({"source": base(), "translation": uploaded["subtitles"]}, shared)
 
     def test_a_wrong_key_fails_before_anything_is_paid_for_with_supplied_subtitles_too(self):
         with self.assertRaisesRegex(ValueError, "key"):
             self.run_job(key="34" * 32, tr_subs=full_track(), trChars=9)
         self.assertEqual((self.scored, self.spent, self.fetched), ([], [], ["signed-source"]))
 
+    def failed(self, kind, code=None):
+        """The job failed on its one translation: that was reported as skipped, with nothing stored or said to be done.
+        Its traceback is the failed job's to print (report_job)."""
+        [skipped] = self.reported("skipped", "translation", "done")
+        self.assertEqual(self.tracebacks, [])
+        self.assertEqual((skipped["type"], skipped["kind"], skipped["language"], skipped.get("code")), ("skipped", kind, "de", code))
+        self.assertEqual(self.uploaded, {})
+        return skipped["error"]
+
     def test_supplied_subtitles_with_more_dialogue_than_claimed_fail_before_anything_is_paid_for(self):
         with self.assertRaisesRegex(ValueError, "translation subtitles have"):
             self.run_job(tr_subs=SRT.format("x" * 300), trChars=9)
         self.assertEqual((self.scored, self.spent), ([], []))
+        self.assertRegex(self.failed("subtitles"), "^ValueError: the translation subtitles have 300 characters")
 
     def test_supplied_subtitles_with_no_dialogue_fail_before_anything_is_paid_for(self):
-        with self.assertRaisesRegex(serve.Refused, "no dialogue") as caught:
+        with self.assertRaisesRegex(report.Refused, "no dialogue") as caught:
             self.run_job(tr_subs=SIGNS, trChars=9)
         self.assertEqual(caught.exception.code, "noDialogue")
         self.assertEqual((self.scored, self.spent), ([], []))
+        self.failed("subtitles", "noDialogue")
 
     def test_supplied_subtitles_covering_too_little_of_the_source_fail_before_anything_is_paid_for(self):
         late = "1\n01:00:00,000 --> 01:00:01,000\nGuten Tag\n"
-        with self.assertRaisesRegex(serve.Refused, "cover") as caught:
+        with self.assertRaisesRegex(report.Refused, "cover") as caught:
             self.run_job(tr_subs=late, trChars=9)
         self.assertEqual(caught.exception.code, "subsCoverage")
         self.assertEqual((self.scored, self.spent), ([], []))
+        self.failed("subtitles", "subsCoverage")
+
+    def test_added_subtitles_that_fail_fail_their_job(self):
+        # While scoring, as before it: skipped, and with nothing else to make the job fails with the error.
+        with self.assertRaisesRegex(RuntimeError, "no answer"):
+            self.run_job(tr_subs=full_track(), scoring=RuntimeError("no answer"))
+        self.assertEqual(self.failed("subtitles"), "RuntimeError: no answer")
+        self.assertTrue(any(kind == ["warn"] and "subtitles (de) skipped" in text for _, text, *kind in self.logs))
+
+    def test_a_rerun_of_an_addition_whose_translation_is_published_makes_nothing_and_is_done(self):
+        # Modal's rerun of a preempted job: anything it made would be paid for again and then refused its upload.
+        for tr_subs, kind in ((None, "gloss"), (full_track(), "subtitles")):
+            with self.subTest(kind=kind):
+                uploaded, events = self.run_job(tr_subs=tr_subs, trChars=9, published={"source": None, "translations": [kind]})
+                self.assertEqual(self.asked, 1)
+                self.assertEqual(events, [{"type": "done"}])
+                self.assertEqual((uploaded, self.fetched, self.glossed, self.scored, self.spent, self.stages),
+                                 ({}, [], [], [], [], []))
+
+    def test_a_rerun_of_an_addition_whose_translation_was_skipped_tries_again(self):
+        # A skipped translation isn't published: the callback doesn't list it.
+        for tr_subs, kind in ((None, "gloss"), (full_track(), "subtitles")):
+            with self.subTest(kind=kind):
+                uploaded, events = self.run_job(tr_subs=tr_subs, trChars=9, published={"source": None, "translations": []})
+                self.assertEqual((self.asked, set(uploaded), events[-1]), (1, {kind}, {"type": "done"}))
+
+    def test_an_added_gloss_that_fails_fails_its_job(self):
+        # Whatever else the callback says was published: an addition has its one translation to make.
+        for published in (None, {"source": "signed-source", "translations": ["subtitles"]}):
+            with self.subTest(published=published), self.assertRaisesRegex(RuntimeError, "no answer"):
+                self.run_job(scoring=RuntimeError("no answer"), published=published)
+            self.assertEqual(self.failed("gloss"), "RuntimeError: no answer")
 
     def test_a_count_that_is_no_count_is_refused(self):
         with self.assertRaisesRegex(ValueError, "trChars"):
             self.run_job(tr_subs=full_track(), trChars="many")
 
     def test_a_wrong_key_fails_before_anything_is_paid_for(self):
-        with self.assertRaisesRegex(serve.Refused, "key") as caught:
+        with self.assertRaisesRegex(report.Refused, "key") as caught:
             self.run_job(key="34" * 32)
         self.assertEqual(caught.exception.code, "keyMismatch")
-        self.assertEqual((self.glossed, self.spent), ([], []))
+        self.assertEqual((self.glossed, self.spent, self.events), ([], [], []))
 
     def test_a_free_gloss_on_a_source_past_the_free_dialogue_fails_before_anything_is_paid_for(self):
-        with patch.object(serve, "FREE_MAX_CHARS", 3), self.assertRaisesRegex(serve.Refused, "free job") as caught:
+        with patch.object(job, "FREE_MAX_CHARS", 3), self.assertRaisesRegex(report.Refused, "free job") as caught:
             self.run_job(free=True)
         self.assertEqual(caught.exception.code, "freeLimit")
-        self.assertEqual((self.glossed, self.spent), ([], []))
-        with patch.object(serve, "FREE_MAX_CHARS", 3):
+        self.assertEqual((self.glossed, self.spent, self.events), ([], [], []))
+        with patch.object(job, "FREE_MAX_CHARS", 3):
             self.run_job()  # a paid one goes by its size
 
     def test_a_source_in_another_spoken_language_is_refused(self):
@@ -410,16 +514,21 @@ class RunAdditionTest(unittest.TestCase):
 
     def test_only_format_5_adds(self):
         for version in (3, 4, None):
-            with self.subTest(version=version), patch.object(serve, "fetch", lambda *a: self.fail("fetched")), \
+            with self.subTest(version=version), patch.object(job, "fetch", lambda *a: self.fail("fetched")), \
                     self.assertRaisesRegex(ValueError, "version"):
-                serve.run({"job_id": "j", "lang": "fr", "key": KEY, "formatVersion": version, "target": "de", "base": "x"},
-                          SimpleNamespace())
+                job.run({"job_id": "j", "lang": "fr", "key": KEY, "formatVersion": version, "target": "de", "base": "x",
+                         "kind": "gloss"}, SimpleNamespace())
+
+    def test_subtitles_cannot_be_added_without_the_subtitles(self):
+        with patch.object(job, "fetch", lambda *a: self.fail("fetched")), self.assertRaisesRegex(ValueError, "no subtitles to add"):
+            job.run({"job_id": "j", "lang": "fr", "key": KEY, "formatVersion": 5, "target": "de", "base": "x",
+                     "kind": "subtitles"}, SimpleNamespace())
 
     def test_a_stored_source_of_another_format_fails_before_anything_is_paid_for(self):
         for tr_subs in (None, full_track()):
             with self.subTest(subtitles=bool(tr_subs)), self.assertRaisesRegex(ValueError, "format 5"):
                 self.run_job(stored={**base(), "version": 4}, tr_subs=tr_subs)
-            self.assertEqual((self.glossed, self.scored, self.spent), ([], [], []))
+            self.assertEqual((self.glossed, self.scored, self.spent, self.events), ([], [], [], []))
 
     def test_a_word_the_source_does_not_have_publishes_nothing(self):
         def another_time(units):
@@ -427,6 +536,7 @@ class RunAdditionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "word in cue 0"):
             self.run_job(tamper=another_time)
         self.assertEqual(self.scored, ["de"])
+        self.assertIn("word in cue 0", self.failed("gloss"))
 
 
 if __name__ == "__main__":

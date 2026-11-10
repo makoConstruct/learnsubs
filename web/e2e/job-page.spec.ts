@@ -21,7 +21,7 @@ export const useConvexClient=()=>({query:async()=>false,action:async()=>{}});`);
 });
 test.afterAll(async()=>{await server?.close();rmSync(directory,{recursive:true,force:true});});
 
-const JOB = { _id: 'test-job', title: 'Episode', lang: 'ja', stages: [], startedAt: 1, finishedAt: 2, addition: false, addsSubtitles: false, inFamily: false };
+const JOB = { _id: 'test-job', title: 'Episode', lang: 'ja', stages: [], startedAt: 1, finishedAt: 2, kind: 'entry' };
 async function open(page: Page, job: object, entry: object | null = null) {
  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message));
  await page.route('**/job-test', (route) => route.fulfill({ contentType: 'text/html', body: `<main class="wrap"><div id="app"></div></main><script type="module" src="/@fs/${directory}/mount.js"></script>` }));
@@ -49,7 +49,7 @@ for (const [kind, job] of [['an unknown code', { errorCode: 'somethingNew', erro
  });
 
 test('a failed addition links to its entry and to Get a learnsub; a failed new learnsub only to Get a learnsub', async ({ page }) => {
- await open(page, { status: 'failed', errorCode: 'subsCoverage', addition: true, addsSubtitles: true, target: 'de', entryId: 'entry-7' }, { _id: 'entry-7', no: 7 });
+ await open(page, { status: 'failed', errorCode: 'subsCoverage', kind: 'subtitles', target: 'de', entryId: 'entry-7' }, { _id: 'entry-7', no: 7 });
  await expect(intro(page)).toContainText('These subtitles cover too little of the spoken lines to be added.');
  await expect(page.getByRole('link', { name: 'Entry 0007' })).toHaveAttribute('href', '/entry/7');
  await expect(page.getByRole('link', { name: 'Get a learnsub' })).toHaveAttribute('href', '/get');
@@ -60,7 +60,7 @@ test('a failed addition links to its entry and to Get a learnsub; a failed new l
 });
 
 test('subtitles added from the video have their own heading and intro, while running and when ready', async ({ page }) => {
- const subtitles = { addition: true, addsSubtitles: true, target: 'de', entryId: 'entry-7' };
+ const subtitles = { kind: 'subtitles', target: 'de', entryId: 'entry-7' };
  await open(page, { status: 'running', ...subtitles }, { _id: 'entry-7', no: 7 });
  await expect(page.locator('h1')).toHaveText('Adding subtitles in German');
  await expect(intro(page)).toHaveText('Your subtitles are being paired with the spoken lines, then every word pair is checked. You can close this page and come back.');
@@ -70,7 +70,7 @@ test('subtitles added from the video have their own heading and intro, while run
 });
 
 test('a new source in an existing entry says it was added alongside its text, not as a new entry', async ({ page }) => {
- await open(page, { status: 'done', inFamily: true, entryId: 'entry-7' }, { _id: 'entry-7', no: 7 });
+ await open(page, { status: 'done', kind: 'source', entryId: 'entry-7' }, { _id: 'entry-7', no: 7 });
  await expect(intro(page)).toHaveText('Added to entry 0007, alongside the text it already had.');
  await open(page, { status: 'done', entryId: 'entry-8' }, { _id: 'entry-8', no: 8 });
  await expect(intro(page)).toContainText('Added to the archive as entry 0008.');

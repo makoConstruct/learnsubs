@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pysubs2
 
-from learnsubs import serve
+from learnsubs import ingest
 from learnsubs.langs.ja import LANG
 from learnsubs.text import load_cues
 from learnsubs.timings import export, rebuild
@@ -21,7 +21,7 @@ class SDHTests(unittest.TestCase):
         source = directory / 'native.srt'
         subs.save(str(source))
         original = source.read_bytes()
-        serve.as_srt(source, directory / 'src.srt', lang=LANG)
+        ingest.as_srt(source, directory / 'src.srt', lang=LANG)
         self.assertEqual(source.read_bytes(), original)
         return directory, load_cues(directory / 'src.srt', LANG.clean)
 

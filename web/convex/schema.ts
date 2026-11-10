@@ -38,16 +38,21 @@ export const streamsValue = v.object({
 	subtitlesProbed: v.boolean(), // false: the browser doesn't list this container's subtitle tracks, so `subtitles` says nothing
 	spoken: subSource, translation: subSource
 });
+/** What a job makes: a new entry, a new source in an entry's family, or a gloss or uploaded subtitles added to a source. */
+export const jobKind = v.union(v.literal('entry'), v.literal('source'), v.literal('gloss'), v.literal('subtitles'));
 export const reportCategory = v.union(v.literal('job'), v.literal('match'), v.literal('tracks'), v.literal('playback'), v.literal('together'), v.literal('other'));
 
 export const stage = v.object({
-	id: v.string(), // extract | align | transcribe | pair | influence
+	id: v.string(), // extract | transcribe | align | gloss | pair | influence
 	name: v.string(),
 	where: v.union(v.literal('browser'), v.literal('archive')),
 	done: v.number(),
 	total: v.number(),
 	unit: v.string(),
-	state: v.union(v.literal('todo'), v.literal('active'), v.literal('done'))
+	state: v.union(v.literal('todo'), v.literal('active'), v.literal('done')),
+	// When it first became active and when it was done (ms, as Convex received the report): jobs.report.
+	startedAt: v.optional(v.number()),
+	finishedAt: v.optional(v.number())
 });
 
 export default defineSchema({
@@ -163,6 +168,9 @@ export default defineSchema({
 	jobs: defineTable({
 		media: v.optional(mediaValue),
 		formatVersion: v.optional(v.number()),
+		// Set when the job is made (economy.ts kindOf). Jobs from before it have none.
+		kind: v.optional(jobKind),
+		// Never written now.
 		generateGloss: v.optional(v.boolean()),
 		workId: v.optional(v.id('works')),
 		fp: v.string(),
@@ -171,10 +179,10 @@ export default defineSchema({
 		lang,
 		target: v.optional(v.string()), // the viewer's native language, which the gloss is written in (v3; before, English)
 		trLanguage: v.optional(v.string()), // the language of the translation subtitles they supplied (tr_subs)
-		// A job that adds a translation in `target` to a source (jobs.addTranslation), a gloss or with no generateGloss the
-		// subtitles it uploads; `entryId` is the source's entry from the start.
+		// The source a job of kind gloss or subtitles adds its translation in `target` to (jobs.addTranslation); `entryId`
+		// is the source's entry from the start.
 		sourceId: v.optional(v.id('sources')),
-		// What such a job kept before sources, on jobs from then: never written now. `baseEntry` still marks them as additions.
+		// What such a job kept before sources, on jobs from then: never written now.
 		baseEntry: v.optional(v.id('entries')),
 		baseKey: v.optional(v.string()),
 		title: v.string(),
@@ -191,16 +199,20 @@ export default defineSchema({
 		inputs: v.array(v.object({ role: v.string(), key: v.string() })), // R2 keys: audio, src_subs, tr_subs
 		streams: v.optional(streamsValue), // for problem reports; never shown by jobs.get
 		retained: v.optional(v.array(v.string())), // R2 keys of a failed job's subtitle uploads, kept for reports (RETAIN_FAILED)
-		// Tracks whose text we generated (a machine transcript, a translation).
+		// Tracks whose text we generated (a machine transcript, a translation). `en`: on jobs from before glosses had a
+		// language, never written now.
 		generated: v.optional(v.array(v.union(v.literal('src'), v.literal('en'), v.literal('gloss')))),
-		// What it published to; from the start for an addition, or a job making a new source in a family.
+		// What it publishes to: from the start for a job of any kind but entry, whose entry is made when its source arrives.
 		entryId: v.optional(v.id('entries')),
-		// Set only on a job making a new source in a family: its member's offset, kept on the source (sources.anchorOffsetSeconds).
+		// Set only on a job of kind source: its member's offset, kept on the source (sources.anchorOffsetSeconds).
 		anchorOffsetSeconds: v.optional(v.number()),
 		// A failure's English detail, for problem reports and the console, and, when its page can say why in the viewer's
 		// language, its code (job-labels.ts FAILURES).
 		error: v.optional(v.string()),
 		errorCode: v.optional(v.string()),
+		// The translation the pipeline last went on without (jobs.ts report), as a failure is kept: its English detail, and
+		// its code when the job's page can say why.
+		skipped: v.optional(v.object({ kind: v.union(v.literal('subtitles'), v.literal('gloss')), error: v.string(), code: v.optional(v.string()) })),
 		startedAt: v.optional(v.number()),
 		finishedAt: v.optional(v.number()),
 		// Whether the pipeline acknowledged the job: 'uncertain' when its answer was an error or never came (it may run anyway).

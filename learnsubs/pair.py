@@ -5,6 +5,7 @@ longer than any single original cue, but its translated text covers exactly its 
 highlighted translated word has its source word on screen at the same time.
 """
 import json
+import math
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -81,19 +82,53 @@ def build_units(src_cues, tr_cues, lang, tr=None):
     return units
 
 
-def pair_section(d: Path, lang, aligned_name="src_aligned.json", tr=None):
-    """units.json from src_aligned.json and tr.srt, the translation (in tr, a langs.TrLang; None: English)."""
+def place(aligned_cues: list[dict], tr_cues: list[dict], moved: bool) -> list[dict]:
+    """The translation's lines (start, end in s, text) on the aligned source's timeline. Moved: each by its nearest
+    source line's shift (`offset`, by the lines' own times), for a translation that shares the source's timing base;
+    else as they are."""
+    own = [(c["start"] - c["offset"], c["offset"]) for c in aligned_cues]
+    placed = []
+    for c in tr_cues:
+        off = min(own, key=lambda x: abs(x[0] - c["start"]))[1] if moved else 0
+        placed.append({"start": round(c["start"] + off, 3), "end": round(c["end"] + off, 3), "text": c["text"]})
+    return placed
+
+
+def choose_placement(aligned_cues: list[dict], tr_cues: list[dict]) -> tuple[bool, float, float]:
+    """(moved, z moved, z as is): whether to move the translation with the source's shifts (place), by which of the
+    two placements' line starts match the spoken source lines' better, sync.coarse_offset's z at zero lag between their
+    onset masks. Equal scores keep the moved one. (True, 0.0, 0.0) when no line has a shift: the two are the same.
+
+    Supplied subtitles may share the source's timing (one release's two tracks), so they are off the speech where it
+    was and move with it; or be timed to the speech on their own, so moving them would put them off it. Not told apart:
+    subtitles off the speech by less than sync.MIN_SHIFT_S beside a source that is on it, where neither is right."""
+    from . import sync
+    if not any(c["offset"] for c in aligned_cues):
+        return True, 0.0, 0.0
+    ms = lambda cues: [(c["start"] * 1000, c["end"] * 1000) for c in cues]
+    source, moved, as_is = ms(aligned_cues), ms(place(aligned_cues, tr_cues, True)), ms(tr_cues)
+    frames = math.ceil((max(end for _, end in source + moved + as_is) + 5000) / (sync.FRAME_S * 1000))
+    reference = sync.onset_mask(source, frames)
+    z_moved, z_as_is = (sync.coarse_offset(reference, sync.onset_mask(spans, frames))[2] for spans in (moved, as_is))
+    return z_moved >= z_as_is, z_moved, z_as_is
+
+
+def pair_section(d: Path, lang, aligned_name="src_aligned.json", tr=None, choose=False):
+    """units.json from src_aligned.json and tr.srt, the translation (in tr, a langs.TrLang; None: English), moved with
+    the source's shifts (place) or, with `choose`, as choose_placement decides (supplied subtitles; a gloss, written on
+    the source's own lines, always moves with them)."""
     tr = tr or langs.translation("en")
     if not (d / "tr.srt").exists():
         sys.exit(f"{d.name}: no translation subtitles (tr.srt). Point the source's \"tr_subs\" in sections.json "
                  "at an .srt file.")
     aligned = json.loads((d / aligned_name).read_text())
-    # The translation shares the src track's timing base: shift each of its cues like the nearest (original-time) src cue.
-    src_orig = [(c["start"] - c["offset"], c["offset"]) for c in aligned["cues"]]
-    en = []
-    for c in load_cues(d / "tr.srt", clean_tr):
-        off = min(src_orig, key=lambda x: abs(x[0] - c.start / 1000))[1]
-        en.append({"start": round(c.start / 1000 + off, 3), "end": round(c.end / 1000 + off, 3), "text": c.text})
+    tr_cues = [{"start": c.start / 1000, "end": c.end / 1000, "text": c.text} for c in load_cues(d / "tr.srt", clean_tr)]
+    moved = True
+    if choose and any(c["offset"] for c in aligned["cues"]):
+        moved, z_moved, z_as_is = choose_placement(aligned["cues"], tr_cues)
+        print(f"placement: moved with the source (z {z_moved:.1f}, as is {z_as_is:.1f})" if moved else
+              f"placement: left as it is (z {z_as_is:.1f}, moved {z_moved:.1f})")
+    en = place(aligned["cues"], tr_cues, moved)
     units = build_units(aligned["cues"], en, lang, tr)
     (d / "units.json").write_text(json.dumps(units, ensure_ascii=False, indent=1))
     both = sum(bool(u["src_words"]) and bool(u["tr_words"]) for u in units)

@@ -3,13 +3,14 @@ import contextlib
 import io
 import json
 import re
+import sys
 import unittest
 from unittest.mock import patch
 
 import httpx
 
-from learnsubs import serve
-from learnsubs.serve import ATTEMPTS, LogLines, Reporter
+from learnsubs import job, serve
+from learnsubs.report import ATTEMPTS, LogLines, Refused, Reporter, error_text
 
 JOB = {"job_id": "job-fixture", "callback": "https://backend.invalid/pipeline"}
 
@@ -73,10 +74,38 @@ class ReporterTest(unittest.TestCase):
                 self.assertFalse(rep.send({"type": "stage", "id": "align", "state": "active"}, now=True))
                 self.assertEqual(len(self.received), attempts)
                 self.assertTrue(all(b == self.received[0] for b in self.received))
-                self.assertIn("dropped undelivered batch 1", serve.sys.__stdout__.getvalue())
+                self.assertIn("dropped undelivered batch 1", sys.__stdout__.getvalue())
                 self.assertTrue(rep.send({"type": "failed", "error": "x"}, now=True))
                 self.assertEqual(self.received[-1]["seq"], 2)
                 self.assertEqual(self.received[-1]["events"], [{"type": "failed", "error": "x"}])
+
+    def test_alone_says_whether_its_own_batch_was_delivered_whatever_became_of_the_one_before(self):
+        """A stage (batch 1), a log line queued behind it (batch 2, sent when `alone` empties the queue), then the
+        event sent alone (batch 3)."""
+        for dropped, delivered in ((set(), True), ({2}, True), ({3}, False), ({2, 3}, False)):
+            with self.subTest(dropped=sorted(dropped)):
+                self.received.clear()
+                sys.__stdout__.seek(0)
+                sys.__stdout__.truncate(0)
+                self.respond = lambda request, body: httpx.Response(503 if body["seq"] in dropped else 204)
+                rep = self.reporter()
+                rep.stage("align", "done")
+                rep.log("align", "1 words timed in 1 lines", "ok")
+                self.assertEqual(rep.send({"type": "source", "key": "k"}, alone=True), delivered)
+                sent = {b["seq"]: [e["type"] for e in b["events"]] for b in self.received}
+                self.assertEqual(sent, {1: ["stage"], 2: ["log"], 3: ["source"]})
+                for seq in (2, 3):  # a dropped batch is still printed, the earlier one too
+                    self.assertEqual(f"dropped undelivered batch {seq} " in sys.__stdout__.getvalue(), seq in dropped)
+                self.assertTrue(rep.flush())  # nothing is left queued
+
+    def test_a_queued_event_is_not_yet_dropped_and_a_flush_says_if_it_is(self):
+        self.respond = lambda request, body: httpx.Response(503 if body["seq"] == 2 else 204)
+        rep = self.reporter()
+        rep.stage("gloss")
+        self.assertTrue(rep.send({"type": "log", "stage": "gloss", "text": "queued", "kind": ""}))  # within 2 s: not sent
+        self.assertEqual(len(self.received), 1)
+        self.assertFalse(rep.flush())
+        self.assertTrue(rep.flush())  # nothing left
 
     def test_log_stage_and_spend_never_raise_into_the_job(self):
         def respond(request, body):
@@ -116,8 +145,33 @@ class ReporterTest(unittest.TestCase):
         self.respond = lambda request, body: httpx.Response(200, json={"learnsub": {"url": "u", "key": "k"}})
         self.assertEqual(self.reporter().upload_urls(["learnsub"]), {"learnsub": {"url": "u", "key": "k"}})
 
+    def test_published_asks_the_resume_endpoint(self):
+        answer, paths = {"source": "https://r2.invalid/source?sig=1", "translations": ["subtitles"]}, []
+
+        def respond(request, body):
+            paths.append(request.url.path)
+            return httpx.Response(200, json=answer)
+
+        self.respond = respond
+        self.assertEqual(self.reporter().published(), answer)
+        self.assertEqual((paths, self.received), (["/pipeline/resume"], [{"job_id": "job-fixture"}]))
+        self.received.clear()
+        self.respond = lambda request, body: httpx.Response(503)
+        with self.assertRaises(httpx.HTTPStatusError):  # never taken for "nothing published"
+            self.reporter().published()
+        self.assertEqual(self.received, [{"job_id": "job-fixture"}] * ATTEMPTS)
+
+    def test_a_job_that_isnt_running_is_refused_at_its_first_request(self):
+        """/resume answers 409 for a job that has ended or hasn't started (web/convex/http.ts): a late rerun stops
+        there, at once, before anything is paid for (job.run asks first)."""
+        self.respond = lambda request, body: httpx.Response(409, text="the job is not running")
+        with self.assertRaises(httpx.HTTPStatusError) as caught:
+            self.reporter().published()
+        self.assertEqual(caught.exception.response.status_code, 409)
+        self.assertEqual(self.received, [{"job_id": "job-fixture"}])  # not retried
+
     def run_job(self, run):
-        with patch.object(serve, "run", run), patch.object(serve.traceback, "print_exc"):
+        with patch.object(job, "run", run), patch.object(job.traceback, "print_exc"):
             serve.run_job.local(dict(JOB))
         return [e for b in self.received for e in b["events"]]
 
@@ -151,7 +205,7 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual(len(self.received), 2 * ATTEMPTS)
 
     def test_a_failure_the_page_explains_is_reported_with_its_code_and_any_other_without(self):
-        for error, failed in ((serve.Refused("audioLonger", "the audio is 10.0 min long"),
+        for error, failed in ((Refused("audioLonger", "the audio is 10.0 min long"),
                                {"type": "failed", "error": "Refused: the audio is 10.0 min long", "code": "audioLonger"}),
                               (ValueError("bad audio"), {"type": "failed", "error": "ValueError: bad audio"})):
             with self.subTest(error=error):
@@ -196,8 +250,8 @@ class ReporterTest(unittest.TestCase):
 class ErrorTextTest(unittest.TestCase):
     def test_urls_are_removed(self):
         e = RuntimeError("GET https://bucket.r2.invalid/a?sig=1 failed, see http://x.invalid/doc.")
-        self.assertEqual(serve.error_text(e), "RuntimeError: GET <url> failed, see <url>")
-        self.assertIsNone(re.search("sig=", serve.error_text(e)))
+        self.assertEqual(error_text(e), "RuntimeError: GET <url> failed, see <url>")
+        self.assertIsNone(re.search("sig=", error_text(e)))
 
 
 if __name__ == "__main__":

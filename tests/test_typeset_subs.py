@@ -1,4 +1,4 @@
-"""Telling typeset dialogue from signs and karaoke in the viewer's ASS tracks (serve.as_srt)."""
+"""Telling typeset dialogue from signs and karaoke in the viewer's ASS tracks (ingest.as_srt)."""
 import contextlib
 import io
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pysubs2
 
-from learnsubs import serve
+from learnsubs import ingest
 
 HEADER = """[Script Info]
 ScriptType: v4.00+
@@ -63,7 +63,7 @@ class TypesetSubsTests(unittest.TestCase):
         path.write_text(HEADER + events, encoding="utf-8")
         if other is not None:
             (self.dir / "tr.subs").write_text(other, encoding="utf-8")
-        serve.as_srt(path, self.dir / "src.srt", other=self.dir / "tr.subs" if other is not None else None)
+        ingest.as_srt(path, self.dir / "src.srt", other=self.dir / "tr.subs" if other is not None else None)
         return [(e.start, e.end, e.text) for e in pysubs2.load(str(self.dir / "src.srt"))]
 
     def test_furigana_track_is_rebuilt_into_its_dialogue_lines(self):
@@ -107,7 +107,7 @@ class TypesetSubsTests(unittest.TestCase):
         path.write_text(HEADER + events, encoding="utf-8")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            songs = serve.as_srt(path, self.dir / "tr.srt")
+            songs = ingest.as_srt(path, self.dir / "tr.srt")
         self.assertEqual([e.text for e in pysubs2.load(str(self.dir / "tr.srt"))], [f"line {i}" for i in range(20)])
         self.assertIn("48 signs or karaoke (ED02_English, ED02_Romaji, OP02_English, OP02_Romaji)", out.getvalue())
         self.assertEqual(songs, [[16_000, 78_000], [1_273_000, 1_347_000]])
@@ -140,7 +140,7 @@ class TypesetSubsTests(unittest.TestCase):
                     other.write_text(case["other"], encoding="utf-8")
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out), contextlib.suppress(ValueError):
-                    serve.as_srt(self.dir / "src.subs", self.dir / "src.srt", other=other)
+                    ingest.as_srt(self.dir / "src.subs", self.dir / "src.srt", other=other)
                 self.assertEqual(out.getvalue().strip().splitlines()[-1], f"src: {case['summary']}")
 
 
@@ -160,7 +160,7 @@ class ByteOrderMarkTests(unittest.TestCase):
         path = self.dir / f"{name}.subs"
         path.write_text(subs, encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
-            serve.as_srt(path, self.dir / f"{name}.srt")
+            ingest.as_srt(path, self.dir / f"{name}.srt")
         return (self.dir / f"{name}.srt").read_text(encoding="utf-8")
 
     def misses(self, code, subs):

@@ -5,7 +5,7 @@ import { api, internal } from './_generated/api';
 import { seal } from '../src/lib/sealed';
 import { keyId } from '../src/lib/media/key-envelope';
 import type { Id } from './_generated/dataModel';
-import { layered, layersDone, asDispatched } from './jobs.fixture';
+import { layered, deliver, entryEvents, asDispatched } from './jobs.fixture';
 
 vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn(), getUrl: (key: string) => `https://fixtures.invalid/${key}` } }));
 const modules = {
@@ -26,7 +26,7 @@ describe('private compatibility registration', () => {
 		const jobId = await t.mutation(api.jobs.create, input);
 		await t.action(api.compatibility.registerJob, { jobId, key, profile, reference });
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const job = await t.query(api.jobs.get, { jobId });
 		const kept = await t.run(ctx => ctx.db.query('entryMedia').collect());
 		expect(kept).toHaveLength(1);
@@ -66,7 +66,7 @@ describe('private compatibility registration', () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		expect(await t.query(api.compatibility.status, {})).toEqual({ retention: false, automaticReuse: false });
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		expect((await t.query(api.jobs.get, { jobId }))?.status).toBe('done');
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
 		// Says why nothing was checked, as a code the page words.
@@ -76,7 +76,7 @@ describe('private compatibility registration', () => {
 	it('requires the original decryption key to register an entry before allowing reuse', async () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
 		const encrypted = await seal({ format: 'learnsub-timings', texts: { src: ['test'] } }, key);
 		vi.stubGlobal('fetch', async () => new Response(encrypted));
@@ -94,7 +94,7 @@ describe('private compatibility registration', () => {
 	it('won\'t register an entry with no source: there\'s nothing to check the key against', async () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
 		await t.run(async ctx => { for (const row of await ctx.db.query('sources').collect()) await ctx.db.delete(row._id); });
 		vi.stubGlobal('fetch', async () => { throw new Error('nothing to fetch'); });
@@ -105,7 +105,7 @@ describe('private compatibility registration', () => {
 		const asked: string[] = [];
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
 		const encrypted = await seal({ format: 'learnsub-source' }, key);
 		vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return new Response(encrypted); });
@@ -119,7 +119,7 @@ describe('private compatibility registration', () => {
 		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, input);
 		await t.action(api.compatibility.registerJob, { jobId, key, profile, reference });
 		await asDispatched(t, jobId);
-		await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+		await deliver(t, jobId, entryEvents(jobId));
 		const entryId = (await t.query(api.jobs.get, { jobId }))!.entryId!;
 		const any = await t.query(api.compatibility.candidates, { entryId });
 		expect(any).toHaveLength(1);
@@ -137,7 +137,7 @@ describe('files with several entries', () => {
 		for (let i = 0; i < 2; i++) {
 			const jobId = await t.mutation(api.jobs.create, input);
 			await asDispatched(t, jobId);
-			await t.mutation(internal.jobs.report, { jobId, events: [layersDone(jobId)] });
+			await deliver(t, jobId, entryEvents(jobId));
 			entries.push((await t.query(api.jobs.get, { jobId }))!.entryId!);
 		}
 		const mine = await keyId(key);
