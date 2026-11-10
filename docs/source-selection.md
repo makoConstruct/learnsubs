@@ -2,7 +2,7 @@
 
 How learnsubs decides what a learnsub is built from and what a viewer sees: which audio, whose spoken text, which
 translations and which source opens. This is the one place for the goals and the rules. It describes what the code does as of
-2026-11-01. If the two disagree, fix one of them.
+2026-11-10. If the two disagree, fix one of them.
 
 Terms come from `docs/superpowers/specs/2026-10-31-learnsub-layers-design.md`:
 
@@ -88,7 +88,7 @@ my flight." Timed against that audio, those words would be wrong.
 ### 4. Cleaning supplied subtitles
 
 Before a job starts, the browser shows what the pipeline will keep (`web/src/lib/subs/analyse.ts`, ported from
-`learnsubs/serve.py`):
+`learnsubs/ingest.py`):
 
 - **Songs are dropped from both sides** (`song_styles`), and where they're sung isn't transcribed.
 - **Signs and typesetting are dropped** (`sign_styles`), keeping dialogue that's only typeset. Furigana styles become readings.
@@ -98,9 +98,17 @@ Before a job starts, the browser shows what the pipeline will keep (`web/src/lib
 
 - A **transcript** keeps the word timestamps that came with it (`learnsubs/source_timing.py`).
 - **Supplied spoken subtitles** are timed against the audio by acoustic alignment (`learnsubs/align.py`, the language's CTC model in `learnsubs/ctc/models.py`; `reazon-ja` for Japanese, MMS for every other language).
-- **Supplied subtitles that are off the audio are re-timed first** (`learnsubs/sync.py`, `coarse_sync` in `serve.py`): a
-  constant delay, another frame rate, drift, and steps such as a cut or an inserted promo. The spoken side goes by the
-  audio, a translation by the corrected spoken side's lines. The job's log says what was moved.
+- **Supplied subtitles that are off the audio are re-timed first** (`learnsubs/sync.py`; `coarse_sync` and
+  `sync_translation` in `ingest.py`): a constant delay, another frame rate, drift, and steps such as a cut or an inserted
+  promo. The spoken side goes by the audio; a translation goes by the source's own lines, in the translation step, so
+  subtitles added later are re-timed as a new job's are. A translation is re-timed only when it and the source each have
+  at least 20 dialogue lines. The job's log says what was moved.
+- **Supplied translation subtitles are then placed** (`pair.choose_placement`). The aligner finds each spoken line's
+  speech, and the source layer keeps how far that is from the line's own time (its shift). Subtitles from the same
+  release as the spoken ones usually share their timing and must move with those shifts; subtitles timed to the speech
+  on their own must stay put. Both placements are scored by how well their line starts match the spoken lines', and the
+  better is kept (the moved one on a tie). The job's log says which, with both scores (`placement:`). A gloss is
+  written on the source's own lines and always moves with them; a transcript has no shifts, so nothing is chosen.
 - **Supplied spoken subtitles that don't fit the audio fail the job** after alignment, before the costly pairing
   (`check_alignment`): with at least 20 lines used, under a quarter within 0.3 s of their speech, and low recognition
   confidence. They may be for another cut or episode.
@@ -112,22 +120,27 @@ Each language's transcriber was chosen by measurement (`docs/language-support.md
 - **Translation subtitles** default to the fullest track in the viewer's language (`defaultSubtitles`): full or dialogue
   names are preferred, forced and signs tracks avoided, SDH slightly avoided. Of two otherwise equal Chinese tracks, the
   simplified one. With none, the choice is None.
-- **A gloss** in the viewer's language is always made (`generateGloss: true`), even when subtitles in that language were
+- **A gloss** in the viewer's language is always made, even when subtitles in that language were
   supplied. This is deliberate: its literalism is useful beside a human translation, though its influence pass was 45% of
   one measured job's cost (`docs/local-debugging/2026-10-30-e2e-apothecary-s01e16.md`). The form only mentions it when no such
   subtitles were supplied.
 - Both can be present, and supplied subtitles list first.
+- **The source is made and published first**, then each translation from it. Supplied subtitles that cover less than half
+  of the source's dialogue, or that can't be read or processed, are skipped and the job goes on with the gloss. The job
+  page says why for four refusals (`subsCoverage`, `subsTooLong`, `noDialogue`, `freeLimit`); for any other error the
+  reason is only in the job's log, in English. A job that publishes its source and at least one translation ends done.
 
 ### 7. Adding to a family later
 
 | Addition | Needs | Rules |
 |---|---|---|
 | Gloss | Nothing but a source | One current per source and language; a newer one becomes current |
-| Translation subtitles from the video | The video open on `/watch` | Text tracks from that file. Must cover at least half the source's dialogue time (`MIN_SOURCE_OVERLAP`, checked in the browser and the pipeline). A compatible copy's offset is applied |
+| Translation subtitles from the video | The video open on `/watch` | Text tracks from that file. A compatible copy's offset is applied, then they are re-timed and placed as in a new job (decision 5). Must cover at least half the source's dialogue time (`MIN_SOURCE_OVERLAP`, checked in the browser and the pipeline) |
 | New source | The file on `/get`, in the same family | Goes through decisions 3 to 6 again, with language and track locked |
 
 A translation belongs to one source, because its pairing is built on that source's words. Adding the same subtitles to
-another source means adding them again.
+another source means adding them again. Nothing can be added to a source while the job that made it is still going:
+its own translations may be on their way.
 
 ### 8. Which source opens
 
@@ -169,4 +182,5 @@ lists. A browser remembers a refused reference only under the rules that refused
 
 - Any new text the viewer sees needs its exact English approved, then all 77 languages (`CLAUDE.md`).
 - `web/e2e/library-creation.spec.ts` and `track-choice.spec.ts` pin decisions 1 to 3 and 6. `source-choice` has its own spec.
-- `analyse.ts` and `learnsubs/serve.py` must keep agreeing, and so must the two `MIN_SOURCE_OVERLAP` values.
+- `analyse.ts` and `learnsubs/ingest.py` must keep agreeing, and so must the two `MIN_SOURCE_OVERLAP` values
+  (`own-subtitles.ts`, `job.py`).

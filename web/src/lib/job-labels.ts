@@ -14,7 +14,7 @@ export function jobKickerTail(job: { year?: number; media?: { kind: string; seas
 	return [job.year, episode].filter(Boolean).map((part) => ` · ${part}`).join('');
 }
 
-/** Why a job failed, as its page says it (job.fail.<code>): the codes jobs.ts and the pipeline (serve.py Refused)
+/** Why a job failed, as its page says it (job.fail.<code>): the codes jobs.ts and the pipeline (report.py's Refused)
  * store. Any other, and a job from before codes, which has only its English detail, is `other`. */
 const FAILURES = new Set(['cancelled', 'expired', 'noReport', 'subsMismatch', 'subsCoverage', 'subsTooLong', 'noDialogue', 'freeLimit',
 	'audioLonger', 'keyMismatch']);

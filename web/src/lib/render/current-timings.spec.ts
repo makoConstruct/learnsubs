@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs';
 import { validateTimings, type Timings } from '../learnsub/versions';
 import { rebuild } from './timings';
 
+// A learnsub in one piece (version 3) as learnsubs/timings.py's export once wrote it: nothing regenerates it, and only
+// this spec reads it.
 const shared = (): Timings => JSON.parse(readFileSync(new URL('../../../../tests/fixtures/learnsub-v3.json', import.meta.url), 'utf8'));
 
-it('accepts the shared Python export and retains both translations through rebuilding', () => {
+it('accepts a learnsub the Python export wrote and retains both translations through rebuilding', () => {
 	const t = shared();
 	validateTimings(t);
 	const english = rebuild(t, 0), gloss = rebuild(t, 1);

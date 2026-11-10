@@ -1,4 +1,4 @@
-/** What the pipeline will make of a subtitle track, before a job is started: learnsubs/serve.py's as_srt takes furigana,
+/** What the pipeline will make of a subtitle track, before a job is started: learnsubs/ingest.py's as_srt takes furigana,
  * songs' lyrics and typeset signs or karaoke out and joins typeset dialogue's pieces into lines. A port of its
  * ruby_styles, sign_styles (song_styles among them) and join_fragments' grouping, on the file as pysubs2 reads it;
  * tests/subtitle_cases.json holds summaries both give. */
@@ -17,7 +17,7 @@ export interface StyleCount {
 export interface SubAnalysis {
 	lines: number; // comments aside
 	dialogue: number; // lines left with text: what the pipeline is given
-	chars: number; // code points of their text, tags aside: what a job's estimate counts (serve.dialogue_chars)
+	chars: number; // code points of their text, tags aside: what a job's estimate counts (job.dialogue_chars)
 	start: number; // ms: the first dialogue line's start, the last one's end (0 without dialogue)
 	end: number;
 	times: { start: number; end: number }[]; // ms: when each dialogue line shows, in the file's order
@@ -74,20 +74,20 @@ function read(text: string) {
 	return { lines, styles, height: (Number.isFinite(y) ? y : 288) * 0.02 };
 }
 
-/** serve.ruby_styles: karaskel's "<style>-furigana" readings typeset above another style's lines. */
+/** ingest.ruby_styles: karaskel's "<style>-furigana" readings typeset above another style's lines. */
 function rubyStyles(lines: Line[], declared: string[]): Set<string> {
 	const styles = new Set([...declared, ...lines.map((l) => l.style)]);
 	return new Set([...styles].filter((s) => s.endsWith('-furigana') && styles.has(s.slice(0, -'-furigana'.length))));
 }
 
-// serve._SONG_WORDS: words of a style's name that make it a song's lyrics (OP and ED only in capitals or lower case).
+// ingest._SONG_WORDS: words of a style's name that make it a song's lyrics (OP and ED only in capitals or lower case).
 const SONG_WORDS = new Set(['opening', 'ending', 'song', 'songs', 'insert', 'karaoke', 'lyric', 'lyrics', 'romaji']);
 const NAME_WORDS = /[A-Z]+(?![a-z])|[A-Z]?[a-z]+/g;
-/** serve._bins: how many tenths of the track [t0, t1] these line starts fall in. */
+/** ingest._bins: how many tenths of the track [t0, t1] these line starts fall in. */
 const bins = (starts: number[], t0: number, t1: number) =>
 	new Set(starts.map((s) => Math.min(9, Math.floor((10 * (s - t0)) / Math.max(t1 - t0, 1))))).size;
 
-/** serve.song_styles: styles named for a song, or bunched in the songs and shown only at another style's times. */
+/** ingest.song_styles: styles named for a song, or bunched in the songs and shown only at another style's times. */
 function songStyles(lines: Line[]): Set<string> {
 	if (!lines.length) return new Set();
 	const times = new Map<string, Set<string>>(); // `start end` of each line shown
@@ -102,7 +102,7 @@ function songStyles(lines: Line[]): Set<string> {
 	return new Set([...named, ...twinned]);
 }
 
-/** serve.sign_styles: [signs, typeset dialogue]. `otherStarts`: the other side's line starts, ms, sorted. */
+/** ingest.sign_styles: [signs, typeset dialogue]. `otherStarts`: the other side's line starts, ms, sorted. */
 function signStyles(lines: Line[], otherStarts: number[], height: number): [Set<string>, Set<string>] {
 	const count = new Map<string, number>(), placed = new Map<string, number>();
 	for (const l of lines) {

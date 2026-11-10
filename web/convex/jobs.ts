@@ -41,7 +41,7 @@ export const ABANDONED_LIFETIME = 7 * 86_400_000;
 // A job that fails after starting keeps its subtitle uploads this long, for a problem report to copy (reports.ts).
 export const RETAIN_FAILED = 14 * 86_400_000;
 
-// What can be processed at all, paid or not (serve.py checks the same). Six hours of the browser's 24 kb/s Opus is 65 MB;
+// What can be processed at all, paid or not (learnsubs/job.py checks the same). Six hours of the browser's 24 kb/s Opus is 65 MB;
 // a heavily typeset .ass runs to several MB. How much dialogue is free is economy.ts FREE_MAX_CHARS.
 const UPLOAD_BYTES = { audio: 256 * 2 ** 20, src_subs: 64 * 2 ** 20, tr_subs: 64 * 2 ** 20 };
 const MAX_CHARS = 5_000_000;
@@ -500,10 +500,10 @@ export const event = v.union(
 	// One translation layer a job stored, of the source it made or was added to.
 	v.object({ type: v.literal('translation'), key: v.string(), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(),
 		engine: layerEngine, cues: v.number(), units: v.number() }),
-	// A translation the job went on without. `code`: when its page can say why (job.py Refused).
+	// A translation the job went on without. `code`: when its page can say why (report.py's Refused).
 	v.object({ type: v.literal('skipped'), kind: v.union(v.literal('subtitles'), v.literal('gloss')), language: v.string(), error: v.string(), code: v.optional(v.string()) }),
 	v.object({ type: v.literal('done') }),
-	// `code`: when the job's page can say why (job.py Refused).
+	// `code`: when the job's page can say why (report.py's Refused).
 	v.object({ type: v.literal('failed'), error: v.string(), code: v.optional(v.string()) })
 );
 type Event = Infer<typeof event>;

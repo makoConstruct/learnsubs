@@ -1,10 +1,10 @@
-"""Current learnsub data (version 3): shared source cues and independent translations, each a supplied
+"""A learnsub in one piece (version 3): shared source cues and independent translations, each a supplied
 subtitle track or our gloss, in any language.
 
 Word references retain cue indices and Unicode character spans; every translation owns
-its paired units and influence matrices. Sealed archive exports embed subtitle text.
-The browser/admin migration registry retains older file contracts permanently. The pipeline splits this into
-layers before storing it (layers.py).
+its paired units and influence matrices. export writes it: in a job, one translation's with its text (with_text), from
+which layers.translation_layer writes that translation's layer; in the CLI, the file render.py draws from. Nothing
+stores it: the archive holds layers (layers.py), which the browser assembles into this shape to play.
 """
 import math
 import re

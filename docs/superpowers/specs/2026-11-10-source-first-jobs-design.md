@@ -1,6 +1,11 @@
 # Source-first jobs: a source, then each translation as its own step
 
-Status: for review. Nothing here is built.
+Status: built (2026-11-10, plan `docs/superpowers/plans/2026-11-10-source-first-jobs.md`).
+
+The body below is the design as it was written before the build, and it keeps that time's tenses: "today" and "now"
+mean the code before this work, and "will" and "becomes" mean the plan. It was not rewritten to describe the result.
+"As built", at the end, records where the result differs from the design or adds to it. `DESIGN.md` ("Making an
+entry") describes the code as it is.
 
 ## Why
 
@@ -165,7 +170,9 @@ path filters.
   learnsub without a translation change: `validateV3`, `render/learnsub.ts`, and Convex's publish check.
 - **Listings and the entry page** show it, with no translation languages.
 - **The job page.** A failed job already links to its entry. A done job whose subtitles were skipped says why with
-  the existing reason for the code ("These subtitles don't match the audio…", "…cover too little…", and so on). A
+  the existing reason for the code: `subsCoverage` ("…cover too little…"), `subsTooLong`, `noDialogue` or
+  `freeLimit`. (`subsMismatch`, "These subtitles don't match the audio…", is a failure of the source, which fails the
+  job before any translation.) A
   skipped gloss has no words of its own on the job page: the entry's page offers it.
 - **No new text is planned.** If any turns out to be needed, the exact English is shown and asked for first.
 
@@ -230,5 +237,57 @@ a key couldn't be rewritten and would stop the release.
 
 ## Open
 
-- **A rerun resumes from its published source,** as written above. The alternative is to fail the rerun, leaving a
-  source-only entry: simpler, with one endpoint fewer, but it turns a preemption into a failed job.
+Nothing. The rerun question was settled for resuming: a rerun asks what its job published and makes only what is
+missing (`/pipeline/resume`). Failing the rerun instead, leaving a source-only entry, would have turned a preemption
+into a failed job.
+
+## As built
+
+Decisions made during the build that depart from or add to the design above:
+
+- **A job that stops after publishing enough is done.** A job of kind `entry` or `source` that published its source
+  and at least one translation, or one of kind `gloss` or `subtitles` that published its translation, ends done and is
+  charged also when it then reports `failed` or is ended by the stuck-job sweep. The failure's detail goes to the
+  job's log as a warning, not its `error`. The event table's "`failed` ends the job as failed" holds for a job that
+  hasn't published that much. The rule (Decided, above) is that a job which published its source and at least one
+  translation is done and charged: it goes by what the job published, not by how the job stopped afterwards.
+- **Every job asks what it published,** added translations too: one whose translation is already published ends with
+  `done` and makes nothing, so a preempted added translation isn't paid for twice.
+- **A rerun of an ended job is refused.** `/pipeline/resume` answers 409 for a job that isn't queued or running, and the
+  pipeline stops there, before any paid work. Without it a rerun after `done` or after the sweep would transcribe and
+  gloss again before being refused at upload.
+- **No upload is signed over a published layer.** `/pipeline/upload` refuses a role whose object a `sources` or
+  `translations` row already names.
+- **A job that uploaded translation subtitles must say their language** (`jobs.start` refuses it otherwise): the
+  pipeline would default to `en`, and Convex would refuse the layer after the paid work.
+- **Coarse sync of a translation needs 20 dialogue lines on each side** (`ingest.ENOUGH_LINES`, the count
+  `check_alignment` already used). On a one-line source the onset correlation moved a translation by 87.7 s at z 6.3.
+  A very short clip's far-off translation is therefore not moved, and is skipped for coverage instead.
+- **The Watch page offers no translation while the source's job is going.** It says the translation is missing but
+  shows no buttons: pressing them was refused with "A translation in this language is already being added", which is
+  false when the viewer's language isn't one the job is making, and the alternative was new text in 77 languages.
+- **`web/src/lib/render/learnsub.ts` is unchanged,** though listed under "The site": every caller of `rebuild` checks
+  for a translation first, a source-only entry is shared with cowatch peers as a plain film, and `parseLearnsub`'s
+  refusal stays the check on what a peer sends.
+- **The loader and the release's open-every-entry check refuse a layer whose version isn't 5**, so the check proves no
+  format 4 layer is left.
+- **Old jobs are labelled with a kind** by the inference the site used before (with `sourceId`: `gloss` if
+  `generateGloss`, else `subtitles`; `baseEntry` alone: `gloss`; `anchorOffsetSeconds`: `source`; else `entry`), in
+  the release's migrate step, before the layers are rewritten.
+- **The format 4 objects are deleted as the release's last step,** after the new site is verified live, not right
+  after the open-every-entry check. Deleting is the only step that can't be undone; until it runs, a failed deploy can
+  be undone by pointing the rows back. Between the rewrite and the new site going live, the previous site can't open a
+  rewritten entry; that window is accepted (`web/README.md`, "The rewrite to format 5").
+- **The rewrite refuses a row already at a `.5.lse` name** unless it is the target, so a hand run can't name
+  `X.5.5.lse` and then delete `X.5.lse`.
+- **Step 1 rebuilds the timed source from the layer before uploading it,** and step 2 uses that rebuild rather than
+  making its own (an added translation and a rerun rebuild from the stored layer, as designed). The rebuild refuses a
+  layer it can't reproduce exactly. Checked only in step 2, such a source would already be published, with no
+  translation ever able to be added to it; now it fails the job with nothing published.
+- **"Must be delivered" goes by the event's own batch.** `source`, `translation` and `done` are each sent alone, after
+  whatever was queued. The job is told whether that event's batch arrived. A batch of log lines dropped just before it
+  doesn't fail a job whose event got through.
+- **The Watch page opens a source's layers again** when the subscription says its job has ended or its current
+  translations changed, once for each such change, and swaps them in under the player. Without it, a viewer who
+  opened a new entry before its translations existed kept the source-only learnsub, and after the job ended was
+  offered a gloss in the language just published.

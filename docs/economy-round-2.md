@@ -73,9 +73,12 @@ In the console (English only), under Economy:
   per transcriber), alignment from minutes, and glossing, reading aids and influence from the subtitle characters.
   The predictions are added up.
 - **The browser claims** the minutes and the character counts of the dialogue in the subtitles it uploads: the text
-  the pipeline keeps, without ASS tags, signs or song lyrics (`analyse.ts`, `serve.dialogue_chars`). The pipeline
-  checks the claims and fails the job, before any paid stage, if they're exceeded by more than about 10%. Claiming low gets
-  you nothing, and a failed job costs nothing.
+  the pipeline keeps, without ASS tags, signs or song lyrics (`analyse.ts`, `job.dialogue_chars`). The pipeline
+  checks the claims. Audio or spoken-language subtitles over their claim by more than about 10% fail the job before
+  any paid stage. Translation subtitles over theirs are skipped instead, and in a new job that is after the source's
+  transcription or alignment has been paid for: the job goes on to its gloss and is charged as any done job is.
+  (Subtitles added to a stored source are their job's only translation, so that job fails, before any paid stage.)
+  Claiming low gets you nothing: a failed job costs nothing, and skipped subtitles aren't made.
 - **The range** shown is from the 10th percentile to the 95th percentile of actual ÷ predicted cost, with the top
   multiplied by a further 1.2.
 - **The fit** runs daily at 04:13 UTC on the newest 400 done jobs, keeping those that recorded both their estimate inputs and

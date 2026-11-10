@@ -1,9 +1,11 @@
 """Word-level forced alignment of the spoken-language subtitle text against (vocal-separated) audio.
 
 Each section's language routes to a CTC model spec (ctc/models.py); the spec's target stream turns each word into the
-model's token ids (ctc/streams/: for MMS, the a-z romanisation langs/ writes, from the vowelled form readings.py writes
-for Arabic and Hebrew). The engine (ctc/engine.py) aligns per cue inside the cue's time window (plus padding), with a
-free-of-cost <star> token at both ends to absorb neighbouring speech.
+model's token ids (ctc/streams/: for MMS, the a-z romanisation langs/ makes of the word as written, by uroman for
+scripts other than Latin; for reazon-ja, the word as written, or its kana for a kanji the model's vocabulary lacks).
+The reading aids readings.py writes (Arabic and Hebrew vowelled forms among them) are for learners, not the aligner.
+The engine (ctc/engine.py) aligns per cue inside the cue's time window (plus padding), with a free-of-cost <star> token
+at both ends to absorb neighbouring speech.
 """
 import json
 import subprocess

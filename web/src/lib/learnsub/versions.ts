@@ -9,7 +9,7 @@ export function validateTimings(raw: unknown): asserts raw is Timings { validate
 /** Whether a learnsub has a translation to read: a source is published before its job's translations, and keeps none if
  * the job made none. One without is no learnsub to the player (the plain video), so check this before `rebuild`. */
 export const hasTranslation = (t: Pick<Timings, 'translations'>) => t.translations.length > 0;
-/** Code points of a track's text: what a job's estimate counts of it (subs/analyse.ts `chars`, serve.dialogue_chars). */
+/** Code points of a track's text: what a job's estimate counts of it (subs/analyse.ts `chars`, job.dialogue_chars). */
 export const textChars = (track: { texts?: readonly (string | null)[] }) => (track.texts ?? []).reduce((n, text) => n + [...(text ?? '')].length, 0);
 /** Which translation a viewer reads: one in their language, of the kind they prefer (the maker's subtitles unless they
  * chose our gloss); else the first. */

@@ -4,7 +4,7 @@ import { analyseSubtitles, type SubAnalysis } from './analyse';
 
 const CASES: { name: string; subs: string; other?: string; summary: string }[] = JSON.parse(readFileSync('../tests/subtitle_cases.json', 'utf8'));
 
-/** An analysis in the words of serve.as_srt's summary line. */
+/** An analysis in the words of ingest.as_srt's summary line. */
 function summary(a: SubAnalysis): string {
 	const named = (role: string) => a.styles.filter((s) => s.role === role).map((s) => s.name).sort();
 	const sum = (role: string, f: 'lines' | 'joined') => a.styles.filter((s) => s.role === role).reduce((n, s) => n + (s[f] ?? 0), 0);

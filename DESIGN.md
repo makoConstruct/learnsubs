@@ -46,15 +46,26 @@ It is deliberately not a torrent infohash.
 
 ## One current format
 
-The archive holds layers and nothing else: format 4 (`LAYERS_VERSION`), the only one a job can ask for or the pipeline
-makes. The loader assembles a source and its translations into one in-memory learnsub (`web/src/lib/learnsub/layers.ts`),
-which the player, the `.ass` export and cowatch read. `validateV3` and `learnsubs/timings.py`'s `validate_v3` keep the two
-languages to the same contract.
+The archive holds layers and nothing else: format 5 (`LAYERS_VERSION`), the only one a job can ask for or the pipeline
+makes. A source layer keeps each line's own times and text, every word of it with its times and reading, and each line's
+shift: how far from the line's own time the aligner found its speech (`shifts`, in seconds; 0 for every line of a
+transcript). A translation layer keeps its text, its units and their influences, and refers to the source's words by
+their place. The shift is stored so that a translation made later is paired as one made with the source was: until
+format 5 a job used the shifts while it ran and dropped them, so a translation added afterwards paired without them. The
+browser makes no use of the shifts: the player and the `.ass` export draw from word and unit times. The loader
+assembles a source and its translations into one in-memory learnsub (`web/src/lib/learnsub/layers.ts`), which the
+player, the `.ass` export and cowatch read, and refuses a layer of any other version. `validateV3` and
+`learnsubs/timings.py`'s `validate_v3` keep the two languages to the same contract.
 
 A format change is a hard cutover: bump the version and move the archive in one release. No older readers or writers stay
 behind. Entries from before layers were split in 2026-10 with their retained keys, for free, and their layers say
-`engine: { unknown: 'migrated' }`. Their old files have since been deleted, so that way back is gone. Each web release
-opens every entry from its layers before it deletes anything or the site goes live, and any it can't open stops the release. See `web/README.md`.
+`engine: { unknown: 'migrated' }`. Their old files have since been deleted, so that way back is gone. The release that
+brings format 5 rewrites every stored layer, current or not, with its entry's retained key: a source of supplied
+subtitles gets each line's shift from its stored word times (the median, over the line's nine nearest lines, of how far
+the middle of a line's words is from the middle of the line), a transcript's are 0, and a translation drops
+`provenance`, which repeated its kind. Each web release opens every entry from its layers before the site goes live, and
+any it can't open stops the release; the format 4 objects are deleted as the release's last step, once the new site is
+live, because deleting is the one step that can't be undone. See `web/README.md`.
 
 ## Library identity and compatible copies
 
@@ -115,8 +126,77 @@ cost is accepted. Jobs record their `generated` tracks, and transcription and gl
 The browser reads the viewer's file: the spoken-language audio is re-encoded to 24 kbps mono Opus (mediabunny,
 about 80x realtime) and text subtitle tracks are read out of MKV files (`web/src/lib/subs/mkv.ts`); external
 subtitle files work too. Only those are uploaded to R2. Convex hands the job to the Modal endpoint
-(`learnsubs/serve.py`), which runs the stages and reports stages, log lines and spend to Convex. The inputs are
-deleted from R2 when the job ends; the sealed learnsub is kept. Anyone can start a job; each one's spend is recorded and shown on /console.
+(`learnsubs/serve.py`), which runs it (`learnsubs/job.py`) and reports stages, log lines and spend to Convex. The inputs are
+deleted from R2 when the job ends; the sealed layers are kept. Anyone can start a job; each one's spend is recorded and shown on /console.
+
+**A job makes its source first, then each translation from the stored source** (decided 2026-11-10). A family is one
+audio recording of a work, an `entries` row: it holds every source made for that recording (a transcript, or supplied
+subtitles), each with its translations. A job's kind is set when it is made: `entry` (a new entry), `source` (one more
+source in an entry's family), or `gloss` or `subtitles` (one translation added to a stored source).
+
+1. The source. A job of kind `entry` or `source` transcribes the audio or aligns the supplied spoken-language
+   subtitles, writes the source layer, checks that the timed source can be rebuilt from that layer exactly (step 2
+   starts from it, so a layer that fails the check could never have a translation, and fails the job unpublished),
+   uploads it and reports it. Convex publishes the entry, or the new source in its family, at once. The transcription
+   and alignment are paid for by then, and a transcription can't be made again the same: once the source is
+   published, a failure later in the job no longer throws them away. Supplied translation subtitles are only evidence
+   here (their line starts tell typeset dialogue from signs, their songs keep lyrics out of a transcript), and the
+   source never fails because of them.
+2. The translations. Each starts from the source layer, not from what step 1 held in memory: the timed source is
+   rebuilt from the layer, the same way a job of kind `gloss` or `subtitles` rebuilds it from a stored source. A new
+   job and an added translation therefore run one translation step and can't drift apart. Supplied subtitles come
+   before the gloss. Each is paired with the source, and the influences of all of a job's translations are scored
+   together. Only then is each layer written, uploaded and published, one after the other, subtitles first.
+
+A translation that fails is skipped, and the others go on. The done job's page says why supplied subtitles were
+skipped for four refusals only, each by its code: `subsCoverage` (too little of the source's dialogue), `subsTooLong`,
+`noDialogue` and `freeLimit`. Subtitles skipped for any other error (a file that can't be read, more dialogue than the
+job was started for, a failure while scoring) get no such line: the reason is only in the job's log, as a warning in
+English. A skipped gloss has no words of its own on the job page: the entry's Watch page offers it. A job that
+published its source and at least one translation is done and charged, whichever translation failed, also when it then
+stops with a failure or goes silent and is ended by the hourly stuck-job sweep: what it published is what was paid
+for. The page of a job that ended done this way says its learnsub is ready, and the failure is only in its log, as a
+warning. A job that published only its source fails and isn't charged; its source stays, and an entry whose source has
+no translation opens on the Watch page as the plain video, with the gloss on offer. A failure of the source itself,
+such as spoken-language subtitles that don't fit the audio (`subsMismatch`), fails the job before any translation is
+made.
+
+Modal reruns a job from the start when it is preempted. A rerun must not make a second source, because transcription
+isn't repeatable and translations refer to a source's words by their place, so every job first asks Convex what it
+has published (`/pipeline/resume`) and builds on that: a rerun whose source is published opens it and makes only the
+translations still missing. A rerun of a job that has already ended is refused at that first request, before anything
+is paid for. While the job that made a source is still queued or running, no other job can add a gloss or subtitles to
+that source, and the Watch page says its translation is missing without offering to add one: the translation on offer
+may be on its way, already paid for. An open Watch page is told when that job ends or a translation of the source it
+shows is published (it subscribes to the entry's layers). It then opens the layers again and swaps them in under the
+player, so a viewer who opened the entry before its translations existed gets them without reloading.
+
+**Supplied translation subtitles are put on the source's timeline** in the translation step, wherever they are added:
+in a new job, in a new source's job, or from the Watch page.
+
+1. From the Watch page, the browser first moves the track by the compatible copy's offset.
+2. Coarse sync against the source's own line starts (`ingest.sync_translation`, `sync.sync_srt`): a lag of 2.5 s or
+   more, another frame rate, drift, cuts. It needs no audio, so an added translation gets it as a new job's does. It
+   is left out when either side has fewer than 20 dialogue lines: a correlation of a handful of line starts has no
+   meaningful peak, and on a one-line source it moved a translation by 87.7 s.
+3. Coverage: subtitles that cover less than half of the source's dialogue (`MIN_SOURCE_OVERLAP`) are skipped.
+4. Placement (`pair.choose_placement`). Supplied subtitles may share the source subtitles' timing (one release's two
+   tracks), and then move with the shifts the aligner found; or they may be timed to the speech on their own, and then
+   moving them puts them off it. Two placements are scored, every line moved by its nearest source line's shift or
+   left as it is, by how well their line starts match the spoken source lines'. The score is `sync.coarse_offset`'s z
+   at zero lag. It measures how much the two tracks' line starts coincide as they stand, and compares that with the
+   same measure taken with one track slid against the other by every lag up to 90 s: z is how many standard deviations
+   the value at no lag is above the average over all those lags. The better placement is kept; equal scores keep the
+   moved one. The job's log says which and gives both scores (`placement:`). On one test clip whose subtitles were
+   timed on their own, moving every line paired 4–6 of 105 lines correctly, and keeping the better placement 80–92%.
+   Subtitles off the speech by less than 2.5 s beside a source that is on it are not caught by either step. A
+   transcript's shifts are all 0, so the step does nothing there.
+
+A gloss is written on the source's own lines, so it always moves with them. The rebuilt source has each line at its
+own times plus its shift. For aligned subtitles that is what alignment wrote. A transcript's shifts are 0, so its
+lines are at their own times: before source-first jobs a transcript's line was widened to cover its words, and it no
+longer is. No line is widened: the aligner's padding puts many a word up to 0.6 s outside its line, and widened lines
+would merge their neighbours' units.
 
 Leaving creation cancels the uploading job with its original file key and removes its temporary keys and references.
 New uploading jobs expire after 24 hours if the browser never starts them. Input cleanup runs immediately and again
@@ -130,10 +210,11 @@ side: MeCab, jieba, ICU for Thai, Lao, Khmer and Burmese, one Han character for 
 Noto font for each script, and which characters are drawn two columns wide for line wrapping.
 
 Any spoken language can be read in any of them. An entry holds every translation made for it; a viewer whose
-language it lacks can add a gloss in it from the Watch page (`jobs.addTranslation`): the pipeline opens the entry's
-learnsub with their video's key, rebuilds the timed source from it, glosses, pairs and scores the new language only,
-and the entry's learnsub is replaced if it hasn't changed meanwhile. Glossing a film into its own language is allowed,
-after an "are you sure?".
+language it lacks can add a gloss in it from the Watch page (`jobs.addTranslation`), or subtitles in it from the video
+they have open: the pipeline opens the source layer with their video's key and runs the translation step a new job runs
+(above) for that one translation, which is published beside the others. A source may have no translation at all (its
+job's translations were all skipped, or one was taken out by hand): it plays as the plain video, and the Watch page
+offers a gloss in the viewer's language. Glossing a film into its own language is allowed, after an "are you sure?".
 
 The site is shown in the viewer's own language, the same one glosses are written in (`/you`): `t()` reads the
 catalogue for it (`web/src/lib/i18n/`), English underneath. English is written by hand by area
@@ -161,12 +242,6 @@ one to many (发 is 發 or 髮) and the two also differ in vocabulary.
 
 ## Not built yet
 
-- Jobs that make a source first and then add each translation as its own step, as an added gloss is made today
-  (decided 2026-11-10). For that the source layer stores each line's shift: how far the aligner found the line's speech
-  from the line's own time. A new job uses the shift when it pairs a translation (`pair.pair_section`) and then
-  discards it, so a translation added later pairs without it. Storing it is a format change, so a hard cutover;
-  sources of supplied subtitles from before get a shift worked out from their stored word times. The translation half of coarse sync (`sync.py`,
-  against the source's line starts, no audio needed) moves into the add-a-translation step, which today skips it.
 - Accounts (Convex Auth), and per-viewer themes stored in Convex.
 - MP4 subtitle tracks, image subtitles (PGS/VobSub).
 - Backfilling cleanup for uploads abandoned before the 24-hour expiry mechanism was introduced.

@@ -9,7 +9,7 @@ import { isTranslationLanguage, normalizeLanguage } from '../languages';
 type Span = { readonly start: number; readonly end: number };
 
 // How much of a source's dialogue a track must cover. Signs-only and partial tracks and tracks for another cut fall below
-// it, and pairing would leave most of the film without them. serve.MIN_SOURCE_OVERLAP says the same to the pipeline.
+// it, and pairing would leave most of the film without them. job.MIN_SOURCE_OVERLAP says the same to the pipeline.
 export const MIN_SOURCE_OVERLAP = 0.5;
 
 /** Spans sorted and joined where they meet. */
@@ -23,7 +23,7 @@ function joined(spans: readonly Span[]) {
 	return out;
 }
 
-/** The fraction of the source's dialogue time a track's cues cover, both on the source's timeline. serve.subtitle_overlap. */
+/** The fraction of the source's dialogue time a track's cues cover, both on the source's timeline. ingest.subtitle_overlap. */
 export function subtitleOverlap(cues: readonly Span[], sourceCues: readonly Span[]): number {
 	const source = joined(sourceCues), track = joined(cues);
 	const total = source.reduce((sum, s) => sum + s.end - s.start, 0);

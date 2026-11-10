@@ -36,7 +36,22 @@ npm test              # the renderer port against render.py's output, and the fi
   starts a new session, leaving any session the tab was in. `e2e/cowatch.spec.ts` covers it
   with real browsers.
 - `convex/`: `entries` (the archive), `files` (fingerprint → entry), `jobs` + `jobLog` (making an entry).
-  The pipeline gets jobs at `PIPELINE_URL` and reports progress to `POST <CONVEX_SITE_URL>/pipeline`.
+  The pipeline gets jobs at `PIPELINE_URL` and talks back to Convex at `<CONVEX_SITE_URL>/pipeline` (`convex/http.ts`),
+  with `PIPELINE_SECRET`:
+  - `/pipeline/resume` answers what the job has published (its source, if any, and the kinds of its translations),
+    which every job asks first and a rerun builds on; 409 for a job that has ended, which stops a late rerun before
+    any paid work.
+  - `/pipeline/upload` signs an upload for each layer, by role: `source`, `subtitles` or `gloss`, stored at
+    `learnsubs/jobs/<id>/<role>.lse`. It refuses a role whose layer is already published.
+  - `/pipeline` takes batches of events (`jobs.event`, `jobs.report`): `stage`, `log`, `spend` and `generated` as the
+    job goes; `source` when the source layer is stored, which publishes the entry or the family's new source;
+    `translation` for each translation layer, which is published at once and becomes current for its source, kind
+    and language; `skipped` for a translation the job went on without, with a code its page explains; then `done` or
+    `failed`. A job of kind `entry` or `source` is done when its source and at least one translation are published,
+    one of kind `gloss` or `subtitles` when its translation is; one that has that much is done and charged even if it
+    then fails or is ended by the stuck-job sweep (`failStuck`). What a job published stays whatever happens next; a
+    failed job's unpublished outputs are deleted. `tests/events.json` holds the events a fake job of each kind
+    reports: a Python test fails when it is stale, and `convex/events-contract.spec.ts` checks it against `jobs.event`.
 
 ## Generating on this machine
 
@@ -178,10 +193,36 @@ word times for supplied subtitles, 0 for a transcript) and a translation loses `
 format 5 one is a new object beside the old, `<name>.5.lse` for `<name>.lse`, sealed with the same key.
 
 The step reads and converts every layer of every entry first, current or not, and writes nothing if any entry can't be
-rewritten: it says which, by number, and the release stops with the archive as it was. Then, entry by entry, it uploads
-the new objects, reads each back from the store and compares it, and points all the entry's rows at them in one
-transaction. The format 4 objects are deleted by the release's last step, after every entry has opened and the new site
-is live, and only for rows that name their format 5 object. A release that stops anywhere is finished by running it again.
+rewritten: it names the first such entry by number, and the release stops with the archive as it was. Then, entry by
+entry, it uploads the new objects, reads each back from the store and compares it, and points all the entry's rows at
+them in one transaction. The format 4 objects are deleted by the release's last step, after every entry has opened and
+the new site is live, and only for rows that name their format 5 object. A release that stops anywhere is finished by
+running it again.
+
+That first pass opens translations that have been replaced (rows with `current` false) too, which the release's check
+and `library:retire` never open. An old replaced row whose object is missing or malformed therefore stops the release
+there, for an entry that opens fine for viewers. The step names the entry and the fault, not the row, so whether the
+row is a replaced one has to be found out:
+
+- `npm run library:retire` from this checkout can't say. It reads format 5 only and gives up on an entry at the first
+  layer that isn't, which is the first one it opens, the entry's first source. Before anything is rewritten it lists
+  every entry with layers as `oldFormat`, the refused one too, whatever state its other layers are in (`unreadable`
+  only if that first source is itself the bad object).
+- `npm run library:retire` from a checkout of `deployed/web` (with `npm ci` in its `web/` and the same environment) can.
+  That code reads format 4, and opens every source and current translation of an entry and no replaced one;
+  `upgrades:inventory` and `upgrades:layers`, which it calls, are the same in both versions. Run it with no option.
+- Not listed there, and the step said a layer couldn't be read, isn't opened by the retained key or isn't a sealed
+  learnsub: the bad object is a replaced translation's. Remove that row with `entries:removeTranslation` (finding its ID:
+  "Entries that can't be opened", below, among the entry's `translations` rows with `current` false) and run the release
+  again. With several replaced rows, remove one at a time: while the step refuses, it writes nothing.
+- Listed there (`unreadable`, `noText`): a layer viewers read is bad, the entry can't be rewritten, and "Entries that
+  can't be opened" applies: list again to rule out a passing failure, check `LIBRARY_KEY_SECRET`, then take out the
+  entry (`entries:remove`) or, if it is known which, the one layer. Then run the release again.
+- Not listed there, and the step said a layer can't be rewritten (the conversion's shape check, which is stricter than
+  the reader): its message says whether a source or a translation layer fails. A source is always one viewers read. For
+  a translation, remove the replaced rows one at a time and run the release again; if it still refuses with none left,
+  a current translation fails the check though viewers can open it, and the choice is between changing the conversion
+  (`src/lib/learnsub/format5.ts`) and removing that layer.
 
 **Between the rewrite and the new site going live, the previous site can't open a rewritten entry.** It can't read format
 5, so a viewer who opens one there is told the learnsub isn't available, and one who still has the old site loaded once
@@ -190,21 +231,26 @@ pipeline deploy fails, `../deploy web` gets the new site out without it (it find
 step has run, every format 4 object is still stored, so at worst the rows could be pointed back at them by hand. After it
 there is no way back: the previous site and pipeline can't read format 5.
 
-Rewriting needs no job running and none starting: the step checks, and refuses to start otherwise, saying so. Take the
+Rewriting needs no job running and none starting: the step checks, and refuses to start otherwise, with counts (the
+layers and entries still to rewrite, the jobs queued or running) and no entry numbers. Take the
 pause and wait for the jobs to end **before pushing**, because the new functions refuse what a job already running reports.
 For this one release the usual command (below) can't take it beforehand: until the release's functions are live,
 production takes a pause only for format 4, and `library:release` from this checkout asks for 5. Take it with either of:
 
 ```sh
 npx convex run --prod upgrades:beginRelease '{"version": 4, "owner": "me"}'
-npm run library:release -- --begin-release me    # from a checkout of the commit that is deployed
+npm run library:release -- --begin-release me    # from a checkout of the deployed commit, the tag deployed/web
 ```
 
 `npm run library:release -- --wait-idle` and `-- --end-release me` work from this checkout, before and after. Nobody has
 tried the first command against production: if it is refused, the second is the one the deployed code was written for.
+`deployed/web` is the commit the functions and site were last deployed from (CI moves the tag, so fetch it with
+`git fetch origin --tags --force`); it is `origin/main` only when the last push changed the site and its deploy succeeded.
 
 `npm run library:format5` runs the rewrite by hand, and `npm run library:format5 -- --cleanup` opens every entry and then
-deletes the format 4 objects, with the environment `library:retire` needs (below).
+deletes the format 4 objects, with the environment `library:retire` needs (below). Run `--cleanup` only once the new
+site is live: it checks that every entry opens, not that a site which reads format 5 is serving, and until one is the
+format 4 objects are the way back.
 
 ### The old layout
 

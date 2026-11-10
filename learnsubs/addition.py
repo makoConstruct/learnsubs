@@ -2,10 +2,11 @@
 source rebuilt from the layer, in the job that just wrote the layer or in one that adds a translation to a stored one.
 
 The layer (layers.source_layer) keeps each source line's own times and text, the shift the aligner found for it
-(align.estimate_offsets) and each of its words' aligned times as a span of the line. A rebuilt line is at its own
-times plus its shift, with `offset` the shift, which is what alignment wrote: pairing sees the same spans, and moves
-the translation's lines as it did. A line isn't widened to cover its words: the aligner's padding puts many a word
-just outside its line, and widened lines would join their neighbours' units.
+(align.estimate_offsets; 0 for a transcript) and each of its words' times as a span of the line. A rebuilt line is at
+its own times plus its shift, with `offset` the shift. For aligned subtitles that is what alignment wrote: pairing sees
+the same spans, and moves the translation's lines as it did. A transcript's line is at its own times, where ASR timing
+(source_timing.asr_section) had widened it to cover its words. No line is widened to cover its words: the aligner's
+padding puts many a word just outside its line, and widened lines would join their neighbours' units.
 """
 import json
 from dataclasses import asdict
