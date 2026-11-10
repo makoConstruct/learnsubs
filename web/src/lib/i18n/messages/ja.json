@@ -560,6 +560,7 @@
 	"site.reading.stress": "強勢記号",
 	"site.reading.vowels": "母音記号",
 	"site.readings.missing": "{aids}：このラーンサブにはありません。読み方が保存される前に作成された可能性があります。",
+	"site.script.latin": "ラテン文字",
 	"site.download": "ダウンロード",
 	"site.downloadAss": ".ass に含める：",
 	"site.downloadSubs": "VLC/mpv用字幕 (.ass)",

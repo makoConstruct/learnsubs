@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { convert } from '../src/lib/scripts';
 import { checkTranslation, EVERY_CHANGE, review, wrongScript } from './catalogue';
 
 describe('a translated message', () => {
@@ -52,5 +55,24 @@ describe('a catalogue against English', () => {
 	it('still refuses an older translation that no longer takes its English\'s arguments, or is in another script', () => {
 		expect(review('is', { 'a.reworded': 'Added to entry {no} of {total}.' }, german, from).problems).toEqual(['a.reworded: arguments: missing total, unknown -']);
 		expect(review('is', english, { ...german, 'a.reworded': 'Добавлено в {no}.' }, from).problems).toEqual(['a.reworded: letters from another script: Добавленов']);
+	});
+});
+
+describe('the Serbian catalogue in Latin script', () => {
+	// The site converts it as it loads (src/lib/i18n/index.svelte.ts): every message, whole.
+	const dir = new URL('../src/lib/i18n/messages/', import.meta.url).pathname;
+	const read = (path: string): Record<string, string> => JSON.parse(readFileSync(path, 'utf8'));
+	const english: Record<string, string> = Object.assign({}, ...readdirSync(join(dir, 'en')).sort().map((name) => read(join(dir, 'en', name))));
+	const serbian = read(join(dir, 'sr.json'));
+	it('has no Cyrillic letter left, and every message still takes its English\'s arguments', () => {
+		expect(Object.keys(serbian).length).toBeGreaterThan(500);
+		for (const [key, message] of Object.entries(serbian)) {
+			const latin = convert('sr-Cyrl-Latn', message).text;
+			expect(latin, key).not.toMatch(/\p{Script=Cyrillic}/u);
+			if (english[key] !== undefined) expect(checkTranslation(english[key], latin), key).toBe(checkTranslation(english[key], message));
+		}
+	});
+	it('is changed by the conversion: the catalogue is stored in Cyrillic', () => {
+		expect(convert('sr-Cyrl-Latn', serbian['site.script.latin']).text).toBe('Latinica');
 	});
 });

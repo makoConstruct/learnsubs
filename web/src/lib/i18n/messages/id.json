@@ -560,6 +560,7 @@
 	"site.reading.stress": "Tanda tekanan",
 	"site.reading.vowels": "Tanda vokal",
 	"site.readings.missing": "{aids}: tidak ada dalam learnsub ini, mungkin dibuat sebelum bacaan disimpan.",
+	"site.script.latin": "Huruf Latin",
 	"site.download": "Unduh",
 	"site.downloadAss": "Sertakan dalam .ass:",
 	"site.downloadSubs": "Subtitle untuk VLC/mpv (.ass)",

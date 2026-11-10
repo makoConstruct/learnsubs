@@ -560,6 +560,7 @@
 	"site.reading.stress": "Акценатски знаци",
 	"site.reading.vowels": "Знаци за самогласнике",
 	"site.readings.missing": "{aids}: нема их у овом лернсабу, можда зато што је направљен пре него што су се чувала помагала за читање.",
+	"site.script.latin": "Латиница",
 	"site.download": "Преузми",
 	"site.downloadAss": "Укључи у .ass:",
 	"site.downloadSubs": "Титлови за VLC/mpv (.ass)",

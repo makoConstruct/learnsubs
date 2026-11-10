@@ -560,6 +560,7 @@
 	"site.reading.stress": "Znaki akcentu",
 	"site.reading.vowels": "Znaki samogłosek",
 	"site.readings.missing": "{aids}: brak w tym learnsubie, który mógł zostać utworzony, zanim zaczęto zapisywać odczyty.",
+	"site.script.latin": "Alfabet łaciński",
 	"site.download": "Pobierz",
 	"site.downloadAss": "Dołącz do .ass:",
 	"site.downloadSubs": "Napisy do VLC/mpv (.ass)",

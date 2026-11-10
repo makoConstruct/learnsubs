@@ -5,7 +5,7 @@
  * validating its input first, and either gives layers that assemble back to the same JSON value (key order aside) or
  * throws. The shared fixtures in ../render/fixtures/layers-*.json are what it writes, and tests/test_layers.py holds the
  * pipeline to them. */
-import { validateV3, type Cue, type CueTrack, type Timings, type TimingUnit, type TranslationKind } from './v3';
+import { validateV3, type Cue, type CueTrack, type SecondScript, type Timings, type TimingUnit, type TranslationKind } from './v3';
 
 /** `core`: the word's core, stored only where the pipeline's rebuild would get it wrong from its text. */
 export type SourceWord = { cue: number; runs: number[]; start: number | null; end: number | null; read?: [string, string]; core?: string };
@@ -14,6 +14,8 @@ export type SourceLayer = { format: 'learnsub-source'; version: 5; lang: string;
 export type TranslationUnit = Omit<TimingUnit, 'src' | 'read'> & { src: number[] };
 export type TranslationLayer = {
 	format: 'learnsub-translation'; version: 5; kind: TranslationKind; language: string; cues: Cue[]; texts: string[]; units: TranslationUnit[];
+	/** In its language's second script, where it has one and the text isn't in it already (learnsubs/layers.py). */
+	scripts?: Record<string, SecondScript>;
 };
 /** The layers, and what a learnsub keeps outside them. */
 export type Layers = { lang: string; audioTrack?: number; subtitleOffsetSeconds?: number; source: SourceLayer; translations: TranslationLayer[] };
@@ -53,13 +55,14 @@ export function splitTimings(t: Timings): Layers {
 		return words.push({ cue, runs, start, end, ...(!blank(reading) && { read: reading }) }) - 1;
 	};
 	const translations = t.translations.map((tr, n): TranslationLayer => {
-		known(tr, ['kind', 'language', 'cues', 'texts', 'units'], 'translation');
+		known(tr, ['kind', 'language', 'cues', 'texts', 'units', 'scripts'], 'translation');
 		return {
 			format: 'learnsub-translation', version: 5, kind: tr.kind, language: tr.language, cues: tr.cues, texts: texts(tr, 'translation'),
 			units: tr.units.map(({ src, read, ...rest }) => {
 				if (read?.every(blank)) invalid('a unit\'s read is all empty');
 				return { ...rest, src: src.map((w, k) => word(w, read?.[k] ?? NO_READING, n)) };
 			}),
+			...(tr.scripts && { scripts: tr.scripts }),
 		};
 	});
 	return {
@@ -79,8 +82,8 @@ export function assembleTimings({ lang, audioTrack, subtitleOffsetSeconds, sourc
 		...(audioTrack !== undefined && { audioTrack }),
 		...(subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds }),
 		source: { cues: source.cues, texts: source.texts },
-		translations: translations.map(({ kind, language, cues, texts, units }) => ({
-			kind, language, cues, texts,
+		translations: translations.map(({ kind, language, cues, texts, units, scripts }) => ({
+			kind, language, cues, texts, ...(scripts && { scripts }),
 			units: units.map(({ src, ...rest }) => ({
 				...rest,
 				src: src.map((i): TimingUnit['src'][number] => [words[i].cue, words[i].runs, words[i].start, words[i].end]),

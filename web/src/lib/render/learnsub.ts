@@ -18,6 +18,22 @@ export interface Word {
 	 * core in hiragana, and in romaji); '' where it has none for this word */
 	kana?: string;
 	romaji?: string;
+	/** a translation word in each other script its translation is stored in (languages.json `second`): Serbian, stored
+	 * in Cyrillic, in Latin. A cowatch host sends these on, so each viewer reads in their own (inScript). */
+	scripts?: Record<string, { surface: string; core: string }>;
+}
+
+/** Whether any translation word of `units` has its form in `script`. */
+export const hasScript = (units: Unit[], script: string) =>
+	units.some((u) => u.tr_words.some((w) => !!w.scripts && Object.hasOwn(w.scripts, script)));
+/** `units` as they are read in `script`: each translation word that has that form shows it. The same units where
+ * there is no script to read in or no word has it. */
+export function inScript(units: Unit[], script: string | null): Unit[] {
+	if (!script || !hasScript(units, script)) return units;
+	return units.map((u) => ({ ...u, tr_words: u.tr_words.map((w) => {
+		const form = w.scripts && Object.hasOwn(w.scripts, script) ? w.scripts[script] : undefined;
+		return form ? { ...w, surface: form.surface, core: form.core } : w;
+	}) }));
 }
 
 export interface Unit {
@@ -63,7 +79,9 @@ export function parseLearnsub(raw: unknown): Learnsub {
 			if (!Number.isSafeInteger(u.id) || ids.has(u.id)) throw new Error(t('watch.error.invalidUnitId'));
 			ids.add(u.id);
 			const src_words = u.src_words ?? u.ja_words ?? [], tr_words = u.tr_words ?? u.en_words ?? []; // en_words: files and cowatch peers from before the rename
-			if (![src_words, tr_words].every(ws => Array.isArray(ws) && ws.every(w => typeof w?.surface === 'string' && typeof w?.core === 'string')))
+			const form = (w: unknown): w is { surface: string; core: string } => typeof (w as Word)?.surface === 'string' && typeof (w as Word)?.core === 'string';
+			const forms = (x: unknown) => x === undefined || (!!x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every(form));
+			if (![src_words, tr_words].every(ws => Array.isArray(ws) && ws.every(form)) || !tr_words.every((w: Word) => forms(w.scripts)))
 				throw new Error(t('watch.error.invalidWords'));
 			if (u.influence != null && (!Array.isArray(u.influence) || u.influence.length !== tr_words.length ||
 				u.influence.some((row: unknown) => !Array.isArray(row) || row.length !== src_words.length || row.some(n => !Number.isFinite(n)))))

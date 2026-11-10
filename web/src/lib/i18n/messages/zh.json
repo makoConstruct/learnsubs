@@ -560,6 +560,7 @@
 	"site.reading.stress": "重音符号",
 	"site.reading.vowels": "元音符号",
 	"site.readings.missing": "{aids}：此学习字幕中没有，它可能是在开始保存读音之前制作的。",
+	"site.script.latin": "拉丁字母",
 	"site.download": "下载",
 	"site.downloadAss": "包含在 .ass 中：",
 	"site.downloadSubs": "VLC/mpv 字幕（.ass）",

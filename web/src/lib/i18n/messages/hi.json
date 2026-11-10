@@ -560,6 +560,7 @@
 	"site.reading.stress": "बलाघात चिह्न",
 	"site.reading.vowels": "स्वर चिह्न",
 	"site.readings.missing": "{aids}: इस लर्नसब में नहीं है; शायद यह तब बना था जब ये पठन-सहायक नहीं रखे जाते थे।",
+	"site.script.latin": "लैटिन लिपि",
 	"site.download": "डाउनलोड",
 	"site.downloadAss": ".ass में शामिल करें:",
 	"site.downloadSubs": "VLC/mpv के लिए उपशीर्षक (.ass)",

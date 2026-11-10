@@ -8,6 +8,7 @@
 	import type { LayoutProps } from './$types';
 	import { loadLocale, t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { nativeLanguage } from '#lib/native-language.svelte.ts';
+	import { latinScript } from '#lib/picked.svelte.ts';
 	import { accountAuth } from '#lib/auth.svelte.ts';
 	import ReportDialog from '#lib/report/ReportDialog.svelte';
 	import { openReport } from '#lib/report/context.svelte.ts';
@@ -20,8 +21,8 @@
 	// No "leave site?" prompt: cowatch always has a heartbeat or signal in flight, and none of it needs keeping.
 	setupConvex(PUBLIC_CONVEX_URL, { unsavedChangesWarning: false });
 	setupAuth(accountAuth(PUBLIC_CONVEX_URL));
-	// Only the viewer's language is tracked: loading reads and writes the catalogue.
-	$effect(() => { const code = nativeLanguage.code; untrack(() => void loadLocale(code)); });
+	// Only the viewer's language and the script they read it in are tracked: loading reads and writes the catalogue.
+	$effect(() => { const code = nativeLanguage.code, second = latinScript(); untrack(() => void loadLocale(code, second)); });
 	// Problem reports (src/lib/report/): this tab's recent errors and pages, for a report to include.
 	$effect(() => install());
 	afterNavigate(({ to }) => { if (to) record('nav', safePage(to.url)); });

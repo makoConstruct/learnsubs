@@ -21,7 +21,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_spoken_languages_are_the_modules(self):
         from pathlib import Path
-        modules = {p.stem for p in Path(langs.__file__).parent.glob("*.py")} - {"__init__", "spaced"}
+        modules = {p.stem for p in Path(langs.__file__).parent.glob("*.py")} - {"__init__", "spaced", "scripts"}
         self.assertEqual(set(langs.SPOKEN), modules)
 
     def test_spoken_modules_take_name_and_direction_from_the_registry(self):

@@ -560,6 +560,7 @@
 	"site.reading.stress": "Знаки ударения",
 	"site.reading.vowels": "Знаки гласных",
 	"site.readings.missing": "{aids}: в этом лёрнсабе нет; возможно, он сделан до того, как начали сохранять чтения.",
+	"site.script.latin": "Латиница",
 	"site.download": "Скачать",
 	"site.downloadAss": "Включить в .ass:",
 	"site.downloadSubs": "Субтитры для VLC/mpv (.ass)",

@@ -9,11 +9,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from learnsubs import langs
+from learnsubs.langs import scripts
 from learnsubs.addition import rebuild_source
 from learnsubs.layers import VERSION, source_layer, translation_layer
 from learnsubs.pair import pair_section
 from learnsubs.text import Word, _core, clean_tr
-from learnsubs.timings import crc, export
+from learnsubs.timings import crc, export, rebuild
 
 FIXTURES = Path(__file__).parent.parent / "web" / "src" / "lib" / "render" / "fixtures"
 LANG = SimpleNamespace(code="ja", clean=clean_tr, cue_sep="　")
@@ -203,6 +204,69 @@ def shared(name):
     return json.loads((FIXTURES / name).read_text())
 
 
+SERBIAN = ["Љубав је овде.", "Batou и Џон\nиду кући."]
+
+
+def refs(texts, line, *words):
+    """References to `words` of line `line`, each found after the one before."""
+    out, pos = [], 0
+    for w in words:
+        a = texts[line].index(w, pos)
+        out.append([line, [a, pos := a + len(w)]])
+    return out
+
+
+def serbian(texts=SERBIAN, language="sr", **more):
+    """A gloss of timings()'s two lines: every word of each line, the first unit scored."""
+    units = [{"start": 1, "end": 2, "src": [CAT], "tr": refs(texts, 0, *texts[0].split()), "influence": None},
+             {"start": 2, "end": 3, "src": [DESU], "tr": refs(texts, 1, *texts[1].split()) if len(texts) > 1 else [],
+              "influence": None}]
+    units[0]["influence"] = [[k / 4] for k in range(len(units[0]["tr"]))]
+    return timings({"kind": "gloss", "language": language, "provenance": "generated",
+                    "cues": [[1000 * (i + 1), 1000 * (i + 2), crc(t)] for i, t in enumerate(texts)], "texts": list(texts),
+                    "units": units, **more})
+
+
+class SecondScriptTest(unittest.TestCase):
+    """A translation in a language with a second script (languages.json `second`) is stored in both."""
+    SOURCE = stored(placed(CAT), placed(DESU))
+
+    def test_a_serbian_translation_has_its_lines_and_every_word_s_place_in_latin(self):
+        layer = translation_layer(self.SOURCE, serbian())
+        latin = layer["scripts"]["Latn"]
+        self.assertEqual(list(layer["scripts"]), ["Latn"])
+        self.assertEqual(latin["texts"], ["Ljubav je ovde.", "Batou i Džon\nidu kući."])
+        self.assertEqual(len(latin["tr"]), len(layer["units"]))
+        # Љ and Џ become two letters: the word's span takes in both, and what follows is one place on.
+        self.assertEqual(latin["tr"][0], [[0, [0, 6]], [0, [7, 9]], [0, [10, 15]]])
+        self.assertEqual(latin["tr"][1], [[1, [0, 5]], [1, [6, 7]], [1, [8, 12]], [1, [13, 16]], [1, [17, 22]]])
+        for unit_, places in zip(layer["units"], latin["tr"]):
+            self.assertEqual(len(places), len(unit_["tr"]))
+            for (line, runs), (latin_line, latin_runs) in zip(unit_["tr"], places):
+                self.assertEqual(latin_line, line)
+                self.assertEqual(rebuild(latin["texts"][line], latin_runs),
+                                 scripts.convert("sr-Cyrl-Latn", rebuild(layer["texts"][line], runs))[0])
+
+    def test_a_word_in_two_runs_has_each_run_placed(self):
+        learnsub = serbian()
+        learnsub["translations"][0]["units"][0]["tr"] = [[0, [0, 1, 4, 5]]]  # Љ and в
+        learnsub["translations"][0]["units"][0]["influence"] = [[1]]
+        self.assertEqual(translation_layer(self.SOURCE, learnsub)["scripts"]["Latn"]["tr"][0], [[0, [0, 2, 5, 6]]])
+
+    def test_everything_else_is_stored_once_as_it_is_without_a_second_script(self):
+        layer, plain = translation_layer(self.SOURCE, serbian()), translation_layer(self.SOURCE, serbian(language="ru"))
+        self.assertNotIn("scripts", plain)
+        self.assertEqual({k: v for k, v in layer.items() if k != "scripts"}, {**plain, "language": "sr"})
+        self.assertEqual(layer["texts"], SERBIAN)
+
+    def test_serbian_already_in_latin_letters_has_one_rendering(self):
+        self.assertNotIn("scripts", translation_layer(self.SOURCE, serbian(["Ljubav je ovde.", "Batou i Džon"])))
+
+    def test_one_cyrillic_line_among_latin_ones_is_enough(self):
+        layer = translation_layer(self.SOURCE, serbian(["Ljubav je ovde.", "Batou и Џон"]))
+        self.assertEqual(layer["scripts"]["Latn"]["texts"], ["Ljubav je ovde.", "Batou i Džon"])
+
+
 class SharedFixtureTest(unittest.TestCase):
     """The site's fixtures: B_kaworu.layers.json and layers-mixed.json are what layers.ts splitTimings makes of their
     learnsubs, which assembleTimings gives back, and layers-added-subtitles.json is what an addition uploads."""
@@ -220,6 +284,16 @@ class SharedFixtureTest(unittest.TestCase):
                 exported = {**data, "translations": [{**tr, "provenance": provenance}]}
                 with self.subTest(kind=tr["kind"], language=tr["language"]):
                     self.assertEqual(translation_layer(layers["source"], exported), want)
+
+    def test_a_serbian_translation_is_the_layer_the_site_reads_in_both_scripts(self):
+        # layers-second-script.json: what the pipeline writes for SecondScriptTest's gloss, which the site assembles
+        # and draws in either script (web/src/lib/render/script.spec.ts).
+        fixture = shared("layers-second-script.json")
+        self.assertEqual(fixture["exported"], serbian())
+        self.assertEqual(translation_layer(fixture["layers"]["source"], fixture["exported"]),
+                         fixture["layers"]["translations"][0])
+        self.assertEqual(fixture["layers"]["source"], SecondScriptTest.SOURCE)
+        self.assertIn("Latn", fixture["layers"]["translations"][0]["scripts"])
 
     def test_the_pipeline_rebuilds_each_source_with_its_words(self):
         # layers-mixed.json's lines have made-up checksums, so only the two from real lines are rebuilt.

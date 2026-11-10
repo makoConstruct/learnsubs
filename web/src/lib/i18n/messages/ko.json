@@ -560,6 +560,7 @@
 	"site.reading.stress": "강세 표시",
 	"site.reading.vowels": "모음 표시",
 	"site.readings.missing": "{aids}: 이 학습 자막에는 없습니다. 읽기 정보를 보관하기 전에 만들어진 것일 수 있습니다.",
+	"site.script.latin": "라틴 문자",
 	"site.download": "다운로드",
 	"site.downloadAss": ".ass에 포함:",
 	"site.downloadSubs": "VLC/mpv용 자막 (.ass)",

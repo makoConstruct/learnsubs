@@ -560,6 +560,7 @@
 	"site.reading.stress": "علامات النبر",
 	"site.reading.vowels": "علامات الحركات",
 	"site.readings.missing": "{aids}: غير متوفرة في هذا الـ learnsub، وربما أُنشئ قبل أن تُحفظ أدوات القراءة.",
+	"site.script.latin": "الخط اللاتيني",
 	"site.download": "تنزيل",
 	"site.downloadAss": "تضمين في .ass:",
 	"site.downloadSubs": "ترجمات لـ VLC/mpv (.ass)",

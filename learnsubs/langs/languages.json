@@ -1,5 +1,5 @@
 {
-  "_comment": "One list of languages for the pipeline (learnsubs/langs/__init__.py), the site and Convex (web/src/lib/languages.ts). names: other names a track may be labelled with ('Farsi', 'Te Reo'), beside its English and own names. fonts: the Noto family for each script, used when the theme font is Noto Sans CJK, which covers only Latin, Greek, Cyrillic and CJK; a language's own font overrides it. scripts: for each script a language is written in, its name in prompts ('Write the Serbian in Cyrillic script') and the Unicode scripts its letters are in, which a gloss (langs.wrong_script) and the site's catalogues (web/scripts/catalogue.ts) are checked against. wide: code point ranges drawn two columns wide (East Asian Wide and Fullwidth), for line wrapping. transcribers: the transcription model for a spoken language that is not the default microsoft/mai-transcribe-2. llmAids: the spoken languages whose reading aids an LLM writes. Both are for cost estimates, and tests/test_languages.py checks them against the language modules.",
+  "_comment": "One list of languages for the pipeline (learnsubs/langs/__init__.py), the site and Convex (web/src/lib/languages.ts). names: other names a track may be labelled with ('Farsi', 'Te Reo'), beside its English and own names. fonts: the Noto family for each script, used when the theme font is Noto Sans CJK, which covers only Latin, Greek, Cyrillic and CJK; a language's own font overrides it. scripts: for each script a language is written in, its name in prompts ('Write the Serbian in Cyrillic script') and the Unicode scripts its letters are in, which a gloss (langs.wrong_script) and the site's catalogues (web/scripts/catalogue.ts) are checked against. A language's `second` is another script it is written in every day, which text in its `script` converts to exactly, letter for letter, by the table `by` names in `conversions` (lower-case letters; langs/scripts.py and web/src/lib/scripts.ts apply it, capitals included): a translation in it is stored in both. wide: code point ranges drawn two columns wide (East Asian Wide and Fullwidth), for line wrapping. transcribers: the transcription model for a spoken language that is not the default microsoft/mai-transcribe-2. llmAids: the spoken languages whose reading aids an LLM writes. Both are for cost estimates, and tests/test_languages.py checks them against the language modules.",
   "scripts": {
     "Latn": {"name": "Latin script", "unicode": ["Latin"]},
     "Cyrl": {"name": "Cyrillic script", "unicode": ["Cyrillic"]},
@@ -26,6 +26,9 @@
     "Hans": {"name": "simplified Chinese characters", "unicode": ["Han"]},
     "Hant": {"name": "traditional Chinese characters", "unicode": ["Han"]},
     "Kore": {"name": "Hangul", "unicode": ["Hangul"]}
+  },
+  "conversions": {
+    "sr-Cyrl-Latn": {"а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "ђ": "đ", "е": "e", "ж": "ž", "з": "z", "и": "i", "ј": "j", "к": "k", "л": "l", "љ": "lj", "м": "m", "н": "n", "њ": "nj", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "ћ": "ć", "у": "u", "ф": "f", "х": "h", "ц": "c", "ч": "č", "џ": "dž", "ш": "š"}
   },
   "fonts": {"Jpan": "Noto Sans CJK JP", "Hans": "Noto Sans CJK SC", "Hant": "Noto Sans CJK TC", "Kore": "Noto Sans CJK KR", "Arab": "Noto Sans Arabic", "Hebr": "Noto Sans Hebrew", "Deva": "Noto Sans Devanagari", "Beng": "Noto Sans Bengali", "Gujr": "Noto Sans Gujarati", "Guru": "Noto Sans Gurmukhi", "Knda": "Noto Sans Kannada", "Mlym": "Noto Sans Malayalam", "Taml": "Noto Sans Tamil", "Telu": "Noto Sans Telugu", "Sinh": "Noto Sans Sinhala", "Thai": "Noto Sans Thai", "Laoo": "Noto Sans Lao", "Khmr": "Noto Sans Khmer", "Mymr": "Noto Sans Myanmar", "Ethi": "Noto Sans Ethiopic", "Geor": "Noto Sans Georgian", "Armn": "Noto Sans Armenian"},
   "wide": [[4352, 4447], [11904, 12350], [12353, 13311], [13312, 19903], [19968, 40959], [40960, 42191], [43360, 43391], [44032, 55203], [63744, 64255], [65040, 65049], [65072, 65135], [65280, 65376], [65504, 65510], [127744, 128591], [129280, 129535], [131072, 196605], [196608, 262141]],
@@ -97,7 +100,7 @@
     "sk": {"name": "Slovak", "aliases": ["slk", "slo"], "script": "Latn"},
     "sl": {"name": "Slovenian", "aliases": ["slv"], "names": ["Slovene"], "script": "Latn"},
     "sq": {"name": "Albanian", "aliases": ["sqi", "alb"], "script": "Latn"},
-    "sr": {"name": "Serbian", "aliases": ["srp"], "script": "Cyrl"},
+    "sr": {"name": "Serbian", "aliases": ["srp"], "script": "Cyrl", "second": {"script": "Latn", "by": "sr-Cyrl-Latn"}},
     "sv": {"name": "Swedish", "aliases": ["swe"], "script": "Latn"},
     "sw": {"name": "Swahili", "aliases": ["swa"], "script": "Latn"},
     "ta": {"name": "Tamil", "aliases": ["tam"], "script": "Taml"},

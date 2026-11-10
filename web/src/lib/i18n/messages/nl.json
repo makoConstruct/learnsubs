@@ -560,6 +560,7 @@
 	"site.reading.stress": "Klemtoontekens",
 	"site.reading.vowels": "Klinkertekens",
 	"site.readings.missing": "{aids}: niet aanwezig in deze learnsub; die is misschien gemaakt voordat leeshulpen werden bewaard.",
+	"site.script.latin": "Latijns schrift",
 	"site.download": "Downloaden",
 	"site.downloadAss": "Opnemen in .ass:",
 	"site.downloadSubs": "Ondertitels voor VLC/mpv (.ass)",

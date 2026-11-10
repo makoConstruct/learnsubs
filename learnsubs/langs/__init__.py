@@ -43,6 +43,12 @@ def font(theme_font: str, code: str) -> str:
     return e.get("font") or _JSON["fonts"].get(e["script"], theme_font)
 
 
+def second(code: str) -> dict | None:
+    """The second script language `code` is written in, and the converter that makes it from its stored script
+    (langs/scripts.py): {"script": "Latn", "by": "sr-Cyrl-Latn"}. None for a language with one script, or not known."""
+    return REGISTRY.get(code, {}).get("second")
+
+
 def script_name(code: str) -> str:
     """What a prompt calls the script `code` is written in: "Cyrillic script", "simplified Chinese characters"."""
     return SCRIPTS[REGISTRY[code]["script"]]["name"]

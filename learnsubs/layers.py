@@ -2,10 +2,13 @@
 
 source_layer writes a source from its subtitles and what alignment made of them: each line's own times and text, the
 shift alignment found for it, and every word of it. translation_layer writes one translation's layer on a source
-already written, whose words its units refer to by their place in it. Either gives a layer or raises, so what doesn't
-fit is reported rather than damaged. web/src/lib/learnsub/layers.ts reads them."""
+already written, whose words its units refer to by their place in it. A translation in a language with a second
+script (Serbian) also keeps its lines and its words' places in that script (`scripts`). Either gives a layer or
+raises, so what doesn't fit is reported rather than damaged. web/src/lib/learnsub/layers.ts reads them."""
 from pathlib import Path
 
+from . import langs
+from .langs import scripts
 from .text import _core, canon, load_cues
 from .timings import bare, crc, rebuild, spans, validate_v3
 
@@ -94,5 +97,28 @@ def translation_layer(source: dict, exported: dict) -> dict:
                 "src": [word(w, read[k] if read is not None else _NO_READING) for k, w in enumerate(u["src"])]}
 
     # The export's `provenance` repeats `kind`, and isn't stored.
-    return {"format": "learnsub-translation", "version": VERSION, "kind": tr["kind"], "language": tr["language"],
-            "cues": tr["cues"], "texts": _texts(tr, "translation"), "units": [unit(u) for u in tr["units"]]}
+    layer = {"format": "learnsub-translation", "version": VERSION, "kind": tr["kind"], "language": tr["language"],
+             "cues": tr["cues"], "texts": _texts(tr, "translation"), "units": [unit(u) for u in tr["units"]]}
+    return {**layer, **_second_script(layer)}
+
+
+def _second_script(layer: dict) -> dict:
+    """The translation `layer` in its language's second script (languages.json `second`), as the layer's `scripts`
+    field: every line converted, and for each unit its `tr` references with their runs placed in the converted
+    line. Times, source words and influences are the layer's own and aren't repeated. Nothing where the language
+    has one script, or where converting changes no line (Serbian already in Latin letters)."""
+    second = langs.second(layer["language"])
+    if not second:
+        return {}
+    converted = [scripts.convert(second["by"], text) for text in layer["texts"]]
+    if all(text == was for (text, _), was in zip(converted, layer["texts"])):
+        return {}
+
+    def placed(line, runs):
+        at = converted[line][1] if 0 <= line < len(converted) else []
+        if any(not 0 <= r < len(at) for r in runs):
+            _invalid(f"a translated word outside line {line}")
+        return [line, [at[r] for r in runs]]
+
+    return {"scripts": {second["script"]: {"texts": [text for text, _ in converted],
+                                           "tr": [[placed(line, runs) for line, runs in u["tr"]] for u in layer["units"]]}}}

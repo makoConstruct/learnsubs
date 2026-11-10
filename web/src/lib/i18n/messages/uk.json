@@ -560,6 +560,7 @@
 	"site.reading.stress": "Знаки наголосу",
 	"site.reading.vowels": "Знаки голосних",
 	"site.readings.missing": "{aids}: у цьому лернсабі немає; можливо, його створено до того, як почали зберігати читання.",
+	"site.script.latin": "Латиниця",
 	"site.download": "Завантажити",
 	"site.downloadAss": "Включити в .ass:",
 	"site.downloadSubs": "Субтитри для VLC/mpv (.ass)",

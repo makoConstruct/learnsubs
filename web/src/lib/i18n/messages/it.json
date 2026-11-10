@@ -560,6 +560,7 @@
 	"site.reading.stress": "Accenti tonici",
 	"site.reading.vowels": "Segni vocalici",
 	"site.readings.missing": "{aids}: assenti in questo learnsub, che potrebbe essere stato creato prima che questi aiuti alla lettura venissero conservati.",
+	"site.script.latin": "Alfabeto latino",
 	"site.download": "Scarica",
 	"site.downloadAss": "Includi in .ass:",
 	"site.downloadSubs": "Sottotitoli per VLC/mpv (.ass)",

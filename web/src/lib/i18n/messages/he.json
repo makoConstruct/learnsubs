@@ -560,6 +560,7 @@
 	"site.reading.stress": "סימני הטעמה",
 	"site.reading.vowels": "סימני תנועות",
 	"site.readings.missing": "{aids}: אין ב-learnsub זה, וייתכן שהוא נוצר לפני שעזרי קריאה נשמרו.",
+	"site.script.latin": "כתב לטיני",
 	"site.download": "הורדה",
 	"site.downloadAss": "כלול ב־.ass:",
 	"site.downloadSubs": "כתוביות ל־VLC/mpv (.ass)",

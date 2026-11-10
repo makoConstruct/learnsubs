@@ -18,7 +18,11 @@ export interface Translation extends CueTrack {
 	kind: TranslationKind;
 	language: string; // BCP 47 primary subtag, or 'und'
 	units: TimingUnit[];
+	/** The translation in its language's second script (languages.json `second`), by script: every line, and for each
+	 * unit its `tr` references placed in that line. Its times, source words and influences are the units'. */
+	scripts?: Record<string, SecondScript>;
 }
+export interface SecondScript { texts: string[]; tr: [number, number[]][][] }
 export interface Timings {
 	format: 'learnsub-timings'; version: 3; lang: string;
 	audioTrack?: number; subtitleOffsetSeconds?: number;
@@ -80,5 +84,29 @@ export function validateV3(raw: unknown): asserts raw is Timings {
 		seen.add(`${t.kind}:${t.language}`);
 		validateTrack(t);
 		validateUnits(t.units, raw.source as CueTrack, t);
+		if (t.scripts !== undefined) validateScripts(t.scripts, t);
+	}
+}
+/** Each rendering has the translation's lines and, unit by unit, its words: the same number, in the same lines. */
+function validateScripts(x: unknown, t: Translation) {
+	const bad = (): never => invalid('second script');
+	if (!object(x)) bad();
+	for (const r of Object.values(x as Record<string, unknown>)) {
+		if (!object(r) || !Array.isArray(r.texts) || r.texts.length !== t.cues.length || r.texts.some(s => typeof s !== 'string')) bad();
+		const { texts, tr } = r as unknown as SecondScript;
+		if (!Array.isArray(tr) || tr.length !== t.units.length) bad();
+		tr.forEach((words, k) => {
+			const stored = t.units[k].tr;
+			if (!Array.isArray(words) || words.length !== stored.length) bad();
+			words.forEach((w, i) => {
+				if (!Array.isArray(w) || w.length !== 2 || w[0] !== stored[i][0] || !Array.isArray(w[1]) || w[1].length % 2) bad();
+				let previous = 0;
+				for (let j = 0; j < w[1].length; j += 2) {
+					const a = w[1][j], b = w[1][j + 1];
+					if (!integer(a) || !integer(b) || a < previous || b < a || b > [...texts[w[0]]].length) bad();
+					previous = b;
+				}
+			});
+		});
 	}
 }

@@ -560,6 +560,7 @@
 	"site.reading.stress": "Dấu nhấn",
 	"site.reading.vowels": "Dấu nguyên âm",
 	"site.readings.missing": "{aids}: learnsub này không có, có thể vì nó được tạo trước khi cách đọc được lưu lại.",
+	"site.script.latin": "Chữ Latinh",
 	"site.download": "Tải xuống",
 	"site.downloadAss": "Bao gồm trong .ass:",
 	"site.downloadSubs": "Phụ đề cho VLC/mpv (.ass)",

@@ -560,6 +560,7 @@
 	"site.reading.stress": "Betonungszeichen",
 	"site.reading.vowels": "Vokalzeichen",
 	"site.readings.missing": "{aids}: keine in diesem Learnsub; vielleicht wurde er erstellt, bevor Lesehilfen gespeichert wurden.",
+	"site.script.latin": "Lateinische Schrift",
 	"site.download": "Herunterladen",
 	"site.downloadAss": "In .ass aufnehmen:",
 	"site.downloadSubs": "Untertitel für VLC/mpv (.ass)",

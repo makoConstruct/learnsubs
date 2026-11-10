@@ -3,6 +3,7 @@
  * English is written by hand in messages/en/<area>.json, one file per part of the site (keys start with the area);
  * the other languages are translated from it by hand (scripts/check-catalogue.ts checks them). The locale follows the viewer's own
  * language (native-language.svelte.ts), loaded by the layout. */
+import { convert, secondScript } from '../scripts';
 import { format, type Params } from './format';
 import { setDisplayLocale, textDir } from '../languages';
 
@@ -11,7 +12,9 @@ type Loaders = Record<string, () => Promise<unknown>>;
 export const ENGLISH: Catalogue = Object.assign({}, ...Object.values(import.meta.glob('./messages/en/*.json', { eager: true, import: 'default' })));
 const CATALOGUES: Loaders = import.meta.glob('./messages/*.json', { import: 'default' });
 
-export const i18n: { locale: string; messages: Catalogue } = $state({ locale: 'en', messages: ENGLISH });
+/** `second`: whether a language with a second script (languages.json `second`; Serbian, kept in Cyrillic) is shown in
+ * it. `locale` stays the catalogue's code either way. */
+export const i18n: { locale: string; messages: Catalogue; second: boolean } = $state({ locale: 'en', messages: ENGLISH, second: false });
 
 // Catalogues loaded so far, by language: the site's, and any shown beside it (messagesIn).
 const loaded: Record<string, Catalogue> = $state({ en: ENGLISH });
@@ -24,15 +27,27 @@ export async function loadCatalogue(code: string, catalogues: Loaders = CATALOGU
 	return (loaded[code] = (await load()) as Catalogue);
 }
 
-/** Switch to `code`'s catalogue, or English when there is none. */
-export async function loadLocale(code: string, catalogues: Loaders = CATALOGUES) {
-	if (code === i18n.locale && (code !== 'en' || i18n.messages === ENGLISH)) return;
+// Catalogues converted to their language's second script so far (scripts.ts): each message, whole. Message syntax and
+// arguments are ASCII, which a converter leaves as it is.
+const converted: Record<string, Catalogue> = {};
+function inSecondScript(code: string, by: string, messages: Catalogue): Catalogue {
+	return (converted[code] ??= Object.fromEntries(Object.entries(messages).map(([key, message]) => [key, convert(by, message).text])));
+}
+
+/** Switch to `code`'s catalogue, or English when there is none. `second`: the viewer reads Latin (picked.svelte.ts
+ * latinScript), so a language with a second script is shown in it, and named to the browser with it ('sr-Latn') for
+ * the page's language, language names and lists. */
+export async function loadLocale(code: string, second = false, catalogues: Loaders = CATALOGUES) {
+	if (code === i18n.locale && second === i18n.second && (code !== 'en' || i18n.messages === ENGLISH)) return;
 	const messages = await loadCatalogue(code, catalogues);
+	const script = messages && second ? secondScript(code) : undefined;
 	i18n.locale = messages ? code : 'en';
-	i18n.messages = messages ?? ENGLISH;
-	setDisplayLocale(i18n.locale, t('language.unknown'));
+	i18n.second = second;
+	i18n.messages = !messages ? ENGLISH : script ? inSecondScript(code, script.by, messages) : messages;
+	const tag = script ? `${i18n.locale}-${script.script}` : i18n.locale;
+	setDisplayLocale(tag, t('language.unknown'));
 	if (typeof document !== 'undefined') {
-		document.documentElement.lang = i18n.locale;
+		document.documentElement.lang = tag;
 		document.documentElement.dir = textDir(i18n.locale);
 	}
 }
@@ -58,7 +73,8 @@ export function tAround(key: string, slot: string, params?: Params): [string, st
 export function messagesIn(codes: readonly string[], key: string, params?: Params): { lang: string; text: string }[] {
 	const out: { lang: string; text: string }[] = [];
 	for (const code of [...codes, 'en']) {
-		const message = loaded[code]?.[key];
+		// The site's own language as the site shows it: in its second script, when the viewer reads that.
+		const message = (code === i18n.locale ? i18n.messages : loaded[code])?.[key];
 		if (message === undefined) continue;
 		const text = format(message, params, code);
 		if (!out.some((m) => m.lang === code || m.text === text)) out.push({ lang: code, text });

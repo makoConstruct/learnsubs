@@ -22,6 +22,7 @@ function rebuildTranslation(learnsub: Timings, selection: number) {
 	const translation = learnsub.translations[selection];
 	if (!translation) throw new Error(t('watch.error.noSuchTranslation'));
 	const texts = { src: learnsub.source.texts, tr: translation.texts };
+	const also = Object.entries(translation.scripts ?? {});
 	return translation.units.map((u, id) => {
 		const src = u.src.map(([cue, runs, start, end], j): Word => {
 			const r = u.read?.[j];
@@ -31,7 +32,9 @@ function rebuildTranslation(learnsub: Timings, selection: number) {
 			// A word starts a line when it starts its cue, or the cue's text breaks the line since the previous word.
 			const text = texts.tr?.[cue], prev = u.tr[i - 1]?.[0] === cue ? u.tr[i - 1][1] : null;
 			const br = !prev || (!!text && !!prev.length && !!runs.length && [...text].slice(prev.at(-1), runs[0]).includes('\n'));
-			return { ...word(text, runs), ...(br && { br }) };
+			// The word in each other script the translation is stored in: the same word, placed in that script's line.
+			const forms = also.map(([script, r]) => [script, word(r.texts[cue], r.tr[id][i][1])] as const);
+			return { ...word(text, runs), ...(br && { br }), ...(forms.length && { scripts: Object.fromEntries(forms) }) };
 		});
 		// Words with no text are dropped, with their influences.
 		const keepS = src.flatMap((w, j) => (w.surface ? [j] : []));

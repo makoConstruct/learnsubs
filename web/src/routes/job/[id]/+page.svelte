@@ -20,7 +20,7 @@
 	import { entryNo } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
-	import { picked, readingsFor } from '#lib/picked.svelte.ts';
+	import { latinScript, picked, readingsFor } from '#lib/picked.svelte.ts';
 	import { openVideo, recallJobVideo, recallKey, rememberJobVideo, rememberKey, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { downloadName, failure, jobKickerTail, skippedReason } from '#lib/job-labels.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
@@ -97,7 +97,7 @@
 	// Reading aids are offered for any spoken language that has them; they start off for the viewer's own (readingsFor).
 	const readingAids = $derived(!!timings && !!aidsOf(timings.lang));
 	const built = $derived(
-		timings && hasTranslation(timings) ? learnsubAss(timings, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readingsFor(timings.lang, nativeLanguage.code) : null) }, exportSelection) : null
+		timings && hasTranslation(timings) ? learnsubAss(timings, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readingsFor(timings.lang, nativeLanguage.code) : null) }, exportSelection, latinScript() ? 'Latn' : null) : null
 	);
 	const hasReadings = $derived.by(() => {
 		const read = timings?.translations[exportSelection]?.units.flatMap((u) => u.read ?? []) ?? [];

@@ -560,6 +560,7 @@
 	"site.reading.stress": "نشانه‌های تکیه",
 	"site.reading.vowels": "نشانه‌های مصوت",
 	"site.readings.missing": "{aids}: در این لرن‌ساب وجود ندارد، احتمالاً قبل از ذخیره‌سازی راهنماهای خواندن ساخته شده است.",
+	"site.script.latin": "خط لاتین",
 	"site.download": "دانلود",
 	"site.downloadAss": "گنجاندن در .ass:",
 	"site.downloadSubs": "زیرنویس برای VLC/mpv (.ass)",

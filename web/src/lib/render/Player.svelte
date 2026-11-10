@@ -19,7 +19,7 @@
 	import '@videojs/html/ui/time';
 	import '@videojs/html/ui/hotkey';
 	import type { VideoPlayerElement } from '@videojs/html/video';
-	import { DEFAULT_THEME, type Learnsub, type Theme } from './learnsub';
+	import { DEFAULT_THEME, hasScript, inScript, type Learnsub, type Theme } from './learnsub';
 	import { defaultTranslation, hasBothKinds } from '../learnsub/versions';
 	import { loadTranslationPreference, saveTranslationPreference } from './translation-preference';
 	import { loadSubtitleSizes, saveSubtitleSizes, sizedLimits, sizedTheme, SUBTITLE_SIZES, type SubtitleSizes } from './subtitle-size';
@@ -32,13 +32,14 @@
 	import { fullscreenActivity } from './fullscreenActivity';
 	import { toAss } from './ass';
 	import { sideScript } from './han-script';
+	import LatinScript from '../LatinScript.svelte';
 	import { downloadName } from '../job-labels';
 	import { saveAs } from '../saveas';
 	import Subtitles from './Subtitles.svelte';
 	import PlayerIcon from './PlayerIcon.svelte';
 	import Readings from '../Readings.svelte';
 	import DownloadMenu from '../DownloadMenu.svelte';
-	import { readingsFor } from '../picked.svelte.ts';
+	import { latinScript, readingsFor } from '../picked.svelte.ts';
 	import type { EmbeddedSubtitle } from '../subs/embedded';
 	import { defaultSubtitles } from './track-choice';
 	import SubtitleDialog from './SubtitleDialog.svelte';
@@ -156,9 +157,15 @@
 			?? alternatives.find((t) => t.kind !== tracks[bottom]?.kind) ?? alternatives[0])?.index ?? 0;
 	});
 	const dual = $derived(showBoth && (learnsub?.translations.length ?? 0) > 1);
-	const selectedUnits = $derived(learnsub?.translations[selectedTranslation]?.units ?? []);
+	// A translation stored in two scripts is read in the viewer's (learnsub.ts inScript): the lines are planned, drawn
+	// and saved from these units, so the three agree.
+	const readIn = $derived(latinScript() ? 'Latn' : null);
+	const storedUnits = $derived(learnsub?.translations[selectedTranslation]?.units ?? []);
+	const selectedUnits = $derived(inScript(storedUnits, readIn));
 	const trLang = $derived(learnsub?.translations[selectedTranslation]?.language ?? '');
-	const topUnits = $derived(dual ? learnsub?.translations[topTranslation]?.units ?? [] : []);
+	const storedTop = $derived(dual ? learnsub?.translations[topTranslation]?.units ?? [] : []);
+	const topUnits = $derived(inScript(storedTop, readIn));
+	const hasLatin = $derived(hasScript(storedUnits, 'Latn') || hasScript(storedTop, 'Latn'));
 	const topLang = $derived(learnsub?.translations[topTranslation]?.language ?? '');
 	// Chinese text in traditional characters is drawn with traditional glyphs: each side's script, read from its words.
 	const srcScript = $derived(learnsub ? sideScript(selectedUnits, 'src_words', lang) : null);
@@ -532,6 +539,7 @@
 	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> {t('watch.player.spokenWords')}</label>{/if}
 	{#if !plain}{@render sizeChoice(t('watch.player.spokenSize'), 'spoken')}{@render sizeChoice(t('watch.player.translationSize'), 'translation')}{:else}{@render sizeChoice(t('watch.player.subtitleSize'), 'plain')}{/if}
 	{#if readingAids}<Readings {lang} has={hasReadings} />{/if}
+	{#if hasLatin}<LatinScript />{/if}
 	<label>{plain ? t('watch.player.timingOffset') : t('watch.player.fileSync')} <input type="number" step="0.05" bind:value={offset} /> {t('watch.player.seconds')}</label>
 	<ReportButton label="sync" category="playback" onreport={report} />
 	{#if !plain}

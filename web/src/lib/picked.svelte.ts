@@ -23,3 +23,14 @@ export function readingsFor(lang: string, native: string): { furigana: boolean; 
 	const fallback = lang !== native;
 	return { furigana: readings.furigana ?? fallback, romaji: readings.romaji ?? fallback };
 }
+
+/** Whether what is stored in two scripts is read in Latin: a translation in a language with a second script
+ * (languages.json `second`; Serbian, stored in Cyrillic), and the site's own text in such a language. Kept in this
+ * browser; untouched, it is on (DESIGN.md: Serbian is written in Latin script). */
+const keptLatin = (() => { try { return localStorage.getItem('latinScript'); } catch { return null; } })();
+const script: { latin?: boolean } = $state({ latin: keptLatin === 'true' ? true : keptLatin === 'false' ? false : undefined });
+export const latinScript = () => script.latin ?? true;
+export function setLatinScript(on: boolean) {
+	script.latin = on;
+	try { localStorage.setItem('latinScript', String(on)); } catch { /* private window */ }
+}

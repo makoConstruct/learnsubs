@@ -10,6 +10,8 @@
 	import { LANGUAGES, SPOKEN, displayLocaleNow, languageList, languageName } from '#lib/languages.ts';
 	import { browserLanguages, languageNames, learningLanguage, nativeLanguage, resetNativeLanguage, setLearningLanguage, setNativeLanguage } from '#lib/native-language.svelte.ts';
 	import { forgetData } from '#lib/saveas.ts';
+	import { secondScript } from '#lib/scripts.ts';
+	import LatinScript from '#lib/LatinScript.svelte';
 	import { account } from '#lib/auth.svelte.ts';
 	import { usd } from '#lib/money.ts';
 	import { errorText } from '#lib/errors.ts';
@@ -75,7 +77,8 @@
 	}
 	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	const fromBrowser = browserLanguages();
-	const options = LANGUAGES.map((code) => ({ code, ...languageNames(code) })).sort((a, b) => a.english.localeCompare(b.english, 'en'));
+	// Derived: a language with a second script names itself in the one the viewer reads, which a switch below changes.
+	const options = $derived(LANGUAGES.map((code) => ({ code, ...languageNames(code) })).sort((a, b) => a.english.localeCompare(b.english, 'en')));
 	const label = (o: { own: string; english: string }) => (o.own === o.english ? o.english : `${o.english} · ${o.own}`);
 	let forgetting = $state<'' | 'busy' | 'done'>('');
 	async function forget() {
@@ -137,6 +140,7 @@
 	<select aria-label={t('site.you.native')} value={nativeLanguage.code} onchange={(e) => setNativeLanguage(e.currentTarget.value)}>
 		{#each options as o (o.code)}<option value={o.code}>{label(o)}</option>{/each}
 	</select>
+	{#if secondScript(nativeLanguage.code)}<LatinScript />{/if}
 	<p class="dim small" style="margin-top:10px">
 		{t('site.you.nativeHelp')}
 		{#if nativeLanguage.chosen}

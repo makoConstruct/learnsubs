@@ -560,6 +560,7 @@
 	"site.reading.stress": "Vurgu işaretleri",
 	"site.reading.vowels": "Ünlü işaretleri",
 	"site.readings.missing": "{aids}: bu learnsub'da yok; okuma yardımcıları saklanmaya başlamadan önce yapılmış olabilir.",
+	"site.script.latin": "Latin alfabesi",
 	"site.download": "İndir",
 	"site.downloadAss": ".ass dosyasına dahil et:",
 	"site.downloadSubs": "VLC/mpv için altyazılar (.ass)",

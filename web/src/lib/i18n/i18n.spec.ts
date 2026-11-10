@@ -10,15 +10,15 @@ describe('t', () => {
 	});
 
 	it('uses the loaded language, and English for what it lacks', async () => {
-		await loadLocale('de', catalogues);
+		await loadLocale('de', false, catalogues);
 		expect(i18n.locale).toBe('de');
 		expect(t('nav.player')).toBe('Player auf Deutsch');
 		expect(t('nav.you')).toBe(en['nav.you']);
-		await loadLocale('en', catalogues);
+		await loadLocale('en', false, catalogues);
 	});
 
 	it('stays in English for a language with no catalogue', async () => {
-		await loadLocale('xx', catalogues);
+		await loadLocale('xx', false, catalogues);
 		expect(i18n.locale).toBe('en');
 	});
 
@@ -30,7 +30,7 @@ describe('t', () => {
 describe('the site language', () => {
 	it('names languages and lists them in it, and marks the page', async () => {
 		const { languageName, languageList } = await import('../languages');
-		await loadLocale('de', catalogues);
+		await loadLocale('de', false, catalogues);
 		expect(languageName('ja')).toBe('Japanisch');
 		expect(languageName('und')).toBe('Unbekannte Sprache');
 		expect(languageList(['fr', 'ja'])).toBe('Französisch und Japanisch');
@@ -67,5 +67,41 @@ describe('one message in several languages', () => {
 		await loadCatalogue('es', more);
 		expect(messagesIn(['es', 'en'], 'nav.you')).toEqual([{ lang: 'en', text: en['nav.you'] }]);
 		expect(messagesIn(['xx', 'en'], 'nav.player')).toEqual([{ lang: 'en', text: 'Player' }]);
+	});
+});
+
+describe('a language with a second script', () => {
+	const serbian = { './messages/sr.json': async () => ({ 'nav.player': 'Љубав {count, plural, one {# ред} few {# реда} other {# редова}}' }),
+		'./messages/de.json': async () => ({ 'nav.player': 'Player auf Deutsch' }) };
+	it('is shown in it when the viewer reads Latin, and in its stored script when not', async () => {
+		const { displayLocaleNow } = await import('../languages');
+		await loadLocale('sr', true, serbian);
+		expect(t('nav.player', { count: 5 })).toBe('Ljubav 5 redova');
+		expect(t('nav.player', { count: 1 })).toBe('Ljubav 1 red');
+		expect(i18n.locale).toBe('sr'); // the catalogue's code, which plural rules and the page's direction go by
+		expect(displayLocaleNow()).toBe('sr-Latn'); // language names and lists are written for this
+		await loadLocale('sr', false, serbian);
+		expect(t('nav.player', { count: 5 })).toBe('Љубав 5 редова');
+		expect(displayLocaleNow()).toBe('sr');
+		await loadLocale('sr', true, serbian);
+		expect(t('nav.player', { count: 2 })).toBe('Ljubav 2 reda');
+		await loadLocale('en', false, serbian);
+	});
+	it('is in that script too where the site\'s language is shown beside another (messagesIn)', async () => {
+		const { messagesIn } = await import('./index.svelte');
+		await loadLocale('sr', true, serbian);
+		expect(messagesIn(['sr'], 'nav.player', { count: 5 })[0]).toEqual({ lang: 'sr', text: 'Ljubav 5 redova' });
+		await loadLocale('sr', false, serbian);
+		expect(messagesIn(['sr'], 'nav.player', { count: 5 })[0]).toEqual({ lang: 'sr', text: 'Љубав 5 редова' });
+		await loadLocale('en', false, serbian);
+	});
+	it('changes nothing for a language with one script', async () => {
+		const { displayLocaleNow } = await import('../languages');
+		await loadLocale('de', true, serbian);
+		expect(t('nav.player')).toBe('Player auf Deutsch');
+		expect(displayLocaleNow()).toBe('de');
+		await loadLocale('en', true, serbian);
+		expect(t('nav.player')).toBe(en['nav.player']);
+		await loadLocale('en', false, serbian);
 	});
 });

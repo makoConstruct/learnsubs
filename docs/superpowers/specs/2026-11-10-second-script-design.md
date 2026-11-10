@@ -1,6 +1,7 @@
 # A language's second script: design
 
 2026-11-10. Decided with the user in conversation; the four numbered decisions at the end are theirs.
+Built the same day (plan: `docs/superpowers/plans/2026-11-10-second-script.md`); DESIGN.md, "Languages", says how it works now.
 
 ## What this is for
 

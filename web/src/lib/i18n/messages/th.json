@@ -560,6 +560,7 @@
 	"site.reading.stress": "เครื่องหมายเน้นเสียง",
 	"site.reading.vowels": "เครื่องหมายสระ",
 	"site.readings.missing": "{aids}: ไม่มีใน learnsub นี้ ซึ่งอาจสร้างก่อนที่จะบันทึกการอ่าน",
+	"site.script.latin": "อักษรละติน",
 	"site.download": "ดาวน์โหลด",
 	"site.downloadAss": "รวมใน .ass:",
 	"site.downloadSubs": "คำบรรยายสำหรับ VLC/mpv (.ass)",

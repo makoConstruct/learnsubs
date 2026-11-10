@@ -50,7 +50,8 @@ The archive holds layers and nothing else: format 5 (`LAYERS_VERSION`), the only
 makes. A source layer keeps each line's own times and text, every word of it with its times and reading, and each line's
 shift: how far from the line's own time the aligner found its speech (`shifts`, in seconds; 0 for every line of a
 transcript). A translation layer keeps its text, its units and their influences, and refers to the source's words by
-their place. The shift is stored so that a translation made later is paired as one made with the source was: until
+their place; one in a language with a second script also keeps its lines and its words' places in that script
+(`scripts`, an optional field: "Languages", below). The shift is stored so that a translation made later is paired as one made with the source was: until
 format 5 a job used the shifts while it ran and dropped them, so a translation added afterwards paired without them. The
 browser makes no use of the shifts: the player and the `.ass` export draw from word and unit times. The loader
 assembles a source and its translations into one in-memory learnsub (`web/src/lib/learnsub/layers.ts`), which the
@@ -242,14 +243,46 @@ change was 29% of all lines inserted in the repository from 2026-10-25 to 2026-1
 language's terms more consistent than message-by-message edits.
 
 **Serbian is written in Latin script** (decided 2026-11-10): it is the more common script for general and web use.
-Built so far: the stored text. The registry says `Cyrl`, the site's Serbian catalogue is in Cyrillic, and a Serbian
-gloss is asked for and stored in Cyrillic (until 2026-11-10 the model wrote it in Latin, unasked). Not built yet: showing
-it in Latin. The intended design is a viewer preference between the two scripts, Latin by default, with one stored
-text and the other script made from it by the letter-for-letter mapping: matching and scoring are the same for both.
+Both scripts are kept, and the viewer chooses. A language's registry entry can name a `second` script that text in its
+stored `script` converts to exactly, letter for letter, and the table that does it (`languages.json` `conversions`;
+`learnsubs/langs/scripts.py` and `web/src/lib/scripts.ts` apply the same rule and are held to `tests/scripts.json`).
+Serbian is the one such language: stored in Cyrillic, which a gloss is asked for in, with Latin made by machine.
 Cyrillic to Latin is exact; Latin to Cyrillic has to tell the letters lj, nj and dž from the pairs l+j, n+j and d+ž
-(nadživeti, injekcija), so the stored text should be the Cyrillic. Chinese is not decided: traditional to simplified
-is nearly letter for letter (`langs/zh.py` already reads traditional text that way), but simplified to traditional is
-one to many (发 is 發 or 髮) and the two also differ in vocabulary.
+(nadživeti, injekcija), which is why the stored text is the Cyrillic.
+
+- **Translations.** When a translation layer is written, its lines are converted and each scored word's place in the
+  converted line is stored beside the Cyrillic (`scripts`), for a gloss and for supplied Cyrillic subtitles alike.
+  Times, source words and influences are stored once. Subtitles supplied in Latin are kept as they are, in one script.
+- **The player.** Each drawn word carries both forms, also to cowatch guests, and each viewer's player reads in theirs
+  (`inScript`): one browser-kept switch, "Latin script", on until touched, shown when the translation on screen has
+  both. A saved `.ass` is in the script the viewer reads, from the player and from a job's page.
+- **The site.** The Serbian catalogue is one Cyrillic file, converted as it loads when the switch is on; the browser is
+  told `sr-Latn`, and the language names itself in the script being read. The switch is also on `/you`.
+
+Left for later (found in the final review of 2026-11-10, none blocking):
+
+- After the switch is changed, dates and some language names (`day()` on `/you`, `/watch`, `/entry`, `/library` and the
+  home page; bare `languageName()` options on `/watch`) keep the old script until the next navigation: they follow
+  `i18n.locale`, which a change of script alone doesn't change.
+- The sign-in email is written in Convex in the catalogue's language (`sr`), so a viewer who reads Latin gets it in
+  Cyrillic. Convex doesn't know the script preference.
+- The two converters differ in case, never in positions, when the letter beside Љ, Њ or Џ is a capital with no
+  lower-case form (ℝ): LJ in Python, Lj in TypeScript. A capital followed by a combining stress mark (Љ́У) gives Lj in
+  both. Neither occurs in subtitles or the catalogue.
+- `validateV3` accepts a few shapes of `scripts` the pipeline never writes: empty Latin runs for a word that has stored
+  runs (it would draw blank), and an empty field; `assembleTimings` drops a null one without refusing. Python's
+  `validate_v3` doesn't check `scripts` at all (an export never carries it), and `layers.py`'s refusal of a word
+  outside its line has no test, because `validate_v3` refuses such a word first.
+- "Latin script" in Hindi, Korean and Arabic (`लैटिन लिपि`, `라틴 문자`, `الخط اللاتيني`) is correct, but those catalogues
+  call Latin letters something else in their romanization labels (`रोमन`, `로마자`, `الحروف اللاتينية`); nobody fluent has read
+  the Persian, Hebrew, Thai, Vietnamese or Hindi.
+- A new entry glossed into Serbian hasn't been run end to end: the real check was a gloss added to a stored source,
+  which writes its layer by the same code.
+
+Not built: translations made before this have one script and are not rewritten; a language whose second script is not
+Latin would need a switch of its own. Chinese is not decided: traditional to simplified is nearly letter for letter
+(`langs/zh.py` already reads traditional text that way), but simplified to traditional is one to many (发 is 發 or 髮)
+and the two also differ in vocabulary.
 
 ## Not built yet
 

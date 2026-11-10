@@ -2,6 +2,8 @@
  * - native: what translations and glosses are written in. Until they choose, the first of the browser's preferred
  *   languages (Accept-Language / navigator.languages) that glosses can be written in.
  * - learning: the language they're learning, or null for none in particular (the default). */
+import { latinScript } from './picked.svelte.ts';
+import { convert, secondScript } from './scripts';
 import { isTranslationLanguage, normalizeLanguage } from './languages';
 
 const NATIVE = 'native-language', LEARNING = 'learning-language';
@@ -46,6 +48,8 @@ export function setLearningLanguage(code: string | null) {
 export function languageNames(code: string): { own: string; english: string } {
 	// Where the browser lacks a language's own locale data, DisplayNames falls back to the browser's locale: use English.
 	const names = (locale: string) => { try { const d = new Intl.DisplayNames([locale], { type: 'language' }); return normalizeLanguage(d.resolvedOptions().locale) === locale ? d.of(code) : undefined; } catch { return undefined; } };
-	const english = names('en') ?? code, own = names(code) ?? english;
+	const english = names('en') ?? code, stored = names(code) ?? english;
+	// A language with a second script names itself in the one the viewer reads (picked.svelte.ts latinScript).
+	const second = latinScript() ? secondScript(code) : undefined, own = second ? convert(second.by, stored).text : stored;
 	return { own: own.charAt(0).toLocaleUpperCase(code) + own.slice(1), english };
 }

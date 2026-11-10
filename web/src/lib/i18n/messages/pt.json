@@ -560,6 +560,7 @@
 	"site.reading.stress": "Marcas de acento tônico",
 	"site.reading.vowels": "Marcas de vogais",
 	"site.readings.missing": "{aids}: não há neste learnsub, que pode ter sido feito antes de essas ajudas de leitura serem guardadas.",
+	"site.script.latin": "Alfabeto latino",
 	"site.download": "Baixar",
 	"site.downloadAss": "Incluir no .ass:",
 	"site.downloadSubs": "Legendas para VLC/mpv (.ass)",
