@@ -101,7 +101,7 @@
 	"cowatch.view.joining": "Joining…",
 	"cowatch.view.kicker": "Player / Watching together",
 	"cowatch.view.noMatch": "No learnsub in the archive matches this file.",
-	"cowatch.view.noRelay": "Neither negotiation direction reached an available supplier or peer bridge. Nobody has brought a TURN relay; a controller with one saved on their account can bring it.",
+	"cowatch.view.noRelay": "Nobody has brought a TURN relay, which connects people whose networks can’t reach each other directly. Someone who controls this session can bring one saved on their account.",
 	"cowatch.view.noSession": "There’s no session at this address. Check the link, or ask for a new one.",
 	"cowatch.view.nothing": "Nothing’s on yet.",
 	"cowatch.view.open": "Open {name}",

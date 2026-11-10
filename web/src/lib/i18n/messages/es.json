@@ -101,7 +101,7 @@
 	"cowatch.view.joining": "Uniéndose…",
 	"cowatch.view.kicker": "Reproductor / Ver juntos",
 	"cowatch.view.noMatch": "Ningún learnsub del Archivo coincide con este archivo.",
-	"cowatch.view.noRelay": "Ninguno de los dos sentidos de negociación llegó a un proveedor disponible o a un puente entre pares. Nadie ha aportado un relé TURN; alguien que pueda controlar la reproducción y tenga uno guardado en su cuenta puede aportarlo.",
+	"cowatch.view.noRelay": "Nadie ha aportado un relé TURN, que conecta a las personas cuyas redes no pueden alcanzarse directamente. Alguien que pueda controlar la reproducción en esta sesión puede aportar uno guardado en su cuenta.",
 	"cowatch.view.noSession": "No hay ninguna sesión en esta dirección. Revisa el enlace o pide uno nuevo.",
 	"cowatch.view.nothing": "Todavía no se ha puesto nada.",
 	"cowatch.view.open": "Abrir {name}",

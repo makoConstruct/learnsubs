@@ -101,7 +101,7 @@
 	"cowatch.view.joining": "Dołączanie…",
 	"cowatch.view.kicker": "Odtwarzacz / Wspólne oglądanie",
 	"cowatch.view.noMatch": "Żaden learnsub w archiwum nie pasuje do tego pliku.",
-	"cowatch.view.noRelay": "Żaden kierunek negocjacji nie dotarł do dostępnego dostawcy ani mostu między uczestnikami. Nikt nie udostępnił przekaźnika TURN; może to zrobić uczestnik, który steruje odtwarzaniem i ma przekaźnik zapisany na swoim koncie.",
+	"cowatch.view.noRelay": "Nikt nie udostępnił przekaźnika TURN, który łączy uczestników, których sieci nie mogą połączyć się ze sobą bezpośrednio. Uczestnik, który steruje odtwarzaniem w tej sesji, może udostępnić przekaźnik zapisany na swoim koncie.",
 	"cowatch.view.noSession": "Pod tym adresem nie ma żadnej sesji. Sprawdź link lub poproś o nowy.",
 	"cowatch.view.nothing": "Nic jeszcze nie jest włączone.",
 	"cowatch.view.open": "Otwórz {name}",

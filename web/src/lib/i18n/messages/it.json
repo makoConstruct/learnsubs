@@ -101,7 +101,7 @@
 	"cowatch.view.joining": "Partecipazione in corso…",
 	"cowatch.view.kicker": "Lettore / Visione condivisa",
 	"cowatch.view.noMatch": "Nessun learnsub dell'archivio corrisponde a questo file.",
-	"cowatch.view.noRelay": "Nessuna delle due direzioni di negoziazione ha raggiunto un fornitore disponibile o un ponte tra peer. Nessuno ha messo a disposizione un relay TURN; chi può controllare la riproduzione e ne ha uno salvato nel proprio account può metterlo a disposizione.",
+	"cowatch.view.noRelay": "Nessuno ha messo a disposizione un relay TURN, che collega le persone le cui reti non riescono a raggiungersi direttamente. Chi può controllare la riproduzione in questa sessione può metterne a disposizione uno salvato nel proprio account.",
 	"cowatch.view.noSession": "Non c'è alcuna sessione a questo indirizzo. Controlla il link o chiedine uno nuovo.",
 	"cowatch.view.nothing": "Ancora niente in riproduzione.",
 	"cowatch.view.open": "Apri {name}",

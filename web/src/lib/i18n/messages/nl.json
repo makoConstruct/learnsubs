@@ -101,7 +101,7 @@
 	"cowatch.view.joining": "Deelnemen…",
 	"cowatch.view.kicker": "Speler / Samen kijken",
 	"cowatch.view.noMatch": "Geen learnsub in het archief past bij dit bestand.",
-	"cowatch.view.noRelay": "Geen van beide onderhandelingsrichtingen bereikte een beschikbare leverancier of peerbrug. Niemand heeft een TURN-relay ingebracht; iemand die het afspelen kan bedienen en er een in zijn account heeft opgeslagen, kan die inbrengen.",
+	"cowatch.view.noRelay": "Niemand heeft een TURN-relay ingebracht; zo’n relay verbindt mensen van wie de netwerken elkaar niet direct kunnen bereiken. Iemand die in deze sessie het afspelen bedient, kan er een inbrengen die in zijn account is opgeslagen.",
 	"cowatch.view.noSession": "Er is geen sessie op dit adres. Controleer de link of vraag een nieuwe aan.",
 	"cowatch.view.nothing": "Er speelt nog niets.",
 	"cowatch.view.open": "Open {name}",

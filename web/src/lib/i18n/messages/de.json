@@ -101,7 +101,7 @@
 	"cowatch.view.joining": "Beitritt läuft…",
 	"cowatch.view.kicker": "Player / Gemeinsam ansehen",
 	"cowatch.view.noMatch": "Kein Learnsub im Archiv passt zu dieser Datei.",
-	"cowatch.view.noRelay": "In keiner der beiden Verhandlungsrichtungen wurde ein verfügbarer Lieferant oder eine Peer-Brücke erreicht. Niemand hat ein TURN-Relay mitgebracht; wer die Wiedergabe steuern darf und eines in seinem Konto gespeichert hat, kann es mitbringen.",
+	"cowatch.view.noRelay": "Niemand hat ein TURN-Relay mitgebracht; ein solches verbindet Leute, deren Netzwerke einander nicht direkt erreichen können. Wer diese Sitzung steuert, kann eines mitbringen, das in seinem Konto gespeichert ist.",
 	"cowatch.view.noSession": "Unter dieser Adresse gibt es keine Sitzung. Prüfe den Link oder bitte um einen neuen.",
 	"cowatch.view.nothing": "Es läuft noch nichts.",
 	"cowatch.view.open": "{name} öffnen",

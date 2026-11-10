@@ -101,7 +101,7 @@
 	"cowatch.view.joining": "Katılınıyor…",
 	"cowatch.view.kicker": "Oynatıcı / Birlikte izleme",
 	"cowatch.view.noMatch": "Arşivde bu dosyayla eşleşen learnsub yok.",
-	"cowatch.view.noRelay": "Hiçbir müzakere yönü kullanılabilir bir sağlayıcıya veya eşler arası köprüye ulaşamadı. Kimse TURN rölesi paylaşmadı; oynatmayı kontrol eden ve hesabında kayıtlı bir rölesi olan biri onu paylaşabilir.",
+	"cowatch.view.noRelay": "Kimse TURN rölesi paylaşmadı; bu röle, ağları birbirine doğrudan ulaşamayan kişileri bağlar. Bu oturumda oynatmayı kontrol eden biri, hesabında kayıtlı bir röleyi paylaşabilir.",
 	"cowatch.view.noSession": "Bu adreste bir oturum yok. Bağlantıyı kontrol edin veya yeni bir tane isteyin.",
 	"cowatch.view.nothing": "Henüz hiçbir şey oynatılmıyor.",
 	"cowatch.view.open": "{name} dosyasını aç",

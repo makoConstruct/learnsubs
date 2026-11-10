@@ -1470,7 +1470,7 @@ test('a guest who can only connect through a relay is told why', async ({ browse
 		} as typeof RTCPeerConnection;
 	});
 	await expect(nat.getByRole('heading', { name: 'Couldn’t connect to anyone in this session' })).toBeVisible({ timeout: 75_000 });
-	await expect(nat.getByText('Nobody has brought a TURN relay; a controller with one saved on their account can bring it.')).toBeVisible();
+	await expect(nat.getByText('Someone who controls this session can bring one saved on their account.')).toBeVisible();
 	await nat.getByText('Connection diagnostics', { exact: true }).click();
 	const report = JSON.parse((await nat.locator('.diagnostics pre').textContent())!);
 	expect(report.failure.stage).toBe('ice');
