@@ -84,7 +84,7 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
                         str(audio_path)], check=True)
     cues = load_cues(d / "src.srt", lang.clean)
     cues_words = [((c.start / 1000, c.end / 1000), lang.tokenize(c.text)) for c in cues]
-    # Before the columns are planned: a stream may read what the aids write (Word.kana).
+    # Before the columns are planned: a stream may read what the aids write (Word.above).
     aids = readings.annotate(lang, [(c.text, words) for c, (_, words) in zip(cues, cues_words)], spend)
     columns = aligner.plan_columns(cues_words)
     cache = d / f"emissions_{audio_path.stem}_{aligner.spec.key}.pt"

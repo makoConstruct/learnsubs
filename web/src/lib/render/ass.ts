@@ -1,7 +1,7 @@
 /** Port of learnsubs/render.py's ASS writer: the learnsub as an animated .ass file the viewer can save and play in
  * mpv or VLC beside their video. Built in the browser from the opened learnsub, never stored. */
 import type { Theme, Word } from './learnsub';
-import { inlineText, pyRound, romajiText, type Act, type Block } from './plan';
+import { inlineText, pyRound, belowText, type Act, type Block } from './plan';
 import { isRtl, scriptFont } from '../languages';
 import { rubySegments, width } from './furigana';
 
@@ -72,20 +72,20 @@ function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
 		const lk = look(b.sharp ? th : { ...th, active_opacity: th.tr_only_opacity });
 		events.push([0, 'TR', margin, runs(tr, b.trLines, b.trAct, b.trJoiner, lk.outline, trText(b))], [1, 'TR', margin, runs(tr, b.trLines, b.trAct, b.trJoiner, lk.fill, trText(b))]);
 	}
-	// From the translation lines up: romaji, then the src words as written.
+	// From the translation lines up: the romanized line, then the src words as written.
 	const lk = look(th);
 	let sm = margin + pyRound(b.trLines.length * th.tr_size * th.line_height + th.src_gap);
 	const both = (lines: number[][], sep: string, text?: (w: Word) => string) =>
 		events.push([0, 'SRC', sm, runs(src, lines, b.srcAct, sep, lk.outline, text)], [1, 'SRC', sm, runs(src, lines, b.srcAct, sep, lk.fill, text)]);
-	if (b.romajiLines.length) {
-		both(b.romajiLines, ' ', romajiText);
-		sm += pyRound(b.romajiLines.length * th.src_size * th.line_height);
+	if (b.belowLines.length) {
+		both(b.belowLines, ' ', belowText);
+		sm += pyRound(b.belowLines.length * th.src_size * th.line_height);
 	}
-	if (!b.furigana) {
+	if (!b.ruby) {
 		if (b.srcLines.length) both(b.srcLines, wordGap, b.inline ? inlineText : undefined);
 	} else {
 		// One event per line, from the bottom, each with its readings placed over it (furigana.ts).
-		const r = th.furigana_size / th.src_size;
+		const r = th.above_size / th.src_size;
 		const rk = look({ ...th, outline: th.outline * r, thicken: th.thicken * r });
 		for (const line of b.srcLines.toReversed()) {
 			both([line], RUBY_GAP);
@@ -94,12 +94,12 @@ function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
 			let x = 640 - (ws.reduce((a, w) => a + width(escape(w.surface.trim()), th.src_size), 0) + gap * (ws.length - 1)) / 2;
 			// Bottom of the reading's box, so its kana sit just over the kanji (Noto Sans CJK: baseline 0.2 of the size
 			// up from the box's bottom, kanji 0.57 above it).
-			const y = 720 - sm - 0.77 * th.src_size + 0.15 * th.furigana_size - 3;
+			const y = 720 - sm - 0.77 * th.src_size + 0.15 * th.above_size - 3;
 			line.forEach((k, n) => {
 				for (const s of rubySegments(src[k])) {
 					const sw = width(escape(s.text), th.src_size);
 					if (s.ruby) {
-						const at = `{\\an2\\pos(${(x + sw / 2).toFixed(1)},${y.toFixed(1)})\\fs${th.furigana_size}}`;
+						const at = `{\\an2\\pos(${(x + sw / 2).toFixed(1)},${y.toFixed(1)})\\fs${th.above_size}}`;
 						events.push([0, 'SRC', 0, at + animated(s.ruby, b.srcAct[k], keys, t0, rk.outline)],
 							[1, 'SRC', 0, at + animated(s.ruby, b.srcAct[k], keys, t0, rk.fill)]);
 					}
@@ -107,7 +107,7 @@ function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
 				}
 				if (n < ws.length - 1) x += gap;
 			});
-			sm += pyRound((th.src_size + th.furigana_size) * th.line_height);
+			sm += pyRound((th.src_size + th.above_size) * th.line_height);
 		}
 	}
 	return events.map(([layer, style, mv, text]) => `Dialogue: ${layer},${assTime(t0 - offset)},${assTime(t1 - offset)},${style},,0,0,${mv},,${text}`);

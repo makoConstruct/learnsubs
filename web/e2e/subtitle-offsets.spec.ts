@@ -308,12 +308,12 @@ test('learning another language doesn\'t turn the reading aids off', async ({ pa
 test('a viewer\'s reading-aid choice survives a reload, and the untouched switch keeps its default', async ({ page }) => {
 	await open(page, japanese);
 	await page.getByLabel('Furigana').uncheck();
-	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('readings')!))).toEqual({ furigana: false });
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('readings')!))).toEqual({ above: false });
 	await visit(page);
 	expect(await aids(page)).toEqual([false, true]);
 });
 
-test('reading aids kept by the earlier player stay as they were kept', async ({ page }) => {
+test('reading aids kept under their earlier names stay as they were kept', async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem('readings', JSON.stringify({ furigana: true, romaji: false })));
 	await open(page, japanese);
 	expect(await aids(page)).toEqual([true, false]);

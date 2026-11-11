@@ -14,10 +14,10 @@ export interface Word {
 	cue?: number;
 	start?: number | null;
 	end?: number | null;
-	/** reading aids, where the spoken language's pipeline module makes them (languages.ts READING_AIDS; Japanese: the
-	 * core in hiragana, and in romaji); '' where it has none for this word */
-	kana?: string;
-	romaji?: string;
+	/** reading aids, where the spoken language has them (languages.ts READING_AIDS; Japanese: the core in hiragana
+	 * for over the word, and in romaji for the line below); '' where it has none for this word */
+	above?: string;
+	below?: string;
 	/** a translation word in each other script its translation is stored in (languages.json `second`): Serbian, stored
 	 * in Cyrillic, in Latin. A cowatch host sends these on, so each viewer reads in their own (inScript). */
 	scripts?: Record<string, { surface: string; core: string }>;
@@ -59,9 +59,9 @@ export interface Learnsub {
 	subtitleOffsetSeconds?: number;
 }
 
-/** `reading_inline`: the spoken language's above-aid (show_furigana) replaces the word instead of riding over it
+/** `reading_inline`: the spoken language's `above` aid (show_above) replaces the word instead of riding over it
  * (languages.ts READING_AIDS). */
-export type Theme = typeof defaultTheme & { reading_inline?: boolean; max_romaji_cols?: number };
+export type Theme = typeof defaultTheme & { reading_inline?: boolean; max_below_cols?: number };
 export const DEFAULT_THEME: Theme = defaultTheme;
 
 /** Normalize cached/co-watch render data before it reaches the current-only player. What is wrong with it is said as a

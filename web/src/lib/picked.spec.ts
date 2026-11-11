@@ -35,3 +35,25 @@ describe('the Latin script choice', () => {
 		expect(p.latinScript()).toBe(false);
 	});
 });
+
+describe('the reading-aid switches', () => {
+	it('are unset until the viewer touches them, and go by whether the language is their own', async () => {
+		const p = await picked({});
+		expect(p.readings).toEqual({ above: undefined, below: undefined });
+		expect(p.readingsFor('ja', 'en')).toEqual({ above: true, below: true });
+		expect(p.readingsFor('ja', 'ja')).toEqual({ above: false, below: false });
+	});
+	it('are read from the names they were kept under before they were called above and below', async () => {
+		const p = await picked({ readings: '{"furigana":false,"romaji":true}' });
+		expect(p.readings).toEqual({ above: false, below: true });
+		expect(p.readingsFor('ja', 'en')).toEqual({ above: false, below: true });
+	});
+	it('take the new names first, and keep only those', async () => {
+		const kept = { readings: '{"above":true,"furigana":false}' };
+		const p = await picked(kept);
+		expect(p.readings).toEqual({ above: true, below: undefined });
+		p.readings.below = false;
+		p.keepReadings();
+		expect(JSON.parse(kept.readings)).toEqual({ above: true, below: false });
+	});
+});

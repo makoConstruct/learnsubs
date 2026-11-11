@@ -82,7 +82,7 @@ class AudioTrackTimingsTest(unittest.TestCase):
                     self.assertEqual(opened["audioTrack"], audio_track)
 
     def test_current_export_preserves_text_readings_and_influence(self) -> None:
-        self.units[0]["src_words"][0].update(kana="bonjour", romaji="bonjour")
+        self.units[0]["src_words"][0].update(above="bonjour", below="bonjour")
         timings, misses = export(self.directory, self.lang, self.units, {"0": [[0.75]]}, with_text=True)
         self.assertEqual(misses, [])
         self.assertEqual(timings["version"], 3)

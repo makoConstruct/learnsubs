@@ -22,7 +22,7 @@ export interface DisplayPage {
 	warnings: string[];
 }
 const indices = (n: number) => Array.from({ length: n }, (_, i) => i);
-export const lineCount = (b: Block) => b.trLines.length + b.srcLines.length + b.romajiLines.length;
+export const lineCount = (b: Block) => b.trLines.length + b.srcLines.length + b.belowLines.length;
 export function validateLimits(limits: PageLimits) {
 	for (const key of ['maxSeconds', 'maxHeight', 'maxLines'] as const) {
 		if (!Number.isFinite(limits[key]) || limits[key] <= 0) throw new Error(`${key} must be positive and finite.`);
@@ -88,9 +88,9 @@ export function paginate(units: Unit[], theme: Theme, limits: PageLimits, source
 					// Unique display ids are separate from groupId; original word arrays are retained.
 					unit: { ...unit, id: pages.length },
 					srcLines: remap(measured?.srcLines ?? [], sourceWords),
-					romajiLines: remap(measured?.romajiLines ?? [], sourceWords),
+					belowLines: remap(measured?.belowLines ?? [], sourceWords),
 					trLines: remap(measured?.trLines ?? [], translationWords),
-					inline: measured?.inline ?? false, height: measured?.height ?? 0, furigana: measured?.furigana ?? false,
+					inline: measured?.inline ?? false, height: measured?.height ?? 0, ruby: measured?.ruby ?? false,
 					t0: edges[a].time, t1: edges[b].time,
 					core: [Math.max(edges[a].time, measured?.core[0] ?? edges[a].time), Math.min(edges[b].time, measured?.core[1] ?? edges[b].time)]
 				} };

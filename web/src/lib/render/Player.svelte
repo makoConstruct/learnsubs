@@ -172,8 +172,8 @@
 	const trScript = $derived(sideScript(selectedUnits, 'tr_words', trLang));
 	const topScript = $derived(dual ? sideScript(topUnits, 'tr_words', topLang) : null);
 	let hasReadings = $derived({
-		above: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.kana)),
-		line: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.romaji))
+		above: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.above)),
+		below: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.below))
 	});
 	let blocks = $derived(plan(selectedUnits, shownTh, trLang, sizedLimits(sizes)));
 	let topBlocks = $derived(plan(topUnits, shownTh, topLang, sizedLimits(sizes)));

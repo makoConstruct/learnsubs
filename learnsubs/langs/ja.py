@@ -252,18 +252,18 @@ def tokenize(text: str) -> list[Word]:
             w.surface += tok.surface
             w.core += tok.surface
             w.reading += tok.reading
-            w.kana += tok.kana
-            w.romaji += tok.say
+            w.above += tok.kana
+            w.below += tok.say
         else:
             if tok.white_space and words:
                 words[-1].surface += tok.white_space
             words.append(Word(pending_lead + tok.surface, tok.surface, tok.reading, "", tok.pos1,
-                              kana=tok.kana, romaji=tok.say))
+                              above=tok.kana, below=tok.say))
             pending_lead = ""
         prev = tok
     for w in words:
         w.roman = _romaji(w.reading) if w.reading else ""
-        w.romaji = _learner_romaji(w.romaji)  # held the kana to romanise until now
+        w.below = _learner_romaji(w.below)  # held the kana to romanise until now
     return words
 
 

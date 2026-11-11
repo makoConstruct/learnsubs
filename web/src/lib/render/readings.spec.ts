@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_THEME } from './learnsub';
-import { plan, romajiText } from './plan';
+import { plan, belowText } from './plan';
 import { rubySegments } from './furigana';
 import { toAss } from './ass';
 import { rebuild } from './timings';
@@ -22,14 +22,14 @@ describe('learner readings', () => {
 	it('come back with the src words', () => {
 		const { learnsub } = rebuild(withReadings());
 		const u = learnsub.units[0];
-		expect(u.src_words.map((w) => w.kana)).toEqual(READ.map((r) => r[0]));
-		expect(romajiText(u.src_words[7])).toMatch(/^ka[?!.]?$/);
-		expect(learnsub.units[1].src_words[0].kana).toBeUndefined();
+		expect(u.src_words.map((w) => w.above)).toEqual(READ.map((r) => r[0]));
+		expect(belowText(u.src_words[7])).toMatch(/^ka[?!.]?$/);
+		expect(learnsub.units[1].src_words[0].above).toBeUndefined();
 	});
 
 	it('go over the kanji only', () => {
 		const segs = (surface: string, core: string, kana: string) =>
-			rubySegments({ surface, core, kana }).map((s) => (s.ruby ? `${s.text}[${s.ruby}]` : s.text)).join('');
+			rubySegments({ surface, core, above: kana }).map((s) => (s.ruby ? `${s.text}[${s.ruby}]` : s.text)).join('');
 		expect(segs('「行ってしまった。」', '行ってしまった', 'いってしまった')).toBe('「行[い]ってしまった。」');
 		expect(segs('取り扱い', '取り扱い', 'とりあつかい')).toBe('取[と]り扱[あつか]い');
 		expect(segs('今日', '今日', 'きょう')).toBe('今日[きょう]');
@@ -42,12 +42,12 @@ describe('learner readings', () => {
 
 	it('are drawn only when asked for, placed over their kanji and animated with them', () => {
 		const { learnsub } = rebuild(withReadings());
-		const th = { ...DEFAULT_THEME, show_furigana: true, show_romaji: true };
+		const th = { ...DEFAULT_THEME, show_above: true, show_below: true };
 		const dialogue = (s: string) => s.split('\n').filter((l) => l.startsWith('Dialogue:'));
 		const off = plan(learnsub.units, DEFAULT_THEME), on = plan(learnsub.units, th);
 		expect(dialogue(toAss(off, DEFAULT_THEME, 'ja')).some((l) => l.includes('kansei'))).toBe(false);
-		expect(on[0].furigana).toBe(true);
-		expect(on[1].furigana).toBe(false); // no readings: nothing extra
+		expect(on[0].ruby).toBe(true);
+		expect(on[1].ruby).toBe(false); // no readings: nothing extra
 		expect(on[0].height).toBeGreaterThan(off[0].height);
 		const lines = dialogue(toAss(on, th, 'ja'));
 		const margin = (l: string) => +l.split(',')[7];

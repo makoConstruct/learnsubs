@@ -73,8 +73,9 @@ The defaults are in `themes/default.json`. To override some of them, run
 `python -m learnsubs.render --theme=mine.json`, where `mine.json` contains only the keys you want to change,
 e.g. `{"show_src": false}`. `src_word_gap` (the space between spoken-language words) defaults to the language's
 own: a hair space for Japanese, a normal space for French.
-`show_furigana` (readings over the kanji, `furigana_size`) and `show_romaji` (the Japanese line again in romaji) are
-drawn only by the web renderer, from the readings in the archive's sealed copy; `render.py` ignores them.
+`show_above` (a language's reading aid over its words: furigana over kanji, pinyin; `above_size`) and `show_below`
+(the spoken line again, romanised) are drawn only by the web renderer, from the readings in the archive's sealed copy;
+`render.py` ignores them.
 
 ## Evaluation (hand-annotated gold, `eval/`)
 

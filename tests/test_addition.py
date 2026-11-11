@@ -101,7 +101,7 @@ class RebuildSourceTest(unittest.TestCase):
         addition.rebuild_source(source, self.fr, self.d)
         [cue] = json.loads((self.d / "src_aligned.json").read_text())["cues"]
         self.assertEqual((cue["start"], cue["end"], cue["offset"]), (0.8, 1.8, -0.2))
-        self.assertEqual([(w["surface"], w["core"], w["kana"], w["romaji"], w["start"], w["end"]) for w in cue["words"]],
+        self.assertEqual([(w["surface"], w["core"], w["above"], w["below"], w["start"], w["end"]) for w in cue["words"]],
                          [("Bonjour", "Bonjour", "bon·jour", "bonjour", 0.6, 2.4)])
         self.assertEqual([(c.start, c.end) for c in load_cues(self.d / "src.srt", self.fr.clean)], [(1000, 2000)])
 
@@ -112,9 +112,9 @@ class RebuildSourceTest(unittest.TestCase):
         aligned_word = lambda surface, core, start, end, **read: asdict(Word(surface, core, "", "", "", start=start, end=end, **read))
         aligned = {"lang": "ja", "cues": [
             {"start": 1.2, "end": 2.2, "offset": 0.2, "text": "猫です", "words": [
-                aligned_word("猫", "猫", 1.2, 1.7, kana="ねこ", romaji="neko"), aligned_word("です", "です", 1.7, 2.6)]},
+                aligned_word("猫", "猫", 1.2, 1.7, above="ねこ", below="neko"), aligned_word("です", "です", 1.7, 2.6)]},
             {"start": 2.5, "end": 3.5, "offset": -1.5, "text": "確率は５０％、", "words": [
-                aligned_word("確率は", "確率は", 2.5, 3.0, kana="かくりつは"), aligned_word("５０％、", "５０％", 3.0, 3.5)]}]}
+                aligned_word("確率は", "確率は", 2.5, 3.0, above="かくりつは"), aligned_word("５０％、", "５０％", 3.0, 3.5)]}]}
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "src.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\n猫です\n\n"
                                                "2\n00:00:04,000 --> 00:00:05,000\n確率は５０％、\n")
@@ -124,7 +124,7 @@ class RebuildSourceTest(unittest.TestCase):
         rebuilt = json.loads((self.d / "src_aligned.json").read_text())
         for key in ("start", "end", "offset", "text"):
             self.assertEqual([c[key] for c in rebuilt["cues"]], [c[key] for c in aligned["cues"]])
-        for key in ("surface", "core", "start", "end", "kana", "romaji"):
+        for key in ("surface", "core", "start", "end", "above", "below"):
             self.assertEqual([[w[key] for w in c["words"]] for c in rebuilt["cues"]],
                              [[w[key] for w in c["words"]] for c in aligned["cues"]])
         self.assertEqual([(c.start, c.end) for c in load_cues(self.d / "src.srt", ja.clean)], [(1000, 2000), (4000, 5000)])

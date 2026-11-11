@@ -101,7 +101,7 @@
 	);
 	const hasReadings = $derived.by(() => {
 		const read = timings?.translations[exportSelection]?.units.flatMap((u) => u.read ?? []) ?? [];
-		return { above: read.some((r) => r?.[0]), line: read.some((r) => r?.[1]) };
+		return { above: read.some((r) => r?.[0]), below: read.some((r) => r?.[1]) };
 	});
 
 	// A key missing from this browser is read from the video when it's still open to us: the one kept for this job, else

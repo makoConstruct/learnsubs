@@ -81,8 +81,8 @@ describe('display pagination', () => {
 
 	it('uses rendered height including readings and English lines to split a short crowded group', () => {
 		const unit = dialogue();
-		unit.src_words.forEach(w => { w.kana = 'かな'; w.romaji = 'kana'; });
-		const pages = paginate([unit], { ...theme, show_furigana: true, show_romaji: true }, { ...limits, maxSeconds: 20, maxHeight: 110 });
+		unit.src_words.forEach(w => { w.above = 'かな'; w.below = 'kana'; });
+		const pages = paginate([unit], { ...theme, show_above: true, show_below: true }, { ...limits, maxSeconds: 20, maxHeight: 110 });
 		expect(pages).toHaveLength(2);
 		expect(pages.every(p => p.block.height <= 110)).toBe(true);
 	});
@@ -144,14 +144,14 @@ describe('display pagination', () => {
 
 	it('preserves inline readings, transliteration and RTL direction on each page', () => {
 		const unit = dialogue();
-		unit.src_words.forEach(w => { w.surface = w.core = 'مرحبا'; w.kana = 'مَرْحَبًا'; w.romaji = 'marhaban'; });
-		const th = { ...theme, ...readingTheme('ar', { furigana: true, romaji: true }) };
+		unit.src_words.forEach(w => { w.surface = w.core = 'مرحبا'; w.above = 'مَرْحَبًا'; w.below = 'marhaban'; });
+		const th = { ...theme, ...readingTheme('ar', { above: true, below: true }) };
 		const pages = paginate([unit], th, limits);
 		expect(pages).toHaveLength(2);
 		for (const { block, sourceWords } of pages) {
 			expect(block.inline).toBe(true);
-			expect(block.furigana).toBe(false);
-			expect(block.romajiLines.flat()).toEqual(sourceWords);
+			expect(block.ruby).toBe(false);
+			expect(block.belowLines.flat()).toEqual(sourceWords);
 			const html = render(Subtitles, { props: { blocks: [block], theme: th, time: block.t0 + 0.5, lang: 'ar', trLang: 'fa' } }).body;
 			expect(html).toContain('dir="rtl"');
 			expect(html).toContain('مَرْحَبًا');

@@ -40,8 +40,8 @@
     "reading": "",
     "roman": "privet",
     "pos": "",
-    "kana": "",
-    "romaji": ""
+    "above": "",
+    "below": ""
    },
    {
     "surface": "как",
@@ -49,8 +49,8 @@
     "reading": "",
     "roman": "kak",
     "pos": "",
-    "kana": "",
-    "romaji": ""
+    "above": "",
+    "below": ""
    },
    {
     "surface": "дела?",
@@ -58,8 +58,8 @@
     "reading": "",
     "roman": "dela",
     "pos": "",
-    "kana": "",
-    "romaji": ""
+    "above": "",
+    "below": ""
    }
   ]
  },

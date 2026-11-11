@@ -121,7 +121,7 @@ def make(code: str, record: dict) -> Lang:
     """A spaced language, from its record (languages.json `spoken`). `uroman`: its ISO 639-3 code when it isn't written
     in Latin script. `numbers`: "num2words" spells its numbers out, "own" one of _SPELLERS; without it they are left
     to the aligner. `fold`: letters replaced before cleaning. A `below` aid "by": "aligner": learners get the aligner's
-    romanisation as Word.romaji."""
+    romanisation as Word.below."""
     uroman, numbers = record.get("uroman"), record.get("numbers")
     if numbers not in (None, "num2words", "own") or (numbers == "own") != (code in _SPELLERS):
         raise ValueError(f"{code}: numbers {numbers!r} (\"own\" is for {', '.join(_SPELLERS)})")
@@ -133,7 +133,7 @@ def make(code: str, record: dict) -> Lang:
     def tok(text):
         words = tokenize(text, roman)
         for w in words if below else ():
-            w.romaji = w.roman
+            w.below = w.roman
         return words
     return Lang(**from_record(code, record), joiner=" ", cue_sep=" ", word_gap=" ", cased=True,
                 clean=(lambda text: clean(text.translate(fold))) if fold else clean, tokenize=tok, compare_key=roman,

@@ -58,7 +58,7 @@ def source_layer(d: Path, lang, aligned: dict) -> dict:
             runs, pos = spans(w["surface"], text, pos)
             if runs is None or bare(rebuild(text, runs)) != bare(w["surface"]):
                 runs = []  # not found in its line, as export's misses
-            surface, reading = rebuild(text, runs), [w.get("kana", ""), w.get("romaji", "")]
+            surface, reading = rebuild(text, runs), [w.get("above", ""), w.get("below", "")]
             words.append({"cue": i, "runs": runs, "start": w["start"] and round(w["start"], 3),
                           "end": w["end"] and round(w["end"], 3),
                           **({"read": reading} if reading != _NO_READING else {}),

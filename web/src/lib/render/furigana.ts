@@ -18,11 +18,11 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function rubySegments(w: Word): Seg[] {
 	const text = w.surface.trim();
 	const at = w.core ? text.indexOf(w.core) : -1;
-	if (!w.kana || at < 0 || hira(w.core) === w.kana) return [{ text }];
+	if (!w.above || at < 0 || hira(w.core) === w.above) return [{ text }];
 	const runs = w.core.match(/[ぁ-ゖゝゞァ-ヺヽヾー]+|[^ぁ-ゖゝゞァ-ヺヽヾー]+/g)!;
-	const m = w.kana.match(new RegExp('^' + runs.map((r) => (KANA.test(r[0]) ? esc(hira(r)) : '(.+?)')).join('') + '$'));
+	const m = w.above.match(new RegExp('^' + runs.map((r) => (KANA.test(r[0]) ? esc(hira(r)) : '(.+?)')).join('') + '$'));
 	let g = 1;
-	const core: Seg[] = m ? runs.map((r) => (KANA.test(r[0]) ? { text: r } : { text: r, ruby: m[g++] })) : [{ text: w.core, ruby: w.kana }];
+	const core: Seg[] = m ? runs.map((r) => (KANA.test(r[0]) ? { text: r } : { text: r, ruby: m[g++] })) : [{ text: w.core, ruby: w.above }];
 	const out = [{ text: text.slice(0, at) }, ...core, { text: text.slice(at + w.core.length) }];
 	return out.filter((s) => s.text);
 }

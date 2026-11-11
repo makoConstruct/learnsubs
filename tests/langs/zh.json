@@ -48,8 +48,8 @@
     "reading": "",
     "roman": "nihao",
     "pos": "",
-    "kana": "nǐhǎo",
-    "romaji": ""
+    "above": "nǐhǎo",
+    "below": ""
    },
    {
     "surface": "我",
@@ -57,8 +57,8 @@
     "reading": "",
     "roman": "wo",
     "pos": "",
-    "kana": "wǒ",
-    "romaji": ""
+    "above": "wǒ",
+    "below": ""
    },
    {
     "surface": "不",
@@ -66,8 +66,8 @@
     "reading": "",
     "roman": "bu",
     "pos": "",
-    "kana": "bù",
-    "romaji": ""
+    "above": "bù",
+    "below": ""
    },
    {
     "surface": "知道。",
@@ -75,8 +75,8 @@
     "reading": "",
     "roman": "zhidao",
     "pos": "",
-    "kana": "zhīdào",
-    "romaji": ""
+    "above": "zhīdào",
+    "below": ""
    }
   ]
  },

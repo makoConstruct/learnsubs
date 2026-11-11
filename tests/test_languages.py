@@ -62,11 +62,11 @@ class SpokenLanguagesTest(unittest.TestCase):
 
     def test_chinese_words_get_pinyin_over_them(self):
         words = langs.get("zh").tokenize("我不知道")
-        self.assertEqual([(w.core, w.kana) for w in words], [("我", "wǒ"), ("不", "bù"), ("知道", "zhīdào")])
+        self.assertEqual([(w.core, w.above) for w in words], [("我", "wǒ"), ("不", "bù"), ("知道", "zhīdào")])
         self.assertEqual(words[2].roman, "zhidao")
 
     def test_korean_learners_get_its_romanisation(self):
-        self.assertEqual(langs.get("ko").tokenize("학교에")[0].romaji, "haggyoe")
+        self.assertEqual(langs.get("ko").tokenize("학교에")[0].below, "haggyoe")
 
     def test_urdu_takes_the_urdu_letter_forms(self):
         self.assertEqual(langs.get("ur").clean("آپ كيسے ہيں"), "آپ کیسے ہیں")
@@ -76,7 +76,7 @@ class ChineseScriptsTest(unittest.TestCase):
     """Traditional text is segmented and read through its simplified form; surfaces stay as written."""
 
     def words(self, text):
-        return [(w.surface, w.kana) for w in langs.get("zh").tokenize(text)]
+        return [(w.surface, w.above) for w in langs.get("zh").tokenize(text)]
 
     def test_traditional_is_segmented_and_read_like_simplified(self):
         self.assertEqual(self.words("你快跟著我兩年了"), [
@@ -88,8 +88,8 @@ class ChineseScriptsTest(unittest.TestCase):
         self.assertEqual(self.words("突然犯噁心")[-1], ("噁心", "ěxīn"))
 
     def test_zhu_words_keep_zhu(self):
-        for text, kana in (("著名", "zhùmíng"), ("顯著", "xiǎnzhù"), ("土著", "tǔzhù")):
-            self.assertEqual(self.words(text), [(text, kana)])
+        for text, pinyin in (("著名", "zhùmíng"), ("顯著", "xiǎnzhù"), ("土著", "tǔzhù")):
+            self.assertEqual(self.words(text), [(text, pinyin)])
         self.assertEqual(self.words("見微知著"), [("見微知著", "jiànwēizhīzhù")])
         self.assertIn(("著書立說", "zhùshūlìshuō"), self.words("他著書立說"))
         self.assertIn(("著作權", "zhùzuòquán"), self.words("這是著作權的問題"))
@@ -108,12 +108,12 @@ class ChineseScriptsTest(unittest.TestCase):
             self.assertIn(word, self.words(text), text)
 
     def test_zhu_in_simplified_text_is_read_as_before(self):
-        for text, kana in (("合著", ["hézhù"]), ("译著", ["yìzhù"]), ("著书", ["zhùshū"]),
+        for text, pinyin in (("合著", ["hézhù"]), ("译著", ["yìzhù"]), ("著书", ["zhùshū"]),
                            ("他著有三本书", ["tā", "zhù", "yǒu", "sān", "běnshū"]), ("见微知著", ["jiànwēizhīzhù"]),
                            ("著书立说", ["zhùshūlìshuō"]), ("鲁迅著", ["lǔxùn", "zhù"]),
                            ("这本书是他著的", ["zhè", "běnshū", "shì", "tā", "zhù", "de"]), ("著名", ["zhùmíng"]),
                            ("显著", ["xiǎnzhù"]), ("看着我", ["kànzhe", "wǒ"])):
-            self.assertEqual([k for _, k in self.words(text)], kana, text)
+            self.assertEqual([k for _, k in self.words(text)], pinyin, text)
         self.assertEqual(zh.roman("这本书是他著的"), "zhebenshushitazhude")
 
     def test_traditional_segments_at_the_simplified_boundaries(self):
@@ -135,7 +135,7 @@ class ChineseScriptsTest(unittest.TestCase):
 
     def test_simplified_is_unchanged(self):
         words = langs.get("zh").tokenize("看你爸还怎么找新租户")
-        self.assertEqual([(w.surface, w.core, w.kana, w.roman) for w in words], [
+        self.assertEqual([(w.surface, w.core, w.above, w.roman) for w in words], [
             ("看", "看", "kàn", "kan"), ("你", "你", "nǐ", "ni"), ("爸", "爸", "bà", "ba"), ("还", "还", "hái", "hai"),
             ("怎么", "怎么", "zěnme", "zenme"), ("找", "找", "zhǎo", "zhao"), ("新", "新", "xīn", "xin"),
             ("租户", "租户", "zūhù", "zuhu")])
@@ -151,13 +151,13 @@ class ChineseScriptsTest(unittest.TestCase):
         tokenize = langs.get("zh").tokenize
         self.assertEqual(tokenize(""), [])
         self.assertEqual(tokenize("！？"), [])
-        self.assertEqual([(w.surface, w.core, w.kana) for w in tokenize("OK, fine!")], [("OK,", "OK", ""), ("fine!", "fine", "")])
-        self.assertEqual([(w.surface, w.core, w.kana) for w in tokenize("“你好！”他說。")], [
+        self.assertEqual([(w.surface, w.core, w.above) for w in tokenize("OK, fine!")], [("OK,", "OK", ""), ("fine!", "fine", "")])
+        self.assertEqual([(w.surface, w.core, w.above) for w in tokenize("“你好！”他說。")], [
             ("“你好！”", "你好", "nǐhǎo"), ("他", "他", "tā"), ("說。", "說", "shuō")])
         words = tokenize("（音乐）你好，ＡＩ １２個小時！")
         self.assertEqual([(w.surface, w.core) for w in words], [
             ("（音乐）", "音乐"), ("你好，", "你好"), ("ＡＩ", "ＡＩ"), ("１２", "１２"), ("個", "個"), ("小時！", "小時")])
-        self.assertEqual(words[3].kana, "shíèr")
+        self.assertEqual(words[3].above, "shíèr")
 
     def test_years_are_read_digit_by_digit(self):
         readings = lambda t: [k for _, k in self.words(t)]
@@ -178,7 +178,7 @@ class ChineseScriptsTest(unittest.TestCase):
 
     def test_percentages_are_read_as_bai_fen_zhi(self):
         words = langs.get("zh").tokenize("10%的人")
-        self.assertEqual([(w.surface, w.core, w.kana, w.roman) for w in words][0], ("10%", "10", "bǎifēnzhīshí", "baifenzhishi"))
+        self.assertEqual([(w.surface, w.core, w.above, w.roman) for w in words][0], ("10%", "10", "bǎifēnzhīshí", "baifenzhishi"))
         for text, word in (("100%", ("100%", "bǎifēnzhīyìbǎi")), ("0.5%", ("0.5%", "bǎifēnzhīlíngdiǎnwǔ")),
                            ("3.5%", ("3.5%", "bǎifēnzhīsāndiǎnwǔ")), ("15％", ("15％", "bǎifēnzhīshíwǔ")),
                            ("增長10%", ("10%", "bǎifēnzhīshí")), ("10%的人們", ("10%", "bǎifēnzhīshí")),
@@ -192,8 +192,8 @@ class ChineseScriptsTest(unittest.TestCase):
         self.assertEqual(tokenize("3")[0].roman, "san")
         self.assertEqual(zh.roman("3.5元"), "sandianwuyuan")
         words = tokenize("１２個小時")
-        self.assertEqual((words[0].surface, words[0].core, words[0].kana), ("１２", "１２", "shíèr"))
-        self.assertEqual([(w.surface, w.kana) for w in tokenize("Wi-Fi 6")], [("Wi-", ""), ("Fi", ""), ("6", "liù")])
+        self.assertEqual((words[0].surface, words[0].core, words[0].above), ("１２", "１２", "shíèr"))
+        self.assertEqual([(w.surface, w.above) for w in tokenize("Wi-Fi 6")], [("Wi-", ""), ("Fi", ""), ("6", "liù")])
 
     def test_analysis_keeps_positions(self):
         for text in ("你快跟著我兩年了", "跟著我說", "我可是在幫你還債", "乾淨衛生", "可惡", "著名", "顯著", "土著", "沒過多久",

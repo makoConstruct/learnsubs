@@ -1,7 +1,7 @@
 """Mandarin Chinese, in simplified or traditional characters.
 
 Words are jieba's (one word per character scored the same top-1 with Jev, but blurrier: docs/language-support.md).
-Learners get pinyin with tone marks over each word (Word.kana); the aligner gets it without tones. Numbers in
+Learners get pinyin with tone marks over each word (Word.above); the aligner gets it without tones. Numbers in
 digits are read as Chinese numerals (cn2an) first. jieba and pypinyin know simplified Chinese, so both run on a
 same-length simplified copy of the text (_analysis) and words keep the characters as written.
 """
@@ -122,7 +122,7 @@ def tokenize(text: str) -> list[Word]:
         k = start + piece.find(core)
         a_core, after = a[k:k + len(core)], a[k + len(core):]
         reading = "".join(_pinyin(a_core, Style.TONE, after))
-        words.append(Word(lead + piece, core, "", _roman(a_core, after), "", kana=reading if reading != a_core else ""))
+        words.append(Word(lead + piece, core, "", _roman(a_core, after), "", above=reading if reading != a_core else ""))
         lead = ""
     for w in words:
         w.surface = w.surface.strip()

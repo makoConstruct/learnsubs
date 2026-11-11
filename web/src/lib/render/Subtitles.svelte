@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Draws the blocks on screen at `time`, in render.py's 1280x720 script units. `unit` is the CSS length of one
 	// script pixel: by default 1/720 of the container's height, so the layer must be a size container.
-	import { inlineText, romajiText, visible, type Block } from './plan';
+	import { inlineText, belowText, visible, type Block } from './plan';
 	import { rubySegments } from './furigana';
 	import { langWordGap, trText } from './ass';
 	import { langTag, scriptFont, textDir } from '../languages';
@@ -41,7 +41,7 @@
 	/** Styles for the outline layer and the fill layer of one word at activation a (render.py's Look). */
 	function look(a: number, plain: boolean) {
 		const th = theme, top = plain ? th.tr_only_opacity : th.active_opacity;
-		const rs = th.furigana_size / th.src_size; // readings are outlined in proportion
+		const rs = th.above_size / th.src_size; // readings are outlined in proportion
 		const op = th.idle_opacity + (top - th.idle_opacity) * a;
 		const col = `rgb(${idle.map((c, k) => c + (active[k] - c) * a).join(' ')} / ${op})`;
 		const px = (x: number) => `calc(${x.toFixed(3)} * var(--u))`;
@@ -57,8 +57,8 @@
 
 {#snippet line(words: Word[], idx: number[], act: (k: number) => number, plain: boolean, size: number, sep: string, at: Side, text = (w: Word) => w.surface.trim(), ruby = false)}
 	{@const looks = idx.map((k) => look(act(k), plain))}
-	{@const lh = (size + (ruby ? theme.furigana_size : 0)) * theme.line_height}
-	<div class="ln" lang={at.lang} dir={at.dir} style="{at.font === theme.font ? '' : `font-family:'${at.font}',sans-serif;`}font-size:calc({size * ASS_EM} * var(--u));line-height:calc({lh} * var(--u));--rt:calc({theme.furigana_size * ASS_EM} * var(--u))">
+	{@const lh = (size + (ruby ? theme.above_size : 0)) * theme.line_height}
+	<div class="ln" lang={at.lang} dir={at.dir} style="{at.font === theme.font ? '' : `font-family:'${at.font}',sans-serif;`}font-size:calc({size * ASS_EM} * var(--u));line-height:calc({lh} * var(--u));--rt:calc({theme.above_size * ASS_EM} * var(--u))">
 		{#each ['outline', 'fill'] as const as layer (layer)}
 			{@const rl = layer === 'outline' ? 'rubyOutline' : 'rubyFill'}
 			<span class="layer {layer}">
@@ -74,12 +74,12 @@
 	{#each shown as b (b.unit.id)}
 		<div class="blk" style="{position}:calc({b.margin} * var(--u))">
 			{#each b.srcLines as idx, n (n)}
-				{@render line(b.unit.src_words, idx, (k) => b.srcAct[k](time), false, theme.src_size, wordGap, srcSide, b.inline ? inlineText : undefined, b.furigana)}
+				{@render line(b.unit.src_words, idx, (k) => b.srcAct[k](time), false, theme.src_size, wordGap, srcSide, b.inline ? inlineText : undefined, b.ruby)}
 			{/each}
-			{#each b.romajiLines as idx, n (n)}
-				{@render line(b.unit.src_words, idx, (k) => b.srcAct[k](time), false, theme.src_size, ' ', { dir: 'ltr', font: theme.font }, romajiText)}
+			{#each b.belowLines as idx, n (n)}
+				{@render line(b.unit.src_words, idx, (k) => b.srcAct[k](time), false, theme.src_size, ' ', { dir: 'ltr', font: theme.font }, belowText)}
 			{/each}
-			{#if b.srcLines.length + b.romajiLines.length && b.trLines.length}<div style="height:calc({theme.src_gap} * var(--u))"></div>{/if}
+			{#if b.srcLines.length + b.belowLines.length && b.trLines.length}<div style="height:calc({theme.src_gap} * var(--u))"></div>{/if}
 			{#each b.trLines as idx, n (n)}
 				{@render line(b.unit.tr_words, idx, (k) => b.trAct[k](time), !b.sharp, theme.tr_size, b.trJoiner, trSide, trText(b))}
 			{/each}

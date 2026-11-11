@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import { DEFAULT_THEME, type Unit, type Word } from './learnsub';
-import { inlineText, plan, romajiText } from './plan';
+import { inlineText, plan, belowText } from './plan';
 import { rubySegments } from './furigana';
 import { toAss } from './ass';
 import Subtitles from './Subtitles.svelte';
@@ -12,7 +12,7 @@ const unit = (src: Word[], en: string[]): Unit => ({
 	src_words: src.map((w, j) => ({ ...w, start: 1 + j * 0.5, end: 1.4 + j * 0.5 })),
 	tr_words: en.map((surface) => ({ surface, core: surface.replace(/[.,!?]/g, '') }))
 });
-const on = { furigana: true, romaji: true };
+const on = { above: true, below: true };
 const dialogue = (s: string) => s.split('\n').filter((l) => l.startsWith('Dialogue:'));
 const style = (s: string, name: string) => s.split('\n').find((l) => l.startsWith(`Style: ${name},`))!.split(',');
 
@@ -20,17 +20,17 @@ describe('reading aids by language', () => {
 	it('names each language its aids and how the one above the words is drawn', () => {
 		expect(SPOKEN).toHaveLength(19);
 		expect(Object.keys(READING_AIDS).every((l) => SPOKEN.includes(l as never))).toBe(true);
-		expect(READING_AIDS.ja).toEqual({ above: { id: 'furigana', mode: 'ruby' }, line: { id: 'romaji' } });
-		expect(READING_AIDS.zh.above?.mode).toBe('ruby');
-		expect(READING_AIDS.ru.above?.mode).toBe('inline');
-		expect(READING_AIDS.ar.line?.id).toBe('transliteration');
+		expect(READING_AIDS.ja).toEqual({ above: { id: 'furigana', draw: 'ruby' }, below: { id: 'romaji' } });
+		expect(READING_AIDS.zh.above?.draw).toBe('ruby');
+		expect(READING_AIDS.ru.above?.draw).toBe('inline');
+		expect(READING_AIDS.ar.below?.id).toBe('transliteration');
 		expect(READING_AIDS.ko.above).toBeUndefined();
 		expect(READING_AIDS.fr).toBeUndefined();
-		expect(readingTheme('ru', on)).toEqual({ show_furigana: true, show_romaji: false, reading_inline: true });
-		expect(readingTheme('ko', on)).toEqual({ show_furigana: false, show_romaji: true, reading_inline: false });
-		expect(readingTheme('ja', { furigana: false, romaji: true })).toEqual({ show_furigana: false, show_romaji: true, reading_inline: false });
-		expect(readingTheme('ja', null)).toEqual({ show_furigana: false, show_romaji: false, reading_inline: false });
-		expect(readingTheme('es', on)).toEqual({ show_furigana: false, show_romaji: false, reading_inline: false });
+		expect(readingTheme('ru', on)).toEqual({ show_above: true, show_below: false, reading_inline: true });
+		expect(readingTheme('ko', on)).toEqual({ show_above: false, show_below: true, reading_inline: false });
+		expect(readingTheme('ja', { above: false, below: true })).toEqual({ show_above: false, show_below: true, reading_inline: false });
+		expect(readingTheme('ja', null)).toEqual({ show_above: false, show_below: false, reading_inline: false });
+		expect(readingTheme('es', on)).toEqual({ show_above: false, show_below: false, reading_inline: false });
 	});
 
 	it('knows which languages are written right to left', () => {
@@ -42,7 +42,7 @@ describe('reading aids by language', () => {
 });
 
 describe('readings in place of the words', () => {
-	const ru = unit([{ surface: 'Привет, ', core: 'Привет', kana: 'Приве́т' }, { surface: 'мир', core: 'мир', kana: '' }], ['Hello', 'world']);
+	const ru = unit([{ surface: 'Привет, ', core: 'Привет', above: 'Приве́т' }, { surface: 'мир', core: 'мир', above: '' }], ['Hello', 'world']);
 
 	it('replace the core, with no ruby row and no extra height', () => {
 		expect(inlineText(ru.src_words[0])).toBe('Приве́т,');
@@ -50,8 +50,8 @@ describe('readings in place of the words', () => {
 		const th = { ...DEFAULT_THEME, ...readingTheme('ru', on) };
 		const [b] = plan([ru], th), [off] = plan([ru], DEFAULT_THEME);
 		expect(b.inline).toBe(true);
-		expect(b.furigana).toBe(false);
-		expect(b.romajiLines).toEqual([]);
+		expect(b.ruby).toBe(false);
+		expect(b.belowLines).toEqual([]);
 		expect(b.height).toBe(off.height);
 		expect(plan([ru], DEFAULT_THEME)[0].inline).toBe(false);
 		const ass = dialogue(toAss([b], th, 'ru'));
@@ -61,11 +61,11 @@ describe('readings in place of the words', () => {
 	});
 
 	it('go with a transliteration line, right to left in .ass styles that take their direction from the text', () => {
-		const ar = unit([{ surface: 'مرحبا', core: 'مرحبا', kana: 'مَرْحَبًا', romaji: 'marhaban' }, { surface: 'يا صديقي؟', core: 'يا صديقي', kana: '', romaji: 'ya sadiqi' }], ['Hi', 'friend?']);
+		const ar = unit([{ surface: 'مرحبا', core: 'مرحبا', above: 'مَرْحَبًا', below: 'marhaban' }, { surface: 'يا صديقي؟', core: 'يا صديقي', above: '', below: 'ya sadiqi' }], ['Hi', 'friend?']);
 		const th = { ...DEFAULT_THEME, ...readingTheme('ar', on) };
 		const [b] = plan([ar], th);
-		expect(b.inline && b.romajiLines.length === 1 && !b.furigana).toBe(true);
-		expect(romajiText(ar.src_words[1])).toBe('ya sadiqi?');
+		expect(b.inline && b.belowLines.length === 1 && !b.ruby).toBe(true);
+		expect(belowText(ar.src_words[1])).toBe('ya sadiqi?');
 		const ass = toAss([b], th, 'ar');
 		expect(dialogue(ass).some((l) => l.includes('مَرْحَبًا'))).toBe(true);
 		expect(style(ass, 'SRC').at(-1)).toBe('-1');
@@ -76,7 +76,7 @@ describe('readings in place of the words', () => {
 });
 
 describe('pinyin', () => {
-	const zh = unit([{ surface: '中国', core: '中国', kana: 'zhōngguó' }, { surface: '很大。', core: '很大', kana: 'hěn dà' }, { surface: '吗', core: '吗', kana: '' }], ['China', 'is', 'big.']);
+	const zh = unit([{ surface: '中国', core: '中国', above: 'zhōngguó' }, { surface: '很大。', core: '很大', above: 'hěn dà' }, { surface: '吗', core: '吗', above: '' }], ['China', 'is', 'big.']);
 
 	it('goes over the whole word', () => {
 		const segs = (w: Word) => rubySegments(w).map((s) => (s.ruby ? `${s.text}[${s.ruby}]` : s.text)).join('');
@@ -86,8 +86,8 @@ describe('pinyin', () => {
 	it('is placed over its words in .ass, in the Chinese font', () => {
 		const th = { ...DEFAULT_THEME, ...readingTheme('zh', on) };
 		const [b] = plan([zh], th);
-		expect(b.furigana).toBe(true);
-		expect(b.romajiLines).toEqual([]);
+		expect(b.ruby).toBe(true);
+		expect(b.belowLines).toEqual([]);
 		const ass = toAss([b], th, 'zh');
 		const ruby = dialogue(ass).filter((l) => l.includes('\\pos('));
 		expect(ruby.map((l) => l.split('}').at(-1))).toEqual(['zhōngguó', 'zhōngguó', 'hěn dà', 'hěn dà']);
@@ -100,7 +100,7 @@ describe('pinyin', () => {
 
 describe('on-screen lines', () => {
 	it('carry their side’s language and direction', () => {
-		const he = unit([{ surface: 'שלום', core: 'שלום', kana: 'שָׁלוֹם', romaji: 'shalom' }], ['مرحبا']);
+		const he = unit([{ surface: 'שלום', core: 'שלום', above: 'שָׁלוֹם', below: 'shalom' }], ['مرحبا']);
 		const theme = { ...DEFAULT_THEME, ...readingTheme('he', on) };
 		const { body } = render(Subtitles, { props: { blocks: plan([he], theme), time: 1.2, theme, lang: 'he', trLang: 'ar' } });
 		const lines = [...body.matchAll(/<div class="ln[^"]*"([^>]*)>/g)].map((m) => m[1]);

@@ -53,11 +53,11 @@ def rebuild_source(source: dict, lang, d: Path):
         if any(t and round(t, 3) != t for t in (w["start"], w["end"])):  # the export rounds times to this
             raise ValueError(f"a word in cue {cue} has times a new translation couldn't refer to")
         surface = rebuild(texts[cue], runs)
-        kana, romaji = w.get("read", ("", ""))
+        above, below = w.get("read", ("", ""))
         # Stripping punctuation gives the tokenizer's core, except for a symbol it reads as a word of its own
         # (Japanese ％, パーセント), which is its own core. The layer has the core of a word that is neither.
         core = w["core"] if "core" in w else _core(surface) or surface.strip()
-        words[cue].append({**asdict(Word(surface, core, "", "", "", start=w["start"], end=w["end"], kana=kana, romaji=romaji)),
+        words[cue].append({**asdict(Word(surface, core, "", "", "", start=w["start"], end=w["end"], above=above, below=below)),
                            "runs": runs})
     out = [{"start": round(start / 1000 + shift, 3), "end": round(end / 1000 + shift, 3), "offset": shift,
             "text": c.text, "words": ws}

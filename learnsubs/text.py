@@ -29,8 +29,9 @@ class Word:
     start: float | None = None  # seconds, filled by the aligner
     end: float | None = None
     score: float | None = None
-    kana: str = ""          # for learners, in the simpler script as written (Japanese hiragana: は, not わ), else ""
-    romaji: str = ""        # for learners, Hepburn as usually written (kansei, particle は as wa), else ""
+    # The two reading aids for learners (languages.json `aids`), "" where the word has none:
+    above: str = ""         # over the word, or in its place: hiragana as written (は, not わ), pinyin, the word with its vowel or stress marks
+    below: str = ""         # in the romanised line under: Hepburn as usually written (kansei, particle は as wa), a transliteration
 
 
 @dataclass

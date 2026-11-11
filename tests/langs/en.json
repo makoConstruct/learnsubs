@@ -40,8 +40,8 @@
     "reading": "",
     "roman": "hello",
     "pos": "",
-    "kana": "",
-    "romaji": ""
+    "above": "",
+    "below": ""
    },
    {
     "surface": "how",
@@ -49,8 +49,8 @@
     "reading": "",
     "roman": "how",
     "pos": "",
-    "kana": "",
-    "romaji": ""
+    "above": "",
+    "below": ""
    },
    {
     "surface": "are",
@@ -58,8 +58,8 @@
     "reading": "",
     "roman": "are",
     "pos": "",
-    "kana": "",
-    "romaji": ""
+    "above": "",
+    "below": ""
    },
    {
     "surface": "you?",
@@ -67,8 +67,8 @@
     "reading": "",
     "roman": "you",
     "pos": "",
-    "kana": "",
-    "romaji": ""
+    "above": "",
+    "below": ""
    }
   ]
  },

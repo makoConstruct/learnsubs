@@ -11,17 +11,18 @@ export const picked: {
 	fp: null
 });
 
-/** Which learner readings go with the spoken words (languages.ts READING_AIDS: `furigana` is the aid over or in place of the
- * words, such as furigana or pinyin; `romaji` the romanized line under them), on screen and in saved .ass files. Kept in this
- * browser; a switch the viewer hasn't touched is unset, and goes by readingsFor's default. */
+/** Which learner readings go with the spoken words (languages.ts READING_AIDS: `above` is the aid over or in place of the
+ * words, such as furigana or pinyin; `below` the romanized line under them), on screen and in saved .ass files. Kept in this
+ * browser; a switch the viewer hasn't touched is unset, and goes by readingsFor's default. Kept as `furigana` and `romaji`
+ * until 2026-11: those are read where the new names aren't there. */
 const stored = (() => { try { return JSON.parse(localStorage.getItem('readings') ?? '{}'); } catch { return {}; } })();
 const choice = (value: unknown) => (typeof value === 'boolean' ? value : undefined);
-export const readings: { furigana?: boolean; romaji?: boolean } = $state({ furigana: choice(stored.furigana), romaji: choice(stored.romaji) });
+export const readings: { above?: boolean; below?: boolean } = $state({ above: choice(stored.above ?? stored.furigana), below: choice(stored.below ?? stored.romaji) });
 export const keepReadings = () => { try { localStorage.setItem('readings', JSON.stringify(readings)); } catch { /* private window */ } };
 /** The readings on for words spoken in `lang`: the viewer's choice, or on unless it's their own language (`native`). */
-export function readingsFor(lang: string, native: string): { furigana: boolean; romaji: boolean } {
+export function readingsFor(lang: string, native: string): { above: boolean; below: boolean } {
 	const fallback = lang !== native;
-	return { furigana: readings.furigana ?? fallback, romaji: readings.romaji ?? fallback };
+	return { above: readings.above ?? fallback, below: readings.below ?? fallback };
 }
 
 /** Whether what is stored in two scripts is read in Latin: a translation in a language with a second script

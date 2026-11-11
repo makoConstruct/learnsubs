@@ -49,10 +49,10 @@ def placed(ref, read=None):
     return {"cue": cue, "runs": runs, "start": start, "end": end, **({"read": read} if read else {})}
 
 
-def word(surface, start, end, core=None, kana="", romaji=""):
+def word(surface, start, end, core=None, above="", below=""):
     """A word as alignment writes it."""
     return asdict(Word(surface, _core(surface) if core is None else core, "", "", "", start=start, end=end,
-                       kana=kana, romaji=romaji))
+                       above=above, below=below))
 
 
 class SourceLayerTest(unittest.TestCase):
@@ -72,8 +72,13 @@ class SourceLayerTest(unittest.TestCase):
              "text": lang.clean(text), "words": words}
             for i, ((text, words), off) in enumerate(zip(lines, offsets or [0] * len(lines)))]}
 
+    def test_a_word_written_before_the_aids_were_called_above_and_below_has_none(self):
+        old = {k: v for k, v in word("猫", 1.2, 1.7).items() if k not in ("above", "below")} | {"kana": "ねこ", "romaji": "neko"}
+        layer = source_layer(self.d, LANG, self.aligned([("猫", [old])]))
+        self.assertEqual(layer["words"], [{"cue": 0, "runs": [0, 1], "start": 1.2, "end": 1.7}])
+
     def test_a_source_layer_keeps_each_lines_shift_and_every_word_in_line_order(self):
-        aligned = self.aligned([("猫です", [word("猫", 1.2, 1.7, kana="ねこ", romaji="neko"), word("です", 1.7, 2.2)]),
+        aligned = self.aligned([("猫です", [word("猫", 1.2, 1.7, above="ねこ", below="neko"), word("です", 1.7, 2.2)]),
                                 ("犬", [word("犬", 2.6, 3.4)])], offsets=[0.2, -1.5])
         layer = source_layer(self.d, LANG, aligned)
         self.assertEqual((layer["version"], layer["shifts"]), (5, [0.2, -1.5]))
@@ -99,7 +104,7 @@ class SourceLayerTest(unittest.TestCase):
 
     def test_half_readings_are_readings_and_a_blank_one_is_not_written(self):
         layer = source_layer(self.d, LANG, self.aligned([("猫です犬", [
-            word("猫", 1, 2, romaji="neko"), word("です", 2, 2.5, kana="です"), word("犬", 2.5, 3)])]))
+            word("猫", 1, 2, below="neko"), word("です", 2, 2.5, above="です"), word("犬", 2.5, 3)])]))
         self.assertEqual([w.get("read") for w in layer["words"]], [["", "neko"], ["です", ""], None])
 
     def test_times_are_rounded_as_the_export_rounds_them_and_a_word_without_times_has_none(self):
@@ -132,7 +137,7 @@ class SourceLayerTest(unittest.TestCase):
         # The export finds each word in its line as the layer did: a repeated word, a word not in its line, and the gap
         # pairing puts after a line's last word when the next line joins its unit.
         aligned = self.aligned([("non, non", [word("non, ", 1, 2), word("ah", 2, 2.5), word("non ", 2.5, 3)]),
-                                ("猫です", [word("猫", 3.5, 4, kana="ねこ", romaji="neko"), word("です", 4, 5)])],
+                                ("猫です", [word("猫", 3.5, 4, above="ねこ", below="neko"), word("です", 4, 5)])],
                                offsets=[0, -0.5])
         (self.d / "src_aligned.json").write_text(json.dumps(aligned))
         (self.d / "tr.srt").write_text("1\n00:00:01,000 --> 00:00:06,000\nNo, no. It's a cat\n")

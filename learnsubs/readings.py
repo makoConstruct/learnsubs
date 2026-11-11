@@ -116,7 +116,7 @@ async def _annotate(lang, cues_words, spend):
 
 
 def annotate(lang, cues: list[tuple[str, list]], spend=lambda usd: None) -> dict:
-    """Fill Word.kana (form) and Word.romaji (roman) for (cue text, words) pairs
+    """Fill Word.above (form) and Word.below (roman) for (cue text, words) pairs
     in place. Returns {"cost", "words", "forms", "romans"}: what it cost and how many words got each aid.
     spend: called with each request's cost as it is paid."""
     if not any(lang.asks):  # no aids, or its tokenizer or the aligner writes them
@@ -126,7 +126,7 @@ def annotate(lang, cues: list[tuple[str, list]], spend=lambda usd: None) -> dict
     forms = romans = 0
     for (_, words), ans in zip(todo, answers):
         for w, (form, roman) in zip(words, ans or ()):
-            w.kana, w.romaji = form, roman
+            w.above, w.below = form, roman
             forms += bool(form)
             romans += bool(roman)
     n = sum(len(w) for _, w in todo)

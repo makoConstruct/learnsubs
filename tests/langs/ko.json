@@ -40,8 +40,8 @@
     "reading": "",
     "roman": "annyeonghaseyo",
     "pos": "",
-    "kana": "",
-    "romaji": "annyeonghaseyo"
+    "above": "",
+    "below": "annyeonghaseyo"
    },
    {
     "surface": "학교에",
@@ -49,8 +49,8 @@
     "reading": "",
     "roman": "haggyoe",
     "pos": "",
-    "kana": "",
-    "romaji": "haggyoe"
+    "above": "",
+    "below": "haggyoe"
    },
    {
     "surface": "갔어요.",
@@ -58,8 +58,8 @@
     "reading": "",
     "roman": "gasseoyo",
     "pos": "",
-    "kana": "",
-    "romaji": "gasseoyo"
+    "above": "",
+    "below": "gasseoyo"
    }
   ]
  },

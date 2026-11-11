@@ -16,12 +16,12 @@ export interface Block {
 	/** between translated words: '' for languages written without spaces */
 	trJoiner: string;
 	srcLines: number[][];
-	/** readings over the src words' kanji (theme show_furigana, furigana.ts) */
-	furigana: boolean;
-	/** the src words shown with their readings in place (theme show_furigana with reading_inline: stress or vowel marks) */
+	/** the `above` aid drawn over the src words (theme show_above; furigana.ts places kana over kanji) */
+	ruby: boolean;
+	/** the src words shown with their readings in place (theme show_above with reading_inline: stress or vowel marks) */
 	inline: boolean;
-	/** the src words again in romaji (theme show_romaji), under the src line */
-	romajiLines: number[][];
+	/** the src words again, romanized (theme show_below), under the src line */
+	belowLines: number[][];
 	height: number;
 	core: [number, number];
 	t0: number;
@@ -132,21 +132,21 @@ const ROMAJI_PUNCT: Record<string, string> = {
 };
 /** A src word as displayed in romaji (or another romanization), with Japanese, Arabic-script and Devanagari
  * punctuation as Latin. */
-export const romajiText = (w: Word) =>
-	(w.romaji ? w.surface.replace(w.core, w.romaji) : w.surface)
+export const belowText = (w: Word) =>
+	(w.below ? w.surface.replace(w.core, w.below) : w.surface)
 		.replace(/[。、・「」『』〜～،؛؟۔।॥]/g, (c) => ROMAJI_PUNCT[c])
 		.normalize('NFKC')
 		.trim();
 /** A src word as displayed with its reading in place of its core (Russian stress marks, Arabic harakat, …). */
-export const inlineText = (w: Word) => (w.kana && w.core ? w.surface.replace(w.core, w.kana) : w.surface).trim();
+export const inlineText = (w: Word) => (w.above && w.core ? w.surface.replace(w.core, w.above) : w.surface).trim();
 
 /** `trLang`: the translation's language, which decides how its words are joined. */
 export function planUnit(u: Unit, th: Theme, trLang = ''): Omit<Block, 'slot' | 'margin'> | null {
 	const src = u.src_words, tr = u.tr_words;
 	const showSrc = th.show_src && src.length > 0;
-	const above = showSrc && th.show_furigana && src.some((w) => w.kana);
-	const furigana = above && !th.reading_inline, inline = above && !!th.reading_inline, showRomaji = th.show_romaji && src.some((w) => w.romaji);
-	if (!tr.length && !showSrc && !showRomaji) return null;
+	const above = showSrc && th.show_above && src.some((w) => w.above);
+	const ruby = above && !th.reading_inline, inline = above && !!th.reading_inline, showBelow = th.show_below && src.some((w) => w.below);
+	if (!tr.length && !showSrc && !showBelow) return null;
 	const spoken = src.filter((w) => w.start != null).map((w) => [w.start!, w.end!]);
 	const core0 = spoken.length ? Math.min(...spoken.map(([s]) => s - th.attack)) : u.start;
 	const core1 = spoken.length ? Math.max(...spoken.map(([, e]) => e + th.release)) : u.end;
@@ -167,13 +167,13 @@ export function planUnit(u: Unit, th: Theme, trLang = ''): Omit<Block, 'slot' | 
 	const joiner = trJoiner(trLang);
 	const trLines = tr.length ? breakTr(tr, th.max_tr_cols, joiner) : [];
 	const srcLines = showSrc ? breakLines(src.map((w) => cols(w.surface)), th.max_src_cols) : [];
-	// romaji is Latin, so it breaks like a spaced translation
-	const romajiLines = showRomaji ? breakLines(src.map((w) => cols(romajiText(w)) + 1), th.max_romaji_cols ?? th.max_tr_cols) : [];
+	// the romanized line is Latin, so it breaks like a spaced translation
+	const belowLines = showBelow ? breakLines(src.map((w) => cols(belowText(w)) + 1), th.max_below_cols ?? th.max_tr_cols) : [];
 	let height = trLines.length * th.tr_size * th.line_height;
-	if (srcLines.length + romajiLines.length) height += th.src_gap + (srcLines.length + romajiLines.length) * th.src_size * th.line_height;
-	if (furigana) height += srcLines.length * th.furigana_size * th.line_height;
+	if (srcLines.length + belowLines.length) height += th.src_gap + (srcLines.length + belowLines.length) * th.src_size * th.line_height;
+	if (ruby) height += srcLines.length * th.above_size * th.line_height;
 	return {
-		unit: u, sharp: linked ? sharp : null, srcAct, trAct, trLines, trJoiner: joiner, srcLines, furigana, inline, romajiLines, height, core: [core0, core1],
+		unit: u, sharp: linked ? sharp : null, srcAct, trAct, trLines, trJoiner: joiner, srcLines, ruby, inline, belowLines, height, core: [core0, core1],
 		t0: Math.min(u.start, core0 - th.lead_in),
 		t1: Math.max(u.end, core1 + th.lead_out)
 	};

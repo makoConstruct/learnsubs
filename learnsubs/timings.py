@@ -85,8 +85,8 @@ def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = N
             "tr": [ref("tr", w) for w in u["tr_words"]],
             "influence": infl.get(str(u["id"])),
         })
-        if with_text and any(w.get("kana") or w.get("romaji") for w in u["src_words"]):
-            out_units[-1]["read"] = [[w.get("kana", ""), w.get("romaji", "")] for w in u["src_words"]]
+        if with_text and any(w.get("above") or w.get("below") for w in u["src_words"]):
+            out_units[-1]["read"] = [[w.get("above", ""), w.get("below", "")] for w in u["src_words"]]
     tracks = {side: {"cues": [[c.start, c.end, crc(t)] for c, t in zip(cs, texts[side])]} for side, cs in cues.items()}
     if with_text:
         for side in tracks:

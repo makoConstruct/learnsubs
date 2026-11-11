@@ -59,17 +59,17 @@ describe('a spoken language\'s record', () => {
 	});
 
 	it('gives its reading aids and how each is drawn', () => {
-		const stress = { id: 'stress', mode: 'inline' }, vowels = { id: 'vowels', mode: 'inline' };
+		const stress = { id: 'stress', draw: 'inline' }, vowels = { id: 'vowels', draw: 'inline' };
 		expect(READING_AIDS).toEqual({
-			ja: { above: { id: 'furigana', mode: 'ruby' }, line: { id: 'romaji' } },
-			zh: { above: { id: 'pinyin', mode: 'ruby' } },
-			ko: { line: { id: 'romanization' } },
-			hi: { line: { id: 'romanization' } },
+			ja: { above: { id: 'furigana', draw: 'ruby' }, below: { id: 'romaji' } },
+			zh: { above: { id: 'pinyin', draw: 'ruby' } },
+			ko: { below: { id: 'romanization' } },
+			hi: { below: { id: 'romanization' } },
 			ru: { above: stress }, uk: { above: stress },
-			ar: { above: vowels, line: { id: 'transliteration' } },
-			fa: { above: vowels, line: { id: 'transliteration' } },
-			he: { above: vowels, line: { id: 'transliteration' } },
-			ur: { line: { id: 'romanUrdu' } }
+			ar: { above: vowels, below: { id: 'transliteration' } },
+			fa: { above: vowels, below: { id: 'transliteration' } },
+			he: { above: vowels, below: { id: 'transliteration' } },
+			ur: { below: { id: 'romanUrdu' } }
 		});
 	});
 });

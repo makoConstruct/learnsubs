@@ -6,7 +6,7 @@
 	let { subtitles, readingsLang = '', hasReadings, exportOptions }: {
 		subtitles?: () => void;
 		/** the spoken language, when its reading aids are offered */
-		readingsLang?: string; hasReadings?: { above: boolean; line: boolean };
+		readingsLang?: string; hasReadings?: { above: boolean; below: boolean };
 		exportOptions?: Snippet;
 	} = $props();
 	let open = $state(false);

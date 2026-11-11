@@ -48,8 +48,8 @@
     "reading": "すずはら",
     "roman": "suzuhara",
     "pos": "名詞",
-    "kana": "すずはら",
-    "romaji": "suzuhara"
+    "above": "すずはら",
+    "below": "suzuhara"
    },
    {
     "surface": "は",
@@ -57,8 +57,8 @@
     "reading": "わ",
     "roman": "wa",
     "pos": "助詞",
-    "kana": "は",
-    "romaji": "wa"
+    "above": "は",
+    "below": "wa"
    },
    {
     "surface": "3",
@@ -66,8 +66,8 @@
     "reading": "さん",
     "roman": "san",
     "pos": "名詞",
-    "kana": "さん",
-    "romaji": "san"
+    "above": "さん",
+    "below": "san"
    },
    {
     "surface": "分間",
@@ -75,8 +75,8 @@
     "reading": "ふんかん",
     "roman": "funkan",
     "pos": "名詞",
-    "kana": "ふんかん",
-    "romaji": "funkan"
+    "above": "ふんかん",
+    "below": "funkan"
    },
    {
     "surface": "待った。",
@@ -84,8 +84,8 @@
     "reading": "まった",
     "roman": "matta",
     "pos": "動詞",
-    "kana": "まった",
-    "romaji": "matta"
+    "above": "まった",
+    "below": "matta"
    }
   ]
  },

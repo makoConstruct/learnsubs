@@ -17,22 +17,22 @@ export const SPOKEN: readonly string[] = registry.spoken;
 export type SpokenLanguage = string;
 export const isSpoken = (code: string | null | undefined): code is SpokenLanguage => !!code && SPOKEN.includes(code);
 
-/** A spoken language's reading aids, from its record (learnsub "read" pairs, Word.kana and Word.romaji):
- * `above` is the first of the pair, drawn as ruby over the word or `inline` in its place (stress or vowel marks
- * added); `line` is the second, a line of the words romanized under the src line. Stored as readings.furigana and
- * readings.romaji (picked.svelte.ts). */
-export interface ReadingAids { above?: { id: string; mode: 'ruby' | 'inline' }; line?: { id: string } }
+/** A spoken language's reading aids, from its record (learnsub "read" pairs, Word.above and Word.below):
+ * `above` is the first of the pair, drawn as `ruby` over the word or `inline` in its place (stress or vowel marks
+ * added); `below` is the second, a line of the words romanized under the src line. The viewer's switches for them are
+ * readings.above and readings.below (picked.svelte.ts). */
+export interface ReadingAids { above?: { id: string; draw: 'ruby' | 'inline' }; below?: { id: string } }
 // `id` names the aid's label in the catalogue (site.reading.<id>): Convex imports this file and has no i18n, so Readings.svelte calls t().
 export const READING_AIDS: Record<string, ReadingAids> = Object.fromEntries(Object.entries(INFO).flatMap(([code, l]) => {
 	const { above, below } = l.spoken?.aids ?? {};
 	if (!above && !below) return [];
-	return [[code, { ...(above && { above: { id: above.id, mode: above.draw === 'inline' ? 'inline' : 'ruby' } }), ...(below && { line: { id: below.id } }) }]];
+	return [[code, { ...(above && { above: { id: above.id, draw: above.draw === 'inline' ? 'inline' : 'ruby' } }), ...(below && { below: { id: below.id } }) }]];
 }));
 export const readingAids = (lang: string | null | undefined): ReadingAids | undefined => (lang ? READING_AIDS[lang] : undefined);
 /** Theme fields for the reading aids the viewer has switched on, as far as `lang` has them. */
-export function readingTheme(lang: string | null | undefined, on: { furigana: boolean; romaji: boolean } | null) {
+export function readingTheme(lang: string | null | undefined, on: { above: boolean; below: boolean } | null) {
 	const aids = on ? readingAids(lang) : undefined;
-	return { show_furigana: !!aids?.above && on!.furigana, show_romaji: !!aids?.line && on!.romaji, reading_inline: aids?.above?.mode === 'inline' };
+	return { show_above: !!aids?.above && on!.above, show_below: !!aids?.below && on!.below, reading_inline: aids?.above?.draw === 'inline' };
 }
 
 /** The model that transcribes a spoken language: its record's, or the one the rest use. */

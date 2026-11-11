@@ -4,15 +4,15 @@ import { plan } from './plan';
 import { displayPlan, DEFAULT_LIMITS } from './pagination';
 import { parseSubtitleSizes, sizedLimits, sizedTheme } from './subtitle-size';
 
-const word = (surface: string) => ({ surface, core: surface, start: 0, end: 1, romaji: surface });
+const word = (surface: string) => ({ surface, core: surface, start: 0, end: 1, below: surface });
 const unit: Unit = {
 	id: 1, start: 0, end: 5, influence: null,
 	src_words: Array.from({ length: 12 }, () => word('wordword')),
 	tr_words: Array.from({ length: 12 }, () => word('wordword'))
 };
-const shape = ({ srcLines, romajiLines, trLines, height, margin, t0, t1 }: ReturnType<typeof plan>[number]) => ({ srcLines, romajiLines, trLines, height, margin, t0, t1 });
+const shape = ({ srcLines, belowLines, trLines, height, margin, t0, t1 }: ReturnType<typeof plan>[number]) => ({ srcLines, belowLines, trLines, height, margin, t0, t1 });
 const planned = (spoken: number, translation: number) =>
-	plan([unit], sizedTheme({ ...DEFAULT_THEME, show_romaji: true }, { spoken, translation, plain: 100 }), 'en')[0];
+	plan([unit], sizedTheme({ ...DEFAULT_THEME, show_below: true }, { spoken, translation, plain: 100 }), 'en')[0];
 
 describe('subtitle sizes', () => {
 	it('defaults to 100%, and drops what it doesn’t offer', () => {
@@ -23,7 +23,7 @@ describe('subtitle sizes', () => {
 		expect(parseSubtitleSizes('{"spoken":137,"translation":"150","plain":null}')).toEqual(all);
 	});
 	it('at 100% plans exactly as the theme does', () => {
-		const theme = { ...DEFAULT_THEME, show_romaji: true };
+		const theme = { ...DEFAULT_THEME, show_below: true };
 		expect(shape(planned(100, 100))).toEqual(shape(plan([unit], theme, 'en')[0]));
 	});
 	it('breaks lines sooner as text grows, so they stay on screen', () => {
@@ -44,8 +44,8 @@ describe('subtitle sizes', () => {
 		expect(sizedLimits({ spoken: 75, translation: 200, plain: 100 })).toMatchObject({ maxHeight: DEFAULT_LIMITS.maxHeight * 2, maxLines: DEFAULT_LIMITS.maxLines * 2, maxSeconds: DEFAULT_LIMITS.maxSeconds });
 		expect(Number.isInteger(sizedLimits({ spoken: 125, translation: 100, plain: 100 }).maxLines)).toBe(true);
 	});
-	it('breaks romaji by the spoken size, which draws it, not the translation size', () => {
-		expect(planned(200, 75).romajiLines.length).toBeGreaterThan(planned(100, 75).romajiLines.length);
-		expect(planned(100, 200).romajiLines.length).toBe(planned(100, 100).romajiLines.length);
+	it('breaks the romanized line by the spoken size, which draws it, not the translation size', () => {
+		expect(planned(200, 75).belowLines.length).toBeGreaterThan(planned(100, 75).belowLines.length);
+		expect(planned(100, 200).belowLines.length).toBe(planned(100, 100).belowLines.length);
 	});
 });

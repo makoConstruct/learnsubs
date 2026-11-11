@@ -27,8 +27,8 @@ export function sizedTheme(th: Theme, { spoken, translation }: SubtitleSizes): T
 	const s = spoken / 100, t = translation / 100;
 	return {
 		...th,
-		src_size: th.src_size * s, furigana_size: th.furigana_size * s, tr_size: th.tr_size * t,
-		max_src_cols: th.max_src_cols / s, max_tr_cols: th.max_tr_cols / t, max_romaji_cols: th.max_tr_cols / s
+		src_size: th.src_size * s, above_size: th.above_size * s, tr_size: th.tr_size * t,
+		max_src_cols: th.max_src_cols / s, max_tr_cols: th.max_tr_cols / t, max_below_cols: th.max_tr_cols / s
 	};
 }
 

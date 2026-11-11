@@ -11,8 +11,8 @@ from learnsubs.text import Word
 HAS_FUGASHI = importlib.util.find_spec("fugashi") is not None
 
 
-def word(core, kana="", roman="", surface=None):
-    return Word(surface if surface is not None else core, core, "", roman, "", kana=kana)
+def word(core, above="", roman="", surface=None):
+    return Word(surface if surface is not None else core, core, "", roman, "", above=above)
 
 
 def ja_words(text):
@@ -63,13 +63,13 @@ class JaReazonTest(unittest.TestCase):
         self.assertEqual(self.ids(word("こ。、?!▁？！と")), [[4, 1]])
 
     def test_a_word_with_a_character_outside_the_vocab_is_encoded_from_its_kana(self):
-        self.assertEqual(self.ids(word("祓い", kana="はらい")), [[20, 21, 2]])
+        self.assertEqual(self.ids(word("祓い", above="はらい")), [[20, 21, 2]])
 
     def test_a_word_not_representable_even_as_kana_gets_no_targets(self):
-        self.assertEqual(self.ids(word("祓"), word("祓", kana="ゐ"), word("と")), [[], [], [1]])
+        self.assertEqual(self.ids(word("祓"), word("祓", above="ゐ"), word("と")), [[], [], [1]])
 
     def test_no_target_is_the_blank(self):
-        words = [word("祓と"), word("<unk>"), word("x<unk>こ", kana="ゐ"), word("ということです"), word("といい")]
+        words = [word("祓と"), word("<unk>"), word("x<unk>こ", above="ゐ"), word("ということです"), word("といい")]
         for blank in (0, self.VOCAB["と"]):
             with self.subTest(blank=blank):
                 self.assertNotIn(blank, [i for ids in self.ids(*words, blank=blank) for i in ids])
