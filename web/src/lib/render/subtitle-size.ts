@@ -21,8 +21,8 @@ export function saveSubtitleSizes(s: SubtitleSizes) {
 	try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private window */ }
 }
 
-/** `th` at these sizes. Lines don't wrap on screen, so their column limits shrink as their text grows. Romaji is drawn at
- * the spoken size. */
+/** `th` at these sizes. Lines don't wrap on screen, so their column limits shrink as their text grows. The romanized line is drawn
+ * at the spoken size. */
 export function sizedTheme(th: Theme, { spoken, translation }: SubtitleSizes): Theme {
 	const s = spoken / 100, t = translation / 100;
 	return {

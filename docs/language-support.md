@@ -226,9 +226,11 @@ in each of five directions with no English on either side but one, two of them i
 
 ## What was built (2026-10-20)
 
-All 18 languages are spoken languages (`learnsubs/langs/<code>.py`, `spoken` in `learnsubs/langs/languages.json`).
+All 18 languages are spoken languages. Each was then a module, `learnsubs/langs/<code>.py`; since 2026-11-11 each is
+a `spoken` record in `learnsubs/langs/languages.json`, and only Japanese and Chinese keep a module ("Per language"
+below).
 
-- **Spaced languages** share `langs/spaced.py` (`spaced.make`). Its tokenizer keeps combining marks (Hindi vowel
+- **Spaced languages** share `langs/spaced.py`, which reads the record. Its tokenizer keeps combining marks (Hindi vowel
   signs, harakat). Turkish ı is read as i. Numbers are spelled out with num2words, or with our own Swahili speller;
   Hindi and Urdu numbers are left to interpolation.
 - **Aligner input:** non-Latin scripts go through uroman; Chinese goes through toneless pinyin (jieba words, cn2an
@@ -288,6 +290,24 @@ times.
   - Urdu: the LLM writing Roman Urdu
 - **Numbers aren't spelled out:** `num2words` lacks Hindi, Urdu, Swahili and Chinese (use `cn2an` for Chinese).
 
+## Glosses read in ten languages (2026-11-10)
+
+The gloss model (DeepSeek V4 Flash, the same for all 78 targets) had no check on what it wrote. 24 English film lines
+were glossed into ten targets with the pipeline's own `gloss_srt`, each line's script was measured against the
+registry, and Claude read the lines. Cost: $0.002.
+
+| target | lines in the registry's script | what was read |
+|---|---|---|
+| Serbian | 0 of 24 | fluent Serbian, all in Latin script |
+| Georgian, Albanian, Irish, Lao, Khmer, Burmese, German | 24 of 24 | the right language; literal, as designed |
+| Amharic | 24 of 24 | "I told you not to come back here" came out as "I told you I won't return" |
+| Mongolian | 24 of 24 | the same line lost its command |
+
+- Claude's command of Amharic and Mongolian is moderate: those two readings are a prompt to check, not a verdict.
+- Since then a gloss is asked for in its language's script and each batch is checked for it (`langs.wrong_script`),
+  and Serbian is stored in Cyrillic with Latin made from it.
+- These ten are the gloss targets marked `"gloss": "sample"` in `languages.json`. Nothing was checked for the other 68.
+
 ## Per language
 
 What each spoken language uses and what was checked for it, as its record in `learnsubs/langs/languages.json` says
@@ -318,7 +338,8 @@ What each spoken language uses and what was checked for it, as its record in `le
 | Māori (`mi`) | elevenlabs/scribe-v2 | mms | its spelling, accents removed | our speller | – | – | read | none | set | – |
 <!-- end generated -->
 
-The levels come from the runs above: transcription on a whole film against its native subtitles (Japanese only), on
+The levels come from the runs above: transcription on twelve stretches of a film against its native subtitles
+(Japanese only, about half an hour in all), on
 about twenty clips of unscripted speech, or on read speech only; alignment on the held-out film excerpt (Japanese,
 `docs/superpowers/specs/2026-11-07-ctc-handler-design.md`), on eight read FLEURS clips, or not measured (Māori);
 influence on the 14-pair sets; reading aids written by code (`library`) or by a model and never compared with a

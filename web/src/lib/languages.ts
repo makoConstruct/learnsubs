@@ -26,7 +26,9 @@ export interface ReadingAids { above?: { id: string; draw: 'ruby' | 'inline' }; 
 export const READING_AIDS: Record<string, ReadingAids> = Object.fromEntries(Object.entries(INFO).flatMap(([code, l]) => {
 	const { above, below } = l.spoken?.aids ?? {};
 	if (!above && !below) return [];
-	return [[code, { ...(above && { above: { id: above.id, draw: above.draw === 'inline' ? 'inline' : 'ruby' } }), ...(below && { below: { id: below.id } }) }]];
+	const draw = above?.draw;
+	if (above && draw !== 'ruby' && draw !== 'inline') throw new Error(`languages.json: ${code}'s above aid is drawn "${draw}"`);
+	return [[code, { ...(above && { above: { id: above.id, draw: draw as 'ruby' | 'inline' } }), ...(below && { below: { id: below.id } }) }]];
 }));
 export const readingAids = (lang: string | null | undefined): ReadingAids | undefined => (lang ? READING_AIDS[lang] : undefined);
 /** Theme fields for the reading aids the viewer has switched on, as far as `lang` has them. */

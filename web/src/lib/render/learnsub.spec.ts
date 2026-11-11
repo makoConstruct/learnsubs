@@ -63,3 +63,19 @@ describe('current player translations', () => {
 		expect(code({ version: 3, translations: [{ kind: 'gloss', language: 'de', units: [{ ...unit, end: -1 }] }] })).toBe('learnsub.unitTiming');
 	});
 });
+
+describe('reading aids named as they were before they were called above and below', () => {
+	// A cowatch film put on before the rename: its details are kept in the source's browser and held by its peers.
+	const word = (extra: object) => ({ surface: '猫', core: '猫', start: 1, end: 2, ...extra });
+	const parsed = (...words: object[]) => parseLearnsub({ units: [{ id: 0, start: 1, end: 2, src_words: words, tr_words: [], influence: [] }] }).units[0].src_words;
+
+	it('are read as the aids they are', () => {
+		expect(parsed(word({ kana: 'ねこ', romaji: 'neko' }), word({ kana: '', romaji: '' }))).toEqual([word({ above: 'ねこ', below: 'neko' }), word({ above: '', below: '' })]);
+	});
+	it('give way to the new names, and words with neither are left as they are', () => {
+		const plain = word({});
+		const words = parsed(word({ above: 'ネコ', kana: 'ねこ', below: 'neko' }), plain);
+		expect(words[0]).toEqual(word({ above: 'ネコ', below: 'neko' }));
+		expect(words[1]).toBe(plain);
+	});
+});

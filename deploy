@@ -19,7 +19,7 @@ sources() {
 	web) echo .github/workflows/deploy.yml deploy web/src web/convex web/scripts web/static themes/default.json \
 		web/package.json web/package-lock.json web/wrangler*.jsonc web/vite.config.ts web/tsconfig*.json learnsubs/timings.py \
 		learnsubs/langs/languages.json tests/subtitle_cases.json tests/events.json tests/scripts.json ;;
-	pipeline) echo learnsubs tests pyproject.toml uv.lock ;;
+	pipeline) echo learnsubs tests pyproject.toml uv.lock docs/language-support.md ;;
 	esac
 }
 # committed-but-unpushed, uncommitted, or untracked changes to a target's sources since $base

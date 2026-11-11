@@ -20,7 +20,8 @@ import re
 import unicodedata
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Callable
+from types import MappingProxyType
+from typing import Callable, Mapping
 
 from ..text import Word
 
@@ -114,8 +115,9 @@ class Lang:
     hallucinations: re.Pattern                  # an ASR model's stock phrases over music and silence (Whisper's)
     transcriber: str = MAI                      # OpenRouter transcription model (docs/language-support.md)
     # Reading aids for learners, as in the record: `above` (over each word, or in its place) and `below` (the words
-    # romanised, in a line under), each {"id", "by": who writes it, ...}.
-    aids: dict = field(default_factory=dict)
+    # romanised, in a line under), each {"id", "by": who writes it, ...}. Read-only, and no part of what makes two
+    # Langs equal: the code says which language it is.
+    aids: Mapping[str, Mapping] = field(default_factory=lambda: MappingProxyType({}), hash=False, compare=False)
     name: str = ""                              # in Jev questions: "the French word «chef»"; languages.json's
 
     def __post_init__(self):
@@ -141,7 +143,8 @@ class Lang:
 def from_record(code: str, record: dict) -> dict:
     """The Lang fields a `spoken` record gives whatever the language's words are split by."""
     return {"code": code, "iso3": record["iso3"], "quote": tuple(record.get("quote", ('"', '"'))),
-            "transcriber": record.get("transcriber", MAI), "aids": record.get("aids", {})}
+            "transcriber": record.get("transcriber", MAI),
+            "aids": MappingProxyType({where: MappingProxyType(aid) for where, aid in record.get("aids", {}).items()})}
 
 
 @functools.cache

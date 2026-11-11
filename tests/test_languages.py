@@ -308,6 +308,18 @@ class RegistryTest(unittest.TestCase):
                     if where == "above":
                         self.assertIn(aid["draw"], ("ruby", "inline"))
 
+    def test_a_language_can_be_a_key_and_its_aids_cannot_be_changed(self):
+        # a Lang is frozen: it holds the record's aids to read, not the registry's own dicts to write
+        fa = langs.get("fa")
+        self.assertEqual({fa: 1}[langs.get("fa")], 1)
+        self.assertEqual(hash(langs.get("en")), hash(langs.get("en")))
+        with self.assertRaises(TypeError):
+            fa.aids["above"] = {}
+        with self.assertRaises(TypeError):
+            fa.aids["above"]["ask"] = "anything"
+        self.assertEqual(langs.REGISTRY["fa"]["spoken"]["aids"]["above"]["id"], "vowels")
+        self.assertEqual(dict(langs.get("en").aids), {})
+
     def test_a_language_without_a_record_is_refused(self):
         with self.assertRaisesRegex(ValueError, "'it'"):
             langs.get("it")

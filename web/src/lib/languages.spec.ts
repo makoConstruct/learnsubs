@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
+import site from './i18n/messages/en/site.json' with { type: 'json' };
 import { LANGUAGES, READING_AIDS, SPOKEN, isRtl, hasLlmAids, isTranslationLanguage, langTag, normalizeLanguage, scriptFont, transcriberOf } from './languages';
+
+const english: Record<string, string> = site;
 
 describe('the language registry (learnsubs/langs/languages.json)', () => {
 	it('gives the spoken languages, in order', () => {
@@ -56,6 +59,18 @@ describe('a spoken language\'s record', () => {
 		expect('llmAids' in registry).toBe(false);
 		const withRecord = Object.entries(registry.languages).filter(([, l]) => 'spoken' in l).map(([code]) => code);
 		expect([...SPOKEN].sort()).toEqual(withRecord.sort());
+	});
+
+	it('has a label in the catalogue for each of its reading aids, drawn in a way the player knows', () => {
+		// Readings.svelte asks for site.reading.<id>, a key built from the record: nothing else would notice one missing
+		const aids = Object.entries(registry.languages as Record<string, { spoken?: { aids?: Record<string, { id: string; draw?: string }> } }>)
+			.flatMap(([code, l]) => Object.entries(l.spoken?.aids ?? {}).map(([where, aid]) => ({ code, where, ...aid })));
+		expect(aids.length).toBeGreaterThan(10);
+		for (const aid of aids) {
+			expect(english[`site.reading.${aid.id}`], `${aid.code} ${aid.where}`).toBeTruthy();
+			if (aid.where === 'above') expect(['ruby', 'inline'], `${aid.code} above`).toContain(aid.draw);
+			else expect(aid.draw, `${aid.code} below`).toBeUndefined();
+		}
 	});
 
 	it('gives its reading aids and how each is drawn', () => {

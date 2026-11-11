@@ -126,15 +126,15 @@ export function breakTr(tr: Word[], maxCols: number, joiner = ' ') {
 
 // ---------- units -> blocks ----------
 
-const ROMAJI_PUNCT: Record<string, string> = {
+const LATIN_PUNCT: Record<string, string> = {
 	'。': '.', '、': ',', '・': ' ', '「': '"', '」': '"', '『': '"', '』': '"', '〜': '~', '～': '~',
 	'،': ',', '؛': ';', '؟': '?', '۔': '.', '।': '.', '॥': '.'
 };
-/** A src word as displayed in romaji (or another romanization), with Japanese, Arabic-script and Devanagari
- * punctuation as Latin. */
+/** A src word as displayed in the romanized line (its `below` aid in place of its core), with Japanese, Arabic-script
+ * and Devanagari punctuation as Latin. */
 export const belowText = (w: Word) =>
 	(w.below ? w.surface.replace(w.core, w.below) : w.surface)
-		.replace(/[。、・「」『』〜～،؛؟۔।॥]/g, (c) => ROMAJI_PUNCT[c])
+		.replace(/[。、・「」『』〜～،؛؟۔।॥]/g, (c) => LATIN_PUNCT[c])
 		.normalize('NFKC')
 		.trim();
 /** A src word as displayed with its reading in place of its core (Russian stress marks, Arabic harakat, …). */

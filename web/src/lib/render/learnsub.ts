@@ -71,6 +71,13 @@ export function parseLearnsub(raw: unknown): Learnsub {
 	const d = raw as { version?: number; translations?: unknown; units?: unknown; audioTrack?: number; subtitleOffsetSeconds?: number };
 	if (!d || typeof d !== 'object') throw new Fault('learnsub.notObject');
 	if (d.version !== undefined && d.version !== 1 && d.version !== 2 && d.version !== 3) throw new Fault('learnsub.newer');
+	// A spoken word's aids were `kana` and `romaji` until 2026-11: a cowatch film put on before then has them so, in its
+	// source's browser and with its peers.
+	const named = (w: Word & { kana?: string; romaji?: string }): Word => {
+		if (w.kana === undefined && w.romaji === undefined) return w;
+		const { kana, romaji, ...word } = w, above = word.above ?? kana, below = word.below ?? romaji;
+		return { ...word, ...(above !== undefined && { above }), ...(below !== undefined && { below }) };
+	};
 	const units = (rawUnits: unknown): Unit[] => {
 		if (!Array.isArray(rawUnits)) throw new Fault('learnsub.units');
 		const ids = new Set<number>(); // the player keys units by id
@@ -87,7 +94,7 @@ export function parseLearnsub(raw: unknown): Learnsub {
 			if (u.influence != null && (!Array.isArray(u.influence) || u.influence.length !== tr_words.length ||
 				u.influence.some((row: unknown) => !Array.isArray(row) || row.length !== src_words.length || row.some(n => !Number.isFinite(n)))))
 				throw new Fault('learnsub.influence');
-			return { id: u.id, start: u.start, end: u.end, src_words, tr_words, influence: u.influence ?? null };
+			return { id: u.id, start: u.start, end: u.end, src_words: src_words.map(named), tr_words, influence: u.influence ?? null };
 		});
 	};
 	let translations: RenderTranslation[] = [];

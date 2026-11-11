@@ -170,3 +170,24 @@ reads it (none is planned to).
 Script or region on a viewer's language (zh-Hant), loading subtitle fonts on demand, speaker-label cleaning, the
 subtitle-language check, routing gloss models by readiness, showing readiness to visitors, and word-under-word
 drawing of the `below` aid (the record could later carry it as a `draw` value).
+
+## As built
+
+Built as above, with these differences:
+
+- **`word_gap` is a record field.** Japanese puts a hair space (U+200A) between words on screen and Chinese a plain
+  space, so it doesn't follow from the segmenter. Japanese's record names it; a space where absent.
+- **`models.default_key(code)`** replaces `models.DEFAULT`: the record's `align`, `mms` where it names none.
+- **The theme key `furigana_size` is `above_size`.** It sizes the `above` aid drawn as ruby, pinyin as much as
+  furigana. `reading_inline` keeps its name.
+- **A cowatch film put on before the rename keeps its aids.** Its details, kept in the source's browser and held by
+  its peers, name the aids `kana` and `romaji`; `parseLearnsub` reads those where the new names aren't there. A page
+  still on the build before this one, watching with a page on this one, shows no aids until it reloads.
+- **`docs/language-support.md` is a pipeline source** in `./deploy` and the workflow's filter, since a pipeline test
+  holds its generated table to the records. It also gained the account of the ten glosses read on 2026-11-10.
+- **Every hallucination pattern is compiled ignoring case.** Japanese's wasn't; it has no cased letters.
+
+Checked: the offline Python tests (571) and the web tests (2,329) pass; the fixtures of the nineteen languages are
+unchanged but for the two renamed keys; the final reviewer ran the old and new code side by side over 84 inputs per
+language and found only the differences listed here; 12 browser tests of the reading switches and ASS export pass,
+with a screenshot of ruby over a line below and of marks inline over a line below.
