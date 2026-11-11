@@ -4,9 +4,9 @@ Animated bilingual subtitles for learning a language by watching. Each word of t
 lights up while it's spoken. Each English word lights up in proportion to how much of its meaning
 comes from the word being spoken at that moment.
 
-Spoken-language methods live in `learnsubs/langs/`; see
-[Language support](docs/language-support.md) for supported languages and their
-tokenization, readings and transcription choices. Older code uses `en` for the
+A spoken language is its record in `learnsubs/langs/languages.json` (Japanese and Chinese also have a module in
+`learnsubs/langs/`); see [Language support](docs/language-support.md) for the supported languages, what each uses
+and what was checked for it. Older code uses `en` for the
 translation side; a learnsub can hold translations in several languages.
 
 ```

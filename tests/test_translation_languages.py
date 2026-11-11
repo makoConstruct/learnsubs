@@ -21,7 +21,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_a_language_has_a_module_only_where_its_words_are_not_split_by_spaces(self):
         from pathlib import Path
-        modules = {p.stem for p in Path(langs.__file__).parent.glob("*.py")} - {"__init__", "spaced", "scripts"}
+        modules = {p.stem for p in Path(langs.__file__).parent.glob("*.py")} - {"__init__", "__main__", "spaced", "scripts"}
         self.assertEqual(modules, {code for code in langs.SPOKEN if code in langs.UNSPACED})
 
     def test_spoken_modules_take_name_and_direction_from_the_registry(self):

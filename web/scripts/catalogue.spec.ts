@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { convert } from '../src/lib/scripts';
+import registry from '../../learnsubs/langs/languages.json' with { type: 'json' };
 import { checkTranslation, EVERY_CHANGE, review, wrongScript } from './catalogue';
 
 describe('a translated message', () => {
@@ -36,6 +37,14 @@ describe('the script a translation is written in', () => {
 		expect(wrongScript('sr', 'Претражи Wikidata')).toBeNull();
 		expect(wrongScript('ru', 'Wikidata')).toBeNull();
 		expect(wrongScript('ja', 'WebRTC TURN UDP')).toBeNull();
+	});
+});
+
+describe('the catalogues kept in step with every change', () => {
+	it('are the languages whose record says so (languages.json `site`)', () => {
+		expect(EVERY_CHANGE).toEqual(['ar', 'de', 'es', 'fa', 'fr', 'he', 'hi', 'id', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'th', 'tr', 'uk', 'vi', 'zh']);
+		const marked = Object.entries(registry.languages as Record<string, { site?: string }>).filter(([, l]) => l.site === 'every').map(([code]) => code);
+		expect(marked.sort()).toEqual([...EVERY_CHANGE]);
 	});
 });
 

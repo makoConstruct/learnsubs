@@ -221,6 +221,25 @@ codes, script, direction, how a language splits into words (the same splitter on
 side: MeCab, jieba, ICU for Thai, Lao, Khmer and Burmese, one Han character for Cantonese, spaces for the rest), the
 Noto font for each script, and which characters are drawn two columns wide for line wrapping.
 
+**One record per language** (2026-11-11). Everything about a language is written once, in its entry there, and the
+three runtimes read it. A spoken language's `spoken` record holds what the pipeline needs: its tags and quote marks,
+its transcriber and aligner where they aren't the usual ones, how its numbers are spelled, the stock phrases an ASR
+model invents over music, and its reading aids. A language written with spaces between words needs nothing else
+(`langs/spaced.py` reads the record); Japanese and Chinese also bring a module with their tokenizer and cleaning.
+The cost estimate, the player's reading switches and the catalogue checker's tier list are derived from the same
+record, and a fixture for each spoken language (`tests/langs/<code>.json`) holds what it does. Adding a spaced
+language is a record, its place in the `spoken` list and a fixture.
+
+**The two reading aids are named for where they are drawn**: `above` is attached to each word, over it (furigana,
+pinyin) or in its place (the word with its vowel or stress marks), and `below` is the words romanised in a line of
+their own under the spoken line. What each is called for a language is its `id` (the label in the catalogue), and
+`by` says who writes it: the language's module, the aligner, or an LLM asked in the record's own words.
+
+**Each role a language plays says what was checked for it**: for a spoken language, what transcription, alignment,
+influence and the aids were measured on (`checked`); for a gloss target, whether a sample was read; for a site
+language, whether its catalogue is kept in step. `docs/language-support.md` holds the runs and a table generated from
+the records. Readiness is recorded, and drives nothing a visitor sees.
+
 Any spoken language can be read in any of them. An entry holds every translation made for it; a viewer whose
 language it lacks can add a gloss in it from the Watch page (`jobs.addTranslation`), or subtitles in it from the video
 they have open: the pipeline opens the source layer with their video's key and runs the translation step a new job runs
@@ -247,8 +266,9 @@ with the code after it. The code goes to Connection diagnostics and problem repo
 whatever the viewer's language. This took 81 of 785 messages out of all 77 catalogues. A message is for something
 the viewer can do something about.
 
-**The catalogues are in two tiers** (decided 2026-11-10). The languages in `EVERY_CHANGE`
-(`web/scripts/catalogue.ts`) are brought up to date in the same change as their English. The others are brought up to
+**The catalogues are in two tiers** (decided 2026-11-10). The languages marked `"site": "every"` in
+`languages.json` (`EVERY_CHANGE` in `web/scripts/catalogue.ts` reads them) are brought up to date in the same change
+as their English. The others are brought up to
 date a whole catalogue at a time, in batches: until then a new message shows in English and a reworded one keeps its
 older translation, and the checker counts both as behind, not as problems. Keeping 77 catalogues in step with every
 change was 29% of all lines inserted in the repository from 2026-10-25 to 2026-11-10, and a whole-catalogue read keeps a

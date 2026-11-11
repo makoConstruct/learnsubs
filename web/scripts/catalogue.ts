@@ -5,11 +5,11 @@ import registry from '../../learnsubs/langs/languages.json' with { type: 'json' 
 
 type Catalogue = Record<string, string>;
 
-/** The catalogues brought up to date in the same change as their English (DESIGN.md, "Languages"). The others are
- * brought up to date a whole catalogue at a time, in batches: until then a new message shows in English and a reworded
- * one keeps its older translation. */
-export const EVERY_CHANGE: readonly string[] = ['ar', 'de', 'es', 'fa', 'fr', 'he', 'hi', 'id', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru',
-	'th', 'tr', 'uk', 'vi', 'zh'];
+/** The catalogues brought up to date in the same change as their English (DESIGN.md, "Languages"): the languages whose
+ * record in languages.json says `"site": "every"`. The others are brought up to date a whole catalogue at a time, in
+ * batches: until then a new message shows in English and a reworded one keeps its older translation. */
+export const EVERY_CHANGE: readonly string[] = Object.entries(registry.languages as Record<string, { site?: string }>)
+	.filter(([, language]) => language.site === 'every').map(([code]) => code).sort();
 
 /** Why `translated` can't stand in for `english`, or null. */
 export function checkTranslation(english: string, translated: unknown): string | null {

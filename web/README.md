@@ -20,7 +20,7 @@ npm test              # the renderer port against render.py's output, and the fi
 - `src/lib/i18n/`: the site's words. `t('area.key', params)` in components; English in `messages/en/<area>.json`
   (ICU MessageFormat subset, `format.ts`); `catalogue.spec.ts` fails on a key used but not written, written but not
   used, or written twice. After changing English, update the languages kept in step with it by hand (`EVERY_CHANGE` in
-  `scripts/catalogue.ts`; the others in batches: CLAUDE.md, "Translating the site"), then
+  `scripts/catalogue.ts`, which reads `"site": "every"` from `languages.json`; the others in batches: CLAUDE.md, "Translating the site"), then
   `node --import tsx scripts/check-catalogue.ts` must report 0 problems for each; `scripts/catalogue.spec.ts` runs
   the same check in `npm test`. Server
   errors a person sees: `userError('area.code')` (`convex/errors.ts`), English in `error.area.code`. An error nobody

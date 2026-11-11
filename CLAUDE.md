@@ -39,7 +39,7 @@ message was written from, and runs `node --import tsx scripts/check-catalogue.ts
 0 problems. Say plainly where your command of a language is weak.
 
 The catalogues are in two tiers (DESIGN.md, "Languages"). When English changes, update the languages in `EVERY_CHANGE`
-(`web/scripts/catalogue.ts`) the same way, in the same change. Leave the others as they are: a new message shows in
+(`web/scripts/catalogue.ts`; those marked `"site": "every"` in `learnsubs/langs/languages.json`) the same way, in the same change. Leave the others as they are: a new message shows in
 English and a reworded one keeps its older translation until the user asks for a batch, which brings whole catalogues
 up to date (`check-catalogue.ts --behind` names what each lacks). The checker counts those as behind, not as problems.
 An older translation that no longer takes its English's arguments is a problem: take the message out of that
