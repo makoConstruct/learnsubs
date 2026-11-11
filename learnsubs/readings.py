@@ -1,4 +1,4 @@
-"""Reading aids from a chat LLM, for languages whose script leaves out what learners need (langs.Aids): vowels
+"""Reading aids from a chat LLM, for languages whose script leaves out what learners need (Lang.asks): vowels
 (Arabic, Persian, Urdu, Hebrew), stress (Russian, Ukrainian), a romanisation (Hindi, Urdu, and the rest).
 
 Runs on the tokenised cues at alignment, and only adds to them: the aligner keeps the tokenizer's romanisation. A rewritten word ("form") must be the word itself once its marks are taken off, or it is dropped; a romanisation
@@ -39,10 +39,10 @@ def _bare(s: str) -> str:
 
 
 def _prompt(lang, cues_words):
-    aids = lang.aids
-    form = aids.form and f"the same word, in the same {lang.name} letters, with {aids.form} added"
-    wants = f"(a) {form} and (b) {aids.roman}" if form and aids.roman else (form or aids.roman)
-    shape = ('\nEach answer is a pair ["(a)", "(b)"].' if aids.form and aids.roman else "\nEach answer is a string.")
+    marks, roman = lang.asks
+    form = marks and f"the same word, in the same {lang.name} letters, with {marks} added"
+    wants = f"(a) {form} and (b) {roman}" if form and roman else (form or roman)
+    shape = ('\nEach answer is a pair ["(a)", "(b)"].' if marks and roman else "\nEach answer is a string.")
     lines = "\n".join(f"{i}: {text}\n   words: {json.dumps([w.core for w in words], ensure_ascii=False)}"
                       for i, (text, words) in enumerate(cues_words))
     return PROMPT.format(L=lang.name, wants=wants, lines=lines, n=len(cues_words), shape=shape)
@@ -50,17 +50,17 @@ def _prompt(lang, cues_words):
 
 def _accept(lang, words, answers) -> list[tuple[str, str]] | None:
     """(form, roman) per word, "" where an answer fails its check; None if the answer doesn't fit the words."""
-    aids = lang.aids
+    marks, romanised = lang.asks
     if not isinstance(answers, list) or len(answers) != len(words):
         return None
     out = []
     for w, a in zip(words, answers):
-        if aids.form and aids.roman:
+        if marks and romanised:
             if not (isinstance(a, list) and len(a) == 2 and all(isinstance(x, str) for x in a)):
                 return None
             form, roman = a
         elif isinstance(a, str):
-            form, roman = (a, "") if aids.form else ("", a)
+            form, roman = (a, "") if marks else ("", a)
         else:
             return None
         form = unicodedata.normalize("NFC", form.strip())
@@ -119,7 +119,7 @@ def annotate(lang, cues: list[tuple[str, list]], spend=lambda usd: None) -> dict
     """Fill Word.kana (form) and Word.romaji (roman) for (cue text, words) pairs
     in place. Returns {"cost", "words", "forms", "romans"}: what it cost and how many words got each aid.
     spend: called with each request's cost as it is paid."""
-    if not lang.aids:
+    if not any(lang.asks):  # no aids, or its tokenizer or the aligner writes them
         return {"cost": 0.0, "words": 0, "forms": 0, "romans": 0}
     todo = [(text, words) for text, words in cues if words]
     answers, cost = asyncio.run(_annotate(lang, todo, spend))

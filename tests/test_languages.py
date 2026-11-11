@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from learnsubs import langs, readings, transcribe
-from learnsubs.langs import Aids, spaced, zh
+from learnsubs.langs import spaced, zh
 from learnsubs.text import load_cues
 
 SPOKEN = "zh ru ar en hi ur fa es ko tr he uk id pt fr de sw mi".split()  # and ja, which needs MeCab
@@ -259,7 +259,7 @@ class ChineseCleanTest(unittest.TestCase):
 
 
 class ReadingAidsTest(unittest.TestCase):
-    lang = SimpleNamespace(name="Arabic", aids=Aids(form="harakat", roman="a transliteration"))
+    lang = SimpleNamespace(name="Arabic", asks=("harakat", "a transliteration"))
     words = [SimpleNamespace(core="كيف"), SimpleNamespace(core="حالك")]
 
     def test_a_rewritten_word_must_be_the_same_word_and_a_romanisation_latin(self):
@@ -274,24 +274,45 @@ class ReadingAidsTest(unittest.TestCase):
         self.assertIsNone(readings._accept(self.lang, self.words, ["كَيْفَ", "حَالَكَ"]))
 
     def test_stress_marks_count_as_marks(self):
-        ru = SimpleNamespace(name="Russian", aids=Aids(form="stress"))
+        ru = SimpleNamespace(name="Russian", asks=("stress", None))
         self.assertEqual(readings._accept(ru, [SimpleNamespace(core="туда"), SimpleNamespace(core="ещё")],
                                           ["туда́", "ещё"]), [("туда́", ""), ("", "")])
 
     def test_languages_without_aids_cost_nothing(self):
         self.assertEqual(readings.annotate(langs.get("es"), [("Hola", [])])["cost"], 0.0)
 
-    def test_registry_matches_the_language_modules(self):
-        # languages.json's transcribers and llmAids feed the web cost estimate, so they must say what the modules do
-        registry = langs._JSON
-        for code in registry["spoken"]:
-            with self.subTest(code):
-                try:
-                    lang = langs.get(code)
-                except ImportError:
-                    self.skipTest(f"{code} needs its tokenizer installed")
-                self.assertEqual(lang.transcriber, registry["transcribers"].get(code, langs.MAI))
-                self.assertEqual(bool(lang.aids), code in registry["llmAids"])
+    def test_only_llm_written_aids_are_asked_for(self):
+        ko, ru = langs.get("ko"), langs.get("ru")
+        self.assertEqual(ko.asks, (None, None))  # its romanisation is the aligner's
+        with unittest.mock.patch.object(readings, "_annotate", side_effect=AssertionError("asked an LLM")):
+            self.assertEqual(readings.annotate(ko, [("학교에", ko.tokenize("학교에"))])["cost"], 0.0)
+        self.assertTrue(ru.asks[0].startswith("a combining acute accent"))
+        self.assertIsNone(ru.asks[1])
+
+
+class RegistryTest(unittest.TestCase):
+    def test_the_spoken_list_names_the_languages_with_a_spoken_record(self):
+        self.assertEqual(set(langs.SPOKEN), {code for code, e in langs.REGISTRY.items() if "spoken" in e})
+        self.assertEqual(len(langs.SPOKEN), len(set(langs.SPOKEN)))
+
+    def test_an_aid_has_a_prompt_only_where_an_llm_writes_it(self):
+        for code in langs.SPOKEN:
+            aids = langs.REGISTRY[code]["spoken"].get("aids", {})
+            self.assertLessEqual(set(aids), {"above", "below"}, code)
+            for where, aid in aids.items():
+                with self.subTest(code=code, aid=where):
+                    self.assertIn(aid["by"], ("module", "aligner", "llm"))
+                    self.assertEqual("ask" in aid, aid["by"] == "llm")
+                    self.assertTrue(aid["id"])
+                    self.assertEqual(aid.get("draw"), None if where == "below" else aid["draw"])
+                    if where == "above":
+                        self.assertIn(aid["draw"], ("ruby", "inline"))
+
+    def test_a_language_without_a_record_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "'it'"):
+            langs.get("it")
+        with self.assertRaisesRegex(ValueError, "'xx'"):
+            langs.get("xx")
 
 
 class TranscriptTagsTest(unittest.TestCase):

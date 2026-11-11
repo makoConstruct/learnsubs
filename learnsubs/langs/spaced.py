@@ -13,7 +13,7 @@ from typing import Callable
 from num2words import num2words
 
 from ..text import Word, _core
-from . import Lang
+from . import Lang, from_record
 
 _LIGATURES = str.maketrans({"œ": "oe", "æ": "ae", "ß": "ss", "ø": "o", "ł": "l", "đ": "d", "ı": "i", "’": "'", "ʼ": "'"})
 
@@ -117,19 +117,24 @@ def tokenize(text: str, roman: Callable[[str], str]) -> list[Word]:
     return words
 
 
-def make(code: str, iso3: str, *, uroman: str | None = None, num: str | None = "", hallucinations: str,
-         quote=('"', '"'), cased=True, romaji=False, **kw) -> Lang:
-    """A spaced language. uroman: its ISO 639-3 code when it isn't written in Latin script. num: the num2words
-    language for spelling out numbers ("" for `code`, None for none). romaji: learners get the aligner's
-    romanisation as Word.romaji. Other keywords go to Lang."""
-    num = code if num == "" else num
+def make(code: str, record: dict) -> Lang:
+    """A spaced language, from its record (languages.json `spoken`). `uroman`: its ISO 639-3 code when it isn't written
+    in Latin script. `numbers`: "num2words" spells its numbers out, "own" one of _SPELLERS; without it they are left
+    to the aligner. `fold`: letters replaced before cleaning. A `below` aid "by": "aligner": learners get the aligner's
+    romanisation as Word.romaji."""
+    uroman, numbers = record.get("uroman"), record.get("numbers")
+    if numbers not in (None, "num2words", "own") or (numbers == "own") != (code in _SPELLERS):
+        raise ValueError(f"{code}: numbers {numbers!r} (\"own\" is for {', '.join(_SPELLERS)})")
+    num = code if numbers else None
     roman = (lambda s: uromanize(s, uroman, num)) if uroman else (lambda s: romanize(s, num))
+    fold = str.maketrans(record.get("fold", {}))
+    below = record.get("aids", {}).get("below", {}).get("by") == "aligner"
 
     def tok(text):
         words = tokenize(text, roman)
-        for w in words if romaji else ():
+        for w in words if below else ():
             w.romaji = w.roman
         return words
-    return Lang(code=code, iso3=iso3, quote=quote, joiner=" ", cue_sep=" ", word_gap=" ", cased=cased,
-                clean=clean, tokenize=tok, compare_key=roman,
-                hallucinations=re.compile(hallucinations + r"|amara\.org", re.I), **kw)
+    return Lang(**from_record(code, record), joiner=" ", cue_sep=" ", word_gap=" ", cased=True,
+                clean=(lambda text: clean(text.translate(fold))) if fold else clean, tokenize=tok, compare_key=roman,
+                hallucinations=re.compile(record["hallucinations"] + r"|amara\.org", re.I))

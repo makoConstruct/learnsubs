@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
-import { LANGUAGES, SPOKEN, isRtl, hasLlmAids, isTranslationLanguage, langTag, normalizeLanguage, scriptFont, transcriberOf } from './languages';
+import { LANGUAGES, READING_AIDS, SPOKEN, isRtl, hasLlmAids, isTranslationLanguage, langTag, normalizeLanguage, scriptFont, transcriberOf } from './languages';
 
 describe('the language registry (learnsubs/langs/languages.json)', () => {
 	it('gives the spoken languages, in order', () => {
@@ -39,6 +39,38 @@ describe('language facts for cost estimates', () => {
 	it('says whether an LLM writes the reading aids', () => {
 		expect(hasLlmAids('ru')).toBe(true);
 		expect(hasLlmAids('ja')).toBe(false);
+	});
+
+	it('counts only the aids an LLM writes, and names Scribe where a record does', () => {
+		// Japanese, Chinese and Korean have aids too: their tokenizer or the aligner writes them, at no cost
+		expect(SPOKEN.filter(hasLlmAids).sort()).toEqual(['ar', 'fa', 'he', 'hi', 'ru', 'uk', 'ur']);
+		expect(SPOKEN.filter((code) => transcriberOf(code) !== 'microsoft/mai-transcribe-2').sort()).toEqual(['fa', 'mi']);
+		expect(hasLlmAids('xx')).toBe(false);
+		expect(transcriberOf('xx')).toBe('microsoft/mai-transcribe-2');
+	});
+});
+
+describe('a spoken language\'s record', () => {
+	it('is the one place its facts are written: no list mirrors the records', () => {
+		expect('transcribers' in registry).toBe(false);
+		expect('llmAids' in registry).toBe(false);
+		const withRecord = Object.entries(registry.languages).filter(([, l]) => 'spoken' in l).map(([code]) => code);
+		expect([...SPOKEN].sort()).toEqual(withRecord.sort());
+	});
+
+	it('gives its reading aids and how each is drawn', () => {
+		const stress = { id: 'stress', mode: 'inline' }, vowels = { id: 'vowels', mode: 'inline' };
+		expect(READING_AIDS).toEqual({
+			ja: { above: { id: 'furigana', mode: 'ruby' }, line: { id: 'romaji' } },
+			zh: { above: { id: 'pinyin', mode: 'ruby' } },
+			ko: { line: { id: 'romanization' } },
+			hi: { line: { id: 'romanization' } },
+			ru: { above: stress }, uk: { above: stress },
+			ar: { above: vowels, line: { id: 'transliteration' } },
+			fa: { above: vowels, line: { id: 'transliteration' } },
+			he: { above: vowels, line: { id: 'transliteration' } },
+			ur: { line: { id: 'romanUrdu' } }
+		});
 	});
 });
 

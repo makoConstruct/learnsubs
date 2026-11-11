@@ -35,7 +35,7 @@ MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs sp
 ENGINES = {
     "transcribe": "speech-filter-2",  # after the language's transcriber
     "align-transcript": "transcriber-timestamps",  # a transcript keeps the times its words came with
-    "readings": "prompt-1",  # after gloss.MODEL: langs.Aids, written during alignment
+    "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
     "pair": "overlap-1",
     "influence": "jev-latest ctx_srconly_aligned",
@@ -76,7 +76,7 @@ def source_engine(lang, transcribed: bool) -> dict:
     from .gloss import MODEL
     align = ENGINES["align-transcript"] if transcribed else align_engine(lang)
     return {**({"transcribe": f"{lang.transcriber} {ENGINES['transcribe']}"} if transcribed else {}),
-            "align": f"{align}; {MODEL} {ENGINES['readings']}" if lang.aids else align}
+            "align": f"{align}; {MODEL} {ENGINES['readings']}" if any(lang.asks) else align}
 
 
 def translation_engine(kind: str) -> dict:

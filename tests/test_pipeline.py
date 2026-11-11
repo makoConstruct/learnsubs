@@ -24,7 +24,7 @@ from learnsubs.timings import crc
 
 
 SRT = "1\n00:00:01,000 --> 00:00:02,000\n{}\n"
-LANG = SimpleNamespace(code="fr", name="French", clean=clean_tr, cue_sep=" ", aids=None)
+LANG = SimpleNamespace(code="fr", name="French", clean=clean_tr, cue_sep=" ", asks=(None, None))
 FIXTURES = Path(__file__).parent / "fixtures"
 # The units a job made at ad975da, before a job made its source first (resolved), written by that code: what a job
 # makes from its stored source is held to it.
@@ -851,6 +851,14 @@ class PipelineTranslationsTest(unittest.TestCase):
             self.assertEqual(serve.source_engine(LANG, False), {"align": "reazon-ja"})
             os.environ["LEARNSUBS_ALIGNER"] = "mms"
             self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": "mms"})
+
+    def test_only_llm_written_aids_name_the_readings_model(self):
+        with patch.dict("os.environ"):
+            os.environ.pop("LEARNSUBS_ALIGNER", None)
+            # Korean's romanisation is the aligner's and Japanese's aids are its tokenizer's: no model wrote them
+            self.assertEqual(serve.source_engine(langs.get("ko"), False), {"align": "mms"})
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": "reazon-ja"})
+            self.assertTrue(serve.source_engine(langs.get("ru"), False)["align"].endswith(serve.ENGINES["readings"]))
 
     def test_a_job_that_transcribed_makes_a_transcript(self):
         self.produce(english=False, native=False, lang=langs.get("fr"))

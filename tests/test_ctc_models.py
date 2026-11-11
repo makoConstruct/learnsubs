@@ -1,6 +1,8 @@
 """CTC model registry: every spoken language routes to a pinned spec; force, then the environment, then the default."""
 import os
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -23,7 +25,8 @@ class RoutingTest(unittest.TestCase):
                 self.assertIs(models.REGISTRY[spec.key], spec)
 
     def test_japanese_defaults_to_reazon_and_the_rest_to_mms(self):
-        self.assertEqual(models.DEFAULT, {"ja": "reazon-ja"})
+        self.assertEqual({code: models.default_key(code) for code in langs.SPOKEN if models.default_key(code) != "mms"},
+                         {"ja": "reazon-ja"})
         self.assertEqual(models.for_language("ja").key, "reazon-ja")
         self.assertEqual({models.for_language(code).key for code in langs.SPOKEN if code != "ja"}, {"mms"})
 
@@ -44,13 +47,28 @@ class RoutingTest(unittest.TestCase):
         others = [code for code in langs.SPOKEN if code != "ja"]
         self.assertEqual(len(others), 18)
         self.assertEqual(models.non_commercial_languages(langs.SPOKEN), others)
-        with patch.dict(models.DEFAULT, clear=True):
+        with patch.object(models, "default_key", return_value="mms"):
             self.assertEqual(models.non_commercial_languages(["en", "ja", "ko"]), ["en", "ja", "ko"])
+
+    def test_every_align_in_the_language_records_is_a_known_spec(self):
+        for code, entry in langs.REGISTRY.items():
+            if "spoken" in entry:
+                with self.subTest(code):
+                    self.assertIn(entry["spoken"].get("align", "mms"), models.REGISTRY)
+        self.assertEqual(models.default_key("xx"), "mms")  # a code with no record: the aligner every language can use
+
+    def test_the_specs_load_without_the_language_registry(self):
+        # the aligner's container has learnsubs' .py files and not languages.json (ctc/remote.py)
+        code = ("import sys; sys.modules['learnsubs.langs'] = None; "
+                "from learnsubs.ctc.models import REGISTRY; print(len(REGISTRY))")
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                             cwd=Path(__file__).parents[1])
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, str(len(models.REGISTRY))), out.stderr)
 
     def test_non_commercial_languages_ignore_the_environment(self):
         with patch.dict(os.environ, {models.ENV: "mms"}):
             self.assertEqual(models.non_commercial_languages(["en", "ja", "ko"]), ["en", "ko"])
-        with patch.dict(os.environ, {models.ENV: "reazon-ja"}), patch.dict(models.DEFAULT, clear=True):
+        with patch.dict(os.environ, {models.ENV: "reazon-ja"}), patch.object(models, "default_key", return_value="mms"):
             self.assertEqual(models.non_commercial_languages(["en", "ja", "ko"]), ["en", "ja", "ko"])
 
     def test_an_empty_environment_variable_counts_as_unset(self):

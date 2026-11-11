@@ -39,11 +39,15 @@ REGISTRY: dict[str, ModelSpec] = {s.key: s for s in (
               "apache-2.0", commercial=True, blank=0, stream="ja_reazon", min_tokens=8, low_conf=0.01),
 )}
 
-DEFAULT: dict[str, str] = {"ja": "reazon-ja"}  # language code -> key; languages not listed use "mms"
+def default_key(code: str) -> str:
+    """The spec that aligns language `code` when nothing forces another: its record's `align` (langs/languages.json
+    `spoken`), "mms" where it names none."""
+    from .. import langs  # here, not at import: the aligner's container has the specs without the language registry
+    return langs.REGISTRY.get(code, {}).get("spoken", {}).get("align", "mms")
 
 
 def for_language(code: str, force: str | None = None) -> ModelSpec:
-    key = force or os.environ.get(ENV) or DEFAULT.get(code, "mms")
+    key = force or os.environ.get(ENV) or default_key(code)
     if key not in REGISTRY:
         raise ValueError(f"unknown aligner {key!r}; known: {', '.join(REGISTRY)}")
     return REGISTRY[key]
@@ -51,4 +55,4 @@ def for_language(code: str, force: str | None = None) -> ModelSpec:
 
 def non_commercial_languages(spoken: list[str]) -> list[str]:
     """The spoken languages whose default spec is not for commercial use, whatever the caller's environment says."""
-    return [code for code in spoken if not REGISTRY[DEFAULT.get(code, "mms")].commercial]
+    return [code for code in spoken if not REGISTRY[default_key(code)].commercial]

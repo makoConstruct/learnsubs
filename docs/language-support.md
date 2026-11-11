@@ -191,7 +191,7 @@ word and segment times).
 - MAI-Transcribe-2 refuses `language=mi` (HTTP 400). Without a language it writes Māori as English-like sounds
   ("Hiri hiev na paura baruki").
 - Scribe keeps macrons and English loanwords ("Easter Vigil", "South African National Parks") as the speaker said
-  them. **Māori is transcribed by Scribe v2** (`langs/mi.py`), at $0.22 an hour of audio.
+  them. **Māori is transcribed by Scribe v2** (its `transcriber` in `langs/languages.json`), at $0.22 an hour of audio.
 - Aligner input is the spelling with macrons removed (ā → a), and numbers are spelled by `spaced.maori_number`
   (num2words has no Māori). For example, 1984 is "kotahi mano iwa rau waru tekau mā whā".
 - **Jev:** a Māori set was written for the same 14 meanings (`work/langeval/jev/sets`, `gold/mi.txt`, all

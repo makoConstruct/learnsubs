@@ -11,7 +11,6 @@ import fugashi
 import pykakasi
 
 from ..text import Word
-from . import Lang
 
 _tagger = fugashi.Tagger()
 _kakasi = pykakasi.kakasi()
@@ -271,10 +270,3 @@ def tokenize(text: str) -> list[Word]:
 def compare_key(s: str) -> str:
     """Hiragana reading with punctuation removed, so 碇シンジ and 怒り慎二 compare equal."""
     return re.sub(r"[\W_ー]", "", "".join(x["hira"] for x in _kakasi.convert(s)))
-
-
-LANG = Lang(
-    code="ja", iso3="jpn", quote=("「", "」"), joiner="", cue_sep="　", word_gap=" ",
-    cased=False, clean=clean, tokenize=tokenize, compare_key=compare_key,
-    hallucinations=re.compile(r"ご視聴ありがとうございました|チャンネル登録|お疲れ様でした。?$"),
-)

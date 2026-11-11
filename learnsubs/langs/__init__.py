@@ -4,19 +4,22 @@ Every language is in languages.json, which the web app (web/src/lib/languages.ts
 name (for prompts and Jev questions), other codes for it, its script, whether it is written right to left
 (`rtl`) and how its text splits into words (`segmenter`); and which languages are spoken languages (`spoken`).
 
-Spoken languages: each module here (named by its code, as in sections.json "lang") defines LANG. To add a
-language written with spaces between words, see es.py: most of it is shared in spaced.py (spaced.make); then mark
-it in languages.json's `spoken`.
+Spoken languages: each has a `spoken` record in languages.json (its tags, quotes, transcriber, aligner, how its
+numbers are spelled, its reading aids and the prompts for them), and get(code) makes its Lang from that. A language
+written with spaces between words needs nothing else: spaced.py splits, cleans and romanises it. One that isn't
+(Japanese, Chinese) brings a module named by its code with `clean`, `tokenize` and `compare_key`. To add a spoken
+language: its record, its code in `spoken` (the order the site lists them), and a fixture (tests/langs/<code>.json).
 
 Translation languages (the viewer's subtitles, our gloss) need much less: a name for prompts and how the
 text splits into words (text.tokenize_tr). They are TrLang, from translation(code).
 """
+import functools
 import importlib
 import json
 import re
 import unicodedata
 from pathlib import Path
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from ..text import Word
@@ -27,6 +30,8 @@ MAI = "microsoft/mai-transcribe-2"
 _JSON = json.loads((Path(__file__).parent / "languages.json").read_text())
 REGISTRY: dict[str, dict] = _JSON["languages"]
 SPOKEN: list[str] = _JSON["spoken"]  # in the order the site lists them
+if sorted(SPOKEN) != sorted(code for code, e in REGISTRY.items() if "spoken" in e):
+    raise ValueError("languages.json: `spoken` must list each language that has a `spoken` record, once")
 WIDE: list[tuple[int, int]] = [tuple(r) for r in _JSON["wide"]]  # code points drawn two columns wide (width.py)
 CJK_FONT = r"Noto Sans CJK (JP|SC|TC|KR)"
 # Each script a language is written in: its name in prompts and the Unicode scripts its letters are in.
@@ -95,17 +100,6 @@ def info(code: str) -> dict:
 
 
 @dataclass(frozen=True)
-class Aids:
-    """Reading aids for learners that a chat LLM writes for each word (readings.py), for scripts where no library
-    gives them: what to ask for, in the prompt's words. `form` goes to Word.kana (the word with marks added: vowel
-    points, stress), `roman` to Word.romaji (a romanisation shown under the line)."""
-    form: str | None = None      # the marks to add: "full harakat (fatha, kasra, …)"
-    roman: str | None = None     # "the word in the romanisation learners use"
-    # Not given to the aligner: on FLEURS, uroman of the bare text timed abjads as well or better than the LLM's vowelled
-    # forms and romanisations (work/langeval/align/).
-
-
-@dataclass(frozen=True)
 class Lang:
     code: str                    # sections.json "lang"; also the transcriber's language code
     iso3: str                    # ISO 639-2 tag for mkv tracks
@@ -119,7 +113,9 @@ class Lang:
     compare_key: Callable[[str], str]           # normalised text for comparing a transcript with subtitles
     hallucinations: re.Pattern                  # an ASR model's stock phrases over music and silence (Whisper's)
     transcriber: str = MAI                      # OpenRouter transcription model (docs/language-support.md)
-    aids: Aids | None = None                    # reading aids from an LLM (readings.py); else tokenize makes any
+    # Reading aids for learners, as in the record: `above` (over each word, or in its place) and `below` (the words
+    # romanised, in a line under), each {"id", "by": who writes it, ...}.
+    aids: dict = field(default_factory=dict)
     name: str = ""                              # in Jev questions: "the French word «chef»"; languages.json's
 
     def __post_init__(self):
@@ -131,18 +127,37 @@ class Lang:
         """Written right to left."""
         return REGISTRY[self.code].get("rtl", False)
 
+    @property
+    def asks(self) -> tuple[str | None, str | None]:
+        """What a chat LLM is asked for (readings.py), in the prompt's words: the `above` aid ("full harakat …": the
+        word with those marks added goes to Word.kana) and the `below` aid (a romanisation, to Word.romaji). None for
+        an aid no LLM writes: the language's tokenizer or the aligner's romanisation gives it, or it has none."""
+        return tuple(self.aids.get(where, {}).get("ask") for where in ("above", "below"))
+
     def q(self, s: str) -> str:
         return self.quote[0] + s + self.quote[1]
 
 
+def from_record(code: str, record: dict) -> dict:
+    """The Lang fields a `spoken` record gives whatever the language's words are split by."""
+    return {"code": code, "iso3": record["iso3"], "quote": tuple(record.get("quote", ('"', '"'))),
+            "transcriber": record.get("transcriber", MAI), "aids": record.get("aids", {})}
+
+
+@functools.cache
 def get(code: str) -> Lang:
-    name = f"{__name__}.{code}"
-    try:
-        return importlib.import_module(name).LANG
-    except ModuleNotFoundError as e:
-        if e.name != name:
-            raise
-        raise ValueError(f"no language support for {code!r} (add learnsubs/langs/{code}.py)") from None
+    """The spoken language `code`, from its `spoken` record. Words split by spaces: spaced.make. Otherwise the
+    module named by the code gives `clean`, `tokenize` and `compare_key`."""
+    record = REGISTRY.get(code, {}).get("spoken")
+    if record is None:
+        raise ValueError(f"no language support for {code!r} (add its \"spoken\" record to learnsubs/langs/languages.json)")
+    if code not in UNSPACED:
+        from . import spaced
+        return spaced.make(code, record)
+    module = importlib.import_module(f"{__name__}.{code}")
+    return Lang(**from_record(code, record), joiner="", cue_sep="　", word_gap=record.get("word_gap", " "), cased=False,
+                clean=module.clean, tokenize=module.tokenize, compare_key=module.compare_key,
+                hallucinations=re.compile(record["hallucinations"], re.I))
 
 
 # Languages a translation may be in (the web app offers the same list), by ISO 639-1/-3 code: English names

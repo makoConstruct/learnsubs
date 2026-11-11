@@ -18,7 +18,6 @@ from opencc import OpenCC
 from pypinyin import Style, load_phrases_dict, pinyin
 
 from ..text import Word, _core
-from . import Lang
 
 jieba.setLogLevel(logging.WARNING)
 load_phrases_dict({"没过多久": [["méi"], ["guò"], ["duō"], ["jiǔ"]]})  # pypinyin: mò guò
@@ -130,9 +129,4 @@ def tokenize(text: str) -> list[Word]:
     return words
 
 
-LANG = Lang(
-    code="zh", iso3="chi", quote=("“", "”"), joiner="", cue_sep="　", word_gap=" ",
-    cased=False, clean=clean, tokenize=tokenize, compare_key=roman,
-    hallucinations=re.compile(r"字幕|请不吝点赞|請不吝點贊|請不吝點讚|订阅|訂閱|明镜与点点|明鏡與點點|感谢观看|感謝觀看|amara\.org",
-                              re.I),
-)
+compare_key = roman  # a transcript and subtitles are compared as toneless pinyin

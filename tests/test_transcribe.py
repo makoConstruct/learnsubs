@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from learnsubs import transcribe
+from learnsubs import langs, transcribe
 from learnsubs.text import Cue
 
 
@@ -176,7 +176,7 @@ class HallucinationTest(unittest.TestCase):
     """MAI's stock lines from video credits, in either Chinese script, are dropped; dialogue is not."""
 
     def test_chinese_credit_lines_in_both_scripts(self):
-        from learnsubs.langs.zh import LANG
+        LANG = langs.get("zh")
         for line in ("請不吝點讚 訂閱", "请不吝点赞", "订阅", "請不吝點贊", "明镜与点点栏目", "明鏡與點點欄目", "感谢观看",
                      "感謝觀看", "中文字幕", "Amara.org 社区"):
             self.assertTrue(LANG.hallucinations.search(line), line)

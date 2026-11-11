@@ -19,10 +19,10 @@ def words(text, code):
 class RegistryTest(unittest.TestCase):
     """learnsubs/langs/languages.json is the one list of languages, read by the pipeline, the site and Convex."""
 
-    def test_spoken_languages_are_the_modules(self):
+    def test_a_language_has_a_module_only_where_its_words_are_not_split_by_spaces(self):
         from pathlib import Path
         modules = {p.stem for p in Path(langs.__file__).parent.glob("*.py")} - {"__init__", "spaced", "scripts"}
-        self.assertEqual(set(langs.SPOKEN), modules)
+        self.assertEqual(modules, {code for code in langs.SPOKEN if code in langs.UNSPACED})
 
     def test_spoken_modules_take_name_and_direction_from_the_registry(self):
         for code in langs.SPOKEN:

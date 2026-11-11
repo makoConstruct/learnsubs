@@ -6,9 +6,11 @@ from pathlib import Path
 import pysubs2
 
 from learnsubs import ingest
-from learnsubs.langs.ja import LANG
+from learnsubs import langs
 from learnsubs.text import load_cues
 from learnsubs.timings import export, rebuild
+
+LANG = langs.get("ja")
 
 
 class SDHTests(unittest.TestCase):

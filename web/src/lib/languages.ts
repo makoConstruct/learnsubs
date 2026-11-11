@@ -4,7 +4,12 @@
  * glosses in. */
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
 
-export interface LanguageInfo { name: string; aliases: string[]; names?: string[]; script: string; rtl?: boolean; segmenter?: string; font?: string }
+/** A reading aid of a spoken language, as its record has it: `id` names its label in the catalogue (site.reading.<id>),
+ * `draw` is how the aid over a word is drawn, `by` who writes it ('llm': a model, which costs per source character). */
+interface Aid { id: string; draw?: string; by: string }
+/** What the site reads of a language's `spoken` record (the pipeline reads the rest: learnsubs/langs/__init__.py). */
+interface Spoken { iso3: string; transcriber?: string; aids?: { above?: Aid; below?: Aid } }
+export interface LanguageInfo { name: string; aliases: string[]; names?: string[]; script: string; rtl?: boolean; segmenter?: string; font?: string; spoken?: Spoken }
 const INFO: Record<string, LanguageInfo> = registry.languages;
 export const info = (code: string): LanguageInfo | undefined => (Object.hasOwn(INFO, code) ? INFO[code] : undefined);
 
@@ -12,24 +17,17 @@ export const SPOKEN: readonly string[] = registry.spoken;
 export type SpokenLanguage = string;
 export const isSpoken = (code: string | null | undefined): code is SpokenLanguage => !!code && SPOKEN.includes(code);
 
-/** A spoken language's reading aids , from its pipeline module (learnsub "read" pairs, Word.kana and Word.romaji):
+/** A spoken language's reading aids, from its record (learnsub "read" pairs, Word.kana and Word.romaji):
  * `above` is the first of the pair, drawn as ruby over the word or `inline` in its place (stress or vowel marks
  * added); `line` is the second, a line of the words romanized under the src line. Stored as readings.furigana and
  * readings.romaji (picked.svelte.ts). */
 export interface ReadingAids { above?: { id: string; mode: 'ruby' | 'inline' }; line?: { id: string } }
 // `id` names the aid's label in the catalogue (site.reading.<id>): Convex imports this file and has no i18n, so Readings.svelte calls t().
-const stress = { id: 'stress', mode: 'inline' } as const, vowels = { id: 'vowels', mode: 'inline' } as const;
-export const READING_AIDS: Record<string, ReadingAids> = {
-	ja: { above: { id: 'furigana', mode: 'ruby' }, line: { id: 'romaji' } },
-	zh: { above: { id: 'pinyin', mode: 'ruby' } },
-	ko: { line: { id: 'romanization' } },
-	hi: { line: { id: 'romanization' } },
-	ru: { above: stress }, uk: { above: stress },
-	ar: { above: vowels, line: { id: 'transliteration' } },
-	fa: { above: vowels, line: { id: 'transliteration' } },
-	he: { above: vowels, line: { id: 'transliteration' } },
-	ur: { line: { id: 'romanUrdu' } }
-};
+export const READING_AIDS: Record<string, ReadingAids> = Object.fromEntries(Object.entries(INFO).flatMap(([code, l]) => {
+	const { above, below } = l.spoken?.aids ?? {};
+	if (!above && !below) return [];
+	return [[code, { ...(above && { above: { id: above.id, mode: above.draw === 'inline' ? 'inline' : 'ruby' } }), ...(below && { line: { id: below.id } }) }]];
+}));
 export const readingAids = (lang: string | null | undefined): ReadingAids | undefined => (lang ? READING_AIDS[lang] : undefined);
 /** Theme fields for the reading aids the viewer has switched on, as far as `lang` has them. */
 export function readingTheme(lang: string | null | undefined, on: { furigana: boolean; romaji: boolean } | null) {
@@ -37,11 +35,10 @@ export function readingTheme(lang: string | null | undefined, on: { furigana: bo
 	return { show_furigana: !!aids?.above && on!.furigana, show_romaji: !!aids?.line && on!.romaji, reading_inline: aids?.above?.mode === 'inline' };
 }
 
-const TRANSCRIBERS: Record<string, string> = registry.transcribers;
-/** The model that transcribes a spoken language (a test checks the registry against the pipeline's language modules). */
-export const transcriberOf = (lang: string) => (Object.hasOwn(TRANSCRIBERS, lang) ? TRANSCRIBERS[lang] : 'microsoft/mai-transcribe-2');
+/** The model that transcribes a spoken language: its record's, or the one the rest use. */
+export const transcriberOf = (lang: string) => info(lang)?.spoken?.transcriber ?? 'microsoft/mai-transcribe-2';
 /** Whether the pipeline calls an LLM for the language's reading aids (readings), which costs per source character. */
-export const hasLlmAids = (lang: string) => registry.llmAids.includes(lang);
+export const hasLlmAids = (lang: string) => Object.values(info(lang)?.spoken?.aids ?? {}).some((aid) => aid.by === 'llm');
 
 /** Between translated words on screen: none for languages written without spaces (their segmenter splits words). */
 export const trJoiner = (code: string | null | undefined) => {
