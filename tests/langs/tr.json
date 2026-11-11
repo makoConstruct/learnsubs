@@ -1,0 +1,90 @@
+{
+ "lang": {
+  "iso3": "tur",
+  "quote": [
+   "\"",
+   "\""
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] Anlamıyorum, çok güzel!",
+   "Anlamıyorum, çok güzel!"
+  ],
+  [
+   "- Anlamıyorum, çok güzel!\\N- Anlamıyorum, çok güzel!",
+   "Anlamıyorum, çok güzel! Anlamıyorum, çok güzel!"
+  ],
+  [
+   "{\\an8}Anlamıyorum, çok güzel! ♪",
+   "Anlamıyorum, çok güzel!"
+  ],
+  [
+   "(laughs) Anlamıyorum, çok güzel! *sigh*",
+   "Anlamıyorum, çok güzel!"
+  ]
+ ],
+ "tokens": {
+  "text": "Anlamıyorum, çok güzel!",
+  "words": [
+   {
+    "surface": "Anlamıyorum,",
+    "core": "Anlamıyorum",
+    "reading": "",
+    "roman": "anlamiyorum",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "çok",
+    "core": "çok",
+    "reading": "",
+    "roman": "cok",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "güzel!",
+    "core": "güzel",
+    "reading": "",
+    "roman": "guzel",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "yirmibes"
+  ],
+  [
+   "1984",
+   "bindokuzyuzseksendort"
+  ]
+ ],
+ "compare_key": [
+  "Anlamıyorum, çok güzel!",
+  "anlamiyorumcokguzel"
+ ],
+ "hallucinations": {
+  "hit": [
+   "İzlediğiniz için teşekkür ederim",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Anlamıyorum, çok güzel!"
+  ]
+ },
+ "prompt": null
+}

@@ -1,0 +1,85 @@
+{
+ "lang": {
+  "iso3": "fre",
+  "quote": [
+   "«",
+   "»"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] « Quoi ? » dit-il.",
+   "« Quoi ? » dit-il."
+  ],
+  [
+   "- « Quoi ? » dit-il.\\N- « Quoi ? » dit-il.",
+   "« Quoi ? » dit-il. « Quoi ? » dit-il."
+  ],
+  [
+   "{\\an8}« Quoi ? » dit-il. ♪",
+   "« Quoi ? » dit-il."
+  ],
+  [
+   "(laughs) « Quoi ? » dit-il. *sigh*",
+   "« Quoi ? » dit-il."
+  ],
+  [
+   "« Quoi ? » *cris* dit-il",
+   "« Quoi ? »  dit-il"
+  ]
+ ],
+ "tokens": {
+  "text": "« Quoi ? » dit-il.",
+  "words": [
+   {
+    "surface": "« Quoi ? »",
+    "core": "Quoi",
+    "reading": "",
+    "roman": "quoi",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "dit-il.",
+    "core": "dit-il",
+    "reading": "",
+    "roman": "ditil",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "vingtcinq"
+  ],
+  [
+   "1984",
+   "milleneufcentquatrevingtquatre"
+  ]
+ ],
+ "compare_key": [
+  "« Quoi ? » dit-il.",
+  "quoiditil"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Sous-titrage ST' 501",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "« Quoi ? » dit-il."
+  ]
+ },
+ "prompt": null
+}

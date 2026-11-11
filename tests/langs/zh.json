@@ -1,0 +1,107 @@
+{
+ "lang": {
+  "iso3": "chi",
+  "quote": [
+   "“",
+   "”"
+  ],
+  "joiner": "",
+  "cue_sep": "　",
+  "word_gap": " ",
+  "cased": false,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] 你好！我不知道。",
+   "你好！我不知道。"
+  ],
+  [
+   "- 你好！我不知道。\\N- 你好！我不知道。",
+   "你好！我不知道。 你好！我不知道。"
+  ],
+  [
+   "{\\an8}你好！我不知道。 ♪",
+   "你好！我不知道。"
+  ],
+  [
+   "(laughs) 你好！我不知道。 *sigh*",
+   "你好！我不知道。 *sigh*"
+  ],
+  [
+   "♪ 星空下 ♪",
+   ""
+  ],
+  [
+   "- 你來了\\N- 星空下",
+   "你來了 星空下"
+  ]
+ ],
+ "tokens": {
+  "text": "你好！我不知道。",
+  "words": [
+   {
+    "surface": "你好！",
+    "core": "你好",
+    "reading": "",
+    "roman": "nihao",
+    "pos": "",
+    "kana": "nǐhǎo",
+    "romaji": ""
+   },
+   {
+    "surface": "我",
+    "core": "我",
+    "reading": "",
+    "roman": "wo",
+    "pos": "",
+    "kana": "wǒ",
+    "romaji": ""
+   },
+   {
+    "surface": "不",
+    "core": "不",
+    "reading": "",
+    "roman": "bu",
+    "pos": "",
+    "kana": "bù",
+    "romaji": ""
+   },
+   {
+    "surface": "知道。",
+    "core": "知道",
+    "reading": "",
+    "roman": "zhidao",
+    "pos": "",
+    "kana": "zhīdào",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "ershiwu"
+  ],
+  [
+   "1984",
+   "yiqianjiubaibashisi"
+  ]
+ ],
+ "compare_key": [
+  "你好！我不知道。",
+  "nihaowobuzhidao"
+ ],
+ "hallucinations": {
+  "hit": [
+   "请不吝点赞",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "你好！我不知道。"
+  ]
+ },
+ "prompt": null
+}

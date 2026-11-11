@@ -1,0 +1,99 @@
+{
+ "lang": {
+  "iso3": "eng",
+  "quote": [
+   "“",
+   "”"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] Hello, how are you?",
+   "Hello, how are you?"
+  ],
+  [
+   "- Hello, how are you?\\N- Hello, how are you?",
+   "Hello, how are you? Hello, how are you?"
+  ],
+  [
+   "{\\an8}Hello, how are you? ♪",
+   "Hello, how are you?"
+  ],
+  [
+   "(laughs) Hello, how are you? *sigh*",
+   "Hello, how are you?"
+  ]
+ ],
+ "tokens": {
+  "text": "Hello, how are you?",
+  "words": [
+   {
+    "surface": "Hello,",
+    "core": "Hello",
+    "reading": "",
+    "roman": "hello",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "how",
+    "core": "how",
+    "reading": "",
+    "roman": "how",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "are",
+    "core": "are",
+    "reading": "",
+    "roman": "are",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "you?",
+    "core": "you",
+    "reading": "",
+    "roman": "you",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "twentyfive"
+  ],
+  [
+   "1984",
+   "onethousandninehundredandeightyfour"
+  ]
+ ],
+ "compare_key": [
+  "Hello, how are you?",
+  "hellohowareyou"
+ ],
+ "hallucinations": {
+  "hit": [
+   "THANKS FOR WATCHING!",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Hello, how are you?"
+  ]
+ },
+ "prompt": null
+}

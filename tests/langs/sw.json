@@ -1,0 +1,90 @@
+{
+ "lang": {
+  "iso3": "swa",
+  "quote": [
+   "\"",
+   "\""
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] Habari yako, rafiki?",
+   "Habari yako, rafiki?"
+  ],
+  [
+   "- Habari yako, rafiki?\\N- Habari yako, rafiki?",
+   "Habari yako, rafiki? Habari yako, rafiki?"
+  ],
+  [
+   "{\\an8}Habari yako, rafiki? ♪",
+   "Habari yako, rafiki?"
+  ],
+  [
+   "(laughs) Habari yako, rafiki? *sigh*",
+   "Habari yako, rafiki?"
+  ]
+ ],
+ "tokens": {
+  "text": "Habari yako, rafiki?",
+  "words": [
+   {
+    "surface": "Habari",
+    "core": "Habari",
+    "reading": "",
+    "roman": "habari",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "yako,",
+    "core": "yako",
+    "reading": "",
+    "roman": "yako",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "rafiki?",
+    "core": "rafiki",
+    "reading": "",
+    "roman": "rafiki",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "ishirininatano"
+  ],
+  [
+   "1984",
+   "elfumojamiatisathemanininanne"
+  ]
+ ],
+ "compare_key": [
+  "Habari yako, rafiki?",
+  "habariyakorafiki"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Asante kwa kutazama",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Habari yako, rafiki?"
+  ]
+ },
+ "prompt": null
+}

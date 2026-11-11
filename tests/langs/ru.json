@@ -1,0 +1,90 @@
+{
+ "lang": {
+  "iso3": "rus",
+  "quote": [
+   "«",
+   "»"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] Привет, как дела?",
+   "Привет, как дела?"
+  ],
+  [
+   "- Привет, как дела?\\N- Привет, как дела?",
+   "Привет, как дела? Привет, как дела?"
+  ],
+  [
+   "{\\an8}Привет, как дела? ♪",
+   "Привет, как дела?"
+  ],
+  [
+   "(laughs) Привет, как дела? *sigh*",
+   "Привет, как дела?"
+  ]
+ ],
+ "tokens": {
+  "text": "Привет, как дела?",
+  "words": [
+   {
+    "surface": "Привет,",
+    "core": "Привет",
+    "reading": "",
+    "roman": "privet",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "как",
+    "core": "как",
+    "reading": "",
+    "roman": "kak",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "дела?",
+    "core": "дела",
+    "reading": "",
+    "roman": "dela",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "dvadtsatpyat"
+  ],
+  [
+   "1984",
+   "odnatysyachadevyatsotvosemdesyatchetyre"
+  ]
+ ],
+ "compare_key": [
+  "Привет, как дела?",
+  "privetkakdela"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Продолжение следует...",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Привет, как дела?"
+  ]
+ },
+ "prompt": "You annotate Russian film subtitles for people learning Russian. For each word listed under each line, give\nthe same word, in the same Russian letters, with a combining acute accent (U+0301) on the stressed vowel, as in Russian textbooks (ё needs none; one-syllable words get none) added.\n\nAnnotate each word as it is used in its line. Keep the words exactly as listed, one answer per word, in order.\nA romanisation is lowercase but for names, with no hyphens between syllables or capitals for stress, and letters\nonly: no digits for sounds (not \"3\" or \"7\").\n\n0: Привет, как дела?\n   words: [\"Привет\", \"как\", \"дела\"]\n\nReply with JSON only: {\"lines\": [...1 arrays, one per line, each with one answer per word, in order...]}\nEach answer is a string."
+}

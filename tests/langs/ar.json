@@ -1,0 +1,90 @@
+{
+ "lang": {
+  "iso3": "ara",
+  "quote": [
+   "«",
+   "»"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": true,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] مرحبا، كيف حالك؟",
+   "مرحبا، كيف حالك؟"
+  ],
+  [
+   "- مرحبا، كيف حالك؟\\N- مرحبا، كيف حالك؟",
+   "مرحبا، كيف حالك؟ مرحبا، كيف حالك؟"
+  ],
+  [
+   "{\\an8}مرحبا، كيف حالك؟ ♪",
+   "مرحبا، كيف حالك؟"
+  ],
+  [
+   "(laughs) مرحبا، كيف حالك؟ *sigh*",
+   "مرحبا، كيف حالك؟"
+  ]
+ ],
+ "tokens": {
+  "text": "مرحبا، كيف حالك؟",
+  "words": [
+   {
+    "surface": "مرحبا،",
+    "core": "مرحبا",
+    "reading": "",
+    "roman": "mrhba",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "كيف",
+    "core": "كيف",
+    "reading": "",
+    "roman": "kyf",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "حالك؟",
+    "core": "حالك",
+    "reading": "",
+    "roman": "halk",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "khmsaw'shrwn"
+  ],
+  [
+   "1984",
+   "alfwts'mayeawarb'awthmanwn"
+  ]
+ ],
+ "compare_key": [
+  "مرحبا، كيف حالك؟",
+  "mrhbakyfhalk"
+ ],
+ "hallucinations": {
+  "hit": [
+   "اشتركوا في القناة",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "مرحبا، كيف حالك؟"
+  ]
+ },
+ "prompt": "You annotate Arabic film subtitles for people learning Arabic. For each word listed under each line, give\n(a) the same word, in the same Arabic letters, with full harakat (fatha, kasra, damma, sukun, shadda, tanwin) as the word is pronounced here, in the speaker's dialect where it is dialect added and (b) a simple learner transliteration of how the word is pronounced, Latin letters only (\"kayfa\", \"marhaban\", \"ana\").\n\nAnnotate each word as it is used in its line. Keep the words exactly as listed, one answer per word, in order.\nA romanisation is lowercase but for names, with no hyphens between syllables or capitals for stress, and letters\nonly: no digits for sounds (not \"3\" or \"7\").\n\n0: مرحبا، كيف حالك؟\n   words: [\"مرحبا\", \"كيف\", \"حالك\"]\n\nReply with JSON only: {\"lines\": [...1 arrays, one per line, each with one answer per word, in order...]}\nEach answer is a pair [\"(a)\", \"(b)\"]."
+}

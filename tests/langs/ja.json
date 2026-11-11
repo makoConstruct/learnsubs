@@ -1,0 +1,116 @@
+{
+ "lang": {
+  "iso3": "jpn",
+  "quote": [
+   "「",
+   "」"
+  ],
+  "joiner": "",
+  "cue_sep": "　",
+  "word_gap": " ",
+  "cased": false,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "reazon-ja"
+ },
+ "clean": [
+  [
+   "[music] 「鈴原」は3分間待った。",
+   "[music] 「鈴原」は3分間待った。"
+  ],
+  [
+   "- 「鈴原」は3分間待った。\\N- 「鈴原」は3分間待った。",
+   "- 「鈴原」は3分間待った。　- 「鈴原」は3分間待った。"
+  ],
+  [
+   "{\\an8}「鈴原」は3分間待った。 ♪",
+   "{\\an8}「鈴原」は3分間待った。"
+  ],
+  [
+   "(laughs) 「鈴原」は3分間待った。 *sigh*",
+   "(laughs) 「鈴原」は3分間待った。 *sigh*"
+  ],
+  [
+   "（青葉）鈴原すずはらが来た",
+   "鈴原が来た"
+  ],
+  [
+   "行くぞ～♪",
+   "行くぞ"
+  ]
+ ],
+ "tokens": {
+  "text": "「鈴原」は3分間待った。",
+  "words": [
+   {
+    "surface": "「鈴原」",
+    "core": "鈴原",
+    "reading": "すずはら",
+    "roman": "suzuhara",
+    "pos": "名詞",
+    "kana": "すずはら",
+    "romaji": "suzuhara"
+   },
+   {
+    "surface": "は",
+    "core": "は",
+    "reading": "わ",
+    "roman": "wa",
+    "pos": "助詞",
+    "kana": "は",
+    "romaji": "wa"
+   },
+   {
+    "surface": "3",
+    "core": "3",
+    "reading": "さん",
+    "roman": "san",
+    "pos": "名詞",
+    "kana": "さん",
+    "romaji": "san"
+   },
+   {
+    "surface": "分間",
+    "core": "分間",
+    "reading": "ふんかん",
+    "roman": "funkan",
+    "pos": "名詞",
+    "kana": "ふんかん",
+    "romaji": "funkan"
+   },
+   {
+    "surface": "待った。",
+    "core": "待った",
+    "reading": "まった",
+    "roman": "matta",
+    "pos": "動詞",
+    "kana": "まった",
+    "romaji": "matta"
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "nijuugo"
+  ],
+  [
+   "1984",
+   "senkyuuhyakuhachijuuyon"
+  ]
+ ],
+ "compare_key": [
+  "「鈴原」は3分間待った。",
+  "すずはらは3ふんかんまった"
+ ],
+ "hallucinations": {
+  "hit": [
+   "ご視聴ありがとうございました"
+  ],
+  "miss": [
+   "「鈴原」は3分間待った。",
+   "Subtitles by the Amara.org community"
+  ]
+ },
+ "prompt": null
+}

@@ -1,0 +1,90 @@
+{
+ "lang": {
+  "iso3": "ukr",
+  "quote": [
+   "«",
+   "»"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] Привіт, як справи?",
+   "Привіт, як справи?"
+  ],
+  [
+   "- Привіт, як справи?\\N- Привіт, як справи?",
+   "Привіт, як справи? Привіт, як справи?"
+  ],
+  [
+   "{\\an8}Привіт, як справи? ♪",
+   "Привіт, як справи?"
+  ],
+  [
+   "(laughs) Привіт, як справи? *sigh*",
+   "Привіт, як справи?"
+  ]
+ ],
+ "tokens": {
+  "text": "Привіт, як справи?",
+  "words": [
+   {
+    "surface": "Привіт,",
+    "core": "Привіт",
+    "reading": "",
+    "roman": "pryvit",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "як",
+    "core": "як",
+    "reading": "",
+    "roman": "yak",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "справи?",
+    "core": "справи",
+    "reading": "",
+    "roman": "spravy",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "dvadtsyatp'yat"
+  ],
+  [
+   "1984",
+   "odnatysyachadev'yatsotvisimdesyatchotyry"
+  ]
+ ],
+ "compare_key": [
+  "Привіт, як справи?",
+  "pryvityakspravy"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Дякую за перегляд",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Привіт, як справи?"
+  ]
+ },
+ "prompt": "You annotate Ukrainian film subtitles for people learning Ukrainian. For each word listed under each line, give\nthe same word, in the same Ukrainian letters, with a combining acute accent (U+0301) on the stressed vowel, as in Ukrainian textbooks (one-syllable words get none) added.\n\nAnnotate each word as it is used in its line. Keep the words exactly as listed, one answer per word, in order.\nA romanisation is lowercase but for names, with no hyphens between syllables or capitals for stress, and letters\nonly: no digits for sounds (not \"3\" or \"7\").\n\n0: Привіт, як справи?\n   words: [\"Привіт\", \"як\", \"справи\"]\n\nReply with JSON only: {\"lines\": [...1 arrays, one per line, each with one answer per word, in order...]}\nEach answer is a string."
+}

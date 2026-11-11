@@ -1,0 +1,90 @@
+{
+ "lang": {
+  "iso3": "por",
+  "quote": [
+   "“",
+   "”"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] Olá, tudo bem?",
+   "Olá, tudo bem?"
+  ],
+  [
+   "- Olá, tudo bem?\\N- Olá, tudo bem?",
+   "Olá, tudo bem? Olá, tudo bem?"
+  ],
+  [
+   "{\\an8}Olá, tudo bem? ♪",
+   "Olá, tudo bem?"
+  ],
+  [
+   "(laughs) Olá, tudo bem? *sigh*",
+   "Olá, tudo bem?"
+  ]
+ ],
+ "tokens": {
+  "text": "Olá, tudo bem?",
+  "words": [
+   {
+    "surface": "Olá,",
+    "core": "Olá",
+    "reading": "",
+    "roman": "ola",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "tudo",
+    "core": "tudo",
+    "reading": "",
+    "roman": "tudo",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "bem?",
+    "core": "bem",
+    "reading": "",
+    "roman": "bem",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "vinteecinco"
+  ],
+  [
+   "1984",
+   "milnovecentoseoitentaequatro"
+  ]
+ ],
+ "compare_key": [
+  "Olá, tudo bem?",
+  "olatudobem"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Legendas pela comunidade",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Olá, tudo bem?"
+  ]
+ },
+ "prompt": null
+}

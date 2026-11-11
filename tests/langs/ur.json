@@ -1,0 +1,94 @@
+{
+ "lang": {
+  "iso3": "urd",
+  "quote": [
+   "\"",
+   "\""
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": true,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] آپ كيسے ہيں؟",
+   "آپ کیسے ہیں؟"
+  ],
+  [
+   "- آپ كيسے ہيں؟\\N- آپ كيسے ہيں؟",
+   "آپ کیسے ہیں؟ آپ کیسے ہیں؟"
+  ],
+  [
+   "{\\an8}آپ كيسے ہيں؟ ♪",
+   "آپ کیسے ہیں؟"
+  ],
+  [
+   "(laughs) آپ كيسے ہيں؟ *sigh*",
+   "آپ کیسے ہیں؟"
+  ],
+  [
+   "آپ كيسے ہيں",
+   "آپ کیسے ہیں"
+  ]
+ ],
+ "tokens": {
+  "text": "آپ كيسے ہيں؟",
+  "words": [
+   {
+    "surface": "آپ",
+    "core": "آپ",
+    "reading": "",
+    "roman": "ap",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "كيسے",
+    "core": "كيسے",
+    "reading": "",
+    "roman": "kysye",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "ہيں؟",
+    "core": "ہيں",
+    "reading": "",
+    "roman": "hyn",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   ""
+  ],
+  [
+   "1984",
+   ""
+  ]
+ ],
+ "compare_key": [
+  "آپ كيسے ہيں؟",
+  "apkysyehyn"
+ ],
+ "hallucinations": {
+  "hit": [
+   "دیکھنے کا شکریہ",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "آپ كيسے ہيں؟"
+  ]
+ },
+ "prompt": "You annotate Urdu film subtitles for people learning Urdu. For each word listed under each line, give\nthe word in Roman Urdu as Urdu speakers type it, as pronounced (\"nahin\", \"kya\", \"hai\", \"aap\").\n\nAnnotate each word as it is used in its line. Keep the words exactly as listed, one answer per word, in order.\nA romanisation is lowercase but for names, with no hyphens between syllables or capitals for stress, and letters\nonly: no digits for sounds (not \"3\" or \"7\").\n\n0: آپ كيسے ہيں؟\n   words: [\"آپ\", \"كيسے\", \"ہيں\"]\n\nReply with JSON only: {\"lines\": [...1 arrays, one per line, each with one answer per word, in order...]}\nEach answer is a string."
+}

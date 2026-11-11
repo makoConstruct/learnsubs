@@ -1,0 +1,90 @@
+{
+ "lang": {
+  "iso3": "ind",
+  "quote": [
+   "\"",
+   "\""
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] Apa kabar, teman?",
+   "Apa kabar, teman?"
+  ],
+  [
+   "- Apa kabar, teman?\\N- Apa kabar, teman?",
+   "Apa kabar, teman? Apa kabar, teman?"
+  ],
+  [
+   "{\\an8}Apa kabar, teman? ♪",
+   "Apa kabar, teman?"
+  ],
+  [
+   "(laughs) Apa kabar, teman? *sigh*",
+   "Apa kabar, teman?"
+  ]
+ ],
+ "tokens": {
+  "text": "Apa kabar, teman?",
+  "words": [
+   {
+    "surface": "Apa",
+    "core": "Apa",
+    "reading": "",
+    "roman": "apa",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "kabar,",
+    "core": "kabar",
+    "reading": "",
+    "roman": "kabar",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "teman?",
+    "core": "teman",
+    "reading": "",
+    "roman": "teman",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "duapuluhlima"
+  ],
+  [
+   "1984",
+   "seribusembilanratusdelapanpuluhempat"
+  ]
+ ],
+ "compare_key": [
+  "Apa kabar, teman?",
+  "apakabarteman"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Terima kasih telah menonton",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Apa kabar, teman?"
+  ]
+ },
+ "prompt": null
+}

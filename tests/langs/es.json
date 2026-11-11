@@ -1,0 +1,90 @@
+{
+ "lang": {
+  "iso3": "spa",
+  "quote": [
+   "«",
+   "»"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] ¿Qué tal, amigo?",
+   "¿Qué tal, amigo?"
+  ],
+  [
+   "- ¿Qué tal, amigo?\\N- ¿Qué tal, amigo?",
+   "¿Qué tal, amigo? ¿Qué tal, amigo?"
+  ],
+  [
+   "{\\an8}¿Qué tal, amigo? ♪",
+   "¿Qué tal, amigo?"
+  ],
+  [
+   "(laughs) ¿Qué tal, amigo? *sigh*",
+   "¿Qué tal, amigo?"
+  ]
+ ],
+ "tokens": {
+  "text": "¿Qué tal, amigo?",
+  "words": [
+   {
+    "surface": "¿Qué",
+    "core": "Qué",
+    "reading": "",
+    "roman": "que",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "tal,",
+    "core": "tal",
+    "reading": "",
+    "roman": "tal",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "amigo?",
+    "core": "amigo",
+    "reading": "",
+    "roman": "amigo",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "veinticinco"
+  ],
+  [
+   "1984",
+   "milnovecientosochentaycuatro"
+  ]
+ ],
+ "compare_key": [
+  "¿Qué tal, amigo?",
+  "quetalamigo"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Subtítulos por la comunidad",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "¿Qué tal, amigo?"
+  ]
+ },
+ "prompt": null
+}

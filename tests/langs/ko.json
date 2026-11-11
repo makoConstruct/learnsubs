@@ -1,0 +1,90 @@
+{
+ "lang": {
+  "iso3": "kor",
+  "quote": [
+   "“",
+   "”"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] 안녕하세요? 학교에 갔어요.",
+   "안녕하세요? 학교에 갔어요."
+  ],
+  [
+   "- 안녕하세요? 학교에 갔어요.\\N- 안녕하세요? 학교에 갔어요.",
+   "안녕하세요? 학교에 갔어요. 안녕하세요? 학교에 갔어요."
+  ],
+  [
+   "{\\an8}안녕하세요? 학교에 갔어요. ♪",
+   "안녕하세요? 학교에 갔어요."
+  ],
+  [
+   "(laughs) 안녕하세요? 학교에 갔어요. *sigh*",
+   "안녕하세요? 학교에 갔어요."
+  ]
+ ],
+ "tokens": {
+  "text": "안녕하세요? 학교에 갔어요.",
+  "words": [
+   {
+    "surface": "안녕하세요?",
+    "core": "안녕하세요",
+    "reading": "",
+    "roman": "annyeonghaseyo",
+    "pos": "",
+    "kana": "",
+    "romaji": "annyeonghaseyo"
+   },
+   {
+    "surface": "학교에",
+    "core": "학교에",
+    "reading": "",
+    "roman": "haggyoe",
+    "pos": "",
+    "kana": "",
+    "romaji": "haggyoe"
+   },
+   {
+    "surface": "갔어요.",
+    "core": "갔어요",
+    "reading": "",
+    "roman": "gasseoyo",
+    "pos": "",
+    "kana": "",
+    "romaji": "gasseoyo"
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "isibo"
+  ],
+  [
+   "1984",
+   "ceongubaegpalsibsa"
+  ]
+ ],
+ "compare_key": [
+  "안녕하세요? 학교에 갔어요.",
+  "annyeonghaseyohaggyoegasseoyo"
+ ],
+ "hallucinations": {
+  "hit": [
+   "시청해주셔서 감사합니다",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "안녕하세요? 학교에 갔어요."
+  ]
+ },
+ "prompt": null
+}

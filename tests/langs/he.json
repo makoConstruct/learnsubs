@@ -1,0 +1,90 @@
+{
+ "lang": {
+  "iso3": "heb",
+  "quote": [
+   "\"",
+   "\""
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": true,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] שלום, מה שלומך?",
+   "שלום, מה שלומך?"
+  ],
+  [
+   "- שלום, מה שלומך?\\N- שלום, מה שלומך?",
+   "שלום, מה שלומך? שלום, מה שלומך?"
+  ],
+  [
+   "{\\an8}שלום, מה שלומך? ♪",
+   "שלום, מה שלומך?"
+  ],
+  [
+   "(laughs) שלום, מה שלומך? *sigh*",
+   "שלום, מה שלומך?"
+  ]
+ ],
+ "tokens": {
+  "text": "שלום, מה שלומך?",
+  "words": [
+   {
+    "surface": "שלום,",
+    "core": "שלום",
+    "reading": "",
+    "roman": "shlvm",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "מה",
+    "core": "מה",
+    "reading": "",
+    "roman": "mh",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   },
+   {
+    "surface": "שלומך?",
+    "core": "שלומך",
+    "reading": "",
+    "roman": "shlvmk",
+    "pos": "",
+    "kana": "",
+    "romaji": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "'shrymvchmsh"
+  ],
+  [
+   "1984",
+   "alptsh'mavtshmvnymvarv'"
+  ]
+ ],
+ "compare_key": [
+  "שלום, מה שלומך?",
+  "shlvmmhshlvmk"
+ ],
+ "hallucinations": {
+  "hit": [
+   "תודה שצפיתם",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "שלום, מה שלומך?"
+  ]
+ },
+ "prompt": "You annotate Hebrew film subtitles for people learning Hebrew. For each word listed under each line, give\n(a) the same word, in the same Hebrew letters, with full niqqud (vowel points, and dagesh and shin/sin dots) as the word is pronounced in modern Israeli Hebrew added and (b) a simple learner transliteration of how the word is pronounced in modern Israeli Hebrew, Latin letters only (\"shalom\", \"ma nishma\").\n\nAnnotate each word as it is used in its line. Keep the words exactly as listed, one answer per word, in order.\nA romanisation is lowercase but for names, with no hyphens between syllables or capitals for stress, and letters\nonly: no digits for sounds (not \"3\" or \"7\").\n\n0: שלום, מה שלומך?\n   words: [\"שלום\", \"מה\", \"שלומך\"]\n\nReply with JSON only: {\"lines\": [...1 arrays, one per line, each with one answer per word, in order...]}\nEach answer is a pair [\"(a)\", \"(b)\"]."
+}
