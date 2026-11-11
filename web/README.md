@@ -30,7 +30,12 @@ npm test              # the renderer port against render.py's output, and the fi
 - `src/lib/fingerprint.ts`: identifies a video file from its size and 16 sampled 64 KB chunks (BLAKE3).
 - `src/lib/cowatch/`: watching together (`../docs/superpowers/specs/2026-11-03-cowatch-room-mesh-design.md`). A film and its learnsub travel through a mesh of
   WebRTC data channels (`swarm.ts`, `neighbour.ts`: each peer trades pieces with a few neighbours, STUN by default,
-  optional TURN); `src/service-worker.ts` turns the arriving bytes into a URL the `<video>` plays.
+  optional TURN); `src/service-worker.ts` turns the arriving bytes into a URL the `<video>` plays. Every connection is
+  made by `dialler.ts`, which the room's links, a film's swarm and each neighbour's further lanes each hold one of
+  (`../docs/superpowers/specs/2026-11-11-cowatch-dialler-design.md`): a dial, its second try the other way, one link
+  when two peers dial each other. A film's signals go by the session: over room links, and through Convex only for a
+  peer's way into the film. A film neighbour the room's graph can't reach is dialled a room link over the film link
+  (`room/links.ts` `mendOver`).
   Chat, presence, the film on, playback and control go between the browsers too, signed by their authors, over a few
   room links each (`room/`). Convex (`convex/cowatch.ts`) keeps only what it takes to get connected: each browser's
   row, a short list of whom a newcomer can dial (the door list), signals the room links can't carry and grants of

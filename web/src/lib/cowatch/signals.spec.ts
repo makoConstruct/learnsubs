@@ -49,7 +49,7 @@ describe('signal delivery', () => {
 		const calls = delivered.mock.calls.length;
 		box.update([offer]); await box.drain();
 		expect(delivered).toHaveBeenCalledTimes(calls);
-		expect(delivered).toHaveBeenLastCalledWith(host.key, FILM);
+		expect(delivered).toHaveBeenLastCalledWith(host.key, FILM, 1); // with its place among the sender's signals
 		box.close();
 	});
 	// Convex keeps a signal a while after it's handled (cowatch.ts signal): it comes again with every change to the inbox.
@@ -104,7 +104,7 @@ describe('signal delivery', () => {
 		];
 		box.update([...bad, await row('good')]); // after them, so it shows they're done with
 		await vi.waitFor(() => expect(delivered).toHaveBeenCalledTimes(1));
-		expect(delivered).toHaveBeenCalledWith(host.key, FILM);
+		expect(delivered).toHaveBeenCalledWith(host.key, FILM, 1);
 		expect(onRoom).not.toHaveBeenCalled(); expect(invalid).not.toHaveBeenCalled();
 		box.close();
 	});

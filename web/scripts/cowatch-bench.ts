@@ -131,7 +131,7 @@
 // is started with `nice -n 10` over SSH.
 //
 // No Convex: the bootstrap's signalling goes through this script, as in e2e/peer-relay.spec.ts, and is counted per
-// peer; signals relayed through the mesh are counted by each swarm. As the session does (mesh-network.svelte.ts), each
+// peer. As the session does (mesh-network.svelte.ts), each
 // swarm is told the film's source with the roster, so it dials the source back itself once it is no neighbour
 // (backToSource), and a viewer left with no neighbour joins again after 2 s, doubling to 10 s while that fails; each
 // such isolation, and how long until the viewer had a neighbour again, is in the summary (`isolated`).
@@ -374,7 +374,7 @@ async function proxy(viewer: string, c: string): Promise<string | null> {
 	return parts.join(' ');
 }
 /** In each page when impaired: every peer connection learns the other end's candidates only through the proxy, whether
- * they came by the bench's signalling or over another data channel (relayed through the mesh, or a further lane's). */
+ * they came by the bench's signalling or over another data channel (a further lane's, over its neighbour's first). */
 const IMPAIR = `(() => {
 	const Native = RTCPeerConnection;
 	window.RTCPeerConnection = class extends Native {
@@ -506,7 +506,7 @@ type Swarm = { diagnostics: Map<string, Diagnostic>; downloaded: number; uploade
 	welcome: { sizes: [number, number] } | null; progress(): number; read(r: number, start: number, end: number, first: boolean): Promise<Uint8Array>;
 	piece(r: number, i: number, extraCritical?: boolean): Promise<Uint8Array>;
 	onSignal(from: string, s: unknown): Promise<void>; close(): void;
-	relayed?: number; forceNat?: string; neighbours?: ReadonlyMap<string, { lanes: BenchLane[] }>; dupBy?: Record<string, number>; stalls?: { lanes: number; neighbours: number }; lost?: Record<string, unknown>[]; waits?: { moves: number; hedges: number; quiet?: number }; startFrom?: Record<string, number>;
+	forceNat?: string; neighbours?: ReadonlyMap<string, { lanes: BenchLane[] }>; dupBy?: Record<string, number>; stalls?: { lanes: number; neighbours: number }; lost?: Record<string, unknown>[]; waits?: { moves: number; hedges: number; quiet?: number }; startFrom?: Record<string, number>;
 	askedBy?: Record<string, number>;
 	split?: { off: boolean; saturated: boolean; U: number; targets: Record<number, Record<string, number>>; sent: Record<string, number>; inputs?: { id: string; capacity: number; min?: boolean; rx: number | null }[] };
 	join?(candidates: string[]): Promise<boolean>; roster?(peers: { id: string; lag: number }[], source?: string | null): void;
@@ -528,7 +528,7 @@ type Isolation = { at: number; back: number | null };
  * candidate's port]. */
 type LaneStats = Record<string, { peer: string; lane: number; rows: (number | null)[][] }>;
 type BenchTap = { emit(kind: string, data: unknown): void };
-type Bench = Window & { swarm: Swarm; player?: Player; playerSeek?: (r: { pos: number; at: number }) => void; tap?: BenchTap; tapSocket?: { onmessage: ((e: { data: string }) => void) | null }; benchTap: (text: string) => Promise<void>; benchReady: () => Promise<void>; videoBuffered?: () => number; queueLog?: QueueLog; raw: Raw; isolations: Isolation[]; laneStats?: LaneStats; benchIsolated: () => Promise<void>; carry: { in: number; out: number; dup: number; relayed: number; lanes: number; drops: number };
+type Bench = Window & { swarm: Swarm; player?: Player; playerSeek?: (r: { pos: number; at: number }) => void; tap?: BenchTap; tapSocket?: { onmessage: ((e: { data: string }) => void) | null }; benchTap: (text: string) => Promise<void>; benchReady: () => Promise<void>; videoBuffered?: () => number; queueLog?: QueueLog; raw: Raw; isolations: Isolation[]; laneStats?: LaneStats; benchIsolated: () => Promise<void>; carry: { in: number; out: number; dup: number; lanes: number; drops: number };
 	make: () => Promise<void>; signal: (to: string, s: unknown) => Promise<void>; rawSignal: (to: string, s: unknown) => Promise<void>;
 	room?: BenchRoom; roomSignal: (to: string, r: WireRec) => Promise<boolean>; roomDoor: () => Promise<string[]> };
 /** A record as it crosses the bench: its signature as numbers. */
@@ -744,7 +744,7 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 			for (let i = 0; i < size; i++) bytes[i] = i % 251;
 			file = new File([bytes], 'bench.mp4', { type: 'video/mp4' });
 		}
-		w.carry = { in: 0, out: 0, dup: 0, relayed: 0, lanes: 0, drops: 0 };
+		w.carry = { in: 0, out: 0, dup: 0, lanes: 0, drops: 0 };
 		w.isolations = [];
 		if (laneStats) {
 			// Each lane's peer connection every second (--lane-stats), from this end, whichever swarm the page has now.
@@ -773,7 +773,7 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 		w.make = async () => {
 			const prev = w.swarm;
 			if (prev) {
-				w.carry = { in: w.carry.in + prev.downloaded, out: w.carry.out + prev.uploaded, dup: w.carry.dup + prev.duplicated, relayed: w.carry.relayed + (prev.relayed ?? 0),
+				w.carry = { in: w.carry.in + prev.downloaded, out: w.carry.out + prev.uploaded, dup: w.carry.dup + prev.duplicated,
 					lanes: w.carry.lanes + (prev.stalls?.lanes ?? 0), drops: w.carry.drops + (prev.stalls?.neighbours ?? 0) };
 				prev.close();
 			}
@@ -1081,7 +1081,7 @@ async function play(s: Spec) {
 		join: Number(opt.join), lead: LEAD, vbr: VBR, duration: DURATION, late: goAt === null ? null : room });
 }
 
-type Sample = { t: number; peers: Record<string, { state?: Record<string, unknown>; have: number; in: number; out: number; dup: number; relayed: number; neighbours: number; lanes: number; drops: number; player?: Player;
+type Sample = { t: number; peers: Record<string, { state?: Record<string, unknown>; have: number; in: number; out: number; dup: number; neighbours: number; lanes: number; drops: number; player?: Player;
 	pcs?: Raw['perPc'] }> };
 async function sample(prev?: Sample['peers']): Promise<Sample['peers']> {
 	const out: Sample['peers'] = {};
@@ -1134,8 +1134,8 @@ async function sample(prev?: Sample['peers']): Promise<Sample['peers']> {
 					dupBy: x.dupBy, askBy: x.askBy };
 			};
 			const raw = w.raw as Raw | undefined;
-			if (raw) return { have: 0, in: raw.got, out: raw.sent, dup: 0, relayed: 0, neighbours: 0, lanes: 0, drops: 0, pcs: raw.perPc };
-			return { have: sw.progress(), in: c.in + sw.downloaded, out: c.out + sw.uploaded, dup: c.dup + sw.duplicated, relayed: c.relayed + (sw.relayed ?? 0),
+			if (raw) return { have: 0, in: raw.got, out: raw.sent, dup: 0, neighbours: 0, lanes: 0, drops: 0, pcs: raw.perPc };
+			return { have: sw.progress(), in: c.in + sw.downloaded, out: c.out + sw.uploaded, dup: c.dup + sw.duplicated,
 				neighbours: sw.neighbours?.size ?? 0, lanes: c.lanes + (sw.stalls?.lanes ?? 0), drops: c.drops + (sw.stalls?.neighbours ?? 0),
 				...(w.player && { player: { ...w.player } }), ...(withState && { state: state() }) };
 		}, opt.state!);
@@ -1507,7 +1507,7 @@ async function main() {
 		const row = { peer: s.name, machine: s.machine, source: s.source, nat: s.nat, cap: s.net.up || null,
 			mbit: s.source ? null : +mbit(p.in, span).toFixed(1), complete: done[s.name] ?? null, have: +p.have.toFixed(3),
 			duplicated: p.in ? +(p.dup / p.in * 100).toFixed(1) : 0, upMbit: +up.toFixed(1), upShare: s.net.up ? +(up / s.net.up * 100).toFixed(0) : null,
-			convex: c, controlP95: control[s.name]?.p95 ?? null, control: control[s.name] ?? null, relayed: p.relayed, neighbours: p.neighbours, stallLanes: p.lanes, stallDrops: p.drops, left: left[s.name] ?? null, rejoined: rejoined[s.name] ?? null,
+			convex: c, controlP95: control[s.name]?.p95 ?? null, control: control[s.name] ?? null, neighbours: p.neighbours, stallLanes: p.lanes, stallDrops: p.drops, left: left[s.name] ?? null, rejoined: rejoined[s.name] ?? null,
 			...(iso[s.name] && { isolated: iso[s.name] }),
 			...(p.player && { startup: startup === null ? null : +startup.toFixed(1), joinS: +(joined[s.name] - began[s.name]).toFixed(1),
 				metaS: p.player.meta < 0 ? null : +(joined[s.name] - began[s.name] + p.player.meta).toFixed(1),
@@ -1517,7 +1517,7 @@ async function main() {
 		const state = s.source ? 'source' : row.complete ? `complete ${row.complete.toFixed(0)}s` : `${(p.have * 100).toFixed(0)}% at end`;
 		console.log(`  ${s.name.padEnd(6)} ${s.source ? ''.padStart(13) : `${String(row.mbit).padStart(6)} Mbit/s`} ${state.padEnd(13)} (${row.duplicated}% twice)` +
 			`  up ${row.upMbit} Mbit/s${row.upShare !== null ? ` (${row.upShare}% of ${s.net.up})` : ''}` +
-			`  convex ${c.sent} sent, ${c.dials} dials (${c.onDials} signals), ${c.joins} joins, ${c.room} room signals  relayed ${p.relayed}  stall-closed lanes ${p.lanes}, neighbours dropped ${p.drops}` +
+			`  convex ${c.sent} sent, ${c.dials} dials (${c.onDials} signals), ${c.joins} joins, ${c.room} room signals  stall-closed lanes ${p.lanes}, neighbours dropped ${p.drops}` +
 			(p.player ? `  player: played ${row.played}s, ${row.stalled}s stalled (${row.stalls} stalls), startup ${row.startup === null ? 'never' : `${row.startup}s`} (join ${row.joinS}s, meta ${row.metaS ?? 'never'}${row.metaS === null ? '' : 's'}) = ` +
 				`${x(row.vsStar)} T_star ${tStar?.toFixed(1)}s, ${x(row.vsOpt)} T* ${tOpt?.toFixed(1)}s` : '') +
 			(row.left !== null ? `  left ${row.left.toFixed(0)}s` : '') +

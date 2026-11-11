@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Candidates, compactJson, failure, familyOf, pairFamily, parseCandidateLine, probe, probeMapping } from './webrtc';
+import { Candidates, compactJson, failure, familyOf, pairFamily, parseCandidateLine, probe, probeMapping, signalBody } from './webrtc';
 import { Fault } from '../fault';
 import { STUN_SERVERS } from '../../../convex/cowatchIce';
 
@@ -256,6 +256,16 @@ describe('mapping probe', () => {
 		expect(await mapping).toBe('unknown');
 		expect(stuck.pc.close).toHaveBeenCalledOnce();
 		expect(await probeMapping({}, () => { throw new Error('no WebRTC'); })).toBe('unknown');
+	});
+});
+
+describe('what an offer says it is for', () => {
+	it('is kept on an offer and on a request for one, when true; anything else is dropped, and an answer says nothing', () => {
+		expect(signalBody({ k: 'offer', sdp: 'o', join: true, extra: true })).toEqual({ k: 'offer', sdp: 'o', join: true, extra: true });
+		expect(signalBody({ k: 'reverse', join: true })).toEqual({ k: 'reverse', join: true });
+		expect(signalBody({ k: 'offer', sdp: 'o', join: 1, extra: 'yes' })).toEqual({ k: 'offer', sdp: 'o' });
+		expect(signalBody({ k: 'answer', sdp: 'a', join: true, extra: true })).toEqual({ k: 'answer', sdp: 'a' });
+		expect(signalBody({ k: 'cancel', join: true })).toEqual({ k: 'cancel' });
 	});
 });
 

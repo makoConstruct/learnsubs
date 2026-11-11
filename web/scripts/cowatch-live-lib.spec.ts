@@ -85,9 +85,9 @@ describe('the summary', () => {
 		cachedTemplate: 'cached {percent}%', pageErrors: {}, started: 0, ended: 600_000, endedBy: 'time',
 		proxy: { lateness: { n: 10, p50: 0.1, p99: 1, max: 2 }, through: through([[1, 'Sim_1', 'Sim_2', 1, 0, 2e6]]) },
 		samples: [
-			sample('Sim 1', 10, { opened: { 'room/2': 4600, 'film/9': 4800 }, video: { t: 0, paused: true, ready: 4, buffered: 12 }, roster: [me('Sim 1', 'cached 40%'), { name: 'jmz', you: false, seed: true, where: 'has the film' }],
-				pcs: [{ labels: 'film/9', state: 'connected', rttMs: 40 }, { labels: 'room/2', state: 'connected', rttMs: 120 }], calls: { 'mutation cowatch:join': 1, 'result cowatch:signals': 3 } }),
-			sample('Sim 1', 20, { opened: { 'room/2': 4600, 'film/9': 4800 }, roster: [me('Sim 1', 'full seed', true)], pcs: [{ labels: 'film/9', state: 'connected', rttMs: 60 }, { labels: 'x', state: 'closed', rttMs: 900 }],
+			sample('Sim 1', 10, { opened: { 'room/2': 4600, 'film/10': 4800 }, video: { t: 0, paused: true, ready: 4, buffered: 12 }, roster: [me('Sim 1', 'cached 40%'), { name: 'jmz', you: false, seed: true, where: 'has the film' }],
+				pcs: [{ labels: 'film/10', state: 'connected', rttMs: 40 }, { labels: 'room/2', state: 'connected', rttMs: 120 }], calls: { 'mutation cowatch:join': 1, 'result cowatch:signals': 3 } }),
+			sample('Sim 1', 20, { opened: { 'room/2': 4600, 'film/10': 4800 }, roster: [me('Sim 1', 'full seed', true)], pcs: [{ labels: 'film/10', state: 'connected', rttMs: 60 }, { labels: 'x', state: 'closed', rttMs: 900 }],
 				calls: { 'mutation cowatch:join': 1, 'result cowatch:signals': 3 } }),
 			sample('Sim 2', 16, { roster: [me('Sim 2', 'cached 12%')], load: 9 }),
 			sample('Sim 2', 26, { roster: [me('Sim 2', 'cached 55%')], notice: ['Couldn’t connect'] })

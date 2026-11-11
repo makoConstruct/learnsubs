@@ -8,11 +8,12 @@ import type { Range } from './meta';
 import { buffered, linkTelemetry, type Telemetry } from './telemetry';
 import { tuning } from './pace';
 import { choose, CRITICAL, eec, LATER, laterOrder, nearHead, order, SOON, EXTRA_CRITICAL, extraCriticalRead, weight, windows, type Priority } from './picker';
-import { bitmap, BLOCK, blockKey, details, matches, MAX_PIECES, MAX_TTL, message, META, pexes, PIECE, VIDEO, type Details, type Expected, type Hello, type Msg } from './protocol';
+import { bitmap, BLOCK, blockKey, details, matches, MAX_PIECES, message, META, pexes, PIECE, VIDEO, type Details, type Expected, type Hello, type Msg } from './protocol';
 import { hedge, MAX_MOVES, prior, reroute, started, type Asked, type Holding, type Pending, type Plan, type Why } from './scheduler';
 import { Drr, targets, type Want } from './share';
 import { waitFor, waitForPieces } from './wait';
-import { CHANNEL, DIAL_MS, Link, type FrameView } from './transport';
+import { Dialler, type About, type Group, type How } from './dialler';
+import { CHANNEL, Link, type FrameView } from './transport';
 import { ConnectionError, DEFAULT_ICE, failure, FRAME, HEADER, within, type Diagnostic, type Failure, type Ice, type Signal, type SignalBody, type Stage } from './webrtc';
 export type { Signal } from './webrtc';
 
@@ -21,8 +22,9 @@ export type { Signal } from './webrtc';
  * pieces, and pieces into BLOCKs; a peer asks for each block the neighbour best placed to send it, of those that have
  * the piece or are fetching it (a block of a piece on its way is sent on as soon as it has come).
  *
- * The session's signals (over room links, else Convex) reach a peer's first connection only (`join`). Through it the peer learns the mesh by peer exchange (`pex`),
- * and dials the rest with signals relayed hop by hop through its neighbours. A neighbour's further lanes are signalled
+ * Every link is made by a dialler (dialler.ts), and a film's signals go by the session. A peer's way in (`join`) goes
+ * over room links, else through Convex. Through it the peer learns the mesh by peer exchange (`pex`), and dials the
+ * rest over room links only: a further neighbour never costs a Convex call. A neighbour's further lanes are signalled
  * over its first (neighbour.ts).
  *
  * Every peer fetches the whole film, from where its video is reading on (then wrapping round to the start): what the
@@ -51,23 +53,18 @@ const CARD = CARD_MS / BEAT_MS; // ... this peer's card written, and new cards p
 const HELLO_MS = 3000; // the other end's hello comes this soon after the channel opens
 const NAT_MS = 3000; // candidates gathered this long to tell this peer's NAT
 const LEAVE_MS = 1000; // a complete neighbour let go closes after this: its last word, this peer's entry, gets there first
-const DUPLICATE_MS = 3000; // of two links to one peer, the one let go closes after this: the other end chooses it too meanwhile
+const DUPLICATE_MS = 3000; // a relayed link replaced by a direct one closes after this: the other end takes the new one too meanwhile
 const CAPACITY_S = 10; // upload averaged over this, for capacity
 const SPARE_TICKS = 10; // ... and send queues sampled this many ticks back, for spare
 const WANT_MS = 5000; // upload under 90% of capacity this long, while others lack pieces this peer has: it wants neighbours
-const MAX_BACK = 64; // peers remembered with the neighbour their relayed signals came through
 const DIRECT_MS = 30_000, DIRECT_MAX_MS = 5 * 60_000; // a relayed neighbour is tried directly after this, doubling up to the max
-const REST_MS = 10_000; // a peer that was full, or was dropped to make room, isn't dialled through the mesh again for this long; one dropped isn't taken back either
+const REST_MS = 10_000; // a peer that was full, or was dropped to make room, isn't dialled as a further neighbour again for this long; one dropped isn't taken back either
 // Failures that mean a pair can't connect. Not `answer`: a relayed offer that got none may only have been lost on the way.
 const UNREACHABLE: readonly Stage[] = ['ice', 'channel'];
 const ENTRY_STALE_MS = 60_000; // a peer's entry not heard of for this long is forgotten: it left, or nobody reaches it
 const SOURCE_MS = 2000, SOURCE_MAX_MS = 10_000; // the source dialled back through Convex after this, doubling up to the max
 
 type Bytes = Uint8Array<ArrayBuffer>;
-type Via = 'convex' | 'mesh' | 'sure'; // 'convex': the session's signals, over room links if it can; 'sure': through Convex, a first try lost
-type Group = { done: boolean };
-
-const rid = () => Math.random().toString(36).slice(2, 10);
 /** A peer's place, for piece `i`, in who fetches a piece two viewers both fetch (defers): a hash of both, so it differs
  * from piece to piece. */
 export const rank = (id: string, i: number) => {
@@ -101,8 +98,6 @@ export class Swarm {
 	/** ... by the reason of the block's later ask (scheduler.ts Why), or `late`: on a lane its ask had been dropped from;
 	 * `:start` while buffering to start. */
 	readonly dupBy: Record<string, number> = {};
-	/** Relayed signals this peer sent or passed on. */
-	relayed = 0;
 	/** Further lanes closed as stuck, and neighbours given up on as silent. */
 	readonly stalls = { lanes: 0, neighbours: 0 };
 	/** Neighbours lost to a failure in transfer, with their lanes' state then (the latest 20; a diagnostic). */
@@ -118,16 +113,12 @@ export class Swarm {
 	private host: NeighbourHost;
 	private links = new Map<string, Link>();
 	private inboxes = new WeakMap<Link, unknown[]>(); // what a first link has said and nobody has read yet
-	private reversed = new Set<string>(); // Dials asking the other end to create the offer.
-	private retired = new Set<string>(); // Ignore late descriptions/candidates from cancelled attempts.
-	private preferred = new Map<string, boolean>(); // The negotiation direction that actually worked for this pair.
-	private earlyIce = new Map<string, { from: string; candidates: (RTCIceCandidateInit | null)[]; timer: ReturnType<typeof setTimeout> }>();
-	private back = new Map<string, string>(); // the neighbour each peer's relayed signals last came through
-	private dialling = new Map<string, number>(); // dials under way, through Convex or the mesh, to each peer
+	private dialler: Dialler; // makes its links to other peers (dialler.ts); a neighbour's further lanes are that neighbour's
+	private dialling = new Map<string, number>(); // this peer's dials under way to each peer
 	private directs = new Map<string, { at: number; wait: number; busy: boolean; tries: number }>(); // relayed neighbours' next try at a direct link
 	private rests = new Map<string, { until: number; letGo: boolean }>(); // until when each peer isn't dialled through the mesh
 	private leaving = new Set<string>(); // complete neighbours being let go (leaveSeeds)
-	private incoming = new Map<string, Promise<Neighbour>>(); // handshakes with peers that dialled this one
+	private greetings = new Map<Link, Promise<Neighbour>>(); // the hellos under way, one a link, whichever end dialled
 	private accepting = 0; // ... that count towards the neighbour limit
 	private greeting = new Set<() => void>(); // hellos waiting for the film's details
 	private learning: Promise<void> | undefined;
@@ -189,7 +180,12 @@ export class Swarm {
 	readonly split = { off: true, saturated: false, U: 0, targets: {} as Record<number, Record<string, number>>, sent: {} as Record<string, number>, inputs: [] as Want[] };
 	/** Whether a dial's signals to a peer go through Convex (`sure`: they're sent so): its descriptions then go whole
 	 * (transport.ts). Lanes' never do. */
-	throughConvex: (to: string, link: string, sure: boolean) => boolean = () => false;
+	throughConvex: (to: string, link: string, how: How) => boolean = () => false;
+	/** A signed room signal that a neighbour sent over its film link (`carry` at its end): the room's. */
+	onroom: (from: string, data: string) => void = () => {};
+	/** Whether the session can signal `to` without Convex (over room links): only such a peer is dialled as a further
+	 * neighbour. */
+	reachable: (to: string) => boolean = () => true;
 	private beats = 0;
 	private cards = new Cards(); // its own telemetry card and the newest of each room peer's
 	private cardBefore: Telemetry | null = null; // its telemetry at its previous card
@@ -200,7 +196,9 @@ export class Swarm {
 	constructor(
 		readonly film: string,
 		readonly me: string,
-		private signal: (to: string, s: Signal, sure?: boolean) => Promise<unknown>,
+		/** The session's one path for a film's signals: over room links; for a `join`, else through Convex (session.svelte.ts
+		 * sendFilmSignal). It rejects when it has no way it may use. */
+		private signal: (to: string, s: Signal, how: How) => Promise<unknown>,
 		private source: { meta: Bytes; file: File } | null,
 		private ice: Ice = async () => DEFAULT_ICE,
 		/** On a peer without the file: what the room says the film is. */
@@ -210,8 +208,17 @@ export class Swarm {
 		this.store = new Pieces(source ? null : film);
 		this.store.onchange = () => { if (!this.closed) this.onpiece(); };
 		this.welcome = source && { sizes: [source.meta.length, source.file.size], video: { type: filmType(source.file.type) } };
+		this.dialler = new Dialler({
+			me, channel: { label: CHANNEL, ordered: true },
+			compare: (a, b) => (a < b ? -1 : a > b ? 1 : 0),
+			make: (remote, id, role, publish, relay) => this.connect(remote, id, role, relay, publish),
+			send: (remote, id, s, how) => this.send(remote, { ...s, film: this.film, link: id } as Signal, how),
+			throughConvex: (remote, id, how) => !how.extra && this.throughConvex(remote, id, how),
+			answers: () => (this.closed ? 'ignore' : 'take'),
+			opened: (link, about) => { void this.greet(link, about.mine, about).catch(() => {}); }
+		});
 		this.host = {
-			connect: (remote, id, role, publish, relay) => this.connect(remote, id, role, 'convex', relay, publish),
+			connect: (remote, id, role, publish, relay) => this.connect(remote, id, role, relay, publish, true),
 			frame: (n, lane, b) => this.frame(n, lane, b),
 			message: (n, m) => this.message(n, m),
 			view: (r, i, b, extraCritical, to) => this.view(r, i, b, extraCritical, to),
@@ -409,9 +416,9 @@ export class Swarm {
 	/** The piece the windows start at: the playhead's, once it and the bitrate are known, else the last read. */
 	private from(): number { return this.headPiece() ?? this.at; }
 
-	/** `relay`: with the session's relays. `lane`: how a further lane's signals reach the other end, over the neighbour's
-	 * first; otherwise `via`. */
-	private async connect(remote: string, id: string, role: Diagnostic['role'], via: Via, relay: boolean, lane?: (s: SignalBody) => Promise<unknown>): Promise<Link> {
+	/** A link for a dialler: this swarm's, or a neighbour's for one of its further lanes (`lane`). `relay`: with the
+	 * session's relays. Its signals go out through `publish`. */
+	private async connect(remote: string, id: string, role: Diagnostic['role'], relay: boolean, publish: (s: SignalBody) => Promise<unknown>, lane = false): Promise<Link> {
 		let config: RTCConfiguration;
 		try { config = await within(this.ice(relay), 10_000, () => failure('setup', 'iceConfigTimeout')); }
 		catch (e) { throw e instanceof ConnectionError ? e : failure('setup', 'iceConfigFail', e); }
@@ -419,55 +426,37 @@ export class Swarm {
 		let pc: RTCPeerConnection;
 		try { pc = new RTCPeerConnection(config); } catch (e) { throw failure('setup', 'webrtcStart', e); }
 		let reported = false;
-		const link = new Link(remote, id, pc, role, lane ?? ((s) => this.send(remote, via, { ...s, film: this.film, link: id } as Signal)), lane ? () => {} : (d) => {
+		const link = new Link(remote, id, pc, role, publish, lane ? () => {} : (d) => {
 			this.diagnostics.set(d.link, d);
 			while (this.diagnostics.size > 12) this.diagnostics.delete(this.diagnostics.keys().next().value!);
 			this.ondiagnostic(d, remote);
 			if (d.failure?.stage === 'transfer' && !reported) {
 				reported = true;
-				void this.send(remote, via, { k: 'error', film: this.film, link: id, stage: 'transfer' }).catch(() => {});
+				void publish({ k: 'error', stage: 'transfer' }).catch(() => {});
 			}
 		}, relay);
 		this.links.set(id, link);
 		if (!lane) {
-			link.whole = () => via !== 'mesh' && this.throughConvex(remote, id, via === 'sure');
 			// Its channel can open, and the other end's hello arrive, before this end is done signalling.
 			const inbox: unknown[] = [];
 			this.inboxes.set(link, inbox);
 			link.onjson = (v) => inbox.push(v);
 		}
 		link.onclose = () => {
-			this.links.delete(id);
-			this.reversed.delete(id);
-			this.retire(id);
+			if (this.links.get(id) === link) this.links.delete(id);
 			this.gone += link.bytesOut;
 			if (lane) setTimeout(() => this.pump()); // what it owed is asked for elsewhere
 		};
 		return link;
 	}
 
-	private retire(id: string): void {
-		this.retired.add(id);
-		while (this.retired.size > 256) this.retired.delete(this.retired.values().next().value!);
-		const early = this.earlyIce.get(id);
-		if (early) clearTimeout(early.timer);
-		this.earlyIce.delete(id);
-	}
-
-	private send(remote: string, via: Via, s: Signal): Promise<unknown> {
-		return via === 'mesh' ? this.relay(remote, s) : this.signal(remote, s, via === 'sure');
-	}
-	/** A signal for a peer that may not be a neighbour, to the neighbour on the way to it; never back to `sender`. */
-	private async relay(to: string, s: Signal, from = this.me, ttl = MAX_TTL, sender?: string): Promise<void> {
-		const n = this.peers.get(this.hop(to, sender) ?? '');
+	/** One of the dialler's signals. An `extra` link's (the one that replaces a relayed link) go one hop, over the
+	 * neighbour's link it is beside; all others by the session, which decides whether Convex may carry them. */
+	private async send(remote: string, s: Signal, how: How): Promise<unknown> {
+		if (!how.extra) return this.signal(remote, s, how);
+		const n = this.peers.get(remote);
 		if (!n) throw failure('signalling', 'noPeer');
-		n.send({ t: 'relay', to, from, ttl, s });
-		this.relayed++;
-	}
-	/** The neighbour on the shortest known path to a peer, or else the one its last relayed signal came through. */
-	private hop(to: string, sender?: string): string | null {
-		const ids = new Set(this.peers.keys()), back = this.back.get(to);
-		return this.overlay.route(to, ids, sender) ?? (back && back !== sender && ids.has(back) ? back : null);
+		n.send({ t: 'signal', s });
 	}
 
 	/** The lanes this peer allows each neighbour, as their number changed: those that dialled it are told, those it
@@ -477,7 +466,8 @@ export class Swarm {
 		for (const n of this.peers.values()) n.allow(k);
 	}
 
-	/** Bootstrap: connect, through Convex, to the first of these peers that answers and has room. */
+	/** Bootstrap: connect to the first of these peers that answers and has room. Each dial is a `join`: the session may
+	 * carry it through Convex. */
 	async join(candidates: string[]): Promise<boolean> {
 		await this.ready;
 		this.lastFailure = null;
@@ -486,7 +476,7 @@ export class Swarm {
 			try {
 				// The others still connecting go on: in a mesh they are neighbours too, and they may be the only way
 				// to peers that have pieces. They just aren't tried the other way round.
-				await Promise.any(candidates.slice(at, at + 3).map((c) => this.dial(c, 'convex', group)));
+				await Promise.any(candidates.slice(at, at + 3).map((c) => this.dial(c, true, group)));
 				group.done = true;
 				return !this.closed;
 			} catch (e) {
@@ -498,26 +488,18 @@ export class Swarm {
 		return false;
 	}
 
-	/** A neighbour: the direction of offer that worked before with this peer, else either; the second try the other way,
-	 * with the session's relays only if the first found no path (they would open an allocation). */
-	private async dial(remote: string, via: Via, group?: Group): Promise<Neighbour> {
+	/** A neighbour: the dialler makes the link (its own dial, or the other end's if the two crossed), and the hello on
+	 * it makes the neighbour. `join`: a way into the film (a bootstrap, the dial back to the source), which the session
+	 * may signal through Convex and a peer at its limit still takes; else a further neighbour. */
+	private async dial(remote: string, join: boolean, group?: Group): Promise<Neighbour> {
 		const known = this.peers.get(remote);
 		if (known) return known;
-		const reverse = this.preferred.get(remote) ?? false;
 		this.dialling.set(remote, (this.dialling.get(remote) ?? 0) + 1);
 		try {
-			try { const n = await this.attempt(remote, via, reverse, false, group); this.preferred.set(remote, reverse); return n; }
-			catch (e) {
-				if (group?.done || this.closed || (e instanceof ConnectionError && e.failure.stage === 'welcome')) throw e;
-				const n = await this.attempt(remote, via === 'convex' ? 'sure' : via, !reverse, e instanceof ConnectionError && e.failure.stage === 'ice', group);
-				this.preferred.set(remote, !reverse);
-				return n;
-			}
-		} catch (e) {
-			// It may have dialled this peer at the same moment: the link the two keep is the other one.
-			const other = this.peers.get(remote) ?? await this.incoming.get(remote)?.catch(() => undefined);
-			if (other && !this.closed) return other;
-			throw e;
+			const { link } = await this.dialler.dial(remote, { join, group });
+			const n = await (this.greetings.get(link) ?? this.peers.get(remote));
+			if (!n || this.closed) throw failure('welcome', 'attemptFailed');
+			return n;
 		} finally {
 			const k = this.dialling.get(remote)! - 1;
 			if (k) this.dialling.set(remote, k);
@@ -525,34 +507,25 @@ export class Swarm {
 		}
 	}
 
-	private async attempt(remote: string, via: Via, reverse: boolean, relay: boolean, group?: Group, direct = false): Promise<Neighbour> {
-		const link = await this.connect(remote, rid(), reverse ? 'answerer' : 'offerer', via, relay), pc = link.pc;
-		try {
-			if (group?.done) throw failure('setup', 'anotherSelected');
-			if (reverse) {
-				this.reversed.add(link.id);
-				pc.ondatachannel = (e) => link.channel(e.channel);
-				link.setStage('signalling');
-				await within(this.send(remote, via, { k: 'reverse', film: this.film, link: link.id }), 10_000,
-					() => failure('signalling', 'reverseTimeout'));
-			} else {
-				link.channel(pc.createDataChannel(CHANNEL, { ordered: true }));
-				await link.describe('offer');
-			}
-			return await this.handshake(link, true, via, direct);
-		} catch (e) {
-			const error = e instanceof ConnectionError ? e : failure(link.stage, 'attemptFailed', e);
-			link.fail(error);
-			void this.send(remote, via, { k: 'cancel', film: this.film, link: link.id }).catch(() => {});
-			throw error;
+	/** The hello on a link whose channel has opened, once, whoever asks: a failed one fails its link. */
+	private greet(link: Link, dialled: boolean, about: About): Promise<Neighbour> {
+		let g = this.greetings.get(link);
+		if (!g) {
+			g = this.handshake(link, dialled, about);
+			this.greetings.set(link, g);
+			const made = g;
+			made.catch((e: unknown) => link.fail(e instanceof ConnectionError ? e : failure(link.stage, dialled ? 'attemptFailed' : 'incomingUnfinished', e)))
+				.finally(() => { if (this.greetings.get(link) === made) this.greetings.delete(link); });
 		}
+		return g;
 	}
 
 	/** Both ends say hello once the channel opens: who they are, the film, and what they have. One without the film's
 	 * details yet says it once the other's hello has brought them. The end that was dialled, at its limit, says it is
-	 * full instead. `direct`: it is to replace a relayed link to this neighbour, so it goes no further if relayed too. */
-	private async handshake(link: Link, dialled: boolean, via: Via, direct = false): Promise<Neighbour> {
-		await link.ready(DIAL_MS[via]);
+	 * full instead, unless the dial is the other's way in (`join`, as its offer said). An `extra` link is to replace a
+	 * relayed link to this neighbour, so the end that dialled it goes no further if it is relayed too. */
+	private async handshake(link: Link, dialled: boolean, about: About): Promise<Neighbour> {
+		const direct = dialled && about.extra;
 		await this.ready;
 		link.setStage('welcome');
 		if (direct) {
@@ -560,7 +533,7 @@ export class Swarm {
 			if (link.relayed()) throw failure('welcome', 'attemptFailed');
 		}
 		// At its limit it still takes a bootstrap: a joiner turned away would wait out its backoff. A neighbour goes instead.
-		if (!dialled && via === 'mesh' && !this.peers.has(link.remote) && (this.peers.size + this.accepting >= this.limit() || this.overlay.failed(this.me, link.remote) || this.letGo(link.remote))) {
+		if (!dialled && !about.join && !this.peers.has(link.remote) && (this.peers.size + this.accepting >= this.limit() || this.overlay.failed(this.me, link.remote) || this.letGo(link.remote))) {
 			try { link.send({ t: 'full' }); } catch { /* it learns from the close */ }
 			await new Promise((res) => setTimeout(res, 500)); // before the close overtakes it
 			throw failure('welcome', 'noRoom');
@@ -594,7 +567,7 @@ export class Swarm {
 			greet();
 			const n = this.adopt(link, m, dialled, lanes, direct);
 			if (n.link !== link) return n;
-			if (!dialled && via === 'convex') this.makeRoom();
+			if (!dialled && about.join) this.makeRoom();
 			const since = this.done.slice(mark).slice(-MAX_PIECES);
 			if (since.length) n.send({ t: 'have', pieces: since }); // completed after the hello: a have went to the others
 			for (const v of inbox.splice(0)) {
@@ -630,23 +603,19 @@ export class Swarm {
 	}
 	private holds(r: number, i: number): boolean { return !!this.source || this.store.has(`${r}:${i}`); }
 
-	/** A link whose hello checked out becomes a neighbour. Of two links to one peer, both ends keep the one the smaller
-	 * id dialled; of two the same end dialled, the one with the smaller link id. `told`: the lanes this peer's hello to it
-	 * allowed. One to replace a relayed link (`direct`, or its hello says so) is kept whichever it is. */
+	/** A link whose hello checked out becomes a neighbour. The dialler makes one main link to a peer, so another link to
+	 * a neighbour is either the one to replace its relayed link (`direct`, or its hello says so), which takes over while
+	 * the old one closes a little later, or the link of a peer that let its old one go (a reload): the old one closes at
+	 * once. `told`: the lanes this peer's hello to it allowed. */
 	private adopt(link: Link, hello: Hello, dialled: boolean, told?: number, direct = false): Neighbour {
-		const old = this.peers.get(link.remote), first = this.me < link.remote ? this.me : link.remote;
-		const rank = (mine: boolean, id: string) => `${(mine ? this.me : link.remote) === first ? 0 : 1}${id}`;
-		if (old && !direct && !hello.direct && rank(old.dialled, old.link.id) < rank(dialled, link.id)) {
-			setTimeout(() => link.close(), DUPLICATE_MS);
-			return old;
-		}
+		const old = this.peers.get(link.remote);
 		// Every lane both ends allow opens at once.
 		const own = lanesFor(this.peers.size + (old ? 0 : 1));
 		const n = new Neighbour(link.remote, link, hello, dialled, this.host, own, told ?? own);
 		this.peers.set(n.id, n);
 		this.relane();
 		this.lateChanged = true;
-		if (old) setTimeout(() => old.close(), DUPLICATE_MS);
+		if (old) setTimeout(() => old.close(), direct || hello.direct ? DUPLICATE_MS : 0);
 		this.publishSelf();
 		this.recheck();
 		for (const m of pexes(this.overlay.digest(true))) n.send(m);
@@ -674,80 +643,31 @@ export class Swarm {
 		if (!this.peers.size) this.onisolated();
 	}
 
-	/** An offer, answer, candidates or notice from another peer: through Convex, or relayed through the mesh, in which
-	 * case the replies go back the same way. */
-	async onSignal(from: string, s: Signal, via: Via = 'convex') {
-		if (this.closed || s.film !== this.film || this.retired.has(s.link)) return;
-		const existing = this.links.get(s.link);
-		if (existing && existing.remote !== from) return;
-		if (s.k === 'cancel') { existing?.close(); this.retire(s.link); return; }
-		if (s.k === 'error') { existing?.fail(failure(s.stage, 'remoteFailed')); return; }
-		if (s.k === 'ice') {
-			if (existing) {
-				try { for (const c of s.candidates) await existing.candidate(c); } catch (e) { existing.fail(e instanceof ConnectionError ? e : failure('ice', 'candidateApply', e)); }
-			} else {
-				// Candidate notifications can overtake their offer. Bound and expire orphaned links.
-				let early = this.earlyIce.get(s.link);
-				if (!early && this.earlyIce.size < 32) {
-					early = { from, candidates: [], timer: setTimeout(() => this.earlyIce.delete(s.link), DIAL_MS.convex) };
-					this.earlyIce.set(s.link, early);
-				}
-				if (early?.from === from) early.candidates.push(...s.candidates.slice(0, 128 - early.candidates.length));
-			}
-			return;
-		}
-		if (s.k === 'answer') {
-			const link = existing;
-			if (link && link.role === 'offerer' && !link.closed && !link.pc.remoteDescription) {
-				try { await link.description('answer', s.sdp, s.whole); } catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', 'answerApply', e)); }
-			}
-			return;
-		}
-		if (existing) {
-			if (s.k === 'offer' && this.reversed.has(s.link) && !existing.pc.remoteDescription) {
-				try { await existing.description('offer', s.sdp, s.whole); await existing.describe('answer'); }
-				catch (e) { existing.fail(e instanceof ConnectionError ? e : failure('answer', 'reverseAnswer', e)); }
-			}
-			return;
-		}
-		const link = await this.connect(from, s.link, s.k === 'reverse' ? 'offerer' : 'answerer', via, false), pc = link.pc;
-		if (this.retired.has(s.link)) return link.close();
-		if (s.k === 'offer') pc.ondatachannel = (e) => link.channel(e.channel);
-		try {
-			const early = this.earlyIce.get(s.link);
-			if (early) { clearTimeout(early.timer); this.earlyIce.delete(s.link); }
-			if (early?.from === from) for (const c of early.candidates) await link.candidate(c);
-			if (s.k === 'reverse') {
-				link.channel(pc.createDataChannel(CHANNEL, { ordered: true }));
-				await link.describe('offer');
-			} else {
-				await link.description('offer', s.sdp, s.whole);
-				await link.describe('answer');
-			}
-		} catch (e) {
-			const error = e instanceof ConnectionError ? e : failure(link.stage, 'offerAnswer', e);
-			link.fail(error);
-			await this.send(from, via, { k: 'error', film: this.film, link: s.link, stage: error.failure.stage }).catch(() => {});
-			return;
-		}
-		// Not awaited: whoever delivers signals in order mustn't wait for the channel to open.
-		const greeting = this.handshake(link, false, via);
-		this.incoming.set(from, greeting);
-		greeting.catch((e) => link.fail(e instanceof ConnectionError ? e : failure(link.stage, 'incomingUnfinished', e)))
-			.finally(() => { if (this.incoming.get(from) === greeting) this.incoming.delete(from); });
+	/** A signed room signal to a neighbour, over its first link: how the room mends a split a film link crosses
+	 * (room/links.ts mendOver). False if `to` isn't a neighbour, or the link wouldn't take it. */
+	carry(to: string, data: string): boolean {
+		const n = this.peers.get(to);
+		if (!n || this.closed) return false;
+		try { n.send({ t: 'room', data }); return true; }
+		catch { return false; }
+	}
+
+	/** An offer, answer, candidates or notice from another peer, for this film: the dialler's. `seq`: its place among
+	 * that peer's signals, as the session's signed records have it. `convex`: it came through Convex, and what answers
+	 * it goes back that way. */
+	async onSignal(from: string, s: Signal, seq?: number, convex = false) {
+		if (this.closed || s.film !== this.film) return;
+		await this.dialler.onSignal(from, s.link, s, seq, convex);
 	}
 
 	/** A neighbour's message that isn't about its lanes, pieces or blocks. */
 	private message(n: Neighbour, m: Msg) {
 		if (m.t === 'pex') this.overlay.merge(m.peers, m.failed);
 		else if (m.t === 'cards') this.cards.merge(m.cards, n.id, this.me, this.self?.member ?? (() => false));
-		else if (m.t === 'relay' && m.from !== this.me) {
-			this.back.delete(m.from);
-			this.back.set(m.from, n.id);
-			while (this.back.size > MAX_BACK) this.back.delete(this.back.keys().next().value!);
-			if (m.to === this.me) void this.onSignal(m.from, m.s, 'mesh').catch(() => {});
-			else if (m.ttl > 0) void this.relay(m.to, m.s, m.from, m.ttl - 1, n.id).catch(() => {});
-		}
+		// One hop: the signals of the link that is to replace this neighbour's relayed one, sent over it (toDirect). A dial
+		// for the main link comes by the session, signed and numbered: one that comes this way is not taken.
+		else if (m.t === 'signal') { if ((m.s.k !== 'offer' && m.s.k !== 'reverse') || m.s.extra) void this.onSignal(n.id, m.s).catch(() => {}); }
+		else if (m.t === 'room') this.onroom(n.id, m.data);
 	}
 
 	/** Whether frame `f` of block `b` of a piece can go at once: the source has everything; others what they've got,
@@ -1323,7 +1243,7 @@ export class Swarm {
 		if (this.welcome && this.peers.size + this.dialling.size < this.limit()) {
 			const next = this.next();
 			// Only a pair that can't connect is remembered, and gossiped; a peer that was full, or didn't greet, rests.
-			if (next) this.dial(next, 'mesh').catch((e: unknown) => {
+			if (next) this.dial(next, false).catch((e: unknown) => {
 				if (e instanceof ConnectionError && UNREACHABLE.includes(e.failure.stage)) this.overlay.fail(this.me, next);
 				else this.rest(next);
 			});
@@ -1344,7 +1264,7 @@ export class Swarm {
 			if (!r) { this.directs.set(n.id, { at: now + DIRECT_MS, wait: DIRECT_MS, busy: false, tries: 0 }); continue; }
 			if (r.busy || now < r.at) continue;
 			r.busy = true;
-			this.attempt(n.id, 'mesh', r.tries++ % 2 === 1, false, undefined, true).catch(() => {}).finally(() => {
+			this.dialler.dial(n.id, { extra: true, once: true, ask: r.tries++ % 2 === 1 }).then(({ link }) => this.greetings.get(link)).catch(() => {}).finally(() => {
 				r.busy = false;
 				r.wait = Math.min(DIRECT_MAX_MS, r.wait * 2);
 				r.at = performance.now() + r.wait;
@@ -1355,14 +1275,15 @@ export class Swarm {
 	/** The source, online and not a neighbour, while no neighbour says it is one of its own (their entries are fresh;
 	 * a route further out may be stale), is dialled through Convex, whatever other neighbours this peer has: the
 	 * source's links may all have dropped (a reload, a network out) while its viewers stayed neighbours of each other,
-	 * and none of them is isolated. A mesh dial to it under way doesn't hold this back: it may follow a stale route. */
+	 * and none of them is isolated. A dial to it as a further neighbour, if one is under way, is waited on first (the dialler makes one main link to a
+	 * peer), and this one follows when that has failed. */
 	private backToSource(now: number) {
 		const src = this.sourceId, r = this.redial;
 		if (src && this.peers.has(src)) { r.at = 0; r.wait = SOURCE_MS; return; }
 		if (!src || r.busy || now < r.at || this.complete()) return;
 		if ([...this.peers.keys()].some((id) => this.overlay.get(id)?.neighbours.includes(src))) return;
 		r.busy = true;
-		this.dial(src, 'convex').catch(() => {
+		this.dial(src, true).catch(() => {
 			r.at = performance.now() + r.wait;
 			r.wait = Math.min(SOURCE_MAX_MS, r.wait * 2);
 		}).finally(() => { r.busy = false; });
@@ -1397,12 +1318,12 @@ export class Swarm {
 			spare: this.spare, saturated: this.saturated, want: this.want });
 	}
 
-	/** Who to dial next through the mesh: the overlay's best candidate it has a route to. A complete peer wants nothing
+	/** Who to dial next as a further neighbour: the overlay's best candidate the session can signal without Convex. A complete peer wants nothing
 	 * of complete ones. */
 	private next(): string | undefined {
 		const ids = new Set(this.peers.keys()), complete = this.complete(), lag = this.people.find((p) => p.id === this.me)?.lag ?? 0;
 		return this.overlay.candidates(this.people, ids, { nat: this.natNow(), share: this.progress(), lag, relay: this.relayBrought })
-			.find((c) => !this.dialling.has(c) && !this.resting(c) && !(complete && this.overlay.get(c)?.share === 1) && this.hop(c) !== null);
+			.find((c) => !this.dialling.has(c) && !this.dialler.dialling(c) && !this.resting(c) && !(complete && this.overlay.get(c)?.share === 1) && this.reachable(c));
 	}
 	/** `letGo`: this peer dropped it, so it is turned away too. Not one merely found full: that peer, turned away in turn
 	 * when its own rest ends, would rest and turn this one away, and so on for good. */
@@ -1582,8 +1503,7 @@ export class Swarm {
 		this.closed = true;
 		for (const timer of this.timers) clearInterval(timer);
 		clearTimeout(this.pumping);
-		for (const early of this.earlyIce.values()) clearTimeout(early.timer);
-		this.earlyIce.clear();
+		this.dialler.close();
 		this.store.close();
 		for (const n of [...this.peers.values()]) n.close();
 		for (const l of [...this.links.values()]) l.close();

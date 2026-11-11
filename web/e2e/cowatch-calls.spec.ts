@@ -58,7 +58,7 @@ test.afterAll(() => { stopTail(); rmSync(directory, { recursive: true, force: tr
 
 type Call = [at: number, kind: 'mutation' | 'action' | 'query' | 'result', name: string];
 /** Before the page's code: every function call it sends to Convex, and every result its subscriptions get; and when
- * its first data channel of each label opened (`opened`: a room link's, `room/2`, a film's, `film/9`). */
+ * its first data channel of each label opened (`opened`: a room link's, `room/2`, a film's, `film/10`). */
 function countCalls() {
 	const w = window as unknown as { calls: Call[]; opened: Record<string, number> }, send = WebSocket.prototype.send, queries = new WeakMap<WebSocket, Map<number, string>>();
 	w.calls = [];
@@ -144,7 +144,7 @@ test('the Convex calls of one session', async ({ browser }) => {
 		linked.push(await page.evaluate((clicked) => {
 			const w = window as unknown as { calls: Call[]; opened: Record<string, number> }, at = w.calls.find(([, , name]) => name === 'cowatch:join')?.[0];
 			const since = (t?: number, from = at) => (from && t ? t - from : undefined);
-			return { room: since(w.opened['room/2']), film: since(w.opened['film/9']), click: since(w.opened['room/2'], clicked) };
+			return { room: since(w.opened['room/2']), film: since(w.opened['film/10']), click: since(w.opened['room/2'], clicked) };
 		}, clicked));
 	}
 	await first.getByRole('button', { name: 'Play', exact: true }).click();

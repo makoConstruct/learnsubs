@@ -274,7 +274,7 @@ export function summarize(i: SummaryInput) {
 		for (const [k, v] of Object.entries(last?.calls ?? {})) (k.startsWith('result ') ? updates : calls)[k.replace(/^result /, '')] = v;
 		const t = i.proxy?.through[proxyName(n)];
 		return [n, {
-			roomLinkS: at('room/2'), filmLinkS: at('film/9'), videoReadyS: xs.find((s) => (s.video?.ready ?? 0) >= 3)?.s ?? null,
+			roomLinkS: at('room/2'), filmLinkS: at('film/10'), videoReadyS: xs.find((s) => (s.video?.ready ?? 0) >= 3)?.s ?? null,
 			fullSeedS: seeded?.s ?? null, cachedPercent: seeded ? 100 : reached >= 0 ? reached : null,
 			proxyBytes: t ? { in: t.bytesIn, out: t.bytesOut } : null, pageBytes: last?.totals ?? null,
 			rttMs: { worst: rtts.length ? Math.max(...rtts) : null, p95: p95(rtts) },

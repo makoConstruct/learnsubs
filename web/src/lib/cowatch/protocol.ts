@@ -4,7 +4,7 @@ import type { Nat, PeerInfo } from './overlay';
 import type { Priority } from './picker';
 import { failure, signalBody, signalObject, type Signal, type SignalBody } from './webrtc';
 
-/** What peers say to each other over a link (film/9), each message checked on arrival. `blocks`: blocks completed
+/** What peers say to each other over a link (film/10), each message checked on arrival. `blocks`: blocks completed
  * since the last of them, of pieces not yet whole, so each can be asked for as soon as it has come. */
 export const PIECE = 1 << 20;
 export const BLOCK = 1 << 18; // what a peer asks for at once: a quarter piece, so an extra critical piece comes over several lanes
@@ -15,7 +15,6 @@ export const META = 0, VIDEO = 1;
 const MAX_ID = 128; // characters in a peer, lane or link id
 export const MAX_PIECES = 4096; // entries in a have, fetching or failed list
 const MAX_PEERS = 64, MAX_NEIGHBOURS = 32; // in a pex
-export const MAX_TTL = 4; // hops a relayed signal may go: its ttl starts here
 export const MAX_LANES = 8; // peer connections between two neighbours (neighbour.ts)
 const NATS: readonly string[] = ['open', 'cone', 'symmetric', 'unknown'];
 
@@ -43,7 +42,11 @@ export type Msg =
 	| { t: 'up'; r: number; i: number; b: number; p: Priority } | { t: 'none'; r: number; i: number; b: number }
 	| { t: 'lane'; lane: string; s: SignalBody } | { t: 'allow'; lanes: number }
 	| { t: 'pex'; peers: PeerInfo[]; failed: [string, string, number][] }
-	| { t: 'relay'; to: string; from: string; ttl: number; s: Signal }
+	/** A signal of the link that is to replace this neighbour's relayed one (swarm.ts toDirect): one hop, over that link. */
+	| { t: 'signal'; s: Signal }
+	/** A signed room signal, as Convex carries one (signals.ts), over a film link to the peer it is for: the room mending
+	 * a split a film link crosses (room/links.ts mendOver). One hop. */
+	| { t: 'room'; data: string }
 	/** Every second, to every neighbour: what it can forward (as in its hello), and while it buffers to start what it has
 	 * received over the last 2 s, B/s (`rx`): a sender sharing its upload gives one short of an even share at least that. */
 	| { t: 'rate'; capacity: number; min?: true; rx?: number }
@@ -240,10 +243,11 @@ export function message(value: unknown): Msg {
 			}
 		} else if (v.t === 'cards') {
 			return { t: 'cards', cards: parseCards(v.cards) };
-		} else if (v.t === 'relay') {
-			if (id(v.to) && id(v.from) && Number.isInteger(v.ttl) && Number(v.ttl) >= 0 && Number(v.ttl) <= MAX_TTL) try {
-				return { t: 'relay', to: v.to, from: v.from, ttl: Number(v.ttl), s: signalObject(v.s) };
-			} catch { /* invalid */ }
+		} else if (v.t === 'signal') {
+			try { return { t: 'signal', s: signalObject(v.s) }; }
+			catch { /* invalid */ }
+		} else if (v.t === 'room') {
+			if (typeof v.data === 'string' && v.data.length <= 64_000) return { t: 'room', data: v.data };
 		}
 	}
 	throw invalid();

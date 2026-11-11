@@ -4,6 +4,7 @@ import type { Film, PeerRow, Room } from './session.svelte';
 import type { Index } from './head';
 import type { Range } from './meta';
 import type { Telemetry } from './telemetry';
+import type { How } from './dialler';
 import type { Diagnostic, Failure, Mapping, Reach, Signal } from './webrtc';
 
 // A session (session.svelte.ts) gets each film it puts on through a network (mesh-network.svelte.ts).
@@ -31,7 +32,11 @@ export interface FilmSwarm {
 	/** Bytes from `start` up to `end` (inclusive) or the end of their piece: the video's reads (stream.ts). `first`: the
 	 * first read of a request. */
 	read(r: number, start: number, end: number, first: boolean): Promise<Bytes>;
-	onSignal(from: string, s: Signal): Promise<void>;
+	onSignal(from: string, s: Signal, seq?: number, convex?: boolean): Promise<void>;
+	/** Its neighbours now, by peer. */
+	readonly neighbours: ReadonlyMap<string, unknown>;
+	/** A signed room signal to a neighbour over its film link (room/links.ts mendOver); false if it has none. */
+	carry(to: string, data: string): boolean;
 	/** Where the video is, in seconds, whether it buffers to start, and whether it is starved (waits for data while it
 	 * should play); and the film's duration. */
 	playhead(seconds: number, buffering: boolean, starved: boolean): void;
@@ -98,5 +103,6 @@ export interface Network {
 
 /** What a film's source sends: the meta, and the file. */
 export type Source = { meta: Bytes; file: File };
-/** How a network sends a signal to peer `to`: over the room's links if there's a way, else through Convex. */
-export type SignalFn = (to: string, s: Signal, sure?: boolean) => Promise<unknown>;
+/** How a network sends a film's signal to peer `to`: over the room's links if there's a way; else, for a peer's way
+ * into the film (`how.join`) only, through Convex; it rejects when it has no way it may use (session.svelte.ts). */
+export type SignalFn = (to: string, s: Signal, how: How) => Promise<unknown>;

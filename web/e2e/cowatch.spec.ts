@@ -150,7 +150,7 @@ test('a guest gets the whole film and its details', async ({ browser }) => {
 	const bo = await joinAs(browser, link, 'Bo', recordChannels);
 	await filmArrives(bo);
 	const films = [...await channels(ana), ...await channels(bo)].filter((l) => l.startsWith('film/')); // not the mesh's NAT probe
-	expect(new Set(films)).toEqual(new Set(['film/9']));
+	expect(new Set(films)).toEqual(new Set(['film/10']));
 	await expect(rosterRow(ana, 'Bo')).toContainText('full seed', { timeout: 60_000 });
 	await expect(rosterRow(bo, 'Bo')).toContainText('full seed');
 	await expect(rosterRow(bo, 'Ana')).toContainText('has the film');
@@ -634,7 +634,7 @@ test('in a private context with IndexedDB blocked, a peer joins, chats and is li
 	await Promise.all([ana, bo].map(noPresenceCalls));
 });
 
-type Inside = { shutOut(): Promise<void>; show(): void; toSwarm(from: string, s: unknown): Promise<boolean>; heldSignals: unknown[]; filmSignal(from: string, s: unknown, at?: number): Promise<void>; releaseSignals(): Promise<void>; net: { swarm: { dial(to: string, via: string): Promise<unknown> } } };
+type Inside = { shutOut(): Promise<void>; show(): void; toSwarm(from: string, s: unknown, ...more: unknown[]): Promise<boolean>; heldSignals: unknown[]; filmSignal(from: string, s: unknown, seq: number, at?: number): Promise<void>; releaseSignals(): Promise<void>; net: { swarm: { dial(to: string, join: boolean): Promise<unknown> } } };
 
 test('a film\'s signals that come ahead of its swarm are held for it; one after goes straight to it', async ({ browser }) => {
 	test.setTimeout(90_000);
@@ -645,8 +645,8 @@ test('a film\'s signals that come ahead of its swarm are held for it; one after 
 		const inside = s as unknown as Inside, w = window as unknown as { reached: string[] }, toSwarm = inside.toSwarm;
 		w.reached = [];
 		inside.show = () => {};
-		inside.toSwarm = async function (from, sig) {
-			const took = await toSwarm.call(this, from, sig);
+		inside.toSwarm = async function (from, sig, ...more) {
+			const took = await toSwarm.call(this, from, sig, ...more);
 			if (took) w.reached.push((sig as { k: string }).k);
 			return took;
 		};
@@ -656,7 +656,7 @@ test('a film\'s signals that come ahead of its swarm are held for it; one after 
 	await expect.poll(() => inSession(ana, (s) => s.film?.id)).toBeTruthy();
 	const film = (await inSession(ana, (s) => s.film?.id))!;
 	await expect.poll(() => inSession(ana, (s) => !!(s as unknown as Inside).net)).toBe(true);
-	await inSession(ana, (s, to) => void (s as unknown as Inside).net.swarm.dial(to, 'convex').catch(() => {}), boKey);
+	await inSession(ana, (s, to) => void (s as unknown as Inside).net.swarm.dial(to, true).catch(() => {}), boKey);
 	await expect.poll(() => inSession(bo, (s) => (s as unknown as Inside).heldSignals.length)).toBeGreaterThan(0);
 	expect(await inSession(bo, (s) => s.film)).toBeNull();
 	expect(await bo.evaluate(() => (window as unknown as { reached: string[] }).reached)).toEqual([]);
@@ -677,7 +677,7 @@ test('a film\'s signals that come ahead of its swarm are held for it; one after 
 	await expect.poll(() => inSession(bo, (s) => (s as unknown as Inside).heldSignals.length)).toBe(1);
 	await inSession(bo, async (s) => {
 		const inside = s as unknown as Inside;
-		await inside.filmSignal('someone', { film: 'an-old-one', link: 'old', k: 'cancel' }, s.now() - 16_000);
+		await inside.filmSignal('someone', { film: 'an-old-one', link: 'old', k: 'cancel' }, 1, s.now() - 16_000);
 		await inside.releaseSignals();
 	});
 	expect(await inSession(bo, (s) => (s as unknown as Inside).heldSignals.length)).toBe(1); // still not here, still in time

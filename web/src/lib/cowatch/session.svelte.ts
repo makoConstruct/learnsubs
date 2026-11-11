@@ -14,7 +14,7 @@ import { tapSetting } from './tap-setting';
 import type { Tap, TapSource } from './tap';
 import { streamUrl } from './stream';
 import { Aim } from './aim';
-import { sealSignal, SignalInbox } from './signals';
+import { openSignal, sealSignal, SignalInbox } from './signals';
 import { Link } from './transport';
 import { ConnectionError, failure, probe, within, type Diagnostic, type Failure, type FailureCode, type Mapping, type Reach, type Signal } from './webrtc';
 import type { Telemetry } from './telemetry';
@@ -23,6 +23,7 @@ import type { Host, LinkState, Network } from './network';
 import { MeshNetwork } from './mesh-network.svelte';
 import { t } from '../i18n/index.svelte';
 import { Fault } from '../fault';
+import type { How } from './dialler';
 import { errorText } from '../errors';
 import { userError } from '../../../convex/errors';
 import { bringerKey } from './bringers';
@@ -187,7 +188,7 @@ export class Session {
 	private stops: (() => void)[] = [];
 	private loading: Network | null = null;
 	private inbox: SignalInbox | null = null;
-	private heldSignals: { from: Key; s: Signal; at: number }[] = []; // a film's, over room links, ahead of its swarm
+	private heldSignals: { from: Key; s: Signal; seq: number; at: number }[] = []; // a film's, over room links, ahead of its swarm
 	private statusSaid = '';
 	private retiredFilms = new Set<string>();
 	private probe: Promise<Mapping> | null = null;
@@ -196,7 +197,6 @@ export class Session {
 	private video: HTMLVideoElement | null = null;
 	private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 	private said = -Infinity; // when this tab's last chat message went
-	private convexFilmLinks = new Set<string>(); // the film's links with signals from Convex: a route the room links show may be gone
 
 	private constructor(private client: ConvexClient, readonly token: string) {
 		this.url = `${location.origin}/watch?cowatch=${token}`;
@@ -456,7 +456,7 @@ export class Session {
 		this.probe = probe({ iceServers: STUN_SERVERS }).then((p) => { this.reach = p.reach; return (this.mapping = p.mapping); });
 
 		const links = await this.joinRoom(joined);
-		const inbox = this.inbox = new SignalInbox({ room: this.roomId, me: this.key, now: () => this.now() }, (from, sig) => { this.convexFilmLinks.add(sig.link); return this.toSwarm(from, sig); }, (from, r) => links.onConvexSignal(from, r),
+		const inbox = this.inbox = new SignalInbox({ room: this.roomId, me: this.key, now: () => this.now() }, (from, sig, seq) => this.toSwarm(from, sig, seq, true), (from, r) => links.onConvexSignal(from, r),
 		() => { this.connectionFailure = failure('signalling', 'signalInvalid').failure; });
 		// Null once Convex no longer has this tab in the room.
 		this.stops.push(this.client.onUpdate(api.cowatch.signals, { ...auth, key: this.key }, (list) => (list ? inbox.update(list) : void this.shutOut())));
@@ -528,9 +528,10 @@ export class Session {
 			// A room link's failure shows only when none could be made (`unreached`): a film has its own.
 			make: async (remote, id, role, send, relay) => new Link(remote, id, new RTCPeerConnection(await within(this.getIce(relay), 10_000, () => failure('setup', 'iceConfigTimeout'))), role, send, (d) => this.roomDiagnostic(d), relay, ROOM_CHANNEL),
 			convexSignal: (to, r) => this.convexSignal(to, r),
+			carry: (to, r) => !!this.net?.swarm.carry(to, sealSignal(r)),
 			door: () => this.client.mutation(api.cowatch.door, this.auth()),
 			changed: () => this.stateChanged(),
-			filmSignal: (from, s) => this.filmSignal(from, s),
+			filmSignal: (from, s, seq) => this.filmSignal(from, s, seq),
 			status: () => this.status()
 		});
 		this.statusChanged();
@@ -548,6 +549,8 @@ export class Session {
 		// Not to IndexedDB on pagehide: a transaction begun then doesn't finish. A reload has the stash; a page closed, a neighbour.
 		const save = () => { if (loaded) void saveState(token, state.records()); };
 		const saving = setInterval(save, SAVE_MS);
+		// A film link mends the room: each second, the film's neighbours the room knows no way to (links.ts mendOver).
+		const mending = setInterval(() => { if (this.net) links.mendOver([...this.net.swarm.neighbours.keys()]); }, 1000);
 		let soon: ReturnType<typeof setTimeout> | undefined;
 		this.saveSoon = () => { clearTimeout(soon); soon = setTimeout(save, SAVE_SOON_MS); };
 		const going = (e: PageTransitionEvent) => {
@@ -556,7 +559,7 @@ export class Session {
 			links.close();
 		};
 		addEventListener('pagehide', going);
-		this.stops.push(() => { clearInterval(saving); clearTimeout(soon); removeEventListener('pagehide', going); links.close(); });
+		this.stops.push(() => { clearInterval(saving); clearInterval(mending); clearTimeout(soon); removeEventListener('pagehide', going); links.close(); });
 		return links;
 	}
 	/** The chat only when what it shows differs: each new list lays the log out again, and most changes aren't chat. The
@@ -591,29 +594,35 @@ export class Session {
 	private convexSignal(to: Key, r: Rec) {
 		return this.client.mutation(api.cowatch.signal, { ...this.auth(), to, data: sealSignal(r) });
 	}
-	/** Along the room's links if they know a way, else through Convex. `sure`, or an answer to what came by Convex: through
-	 * Convex, as the links may say there's a way through a hop that's gone. */
-	private async sendFilmSignal(to: Key, s: Signal, sure = false) {
+	/** The one path for a film's signals (dialler.ts decides what each dial is). Along the room's links if they know a
+	 * way. Through Convex only for a peer's way into the film (`join`): when the links know no way, or `sure` (its second
+	 * try, or an answer to what came by Convex, as the links may say there's a way through a hop that's gone). Any other
+	 * dial with no way over the links fails: it never costs a Convex call. */
+	private async sendFilmSignal(to: Key, s: Signal, how: How) {
 		const convex = async () => this.convexSignal(to,
 			await sign(this.roomId, this.signer!, { author: this.key, seq: nextSeq(), at: this.now(), body: { kind: 'signal', to, signal: JSON.stringify(s) } }));
-		return sure || this.convexFilmLinks.has(s.link) ? convex() : this.links!.sendFilmSignal(to, s).catch(convex);
+		if (how.sure) return convex();
+		return this.links!.sendFilmSignal(to, s).catch((e: unknown) => {
+			if (how.join) return convex();
+			throw failure('signalling', 'noPeer', e);
+		});
 	}
 	/** Whether the film's swarm took it, or it's for a film that's over; if not, it's for one not here yet. */
-	private async toSwarm(from: Key, sig: Signal) {
+	private async toSwarm(from: Key, sig: Signal, seq: number, convex: boolean) {
 		if (this.retiredFilms.has(sig.film)) return true;
 		const swarm = this.net?.swarm;
 		if (!swarm || sig.film !== swarm.film) return false;
-		try { await swarm.onSignal(from, sig); }
+		try { await swarm.onSignal(from, sig, seq, convex); }
 		catch (e) { this.connectionFailure = e instanceof ConnectionError ? e.failure : failure('signalling', 'signalProcess', e).failure; }
 		return true;
 	}
 	/** One that came over a room link: as Convex's are kept until the swarm is there, for as long as a dial lasts. */
-	private async filmSignal(from: Key, s: Signal, at = this.now()) {
-		if (await this.toSwarm(from, s)) return;
-		this.heldSignals = [...this.heldSignals.filter((h) => this.now() - h.at < HELD_SIGNAL_MS), { from, s, at }].slice(-HELD_SIGNALS);
+	private async filmSignal(from: Key, s: Signal, seq: number, at = this.now()) {
+		if (await this.toSwarm(from, s, seq, false)) return;
+		this.heldSignals = [...this.heldSignals.filter((h) => this.now() - h.at < HELD_SIGNAL_MS), { from, s, seq, at }].slice(-HELD_SIGNALS);
 	}
 	private async releaseSignals() {
-		for (const { from, s, at } of this.heldSignals.splice(0)) if (this.now() - at < HELD_SIGNAL_MS) await this.filmSignal(from, s, at);
+		for (const { from, s, seq, at } of this.heldSignals.splice(0)) if (this.now() - at < HELD_SIGNAL_MS) await this.filmSignal(from, s, seq, at);
 	}
 
 	/** Another tab of this browser has taken this tab's row, when locks didn't say this one held it, or the room is gone:
@@ -670,7 +679,6 @@ export class Session {
 		const previous = this.net;
 		this.net = null;
 		Object.assign(this.own, { film: undefined, unreachable: false, wait: undefined });
-		this.convexFilmLinks.clear();
 		if (previous) this.retiredFilms.add(previous.swarm.film);
 		previous?.close(); // Detach first: old close callbacks must not mutate the new film’s presence.
 		this.stopStream?.();
@@ -690,7 +698,7 @@ export class Session {
 		const f = this.film;
 		if (!f) return;
 		this.retiredFilms.delete(f.id);
-		const signal = (to: string, s: Signal, sure?: boolean) => this.sendFilmSignal(to, s, sure);
+		const signal = (to: string, s: Signal, how: How) => this.sendFilmSignal(to, s, how);
 		let source = null;
 		if (f.source === this.me) {
 			if (this.next?.id === f.id) { this.local = this.next; this.next = null; }
@@ -698,7 +706,12 @@ export class Session {
 			source = { meta: new TextEncoder().encode(JSON.stringify(this.local.meta)), file: this.local.file };
 		} else this.local = null;
 		const net = this.net = MeshNetwork.open(this.host(), f, signal, source, (relay) => this.getIce(relay));
-		net.swarm.throughConvex = (to, link, sure) => sure || this.convexFilmLinks.has(link) || !this.links?.reaches(to); // as sendFilmSignal sends
+		net.swarm.throughConvex = (to, _link, how) => how.sure || (how.join && !this.links?.reaches(to)); // as sendFilmSignal sends
+		net.swarm.reachable = (to) => !!this.links?.reaches(to);
+		net.swarm.onroom = (from, data) => {
+			const r = openSignal(data);
+			if (r) this.links?.onCarried(from, r);
+		};
 		net.swarm.ondiagnostic = (d, remote) => {
 			if (this.net === net) this.connectionReports = [...net.swarm.diagnostics.values()];
 			this.tap?.emit('diagnostic', { peer: remote, ...d });

@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STALE_MS } from '../../../../convex/cowatchRules';
 import { PACKED } from '../protocol';
 import { Link } from '../transport';
+import { Channel, FakePc, type Wire } from '../testing/fake-rtc';
 import type { Signal } from '../webrtc';
 import { repair, surplus, type Graph } from './graph';
-import { ROOM_CHANNEL, RoomLinks, type RoomLinksHost } from './links';
+import { MEND_MS, ROOM_CHANNEL, RoomLinks, type RoomLinksHost } from './links';
 import { compareKeys, RoomState } from './state';
 import { newKeys, Packer, roomHash, sign, type Body, type Key, type Rec, type Sync } from './wire';
 
@@ -27,79 +28,19 @@ async function pass(ms: number, by = 1000) {
 	}
 }
 
-/** One end of a data channel: in order, reliable, binary as ArrayBuffers, what was sent before a close arrives before it. */
-class Channel extends EventTarget {
-	readyState: RTCDataChannelState = 'connecting';
-	bufferedAmount = 0; bufferedAmountLowThreshold = 0; binaryType = 'blob';
-	other?: Channel; broken = false;
-	onopen: ((e: Event) => void) | null = null;
-	onclose: ((e: Event) => void) | null = null;
-	onerror: ((e: Event) => void) | null = null;
-	onmessage: ((e: { data: unknown }) => void) | null = null;
-	private queue: (ArrayBuffer | string | null)[] = [];
-	constructor(readonly label: string, private owner: Key, private remote: Key, private net: Net) { super(); }
-	send(data: Uint8Array | string) {
-		if (this.broken || this.readyState !== 'open') throw new Error('not open');
-		const out = typeof data === 'string' ? data : data.slice().buffer as ArrayBuffer;
-		if (typeof data !== 'string') this.net.frames.push({ from: this.owner, to: this.remote, kind: KINDS[(data[0] & 0x7f) - 1] ?? 'junk', size: data.length });
-		this.other!.arrive(out);
-	}
-	arrive(data: ArrayBuffer | string | null) {
-		this.queue.push(data);
-		void Promise.resolve().then(() => {
-			const d = this.queue.shift();
-			if (this.readyState !== 'open') return;
-			if (d === null) this.close();
-			else this.onmessage?.({ data: d });
-		});
-	}
-	close() {
-		if (this.readyState === 'closed') return;
-		this.readyState = 'closed';
-		this.other?.arrive(null);
-		this.onclose?.(new Event('close'));
-	}
-}
-
-class FakePc {
-	connectionState = 'new'; iceConnectionState = 'new'; iceGatheringState = 'new'; signalingState = 'stable';
-	sctp = { maxMessageSize: 262144, transport: { state: 'connected' } };
-	remoteDescription: RTCSessionDescriptionInit | null = null;
-	localDescription: RTCSessionDescriptionInit | null = null;
-	ondatachannel: ((e: { channel: Channel }) => void) | null = null;
-	onicegatheringstatechange: (() => void) | null = null;
-	dc?: Channel;
-	constructor(private net: Net, readonly me: Key, readonly remote: Key, readonly id: string) {}
-	getConfiguration = () => ({});
-	getStats = async () => new Map();
-	added: (RTCIceCandidateInit | undefined)[] = [];
-	addIceCandidate = async (c?: RTCIceCandidateInit) => { this.added.push(c); };
-	createOffer = async () => ({ type: 'offer' as const, sdp: `offer ${this.id}` });
-	createAnswer = async () => ({ type: 'answer' as const, sdp: `answer ${this.id}` });
-	setLocalDescription = async (d: RTCSessionDescriptionInit) => {
-		this.localDescription = d;
-		if (this.net.gathering) return;
-		this.iceGatheringState = 'complete';
-		this.onicegatheringstatechange?.();
-	};
-	setRemoteDescription = async (d: RTCSessionDescriptionInit) => {
-		this.remoteDescription = d;
-		if (d.type === 'answer') this.net.join(this);
-	};
-	createDataChannel(label: string) { return this.dc = new Channel(label, this.me, this.remote, this.net); }
-	close() { this.dc?.close(); }
-}
-
 const STATUS = { kind: 'status', lag: 0, joining: false, unreachable: false, relay: false, leaving: false } as const;
 
 /** A neighbour written by hand, that says whatever a test wants, on its own Packer. */
 type Stranger = { key: Key; signer: CryptoKey; dc: Channel; packer: Packer; heard: (Rec | Sync | null)[]; seq: number;
 	rec(body: Body, at?: number, seq?: number): Promise<Rec>; send(m: Rec | Sync): void; raw(b: Uint8Array | string): void };
 
-class Net {
+class Net implements Wire {
 	frames: { from: Key; to: Key; kind: string; size: number }[] = [];
+	frame(from: Key, to: Key, data: Uint8Array) { this.frames.push({ from, to, kind: KINDS[(data[0] & 0x7f) - 1] ?? 'junk', size: data.length }); }
 	dials: { from: Key; to: Key; role: string; relay: boolean }[] = [];
 	convex: { from: Key; to: Key }[] = [];
+	film = new Set<string>(); // pairs with a film link between them
+	carried: { from: Key; to: Key }[] = []; // room signals that went over one
 	blocked = new Set<string>(); // pairs whose channel never opens
 	gathering = false; // candidates are never all gathered
 	described: { from: Key; k: string; whole?: true }[] = []; // offers, answers and candidates sent
@@ -148,6 +89,12 @@ class Net {
 				await Promise.resolve();
 				net.listeners.get(to)?.(r);
 				net.nodes.get(to)?.links.onConvexSignal(me, r);
+			},
+			carry(to, r) {
+				if (!net.film.has([me, to].sort().join())) return false;
+				net.carried.push({ from: me, to });
+				void Promise.resolve().then(() => net.nodes.get(to)?.links.onCarried(me, r));
+				return true;
 			},
 			door: vi.fn(async () => net.door),
 			changed: vi.fn(),
@@ -486,7 +433,7 @@ describe('signals', () => {
 		net.frames = [];
 		await a.links.sendFilmSignal(c.key, filmSignal);
 		await settle();
-		expect(c.films.mock.calls).toEqual([[a.key, filmSignal]]);
+		expect(c.films.mock.calls).toEqual([[a.key, filmSignal, expect.any(Number)]]); // and its place among a's signals
 		expect(b.films).not.toHaveBeenCalled();
 		expect(net.sent('signal').map((f) => [f.from, f.to])).toEqual([[a.key, b.key], [b.key, c.key]]);
 		expect(net.convex.length).toBe(before);
@@ -654,6 +601,22 @@ describe('dials', () => {
 		relays.go();
 		await pass(1000);
 		expect(net.dials.filter((d) => d.from === b.key && d.to === a.key && d.role === 'offerer')).toEqual([]); // b wasn't asked to offer
+	});
+
+	it('a later dial to a peer starts the way that worked with it before', async () => {
+		const [a, b] = await net.peers(2);
+		net.block(a.key, b.key);
+		const joined = a.links.bootstrap([b.key]);
+		await pass(14_900);
+		net.blocked.clear(); // the first try, a's offer, never opens; the second, b's offer, does
+		await pass(200);
+		expect(await joined).toBe(true);
+		[...net.pcs.values()].find((pc) => pc.me === a.key && pc.dc?.readyState === 'open')!.dc!.close();
+		await settle();
+		expect(a.links.neighbours.size).toBe(0);
+		net.dials = [];
+		expect(await a.links.bootstrap([b.key])).toBe(true);
+		expect(net.dials.filter((d) => d.from === a.key).map((d) => d.role)).toEqual(['answerer']);
 	});
 
 	it('a dial that finds no path tries the other way, with the relays; only then does it back off', async () => {
@@ -1135,3 +1098,108 @@ describe('status', () => {
 	});
 });
 
+describe('what a room link\'s dial may be', () => {
+	it('is the one main link to a peer: an offer that says it is beside it, or a way into a film, is ignored', async () => {
+		const [a, b] = await net.peers(2);
+		const answers = (a.links as unknown as { dialler: { host: { answers(remote: Key, id: string, about: { join: boolean; extra: boolean }): string } } }).dialler.host.answers;
+		expect(answers(b.key, 'L1', { join: false, extra: false })).toBe('take');
+		expect(answers(b.key, 'L2', { join: false, extra: true })).toBe('ignore'); // or one peer could hold several links, each with its own budget
+		expect(answers(b.key, 'L3', { join: true, extra: false })).toBe('ignore');
+	});
+});
+
+describe('a film link mends the room', () => {
+	const filmLink = (x: Node, y: Node) => net.film.add([x.key, y.key].sort().join());
+	const open = (x: Node, y: Node) => [...net.pcs.values()].filter((pc) => [x.key, y.key].includes(pc.me) && [x.key, y.key].includes(pc.remote) && pc.dc?.readyState === 'open').length;
+	/** Two parts of one room, a-b and c-d, with no way between them. */
+	async function split() {
+		const [a, b, c, d] = await net.peers(4);
+		await net.link(a, b);
+		await net.link(c, d);
+		await pass(1100);
+		expect([a.links.reaches(d.key), b.links.reaches(c.key)]).toEqual([false, false]);
+		net.convex = [];
+		return { a, b, c, d };
+	}
+
+	it('two parts with no way between them and a film link across make one room link after 3 s, with no Convex call, and then all reach each other', async () => {
+		const { a, b, c, d } = await split();
+		filmLink(b, c);
+		b.links.mendOver([c.key]);
+		await pass(MEND_MS - 100, 100);
+		b.links.mendOver([c.key]);
+		await settle();
+		expect(b.links.neighbours.has(c.key)).toBe(false); // a joiner's status may just not have come yet
+		await pass(200, 100);
+		b.links.mendOver([c.key]);
+		await settle();
+		expect([b.links.neighbours.has(c.key), c.links.neighbours.has(b.key)]).toEqual([true, true]);
+		expect(net.convex).toEqual([]);
+		expect(net.carried.length).toBeGreaterThan(1); // the offer one way, the answer back
+		await pass(1100);
+		expect([a.links.reaches(d.key), d.links.reaches(a.key)]).toEqual([true, true]);
+		b.links.mendOver([c.key]); // a neighbour now: nothing more
+		await pass(MEND_MS + 100);
+		expect(open(b, c)).toBe(2);
+	});
+
+	it('makes none while the room knows a way, to a banned peer, or once the film link has gone', async () => {
+		const [a, b, c] = await net.peers(3);
+		await net.link(a, b);
+		await net.link(b, c);
+		await pass(1100);
+		filmLink(a, c);
+		const dials = net.dials.length;
+		a.links.mendOver([c.key]);
+		await pass(MEND_MS + 100);
+		a.links.mendOver([c.key]);
+		await settle();
+		expect(net.dials.length).toBe(dials); // b is the way
+
+		const { b: p, c: q } = await split();
+		const before = net.dials.length;
+		p.links.mendOver([q.key]); // no film link: nothing can carry the dial
+		await pass(MEND_MS + 100);
+		p.links.mendOver([q.key]);
+		await pass(1000);
+		expect(net.convex).toEqual([]);
+		expect(p.links.neighbours.has(q.key)).toBe(false);
+		expect(net.dials.filter((x) => x.to === p.key && x.from === q.key).length).toBe(0); // it never heard of it
+		expect(net.dials.length).toBeGreaterThan(before); // it tried, and failed at signalling
+		const tried = net.dials.length;
+		filmLink(p, q);
+		p.links.mendOver([q.key]); // it backs off from a peer its dial just failed to
+		await pass(MEND_MS + 100);
+		p.links.mendOver([q.key]);
+		await settle();
+		expect(net.dials.length).toBe(tried);
+	});
+
+	it('one at a time, the lowest key first', async () => {
+		const { b, c, d } = await split();
+		filmLink(b, c);
+		filmLink(b, d);
+		b.links.mendOver([d.key, c.key]);
+		await pass(MEND_MS + 100);
+		const before = net.dials.length;
+		b.links.mendOver([d.key, c.key]);
+		await settle();
+		const made = net.dials.slice(before).filter((x) => x.from === b.key);
+		expect(made.map((x) => x.to)).toEqual([c.key]); // c's key is lower than d's
+		expect(net.convex).toEqual([]);
+	});
+
+	it('both ends dialling make one link', async () => {
+		const { b, c } = await split();
+		filmLink(b, c);
+		b.links.mendOver([c.key]);
+		c.links.mendOver([b.key]);
+		await pass(MEND_MS + 100);
+		b.links.mendOver([c.key]);
+		c.links.mendOver([b.key]);
+		await pass(500, 100);
+		expect([b.links.neighbours.has(c.key), c.links.neighbours.has(b.key)]).toEqual([true, true]);
+		expect(open(b, c)).toBe(2); // the two ends of one connection
+		expect(net.convex).toEqual([]);
+	});
+});

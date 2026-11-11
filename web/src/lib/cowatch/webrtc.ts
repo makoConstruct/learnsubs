@@ -11,16 +11,18 @@ export type FailureCode =
 	| 'channelNotOpened' | 'closedBeforeSend' | 'closedDuringPiece' | 'connectionsClosed' | 'descriptorMismatch' | 'filmMismatch'
 	| 'frameOffset' | 'iceConfigFail' | 'iceConfigTimeout' | 'iceNoPath' | 'incomingUnfinished' | 'invalidApp' | 'invalidMessage'
 	| 'leftEarly' | 'limitTooSmall' | 'loadFilm' | 'loadMeta' | 'networkLost' | 'noAnswer' | 'noPeer' | 'noRoom' | 'noWelcome'
-	| 'offerAnswer' | 'pastEnd' | 'peerClosed' | 'pieceRequest' | 'pieceSend' | 'pieceStalled' | 'rejectedCandidate' | 'remoteFailed'
+	| 'offerAnswer' | 'pastEnd' | 'peerClosed' | 'pieceRequest' | 'pieceSend' | 'pieceStalled' | 'rejectedCandidate' | 'remoteCancelled' | 'remoteFailed'
 	| 'retryJoin' | 'reverseAnswer' | 'reverseTimeout' | 'sendFrameFail' | 'sendMessageFail' | 'signalInvalid' | 'signalProcess'
 	| 'stoppedAccepting' | 'tooManyCandidates' | 'transportFailed' | 'truncatedFrame' | 'webrtcStart'
 	| `${'createDescription' | 'deliverFail' | 'deliverTimeout' | 'rejectedRemote'}.${'offer' | 'answer'}`
 	| `meta.${string}` | `learnsub.${string}`;
 export type Failure = Readonly<{ stage: Stage; code: FailureCode; error?: string }>;
 export type SignalBody =
-	{ k: 'offer' | 'answer'; sdp: string; whole?: true } | // whole: its candidates are in it, and none follow
+	// whole: its candidates are in it, and none follow. On an offer, or a request for one (reverse): `join`, it is a
+	// peer's way into a film; `extra`, the link is beside the pair's main one (dialler.ts).
+	{ k: 'offer'; sdp: string; whole?: true; join?: true; extra?: true } | { k: 'answer'; sdp: string; whole?: true } |
 	{ k: 'ice'; candidates: (RTCIceCandidateInit | null)[] } |
-	{ k: 'reverse' } | { k: 'cancel' } |
+	{ k: 'reverse'; join?: true; extra?: true } | { k: 'cancel' } |
 	{ k: 'error'; stage: Stage };
 export type Signal = Readonly<{ film: string; link: string } & SignalBody>;
 export const STAGES: readonly string[] = ['setup', 'signalling', 'answer', 'ice', 'channel', 'welcome', 'transfer'];
@@ -280,9 +282,13 @@ export function signalObject(s: unknown): Signal {
 /** The offer, answer, candidates or notice a signal carries. */
 export function signalBody(s: unknown): SignalBody {
 	if (!s || typeof s !== 'object' || !('k' in s)) throw new Error('Invalid signal');
-	if (s.k === 'reverse' || s.k === 'cancel') return { k: s.k };
-	if ((s.k === 'offer' || s.k === 'answer') && 'sdp' in s && typeof s.sdp === 'string' && s.sdp.length <= 64_000)
-		return { k: s.k, sdp: s.sdp, ...('whole' in s && s.whole === true && { whole: true as const }) };
+	const flags = s.k === 'reverse' || s.k === 'offer' ? { ...('join' in s && s.join === true && { join: true as const }), ...('extra' in s && s.extra === true && { extra: true as const }) } : {};
+	if (s.k === 'cancel') return { k: s.k };
+	if (s.k === 'reverse') return { k: s.k, ...flags };
+	if ((s.k === 'offer' || s.k === 'answer') && 'sdp' in s && typeof s.sdp === 'string' && s.sdp.length <= 64_000) {
+		const whole = 'whole' in s && s.whole === true && { whole: true as const };
+		return s.k === 'offer' ? { k: s.k, sdp: s.sdp, ...whole, ...flags } : { k: s.k, sdp: s.sdp, ...whole };
+	}
 	if (s.k === 'error' && 'stage' in s && typeof s.stage === 'string' && STAGES.includes(s.stage))
 		return { k: 'error', stage: s.stage as Stage };
 	if (s.k === 'ice') {

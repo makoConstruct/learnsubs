@@ -225,6 +225,33 @@ describe('Neighbour: lanes', () => {
 			expect([f.n.lanes.length, f.used()]).toEqual([8, 7]);
 		} finally { vi.useRealTimers(); }
 	});
+	it('its first link closing while lanes are being made ends them: no link is left open and none is counted', async () => {
+		vi.useFakeTimers();
+		try {
+			const { n, first, links } = dialled(4, 8, false); // none of the further lanes opens
+			await vi.advanceTimersByTimeAsync(0);
+			expect(links.length).toBe(3);
+			first.link.close();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(links.map((l) => l.link.closed)).toEqual([true, true, true]);
+			expect([n.lanes.length, n.furtherLanes]).toEqual([0, 0]);
+			const told = first.sent.length;
+			await vi.advanceTimersByTimeAsync(30_000); // nothing is tried again, or said on the closed link
+			expect(links.length).toBe(3);
+			expect(first.sent.length).toBe(told);
+			expect(vi.getTimerCount()).toBe(0);
+		} finally { vi.useRealTimers(); }
+	});
+
+	it('makes no lane for a request to offer one: a lane is only ever offered by the side that dialled', async () => {
+		const first = fakeLink(), h = host();
+		h.n = new Neighbour('peer-b', first.asLink, hello([], []), false, h, 8);
+		first.link.onjson({ t: 'lane', lane: 'x', s: { k: 'reverse' } });
+		await new Promise((r) => setTimeout(r));
+		expect(h.connect).not.toHaveBeenCalled();
+		expect(h.n.furtherLanes).toBe(0);
+	});
+
 	it('tells the dialler when it turns a lane away after making it', async () => {
 		let ready!: () => void;
 		const first = fakeLink(), wait = new Promise<void>((res) => { ready = res; });

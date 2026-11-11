@@ -5,7 +5,9 @@ import type { Card, CardLink } from './cards';
 import type { Pending } from './scheduler';
 import { rank, Swarm } from './swarm';
 import { Link } from './transport';
-import { failure, FRAME, HEADER, type Signal } from './webrtc';
+import type { DialHost } from './dialler';
+import { AutoPc, joinPcs, type FakePc } from './testing/fake-rtc';
+import { failure, FRAME, HEADER } from './webrtc';
 
 /** A Link with only what a Neighbour and the swarm read and call: no WebRTC. It keeps what is sent on it. */
 function fakeLink(remote: string, id = `${remote}-first`) {
@@ -926,55 +928,158 @@ describe('Swarm: which links ask for relays', () => {
 		const sw = new Swarm('film-1', 'me', async () => {}, null, async (relay: boolean) => { asked.push(relay); throw new Error('no config'); });
 		await sw.ready;
 		sw.welcome = { sizes: [10, SIZE], video: { type: 'video/mp4' } };
-		return { sw, asked, inside: sw as unknown as Inside & { dial(remote: string, via: string): Promise<Neighbour> } };
+		return { sw, asked, inside: sw as unknown as Inside & { dial(remote: string, join: boolean): Promise<Neighbour> } };
 	}
 	it('gathers its NAT class without asking for ICE servers', async () => {
 		const { sw, asked } = await asking();
 		expect(asked).toEqual([]);
 		sw.close();
 	});
-	it('asks for relays on the second attempt of a dial only if the first found no path', async () => {
-		for (const [stage, relay] of [['ice', true], ['channel', false], ['answer', false], ['setup', false]] as const) {
-			const { sw, inside } = await asking();
-			const attempt = vi.fn(async (..._a: unknown[]): Promise<Neighbour> => { throw failure(stage, 'attemptFailed'); });
-			Object.assign(inside, { attempt });
-			await expect(inside.dial('x', 'convex')).rejects.toThrow();
-			expect(attempt.mock.calls.map((c) => c[3])).toEqual([false, relay]);
-			sw.close();
-		}
+	// The dial itself (its second try, its relays, its timeouts, crossing dials) is the dialler's: dialler.spec.ts.
+	type Dialled = { dialler: { dial: (remote: string, how: Record<string, unknown>) => Promise<unknown>; host: DialHost }; second(): void; backToSource(now: number): void };
+	it('a bootstrap and the dial back to the source are joins; a further neighbour\'s dial is not', async () => {
+		const { sw, add } = await viewer();
+		const inside = sw as unknown as Dialled, dials: [string, unknown][] = [];
+		inside.dialler.dial = async (remote, how) => { dials.push([remote, how.join]); throw failure('ice', 'iceNoPath'); };
+		await sw.join(['x']);
+		add('n');
+		sw.roster([{ id: 'me', lag: 0 }, { id: 'n', lag: 0 }, { id: 'far', lag: 0 }, { id: 'src', lag: 0 }], 'src');
+		inside.second(); // below its limit: a further neighbour, and the source it has no link to
+		await vi.advanceTimersByTimeAsync(0);
+		expect(dials).toEqual(expect.arrayContaining([['x', true], ['src', true]]));
+		expect(dials.filter(([, join]) => !join).length).toBeGreaterThan(0);
+		expect(dials.filter(([, join]) => !join).every(([to]) => to !== 'x')).toBe(true);
+		sw.close();
 	});
-	it('makes the second attempt of a dial the session signals through Convex, sure: the first may have been lost on the way', async () => {
-		for (const [via, again] of [['convex', 'sure'], ['mesh', 'mesh']]) {
-			const { sw, inside } = await asking();
-			const attempt = vi.fn(async (..._a: unknown[]): Promise<Neighbour> => { throw failure('signalling', 'attemptFailed'); });
-			Object.assign(inside, { attempt });
-			await expect(inside.dial('x', via)).rejects.toThrow();
-			expect(attempt.mock.calls.map((c) => c[1])).toEqual([via, again]);
-			sw.close();
-		}
+	it('only dials as a further neighbour a peer the session can signal without Convex', async () => {
+		const { sw, add } = await viewer();
+		const inside = sw as unknown as Dialled, dials: string[] = [];
+		inside.dialler.dial = async (remote) => { dials.push(remote); throw failure('ice', 'iceNoPath'); };
+		add('n');
+		sw.roster([{ id: 'me', lag: 0 }, { id: 'n', lag: 0 }, { id: 'far', lag: 0 }]);
+		sw.reachable = () => false;
+		inside.second();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(dials).toEqual([]);
+		sw.reachable = (to) => to === 'far';
+		inside.second();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(dials).toEqual(['far']);
+		sw.close();
+	});
+	it('doesn\'t dial as a further neighbour a peer whose link to it is already being made, by either end', async () => {
+		const { sw, add } = await viewer();
+		const inside = sw as unknown as Dialled & { dialler: { dialling(remote: string): boolean } }, dials: string[] = [];
+		inside.dialler.dial = async (remote) => { dials.push(remote); throw failure('ice', 'iceNoPath'); };
+		inside.dialler.dialling = (remote) => remote === 'far';
+		add('n');
+		sw.roster([{ id: 'me', lag: 0 }, { id: 'n', lag: 0 }, { id: 'far', lag: 0 }]);
+		inside.second();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(dials).toEqual([]);
+		sw.close();
+	});
+	it('its signals go by the session, with what the dial is; those of the link that replaces a relayed one go over the link it replaces', async () => {
 		const sent: unknown[][] = [];
 		const sw = new Swarm('film-1', 'me', async (...a) => { sent.push(a); }, null);
-		const s: Signal = { k: 'cancel', film: 'film-1', link: 'L1' };
-		for (const via of ['convex', 'sure']) await (sw as unknown as { send(to: string, via: string, s: Signal): Promise<unknown> }).send('x', via, s);
-		expect(sent).toEqual([['x', s, false], ['x', s, true]]);
+		await sw.ready;
+		sw.welcome = { sizes: [10, SIZE], video: { type: 'video/mp4' } };
+		const host = (sw as unknown as Dialled).dialler.host;
+		const join = { join: true, extra: false, sure: false }, more = { join: false, extra: false, sure: false }, extra = { join: false, extra: true, sure: false };
+		await host.send('x', 'L1', { k: 'cancel' }, join);
+		await host.send('x', 'L2', { k: 'cancel' }, more);
+		expect(sent).toEqual([['x', { k: 'cancel', film: 'film-1', link: 'L1' }, join], ['x', { k: 'cancel', film: 'film-1', link: 'L2' }, more]]);
+		await expect(host.send('x', 'L3', { k: 'cancel' }, extra)).rejects.toMatchObject({ failure: { stage: 'signalling', code: 'noPeer' } }); // no link to carry it
+		const l = fakeLink('x'), n = (sw as unknown as Inside).adopt(l.asLink, hello('x'), false);
+		await host.send('x', 'L3', { k: 'cancel' }, extra);
+		expect(l.sent.at(-1)).toEqual({ t: 'signal', s: { k: 'cancel', film: 'film-1', link: 'L3' } });
+		expect(sent.length).toBe(2);
+		n.close();
 		sw.close();
 	});
 	// Through Convex each signal is a call: a description goes with its candidates in it, and none after (transport.ts).
-	it('a dial\'s descriptions go whole when its signals go through Convex, as the session says; over the mesh, and lanes\', never', async () => {
-		vi.stubGlobal('RTCPeerConnection', class { getConfiguration() { return {}; } close() {} });
+	it('a dial\'s descriptions go whole when the session says its signals go through Convex; an extra link\'s never', async () => {
+		const sw = new Swarm('film-1', 'me', async () => {}, null), said: unknown[][] = [];
+		sw.throughConvex = (to, link, how) => { said.push([to, link, how.join, how.sure]); return to === 'far' || how.sure; };
+		const host = (sw as unknown as Dialled).dialler.host;
+		expect(host.throughConvex('far', 'a', { join: true, extra: false, sure: false })).toBe(true);
+		expect(host.throughConvex('near', 'b', { join: true, extra: false, sure: false })).toBe(false);
+		expect(host.throughConvex('near', 'c', { join: true, extra: false, sure: true })).toBe(true);
+		expect(host.throughConvex('far', 'd', { join: false, extra: true, sure: false })).toBe(false);
+		expect(said).toEqual([['far', 'a', true, false], ['near', 'b', true, false], ['near', 'c', true, true]]);
+		sw.close();
+	});
+	it('a signal a neighbour carries is for a link beside its own: the dialler gets it, and one for another film is dropped', async () => {
+		const { sw, add } = await viewer();
+		const got: unknown[][] = [];
+		(sw as unknown as { dialler: { onSignal: (...a: unknown[]) => Promise<void> } }).dialler.onSignal = async (...a) => { got.push(a); };
+		const n = add('n');
+		n.link.onjson({ t: 'signal', s: { film: 'film-1', link: 'L9', k: 'cancel' } });
+		n.link.onjson({ t: 'signal', s: { film: 'another', link: 'L9', k: 'cancel' } });
+		// A dial for the main link comes signed, by the session: one that comes this way is not taken.
+		n.link.onjson({ t: 'signal', s: { film: 'film-1', link: 'L8', k: 'offer', sdp: 'o' } });
+		n.link.onjson({ t: 'signal', s: { film: 'film-1', link: 'L8', k: 'reverse' } });
+		n.link.onjson({ t: 'signal', s: { film: 'film-1', link: 'L7', k: 'offer', sdp: 'o', extra: true } });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(got).toEqual([['n', 'L9', { film: 'film-1', link: 'L9', k: 'cancel' }, undefined, false],
+			['n', 'L7', { film: 'film-1', link: 'L7', k: 'offer', sdp: 'o', extra: true }, undefined, false]]);
+		sw.close();
+	});
+	it('two peers dialling each other for a film make one connection, and each has the other as its neighbour', async () => {
+		const wire = { gathering: false, pcs: new Map<string, FakePc>(), join(offerer: FakePc) { joinPcs(wire, offerer); } };
+		const swarms = new Map<string, Swarm>();
+		const make = async (me: string) => {
+			const sw = new Swarm('film-1', me, async (to, s) => { await Promise.resolve(); void swarms.get(to)?.onSignal(me, s); }, null);
+			await sw.ready;
+			sw.welcome = { sizes: [10, SIZE], video: { type: 'video/mp4' } };
+			sw.duration(SECONDS);
+			swarms.set(me, sw);
+			return sw as unknown as { dial(remote: string, join: boolean): Promise<Neighbour>; peers: Map<string, Neighbour>; close(): void };
+		};
+		const a = await make('a'), b = await make('b');
+		AutoPc.wire = wire;
+		vi.stubGlobal('RTCPeerConnection', AutoPc);
 		try {
-			const sw = new Swarm('film-1', 'me', async () => {}, null), said: unknown[][] = [];
-			sw.throughConvex = (to, link, sure) => { said.push([to, link, sure]); return to === 'far' || sure; };
-			const inside = sw as unknown as { connect(remote: string, id: string, role: string, via: string, relay: boolean, lane?: unknown): Promise<Link> };
-			const whole = async (remote: string, via: string, lane?: unknown) => (await inside.connect(remote, `${remote} ${via}`, 'offerer', via, false, lane)).whole();
-			expect(await whole('far', 'convex')).toBe(true);
-			expect(await whole('near', 'convex')).toBe(false);
-			expect(await whole('near', 'sure')).toBe(true);
-			expect(await whole('far', 'mesh')).toBe(false);
-			expect(await whole('far', 'convex', async () => {})).toBe(false); // a further lane's, over its first
-			expect(said).toEqual([['far', 'far convex', false], ['near', 'near convex', false], ['near', 'near sure', true]]);
-			sw.close();
-		} finally { vi.unstubAllGlobals(); }
+			const [x, y] = await Promise.all([a.dial('b', true), b.dial('a', true)]);
+			expect([x.id, y.id]).toEqual(['b', 'a']);
+			expect(x.link.id).toBe(y.link.id); // the two ends of one connection: the lower key's offer
+			await vi.advanceTimersByTimeAsync(5000);
+			expect([x.link.closed, y.link.closed]).toEqual([false, false]);
+			expect([a.peers.get('b'), b.peers.get('a')]).toEqual([x, y]);
+		} finally {
+			a.close(); b.close();
+			vi.unstubAllGlobals();
+		}
+	});
+	it('carries a room signal to a neighbour over its first link, and hands one that comes to whoever listens: the room mending itself', async () => {
+		const { sw, add } = await viewer();
+		const got: [string, string][] = [];
+		sw.onroom = (from, data) => { got.push([from, data]); };
+		expect(sw.carry('n', 'c2lnbmVk')).toBe(false); // no link to it
+		const n = add('n');
+		expect(sw.carry('n', 'c2lnbmVk')).toBe(true);
+		expect(n.sent.at(-1)).toEqual({ t: 'room', data: 'c2lnbmVk' });
+		n.link.onjson({ t: 'room', data: 'YW5zd2Vy' });
+		expect(got).toEqual([['n', 'YW5zd2Vy']]);
+		sw.close();
+	});
+	it('its dialler closes with it', async () => {
+		const { sw } = await viewer();
+		const close = vi.spyOn((sw as unknown as { dialler: { close(): void } }).dialler, 'close');
+		sw.close();
+		expect(close).toHaveBeenCalled();
+	});
+	it('a neighbour that dials again, its old link let go, takes over at once, and the old link closes with its lanes', async () => {
+		const { sw, add } = await viewer();
+		const inside = sw as unknown as Inside & { peers: Map<string, Neighbour> };
+		const old = add('p');
+		const l = fakeLink('p', 'after-reload'), n = inside.adopt(l.asLink, hello('p'), false);
+		expect(inside.peers.get('p')).toBe(n);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(old.link.closed).toBe(true);
+		expect(l.link.closed).toBe(false);
+		expect(inside.peers.get('p')).toBe(n); // the old one's leaving didn't take the new one with it
+		sw.close();
 	});
 	it('takes an incoming link without relays', async () => {
 		const { sw, asked } = await asking();
@@ -1006,13 +1111,13 @@ describe('Swarm: which links ask for relays', () => {
 });
 
 describe('Swarm: a relayed neighbour', () => {
-	type Direct = Inside & { attempt: (...a: unknown[]) => Promise<Neighbour>; second(): void; toDirect(now: number): void; peers: Map<string, Neighbour>; handshake(link: Link, dialled: boolean, via: string, direct?: boolean): Promise<Neighbour> };
+	type Direct = Inside & { dialler: { dial: (...a: unknown[]) => Promise<unknown> }; second(): void; toDirect(now: number): void; peers: Map<string, Neighbour>; handshake(link: Link, dialled: boolean, about: { join: boolean; extra: boolean }): Promise<Neighbour> };
 	const dialled = (sw: Swarm) => {
-		const attempt = vi.fn(async (..._a: unknown[]): Promise<Neighbour> => { throw new Error('no path'); });
-		Object.assign(sw, { attempt });
+		const attempt = vi.fn(async (..._a: unknown[]): Promise<unknown> => { throw new Error('no path'); });
+		(sw as unknown as Direct).dialler.dial = attempt;
 		return attempt;
 	};
-	it('is tried without relays after 30 s, over the mesh, the other way each time, doubling; the end with the larger id leaves it', async () => {
+	it('is tried without relays after 30 s, as an extra link made once, the other way each time, doubling; the end with the larger id leaves it', async () => {
 		const { sw, add } = await viewer(); // 'me'
 		const attempt = dialled(sw);
 		const near = add('z'), far = add('a');
@@ -1022,11 +1127,11 @@ describe('Swarm: a relayed neighbour', () => {
 		await go(28_000);
 		expect(attempt).toHaveBeenCalledTimes(0);
 		await go(4000);
-		expect(attempt.mock.calls.map((c) => [c[0], c[1], c[2], c[3], c[5]])).toEqual([['z', 'mesh', false, false, true]]);
+		expect(attempt.mock.calls).toEqual([['z', { extra: true, once: true, ask: false }]]);
 		await go(55_000);
 		expect(attempt).toHaveBeenCalledTimes(1);
 		await go(8000);
-		expect(attempt.mock.calls[1].slice(0, 4)).toEqual(['z', 'mesh', true, false]);
+		expect(attempt.mock.calls[1]).toEqual(['z', { extra: true, once: true, ask: true }]);
 		sw.close();
 	});
 	it('is left alone when not relayed, or with a symmetric NAT at either end', async () => {
@@ -1060,7 +1165,7 @@ describe('Swarm: a relayed neighbour', () => {
 		const l = fakeLink('p');
 		Object.assign(l.link, { ready: async () => {} });
 		l.link.relayed.mockReturnValue(true);
-		await expect((sw as unknown as Direct).handshake(l.asLink, true, 'mesh', true)).rejects.toThrow();
+		await expect((sw as unknown as Direct).handshake(l.asLink, true, { join: false, extra: true })).rejects.toThrow();
 		expect(l.sent.some((m) => m.t === 'hello')).toBe(false);
 		sw.close();
 	});
@@ -1070,22 +1175,20 @@ describe('Swarm: a relayed neighbour', () => {
 		add('p');
 		const l = fakeLink('p', 'new');
 		Object.assign(l.link, { ready: async () => {}, wait: async () => { throw new Error('stop'); } });
-		await (sw as unknown as Direct).handshake(l.asLink, false, 'mesh').catch(() => {});
+		await (sw as unknown as Direct).handshake(l.asLink, false, { join: false, extra: true }).catch(() => {});
 		expect(l.sent.some((m) => m.t === 'full')).toBe(false);
 		sw.close();
 	});
 });
 
 describe('Swarm: timers', () => {
-	it('gives a dial 10 s to open through the mesh, 15 s through Convex, and the other end 3 s to say hello', async () => {
+	it('gives the other end 3 s to say hello once the channel is open', async () => {
 		const { sw } = await viewer();
-		const inside = sw as unknown as { handshake(link: Link, dialled: boolean, via: string): Promise<Neighbour> };
-		for (const via of ['mesh', 'convex']) {
-			const l = fakeLink('x'), ready = vi.fn(async (_ms: number) => {}), wait = vi.fn(async (_ms: number) => { throw new Error('no hello'); });
-			Object.assign(l.link, { ready, wait });
-			await expect(inside.handshake(l.asLink, true, via)).rejects.toThrow();
-			expect([ready.mock.calls[0][0], wait.mock.calls[0][0]]).toEqual([via === 'mesh' ? 10_000 : 15_000, 3000]);
-		}
+		const inside = sw as unknown as { handshake(link: Link, dialled: boolean, about: { join: boolean; extra: boolean }): Promise<Neighbour> };
+		const l = fakeLink('x'), wait = vi.fn(async (_ms: number) => { throw new Error('no hello'); });
+		Object.assign(l.link, { wait });
+		await expect(inside.handshake(l.asLink, true, { join: false, extra: false })).rejects.toThrow();
+		expect(wait.mock.calls[0][0]).toBe(3000);
 		sw.close();
 	});
 	it('rests a peer that was full, or was let go, for 10 s', async () => {
@@ -1100,11 +1203,11 @@ describe('Swarm: timers', () => {
 	});
 	it('turns away a peer it let go, but not one that was full when it dialled: the two would refuse each other in turn for good', async () => {
 		const { sw } = await viewer();
-		const inside = sw as unknown as { rest(id: string, letGo?: boolean): void; handshake(link: Link, dialled: boolean, via: string): Promise<Neighbour> };
-		const refused = async (id: string) => {
+		const inside = sw as unknown as { rest(id: string, letGo?: boolean): void; handshake(link: Link, dialled: boolean, about: { join: boolean; extra: boolean }): Promise<Neighbour> };
+		const refused = async (id: string, join = false) => {
 			const l = fakeLink(id);
 			Object.assign(l.link, { ready: async () => {}, wait: async () => { throw new Error('no hello'); } });
-			const shook = inside.handshake(l.asLink, false, 'mesh').catch(() => {});
+			const shook = inside.handshake(l.asLink, false, { join, extra: false }).catch(() => {});
 			await vi.advanceTimersByTimeAsync(500);
 			await shook;
 			return l.sent.some((m) => m.t === 'full');
@@ -1113,6 +1216,10 @@ describe('Swarm: timers', () => {
 		inside.rest('let-go', true);
 		expect(await refused('was-full')).toBe(false);
 		expect(await refused('let-go')).toBe(true);
+		// At its limit, by what the offer says: another's way into the film is taken, a further neighbour's dial is not.
+		sw.forceLimit = 0;
+		expect(await refused('more')).toBe(true);
+		expect(await refused('joining', true)).toBe(false);
 		sw.close();
 	});
 });
@@ -1198,7 +1305,7 @@ describe('Swarm: brought relays', () => {
 });
 
 describe('Swarm: a source that comes back', () => {
-	type Dialling = { dial(remote: string, via: string): Promise<Neighbour>; overlay: { merge(e: unknown[], f: unknown[]): void; failed(a: string, b: string): boolean } };
+	type Dialling = { dial(remote: string, join: boolean): Promise<Neighbour>; overlay: { merge(e: unknown[], f: unknown[]): void; failed(a: string, b: string): boolean } };
 	it('dials the source through Convex while it is online and not a neighbour, with other neighbours, 2 s doubling to 10 s', async () => {
 		const { sw, add } = await viewer();
 		const inside = sw as unknown as Dialling;
@@ -1210,8 +1317,8 @@ describe('Swarm: a source that comes back', () => {
 		sw.roster([{ id: 'src', lag: 0 }, { id: 'b', lag: 0 }, { id: 'me', lag: 0 }], 'src');
 		sw.playhead(0, false);
 		const at: number[] = [];
-		const dial = vi.spyOn(inside, 'dial').mockImplementation(async (remote: string, via: string) => {
-			if (remote === 'src' && via === 'convex') at.push(performance.now());
+		const dial = vi.spyOn(inside, 'dial').mockImplementation(async (remote: string, join: boolean) => {
+			if (remote === 'src' && join) at.push(performance.now());
 			throw new Error('no answer');
 		});
 		const t0 = performance.now();
@@ -1234,8 +1341,8 @@ describe('Swarm: a source that comes back', () => {
 		add('b');
 		sw.roster([{ id: 'src', lag: 0 }, { id: 'b', lag: 0 }, { id: 'me', lag: 0 }], 'src');
 		const at: number[] = [];
-		const dial = vi.spyOn(inside, 'dial').mockImplementation(async (remote: string, via: string) => {
-			if (remote === 'src' && via === 'convex') at.push(performance.now());
+		const dial = vi.spyOn(inside, 'dial').mockImplementation(async (remote: string, join: boolean) => {
+			if (remote === 'src' && join) at.push(performance.now());
 			throw new Error('no answer');
 		});
 		await vi.advanceTimersByTimeAsync(40_000); // it failed for a while: the backoff is long
@@ -1259,8 +1366,8 @@ describe('Swarm: a source that comes back', () => {
 		const isolated = vi.fn();
 		sw.onisolated = isolated;
 		const at: number[] = [];
-		const dial = vi.spyOn(inside, 'dial').mockImplementation(async (remote: string, via: string) => {
-			if (remote === 'src' && via === 'convex') at.push(performance.now());
+		const dial = vi.spyOn(inside, 'dial').mockImplementation(async (remote: string, join: boolean) => {
+			if (remote === 'src' && join) at.push(performance.now());
 			throw new Error('no answer');
 		});
 		const t0 = performance.now();
@@ -1282,7 +1389,7 @@ describe('Swarm: a source that comes back', () => {
 		sw.roster([{ id: 'src', lag: 0 }, { id: 'b', lag: 0 }, { id: 'me', lag: 0 }], 'src');
 		const dial = vi.spyOn(inside, 'dial').mockRejectedValue(new Error('no answer'));
 		await vi.advanceTimersByTimeAsync(10_000);
-		expect(dial.mock.calls.filter(([r, v]) => r === 'src' && v === 'convex')).toEqual([]);
+		expect(dial.mock.calls.filter(([r, v]) => r === 'src' && v === true)).toEqual([]);
 		sw.close();
 	});
 	it('a complete viewer leaves the source be', async () => {
@@ -1292,7 +1399,7 @@ describe('Swarm: a source that comes back', () => {
 		vi.spyOn(sw, 'complete').mockReturnValue(true);
 		const dial = vi.spyOn(sw as unknown as Dialling, 'dial').mockRejectedValue(new Error('no answer'));
 		await vi.advanceTimersByTimeAsync(10_000);
-		expect(dial.mock.calls.filter(([r, v]) => r === 'src' && v === 'convex')).toEqual([]);
+		expect(dial.mock.calls.filter(([r, v]) => r === 'src' && v === true)).toEqual([]);
 		sw.close();
 	});
 });
@@ -1438,7 +1545,8 @@ describe('Swarm: pex at 40 neighbours', () => {
 describe('Swarm: departed peers', () => {
 	it('forgets a peer that left the room, and one not heard of for 60 s: no route goes through either', async () => {
 		const { sw, add } = await viewer();
-		const inside = sw as unknown as { hop(to: string): string | null; overlay: { merge(e: unknown[], f: unknown[]): void } };
+		const overlay = (sw as unknown as { overlay: { merge(e: unknown[], f: unknown[]): void; route(to: string, neighbours: Set<string>): string | null } }).overlay;
+		const inside = { overlay, hop: (to: string) => overlay.route(to, new Set(['b'])) };
 		add('b');
 		const entry = (id: string, neighbours: string[]) => ({ id, neighbours, share: 0, nat: 'cone', capacity: 0, spare: false, saturated: false, want: false, hops: 0, at: Date.now() });
 		inside.overlay.merge([entry('src', ['me', 'b']), entry('far', ['b'])], []);

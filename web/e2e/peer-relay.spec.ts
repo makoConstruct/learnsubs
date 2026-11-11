@@ -152,10 +152,9 @@ test('source and two viewers: each gets exact bytes and the viewers are neighbou
 		await net.peer('source', { source: true });
 		const a = await net.peer('a'), b = await net.peer('b', { noDisk: true });
 		await join(a, ['source']);
-		await join(b, ['a']); // only through a: b finds the source by peer exchange and dials it through a
+		await join(b, ['a']); // only through a: b finds the source by peer exchange and dials it as a further neighbour
 		await b.evaluate(() => (window as Fixture).swarm.roster(['source', 'a', 'b'].map((id) => ({ id, lag: 0 }))));
 		await expect.poll(() => neighbours(b), { timeout: 10_000 }).toEqual(['a', 'source']);
-		expect(await b.evaluate(() => (window as Fixture).swarm.relayed)).toBeGreaterThan(0);
 		expect(await exact(a)).toEqual(EXACT);
 		expect(await exact(b)).toEqual(EXACT);
 		expect(net.errors).toEqual([]);

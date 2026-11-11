@@ -4,7 +4,7 @@ import { parseSignal, type Signal } from './webrtc';
 
 /** A signed `signal` record as Convex carries it. */
 export const sealSignal = (r: Rec) => btoa(String.fromCharCode(...new Packer().pack(r)));
-function openSignal(data: string): Rec | null {
+export function openSignal(data: string): Rec | null {
 	try {
 		const m = new Packer().unpack(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer);
 		return m && 'body' in m ? m : null;
@@ -23,7 +23,7 @@ export class SignalInbox {
 	private again = false;
 	private closed = false;
 
-	constructor(private to: { room: Uint8Array; me: Key; now(): number }, private deliver: (from: string, signal: Signal) => Promise<boolean>,
+	constructor(private to: { room: Uint8Array; me: Key; now(): number }, private deliver: (from: string, signal: Signal, seq: number) => Promise<boolean>,
 		private onRoom: (from: Key, r: Rec) => void, private invalid: () => void) {}
 
 	update(list: readonly Envelope[]): void {
@@ -51,7 +51,7 @@ export class SignalInbox {
 					this.onRoom(row.from, r);
 					done();
 				}
-				else if (await this.deliver(row.from, signal)) done();
+				else if (await this.deliver(row.from, signal, r.seq)) done();
 			}
 		} finally {
 			this.running = false;

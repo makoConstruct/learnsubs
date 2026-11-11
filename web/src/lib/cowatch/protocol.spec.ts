@@ -28,7 +28,8 @@ const valid: Msg[] = [
 	{ t: 'lane', lane: 'l1', s: { k: 'reverse' } },
 	{ t: 'allow', lanes: 3 },
 	{ t: 'pex', peers: [info], failed: [['a', 'b', 1000]] },
-	{ t: 'relay', to: 'x', from: 'y', ttl: 4, s: signal },
+	{ t: 'signal', s: signal },
+	{ t: 'room', data: 'c2lnbmVk' },
 	{ ...hello, min: true },
 	{ t: 'pex', peers: [{ ...info, min: true }], failed: [] },
 	{ t: 'rate', capacity: 160_000, min: true, rx: 90_000 },
@@ -141,13 +142,18 @@ describe('message', () => {
 		expect(message({ t: 'cards', cards: [{ ...card, at: -1 }, card, { ...card, nat: 'new' }] })).toEqual({ t: 'cards', cards: [card] });
 	});
 
-	it('bounds relay', () => {
-		expect(message({ t: 'relay', to: 'x', from: 'y', ttl: 0, s: signal })).toBeTruthy();
-		bad({ t: 'relay', to: 'x', from: 'y', ttl: 5, s: signal });
-		bad({ t: 'relay', to: 'x', from: 'y', ttl: -1, s: signal });
-		bad({ t: 'relay', to: ids, from: 'y', ttl: 1, s: signal });
-		bad({ t: 'relay', to: 'x', from: 'y', ttl: 1, s: { ...signal, link: ids } });
-		bad({ t: 'relay', to: 'x', from: 'y', ttl: 1, s: { k: 'offer', sdp: 'v' } });
+	it('bounds a signal carried one hop, and has no relay: a film\'s signals go by the session, not hop by hop over its links', () => {
+		expect(message({ t: 'signal', s: signal })).toEqual({ t: 'signal', s: signal });
+		bad({ t: 'signal', s: { ...signal, link: ids } });
+		bad({ t: 'signal', s: { k: 'offer', sdp: 'v' } });
+		bad({ t: 'relay', to: 'x', from: 'y', ttl: 1, s: signal });
+	});
+
+	it('bounds a room signal carried over a film link: a string of at most 64,000 characters', () => {
+		expect(message({ t: 'room', data: 'x'.repeat(64_000) })).toBeTruthy();
+		bad({ t: 'room', data: 'x'.repeat(64_001) });
+		bad({ t: 'room', data: 7 });
+		bad({ t: 'room' });
 	});
 });
 

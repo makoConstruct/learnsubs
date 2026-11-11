@@ -3,7 +3,8 @@ import { CRITICAL, LATER, EXTRA_CRITICAL, SOON, type Priority } from './picker';
 import { arrive, measure, meter, young, type Meter } from './rates';
 import { Pacer, PACE_RTT_MS, REPORT_MS, tuning } from './pace';
 import { prior as fallback } from './scheduler';
-import { CHANNEL, DIAL_MS, Link, type FrameView } from './transport';
+import { Dialler } from './dialler';
+import { CHANNEL, Link, type FrameView } from './transport';
 import { ConnectionError, failure, FRAME, type SignalBody } from './webrtc';
 
 /** One neighbour in the mesh: the peer connections ("lanes") to it, what it has, and the blocks it has asked this peer
@@ -131,6 +132,7 @@ export class Neighbour {
 	private blocked = new Map<string, number>(); // ... and since when, by block
 	private had = new Map<string, number>(); // when it said it had each piece it didn't have at hello
 	private further = new Map<string, Link>(); // lanes besides the first, opening or open, by lane id
+	private made = new Map<Link, Lane>(); // ... and the lane each is
 	private own: number; // lanes this peer allows a neighbour (lanesFor its neighbours)
 	private told: number; // ... as it last told this one, if this one dialled it
 	private remote: number; // lanes the other end allows
@@ -145,8 +147,9 @@ export class Neighbour {
 	private reopenAt = 0; // a further lane that closed is opened again from then
 	private failed = 0; // further lanes that closed before they opened: at 2 × MAX_LANES it stops, in case the path refuses them
 	private refused = new Set<string>(); // further lanes the other end had no room for
-	private cancelled = new Set<string>(); // further lanes the other end let go of before this side had made them ...
-	private dropping = new Set<string>(); // ... or that the other end closed: it needn't be told
+	private taking = new Set<string>(); // further lanes of the other end's that this side is still making: they count to its limit
+	private dropping = new Set<string>(); // further lanes the other end closed: it needn't be told
+	private dialler: Dialler; // makes the further lanes (dialler.ts): each is `extra`, and dialled `once`
 	private refusedAt = -Infinity; // ... when it last refused one, and how many lanes it had then
 	private refusedWidth = MAX_LANES;
 	private nudges: (() => void)[] = [];
@@ -177,6 +180,26 @@ export class Neighbour {
 		this.sizes = hello.sizes;
 		this.bits = hello.have.map((b, r) => unbitmap(b, this.count(r)));
 		this.lanes.push(this.attach(link));
+		this.dialler = new Dialler({
+			me: '', channel: { label: CHANNEL, ordered: false }, compare: () => 0, // every lane is extra: none crosses another
+			make: (remote, id, role, publish) => this.make(remote, id, role, publish),
+			// Over the first lane, which is ordered: a lane's place is free before the offer of one opened afresh comes.
+			send: async (_remote, id, s) => { this.link.send({ t: 'lane', lane: id, s }); },
+			throughConvex: () => false,
+			// The side that was dialled takes them, as many in all as this peer allows a neighbour; past that it says so.
+			answers: (_remote, id) => {
+				if (this.dialled || this.closed) return 'ignore';
+				if (1 + this.further.size + this.taking.size >= this.own) return 'refuse';
+				this.taking.add(id);
+				return 'take';
+			},
+			opened: (link) => {
+				const lane = this.made.get(link);
+				if (!lane || this.closed || link.closed) return;
+				link.setStage('transfer');
+				this.lanes.push(lane);
+			}
+		});
 		this.paced = tuning.pace && hello.got === true;
 		if (hello.got) this.reports = setInterval(() => this.report(), REPORT_MS);
 		const cleanup = link.onclose;
@@ -185,6 +208,7 @@ export class Neighbour {
 			clearInterval(this.reports);
 			if (link.problem?.stage === 'transfer' && !this.closed && !this.gaveUp) this.host.lost('there', { ...this.state(performance.now()), problem: link.problem.code });
 			this.closed = true;
+			this.dialler.close();
 			for (const l of [...this.further.values(), ...this.lanes.map((l) => l.link)]) l.close();
 			this.lanes = [];
 			this.nudge();
@@ -425,7 +449,7 @@ export class Neighbour {
 			}
 		}
 		for (const l of [...this.retiring]) if (!busy(l)) this.shut(l);
-		if (now >= this.reopenAt && this.failed < 2 * MAX_LANES) for (let k = kept + this.opening; k < want; k++) void this.openLane();
+		if (now >= this.reopenAt && this.failed < 2 * MAX_LANES) for (let k = kept + this.opening; k < want; k++) this.openLane();
 	}
 
 	/** Every TICK while it is open: measure the lanes; leave out those that owe and have sent nothing for STUCK_MS, or
@@ -728,7 +752,7 @@ export class Neighbour {
 				this.received2 = m.rx === undefined ? { rx: 0, at: -Infinity } : { rx: m.rx, at: this.heard };
 				return;
 			}
-			if (m.t === 'lane') { if (link === this.link) void this.signal(m.lane, m.s); }
+			if (m.t === 'lane') { if (link === this.link) this.signal(m.lane, m.s); }
 			else if (m.t === 'req' || m.t === 'drop') this.upload(link, m);
 			else if (m.t === 'up') this.raise(link, m);
 			else if (m.t === 'none') {
@@ -753,16 +777,19 @@ export class Neighbour {
 	private extra(id: string, link: Link): Lane {
 		const lane = this.attach(link);
 		this.further.set(id, link);
+		this.made.set(link, lane);
 		const cleanup = link.onclose;
 		link.onclose = () => {
 			cleanup();
 			// However it closed (shed, stalled, failed), the other end is told on the first lane, which is ordered: it frees
 			// the lane's place before the offer of one opened afresh comes. Not if it was the other end that closed it. One
-			// that failed before it opened says so (error): a cancel of a lane never opened reads as no room for it.
+			// that closes before it opened is the dialler's to tell (dialler.ts, rule 7): the stage it failed at, as a cancel
+			// of a lane never opened reads as no room for it.
 			const opened = this.lanes.includes(lane), now = performance.now(), stalled = this.stalled.delete(link);
-			const s: SignalBody = !opened && link.problem ? { k: 'error', stage: link.problem.stage } : { k: 'cancel' };
-			if (!this.dropping.delete(id) && !this.link.closed) try { this.link.send({ t: 'lane', lane: id, s }); } catch { /* the close tells it */ }
+			const told = this.dropping.delete(id);
+			if (opened && !told && !this.link.closed) try { this.link.send({ t: 'lane', lane: id, s: { k: 'cancel' } }); } catch { /* the close tells it */ }
 			this.further.delete(id);
+			this.made.delete(link);
 			this.lanes = this.lanes.filter((l) => l !== lane);
 			this.owing = null;
 			this.host.nudge();
@@ -779,71 +806,46 @@ export class Neighbour {
 		return lane;
 	}
 
-	/** The dialling side: another lane, signalled over the first; not if one fewer are wanted by the time it can be. */
-	private async openLane(): Promise<void> {
-		const id = rid();
-		let link: Link;
+	/** The dialling side: another lane, signalled over the first. What becomes of it is counted where it is made and
+	 * where it closes (make, extra). */
+	private openLane(): void {
 		this.opening++;
-		try { link = await this.host.connect(this.link.remote, id, 'offerer', async (s) => this.link.send({ t: 'lane', lane: id, s }), this.link.relay); }
-		catch {
-			this.failed++;
-			this.reopenAt = performance.now() + REOPEN_MS;
-			return;
-		} finally { this.opening--; }
-		if (this.closed || 1 + this.further.size - this.retiring.size >= this.wanted(performance.now())) return link.close();
-		const lane = this.extra(id, link);
-		try {
-			link.channel(link.pc.createDataChannel(CHANNEL, { ordered: false }));
-			await link.describe('offer');
-			await this.opened(lane);
-		} catch (e) { link.fail(e instanceof ConnectionError ? e : failure(link.stage, 'attemptFailed', e)); }
+		this.dialler.dial(this.link.remote, { extra: true, once: true }).catch(() => {});
 	}
 
-	/** The accepting side: as many lanes in all as this peer allows a neighbour. */
-	private async accept(id: string, sdp: string): Promise<void> {
-		const link = await this.host.connect(this.link.remote, id, 'answerer', async (s) => this.link.send({ t: 'lane', lane: id, s }), this.link.relay);
-		if (this.cancelled.delete(id)) return link.close();
-		if (this.closed || this.further.has(id) || 1 + this.further.size >= this.own) {
-			if (!this.closed && !this.further.has(id)) try { this.link.send({ t: 'lane', lane: id, s: { k: 'cancel' } }); } catch { /* it gives up on its own */ }
-			return link.close();
+	/** A lane's link, for the dialler: this side's (not if one fewer are wanted by the time it can be made), or the other
+	 * end's, which `answers` took. */
+	private async make(remote: string, id: string, role: 'offerer' | 'answerer', publish: (s: SignalBody) => Promise<unknown>): Promise<Link> {
+		const mine = role === 'offerer';
+		let link: Link;
+		try { link = await this.host.connect(remote, id, role, publish, this.link.relay); }
+		catch (e) {
+			if (mine) {
+				this.failed++;
+				this.reopenAt = performance.now() + REOPEN_MS;
+			}
+			throw e;
+		} finally {
+			if (mine) this.opening--;
+			else this.taking.delete(id);
 		}
-		const lane = this.extra(id, link);
-		try {
-			link.pc.ondatachannel = (e) => link.channel(e.channel);
-			await link.description('offer', sdp);
-			await link.describe('answer');
-			await this.opened(lane);
-		} catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', 'offerAnswer', e)); }
+		if (this.closed || (mine && 1 + this.further.size - this.retiring.size >= this.wanted(performance.now()))) {
+			link.close();
+			throw failure('setup', 'connectionsClosed');
+		}
+		this.extra(id, link);
+		return link;
 	}
 
-	private async opened(lane: Lane) {
-		await lane.link.ready(DIAL_MS.mesh);
-		if (this.closed || lane.link.closed) return;
-		lane.link.setStage('transfer');
-		this.lanes.push(lane);
-	}
-
-	/** A further lane's negotiation, over the first. */
-	private async signal(id: string, s: SignalBody) {
+	/** A further lane's negotiation, over the first: the dialler's. What the other end lets go of needn't be told back,
+	 * and one it cancels before it opened had no room there. */
+	private signal(id: string, s: SignalBody) {
+		if (s.k === 'reverse') return; // a lane is offered by the side that dialled, never asked for
 		const link = this.further.get(id);
-		if (!link) {
-			if (s.k === 'cancel' && !this.dialled) { // it let go of a lane this side is still making: it isn't taken
-				this.cancelled.add(id);
-				while (this.cancelled.size > 64) this.cancelled.delete(this.cancelled.values().next().value!);
-			}
-			if (s.k !== 'offer' || this.dialled || this.closed) return;
-			if (1 + this.further.size < this.own) await this.accept(id, s.sdp).catch(() => {});
-			else try { this.link.send({ t: 'lane', lane: id, s: { k: 'cancel' } }); } catch { /* it gives up on its own */ }
-			return;
+		if (link && (s.k === 'cancel' || s.k === 'error')) {
+			if (s.k === 'cancel' && !this.lanes.some((l) => l.link === link)) this.refused.add(id);
+			this.dropping.add(id);
 		}
-		try {
-			if (s.k === 'answer' && link.role === 'offerer' && !link.pc.remoteDescription) await link.description('answer', s.sdp);
-			else if (s.k === 'ice') for (const c of s.candidates) await link.candidate(c);
-			else if (s.k === 'cancel' || s.k === 'error') {
-				if (s.k === 'cancel' && !this.lanes.some((l) => l.link === link)) this.refused.add(id); // never opened: no room there
-				this.dropping.add(id);
-				link.close();
-			}
-		} catch (e) { link.fail(e instanceof ConnectionError ? e : failure('answer', 'answerApply', e)); }
+		void this.dialler.onSignal(this.link.remote, id, s).catch(() => {});
 	}
 }

@@ -68,6 +68,9 @@ The film swarm stays as it is, except:
 - Its roster, source and expected details come from room state instead of the `room` query.
 - Hard cutover: the film protocol becomes `film/8`, with no compatibility path.
 
+Since 2026-11-11 the room's links, the film's and its lanes are all made by one dialler, the swarm's own relay of
+signals is gone, and a film link mends a split room: `2026-11-11-cowatch-dialler-design.md` (`film/10`).
+
 Every signal over a room link is relayed along the known graph, not flooded, and signed by its sender. An offer or answer
 carries the connection's DTLS fingerprint, so signing it stops a relaying peer placing itself in the middle and ties the
 connection to the peer's key. A signal sent through Convex is signed too.
