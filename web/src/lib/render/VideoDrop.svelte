@@ -8,16 +8,20 @@
 	import { errorText } from '../errors';
 	import { fingerprint } from '../fingerprint';
 	import { t } from '../i18n/index.svelte';
-	import { findArchiveMatch, type ArchiveMatch } from '../media/archive-match';
+	import { exactCopy, findArchiveMatch, sameTitleSameAudio, type ArchiveMatch } from '../media/archive-match';
 	import { isVideoFile } from '../cowatch/next-film';
 
 	// The video area takes another film, dropped on it or given to `choose`'s pick: played as it is, or with the learnsub
 	// in the archive that matches it. The film that's on plays on until `onplay` or `onmatch` has put the new one on;
 	// `signal` aborts once this is gone. `children` is the video area, given what to show over it (the player's overlay).
 	// `page`: the whole page takes the drop, not only the video area (a session's view, where nothing else does).
-	let { enabled = true, page = false, same = () => false, onplay, onmatch, choose, children }: {
-		enabled?: boolean; page?: boolean; same?: (fp: string) => boolean;
-		onplay: (p: Dropped, signal: AbortSignal) => Promise<void>;
+	// `auto`: nobody is asked. The film is looked up at once by its fingerprint alone: with an exact copy's learnsub it goes
+	// on with that, and without one as it is (`onplay`'s `missed`), and the view says none matched (`offer`'s `missed`),
+	// leaving the slower search, by its titles and audio, to a click. Without `auto` nothing about the file is sent until
+	// the viewer asks: a session's controller chooses what everyone gets.
+	let { enabled = true, page = false, auto = false, same = () => false, onplay, onmatch, choose, children }: {
+		enabled?: boolean; page?: boolean; auto?: boolean; same?: (fp: string) => boolean;
+		onplay: (p: Dropped, signal: AbortSignal, missed: boolean) => Promise<void>;
 		onmatch: (p: Dropped, match: ArchiveMatch, signal: AbortSignal) => Promise<void>;
 		choose?: Snippet<[(file: File | undefined, handle?: FileSystemFileHandle | null) => void]>;
 		children: Snippet<[Snippet]>;
@@ -25,6 +29,8 @@
 	const client = useConvexClient();
 	let picked = $state<Dropped | null>(null), over = $state(false), error = $state('');
 	let search = $state<AbortController | null>(null), progress = $state(0), noMatch = $state(false), busy = $state(false);
+	// With `auto`: `on`, the film in the prompt is the one playing; `searched`, the slower search has been made for it.
+	let on = $state(false), searched = $state(false);
 	let picks = 0;
 	const gone = new AbortController();
 	// Gone with the view: nothing it started goes on.
@@ -51,15 +57,20 @@
 		}
 		if (n !== picks || busy || !enabled) return;
 		close();
-		if (!same(fp)) { picked = { file, fp, handle }; noMatch = false; }
+		if (same(fp)) return;
+		const p = (picked = { file, fp, handle });
+		noMatch = on = searched = false;
+		if (auto) void lookUp(p);
 	}
-	/** The same prompt for a film that's already on, as the first one chosen on a plain player is. */
-	export function offer(p: Dropped) {
+	/** The same prompt for a film that's already on, as the first one chosen on a plain player is. `missed`: it was looked
+	 * up as it went on, and has no exact copy in the archive. */
+	export function offer(p: Dropped, missed = false) {
 		if (busy || !enabled) return;
 		search?.abort();
 		close();
 		picked = p;
-		noMatch = false;
+		noMatch = missed; searched = false; on = auto;
+		if (auto && !missed) void lookUp(p);
 	}
 	// The tab keeps a file dropped on the video area from opening in it, enabled or not.
 	const files = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
@@ -90,24 +101,39 @@
 			if (picked?.file === p.file) error = t('watch.fail.putOn', { reason: errorText(e) });
 		} finally { busy = false; }
 	}
-	async function find(p: Dropped) {
+	/** Looks for the film's learnsub and puts it on with one found; false when there is none. */
+	async function seek(p: Dropped, strategies?: Parameters<typeof findArchiveMatch>[4]) {
 		const c = (search = new AbortController());
 		progress = 0;
 		error = '';
 		try {
-			const match = await findArchiveMatch(client, p.file, p.fp, { signal: c.signal, onProgress: (n) => (progress = n) });
-			if (c.signal.aborted) return;
+			const match = await findArchiveMatch(client, p.file, p.fp, { signal: c.signal, onProgress: (n) => (progress = n) }, strategies);
+			if (c.signal.aborted) return true;
 			search = null;
 			if (match) await putOn(p, () => onmatch(p, match, gone.signal));
-			else noMatch = true;
+			return !!match;
 		} catch (e) {
 			if (!c.signal.aborted) error = t('watch.fail.putOn', { reason: errorText(e) });
+			return true; // not known: what failed is said, and the buttons stay
 		} finally { if (search === c) search = null; }
+	}
+	/** The viewer's search: every way there is, or with `auto` what the look-up left. */
+	async function find(p: Dropped) {
+		const found = await seek(p, auto ? [sameTitleSameAudio] : undefined);
+		if (picked?.file !== p.file) return; // by its file: `picked` is the state's own copy of what it was given
+		searched = !error;
+		if (!found) noMatch = true;
+	}
+	/** `auto`'s look-up, of the exact copy alone. A film that isn't on yet goes on as it is when there is none. */
+	async function lookUp(p: Dropped) {
+		if (await seek(p, [exactCopy]) || picked?.file !== p.file) return;
+		if (on) noMatch = true;
+		else await putOn(p, () => onplay(p, gone.signal, true));
 	}
 	function play(p: Dropped) {
 		search?.abort();
 		search = null;
-		putOn(p, () => onplay(p, gone.signal));
+		putOn(p, () => onplay(p, gone.signal, false));
 	}
 </script>
 
@@ -119,12 +145,12 @@
 			<p class="status mono small name">{#if busy}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}{p.file.name}</p>
 			<!-- No audio is checked until the exact-copy and title lookups are done. -->
 			{#if search}<p class="status small" role="status">{#if progress > 0}{t('site.match.checking', { progress })}{:else}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}</p>
-			{:else if noMatch}<p class="small">{t('cowatch.view.noMatch')}{#if !page} <a href="/get">{t('nav.get')}</a>{/if}</p>{/if}
+			{:else if noMatch}<p class="small">{t('cowatch.view.noMatch')}{#if !page}{' '}<a href="/get">{t('nav.get')}</a>{/if}</p>{/if}
 			{#if error}<p class="error small">{error}</p>{/if}
 			<div class="actions">
-				<button class="btn small" type="button" disabled={busy} onclick={() => play(p)}>{t('cowatch.view.playFile')} <span class="arr">→</span></button>
-				{#if !noMatch}<button class="btn alt small" type="button" disabled={busy || !!search} onclick={() => find(p)}>{t('site.listings.searchLabel')}</button>{/if}
-				<button class="linkbtn small" type="button" disabled={busy} onclick={close}>{t('site.picker.cancel')}</button>
+				{#if !on}<button class="btn small" type="button" disabled={busy} onclick={() => play(p)}>{t('cowatch.view.playFile')} <span class="arr">→</span></button>{/if}
+				{#if auto ? !searched : !noMatch}<button class="btn alt small" type="button" disabled={busy || !!search} onclick={() => find(p)}>{t('site.listings.searchLabel')}</button>{/if}
+				<button class="linkbtn small" type="button" disabled={busy} onclick={close}>{t(on ? 'watch.subtitles.closeButton' : 'site.picker.cancel')}</button>
 			</div>
 		</div>
 	{/if}

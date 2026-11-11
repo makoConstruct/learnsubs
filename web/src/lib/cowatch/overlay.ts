@@ -24,6 +24,7 @@ type Failed = [string, string, number];
 const MAX_HOPS = 4; // entries this far away aren't passed on
 const MAX_FORGOTTEN = 1024;
 const FAIL_MS = 2 * 60_000; // a pair that couldn't connect isn't dialled again for this long
+const BACK_MS = 15_000; // a peer whose entry comes this much newer than its last had been out of reach: three exchanges with none
 const LOW_CAPACITY = 250_000; // below this a peer keeps few neighbours
 const HIGH_CAPACITY = 2_500_000; // an open peer above this keeps many
 
@@ -89,6 +90,7 @@ export class Overlay {
 	private forgotten = new Map<string, number>(); // departed peers, and their last entry's `at`: an older copy doesn't bring one back
 	private room: ReadonlySet<string> | null = null; // who is in the room (keep), once known: nobody else's entry is taken
 	private fails = new Map<string, Failed>();
+	private returned = new Map<string, number>(); // peers that were out of reach and are back, and when this peer heard so
 	private changed = new Set<string>();
 	private changedFails = new Set<string>();
 
@@ -100,7 +102,8 @@ export class Overlay {
 		this.changed.add(this.me);
 	}
 
-	/** Takes in a neighbour's digest: the newer entry per peer wins, and is one hop further than it was told. */
+	/** Takes in a neighbour's digest: the newer entry per peer wins, and is one hop further than it was told. A failed
+	 * pair from before either of its peers came back (back) isn't taken. */
 	merge(entries: PeerInfo[], failed: Failed[]): void {
 		for (const e of entries) {
 			if (e.id === this.me || (this.room && !this.room.has(e.id))) continue;
@@ -108,6 +111,8 @@ export class Overlay {
 			const hops = e.hops + 1;
 			if (old && (old.at > e.at || (old.at === e.at && old.hops <= hops))) continue;
 			if (e.at <= (this.forgotten.get(e.id) ?? -1)) continue;
+			const last = old?.at ?? this.forgotten.get(e.id);
+			if (last !== undefined && e.at - last >= BACK_MS) this.back(e.id);
 			this.forgotten.delete(e.id);
 			this.peers.set(e.id, { ...e, neighbours: [...e.neighbours], hops });
 			this.seen.set(e.id, this.now());
@@ -116,6 +121,7 @@ export class Overlay {
 		for (const [a, b, at] of failed) {
 			const key = pair(a, b), old = this.fails.get(key);
 			if (old && old[2] >= at) continue;
+			if (at <= Math.max(this.returned.get(a) ?? -Infinity, this.returned.get(b) ?? -Infinity)) continue;
 			this.fails.set(key, [a, b, at]);
 			this.changedFails.add(key);
 		}
@@ -184,6 +190,16 @@ export class Overlay {
 	private prune(): void {
 		const t = this.now();
 		for (const [k, f] of this.fails) if (t - f[2] >= FAIL_MS) { this.fails.delete(k); this.changedFails.delete(k); }
+		for (const [id, at] of this.returned) if (t - at >= FAIL_MS) this.returned.delete(id);
+	}
+
+	/** `id` is heard of again after BACK_MS with no entry of it (its path was out, or this peer's was): the pairs with it
+	 * that couldn't connect meanwhile say nothing of now, and are dropped, so they are dialled again. A mark's time is on
+	 * its maker's clock, as FAIL_MS already takes it: with clocks apart, an old mark may come back from a neighbour that
+	 * still has it and hold for what is left of FAIL_MS, as all did before. */
+	private back(id: string): void {
+		this.returned.set(id, this.now());
+		for (const [k, f] of this.fails) if (f[0] === id || f[1] === id) { this.fails.delete(k); this.changedFails.delete(k); }
 	}
 
 	/** The undirected graph of known neighbour lists, without me. */

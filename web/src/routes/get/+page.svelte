@@ -1,4 +1,6 @@
 <script lang="ts">
+	import SignIn from '#lib/SignIn.svelte';
+	import { keepOpen } from '#lib/keep-open.ts';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { goto } from '$app/navigation';
@@ -76,6 +78,8 @@
 	let error = $state('');
 	let tried = $state(false), identityMissing = $state<'details' | 'choice' | null>(null); // Make was pressed while something still needed input: point at it
 	let making = $state(false);
+	// Until the job starts, closing the tab or the device sleeping would lose it: the browser asks first, and the screen stays on.
+	$effect(() => { if (making) return keepOpen(); });
 	// For problem reports: the subtitles a Start read, and the job it made, until the next Start.
 	let held = $state.raw<HeldFile[]>([]), madeJob = $state<string | undefined>();
 	const extractStart = (): StageRow => ({ id: 'extract', name: 'Extract', where: 'browser', done: 0, total: 1, unit: '', step: 'extract', unitKey: '', state: 'active' });
@@ -616,10 +620,12 @@
 				<p class:error={o.kind === 'credit'} class:needs={refused} style="margin-top:12px">
 					{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}
 					{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
-					{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })} {/if}<a href="/you">{t('make.get.offerSignIn')}</a>
+					{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })}{' '}{/if}{t('make.get.offerSignIn')}
 					{:else if o.kind === 'paid'}{t('make.get.offerPaid', { low: usd(o.low), high: usd(o.high), balance: usd(o.balance) })}
 					{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
 				</p>
+				<!-- Here, not on the account page: everything chosen above stays as it is while the link is opened. -->
+				{#if o.kind === 'signIn'}<SignIn />{/if}
 			{/if}
 			{#if tried && needsIdentity && identityMissing}<p class="caution" role="alert" style="margin-top:12px"><i aria-hidden="true">!</i> {identityMissing === 'details' ? t('site.picker.missing') : t('make.get.needMatch')}</p>{/if}
 			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}

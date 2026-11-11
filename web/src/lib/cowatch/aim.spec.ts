@@ -54,3 +54,87 @@ describe('a join’s aim', () => {
 		expect(a.step(room, 2000, DUR, true, yes).in).toBe(true);
 	});
 });
+
+describe('a join while nothing arrives, and after', () => {
+	const room = playing(0), no = () => false, yes = () => true;
+	/** Steps every 250 ms from `from` to `to` (ms), the swarm having received `bytes(t)` by each; the last step's answer. */
+	const run = (a: Aim, from: number, to: number, bytes: (t: number) => number, can: (t: number) => boolean) => {
+		let out = { in: false } as ReturnType<Aim['step']>;
+		for (let t = from; t <= to; t += 250) out = a.step(room, t, DUR, true, () => can(t), bytes(t));
+		return out;
+	};
+
+	it('still aims further ahead each time the room gets past it, so it seeks less often', () => {
+		const a = new Aim();
+		run(a, 0, 20_000, () => 1000, () => false); // a dead path: not a byte more
+		expect(a.lead).toBeGreaterThanOrEqual(8 * JOIN_LEAD);
+	});
+
+	it('aims close to the room again as soon as something arrives, and comes in there', () => {
+		const a = new Aim();
+		run(a, 0, 40_000, () => 1000, () => false); // 40 s dead: by now it aims far ahead
+		expect(a.at! - 40).toBeGreaterThan(10);
+		// the path is back: bytes come, and a second and a half later the video can play where it aims
+		const back = 40_250, bytes = (t: number) => 1000 + (t - 40_000) * 100;
+		const first = a.step(room, back, DUR, true, no, bytes(back));
+		expect(first.seek! - back / 1000).toBeCloseTo(2 * JOIN_LEAD, 1); // twice the lead it had before the path went
+		expect(a.lead).toBe(2 * JOIN_LEAD);
+		const then = run(a, back + 250, back + 2 * JOIN_LEAD * 1000, bytes, (t) => t >= back + 1500);
+		expect(then.in).toBe(true); // in 4 s after the path came back, not when the room reached the far aim
+		expect(a.lead).toBeLessThanOrEqual(2 * JOIN_LEAD); // and the next join doesn't start from the outage's lead
+	});
+
+	it('leaves an aim that is already close where it is', () => {
+		const a = new Aim();
+		run(a, 0, 3_750, () => 1000, () => false); // one miss with nothing arriving: it now aims 4 s ahead, from 2 s
+		const at = a.at!;
+		expect(a.step(room, 4_000, DUR, true, no, 2000).seek).toBe(at); // bytes again, the room 2.5 s from the aim: not moved
+	});
+
+	it('times what follows from when the path came back, not from the seek it made in the dark', () => {
+		const a = new Aim();
+		run(a, 0, 33_000, () => 1000, () => false); // dead: the aim it is in was taken at about 30 s, 32 s ahead
+		expect(a.lead).toBeGreaterThan(8 * JOIN_LEAD);
+		// the path comes back as the room is nearly there: the aim stays, and the video plays a second later
+		const back = Math.round((a.at! - 2) * 4) * 250, bytes = (t: number) => 1000 + (t - back + 250) * 100;
+		expect(a.step(room, back, DUR, true, no, bytes(back)).seek).toBe(a.at);
+		a.step(room, back + 1000, DUR, true, yes, bytes(back + 1000));
+		expect(a.lead).toBeLessThanOrEqual(2 * JOIN_LEAD); // a second, with some to spare: not the half minute in the dark
+	});
+
+	it('doubles from the lead it took as the path came back, if that was too short', () => {
+		const a = new Aim();
+		run(a, 0, 40_000, () => 1000, () => false);
+		const back = 40_250, bytes = (t: number) => 1000 + (t - 40_000) * 100;
+		run(a, back, back + 2 * JOIN_LEAD * 1000 + 500, bytes, () => false); // bytes, but it can't play before the room is there
+		expect(a.lead).toBeGreaterThanOrEqual(4 * JOIN_LEAD); // twice what it took, not twice the outage's
+		expect(a.lead).toBeLessThan(5 * JOIN_LEAD);
+	});
+
+	it('doesn\'t take a few seconds with nothing, as when a whole room seeks at once, for a dead path', () => {
+		const a = new Aim();
+		run(a, 0, 7_500, () => 1000, () => false); // two aims missed with nothing arriving, seven seconds in all
+		const at = a.at!, lead = a.lead;
+		expect(at - 7.5).toBeGreaterThan(2 * JOIN_LEAD + 1); // it aims well ahead of the room by now
+		expect(a.step(room, 7_750, DUR, true, no, 5000).seek).toBe(at); // something arrives: it stays where it aims
+		expect(a.lead).toBe(lead);
+	});
+
+	it('keeps doubling on a path that is slow, not dead: what arrived says the lead was too short', () => {
+		const a = new Aim();
+		run(a, 0, 30_000, (t) => 1000 + t, () => false); // bytes all along, never enough to play in time
+		const lead = a.lead, at = a.at!;
+		expect(lead).toBeGreaterThanOrEqual(8 * JOIN_LEAD);
+		expect(a.step(room, 30_250, DUR, true, no, 1000 + 30_250).seek).toBe(at); // no jump back
+		expect(a.lead).toBe(lead);
+	});
+
+	it('does as before where nothing says what arrived', () => {
+		const a = new Aim();
+		for (let t = 0; t <= 40_000; t += 250) a.step(room, t, DUR, true, no);
+		const at = a.at!;
+		expect(at - 40).toBeGreaterThan(10);
+		expect(a.step(room, 40_250, DUR, true, yes).seek).toBe(at);
+	});
+});
+

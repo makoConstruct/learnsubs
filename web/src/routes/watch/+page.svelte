@@ -1,4 +1,6 @@
 <script lang="ts">
+	import SignIn from '#lib/SignIn.svelte';
+	import { keepOpen } from '#lib/keep-open.ts';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
@@ -242,7 +244,7 @@
 		if (glossRefused) {
 			const line = glossSection?.querySelector<HTMLElement>('.needs');
 			line?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-			line?.querySelector('a')?.focus({ preventScroll: true });
+			glossSection?.querySelector<HTMLElement>('input[type=email]')?.focus({ preventScroll: true });
 			return;
 		}
 		if (missingLanguage === entry.data?.lang) sameAsked = true;
@@ -317,6 +319,7 @@
 	const subsLabel = (track: EmbeddedSubtitle) => t('make.get.track', { number: track.number, language: track.language, name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
 	let addingSubs = $state(false), subsError = $state(''), subsUpload: AbortController | undefined;
 	onDestroy(() => subsUpload?.abort());
+	$effect(() => { if (addingSubs) return keepOpen(); }); // as /get while it makes a job
 	/** As /get makes a job: it's made, its text is uploaded, and start admits it at the high shown. A job that doesn't start
 	 * is cancelled here, or expires if the connection went too. */
 	async function addSubtitles() {
@@ -387,13 +390,14 @@
 			else remembered = h;
 		}).catch((err) => fail((reason) => t('watch.fail.openLastVideo', { reason }), err));
 	});
-	// The first video chosen on a plain player gets the prompt a dropped one does (VideoDrop): play it as it is, or look
-	// it up in the archive.
-	let drop = $state<VideoDrop>(), offerFor = $state<File | null>(null);
+	// A video chosen on a plain player is looked up in the archive by its fingerprint, as one dropped on the player is
+	// (VideoDrop `auto`): with an exact copy's learnsub its entry opens, and without one the player says so. `offerMissed`:
+	// the drop already looked, and found none.
+	let drop = $state<VideoDrop>(), offerFor = $state<File | null>(null), offerMissed = false;
 	$effect(() => {
 		if (!drop || !offerFor || offerFor !== picked.file || !picked.fp || !plain) return;
-		const file = offerFor;
-		untrack(() => { offerFor = null; drop!.offer({ file, fp: picked.fp!, handle: picked.handle }); });
+		const file = offerFor, missed = offerMissed;
+		untrack(() => { offerFor = null; offerMissed = false; drop!.offer({ file, fp: picked.fp!, handle: picked.handle }, missed); });
 	});
 
 	function changeVideo() {
@@ -477,10 +481,11 @@
 	<p class:error={o.kind === 'credit'} class:needs={marked && (o.kind === 'signIn' || o.kind === 'credit')}>
 		{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}
 		{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
-		{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })} {/if}<a href="/you">{signIn}</a>
+		{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })}{' '}{/if}{signIn}
 		{:else if o.kind === 'paid'}{t('make.get.offerPaid', { low: usd(o.low), high: usd(o.high), balance: usd(o.balance) })}
 		{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
 	</p>
+	{#if o.kind === 'signIn'}<SignIn />{/if}
 {/snippet}
 {#snippet sourceChooser()}
 	<label>{t('watch.source.label')} <select value={choosing ?? entrySource} onchange={(e) => chooseSource(e.currentTarget.value as Id<'sources'>)} disabled={shareBusy}>{#each sources as source (source._id)}<option value={source._id}>{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</option>{/each}</select></label>
@@ -510,7 +515,7 @@
 {/if}
 
 {#if picked.file && probed === picked.file && (ready || plain)}
-	<VideoDrop bind:this={drop} enabled={!shareBusy} same={(fp) => fp === picked.fp} onplay={async (p) => { if (p.file !== picked.file) await dropped(p, plain ? null : '/watch'); }} onmatch={(p, match) => dropped(p, `/watch?entry=${match.no}`)}>
+	<VideoDrop bind:this={drop} auto enabled={!shareBusy} same={(fp) => fp === picked.fp} onplay={async (p, _signal, missed) => { if (p.file !== picked.file) { if (missed) { offerFor = p.file; offerMissed = true; } await dropped(p, plain ? null : '/watch'); } }} onmatch={(p, match) => dropped(p, `/watch?entry=${match.no}`)}>
 		{#snippet children(prompt)}
 			<Player bind:this={player} file={picked.file} {learnsub} lang={timings?.lang ?? ''} handle={picked.handle}
 				subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} onready={() => { playerReadyFor = picked.file; }}>

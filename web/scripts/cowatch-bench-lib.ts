@@ -245,8 +245,11 @@ export function vbrIndex(map: readonly (readonly [number, number])[], every = 2)
 /** Control over room links passes if every peer's p95 is at most START_DELAY + this, ms (the room mesh's design, Testing). */
 export const CONTROL_MARGIN_MS = 250;
 /** A `playback` a peer published over its room links (the bench, every 2 s while playing): who, its `at` (ms, the clock the
- * pages share), and the peers in the room then, that should apply it (one whose room links never opened among them). */
-export type ControlPublish = { by: string; at: number; to: string[] };
+ * pages share), and the peers in the room then, that should apply it (one whose room links never opened among them).
+ * `dark`: the peers whose path the bench had cut just then (--swing out): no room link carries anything to or from one,
+ * so nothing is expected of it, or of the others when it is the one publishing. One whose path is back is expected to
+ * apply what comes from then on: a room that is slow to mend still shows. */
+export type ControlPublish = { by: string; at: number; to: string[]; dark?: string[] };
 /** Of the others' publishes a peer should have applied: how many (n), how many it did (delivered) and didn't (missed: a
  * later one overtook it, or it never came), and the nearest-rank p95 of applied − at, ms (null: a missed one is at it). */
 export type ControlStats = { n: number; delivered: number; missed: number; p95: number | null };
@@ -254,8 +257,8 @@ export type ControlStats = { n: number; delivered: number; missed: number; p95: 
  * `applied`: per peer, when (ms) it first applied the playback stamped `at`, by `at`. */
 export function controlWaits(published: ControlPublish[], applied: Record<string, Record<string, number>>): Record<string, number[]> {
 	const waits: Record<string, number[]> = {};
-	for (const { by, at, to } of published) for (const peer of to) {
-		if (peer === by) continue;
+	for (const { by, at, to, dark } of published) for (const peer of to) {
+		if (peer === by || dark?.includes(by) || dark?.includes(peer)) continue;
 		const t = applied[peer]?.[String(at)];
 		(waits[peer] ??= []).push(t === undefined ? Infinity : t - at);
 	}
@@ -299,4 +302,37 @@ export function chatTexts(n: number, seed: number): string[] {
 		while (text.length < length) text += `${words[Math.floor(random() * words.length)]} `;
 		return text.slice(0, length).trim() || 'ok';
 	});
+}
+
+/** A viewer's seconds while the room played, from when it first came in, each in one place: `watching` (its video
+ * moved), `stalled` (it should have played and didn't move: it had no data, or was stuck with it), `catching` (paused while it came in again, having fallen
+ * behind or stuck) and `seeking` (paused while it came in after the room's seek or its own arrival, which is nobody's
+ * interruption). `skipped`: seconds of film it never showed, jumped over when it caught up. And how often: `stalls`,
+ * `catchUps` (it fell behind by the catch-up distance) and `restarts` (its video was stuck with its data there). */
+export type Watch = { watching: number; stalled: number; catching: number; seeking: number; skipped: number; stalls: number; catchUps: number; restarts: number };
+
+/** What interrupted a run's viewers. `interrupted`: the seconds the film played for the room and not for a viewer,
+ * through nobody's choice: stalled and catching up, all viewers together, and the `worst` one's. `skipped` is beside
+ * it, not on top: mostly the same seconds, the ones never shown at all and not shown late. `inStep`: the share of that
+ * time a viewer's video moved, over all viewers and for the worst (null for a run from before the ledger, which has
+ * its stalled seconds and no catching up: its viewers stayed behind). */
+export function interruptions(viewers: Record<string, Partial<Watch>>) {
+	const rows = Object.entries(viewers).map(([peer, w]) => {
+		const stalled = w.stalled ?? 0, catching = w.catching ?? 0, interrupted = stalled + catching;
+		const played = w.watching === undefined ? null : w.watching + interrupted;
+		return { peer, stalled, catching, interrupted, watching: w.watching, share: played ? w.watching! / played : null,
+			skipped: w.skipped ?? 0, stalls: w.stalls ?? 0, catchUps: w.catchUps ?? 0, restarts: w.restarts ?? 0 };
+	});
+	const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((n, r) => n + f(r), 0);
+	const interrupted = sum((r) => r.interrupted), shared = rows.filter((r) => r.share !== null);
+	const watching = sum((r) => r.watching ?? 0);
+	const worst = rows.reduce<(typeof rows)[number] | null>((a, r) => (r.interrupted > (a?.interrupted ?? 0) ? r : a), null);
+	const least = shared.reduce<(typeof rows)[number] | null>((a, r) => (r.share! < (a?.share ?? 1) ? r : a), null);
+	return {
+		interrupted, stalled: sum((r) => r.stalled), catching: sum((r) => r.catching), skipped: sum((r) => r.skipped),
+		stalls: sum((r) => r.stalls), catchUps: sum((r) => r.catchUps), restarts: sum((r) => r.restarts),
+		worst: worst && { peer: worst.peer, interrupted: worst.interrupted },
+		inStep: shared.length && watching + interrupted > 0 ? watching / (watching + sum((r) => (r.share === null ? 0 : r.interrupted))) : null,
+		worstInStep: least && { peer: least.peer, share: least.share! }
+	};
 }

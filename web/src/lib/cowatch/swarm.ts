@@ -7,7 +7,7 @@ import { Head, type Index } from './head';
 import type { Range } from './meta';
 import { buffered, linkTelemetry, type Telemetry } from './telemetry';
 import { tuning } from './pace';
-import { choose, CRITICAL, eec, LATER, laterOrder, nearHead, order, SOON, EXTRA_CRITICAL, extraCriticalRead, weight, windows, type Priority } from './picker';
+import { choose, CRITICAL, eec, heldByViewer, LATER, laterOrder, nearHead, order, SOON, EXTRA_CRITICAL, extraCriticalRead, weight, windows, type Priority } from './picker';
 import { bitmap, BLOCK, blockKey, details, matches, MAX_PIECES, message, META, pexes, PIECE, VIDEO, type Details, type Expected, type Hello, type Msg } from './protocol';
 import { hedge, MAX_MOVES, prior, reroute, started, type Asked, type Holding, type Pending, type Plan, type Why } from './scheduler';
 import { Drr, targets, type Want } from './share';
@@ -65,6 +65,8 @@ const ENTRY_STALE_MS = 60_000; // a peer's entry not heard of for this long is f
 const SOURCE_MS = 2000, SOURCE_MAX_MS = 10_000; // the source dialled back through Convex after this, doubling up to the max
 
 type Bytes = Uint8Array<ArrayBuffer>;
+/** A read of the film that waits for a piece: the piece on its way it is counted on (`on`), until it has it or is given up (`left`). */
+type Reader = { on: Pending | null; left: boolean };
 /** A peer's place, for piece `i`, in who fetches a piece two viewers both fetch (defers): a hash of both, so it differs
  * from piece to piece. */
 export const rank = (id: string, i: number) => {
@@ -135,6 +137,7 @@ export class Swarm {
 	private head = new Head(); // the video's playhead, in seconds and in the film's bytes (anchored to its reads)
 	// A Matroska film's Cues, from its meta: the pieces they are in, those held once, and whether the video has read them.
 	private cues: { range: Range; pieces: number[]; held: Set<number>; read: boolean } | null = null;
+	private readers = new Map<Pending, number>(); // the reads waiting on each piece on its way (read): one of them isn't let down from extra critical
 	private starved = false; // the video waits for data while it should play
 	private buffering = true; // ... and whether it is buffering to start (joining), not yet playing
 	private seconds = 0; // the film's duration
@@ -357,6 +360,8 @@ export class Swarm {
 	}
 	/** The film's duration in seconds: with its size, the bitrate the windows ahead of the video are measured in. */
 	duration(seconds: number): void { this.seconds = seconds; }
+	/** The film's bytes received so far (Follower: a join tells a dead path from a slow one by whether this moves). */
+	received(): number { return this.downloaded; }
 	/** The film's index from its meta (meta.ts), or null: the windows ahead of the video are measured through it. And
 	 * where a Matroska film's Cues are, or null: they are fetched from the start (askCues). */
 	index(index: Index | null, cues: Range | null = null): void {
@@ -402,13 +407,33 @@ export class Swarm {
 		this.buffering = buffering;
 		this.starved = starved;
 		if (this.from() === before && buffering === was && starved === hungry) return;
-		// Pieces on their way that are now within the critical window become extra critical; those it left stay as they were.
-		// While it buffers to start, not the start window ahead of the head (asked for whole, as critical: read), only
-		// what is behind it. Starved, the piece it reads.
-		const head = this.headPiece(), video = [...this.pending.values()].filter((p) => p.r === VIDEO);
-		const critical = this.windows().critical, n = this.count(VIDEO), near = new Set(nearHead(video.map((p) => p.i), head, critical));
-		for (const p of video) if ((near.has(p.i) && !(buffering && head !== null && (p.i - head + n) % n < critical)) || (starved && p.i === this.at)) this.upgrade(p);
+		this.urgency();
 		this.pump();
+	}
+	/** Which pieces on their way are extra critical, by where the video is now. Playing, those within the critical window
+	 * of the playhead become so. Not while it buffers to start: the start window is asked for whole, as critical, and
+	 * the video starts at the playhead and waits on what it reads (read). Starved, the piece it reads. One that was
+	 * extra critical for where the video was, and that no read waits on now (readers), goes back to the priority its
+	 * place gives it (relax): after a seek, or the aims of a join whose path was out, the pieces left behind would share
+	 * the link with the one the video waits on. A Matroska film's Cues stay until the video has read them, and a piece
+	 * a neighbour has asked a block of, at any priority, until that ask is sent or dropped: its video may wait on it
+	 * (view passes it on as it comes), or its start window counts on this peer's fetch, and pulling that fetch would
+	 * leave it waiting on nothing. */
+	private urgency() {
+		if (!this.welcome || this.closed) return;
+		const head = this.headPiece(), video = [...this.pending.values()].filter((p) => p.r === VIDEO), c = this.cues;
+		const near = new Set(this.buffering ? [] : nearHead(video.map((p) => p.i), head, this.windows().critical));
+		const passed = this.passedOn();
+		for (const p of video) {
+			if (near.has(p.i) || (this.starved && p.i === this.at)) this.upgrade(p);
+			else if (p.extraCritical && !this.readers.get(p) && !passed.has(p.i) && !(c && !c.read && c.pieces.includes(p.i))) this.relax(p);
+		}
+	}
+	/** The video pieces a neighbour has asked this peer for a block of, the ask not yet sent or dropped. */
+	private passedOn(): Set<number> {
+		const passed = new Set<number>();
+		for (const n of this.peers.values()) for (const l of n.lanes) for (const a of l.link.asks) if (a.r === VIDEO) passed.add(a.i);
+		return passed;
 	}
 	/** The video byte the playhead is at (anchored), and its piece: null until the playhead and duration are known. */
 	private headByte(): number | null { return this.welcome ? this.head.byte(this.seconds, this.welcome.sizes[VIDEO]) : null; }
@@ -792,22 +817,41 @@ export class Swarm {
 	}
 
 	/** Piece `i` of resource `r`: from the source's file, what this peer has, or its neighbours (waiting for one if need
-	 * be). `extraCritical`: something is waiting for it, so it is asked for before anything else. */
-	piece(r: number, i: number, extraCritical = false): Promise<Bytes> {
+	 * be). `extraCritical`: something is waiting for it, so it is asked for before anything else. `reader`: a read
+	 * that waits for it, counted on the piece while it is on its way and the read isn't given up (read). */
+	piece(r: number, i: number, extraCritical = false, reader?: Reader): Promise<Bytes> {
 		const s = this.source;
 		if (s) return r === META ? Promise.resolve(s.meta.slice(i * PIECE, (i + 1) * PIECE)) : s.file.slice(i * PIECE, (i + 1) * PIECE).arrayBuffer().then((b) => new Uint8Array(b));
 		const key = `${r}:${i}`;
 		const p = this.pending.get(key);
 		if (p) {
 			if (extraCritical) this.upgrade(p);
+			this.waitsOn(reader, p);
 			return p.promise;
 		}
-		if (this.store.has(key)) return this.store.get(key).catch(() => this.piece(r, i, extraCritical));
+		if (this.store.has(key)) return this.store.get(key).catch(() => this.piece(r, i, extraCritical, reader));
 		if (!this.welcome || i >= this.count(r)) return Promise.reject(new Error('past the end'));
 		const pend = this.expect(r, i, extraCritical);
+		this.waitsOn(reader, pend);
 		this.recheck([[r, i]]);
 		this.pump();
 		return pend.promise;
+	}
+	private waitsOn(reader: Reader | undefined, p: Pending) {
+		if (!reader || reader.left) return;
+		reader.on = p;
+		this.readers.set(p, (this.readers.get(p) ?? 0) + 1);
+	}
+	/** A read no longer waits: it has its piece, or was given up. Given up, the piece it leaves may have nothing waiting
+	 * on it (urgency). */
+	private leaves(reader: Reader, givenUp: boolean) {
+		if (reader.left) return;
+		reader.left = true;
+		const p = reader.on;
+		if (!p) return;
+		const k = (this.readers.get(p) ?? 1) - 1;
+		if (k > 0) this.readers.set(p, k); else this.readers.delete(p);
+		if (givenUp && !k && this.pending.get(`${p.r}:${p.i}`) === p) { this.urgency(); this.soon(); }
 	}
 
 	/** A piece on its way becomes extra critical: the lanes that owe its blocks are told (`up`), and raise them if they
@@ -817,6 +861,23 @@ export class Swarm {
 		p.extraCritical = true;
 		for (let b = 0; b < p.missing.length; b++) if (p.missing[b]) this.escalate(p, b, EXTRA_CRITICAL);
 		this.pump();
+	}
+
+	/** A piece on its way is no longer extra critical. One its place still makes critical keeps its asks as they are:
+	 * it is wanted now either way. Of another, as there is no asking a lane to lower a block, the blocks of which
+	 * nothing has come are dropped where they were asked, and asked again (pump) when their place's priority has them
+	 * asked. One that has begun to come is left to finish. */
+	private relax(p: Pending) {
+		p.extraCritical = false;
+		if (this.priority(p, this.windows()) < CRITICAL) this.shed(p);
+	}
+	/** The blocks of a piece of which nothing has come are dropped where they were asked: to be asked again (pump) when
+	 * they are wanted. */
+	private shed(p: Pending) {
+		for (let b = 0; b < p.missing.length; b++) if (p.missing[b] && p.asked[b].length && !started(p, b)) {
+			for (const a of p.asked[b]) a.n.drop(p.r, p.i, b, a.lane);
+			p.asked[b] = [];
+		}
 	}
 
 	/** Whether a neighbour has block `b` of a piece on its way here: the piece, or the block of it (blocks). */
@@ -1076,7 +1137,10 @@ export class Swarm {
 	/** Ask for what's missing: blocks of pieces on their way that nobody is sending, then new pieces in the picker's
 	 * order, each block of the neighbour weighed best, while neighbours have room. While it buffers to start, nothing
 	 * past the start window (but the meta and extra critical reads) until the window is whole: what it fetched beyond
-	 * would share the source's link with the start buffer. */
+	 * would share the source's link with the start buffer, and this peer's own with it. So what was asked of that
+	 * before (playing where the room was, or at a join's earlier aim) is dropped where nothing of it has come (shed): on
+	 * a link with little to spare those asks, each neighbour sending what it was asked, took most of what came in while
+	 * the video waited. Not of a piece a neighbour has asked this peer for (passedOn): that fetch is counted on. */
 	private pump() {
 		if (this.source || this.closed || !this.welcome || !this.loaded || !this.peers.size) return;
 		this.askCues();
@@ -1103,18 +1167,20 @@ export class Swarm {
 		};
 		const from = (p: Pending) => (p.r === META ? -1 : (p.i - at + n) % n);
 		const held = (r: number, priority: Priority) => w.starting && r === VIDEO && priority < CRITICAL;
+		let passed: Set<number> | undefined;
 		if (this.tie.length !== n) this.tie = Uint32Array.from({ length: n }, () => Math.random() * 2 ** 32);
 		// Buffering to start, start pieces on their way (the video's reads among them) in the order the picker spreads
 		// them in (picker.ts order): what no other viewer has or fetches first, then this peer's own order.
 		const peers = (i: number) => all.reduce((k, h) => k + (!h.source && (h.has(VIDEO, i) || h.fetching(VIDEO, i)) ? 1 : 0), 0);
-		const key = (p: Pending) => (p.r === META ? -1 : spread && from(p) < w.critical ? peers(p.i) * 2 ** 32 + this.tie[p.i] : 2 ** 40 + from(p));
+		// ... what another viewer has whole first, in film order (picker.ts order).
+		const key = (p: Pending) => (p.r === META ? -1 : spread && from(p) < w.critical ? (heldByViewer(all, p.i) ? from(p) : (peers(p.i) + 1) * 2 ** 32 + this.tie[p.i]) : 2 ** 40 + from(p));
 		for (const p of this.queue(key)) {
 			const priority = this.priority(p, w);
 			// Asked when it was further off: raised where it was asked, or moved (escalate; a block owed at critical is
 			// timed from then).
 			for (let b = 0; b < p.missing.length; b++)
 				if (p.missing[b] && p.asked[b].some((a) => (a.lane.owed.get(blockKey(p.r, p.i, b))?.p ?? priority) < priority)) this.escalate(p, b, priority);
-			if (held(p.r, priority)) continue;
+			if (held(p.r, priority)) { if (!(passed ??= this.passedOn()).has(p.i)) this.shed(p); continue; }
 			for (let b = 0; b < p.missing.length; b++) if (p.missing[b] && !p.asked[b].some(live)) request(p, b, priority);
 		}
 		const lacks = (r: number) => (i: number) => !this.store.has(`${r}:${i}`) && !this.pending.has(`${r}:${i}`);
@@ -1477,11 +1543,13 @@ export class Swarm {
 	}
 
 	/** Bytes from `start` up to `end` (inclusive) or the end of their piece. `first`: the first read of a request, not
-	 * the stream of one reading on. */
-	async read(r: number, start: number, end: number, first: boolean) {
+	 * the stream of one reading on. `given`: aborted when the reader gives the read up (the video's request cancelled,
+	 * at a seek): its piece, if nothing else waits on it and the video isn't there, needn't come first any more (urgency).
+	 * A read that can't say so waits until its piece comes, as far as the swarm knows. */
+	async read(r: number, start: number, end: number, first: boolean, given?: AbortSignal) {
 		const i = Math.floor(start / PIECE);
 		const own = r === VIDEO && this.head.read(start, Math.min(end, (i + 1) * PIECE - 1), first, this.seconds, this.welcome?.sizes[VIDEO] ?? 0);
-		if (r === VIDEO && i !== this.at) { this.at = i; this.pump(); }
+		if (r === VIDEO && i !== this.at) { this.at = i; this.urgency(); this.pump(); } // the piece a starved video read before isn't the one it waits on now
 		// The head is anchored to the video's first read after a jump (head.ts), so the keyframe before where it joins, or
 		// a seek back, is the head, not behind it. Buffering to start too, the read the video waits on goes first: it plays as
 		// soon as it has it, not once the start window (asked in this peer's own order, with other viewers) is whole. A
@@ -1493,7 +1561,11 @@ export class Swarm {
 		// only the first of it: nothing waits on the rest until the video plays, and all the viewers would ask the source
 		// for each piece they read, in step, at the top priority.
 		const head = this.headPiece(), critical = this.buffering ? START_READ : this.windows().critical;
-		const data = await this.piece(r, i, r !== VIDEO || this.starved || own || extraCriticalRead(i, head, critical));
+		const reader: Reader = { on: null, left: !!given?.aborted }, up = () => this.leaves(reader, true);
+		given?.addEventListener('abort', up, { once: true });
+		let data: Bytes;
+		try { data = await this.piece(r, i, r !== VIDEO || this.starved || own || extraCriticalRead(i, head, critical), reader); }
+		finally { given?.removeEventListener('abort', up); this.leaves(reader, false); }
 		const c = this.cues, last = Math.min(end, (i + 1) * PIECE - 1);
 		if (r === VIDEO && c && start < c.range[1] && last >= c.range[1] - 1) c.read = true; // the player has read them through
 		return data.slice(start - i * PIECE, last + 1 - i * PIECE);

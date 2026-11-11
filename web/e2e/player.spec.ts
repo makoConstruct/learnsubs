@@ -188,7 +188,9 @@ test('enables repeat without seeking, starts playback, and repeats the entire di
 	await seek(page, 3.8); // speech ended at 3.5, but this frame remains visible until 5
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
 	await page.locator('video').evaluate((v: HTMLVideoElement) => {
-		v.addEventListener('play', () => v.dataset.startedAt = String(v.currentTime), { once: true });
+		// Where it is when it is told to play: the `play` event comes a tenth of a second later, the video already moving.
+		const play = v.play.bind(v);
+		v.play = () => { v.dataset.startedAt ??= String(v.currentTime); return play(); };
 		v.addEventListener('seeked', () => {
 			if (Math.abs(v.currentTime - 2) < 0.1) v.dataset.looped = 'true';
 		});

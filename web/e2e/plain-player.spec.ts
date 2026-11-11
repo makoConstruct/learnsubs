@@ -30,8 +30,8 @@ async function open(page: Page, path = film, url = '/watch'): Promise<void> {
 	await page.goto(`${base()}${url}`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(path);
 	await ready(page);
-	// A video chosen here first asks whether to play it as it is or look it up in the archive.
-	if (url === '/watch') await page.locator('.prompt').getByRole('button', { name: 'Play the file' }).click();
+	// A video chosen here plays, and is looked up in the archive by itself: what that says is put away.
+	if (url === '/watch') await page.locator('.prompt .linkbtn').click();
 	await expect(page.getByRole('button', { name: 'Watch together', exact: true })).toBeEnabled();
 }
 /** Chooses `path` on a plain /watch and leaves the prompt it brings up. */
@@ -189,32 +189,34 @@ test('a plain video neither takes nor loses a learnsub\'s kept offset for the fi
 	await expect.poll(stored).toMatchObject({ offset: 0, visible: true, learnsubNudge: -0.5 });
 });
 
-test('the first video on a plain player asks, as a dropped one does, and a match opens with the same file', async ({ page }) => {
+test('the first video on a plain player is looked up by itself, and a match opens with the same file', async ({ page }) => {
 	await fakeEntry(page, film, japanese);
 	await page.addInitScript(() => { (window as unknown as { fakeEntryMatches: boolean }).fakeEntryMatches = true; });
 	await choose(page);
-	const prompt = page.locator('.prompt');
-	await expect(prompt.getByText('dual.mkv', { exact: true })).toBeVisible();
-	await expect(page.locator('.source-options').getByRole('button', { name: 'Search the archive' })).toHaveCount(0); // no button under the player
-	await prompt.getByRole('button', { name: 'Search the archive' }).click();
-	await expect(page).toHaveURL(/\/watch\?entry=1$/);
+	await expect(page).toHaveURL(/\/watch\?entry=1$/); // no click
 	await expect(page.getByLabel('File sync')).toBeVisible();
-	await expect(prompt).toHaveCount(0);
+	await expect(page.locator('.prompt')).toHaveCount(0);
+	expect(await duration(page)).toBe(24);
 });
 
-test('with no match the prompt says so and links to making one; Play the file keeps it on as it is', async ({ page }) => {
+test('with no exact copy the video plays, the player says so and links to making one, and the slower search is a click away', async ({ page }) => {
 	await fakeEntry(page, film, japanese);
 	await choose(page);
-	const prompt = page.locator('.prompt');
-	await prompt.getByRole('button', { name: 'Search the archive' }).click();
-	await expect(prompt.getByText('No learnsub in the archive matches this file.')).toBeVisible();
-	await expect(prompt.getByText('No learnsub in the archive matches this file.').getByRole('link', { name: 'Get a learnsub' })).toHaveAttribute('href', '/get');
-	await expect(prompt.getByRole('button', { name: 'Search the archive' })).toHaveCount(0);
-	await prompt.getByRole('button', { name: 'Play the file' }).click();
-	await expect(prompt).toHaveCount(0);
+	const prompt = page.locator('.prompt'), none = prompt.getByText('No learnsub in the archive matches this file.');
+	await expect(none).toBeVisible(); // no click
+	await expect(none.getByRole('link', { name: 'Get a learnsub' })).toHaveAttribute('href', '/get');
+	await expect(none).toHaveText('No learnsub in the archive matches this file. Get a learnsub');
+	await expect(prompt.getByRole('button', { name: 'Play the file' })).toHaveCount(0); // it is playing
 	await expect(page).toHaveURL(/\/watch$/);
-	await expect(page.getByLabel('Timing offset')).toBeVisible();
 	expect(await duration(page)).toBe(24);
+	await expect(page.locator('.source-options').getByRole('button', { name: 'Search the archive' })).toHaveCount(0); // no button under the player
+	// by its titles and audio, for a learnsub made from another copy
+	await prompt.getByRole('button', { name: 'Search the archive' }).click();
+	await expect(prompt.getByRole('button', { name: 'Search the archive' })).toHaveCount(0);
+	await expect(none).toBeVisible();
+	await prompt.getByRole('button', { name: 'Close' }).click();
+	await expect(prompt).toHaveCount(0);
+	await expect(page.getByLabel('Timing offset')).toBeVisible();
 });
 
 /** Drops `path` on the player's video, as a file dragged from the desktop. */
@@ -230,35 +232,34 @@ async function drop(page: Page, path: string): Promise<void> {
 }
 const duration = (page: Page) => page.locator('video').evaluate((v: HTMLVideoElement) => Math.round(v.duration));
 
-test('a video dropped on the player plays as it is, or with its learnsub from the archive', async ({ page }) => {
+test('a video dropped on the player goes on with its learnsub from the archive, or as it is', async ({ page }) => {
 	await fakeEntry(page, film, japanese);
-	await page.addInitScript(() => { (window as unknown as { fakeEntryMatches: boolean }).fakeEntryMatches = true; });
 	await open(page, silent);
-	const prompt = page.locator('.prompt');
-	// The one that's playing changes nothing; Cancel keeps it on.
+	const prompt = page.locator('.prompt'), matches = (yes: boolean) => page.evaluate((yes) => { (window as unknown as { fakeEntryMatches: boolean }).fakeEntryMatches = yes; }, yes);
+	// The one that's playing changes nothing.
 	await drop(page, silent);
 	await page.waitForTimeout(1000); // its fingerprint, which would bring the prompt
 	await expect(prompt).toHaveCount(0);
-	await drop(page, film);
-	await expect(prompt.getByText('dual.mkv', { exact: true })).toBeVisible();
-	await prompt.getByRole('button', { name: 'Cancel' }).click();
-	await expect(prompt).toHaveCount(0);
-	expect(await duration(page)).toBe(6);
 
+	// One the archive has: its entry opens with it, by itself.
+	await matches(true);
 	await drop(page, film);
-	await prompt.getByRole('button', { name: 'Search the archive' }).click();
 	await expect(page).toHaveURL(/\/watch\?entry=1$/);
 	await expect(page.getByLabel('File sync')).toBeVisible();
 	await ready(page);
 	expect(await duration(page)).toBe(24);
+	await expect(prompt).toHaveCount(0);
 
-	// From the entry, a plain video: the entry is left.
+	// From the entry, one the archive doesn't have: the entry is left, it plays, and the player says none matches.
+	await matches(false);
 	await drop(page, silent);
-	await prompt.getByRole('button', { name: 'Play the file' }).click();
 	await expect(page).toHaveURL(/\/watch$/);
 	await expect(page.getByLabel('Timing offset')).toBeVisible();
 	await ready(page);
 	expect(await duration(page)).toBe(6);
+	await expect(prompt.getByText('No learnsub in the archive matches this file.')).toBeVisible();
+	await expect(prompt.getByText('silent.mp4', { exact: true })).toBeVisible();
+	await prompt.getByRole('button', { name: 'Close' }).click();
 	await expect(prompt).toHaveCount(0);
 });
 

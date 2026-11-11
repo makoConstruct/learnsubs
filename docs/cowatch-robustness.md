@@ -26,7 +26,152 @@ $C waits <run>.json <run>.frames.json 60.5         # where each block's wait goe
 - **A temporary switch:** `BENCH_OPT=name` in the environment is `window.benchOpt` in the pages. Read it where the behaviour
   changes, compare, and take it out again.
 - **Bench options:** the head of `cowatch-bench.ts`. `--arrive`, `--swing` and `--seek` are the disturbances. The player in it
-  follows the session's reconcile (`session.svelte.ts`): change one and the other.
+  is a simulated video that the session's own `Follower` (`src/lib/cowatch/follower.ts`) makes follow the room, so it
+  joins, catches up and restarts as a viewer's page does. Since 2026-11-11: runs before then had the bench's own copy of
+  the join, with no catching up, so their stalled seconds and lag don't compare with later runs'.
+- **What interrupted a viewer** (2026-11-11; `cowatch-bench-lib.ts` `interruptions`, kept by the bench's player): from
+  when its video first plays, each second the room plays is in one place: **watching** (its video moved), **stalled**
+  (it should have played and had no data), **catching up** (paused while it came in again, having fallen 3 s behind or
+  stuck with its data there) or **seeking** (paused while it came in after the room's seek or its own arrival, which is
+  nobody's interruption; the `sync` times). A stall ends in one of two ways: the video goes on, that much behind, or at
+  3 s behind it catches up and the film in between is never shown.
+  - **Interrupted seconds** = stalled + catching up: the time the film played for the room and not for a viewer. `card`
+    gives all viewers' together and the worst one's.
+  - **In step** = watching / (watching + interrupted), over all viewers and for the worst one. It reads alike over
+    runs of different lengths.
+  - **Skipped film:** the seconds jumped over at a catch-up, from where the video had stopped to where the room was as
+    it came in. Beside interrupted, not on top of it: mostly the same seconds, the ones never shown and not shown late.
+  - A run from before this has its stalled seconds as its interruption (its viewers never caught up) and no share.
+    `frozen`, the once-a-second count of viewers joining or stalled, is gone: the four places replace it.
+  - The follower says why it comes in (`follower.ts` `JoinReason`), which is how a catch-up is told from a seek.
+  - **Restarts:** a video that stops with its data here (a decoder gone wrong; `--stick` in the bench) is 3 s behind a
+    playing room before the stall's own 4 s wait is over, so since viewers catch up the stuck report never fired at the
+    room's speed. The follower now tells the two apart as it falls behind: still for 2 s with the film's next seconds
+    here is stuck (reported, a restart), otherwise it is behind (a catch-up).
+  - A catch-up the room's seek cuts short has its skipped film counted up to the seek, and its wait from there is
+    seeking. One still going when the run ends has what it has skipped so far.
+- **Scenarios that exercise each of these** (`cowatch-chaos.ts`): `stick` (restarts, nothing wrong on the links),
+  `longout` (a viewer on a link enough for the film but not much more, 10 Mbit/s for 6, loses its path for longer than
+  it holds: a long catch-up; until 2026-11-12 its link was 7 Mbit/s, which brought less than the film, below),
+  `outseek` (the room seeks while it is still catching up), `fastout` (a fast link dark for a minute and a half just
+  after a seek: how soon it is back in once the link is), and the older `seek` and `arrive` (seeking and sync times,
+  no interruption). A viewer on a fast link holds a minute or more ahead within half a minute of starting, so `blackout`
+  barely interrupts anyone: to see a catch-up the viewer has to be on a thin link.
+- **How the ledger was checked** (2026-11-11, one run of each of those five): for every viewer, the four places add up
+  to the seconds from its first play to the end (within the samples' second); seeking equals the sum of its sync times;
+  and, in a run without a room seek, the film it advanced is watching + skipped and its final lag is stalled +
+  catching up - skipped (skipped = stalled + catching up for one still catching up at the end). All held.
+- **What those runs showed about the app, and what was done** (one seed each: leads, not measurements):
+  - **A dead path was taken for a slow one** (fixed 2026-11-11, `aim.ts`). Each aim missed during an outage doubled how
+    far ahead the next was, to 60 s, though nothing at all was arriving; when the link came back the video could play
+    where it aimed within seconds and then waited for the room to get there. A join now keeps the lead it had before
+    aims began to be missed on a dead path (nothing received for 8 s: `Swarm.received` standing still; a few seconds
+    of nothing is a busy room, as when everyone seeks at once), and aims close to the room again, at twice that lead,
+    as soon as something arrives. `fastout` (a fast link, dark for 85 s after a seek), without and with it: in 27 s
+    after the link returned, and 8 s and 6 s (two runs). `longout` (a 7 Mbit/s link under a 6 Mbit/s film): not in 65 s
+    after, and 19 s. `seek` and `arrive` sync as before (seek: 2.0-5.5 s with it, 2.5-7.0 s without, one run each).
+  - **What was asked for at positions since left kept the top priority** (fixed 2026-11-11, `swarm.ts` `urgency`,
+    `relax`). Every read a join's aim made was extra critical and stayed so, and a join in the dark takes many aims: when
+    the path returned, 34 to 56 pieces were extra critical on the thin link (12 or 13 on a fast one) and the one the
+    video waited on shared the link with them. The swarm now counts the reads waiting on each piece (`Swarm.read`'s
+    `given` signal: the stream aborts it when the video cancels its request, the bench's player at a seek), and a piece
+    that is extra critical with no read waiting, not at the playhead of a playing video, not the Cues, and not asked for
+    by any neighbour goes back to the priority its place gives it; its blocks of which nothing has come are dropped
+    where they were asked, unless its place still makes it critical. After the link's return one piece is extra
+    critical while it comes in, sometimes two (nine runs). Two things learnt on the way:
+    - While a video buffers to start, pieces behind the playhead are no longer raised by position (they were, within the
+      start window's length): the video starts at the playhead and waits only on what it reads, and the last aims' pieces
+      sat just there.
+    - A piece is never let down while a neighbour has asked this peer for a block of it. The first version let down
+      pieces a neighbour's video waited on (viewers pass the first pieces on to each other after a seek), and stopped
+      fetches neighbours' start windows counted on.
+  - **Pairs that failed during an outage weren't dialled for two minutes** (fixed 2026-11-11, `overlay.ts` `back`). A
+    viewer whose path dies dials its neighbours again before it knows it is cut off, and they it; each failure marks
+    the pair, on both sides and by gossip, as one that can't connect, and further neighbours were held back until the
+    marks ran out (one `fastout` run: one neighbour for 40 s, 0.3 Mbit/s for the first 15 s). A peer whose entry comes
+    again after 15 s with none (three exchanges: its path was out, or this peer's) has the marks of its pairs dropped,
+    and a mark from before that isn't taken back from a neighbour that still has it. In the five `fastout` runs since,
+    the viewer had three neighbours 1 to 2 s after its link's return and was in 4 to 10 s after it (8 s and 7 s
+    before, so no sooner; one of the five stalled 2 s as it came in). The single neighbour hasn't come again, which
+    five runs don't prove of something seen once in two: the unit tests are what show the marks go.
+  - **A room seek is as quick with pieces let down as without** (`seek` cut to 62 s, four runs each in turn, `BENCH_OPT=norelax`
+    for without): first syncs over 4 s in 9 of 27 viewers with, 8 of 27 without; in both, two runs where nearly all
+    came in at the first aim (about 2 s) and two where half missed it (5 to 10 s). The viewers of a run make or miss
+    the first aim together (the source's first second is shared by all of them), so single runs of a seek say little:
+    the same code gave 0 of 7 and 7 of 7.
+  - **Bench switches for these** (`BENCH_OPT`): `nogiven` (the player's reads can't be given up), `norelax` (no piece
+    is let down), `noreceived` (the join can't tell a dead path).
+  - **A browser test that fails now and then on either code**: `cowatch.spec.ts` "a room seek while the last piece of a
+    film in a MOV with its moov last is on its way". The first piece the guest's video reads as it joins sometimes takes
+    1 to 2 s (3 of 8 runs before these fixes, as often after, and nothing is let down before it); when that runs past
+    the room's seek, a second later, the player opens its next request after the seek and the test counts a scan.
+    2 of 19 runs failed with the fixes, 1 of 18 without. What holds that piece isn't known.
+  - **A link that brings less than the film can't be brought back in step by priorities, and was the wrong test.**
+    `longout` and `outseek` gave the viewer 7 Mbit/s under a 6 Mbit/s film (10 Mbit/s since 2026-11-12, the suite below); after the outage it receives 5.5 to 5.8 Mbit/s, of
+    which 1 to 2 MB in every 20 s comes twice (hedges and reroutes of blocks whose lanes look stalled because the
+    downlink is full, `hedge:start` in `dupBy`), and the start window's 21 pieces come side by side with the one the
+    video waits on. It comes in 12 to 59 s after the link's return (20 to 53 s before), mostly with a second or two
+    in hand to stall again, with or without these fixes. What would help is on the receiving side: not hedging when its own downlink is what is
+    full, and asking for less beside the piece the video waits on. Both are their own piece of work.
+- **Seeks and an outage where links are short but enough** (2026-11-12). Four scenarios, each with seeks at 50 s and
+  90 s (`longout` an outage instead), a source and 7 viewers, a 6 Mbit/s film:
+  `tightseek` (everyone 10 Mbit/s up, 20 down: after a seek only the source has what is played, 1.67 times the film),
+  `lossyseek` (the source and four viewers on wifi, 0.5 % loss; three on LTE, 1 %, 10 Mbit/s up),
+  `slowseek` (one viewer on 10 Mbit/s down, the rest clean), `longout` (that viewer and another dark 60 to 125 s).
+  Three codes in turn: **old** (9bcaf89, before the fixes above, as a `git worktree` with this bench; 4 runs),
+  **fixes** (c77d897; 3 runs), **now** (with the two changes below; 3 runs). Out of step is the viewer-seconds stalled,
+  catching up or coming in after a seek, over all viewers; a sync over 4 s is slow. Most runs are marked invalid by a
+  page's event-loop lag of 51 to 62 ms against the 50 ms rule: the figures are in seconds and stand.
+  Run as `$C run <dir> <label> <seed> tightseek lossyseek slowseek longout` in each checkout in turn (about 2.6 min a
+  seek scenario, 3.7 for `longout`; the seed only names the run, these plans have nothing random); read with the
+  local `work/metrics/suite.py` (per run: each viewer's `player.syncs`, `stalled`, `catching`, `seeking` at the end).
+
+  | | old | fixes | now |
+  |---|---|---|---|
+  | `slowseek`, the slow viewer's sync at a seek, mean | 22.5 s | 15.9 s | 12.4 s |
+  | `slowseek`, the slow viewer out of step a run | 38-59 s (mean 50) | 42-49 (46) | 27-36 (31) |
+  | `slowseek`, the room out of step a run | 78-98 (86) | 83-91 (86) | 58-78 (65) |
+  | `slowseek`, the other six: slow syncs | 11 of 48 | 11 of 36 | 3 of 36 |
+  | `longout`, in step after its link's return | 15-40 s | 20-24 s | 17-26 s |
+  | `longout`, out of step again after that | 2-25 s | 1-21 s | 0, 0, 0 s |
+  | `tightseek`, slow syncs; never in before the end | all; 12 of 56 | all; 4 of 42 | all; 3 of 42 |
+  | `tightseek`, median sync | 20.0 s | 17.0 s | 16.1 s |
+  | `tightseek`, out of step a run | 397-470 (432) | 402-444 (416) | 379-436 (409) |
+  | `lossyseek`, slow syncs; never in | all; 17 of 56 | all; 7 of 42 | all; 5 of 42 |
+  | `lossyseek`, median sync | 23.1 s | 15.6 s | 16.8 s |
+  | `lossyseek`, out of step a run | 444-474 (456) | 420-440 (432) | 388-439 (419) |
+
+  Starts are as they were (29, 47, 37 and 28 s in the four, either code).
+  - **One slow viewer in a room that is otherwise well off is helped**, and so is its return from an outage: it is out
+    of step two fifths less, and once in after an outage it stays in. It is still far from what its link allows: 8 of
+    its 10 Mbit/s arrive, a second of film takes it three quarters of a second, and it needs 9 to 15 s at a seek.
+  - **A tight or lossy room is not helped where it counts.** Every sync is still over 4 s, and the time out of step is
+    5 to 8 % lower, inside the spread of the runs. Fewer viewers never come in and the median sync is shorter, but they
+    stall more once in: the same total. This is the supply after a seek that the eight attempts below didn't move
+    (`tightseek`: for 5 s after a seek no viewer has its first piece, the source sending 7 to 9 Mbit/s of a 22-piece
+    start window to seven viewers side by side). Not tried again here.
+  - **Two changes made for the slow viewer** (`picker.ts` `order`, `swarm.ts` `pump`), from its seconds after a seek:
+    - While it buffers to start, the pieces another viewer already has whole come first, in film order. They were in
+      the viewer's own random order, which is for sharing out what nobody has yet: in a room that held the window, the
+      link filled with pieces far from where the video waited (24 pieces whole in 24 s, 3 of them in a row from it).
+    - What was asked before it began to buffer to start, of film now held back until the window is whole, is dropped
+      where nothing of it has come (`shed`), unless a neighbour has asked this peer for the piece. The rule that
+      nothing past the window is asked meanwhile covered new asks only; the old ones took a third or more of the link.
+  - **What still holds the slow viewer back** (one run read second by second): blocks from before the seek of which a
+    frame had come go on to their end (they can't be asked for in part, so dropping them would waste what came); the
+    piece the video waits on shares the link with the next pieces of the window, each neighbour sending what it was
+    asked; and an aim that is missed moves 5 to 10 s on, past what was fetched for the last one. On a fast link none
+    of this takes a second.
+  - **Browser tests** (joins and seeks in each container, 22 tests): one or two fail in each run of the set on either
+    code, a different one each time ("pieces read short of 100 s" in a fragmented MP4 or a MOV), and pass alone. "A
+    guest gets the whole film while nobody plays it" failed in 2 of 5 runs of the set with these changes and in none of
+    3 without, and passed alone 4 times of 4: not settled.
+- **Control over room links in an outage** (bench, 2026-11-11): a publish by a peer whose path the bench has cut, or to
+  one, is no longer expected to arrive (`ControlPublish.dark`): no room link can carry it, and counting those failed
+  the check in every outage scenario. A peer whose path is back is expected to apply what comes from then on.
+- **A run with an outage is still marked invalid** for timing: a page whose path is cut has about twice the others'
+  event-loop lag (p99 100-110 ms against 30-50; its dialling again and again is the likely cause, not confirmed), and the rule (50 ms) is there for the
+  control latency, which is in the same range. Its interruption figures are in seconds and stand.
 - **Room links** (the room mesh, 2026-11): bench pages open them beside the swarm, and every 2 s while the room plays one peer
   in turn publishes a `playback` over them. `card` gives the worst peer's p95 from publish to applied and its n (`control
   p95`, `!` a FAIL: past 500 ms, `START_DELAY` and 250 ms of margin, or missing data; the bench has no Convex, so this is an

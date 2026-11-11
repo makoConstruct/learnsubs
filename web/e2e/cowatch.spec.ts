@@ -1395,18 +1395,19 @@ test('a peer behind the room plays on to a pause point and stops there', async (
 	await expect.poll(() => paused(bo), { timeout: 30_000 }).toBe(false);
 	await expect.poll(() => time(bo)).toBeGreaterThan(1);
 	await expect.poll(() => apart(ana, bo), { timeout: 30_000 }).toBeLessThan(0.6);
-	// Bo's video stalls for 3 s, as if its buffer ran dry: it falls behind and stays behind.
+	// Bo's video stalls for 2 s, as if its buffer ran dry: it falls behind and stays behind, under the 3 s from which it
+	// would come in again at the room's position (follower.ts CATCH_UP).
 	await video(bo).evaluate((v: HTMLVideoElement) => {
 		v.addEventListener('pause', (e) => e.stopImmediatePropagation(), { capture: true, once: true });
 		const play = v.play;
 		v.play = () => Promise.resolve();
 		v.pause();
-		setTimeout(() => (v.play = play), 3000);
+		setTimeout(() => (v.play = play), 2000);
 	});
-	await expect.poll(async () => (await time(ana)) - (await time(bo)), { timeout: 10_000 }).toBeGreaterThan(2);
+	await expect.poll(async () => (await time(ana)) - (await time(bo)), { timeout: 10_000 }).toBeGreaterThan(1.5);
 	await expect(rosterRow(ana, 'Bo')).toContainText('s behind');
 	await bo.waitForTimeout(1500);
-	expect((await time(ana)) - (await time(bo))).toBeGreaterThan(2);
+	expect((await time(ana)) - (await time(bo))).toBeGreaterThan(1.5);
 	// Ana pauses: Bo plays on to Ana's position, then stops there.
 	await ana.getByRole('button', { name: 'Pause', exact: true }).click();
 	await expect.poll(() => paused(ana)).toBe(true);

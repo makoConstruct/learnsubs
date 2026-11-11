@@ -140,6 +140,18 @@ subtitle files work too. Only those are uploaded to R2. Convex hands the job to 
 (`learnsubs/serve.py`), which runs it (`learnsubs/job.py`) and reports stages, log lines and spend to Convex. The inputs are
 deleted from R2 when the job ends; the sealed layers are kept. Anyone can start a job; each one's spend is recorded and shown on /console.
 
+**A chosen video is looked up by its fingerprint at once** on the Get and Watch pages (decided 2026-11-11): with an
+exact copy's learnsub its entry opens, and without one it plays as it is and the player says none matches, with the
+link to Get a learnsub. The slower search, by the file's titles and audio for a learnsub made from another copy, sends
+more about the file and stays behind a click. A watching session's controller is still asked first, since what goes on
+is for everyone, and a video the browser only remembered from last time isn't looked up.
+
+**Nothing a visitor has chosen is lost to signing in or to a closed tab.** Where an offer needs an account, the
+sign-in form is there (`web/src/lib/SignIn.svelte`, the same as on `/you`): the emailed link opens in a tab of its
+own, or on another device, and the page that asked is signed in with it. While a job's files are being read and sent,
+the browser asks before the tab is closed or reloaded and the screen is kept on (`web/src/lib/keep-open.ts`); a link
+inside the site still leaves and cancels the upload, as the making page says.
+
 **A job makes its source first, then each translation from the stored source** (decided 2026-11-10). A family is one
 audio recording of a work, an `entries` row: it holds every source made for that recording (a transcript, or supplied
 subtitles), each with its translations. A job's kind is set when it is made: `entry` (a new entry), `source` (one more

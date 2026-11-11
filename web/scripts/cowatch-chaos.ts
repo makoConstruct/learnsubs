@@ -7,7 +7,8 @@
 //                                       <dir>/<label>.<scenario>.<seed>.json and .log (--frames: every frame and ask too,
 //                                       for `waits`; after --, more of the bench's options, as --chat g:300). BENCH_OPT
 //                                       reaches the pages as window.benchOpt, for a temporary switch
-//   card <run.json>...                  one line per run: start, sync times, stalled and frozen seconds, lag, least buffer,
+//   card <run.json>...                  one line per run: start, sync times, interrupted seconds and the share in step
+//                                       (stalled and catching up; cowatch-bench-lib.ts interruptions), film skipped, lag, least buffer,
 //                                       isolations, drops, the worst peer's control p95 over room links with its n (! a
 //                                       FAIL: over the limit, or missing data), and with --chat the newcomer's chat sync
 //   pool <dir> <label>                  control over room links per scenario, every seed's samples pooled per peer: each
@@ -25,19 +26,19 @@ import { spawnSync } from 'node:child_process';
 import { closeSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { START_DELAY } from '../convex/cowatchRules';
-import { BASE, CONTROL_MARGIN_MS, controlStats, controlVerdict, controlWaits, PLAIN, PROFILES, type ControlPublish, type ControlStats } from './cowatch-bench-lib';
+import { BASE, CONTROL_MARGIN_MS, controlStats, controlVerdict, controlWaits, interruptions, PLAIN, PROFILES, type ControlPublish, type ControlStats, type Watch } from './cowatch-bench-lib';
 
 /** A run passes on control if its worst peer's p95 over room links is at most this, ms. */
 const CONTROL_LIMIT = START_DELAY + CONTROL_MARGIN_MS;
 const NAMES = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-type Plan = { peers: Record<string, string>; arrive: string[]; swing: string[]; leave: string[]; rejoin: string[]; seek: string[]; seconds: number };
+type Plan = { peers: Record<string, string>; arrive: string[]; swing: string[]; leave: string[]; rejoin: string[]; seek: string[]; stick: string[]; seconds: number };
 
 function plan(name: string, seed: number): Plan {
 	let x = (seed * 2654435761) >>> 0;
 	const random = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 2 ** 32; };
 	const pick = <T>(a: T[]) => a[Math.floor(random() * a.length)];
 	const between = (a: number, b: number) => a + random() * (b - a);
-	const p: Plan = { peers: {}, arrive: [], swing: [], leave: [], rejoin: [], seek: [], seconds: 150 };
+	const p: Plan = { peers: {}, arrive: [], swing: [], leave: [], rejoin: [], seek: [], stick: [], seconds: 150 };
 	const all = (link: string) => { p.peers.src = link; for (const n of NAMES) p.peers[n] = link; };
 	const at = (t: number) => t.toFixed(0);
 	const scenarios: Record<string, () => void> = {
@@ -73,6 +74,14 @@ function plan(name: string, seed: number): Plan {
 		thinsource() { all(BASE); p.swing.push('src@40s:up=7', 'src@90s:back'); },
 		/** The room seeks while playing, twice: everyone aims afresh. */
 		seek() { all(BASE); p.seek.push('50:300', '90:600'); },
+		/** The same seeks with little to spare: everyone, the source too, on 10 Mbit/s up and 20 down. The room's upload is
+		 * 80 Mbit/s for 42 of demand, and after a seek only the source has what is played: 10 Mbit/s of a 6 Mbit/s film. */
+		tightseek() { all('up=10,down=20,rtt=40'); p.seek.push('50:300', '90:600'); p.seconds = 120; },
+		/** The same seeks over links that lose packets: the source and four viewers on wifi (0.5 %), three on LTE (1 %,
+		 * 10 Mbit/s up, 90 ms). */
+		lossyseek() { all(PROFILES.wifi); for (const n of ['b', 'd', 'f']) p.peers[n] = PROFILES.lte; p.seek.push('50:300', '90:600'); p.seconds = 120; },
+		/** The same seeks with one viewer on a link that is enough but not much more: 10 Mbit/s down for a 6 Mbit/s film. */
+		slowseek() { all(BASE); p.peers.a = 'up=50,down=10,rtt=40'; p.seek.push('50:300', '90:600'); p.seconds = 120; },
 		/** Lossy, far links with far more upload than the film needs: only the transport stands in the way. */
 		lossyfar() { all('up=50,down=50,rtt=120,loss=1'); p.seconds = 120; },
 		/** Swings while the room still buffers to start, on thin margins. */
@@ -92,6 +101,18 @@ function plan(name: string, seed: number): Plan {
 		},
 		/** A viewer's path dies for longer than the transports wait, while the others play on. */
 		blackout() { all(BASE); p.swing.push('a@30s:out', 'a@70s:back', 'b@50s:out', 'b@62s:back', 'c@90s:out', 'c@125s:back'); },
+		/** A viewer on a link enough for the film but not much more (10 Mbit/s down for 6: at 7 it received 5.5 to 5.8
+		 * with what came twice, less than the film, and no run could bring it back), so it holds little more than its start
+		 * buffer, loses its path for longer than that lasts: it stalls, falls behind and catches up (film skipped).
+		 * Another, on a fast link, loses its path as long and rides it out on what it holds. */
+		longout() { all(BASE); p.peers.a = 'up=50,down=10,rtt=40'; p.swing.push('a@60s:out', 'a@125s:back', 'b@60s:out', 'b@125s:back'); p.seconds = 190; },
+		/** The same viewer, and the room seeks while it is still catching up: from there its wait is the room's seek. */
+		outseek() { all(BASE); p.peers.a = 'up=50,down=10,rtt=40'; p.swing.push('a@60s:out', 'a@140s:back'); p.seek.push('115:400'); p.seconds = 210; },
+		/** A viewer on a fast link, just after a seek so it holds little ahead, loses its path for a minute and a half: when
+		 * it is back it should come in within seconds, not when the room reaches where it aimed in the dark. */
+		fastout() { all(BASE); p.seek.push('50:400'); p.swing.push('a@55s:out', 'a@140s:back'); p.seconds = 180; },
+		/** A viewer's video sticks with its data there, twice, and another's once: restarts, with nothing wrong on the links. */
+		stick() { all(BASE); p.stick.push('a@40s', 'a@90s', 'c@60s'); p.seconds = 120; },
 		/** The source goes dark while the room plays, then reloads. */
 		srcblip() { all(BASE); p.swing.push('src@35s:out', 'src@55s:back'); p.rejoin.push('src@95s'); },
 		/** Two leave early on, and three arrive together. */
@@ -131,7 +152,7 @@ function plan(name: string, seed: number): Plan {
 function args(name: string, seed: number): string[] {
 	const p = plan(name, seed);
 	const out = ['--peers', Object.entries(p.peers).map(([n, l]) => `${n}@local[${l}]`).join(' '), '--mb', '640', '--bitrate', '6', '--meta', '2', '--seconds', String(p.seconds)];
-	for (const k of ['arrive', 'swing', 'leave', 'rejoin', 'seek'] as const) for (const v of p[k]) out.push(`--${k}`, v);
+	for (const k of ['arrive', 'swing', 'leave', 'rejoin', 'seek', 'stick'] as const) for (const v of p[k]) out.push(`--${k}`, v);
 	return out;
 }
 
@@ -139,7 +160,7 @@ type Run = {
 	groupStart: number | null;
 	validity?: { valid: boolean };
 	proxy?: { queued: number; forwarded: number };
-	summary: { peer: string; source: boolean; syncs?: number[]; stalled?: number; stalls?: number; lag?: number; left: number | null; isolated?: unknown[]; control?: { n: number; delivered?: number; missed: number; p95: number | null } | null }[];
+	summary: (Partial<Watch> & { peer: string; source: boolean; syncs?: number[]; lag?: number; left: number | null; isolated?: unknown[]; control?: { n: number; delivered?: number; missed: number; p95: number | null } | null })[];
 	published?: ControlPublish[];
 	applied?: Record<string, Record<string, number>>;
 	chatSync?: { peer: string; messages: number; ms: number | null; bytes: number | null };
@@ -147,8 +168,8 @@ type Run = {
 };
 const median = (a: number[]) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[(b.length - 1) >> 1] : null; };
 
-/** What a run comes to. `frozen`: viewer-seconds since the room started with the picture not moving, joining or stalled.
- * `lagging`: seconds behind the room on average, while playing. */
+/** What a run comes to. `watch`: what interrupted its viewers (cowatch-bench-lib.ts interruptions). `lagging`: seconds
+ * behind the room on average, while playing. */
 function digest(j: Run) {
 	const viewers = j.summary.filter((x) => !x.source), syncs = viewers.flatMap((x) => x.syncs ?? []);
 	const lags = viewers.filter((x) => x.left === null).map((x) => x.lag ?? 0);
@@ -161,22 +182,22 @@ function digest(j: Run) {
 		}
 		if (m < Infinity) least.push(m);
 	}
-	let frozen = 0, lag = 0, playing = 0;
+	let lag = 0, playing = 0;
 	for (const s of j.samples) {
 		if (s.t < (j.groupStart ?? Infinity)) continue;
 		for (const { peer } of viewers) {
 			const p = s.peers[peer]?.player;
 			if (!p || p.gone) continue;
-			if (p.joining || p.stalling) frozen++;
 			if (!p.joining) { lag += p.lag ?? 0; playing++; }
 		}
 	}
+	const watch = interruptions(Object.fromEntries(viewers.map((x) => [x.peer, x])));
 	// The worst peer's p95 over room links: one that never applied what was at its p95 is worst of all (Infinity).
 	const control = controlVerdict(latencyOf(j), present(j), CONTROL_LIMIT);
 	return {
 		control, chatSync: j.chatSync ?? null,
 		start: j.groupStart, valid: !!j.validity?.valid, syncs, syncMedian: median(syncs), syncMost: syncs.length ? Math.max(...syncs) : null,
-		stalled: viewers.reduce((n, x) => n + (x.stalled ?? 0), 0), stalls: viewers.reduce((n, x) => n + (x.stalls ?? 0), 0), frozen, lagging: lag / Math.max(1, playing),
+		watch, lagging: lag / Math.max(1, playing),
 		lag: lags.length ? Math.max(...lags) : 0, least: least.length ? Math.min(...least) : null, leastMedian: median(least),
 		isolated: viewers.reduce((n, x) => n + (x.isolated?.length ?? 0), 0), drop: 100 * (j.proxy?.queued ?? 0) / Math.max(1, (j.proxy?.forwarded ?? 0) + (j.proxy?.queued ?? 0))
 	};
@@ -188,9 +209,13 @@ const latencyOf = (j: Run): Record<string, ControlStats> =>
 	Object.fromEntries(j.summary.flatMap((x) => (x.control ? [[x.peer, { ...x.control, delivered: x.control.delivered ?? x.control.n - x.control.missed }]] : [])));
 
 function card(file: string): string {
-	const d = digest(load(file));
+	const d = digest(load(file)), w = d.watch;
+	// to a hundredth of a percent: a second in a run of eight viewers over two minutes is a tenth
+	const percent = (share: number) => `${(Math.floor(share * 10000) / 100).toFixed(2)} %`;
 	return [file.replace(/^.*\//, '').replace(/\.json$/, '').padEnd(24), `start ${String(d.start ?? 'none').padEnd(5)}${d.valid ? ' ' : '*'}`,
-		`sync ${[...d.syncs].sort((a, b) => a - b).map((s) => s.toFixed(1)).join(',') || '-'}`, `stalled ${d.stalled.toFixed(1)} s, ${d.stalls} stalls`, `frozen ${d.frozen} s`, `lag ${d.lagging.toFixed(1)} on average, ${d.lag.toFixed(1)} at most`,
+		`sync ${[...d.syncs].sort((a, b) => a - b).map((s) => s.toFixed(1)).join(',') || '-'}`, `interrupted ${w.interrupted.toFixed(1)} s (stalled ${w.stalled.toFixed(1)}, catching up ${w.catching.toFixed(1)}${w.worst ? `; worst ${w.worst.peer} ${w.worst.interrupted.toFixed(1)}` : ''})`,
+		`in step ${w.inStep === null ? '-' : `${percent(w.inStep)}${w.worstInStep ? `, worst ${w.worstInStep.peer} ${percent(w.worstInStep.share)}` : ''}`}`,
+		`skipped ${w.skipped.toFixed(1)} s of film`, `${w.stalls} stalls, ${w.catchUps} catch-ups, ${w.restarts} restarts`, `lag ${d.lagging.toFixed(1)} on average, ${d.lag.toFixed(1)} at most`,
 		`least buffer ${d.least === null ? '-' : `${d.least.toFixed(0)}, median ${d.leastMedian!.toFixed(0)}`}`, `isolated ${d.isolated}`, `drop ${d.drop.toFixed(2)} %`,
 		`control p95 ${d.control.worst ? `${d.control.worst.p95 === null ? 'missed' : `${d.control.worst.p95} ms`} (${d.control.worst.peer}, n ${d.control.worst.n})` : '-'}${d.control.pass ? '' : '!'}`,
 		...(d.chatSync ? [`chat sync ${d.chatSync.messages} in ${d.chatSync.ms === null ? 'never' : `${(d.chatSync.ms / 1000).toFixed(2)} s, ${((d.chatSync.bytes ?? 0) / 1024).toFixed(0)} KiB of frames`}`] : [])].join(' | ');
@@ -210,7 +235,7 @@ function compare(dir: string, labels: string[]) {
 		[...a].sort((x, y) => x.seed - y.seed).map(({ d }) => (f(d)?.toFixed(k) ?? '-') + (mark && !d.valid ? '*' : '')).join(' ').padEnd(18);
 	for (const [name, of] of [...runs].sort()) for (const label of labels) {
 		const a = of.get(label);
-		if (a) console.log(name.padEnd(11), label.padEnd(10), 'start', list(a, (d) => d.start, 1, true), '| stalled', list(a, (d) => d.stalled), '| frozen', list(a, (d) => d.frozen, 0), '| sync median', list(a, (d) => d.syncMedian), 'most', list(a, (d) => d.syncMost), '| least buffer', list(a, (d) => d.least, 0), '| lag', list(a, (d) => d.lag), '| control p95', list(a, (d) => d.control.worst?.p95 ?? null, 0));
+		if (a) console.log(name.padEnd(11), label.padEnd(10), 'start', list(a, (d) => d.start, 1, true), '| interrupted', list(a, (d) => d.watch.interrupted), '| in step %', list(a, (d) => (d.watch.inStep === null ? null : d.watch.inStep * 100), 2), '| skipped', list(a, (d) => d.watch.skipped), '| sync median', list(a, (d) => d.syncMedian), 'most', list(a, (d) => d.syncMost), '| least buffer', list(a, (d) => d.least, 0), '| lag', list(a, (d) => d.lag), '| control p95', list(a, (d) => d.control.worst?.p95 ?? null, 0));
 	}
 }
 

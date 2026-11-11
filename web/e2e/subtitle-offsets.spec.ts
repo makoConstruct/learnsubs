@@ -529,14 +529,15 @@ test('a gloss is priced on the source\'s own dialogue, which the job is told', a
 	expect((await addCalls(page))[0].args).toMatchObject({ srcChars: 12, upTo: 20000 });
 });
 
-test('a signed-out viewer who would have to pay for a gloss is sent to sign in, and can\'t add', async ({ page }) => {
+test('a signed-out viewer who would have to pay for a gloss can sign in there, and can\'t add', async ({ page }) => {
 	const add = await openGloss(page, { kind: 'signIn', account: 0 });
-	const signIn = page.getByRole('link', { name: 'Sign in to add this German gloss translation.' });
-	await expect(signIn).toHaveAttribute('href', '/you');
-	await expect(page.locator('.add-gloss p.needs')).toContainText('Sign in to add this German gloss translation.');
+	const email = page.locator('.add-gloss').getByRole('textbox', { name: 'Email', exact: true });
+	await expect(page.locator('.add-gloss p.needs')).toHaveText('Sign in to add this German gloss translation.');
+	await expect(page.locator('.add-gloss').getByRole('link')).toHaveCount(0);
+	await expect(page.locator('.add-gloss').getByRole('button', { name: 'Email me a sign-in link' })).toBeVisible();
 	// The button isn't greyed out: pressing it points at signing in, and adds nothing.
 	await add.click();
-	await expect(signIn).toBeFocused();
+	await expect(email).toBeFocused();
 	expect(await addCalls(page)).toEqual([]);
 });
 
@@ -722,7 +723,9 @@ test('a viewer who must pay and hasn\'t signed in can\'t add', async ({ page }) 
 	await openSubs(page, withSubtitles('signin.mkv', [['deu', 'Full', FULL_TRACK]]), { glossOffer: { kind: 'signIn', account: 0 } });
 	await readTracks(page);
 	await expect(addSubs(page)).toBeDisabled();
-	await expect(page.locator('.add-subs').getByRole('link', { name: 'Sign in to add these subtitles.' })).toHaveAttribute('href', '/you');
+	await expect(page.locator('.add-subs').getByText('Sign in to add these subtitles.')).toBeVisible();
+	await expect(page.locator('.add-subs').getByRole('textbox', { name: 'Email', exact: true })).toBeVisible();
+	await expect(page.locator('.add-subs').getByRole('button', { name: 'Email me a sign-in link' })).toBeVisible();
 });
 
 test('a job adding subtitles doesn\'t call itself a gloss', async ({ page }) => {
@@ -904,7 +907,7 @@ test('a match that still won\'t open isn\'t checked again', async ({ page }) => 
 	await anotherCopy(page, { verdict: MATCHED });
 	await expect.poll(() => assessments(page).then((a) => a.length)).toBe(1);
 	await expect(page.getByText(/this learnsub was made from another copy of this video/)).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Offset fixture · copy' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Offset fixture · 0042' })).toBeVisible(); // by its entry's number: no file name is shown
 	await page.waitForTimeout(1000);
 	expect(await assessments(page)).toHaveLength(1);
 });
@@ -912,7 +915,7 @@ test('a match that still won\'t open isn\'t checked again', async ({ page }) => 
 test('a copy whose only track is a commentary isn\'t checked', async ({ page }) => {
 	await anotherCopy(page, { verdict: MATCHED }, oneTrack('commentary.mkv', 'Commentary'));
 	await expect(page.getByText(/this learnsub was made from another copy of this video/)).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Offset fixture · copy' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Offset fixture · 0042' })).toBeVisible(); // by its entry's number: no file name is shown
 	await page.waitForTimeout(500);
 	expect(await assessments(page)).toEqual([]);
 });

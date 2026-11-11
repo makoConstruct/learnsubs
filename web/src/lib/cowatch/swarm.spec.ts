@@ -595,6 +595,212 @@ describe('Swarm: a read behind the head', () => {
 	});
 });
 
+describe('Swarm: a piece the video no longer waits on', () => {
+	const setup = async () => {
+		const { sw, add } = await viewer();
+		const src = add('source', { source: true });
+		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
+		return { sw, src, pending: (sw as unknown as Inside).pending };
+	};
+	it('goes back to its place’s priority once its read is given up and the playhead has left: its blocks not yet coming are dropped where they were asked', async () => {
+		const { sw, src, pending } = await setup();
+		sw.playhead(0, true, true); // coming in at the start, its video seeking
+		const read = new AbortController();
+		void sw.read(VIDEO, 0, 10, true, read.signal).catch(() => {});
+		vi.advanceTimersByTime(200);
+		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(true);
+		const asked = reqs(src.sent).filter((k) => k.startsWith('0:'));
+		expect(asked.length).toBeGreaterThan(0);
+		sw.playhead(30, true, true); // the next aim, piece 3 (piece 0 is five on, round the film's end: later): the video's seek gives the read up
+		read.abort();
+		void sw.read(VIDEO, 3 * PIECE, 3 * PIECE + 10, true).catch(() => {});
+		const from = src.sent.length;
+		vi.advanceTimersByTime(200);
+		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(false);
+		expect(pending.get(`${VIDEO}:3`)?.extraCritical).toBe(true);
+		expect(reqs(src.sent, 'drop').filter((k) => k.startsWith('0:')).sort()).toEqual([...asked].sort());
+		// Not asked again while the start window at the new aim isn't whole: it would share the link with it.
+		expect(reqs(src.sent.slice(from)).filter((k) => k.startsWith('0:'))).toEqual([]);
+		sw.close();
+	});
+	it('keeps the blocks of it that have begun to come', async () => {
+		const { sw, src, pending } = await setup();
+		sw.playhead(0, true, true);
+		const read = new AbortController();
+		void sw.read(VIDEO, 0, 10, true, read.signal).catch(() => {});
+		vi.advanceTimersByTime(200);
+		src.link.onbinary(frames(0, 0, 0, 1)[0]); // the first frame of its first block
+		sw.playhead(30, true, true);
+		read.abort();
+		void sw.read(VIDEO, 3 * PIECE, 3 * PIECE + 10, true).catch(() => {});
+		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(false);
+		expect(reqs(src.sent, 'drop')).not.toContain('0:0');
+		expect(reqs(src.sent, 'drop')).toContain('0:1');
+		sw.close();
+	});
+	it('stays extra critical while its read still waits, wherever the playhead goes', async () => {
+		const { sw, src, pending } = await setup();
+		sw.playhead(0, true, true);
+		void sw.read(VIDEO, 0, 10, true, new AbortController().signal).catch(() => {});
+		vi.advanceTimersByTime(200);
+		sw.playhead(60, true, true);
+		vi.advanceTimersByTime(200);
+		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(true);
+		expect(reqs(src.sent, 'drop').filter((k) => k.startsWith('0:'))).toEqual([]);
+		sw.close();
+	});
+	it('stays extra critical with one of two reads of it given up', async () => {
+		const { sw, pending } = await setup();
+		sw.playhead(0, true, true);
+		const first = new AbortController();
+		void sw.read(VIDEO, 0, 10, true, first.signal).catch(() => {});
+		void sw.read(VIDEO, 20, 30, true).catch(() => {});
+		sw.playhead(60, true, true);
+		first.abort();
+		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(true);
+		sw.close();
+	});
+	it('playing, stays extra critical at the playhead though its read is given up', async () => {
+		const { sw, pending } = await setup();
+		sw.playhead(0, false, true); // playing and starved at the start
+		const read = new AbortController();
+		void sw.read(VIDEO, 0, 10, true, read.signal).catch(() => {});
+		vi.advanceTimersByTime(200);
+		read.abort();
+		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(true);
+		sw.close();
+	});
+	it('while it buffers to start, isn’t kept extra critical for being just behind the playhead: the video starts at the playhead, and waits on what it reads', async () => {
+		const { sw, pending } = await setup();
+		sw.playhead(0, true, true);
+		const read = new AbortController();
+		void sw.read(VIDEO, 0, 10, true, read.signal).catch(() => {});
+		vi.advanceTimersByTime(200);
+		sw.playhead(10, true, true); // the next aim is the next piece: the start window (20 s, two pieces) reaches back over piece 0
+		read.abort();
+		void sw.read(VIDEO, PIECE, PIECE + 10, true).catch(() => {});
+		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(false);
+		expect(pending.get(`${VIDEO}:1`)?.extraCritical).toBe(true);
+		sw.close();
+	});
+	it('stays extra critical while a neighbour’s video waits on a block of it, passed on as it comes', async () => {
+		const { sw, add } = await viewer();
+		const src = add('source', { source: true }), v = add('v');
+		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
+		const pending = (sw as unknown as Inside).pending;
+		sw.playhead(0, true, true);
+		void sw.read(VIDEO, 0, 10, true).catch(() => {});
+		vi.advanceTimersByTime(200);
+		expect(pending.get(`${VIDEO}:1`)?.extraCritical).toBe(false); // in the start window: critical
+		v.link.onjson({ t: 'req', r: VIDEO, i: 1, b: 0, p: 3 }); // v's video waits on it, and this peer is fetching it
+		await vi.advanceTimersByTimeAsync(50);
+		expect(pending.get(`${VIDEO}:1`)?.extraCritical).toBe(true);
+		sw.playhead(0, true, false); // this peer's own video no longer starved: nothing here waits on piece 1
+		expect(pending.get(`${VIDEO}:1`)?.extraCritical).toBe(true);
+		expect(reqs(src.sent, 'drop')).toEqual([]);
+		v.link.onjson({ t: 'drop', r: VIDEO, i: 1, b: 0 }); // v gave it up
+		sw.playhead(0, true, true);
+		expect(pending.get(`${VIDEO}:1`)?.extraCritical).toBe(false);
+		sw.close();
+	});
+	it('isn’t let down while a neighbour has asked for a block of it at any priority: its fetch isn’t pulled from under them', async () => {
+		const { sw, add } = await viewer();
+		const src = add('source', { source: true }), v = add('v');
+		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
+		const pending = (sw as unknown as Inside).pending;
+		sw.playhead(0, true, true);
+		const read = new AbortController();
+		void sw.read(VIDEO, 0, 10, true, read.signal).catch(() => {});
+		vi.advanceTimersByTime(200);
+		v.link.onjson({ t: 'req', r: VIDEO, i: 0, b: 1, p: 2 }); // in v's start window: it counts on this peer's fetch
+		await vi.advanceTimersByTimeAsync(50);
+		sw.playhead(60, true, true);
+		read.abort();
+		void sw.read(VIDEO, 6 * PIECE, 6 * PIECE + 10, true).catch(() => {});
+		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(true);
+		expect(reqs(src.sent, 'drop').filter((k) => k.startsWith('0:'))).toEqual([]);
+		v.link.onjson({ t: 'drop', r: VIDEO, i: 0, b: 1 });
+		sw.playhead(61, true, false);
+		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(false);
+		sw.close();
+	});
+	it('keeps its asks where they are when its place still makes it critical: only one that would wait is dropped', async () => {
+		const { sw, src, pending } = await setup();
+		sw.playhead(0, true, false); // buffering to start at piece 0, its video not starved
+		const read = new AbortController();
+		void sw.read(VIDEO, 0, 10, true, read.signal).catch(() => {});
+		vi.advanceTimersByTime(200);
+		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(true);
+		read.abort(); // given up, the playhead still there: piece 0 is in the start window
+		expect(pending.get(`${VIDEO}:0`)?.extraCritical).toBe(false);
+		expect(reqs(src.sent, 'drop')).toEqual([]);
+		sw.close();
+	});
+	it('keeps a Matroska film’s Cues extra critical until the video has read them', async () => {
+		const { sw, add } = await viewer();
+		sw.index(null, [SIZE - 100, SIZE]);
+		const src = add('source', { source: true });
+		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
+		const pending = (sw as unknown as Inside).pending;
+		sw.playhead(0, true, true);
+		vi.advanceTimersByTime(200);
+		expect(pending.get(`${VIDEO}:7`)?.extraCritical).toBe(true);
+		sw.playhead(30, true, true);
+		vi.advanceTimersByTime(200);
+		expect(pending.get(`${VIDEO}:7`)?.extraCritical).toBe(true);
+		sw.close();
+	});
+});
+
+describe('Swarm: the start window in a room that already holds it', () => {
+	it('is asked from its start on, whatever this peer’s own order, of a viewer that has it', async () => {
+		const { sw, add } = await viewer();
+		(sw as unknown as { tie: Uint32Array }).tie = Uint32Array.from({ length: 8 }, (_, i) => 7 - i); // its own order: the film backwards
+		const src = add('source', { source: true }), v = add('v', { have: [0, 1, 2, 3, 4, 5, 6, 7] });
+		Object.assign(src.n.lanes[0], { rate: 2 * BLOCK, first: -1e9 });
+		Object.assign(v.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
+		sw.playhead(0, true); // buffering to start: the window is the film's first pieces
+		vi.advanceTimersByTime(200);
+		const pieces = reqs(v.sent).map((k) => Number(k.split(':')[0]));
+		expect(pieces.filter((i, k) => i !== pieces[k - 1])).toEqual([0, 1, 2]); // piece by piece, in the film's order
+		sw.close();
+	});
+});
+
+describe('Swarm: asks made before it began to buffer to start', () => {
+	const of = (sent: Parameters<typeof reqs>[0], t: string, i: number) => reqs(sent, t).filter((k) => k.startsWith(`${i}:`));
+	async function playingThenSeeks() {
+		const { sw, add } = await viewer();
+		const src = add('source', { source: true }), v = add('v');
+		Object.assign(src.n.lanes[0], { rate: 64 * BLOCK, first: -1e9 });
+		sw.playhead(0, false); // playing at the start: the film beyond is asked too, to come when it can
+		vi.advanceTimersByTime(400);
+		return { sw, src, v };
+	}
+	it('are dropped where nothing of them has come, once the film they ask for is held back: they would share the link with the start window', async () => {
+		const { sw, src } = await playingThenSeeks();
+		const before = of(src.sent, 'req', 7);
+		expect(before.length).toBeGreaterThan(0);
+		src.link.onbinary(frames(7, 0, 0, 1)[0]); // one block of piece 7 has begun to come
+		sw.playhead(40, true); // the room seeks to piece 4: the start window is from there, and piece 7 is past it
+		vi.advanceTimersByTime(200);
+		expect(of(src.sent, 'drop', 7).sort()).toEqual(before.filter((k) => k !== '7:0').sort());
+		const from = src.sent.length;
+		vi.advanceTimersByTime(1000);
+		expect(of(src.sent.slice(from), 'req', 7)).toEqual([]); // and not asked again while the window isn't whole
+		sw.close();
+	});
+	it('are kept for a piece a neighbour has asked this peer for', async () => {
+		const { sw, src, v } = await playingThenSeeks();
+		v.link.onjson({ t: 'req', r: VIDEO, i: 7, b: 1, p: 1 });
+		await vi.advanceTimersByTimeAsync(50);
+		sw.playhead(40, true);
+		vi.advanceTimersByTime(200);
+		expect(of(src.sent, 'drop', 7)).toEqual([]);
+		sw.close();
+	});
+});
+
 describe('Swarm: two viewers starting together', () => {
 	/** A viewer with the source, which has room for `room` blocks (one that has been sending long), and another viewer. */
 	const pair = async (id: string, room = 64) => {

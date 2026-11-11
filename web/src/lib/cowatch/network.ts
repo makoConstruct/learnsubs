@@ -31,7 +31,7 @@ export interface FilmSwarm {
 	piece(r: number, i: number, extraCritical?: boolean): Promise<Bytes>;
 	/** Bytes from `start` up to `end` (inclusive) or the end of their piece: the video's reads (stream.ts). `first`: the
 	 * first read of a request. */
-	read(r: number, start: number, end: number, first: boolean): Promise<Bytes>;
+	read(r: number, start: number, end: number, first: boolean, given?: AbortSignal): Promise<Bytes>;
 	onSignal(from: string, s: Signal, seq?: number, convex?: boolean): Promise<void>;
 	/** Its neighbours now, by peer. */
 	readonly neighbours: ReadonlyMap<string, unknown>;

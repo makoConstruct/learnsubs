@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { JOIN_BUFFER } from '../convex/cowatchRules';
 import { TEXT } from '../src/lib/cowatch/room/wire';
-import { bounds, chatTexts, controlLatency, controlStats, controlVerdict, controlWaits, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, scaleFactor, seeded, starving, treeCpu, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes } from './cowatch-bench-lib';
+import { bounds, chatTexts, controlLatency, controlStats, controlVerdict, controlWaits, cpuTime, Histogram, invalid, parseLoadavg, parsePeers, quantiles, ratio, scaleFactor, seeded, starving, treeCpu, usefulRate, vbrByte, vbrIndex, vbrMap, wireBytes, interruptions } from './cowatch-bench-lib';
 
 describe('the start-speed bounds', () => {
 	// The design note's table: b = 6 Mbit/s, T_j = 20 s (B = 120 Mbit), downlinks unlimited.
@@ -268,3 +268,56 @@ describe('the chat a newcomer syncs (--chat)', () => {
 		expect(new Set(texts.filter((t) => t.length < TEXT).map((t) => t.length)).size).toBeGreaterThan(50);
 	});
 });
+
+describe('what interrupted the viewers of a run', () => {
+	const none = { watching: 0, stalled: 0, catching: 0, seeking: 0, skipped: 0, stalls: 0, catchUps: 0, restarts: 0 };
+
+	it('adds the seconds a viewer stalled and caught up, and names the worst viewer', () => {
+		const w = interruptions({
+			a: { ...none, watching: 100 },
+			b: { ...none, watching: 90, stalled: 4, catching: 6, skipped: 8.5, stalls: 2, catchUps: 1 },
+			c: { ...none, watching: 97, stalled: 2.5, seeking: 30, stalls: 1, restarts: 1, catching: 0.5 }
+		});
+		expect(w).toMatchObject({ interrupted: 13, stalled: 6.5, catching: 6.5, skipped: 8.5, stalls: 3, catchUps: 1, restarts: 1 });
+		expect(w.worst).toEqual({ peer: 'b', interrupted: 10 });
+		// in step: of the time the room played for a viewer, the share its video moved. A seek is nobody's interruption.
+		expect(w.inStep).toBeCloseTo(287 / 300, 6);
+		expect(w.worstInStep).toEqual({ peer: 'b', share: 0.9 });
+	});
+
+	it('is all in step with nothing interrupted, and has no worst viewer', () => {
+		const w = interruptions({ a: { ...none, watching: 60 }, b: { ...none, watching: 61, seeking: 4 } });
+		expect(w).toMatchObject({ interrupted: 0, skipped: 0, inStep: 1, worst: null, worstInStep: null });
+	});
+
+	it('reads a run from before the ledger by its stalled seconds, with no share', () => {
+		const w = interruptions({ a: { stalled: 7, stalls: 2 }, b: { stalled: 0, stalls: 0 } });
+		expect(w).toMatchObject({ interrupted: 7, stalled: 7, catching: 0, stalls: 2, inStep: null, worstInStep: null });
+		expect(w.worst).toEqual({ peer: 'a', interrupted: 7 });
+	});
+
+	it('has nothing to say of a viewer that never played', () => {
+		expect(interruptions({ a: none }).inStep).toBeNull();
+		expect(interruptions({}).interrupted).toBe(0);
+	});
+});
+
+describe('control over room links while a peer has no path', () => {
+	const applied = { a: { 1000: 1100, 3000: 3150 }, b: { 1000: 1120 }, c: { 2000: 2100, 3000: 3100 } };
+
+	it('expects nothing of a peer in the dark, and nothing from it: no room link can carry it', () => {
+		// b is dark for the second and third publishes; the second is its own
+		const waits = controlWaits([
+			{ by: 'c', at: 1000, to: ['a', 'b', 'c'] },
+			{ by: 'b', at: 2000, to: ['a', 'b', 'c'], dark: ['b'] },
+			{ by: 'c', at: 3000, to: ['a', 'b', 'c'], dark: ['b'] }
+		], applied);
+		expect(waits).toEqual({ a: [100, 150], b: [120] });
+	});
+
+	it('still counts a peer that is back and hasn\'t caught up as having missed', () => {
+		const waits = controlWaits([{ by: 'c', at: 3000, to: ['a', 'b', 'c'] }], applied);
+		expect(waits.b).toEqual([Infinity]);
+	});
+});
+

@@ -6,7 +6,13 @@ const STALL_MS = 4000; // a video that should play, with the data here, not movi
 export class Stall {
 	private at = NaN;
 	private since = 0;
+	private should = false; // it should have been moving when last looked at
+	/** How long (ms) it has been at `time` while it should move: 0 once it has moved, or while it shouldn't. */
+	still(time: number, now: number): number {
+		return this.should && time === this.at ? now - this.since : 0;
+	}
 	stuck(time: number, moving: boolean, now: number): boolean {
+		this.should = moving;
 		if (!moving || time !== this.at) {
 			this.at = time;
 			this.since = now;

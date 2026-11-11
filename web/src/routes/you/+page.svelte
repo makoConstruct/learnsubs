@@ -12,6 +12,7 @@
 	import { forgetData } from '#lib/saveas.ts';
 	import { secondScript } from '#lib/scripts.ts';
 	import LatinScript from '#lib/LatinScript.svelte';
+	import SignIn from '#lib/SignIn.svelte';
 	import { account } from '#lib/auth.svelte.ts';
 	import { usd } from '#lib/money.ts';
 	import { errorText } from '#lib/errors.ts';
@@ -24,23 +25,7 @@
 	const lineTitle = (line: { title?: string; titles?: LocalizedText[] }) => [line.title, ...(line.titles ? otherTitles({ titles: line.titles }, nativeLanguage.code, line.title) : [])].join(' · ');;
 	// A token whose account is gone (me is null) is as good as signed out: offer the sign-in form again.
 	const signedIn = $derived(account.signedIn && me.data !== null);
-	let email = $state(''), entering = $state(false), enterError = $state('');
-	let linkNote = $state(''), wait = $state<string | null>(null);
-	async function emailLink() {
-		entering = true; enterError = ''; linkNote = '';
-		const sent = await account.emailLink(email, i18n.locale);
-		if (sent.status === 'sent') { linkNote = t('site.you.linkSent', { email }); wait = sent.wait; }
-		else enterError = t(sent.status === 'limited' ? 'site.you.linkLimited' : 'site.you.linkFailed');
-		entering = false;
-	}
-	// Opened in another browser (or tab), the link signs this one in too: it leaves a code for our secret.
-	const handedOver = useQuery(api.signins.waiting, () => (wait && !account.signedIn ? { wait } : 'skip'));
-	$effect(() => {
-		const code = handedOver.data;
-		if (!code || !wait) return;
-		wait = null;
-		void account.finishLink(code);
-	});
+	let entering = $state(false), enterError = $state(''); // finishing the link this page was opened with; the form is SignIn.svelte
 	// Back from a sign-in link: its code signs in once.
 	onMount(async () => {
 		const url = new URL(location.href), code = url.searchParams.get('code');
@@ -126,12 +111,7 @@
 			</table></div>
 		{/if}
 	{:else}
-		<form class="enter" onsubmit={(e) => { e.preventDefault(); emailLink(); }}>
-			<input type="email" autocomplete="email" placeholder={t('site.you.email')} aria-label={t('site.you.email')} required bind:value={email} />
-			<div class="row"><button class="btn small" disabled={entering}>{t('site.you.emailLink')}</button></div>
-		</form>
-		{#if linkNote}<p class="small" role="status">{linkNote}</p>{/if}
-		{#if enterError}<p class="error small" role="alert">{enterError}</p>{/if}
+		<SignIn busy={entering} error={enterError} />
 	{/if}
 </section>
 

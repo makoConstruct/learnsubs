@@ -91,9 +91,19 @@ describe('order', () => {
 		const tie = new Uint32Array(1000);
 		[9, 7, 5, 8, 6].forEach((i, k) => (tie[i] = k));
 		const crit = (o: Partial<Parameters<typeof order>[0]>) => [...order({ ...base, critical: 5, soon: 6, ...o })].filter((x) => x.p === CRITICAL).map((x) => x.i);
-		expect(crit({ holders: [source, peer], tie, spread: true })).toEqual([9, 7, 5, 8, 6]);
-		expect(crit({ holders: [source, peer, holder('c', 1, [9])], tie, spread: true })).toEqual([7, 5, 9, 8, 6]);
+		expect(crit({ holders: [source, peer], tie, spread: true })).toEqual([6, 9, 7, 5, 8]); // 6, which b has, first (below)
+		expect(crit({ holders: [source, peer, holder('c', 1, [9])], tie, spread: true })).toEqual([6, 9, 7, 5, 8]);
 		expect(crit({ holders: [source, peer], tie })).toEqual([5, 6, 7, 8, 9]); // playing: film order
+	});
+	it('buffering to start, yields what another viewer already has whole first, in film order: there is nothing of it to share out, and the video needs the first of it first', () => {
+		const source = holder('src', 1, Array.from({ length: 1000 }, (_, i) => i), [], { source: true });
+		const tie = new Uint32Array(1000);
+		[9, 7, 5, 8, 6].forEach((i, k) => (tie[i] = k));
+		const crit = (holders: Holder[]) => [...order({ ...base, critical: 5, soon: 6, holders, tie, spread: true })].filter((x) => x.p === CRITICAL).map((x) => x.i);
+		// A viewer coming in late, or on a slow link, in a room that holds it all: the window from its start on.
+		expect(crit([source, holder('b', 1, [5, 6, 7, 8, 9]), holder('c', 1, [5, 6, 7, 8, 9])])).toEqual([5, 6, 7, 8, 9]);
+		// What one has, then what nobody has or fetches (this peer's own order), then what another only fetches.
+		expect(crit([source, holder('b', 1, [8, 5], [6])])).toEqual([5, 8, 9, 7, 6]);
 	});
 	it('doesn’t wrap the critical window past the film’s end into its start', () => {
 		const got = [...order({ ...base, n: 10, at: 8, critical: 5, soon: 6, reach: 10, tie: new Uint32Array(10) })];

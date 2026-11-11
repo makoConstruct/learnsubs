@@ -3,17 +3,16 @@ import { ConvexError } from 'convex/values';
 import { PUBLIC_CONVEX_URL } from '$app/env/public';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { cleanAngle, cleanHue, cleanName, filmType, follow, JOIN_BUFFER, KEY_TAKEN, lag, MAX_FILM, position, START_DELAY } from '../../../convex/cowatchRules';
+import { cleanAngle, cleanHue, cleanName, filmType, JOIN_BUFFER, KEY_TAKEN, lag, MAX_FILM, position, START_DELAY } from '../../../convex/cowatchRules';
 import { isMediaRecovering } from '../render/media-recovery';
 import { recallFilm, rememberFilm } from '../saveas';
 import { parseMeta, type Meta } from './meta';
 import { indexedMeta } from './film-index';
 import { META } from './swarm';
-import { Stall } from './stall';
 import { tapSetting } from './tap-setting';
 import type { Tap, TapSource } from './tap';
 import { streamUrl } from './stream';
-import { Aim } from './aim';
+import { Follower } from './follower';
 import { openSignal, sealSignal, SignalInbox } from './signals';
 import { Link } from './transport';
 import { ConnectionError, failure, probe, within, type Diagnostic, type Failure, type FailureCode, type Mapping, type Reach, type Signal } from './webrtc';
@@ -57,7 +56,6 @@ const HELD_SIGNAL_MS = 15_000; // a dial is over by then (DIAL_MS)
 const HELD_SIGNALS = 64;
 const ROOM_REPORTS = 12; // the room links' diagnostics kept, for the can't-connect screen of a peer that made none
 const TITLE = 200, FP = 200; // as signed records hold them (room/wire.ts)
-const CATCH_UP = 3; // s: a peer this far behind a playing room comes in again at its position
 const clip = (s: string, most: number) => s.slice(0, most).toWellFormed();
 /** A browser without Ed25519 keys (before Chrome 137, Safari 17, Firefox 129) can't watch together: the site's general
  * error, not the browser's own words. */
@@ -183,7 +181,6 @@ export class Session {
 	private stopStream: (() => void) | null = null;
 	private streamState: (() => unknown) | null = null;
 	private tap: Tap | null = null; // this tab's debugging tap, if someone turned it on here
-	private mediaEvents: [string, number][] = []; // the video's last events about its data, for the log of a stuck video
 	private offset = 0; // server clock minus ours
 	private stops: (() => void)[] = [];
 	private loading: Network | null = null;
@@ -194,7 +191,6 @@ export class Session {
 	private probe: Promise<Mapping> | null = null;
 	private relayList: { until: number; value: Promise<IceServer[]> } | null = null;
 	private bringers = ''; // bringerKey of the room last seen: the relay list is read again when it changes
-	private video: HTMLVideoElement | null = null;
 	private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 	private said = -Infinity; // when this tab's last chat message went
 
@@ -348,7 +344,7 @@ export class Session {
 		const sample = (measure: boolean) => {
 			const v = this.video, r = this.playback();
 			return { link: this.link, joining: this.joining, mapping: this.mapping, relays: this.relayCount, failure: this.connectionFailure, telemetry: this.telemetry(measure),
-				video: v && { at: v.currentTime, paused: v.paused, seeking: v.seeking, readyState: v.readyState, networkState: v.networkState, rate: v.playbackRate, buffered: this.bufferedFrom(v.currentTime),
+				video: v && { at: v.currentTime, paused: v.paused, seeking: v.seeking, readyState: v.readyState, networkState: v.networkState, rate: v.playbackRate, buffered: this.follower.bufferedFrom(v.currentTime),
 					selectedAudio: v.currentSrc.startsWith('blob:'), error: v.error?.message, visible: document.visibilityState === 'visible' },
 				room: r && { film: r.film?.id ?? null, paused: r.paused, pos: r.pos, rate: r.rate, epoch: r.epoch, ctrlTs: r.ctrlTs, at: position(r, this.now()) } };
 		};
@@ -361,7 +357,7 @@ export class Session {
 			snapshot: () => {
 				const v = this.video;
 				return { ...sample(true), connections: this.net?.swarm.diagnostics ? [...this.net.swarm.diagnostics.values()] : [], stream: this.streamState?.(), piece: v && this.net?.swarm.pieceAt(v.currentTime),
-					events: this.mediaEvents.map(([type, at]) => [type, Math.round(performance.now() - at)]),
+					events: this.follower.events.map(([type, at]) => [type, Math.round(performance.now() - at)]),
 					peers: this.room?.peers.map(({ _id, control, film, unreachable, joining, lag }) => ({ _id, control, film, unreachable, joining, lag })) };
 			}
 		};
@@ -861,73 +857,41 @@ export class Session {
 		this.noticeTimer = setTimeout(() => (this.notice = ''), 4000);
 	}
 
-	// ---- playback: the <video> follows the room (cowatchRules.ts); this peer's own inputs become the room's, if it
-	// may control it
+	// ---- playback: the <video> follows the room (follower.ts, by cowatchRules.ts); this peer's own inputs become the
+	// room's, if it may control it
 
-	private ours = { play: false, pause: false, seekTo: NaN, rate: NaN };
-	private epoch = -1; // the room epoch this peer last joined in: its own seek's, it stays where it seeked
 	private acting = 0; // its own commands being signed: the video stays as they left it until the room has them
-	private aim = new Aim(); // where a join aims, and when it seeks there
-	private stopTimer: ReturnType<typeof setTimeout> | undefined;
-	private stall = new Stall();
-	// The picture, by frames presented (requestVideoFrameCallback): WebKit on iOS can stop drawing them while the sound
-	// plays on, its time moving, until it seeks.
-	private frozen = new Stall();
-	private frames = 0;
 	private sent: { lag: number; joining: boolean; at: number; readyAt?: number | null } = { lag: -1, joining: false, at: 0 };
+	private follower = new Follower<HTMLVideoElement>({
+		room: () => (this.film ? this.playback() : null),
+		now: () => this.now(),
+		swarm: () => this.net?.swarm ?? null,
+		source: () => this.isSource,
+		held: () => this.acting > 0,
+		recovering: isMediaRecovering,
+		visible: () => document.visibilityState === 'visible',
+		input: (kind) => this.input(kind),
+		followed: () => this.report(),
+		joiningChanged: (joining) => { this.joining = joining; },
+		gesture: (needed) => { this.needsGesture = needed; },
+		stuck: (message, v) => {
+			const events = this.follower.events.map(([type, at]) => [type, Math.round(performance.now() - at)]);
+			if (message.startsWith('picture')) return this.stuck(message, { at: v.currentTime, readyState: v.readyState, frames: this.follower.frames, quality: v.getVideoPlaybackQuality?.(), events });
+			this.stuck(message, { at: v.currentTime, readyState: v.readyState, networkState: v.networkState, buffered: this.follower.bufferedFrom(v.currentTime), error: v.error?.message,
+				source: this.isSource, selectedAudio: v.currentSrc.startsWith('blob:'), piece: this.net?.swarm.pieceAt(v.currentTime), stream: this.streamState?.(), events });
+		}
+	});
+	/** The video that follows the session, while one does. */
+	private get video(): HTMLVideoElement | null { return this.follower.video; }
 
 	/** Make `video` follow the session. Returns the cleanup. */
 	bind(video: HTMLVideoElement) {
-		this.video = video;
-		const v = video, o = this.ours;
-		const on = (type: string, f: () => void) => { v.addEventListener(type, f); return () => v.removeEventListener(type, f); };
-		const offs = [
-			on('play', () => { if (o.play) o.play = false; else this.input('play'); }),
-			on('pause', () => { if (o.pause) o.pause = false; else if (!v.ended) this.input('pause'); }),
-			on('seeking', () => { if (Math.abs(v.currentTime - o.seekTo) < 0.01) o.seekTo = NaN; else this.input('seek'); }),
-			on('ratechange', () => { if (v.playbackRate !== o.rate) this.input('rate'); }),
-			on('loadedmetadata', () => this.timed()),
-			...['stalled', 'suspend', 'abort', 'error', 'emptied', 'waiting', 'playing', 'seeked'].map((type) => on(type, () => { this.mediaEvents = [...this.mediaEvents, [type, performance.now()] as [string, number]].slice(-12); this.tap?.emit('media', { type, at: v.currentTime, readyState: v.readyState }); })),
-			...['timeupdate', 'seeking', 'seeked', 'playing', 'pause', 'waiting', 'canplay'].map((type) => on(type, () => this.tell()))
-		];
-		let frame = 0;
-		const counted = typeof v.requestVideoFrameCallback === 'function';
-		const count = () => { this.frames++; frame = v.requestVideoFrameCallback(count); };
-		if (counted) frame = v.requestVideoFrameCallback(count);
-		this.frames = counted ? 0 : NaN;
-		this.timed();
-		this.startJoin();
-		const tick = setInterval(() => this.reconcile(), 250);
-		return () => { offs.forEach((f) => f()); clearInterval(tick); if (counted) v.cancelVideoFrameCallback(frame); clearTimeout(this.stopTimer); if (this.video === v) this.video = null; };
+		return this.follower.bind(video);
 	}
 
-	/** Where the video is, whether it buffers to start, and whether it is starved (it should play, and has no data to
-	 * go on with; or it seeks, whatever the room does: mediabunny's reads for a seek join its read-ahead's request, so
-	 * they aren't a request's first, which goes first anyway), for the swarm's windows ahead of it and what is extra
-	 * critical. */
-	private tell() {
-		const v = this.video, r = this.playback();
-		if (!v) return;
-		// Buffering to start: joining, or in a paused room without what it takes to start. Someone is about to press play.
-		// Joining, the playhead is where it waits to seek to, if it waits (Aim).
-		const at = this.joining ? this.aim.waiting ?? v.currentTime : v.currentTime;
-		const waiting = !!r && r.paused && !this.net?.swarm.covers(at, Math.min(JOIN_BUFFER, (v.duration || Infinity) - at - 0.1));
-		this.net?.swarm.playhead(at, this.joining || waiting, v.seeking || (!this.joining && !!r && !r.paused && !v.ended && v.readyState < v.HAVE_FUTURE_DATA));
-	}
-	/** The film's duration, for the swarm's windows ahead of the video, once the video knows it. */
-	private timed() {
-		const v = this.video;
-		if (v && v.readyState >= 1 && Number.isFinite(v.duration)) this.net?.swarm.duration(v.duration);
-	}
-
-	/** Come in at the room's position: aim a little ahead, start when the room gets there. Also how a peer that fell
-	 * behind catches up. */
+	/** Come in at the room's position (Follower.startJoin). */
 	startJoin() {
-		this.joining = true;
-		this.tell();
-		this.aim.reset();
-		if (this.isSource) this.aim.lead = 0;
-		this.reconcile();
+		this.follower.startJoin();
 	}
 
 	/** A play, pause, seek or speed change made on this peer's player: the room's at once, here and then everywhere. */
@@ -948,8 +912,7 @@ export class Session {
 			next = { paused: true, pos: v.currentTime, rate: r.rate, seek: false };
 		} else if (kind === 'seek') {
 			next = { paused: r.paused, pos: v.currentTime, rate: r.rate, seek: true };
-			this.epoch = ts;
-			this.joining = false;
+			this.follower.sought(ts);
 		} else {
 			if (v.playbackRate === r.rate) return;
 			next = { paused: r.paused, pos: r.paused ? r.pos : position(r, ts), rate: v.playbackRate, seek: false };
@@ -962,95 +925,15 @@ export class Session {
 			.finally(() => { this.acting--; this.reconcile(); });
 	}
 
-	private seekTo(t: number) {
-		const v = this.video!;
-		if (Math.abs(v.currentTime - t) < 0.01) return;
-		this.ours.seekTo = t;
-		v.currentTime = t;
-	}
-	private setPlaying(play: boolean) {
-		const v = this.video!, o = this.ours;
-		if (play && v.paused && !v.ended) {
-			o.play = true;
-			v.play().then(() => (this.needsGesture = false), (e: DOMException) => {
-				o.play = false;
-				if (e.name === 'NotAllowedError') this.needsGesture = true;
-			});
-		} else if (!play && !v.paused) {
-			o.pause = true;
-			v.pause();
-		}
-	}
 	/** After the browser refused to autoplay: a click on "Start watching". */
 	gesture() {
 		this.needsGesture = false;
 		this.reconcile();
 	}
-	/** Seconds buffered from `t` on. */
-	private bufferedFrom(t: number) {
-		const b = this.video!.buffered;
-		for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.1 && b.end(i) >= t) return b.end(i) - t;
-		return 0;
-	}
 
 	/** Bring the video in line with the room. `refused`: undo an input this peer may not make. */
 	private reconcile(refused = false) {
-		const v = this.video, r = this.playback();
-		if (!v || !r || !this.film || this.acting || v.readyState < 1 || v.error || isMediaRecovering(v)) return;
-		const now = this.now(), dur = v.duration || Infinity;
-		if (v.playbackRate !== r.rate) { this.ours.rate = r.rate; v.playbackRate = r.rate; }
-		if (r.epoch !== this.epoch) {
-			this.epoch = r.epoch;
-			return this.startJoin();
-		}
-		if (refused && !this.joining && Math.abs(v.currentTime - position(r, now)) > 0.5) return this.startJoin();
-		if (this.joining) {
-			// The video seeks where it aims once the swarm holds a Matroska film's Cues (the first seek reads them, and a seek
-			// meanwhile would cut that short), the swarm buffering there while it waits (tell). A seek of its own, given
-			// control, isn't held back.
-			const waited = this.aim.waiting;
-			const step = this.aim.step(r, now, dur, this.net?.swarm.holdsCues() ?? true, (at) => this.bufferedFrom(at) > 0 && v.readyState >= v.HAVE_FUTURE_DATA);
-			if (step.seek !== undefined) this.seekTo(step.seek);
-			if (this.aim.waiting !== waited) this.tell();
-			if (step.in) {
-				this.joining = false;
-				this.tell();
-				if (!r.paused) this.seekTo(Math.min(position(r, now), dur));
-			} else {
-				this.setPlaying(false);
-				return this.report();
-			}
-		}
-		// Fallen behind a playing room: catch up. Behind a pause point it plays on up to it (follow).
-		if (!r.paused && lag(r, now, v.currentTime, dur) >= CATCH_UP) return this.startJoin();
-		const f = follow(r, now, v.currentTime);
-		this.setPlaying(f.play);
-		// Stopped with the film's next seconds held here, so not for want of them: catching up gets it going.
-		const moving = f.play && !r.paused && r.rate > 0 && !v.paused && !v.seeking && !v.ended && !!this.net?.swarm.covers(v.currentTime, Math.min(JOIN_BUFFER, dur - v.currentTime - 0.1));
-		if (this.stall.stuck(v.currentTime, moving, performance.now())) {
-			const state = () => ({ at: v.currentTime, readyState: v.readyState, networkState: v.networkState, buffered: this.bufferedFrom(v.currentTime), error: v.error?.message,
-				source: this.isSource, selectedAudio: v.currentSrc.startsWith('blob:'), piece: this.net?.swarm.pieceAt(v.currentTime), stream: this.streamState?.(),
-				events: this.mediaEvents.map(([type, at]) => [type, Math.round(performance.now() - at)]) });
-			this.stuck('video stuck with its data here', state());
-			setTimeout(() => { if (this.video === v) this.stuck('5 s after catching up', state()); }, 5000);
-			return this.startJoin();
-		}
-		if (!Number.isNaN(this.frames) && this.frozen.stuck(this.frames, moving && document.visibilityState === 'visible', performance.now())) {
-			this.stuck('picture frozen while the video plays', { at: v.currentTime, readyState: v.readyState, frames: this.frames,
-				quality: v.getVideoPlaybackQuality?.(), events: this.mediaEvents.map(([type, at]) => [type, Math.round(performance.now() - at)]) });
-			this.ours.seekTo = v.currentTime;
-			v.currentTime = v.currentTime; // a seek where it is sets the picture going again
-		}
-		clearTimeout(this.stopTimer);
-		if (f.stopAt !== undefined) {
-			// Stop at the pause point exactly, not at the next tick.
-			const stopAt = f.stopAt;
-			this.stopTimer = setTimeout(() => {
-				const s = this.playback();
-				if (this.video === v && !v.error && !isMediaRecovering(v) && s?.paused && s.pos === stopAt) { this.setPlaying(false); this.seekTo(stopAt); }
-			}, Math.max(0, ((stopAt - v.currentTime) / r.rate) * 1000));
-		}
-		this.report();
+		this.follower.reconcile(refused);
 	}
 
 	/** Tell the room how far behind it this peer is, and, if it couldn't yet play to the end without running out, when
@@ -1058,7 +941,6 @@ export class Session {
 	private report() {
 		const r = this.playback(), v = this.video;
 		if (!r || !v || !this.me) return;
-		this.tell();
 		const dur = v.duration || Infinity;
 		const behind = this.joining ? 0 : Math.round(lag(r, this.now(), v.currentTime, dur) * 2) / 2;
 		const w = this.net?.swarm.wait(v.currentTime, dur, r.rate) ?? 0;

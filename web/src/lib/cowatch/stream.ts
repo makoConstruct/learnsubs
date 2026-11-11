@@ -48,13 +48,14 @@ export async function streamUrl(swarm: Pick<FilmSwarm, 'welcome' | 'read'>): Pro
 		const read: StreamRead = { start: pos, pos, end, opened: performance.now(), pulled: 0, reading: false, error: null };
 		reads.add(read);
 		while (reads.size > 8) reads.delete(reads.values().next().value!);
+		const given = new AbortController(); // the video gave the request up (a seek): what it was reading needn't come first
 		port.onmessage = async ({ data }) => {
-			if (data === 'cancel') { reads.delete(read); return port.close(); }
+			if (data === 'cancel') { reads.delete(read); given.abort(); return port.close(); }
 			read.pulled = performance.now();
 			if (pos > end) { reads.delete(read); return port.postMessage({ done: true }); }
 			read.reading = true;
 			try {
-				const bytes = await swarm.read(VIDEO, pos, end, pos === read.start);
+				const bytes = await swarm.read(VIDEO, pos, end, pos === read.start, given.signal);
 				pos += bytes.length;
 				read.pos = pos;
 				port.postMessage({ data: bytes.buffer }, [bytes.buffer]);

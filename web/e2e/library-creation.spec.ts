@@ -137,6 +137,26 @@ test('requires an explicit manual fallback and cancels the private job when leav
 	expect(calls.some((c: any) => c.name === 'jobs:start' || c.name === 'jobs:uploadUrl')).toBe(false);
 });
 
+test('while a job is being made the browser asks before the tab is closed, and the screen is kept on', async ({ page }) => {
+	const leaving = () => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+	const locks = () => page.evaluate(() => (window as any).locks ?? 0);
+	await page.evaluate(() => Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => {
+		(window as any).locks = ((window as any).locks ?? 0) + 1;
+		const lock = { released: false, release: async () => { if (!lock.released) { lock.released = true; (window as any).locks--; } } };
+		return lock;
+	} } }));
+	await refusesMake(page);
+	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	expect([await leaving(), await locks()]).toEqual([false, 0]); // a file is chosen, nothing is being sent
+	await page.getByRole('button', { name: 'Make the learnsub' }).click();
+	await expect.poll(() => page.evaluate(() => (window as any).referenceStarted)).toBe(true);
+	expect(await leaving()).toBe(true);
+	await expect.poll(locks).toBe(1);
+	await page.evaluate(() => (window as any).leave()); // a link inside the site still leaves, and cancels
+	await expect.poll(locks).toBe(0);
+	expect(await leaving()).toBe(false);
+});
+
 test('shows what making it costs, and needs signing in once the free pool is empty', async ({ page }) => {
 	await page.getByRole('radio', { name: 'Film', exact: true }).check();
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
@@ -146,16 +166,25 @@ test('shows what making it costs, and needs signing in once the free pool is emp
 	await page.reload();
 	await page.getByRole('radio', { name: 'Film', exact: true }).check();
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
-	await expect(page.getByRole('link', { name: 'Sign in to make a learnsub.' })).toHaveAttribute('href', '/you');
+	await expect(page.getByText('Sign in to make a learnsub.')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Sign in to make a learnsub.' })).toHaveCount(0); // signing in is here, not a page away
 	await refusesMake(page);
 	await expect(page.getByText(/Free with your account/)).toHaveCount(0);
+	// The link is asked for from this page, and everything chosen stays while it is opened, here or on another device.
+	await page.route('**/api/email-link', (route) => route.fulfill({ status: 204 }));
+	await page.getByRole('textbox', { name: 'Email', exact: true }).fill('viewer@example.org');
+	await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+	await expect(page.getByRole('status').filter({ hasText: 'viewer@example.org' })).toHaveText('A sign-in link is on its way to viewer@example.org. It works in any browser.');
+	expect(new URL(page.url()).pathname).toBe('/creation-test'); // still the page the form is on
+	await expect(page.getByRole('radio', { name: 'Film', exact: true })).toBeChecked();
+	await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeVisible();
 	// With signed-in generations still free, the visitor learns signing in makes it free.
 	await page.addInitScript(() => { (window as any).offer = { kind: 'signIn', account: 5 }; });
 	await page.reload();
 	await page.getByRole('radio', { name: 'Film', exact: true }).check();
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
-	await expect(page.getByText('Free with your account: 5 generations left.')).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Sign in to make a learnsub.' })).toHaveAttribute('href', '/you');
+	await expect(page.getByText('Free with your account: 5 generations left. Sign in to make a learnsub.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Email me a sign-in link' })).toBeVisible();
 });
 
 test('start is held to the high shown, and a refusal cancels the upload and leaves the form ready', async ({ page }) => {

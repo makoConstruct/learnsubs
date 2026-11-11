@@ -51,13 +51,15 @@
 //   --rejoin a@60s          at this time, close a's swarm and make a new one in the same page (its piece cache stays),
 //                           which joins again. Repeatable.
 //   --arrive a@60s          a viewer that comes in at this time, on a page that was idle till then. Once the room plays it
-//                           does as the session's reconcile: it aims a lead past the room (2 s, then as long as it took
-//                           with some to spare, doubling if the room overtakes it) and comes in when the room gets
-//                           there; the summary gives that as sync. Repeatable.
+//                           comes in as a session's viewer does (the same Follower): it aims a lead past the room and
+//                           comes in when the room gets there; the summary gives that as sync. Repeatable.
 //   --swing a,b@30s:up=5,rtt=200  at this time, these peers' links change (* every peer; `out`: nothing crosses;
 //                           `back`: as given at the start). What their queues hold stays. Repeatable.
 //   --seek 40:120           at 40 s the room jumps to 120 s of the film: every viewer aims afresh, as after a control's
 //                           seek. Repeatable.
+//   --stick a@50s           at this time this viewer's video stops where it is with its data there, as a decoder gone
+//                           wrong does, until it is seeked: the follower finds it stuck after 4 s (stall.ts) and has it
+//                           come in again, which the summary counts as a restart. Repeatable.
 //   --chat b:300            a newcomer's chat sync over room links: once the others' room links are up, they hold 300
 //                           chat messages between them (at most CHAT_SHOWN; chatTexts: mixed lengths, every fifth 500 CJK
 //                           characters), and then b opens its room links, before the run starts, or as it arrives
@@ -203,6 +205,7 @@ const { values: opt } = parseArgs({ options: {
 	arrive: { type: 'string', multiple: true, default: [] },
 	swing: { type: 'string', multiple: true, default: [] },
 	seek: { type: 'string', multiple: true, default: [] },
+	stick: { type: 'string', multiple: true, default: [] },
 	'tap-out': { type: 'string' },
 	'no-tap': { type: 'boolean', default: false },
 	'fixed-timers': { type: 'boolean', default: false },
@@ -278,6 +281,7 @@ const swings = opt.swing!.map((e) => {
 	return { who, at: Number(m[2]), to: m[3], done: false };
 }).sort((a, b) => a.at - b.at);
 const seeks = opt.seek!.map((e) => { const [at, pos] = e.split(':').map(Number); if (!(at >= 0) || !(pos >= 0)) throw new Error(`bad seek ${e}`); return { at, pos, done: false }; }).sort((a, b) => a.at - b.at);
+const sticks = opt.stick!.map((e) => { const m = /^(\w+)@([\d.]+)s$/.exec(e); if (!m || !specs.some((s) => s.name === m[1] && !s.source)) throw new Error(`bad stick ${e}`); return { who: m[1], at: Number(m[2]), done: false }; }).sort((a, b) => a.at - b.at);
 if (!impaired && swings.length) throw new Error('--swing needs links: --net or [..] on a peer');
 /** --chat: the newcomer, and how many messages the room holds when it opens its room links. */
 const chat = opt.chat ? (() => {
@@ -508,7 +512,11 @@ async function start(): Promise<Record<'local' | 'remote', Browser | null> & { o
 /** `meta`: seconds from `t0` until it had every meta piece (-1 before). */
 /** `playable`: it has a little to play where it aims, so the session would no longer call it joining. `ready`: it holds the
  * start buffer. `goAt`: when everyone starts (Date.now()). */
-type Player = { pos: number; play: number; time: number; t0Pos: number; playable: boolean; ready: boolean; goAt: number | null; started: boolean; startup: number; meta: number; stalls: number; stalled: number; stalling: boolean; t0: number; gone: boolean; joining: boolean; syncS: number | null; syncs: number[]; lag: number };
+type Player = { pos: number; play: number; time: number; t0Pos: number; playable: boolean; ready: boolean; goAt: number | null; started: boolean; startup: number; meta: number; stalls: number; stalled: number; stalling: boolean; t0: number; gone: boolean; joining: boolean; syncS: number | null; syncs: number[]; lag: number;
+	/** While the room played, from when it first played: seconds in each place, the film it skipped and how often (cowatch-bench-lib.ts Watch). */
+	watching: number; catching: number; seeking: number; skipped: number; catchUps: number; restarts: number;
+	/** Film it is skipping in a catch-up it is still in: the room's position less where its video stopped. */
+	skipping: number };
 // What the bench uses of the page's Swarm (src/lib/cowatch/swarm.ts), which it loads from the dev server: importing its
 // types here would typecheck the app's modules under this script's config.
 type BenchLink = { closed: boolean; asks: unknown[]; sending: string | null; dc: RTCDataChannel | null; bytesIn: number; bytesOut: number };
@@ -516,7 +524,7 @@ type BenchLane = { link: BenchLink; owed: Map<string, { at: number; p: number }>
 type Diagnostic = { link: string; role: string; stage: string; elapsedMs: number; failure?: { stage: string; code: string } };
 // The swarm (this checkout's), with what the bench reads of it.
 type Swarm = { diagnostics: Map<string, Diagnostic>; downloaded: number; uploaded: number; duplicated: number; ready: Promise<void>;
-	welcome: { sizes: [number, number] } | null; progress(): number; read(r: number, start: number, end: number, first: boolean): Promise<Uint8Array>;
+	welcome: { sizes: [number, number] } | null; progress(): number; read(r: number, start: number, end: number, first: boolean, given?: AbortSignal): Promise<Uint8Array>;
 	piece(r: number, i: number, extraCritical?: boolean): Promise<Uint8Array>;
 	onSignal(from: string, s: unknown): Promise<void>; close(): void;
 	forceNat?: string; neighbours?: ReadonlyMap<string, { lanes: BenchLane[] }>; dupBy?: Record<string, number>; stalls?: { lanes: number; neighbours: number }; lost?: Record<string, unknown>[]; waits?: { moves: number; hedges: number; quiet?: number }; startFrom?: Record<string, number>;
@@ -525,10 +533,12 @@ type Swarm = { diagnostics: Map<string, Diagnostic>; downloaded: number; uploade
 	join?(candidates: string[]): Promise<boolean>; roster?(peers: { id: string; lag: number }[], source?: string | null): void;
 	complete?(): boolean; onisolated?: () => void; onchange?: () => void;
 	duration?(seconds: number): void; playhead?(seconds: number, buffering: boolean, starved?: boolean): void; shares?(): Map<string, number>;
-	index?(index: [number, number][] | null): void; covers?(from: number, span: number): boolean;
+	index?(index: [number, number][] | null): void; covers?(from: number, span: number): boolean; holdsCues?(): boolean;
 	telemetry?(measure?: boolean): unknown; pieceAt?(from: number): unknown; ondiagnostic?: (d: Diagnostic, remote: string) => void;
 	self?: { me: string; member(id: string): boolean; about(): { mapping: 'unknown' } } | null };
 type Source = { meta: Uint8Array; file: File } | null;
+// The app's Follower (src/lib/cowatch/follower.ts), loaded from the dev server as the Swarm is: what the simulated player uses of it.
+type FollowerClass = new (host: Record<string, unknown>) => { joining: boolean; bind(video: unknown): () => void; reconcile(): void; lag(): number };
 type SwarmClass = new (film: string, me: string, signal: (to: string, s: unknown) => Promise<unknown>, source: Source, ice: () => Promise<RTCConfiguration>) => Swarm;
 /** `carry`: what the page's earlier swarms counted, before a rejoin. `make`: a new swarm, the old one closed. */
 /** Video blocks asked while buffering to start: asks [ms, holder, piece, block, priority, why]; per `piece:block` each
@@ -541,7 +551,7 @@ type Isolation = { at: number; back: number | null };
  * candidate's port]. */
 type LaneStats = Record<string, { peer: string; lane: number; rows: (number | null)[][] }>;
 type BenchTap = { emit(kind: string, data: unknown): void };
-type Bench = Window & { swarm: Swarm; player?: Player; playerSeek?: (r: { pos: number; at: number }) => void; tap?: BenchTap; tapSocket?: { onmessage: ((e: { data: string }) => void) | null }; benchTap: (text: string) => Promise<void>; benchReady: () => Promise<void>; videoBuffered?: () => number; queueLog?: QueueLog; raw: Raw; isolations: Isolation[]; laneStats?: LaneStats; benchIsolated: () => Promise<void>; carry: { in: number; out: number; dup: number; lanes: number; drops: number };
+type Bench = Window & { swarm: Swarm; player?: Player; playerSeek?: (r: { pos: number; at: number }) => void; playerStick?: () => void; tap?: BenchTap; tapSocket?: { onmessage: ((e: { data: string }) => void) | null }; benchTap: (text: string) => Promise<void>; benchReady: () => Promise<void>; videoBuffered?: () => number; queueLog?: QueueLog; raw: Raw; isolations: Isolation[]; laneStats?: LaneStats; benchIsolated: () => Promise<void>; carry: { in: number; out: number; dup: number; lanes: number; drops: number };
 	make: () => Promise<void>; signal: (to: string, s: unknown) => Promise<void>; rawSignal: (to: string, s: unknown) => Promise<void>;
 	room?: BenchRoom; roomSignal: (to: string, r: WireRec) => Promise<boolean>; roomDoor: () => Promise<string[]> };
 /** A record as it crosses the bench: its signature as numbers. */
@@ -670,6 +680,8 @@ const syncLine = (x: Awaited<ReturnType<typeof chatSync>>) => `chat sync: ${x.pe
 		'received over room links by then (every record kind; no SCTP, DTLS, UDP or IP overhead)');
 /** Every CONTROL_MS while the room plays, a peer in turn publishes a playback over its room links. */
 const published: ControlPublish[] = [];
+/** The peers whose path a --swing has cut (`out`), until it changes it again. */
+const cut = new Set<string>();
 let controlling = true;
 async function controlLoop() {
 	for (let k = 0; controlling && !stopping; ) {
@@ -677,7 +689,9 @@ async function controlLoop() {
 		if (goAt === null || Date.now() < goAt || !controlling) continue;
 		const to = specs.filter((s) => roomTried.has(s.name) && !gone.has(s.name)).map((s) => s.name), up = to.filter((n) => roomIn.has(n)), by = up[k++ % up.length];
 		if (!by) continue;
-		void pages.get(by)!.evaluate((k) => (window as unknown as Bench).room!.control(k), k).then((at) => { published.push({ by, at, to }); }, () => {});
+		// Those whose path is cut now (--swing out) neither hear this nor, publishing, are heard.
+		const dark = to.filter((n) => cut.has(n));
+		void pages.get(by)!.evaluate((k) => (window as unknown as Bench).room!.control(k), k).then((at) => { published.push({ by, at, to, ...(dark.length && { dark }) }); }, () => {});
 	}
 }
 /** Ends the publishing, gives the last one time to arrive: each peer's latency, and what it applied when. */
@@ -866,7 +880,7 @@ async function peer(spec: Spec, browser: Browser): Promise<Page> {
 			const module = await (import(/* @vite-ignore */ path) as Promise<{ Tap: new (setting: { port: number; token: string }, source: unknown, make: () => unknown) => BenchTap }>).catch(() => null);
 			const sample = (measure: boolean) => {
 				const sw = w.swarm, p = w.player, goAt = p?.goAt ?? null;
-				return { link: sw.neighbours?.size ? 'connected' : source ? 'none' : 'connecting', joining: !!p && !p.playable, telemetry: sw.telemetry?.(measure),
+				return { link: sw.neighbours?.size ? 'connected' : source ? 'none' : 'connecting', joining: !!p && p.joining, telemetry: sw.telemetry?.(measure),
 					video: p && { at: p.time, paused: !p.started, seeking: false, readyState: p.stalling ? 2 : 4, rate: 1, buffered: w.videoBuffered!(), visible: document.visibilityState === 'visible' },
 					room: p && { paused: !p.started, pos: p.t0Pos, rate: 1, epoch: 0, at: goAt === null ? p.t0Pos : p.t0Pos + Math.max(0, Date.now() - goAt) / 1000 },
 					player: p && { ready: p.ready, startup: p.startup, stalls: p.stalls, stalled: +p.stalled.toFixed(1) } };
@@ -1016,14 +1030,18 @@ async function isolated(s: Spec) {
 		}
 	} catch { /* the page went */ } finally { rejoining.delete(s.name); }
 }
-/** A simulated <video> reading ahead of where it plays, from whichever swarm the page has now, telling it the playhead.
- * As the session, it reads the video only once it has every meta piece (asked as extra critical). It tells the swarm it
- * is buffering to start until it holds JOIN_BUFFER seconds, as a session in a paused room does, and that it is starved
- * while it stalls. It waits for startTogether, having told it once it holds JOIN_BUFFER seconds (the swarm's `covers`, the
- * `+N s` the session shows), and after a stall plays on as soon as it can. On a --vbr film it plays by the film's map. */
+/** A simulated <video> reading ahead of where it plays, from whichever swarm the page has now, and the session's own
+ * Follower (src/lib/cowatch/follower.ts) making it follow the room: the class a viewer's page runs, so it comes in ahead
+ * of a playing room, tells the swarm where it is and whether it buffers or is starved, comes in again when it is three
+ * seconds behind, and is set going again when it is stuck, as theirs does. Only the video and the room are the bench's.
+ * As the session, it reads the video only once it has every meta piece (asked as extra critical). The room is paused
+ * where the film starts until startTogether, which each player tells once it holds JOIN_BUFFER seconds (the swarm's
+ * `covers`, the `+N s` the session shows). On a --vbr film it plays by the film's map. */
 async function play(s: Spec) {
-	await pages.get(s.name)!.evaluate(({ rate, ahead, size, start, metas, join, lead, vbr, duration, late }) => {
+	await pages.get(s.name)!.evaluate(async ({ rate, ahead, size, start, metas, join, lead, vbr, duration, late }) => {
 		const w = window as unknown as Bench;
+		const followerPath = '/src/lib/cowatch/follower.ts';
+		const { Follower } = await import(/* @vite-ignore */ followerPath) as { Follower: FollowerClass };
 		// The film's byte at a time and time at a byte: by the --vbr map, else at the bitrate.
 		const at = (x: number, from: 0 | 1) => {
 			if (!vbr) return from ? x / rate : x * rate;
@@ -1034,28 +1052,100 @@ async function play(s: Spec) {
 		};
 		const byte = (t: number) => Math.floor(at(t, 0)), time = (b: number) => at(b, 1);
 		const t0 = join * duration, play0 = vbr ? byte(t0) : Math.floor(join * size);
-		const p: Player = w.player = { pos: Math.max(0, play0 - lead), play: play0, time: vbr ? t0 : play0 / rate, t0Pos: vbr ? t0 : play0 / rate, playable: false, ready: false, goAt: null, started: false, joining: !!late, syncS: null, syncs: [], lag: 0, startup: 0, meta: -1, stalls: 0, stalled: 0, stalling: false, t0: performance.now(), gone: false };
+		const p: Player = w.player = { pos: Math.max(0, play0 - lead), play: play0, time: vbr ? t0 : play0 / rate, t0Pos: vbr ? t0 : play0 / rate, playable: false, ready: false, goAt: null, started: false, joining: true, syncS: null, syncs: [], lag: 0, watching: 0, catching: 0, seeking: 0, skipped: 0, skipping: 0, catchUps: 0, restarts: 0, startup: 0, meta: -1, stalls: 0, stalled: 0, stalling: false, t0: performance.now(), gone: false };
 		const span = Math.min(start, duration - t0 - 0.1);
 		const ready = () => p.meta >= 0 && (w.swarm.covers ? w.swarm.covers(t0, span) : p.pos >= (vbr ? byte(t0 + span) : Math.min(size, play0 + span * rate)));
 		w.videoBuffered = () => (vbr ? time(p.pos) - p.time : (p.pos - p.play) / rate);
 		const media = (type: string) => w.tap?.emit('media', { type, at: p.time, readyState: type === 'waiting' ? 2 : 4 });
-		// As the session's reconcile: where it aims, how far past the room, since when.
-		let sought = () => {}, playRoom = late, joinAt: number | null = null, aimedAt: number | null = null, leadS = 2, joinFrom = performance.now();
+		let sought = () => {};
 		let first = true; // the next read starts a request of its own, as the player's first and its first after a seek out of what it has
-		const seek = (x: number) => { const b = byte(x); if (b < p.play - lead || b > p.pos) { p.pos = Math.max(0, b - lead); first = true; sought(); } p.play = b; p.time = x; };
-		w.playerSeek = (r: { pos: number; at: number }) => { playRoom = r; p.joining = true; p.started = true; joinAt = null; joinFrom = performance.now(); p.stalling = false; };
+		let stuck = false; // --stick: it has the data and doesn't move, until it is seeked
+		const seek = (x: number) => { const b = byte(x); if (b < p.play - lead || b > p.pos) { p.pos = Math.max(0, b - lead); first = true; sought(); } p.play = b; p.time = x; stuck = false; };
+		// The room, as a session's (cowatchRules.ts Playback, and the epoch a seek gives it): paused where the film starts
+		// until everyone starts together, then playing from there; one that joins late or is seeked follows the room it is given.
+		let seeked = late, epoch = late ? 1 : 0, joinFrom = performance.now();
+		let own = false, leftAt = 0; // the join it is in is its own interruption, and where its video was when it began
+		const behindBy = (r: { pos: number; at: number }) => Math.max(0, Math.min(duration, r.pos + Math.max(0, Date.now() - r.at) / 1000) - leftAt);
+		const room = () => (seeked ? { paused: false, pos: seeked.pos, at: seeked.at, rate: 1, epoch }
+			: p.goAt === null ? { paused: true, pos: p.t0Pos, at: 0, rate: 1, epoch } : { paused: false, pos: p.t0Pos, at: p.goAt, rate: 1, epoch });
+		// The video the session's Follower follows the room with (src/lib/cowatch/follower.ts FollowedVideo), over this
+		// player: where it plays, what it has read, and the events a <video> gives. It can play where it is with a second of
+		// film read from there, as a <video> with data to go on with.
+		let paused = true;
+		const listeners = new Map<string, Set<() => void>>();
+		const emit = (type: string) => { for (const f of [...(listeners.get(type) ?? [])]) f(); };
+		const video = {
+			get currentTime() { return p.time; },
+			set currentTime(x: number) { seek(x); emit('seeking'); emit('seeked'); },
+			playbackRate: 1, seeking: false, error: null,
+			get duration() { return duration; },
+			get paused() { return paused; },
+			get ended() { return p.play >= size; },
+			get readyState() { return p.meta < 0 ? 0 : p.pos >= Math.min(size, byte(p.time + 1)) ? 4 : 2; },
+			get buffered() { const from = Math.max(0, p.play - lead); return { length: p.pos > from ? 1 : 0, start: () => time(from), end: () => time(p.pos) }; },
+			play() { if (paused) { paused = false; p.started = true; emit('play'); media('playing'); } return Promise.resolve(); },
+			pause() { if (!paused) { paused = true; emit('pause'); } },
+			addEventListener(type: string, f: () => void) { (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(f); },
+			removeEventListener(type: string, f: () => void) { listeners.get(type)?.delete(f); }
+		};
+		// BENCH_OPT=norelax: no piece is let down from extra critical (Swarm.relax), as before 2026-11-11, for a comparison.
+		if ((w as unknown as { benchOpt?: string }).benchOpt === 'norelax') (w.swarm as unknown as { relax: () => void }).relax = () => {};
+		const follower = new Follower({
+			room, now: () => Date.now(), source: () => false,
+			// The page's swarm of the moment, and what every swarm it has had received (a rejoin makes a new one).
+			swarm: () => ({ covers: (at: number, span: number) => w.swarm.covers!(at, span), holdsCues: () => w.swarm.holdsCues?.() ?? true, duration: (seconds: number) => w.swarm.duration?.(seconds),
+				playhead: (at: number, buffering: boolean, starved: boolean) => w.swarm.playhead?.(at, buffering, starved),
+				...((w as unknown as { benchOpt?: string }).benchOpt !== 'noreceived' && { received: () => w.carry.in + w.swarm.downloaded }) }), held: () => false, recovering: () => false, visible: () => true,
+			input: () => {}, gesture: () => {},
+			followed: () => { p.lag = follower.lag(); },
+			// Coming in at a playing room. For the room's reason (it arrived, the room seeked): how long it took, the sync
+			// time. For its own (it fell behind, or was stuck): a catch-up or a restart, and the film it skipped, from
+			// where it had stopped to where the room is as it comes in (or was, when the room's seek cut it short: playerSeek).
+			joiningChanged: (joining: boolean, why: string) => {
+				const mine = why === 'behind' || why === 'stuck';
+				if (joining) {
+					// The room seeks while it catches up: the room's doing from here, timed from the seek.
+					if (p.joining && own && !mine) { own = false; joinFrom = performance.now(); return; }
+					p.joining = true; own = mine;
+					joinFrom = performance.now(); leftAt = p.time;
+					if (p.started && why === 'behind') p.catchUps++;
+					if (p.started && why === 'stuck') p.restarts++;
+					return;
+				}
+				p.joining = false;
+				const r = room();
+				if (r.paused) return;
+				p.ready = true;
+				if (own) p.skipped += behindBy(r);
+				else { p.syncS = (performance.now() - joinFrom) / 1000; p.syncs.push(+p.syncS.toFixed(2)); }
+				own = false; p.skipping = 0;
+			},
+			stuck: (message: string) => { w.tap?.emit('stall', { message, at: p.time }); }
+		});
+		const unbind = follower.bind(video);
+		w.playerSeek = (r: { pos: number; at: number }) => {
+			// Catching up as the room seeks: what it never showed is the film up to where the room was just then.
+			const was = room();
+			if (p.joining && own && !was.paused) p.skipped += behindBy(was);
+			p.skipping = 0;
+			seeked = r; epoch++; p.stalling = false; follower.reconcile();
+		};
+		w.playerStick = () => { stuck = true; };
 		void (async () => {
 			for (;;) {
 				try { await Promise.all(Array.from({ length: metas }, (_, i) => w.swarm.piece(0, i, true))); break; }
 				catch { await new Promise((r) => setTimeout(r, 200)); }
 			}
 			p.meta = (performance.now() - p.t0) / 1000;
+			emit('loadedmetadata');
 			while (!p.gone) {
 				if (p.pos >= size || (vbr ? p.pos > byte(p.time + ahead) : p.pos - p.play > ahead * rate)) { await new Promise((r) => setTimeout(r, 50)); continue; }
-				const from = p.pos, moved = new Promise<null>((r) => { sought = () => r(null); }); // a seek leaves this read behind
+				const given = new AbortController(); // a seek leaves this read behind, as a video cancels its request
+				const from = p.pos, moved = new Promise<null>((r) => { sought = () => { given.abort(); r(null); }; });
 				const opens = first;
 				first = false;
-				try { const d = await Promise.race([w.swarm.read(1, from, size - 1, opens), moved]); if (d && p.pos === from) p.pos = from + d.length; }
+				const giving = (w as unknown as { benchOpt?: string }).benchOpt === 'nogiven' ? undefined : given.signal; // BENCH_OPT=nogiven: reads that can't be given up, as before 2026-11-11
+				try { const d = await Promise.race([w.swarm.read(1, from, size - 1, opens, giving), moved]); if (d && p.pos === from) p.pos = from + d.length; }
 				catch { first = true; await new Promise((r) => setTimeout(r, 200)); } // its swarm was closed: the next one is asked, afresh
 			}
 		})();
@@ -1063,32 +1153,23 @@ async function play(s: Spec) {
 		const tick = setInterval(() => {
 			const now = performance.now(), dt = (now - last) / 1000;
 			last = now;
-			if (p.gone) return clearInterval(tick);
+			const over = () => { clearInterval(tick); unbind(); };
+			if (p.gone) return over();
 			if (!p.playable) p.playable = p.pos >= (vbr ? byte(t0 + 1) : Math.min(size, play0 + rate));
-			if (p.joining && playRoom) {
-				const at = Date.now(), roomAt = playRoom.pos + Math.max(0, at - playRoom.at) / 1000;
-				if (joinAt === null) { joinAt = Math.min(roomAt + leadS, duration - start); aimedAt = at; seek(joinAt); }
-				const can = p.meta >= 0 && p.pos >= Math.min(size, byte(joinAt + 1)), took = aimedAt === null ? 0 : (at - aimedAt) / 1000;
-				if (can && aimedAt !== null) { leadS = Math.min(60, took * 1.5 + 0.5); aimedAt = null; }
-				if (!can && roomAt > joinAt) { leadS = Math.min(60, Math.max(leadS, took) * 2); joinAt = null; }
-				if (can && roomAt >= joinAt! - 0.05) {
-					p.joining = false; p.started = true; p.ready = true;
-					p.syncS = (now - joinFrom) / 1000; p.syncs.push(+p.syncS.toFixed(2));
-					seek(Math.min(roomAt, duration));
-					media('playing');
-				} else { w.swarm.playhead?.(p.time, true, false); return; }
-			}
-			if (playRoom ?? p.goAt !== null) p.lag = Math.max(0, Math.min(duration, (playRoom ? playRoom.pos + (Date.now() - playRoom.at) / 1000 : p.t0Pos + (Date.now() - p.goAt!) / 1000)) - p.time);
-			w.swarm.playhead?.(p.time, !p.started && !p.ready, p.stalling);
-			if (!p.started) {
-				if (!p.ready && ready()) { p.ready = true; p.startup = (now - p.t0) / 1000; void w.benchReady(); }
-				if (p.goAt !== null && Date.now() >= p.goAt) { p.started = true; media('playing'); }
+			// Until everyone starts together: it says once it holds the start buffer.
+			if (!p.started && !p.ready && ready()) { p.ready = true; p.startup = (now - p.t0) / 1000; void w.benchReady(); }
+			// The follower holds it: coming in, or waiting for the room to reach it. While the room plays that is this
+			// viewer's own interruption (catching up) or the room's (seeking), by what it came in for.
+			if (paused) {
+				const r = room();
+				if (p.started && !r.paused) { p[own ? 'catching' : 'seeking'] += dt; p.skipping = p.joining && own ? behindBy(r) : 0; }
 				return;
 			}
-			if (p.play >= size) return clearInterval(tick);
+			if (p.play >= size) return over();
+			if (stuck) { p.stalled += dt; return; } // not moving, with its data here: the follower finds it and restarts it
 			const t = Math.min(duration, p.time + dt), want = vbr ? (t >= duration ? size : byte(t)) : Math.min(size, p.play + rate * dt);
-			if (want <= p.pos) { if (p.stalling) media('playing'); p.play = want; p.time = vbr ? t : want / rate; p.stalling = false; }
-			else { p.play = p.pos; p.time = Math.max(p.time, time(p.pos)); if (!p.stalling) { p.stalls++; media('waiting'); } p.stalling = true; p.stalled += dt; }
+			if (want <= p.pos) { p.play = want; p.time = vbr ? t : want / rate; p.watching += dt; if (p.stalling) { p.stalling = false; media('playing'); emit('playing'); } emit('timeupdate'); }
+			else { p.play = p.pos; p.time = Math.max(p.time, time(p.pos)); if (!p.stalling) { p.stalls++; p.stalling = true; media('waiting'); emit('waiting'); } p.stalled += dt; }
 		}, 100);
 	}, { rate: bitrate * 1e6 / 8, ahead: Number(opt.ahead), size: SIZE, start: JOIN_BUFFER, metas: Math.max(1, Math.ceil(META_SIZE / PIECE)),
 		join: Number(opt.join), lead: LEAD, vbr: VBR, duration: DURATION, late: goAt === null ? null : room });
@@ -1476,8 +1557,15 @@ async function main() {
 				else if (w.to === 'out') linkNow[name] = { ...(linkNow[name] ?? s.net), loss: 200 };
 				else linkNow[name] = net(w.to, linkNow[name] ?? s.net).net;
 				links!.link(name, linkNow[name], s.nat === 'symmetric');
+				if (linkNow[name].loss === 200) cut.add(name); else cut.delete(name);
 			}
 			console.log(`${t.toFixed(1)}s  swing ${w.who.join(',')}: ${w.to}`);
+		}
+		for (const k of sticks) {
+			if (k.done || t < k.at || goAt === null) continue;
+			k.done = true;
+			await pages.get(k.who)?.evaluate(() => (window as unknown as Bench).playerStick?.()).catch(() => {});
+			console.log(`${t.toFixed(1)}s  ${k.who}'s video sticks`);
 		}
 		for (const k of seeks) {
 			if (k.done || t < k.at || goAt === null) continue;
@@ -1524,14 +1612,15 @@ async function main() {
 			...(iso[s.name] && { isolated: iso[s.name] }),
 			...(p.player && { startup: startup === null ? null : +startup.toFixed(1), joinS: +(joined[s.name] - began[s.name]).toFixed(1),
 				metaS: p.player.meta < 0 ? null : +(joined[s.name] - began[s.name] + p.player.meta).toFixed(1),
-				syncs: p.player.syncs, lag: +p.player.lag.toFixed(1), stalls: p.player.stalls, stalled: +p.player.stalled.toFixed(1), played: +(p.player.time - p.player.t0Pos).toFixed(1), tStar, tOpt,
+				syncs: p.player.syncs, lag: +p.player.lag.toFixed(1), stalls: p.player.stalls, stalled: +p.player.stalled.toFixed(1),
+				watching: +p.player.watching.toFixed(1), catching: +p.player.catching.toFixed(1), seeking: +p.player.seeking.toFixed(1), skipped: +(p.player.skipped + p.player.skipping).toFixed(1), catchUps: p.player.catchUps, restarts: p.player.restarts, played: +(p.player.time - p.player.t0Pos).toFixed(1), tStar, tOpt,
 				vsStar: tStar === null ? null : ratio(startup, tStar), vsOpt: tOpt === null ? null : ratio(startup, tOpt) }) };
 		const x = (r: number | null | undefined) => (r == null ? 'n/a' : `${r.toFixed(2)}×`);
 		const state = s.source ? 'source' : row.complete ? `complete ${row.complete.toFixed(0)}s` : `${(p.have * 100).toFixed(0)}% at end`;
 		console.log(`  ${s.name.padEnd(6)} ${s.source ? ''.padStart(13) : `${String(row.mbit).padStart(6)} Mbit/s`} ${state.padEnd(13)} (${row.duplicated}% twice)` +
 			`  up ${row.upMbit} Mbit/s${row.upShare !== null ? ` (${row.upShare}% of ${s.net.up})` : ''}` +
 			`  convex ${c.sent} sent, ${c.dials} dials (${c.onDials} signals), ${c.joins} joins, ${c.room} room signals  stall-closed lanes ${p.lanes}, neighbours dropped ${p.drops}` +
-			(p.player ? `  player: played ${row.played}s, ${row.stalled}s stalled (${row.stalls} stalls), startup ${row.startup === null ? 'never' : `${row.startup}s`} (join ${row.joinS}s, meta ${row.metaS ?? 'never'}${row.metaS === null ? '' : 's'}) = ` +
+			(p.player ? `  player: played ${row.played}s, ${row.stalled}s stalled (${row.stalls} stalls), ${row.catching}s catching up (${row.catchUps} catch-ups, ${row.restarts} restarts), skipped ${row.skipped}s, startup ${row.startup === null ? 'never' : `${row.startup}s`} (join ${row.joinS}s, meta ${row.metaS ?? 'never'}${row.metaS === null ? '' : 's'}) = ` +
 				`${x(row.vsStar)} T_star ${tStar?.toFixed(1)}s, ${x(row.vsOpt)} T* ${tOpt?.toFixed(1)}s` : '') +
 			(row.left !== null ? `  left ${row.left.toFixed(0)}s` : '') +
 			(iso[s.name]?.length ? `  isolated ${iso[s.name].map((x) => `at ${x.at}s, ${x.s === null ? 'no neighbour since' : `a neighbour again after ${x.s}s`}`).join('; ')}` : ''));

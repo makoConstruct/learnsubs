@@ -109,6 +109,44 @@ describe('Overlay gossip', () => {
 		expect(o.failed('x', 'y')).toBe(false);
 		expect(o.digest(true).failed).toEqual([]);
 	});
+	it('drops a pair’s mark when either peer is heard of again after 15 s with no entry of it: it was out of reach', () => {
+		let t = 1000;
+		const o = new Overlay('me', () => t);
+		o.merge([info('a', [], { at: 1000 })], []);
+		t = 5000;
+		o.fail('me', 'a');
+		o.fail('me', 'b');
+		t = 16_000;
+		o.merge([info('a', [], { at: 15_999 })], []); // a second short of 15 s: a slow exchange, not an outage
+		expect(o.failed('me', 'a')).toBe(true);
+		t = 31_000;
+		o.merge([info('a', [], { at: 30_999 })], []);
+		expect(o.failed('me', 'a')).toBe(false);
+		expect(o.failed('me', 'b')).toBe(true); // b wasn't away
+		expect(o.digest(true).failed.map(([x, y]) => [x, y])).toEqual([['me', 'b']]);
+	});
+	it('doesn’t take a mark from before a peer’s return from a neighbour that still has it, but one made since', () => {
+		let t = 1000;
+		const o = new Overlay('me', () => t);
+		o.merge([info('a', [], { at: 1000 })], []);
+		t = 60_000;
+		o.merge([info('a', [], { at: 60_000 })], [['x', 'a', 40_000], ['a', 'me', 59_000]]); // a new neighbour's whole digest
+		expect(o.failed('x', 'a')).toBe(false);
+		expect(o.failed('me', 'a')).toBe(false);
+		t = 70_000;
+		o.merge([], [['a', 'me', 65_000]]);
+		expect(o.failed('me', 'a')).toBe(true);
+	});
+	it('counts a peer it had forgotten as back when its entry comes again', () => {
+		let t = 1000;
+		const o = new Overlay('me', () => t);
+		o.merge([info('a', [], { at: 1000 })], []);
+		o.fail('me', 'a');
+		o.forget('a');
+		t = 70_000;
+		o.merge([info('a', [], { at: 70_000 })], []);
+		expect(o.failed('me', 'a')).toBe(false);
+	});
 	it('does not pass on entries four hops out', () => {
 		const o = new Overlay('me');
 		o.merge([info('far', [], { hops: 3 })], []);

@@ -24,4 +24,15 @@ describe('a video that has stopped moving', () => {
 		expect(s.stuck(10, true, 8999)).toBe(false);
 		expect(s.stuck(10, true, 9000)).toBe(true);
 	});
+	it('says how long it has been still while it should move', () => {
+		const s = new Stall();
+		expect(s.still(10, 0)).toBe(0); // nothing known yet
+		s.stuck(10, true, 0);
+		expect(s.still(10, 2500)).toBe(2500);
+		expect(s.still(10.1, 2500)).toBe(0); // it has moved since
+		s.stuck(10, false, 3000); // it shouldn't move now (no data, paused)
+		expect(s.still(10, 6000)).toBe(0);
+		s.stuck(10, true, 3000); // and should again: counted from when it last shouldn't
+		expect(s.still(10, 5000)).toBe(2000);
+	});
 });

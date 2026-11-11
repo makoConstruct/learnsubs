@@ -81,6 +81,9 @@ export function weight(room: number, spare: boolean, saturated: boolean): number
 	return room * (spare ? 1.5 : saturated ? 0.5 : 1);
 }
 
+/** Whether a viewer (not the source) has video piece `i` whole. */
+export const heldByViewer = (holders: readonly Holder[], i: number) => holders.some((h) => !h.source && h.has(VIDEO, i));
+
 const PLAYED = Number.MAX_SAFE_INTEGER;
 /** The band of a later piece `d` pieces past the end of a soon window `w` pieces long: ⌊log₂(1 + d/w)⌋, so each band
  * is twice as long as the one before (design-start-speed.md §3b). */
@@ -108,16 +111,19 @@ export function* order(o: {
 	for (const i of o.meta) yield { r: META, i, p: EXTRA_CRITICAL };
 	for (const i of extraCritical) if (o.lacks(i)) yield { r: VIDEO, i, p: EXTRA_CRITICAL };
 	const near = Math.min(n, o.soon), critical = Math.min(near, o.critical, n - at); // not wrapping into the film's start
-	// While it buffers to start, what no other viewer has or fetches first (only the source can send it), then what fewest
-	// do: the source's upload goes to pieces nobody else is bringing, and the rest come from the viewers that are (I2, I3).
+	// While it buffers to start: first what another viewer already has whole, in film order (held: nothing of it is left
+	// to share out, it is asked of that viewer, and the video needs the first of it first: a viewer coming in to a room
+	// that holds the window, in its own order, had its link full of pieces far from where its video waits). Then what no
+	// other viewer has or fetches (only the source can send it), then what fewest do: the source's upload goes to pieces
+	// nobody else is bringing, and the rest come from the viewers that are (I2, I3).
 	const peers = (i: number) => o.holders.reduce((k, h) => k + (!h.source && (h.has(VIDEO, i) || h.fetching(VIDEO, i)) ? 1 : 0), 0);
-	const start: { i: number; k: number; peers: number }[] = [];
+	const start: { i: number; k: number; peers: number; held: boolean }[] = [];
 	for (let k = 0; k < critical; k++) {
 		const i = (at + k) % n;
-		if (!extraCritical.has(i) && o.lacks(i)) start.push({ i, k, peers: o.spread ? peers(i) : 0 });
+		if (!extraCritical.has(i) && o.lacks(i)) start.push({ i, k, peers: o.spread ? peers(i) : 0, held: !!o.spread && heldByViewer(o.holders, i) });
 	}
-	// ... and among those, in this peer's own order, so two viewers starting together fetch different pieces at once.
-	if (o.spread) start.sort((a, b) => a.peers - b.peers || o.tie[a.i] - o.tie[b.i] || a.k - b.k);
+	// ... and among those nobody has, in this peer's own order, so two viewers starting together fetch different pieces at once.
+	if (o.spread) start.sort((a, b) => Number(b.held) - Number(a.held) || (a.held ? 0 : a.peers - b.peers || o.tie[a.i] - o.tie[b.i]) || a.k - b.k);
 	for (const { i } of start) yield { r: VIDEO, i, p: CRITICAL };
 	for (let k = critical; k < near; k++) {
 		const i = (at + k) % n;
