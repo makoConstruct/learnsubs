@@ -390,8 +390,21 @@ const IMPAIR = `(() => {
 			}
 			return super.addIceCandidate(c);
 		}
-		setRemoteDescription(d) {
-			return super.setRemoteDescription(d && d.sdp ? { type: d.type, sdp: d.sdp.split('\\r\\n').filter((l) => !l.startsWith('a=candidate:')).join('\\r\\n') } : d);
+		// A description that carries its candidates (a link signalled whole, as a room link's bootstrap is: transport.ts)
+		// gives them to the proxy too: dropped, as they once were, such a link never found a path.
+		async setRemoteDescription(d) {
+			if (!d || !d.sdp) return super.setRemoteDescription(d);
+			const inside = [];
+			let section = -1;
+			const sdp = d.sdp.split('\\r\\n').filter((l) => {
+				if (l.startsWith('m=')) section++;
+				if (l.startsWith('a=end-of-candidates')) return false; // the page says so after them (Link.description)
+				if (!l.startsWith('a=candidate:')) return true;
+				inside.push({ candidate: l.slice(2), sdpMid: null, sdpMLineIndex: Math.max(0, section) });
+				return false;
+			}).join('\\r\\n');
+			await super.setRemoteDescription({ type: d.type, sdp });
+			for (const c of inside) await this.addIceCandidate(c).catch(() => {});
 		}
 	};
 })()`;
