@@ -252,10 +252,10 @@ test('completed jobs offer watch first and export readings only through the down
 	await serveJob(page, japanese);
 	await page.goto(`${base}job-result`);
 	await expect(page.getByRole('link', { name: 'Watch it' })).toHaveAttribute('href', '/watch?entry=42');
-	await expect(page.getByLabel('Furigana')).toBeHidden();
+	await expect(page.getByRole('checkbox', { name: 'Furigana' })).toBeHidden();
 	await page.locator('.downloads > summary').click();
-	await page.getByLabel('Furigana').check();
-	await page.getByLabel('Romaji').check();
+	await page.getByRole('checkbox', { name: 'Furigana' }).check();
+	await page.getByRole('checkbox', { name: 'Romaji' }).check();
 	await page.screenshot({ path: testInfo.outputPath('job-downloads-desktop.png'), fullPage: true });
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.screenshot({ path: testInfo.outputPath('job-downloads-mobile.png'), fullPage: true });
@@ -277,11 +277,11 @@ test('a job\'s downloads offer reading aids, off, to a viewer whose own language
 	await expect(page.getByRole('link', { name: 'Watch it' })).toBeVisible();
 	await page.locator('.downloads > summary').click();
 	await expect(page.getByRole('button', { name: 'Subtitles for VLC/mpv (.ass)' })).toBeVisible();
-	await expect(page.getByLabel('Furigana')).not.toBeChecked();
-	await expect(page.getByLabel('Romaji')).not.toBeChecked();
+	await expect(page.getByRole('checkbox', { name: 'Furigana' })).not.toBeChecked();
+	await expect(page.getByRole('checkbox', { name: 'Romaji' })).not.toBeChecked();
 });
 
-const aids = (page: Page) => Promise.all([page.getByLabel('Furigana').isChecked(), page.getByLabel('Romaji').isChecked()]);
+const aids = (page: Page) => Promise.all([page.getByRole('checkbox', { name: 'Furigana' }).isChecked(), page.getByRole('checkbox', { name: 'Romaji' }).isChecked()]);
 test('with nothing kept, the player\'s reading aids are on for a spoken language that isn\'t the viewer\'s own', async ({ page }) => {
 	await open(page, japanese);
 	expect(await aids(page)).toEqual([true, true]);
@@ -307,7 +307,7 @@ test('learning another language doesn\'t turn the reading aids off', async ({ pa
 
 test('a viewer\'s reading-aid choice survives a reload, and the untouched switch keeps its default', async ({ page }) => {
 	await open(page, japanese);
-	await page.getByLabel('Furigana').uncheck();
+	await page.getByRole('checkbox', { name: 'Furigana' }).uncheck();
 	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('readings')!))).toEqual({ above: false });
 	await visit(page);
 	expect(await aids(page)).toEqual([false, true]);
@@ -317,6 +317,18 @@ test('reading aids kept under their earlier names stay as they were kept', async
 	await page.addInitScript(() => localStorage.setItem('readings', JSON.stringify({ furigana: true, romaji: false })));
 	await open(page, japanese);
 	expect(await aids(page)).toEqual([true, false]);
+});
+
+test('the furigana have a size of their own, kept with the others', async ({ page }) => {
+	await open(page, japanese);
+	await seek(page, 3);
+	const rt = page.locator('rt').first(), size = () => rt.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+	const before = await size();
+	await page.getByRole('combobox', { name: 'Furigana' }).selectOption('150');
+	await expect.poll(size).toBeCloseTo(before * 1.5, 1);
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('subtitle-sizes')!))).toMatchObject({ above: 150 });
+	await visit(page);
+	await expect(page.getByRole('combobox', { name: 'Furigana' })).toHaveValue('150');
 });
 
 test('dual translations switch without moving playback, export the selected track, and share both', async ({ page }) => {

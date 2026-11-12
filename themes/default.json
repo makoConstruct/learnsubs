@@ -5,7 +5,7 @@
   "font": "Noto Sans CJK JP",
   "tr_size": 40,
   "src_size": 32,
-  "above_size": 16,
+  "above_size": 20,
   "line_height": 0.82,
   "max_tr_cols": 70,
   "max_src_cols": 80,

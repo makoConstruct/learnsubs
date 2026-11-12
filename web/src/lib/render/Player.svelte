@@ -538,7 +538,7 @@
 	{/if}
 	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> {t('watch.player.spokenWords')}</label>{/if}
 	{#if !plain}{@render sizeChoice(t('watch.player.spokenSize'), 'spoken')}{@render sizeChoice(t('watch.player.translationSize'), 'translation')}{:else}{@render sizeChoice(t('watch.player.subtitleSize'), 'plain')}{/if}
-	{#if readingAids}<Readings {lang} has={hasReadings} />{/if}
+	{#if readingAids}<Readings {lang} has={hasReadings}>{#snippet aboveSize(aid: string)}<select aria-label={aid} bind:value={sizes.above}>{#each SUBTITLE_SIZES as size (size)}<option value={size}>{size}%</option>{/each}</select>{/snippet}</Readings>{/if}
 	{#if hasLatin}<LatinScript />{/if}
 	<label>{plain ? t('watch.player.timingOffset') : t('watch.player.fileSync')} <input type="number" step="0.05" bind:value={offset} /> {t('watch.player.seconds')}</label>
 	<ReportButton label="sync" category="playback" onreport={report} />
