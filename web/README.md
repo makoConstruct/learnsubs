@@ -61,6 +61,25 @@ npm test              # the renderer port against render.py's output, and the fi
     failed job's unpublished outputs are deleted. `tests/events.json` holds the events a fake job of each kind
     reports: a Python test fails when it is stale, and `convex/events-contract.spec.ts` checks it against `jobs.event`.
 
+## Patched dependencies
+
+`patches/` holds fixes to packages, applied by `patch-package` on every `npm install`/`npm ci` (`postinstall`; it fails
+the install if a patch no longer applies). A patched package is pinned to the exact version its patch was made against.
+
+- `mediabunny+1.65.2.patch` (`dist/modules/src/matroska/matroska-demuxer.js`, the build every import here resolves to):
+  a laced Matroska block with no duration (a SimpleBlock that ends its cluster, in a track without DefaultDuration)
+  gave all its frames the block's timestamp and duration 0. MediaSource kept one of them, so selected Opus audio
+  skipped 20-140 ms about every 3 s and ran ahead of the picture; the sample sinks (/get's extraction, the audio
+  fingerprint) silenced the rest. Opus frames now take their duration from their TOC byte, other codecs that of the
+  cluster's last lace with one. `src/lib/media/matroska-lacing.spec.ts` checks the behaviour, not the patch.
+
+When upgrading mediabunny (check its releases now and then, `npm view mediabunny version`): install the new version
+exactly, then `npx vitest run src/lib/media/matroska-lacing.spec.ts` with the patch reversed (`npx patch-package
+--reverse`). If it passes, upstream has fixed it: delete the patch file (and `patch-package` with its `postinstall`
+if no patch is left). If it fails, port the patch to the new version (edit the file, `npx patch-package mediabunny`,
+remove the old patch file) and run the unit tests and the media e2e specs (`selected-media`, `audio-extraction`,
+`audio`, `library-fingerprint`).
+
 ## Generating on this machine
 
 For debugging a job against the local backend, with the real transcriber and models (so real spend, `OPENROUTER_API_KEY`

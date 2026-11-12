@@ -58,6 +58,7 @@ jobs:
               - 'themes/default.json'
               - 'web/package.json'
               - 'web/package-lock.json'
+              - 'web/patches/**'
               - 'web/wrangler*.jsonc'
               - 'web/vite.config.ts'
               - 'web/tsconfig*.json'

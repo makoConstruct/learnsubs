@@ -1,0 +1,94 @@
+diff --git a/node_modules/mediabunny/dist/modules/src/matroska/matroska-demuxer.js b/node_modules/mediabunny/dist/modules/src/matroska/matroska-demuxer.js
+index 0ce440c..b9cb654 100644
+--- a/node_modules/mediabunny/dist/modules/src/matroska/matroska-demuxer.js
++++ b/node_modules/mediabunny/dist/modules/src/matroska/matroska-demuxer.js
+@@ -22,6 +22,17 @@ var BlockLacing;
+     BlockLacing[BlockLacing["FixedSize"] = 2] = "FixedSize";
+     BlockLacing[BlockLacing["Ebml"] = 3] = "Ebml";
+ })(BlockLacing || (BlockLacing = {}));
++/** learnsubs patch: an Opus packet's duration in seconds, from its TOC byte (RFC 6716 §3.1), or null if it has none. */
++const learnsubsOpusPacketDuration = (data) => {
++    if (!data || data.length < 1)
++        return null;
++    const config = data[0] >> 3, code = data[0] & 3;
++    const frameMs = config < 12 ? [10, 20, 40, 60][config % 4]
++        : config < 16 ? [10, 20][config % 2]
++            : [2.5, 5, 10, 20][config % 4];
++    let count = code === 0 ? 1 : code < 3 ? 2 : (data.length > 1 ? data[1] & 0x3f : 0);
++    return count > 0 ? count * frameMs / 1000 : null;
++};
+ var ContentEncodingScope;
+ (function (ContentEncodingScope) {
+     ContentEncodingScope[ContentEncodingScope["Block"] = 1] = "Block";
+@@ -448,13 +459,20 @@ export class MatroskaDemuxer extends Demuxer {
+                             // Handled by the lace resolution code
+                         }
+                     }
++                    else if (currentBlock.lacing === BlockLacing.None && track.info?.codec === 'opus'
++                        && track.decodingInstructions.length === 0) {
++                        // learnsubs patch: the last Opus packet of a cluster states its own duration
++                        const seconds = learnsubsOpusPacketDuration(currentBlock.data);
++                        if (seconds !== null)
++                            currentBlock.duration = seconds * segment.timestampFactor;
++                    }
+                 }
+             }
+             if (hasLacedBlocks) {
+                 // Perform lace resolution. Here, we expand each laced block into multiple blocks where each contains
+                 // one frame of the lace. We do this after determining block timestamps so we can properly distribute
+                 // the block's duration across the laced frames.
+-                trackData.blocks = this.expandLacedBlocks(trackData.blocks, track);
++                trackData.blocks = this.expandLacedBlocks(trackData.blocks, track, segment.timestampFactor);
+                 // Recompute since blocks have changed
+                 trackData.presentationTimestamps = trackData.blocks
+                     .map((block, i) => ({ timestamp: block.timestamp, blockIndex: i }))
+@@ -504,9 +522,10 @@ export class MatroskaDemuxer extends Demuxer {
+         }
+         return trackData;
+     }
+-    expandLacedBlocks(blocks, track) {
++    expandLacedBlocks(blocks, track, timestampFactor) {
+         // https://www.matroska.org/technical/notes.html#block-lacing
+         const expandedBlocks = [];
++        let learnsubsFrameDuration = 0; // learnsubs patch: per-frame duration of the last lace that had one
+         for (const originalBlock of blocks) {
+             if (originalBlock.lacing === BlockLacing.None) {
+                 expandedBlocks.push(originalBlock);
+@@ -588,13 +607,32 @@ export class MatroskaDemuxer extends Demuxer {
+                 throw new Error('Invalid block lacing: frame sizes don\'t match the block.');
+             }
+             const blockDuration = originalBlock.duration || frameCount * (track.defaultDuration ?? 0);
++            const frames = frameSizes.map(size => readBytes(slice, size));
++            // learnsubs patch: a lace with no duration (a SimpleBlock that ends its cluster, in a track without
++            // DefaultDuration) used to put every frame at the block's timestamp with duration 0, which MSE and the
++            // sample sinks read as frames replacing each other: the lace's audio was lost. Opus frames state their
++            // own duration; any other codec takes that of the last lace that had one.
++            let frameDurations = frames.map(() => blockDuration / frameCount);
++            if (blockDuration === 0) {
++                const opus = track.info?.codec === 'opus' && track.decodingInstructions.length === 0
++                    ? frames.map(learnsubsOpusPacketDuration)
++                    : null;
++                if (opus && opus.every(x => x !== null))
++                    frameDurations = opus.map(x => x * timestampFactor);
++                else if (learnsubsFrameDuration > 0)
++                    frameDurations = frames.map(() => learnsubsFrameDuration);
++            }
++            else {
++                learnsubsFrameDuration = blockDuration / frameCount;
++            }
++            let frameOffset = 0;
+             // Now, let's replace the block with one block per frame
+             for (let i = 0; i < frameCount; i++) {
+-                const frameSize = frameSizes[i];
+-                const frameData = readBytes(slice, frameSize);
+-                // Distribute timestamps evenly across the block duration
+-                const frameTimestamp = originalBlock.timestamp + (blockDuration * i / frameCount);
+-                const frameDuration = blockDuration / frameCount;
++                const frameData = frames[i];
++                // Lay the frames out one after another across the block
++                const frameTimestamp = originalBlock.timestamp + frameOffset;
++                const frameDuration = frameDurations[i];
++                frameOffset += frameDuration;
+                 expandedBlocks.push({
+                     timestamp: frameTimestamp,
+                     duration: frameDuration,

@@ -7,3 +7,4 @@
 [] allow users to generate alternate learnsubs for a piece of media if they have alternate subtitle files, or if they want a different language generated, or if they want to regenerate the AI transcription. If there are already two learnsubs, this shouldn't be a free operation.
 [] invite in some cool and good language learning communities now.
 [] make learnsub style editor, allow user to choose from our defaults and their saved custom sub themes when getting a learnsub. Parameters include: outline thickness, outline color, fill color, (font? Support google fonts?) fill color when highlighted. Glow. Word displacement when spoken, positive for up, negative for down.
+[] mediabunny is pinned at 1.65.2 with a local patch for laced Opus audio (web/README.md, "Patched dependencies"): check for newer releases now and then, and drop the patch once upstream fixes it.
