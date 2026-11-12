@@ -3,8 +3,8 @@
 	import { hueColor } from './Disc.svelte';
 	import type { Session } from './session.svelte';
 	import { mapView } from './map-open.svelte';
-	import { CAPTION, MAP_W, captionBox, cardLineY, cardOf, glide, lanesOf, laneSpeed, mapHeight, meshLayout, natLine, pointOn, rttColour, shifted, sidesOf, spotsOf, swarmGraph,
-		type LaneShape, type MapEdge, type MapGraph, type MapNode, type Placed, type Side } from './swarm-map';
+	import { ARROW, CAPTION, MAP_W, captionBox, cardArrowX, cardLineY, cardOf, cardTextX, glide, heading, hiddenOf, lanesOf, laneSpeed, mapBox, meshLayout, natLine, pairKey, pointOn,
+		rttColour, shifted, sidesOf, spotsOf, swarmGraph, type LaneShape, type MapBox, type MapEdge, type MapGraph, type MapNode, type Placed, type Side } from './swarm-map';
 	import { rates, type Telemetry } from './telemetry';
 	import { i18n } from '../i18n/index.svelte';
 
@@ -13,27 +13,29 @@
 	// them a band coloured by its round trip, with a lane per direction that carries data,
 	// as wide as its rate and moving towards whoever receives it, faster the faster it is; dotted where a relay carries
 	// it. Links come from this browser's own and from the cards it holds of everyone else's. It is laid out by force,
-	// settling from where it was. An edge's round trip and rates share a card on it, where
+	// settling from where it was; where links crowd over each other the lightest are left out (hiddenOf). An edge's round
+	// trip and rates share a card on it, each rate after an arrow along its lane, where
 	// along it that clears the nodes and other edges' (spotsOf), each keeping its spot from one measure to the next while it
 	// stays clear. Measured every second while open, paths every 2; when the layout moves someone (more than a nudge) the
 	// drawing glides to it, and under reduced motion (followed as it changes) it jumps and the lanes stand still. Where no
 	// spot is clear the edge goes without one. Captions sit on a plate of the ground, so lanes stop short of
-	// them. The drawing is left to right whatever the page's direction, and at least 720 wide, scrolling sideways in its box
-	// on a phone; screen readers skip it for the compact telemetry list.
+	// them. The drawing is left to right whatever the page's direction, and draws back as people join (mapBox) at least
+	// 720 wide at its first zoom, wider as it draws back, scrolling sideways in its box on a phone; screen readers skip it for
+	// the compact telemetry list.
 	let { session }: { session: Session } = $props();
 
 	const DISC = 15, RING = 20, AROUND = 2 * Math.PI * RING; // a node's disc and the ring of its share, in the map's units
 	const GLIDE = 600; // ms a node takes to move to where it is laid out next
 	const GROUND = '#0d1014';
 	let graph = $state.raw<MapGraph>({ nodes: [], edges: [], fastest: 0 });
-	let h = $state(340);
+	let box = $state.raw<MapBox>({ w: MAP_W, h: 340 });
 	let shown = $state.raw<Placed>(new Map()); // where the template draws everything at each measure; the glide moves on from there
 	let spots = $state.raw(new Map<MapEdge, number>()); // where along each edge its card goes, for the layout; none: not drawn
 	let sides = $state.raw(new Map<string, Side>()); // which side of each node its caption goes on, for the layout
 	let map: HTMLElement;
-	// What the glide moves, by key: nodes by id, an edge's band and card by `a|b`, a lane by `from>to`.
+	// What the glide moves, by key: nodes by id, an edge's band and card by `a|b`, a lane and its card's arrow by `from>to`.
 	const nodeEls: Record<string, SVGGElement | null> = {}, bandEls: Record<string, SVGLineElement | null> = {}, cardEls: Record<string, SVGGElement | null> = {};
-	const laneEls: Record<string, SVGLineElement | null> = {};
+	const laneEls: Record<string, SVGLineElement | null> = {}, arrowEls: Record<string, SVGPathElement | null> = {};
 
 	const number = $derived(new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 1 }));
 	const percent = $derived(new Intl.NumberFormat(i18n.locale, { style: 'percent' }));
@@ -57,31 +59,35 @@
 			if (!a || !b) continue;
 			line(bandEls[k], a.x, a.y, b.x, b.y);
 			if (p) cardEls[k]?.setAttribute('transform', `translate(${p.x} ${p.y})`);
-			for (const l of lanesOf(e, at, DISC)) line(laneEls[laneKey(l)], l.x1, l.y1, l.x2, l.y2);
+			for (const l of lanesOf(e, at, DISC)) { line(laneEls[laneKey(l)], l.x1, l.y1, l.x2, l.y2); arrowEls[laneKey(l)]?.setAttribute('transform', `rotate(${heading(l)})`); }
 		}
 	}
 
 	$effect(() => {
 		const motion = matchMedia('(prefers-reduced-motion: reduce)'); // matches: no motion
 		let ticks = 0, before: Telemetry | null = null, film: string | undefined, previous: Placed = new Map(), labelled = new Map<MapEdge, number>(), beside = new Map<string, Side>();
-		let from: Placed = new Map(), target: Placed = new Map(), start = 0, raf = 0, last = 0, gliding = false, seen = true;
+		let from: Placed = new Map(), target: Placed = new Map(), start = 0, raf = 0, last = 0, gliding = false, seen = true, hidden = new Set<string>(), width = MAP_W;
 		const offsets = new Map<string, number>();
 		const at = (t: number) => glide(from, target, (t - start) / GLIDE); // where each node is drawn at time `t`
+		const across = (p: Placed, dx: number): Placed => new Map([...p].map(([id, { x, y }]) => [id, { x: x + dx, y }]));
 		const take = () => {
 			const next = session.telemetry(ticks++ % 2 === 0), room = session.room, peers = room?.peers ?? [];
 			const measured = next ? rates(before, next).peers : new Map();
 			before = next;
 			const g = swarmGraph({ me: session.me ?? '', peers, snap: next, rates: measured, reach: session.reach, progress: (p) => session.progress(p) });
-			if (room?.film?.id !== film) { film = room?.film?.id; previous = new Map(); labelled = new Map(); beside = new Map(); } // a new film: lay the mesh and labels out afresh
-			h = mapHeight(g);
-			const placed = meshLayout(g, h, previous);
+			if (room?.film?.id !== film) { film = room?.film?.id; previous = new Map(); labelled = new Map(); beside = new Map(); hidden = new Set(); } // a new film: lay the mesh and labels out afresh
+			const b = mapBox(g);
+			if (b.w !== width) { const dx = (b.w - width) / 2; [previous, from, target, width] = [across(previous, dx), across(from, dx), across(target, dx), b.w]; } // drawn back or in: keep everyone about the centre
+			box = b;
+			const placed = meshLayout(g, b, previous);
 			previous = placed;
 			const now = performance.now(), drawn = at(now), move = !motion.matches && shifted(drawn, placed); // the mesh's sub-unit nudges just land
 			const here = move ? drawn : placed;
 			[from, target, start, gliding] = [here, placed, now, move];
-			graph = g;
-			sides = beside = sidesOf(g, placed, DISC, h, beside);
-			spots = labelled = spotsOf(g, placed, DISC, format, labelled, sides);
+			hidden = hiddenOf(g, placed, DISC, hidden);
+			graph = { ...g, edges: g.edges.filter((e) => !hidden.has(pairKey(e))) }; // `fastest` still the whole graph's, so lanes keep their pace
+			sides = beside = sidesOf(graph, placed, DISC, b, beside);
+			spots = labelled = spotsOf(graph, placed, DISC, format, labelled, sides);
 			shown = new Map([...placed].map(([id, p]) => [id, here.get(id) ?? p]));
 			run();
 		};
@@ -123,7 +129,7 @@
 </script>
 
 <section class="map" bind:this={map}>
-	<svg viewBox="0 0 {MAP_W} {h}" direction="ltr" aria-hidden="true">
+	<svg viewBox="0 0 {box.w} {box.h}" direction="ltr" aria-hidden="true" style:min-width="{(720 * box.w) / MAP_W}px">
 		{#each graph.edges as e (edgeKey(e))}
 			{@const a = shown.get(e.a)}
 			{@const b = shown.get(e.b)}
@@ -139,8 +145,15 @@
 			{#if p && card}
 				<g bind:this={cardEls[edgeKey(e)]} transform="translate({p.x} {p.y})">
 					<rect x={-card.w / 2} y={-card.h / 2} width={card.w} height={card.h} rx="6" fill={GROUND} stroke={rttColour(e.rtt)} stroke-opacity="0.4" />
-					{#each card.lines as line, i (line.text)}
-						<text class:rate={!line.rtt} y={cardLineY(card, i)} text-anchor="middle" style:fill={rttColour(e.rtt)}>{line.text}</text>
+					{#each card.lines as line, i (line.lane ? `${line.lane.from}>${line.lane.to}` : 'rtt')}
+						{#if line.lane}
+							<g transform="translate({cardArrowX(card)} {cardLineY(card, i) - 3.5})">
+								<path bind:this={arrowEls[`${line.lane.from}>${line.lane.to}`]} d={ARROW} transform="rotate({line.lane.angle})" fill={rttColour(e.rtt)} stroke={rttColour(e.rtt)} stroke-width="1.4" stroke-linejoin="round" />
+							</g>
+							<text class="rate" x={cardTextX(card)} y={cardLineY(card, i)} style:fill={rttColour(e.rtt)}>{line.text}</text>
+						{:else}
+							<text y={cardLineY(card, i)} text-anchor="middle" style:fill={rttColour(e.rtt)}>{line.text}</text>
+						{/if}
 					{/each}
 				</g>
 			{/if}
@@ -175,7 +188,7 @@
 
 <style>
 	.map { margin-top: 16px; background: #0d1014; border: 1px solid #ffffff10; border-radius: 8px; color: #e9ebee; scroll-margin: 16px; overflow-x: auto; }
-	svg { display: block; width: 100%; min-width: 720px; height: auto; } /* narrower, its text would be too small to read */
+	svg { display: block; width: 100%; height: auto; } /* min-width (720 at the first zoom): narrower, its text would be too small to read */
 	/* The halo (HALO in swarm-map.ts): the ground's colour round the letters, under their fill. */
 	text { fill: #c9ced4; font: 11px var(--mono); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: #0d1014; stroke-width: 4px; stroke-linejoin: round; }
 	.rate { font-size: 10px; }

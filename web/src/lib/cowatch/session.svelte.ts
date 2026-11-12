@@ -30,7 +30,7 @@ import { account } from '../auth.svelte';
 import { actAs, localIdentity } from '../local-identity';
 import { ANGLES, generatedLook, keepLook, keptLook, randomHue, type KeptLook, type Look } from './look';
 import { ROOM_CHANNEL, RoomLinks, type RoomLinksHost } from './room/links';
-import { CHAT_GAP, RoomState, STATEMENT_GAP, type ChatMsg, type RoomView } from './room/state';
+import { CHAT_GAP, RoomState, STATEMENT_GAP, type ChatMsg, type LogEntry, type RoomView } from './room/state';
 import { holdTab, keyFree, KEEP_ROWS, KEEP_SESSIONS, keysFor, loadState, nextSeq, saveState, stashState, takeStash } from './room/store';
 import { filmRef, Packer, roomHash, sign, verify, type Body, type Key, type Rec } from './room/wire';
 
@@ -38,7 +38,7 @@ import { filmRef, Packer, roomHash, sign, verify, type Body, type Key, type Rec 
 export type Room = RoomView;
 export type PeerRow = Room['peers'][number];
 export type Film = NonNullable<Room['film']>;
-export { parseMeta, type Meta, type ChatMsg };
+export { parseMeta, type Meta, type ChatMsg, type LogEntry };
 /** What the source keeps of a film it put on (saveas.ts rememberFilm), to send it again after a reload: its learnsub,
  * and the file's name, which stays in this browser. The room has its fingerprint. */
 type Kept = { meta: Meta; name: string };
@@ -131,6 +131,7 @@ export const cowatch: { session: Session | null } = $state({ session: null });
 export class Session {
 	room = $state<Room | null>(null);
 	chat = $state.raw<ChatMsg[]>([]);
+	log = $state.raw<LogEntry[]>([]); // the chat with what controllers did to playback among it
 	me = $state<Key | null>(null);
 	/** The current film's transport: none (no film, or this peer is its source), connecting, connected, unreachable. */
 	link = $state<LinkState>('none');
@@ -563,6 +564,8 @@ export class Session {
 	private stateChanged() {
 		const chat = this.state!.chat(), was = this.chat;
 		if (chat.length !== was.length || chat.some((m, i) => m._id !== was[i]._id)) this.chat = chat;
+		const log = this.state!.timeline(), shown = (m: LogEntry) => `${m._id}@${m.at}${'earlier' in m ? '~' : ''}`; // a run of seeks keeps its id
+		if (log.length !== this.log.length || log.some((m, i) => shown(m) !== shown(this.log[i]))) this.log = log;
 		if (this.showing) return;
 		this.showing = true;
 		queueMicrotask(() => { this.showing = false; this.show(); });
@@ -915,7 +918,7 @@ export class Session {
 			this.follower.sought(ts);
 		} else {
 			if (v.playbackRate === r.rate) return;
-			next = { paused: r.paused, pos: r.paused ? r.pos : position(r, ts), rate: v.playbackRate, seek: false };
+			next = { paused: r.paused, pos: r.paused ? r.pos : position(r, ts), rate: v.playbackRate, seek: false, speed: true };
 		}
 		// A play starts a moment from now, so everyone can start together.
 		const start = !next.paused && r.paused ? ts + START_DELAY : ts;

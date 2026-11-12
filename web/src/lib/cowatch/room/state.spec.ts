@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CHAT_SHOWN, FUTURE_MS, MAX_FILM, STALE_MS } from '../../../../convex/cowatchRules';
-import { compareKeys, RoomState } from './state';
+import { ACTS_KEPT, compareKeys, RoomState, type LogEntry } from './state';
 import type { Body, Key, Rec } from './wire';
 
 const AT = 1_790_000_000_000;
@@ -736,17 +736,19 @@ describe('film and playback', () => {
 		expect(n.view()).toEqual(s.view());
 	});
 
-	it('keeps the last 2 candidates per author, and 8 overall', () => {
+	it('keeps every play and pause it shows in the chat, up to ACTS_KEPT, and takes none twice', () => {
 		const s = room(), authors = Array.from({ length: 5 }, (_, i) => `a${i}`);
 		for (const k of authors) s.apply(rootGrant(k));
 		const own = [pause(A, AT - 9000), pause(A, AT - 8000), pause(A, AT - 7000)];
 		s.apply(rootGrant(A));
 		for (const r of own) s.apply(r);
-		expect(s.apply(own[0]), 'that author\'s oldest').toBe(false);
-		expect(s.records().filter((r) => r.body.kind === 'playback')).toEqual(own.slice(1));
+		expect(s.apply(own[0]), 'again').toBe(false);
 		const rest = authors.flatMap((k, n) => [pause(k, AT - 6000 + n * 2), pause(k, AT - 5000 + n * 2)]);
 		for (const r of rest) s.apply(r);
-		expect(s.records().filter((r) => r.body.kind === 'playback')).toEqual([...rest].sort((x, y) => x.at - y.at).slice(-8));
+		expect(new Set(s.records().filter((r) => r.body.kind === 'playback'))).toEqual(new Set([...own, ...rest]));
+		const many = Array.from({ length: ACTS_KEPT + 10 }, (_, i) => pause(A, AT - 4000 + i * 10));
+		for (const r of many) s.apply(r);
+		expect(s.timeline().map((m) => m._id)).toEqual(many.slice(-ACTS_KEPT).map((r) => `${r.author}:${r.seq}`));
 	});
 
 	describe('a controller\'s records at the cap, around its revocation', () => {
@@ -965,5 +967,56 @@ describe('sync', () => {
 		expect(n.chat()).toEqual(s.chat());
 		expect(n.vector()).toEqual(s.vector());
 		expect(n.released()).toEqual([]);
+	});
+});
+
+describe('what controllers did, in the chat', () => {
+	const speed = (author: Key, at: number, rate: number, pos = 5) => rec(author, at, { kind: 'playback', paused: false, pos, rate, seek: false, speed: true, start: at });
+	const controlled = (...ks: Key[]) => { const s = room(); for (const k of ks) s.apply(rootGrant(k)); return s; };
+	const acts = (s: RoomState) => s.timeline().flatMap((m) => ('act' in m ? [[m.peer, m.act, m.pos]] : []));
+
+	it('shows each play, pause, seek and change of speed among the messages, by when it was done, and leaves chat() to the messages', () => {
+		const s = controlled(A, B), p = pause(B, AT - 2000, 65);
+		for (const r of [say(A, AT - 3000, 'one'), p, play(B, AT - 1500, AT - 1000, 65), say(C, AT - 1000, 'two'), seek(A, AT - 500, 120), speed(B, AT - 100, 1.5, 121)]) s.apply(r);
+		expect(s.timeline().map((m) => ('act' in m ? m.act : m.text))).toEqual(['one', 'pause', 'play', 'two', 'seek', 'speed']);
+		expect(s.timeline()[1]).toEqual({ _id: `${B}:${p.seq}`, at: AT - 2000, peer: B, act: 'pause', pos: 65, rate: 1 });
+		expect(s.timeline().at(-1)).toMatchObject({ act: 'speed', rate: 1.5 });
+		expect(texts(s)).toEqual(['one', 'two']);
+	});
+
+	it('shows nothing from someone without control', () => {
+		const s = controlled(A);
+		s.apply(pause(B, AT - 1000));
+		expect(acts(s)).toEqual([]);
+	});
+
+	it('shows a drag along the bar as one seek, where it began, going where it ended, in whatever order its seeks come', () => {
+		const run = [seek(A, AT - 5000, 10), seek(A, AT - 4500, 20), seek(A, AT - 3000, 30)], later = seek(A, AT - 500, 40), other = seek(B, AT - 4000, 99);
+		for (const order of orders([...run, later, other])) {
+			const s = controlled(A, B);
+			for (const r of order) s.apply(r);
+			const shown = s.timeline() as Extract<LogEntry, { act: string }>[];
+			expect(shown.map((m) => [m.peer, m.pos])).toEqual([[A, 30], [B, 99], [A, 40]]);
+		}
+		const s = controlled(A, B);
+		for (const r of [...run, later, other]) s.apply(r);
+		expect(s.timeline()[0]._id).toBe(`${A}:${run[0].seq}`); // in order, it keeps the first's place
+	});
+
+	it('marks what was done before the film now on was put on', () => {
+		const s = controlled(A);
+		for (const r of [pause(A, AT - 9000, 3), film(A, AT - 5000), pause(A, AT - 1000, 4)]) s.apply(r);
+		expect(s.timeline().map((m) => 'earlier' in m)).toEqual([true, false]);
+	});
+
+	it('goes to a newcomer with the chat, and to a state restored from its records', () => {
+		const s = controlled(A);
+		for (const r of [say(A, AT - 3000, 'hi'), pause(A, AT - 2000, 7), seek(A, AT - 1000, 30)]) s.apply(r);
+		const n = room();
+		for (const r of [...s.snapshot(), ...s.missing(n.vector())]) n.apply(r);
+		expect(n.timeline()).toEqual(s.timeline());
+		const restored = room();
+		for (const r of s.records()) restored.apply(r);
+		expect(restored.timeline()).toEqual(s.timeline());
 	});
 });

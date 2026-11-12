@@ -6,6 +6,11 @@ import type { Body, Key, Rec, Sync } from './wire';
 export type PeerView = { _id: Key; name: string; hue: number; angle: number; control: boolean; film?: string; unreachable: boolean; joining: boolean; lag: number; readyAt?: number | null; relay?: true };
 export type RoomView = { film?: { id: string; title: string; size: number; type: string; fp: string; duration: number; source: Key }; paused: boolean; pos: number; at: number; rate: number; epoch: number; ctrlTs: number; acted?: { peer: Key; at: number }; everyone?: boolean; peers: PeerView[]; gone: { _id: Key; name: string; hue: number; angle: number }[] };
 export type ChatMsg = { _id: string; at: number; peer: Key; text: string; film?: string; t?: number };
+/** What a controller did to playback: `pos` where the film was put (seconds), `rate` its speed after; `earlier`: before
+ * the film now on was put on. A run of seeks is one, its `_id` the first's. */
+export type Act = 'play' | 'pause' | 'seek' | 'speed';
+export type ActMsg = { _id: string; at: number; peer: Key; act: Act; pos: number; rate: number; earlier?: true };
+export type LogEntry = ChatMsg | ActMsg;
 
 type Of<K extends Body['kind']> = Rec & { body: Extract<Body, { kind: K }> };
 type Step = { at: number; controllers: Set<Key>; everyone: boolean };
@@ -21,6 +26,8 @@ const LIVE_MS = 5000; // a message this much older than the last shown came by a
 const FILM_ID = /^[A-Za-z0-9_-]{20,64}$/;
 const SECOND = 1000;
 export const CHAT_GAP = 500;
+export const ACTS_KEPT = 100; // the latest plays, pauses, seeks and speed changes shown in the chat, apart from its messages
+export const SEEK_RUN = 2000; // a seek this soon after its author's last act, also a seek, takes its place: a drag along the bar is one
 export const STATEMENT_GAP = SECOND; // a statement this soon after its author's last that counted doesn't count
 const NO_LOOK = { name: '', hue: cleanHue(NaN), angle: 0 };
 
@@ -36,6 +43,7 @@ const same = (a: Rec, b: Rec) => a.author === b.author && a.seq === b.seq && a.b
 const oldest = <R extends Rec>(rs: R[]) => rs.reduce((a, b) => (order(b, a) < 0 ? b : a));
 const remove = <T>(xs: T[], x: T) => { xs.splice(xs.indexOf(x), 1); };
 const playable = (b: { pos: number; rate: number }) => b.pos >= 0 && b.rate >= 0.25 && b.rate <= 4;
+const actOf = (b: Extract<Body, { kind: 'playback' }>): Act => (b.seek ? 'seek' : b.speed ? 'speed' : b.paused ? 'pause' : 'play');
 
 /** What no honest peer sends, beyond what the wire format refuses. */
 function sane({ at, body: b }: Rec) {
@@ -62,6 +70,7 @@ function admit<R extends Rec>(rs: R[], r: R) {
 
 export class RoomState {
 	private messages: Of<'chat'>[] = []; // in the order shown
+	private acts: { r: Of<'playback'>; id: string; from: number }[] = []; // in order; a run of seeks: `id` the one it was shown as first, `from` when it began
 	private statuses = new Map<Key, Of<'status'>>(); // a goodbye stays until stale, so nothing older brings its peer back
 	private looks = new Map<Key, { r: Of<'look'>; needed: number }>();
 	private log: Of<'grant'>[] = []; // in replay order
@@ -126,6 +135,20 @@ export class RoomState {
 		return this.messages.map(({ author, seq, at, body: { text, film, t } }) => ({ _id: `${author}:${seq}`, at, peer: author, text, ...(film !== undefined && { film }), ...(t !== undefined && { t }) }));
 	}
 
+	/** The chat with what controllers did to playback among it, each act (a run of seeks: from when it began) before the
+	 * first message that came after it. */
+	timeline(): LogEntry[] {
+		const filmAt = this.winners().film?.at ?? -Infinity, out: LogEntry[] = [];
+		const acts = this.acts.map(({ r: { author, at, body }, id, from }) => ({ from, m: {
+			_id: id, at, peer: author, act: actOf(body), pos: body.pos, rate: body.rate, ...(at < filmAt && { earlier: true as const }) } satisfies ActMsg }));
+		let i = 0;
+		for (const m of this.chat()) {
+			while (i < acts.length && acts[i].from <= m.at) out.push(acts[i++].m);
+			out.push(m);
+		}
+		return [...out, ...acts.slice(i).map((a) => a.m)];
+	}
+
 	/** At the time `at`, or now. */
 	hasControl(key: Key, at = Infinity): boolean {
 		const steps = this.replay();
@@ -171,18 +194,23 @@ export class RoomState {
 
 	vector(): Sync {
 		const top = new Map<Key, number>();
-		for (const { author, seq } of this.messages) top.set(author, Math.max(seq, top.get(author) ?? seq));
+		for (const { author, seq } of this.said()) top.set(author, Math.max(seq, top.get(author) ?? seq));
 		return { kind: 'sync', chat: [...top] };
 	}
 
 	missing(theirs: Sync): Rec[] {
 		const have = new Map(theirs.chat);
-		return this.messages.filter((m) => m.seq > (have.get(m.author) ?? -Infinity)).sort((a, b) => a.at - b.at);
+		return this.said().filter((m) => m.seq > (have.get(m.author) ?? -Infinity)).sort((a, b) => a.at - b.at);
 	}
 
 	/** For saving and restoring (store.ts): every record held. */
 	records(): Rec[] {
-		return [...this.log, ...this.films, ...new Set([...this.seeks, ...this.plays]), ...this.heldLooks(), ...this.statuses.values(), ...this.messages];
+		return [...this.log, ...this.films, ...new Set([...this.seeks, ...this.plays, ...this.acts.map((a) => a.r)]), ...this.heldLooks(), ...this.statuses.values(), ...this.messages];
+	}
+
+	/** What a sync carries: the messages, and the acts shown among them. */
+	private said(): Rec[] {
+		return [...this.messages, ...this.acts.map((a) => a.r)];
 	}
 
 	private heldLooks() {
@@ -196,10 +224,27 @@ export class RoomState {
 		if (is(r, 'grant')) return this.takeGrant(r);
 		if (is(r, 'film')) return admit(this.films, r);
 		if (is(r, 'playback')) {
-			const play = admit(this.plays, r), seek = r.body.seek && admit(this.seeks, r);
-			return play || seek;
+			const play = admit(this.plays, r), seek = r.body.seek && admit(this.seeks, r), act = this.takeAct(r);
+			return play || seek || act;
 		}
 		return false;
+	}
+
+	/** Into the acts shown. A seek less than `SEEK_RUN` from either end of a run of its author's seeks (`from` to its
+	 * latest) joins it, in whatever order they come: the run shows as its latest, keeping the id it had, where it began,
+	 * so it stays put in the chat as it grows. */
+	private takeAct(r: Of<'playback'>) {
+		const a = this.acts;
+		if (a.some((x) => same(x.r, r))) return false;
+		// Every run it reaches, so one that joins two runs makes them one.
+		const runs = r.body.seek ? a.filter((x) => x.r.author === r.author && x.r.body.seek && r.at > x.from - SEEK_RUN && r.at < x.r.at + SEEK_RUN) : [];
+		for (const x of runs) remove(a, x);
+		const first = runs.reduce<(typeof a)[number] | undefined>((p, x) => (!p || x.from < p.from ? x : p), undefined);
+		const x = { r: runs.reduce((p, y) => (later(y.r, p) ? y.r : p), r), id: first?.id ?? `${r.author}:${r.seq}`, from: Math.min(r.at, ...runs.map((y) => y.from)) };
+		a.push(x);
+		a.sort((p, q) => p.from - q.from || order(p.r, q.r));
+		if (a.length > ACTS_KEPT) a.shift();
+		return x.r === r && a.includes(x);
 	}
 
 	/** The limit needs arrival order, but what's kept doesn't: the latest per author, then the latest of those. */

@@ -19,6 +19,7 @@ const bodies: Body[] = [
 	{ kind: 'playback', paused: false, pos: 3600.125, rate: 1, seek: true, start: AT + 250 },
 	{ kind: 'playback', paused: true, pos: Math.PI, rate: 0.75, seek: false, start: AT - 7_200_000 },
 	{ kind: 'playback', paused: true, pos: 0, rate: 1, seek: false, start: AT + 0.1 },
+	{ kind: 'playback', paused: false, pos: 42, rate: 1.5, seek: false, speed: true, start: AT },
 	{ kind: 'grant', subject: other.key, on: true },
 	{ kind: 'grant', subject: null, on: false },
 	{ kind: 'signal', to: third.key, signal: '{"t":"offer","sdp":"v=0"}' }

@@ -8,7 +8,7 @@
 	import type { PeerRow, Session } from './session.svelte';
 	import { filmRef } from './room/wire';
 	import { peerStatus } from './peer-status';
-	import { t, tAround } from '../i18n/index.svelte';
+	import { i18n, t, tAround } from '../i18n/index.svelte';
 	import { errorText } from '../errors';
 
 	// The log is an ordinary one, newest at the bottom, but it fills the view from the top down, like a teletype, so
@@ -16,7 +16,9 @@
 	// scrolled up to put it at the top, and under it, instead of blank space, is a still copy of what was on screen
 	// before, written over from the top as more come in. Scrolling up from there moves it all down together, an ordinary
 	// log; the bottom is where it was. Above the log (and hidable), who's here, how far behind the room each is, and who
-	// may control playback. Each message is marked with where in the film its sender was. Beside the telemetry toggle,
+	// may control playback. Each message is marked with where in the film its sender was. Among the messages, smaller and
+	// dimmer, what controllers did to playback (state.ts timeline): an icon of it, who, and where in the film it put
+	// everyone (or the speed it set); a drag along the bar shows as one. Beside the telemetry toggle,
 	// "network map" opens the swarm map under the player (map-open.svelte.ts); `map`: there is one to open, so not
 	// without a player or over the picture.
 	let { session, overlay = false, map = false }: { session: Session; overlay?: boolean; map?: boolean } = $props();
@@ -48,8 +50,8 @@
 		return () => clearInterval(timer);
 	});
 
-	type Msg = Session['chat'][number];
-	const msgs = $derived(session.chat);
+	type Msg = Session['log'][number];
+	const msgs = $derived(session.log);
 	const byId = $derived(new Map<string, { m: Msg; i: number }>(msgs.map((m, i) => [m._id, { m, i }])));
 	// What's on screen at the bottom from before the latest wrap: the copy under the newest messages.
 	const shot = $derived.by(() => {
@@ -163,6 +165,8 @@
 		return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
 	};
 
+	const rateFormat = $derived(new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 2 }));
+
 	const filmOn = $derived(session.film ? filmRef(session.film.id) : undefined);
 	const peers = $derived(session.room?.peers ?? []);
 	// People show as their disc and name; a click on the disc hides their name (wherever they appear here), and another
@@ -274,13 +278,25 @@
 	{/if}
 	{#if showTelemetry}<Telemetry {session} />{/if}
 	{#snippet line(m: Msg)}
-		{#if m.t !== undefined}<span class="t" class:other={m.film !== filmOn} title={m.film !== filmOn ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.t)}</span>{/if}
-		{#if looks.get(m.peer)}{@const look = looks.get(m.peer)!}{@render who(m.peer, look.name, look.hue, look.angle)}{/if} {m.text}
+		{#if 'act' in m}
+			<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+				{#if m.act === 'play'}<path d="M8 5.5 18 12 8 18.5Z" />
+				{:else if m.act === 'pause'}<path d="M7 5.5h3.5v13H7ZM13.5 5.5H17v13h-3.5Z" />
+				{:else if m.act === 'seek'}<path d="M4.5 6.5 11 12l-6.5 5.5ZM12.5 6.5 19 12l-6.5 5.5Z" />
+				{:else}<path class="line" d="M4.5 16.5a7.5 7.5 0 1 1 15 0M12 16.5l3.5-4.5" />{/if}
+			</svg>
+			{#if looks.get(m.peer)}{@const look = looks.get(m.peer)!}{@render who(m.peer, look.name, look.hue, look.angle)}{/if}
+			{#if m.act === 'speed'}<span class="t">{rateFormat.format(m.rate)}×</span>
+			{:else}<span class="t" class:other={m.earlier} title={m.earlier ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.pos)}</span>{/if}
+		{:else}
+			{#if m.t !== undefined}<span class="t" class:other={m.film !== filmOn} title={m.film !== filmOn ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.t)}</span>{/if}
+			{#if looks.get(m.peer)}{@const look = looks.get(m.peer)!}{@render who(m.peer, look.name, look.hue, look.angle)}{/if} {m.text}
+		{/if}
 	{/snippet}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex: scrollable with the keyboard -->
 	<div class="chatlog" bind:this={log} bind:clientHeight={height} role="log" aria-label={t('cowatch.chat.messages')} tabindex="0" {onscroll}>
 		{#each msgs as m (m._id)}
-			<p class="msg" data-id={m._id} {@attach fade(m.at)}>{@render line(m)}</p>
+			<p class="msg" class:act={'act' in m} data-id={m._id} {@attach fade(m.at)}>{@render line(m)}</p>
 		{/each}
 		{#if msgs.length}
 			<!-- The view's height, less what's written since the latest wrap, so the bottom is the view laid out as cycle.ts
@@ -290,7 +306,7 @@
 				<div class="shot" style:top="{-cycle.cursor}px" style:height="{height}px">
 					{#each shot as p (p.id)}
 						{@const m = byId.get(p.id)?.m}
-						{#if m}<p class="msg" data-shot={p.id} style:top="{p.y}px" style:clip-path={p.clip ? `inset(${p.clip}px 0 0 0)` : undefined} {@attach fade(m.at)}>{@render line(m)}</p>{/if}
+						{#if m}<p class="msg" class:act={'act' in m} data-shot={p.id} style:top="{p.y}px" style:clip-path={p.clip ? `inset(${p.clip}px 0 0 0)` : undefined} {@attach fade(m.at)}>{@render line(m)}</p>{/if}
 					{/each}
 				</div>
 			</div>
@@ -316,6 +332,13 @@
 	.rest { position: relative; }
 	.shot { position: absolute; inset-inline: 0; overflow: hidden; pointer-events: none; }
 	.shot .msg { position: absolute; inset-inline: 0; }
+	/* What a controller did: smaller and dimmer than what anyone said, an icon of it indented past
+	   where a message has its time, so the discs of acts line up and stand apart from those of messages. */
+	.msg.act { display: flex; align-items: center; gap: 0; font-size: 12px; color: #8c939c; }
+	.act b { font-weight: 600; color: #c9ced4; }
+	.act .t { margin: 0; }
+	.act .icon { font: 11px var(--mono); width: 12px; height: 12px; margin-inline: calc(4ch + 24px) 10px; fill: currentColor; flex: none; } /* indented well past where a message has its time */
+	.act .icon .line { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 	b { font-weight: 600; margin-inline-end: 6px; }
 	.t { font: 11px var(--mono); color: #8c939c; margin-inline-end: 6px; }
 	.t.other { opacity: .5; }
@@ -361,6 +384,10 @@
 	.overlay :global(.telemetry b) { font-size: 13.5px; }
 	.overlay .t, .overlay .people, .overlay .empty, .overlay .roster .where, .overlay .hint button, .overlay :global(.telemetry .dim) { color: var(--dim); }
 	.overlay .t.other { opacity: .75; }
+	.overlay .msg.act { font-size: 13.5px; color: var(--dim); }
+	.overlay .act b { color: inherit; }
+	.overlay .act .icon { font-size: 12.5px; }
+	.overlay .act .icon { filter: drop-shadow(1px 0 var(--rim)) drop-shadow(-1px 0 var(--rim)) drop-shadow(0 1px var(--rim)) drop-shadow(0 -1px var(--rim)); }
 	.overlay .notice, .overlay .roster .behind .where, .overlay :global(.telemetry .turn) { color: var(--warn); }
 	.overlay .late .ring { stroke: var(--warn); }
 	.overlay button { text-shadow: inherit; } /* the browser gives buttons none */

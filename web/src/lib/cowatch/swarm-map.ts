@@ -55,16 +55,22 @@ export function swarmGraph(o: { me: string; peers: readonly PeerRow[]; snap: Tel
 	return { nodes, edges, fastest };
 }
 
-/** Each node's centre in the map's box, `MAP_W` wide. */
+/** Each node's centre in the map's box (`mapBox`). */
 type Point = { x: number; y: number };
 export type Placed = Map<string, Point>;
 export const MAP_W = 1000;
 export const MARGIN = { x: 60, top: 60, bottom: 75 }; // room for a node's caption above or below it
 
-/** The map's height, from 355 up to 640: 355 plus 60 per 8 people past 8. */
+/** The map's height at its first zoom, from 355 up to 640: 355 plus 60 per 8 people past 8. */
 export function mapHeight(graph: MapGraph): number {
 	return Math.min(640, 355 + 60 * Math.max(0, Math.ceil((graph.nodes.length - 8) / 8)));
 }
+/** How far the map draws back as it crowds: 1 up to 8 people, then 3% more room each, up to 1.3 (18 people). */
+export const mapZoom = (graph: MapGraph) => Math.min(1.3, 1 + 0.03 * Math.max(0, graph.nodes.length - 8));
+/** The map's box in its units: `MAP_W` by `mapHeight`, both grown by `mapZoom`, so it takes the same room on the page
+ * and draws everything in it smaller. */
+export type MapBox = { w: number; h: number };
+export const mapBox = (graph: MapGraph): MapBox => { const z = mapZoom(graph); return { w: MAP_W * z, h: mapHeight(graph) * z }; };
 
 const ITERATIONS = 200; // steps of the mesh's force layout, each time it is laid out
 const SPACING = 110; // centre to centre, the distance at which two nodes' labels stop crowding each other
@@ -103,13 +109,13 @@ function uncross(pos: Point[], edges: number[][], pinned: (i: number) => boolean
 	}
 }
 
-/** The mesh as a force layout in a box `h` tall: nodes push each other apart, edges pull their ends together and linked
+/** The mesh as a force layout in `box`: nodes push each other apart, edges pull their ends together and linked
  * nodes drift to the centre, so the unlinked keep to the edges; then people swap places while that uncrosses edges. This browser stays pinned top centre; the others start
  * from `previous` or, if new, from a spot on a circle round the centre picked by their id, so the drawing settles
  * instead of jumping. Deterministic. */
-export function meshLayout(graph: MapGraph, h: number, previous: Placed): Placed {
-	const top = MARGIN.top, bottom = h - MARGIN.bottom, cx = MAP_W / 2, cy = (top + bottom) / 2, r = Math.min(cx - MARGIN.x, cy - top) * 0.8;
-	const clamp = (p: { x: number; y: number }) => ({ x: Math.min(MAP_W - MARGIN.x, Math.max(MARGIN.x, p.x)), y: Math.min(bottom, Math.max(top, p.y)) });
+export function meshLayout(graph: MapGraph, box: MapBox, previous: Placed): Placed {
+	const { w, h } = box, top = MARGIN.top, bottom = h - MARGIN.bottom, cx = w / 2, cy = (top + bottom) / 2, r = Math.min(cx - MARGIN.x, cy - top) * 0.8;
+	const clamp = (p: { x: number; y: number }) => ({ x: Math.min(w - MARGIN.x, Math.max(MARGIN.x, p.x)), y: Math.min(bottom, Math.max(top, p.y)) });
 	const ids = graph.nodes.map((n) => n.id), index = new Map(ids.map((id, i) => [id, i]));
 	const pos = graph.nodes.map((n) => {
 		if (n.me) return { x: cx, y: top };
@@ -212,23 +218,31 @@ export function lanesOf(edge: MapEdge, at: Placed, radius: number): LaneShape[] 
 	return [...(edge.ab ? [lane(edge.a, edge.b, pa, pb, edge.ab.rate)] : []), ...(edge.ba ? [lane(edge.b, edge.a, pb, pa, edge.ba.rate)] : [])];
 }
 
-/** The card on an edge, holding what is known of it as lines of text: its round trip (`rtt`) over its lanes' rates with
- * arrows, the upper (or, on an edge running up or down, the left) lane first, so the lines read as the lanes lie.
- * `w` and `h` its size, centred on its spot. None with nothing to say, or ends too close for lanes. */
-export type EdgeCard = { lines: { text: string; rtt: boolean }[]; w: number; h: number };
+/** The card on an edge, holding what is known of it as lines: its round trip (`rtt`) over its lanes' rates, each rate
+ * after an arrow drawn along its lane (`lane`: which, and its heading in degrees clockwise from the right), the upper
+ * (or, on an edge running up or down, the left) lane first, so the lines read as the lanes lie. `w` and `h` its size,
+ * centred on its spot. None with nothing to say, or ends too close for lanes. */
+export type CardLine = { text: string; rtt: boolean; lane?: { from: string; to: string; angle: number } };
+export type EdgeCard = { lines: CardLine[]; w: number; h: number };
 const CARD_LINE = 12, CARD_PAD = { x: 8, y: 5 };
+/** A rate line's arrow, pointing right from its centre, 10 long; `ARROW_ROOM` what it and the gap after it take. */
+export const ARROW = 'M-5 0H1M5 0L0.5 -3.5V3.5Z', ARROW_ROOM = 14;
+/** A lane's heading in degrees, clockwise from the right as the map's y runs down. */
+export const heading = (l: LaneShape) => (Math.atan2(l.y2 - l.y1, l.x2 - l.x1) * 180) / Math.PI;
 export function cardOf(edge: MapEdge, at: Placed, radius: number, format?: (n: number) => string): EdgeCard | undefined {
 	const lanes = lanesOf(edge, at, radius), flat = (l: LaneShape) => Math.abs(l.x2 - l.x1) >= Math.abs(l.y2 - l.y1);
-	const rates = [...lanes].sort((l, m) => (flat(l) ? l.y1 - m.y1 : l.x1 - m.x1)).map((l) => {
-		const text = rateText(l.rate, format);
-		return { text: flat(l) ? (l.x2 > l.x1 ? `${text} →` : `← ${text}`) : l.y2 > l.y1 ? `${text} ↓` : `↑ ${text}`, rtt: false };
-	});
+	const rates = [...lanes].sort((l, m) => (flat(l) ? l.y1 - m.y1 : l.x1 - m.x1))
+		.map((l): CardLine => ({ text: rateText(l.rate, format), rtt: false, lane: { from: l.from, to: l.to, angle: heading(l) } }));
 	const lines = [...(edge.rtt === undefined ? [] : [{ text: rttText(edge.rtt, format), rtt: true }]), ...rates];
 	if (!lines.length) return undefined;
-	return { lines, w: Math.max(...lines.map((l) => textWidth(l.text, l.rtt ? 11 : 10))) + CARD_PAD.x, h: lines.length * CARD_LINE + CARD_PAD.y };
+	return { lines, w: Math.max(...lines.map((l) => (l.rtt ? textWidth(l.text, 11) : ARROW_ROOM + textWidth(l.text, 10)))) + CARD_PAD.x, h: lines.length * CARD_LINE + CARD_PAD.y };
 }
 /** The baseline of a card's line `i`, from its centre. */
 export const cardLineY = (card: EdgeCard, i: number) => -card.h / 2 + CARD_PAD.y / 2 + CARD_LINE * i + 9.5;
+/** Where a rate line's arrow is centred across its card, and where its text starts, from the card's centre: the
+ * arrows in a column down the left, the rates after them. */
+export const cardArrowX = (card: EdgeCard) => -card.w / 2 + CARD_PAD.x / 2 + HALO / 2 + 5;
+export const cardTextX = (card: EdgeCard) => -card.w / 2 + CARD_PAD.x / 2 + ARROW_ROOM;
 const cardBox = (p: Point, c: EdgeCard): Box => ({ x0: p.x - c.w / 2, x1: p.x + c.w / 2, y0: p.y - c.h / 2, y1: p.y + c.h / 2 });
 
 // Where along an edge its card may go, in the order tried: from the middle out, 0.05 at a time, to 0.2 and 0.8;
@@ -262,16 +276,16 @@ export const ringBox = (p: Point, radius: number): Box => ({ x0: p.x - radius - 
 const SIDE_MARGIN = 10; // how much less edge another side must have in its caption to move there, so captions don't flit
 const COVERS_PERSON = 1000; // what a caption on someone else's ring or caption costs, against a unit of edge under it
 
-/** Which side of each node its caption goes on in a box `h` tall: inside the box, on the least edge and clear of other
+/** Which side of each node its caption goes on in `box`: inside it, on the least edge and clear of other
  * people, keeping its side in `previous` unless another is plainly better. */
-export function sidesOf(graph: MapGraph, at: Placed, radius: number, h: number, previous?: ReadonlyMap<string, Side>): Map<string, Side> {
+export function sidesOf(graph: MapGraph, at: Placed, radius: number, box: MapBox, previous?: ReadonlyMap<string, Side>): Map<string, Side> {
 	const sides = new Map<string, Side>(), placed: Box[] = [];
 	for (const n of graph.nodes) {
 		const p = at.get(n.id);
 		if (!p) continue;
 		const cost = (side: Side) => {
 			const b = captionBox(n, p, side);
-			if (b.x0 < 0 || b.x1 > MAP_W || b.y0 < 0 || b.y1 > h) return Infinity;
+			if (b.x0 < 0 || b.x1 > box.w || b.y0 < 0 || b.y1 > box.h) return Infinity;
 			let c = 0;
 			for (const e of graph.edges) { const u = at.get(e.a), v = at.get(e.b); if (u && v) c += within(u, v, b); }
 			for (const m of graph.nodes) { const q = at.get(m.id); if (q && m !== n && overlap(b, ringBox(q, radius))) c += COVERS_PERSON; }
@@ -283,6 +297,58 @@ export function sidesOf(graph: MapGraph, at: Placed, radius: number, h: number, 
 		placed.push(captionBox(n, p, side));
 	}
 	return sides;
+}
+
+/** An edge's ends as one key, the same however it is drawn from one measure to the next. */
+export const pairKey = (e: MapEdge) => `${e.a}\n${e.b}`;
+/** What an edge carries: its lanes' rates added up, nothing without data. */
+export const weight = (e: MapEdge) => (e.ab?.rate ?? 0) + (e.ba?.rate ?? 0);
+const BESIDE = 14; // centre lines nearer than this: two edges' lanes run over each other
+const CROWDED = 0.3; // the share of its length an edge may have under heavier edges
+const UNCROWD = 0.05; // how much less a hidden edge must have to come back, so edges don't flit
+const SAMPLE = 4; // how finely an edge is walked to measure what lies over it, in the map's units
+
+/** The distance from `r` to the segment p→q. */
+function off(p: Point, q: Point, r: Point): number {
+	const dx = q.x - p.x, dy = q.y - p.y, d = dx * dx + dy * dy, t = d ? Math.max(0, Math.min(1, ((r.x - p.x) * dx + (r.y - p.y) * dy) / d)) : 0;
+	return Math.hypot(p.x + t * dx - r.x, p.y + t * dy - r.y);
+}
+
+/** The edges left out of the drawing where it crowds, by their ends (`pairKey`): from the heaviest (`weight`) down, an
+ * edge is drawn while no more than `CROWDED` of its lanes' length (between the discs, `radius` and the lanes' gap) runs
+ * within `BESIDE` of a heavier edge drawn (so the heaviest always is); one in `previous` must clear that by `UNCROWD`
+ * to come back. Ties by their ends, so the order holds from one measure to the next. */
+export function hiddenOf(graph: MapGraph, at: Placed, radius: number, previous?: ReadonlySet<string>): Set<string> {
+	const end = radius + LANE_GAP, hidden = new Set<string>(), drawn: [Point, Point][] = [];
+	const span = (e: MapEdge): [Point, Point] | undefined => {
+		const a = at.get(e.a), b = at.get(e.b);
+		if (!a || !b) return undefined;
+		const d = Math.hypot(b.x - a.x, b.y - a.y);
+		if (d <= 2 * end) return [a, a];
+		const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d;
+		return [{ x: a.x + end * ux, y: a.y + end * uy }, { x: b.x - end * ux, y: b.y - end * uy }];
+	};
+	const order = [...graph.edges].sort((e, f) => weight(f) - weight(e) || (pairKey(e) < pairKey(f) ? -1 : 1));
+	for (const e of order) {
+		const s = span(e);
+		if (!s) continue;
+		const [p, q] = s, length = Math.hypot(q.x - p.x, q.y - p.y);
+		let under = 0;
+		if (length > 0) {
+			const steps = Math.max(1, Math.round(length / SAMPLE));
+			const near = drawn.filter(([u, v]) => Math.min(u.x, v.x) - BESIDE < Math.max(p.x, q.x) && Math.min(p.x, q.x) < Math.max(u.x, v.x) + BESIDE
+				&& Math.min(u.y, v.y) - BESIDE < Math.max(p.y, q.y) && Math.min(p.y, q.y) < Math.max(u.y, v.y) + BESIDE);
+			for (const [u, v] of near) {
+				let n = 0;
+				for (let i = 0; i <= steps; i++) { const k = i / steps; if (off(u, v, { x: p.x + k * (q.x - p.x), y: p.y + k * (q.y - p.y) }) < BESIDE) n++; }
+				under += (n / (steps + 1)) * length;
+			}
+		}
+		const k = pairKey(e);
+		if (under / Math.max(length, 1) > CROWDED - (previous?.has(k) ? UNCROWD : 0)) hidden.add(k);
+		else drawn.push(s);
+	}
+	return hidden;
 }
 
 const CARD_ROOM = 18; // the gap wanted between two cards: nearer, one slides along its edge away from the other, if it can

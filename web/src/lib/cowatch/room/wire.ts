@@ -7,7 +7,7 @@ export type Body =
 	| { kind: 'status'; lag: number; joining: boolean; unreachable: boolean; relay: boolean; leaving: boolean; wait?: number | null; film?: string; neighbours: Key[] }
 	| { kind: 'look'; name: string; hue: number; angle: number }
 	| { kind: 'film'; id: string; title: string; size: number; type: string; fp: string; duration: number; source: Key; paused: boolean; pos: number; rate: number }
-	| { kind: 'playback'; paused: boolean; pos: number; rate: number; seek: boolean; start: number }
+	| { kind: 'playback'; paused: boolean; pos: number; rate: number; seek: boolean; speed?: true; start: number } // speed: a change of speed alone
 	| { kind: 'grant'; subject: Key | null; on: boolean } // subject null: `everyone`
 	| { kind: 'signal'; to: Key; signal: string }; // JSON of a Signal (webrtc.ts)
 export type Rec = { author: Key; seq: number; at: number; body: Body; sig: Uint8Array };
@@ -155,7 +155,7 @@ function writeBody(w: Writer, body: Body, at: number, key: (k: Key) => void) {
 			w.num(body.rate);
 			break;
 		case 'playback':
-			w.byte(bits(body.paused, body.seek));
+			w.byte(bits(body.paused, body.seek, body.speed));
 			w.num(body.pos);
 			w.num(body.rate);
 			w.time(body.start, at);
@@ -195,9 +195,9 @@ function readBody(r: Reader, kind: Body['kind'], at: number, key: () => Key): Bo
 			return { kind, id, title, size, type, fp, duration, source, paused: !!(f & 1), pos, rate };
 		}
 		case 'playback': {
-			const f = r.flags(3);
+			const f = r.flags(7);
 			const pos = r.num(), rate = r.num();
-			return { kind, paused: !!(f & 1), pos, rate, seek: !!(f & 2), start: r.time(at) };
+			return { kind, paused: !!(f & 1), pos, rate, seek: !!(f & 2), ...(f & 4 && { speed: true as const }), start: r.time(at) };
 		}
 		case 'grant': {
 			const f = r.flags(3);
