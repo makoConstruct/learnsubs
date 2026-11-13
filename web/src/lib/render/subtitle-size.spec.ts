@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { DEFAULT_THEME, type Unit } from './learnsub';
 import { plan } from './plan';
 import { displayPlan, DEFAULT_LIMITS } from './pagination';
-import { parseSubtitleSizes, sizedLimits, sizedTheme } from './subtitle-size';
+import { ABOVE_SIZES, parseSubtitleSizes, sizedLimits, sizedTheme } from './subtitle-size';
 
 const word = (surface: string) => ({ surface, core: surface, start: 0, end: 1, below: surface });
 const unit: Unit = {
@@ -21,6 +21,8 @@ describe('subtitle sizes', () => {
 		expect(parseSubtitleSizes('not json')).toEqual(all);
 		expect(parseSubtitleSizes('{"spoken":150,"translation":75,"above":125,"plain":200}')).toEqual({ spoken: 150, translation: 75, above: 125, plain: 200 });
 		expect(parseSubtitleSizes('{"spoken":137,"translation":"150","plain":null}')).toEqual(all);
+		expect(parseSubtitleSizes('{"above":200}')).toEqual(all);
+		expect(parseSubtitleSizes('{"above":167}')).toEqual({ ...all, above: 167 });
 	});
 	it('at 100% plans exactly as the theme does', () => {
 		const theme = { ...DEFAULT_THEME, show_below: true };
@@ -53,5 +55,6 @@ describe('subtitle sizes', () => {
 		expect(sized(100, 100)).toBe(DEFAULT_THEME.above_size);
 		expect(sized(100, 150)).toBe(DEFAULT_THEME.above_size * 1.5);
 		expect(sized(200, 150)).toBe(DEFAULT_THEME.above_size * 3);
+		expect(sized(100, Math.max(...ABOVE_SIZES))).toBeCloseTo(40, 0);
 	});
 });

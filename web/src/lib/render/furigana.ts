@@ -44,3 +44,12 @@ export const EM = 1 / 1.448;
 /** Width in script px of `s` at ASS font size `size`. */
 export const width = (s: string, size: number) =>
 	[...s].reduce((a, c) => a + (WIDTHS.get(c.codePointAt(0)!) ?? 1000), 0) * EM * size / 1000;
+
+/** A reading keeps this far, in ems of its own size, from the readings beside it: half of the gap between two. */
+export const RUBY_PAD_EM = 0.2;
+
+/** How far, in script px, a run's reading reaches past the run on each side. A reading wider than its run is centred over
+ * it and the run keeps its characters together, so the line makes this much room on both sides of the run: the player's
+ * ruby boxes do, plan.ts counts it in the line's width and ass.ts spaces the line by it. */
+export const rubyOverhang = (s: Seg, size: number, aboveSize: number) =>
+	s.ruby ? Math.max(0, (width(s.ruby, aboveSize) + 2 * RUBY_PAD_EM * EM * aboveSize - width(s.text, size)) / 2) : 0;

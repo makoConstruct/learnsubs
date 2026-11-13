@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import { DEFAULT_THEME, type Unit, type Word } from './learnsub';
 import { inlineText, plan, belowText } from './plan';
-import { rubySegments } from './furigana';
+import { EM, RUBY_PAD_EM, rubySegments, width } from './furigana';
 import { toAss } from './ass';
 import Subtitles from './Subtitles.svelte';
 import { READING_AIDS, SPOKEN, isRtl, readingTheme, textDir } from '../languages';
@@ -95,6 +95,46 @@ describe('pinyin', () => {
 		expect(xs[0]).toBeLessThan(xs[2]);
 		expect(style(ass, 'SRC')[1]).toBe('Noto Sans CJK SC');
 		expect(style(ass, 'TR')[1]).toBe(DEFAULT_THEME.font);
+	});
+});
+
+describe('readings wider than their words', () => {
+	const th = { ...DEFAULT_THEME, ...readingTheme('zh', on) };
+	const words = (n: number): Word[] => Array.from({ length: n }, () => ({ surface: '装', core: '装', above: 'zhuāng' }));
+	/** Each reading's left and right edge in a line of .ass, in script px. */
+	const edges = (ass: string, above: number) => dialogue(ass).filter((l) => l.includes('\\pos(') && l.startsWith('Dialogue: 0')).map((l) => {
+		const x = +l.match(/pos\(([\d.]+)/)![1], w = width(l.split('}').at(-1)!, above);
+		return [x - w / 2, x + w / 2];
+	});
+
+	it('keep apart in .ass, each over its word, on a line still centred', () => {
+		const [b] = plan([unit(words(6), ['Dress'])], th);
+		const ass = toAss([b], th, 'zh'), at = edges(ass, th.above_size);
+		expect(at).toHaveLength(6);
+		const apart = at.slice(1).map(([left], i) => left - at[i][1]);
+		for (const gap of apart) expect(gap).toBeGreaterThanOrEqual(2 * RUBY_PAD_EM * EM * th.above_size);
+		expect((at[0][0] + at[5][1]) / 2).toBeCloseTo(640, 0);
+		// the words are spaced by what the readings need: the line holds scaled spaces wider than the plain word gap
+		const line = dialogue(ass).find((l) => l.includes('装') && !l.includes('\\pos('))!;
+		const scales = [...line.matchAll(/\\fscx([\d.]+)\} \{/g)].map((m) => +m[1]);
+		expect(scales).toHaveLength(5);
+		for (const scale of scales) expect(scale).toBeGreaterThan(100);
+	});
+	it('leave the plain word gap where they fit', () => {
+		const small = { ...th, above_size: 8 };
+		const [b] = plan([unit(words(6), ['Dress'])], small);
+		const line = dialogue(toAss([b], small, 'zh')).find((l) => l.includes('装') && !l.includes('\\pos('))!;
+		expect([...line.matchAll(/\\fscx([\d.]+)\} \{/g)].map((m) => +m[1])).toEqual([45, 45, 45, 45, 45]);
+	});
+	it('break the line by their width, not the words’ alone', () => {
+		// 30 hanzi are 60 columns of the theme's 80, and their pinyin far more.
+		const long = unit(words(30), ['Dress']);
+		expect(plan([long], { ...th, show_above: false })[0].srcLines).toHaveLength(1);
+		expect(plan([long], { ...th, above_size: 8 })[0].srcLines).toHaveLength(1);
+		const lines = plan([long], th)[0].srcLines;
+		expect(lines.length).toBeGreaterThan(1);
+		const reading = width('zhuāng', th.above_size) + 2 * RUBY_PAD_EM * EM * th.above_size, column = EM * th.src_size / 2;
+		for (const line of lines) expect(line.length * reading / column).toBeLessThanOrEqual(th.max_src_cols * 1.1);
 	});
 });
 

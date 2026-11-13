@@ -82,9 +82,11 @@ describe('display pagination', () => {
 	it('uses rendered height including readings and English lines to split a short crowded group', () => {
 		const unit = dialogue();
 		unit.src_words.forEach(w => { w.above = 'かな'; w.below = 'kana'; });
-		const pages = paginate([unit], { ...theme, show_above: true, show_below: true }, { ...limits, maxSeconds: 20, maxHeight: 110 });
+		// Room for one sentence: its spoken line with the readings over it, the romanized line and a translation line.
+		const maxHeight = Math.ceil((theme.src_size * 2 + theme.above_size + theme.tr_size) * theme.line_height + theme.src_gap);
+		const pages = paginate([unit], { ...theme, show_above: true, show_below: true }, { ...limits, maxSeconds: 20, maxHeight });
 		expect(pages).toHaveLength(2);
-		expect(pages.every(p => p.block.height <= 110)).toBe(true);
+		expect(pages.every(p => p.block.height <= maxHeight)).toBe(true);
 	});
 
 	it('falls back to word boundaries when one cue has no punctuation', () => {

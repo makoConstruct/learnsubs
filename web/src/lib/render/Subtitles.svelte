@@ -2,7 +2,7 @@
 	// Draws the blocks on screen at `time`, in render.py's 1280x720 script units. `unit` is the CSS length of one
 	// script pixel: by default 1/720 of the container's height, so the layer must be a size container.
 	import { inlineText, belowText, visible, type Block } from './plan';
-	import { rubySegments } from './furigana';
+	import { RUBY_PAD_EM, rubySegments } from './furigana';
 	import { langWordGap, trText } from './ass';
 	import { langTag, scriptFont, textDir } from '../languages';
 	import type { Theme, Word } from './learnsub';
@@ -70,7 +70,7 @@
 	</div>
 {/snippet}
 
-<div class="subs-layer" data-position={position} style="--u:{unit};font-family:'{theme.font}','Noto Sans JP','Noto Sans CJK JP',sans-serif">
+<div class="subs-layer" data-position={position} style="--u:{unit};--rp:{RUBY_PAD_EM}em;font-family:'{theme.font}','Noto Sans JP','Noto Sans CJK JP',sans-serif">
 	{#each shown as b (b.unit.id)}
 		<div class="blk" style="{position}:calc({b.margin} * var(--u))">
 			{#each b.srcLines as idx, n (n)}
@@ -120,8 +120,14 @@
 	.outline {
 		color: transparent;
 	}
+	/* a run's characters stay together under a reading wider than they are, and the readings of neighbouring runs don't touch
+	   (furigana.ts rubyOverhang, which plan.ts and ass.ts follow) */
+	ruby {
+		ruby-align: center;
+	}
 	rt {
 		font-size: var(--rt);
 		line-height: 1;
+		padding-inline: var(--rp);
 	}
 </style>

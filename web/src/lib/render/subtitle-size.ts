@@ -4,7 +4,9 @@ import type { Theme } from './learnsub';
 import { DEFAULT_LIMITS, type PageLimits } from './pagination';
 
 export const SUBTITLE_SIZES = [75, 100, 125, 150, 200];
-/** `above` sizes the reading aid drawn over the spoken words (furigana, pinyin), in proportion to them. */
+/** The sizes of the reading aid drawn over the spoken words (furigana, pinyin), in proportion to them. The theme draws it
+ * large, so its scale stops at 5/3 of that: 40 over words of 32. */
+export const ABOVE_SIZES = [75, 100, 125, 150, 167];
 export type SubtitleSizes = { spoken: number; translation: number; above: number; plain: number };
 const KEY = 'subtitle-sizes';
 
@@ -12,8 +14,8 @@ export function parseSubtitleSizes(raw: string | null): SubtitleSizes {
 	let x: unknown;
 	try { x = JSON.parse(raw ?? '{}'); } catch { x = null; }
 	const o = x && typeof x === 'object' ? x as Record<string, unknown> : {};
-	const size = (v: unknown) => SUBTITLE_SIZES.includes(v as number) ? v as number : 100;
-	return { spoken: size(o.spoken), translation: size(o.translation), above: size(o.above), plain: size(o.plain) };
+	const size = (v: unknown, offered = SUBTITLE_SIZES) => offered.includes(v as number) ? v as number : 100;
+	return { spoken: size(o.spoken), translation: size(o.translation), above: size(o.above, ABOVE_SIZES), plain: size(o.plain) };
 }
 export function loadSubtitleSizes(): SubtitleSizes {
 	try { return parseSubtitleSizes(localStorage.getItem(KEY)); } catch { return parseSubtitleSizes(null); }

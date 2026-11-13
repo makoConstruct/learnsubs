@@ -3,6 +3,7 @@
 import type { Theme, Unit, Word } from './learnsub';
 import { trJoiner } from '../languages';
 import { cols } from './width';
+import { EM, rubyOverhang, rubySegments } from './furigana';
 
 export type Act = (t: number) => number;
 
@@ -140,6 +141,11 @@ export const belowText = (w: Word) =>
 /** A src word as displayed with its reading in place of its core (Russian stress marks, Arabic harakat, …). */
 export const inlineText = (w: Word) => (w.above && w.core ? w.surface.replace(w.core, w.above) : w.surface).trim();
 
+/** A src word's width in columns with its readings over it: a reading wider than the characters it is over takes room
+ * on both sides of them (furigana.ts rubyOverhang). A column is half an em of the src size. */
+const rubyCols = (w: Word, th: Theme) =>
+	cols(w.surface) + rubySegments(w).reduce((a, s) => a + 2 * rubyOverhang(s, th.src_size, th.above_size), 0) / (EM * th.src_size / 2);
+
 /** `trLang`: the translation's language, which decides how its words are joined. */
 export function planUnit(u: Unit, th: Theme, trLang = ''): Omit<Block, 'slot' | 'margin'> | null {
 	const src = u.src_words, tr = u.tr_words;
@@ -166,7 +172,7 @@ export function planUnit(u: Unit, th: Theme, trLang = ''): Omit<Block, 'slot' | 
 
 	const joiner = trJoiner(trLang);
 	const trLines = tr.length ? breakTr(tr, th.max_tr_cols, joiner) : [];
-	const srcLines = showSrc ? breakLines(src.map((w) => cols(w.surface)), th.max_src_cols) : [];
+	const srcLines = showSrc ? breakLines(src.map((w) => (ruby ? rubyCols(w, th) : cols(w.surface))), th.max_src_cols) : [];
 	// the romanized line is Latin, so it breaks like a spaced translation
 	const belowLines = showBelow ? breakLines(src.map((w) => cols(belowText(w)) + 1), th.max_below_cols ?? th.max_tr_cols) : [];
 	let height = trLines.length * th.tr_size * th.line_height;

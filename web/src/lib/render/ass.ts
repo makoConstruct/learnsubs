@@ -3,7 +3,7 @@
 import type { Theme, Word } from './learnsub';
 import { inlineText, pyRound, belowText, type Act, type Block } from './plan';
 import { isRtl, scriptFont } from '../languages';
-import { rubySegments, width } from './furigana';
+import { rubyOverhang, rubySegments, width } from './furigana';
 
 // ---------- ASS helpers ----------
 
@@ -84,28 +84,32 @@ function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
 	if (!b.ruby) {
 		if (b.srcLines.length) both(b.srcLines, wordGap, b.inline ? inlineText : undefined);
 	} else {
-		// One event per line, from the bottom, each with its readings placed over it (furigana.ts).
+		// One event per line, from the bottom, laid out as the player draws it, with each reading placed over its run
+		// (furigana.ts): a run keeps its characters together under a reading wider than it is, and the room the reading
+		// takes on both sides is a space scaled to it.
 		const r = th.above_size / th.src_size;
 		const rk = look({ ...th, outline: th.outline * r, thicken: th.thicken * r });
+		const space = width(' ', th.src_size);
+		const spacer = (px: number) => (px > 0 ? `{\\fscx${+(px / space * 100).toFixed(1)}} {\\fscx100}` : '');
 		for (const line of b.srcLines.toReversed()) {
-			both([line], RUBY_GAP);
-			const ws = line.map((k) => src[k]);
-			const gap = RUBY_GAP_EM * width(' ', th.src_size);
-			let x = 640 - (ws.reduce((a, w) => a + width(escape(w.surface.trim()), th.src_size), 0) + gap * (ws.length - 1)) / 2;
+			const segs = line.flatMap((k, n) => rubySegments(src[k]).map((s, m) =>
+				({ ...s, k, first: m === 0, gap: m === 0 && n > 0 ? RUBY_GAP_EM * space : 0, w: width(escape(s.text), th.src_size), over: rubyOverhang(s, th.src_size, th.above_size) })));
+			// The space before each run: the word gap, and what its reading and the one before it reach past their runs.
+			const before = segs.map((s, i) => (i ? s.gap + s.over + segs[i - 1].over : 0));
+			const text = (tags: Tags) => segs.map((s, i) => spacer(before[i]) + (s.first ? animated(s.text, b.srcAct[s.k], keys, t0, tags) : escape(s.text))).join('');
+			events.push([0, 'SRC', sm, text(lk.outline)], [1, 'SRC', sm, text(lk.fill)]);
+			let x = 640 - segs.reduce((a, s, i) => a + s.w + before[i], 0) / 2;
 			// Bottom of the reading's box, so its kana sit just over the kanji (Noto Sans CJK: baseline 0.2 of the size
 			// up from the box's bottom, kanji 0.57 above it).
 			const y = 720 - sm - 0.77 * th.src_size + 0.15 * th.above_size - 3;
-			line.forEach((k, n) => {
-				for (const s of rubySegments(src[k])) {
-					const sw = width(escape(s.text), th.src_size);
-					if (s.ruby) {
-						const at = `{\\an2\\pos(${(x + sw / 2).toFixed(1)},${y.toFixed(1)})\\fs${th.above_size}}`;
-						events.push([0, 'SRC', 0, at + animated(s.ruby, b.srcAct[k], keys, t0, rk.outline)],
-							[1, 'SRC', 0, at + animated(s.ruby, b.srcAct[k], keys, t0, rk.fill)]);
-					}
-					x += sw;
+			segs.forEach((s, i) => {
+				x += before[i];
+				if (s.ruby) {
+					const at = `{\\an2\\pos(${(x + s.w / 2).toFixed(1)},${y.toFixed(1)})\\fs${th.above_size}}`;
+					events.push([0, 'SRC', 0, at + animated(s.ruby, b.srcAct[s.k], keys, t0, rk.outline)],
+						[1, 'SRC', 0, at + animated(s.ruby, b.srcAct[s.k], keys, t0, rk.fill)]);
 				}
-				if (n < ws.length - 1) x += gap;
+				x += s.w;
 			});
 			sm += pyRound((th.src_size + th.above_size) * th.line_height);
 		}
@@ -142,10 +146,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 `;
 }
 
-/** The word gap on lines with furigana: a narrowed space, since the font has no hair space and the readings are
- * placed from its glyph widths. */
+/** The word gap on lines with furigana, in spaces: a narrowed space, since the font has no hair space and the readings
+ * are placed from its glyph widths. */
 const RUBY_GAP_EM = 0.45;
-const RUBY_GAP = `{\\fscx${RUBY_GAP_EM * 100}} {\\fscx100}`;
 
 /** Spoken-language word gap when the theme leaves it to the language (langs/*.py): a hair space for Japanese. */
 export const langWordGap = (lang: string) => (lang === 'ja' ? ' ' : ' ');
