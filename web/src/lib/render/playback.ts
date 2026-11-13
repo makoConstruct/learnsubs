@@ -1,5 +1,8 @@
 export interface CueRange { start: number; end: number }
 
+/** The speeds the player offers. At any but 1x the audio is played stretched (stretched-audio.ts). */
+export const SPEEDS = [0.6, 0.7, 0.8, 1, 1.2, 1.5] as const;
+
 export function currentCue(cues: readonly CueRange[], time: number): CueRange | null {
 	const active = cues.filter((c) => c.start <= time && time < c.end);
 	return active.length ? active.reduce((a, b) => b.start > a.start ? b : a) : null;

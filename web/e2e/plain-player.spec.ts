@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fakeEntry } from './fake-entry';
+import { SPEEDS } from '../src/lib/render/playback';
 
 let directory: string, film: string, silent: string;
 const base = () => { if (!process.env.PLAYWRIGHT_TEST_BASE_URL) throw new Error('Set PLAYWRIGHT_TEST_BASE_URL'); return process.env.PLAYWRIGHT_TEST_BASE_URL; };
@@ -323,6 +324,62 @@ test('Change video leaves a remembered plain video closed and allows a replaceme
 	await expect(page.getByLabel('Audio track')).toHaveValue('2');
 });
 
+/** Notes every node a page connects to its speakers, for `stretched`: before the page loads. */
+const watchSpeakers = (page: Page) => page.addInitScript(() => {
+	const heard: AudioNode[] = ((window as unknown as { toSpeakers: AudioNode[] }).toSpeakers = []);
+	const connect = AudioNode.prototype.connect as (this: AudioNode, ...to: unknown[]) => unknown;
+	AudioNode.prototype.connect = function (this: AudioNode, ...to: unknown[]) {
+		if (to[0] instanceof AudioDestinationNode) heard.push(this);
+		return connect.apply(this, to);
+	} as typeof AudioNode.prototype.connect;
+});
+/** The frequency the stretched audio (stretched-audio.ts) is sounding, or 0 while it is silent: what the page plays
+ * through an audio context of its own, which is not the one `tone` listens to the video with. */
+const stretched = (page: Page) => page.evaluate(async () => {
+	const probe = (document.querySelector('video') as HTMLVideoElement & { audioProbe?: { context: AudioContext } }).audioProbe?.context;
+	const output = (window as unknown as { toSpeakers: AudioNode[] }).toSpeakers.find((node) => node.context !== probe);
+	if (output?.context.state !== 'running') return 0;
+	const analyser = output.context.createAnalyser();
+	analyser.fftSize = 8192; analyser.smoothingTimeConstant = 0;
+	output.connect(analyser);
+	await new Promise((resolve) => setTimeout(resolve, 400));
+	const bins = new Float32Array(analyser.frequencyBinCount);
+	analyser.getFloatFrequencyData(bins);
+	output.disconnect(analyser);
+	let peak = 1;
+	for (let i = 2; i < bins.length; i++) if (bins[i] > bins[peak]) peak = i;
+	return bins[peak] > -65 ? peak * output.context.sampleRate / analyser.fftSize : 0;
+});
+
+test('at another speed the selected audio is played stretched, at its own pitch, in place of the video\'s own, and stays so at 1x', async ({ page }) => {
+	const [, , slow, , faster, fastest] = SPEEDS.map(String);
+	await watchSpeakers(page);
+	await open(page);
+	const track = await tone(page);
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	expect(await stretched(page)).toBe(0);
+	const state = () => page.locator('video').evaluate((v: HTMLVideoElement) => [v.playbackRate, v.paused]);
+	await page.getByLabel('Playback speed').selectOption(slow);
+	await expect.poll(async () => Math.abs(await stretched(page) - track), { timeout: 15_000 }).toBeLessThan(8);
+	expect(await state()).toEqual([Number(slow), false]);
+	await expect(tone(page, false)).rejects.toThrow('No decoded audio output'); // the video itself plays silence
+	// Back at 1x the film stays as it is, with no attaching again, and faster is stretched too.
+	await page.getByLabel('Playback speed').selectOption('1');
+	await page.waitForTimeout(1000);
+	expect(Math.abs(await stretched(page) - track)).toBeLessThan(8);
+	expect(await state()).toEqual([1, false]);
+	await page.getByLabel('Playback speed').selectOption(fastest);
+	await page.waitForTimeout(1000);
+	expect(Math.abs(await stretched(page) - track)).toBeLessThan(8);
+	expect(await state()).toEqual([Number(fastest), false]);
+	// Another audio track is the video's own again, at 1x, until its speed is changed: from 1x to faster stretches it.
+	await page.getByLabel('Audio track').selectOption('2');
+	await expect.poll(() => stretched(page), { timeout: 15_000 }).toBe(0);
+	await expect.poll(async () => Math.abs(await tone(page, false).catch(() => 0) - track), { timeout: 15_000 }).toBeGreaterThan(50);
+	await page.getByLabel('Playback speed').selectOption(faster);
+	await expect.poll(async () => { const now = await stretched(page); return now > 0 && Math.abs(now - track) > 50; }, { timeout: 15_000 }).toBe(true);
+});
+
 test('without a learning language the file\'s default audio plays', async ({ page }) => {
 	await open(page);
 	await expect(page.getByLabel('Audio track')).toHaveValue('1');
@@ -402,6 +459,44 @@ test('plain shared sessions use watch links and retain local subtitle choices an
 	await expect(bo.locator('.plain-subtitles')).toHaveText('こんにちは');
 	const cy = await joinAs(browser, url, 'Cy');
 	await expect(cy.locator('.plain-subtitles')).toHaveText('Hello there');
+});
+
+test('watching together, a speed one viewer chooses is the room\'s, stretched for all, and stays stretched at 1x', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const slow = SPEEDS[2];
+	const ana = await (await browser.newContext()).newPage();
+	await watchSpeakers(ana);
+	await open(ana);
+	await ana.getByRole('button', { name: 'Watch together', exact: true }).click();
+	await ana.getByLabel('Your name').fill('Ana');
+	await ana.getByRole('button', { name: 'Start the session' }).click();
+	await expect(ana).toHaveURL(/\/watch\?cowatch=/);
+	const bo = await (await browser.newContext()).newPage();
+	await watchSpeakers(bo);
+	await bo.goto(await ana.getByLabel('Session link').inputValue());
+	await bo.getByLabel('Your name').fill('Bo');
+	await bo.getByRole('button', { name: 'Join' }).click();
+	await ready(bo);
+	const rate = (page: Page) => page.locator('video').evaluate((v: HTMLVideoElement) => v.playbackRate);
+	await ana.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => current(bo)).toBeGreaterThan(0.5);
+	// Ana slows the film: it is the room's speed, hers and Bo's, and stays so while each attaches the film again.
+	await ana.getByLabel('Playback speed').selectOption(String(slow));
+	await expect.poll(() => rate(bo), { timeout: 15_000 }).toBe(slow);
+	await expect.poll(() => stretched(ana), { timeout: 15_000 }).toBeGreaterThan(0);
+	await expect.poll(() => stretched(bo), { timeout: 15_000 }).toBeGreaterThan(0);
+	await ana.waitForTimeout(2000);
+	expect([await rate(ana), await rate(bo)]).toEqual([slow, slow]);
+	expect(await Promise.all([ana, bo].map((page) => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)))).toEqual([false, false]);
+	expect(Math.abs(await current(ana) - await current(bo))).toBeLessThan(1.5);
+	// Back at 1x for both, still on the stretched audio: nobody attaches the film again.
+	await ana.getByLabel('Playback speed').selectOption('1');
+	await expect.poll(() => rate(bo), { timeout: 15_000 }).toBe(1);
+	await ana.waitForTimeout(1500);
+	expect([await rate(ana), await rate(bo)]).toEqual([1, 1]);
+	expect(await stretched(ana)).toBeGreaterThan(0);
+	expect(await stretched(bo)).toBeGreaterThan(0);
+	expect(Math.abs(await current(ana) - await current(bo))).toBeLessThan(1.5);
 });
 
 test.beforeEach(({ page }) => englishUi(page));

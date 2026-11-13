@@ -132,14 +132,14 @@ for (const [sourceKind, codec, apple] of [['blob', 'aac', false], ['url', 'aac',
 					await new Promise(resolve => setTimeout(resolve, 25));
 				}
 			};
-			const tone = async () => {
+			const tone = async (from = analyser) => {
 				const before = video.currentTime;
 				await wait(() => video.currentTime > before + 0.3);
-				const spectrum = new Float32Array(analyser.frequencyBinCount);
-				analyser.getFloatFrequencyData(spectrum);
+				const spectrum = new Float32Array(from.frequencyBinCount);
+				from.getFloatFrequencyData(spectrum);
 				let peak = 1;
 				for (let i = 2; i < spectrum.length; i++) if (spectrum[i] > spectrum[peak]) peak = i;
-				return { hz: peak * context.sampleRate / analyser.fftSize, db: spectrum[peak] };
+				return { hz: peak * from.context.sampleRate / from.fftSize, db: spectrum[peak] };
 			};
 			const pixel = () => {
 				const canvas = document.createElement('canvas');
@@ -174,7 +174,17 @@ for (const [sourceKind, codec, apple] of [['blob', 'aac', false], ['url', 'aac',
 			const seekTone = await tone();
 			const seekPixel = pixel();
 			const oldBufferRemoved = video.buffered.start(0) > (kind === 'blob' ? 7 : 25);
+			// Another speed attaches the media again with silence for the video and the track played stretched
+			// (stretched-audio.ts), and so it stays at any speed: from here the audio is heard there.
+			const own = video.src;
 			video.playbackRate = 1.5;
+			await wait(() => video.src !== own && video.readyState >= 2 && !video.seeking && video.playbackRate === 1.5 && !video.paused);
+			const stretchedPath = '/src/lib/render/stretched-audio.ts';
+			const output = (await import(/* @vite-ignore */ stretchedPath)).stretchOutput() as { context: AudioContext; node: AudioNode };
+			const stretched = output.context.createAnalyser();
+			stretched.fftSize = 8192;
+			stretched.smoothingTimeConstant = 0;
+			output.node.connect(stretched);
 			const from = video.currentTime;
 			const started = performance.now();
 			await wait(() => video.currentTime > from + 1.5);
@@ -188,7 +198,8 @@ for (const [sourceKind, codec, apple] of [['blob', 'aac', false], ['url', 'aac',
 			await wait(() => !video.seeking && video.readyState >= 2);
 			const pausedAfterSeek = video.paused;
 			await video.play();
-			const backwardTone = await tone();
+			const backwardTone = await tone(stretched);
+			const ownSilent = (await tone()).db < -80;
 			const backwardPixel = pixel();
 			const seekCommands: number[] = [];
 			let atEnd = 0;
@@ -218,7 +229,7 @@ for (const [sourceKind, codec, apple] of [['blob', 'aac', false], ['url', 'aac',
 			await context.close();
 			return { remoteOff, remoteAfter, selected, defaultTrack, initialDuration, initialTone, initialPixel, initialBuffered,
 				seekTone, seekPixel, oldBufferRemoved, observedRate, paused, pausedAfterSeek,
-				backwardTone, backwardPixel, cleared, defaultTone, failures, firstSegments,
+				backwardTone, backwardPixel, ownSilent, cleared, defaultTone, failures, firstSegments,
 				crossSegmentTone, beforeTransitionTone, beforeTransitionPixel, ended, seekCommands, atEnd };
 		}, sourceKind);
 		expect(result.selected).not.toBe(result.defaultTrack);
@@ -243,6 +254,7 @@ for (const [sourceKind, codec, apple] of [['blob', 'aac', false], ['url', 'aac',
 		expect(result.observedRate).toBeGreaterThan(1.3);
 		expect(result.observedRate).toBeLessThan(1.7);
 		expect(result.paused && result.pausedAfterSeek && result.cleared && result.ended).toBe(true);
+		expect(result.ownSilent).toBe(true);
 		// Inspect both independently appended tracks, including audio channel preservation.
 		const streams = result.firstSegments.flatMap((bytes, index) => {
 			const remuxed = join(directory, `${sourceKind}-${codec}-${index}.mp4`);
@@ -419,15 +431,17 @@ test('aborting AC3 initialization closes the active decoder and does not append 
 });
 
 for (const [playing, pauseDuringResume] of [[false, false], [true, false], [true, true]]) {
-	test(`recovers a real decoder failure while ${playing ? 'playing' : 'paused'}${pauseDuringResume ? ' with resume cancelled' : ''} and bounds repeated failures`, async ({ page }) => {
+	for (const speed of [1, 1.5]) test(`recovers a real decoder failure while ${playing ? 'playing' : 'paused'}${pauseDuringResume ? ' with resume cancelled' : ''} at ${speed}x and bounds repeated failures`, async ({ page }) => {
 		await page.route('**/selected-media-test', route => route.fulfill({ contentType: 'text/html', body: '<input type="file"><video muted></video>' }));
 		await page.goto(`${base}selected-media-test`);
 		await page.locator('input').setInputFiles(fixtures.aac);
-		const result = await page.evaluate(async ({ playing, pauseDuringResume }) => {
+		const result = await page.evaluate(async ({ playing, pauseDuringResume, speed }) => {
 			const path = '/src/lib/render/selected-media.ts';
 			const { selectMedia } = await import(/* @vite-ignore */ path);
 			const recoveryPath = '/src/lib/render/media-recovery.ts';
 			const { isMediaRecovering } = await import(/* @vite-ignore */ recoveryPath);
+			const stretchedPath = '/src/lib/render/stretched-audio.ts';
+			const { stretchState } = await import(/* @vite-ignore */ stretchedPath);
 			const modulePath = '/media-test-deps.js';
 			const { Input, BlobSource, ALL_FORMATS } = await import(/* @vite-ignore */ modulePath);
 			const file = document.querySelector('input')!.files![0];
@@ -452,9 +466,12 @@ for (const [playing, pauseDuringResume] of [[false, false], [true, false], [true
 			const cleanup = await selectMedia(video, file, track, { onError: (e: Error) => failures.push(e.message) });
 			video.currentTime = 20;
 			await wait(() => !video.seeking && video.readyState >= 2);
-			const rateChanged = new Promise(resolve => video.addEventListener('ratechange', resolve, { once: true }));
-			video.playbackRate = 1.5;
-			await rateChanged;
+			if (speed !== 1) {
+				// Another speed attaches the media again, with the track played stretched: the failures are of that.
+				const own = video.src;
+				video.playbackRate = speed;
+				await wait(() => video.src !== own && video.readyState >= 2 && !video.seeking && video.playbackRate === speed);
+			}
 			video.volume = 0.4;
 			if (playing) await video.play();
 			if (pauseDuringResume) {
@@ -478,17 +495,17 @@ for (const [playing, pauseDuringResume] of [[false, false], [true, false], [true
 				await wait(() => video.paused === (!playing || pauseDuringResume));
 				positions.push(video.currentTime);
 			}
-			const state = { paused: video.paused, rate: video.playbackRate, volume: video.volume, muted: video.muted };
+			const state = { paused: video.paused, rate: video.playbackRate, volume: video.volume, muted: video.muted, stretched: !!stretchState()?.playing };
 			await wait(() => media.readyState === 'open' && Array.from(media.sourceBuffers).every(buffer => !buffer.updating));
 			media!.endOfStream('decode');
 			await wait(() => failures.length > 0);
 			cleanup();
 			MediaSource.prototype.addSourceBuffer = add;
 			return { state, positions, failures, roomInputs, cleared: !video.getAttribute('src') };
-		}, { playing, pauseDuringResume });
+		}, { playing, pauseDuringResume, speed });
 		expect(result.positions).toHaveLength(2);
 		for (const position of result.positions) expect(position).toBeGreaterThanOrEqual(20);
-		expect(result.state).toEqual({ paused: !playing || pauseDuringResume, rate: 1.5, volume: 0.4, muted: true });
+		expect(result.state).toEqual({ paused: !playing || pauseDuringResume, rate: speed, volume: 0.4, muted: true, stretched: speed !== 1 });
 		expect(result.failures).toHaveLength(1);
 		// A real user pause may be delivered after recovery ends; restoration itself must
 		// never publish play, seek or rate commands, nor duplicate that pause.

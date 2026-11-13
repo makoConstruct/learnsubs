@@ -72,6 +72,15 @@ the install if a patch no longer applies). A patched package is pinned to the ex
   skipped 20-140 ms about every 3 s and ran ahead of the picture; the sample sinks (/get's extraction, the audio
   fingerprint) silenced the rest. Opus frames now take their duration from their TOC byte, other codecs that of the
   cluster's last lace with one. `src/lib/media/matroska-lacing.spec.ts` checks the behaviour, not the patch.
+- `signalsmith-stretch+1.3.2.patch` (`SignalsmithStretch.mjs`, the file the site serves to the audio worklet that
+  stretches a film's audio at another speed): its processor read audio added in more than one buffer from the wrong place whenever the
+  stretch's input window lay across two of them, and threw once that ran past the window, which silenced it for
+  good. The audio is added a fifth of a second at a time, so that was at once. At a rate of exactly 1 the processor
+  now plays its input untouched, crossfaded over 10 ms with the stretched sound where the rate comes to or leaves 1:
+  its own output there is the input with every phase made anew (not the near-identity the C++ library's `process()`
+  gives), which blurs transients, and a film stays on the stretcher at 1x once its speed has been changed. The patch
+  also puts the library's MIT notice at the head of the file, which the npm package leaves out. `src/lib/render/stretched-audio.ts` speaks
+  the processor's message format directly, so the version is pinned for that too.
 
 When upgrading mediabunny (check its releases now and then, `npm view mediabunny version`): install the new version
 exactly, then `npx vitest run src/lib/media/matroska-lacing.spec.ts` with the patch reversed (`npx patch-package
@@ -79,6 +88,10 @@ exactly, then `npx vitest run src/lib/media/matroska-lacing.spec.ts` with the pa
 if no patch is left). If it fails, port the patch to the new version (edit the file, `npx patch-package mediabunny`,
 remove the old patch file) and run the unit tests and the media e2e specs (`selected-media`, `audio-extraction`,
 `audio`, `library-fingerprint`).
+
+When upgrading signalsmith-stretch: install the new version exactly and run `e2e/stretched-audio.spec.ts` with the
+patch reversed. If all but `at exactly 1x…` pass, the buffer fix is upstream; the 1x pass-through and the notice
+stay ours unless the package has them. If the processor's messages have changed, `stretched-audio.ts` changes with them.
 
 ## Generating on this machine
 
@@ -337,6 +350,17 @@ seeks create a fresh decoding pipeline, including seeks within buffered ranges. 
 SourceBuffers so audio encoder priming cannot reset video decoding at segment boundaries. Remaining decoder errors rebuild the media
 attachment at the same position, preserving speed and play/pause state, with at most two automatic recovery
 attempts per attachment. Recovery events do not change the cowatching room's playback.
+The player's speeds are 0.6, 0.7, 0.8, 1, 1.2 and 1.5x (`SPEEDS`, `src/lib/render/playback.ts`). At any but 1x the
+selected audio is not stretched by the browser, whose own stretch doubles and smears the consonants of slowed
+speech: the track is decoded and played through Signalsmith Stretch (a phase vocoder, in an AudioWorklet) by
+`src/lib/render/stretched-audio.ts`, and the video is attached with silence encoded in the track's place. The video
+element stays the only clock: the stretch is trimmed a few percent either way to keep what is heard on what is shown
+(`stretch-follow.ts`), using the context's output timestamp for the delay to the speakers. The first change of speed
+attaches the media again in that form, as a decoder recovery does, at the same position and speed; from then on the
+film stays in it, at 1x too (where the patched worklet plays the track untouched), until the film or its audio
+track changes. Where an audio context can't run (no gesture yet, no AudioWorklet, a track the browser can't decode
+to PCM) the browser's own stretch plays as before. `e2e/stretched-audio.spec.ts` measures the sound against the picture with a
+film of tone bursts; STRETCH_REPORT=<directory> keeps its numbers and recordings.
 Delayed or early-ending audio is padded with silence on the original video timeline. New transcription
 exports also preserve this silence; previously generated subtitles may need regeneration. `e2e/audio-extraction.spec.ts` checks decoded PCM timing and playback outside audio coverage.
 Persistent failures still report an error; this cannot repair damaged files or unsupported browser codecs.

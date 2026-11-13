@@ -4,6 +4,8 @@ import {
 } from 'mediabunny';
 import { AudioRun, remux, type AudioPlan } from './media-segment';
 import { beginMediaRecovery } from './media-recovery';
+import { primeStretch, stretchAudio, whenStretchCanPlay } from './stretched-audio';
+export { stretchState as stretchedAudioState } from './stretched-audio';
 import { t } from '../i18n/index.svelte';
 import { MAX_SEGMENT_SECONDS, READ_AHEAD_SECONDS } from './read-ahead';
 
@@ -12,6 +14,7 @@ const LOCAL_READ_AHEAD_SECONDS = 60;
 const KEEP_BEHIND_SECONDS = 8;
 const LOCAL_KEEP_BEHIND_SECONDS = 30;
 const attachments = new WeakMap<HTMLVideoElement, () => void>();
+const sampleRates = new WeakMap<HTMLVideoElement, number>(); // of the audio track each video plays
 /** MediaSource, or where only Apple's ManagedMediaSource exists (iPhone Safari), that: the same API for what this does.
  * Undefined where neither does. */
 const mediaSource = (): typeof MediaSource | undefined =>
@@ -20,6 +23,18 @@ const mediaSource = (): typeof MediaSource | undefined =>
 /** How the selected media is being played, for problem reports. */
 export type MediaInfo = { videoCodec: string | null; audioCodec: string | null; mime: string; plan: string; duration: number; restarts: number };
 type PlaybackOptions = { readonly signal?: AbortSignal; readonly onError?: (error: Error) => void; readonly onInfo?: (info: MediaInfo) => void };
+type Sound = Awaited<ReturnType<typeof stretchAudio>>;
+/** `stretch`: play the audio stretched, apart from the video, if that can be done: `onSound` says whether it was. */
+type AttachOptions = PlaybackOptions & {
+	readonly stretch?: boolean; readonly onSound?: (sound: Sound, sampleRate: number) => void; readonly onStretchLost?: (again: boolean) => void;
+};
+
+/** For the gesture that changes the film's speed: where an audio context may only start in a gesture, it starts in
+ * this one. */
+export function prepareStretchedAudio(video: HTMLVideoElement) {
+	const rate = sampleRates.get(video);
+	if (rate) primeStretch(rate);
+}
 
 /** The browser can't play the file's video at all, whatever the audio. */
 export class UnsupportedVideo extends Error { override name = 'UnsupportedVideo'; }
@@ -65,10 +80,32 @@ export async function selectMedia(
 		if (options.onError) options.onError(error);
 		else video.dispatchEvent(new ErrorEvent('error', { error, message: error.message }));
 	};
+	// At any speed but 1x the selected audio is stretched apart from the video (stretched-audio.ts), which plays
+	// silence in its place. The first change of speed attaches the media again in that form, as a decoder reset does,
+	// and it stays in it (`engaged`) for as long as this film and track play, at 1x too: going back would attach it
+	// once more. `stretched` is the form in place. A browser or track that can't do it, or one waiting for a gesture,
+	// plays as it always has.
+	let stretched = false, engaged = false, stretchable = true, blocked = false;
+	const stretch = (rate: number) => stretchable && !blocked && (rate !== 1 || engaged);
+	const reattach = () => {
+		if (connecting || lifecycle.signal.aborted || stretch(video.playbackRate) === stretched) return;
+		const restart = new PlaybackRestart(video, false);
+		stop?.();
+		void connect(restart).catch(report);
+	};
+	const waitForGesture = (sampleRate: number) => {
+		if (blocked) return;
+		blocked = true;
+		whenStretchCanPlay(sampleRate, lifecycle.signal, () => { blocked = false; reattach(); });
+	};
+	// Not before every listener has seen the viewer's change of speed on the video as it was: a watch-together session
+	// publishes it from there, and takes nothing from a video that is being restored.
+	video.addEventListener('ratechange', () => setTimeout(reattach, 0), { signal: lifecycle.signal });
 	const connect = async (failure?: Error) => {
 		connecting = true;
 		let resume: PlaybackRestart | undefined;
 		let restored: (() => void) | undefined;
+		let connected = false;
 		try {
 			for (;;) {
 				if (lifecycle.signal.aborted) throw new DOMException('Selected media was replaced.', 'AbortError');
@@ -80,8 +117,21 @@ export async function selectMedia(
 				pending = undefined;
 				const failed = new AbortController();
 				try {
+					stretched = false;
 					stop = await attachMedia(video, source, audioTrack, {
 						signal: lifecycle.signal,
+						stretch: stretch(resume?.rate ?? video.playbackRate),
+						onSound: (sound, sampleRate) => {
+							stretched = engaged = sound === 'stretched';
+							if (sound === 'unavailable') stretchable = false;
+							if (sound === 'blocked') waitForGesture(sampleRate);
+						},
+						onStretchLost: (again) => {
+							// Back to the video's own audio; at 1x it stays there.
+							engaged = false;
+							if (again) waitForGesture(sampleRates.get(video) ?? 0); else stretchable = false;
+							reattach();
+						},
 						onInfo: (info) => options.onInfo?.({ ...info, restarts: attempts }),
 						onError: (error) => {
 							if (connecting) { pending = error; failed.abort(); }
@@ -105,12 +155,17 @@ export async function selectMedia(
 						}
 						if (pending) throw pending;
 					}
+					connected = true;
 					return;
 				} catch (error) {
 					failure = pending ?? (error instanceof Error ? error : new Error(String(error)));
 				}
 			}
-		} finally { connecting = false; restored?.(); }
+		} finally {
+			connecting = false; restored?.();
+			// The rate may have crossed 1x, or the stretched audio been lost, while this was attaching.
+			if (connected) reattach();
+		}
 	};
 	try { await connect(); return cleanup; }
 	catch (error) { cleanup(); throw error; }
@@ -124,7 +179,7 @@ export async function selectMedia(
  */
 async function attachMedia(
 	video: HTMLVideoElement, source: Blob | string, audioTrack: number,
-	options: PlaybackOptions, startTime: number
+	options: AttachOptions, startTime: number
 ): Promise<() => void> {
 	if (options.signal?.aborted) throw new DOMException('Selected media was replaced.', 'AbortError');
 	const Source = mediaSource();
@@ -205,8 +260,17 @@ async function attachMedia(
 		const duration = await input.computeDuration([visual, audio]);
 		active();
 		if (!Number.isFinite(duration) || duration <= 0) throw new Error(t('watch.error.noDuration'));
-		const { mime, plan } = await playbackAudio(audio, codecs[0], codecs[1], duration, active);
-		options.onInfo?.({ videoCodec: codecs[0], audioCodec: codecs[1], mime, plan: plan.kind === 'copy' ? 'copy' : `encode:${plan.config.codec}${plan.config.transform ? `:${plan.config.transform.numberOfChannels}ch` : ''}`, duration, restarts: 0 });
+		sampleRates.set(video, audio.sampleRate);
+		let { mime, plan } = await playbackAudio(audio, codecs[0], codecs[1], duration, active, !!options.stretch);
+		if (options.stretch) {
+			const silent = plan.kind === 'encode' && plan.silent;
+			const sound = silent ? await stretchAudio(video, audio, startTime, lifecycle.signal, (again) => options.onStretchLost?.(again)) : 'unavailable';
+			active();
+			options.onSound?.(sound, audio.sampleRate);
+			if (silent && sound !== 'stretched') ({ mime, plan } = await playbackAudio(audio, codecs[0], codecs[1], duration, active, false));
+		}
+		const how = plan.kind === 'copy' ? 'copy' : plan.silent ? 'stretch' : `encode:${plan.config.codec}${plan.config.transform ? `:${plan.config.transform.numberOfChannels}ch` : ''}`;
+		options.onInfo?.({ videoCodec: codecs[0], audioCodec: codecs[1], mime, plan: how, duration, restarts: 0 });
 		await opened;
 		active();
 		const buffers = [media.addSourceBuffer(`video/mp4; codecs="${codecs[0]}"`), media.addSourceBuffer(mime)];
@@ -276,7 +340,7 @@ async function attachMedia(
 				// A segment starting where the run's audio ends continues it; any other starts a new run (a seek, an eviction,
 				// or a segment whose appends never happened).
 				const start = Math.max(0, first.timestamp);
-				if (plan.kind === 'encode' && run?.end !== start) { dropRun(); run = new AudioRun(audio, plan.config, start); }
+				if (plan.kind === 'encode' && run?.end !== start) { dropRun(); run = new AudioRun(audio, plan.config, start, plan.silent); }
 				const segment = await remux(visual, audio, plan, first, end, until, segmentActive, (current) => { outputs.push(current); }, !continuous, run);
 				outputs = [];
 				active();
@@ -370,8 +434,10 @@ async function attachMedia(
 	}
 }
 
+/** How the video element gets its audio. `silent`: as silence, the track itself being decoded and played stretched
+ * (stretched-audio.ts): where it can't be decoded, or no silence encoded, the answer is the plan without it. */
 async function playbackAudio(
-	audio: InputAudioTrack, videoCodec: string | null, audioCodec: string | null, duration: number, active: () => void
+	audio: InputAudioTrack, videoCodec: string | null, audioCodec: string | null, duration: number, active: () => void, silent = false
 ): Promise<{ readonly mime: string; readonly plan: AudioPlan }> {
 	const supported = (mime: string) => !!mediaSource()?.isTypeSupported(mime);
 	const mimeFor = (codec: string | null) => `audio/mp4; codecs="${codec}"`;
@@ -381,9 +447,8 @@ async function playbackAudio(
 	// so missing lead-ins and tails can be represented by actual silent samples.
 	const coversVideo = await audio.getFirstTimestamp() <= 0 && await audio.computeDuration() >= duration;
 	active();
-	if (coversVideo && audioCodec && supported(mimeFor(audioCodec))) {
-		return { mime: mimeFor(audioCodec), plan: { kind: 'copy' } };
-	}
+	const copy = coversVideo && audioCodec && supported(mimeFor(audioCodec)) ? { mime: mimeFor(audioCodec), plan: { kind: 'copy' } as const } : null;
+	if (copy && !silent) return copy;
 	if (audio.codec === 'ac3' || audio.codec === 'eac3') {
 		const { registerAc3Decoder } = await import('@mediabunny/ac3');
 		active();
@@ -400,11 +465,12 @@ async function playbackAudio(
 				if (supported(mime) && await canEncodeAudio(codec, { numberOfChannels, sampleRate: audio.sampleRate, quality })) {
 					active();
 					const transform = numberOfChannels !== audio.numberOfChannels ? { transform: { numberOfChannels } } : {};
-					return { mime, plan: { kind: 'encode', config: { codec, quality, ...transform } } };
+					return { mime, plan: { kind: 'encode', config: { codec, quality, ...transform }, silent } };
 				}
 			}
 		}
 	}
+	if (copy) return copy;
 	throw new Error(t('watch.error.unsupportedCodecs', { video: videoCodec, audio: audioCodec ?? audio.codec ?? t('watch.error.unknownAudioName') }));
 }
 

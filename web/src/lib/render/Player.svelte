@@ -28,7 +28,7 @@
 	import { t } from '../i18n/index.svelte';
 	import { errorText } from '../errors';
 
-	import { currentCue, mediaRange, backwardTime, forwardTime, type CueRange } from './playback';
+	import { currentCue, mediaRange, backwardTime, forwardTime, SPEEDS, type CueRange } from './playback';
 	import { fullscreenActivity } from './fullscreenActivity';
 	import { toAss } from './ass';
 	import { sideScript } from './han-script';
@@ -175,6 +175,13 @@
 	$effect(() => { const u = url; if (!src) return () => URL.revokeObjectURL(u); });
 	let resumeAudio: { source: Blob | string; time: number; paused: boolean } | undefined;
 	let mediaInfo = $state.raw<MediaInfo | null>(null); // how selected audio is played (selected-media.ts)
+	let media: typeof import('./selected-media') | undefined; // once it has loaded
+	function setSpeed(speed: number) {
+		// At another speed the audio is played through an audio context (stretched-audio.ts), which some browsers start
+		// only in a gesture.
+		if (speed !== 1) media?.prepareStretchedAudio(video);
+		void player.store.setPlaybackRate(speed);
+	}
 	$effect(() => {
 		const source = src ?? file, track = selectedAudio;
 		if (!source || track == null) return;
@@ -182,7 +189,7 @@
 		const abort = new AbortController();
 		let dispose: (() => void) | undefined;
 		error = ''; mediaInfo = null;
-		void import('./selected-media').then(({ selectMedia }) => selectMedia(video, source, track, {
+		void import('./selected-media').then((loaded) => (media = loaded).selectMedia(video, source, track, {
 			signal: abort.signal, onError: (e) => { if (!abort.signal.aborted) error = e.message; },
 			onInfo: (info) => { if (!abort.signal.aborted) mediaInfo = info; }
 		})).then((stop) => {
@@ -302,7 +309,7 @@
 	// Problem reports: how the video is playing, and which subtitles are on. The form can't open over the expanded
 	// player (it makes the rest of the page inert) or in fullscreen, so those end first.
 	provide('player', () => ({ data: {
-		source: file ? 'file' : 'stream', name, playback: video && playback(), plain, selectedAudio, mediaInfo, offset: safeOffset, fileOffset,
+		source: file ? 'file' : 'stream', name, playback: video && playback(), plain, selectedAudio, mediaInfo, stretchedAudio: media?.stretchedAudioState(), offset: safeOffset, fileOffset,
 		video: video && { readyState: video.readyState, networkState: video.networkState, error: video.error && { code: video.error.code, message: video.error.message },
 			buffered: Array.from({ length: Math.min(video.buffered.length, 10) }, (_, i) => [video.buffered.start(i), video.buffered.end(i)]),
 			width: video.videoWidth, height: video.videoHeight },
@@ -466,8 +473,8 @@
 				<span class="clock"><media-time type="current"></media-time><span class="duration"> / <media-time type="duration"></media-time></span></span>
 				<span class="spacer"></span>
 				<div class="speed-control" title={t('watch.player.speed')} inert={locked}>
-					<select aria-label={t('watch.player.speed')} value={rate} onchange={(e) => player.store.setPlaybackRate(Number(e.currentTarget.value))}>
-					{#each [0.5, 0.75, 1, 1.25, 1.5, 2] as speed}<option value={speed}>{speed}×</option>{/each}
+					<select aria-label={t('watch.player.speed')} value={rate} onchange={(e) => setSpeed(Number(e.currentTarget.value))}>
+					{#each SPEEDS as speed}<option value={speed}>{speed}×</option>{/each}
 					</select>
 					<PlayerIcon name="chevron" />
 				</div>

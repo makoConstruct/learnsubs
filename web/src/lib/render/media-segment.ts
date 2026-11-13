@@ -11,7 +11,10 @@ const MAX_SEGMENT_BYTES = 32 * 1024 * 1024;
 // An encoded run writes its audio out in fragments of at least this long, so each segment's audio is appended with
 // that segment, less at most this much (and the encoder's lookahead), which comes with the next.
 const FRAGMENT_SECONDS = 0.25;
-export type AudioPlan = { readonly kind: 'copy' } | { readonly kind: 'encode'; readonly config: AudioEncodingConfig };
+/** `silent`: the track's audio is played elsewhere (stretched-audio.ts), and the video gets silence in its place.
+ * With an audio track the video keeps time by the audio device, as the stretched audio does, and stays a video with
+ * sound to the browser (Chrome may pause one that has none while its tab is hidden). */
+export type AudioPlan = { readonly kind: 'copy' } | { readonly kind: 'encode'; readonly config: AudioEncodingConfig; readonly silent?: boolean };
 
 /** The selected audio, decoded and encoded continuously from `start` (where playback loaded or seeked to) through the
  * segments that follow on from there, into one fragmented MP4. Encoding each segment afresh primed a new encoder at
@@ -24,26 +27,29 @@ export class AudioRun {
 	private readonly samples: AsyncGenerator<AudioSample>;
 	private chunks: Uint8Array<ArrayBuffer>[] = [];
 	private written = 0;
+	private fragments = false; // whether a fragment has been written: before the first, there is no init segment either
 	private position: number; // where the audio added so far ends
 	private carry: AudioSample | undefined; // a decoded sample that reaches past the last `until`
 	private active: () => void = () => {};
 	private started = false;
 	private finished = false;
 
-	constructor(private readonly audio: InputAudioTrack, config: AudioEncodingConfig, start: number) {
+	constructor(private readonly audio: InputAudioTrack, config: AudioEncodingConfig, private readonly start: number, silent = false) {
 		this.end = this.position = start;
 		const target = new StreamTarget(new WritableStream({
 			write: ({ data, position }) => {
 				this.active();
 				if (position !== this.written) throw new Error('The remuxer produced non-streamable media.');
 				this.written += data.byteLength;
+				this.fragments ||= hasBox(data, 'moof');
 				this.chunks.push(data.slice());
 			}
 		}));
 		this.output = new Output({ format: new Mp4OutputFormat({ fastStart: 'fragmented', minimumFragmentDuration: FRAGMENT_SECONDS }), target });
 		this.source = new AudioSampleSource(config);
 		this.output.addAudioTrack(this.source);
-		this.samples = audioSamples(audio, start, Infinity, () => this.active());
+		// With no samples, everything a segment asks for is filled with silence.
+		this.samples = silent ? (async function* (): AsyncGenerator<AudioSample> {})() : audioSamples(audio, start, Infinity, () => this.active());
 	}
 
 	/** Adds the audio up to `until` (and with `last`, everything the encoder still holds), and returns the bytes written
@@ -72,6 +78,12 @@ export class AudioRun {
 		if (!this.carry || last) { await addSilence(this.source, this.position, until, this.audio, active); this.position = Math.max(this.position, until); }
 		this.end = until;
 		if (last) { this.finished = true; this.source.close(); await this.output.finalize(); }
+		// The encoder writes behind what it is given. A run's first bytes carry its init segment, which a video restored
+		// at a position waits for before it can seek there: silence is added faster than it is encoded, so wait for them.
+		for (const deadline = performance.now() + 3000; !this.fragments && until - this.start > 2 * FRAGMENT_SECONDS && performance.now() < deadline;) {
+			await new Promise((resolve) => setTimeout(resolve, 4));
+			active();
+		}
 		const bytes = new Uint8Array(this.chunks.reduce((n, c) => n + c.byteLength, 0));
 		if (bytes.byteLength > MAX_SEGMENT_BYTES) throw new Error(t('watch.error.segmentTooBig'));
 		let at = 0;
@@ -188,6 +200,13 @@ export async function remux(
 	audioSource.close();
 	await Promise.all([video.output.finalize(), sound.output.finalize()]);
 	return { video: video.bytes(), audio: sound.bytes() };
+}
+
+/** Whether what the muxer wrote has a box of this type in it (it writes whole boxes, a few at a time). */
+function hasBox(data: Uint8Array, type: string): boolean {
+	const code = [...type].map((c) => c.charCodeAt(0));
+	for (let i = 4; i + 4 <= data.length; i++) if (data[i] === code[0] && data[i + 1] === code[1] && data[i + 2] === code[2] && data[i + 3] === code[3]) return true;
+	return false;
 }
 
 function hasHevcRasl(data: Uint8Array, config: VideoDecoderConfig): boolean {
