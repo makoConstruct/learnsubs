@@ -224,6 +224,4 @@ table.list{width:100%;border-collapse:collapse;min-width:640px;font-size:15px}
 .player:fullscreen{display:grid;place-items:center;clip-path:none}
 .player:fullscreen .frame{max-height:100vh;width:min(100vw,calc(100vh * var(--ar)))}
 .player-bar{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:14px;font-size:14px}
-.player-bar label{display:inline-flex;gap:8px;align-items:center}
-.player-bar input[type=number]{width:6em;font:13px var(--mono);padding:4px 6px;border:var(--line) solid var(--soft);background:var(--bg);color:var(--ink)}
 .error{color:var(--warn)}

@@ -178,15 +178,17 @@ test('watch explains that learnsubs are optional, and asks only for a video', as
 	await expect(page.locator('input[type=file]')).toHaveCount(0);
 });
 
-test('a plain video neither takes nor loses a learnsub\'s kept offset for the file', async ({ page }) => {
+test('a plain video\'s timing offset is set in its subtitles dialog, and kept for the file', async ({ page }) => {
 	await open(page);
 	const key = () => page.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith('plain-subs:'))!);
 	const stored = async () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), await key());
 	await expect.poll(stored).toMatchObject({ offset: 0, visible: true });
-	await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ learnsubNudge: -0.5 })), await key());
+	await page.getByRole('button', { name: 'Subtitles', exact: true }).click();
+	await page.getByLabel('Timing offset').fill('0.5');
+	await expect.poll(stored).toMatchObject({ offset: 0.5, visible: true });
 	await open(page);
-	await expect(page.getByLabel('Timing offset')).toHaveValue('0');
-	await expect.poll(stored).toMatchObject({ offset: 0, visible: true, learnsubNudge: -0.5 });
+	await page.getByRole('button', { name: 'Subtitles', exact: true }).click();
+	await expect(page.getByLabel('Timing offset')).toHaveValue('0.5');
 });
 
 test('the first video on a plain player is looked up by itself, and a match opens with the same file', async ({ page }) => {
@@ -194,7 +196,7 @@ test('the first video on a plain player is looked up by itself, and a match open
 	await page.addInitScript(() => { (window as unknown as { fakeEntryMatches: boolean }).fakeEntryMatches = true; });
 	await choose(page);
 	await expect(page).toHaveURL(/\/watch\?entry=1$/); // no click
-	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect(page.getByLabel('Spoken words', { exact: true })).toBeVisible();
 	await expect(page.locator('.prompt')).toHaveCount(0);
 	expect(await duration(page)).toBe(24);
 });
@@ -216,7 +218,7 @@ test('with no exact copy the video plays, the player says so and links to making
 	await expect(none).toBeVisible();
 	await prompt.getByRole('button', { name: 'Close' }).click();
 	await expect(prompt).toHaveCount(0);
-	await expect(page.getByLabel('Timing offset')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toBeVisible();
 });
 
 /** Drops `path` on the player's video, as a file dragged from the desktop. */
@@ -245,7 +247,7 @@ test('a video dropped on the player goes on with its learnsub from the archive, 
 	await matches(true);
 	await drop(page, film);
 	await expect(page).toHaveURL(/\/watch\?entry=1$/);
-	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect(page.getByLabel('Spoken words', { exact: true })).toBeVisible();
 	await ready(page);
 	expect(await duration(page)).toBe(24);
 	await expect(prompt).toHaveCount(0);
@@ -254,7 +256,7 @@ test('a video dropped on the player goes on with its learnsub from the archive, 
 	await matches(false);
 	await drop(page, silent);
 	await expect(page).toHaveURL(/\/watch$/);
-	await expect(page.getByLabel('Timing offset')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toBeVisible();
 	await ready(page);
 	expect(await duration(page)).toBe(6);
 	await expect(prompt.getByText('No learnsub in the archive matches this file.')).toBeVisible();
@@ -272,7 +274,6 @@ test('the Player link from an entry is really plain, and shares no learnsub; an 
 	await page.getByRole('link', { name: 'Player', exact: true }).click();
 	await expect(page).toHaveURL(/\/watch$/);
 	await expect(page.locator('.subs-layer')).toHaveCount(0);
-	await expect(page.getByLabel('Timing offset')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toBeVisible();
 	await seek(page, 3);
 	await expect(page.locator('.plain-subtitles')).toHaveText('Hello there');
@@ -280,7 +281,7 @@ test('the Player link from an entry is really plain, and shares no learnsub; an 
 	await page.evaluate(() => { const a = document.createElement('a'); a.href = '/watch?entry=1'; a.id = 'to-entry'; a.textContent = 'entry'; document.body.append(a); });
 	await page.locator('#to-entry').click();
 	await expect(page).toHaveURL(/\/watch\?entry=1$/);
-	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect(page.getByLabel('Spoken words', { exact: true })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toHaveCount(0);
 	await seek(page, 3);
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
@@ -413,7 +414,7 @@ test('the subtitle size scales plain subtitles', async ({ page }, testInfo) => {
 	await expect(subtitles).toHaveText('Hello there');
 	const size = () => subtitles.evaluate((s) => parseFloat(getComputedStyle(s).fontSize));
 	const before = await size();
-	await page.getByLabel('Subtitle size').selectOption('200');
+	await page.getByLabel('Subtitle size', { exact: true }).selectOption('200');
 	await expect.poll(size).toBeCloseTo(before * 2, 1);
 	await page.locator('.learn-player').screenshot({ path: testInfo.outputPath('plain-200.png') });
 });

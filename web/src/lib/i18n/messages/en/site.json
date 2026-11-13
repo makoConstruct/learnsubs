@@ -175,7 +175,7 @@
 	"site.reading.vowels": "Vowel marks",
 	"site.readings.missing": "{aids}: none in this learnsub, which may have been made before readings were kept.",
 	"site.script.latin": "Latin script",
-	"site.download": "Download",
+	"site.download": "Export learnsub",
 	"site.downloadAss": "Include in .ass:",
 	"site.downloadSubs": "Subtitles for VLC/mpv (.ass)",
 	"site.series.noVideo": "This file does not contain readable video. Choose another file.",

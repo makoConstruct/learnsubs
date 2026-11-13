@@ -5,7 +5,7 @@
 	// "Report this" by an error, or a question where a result may be wrong ("Wrong match?"): opens the report form
 	// about `category`, with the error shown as `detail`. `onreport` replaces opening it (the player leaves fullscreen first).
 	let { label = 'this', category, detail, onreport }: {
-		label?: 'this' | 'wrongMatch' | 'tracks' | 'sync'; category?: Category; detail?: string;
+		label?: 'this' | 'wrongMatch' | 'tracks'; category?: Category; detail?: string;
 		onreport?: (request: { category?: Category; about: string; detail?: string }) => void;
 	} = $props();
 	const about = $derived(label === 'this' ? 'error' : label);

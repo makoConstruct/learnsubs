@@ -2,8 +2,10 @@
 	import type { EmbeddedSubtitle } from '../subs/embedded';
 	import { trackLabel } from './track-choice';
 	import { t } from '../i18n/index.svelte';
-	let { tracks, selected, visible, onselect, onopen, onreport }: {
+	let { tracks, selected, visible, offset = $bindable(), onselect, onopen, onreport }: {
 		tracks: readonly EmbeddedSubtitle[]; selected: number | null; visible: boolean;
+		/** seconds the subtitles are shown later than their own times: the film's file may not be the one they were timed to */
+		offset?: number;
 		onselect: (track: number | null) => void; onopen: (open: boolean) => void; onreport?: () => void;
 	} = $props();
 	let dialog: HTMLDialogElement;
@@ -22,6 +24,7 @@
 		{/each}
 		{#if !tracks.length}<p class="dim small">{t('watch.subtitles.none')}</p>{/if}
 	</div>
+	{#if tracks.length}<label class="offset">{t('watch.player.timingOffset')} <input type="number" step="0.05" bind:value={offset} /> {t('watch.player.seconds')}</label>{/if}
 	{#if onreport}<button class="linkbtn small report" type="button" onclick={() => { dialog.close(); onreport(); }}>{t('report.tracks')}</button>{/if}
 </dialog>
 
@@ -35,5 +38,7 @@
 	input { margin-top: 6px; }
 	small { display: block; color: var(--dim); margin-top: 4px; }
 	.unsupported { color: var(--dim); cursor: default; }
+	.offset { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 16px; border-top: var(--line) solid var(--soft); cursor: default; }
+	.offset input { width: 6em; margin: 0; font: 13px var(--mono); padding: 4px 6px; border: var(--line) solid var(--soft); background: var(--bg); color: var(--ink); }
 	.report { margin-top: 12px; color: var(--dim); }
 </style>

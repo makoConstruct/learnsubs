@@ -305,16 +305,23 @@ track number use the saved job/entry selection, or otherwise prefer the learnsub
 browser's default dub. The local watch page offers an audio override for learnsubs too; changing it preserves the
 playback position and play/pause state, and starting a shared session fixes that choice for all viewers.
 
-Both `/watch` and completed `/job/<id>` pages offer a **Download** menu: **Subtitles for VLC/mpv (.ass)**.
-Completed jobs lead with **Watch it**; Japanese reading choices for the ASS export are inside the download menu.
+Both `/watch` and completed `/job/<id>` pages offer an **Export learnsub** menu: **Subtitles for VLC/mpv (.ass)**.
+Completed jobs lead with **Watch it**; Japanese reading choices for the ASS export are inside that menu.
 Archive downloads require the matching movie/key, and no plaintext copy is published to the server.
 
-Learnsubs with multiple translations default to supplied subtitles when showing one track.
-Enabling **Show both** selects gloss as the lower translation; disabling it selects supplied subtitles again.
-Choose the **Lower translation**; the other track is shown above automatically. Each position retains its own source/translation pairing,
-timing, highlighting and reading aids. Navigation, repeat and the single-track ASS download use the bottom
-translation. Manual translation choices apply until the display mode changes. These display choices are local to the player.
-Download and Watch together share an action row below the subtitle settings.
+Under the player, the subtitle lines are a row of chips (`LineChip.svelte`), always in the order translation, spoken
+words, reading over the words, romanized line. A chip's name shows or hides its line, and − / + (or the list between
+them) sizes it; its icon (`LineIcon.svelte`) draws where the line sits. The translation chip holds both places a
+translation can have: under the spoken words, and at the picture's top. Its second half brings the other translation
+in at the top or takes it out, leaving the lower one where it is, and ⇅ puts the other one under the words (alone, if
+only one is shown); a learnsub with three or more names the lower one in a list. Both share one size. Learnsubs with
+multiple translations open on supplied subtitles alone, or on a gloss under them where the viewer's language has both;
+what the viewer then chooses is kept as how films open. Each position retains its own source/translation pairing,
+timing, highlighting and reading aids. Navigation, repeat and the single-track ASS export use the lower translation.
+These display choices are local to the player. A learnsub is timed by the offset it carries for its audio track, with
+nothing to adjust by hand; a video's own subtitles have a timing offset in their dialog. The audio track is a chip at
+the end of the lines' row where it fits, and at the start of a row of its own where it doesn't. Change video, Watch together and Export learnsub share an action row below
+the chips, and under that are the lesser links: reporting a track or a match, adding a gloss in another language.
 
 Selected audio is applied to the original Blob or peer range URL through bounded MediaSource segments: video is
 copied without re-encoding, audio is copied when supported or encoded at high quality without changing its channel
@@ -331,8 +338,7 @@ SourceBuffers so audio encoder priming cannot reset video decoding at segment bo
 attachment at the same position, preserving speed and play/pause state, with at most two automatic recovery
 attempts per attachment. Recovery events do not change the cowatching room's playback.
 Delayed or early-ending audio is padded with silence on the original video timeline. New transcription
-exports also preserve this silence; previously generated subtitles may need their File sync offset adjusted
-or regeneration. `e2e/audio-extraction.spec.ts` checks decoded PCM timing and playback outside audio coverage.
+exports also preserve this silence; previously generated subtitles may need regeneration. `e2e/audio-extraction.spec.ts` checks decoded PCM timing and playback outside audio coverage.
 Persistent failures still report an error; this cannot repair damaged files or unsupported browser codecs.
 
 `e2e/plain-player.spec.ts` exercises optional learnsubs, embedded multi-track files, cue navigation, per-viewer subtitles and seed recovery.

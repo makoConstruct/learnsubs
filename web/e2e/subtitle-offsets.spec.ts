@@ -107,7 +107,7 @@ async function visit(page: Page, video: string | { name: string; mimeType: strin
 	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await page.goto(`${base}offset-test?entry=42`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(video);
-	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect(page.locator('.learn-player')).toBeVisible();
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 }
 /** Same picture and sound, another fingerprint. */
@@ -126,11 +126,25 @@ async function seek(page: Page, time: number) {
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.seeking)).toBe(false);
 }
 
-test('applies the stored correction to rendering, navigation and loops, then shares manual adjustments', async ({ page }) => {
+/** The subtitles run `offset` seconds ahead of their own times: the first cue, at 2 s, comes on at 2 - offset. */
+async function expectOffset(page: Page, offset: number) {
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+	const shown = page.locator('.subs-layer[data-position="bottom"] .blk');
+	await seek(page, 2 - offset - 0.2);
+	await expect(shown).toHaveCount(0);
+	await seek(page, 2 - offset + 0.2);
+	await expect(shown).toHaveCount(1);
+}
+/** The translation chip: what is under the spoken words, then what is, or could be, at the picture's top. */
+const translationChip = (page: Page) => page.getByRole('group', { name: 'Translation', exact: true });
+const lower = (page: Page) => translationChip(page).locator('> :first-child');
+const upper = (page: Page) => translationChip(page).locator('button[aria-pressed]');
+const putLower = (page: Page, name: string) => page.getByRole('button', { name: `Lower translation: ${name}`, exact: true }).click();
+
+test('applies the stored correction to rendering, navigation and loops, and shares it', async ({ page }) => {
 	await open(page);
 	await expect(page.getByLabel('Audio track')).toHaveValue('2');
-	await expect(page.getByLabel('File sync')).toHaveValue('1');
-	await expect(page.getByText(/Applied automatically/)).toBeVisible();
+	await expectOffset(page, 1);
 	await seek(page, 1.25);
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
 	const idleWord = await page.locator('.subs-layer .fill span').first().getAttribute('style');
@@ -143,107 +157,45 @@ test('applies the stored correction to rendering, navigation and loops, then sha
 	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
 	await expect(page.getByRole('status')).toHaveText('Repeating 1.00–4.00 s');
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
-	await page.getByLabel('File sync').fill('0.5');
-	await expect(page.getByText('Manually adjusted.', { exact: true })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
 	await page.getByRole('button', { name: 'Watch together', exact: true }).click();
-	await expect.poll(() => page.evaluate(() => (window as any).shared?.learnsub?.subtitleOffsetSeconds)).toBe(0.5);
+	await expect.poll(() => page.evaluate(() => (window as any).shared?.learnsub?.subtitleOffsetSeconds)).toBe(1);
 	expect(await page.evaluate(() => (window as any).shared.learnsub.audioTrack)).toBe(2);
 	expect(await page.evaluate(() => (window as any).shared.learnsub.units[0].start)).toBe(2);
 	expect(await page.evaluate(() => (window as any).shared.learnsub.translations.map((t: any) => [t.kind, t.language]))).toEqual([['subtitles', 'en']]);
 	await page.evaluate(() => (window as any).openGuest());
-	await expect(page.getByLabel('File sync')).toHaveValue('0.5');
-	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
-	await seek(page, 1.75);
+	await expectOffset(page, 1);
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
 });
 
-test('clears a correction on other audio tracks and restores it on the matched track', async ({ page }) => {
+test('applies a correction only on the audio track it was measured on', async ({ page }) => {
 	await open(page);
-	await expect(page.getByLabel('File sync')).toHaveValue('1');
-	await page.getByLabel('File sync').fill('0.5');
+	await expectOffset(page, 1);
 	await page.getByLabel('Audio track').selectOption('1');
-	await expect(page.getByLabel('File sync')).toHaveValue('0');
+	await expectOffset(page, 0);
 	await page.getByLabel('Audio track').selectOption('2');
-	await expect(page.getByLabel('File sync')).toHaveValue('1');
+	await expectOffset(page, 1);
 });
 
-test('exports ASS with the active file correction and manual adjustments', async ({ page }) => {
+test('exports ASS with the active file correction', async ({ page }) => {
 	await open(page);
 	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
-	for (const [offset, start, end] of [[1, '0:00:01.00', '0:00:04.00'], [-0.5, '0:00:02.50', '0:00:05.50']] as const) {
-		if (offset !== 1) await page.getByLabel('File sync').fill(String(offset));
-		const pending = page.waitForEvent('download');
-		await page.locator('.downloads > summary').click();
-		await page.getByRole('button', { name: 'Subtitles for VLC/mpv (.ass)', exact: true }).click();
-		const download = await pending;
-		expect(download.suggestedFilename()).toBe('copy.ass');
-		const ass = readFileSync((await download.path())!, 'utf8');
-		expect(ass).toContain(`Dialogue: 0,${start},${end},`);
-		expect(ass).toContain('\\t(920,1000,');
-	}
+	const pending = page.waitForEvent('download');
+	await page.locator('.downloads > summary').click();
+	await page.getByRole('button', { name: 'Subtitles for VLC/mpv (.ass)', exact: true }).click();
+	const download = await pending;
+	expect(download.suggestedFilename()).toBe('copy.ass');
+	const ass = readFileSync((await download.path())!, 'utf8');
+	expect(ass).toContain('Dialogue: 0,0:00:01.00,0:00:04.00,');
+	expect(ass).toContain('\\t(920,1000,');
 });
 
-test('a negative manual offset moves rendering and navigation, and stays with its file', async ({ page }) => {
+test('a cowatch session\'s learnsub is timed by the offset it was passed, and nothing is kept for it', async ({ page }) => {
 	await open(page);
-	await page.getByLabel('File sync').fill('-1');
-	await seek(page, 2.5);
-	await expect(page.locator('.subs-layer')).not.toContainText('Hello');
-	await page.locator('media-container').focus();
-	await page.keyboard.press('ArrowRight');
-	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
-	await page.getByRole('button', { name: 'Change video', exact: true }).click();
-	await serveLayers(page, timings, await keyOf(anotherFile()));
-	await page.locator('input[type=file][accept^="video/"]').setInputFiles(anotherFile());
-	await expect(page.getByLabel('File sync')).toHaveValue('1');
-	await expect(page.getByText(/Applied automatically/)).toBeVisible();
-});
-
-test('keeps a manual subtitle offset for this file across a reload', async ({ page }) => {
-	await open(page);
-	await expect(page.getByLabel('File sync')).toHaveValue('1');
-	await page.getByLabel('File sync').fill('0.5');
-	await open(page);
-	await expect(page.getByLabel('File sync')).toHaveValue('0.5');
-	await expect(page.getByText('Manually adjusted.', { exact: true })).toBeVisible();
-	await seek(page, 1.75);
-	await expect(page.locator('.subs-layer')).toContainText('Hello');
-	// Back to the automatic correction, nothing is kept: a later one for this file would apply.
-	await page.getByLabel('File sync').fill('1');
-	await open(page);
-	await expect(page.getByLabel('File sync')).toHaveValue('1');
-	await expect(page.getByText(/Applied automatically/)).toBeVisible();
-	expect(await kept(page)).toEqual({});
-	// Leaving the track it was timed to drops an adjustment; one made on another track isn't kept.
-	await page.getByLabel('File sync').fill('0.5');
-	await page.getByLabel('Audio track').selectOption('1');
-	await page.getByLabel('File sync').fill('0.25');
-	await open(page);
-	await expect(page.getByLabel('File sync')).toHaveValue('1');
-});
-
-test('a kept learnsub adjustment leaves what a plain video keeps for the file alone', async ({ page }) => {
-	await open(page);
-	await page.getByLabel('File sync').fill('0.5');
-	await expect.poll(() => kept(page)).toEqual({ learnsubNudge: -0.5 });
-	const key = await keptKey(page);
-	await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ track: 3, visible: false, offset: 2, learnsubNudge: -0.5 })), key);
-	await page.getByLabel('File sync').fill('0.75');
-	await expect.poll(() => kept(page)).toEqual({ track: 3, visible: false, offset: 2, learnsubNudge: -0.25 });
-});
-
-test('a cowatch session\'s learnsub keeps the offset it was passed, not one kept here', async ({ page }) => {
-	await open(page);
-	await page.getByLabel('File sync').fill('0.5');
-	await expect.poll(() => kept(page)).toEqual({ learnsubNudge: -0.5 });
 	await page.getByRole('button', { name: 'Watch together', exact: true }).click();
-	await expect.poll(() => page.evaluate(() => (window as any).shared?.learnsub?.subtitleOffsetSeconds)).toBe(0.5);
-	const key = (await keptKey(page)).replace('plain-subs:', '');
-	await page.evaluate((k) => { (window as any).shared.learnsub.subtitleOffsetSeconds = 0.25; return (window as any).openGuest(k); }, key);
-	await expect(page.getByLabel('File sync')).toHaveValue('0.25');
-	await page.getByLabel('File sync').fill('0.75');
-	await expect(page.getByLabel('File sync')).toHaveValue('0.75');
-	expect(await kept(page)).toEqual({ learnsubNudge: -0.5 });
+	await expect.poll(() => page.evaluate(() => (window as any).shared?.learnsub?.subtitleOffsetSeconds)).toBe(1);
+	await page.evaluate(() => { (window as any).shared.learnsub.subtitleOffsetSeconds = 0.25; return (window as any).openGuest('a-film'); });
+	await expectOffset(page, 0.25);
+	expect(await kept(page)).toEqual({});
 });
 
 test('completed jobs offer watch first and export readings only through the download menu', async ({ page }, testInfo) => {
@@ -338,16 +290,16 @@ test('dual translations switch without moving playback, export the selected trac
  // One at a time: an English gloss and subtitles would otherwise open together.
  await page.addInitScript(()=>localStorage.setItem('translation-preference',JSON.stringify({both:false})));
  await open(page,dual);
- const translation=page.getByRole('combobox', {name:'Translation',exact:true});
- await expect(translation.locator('option')).toHaveText(['English','English gloss']);
- await expect(translation).toHaveValue('0');
+ await expect(lower(page)).toHaveText('English');
+ await expect(upper(page)).toHaveText('English gloss');
+ await expect(upper(page)).toHaveAttribute('aria-pressed','false');
  await seek(page,2);
  await expect(page.locator('.subs-layer')).toContainText('Hello');
- await page.getByRole('combobox', {name:'Translation',exact:true}).selectOption({label:'English gloss'});
+ await putLower(page,'English gloss');
+ await expect(lower(page)).toHaveText('English gloss');
  await expect(page.locator('.subs-layer')).toContainText('Howdy');
  await expect(page.locator('.subs-layer')).not.toContainText('Hello');
  expect(await page.locator('video').evaluate((v:HTMLVideoElement)=>v.currentTime)).toBeCloseTo(2,1);
- await expect(page.getByLabel('File sync')).toHaveValue('1');
  await page.evaluate(()=>{Object.defineProperty(window,'showSaveFilePicker',{value:undefined,configurable:true});});
  const download=page.waitForEvent('download');
  await page.locator('.downloads > summary').click();
@@ -358,8 +310,8 @@ test('dual translations switch without moving playback, export the selected trac
  await expect.poll(()=>page.evaluate(()=>(window as any).shared?.learnsub?.translations?.map((t:any)=>`${t.kind}:${t.language}:${t.units.length}`))).toEqual(['subtitles:en:2','gloss:en:2']);
  await page.evaluate(()=>(window as any).openGuest());
  // This browser's Player, so it opens on the kind just chosen (translation-preference.ts).
- await expect(page.getByRole('combobox', {name:'Translation',exact:true})).toHaveValue('1');
- await expect(page.getByLabel('File sync')).toHaveValue('1');
+ await expect(lower(page)).toHaveText('English gloss');
+ await expectOffset(page,1);
 });
 
 test('a German-speaking viewer opens on the German gloss alone, with the supplied subtitles above it when showing both', async ({page})=>{
@@ -368,20 +320,22 @@ test('a German-speaking viewer opens on the German gloss alone, with the supplie
   {...subtitles},
   {...subtitles,kind:'gloss',language:'de',texts:['Hallo','Danke!']}]};
  await open(page,german);
- const translation=page.getByRole('combobox', {name:'Translation',exact:true});
- await expect(translation.locator('option')).toHaveText(['English','German gloss']);
- await expect(translation).toHaveValue('1');
+ await expect(lower(page)).toHaveText('German gloss');
+ await expect(upper(page)).toHaveText('English');
+ await expect(upper(page)).toHaveAttribute('aria-pressed','false');
  await seek(page,2.5);
  await expect(page.locator('.subs-layer')).toContainText('Hallo');
- await page.getByLabel('Show both').check();
- await expect(page.getByRole('combobox',{name:'Lower translation',exact:true})).toHaveValue('1');
+ await upper(page).click();
+ await expect(upper(page)).toHaveAttribute('aria-pressed','true');
+ await expect(lower(page)).toHaveText('German gloss');
  await expect(page.locator('.subs-layer[data-position="bottom"]')).toContainText('Hallo');
  await expect(page.locator('.subs-layer[data-position="top"]')).toContainText('Hello');
  await page.getByRole('button',{name:'Watch together',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).shared?.learnsub?.translations?.map((t:any)=>`${t.kind}:${t.language}`))).toEqual(['subtitles:en','gloss:de']);
  await page.evaluate(()=>(window as any).openGuest());
  // Without German subtitles too, showing both isn't kept: the guest's player opens on the gloss alone.
- await expect(page.getByRole('combobox', {name:'Translation',exact:true})).toHaveValue('1');
+ await expect(lower(page)).toHaveText('German gloss');
+ await expect(upper(page)).toHaveAttribute('aria-pressed','false');
 });
 
 test('gloss-only files open directly without an empty English option', async ({page})=>{
@@ -389,7 +343,8 @@ test('gloss-only files open directly without an empty English option', async ({p
   {...subtitles,kind:'gloss',texts:['Howdy','Thanks']}]};
  await open(page,glossOnly);
  await seek(page,2.5); await expect(page.locator('.subs-layer')).toContainText('Howdy');
- await expect(page.getByRole('combobox', {name:'Translation',exact:true})).toHaveCount(0);
+ await expect(lower(page)).toHaveText('English gloss');
+ await expect(upper(page)).toHaveCount(0);
 });
 
 
@@ -431,7 +386,7 @@ test('a file whose key opens no layer is told so, and can look for a match', asy
  await page.goto(`${base}offset-test?entry=42`);
  await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
  await expect(page.getByText(/this learnsub was made from another copy of this video/)).toBeVisible();
- await expect(page.getByLabel('File sync')).toHaveCount(0);
+ await expect(page.locator('.learn-player')).toHaveCount(0);
  await expect(page.getByRole('link',{name:'Another copy · 0043'})).toBeVisible();
 });
 
@@ -452,6 +407,32 @@ test('the Tight display button shows the film at its own height, with no black b
 	if (process.env.SHOT_DIR) await page.locator('.learn-player').screenshot({ path: `${process.env.SHOT_DIR}/tight.png` });
 	await page.setViewportSize({ width: 600, height: 900 });
 	await expect(page.getByRole('button', { name: 'Tight display' })).toBeHidden();
+});
+
+test('the playback speeds open upwards from the control, and inside the window with Tight display on', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await open(page);
+	const speed = page.getByLabel('Playback speed');
+	test.skip(!await speed.evaluate(() => CSS.supports('appearance', 'base-select')), 'this browser draws the menu itself');
+	/** The list's top and bottom against the control's, once it is open. */
+	const list = async () => {
+		await speed.click();
+		await expect(speed.locator('option').first()).toBeVisible();
+		const boxes = await speed.locator('option').evaluateAll((all) => all.map((o) => o.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })));
+		return { top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)), control: (await speed.boundingBox())! };
+	};
+	const up = await list();
+	expect(up.bottom).toBeLessThanOrEqual(up.control.y);
+	expect(up.top).toBeGreaterThanOrEqual(0);
+	if (process.env.SHOT_DIR) await page.locator('.learn-player').screenshot({ path: `${process.env.SHOT_DIR}/speeds.png` });
+	await speed.locator('option', { hasText: '1.5×' }).click();
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5);
+	await page.getByRole('button', { name: 'Tight display' }).click();
+	const tight = await list();
+	expect(tight.bottom <= tight.control.y || tight.top >= tight.control.y + tight.control.height).toBe(true); // on the side with more room
+	expect(tight.top).toBeGreaterThanOrEqual(0);
+	expect(tight.bottom).toBeLessThanOrEqual(900);
+	if (process.env.SHOT_DIR) await page.locator('.learn-player').screenshot({ path: `${process.env.SHOT_DIR}/speeds-tight.png` });
 });
 
 test('offers a viewer whose language the entry lacks a gloss in it, and starts the job with the video\'s key', async ({ page }) => {
@@ -489,7 +470,7 @@ test('a gloss language carried from the listing starts chosen', async ({ page })
 	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await page.goto(`${base}offset-test?entry=42&gloss=ko`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
-	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect(page.locator('.learn-player')).toBeVisible();
 	await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('ko');
 	await expect(page.getByRole('button', { name: 'Add a gloss in Korean' })).toBeVisible();
 });
@@ -781,7 +762,7 @@ test('opening the exact file of an entry with no reference registers it once, wi
 	await page.getByLabel('Audio track').selectOption('2');
 	await page.getByRole('button', { name: 'Change video', exact: true }).click();
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
-	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect(page.locator('.learn-player')).toBeVisible();
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 	await page.waitForTimeout(500);
 	expect(await registrations(page)).toHaveLength(1);
@@ -876,7 +857,7 @@ test('a file opened as a compatible copy can say it\'s the wrong match; an exact
 	await expect(page.getByRole('button', { name: 'Wrong match?' })).toBeVisible();
 	await page.addInitScript(() => { (window as any).fileAccess = { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 }; });
 	await visit(page);
-	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect(page.locator('.learn-player')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Wrong match?' })).toHaveCount(0);
 });
 
@@ -908,7 +889,7 @@ test('a copy that opens nothing is checked with no click, and opens once it matc
 	const fp = await fingerprint(new File([readFileSync(videoPath)], 'video.mp4'));
 	const wrappedKey = await wrapKey(JOB_KEY, await keyOf(videoPath), `file:entry-1:${fp}`);
 	await anotherCopy(page, { verdict: MATCHED, accessAfterMatch: { status: 'compatible', wrappedKey, audioTrack: 1, subtitleOffsetSeconds: 0 } });
-	await expect(page.getByLabel('File sync')).toBeVisible();
+	await expect(page.locator('.learn-player')).toBeVisible();
 	// The track in the entry's language (French, the second), not the number the entry's file had it under.
 	const [call] = await assessments(page);
 	expect(call).toMatchObject({ entryId: 'entry-1', profile: { audio: { track: 2 } } });
@@ -991,7 +972,7 @@ test('two sources show their kind and date, never a file name, and open on the d
 	await expect(chooser(page).locator('option')).toHaveText([TRANSCRIBED, SUPPLIED]);
 	await expect(chooser(page)).toHaveValue('source-b');
 	// Its offset is the file's (1) less the source's (0.5).
-	await expect(page.getByLabel('File sync')).toHaveValue('0.5');
+	await expectOffset(page, 0.5);
 	await seek(page, 3);
 	await expect(page.locator('.subs-layer')).toContainText('Howdy');
 	expect(await remembered(page)).toBeNull();
@@ -1004,14 +985,13 @@ test('choosing a source reloads its translations with the player and the time un
 	await chooser(page).selectOption({ label: TRANSCRIBED });
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
 	await expect(page.locator('.subs-layer')).not.toContainText('Howdy');
-	await expect(page.getByLabel('File sync')).toHaveValue('1');
 	expect(await playback(page)).toEqual({ time: 3, paused: true, same: true });
 	expect(await remembered(page)).toBe('source-a');
-	expect(await kept(page)).toEqual({}); // following the source's offset isn't a manual adjustment
 	await visit(page);
 	await expect(chooser(page)).toHaveValue('source-a');
 	await seek(page, 3);
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
+	await expectOffset(page, 1);
 });
 
 test('choosing a source mid-playback keeps playing from where it was', async ({ page }) => {
@@ -1027,41 +1007,15 @@ test('choosing a source mid-playback keeps playing from where it was', async ({ 
 	expect(after.time).toBeGreaterThanOrEqual(before.time);
 });
 
-test('a manual offset means the same against any source, and across a reload', async ({ page }) => {
-	await openFamily(page);
-	// The file's automatic offset is 0.5 on this source, 1 on the other: the nudge of -0.25 goes with it.
-	await page.getByLabel('File sync').fill('0.25');
-	await expect.poll(() => kept(page)).toEqual({ learnsubNudge: -0.25 });
-	await chooser(page).selectOption({ label: TRANSCRIBED });
-	await expect(page.getByLabel('File sync')).toHaveValue('0.75');
-	await expect(page.getByText('Manually adjusted.', { exact: true })).toBeVisible();
-	await expect.poll(() => kept(page)).toEqual({ learnsubNudge: -0.25 });
-	await visit(page);
-	await expect(page.getByLabel('File sync')).toHaveValue('0.75');
-	await chooser(page).selectOption({ label: SUPPLIED });
-	await expect(page.getByLabel('File sync')).toHaveValue('0.25');
-});
-
-test('an offset kept the old way, as a value, is ignored and cleared', async ({ page }) => {
-	await open(page);
-	await page.getByLabel('File sync').fill('0.5');
-	await expect.poll(() => kept(page)).toEqual({ learnsubNudge: -0.5 });
-	await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ learnsubOffset: 0.5 })), await keptKey(page));
-	await visit(page);
-	await expect(page.getByLabel('File sync')).toHaveValue('1');
-	await expect.poll(() => kept(page)).toEqual({});
-});
-
 test('a new source opens on the translation a fresh open would, with the kind the viewer last chose', async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem('translation-preference', JSON.stringify({ both: false })));
 	await openFamily(page, family(worded(['subtitles', 'en', 'Hello'], ['gloss', 'en', 'Glosa']), worded(['subtitles', 'en', 'Howdy'], ['gloss', 'en', 'Gloss'])));
-	const translation = page.getByRole('combobox', { name: 'Translation', exact: true });
-	await translation.selectOption({ label: 'English gloss' });
+	await putLower(page, 'English gloss');
 	await seek(page, 3);
 	await expect(page.locator('.subs-layer')).toContainText('Gloss');
 	await chooser(page).selectOption({ label: TRANSCRIBED });
 	await expect(page.locator('.subs-layer')).toContainText('Glosa');
-	await expect(translation).toHaveValue('1');
+	await expect(lower(page)).toHaveText('English gloss');
 });
 
 test('a source that won\'t load leaves the current one on, says so beside the chooser, and isn\'t remembered', async ({ page }) => {
@@ -1177,8 +1131,8 @@ test('a default source that won\'t open offers the chooser, and another source o
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
 	await expect(page.getByText(/Couldn't open the learnsub/)).toBeVisible();
 	await chooser(page).selectOption({ label: TRANSCRIBED });
-	await expect(page.getByLabel('File sync')).toHaveValue('1');
 	await expect(page.getByText(/Couldn't open the learnsub/)).toHaveCount(0);
+	await expectOffset(page, 1);
 	expect(await remembered(page)).toBe('source-a');
 });
 

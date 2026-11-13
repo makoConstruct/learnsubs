@@ -41,6 +41,11 @@ async function seek(page: Page, time: number) {
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.seeking)).toBe(false);
 }
 
+/** The translation chip: what is under the spoken words, then what is, or could be, at the picture's top. */
+const translationChip = (page: Page) => page.getByRole('group', { name: 'Translation', exact: true });
+const upper = (page: Page) => translationChip(page).locator('button[aria-pressed]');
+const putLower = (page: Page, name: string) => page.getByRole('button', { name: `Lower translation: ${name}`, exact: true }).click();
+
 function dualTimings(): Timings {
 	const t = structuredClone(timings);
 	t.translations.push({
@@ -56,7 +61,7 @@ test('displays both translations with independent timing and matching, and swaps
 	await openPlayer(page, dualTimings());
 	await seek(page, 3.2);
 	// A gloss and subtitles both in the viewer's language open together.
-	await expect(page.getByLabel('Show both')).toBeChecked();
+	await expect(upper(page)).toHaveAttribute('aria-pressed', 'true');
 	const top = page.locator('.subs-layer[data-position="top"]');
 	const bottom = page.locator('.subs-layer[data-position="bottom"]');
 	await expect(top).toContainText('Hello');
@@ -67,18 +72,20 @@ test('displays both translations with independent timing and matching, and swaps
 	await expect(bottom.locator('.fill span').filter({ hasText: /^Good$/ })).toHaveCSS('color', 'rgb(208, 208, 208)');
 	await expect(bottom.locator('.fill span').filter({ hasText: /^day$/ })).toHaveCSS('color', 'rgb(255, 255, 255)');
 	await expect(top.locator('.fill span').filter({ hasText: /^Hello$/ })).toHaveCSS('color', 'rgb(255, 255, 255)');
-	await page.getByLabel('Show both').uncheck();
-	await expect(bottom).toContainText('Hello');
-	await expect(page.getByRole('combobox', { name: 'Translation', exact: true })).toHaveValue('0');
-	// Alone and both each keep the kind chosen for them.
-	await page.getByRole('combobox', { name: 'Translation', exact: true }).selectOption('1');
+	// Taking the upper one away leaves the lower where it is, and ⇅ shows the other alone.
+	await upper(page).click();
+	await expect(page.locator('.subs-layer')).toHaveCount(1);
 	await expect(bottom).toContainText('Good day');
-	await page.getByLabel('Show both').check();
+	await putLower(page, 'English');
+	await expect(bottom).toContainText('Hello');
+	await putLower(page, 'English gloss');
+	await expect(bottom).toContainText('Good day');
+	await upper(page).click();
 	await expect(bottom).toContainText('Good day');
 	const picture = (await page.locator('.picture').boundingBox())!;
 	expect((await top.locator('.blk').boundingBox())!.y).toBeLessThan(picture.y + picture.height / 2);
 	expect((await bottom.locator('.blk').boundingBox())!.y).toBeGreaterThan(picture.y + picture.height / 2);
-	await page.getByRole('combobox', { name: 'Lower translation', exact: true }).selectOption('0');
+	await putLower(page, 'English');
 	await expect(top).toContainText('Good day');
 	await expect(bottom).toContainText('Hello');
 	await page.getByLabel('Spoken words', { exact: true }).uncheck();
@@ -96,35 +103,34 @@ test('displays both translations with independent timing and matching, and swaps
 	expect((await bottom.locator('.blk').boundingBox())!.y).toBeGreaterThan(fullPicture.y + fullPicture.height / 2);
 	await page.screenshot({ path: testInfo.outputPath('dual-subtitles-fullscreen.png') });
 	await page.keyboard.press('f');
-	await page.getByLabel('Show both').uncheck();
+	await upper(page).click();
 	await expect(page.locator('.subs-layer')).toHaveCount(1);
-	await expect(bottom).toContainText('Good day');
+	await expect(bottom).toContainText('Hello');
 });
 test('opens each film with the translations the viewer last chose, where it has them', async ({ page }) => {
 	const bottom = page.locator('.subs-layer[data-position="bottom"]'), top = page.locator('.subs-layer[data-position="top"]');
 	await openPlayer(page, dualTimings());
-	await page.getByLabel('Show both').check();
-	await page.getByRole('combobox', { name: 'Lower translation', exact: true }).selectOption('0');
+	await putLower(page, 'English');
 	await openPlayer(page, dualTimings());
 	await seek(page, 3.2);
-	await expect(page.getByLabel('Show both')).toBeChecked();
+	await expect(upper(page)).toHaveAttribute('aria-pressed', 'true');
 	await expect(bottom).toContainText('Hello');
 	await expect(top).toContainText('Good day');
 	// A film without both kinds in the viewer's language opens with one, and showing both there isn't kept.
 	const french = dualTimings();
 	french.translations[0].language = 'fr';
 	await openPlayer(page, french);
-	await expect(page.getByLabel('Show both')).not.toBeChecked();
+	await expect(upper(page)).toHaveAttribute('aria-pressed', 'false');
 	await expect(page.locator('.subs-layer')).toHaveCount(1);
-	await page.getByLabel('Show both').check();
-	await page.getByLabel('Show both').uncheck();
+	await upper(page).click();
+	await upper(page).click();
 	await openPlayer(page, dualTimings());
-	await expect(page.getByLabel('Show both')).toBeChecked();
-	await page.getByLabel('Show both').uncheck();
-	await page.getByRole('combobox', { name: 'Translation', exact: true }).selectOption('1');
+	await expect(upper(page)).toHaveAttribute('aria-pressed', 'true');
+	await upper(page).click();
+	await putLower(page, 'English gloss');
 	await openPlayer(page, dualTimings());
 	await seek(page, 3.2);
-	await expect(page.getByLabel('Show both')).not.toBeChecked();
+	await expect(upper(page)).toHaveAttribute('aria-pressed', 'false');
 	await expect(page.locator('.subs-layer')).toHaveCount(1);
 	await expect(bottom).toContainText('Good day');
 	// Without a gloss, the subtitles it has.
@@ -133,51 +139,54 @@ test('opens each film with the translations the viewer last chose, where it has 
 	await expect(bottom).toContainText('Hello');
 });
 
-test('keeps the settings bar steady and places equally tall download and watch-together buttons side by side', async ({ page }, testInfo) => {
+test('keeps the lines\' chips steady, and places equally tall watch-together and export buttons side by side', async ({ page }, testInfo) => {
 	await openPlayer(page, dualTimings());
 	await page.evaluate(() => document.fonts.ready);
 	for (const width of [1440, 390]) {
 		await page.setViewportSize({ width, height: 900 });
-		await page.getByLabel('Show both').scrollIntoViewIfNeeded();
+		await translationChip(page).scrollIntoViewIfNeeded();
 		const spoken = page.getByLabel('Spoken words', { exact: true });
-		const sync = page.getByLabel('File sync');
-		const before = [await spoken.boundingBox(), await sync.boundingBox()];
-		await page.getByLabel('Show both').check();
-		await expect(page.locator('.player-bar select')).toHaveCount(3);
-		await expect(page.getByRole('combobox', { name: 'Lower translation', exact: true })).toBeVisible();
-		expect([await spoken.boundingBox(), await sync.boundingBox()]).toEqual(before);
-		await page.getByLabel('Show both').uncheck();
-		expect([await spoken.boundingBox(), await sync.boundingBox()]).toEqual(before);
-		const download = (await page.locator('.downloads > summary').boundingBox())!;
+		const before = await spoken.boundingBox();
+		await upper(page).click();
+		expect(await spoken.boundingBox()).toEqual(before);
+		await upper(page).click();
+		expect(await spoken.boundingBox()).toEqual(before);
+		const exported = (await page.locator('.downloads > summary').boundingBox())!;
 		const together = (await page.getByRole('button', { name: 'Watch together', exact: true }).boundingBox())!;
-		expect(download.height).toBe(together.height);
-		expect(download.y).toBe(together.y);
-		expect(together.x - (download.x + download.width)).toBeGreaterThan(0);
-		expect(together.x - (download.x + download.width)).toBeLessThanOrEqual(16);
+		expect(exported.height).toBe(together.height);
+		for (const box of [exported, together, ...await page.locator('.player-bar > *').evaluateAll((chips) => chips.map((c) => c.getBoundingClientRect().toJSON()))]) {
+			expect(box.x).toBeGreaterThanOrEqual(0);
+			expect(box.x + box.width).toBeLessThanOrEqual(width);
+		}
+		// Side by side, watching together first, where the window has room for both.
+		if (width === 1440) {
+			expect(exported.y).toBe(together.y);
+			expect(exported.x - (together.x + together.width)).toBeGreaterThan(0);
+			expect(exported.x - (together.x + together.width)).toBeLessThanOrEqual(16);
+		}
 		await expect(page.locator('.player-bar .downloads')).toHaveCount(0);
 		await page.screenshot({ path: testInfo.outputPath(`player-settings-${width}.png`), fullPage: true });
 	}
 });
 
-test('uses the bottom translation for navigation and repeat, including file sync', async ({ page }) => {
+test('uses the bottom translation for navigation and repeat', async ({ page }) => {
 	await openPlayer(page, dualTimings());
-	await page.getByLabel('Show both').check();
-	await page.getByLabel('File sync').fill('0.5');
-	await seek(page, 2.7);
+	await expect(upper(page)).toHaveAttribute('aria-pressed', 'true');
+	await seek(page, 3.2);
 	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
-	await expect(page.getByRole('status')).toHaveText('Repeating 0.50–5.50 s');
+	await expect(page.getByRole('status')).toHaveText('Repeating 1.00–6.00 s');
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
-	await page.getByRole('combobox', { name: 'Lower translation', exact: true }).selectOption('0');
+	await putLower(page, 'English');
 	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
 	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
-	await expect(page.getByRole('status')).toHaveText('Repeating 1.50–4.50 s');
+	await expect(page.getByRole('status')).toHaveText('Repeating 2.00–5.00 s');
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
-	await seek(page, 4);
+	await seek(page, 4.5);
 	await page.getByRole('button', { name: 'Back to subtitle' }).click();
-	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(1.5, 1);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);
 	// Opening a legacy single-track learnsub has no dual controls or top layer.
 	await openPlayer(page);
-	await expect(page.getByLabel('Show both')).toHaveCount(0);
+	await expect(upper(page)).toHaveCount(0);
 	await seek(page, 3.2);
 	await expect(page.locator('.subs-layer')).toHaveCount(1);
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
@@ -245,10 +254,9 @@ test('releases repeat when a manual seek interrupts a loop seek', async ({ page 
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(8, 1);
 });
 
-test('enables repeat in place during playback and applies the timing offset to its range', async ({ page }) => {
+test('enables repeat in place during playback', async ({ page }) => {
 	await openPlayer(page);
-	await page.getByLabel('File sync').fill('1');
-	await seek(page, 2);
+	await seek(page, 3);
 	await page.getByRole('button', { name: 'Play', exact: true }).click();
 	const position = await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).evaluate((button: HTMLButtonElement) => {
 		const video = document.querySelector('video')!;
@@ -258,24 +266,22 @@ test('enables repeat in place during playback and applies the timing offset to i
 	});
 	expect(position.after).toBeCloseTo(position.before, 3);
 	expect(position.paused).toBe(false);
-	await expect(page.getByRole('status')).toHaveText('Repeating 1.00–4.00 s');
+	await expect(page.getByRole('status')).toHaveText('Repeating 2.00–5.00 s');
 	await page.getByRole('button', { name: 'Repeat subtitle', exact: true }).click();
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
 });
 
-test('navigates frame starts in both directions, with the two-second restart rule and timing offsets', async ({ page }) => {
+test('navigates frame starts in both directions, with the two-second restart rule', async ({ page }) => {
 	await openPlayer(page);
-	await page.getByLabel('File sync').fill('1');
-	await seek(page, 7.5); // 1.5 seconds into the second display frame
+	await seek(page, 8.5); // 1.5 seconds into the second display frame
 	await page.locator('media-container').focus();
 	await page.keyboard.press('ArrowLeft');
-	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(1, 1);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);
 	await page.keyboard.press('ArrowRight');
-	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(6, 1);
-	await seek(page, 8.2); // more than two seconds into that frame: restart it
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(7, 1);
+	await seek(page, 9.2); // more than two seconds into that frame: restart it
 	await page.keyboard.press('ArrowLeft');
-	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(6, 1);
-	await page.getByLabel('File sync').fill('0');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(7, 1);
 	await seek(page, 6.5); // between frames: navigate the surrounding starts
 	await page.getByRole('button', { name: 'Back to subtitle' }).click();
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);
@@ -283,7 +289,7 @@ test('navigates frame starts in both directions, with the two-second restart rul
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(7, 1);
 });
 
-test('repeats a frame clipped by the end of the video and clears repeat when timing changes', async ({ page }) => {
+test('repeats a frame clipped by the end of the video', async ({ page }) => {
 	const subtitles = structuredClone(timings);
 	subtitles.translations[0].units[1].end = 14;
 	await openPlayer(page, subtitles);
@@ -296,8 +302,6 @@ test('repeats a frame clipped by the end of the video and clears repeat when tim
 		await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
 	}
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
-	await page.getByLabel('File sync').fill('0.5');
-	await expect(page.getByRole('button', { name: 'Repeat subtitle', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('overlays fullscreen controls at the top without resizing the video', async ({ page }, testInfo) => {
@@ -337,7 +341,7 @@ test('uses an in-page fullscreen fallback and leaves editing keys alone', async 
 	await page.keyboard.press('Escape');
 	await expect(page.locator('media-container')).not.toHaveClass(/expanded/);
 	await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeFocused();
-	await page.getByLabel('File sync').focus();
+	await page.getByLabel('Spoken words size', { exact: true }).focus();
 	await page.keyboard.press('ArrowLeft');
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3, 1);
 });
@@ -471,8 +475,8 @@ test('subtitle sizes scale each kind of line, keep it on screen, and are kept fo
 	await expect(lines.first()).toBeVisible();
 	const before = await measure();
 	await page.locator('.learn-player').screenshot({ path: testInfo.outputPath('learnsub-100.png') });
-	await page.getByLabel('Spoken words size').selectOption('200');
-	await page.getByLabel('Translation size').selectOption('200');
+	await page.getByLabel('Spoken words size', { exact: true }).selectOption('200');
+	await page.getByLabel('Translation size', { exact: true }).selectOption('200');
 	await expect.poll(async () => (await measure()).count).toBeGreaterThan(before.count);
 	const after = await measure();
 	expect(Math.max(...after.sizes)).toBeCloseTo(Math.max(...before.sizes) * 2, 1);
@@ -480,9 +484,9 @@ test('subtitle sizes scale each kind of line, keep it on screen, and are kept fo
 	// Larger text doesn't scatter the spoken words into scraps.
 	expect((await page.locator('.subs-layer .ln').first().locator('.fill').textContent())!.split(/\s+/).length).toBeGreaterThan(3);
 	await page.locator('.learn-player').screenshot({ path: testInfo.outputPath('learnsub-200.png') });
-	await page.getByLabel('Translation size').selectOption('75');
+	await page.getByLabel('Translation size', { exact: true }).selectOption('75');
 	await page.reload();
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
-	await expect(page.getByLabel('Spoken words size')).toHaveValue('200');
-	await expect(page.getByLabel('Translation size')).toHaveValue('75');
+	await expect(page.getByLabel('Spoken words size', { exact: true })).toHaveValue('200');
+	await expect(page.getByLabel('Translation size', { exact: true })).toHaveValue('75');
 });

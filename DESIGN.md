@@ -333,3 +333,16 @@ and the two also differ in vocabulary.
 - Accounts (Convex Auth), and per-viewer themes stored in Convex.
 - MP4 subtitle tracks, image subtitles (PGS/VobSub).
 - Backfilling cleanup for uploads abandoned before the 24-hour expiry mechanism was introduced.
+- Hardening which audio track a film plays and is matched on. The choice is made in several places from the same
+  heuristics (`web/src/lib/render/track-choice.ts` `defaultAudio`: the watch page's track and a compatible copy's, the
+  next film of a watch-together session, the archive match), and has not been validated across editions of one film:
+  releases that number, name and language-tag their tracks differently, carry commentary and dubs in other orders, or
+  start their audio at other times. To do: a set of such editions as fixtures, one place that decides the track for
+  every caller, and better heuristics where those fixtures show them wrong. Until then the watch page keeps its audio
+  selector under a learnsub, as the viewer's way to correct a wrong choice.
+- Switching learnsub from the player. Under a learnsub, the watch page's audio selector changes only what is heard: the
+  learnsub stays the one made from its own track and is timed by that track's offset, so on another track the words on
+  screen are not the words spoken and nothing corrects their timing. What a viewer changing language there wants is the
+  other learnsub this file opens, where the archive has one for another of its audio tracks: offer those from the
+  player and switch to one, taking its audio track, offset and translations together. That flow (finding the file's
+  other entries, access to each, what a watch-together session does) is more than a track switch, and isn't built.

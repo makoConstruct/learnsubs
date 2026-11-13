@@ -22,7 +22,7 @@
 	import { DEFAULT_THEME, hasScript, inScript, type Learnsub, type Theme } from './learnsub';
 	import { defaultTranslation, hasBothKinds } from '../learnsub/versions';
 	import { loadTranslationPreference, saveTranslationPreference } from './translation-preference';
-	import { ABOVE_SIZES, loadSubtitleSizes, saveSubtitleSizes, sizedLimits, sizedTheme, SUBTITLE_SIZES, type SubtitleSizes } from './subtitle-size';
+	import { ABOVE_SIZES, loadSubtitleSizes, saveSubtitleSizes, sizedLimits, sizedTheme, SUBTITLE_SIZES } from './subtitle-size';
 	import { languageName, readingAids as aidsOf, readingTheme } from '../languages';
 	import { nativeLanguage } from '../native-language.svelte.ts';
 	import { t } from '../i18n/index.svelte';
@@ -37,9 +37,10 @@
 	import { saveAs } from '../saveas';
 	import Subtitles from './Subtitles.svelte';
 	import PlayerIcon from './PlayerIcon.svelte';
-	import Readings from '../Readings.svelte';
+	import LineChip from './LineChip.svelte';
+	import LineIcon from './LineIcon.svelte';
 	import DownloadMenu from '../DownloadMenu.svelte';
-	import { latinScript, readingsFor } from '../picked.svelte.ts';
+	import { keepReadings, latinScript, readings, readingsFor } from '../picked.svelte.ts';
 	import type { EmbeddedSubtitle } from '../subs/embedded';
 	import { defaultSubtitles } from './track-choice';
 	import SubtitleDialog from './SubtitleDialog.svelte';
@@ -50,11 +51,15 @@
 	// `src` plays a URL instead of a local file (a cowatching guest's stream), called `name` (the film's title); `sync`
 	// makes the video follow a cowatching session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in
 	// fullscreen, over it; `beside`, next to the play button.
-	let { file, src, name: given, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, beside, actions, subtitles = [], subtitleKey = '', audioTrack, onready }: {
+	let { file, src, name: given, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, beside, actions, source, foot, subtitles = [], subtitleKey = '', audioTrack, onready }: {
 		file: File | null; src?: string; name?: string; learnsub: Learnsub | null; lang?: string; handle?: FileSystemFileHandle | null; theme?: Theme;
 		subtitles?: readonly EmbeddedSubtitle[]; subtitleKey?: string; audioTrack?: number;
 		sync?: { bind(video: HTMLVideoElement): () => void; canControl: boolean } | null;
-		side?: Snippet<[boolean]>; overlay?: Snippet; beside?: Snippet; actions?: Snippet; onready?: () => void;
+		side?: Snippet<[boolean]>; overlay?: Snippet; beside?: Snippet; actions?: Snippet;
+		/** what the film is played from (its audio track, the learnsub's source), drawn at the end of the lines' row */
+		source?: Snippet;
+		/** the lesser links about the film (reporting a problem, adding to it), in a row under the actions */
+		foot?: Snippet; onready?: () => void;
 	} = $props();
 	const name = $derived(file?.name ?? given ?? 'video');
 
@@ -74,37 +79,13 @@
 	const selectedAudio = $derived(audioTrack ?? learnsub?.audioTrack);
 	const fileOffset = $derived(selectedAudio === learnsub?.audioTrack && Number.isFinite(learnsub?.subtitleOffsetSeconds)
 		? learnsub!.subtitleOffsetSeconds! : 0);
-	// What this browser keeps per file: a plain video's subtitle choice and offset, and a learnsub's manual offset. They
-	// are separate because a learnsub's and the video's own subtitles are timed separately.
-	function keptFor(key: string): { track?: number; visible?: boolean; offset?: number; learnsubNudge?: number; learnsubOffset?: unknown } {
+	// What this browser keeps per file with its own subtitles: the track, whether it shows, and its timing offset. A
+	// learnsub is timed by the offset it carries for the audio track it was made from.
+	function keptFor(key: string): { track?: number; visible?: boolean; offset?: number } {
 		try { const raw: unknown = JSON.parse(localStorage.getItem(`plain-subs:${key}`) ?? '{}'); if (raw && typeof raw === 'object') return raw; } catch { /* no saved preference */ }
 		return {};
 	}
 	const keep = (key: string, value: object) => { try { localStorage.setItem(`plain-subs:${key}`, JSON.stringify(value)); } catch { /* private window */ } };
-	// A manual offset moves the file's automatic one, on the track the learnsub opened with: leaving that track drops it.
-	// It's kept as the difference, which means the same against any of the family's sources. (`learnsubOffset`, the value
-	// kept before there were several, is ignored and cleared.) A cowatch session's learnsub carries its own offset, so
-	// nothing is kept for it.
-	const toMicroseconds = (seconds: number) => Math.round(seconds * 1e6) / 1e6; // no floating-point residue in the field
-	const adjustmentKey = $derived(plain || sync ? '' : subtitleKey);
-	let openedAudio: number | undefined | null = null;
-	$effect(() => {
-		if (plain) return;
-		void file; void src; void learnsub;
-		const audio = selectedAudio, key = adjustmentKey, automatic = fileOffset;
-		untrack(() => {
-			if (openedAudio === null) openedAudio = audio;
-			const nudge = key && audio === openedAudio ? keptFor(key).learnsubNudge : undefined;
-			offset = typeof nudge === 'number' && Number.isFinite(nudge) ? toMicroseconds(automatic + nudge) : automatic;
-		});
-	});
-	$effect(() => {
-		const key = adjustmentKey;
-		if (!key) return;
-		const nudge = selectedAudio === openedAudio && safeOffset !== fileOffset ? toMicroseconds(safeOffset - fileOffset) : undefined;
-		const { learnsubNudge, learnsubOffset, ...others } = keptFor(key);
-		if (learnsubNudge !== nudge || learnsubOffset !== undefined) keep(key, { ...others, ...(nudge !== undefined && { learnsubNudge: nudge }) });
-	});
 	let subtitleDialog = $state<SubtitleDialog>();
 	let subtitleMenuOpen = $state(false);
 	let selectedSubtitle = $state<number | null>(null), subtitlesVisible = $state(true);
@@ -123,9 +104,11 @@
 		if (!plain || !subtitleKey || !subtitles.length) return;
 		keep(subtitleKey, { ...keptFor(subtitleKey), track: selectedSubtitle, visible: subtitlesVisible, offset: safeOffset });
 	});
-	const safeOffset = $derived(Number.isFinite(offset) ? offset! : 0);
+	const safeOffset = $derived(!plain ? fileOffset : Number.isFinite(offset) ? offset! : 0);
 	// Reading aids are offered for any spoken language that has them; they start off for the viewer's own (readingsFor).
-	const readingAids = $derived(!plain && !!aidsOf(lang));
+	const aids = $derived(plain ? undefined : aidsOf(lang)), readingAids = $derived(!!aids);
+	const readingsOn = $derived(readingsFor(lang, nativeLanguage.code));
+	const chooseReading = (aid: 'above' | 'below', on: boolean) => { readings[aid] = on; keepReadings(); };
 	let th = $derived({ ...theme, show_src: showSrc, ...readingTheme(lang, readingAids ? readingsFor(lang, nativeLanguage.code) : null) });
 	const sizes = $state(loadSubtitleSizes());
 	$effect(() => saveSubtitleSizes(sizes));
@@ -139,13 +122,18 @@
 		selectedTranslation = learnsub ? defaultTranslation(learnsub, nativeLanguage.code, both ? preference.lower : preference.alone) : 0;
 		showBoth = both;
 	}
+	const translationName = (i: number) => { const x = learnsub?.translations[i]; return x ? t('translation.label', { language: languageName(x.language), kind: x.kind }) : ''; };
+	/** Keeps the lower translation's kind as how films open, alone or under another. */
+	const keptKind = () => { const kind = learnsub?.translations[selectedTranslation]?.kind; return kind && (showBoth ? { lower: kind } : { alone: kind }); };
+	/** Shows the other translation at the picture's top, or takes it away: the lower one stays. Kept from a film with both
+	 * kinds in the viewer's language; elsewhere there was no such choice to make. */
 	function setShowBoth(both: boolean) {
-		showTranslations(both);
-		if (bothKinds) saveTranslationPreference(Object.assign(preference, { both }));
+		showBoth = both;
+		if (bothKinds) saveTranslationPreference(Object.assign(preference, { both }, keptKind()));
 	}
 	function chooseTranslation(index: number) {
-		const kind = learnsub?.translations[index]?.kind;
-		if (kind) saveTranslationPreference(Object.assign(preference, showBoth ? { lower: kind } : { alone: kind }));
+		selectedTranslation = index;
+		saveTranslationPreference(Object.assign(preference, keptKind()));
 	}
 	$effect(() => { showTranslations(preference.both && bothKinds); });
 	const topTranslation = $derived.by(() => {
@@ -518,7 +506,7 @@
 			</div>
 		{/if}
 		</div>
-		{#if plain}<SubtitleDialog bind:this={subtitleDialog} tracks={subtitles} selected={selectedSubtitle} visible={subtitlesVisible} onopen={(open) => subtitleMenuOpen = open} onreport={() => report({ category: 'tracks', about: 'tracks' })} onselect={(track) => { if (track === null) subtitlesVisible = false; else { selectedSubtitle = track; subtitlesVisible = true; } }} />{/if}
+		{#if plain}<SubtitleDialog bind:this={subtitleDialog} tracks={subtitles} selected={selectedSubtitle} visible={subtitlesVisible} bind:offset onopen={(open) => subtitleMenuOpen = open} onreport={() => report({ category: 'tracks', about: 'tracks' })} onselect={(track) => { if (track === null) subtitlesVisible = false; else { selectedSubtitle = track; subtitlesVisible = true; } }} />{/if}
 		<span class="sr-only" role="status">{#if loopRange}{t('watch.player.repeating', { start: loopRange.start.toFixed(2), end: loopRange.end.toFixed(2) })}{/if}</span>
 		{#if !locked}
 			<media-hotkey keys="Space" action="togglePaused" target="document"></media-hotkey>
@@ -528,36 +516,65 @@
 	</media-container>
 </video-player>
 {#if error}<p class="error small" role="alert">{error} <ReportButton category={sync ? 'together' : 'playback'} detail={error} /></p>{/if}
-{#snippet sizeChoice(label: string, key: keyof SubtitleSizes)}
-	<label>{label} <select bind:value={sizes[key]}>{#each SUBTITLE_SIZES as size (size)}<option value={size}>{size}%</option>{/each}</select></label>
-{/snippet}
+<!-- The subtitle lines, each a chip: the translation, the spoken words, the reading over them, the romanized line. Then what
+	the film is played from: at the row's end where it fits, and otherwise on a row of its own. -->
 <div class="player-bar">
-	{#if learnsub && learnsub.translations.length > 1}
-		<label><input type="checkbox" checked={showBoth} onchange={(e) => setShowBoth(e.currentTarget.checked)} /> {t('watch.player.showBoth')}</label>
-		<label><span class="translation-label">{dual ? t('watch.player.lowerTranslation') : t('watch.player.translation')}</span> <select bind:value={selectedTranslation} onchange={(e) => chooseTranslation(Number(e.currentTarget.value))}>{#each learnsub.translations as x, i (i)}<option value={i}>{t('translation.label', { language: languageName(x.language), kind: x.kind })}</option>{/each}</select></label>
+	<div class="lines">
+	{#if plain}
+		{#if subtitles.length}<LineChip bind:size={sizes.plain} sizes={SUBTITLE_SIZES} sizeLabel={t('watch.player.subtitleSize')}><span><LineIcon name="lower" />{t('watch.subtitles')}</span></LineChip>{/if}
+	{:else if learnsub}
+		<LineChip label={t('watch.player.translation')} bind:size={sizes.translation} sizes={SUBTITLE_SIZES} sizeLabel={t('watch.player.translationSize')}>
+			{#if learnsub.translations.length > 2}
+				<label><LineIcon name="lower" /><select aria-label={dual ? t('watch.player.lowerTranslation') : t('watch.player.translation')} value={selectedTranslation} onchange={(e) => chooseTranslation(Number(e.currentTarget.value))}>{#each learnsub.translations as _, i (i)}<option value={i}>{translationName(i)}</option>{/each}</select><PlayerIcon name="chevron" /></label>
+			{:else if learnsub.translations.length}
+				<span><LineIcon name="lower" />{translationName(selectedTranslation)}</span>
+			{/if}
+			{#if learnsub.translations.length > 1}
+				<button type="button" class="swap" aria-label="{t('watch.player.lowerTranslation')}: {translationName(topTranslation)}" title="{t('watch.player.lowerTranslation')}: {translationName(topTranslation)}" onclick={() => chooseTranslation(topTranslation)}>⇅</button>
+				<button type="button" aria-pressed={showBoth} onclick={() => setShowBoth(!showBoth)}><LineIcon name="upper" />{translationName(topTranslation)}</button>
+			{/if}
+		</LineChip>
+		<LineChip bind:size={sizes.spoken} sizes={SUBTITLE_SIZES} sizeLabel={t('watch.player.spokenSize')}>
+			<label><input type="checkbox" bind:checked={showSrc} /><LineIcon name="spoken" />{t('watch.player.spokenWords')}</label>
+		</LineChip>
+		{#if aids?.above}
+			{@const name = t(`site.reading.${aids.above.id}`)}
+			{#snippet above()}<label title={hasReadings.above ? undefined : t('site.readings.missing', { aids: name })}><input type="checkbox" checked={readingsOn.above && hasReadings.above} disabled={!hasReadings.above} onchange={(e) => chooseReading('above', e.currentTarget.checked)} /><LineIcon name={aids.above!.draw === 'ruby' ? 'above' : 'spoken'} />{name}</label>{/snippet}
+			{#if aids.above.draw === 'ruby'}<LineChip bind:size={sizes.above} sizes={ABOVE_SIZES} sizeLabel={name}>{@render above()}</LineChip>{:else}<LineChip>{@render above()}</LineChip>{/if}
+		{/if}
+		{#if aids?.below}
+			{@const name = t(`site.reading.${aids.below.id}`)}
+			<LineChip><label title={hasReadings.below ? undefined : t('site.readings.missing', { aids: name })}><input type="checkbox" checked={readingsOn.below && hasReadings.below} disabled={!hasReadings.below} onchange={(e) => chooseReading('below', e.currentTarget.checked)} /><LineIcon name="below" />{name}</label></LineChip>
+		{/if}
+		{#if hasLatin}<LineChip><LatinScript /></LineChip>{/if}
 	{/if}
-	{#if !plain}<label><input type="checkbox" bind:checked={showSrc} /> {t('watch.player.spokenWords')}</label>{/if}
-	{#if !plain}{@render sizeChoice(t('watch.player.spokenSize'), 'spoken')}{@render sizeChoice(t('watch.player.translationSize'), 'translation')}{:else}{@render sizeChoice(t('watch.player.subtitleSize'), 'plain')}{/if}
-	{#if readingAids}<Readings {lang} has={hasReadings}>{#snippet aboveSize(aid: string)}<select aria-label={aid} bind:value={sizes.above}>{#each ABOVE_SIZES as size (size)}<option value={size}>{size}%</option>{/each}</select>{/snippet}</Readings>{/if}
-	{#if hasLatin}<LatinScript />{/if}
-	<label>{plain ? t('watch.player.timingOffset') : t('watch.player.fileSync')} <input type="number" step="0.05" bind:value={offset} /> {t('watch.player.seconds')}</label>
-	<ReportButton label="sync" category="playback" onreport={report} />
-	{#if !plain}
-		<span class="small dim">{safeOffset === fileOffset ? t('watch.player.syncApplied') : t('watch.player.syncManual')}</span>
-	{/if}
+	</div>
+	{#if source}<div class="source">{@render source()}</div>{/if}
 </div>
+<!-- What can be done with the film. -->
 {#if !plain || actions}
 	<div class="actions player-actions">
-		{#if !plain}<DownloadMenu subtitles={saveSubs} />{/if}
 		{@render actions?.()}
+		{#if !plain}<DownloadMenu subtitles={saveSubs} />{/if}
 	</div>
 {/if}
+{#if foot}<div class="player-foot">{@render foot()}</div>{/if}
 {#if saveError}<p class="error small">{saveError} <ReportButton detail={saveError} /></p>{/if}
 
 <style>
-	.translation-label { min-width: 8.5em; }
-	.player-bar select { color: var(--ink); }
-	.player-actions { margin-top: 20px; }
+	/* The lines' chips at the row's start and the source at its end; where the two don't fit one row, the source takes the
+	   next one, from its start. */
+	.player-bar { gap: 10px; justify-content: space-between; }
+	.lines, .source { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; min-width: 0; }
+	.lines:empty { display: none; }
+	.player-bar .swap { padding: 0 8px; font-size: 15px; }
+	.player-actions { margin-top: 12px; }
+	/* The actions' borders are as quiet as the chips': the film is what the page is for. */
+	.player-actions :global(.btn:not(:disabled)) { border-color: color-mix(in srgb, var(--ink) 28%, var(--bg)); }
+	.player-actions :global(.btn:hover:not(:disabled)) { border-color: var(--ink); }
+	.player-foot { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin-top: 12px; font-size: 14px; }
+	.player-foot:empty { display: none; }
+	.source { font-size: 14px; }
 	/* Windowed, the film takes the page's width and the window's height under the header and the controls. */
 	video-player { display: block; margin-top: 8px; }
 	.learn-player:not(:fullscreen):not(.expanded) .viewport { flex: none; height: max(180px, calc(100dvh - var(--player-head) - 88px)); aspect-ratio: auto; }
@@ -602,6 +619,23 @@
 	.speed-control :global(svg) { position: absolute; width: 12px; height: 12px; right: 5px; pointer-events: none; color: #929ba6; }
 	select { appearance: none; height: 40px; padding: 0 20px 0 8px; min-width: 65px; font-size: 12px; font-variant-numeric: tabular-nums; }
 	option { color: #f5f5f5; background: #20252b; }
+	/* Where the browser draws a select's menu in the page (Chromium), the speeds open as a list of the player's own, upwards
+	   from the control wherever that is at the screen's foot: with Tight display off, and in full screen. The system's menu
+	   opens over the control and is cut off by the screen's edge there. Tight, or on a phone, the controls are mid-page and
+	   the list opens on the side with more room. */
+	@supports (appearance: base-select) {
+		.speed-control select, .speed-control select::picker(select) { appearance: base-select; }
+		.speed-control select { align-items: center; }
+		.speed-control select::picker-icon { display: none; }
+		.speed-control select::picker(select) { margin-block: 4px; padding: 4px; border: 1px solid #ffffff1f; border-radius: 8px; background: #20252b; box-shadow: 0 6px 24px #0008; }
+		.speed-control option { padding: 6px 10px; border-radius: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
+		.speed-control option:hover, .speed-control option:focus-visible { background: #ffffff14; outline: none; }
+		.speed-control option:checked { color: #fff; }
+		.learn-player:is(:fullscreen, .expanded) .speed-control select::picker(select) { position-area: block-start span-inline-end; position-try-fallbacks: none; }
+		@media (min-width: 701px) {
+			.learn-player:not(.tight) .speed-control select::picker(select) { position-area: block-start span-inline-end; position-try-fallbacks: none; }
+		}
+	}
 	media-time-slider, media-volume-slider { position: relative; display: flex; align-items: center; height: 24px; cursor: pointer; touch-action: none; }
 	media-volume-slider { width: 64px; height: 40px; }
 	media-slider-track { position: absolute; left: 0; right: 0; height: 3px; border-radius: 4px; background: #ffffff24; }

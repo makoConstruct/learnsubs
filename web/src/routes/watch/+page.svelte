@@ -10,6 +10,8 @@
 	import DropZone from '#lib/DropZone.svelte';
 	import Player from '#lib/render/Player.svelte';
 	import VideoDrop, { type Dropped } from '#lib/render/VideoDrop.svelte';
+	import LineChip from '#lib/render/LineChip.svelte';
+	import PlayerIcon from '#lib/render/PlayerIcon.svelte';
 	import { rebuild, type Timings } from '#lib/render/timings.ts';
 	import { picked } from '#lib/picked.svelte.ts';
 	import { openVideo, recallVideo, referenceRefused, rememberJobVideo, rememberKey, rememberReferenceRefused, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
@@ -201,6 +203,8 @@
 	const live = $derived(liveSource ? JSON.stringify([liveSource._id, liveSource.making, liveSource.translations.map((x) => x._id)]) : null);
 	let settled = $state<string | null>(null), reopening: string | null = null;
 	const behind = $derived(timings !== null && live !== null && live !== settled);
+	// With nothing to say about a gloss yet, the offer of one in another language is a link under the player.
+	const glossLink = $derived(ready && !making && !behind && glossOptions.length > 0 && !nativeMissing && !glossOther);
 	const listed = (translations: readonly { kind: string; language: string }[]) => translations.map((x) => `${x.kind} ${x.language}`).sort().join();
 	$effect(() => {
 		const now = live;
@@ -488,7 +492,7 @@
 	{#if o.kind === 'signIn'}<SignIn />{/if}
 {/snippet}
 {#snippet sourceChooser()}
-	<label>{t('watch.source.label')} <select value={choosing ?? entrySource} onchange={(e) => chooseSource(e.currentTarget.value as Id<'sources'>)} disabled={shareBusy}>{#each sources as source (source._id)}<option value={source._id}>{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</option>{/each}</select></label>
+	<label class="source-choice">{t('watch.source.label')} <select value={choosing ?? entrySource} onchange={(e) => chooseSource(e.currentTarget.value as Id<'sources'>)} disabled={shareBusy}>{#each sources as source (source._id)}<option value={source._id}>{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</option>{/each}</select></label>
 {/snippet}
 
 {#if guest}
@@ -521,20 +525,23 @@
 				subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} onready={() => { playerReadyFor = picked.file; }}>
 				{#snippet overlay()}{@render prompt()}{/snippet}
 				{#snippet actions()}
+					<button class="btn alt" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
 					{#if !sharing}
 						<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share() : (sharing = true))}>{t('watch.watchTogether')}</button>
 					{/if}
 				{/snippet}
+				{#snippet source()}
+					{#if sources.length > 1}{@render sourceChooser()}{/if}
+					{#if audio.length}<LineChip><label title={t('watch.audio')}><PlayerIcon name="volume" /><select aria-label={t('watch.audioTrack')} value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{t('watch.audioOption', { label: trackLabel(track), codec: track.codec, channels: track.channels, unsupported: track.supported ? 'no' : 'yes' })}</option>{/each}</select><PlayerIcon name="chevron" /></label></LineChip>{/if}
+				{/snippet}
+				{#snippet foot()}
+					<ReportButton label="tracks" category="tracks" />
+					{#if fileMatch === 'compatible'}<ReportButton label="wrongMatch" category="match" />{/if}
+					{#if glossLink}<button type="button" class="linkbtn small" onclick={() => (glossOther = true)}>{t('watch.gloss.other')}</button>{/if}
+				{/snippet}
 			</Player>
 		{/snippet}
 	</VideoDrop>
-	<div class="source-options">
-		{#if sources.length > 1}{@render sourceChooser()}{/if}
-		{#if audio.length}<label>{t('watch.audio')} <select aria-label={t('watch.audioTrack')} value={selectedAudio} onchange={(e) => audioTrack = Number(e.currentTarget.value)} disabled={shareBusy}>{#each audio as track (track.number)}<option value={track.number} disabled={!track.supported}>{t('watch.audioOption', { label: trackLabel(track), codec: track.codec, channels: track.channels, unsupported: track.supported ? 'no' : 'yes' })}</option>{/each}</select></label>{/if}
-		<button class="linkbtn" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
-		<ReportButton label="tracks" category="tracks" />
-		{#if fileMatch === 'compatible'}<ReportButton label="wrongMatch" category="match" />{/if}
-	</div>
 	{#if sourceError}<p class="error small" role="alert">{sourceError} <ReportButton category="playback" detail={sourceError} /></p>{/if}
 	{#if plain && embeddedReading}<p class="small dim" role="status">{t('watch.readingEmbeddedSubtitles', { progress })}</p>{/if}
 	{#if plain && subtitleError}<p class="error small" role="alert">{subtitleError} <ReportButton category="tracks" detail={subtitleError} /></p>{/if}
@@ -592,8 +599,6 @@
 		{#if sameAsked && missingLanguage}<SameLanguage language={missingLanguage} onconfirm={addGloss} />{/if}
 		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}
 	</section>
-{:else if ready && glossOptions.length}
-	<p class="measure"><button type="button" class="linkbtn small" onclick={() => (glossOther = true)}>{t('watch.gloss.other')}</button></p>
 {/if}
 {#if ready && !making && !behind && choosing === null && (subsRead ? subsOptions.length > 0 : subsOfferable)}
 	<section class="measure add-subs">
@@ -615,7 +620,7 @@
 
 <style>
 	.source-options { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 16px; }
-	.source-options label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+	.source-choice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 	select { max-width: min(600px, calc(100vw - 48px)); }
 	.add-gloss, .add-subs { margin-top: 24px; }
 </style>
