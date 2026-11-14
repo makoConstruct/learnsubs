@@ -310,6 +310,7 @@
 	"report.contact": "Yanıt isterseniz e-posta adresiniz",
 	"report.file": "Altyazı dosyası ekleyin",
 	"report.included": "Neler dahil",
+	"report.shownError": "Gösterilen hata",
 	"report.includedNote": "Yazdıklarınızın yanı sıra rapor aşağıdaki ayrıntıları da içerir: bu sayfanın iş, film, parçalar veya oturum hakkında bildikleri, son hataları ve bir şey başarısız olduysa kullandığı altyazılar. Videonuzu, anahtarını veya oturum bağlantınızı asla içermez.",
 	"report.send": "Gönder",
 	"report.cancel": "İptal",

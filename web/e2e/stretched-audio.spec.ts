@@ -32,6 +32,8 @@ test.beforeAll(async () => {
 		plugins: [svelte({ configFile: false }), { name: 'media-test-dependencies',
 			resolveId: (id: string) => id === '/media-test-deps.js' ? '\0media-test-deps' : undefined,
 			load: (id: string) => id === '\0media-test-deps' ? "export * from 'mediabunny';" : undefined }],
+		// Bundled up front: found only once a film's E-AC-3 track needs it, the page reloads under the test.
+		optimizeDeps: { include: ['mediabunny', '@mediabunny/ac3'] },
 		server: { host: '127.0.0.1', port: 0, hmr: false, ws: false } });
 	await server.listen();
 	base = server.resolvedUrls!.local[0];
@@ -298,4 +300,59 @@ test('at exactly 1x the stretcher plays its input untouched, and crossfades to a
 	expect(result.untouched).toBeLessThan(1e-6);
 	expect(result.peak).toBeGreaterThan(0.4);
 	expect(result.roughest).toBeLessThan(0.05 * result.peak);
+});
+
+// A problem report (2026-11-13: "Seek superseded." while repeating a line at 0.6x). The encoder of an audio run writes
+// behind what a segment gave it, after the segment is done, and a seek since has made that segment's check fail; the
+// next segment carries the run on (a seek back into what is buffered, or the seek restoring a position after the film
+// is attached again, as every seek in HEVC does).
+test('an audio run carries on after a seek has failed the segment before', async ({ page }) => {
+	await page.route('**/stretch-test', (route) => route.fulfill({ contentType: 'text/html', body: '<input type="file">' }));
+	await page.goto(`${base}stretch-test`);
+	await page.locator('input').setInputFiles(fixtures.pcm);
+	const result = await page.evaluate(async () => {
+		const [{ AudioRun }, { Input, BlobSource, ALL_FORMATS, Quality }] = await Promise.all(['/src/lib/render/media-segment.ts', '/media-test-deps.js'].map((path) => import(/* @vite-ignore */ path)));
+		const input = new Input({ source: new BlobSource(document.querySelector('input')!.files![0]), formats: ALL_FORMATS });
+		const track = (await input.getAudioTracks())[0];
+		const run = new AudioRun(track, { codec: 'aac', quality: new Quality('high') }, 0, true);
+		let superseded = false;
+		const first = await run.extend(4, () => { if (superseded) throw new DOMException('Seek superseded.', 'AbortError'); }, false);
+		superseded = true;
+		await new Promise((resolve) => setTimeout(resolve, 500)); // what the encoder still holds is written meanwhile
+		try {
+			const second = await run.extend(8, () => {}, true);
+			return { first: first.byteLength, second: second.byteLength };
+		} catch (error) { return { error: String(error) }; }
+		finally { run.cancel(); input.dispose(); }
+	});
+	expect(result).toEqual({ first: expect.any(Number), second: expect.any(Number) });
+	expect((result as { second: number }).second).toBeGreaterThan(0);
+});
+
+// STRETCH_FILM=<path>: what a viewer does with a real film (HEVC, and 25 minutes or longer: the times are its), each a
+// path through attaching and restoring it. The race above showed only here, by the third repeat of a line at 0.6x.
+const LINE = 300;
+const scrub: Step[] = [], far: Step[] = [], end: Step[] = [], first: Step[] = [], repeat: Step[] = [];
+for (let at = 2, i = 0; at < 22; at += 0.15 + (i % 7) * 0.05, i++) scrub.push({ at, do: 'seek', value: LINE + (i * 13) % 40 - 20 });
+[100, 900, 400, 1200, 50, 700].forEach((value, i) => far.push({ at: 2 + i * 3.3, do: 'seek', value }));
+for (let at = 2, i = 0; at < 22; at += 1.3 + (i++ % 5) * 0.37) { repeat.push({ at, do: 'seek', value: LINE }); end.push({ at, do: 'seek', value: 1464 }); first.push({ at, do: 'seek', value: 0 }); }
+const [slowest, slower] = SPEEDS, fastest = SPEEDS.at(-1)!;
+const scenarios: Record<string, { rate: number; steps: Step[] }> = {
+	'repeat a line at the slowest speed': { rate: slowest, steps: repeat },
+	'repeat a line at the fastest speed': { rate: fastest, steps: repeat },
+	scrubbing: { rate: slowest, steps: scrub },
+	'seeks far, to nothing buffered': { rate: slowest, steps: far },
+	'repeat while paused': { rate: slowest, steps: [{ at: 2, do: 'pause' }, { at: 3, do: 'seek', value: LINE }, { at: 4.5, do: 'seek', value: LINE }, { at: 6, do: 'seek', value: LINE },
+		{ at: 8, do: 'play' }, { at: 10, do: 'seek', value: LINE }, { at: 10.2, do: 'pause' }, { at: 11, do: 'seek', value: LINE }, { at: 11.1, do: 'play' }, { at: 14, do: 'seek', value: LINE }] },
+	'speed changes between seeks': { rate: slowest, steps: [{ at: 2, do: 'seek', value: LINE }, { at: 4, do: 'rate', value: 1 }, { at: 4.1, do: 'seek', value: LINE },
+		{ at: 6, do: 'rate', value: fastest }, { at: 6.05, do: 'seek', value: LINE }, { at: 8, do: 'seek', value: LINE }, { at: 8.05, do: 'rate', value: slower },
+		{ at: 10, do: 'rate', value: 1 }, { at: 10, do: 'seek', value: 2 * LINE }, { at: 12, do: 'rate', value: slowest }, { at: 14, do: 'seek', value: LINE }] },
+	'repeat the last line': { rate: slowest, steps: end },
+	'repeat the first line': { rate: slowest, steps: first }
+};
+if (process.env.STRETCH_FILM) for (const [name, { rate, steps }] of Object.entries(scenarios)) test(`a real film: ${name}`, async ({ page }) => {
+	test.setTimeout(120_000);
+	const run = await play(page, process.env.STRETCH_FILM!, rate, 25, steps);
+	expect(run.errors).toEqual([]);
+	expect(run.video.readyState).toBeGreaterThanOrEqual(2);
 });

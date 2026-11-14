@@ -310,6 +310,7 @@
 	"report.contact": "Je e-mailadres, als je een antwoord wilt",
 	"report.file": "Een ondertitelbestand toevoegen",
 	"report.included": "Wat er wordt meegestuurd",
+	"report.shownError": "Getoonde fout",
 	"report.includedNote": "Naast wat je schrijft, bevat de melding de gegevens hieronder: wat deze pagina weet over de taak, de film, de sporen of de sessie, de recente fouten en, als er iets is mislukt, de ondertiteling die werd gebruikt. Je video, de sleutel ervan en je sessielink worden nooit meegestuurd.",
 	"report.send": "Verzenden",
 	"report.cancel": "Annuleren",

@@ -310,6 +310,7 @@
 	"report.contact": "Email của bạn, nếu bạn muốn nhận phản hồi",
 	"report.file": "Thêm tệp phụ đề",
 	"report.included": "Những gì được gửi kèm",
+	"report.shownError": "Lỗi được hiển thị",
 	"report.includedNote": "Cùng với những gì bạn viết, báo cáo còn kèm theo các thông tin chi tiết bên dưới: những gì trang này biết về tác vụ, phim, các rãnh hoặc phiên, các lỗi gần đây của trang và, nếu có gì đó thất bại, phụ đề mà trang đang dùng. Báo cáo không bao giờ kèm theo video của bạn, khóa của video hay liên kết phiên của bạn.",
 	"report.send": "Gửi",
 	"report.cancel": "Hủy",

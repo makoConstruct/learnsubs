@@ -310,6 +310,7 @@
 	"report.contact": "你的电子邮箱（如需回复）",
 	"report.file": "添加字幕文件",
 	"report.included": "包含的内容",
+	"report.shownError": "显示的错误",
 	"report.includedNote": "除了你写的内容，报告还会附上以下详细信息：此页面所知的任务、影片、轨道或会话信息，最近的错误，以及在出现失败时所使用的字幕。报告绝不会包含你的视频、它的密钥或你的会话链接。",
 	"report.send": "发送",
 	"report.cancel": "取消",

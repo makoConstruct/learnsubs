@@ -310,6 +310,7 @@
 	"report.contact": "이메일(답변을 원하는 경우)",
 	"report.file": "자막 파일 추가",
 	"report.included": "포함되는 내용",
+	"report.shownError": "표시된 오류",
 	"report.includedNote": "작성한 내용과 함께 신고에는 아래 세부 정보가 포함됩니다: 이 페이지가 알고 있는 작업, 영화, 트랙 또는 세션 정보, 최근 오류, 그리고 문제가 발생한 경우 그때 사용 중이던 자막. 내 동영상, 그 키, 세션 링크는 절대 포함되지 않습니다.",
 	"report.send": "보내기",
 	"report.cancel": "취소",

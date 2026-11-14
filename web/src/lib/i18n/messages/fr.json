@@ -310,6 +310,7 @@
 	"report.contact": "Votre adresse e-mail, si vous souhaitez une réponse",
 	"report.file": "Ajouter un fichier de sous-titres",
 	"report.included": "Ce qui est inclus",
+	"report.shownError": "Erreur affichée",
 	"report.includedNote": "En plus de ce que vous écrivez, le signalement comprend les détails ci-dessous : ce que cette page sait de la tâche, du film, des pistes ou de la session, ses erreurs récentes et, si quelque chose a échoué, les sous-titres qu’elle utilisait. Il ne comprend jamais votre vidéo, sa clé ni votre lien de session.",
 	"report.send": "Envoyer",
 	"report.cancel": "Annuler",

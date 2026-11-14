@@ -310,6 +310,7 @@
 	"report.contact": "Seu e-mail, se quiser uma resposta",
 	"report.file": "Adicionar um arquivo de legenda",
 	"report.included": "O que é incluído",
+	"report.shownError": "Erro exibido",
 	"report.includedNote": "Além do que você escrever, o relatório inclui os detalhes abaixo: o que esta página sabe sobre o trabalho, o filme, as faixas ou a sessão, seus erros recentes e, se algo falhou, as legendas que ela estava usando. Ele nunca inclui seu vídeo, a chave dele nem o link da sua sessão.",
 	"report.send": "Enviar",
 	"report.cancel": "Cancelar",

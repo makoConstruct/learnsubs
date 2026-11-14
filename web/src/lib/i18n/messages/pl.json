@@ -310,6 +310,7 @@
 	"report.contact": "Twój e-mail, jeśli chcesz otrzymać odpowiedź",
 	"report.file": "Dodaj plik z napisami",
 	"report.included": "Co zawiera zgłoszenie",
+	"report.shownError": "Wyświetlony błąd",
 	"report.includedNote": "Oprócz tego, co napiszesz, zgłoszenie zawiera poniższe szczegóły: co ta strona wie o zadaniu, filmie, ścieżkach lub sesji, jej ostatnie błędy oraz, jeśli coś się nie powiodło, napisy, których używała. Nigdy nie zawiera twojego wideo, jego klucza ani linku do twojej sesji.",
 	"report.send": "Wyślij",
 	"report.cancel": "Anuluj",

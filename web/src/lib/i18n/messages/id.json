@@ -310,6 +310,7 @@
 	"report.contact": "Email Anda, jika ingin dibalas",
 	"report.file": "Tambahkan file subtitle",
 	"report.included": "Apa saja yang disertakan",
+	"report.shownError": "Kesalahan yang ditampilkan",
 	"report.includedNote": "Selain yang Anda tulis, laporan menyertakan detail di bawah ini: apa yang diketahui halaman ini tentang pekerjaan, film, trek, atau sesi, kesalahan terbarunya, dan, jika ada yang gagal, subtitle yang sedang dipakainya. Laporan tidak pernah menyertakan video Anda, kuncinya, atau tautan sesi Anda.",
 	"report.send": "Kirim",
 	"report.cancel": "Batal",

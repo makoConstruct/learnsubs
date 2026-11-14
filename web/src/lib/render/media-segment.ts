@@ -56,6 +56,14 @@ export class AudioRun {
 	 * since the last call: the first time, with the run's init segment. */
 	async extend(until: number, active: () => void, last: boolean): Promise<ArrayBuffer> {
 		this.active = active;
+		// The encoder goes on writing after the segment is done: its check, which a seek since has made fail, must not
+		// fail the run, which the next segment may continue (a seek back into what is buffered, or the seek restoring a
+		// position). Cancelling the run stops what is written between segments.
+		try { return await this.add(until, active, last); }
+		finally { this.active = () => {}; }
+	}
+
+	private async add(until: number, active: () => void, last: boolean): Promise<ArrayBuffer> {
 		if (!this.started) { this.started = true; await this.output.start(); }
 		for (;;) {
 			const sample = this.carry ?? (await this.samples.next()).value;

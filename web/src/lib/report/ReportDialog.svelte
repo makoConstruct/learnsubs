@@ -13,7 +13,7 @@
 	const me = useQuery(api.economy.me, () => (account.signedIn ? {} : 'skip'));
 	let dialog: HTMLDialogElement;
 	let category = $state<Category>('other'), message = $state(''), contact = $state(''), attached = $state<File | null>(null);
-	let collected = $state.raw<Collected | null>(null), page = '', about: string | undefined;
+	let collected = $state.raw<Collected | null>(null), page = '', about: string | undefined, detail = $state<string | undefined>();
 	let sending = $state(false), sent = $state(false), error = $state('');
 
 	$effect(() => {
@@ -22,7 +22,7 @@
 		untrack(() => {
 			collected = collect(request);
 			page = JSON.parse(collected.context).page;
-			category = request.category ?? 'other'; about = request.about;
+			category = request.category ?? 'other'; about = request.about; detail = request.detail;
 			message = ''; attached = null; sent = false; error = '';
 			if (!contact) contact = me.data?.email ?? '';
 			if (!dialog.open) dialog.showModal();
@@ -61,6 +61,8 @@
 		<button class="btn small" type="button" onclick={() => dialog.close()}>{t('report.close')}</button>
 	{:else}
 		<form onsubmit={send}>
+			<!-- The error the form was opened from, as it was shown: it goes with the report, so it needn't be typed again. -->
+			{#if detail}<p class="label">{t('report.shownError')}</p><blockquote>{detail}</blockquote>{/if}
 			<label for="report-category">{t('report.category')}</label>
 			<select id="report-category" bind:value={category}>
 				{#each CATEGORIES as c (c)}<option value={c}>{t(`report.category.${c}`)}</option>{/each}
@@ -93,6 +95,8 @@
 	form { display:grid; gap:6px; }
 	label { font-size:15px; margin-top:8px; }
 	label:first-child { margin-top:0; }
+	.label { font-size:15px; margin:0; }
+	blockquote { margin:0 0 4px; padding:2px 0 2px 12px; border-inline-start:3px solid var(--rule); white-space:pre-wrap; overflow-wrap:anywhere; }
 	details, .row, form > p { margin-top:8px; }
 	select, textarea, input[type=email] { font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
 	textarea { resize:vertical; }

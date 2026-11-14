@@ -33,8 +33,13 @@ test('a failed job is reported with what the page knows, and nothing that opens 
  await expect(dialog).toBeVisible();
  await expect(dialog.getByLabel("What's it about?")).toHaveValue('job');
 
+ // The error it was opened from is quoted as it was shown, at the top, as included: it needn't be typed again.
+ await expect(dialog.getByText('Displayed error')).toBeVisible();
+ await expect(dialog.locator('blockquote')).toHaveText('The pipeline stopped without reporting.');
+ if (process.env.REPORT_SCREENSHOT) await dialog.screenshot({ path: process.env.REPORT_SCREENSHOT });
+
  // What's included is shown, and is exactly what's sent.
- await dialog.getByText("What's included").click();
+ await dialog.locator('summary').click();
  const shown=await dialog.locator('pre').textContent();
  expect(shown).toContain('"status": "failed"');
  expect(shown).toContain('The pipeline stopped without reporting.');
