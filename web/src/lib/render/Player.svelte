@@ -220,11 +220,18 @@
 
 	// Over the timeline, at the pointer or under a drag: the time there, and a picture of the film at it where one can
 	// be had (scrub-preview.ts). Video.js's slider says where the pointer is (its --media-slider-pointer) and whether it
-	// is on it or dragging; the film seeks only when a drag is let go.
-	const PREVIEW_WIDTH = 176; // CSS pixels
-	let slider: HTMLElement;
-	let previewCanvas = $state<HTMLCanvasElement>();
-	let scrubbing = $state(false), pictured = $state(false);
+	// is on it or dragging; the film seeks only when a drag is let go. Where that picture would take more than half the
+	// film's width or height (a phone, a small window), it is drawn over the film instead, at the film's size, and the
+	// time alone stays at the pointer.
+	const PREVIEW_WIDTH = 352; // CSS pixels
+	let slider: HTMLElement, filmBox: HTMLElement;
+	let previewCanvas = $state<HTMLCanvasElement>(), pictureCanvas = $state<HTMLCanvasElement>();
+	let scrubbing = $state(false), pictured = $state(false), inPicture = $state(false);
+	$effect(() => {
+		const sized = new ResizeObserver(([e]) => { inPicture = e.contentRect.width < 2 * PREVIEW_WIDTH || e.contentRect.height < 1.25 * PREVIEW_WIDTH; });
+		sized.observe(filmBox);
+		return () => sized.disconnect();
+	});
 	let scrub: ScrubPreview | undefined; // for problem reports
 	$effect(() => {
 		const from = file ?? held;
@@ -232,13 +239,14 @@
 		const scale = Math.min(2, window.devicePixelRatio || 1);
 		let preview: ScrubPreview | undefined, loading = false, gone = false, wanted: number | null = null;
 		const show = (seconds: number, picture: ImageBitmap | null) => {
-			const canvas = previewCanvas;
-			if (!scrubbing || !canvas || seconds !== wanted && !picture) return; // a time left behind with nothing to draw
-			if (picture) {
+			if (!scrubbing || !previewCanvas || seconds !== wanted && !picture) return; // a time left behind with nothing to draw
+			// Drawn in both places, so that the one shown has it when the player changes size under a drag.
+			if (picture) for (const canvas of [previewCanvas, pictureCanvas]) {
+				if (!canvas) continue;
 				if (canvas.width !== picture.width || canvas.height !== picture.height) { canvas.width = picture.width; canvas.height = picture.height; }
-				canvas.style.width = `${picture.width / scale}px`;
 				canvas.getContext('2d')?.drawImage(picture, 0, 0);
 			}
+			if (picture) previewCanvas.style.width = `${picture.width / scale}px`;
 			pictured = !!picture;
 		};
 		const want = (seconds: number) => {
@@ -481,7 +489,7 @@
 		<div class="stage" class:with-side={side && chatOn} class:side-over={chatOverlay}>
 		<div class="main">
 		<div class="viewport">
-			<div class="picture">
+			<div class="picture" bind:this={filmBox}>
 				<!-- svelte-ignore a11y_media_has_caption: the animated captions are the overlay -->
 				<video bind:this={video} src={selectedAudio == null ? url : undefined} playsinline preload="auto" onloadedmetadata={onLoaded} ondurationchange={onLoaded} onloadeddata={() => onready?.()}
 					onerror={() => { if (selectedAudio == null) error = t('watch.player.cantPlay', { name }); }}
@@ -492,6 +500,7 @@
 					<Subtitles {blocks} {time} theme={shownTh} {lang} {trLang} {srcScript} {trScript} />
 					{#if dual}<Subtitles blocks={topBlocks} {time} theme={shownTh} {lang} trLang={topLang} {srcScript} trScript={topScript} position="top" />{/if}
 				{/if}
+				<canvas class="scrub-picture" class:shown={scrubbing && pictured && inPicture} bind:this={pictureCanvas} width="1" height="1" aria-hidden="true"></canvas>
 			</div>
 			{@render overlay?.()}
 		</div>
@@ -504,7 +513,7 @@
 					{/if}
 				</media-slider-track>
 				<media-slider-thumb></media-slider-thumb>
-				<media-slider-preview class="scrub-preview" class:scrubbing class:pictured aria-hidden="true">
+				<media-slider-preview class="scrub-preview" class:scrubbing class:pictured class:in-picture={inPicture} aria-hidden="true">
 					<canvas bind:this={previewCanvas} width="1" height="1"></canvas>
 					<media-slider-value type="pointer"></media-slider-value>
 				</media-slider-preview>
@@ -717,9 +726,12 @@
 	   the picture; where the controls are at the screen's top, under them. */
 	.scrub-preview { bottom: calc(100% + 4px); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 6px; border: 1px solid #ffffff1f; border-radius: 6px; background: #14171b; box-shadow: 0 2px 12px #0009; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; color: #e3e6ea; visibility: hidden; }
 	.scrub-preview.scrubbing { visibility: visible; }
-	.scrub-preview.pictured { padding: 4px 4px 3px; }
+	.scrub-preview.pictured:not(.in-picture) { padding: 4px 4px 3px; }
 	.scrub-preview canvas { display: none; border-radius: 3px; }
-	.scrub-preview.pictured canvas { display: block; }
+	.scrub-preview.pictured:not(.in-picture) canvas { display: block; }
+	/* ... or over the film, covering its subtitles, which are of where it plays. */
+	.scrub-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; visibility: hidden; }
+	.scrub-picture.shown { visibility: visible; }
 	.learn-player:fullscreen .scrub-preview, .learn-player.expanded .scrub-preview { bottom: auto; top: calc(100% + 52px); }
 	.loop-range { position: absolute; top: -3px; height: 9px; background: color-mix(in srgb, var(--hl) 25%, transparent); border-inline: 2px solid var(--hl); pointer-events: none; box-sizing: border-box; }
 	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

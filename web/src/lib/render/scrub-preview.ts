@@ -16,7 +16,8 @@ import { filmIndex } from '../cowatch/film-index';
 // and in Safari resetting, or asking for the hardware decoder, made some decodes take 200 ms. A film playing beside
 // previews made back to back dropped no frames in Chrome; in Safari, on a phone and in Firefox that wasn't measured.
 
-const KEPT = 48; // pictures kept, drawn: 13 MB at 352 x 198
+const KEPT_BYTES = 32 << 20; // pictures kept, drawn: 22 at 704 x 528, 48 at most
+const KEPT = 48;
 const REST_MS = 3000; // after the pointer leaves, the decoder is closed: a platform has only so many
 const FLUSH_MS = 5000; // a decoder that hasn't given a keyframe's picture by then is taken as broken
 const FAILURES = 3; // in a row, after which the film gets no more pictures
@@ -92,7 +93,7 @@ export class ScrubPreview {
 	private decoder: VideoDecoder | null = null;
 	private frame: VideoFrame | null = null;
 	private failed: unknown = null;
-	private kept = new Kept<ImageBitmap>(KEPT, (bitmap) => bitmap.close());
+	private kept: Kept<ImageBitmap>;
 	private resting: ReturnType<typeof setTimeout> | undefined;
 	private reopen = 0;
 	private row = 0; // failures in a row
@@ -106,6 +107,7 @@ export class ScrubPreview {
 	 * drawn then and not kept. */
 	constructor(private source: Blob | HeldFilm, private box: number, private show: (seconds: number, picture: ImageBitmap | null) => void) {
 		const run = latest((seconds: number) => this.picture(seconds));
+		this.kept = new Kept<ImageBitmap>(Math.max(8, Math.min(KEPT, Math.floor(KEPT_BYTES / (box * box * 0.75 * 4)))), (bitmap) => bitmap.close());
 		this.want = (seconds) => { clearTimeout(this.resting); this.resting = undefined; if (!this.closed) run(seconds); };
 		if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined') this.state.off = 'no decoder';
 	}
