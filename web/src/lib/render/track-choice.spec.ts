@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
+import { chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -179,5 +179,67 @@ describe('likelyDub', () => {
 		expect(likelyDub('ja', [], ['jpn', 'jpn'])).toBe(false);
 		expect(likelyDub('ja', [], ['jpn', 'und'])).toBe(false);
 		expect(likelyDub('ja', [], ['jpn'])).toBe(false);
+	});
+});
+
+describe('chooseTracks: the Get page\'s decisions, in order', () => {
+	const spoken = ['en', 'ja', 'fr', 'zh'];
+	const base = { spoken, native: 'en', learning: 'ja' as string | null, audio: [] as { number: number; language: string; name?: string }[], text: [] as TrackChoice[] };
+	it('makes a dual-audio release in the language being learned, on its track', () => {
+		const c = chooseTracks({ ...base, audio: [{ number: 1, language: 'eng' }, { number: 2, language: 'jpn' }] });
+		expect(c.lang).toMatchObject({ value: 'ja', rule: 'learning' });
+		expect(c.audioTrack).toMatchObject({ value: 2, rule: 'in-language' });
+	});
+	it('names the other ways the language is found', () => {
+		const audio = [{ number: 1, language: 'eng' }, { number: 2, language: 'jpn' }, { number: 3, language: 'fre' }];
+		expect(chooseTracks({ ...base, audio, preferred: ['fr'] }).lang).toMatchObject({ value: 'fr', rule: 'series' });
+		expect(chooseTracks({ ...base, audio, learning: null }).lang).toMatchObject({ value: 'ja', rule: 'first-foreign' });
+		expect(chooseTracks({ ...base, audio: [{ number: 1, language: 'eng' }], learning: 'fr' }).lang).toMatchObject({ value: 'en', rule: 'native' });
+		const given = chooseTracks({ ...base, audio, lang: 'fr' });
+		expect(given.lang).toMatchObject({ value: 'fr', rule: 'given' });
+		expect(given.audioTrack).toMatchObject({ value: 3, rule: 'in-language' });
+	});
+	it('leaves untagged audio to the language being learned, else to the viewer', () => {
+		const audio = [{ number: 4, language: 'und' }, { number: 5, language: '' }];
+		expect(chooseTracks({ ...base, audio }).lang).toMatchObject({ value: 'ja', rule: 'untagged-learning' });
+		const none = chooseTracks({ ...base, audio, learning: null });
+		expect(none.lang).toMatchObject({ value: null, rule: 'none' });
+		expect(none.audioTrack).toMatchObject({ value: 4, rule: 'first' });
+	});
+	it('chooses nothing, without throwing, from a file with no tracks', () => {
+		const c = chooseTracks({ ...base, learning: null });
+		expect([c.lang.value, c.audioTrack.value, c.trSubs.value, c.srcSubs.value]).toEqual([null, null, null, null]);
+		expect(c.audioTrack.rule).toBe('none');
+		expect(c.dub).toBe(false);
+	});
+	it('chooses no translation when the spoken language is the viewer\'s own', () => {
+		const c = chooseTracks({ ...base, audio: [{ number: 1, language: 'eng' }], text: [track(2, 'eng', 'English')], lang: 'en' });
+		expect(c.trSubs).toMatchObject({ value: null, rule: 'native-spoken' });
+	});
+	it('transcribes a dub', () => {
+		const c = chooseTracks({ ...base, audio: [{ number: 1, language: 'eng' }], text: [track(2, 'eng', '')], originals: ['ja'], lang: 'en', native: 'fr' });
+		expect(c.dub).toBe(true);
+		expect(c.srcSubs).toMatchObject({ value: null, rule: 'dub' });
+	});
+	it('chooses neither of two plain spoken tracks, and says it considered both', () => {
+		const c = chooseTracks({ ...base, audio: [{ number: 1, language: 'jpn' }], text: [track(2, 'jpn', ''), track(3, 'jpn', 'Japanese')] });
+		expect(c.srcSubs).toMatchObject({ value: null, rule: 'ambiguous' });
+		expect(c.srcSubs.considered.map((x) => x.number)).toEqual([2, 3]);
+		expect(chooseTracks({ ...base, audio: [{ number: 1, language: 'jpn' }], text: [track(3, 'jpn', 'Japanese')] }).srcSubs)
+			.toMatchObject({ value: 3, rule: 'only-plain' });
+	});
+	it('chooses the simplified of a simplified and a traditional Chinese track', () => {
+		const c = chooseTracks({ ...base, audio: [{ number: 1, language: 'chi' }], text: [track(2, 'zh-Hant', ''), track(3, 'zh-Hans', '')], learning: 'zh' });
+		expect(c.srcSubs).toMatchObject({ value: 3, rule: 'simplified' });
+	});
+	it('chooses full dialogue over signs and songs, and shows the signs scored down', () => {
+		const c = chooseTracks({ ...base, audio: [{ number: 1, language: 'jpn' }], text: [track(2, 'eng', 'Signs & Songs', { isDefault: true }), track(3, 'eng', 'Dialogue')] });
+		expect(c.trSubs).toMatchObject({ value: 3, rule: 'fullest' });
+		expect(c.trSubs.considered.find((x) => x.number === 2)!.score).toBeLessThan(0);
+	});
+	it('chooses the subtitles alone, for a language already chosen', () => {
+		const input = { ...base, audio: [{ number: 1, language: 'jpn' }], text: [track(2, 'eng', 'Dialogue'), track(3, 'jpn', '')], lang: 'ja' };
+		const { trSubs, srcSubs, dub } = chooseTracks(input);
+		expect(chooseSubtitles(input)).toEqual({ trSubs, srcSubs, dub });
 	});
 });
