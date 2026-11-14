@@ -47,6 +47,11 @@ export interface FilmSwarm {
 	holdsCues(): boolean;
 	/** Whether this peer has the film's `span` seconds from `from`. */
 	covers(from: number, span: number): boolean;
+	/** Whether this peer has the film's bytes around the keyframe at or before `seconds` already, and bytes [start, end)
+	 * if it has them all, else null: for a picture of the film where it isn't playing (render/scrub-preview.ts), which
+	 * asks nobody for anything. */
+	holdsAt(seconds: number): boolean;
+	held(start: number, end: number): Promise<Bytes | null>;
 	/** The piece the video needs at `from`, as this peer has it: for the log of a stuck video. */
 	pieceAt(from: number): unknown;
 	/** Seconds until this peer could play from `pos` to the end without running out: 0 once it can, Infinity never

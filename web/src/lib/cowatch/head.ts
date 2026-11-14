@@ -16,6 +16,7 @@ const BEHIND_S = 0.25; // a playhead this far behind the last one is a jump back
 const SLACK_S = 1; // ... and one further ahead than the last plus 4× the time since (the fastest rate) a jump on
 const FIRST_S = 5; // an index whose first entry is later than this isn't on the video's timeline ...
 const PAST = { share: 1.05, s: 5 }; // ... nor one whose last is past the duration by more than 5% and 5 s
+const SPAN_BACK_S = 0.5; // how far before a time the index's entry for its keyframe is looked for (span)
 
 /** A film's index: [seconds, byte] pairs, both increasing (meta.ts checks it). */
 export type Index = readonly (readonly [number, number])[];
@@ -91,6 +92,19 @@ export class Head {
 	indexed(duration: number, size: number): boolean {
 		const x = this.index;
 		return !!x?.length && x[x.length - 1][1] < size && x[0][0] <= FIRST_S && x[x.length - 1][0] <= duration * PAST.share + PAST.s;
+	}
+
+	/** With the film's index, the bytes [from, to) a demuxer reads for the keyframe at or before `seconds`, for a picture
+	 * of the film there (render/scrub-preview.ts). From the index's entry at or before SPAN_BACK_S earlier: a keyframe is
+	 * found by its picture's time, and an MP4's index has decoding times, a few frames off. To the second entry after the
+	 * one at or before `seconds`, or the film's end: a Matroska demuxer reads a cluster whole, and the next one too where
+	 * the time is past the first's last block. The index's own bytes, unanchored: what reads them isn't the video. Null
+	 * without an index. */
+	span(duration: number, size: number, seconds: number): [number, number] | null {
+		if (!this.indexed(duration, size)) return null;
+		const x = this.index!;
+		const at = (t: number) => { let k = 0, hi = x.length - 1; while (k < hi) { const mid = (k + hi + 1) >> 1; if (x[mid][0] <= t) k = mid; else hi = mid - 1; } return k; };
+		return [x[at(seconds - SPAN_BACK_S)][1], x[at(seconds) + 2]?.[1] ?? size];
 	}
 
 	/** The anchor's shift of the map: the byte the video read after the latest jump less where the map puts the jump;

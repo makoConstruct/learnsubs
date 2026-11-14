@@ -1491,6 +1491,33 @@ export class Swarm {
 		return true;
 	}
 
+	/** Whether this peer has, already, the film's bytes around the keyframe at or before `seconds`: what a picture of the
+	 * film there takes, without playing it (render/scrub-preview.ts). Told by the film's index (Head.span): without
+	 * one, false. */
+	holdsAt(seconds: number): boolean {
+		if (this.source) return true;
+		const span = this.head.span(this.seconds, this.welcome?.sizes[VIDEO] ?? 0, seconds);
+		if (!span) return false;
+		const last = Math.min(Math.floor(span[1] / PIECE), this.count(VIDEO) - 1); // the piece the span ends in or at, whole: a reader may look a little past
+		for (let i = Math.floor(span[0] / PIECE); i <= last; i++) if (!this.store.has(`${VIDEO}:${i}`)) return false;
+		return true;
+	}
+
+	/** The film's bytes [start, end) if this peer has them all already; else null. Not the video's read (`read`): nothing
+	 * is asked of anyone for them, no piece is made to come sooner, and the head stays where the video's reads put it. */
+	async held(start: number, end: number): Promise<Bytes | null> {
+		const size = this.welcome?.sizes[VIDEO] ?? 0;
+		if (!(start >= 0 && end > start && end <= size)) return null;
+		if (this.source) return new Uint8Array(await this.source.file.slice(start, end).arrayBuffer());
+		const first = Math.floor(start / PIECE), last = Math.floor((end - 1) / PIECE);
+		const parts = await Promise.all(Array.from({ length: last - first + 1 }, (_, k) =>
+			this.store.peek(`${VIDEO}:${first + k}`, Math.max(0, start - (first + k) * PIECE), Math.min(PIECE, end - (first + k) * PIECE))));
+		const out = new Uint8Array(end - start);
+		let at = 0;
+		for (const p of parts) { if (!p) return null; out.set(p, at); at += p.length; }
+		return at === out.length ? out : null;
+	}
+
 	pieceAt(from: number): unknown {
 		const byte = this.head.byte(this.seconds, this.welcome?.sizes[VIDEO] ?? 0, from);
 		if (byte === null) return null;

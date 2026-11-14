@@ -1870,6 +1870,41 @@ describe('Swarm: what it holds of the film', () => {
 		sw.close();
 	});
 
+	it('gives a picture of the film elsewhere only what is here: the pieces around a keyframe, by the film’s index, and their bytes, asking nobody', async () => {
+		const { sw, add } = await viewer();
+		const src = add('source', { source: true });
+		const store = (sw as unknown as { store: { put(k: string, b: Uint8Array): void } }).store;
+		const piece = (i: number) => Uint8Array.from({ length: PIECE }, (_, k) => (i * 31 + k) % 251);
+		expect(sw.holdsAt(50)).toBe(false); // no index: nothing says where a keyframe is
+		sw.index([[0, 100], [20, PIECE + 5], [40, 2 * PIECE + 5], [60, 5 * PIECE], [70, 6 * PIECE]]);
+		for (const i of [1, 2]) store.put(`${VIDEO}:${i}`, piece(i));
+		expect(sw.holdsAt(30)).toBe(false); // the entry at 20 s to the one at 60 s: pieces 1 to 5
+		expect(sw.holdsAt(10)).toBe(false); // from the film's first entry: piece 0 too
+		store.put(`${VIDEO}:0`, piece(0));
+		expect(sw.holdsAt(10)).toBe(true); // to the entry at 40 s: pieces 0 to 2
+		expect(sw.holdsAt(20.2)).toBe(false); // an entry within half a second: from the one before it, to 60 s
+		expect(sw.holdsAt(30)).toBe(false);
+		const sent = src.sent.length, pending = (sw as unknown as { pending: Map<string, Pending> }).pending.size;
+		const bytes = await sw.held(PIECE - 2, 2 * PIECE + 3); // across pieces 0, 1 and 2
+		expect(bytes && [...bytes.slice(0, 4)]).toEqual([...piece(0).slice(-2), ...piece(1).slice(0, 2)]);
+		expect(bytes && [...bytes.slice(-4)]).toEqual([...piece(1).slice(-1), ...piece(2).slice(0, 3)]);
+		expect(bytes?.length).toBe(PIECE + 5);
+		expect(await sw.held(2 * PIECE, 3 * PIECE + 1)).toBeNull(); // piece 3 isn't here
+		expect(await sw.held(0, SIZE + 1)).toBeNull();
+		vi.advanceTimersByTime(200);
+		expect(src.sent.length).toBe(sent); // nothing asked for ...
+		expect((sw as unknown as { pending: Map<string, Pending> }).pending.size).toBe(pending);
+		const head = (sw as unknown as { head: { last: number | null; byte0: number | null } }).head;
+		expect([head.last, head.byte0]).toEqual([null, null]); // ... and the head has seen no read
+		sw.close();
+		const file = new File([piece(0), piece(1)], 'a.mp4', { type: 'video/mp4' });
+		const source = new Swarm('film-1', 'src', async () => {}, { meta: new Uint8Array(10), file });
+		await source.ready;
+		expect(source.holdsAt(50)).toBe(true);
+		expect([...(await source.held(PIECE - 1, PIECE + 1))!]).toEqual([piece(0)[PIECE - 1], piece(1)[0]]);
+		source.close();
+	});
+
 	it('is the pieces the next seconds take at the film’s average bitrate, all of them on the source', async () => {
 		const { sw } = await viewer(); // 0.1 MiB a second: 20 s from 20 s is pieces 2 to 4
 		const store = (sw as unknown as { store: { put(k: string, b: Uint8Array): void } }).store;

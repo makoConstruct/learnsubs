@@ -151,3 +151,25 @@ describe('the playhead in the film’s bytes', () => {
 		expect(h.byte(DURATION, SIZE)).toBe(15 * MIB);
 	});
 });
+
+describe('the bytes a keyframe is in, for a picture of the film where it isn’t playing', () => {
+	const INDEX = [[0, MIB], [10, 5 * MIB], [20, 6 * MIB], [30, 40 * MIB]] as const;
+	it('run from the index’s entry at or before half a second earlier to the second entry after the time’s, whatever the video has read', () => {
+		const h = new Head();
+		h.index = INDEX;
+		expect(h.span(DURATION, SIZE, 15)).toEqual([5 * MIB, 40 * MIB]); // the entry at 10 s, to the one at 30 s
+		expect(h.span(DURATION, SIZE, 10.4)).toEqual([MIB, 40 * MIB]); // within half a second of an entry: from the one before
+		expect(h.span(DURATION, SIZE, 0)).toEqual([MIB, 6 * MIB]);
+		expect(h.span(DURATION, SIZE, 25)).toEqual([6 * MIB, SIZE]); // no second entry after: to the film's end
+		expect(h.span(DURATION, SIZE, 99)).toEqual([40 * MIB, SIZE]);
+		h.move(15, 0);
+		h.read(80 * MIB, 81 * MIB - 1, true, DURATION, SIZE); // an anchor far from the index moves the head, not this
+		expect(h.span(DURATION, SIZE, 15)).toEqual([5 * MIB, 40 * MIB]);
+	});
+	it('are unknown without an index, or with one that isn’t this film’s', () => {
+		const h = new Head();
+		expect(h.span(DURATION, SIZE, 25)).toBeNull();
+		h.index = [[0, 0], [40, SIZE]]; // past the film's end
+		expect(h.span(DURATION, SIZE, 25)).toBeNull();
+	});
+});

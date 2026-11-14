@@ -408,6 +408,79 @@ test('silent files without subtitles still play, with unavailable cue controls',
 	await expect.poll(() => current(page)).toBeGreaterThan(0.5);
 });
 
+// Over the timeline: the time under the pointer and a picture of the film there (scrub-preview.ts), which seeks nothing.
+const drawn = (page: Page) => page.locator('.scrub-preview canvas').evaluate((c: HTMLCanvasElement) => {
+	const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+	let sum = 0;
+	for (let i = 0; i < d.length; i += 97) sum = (sum * 31 + d[i]) >>> 0;
+	return `${c.width}x${c.height}:${sum}`;
+});
+/** From now on, the keyframes this page's video decoders are given: the timeline's pictures are the only ones it makes. */
+const countDecodes = (page: Page) => page.addInitScript(() => {
+	const w = window as unknown as { decodes: number }, decode = VideoDecoder.prototype.decode;
+	w.decodes = 0;
+	VideoDecoder.prototype.decode = function (chunk) { w.decodes++; return decode.call(this, chunk); };
+});
+const decodes = (page: Page) => page.evaluate(() => (window as unknown as { decodes: number }).decodes);
+test('the timeline shows the time under the pointer and a picture of the film there, and seeks only when a drag is let go', async ({ page }, testInfo) => {
+	await countDecodes(page);
+	await open(page);
+	// Counted on the page: the archive's answer about the film, when it comes, draws the player again.
+	await page.evaluate(() => { const w = window as unknown as { seeks: number }; w.seeks = 0; document.addEventListener('seeking', () => w.seeks++, true); });
+	const seeks = () => page.evaluate(() => (window as unknown as { seeks: number }).seeks);
+	const box = (await page.locator('media-time-slider').boundingBox())!, y = box.y + box.height / 2;
+	const at = (share: number) => page.mouse.move(box.x + box.width * share, y);
+	const preview = page.locator('.scrub-preview'), shown = preview.locator('media-slider-value');
+	await expect(preview).toBeHidden();
+	await at(0.25);
+	await expect(preview).toBeVisible();
+	await expect(shown).toHaveText('0:06');
+	await expect(preview.locator('canvas')).toBeVisible();
+	const early = await drawn(page);
+	expect(early).toMatch(/^176x99:/); // 640x360, 176 wide on a screen of one device pixel a pixel
+	await at(0.75);
+	await expect(shown).toHaveText('0:18');
+	await expect.poll(() => drawn(page)).not.toBe(early); // another keyframe's picture
+	await page.locator('.learn-player').screenshot({ path: testInfo.outputPath('scrub-preview.png') });
+	// A drag moves the preview, not the film, until it is let go.
+	await at(0.1);
+	await page.mouse.down();
+	for (const share of [0.2, 0.3, 0.4, 0.5]) await at(share);
+	await expect(shown).toHaveText('0:12');
+	await expect(preview.locator('canvas')).toBeVisible();
+	expect([await seeks(), await current(page)]).toEqual([0, 0]);
+	await page.mouse.up();
+	await expect.poll(() => current(page)).toBeCloseTo(12, 0);
+	await expect.poll(seeks).toBe(1); // the event comes a task after the time is set
+	await page.mouse.move(box.x + box.width / 2, box.y - 200);
+	await expect(preview).toBeHidden();
+	// The pictures drawn are kept: the same place again decodes nothing.
+	const decoded = await decodes(page);
+	expect(decoded).toBeGreaterThan(1);
+	await at(0.25);
+	await expect(shown).toHaveText('0:06');
+	await expect.poll(() => drawn(page)).toBe(early);
+	expect(await decodes(page)).toBe(decoded);
+	expect(await seeks()).toBe(1);
+});
+
+// A fragmented MP4 has no table of its keyframes (film-index.ts): finding one would mean reading the film through.
+test('a film with no index of its keyframes shows the time under the pointer, without a picture', async ({ page }) => {
+	const fragmented = join(directory, 'fragmented.mp4');
+	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=24', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '12',
+		'-c:v', 'libx264', '-g', '48', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+frag_keyframe+empty_moov+default_base_moof', fragmented]);
+	await countDecodes(page);
+	await open(page, fragmented);
+	const box = (await page.locator('media-time-slider').boundingBox())!;
+	await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
+	const preview = page.locator('.scrub-preview');
+	await expect(preview).toBeVisible();
+	await expect(preview.locator('media-slider-value')).toHaveText('0:06');
+	await page.waitForTimeout(1000);
+	await expect(preview.locator('canvas')).toBeHidden();
+	expect(await decodes(page)).toBe(0); // not a keyframe it couldn't draw: none looked for
+});
+
 // AVI is offered nowhere; one chosen anyway, as a video/* file, is refused as any file the browser can't open is.
 test('an AVI is refused like any other file the player can\'t open', async ({ page }) => {
 	const avi = join(directory, 'film.avi'), junk = join(directory, 'junk.mp4');

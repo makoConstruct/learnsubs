@@ -1037,6 +1037,47 @@ for (const name of Object.keys(CONTAINERS)) {
 	});
 }
 
+// The timeline's pictures (render/scrub-preview.ts) on a guest are drawn from what it has of the film. Here the film's
+// last piece comes 45 s after it is asked for: until then the film's end shows its time alone, and the picture comes
+// with the piece. The video reads nothing for any of it, and nobody seeks.
+test('a guest\'s timeline shows pictures of the film from the pieces it has, and its video reads nothing for them', async ({ browser }) => {
+	test.setTimeout(180_000);
+	const LATE_MS = 45_000, END = 0.995;
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await (await browser.newContext()).newPage();
+	await bo.goto(link);
+	await bo.getByLabel('Your name').fill('Bo');
+	await watchReads(bo, LATE_MS);
+	await bo.getByRole('button', { name: 'Join' }).click();
+	await filmArrives(bo);
+	await giveControl(ana, 'Bo');
+	const slider = bo.locator('media-time-slider'), preview = bo.locator('.scrub-preview');
+	await expect(slider).not.toHaveAttribute('inert');
+	const holds = (share: number) => inSession(bo, (s, share) => (s as unknown as { net: { swarm: { holdsAt(t: number): boolean } } }).net.swarm.holdsAt(share * s.video!.duration), share);
+	const box = (await slider.boundingBox())!, at = (share: number) => bo.mouse.move(box.x + box.width * share, box.y + box.height / 2);
+	const began = await now(bo), sought = (await seeks(bo)).length;
+	// The film's end is not here, its last piece held back: the time shows, and no picture.
+	await expect.poll(() => bo.evaluate(() => (window as unknown as { delayed: boolean }).delayed), { timeout: 20_000 }).toBe(true);
+	await at(END);
+	await expect(preview.locator('media-slider-value')).toHaveText(/^\d+:\d\d$/);
+	await bo.waitForTimeout(1000);
+	await expect(preview.locator('canvas')).toBeHidden();
+	expect(await holds(END)).toBe(false);
+	// The film's start, which the video plays from, is.
+	await expect.poll(() => holds(0.03), { timeout: 20_000 }).toBe(true);
+	await at(0.03);
+	await expect(preview.locator('canvas')).toBeVisible();
+	// Once the last piece has come, the end has its picture.
+	await expect.poll(() => holds(END), { timeout: LATE_MS + 30_000 }).toBe(true);
+	await at(0.5);
+	await at(END);
+	await expect(preview.locator('media-slider-value')).toHaveText(/^1:\d\d$/);
+	await expect(preview.locator('canvas')).toBeVisible();
+	const last = Math.floor((statSync(films[0]).size - 1) / 2 ** 20);
+	expect((await reads(bo)).filter(([piece, when]) => when > began && piece >= last - 1), 'the video\'s reads of the film\'s end').toEqual([]);
+	expect([(await seeks(bo)).length, await time(ana), await time(bo)]).toEqual([sought, 0, 0]);
+});
+
 // On a film whose bytes aren't where the average bitrate puts them, a guest joining mid-film comes in on time: its swarm
 // asks for and counts the bytes the video really reads there.
 test('a guest joining a VBR film mid-film comes in on time', async ({ browser }) => {

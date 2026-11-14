@@ -16,6 +16,8 @@
 	import '@videojs/html/ui/slider-fill';
 	import '@videojs/html/ui/slider-buffer';
 	import '@videojs/html/ui/slider-thumb';
+	import '@videojs/html/ui/slider-preview';
+	import '@videojs/html/ui/slider-value';
 	import '@videojs/html/ui/time';
 	import '@videojs/html/ui/hotkey';
 	import type { VideoPlayerElement } from '@videojs/html/video';
@@ -45,14 +47,17 @@
 	import { defaultSubtitles } from './track-choice';
 	import SubtitleDialog from './SubtitleDialog.svelte';
 	import type { MediaInfo } from './selected-media';
+	import type { HeldFilm, ScrubPreview } from './scrub-preview';
 	import ReportButton from '../report/ReportButton.svelte';
 	import { openReport, provide, type Request } from '../report/context.svelte';
 
 	// `src` plays a URL instead of a local file (a cowatching guest's stream), called `name` (the film's title); `sync`
 	// makes the video follow a cowatching session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in
-	// fullscreen, over it; `beside`, next to the play button.
-	let { file, src, name: given, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, beside, actions, source, foot, subtitles = [], subtitleKey = '', audioTrack, onready }: {
+	// fullscreen, over it; `beside`, next to the play button. `held`: what is here of a film played from `src`, for
+	// pictures of it on the timeline (scrub-preview.ts).
+	let { file, src, name: given, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, beside, actions, source, foot, subtitles = [], subtitleKey = '', audioTrack, held = null, onready }: {
 		file: File | null; src?: string; name?: string; learnsub: Learnsub | null; lang?: string; handle?: FileSystemFileHandle | null; theme?: Theme;
+		held?: HeldFilm | null;
 		subtitles?: readonly EmbeddedSubtitle[]; subtitleKey?: string; audioTrack?: number;
 		sync?: { bind(video: HTMLVideoElement): () => void; canControl: boolean } | null;
 		side?: Snippet<[boolean]>; overlay?: Snippet; beside?: Snippet; actions?: Snippet;
@@ -213,6 +218,57 @@
 	$effect(() => { const s = sync; if (s) return untrack(() => s.bind(video)); });
 	const locked = $derived(!!sync && !sync.canControl);
 
+	// Over the timeline, at the pointer or under a drag: the time there, and a picture of the film at it where one can
+	// be had (scrub-preview.ts). Video.js's slider says where the pointer is (its --media-slider-pointer) and whether it
+	// is on it or dragging; the film seeks only when a drag is let go.
+	const PREVIEW_WIDTH = 176; // CSS pixels
+	let slider: HTMLElement;
+	let previewCanvas = $state<HTMLCanvasElement>();
+	let scrubbing = $state(false), pictured = $state(false);
+	let scrub: ScrubPreview | undefined; // for problem reports
+	$effect(() => {
+		const from = file ?? held;
+		if (!from) return;
+		const scale = Math.min(2, window.devicePixelRatio || 1);
+		let preview: ScrubPreview | undefined, loading = false, gone = false, wanted: number | null = null;
+		const show = (seconds: number, picture: ImageBitmap | null) => {
+			const canvas = previewCanvas;
+			if (!scrubbing || !canvas || seconds !== wanted && !picture) return; // a time left behind with nothing to draw
+			if (picture) {
+				if (canvas.width !== picture.width || canvas.height !== picture.height) { canvas.width = picture.width; canvas.height = picture.height; }
+				canvas.style.width = `${picture.width / scale}px`;
+				canvas.getContext('2d')?.drawImage(picture, 0, 0);
+			}
+			pictured = !!picture;
+		};
+		const want = (seconds: number) => {
+			wanted = seconds;
+			if (preview) return preview.want(seconds);
+			if (loading) return;
+			loading = true;
+			void import('./scrub-preview').then(({ ScrubPreview }) => {
+				if (gone) return;
+				scrub = preview = new ScrubPreview(from, Math.round(PREVIEW_WIDTH * scale), show);
+				if (wanted !== null) preview.want(wanted);
+			}).catch(() => { loading = false; }); // not loaded: tried again at the pointer's next move
+		};
+		const read = () => {
+			const on = slider.hasAttribute('data-pointing') || slider.hasAttribute('data-dragging');
+			if (!on) {
+				if (scrubbing) { scrubbing = pictured = false; wanted = null; preview?.rest(); }
+				return;
+			}
+			const percent = parseFloat(slider.style.getPropertyValue('--media-slider-pointer'));
+			if (!Number.isFinite(percent) || !(video.duration > 0) || !Number.isFinite(video.duration)) return;
+			scrubbing = true;
+			const seconds = Math.min(1, Math.max(0, percent / 100)) * video.duration;
+			if (seconds !== wanted) want(seconds);
+		};
+		const watcher = new MutationObserver(read);
+		watcher.observe(slider, { attributes: true, attributeFilter: ['style', 'data-pointing', 'data-dragging'] });
+		return () => { gone = true; watcher.disconnect(); preview?.close(); if (scrub === preview) scrub = undefined; scrubbing = pictured = false; };
+	});
+
 	// The chat panel: shown or not, and in fullscreen over the picture or beside it (narrowing it), at a width the
 	// viewer drags. Kept in this browser.
 	// Tight display: the film at its own height, with no black bars, so the settings under it stay in view. Kept in this browser.
@@ -309,7 +365,7 @@
 	// Problem reports: how the video is playing, and which subtitles are on. The form can't open over the expanded
 	// player (it makes the rest of the page inert) or in fullscreen, so those end first.
 	provide('player', () => ({ data: {
-		source: file ? 'file' : 'stream', name, playback: video && playback(), plain, selectedAudio, mediaInfo, stretchedAudio: media?.stretchedAudioState(), offset: safeOffset, fileOffset,
+		source: file ? 'file' : 'stream', name, playback: video && playback(), plain, selectedAudio, mediaInfo, stretchedAudio: media?.stretchedAudioState(), preview: scrub?.state, offset: safeOffset, fileOffset,
 		video: video && { readyState: video.readyState, networkState: video.networkState, error: video.error && { code: video.error.code, message: video.error.message },
 			buffered: Array.from({ length: Math.min(video.buffered.length, 10) }, (_, i) => [video.buffered.start(i), video.buffered.end(i)]),
 			width: video.videoWidth, height: video.videoHeight },
@@ -440,7 +496,7 @@
 			{@render overlay?.()}
 		</div>
 		<div class="controls" dir="ltr" bind:this={controls}>
-			<media-time-slider aria-label={t('watch.player.seek')} class="seek-slider" inert={locked}>
+			<media-time-slider bind:this={slider} aria-label={t('watch.player.seek')} class="seek-slider" inert={locked}>
 				<media-slider-track>
 					<media-slider-buffer></media-slider-buffer><media-slider-fill></media-slider-fill>
 					{#if loopRange && duration}
@@ -448,6 +504,10 @@
 					{/if}
 				</media-slider-track>
 				<media-slider-thumb></media-slider-thumb>
+				<media-slider-preview class="scrub-preview" class:scrubbing class:pictured aria-hidden="true">
+					<canvas bind:this={previewCanvas} width="1" height="1"></canvas>
+					<media-slider-value type="pointer"></media-slider-value>
+				</media-slider-preview>
 			</media-time-slider>
 			<div class="control-row">
 				<media-play-button class="icon-button play" inert={locked} title={paused ? t('watch.player.play') : t('watch.player.pause')}>
@@ -653,6 +713,14 @@
 	media-slider-thumb { position: absolute; left: var(--media-slider-fill); width: 10px; height: 10px; border-radius: 50%; background: #fff; transform: translateX(-50%); opacity: 0; transition: opacity 120ms; }
 	media-time-slider:hover media-slider-thumb, media-time-slider:focus-within media-slider-thumb,
 	media-volume-slider:hover media-slider-thumb, media-volume-slider:focus-within media-slider-thumb { opacity: 1; }
+	/* The time under the pointer on the timeline, and a picture of the film there: above the timeline, over the foot of
+	   the picture; where the controls are at the screen's top, under them. */
+	.scrub-preview { bottom: calc(100% + 4px); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 6px; border: 1px solid #ffffff1f; border-radius: 6px; background: #14171b; box-shadow: 0 2px 12px #0009; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; color: #e3e6ea; visibility: hidden; }
+	.scrub-preview.scrubbing { visibility: visible; }
+	.scrub-preview.pictured { padding: 4px 4px 3px; }
+	.scrub-preview canvas { display: none; border-radius: 3px; }
+	.scrub-preview.pictured canvas { display: block; }
+	.learn-player:fullscreen .scrub-preview, .learn-player.expanded .scrub-preview { bottom: auto; top: calc(100% + 52px); }
 	.loop-range { position: absolute; top: -3px; height: 9px; background: color-mix(in srgb, var(--hl) 25%, transparent); border-inline: 2px solid var(--hl); pointer-events: none; box-sizing: border-box; }
 	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 	:global(.learn-player :focus-visible) { outline: 2px solid var(--hl); outline-offset: 1px; }

@@ -102,6 +102,22 @@ export class Pieces {
 		}
 	}
 
+	/** Bytes [start, end) of a piece this peer has, or null: for a reader that isn't the video (Swarm.held). Unlike
+	 * `get` it leaves what memory holds as it is, and reads no more of a piece on disk than it was asked for. */
+	async peek(key: string, start: number, end: number): Promise<Bytes | null> {
+		const hit = this.mem.get(key);
+		if (hit) return hit.slice(start, end);
+		if (!this.saved.has(key)) return null;
+		try {
+			const file = await (await (await this.dir)!.getFileHandle(key)).getFile();
+			return new Uint8Array(await file.slice(start, end).arrayBuffer());
+		} catch {
+			this.saved.delete(key); // gone from disk, as `get` finds it
+			this.onchange();
+			return null;
+		}
+	}
+
 	/** Keep a piece: in memory at once, on disk soon after. */
 	put(key: string, data: Bytes) {
 		this.remember(key, data);

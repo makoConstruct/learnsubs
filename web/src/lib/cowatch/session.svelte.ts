@@ -5,10 +5,11 @@ import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { cleanAngle, cleanHue, cleanName, filmType, JOIN_BUFFER, KEY_TAKEN, lag, MAX_FILM, position, START_DELAY } from '../../../convex/cowatchRules';
 import { isMediaRecovering } from '../render/media-recovery';
+import type { HeldFilm } from '../render/scrub-preview';
 import { recallFilm, rememberFilm } from '../saveas';
 import { parseMeta, type Meta } from './meta';
 import { indexedMeta } from './film-index';
-import { META } from './swarm';
+import { META, VIDEO } from './swarm';
 import { tapSetting } from './tap-setting';
 import type { Tap, TapSource } from './tap';
 import { streamUrl } from './stream';
@@ -147,6 +148,8 @@ export class Session {
 	notice = $state('');
 	meta = $state<Meta | null>(null);
 	src = $state<string | null>(null);
+	/** What this peer has of the film it streams, for pictures of it where it isn't playing (render/scrub-preview.ts). */
+	held = $state.raw<HeldFilm | null>(null);
 	/** The film this peer put on, while it has the file open. */
 	local = $state<{ id: string; file: File; meta: Meta } | null>(null);
 	needsGesture = $state(false);
@@ -685,6 +688,7 @@ export class Session {
 		this.streamState = null;
 		this.meta = null;
 		this.src = null;
+		this.held = null;
 		this.link = 'none';
 		this.connectionFailure = null;
 		this.connectionReports = [];
@@ -763,6 +767,7 @@ export class Session {
 		this.meta = meta;
 		this.stopStream = s.stop;
 		this.streamState = s.state;
+		this.held = { size: swarm.welcome!.sizes[VIDEO], covers: (seconds) => swarm.holdsAt(seconds), read: (start, end) => swarm.held(start, end) };
 		this.src = s.url;
 	}
 
