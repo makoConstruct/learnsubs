@@ -109,6 +109,12 @@ spoken-language subtitles are chosen). Supplied subtitles are aligned on the CPU
 prints the choice it starts on and, at a terminal, asks first (`--yes` doesn't); then it prints its stages as they
 change, its bundle, whether it is sound and what it spent.
 
+`--offline` pays for nothing, and needs no key: a paid answer is taken from the run's cache (`paid/`: one file an
+answer, by its whole request), and a request that isn't there is not sent. The stage that needed it fails, saying how
+many of its requests weren't in the cache; the stages before it are made, and a translation without its gloss or its
+scores is skipped while the other goes on. It is how a change is validated without spending: run the film again
+offline, and only what the change made the pipeline ask anew is missing. Not with `--relay`.
+
 `--relay` needs no provider key here: the run's paid calls go through the relay on the pipeline's Modal app
 (`learnsubs/relay.py`) with the deployed site's key, under a grant minted with the deploy key in the main checkout's
 `env` (`web/scripts/debug-grant.ts`): `--cap=USD` (default 5, at most 50) for `--minutes=N` (default 60, at most 240).
@@ -116,6 +122,49 @@ Supplied subtitles are then aligned on the CTC app through the relay too, unless
 relay's estimate of each call, what it reports to the site, and the bundle marks it `estimated`. The relayed spend is
 the site's: it counts toward the hourly cap and the alerts, shows on /console with no job, and stops at the site's
 locks. When the relay refuses the grant (spent, locked, expired, or the site locked) the run ends with that error.
+
+### Reading a run (pipeline rounds)
+
+The commands a pipeline round is run with (`docs/superpowers/specs/2026-11-16-pipeline-rounds-design.md`, and the
+project skill `pipeline-round`). Each reads a run's bundle and job directory as they are, stores nothing, prints text
+about 120 columns wide or `--json`, and takes `--job=N` (default: the run's newest) and `--runs=DIR`. `RUN` is a
+run's name or its directory.
+
+```
+uv run python -m learnsubs.debug score RUN [--against=prev|N|none]   # the scorecard; exit 1: an invariant failed, 2: a number got worse
+uv run python -m learnsubs.debug decisions RUN [--rule=NAME] [--variant=V]   # every decision the stages traced, by rule
+uv run python -m learnsubs.debug disagreements RUN [--kind=K] [--note=N]     # the two sources' pairs that aren't equal
+uv run python -m learnsubs.debug show RUN --at=M:SS[.s] [--span=S] [--variant=V]   # everything at a moment, in time order
+uv run python -m learnsubs.debug corpus list                                 # the films, and the coverage map
+uv run python -m learnsubs.debug corpus run [NAMES...] --offline             # each film from both sources, paying nothing
+uv run --env-file .env python -m learnsubs.debug corpus run [NAMES...] [--budget=USD]   # the same, paid
+uv run python -m learnsubs.debug corpus score [NAMES...]                     # a row a film; exits with the worst
+```
+
+`score` (`learnsubs/debug/score.py`) says, for one job: each source's lines (how many, over the line limit, under
+0.5 s, overlapping the next: as the file's own cues do, or made by alignment; anything unsaid left in shown text or
+words); each translation's units and pages; what every rule decided, counted; the job's checks; the two sources
+compared; the spend. Its invariants fail it outright: a valid bundle, no failed stage, no line over
+`transcribe.MAX_CUE_S`, nothing unsaid in shown text (brackets of either width, a speaker label, an invisible format
+character), no overlap alignment made, no transcript line dropped as a song over a dialogue line of the subtitles.
+Every other number is compared with the job before it in the same run directory, unless the two were made from
+different inputs: `MEASURES` in `score.py` is the one table of which way is better for each and how far it may move
+the wrong way before the score says so.
+
+`decisions` lists what each rule did to each line, with the values it decided on and the English over the line, read
+from the trace the stages write (`trace.note`): a rule that should be audited needs a note. `--rule` with a name that
+matches none lists the rules a run has. `disagreements` lists the pairs the comparison found different, only written
+or only heard (other kinds and notes by `--kind` and `--note`), each with the line of both sources and the English.
+`show` lists everything within some seconds of a moment: the file's cues and what the reader did to them, each
+source's lines with their words (times, scores, readings) and their English, the translations' lines, units and
+pages, the pairs that aren't equal and every decision made there.
+
+`corpus` works on the film list, `corpus.json` in the films' directory (`$LEARNSUBS_MEDIA`, else `~/test_media`;
+outside git): an entry a film with its run's `name`, its `film` file, its `lang`, a `state` (`held-out` until a round
+has audited it, then `tuned`), `vendor` and `format` (the coverage map is language by vendor by format), free
+`notes`, and whatever its run must be told (`originals`, `srcSubs`, `trSubs`, `audioTrack`, `target`, ...). `corpus
+run` makes each film from both sources into its run, one after another, and starts none once the films before it
+have spent the budget (`--budget`; $3 for a paid run unless it says another); it never writes the list.
 
 ## Theme
 
