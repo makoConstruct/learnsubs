@@ -238,16 +238,32 @@ translation subtitles are placed against the lines' spoken starts ("Placement", 
 - A word's score doesn't choose between the words and the cue. Where a transcript of that episode heard a line's first
   word (219 lines), the aligned word's start was nearer to it than the cue's in 202, and in 54 of the 61 whose word
   scored under 0.05 (a median 0.06 s from it, the cue 0.42 s). The cue still bounds every line: a word is looked for
-  no further than 0.6 s outside it.
+  no further than 0.6 s outside it. The score says whether the aligner's model itself wrote that character there (it
+  writes おとな for 大人, nothing for cat-speech), not how good the time is: on four episodes words under 0.01 were as
+  near a transcript's times as words over 0.9, so no warning is made of it (`alignment.unwritten` is only noted).
+- A line's shift is the middle of the shifts that fit it equally well (`ctc/engine.py` `plateau_middle`; decided
+  2026-11-16). A cue is longer than its speech, so its text fits over a stretch of shifts a median 0.7 to 0.9 s wide;
+  the first of them, which was taken until then, made the shifts of files in sync wander from -0.8 to +0.25 s.
+- A line is held to its cue where what put it outside is no evidence (`CtcAligner.align_lines`; decided 2026-11-16).
+  A subtitle doesn't start after its speech: of the lines found before their own cue on three episodes, 17 of the 18
+  a transcript could check were wrong. So a line whose first word was found in audio the model heard (0.1 or more) as
+  an earlier line's words is looked for again after them; one whose first word was found before its cue unheard,
+  again from its cue's start; one whose unheard last word ran past its cue into the next line's words, again up to
+  its cue's end. A heard word outside its cue that is nobody else's stays (speech does run on past a cue's end, and
+  a late-timed file's starts before it), and lines the file shows together may share audio. The share of lines first
+  found before their cue is the alignment's warning (`job.check_alignment`, above 15%): a few percent in files that
+  fit, a quarter and more when half a file is for another cut.
+- An aligned line lasts at least as long as its last word takes to say, 30 ms a letter of its a-z pronunciation,
+  within its cue and short of the next line's first found word (`frames.shortest`): the aligner times a word the
+  model writes as one token at one 20 ms frame, so a line ended with its last word's start. Words keep their times.
 - A line none of whose words was found keeps the time it has. An end whose own word wasn't found (the line's first, or
   last) keeps the cue's, unless a found word is past it.
 - Two lines in a row that read the same keep their cues if their words would overlap: `load_cues` reads such a pair as
   one line, and the source couldn't be rebuilt from its layer.
 - The shift stays the aligner's, so a translation that shares the file's timing is moved as before. A line found
   before 0 s by its shift has its shift lowered to its start: a subtitle file has no time before 0.
-- The aligner times each line on its own, so two lines can claim the same audio: a line the file repeats, or a grunt
-  that nobody timed. Their words overlap, so the lines do, and pairing may join them. That is the words' error, and
-  is left where it shows.
+- Lines the file shows together (cues that overlap in it: two people at once, a line the file repeats) can still
+  claim the same audio. Their words overlap, so the lines do, and pairing may join them.
 - A layer written before this keeps its lines at their cues, and a translation added to it is paired with those.
 - A transcript's line is framed from the times its words came with, with a shift of 0. Until then it was at the times
   its segment and the cuts in it gave it (`transcribe.sentence_cues`), and a segment's ends aren't its words': on that

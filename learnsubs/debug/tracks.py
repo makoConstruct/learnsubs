@@ -316,7 +316,9 @@ class Variant:
         it was read as, and why each starts where it does. attrs.own is the line's cue: its time in its file (on the
         audio's timeline, before its shift), which its words framed it away from (frames.by_words' note; attrs.framed
         says how: "words", or "cue" and why it kept its cue). Without that note (a hybrid's lines, a run from before
-        lines were framed) own is the layer's time for the line."""
+        lines were framed) own is the layer's time for the line. attrs.held says why alignment looked for a supplied
+        line's words again (ctc/engine.py align_lines' note: "earlier-line", "before-cue", "next-line"), attrs.found
+        where they were first found."""
         if not self.src_layer:
             return
         texts, shifts = self.src_layer["texts"], self.src_layer.get("shifts") or []
@@ -328,11 +330,13 @@ class Variant:
         framed = ((self.records(kind="source.frames") or [{}])[-1]).get("lines") or []
         if len(framed) != len(texts):
             framed = [None] * len(texts)
+        held = {m["line"]: m for m in ((self.records(kind="align.guard") or [{}])[-1]).get("moved") or []}
         for i, ((a, b, _), text, k, was) in enumerate(zip(self.src_layer["cues"], texts, froms, framed)):
             shift = ms(shifts[i]) if i < len(shifts) else 0
             lines.append(item(i, a + shift, b + shift, text,
                               {"own": was["own"] if was else [a, b], "shift_ms": shift,
                                **({"framed": was["by"]} if was else {}),
+                               **({"held": held[i]["why"], "found": [ms(t) for t in held[i]["was"]]} if i in held else {}),
                                **({"unlinked": True} if raw and k is None else {})},
                               [f"{self.v}.src.raw/{k}"] if k is not None else []))
             if self.job.transcribed:

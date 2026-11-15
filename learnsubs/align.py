@@ -5,7 +5,8 @@ model's token ids (ctc/streams/: for MMS, the a-z romanisation langs/ makes of t
 scripts other than Latin; for reazon-ja, the word as written, or its kana for a kanji the model's vocabulary lacks).
 The reading aids readings.py writes (Arabic and Hebrew vowelled forms among them) are for learners, not the aligner.
 The engine (ctc/engine.py) aligns per cue inside the cue's time window (plus padding), with a free-of-cost <star> token
-at both ends to absorb neighbouring speech.
+at both ends to absorb neighbouring speech; a line found outside its cue on no evidence, or on a neighbour's words, is
+aligned again inside it (CtcAligner.align_lines).
 """
 import json
 import os
@@ -43,20 +44,22 @@ def cue_conf(words):
     return float(np.mean(scores)) if scores else 0.0
 
 
-def align_said(aligner, em, frame_s, start_s, end_s, words) -> list:
+def align_said(aligner, em, frame_s, start_s, end_s, words, not_before=None, not_after=None, placed=False) -> list:
     """aligner.align_cue for a line whose file gave readings for some words (Word.said): each of those is matched as it
     is said or as it is written, whichever the audio fits better (its score). The reading is what is heard, but the
     model writes kanji and digits where it knows them (佐川 for さがわ, 2033 for にまるさんさん), and kana or nothing where
     the reading isn't the word's own (ゴーストコントローラー for 洗脳装置, トゥエンティオーセブン for 2007). A word matched
-    as written loses its `said` (its aids keep the reading); returns those."""
-    aligner.align_cue(em, frame_s, start_s, end_s, words)
+    as written loses its `said` (its aids keep the reading); returns those. placed: the words are already timed as
+    said (aligner.align_lines), within not_before and not_after, which the words as written are held to as well."""
+    if not placed:
+        aligner.align_cue(em, frame_s, start_s, end_s, words, not_before, not_after)
     written = []
     for i, w in enumerate(words):
         if not w.said:
             continue
         trial = [replace(x, start=None, end=None, score=None) for x in words]
         trial[i].said = ""
-        aligner.align_cue(em, frame_s, start_s, end_s, trial)
+        aligner.align_cue(em, frame_s, start_s, end_s, trial, not_before, not_after)
         if (trial[i].score or 0) > (w.score or 0):
             for x, t in zip(words, trial):
                 x.start, x.end, x.score, x.said = t.start, t.end, t.score, t.said
@@ -64,8 +67,9 @@ def align_said(aligner, em, frame_s, start_s, end_s, words) -> list:
     return written
 
 
-def realign_separated(aligner: CtcAligner, d: Path, spans, cues_words, columns):
-    """Separate only the windows around low-confidence cues and realign those cues on the vocals.
+def realign_separated(aligner: CtcAligner, d: Path, spans, cues_words, columns, bounds):
+    """Separate only the windows around low-confidence cues and realign those cues on the vocals, each within the
+    bounds it was held to on the raw mix (align_lines' "bounds").
 
     Keeps the new alignment of a cue only when it is more confident than the raw-mix one. Returns how many improved."""
     from .separate import separate_windows
@@ -89,7 +93,7 @@ def realign_separated(aligner: CtcAligner, d: Path, spans, cues_words, columns):
         for i in idx:
             (s, e), old = spans[i], cues_words[i][1]
             words = [replace(w, start=None, end=None, score=None) for w in old]
-            aligner.align_cue(em, frame_s, s - w0, e - w0, words)
+            aligner.align_cue(em, frame_s, s - w0, e - w0, words, *(b if b is None else b - w0 for b in bounds[i]))
             for w in words:
                 if w.start is not None:
                     w.start, w.end = round(w.start + w0, 3), round(w.end + w0, 3)
@@ -118,30 +122,40 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
     # with the columns of the words as written that a file's reading says otherwise: align_said tries both
     columns = aligner.plan_columns(cues_words + [(None, [replace(w, said="") for _, words in cues_words
                                                          for w in words if w.said])])
-    cache =d / f"emissions_{audio_path.stem}_{aligner.spec.key}.pt"
+    cache = d / f"emissions_{audio_path.stem}_{aligner.spec.key}.pt"
     fresh = cache.exists() and cache.stat().st_mtime > audio_path.stat().st_mtime
     cached = torch.load(cache) if fresh else None
-    if cached is not None and cached[2] == columns:
-        em, frame_s, _ = cached
+    # how the audio was cut for the model, which the emissions depend on as they do on the columns kept
+    cut = [getattr(aligner.spec, k, None) for k in ("chunk_s", "context_s", "pad_s")]
+    if cached is not None and list(cached[2:]) == [columns, cut]:
+        em, frame_s = cached[:2]
         aligner.set_columns(columns)
     else:
         audio, sr = sf.read(audio_path, dtype="float32")
         assert sr == SR
         em, frame_s = aligner.emissions(audio, columns)
-        torch.save((em, frame_s, columns), cache)
+        torch.save((em, frame_s, columns, cut), cache)
     offsets, stats = aligner.estimate_offsets(em, frame_s, cues_words)
     print(f"  subtitle offsets {stats}")
     trace.note("align.offsets", stats=stats, offsets_s=offsets)
     spans = [(s + off, e + off) for ((s, e), _), off in zip(cues_words, offsets)]
-    written = []
+    guard = aligner.align_lines(em, frame_s, cues_words, offsets)
+    bounds = guard.pop("bounds")
+    print(f"  {guard['before_cue']} of {guard['lines']} lines first found before their cue; {len(guard['moved'])} held "
+          f"to their cue or off a neighbour's words")
+    trace.note("align.guard", **guard)
+    written = []  # of the words a file's reading says otherwise (align.said), those matched as written after all
     for i, ((s, e), (_, words)) in enumerate(zip(spans, cues_words)):
-        written += [{"cue": i, "word": w.surface} for w in align_said(aligner, em, frame_s, s, e, words)]
-        CtcAligner.finish(words, s, e)
+        if any(w.said for w in words):
+            written += [{"cue": i, "word": w.surface} for w in align_said(aligner, em, frame_s, s, e, words, *bounds[i],
+                                                                          placed=True)]
     if written:
-        trace.note("align.written", words=written)  # of align.said's words, those matched as written after all
-    result ={"lang": lang.code, "offset_stats": stats, "audio": audio_path.name, "readings": aids}
+        trace.note("align.written", words=written)
+    for (s, e), (_, words) in zip(spans, cues_words):
+        CtcAligner.finish(words, s, e)
+    result = {"lang": lang.code, "offset_stats": stats, "guard": guard, "audio": audio_path.name, "readings": aids}
     if hybrid:
-        n_low, n_better = realign_separated(aligner, d, spans, cues_words, columns)
+        n_low, n_better = realign_separated(aligner, d, spans, cues_words, columns, bounds)
         result["audio"] += " + separated low-confidence cues"
         result["realigned"] = {"low_conf_cues": n_low, "improved": n_better}
         print(f"  realigned on separated vocals: {n_better} of {n_low} low-confidence cues improved")
@@ -149,7 +163,7 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
             "words": [asdict(w) for w in words]}
            for c, (s, e), off, (_, words) in zip(cues, spans, offsets, cues_words)]
     # Each line from its first found word to its last, not at its cue: finish gave the words not found a time in between.
-    frames.by_words(cues, out, lambda w: w["score"] is not None)
+    frames.by_words(cues, out, lambda w: w["score"] is not None, frames.shortest)
     result["cues"] = out
     (d / "src_aligned.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=1))

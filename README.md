@@ -33,7 +33,9 @@ Supplied native subtitles are aligned by a CTC model chosen per language in `lea
 (about 2 cents per movie with MMS): run `uv run modal setup` once, and add a payment method on modal.com (needed for GPUs).
 It deploys with the pipeline as the Modal app `learnsubs-ctc` (`./deploy pipeline`, or CI). `--local` runs it in-process
 on the CPU instead (about 2x realtime with MMS, so ~1 h for a movie). Two models are registered: `mms` (MMS-300m) and
-`reazon-ja` (ReazonSpeech wav2vec2, for Japanese). Japanese defaults to `reazon-ja`: its weights are Apache-2.0, and it
+`reazon-ja` (ReazonSpeech wav2vec2, for Japanese; it writes less the longer its input, so it hears the audio in 5 s
+pieces with 2 s of context and half a second of silence either side, where MMS hears 30 s ones). Japanese defaults to
+`reazon-ja`: its weights are Apache-2.0, and it
 was trained on ReazonSpeech, whose dataset terms are CDLA-Sharing-1.0 with a use clause under Article 30-4 of the
 Japanese Copyright Act. MMS's weights are CC-BY-NC-4.0, so not for commercial use, and the other spoken languages still
 default to it: Arabic, Chinese, English, French, German, Hebrew, Hindi, Indonesian, Korean, Māori, Persian, Portuguese,

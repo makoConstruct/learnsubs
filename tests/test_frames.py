@@ -120,6 +120,53 @@ class ByWordsTest(unittest.TestCase):
         other[1]["text"] = other[1]["words"][0]["surface"] = "いいえ"
         self.assertEqual(framed(other), [(10.2, 11.1), (10.9, 11.6)])
 
+    # The CTC aligner times a word the model writes as one token at the one 20 ms frame where the token fires, so a
+    # line's last word, and a one-word line, end with the word's start (shortest: the least time the word takes).
+
+    def sonna(self, roman="sonna"):
+        # Chainsmoker Cat S01E01, 19:24: そんな～！ ("No way!"), found at 0.942 in one frame. The transcriber has it
+        # from 1164.57 to 1164.97 s.
+        lines = [line(1164.213, 1165.379, 0.025, "そんな～！", [("そんな～！", 1164.482, 1164.502, 0.942)]),
+                 line(1165.403, 1167.488, 0.025, "次は", [("次", 1165.783, 1165.803, 0.9), ("は", 1165.803, 1166.2, 0.9)])]
+        lines[0]["words"][0]["roman"] = roman
+        lines[1]["words"][0]["roman"], lines[1]["words"][1]["roman"] = "tsugi", "wa"
+        return lines
+
+    def floored(self, lines):
+        frames.by_words(cues_of(lines), lines, SCORED, frames.shortest)
+        return [(l["start"], l["end"]) for l in lines]
+
+    def test_a_line_lasts_as_long_as_its_last_word_takes_to_say(self):
+        lines = self.sonna()
+        self.assertEqual(self.floored(lines), [(1164.482, 1164.632), (1165.783, 1166.2)])  # 5 letters, 30 ms each
+        self.assertEqual((lines[0]["words"][0]["start"], lines[0]["words"][0]["end"]), (1164.482, 1164.502))
+        self.assertEqual(framed(self.sonna()), [(1164.482, 1164.502), (1165.783, 1166.2)])  # as a transcript's is
+
+    def test_but_not_past_its_cue(self):
+        lines = self.sonna()
+        lines[0]["end"] = 1164.6
+        self.assertEqual(self.floored(lines)[0], (1164.482, 1164.6))
+        lines = self.sonna()  # a word found after its cue's end is where it is, and no longer for it
+        lines[0]["end"] = 1164.49
+        self.assertEqual(self.floored(lines)[0], (1164.482, 1164.502))
+
+    def test_nor_into_the_next_lines_words(self):
+        lines = self.sonna()
+        lines[1]["words"][0]["start"] = 1164.6
+        self.assertEqual(self.floored(lines)[0], (1164.482, 1164.6))
+        lines = self.sonna()  # the next line is already under it: nothing is added
+        lines[1]["words"][0]["start"] = 1164.49
+        self.assertEqual(self.floored(lines)[0], (1164.482, 1164.502))
+        lines = self.sonna()  # lines the file shows together don't limit each other
+        lines[1]["start"], lines[1]["words"][0]["start"] = 1165.0, 1164.6
+        self.assertEqual(self.floored(lines)[0], (1164.482, 1164.632))
+
+    def test_a_word_already_longer_is_left(self):
+        lines = self.sonna()
+        lines[0]["words"][0]["end"] = 1164.9
+        self.assertEqual(self.floored(lines)[0], (1164.482, 1164.9))
+        self.assertEqual(self.floored(self.sonna(roman=""))[0], (1164.482, 1164.502))  # nothing to say it by
+
     def test_what_was_done_to_each_line_is_noted_with_its_cue(self):
         with tempfile.TemporaryDirectory() as tmp, trace.recording(Path(tmp)):
             framed(PORRIDGE() + [line(700, 701, 0.1, "♪", [])])

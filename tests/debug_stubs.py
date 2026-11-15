@@ -194,10 +194,14 @@ class FakeAligner:
     def estimate_offsets(self, em, frame_s, cues_words):
         return [0.0] * len(cues_words), {"cues_used": len(cues_words), "within_0.3s": 1.0, "median_s": 0.0}
 
-    def align_cue(self, em, frame_s, start, end, words):
+    def align_cue(self, em, frame_s, start, end, words, not_before=None, not_after=None):
         step = (end - start) / max(1, len(words))
         for k, w in enumerate(words):
             w.start, w.end, w.score = round(start + k * step, 3), round(start + (k + 1) * step, 3), 0.9
+
+    def align_lines(self, em, frame_s, cues_words, offsets):
+        from learnsubs.ctc.engine import CtcAligner
+        return CtcAligner.align_lines(self, em, frame_s, cues_words, offsets)
 
 
 def srt(cues) -> str:

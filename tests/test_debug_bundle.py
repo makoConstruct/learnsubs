@@ -492,6 +492,27 @@ class EstimatedSpendTest(Temp):
         self.assertEqual([s["id"] for s in manifest["stages"] if "estimated" in s], ["align"])
 
 
+class Holding(FakeAligner):
+    """An aligner that looked for its first line's words again, having first found them before the line's cue."""
+
+    def align_lines(self, em, frame_s, cues_words, offsets):
+        return {**super().align_lines(em, frame_s, cues_words, offsets), "before_cue": 1,
+                "moved": [{"line": 0, "why": "before-cue", "was": [0.52, 0.94]}]}
+
+
+@unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+@unittest.skipUnless(HAS_TORCH, "needs torch (align.py)")
+class HeldLineTest(Temp):
+    def test_a_line_alignment_held_to_its_cue_says_why_and_where_it_was_found(self):
+        root = self.temp()
+        make_inputs(root)
+        b = bundle.build(make_run(root, "subtitles", aligner=Holding()), 1, state="done")
+        self.assertEqual(bundle.validate(b), [])
+        first, second = all_tracks(b)["subtitles.src.lines"]["items"][:2]
+        self.assertEqual((first["attrs"]["held"], first["attrs"]["found"]), ("before-cue", [520, 940]))
+        self.assertNotIn("held", second["attrs"])
+
+
 class MergedUnitTest(unittest.TestCase):
     """Units whose translations crossed, merged: made from a job directory written by hand (the stubbed Jev never
     says two lines cross)."""

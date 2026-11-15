@@ -288,7 +288,20 @@ class CheckTest(unittest.TestCase):
         checks = records(d, "check")
         self.assertEqual([(c["name"], c["pass"], c["applies"]) for c in checks],
                          [("alignment.fit", False, False), ("alignment.confidence", False, False),
-                          ("alignment.unheard", True, False)])
+                          ("alignment.unwritten", True, False)])
+
+    def test_the_share_of_words_the_model_did_not_write_is_a_number_that_never_fails(self):
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        result = {"offset_stats": {"within_0.3s": 0.9, "cues_used": 30},
+                  "cues": [{"words": [{"score": 0.05}] * 3 + [{"score": 0.8}]}] * 30,
+                  "guard": {"lines": 30, "before_cue": 6, "moved": []}}
+        with trace.recording(d):
+            self.assertIsNotNone(job.check_alignment(result))  # 6 of 30 lines found before their cue: a warning
+        checks = {c["name"]: c for c in records(d, "check")}
+        self.assertEqual([checks["alignment.unwritten"][k] for k in ("value", "op", "threshold", "pass", "applies")],
+                         [0.75, "", None, True, False])
+        self.assertEqual([checks["alignment.before_cue"][k] for k in ("value", "op", "threshold", "pass", "applies")],
+                         [0.2, "<=", job.MAX_BEFORE_CUE, False, True])
 
 
 if __name__ == "__main__":

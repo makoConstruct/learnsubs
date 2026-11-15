@@ -865,9 +865,10 @@ class PipelineTranslationsTest(unittest.TestCase):
         with patch.dict("os.environ"):
             os.environ.pop("LEARNSUBS_ALIGNER", None)
             self.assertEqual(serve.source_engine(LANG, False), {"align": f"mms {FRAMES}"})
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja {FRAMES}"})
+            # reazon-ja says how it hears the audio now (5 s pieces, silence either side: ctc/models.py)
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja pieces-2 {FRAMES}"})
             os.environ["LEARNSUBS_ALIGNER"] = "reazon-ja"
-            self.assertEqual(serve.source_engine(LANG, False), {"align": f"reazon-ja {FRAMES}"})
+            self.assertEqual(serve.source_engine(LANG, False), {"align": f"reazon-ja pieces-2 {FRAMES}"})
             os.environ["LEARNSUBS_ALIGNER"] = "mms"
             self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"mms {FRAMES}"})
 
@@ -877,7 +878,7 @@ class PipelineTranslationsTest(unittest.TestCase):
             os.environ.pop("LEARNSUBS_ALIGNER", None)
             # Korean's romanisation is the aligner's and Japanese's aids are its tokenizer's: no model wrote them
             self.assertEqual(serve.source_engine(langs.get("ko"), False), {"align": f"mms {FRAMES}"})
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja {FRAMES}"})
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja pieces-2 {FRAMES}"})
             self.assertTrue(serve.source_engine(langs.get("ru"), False)["align"].endswith(serve.ENGINES["readings"]))
 
     def test_a_job_that_transcribed_makes_a_transcript(self):
@@ -1257,15 +1258,35 @@ class AlignmentGateTest(unittest.TestCase):
         job.check_alignment(self.result(10, 0.18, 0.22, cues=10))
         self.assertIsNone(job.check_alignment(self.result(19, 0.0, 0.0)))
 
-    def test_words_mostly_unheard_are_a_warning_not_a_failure(self):
-        # The Japanese SDH track of Ghost in the Shell S01E01, once its labels, readings and sounds are out: lines
-        # that fit (56%) and words recognised (0.42 on average), but 37% of the words scored under 0.1.
-        result = self.result(215, 0.56, 0.5)
-        result["cues"] = [{"words": [{"score": 0.05}] * 37 + [{"score": 0.6}] * 63}]
-        self.assertEqual(job.check_alignment(result), "37% of the subtitles' words scored under 0.1 in alignment, "
-                                                      "more than 30%: their times are guesses")
-        result["cues"] = [{"words": [{"score": 0.05}] * 21 + [{"score": 0.6}] * 79}]  # as subtitles that fit
-        self.assertIsNone(job.check_alignment(result))
+    def guarded(self, cues_used, within, score, lines, before_cue, unwritten=0):
+        result = self.result(cues_used, within, score)
+        result["cues"] = [{"words": [{"score": 0.05}] * unwritten + [{"score": score}] * (100 - unwritten)}]
+        return {**result, "guard": {"lines": lines, "before_cue": before_cue, "moved": []}}
+
+    def test_words_the_model_did_not_write_are_no_warning(self):
+        # Subtitles that fit: Chainsmoker Cat S01E01 (41% of its words scored under 0.1: the model writes nothing
+        # for cat-speech) and Ghost in the Shell S01E01 (36%). Words under 0.01 were as near the transcriber's times
+        # as words over 0.9.
+        from learnsubs.ctc import engine
+        self.assertEqual(job.UNWRITTEN, engine.HEARD)
+        self.assertIsNone(job.check_alignment(self.guarded(204, 0.86, 0.64, 279, 15, unwritten=41)))
+        self.assertIsNone(job.check_alignment(self.guarded(201, 0.94, 0.69, 289, 9, unwritten=36)))
+
+    def test_many_lines_found_before_their_own_cue_are_a_warning_not_a_failure(self):
+        # Ghost in the Shell S01E01's subtitles with their second half put 5 s late (another cut, past what the
+        # shifts follow): 92 of 289 lines were first found before their cue, where the file as it is has 9.
+        self.assertEqual(job.check_alignment(self.guarded(201, 0.57, 0.29, 289, 92)),
+                         "32% of the subtitles' lines were first found before their own time in the file (a few percent "
+                         "in subtitles that fit): parts of them may be for another cut")
+        # the same file with its second half 3 s late, which the shifts follow: 19 lines
+        self.assertIsNone(job.check_alignment(self.guarded(201, 0.95, 0.45, 289, 19)))
+        self.assertIsNone(job.check_alignment(self.guarded(15, 0.9, 0.5, 15, 9)))  # too few lines to tell
+        self.assertIsNone(job.check_alignment(self.result(201, 0.57, 0.29)))  # an aligned source that doesn't say
+
+    def test_subtitles_for_other_speech_fail_whatever_else_they_say(self):
+        # the same subtitles 5 minutes late: fit 0.15, confidence 0.017, 139 of 289 lines before their cue
+        with self.assertRaisesRegex(ValueError, "these subtitles don't match the audio"):
+            job.check_alignment(self.guarded(201, 0.15, 0.017, 289, 139))
 
     def test_without_offsets_or_scores_it_passes(self):
         job.check_alignment({"offset_stats": {"cues_used": 0}, "cues": [{"words": [{"score": 0.1}]}] * 30})

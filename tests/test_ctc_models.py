@@ -95,10 +95,12 @@ class RegistryTest(unittest.TestCase):
                          ("reazon-research/japanese-wav2vec2-large-rs35kh", "apache-2.0", True, "ja_reazon"))
         self.assertEqual((mms.min_tokens, mms.low_conf), (8, 0.15))
         self.assertEqual((ja.min_tokens, ja.low_conf), (8, 0.01))
+        # reazon-ja hears short pieces, with the silence either side its card recommends
+        self.assertEqual((mms.chunk_s, mms.context_s, mms.pad_s), (30.0, 2.0, 0.0))
+        self.assertEqual((ja.chunk_s, ja.context_s, ja.pad_s), (5.0, 2.0, 0.5))
         for spec in (mms, ja):
             with self.subTest(spec.key):
-                self.assertEqual((spec.blank, spec.star_lp, spec.chunk_s, spec.context_s, spec.gpu),
-                                 (0, -2.0, 30.0, 2.0, "T4"))
+                self.assertEqual((spec.blank, spec.star_lp, spec.gpu), (0, -2.0, "T4"))
                 self.assertAlmostEqual(spec.usd_per_s * 3600, 0.59)
                 self.assertEqual((spec.max_containers, spec.scaledown_s), (4, 10))
 
@@ -119,7 +121,7 @@ class RegistryTest(unittest.TestCase):
         batch_minutes, containers = float(m[1]), int(m[2])
         for spec in models.REGISTRY.values():
             with self.subTest(spec.key):
-                self.assertEqual(batch_minutes, engine.BATCH * spec.chunk_s / 60)
+                self.assertEqual(batch_minutes, engine.per_call(spec) * spec.chunk_s / 60)
                 self.assertEqual(containers, spec.max_containers)
 
 

@@ -20,7 +20,7 @@ export const DEFAULT_ESTIMATOR: Estimator = {
 };
 const MIN_ROWS = 20;
 
-// The CTC app's batches and containers (learnsubs/ctc: engine.BATCH pieces of spec.chunk_s, spec.max_containers, checked
+// The CTC app's batches and containers (learnsubs/ctc: engine.per_call pieces of spec.chunk_s, spec.max_containers, checked
 // by tests/test_ctc_models.py): an aligned job starts a container for each 10 minutes of audio, up to 4.
 export const ALIGN_BATCH_MINUTES = 10, ALIGN_CONTAINERS = 4;
 export const alignContainers = (minutes: number) => Math.min(ALIGN_CONTAINERS, Math.ceil(minutes / ALIGN_BATCH_MINUTES));

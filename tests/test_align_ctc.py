@@ -43,6 +43,8 @@ def synthetic(aligner, text: str, calls: list):
             top[200 + 3 * k] = aligner.local[VOCAB[ch]]
         em = torch.full((n, len(aligner.local)), math.log(0.1 / (len(aligner.local) - 1)))
         em[torch.arange(n), top] = math.log(0.9)
+        # no two exactly equal, as a model's: torchaudio's forced_align can return a worse path than either of two ties
+        em += 1e-4 * torch.randn(em.shape, generator=torch.Generator().manual_seed(0))
         em = torch.cat([em, torch.full((n, 1), aligner.spec.star_lp)], dim=1)
         return em, FRAME_S
 
@@ -66,7 +68,8 @@ class AlignSectionTest(unittest.TestCase):
         calls = []
         align_section(self.aligner("Bonjour mon ami", calls), self.d, langs.get("fr"))
         result = json.loads((self.d / "src_aligned.json").read_text())
-        self.assertEqual(set(result), {"lang", "offset_stats", "audio", "readings", "cues"})
+        self.assertEqual(set(result), {"lang", "offset_stats", "guard", "audio", "readings", "cues"})
+        self.assertEqual(result["guard"], {"lines": 1, "before_cue": 0, "moved": []})
         self.assertEqual((result["lang"], result["audio"]), ("fr", "src_mono16k.wav"))
         self.assertIn("cues_used", result["offset_stats"])
         self.assertEqual(calls, [[0, 1, 2, 9, 10, 13, 14, 15, 18, 21]])  # the blank, then a b i j m n o r u
@@ -79,8 +82,9 @@ class AlignSectionTest(unittest.TestCase):
         # 13 letters peaking every 3 frames from frame 200; each word's end runs on to the next word's start
         self.assertEqual([(w["start"], w["end"], w["score"]) for w in cue["words"]],
                          [(4.0, 4.42, 0.9), (4.42, 4.6, 0.9), (4.6, 4.74, 0.9)])
-        # The line runs from its first word to its last (frames.by_words), where its cue ran from 4 s to 5 s.
-        self.assertEqual((cue["start"], cue["end"], cue["offset"]), (4.0, 4.74, -0.35))
+        # The line runs from its first word to its last (frames.by_words), where its cue ran from 4 s to 5 s. Its shift
+        # is the middle of those that keep its speech in the search's window (3.85 to 5.15 s): -0.35 to +0.15 s.
+        self.assertEqual((cue["start"], cue["end"], cue["offset"]), (4.0, 4.74, -0.1))
 
     def test_cache_is_not_reused_with_different_columns(self):
         import torch
@@ -96,8 +100,23 @@ class AlignSectionTest(unittest.TestCase):
         (self.d / "src.srt").write_text(SRT.format("Merci"), encoding="utf-8")
         align_section(self.aligner("Merci", calls), self.d, langs.get("fr"))
         self.assertEqual(len(calls), 2)
-        _, _, columns = torch.load(self.d / "emissions_src_mono16k_mms.pt")
-        self.assertEqual(columns, calls[1])
+        _, _, columns, cut = torch.load(self.d / "emissions_src_mono16k_mms.pt")
+        self.assertEqual((columns, cut), (calls[1], [30.0, 2.0, 0.0]))
+
+    def test_cache_is_not_reused_when_the_audio_is_cut_differently_for_the_model(self):
+        import torch
+        from learnsubs.align import align_section
+        write_section(self.d, "Bonjour")
+        calls = []
+        align_section(self.aligner("Bonjour", calls), self.d, langs.get("fr"))
+        align_section(self.aligner("Bonjour", calls, replace(SPEC, chunk_s=5.0, pad_s=0.5)), self.d, langs.get("fr"))
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(torch.load(self.d / "emissions_src_mono16k_mms.pt")[3], [5.0, 2.0, 0.5])
+        # nor one kept from before the cut was recorded (emissions, frame seconds, columns)
+        em, frame_s, columns, _ = torch.load(self.d / "emissions_src_mono16k_mms.pt")
+        torch.save((em, frame_s, columns), self.d / "emissions_src_mono16k_mms.pt")
+        align_section(self.aligner("Bonjour", calls, replace(SPEC, chunk_s=5.0, pad_s=0.5)), self.d, langs.get("fr"))
+        self.assertEqual(len(calls), 3)
 
     def test_cache_is_not_reused_for_another_model_key(self):
         from learnsubs.align import align_section
@@ -119,8 +138,9 @@ class SaidOrWrittenTest(unittest.TestCase):
             def __init__(self, heard):
                 self.heard, self.calls = heard, 0
 
-            def align_cue(self, em, frame_s, start_s, end_s, words):
+            def align_cue(self, em, frame_s, start_s, end_s, words, not_before=None, not_after=None):
                 self.calls += 1
+                self.bounds = (not_before, not_after)
                 for k, w in enumerate(words):
                     w.start, w.end, w.score = start_s + k, start_s + k + 1, self.heard.get(w.said or w.core, 0.0)
 
@@ -134,6 +154,11 @@ class SaidOrWrittenTest(unittest.TestCase):
         self.assertEqual(([w.core for w in written], heard.calls), (["佐川"], 3))
         plain = [word("俺は")]
         self.assertEqual((align_said(heard, None, FRAME_S, 0, 1, plain), heard.calls), ([], 4))
+        # words already placed within a line's bounds (align_lines): only the trials as written run, within the same
+        placed = [word("佐川", "さがわ")]
+        placed[0].start, placed[0].end, placed[0].score = 0.5, 1.0, 0.01
+        self.assertEqual(([w.core for w in align_said(heard, None, FRAME_S, 0, 1, placed, 0.5, 2.0, placed=True)],
+                          heard.calls, heard.bounds, placed[0].score), (["佐川"], 5, (0.5, 2.0), 0.7))
 
 
 if __name__ == "__main__":
