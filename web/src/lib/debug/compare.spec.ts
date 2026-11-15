@@ -197,3 +197,65 @@ describe('compareLineOf', () => {
 		expect(words(stages).get('transcript.src.words/3')?.text).toBe('に');
 	});
 });
+
+describe('the kinds the comparison tells apart', () => {
+	// Line 0: subtitle words 0, 1 (今月 金) and heard word 0 (今月金): one run cut differently, equal, its dt (+70)
+	// recorded on its first pair only; subtitle word 2 (なあ) and heard word 1 (な): spelling. Heard word 2 (ん) is a
+	// sound only heard. Line 1: subtitle word 3 (要) and heard word 3 (洋): different, a homophone.
+	const sw = [word(0, 5380, '今月', { line: 0 }), word(1, 5620, '金', { line: 0 }), word(2, 6000, 'なあ', { line: 0 }), word(3, 9000, '要', { line: 1 })];
+	const hw = [word(0, 5450, '今月金', {}), word(1, 6010, 'な', {}), word(2, 6500, 'ん', {}), word(3, 9030, '洋', {})];
+	const n0: Matching = { id: 'compare.line.0', kind: 'compare', t0: 5000, t1: 7000, rows: cells('subtitles', [0, 1, 2], ['今月', '金', 'なあ']),
+		cols: cells('transcript', [0, 1, 2], ['今月金', 'な', 'ん']),
+		matrices: { equal: [[1, 1, 0], [0, 0, 0], [0, 0, 0]], split: [[1, 1, 0], [0, 0, 0], [0, 0, 0]], dt_ms: [[70, null, null], [null, null, 10], [null, null, null]] },
+		attrs: { line: 0 } };
+	const n1: Matching = { id: 'compare.line.1', kind: 'compare', t0: 9000, t1: 9500, rows: cells('subtitles', [3], ['要']), cols: cells('transcript', [3], ['洋']),
+		matrices: { equal: [[0]], dt_ms: [[30]] }, attrs: { line: 1 } };
+	const loud = [item(0, 9000, 9430, { attrs: { kind: 'different', line: 1, dt_ms: 30, notes: ['homophone'] }, from: ['subtitles.src.words/3', 'transcript.src.words/3'] })];
+	const minor = [item(0, 6000, 6410, { attrs: { kind: 'spelling', line: 0, dt_ms: 10 }, from: ['subtitles.src.words/2', 'transcript.src.words/1'] }),
+		item(1, 6500, 6900, { attrs: { kind: 'sound', line: 0, dt_ms: null }, from: ['transcript.src.words/2'] })];
+	const told = { equal: 2, spelling: 1, sound: 1, different: 1, 'only-written': 0, 'only-heard': 0, disagreements: 1, only_heard_outside: 0, written: 4, heard: 4,
+		notes: { split: 2, script: 0, homophone: 1 }, strict: { equal: 1, different: 3, 'only-written': 1, 'only-heard': 1 },
+		heard_frac: 1, dt_abs_median_ms: 70, dt_abs_p90_ms: 70 };
+	const lines = [{ line: 0, heard_frac: 1, equal: 2, spelling: 1, sound: 1, different: 0, 'only-written': 0, 'only-heard': 0, dt_ms: 70 },
+		{ line: 1, heard_frac: 1, equal: 0, spelling: 0, sound: 0, different: 1, 'only-written': 0, 'only-heard': 0, dt_ms: null }];
+	const kinds: StageFile[] = [
+		file('align', 'subtitles', [track('subtitles.src.words', sw)]),
+		file('source', 'subtitles', [track('subtitles.src.lines', [item(0, 5000, 7000, { text: '今月 金 なあ' }), item(1, 9000, 9500, { text: '要' })])]),
+		file('align', 'transcript', [track('transcript.src.words', hw)]),
+		file('compare', null, [track('compare.disagreements', loud), track('compare.minor', minor)], [n0, n1], { summary: told, lines })
+	];
+	it('takes an equal pair\'s dt as recorded, none on a run\'s words but its first, and marks a run cut differently', () => {
+		expect(linePairs(kinds, n0)).toEqual([
+			{ kind: 'equal', row: 0, col: 0, dt: 70, item: null, notes: ['split'] },
+			{ kind: 'equal', row: 1, col: 0, dt: null, item: null, notes: ['split'] },
+			{ kind: 'spelling', row: 2, col: 1, dt: 10, item: 'compare.minor/0' },
+			{ kind: 'sound', row: null, col: 2, dt: null, item: 'compare.minor/1' }
+		]);
+		expect(linePairs(kinds, n1)).toEqual([{ kind: 'different', row: 0, col: 0, dt: 30, item: 'compare.disagreements/0', notes: ['homophone'] }]);
+	});
+	it('counts spelling and sounds apart from the disagreements, and reads a line recorded before them as having none', () => {
+		const rows = lineRows(kinds);
+		expect(rows.map((r) => [r.line, r.disagree, r.minor, r.spelling, r.sound])).toEqual([[0, 0, 2, 1, 1], [1, 1, 0, 0, 0]]);
+		expect(lineRows(stages).map((r) => [r.minor, r.spelling, r.sound])).toEqual([[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
+		expect(filterLines(rows, { disagreeing: false, minor: true, apart: null }).map((r) => r.line)).toEqual([0]);
+		expect(filterLines(rows, { disagreeing: true, apart: null }).map((r) => r.line)).toEqual([1]);
+		expect(sortLines(rows, 'sound', 'desc').map((r) => r.line)).toEqual([0, 1]);
+	});
+	it('draws spelling and a sound quietly, apart from a different pair', () => {
+		const [, , spelling] = linePairs(kinds, n0);
+		expect(pairStroke(spelling)).toEqual({ stroke: 'var(--c-minor)', dash: '2 3' });
+		expect(pairStroke(linePairs(kinds, n1)[0])).toEqual({ stroke: 'var(--c-differ)', dash: '4 3' });
+	});
+	it('joins on the timeline spelling as an equal pair is, a homophone as a different one', () => {
+		expect(comparePairs(kinds).map((p) => [p.a, p.b, p.different])).toEqual([
+			['subtitles.src.words/0', 'transcript.src.words/0', false], ['subtitles.src.words/1', 'transcript.src.words/0', false],
+			['subtitles.src.words/2', 'transcript.src.words/1', false], ['subtitles.src.words/3', 'transcript.src.words/3', true]]);
+	});
+	it('finds the line of a spelling or a sound', () => {
+		expect(compareLineOf(kinds, 'compare.minor/1')).toBe(0);
+		expect(compareLineOf(kinds, 'transcript.src.words/2')).toBe(0);
+	});
+	it('reads the strict count and the notes in the summary', () => {
+		expect(summaryOf(kinds)).toMatchObject({ disagreements: 1, strict: { different: 3 }, notes: { split: 2, homophone: 1 } });
+	});
+});

@@ -316,7 +316,7 @@
 		<span class="end">
 			<span class="dim keys" title="space plays from the cursor; ←→ move it; + and −, ctrl- or ⌘-wheel, or a pinch zoom; dragging or a sideways wheel pans; the wheel scrolls the lanes; f fits the run">space play · ←→ move · +− ctrl-wheel zoom · drag pan · f fit</span>
 			<label><input type="checkbox" bind:checked={boundaries} /> boundaries</label>
-			{#if pairs.length}<label title="lines between the subtitles' and the transcript's words the compare stage paired: faint where equal, red where different, dotted where a word is untimed (how far apart they are wasn't measured)"><input type="checkbox" bind:checked={compareLinks} /> compare links</label>{/if}
+			{#if pairs.length}<label title="lines between the subtitles' and the transcript's words the compare stage paired: faint where equal, spelled differently or both vocal sounds, red where different, dotted where a word is untimed (how far apart they are wasn't measured)"><input type="checkbox" bind:checked={compareLinks} /> compare links</label>{/if}
 			<button type="button" popovertarget="timeline-lanes">lanes</button>
 			<button type="button" onclick={() => view && (view = fit(film, view.width))}>fit</button>
 		</span>
