@@ -334,6 +334,11 @@ class PipelineRequestsTest(unittest.TestCase):
         self.assertEqual(relay.CHAT_MODELS, (gloss.MODEL,))
         self.assertEqual({b["model"] for b in chat_bodies()}, {gloss.MODEL})  # readings posts with gloss's
         self.assertEqual(relay.MAX_TOKENS, max(b["max_tokens"] for b in chat_bodies()))
+        # Each message as gloss and readings write it: a role of CHAT_ROLES and its text, nothing else.
+        messages = [m for b in chat_bodies() for m in b["messages"]]
+        self.assertEqual({tuple(sorted(m)) for m in messages}, {("content", "role")})
+        self.assertEqual({m["role"] for m in messages}, set(relay.CHAT_ROLES))
+        self.assertEqual({type(m["content"]) for m in messages}, {str})
         self.assertEqual((relay.JEV_MODEL, relay.MAX_QUESTIONS), (jev.MODEL, jev.MAX_QUESTIONS))
         self.assertEqual(set(relay.TRANSCRIBERS), {langs.get(code).transcriber for code in langs.SPOKEN})
         self.assertEqual(len(relay.TRANSCRIBERS), len(set(relay.TRANSCRIBERS)))
@@ -373,13 +378,28 @@ class JsonRequestTest(unittest.TestCase):
 
     def test_a_chat_request_for_another_model_or_more_output_is_refused(self):
         relay.json_request("chat/completions", json.dumps({**CHAT, "max_tokens": relay.MAX_TOKENS}).encode())
-        unbounded = {k: v for k, v in CHAT.items() if k != "max_tokens"}  # bounded by the model's own most
-        relay.json_request("chat/completions", json.dumps(unbounded).encode())
-        for body in ({**CHAT, "model": "openai/o1-pro"}, {k: v for k, v in CHAT.items() if k != "model"},
+        unbounded = {k: v for k, v in CHAT.items() if k != "max_tokens"}  # only the model's own most would bound it
+        for body in (unbounded, {**CHAT, "model": "openai/o1-pro"}, {k: v for k, v in CHAT.items() if k != "model"},
                      {**CHAT, "model": [CHAT["model"]]}, {**CHAT, "model": CHAT["model"] + ":online"},
                      {**CHAT, "max_tokens": relay.MAX_TOKENS + 1}, {**CHAT, "max_tokens": 0},
                      {**CHAT, "max_tokens": 8000.0}, {**CHAT, "max_tokens": True}, {**CHAT, "max_tokens": None}):
             self.refused("chat/completions", body)
+
+    def test_a_message_but_the_pipelines_text_from_its_user_is_refused(self):
+        # Content parts would have the provider fetch and bill a file, an image or audio beyond the request's own size.
+        url = "https://example.com/a-film.mp3"
+        for messages in ([], {"role": "user", "content": "x"}, ["x"], [{"role": "user"}], [{"content": "x"}],
+                         [{"role": "user", "content": [{"type": "text", "text": "x"}]}],
+                         [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": url}}]}],
+                         [{"role": "user", "content": [{"type": "file", "file": {"file_data": url}}]}],
+                         [{"role": "user", "content": None}], [{"role": "user", "content": "x", "name": "n"}],
+                         [{"role": "user", "content": "x", "cache_control": {"type": "ephemeral"}}],
+                         [{"role": "system", "content": "x"}, {"role": "user", "content": "x"}],
+                         [{"role": "assistant", "content": "x"}], [{"role": "tool", "content": "x"}]):
+            self.refused("chat/completions", {**CHAT, "messages": messages})
+        self.refused("chat/completions", {k: v for k, v in CHAT.items() if k != "messages"})
+        two = [{"role": "user", "content": "a"}, {"role": "user", "content": ""}]
+        relay.json_request("chat/completions", json.dumps({**CHAT, "messages": two}).encode())
 
     def test_a_field_the_pipeline_doesnt_send_is_refused(self):
         # Another model to fall back on, a paid plugin, a provider of its choosing, more answers, a stream.
@@ -637,6 +657,8 @@ class RoutesTest(unittest.TestCase):
                     self.assertEqual(self.relayed(fake, path=path, body=body).status_code, 400)
         self.assertEqual(self.relayed(fake, body=json.dumps({**CHAT, "max_tokens": relay.MAX_TOKENS + 1}).encode())
                          .status_code, 400)
+        parts = [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "https://example.com/x"}}]}]
+        self.assertEqual(self.relayed(fake, body=json.dumps({**CHAT, "messages": parts}).encode()).status_code, 400)
         many = {**JEV, "questions": {f"q{k}": {} for k in range(relay.MAX_QUESTIONS + 1)}}
         self.assertEqual(self.relayed(fake, path="systemone", body=json.dumps(many).encode()).status_code, 400)
         self.assertEqual(self.transcribed(fake, data={**ASKED, "model": "openai/whisper-1"}).status_code, 400)

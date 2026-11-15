@@ -16,9 +16,11 @@ overrun by the calls in flight when it reaches its cap times what each costs: at
 x 32 inputs, 64 calls. A debugging run asks at most 8 gloss requests at once, 16 for readings, 8 for influence and 4
 CTC batches: 36 if all four overlapped. Each costs at most what one of the pipeline's own could: a request is refused
 (400, before the check, so nothing is sent or reported) unless it is one the pipeline could send, checked field by
-field: a chat request only gloss's model (which readings posts with too), with the fields gloss and readings send and
-max_tokens at most the larger of theirs; a Jev request only jev's model, with at most its MAX_QUESTIONS questions; a
-transcription only by a transcriber the languages name, in transcribe_clip's form; each at most its CAPS in size.
+field: a chat request only gloss's model (which readings posts with too), with the fields gloss and readings send,
+their messages' shape (text from the user: no content parts, which the provider would fetch and bill beyond the
+request's size) and max_tokens, which they always send, at most the larger of theirs; a Jev request only jev's
+model, with at most its MAX_QUESTIONS questions; a transcription only by a transcriber the languages name, in
+transcribe_clip's form; each at most its CAPS in size.
 (learnsubs/llm_influence.py, an experiment and no part of a job, also asks a model the pipeline doesn't: refused.)
 
 What is reported: a provider call's usage.cost once it answers. A 2xx answer without one locks the grant (Convex records
@@ -48,9 +50,11 @@ PROVIDER_TIMEOUT_S = 300  # readings' own client timeout, the longest of the fou
 # What the pipeline's requests ask for, which tests/test_relay.py holds equal to the pipeline's own (a change there
 # fails that test rather than having relayed runs refused). chat/completions: gloss.MODEL, which readings posts with too; the
 # fields gloss and readings send (readings adds a seed when it asks again), so none that streams (its answer has no
-# usage.cost), names models to fall back on, adds a paid plugin or picks a provider; and max_tokens at most readings'
-# 16000 (gloss asks 8000).
+# usage.cost), names models to fall back on, adds a paid plugin or picks a provider; messages as they write them, each
+# {"role", "content"} with a role of CHAT_ROLES and text as its content (not content parts: a file, image or audio the
+# provider would fetch and bill); and max_tokens, which they always send, at most readings' 16000 (gloss asks 8000).
 CHAT_MODELS = ("deepseek/deepseek-v4-flash",)
+CHAT_ROLES = ("user",)
 MAX_TOKENS = 16000
 # systemone: jev.MODEL, and no more than jev.MAX_QUESTIONS questions, which jev.Jev.ask splits a longer ask into.
 JEV_MODEL = "jev-latest"
@@ -227,15 +231,19 @@ def _object(pairs: list) -> dict:
 
 def json_request(path: str, body: bytes) -> None:
     """ValueError unless `body` is a request the pipeline could send on `path` (one of JSON_PATHS): a JSON object of
-    that path's JSON_FIELDS, none twice, asking for one of its models and no more than it asks for (max_tokens, when
-    there is one, for a chat; questions for Jev)."""
+    that path's JSON_FIELDS, none twice, asking for one of its models and no more than it asks for: for a chat, messages
+    of the pipeline's shape and max_tokens; for Jev, questions."""
     asked = json.loads(body, object_pairs_hook=_object)
     if not isinstance(asked, dict) or not set(asked) <= set(JSON_FIELDS[path]):
         raise ValueError("fields")
     if path == "chat/completions":
-        tokens = asked.get("max_tokens", 1)
+        tokens, messages = asked.get("max_tokens"), asked.get("messages")
         if asked.get("model") not in CHAT_MODELS or type(tokens) is not int or not 0 < tokens <= MAX_TOKENS:
             raise ValueError("model or max_tokens")
+        if not (isinstance(messages, list) and messages
+                and all(isinstance(m, dict) and set(m) == {"role", "content"} and m["role"] in CHAT_ROLES
+                        and isinstance(m["content"], str) for m in messages)):
+            raise ValueError("messages")
     elif (asked.get("model") != JEV_MODEL or not isinstance(asked.get("questions"), dict)
           or len(asked["questions"]) > MAX_QUESTIONS):
         raise ValueError("model or questions")
