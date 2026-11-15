@@ -26,6 +26,7 @@
 	let unread = $state<Record<string, string>>({}), picked = false;
 	// The timeline's: what part of the run it shows, the selected item's reference, the cursor (ms) and its boundary lanes.
 	let view = $state.raw<View>(), item = $state<string | null>(null), cursor = $state(0), boundaries = $state(true);
+	let timeline = $state<ReturnType<typeof Timeline>>();
 	// Under the timeline, a panel of tabs: the selected item, its merged unit's word matching, that unit's pages, and in a
 	// run whose sources were compared the source bench. `unit`: the matching shown; `tried`: a translation's pages made
 	// again with other limits (a lane on the timeline); `line`: the subtitle line the bench shows.
@@ -136,10 +137,12 @@
 		const ref = item;
 		untrack(() => {
 			if (!ref) return;
-			const at = compared ? compareLineOf(loaded, ref) : undefined;
-			if ((at !== undefined && (tab === 'compare' || ref.startsWith(DISAGREEMENTS + '/'))) || (tab === 'compare' && ref.startsWith('hybrid.src.'))) {
+			const bench = ['subtitles.src.', 'transcript.src.', 'hybrid.src.'].some((p) => ref.startsWith(p));
+			if (compared && (ref.startsWith(DISAGREEMENTS + '/') || (tab === 'compare' && bench))) {
+				// A word heard outside every line has no line: the bench says so in place of the line it showed.
+				const at = compareLineOf(loaded, ref);
 				tab = 'compare';
-				if (typeof at === 'number') line = at;
+				if (at !== undefined) line = at;
 				return;
 			}
 			const found = matchingFor(withTried, ref, unit ? translationOf(unit) : null);
@@ -206,7 +209,7 @@
 			{:else if manifest}
 				<Timeline stages={withTried} variants={manifest.variants} duration={manifest.film.duration_ms} {focus}
 					audio={manifest.audio && shown ? `${SERVER}/runs/${encodeURIComponent(shown.run)}/audio` : null}
-					bind:view bind:selected={item} bind:cursor bind:boundaries />
+					bind:view bind:selected={item} bind:cursor bind:boundaries bind:this={timeline} />
 				<div class="handle" role="separator" aria-orientation="horizontal" aria-label="panel height" onpointerdown={resize}></div>
 				<div class="panel">
 					<div class="tabs" role="tablist">
@@ -216,7 +219,7 @@
 						{#if matching && (tab === 'matching' || tab === 'pages')}<span class="dim">{matching.id}</span>{/if}
 					</div>
 					{#if tab === 'compare' && compared}
-						<Compare stages={loaded} selected={item} bind:line onpick={pick} />
+						<Compare stages={loaded} selected={item} bind:line onpick={pick} onplay={(ms) => timeline?.playFrom(ms)} />
 					{:else if tab === 'matching' && matching}
 						<Matching stages={loaded} {matching} selected={item} onpick={pick} />
 					{:else if tab === 'pages' && matching && shown}

@@ -1,15 +1,17 @@
 <script lang="ts">
-	import type { StageFile } from './bundle';
-	import { dtColour, filterLines, lineRows, sortLines, summaryOf, type SortKey } from './compare';
+	import { resolve, type StageFile } from './bundle';
+	import { compareLineOf, dtColour, filterLines, lineRows, sortLines, summaryOf, type SortKey } from './compare';
 	import CompareLine from './CompareLine.svelte';
 	import { clock } from './view';
 
 	// The source bench: the compare stage's summary, its subtitle lines as a table (sorted by any column, filtered to
 	// those with a disagreement or whose equal words are far apart) and the selected line's compare matching. Choosing a
-	// line selects it on the timeline (onpick, with its subtitles.src.lines reference).
-	let { stages, selected = null, line = $bindable(null), onpick }: {
-		stages: StageFile[]; selected?: string | null; line?: number | null; onpick: (ref: string) => void;
+	// line selects it on the timeline (onpick, with its subtitles.src.lines reference). A word heard outside every line,
+	// selected, is said above the table with a way to hear it (onplay: the audio from a time, ms).
+	let { stages, selected = null, line = $bindable(null), onpick, onplay }: {
+		stages: StageFile[]; selected?: string | null; line?: number | null; onpick: (ref: string) => void; onplay: (ms: number) => void;
 	} = $props();
+	const outside = $derived(selected && compareLineOf(stages, selected) === null ? resolve(stages, selected) : undefined);
 
 	const summary = $derived(summaryOf(stages));
 	const rows = $derived(lineRows(stages));
@@ -27,8 +29,8 @@
 		{ key: 'different', name: '≠', title: 'pairs of different words' },
 		{ key: 'only-written', name: 'w', title: 'words only written' },
 		{ key: 'only-heard', name: 'h', title: 'words only heard, counted with this line' },
-		{ key: 'dt_ms', name: 'dt', title: 'the median dt of its equal pairs (transcript start − subtitle start, ms)' },
-		{ key: 'maxDt', name: '|dt| max', title: 'the widest |dt| of its equal pairs (ms)' }
+		{ key: 'dt_ms', name: 'dt ms', title: 'the median dt (transcript start − subtitle start, ms) of the line’s equal pairs, as the bundle computed it (compare.py, from the sources’ seconds)' },
+		{ key: 'maxDt', name: '|dt| max', title: 'the widest |dt| of the line’s equal pairs (ms), from the word items’ starts (it can differ by 1 ms from the bundle’s rounding)' }
 	];
 	const order = (key: SortKey) => (sort = { key, dir: sort.key === key && sort.dir === 'asc' ? 'desc' : 'asc' });
 	const choose = (n: number) => { line = n; onpick(`subtitles.src.lines/${n}`); };
@@ -53,6 +55,10 @@
 			<span title="the median and 90th percentile of |transcript start − subtitle start| over the equal pairs">|dt| median <b>{s.dt_abs_median_ms ?? '—'}</b> p90 <b>{s.dt_abs_p90_ms ?? '—'}</b> ms</span>
 			<span class="dim">{s.written} written, {s.heard} heard words</span>
 		</p>
+	{/if}
+	{#if outside}
+		<p class="outside">heard outside every line: <b>{outside.text || outside.attrs.heard}</b> <span class="dim">{clock(outside.t0, 1)}</span>
+			<button type="button" onclick={() => onplay(outside.t0)}>▶ play from here</button></p>
 	{/if}
 	<div class="body">
 		<div class="lines">
@@ -90,8 +96,11 @@
 	/* The bench's colours: a pair's dt from near (0) to far (WARN_DT_MS), different words, words only written or heard. */
 	.compare {
 		--c-near: var(--dim); --c-dt: #d9730d; --c-differ: #c0392b; --c-written: #2f6fb3; --c-heard: #8e44ad;
-		display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; height: 100%;
+		display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; height: 100%;
 	}
+	.outside { margin: 0; padding: 3px 12px; font-size: 12px; border-bottom: 1px solid var(--rule); color: var(--c-heard); }
+	.outside b { color: var(--ink); }
+	.outside button { font: inherit; margin-left: 8px; }
 	@media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .compare { --c-dt: #f0a040; --c-differ: #f08a80; --c-written: #7fb0e8; --c-heard: #c79be0; } }
 	:global(:root[data-theme='dark']) .compare { --c-dt: #f0a040; --c-differ: #f08a80; --c-written: #7fb0e8; --c-heard: #c79be0; }
 	.summary { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; padding: 4px 12px; border-bottom: 1px solid var(--rule); font-size: 12px; }

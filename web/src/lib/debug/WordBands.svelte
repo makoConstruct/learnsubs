@@ -13,9 +13,10 @@
 	// Rows of words, one under another, laid in bands no wider than the diagram (the rows cut together, a word that would
 	// overflow its row starting the next band), with lines between words of different rows. The caller draws each word
 	// (`word`): an element with data-spot={w.key}, which the lines are measured from. A line with a title can be hovered
-	// (online). `labels`: each row's name, written over it in the first band.
-	let { lists, lines, rowClass = [], labels = [], word, online, onleave }: {
-		lists: W[][]; lines: BandLine[]; rowClass?: string[]; labels?: string[]; word: Snippet<[W]>;
+	// (online). `labels`: each row's name, written over it in the first band; `gaps`: the px above each row after the
+	// first (56: room for the lines between them).
+	let { lists, lines, rowClass = [], labels = [], gaps = [], word, online, onleave }: {
+		lists: W[][]; lines: BandLine[]; rowClass?: string[]; labels?: string[]; gaps?: number[]; word: Snippet<[W]>;
 		online?: (key: string | null) => void; onleave?: () => void;
 	} = $props();
 
@@ -48,9 +49,15 @@
 		if (!box) return;
 		const css = getComputedStyle(box);
 		font = `13px system-ui, ${css.getPropertyValue('--jp').trim() || 'sans-serif'}`;
-		const seen = new ResizeObserver(() => { room = Math.max(120, box!.clientWidth); void measure(); });
+		// The new width is laid out at the next frame: laying it out inside the observer's callback changes the box's
+		// height, which may change its width again (a scrollbar), a loop the browser reports as an error.
+		let frame = 0;
+		const seen = new ResizeObserver(() => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => { if (box) { room = Math.max(120, box.clientWidth); void measure(); } });
+		});
 		seen.observe(box);
-		return () => seen.disconnect();
+		return () => { seen.disconnect(); cancelAnimationFrame(frame); };
 	});
 
 	const drawn = $derived(lines.flatMap((l) => {
@@ -64,7 +71,7 @@
 		<div class="band">
 			{#each band as row, r (r)}
 				{#if lists[r].length}
-					<div class="row {rowClass[r] ?? ''}" data-label={b === 0 ? labels[r] : undefined}>{#each row as w (w.w.key)}{@render word(w.w)}{/each}</div>
+					<div class="row {rowClass[r] ?? ''}" data-label={b === 0 ? labels[r] : undefined} style:margin-top={r > 0 && gaps[r] !== undefined ? `${gaps[r]}px` : undefined}>{#each row as w (w.w.key)}{@render word(w.w)}{/each}</div>
 				{/if}
 			{/each}
 		</div>

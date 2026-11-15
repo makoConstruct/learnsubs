@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve, type Item, type Matching, type StageFile } from './bundle';
-	import { WARN_DT_MS, dtColour, hybridWords, linePairs, timeOrigin, words, type Origin, type Pair } from './compare';
+	import { WARN_DT_MS, hybridWords, linePairs, pairStroke, timeOrigin, words, type Origin, type Pair } from './compare';
 	import { clock } from './view';
 	import WordBands, { type BandLine } from './WordBands.svelte';
 
@@ -33,7 +33,7 @@
 			return { key: `heard ${k}`, side: 'heard', k, ref: c.ref, text: c.text, pos: p?.row != null ? sub[p.row].pos : item?.t0 ?? m.t0, pad: 0, item };
 		});
 		const made: Word[] = hybrid.map((h, k) => ({ key: `hybrid ${k}`, side: 'hybrid', k, ref: h.ref, text: h.item.text, pos: h.item.t0, pad: 22,
-			item: h.item, origin: timeOrigin(stages, h.item) }));
+			item: h.item, origin: timeOrigin(stages, h.item, m) }));
 		return [sub, heard, made];
 	});
 
@@ -51,9 +51,9 @@
 	}
 	const lines = $derived(pairs.flatMap((p, n): BandLine[] => {
 		if (p.row === null || p.col === null) return [];
-		const on = hovered && 'pair' in hovered && hovered.pair === n, equal = p.kind === 'equal';
-		return [{ key: `p${n}`, from: `sub ${p.row}`, to: `heard ${p.col}`, title: describe(p), stroke: equal ? dtColour(p.dt) : 'var(--c-differ)',
-			width: (equal ? 2 : 1.5) + (on ? 1.5 : 0), opacity: on || !hovered ? 0.95 : 0.35, dash: equal ? undefined : '4 3' }];
+		const on = hovered && 'pair' in hovered && hovered.pair === n, { stroke, dash } = pairStroke(p);
+		return [{ key: `p${n}`, from: `sub ${p.row}`, to: `heard ${p.col}`, title: describe(p), stroke, dash,
+			width: (p.kind === 'equal' ? 2 : 1.5) + (on ? 1.5 : 0), opacity: on || !hovered ? 0.95 : 0.35 }];
 	}));
 
 	const ORIGIN: Record<Origin['from'], [string, string]> = {
@@ -96,14 +96,15 @@
 	<div class="head">
 		<b title={m.id}>line {a.line}</b>
 		<span class="dim">{clock(m.t0)}–{clock(m.t1)} · heard {a.heard_frac ?? '—'} · shift {a.shift_ms ?? 0} ms · {m.rows.length} × {m.cols.length} words</span>
-		<span class="key" title="an equal pair's colour: how far apart its words start (transcript − subtitle), from 0 to {WARN_DT_MS} ms or more">dt <i class="scale"></i> 0–{WARN_DT_MS}+ ms</span>
+		<span class="key" title="an equal pair's colour: how far apart its words start, from 0 to {WARN_DT_MS} ms or more either way">dt = transcript − subtitle, ms <i class="scale"></i> 0–{WARN_DT_MS}+</span>
+		<span class="key" title="an equal pair one of whose words is untimed (its line's times): nothing says how far apart they are"><i class="dash untimed"></i> no dt (untimed)</span>
 		<span class="key"><i class="dash"></i> different</span>
 		<span class="key"><i class="box only-written"></i> only written</span>
 		<span class="key"><i class="box only-heard"></i> only heard</span>
-		{#if lists[2].length}<span class="key" title="where a hybrid word's start came from, inferred from equal starts: the subtitle word's (S), the transcript word's (T), both (S=T), or its own">hybrid: S T S=T own, inferred</span>{/if}
+		{#if lists[2].length}<span class="key" title="a hybrid word, shown with this line because its line overlaps it in time; its mark is where its start came from, inferred from equal starts with a word of this line of the same text: the subtitle word's (S), the transcript word's (T), both (S=T), or its own"><i class="box hybrid"></i> hybrid: S T S=T own, inferred</span>{/if}
 	</div>
 	<p class="readout">{#if readout}{readout}{:else}<span class="dim">hover a pair or a word for its times; click a word to hear it</span>{/if}</p>
-	<WordBands {lists} {lines} rowClass={['sub', 'heard', 'hybrid']} labels={['subtitles', 'transcript', 'hybrid']} word={wordOf} online={(k) => (hovered = k ? { pair: Number(k.slice(1)) } : null)} onleave={() => (hovered = null)} />
+	<WordBands {lists} {lines} rowClass={['sub', 'heard', 'hybrid']} labels={['subtitles', 'transcript', 'hybrid (lines by overlap, inferred)']} gaps={[0, 44, 24]} word={wordOf} online={(k) => (hovered = k ? { pair: Number(k.slice(1)) } : null)} onleave={() => (hovered = null)} />
 	{#if hasHybrid && !lists[2].length}<p class="dim">No hybrid line overlaps this line by half the shorter of the two.</p>{/if}
 </div>
 
@@ -117,11 +118,12 @@
 	.key i { display: inline-block; vertical-align: middle; margin-right: 3px; }
 	.scale { width: 40px; height: 4px; background: linear-gradient(to right, var(--c-near), var(--c-dt)); }
 	.dash { width: 18px; border-top: 2px dashed var(--c-differ); }
+	.dash.untimed { border-top: 2px dotted var(--dim); }
 	.box { width: 12px; height: 10px; border: 2px solid; border-radius: 2px; }
 	.box.only-written { border-color: var(--c-written); }
 	.box.only-heard { border-color: var(--c-heard); }
-	.readout { margin: 4px 0 6px; font-size: 12px; min-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.line :global(.row.hybrid) { margin-top: 30px; }
+	.box.hybrid { border: 1px dashed var(--dim); }
+	.readout { margin: 2px 0 2px; font-size: 12px; min-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.word { font: 13px/1.2 system-ui, var(--jp, sans-serif); padding: 2px 5px; border: 1px solid var(--rule); border-radius: 3px; background: var(--bg); color: var(--ink); cursor: pointer; white-space: nowrap; }
 	.word small { font-size: 10px; color: var(--dim); margin-left: 3px; }
 	.word.scored { background: color-mix(in srgb, var(--ink) var(--score), var(--bg)); }

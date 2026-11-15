@@ -27,7 +27,7 @@ const compareFile = (stages: StageFile[]) => stages.find((s) => s.stage === 'com
 /** The compare stage's summary; null without a compare stage file. */
 export const summaryOf = (stages: StageFile[]) => (compareFile(stages)?.data.summary as Summary | undefined) ?? null;
 
-type Index = { words: Map<string, Item>; byLine: Map<number | null, Item[]>; matchings: Matching[]; heardIn: Map<string, number> };
+type Index = { words: Map<string, Item>; byLine: Map<number | null, Item[]>; matchings: Matching[]; heardIn: Map<string, number | null> };
 const indexes = new WeakMap<StageFile[], Index>();
 /** The source words by reference, the disagreements by line, the compare matchings, and each transcript word's line. */
 function indexOf(stages: StageFile[]): Index {
@@ -39,6 +39,7 @@ function indexOf(stages: StageFile[]): Index {
 			const line = typeof d.attrs.line === 'number' ? d.attrs.line : null, had = out.byLine.get(line);
 			if (had) had.push(d); else out.byLine.set(line, [d]);
 		}
+		for (const d of out.byLine.get(null) ?? []) for (const ref of d.from) out.heardIn.set(ref, null); // heard outside every line
 		for (const s of stages) for (const m of s.matchings) if (m.kind === 'compare') {
 			out.matchings.push(m);
 			for (const c of m.cols) out.heardIn.set(c.ref, m.attrs.line as number);
@@ -121,10 +122,18 @@ export const filterLines = (rows: LineRow[], f: { disagreeing: boolean; apart: n
 export const WARN_DT_MS = 500;
 /** How far along the dt scale a pair is: 0 at no dt, 1 at WARN_DT_MS or more apart either way; null without one. */
 export const dtShare = (dt: number | null) => (dt === null ? null : Math.min(1, Math.abs(dt) / WARN_DT_MS));
-/** A pair's colour: --c-near at no dt, mixed toward --c-dt as it grows to WARN_DT_MS; --dim without a dt. */
+/** A pair's colour: --c-near at no dt, mixed toward --c-dt as it grows to WARN_DT_MS; --dim without a dt (drawn apart
+ * from dt 0 by its dash: pairStroke). */
 export function dtColour(dt: number | null): string {
 	const share = dtShare(dt);
 	return share === null ? 'var(--dim)' : `color-mix(in srgb, var(--c-dt) ${Math.round(share * 100)}%, var(--c-near))`;
+}
+
+/** How a pair's line is drawn: an equal pair in its dt's colour, solid, or dotted without a dt (a word untimed: nothing
+ * says how far apart they are); a different pair dashed in --c-differ. */
+export function pairStroke(p: Pair): { stroke: string; dash: string | undefined } {
+	if (p.kind !== 'equal') return { stroke: 'var(--c-differ)', dash: '4 3' };
+	return p.dt === null ? { stroke: 'var(--dim)', dash: '1 3' } : { stroke: dtColour(p.dt), dash: undefined };
 }
 
 // The hybrid.
@@ -141,35 +150,23 @@ export function hybridWords(stages: StageFile[], line: Pick<Item, 't0' | 't1'>):
 	return ws.filter((w) => ids.has(String(w.attrs.line))).map((item) => ({ ref: `${HYBRID}/${item.id}`, item }));
 }
 
-/** Where a hybrid word's start came from, as far as equal times tell: the start of a timed subtitle word, of a timed
- * transcript word, of both (one each, as alike: dt 0), or of neither (its own); `untimed` for a word without its own
- * times. `word`/`heard`: the word whose start it is (of several, one of the same text first). An inference: the
- * hybrid's function records nothing of where its times came from. */
+/** Where a hybrid word's start came from, as far as equal times tell: the start of a timed word shown with its line
+ * (the compare matching's rows, subtitle words, and cols, transcript words) of the same text, of both (one each, as
+ * alike: dt 0), or of neither (its own); `untimed` for a word without its own times. A word is of the same text when
+ * its text is the hybrid word's or its equal partner's is (an equal pair has one comparison key: 駅 heard as えき); a
+ * word or hybrid word without text isn't held to it. `word`/`heard`: the word whose start it is. An inference: the
+ * hybrid's function records nothing of where its times came from, and a start may fall on a word's by chance. */
 export type Origin = { from: 'subtitle' | 'transcript' | 'both'; word: string; heard?: string } | { from: 'own' | 'untimed' };
 
-const startsMemo = new WeakMap<StageFile[], Map<number, { ref: string; item: Item }[]>[]>();
-/** The timed words of each source side by start: [subtitles, transcript]. */
-function startsOf(stages: StageFile[]) {
-	let out = startsMemo.get(stages);
-	if (!out) {
-		out = [WRITTEN, HEARD].map((id) => {
-			const by = new Map<number, { ref: string; item: Item }[]>();
-			for (const i of findTrack(stages, id)?.items ?? []) if (timed(i)) {
-				const had = by.get(i.t0), w = { ref: `${id}/${i.id}`, item: i };
-				if (had) had.push(w); else by.set(i.t0, [w]);
-			}
-			return by;
-		});
-		startsMemo.set(stages, out);
-	}
-	return out;
-}
-export function timeOrigin(stages: StageFile[], w: Item): Origin {
+export function timeOrigin(stages: StageFile[], w: Item, m: Matching): Origin {
 	if (!timed(w)) return { from: 'untimed' };
-	const [sub, heard] = startsOf(stages).map((by) => {
-		const all = by.get(w.t0) ?? [];
-		return (all.find((c) => c.item.text === w.text) ?? all[0])?.ref;
-	});
+	const all = words(stages), pairs = equalPairs(m);
+	const find = (cells: Matching['cols'], partner: (k: number) => string | undefined) => cells.find((c, k) => {
+		const i = all.get(c.ref);
+		return timed(i) && i.t0 === w.t0 && (!w.text || !c.text || c.text === w.text || partner(k) === w.text);
+	})?.ref;
+	const sub = find(m.rows, (k) => { const p = pairs.find((x) => x.row === k); return p && m.cols[p.col].text; });
+	const heard = find(m.cols, (k) => { const p = pairs.find((x) => x.col === k); return p && m.rows[p.row].text; });
 	if (sub && heard) return { from: 'both', word: sub, heard };
 	if (sub) return { from: 'subtitle', word: sub };
 	if (heard) return { from: 'transcript', word: heard };
@@ -201,13 +198,13 @@ export function comparePairs(stages: StageFile[]): Joined[] {
 }
 
 /** The subtitle line a reference is compared with: a subtitle line's, a subtitle word's, a transcript word's (the
- * line it is counted with; null for one heard outside every line or in no pair), a disagreement's (null: heard
- * outside). Undefined for anything else. */
+ * line it is counted with; null for one heard outside every line), a disagreement's (null: heard outside). Undefined
+ * for anything else, a transcript word in no pair among them. */
 export function compareLineOf(stages: StageFile[], ref: string): number | null | undefined {
 	const track = trackOf(ref), id = ref.slice(ref.lastIndexOf('/') + 1), index = indexOf(stages);
 	if (track === 'subtitles.src.lines') return Number(id);
 	if (track === WRITTEN) { const line = index.words.get(ref)?.attrs.line; return typeof line === 'number' ? line : null; }
-	if (track === HEARD) return index.heardIn.get(ref) ?? null;
+	if (track === HEARD) return index.heardIn.get(ref);
 	if (track === DISAGREEMENTS) {
 		const line = findTrack(stages, DISAGREEMENTS)?.items?.find((i) => i.id === id)?.attrs.line;
 		return typeof line === 'number' ? line : null;

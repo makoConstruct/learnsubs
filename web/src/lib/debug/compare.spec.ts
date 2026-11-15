@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Item, Matching, StageFile, Track } from './bundle';
-import { WARN_DT_MS, comparePairs, compareLineOf, dtColour, dtShare, equalPairs, filterLines, hybridWords, linePairs, lineRows, sortLines, summaryOf, timeOrigin, words } from './compare';
+import { WARN_DT_MS, comparePairs, compareLineOf, dtColour, dtShare, equalPairs, filterLines, hybridWords, linePairs, lineRows, pairStroke, sortLines, summaryOf, timeOrigin, words } from './compare';
 
 const item = (id: string | number, t0: number, t1: number, extra: Partial<Item> = {}): Item =>
 	({ id: String(id), t0, t1, text: '', attrs: {}, from: [], ...extra });
@@ -110,35 +110,54 @@ describe('the dt scale', () => {
 		expect(dtColour(900)).toBe('color-mix(in srgb, var(--c-dt) 100%, var(--c-near))');
 		expect(dtColour(null)).toBe('var(--dim)');
 	});
+	it('draws an equal pair without a dt dotted, apart from one at dt 0, and a different pair dashed', () => {
+		const pair = (kind: 'equal' | 'different', dt: number | null) => ({ kind, row: 0, col: 0, dt, item: null });
+		expect(pairStroke(pair('equal', 0))).toEqual({ stroke: dtColour(0), dash: undefined });
+		expect(pairStroke(pair('equal', 600))).toEqual({ stroke: dtColour(600), dash: undefined });
+		expect(pairStroke(pair('equal', null))).toEqual({ stroke: 'var(--dim)', dash: '1 3' });
+		expect(pairStroke(pair('different', 100))).toEqual({ stroke: 'var(--c-differ)', dash: '4 3' });
+	});
 });
 
 describe('the hybrid', () => {
 	// Hybrid lines: 0 as subtitle line 0; 1 merges subtitle line 1 and more; 2 overlaps subtitle line 0's end by 100 ms.
 	const hybrid = [
 		file('align', 'hybrid', [track('hybrid.src.words', [word(0, 1050, '今日', { line: 0 }), word(1, 1500, 'は', { line: 0 }), word(2, 2100, 'いい', { line: 0 }),
-			word(3, 9000, '駅', { line: 1 }), word(4, 9900, 'まで', { line: 1, timed: false }), word(5, 2400, 'よ', { line: 2 })])]),
+			word(3, 9000, '駅', { line: 1 }), word(4, 9900, 'まで', { line: 1, timed: false }), word(5, 2400, 'よ', { line: 2 }),
+			word(6, 9100, '駅', { line: 1 }), word(7, 18_000, 'えっと', { line: 1 }), word(8, 1050, 'あ', { line: 0 }), word(9, 9900, 'まで', { line: 1 })])]),
 		file('source', 'hybrid', [track('hybrid.src.lines', [item(0, 1000, 2400), item(1, 8800, 11_000), item(2, 2300, 3300)])])
 	];
 	const all = [...stages, ...hybrid];
 	it('finds the words of the hybrid\'s lines overlapping the subtitle line by at least half the shorter of the two', () => {
-		expect(hybridWords(all, subLines[0]).map((w) => w.ref)).toEqual(['hybrid.src.words/0', 'hybrid.src.words/1', 'hybrid.src.words/2']);
-		expect(hybridWords(all, subLines[1]).map((w) => w.ref)).toEqual(['hybrid.src.words/3', 'hybrid.src.words/4']);
+		const refs = (k: number) => hybridWords(all, subLines[k]).map((w) => Number(w.ref.split('/')[1]));
+		expect(refs(0)).toEqual([0, 1, 2, 8]);
+		expect(refs(1)).toEqual([3, 4, 6, 7, 9]);
 		expect(hybridWords(all, subLines[2])).toEqual([]);
 		expect(hybridWords(stages, subLines[0])).toEqual([]);
 	});
-	it('tells where a hybrid word\'s start came from when it equals a source word\'s', () => {
-		const at = (k: number) => timeOrigin(all, hybridWords(all, k < 3 ? subLines[0] : subLines[1]).find((w) => w.ref === `hybrid.src.words/${k}`)!.item);
+	it('tells where a hybrid word\'s start came from when it equals a word of the line\'s with its text', () => {
+		const at = (k: number) => { const line = [0, 1, 2, 8].includes(k) ? 0 : 1;
+			return timeOrigin(all, hybridWords(all, subLines[line]).find((w) => w.ref === `hybrid.src.words/${k}`)!.item, [m0, m1][line]); };
 		expect(at(0)).toMatchObject({ from: 'transcript', word: 'transcript.src.words/0' });
 		expect(at(1)).toMatchObject({ from: 'subtitle', word: 'subtitles.src.words/1' });
 		expect(at(2)).toEqual({ from: 'own' });
 		// The subtitle word 駅 and the heard ね start where it does, but untimed (at their line's start): its own.
 		expect(at(3)).toEqual({ from: 'own' });
 		expect(at(4)).toEqual({ from: 'untimed' });
+		// 駅 at えき's start: えき is the equal partner of the subtitle word 駅 (the same comparison key), so the transcript's.
+		expect(at(6)).toMatchObject({ from: 'transcript', word: 'transcript.src.words/2' });
+		// A word at the start of えっと, heard far from this line (in no word of it): its own, however equal the start.
+		expect(at(7)).toEqual({ from: 'own' });
+		// あ at 今日's start in its own line: another text, so its own.
+		expect(at(8)).toEqual({ from: 'own' });
+		// まで at に's start: に is まで's different partner (another key), so not the transcript's.
+		expect(at(9)).toEqual({ from: 'own' });
 	});
 	it('says both when a start is both sides\' (dt 0), and prefers a word of the same text', () => {
 		const tied = [file('align', 'subtitles', [track('subtitles.src.words', [word(0, 500, 'あ', {}), word(1, 500, 'い', {})])]),
 			file('align', 'transcript', [track('transcript.src.words', [word(0, 500, 'い', {})])])];
-		expect(timeOrigin(tied, word(9, 500, 'い', {}))).toEqual({ from: 'both', word: 'subtitles.src.words/1', heard: 'transcript.src.words/0' });
+		const m: Matching = { ...m0, rows: cells('subtitles', [0, 1], ['あ', 'い']), cols: cells('transcript', [0], ['い']), matrices: { equal: [[0, 1]] } };
+		expect(timeOrigin(tied, word(9, 500, 'い', {}), m)).toEqual({ from: 'both', word: 'subtitles.src.words/1', heard: 'transcript.src.words/0' });
 	});
 });
 
@@ -161,6 +180,8 @@ describe('compareLineOf', () => {
 		expect(compareLineOf(stages, 'compare.disagreements/0')).toBe(0);
 		expect(compareLineOf(stages, 'compare.disagreements/3')).toBeNull();
 		expect(compareLineOf(stages, 'transcript.src.words/6')).toBeNull();
+		// A transcript word in no pair (punctuation alone has no key) isn't heard outside: it isn't compared at all.
+		expect(compareLineOf(stages, 'transcript.src.words/4')).toBeUndefined();
 		expect(compareLineOf(stages, 'transcript.gloss.units/1')).toBeUndefined();
 	});
 	it('indexes the source words by reference', () => {

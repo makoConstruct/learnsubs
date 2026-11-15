@@ -181,6 +181,13 @@
 		playError = '';
 		audio.play().catch((e) => { playError = e instanceof Error ? e.message : String(e); });
 	}
+	/** The audio played from `ms` (the cursor put there), or from there on if it is playing. */
+	export function playFrom(ms: number) {
+		cursor = Math.max(0, Math.min(film, Math.round(ms)));
+		if (view) view = follow(view, cursor, film);
+		if (playing && audio) audio.currentTime = cursor / 1000;
+		else play();
+	}
 	function frame() {
 		if (!audio || audio.paused) return;
 		playMs = audio.currentTime * 1000;
