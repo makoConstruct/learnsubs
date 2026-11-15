@@ -68,6 +68,14 @@ export function tAround(key: string, slot: string, params?: Params): [string, st
 	return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + 1)];
 }
 
+/** A message split around several argument `slots`, in the order the translation puts them: its text, never as HTML,
+ * and the name of each slot where it falls. */
+export function tSlots(key: string, slots: readonly string[], params?: Params): ({ text: string } | { slot: string })[] {
+	const marks = Object.fromEntries(slots.map((slot, i) => [slot, `\u0000${i}\u0001`]));
+	return t(key, { ...params, ...marks }).split(/\u0000(\d+)\u0001/).map((part, i) => i % 2 ? { slot: slots[+part] } : { text: part })
+		.filter((part) => !('text' in part) || part.text);
+}
+
 /** The message `key` in each of `codes` whose catalogue is loaded and has it, then in English, each text once: for a
  * choice that should make sense to someone who doesn't read the site's language yet (the language they're choosing,
  * the site's, English). Load the catalogues first (loadCatalogue); until then a language is left out. */
