@@ -43,13 +43,39 @@ class CardTest(Temp):
         sources = {v: {k: x for k, x in s.items() if k != "detail"} for v, s in c["sources"].items()}
         self.assertEqual(sources["subtitles"], {
             "lines": 5, "words": 5, "over_limit": 0, "under_short": 1, "longest_s": 2.0, "overlaps": 1,
-            "overlaps_file": 1, "overlaps_made": 0, "unsaid_lines": 0, "unsaid_words": 0})
+            "overlaps_file": 1, "overlaps_made": 0, "unsaid_lines": 0, "unsaid_words": 0, "unknown_starts": 0})
         self.assertEqual(sources["transcript"], {
             "lines": 3, "words": 3, "over_limit": 0, "under_short": 0, "longest_s": 1.95, "overlaps": 0,
-            "overlaps_file": 0, "overlaps_made": 0, "unsaid_lines": 0, "unsaid_words": 0})
+            "overlaps_file": 0, "overlaps_made": 0, "unsaid_lines": 0, "unsaid_words": 0, "unknown_starts": 0})
         self.assertEqual((c["run"], c["job"], c["state"], c["lang"], c["target"], c["source"]),
                          ("film", 1, "done", "ja", "en", "both"))
         self.assertEqual(c["film"], {"path": "/films/a.mkv", "duration_ms": 60000, "clip": None})
+
+    def test_lines_whose_start_has_no_reason_are_counted_and_any_more_of_them_is_worse(self):
+        """The bundle joins each transcript line to the transcriber's note of why it starts there: a line it finds
+        none for says "unknown", which is a fault of the join (or of the trace), and none is expected."""
+        film(self.run).write()
+        c = self.scored()
+        self.assertEqual((c["sources"]["subtitles"]["unknown_starts"], c["sources"]["transcript"]["unknown_starts"]), (0, 0))
+        self.assertEqual(score.MEASURES["unknown_starts"], ("lower", 0, 0))
+        lost = [(t0, t1, text, {"reason": "unknown"}) for t0, t1, text in TRANSCRIPT[:2]] + [TRANSCRIPT[2]]
+        film(self.run, 2, transcript=lost).write()
+        c = self.scored()
+        self.assertEqual(c["sources"]["transcript"]["unknown_starts"], 2)
+        self.assertEqual(c["against"]["worse"], [{"key": "source.transcript.unknown_starts", "before": 0, "now": 2,
+                                                  "delta": 2, "better": "lower", "tolerance": 0}])
+        self.assertEqual((self.failed(c), c["status"]), ({}, 2))  # not an invariant: the job itself is sound
+        self.assertIn("  starts with no reason noted (boundaries.lines \"unknown\"): subtitles 0, transcript 2",
+                      score.text(c).splitlines())
+        job = film(self.run, 3)  # a bundle without the track doesn't say
+        tracks = job.put("source", "transcript")["tracks"]
+        tracks[:] = [t for t in tracks if t["id"] != "transcript.boundaries.lines"]
+        job.write()
+        c = self.scored()
+        self.assertIsNone(c["sources"]["transcript"]["unknown_starts"])
+        self.assertIn("  starts with no reason noted (boundaries.lines \"unknown\"): subtitles 0, transcript n/a",
+                      score.text(c).splitlines())
+        self.assertEqual([r["key"] for r in c["against"]["worse"] + c["against"]["better"]], [])
 
     def test_a_translation_s_units_and_pages_are_counted(self):
         film(self.run).write()

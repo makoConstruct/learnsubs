@@ -116,8 +116,10 @@ def inputs(r: Reading) -> dict:
 def source(r: Reading, v: str) -> dict | None:
     """A source's lines: how many, their words, those over the limit and under SHORT_LINE_S, the longest; those that
     overlap the next, split into the ones whose own cues overlap in the file (attrs.own: tracks.Variant.source) and
-    the ones alignment made (their cues don't, and they do as shown); and what isn't said in shown text or words.
-    None for a variant without a source."""
+    the ones alignment made (their cues don't, and they do as shown); what isn't said in shown text or words; and
+    `unknown_starts`, the lines the bundle found no reason for the start of (boundaries.lines' "unknown": a transcript
+    line with no note of the transcriber's at its cue; None for a bundle without that track). None for a variant
+    without a source."""
     lines, words = r.items(f"{v}.src.lines"), r.items(f"{v}.src.words")
     if not lines:
         return None
@@ -133,10 +135,12 @@ def source(r: Reading, v: str) -> dict | None:
     bad_lines = [{**line_ref(i), "what": what} for i in lines if (what := unsaid(i["text"], rtl))]
     bad_words = [{"t0": w["t0"], "text": w["text"], "what": what, "line": w["attrs"].get("line")}
                  for w in words if (what := unsaid(w["text"], rtl, line=False))]
+    starts = r.items(f"{v}.boundaries.lines")
     return {"lines": len(lines), "words": len(words), "over_limit": len(over),
             "under_short": sum(s < SHORT_LINE_S for s in seconds), "longest_s": round(max(seconds), 2),
             "overlaps": len(in_file) + len(made), "overlaps_file": len(in_file), "overlaps_made": len(made),
             "unsaid_lines": len(bad_lines), "unsaid_words": len(bad_words),
+            "unknown_starts": sum(i["attrs"].get("reason") == "unknown" for i in starts) if starts else None,
             "detail": {"over_limit": over, "overlaps_made": made, "unsaid_lines": bad_lines,
                        "unsaid_words": bad_words}}
 
@@ -303,6 +307,10 @@ MEASURES = {
     "overlaps_made": ("lower", 0, 0),  # an invariant
     "unsaid_lines": ("lower", 0, 0),  # an invariant
     "unsaid_words": ("lower", 0, 0),  # an invariant
+    # Lines the bundle found no reason for the start of: none on the four films since a line is joined to the
+    # transcriber's note by its own cue (a third of them before), so any is the join, or the trace, gone wrong. Not
+    # an invariant: the job's own output is as sound either way.
+    "unknown_starts": ("lower", 0, 0),
     # Translations.
     "units": (None, 0, 0),  # follows the lines
     "no_translation": ("lower", 2, 0.1),  # source lines shown with no English: a sound kept, a line pulled off its cue
@@ -568,6 +576,8 @@ def text(c: dict) -> str:
         out.append(f"  {v:<12} {s['lines']:>5}  {s['words']:>5}  {s['over_limit']:>4}  {s['under_short']:>6}  "
                    f"{s['longest_s']:>6.2f}s  {s['overlaps']:>16}  {s['overlaps_file']:>11}  {s['overlaps_made']:>11}  "
                    f"{s['unsaid_lines']:>14}  {s['unsaid_words']:>5}")
+    out.append("  starts with no reason noted (boundaries.lines \"unknown\"): "
+               + ", ".join(f"{v} {number(s['unknown_starts'])}" for v, s in c["sources"].items()))
     out.append("")
     out.append(f"TRANSLATIONS             units  no translation  no source  longest   pages  <{SHORT_PAGE_S:g} s  "
                f">{LONG_PAGE_S:g} s")

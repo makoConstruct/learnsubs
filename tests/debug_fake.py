@@ -39,16 +39,21 @@ class FakeJob:
 
     def source(self, v: str, lines: list) -> None:
         """Variant v's source: lines (t0, t1, text) or (t0, t1, text, attrs); attrs["words"], [(text, t0, t1, score)],
-        are the line's words (else one word, the line), the rest the line's own (own, shift_ms, held, ...)."""
-        words, found, self.words[v] = [], [], {}
+        are the line's words (else one word, the line), attrs["reason"] why it starts where it does (its boundary's:
+        else "subtitle" for the supplied subtitles' and "segment" for a transcript's), the rest the line's own (own,
+        shift_ms, held, ...)."""
+        words, found, starts, self.words[v] = [], [], [], {}
         for k, (t0, t1, text, *more) in enumerate(lines):
             attrs = dict(more[0]) if more else {}
             for w, a, b, score in attrs.pop("words", None) or [(text, t0, t1, 0.9)]:
                 self.words[v].setdefault(k, []).append(len(words))
                 words.append(item(len(words), a, b, w, {"line": k, "score": score}))
+            reason = attrs.pop("reason", "subtitle" if v == "subtitles" else "segment")
             found.append(item(k, t0, t1, text, {"own": [t0, t1], "shift_ms": 0, **attrs}))
+            starts.append(item(k, t0, t0, "", {"reason": reason, "line": k}, [f"{v}.src.lines/{k}"]))
         self.add(("align", v), f"{v}.src.words", words)
         self.add(("source", v), f"{v}.src.lines", found)
+        self.add(("source", v), f"{v}.boundaries.lines", starts, kind="point")
 
     def translation(self, v: str, t: str, units: list, pages=None) -> None:
         """Translation t of variant v: units (t0, t1, [its source lines], text), each a line of the translation when
