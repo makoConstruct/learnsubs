@@ -138,7 +138,8 @@ def normalize_sdh(subs):
 # ---------- supplied source subtitles: what SDH adds that isn't said ----------
 
 # Full-width brackets at the start of a row: who speaks (（荒巻）, （伊東(いとう)）) or a sound (（ため息）), which may
-# go on over the next row (（オペレーターの\nうめき声）).
+# go on over the next row (（オペレーターの\nうめき声）). A dash before them goes with them: the rows of two speakers shown
+# as one line (-（妹子）え～ やだ / -（ヤニねこ）はにゃっ!?). A dash before anything else is the file's text.
 _LABEL = re.compile(r"^(?:[ \t　]*（[^）]*）)+[ \t　]*", re.M)
 # A reading in half-width brackets right after what it reads, in kana alone: 佐川(さがわ), 2033(にまるさんさん),
 # 切れ者(もん), 洗脳装置(ゴーストコントローラー). Anything else in half-width brackets is text: (laughs), トム(Tom), and a
@@ -308,7 +309,8 @@ def tokenize(text: str) -> list[Word]:
             else:
                 pending_lead += tok.surface
             continue
-        if words and _attaches(tok, prev) and words[-1].surface == words[-1].core:
+        # glued when nothing (a mark, a space) is between them; what leads a line's first word (「, “, -) is before it
+        if words and _attaches(tok, prev) and words[-1].surface.endswith(words[-1].core):
             w = words[-1]
             w.surface += tok.surface
             w.core += tok.surface

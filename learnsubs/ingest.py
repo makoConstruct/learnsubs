@@ -3,10 +3,12 @@ songs taken out and typeset pieces joined (as_srt), put on the audio's timeline 
 source's (sync_translation), and their overlap with a source (subtitle_overlap)."""
 import math
 import re
+import unicodedata
 from pathlib import Path
 
 from . import trace
 from .report import Refused
+from .text import DIRECTIONAL
 
 # ASS styles that can be processed, which the sign detection goes over in turn (job.py's limits).
 MAX_STYLES = 5000
@@ -122,12 +124,22 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
     typeset dialogue from signs. Returns where the songs whose lyrics were taken out play (song_windows)."""
     import pysubs2
     subs = pysubs2.SSAFile.from_string(path.read_text(encoding="utf-8"))
+    # Text written right to left keeps its direction marks on screen: the source's by its language, a translation's
+    # (its language isn't told here) by its letters.
+    rtl = getattr(lang, "rtl", False) if lang is not None else any(
+        unicodedata.bidirectional(c) in ("R", "AL") for e in subs for c in e.text)
+    marks = 0
     for e in subs:  # stray BOMs (Bilibili puts one before most lines); zero-width (non-)joiners and spaces are text
         e.text = e.text.replace("\ufeff", "")
+        if not rtl:
+            e.text, n = DIRECTIONAL.subn("", e.text)
+            marks += n
     if (styles := len(set(subs.styles) | {e.style for e in subs})) > MAX_STYLES:
         raise ValueError(f"these subtitles have {styles} styles, more than the {MAX_STYLES} that can be processed")
     count = lambda: sum(not e.is_comment for e in subs)
     total, tally = count(), []  # what was taken out or joined, with counts: the log's summary and the error's
+    if marks:
+        tally.append(f"{marks} direction mark{'s' * (marks != 1)} taken out")
     traced, dropped = trace.active(), []  # the lines taken out, for the trace
     ruby = ruby_styles(subs)
     if had := {e.style for e in subs if not e.is_comment and e.style in ruby}:
@@ -162,7 +174,7 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
     summary = f"{total} lines in, {dialogue} dialogue lines out" + "".join(f"; {t}" for t in tally)
     print(f"{out.stem}: {summary}")
     trace.note("ingest.read", side=out.stem, lines=dialogue, sign_styles=sorted(signs - sung), song_styles=sorted(sung),
-               ruby_styles=sorted(had), joined=pieces, songs=songs, dropped=dropped, changed=changed)
+               ruby_styles=sorted(had), joined=pieces, songs=songs, dropped=dropped, changed=changed, marks=marks)
     if not dialogue:
         side = {"src": "source", "tr": "translation"}.get(out.stem, out.stem)
         raise Refused("noDialogue", f"the {side} subtitles have no dialogue left once signs and karaoke are taken out: "

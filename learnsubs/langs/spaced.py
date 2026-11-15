@@ -12,7 +12,7 @@ from typing import Callable
 
 from num2words import num2words
 
-from ..text import Word, _core
+from ..text import DIRECTIONAL, Word, _core
 from . import Lang, from_record
 
 _LIGATURES = str.maketrans({"œ": "oe", "æ": "ae", "ß": "ss", "ø": "o", "ł": "l", "đ": "d", "ı": "i", "’": "'", "ʼ": "'"})
@@ -94,7 +94,9 @@ def uromanize(text: str, lcode: str, num_lang: str | None = None) -> str:
 
 
 def clean(text: str) -> str:
-    """Sound cues [rires] (musique) *cris*, ASS tags, music notes, dialogue dashes and line breaks."""
+    """Sound cues [rires] (musique) *cris*, ASS tags, music notes, dialogue dashes and line breaks; and the direction
+    marks a language written right to left keeps on screen (text.DIRECTIONAL), which are no part of a word."""
+    text = DIRECTIONAL.sub("", text)
     text = re.sub(r"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|{[^}]*}|[♪♫]", "", text).replace("\\N", "\n")
     lines = [re.sub(r"^\s*[-–—]\s*", "", l).strip() for l in text.split("\n")]
     return " ".join(l for l in lines if l)

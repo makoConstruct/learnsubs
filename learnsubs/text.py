@@ -44,6 +44,11 @@ class TrWord:
 
 _TAG = re.compile(r"<[^>]*>|{[^}]*}")
 _STRIP = " \t\u00a0\u3000\ufeff"
+# The direction marks: format characters that are no text, only how a line of mixed direction is drawn (the left-to-right,
+# right-to-left and Arabic letter marks, the embeddings and overrides, the isolates). A file may start every row with
+# one (Netflix's Japanese: U+200E). ingest.as_srt takes them out of text that isn't written right to left; where it is,
+# they are shown, and left out of what is matched and split into words (spaced.clean).
+DIRECTIONAL = re.compile("[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]")
 
 
 def canon(plain: str) -> str:

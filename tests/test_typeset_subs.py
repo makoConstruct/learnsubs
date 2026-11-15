@@ -195,6 +195,31 @@ class ByteOrderMarkTests(unittest.TestCase):
                 self.assertEqual(misses, [])
                 self.assertEqual(texts, [want])
 
+    def test_direction_marks_are_shown_only_where_text_is_written_right_to_left(self):
+        """U+200E/U+200F and the embeddings draw a right-to-left line's punctuation and Latin words where they belong:
+        Hebrew and Arabic keep them on screen and their words are found all the same; elsewhere they are no text."""
+        from learnsubs import langs, text
+        for code, line in (("he", "‏שלום, John.‏"), ("ar", "‫مرحبا‏!‬ يا John‎.")):
+            with self.subTest(code):
+                out, texts, misses = self.misses(code, srt(line))
+                self.assertEqual(texts, [line])
+                self.assertEqual(misses, [])
+                lang = langs.get(code)
+                with contextlib.redirect_stdout(io.StringIO()):  # the source's language known, as a job reads it
+                    ingest.as_srt(self.dir / "src.subs", self.dir / "src.srt", lang=lang)
+                [cue] = text.load_cues(self.dir / "src.srt", lang.clean)
+                self.assertEqual(text.canon(cue.raw), line)
+                self.assertFalse([w.surface for w in lang.tokenize(cue.text) if text.DIRECTIONAL.search(w.surface)])
+        for code, line, want in (("en", "‎Hello there‎.", "Hello there."),
+                                 ("zh", "‎你只有12个小时", "你只有12个小时"), ("ja", "‎頑張った‎にゃ", "頑張ったにゃ")):
+            with self.subTest(code):
+                out, texts, misses = self.misses(code, srt(line))
+                self.assertEqual(texts, [want])
+                self.assertEqual(misses, [])
+        # a translation's language isn't told to the reader: its marks stay when it has right-to-left letters
+        self.assertEqual(self.convert(srt("‏שלום.‏"), "tr").strip().splitlines()[-1], "‏שלום.‏")
+        self.assertEqual(self.convert(srt("‎Hello.‎"), "tr").strip().splitlines()[-1], "Hello.")
+
     def test_zero_width_characters_that_are_text_go_through_unchanged(self):
         """Persian ZWNJ, Hindi ZWJ, Thai/Khmer/Lao ZWSP and the word joiner are part of their text."""
         lines = ["می\u200cخواهم", "क्\u200dष", "สวัสดี\u200bครับ", "ខ្ញុំ\u200bទៅ", "ສະບາຍ\u200bດີ", "a\u2060b"]
