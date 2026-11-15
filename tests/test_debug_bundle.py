@@ -142,8 +142,15 @@ class BothSourcesTest(Temp):
         self.assertEqual([r for r in relation_items if r not in items], [])
 
     def test_the_transcript_is_cut_at_the_translations_line(self):
-        reasons = [i["attrs"]["reason"] for i in all_tracks(self.bundle)["transcript.boundaries.lines"]["items"]]
-        self.assertIn("translation", reasons)
+        points = all_tracks(self.bundle)["transcript.boundaries.lines"]["items"]
+        self.assertIn("translation", [i["attrs"]["reason"] for i in points])
+        # Each such cut comes from the translation's line it was cut for: CUT_EN's "today." (5.3 s), cut for at 5.2 s,
+        # between it and the line before.
+        cuts = [(i["from"][1:], i["attrs"].get("cut_ms")) for i in points if i["attrs"]["reason"] == "translation"]
+        self.assertEqual(cuts, [(["transcript.subtitles.lines/1"], 5200)])
+        lines = all_tracks(self.bundle)["transcript.subtitles.lines"]["items"]
+        self.assertEqual(lines[1]["text"], "today.")
+        self.assertEqual([i["from"][1:] for i in points if i["attrs"]["reason"] != "translation"], [[]] * (len(points) - 1))
 
     def test_the_supplied_translations_roles(self):
         roles = {r["role"] for r in self.manifest["relations"]["transcript"]}

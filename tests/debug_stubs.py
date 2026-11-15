@@ -82,15 +82,17 @@ def _place(ref: str, text: str) -> float:
     return (at + len(word) / 2) / len(text) if at >= 0 and text else 0.0
 
 
-def jev_answer(body: dict) -> dict:
-    """No crossing (noul 0); a score question's top score where its words are on the unit's diagonal, its lowest
-    elsewhere. On the diagonal: the middles of the two words are at about the same place in proportion, each in its
-    own line (the state's first text is the source's, its second the translation's)."""
-    src_text, tr_text = list(body["state"].values())[:2]
+def jev_answer(body: dict, crossed=()) -> dict:
+    """No crossing (noul 0) but between two neighbours whose source lines are a pair in `crossed` ((first line's text,
+    second's)), which cross (noul 1); a score question's top score where its words are on the unit's diagonal, its
+    lowest elsewhere. On the diagonal: the middles of the two words are at about the same place in proportion, each in
+    its own line (the state's first text is the source's, its second the translation's)."""
+    state = list(body["state"].values())
+    src_text, tr_text = state[:2]
     answers = {}
     for key, q in body["questions"].items():
         if q["type"] == "noul":
-            answers[key] = {"noul": 0.0}
+            answers[key] = {"noul": 1.0 if (state[0], state[2]) in crossed else 0.0}
             continue
         top = len(q["criteria"]) - 1
         m = re.search(r" word (.+) aligned with the .+? word (.+)\?$", q["instructions"]) or \
@@ -105,11 +107,12 @@ def jev_answer(body: dict) -> dict:
 
 
 @contextlib.contextmanager
-def stubbed_providers(failing=()):
+def stubbed_providers(failing=(), crossed=()):
     """Every provider answered here, offline: the transcriber (transcribe_clip's client), the gloss and reading aids
     (their `post`) and Jev (Jev._post), with provider() naming a host that doesn't resolve. Yields a Calls counting the
     requests each was sent. failing: the providers ("transcribe", "gloss", "readings", "jev") whose requests raise
-    RuntimeError."""
+    RuntimeError. crossed: pairs of neighbouring source lines (their texts) whose translations Jev says cross, so
+    influence merges their units (jev_answer)."""
     from learnsubs import gloss, jev, readings, transcribe
 
     calls = Calls(transcribe=0, gloss=0, readings=0, jev=0)
@@ -141,7 +144,7 @@ def stubbed_providers(failing=()):
 
     async def jev_post(self, body):
         asked("jev")
-        return jev_answer(body)
+        return jev_answer(body, crossed)
 
     offline = ("https://provider.invalid", "offline")
     with contextlib.ExitStack() as stack:

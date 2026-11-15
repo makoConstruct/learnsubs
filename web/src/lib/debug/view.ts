@@ -80,7 +80,7 @@ export function visible<T extends { t0: number; t1: number }>(items: T[], view: 
 // Lane order inside a variant, then inside a translation: what the source was made from, down to the pages. A track
 // not named here follows those, in stage order.
 const VARIANT_ORDER = ['sound', 'chunks', 'songs', 'support', 'dropped', 'src.dropped', 'tr.dropped', 'src.raw', 'src.lines', 'src.words', 'boundaries.lines'];
-const TRANSLATION_ORDER = ['raw', 'dropped', 'lines', 'placed', 'words', 'units', 'boundaries.units', 'merged', 'boundaries.merged', 'pages', 'boundaries.pages'];
+const TRANSLATION_ORDER = ['raw', 'dropped', 'lines', 'placed', 'words', 'units', 'boundaries.units', 'merged', 'boundaries.merged', 'pages', 'pages (tried)', 'boundaries.pages'];
 const TRANSLATIONS = ['subtitles', 'gloss'];
 
 /** Where a track belongs: its variant (null for the run's own, as audio.level), its translation, and the rest of its

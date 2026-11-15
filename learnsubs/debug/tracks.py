@@ -275,6 +275,7 @@ class Variant:
         froms = matched(texts, [(i["t0"], i["t1"], i["text"]) for i in raw["items"]]) if raw else [None] * len(texts)
         lines, points = [], []
         cuts = self.records(kind="transcribe.boundary")
+        asked = self.translation_cuts() if self.job.transcribed else []
         for i, ((a, b, _), text, k) in enumerate(zip(self.src_layer["cues"], texts, froms)):
             shift = ms(shifts[i]) if i < len(shifts) else 0
             lines.append(item(i, a + shift, b + shift, text,
@@ -285,11 +286,38 @@ class Variant:
                 reason = near["why"] if near and abs(near["t"] - a) <= NEAR_MS else "unknown"
             else:  # a supplied line starts where its file has it, a hybrid's where its function put it
                 reason = "hybrid" if self.job.hybrid else "subtitle"
-            points.append(item(i, a + shift, a + shift, "", {"reason": reason, "line": i}, [f"{self.v}.src.lines/{i}"]))
+            attrs, came = {"reason": reason, "line": i}, [f"{self.v}.src.lines/{i}"]
+            if reason == "translation" and asked:  # the translation's line the transcriber was asked to cut before
+                cut, line = min(asked, key=lambda c: abs(c[0] - a))
+                attrs["cut_ms"], came = cut, came + [f"{self.v}.subtitles.lines/{line}"]
+            points.append(item(i, a + shift, a + shift, "", attrs, came))
         self.add(c, f"{self.v}.src.lines", "interval", lines)
         self.add(c, f"{self.v}.boundaries.lines", "point", points)
         if event := next((e for e in self.job.events if e.get("type") == "source"), None):
             c["data"]["source"] = told(event)
+
+    def translation_cuts(self) -> list[tuple[int, int]]:
+        """Where the transcriber was asked to cut (transcribe.cue_cuts on the supplied translation's spoken lines, ms),
+        each with the translation's line after it, by its place in V.subtitles.lines (translations/tr.srt, the line
+        with the same times); [] without the translation."""
+        from ..text import spoken_tr
+        from ..transcribe import cue_cuts
+        lines = {(a, b): k for k, (a, b, _) in enumerate(translation_lines(self.d / "translations" / "tr.srt"))}
+        cues = self.cues(self.d / "tr.srt")
+        spoken = [c for c in cues if spoken_tr(c.text)]
+        return [(round(t * 1000), lines[c.start, c.end]) for t, c in zip(cue_cuts(spoken), spoken[1:])
+                if (c.start, c.end) in lines]
+
+    @staticmethod
+    def cues(path: Path) -> list:
+        """The SRT's cues as the transcriber reads a translation (text.load_cues with clean_tr); [] while unreadable."""
+        from pysubs2.exceptions import Pysubs2Error
+
+        from ..text import clean_tr, load_cues
+        try:
+            return load_cues(path, clean_tr) if path.exists() else []
+        except (OSError, ValueError, Pysubs2Error):
+            return []
 
     # A translation's stages.
 

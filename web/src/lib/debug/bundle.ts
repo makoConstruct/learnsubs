@@ -1,4 +1,5 @@
 import type { TrackDecisions } from '#lib/render/track-choice.ts';
+import type { PagesAnswer } from './matching';
 
 // The debugger's bundle as `python -m learnsubs.debug serve` serves it (learnsubs/debug/server.py), in the shapes
 // learnsubs/debug/schema.json describes. Times on items are ms on the audio's timeline; stage and log times are Unix ms.
@@ -88,6 +89,10 @@ const post = <T>(path: string, body: unknown) =>
 	call<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 /** The film's tracks and the site's choice among them, for a viewer learning `lang` of a work made in `originals`. */
 export const probe = (body: { film: string; lang?: string; originals?: string[] }) => post<Probe>('/probe', body);
+/** A translation's pages made again on the bundle's job's layers, with `limits` over the player's defaults (as
+ * learnsubs/debug/pages.py paginate answers). */
+export const paginate = (run: string, body: { variant: string; translation: Translation; limits: Record<string, unknown>; n?: number }) =>
+	post<PagesAnswer>(`/runs/${encodeURIComponent(run)}/pages`, body);
 /** Starts a run (the fields are learnsubs/debug/launch.py's). */
 export const startRun = (body: Record<string, unknown>) => post<{ run: string; n: number }>('/runs', body);
 

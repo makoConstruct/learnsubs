@@ -90,7 +90,7 @@ function drawLevel(ctx: CanvasRenderingContext2D, track: Track, view: View, h: n
 
 const colours = new WeakMap<Item[], { pal: Palette; by: Map<string, string> }>();
 /** Distinct colours for a lane's reasons, by first appearance (kept by items array and palette). */
-function reasonColours(items: Item[], pal: Palette): Map<string, string> {
+export function reasonColours(items: Item[], pal: Palette): Map<string, string> {
 	const had = colours.get(items);
 	if (had?.pal === pal) return had.by;
 	const by = new Map<string, string>();
@@ -124,7 +124,8 @@ function drawPoints(ctx: CanvasRenderingContext2D, track: Track, view: View, h: 
 
 /** Boxes, stacked by `lane.stack`, with their text where it fits. A word with a score is filled as deep as its score;
  * one whose times were spread over its line (attrs.timed false) is hatched; one on its file's own timeline is dashed;
- * an unlinked one has a corner mark; one drawn over a full stack is translucent, without its text. */
+ * an unlinked one has a corner mark; one drawn over a full stack is translucent, without its text; one that `differs`
+ * (attrs) is outlined in the warning colour. */
 function drawIntervals(ctx: CanvasRenderingContext2D, lane: Laid, view: View, pal: Palette, selected: string | null) {
 	const { track, stack } = lane, items = track.items ?? [], [from, to] = range(items, view), mine = pickedIn(track, selected);
 	ctx.font = pal.font;
@@ -146,8 +147,9 @@ function drawIntervals(ctx: CanvasRenderingContext2D, lane: Laid, view: View, pa
 			ctx.globalAlpha = stack?.over[k] ? 0.35 : 1;
 		}
 		if (w > 2 || picked) {
-			ctx.strokeStyle = picked ? pal.pick : pal.dim;
-			ctx.lineWidth = picked ? 2 : 1;
+			const differs = i.attrs.differs === true; // a page made again with other limits that the bundle hasn't
+			ctx.strokeStyle = picked ? pal.pick : differs ? pal.warn : pal.dim;
+			ctx.lineWidth = picked || differs ? 2 : 1;
 			ctx.setLineDash(file && !picked ? [3, 2] : []);
 			ctx.strokeRect(x0 + 0.5, y + 0.5, Math.max(0, w - 1), BOX - 1);
 			ctx.setLineDash([]);

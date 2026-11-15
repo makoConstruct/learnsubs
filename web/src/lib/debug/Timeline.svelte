@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import type { StageFile } from './bundle';
 	import { drawLane, drawLinks, drawRuler, readPalette, type Palette } from './draw';
+	import { crowded, drawGuides, guides, legend, type Guide } from './guides';
 	import { Links, at, clock, fileTimes, fit, follow, groups, hit, index, lanes, laneHeight, links, linksShown, pan, place, rows, x, zoom, type Laid, type Rows, type View } from './view';
 
 	// Every stage's tracks as lanes on the audio's timeline, grouped by variant and translation, with the links from
@@ -28,6 +29,8 @@
 	let scrollY = $state(0), viewH = $state(0), failed = $state<Record<string, string>>({});
 	// The screen's pixel ratio (a lane is drawn again when it changes), and how many links aren't drawn, and which are.
 	let dpr = $state(1), withheld = $state<{ show: 'all' | 'moved' | 'selected'; hidden: number }>({ show: 'all', hidden: 0 });
+	// The boundary lanes whose lines through the lanes are withheld, too many in the view to tell apart.
+	let crowdedLanes = $state<number[]>([]), guideCanvas = $state<HTMLCanvasElement>();
 	let root: HTMLDivElement, scroller: HTMLDivElement, content: HTMLDivElement, area = $state<HTMLDivElement>(), ruler = $state<HTMLCanvasElement>(), linkCanvas = $state<HTMLCanvasElement>();
 	let audio = $state<HTMLAudioElement>();
 	const canvases = $state<Record<string, HTMLCanvasElement>>({});
@@ -66,6 +69,9 @@
 		return { heads, laid, height: top };
 	});
 	const focused = $derived(new Set(focus?.tracks ?? []));
+	// With the boundaries on, each boundary lane's lines through its variant's or translation's lanes, and its legend.
+	const guided = $derived(boundaries ? guides(layout.laid, variants) : []);
+	const legends = $derived(pal ? guided.map((g) => ({ lane: g.lane, id: layout.laid[g.lane].track.id, entries: legend(layout.laid[g.lane].track.items ?? [], pal!) })) : []);
 	const label = (id: string) => place(id, variants).what;
 
 	// The view: the whole run at first, its width the lanes' own.
@@ -80,19 +86,19 @@
 	// drawn at the next frame. A lane is drawn again only when what it shows changed, and one that fails to draw says
 	// so in its label without stopping the others.
 	const MARGIN = 200; // px above and below the scroller's sight drawn ahead
-	type Scene = { view: View; pal: Palette; laid: Laid[]; targets: (HTMLCanvasElement | undefined)[]; selected: string | null; focused: Set<string>; top: number; h: number; dpr: number };
+	type Scene = { view: View; pal: Palette; laid: Laid[]; targets: (HTMLCanvasElement | undefined)[]; selected: string | null; focused: Set<string>; top: number; h: number; dpr: number; guides: Guide[] };
 	let scene: Scene | null = null, frameAsked = 0;
 	const drawn = new WeakMap<HTMLCanvasElement, { lane: Laid; pal: Palette; key: string }>(), linkBuffer = new Links();
 	$effect(() => {
 		if (!view || !pal) return;
 		const top = scrollY - (content?.offsetTop ?? 0);
-		scene = { view, pal, laid: layout.laid, targets: layout.laid.map((l) => canvases[l.track.id]), selected, focused, top, h: viewH, dpr };
+		scene = { view, pal, laid: layout.laid, targets: layout.laid.map((l) => canvases[l.track.id]), selected, focused, top, h: viewH, dpr, guides: guided };
 		if (!frameAsked) frameAsked = requestAnimationFrame(paint);
 	});
 	function paint() {
 		frameAsked = 0;
 		if (!scene) return;
-		const { view: v, pal: p, laid, targets, selected: sel, focused: foc, top, h, dpr: ratio } = scene;
+		const { view: v, pal: p, laid, targets, selected: sel, focused: foc, top, h, dpr: ratio, guides: gs } = scene;
 		const errors = { ...failed };
 		laid.forEach((l, k) => {
 			const c = targets[k], id = l.track.id;
@@ -109,6 +115,14 @@
 			}
 		});
 		if (JSON.stringify(errors) !== JSON.stringify(failed)) failed = errors;
+		if (guideCanvas) {
+			const from = Math.max(0, top), tall = Math.max(1, Math.min(h, layout.height - from));
+			const dense = gs.filter((g) => crowded(laid[g.lane].track.items ?? [], v)).map((g) => g.lane);
+			guideCanvas.style.top = `${from}px`;
+			guideCanvas.style.height = `${tall}px`;
+			drawGuides(guideCanvas, laid, gs, new Set(dense), v, tall, from, p);
+			if (dense.join() !== crowdedLanes.join()) crowdedLanes = dense;
+		}
 		if (linkCanvas) {
 			const from = Math.max(0, top), tall = Math.max(1, Math.min(h, layout.height - from));
 			linkCanvas.style.top = `${from}px`;
@@ -277,6 +291,14 @@
 			{/each}
 		</div>
 	</div>
+	<div class="legend" class:shown={legends.length > 0}>
+		{#each legends as g (g.id)}
+			{@const where = place(g.id, variants)}
+			<span title={g.id}><b>{where.what.replace('boundaries.', '')}</b>{#if where.translation || variants.length > 1}<span class="dim tr">{[variants.length > 1 ? where.variant : null, where.translation].filter(Boolean).join(' · ')}</span>{/if}:
+				{#each g.entries as e (e.reason)}<span class="reason"><i style:background={e.colour}></i>{e.reason || '(none)'} {e.count}</span>{/each}
+				{#if crowdedLanes.includes(g.lane)}<span class="dim">· lines withheld, too dense: zoom in</span>{/if}</span>
+		{/each}
+	</div>
 	<div class="scroll" bind:this={scroller}>
 		<div class="ruler">
 			<span></span>
@@ -295,6 +317,7 @@
 				{#each layout.laid as l (l.track.id)}
 					<canvas bind:this={canvases[l.track.id]} data-track={l.track.id} class:focused={focused.has(l.track.id)} style:top="{l.top}px" style:height="{l.height}px" style:width="{width}px"></canvas>
 				{/each}
+				<canvas class="links" bind:this={guideCanvas} style:width="{width}px"></canvas>
 				<canvas class="links" bind:this={linkCanvas} style:width="{width}px"></canvas>
 				{#if view}
 					{#if cursor >= view.t0 && cursor <= view.t1}<div class="cursor" style:left="{x(view, cursor)}px"></div>{/if}
@@ -310,7 +333,7 @@
 	.timeline {
 		--tl-pick: #d9730d; --tl-moved: #1f5fbf; --tl-warn: #a3360f;
 		--tl-reason-1: #2f6fb3; --tl-reason-2: #c2571a; --tl-reason-3: #2e8b57; --tl-reason-4: #8e44ad; --tl-reason-5: #a07800; --tl-reason-6: #c0392b;
-		display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; height: 100%;
+		display: grid; grid-template-rows: auto auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); min-height: 0; height: 100%;
 	}
 	@media (prefers-color-scheme: dark) {
 		:global(:root:not([data-theme='light'])) .timeline {
@@ -322,13 +345,18 @@
 		--tl-pick: #f0a040; --tl-moved: #8fb0ff; --tl-warn: #f0a07a;
 		--tl-reason-1: #7fb0e8; --tl-reason-2: #f0a070; --tl-reason-3: #7fd39f; --tl-reason-4: #c79be0; --tl-reason-5: #e3c25a; --tl-reason-6: #f08a80;
 	}
-	.bar { display: flex; align-items: center; gap: 10px; padding: 4px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+	.bar { display: flex; align-items: center; gap: 10px; overflow: hidden; padding: 4px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+	.legend { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 0 10px; font-size: 12px; }
+	.legend.shown { padding: 2px 10px; border-bottom: 1px solid var(--rule); }
+	.legend .reason { margin-left: 6px; white-space: nowrap; }
+	.legend .tr { margin-left: 4px; }
+	.legend i { display: inline-block; width: 3px; height: 11px; margin-right: 3px; vertical-align: -1px; }
 	.bar button { font: inherit; }
 	.bar .end { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
 	.keys { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 	.dim { color: var(--dim); }
 	.error { color: var(--warn); }
-	.note { color: var(--tl-warn); }
+	.note { color: var(--tl-warn); flex: none; }
 	.lanes { margin: 0; inset: 90px 16px auto auto; padding: 6px 10px; max-height: 70vh; overflow: auto; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); }
 	.lanes label { display: block; }
 	.lanes .dim { margin-top: 4px; }
