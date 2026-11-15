@@ -330,19 +330,22 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
         return m[2] if end else m[1]
 
     def pieces(text, k, pattern):
-        out = []
-        for p in re.split(pattern, text):
+        """[start, end, text, letters before it, what followed it in the text] of each piece between the pattern's
+        matches."""
+        out, split = [], re.split(f"({pattern})", text)
+        for p, after in zip(split[::2], split[1::2] + [""]):
             if p.strip():
                 n = _letters(p)
-                out.append([at(k, False), at(max(k, k + n - 1), True), p, k])
+                out.append([at(k, False), at(max(k, k + n - 1), True), p, k, after])
                 k += n
         return out
 
-    def greedy(ps):
+    def greedy(ps):  # pieces joined again with what was between them: nothing in Chinese, a space in English
         out = []
         for p in ps:
             if out and p[1] - out[-1][0] <= max_s:
-                out[-1][1:3] = [p[1], out[-1][2] + " " + p[2]]
+                out[-1][1:3] = [p[1], out[-1][2] + out[-1][4] + p[2]]
+                out[-1][4] = p[4]
             else:
                 out.append(list(p))
         return out
@@ -379,7 +382,7 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
                 cues += greedy(pieces(c[2], c[3], CLAUSE_END)) if c[1] - c[0] > max_s else [c]
         if len(cues) > n:
             whys += ["translation" if i else "segment"] + ["punctuation"] * (len(cues) - n - 1)
-    out = [(max(a, s0), min(b, max(s1, s0 + 0.2)), t) for s0, s1, t, _ in cues]
+    out = [(max(a, s0), min(b, max(s1, s0 + 0.2)), t) for s0, s1, t, *_ in cues]
     for (start, _, _), why in zip(out, whys) if trace.active() else ():
         trace.note("transcribe.boundary", t=_ms(start), why=why)
     return out

@@ -79,7 +79,19 @@ class PunctuationTest(unittest.TestCase):
         text = "嗯，快开始吧，两点前一定要写完，不然过去会因你而改变的。"
         cues = self.cues(text, 10.0)
         self.assertCutAt(cues, "，")
-        self.assertEqual("".join(t for _, _, t in cues).replace(" ", ""), text)  # pieces rejoined with a space
+        self.assertEqual("".join(t for _, _, t in cues), text)
+
+    def test_pieces_joined_again_keep_what_was_between_them(self):
+        """Sentences split out of a long segment and joined again into lines up to MAX_CUE_S: with nothing between
+        them in Chinese and Japanese, and a space in English."""
+        for text, lines in (("第一你只有十二个小时。第二要完全听从我的指挥。第三不能做出任何改变。",
+                             ["第一你只有十二个小时。第二要完全听从我的指挥。", "第三不能做出任何改变。"]),
+                            ("この前は遅かったね。今日は早く来たよ。明日も来るの？",
+                             ["この前は遅かったね。今日は早く来たよ。", "明日も来るの？"]),
+                            ("One two three four. Five six seven eight. Nine ten eleven twelve.",
+                             ["One two three four. Five six seven eight.", "Nine ten eleven twelve."])):
+            with self.subTest(text=text):
+                self.assertEqual([t for _, _, t in self.cues(text, 9.0)], lines)
 
     def test_a_translation_cut_moves_to_a_fullwidth_comma_nearby(self):
         text = "我从小跟爸妈在这店里长大，他们回来之前我哪都不会去"
