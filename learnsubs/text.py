@@ -145,7 +145,8 @@ def _han_words(piece: str) -> list[tuple[str, str]]:
             continue
         for part in ([c for c in t] if _HAN.search(t) else [t]):
             # a mixed run ("A夢") splits at Han characters
-            if words and not _HAN.match(part) and not _HAN.match(words[-1][1]) and words[-1][0] == words[-1][1]:
+            # joined when nothing came after the word before; what leads the line's first word (“) is before it
+            if words and not _HAN.match(part) and not _HAN.match(words[-1][1]) and words[-1][0].endswith(words[-1][1]):
                 words[-1][0] += part
                 words[-1][1] += part
             else:

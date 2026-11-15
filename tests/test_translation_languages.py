@@ -62,6 +62,11 @@ class TokenizeTest(unittest.TestCase):
         self.assertEqual(words("नमस्ते दोस्त।", "hi"), [("नमस्ते", "नमस्ते", True), ("दोस्त।", "दोस्त", False)])
         self.assertEqual(words("Привет, мир!", "ru"), [("Привет,", "Привет", True), ("мир!", "мир", False)])
 
+    def test_latin_letters_in_a_cantonese_line_are_one_word_behind_a_quote_too(self):
+        # a run of letters and characters (OK啦) is cut at its characters; what leads the line is before the word
+        self.assertEqual(words("OK啦", "yue"), [("OK", "OK", True), ("啦", "啦", False)])
+        self.assertEqual(words("“OK啦", "yue"), [("“OK", "OK", True), ("啦", "啦", False)])
+
     def test_chinese_uses_jieba_words_as_spoken_chinese_does(self):
         line = "我不知道他去哪儿了"
         self.assertEqual([c for _, c, _ in words(line, "zh")], [w.core for w in langs.get("zh").tokenize(line)])
