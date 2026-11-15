@@ -520,6 +520,11 @@ type TranslationEvent = Extract<Event, { type: 'translation' }>;
 const OUTPUT_KEYS = Object.fromEntries((['source', 'subtitles', 'gloss'] as const).map((role) => [role, (id: Id<'jobs'>) => `learnsubs/jobs/${id}/${role}.lse`])) as
 	Record<'source' | 'subtitles' | 'gloss', (id: Id<'jobs'>) => string>;
 
+/** Where a job's debug artefact is stored (learnsubs/artefact.py: what its directory held as it ended, sealed with the
+ * film's key like a layer), for `python -m learnsubs.debug FILM --job=ID`. No layer and never published: a rerun's
+ * replaces it, it stays when the job ends, done or failed, and only debug.ts signs a URL to read it. */
+export const DEBUG_KEY = (id: Id<'jobs'>) => `learnsubs/jobs/${id}/debug.lse`;
+
 /** The objects under a job's output keys that no layer names: stored, and never published or no longer. Only its
  * entry's layers can name them. */
 async function unpublishedOutputs(db: DatabaseReader, jobId: Id<'jobs'>, entryId?: Id<'entries'>) {
@@ -796,7 +801,10 @@ export const outputUploadUrls = internalMutation({
 		const free = new Set(await unpublishedOutputs(ctx.db, jobId, job.entryId));
 		const published = asked.find((r) => !free.has(OUTPUT_KEYS[r](jobId)));
 		if (published) throw new Error(`the job's ${published} is published`);
-		return Object.fromEntries(await Promise.all(asked.map(async (r) => [r, await r2.generateUploadUrl(OUTPUT_KEYS[r](jobId))])));
+		return Object.fromEntries(await Promise.all([
+			...asked.map(async (r) => [r, await r2.generateUploadUrl(OUTPUT_KEYS[r](jobId))]),
+			...(roles.includes('debug') ? [(async () => ['debug', await r2.generateUploadUrl(DEBUG_KEY(jobId))])()] : [])
+		]));
 	}
 });
 

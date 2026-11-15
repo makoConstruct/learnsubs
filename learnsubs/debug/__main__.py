@@ -4,6 +4,9 @@ docs/superpowers/specs/2026-11-15-learnsub-debugger-design.md).
     python -m learnsubs.debug FILM [options]    a run: the tracks chosen as the Get page chooses them, with the
                                                 options' changes; --confirm prints that choice and stops
     python -m learnsubs.debug serve [--port=N]  the server the /debug page reads runs from (server.py)
+    python -m learnsubs.debug FILM --job=ID     a job the deployed site ran, from the debug artefact it stored, as a
+                                                run (fetch.py); FILM is the file the job was made from
+    python -m learnsubs.debug jobs [N]          the site's latest N jobs (20) and their IDs
 
 A run first prints the choice it will start on (each decision, its rule, and whether a flag changed it) and, at a
 terminal, asks before it starts (--yes doesn't). It prints its stages as they change, then its bundle, what validate found wrong with it and what it spent; it exits
@@ -59,6 +62,13 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--to", type=float, metavar="S", help="the clip's end, in seconds")
     p.add_argument("--run", help="the run's name (default: the film's name); an existing run is run again")
     p.add_argument("--runs", type=Path, help="where runs are kept (default: work/debug)")
+    p.add_argument("--job", metavar="ID",
+                   help="open a job the deployed site ran, from the debug artefact it stored, and run nothing: FILM is "
+                        "the file it was made from, whose key opens it; read with the deploy key in the main "
+                        "checkout's env file")
+    p.add_argument("--env", type=Path, metavar="FILE",
+                   help="with --job: the env file whose PUBLIC_CONVEX_URL and CONVEX_DEPLOY_KEY name the deployment "
+                        "(default: the main checkout's env, the deployed site's)")
     p.add_argument("--confirm", action="store_true", help="print the choice of tracks as JSON and stop")
     p.add_argument("--yes", action="store_true", help="start without asking (it never asks when stdin isn't a terminal)")
     p.add_argument("--local-align", dest="localAlign", action="store_true",
@@ -81,7 +91,7 @@ def parser() -> argparse.ArgumentParser:
 
 def asked(args: argparse.Namespace) -> dict:
     """What the flags given ask, by launch's names; what wasn't given is left out."""
-    given = {k.rstrip("_"): v for k, v in vars(args).items() if k not in ("film", "runs", "confirm", "yes")}
+    given = {k.rstrip("_"): v for k, v in vars(args).items() if k not in ("film", "runs", "confirm", "yes", "job", "env")}
     return {k: None if v == NONE else v for k, v in given.items() if v is not None and v is not False}
 
 
@@ -161,9 +171,15 @@ def main(argv=None) -> int:
     if argv[:1] == ["serve"]:
         from . import server
         return server.main(argv[1:])
+    if argv[:1] == ["jobs"]:
+        from . import fetch
+        return fetch.list_main(argv[1:])  # jobs [N] [--env=FILE]
     args = parser().parse_args(argv)
     out = sys.stdout  # the terminal's: while the job runs, sys.stdout is its log (report.LogLines)
     runs = (args.runs or launch.default_runs()).resolve()
+    if args.job:
+        from . import fetch
+        return fetch.main(args.film, args.job, runs, args.run, out, env_file=args.env)
     want = asked(args)
     try:
         planned = launch.plan(args.film, want, runs)

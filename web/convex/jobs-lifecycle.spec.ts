@@ -499,6 +499,11 @@ describe('job endings', () => {
 		const urls = await t.mutation(internal.jobs.outputUploadUrls, { jobId, roles: ['source', 'subtitles', 'gloss', 'translation-0', 'learnsub', 'constructor'] });
 		expect(Object.fromEntries(Object.entries(urls).map(([role, u]) => [role, (u as { key: string }).key]))).toEqual({
 			source: objectOf(jobId, 'source'), subtitles: objectOf(jobId, 'subtitles'), gloss: objectOf(jobId, 'gloss') });
+		// Its debug artefact has a name of its own, which no layer takes and a rerun stores over.
+		const debug = { debug: { key: `learnsubs/jobs/${jobId}/debug.lse`, url: `https://objects/learnsubs/jobs/${jobId}/debug.lse?put` } };
+		expect(await t.mutation(internal.jobs.outputUploadUrls, { jobId, roles: ['debug'] })).toEqual(debug);
+		await deliver(t, jobId, [source(jobId)]);
+		expect(await t.mutation(internal.jobs.outputUploadUrls, { jobId, roles: ['debug'] })).toEqual(debug);
 	});
 	it('keeps nothing from a cancelled upload or a finished job', async () => {
 		const t = convexTest(schema, modules);

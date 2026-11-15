@@ -281,7 +281,8 @@ class PipelineTranslationsTest(unittest.TestCase):
             send=send, stage=lambda id, state="active", **counts: self.stages.append((id, state, counts)),
             spend=lambda kind, usd, generated=False: spent.append((kind, usd, generated)),
             log=lambda *args: self.logs.append(args),
-            upload_urls=lambda roles: {role: {"url": role, "key": f"stored/{role}"} for role in roles},
+            # as a site that signs no debug artefact (tests/test_artefact.py has one that does)
+            upload_urls=lambda roles: {role: {"url": role, "key": f"stored/{role}"} for role in roles if role != "debug"},
             published=published_by_now,
         )
         new = kind not in ("gloss", "subtitles")

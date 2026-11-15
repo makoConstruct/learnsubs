@@ -6,6 +6,8 @@ import type { Doc, Id } from './_generated/dataModel';
 import schema from './schema';
 import { tokenFor } from './debug';
 
+vi.mock('./r2', () => ({ r2: { getUrl: async (key: string) => `https://objects/${key}?get` } }));
+
 // A local debugging run's grant to spend through the relay (debug.ts), against real validators and the spend cap.
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
@@ -221,5 +223,26 @@ describe('debug.relayUrl', () => {
 		expect(await url()).toBeNull();
 		vi.stubEnv('DEBUG_RELAY_URL', 'https://relay.invalid');
 		expect(await url()).toBe('https://relay.invalid');
+	});
+});
+
+describe('a job\'s debug artefact', () => {
+	it('is signed for reading by the job\'s ID, with what the job was', async () => {
+		const t = convexTest(schema, modules);
+		const { jobId, other } = await t.run(async (ctx) => {
+			const entryId = await ctx.db.insert('entries', { no: 1, title: 'Film', lang: 'ja', minutes: 9 });
+			const jobId = await ctx.db.insert('jobs', { fp: 'fp1-a', size: 1, lang: 'ja', target: 'en', title: 'Film', minutes: 9, status: 'done', kind: 'entry',
+				stages: [], inputs: [], audioTrack: 1, entryId, finishedAt: 5 });
+			await ctx.db.insert('sources', { entryId, kind: 'transcript', object: 'o', engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 1, jobId });
+			const other = await ctx.db.insert('jobs', { fp: 'fp1-b', size: 1, lang: 'ko', title: 'Other', minutes: 9, status: 'failed', kind: 'entry', stages: [], inputs: [], error: 'no speech' });
+			return { jobId, other };
+		});
+		const got = await t.query(internal.debug.artefact, { jobId });
+		expect(got.url).toContain(`learnsubs/jobs/${jobId}/debug.lse`);
+		expect(got.job).toMatchObject({ id: jobId, status: 'done', kind: 'entry', lang: 'ja', target: 'en', audioTrack: 1, title: 'Film', sourceKind: 'transcript' });
+		expect((await t.query(internal.debug.artefact, { jobId: other })).job).toMatchObject({ status: 'failed', error: 'no speech' });
+		await expect(t.query(internal.debug.artefact, { jobId: 'nothing' })).rejects.toThrow(/no such job/);
+		expect((await t.query(internal.debug.jobs, {})).map((j) => j.id)).toEqual([other, jobId]);
+		expect((await t.query(internal.debug.jobs, { limit: 1 })).map((j) => j.id)).toEqual([other]);
 	});
 });

@@ -25,6 +25,11 @@ def active() -> bool:
     return _open is not None
 
 
+def directory() -> Path | None:
+    """Where the open recording keeps its files; None without one."""
+    return _open[0] if _open is not None else None
+
+
 def _plain(o):
     """o as JSON has it: numpy's numbers and arrays as lists and numbers, tuples as lists, infinities and NaN as None.
     Anything else JSON lacks is left for json.dumps to refuse."""
