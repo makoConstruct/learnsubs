@@ -25,6 +25,7 @@ import pysubs2
 
 from . import trace
 from .extract import WORK, load_config, section_lang, source, sub_file
+from .langs import CLAUSE_MARKS, SENTENCE_MARKS
 from .text import clean_tr, load_cues, spoken_tr
 from .credentials import provider
 
@@ -278,8 +279,10 @@ def _letters(s):
     return len(re.sub(r"\W|_", "", s))
 
 
-SENTENCE_END = r"(?<=[.?!…。？！])(?![.?!…。？！,;:\d])\s*"  # not inside "...", "etc., " or "3.5"
-CLAUSE_END = r"(?<=[,;:、])\s*"
+_S, _C = re.escape(SENTENCE_MARKS), re.escape(CLAUSE_MARKS)
+SENTENCE_END = rf"(?<=[{_S}])(?![{_S}{_C}\d])\s*"  # not inside "...", "etc., " or "3.5"
+CLAUSE_END = rf"(?<=[{_C}])\s*"
+PUNCTUATED = rf"[{_S}{_C}]\s*$"  # text that ends at either
 
 
 def cue_cuts(cues) -> list[float]:
@@ -353,7 +356,7 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
     # Where a cut may move, best first: punctuation, the segment's ends (no cut: word times drift, so a cut a letter
     # or two in is usually wrong), a word boundary.
     starts = set(word_starts(text, tokenize)) if tokenize else set()
-    snaps = [[k for k in range(1, total) if re.search(r"[.?!…。？！,;:、]\s*$", text[:pos[k]])], [0, total],
+    snaps = [[k for k in range(1, total) if re.search(PUNCTUATED, text[:pos[k]])], [0, total],
              [k for k in range(1, total) if text[pos[k] - 1].isspace() or k in starts]]
     ks = []
     for t in cuts:

@@ -49,6 +49,44 @@ class OwnWordsTest(unittest.TestCase):
                          transcribe.sentence_cues(self.seg, self.words, cuts=[13.0]))
 
 
+class PunctuationTest(unittest.TestCase):
+    """Long lines are cut at the sentence and clause marks of every script the transcriber writes."""
+
+    @staticmethod
+    def cues(text, t1=12.0, cuts=()):
+        tokens = text.split() if " " in text else list(text)
+        step = t1 / len(tokens)
+        words = [{"word": w, "start": k * step, "end": (k + 1) * step} for k, w in enumerate(tokens)]
+        return transcribe.sentence_cues({"text": text, "start": 0.0, "end": t1}, words, cuts=cuts)
+
+    def assertCutAt(self, cues, marks):
+        self.assertGreater(len(cues), 1)
+        self.assertTrue(all(b - a <= transcribe.MAX_CUE_S for a, b, _ in cues), cues)
+        self.assertTrue(all(t[-1] in marks for _, _, t in cues[:-1]), cues)
+
+    def test_hindi_sentences_end_at_the_danda(self):
+        self.assertCutAt(self.cues("मैं कल बाज़ार गया था। वहाँ बहुत भीड़ थी। मैंने कुछ सब्ज़ियाँ खरीदीं और घर वापस आ गया।"), "।")
+
+    def test_urdu_sentences_end_at_its_full_stop(self):
+        self.assertCutAt(self.cues("میں کل بازار گیا تھا۔ وہاں بہت بھیڑ تھی۔ میں نے کچھ سبزیاں خریدیں اور گھر واپس آ گیا۔"), "۔")
+
+    def test_arabic_questions_and_commas_end_its_lines(self):
+        cues = self.cues("هل ذهبت إلى السوق أمس؟ نعم، ذهبت مع أخي، واشترينا بعض الخضار ثم عدنا إلى البيت.")
+        self.assertCutAt(cues, "؟،")
+        self.assertEqual(cues[0][2], "هل ذهبت إلى السوق أمس؟")
+
+    def test_a_chinese_sentence_past_max_cue_s_is_cut_at_its_fullwidth_commas(self):
+        text = "嗯，快开始吧，两点前一定要写完，不然过去会因你而改变的。"
+        cues = self.cues(text, 10.0)
+        self.assertCutAt(cues, "，")
+        self.assertEqual("".join(t for _, _, t in cues).replace(" ", ""), text)  # pieces rejoined with a space
+
+    def test_a_translation_cut_moves_to_a_fullwidth_comma_nearby(self):
+        text = "我从小跟爸妈在这店里长大，他们回来之前我哪都不会去"
+        cues = self.cues(text, 5.0, cuts=[5.0 * 14 / len(text)])  # two letters past the comma
+        self.assertEqual([t for _, _, t in cues], ["我从小跟爸妈在这店里长大，", "他们回来之前我哪都不会去"])
+
+
 class SpeechTranscriptionTest(unittest.TestCase):
     def test_everything_louder_than_silence_is_sent_and_short_pauses_are_bridged(self):
         x = np.zeros(60 * 16000, np.float32)

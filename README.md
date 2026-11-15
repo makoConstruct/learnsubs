@@ -48,8 +48,11 @@ Each source names the movie, its spoken language (`"lang"`) and where things are
 or null), or `src_subs` / `tr_subs` (external subtitle files; the translation in any language). Without native
 subtitles, production uses the language-selected transcriber: MAI-Transcribe-2,
 or Scribe v2 for Persian. Production selects non-silent audio and supplied
-dialogue windows, rejects unsupported silent segments and splits long cues using
-word timing and translation boundaries. This is separate from the full-audio,
+dialogue windows and rejects unsupported silent segments. A transcript segment is
+cut into lines at the translation's line boundaries, placed by the segment's own
+word times, and a piece longer than `MAX_CUE_S` (7 s) at sentence ends, then
+clause marks, in any script (`punctuation` in `learnsubs/langs/languages.json`); a
+long segment with no punctuation is not cut. This is separate from the full-audio,
 ASR-first development path described above.
 
 ## Stages (`learnsubs/<stage>.py`, each runnable as `python -m learnsubs.<stage> [SECTION...]`)
