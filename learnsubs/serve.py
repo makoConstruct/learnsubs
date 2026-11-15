@@ -15,6 +15,9 @@ started) is answered 409, and its late rerun stops there.
 formatVersion 5 is the only one made: the layers, each named by an event of its own with what made it (ENGINES),
 `source` and then a `translation` for each (`skipped` for one that failed), before `done`.
 
+The same endpoint is the debugger's relay (relay.py): /relay/... forwards a local run's provider and CTC calls with the
+key in the secret, against a grant's token from Convex.
+
 Deploy:  by CI, or ./deploy pipeline, with the CTC app (ctc/remote.py) the alignment calls
 Secrets: the Modal secret "learnsubs" holds OPENROUTER_API_KEY and PIPELINE_SECRET.
 """
@@ -91,11 +94,20 @@ def run_job(job: dict):
     report_job(job)
 
 
-@app.function(image=image, secrets=[secret])
+# The relay (relay.py) holds a provider call for up to its PROVIDER_TIMEOUT_S, with its spend reports around it: past
+# Modal's default 300 s. Calls run at once: a gloss asks 8 at a time, readings 16.
+@app.function(image=image, secrets=[secret], timeout=600)
+@modal.concurrent(max_inputs=32)
 @modal.asgi_app()
 def web():
     from fastapi import FastAPI, Header, HTTPException
+
+    from . import relay
     api = FastAPI()
+    pipeline_secret = os.environ["PIPELINE_SECRET"]
+    api.include_router(relay.router(pipeline_secret, os.environ["OPENROUTER_API_KEY"], post=relay.http_post,
+                                    report=relay.convex_report(pipeline_secret), spawn=relay.spawn_ctc,
+                                    poll=relay.poll_ctc, site=os.environ.get("CONVEX_SITE_URL")))
 
     @api.post("/")
     def submit(job: dict, authorization: str = Header("")):

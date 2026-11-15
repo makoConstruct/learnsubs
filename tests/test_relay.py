@@ -1,0 +1,402 @@
+"""The relay (learnsubs/relay.py): its token check, path allow-list and cost, and its routes with the provider, the
+spend reports and the CTC app faked. The route tests need fastapi, which only the endpoint's image installs."""
+import base64
+import hashlib
+import hmac
+import io
+import json
+import time
+import unittest
+from contextlib import redirect_stdout
+from unittest import mock
+
+from learnsubs import relay
+
+try:
+    import warnings
+    from fastapi import FastAPI
+    with warnings.catch_warnings():  # starlette's TestClient would rather have httpx2
+        warnings.filterwarnings("ignore", message="Using `httpx`")
+        from fastapi.testclient import TestClient
+except ImportError:  # the offline suite (./deploy --test) has no fastapi
+    FastAPI = None
+
+SECRET = "relay-test-secret"
+# Task 13's vector (web/convex/debug.spec.ts): a token tokenFor makes, copied verbatim.
+PAYLOAD = {"g": "k57a3bq8m2xw9d4fh1c6t0vrys5n2e8p", "e": 1763200800000, "u": "https://deployment.convex.site"}
+BODY = ("eyJnIjoiazU3YTNicThtMnh3OWQ0ZmgxYzZ0MHZyeXM1bjJlOHAiLCJlIjoxNzYzMjAwODAwMDAwLCJ1IjoiaHR0cHM6Ly9kZXBsb3ltZW50Lm"
+        "NvbnZleC5zaXRlIn0")
+SIGNATURE = "ca2986c59f9961bf37dc966705000b1badcf3d87d2c06062af55b67b4d488a23"
+TOKEN = f"{BODY}.{SIGNATURE}"
+BEFORE = PAYLOAD["e"] / 1000 - 60  # a minute before it expires, in seconds
+KEY = "sk-or-provider-key"
+GOOD = None  # a token of PAYLOAD's grant for the next hour: the vector's expired by now (RoutesTest.setUpClass)
+
+
+def token(payload: dict, secret: str = SECRET) -> str:
+    """A token made as tokenFor makes one."""
+    body = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode().rstrip("=")
+    return f"{body}.{hmac.new(secret.encode(), body.encode(), hashlib.sha256).hexdigest()}"
+
+
+class VerifyTest(unittest.TestCase):
+    def test_the_vector_verifies_to_its_payload(self):
+        self.assertEqual(token(PAYLOAD), TOKEN)
+        self.assertEqual(relay.verify(TOKEN, SECRET, BEFORE), PAYLOAD)
+
+    def test_another_secret_is_refused(self):
+        with self.assertRaises(PermissionError):
+            relay.verify(TOKEN, "another-secret", BEFORE)
+
+    def test_an_expired_token_is_refused(self):
+        with self.assertRaises(PermissionError):
+            relay.verify(TOKEN, SECRET, PAYLOAD["e"] / 1000)
+
+    def test_a_changed_payload_is_refused(self):
+        forged = token({**PAYLOAD, "e": PAYLOAD["e"] + 3_600_000}).split(".")[0]
+        with self.assertRaises(PermissionError):
+            relay.verify(f"{forged}.{SIGNATURE}", SECRET, BEFORE)
+
+    def test_malformed_tokens_are_refused(self):
+        for bad in ("", ".", BODY, f"{BODY}.", f".{SIGNATURE}", f"{TOKEN}.x", f"{BODY}.{SIGNATURE.upper()}",
+                    f"{BODY}.é{SIGNATURE[1:]}", token({"g": "x", "e": "soon", "u": PAYLOAD["u"]}),
+                    token({"g": "x", "u": PAYLOAD["u"]}), token({"g": 1, "e": PAYLOAD["e"], "u": PAYLOAD["u"]}),
+                    token({"g": "x", "e": True, "u": PAYLOAD["u"]}),
+                    token({"g": "x", "e": float("nan"), "u": PAYLOAD["u"]}),
+                    token({"g": "x", "e": float("inf"), "u": PAYLOAD["u"]}), token([1, 2]), "bm90IGpzb24." + "0" * 64):
+            with self.subTest(bad), self.assertRaises(PermissionError):
+                relay.verify(bad, SECRET, BEFORE)
+
+
+class SiteTest(unittest.TestCase):
+    def test_a_convex_site_over_https_is_the_report_address(self):
+        self.assertEqual(relay.site_of(PAYLOAD["u"], None), "https://deployment.convex.site")
+        self.assertEqual(relay.site_of("https://deployment.convex.site/", None), "https://deployment.convex.site")
+
+    def test_anything_else_is_refused(self):
+        for u in ("http://deployment.convex.site", "https://evil.example", "https://convex.site.evil.example",
+                  "https://deployment.convex.site/pipeline", "https://user@deployment.convex.site",
+                  "https://deployment.convex.site:8443", "https://deployment.convex.site?x=1", "https://.convex.site",
+                  "https://deployment.convex.site#x", "", 7):
+            with self.subTest(u), self.assertRaises(PermissionError):
+                relay.site_of(u, None)
+
+    def test_the_configured_site_is_the_only_one_taken(self):
+        self.assertEqual(relay.site_of(PAYLOAD["u"], "https://deployment.convex.site/"), PAYLOAD["u"])
+        with self.assertRaises(PermissionError):
+            relay.site_of("https://other.convex.site", "https://deployment.convex.site")
+
+
+class PathTest(unittest.TestCase):
+    def test_kinds_by_path(self):
+        self.assertEqual([relay.kind(p) for p in relay.PATHS], ["gloss", "transcribe", "influence"])
+
+    def test_only_the_three_paths_exactly(self):
+        for p in relay.PATHS:
+            self.assertEqual(relay.allowed(f"/relay/{p}", ""), p)
+        for raw, query in (("/relay/models", ""), ("/relay/chat/completions/", ""), ("/relay//chat/completions", ""),
+                           ("/relay/chat//completions", ""), ("/relay/chat%2Fcompletions", ""),
+                           ("/relay/chat/completions", "x=1"), ("/relay/chat/completions?", ""),
+                           ("/relay/x/../chat/completions", ""), ("/relay/./chat/completions", ""),
+                           ("/relay/Chat/Completions", ""), ("/chat/completions", ""), ("/relay/systemone/x", "")):
+            with self.subTest(raw=raw, query=query):
+                self.assertIsNone(relay.allowed(raw, query))
+
+
+class CostTest(unittest.TestCase):
+    def test_usage_cost_or_nothing(self):
+        self.assertEqual(relay.cost("chat/completions", {"usage": {"cost": 0.0123}}), 0.0123)
+        self.assertEqual(relay.cost("systemone", {"usage": {"cost": 2}}), 2.0)
+        for answer in ({}, {"usage": None}, {"usage": {}}, {"usage": {"cost": None}}, {"usage": {"cost": "0.5"}},
+                       {"usage": {"cost": -1}}, {"usage": {"cost": float("nan")}}, {"usage": {"cost": float("inf")}},
+                       {"usage": {"cost": True}}, [], None, "text"):
+            with self.subTest(answer):
+                self.assertEqual(relay.cost("chat/completions", answer), 0.0)
+
+    def test_a_ctc_call_costs_its_gpu_seconds(self):
+        from learnsubs.ctc.models import REGISTRY
+        spec = REGISTRY["mms"]
+        warm = {"pieces": [], "container": "c", "seconds": 30.0, "startup": None}
+        self.assertAlmostEqual(relay.ctc_cost(spec, warm), 30 * spec.usd_per_s)
+        cold = {**warm, "startup": 20.0}  # it started its container, which idles once before it scales down
+        self.assertAlmostEqual(relay.ctc_cost(spec, cold), (30 + 20 + spec.scaledown_s) * spec.usd_per_s)
+
+
+class HandleTest(unittest.TestCase):
+    def test_a_handle_opens_for_its_grant_only(self):
+        h = relay.ctc_handle(SECRET, "g1", "mms", "fc-01ABC")
+        self.assertEqual(relay.open_handle(SECRET, "g1", h), ("mms", "fc-01ABC"))
+        for g, handle in (("g2", h), ("g1", h.replace("mms", "reazon-ja", 1)),
+                          ("g1", h.replace("fc-01ABC", "fc-01ABD")),
+                          ("g1", h[:-1] + ("0" if h[-1] != "0" else "1")), ("g1", "mms.fc-01ABC"), ("g1", "")):
+            with self.subTest(g=g, handle=handle), self.assertRaises(PermissionError):
+                relay.open_handle(SECRET, g, handle)
+        with self.assertRaises(PermissionError):
+            relay.open_handle("another-secret", "g1", h)
+
+
+class Fake:
+    """The provider, Convex's spend reports and the CTC app, recording what they were asked."""
+
+    def __init__(self, go=True, answer=(200, "application/json", b'{"usage": {"cost": 0.25}, "x": 1}'),
+                 polled=None):
+        self.go, self.answer, self.polled = go, answer, polled
+        self.posts, self.reports, self.spawns, self.polls = [], [], [], []
+
+    def post(self, url, headers, body):
+        self.posts.append((url, headers, body))
+        return self.answer
+
+    def report(self, u, g, kind, usd):
+        self.reports.append((u, g, kind, usd))
+        if isinstance(self.go, Exception):
+            raise self.go
+        return {"go": self.go, "usd": usd, "capUsd": 5}
+
+    def spawn(self, model, batch, columns):
+        self.spawns.append((model, batch, columns))
+        return "fc-01CALL"
+
+    def poll(self, call_id):
+        self.polls.append(call_id)
+        if isinstance(self.polled, Exception):
+            raise self.polled
+        return self.polled
+
+
+@unittest.skipIf(FastAPI is None, "fastapi isn't installed: only the endpoint's image has it")
+class RoutesTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        global GOOD
+        GOOD = token({**PAYLOAD, "e": int((time.time() + 3600) * 1000)})
+
+    def client(self, fake, site=None):
+        api = FastAPI()
+        api.include_router(relay.router(SECRET, KEY, post=fake.post, report=fake.report, spawn=fake.spawn,
+                                        poll=fake.poll, site=site))
+        return TestClient(api)
+
+    def relayed(self, fake, path="chat/completions", tok=None, body=b'{"model": "m"}', ctype="application/json",
+                site=None, **headers):
+        tok = GOOD if tok is None else tok
+        auth = {"Authorization": f"Bearer {tok}"} if tok else {}
+        return self.client(fake, site).post(f"/relay/{path}", content=body,
+                                            headers={**auth, "Content-Type": ctype, **headers})
+
+    def test_a_token_from_another_secret_is_refused(self):
+        fake = Fake()
+        self.assertEqual(self.relayed(fake, tok=token({**PAYLOAD, "e": time.time() * 1000 + 60_000}, "another-secret"))
+                         .status_code, 401)
+        self.assertEqual((fake.posts, fake.reports), ([], []))
+
+    def test_an_expired_or_missing_token_is_refused(self):
+        fake = Fake()
+        expired = token({**PAYLOAD, "e": int(time.time() * 1000) - 1})
+        self.assertEqual(self.relayed(fake, tok=expired).status_code, 401)
+        self.assertEqual(self.relayed(fake, tok=TOKEN).status_code, 401)  # the vector, long expired
+        self.assertEqual(self.relayed(fake, tok="").status_code, 401)
+        self.assertEqual(self.client(fake).post("/relay/chat/completions", content=b"{}",
+                                                headers={"Authorization": GOOD}).status_code, 401)
+        self.assertEqual((fake.posts, fake.reports), ([], []))
+
+    def test_a_token_for_another_site_is_refused(self):
+        fake = Fake()
+        self.assertEqual(self.relayed(fake, site="https://prod.convex.site").status_code, 401)
+        evil = token({**PAYLOAD, "e": time.time() * 1000 + 60_000, "u": "https://evil.example"})
+        self.assertEqual(self.relayed(fake, tok=evil).status_code, 401)
+        self.assertEqual((fake.posts, fake.reports), ([], []))
+
+    def test_other_paths_are_not_found(self):
+        fake = Fake()
+        for path in ("models", "chat/completions?x=1", "chat%2Fcompletions", "chat//completions", "chat/completions/",
+                     "ctc/call/x", "ctc/mms/x"):
+            with self.subTest(path):
+                self.assertEqual(self.relayed(fake, path=path).status_code, 404)
+        self.assertEqual(self.client(fake).get("/relay/chat/completions",
+                                               headers={"Authorization": f"Bearer {GOOD}"}).status_code, 405)
+        self.assertEqual((fake.posts, fake.reports), ([], []))
+
+    def test_a_grant_that_may_not_go_on_is_never_forwarded(self):
+        for go in (False, RuntimeError("Convex is down")):
+            with self.subTest(go):
+                fake, out = Fake(go=go), io.StringIO()
+                with redirect_stdout(out):
+                    self.assertEqual(self.relayed(fake).status_code, 402)
+                self.assertEqual(out.getvalue(), "" if go is False else
+                                 f"relay: grant {PAYLOAD['g']}'s check failed (RuntimeError: Convex is down), "
+                                 "so its gloss call is refused\n")
+                self.assertEqual(fake.posts, [])
+                self.assertEqual(fake.reports, [(PAYLOAD["u"], PAYLOAD["g"], "gloss", 0)])
+
+    def test_a_call_is_forwarded_unchanged_and_its_cost_reported(self):
+        fake = Fake()
+        body = '{"model": "m", "messages": ["僕"]}'.encode()
+        r = self.relayed(fake, body=body, **{"X-Forwarded-For": "1.2.3.4", "Connection": "keep-alive"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.content, fake.answer[2])
+        self.assertEqual(r.headers["content-type"], "application/json")
+        [(url, headers, sent)] = fake.posts
+        self.assertEqual(url, "https://openrouter.ai/api/v1/chat/completions")
+        self.assertEqual(headers, {"Authorization": f"Bearer {KEY}", "Content-Type": "application/json"})
+        self.assertEqual(sent, body)
+        self.assertEqual(fake.reports, [(PAYLOAD["u"], PAYLOAD["g"], "gloss", 0),
+                                        (PAYLOAD["u"], PAYLOAD["g"], "gloss", 0.25)])
+
+    def test_a_transcription_keeps_its_multipart_body(self):
+        fake = Fake()
+        ctype = "multipart/form-data; boundary=xyz"
+        body = (b'--xyz\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\n\r\n'
+                b'RIFF\x00\x01\r\n--xyz--\r\n')
+        r = self.relayed(fake, path="audio/transcriptions", body=body, ctype=ctype, site=PAYLOAD["u"])
+        self.assertEqual(r.status_code, 200)
+        [(url, headers, sent)] = fake.posts
+        self.assertEqual((url, headers["Content-Type"], sent),
+                         ("https://openrouter.ai/api/v1/audio/transcriptions", ctype, body))
+        self.assertEqual(fake.reports[-1][2:], ("transcribe", 0.25))
+
+    def test_the_providers_failure_is_returned_as_it_came(self):
+        fake = Fake(answer=(429, "text/plain", b"slow down"))
+        r = self.relayed(fake, path="systemone")
+        self.assertEqual((r.status_code, r.content, r.headers["content-type"]), (429, b"slow down", "text/plain"))
+        self.assertEqual(fake.reports[-1][2:], ("influence", 0.0))
+
+    def test_an_undelivered_report_is_logged_without_the_token(self):
+        fake = Fake()
+        calls = []
+
+        def report(u, g, kind, usd):
+            calls.append(usd)
+            if usd:
+                raise RuntimeError(f"could not reach {u}/pipeline/debug")
+            return {"go": True}
+        fake.report = report
+        out = io.StringIO()
+        with redirect_stdout(out):
+            r = self.relayed(fake)
+        self.assertEqual((r.status_code, r.content), (200, fake.answer[2]))
+        self.assertEqual(calls, [0, 0.25])
+        self.assertIn(PAYLOAD["g"], out.getvalue())
+        self.assertNotIn(GOOD.split(".")[0], out.getvalue())
+        self.assertNotIn(KEY, out.getvalue())
+
+    def test_a_body_over_the_limit_is_refused(self):
+        fake = Fake()
+        with mock.patch.object(relay, "MAX_BODY", 10):
+            self.assertEqual(self.relayed(fake, body=b"x" * 11).status_code, 413)
+            self.assertEqual(self.relayed(fake, body=b"x" * 10).status_code, 200)
+        self.assertEqual(len(fake.posts), 1)
+
+    # The CTC app, through a spawned call and its handle.
+
+    def spawned(self, fake, model="mms", body=None, tok=None):
+        tok = tok or GOOD
+        batch = [[base64.b64encode(b"fLaC1").decode(), 32000, 480000], [base64.b64encode(b"fLaC2").decode(), 0, 100]]
+        body = json.dumps({"batch": batch, "columns": [0, 4, 7]}).encode() if body is None else body
+        return self.client(fake).post(f"/relay/ctc/{model}", content=body,
+                                      headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
+
+    def test_a_ctc_call_is_spawned_and_its_handle_returned(self):
+        fake = Fake()
+        r = self.spawned(fake)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(fake.spawns, [("mms", [(b"fLaC1", 32000, 480000), (b"fLaC2", 0, 100)], [0, 4, 7])])
+        self.assertEqual(relay.open_handle(SECRET, PAYLOAD["g"], r.json()["call"]), ("mms", "fc-01CALL"))
+        self.assertEqual(fake.reports, [(PAYLOAD["u"], PAYLOAD["g"], "align", 0)])
+
+    def test_a_ctc_call_is_refused_as_others_are(self):
+        fake = Fake(go=False)
+        self.assertEqual(self.spawned(fake).status_code, 402)
+        fake = Fake()
+        self.assertEqual(self.spawned(fake, tok=TOKEN).status_code, 401)
+        self.assertEqual(self.spawned(fake, model="whisper").status_code, 404)
+        for body in (b"not json", b'{"batch": []}', b'{"batch": [["!!", 0, 1]]}', b'{"batch": [["AA==", "0", 1]]}',
+                     b'{"batch": [["AA==", 0, 1]], "columns": [-1]}', b'{"batch": [["AA==", 0, 1]], "columns": "all"}'):
+            with self.subTest(body):
+                self.assertEqual(self.spawned(fake, body=body).status_code, 400)
+        self.assertEqual(fake.spawns, [])
+
+    def polled(self, fake, handle):
+        tok = GOOD
+        return self.client(fake).get(f"/relay/ctc/call/{handle}", headers={"Authorization": f"Bearer {tok}"})
+
+    def test_a_running_call_is_accepted_and_a_finished_one_returned_and_paid_for(self):
+        from learnsubs.ctc.models import REGISTRY
+        handle = relay.ctc_handle(SECRET, PAYLOAD["g"], "mms", "fc-01CALL")
+        fake = Fake(polled=None)
+        self.assertEqual(self.polled(fake, handle).status_code, 202)
+        self.assertEqual((fake.polls, fake.reports), (["fc-01CALL"], []))
+        result = {"pieces": [b"\x93NUMPY1", b"\x93NUMPY2"], "container": "c1", "seconds": 12.5, "startup": 30.0}
+        fake = Fake(polled=result)
+        r = self.polled(fake, handle)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {"pieces": [base64.b64encode(b"\x93NUMPY1").decode(),
+                                               base64.b64encode(b"\x93NUMPY2").decode()],
+                                    "container": "c1", "seconds": 12.5, "startup": 30.0})
+        [(u, g, kind, usd)] = fake.reports
+        self.assertEqual((u, g, kind), (PAYLOAD["u"], PAYLOAD["g"], "align"))
+        self.assertAlmostEqual(usd, relay.ctc_cost(REGISTRY["mms"], result))
+
+    def test_a_call_of_another_grant_or_unknown_is_not_found(self):
+        fake = Fake(polled={"pieces": [], "container": "c", "seconds": 1.0, "startup": None})
+        for handle in (relay.ctc_handle(SECRET, "another-grant", "mms", "fc-01CALL"), "fc-01CALL", "mms.fc-01CALL.00"):
+            with self.subTest(handle):
+                self.assertEqual(self.polled(fake, handle).status_code, 404)
+        self.assertEqual(fake.polls, [])
+        handle = relay.ctc_handle(SECRET, PAYLOAD["g"], "mms", "fc-01CALL")
+        self.assertEqual(self.polled(Fake(polled=LookupError("expired")), handle).status_code, 404)
+        failed, out = Fake(polled=RuntimeError("CUDA out of memory")), io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(self.polled(failed, handle).status_code, 502)
+        self.assertEqual(out.getvalue(), f"relay: grant {PAYLOAD['g']}'s mms call failed (RuntimeError)\n")
+        self.assertEqual(failed.reports, [])
+
+
+class ConvexReportTest(unittest.TestCase):
+    """The default report: a POST to the token's site, retried after a paid call and not before one."""
+
+    def setUp(self):
+        import httpx
+        self.httpx, self.sent, self.status = httpx, [], [200]
+
+        def handle(request):
+            self.sent.append(request)
+            status = self.status.pop(0) if len(self.status) > 1 else self.status[0]
+            return httpx.Response(status, json={"go": True, "usd": 0.5, "capUsd": 5})
+        self.report = relay.convex_report(SECRET, transport=httpx.MockTransport(handle))
+        sleep = mock.patch("learnsubs.report.time.sleep")
+        sleep.start()
+        self.addCleanup(sleep.stop)
+
+    def test_it_posts_the_spend_with_the_secret(self):
+        self.assertEqual(self.report(PAYLOAD["u"], PAYLOAD["g"], "gloss", 0.5), {"go": True, "usd": 0.5, "capUsd": 5})
+        [request] = self.sent
+        self.assertEqual(str(request.url), "https://deployment.convex.site/pipeline/debug")
+        self.assertEqual(request.headers["authorization"], f"Bearer {SECRET}")
+        self.assertEqual(json.loads(request.content), {"grant": PAYLOAD["g"], "kind": "gloss", "usd": 0.5})
+
+    def test_a_paid_calls_report_is_retried(self):
+        self.status[:] = [503, 503, 200]
+        self.report(PAYLOAD["u"], PAYLOAD["g"], "gloss", 0.5)
+        self.assertEqual(len(self.sent), 3)
+
+    def test_a_check_is_asked_once(self):
+        self.status[:] = [503, 200]
+        with self.assertRaises(self.httpx.HTTPStatusError):
+            self.report(PAYLOAD["u"], PAYLOAD["g"], "gloss", 0)
+        self.assertEqual(len(self.sent), 1)
+
+
+class ImportTest(unittest.TestCase):
+    def test_the_module_needs_only_the_standard_library(self):
+        import subprocess
+        import sys
+        code = ("import sys, learnsubs.relay; "
+                "bad = sorted(m for m in sys.modules if m.split('.')[0] in ('fastapi', 'httpx', 'modal', 'starlette', "
+                "'numpy', 'torch')); print(bad); sys.exit(1 if bad else 0)")
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
