@@ -1,0 +1,234 @@
+import type { Item, StageFile, Track } from './bundle';
+
+// The timeline's geometry: which part of the audio's timeline is shown and how wide (a View), which tracks are lanes
+// and in what order, and how a lane's items stack. Times are ms on the audio's timeline; x is CSS px from the left of
+// the lanes' drawing area.
+
+export type View = { t0: number; t1: number; width: number };
+
+/** The closest the timeline zooms: a second across the view. */
+export const MIN_SPAN = 1000;
+/** Intervals overlapping in one lane stack into at most this many rows; the rest are drawn over them, translucent. */
+export const MAX_ROWS = 3;
+
+export const x = (view: View, ms: number) => ((ms - view.t0) / (view.t1 - view.t0)) * view.width;
+/** The time at `px`. */
+export const at = (view: View, px: number) => view.t0 + (px / view.width) * (view.t1 - view.t0);
+
+/** The whole film (`film` ms) across `width`. */
+export const fit = (film: number, width: number): View => ({ t0: 0, t1: Math.max(film, MIN_SPAN), width });
+
+/** `view` moved inside 0 .. film (where it fits; a span longer than the film starts at 0). */
+function inside(view: View, film: number): View {
+	const span = view.t1 - view.t0;
+	const t0 = Math.max(0, Math.min(view.t0, film - span));
+	return { t0, t1: t0 + span, width: view.width };
+}
+
+/** The view `factor` times closer (below 1: further), the time `atMs` kept under the same x; its span held between
+ * MIN_SPAN and the film (`film` ms), and the view inside the film. */
+export function zoom(view: View, factor: number, atMs: number, film = Infinity): View {
+	const span = view.t1 - view.t0;
+	const next = Math.min(Math.max(span / factor, MIN_SPAN), Math.max(film, MIN_SPAN));
+	const share = (atMs - view.t0) / span;
+	const t0 = atMs - share * next;
+	return inside({ t0, t1: t0 + next, width: view.width }, film);
+}
+
+/** The view moved `ms` later (earlier when negative), inside the film. */
+export const pan = (view: View, ms: number, film = Infinity): View =>
+	inside({ t0: view.t0 + ms, t1: view.t1 + ms, width: view.width }, film);
+
+/** The view moved so that `ms` is in it, a tenth of the way in, if it isn't already (the playhead's page turn). */
+export function follow(view: View, ms: number, film = Infinity): View {
+	if (ms >= view.t0 && ms <= view.t1) return view;
+	return pan(view, ms - (view.t1 - view.t0) / 10 - view.t0, film);
+}
+
+// The longest item of each items array visible has seen, so a long item starting before the view is found without a
+// scan of everything before it.
+const longest = new WeakMap<object, number>();
+
+/** The indices [from, to) of items (sorted by t0) that may overlap the view: every one that does is among them; those
+ * that start too early to are not, and one in range may still have ended before the view (check t1). */
+export function range(items: { t0: number; t1: number }[], view: Pick<View, 't0' | 't1'>): [number, number] {
+	let most = longest.get(items);
+	if (most === undefined) {
+		most = 0;
+		for (const i of items) most = Math.max(most, i.t1 - i.t0);
+		longest.set(items, most);
+	}
+	const first = (t: number, strict: boolean) => { // the first index whose t0 is at least t (above it, when strict)
+		let lo = 0, hi = items.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >> 1;
+			if (items[mid].t0 < t || (strict && items[mid].t0 === t)) lo = mid + 1;
+			else hi = mid;
+		}
+		return lo;
+	};
+	return [first(view.t0 - most, false), first(view.t1, true)];
+}
+
+/** The items overlapping the view (touching counts, so a point on its edge is in it), of items sorted by t0. */
+export function visible<T extends { t0: number; t1: number }>(items: T[], view: Pick<View, 't0' | 't1'>): T[] {
+	const [from, to] = range(items, view), out: T[] = [];
+	for (let k = from; k < to; k++) if (items[k].t1 >= view.t0) out.push(items[k]);
+	return out;
+}
+
+// Lane order inside a variant, then inside a translation: what the source was made from, down to the pages. A track
+// not named here follows those, in stage order.
+const VARIANT_ORDER = ['sound', 'chunks', 'songs', 'support', 'dropped', 'src.dropped', 'tr.dropped', 'src.raw', 'src.lines', 'src.words', 'boundaries.lines'];
+const TRANSLATION_ORDER = ['raw', 'dropped', 'lines', 'placed', 'words', 'units', 'boundaries.units', 'merged', 'boundaries.merged', 'pages', 'boundaries.pages'];
+const TRANSLATIONS = ['subtitles', 'gloss'];
+
+/** Where a track belongs: its variant (null for the run's own, as audio.level), its translation, and the rest of its
+ * id. A track id is <variant>.<side>.<what>. */
+export function place(id: string, variants: Iterable<string>): { variant: string | null; translation: string | null; what: string } {
+	const parts = id.split('.');
+	if (![...variants].includes(parts[0])) return { variant: null, translation: null, what: id };
+	if (TRANSLATIONS.includes(parts[1]) && parts.length > 2) return { variant: parts[0], translation: parts[1], what: parts.slice(2).join('.') };
+	return { variant: parts[0], translation: null, what: parts.slice(1).join('.') };
+}
+
+const empty = (t: Track) => (t.kind === 'level' ? !t.values?.length : !t.items?.length);
+const sorted = (items: Item[]) => items.every((i, k) => k === 0 || items[k - 1].t0 <= i.t0) ? items : [...items].sort((a, b) => a.t0 - b.t0);
+
+/** Every track with something in it, as a lane: the run's audio first, then each variant in stage order, its own
+ * tracks before its translations' (VARIANT_ORDER, TRANSLATION_ORDER), the run's other tracks last. Items are sorted
+ * by t0 (a copy where they weren't). */
+export function lanes(stages: StageFile[]): Track[] {
+	const variants: string[] = [], translations: string[] = [];
+	for (const s of stages) {
+		if (s.variant && !variants.includes(s.variant)) variants.push(s.variant);
+		if (s.translation && !translations.includes(s.translation)) translations.push(s.translation);
+	}
+	const keyed = stages.flatMap((s, k) => s.tracks.filter((t) => !empty(t)).map((t, j) => {
+		const p = place(t.id, variants);
+		const v = p.variant === null ? (t.id.startsWith('audio.') ? -1 : variants.length) : variants.indexOf(p.variant);
+		const tr = p.translation === null ? -1 : translations.indexOf(p.translation);
+		const order = p.translation === null ? VARIANT_ORDER : TRANSLATION_ORDER;
+		const rank = order.includes(p.what) ? order.indexOf(p.what) : order.length;
+		return { key: [v, tr, rank, k, j], track: t.items ? { ...t, items: sorted(t.items) } : t };
+	}));
+	keyed.sort((a, b) => { for (let i = 0; i < a.key.length; i++) if (a.key[i] !== b.key[i]) return a.key[i] - b.key[i]; return 0; });
+	return keyed.map((k) => k.track);
+}
+
+export type Group = { variant: string | null; translation: string | null; tracks: Track[] };
+/** Consecutive lanes of one variant and translation. */
+export function groups(tracks: Track[], variants: string[]): Group[] {
+	const out: Group[] = [];
+	for (const t of tracks) {
+		const { variant, translation } = place(t.id, variants), last = out.at(-1);
+		if (last && last.variant === variant && last.translation === translation) last.tracks.push(t);
+		else out.push({ variant, translation, tracks: [t] });
+	}
+	return out;
+}
+
+export type Rows = { row: Uint8Array; over: Uint8Array; count: number };
+/** Each item's row in its lane (items sorted by t0): the first whose last item has ended by its start; with none of
+ * MAX_ROWS free, it is `over` and drawn in the row ending first. */
+export function rows(items: Item[]): Rows {
+	const row = new Uint8Array(items.length), over = new Uint8Array(items.length), ends: number[] = [];
+	items.forEach((i, k) => {
+		let r = ends.findIndex((end) => end <= i.t0);
+		if (r < 0 && ends.length < MAX_ROWS) r = ends.push(i.t1) - 1;
+		else if (r < 0) {
+			over[k] = 1;
+			r = ends.indexOf(Math.min(...ends));
+		} else ends[r] = i.t1;
+		row[k] = r;
+	});
+	return { row, over, count: Math.max(1, ends.length) };
+}
+
+export const ROW = 17; // an interval row's height, px
+/** A lane's height in px: short for levels and points, a row per stacked row of intervals. */
+export const laneHeight = (track: Track, rowCount: number) => track.kind === 'level' ? 30 : track.kind === 'point' ? 16 : 3 + rowCount * ROW;
+
+/** The ruler's tick times: every 1, 2 or 5 of a power of ten ms, the smallest step at least `minPx` apart. */
+export function ticks(view: View, minPx: number): number[] {
+	const span = view.t1 - view.t0, least = (span * minPx) / view.width;
+	let step = 1;
+	for (let p = 1; step < least; p *= 10) step = [1, 2, 5, 10].map((m) => m * p).find((s) => s >= least) ?? 10 * p;
+	const out: number[] = [];
+	for (let t = Math.ceil(view.t0 / step) * step; t <= view.t1; t += step) out.push(t);
+	return out;
+}
+
+/** A time as m:ss.s (to the ms below a tenth of a second's step). */
+export function clock(ms: number, step = 100): string {
+	const sign = ms < 0 ? '-' : '', a = Math.abs(ms), m = Math.floor(a / 60_000), s = (a % 60_000) / 1000;
+	const digits = step < 100 ? 3 : step < 1000 ? 1 : 0;
+	return `${sign}${m}:${s.toFixed(digits).padStart(digits ? 3 + digits : 2, '0')}`;
+}
+
+/** A lane as drawn: its track, its top in the lanes' area and its height (px), and how its intervals stack. */
+export type Laid = { track: Track; top: number; height: number; stack: Rows | null };
+/** The top of an interval in `row`, from its lane's top, and every interval's height. */
+export const boxTop = (row: number) => 2 + row * ROW;
+export const BOX = ROW - 3;
+
+/** The lane's item under (px, py), py from the lane's top: an interval in that row holding px, else the nearest
+ * within 3 px (one in its own row before one drawn over it); a point within 4 px. Nothing in a level. */
+export function hit(lane: Laid, view: View, px: number, py: number): Item | undefined {
+	const items = lane.track.items;
+	if (!items || lane.track.kind === 'level') return undefined;
+	const slack = lane.track.kind === 'point' ? 4 : 3, t = at(view, px), near = ((view.t1 - view.t0) / view.width) * slack;
+	const [from, to] = range(items, { t0: t - near, t1: t + near });
+	const row = lane.track.kind === 'point' ? 0 : Math.max(0, Math.floor((py - 2) / ROW));
+	let best: Item | undefined, score = Infinity;
+	for (let k = from; k < to; k++) {
+		const i = items[k];
+		if (i.t1 < t - near || (lane.stack && lane.stack.row[k] !== row)) continue;
+		const off = t < i.t0 ? i.t0 - t : t > i.t1 ? t - i.t1 : 0;
+		const s = off + (lane.stack?.over[k] ? near / 2 : 0) + (off === 0 ? -(1 / (1 + i.t1 - i.t0)) : 0); // inside first, shortest first
+		if (s < score) [best, score] = [i, s];
+	}
+	return best;
+}
+
+/** A from link as a line: from the target's start at the middle of its box (a, y0) to the item's start at the middle of
+ * its own (b, y1). `moved`: the item doesn't start where its target does; `far`: it crosses an interval lane between. */
+export type Link = { from: string; to: string; a: number; b: number; y0: number; y1: number; moved: boolean; far: boolean };
+
+/** The middle of the k-th item's box, from its lane's top. */
+const middle = (lane: Laid, k: number) => lane.track.kind === 'interval' ? boxTop(lane.stack?.row[k] ?? 0) + BOX / 2 : lane.height / 2;
+
+const indexes = new WeakMap<Laid[], Map<string, { lane: number; at: number; item: Item }>>();
+/** Each item's reference, to its lane, its place in its lane and itself. */
+export function index(laid: Laid[]): Map<string, { lane: number; at: number; item: Item }> {
+	let out = indexes.get(laid);
+	if (!out) {
+		out = new Map();
+		laid.forEach((l, lane) => (l.track.items ?? []).forEach((item, at) => out!.set(`${l.track.id}/${item.id}`, { lane, at, item })));
+		indexes.set(laid, out);
+	}
+	return out;
+}
+
+/** The from links of the items in or near the view (a view's width either side) whose target is in a lane above. */
+export function links(laid: Laid[], view: View): Link[] {
+	const refs = index(laid), span = view.t1 - view.t0, out: Link[] = [];
+	laid.forEach((l, lane) => {
+		const items = l.track.items;
+		if (!items) return;
+		const near = { t0: view.t0 - span, t1: view.t1 + span }, [from, to] = range(items, near);
+		for (let k = from; k < to; k++) {
+			const i = items[k];
+			if (i.t1 < near.t0) continue;
+			for (const ref of i.from) {
+				const target = refs.get(ref);
+				if (!target || target.lane >= lane) continue;
+				const above = laid[target.lane];
+				out.push({ from: ref, to: `${l.track.id}/${i.id}`, a: x(view, target.item.t0), b: x(view, i.t0),
+					y0: above.top + middle(above, target.at), y1: l.top + middle(l, k), moved: target.item.t0 !== i.t0,
+					far: laid.slice(target.lane + 1, lane).some((between) => between.track.kind === 'interval') });
+			}
+		}
+	});
+	return out;
+}

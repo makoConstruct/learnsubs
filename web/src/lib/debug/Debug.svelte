@@ -4,15 +4,20 @@
 	import { page } from '$app/state';
 	import NewRun from './NewRun.svelte';
 	import StageRail from './StageRail.svelte';
-	import { listRuns, loadStage, stageKey, startRun, usd, watch, type Manifest, type RunEntry, type Selection, type Stage, type StageFile } from './bundle';
+	import Inspector from './Inspector.svelte';
+	import Timeline from './Timeline.svelte';
+	import type { View } from './view';
+	import { SERVER, listRuns, loadStage, stageKey, startRun, usd, watch, type Manifest, type RunEntry, type Selection, type Stage, type StageFile } from './bundle';
 
 	// The learnsub debugger (only under `npm run debug`): the runs `python -m learnsubs.debug serve` keeps, one run's
 	// stages and their files, and a form for a new run. It owns the run shown, its stage files and the selection.
 	let runs = $state<RunEntry[]>([]), runsError = $state('');
 	// The run shown; `k` starts its watch again when the same run is started again.
 	let shown = $state<{ run: string; k: number } | null>(null);
-	let manifest = $state<Manifest | null>(null), files = $state<Record<string, StageFile>>({}), readError = $state('');
+	let manifest = $state<Manifest | null>(null), files = $state.raw<Record<string, StageFile>>({}), readError = $state('');
 	let selected = $state<string | null>(null), making = $state(false);
+	// The timeline's: what part of the run it shows, the selected item's reference, the cursor (ms) and its boundary lanes.
+	let view = $state.raw<View>(), item = $state<string | null>(null), cursor = $state(0), boundaries = $state(true);
 
 	const entry = $derived(runs.find((r) => r.run === manifest?.run));
 	const spent = $derived(manifest ? manifest.stages.reduce((sum, s) => sum + s.usd, 0) : 0);
@@ -50,6 +55,7 @@
 		if (!shown) return;
 		const run = shown.run, abort = new AbortController();
 		manifest = null; files = {}; selected = null; readError = '';
+		view = undefined; item = null; cursor = 0;
 		const changed = (before: Manifest | null, s: Stage) =>
 			JSON.stringify(before?.stages.find((b) => stageKey(b) === stageKey(s))) !== JSON.stringify(s);
 		const stop = watch(run, async (m) => {
@@ -85,6 +91,8 @@
 	const started = (run: string) => { show(run); void refreshRuns(); };
 	const current = $derived(manifest?.stages.find((s) => stageKey(s) === selected));
 	const currentFile = $derived(current?.file ? files[current.file] : undefined);
+	const loaded = $derived(manifest ? manifest.stages.flatMap((s) => (s.file && files[s.file] ? [files[s.file]] : [])) : []);
+	const focus = $derived(selected ? { key: selected, tracks: currentFile?.tracks.map((t) => t.id) ?? [] } : null);
 </script>
 
 <div class="debugger">
@@ -115,18 +123,14 @@
 		<aside>
 			{#if manifest}<StageRail stages={manifest.stages} {selected} onselect={(k) => (selected = k)} />{/if}
 		</aside>
-		<section class="main">
+		<section class="main" class:split={!making && !!manifest}>
 			{#if making}
 				<NewRun onstarted={started} />
-			{:else if current}
-				<h2>{stageKey(current)} <span class="dim">{current.file ?? 'no file'}</span></h2>
-				{#if currentFile}
-					<ul class="tracks">
-						{#each currentFile.tracks as t (t.id)}<li><code>{t.id}</code> <span class="dim">{t.kind}, {t.kind === 'level' ? `${t.values?.length ?? 0} values every ${t.step_ms} ms` : `${t.items?.length ?? 0} items`}</span></li>{/each}
-						{#if currentFile.matchings.length}<li><span class="dim">{currentFile.matchings.length} matchings</span></li>{/if}
-					</ul>
-					{#if Object.keys(currentFile.data).length}<details><summary>data</summary><pre>{JSON.stringify(currentFile.data, null, 1)}</pre></details>{/if}
-				{/if}
+			{:else if manifest}
+				<Timeline stages={loaded} variants={manifest.variants} duration={manifest.film.duration_ms} {focus}
+					audio={manifest.audio && shown ? `${SERVER}/runs/${encodeURIComponent(shown.run)}/audio` : null}
+					bind:view bind:selected={item} bind:cursor bind:boundaries />
+				<Inspector stages={loaded} ref={item} stage={currentFile} onselect={(ref) => (item = ref)} />
 			{/if}
 		</section>
 	</div>
@@ -153,8 +157,7 @@
 	.body { display: grid; grid-template-columns: 330px minmax(0, 1fr); min-height: 0; }
 	aside { border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; padding: 6px 4px 0; }
 	.main { overflow: auto; padding: 8px 12px; min-width: 0; }
-	h2 { font-size: 13px; margin: 0 0 6px; }
+	.main.split { display: grid; grid-template-rows: minmax(0, 1fr) minmax(120px, 32%); overflow: hidden; padding: 0; }
+	.main.split > :global(.inspector) { border-top: 1px solid var(--rule); }
 	.dim { color: var(--dim); font-weight: normal; }
-	.tracks { margin: 0 0 6px; padding-left: 18px; }
-	pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>
