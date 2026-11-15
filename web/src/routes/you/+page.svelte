@@ -60,6 +60,28 @@
 		}
 		relayBusy = false;
 	}
+	// Accounts you support, and who supports you (supports.ts). Limits are typed in dollars and kept in µUSD.
+	const supports = useQuery(api.supports.mine, () => (account.signedIn ? {} : 'skip'));
+	const micros = (dollars: string) => Math.round(Number(dollars) * 1e6);
+	let supportEmail = $state(''), supportLimit = $state(''), supportBusy = $state(false), supportError = $state('');
+	let supportAsk = $state(''), supportNote = $state(''); // asked: the email with credit of its own; note: the one not signed up yet
+	async function supportAdd(anyway = false) {
+		supportError = supportNote = '';
+		const email = supportEmail.trim(), limit = micros(supportLimit);
+		if (!Number.isSafeInteger(limit) || limit < 0) return;
+		supportBusy = true;
+		try {
+			const added = await client.mutation(api.supports.add, { email, limit, anyway });
+			supportAsk = added === 'hasCredit' ? email : '';
+			if (added === 'notSignedUp') supportNote = email;
+			if (added !== 'hasCredit') supportEmail = supportLimit = '';
+		} catch (e) { supportError = errorText(e); }
+		supportBusy = false;
+	}
+	async function supportDo(run: () => Promise<unknown>) {
+		supportError = '';
+		try { await run(); } catch (e) { supportError = errorText(e); }
+	}
 	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	const fromBrowser = browserLanguages();
 	// Derived: a language with a second script names itself in the one the viewer reads, which a switch below changes.
@@ -86,6 +108,9 @@
 	{#if signedIn}
 		{#if me.data}
 			<p>{me.data.email} · <strong>{t('site.you.balance', { amount: usd(me.data.balance) })}</strong> · <button class="linkbtn" onclick={() => account.signOut()}>{t('site.you.signOut')}</button></p>
+			{#if supports.data?.supportedBy}{@const by = supports.data.supportedBy}
+				<p class="small">{t('site.you.supportedBy', { email: by.email, limit: usd(by.limit) })}{#if by.usedUp}{' '}{t('site.you.supportUsedUp')}{/if}</p>
+			{/if}
 		{:else}
 			<p class="dim small">{t('make.job.loading')}</p>
 		{/if}
@@ -146,6 +171,33 @@
 </section>
 
 {#if signedIn}
+	<section class="section measure" id="supported">
+		<h3>{t('site.you.supported')}</h3>
+		{#if supports.data?.supporting.length}
+			{#each supports.data.supporting as s (s._id)}
+				<div class="supporting">
+					<div>{s.email}</div>
+					{#if !s.signedUp}<div class="dim small">{t('site.you.supportNotSignedUp', { email: s.email })}</div>{/if}
+					<div class="row small"><span class="dim">{t('site.you.supportSpent', { spent: usd(s.spent), limit: usd(s.limit) })}</span>
+						<input class="limit" type="number" min="0" step="0.01" aria-label={t('site.you.supportLimit')} value={s.limit / 1e6}
+							onchange={(e) => { const limit = micros(e.currentTarget.value); if (Number.isSafeInteger(limit) && limit >= 0) supportDo(() => client.mutation(api.supports.setLimit, { id: s._id, limit })); }} />
+						<button class="linkbtn" onclick={() => supportDo(() => client.mutation(api.supports.stop, { id: s._id }))}>{t('site.you.supportStop')}</button></div>
+				</div>
+			{/each}
+		{/if}
+		<form class="enter" style="margin-top:10px" onsubmit={(e) => { e.preventDefault(); supportAdd(); }}>
+			<input type="email" autocomplete="off" placeholder={t('site.you.email')} aria-label={t('site.you.email')} required bind:value={supportEmail} oninput={() => (supportAsk = '')} />
+			<input type="number" min="0" step="0.01" placeholder={t('site.you.supportLimit')} aria-label={t('site.you.supportLimit')} required bind:value={supportLimit} />
+			<div class="row"><button class="btn small" disabled={supportBusy}>{t('site.you.supportAdd')}</button></div>
+		</form>
+		{#if supportAsk}
+			<p class="small" role="alert">{t('site.you.supportHasCredit', { email: supportAsk })}
+				<button class="linkbtn" disabled={supportBusy} onclick={() => supportAdd(true)}>{t('site.you.supportAnyway')}</button></p>
+		{/if}
+		{#if supportNote}<p class="small" role="status">{t('site.you.supportNotSignedUp', { email: supportNote })}</p>{/if}
+		{#if supportError}<p class="error small" role="alert">{supportError}</p>{/if}
+	</section>
+
 	<section class="section measure">
 		<h3>{t('site.you.relay')}</h3>
 		<p class="dim small">{t('site.you.relayIntro')}</p>
@@ -176,6 +228,9 @@
 	.enter { display:grid; gap:8px; max-width:420px; }
 	.enter input, .enter textarea { font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
 	.enter .row { display:flex; gap:8px; flex-wrap:wrap; }
+	.supporting { margin-block:0 16px; }
+	.supporting .row { display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center; margin-top:4px; }
+	input.limit { width:7em; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:4px 6px; }
 	.enter textarea.mono { font:13px var(--mono); resize:vertical; }
 	.enter label, .enter .hint { margin:0; }
 	select { display:block; width:100%; max-width:420px; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }

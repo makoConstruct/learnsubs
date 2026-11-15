@@ -618,6 +618,7 @@
 					{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })}{' '}{/if}{t('make.get.offerSignIn')}
 					{:else if o.kind === 'paid'}{t('make.get.offerPaid', { low: usd(o.low), high: usd(o.high), balance: usd(o.balance) })}
 					{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
+					{#if 'usedUp' in o && o.usedUp}{' '}{t('site.you.supportUsedUp')}{/if}
 				</p>
 				<!-- Here, not on the account page: everything chosen above stays as it is while the link is opened. -->
 				{#if o.kind === 'signIn'}<SignIn />{/if}

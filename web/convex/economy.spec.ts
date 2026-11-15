@@ -15,7 +15,7 @@ vi.mock('./r2', () => ({ r2: {
 } }));
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
-	'./economy.ts': () => import('./economy'), './settings.ts': () => import('./settings'),
+	'./economy.ts': () => import('./economy'), './settings.ts': () => import('./settings'), './supports.ts': () => import('./supports'),
 	'./jobs.ts': () => import('./jobs'), './entries.ts': () => import('./entries'), './push.ts': () => import('./push')
 };
 const USD = 1_000_000;
@@ -609,6 +609,45 @@ describe('the daily allowance', () => {
 		expect(nzDay(Date.UTC(2026, 11, 31, 11, 0))).toBe('2027-01-01');
 		expect(nzDay(Date.UTC(2026, 5, 30, 11, 59))).toBe('2026-06-30');
 		expect(nzDay(Date.UTC(2026, 5, 30, 12, 0))).toBe('2026-07-01');
+	});
+});
+
+describe('supported accounts', () => {
+	const asked = { lang: 'ja' as const, minutes: 90, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false };
+	it('the supporter pays until the month\'s limit would be passed, then the account pays, and is told', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0 });
+		const mum = await user(t, 100 * USD, 'mum@example.com'), kid = await user(t, 10 * USD, 'kid@example.com');
+		// The kid's own credit would ask; supporting anyway.
+		expect(await as(t, mum).mutation(api.supports.add, { email: 'Kid@Example.com', limit: high(0) + USD / 2 })).toBe('hasCredit');
+		expect(await as(t, mum).mutation(api.supports.add, { email: 'Kid@Example.com', limit: high(0) + USD / 2, anyway: true })).toBe('added');
+		const first = await started(as(t, kid));
+		expect(await job(t, first)).toMatchObject({ userId: kid, payer: mum });
+		expect(await as(t, kid).query(api.economy.offer, asked)).toMatchObject({ kind: 'paid', usedUp: true, balance: 10 * USD });
+		await end(t, first, 'done', 1);
+		expect(await balance(t, mum)).toBe(100 * USD - USD);
+		expect(await balance(t, kid)).toBe(10 * USD);
+		expect(await as(t, mum).query(api.supports.mine, {})).toMatchObject({ supporting: [{ email: 'kid@example.com', spent: USD, signedUp: true }], supportedBy: null });
+		// The second would pass the limit: the kid's own.
+		const second = await started(as(t, kid));
+		expect((await job(t, second)).payer).toBeUndefined();
+		await end(t, second, 'done', 1);
+		expect(await balance(t, kid)).toBe(9 * USD);
+		expect((await as(t, kid).query(api.supports.mine, {}))!.supportedBy).toMatchObject({ email: 'mum@example.com', usedUp: false });
+	});
+	it('an email nobody has signed up with is supported once they do; one account has one supporter', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0 });
+		const mum = await user(t, 100 * USD, 'mum@example.com'), dad = await user(t, 100 * USD, 'dad@example.com');
+		expect(await as(t, mum).mutation(api.supports.add, { email: 'kid@example.com', limit: 50 * USD })).toBe('notSignedUp');
+		await expect(as(t, dad).mutation(api.supports.add, { email: 'kid@example.com', limit: USD })).rejects.toMatchObject({ data: { code: 'support.taken' } });
+		await expect(as(t, mum).mutation(api.supports.add, { email: 'mum@example.com', limit: USD })).rejects.toMatchObject({ data: { code: 'support.self' } });
+		const kid = await user(t, 0, 'kid@example.com');
+		expect(await job(t, await started(as(t, kid)))).toMatchObject({ payer: mum });
+		const [s] = (await as(t, mum).query(api.supports.mine, {}))!.supporting;
+		await expect(as(t, dad).mutation(api.supports.stop, { id: s._id })).rejects.toMatchObject({ data: { code: 'support.notYours' } });
+		await as(t, mum).mutation(api.supports.stop, { id: s._id });
+		expect(await as(t, kid).query(api.economy.offer, asked)).toEqual(expect.not.objectContaining({ usedUp: true }));
 	});
 });
 

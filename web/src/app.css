@@ -15,12 +15,12 @@ colour meanings
 :root{
   --bg:#ffffff; --ink:#111111; --dim:#6b6b6b; --rule:#dcdcdc; --soft:#f2f2f1; --head-pattern-color:#efefed;
   --acc:#8fb0ff; --warn:#a3360f; --caution:#d9730d;
-  --head-bg:var(--bg); --head-pad-top:26px; --head-pad-bottom:19px;
-  --head-pattern-scale:1;
-  --screen:#000000; --player-frame:#1c1918; --player-controls:#1c1918; --player-side:#100d0b; /* the home page's clip and the player: dark in both themes */
+  --head-bg:var(--bg); --head-pad-top:19px; --head-pad-bottom:19px;
+  --head-pattern-scale:0.6;
+  --screen:#000000; --player-frame:hsl(17.1 7.9% 10.2%); --player-controls:hsl(17.1 6.1% 10.2%); --player-side:#100d0b; /* the home page's clip and the player: dark in both themes */
   --brand-size:58px; --brand-weight:700; --brand-tracking:-.025em; --text-size:16px;
-  --line:3px;
-  --thick-line:6px;
+  --line:5px;
+  --thick-line:7px;
   --sans:"IBM Plex Sans",system-ui,sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,monospace;
   --jp:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;
@@ -29,9 +29,9 @@ colour meanings
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){color-scheme:dark;--bg:#111110;--ink:#ecebea;--dim:#9a918b;--rule:#312d2b;--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:#201e1d;--acc:#8fb0ff;--warn:#f0a07a;--caution:#d5700b}
+  :root:not([data-theme="light"]){color-scheme:dark;--bg:#111110;--ink:#ecebea;--dim:hsl(25 6.7% 57.5%);--rule:#312d2b;--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:#201e1d;--acc:#8fb0ff;--warn:#f0a07a;--caution:#d5700b}
 }
-:root[data-theme="dark"]{color-scheme:dark;--bg:#111110;--ink:#ecebea;--dim:#9a918b;--rule:#312d2b;--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:#201e1d;--acc:#8fb0ff;--warn:#f0a07a;--caution:#d5700b}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111110;--ink:#ecebea;--dim:hsl(25 6.7% 57.5%);--rule:#312d2b;--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:#201e1d;--acc:#8fb0ff;--warn:#f0a07a;--caution:#d5700b}
 
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:var(--head-compact,84px)} /* the fixed header's compact height, once measured */
