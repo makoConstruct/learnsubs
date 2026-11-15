@@ -16,6 +16,9 @@ the run's bundle and job directory as they are, as text or --json:
     python -m learnsubs.debug decisions RUN [--rule=NAME]            every decision the stages traced (query.py)
     python -m learnsubs.debug disagreements RUN [--kind=K]           the two sources' pairs that aren't equal
     python -m learnsubs.debug show RUN --at=M:SS [--span=S]          everything at a moment, in time order
+    python -m learnsubs.debug corpus list | run [NAMES] | score      the film list (corpus.json beside the films), each
+                                                                     film run from both sources, every film's score
+                                                                     (corpus.py)
 
 A run first prints the choice it will start on (each decision, its rule, and whether a flag changed it) and, at a
 terminal, asks before it starts (--yes doesn't). It prints its stages as they change, then its bundle, what validate found wrong with it and what it spent; it exits
@@ -195,6 +198,9 @@ def main(argv=None) -> int:
         from . import query
         return {"show": query.main_show, "decisions": query.main_decisions,
                 "disagreements": query.main_disagreements}[argv[0]](argv[1:])
+    if argv[:1] == ["corpus"]:
+        from . import corpus
+        return corpus.main(argv[1:])
     args = parser().parse_args(argv)
     out = sys.stdout  # the terminal's: while the job runs, sys.stdout is its log (report.LogLines)
     runs = (args.runs or launch.default_runs()).resolve()
@@ -216,12 +222,19 @@ def main(argv=None) -> int:
     if not agreed(args):
         print("not started", file=out)
         return 1
+    return made(planned, out)[0]
+
+
+def made(planned: dict, out) -> tuple[int, float]:
+    """A planned run (launch.plan's) made, its stages printed on `out` as they change, then its bundle, what validate
+    found wrong with it and what it spent. Returns the command's exit status (0: it ended done and its bundle is
+    sound; 130: interrupted; else 1) and what it spent, in dollars. (corpus.py makes each film with this.)"""
     started = time.monotonic()
     try:
         run = launch.Launch(planned, on_build=Progress(out, planned["run_dir"])).start()
     except launch.Refused as e:  # the relay's grant could not be minted
         print(f"refused: {e}", file=sys.stderr)
-        return 1
+        return 1, 0.0
     if planned["options"]["relay"]:
         o = planned["options"]
         print(f"relayed, under a grant of ${o['capUsd']:g} until {o['expires']}; alignment {o['align']}", file=out,
@@ -230,7 +243,7 @@ def main(argv=None) -> int:
         run.watch()
     except KeyboardInterrupt:  # watch has ended the bundle as failed
         print("interrupted", file=sys.stderr)
-        return 130
+        return 130, 0.0
     manifest = bundle.load_json(run.bundle / "manifest.json") if run.bundle else None
     problems = bundle.validate(run.bundle) if run.bundle else ["no bundle was made"]
     spent = sum(s["usd"] for s in manifest["stages"]) if manifest else 0.0
@@ -239,7 +252,7 @@ def main(argv=None) -> int:
     print(f"bundle {run.bundle}", file=out)
     print("valid" if not problems else "problems:\n" + "\n".join(f"  {p}" for p in problems), file=out)
     print(f"{run.state} in {time.monotonic() - started:.1f}s, spent ${spent:.4f}", file=out, flush=True)
-    return 0 if run.state == "done" and not problems else 1
+    return (0 if run.state == "done" and not problems else 1), spent
 
 
 if __name__ == "__main__":
