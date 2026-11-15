@@ -16,9 +16,9 @@ token, which is therefore never in the run's environment, files or logs, and:
   refusal, which says which it might be, and `refused` holds it for the launcher to end the run with.
 
 RelayedAligner is the CTC aligner with its GPU step through the relay (POST /relay/ctc/<model>, then GET
-/relay/ctc/call/<handle> until it is done). Its gpu_seconds, which the job's align spend is, are what the relay reports
-to the site for each call it spawns (relay.ctc_estimate): an estimate, which the trace notes (align.estimate) so the
-bundle marks it."""
+/relay/ctc/call/<handle> until it is done). Its gpu_seconds, which the job's align spend is, are the relay's estimate
+for each call it spawns (relay.ctc_estimate, which the relay reports to the site, logging a report that fails), which
+the trace notes (align.estimate) so the bundle marks it."""
 import base64
 import contextlib
 import hmac
@@ -49,7 +49,8 @@ POLL_S = 2.0
 CTC_MARGIN_S = 120  # past the CTC app's own timeout, before a relayed CTC call is given up
 ATTEMPTS = 4  # a spawn's tries, and a poll's failures in a row before the call is given up
 # The header on an answer the forwarder made itself because the relay gave none: "unreached" when the request never
-# reached the relay (it couldn't connect), "unanswered" when it may have (it went unanswered), so may have been acted on.
+# reached the relay (it couldn't connect), "unanswered" when it may have (it went unanswered, or was answered with a
+# redirect to a result that couldn't be fetched), so may have been acted on.
 FORWARDER = "X-Learnsubs-Forwarder"
 REFUSED = {
     401: "the relay refused the grant (401): it has expired (a grant lasts --minutes, 60 by default) or its token isn't "
@@ -141,15 +142,18 @@ class Forwarder:
         if self.refusal:
             return self.refusal
         auth = {"Authorization": f"Bearer {self.token}"}
+        asked = self.client.build_request(method, self.relay + path, content=body,
+                                          headers={**auth, **({"Content-Type": ctype} if ctype else {})})
         try:
-            r = self.client.request(method, self.relay + path, content=body,
-                                    headers={**auth, **({"Content-Type": ctype} if ctype else {})})
+            r = self.client.send(asked)
             waited, redirected = time.monotonic() + RESULT_WAIT_S, bool(r.history)
             while r.status_code == 202 and redirected and time.monotonic() < waited:  # a result URL, not yet done
                 time.sleep(POLL_S)
                 r = self.client.get(r.url, headers=auth if origin(r.url) == origin(httpx.URL(self.relay)) else None)
         except httpx.HTTPError as e:  # as a gateway would: the modules retry a 502 as they retry a transport error
-            reached = "unreached" if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)) else "unanswered"
+            # Unreached only if the request that failed is the one asked, not a redirect's or a poll's after an answer
+            connect = isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout))
+            reached = "unreached" if connect and e.request is asked else "unanswered"
             return (502, "application/json", json.dumps({"error": f"the relay didn't answer: {type(e).__name__}"}).encode(),
                     {FORWARDER: reached})
         if r.status_code in REFUSED:
@@ -228,8 +232,8 @@ class RelayedAligner(CtcAligner):
     """The CTC aligner whose GPU step is the deployed CTC app's, called through the relay (credentials.provider(): the
     run's Forwarder) instead of Modal's client: each batch is posted to /relay/ctc/<model>, at most the model's
     max_containers at once, and its handle polled until it is done, for at most the CTC app's timeout and a margin.
-    Its gpu_seconds are the GPU seconds of the estimate the relay reports to the site for each call it spawns, added as
-    it is spawned, so the job's align spend is what the relay counted against the grant."""
+    Its gpu_seconds are the GPU seconds of the relay's estimate for each call it spawns, added as it is spawned, so the
+    job's align spend is what the relay counts against the grant (when its report reaches the site)."""
 
     def __init__(self, spec, vocab: dict[str, int]):
         super().__init__(spec, vocab, remote=True)
@@ -257,7 +261,7 @@ class RelayedAligner(CtcAligner):
                 yield result
 
     def bill(self, calls: list[dict]) -> str:
-        return f"; ${self.estimated_usd:.4f} estimated, as the relay reported it to the site"
+        return f"; ${self.estimated_usd:.4f} estimated, as the relay estimates it"
 
     def spawn(self, client, batch: list, columns: list[int] | None) -> str:
         """The handle of the CTC call the relay spawned on `batch`, its estimate added to gpu_seconds. Retried only

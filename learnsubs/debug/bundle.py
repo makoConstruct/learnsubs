@@ -114,7 +114,7 @@ class Job:
         self.skipped, self.failure = {}, None  # {translation: (stage, error, code, at)}; (error, code) of `failed`
         self.logs, self.usd, self.counts, self.checks = {}, {}, {}, {}
         self.shared = {}  # stage: the fields that hold a value shared by translations, or a split of one
-        # Stages whose spend holds an estimate: a relayed alignment's, as the relay reported it (RelayedAligner)
+        # Stages whose spend holds an estimate: a relayed alignment's, as the relay estimates it (RelayedAligner)
         self.estimated = {("align", None)} if any(r.get("kind") == "align.estimate" for _, r in self.records) else set()
         self.tally()
 
