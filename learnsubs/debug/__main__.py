@@ -11,6 +11,8 @@ docs/superpowers/specs/2026-11-15-learnsub-debugger-design.md).
 and what a pipeline round reads a run with (docs/superpowers/specs/2026-11-16-pipeline-rounds-design.md), each from
 the run's bundle and job directory as they are, as text or --json:
 
+    python -m learnsubs.debug score RUN [--against=prev|N|none]      the scorecard of a job: invariants, what moved
+                                                                     against the job before, every number (score.py)
     python -m learnsubs.debug decisions RUN [--rule=NAME]            every decision the stages traced (query.py)
     python -m learnsubs.debug disagreements RUN [--kind=K]           the two sources' pairs that aren't equal
     python -m learnsubs.debug show RUN --at=M:SS [--span=S]          everything at a moment, in time order
@@ -186,6 +188,9 @@ def main(argv=None) -> int:
     if argv[:1] == ["jobs"]:
         from . import fetch
         return fetch.list_main(argv[1:])  # jobs [N] [--env=FILE]
+    if argv[:1] == ["score"]:
+        from . import score
+        return score.main(argv[1:])
     if argv and argv[0] in ("show", "decisions", "disagreements"):
         from . import query
         return {"show": query.main_show, "decisions": query.main_decisions,
