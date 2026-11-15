@@ -1,10 +1,11 @@
 """The relay (learnsubs/relay.py): its token check, path allow-list and cost, and its routes with the provider, the
 spend reports and the CTC app faked. The route tests need fastapi, which only the endpoint's image installs."""
+import asyncio
 import base64
+import contextlib
 import hashlib
 import hmac
 import io
-import asyncio
 import json
 import logging
 import threading
@@ -199,6 +200,8 @@ class TranscriptionRequestTest(unittest.TestCase):
                        self.fields(model=None) + [("file", clip)],
                        self.fields() + [("stream", "true"), ("file", clip)],
                        self.fields() + [("model", "another"), ("file", clip)],
+                       self.fields(model="openai/whisper-1") + [("file", clip)],
+                       self.fields(model="elevenlabs/scribe-v2:online") + [("file", clip)],
                        self.fields(**{"timestamp_granularities[]": ["word", "word"]}) + [("file", clip)],
                        self.fields(**{"timestamp_granularities[]": ["char"]}) + [("file", clip)],
                        self.fields(),
@@ -240,6 +243,168 @@ class HandleTest(unittest.TestCase):
                 relay.open_handle(SECRET, g, handle)
         with self.assertRaises(PermissionError):
             relay.open_handle("another-secret", "g1", h)
+
+
+class Sent(Exception):
+    """Raised by a fake provider once it has kept what it was sent: the module asks nothing more."""
+
+
+def chat_bodies() -> list[dict]:
+    """The chat requests gloss and readings send (readings' second with the seed it asks again with)."""
+    import tempfile
+    from pathlib import Path
+
+    from learnsubs import gloss, langs, readings
+    from learnsubs.text import Cue
+    sent = []
+
+    async def post(client, sem, body, what):
+        sent.append(json.loads(json.dumps(body)))
+        if what == "readings" and "seed" not in body:
+            return {"choices": [{"message": {"content": "not the lines"}}]}  # asked again, with a seed
+        raise Sent
+    arabic = langs.get("ar")
+    with tempfile.TemporaryDirectory() as temp, mock.patch.object(gloss, "CACHE", Path(temp)), \
+            mock.patch.object(readings, "CACHE", Path(temp)), mock.patch.object(gloss, "post", post), \
+            mock.patch.object(readings, "post", post):
+        for ask in (gloss.gloss_batch(None, None, langs.get("ja"), langs.translation("en"), [], [Cue(0, 1, "駅")],
+                                      gloss.Tally()),
+                    readings._batch(None, None, arabic, [("مرحبا", arabic.tokenize("مرحبا"))],
+                                    gloss.Tally())):
+            with contextlib.suppress(Sent):
+                asyncio.run(ask)
+    return sent
+
+
+def jev_bodies(questions: int) -> list[dict]:
+    """The Jev requests jev.Jev.ask sends for `questions` questions."""
+    import tempfile
+    from pathlib import Path
+
+    from learnsubs import jev
+    sent = []
+
+    async def post(self, body):
+        sent.append(json.loads(json.dumps(body)))
+        raise Sent
+
+    async def ask():
+        j = jev.Jev()
+        try:
+            with contextlib.suppress(Sent):
+                await j.ask("state", {f"q{k}": {"type": "score"} for k in range(questions)})
+        finally:
+            await j.close()
+    with tempfile.TemporaryDirectory() as temp, mock.patch.object(jev, "CACHE", Path(temp)), \
+            mock.patch.object(jev, "provider", return_value=("http://relay", "t")), \
+            mock.patch.object(jev.Jev, "_post", post):
+        asyncio.run(ask())
+    return sent
+
+
+def transcription_fields(lang, prompt=None) -> list[tuple[str, object]]:
+    """The form transcribe_clip sends for `lang`, as the relay's route parses it."""
+    from pathlib import Path
+
+    from learnsubs import transcribe
+    sent = []
+
+    class Client:
+        def post(self, url, headers, files, data):
+            sent.append((files, data))
+            raise Sent
+    clip = wav()
+    with mock.patch.object(transcribe, "CACHE", None), mock.patch.object(transcribe, "provider",
+                                                                         return_value=("http://relay", "t")), \
+            mock.patch.object(transcribe.subprocess, "run", return_value=mock.Mock(stdout=clip)), \
+            contextlib.suppress(Sent):
+        transcribe.transcribe_clip(Client(), Path("film.wav"), 0, 1, lang, prompt)
+    [(files, data)] = sent
+    name, f, ctype = files["file"]
+    return ([(k, x) for k, v in data.items() for x in (v if isinstance(v, list) else [v])]
+            + [("file", (name, ctype, f.read()))])
+
+
+class PipelineRequestsTest(unittest.TestCase):
+    """The relay takes what the pipeline's own modules send, and its allow-lists are theirs: a change there fails here
+    rather than refusing a relayed run."""
+
+    def test_the_allowed_values_are_the_pipelines(self):
+        from learnsubs import gloss, jev, langs
+        self.assertEqual(relay.CHAT_MODELS, (gloss.MODEL,))
+        self.assertEqual({b["model"] for b in chat_bodies()}, {gloss.MODEL})  # readings posts with gloss's
+        self.assertEqual(relay.MAX_TOKENS, max(b["max_tokens"] for b in chat_bodies()))
+        self.assertEqual((relay.JEV_MODEL, relay.MAX_QUESTIONS), (jev.MODEL, jev.MAX_QUESTIONS))
+        self.assertEqual(set(relay.TRANSCRIBERS), {langs.get(code).transcriber for code in langs.SPOKEN})
+        self.assertEqual(len(relay.TRANSCRIBERS), len(set(relay.TRANSCRIBERS)))
+
+    def test_what_gloss_and_readings_send_is_taken(self):
+        bodies = chat_bodies()
+        self.assertEqual([("seed" in b, b["max_tokens"]) for b in bodies],
+                         [(False, 8000), (False, 16000), (True, 16000)])
+        for body in bodies:
+            with self.subTest(body["max_tokens"], seed=body.get("seed")):
+                relay.json_request("chat/completions", json.dumps(body).encode())
+
+    def test_what_jev_sends_is_taken(self):
+        bodies = jev_bodies(2 * relay.MAX_QUESTIONS + 1)
+        self.assertEqual(sorted(len(b["questions"]) for b in bodies), [1, relay.MAX_QUESTIONS, relay.MAX_QUESTIONS])
+        for body in bodies:
+            relay.json_request("systemone", json.dumps(body, ensure_ascii=False).encode())
+
+    def test_what_transcribe_clip_sends_is_taken_for_every_language(self):
+        from learnsubs import langs
+        for code in langs.SPOKEN:
+            with self.subTest(code):
+                relay.transcription_request(transcription_fields(langs.get(code), prompt="僕は"))
+        relay.transcription_request(transcription_fields(langs.get("ja")))
+
+
+CHAT = {"model": "deepseek/deepseek-v4-flash", "messages": [{"role": "user", "content": "僕"}],
+        "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000,
+        "reasoning": {"enabled": False}}
+JEV = {"model": "jev-latest", "state": "s", "questions": {"q": {"type": "score"}}}
+
+
+class JsonRequestTest(unittest.TestCase):
+    def refused(self, path, body):
+        with self.subTest(path=path, body=body), self.assertRaises(ValueError):
+            relay.json_request(path, body if isinstance(body, bytes) else json.dumps(body).encode())
+
+    def test_a_chat_request_for_another_model_or_more_output_is_refused(self):
+        relay.json_request("chat/completions", json.dumps({**CHAT, "max_tokens": relay.MAX_TOKENS}).encode())
+        unbounded = {k: v for k, v in CHAT.items() if k != "max_tokens"}  # bounded by the model's own most
+        relay.json_request("chat/completions", json.dumps(unbounded).encode())
+        for body in ({**CHAT, "model": "openai/o1-pro"}, {k: v for k, v in CHAT.items() if k != "model"},
+                     {**CHAT, "model": [CHAT["model"]]}, {**CHAT, "model": CHAT["model"] + ":online"},
+                     {**CHAT, "max_tokens": relay.MAX_TOKENS + 1}, {**CHAT, "max_tokens": 0},
+                     {**CHAT, "max_tokens": 8000.0}, {**CHAT, "max_tokens": True}, {**CHAT, "max_tokens": None}):
+            self.refused("chat/completions", body)
+
+    def test_a_field_the_pipeline_doesnt_send_is_refused(self):
+        # Another model to fall back on, a paid plugin, a provider of its choosing, more answers, a stream.
+        for extra in ({"models": ["openai/o1-pro"]}, {"plugins": [{"id": "web"}]}, {"provider": {"order": ["x"]}},
+                      {"n": 8}, {"max_completion_tokens": 10 ** 6}, {"stream": True}, {"stream": False}):
+            self.refused("chat/completions", {**CHAT, **extra})
+            self.refused("systemone", {**JEV, **extra})
+
+    def test_a_field_twice_is_refused_wherever_it_is(self):
+        # The provider might read the first where this reads the last.
+        self.refused("chat/completions", b'{"model": "openai/o1-pro", "model": "deepseek/deepseek-v4-flash"}')
+        self.refused("systemone", b'{"model": "jev-latest", "state": "s", "questions": {"q": {}, "q": {}}}')
+
+    def test_a_jev_request_for_another_model_or_more_questions_is_refused(self):
+        relay.json_request("systemone", json.dumps(
+            {**JEV, "questions": {f"q{k}": {"type": "score"} for k in range(relay.MAX_QUESTIONS)}}).encode())
+        for body in ({**JEV, "model": "jev-1"}, {k: v for k, v in JEV.items() if k != "model"},
+                     {**JEV, "questions": {f"q{k}": {} for k in range(relay.MAX_QUESTIONS + 1)}},
+                     {**JEV, "questions": [{"type": "score"}]}, {k: v for k, v in JEV.items() if k != "questions"}):
+            self.refused("systemone", body)
+
+    def test_anything_but_a_json_object_is_refused(self):
+        for path in relay.JSON_PATHS:
+            for body in (b"", b"not json", b"[1]", b'"x"', b"\xff{}"):
+                self.refused(path, body)
 
 
 class Fake:
@@ -285,9 +450,12 @@ class RoutesTest(unittest.TestCase):
                                         poll=fake.poll, site=site))
         return TestClient(api)
 
-    def relayed(self, fake, path="chat/completions", tok=None, body=b'{"model": "m"}', ctype="application/json",
-                site=None, **headers):
+    def relayed(self, fake, path="chat/completions", tok=None, body=None, ctype="application/json", site=None,
+                **headers):
+        """A request on `path` (by default one as the pipeline sends: CHAT or JEV) with token `tok` (GOOD)."""
         tok = GOOD if tok is None else tok
+        if body is None:
+            body = json.dumps(JEV if path == "systemone" else CHAT).encode()
         auth = {"Authorization": f"Bearer {tok}"} if tok else {}
         return self.client(fake, site).post(f"/relay/{path}", content=body,
                                             headers={**auth, "Content-Type": ctype, **headers})
@@ -339,7 +507,7 @@ class RoutesTest(unittest.TestCase):
 
     def test_a_call_is_forwarded_unchanged_and_its_cost_reported(self):
         fake = Fake()
-        body = '{"model": "m", "messages": ["僕"]}'.encode()
+        body = json.dumps(CHAT, ensure_ascii=False).encode()
         r = self.relayed(fake, body=body, ctype="text/plain",
                          **{"X-Forwarded-For": "1.2.3.4", "Connection": "keep-alive"})
         self.assertEqual(r.status_code, 200)
@@ -449,24 +617,30 @@ class RoutesTest(unittest.TestCase):
     def test_a_body_over_its_paths_limit_is_refused(self):
         self.assertEqual(relay.CAPS, {"chat/completions": 4 << 20, "systemone": 4 << 20,
                                       "audio/transcriptions": 64 << 20, "ctc": 64 << 20})
-        fake = Fake()
-        with mock.patch.dict(relay.CAPS, {"chat/completions": 10, "audio/transcriptions": 4}):
-            self.assertEqual(self.relayed(fake, body=b'{"a": 123}').status_code, 200)
-            self.assertEqual(self.relayed(fake, body=b'{"a": 1234}').status_code, 413)
-            self.assertEqual(self.relayed(fake, path="systemone", body=b'{"a": 1234}').status_code, 200)
+        fake, chat, jev = Fake(), json.dumps(CHAT).encode(), json.dumps(JEV).encode()
+        with mock.patch.dict(relay.CAPS, {"chat/completions": len(chat), "audio/transcriptions": 4}):
+            self.assertEqual(self.relayed(fake, body=chat).status_code, 200)
+            self.assertEqual(self.relayed(fake, body=chat + b" ").status_code, 413)
+            self.assertEqual(self.relayed(fake, path="systemone", body=jev + b" " * len(chat)).status_code, 200)
             self.assertEqual(self.relayed(fake, path="audio/transcriptions", body=b"RIFF!").status_code, 413)
         with mock.patch.dict(relay.CAPS, {"ctc": 10}):
             self.assertEqual(self.spawned(fake).status_code, 413)
         self.assertEqual(len(fake.posts), 2)
 
-    def test_a_request_that_isnt_a_json_object_or_asks_to_stream_is_refused(self):
+    def test_a_request_the_pipeline_wouldnt_send_is_refused_before_the_check_and_unsent(self):
         fake = Fake()
-        for path in relay.JSON_PATHS:
-            for body in (b"", b"not json", b"[1]", b'"x"', b'{"model": "m", "stream": true}', b'{"stream": 1}'):
+        for path, asked in (("chat/completions", CHAT), ("systemone", JEV)):
+            for body in (b"", b"not json", b"[1]", b'"x"', json.dumps({**asked, "stream": True}).encode(),
+                         json.dumps({**asked, "model": "openai/o1-pro"}).encode(),
+                         json.dumps({**asked, "models": ["openai/o1-pro"]}).encode()):
                 with self.subTest(path=path, body=body):
                     self.assertEqual(self.relayed(fake, path=path, body=body).status_code, 400)
+        self.assertEqual(self.relayed(fake, body=json.dumps({**CHAT, "max_tokens": relay.MAX_TOKENS + 1}).encode())
+                         .status_code, 400)
+        many = {**JEV, "questions": {f"q{k}": {} for k in range(relay.MAX_QUESTIONS + 1)}}
+        self.assertEqual(self.relayed(fake, path="systemone", body=json.dumps(many).encode()).status_code, 400)
+        self.assertEqual(self.transcribed(fake, data={**ASKED, "model": "openai/whisper-1"}).status_code, 400)
         self.assertEqual((fake.posts, fake.reports), ([], []))
-        self.assertEqual(self.relayed(fake, body=b'{"model": "m", "stream": false}').status_code, 200)
 
     def relayed_on(self, fake, path):
         return self.transcribed(fake) if path == "audio/transcriptions" else self.relayed(fake, path=path)
@@ -527,7 +701,7 @@ class RoutesTest(unittest.TestCase):
 
         async def gone():
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api), base_url="http://relay") as client:
-                call = asyncio.create_task(client.post("/relay/chat/completions", content=b'{"model": "m"}',
+                call = asyncio.create_task(client.post("/relay/chat/completions", content=json.dumps(CHAT).encode(),
                                                        headers={"Authorization": f"Bearer {GOOD}"}))
                 await asyncio.to_thread(started.wait, 5)
                 call.cancel()

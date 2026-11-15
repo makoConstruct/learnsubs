@@ -14,7 +14,12 @@ which the client follows), and a CTC batch is spawned and polled.
 How far a grant can overrun its cap: Convex's check before each call sees only spend already reported, so a grant can
 overrun by the calls in flight when it reaches its cap times what each costs: at most serve.relay's max_containers (2)
 x 32 inputs, 64 calls. A debugging run asks at most 8 gloss requests at once, 16 for readings, 8 for influence and 4
-CTC batches: 36 if all four overlapped.
+CTC batches: 36 if all four overlapped. Each costs at most what one of the pipeline's own could: a request is refused
+(400, before the check, so nothing is sent or reported) unless it is one the pipeline could send, checked field by
+field: a chat request only gloss's model (which readings posts with too), with the fields gloss and readings send and
+max_tokens at most the larger of theirs; a Jev request only jev's model, with at most its MAX_QUESTIONS questions; a
+transcription only by a transcriber the languages name, in transcribe_clip's form; each at most its CAPS in size.
+(learnsubs/llm_influence.py, an experiment and no part of a job, also asks a model the pipeline doesn't: refused.)
 
 What is reported: a provider call's usage.cost once it answers. A 2xx answer without one locks the grant (Convex records
 no spend for it, and refuses the grant's next call), unless it is the provider's error in a 200 (a JSON object with an
@@ -40,7 +45,22 @@ PATHS = ("chat/completions", "audio/transcriptions", "systemone")
 KINDS = dict(zip(PATHS, ("gloss", "transcribe", "influence")))
 PROVIDER = "https://openrouter.ai/api/v1"
 PROVIDER_TIMEOUT_S = 300  # readings' own client timeout, the longest of the four modules
-JSON_PATHS = ("chat/completions", "systemone")  # requests the relay reads, to refuse one that asks to stream
+# What the pipeline's requests ask for, which tests/test_relay.py holds equal to the pipeline's own (a change there
+# fails that test rather than having relayed runs refused). chat/completions: gloss.MODEL, which readings posts with too; the
+# fields gloss and readings send (readings adds a seed when it asks again), so none that streams (its answer has no
+# usage.cost), names models to fall back on, adds a paid plugin or picks a provider; and max_tokens at most readings'
+# 16000 (gloss asks 8000).
+CHAT_MODELS = ("deepseek/deepseek-v4-flash",)
+MAX_TOKENS = 16000
+# systemone: jev.MODEL, and no more than jev.MAX_QUESTIONS questions, which jev.Jev.ask splits a longer ask into.
+JEV_MODEL = "jev-latest"
+MAX_QUESTIONS = 200
+JSON_FIELDS = {"chat/completions": ("model", "messages", "response_format", "temperature", "max_tokens", "reasoning",
+                                    "seed"),
+               "systemone": ("model", "state", "questions")}
+JSON_PATHS = tuple(JSON_FIELDS)  # requests the relay reads and checks
+# audio/transcriptions: the transcribers the languages name (each spoken language's `transcriber` in langs).
+TRANSCRIBERS = ("elevenlabs/scribe-v2", "microsoft/mai-transcribe-2")
 # A transcription request's form, as learnsubs/transcribe.py's transcribe_clip sends it: a WAV clip; the model, the
 # language, verbose_json (a text, srt or vtt answer has no usage.cost) and the timestamps it asks for; and its prompt.
 TRANSCRIPTION_FIELDS = ("model", "language", "response_format", "timestamp_granularities[]", "prompt")
@@ -197,11 +217,35 @@ def ctc_request(body: bytes, outputs: int) -> tuple[list[tuple[bytes, int, int]]
     return [(base64.b64decode(f, validate=True), pre, keep) for f, pre, keep in batch], columns
 
 
+def _object(pairs: list) -> dict:
+    """A JSON object, refused (ValueError) when it names a field twice: the provider might read the first where json
+    reads the last."""
+    if len({k for k, _ in pairs}) != len(pairs):
+        raise ValueError("a field twice")
+    return dict(pairs)
+
+
+def json_request(path: str, body: bytes) -> None:
+    """ValueError unless `body` is a request the pipeline could send on `path` (one of JSON_PATHS): a JSON object of
+    that path's JSON_FIELDS, none twice, asking for one of its models and no more than it asks for (max_tokens, when
+    there is one, for a chat; questions for Jev)."""
+    asked = json.loads(body, object_pairs_hook=_object)
+    if not isinstance(asked, dict) or not set(asked) <= set(JSON_FIELDS[path]):
+        raise ValueError("fields")
+    if path == "chat/completions":
+        tokens = asked.get("max_tokens", 1)
+        if asked.get("model") not in CHAT_MODELS or type(tokens) is not int or not 0 < tokens <= MAX_TOKENS:
+            raise ValueError("model or max_tokens")
+    elif (asked.get("model") != JEV_MODEL or not isinstance(asked.get("questions"), dict)
+          or len(asked["questions"]) > MAX_QUESTIONS):
+        raise ValueError("model or questions")
+
+
 def transcription_request(fields: list[tuple[str, object]]) -> tuple[bytes, str]:
     """A transcription request's multipart body and its content type, rebuilt from its parsed form `fields` ((name, str)
     or (name, (filename, content type, bytes)) for a file), so the provider is sent exactly what was checked. ValueError
-    unless they are transcribe_clip's: one WAV file, model and response_format "verbose_json", at most one language and
-    prompt, and timestamp_granularities[] of word and segment, each at most once; nothing else."""
+    unless they are transcribe_clip's: one WAV file, a model of TRANSCRIBERS and response_format "verbose_json", at
+    most one language and prompt, and timestamp_granularities[] of word and segment, each at most once; nothing else."""
     import httpx
     files = [v for k, v in fields if k == "file"]
     data = [(k, v) for k, v in fields if k != "file"]
@@ -215,7 +259,7 @@ def transcription_request(fields: list[tuple[str, object]]) -> tuple[bytes, str]
         raise ValueError("a field transcribe_clip doesn't send")
     granularities = [v for k, v in data if k == "timestamp_granularities[]"]
     if (any(names.count(k) > 1 for k in TRANSCRIPTION_FIELDS if k != "timestamp_granularities[]")
-            or "model" not in names or dict(data).get("response_format") != "verbose_json"
+            or dict(data).get("model") not in TRANSCRIBERS or dict(data).get("response_format") != "verbose_json"
             or len(set(granularities)) != len(granularities) or not set(granularities) <= set(GRANULARITIES)):
         raise ValueError("fields")
     form = {}
@@ -428,11 +472,9 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
         body = await read(request, CAPS[p])
         if p in JSON_PATHS:
             try:
-                asked = json.loads(body)
+                json_request(p, body)
             except ValueError:
-                asked = None
-            if not isinstance(asked, dict) or asked.get("stream"):  # a stream's answer has no usage.cost
-                raise HTTPException(400)
+                raise HTTPException(400) from None
             ctype = "application/json"
         else:
             body, ctype = await transcription(request, body)
