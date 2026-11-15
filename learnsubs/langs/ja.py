@@ -1,7 +1,8 @@
 """Japanese: cleaning, MeCab/UniDic tokenisation into learner-sized words, kana readings and romaji.
 
 Japanese SDH tracks carry speaker labels （青葉）, sound cues （衝撃音）, music marks ～♪,
-duplicated cues (one per screen position) and furigana flattened inline (鈴原すずはら).
+duplicated cues (one per screen position), furigana flattened inline (鈴原すずはら) or in brackets
+(佐川(さがわ)), and sighs and grunts written out (ハア… うっ).
 """
 import re
 import unicodedata
@@ -132,6 +133,66 @@ def normalize_sdh(subs):
                 if speaker and spoken:
                     previous[key] = (fragment, text, split)
     subs.events = sorted(output, key=lambda e: e.start)
+
+
+# ---------- supplied source subtitles: what SDH adds that isn't said ----------
+
+# Full-width brackets at the start of a row: who speaks (（荒巻）, （伊東(いとう)）) or a sound (（ため息）), which may
+# go on over the next row (（オペレーターの\nうめき声）).
+_LABEL = re.compile(r"^(?:[ \t　]*（[^）]*）)+[ \t　]*", re.M)
+# A reading in half-width brackets right after what it reads, in kana alone: 佐川(さがわ), 2033(にまるさんさん),
+# 切れ者(もん), 洗脳装置(ゴーストコントローラー). Anything else in half-width brackets is text: (laughs), トム(Tom), and a
+# bracket after a space or a mark.
+_READING = re.compile(r"(?<=[^\W_])\([ぁ-ゖァ-ヺー・ゝゞヽヾ]+\)")
+
+
+def shown(text: str) -> tuple[str, list[str]]:
+    """A source line's text (rows split by "\\n") as it is shown, and what was taken out of it, one name a piece:
+    "label", a full-width bracket at a row's start (a row of nothing else goes with it), and "reading". A line of
+    nothing but brackets is left as it is: a sound, which load_cues leaves out. A bracket inside a row is kept."""
+    out = []
+
+    def label(m):
+        out.extend(["label"] * m.group().count("（"))
+        return ""
+
+    rows = []
+    for row in _LABEL.sub(label, text).split("\n"):
+        row, n = _READING.subn("", row)
+        out += ["reading"] * n
+        if row.strip(" \t　"):
+            rows.append(row)
+    return ("\n".join(rows), out) if rows else (text, [])
+
+
+# Sounds a voice makes, as SDH writes them out (a word of hiragana or katakana, its marks aside):
+# vowels, ん, the h row and わ, stretched or cut off: ハア, うっ, ううんっ, ハアハア, フン, はわわ, うわーっ, えっ
+_VOICED = re.compile(r"[あいうえおぁぃぅぇぉんはひふへほわっー]+")
+# a grunt cut off on one consonant: くっ, ぐっ, うぐっ, むぐっ, がはっ, ちっ
+_GRUNT = re.compile(r"[あいうえおむ]*[かきくけこがぎぐげごちぴ][はひふへほ]?っ")
+# words of those sounds' shape, as often said as sounds made: yes, no, good, hey, above, fool
+_SAID = ("はい", "いいえ", "いえ", "いい", "おい", "うえ", "あほ", "へい", "ほい", "あい")
+
+
+def _sound(chunk: str) -> bool:
+    c = kata2hira(chunk)
+    if _GRUNT.fullmatch(c):
+        return True
+    if _VOICED.fullmatch(c):
+        core = c.rstrip("っー")
+        return not any(re.fullmatch(f"(?:{w})+", core) for w in _SAID)
+    # a cry ending on a held vowel, in pieces of at most two kana that MeCab takes for interjections, adverbs (its
+    # onomatopoeia) or marks: ぴぎゅわああ
+    return bool(re.search(r"([あいうえお])\1$|ー$", c)) and all(
+        t.feature.pos1 in ("感動詞", "副詞", "記号") and len(t.surface) <= 2 for t in _tagger(chunk))
+
+
+def noise(text: str) -> bool:
+    """Whether a cleaned source line is only sounds a voice makes (sighs, grunts, gasps, cries), no words: the
+    supplied source's lines like that which no translated words cover aren't shown (ingest.as_srt). うん？ and ああ are
+    sounds; with a translation over them ("Yeah.") they are kept."""
+    chunks = [c for c in re.split(r"[\W_]+", text) if c]
+    return bool(chunks) and all(map(_sound, chunks))
 
 
 # ---------- tokenisation ----------

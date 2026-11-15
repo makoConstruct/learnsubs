@@ -285,9 +285,10 @@ class CheckTest(unittest.TestCase):
         result = {"offset_stats": {"within_0.3s": 0.1, "cues_used": 3}, "cues": [{"words": [{"score": 0.2}]}]}
         with trace.recording(d):
             job.check_alignment(result)  # too few lines to judge: passes
-        fit, confidence = records(d, "check")
-        self.assertEqual([(c["name"], c["pass"], c["applies"]) for c in (fit, confidence)],
-                         [("alignment.fit", False, False), ("alignment.confidence", False, False)])
+        checks = records(d, "check")
+        self.assertEqual([(c["name"], c["pass"], c["applies"]) for c in checks],
+                         [("alignment.fit", False, False), ("alignment.confidence", False, False),
+                          ("alignment.unheard", True, False)])
 
 
 if __name__ == "__main__":

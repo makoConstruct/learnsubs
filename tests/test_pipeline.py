@@ -1253,7 +1253,17 @@ class AlignmentGateTest(unittest.TestCase):
 
     def test_too_few_cues_to_tell_pass(self):
         job.check_alignment(self.result(10, 0.18, 0.22, cues=10))
-        job.check_alignment(self.result(19, 0.0, 0.0))
+        self.assertIsNone(job.check_alignment(self.result(19, 0.0, 0.0)))
+
+    def test_words_mostly_unheard_are_a_warning_not_a_failure(self):
+        # The Japanese SDH track of Ghost in the Shell S01E01, once its labels, readings and sounds are out: lines
+        # that fit (56%) and words recognised (0.42 on average), but 37% of the words scored under 0.1.
+        result = self.result(215, 0.56, 0.5)
+        result["cues"] = [{"words": [{"score": 0.05}] * 37 + [{"score": 0.6}] * 63}]
+        self.assertEqual(job.check_alignment(result), "37% of the subtitles' words scored under 0.1 in alignment, "
+                                                      "more than 30%: their times are guesses")
+        result["cues"] = [{"words": [{"score": 0.05}] * 21 + [{"score": 0.6}] * 79}]  # as subtitles that fit
+        self.assertIsNone(job.check_alignment(result))
 
     def test_without_offsets_or_scores_it_passes(self):
         job.check_alignment({"offset_stats": {"cues_used": 0}, "cues": [{"words": [{"score": 0.1}]}] * 30})

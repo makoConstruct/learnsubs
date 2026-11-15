@@ -214,11 +214,16 @@ class Variant:
         if items:
             c["tracks"].append(track(id, kind, items))
 
-    def raw(self, c: dict, side: str, kept: str) -> list:
-        """The side's file as it was read, before its sync (kept by trace.keep), on its own timeline."""
+    def raw(self, c: dict, side: str, kept: str, changed=()) -> list:
+        """The side's file as it was read, before its sync (kept by trace.keep), on its own timeline. A line whose text
+        the reader changed (ingest.read's `changed`: a label or reading taken out, rows shown on split off) has the
+        text the supplied file had (`was`) and why it changed."""
+        from ..text import canon
         lines = read_srt(self.d / "kept" / kept)
+        was = {(x["t0"], x["t1"], canon(x["now"])): {"was": x["text"], "why": x.get("why")} for x in changed}
         self.add(c, f"{self.v}.{side}.raw", "interval",
-                 [item(k, a, b, text, {"timeline": "file"}) for k, (a, b, text) in enumerate(lines)])
+                 [item(k, a, b, text, {"timeline": "file", **was.get((a, b, text), {})})
+                  for k, (a, b, text) in enumerate(lines)])
         return lines
 
     def dropped(self, c: dict, reads: list[dict], maps: dict, id: str) -> None:
@@ -235,8 +240,8 @@ class Variant:
         of each side (signs, songs, furigana) and where songs play."""
         reads = self.records("read", "sync", kind="ingest.read")
         maps = {**self.maps("text.subtitles"), **self.maps("read", "sync")}  # the translation's own sync, if it had one
-        if any(r.get("side") == "src" for r in reads):
-            self.raw(c, "src", "src.before-sync.srt")
+        if src := [r for r in reads if r.get("side") == "src"]:
+            self.raw(c, "src", "src.before-sync.srt", [x for r in src for x in r.get("changed") or []])
         for side in ("src", "tr"):
             self.dropped(c, [r for r in reads if r.get("side") == side], maps, f"{self.v}.{side}.dropped")
         songs = []
@@ -250,7 +255,7 @@ class Variant:
                 songs.append(item(len(songs), t0, t1, "", {"side": r["side"], "why": "♪", **attrs}))
         self.add(c, f"{self.v}.songs", "interval", songs)
         if reads:
-            c["data"]["read"] = [bare(r, "dropped") for r in reads]
+            c["data"]["read"] = [bare(r, "dropped", "changed") for r in reads]
 
     def sync(self, c: dict) -> None:
         """Each file put on the audio before the source was made: the map, and the global fit it was held to."""
