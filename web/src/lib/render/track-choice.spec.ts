@@ -237,6 +237,59 @@ describe('chooseTracks: the Get page\'s decisions, in order', () => {
 		expect(c.trSubs).toMatchObject({ value: 3, rule: 'fullest' });
 		expect(c.trSubs.considered.find((x) => x.number === 2)!.score).toBeLessThan(0);
 	});
+	// Ghost in the Shell S01E01 (ToonsHub WEB-DL): Japanese and English audio, 21 subtitle tracks, the only Japanese one
+	// named 'SDH'. Its subtitles beat the transcription there (names and about 40 words the transcriber misheard).
+	const gits = {
+		audio: [{ number: 0, language: 'jpn', name: '' }, { number: 1, language: 'eng', name: '' }],
+		text: [track(0, 'eng', '', { isDefault: true }), track(1, 'eng', 'Forced', { isForced: true }), track(2, 'ara'),
+			track(3, 'chi', 'Simplified'), track(4, 'chi', 'Traditional'), track(5, 'dut'), track(6, 'fre'), track(7, 'fre', 'Canada'),
+			track(8, 'ger'), track(9, 'hin'), track(10, 'ind'), track(11, 'ita'), track(12, 'jpn', 'SDH'), track(13, 'kor'),
+			track(14, 'may'), track(15, 'pol'), track(16, 'por', 'Brazil'), track(17, 'spa', 'Latin America'), track(18, 'spa', 'Spain'),
+			track(19, 'tha'), track(20, 'tur')],
+	};
+	it('chooses the one SDH track in the spoken language when there is no plain one', () => {
+		const c = chooseTracks({ ...base, ...gits, originals: ['ja'] });
+		expect(c.lang.value).toBe('ja');
+		expect(c.srcSubs).toMatchObject({ value: 12, rule: 'sdh' });
+		expect(c.srcSubs.considered.find((x) => x.number === 12)!.note).toBe('SDH');
+		expect(c.trSubs).toMatchObject({ value: 0, rule: 'fullest' });
+		// Without the work's original languages, two spoken languages may mean a dub: still transcribed.
+		expect(chooseTracks({ ...base, ...gits }).srcSubs).toMatchObject({ value: null, rule: 'dub' });
+	});
+	it.each(['SDH', 'Japanese SDH', 'Japanese (SDH)', '日本語 [SDH]', 'CC', 'Japanese [CC]', 'Closed Captions', 'Japanese (Hearing Impaired)', 'Hard of Hearing'])
+	('reads an SDH label: %s', (name) => {
+		const c = chooseTracks({ ...base, audio: [{ number: 1, language: 'jpn' }], text: [track(2, 'jpn', name)] });
+		expect(c.srcSubs).toMatchObject({ value: 2, rule: 'sdh' });
+	});
+	it('prefers a plain spoken track to an SDH one, and says why the SDH one was passed over', () => {
+		for (const text of [[track(2, 'jpn', 'SDH'), track(3, 'jpn', '')], [track(3, 'jpn', 'Japanese'), track(2, 'jpn', 'Japanese (SDH)', { isDefault: true })]]) {
+			const c = chooseTracks({ ...base, audio: [{ number: 1, language: 'jpn' }], text });
+			expect(c.srcSubs).toMatchObject({ value: 3, rule: 'only-plain' });
+			expect(c.srcSubs.considered.find((x) => x.number === 2)!.note).toBe('SDH; a plain track comes first');
+		}
+		// Two plain tracks stay ambiguous: an SDH track does not settle it.
+		const two = chooseTracks({ ...base, audio: [{ number: 1, language: 'jpn' }], text: [track(2, 'jpn', ''), track(3, 'jpn', 'Japanese'), track(4, 'jpn', 'SDH')] });
+		expect(two.srcSubs).toMatchObject({ value: null, rule: 'ambiguous' });
+	});
+	it('does not take an SDH track in another language, a partial one, or one of two', () => {
+		const audio = [{ number: 1, language: 'jpn' }];
+		const other = chooseTracks({ ...base, audio, text: [track(2, 'eng', 'SDH'), track(3, 'eng', 'English (SDH)')] });
+		expect(other.srcSubs).toMatchObject({ value: null, rule: 'none' });
+		expect(other.srcSubs.considered.map((x) => x.note)).toEqual(['in en', 'in en']);
+		// A Japanese tag with an English name is not a plain SDH label either.
+		expect(chooseTracks({ ...base, audio, text: [track(2, 'jpn', 'English SDH')] }).srcSubs).toMatchObject({ value: null, rule: 'none' });
+		for (const name of ['SDH Forced', 'Signs (SDH)', 'SDH Commentary', '[Group] SDH'])
+			expect(chooseTracks({ ...base, audio, text: [track(2, 'jpn', name)] }).srcSubs.value, name).toBeNull();
+		expect(chooseTracks({ ...base, audio, text: [track(2, 'jpn', 'SDH', { isForced: true })] }).srcSubs.value).toBeNull();
+		expect(chooseTracks({ ...base, audio, text: [track(2, 'jpn', 'SDH', { supported: false })] }).srcSubs.value).toBeNull();
+		expect(chooseTracks({ ...base, audio, text: [track(2, 'jpn', 'SDH'), track(3, 'jpn', 'CC')] }).srcSubs)
+			.toMatchObject({ value: null, rule: 'ambiguous' });
+	});
+	it('chooses a plain translation over an SDH one, and an SDH one when it is the only one', () => {
+		const audio = [{ number: 1, language: 'jpn' }];
+		expect(chooseTracks({ ...base, audio, text: [track(2, 'eng', 'SDH'), track(3, 'eng', '')] }).trSubs).toMatchObject({ value: 3, rule: 'fullest' });
+		expect(chooseTracks({ ...base, audio, text: [track(2, 'eng', 'English (SDH)')] }).trSubs).toMatchObject({ value: 2, rule: 'fullest' });
+	});
 	it('chooses the subtitles alone, for a language already chosen', () => {
 		const input = { ...base, audio: [{ number: 1, language: 'jpn' }], text: [track(2, 'eng', 'Dialogue'), track(3, 'jpn', '')], lang: 'ja' };
 		const { trSubs, srcSubs, dub } = chooseTracks(input);
