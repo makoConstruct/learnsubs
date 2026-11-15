@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import type { StageFile } from './bundle';
 	import { drawLane, drawLinks, drawRuler, readPalette, type Palette } from './draw';
-	import { Links, at, clock, fileTimes, fit, follow, groups, hit, index, lanes, laneHeight, links, pan, place, rows, x, zoom, type Laid, type Rows, type View } from './view';
+	import { Links, at, clock, fileTimes, fit, follow, groups, hit, index, lanes, laneHeight, links, linksShown, pan, place, rows, x, zoom, type Laid, type Rows, type View } from './view';
 
 	// Every stage's tracks as lanes on the audio's timeline, grouped by variant and translation, with the links from
 	// each item to what it was made from (slanted where it moved). Wheel zooms at the pointer, drag pans, a click
@@ -26,6 +26,8 @@
 	let hidden = $state(new Set<string>());
 	let width = $state(0), pal = $state<Palette | null>(null), playing = $state(false), playMs = $state(0), playError = $state('');
 	let scrollY = $state(0), viewH = $state(0), failed = $state<Record<string, string>>({});
+	// The screen's pixel ratio (a lane is drawn again when it changes), and how many links aren't drawn, and which are.
+	let dpr = $state(1), withheld = $state<{ show: 'all' | 'moved' | 'selected'; hidden: number }>({ show: 'all', hidden: 0 });
 	let root: HTMLDivElement, scroller: HTMLDivElement, content: HTMLDivElement, area = $state<HTMLDivElement>(), ruler = $state<HTMLCanvasElement>(), linkCanvas = $state<HTMLCanvasElement>();
 	let audio = $state<HTMLAudioElement>();
 	const canvases = $state<Record<string, HTMLCanvasElement>>({});
@@ -78,24 +80,24 @@
 	// drawn at the next frame. A lane is drawn again only when what it shows changed, and one that fails to draw says
 	// so in its label without stopping the others.
 	const MARGIN = 200; // px above and below the scroller's sight drawn ahead
-	type Scene = { view: View; pal: Palette; laid: Laid[]; targets: (HTMLCanvasElement | undefined)[]; selected: string | null; focused: Set<string>; top: number; h: number };
+	type Scene = { view: View; pal: Palette; laid: Laid[]; targets: (HTMLCanvasElement | undefined)[]; selected: string | null; focused: Set<string>; top: number; h: number; dpr: number };
 	let scene: Scene | null = null, frameAsked = 0;
 	const drawn = new WeakMap<HTMLCanvasElement, { lane: Laid; pal: Palette; key: string }>(), linkBuffer = new Links();
 	$effect(() => {
 		if (!view || !pal) return;
 		const top = scrollY - (content?.offsetTop ?? 0);
-		scene = { view, pal, laid: layout.laid, targets: layout.laid.map((l) => canvases[l.track.id]), selected, focused, top, h: viewH };
+		scene = { view, pal, laid: layout.laid, targets: layout.laid.map((l) => canvases[l.track.id]), selected, focused, top, h: viewH, dpr };
 		if (!frameAsked) frameAsked = requestAnimationFrame(paint);
 	});
 	function paint() {
 		frameAsked = 0;
 		if (!scene) return;
-		const { view: v, pal: p, laid, targets, selected: sel, focused: foc, top, h } = scene;
+		const { view: v, pal: p, laid, targets, selected: sel, focused: foc, top, h, dpr: ratio } = scene;
 		const errors = { ...failed };
 		laid.forEach((l, k) => {
 			const c = targets[k], id = l.track.id;
 			if (!c || l.top + l.height < top - MARGIN || l.top > top + h + MARGIN) return;
-			const key = `${v.t0} ${v.t1} ${v.width} ${foc.has(id)} ${sel?.startsWith(id + '/') ? sel : ''}`, had = drawn.get(c);
+			const key = `${v.t0} ${v.t1} ${v.width} ${ratio} ${foc.has(id)} ${sel?.startsWith(id + '/') ? sel : ''}`, had = drawn.get(c);
 			if (had && had.lane === l && had.pal === p && had.key === key) return;
 			try {
 				drawLane(c, l, v, p, sel, foc.has(id));
@@ -111,10 +113,12 @@
 			const from = Math.max(0, top), tall = Math.max(1, Math.min(h, layout.height - from));
 			linkCanvas.style.top = `${from}px`;
 			linkCanvas.style.height = `${tall}px`;
-			drawLinks(linkCanvas, links(laid, v, sel, { top: from, bottom: from + tall }, linkBuffer), v.width, tall, from, p);
+			const found = links(laid, v, sel, { top: from, bottom: from + tall }, linkBuffer), shown = linksShown(found, v.width);
+			drawLinks(linkCanvas, found, v.width, tall, from, p, shown.show);
+			if (shown.show !== withheld.show || shown.hidden !== withheld.hidden) withheld = shown;
 		}
 	}
-	$effect(() => { if (view && pal && ruler) drawRuler(ruler, view, RULER_H, pal, cursor); });
+	$effect(() => { if (view && pal && ruler && dpr) drawRuler(ruler, view, RULER_H, pal, cursor); }); // dpr: drawn again at a new ratio
 
 	// A newly selected stage: its first lane, just under the ruler.
 	let scrolledTo: string | null = null;
@@ -224,6 +228,15 @@
 		try { hidden = new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]')); } catch { /* none kept */ }
 		const repaint = () => { pal = readPalette(root); };
 		repaint();
+		// The pixel ratio, watched for its next change (a window moved to another screen, or the browser zoomed).
+		let ratio: MediaQueryList | undefined;
+		const rescaled = () => {
+			dpr = window.devicePixelRatio || 1;
+			ratio?.removeEventListener('change', rescaled);
+			ratio = matchMedia(`(resolution: ${dpr}dppx)`);
+			ratio.addEventListener('change', rescaled);
+		};
+		rescaled();
 		const dark = matchMedia('(prefers-color-scheme: dark)'), theme = new MutationObserver(repaint);
 		dark.addEventListener('change', repaint);
 		theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -233,7 +246,7 @@
 		sizes.observe(scroller);
 		area!.addEventListener('wheel', wheel, { passive: false });
 		return () => {
-			dark.removeEventListener('change', repaint); theme.disconnect(); sizes.disconnect(); scroller.removeEventListener('scroll', scrolled);
+			dark.removeEventListener('change', repaint); ratio?.removeEventListener('change', rescaled); theme.disconnect(); sizes.disconnect(); scroller.removeEventListener('scroll', scrolled);
 			area?.removeEventListener('wheel', wheel); cancelAnimationFrame(frameAsked); audio?.pause();
 		};
 	});
@@ -248,6 +261,7 @@
 		{#if view}<span class="dim">{clock(view.t0)} – {clock(view.t1)} of {clock(film)}</span>{/if}
 		{#if !audioUrl}<span class="dim">no audio yet</span>{/if}
 		{#if playError}<span class="error">{playError}</span>{/if}
+		{#if withheld.show !== 'all'}<span class="note" title="more than one link every 4 px across: zoom in to see them all">{withheld.show === 'moved' ? `links: moved and selected only, ${withheld.hidden} still hidden` : `links: selected only, ${withheld.hidden} hidden`}</span>{/if}
 		<span class="end">
 			<span class="dim keys" title="space plays from the cursor; ←→ move it; + and −, ctrl- or ⌘-wheel, or a pinch zoom; dragging or a sideways wheel pans; the wheel scrolls the lanes; f fits the run">space play · ←→ move · +− ctrl-wheel zoom · drag pan · f fit</span>
 			<label><input type="checkbox" bind:checked={boundaries} /> boundaries</label>
@@ -314,6 +328,7 @@
 	.keys { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 	.dim { color: var(--dim); }
 	.error { color: var(--warn); }
+	.note { color: var(--tl-warn); }
 	.lanes { margin: 0; inset: 90px 16px auto auto; padding: 6px 10px; max-height: 70vh; overflow: auto; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); }
 	.lanes label { display: block; }
 	.lanes .dim { margin-top: 4px; }

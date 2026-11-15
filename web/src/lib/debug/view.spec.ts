@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Item, StageFile, Track } from './bundle';
-import { FAR, Links, MIN_SPAN, MOVED, PICKED, boxTop, fileTimes, groups, hit, lanes, links, pan, rows, ticks, visible, x, zoom, type Laid, type View } from './view';
+import { FAR, Links, MIN_SPAN, MOVED, PICKED, boxTop, fileTimes, groups, hit, lanes, links, linksShown, pan, rows, ticks, visible, x, zoom, type Laid, type View } from './view';
 
 const item = (id: string | number, t0: number, t1: number, extra: Partial<Item> = {}): Item =>
 	({ id: String(id), t0, t1, text: '', attrs: {}, from: [], ...extra });
@@ -151,6 +151,33 @@ describe('hit and links', () => {
 		expect(rowsOf(links(two, view, 'v.src.raw/0'))).toEqual([{ a: 100, b: 100, y0: 9, y1: 49, moved: true, far: false, picked: true }]);
 		expect(links(two, view, null, { top: 75, bottom: 200 }).n).toBe(0);
 		expect(links(two, view, null, { top: 35, bottom: 200 }).n).toBe(1);
+	});
+	it('draws a link whose item lane is below the window where it passes through it', () => {
+		const far: Laid[] = [raw, lines].map((track, k) => ({ track, top: k * 200, height: 30, stack: rows(track.items!) }));
+		// Lane tops 0 and 200: the links run from y 9 to 209; a window from 60 to 120 has neither lane in it.
+		expect(links(far, view, null, { top: 60, bottom: 120 }).n).toBe(2);
+		expect(links(far, view, null, { top: 220, bottom: 400 }).n).toBe(0);
+	});
+	it('counts the links reaching the view across, moved or still, of every lane wherever the window is', () => {
+		// raw/0 → lines/0 moved, raw/1 → lines/1 still, words/0 → lines/2 is to a lane below (none); units/0 two moved.
+		for (const ys of [undefined, { top: 0, bottom: 10 }, { top: 500, bottom: 900 }]) {
+			const l = links(laid, view, null, ys);
+			expect([l.moved, l.still]).toEqual([3, 1]);
+		}
+		// The selected item's (raw/0 to lines/0 and to units/0) are counted in neither.
+		const picked = links(laid, view, 'v.src.raw/0');
+		expect([picked.moved, picked.still]).toEqual([1, 1]);
+		// A link off the view either side isn't counted, nor drawn: the view from 3 s to 4.5 s holds none of them.
+		const off = links(laid, { t0: 3000, t1: 4500, width: 150 });
+		expect([off.n, off.moved, off.still]).toEqual([0, 0, 0]);
+		// One running across the view from before it to after it is.
+		const across = links(laid, { t0: 1100, t1: 1300, width: 100 }); // raw/0 to lines/0 and lines/0 to units/0
+		expect(across.moved).toBe(2);
+	});
+	it('draws every link to one per 4 px, then the moved ones, then the selected item\'s', () => {
+		expect(linksShown({ moved: 100, still: 150 }, 1000)).toEqual({ show: 'all', hidden: 0 });
+		expect(linksShown({ moved: 100, still: 151 }, 1000)).toEqual({ show: 'moved', hidden: 151 });
+		expect(linksShown({ moved: 251, still: 0 }, 1000)).toEqual({ show: 'selected', hidden: 251 });
 	});
 	it('reuses its arrays, growing them past 256 links', () => {
 		const many = interval('v.src.lines', Array.from({ length: 600 }, (_, k) => item(k, k * 10, k * 10 + 5, { from: ['v.src.raw/0'] })));

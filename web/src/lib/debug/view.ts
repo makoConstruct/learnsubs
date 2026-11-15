@@ -194,9 +194,10 @@ export function hit(lane: Laid, view: View, px: number, py: number): Item | unde
 /** The from links as lines, in parallel arrays (no object per link): the k-th runs from its target's start at the
  * middle of the target's box (a, y0) to its item's start at the middle of its own (b, y1). flags: MOVED, the item
  * doesn't start or end where its target does; FAR, it crosses an interval lane between; PICKED, either end is the
- * selected item. The arrays are reused from one call to the next. */
+ * selected item. `moved` and `still`: how many links of every lane, in sight up and down or not, reach the view across,
+ * moved or not (the selected item's are in neither). The arrays are reused from one call to the next. */
 export class Links {
-	n = 0;
+	n = 0; moved = 0; still = 0;
 	a = new Float64Array(256); b = new Float64Array(256); y0 = new Float64Array(256); y1 = new Float64Array(256);
 	flags = new Uint8Array(256);
 	push(a: number, b: number, y0: number, y1: number, flags: number) {
@@ -225,17 +226,18 @@ export function index(laid: Laid[]): Map<string, { lane: number; at: number; ite
 	return out;
 }
 
-/** The from links of the items in or near the view (a view's width either side) whose target is in a lane above, of
- * the lanes between y top and bottom (px in the lanes' area), into `out`. */
+/** The from links of the items in or near the view (a view's width either side) whose target is in a lane above and
+ * that reach the view across, of those passing between y top and bottom (px in the lanes' area), into `out`; with
+ * every lane's counted in out.moved and out.still. */
 export function links(laid: Laid[], view: View, selected: string | null = null, ys = { top: -Infinity, bottom: Infinity }, out = new Links()): Links {
 	const refs = index(laid), span = view.t1 - view.t0, near = { t0: view.t0 - span, t1: view.t1 + span };
 	const picked = selected ? refs.get(selected) : undefined;
 	const intervals = new Int32Array(laid.length + 1); // interval lanes above each lane
 	laid.forEach((l, k) => { intervals[k + 1] = intervals[k] + (l.track.kind === 'interval' ? 1 : 0); });
-	out.n = 0;
+	out.n = out.moved = out.still = 0;
 	laid.forEach((l, lane) => {
 		const items = l.track.items;
-		if (!items || l.top > ys.bottom || l.top + l.height < ys.top) return; // its links are all out of sight
+		if (!items) return;
 		const [from, to] = range(items, near);
 		for (let k = from; k < to; k++) {
 			const i = items[k];
@@ -244,13 +246,29 @@ export function links(laid: Laid[], view: View, selected: string | null = null, 
 				const target = refs.get(ref);
 				if (!target || target.lane >= lane) continue;
 				const above = laid[target.lane], t = target.item;
+				const a = x(view, t.t0), b = x(view, i.t0);
+				if ((a < 0 && b < 0) || (a > view.width && b > view.width)) continue;
 				const flags = (t.t0 !== i.t0 || t.t1 !== i.t1 ? MOVED : 0) | (intervals[lane] - intervals[target.lane + 1] > 0 ? FAR : 0) |
 					(picked && ((picked.lane === lane && picked.at === k) || (picked.lane === target.lane && picked.at === target.at)) ? PICKED : 0);
-				out.push(x(view, t.t0), x(view, i.t0), above.top + middle(above, target.at), l.top + middle(l, k), flags);
+				if (!(flags & PICKED)) { if (flags & MOVED) out.moved++; else out.still++; }
+				const y0 = above.top + middle(above, target.at), y1 = l.top + middle(l, k); // y0 < y1: the target is above
+				if (y1 >= ys.top && y0 <= ys.bottom) out.push(a, b, y0, y1, flags);
 			}
 		}
 	});
 	return out;
+}
+
+/** The most links drawn: one for every this many px across. */
+export const LINK_PX = 4;
+/** Which links are drawn over lanes `width` px across: all while there are at most one per LINK_PX; past that the moved
+ * ones and the selected item's while the moved alone are under it (the still ones would be a wash over the lanes);
+ * else only the selected item's. hidden: how many links are not drawn. */
+export function linksShown(l: Pick<Links, 'moved' | 'still'>, width: number): { show: 'all' | 'moved' | 'selected'; hidden: number } {
+	const most = width / LINK_PX;
+	if (l.moved + l.still <= most) return { show: 'all', hidden: 0 };
+	if (l.moved <= most) return { show: 'moved', hidden: l.still };
+	return { show: 'selected', hidden: l.moved + l.still };
 }
 
 const timelines = new WeakMap<object, 'file' | 'mixed' | null>();

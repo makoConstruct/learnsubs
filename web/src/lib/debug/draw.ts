@@ -200,14 +200,14 @@ export function drawRuler(canvas: HTMLCanvasElement, view: View, h: number, pal:
 
 /** The from links over the lanes, on a canvas `h` high showing the lanes' area from `top` down: faint where the item
  * starts and ends where its target does, strong and slanted where it moved (lighter when the link crosses other lanes,
- * as a unit's from its source line does), and in the selection's colour for the selected item's. With more than a
- * link for every 4 px across (a whole film), only the selected item's: the rest would be a wash over the lanes. */
-export function drawLinks(canvas: HTMLCanvasElement, links: Links, w: number, h: number, top: number, pal: Palette) {
+ * as a unit's from its source line does), and in the selection's colour for the selected item's. `show`: which of them
+ * (linksShown). */
+export function drawLinks(canvas: HTMLCanvasElement, links: Links, w: number, h: number, top: number, pal: Palette, show: 'all' | 'moved' | 'selected' = 'all') {
 	const ctx = sized(canvas, w, h);
 	ctx.translate(0, -top);
 	const passes = [[pal.dim, 0.3, 1], [pal.moved, 0.35, 1], [pal.moved, 0.9, 1.5], [pal.pick, 1, 2]] as const;
 	const pass = (f: number) => f & PICKED ? 3 : !(f & MOVED) ? 0 : f & FAR ? 1 : 2;
-	for (let p = links.n > w / 4 ? 3 : 0; p < passes.length; p++) {
+	for (let p = show === 'selected' ? 3 : show === 'moved' ? 1 : 0; p < passes.length; p++) {
 		ctx.beginPath();
 		for (let k = 0; k < links.n; k++) {
 			const a = links.a[k], b = links.b[k];
