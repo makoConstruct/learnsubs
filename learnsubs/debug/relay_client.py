@@ -10,13 +10,15 @@ token, which is therefore never in the run's environment, files or logs, and:
 - follows Modal's answer to a web request still running after 150 s, a 303 to a result URL, with a GET (httpx's
   follow_redirects, which sends the Authorization header on only to the relay's own host), and asks that URL again
   while it answers 202. A client's own timeout bounds its call as it does against OpenRouter.
+- answers a 502 of its own when the relay gives no answer, marked (FORWARDER) with whether the request reached it.
 - ends the run's paid calls at the relay's first 401 (the grant expired, or its token isn't the deployment's) or 402
   (the grant is spent or locked, or the site's locks are on): that call and every later one are answered with the same
   refusal, which says which it might be, and `refused` holds it for the launcher to end the run with.
 
 RelayedAligner is the CTC aligner with its GPU step through the relay (POST /relay/ctc/<model>, then GET
-/relay/ctc/call/<handle> until it is done); the relay reports each call's cost when it spawns it, so the aligner's own
-reckoning (gpu_seconds, which the job's align spend is) stays 0."""
+/relay/ctc/call/<handle> until it is done). Its gpu_seconds, which the job's align spend is, are what the relay reports
+to the site for each call it spawns (relay.ctc_estimate): an estimate, which the trace notes (align.estimate) so the
+bundle marks it."""
 import base64
 import contextlib
 import hmac
@@ -35,7 +37,8 @@ from ..relay import CAPS
 from .inputs import WEB
 
 URL_VAR, TOKEN_VAR = "LEARNSUBS_RELAY_URL", "LEARNSUBS_RELAY_TOKEN"
-MAX_CAP_USD, MAX_MINUTES = 50, 240  # web/convex/debug.ts GRANT's maxima
+DEFAULT_CAP_USD, DEFAULT_MINUTES = 5, 60  # web/convex/debug.ts GRANT's defaults
+MAX_CAP_USD, MAX_MINUTES = 50, 240  # and its maxima
 PROD_CONVEX = "https://usable-guineapig-437.convex.cloud"  # as package.json's :prod scripts default it
 # The env file is sourced as package.json's watch-job:prod sources ../env, then the script is run with the flags.
 GRANT_SCRIPT = ('set -a; . "$1"; set +a; shift; : "${PUBLIC_CONVEX_URL:=' + PROD_CONVEX + '}"; export PUBLIC_CONVEX_URL; '
@@ -44,7 +47,10 @@ HOP_S = 330  # one request to the relay: Modal redirects at 150 s, and the relay
 RESULT_WAIT_S = 1800  # how long a result URL answering 202 is asked again
 POLL_S = 2.0
 CTC_MARGIN_S = 120  # past the CTC app's own timeout, before a relayed CTC call is given up
-ATTEMPTS = 4
+ATTEMPTS = 4  # a spawn's tries, and a poll's failures in a row before the call is given up
+# The header on an answer the forwarder made itself because the relay gave none: "unreached" when the request never
+# reached the relay (it couldn't connect), "unanswered" when it may have (it went unanswered), so may have been acted on.
+FORWARDER = "X-Learnsubs-Forwarder"
 REFUSED = {
     401: "the relay refused the grant (401): it has expired (a grant lasts --minutes, 60 by default) or its token isn't "
          "the deployment's; run again for a new grant",
@@ -57,7 +63,7 @@ class GrantError(RuntimeError):
     """A grant that could not be minted, saying why."""
 
 
-def grant(cap_usd: float = 5, minutes: float = 60, *, env_file: Path | None = None) -> dict:
+def grant(cap_usd: float = DEFAULT_CAP_USD, minutes: float = DEFAULT_MINUTES, *, env_file: Path | None = None) -> dict:
     """A new grant of `cap_usd` for `minutes`: {"token", "expires" (ms since 1970), "capUsd", "relay" (its URL)}, from
     web/scripts/debug-grant.ts run with the main checkout's env file (its deploy key); GrantError, saying why, if there
     is none."""
@@ -128,8 +134,9 @@ class Forwarder:
         self.server.server_close()
         self.client.close()
 
-    def forward(self, method: str, path: str, ctype: str | None, body: bytes | None) -> tuple[int, str | None, bytes]:
-        """(status, content type, body) of the relay's answer to `method` `path` (/relay/...)."""
+    def forward(self, method: str, path: str, ctype: str | None,
+                body: bytes | None) -> tuple[int, str | None, bytes, dict]:
+        """(status, content type, body, other headers) of the relay's answer to `method` `path` (/relay/...)."""
         import httpx
         if self.refusal:
             return self.refusal
@@ -142,12 +149,14 @@ class Forwarder:
                 time.sleep(POLL_S)
                 r = self.client.get(r.url, headers=auth if origin(r.url) == origin(httpx.URL(self.relay)) else None)
         except httpx.HTTPError as e:  # as a gateway would: the modules retry a 502 as they retry a transport error
-            return 502, "application/json", json.dumps({"error": f"the relay didn't answer: {type(e).__name__}"}).encode()
+            reached = "unreached" if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)) else "unanswered"
+            return (502, "application/json", json.dumps({"error": f"the relay didn't answer: {type(e).__name__}"}).encode(),
+                    {FORWARDER: reached})
         if r.status_code in REFUSED:
             self.refused = REFUSED[r.status_code]
-            self.refusal = r.status_code, "application/json", json.dumps({"error": self.refused}).encode()
+            self.refusal = r.status_code, "application/json", json.dumps({"error": self.refused}).encode(), {}
             return self.refusal
-        return r.status_code, r.headers.get("content-type"), r.content
+        return r.status_code, r.headers.get("content-type"), r.content, {}
 
     def handler(self):
         forwarder = self
@@ -158,11 +167,13 @@ class Forwarder:
             def log_message(self, *args):
                 pass
 
-            def answer(self, status: int, ctype: str | None, body: bytes) -> None:
+            def answer(self, status: int, ctype: str | None, body: bytes, headers: dict | None = None) -> None:
                 try:
                     self.send_response(status)
                     if ctype:
                         self.send_header("Content-Type", ctype)
+                    for k, v in (headers or {}).items():
+                        self.send_header(k, v)
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
                     self.wfile.write(body)
@@ -217,10 +228,12 @@ class RelayedAligner(CtcAligner):
     """The CTC aligner whose GPU step is the deployed CTC app's, called through the relay (credentials.provider(): the
     run's Forwarder) instead of Modal's client: each batch is posted to /relay/ctc/<model>, at most the model's
     max_containers at once, and its handle polled until it is done, for at most the CTC app's timeout and a margin.
-    The relay reports a call's cost when it spawns it, so gpu_seconds stays 0."""
+    Its gpu_seconds are the GPU seconds of the estimate the relay reports to the site for each call it spawns, added as
+    it is spawned, so the job's align spend is what the relay counted against the grant."""
 
     def __init__(self, spec, vocab: dict[str, int]):
         super().__init__(spec, vocab, remote=True)
+        self.estimated_usd = 0.0
 
     def remote_results(self, batches: list, columns: list[int] | None):
         import httpx
@@ -244,26 +257,36 @@ class RelayedAligner(CtcAligner):
                 yield result
 
     def bill(self, calls: list[dict]) -> str:
-        return "; its cost reported to the site by the relay"
+        return f"; ${self.estimated_usd:.4f} estimated, as the relay reported it to the site"
 
     def spawn(self, client, batch: list, columns: list[int] | None) -> str:
-        """The handle of the CTC call the relay spawned on `batch`."""
+        """The handle of the CTC call the relay spawned on `batch`, its estimate added to gpu_seconds. Retried only
+        when the request can't have reached the relay (no connection) or the relay answered a 5xx itself (it spawns
+        nothing then), never after the relay may have spawned it."""
         import httpx
+
+        from .. import relay, trace
+        audio_s = relay.ctc_seconds(self.spec, batch)
         body = {"batch": [[base64.b64encode(piece).decode(), pre, keep] for piece, pre, keep in batch],
                 "columns": columns}
         for attempt in range(ATTEMPTS):
             if attempt:
-                time.sleep(2 ** attempt)
+                time.sleep(POLL_S * 2 ** attempt)
             try:
                 r = client.post(f"ctc/{self.spec.key}", json=body)
-            except httpx.TransportError as e:
+            except httpx.ConnectError as e:  # the forwarder, on this machine, wasn't reached
                 error = type(e).__name__
                 continue
-            if r.status_code in (408, 429) or r.status_code >= 500:
+            marked = r.headers.get(FORWARDER)
+            if r.status_code >= 500 and marked in (None, "unreached"):
                 error = f"{r.status_code} {r.text[:300]}"
                 continue
             if r.status_code != 200:
                 raise RuntimeError(f"relayed alignment: {r.status_code} {r.text[:300]}")
+            usd = relay.ctc_estimate(self.spec, audio_s)
+            self.estimated_usd += usd
+            self.gpu_seconds += usd / self.usd_per_s
+            trace.note("align.estimate", usd=round(usd, 6), audio_s=round(audio_s, 3))
             return r.json()["call"]
         raise RuntimeError(f"relayed alignment: {error}, {ATTEMPTS} times")
 
@@ -273,19 +296,26 @@ class RelayedAligner(CtcAligner):
         import httpx
 
         from ..ctc.remote import TIMEOUT_S
-        limit = TIMEOUT_S + CTC_MARGIN_S
+        limit, failures = TIMEOUT_S + CTC_MARGIN_S, 0
         while True:
             try:
                 r = client.get(f"ctc/call/{handle}")
-                status = r.status_code
-            except httpx.TransportError:
-                status = None
+                status, said = r.status_code, f"{r.status_code} {r.text[:300]}"
+            except httpx.TransportError as e:
+                status, said = None, type(e).__name__
             if status == 200:
                 res = r.json()
                 return {**res, "pieces": [base64.b64decode(p) for p in res["pieces"]]}
-            if status is not None and status != 202 and status not in (408, 429) and status < 500:
-                raise RuntimeError(f"relayed alignment: {status} {r.text[:300]}")
-            if time.monotonic() - spawned > limit:
-                raise TimeoutError(f"relayed alignment: a CTC call wasn't done {limit} s after it was spawned (the CTC "
-                                   f"app's timeout is {TIMEOUT_S} s)")
-            time.sleep(POLL_S)
+            if status == 202:
+                failures = 0
+                if time.monotonic() - spawned > limit:
+                    raise TimeoutError(f"relayed alignment: a CTC call wasn't done {limit} s after it was spawned (the "
+                                       f"CTC app's timeout is {TIMEOUT_S} s)")
+                time.sleep(POLL_S)
+                continue
+            if status is not None and status < 500:
+                raise RuntimeError(f"relayed alignment: {said}")
+            failures += 1  # a 5xx (the relay's 502 when the call itself failed) or no answer
+            if failures >= ATTEMPTS:
+                raise RuntimeError(f"relayed alignment: a CTC call's result: {said}, {ATTEMPTS} times in a row")
+            time.sleep(POLL_S * 2 ** failures)

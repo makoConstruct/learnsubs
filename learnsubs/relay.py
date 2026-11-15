@@ -20,10 +20,9 @@ What is reported: a provider call's usage.cost once it answers. A 2xx answer wit
 no spend for it, and refuses the grant's next call), unless it is the provider's error in a 200 (a JSON object with an
 `error` that isn't null or empty), which did no paid work and is reported as nothing; the pipeline's own requests
 always get usage.cost, and requests that would not, asking to stream or for another format, are refused before they
-are sent. A CTC call's
-estimate is reported when it is spawned. What is not reported: a provider call that got no answer (a transport error or
-timeout, which the provider may still bill), and a report still undelivered after its retries, which is logged with the
-grant's id.
+are sent. A CTC call's estimate is reported when it is spawned. What is not reported: a provider call that got no answer
+(a transport error or timeout, which the provider may still bill), and a report still undelivered after its retries,
+which is logged with the grant's id.
 
 Standard library only at module level: `modal deploy` loads serve.py, which imports this, without the pipeline's
 packages; fastapi, httpx and modal are imported where they are used.

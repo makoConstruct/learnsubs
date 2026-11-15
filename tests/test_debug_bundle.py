@@ -178,6 +178,7 @@ class BothSourcesTest(Temp):
         self.assertIn("usd", stage(self.bundle, "influence", "transcript", "subtitles")["shared"])
         self.assertEqual(stage(self.bundle, "text", "subtitles", "gloss")["shared"], [])
         self.assertEqual(stage(self.bundle, "align", "subtitles")["shared"], [])
+        self.assertEqual([s["id"] for s in self.manifest["stages"] if "estimated" in s], [])  # all measured
         log = stage(self.bundle, "pair", "subtitles", "subtitles")["log"]
         self.assertEqual([("inferred" in line, line["text"][:12]) for line in log],
                          [(False, "pairing subt"), (True, "placement: m"), (True, "4 units (4 b")])
@@ -357,6 +358,34 @@ class FailingGlossTest(Temp):
         b = bundle.build(empty, 1, state="running")
         self.assertEqual(bundle.validate(b), [])
         self.assertEqual({s["state"] for s in load(b / "manifest.json")["stages"] if s["variant"]}, {"pending"})
+
+
+class Estimating(FakeAligner):
+    """An aligner whose cost is an estimate, as the relayed one's is: $0.01 a call, noted as align.estimate."""
+
+    usd_per_s = 0.001
+
+    def emissions(self, audio, columns):
+        from learnsubs import trace
+        self.gpu_seconds += 10.0
+        trace.note("align.estimate", usd=0.01, audio_s=len(audio) / 16000)
+        return super().emissions(audio, columns)
+
+
+@unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+@unittest.skipUnless(HAS_TORCH, "needs torch (align.py)")
+class EstimatedSpendTest(Temp):
+    def test_an_alignment_whose_spend_is_an_estimate_says_so_on_its_stage_only(self):
+        root = self.temp()
+        make_inputs(root)
+        run_dir = make_run(root, "subtitles", aligner=Estimating())
+        b = bundle.build(run_dir, 1, state="done")
+        self.assertEqual(bundle.validate(b), [])
+        manifest = load(b / "manifest.json")
+        align = stage(b, "align", "subtitles")
+        self.assertEqual(align["estimated"], ["usd"])
+        self.assertGreaterEqual(align["usd"], 0.01)
+        self.assertEqual([s["id"] for s in manifest["stages"] if "estimated" in s], ["align"])
 
 
 class MergedUnitTest(unittest.TestCase):

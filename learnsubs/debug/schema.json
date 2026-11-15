@@ -79,6 +79,8 @@
     "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
     "shared": {"type": "array", "items": {"enum": ["started", "ended", "usd", "done", "total"]},
                "description": "the fields that hold the job's value for all its translations at once (pairing and scoring run them together), or a split of it, not this stage's own measure"},
+    "estimated": {"type": "array", "items": {"enum": ["usd"]},
+                  "description": "the fields whose value is or includes an estimate, not a measure: a relayed alignment's spend, the relay's estimate of each CTC call (what it reported to the site), with the reading aids' cost; absent when none is"},
     "file": {"type": ["string", "null"], "pattern": "^stages/[a-z]+(\\.[a-z]+){0,2}\\.json$"}
    }
   },

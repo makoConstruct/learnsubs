@@ -26,6 +26,7 @@ from pathlib import Path
 
 from .. import langs
 from . import bundle, inputs, run
+from .relay_client import DEFAULT_CAP_USD, DEFAULT_MINUTES, MAX_CAP_USD, MAX_MINUTES
 
 REPO = Path(__file__).resolve().parents[2]
 SOURCES = ("subtitles", "transcript", "both")
@@ -114,7 +115,6 @@ def plan(film, asked: dict, runs: Path) -> dict:
                          if k in ("srcSubs", "trSubs") and isinstance(v, str)}}
     if asked.get("hybrid") is not None:
         raise Refused("--hybrid is not built yet")
-    from .relay_client import MAX_CAP_USD, MAX_MINUTES
     if not asked.get("relay") and any(asked.get(k) is not None for k in ("cap", "minutes")):
         raise Refused("--cap and --minutes are the relay's grant's: give --relay too")
     if asked.get("cap") is not None and not 0 < asked["cap"] <= MAX_CAP_USD:
@@ -182,7 +182,8 @@ def checked(name: str, film: Path, sel: dict, asked: dict, runs: Path) -> dict:
                "hybrid": asked.get("hybrid"), "relay": relay, "native": native,
                "learning": asked.get("learning") or asked.get("lang"), "originals": asked.get("originals"),
                "align": "relay" if relay and not asked.get("localAlign") else "local"}
-    grant = {"cap_usd": asked.get("cap", 5), "minutes": asked.get("minutes", 60)} if relay else None
+    grant = {"cap_usd": asked.get("cap", DEFAULT_CAP_USD), "minutes": asked.get("minutes", DEFAULT_MINUTES)} \
+        if relay else None
     return {"name": name, "run_dir": Path(runs) / name, "film": film, "select": sel, "options": options, "clip": clip,
             "grant": grant}
 

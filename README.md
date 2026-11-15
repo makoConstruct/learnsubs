@@ -94,7 +94,8 @@ change, its bundle, whether it is sound and what it spent.
 `--relay` needs no provider key here: the run's paid calls go through the relay on the pipeline's Modal app
 (`learnsubs/relay.py`) with the deployed site's key, under a grant minted with the deploy key in the main checkout's
 `env` (`web/scripts/debug-grant.ts`): `--cap=USD` (default 5, at most 50) for `--minutes=N` (default 60, at most 240).
-Supplied subtitles are then aligned on the CTC app through the relay too, unless `--local-align`. The relayed spend is
+Supplied subtitles are then aligned on the CTC app through the relay too, unless `--local-align`. Its spend is the
+relay's estimate of each call, what it reports to the site, and the bundle marks it `estimated`. The relayed spend is
 the site's: it counts toward the hourly cap and the alerts, shows on /console with no job, and stops at the site's
 locks. When the relay refuses the grant (spent, locked, expired, or the site locked) the run ends with that error.
 

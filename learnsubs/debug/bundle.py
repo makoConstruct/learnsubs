@@ -107,6 +107,8 @@ class Job:
         self.skipped, self.failure = {}, None  # {translation: (stage, error, code, at)}; (error, code) of `failed`
         self.logs, self.usd, self.counts, self.checks = {}, {}, {}, {}
         self.shared = {}  # stage: the fields that hold a value shared by translations, or a split of one
+        # Stages whose spend holds an estimate: a relayed alignment's, as the relay reported it (RelayedAligner)
+        self.estimated = {("align", None)} if any(r.get("kind") == "align.estimate" for _, r in self.records) else set()
         self.tally()
 
     # Phases.
@@ -263,7 +265,8 @@ class Job:
             return entry(id, self.variant, t, state=state, started=started, ended=end if ended is None else ended,
                          usd=round(self.usd.get((id, t), 0.0), 6), done=done or 0, total=total or 0,
                          log=self.logs.get((id, t), []), checks=self.checks.get((id, t), []),
-                         shared=[f for f in SHAREABLE if f in shared], **more)
+                         shared=[f for f in SHAREABLE if f in shared],
+                         **({"estimated": ["usd"]} if (id, t) in self.estimated else {}), **more)
 
         ended = self.end is not None or self.over
         not_here = entry(id, self.variant, t, state="skipped")  # a stage that doesn't apply: nothing in it

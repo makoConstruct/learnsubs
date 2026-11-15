@@ -21,6 +21,7 @@ from unittest.mock import patch
 import httpx
 
 from learnsubs import credentials, gloss, langs, relay, transcribe
+from learnsubs.ctc.models import REGISTRY
 from learnsubs.debug import __main__ as cli
 from learnsubs.debug import bundle, launch, relay_client
 from learnsubs.debug.inputs import WEB
@@ -30,6 +31,23 @@ from test_debug_server import Served
 
 HAS_TORCH = importlib.util.find_spec("torch") is not None
 HAS_NODE = bool(__import__("shutil").which("node")) and (WEB / "node_modules" / "tsx").exists()
+
+
+def cached_reazon() -> bool:
+    """Whether reazon-ja's vocabulary loads from the HF cache, with no network (a relayed run of Japanese subtitles
+    aligns with it)."""
+    if not (HAS_TORCH and importlib.util.find_spec("torchaudio")):
+        return False
+    from learnsubs.ctc import streams
+    with patch.dict(os.environ, {"HF_HUB_OFFLINE": "1"}):
+        try:
+            streams.load_vocab(REGISTRY["reazon-ja"])
+            return True
+        except Exception:
+            return False
+
+
+HAS_REAZON = cached_reazon()
 RELAY = "https://learnsubs-pipeline-relay.modal.run"
 TOKEN = "eyJnIjoiZ3JhbnQtMSJ9.0123456789abcdef-the-grants-token"
 GRANT = {"token": TOKEN, "expires": 1763204400000, "capUsd": 2, "relay": RELAY}
@@ -236,16 +254,25 @@ SPEC = SimpleNamespace(key="mms", max_containers=2, scaledown_s=10, usd_per_s=0.
                        star_lp=-2.0, blank=0, outputs=31)
 
 
-def ctc_relay(polls=1, status=None):
+def piece(seconds: float) -> bytes:
+    """A CTC piece as the aligner sends one: `seconds` of 16 kHz mono silence as FLAC."""
+    import numpy as np
+
+    from learnsubs.ctc.pieces import flac
+    return flac(np.zeros(round(16000 * seconds), dtype="float32"))
+
+
+def ctc_relay(polls=1, status=None, failing=0):
     """A fake relay for CTC calls: a spawn answers a handle per batch ("h<n>"); a poll of it answers 202 `polls` times,
-    then the batch's pieces back (each piece's FLAC bytes reversed). `status`: what a spawn answers instead. `going`:
-    how many calls had been spawned and not fetched at most."""
+    then 502 `failing` times (the relay's answer when the call itself failed), then the batch's pieces back (each
+    piece's bytes reversed). `status`: what a spawn answers instead (or a function of the request). `most`: how many
+    calls had been spawned and not fetched at most."""
     state = SimpleNamespace(batches=[], polled={}, going=0, most=0)
 
     def answer(r):
         if r.method == "POST":
             if status:
-                return httpx.Response(status, json={"detail": "no"})
+                return status(r) if callable(status) else httpx.Response(status, json={"detail": "no"})
             batch, columns = relay.ctc_request(r.read(), SPEC.outputs)  # the relay's own parse of it
             state.batches.append((batch, columns))
             state.going += 1
@@ -255,6 +282,8 @@ def ctc_relay(polls=1, status=None):
         state.polled[n] = state.polled.get(n, 0) + 1
         if state.polled[n] <= polls:
             return httpx.Response(202)
+        if state.polled[n] <= polls + failing:
+            return httpx.Response(502, json={"detail": "Bad Gateway"})
         state.going -= 1
         pieces = [base64.b64encode(p[::-1]).decode() for p, _, _ in state.batches[n][0]]
         return httpx.Response(200, json={"pieces": pieces, "container": "c", "seconds": 1.5, "startup": None})
@@ -267,10 +296,10 @@ class RelayedAlignerTest(unittest.TestCase):
 
     def test_batches_are_spawned_through_the_relay_and_polled_at_most_max_containers_at_once(self):
         fake, state = ctc_relay(polls=2)
-        batches = [[(bytes([k, 1, 2]), 0, 480000)] for k in range(5)]
+        batches = [[(piece(1 + k), 0, 16000 * (1 + k))] for k in range(5)]
         with through(fake):
             results = list(self.aligner().remote_results(batches, [0, 3, 7]))
-        self.assertEqual([r["pieces"] for r in results], [[bytes([2, 1, k])] for k in range(5)])
+        self.assertEqual([r["pieces"] for r in results], [[b[0][0][::-1]] for b in batches])
         self.assertEqual({k: v for k, v in results[0].items() if k != "pieces"},
                          {"container": "c", "seconds": 1.5, "startup": None})
         self.assertEqual([b for b, _ in state.batches], batches)
@@ -281,25 +310,55 @@ class RelayedAlignerTest(unittest.TestCase):
         self.assertEqual(urls, {"ctc/mms", "ctc/call"})
         self.assertEqual({a for _, _, a, _, _ in fake.seen}, {f"Bearer {TOKEN}"})
 
-    def test_what_the_relay_reported_isnt_counted_again(self):
+    def test_each_spawned_call_is_counted_at_the_relays_estimate(self):
+        fake, _ = ctc_relay(polls=0)
         a = self.aligner()
-        self.assertEqual(a.bill([{"container": "c", "seconds": 60.0, "startup": 10.0}]),
-                         "; its cost reported to the site by the relay")
-        self.assertEqual(a.gpu_seconds * a.usd_per_s, 0)
+        with through(fake):
+            list(a.remote_results([[(piece(10), 0, 160000), (piece(5), 0, 80000)], [(piece(3), 0, 48000)]], None))
+        want = relay.ctc_estimate(SPEC, 15) + relay.ctc_estimate(SPEC, 3)
+        self.assertAlmostEqual(a.gpu_seconds * a.usd_per_s, want)  # what the job's align spend is
+        self.assertAlmostEqual(a.estimated_usd, want)
+        self.assertEqual(a.bill([]), f"; ${want:.4f} estimated, as the relay reported it to the site")
 
     def test_a_refused_spawn_isnt_retried_and_a_call_never_done_is_given_up(self):
         fake, _ = ctc_relay(status=402)
+        a = self.aligner()
         with through(fake), self.assertRaises(RuntimeError) as raised:
-            list(self.aligner().remote_results([[(b"x", 0, 1)]], None))
+            list(a.remote_results([[(piece(1), 0, 16000)]], None))
         self.assertIn("relayed alignment: 402", str(raised.exception))
         self.assertIn("the grant's cap is spent", str(raised.exception))
-        self.assertEqual(len(fake.seen), 1)
+        self.assertEqual((len(fake.seen), a.gpu_seconds), (1, 0))  # nothing spawned, nothing counted
         from learnsubs.ctc import remote
         fake, _ = ctc_relay(polls=10 ** 6)
         with through(fake), patch.object(remote, "TIMEOUT_S", 0), patch.object(relay_client, "CTC_MARGIN_S", 0), \
                 self.assertRaises(TimeoutError) as raised:
-            list(self.aligner().remote_results([[(b"x", 0, 1)]], None))
+            list(self.aligner().remote_results([[(piece(1), 0, 16000)]], None))
         self.assertIn("a CTC call wasn't done 0 s after it was spawned", str(raised.exception))
+
+    def test_a_call_that_failed_ends_alignment_after_a_few_polls_with_the_relays_answer(self):
+        fake, state = ctc_relay(polls=1, failing=10 ** 6)
+        with through(fake), self.assertRaises(RuntimeError) as raised:
+            list(self.aligner().remote_results([[(piece(1), 0, 16000)]], None))
+        self.assertEqual(str(raised.exception), 'relayed alignment: a CTC call\'s result: 502 {"detail":"Bad Gateway"}, '
+                                                f"{relay_client.ATTEMPTS} times in a row")
+        self.assertEqual(state.polled, {0: 1 + relay_client.ATTEMPTS})
+        fake, state = ctc_relay(polls=1, failing=relay_client.ATTEMPTS - 1)  # fewer in a row: it goes on
+        with through(fake):
+            self.assertEqual(len(list(self.aligner().remote_results([[(piece(1), 0, 16000)]], None))), 1)
+
+    def test_a_spawn_is_retried_only_when_the_relay_cant_have_spawned_it(self):
+        def failing(error):
+            def answer(r):
+                raise error
+            return answer
+        for name, status, tries in (("the relay's own 502", lambda r: httpx.Response(502), relay_client.ATTEMPTS),
+                                    ("no connection", failing(httpx.ConnectError("refused")), relay_client.ATTEMPTS),
+                                    ("no answer", failing(httpx.ReadTimeout("slow")), 1)):
+            fake, _ = ctc_relay(status=status)
+            with self.subTest(name), through(fake), self.assertRaises(RuntimeError) as raised:
+                list(self.aligner().remote_results([[(piece(1), 0, 16000)]], None))
+            self.assertEqual(len(fake.seen), tries)
+            self.assertIn("relayed alignment: 502", str(raised.exception))
 
     @unittest.skipUnless(HAS_TORCH, "needs torch")
     def test_emissions_are_the_tables_of_the_pieces_the_relay_sent_back(self):
@@ -331,7 +390,7 @@ class RelayedAlignerTest(unittest.TestCase):
         self.assertEqual((tuple(em.shape), frames), ((250, 3), [50] * 5))
         self.assertEqual([float(em[50 * k, 0]) for k in range(5)], [-1.0, -2.0, -3.0, -4.0, -5.0])
         self.assertAlmostEqual(frame_s, 0.02)
-        self.assertEqual(a.gpu_seconds, 0)
+        self.assertAlmostEqual(a.gpu_seconds * a.usd_per_s, sum(relay.ctc_estimate(spec, s) for s in (2, 2, 1)))
 
     @unittest.skipUnless(HAS_TORCH, "needs torch (align.py)")
     def test_make_aligner_relays_the_remote_aligner_when_a_run_has_a_relay(self):
@@ -346,10 +405,26 @@ class RelayedAlignerTest(unittest.TestCase):
 
 
 def provider_relay(refuse=None):
-    """A fake relay answering the job's provider calls as debug_stubs' stubs do, each with its cost; `refuse`: a path
+    """A fake relay answering the job's provider calls as debug_stubs' stubs do, each with its cost, and its CTC calls
+    with even log-probs over the columns asked for, a frame each 20 ms of a piece's kept audio; `refuse`: a path
     (chat/completions, systemone, audio/transcriptions) answered 402 instead."""
+    import numpy as np
+    calls = []
+
     def answer(r):
         path = r.url.path.removeprefix("/relay/")
+        if path.startswith("ctc/call/"):
+            return httpx.Response(200, json={"pieces": calls[int(path.rsplit("/h", 1)[1])], "container": "c",
+                                             "seconds": 1.0, "startup": 3.0})
+        if path.startswith("ctc/"):
+            batch, columns = relay.ctc_request(r.read(), 3003)
+            out = []
+            for _, _, keep in batch:
+                buf = io.BytesIO()
+                np.save(buf, np.full((keep // 320, len(columns)), -np.log(len(columns) + 1), dtype=np.float16))
+                out.append(base64.b64encode(buf.getvalue()).decode())
+            calls.append(out)
+            return httpx.Response(200, json={"call": f"h{len(calls) - 1}"})
         if path == refuse:
             return httpx.Response(402, json={"detail": "the grant is spent, expired or locked"})
         if path == "audio/transcriptions":
@@ -364,6 +439,7 @@ def provider_relay(refuse=None):
     return FakeRelay(answer)
 
 
+# node: a run's tracks are chosen by the site's own rules (inputs.choose runs web/scripts/choose-tracks.ts)
 @unittest.skipUnless(HAS_FFMPEG and HAS_NODE, "needs ffmpeg, ffprobe, node and web/node_modules")
 class RelayedRunTest(Served):
     def setUp(self):
@@ -376,15 +452,15 @@ class RelayedRunTest(Served):
             patch.object(relay_client, "grant", return_value=minted)
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), patch("sys.stdin", io.StringIO()), \
                 mint as self.minted, patch.object(relay_client.Forwarder, "transport", (fake or FakeRelay()).transport()), \
-                patch.dict(os.environ, {"OPENROUTER_API_KEY": "sk-local-unused"}):
+                patch.dict(os.environ, {"OPENROUTER_API_KEY": "sk-local-unused", "HF_HUB_OFFLINE": "1"}):
             code = cli.main([str(self.film), f"--runs={self.runs}", *args])
         return code, out.getvalue(), err.getvalue()
 
     def test_a_relayed_run_pays_through_the_relay_and_keeps_no_token(self):
         fake = provider_relay()
         with quiet():
-            code, out, _ = self.main("--relay", "--cap=2", "--minutes=30", "--source=transcript", "--from=0", "--to=12",
-                                     fake=fake)
+            code, out, err = self.main("--relay", "--cap=2", "--minutes=30", "--source=transcript", "--from=0",
+                                       "--to=12", fake=fake)
         self.assertEqual(code, 0, out)
         self.minted.assert_called_once_with(cap_usd=2.0, minutes=30.0)
         paths = {u.removeprefix(f"{RELAY}/relay/") for _, u, _, _, _ in fake.seen}
@@ -402,8 +478,32 @@ class RelayedRunTest(Served):
         files = [p for p in (self.runs / "film").rglob("*") if p.is_file()]
         self.assertTrue(any(p.name == "job.json" for p in files) and any(p.name == "trace.jsonl" for p in files))
         self.assertEqual([p for p in files if TOKEN.encode() in p.read_bytes()], [])
-        self.assertNotIn(TOKEN, out)
+        self.assertNotIn(TOKEN, out + err)
         self.assertNotIn(relay_client.URL_VAR, os.environ)
+        align = next(s for s in manifest["stages"] if s["id"] == "align")
+        self.assertNotIn("estimated", align)
+
+    @unittest.skipUnless(HAS_TORCH and HAS_REAZON, "needs torch, torchaudio and reazon-ja's vocabulary in the HF cache")
+    def test_a_relayed_subtitles_run_aligns_on_the_ctc_app_through_the_relay_and_counts_its_estimate(self):
+        fake = provider_relay()
+        with quiet():
+            code, out, err = self.main("--relay", "--source=subtitles", "--from=0", "--to=12", fake=fake)
+        self.assertEqual(code, 0, out + err)
+        spawned = [b for m, u, _, b, _ in fake.seen if u == f"{RELAY}/relay/ctc/reazon-ja"]
+        self.assertEqual(len(spawned), 1)  # 12 s: one piece, one call
+        audio_s = relay.ctc_seconds(REGISTRY["reazon-ja"], relay.ctc_request(spawned[0], 3003)[0])
+        self.assertAlmostEqual(audio_s, 12, delta=0.1)
+        b = self.runs / "film" / "bundle"
+        self.assertEqual(bundle.validate(b), [])
+        manifest = json.loads((b / "manifest.json").read_text())
+        align = next(s for s in manifest["stages"] if s["id"] == "align")
+        self.assertEqual((align["state"], align["estimated"]), ("done", ["usd"]))
+        # the relay's estimate of the call, with the reading aids' cost (readings_answer's)
+        self.assertGreaterEqual(align["usd"], round(relay.ctc_estimate(REGISTRY["reazon-ja"], audio_s), 6))
+        self.assertEqual([s["id"] for s in manifest["stages"] if "estimated" in s], ["align"])
+        files = [p for p in (self.runs / "film").rglob("*") if p.is_file()]
+        self.assertEqual([p for p in files if TOKEN.encode() in p.read_bytes()], [])
+        self.assertNotIn(TOKEN, out + err)
 
     def test_local_align_keeps_alignment_on_the_cpu(self):
         with patch.object(launch.run, "run") as ran, quiet():
