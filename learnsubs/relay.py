@@ -1,6 +1,7 @@
-"""The relay: routes on the pipeline's web endpoint (serve.web) through which a local debugging run makes provider calls
-with this deployment's key, which never leaves Modal. Each call carries a grant's token from Convex
-(web/convex/debug.ts) and its cost is reported back there (/pipeline/debug), which says whether the grant may go on.
+"""The relay: a web endpoint of the pipeline's Modal app (serve.relay, apart from the site's serve.web) through which
+a local debugging run makes provider calls with this deployment's key, which never leaves Modal. Each call
+carries a grant's token from Convex (web/convex/debug.ts) and its cost is reported back there (/pipeline/debug), which
+says whether the grant may go on.
 
 Modal's documentation (modal.com/docs, read 2026-11-15): a web endpoint's HTTP request may take at most 150 s; one still
 running then is answered with a 303 redirect to a result URL that blocks until the call ends (a client follows up to its
@@ -11,14 +12,17 @@ OutputExpiredError. So a provider call is forwarded while the client waits (a gl
 which the client follows), and a CTC batch is spawned and polled.
 
 How far a grant can overrun its cap: Convex's check before each call sees only spend already reported, so a grant can
-overrun by the calls in flight when it reaches its cap times what each costs: at most serve.web's max_containers (2) x
-32 inputs, 64 calls (a debugging run makes about 20 at once: a gloss asks 8, readings 16, the aligner 4 CTC batches).
+overrun by the calls in flight when it reaches its cap times what each costs: at most serve.relay's max_containers (2)
+x 32 inputs, 64 calls. A debugging run asks at most 8 gloss requests at once, 16 for readings, 8 for influence and 4
+CTC batches: 36 if all four overlapped.
 
-What is reported: a provider call's usage.cost once it answers, or for a 2xx answer without one the grant's whole cap,
-so that grant stops (the pipeline's own requests always get usage.cost; requests that would not, asking to stream or
-for another format, are refused before they are sent); and a CTC call's estimate when it is spawned. What is not: a
-provider call that got no answer (a transport error or timeout, which the provider may still bill), and a report still
-undelivered after its retries, which is logged with the grant's id.
+What is reported: a provider call's usage.cost once it answers. A 2xx answer without one locks the grant (Convex records
+no spend for it, and refuses the grant's next call), unless it is the provider's error in a 200 (a JSON object with an
+`error`), which did no paid work and is reported as nothing; the pipeline's own requests always get usage.cost, and
+requests that would not, asking to stream or for another format, are refused before they are sent. A CTC call's
+estimate is reported when it is spawned. What is not reported: a provider call that got no answer (a transport error or
+timeout, which the provider may still bill), and a report still undelivered after its retries, which is logged with the
+grant's id.
 
 Standard library only at module level: `modal deploy` loads serve.py, which imports this, without the pipeline's
 packages; fastapi, httpx and modal are imported where they are used.
@@ -41,8 +45,6 @@ JSON_PATHS = ("chat/completions", "systemone")  # requests the relay reads, to r
 # language, verbose_json (a text, srt or vtt answer has no usage.cost) and the timestamps it asks for; and its prompt.
 TRANSCRIPTION_FIELDS = ("model", "language", "response_format", "timestamp_granularities[]", "prompt")
 GRANULARITIES = ("word", "segment")
-# web/convex/debug.ts GRANT.maxCapUsd: what an answer without its cost is reported as when Convex's check named no cap
-GRANT_MAX_USD = 50.0
 MB = 1024 * 1024
 # The most a request may send: a gloss or influence request is text; a transcription clip is a WAV of a few minutes; a
 # CTC batch is engine.BATCH FLAC pieces of chunk_s plus context, in base64.
@@ -223,7 +225,7 @@ def transcription_request(fields: list[tuple[str, object]]) -> tuple[bytes, str]
     return request.read(), request.headers["content-type"]
 
 
-# The real provider, Convex and CTC app, which serve.web passes to router.
+# The real provider, Convex and CTC app, which serve.relay passes to router.
 
 def http_post(url: str, headers: dict, body: bytes, *, transport=None) -> tuple[int, str | None, bytes]:
     """POSTs `body` to the provider: (status, content type, body)."""
@@ -234,17 +236,19 @@ def http_post(url: str, headers: dict, body: bytes, *, transport=None) -> tuple[
 
 
 def convex_report(secret: str, *, transport=None):
-    """report(u, g, kind, usd) -> /pipeline/debug's {go, usd, capUsd} at site `u`. A paid call's report is retried as a
-    job's reports are (report.retrying); a check (usd 0) is asked once, and its failure counts as no."""
+    """report(u, g, kind, usd, lock=False) -> /pipeline/debug's {go, usd, capUsd} at site `u`; `lock` locks the grant
+    (debug.ts spend). A paid call's report and a lock are retried as a job's reports are (report.retrying); a check (usd
+    0) is asked once, and its failure counts as no."""
     import httpx
 
     from .report import retrying
 
-    def report(u: str, g: str, kind: str, usd: float) -> dict:
+    def report(u: str, g: str, kind: str, usd: float, lock: bool = False) -> dict:
+        body = {"grant": g, "kind": kind, "usd": round(usd, 6), **({"lock": True} if lock else {})}
         with httpx.Client(timeout=30, transport=transport, headers={"Authorization": f"Bearer {secret}"}) as client:
             def send():
-                return client.post(f"{u}/pipeline/debug", json={"grant": g, "kind": kind, "usd": round(usd, 6)})
-            return (retrying(send) if usd else send().raise_for_status()).json()
+                return client.post(f"{u}/pipeline/debug", json=body)
+            return (retrying(send) if usd or lock else send().raise_for_status()).json()
     return report
 
 
@@ -268,13 +272,14 @@ def poll_ctc(call_id: str) -> dict | None:
 
 
 def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: str | None = None):
-    """The relay's routes, for serve.web (post, report, spawn and poll are http_post, convex_report(secret), spawn_ctc
+    """The relay's routes, for serve.relay (post, report, spawn and poll are http_post, convex_report(secret), spawn_ctc
     and poll_ctc there; tests pass fakes). `site`: the deployment's CONVEX_SITE_URL when the endpoint knows it, the only
     site a token may then name.
 
     Nothing here logs a token, the provider key or a body: a log line names the grant."""
     from fastapi import APIRouter, HTTPException, Request, Response
     from starlette.datastructures import UploadFile
+    from starlette.exceptions import HTTPException as StarletteHTTPException
     from starlette.formparsers import MultiPartException
     from starlette.concurrency import run_in_threadpool
 
@@ -311,8 +316,8 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
             chunks.append(chunk)
         return b"".join(chunks)
 
-    async def may_go(u: str, g: str, k: str) -> float:
-        """Asks Convex whether the grant may make a call: its cap if so, else 402 (also when it can't be asked)."""
+    async def may_go(u: str, g: str, k: str) -> None:
+        """Asks Convex whether the grant may make a call; 402 if not, or if it can't be asked."""
         try:
             answer = await run_in_threadpool(report, u, g, k, 0)
         except Exception as e:
@@ -320,31 +325,33 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
             answer = None
         if not (isinstance(answer, dict) and answer.get("go") is True):
             raise HTTPException(402, "the grant is spent, expired or locked")
-        c = answer.get("capUsd")
-        return float(c) if type(c) in (int, float) and math.isfinite(c) and c > 0 else GRANT_MAX_USD
 
-    def spent(u: str, g: str, k: str, usd: float) -> None:
+    def spent(u: str, g: str, k: str, usd: float, lock: bool = False) -> None:
         try:
-            report(u, g, k, usd)
+            report(u, g, k, usd, lock=True) if lock else report(u, g, k, usd)
         except Exception as e:
-            print(f"relay: grant {g}'s {k} spend of ${usd:.6f} went unreported ({error_text(e)})", flush=True)
+            what = "lock" if lock else f"spend of ${usd:.6f}"
+            print(f"relay: grant {g}'s {k} {what} went unreported ({error_text(e)})", flush=True)
 
     # Each paid call and the report of its spend run together in one thread: a client that goes away mid-call cancels
     # the route's await, but not the thread, so what was spent is still reported.
 
-    def call_provider(u: str, g: str, path: str, headers: dict, body: bytes, cap: float):
-        """(status, content type, body) of the provider's answer, its spend reported: usage.cost, or `cap` (the grant's
-        whole cap, which stops it) for a 2xx answer without it."""
+    def call_provider(u: str, g: str, path: str, headers: dict, body: bytes):
+        """(status, content type, body) of the provider's answer, its spend reported: its usage.cost; for a 2xx answer
+        without one, nothing if it is the provider's error in a 200, else a lock on the grant."""
         status, ctype, content = post(f"{PROVIDER}/{path}", headers, body)
         try:
             answer = json.loads(content)
         except ValueError:
             answer = None
-        usd = cost(path, answer)
         if 200 <= status < 300 and _usage_cost(answer) is None:
-            usd = cap
-            print(f"relay: grant {g}'s {path} answer has no usage.cost, so the grant's cap is reported", flush=True)
-        spent(u, g, kind(path), usd)
+            if isinstance(answer, dict) and "error" in answer:
+                print(f"relay: grant {g}'s {path} answer is an error in a 200", flush=True)
+            else:
+                print(f"relay: grant {g}'s {path} answer has no usage.cost, so the grant is locked", flush=True)
+                spent(u, g, kind(path), 0, lock=True)
+                return status, ctype, content
+        spent(u, g, kind(path), cost(path, answer))
         return status, ctype, content
 
     def spawn_call(u: str, g: str, model: str, batch: list, columns: list[int] | None, usd: float) -> str:
@@ -357,14 +364,17 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
         if it isn't transcribe_clip's."""
         async def receive():
             return {"type": "http.request", "body": body, "more_body": False}
+        form = None
         try:
             form = await Request(request.scope, receive).form(max_files=1, max_fields=len(TRANSCRIPTION_FIELDS) + 1)
             fields = [(k, (v.filename, v.content_type, await v.read()) if isinstance(v, UploadFile) else v)
                       for k, v in form.multi_items()]
-            await form.close()
             return transcription_request(fields)
-        except (ValueError, HTTPException, MultiPartException):
+        except (ValueError, StarletteHTTPException, MultiPartException):  # Request.form raises starlette's
             raise HTTPException(400) from None
+        finally:
+            if form is not None:
+                await form.close()
 
     # The CTC routes come first: /relay/{path:path} would match them.
 
@@ -426,10 +436,10 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
             ctype = "application/json"
         else:
             body, ctype = await transcription(request, body)
-        cap = await may_go(u, g, kind(p))
+        await may_go(u, g, kind(p))
         headers = {"Authorization": f"Bearer {provider_key}", "Content-Type": ctype}
         try:
-            status, ctype, content = await run_in_threadpool(call_provider, u, g, p, headers, body, cap)
+            status, ctype, content = await run_in_threadpool(call_provider, u, g, p, headers, body)
         except Exception as e:
             print(f"relay: grant {g}'s {kind(p)} call got no answer ({error_text(e)})", flush=True)
             raise HTTPException(502) from None

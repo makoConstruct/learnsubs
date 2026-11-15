@@ -134,6 +134,34 @@ describe('debug.spend', () => {
 		expect((await t.mutation(internal.debug.spend, { grantId: id, kind: 'check', usd: 0 })).go).toBe(false);
 	});
 
+	it('locks a grant without recording spend: no spend row, no minute, no checkSpend', async () => {
+		const t = convexTest(schema, modules);
+		const { id } = await granted(t);
+		await t.run((ctx) => ctx.db.insert('settings', { lockAll: false, lockTranscribe: false, notifyOnUse: false, milestoneAt: [], spendCapUsd: 1 }));
+		expect(await t.mutation(internal.debug.spend, { grantId: id, kind: 'gloss', usd: 0.25 })).toEqual({ go: true, usd: 0.25, capUsd: 5 });
+		expect(await t.mutation(internal.debug.spend, { grantId: id, kind: 'influence', usd: 0, lock: true })).toEqual({ go: false, usd: 0.25, capUsd: 5 });
+		expect((await rows(t, 'spend')).map((r) => r.usd)).toEqual([0.25]);
+		expect((await rows(t, 'spendMinutes')).map((r) => r.usd)).toEqual([0.25]);
+		expect(await grantRow(t, id)).toMatchObject({ usd: 0.25, locked: true });
+		expect(await lockAll(t)).toBe(false);
+		expect((await t.mutation(internal.debug.spend, { grantId: id, kind: 'check', usd: 0 })).go).toBe(false);
+		await expect(t.mutation(internal.debug.spend, { grantId: id, kind: 'gloss', usd: 0.1, lock: true })).rejects.toThrow();
+		const other = await granted(t);
+		await t.mutation(internal.debug.spend, { grantId: other.id, kind: 'gloss', usd: 0, lock: true });
+		expect(await rows(t, 'spend')).toHaveLength(1);
+		expect(await rows(t, 'spendMinutes')).toHaveLength(1);
+	});
+
+	it("refuses a transcription while transcription is locked, as jobs are refused", async () => {
+		const t = convexTest(schema, modules);
+		const { id } = await granted(t);
+		await t.run((ctx) => ctx.db.insert('settings', { lockAll: false, lockTranscribe: true, notifyOnUse: false, milestoneAt: [] }));
+		expect((await t.mutation(internal.debug.spend, { grantId: id, kind: 'transcribe', usd: 0 })).go).toBe(false);
+		expect((await t.mutation(internal.debug.spend, { grantId: id, kind: 'gloss', usd: 0 })).go).toBe(true);
+		await t.run(async (ctx) => ctx.db.patch((await ctx.db.query('settings').first())!._id, { lockTranscribe: false }));
+		expect((await t.mutation(internal.debug.spend, { grantId: id, kind: 'transcribe', usd: 0 })).go).toBe(true);
+	});
+
 	it("stops for a grant that isn't there, still recording what was spent", async () => {
 		const t = convexTest(schema, modules);
 		const { id } = await granted(t);
@@ -166,14 +194,32 @@ describe('the /pipeline/debug endpoint', () => {
 		expect(answer.status).toBe(200);
 		expect(await answer.json()).toEqual({ go: true, usd: 0.2, capUsd: 5 });
 	});
+
+	it('passes a lock through, with no spend only', async () => {
+		const t = convexTest(schema, modules);
+		const { id } = await granted(t);
+		for (const bad of [{ grant: id, kind: 'gloss', usd: 0, lock: 'yes' }, { grant: id, kind: 'gloss', usd: 0.2, lock: true }])
+			expect((await post(t, bad)).status).toBe(400);
+		const locked = await post(t, { grant: id, kind: 'gloss', usd: 0, lock: true });
+		expect(await locked.json()).toEqual({ go: false, usd: 0, capUsd: 5 });
+		expect((await grantRow(t, id)).locked).toBe(true);
+		expect(await rows(t, 'spend')).toEqual([]);
+	});
 });
 
 describe('debug.relayUrl', () => {
-	it("is the pipeline's URL, or null where none is set", async () => {
+	it("is DEBUG_RELAY_URL, else the pipeline's URL with -relay for -web, else null", async () => {
 		const t = convexTest(schema, modules);
+		const url = () => t.query(internal.debug.relayUrl, {});
+		vi.stubEnv('DEBUG_RELAY_URL', ''); vi.stubEnv('PIPELINE_URL', '');
+		expect(await url()).toBeNull();
+		vi.stubEnv('PIPELINE_URL', 'https://ws--learnsubs-pipeline-web.modal.run');
+		expect(await url()).toBe('https://ws--learnsubs-pipeline-relay.modal.run');
+		vi.stubEnv('PIPELINE_URL', 'https://ws--learnsubs-pipeline-web.modal.run/');
+		expect(await url()).toBe('https://ws--learnsubs-pipeline-relay.modal.run');
 		vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid');
-		expect(await t.query(internal.debug.relayUrl, {})).toBe('https://pipeline.invalid');
-		delete process.env.PIPELINE_URL;
-		expect(await t.query(internal.debug.relayUrl, {})).toBeNull();
+		expect(await url()).toBeNull();
+		vi.stubEnv('DEBUG_RELAY_URL', 'https://relay.invalid');
+		expect(await url()).toBe('https://relay.invalid');
 	});
 });

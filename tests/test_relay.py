@@ -254,8 +254,8 @@ class Fake:
         self.posts.append((url, headers, body))
         return self.answer
 
-    def report(self, u, g, kind, usd):
-        self.reports.append((u, g, kind, usd))
+    def report(self, u, g, kind, usd, lock=False):
+        self.reports.append((u, g, kind, usd, "lock") if lock else (u, g, kind, usd))
         if isinstance(self.go, Exception):
             raise self.go
         return {"go": self.go, "usd": usd, "capUsd": 5}
@@ -401,8 +401,25 @@ class RoutesTest(unittest.TestCase):
                             (b"--x\r\nnot a part", "multipart/form-data; boundary=x"), (b"RIFF", "audio/wav"),
                             (b"a preamble\r\n" + self.form()[0], self.form()[1])):
             with self.subTest(ctype):
-                self.assertEqual(self.transcribed(fake, body=body, ctype=ctype).status_code, 400)
+                r = self.transcribed(fake, body=body, ctype=ctype)
+                self.assertEqual((r.status_code, r.json()), (400, {"detail": "Bad Request"}))  # no parser detail
         self.assertEqual((fake.posts, fake.reports), ([], []))
+
+    def test_a_transcriptions_parsed_form_is_closed_whatever_it_held(self):
+        from starlette.datastructures import FormData
+        closed, close = [], FormData.close
+
+        async def counted(form):
+            closed.append(form)
+            await close(form)
+        with mock.patch.object(FormData, "close", counted):
+            fake = Fake()
+            self.assertEqual(self.transcribed(fake).status_code, 200)
+            self.assertEqual(self.transcribed(fake, data={**ASKED, "response_format": "text"}).status_code, 400)
+            from starlette.datastructures import UploadFile
+            with mock.patch.object(UploadFile, "read", side_effect=ValueError("unreadable")):
+                self.assertEqual(self.transcribed(fake).status_code, 400)
+        self.assertEqual(len(closed), 3)  # (a form that doesn't parse has nothing to close: starlette closes its files)
 
     def test_the_providers_failure_is_returned_as_it_came(self):
         fake = Fake(answer=(429, "text/plain", b"slow down"))
@@ -451,21 +468,38 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual((fake.posts, fake.reports), ([], []))
         self.assertEqual(self.relayed(fake, body=b'{"model": "m", "stream": false}').status_code, 200)
 
-    def test_an_answer_without_its_cost_is_returned_and_spends_the_whole_grant(self):
+    def relayed_on(self, fake, path):
+        return self.transcribed(fake) if path == "audio/transcriptions" else self.relayed(fake, path=path)
+
+    def test_an_answer_with_its_cost_reports_it(self):
+        for path in relay.PATHS:
+            fake, out = Fake(answer=(200, "application/json", b'{"usage": {"cost": 0.125}}')), io.StringIO()
+            with self.subTest(path), redirect_stdout(out):
+                self.assertEqual(self.relayed_on(fake, path).status_code, 200)
+            self.assertEqual(fake.reports[-1], (PAYLOAD["u"], PAYLOAD["g"], relay.kind(path), 0.125))
+            self.assertEqual(out.getvalue(), "")
+
+    def test_an_answer_without_its_cost_is_returned_and_locks_the_grant(self):
         for path, answer in (("systemone", b'{"choices": []}'), ("chat/completions", b"data: {}\n\n"),
-                             ("systemone", b'{"usage": {"cost": "1"}}'), ("audio/transcriptions", b"1\n00:00 hi")):
+                             ("systemone", b'{"usage": {"cost": "1"}}'), ("audio/transcriptions", b"1\n00:00 hi"),
+                             ("chat/completions", b'[{"error": "x"}]')):
             fake, out = Fake(answer=(200, "text/plain", answer)), io.StringIO()
             with self.subTest(path=path, answer=answer), redirect_stdout(out):
-                r = self.transcribed(fake) if path == "audio/transcriptions" else self.relayed(fake, path=path)
+                r = self.relayed_on(fake, path)
                 self.assertEqual((r.status_code, r.content), (200, answer))
-                self.assertEqual(fake.reports[-1][2:], (relay.kind(path), 5))  # Fake's check answers capUsd 5
+                self.assertEqual(fake.reports[-1], (PAYLOAD["u"], PAYLOAD["g"], relay.kind(path), 0, "lock"))
                 self.assertEqual(out.getvalue(), f"relay: grant {PAYLOAD['g']}'s {path} answer has no usage.cost, "
-                                                 "so the grant's cap is reported\n")
-        fake = Fake(answer=(200, "application/json", b"{}"))
-        fake.report = lambda u, g, kind, usd: fake.reports.append(usd) or {"go": True}  # a check that names no cap
-        with redirect_stdout(io.StringIO()):
-            self.relayed(fake)
-        self.assertEqual(fake.reports, [0, relay.GRANT_MAX_USD])
+                                                 "so the grant is locked\n")
+
+    def test_an_error_in_a_200_is_returned_and_costs_nothing(self):
+        for path in relay.PATHS:
+            answer = b'{"error": {"code": 502, "message": "upstream"}}'
+            fake, out = Fake(answer=(200, "application/json", answer)), io.StringIO()
+            with self.subTest(path), redirect_stdout(out):
+                r = self.relayed_on(fake, path)
+                self.assertEqual((r.status_code, r.content), (200, answer))
+            self.assertEqual(fake.reports[-1], (PAYLOAD["u"], PAYLOAD["g"], relay.kind(path), 0.0))
+            self.assertEqual(out.getvalue(), f"relay: grant {PAYLOAD['g']}'s {path} answer is an error in a 200\n")
 
     def test_a_client_gone_mid_call_still_has_its_spend_reported(self):
         # Through the ASGI app, as Modal runs it: the request's task is cancelled while the provider is answering.
@@ -594,6 +628,13 @@ class ConvexReportTest(unittest.TestCase):
         self.status[:] = [503, 503, 200]
         self.report(PAYLOAD["u"], PAYLOAD["g"], "gloss", 0.5)
         self.assertEqual(len(self.sent), 3)
+
+    def test_a_lock_is_sent_and_retried(self):
+        self.status[:] = [503, 200]
+        self.report(PAYLOAD["u"], PAYLOAD["g"], "gloss", 0, lock=True)
+        self.assertEqual(len(self.sent), 2)
+        self.assertEqual(json.loads(self.sent[-1].content),
+                         {"grant": PAYLOAD["g"], "kind": "gloss", "usd": 0, "lock": True})
 
     def test_a_check_is_asked_once(self):
         self.status[:] = [503, 200]

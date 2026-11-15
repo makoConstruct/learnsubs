@@ -265,7 +265,8 @@ export default defineSchema({
 	// add up the last hour of these rather than every spend row in it. Minutes past the hour are deleted.
 	spendMinutes: defineTable({ minute: v.number(), usd: v.number() }).index('by_minute', ['minute']),
 	// A local debugging run's allowance to spend through the relay (debug.ts): `usd` spent of `capUsd`, until `expires`.
-	debugGrants: defineTable({ capUsd: v.number(), usd: v.number(), expires: v.number() }),
+	// locked: the relay saw an answer without its cost, so the grant makes no more calls (debug.spend).
+	debugGrants: defineTable({ capUsd: v.number(), usd: v.number(), expires: v.number(), locked: v.optional(v.boolean()) }),
 
 	// Switches set from /console. One row; missing means the defaults (open, notify on use).
 	settings: defineTable({
