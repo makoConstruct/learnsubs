@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://learnsubs.dreamshrine.org/debug/bundle/1",
  "title": "A learnsub debugger bundle",
- "description": "bundle/manifest.json (this document's own shape) and bundle/stages/<id>[.<variant>[.<translation>]].json ($defs.stageFile). Times on items are integer ms on the audio's timeline unless an item's attrs say \"timeline\": \"file\" (the subtitle file's own time, before its sync). Stage times (started, ended, log at) are Unix ms. A track id is <variant>.<side>.<what> (side: src, or a translation: subtitles, gloss) or <variant>.<what>, and audio.level; an item reference is <track id>/<item id>.",
+ "description": "bundle/manifest.json (this document's own shape) and bundle/stages/<id>[.<variant>[.<translation>]].json ($defs.stageFile). Times on items are integer ms on the audio's timeline unless an item's attrs say \"timeline\": \"file\" (the subtitle file's own time, before its sync). Stage times (started, ended, log at) are Unix ms. A track id is <variant>.<side>.<what> (side: src, or a translation: subtitles, gloss) or <variant>.<what>, and audio.level; an item reference is <track id>/<item id>. A translation's lines are drawn three times: <variant>.<translation>.raw (its file as read, before its sync; the supplied subtitles only), .lines (as its layer has them, at their own times) and .placed (where pairing put them on the source's timeline, pair.place: moved by the nearest source line's shift, or kept; attrs shift_ms and moved), each from the one before; units and translated words are on the placed lines. An item whose text found no item to come from says so (attrs.unlinked).",
  "$ref": "#/$defs/manifest",
  "$defs": {
   "manifest": {
@@ -45,7 +45,7 @@
   "stage": {
    "type": "object",
    "required": ["id", "variant", "translation", "state", "started", "ended", "usd", "done", "total", "error", "code",
-                "log", "checks", "file"],
+                "log", "checks", "shared", "file"],
    "properties": {
     "id": {"enum": ["select", "inputs", "read", "sync", "transcribe", "align", "source", "text", "pair", "influence",
                     "layer", "pages", "compare", "hybrid"]},
@@ -61,13 +61,17 @@
     "code": {"type": ["string", "null"]},
     "log": {"type": "array", "items": {"$ref": "#/$defs/log"}},
     "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+    "shared": {"type": "array", "items": {"enum": ["started", "ended", "usd", "done", "total"]},
+               "description": "the fields that hold the job's value for all its translations at once (pairing and scoring run them together), or a split of it, not this stage's own measure"},
     "file": {"type": ["string", "null"], "pattern": "^stages/[a-z]+(\\.[a-z]+){0,2}\\.json$"}
    }
   },
   "log": {
    "type": "object",
    "required": ["at", "text", "kind"],
-   "properties": {"at": {"type": ["integer", "null"]}, "text": {"type": "string"}, "kind": {"type": "string"}}
+   "additionalProperties": false,
+   "properties": {"at": {"type": ["integer", "null"]}, "text": {"type": "string"}, "kind": {"type": "string"},
+                  "inferred": {"const": true, "description": "the line names no translation: given to the one named last in its phase, or to all of them"}}
   },
   "check": {
    "type": "object",

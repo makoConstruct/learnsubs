@@ -68,7 +68,7 @@ def read_srt(path: Path) -> list[tuple[int, int, str]]:
     from ..text import canon
     try:
         return [(e.start, e.end, canon(e.plaintext)) for e in pysubs2.load(str(path)) if not e.is_comment]
-    except Exception:
+    except (OSError, ValueError):  # missing, or half written
         return []
 
 
@@ -77,7 +77,7 @@ def translation_lines(path: Path) -> list[tuple[int, int, str]]:
     from ..text import canon, clean_tr, load_cues
     try:
         return [(c.start, c.end, canon(c.raw)) for c in load_cues(path, clean_tr)]
-    except Exception:
+    except (OSError, ValueError):  # missing, or half written
         return []
 
 
@@ -272,7 +272,8 @@ class Variant:
         cuts = self.records(kind="transcribe.boundary")
         for i, ((a, b, _), text, k) in enumerate(zip(self.src_layer["cues"], texts, froms)):
             shift = ms(shifts[i]) if i < len(shifts) else 0
-            lines.append(item(i, a + shift, b + shift, text, {"own": [a, b], "shift_ms": shift},
+            lines.append(item(i, a + shift, b + shift, text,
+                              {"own": [a, b], "shift_ms": shift, **({"unlinked": True} if raw and k is None else {})},
                               [f"{self.v}.src.raw/{k}"] if k is not None else []))
             if self.job.transcribed:
                 near = min(cuts, key=lambda r: abs(r["t"] - a), default=None)
@@ -294,6 +295,7 @@ class Variant:
         if t == "subtitles":
             raw = self.raw(c, t, "tr.before-sync.srt")
             lines = translation_lines(root / "tr.srt")
+            linkable = bool(raw)
             froms = [[f"{self.v}.{t}.raw/{k}"] if k is not None else [] for k in matched([x[2] for x in lines], raw)]
             reads = self.records("text.subtitles", kind="ingest.read")
             self.dropped(c, reads, self.maps("text.subtitles"), f"{self.v}.{t}.dropped")
@@ -302,12 +304,14 @@ class Variant:
                 c["data"]["maps"] = maps
         else:
             lines = translation_lines(root / "gloss.srt")
+            linkable = bool(self.src_layer)
             own = {}  # the source's lines by their own times: the gloss is written on them
             for i, (a, b, _) in enumerate((self.src_layer or {}).get("cues", [])):
                 own.setdefault((a, b), []).append(i)
             froms = [[f"{self.v}.src.lines/{own[a, b].pop(0)}"] if own.get((a, b)) else [] for a, b, _ in lines]
         self.add(c, f"{self.v}.{t}.lines", "interval",
-                 [item(k, a, b, text, {}, came) for k, ((a, b, text), came) in enumerate(zip(lines, froms))])
+                 [item(k, a, b, text, {"unlinked": True} if linkable and not came else {}, came)
+                  for k, ((a, b, text), came) in enumerate(zip(lines, froms))])
 
     def pair(self, c: dict, t: str) -> None:
         """The translation's words, and its units: which source and translated lines overlap, as pairing joined them."""
@@ -315,12 +319,12 @@ class Variant:
         units = load_json(td / "units.json") if td else None
         if not units:
             return
-        lines = {int(i["id"]): i for i in (self.made.get(f"{self.v}.{t}.lines") or {"items": []})["items"]}
+        lines = {int(i["id"]): i for i in self.place(c, t, td)["items"]}
         placed = {(w["cue"], k): (w, u) for u in units for w, k in zip(u["tr_words"], places(u["tr_words"]))}
         ids = self.tr_word_ids[t] = {key: str(n) for n, key in enumerate(sorted(placed))}
         count = Counter(line for line, _ in placed)
         words = []
-        for (line, k), n in ids.items():  # each spread over its line (its unit's span where the line isn't known)
+        for (line, k), n in ids.items():  # each spread over its placed line (its unit's span where that isn't known)
             (w, u), span = placed[line, k], lines.get(line)
             a, b = (span["t0"], span["t1"]) if span else (ms(u["start"]), ms(u["end"]))
             step = (b - a) / count[line]
@@ -336,13 +340,38 @@ class Variant:
             t0, t1 = ms(u["start"]), ms(u["end"])
             items.append(item(u["id"], t0, t1, u.get("tr_text", ""),
                               {"src_text": u.get("src_text", ""), "src_lines": src, "tr_lines": tr},
-                              [f"{self.v}.src.lines/{i}" for i in src] + [f"{self.v}.{t}.lines/{j}" for j in tr]))
+                              [f"{self.v}.src.lines/{i}" for i in src] + [f"{self.v}.{t}.placed/{j}" for j in tr]))
             points.append(item(u["id"], t0, t0, "", {"reason": "no-overlap", "unit": u["id"]},
                                [f"{self.v}.{t}.units/{u['id']}"]))
         self.add(c, f"{self.v}.{t}.units", "interval", items)
         self.add(c, f"{self.v}.{t}.boundaries.units", "point", points)
-        if placement := next((r for r in self.records(kind="pair.placement") if r.get("dir") == td.name), None):
+        if placement := self.placement(td):
             c["data"]["placement"] = bare(placement, "dir")
+
+    def placement(self, td: Path) -> dict | None:
+        return next((r for r in self.records(kind="pair.placement") if r.get("dir") == td.name), None)
+
+    def place(self, c: dict, t: str, td: Path) -> dict:
+        """V.T.placed: the translation's lines where pairing put them (pair.place, on the aligned source's timeline):
+        moved with the nearest source line's shift, or as they are when its placement kept them (the supplied
+        subtitles' choice, pair.placement; a gloss always moves). Each comes from its line."""
+        from ..pair import place
+        from ..text import canon, clean_tr, load_cues
+        aligned = load_json(td / "src_aligned.json")
+        try:
+            cues = load_cues(td / "tr.srt", clean_tr)  # as pair_section reads them
+        except (OSError, ValueError):
+            return {"items": []}
+        if not aligned or not cues:
+            return {"items": []}
+        moved = (self.placement(td) or {}).get("moved", True)
+        spans = place(aligned["cues"], [{"start": x.start / 1000, "end": x.end / 1000, "text": x.text} for x in cues],
+                      moved)
+        items = [item(k, ms(p["start"]), ms(p["end"]), canon(x.raw), {"shift_ms": ms(p["start"]) - x.start,
+                                                                      "moved": moved}, [f"{self.v}.{t}.lines/{k}"])
+                 for k, (p, x) in enumerate(zip(spans, cues))]
+        self.add(c, f"{self.v}.{t}.placed", "interval", items)
+        return {"items": items}
 
     def influence(self, c: dict, t: str) -> None:
         """The units after merging those whose translations cross, each from the units it was made of, why each starts
@@ -423,7 +452,7 @@ class Variant:
                       else "not scored: no source line has a shift, so both placements are the same")
             say("tr_subs", "layer-moved" if placement.get("moved") else "layer-kept",
                 f"its layer, placed {'with the source lines' if placement.get('moved') else 'as it was'}: {scores}",
-                self.items(f"{v}.subtitles.lines"))
+                self.items(f"{v}.subtitles.placed"))
         if skipped := next((e for e in self.job.events if e.get("type") == "skipped" and e.get("kind") == "subtitles"),
                            None):
             code = f"{skipped['code']}: " if skipped.get("code") else ""

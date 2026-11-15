@@ -67,10 +67,15 @@ def stage_ids(variants) -> list[tuple]:
     return out + [("compare", None, None), ("hybrid", None, None)]
 
 
+# A stage's fields that can hold a value the job has for all its translations at once (or a split of it), named in
+# its `shared`.
+SHAREABLE = ("started", "ended", "usd", "done", "total")
+
+
 def entry(id, variant=None, translation=None, **fields) -> dict:
     return {"id": id, "variant": variant, "translation": translation, "state": "pending", "started": None,
             "ended": None, "usd": 0.0, "done": 0, "total": 0, "error": None, "code": None, "log": [], "checks": [],
-            "file": None, **fields}
+            "shared": [], "file": None, **fields}
 
 
 class Job:
@@ -78,8 +83,10 @@ class Job:
     phase of the job it belongs to, and each of the bundle's stages for it with its state, times, spend, log and
     checks."""
 
-    def __init__(self, d: Path, variant: str):
-        self.d, self.variant = Path(d), variant
+    def __init__(self, d: Path, variant: str, over: bool = False):
+        """over: the run has ended, so a job without an end event was interrupted (what it hadn't reached never will
+        be)."""
+        self.d, self.variant, self.over = Path(d), variant, over
         self.spec = load_json(self.d / "job.json") or {}
         started = load_json(self.d / "started.json") or {}
         self.epoch, self.created = started.get("epoch_ms"), started.get("at")
@@ -98,6 +105,7 @@ class Job:
         self.published = {e.get("key"): e.get("at") for e in self.events if e.get("type") == "translation"}
         self.skipped, self.failure = {}, None  # {translation: (stage, error, code, at)}; (error, code) of `failed`
         self.logs, self.usd, self.counts, self.checks = {}, {}, {}, {}
+        self.shared = {}  # stage: the fields that hold a value shared by translations, or a split of one
         self.tally()
 
     # Phases.
@@ -154,30 +162,39 @@ class Job:
     def tally(self) -> None:
         going, named = list(self.wanted), [None, None]  # named: (phase, the translation its last log line named)
 
-        def targets(phase, text="", dir=None) -> list[tuple]:
+        def targets(phase, text="", dir=None) -> tuple[list[tuple], bool]:
+            """The stages a line (or check) of this phase is about, and whether that was guessed: in a phase of all
+            the translations, a line that names none goes to the one named last, else to all of them."""
             if phase in VARIANT_STAGES:
-                return [(phase, None)]
+                return [(phase, None)], False
             k = "text" if phase.startswith("text.") else phase
             if dir:
-                return [(k, dir.split("-")[0])]
+                return [(k, dir.split("-")[0])], False
             said = [t for t in TRANSLATIONS if f"{t} (" in text or text.startswith(f"{t}-")]
             if said:
                 named[:] = [phase, said[0] if len(said) == 1 else None]
-                return [(k, t) for t in said]
+                return [(k, t) for t in said], False
             if phase.startswith("text."):
-                return [(k, phase[5:])]
+                return [(k, phase[5:])], False
             if named[0] == phase and named[1]:
-                return [(k, named[1])]
-            return [(k, t) for t in going or self.wanted]
+                return [(k, named[1])], True
+            return [(k, t) for t in going or self.wanted], True
+
+        def share(keys, *fields):
+            if len(keys) > 1:
+                for key in keys:
+                    self.shared.setdefault(key, set()).update(fields)
 
         questions = {r["dir"].split("-")[0]: r.get("value") or 0 for _, r in self.records
                      if r.get("kind") == "check" and r.get("name") == "questions" and r.get("dir")}
         for phase, e in self.phased_events:
             kind, at = e.get("type"), e.get("at")
             if kind == "log":
-                for key in targets(phase, e.get("text", "")):
+                keys, guessed = targets(phase, e.get("text", ""))
+                for key in keys:
                     self.logs.setdefault(key, []).append({"at": self.time(at), "text": e.get("text", ""),
-                                                          "kind": e.get("kind", "")})
+                                                          "kind": e.get("kind", ""),
+                                                          **({"inferred": True} if guessed else {})})
             elif kind == "spend":
                 if e.get("kind") == "influence":  # scoring of every translation at once: shared by their questions
                     weights = {t: questions.get(t, 0) or 1 for t in going or self.wanted}
@@ -185,13 +202,15 @@ class Job:
                 elif e.get("kind") in SPENT_IN:
                     keys = {SPENT_IN[e["kind"]]: 1.0}
                 else:
-                    keys = {key: 1.0 / len(ks) for ks in [targets(phase)] for key in ks}
-                for key, share in keys.items():
-                    self.usd[key] = self.usd.get(key, 0.0) + (e.get("usd") or 0) * share
+                    keys = {key: 1.0 / len(ks) for ks in [targets(phase)[0]] for key in ks}
+                share(list(keys), "usd")
+                for key, part in keys.items():
+                    self.usd[key] = self.usd.get(key, 0.0) + (e.get("usd") or 0) * part
             elif kind == "stage" and ("done" in e or "total" in e):
                 job_stage = e.get("id")
                 keys = ([("text", "gloss")] if job_stage == "gloss" else
                         [(job_stage, t) for t in going] if job_stage in ("pair", "influence") else [(job_stage, None)])
+                share(keys, "done", "total")
                 for key in keys:
                     self.counts[key] = (e.get("done", 0), e.get("total", 0))
             elif kind == "skipped" and e.get("kind") in going:
@@ -203,7 +222,7 @@ class Job:
                 self.failure = (e.get("error"), e.get("code"))
         for phase, r in self.records:
             if r.get("kind") == "check":
-                for key in targets(phase, dir=r.get("dir")):
+                for key in targets(phase, dir=r.get("dir"))[0]:
                     self.checks.setdefault(key, []).append(tracks.bare(r))
 
     def failed_in(self, phase: str, t: str) -> str:
@@ -232,15 +251,22 @@ class Job:
     def stage(self, id: str, t: str | None = None) -> dict:
         """The manifest's entry for one of the bundle's stages of this job (without its file)."""
         done, total = self.counts.get((id, t), (0, 0))
+        shared = set(self.shared.get((id, t), ()))
+        if id in ("pair", "influence", "layer") and len(self.reached(id)) > 1:
+            shared.add("started")  # the job's phase for all its translations at once
+            if id != "layer":  # a layer ends when it is reported
+                shared.add("ended")
 
         def reached(state, phase, ended=None, **more):
             started, end = self.span(phase)
             return entry(id, self.variant, t, state=state, started=started, ended=end if ended is None else ended,
                          usd=round(self.usd.get((id, t), 0.0), 6), done=done or 0, total=total or 0,
-                         log=self.logs.get((id, t), []), checks=self.checks.get((id, t), []), **more)
+                         log=self.logs.get((id, t), []), checks=self.checks.get((id, t), []),
+                         shared=[f for f in SHAREABLE if f in shared], **more)
 
+        ended = self.end is not None or self.over
         not_here = entry(id, self.variant, t, state="skipped")  # a stage that doesn't apply: nothing in it
-        unreached = entry(id, self.variant, t, state="pending" if self.end is None else "skipped")
+        unreached = entry(id, self.variant, t, state="skipped" if ended else "pending")
         if not self.begun:
             return unreached
         if t is None:
@@ -267,11 +293,17 @@ class Job:
         if here != now:
             return reached("done", phase) if here < now else unreached
         if self.end is None:
-            return reached("active", phase)
+            # A run over with this job's end unsaid: it was stopped (the runner leaves it so after a KeyboardInterrupt).
+            return reached("failed", phase, error="interrupted") if self.over else reached("active", phase)
         if self.end.get("type") == "done":
             return reached("done", phase)
         error, code = self.failure or (None, None)
         return reached("failed", phase, error=error, code=code)
+
+    def reached(self, id: str) -> list[str]:
+        """The translations that reached one of the bundle's per-translation stages (not skipped before it)."""
+        order = TRANSLATION_STAGES.index
+        return [t for t in self.wanted if t not in self.skipped or order(self.skipped[t][0]) >= order(id)]
 
 
 def git_state() -> dict:
@@ -335,7 +367,9 @@ def build(run_dir: Path, n: int, *, state: str) -> Path:
         raise ValueError(f"state is {state!r}, not one of {', '.join(STATES)}")
     run_dir = Path(run_dir)
     out, job_dir = run_dir / f"bundle.{n}", run_dir / f"job.{n}"
-    about = load_json(run_dir / "run.json") or {}  # what the command line knew: film, options, selection
+    # What the command line knew: film, options, selection, and the code that made the run (git, engines), which a
+    # bundle rebuilt after a commit must still name.
+    about = load_json(run_dir / "run.json") or {}
     jobs = {}
     present = [p.name for p in sorted(job_dir.iterdir()) if p.is_dir()] if job_dir.is_dir() else []
     source = (about.get("options") or {}).get("source")
@@ -344,7 +378,7 @@ def build(run_dir: Path, n: int, *, state: str) -> Path:
     variants += [v for v in present if v not in variants]  # a hybrid's, say
     for v in variants:
         if (job_dir / v).is_dir():
-            jobs[v] = Job(job_dir / v, v)
+            jobs[v] = Job(job_dir / v, v, over=state != "running")
 
     files, stages = {}, []
 
@@ -386,7 +420,8 @@ def build(run_dir: Path, n: int, *, state: str) -> Path:
     created = next((j.created for j in jobs.values() if j.created), None)
     manifest = {"schema": SCHEMA, "run": run_dir.name, "n": n,
                 "created": created or datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
-                "state": state, "film": film, "git": git_state(), "options": options, "engines": engines(),
+                "state": state, "film": film, "git": about.get("git") or git_state(), "options": options,
+                "engines": about.get("engines") or engines(),
                 "audio": "audio.opus" if (inputs / "audio.opus").exists() else None, "variants": variants,
                 "stages": stages, "relations": relations}
 
@@ -450,6 +485,7 @@ def validate(bundle: Path) -> list[str]:
             continue
         if (data["stage"], data["variant"], data["translation"]) != (s["id"], s["variant"], s["translation"]):
             problems.append(f"{name}: is the file of another stage")
+        problems += [f"{name}: could not be made whole: {p}" for p in data["data"].get("problems") or []]
         for t in data["tracks"]:
             if t["id"] in ids:
                 problems.append(f"{name}: track {t['id']} is in the bundle twice")

@@ -10,6 +10,7 @@ import unittest
 import wave
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from learnsubs.debug import bundle, inputs, run, tracks
 
@@ -153,6 +154,34 @@ class BothSourcesTest(Temp):
         for z in (placement["z_moved"], placement["z_kept"]):
             self.assertIn(f"{z:.2f}", placed["detail"])
 
+    def test_translated_lines_where_pairing_placed_them(self):
+        t = all_tracks(self.bundle)
+        placed, lines = t["subtitles.subtitles.placed"]["items"], t["subtitles.subtitles.lines"]["items"]
+        self.assertEqual([(p["t0"] - line["t0"], p["from"]) for p, line in zip(placed, lines)],
+                         [(400, [f"subtitles.subtitles.lines/{line['id']}"]) for line in lines])  # moved: shifted
+        [moved] = [r for r in self.manifest["relations"]["subtitles"] if r["role"] == "layer-moved"]
+        self.assertEqual(moved["items"], [f"subtitles.subtitles.placed/{p['id']}" for p in placed])
+        # The gloss is written on the source's lines and moved with them: placed where the source's lines are shown.
+        self.assertEqual([p["t0"] for p in t["subtitles.gloss.placed"]["items"]],
+                         [line["t0"] for line in t["subtitles.src.lines"]["items"]])
+        unit = t["subtitles.subtitles.units"]["items"][0]
+        self.assertIn("subtitles.subtitles.placed/0", unit["from"])
+        words = [w for w in t["subtitles.subtitles.words"]["items"] if w["attrs"]["line"] == 0]
+        self.assertEqual((words[0]["t0"], words[-1]["t1"]), (placed[0]["t0"], placed[0]["t1"]))
+        self.assertFalse([i for track in t.values() for i in track.get("items", []) if i["attrs"].get("unlinked")])
+
+    def test_what_is_shared_by_the_translations_or_guessed_says_so(self):
+        for id in ("pair", "influence"):
+            shared = set(stage(self.bundle, id, "subtitles", "gloss")["shared"])
+            self.assertTrue({"started", "ended", "done", "total"} <= shared, shared)
+        self.assertIn("usd", stage(self.bundle, "influence", "transcript", "subtitles")["shared"])
+        self.assertEqual(stage(self.bundle, "text", "subtitles", "gloss")["shared"], [])
+        self.assertEqual(stage(self.bundle, "align", "subtitles")["shared"], [])
+        log = stage(self.bundle, "pair", "subtitles", "subtitles")["log"]
+        self.assertEqual([("inferred" in line, line["text"][:12]) for line in log],
+                         [(False, "pairing subt"), (True, "placement: m"), (True, "4 units (4 b")])
+        self.assertRegex(self.manifest["git"]["commit"], r"^[0-9a-f]{40}$")
+
     def test_raw_lines_link_the_lines_they_became_and_words_carry_their_scores(self):
         t = all_tracks(self.bundle)
         line = t["subtitles.src.lines"]["items"][0]
@@ -238,19 +267,79 @@ class FailingGlossTest(Temp):
         self.assertEqual(stage(b, "layer", "transcript", "subtitles")["state"], "pending")
         self.assertEqual(stage(b, "align", "transcript")["state"], "done")
         self.assertEqual(bundle.validate(b), [])
+        # The run ended without the job saying so (stopped): nothing is left pending, and where it was says so.
+        b = bundle.build(cut, 1, state="failed")
+        stopped = stage(b, "pair", "transcript", "subtitles")
+        self.assertEqual((stopped["state"], stopped["error"]), ("failed", "interrupted"))
+        self.assertEqual(stage(b, "influence", "transcript", "subtitles")["state"], "skipped")
+        self.assertNotIn("pending", {s["state"] for s in load(b / "manifest.json")["stages"]})
+        self.assertEqual(bundle.validate(b), [])
+
+    def test_only_one_translation_scored_shares_nothing(self):
+        for id in ("pair", "influence", "layer"):
+            self.assertEqual(stage(self.bundle, id, "transcript", "subtitles")["shared"], [])
+
+    def test_validate_finds_each_kind_of_break(self):
+        def dangling_from(b, m):
+            f = next(f for f in (b / "stages").glob("*.json") if any(i["from"] for t in load(f)["tracks"]
+                                                                     for i in t.get("items", [])))
+            data = load(f)
+            linked = next(i for t in data["tracks"] for i in t.get("items", []) if i["from"])
+            linked["from"] = ["transcript.src.lines/999"]
+            f.write_text(json.dumps(data))
+
+        def dangling_relation(b, m):
+            m["relations"]["transcript"][0]["items"].append("transcript.src.lines/999")
+
+        def matching(change):
+            def broken(b, m):
+                f = b / stage(b, "influence", "transcript", "subtitles")["file"]
+                data = load(f)
+                change(data["matchings"][0])
+                f.write_text(json.dumps(data))
+            return broken
+
+        def stage_order(b, m):
+            m["stages"][2], m["stages"][3] = m["stages"][3], m["stages"][2]
+
+        def another_file(b, m):
+            files = [s for s in m["stages"] if s["file"]]
+            files[-1]["file"] = files[-2]["file"]
+
+        breaks = {"a dangling from": dangling_from, "a dangling relation item": dangling_relation,
+                  "a dangling matching ref": matching(lambda x: x["rows"][0].update(ref="transcript.src.words/999")),
+                  "a matrix of the wrong shape": matching(lambda x: x["matrices"]["allowed"].pop()),
+                  "stages out of order": stage_order, "another stage's file": another_file}
+        for name, change in breaks.items():
+            with self.subTest(name):
+                b = self.temp() / "bundle"
+                shutil.copytree(self.bundle, b)
+                manifest = load(b / "manifest.json")
+                change(b, manifest)
+                (b / "manifest.json").write_text(json.dumps(manifest))
+                self.assertNotEqual(bundle.validate(b), [])
+
+    def test_a_stage_that_could_not_be_made_is_a_problem(self):
+        broken = self.temp() / "run"
+        shutil.copytree(self.run_dir, broken, ignore=shutil.ignore_patterns("bundle*"))
+        with patch.object(tracks.Variant, "align", side_effect=RuntimeError("a bug")):
+            b = bundle.build(broken, 1, state="done")
+        self.assertEqual(load(b / stage(b, "align", "transcript")["file"])["data"]["problems"], ["RuntimeError: a bug"])
+        self.assertIn("stages/align.transcript.json: could not be made whole: RuntimeError: a bug", bundle.validate(b))
 
     def test_what_the_command_line_knew(self):
         given = self.temp() / "run"
         shutil.copytree(self.run_dir, given, ignore=shutil.ignore_patterns("bundle*"))
         about = {"film": {"path": "/films/a.mkv", "duration_ms": 1_200_000, "clip": [60_000, 80_000]},
                  "options": {**OPTIONS, "source": "transcript", "hybrid": None, "relay": False},
-                 "select": {"tracks": {"audio": []}, "decisions": {}, "overrides": {}, "chosen": {}}}
+                 "select": {"tracks": {"audio": []}, "decisions": {}, "overrides": {}, "chosen": {}},
+                 "git": {"commit": "a" * 40, "dirty": False}, "engines": {"pair": "overlap-0"}}
         (given / "run.json").write_text(json.dumps(about))
         b = bundle.build(given, 1, state="done")
         manifest = load(b / "manifest.json")
         self.assertEqual((manifest["film"], manifest["options"]), (about["film"], about["options"]))
         self.assertEqual(load(b / stage(b, "select")["file"])["data"], about["select"])
-        self.assertRegex(manifest["git"]["commit"], r"^[0-9a-f]{40}$")
+        self.assertEqual((manifest["git"], manifest["engines"]), (about["git"], about["engines"]))  # what made the run
         self.assertEqual(bundle.validate(b), [])
         with self.assertRaises(ValueError):
             bundle.build(given, 1, state="finished")
@@ -303,6 +392,47 @@ class MergedUnitTest(unittest.TestCase):
         self.assertEqual([r["ref"] for r in m["rows"]], ["transcript.src.words/0", "transcript.src.words/1"])
         self.assertEqual([c["ref"] for c in m["cols"]], ["transcript.gloss.words/0", "transcript.gloss.words/1"])
         self.assertEqual(m["matrices"]["raw"], [[0.9, 0.1], [0.2, 0.8]])
+
+
+class PlacementTest(unittest.TestCase):
+    """The supplied subtitles' lines where pairing put them, from a job directory written by hand."""
+
+    def contents(self, moved: bool) -> dict:
+        with tempfile.TemporaryDirectory() as temp:
+            d = Path(temp)
+            (td := d / "translations" / "subtitles-en").mkdir(parents=True)
+            (d / "kept").mkdir()
+            cues = [(1000, 2000, "Hello."), (3000, 4000, "Goodbye.")]
+            (d / "translations" / "tr.srt").write_text(srt(cues), encoding="utf-8")
+            (td / "tr.srt").write_text(srt(cues), encoding="utf-8")
+            (d / "kept" / "tr.before-sync.srt").write_text(srt([cues[0], (3000, 4000, "So long.")]), encoding="utf-8")
+            (td / "src_aligned.json").write_text(json.dumps({"cues": [
+                {"start": 1.4, "end": 2.4, "offset": 0.4, "text": "a", "words": []},
+                {"start": 3.4, "end": 4.4, "offset": 0.4, "text": "b", "words": []}]}))
+            (td / "units.json").write_text(json.dumps([
+                {"id": k, "start": a / 1000, "end": b / 1000, "src_text": "", "tr_text": text, "src_words": [],
+                 "tr_words": [{"surface": text, "core": text, "cue": k}]} for k, (a, b, text) in enumerate(cues)]))
+            notes = [{"kind": "pair.placement", "dir": "subtitles-en", "moved": moved, "z_moved": 1.0, "z_kept": 2.0}]
+            job = SimpleNamespace(d=d, variant="subtitles", transcribed=False, events=[],
+                                  records=[("pair", n) for n in notes],
+                                  dir=lambda t: td if t == "subtitles" else None)
+            made = tracks.Variant(job)
+            return {**made.stages(), "relations": made.relations()}
+
+    def test_moved_lines_take_their_source_lines_shift_and_kept_ones_do_not(self):
+        for moved, shift in ((True, 400), (False, 0)):
+            with self.subTest(moved=moved):
+                c = self.contents(moved)
+                lines = c[("text", "subtitles")]["tracks"][-1]["items"]
+                [placed] = [t for t in c[("pair", "subtitles")]["tracks"] if t["id"] == "subtitles.subtitles.placed"]
+                self.assertEqual([p["t0"] - line["t0"] for p, line in zip(placed["items"], lines)], [shift, shift])
+                [role] = [r for r in c["relations"] if r["role"].startswith("layer-")]
+                self.assertEqual(role["role"], "layer-moved" if moved else "layer-kept")
+
+    def test_a_line_no_line_as_read_had_is_unlinked(self):
+        lines = self.contents(True)[("text", "subtitles")]["tracks"][-1]["items"]
+        self.assertEqual([(line["from"], line["attrs"].get("unlinked")) for line in lines],
+                         [(["subtitles.subtitles.raw/0"], None), ([], True)])
 
 
 class SchemaTest(unittest.TestCase):
