@@ -37,7 +37,7 @@ MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs sp
 # these as a job reports (source_engine, translation_engine): `modal deploy` loads this file without the packages
 # gloss.py imports.
 ENGINES = {
-    "transcribe": "speech-filter-2 lines-3",  # after the language's transcriber
+    "transcribe": "speech-filter-2 lines-4",  # after the language's transcriber
     # a transcript keeps the times its words came with; each line from its first timed word to its last
     "align-transcript": "transcriber-timestamps frames-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
@@ -46,7 +46,8 @@ ENGINES = {
     "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
     "pair": "overlap-2",
-    "influence": "jev-latest ctx_srconly_aligned",
+    # merge: which neighbours are merged as crossed (influence.merge_crossed: 2, both answers weighed)
+    "influence": "jev-latest ctx_srconly_aligned merge-2",
 }
 
 # uv.lock's versions (tests/test_pins.py); fastapi isn't in the lock: only the endpoint uses it. certifi is pinned so

@@ -65,13 +65,13 @@
    {"type": "stage", "id": "influence", "state": "done", "done": 4, "total": 4}
   ],
   [
-   {"type": "translation", "key": "stored/subtitles", "kind": "subtitles", "language": "en", "engine": {"pair": "overlap-2", "influence": "jev-latest ctx_srconly_aligned"}, "cues": 1, "units": 1}
+   {"type": "translation", "key": "stored/subtitles", "kind": "subtitles", "language": "en", "engine": {"pair": "overlap-2", "influence": "jev-latest ctx_srconly_aligned merge-2"}, "cues": 1, "units": 1}
   ],
   [
    {"type": "log", "stage": "influence", "text": "subtitles (en): 1 units made", "kind": "ok"}
   ],
   [
-   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-1", "pair": "overlap-2", "influence": "jev-latest ctx_srconly_aligned"}, "cues": 1, "units": 1}
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-1", "pair": "overlap-2", "influence": "jev-latest ctx_srconly_aligned merge-2"}, "cues": 1, "units": 1}
   ],
   [
    {"type": "log", "stage": "influence", "text": "gloss (de): 1 units made", "kind": "ok"}
@@ -144,7 +144,7 @@
    {"type": "stage", "id": "influence", "state": "done", "done": 2, "total": 2}
   ],
   [
-   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-1", "pair": "overlap-2", "influence": "jev-latest ctx_srconly_aligned"}, "cues": 1, "units": 5}
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-1", "pair": "overlap-2", "influence": "jev-latest ctx_srconly_aligned merge-2"}, "cues": 1, "units": 5}
   ],
   [
    {"type": "log", "stage": "influence", "text": "gloss (de): 5 units made", "kind": "ok"}
@@ -190,7 +190,7 @@
    {"type": "stage", "id": "influence", "state": "done", "done": 2, "total": 2}
   ],
   [
-   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "es", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-1", "pair": "overlap-2", "influence": "jev-latest ctx_srconly_aligned"}, "cues": 1, "units": 1}
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "es", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-1", "pair": "overlap-2", "influence": "jev-latest ctx_srconly_aligned merge-2"}, "cues": 1, "units": 1}
   ],
   [
    {"type": "log", "stage": "influence", "text": "gloss (es): 1 units made", "kind": "ok"}

@@ -50,17 +50,23 @@ subtitles, production uses the language-selected transcriber: MAI-Transcribe-2,
 or Scribe v2 for Persian. Production selects non-silent audio and supplied
 dialogue windows and rejects unsupported silent segments. A transcript segment is
 cut into lines at the translation's line boundaries, placed by the segment's own
-word times, and a piece longer than `MAX_CUE_S` (7 s) at sentence ends, then
+word times, and where the speech stops (1 s after a sentence's end, 1.5 s between any
+two words), and a piece longer than `MAX_CUE_S` (7 s) at sentence ends, then
 clause marks, in any script (`punctuation` in `learnsubs/langs/languages.json`); a
 long piece with no punctuation is not cut further. A translation line doesn't cut an
-opener of up to three letters off what it opens ("Well," and what follows within 1 s), and a
-line under 1.5 s that ends no sentence is joined to the transcriber's next segment when
+opener of up to three letters off what it opens ("Well," and what follows within 1 s), nor a
+phrase in two while it is being said (a cut at no mark with the next word within 0.35 s, when
+the two pieces fit in a line; the cuts not made are noted, `transcribe.declined`), and a
+line whose words take under 1.5 s and that ends at no mark (or an opener) is joined to the transcriber's next segment when
 that follows within 0.1 s (the audio is sent in chunks, and a chunk's end can cut an
 utterance); a short line that ends its sentence stays a line. Songs are not dialogue: what
 is sung where the translation's ASS styles or its lines' notes (♪, or from "♪～" to "～♪")
 say a song plays is not sent, and a stretch of five or more transcript lines over 45 s to
 6 min that no translation line overlaps is left out as a song (none when a quarter of the
-lines are in such stretches: the translation isn't a whole one). This is separate from the full-audio,
+lines are in such stretches: the translation isn't a whole one). Nor is text on the screen:
+a translation line all in capitals ("THE PREVIOUS DAY"; two different words or more, in a file
+not written in capitals throughout: `text.on_screen`) makes no cut, supports nothing heard and
+is no translation of what is said under it, though it is shown and paired as any line. This is separate from the full-audio,
 ASR-first development path described above.
 
 ## Stages (`learnsubs/<stage>.py`, each runnable as `python -m learnsubs.<stage> [SECTION...]`)
@@ -72,7 +78,7 @@ ASR-first development path described above.
 | align | prepare learner-word timing and reading aids. Generated transcripts inherit ASR timestamps directly. Supplied native subtitles use CTC alignment (the language's model in `learnsubs/ctc/models.py`) and subtitle offset estimation on the raw mix, on Modal or locally with `--local`; `--separate` optionally uses vocals for that path | `src_aligned.json` |
 | transcribe | MAI-Transcribe-2 via OpenRouter (Scribe v2 for Persian). Reports how much of each cue was heard, to flag subtitle text that doesn't match the speech | transcription cache and `compare.json` |
 | pair | group src and translation cues that overlap in time into units. Translation cues are kept as written, with their line breaks, dialogue dashes and sound cues; what isn't spoken is shown but never asked about. A gloss keeps a line for each source line | `units.json` |
-| influence | Jev merges neighbouring units whose translations cross, then asks a Score question for every translation×src word pair whose cues overlap in time, asked from the src side only, phrased as word alignment ("in a word-by-word alignment of this translation, is the English word \"Y\" aligned with the Japanese word 「X」?"; as accurate as asking both ways at half the cost, and it tells repeated words apart). Each word is quoted with its neighbours (`ctx` mode) so look-alikes ("1" vs "01") stay apart | `units_merged.json influence_jev_ctx_srconly_aligned.json` |
+| influence | Jev merges neighbouring units whose translations cross (asked each way: one answer likely, and the two adding up to 0.8, so one barely likely answer alone merges nothing), then asks a Score question for every translation×src word pair whose cues overlap in time, asked from the src side only, phrased as word alignment ("in a word-by-word alignment of this translation, is the English word \"Y\" aligned with the Japanese word 「X」?"; as accurate as asking both ways at half the cost, and it tells repeated words apart). Each word is quoted with its neighbours (`ctx` mode) so look-alikes ("1" vs "01") stay apart | `units_merged.json influence_jev_ctx_srconly_aligned.json` |
 | render | sharpen the influences (row/column competition, floor), ease them, and animate colour, opacity and weight per word. Lines that overlap in time are stacked, never drawn over each other. Also writes `<section>.timings.json`: timings and influences with each word given as character spans of its subtitle cue, and no subtitle text (`learnsubs/timings.py`). The site doesn't open it: the archive holds sealed layers (`learnsubs/layers.py`), which jobs write | `out/<section>.{ass,mkv,timings.json}` |
 
 Experiments: `python -m learnsubs.llm_influence` (cheap-LLM baselines) and `python -m learnsubs.evaluate`

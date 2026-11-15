@@ -516,7 +516,8 @@ class MergedUnitTest(unittest.TestCase):
             cues = [{"start": c, "end": c + 1, "words": [word(0, "x", c)]} for c in (1.0, 2.0, 9.0)]
             (d / "src_aligned.json").write_text(json.dumps({"cues": cues}))
             notes = [{"kind": "influence.merge", "dir": "gloss-en", "a": 1, "b": 2, "why": "length"},
-                     {"kind": "influence.merge", "dir": "gloss-en", "into": 0, "from": [0, 1], "why": "crossed"},
+                     {"kind": "influence.merge", "dir": "gloss-en", "into": 0, "from": [0, 1], "why": "crossed",
+                      "answers": [[0.66, 0.47]]},
                      {"kind": "influence.raw", "dir": "gloss-en", "unit": 0, "scores": [[0.9, 0.1], [0.2, 0.8]]}]
             job = SimpleNamespace(d=d, variant="transcript", transcribed=True, events=[],
                                   records=[("influence", n) for n in notes],
@@ -525,12 +526,31 @@ class MergedUnitTest(unittest.TestCase):
         merged_track, boundaries = contents["tracks"]
         self.assertEqual(merged_track["items"][0]["from"], ["transcript.gloss.units/0", "transcript.gloss.units/1"])
         self.assertEqual(merged_track["items"][0]["attrs"]["why"], "crossed")
+        self.assertEqual(merged_track["items"][0]["attrs"]["answers"], [[0.66, 0.47]])  # how likely each way
         self.assertEqual(merged_track["items"][1]["from"], ["transcript.gloss.units/2"])
         self.assertEqual([i["attrs"]["reason"] for i in boundaries["items"]], ["uncrossed", "length"])
         m = contents["matchings"][0]
         self.assertEqual([r["ref"] for r in m["rows"]], ["transcript.src.words/0", "transcript.src.words/1"])
         self.assertEqual([c["ref"] for c in m["cols"]], ["transcript.gloss.words/0", "transcript.gloss.words/1"])
         self.assertEqual(m["matrices"]["raw"], [[0.9, 0.1], [0.2, 0.8]])
+
+
+class DeclinedCutTest(unittest.TestCase):
+    """What the transcript's lines did besides cutting, in the transcribe stage's data: the fragments joined and the
+    translation's cuts not made, as the trace notes them."""
+
+    def test_the_cuts_not_made_are_beside_the_joined_fragments(self):
+        joined = {"kind": "transcribe.joined", "at": 5, "t": 926655, "to": 926390, "text": "泳い", "next": "よ。",
+                  "why": "fragment: 0.22 s, ends mid-sentence, the next 0.00 s on"}
+        declined = {"kind": "transcribe.declined", "at": 6, "t": 84050, "text": "特殊部隊設立の予算が審議会を",
+                    "next": "通過したと言ったろ。", "cut": {"index": 12, "t": 83959},
+                    "why": "runs on: at no mark, the next word 0.08 s later, the two pieces 3.72 s together"}
+        with tempfile.TemporaryDirectory() as temp:
+            job = SimpleNamespace(d=Path(temp), variant="transcript", transcribed=True, events=[],
+                                  records=[("transcribe", joined), ("transcribe", declined)], dir=lambda t: None)
+            data = tracks.Variant(job).stages()[("transcribe", None)]["data"]
+        strip = lambda note: {k: v for k, v in note.items() if k not in ("kind", "at")}
+        self.assertEqual(data, {"joined": [strip(joined)], "declined": [strip(declined)]})
 
 
 class PlacementTest(unittest.TestCase):

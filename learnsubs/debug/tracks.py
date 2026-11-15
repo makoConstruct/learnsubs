@@ -272,11 +272,18 @@ class Variant:
                          [item(k, a, b) for k, (a, b) in enumerate(sound.get(key) or [])])
             c["data"]["songs"] = sound.get("songs")
         # The stretches left out as songs the translation doesn't translate (their lines are in `dropped`, with why),
-        # and the fragments joined to the line they ran into
+        # the fragments joined to the line they ran into, and the translation's cuts that weren't made (where, the
+        # text either side, why, and the cut: its place among transcribe.cuts' and its time)
         if found := [w for r in self.records(kind="transcribe.untranslated") for w in r.get("songs") or []]:
             c["data"]["untranslated"] = found
         if joined := self.records(kind="transcribe.joined"):
             c["data"]["joined"] = [bare(r) for r in joined]
+        if declined := self.records(kind="transcribe.declined"):
+            c["data"]["declined"] = [bare(r) for r in declined]
+        # The translation's lines taken for text on the screen (all in capitals): no cut was made at one, and it
+        # supported nothing heard
+        if signs := [s for r in self.records(kind="transcribe.cuts") for s in r.get("on_screen") or []]:
+            c["data"]["on_screen"] = signs
         self.add(c, f"{self.v}.dropped", "interval",
                  [item(k, r["t0"], r["t1"], r.get("text", ""), {"why": r.get("why")})
                   for k, r in enumerate(self.records(kind="transcribe.dropped"))])
@@ -460,6 +467,10 @@ class Variant:
             return
         records = [r for r in self.records(kind="influence.merge") if r.get("dir") == td.name]
         stopped = {r["b"]: r["why"] for r in records if "b" in r}
+        # The answers a merge was made on (one pair of likelihoods for each unit joined on), and those a pair was
+        # kept apart on with one answer likely (reason "one-sided"), where the run noted them
+        answers = {**{("b", r["b"]): r["answers"] for r in records if "b" in r and "answers" in r},
+                   **{("into", r["into"]): r["answers"] for r in records if "into" in r and "answers" in r}}
         raw = {r["unit"]: r["scores"] for r in self.records(kind="influence.raw") if r.get("dir") == td.name}
         line_words, ids = self.line_words(), self.tr_word_ids.get(t, {})
         items, points, at = [], [], 0
@@ -470,9 +481,12 @@ class Variant:
             t0, t1 = ms(u["start"]), ms(u["end"])
             items.append(item(u["id"], t0, t1, u.get("tr_text", ""),
                               {"src_text": u.get("src_text", ""), "why": "crossed" if "merged" in u else None,
-                               "units": parts}, [f"{self.v}.{t}.units/{p}" for p in parts]))
-            points.append(item(u["id"], t0, t0, "", {"reason": stopped.get(parts[0] if parts else None, "uncrossed"),
-                                                     "unit": u["id"]}, [f"{self.v}.{t}.merged/{u['id']}"]))
+                               "units": parts, **({"answers": a} if (a := answers.get(("into", u["id"]))) else {})},
+                              [f"{self.v}.{t}.units/{p}" for p in parts]))
+            first = parts[0] if parts else None
+            points.append(item(u["id"], t0, t0, "", {"reason": stopped.get(first, "uncrossed"), "unit": u["id"],
+                                                     **({"answers": a} if (a := answers.get(("b", first))) else {})},
+                               [f"{self.v}.{t}.merged/{u['id']}"]))
             rows = [{"ref": f"{self.v}.src.words/{line_words[w['cue']][k]}", "text": w.get("surface", "")}
                     for w, k in zip(u["src_words"], places(u["src_words"]))]
             cols = [{"ref": f"{self.v}.{t}.words/{ids.get((w['cue'], k))}", "text": w.get("surface", "")}

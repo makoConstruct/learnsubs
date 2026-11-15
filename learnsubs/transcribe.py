@@ -27,7 +27,7 @@ import pysubs2
 from . import trace
 from .extract import WORK, load_config, section_lang, source, sub_file
 from .langs import CLAUSE_MARKS, SENTENCE_MARKS
-from .text import canon, clean_tr, load_cues, spoken_tr
+from .text import canon, clean_tr, load_cues, on_screen_lines, spoken_tr
 from .credentials import provider
 
 # Where the transcriber's answers are kept, by what was asked (transcribe_clip), and taken from instead of asking again:
@@ -50,16 +50,34 @@ MAX_SONG_S = 360.0  # a longer stretch isn't taken for one song
 SONG_LINES, SONG_S = 5, 45.0
 SONG_SHARE = 0.25  # with more of the transcript's lines than this in such stretches, the translation isn't a whole one
 WORD_S = 1.0  # a word counts for this long at most: the last one before music comes back stretched over it (7 s)
-# A line of the transcript is a fragment (join_fragments) when it is shorter than FRAGMENT_S and ends at no sentence's
-# end, and is joined to the next when that follows within JOIN_GAP_S. In Ghost in the Shell S01E01 the pieces of an
-# utterance the chunks cut apart follow at 0.00 s ("泳い" + "よ。") and are 0.26 to 1.04 s long; another speaker
-# follows a line that was cut off at 0.24 s, and the shortest unfinished line that isn't a fragment is 1.76 s.
+# A line of the transcript is a fragment (join_fragments) when its words take less than FRAGMENT_S and it ends at no
+# mark (or is an opener), and is joined to the next when that follows within JOIN_GAP_S. In Ghost in the Shell S01E01
+# the pieces of an utterance the chunks cut apart follow at 0.00 s ("泳い" + "よ。") and are 0.26 to 1.04 s long;
+# another speaker follows a line that was cut off at 0.24 s, and the shortest unfinished line that isn't a fragment
+# is 1.76 s. By their words the fragments of that episode and S01E02 take 0.08 to 1.28 s ("壊れたロボットみたいに",
+# 1.54 s as a segment's piece).
 FRAGMENT_S, JOIN_GAP_S = 1.5, 0.1
 # A line of the translation doesn't cut an opener off what it opens (sentence_cues) when the speech goes on within
 # this. In the same episode the nine openers that run on do so within 0.24 to 0.96 s ("石川、" + "俺はどうも落ち着かねえ。",
 # one line in its Japanese subtitles too); "ああ、" (a sigh, a line of its own in both subtitle tracks) is 1.32 s
 # before what follows.
 OPENER_GAP_S = 1.0
+# A segment is cut where its speech stops (sentence_cues): for PAUSE_S after a sentence's mark, for LONG_PAUSE_S between
+# any two words. Against the Japanese subtitle files of four episodes (does a cue of the file start there?): after a
+# sentence's mark, at 14 of the 16 pauses of 1.0 s or more (one is inside a cue, one has no cue near), at 4 of the 9
+# of 0.8 to 1.0 s ("I wouldn't get off that easy. | I appreciate the thought, though." is one cue, 0.92 s) and 4 of
+# the 22 of 0.6 to 0.8 s; after a comma, at all 4 of 1.5 s or more, none of the 3 of 1.0 to 1.5 s ("Ehh? | You started
+# a job?", 1.16 s) and 5 of the 19 of 0.8 to 1.0 s; at no mark none is as long as 1.5 s, and it is at 1 of the 3 of
+# 1.0 to 1.5 s ("a hundred… | cats?", 1.44 s, is one cue).
+PAUSE_S, LONG_PAUSE_S = 1.0, 1.5
+# A line of the translation doesn't cut a phrase in two (sentence_cues): a cut that lands at no mark isn't made when
+# the next word follows within this. Translations order a sentence their own way, so their lines turn mid-phrase in
+# the source ("the budget … the council [object] | passed, I told you", 0.08 s apart). Of the 15 such cuts in the same
+# four episodes (those made at a line of on-screen text aside), 9 have the next word within 0.35 s, and the Japanese
+# subtitles start a line at 2 of those 9; they do at 4 of the 6 with a longer pause ("a military AI | or something
+# like it", 0.56 s). A cut at a comma is made either way: the Japanese subtitles start a line at only 3 of the 11
+# with the next word that soon, but both pieces are clauses with a line of the translation each.
+RUN_ON_S = 0.35
 
 
 def chunks_from_cues(cues, total_s):
@@ -149,8 +167,14 @@ def without(regions, windows):
     return out
 
 
+def dialogue(cues) -> list[bool]:
+    """Which of a subtitle file's lines (text.load_cues) say something spoken: with a word to say (not "[music]"),
+    and not text on the screen (text.on_screen_lines: a sign or a caption, written all in capitals)."""
+    return [spoken_tr(c.text) and not sign for c, sign in zip(cues, on_screen_lines(c.text for c in cues))]
+
+
 def cue_support(cues):
-    return [{"start": c.start / 1000, "end": c.end / 1000} for c in cues if spoken_tr(c.text)]
+    return [{"start": c.start / 1000, "end": c.end / 1000} for c, said in zip(cues, dialogue(cues)) if said]
 
 
 def sung(text: str) -> bool:
@@ -369,8 +393,10 @@ def word_starts(text, tokenize) -> list[int]:
 
 def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=False, whys=None):
     """A transcript segment as cues: first cut at `cuts` (the translation cue boundaries, so each such cue gets its own src
-    cue and neighbouring lines, often different speakers, stay apart), then each piece longer than max_s as
-    whole sentences, each <= max_s where possible, a sentence longer than that cut at commas.
+    cue and neighbouring lines, often different speakers, stay apart) and where the speech stops for a while (after
+    a sentence's mark for PAUSE_S, between any two words for LONG_PAUSE_S: the transcriber puts a cry and the answer
+    to it 3 s later in one segment), then each piece longer than max_s as whole sentences, each <= max_s where
+    possible, a sentence longer than that cut at commas.
 
     Split times come from the segment's own words' timestamps (those centred in [start, end), or [start, end] for the
     transcript's `last` segment: a neighbouring segment's word would shift every letter by one word; one centred on a
@@ -379,24 +405,22 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
     A cut moves to punctuation, else a word boundary (a space, or between `tokenize`'s words, for scripts without
     spaces), up to SNAP letters away, and is dropped that close to either end. One that would cut an opener off what
     it opens isn't made: a piece of up to SNAP letters that ends at a clause's mark ("石川、", "Oh,"), when the speech
-    goes on within OPENER_GAP_S.
+    goes on within OPENER_GAP_S. Nor one that would cut a phrase in two while it is being said: at no mark, the next
+    word within RUN_ON_S, when the pieces either side fit in max_s together. Each cut not made is noted
+    (transcribe.declined: where, the text either side, why, the cut).
     `whys`, a list, is given why each cue starts where it does, as the trace's transcribe.boundary has it: "segment"
-    (the transcriber's own), "translation" (a cut) or "punctuation" (a split at a sentence's or clause's end)."""
+    (the transcriber's own), "translation" (a cut), "pause" (the speech stopped before it, and no line of the
+    translation starts there) or "punctuation" (a split at a sentence's or clause's end)."""
     text, a, b = seg["text"].strip(), seg["start"], seg["end"]
-    # The place in `cuts` as given of each cut inside the segment, which its boundary names (traced only)
-    places = [k for k, t in enumerate(cuts) if a < t < b] if trace.active() else ()
+    # The place in `cuts` as given of each cut inside the segment, which its boundary names
+    places = [k for k, t in enumerate(cuts) if a < t < b]
     cuts = [t for t in cuts if a < t < b]
     total = _letters(text)
-    if b - a <= max_s and not cuts or not total:
-        trace.note("transcribe.boundary", t=_ms(a), why="segment")
-        if whys is not None:
-            whys.append("segment")
-        return [(a, b, text)]
-    ws = [w for w in words if a <= (mid := (w["start"] + w["end"]) / 2) < b or last and mid == b]
-    marks, n = [], 0  # (letters before this word, word start, word end)
+    ws = [w for w in words if a <= (mid := (w["start"] + w["end"]) / 2) < b or last and mid == b] if total else []
+    marks, n = [], 0  # (letters before this word, word start, word end, its letters)
     for w in ws:
-        marks.append((n, w["start"], w["end"]))
-        n += _letters(w["word"])
+        marks.append((n, w["start"], w["end"], _letters(w["word"])))
+        n += marks[-1][3]
     exact = total and abs(n - total) <= 0.1 * total
 
     def at(k, end):
@@ -404,6 +428,24 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
             return a + (b - a) * k / max(1, total)
         m = max((m for m in marks if m[0] <= k), default=marks[0])
         return m[2] if end else m[1]
+
+    def gap(k):  # how long nothing is said before letter k: from the word before, which counts for WORD_S at most
+        return at(k, False) - min(at(k - 1, True), at(k - 1, False) + WORD_S)
+
+    pos = [i for i, ch in enumerate(text) if re.match(r"\w", ch) and ch != "_"]  # char index of each letter
+    starts = set(word_starts(text, tokenize)) if tokenize and total else set()  # letters before each of the words
+    # Where the speech stops for a while, by letters before: after a sentence's mark for PAUSE_S, anywhere between two
+    # words for LONG_PAUSE_S (a clause's mark, a space, `tokenize`'s words). Only by the words' own times.
+    pauses = {}
+    for k in sorted({m[0] for m in marks if m[3] and 0 < m[0] < total} if exact else ()):
+        end = ends(text[:pos[k]])
+        if gap(k) >= (PAUSE_S if end == "sentence" else LONG_PAUSE_S) and (end or text[pos[k] - 1].isspace() or k in starts):
+            pauses[k] = gap(k)
+    if b - a <= max_s and not cuts and not pauses or not total:
+        trace.note("transcribe.boundary", t=_ms(a), why="segment")
+        if whys is not None:
+            whys.append("segment")
+        return [(a, b, text)]
 
     def pieces(text, k, pattern):
         """[start, end, text, letters before it, what followed it in the text] of each piece between the pattern's
@@ -431,33 +473,47 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
             return round(total * (t - a) / (b - a))
         return min((m[0] for m in marks if (m[1] + m[2]) / 2 >= t), default=total)
 
-    pos = [i for i, ch in enumerate(text) if re.match(r"\w", ch) and ch != "_"]  # char index of each letter
     # Where a cut may move, best first: punctuation, the segment's ends (no cut: word times drift, so a cut a letter
-    # or two in is usually wrong), a word boundary.
-    starts = set(word_starts(text, tokenize)) if tokenize else set()
+    # or two in is usually wrong), a word boundary. One that falls in a pause is where it is: the pause's own cut.
     snaps = [[k for k in range(1, total) if ends(text[:pos[k]])], [0, total],
              [k for k in range(1, total) if text[pos[k] - 1].isspace() or k in starts]]
-    ks, came = [], []  # came: the cut each of ks was made at, (its place in `cuts` as given, its time) (traced only)
+    wanted = []  # (letters before it, its place in `cuts` as given, its time) of each cut where it moved to
     for j, t in enumerate(cuts):
         k = letters_before(t)
-        k = next((min(c, key=lambda s: abs(s - k)) for c in ([s for s in tier if abs(s - k) <= SNAP] for tier in snaps)
-                  if c), k)
-        k0 = ks[-1] if ks else 0
-        if k0 < k < total:
-            # An opener isn't cut off what it opens: "石川、" (Ishikawa,) off "俺はどうも落ち着かねえ。", for a cut that fell
-            # in the silence before both and moved to the comma. Up to SNAP letters and a clause's mark, the speech
-            # going on within OPENER_GAP_S.
-            if (k - k0 <= SNAP and ends(text[pos[k0]:pos[k]]) == "clause"
-                    and at(k, False) - at(k - 1, True) < OPENER_GAP_S):
-                continue
-            ks.append(k)
-            if trace.active():
-                came.append((places[j], t))
+        if k not in pauses:
+            k = next((min(c, key=lambda s: abs(s - k)) for c in ([s for s in tier if abs(s - k) <= SNAP]
+                                                                 for tier in snaps) if c), k)
+        if (wanted[-1][0] if wanted else 0) < k < total:
+            wanted.append((k, places[j], t))
+    made = dict.fromkeys(pauses)  # letters before each cut made: the translation's cut it is (place, time), None a pause's
+    for i, (k, place, t) in enumerate(wanted):
+        k0 = max((c for c in made if c < k), default=0)
+        k1 = min([c for c in pauses if c > k] + [c for c, _, _ in wanted[i + 1:i + 2]] + [total])  # the next cut
+        before, why = text[pos[k0]:pos[k]], None
+        if k in pauses:
+            pass
+        # An opener isn't cut off what it opens: "石川、" (Ishikawa,) off "俺はどうも落ち着かねえ。", for a cut that fell
+        # in the silence before both and moved to the comma. Up to SNAP letters and a clause's mark, the speech
+        # going on within OPENER_GAP_S.
+        elif k - k0 <= SNAP and ends(before) == "clause" and (on := at(k, False) - at(k - 1, True)) < OPENER_GAP_S:
+            why = f"opener: {k - k0} letters and a clause's mark, the speech going on {on:.2f} s later"
+        # Nor a phrase in two while it is being said: a cut that found no mark to move to, the next word within
+        # RUN_ON_S (by the words' own times), when the two pieces fit in a line.
+        elif exact and not ends(before) and gap(k) < RUN_ON_S and at(k1 - 1, True) - at(k0, False) <= max_s:
+            why = (f"runs on: at no mark, the next word {gap(k):.2f} s later, the two pieces "
+                   f"{at(k1 - 1, True) - at(k0, False):.2f} s together")
+        if why:
+            trace.note("transcribe.declined", t=_ms(at(k, False)), text=before.strip(),
+                       next=text[pos[k]:pos[k1] if k1 < total else None].strip(), why=why,
+                       cut={"index": place, "t": _ms(t)})
+            continue
+        made[k] = (place, t)
+    ks = sorted(made)
     parts = [[at(k0, False), at(k1 - 1, True), text[pos[k0] if k0 else 0:pos[k1] if k1 < total else None].strip(), k0]
              for k0, k1 in zip([0] + ks, ks + [total])]
     parts[0][0], parts[-1][1] = a, b
 
-    cues, cut_at = [], []  # each cue, and for the trace the cut it starts at
+    cues, cut_at = [], []  # each cue, and for the trace the translation's cut it starts at
     given, whys = whys, []  # why each cue starts where it does (the trace's transcribe.boundary)
     for i, part in enumerate(parts):
         n = len(cues)
@@ -467,9 +523,9 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
             for c in greedy(pieces(part[2], part[3], SENTENCE_END)):
                 cues += greedy(pieces(c[2], c[3], CLAUSE_END)) if c[1] - c[0] > max_s else [c]
         if len(cues) > n:
-            whys += ["translation" if i else "segment"] + ["punctuation"] * (len(cues) - n - 1)
-            if came:
-                cut_at += [came[i - 1] if i else None] + [None] * (len(cues) - n - 1)
+            cut = made[part[3]] if i else None
+            whys += ["segment" if not i else "translation" if cut else "pause"] + ["punctuation"] * (len(cues) - n - 1)
+            cut_at += [cut] + [None] * (len(cues) - n - 1)
     out = [(max(a, s0), min(b, max(s1, s0 + 0.2)), t) for s0, s1, t, *_ in cues]
     if given is not None:
         given += whys
@@ -502,15 +558,20 @@ def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=())
 
 def transcript_lines(res, lang, tr_cues=(), songs=()) -> list[tuple[float, float, str]]:
     """The source's lines (start, end s, text) from a transcript (transcribe_section's): each segment as
-    sentence_cues cuts it at the lines of the translation (tr_cues, tr.srt's; those marked as sung aside), less what
-    nothing supports, less the songs the translation leaves untranslated (untranslated_songs), the fragments joined
-    (join_fragments). songs: (start, end) s, as sound_chunks."""
-    spoken = [c for c in tr_cues if spoken_tr(c.text) and not sung(c.raw)]
-    cuts = cue_cuts(spoken)  # not at "[music]"
+    sentence_cues cuts it at the lines of the translation (tr_cues, tr.srt's; those marked as sung and those that
+    are text on the screen aside: neither is a line of dialogue starting, nor a translation of what is heard under
+    it), less what nothing supports, less the songs the translation leaves untranslated (untranslated_songs), the
+    fragments joined (join_fragments). songs: (start, end) s, as sound_chunks."""
+    said = [s and not sung(c.raw) for c, s in zip(tr_cues, dialogue(tr_cues))]
+    spoken = [c for c, s in zip(tr_cues, said) if s]
+    cuts = cue_cuts(spoken)  # not at "[music]", nor at "THE PREVIOUS DAY"
     if trace.active():  # each cut, with the translation's cue it starts (by its place in tr.srt's cues)
-        places = [k for k, c in enumerate(tr_cues) if spoken_tr(c.text) and not sung(c.raw)]
+        places = [k for k, s in enumerate(said) if s]
+        signs = [{"cue": k, "start": c.start, "end": c.end, "text": canon(c.raw)} for k, c in enumerate(tr_cues)
+                 if not said[k] and spoken_tr(c.text) and not sung(c.raw)]  # the lines taken for on-screen text
         trace.note("transcribe.cuts", cuts=[{"t": _ms(t), "cue": k, "start": c.start, "end": c.end, "text": canon(c.raw)}
-                                            for t, c, k in zip(cuts, spoken[1:], places[1:])])
+                                            for t, c, k in zip(cuts, spoken[1:], places[1:])],
+                   **({"on_screen": signs} if signs else {}))
     lines = []  # [start, end, text, why it starts there]
     for seg in res["segments"]:  # in time order
         if not seg["text"].strip():
@@ -535,7 +596,7 @@ def transcript_lines(res, lang, tr_cues=(), songs=()) -> list[tuple[float, float
     if found:
         trace.note("transcribe.untranslated", songs=[[_ms(lines[i][0]), _ms(lines[j - 1][1])] for i, j in found])
         lines = [l for k, l in enumerate(lines) if not any(i <= k < j for i, j in found)]
-    return [(a, b, text) for a, b, text, _ in join_fragments(lines, getattr(lang, "joiner", ""))]
+    return [(a, b, text) for a, b, text, _ in join_fragments(lines, getattr(lang, "joiner", ""), res["words"])]
 
 
 def _clock(t: float) -> str:
@@ -588,22 +649,37 @@ def untranslated_songs(lines, words, cues) -> list[tuple[int, int]]:
     return found
 
 
-def join_fragments(lines, joiner="") -> list[list]:
+def join_fragments(lines, joiner="", words=()) -> list[list]:
     """The transcript's lines ([start, end, text, why it starts there], in order) with each fragment joined to the
-    line it runs into: a line shorter than FRAGMENT_S that ends at no sentence's end (a clause's, or mid-sentence, or
-    mid-word: "泳い", then "よ。"), when the next starts within JOIN_GAP_S of its end at the transcriber's own
-    boundary ("segment": the audio is sent in chunks, and a chunk's end can cut an utterance) and both fit in
-    MAX_CUE_S. A boundary made on purpose stays (a line of the translation starts there, or a long segment was
-    split at a sentence's end), and so does a short line that ends its sentence ("了解。"), whatever follows.
+    line it runs into: a line shorter than FRAGMENT_S that ends at no mark (mid-sentence, or mid-word: "泳い", then
+    "よ。"), or at a clause's when it is an opener of up to SNAP letters ("ま、": a longer one is a clause the
+    transcriber ended itself, "単体では無害だけど、", a line of its own in the Japanese subtitles), when the next
+    starts within JOIN_GAP_S of its end at the transcriber's own boundary ("segment": the audio is sent in chunks,
+    and a chunk's end can cut an utterance) and both fit in MAX_CUE_S. A boundary made on purpose stays (a line of
+    the translation starts there, the speech paused, or a long segment was split at a sentence's end), and so does
+    a short line that ends its sentence ("了解。"), whatever follows.
+    A line is as long as its words take, from its first one's start to its last one's end (`words`, the transcript's:
+    those centred in it, as sentence_cues takes them), as it will be shown (frames.by_words): its segment can start
+    before them and run on to the chunk's end. Without words in it, as long as it is.
     joiner: between the two texts (lang.joiner: nothing in Japanese, a space in English)."""
+    timed = sorted(((w["start"] + w["end"]) / 2, w["start"], w["end"]) for w in words if _letters(w["word"]))
+    mids = [m for m, _, _ in timed]
+
+    def spoken(line) -> float:
+        i, j = bisect_left(mids, line[0]), bisect_left(mids, line[1])
+        said = timed[i:j]
+        return min(line[1], max(e for _, _, e in said)) - max(line[0], said[0][1]) if said else line[1] - line[0]
+
     out = []
     for line in lines:
         prev = out[-1] if out else None
-        if (prev and line[3] == "segment" and ends(prev[2]) != "sentence" and prev[1] - prev[0] < FRAGMENT_S
+        end = ends(prev[2]) if prev else "sentence"
+        if (line[3] == "segment" and (not end or end == "clause" and _letters(prev[2]) <= SNAP)
+                and (length := spoken(prev)) < FRAGMENT_S
                 and line[0] - prev[1] <= JOIN_GAP_S and line[1] - prev[0] <= MAX_CUE_S):
             trace.note("transcribe.joined", t=_ms(line[0]), to=_ms(prev[0]), text=prev[2], next=line[2],
-                       why=f"fragment: {prev[1] - prev[0]:.2f} s, ends "
-                           f"{'at a clause' if ends(prev[2]) else 'mid-sentence'}, the next {line[0] - prev[1]:.2f} s on")
+                       why=f"fragment: {length:.2f} s, ends "
+                           f"{'at a clause' if end else 'mid-sentence'}, the next {line[0] - prev[1]:.2f} s on")
             prev[1:3] = [line[1], prev[2] + joiner + line[2]]
         else:
             out.append(list(line))
