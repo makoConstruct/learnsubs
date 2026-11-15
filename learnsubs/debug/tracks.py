@@ -244,6 +244,10 @@ class Variant:
             for a, b in r.get("songs") or []:
                 t0, t1, attrs = self.on_audio(r["side"], a, b, maps)
                 songs.append(item(len(songs), t0, t1, "", {"side": r["side"], **attrs}))
+        for r in self.records("read", "sync", kind="transcribe.marked"):  # by its lines' notes (♪), not their styles
+            for a, b in r.get("songs") or []:
+                t0, t1, attrs = self.on_audio(r["side"], a, b, maps)
+                songs.append(item(len(songs), t0, t1, "", {"side": r["side"], "why": "♪", **attrs}))
         self.add(c, f"{self.v}.songs", "interval", songs)
         if reads:
             c["data"]["read"] = [bare(r, "dropped") for r in reads]
@@ -262,6 +266,12 @@ class Variant:
                 self.add(c, f"{self.v}.{what}", "interval",
                          [item(k, a, b) for k, (a, b) in enumerate(sound.get(key) or [])])
             c["data"]["songs"] = sound.get("songs")
+        # The stretches left out as songs the translation doesn't translate (their lines are in `dropped`, with why),
+        # and the fragments joined to the line they ran into
+        if found := [w for r in self.records(kind="transcribe.untranslated") for w in r.get("songs") or []]:
+            c["data"]["untranslated"] = found
+        if joined := self.records(kind="transcribe.joined"):
+            c["data"]["joined"] = [bare(r) for r in joined]
         self.add(c, f"{self.v}.dropped", "interval",
                  [item(k, r["t0"], r["t1"], r.get("text", ""), {"why": r.get("why")})
                   for k, r in enumerate(self.records(kind="transcribe.dropped"))])
