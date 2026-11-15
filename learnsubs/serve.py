@@ -42,7 +42,7 @@ ENGINES = {
     "align-transcript": "transcriber-timestamps frames-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source); frames: each line from its first found word to its last
-    "align-subtitles": "shown-1 frames-1",
+    "align-subtitles": "shown-2 frames-1",
     "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
     "pair": "overlap-2",

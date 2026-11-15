@@ -21,7 +21,7 @@
    {"type": "log", "stage": "align", "text": "1 words timed in 1 lines", "kind": "ok"}
   ],
   [
-   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-1 frames-1"}, "cues": 1, "words": 1}
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-2 frames-1"}, "cues": 1, "words": 1}
   ],
   [
    {"type": "log", "stage": "fetch", "text": "tr: 1 lines in, 1 dialogue lines out", "kind": ""},
@@ -102,7 +102,7 @@
    {"type": "log", "stage": "align", "text": "5 words timed in 5 lines", "kind": "ok"}
   ],
   [
-   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-1 frames-1"}, "cues": 5, "words": 5}
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-2 frames-1"}, "cues": 5, "words": 5}
   ],
   [
    {"type": "log", "stage": "fetch", "text": "tr: 2 lines in, 2 dialogue lines out", "kind": ""},
@@ -221,7 +221,7 @@
    {"type": "log", "stage": "align", "text": "1 words timed in 1 lines", "kind": "ok"}
   ],
   [
-   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-1 frames-1"}, "cues": 1, "words": 1}
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-2 frames-1"}, "cues": 1, "words": 1}
   ],
   [
    {"type": "stage", "id": "gloss", "state": "active"}
