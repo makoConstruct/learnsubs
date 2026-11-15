@@ -8,13 +8,21 @@ docs/superpowers/specs/2026-11-15-learnsub-debugger-design.md).
                                                 run (fetch.py); FILM is the file the job was made from
     python -m learnsubs.debug jobs [N]          the site's latest N jobs (20) and their IDs
 
+and what a pipeline round reads a run with (docs/superpowers/specs/2026-11-16-pipeline-rounds-design.md), each from
+the run's bundle and job directory as they are, as text or --json:
+
+    python -m learnsubs.debug decisions RUN [--rule=NAME]            every decision the stages traced (query.py)
+    python -m learnsubs.debug disagreements RUN [--kind=K]           the two sources' pairs that aren't equal
+    python -m learnsubs.debug show RUN --at=M:SS [--span=S]          everything at a moment, in time order
+
 A run first prints the choice it will start on (each decision, its rule, and whether a flag changed it) and, at a
 terminal, asks before it starts (--yes doesn't). It prints its stages as they change, then its bundle, what validate found wrong with it and what it spent; it exits
 0 when it ended done and its bundle is sound, else 1. The paid calls use OPENROUTER_API_KEY from the environment
 (uv run --env-file .env python -m learnsubs.debug ...), or with --relay the deployed site's key, through the relay on
 the pipeline's Modal app, under a grant minted with the deploy key in the main checkout's env file (relay_client.py).
 Runs are kept in work/debug/<run>/; --run=NAME on a run that is there runs it again, paying only for requests that
-changed."""
+changed. With --offline nothing is paid for: a request whose answer isn't in the run's cache is not sent, and the
+stage that needed it fails, saying how many weren't there (run.run's offline)."""
 import argparse
 import json
 import sys
@@ -178,6 +186,10 @@ def main(argv=None) -> int:
     if argv[:1] == ["jobs"]:
         from . import fetch
         return fetch.list_main(argv[1:])  # jobs [N] [--env=FILE]
+    if argv and argv[0] in ("show", "decisions", "disagreements"):
+        from . import query
+        return {"show": query.main_show, "decisions": query.main_decisions,
+                "disagreements": query.main_disagreements}[argv[0]](argv[1:])
     args = parser().parse_args(argv)
     out = sys.stdout  # the terminal's: while the job runs, sys.stdout is its log (report.LogLines)
     runs = (args.runs or launch.default_runs()).resolve()
