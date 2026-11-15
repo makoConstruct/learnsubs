@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from learnsubs import influence, job, sync, trace, transcribe
+from learnsubs import influence, job, langs, source_timing, sync, trace, transcribe
 from learnsubs.pair import pair_section
 from tests import test_influence
 from tests.test_placement import EARLY, EN, FR, aligned, translation
@@ -151,6 +151,13 @@ class PairTest(unittest.TestCase):
             pair_section(d, FR, tr=EN, choose=True)
         self.assertEqual((d / "units.json").read_bytes(), recorded)
 
+    def test_pairing_records_its_longest_unit_beside_15_s(self):
+        d, units = self.paired(choose=True)
+        [check] = records(d, "check")
+        longest = max(u["end"] - u["start"] for u in units)
+        self.assertEqual(check, {"kind": "check", "at": check["at"], "name": "unit.longest_s", "dir": d.name,
+                                 "value": longest, "op": "<=", "threshold": 15, "pass": True})
+
     def test_pairing_without_a_choice_records_no_placement(self):
         d, _ = self.paired(choose=False)
         self.assertTrue(records(d, "pair.units"))
@@ -208,6 +215,21 @@ class CheckTest(unittest.TestCase):
         [check] = records(d, "check")
         self.assertEqual(check, {"kind": "check", "at": check["at"], "name": "coverage", "value": 0.2, "op": ">=",
                                  "threshold": 0.5, "pass": False})
+
+    def test_a_transcripts_untimed_words_and_longest_line_are_recorded(self):
+        """Informational: a line no transcript words match leaves its words untimed, and a long one is shown long."""
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (d / "src.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n\n"
+                                   "2\n00:00:03,000 --> 00:00:11,500\nAu revoir\n\n")
+        (d / "transcript.json").write_text(json.dumps({"words": [{"word": "Bonjour", "start": 1.1, "end": 1.8}],
+                                                       "segments": [{"text": "Bonjour", "start": 1, "end": 2}]}))
+        with contextlib.redirect_stdout(io.StringIO()), trace.recording(d):
+            source_timing.asr_section(d, langs.get("fr"))
+        untimed, longest = records(d, "check")
+        self.assertEqual(untimed, {"kind": "check", "at": untimed["at"], "name": "untimed.words", "value": 2,
+                                   "op": "<=", "threshold": 0, "pass": False})
+        self.assertEqual(longest, {"kind": "check", "at": longest["at"], "name": "line.longest_s", "value": 8.5,
+                                   "op": "<=", "threshold": transcribe.MAX_CUE_S, "pass": False})
 
     def test_alignment_checks_say_whether_they_applied(self):
         d = Path(self.enterContext(tempfile.TemporaryDirectory()))

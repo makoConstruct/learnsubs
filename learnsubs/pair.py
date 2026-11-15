@@ -16,6 +16,7 @@ from .text import clean_tr, load_cues, tokenize_tr
 
 MIN_OVERLAP = 0.25  # fraction of the shorter cue
 MASK_TOLERANCE = 0.3  # s; a translation and a src cue this close in time may translate each other
+LONG_UNIT_S = 15  # the trace's unit.longest_s check, informational: a unit has no length limit
 
 
 def _overlap(a, b):
@@ -141,6 +142,9 @@ def pair_section(d: Path, lang, aligned_name="src_aligned.json", tr=None, choose
         trace.note("pair.placement", dir=d.name, moved=True, z_moved=None, z_kept=None)
     en = place(aligned["cues"], tr_cues, moved)
     units = build_units(aligned["cues"], en, lang, tr, trace_dir=d.name)
+    longest = max((u["end"] - u["start"] for u in units), default=0)
+    trace.note("check", name="unit.longest_s", dir=d.name, value=longest, op="<=", threshold=LONG_UNIT_S,
+               **{"pass": longest <= LONG_UNIT_S})
     (d / "units.json").write_text(json.dumps(units, ensure_ascii=False, indent=1))
     both = sum(bool(u["src_words"]) and bool(u["tr_words"]) for u in units)
     print(f"  {len(units)} units ({both} bilingual) from {len(aligned['cues'])} {lang.code} / {len(en)} {tr.code} cues")

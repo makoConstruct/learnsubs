@@ -126,7 +126,14 @@ def asr_section(d, lang, spend=lambda usd: None):
     cues_words = [(c, lang.tokenize(c.text)) for c in cues]
     stats = inherit_timestamps(cues_words, transcript.get("words", []))
     if trace.active():  # the transcriber's times are kept: no line is moved
+        from .transcribe import MAX_CUE_S
         trace.note("align.offsets", stats=stats, offsets_s=[0] * len(cues))
+        # Informational: words no transcript words matched, and the longest line (transcribe.sentence_cues)
+        untimed = stats["untimed_words"]
+        trace.note("check", name="untimed.words", value=untimed, op="<=", threshold=0, **{"pass": untimed <= 0})
+        longest = max(((c.end - c.start) / 1000 for c in cues), default=0)
+        trace.note("check", name="line.longest_s", value=longest, op="<=", threshold=MAX_CUE_S,
+                   **{"pass": longest <= MAX_CUE_S})
     if not stats["timed_words"]:
         raise ValueError("The transcription has no usable word timestamps matching its text; cannot time this learnsub.")
     aids = readings.annotate(lang, [(c.text, ws) for c, ws in cues_words], spend)

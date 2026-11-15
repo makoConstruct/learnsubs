@@ -95,7 +95,10 @@ Before a job starts, the browser shows what the pipeline will keep (`web/src/lib
 `learnsubs/ingest.py`):
 
 - **Songs are dropped from both sides** (`song_styles`), and where they're sung isn't transcribed.
-- **Signs and typesetting are dropped** (`sign_styles`), keeping dialogue that's only typeset. Furigana styles become readings.
+- **Signs and typesetting are dropped** (`sign_styles`), keeping dialogue that's only typeset.
+- **Furigana is dropped, not read:** `ingest.as_srt` takes out furigana styles (`ruby_styles`), and Japanese cleaning
+  takes out furigana written inline (`strip_ruby` in `learnsubs/langs/ja.py`). A learnsub's readings come from the
+  language's tokenizer and `readings.annotate`, never from the subtitle file.
 - **The line count and styles are shown under the selector**, and the cost is estimated on the dialogue that will be kept.
 
 ### 5. Timing
