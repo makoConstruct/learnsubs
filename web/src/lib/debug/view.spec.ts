@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Item, StageFile, Track } from './bundle';
-import { FAR, Links, MIN_SPAN, MOVED, PICKED, boxTop, fileTimes, groups, hit, lanes, links, linksShown, pairLinks, pan, rows, ticks, visible, x, zoom, type Laid, type View } from './view';
+import { FAR, Links, MIN_SPAN, MOVED, PICKED, UNTIMED, boxTop, fileTimes, groups, hit, lanes, links, linksShown, pairLinks, pan, rows, ticks, visible, x, zoom, type Laid, type View } from './view';
 
 const item = (id: string | number, t0: number, t1: number, extra: Partial<Item> = {}): Item =>
 	({ id: String(id), t0, t1, text: '', attrs: {}, from: [], ...extra });
@@ -216,10 +216,10 @@ describe('pairLinks', () => {
 	const heard = interval('transcript.src.words', [item(0, 1100, 1300), item(1, 3600, 3900), item(2, 12_000, 12_400)]);
 	const laid: Laid[] = [sub, between, heard].map((track, k) => ({ track, top: k * 40, height: 30, stack: rows(track.items!) }));
 	const pairs = [
-		{ a: 'subtitles.src.words/0', b: 'transcript.src.words/0', t0: 1000, t1: 1100, different: false },
-		{ a: 'subtitles.src.words/1', b: 'transcript.src.words/1', t0: 3000, t1: 3600, different: true },
-		{ a: 'subtitles.src.words/2', b: 'transcript.src.words/2', t0: 9000, t1: 12_000, different: false },
-		{ a: 'subtitles.src.words/9', b: 'transcript.src.words/1', t0: 3000, t1: 3600, different: false }
+		{ a: 'subtitles.src.words/0', b: 'transcript.src.words/0', t0: 1000, t1: 1100, different: false, untimed: false },
+		{ a: 'subtitles.src.words/1', b: 'transcript.src.words/1', t0: 3000, t1: 3600, different: true, untimed: false },
+		{ a: 'subtitles.src.words/2', b: 'transcript.src.words/2', t0: 9000, t1: 12_000, different: false, untimed: false },
+		{ a: 'subtitles.src.words/9', b: 'transcript.src.words/1', t0: 3000, t1: 3600, different: false, untimed: false }
 	];
 	const rowsOf = (l: Links) => Array.from({ length: l.n }, (_, k) => [l.a[k], l.b[k], l.y0[k], l.y1[k], l.flags[k]]);
 	it('joins each pair\'s words box middle to box middle, a different pair as moved, counting them as links are', () => {
@@ -235,6 +235,11 @@ describe('pairLinks', () => {
 		expect([late.n, late.still]).toEqual([1, 1]);
 		expect(pairLinks(laid.slice(0, 2), view, pairs).n).toBe(0);
 		expect(pairLinks(laid, view, pairs, null, { top: 100, bottom: 200 }).n).toBe(0);
+	});
+	it('flags a pair with an untimed word, its slant unmeasured, as untimed and counts it as it would otherwise be', () => {
+		const l = pairLinks(laid, view, pairs.map((p, k) => ({ ...p, untimed: k < 2 })));
+		expect(Array.from(l.flags.slice(0, l.n))).toEqual([UNTIMED, MOVED | UNTIMED, 0]);
+		expect([l.moved, l.still]).toEqual([1, 2]);
 	});
 });
 

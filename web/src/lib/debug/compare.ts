@@ -154,7 +154,7 @@ export function hybridWords(stages: StageFile[], line: Pick<Item, 't0' | 't1'>):
  * (the compare matching's rows, subtitle words, and cols, transcript words) of the same text, of both (one each, as
  * alike: dt 0), or of neither (its own); `untimed` for a word without its own times. A word is of the same text when
  * its text is the hybrid word's or its equal partner's is (an equal pair has one comparison key: 駅 heard as えき); a
- * word or hybrid word without text isn't held to it. `word`/`heard`: the word whose start it is. An inference: the
+ * word or hybrid word without text is of no word's text, so a start it shares is its own. `word`/`heard`: the word whose start it is. An inference: the
  * hybrid's function records nothing of where its times came from, and a start may fall on a word's by chance. */
 export type Origin = { from: 'subtitle' | 'transcript' | 'both'; word: string; heard?: string } | { from: 'own' | 'untimed' };
 
@@ -163,7 +163,7 @@ export function timeOrigin(stages: StageFile[], w: Item, m: Matching): Origin {
 	const all = words(stages), pairs = equalPairs(m);
 	const find = (cells: Matching['cols'], partner: (k: number) => string | undefined) => cells.find((c, k) => {
 		const i = all.get(c.ref);
-		return timed(i) && i.t0 === w.t0 && (!w.text || !c.text || c.text === w.text || partner(k) === w.text);
+		return timed(i) && i.t0 === w.t0 && !!w.text && !!c.text && (c.text === w.text || partner(k) === w.text);
 	})?.ref;
 	const sub = find(m.rows, (k) => { const p = pairs.find((x) => x.row === k); return p && m.cols[p.col].text; });
 	const heard = find(m.cols, (k) => { const p = pairs.find((x) => x.col === k); return p && m.rows[p.row].text; });
@@ -177,7 +177,7 @@ export function timeOrigin(stages: StageFile[], w: Item, m: Matching): Origin {
 
 const pairsMemo = new WeakMap<StageFile[], Joined[]>();
 /** Every equal and different pair whose words are both in the bundle, for the timeline (a the subtitle word, b the
- * transcript word), by t0. */
+ * transcript word, untimed when either is: the gap between their starts wasn't measured), by t0. */
 export function comparePairs(stages: StageFile[]): Joined[] {
 	let out = pairsMemo.get(stages);
 	if (out) return out;
@@ -185,7 +185,7 @@ export function comparePairs(stages: StageFile[]): Joined[] {
 	out = [];
 	const push = (a: string, b: string, different: boolean) => {
 		const x = all.get(a), y = all.get(b);
-		if (x && y) out!.push({ a, b, t0: Math.min(x.t0, y.t0), t1: Math.max(x.t0, y.t0), different });
+		if (x && y) out!.push({ a, b, t0: Math.min(x.t0, y.t0), t1: Math.max(x.t0, y.t0), different, untimed: !timed(x) || !timed(y) });
 	};
 	for (const m of matchings) for (const { row, col } of equalPairs(m)) push(m.rows[row].ref, m.cols[col].ref, false);
 	for (const ds of byLine.values()) for (const d of ds) if (d.attrs.kind === 'different') {

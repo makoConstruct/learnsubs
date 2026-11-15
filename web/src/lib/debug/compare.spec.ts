@@ -159,15 +159,24 @@ describe('the hybrid', () => {
 		const m: Matching = { ...m0, rows: cells('subtitles', [0, 1], ['あ', 'い']), cols: cells('transcript', [0], ['い']), matrices: { equal: [[0, 1]] } };
 		expect(timeOrigin(tied, word(9, 500, 'い', {}), m)).toEqual({ from: 'both', word: 'subtitles.src.words/1', heard: 'transcript.src.words/0' });
 	});
+	it('says its own when the hybrid word or the word at its start has no text: nothing says they are one word', () => {
+		const tied = [file('align', 'subtitles', [track('subtitles.src.words', [word(0, 500, 'あ', {}), word(1, 500, '', {})])]),
+			file('align', 'transcript', [track('transcript.src.words', [word(0, 500, 'あ', {})])])];
+		const m: Matching = { ...m0, rows: cells('subtitles', [0, 1], ['あ', '']), cols: cells('transcript', [0], ['あ']), matrices: { equal: [[1, 0]] } };
+		expect(timeOrigin(tied, word(9, 500, '', {}), m)).toEqual({ from: 'own' });
+		const textless: Matching = { ...m, rows: cells('subtitles', [1], ['']), cols: cells('transcript', [0], ['']), matrices: { equal: [[0]] } };
+		expect(timeOrigin(tied, word(9, 500, 'あ', {}), textless)).toEqual({ from: 'own' });
+	});
 });
 
 describe('comparePairs', () => {
-	it('is every equal and different pair with both words, by the earlier start', () => {
+	it('is every equal and different pair with both words, by the earlier start, saying which have an untimed word', () => {
 		expect(comparePairs(stages)).toEqual([
-			{ a: 'subtitles.src.words/0', b: 'transcript.src.words/0', t0: 1000, t1: 1050, different: false },
-			{ a: 'subtitles.src.words/2', b: 'transcript.src.words/1', t0: 2000, t1: 2600, different: false },
-			{ a: 'subtitles.src.words/3', b: 'transcript.src.words/2', t0: 9000, t1: 9100, different: false },
-			{ a: 'subtitles.src.words/4', b: 'transcript.src.words/3', t0: 9800, t1: 9900, different: true }
+			{ a: 'subtitles.src.words/0', b: 'transcript.src.words/0', t0: 1000, t1: 1050, different: false, untimed: false },
+			{ a: 'subtitles.src.words/2', b: 'transcript.src.words/1', t0: 2000, t1: 2600, different: false, untimed: false },
+			// 駅 is untimed (its line's start): the 100 ms between the starts wasn't measured.
+			{ a: 'subtitles.src.words/3', b: 'transcript.src.words/2', t0: 9000, t1: 9100, different: false, untimed: true },
+			{ a: 'subtitles.src.words/4', b: 'transcript.src.words/3', t0: 9800, t1: 9900, different: true, untimed: false }
 		]);
 	});
 });

@@ -1,5 +1,5 @@
 import type { Item, Track } from './bundle';
-import { BOX, FAR, MOVED, PICKED, boxTop, clock, range, ticks, x, type Laid, type Links, type View } from './view';
+import { BOX, FAR, MOVED, PICKED, UNTIMED, boxTop, clock, range, ticks, x, type Laid, type Links, type View } from './view';
 
 // The timeline's drawing: a lane's items on its canvas, the ruler, and the from links over the lanes. Colours are the
 // page's CSS variables (readPalette), so a lane follows the light or dark scheme.
@@ -225,22 +225,25 @@ export function drawLinks(canvas: HTMLCanvasElement, links: Links, w: number, h:
 }
 
 /** The compared pairs' links (pairLinks) over the lanes, as drawLinks draws links: an equal pair's faint, a different
- * pair's (flagged MOVED) in --tl-differ, the selected word's in the selection's colour. `show`: which (linksShown:
- * 'moved' is the different pairs and the selected word's). */
+ * pair's (flagged MOVED) in --tl-differ, the selected word's in the selection's colour; each dotted when one of its words
+ * is untimed (UNTIMED), as its slant was never measured. `show`: which (linksShown: 'moved' is the different pairs and
+ * the selected word's). */
 export function drawPairLinks(canvas: HTMLCanvasElement, links: Links, w: number, h: number, top: number, pal: Palette, show: 'all' | 'moved' | 'selected' = 'all') {
 	const ctx = sized(canvas, w, h);
 	ctx.translate(0, -top);
 	const passes = [[pal.dim, 0.35, 1], [pal.differ, 0.9, 1.5], [pal.pick, 1, 2]] as const;
 	const pass = (f: number) => f & PICKED ? 2 : f & MOVED ? 1 : 0;
-	for (let p = show === 'selected' ? 2 : show === 'moved' ? 1 : 0; p < passes.length; p++) {
+	for (let p = show === 'selected' ? 2 : show === 'moved' ? 1 : 0; p < passes.length; p++) for (const untimed of [0, UNTIMED]) {
 		ctx.beginPath();
 		for (let k = 0; k < links.n; k++) {
-			if (pass(links.flags[k]) !== p) continue;
+			if (pass(links.flags[k]) !== p || (links.flags[k] & UNTIMED) !== untimed) continue;
 			ctx.moveTo(links.a[k], links.y0[k]);
 			ctx.lineTo(links.b[k], links.y1[k]);
 		}
 		[ctx.strokeStyle, ctx.globalAlpha, ctx.lineWidth] = passes[p];
+		ctx.setLineDash(untimed ? [1, 3] : []);
 		ctx.stroke();
 	}
+	ctx.setLineDash([]);
 	ctx.globalAlpha = 1;
 }

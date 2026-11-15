@@ -197,7 +197,7 @@ export function hit(lane: Laid, view: View, px: number, py: number): Item | unde
 /** The from links as lines, in parallel arrays (no object per link): the k-th runs from its target's start at the
  * middle of the target's box (a, y0) to its item's start at the middle of its own (b, y1). flags: MOVED, the item
  * doesn't start or end where its target does; FAR, it crosses an interval lane between; PICKED, either end is the
- * selected item. `moved` and `still`: how many links of every lane, in sight up and down or not, reach the view across,
+ * selected item; UNTIMED (a compared pair's, pairLinks), either end is a word without its own times. `moved` and `still`: how many links of every lane, in sight up and down or not, reach the view across,
  * moved or not (the selected item's are in neither). The arrays are reused from one call to the next. */
 export class Links {
 	n = 0; moved = 0; still = 0;
@@ -212,7 +212,7 @@ export class Links {
 		this.a[k] = a; this.b[k] = b; this.y0[k] = y0; this.y1[k] = y1; this.flags[k] = flags;
 	}
 }
-export const MOVED = 1, FAR = 2, PICKED = 4;
+export const MOVED = 1, FAR = 2, PICKED = 4, UNTIMED = 8;
 
 /** The middle of the k-th item's box, from its lane's top. */
 const middle = (lane: Laid, k: number) => lane.track.kind === 'interval' ? boxTop(lane.stack?.row[k] ?? 0) + BOX / 2 : lane.height / 2;
@@ -281,13 +281,14 @@ export function links(laid: Laid[], view: View, selected: string | null = null, 
 }
 
 /** A pair of words joined across lanes (the source bench's compared words): a's and b's references, the earlier and
- * later of their starts (ms), and whether the pair is one of different words. */
-export type Joined = { a: string; b: string; t0: number; t1: number; different: boolean };
+ * later of their starts (ms), whether the pair is one of different words, and whether either word is untimed (at its
+ * line's times, so the gap between their starts wasn't measured). */
+export type Joined = { a: string; b: string; t0: number; t1: number; different: boolean; untimed: boolean };
 
 /** The joined pairs (sorted by t0) both of whose words are lanes and that reach the view across, of those passing
  * between y top and bottom, as links into `out`: from a's box middle to b's, a different pair flagged MOVED (counted in
  * out.moved, the equal ones in out.still, the selected word's in neither, as links counts them), the selected word's
- * PICKED. */
+ * PICKED, one with an untimed word UNTIMED. */
 export function pairLinks(laid: Laid[], view: View, pairs: Joined[], selected: string | null = null, ys = { top: -Infinity, bottom: Infinity }, out = new Links()): Links {
 	const refs = index(laid);
 	out.n = out.moved = out.still = 0;
@@ -297,7 +298,7 @@ export function pairLinks(laid: Laid[], view: View, pairs: Joined[], selected: s
 		if (p.t1 < view.t0) continue;
 		const s = refs.get(p.a), h = refs.get(p.b);
 		if (!s || !h) continue;
-		const flags = (p.different ? MOVED : 0) | (selected === p.a || selected === p.b ? PICKED : 0);
+		const flags = (p.different ? MOVED : 0) | (selected === p.a || selected === p.b ? PICKED : 0) | (p.untimed ? UNTIMED : 0);
 		if (!(flags & PICKED)) { if (flags & MOVED) out.moved++; else out.still++; }
 		const y0 = laid[s.lane].top + middle(laid[s.lane], s.at), y1 = laid[h.lane].top + middle(laid[h.lane], h.at);
 		if (Math.max(y0, y1) >= ys.top && Math.min(y0, y1) <= ys.bottom) out.push(x(view, s.item.t0), x(view, h.item.t0), y0, y1, flags);
