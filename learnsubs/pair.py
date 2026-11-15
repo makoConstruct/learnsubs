@@ -33,8 +33,9 @@ def allowed_mask(tr_words, src_words, tr_cues, src_cues):
     return [[int(near(ew["cue"], sw["cue"])) for sw in src_words] for ew in tr_words]
 
 
-def build_units(src_cues, tr_cues, lang, tr=None):
-    """tr: the translation's langs.TrLang (None: English)."""
+def build_units(src_cues, tr_cues, lang, tr=None, trace_dir=None):
+    """tr: the translation's langs.TrLang (None: English). trace_dir: the directory's name its trace notes give (dir),
+    to tell translations paired at once apart."""
     tr = tr or langs.translation("en")
     nodes = [("src", i, c["start"], c["end"]) for i, c in enumerate(src_cues)] + \
             [("tr", i, c["start"], c["end"]) for i, c in enumerate(tr_cues)]
@@ -82,8 +83,8 @@ def build_units(src_cues, tr_cues, lang, tr=None):
     for k, u in enumerate(units):
         u["id"] = k
     if trace.active():
-        trace.note("pair.units", units=[{"id": u["id"], "src_cues": lines[id(u)][0], "tr_cues": lines[id(u)][1]}
-                                        for u in units])
+        trace.note("pair.units", dir=trace_dir, units=[
+            {"id": u["id"], "src_cues": lines[id(u)][0], "tr_cues": lines[id(u)][1]} for u in units])
     return units
 
 
@@ -131,13 +132,13 @@ def pair_section(d: Path, lang, aligned_name="src_aligned.json", tr=None, choose
     moved = True
     if choose and any(c["offset"] for c in aligned["cues"]):
         moved, z_moved, z_as_is = choose_placement(aligned["cues"], tr_cues)
-        trace.note("pair.placement", moved=moved, z_moved=z_moved, z_kept=z_as_is)
+        trace.note("pair.placement", dir=d.name, moved=moved, z_moved=z_moved, z_kept=z_as_is)
         print(f"placement: moved with the source (z {z_moved:.1f}, as is {z_as_is:.1f})" if moved else
               f"placement: left as it is (z {z_as_is:.1f}, moved {z_moved:.1f})")
     elif choose:  # no line has a shift: the two placements are the same, and neither is scored
-        trace.note("pair.placement", moved=True, z_moved=None, z_kept=None)
+        trace.note("pair.placement", dir=d.name, moved=True, z_moved=None, z_kept=None)
     en = place(aligned["cues"], tr_cues, moved)
-    units = build_units(aligned["cues"], en, lang, tr)
+    units = build_units(aligned["cues"], en, lang, tr, trace_dir=d.name)
     (d / "units.json").write_text(json.dumps(units, ensure_ascii=False, indent=1))
     both = sum(bool(u["src_words"]) and bool(u["tr_words"]) for u in units)
     print(f"  {len(units)} units ({both} bilingual) from {len(aligned['cues'])} {lang.code} / {len(en)} {tr.code} cues")

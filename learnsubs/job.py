@@ -121,13 +121,14 @@ def check_chars(name: str, srt: Path, claimed, free=False) -> None:
     import pysubs2
     lines = [e.plaintext.strip() for e in pysubs2.load(str(srt))]
     n = sum(map(len, lines))
+    claim = None if claimed is None else claimed * 1.1 + 200  # what the estimate was made for, with some slack
     side = "src" if name == "source" else "tr"
-    for limit in [MAX_CHARS] + ([] if claimed is None else [claimed * 1.1 + 200]):
+    for limit in [MAX_CHARS] + ([] if claim is None else [claim]):
         trace.note("check", name="chars", side=side, value=n, op="<=", threshold=limit, **{"pass": n <= limit})
     if n > MAX_CHARS:
         raise Refused("subsTooLong", f"the {name} subtitles have {n} characters of dialogue, more than the {MAX_CHARS} "
                       "that can be processed")
-    if claimed is not None and n > claimed * 1.1 + 200:
+    if claim is not None and n > claim:
         raise ValueError(f"the {name} subtitles have {n} characters of dialogue, more than the {claimed} the job was "
                          "started for")
     if free and len(lines) > FREE_MAX_CUES:
@@ -161,11 +162,13 @@ def check_alignment(result: dict) -> None:
         return
     fit, confidence = stats["within_0.3s"], sum(scores) / len(scores)
     min_fit, min_confidence = 0.25, 0.30
-    # Each beside its threshold: the job fails when both are below theirs, with ENOUGH_LINES lines or more used.
+    applies = stats.get("cues_used", 0) >= ENOUGH_LINES
+    # Each beside its own threshold; they apply with ENOUGH_LINES lines or more used, and fail the job when both fail.
     for check, value, threshold in (("alignment.fit", fit, min_fit),
                                     ("alignment.confidence", confidence, min_confidence)):
-        trace.note("check", name=check, value=value, op=">=", threshold=threshold, **{"pass": value >= threshold})
-    if stats.get("cues_used", 0) >= ENOUGH_LINES and fit < min_fit and confidence < min_confidence:
+        trace.note("check", name=check, value=value, op=">=", threshold=threshold, applies=applies,
+                   **{"pass": value >= threshold})
+    if applies and fit < min_fit and confidence < min_confidence:
         raise Refused("subsMismatch", f"these subtitles don't match the audio: only {fit:.0%} of their lines fit their "
                       f"speech and its words were recognised with {confidence:.2f} confidence; they may be for another "
                       "cut or episode")
@@ -308,10 +311,11 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
         minutes = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                         str(d / "src_full.wav")], capture_output=True, text=True).stdout) / 60
         print(f"{minutes:.1f} min of audio, {lang.name}")
-        if claimed is not None:
-            trace.note("check", name="minutes", value=minutes, op="<=", threshold=claimed * 1.1 + 2,
-                       **{"pass": minutes <= claimed * 1.1 + 2})
-        if claimed is not None and minutes > claimed * 1.1 + 2:  # what was paid for, with some slack
+        paid_for = None if claimed is None else claimed * 1.1 + 2  # what was paid for, with some slack
+        if paid_for is not None:
+            trace.note("check", name="minutes", value=minutes, op="<=", threshold=paid_for,
+                       **{"pass": minutes <= paid_for})
+        if paid_for is not None and minutes > paid_for:
             raise Refused("audioLonger", f"the audio is {minutes:.1f} min long, more than the {claimed:g} min the job "
                           "was started for")
         # Subtitles made for another release can be far off this audio: the source's are put on it before anything reads

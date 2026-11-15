@@ -1,5 +1,6 @@
 """The tracer (trace.py): nothing without a recording, JSON lines and kept files inside one; and what the stages record
 in one, on offline fixtures."""
+import asyncio
 import contextlib
 import io
 import json
@@ -8,8 +9,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from learnsubs import job, trace, transcribe
+import numpy as np
+
+from learnsubs import influence, job, sync, trace, transcribe
 from learnsubs.pair import pair_section
+from tests import test_influence
 from tests.test_placement import EARLY, EN, FR, aligned, translation
 
 
@@ -68,6 +72,21 @@ class TracerTest(unittest.TestCase):
         self.assertEqual([r["kind"] for r in records(outer)], ["a", "c"])
         self.assertEqual([r["kind"] for r in records(inner)], ["b"])
 
+    def test_notes_never_raise(self):
+        """A recorded job takes the course an unrecorded one would: what JSON lacks is null, or a trace.error."""
+        with trace.recording(self.d):
+            trace.note("scores", z=float("nan"), lags=[float("inf"), np.float64(-np.inf), np.float32(0.5)],
+                       spans=np.array([[0, 1200]]), pair=(1, 2))
+            trace.note("odd", styles={"Sign"})
+            trace.keep(self.d / "missing.srt", "tr.before-sync")
+        scores, odd, kept = records(self.d)
+        self.assertEqual(scores, {"kind": "scores", "at": scores["at"], "z": None, "lags": [None, None, 0.5],
+                                  "spans": [[0, 1200]], "pair": [1, 2]})
+        self.assertEqual((odd["kind"], odd["of"]), ("trace.error", "odd"))
+        self.assertIn("set", odd["error"])
+        self.assertEqual((kept["kind"], kept["of"], kept["label"]), ("trace.error", "keep", "tr.before-sync"))
+        self.assertIn("FileNotFoundError", kept["error"])
+
 
 class BoundaryTest(unittest.TestCase):
     """transcribe.sentence_cues: why each transcript line starts where it does."""
@@ -122,11 +141,61 @@ class PairTest(unittest.TestCase):
         [placement] = records(d, "pair.placement")
         self.assertIs(placement["moved"], True)
         self.assertGreater(placement["z_moved"], placement["z_kept"])
+        self.assertEqual((recorded["dir"], placement["dir"]), (d.name, d.name))
+
+    def test_a_recording_changes_nothing_pairing_writes(self):
+        d, _ = self.paired(choose=True)
+        recorded = (d / "units.json").read_bytes()
+        (d / "units.json").unlink()
+        with contextlib.redirect_stdout(io.StringIO()):
+            pair_section(d, FR, tr=EN, choose=True)
+        self.assertEqual((d / "units.json").read_bytes(), recorded)
 
     def test_pairing_without_a_choice_records_no_placement(self):
         d, _ = self.paired(choose=False)
         self.assertTrue(records(d, "pair.units"))
         self.assertFalse(records(d, "pair.placement"))
+
+
+class SyncTest(unittest.TestCase):
+    def test_a_sync_that_moves_nothing_records_the_fit_it_was_held_to(self):
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        srt = d / "src.srt"
+        srt.write_text("".join(f"{i}\n00:00:{2 * i:02d},000 --> 00:00:{2 * i + 1:02d},000\nLine\n\n"
+                               for i in range(1, 20)))
+        before = srt.read_bytes()
+        rng = np.random.default_rng(0)
+        with trace.recording(d):
+            self.assertIsNone(sync.sync_srt(srt, (rng.random(3000) > 0.5).astype(float)))
+        self.assertEqual(srt.read_bytes(), before)
+        fit, mapped = records(d)
+        self.assertEqual((fit["kind"], fit["reference"], fit["shift_s"]), ("sync.fit", "audio", 0.0))
+        self.assertEqual(set(fit), {"kind", "at", "reference", "rate", "lag_s", "z", "z0", "shift_s", "best_ratio",
+                                    "best_ratio_z", "identity_z", "thresholds"})
+        self.assertEqual(fit["thresholds"]["min_z"], sync.MIN_Z)
+        self.assertEqual((mapped["kind"], mapped["side"], mapped["moved"]), ("sync.map", "src", False))
+
+
+class InfluenceTraceTest(unittest.TestCase):
+    """Two translations are scored at once, so each of influence's notes names the directory it is about."""
+    setUp = test_influence.InfluenceTest.setUp  # Jev answered offline; not a subclass, whose tests would run again
+
+    def test_influence_records_name_their_translations_directory(self):
+        d = self.temp / "gloss-de"
+        d.mkdir()
+        unit = test_influence.unit
+        units = [unit(0, 0.0, 1.0, "Tu viens", "Are you coming"), unit(1, 1.5, 2.5, "demain ?", "tomorrow?"),
+                 unit(2, 10.0, 11.0, "Oui", "Yes")]
+        (d / "units.json").write_text(json.dumps(units))
+        self.crossing = {("Are you coming", "tomorrow?")}
+        with contextlib.redirect_stdout(io.StringIO()), trace.recording(d):
+            asyncio.run(influence.run_section(d, test_influence.FR, max_questions=100))
+        made = [r for r in records(d) if r["kind"] != "check" or r["name"] == "questions"]
+        self.assertEqual([(r["kind"], r.get("why")) for r in made],
+                         [("influence.merge", "gap"), ("influence.merge", "crossed"), ("check", None),
+                          ("influence.raw", None), ("influence.raw", None)])
+        self.assertEqual({r["dir"] for r in made}, {"gloss-de"})
+        self.assertEqual((made[1]["into"], made[1]["from"]), (0, [0, 1]))
 
 
 class CheckTest(unittest.TestCase):
@@ -139,6 +208,15 @@ class CheckTest(unittest.TestCase):
         [check] = records(d, "check")
         self.assertEqual(check, {"kind": "check", "at": check["at"], "name": "coverage", "value": 0.2, "op": ">=",
                                  "threshold": 0.5, "pass": False})
+
+    def test_alignment_checks_say_whether_they_applied(self):
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        result = {"offset_stats": {"within_0.3s": 0.1, "cues_used": 3}, "cues": [{"words": [{"score": 0.2}]}]}
+        with trace.recording(d):
+            job.check_alignment(result)  # too few lines to judge: passes
+        fit, confidence = records(d, "check")
+        self.assertEqual([(c["name"], c["pass"], c["applies"]) for c in (fit, confidence)],
+                         [("alignment.fit", False, False), ("alignment.confidence", False, False)])
 
 
 if __name__ == "__main__":

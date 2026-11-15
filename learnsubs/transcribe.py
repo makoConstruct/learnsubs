@@ -230,7 +230,8 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
     subtitles = cue_support(cues)
     cached = json.loads(out.read_text()) if out.exists() else None
     if cached is not None and cached.get("speech_filter_version") == SPEECH_FILTER_VERSION:
-        _note_sound(cached["sound"], None, subtitles, songs)
+        if trace.active():
+            _note_sound(cached["sound"], None, subtitles, songs)
         if cached.get("subtitle_support") == subtitles:
             return cached
         res = filter_silence(cached, cached["sound"], subtitles, songs)
