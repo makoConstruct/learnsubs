@@ -67,6 +67,29 @@ describe('conservative spoken-language subtitle defaults', () => {
  it.each(['', 'ja', 'jpn', 'Japanese', '日本語'])('accepts a single plainly labelled Japanese track: %s', name => {
   expect(defaultSpokenSubtitles([track(5, 'jpn', name)], 'ja')).toBe(5);
  });
+ // A label that names the track's language more than once, in English, its own name or its code, is still plain.
+ it.each(['Japanese (日本語)', '日本語 (Japanese)', 'Japanese / 日本語', 'Japanese - 日本語', 'Japanese, 日本語', 'JPN', 'Japanese [ja]',
+  'Japanese [JPN]', 'Nihongo (日本語)', 'Japanese (Japanese)'])('accepts a Japanese track labelled only with its language\'s names: %s', name => {
+  expect(defaultSpokenSubtitles([track(5, 'jpn', name)], 'ja')).toBe(5);
+ });
+ it.each([['ind', 'id', 'Indonesian (bahasa Indonesia)'], ['ind', 'id', 'Bahasa Indonesia'], ['may', 'ms', 'Malay (Bahasa Melayu)'],
+  ['por', 'pt', 'Portuguese (Português)'], ['fre', 'fr', 'French / Français'], ['kor', 'ko', 'Korean (한국어)'], ['chi', 'zh', 'Chinese (中文)']])
+ ('accepts other languages labelled only with their names: %s %s', (tag, language, name) => {
+  expect(defaultSpokenSubtitles([track(5, tag, name)], language)).toBe(5);
+ });
+ it.each(['Japanese (Signs)', 'Japanese (Forced)', 'Japanese Commentary', 'Japanese (SDH)', '[CicakRumah] Japanese', 'Japanese (日本語) CicakRumah',
+  'Japanese (English)', 'English (日本語)', 'Japanese 2', 'Japanese (日本語) 2', '日本語 Full', 'Japanese (Simplified)', 'Japanese (中文)'])
+ ('does not take a Japanese label with anything but its names in it: %s', name => {
+  expect(defaultSpokenSubtitles([track(5, 'jpn', name)], 'ja')).toBeNull();
+ });
+ it('does not take a label naming another language than the track\'s tag', () => {
+  for (const name of ['English', 'English (英語)', 'Indonesian (bahasa Indonesia)', 'Chinese (中文)'])
+   expect(defaultSpokenSubtitles([track(5, 'jpn', name)], 'ja'), name).toBeNull();
+ });
+ it('still pairs Chinese tracks named in two languages by their scripts', () => {
+  expect(defaultSpokenSubtitles([track(1, 'chi', 'Chinese / 中文 (繁體)'), track(2, 'chi', 'Chinese / 中文 (简体)')], 'zh')).toBe(2);
+  expect(defaultSpokenSubtitles([track(1, 'chi', 'Chinese (中文)'), track(2, 'chi', '中文')], 'zh')).toBeNull();
+ });
  it.each(['English [Signs/Songs]', 'Signs & Songs', 'S&S', 'S+S', 'S/S', 'Forced', 'Karaoke', 'Lyrics', 'OP/ED', 'Opening and ending', 'Typesetting', 'Foreign parts only', 'Full + Signs & Songs'])('never selects partial native subtitles: %s', name => {
   const partial = track(5, 'jpn', name, {isDefault:true});
   expect(isPartialSubtitle(partial)).toBe(true);
@@ -289,6 +312,26 @@ describe('chooseTracks: the Get page\'s decisions, in order', () => {
 		const audio = [{ number: 1, language: 'jpn' }];
 		expect(chooseTracks({ ...base, audio, text: [track(2, 'eng', 'SDH'), track(3, 'eng', '')] }).trSubs).toMatchObject({ value: 3, rule: 'fullest' });
 		expect(chooseTracks({ ...base, audio, text: [track(2, 'eng', 'English (SDH)')] }).trSubs).toMatchObject({ value: 2, rule: 'fullest' });
+	});
+	// Hanamaru Morning Radio E01 ([CicakRumah] TWTR.WEB-DL): Japanese audio; English, Indonesian and Japanese subtitles, each
+	// named in English and in its own language.
+	const hanamaru = {
+		audio: [{ number: 0, language: 'jpn', name: 'Japanese (日本語)' }],
+		text: [track(0, 'eng', 'English', { isDefault: true }), track(1, 'ind', 'Indonesian (bahasa Indonesia)'), track(2, 'jpn', 'Japanese (日本語)')],
+	};
+	it('takes a track named in English and in its own language as a plain one', () => {
+		const c = chooseTracks({ ...base, ...hanamaru });
+		expect(c.lang).toMatchObject({ value: 'ja', rule: 'learning' });
+		expect(c.srcSubs).toMatchObject({ value: 2, rule: 'only-plain' });
+		expect(c.srcSubs.considered.map((x) => x.note)).toEqual(['in en', 'in id', 'plain']);
+		expect(c.trSubs).toMatchObject({ value: 0, rule: 'fullest' });
+	});
+	it('reads SDH on a label naming the language twice, and not before a plain one', () => {
+		const audio = [{ number: 1, language: 'jpn' }];
+		expect(chooseTracks({ ...base, audio, text: [track(2, 'jpn', 'Japanese (日本語) [SDH]')] }).srcSubs).toMatchObject({ value: 2, rule: 'sdh' });
+		const both = chooseTracks({ ...base, audio, text: [track(2, 'jpn', 'Japanese (SDH)'), track(3, 'jpn', 'Japanese (日本語)')] });
+		expect(both.srcSubs).toMatchObject({ value: 3, rule: 'only-plain' });
+		expect(both.srcSubs.considered.find((x) => x.number === 2)!.note).toBe('SDH; a plain track comes first');
 	});
 	it('chooses the subtitles alone, for a language already chosen', () => {
 		const input = { ...base, audio: [{ number: 1, language: 'jpn' }], text: [track(2, 'eng', 'Dialogue'), track(3, 'jpn', '')], lang: 'ja' };

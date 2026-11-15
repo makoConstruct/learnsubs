@@ -1,4 +1,4 @@
-import { isOriginalLanguage, languageFromName, normalizeLanguage } from '../languages';
+import { info, isOriginalLanguage, languageFromName, languageNames, normalizeLanguage } from '../languages';
 /** Embedded metadata wins; names fill missing language tags and distinguish full dialogue from partial tracks. */
 export type TrackChoice = Readonly<{
 	number: number; language: string; name: string; isDefault: boolean; supported: boolean;
@@ -102,14 +102,30 @@ function onlyOne(candidates: readonly TrackChoice[], language: string): number |
 	return candidates.length === 1 ? candidates[0].number : null;
 }
 
-// '', 'jpn', 'Japanese' or '日本語', but not 'Japanese (Signs)' or 'Japanese 2'; for Chinese, a script before or after
-// the name is allowed ('Chinese (Simplified)', '中文（繁體）', 'Simplified Chinese').
+// '', 'jpn', 'Japanese' or '日本語', or the language's names together ('Japanese (日本語)', 'Japanese [ja]'), but not
+// 'Japanese (Signs)', 'Japanese 2' or 'English (日本語)'; for Chinese, a script before or after the name is allowed
+// ('Chinese (Simplified)', '中文（繁體）', 'Simplified Chinese').
 function plainLabel(t: TrackChoice, language: string): boolean {
 	return plainName(words(t.name ?? ''), language);
 }
 function plainName(name: string, language: string): boolean {
 	if (language === 'zh') name = withoutScript(name);
-	return !name || !name.includes(' ') && languageFromName(name) === language;
+	if (!name.includes(' ')) return !name || languageFromName(name) === language;
+	return onlyNames(name.split(' '), language);
+}
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
+/** Whether `tokens` (words() form) are nothing but `language`'s names (languageNames) and codes, each whole, in any
+ * order: 'japanese 日本語', 'indonesian bahasa indonesia', 'japanese ja'. */
+function onlyNames(tokens: readonly string[], language: string): boolean {
+	const names = [...languageNames(language), language, ...(info(language)?.aliases ?? [])]
+		.map((n) => fold(words(n)).split(' ')).filter((n) => n[0]).sort((a, b) => b.length - a.length);
+	const t = tokens.map(fold);
+	for (let i = 0; i < t.length;) {
+		const n = names.find((n) => n.every((w, j) => t[i + j] === w));
+		if (!n) return false;
+		i += n.length;
+	}
+	return true;
 }
 // A plain label but for its SDH words: 'SDH', 'Japanese (SDH)', '日本語 [CC]', 'English (Hearing Impaired)'.
 function sdhLabel(t: TrackChoice, language: string): boolean {

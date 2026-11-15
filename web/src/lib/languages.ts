@@ -108,17 +108,27 @@ export function languageList(codes: readonly string[], type: 'conjunction' | 'di
 /** Without diacritics: 'Māori' and 'Français' are often typed 'Maori' and 'Francais'. */
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
 
+const NAMES = new Map<string, string[]>();
+/** What a track may call language `code`, lower-case: its English and own names ('japanese', '日本語') and languages.json's
+ * `names` ('nihongo'). Not its codes (`info(code).aliases`). */
+export function languageNames(code: string): string[] {
+	let names = NAMES.get(code);
+	if (!names) {
+		names = [displayNames('en')?.of(code), displayNames(code)?.of(code), ...(info(code)?.names ?? [])].filter((n): n is string => !!n).map((n) => n.toLowerCase());
+		NAMES.set(code, names);
+	}
+	return names;
+}
+
 /** The language a track's free-text name gives, e.g. 'Japanese', '日本語', 'Français (SDH)', 'Maori', 'Farsi' or just
- * 'jpn', or undefined. Names are its English and own names and languages.json's `names`. */
+ * 'jpn', or undefined. Names are languageNames. */
 export function languageFromName(name: string): string | undefined {
 	const text = name.normalize('NFKC').toLowerCase().trim(), folded = fold(text);
 	const words = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 	// A bare code counts only as the whole name: 'it', 'is', 'may' and 'per' are also words.
 	if (words.length === 1 && (info(words[0]) || ALIAS.has(words[0]))) return normalizeLanguage(words[0]);
-	const english = displayNames('en'), own = (code: string) => displayNames(code);
 	for (const code of LANGUAGES) {
-		for (const n of [english?.of(code), own(code)?.of(code), ...(INFO[code].names ?? [])].map((n) => n?.toLowerCase())) {
-			if (!n) continue;
+		for (const n of languageNames(code)) {
 			// Names in scripts without spaces ('日本語') are matched anywhere in the text.
 			const unspaced = !/\p{Script=Latin}|\p{Script=Cyrillic}|\p{Script=Greek}/u.test(n);
 			if (unspaced ? text.includes(n) : new RegExp(`(^|[^\\p{L}])${fold(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'u').test(folded)) return code;
