@@ -65,8 +65,10 @@ def parser() -> argparse.ArgumentParser:
                    help="with --relay, align the supplied subtitles on this machine's CPU (about half the audio's "
                         "length) rather than on the CTC app through the relay; without --relay they always are, as "
                         "there is no Modal token here")
-    p.add_argument("--hybrid", metavar="module:function", help="a function making a third source from both (not "
-                                                                  "built yet: refused)")
+    p.add_argument("--hybrid", metavar="module:function",
+                   help="with --source=both: a function making a third source from both and their comparison, run "
+                        "as a third variant with its own translations (its contract: learnsubs/debug/hybrids.py; "
+                        "learnsubs.debug.hybrids:trivial is an example)")
     p.add_argument("--relay", action="store_true",
                    help="make the paid calls with the deployed site's key, through the relay on the pipeline's Modal "
                         "app, under a grant minted with the deploy key in the main checkout's env file; its spend "

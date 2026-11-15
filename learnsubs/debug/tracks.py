@@ -221,7 +221,8 @@ class Variant:
                 t0, t1, attrs = self.on_audio(r["side"], a, b, maps)
                 songs.append(item(len(songs), t0, t1, "", {"side": r["side"], **attrs}))
         self.add(c, f"{self.v}.songs", "interval", songs)
-        c["data"]["read"] = [bare(r, "dropped") for r in reads]
+        if reads:
+            c["data"]["read"] = [bare(r, "dropped") for r in reads]
 
     def sync(self, c: dict) -> None:
         """Each file put on the audio before the source was made: the map, and the global fit it was held to."""
@@ -282,8 +283,8 @@ class Variant:
             if self.job.transcribed:
                 near = min(cuts, key=lambda r: abs(r["t"] - a), default=None)
                 reason = near["why"] if near and abs(near["t"] - a) <= NEAR_MS else "unknown"
-            else:
-                reason = "subtitle"  # a supplied line starts where its file has it
+            else:  # a supplied line starts where its file has it, a hybrid's where its function put it
+                reason = "hybrid" if self.job.hybrid else "subtitle"
             points.append(item(i, a + shift, a + shift, "", {"reason": reason, "line": i}, [f"{self.v}.src.lines/{i}"]))
         self.add(c, f"{self.v}.src.lines", "interval", lines)
         self.add(c, f"{self.v}.boundaries.lines", "point", points)

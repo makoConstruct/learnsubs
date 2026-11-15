@@ -220,10 +220,10 @@ def make_film(path: Path, seconds=20, src_subs=True, tr_subs=True) -> Path:
     return path
 
 
-def make_run(root: Path, source="both", *, aligner=None, **options) -> Path:
+def make_run(root: Path, source="both", *, aligner=None, hybrid=None, **options) -> Path:
     """root/run: make_film's film extracted into its inputs (once; a second call runs it again), then run with every
-    provider stubbed and a FakeAligner (or `aligner`). options: as run takes them; "lang" ja, "target" and "trLanguage"
-    en unless given."""
+    provider stubbed and a FakeAligner (or `aligner`), and `hybrid` as run takes it. options: as run takes them; "lang"
+    ja, "target" and "trLanguage" en unless given."""
     from learnsubs.debug import inputs, run
 
     run_dir = Path(root) / "run"
@@ -232,27 +232,30 @@ def make_run(root: Path, source="both", *, aligner=None, **options) -> Path:
         inputs.extract(film, run_dir / "inputs", audio_track=0, src_subs=0, tr_subs=1, clip=None)
     options = {"lang": "ja", "target": "en", "trLanguage": "en", **options, "source": source}
     with stubbed_providers(), quiet():
-        run.run(run_dir, options, aligner=aligner or FakeAligner())
+        run.run(run_dir, options, aligner=aligner or FakeAligner(), hybrid=hybrid)
     return run_dir
 
 
-FIXTURES = {"fixture-both": ("both", ()), "fixture-gloss-fails": ("transcript", ("gloss",))}
+FIXTURES = {"fixture-both": ("both", (), None), "fixture-gloss-fails": ("transcript", ("gloss",), None),
+            "fixture-hybrid": ("both", (), "learnsubs.debug.hybrids:trivial")}
 
 
 def fixture_runs(runs: Path) -> list[Path]:
     """The /debug page's fixture runs in `runs`, made again from nothing, as the launcher would make them (run.json
     with the selection, its launch ended) with every provider stubbed and a FakeAligner: fixture-both (a done run of
-    both sources) and fixture-gloss-fails (transcript only, the gloss refusing, so its text stage fails). Returns their
-    bundles."""
+    both sources, compared), fixture-gloss-fails (transcript only, the gloss refusing, so its text stage fails) and
+    fixture-hybrid (both, and the trivial hybrid of them). Returns their bundles."""
     from learnsubs.debug import bundle, inputs, launch, run
 
     runs = Path(runs).resolve()
+    runs.mkdir(parents=True, exist_ok=True)
     film = make_film(runs / "fixture-film.mkv")
     out = []
-    for name, (source, failing) in FIXTURES.items():
+    for name, (source, failing, hybrid) in FIXTURES.items():
         run_dir = runs / name
         shutil.rmtree(run_dir, ignore_errors=True)
-        asked = {"source": source, "run": name, "lang": "ja", **({} if source == "both" else {"srcSubs": None})}
+        asked = {"source": source, "run": name, "lang": "ja", **({} if source == "both" else {"srcSubs": None}),
+                 **({"hybrid": hybrid} if hybrid else {})}
         planned = launch.plan(str(film), asked, runs)
         run_dir.mkdir(parents=True)
         about = launch.run_json(planned) | {"launch": {"phase": "ended", "error": None, "failed_at": None}}
@@ -262,7 +265,7 @@ def fixture_runs(runs: Path) -> list[Path]:
                        tr_subs=chosen["trSubs"], clip=None)
         bundle.write_json(run_dir / "inputs" / "tracks.json", planned["select"]["tracks"])
         with stubbed_providers(failing=failing), quiet():
-            run.run(run_dir, planned["options"], aligner=FakeAligner(), n=1)
+            run.run(run_dir, planned["options"], aligner=FakeAligner(), hybrid=planned["options"]["hybrid"], n=1)
         out.append(bundle.build(run_dir, 1, state=launch.run_state(run_dir / "job.1")))
     return out
 

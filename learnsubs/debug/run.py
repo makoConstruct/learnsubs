@@ -5,10 +5,12 @@ paid answers carried from one run of the film to the next.
 A run of a film is a directory: inputs/, paid/ (the answer caches, and the CTC emissions under
 paid/emissions/<the audio's>/ (audio_id), kept across its jobs) and
 job.<n>/, one for each time it was run, holding a directory for each source variant: "subtitles" (the source is the
-supplied subtitles, aligned) or "transcript" (it is transcribed). A variant's directory is the job's own (`d` in
-job.py), and beside what the job writes there it has job.json (the job as it was given), started.json (when it started:
-`at`, ISO, and `epoch_ms`, the Unix ms the `at` of its events and trace notes count from), events.jsonl (FileReporter),
-trace.jsonl and kept/ (trace.py), and layers/<role>.lse with each layer unsealed beside it as layers/<role>.json."""
+supplied subtitles, aligned), "transcript" (it is transcribed) or "hybrid" (made from both by a function the user
+names, hybrids.py). A variant's directory is the job's own (`d` in job.py), and beside what the job writes there it has
+job.json (the job as it was given), started.json (when it started: `at`, ISO, and `epoch_ms`, the Unix ms the `at` of
+its events and trace notes count from), events.jsonl (FileReporter), trace.jsonl and kept/ (trace.py), and
+layers/<role>.lse with each layer unsealed beside it as layers/<role>.json. A run of both has job.<n>/compare.json
+too (compare_sources)."""
 import hashlib
 import json
 import os
@@ -21,9 +23,12 @@ from pathlib import Path
 from .. import job, langs, trace
 from ..report import Refused, Reporter, error_text
 from ..sealed import unseal
+from . import compare, hybrids
+from .tracks import load_json
 
 KEY = "00" * 32  # the fixed sealing key: a run doesn't need the film's own
 VARIANTS = ("subtitles", "transcript")  # in the order a run of both makes them
+HYBRID = "hybrid"  # the variant a hybrid source is made in, after them
 # How far ahead of now emissions carried in from paid/ are dated: align.py takes them only when they are newer than the
 # audio it aligns, which the job makes after they are carried in.
 EMISSIONS_AHEAD_S = 24 * 3600
@@ -60,17 +65,21 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
     """Runs the job on run_dir/inputs once for each source variant `options["source"]` asks for ("subtitles",
     "transcript" or "both", subtitles first), each in run_dir/job.<n>/<variant>, n one more than the last run's, and
     returns run_dir/job.<n> (n: given, as the launcher that named it says, else next_job's). options: also "lang", and "target" and "trLanguage" as a job takes them.
+    A run of both then compares them (compare_sources), and with `hybrid` ("module:function", hybrids.py) makes a third
+    source from them in job.<n>/hybrid, a job of its own with the same translations.
 
     A job that fails ends its events with `failed`, as job.report_job reports it, and the next variant runs: run raises
-    only for a run that can't start (a variant's inputs missing). The supplied subtitles are aligned by `aligner`, or
-    else on this machine's CPU (local_align), or else as a production job aligns them."""
-    if hybrid is not None:
-        raise NotImplementedError("hybrid sources are not made yet")
-    run_dir = Path(run_dir).resolve()
-    inputs = run_dir / "inputs"
+    only for a run that can't start (a variant's inputs missing, a hybrid without both sources or that names no
+    function: hybrids.Unavailable). The supplied subtitles are aligned by `aligner`, or else on this machine's CPU
+    (local_align), or else as a production job aligns them."""
     source = options.get("source", "both")
     if source not in VARIANTS + ("both",):
         raise ValueError(f"source is {source!r}, not subtitles, transcript or both")
+    if hybrid is not None and source != "both":
+        raise ValueError(f"a hybrid source is made from both sources (--source=both), not from the {source} alone")
+    make = hybrids.load(hybrid) if hybrid is not None else None
+    run_dir = Path(run_dir).resolve()
+    inputs = run_dir / "inputs"
     variants = VARIANTS if source == "both" else (source,)
     for name in ("audio.opus", "audio.wav"):
         if not (inputs / name).exists():
@@ -93,9 +102,68 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
             spec = job_dict(run_dir, n, variant, options)
             (d / "job.json").write_text(json.dumps(spec, ensure_ascii=False, indent=1))
             run_variant(spec, d, lang, paid, emissions, aligner=aligner, local_align=local_align)
+        if source == "both":
+            compare_sources(out, lang)
+        if make is not None:
+            d = out / HYBRID
+            d.mkdir()
+            spec = job_dict(run_dir, n, HYBRID, options)
+            (d / "job.json").write_text(json.dumps(spec, ensure_ascii=False, indent=1))
+            run_variant(spec, d, lang, paid, emissions, make=hybrid_source(make, hybrid, out))
     finally:
         job.LOCAL_FILES = allowed
     return out
+
+
+def compare_sources(out: Path, lang) -> None:
+    """out/compare.json: the two variants' sources (their src_aligned.json) compared (compare.compare), as
+    {"started", "ended" (Unix ms), "comparison"}; with "skipped" (why) in place of the comparison when a variant's job
+    made no source to compare, or "error" when comparing failed."""
+    record = {"started": time.time_ns() // 1_000_000}
+    sides = {v: load_json(out / v / "src_aligned.json") for v in VARIANTS}
+    if missing := [v for v in VARIANTS if sides[v] is None]:
+        record["skipped"] = f"the {' and the '.join(missing)} job made no aligned source"
+    else:
+        try:
+            record["comparison"] = compare.compare(sides["subtitles"], sides["transcript"], lang)
+        except Exception as e:
+            traceback.print_exc()
+            record["error"] = error_text(e)
+    record["ended"] = time.time_ns() // 1_000_000
+    (out / "compare.json").write_text(json.dumps(record, ensure_ascii=False))
+
+
+def hybrid_source(f, name: str, out: Path):
+    """A job's source maker (run_variant's `make`) for the hybrid named `name`, the function f: f given both
+    variants' sources and their comparison (hybrids.py's contract), its value checked (hybrids.checked), written as the
+    job's src.srt and src_aligned.json (write_source) and published as a job publishes a source (job.publish_source),
+    in the align stage. Raises for a comparison that isn't there and for whatever f, the check or the layer raise."""
+    def make(spec: dict, rep: Reporter, d: Path, lang) -> dict:
+        rep.stage("align")
+        trace.note("stage", id="align", state="active")
+        compared = load_json(out / "compare.json") or {}
+        if "comparison" not in compared:
+            raise ValueError("the two sources weren't compared, so no hybrid can be made of them: "
+                             + (compared.get("skipped") or compared.get("error") or "compare.json isn't there"))
+        sides = [load_json(out / v / "src_aligned.json") for v in VARIANTS]
+        value = hybrids.checked(f(*sides, compared["comparison"], lang), lang.code)
+        write_source({**value, "lang": lang.code}, d)
+        rep.log("align", f"{name}: {len(value['cues'])} lines, {sum(len(c['words']) for c in value['cues'])} words")
+        return job.publish_source(spec, rep, d, lang, json.loads((d / "src_aligned.json").read_text()), HYBRID,
+                                  {"hybrid": name})
+    return make
+
+
+def write_source(value: dict, d: Path) -> None:
+    """d/src.srt, a line for each of the source's (hybrids.py's contract) at its own times (start and end less its
+    offset), and d/src_aligned.json, the value."""
+    import pysubs2
+    subs = pysubs2.SSAFile()
+    for line in value["cues"]:
+        own = [round((line[t] - line["offset"]) * 1000) for t in ("start", "end")]
+        subs.append(pysubs2.SSAEvent(start=own[0], end=own[1], text=line["text"].replace("\n", "\\N")))
+    subs.save(str(d / "src.srt"), format_="srt")
+    (d / "src_aligned.json").write_text(json.dumps(value, ensure_ascii=False, indent=1))
 
 
 def next_job(run_dir: Path) -> int:
@@ -115,9 +183,11 @@ def job_dict(run_dir: Path, n: int, variant: str, options: dict) -> dict:
             "inputs": {name: path.as_uri() for name, path in files.items() if path.exists()}}
 
 
-def run_variant(spec: dict, d: Path, lang, paid: Path, emissions: Path, *, aligner=None, local_align=True) -> None:
-    """One job in `d`, recorded, as job.run sequences a new entry's: its source, then its translations (the supplied
-    subtitles' when it has any, and a gloss), then `done`; or `failed`, with what stopped it. The CTC emissions are
+def run_variant(spec: dict, d: Path, lang, paid: Path, emissions: Path, *, aligner=None, local_align=True,
+                make=None) -> None:
+    """One job in `d`, recorded, as job.run sequences a new entry's: its source (job.make_source's, or make(spec, rep,
+    d, lang)'s: a hybrid's), then its translations (the supplied subtitles' when it has any, and a gloss), then `done`;
+    or `failed`, with what stopped it. The CTC emissions are
     carried in from `emissions` and back. What goes wrong after that (keeping the emissions, unsealing the layers) is
     `failed` for a job that hadn't ended, and otherwise a warning in its log; it never stops the run."""
     epoch_ns, started = time.time_ns(), time.monotonic()  # one epoch for the events and started.json
@@ -137,7 +207,8 @@ def run_variant(spec: dict, d: Path, lang, paid: Path, emissions: Path, *, align
                     from ..align import make_aligner
                     aligner = make_aligner(lang, remote=False)
                 wanted = ["subtitles", "gloss"] if spec["inputs"].get("tr_subs") else ["gloss"]
-                source = job.make_source(spec, rep, d, lang, aligner=aligner)
+                source = job.make_source(spec, rep, d, lang, aligner=aligner) if make is None else \
+                    make(spec, rep, d, lang)
                 job.add_translations(spec, rep, d, lang, source, wanted)
             rep.send({"type": "done"}, alone=True)
             ended = True

@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from learnsubs import job
-from learnsubs.debug import inputs, run
+from learnsubs.debug import hybrids, inputs, run
 from learnsubs.report import Refused
 
 from debug_stubs import HAS_FFMPEG, FakeAligner, make_film, make_run, quiet, stubbed_providers
@@ -135,8 +135,10 @@ class RunWithoutFilmTest(Temp):
             for source in ("subtitles", "both"):
                 with self.subTest(source=source), self.assertRaisesRegex(ValueError, "src.subs"):
                     run.run(self.run_dir, {**OPTIONS, "source": source}, aligner=FakeAligner())
-            with self.assertRaises(NotImplementedError):
-                run.run(self.run_dir, {**OPTIONS, "source": "transcript"}, hybrid="transcript")
+            with self.assertRaisesRegex(ValueError, "--source=both"):
+                run.run(self.run_dir, {**OPTIONS, "source": "transcript"}, hybrid="learnsubs.debug.hybrids:trivial")
+            with self.assertRaisesRegex(hybrids.Unavailable, "module:function"):
+                run.run(self.run_dir, {**OPTIONS, "source": "both"}, hybrid="transcript")
         make_source.assert_not_called()
         self.assertEqual(sorted(p.name for p in self.run_dir.iterdir()), ["inputs"])
 
@@ -199,7 +201,7 @@ class RunTest(Temp):
     def test_both_sources_run_each_in_its_own_directory_and_a_second_run_aligns_nothing_again(self):
         run_dir = make_run(self.root, "both")
         first = run_dir / "job.1"
-        self.assertEqual(sorted(p.name for p in first.iterdir()), ["subtitles", "transcript"])
+        self.assertEqual(sorted(p.name for p in first.iterdir()), ["compare.json", "subtitles", "transcript"])
         for variant in ("subtitles", "transcript"):
             self.assertEqual(events(first / variant)[-1]["type"], "done", variant)
             self.assertEqual([e["kind"] for e in events(first / variant) if e["type"] == "source"], [variant])

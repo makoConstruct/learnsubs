@@ -13,6 +13,11 @@ than the bundle's: a stage of the bundle is a phase of the job, found from its e
 job's pairing and scoring of every translation at once are a stage of each translation's. build reads what is there
 when it is called, so it can be called while the job runs: what isn't written yet is pending.
 
+A run of both sources has two stages of its own after the variants': compare, the two sources' words aligned
+(compare.py, from job.<n>/compare.json: a matching of kind "compare" for each subtitle line and the track
+compare.disagreements), and hybrid, the making of a hybrid variant's source (hybrids.py), whose job is a variant like
+the others, "hybrid", read from job.<n>/hybrid.
+
 Standard library at module level (the pipeline's readers load when a file is read)."""
 import json
 import os
@@ -22,13 +27,14 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import pages, tracks
+from . import compare, pages, tracks
 from .tracks import load_json
 
 SCHEMA = 1
 SCHEMA_PATH = Path(__file__).with_name("schema.json")
 STATES = ("running", "done", "failed")
 VARIANTS = ("subtitles", "transcript")  # run.VARIANTS: the order a run of both makes them
+HYBRID = "hybrid"  # run.HYBRID: a source made from both by the user's function, after them
 TRANSLATIONS = ("subtitles", "gloss")
 VARIANT_STAGES = ("read", "sync", "transcribe", "align", "source")
 TRANSLATION_STAGES = ("text", "pair", "influence", "layer", "pages")
@@ -92,7 +98,8 @@ class Job:
         started = load_json(self.d / "started.json") or {}
         self.epoch, self.created = started.get("epoch_ms"), started.get("at")
         given = self.spec.get("inputs") or {}
-        self.transcribed = "src_subs" not in given if self.spec else variant != "subtitles"
+        self.hybrid = variant == HYBRID  # made by the user's function: never read, synced or transcribed
+        self.transcribed = not self.hybrid and ("src_subs" not in given if self.spec else variant != "subtitles")
         self.wanted = list(TRANSLATIONS) if given.get("tr_subs") or not self.spec else ["gloss"]
         self.events = read_jsonl(self.d / "events.jsonl")
         self.end = next((e for e in reversed(self.events) if e.get("type") in ("done", "failed")), None)
@@ -274,7 +281,7 @@ class Job:
         if not self.begun:
             return unreached
         if t is None:
-            if id == "transcribe" and not self.transcribed:
+            if id == "transcribe" and not self.transcribed or self.hybrid and id in ("read", "sync"):
                 return not_here
             if id == "sync" and "sync" not in self.starts and PHASES.index(self.current) > PHASES.index("sync"):
                 return not_here  # nothing was synced
@@ -308,6 +315,46 @@ class Job:
         """The translations that reached one of the bundle's per-translation stages (not skipped before it)."""
         order = TRANSLATION_STAGES.index
         return [t for t in self.wanted if t not in self.skipped or order(self.skipped[t][0]) >= order(id)]
+
+
+def compared(job_dir: Path, both: bool, ended: bool) -> tuple[dict, dict | None]:
+    """The compare stage's entry and contents, from job_dir/compare.json (run.compare_sources): done with its checks
+    (compare.checks) and the matchings and track of compare.stage, or skipped (with why, in data) or failed. A run that
+    isn't of both sources never has it."""
+    record = load_json(job_dir / "compare.json") if both else None
+    if record is None:
+        return entry("compare", state="skipped" if ended or not both else "pending"), None
+    times = {"started": record.get("started"), "ended": record.get("ended")}
+    if "comparison" in record:
+        sides = [load_json(job_dir / v / "src_aligned.json") for v in VARIANTS]
+        c = record["comparison"]
+        try:
+            content = compare.stage(c, *sides)
+        except Exception as e:  # sources changed since, or a shape not foreseen: the bundle is still made
+            content = {"data": {"summary": c.get("summary"), "problems": [f"{type(e).__name__}: {e}"]}}
+        return entry("compare", state="done", checks=compare.checks(c), **times), content
+    if "error" in record:
+        return entry("compare", state="failed", error=record["error"], **times), None
+    return entry("compare", state="skipped", **times), {"data": {"skipped": record.get("skipped")}}
+
+
+def hybrid_stage(job: Job | None, name: str | None, ended: bool) -> tuple[dict, dict | None]:
+    """The hybrid stage's entry, the making of the hybrid variant's source (its job's align and source stages: the
+    user's function called, its source checked and published): done once it is, failed with what stopped its job
+    before then, active while it is made; skipped for a run without one."""
+    if job is None:
+        return entry("hybrid", state="pending" if name and not ended else "skipped"), None
+    align, source = job.stage("align"), job.stage("source")
+    times = {"started": align["started"], "ended": source["ended"] or align["ended"], "log": align["log"] + source["log"]}
+    data = {"data": {"function": name}} if name else None
+    if source["state"] == "done":
+        return entry("hybrid", state="done", **times), data
+    if failed := next((s for s in (align, source) if s["state"] == "failed"), None):
+        return entry("hybrid", state="failed", error=failed["error"], code=failed["code"], **times), data
+    if job.end is not None and job.end.get("type") == "failed" or job.end is None and job.over:
+        error, code = job.failure or ("interrupted", None)
+        return entry("hybrid", state="failed", error=error, code=code, **times), data
+    return entry("hybrid", state="active" if job.begun else "pending", **times), data
 
 
 def git_state() -> dict:
@@ -379,6 +426,8 @@ def build(run_dir: Path, n: int, *, state: str) -> Path:
     source = (about.get("options") or {}).get("source")
     variants = (list(VARIANTS) if source == "both" else [source] if source else
                 [v for v in VARIANTS if v in present] + [v for v in present if v not in VARIANTS])
+    if (about.get("options") or {}).get("hybrid") and HYBRID not in variants:
+        variants.append(HYBRID)
     variants += [v for v in present if v not in variants]  # a hybrid's, say
     for v in variants:
         if (job_dir / v).is_dir():
@@ -425,11 +474,13 @@ def build(run_dir: Path, n: int, *, state: str) -> Path:
             if id == "pages" and t in paged:
                 e["state"], e["error"] = paged[t]
             add(e, contents.get((id, t)))
-    for id in ("compare", "hybrid"):  # made by later tasks: never reached, but a hybrid can fail to start
-        if id == "hybrid" and failed_at == "hybrid":
-            add(entry(id, state="failed", error=launch_error or "the hybrid source could not be made"), None)
-        else:
-            add(entry(id, state="pending" if state == "running" else "skipped"), None)
+    asked = about.get("options") or {}
+    both = asked["source"] == "both" if "source" in asked else all(v in variants for v in VARIANTS)
+    add(*compared(job_dir, both, ended))
+    if failed_at == "hybrid":  # it named no function (run.run's hybrids.Unavailable)
+        add(entry("hybrid", state="failed", error=launch_error or "the hybrid source could not be made"), None)
+    else:
+        add(*hybrid_stage(jobs.get(HYBRID), asked.get("hybrid"), ended))
 
     first = next(iter(jobs.values()), None)
     spec = first.spec if first else {}

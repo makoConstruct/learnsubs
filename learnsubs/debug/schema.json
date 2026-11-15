@@ -157,7 +157,7 @@
   },
   "matching": {
    "type": "object",
-   "description": "matrices are [col][row]: [translation word][source word]",
+   "description": "matrices are [col][row]: [translation word][source word]; in a compare matching (kind compare, the compare stage's), [transcript word][subtitle word], rows the supplied subtitles' words and cols the transcript's",
    "required": ["id", "kind", "t0", "t1", "rows", "cols", "matrices", "attrs"],
    "additionalProperties": false,
    "properties": {
