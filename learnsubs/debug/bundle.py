@@ -14,9 +14,9 @@ job's pairing and scoring of every translation at once are a stage of each trans
 when it is called, so it can be called while the job runs: what isn't written yet is pending.
 
 A run of both sources has two stages of its own after the variants': compare, the two sources' words aligned
-(compare.py, from job.<n>/compare.json: a matching of kind "compare" for each subtitle line and the track
-compare.disagreements), and hybrid, the making of a hybrid variant's source (hybrids.py), whose job is a variant like
-the others, "hybrid", read from job.<n>/hybrid.
+(compare.py, from job.<n>/compare.json: a matching of kind "compare" for each subtitle line and the tracks
+compare.disagreements and compare.minor, spelling and sounds), and hybrid, the making of a hybrid variant's source
+(hybrids.py), whose job is a variant like the others, "hybrid", read from job.<n>/hybrid.
 
 Standard library at module level (the pipeline's readers load when a file is read)."""
 import json

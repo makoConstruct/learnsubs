@@ -9,7 +9,7 @@
 	import Matching from './Matching.svelte';
 	import Pages from './Pages.svelte';
 	import Compare from './Compare.svelte';
-	import { DISAGREEMENTS, compareLineOf } from './compare';
+	import { DISAGREEMENTS, MINOR, compareLineOf } from './compare';
 	import type { View } from './view';
 	import { matchingById, matchingFor, translationOf, type triedTrack, type PagesAnswer } from './matching';
 	import { SERVER, listRuns, loadStage, resolve, stageKey, startRun, usd, watch, type Manifest, type RunEntry, type Selection, type Stage, type StageFile } from './bundle';
@@ -138,7 +138,7 @@
 		untrack(() => {
 			if (!ref) return;
 			const bench = ['subtitles.src.', 'transcript.src.', 'hybrid.src.'].some((p) => ref.startsWith(p));
-			if (compared && (ref.startsWith(DISAGREEMENTS + '/') || (tab === 'compare' && bench))) {
+			if (compared && ([DISAGREEMENTS, MINOR].some((t) => ref.startsWith(t + '/')) || (tab === 'compare' && bench))) {
 				// A word heard outside every line has no line: the bench says so in place of the line it showed.
 				const at = compareLineOf(loaded, ref);
 				tab = 'compare';

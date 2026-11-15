@@ -409,3 +409,123 @@ def tokenize(text: str) -> list[Word]:
 def compare_key(s: str) -> str:
     """Hiragana reading with punctuation removed, so 碇シンジ and 怒り慎二 compare equal."""
     return re.sub(r"[\W_ー]", "", "".join(x["hira"] for x in _kakasi.convert(s)))
+
+
+# ---------- the source bench: two sources' words compared (debug/compare.py) ----------
+
+_DIGITS = dict(zip("〇一二三四五六七八九", "0123456789"))
+# The characters of a written form (_written) that say which word it is, not only how it sounds: kanji, digits, letters
+_WORDY = r"[㐀-鿿々〆0-9a-z]"
+_POWERS = {"十": 10, "百": 100, "千": 1000}
+# A word's pos that makes it no vocal sound, whatever its kana: お (a prefix), ん, は, へ (particles), ん (an ending)
+_GRAMMAR = ("助詞", "助動詞", "接頭辞", "接尾辞", "動詞", "形容詞")
+_VOWELS = {c: v for v, row in zip("aiueo", ("あかさたなはまやらわがざだばぱぁゃゎ", "いきしちにひみりぎじぢびぴぃ",
+                                             "うくすつぬふむゆるぐずづぶぷぅゅ", "えけせてねへめれげぜでべぺぇ",
+                                             "おこそとのほもよろをごぞどぼぽぉょ")) for c in row}
+
+
+def _numeral(run: str) -> str:
+    """A run of kanji numerals as the digits a subtitle file writes for it (一 1, 二十 20, 百 100, 三千五百 3500, 一万
+    10000, 二〇二六 2026); the run as it is when it reads as no number."""
+    if all(c in _DIGITS for c in run):
+        return "".join(_DIGITS[c] for c in run)
+    total = section = 0
+    digit = None
+    for c in run:
+        if c in _DIGITS:
+            if digit is not None:
+                return run
+            digit = int(_DIGITS[c])
+        elif c in _POWERS:
+            section += (1 if digit is None else digit) * _POWERS[c]
+            digit = None
+        else:  # 万
+            total += (section + (digit or 0) or 1) * 10_000
+            section, digit = 0, None
+    return str(total + section + (digit or 0))
+
+
+def _written(core: str) -> str:
+    """A word's written form as the bench compares it: full and half width as one (ＨＡ, HA), katakana as hiragana,
+    kanji numerals as digits (一杯 and １杯), a counter's ヶ, ケ and 箇 as か (2ヶ月, ２か月), its marks taken out."""
+    s = kata2hira(re.sub(r"[\W_]", "", unicodedata.normalize("NFKC", core).lower()))
+    s = re.sub(r"[〇一二三四五六七八九十百千万]+", lambda m: _numeral(m.group()), s)
+    return re.sub(r"(?<=\d)[けか箇ゖゕ]|[ゖゕ]", "か", s)
+
+
+def _kana(text: str) -> str:
+    """Text as the bench keys a sound: NFKC, hiragana, its marks taken out (ー kept)."""
+    return re.sub(r"[\W_]", "", kata2hira(unicodedata.normalize("NFKC", text)))
+
+
+def _sounded(word: dict, morphs: list[tuple[str, str]] | None = None) -> str:
+    """A word's sound: the reading its line's tokenisation gave it (its pronunciation, ー where a vowel is held: 後 in
+    後で is あと, 臭い in 臭いがする におい), in hiragana. Where the dictionary had no reading for a piece of it (セブロ,
+    a name it doesn't know), the word's pieces in its line, `morphs` ((surface, pronunciation or ""), MeCab's), each
+    read as its pronunciation, its kana or compare_key of it; without those, its kana or compare_key of its core."""
+    reading = word.get("reading") or ""
+    core = word.get("core") or word.get("surface") or ""
+    if morphs and not all(said for _, said in morphs):
+        return "".join(_kana(said) if said else _kana(s) if re.fullmatch(r"[ぁ-ゖー]*", _kana(s)) else compare_key(s)
+                       for s, said in morphs)
+    if not reading:
+        kana = _kana(core)
+        return kana if re.fullmatch(r"[ぁ-ゖー]+", kana) else compare_key(core)
+    return _kana(reading)
+
+
+def delivered(sound: str, inside: bool = True) -> str:
+    """A sound without how it was delivered: small vowels as large ones (ちぇ ちえ), no vowel held, ー or small っ at its
+    end (なあ な, だろう だろ, ええっ え, ほんとー ほんと) and, `inside`, none of those two anywhere (あっちゃー あちゃ,
+    しっかし しかし): for a word written in kana, whose spelling says how it was said, not for one whose reading is the
+    dictionary's (少佐 しょーさ stays so)."""
+    small = str.maketrans("ぁぃぅぇぉ", "あいうえお")
+    sound = (re.sub("[っー]", "", sound) if inside else re.sub("[っー]+$", "", sound)).translate(small) or sound
+    while len(sound) > 1:
+        last, before = sound[-1], _VOWELS.get(sound[-2])
+        vowel = _VOWELS.get(last) if last in "あいうえお" else None
+        if vowel and before and (vowel == before or (vowel, before) in (("u", "o"), ("i", "e"))):
+            sound = sound[:-1]
+        else:
+            break
+    return sound
+
+
+def compare_words(text: str, words: list[dict]) -> list[dict]:
+    """A line's words (src_aligned.json's, in order) as the source bench compares them (debug/compare.py), each
+    {"sound": _sounded, "written": _written, "loose": its sound delivered(), "lemma": the dictionary forms (UniDic's
+    lemma) of its morphemes in the line, so 臭い read におい is 匂い (None for a word not found in the text), "vocal":
+    whether it is a sound a voice makes (noise) and not a particle, prefix or ending (お, ん, は)}."""
+    morphs, at = [], 0
+    for m in _tagger(text):
+        found = text.find(m.surface, at)
+        if found >= 0 and m.feature.pos1 not in ("補助記号", "空白"):
+            morphs.append((found, m.surface, m.feature.lemma or m.surface, m.feature.pos1,
+                           m.feature.pron or m.feature.kana or read_number(m.surface) or read_letters(m.surface)))
+            at = found + len(m.surface)
+    out, at = [], 0
+    for w in words:
+        core = w.get("core") or w.get("surface") or ""
+        found = text.find(core, at) if core else -1
+        mine = [x for x in morphs if found <= x[0] < found + len(core)] if found >= 0 else []
+        if found >= 0:
+            at = found + len(core)
+        sound, written = _sounded(w, [(s, said or "") for _, s, _, _, said in mine]), _written(core)
+        out.append({"sound": sound, "written": written, "loose": delivered(sound, not re.search(_WORDY, written)),
+                    "lemma": tuple(lemma for _, _, lemma, _, _ in mine) or None,
+                    "vocal": bool(core) and noise(core) and not (mine and mine[0][3] in _GRAMMAR)})
+    return out
+
+
+def same_word(a: dict, b: dict) -> bool:
+    """Whether two words (or runs of words) of compare_words that sound alike but are written differently are one word
+    in another script, not a homophone: of one lemma (臭い, 匂い); kana for kanji (あと, 後; ホント, 本当), or one's
+    kanji among the other's (ムダ遣い, 無駄遣い); in kana both, only when they differ in how they were delivered (なあ,
+    な; にゃあ, にゃー), not in the kana for one sound (わ, は: two particles). Other kanji for the same sound are a
+    homophone (要度, 洋度; 子グモ, 小蜘蛛), and digits and letters count as kanji do (20連, 二重連: 2, 0, 連; 2, 重, 連)."""
+    if a["lemma"] is not None and a["lemma"] == b["lemma"]:
+        return True
+    ka, kb = set(re.findall(_WORDY, a["written"])), set(re.findall(_WORDY, b["written"]))
+    if not ka and not kb:  # にゃあ and にゃー are one word, わ and は two
+        return a["sound"] != b["sound"] or delivered(a["written"]) == delivered(b["written"])
+    return not ka or not kb or ka <= kb or kb <= ka

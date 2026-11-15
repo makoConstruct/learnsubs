@@ -224,8 +224,9 @@ export function drawLinks(canvas: HTMLCanvasElement, links: Links, w: number, h:
 	ctx.globalAlpha = 1;
 }
 
-/** The compared pairs' links (pairLinks) over the lanes, as drawLinks draws links: an equal pair's faint, a different
- * pair's (flagged MOVED) in --tl-differ, the selected word's in the selection's colour; each dotted when one of its words
+/** The compared pairs' links (pairLinks) over the lanes, as drawLinks draws links: an equal pair's faint, and as faint
+ * a pair of the same word spelled differently or of two vocal sounds (comparePairs), a different pair's (flagged MOVED)
+ * in --tl-differ, the selected word's in the selection's colour; each dotted when one of its words
  * is untimed (UNTIMED), as its slant was never measured. `show`: which (linksShown: 'moved' is the different pairs and
  * the selected word's). */
 export function drawPairLinks(canvas: HTMLCanvasElement, links: Links, w: number, h: number, top: number, pal: Palette, show: 'all' | 'moved' | 'selected' = 'all') {

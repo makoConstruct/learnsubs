@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { resolve, type Item, type Matching, type StageFile } from './bundle';
-	import { WARN_DT_MS, hybridWords, linePairs, pairStroke, timeOrigin, words, type Origin, type Pair } from './compare';
+	import { WARN_DT_MS, hybridWords, linePairs, pairStroke, timeOrigin, words, type Note, type Origin, type Pair } from './compare';
 	import { clock } from './view';
 	import WordBands, { type BandLine } from './WordBands.svelte';
 
 	// A subtitle line's compare matching, source over source: its words above (each shaded by its CTC score, as the
 	// timeline shades it), the transcript's words counted with it below, a line for each equal pair coloured by how far
-	// apart their starts are and a dashed one for each pair of different words; a word only written or only heard
-	// outlined, with no line. With a hybrid, its words for the line in a third row (inferred: by its lines' overlap in
+	// apart their starts are, a dashed one for each pair of different words and a finely dashed quiet one for spelling
+	// or two sounds; a word only written or only heard outlined, with no line, and a sound on one side dashed quietly. With a hybrid, its words for the line in a third row (inferred: by its lines' overlap in
 	// time), each marked with where its start came from as far as equal starts tell. Hovering a pair or a word shows its
 	// texts and times; clicking a word selects it on the timeline, the cursor at its start (onpick).
 	let { stages, matching: m, selected = null, onpick }: {
@@ -42,12 +42,15 @@
 	$effect(() => { void m.id; hovered = null; });
 	const signed = (dt: number | null) => (dt === null ? 'no dt' : `${dt > 0 ? '+' : ''}${dt} ms`);
 	const at = (i: Item | undefined) => (i ? `${clock(i.t0, 1)}${i.attrs.timed === false ? ' (untimed: its line’s)' : ''}` : '?');
-	const KIND: Record<Pair['kind'], string> = { equal: 'equal', different: 'different', 'only-written': 'only written', 'only-heard': 'only heard' };
+	const KIND: Record<Pair['kind'], string> = { equal: 'equal', spelling: 'spelling', sound: 'sound', different: 'different',
+		'only-written': 'only written', 'only-heard': 'only heard' };
+	const NOTE: Record<Note, string> = { split: 'a run cut differently', script: 'in another script', homophone: 'a homophone' };
+	const kindOfPair = (p: Pair) => `${KIND[p.kind]}${p.notes?.length ? ` (${p.notes.map((n) => NOTE[n]).join(', ')})` : ''}`;
 	function describe(p: Pair): string {
 		const a = p.row !== null ? m.rows[p.row] : null, b = p.col !== null ? m.cols[p.col] : null;
-		if (a && b) return `${a.text} → ${b.text}: ${KIND[p.kind]}, written ${at(all.get(a.ref))}, heard ${at(all.get(b.ref))}, dt ${signed(p.dt)}`;
+		if (a && b) return `${a.text} → ${b.text}: ${kindOfPair(p)}, written ${at(all.get(a.ref))}, heard ${at(all.get(b.ref))}, dt ${signed(p.dt)}`;
 		const w = a ?? b!;
-		return `${w.text}: ${KIND[p.kind]}, ${at(all.get(w.ref))}`;
+		return `${w.text}: ${kindOfPair(p)}, ${at(all.get(w.ref))}`;
 	}
 	const lines = $derived(pairs.flatMap((p, n): BandLine[] => {
 		if (p.row === null || p.col === null) return [];
@@ -97,10 +100,11 @@
 		<b title={m.id}>line {a.line}</b>
 		<span class="dim">{clock(m.t0)}–{clock(m.t1)} · heard {a.heard_frac ?? '—'} · shift {a.shift_ms ?? 0} ms · {m.rows.length} × {m.cols.length} words</span>
 		<span class="key" title="an equal pair's colour: how far apart its words start, from 0 to {WARN_DT_MS} ms or more either way">dt = transcript − subtitle, ms <i class="scale"></i> 0–{WARN_DT_MS}+</span>
-		<span class="key" title="an equal pair one of whose words is untimed (its line's times): nothing says how far apart they are"><i class="dash untimed"></i> no dt (untimed)</span>
+		<span class="key" title="an equal pair one of whose words is untimed (its line's times), or a word of a run cut differently but its first: nothing says how far apart they are"><i class="dash untimed"></i> no dt</span>
 		<span class="key"><i class="dash"></i> different</span>
 		<span class="key"><i class="box only-written"></i> only written</span>
 		<span class="key"><i class="box only-heard"></i> only heard</span>
+		<span class="key" title="the same word with a vowel held or cut, or two vocal sounds; dashed on its own: a sound on one side only. None is a disagreement"><i class="dash minor"></i> spelling, sound</span>
 		{#if lists[2].length}<span class="key" title="a hybrid word, shown with this line because its line overlaps it in time; its mark is where its start came from, inferred from equal starts with a word of this line of the same text: the subtitle word's (S), the transcript word's (T), both (S=T), or its own"><i class="box hybrid"></i> hybrid: S T S=T own, inferred</span>{/if}
 	</div>
 	<p class="readout">{#if readout}{readout}{:else}<span class="dim">hover a pair or a word for its times; click a word to hear it</span>{/if}</p>
@@ -119,6 +123,7 @@
 	.scale { width: 40px; height: 4px; background: linear-gradient(to right, var(--c-near), var(--c-dt)); }
 	.dash { width: 18px; border-top: 2px dashed var(--c-differ); }
 	.dash.untimed { border-top: 2px dotted var(--dim); }
+	.dash.minor { border-top: 2px dashed var(--c-minor); }
 	.box { width: 12px; height: 10px; border: 2px solid; border-radius: 2px; }
 	.box.only-written { border-color: var(--c-written); }
 	.box.only-heard { border-color: var(--c-heard); }
@@ -130,6 +135,7 @@
 	.word.only-written { border: 2px solid var(--c-written); }
 	.word.only-heard { border: 2px solid var(--c-heard); }
 	.word.different { border-color: var(--c-differ); }
+	.word.spelling, .word.sound { border: 1px dashed var(--c-minor); }
 	.word.hybrid { border-style: dashed; }
 	.word.from-own .origin { color: var(--c-dt); }
 	.word.on { box-shadow: 0 0 0 1px var(--ink); }
