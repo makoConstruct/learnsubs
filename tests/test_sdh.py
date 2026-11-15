@@ -124,6 +124,45 @@ class SDHTests(unittest.TestCase):
         self.assertEqual(self.shown([(0, 1000, '(JOHN) Hello (laughs)'), (2000, 3000, '（甲）Hi')], lang=en),
                          [(0, 1000, '(JOHN) Hello (laughs)'), (2000, 3000, '（甲）Hi')])
 
+    # Direction marks: a file can start every row with an invisible U+200E (Netflix's Japanese SDH: Chainsmoker Cat).
+
+    def test_direction_marks_are_taken_out_and_labels_behind_them_found(self):
+        shown = self.shown([
+            (560100, 562000, '‎（妹子(いもこ)）\\N‎お姉ちゃん'),
+            (711335, 713128, '‎頑張ったにゃ～'),
+            (1073697, 1076449, '‎（カンサイねこ）お～\\N‎妹(いも)‎ちゃんやないの'),
+        ])
+        self.assertEqual([t for _, _, t in shown], ['お姉ちゃん', '頑張ったにゃ～', 'お～\n妹ちゃんやないの'])
+        self.assertEqual(self.read['marks'], 6)
+        directory, cues = self.convert([(711335, 713128, '‎頑張ったにゃ～')])
+        self.assertNotIn('‎', (directory / 'src.srt').read_text(encoding='utf-8'))
+        self.assertEqual([w.surface for w in LANG.tokenize(cues[0].text)], ['頑張った', 'にゃ～'])
+
+    def test_an_ending_is_glued_to_a_first_word_behind_a_mark_or_a_quote(self):
+        # 頑張った "did my best", 保健所 "health office", 妹ちゃん "little sis": one word each wherever the line starts
+        for line, first in (('頑張ったにゃ～', '頑張った'), ('保健所の職員かと思ったにゃ', '保健所'), ('妹ちゃんやないの', '妹ちゃん')):
+            for lead in ('', '「', '“', '‎', '-'):
+                with self.subTest(line=line, lead=lead):
+                    words = ja.tokenize(lead + line)
+                    self.assertEqual(words[0].core, first)
+                    self.assertEqual([w.core for w in words], [w.core for w in ja.tokenize(line)])
+
+    # Dash rows: two speakers in one line, each row a dash and who speaks.
+
+    def test_a_dash_before_a_label_goes_with_the_label(self):
+        # "- (Imoko) Eh, no way / - (Yanineko) Huh?!" and "- (Yanineko) Hey, hey / - (Landlady) Hm?"
+        directory, cues = self.convert([
+            (577535, 579953, '‎-（妹子）え～ やだ\\N‎-（ヤニねこ）はにゃっ!?'),
+            (767349, 768391, '-（ヤニねこ）ちょいちょい\\N- （大家）ん？'),
+        ])
+        self.assertEqual([(c.raw, c.text) for c in cues], [('え～ やだ\nはにゃっ!?', 'え～ やだ　はにゃっ!?'),
+                                                           ('ちょいちょい\nん？', 'ちょいちょい　ん？')])
+        self.assertEqual([c['why'] for c in self.read['changed']], ['label', 'label'])
+
+    def test_a_dash_without_a_label_is_shown(self):
+        self.assertEqual([t for _, _, t in self.shown([(0, 2000, '-え～ やだ\\N-はにゃっ!?'), (3000, 4000, '-5度だ')])],
+                         ['-え～ やだ\n-はにゃっ!?', '-5度だ'])
+
     # Readings: kana in half-width brackets right after the word they read.
 
     def test_readings_are_not_shown_nor_words(self):

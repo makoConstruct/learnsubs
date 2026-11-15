@@ -140,7 +140,7 @@ def normalize_sdh(subs):
 # Full-width brackets at the start of a row: who speaks (（荒巻）, （伊東(いとう)）) or a sound (（ため息）), which may
 # go on over the next row (（オペレーターの\nうめき声）). A dash before them goes with them: the rows of two speakers shown
 # as one line (-（妹子）え～ やだ / -（ヤニねこ）はにゃっ!?). A dash before anything else is the file's text.
-_LABEL = re.compile(r"^(?:[ \t　]*（[^）]*）)+[ \t　]*", re.M)
+_LABEL = re.compile(r"^(?:[ \t　]*[-‐‑–—―－])?(?:[ \t　]*（[^）]*）)+[ \t　]*", re.M)
 # A reading in half-width brackets right after what it reads, in kana alone: 佐川(さがわ), 2033(にまるさんさん),
 # 切れ者(もん), 洗脳装置(ゴーストコントローラー). Anything else in half-width brackets is text: (laughs), トム(Tom), and a
 # bracket after a space or a mark.
