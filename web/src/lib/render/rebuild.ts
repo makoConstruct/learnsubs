@@ -1,0 +1,60 @@
+/** The units of a learnsub file (learnsubs/timings.py), built from its own text: timings and influences, with words
+ * referred to by position in their subtitle cue. Free of the site's catalogue so plain node can run it (the debugger's
+ * scripts/debug-pages.ts); timings.ts is what the site imports, and says a missing translation in the viewer's words. */
+import type { Learnsub, Unit, Word } from './learnsub';
+import { defaultTranslation, type Timings } from '../learnsub/versions';
+
+/** The selected translation isn't in the learnsub. */
+export class NoSuchTranslation extends Error {}
+
+type Runs = number[]; // [a, b, a2, b2, ...]: spans of the cue's canonical text
+
+const CORE = /^[^\p{L}\p{N}\p{M}_]+|[^\p{L}\p{N}\p{M}_]+$/gu;
+const word = (text: string | null | undefined, runs: Runs): Word => {
+	let s = '';
+	const characters = [...(text ?? '')]; // Python references Unicode codepoints, not UTF-16 units.
+	for (let k = 0; k < runs.length; k += 2) s += characters.slice(runs[k], runs[k + 1]).join('');
+	s = s.replace(/\n/g, ' ');
+	return { surface: s, core: s.replace(CORE, '') };
+};
+
+/** The units of one translation, from the learnsub's own text, each with the places in its stored unit of the words it
+ * keeps (`kept`): words with no text are dropped, with their influences. */
+export function keptUnits(learnsub: Timings, selection: number): { unit: Unit; kept: { src: number[]; tr: number[] } }[] {
+	const translation = learnsub.translations[selection];
+	if (!translation) throw new NoSuchTranslation();
+	const texts = { src: learnsub.source.texts, tr: translation.texts };
+	const also = Object.entries(translation.scripts ?? {});
+	return translation.units.map((u, id) => {
+		const src = u.src.map(([cue, runs, start, end], j): Word => {
+			const r = u.read?.[j];
+			return { ...word(texts.src?.[cue], runs), cue, start, end, ...(r && { above: r[0], below: r[1] }) };
+		});
+		const tr = u.tr.map(([cue, runs], i) => {
+			// A word starts a line when it starts its cue, or the cue's text breaks the line since the previous word.
+			const text = texts.tr?.[cue], prev = u.tr[i - 1]?.[0] === cue ? u.tr[i - 1][1] : null;
+			const br = !prev || (!!text && !!prev.length && !!runs.length && [...text].slice(prev.at(-1), runs[0]).includes('\n'));
+			// The word in each other script the translation is stored in: the same word, placed in that script's line.
+			const forms = also.map(([script, r]) => [script, word(r.texts[cue], r.tr[id][i][1])] as const);
+			return { ...word(text, runs), ...(br && { br }), ...(forms.length && { scripts: Object.fromEntries(forms) }) };
+		});
+		// Words with no text are dropped, with their influences.
+		const keepS = src.flatMap((w, j) => (w.surface ? [j] : []));
+		const keepE = tr.flatMap((w, i) => (w.surface ? [i] : []));
+		const influence = u.influence && keepS.length ? keepE.map((i) => keepS.map((j) => u.influence![i][j])) : u.influence && null;
+		const unit = { id, start: u.start, end: u.end, src_words: keepS.map((j) => src[j]), tr_words: keepE.map((i) => tr[i]), influence };
+		return { unit, kept: { src: keepS, tr: keepE } };
+	});
+}
+
+const rebuildTranslation = (learnsub: Timings, selection: number) => keptUnits(learnsub, selection).map(({ unit }) => unit);
+
+/** All callers normalize at the load boundary; rendering sees only the current format. */
+export function rebuild(t: Timings, selection = defaultTranslation(t, 'en')): { learnsub: Learnsub } {
+	const units = rebuildTranslation(t, selection);
+	const translations = t.translations.map(({ kind, language }, i) =>
+		({ kind, language, units: i === selection ? units : rebuildTranslation(t, i) }));
+	return { learnsub: { version: 3, units, translations,
+		...(t.audioTrack !== undefined && { audioTrack: t.audioTrack }),
+		...(t.subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds: t.subtitleOffsetSeconds }) } };
+}
