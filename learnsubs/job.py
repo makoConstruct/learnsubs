@@ -34,7 +34,7 @@ import traceback
 from pathlib import Path
 
 from . import trace
-from .ingest import ENOUGH_LINES, as_srt, coarse_sync, dialogue_lines, subtitle_overlap, sync_translation
+from .ingest import ENOUGH_LINES, as_srt, coarse_sync, subtitle_overlap, sync_translation
 from .report import LogLines, Refused, Reporter, error_text, retrying
 
 FORMAT_VERSION = 5
@@ -329,21 +329,16 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
             raise Refused("audioLonger", f"the audio is {minutes:.1f} min long, more than the {claimed:g} min the job "
                           "was started for")
         # Subtitles made for another release can be far off this audio: the source's are put on it before anything reads
-        # them, and so are a transcribed source's evidence and its songs, when it has ENOUGH_LINES dialogue lines, as
-        # step 2 pairs it only then moved (sync_translation). (A translation of supplied source subtitles is put on the
-        # source's timeline in step 2.)
+        # them, and so are a transcribed source's evidence and its songs. (A translation of supplied source subtitles
+        # is put on the source's timeline in step 2.)
         songs = []  # where the lyrics taken out of the evidence are sung (ms): not transcribed (transcribe.sound_chunks)
         if src.exists():
             trace.keep(d / "src.srt", "src.before-sync")
             coarse_sync(d, {"src": []})
         elif tr_songs is not None:
             try:
-                if (lines := len(dialogue_lines(d / "tr.srt"))) < ENOUGH_LINES:
-                    print(f"tr: not moved onto the audio: {lines} dialogue lines, fewer than {ENOUGH_LINES}")
-                    songs = tr_songs
-                else:
-                    coarse_sync(d, sides := {"tr": tr_songs})
-                    songs = sides["tr"]
+                coarse_sync(d, sides := {"tr": tr_songs})
+                songs = sides["tr"]
             except Exception as e:
                 without(e)
 
