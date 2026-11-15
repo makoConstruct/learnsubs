@@ -748,5 +748,37 @@ class OnScreenTest(unittest.TestCase):
         self.assertEqual(notes[0]["on_screen"], [{"cue": 1, "start": 660_493, "end": 661_410, "text": "LOOK, LITTLE SIS!"}])
 
 
+# Ghost in the Shell S01E02: "Don't just stand there like a broken-down robot," over a chunk's end
+ROBOT = [(1014.207, 1015.75, "壊れたロボットみたいに", "translation"), (1015.75, 1017.75, "ったってねえだよ！作業しろ!", "segment")]
+ROBOT_WORDS = [["壊", 1014.207, 1014.286], ["れ", 1014.447, 1014.527], ["た", 1014.527, 1014.607],
+               ["ロ", 1014.767, 1014.847], ["ボ", 1014.847, 1014.927], ["ッ", 1014.927, 1015.007],
+               ["ト", 1015.007, 1015.087], ["み", 1015.167, 1015.246], ["た", 1015.287, 1015.347],
+               ["い", 1015.347, 1015.407], ["に", 1015.407, 1015.487], ["っ", 1015.81, 1015.89],
+               ["た", 1015.91, 1015.989], ["っ", 1015.99, 1016.07], ["て", 1016.11, 1016.19], ["ね", 1016.27, 1016.349],
+               ["え", 1016.35, 1016.43], ["だ", 1016.43, 1016.509], ["よ", 1016.59, 1016.67], ["！", 1016.67, 1016.749],
+               ["作", 1017.07, 1017.15], ["業", 1017.23, 1017.31], ["し", 1017.43, 1017.51], ["ろ", 1017.51, 1017.59],
+               ["!", 1017.71, 1017.75]]
+
+
+class SpokenSpanTest(unittest.TestCase):
+    def test_a_fragment_is_as_long_as_its_words_take(self):
+        """The piece's segment runs 0.26 s past its last word to the chunk's end: 1.54 s for 1.28 s of speech, and
+        the join was missed by 0.04 s. One line in the Japanese subtitles."""
+        joined = transcribe.join_fragments([list(l) for l in ROBOT], words=words(ROBOT_WORDS))
+        self.assertEqual([l[:3] for l in joined], [[1014.207, 1017.75, "壊れたロボットみたいにったってねえだよ！作業しろ!"]])
+        self.assertGreater(ROBOT[0][1] - ROBOT[0][0], transcribe.FRAGMENT_S)
+        self.assertEqual(transcribe.join_fragments([list(l) for l in ROBOT]), [list(l) for l in ROBOT])  # by its span
+
+    def test_a_clause_the_transcriber_ended_itself_is_a_line(self):
+        """"It's harmless by itself," (1.16 s of speech in 1.57 s, to a chunk's end) / "but once its genome is
+        assembled, it springs into action.": a line each in the Japanese subtitles and in the English. An opener
+        that ends its segment is still joined ("Well," + "if it's just a little messy…")."""
+        given = [[881.182, 882.749, "単体では無害だけど、", "translation"], [882.75, 884.75, "ゲノムが揃うとすぐに動き出す。", "segment"]]
+        heard = [["単", 881.182, 881.26], ["ど", 882.26, 882.34], ["ゲ", 882.99, 883.07], ["す", 884.59, 884.67]]
+        self.assertEqual(transcribe.join_fragments(given, words=words(heard)), given)
+        opener = [[657.072, 658.25, "ま、", "segment"], [658.25, 661.81, "ちょっとくらい汚くても遊びに行ってあげようかな。", "segment"]]
+        self.assertEqual(len(transcribe.join_fragments(opener, words=words([["ま", 657.472, 657.552]]))), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -57,7 +57,7 @@ long piece with no punctuation is not cut further. A translation line doesn't cu
 opener of up to three letters off what it opens ("Well," and what follows within 1 s), nor a
 phrase in two while it is being said (a cut at no mark with the next word within 0.35 s, when
 the two pieces fit in a line; the cuts not made are noted, `transcribe.declined`), and a
-line under 1.5 s that ends no sentence is joined to the transcriber's next segment when
+line whose words take under 1.5 s and that ends at no mark (or an opener) is joined to the transcriber's next segment when
 that follows within 0.1 s (the audio is sent in chunks, and a chunk's end can cut an
 utterance); a short line that ends its sentence stays a line. Songs are not dialogue: what
 is sung where the translation's ASS styles or its lines' notes (♪, or from "♪～" to "～♪")

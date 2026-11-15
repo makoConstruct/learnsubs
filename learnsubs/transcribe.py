@@ -50,10 +50,12 @@ MAX_SONG_S = 360.0  # a longer stretch isn't taken for one song
 SONG_LINES, SONG_S = 5, 45.0
 SONG_SHARE = 0.25  # with more of the transcript's lines than this in such stretches, the translation isn't a whole one
 WORD_S = 1.0  # a word counts for this long at most: the last one before music comes back stretched over it (7 s)
-# A line of the transcript is a fragment (join_fragments) when it is shorter than FRAGMENT_S and ends at no sentence's
-# end, and is joined to the next when that follows within JOIN_GAP_S. In Ghost in the Shell S01E01 the pieces of an
-# utterance the chunks cut apart follow at 0.00 s ("泳い" + "よ。") and are 0.26 to 1.04 s long; another speaker
-# follows a line that was cut off at 0.24 s, and the shortest unfinished line that isn't a fragment is 1.76 s.
+# A line of the transcript is a fragment (join_fragments) when its words take less than FRAGMENT_S and it ends at no
+# mark (or is an opener), and is joined to the next when that follows within JOIN_GAP_S. In Ghost in the Shell S01E01
+# the pieces of an utterance the chunks cut apart follow at 0.00 s ("泳い" + "よ。") and are 0.26 to 1.04 s long;
+# another speaker follows a line that was cut off at 0.24 s, and the shortest unfinished line that isn't a fragment
+# is 1.76 s. By their words the fragments of that episode and S01E02 take 0.08 to 1.28 s ("壊れたロボットみたいに",
+# 1.54 s as a segment's piece).
 FRAGMENT_S, JOIN_GAP_S = 1.5, 0.1
 # A line of the translation doesn't cut an opener off what it opens (sentence_cues) when the speech goes on within
 # this. In the same episode the nine openers that run on do so within 0.24 to 0.96 s ("石川、" + "俺はどうも落ち着かねえ。",
@@ -592,7 +594,7 @@ def transcript_lines(res, lang, tr_cues=(), songs=()) -> list[tuple[float, float
     if found:
         trace.note("transcribe.untranslated", songs=[[_ms(lines[i][0]), _ms(lines[j - 1][1])] for i, j in found])
         lines = [l for k, l in enumerate(lines) if not any(i <= k < j for i, j in found)]
-    return [(a, b, text) for a, b, text, _ in join_fragments(lines, getattr(lang, "joiner", ""))]
+    return [(a, b, text) for a, b, text, _ in join_fragments(lines, getattr(lang, "joiner", ""), res["words"])]
 
 
 def _clock(t: float) -> str:
@@ -645,22 +647,37 @@ def untranslated_songs(lines, words, cues) -> list[tuple[int, int]]:
     return found
 
 
-def join_fragments(lines, joiner="") -> list[list]:
+def join_fragments(lines, joiner="", words=()) -> list[list]:
     """The transcript's lines ([start, end, text, why it starts there], in order) with each fragment joined to the
-    line it runs into: a line shorter than FRAGMENT_S that ends at no sentence's end (a clause's, or mid-sentence, or
-    mid-word: "泳い", then "よ。"), when the next starts within JOIN_GAP_S of its end at the transcriber's own
-    boundary ("segment": the audio is sent in chunks, and a chunk's end can cut an utterance) and both fit in
-    MAX_CUE_S. A boundary made on purpose stays (a line of the translation starts there, or a long segment was
-    split at a sentence's end), and so does a short line that ends its sentence ("了解。"), whatever follows.
+    line it runs into: a line shorter than FRAGMENT_S that ends at no mark (mid-sentence, or mid-word: "泳い", then
+    "よ。"), or at a clause's when it is an opener of up to SNAP letters ("ま、": a longer one is a clause the
+    transcriber ended itself, "単体では無害だけど、", a line of its own in the Japanese subtitles), when the next
+    starts within JOIN_GAP_S of its end at the transcriber's own boundary ("segment": the audio is sent in chunks,
+    and a chunk's end can cut an utterance) and both fit in MAX_CUE_S. A boundary made on purpose stays (a line of
+    the translation starts there, the speech paused, or a long segment was split at a sentence's end), and so does
+    a short line that ends its sentence ("了解。"), whatever follows.
+    A line is as long as its words take, from its first one's start to its last one's end (`words`, the transcript's:
+    those centred in it, as sentence_cues takes them), as it will be shown (frames.by_words): its segment can start
+    before them and run on to the chunk's end. Without words in it, as long as it is.
     joiner: between the two texts (lang.joiner: nothing in Japanese, a space in English)."""
+    timed = sorted(((w["start"] + w["end"]) / 2, w["start"], w["end"]) for w in words if _letters(w["word"]))
+    mids = [m for m, _, _ in timed]
+
+    def spoken(line) -> float:
+        i, j = bisect_left(mids, line[0]), bisect_left(mids, line[1])
+        said = timed[i:j]
+        return min(line[1], max(e for _, _, e in said)) - max(line[0], said[0][1]) if said else line[1] - line[0]
+
     out = []
     for line in lines:
         prev = out[-1] if out else None
-        if (prev and line[3] == "segment" and ends(prev[2]) != "sentence" and prev[1] - prev[0] < FRAGMENT_S
+        end = ends(prev[2]) if prev else "sentence"
+        if (line[3] == "segment" and (not end or end == "clause" and _letters(prev[2]) <= SNAP)
+                and (length := spoken(prev)) < FRAGMENT_S
                 and line[0] - prev[1] <= JOIN_GAP_S and line[1] - prev[0] <= MAX_CUE_S):
             trace.note("transcribe.joined", t=_ms(line[0]), to=_ms(prev[0]), text=prev[2], next=line[2],
-                       why=f"fragment: {prev[1] - prev[0]:.2f} s, ends "
-                           f"{'at a clause' if ends(prev[2]) else 'mid-sentence'}, the next {line[0] - prev[1]:.2f} s on")
+                       why=f"fragment: {length:.2f} s, ends "
+                           f"{'at a clause' if end else 'mid-sentence'}, the next {line[0] - prev[1]:.2f} s on")
             prev[1:3] = [line[1], prev[2] + joiner + line[2]]
         else:
             out.append(list(line))
